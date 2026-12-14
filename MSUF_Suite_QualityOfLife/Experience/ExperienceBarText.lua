@@ -8,6 +8,9 @@ local OUTLINES, PERCENT = { false, "", "OUTLINE", "THICKOUTLINE" }, { "%.0f%%", 
 local LABELS = { level = S.Text("Lv %d"), session = S.Text("Session +%s"), rate = S.Text("XP/h %s"),
     eta = S.Text("To level %s"), xp = S.Text("%s / %s"), combined = S.Text("Lv %d  %s / %s"),
     progress = S.Text("%s  %s / %s"), levelTime = S.Text("This level %s") }
+local FULL_LEVEL = S.Text("Level %d")
+local WITH_REMAINING = S.Text("%s / %s (Remaining: %s)")
+local WITH_RESTED = S.Text("%s (Rested: %s)")
 local durations
 
 function Text.Compact(value)
@@ -51,7 +54,11 @@ local function Placement(spec, config)
     if anchor == 1 then
         x, y = spec.x, spec.y
         if spec.id == "percent" and config.displayStyle == 2 then point, relative, x = "CENTER", "CENTER", 0 end
-        if spec.id == "xp" and config.levelTextVisibility == 3 then x = 6 end
+        if spec.id == "xp" and config.displayStyle == Shared.SINGLE_ROW then
+            point, relative, x = "CENTER", "CENTER", 0
+        elseif spec.id == "xp" and config.levelTextVisibility == 3 then
+            x = 6
+        end
     end
     return point, relative, x + (config[spec.prefix .. "X"] or 0), y + (config[spec.prefix .. "Y"] or 0)
 end
@@ -110,6 +117,11 @@ local function Configure(view, state, path, epoch)
 end
 
 function Text.Layout(view)
+    local single = view.config.displayStyle == Shared.SINGLE_ROW
+    if single or view.singleRow then
+        for _, state in pairs(view.xpTexts) do state.dirty = true end
+    end
+    view.singleRow = single
     local path, epoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     for _, spec in ipairs(Shared.Texts) do Configure(view, view.xpTexts[spec.id], path, epoch) end
     if view.detailFont ~= path or view.detailFontEpoch ~= epoch then
@@ -169,25 +181,81 @@ function Text.HourlyRate(gained, elapsed)
     return gained * 3600 / max(60, elapsed)
 end
 
+local function RowFits(view, left, middle, right)
+    local a = left.enabled and left.region:GetStringWidth() or 0
+    local b = middle.region:GetStringWidth()
+    local c = right.enabled and right.region:GetStringWidth() or 0
+    return S.Finite(a) and S.Finite(b) and S.Finite(c) and b + 2 * max(a, c) <= view.config.width - 16
+end
+
+-- Only the detailed automatic row needs fitting. Cache its final strings
+-- until the XP, rested bonus or layout changes. Never reposition on a gain.
+local function PaintSingleRow(view, level, current, maximum, fraction)
+    local states = view.xpTexts
+    local left, middle, right = states.level, states.xp, states.percent
+    local rested = view.restedPercent or 0
+    if not (left.dirty or middle.dirty or right.dirty) and view.rowLevel == level and view.rowCurrent == current
+        and view.rowMaximum == maximum and view.rowRested == rested then return end
+    view.rowLevel, view.rowCurrent, view.rowMaximum, view.rowRested = level, current, maximum, rested
+    local name = left.format == 1 and FULL_LEVEL:format(level) or left.format == 3 and tostring(level) or LABELS.level:format(level)
+    if left.format == 4 then name = LABELS.combined:format(level, left.number(current), left.number(maximum)) end
+    local percent = right.percent:format(fraction * 100)
+    local value = middle.enabled and NumberText(middle, current, maximum)
+    if left.enabled then Write(left, name) end
+    if right.enabled then
+        local showBonus = right.format == 1 and rested > 0
+        Write(right, showBonus and WITH_RESTED:format(percent, right.percent:format(rested)) or percent)
+    end
+    if middle.enabled then
+        local detailed = middle.format == 1 and WITH_REMAINING:format(middle.number(current), middle.maximumText,
+            middle.number(max(0, maximum - current)))
+        Write(middle, detailed or value)
+    end
+    left.dirty, middle.dirty, right.dirty = false, false, false
+    if not middle.enabled or middle.point ~= "CENTER" then return end
+    if RowFits(view, left, middle, right) then return end
+    if right.enabled and right.format == 1 and rested > 0 then
+        Write(right, percent .. " (+" .. right.percent:format(rested) .. ")")
+        if RowFits(view, left, middle, right) then return end
+    end
+    if middle.format == 1 then
+        Write(middle, value)
+        if RowFits(view, left, middle, right) then return end
+    end
+    if right.enabled and right.format == 1 then Write(right, percent) end
+    if RowFits(view, left, middle, right) then return end
+    -- Very large values or wide locale fonts can overflow even the short
+    -- pair. Preserve explicit editor placement and forced visibility.
+    local c = view.config
+    if middle.format <= 2 and (c.xpTextAnchor or 1) == 1 and middle.x == 0 and middle.y == 0 then
+        Write(middle, LABELS.xp:format(Text.Compact(current), Text.Compact(maximum)))
+        if c.xpTextVisibility ~= 2 and not RowFits(view, left, middle, right) then Write(middle, "") end
+    end
+end
+
 function Text.PaintXP(view, level, current, maximum, gained, rate, fraction)
     if view.textXPSource ~= true then Text.Source(view, true) end
     local states, state = view.xpTexts, view.xpTexts.level
-    if state.enabled and (state.dirty or state.currentInput ~= level or state.format == 4
-        and (state.xpInput ~= current or state.maximumInput ~= maximum)) then
-        local value = state.format == 3 and tostring(level) or LABELS.level:format(level)
-        if state.format == 4 then value = LABELS.combined:format(level, state.number(current), state.number(maximum)) end
-        Write(state, value)
-        state.currentInput, state.xpInput, state.maximumInput = level, current, maximum
-    end
-    state = states.xp
-    if state.enabled and (state.dirty or state.currentInput ~= current or state.maximumInput ~= maximum) then
-        Write(state, NumberText(state, current, maximum))
-        state.currentInput, state.maximumInput = current, maximum
-    end
-    state = states.percent
-    if state.enabled and (state.dirty or state.currentInput ~= current or state.maximumInput ~= maximum) then
-        Write(state, state.percent:format(fraction * 100))
-        state.currentInput, state.maximumInput = current, maximum
+    if view.singleRow then
+        PaintSingleRow(view, level, current, maximum, fraction)
+    else
+        if state.enabled and (state.dirty or state.currentInput ~= level or state.format == 4
+            and (state.xpInput ~= current or state.maximumInput ~= maximum)) then
+            local value = state.format == 3 and tostring(level) or LABELS.level:format(level)
+            if state.format == 4 then value = LABELS.combined:format(level, state.number(current), state.number(maximum)) end
+            Write(state, value)
+            state.currentInput, state.xpInput, state.maximumInput = level, current, maximum
+        end
+        state = states.xp
+        if state.enabled and (state.dirty or state.currentInput ~= current or state.maximumInput ~= maximum) then
+            Write(state, NumberText(state, current, maximum))
+            state.currentInput, state.maximumInput = current, maximum
+        end
+        state = states.percent
+        if state.enabled and (state.dirty or state.currentInput ~= current or state.maximumInput ~= maximum) then
+            Write(state, state.percent:format(fraction * 100))
+            state.currentInput, state.maximumInput = current, maximum
+        end
     end
     state = states.session
     if state.enabled and (state.dirty or state.currentInput ~= gained) then
@@ -250,7 +318,7 @@ function Text.VerticalOverflow(view)
     return -bottom - padding, top - height
 end
 
--- Only menu samples measure text. Live XP events never measure or move it.
+-- Preview bounds include each custom text position.
 function Text.PreviewBounds(view)
     local width, height = view.config.width, view.config.height
     local padding = Shared.BottomPadding(view.config)

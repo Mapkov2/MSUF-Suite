@@ -7,7 +7,7 @@ local Shared = P.Suite.ExperienceBarLayout
 local CLAIM_FIELDS = { "Anchor", "X", "Y", "Font", "Size", "Outline", "Visibility", "Format", "Numbers" }
 
 local function SettleInput(editor)
-    local focus = GetCurrentKeyBoardFocus() or editor.activeInput
+    local focus = P.Suite.PreviewKit.KeyboardFocus() or editor.activeInput
     if not focus or not focus:IsObjectType("EditBox") then return end
     local ancestor = focus
     while ancestor and ancestor ~= editor.parent and ancestor ~= UIParent do ancestor = ancestor:GetParent() end
@@ -195,14 +195,20 @@ local function Controller(editor)
         owner = ui.stage, threshold = 2, rekey = true, bindings = bindings,
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
         overlap = {
-            label = function(handle) return handle._label end,
-            groupKey = function(handle) return handle.spec and handle.spec.id or handle end,
+            handles = ui.geo and function() return ui.geo.buttons end,
+            label = function(handle)
+                if handle.spec then return handle._label end
+                return P.PreviewInteraction.PartLabel(ID, handle.entry.part)
+            end,
+            groupKey = function(handle) return handle.entry or handle.spec and handle.spec.id or handle end,
             select = function(handle)
+                if not handle.spec then return ui.geo:Select(handle.id) end
                 editor.kit:Select(handle)
                 Open(editor, handle)
             end,
             hover = function(handle, entering)
-                P.PreviewInteraction.Outline(handle, (entering or editor.selected == handle) and handle:IsVisible())
+                local active = ui.geo and ui.geo.selected == handle.id or editor.selected == handle
+                P.PreviewInteraction.Outline(handle, (entering or active) and handle:IsVisible())
             end,
         },
         tip = function(handle, entering) P.PreviewInteraction.Outline(handle, entering or editor.selected == handle) end,

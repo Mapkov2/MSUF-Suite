@@ -7,6 +7,7 @@ local function Widget(parent)
     local w = { shown = true, parent = parent }
     function w:SetFrameStrata(value) self.strata = value end
     function w:EnableMouse(value) self.mouse = value end
+    function w:GetAlpha() return self.alpha or 1 end
     function w:SetAlpha(value) self.alpha = value end
     function w:SetScript(key, callback) self[key] = callback end
     function w:GetScript(key) return self[key] end
@@ -17,6 +18,22 @@ local function Widget(parent)
             if original then original(...) end
             callback(...)
         end
+    end
+    function w:CreateAnimationGroup()
+        local group = { plays = 0 }
+        function group:CreateAnimation(kind)
+            assert(kind == "Scale")
+            local animation = {}
+            function animation:SetOrigin(point) self.origin = point end
+            function animation:SetScaleFrom(x, y) self.from = x; assert(y == 1) end
+            function animation:SetScaleTo(x, y) assert(x == 1 and y == 1) end
+            function animation:SetDuration(duration) assert(duration > 0 and duration <= .25) end
+            function animation:SetSmoothing(style) assert(style == "OUT") end
+            return animation
+        end
+        function group:Play() self.plays = self.plays + 1; self.playing = true end
+        function group:Stop() self.playing = false end
+        return group
     end
     function w:CreateTexture() return Widget() end
     function w:CreateFontString() return Widget() end
@@ -185,10 +202,12 @@ local function Load(kind, forever)
     runtime.SetFont = function(fontString, path, size, flags) return fontString:SetFont(path, size, flags) end
     -- The shared anchor list comes from the core catalog builders.
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", suite)
     MSUFSuite = suite
     -- The host bridge's getters read MSUF's globals at call time, as in the client.
     dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suite)
+    suite.HostBridge.MenuReducedMotion = function() return suite.reduced == true end
     assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
     local private = {}
     for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
@@ -272,6 +291,8 @@ module:Refresh()
 assert(module.fill.vertex[1] == 1 and module.fill.vertex[2] == 1 and module.fill.vertex[3] == 1
     and module.panel.color[1] < 0.1 and module.background.vertex[1] < 0.1,
     "same-index class palette refresh must update the fill and keep Priest surfaces dark")
+assert(module.fill.vertex[4] <= .43 and module.rested.vertex[4] < module.fill.vertex[4],
+    "white class and rested fills would wash out the XP labels")
 assert(module.rested.vertex[1] < module.fill.vertex[1] and module.fill.texture == MEDIA.barTexture,
     "Class Style must preserve distinct rested XP and the authored bar texture")
 -- The Custom style paints the bar's own colors and repaints only on a change.
@@ -488,6 +509,146 @@ assert(customized.levelText.text == "Lv 42  38000 / 100000" and not customized.x
 c.levelTextFormat, c.xpTextFormat = 3, 4
 customized:Refresh()
 assert(customized.levelText.text == "42" and customized.xpText.text == "62k" and customized.xpText:IsShown(), "independent value/remaining formats failed")
+do
+    local single, _, buttons = Load("login", true)
+    local settings = single.config
+    settings.displayStyle, settings.width, settings.height = 4, 500, 20
+    settings.showRate, settings.showSession, settings.showETA, settings.showSegments = false, false, false, false
+    settings.look, settings.customFill, settings.customRested = 4, "0769bc", "398d15"
+    settings.customPanel, settings.customBorder, settings.separateTextColor, settings.customText = "17131e", "121117", true, "ffffff"
+    settings.levelTextSize, settings.percentTextSize, settings.xpTextSize = 11, 11, 11
+    settings.xpTextNumbers = 3
+    single:Refresh()
+    assert(single.host.height == 20 and not single.panel:IsShown() and not single.restedMarker:IsShown(), "extra XP row or marker")
+    assert(single.levelText.text == "Level 42" and single.xpText.point[1] == "CENTER" and single.xpText.point[4] == 0)
+    assert(single.xpText.text == "38000 / 100000 (Remaining: 62000)", single.xpText.text)
+    assert(single.percentText.text == "38.0% (Rested: 19.0%)", single.percentText.text)
+    assert(single.levelText.textColor[1] == 1 and single.xpText.textColor[2] == 1)
+    rested = 15000
+    buttons.UPDATE_EXHAUSTION(single, "UPDATE_EXHAUSTION")
+    assert(single.percentText.text == "38.0% (Rested: 15.0%)", "rested-only change did not repaint")
+    rested = 0
+    buttons.UPDATE_EXHAUSTION(single, "UPDATE_EXHAUSTION")
+    assert(single.percentText.text == "38.0%" and not single.rested:IsShown())
+    rested = 19000
+    for _, width in ipairs({ 457, 320, 300, 220 }) do
+        settings.width = width
+        single:Refresh()
+        assert(single.xpText:GetStringWidth() + 2 * math.max(single.levelText:GetStringWidth(),
+            single.percentText:GetStringWidth()) + 16 <= width, "single-row text overlap at " .. width)
+    end
+    settings.displayStyle = 1
+    single:Refresh()
+    assert(single.levelText.text == "Lv 42" and single.xpText.text == "38000 / 100000" and single.percentText.text == "38.0%")
+end
+-- The Blizzard preset at level four: no bonus prose, divisions or second
+-- line. Session data remains in the tooltip and can be restored in the editor.
+do
+    local oldLevel, oldXP, oldMaximum, oldRested = level, xp, maximum, rested
+    level, xp, maximum, rested = 4, 160, 2100, 859
+    local bar, _, cb, _, ns = Load("login", true)
+    local c = bar.config
+    ns.ExperienceBarLayout.Style(c, "blizzard")
+    c.width, c.height = 320, 16
+    bar:Refresh()
+    assert(bar.host.height == 16 and bar.levelText.text == "Lv 4")
+    assert(bar.xpText.text == "160 / 2.1k" and bar.percentText.text == "7.6%")
+    assert(bar.rested:IsShown() and not bar.segments[1]:IsShown() and not bar.sessionText:IsShown())
+    assert(not bar.rateText:IsShown() and not bar.etaText:IsShown() and not bar.fill.suiteXPGain)
+    bar.host.OnEnter(bar.host)
+    assert(tooltip.lines[4] == "Remaining | 1940" and tooltip.lines[5] == "Rested XP | 859")
+    assert(tooltip.lines[8]:find("Session XP", 1, true))
+    bar.host.OnLeave(bar.host)
+    local function Gain(value)
+        xp = value
+        cb.PLAYER_XP_UPDATE(bar, "PLAYER_XP_UPDATE", "player")
+    end
+    Gain(320)
+    local earned, bonus = bar.fill.suiteXPGain, bar.rested.suiteXPGain
+    assert(earned.stretch.origin == "LEFT" and earned.stretch.from == .5)
+    assert(bonus.stretch.origin == "RIGHT" and math.abs(bonus.stretch.from - (1 + 160 / 859)) < .001)
+    assert(not bar.host.OnUpdate and bar.percentText.text == "15.2%")
+    Gain(320)
+    assert(earned.plays == 1 and bonus.plays == 1)
+    Gain(400)
+    assert(bar.fill.suiteXPGain == earned and earned.plays == 2 and bonus.plays == 2)
+    ns.reduced = true
+    Gain(600)
+    assert(earned.plays == 2 and not earned.playing and not bonus.playing)
+    ns.reduced, level = false, 5
+    Gain(750)
+    assert(earned.plays == 2, "level change replayed the previous level's fill")
+    c.showRate, c.showETA, c.showSession = true, true, true
+    bar:Refresh()
+    assert(bar.rateText:IsShown() and bar.etaText:IsShown() and bar.sessionText:IsShown())
+    level, xp, maximum, rested = oldLevel, oldXP, oldMaximum, oldRested
+end
+-- No combat or target required. Do not wake on login, re-paints or rested changes.
+do
+    local oldLevel, oldXP, oldMaximum, oldRested = level, xp, maximum, rested
+    local oldTime, oldTimer = GetTime, C_Timer
+    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    local clock = support.Clock(now)
+    level, xp, maximum, rested = 4, 160, 2100, 859
+    local bar, runtime, cb, _, ns = Load("login", true)
+    bar.host.CreateAnimationGroup = support.AlphaGroup
+    local c, host = bar.config, bar.host
+    ns.ExperienceBarLayout.Style(c, "cinematic")
+    c.displaySeconds, c.fadeIn, c.fadeOut = 4, .25, .6
+    bar:Refresh()
+    local function Gain(value)
+        xp = value
+        cb.PLAYER_XP_UPDATE(bar, "PLAYER_XP_UPDATE", "player")
+    end
+    Gain(160)
+    rested = 867
+    cb.UPDATE_EXHAUSTION(bar, "UPDATE_EXHAUSTION")
+    assert(host:IsShown() and host.alpha == 0 and not host.mouse and clock.native == 0)
+    Gain(161)
+    local fade = assert(host.suiteActivityFade)
+    assert(fade.opacity.from == 0 and fade.opacity.to == 1 and fade.opacity.duration == .25)
+    Gain(162)
+    assert(fade.plays == 1 and host.mouse)
+    fade:Finish()
+    clock.Advance(3)
+    Gain(170)
+    clock.Advance(2)
+    assert(host.alpha == 1 and fade.plays == 1)
+    Gain(170)
+    clock.Advance(2.1)
+    assert(fade.opacity.to == 0 and fade.opacity.duration == .6 and not host.mouse)
+    Gain(171)
+    assert(fade.opacity.from == .5 and fade.opacity.to == 1)
+    fade:Finish()
+    host.OnEnter(host)
+    clock.Advance(5)
+    assert(host.mouse and not fade:IsPlaying())
+    host.OnLeave(host)
+    clock.Advance(4.1)
+    fade:Finish()
+    assert(host.alpha == 0 and not host.mouse)
+    runtime.CoverExperienceBar(true)
+    Gain(200)
+    runtime.CoverExperienceBar(false)
+    assert(host.alpha == 0 and not host.mouse and not fade:IsPlaying())
+    ns.reduced, level, xp = true, 5, 15
+    cb.PLAYER_LEVEL_UP(bar, "PLAYER_LEVEL_UP", level)
+    assert(host.alpha == 1 and not fade:IsPlaying())
+    clock.Advance(4.1)
+    assert(host.alpha == 0 and not host.mouse)
+    runtime.editMode = true
+    bar:Refresh()
+    assert(host.alpha == 1 and host.mouse)
+    runtime.editMode, ns.reduced = false, false
+    bar:Refresh()
+    Gain(19)
+    c.showOnGain = false
+    bar:Refresh()
+    clock.Advance(5)
+    assert(host.alpha == 1 and host.mouse and not fade:IsPlaying() and clock.tickers == 0)
+    level, xp, maximum, rested = oldLevel, oldXP, oldMaximum, oldRested
+    GetTime, C_Timer = oldTime, oldTimer
+end
 -- Different progress must not disguise a selected layout. At low XP the first
 -- filled gap is behind the label; all the empty cells still need visible lines.
 local parityParent = Widget()
@@ -1247,6 +1408,12 @@ do
     live:Refresh()
     Advance(1)
     local button = live.routeButton
+    live.config.showOnGain = true
+    live:Refresh()
+    assert(not button.mouse and not live.host.mouse, "idle route button intercepts clicks")
+    live.config.showOnGain = false
+    live:Refresh()
+    assert(button.mouse and live.host.mouse)
     assert(button and button:IsShown() and button.label.text == "Turn-in route (2)" and button.point[1] == "LEFT"
         and button.point[3] == "RIGHT" and button.height == 18 and button.width > 16, "ready quests showed no route button beside the bar")
     button.OnEnter(button)

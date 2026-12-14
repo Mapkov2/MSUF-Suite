@@ -58,7 +58,10 @@ return function(mw, P, uiFor, settle)
     settle()
     local ui = uiFor()
     local mod = assert(P.EditorRegistry.Modules().xpBar, "the Experience bar tab has no editor module")
-    S.Config("xpBar").showLevelTime = true
+    -- The gesture suite needs all optional text handles, including those
+    -- normally available only in the tooltip.
+    local xp = S.Config("xpBar")
+    xp.showSession, xp.showRate, xp.showETA, xp.showLevelTime = true, true, true, true
     -- The world does not run visibility scripts down the tree: the stage's OnShow (its combat events, a
     -- paint) runs here as the client runs it once the tab shows.
     ui.stage:Show()

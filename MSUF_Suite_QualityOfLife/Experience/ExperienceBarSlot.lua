@@ -11,7 +11,7 @@ local S = P.Suite
 -- after the bar's own OnShow/OnHide), so a bar that is switched off or hidden
 -- at the level cap is handed back. The hooks join the host the first time a
 -- slot is asked for; ExperienceBar.lua itself stays unaware of stand-ins.
-local covered, watched = false, nil
+local watched
 
 local function Changed()
     S.ExperienceSlotChanged()
@@ -33,10 +33,9 @@ function S.CoverExperienceBar(cover)
     local bar = S.instances.xpBar
     local host = bar.host
     cover = cover == true
-    if not host or covered == cover then return end
-    covered = cover
-    host:SetAlpha(cover and 0 or 1)
-    host:EnableMouse(not cover)
+    if not host or (bar.covered == true) == cover then return end
+    bar.covered = cover
+    P.NS.ExperienceBarLayout.ResetVisibility(bar, bar.gainOnly)
     -- The bar's own OnLeave closes a tooltip the pointer left open over it.
     if cover and bar.hovered then host:GetScript("OnLeave")(host) end
 end

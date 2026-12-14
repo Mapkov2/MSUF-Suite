@@ -93,7 +93,7 @@ local function Load(forever)
     assert(rule.label == "Hide Blizzard experience bar" and type(rule.default) == "boolean", "missing XP toggle")
     local module = { config = defaults }
     cleanupFrame = nil
-    local private = { NS = { IsCombatLocked = function() return combat end,
+    local private = { NS = { IsSecret = function(v) return rawequal(v, secret) end, IsCombatLocked = function() return combat end,
         InCombat = function(event)
             return combat or earlyCombat or staleCombat and event ~= "PLAYER_REGEN_ENABLED"
         end },
@@ -245,6 +245,45 @@ for _, forever in ipairs({ false, true }) do
     assert(xp:GetAlpha() == 0 and not cleanupFrame.events.PLAYER_REGEN_ENABLED,
         "an old cleanup undid a later valid enable")
     native.Sync(module, false)
+end
+-- Native layout and animation completion can change alpha without
+-- traversing an addon's Lua SetAlpha post-hook.
+for _, forever in ipairs({ false, true }) do
+    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever)
+    native.Sync(module, true)
+    data[xp].alpha, data[main.BarFrameTexture].alpha = 1, 1
+    if forever then for divider in pairs(data[main].active) do data[divider].alpha = 1 end end
+    data[main].pending = xp
+    main:ApplyPendingBarToShow()
+    assert(xp:GetAlpha() == 0 and main.BarFrameTexture:GetAlpha() == 0, "native repaint exposed XP or border")
+    if forever then for divider in pairs(data[main].active) do assert(divider:GetAlpha() == 0) end end
+    assert(rep2:GetAlpha() == .9 and main:GetAlpha() == .75)
+    -- With only XP showing we can also suppress the ancestor. A reputation
+    -- or honor selection must release it immediately, even during combat.
+    combat = true
+    secondary:ApplyPendingBarToShow()
+    assert(StatusTrackingBarManager:GetAlpha() == 0, "lone native XP left its manager visible")
+    data[StatusTrackingBarManager].alpha, data[xp].alpha = 1, 1
+    if forever then main:UpdateDividers(9) else data[main].pending = xp; main:ApplyPendingBarToShow() end
+    assert(StatusTrackingBarManager:GetAlpha() == 0 and xp:GetAlpha() == 0, "layout repaint revealed XP")
+    data[secondary].pending = rep2
+    secondary:ApplyPendingBarToShow()
+    assert(StatusTrackingBarManager:GetAlpha() == 1 and rep2:GetAlpha() == .9, "XP-only mode hid a second bar")
+    combat = false
+    data[xp].alpha = 1
+    native.Sync(module, true)
+    assert(xp:GetAlpha() == 0, "world entry trusted stale alpha")
+    local nextXP = Widget(1, false, true)
+    data[main].bars[4], data[main].shown = nextXP, nextXP
+    native.Sync(module, true)
+    assert(nextXP:GetAlpha() == 0 and xp:GetAlpha() == .8 and tick:IsMouseClickEnabled(), "XP replacement not adopted")
+    module.config.hideBlizzardTracking = true
+    native.Sync(module, true)
+    data[StatusTrackingBarManager].alpha = 1
+    native.Sync(module, true)
+    assert(StatusTrackingBarManager:GetAlpha() == 0, "manager was revealed")
+    native.Sync(module, false)
+    assert(nextXP:GetAlpha() == 1 and nextXP:IsMouseMotionEnabled())
 end
 -- Late native/skin alpha writes must not reveal an already adopted bar.
 -- These occur without another settings refresh or a container selection edge.

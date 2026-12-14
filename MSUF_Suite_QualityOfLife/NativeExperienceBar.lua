@@ -38,10 +38,24 @@ local function AlphaChanged(region, alpha)
     record.writing = nil
 end
 
+-- A native animation can finish without a Lua SetAlpha call. Recheck
+-- ownership on layout/selection and world entry, never on individual gains.
+local function Reassert(region, record)
+    local alpha = region:GetAlpha()
+    if NS.IsSecret(alpha) or alpha ~= 0 then
+        record.writing = true
+        region:SetAlpha(0)
+        record.writing = nil
+    end
+end
+
 local function Fade(region, saved)
     if not region then return end
     local record = saved[region]
-    if record then return record end
+    if record then
+        Reassert(region, record)
+        return record
+    end
     record = { alpha = region:GetAlpha(), writing = true }
     saved[region], hiddenAlpha[region] = record, record
     if not alphaHooks[region] then
@@ -68,7 +82,10 @@ local function Chrome(state, layoutChanged)
     local container = state.container
     local hidden = Native.enabled and (Native.all or container:GetShownBar() == state.xp)
     if hidden then
-        if state.chromeHidden and not layoutChanged then return end
+        if state.chromeHidden and not layoutChanged then
+            for region, saved in pairs(state.chrome) do Reassert(region, saved) end
+            return
+        end
         Fade(container.BarFrameTexture, state.chrome)
         -- Forever's keyboard/gamepad layout also has pooled divider frames.
         local pool = container.HorizontalDividersPool
@@ -81,15 +98,41 @@ local function Chrome(state, layoutChanged)
     state.chromeHidden = hidden
 end
 
-local function BarChanged(container)
-    local state = states[container]
-    if state and (Native.enabled or state.chromeHidden) then Chrome(state) end
+-- Use the manager as a second opacity boundary while XP is the only
+-- selected bar. Release it as soon as either container selects another
+-- track. Never modify a container's own animated alpha or selection.
+local function UpdateManager(manager)
+    if not manager then return end
+    local hide = Native.all
+    if not hide and manager.barContainers then
+        for _, container in pairs(manager.barContainers) do
+            local state, bar = states[container], container:GetShownBar()
+            if bar and (not state or state.xp ~= bar) then
+                hide = false
+                break
+            end
+            if bar then hide = true end
+        end
+    end
+    if hide then
+        Fade(manager, managerAlpha)
+    elseif managerAlpha[manager] then
+        RestoreRegion(manager, managerAlpha)
+    end
 end
 
-local function LayoutChanged(container)
+local function RefreshContainer(container, layoutChanged)
     local state = states[container]
-    if state and (Native.enabled or state.chromeHidden) then Chrome(state, true) end
+    if not state or not Native.enabled then return end
+    local shown = container:GetShownBar()
+    local saved = state.bars[shown]
+    if saved then Reassert(shown, saved) end
+    Chrome(state, layoutChanged)
+    UpdateManager(Native.manager)
 end
+
+local function BarChanged(container) RefreshContainer(container, false) end
+local function LayoutChanged(container) RefreshContainer(container, true) end
 
 local function Adopt(container, xp)
     local state = states[container]
@@ -116,7 +159,9 @@ end
 
 local function SetBarHidden(state, bar, hidden)
     local saved = state.bars[bar]
-    if hidden and not saved then
+    if hidden and saved then
+        Reassert(bar, saved)
+    elseif hidden then
         saved = Fade(bar, state.bars)
         saved.mouse = HideMouse(bar)
         local tick = bar.ExhaustionTick or bar.Tick
@@ -128,7 +173,12 @@ local function SetBarHidden(state, bar, hidden)
     end
 end
 
-local function SyncBars(state)
+local function SyncBars(state, xp)
+    if not Native.enabled or state.xp ~= xp then
+        for bar in pairs(state.bars) do SetBarHidden(state, bar, false) end
+        if not Native.enabled then return end
+        state.xp = xp
+    end
     for _, bar in pairs(state.container.bars) do
         SetBarHidden(state, bar, Native.enabled and (Native.all or bar == state.xp))
     end
@@ -146,20 +196,29 @@ function Native.Sync(self, enabled, event)
     CancelCleanup()
     Native.all = enabled == true and self.config.hideBlizzardTracking == true
     Native.enabled = enabled == true and (self.config.hideBlizzard == true or Native.all)
-    if not Native.all then Restore(managerAlpha) end
     if Native.enabled then
         local manager, info = _G.StatusTrackingBarManager, _G.StatusTrackingBarInfo
-        if not manager or not info then return end
-        if Native.all then Fade(manager, managerAlpha) end
-        for _, container in ipairs(manager.barContainers) do
-            local xp = container.bars[info.BarsEnum.Experience]
+        if manager ~= Native.manager then
+            Restore(managerAlpha)
+            Native.manager = manager
+        end
+        if not manager then return end
+        if not info or not info.BarsEnum or not manager.barContainers then
+            if Native.all then Fade(manager, managerAlpha) else Restore(managerAlpha) end
+            return
+        end
+        for _, container in pairs(manager.barContainers) do
+            local xp = container.bars and container.bars[info.BarsEnum.Experience]
             if xp then
                 local state = Adopt(container, xp)
-                SyncBars(state)
+                SyncBars(state, xp)
                 Chrome(state)
             end
         end
+        UpdateManager(manager)
     else
+        Native.manager = nil
+        Restore(managerAlpha)
         for _, state in pairs(states) do
             SyncBars(state)
             Chrome(state)

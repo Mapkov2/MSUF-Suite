@@ -4,7 +4,7 @@ local IN_COMBAT = { inCombat = true }
 local M = {}
 local Native = P.NativeExperienceBar
 local Tracked = P.ExperienceTrack
-local Text = P.ExperienceBarText
+local Text, BarLayout = P.ExperienceBarText, NS.ExperienceBarLayout
 local Optimizer = P.ExperienceOptimizer
 local SessionReady
 local ID = "xpBar"
@@ -14,8 +14,7 @@ local POINTS = NS.AnchorPoints
 local MSUF_BAR = NS.MSUFMedia.barTexture
 local RGB = S.RGB
 local floor, max, min = math.floor, math.max, math.min
--- Match the authored Blue, Dark and Forever palettes used by the Suite's MSUF chat
--- looks. The XP and rested fills stay visually distinct within each palette.
+-- XP and rested fills stay distinct within each palette.
 local LOOKS = {
     { panel = "0a1220", track = "102033", border = "41627a", accent = "57c7df",
         text = "f4f7fb", muted = "aab5c2", rested = "558bdd" },
@@ -103,7 +102,7 @@ local function CharacterKey()
     return S.Public(guid) and type(guid) == "string" and guid ~= "" and guid or nil
 end
 
--- The saved record is rewritten in place on every tracked XP event.
+-- Update the existing record only when the XP baseline changes.
 local function Save(self)
     local root, key, session = NS.RootDB, CharacterKey(), self.session
     if not root or not key or not session then return end
@@ -156,7 +155,7 @@ local function Track(self, level, current, maximum)
     local delta = 0
     if level == session.lastLevel then
         -- XP rolled over before PLAYER_LEVEL_UP: retain the old baseline.
-        if current < session.lastXP then return end
+        if current <= session.lastXP and (current < session.lastXP or maximum == session.lastMax) then return end
         delta = current - session.lastXP
     elseif level > session.lastLevel then
         -- Multiple unseen level-ups cannot be reconstructed safely.
@@ -170,6 +169,7 @@ local function Track(self, level, current, maximum)
     session.gained = session.gained + delta
     session.lastLevel, session.lastXP, session.lastMax = level, current, maximum
     Save(self)
+    return delta > 0
 end
 
 local function Rate(self)
@@ -327,6 +327,7 @@ end
 
 local function HostLeave(host)
     M.hovered = nil
+    if M.gainOnly then BarLayout.Reveal(M) end
     if GameTooltip:IsOwned(host) then GameTooltip:Hide() end
 end
 
@@ -353,7 +354,9 @@ end
 
 local function HostHide(host)
     local self = M
+    BarLayout.StopGain(self)
     self.hostVisible = false
+    if self.gainOnly then BarLayout.ResetVisibility(self, true) end
     SyncReputationPlacement()
     if self.hovered then HostLeave(host) end
 end
@@ -376,13 +379,9 @@ local function Create(self)
     bar:SetPoint("TOPLEFT")
     local background = S.CreateTexture(bar, nil, "BACKGROUND")
     background:SetAllPoints()
-    local texture = S.ResolveTexture("MSUF Lucent", MSUF_BAR)
     local rested = S.CreateTexture(bar, nil, "ARTWORK", nil, 1)
-    rested:SetPoint("LEFT")
-    rested:SetTexture(texture)
     local fill = S.CreateTexture(bar, nil, "ARTWORK", nil, 2)
     fill:SetPoint("LEFT")
-    fill:SetTexture(texture)
     local restedMarker = S.CreateTexture(bar, nil, "OVERLAY", nil, 3)
     -- Blizzard's XP frame uses a decorated atlas. Separate divider textures
     -- keep the familiar 20-part rhythm crisp at every user-selected width.
@@ -394,14 +393,6 @@ local function Create(self)
     end
     local edges = {}
     for index = 1, 4 do edges[index] = S.CreateTexture(host, nil, "OVERLAY", nil, 2) end
-    edges[1]:SetPoint("TOPLEFT", host, "TOPLEFT")
-    edges[1]:SetPoint("TOPRIGHT", host, "TOPRIGHT")
-    edges[2]:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT")
-    edges[2]:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT")
-    edges[3]:SetPoint("TOPLEFT", host, "TOPLEFT")
-    edges[3]:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT")
-    edges[4]:SetPoint("TOPRIGHT", host, "TOPRIGHT")
-    edges[4]:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT")
     local detailRule = S.CreateTexture(host, nil, "OVERLAY", nil, 1)
     detailRule:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
     detailRule:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -2)
@@ -448,9 +439,9 @@ local function ApplyLook(self)
     local muted = shared and shared.tabInactiveColor or look.muted
     Paint(self.panel, panel, 0.94)
     Tint(self.background, look.track, 0.98)
-    Tint(self.fill, accent, 0.98)
-    self.accent, self.fillColor = accent, nil
-    Tint(self.rested, look.rested, 0.78)
+    self.accent, self.fillAlpha, self.fillColor = accent, BarLayout.Opacity(index, accent, .98, .42), nil
+    Tint(self.fill, accent, self.fillAlpha)
+    Tint(self.rested, look.rested, BarLayout.Opacity(index, look.rested, .78, .24))
     Paint(self.restedMarker, look.rested, 1)
     Paint(self.edges[1], index == CUSTOM and border or accent, 0.88)
     for edge = 2, 4 do Paint(self.edges[edge], border, 0.86) end
@@ -468,6 +459,7 @@ end
 -- Geometry and style: settings, scale and Edit Mode changes only.
 local function Layout(self)
     Create(self)
+    BarLayout.StopGain(self)
     if not self.previewParent then
         local restored = S.ApplyOwnedLayer(self.host, self.config.layer)
         S.ApplyOwnedChildLayer(self.bar, self.host, self.config.layer, 1, restored)
@@ -481,6 +473,7 @@ local function Layout(self)
     self.panel:SetShown(framed)
     self.detailRule:SetShown(framed)
     local outline = framed and host or bar
+    if NS.PaintGlowBorder then NS.PaintGlowBorder(self, bar, outline, not self.previewParent and (c.borderSize or 1) > 0, true) end
     for index, edge in ipairs(self.edges) do
         edge:ClearAllPoints()
         local first = index == 2 and "BOTTOMLEFT" or index == 4 and "TOPRIGHT" or "TOPLEFT"
@@ -524,6 +517,7 @@ local function Layout(self)
 end
 
 local function HideProgress(self, levelText, percentText, detailsText)
+    BarLayout.StopGain(self)
     self.fill:Hide()
     self.rested:Hide()
     self.restedMarker:Hide()
@@ -553,7 +547,9 @@ local function PaintRested(self, fraction, maximum, capped, sampleRested)
     self.restedMarker:ClearAllPoints()
     self.restedMarker:SetPoint("CENTER", self.bar, "LEFT", c.width * restedEnd, 0)
     self.restedMarker:SetSize(pixel * 2, c.height + pixel * 4)
-    self.restedMarker:SetShown(restedFraction > 0 and restedEnd > 0.01 and restedEnd < 0.99 and not capped)
+    self.restedMarker:SetShown(not self.singleRow and restedFraction > 0 and restedEnd > 0.01 and restedEnd < 0.99 and not capped)
+    self.restedPercent = self.singleRow and rested / maximum * 100 or nil
+    return restedFraction
 end
 
 -- Reputation or honor (the track setting) on the same bar, filled in the
@@ -573,6 +569,7 @@ local function ShowProgress(view, label, current, maximum, color, name, capped)
 end
 
 local function PaintTracked(self, source)
+    BarLayout.StopGain(self)
     local host = self.host
     local label, current, maximum, color, name, capped = Tracked.Read(source)
     if not label then
@@ -587,11 +584,12 @@ local function PaintTracked(self, source)
 end
 
 -- Values only: XP, rested and rate changes never move the bar or its dividers.
-local function PaintProgressValues(self, level, current, maximum)
+local function PaintProgressValues(self, level, current, maximum, gained)
     local c, host = self.config, self.host
     local capped = level and (maximum <= 0 or AtEffectiveMaxLevel(self, level))
     local source = Tracked.Source(c.track, capped)
     self.source = source
+    if c.showOnGain or self.gainOnly then BarLayout.Activity(self, source == Tracked.XP and level and not capped, gained) end
     local optimizing = c.foreverOptimizer and NS.Client.isForever and NS.loginKind
         and source == Tracked.XP and not capped and level
     if optimizing or self.optimizer then Optimizer.Sync(self, optimizing) end
@@ -600,7 +598,7 @@ local function PaintProgressValues(self, level, current, maximum)
     if self.playedActive and not playedLevel then SyncLevelTime(self) end
     if source ~= Tracked.XP then return PaintTracked(self, source) end
     if self.fillColor then
-        Tint(self.fill, self.accent, 0.98)
+        Tint(self.fill, self.accent, self.fillAlpha)
         self.fillColor = nil
     end
     if not level then
@@ -616,7 +614,10 @@ local function PaintProgressValues(self, level, current, maximum)
     local fraction = max(0, min(1, current / maximum))
     self.fill:SetSize(max(0.01, c.width * fraction), c.height)
     self.fill:SetShown(fraction > 0)
-    PaintRested(self, fraction, maximum, capped)
+    local rested = PaintRested(self, fraction, maximum, capped)
+    if self.singleRow or c.displayStyle == 2 then
+        BarLayout.Gain(self, level, maximum, fraction, rested, gained and self.hostVisible and not S.editMode and not capped)
+    end
     if self.optimizer then Optimizer.Paint(self, fraction, maximum, self.optimizer.questXP) end
     local rate = (c.showRate or c.showETA) and Rate(self) or nil
     Text.PaintXP(self, level, current, maximum, self.session and self.session.gained or 0, rate, fraction)
@@ -672,14 +673,14 @@ XPChanged = function(self, event, unit)
         self.playedLevel, self.playedSeconds, self.playedAt = unit, 0, GetTime()
         self.playedFromLevelUp = true
     end
-    local level, current, maximum = XP()
+    local level, current, maximum, gained = XP()
     if level then
         if not self.session and NS.loginKind then InitializeSession(self, level, current, maximum) end
         if self.session and (event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP") then
-            Track(self, level, current, maximum)
+            gained = Track(self, level, current, maximum)
         end
     end
-    PaintProgressValues(self, level, current, maximum)
+    PaintProgressValues(self, level, current, maximum, gained)
     SyncTrack(self)
 end
 
@@ -756,7 +757,7 @@ function S.DrawExperienceBarPreview(parent, config, sample, viewport)
         ShowProgress(view, Tracked.Sample(source, sample.xp))
     else
         if view.fillColor then
-            Tint(view.fill, view.accent, 0.98)
+            Tint(view.fill, view.accent, view.fillAlpha)
             view.fillColor = nil
         end
         local fraction = sample.xp / 100

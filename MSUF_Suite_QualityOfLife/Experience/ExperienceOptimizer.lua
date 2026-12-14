@@ -294,7 +294,7 @@ end
 local function CreateRoute(self)
     local button = S.CreateFrame("Frame", nil, self.host)
     button.owner = self
-    button:EnableMouse(true)
+    button:EnableMouse(not self.inputSuspended)
     button:SetScript("OnMouseUp", RouteClick)
     button:SetScript("OnEnter", RouteEnter)
     button:SetScript("OnLeave", RouteLeave)
