@@ -124,6 +124,7 @@ local function ActionTable() return {
     { "microBar", "micro.dataTexts", "Open the micro menu button preset", "windows", "suite_skin_micro" },
     { "microBar", "micro.reset", "Reset Micro Bar", "windows", "suite_skin_micro" },
     { "titleButtons", "icons.windowActions.reset", "Reset window buttons", "style" },
+    { "skin", "characterPanel.open", "Character Panel", "windows" },
     { "skin", "windowControls.layout", "Reset Blizzard window positions and sizes", "windows" },
     { "skin", "addonSkins.status", "Addon skin status", "addons", "suite_skin_addon_skins" },
     { "skin", "addonSkins.scan", "Find open addon windows", "addons", "suite_skin_addon_skins" },

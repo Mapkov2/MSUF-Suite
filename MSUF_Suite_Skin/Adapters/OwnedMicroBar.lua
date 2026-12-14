@@ -468,7 +468,7 @@ local function OnNativeCompanionsHook(root)
     if overrideCompanions then Dispatch(CorrectNativeCompanions, root) end
 end
 
--- Forever positions its FPS and help widgets against the same native container
+-- Forever and Retail 12.2 position FPS and help against the same native container
 -- as the owned bar. Native placement already matches unless the two grids have
 -- different orientations. Only a profile using that override needs this hook.
 SyncCompanionHook = function(root, settings)
@@ -537,7 +537,11 @@ end
 local function EnsureHooks(root)
     HookRootMethod(root, "ResetMicroMenuPosition", OnNativeResetHook)
     HookRootMethod(root, "OverrideMicroMenuPosition", OnNativeOverrideHook)
-    if NS.Client.isForever and HasMethod(root, "CacheLayoutSettings") and HasMethod(root, "UpdateHelpTicketButtonAnchor") then
+    -- Retail 12.2 shares Forever's quadrant layout. Earlier Retail menus
+    -- also position the queue in Layout and still need the outer hook.
+    local quadrantLayout = NS.Client.isForever or (FrameUtilQuadrantEnum and FrameUtil.GetScreenQuadrant
+        and not HasMethod(root, "UpdateQueueStatusAnchors"))
+    if quadrantLayout and HasMethod(root, "CacheLayoutSettings") and HasMethod(root, "UpdateHelpTicketButtonAnchor") then
         -- GridLayoutFrameMixin calls this only after replacing the anchors and
         -- size. Its outer Layout can run every frame on a dirty cache hit.
         HookRootMethod(root, "CacheLayoutSettings", OnNativeLayoutHook)

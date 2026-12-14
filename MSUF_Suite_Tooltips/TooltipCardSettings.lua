@@ -273,8 +273,11 @@ end
 function Card.Reset()
     if NS.IsCombatLocked() then return false end
     local theme = NS.DB.theme
-    theme.tooltipLayout = NS.CopyValue(defaults)
-    theme.itemTooltipStyle = "compact"
+    local modules = NS.SuiteCore().Presets.PageDefaults()
+    local saved = modules.tooltipAppearance
+    if not saved or not saved.configured then saved = NS.Defaults.theme end
+    theme.tooltipLayout = NS.CopyValue(saved.tooltipLayout)
+    theme.itemTooltipStyle = saved.itemTooltipStyle
     NS.Registry.NotifyListeners("tooltipStyle", "preset")
     return true
 end

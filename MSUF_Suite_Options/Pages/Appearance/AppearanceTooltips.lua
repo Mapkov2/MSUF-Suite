@@ -128,8 +128,8 @@ local function BuildPage(ctx)
     -- The fixed corner tooltip moves in MSUF Edit Mode (the menu's own Edit Mode button), with or without the sample.
     Page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Tooltips", height = 660,
         preview = hasPreview and function(shell, parent) return Page.Preview(shell, parent, skin) end or nil,
-        actions = function(head)
-            if hasPreview then P.TooltipKinds.Actions(ctx, head, CopySource) end
+        actions = function(head, shell)
+            if hasPreview then shell.copyAnchor = P.TooltipKinds.Actions(ctx, head, CopySource) end
         end })
 end
 

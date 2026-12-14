@@ -25,7 +25,7 @@ local CARD = "skin:theme.tooltipLayout."
 Data[#Data + 1] = function(B, ALL)
     local SH, I, S, U, C, Q, L = B.all, B.item, B.spell, B.unit, B.creature, B.quest, B.loot
     return {
-        { "tooltip", "Whole tooltip", "global", ALL, handles = "scale" },
+        { "tooltip", "Whole tooltip", "global", ALL, previewLink = "tooltipVisibility:scale", handles = "scale" },
         { "size",
             { "tooltipVisibility:scale", SH, LAYOUT, geometry = "size" },
         },

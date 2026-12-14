@@ -1155,12 +1155,15 @@ do
     local profile = namespace.CopyValue(namespace.Defaults)
     profile.windowControls.scales.CharacterFrame = 1.23
     profile.windowControls.scales.MerchantFrame = 9
-    profile.windowControls.positions.CharacterFrame = { x = 410, y = -210 }
+    profile.windowControls.positions.CharacterFrame = { x = 410, y = -210, relativePoint = "invalid" }
+    profile.windowControls.positions.MSUFSuiteSpellLearningFrame = { x = 8, y = -13, relativePoint = "TOPRIGHT" }
     profile.windowControls.positions.MerchantFrame = { x = 99999, y = 0 }
     local imported = namespace.Database.SanitizeProfile(profile)
     assert(imported.windowControls.scales.CharacterFrame == 1.23
         and imported.windowControls.scales.MerchantFrame == nil
         and imported.windowControls.positions.CharacterFrame.x == 410
+        and imported.windowControls.positions.CharacterFrame.relativePoint == nil
+        and imported.windowControls.positions.MSUFSuiteSpellLearningFrame.relativePoint == "TOPRIGHT"
         and imported.windowControls.positions.MerchantFrame == nil,
         "per-window layout must survive profile import without accepting invalid values")
 end

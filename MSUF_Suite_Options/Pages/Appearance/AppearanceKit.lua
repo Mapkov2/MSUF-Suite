@@ -502,7 +502,7 @@ end
 function Kit.ResetCharacter()
     local skin = LoadedEngine()
     if not skin then return end
-    local defaults = skin.Database.CreateFactoryProfile()
+    local defaults = Suite.SuiteProfiles.PageSkinDefaults(skin) or skin.Database.CreateFactoryProfile()
     skin.DB.characterDetails, skin.DB.characterStats = defaults.characterDetails, defaults.characterStats
     skin.Adapters.ApplyAll()
     skin.Registry.NotifyListeners("characterDetails", "reset")

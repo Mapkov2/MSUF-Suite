@@ -732,7 +732,9 @@ local function CopyScale(scale)
 end
 
 local function CopyPosition(point)
-    return { x = point.x, y = point.y }
+    local copy = { x = point.x, y = point.y }
+    if point.relativePoint == "TOPLEFT" or point.relativePoint == "TOPRIGHT" then copy.relativePoint = point.relativePoint end
+    return copy
 end
 
 -- Copies at most maxEntries valid window entries of an untrusted profile.

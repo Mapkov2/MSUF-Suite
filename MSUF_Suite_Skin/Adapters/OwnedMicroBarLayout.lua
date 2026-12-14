@@ -208,24 +208,23 @@ local function AnchorHelpButton(root, horizontal, left, bottom)
     help:SetPoint("CENTER", edge, "CENTER", 0, bottom and HELP_BUTTON_OFFSET or -HELP_BUTTON_OFFSET)
 end
 
--- The container's quadrant in the client's own enum: Retail has
--- MicroMenuContainer:GetPosition, Forever FrameUtil.GetScreenQuadrant.
+-- Match MicroMenuMixin:Layout. On 12.2 and Forever a generic GetPosition
+-- can coexist with the quadrant API and does not return the expected enum.
 local function ContainerPosition(container)
-    -- Forever lacks MicroMenuContainer:GetPosition.
+    if container and FrameUtil.GetScreenQuadrant and FrameUtilQuadrantEnum then
+        return FrameUtil.GetScreenQuadrant(container)
+    end
+    -- Earlier Retail builds use MicroMenuPositionEnum.
     if HasMethod(container, "GetPosition") then
         return container:GetPosition()
-    end
-    -- Retail (12.1.0, 12.1.5) lacks FrameUtil.GetScreenQuadrant.
-    if container and FrameUtil.GetScreenQuadrant then
-        return FrameUtil.GetScreenQuadrant(container)
     end
 end
 Layout.ContainerPosition = ContainerPosition
 
 local function HelpQuadrant(position, container, bar, settings)
-    local quadrants = NS.Client.isForever and FrameUtilQuadrantEnum
+    local quadrants = FrameUtil.GetScreenQuadrant and FrameUtilQuadrantEnum
     if quadrants and position ~= nil then
-        -- Forever's native result includes the container scale.
+        -- The native result includes the container scale.
         local left = position == quadrants.BottomLeft or position == quadrants.TopLeft
         local bottom = position == quadrants.BottomLeft or position == quadrants.BottomRight
         if left or bottom or position == quadrants.TopRight then return left, bottom end
@@ -237,7 +236,7 @@ end
 -- Blizzard's Edit Mode container using MicroMenu's orientation. Their own
 -- UpdatePosition APIs take the orientation, so pass the owned one. Queue and
 -- FPS stay with that container by native contract; the help button follows
--- the owned bar (Retail) or the container quadrant (Forever), as the
+-- the owned bar (earlier Retail) or the container quadrant, as the
 -- native Layout used to place it.
 function Layout.AnchorCompanions(root, settings, horizontal, bar)
     local container = _G.MicroMenuContainer

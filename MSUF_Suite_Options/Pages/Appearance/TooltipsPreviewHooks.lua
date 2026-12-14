@@ -87,6 +87,13 @@ end
 
 function adapter.Select(ui, part) return SelectPart(ui, part) end
 
+-- The scale grip can disappear while the inspector panel stays cached.
+function adapter.BindPreviewLink(ui, button)
+    local preview = ui.preview.preview
+    preview.scaleLink = button
+    button:SetShown(preview.scaleButton:IsShown())
+end
+
 -- The selection bar's edit box of a geometry kind: X or a single size (header height, icon size,
 -- scale) in the first field, Y in the second. A bar's width and height have their fields under
 -- the selection bar (TooltipsPreviewGrips.RefreshFields); the health text's font size has its grip.

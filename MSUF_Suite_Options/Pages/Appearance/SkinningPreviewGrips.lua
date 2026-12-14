@@ -169,6 +169,19 @@ local function Follow(preview)
     end
 end
 
+local function SkinPart(target)
+    local spec = P.SkinningPreviewMeta.handles[target.skinHandle]
+    return spec and spec.part or target.skinHandle
+end
+
+function Grips.Pick(preview, frame)
+    P.PreviewInteraction.Pick(frame, preview.pickTargets, function(target)
+        preview.links[target]("LeftButton")
+    end, function(target)
+        return P.PreviewInteraction.PartLabel("skinning", SkinPart(target))
+    end, SkinPart, preview.selectedFrame)
+end
+
 local function GlyphKit(ui, preview)
     local Kit, Interaction = P.Suite.PreviewKit, P.PreviewInteraction
     if not (Kit.NewHost and Interaction and preview.captions and preview.captions[1]) then return end
@@ -179,6 +192,7 @@ local function GlyphKit(ui, preview)
             local record = RecordOf(preview, region)
             if not record or moved then return end
             if button == "RightButton" and preview.OnContext and preview.OnContext(record.id, record.cell) then return end
+            if button == "LeftButton" then return Grips.Pick(preview, record.cell) end
             preview.links[record.cell](button)
         end,
         tip = function(region, entering)

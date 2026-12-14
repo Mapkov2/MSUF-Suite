@@ -21,6 +21,7 @@ SUITE_OPTIONS_FIXTURE = true
 SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local M, W, T, S, Suite, optionsNS = F.M, F.W, F.T, F.S, F.Suite, F.optionsNS
+C_AddOns.GetNumAddOns = function() return 0 end
 -- Menu2's W.SettingsRows also returns its widgets in row order (grid.list); the editor's
 -- plain rows (Menu/EditorSettingRows.lua PlainRows) read that list.
 do
@@ -134,7 +135,7 @@ skin.Database = {
     GetProfileNames = function() return { "Default" } end,
     GetActiveProfileName = function() return "Default" end,
     CreateFactoryProfile = function() return skin.CopyValue(skin.Defaults) end,
-    ResetAll = function() skin.DB = skin.CopyValue(skin.Defaults); return skin.DB end,
+    ResetAll = function(profile) skin.DB = profile or skin.CopyValue(skin.Defaults); return skin.DB end,
 }
 -- The real Typography on the client pieces it reads (suite_skin_msuf_font_contract.lua).
 local function Font(path, size, flags)
@@ -749,6 +750,31 @@ do
             ("Reset page changed the Skinning switches (%s/%s)"):format(tostring(windows), tostring(suiteWindows)))
     end
     Suite.Skin.SetEnabled(true)
+end
+
+do
+    local old = Suite.Presets.PageDefaults
+    Suite.Presets.PageDefaults = function() return {}, "blizzard" end
+    Suite.BlizzardSkinCompact = "test-skin"
+    skin.ProfileIO = { PrepareProfile = function(text)
+        assert(text == "test-skin")
+        local profile = skin.CopyValue(skin.Defaults)
+        profile.theme.look = "midnightDark"
+        profile.icons.microMenu.spacing = 11
+        profile.characterDetails.view = "list"
+        return profile
+    end }
+    local tooltip = skin.DB.theme.tooltipLayout
+    local bags = S.Config("bags")
+    bags.enabled, bags.look = true, 1
+    Check(optionsNS.ResetSkinPage() and skin.DB.icons.microMenu.spacing == 11 and skin.DB.theme.look == "midnightDark"
+        and skin.DB.theme.tooltipLayout == tooltip, "skin reset ignored the selected preset or crossed page scope")
+    Check(bags.look == 1, "skin reset repainted another page")
+    skin.DB.characterDetails.view = "modern"
+    optionsNS.SkinPageKit.ResetCharacter()
+    Check(skin.DB.characterDetails.view == "list", "Character Panel missed the installed skin preset")
+    Suite.Presets.PageDefaults = old
+    skin.ProfileIO = nil
 end
 
 ------------------------------------------------------------------ module page reset keeps "enabled"

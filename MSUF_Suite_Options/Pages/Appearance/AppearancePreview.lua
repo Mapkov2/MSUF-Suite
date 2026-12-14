@@ -10,16 +10,8 @@ local K, Tr, Interaction = P.PreviewCanvas, P.Tr, P.PreviewInteraction
 -- while Blizzard window controls are on; the three window action cells only on
 -- the Style tab; no window while Skinning is off. The toolbar above the stage
 -- (Sample menu) and the exact fields under it are SkinningPreviewGrips.lua's.
--- Every element is a handle (preview.handles,
--- ids in SkinningPreviewMeta.lua): a click selects it (outline) and, until the
--- editor shell replaces preview.OnSelect(id, key, frame), opens its settings; a
--- click on empty stage space selects the stage (the whole skin). The window
--- button cells (both clients) show the window action glyph with a glyph frame
--- (record.glyph) that the editor's grips and drag use. The Micro Bar and
--- Battle.net toast samples come from SkinningPreviewSamples.lua (preview.samples:
--- Build, Layout, Paint). The sample states (preview.Samples, preview.SetSample)
--- are for the preview's Sample button; the two replays (preview.ReplayWindow,
--- preview.ReplayMenu) for the inspector's Replay opening.
+-- Each target links to its inspector part. SkinningPreviewGrips resolves
+-- stacked targets and owns the glyph drags. SkinningPreviewSamples paints the extra stages.
 local STAGE_PAD, STAGE_MAX = 8, 580
 local DEFAULT_TITLE = "Character and equipment"
 local OFF_NOTES = { window = "Skinning is off", micro = "The Micro Bar skin is off",
@@ -49,6 +41,8 @@ end
 -- optional action (a sample state) runs on the other button.
 local function Handle(preview, frame, id, section, key, action, actionOnLeft)
     preview.handles[id] = preview.handles[id] or frame
+    frame.skinHandle = id
+    preview.pickTargets[#preview.pickTargets + 1] = frame
     local function Open(mouseButton)
         Select(preview, id, frame)
         if preview.OnSelect(id, key, frame, mouseButton) then return end
@@ -60,6 +54,7 @@ local function Handle(preview, frame, id, section, key, action, actionOnLeft)
         local rightClick = mouseButton == "RightButton"
         if action and rightClick ~= (actionOnLeft == true) then return action() end
         if rightClick and preview.OnContext and preview.OnContext(id, frame) then return end
+        if mouseButton == "LeftButton" then return P.SkinningPreviewGrips.Pick(preview, frame) end
         return Open(mouseButton)
     end)
 end
@@ -234,7 +229,7 @@ local function BuildScroll(preview, skin, parent)
             row:EnableMouse(true)
             row:SetScript("OnMouseUp", function(_, button)
                 if button == "RightButton" and preview.OnContext and preview.OnContext("nav", parent) then return end
-                if button == "LeftButton" then preview.links[parent](button) end
+                if button == "LeftButton" then P.SkinningPreviewGrips.Pick(preview, parent) end
             end)
         end
         P.SetTranslatedText(row.skinPreviewLabel, Tr(item.label))
@@ -244,7 +239,7 @@ local function BuildScroll(preview, skin, parent)
     local track = type(bar.Track) == "table" and bar.Track or nil
     for _, child in pairs({ bar, bar.Back or false, bar.Forward or false, track or false, track and track.Thumb or false }) do
         if type(child) == "table" and child.HookScript then
-            child:HookScript("OnMouseUp", function() preview.links[parent]() end)
+            child:HookScript("OnMouseUp", function() P.SkinningPreviewGrips.Pick(preview, parent) end)
         end
     end
     local data = {}
@@ -548,7 +543,7 @@ local function BindGripGesture(preview, grip)
         TestGripDrag(preview)
         StopGripDrag(preview, grip)
         if drag.moved or P.Combat() or not grip:IsMouseOver() then return end
-        preview.links[grip](button)
+        P.SkinningPreviewGrips.Pick(preview, grip)
     end)
     grip:SetScript("OnHide", function() StopGripDrag(preview, grip) end)
 end
@@ -560,7 +555,8 @@ local function AddGrip(preview, skin)
     grip:ClearAllPoints()
     grip:SetPoint("BOTTOMRIGHT", preview.shell, "BOTTOMRIGHT", -3, 3)
     grip:SetFrameLevel(preview.panel:GetFrameLevel() + 6)
-    preview.handles.grip = grip
+    preview.handles.grip, grip.skinHandle = grip, "grip"
+    preview.pickTargets[#preview.pickTargets + 1] = grip
     preview.links[grip] = function()
         Select(preview, "grip")
         if preview.OnSelect("grip", "windowControls.gripStyle") then return end
@@ -754,6 +750,7 @@ function P.BuildSkinPreview(ctx, header, skin, width)
     preview.Layout = function() Layout(preview, width(section)) end
     preview.Select = function(id, frame) Select(preview, id, frame) end
     -- A handle of a sample built elsewhere (SkinningPreviewSamples.lua), and a surface for it.
+    preview.pickTargets = {}
     preview.AddHandle = function(frame, id) Handle(preview, frame, id) end
     preview.Box = function(parent, x, y, width, height, role) return Box(preview, skin, parent, x, y, width, height, role) end
     preview.Label = function(frame, text, x, y, right, token) return Label(preview, frame, text, x, y, right, token) end

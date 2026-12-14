@@ -302,8 +302,8 @@ function Database.ResetColors()
     NS.DB.theme.preset = NS.Defaults.theme.preset
 end
 
-function Database.ResetAll()
-    local profile = CreateFactoryProfile()
+function Database.ResetAll(profile)
+    profile = profile or CreateFactoryProfile()
     local name = Database.GetActiveProfileName()
     if not NS.RootDB then NS.RootDB = NewRoot(profile) end
     NS.RootDB.profiles[name] = profile

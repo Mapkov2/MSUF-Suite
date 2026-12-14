@@ -166,15 +166,21 @@ local ns = {
         return preset, 1, 1, 1
     end },
     Registry = { QueueJob = function(fn) pending = fn end },
-    WindowControls = { states = {}, Attach = function(panel, owner)
+    WindowControlPolicy = {
+        Anchor = Widget.SetPoint,
+        ScreenRatio = function(frame) return frame:GetEffectiveScale() / UIParent:GetEffectiveScale() end,
+    },
+    WindowControls = { states = {}, Attach = function(panel, owner, dock)
         assert(owner == "spellLearning" and panel.frameName == "MSUFSuiteSpellLearningFrame",
             "the learning panel did not use the shared window scaling controls")
+        assert(dock and dock.Place and dock.Capture, "missing spellbook dock")
         panel.controlsAttached = true
     end },
 }
 local book, paged = New(UIParent), New()
 book.PagedSpellsFrame = paged
-local state = { frame = { SpellBookFrame = book }, active = true }
+local state = { frame = New(UIParent), active = true }
+state.frame.SpellBookFrame = book
 ns.PlayerSpellsSkin = { activeState = state }
 
 local prefix = "MSUF_Suite_Skin/Adapters/ForeverSpellLearning"
@@ -388,10 +394,18 @@ assert(#panel.filtered == 2 and queries == beforeSearch, "searching rescanned th
 panel:SetScale(2)
 panel.scripts.OnEvent(panel, "DISPLAY_SIZE_CHANGED")
 assert(panel.anchor[1] == "TOP" and queries == beforeSearch, "positioning ignored the scaled panel width or rescanned spells")
-ns.WindowControls.states[panel] = { customPosition = true }
-panel:SetPoint("CENTER", UIParent, "CENTER", 30, 20)
+assert(panel.anchor[2] == state.frame, "the fallback lost the spellbook root")
+local placement = { x = 28, y = -44, relativePoint = "TOPRIGHT" }
+ns.DB.windowControls = { positions = { MSUFSuiteSpellLearningFrame = placement } }
+ns.WindowControls.states[panel] = { customPosition = true, name = "MSUFSuiteSpellLearningFrame" }
 panel.scripts.OnEvent(panel, "UI_SCALE_CHANGED")
-assert(panel.anchor[1] == "CENTER", "automatic docking overwrote the user's saved window position")
+assert(panel.anchor[2] == state.frame and panel.anchor[3] == "TOPRIGHT" and panel.anchor[4] == 14 and panel.anchor[5] == -22,
+    "automatic docking overwrote the user's scaled book offset")
+ns.WindowControls.states[panel].moving = true
+panel:SetPoint("CENTER", UIParent, "CENTER", 30, 20)
+panel.scripts.OnEvent(panel, "DISPLAY_SIZE_CHANGED")
+assert(panel.anchor[1] == "CENTER", "a display change interrupted an active move")
+ns.WindowControls.states[panel].moving = false
 
 -- Acquisition and prerequisites are independent, including native alias
 -- ranks, unranked appearances and the nonsequential Skyborne race IDs.
@@ -520,10 +534,31 @@ combatEdge = false
 state.learningButton.scripts.OnClick()
 assert(panel:IsShown() and #notices == 4, "the existing dialog did not reopen after combat")
 combat = false
-book:Hide()
-assert(not state.learningButton:IsShown())
-book:Show()
-assert(state.learningButton:IsShown())
+local afterHide, bookWidth = nil, 1154
+C_Timer = { After = function(delay, run) assert(delay == 0); afterHide = run end }
+function state.frame:GetWidth() return bookWidth end
+local function ChangeBookWidth(width)
+    afterHide = nil
+    book:Hide()
+    assert(not panel:IsShown() and not state.learningButton:IsShown())
+    bookWidth = width
+    book:Show()
+    if afterHide then afterHide() end
+    assert(state.learningButton:IsShown())
+end
+ChangeBookWidth(577)
+assert(panel:IsShown() and panel.anchor[2] == state.frame, "switching to one page lost the open learning panel")
+ChangeBookWidth(1154)
+assert(panel:IsShown(), "maximizing the spellbook closed the learning panel")
+combatEdge = true
+ChangeBookWidth(577)
+assert(not panel:IsShown(), "an interrupted layout reopened the learning panel at the combat edge")
+combatEdge = false
+ChangeBookWidth(1154)
+assert(not panel:IsShown(), "changing width opened a previously closed learning panel")
+launcher.scripts.OnClick()
+ChangeBookWidth(1154)
+assert(not panel:IsShown(), "closing the book normally kept its learning panel open")
 ns.SpellLearning.SetEnabled(false)
 assert(not state.learningButton:IsShown() and ns.DB.foreverSpellLearning == false)
 ns.SpellLearning.SetEnabled(true)

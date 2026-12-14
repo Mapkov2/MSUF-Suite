@@ -144,7 +144,7 @@ function P.W.FixedPreviewSection()
     return section, Frame("Frame", section)
 end
 for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Appearance/AppearancePreview.lua",
-    "Pages/Appearance/SkinningPreviewMeta.lua", "Pages/Appearance/SkinningPreviewSamples.lua" }) do
+    "Pages/Appearance/SkinningPreviewMeta.lua", "Pages/Appearance/SkinningPreviewGrips.lua", "Pages/Appearance/SkinningPreviewSamples.lua" }) do
     assert(loadfile(install .. "/MSUF_Suite_Options/" .. path))("MSUF_Suite_Options", P)
 end
 assert(loadfile(install .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)

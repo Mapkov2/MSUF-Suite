@@ -188,7 +188,9 @@ local function Actions(partKey, scope, skin, preview)
             end } }
     elseif partKey == "skin" and scope == "windows" then
         local label = "Reset Blizzard window positions and sizes"
-        return { { label, "windowControls.layout", AskReset("windows",
+        return { { "Character Panel", "characterPanel.open", function()
+            P.EditorRegistry.Module("characterPanel").nav.Reveal("skin:character.view", { kind = "own" })
+        end, true }, { label, "windowControls.layout", AskReset("windows",
             Tr("Reset every Blizzard window you moved or resized? They go back to Blizzard's place and size."), function()
             Kit.Change(skin, label, "windowControls.layout", skin.WindowControls.ResetLayout)
         end) } }

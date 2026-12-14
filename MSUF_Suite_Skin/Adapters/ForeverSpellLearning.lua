@@ -363,25 +363,57 @@ local function Advance(panel, delta)
     Paint(panel)
 end
 
+-- The title grip moves the panel in screen space. Keep the drop relative
+-- to the nearest book edge so changing between one and two pages follows it.
+local Dock = {}
+Learning.Dock = Dock
+local Policy = NS.WindowControlPolicy
+
+function Dock.Capture(panel, point)
+    local book = panel.book
+    -- An interrupted move may already carry the last saved offset.
+    if not point or point.relativePoint or Safety.IsForbidden(book) then return end
+    local origin = Policy.ScreenPosition(book)
+    local bookRatio, ratio = Policy.ScreenRatio(book), Policy.ScreenRatio(panel)
+    local edge = Read(book, "GetRight")
+    if not origin or not bookRatio or not ratio or type(edge) ~= "number" then return end
+    local right = edge * bookRatio
+    local leftSide = point.x * 2 + WIDTH * ratio < origin.x + right
+    local offset = leftSide and point.x + WIDTH * ratio - origin.x or point.x - right
+    point.relativePoint = leftSide and "TOPLEFT" or "TOPRIGHT"
+    point.x, point.y = math.floor(offset + 0.5), point.y - origin.y
+    return point
+end
+
+function Dock.Place(panel, point)
+    local book = panel.book
+    local ratio = Policy.ScreenRatio(panel)
+    if not ratio or Safety.IsForbidden(book) then return false end
+    -- Legacy x/y values were absolute and cannot tell us the old book position.
+    local side = point and point.relativePoint
+    if side == "TOPLEFT" or side == "TOPRIGHT" then
+        local corner = side == "TOPLEFT" and "TOPRIGHT" or "TOPLEFT"
+        Policy.Anchor(panel, corner, book, side, point.x / ratio, point.y / ratio)
+        return true
+    end
+    local edge, left = Read(book, "GetRight"), Read(book, "GetLeft")
+    local scale, screenWidth = Policy.ScreenRatio(book), Read(UIParent, "GetWidth")
+    local width = WIDTH * ratio
+    if scale and type(edge) == "number" and type(screenWidth) == "number" and edge * scale + width + 8 <= screenWidth then
+        Policy.Anchor(panel, "TOPLEFT", book, "TOPRIGHT", 8 / ratio, 0)
+    elseif scale and type(left) == "number" and left * scale >= width + 8 then
+        Policy.Anchor(panel, "TOPRIGHT", book, "TOPLEFT", -8 / ratio, 0)
+    else
+        Policy.Anchor(panel, "TOP", book, "TOP", 0, -49)
+    end
+    return false
+end
+
 local function Position(panel)
     local controls = NS.WindowControls.states[panel]
-    if controls and controls.customPosition then return end
-    local book = panel.book
-    local edge, left = Read(book, "GetRight"), Read(book, "GetLeft")
-    local scale = Read(book, "GetEffectiveScale")
-    local panelScale = Read(panel, "GetEffectiveScale")
-    local uiScale = Read(UIParent, "GetEffectiveScale")
-    if type(panelScale) ~= "number" or type(uiScale) ~= "number" or uiScale <= 0 then return end
-    local width = WIDTH * panelScale / uiScale
-    panel:ClearAllPoints()
-    if type(edge) == "number" and type(scale) == "number"
-        and edge * scale / uiScale + width + 8 <= UIParent:GetWidth() then
-        panel:SetPoint("TOPLEFT", book, "TOPRIGHT", 8, 0)
-    elseif type(left) == "number" and type(scale) == "number" and left * scale / uiScale >= width + 8 then
-        panel:SetPoint("TOPRIGHT", book, "TOPLEFT", -8, 0)
-    else
-        panel:SetPoint("TOP", book, "TOP", 0, -49)
-    end
+    if controls and (controls.moving or controls.drag or controls.fit) then return end
+    local point = controls and controls.customPosition and NS.DB.windowControls.positions[controls.name]
+    Dock.Place(panel, point)
 end
 
 local function OnPanelEvent(panel, event)
@@ -416,8 +448,7 @@ local function OnPanelShow(panel)
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")
     panel:RegisterEvent("UI_SCALE_CHANGED")
     panel:RegisterEvent("DISPLAY_SIZE_CHANGED")
-    NS.WindowControls.Attach(panel, OWNER)
-    Position(panel)
+    if not NS.WindowControls.Attach(panel, OWNER, Learning.Dock) then Position(panel) end
     PaintPanelTheme(panel)
     Refresh(panel)
 end
@@ -522,7 +553,7 @@ function Learning.Attach(state, book, paged)
             if not Enabled() or Read(book, "IsVisible") ~= true or RefuseCombatOpen() then return end
             local panel = state.learningPanel
             if not panel then
-                panel = CreatePanel(book)
+                panel = CreatePanel(state.frame)
                 state.learningPanel = panel
             end
             panel:SetShown(not panel:IsShown())
@@ -532,7 +563,24 @@ function Learning.Attach(state, book, paged)
         Safety.HookScript(book, "OnShow", Safety.Isolated(function()
             if state.active and Enabled() then button:Show() end
         end))
-        Safety.HookScript(book, "OnHide", Safety.Isolated(function() Learning.Hide(state) end))
+        -- PlayerSpellsFrame:SetMinimized hides and reopens the book in the
+        -- same call. Wait for the new width before restoring the companion.
+        local previousWidth
+        local function RestoreAfterResize()
+            local width = previousWidth
+            previousWidth = nil
+            if not width or not state.active or not Enabled() or NS.SuiteCore().InCombat()
+                or state.learningPanel:IsShown() or Read(book, "IsVisible") ~= true then return end
+            local current = Read(state.frame, "GetWidth")
+            if type(current) == "number" and current ~= width then state.learningPanel:Show() end
+        end
+        Safety.HookScript(book, "OnHide", Safety.Isolated(function()
+            if state.learningPanel and state.learningPanel:IsShown() and not NS.SuiteCore().InCombat() then
+                previousWidth = Read(state.frame, "GetWidth")
+                if type(previousWidth) == "number" then C_Timer.After(0, RestoreAfterResize) end
+            end
+            Learning.Hide(state)
+        end))
     end
     local button = state.learningButton
     local red, green, blue = NS.Theme.GetColor("accentBright")

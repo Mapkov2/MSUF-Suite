@@ -78,9 +78,13 @@ local function MicroLoadRows(skin)
     return rows
 end
 
-local function MicroHint(preset)
+local function MicroHint(settings)
+    local preset = settings.preset
     local label = MICRO_PRESET_LABELS[preset] or preset == "custom" and "Custom" or "Other style"
-    local detail = preset == "blizzard"
+    if settings.layoutMode == "owned" and settings.visibility == "mouseover" then
+        return Tr("The Micro Bar appears on mouseover. Open MSUF Edit Mode to see and move it.")
+    end
+    local detail = preset == "blizzard" and settings.layoutMode ~= "owned"
         and "Blizzard's original Micro Bar and buttons. Use Blizzard Edit Mode to move it."
         or "MSUF looks use Suite glyphs and a player portrait. Blizzard keeps every button action and tooltip."
     return format(Tr("Selected: %s. %s"), Tr(label), Tr(detail))
@@ -101,7 +105,7 @@ function Kit.MicroPresetExtra(ctx, skin)
         end
         local description = P.Text(body, "", 16, y - 72, width)
         local function RefreshMicroHint()
-            description:SetText(MicroHint(skin.DB.icons.microMenu.preset))
+            description:SetText(MicroHint(skin.DB.icons.microMenu))
         end
         RefreshMicroHint()
         M.TrackRefresh(ctx, RefreshMicroHint)
@@ -578,17 +582,16 @@ local function BuildCoverage(ctx, b, skin)
         "Narrow general Blizzard window coverage by category.", categories, false)
 end
 
--- The factory profile and look come back with the player's Skinning switches. The Suite follows the
--- factory look like it follows any look chosen on this page.
+-- Restore the installed skin and global look, keeping switches and other pages' custom styles.
 local function ResetSkinProfile(skin)
     local enabled, windowsEnabled = skin.DB.enabled, skin.DB.blizzardWindowsEnabled
     local characterDetails, characterStats = skin.DB.characterDetails, skin.DB.characterStats
     local tooltipLayout, itemTooltipStyle = skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle
-    skin.Database.ResetAll()
+    skin.Database.ResetAll(Suite.SuiteProfiles.PageSkinDefaults(skin))
     skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle = tooltipLayout, itemTooltipStyle
     skin.DB.enabled, skin.DB.blizzardWindowsEnabled = enabled, windowsEnabled
     skin.DB.characterDetails, skin.DB.characterStats = characterDetails, characterStats
-    P.S.ApplyGlobalLook(skin.DB.theme.look)
+    P.S.ApplyGlobalLook(skin.DB.theme.look, true)
     skin.Typography.ApplyConfigured()
     skin.Adapters.ApplyAll()
     skin.Registry.RefreshAll()

@@ -419,6 +419,13 @@ local function BuildHandles(preview)
     local stage = preview.stage
     preview.kit = Interaction.Handles(preview.host, {
         owner = stage, manualDrag = true, escape = function() preview.kit:Release() end,
+        overlap = {
+            label = function(handle) return handle.spec[2] end,
+            select = function(handle)
+                preview.kit:Select(handle)
+                handle.open()
+            end,
+        },
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         click = function(handle, button, moved)
             if not moved and not P.Combat() and (button == "RightButton" or not Movable(preview, handle)) then return handle.open() end
@@ -523,6 +530,7 @@ Paint = function(preview)
     preview.usesPanel = sample.id == "unit" and P.TooltipPreviewUsesPanel(preview)
     preview.scaleButton:SetShown(not preview.usesPanel
         and P.Available("tooltipVisibility") == true and P.Get("tooltipVisibility", "enabled") == true)
+    if preview.scaleLink then preview.scaleLink:SetShown(preview.scaleButton:IsShown()) end
     local loot, rich = sample.id == "loot", IsDetailed(preview, sample)
     local matching = loot and card.MatchesLootSurface()
     local extra = P.PaintTooltipPreviewSample(preview, sample, rich, matching)
