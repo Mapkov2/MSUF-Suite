@@ -2,6 +2,7 @@
 -- buff, a potion on maps the player picks, food found in the bags from the
 -- game's eating spells, learned demon looks and the keystone and ready check
 -- options. The client model follows Blizzard's API on Retail and Forever.
+UnitOnTaxi = function() return false end
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local function eq(a, b, label) assert(a == b, label .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end

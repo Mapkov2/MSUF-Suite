@@ -24,9 +24,9 @@ R.CAMP_BENEFITS = 1229741
 -- Forever's reusable sleeping bag stacks Well-Rested up to three times.
 R.SLEEPING_BAG, R.WELL_RESTED, R.WELL_RESTED_STACKS = 211527, 429959, 3
 
--- Nutritious Food is the shared use-spell family for Forever's buff food.
+-- Buff food and smoothies have distinct localized use-spell families.
 -- Some foods have individually named effects or a separate XP aura.
-R.NUTRITIOUS_FOOD, R.FOREVER_WELL_FED = 1248377, 19705
+R.NUTRITIOUS_FOOD, R.NUTRITIOUS_DRINK, R.FOREVER_WELL_FED = 1248377, 1249919, 19705
 R.FOREVER_FOOD_AURAS = { 19705, 18125, 18141, 18192, 18194, 22730, 25661,
     1243969, 1249519, 1249520 }
 R.FOREVER_FOOD_NAMES = { R.FOREVER_WELL_FED }

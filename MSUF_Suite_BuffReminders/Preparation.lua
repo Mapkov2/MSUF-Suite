@@ -5,6 +5,20 @@ local Public = S.Public
 local PREP_EVENTS = { "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED" }
 local READY_NOTE_GAP = 8
 
+-- Control can be lost before the taxi flag changes. The roster already
+-- observes the player's flags. Solo, borrow that event until control returns.
+function R.WatchTaxi(self, callback)
+    local listen = self.listen
+    local previous = listen.watchTaxi
+    listen.watchTaxi = callback
+    if listen.aura == "group" then return end
+    if callback then
+        R.Listen(self, "UNIT_FLAGS", callback, "player")
+    elseif previous then
+        self.context:RemoveEvent("UNIT_FLAGS")
+    end
+end
+
 -- Instance changes are cold. Blizzard's difficulty metadata avoids hardcoded
 -- raid sizes; Timewalking and keystone preparation use its named difficulty IDs.
 -- The time limit of the keystone dungeon the player is in, in seconds: the
@@ -22,7 +36,12 @@ local function KeystoneLimit(instanceID)
     end
 end
 
-function R.ReadEnvironment(self, event)
+function R.ReadEnvironment(self, event, onEvent)
+    if event == "PLAYER_CONTROL_LOST" then
+        R.WatchTaxi(self, onEvent)
+    elseif event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
+        R.WatchTaxi(self, nil)
+    end
     local environment = self.environment
     local _, kind, difficulty, _, _, _, _, instanceID = GetInstanceInfo()
     local instanceType = Public(kind) and kind or false
@@ -65,7 +84,9 @@ function R.ReadEnvironment(self, event)
     -- its own option only; PLAYER_UPDATE_RESTING keeps it current
     -- (SyncPreparationEvents). Allowed asks this one flag.
     local resting = self.config.hideResting == true and IsResting()
-    environment.hidden = instanceType == false or instanceType == "arena" or instanceType == "pvp"
+    -- A taxi flight is independent of the setting for ordinary mounts.
+    local taxi = UnitOnTaxi("player")
+    environment.hidden = not Public(taxi) or taxi == true or instanceType == false or instanceType == "arena" or instanceType == "pvp"
         or Public(resting) and resting == true
 end
 
@@ -201,7 +222,25 @@ function R.ReadyCheck(self)
         text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
         readyCheck.label = text
     end
-    R.PlaceNote(text, ReadyNoteAnchor(self), self.config, false, READY_NOTE_GAP)
+    -- Near the top edge there is no space above the icons for the
+    -- preparation list and its action. Keep attached and cursor rows local.
+    local c = self.config
+    local fontSize = NumberSetting(c, "readyCheckSize")
+    local clearance = issues and 160 or READY_NOTE_GAP + math.max(24, fontSize)
+    if (c.point == 2 or c.point == 3 or c.point == 4) and c.y > -clearance
+        and not c.followCursor and (not c.anchorTarget or c.anchorTarget == "") then
+        text:ClearAllPoints()
+        -- On wide screens place the 300-unit list beside the 398-unit quest
+        -- cards. With less space the raid column uses that area.
+        local width = issues and UIParent:GetWidth()
+        if issues and Public(width) and type(width) == "number" and width >= 2048 then
+            text:SetPoint("TOPRIGHT", UIParent, "TOP", -208, -172)
+        else
+            text:SetPoint("TOP", UIParent, "TOP", 0, -244)
+        end
+    else
+        R.PlaceNote(text, ReadyNoteAnchor(self), self.config, false, READY_NOTE_GAP)
+    end
     R.StyleNote(text, GameFontNormalLarge, NumberSetting(self.config, "readyCheckSize"))
     local message = percent and S.Text("Mana at the ready check: %d%%"):format(math.floor(percent + .5))
     local wrap = issues ~= nil

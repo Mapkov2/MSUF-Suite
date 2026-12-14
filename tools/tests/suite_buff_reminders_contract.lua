@@ -104,6 +104,7 @@ GetTime = function() return 0 end
 UnitClass = function() return "Mage", "MAGE" end
 UnitIsDeadOrGhost = function() return false end
 UnitInVehicle = function() return false end
+UnitOnTaxi = function() return false end
 IsMounted = function() return false end
 GetInstanceInfo = function() return "World", "none" end
 GetInventoryItemID = function(_, slot)
@@ -305,6 +306,35 @@ assert(module.view.buttons[3].attributes.type1 == "item" and module.view.buttons
 assert(module.view.buttons[4].attributes["target-slot"] == 16,
     "manual weapon enchant did not target the main hand")
 assert(module.view.mask == 15 and module.view.buttons[4].shown, "missing buffs did not show")
+-- A flight path is independent of normal mounts and vehicles. Takeoff can
+-- precede the taxi flag, and crossing a zone must not reveal the reminders.
+do
+    local taxi, oldTaxi = false, UnitOnTaxi
+    UnitOnTaxi = function(unit) assert(unit == "player") return taxi end
+    module.config.hideMounted = false
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_LOST")
+    assert(module.view.mask == 15, "non-taxi control loss hid reminders")
+    taxi = true
+    eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+    assert(module.view.mask == 0 and not module.view.buttons[1].shown, "late taxi flag left reminders visible")
+    eventFrame.OnEvent(eventFrame, "ZONE_CHANGED_NEW_AREA")
+    assert(module.view.mask == 0 and not module.view.allowed, "leaving town showed reminders during a taxi flight")
+    auras[1459] = { spellId=1459 }
+    taxi = false
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
+    assert(module.view.mask == 14 and not module.view.buttons[1].shown, "landing did not rescan active buffs")
+    assert(not eventFrame.events.UNIT_FLAGS, "solo reminders kept a flag listener on the ground")
+    taxi = Secrets.New("boolean")
+    rawset(taxi, "secret", true)
+    local stop = Secrets.Watch(root .. "/MSUF_Suite_BuffReminders/Preparation.lua", { strict = true })
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_LOST")
+    local violations = stop()
+    assert(#violations == 0, table.concat(violations, "\n"))
+    assert(module.view.mask == 0, "unknown taxi state exposed clickable reminders")
+    UnitOnTaxi, auras[1459], module.config.hideMounted = oldTaxi, nil, true
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
+    assert(module.view.mask == 15, "reminders stayed hidden after landing")
+end
 -- Hovering a reminder shows the spell or item its secure button uses.
 module.view.buttons[1]:OnEnter()
 assert(GameTooltip.owner == module.view.buttons[1] and GameTooltip.spell == 1459 and GameTooltip.shown,
@@ -930,6 +960,35 @@ before = auraReads
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
 assert(module.readyCheck.label.shown and module.readyCheck.label.text:find("50%%")
     and auraReads == before and ReadyNotePending(), "readycheck low-mana warning failed")
+do
+    local c = module.config
+    local oldPoint,oldY,oldTarget=c.point,c.y,c.anchorTarget
+    local label = module.readyCheck.label
+    local original = label.SetPoint
+    function label:SetPoint(...) self.lastPoint = { ... } end
+    local oldIssues, oldRead, oldWidth = c.readyCheckIssues, S.ReadyCheckPreparation, UIParent.GetWidth
+    function label:SetWordWrap(wrap) self.wrap=wrap end
+    c.readyCheckIssues=true
+    S.ReadyCheckPreparation=function() return "Missing buffs\nLow durability" end
+    UIParent.GetWidth=function() return 2560 end
+    c.point,c.y,c.anchorTarget=3,-8,""
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    local pos=module.readyCheck.label.lastPoint
+    assert(pos[1]=="TOPRIGHT" and pos[2]==UIParent and pos[3]=="TOP" and pos[4]<=-204 and pos[4]>=-212
+        and pos[5]<=-146, "top reminder cropped the ready check or covered the quest lane")
+    UIParent.GetWidth=function() return 1024 end
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    pos=label.lastPoint
+    assert(label.wrap and pos[1]=="TOP" and pos[2]==UIParent and pos[4]==0 and pos[5]<=-215,
+        "narrow ready check covers the raid column")
+    c.readyCheckIssues, S.ReadyCheckPreparation, UIParent.GetWidth=oldIssues, oldRead, oldWidth
+    c.y=-270
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    pos=module.readyCheck.label.lastPoint
+    assert(pos[1]=="BOTTOM" and pos[2]==module.view.host, "custom placement lost")
+    label.SetPoint=original
+    c.point,c.y,c.anchorTarget=oldPoint,oldY,oldTarget
+end
 UnitPower = function() return { secret=true } end
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
 assert(not module.readyCheck.label.shown and not ReadyNotePending(), "secret mana was treated as low mana")
@@ -1756,6 +1815,8 @@ do
     C_Item.GetItemSpell = function(id)
         if id == food and cached then return "Spell 1248377", 1248378 end
         if id == plainFood then return "Food", 433 end
+        if id == 249876 then return "Spell 1249919", 1249919 end
+        if id == 249877 then return "Spell 1249919", 1249920 end
     end
     NS.Client.isForever, NS.Client.modernEquipment = true, false
     inventory, bagItems = { [item] = 1, [food] = 1, [plainFood] = 1 }, { food, plainFood }
@@ -1771,6 +1832,15 @@ do
     Fire("ITEM_DATA_LOAD_RESULT", food, true)
     assert(refreshFood, "item data must schedule a refresh outside the bag compile")()
     assert(buttons[2].attributes.item1 == "item:6290", "only buff food is usable from the reminder")
+    for _, drink in ipairs({ 249876, 249877 }) do
+        inventory[drink], bagItems = 1, { plainFood, drink }
+        Fire("BAG_UPDATE_DELAYED")
+        assert(buttons[2].attributes.item1 == "item:" .. drink, "Well Fed drink missing from reminder")
+        inventory[drink] = nil
+    end
+    bagItems = { food, plainFood }
+    Fire("BAG_UPDATE_DELAYED")
+    assert(buttons[2].attributes.item1 == "item:6290", "the drink displaced stocked food after removal")
     local rested = { spellId = restAura, auraInstanceID = 1701, applications = 2, expirationTime = now + 7000, duration = 7200 }
     auras[restAura] = rested
     Fire("UNIT_AURA", "player", { addedAuras = { rested } })

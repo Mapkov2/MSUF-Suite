@@ -91,6 +91,12 @@ local savedAnchor = anchorRow.get()
 anchorRow.set("player")
 Check(anchorRow.get() == "player" and P.Get("buffReminders", "anchorTarget") == "player", "selected anchor was not saved by key")
 anchorRow.set(savedAnchor)
+Check(ui:Focus("suite_buffReminders_composer"), "the reminder composer is unreachable")
+local savedSpells = P.Get("buffReminders", "spellIDs")
+Check(P.ReminderEditor.Add("spell", "21562"), "could not add a spell reminder")
+Check(P.Get("buffReminders", "spellIDs"):find("21562", 1, true), "spell reminder was not saved")
+Check(not P.ReminderEditor.Add("spell", "21562"), "the same reminder was added twice")
+P.Set("buffReminders", "spellIDs", savedSpells)
 local forever = arg[2] == "Forever"
 Check(ui:Focus("suite_buffReminders_foreverConsumables") == forever, "Forever consumables section visibility")
 local rules = P.catalog.buffReminders.rules

@@ -11,6 +11,15 @@ local SACRIFICE_AURAS = { 18789, 18790, 18791, 18792 }
 local SACRIFICE_FAMILIES = { [15] = true, [16] = true, [17] = true, [23] = true }
 R.SleepingBagResting = 1331671
 
+-- Different ranks can share the use spell's localized name.
+function R.NutritiousName(name)
+    local food = C_Spell.GetSpellName(R.NUTRITIOUS_FOOD)
+    if Public(food) and type(food) == "string" and name == food then return true end
+    local drink = C_Spell.GetSpellName(R.NUTRITIOUS_DRINK)
+    if Public(drink) and type(drink) == "string" and name == drink then return true end
+    if Public(food) and Public(drink) and type(food) == "string" and type(drink) == "string" then return false end
+end
+
 -- An item's use effect applies these auras directly. Options ask for
 -- coverage of a stat, so any rank of that stat's items satisfies it.
 local STATS = {

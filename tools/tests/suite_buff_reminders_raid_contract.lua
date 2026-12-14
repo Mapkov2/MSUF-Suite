@@ -113,6 +113,19 @@ local function Check(forever)
     assert(GameTooltip.spell == 1459 and GameTooltip.lines[1] == "Buffed: " .. coverage, "coverage tooltip missing")
     button:OnLeave()
 
+    local taxi = false
+    UnitOnTaxi = function() return taxi end
+    Event("PLAYER_CONTROL_LOST")
+    taxi = true
+    Event("UNIT_FLAGS", "player")
+    Flush()
+    assert(not button.shown, "raid coverage stayed visible on taxi")
+    Event("PLAYER_ENTERING_WORLD")
+    assert(not button.shown, "logging in during flight showed coverage")
+    taxi = false
+    Event("PLAYER_CONTROL_GAINED")
+    assert(button.shown and button.count.text == coverage, "coverage not restored on landing")
+    assert(callbacks.UNIT_FLAGS, "landing released the roster listener")
     local before = reads
     local unrelated = { addedAuras = { { spellId = 999999, name = "Spell 999999", auraInstanceID = 999 } } }
     Event("UNIT_AURA", missingUnit, unrelated)

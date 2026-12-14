@@ -42,6 +42,17 @@ local function BindPreviewEvents(viewport, stage, Activate, Changed)
     viewport:SetScript("OnEvent", Changed)
 end
 
+local function AppearanceClick(ui)
+    return function(button)
+        if P.Combat() then return end
+        local section = "suite_buffReminders_appearance"
+        local key = button and P.PreviewInteraction.UnderGlyph(button.count) and "countSize" or "size"
+        if not P.PreviewInteraction.RevealDetail("suite_buffReminders", "buffReminders", key, section) then
+            ui:Focus(section)
+        end
+    end
+end
+
 function P.MenuSamples.Reminders(ui)
     if not ui then return end
     local width = ui.width - 54
@@ -60,7 +71,7 @@ function P.MenuSamples.Reminders(ui)
     local footer = P.Text(content, "Sample values; click an element to open its settings.", 16, -160, width)
     local dirty, settings, previousScale = true, {}, nil
     local Layout = PreviewLayout(ui, content, viewport, footer)
-    local function OpenAppearance() ui:Focus("suite_buffReminders_appearance") end
+    local OpenAppearance = AppearanceClick(ui)
     local function ScaleChanged()
         dirty = true
         M.RequestRefresh(ui.ctx, "suite-buff-preview")

@@ -449,10 +449,9 @@ local foodItems, pendingFoodItems = {}, {}
 local function ForeverFood(itemID)
     local name, spellID = C_Item.GetItemSpell(itemID)
     if not Public(name) or not Public(spellID) then return nil end
-    if spellID == R.NUTRITIOUS_FOOD then return true end
+    if spellID == R.NUTRITIOUS_FOOD or spellID == R.NUTRITIOUS_DRINK then return true end
     if name then
-        local family = C_Spell.GetSpellName(R.NUTRITIOUS_FOOD)
-        if Public(family) and type(family) == "string" then return name == family end
+        return R.NutritiousName(name)
     elseif C_Item.IsItemDataCachedByID(itemID) then
         return false
     elseif not pendingFoodItems[itemID] then

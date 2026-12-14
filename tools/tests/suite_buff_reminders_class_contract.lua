@@ -149,6 +149,7 @@ end
 UnitIsUnit = function(unit, other) return unit == other end
 UnitExists = function(unit) return unit == "player" or roster[unit] ~= nil end
 UnitIsConnected, UnitIsVisible = function() return true end, function() return true end
+UnitOnTaxi = function() return false end
 UnitIsDeadOrGhost, UnitInVehicle, IsMounted = function() return false end, function() return false end, function() return false end
 IsResting = function() restingReads = restingReads + 1; return resting end
 IsInRaid = function() return false end
@@ -450,6 +451,16 @@ do
     module:Refresh()
     eq(Shown(), "", "a resting player still saw a reminder")
     assert(events.PLAYER_UPDATE_RESTING, "the resting event is not followed")
+    local onGround = UnitOnTaxi
+    UnitOnTaxi = function() return true end
+    resting = false
+    Fire("PLAYER_UPDATE_RESTING")
+    eq(Shown(), "", "leaving a rest area during a flight showed reminders")
+    UnitOnTaxi = onGround
+    Fire("PLAYER_CONTROL_GAINED")
+    eq(Shown(), "232698", "landing outside a rest area did not bring the reminder back")
+    resting = true
+    Fire("PLAYER_UPDATE_RESTING")
     resting = false
     Fire("PLAYER_UPDATE_RESTING")
     eq(Shown(), "232698", "leaving a rest area did not bring the reminder back")

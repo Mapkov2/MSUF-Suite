@@ -114,6 +114,7 @@ UnitClass = function() return "PRIEST", "PRIEST" end
 UnitIsUnit = function(unit, other) return unit == other end
 UnitExists = function(unit) return unit == "player" end
 UnitIsConnected, UnitIsVisible = function() return true end, function() return true end
+UnitOnTaxi = function() return false end
 UnitIsDeadOrGhost, UnitInVehicle, IsMounted = function() return false end, function() return false end, function() return false end
 UnitGroupRolesAssigned = function() return "HEALER" end
 UnitPower = function() return mana end

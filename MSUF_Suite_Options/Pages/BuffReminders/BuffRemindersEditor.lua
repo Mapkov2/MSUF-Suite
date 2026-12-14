@@ -171,7 +171,7 @@ function Editor.Build(ctx, builder)
     return P.LazySection(builder, PAGE .. "_composer", Tr("Add a personal spell"), true, {
         content = function(body)
             local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width) - 32)
-            P.M.BindDropdownAt(ctx, body, Tr("Reminder"), 16, -12, {
+            P.M.BindDropdownAt(ctx, body, Tr("Choose a spell or item"), 16, -12, {
                 { value = "spell", text = Tr("Spell") },
                 { value = "item", text = Tr("Item") },
             }, width, function() return state.kind end, function(value) state.kind = value

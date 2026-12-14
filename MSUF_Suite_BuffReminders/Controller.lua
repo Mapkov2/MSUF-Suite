@@ -5,15 +5,15 @@ local IN_COMBAT = { inCombat = true }
 -- The secure row hides in combat and releases all but its resume and compile listeners.
 local M = R.NewState({})
 local Public = S.Public
--- Registered while out of combat. In combat the reminders are hidden by their
--- state driver, so only PLAYER_REGEN_ENABLED and the compile inputs (OWED)
--- stay registered. Subzone steps (SUBZONE_EVENTS) are listened to only for
--- the map potion.
-local EVENTS = {
-    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED",
-    "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED",
-    "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST",
-    "PLAYER_MOUNT_DISPLAY_CHANGED",
+-- Keep resume and compile inputs subscribed across combat. Only the display
+-- listeners need to be removed and re-registered on each combat transition.
+local RETAINED_EVENTS = {
+    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+    "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
+}
+local DISPLAY_EVENTS = {
+    "PLAYER_REGEN_DISABLED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST",
+    "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "VEHICLE_UPDATE",
 }
 local COMPILE_EVENTS = {
     SPELLS_CHANGED = true, PLAYER_REGEN_ENABLED = true, PLAYER_SPECIALIZATION_CHANGED = true,
@@ -43,7 +43,8 @@ local SUBZONE_EVENT = { ZONE_CHANGED = true, ZONE_CHANGED_INDOORS = true }
 local INSTANCE_EVENTS = { PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_REGEN_ENABLED = true }
 -- The environment is read again and the display only repainted (Preparation).
 local ENVIRONMENT_EVENT = { CHALLENGE_MODE_START = true, CHALLENGE_MODE_RESET = true,
-    CHALLENGE_MODE_COMPLETED = true, PLAYER_UPDATE_RESTING = true }
+    CHALLENGE_MODE_COMPLETED = true, PLAYER_UPDATE_RESTING = true, PLAYER_MOUNT_DISPLAY_CHANGED = true,
+    PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, VEHICLE_UPDATE = true }
 local EVENT_MODES = {
     UNIT_AURA = "aura", MINIMAP_UPDATE_TRACKING = "tracking",
     UNIT_INVENTORY_CHANGED = "weapon", WEAPON_ENCHANT_CHANGED = "weapon",
@@ -175,11 +176,8 @@ end
 
 local OnEvent
 
--- Registers one module event. Every listener also runs in combat (the
--- context's allowCombat, kept explicit should the module ever move frames
--- itself): each handler checks combat on its own, and in combat only
--- PLAYER_REGEN_ENABLED stays registered. units limits a unit event to that
--- unit or unit list.
+-- Listeners own their combat checks. Suspension keeps the resume event
+-- and compile inputs. Unit events can be limited to a unit or roster list.
 function R.Listen(self, event, callback, units)
     self.context:Event(event, callback, IN_COMBAT, units)
 end
@@ -225,6 +223,7 @@ local function SyncUnitEvents(self)
         elseif mode then
             R.Listen(self, "UNIT_AURA", OnEvent, "player")
         end
+        if not group and listen.watchTaxi then R.Listen(self, "UNIT_FLAGS", listen.watchTaxi, "player") end
     end
     if wantWeapon ~= listen.weapon then
         listen.weapon = wantWeapon
@@ -599,9 +598,8 @@ end
 
 local function RegisterEvents(self)
     local suspended = self.listen.suspended
-    -- Suspend leaves the resume and compile listeners registered.
     if not suspended then
-        for i = 1, #EVENTS do R.Listen(self, EVENTS[i], OnEvent) end
+        for i = 1, #DISPLAY_EVENTS do R.Listen(self, DISPLAY_EVENTS[i], OnEvent) end
     end
     if NS.Client.isForever then R.SyncForeverItemEvents(self, OnEvent) end
     SyncRosterEvent(self)
@@ -615,14 +613,12 @@ end
 -- the compile inputs (OWED) only take note.
 local function Suspend(self)
     self.listen.suspended = true
+    R.WatchTaxi(self, nil)
     R.StopCursor(self)
     CancelThreshold(self)
     R.StopReminderAlerts(self)
     self.view.mask = nil
-    for i = 1, #EVENTS do
-        local event = EVENTS[i]
-        if event ~= "PLAYER_REGEN_ENABLED" and not OWED[event] then self.context:RemoveEvent(event) end
-    end
+    for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     if NS.Client.isForever then self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT") end
     SyncSubzoneEvents(self)
     SyncUnitEvents(self)
@@ -662,6 +658,7 @@ end
 OnEvent = function(self, event, unit, updateInfo)
     if not self.active then return end
     local listen = self.listen
+    if listen.watchTaxi and event == "UNIT_FLAGS" and Public(unit) and unit == "player" then ReadInstance(self, event) end
     if MEMBER_EVENT[event] and listen.aura == "group" then
         if self.config.raidBuffOverview then R.MarkRaidOverview(self, unit, event, updateInfo) end
         -- Member work waits for one coalesced pass. The player's own aura
@@ -709,7 +706,7 @@ OnEvent = function(self, event, unit, updateInfo)
         return
     end
     if ENVIRONMENT_EVENT[event] then
-        ReadInstance(self, event)
+        ReadInstance(self, event, OnEvent)
         self:Update("visual")
         return
     end
@@ -745,8 +742,7 @@ function M:Enable()
     self.food.known = nil
     self.listen.suspended, self.listen.dead = false, nil
     RegisterStateDriver(view.host, "visibility", "[combat] hide; show")
-    ReadInstance(self)
-    RegisterEvents(self)
+    for i = 1, #RETAINED_EVENTS do R.Listen(self, RETAINED_EVENTS[i], OnEvent) end
     self:Refresh()
 end
 
@@ -775,6 +771,7 @@ function M:Disable()
     R.StopReminderAlerts(self)
     local listen, view = self.listen, self.view
     listen.suspended = true
+    R.WatchTaxi(self, nil)
     SyncUnitEvents(self)
     R.SyncPreparationEvents(self, OnEvent)
     R.HideReadyCheck(self)
@@ -782,7 +779,8 @@ function M:Disable()
     R.ReleaseSpecialControls(self)
     R.CancelGroupWork(self)
     self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
-    for i = 1, #EVENTS do self.context:RemoveEvent(EVENTS[i]) end
+    for i = 1, #RETAINED_EVENTS do self.context:RemoveEvent(RETAINED_EVENTS[i]) end
+    for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     self.context:RemoveEvent("PLAYER_LEVEL_UP")
     self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
     self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
