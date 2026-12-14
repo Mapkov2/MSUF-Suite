@@ -9,8 +9,7 @@ local FIELD, TAB = "field", "tab"
 local OWN, INSPECT = "own", "inspect"
 local PREVIEW_TOP, GAP, TAB_HEIGHT = 66, 4, 25
 local MODE_HEIGHT, ADD_WIDTH, ARROW_HEIGHT = 28, 32, 25
--- The preview draws what the settings turn on: nothing is hidden or forced
--- on for the preview only (no preview layers), so it never passes overrides.
+-- The preview follows the settings without layer overrides.
 local TRUE_PREVIEW = {}
 
 function Editor.FieldSection(id)
@@ -665,6 +664,7 @@ local function CreateStage(ui)
     ui.header.frame:SetPoint("TOPLEFT")
     local previewHost = P.Suite.PreviewKit.NewHost(nil, { frame = host, paint = function() Refresh(ui) end })
     ui.kit = Interaction.Handles(previewHost, {
+        overlap = { prepare = function(handle) handle.cancelled = nil end },
         pixels = true, threshold = 4, manualDrag = true,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         click = function(handle, _, moved) ClickHandle(ui, handle, moved) end,

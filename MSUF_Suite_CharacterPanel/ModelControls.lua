@@ -10,8 +10,8 @@ local NATIVE_ZOOM_NEAR, NATIVE_ZOOM_FAR = .2, 1.5
 local Number, min, max = NS.Number, math.min, math.max
 
 function Controls.CanBindUnit(unit)
-    if not NS.Host.InCombat() then return true end
-    if unit ~= "player" then return false end
+    if unit == "player" and not NS.Host.InCombat() then return true end
+    -- SetUnit requires a public identity even when only the inspected unit is fighting.
     local restricted = C_Secrets.ShouldUnitIdentityBeSecret(unit)
     return NS.Public(restricted) and restricted == false
 end

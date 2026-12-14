@@ -1,7 +1,7 @@
 local _, NS = ...
 local Suite, Host, Text = NS.Suite, NS.Host, NS.Text
 local Gear, GearActions, Pages, Routing = NS.Gear, NS.GearActions, NS.Pages, NS.Routing
-local Travel, Mode = NS.Travel, Host.CharacterPanelMode
+local Travel, Mode, Inspect = NS.Travel, Host.CharacterPanelMode, NS.Inspect
 local CharacterHeader, CharacterTabs = Suite.CharacterHeader, Host.CharacterTabs
 local Module = { groups = {}, details = {}, subscriptions = {}, pageEvents = {}, inspectItems = {}, header = {} }
 local FRAME_NAME = "MSUFSuiteCharacterPanel"
@@ -22,7 +22,7 @@ local CancelInspect, ClearPendingPaint, Close, HideTooltip,
     SuspendPaint, Unsubscribe = NS.BindPanelLifecycle(Module, PLAYER, INSPECT)
 local function PaintHeader()
     local average = Module.average
-    if not average and Module.kind == INSPECT then average = Module.gear.visibleAverage end
+    if not average and Module.kind == INSPECT and not Module.gear.missingLinks then average = Module.gear.visibleAverage end
     local shownAverage = Pages.FormatItemLevel(average) or "—"
     Module.view:SetHeader(Module.name, nil, shownAverage, Module.unit, Module.guid, Module.header)
 end
@@ -46,11 +46,13 @@ local function Header()
     local class = NS.String(UnitClass(unit))
     local name = NS.String(UnitName(unit)) or Text(kind == INSPECT and "Inspect" or "Character")
     local reader = Module.reader
-    local spec = reader and NS.String(reader.SpecializationName(kind, unit))
+    if kind == PLAYER or InspectFrame:IsShown() and NS.String(InspectFrame.unit) == unit then
+        local spec = reader and NS.String(reader.SpecializationName(kind, unit))
+        Module.header.specialization = spec ~= class and spec or nil
+        Module.average = reader and reader.AverageItemLevel(kind, unit)
+    end
     Module.name, Module.level, Module.class = name, level, class
     Module.header.level, Module.header.class = level and level > 0 and level or nil, class
-    Module.header.specialization = spec ~= class and spec or nil
-    Module.average = reader and reader.AverageItemLevel(kind, unit)
     PaintHeader()
 end
 
@@ -99,7 +101,7 @@ end
 local function PaintContextAction(event)
     local view = Module.view
     if Module.kind == INSPECT then
-        view:SetContextAction(Text("Blizzard Inspect"))
+        view:SetContextAction(not Host.InCombat(event) and Text("Blizzard Inspect") or nil)
     elseif Module.setManager and not Host.InCombat(event) then
         view:SetContextAction(Module.tab == EQUIPMENT and Text("Equipment check") or Text("Close"))
     elseif Module.tab == EQUIPMENT and not Host.InCombat(event) then
@@ -112,7 +114,7 @@ end
 local function Paint(event)
     local view, model, tab = Module.view, Module.gear, Module.tab
     if not model then return end
-    local groups, details, combat = Module.groups, Module.details, Module.kind == PLAYER and Host.InCombat(event)
+    local groups, details, combat = Module.groups, Module.details, Host.InCombat(event)
     local gearTab = tab == OVERVIEW or tab == EQUIPMENT
     local listView = Module.kind == PLAYER and gearTab and view.characterView == "list"
     local showSets = GearActions.Present(Module, combat)
@@ -120,8 +122,9 @@ local function Paint(event)
         wipe(details)
         Gear.Details(details, model, Module.slot, Module.kind == INSPECT)
     end
-    if Module.kind == INSPECT and tab == OVERVIEW and #details == 0 then
-        Travel.Start(Module.context, Module.unit, Module.guid, InspectSpeedChanged, Close)
+    local travelGUID = Module.kind == INSPECT and tab == OVERVIEW and #details == 0 and not combat and Identity(Module.unit)
+    if travelGUID then
+        Travel.Start(Module.context, Module.unit, travelGUID, InspectSpeedChanged, Close)
     else
         Travel.Stop()
     end
@@ -159,7 +162,7 @@ local function Paint(event)
     elseif tab == COMPARE then
         wipe(groups)
         Gear.Compare(groups, Module.ownGear, model)
-        view:ShowGroups(groups)
+        view:ShowGroups(groups, combat)
     else
         if Module.custom then Pages.Custom(groups, Module.custom, Module, combat) else Pages.Read(tab, groups, Module.config, nil, Module) end
         view:ShowGroups(groups, combat and Module.custom and Module.custom.hasReports)
@@ -177,7 +180,7 @@ end
 
 local function Flush()
     if not Module.kind then return end
-    if Module.kind == INSPECT and Identity(Module.unit) ~= Module.guid then Close() return end
+    if Module.kind == INSPECT and not Inspect.Same(Module.unit, Module.guid) then Close() return end
     local dirtySlot, dirtyAll = Module.dirtySlot, Module.dirtyAll
     Module.dirtySlot, Module.dirtyAll = nil, nil
     local custom = Module.custom
@@ -226,7 +229,7 @@ function Dirty(_, event, first, success)
         return
     end
     if event == "PLAYER_TARGET_CHANGED" or event == "GROUP_ROSTER_UPDATE" then
-        if Identity(Module.unit) ~= Module.guid then Close() end
+        if not Inspect.Same(Module.unit, Module.guid, event) then Close() end
         return
     end
     if event == "PLAYER_GUILD_UPDATE" then
@@ -240,6 +243,7 @@ function Dirty(_, event, first, success)
         return
     end
     if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+        if Module.kind == INSPECT and Inspect.Waiting() then return end
         local id = NS.Number(first)
         if not id or not Module.gear.pending[id] then return end
         if NS.Public(success) and success == false then
@@ -372,8 +376,9 @@ local function OnMinimized(minimized, tab)
     end
 
     local model = Module.gear
-    if Identity(Module.unit) ~= Module.guid then Close() return end
-    if next(model.pending) then Gear.UpdateSnapshot(Module.reader, model, model.pending, Module.level) end
+    if not Inspect.Same(Module.unit, Module.guid) then Close() return end
+    Inspect.Retry()
+    if not Inspect.Waiting() and next(model.pending) then Gear.UpdateSnapshot(Module.reader, model, model.pending, Module.level) end
     PaintHeader()
     SelectTab(tab or Module.tab, true)
 end
@@ -381,7 +386,7 @@ end
 local function ClickSlot(slot, _, mouse)
     if not Module.kind then return end
     local combat = Host.InCombat()
-    if Module.kind == INSPECT and combat or Module.kind == PLAYER and mouse == "RightButton" then return end
+    if Module.kind == PLAYER and mouse == "RightButton" then return end
     local row = Module.gear.bySlot[slot]
     if not combat and row and row.link and (IsModifiedClick("CHATLINK") or IsModifiedClick("DRESSUP")) then
         HandleModifiedItemClick(row.link)
@@ -435,12 +440,10 @@ local function ContextAction(button)
     if Module.kind == PLAYER and Module.tab == OVERVIEW then return GearActions.OpenLootGoals() end
     if Module.kind ~= INSPECT or not NS.CanReplace() or Module.view:IsMinimized() then return end
     local unit = Module.unit
-    if Identity(unit) ~= Module.guid then return end
+    if not Inspect.Same(unit, Module.guid) then return end
     local allowed = CanInspect(unit, true)
     if not NS.Public(allowed) or allowed ~= true then return end
     CancelInspect()
-    Module.context:Cancel(CancelInspect)
-    Module.inspectJob:Clear()
     Module.openingNativeInspect = true
     local opened = Suite.Dispatch(Suite.Finish, InspectUnit, unit)
     Module.openingNativeInspect = nil
@@ -475,7 +478,10 @@ function NS.UpdateTrackedReputation(factionID)
 end
 
 local function AvailableSkin()
-    if Module.kind == INSPECT then return Host.Skin.Acquire("characterPanelInspect") end
+    if Module.kind == INSPECT then
+        if Host.InCombat() then return Module.view.skin end
+        return Host.Skin.Acquire("characterPanelInspect")
+    end
     if Module.view.nativeLayout then return Module.context:Skin() end
     if Module.reader or not Host.InCombat() then return Host.Skin.Acquire("characterPanelDock") end
 end
@@ -555,17 +561,11 @@ end
 
 local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     local reader = PrimeEquipmentReader()
-    if kind == INSPECT and not reader then return false end
-    local playerVisible = kind == INSPECT and Module.kind == PLAYER
-    if not playerVisible and (Module.kind ~= kind or Module.guid ~= guid) then Close(true) end
+    if kind == INSPECT then Module.nativeJob:Clear() end
+    if Module.kind ~= kind or Module.guid ~= guid then Close(true) end
     if not Module.ownGear then Module.ownGear = Gear.New() end
-    if kind == INSPECT and not Module.inspectGear then Module.inspectGear = Gear.New() end
     local model = kind == PLAYER and Module.ownGear or Module.inspectGear
-    if kind == INSPECT then
-        Gear.Read(reader, model, unit, guid, NS.Number(UnitLevel(unit)))
-        if model.missingLinks then return false end
-    elseif not reader then model.missingLinks = true end
-    if playerVisible then Close(true) end
+    if not reader then model.missingLinks = true end
     local view = AcquireView(nativeRoot)
     Module.view, Module.nativeTab = view, nativeTab
     Module.kind, Module.unit, Module.guid, Module.gear = kind, unit, guid, model
@@ -587,7 +587,6 @@ local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     view.frame:Show()
     if view.nativeLayout then Module.layoutGeometry.Present(nativeRoot, view.frame) end
     if kind == INSPECT then view:RefreshModel() end
-    return true
 end
 local function OpenNativeCharacter()
     local root, tab, requested = Routing.TakeTabRequest()
@@ -632,42 +631,33 @@ local function InspectInputMode(_, event, cvar)
 end
 
 local function HandoffInspect()
-    local unit, guid = Module.inspectUnit, Module.inspectGUID
-    CancelInspect()
-    Module.context:Cancel(CancelInspect)
-    local frame = InspectFrame
-    if not Module.running or not guid or not NS.CanReplace() or not frame:IsShown() then return end
-    if NS.String(frame.unit) ~= unit or Identity(unit) ~= guid then return end
-    if Open(INSPECT, unit, guid, OVERVIEW) then
-        if Host.InCombat() then Close() return end
-        HideUIPanel(frame)
-        if frame:IsShown() then Close() end
+    local unit, guid, presented = Inspect.Current()
+    if not unit then return end
+    local reader = PrimeEquipmentReader()
+    if not reader then return end
+    local gear = Inspect.Read(reader, unit, guid)
+    if not gear then return end
+    if not presented then
+        Open(INSPECT, unit, guid, OVERVIEW)
+    else
+        if Module.kind ~= INSPECT or Module.guid ~= guid then return CancelInspect() end
+        Module.inspectGuild = NS.String(select(3, C_PaperDollInfo.GetInspectGuildInfo(unit)))
+        ReadHeaderExtras()
+        Header()
+        if not Module.view:IsMinimized() then
+            if next(gear.pending) then Subscribe(ITEM_EVENTS) else ReleaseResolvedItems() end
+            Paint()
+            Module.view:RefreshModel()
+        end
     end
-end
-
-local function InspectReady(_, _, guid)
-    if not Module.inspectGUID or NS.String(guid) ~= Module.inspectGUID then return end
-    Module.inspectJob:Request()
+    Inspect.Presented()
 end
 
 local inspectHooked
-local function InspectRequested(unit)
-    if not Module.running or Module.openingNativeInspect then return end
-    CancelInspect()
-    Module.inspectJob:Clear()
-    if not NS.CanReplace() then return end
-    unit = NS.String(unit)
-    local guid = Identity(unit)
-    if not guid or NS.String(InspectFrame.unit) ~= unit then return end
-    if Module.kind == INSPECT and Module.guid ~= guid then Close() end
-    Module.inspectUnit, Module.inspectGUID = unit, guid
-    Module.context:Event("INSPECT_READY", InspectReady, IN_COMBAT)
-    Module.context:After(10, CancelInspect)
-end
-
 local function HookInspect()
     if inspectHooked or type(InspectFrame_Show) ~= "function" then return end
-    hooksecurefunc("InspectFrame_Show", InspectRequested)
+    hooksecurefunc("InspectFrame_Show", Inspect.Requested)
+    Host.Safety.HookScript(InspectFrame, "OnHide", Inspect.NativeHidden)
     inspectHooked = true
     Module.context:RemoveEvent("ADDON_LOADED")
 end
@@ -697,9 +687,20 @@ end
 local function LeaveCombat(_, event)
     Routing.UpdateBindings()
     local root = Routing.Shown()
-    NativeVisibilityChanged(root)
     local hadReader, view = Module.reader, Module.view
     PrimeEquipmentReader()
+    Inspect.Retry()
+    if Module.kind == INSPECT then
+        if not Inspect.Same(Module.unit, Module.guid) then return Close() end
+        view:RefreshAppearance(AvailableSkin(), Module.config)
+        PaintContextAction(event)
+        if not view:IsMinimized() then
+            Paint(event)
+            view:RefreshModel()
+        end
+        return
+    end
+    NativeVisibilityChanged(root)
     PrepareNativeLayout(Routing.Root())
     if Module.kind ~= PLAYER then return end
     if root and Module.layoutRoot == root and not Module.view.nativeLayout then
@@ -717,9 +718,11 @@ end
 
 local function EnterCombat(_, event)
     Routing.ReleaseGearClick()
-    CancelInspect()
     if Module.kind == INSPECT then
-        Close()
+        Module.view:CancelWindowGestures()
+        HideTooltip()
+        PaintContextAction(event)
+        if not Module.view:IsMinimized() then Paint(event) end
     elseif Module.kind == PLAYER then
         Module.view.tabSearch = nil
         if Module.view.reputationSearch then NS.ReputationSearch.Hide(Module.view) end
@@ -769,7 +772,7 @@ function Module:Refresh()
     self.context:Event("PLAYER_REGEN_ENABLED", LeaveCombat)
     self.context:Event("PLAYER_REGEN_DISABLED", EnterCombat, IN_COMBAT)
     if not inspectHooked then
-        self.context:Event("ADDON_LOADED", AddOnLoaded)
+        self.context:Event("ADDON_LOADED", AddOnLoaded, IN_COMBAT)
         HookInspect()
     end
     PrimeEquipmentReader()
@@ -790,8 +793,6 @@ function Module:Disable()
     if self.dockView then self.dockView:RefreshAppearance(nil) end
     if self.inspectView then self.inspectView:RefreshAppearance(nil) end
     CancelInspect()
-    self.context:Cancel(CancelInspect)
-    if self.inspectJob then self.inspectJob:Clear() end
     self.context:RemoveEvent("CVAR_UPDATE")
     self.context:RemoveEvent("GAME_PAD_ACTIVE_CHANGED")
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")

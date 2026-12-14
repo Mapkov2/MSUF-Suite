@@ -331,6 +331,10 @@ function Direct.New(editor, ops)
     local self = setmetatable({ editor = editor, ops = ops, handles = {}, byFrame = {}, generation = 0 }, Direct)
     local host = Suite.PreviewKit.NewHost(nil, { frame = editor.parent })
     self.drag = Interaction.Handles(host, { keys = false, pixels = true, threshold = 4, manualDrag = true,
+        overlap = { prepare = function(handle) handle.cancelled = nil end, label = function(handle)
+            local entry = Source(self, handle)
+            if entry then return entry.title or (entry.label ~= "" and entry.label) or entry.source end
+        end },
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end, drag = Drag, click = Click,
         tip = function(handle, hovered) Interaction.Outline(handle, hovered) end })
     self.visitor = function(...) self:Visit(...) end

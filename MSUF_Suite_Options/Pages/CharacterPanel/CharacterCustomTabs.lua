@@ -682,6 +682,7 @@ function Content.Create(ui, onChanged)
     self.marker:Hide()
     local host = Suite.PreviewKit.NewHost(nil, { frame = root })
     self.drag = Interaction.Handles(host, { keys = false, pixels = true, threshold = 4, manualDrag = true,
+        overlap = { prepare = function(handle) handle.cancelled = nil end, label = function(handle) return HM.GetControlLabel(handle):GetText() end },
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end, drag = Drag, click = Click })
     self.add = Button(root, "Add content", 152, HEADER, function(button) OpenPicker(self, button, Claim(self, button)) end)
     self.actions = Button(root, "Tab actions", 152, HEADER, function(button) TabActions(self, button) end)

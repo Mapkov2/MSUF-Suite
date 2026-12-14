@@ -525,7 +525,9 @@ function View:VisitReport(visitor)
 end
 
 local function NewList(view, parent, width, height, columns)
-    return GroupLayout.NewList(view, parent, width, height, columns, PaintList)
+    -- Inspect can first open under lockdown. Use Suite's scrolling frames from the start.
+    local inspect = not view.nativeRoot and not view.embedded and view.callbacks.frameName ~= nil
+    return GroupLayout.NewList(view, parent, width, height, columns, PaintList, false, inspect)
 end
 
 local function CloseDetails(button)
@@ -615,14 +617,15 @@ end
 
 function View:ShowRailGroups(groups, reset, combat)
     if self.tabSearch and not combat then groups = SearchGroups(self, groups, self.tabSearch, true) end
-    self.combatRail = GroupLayout.ShowList(self.rail, self.combatRail, groups, reset, combat, Visible, SET_STYLE)
+    local fixed = combat and not (self.rail.track and not self.nativeRoot)
+    self.combatRail = GroupLayout.ShowList(self.rail, self.combatRail, groups, reset, fixed, Visible, SET_STYLE)
 end
 
 function View:RefreshInspectSummary(groups, relayout)
     local rail = self.rail
     if relayout then return GroupLayout.Paint(rail, groups, false) end
     rail.groups = groups
-    PaintList(rail, NS.Number(rail.scroll:GetVerticalScroll()) or 0)
+    PaintList(rail, rail.offset or NS.Number(rail.scroll:GetVerticalScroll()) or 0)
 end
 
 local function ShowReport(view)
@@ -641,7 +644,7 @@ function View:ShowGroups(groups, combat, search, resetScroll)
     ShowReport(self)
     -- Forever's hosted report owns its scrollbar. The cached rows can still be
     -- scrolled in combat without running faction queries or native scroll scripts.
-    local fixed = combat and not (self.tab == "reputation" and self.report.track)
+    local fixed = combat and not (self.report.track and (self.tab == "reputation" or self.tab == "compare"))
     self.combatReport = GroupLayout.ShowList(self.report, self.combatReport, groups or GROUP_EMPTY, reset, fixed, Visible, SET_STYLE)
 end
 

@@ -25,7 +25,7 @@ end
 
 local function CheckIdentity()
     if not context then return false end
-    if NS.String(UnitGUID(unit)) == guid then return true end
+    if NS.Inspect.Same(unit, guid) then return true end
     identityLost()
     return false
 end

@@ -247,7 +247,7 @@ rowsCharacter[#rowsCharacter + 1] = function(B) local OWN, INSPECT = Bits(B) loc
     TabSwitch("currency", OWN),
     { "shown",
         { "currencyHideZero", OWN, "suite_hud_characterPanel_currency", basics = true },
-        { "currencyShowInactive", OWN, "suite_hud_characterPanel_currency", basics = true },
+        { "currencyShowInactive", OWN, "suite_hud_characterPanel_currency" },
     },
     { "page",
         { "currencySort", OWN, "suite_hud_characterPanel_currency", basics = true },

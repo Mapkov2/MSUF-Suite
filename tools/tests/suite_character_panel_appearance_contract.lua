@@ -5,6 +5,7 @@ local writes, frames, modelReads, modelRefreshes, playerModels = 0, 0, 0, 0, 0
 local liveCombat, identityRestricted, secretIdentityChecked = false, false, false
 local rejectNativeScrollTemplate = false
 local secretIdentity = newproxy()
+C_Secrets = { ShouldUnitIdentityBeSecret = function() return identityRestricted end }
 local fontPath, modelReady = "First.ttf", false
 local skinEnabled, skinRefreshes, releases = true, 0, 0
 local openingWatches = 0
@@ -115,14 +116,14 @@ local methods = {
         end
     end,
     SetUnit = function(self, unit)
-        assert(not liveCombat or unit == "player" and rawequal(identityRestricted, false), "restricted model bind")
+        assert(not liveCombat or (unit == "player" or unit == "target") and rawequal(identityRestricted, false), "restricted model bind")
         assert(modelWindow:IsShown() and self:IsShown(), "model was bound before its window and region were shown")
         modelReads = modelReads + 1
         self.testUnit = unit
         return modelReady
     end,
     RefreshUnit = function(self)
-        assert(not liveCombat or self.testUnit == "player" and rawequal(identityRestricted, false), "restricted model refresh")
+        assert(not liveCombat or (self.testUnit == "player" or self.testUnit == "target") and rawequal(identityRestricted, false), "restricted model refresh")
         modelRefreshes = modelRefreshes + 1
         Write()
     end,
@@ -681,7 +682,7 @@ do
     liveCombat = true
     C_Secrets = {
         ShouldUnitIdentityBeSecret = function(unit)
-            assert(unit == "player", "combat queried a non-player model")
+            assert(unit == "player" or unit == "target", "unexpected model token")
             return identityRestricted
         end,
     }
@@ -706,6 +707,37 @@ do
     liveCombat = false
     view:RefreshModel()
     assert(modelReads == beforeBind + 2 and view.model:IsShown(), "model was not restored when restrictions lifted")
+end
+
+do
+    liveCombat, rejectNativeScrollTemplate, identityRestricted = true, true, false
+    local inspect = ns.View.New({
+        frameName = "StandaloneInspect", tab = Noop, slot = Noop, close = Noop, enter = Noop, leave = Noop,
+        drag = Noop, drop = Noop, group = Noop, minimized = Noop,
+    })
+    modelWindow = inspect.frame
+    inspect.frame:Show()
+    inspect:SetHeader("Other", nil, "27", "target", "first")
+    inspect:ShowGear(item, empty, empty, groups, nil, empty, true, true)
+    assert(inspect.model:IsShown() and inspect.model.testUnit == "target", "combat blocked a public target model")
+    local binds = modelReads
+    identityRestricted, liveCombat = true, false
+    inspect:SetHeader("Inspect", nil, "29", "target", "second")
+    inspect:RefreshModel()
+    assert(not inspect.model:IsShown() and modelReads == binds, "target-only restriction reused or bound a forbidden model")
+    identityRestricted = false
+    inspect:RefreshModel()
+    assert(inspect.model:IsShown() and modelReads == binds + 1, "public target did not recover")
+    liveCombat = true
+    local comparison = { { title = "Compare", rows = {} } }
+    for i = 1, 19 do comparison[1].rows[i] = { label = "Slot " .. i, value = "18 > 24" } end
+    inspect.tab = "compare"
+    inspect:ShowGroups(comparison, true)
+    assert(inspect.report.track and inspect.report.scroll:IsShown() and inspect.report.range > 0, "combat comparison clipped the weapon slots")
+    inspect.report.scroll.scripts.OnMouseWheel(inspect.report.scroll, -10)
+    assert(inspect.report.offset > 0, "combat comparison did not scroll")
+    inspect.frame:Hide()
+    modelWindow, liveCombat, rejectNativeScrollTemplate = view.frame, false, false
 end
 
 do

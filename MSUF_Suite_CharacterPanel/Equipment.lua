@@ -49,12 +49,11 @@ local function ReadRow(reader, model, row, unit, identity, level)
     if not publicIcon then icon = nil end
     local audit = reader.Read(link, unit, slot, row.audit, identity)
     if not NS.Host.Client.isForever then reader.Check(audit, level) end
-    if link then row.pendingItemID = nil
-    elseif icon then reader.RequestMissingLink(unit, slot, row, model.pending)
+    if not link and (icon or unit ~= "player") then reader.RequestMissingLink(unit, slot, row, model.pending)
     else row.pendingItemID = nil end
-    row.link, row.icon, row.quality = link, icon or row.emptyIcon, audit.quality
-    row.missingLink = not link and (icon ~= nil or not publicIcon or not NS.Public(rawLink))
-    row.name = audit.name or Text((link or icon) and "Loading item…" or "Empty slot")
+    row.link, row.icon, row.quality = link, icon or audit.texture or row.emptyIcon, audit.quality
+    row.missingLink = not link and (icon ~= nil or row.pendingItemID ~= nil or not publicIcon or not NS.Public(rawLink))
+    row.name = audit.name or Text((link or row.missingLink) and "Loading item…" or "Empty slot")
     row.level = audit.itemLevel
 end
 
@@ -104,6 +103,7 @@ function Gear.UpdateSnapshot(reader, model, ids, level)
             local audit = reader.Read(row.link, nil, row.slot, row.audit, model.identity)
             if not NS.Host.Client.isForever then reader.Check(audit, level) end
             row.level, row.quality = audit.itemLevel, audit.quality
+            if row.icon == row.emptyIcon and audit.texture then row.icon = audit.texture end
             if audit.name then row.name = audit.name end
         end
     end

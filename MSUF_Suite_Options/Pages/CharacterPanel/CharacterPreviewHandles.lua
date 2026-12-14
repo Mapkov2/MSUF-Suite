@@ -196,11 +196,12 @@ local function Claim(handles, button)
     button.previewCancelled = nil
 end
 
-local function Drag(handles, button, phase)
+local function Drag(handles, button, phase, pending)
     if phase == "press" then
-        handles.kit:Select(button)
+        if not pending then handles.kit:Select(button) end
         Claim(handles, button)
     elseif phase == "start" and handles.claim then
+        if handles.kit:Selected() ~= button then handles.kit:Select(button) end
         handles.claim.raised = true
         button:SetFrameLevel(handles.claim.level + DRAG_RAISE)
     elseif phase == "stop" or phase == "cancel" then
@@ -235,6 +236,7 @@ function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
         paint = function(_, reason) if reason == "commit" then refresh() end end,
     })
     handles.kit = Interaction.Handles(host, {
+        overlap = { prepare = function(button) button.previewCancelled = nil end, interactive = function(button) return CanUse(handles, button) end },
         pixels = true, threshold = 4, manualDrag = true,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         click = function(button, mouse, moved)
@@ -246,7 +248,7 @@ function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
             button.previewHover = entering
             Outline(handles, button)
         end,
-        drag = function(button, phase) Drag(handles, button, phase) end,
+        drag = function(button, phase, _, pending) Drag(handles, button, phase, pending) end,
         mark = function(button) Outline(handles, button) end,
         select = onSelection,
     })

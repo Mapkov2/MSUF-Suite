@@ -7,7 +7,12 @@ end
 local secret = newproxy()
 local hooks, units = {}, { player = "P", target = "A" }
 local locked, pad, disabled = false, false, false
-local requests, nativeToggles, nativeHides, gearReads = 0, 0, 0, 0
+local context = { targetCombat = false, inspectEvents = {}, nativeHides = 0 }
+function UnitAffectingCombat(unit)
+    if unit == "target" then return context.targetCombat end
+    return locked
+end
+local requests, nativeToggles, gearReads = 0, 0, 0
 local snapshotReads, missingLinks = 0, false
 local appearancePaints = 0
 local openSounds, tabSounds = 0, 0
@@ -124,7 +129,10 @@ function UnitGUID(unit) return units[unit] end
 function UnitClass() return "Priest" end
 function UnitLevel() return 22 end
 function UnitSex() return 2 end
-function UnitName(unit) return unit end
+function UnitName(unit)
+    if unit == "target" and rawequal(units.target, secret) then return secret end
+    return unit
+end
 C_KeyBindings = { GetBindingContextForAction = function(command)
     assert(externalKeys[command], "Suite read an unrelated binding: " .. command)
     return 1
@@ -198,9 +206,11 @@ function UseInventoryItem(slot)
     usedSlot = slot
 end
 function HideUIPanel(frame)
+    assert(not locked, "Suite tried to dismiss Blizzard Inspect in combat")
     assert(frame ~= CharacterFrame, "Suite attempted to hide the native player window")
-    nativeHides = nativeHides + 1
-    frame.shown, frame.unit = false, nil
+    context.nativeHides = context.nativeHides + 1
+    frame:Hide()
+    frame.unit = nil
 end
 function hooksecurefunc(target, method, callback)
     if target == "ToggleCharacter" then
@@ -282,7 +292,7 @@ local function CreateFrame(_, name, parent, template)
     return frame
 end
 local callbacks, jobs, timers, tickers = {}, {}, {}, {}
-local context = {}
+context.timers = timers
 local skinAcquires = 0
 function context:Skin() skinAcquires = skinAcquires + 1 end
 function context:Event(event, fn, _, unit)
@@ -290,7 +300,7 @@ function context:Event(event, fn, _, unit)
     callbacks[event] = fn
 end
 function context:RemoveEvent(event) callbacks[event] = nil end
-function context:After(_, fn) timers[fn] = true end
+function context:After(delay, fn) timers[fn] = delay end
 function context:Ticker(interval, fn)
     assert(interval == 0.25 and not next(tickers), "mounted speed started a duplicate or hot ticker")
     tickers[fn] = true
@@ -314,6 +324,7 @@ local function Flush()
     end
 end
 local function Event(module, event, ...)
+    if context.inspectEvents[event] then context.inspectEvents[event](module, event, ...) end
     if callbacks[event] then callbacks[event](module, event, ...) end
 end
 local function Press(key)
@@ -339,6 +350,47 @@ local function EmptyGear()
     local chest = { slot = 2, label = "Chest", link = "item:2", audit = { emptySockets = 2 } }
     local rows = { head, chest }
     return { bySlot = rows, rows = rows, left = rows, right = {}, weapons = {}, pending = {} }
+end
+
+local function CheckInspectItems(ns)
+    local previousReader = MSUFSuite.Skin.EquipmentReader
+    local oldTexture, oldID, oldLink = GetInventoryItemTexture, GetInventoryItemID, GetInventoryItemLink
+    local oldItems, oldTooltips, oldTypes = C_Item, C_TooltipInfo, Enum.TooltipDataLineType
+    local public = ns.Public
+    local reader = assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/EquipmentInfo.lua"))("MSUF_Suite_Skin", {
+        Client = ns.Host.Client, Safety = { Public = public }, L = {},
+        AdapterKit = {
+            PublicValue = function(value) if public(value) then return value end end,
+            ReadValues = function(fn, ...) return fn(...) end,
+        },
+    })
+    local loaded, loads = false, 0
+    GetInventoryItemTexture = function(_, slot) if slot == 1 then return secret end end
+    GetInventoryItemLink = function(_, slot)
+        if slot == 1 then return loaded and "item:123:0:" or secret end
+    end
+    GetInventoryItemID = function(_, slot) if slot == 1 then return 123 end end
+    C_Item = {
+        RequestLoadItemDataByID = function(id) assert(id == 123) loads = loads + 1 end,
+        GetItemInfo = function() return "Recovered", nil, 2, nil, nil, nil, nil, nil, nil, 333 end,
+        GetDetailedItemLevelInfo = function() return 27 end, GetItemNumSockets = function() return 0 end,
+        GetItemUpgradeInfo = function() end, GetItemStats = function() end,
+    }
+    Enum.TooltipDataLineType = {}
+    C_TooltipInfo = { GetInventoryItem = function() return { lines = {} } end }
+    local gear = EmptyGear()
+    ns.Gear.Read(reader, gear, "target", "A", 22)
+    ns.Gear.Read(reader, gear, "target", "A", 22)
+    assert(gear.missingLinks and gear.rows[1].name == "Loading item…" and gear.rows[2].name == "Empty slot",
+        "a hidden item was reported as an empty slot")
+    assert(loads == 1 and gear.pending[123], "the public ID of a hidden item was not requested exactly once")
+    loaded = true
+    ns.Gear.Read(reader, gear, "target", "A", 22)
+    assert(not gear.missingLinks and gear.rows[1].name == "Recovered" and gear.rows[1].icon == 333 and gear.visibleAverage == 27,
+        "public item data did not fill the hidden slot")
+    MSUFSuite.Skin.EquipmentReader = previousReader
+    GetInventoryItemTexture, GetInventoryItemID, GetInventoryItemLink = oldTexture, oldID, oldLink
+    C_Item, C_TooltipInfo, Enum.TooltipDataLineType = oldItems, oldTooltips, oldTypes
 end
 
 local function Run(forever)
@@ -442,6 +494,13 @@ local function Run(forever)
     equipmentSets.sets, equipmentSets.ignoredSlots, equipmentSets.setCursor = { [0] = { name = "Dungeons", icon = 111 }, [1] = { name = "PvP" } }, {}, nil
     controller = {
         CreateFrame = CreateFrame, GamepadUI = function() return pad end,
+        NewContext = function(id)
+            assert(id == "characterPanel")
+            return {
+                Event = function(_, event, fn) context.inspectEvents[event] = fn end,
+                RemoveEvent = function(_, event) context.inspectEvents[event] = nil end,
+            }
+        end,
         ShowPanel = function(panel)
             assert(panel == "character" and not locked and not pad and not disabled, "unsafe native panel open")
             panelOpens = panelOpens + 1
@@ -484,6 +543,7 @@ local function Run(forever)
     local characterView = "modern"
     local chromeRefreshes = 0
     MSUFSuite = {
+        Safety = { HookScript = function(frame, script, fn) frame:HookScript(script, fn) end },
         Suite = controller, Text = function(text) return text end, Client = { isForever = forever, isMainline = not forever },
         InCombat = function(event) return locked or event == "PLAYER_REGEN_DISABLED" end, Public = function(value) return not rawequal(value, secret) end,
         Finite = function(value)
@@ -596,6 +656,11 @@ local function Run(forever)
             gearReads, lastSlot = gearReads + 1, slot
             gear.missingLinks = unit == "target" and missingLinks
             if unit == "target" then
+                if context.blank then
+                    gear.rows[1].link, gear.rows[2].link, gear.visibleAverage = nil, nil, nil
+                    return
+                end
+                gear.rows[1].link, gear.rows[2].link = "item:1", "item:2"
                 gear.pending[123] = true
                 gear.visibleAverage = 29.38
             end
@@ -688,6 +753,7 @@ local function Run(forever)
     }
     Load("Bootstrap", ns)
     Load("Equipment", ns)
+    CheckInspectItems(ns)
     for key, fn in pairs(gearFixture) do ns.Gear[key] = fn end
     Load("GearActions", ns)
     Load("Stats", ns)
@@ -1434,6 +1500,117 @@ local function Run(forever)
     Flush()
     assert(InspectFrame:IsShown() and not runtime.view.frame:IsShown(), "explicit native Inspect was reintercepted")
     InspectFrame:Hide()
+    do
+        local function InspectTarget(guid)
+            RequestInspect("target")
+            InspectFrame:Show()
+            Event(runtime, "INSPECT_READY", guid)
+            Flush()
+        end
+        local before, hides = requests, context.nativeHides
+        context.targetCombat, units.target = true, secret
+        RequestInspect("target")
+        Event(runtime, "INSPECT_READY", "foreign")
+        Flush()
+        assert(not runtime.kind and callbacks.INSPECT_READY, "a foreign response consumed the hidden native request")
+        InspectFrame:Show()
+        Event(runtime, "INSPECT_READY", secret)
+        Flush()
+        assert(runtime.kind == "inspect" and not InspectFrame:IsShown(), "native-confirmed fighting target lost to restricted GUID")
+        Event(runtime, "UNIT_MODEL_CHANGED", "target")
+        Flush()
+        assert(runtime.kind == "inspect", "a restricted GUID closed the same target on repaint")
+        assert(runtime.name == "Inspect", "a restricted name leaked into the header")
+        units.target = "A"
+        Event(runtime, "UNIT_FLAGS", "target")
+        Flush()
+        assert(runtime.name == "target" and not next(context.inspectEvents) and next(tickers), "public header and travel did not recover")
+        units.target = secret
+        Tick()
+        assert(runtime.kind == "inspect", "a mount tick closed the same target when its GUID became protected")
+        Event(runtime, "PLAYER_TARGET_CHANGED")
+        assert(not runtime.kind, "a different restricted target retained the old gear")
+
+        units.target, missingLinks = "A", true
+        InspectTarget("A")
+        assert(InspectFrame:IsShown() and runtime.kind == "inspect", "cold links hid both the native cache and the combat snapshot")
+        for _, delay in pairs(context.timers) do assert(delay < 1, "long fights still expire the inventory listener") end
+        if forever then assert(shownItemLevel == "—", "published a partial gear average") end
+        local coldReads = gearReads
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 999, true)
+        Event(runtime, "UNIT_FLAGS", "player")
+        Flush()
+        assert(gearReads == coldReads, "unrelated item or unit retried the gear scan")
+        missingLinks = false
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 123, true)
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 123, true)
+        Flush()
+        assert(runtime.kind == "inspect" and not InspectFrame:IsShown() and not next(context.inspectEvents)
+            and gearReads == coldReads + 1 and requests == before + 2, "late combat links needed another Inspect request")
+        Event(runtime, "PLAYER_REGEN_DISABLED")
+        locked = true
+        assert(runtime.kind == "inspect" and lastCombatRail and not lastContext and not next(tickers),
+            "combat entry closed Inspect or retained unsafe controls")
+        actions.tab("compare")
+        assert(lastTab == "compare" and runtime.view.fixedReport, "Inspect comparison did not use the safe combat report")
+        actions.tab("overview")
+        actions.contextAction({})
+        assert(requests == before + 2, "Inspect requested the native window in combat")
+        actions.close()
+
+        missingLinks = true
+        InspectTarget("A")
+        assert(runtime.kind == "inspect" and lastCombatRail and InspectFrame:IsShown(), "combat Inspect did not present readable gear")
+        missingLinks = false
+        Event(runtime, "UNIT_INVENTORY_CHANGED", "target")
+        Flush()
+        assert(not context.inspectEvents.UNIT_FLAGS and not next(context.timers), "resolved slots continued scanning during combat")
+        locked, context.targetCombat = false, false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(runtime.kind == "inspect" and not lastCombatRail and not InspectFrame:IsShown() and lastContext == "Blizzard Inspect"
+            and context.nativeHides == hides + 3 and requests == before + 3, "combat exit did not complete the same inspection")
+        actions.close()
+
+        context.blank, context.targetCombat = true, true
+        InspectTarget("A")
+        assert(InspectFrame:IsShown() and not runtime.kind, "a blank combat reply replaced native Inspect with empty slots")
+        context.blank, context.targetCombat = false, false
+        Event(runtime, "UNIT_FLAGS", "target")
+        Flush()
+        assert(runtime.kind == "inspect" and not InspectFrame:IsShown(), "target combat exit did not recover the delayed response")
+        actions.close()
+
+        units.target = secret
+        RequestInspect("target")
+        InspectFrame:Show()
+        Event(runtime, "INSPECT_READY", "A")
+        Event(runtime, "INSPECT_READY", "B")
+        Flush()
+        assert(runtime.kind == "inspect")
+        units.target = "B"
+        Event(runtime, "PLAYER_TARGET_CHANGED")
+        assert(not runtime.kind, "a second ready event attached the old snapshot to another target")
+
+        locked, units.target = true, secret
+        InspectTarget(secret)
+        InspectFrame:Hide()
+        InspectFrame.unit = nil
+        units.target, locked = "A", false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(runtime.kind == "inspect" and runtime.name == "target" and not next(context.inspectEvents),
+            "closing native Inspect in combat lost header recovery")
+        actions.close()
+
+        missingLinks = true
+        InspectTarget("A")
+        InspectFrame:Hide()
+        missingLinks = false
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 123, true)
+        Flush()
+        assert(not runtime.kind and not next(context.inspectEvents) and not next(context.timers), "native close retained a delayed Inspect")
+    end
     Press("C")
     assert(openSounds == beforeSounds + 2, "reopening the player window did not replay its sound")
     local beforeCancel = cancelledGestures
@@ -1951,5 +2128,5 @@ end
 
 Run(false)
 Run(true)
-assert(nativeHides == 8) -- three Inspect handoffs per client, plus the reopen after the UI hide
+assert(context.nativeHides == 18) -- nine completed handoffs per client, including the combat cases
 print("Character Panel: both clients, audit navigation, native equipment sets, Inspect comparison and native-hosted combat model and equipment passed")

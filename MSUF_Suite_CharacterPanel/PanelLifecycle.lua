@@ -1,10 +1,43 @@
 local _, NS = ...
 local Gear, GearActions, Routing, Travel = NS.Gear, NS.GearActions, NS.Routing, NS.Travel
 local Module, PLAYER, INSPECT
+local Inspect = {}
+NS.Inspect = Inspect
+local IN_COMBAT = { inCombat = true }
+local WAIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_FLAGS", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ADDON_RESTRICTION_STATE_CHANGED" }
+local pending, observer
 
+local function StopWaiting()
+    if not pending.waiting then return end
+    pending.waiting = nil
+    Module.context:Cancel(Inspect.Retry)
+    for i = 1, #WAIT_EVENTS do observer:RemoveEvent(WAIT_EVENTS[i]) end
+end
 
 local function Identity(unit)
     if unit then return NS.String(UnitGUID(unit)) end
+end
+
+-- Only stable unit tokens have a change event that can invalidate a restricted snapshot.
+local function ChangeEvent(unit)
+    if unit == "target" then return "PLAYER_TARGET_CHANGED" end
+    if unit:match("^party%d+$") or unit:match("^raid%d+$") then return "GROUP_ROSTER_UPDATE" end
+end
+
+function Inspect.Same(unit, identity, event)
+    local current = UnitGUID(unit)
+    if NS.Public(current) then
+        local guid = NS.String(current)
+        if not guid then return false end
+        if type(identity) ~= "table" then return guid == identity end
+        if not identity.guid then
+            if event == ChangeEvent(unit) then return false end
+            identity.guid = guid
+        end
+        return identity.guid == guid
+    end
+    local change = ChangeEvent(unit)
+    return change ~= nil and change ~= event
 end
 
 local function HideTooltip()
@@ -47,8 +80,20 @@ local function SuspendPaint()
     ClearPendingPaint()
 end
 
+local function StopRecovery()
+    if not Module.recoverIdentity then return end
+    Module.recoverIdentity = nil
+    observer:RemoveEvent("UNIT_NAME_UPDATE")
+    observer:RemoveEvent("UNIT_FLAGS")
+    observer:RemoveEvent("ADDON_RESTRICTION_STATE_CHANGED")
+end
+
 local function OnClose()
     if not Module.kind then return end
+    if Module.kind == INSPECT then
+        Inspect.Cancel()
+        StopRecovery()
+    end
     if Module.view.currencyControls then NS.CurrencyControls.Hide(Module.view) end
     Module.currencies = nil
     if Module.view.reputationSearch then NS.ReputationSearch.Hide(Module.view) end
@@ -78,9 +123,172 @@ local function Close(replacing)
     end
 end
 
-local function CancelInspect()
+local function RecoverIdentity()
+    if not Module.recoverIdentity or Module.view:IsMinimized() then return end
+    if not Inspect.Same(Module.unit, Module.guid) then return Close() end
+    if not Identity(Module.unit) or not NS.String(UnitName(Module.unit)) then return end
+    StopRecovery()
+    Module.dirtyHeader, Module.dirtyModel, Module.dirtyPage = true, true, true
+    Module.paintJob:Request()
+end
+
+local function WatchIdentity(refresh)
+    if not refresh and Identity(Module.unit) and NS.String(UnitName(Module.unit)) then return end
+    Module.recoverIdentity = true
+    observer:Event("UNIT_NAME_UPDATE", RecoverIdentity, IN_COMBAT, Module.unit)
+    observer:Event("UNIT_FLAGS", RecoverIdentity, IN_COMBAT, Module.unit)
+    observer:Event("ADDON_RESTRICTION_STATE_CHANGED", RecoverIdentity, IN_COMBAT)
+    if refresh then RecoverIdentity() end
+end
+
+-- InspectFrame owns the request and its inventory cache. Until every occupied
+-- slot has a link, watch just this request without replacing the player tab's events.
+function Inspect.Cancel()
+    if not pending then return end
     Module.context:RemoveEvent("INSPECT_READY")
-    Module.inspectUnit, Module.inspectGUID = nil, nil
+    Module.context:Cancel(Inspect.Cancel)
+    Module.inspectJob:Clear()
+    if pending.change then observer:RemoveEvent(pending.change) end
+    if pending.waiting and not pending.presented then Gear.Close(Module.reader, Module.inspectGear) end
+    StopWaiting()
+    pending = nil
+end
+
+function Inspect.Retry()
+    if Module.recoverIdentity then return RecoverIdentity() end
+    if not pending or not pending.ready or pending.presented and Module.view:IsMinimized() then return end
+    Module.inspectJob:Request()
+end
+
+local function Changed(_, event, value)
+    if not pending then return end
+    if event == pending.change then
+        if not Inspect.Same(pending.unit, pending.identity, event) then Inspect.Cancel() end
+        return
+    end
+    if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+        local id = NS.Number(value)
+        if not id or not Module.inspectGear.pending[id] then return end
+    elseif event ~= "ADDON_RESTRICTION_STATE_CHANGED" and NS.String(value) ~= pending.unit then
+        return
+    end
+    Inspect.Retry()
+end
+
+local function Ready(_, _, value)
+    if not pending then return end
+    local guid = NS.String(value)
+    if not guid and (NS.Public(value) or not pending.change or pending.alreadyShown) then return end
+    local expected = pending.identity
+    if type(expected) == "table" then expected = Identity(pending.unit) end
+    if guid and expected and expected ~= guid then return end
+    pending.ready = true
+    Inspect.Retry()
+end
+
+function Inspect.Requested(unit)
+    if not Module.running or Module.openingNativeInspect then return end
+    Inspect.Cancel()
+    if Module.kind == INSPECT then Close() end
+    unit = NS.String(unit)
+    if not unit or NS.Suite.GamepadUI() or not NS.CanOpenCharacter() or NS.String(InspectFrame.unit) ~= unit then return end
+    local change, raw = ChangeEvent(unit), UnitGUID(unit)
+    local identity = NS.String(raw)
+    if not identity then
+        if NS.Public(raw) or not change or InspectFrame:IsShown() then return end
+        -- A fresh local cache key. Blizzard checks the GUID before showing its
+        -- initially hidden frame. Never store or compare a restricted value.
+        identity = {}
+    end
+    pending = { unit = unit, identity = identity, change = change, alreadyShown = InspectFrame:IsShown() }
+    observer = observer or NS.Suite.NewContext("characterPanel")
+    if change then observer:Event(change, Changed, IN_COMBAT) end
+    Module.context:Event("INSPECT_READY", Ready, IN_COMBAT)
+    Module.context:After(10, Inspect.Cancel)
+end
+
+function Inspect.Current()
+    if not pending or not pending.ready then return end
+    local unit, identity = pending.unit, pending.identity
+    -- Other inspect replies can arrive in the same frame. Blizzard validates the
+    -- token before showing the window. Only UnitGUID can later identify that token.
+    if not InspectFrame:IsShown() then
+        pending.ready = nil
+        return
+    end
+    if not Module.running or NS.Suite.GamepadUI() or not NS.CanOpenCharacter()
+        or NS.String(InspectFrame.unit) ~= unit or not Inspect.Same(unit, identity) then
+        Inspect.Cancel()
+        return
+    end
+    Module.context:RemoveEvent("INSPECT_READY")
+    if NS.Host.InCombat() then Module.context:Cancel(Inspect.Cancel) end
+    return unit, identity, pending.presented
+end
+
+function Inspect.Waiting()
+    return pending and pending.waiting
+end
+
+local function WaitForGear()
+    if pending.waiting then return end
+    pending.waiting = true
+    for i = 1, #WAIT_EVENTS do
+        local event = WAIT_EVENTS[i]
+        observer:Event(event, Changed, IN_COMBAT, event:sub(1, 5) == "UNIT_" and pending.unit or nil)
+    end
+    -- Some inventory links become readable just after INSPECT_READY without an item event.
+    Module.context:After(.25, Inspect.Retry)
+end
+
+local function HasEquipment(gear)
+    for i = 1, #gear.rows do
+        if gear.rows[i].link then return true end
+    end
+    return false
+end
+
+function Inspect.Read(reader, unit, guid)
+    local gear = Module.inspectGear or Gear.New()
+    Module.inspectGear = gear
+    if pending.presented and not pending.waiting then return gear end
+    Gear.Read(reader, gear, unit, guid, NS.Number(UnitLevel(unit)))
+    if gear.missingLinks or not gear.visibleAverage and not HasEquipment(gear) then
+        local fighting = UnitAffectingCombat(unit)
+        local combat = NS.Host.InCombat() or NS.Public(fighting) and fighting == true
+        -- An entirely blank response during combat is not proof of empty slots.
+        if not gear.missingLinks and combat then
+            WaitForGear()
+            Module.context:Cancel(Inspect.Cancel)
+            return
+        end
+        if gear.missingLinks then
+            WaitForGear()
+            if not pending.presented and not combat then return end
+        end
+    end
+    return gear
+end
+
+function Inspect.Presented()
+    if not pending then return end
+    pending.presented = true
+    Module.context:Cancel(Inspect.Cancel)
+    if Module.gear.missingLinks then return end
+    StopWaiting()
+    -- Blizzard forbids HideUIPanel in lockdown. Keep the same request until regen.
+    if NS.Host.InCombat() then return end
+    Inspect.Cancel()
+    HideUIPanel(InspectFrame)
+    if InspectFrame:IsShown() then Close() else WatchIdentity() end
+end
+
+function Inspect.NativeHidden()
+    if not pending then return end
+    local presented, incomplete = pending.presented, pending.waiting
+    Inspect.Cancel()
+    if not presented then return end
+    if incomplete then Close() else WatchIdentity(true) end
 end
 
 function NS.BindPanelLifecycle(valueModule, valuePlayer, valueInspect)
@@ -94,7 +302,7 @@ function NS.BindPanelLifecycle(valueModule, valuePlayer, valueInspect)
         self.dirtyPage = true
         self.paintJob:Request()
     end
-    return CancelInspect, ClearPendingPaint, Close, HideTooltip,
+    return Inspect.Cancel, ClearPendingPaint, Close, HideTooltip,
         Identity, OnClose, OnEnter, OnLeave,
         SuspendPaint, Unsubscribe
 end
