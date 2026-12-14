@@ -132,7 +132,8 @@ local function ChoiceValues(rule)
         local values, order = {}, rule.choiceOrder
         for i = 1, #rule.choices do
             local value = order and order[i] or i
-            values[i] = { value = value, text = Tr(rule.choices[value]), icon = rule.choiceIcons and rule.choiceIcons[value] }
+            local label, prefix = Tr(rule.choices[value]), rule.choicePrefix and rule.choicePrefix[value]
+            values[i] = { value = value, text = prefix and prefix .. label or label, icon = rule.choiceIcons and rule.choiceIcons[value] }
         end
         rule._suiteMenuValues = values
     end

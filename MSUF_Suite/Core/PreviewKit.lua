@@ -193,9 +193,18 @@ function Handles:Blocked()
     return NS.InCombat()
 end
 
-function Handles:Typing()
+-- With no readable global focus, previews may still settle their own inputs.
+-- Keyboard shortcuts must wait until the absence of an edit box is known.
+function Kit.KeyboardFocus()
+    if not GetCurrentKeyBoardFocus then return nil, false end
     local focus = GetCurrentKeyBoardFocus()
-    return focus ~= nil and focus:IsObjectType("EditBox")
+    if IsSecret(focus) then return nil, false end
+    return focus, true
+end
+
+function Handles:Typing()
+    local focus, known = Kit.KeyboardFocus()
+    return not known or (focus ~= nil and focus:IsObjectType("EditBox"))
 end
 
 -- The arrow multiplier of the held modifier (1 without one).
@@ -225,6 +234,7 @@ function Handles:Select(target)
     local entry = target and self.entries[target] or nil
     local region, opts, owner, previous = entry and entry.region, self.opts, self.owner, self:Selected()
     if previous and previous ~= region then previous:EnableKeyboard(false) end
+    if region ~= self.pickedDrag then self.pickedDrag = nil end
     self.selected = region
     if owner then owner[self.field] = region end
     if opts.selecting then opts.selecting(region, previous) end
@@ -298,6 +308,8 @@ local function Stop(drag)
     local region = drag.entry.region
     region:SetScript("OnUpdate", nil)
     if drag.native then region:StopMovingOrSizing() end
+    local controller = drag.entry.controller
+    if controller.opts.smart then controller.opts.smart.End(controller) end
 end
 
 -- Back to where the stored value puts the region: a followed drawing is
@@ -330,24 +342,36 @@ local function Follow(entry)
     if not drag.moving then
         if Travel(controller, drag, x, y, scale) < controller.threshold then return end
         drag.moving = true
-        if controller.opts.drag then controller.opts.drag(entry.region, "start") end
+        if entry.pendingPick and entry.select then controller:Select(entry.region) end
+        if controller.opts.beginSmart then controller.opts.beginSmart(controller, entry.region) end
+        if not drag.native and controller.opts.drag then controller.opts.drag(entry.region, "start") end
     end
     if controller.opts.snap then dx, dy = controller.opts.snap(entry.region, dx, dy, scale) end
-    entry.follow(entry.region, dx, dy)
+    if not drag.native then entry.follow(entry.region, dx, dy) end
+    if controller.opts.smart then controller.opts.smart.Update(controller, dx * scale, dy * scale, drag.native) end
 end
 
 local function Down(entry, button)
     local controller, region = entry.controller, entry.region
     if (button and button ~= "LeftButton") or controller.drag or controller:Blocked() then return end
-    entry.moved = false
-    if entry.select then controller:Select(region) end
+    entry.moved, entry.skipClick = false, nil
+    -- Delay the inspector change until the user resolves a stack or starts dragging.
+    local probe, source = controller.opts.pick, entry
+    local pending, preferred
+    if probe then pending, preferred = probe(region, button, true) end
+    local choice = preferred and controller.entries[preferred]
+    -- A read-only or temporarily locked choice also owns the press. The
+    -- normal guards below refuse movement without moving the button above.
+    if choice then entry, region = choice, choice.region end
+    entry.pendingPick, entry.moved = pending, false
+    if entry.select and not entry.pendingPick then controller:Select(region) end
     if not entry.write then return end
     local blocked = not Movable(entry)
-    if not blocked and controller.opts.drag then controller.opts.drag(region, "press") end
+    if not blocked and controller.opts.drag then controller.opts.drag(region, "press", nil, entry.pendingPick) end
     local x, y, scale = Cursor(entry)
     local ox, oy = entry.read()
     if not x or not (Readable(ox) and Readable(oy)) then return end
-    local drag = { entry = entry, x = x, y = y, scale = scale, ox = ox, oy = oy, native = not entry.follow,
+    local drag = { entry = entry, source = source, x = x, y = y, scale = scale, ox = ox, oy = oy, native = not entry.follow,
         blocked = blocked }
     controller.drag = drag
     if drag.blocked then return end
@@ -356,22 +380,32 @@ local function Down(entry, button)
         return
     end
     region:StartMoving()
+    if controller.opts.smart then region:SetScript("OnUpdate", function() Follow(entry) end) end
     if controller.opts.drag then controller.opts.drag(region, "start") end
 end
 
 Up = function(entry, button)
     local controller = entry.controller
     local drag = controller.drag
-    if (button and button ~= "LeftButton") or not drag or drag.entry ~= entry then return end
+    if (button and button ~= "LeftButton") or not drag or (drag.entry ~= entry and drag.source ~= entry) then return end
+    entry = drag.entry
     controller.drag = nil
     Stop(drag)
     local x, y, scale = Cursor(entry)
     local dx, dy = x and (x - drag.x) / scale or 0, y and (y - drag.y) / scale or 0
     local moved = drag.moving or x ~= nil and Travel(controller, drag, x, y, scale) >= controller.threshold
     entry.moved = moved
+    if moved then
+        controller.pickedDrag = nil
+        if drag.source ~= entry then
+            -- Only the button that received the press gets a trailing click.
+            drag.source.skipClick, entry.moved = true, false
+        end
+    end
+    if moved and not drag.moving and entry.pendingPick and entry.select then controller:Select(entry.region) end
     -- Let the native button finish an ordinary click with its hit area intact.
     if controller.opts.manualDrag and entry.follow and not moved then
-        if controller.opts.drag then controller.opts.drag(entry.region, "done", false) end
+        if controller.opts.drag then controller.opts.drag(entry.region, "done", false, entry.pendingPick) end
         return
     end
     -- The commit takes the snapped offset the last frame drew.
@@ -383,14 +417,14 @@ Up = function(entry, button)
     if not ok then Restore(drag) end
     if ok and controller.opts.moved then controller.opts.moved(entry.region) end
     if not ok then controller.host:Paint("drag") end
-    if controller.opts.drag then controller.opts.drag(entry.region, "done", moved) end
+    if controller.opts.drag then controller.opts.drag(entry.region, "done", moved, entry.pendingPick) end
 end
 
 -- Ends a drag in progress without writing: the region goes back to `read`.
 function Handles:Cancel()
     local drag = self.drag
     if not drag then return end
-    self.drag = nil
+    self.drag, self.pickedDrag = nil, nil
     Stop(drag)
     Restore(drag)
     if self.opts.drag then self.opts.drag(drag.entry.region, "cancel") end
@@ -406,6 +440,11 @@ end
 ------------------------------------------------------------------ regions
 local function Click(entry, button)
     local controller = entry.controller
+    if entry.skipClick or controller.drag and controller.drag.source == entry then
+        entry.skipClick = nil
+        return
+    end
+    if not entry.moved and controller.opts.pick and controller.opts.pick(entry.region, button) then return end
     if entry.select then controller:Select(entry.region) end
     if controller.opts.click then controller.opts.click(entry.region, button, entry.moved) end
     entry.moved = false
@@ -413,7 +452,8 @@ end
 
 local function Hide(entry)
     local controller = entry.controller
-    if controller.drag and controller.drag.entry == entry then controller:Cancel() end
+    if controller.pickedDrag == entry.region then controller.pickedDrag = nil end
+    if controller.drag and (controller.drag.entry == entry or controller.drag.source == entry) then controller:Cancel() end
     if controller:Selected() == entry.region and not controller.opts.keep then controller:Select(nil) end
 end
 
@@ -428,6 +468,7 @@ function Handles:Add(key, region, read, write, info)
     local entry = { key = key, region = region, read = read, write = write, controller = self,
         select = info.select ~= false, can = info.can, follow = info.follow, scale = info.scale }
     self.entries[region], self.entries[key] = entry, entry
+    if opts.smart then region._suitePreviewController = self end
     self.list[#self.list + 1] = region
     region:EnableMouse(true)
     region:RegisterForClicks(unpack(info.clicks or CLICKS))
@@ -461,6 +502,7 @@ end
 function Handles:Clear()
     self:Release()
     for _, region in ipairs(self.list) do
+        if region._suitePreviewController == self then region._suitePreviewController = nil end
         for _, script in ipairs(SCRIPTS) do region:SetScript(script, nil) end
     end
     self.list, self.entries = {}, {}

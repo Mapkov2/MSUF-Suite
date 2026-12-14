@@ -5,7 +5,7 @@
 -- module adopts the global look only while that record differs. So a look
 -- the player chose survives turning the module off and on, a preset or a
 -- profile reload; a first enable, or one after the global look changed while
--- the module was off, adopts the global look; a page reset adopts it again.
+-- the module was off, adopts the global look. Page resets restore the original style.
 -- Profiles saved before the record get it from their settings, and nothing is
 -- restyled by that migration. Real core, real catalog.
 local root = assert(arg[1], "repository root required")
@@ -136,10 +136,49 @@ Check(S.Set("chat", "enabled", true) and S.Config("chat").look == 2 and db.modul
 -- The suite-wide gesture itself restyles every running module, a styled one too.
 Check(S.Config("minimap").stylePreset == 9 and db.moduleLooks.minimap == "midnightDark",
     "the global look did not restyle a running module")
--- A page reset gives the module the global look again (the catalog's own
--- look is Midnight Dark).
+-- Page resets must not repaint the factory or authored settings with a later global look.
+local factory = Suite.Database.CreateFactoryProfile()
 Check(S.ApplyGlobalLook("foreverGlass") and S.Set("bags", "look", 1) and S.Reset("bags")
-    and S.Config("bags").look == 3, "a page reset did not adopt the global look")
+    and S.Config("bags").look == factory.suite.modules.bags.look, "page reset lost the client factory")
+do
+    local previous, other = Suite.ProfileIO.PrepareProfile, S.Config("chat")
+    local original = Suite.CopyValue(factory)
+    original.suite.modules.bags.look = 2
+    Suite.BlizzardModuleCompact = "test-layout"
+    Suite.ProfileIO.PrepareProfile = function(text, shared)
+        assert(text == "test-layout" and shared == false)
+        return Suite.CopyValue(original)
+    end
+    db.resetPreset = { layout = "blizzard" }
+    Check(S.Reset("bags") and S.Config("bags").look == 2 and S.Config("chat") == other, "wrong preset or scope")
+    S.Config("bags").look = 1
+    Check(S.Reset("bags") and S.Config("bags").look == 2, "reset mutated its preset")
+    Check(S.Set("bags", "enabled", false) and S.Set("bags", "enabled", true) and S.Config("bags").look == 2,
+        "enabling repainted the reset module")
+    Suite.ModernDarkModuleCompact = "test-layout"
+    db.resetPreset = { layout = "modernDark", look = "midnight" }
+    Check(S.Reset("bags") and S.Config("bags").look == 1, "the install palette was not applied")
+    db.resetPreset = { layout = "unknown" }
+    Check(S.Reset("bags") and S.Config("bags").look == factory.suite.modules.bags.look, "invalid preset fallback")
+    db.resetPreset = nil
+    Suite.ProfileIO.PrepareProfile = previous
+    Check(S.Reset("bags") and S.Config("bags").look == factory.suite.modules.bags.look, "stale preset")
+end
+
+-- Older receipts are scoped once and cannot attach to a later profile reusing the name.
+do
+    local stored = { schema = 1, activeProfile = "Other", profiles = { Other = factory, Setup = Suite.CopyValue(factory) },
+        installation = { status = "complete", profile = "modernDark", look = "midnight", frameProfileName = "Setup" } }
+    local migrated = assert(Suite.Database.Prepare(stored))
+    local preset = migrated.profiles.Setup.suite.resetPreset
+    Check(preset and preset.layout == "modernDark" and preset.look == "midnight"
+        and not migrated.profiles.Other.suite.resetPreset and not stored.installation.resetPresetRecorded,
+        "a legacy receipt escaped its profile")
+    migrated.profiles.Setup = Suite.CopyValue(factory)
+    Check(not Suite.Database.Prepare(migrated).profiles.Setup.suite.resetPreset, "reused name inherited a stale receipt")
+    stored.installation.profile = "suite"
+    Check(not Suite.Database.Prepare(stored).profiles.Setup.suite.resetPreset, "guessed a missing legacy layout")
+end
 
 -- The record travels with copies and exports, known modules and looks only.
 db.moduleLooks.unknownModule, db.moduleLooks.chat = "midnight", "midnightDark"

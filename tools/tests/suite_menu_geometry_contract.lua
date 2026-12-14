@@ -254,6 +254,9 @@ local function CheckHUDTabs(hud, wide)
             MenuWorld.FireScript(button, "OnClick", "LeftButton")
         else
             Check(selector.more and selector.more:IsVisible(), "hidden HUD tab " .. tab.id .. " has no More button")
+            local preview = selector.more._msuf2TTBody
+            Check(type(preview) == "function" and preview():find(selector.values[index].text, 1, true),
+                "hidden HUD tab not named on hover: " .. tab.id)
             local options = env.MSUFSuite.Menu.EditorNamespace
             local original, choices = options.AnchoredContextMenu, {}
             options.AnchoredContextMenu = function(owner, populate)
@@ -431,7 +434,7 @@ do
     for _, key in ipairs({ "suite_chat", M.navButtons.opt_bars and "opt_bars" or "opt_colors", "suite_nameplates", "suite_cooldownManager", "suite_buffReminders" }) do
         assert(M.navButtons[key], key)
         M.UpdateNav(key)
-        local expected = (key == "suite_chat" or key == "suite_nameplates") and 0.18 or 1
+        local expected = key:match("^suite_") and 0.18 or 1
         Check(math.abs(driver:GetAlpha() - expected) < 0.001, key .. " inherited another page's selection fill")
     end
 end

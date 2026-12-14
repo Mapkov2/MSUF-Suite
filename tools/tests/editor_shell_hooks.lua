@@ -456,6 +456,9 @@ function Hooks.Run(t)
         local card = mod.id == "questProgress"
         local key = card and "cardStyle" or look and look.key or "look"
         local savedStyle = P.Get(mod.id, key)
+        -- The XP palette now starts on Custom. Exercise switching to it from a stock style.
+        local xpCustom = mod.id == "xpBar" and savedStyle == 4
+        if xpCustom then assert(P.SetMany(mod.id, { look = 1 })) end
         if card then assert(P.SetMany(mod.id, { cardStyle = 3 })) end
         local waited = 0
         for _, part in ipairs(Registry.PartsFor(scopes[1])) do
@@ -481,6 +484,7 @@ function Hooks.Run(t)
             end
         end
         if card then assert(P.SetMany(mod.id, { cardStyle = savedStyle })) end
+        if xpCustom then assert(P.SetMany(mod.id, { look = savedStyle })) end
         Check(waited > 0, "(p) no part's colors wait for the Custom style")
     end
 

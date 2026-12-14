@@ -19,6 +19,7 @@ local _, P = ...
 --     (opts.room of the header).
 local M, T, Tr, HM, W = P.M, P.T, P.Tr, P.HM, P.W
 local TopBar = {}
+local shared = HM.EditorShell
 P.EditorTopBar = TopBar
 -- The action row: the head's edge, the gap between controls, a button's height and its text room, and the
 -- module switch's pill and the gap to its label.
@@ -207,7 +208,7 @@ local function LayoutTabs(bar)
     bar:SetValue(selected)
 end
 
-local function OneRow(ctx, head, opts, width)
+local function OneRow(ctx, head, opts, width, remaining)
     local bar = W.Segment(head, "", opts.values, width, { compact = true })
     bar.tabWidths, bar.moreLabel = {}, opts.moreLabel or "More tabs"
     bar.more = MoreButton(bar, function(menu)
@@ -218,6 +219,15 @@ local function OneRow(ctx, head, opts, width)
         end
     end, bar.moreLabel)
     bar.moreWidth = bar.more:GetWidth()
+    if M.AddTooltip then
+        M.AddTooltip(bar.more, bar.moreLabel, function()
+            local hidden = {}
+            for i, item in ipairs(bar.values) do
+                if not bar.buttons[i]:IsShown() then hidden[#hidden + 1] = Tr(item.text) end
+            end
+            return table.concat(hidden, "\n")
+        end, { hook = true })
+    end
     function bar:Refresh()
         self:SetValue(opts.get())
         LayoutTabs(self)
@@ -227,7 +237,7 @@ local function OneRow(ctx, head, opts, width)
         if not w or w < 1 then w = width end
         bar:ClearAllPoints()
         bar:SetPoint("LEFT", head, "TOPLEFT", 16, -27)
-        bar:SetWidth(math.max(1, w - opts.room(w) - 24))
+        bar:SetWidth(math.max(1, w - remaining(w) - 24))
         bar:Refresh()
     end
     bar.Fit = Fit
@@ -298,6 +308,21 @@ local function AttachScopeRename(selector, values, opts)
     end
 end
 
+local function LayoutButton(head, ui, opts)
+    local function Resolve(commit)
+        local editor = opts.currentEditor and opts.currentEditor() or ui
+        if not editor.Layout then editor = ui.preview end
+        if not editor or not editor.Layout then return end
+        local overlay = editor.mod and editor.mod.overlay
+        if overlay and overlay.IsOpen() then
+            if not commit then return end
+            overlay.Close()
+        end
+        return editor
+    end
+    return P.EditorShell.LayoutButton(head, Resolve)
+end
+
 -- The sticky page header with the scope tabs and the module's buttons.
 function TopBar.Header(ctx, builder, mod, opts)
     if not (W.ScopeOverrideBar and W.MeasureScopeOverrideBar and builder.RequestRelayoutCollapsibles
@@ -306,7 +331,10 @@ function TopBar.Header(ctx, builder, mod, opts)
     ui.builder, ui.building = builder, true
     local width = builder.width or ctx.width or 720
     local values = opts.values or {}
-    local selectorOpts = { values = values, width = width, maxRight = width - (opts.room and opts.room(width) or 24),
+    local reserve = shared and shared.LayoutButton and shared.LayoutWidth() + ACTION_GAP or 0
+    local room = opts.room
+    local function Remaining(w) return (room and room(w) or 24) + reserve end
+    local selectorOpts = { values = values, width = width, maxRight = width - Remaining(width),
         label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set, getText = opts.getLabel }
     local metrics = opts.compact and { bottomY = -84 } or not opts.oneRow and #values > 0 and W.MeasureScopeOverrideBar(values, selectorOpts)
         or { bottomY = -42 }
@@ -314,7 +342,7 @@ function TopBar.Header(ctx, builder, mod, opts)
     if head.title then head.title:Hide() end
     ui.head, ui.headOpts = head, selectorOpts
     if opts.oneRow then
-        ui.selector = OneRow(ctx, head, opts, width)
+        ui.selector = OneRow(ctx, head, opts, width, Remaining)
     elseif opts.compact then
         local selector = W.Dropdown(head, "", values, math.min(300, width - 32))
         W.MoveWidget(selector, head, 16, -42, math.min(300, width - 32))
@@ -331,6 +359,20 @@ function TopBar.Header(ctx, builder, mod, opts)
     end
     if opts.renameScope and ui.selector then AttachScopeRename(ui.selector, values, opts) end
     if opts.actions then opts.actions(head, ui, width) end
+    if reserve > 0 then
+        local button = LayoutButton(head, ui, opts)
+        ui.layoutButton = button
+        local function Position()
+            local w = head:GetWidth()
+            button:ClearAllPoints()
+            local anchor = ui.addWindow or ui.copyAnchor
+            if anchor then button:SetPoint("RIGHT", anchor, "LEFT", -ACTION_GAP, 0)
+            else button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -(room and room(w > 0 and w or width) or EDGE), ACTION_TOP) end
+        end
+        Position()
+        head:HookScript("OnSizeChanged", Position)
+        if opts.oneRow then ui.selector:HookScript("OnSizeChanged", Position) end
+    end
     if W.AttachStickyPageHeader then W.AttachStickyPageHeader(head, { ctx = ctx, builder = builder, gap = 8 }) end
     return ui
 end

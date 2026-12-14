@@ -102,7 +102,20 @@ local _, P = ...
 local M, Tr = P.M, P.Tr
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Shell = {}
+local shared = P.HM and P.HM.EditorShell
 P.EditorShell = Shell
+
+-- Resolve the host's layout support once. Older Core 8 hosts apply the saved
+-- order on click and have no temporary anchors to restore.
+local layoutButton = shared and shared.DynamicLayoutButton
+Shell.ResetLayoutMotion = shared and shared.ResetLayoutMotion or function() end
+Shell.LayoutButton = layoutButton or function(head, resolve)
+    return shared.LayoutButton(head, function()
+        local editor = resolve(true)
+        if editor then editor:Layout() end
+    end)
+end
+
 local LIST_WIDTH, LIST_NARROW, LIST_MIN, GAP, MIN_PREVIEW = 240, 200, 160, 8, 420
 local INSPECTOR_WIDE, INSPECTOR_NARROW, INSPECTOR_MIN = 432, 400, 320
 local WHEEL_STEP = 40
@@ -225,6 +238,20 @@ local function BindMove(mod, model)
     end
 end
 
+local function BindSelection(mod, model)
+    -- The row of the part the inspector shows: the element selected in the preview
+    -- (adapter.CurrentPart), else a part picked without one; nil for the global part.
+    function model.Current(ui)
+        local part = mod.inspector.Part(ui)
+        local key = part and part.key
+        for _, def in ipairs(model.LIST) do if def.key == key then return def end end
+    end
+    model.ToggleSelection = mod.adapter.ToggleSelection
+    model.IsMarked = mod.adapter.IsMarked
+    model.SelectionHelp = mod.adapter.SelectionHelp
+    function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show, view = show }) end
+end
+
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
         SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
@@ -259,14 +286,7 @@ local function Model(mod)
         if enabled then return nil end
         return reason or true
     end
-    -- The row of the part the inspector shows: the element selected in the preview
-    -- (adapter.CurrentPart), else a part picked without one; nil for the global part.
-    function model.Current(ui)
-        local part = mod.inspector.Part(ui)
-        local key = part and part.key
-        for _, def in ipairs(model.LIST) do if def.key == key then return def end end
-    end
-    function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show, view = show }) end
+    BindSelection(mod, model)
     function model.Control(def) return def.locked and "lock" or def.presence and "switch" or nil end
     function model.SetPresence(ui, def, on)
         if mod.rows.SetPresence(def.part, Scope(mod), on) == false then return false end
@@ -310,6 +330,16 @@ end
 -- 240 to 160. Then the gaps shrink to four units. The preview target is 420 physical pixels.
 -- Without a preview the inspector takes the remaining width. Column steps let cached panels reuse a width.
 -- Returns { list, inspector, preview, previewX, inspectorX } (px; X: left edges in the body).
+local Layout, AnchorPreviewColumn, ScrollPreview
+if shared and shared.LayoutButton then
+    -- Core 8 owns layout, preview scrolling and preferences. Suite keeps its registry and row adapters.
+    function Shell.Columns(width, preview, gap, frame)
+        return shared.Columns(width, preview, gap, frame, true, layoutButton ~= nil)
+    end
+    Shell.PlaceList, Shell.PreviewHeight = shared.PlaceList, shared.PreviewHeight
+    Layout, AnchorPreviewColumn, ScrollPreview = shared.Layout, shared.AnchorPreviewColumn, shared.ScrollPreview
+else
+-- Standalone fallback for older hosts.
 local function Measure(list, inspector, preview, gap)
     local previewX = list + gap
     return { list = list, inspector = inspector, preview = preview, previewX = previewX,
@@ -392,12 +422,12 @@ function Shell.PreviewHeight(ui, height)
     FitPreview(ui)
 end
 
-local function ScrollPreview(ui, delta)
+function ScrollPreview(ui, delta)
     ui.previewOffset = (ui.previewOffset or 0) - delta * WHEEL_STEP
     FitPreview(ui)
 end
 
-local function AnchorPreviewColumn(ui, columns)
+function AnchorPreviewColumn(ui, columns)
     local column = ui.previewColumn
     column:ClearAllPoints()
     column:SetPoint("TOPLEFT", ui.body, "TOPLEFT", columns.previewX, 0)
@@ -412,7 +442,7 @@ local function PlacePreview(ui, columns, height)
     FitPreview(ui)
 end
 
-local function Layout(ui)
+function Layout(ui)
     ui.laidWidth, ui.laidHeight = ui.body:GetWidth(), ui.body:GetHeight()
     local width = math.floor(ui.laidWidth or 0)
     -- Laid out by size (the body's OnSizeChanged; ui:Layout() after a resize).
@@ -429,6 +459,7 @@ local function Layout(ui)
     ui:Paint()
 end
 
+end
 Shell.Layout = Layout
 
 -- Menu2 detaches a retired page wrapper. Its queued size events can still arrive after a replacement
@@ -440,7 +471,8 @@ end
 
 ------------------------------------------------------------------ the shell
 local function NewUi(mod, ctx, body)
-    local ui = { ctx = ctx, body = body, mod = mod, layerButtons = {}, scope = Scope(mod) }
+    local ui = { ctx = ctx, body = body, mod = mod, layerButtons = {}, scope = Scope(mod),
+        editorHost = P, noStack = true, previewThumb = P.BasicsPanel.Thumb }
     function ui:Paint()
         if self.elementPanel:IsShown() then P.ElementList.Layout(self.elementPanel) end
         mod.inspector.Refresh(self)
@@ -497,7 +529,7 @@ local function Header(ctx, builder, mod, spec, ui)
         getLabel = dynamicLabels and labels or nil,
         renameScope = mod.adapter.RenameScope, canRenameScope = mod.adapter.CanRenameScope,
         meta = P.Meta(mod.page, mod.id, "view.scope", "ephemeral"),
-        room = spec.room or function(width) return math.min(360, math.floor(width * 0.4)) end,
+        room = spec.room or spec.actions and function(width) return math.min(360, math.floor(width * 0.4)) end,
         actions = spec.actions })
 end
 
@@ -549,7 +581,13 @@ end
 -- The same for the editor: the copy on screen is the one the parts list, the inspector and the search drive.
 local function AttachShown(mod, ctx, ui, frame)
     mod.nav.AttachPage(ctx, ui)
-    frame:HookScript("OnShow", function() mod.nav.ui = ui end)
+    if layoutButton then
+        frame:HookScript("OnHide", function() Shell.ResetLayoutMotion(ui) end)
+    end
+    frame:HookScript("OnShow", function()
+        mod.nav.ui = ui
+        if shared and shared.RestoreLayout then shared.RestoreLayout(ui) end
+    end)
 end
 
 Shell.FillPage = FillPage
@@ -567,23 +605,14 @@ local function BuildPreviewColumn(ctx, ui, body, spec)
     column:EnableMouse(true)
     ui.preview = spec.preview(ui, column)
     column:SetShown(ui.preview ~= nil)
-    if ui.preview and P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
-        P.PreviewInteraction.AttachHighlightAutoHide(ctx, column, ui.inspector, {
-            surfaces = { ui.preview.frame, ui.preview.viewport, ui.preview.canvas, ui.preview.stage,
-                ui.preview.body, ui.preview.backdrop },
-        })
-    end
+
 end
 
--- Builds the editor of a module page (see the top of this file).
-function Shell.Attach(ctx, spec)
-    local mod = Shell.Ensure(P.EditorRegistry.Module(spec.module))
-    Merge(mod, spec.adapter)
-    if spec.ui then
-        AttachShown(mod, ctx, spec.ui, spec.ui.body)
-        return spec.ui
-    end
-    if not mod.adapter.SetScope then mod.adapter.SetScope = function(scope) SetScope(mod, mod.nav.ui, scope) end end
+local workspace = shared and shared.Mount and {
+    header = Header, thumb = P.BasicsPanel.Thumb, expandedLayout = layoutButton ~= nil,
+    list = function(body, ui, mod) P.ElementList.Build(body, ui, Model(mod), ListTexts(mod)) end,
+}
+local function LegacyMount(ctx, mod, spec)
     local ui = NewUi(mod, ctx, nil)
     local body = spec.body
     if not body then
@@ -600,6 +629,26 @@ function Shell.Attach(ctx, spec)
     P.ElementList.Build(body, ui, Model(mod), ListTexts(mod))
     mod.inspector.Build(ui)
     if type(spec.preview) == "function" then BuildPreviewColumn(ctx, ui, body, spec) end
+    return ui
+end
+
+-- Builds the editor of a module page (see the top of this file).
+function Shell.Attach(ctx, spec)
+    local mod = Shell.Ensure(P.EditorRegistry.Module(spec.module))
+    Merge(mod, spec.adapter)
+    if spec.ui then
+        AttachShown(mod, ctx, spec.ui, spec.ui.body)
+        return spec.ui
+    end
+    if not mod.adapter.SetScope then mod.adapter.SetScope = function(scope) SetScope(mod, mod.nav.ui, scope) end end
+    local ui = workspace and shared.Mount(P, ctx, mod, spec, workspace) or LegacyMount(ctx, mod, spec)
+    local body, column = ui.body, ui.previewColumn
+    if ui.preview and P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
+        P.PreviewInteraction.AttachHighlightAutoHide(ctx, column, ui.inspector, {
+            surfaces = { ui.preview.frame, ui.preview.viewport, ui.preview.canvas, ui.preview.stage,
+                ui.preview.body, ui.preview.backdrop },
+        })
+    end
     AttachShown(mod, ctx, ui, body)
     -- Menu2 runs a page's refreshers once right after building it (SelectPage); the build's Layout below has
     -- laid the list out by then, so that run skips. A refresher run at once (no build in progress) never skips.

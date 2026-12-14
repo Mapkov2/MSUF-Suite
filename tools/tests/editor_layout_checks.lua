@@ -2,7 +2,7 @@
 -- suite_editor_shell_contract.lua after its own sections (same world, same page):
 --   (i)   columns: at every body width MSUF's window allows (its smallest window leaves
 --         612 px, its largest 1472 px) the parts list (always docked), the preview
---         and the inspector stand in that order inside the body and never overlap; the
+--         and the inspector follow the selected order inside the body and never overlap; the
 --         inspector keeps a readable width (320 menu units at least) and builds its panels at that
 --         width (no row wider than the inspector); the preview keeps 420 px until the list
 --         and the inspector are at their floors (160 and 320 menu units: the preview then takes the
@@ -101,10 +101,13 @@ end
 -- The frames of the three columns, left to right: the list, the preview column (when the page has a
 -- preview) and the inspector.
 local function ColumnFrames()
-    local frames = { ui.elementPanel }
-    if ui.preview then frames[#frames + 1] = ui.previewColumn end
-    frames[#frames + 1] = ui.inspector
-    return frames
+    local order = ui.columns.order
+    local settingsFirst = order == "first" or order == "settingsPreviewParts" or order == "previewSettingsParts"
+    local frames = settingsFirst and { ui.inspector, ui.elementPanel } or { ui.elementPanel, ui.inspector }
+    local preview = (order == "first" or order == "right") and 3
+        or (order == "previewPartsSettings" or order == "previewSettingsParts") and 1 or 2
+    if ui.preview then table.insert(frames, preview, ui.previewColumn) end
+    return frames, preview
 end
 
 local function CheckOrder(rects, count, width, label)
@@ -123,12 +126,13 @@ local function ShellColumns(width)
     local label = ("%s %d px"):format(ID, width)
     local columns = ui.columns
     local Rect = Resolver(ui.body, width, HEIGHT)
-    local frames, rects = ColumnFrames(), {}
+    local frames, preview = ColumnFrames()
+    local rects = {}
     for index, frame in ipairs(frames) do rects[index] = Rect(frame) end
     CheckOrder(rects, #frames, width, label)
     Check(columns.inspector >= MIN_INSPECTOR, label .. ": the inspector is narrower than " .. MIN_INSPECTOR)
-    if ui.preview and rects[2] then
-        local column, frame = rects[2], Rect(ui.preview.frame)
+    if ui.preview and rects[preview] then
+        local column, frame = rects[preview], Rect(ui.preview.frame)
         local room = column.right - column.left
         Check(room >= math.min(MIN_PREVIEW, width - MIN_LIST - MIN_INSPECTOR - 8),
             label .. ": the preview column is too small to use")
@@ -143,8 +147,13 @@ local function OwnColumns(width)
     local label = ("%s %d px"):format(ID, width)
     local columns = ui.columns
     if not Check(columns and columns.inspector, label .. ": the editor has no columns") then return end
-    Check(columns.list <= columns.previewX and columns.previewX + columns.preview <= columns.inspectorX
-        and columns.inspectorX + columns.inspector <= width + 0.5, label .. ": the columns overlap or leave the body")
+    local rects = {}
+    local function Add(x, w) rects[#rects + 1] = { left = x, right = x + w, bottom = 0, top = 0 } end
+    Add(columns.listX or 0, columns.list)
+    Add(columns.previewX, columns.preview)
+    Add(columns.inspectorX, columns.inspector)
+    table.sort(rects, function(a,b) return a.left < b.left end)
+    CheckOrder(rects, 3, width, label)
     Check(columns.inspector >= MIN_INSPECTOR, label .. ": the inspector is narrower than " .. MIN_INSPECTOR)
     Check(columns.preview >= math.min(MIN_PREVIEW, width - MIN_LIST - MIN_INSPECTOR - 8),
         label .. ": the preview is too narrow")
@@ -162,12 +171,32 @@ ui.inspector.SetWidth = function(self, width)
     end
 end
 
-for _, width in ipairs(WIDTHS) do
-    ui.body:SetSize(width, HEIGHT)
-    ui:Layout()
-    mod.inspector.Refresh(ui, true)
-    if ui.mod == mod then ShellColumns(width) else OwnColumns(width) end
+local view = M.EditorShell and M.EditorShell.Mount and M.GetPersistentMenuStateTable("editorView")
+local initial = view and view.order
+local header = ui.workspace or ui.hudTab and P.HUDMenu.ui.head or ui
+if view then Check(P.EditorShell.Layout == M.EditorShell.Layout, ID .. ": Suite bypasses the common layout") end
+for _, order in ipairs(view and { "first", "center", "right", "previewPartsSettings", "previewSettingsParts", "settingsPreviewParts" } or { "center" }) do
+    if view then
+        local choose, open = nil, M.Widgets.OpenDropdown
+        M.Widgets.OpenDropdown = function(_, items, _, callback) assert(#items == 6) choose = callback end
+        local button = assert(header.layoutButton, ID .. ": no Layout action")
+        button:GetScript("OnClick")(button)
+        M.Widgets.OpenDropdown = open
+        choose(order)
+        local cols = ui.columns
+        local left = order == "previewPartsSettings" or order == "previewSettingsParts"
+        local partsLast = order == "settingsPreviewParts" or order == "previewSettingsParts"
+        Check(view.order == order and cols.order == order and (cols.inspectorX < cols.listX) == (order == "first" or partsLast)
+            and (cols.preview == 0 or (cols.previewX < cols.inspectorX) == (order == "center" or left)), ID .. ": did not switch immediately to " .. order)
+    end
+    for _, width in ipairs(WIDTHS) do
+        ui.body:SetSize(width, HEIGHT)
+        ui:Layout()
+        mod.inspector.Refresh(ui, true)
+        if ui.mod == mod then ShellColumns(width) else OwnColumns(width) end
+    end
 end
+if view then view.order = initial end
 
 ------------------------------------------------------------------ (ii) the preview column scrolls
 if ui.mod == mod and ui.preview then
@@ -288,15 +317,16 @@ end
 
 if FIELDS[ID] then
     local flashed
-    local play = P.T.PlayAlpha
-    P.T.PlayAlpha = function(region, ...)
+    local effect = P.T.PlayNeonFlash and "PlayNeonFlash" or "PlayAlpha"
+    local play = P.T[effect]
+    P.T[effect] = function(region, ...)
         flashed = region
         return play(region, ...)
     end
     local field, key = FindField()
-    P.T.PlayAlpha = play
+    P.T[effect] = play
     if Check(field, ID .. ": no geometry key reveals an exact field under the preview") then
-        Check(flashed == field.flash, ID .. ": revealing a field did not flash it")
+        Check(flashed and flashed == (effect == "PlayNeonFlash" and field.frame or field.flash), ID .. ": revealing a field did not flash it")
         CheckField(field, key)
     end
 end

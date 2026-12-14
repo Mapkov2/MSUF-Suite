@@ -1,14 +1,7 @@
 local _, P = ...
--- The element list beside an interactive preview (the Nameplates page's list,
--- generic): every element of the sample in its group, with the preview square
--- (shows or hides the element in the preview only) and the presence switch
--- (- takes the element off, + puts it back; a real profile write). Elements
--- that are off gather under a closed group of their own. A row click shows
--- and selects the element; a right-click opens its settings, only where the
--- model says that differs from a left click (model.RightClickDiffers). The
--- search field under the heading (model.SEARCH; Menu/ElementListSearch.lua)
--- turns the list into the matching parts, each with its matching settings.
---
+-- Parts list next to the preview. Switches write the profile, eyes affect the sample.
+-- Left click selects, right click opens settings, Shift toggles a movable selection
+-- on models with ToggleSelection, IsMarked and SelectionHelp.
 -- The owner (`ui`) is the preview: ui:LayerOn(key) / ui:LayerActive(key) say
 -- whether a layer is switched on and shown in the sample. List.Build adds
 -- ui.elementPanel (the frame; its fields stay readable) and ui.layerButtons
@@ -18,14 +11,10 @@ local _, P = ...
 -- them at once where a row may be needed (the search, a jump, the keys).
 --
 -- model: the owner's data and rules, all functions take (ui, def) unless noted.
---   GROUPS { id, title }, LIST { key, group, locked?, presence?, parent? } (presence:
---   the element has a switch, even when Presence finds none now); optional
---   HEADER_LAYERS[groupId] = layer key
---   (a preview square on that group's header) and GROUP_BUTTONS[groupId] =
---   { label, open(ui, button), available(ui, button), always?, style(button)? } (a button under the group
---   while one of its elements is selected, or on every selection with always). Optional SEARCH = mod.search.List()
---   (EditorSearch): the search field under the heading and its result list (the
---   results use the list's own row of a part, found by def.key = the part's key).
+--   GROUPS { id, title }, LIST { key, group, locked?, presence?, parent? }.
+--   Optional HEADER_LAYERS[groupId] = layer key, GROUP_BUTTONS[groupId] =
+--   { label, open(ui, button), available(ui, button), always?, style(button)? }.
+--   SEARCH = mod.search.List() reuses each part's row by def.key (ElementListSearch).
 --   Applies, Presence (key, on, rule), On (active, hiddenBy), Blocker, Locked,
 --   Current(ui), Inspect(ui, def, show), SetPresence(ui, def, on),
 --   ReasonText(blocker) -- what keeps an element off. A row's paint reads
@@ -258,6 +247,10 @@ local function Row(panel, def)
             return
         end
         if panel.query then return List.PickPart(panel, row) end
+        if model.ToggleSelection and IsShiftKeyDown() and model.ToggleSelection(ui, def) then
+            List.Blur(panel) -- Give the arrow keys to the selection in the preview.
+            return
+        end
         model.Inspect(ui, def, true)
         List.FocusKeys(panel)
     end)
@@ -270,6 +263,8 @@ local function Row(panel, def)
             local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
             local drag = List.DragHelp and List.DragHelp(panel, def) or nil
             if drag then help = help and (help .. "\n" .. drag) or drag end
+            local hint = model.SelectionHelp and model.SelectionHelp(ui, def)
+            if hint then help = help and (help .. "\n" .. hint) or hint end
             if not self.reason then return help or "" end
             return help and help .. "\n\n" .. self.reason or self.reason
         end, { hook = true })
@@ -387,7 +382,8 @@ local function RowState(panel, row)
     row.reason = blocker and model.ReasonText(blocker) or nil
     local nextStatus = StatusText(panel, row, presenceKey, active)
     if row._lastStatusText ~= nextStatus then row._lastStatusText = nextStatus P.SetTranslatedText(row.status, nextStatus) end
-    List.PaintSelection(panel, row, model.Current(ui) == def, active)
+    local marked = model.IsMarked and model.IsMarked(ui, def)
+    List.PaintSelection(panel, row, model.Current(ui) == def or marked, active)
     if row.eye then row.eye:Refresh() end
     return active
 end

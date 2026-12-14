@@ -50,12 +50,12 @@ cases = [
      "    if controller:Selected() == entry.region then", "a kept selection must outlive its region hiding"),
     ("    if opts.keydown then return opts.keydown(frame, key) end\n", "", "keydown must replace the key handler"),
     ("    if owner then return owner[self.field] or nil end\n", "", "clearing the owner's field clears the selection"),
-    ("    if not blocked and controller.opts.drag then controller.opts.drag(region, \"press\") end\n", "",
+    ("    if not blocked and controller.opts.drag then controller.opts.drag(region, \"press\", nil, entry.pendingPick) end\n", "",
      "a press tells the page before the drag exists"),
     ("    if opts.selecting then opts.selecting(region, previous) end\n", "",
      "a selection: state, keyboard, capture, then the page"),
     ("entry.write(x, y, dragged)", "entry.write(x, y)", "a release: stop, write as a drag, moved, done"),
-    ("    if controller.opts.drag then controller.opts.drag(entry.region, \"done\", moved) end\n", "",
+    ("    if controller.opts.drag then controller.opts.drag(entry.region, \"done\", moved, entry.pendingPick) end\n", "",
      "drag hook"),
 ]
 failed = []

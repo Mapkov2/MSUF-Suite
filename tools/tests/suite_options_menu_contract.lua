@@ -3,6 +3,7 @@
 -- placement, page registration, control coverage of every catalog setting,
 -- per-bar/per-window key mapping, enable gating and the locale merge.
 GetBindingAction = function() return "" end
+C_CooldownViewer = { GetCooldownViewerCategorySet = function() return {} end }
 AbbreviateLargeNumbers = function(value) return tostring(value) end
 C_CreatureInfo = { GetClassInfo = function(id) return { className = "Class " .. id } end }
 LOCALIZED_CLASS_NAMES_MALE = {}
@@ -76,7 +77,7 @@ local function Widget(kind)
     function w:GetStringHeight() return 14 end
     -- An unloaded font measures 0; the preview then estimates the width.
     function w:GetStringWidth() return 0 end
-    function w:GetUnboundedStringWidth() return #self.text * 7 end
+    function w:GetUnboundedStringWidth() return #(self.text or "") * 7 end
     function w:CreateMaskTexture() return Widget("MaskTexture") end
     function w:AddMaskTexture(mask) self.appliedMask = mask end
     function w:GetEffectiveScale() return 1 end
@@ -119,6 +120,7 @@ local function Widget(kind)
     function w:Stop() self.playing = false end
     function w:SetTexCoord(...) self.texCoords = { ... } end
     function w:SetScale(v) self.scale = v end
+    function w:GetScale() return self.scale or 1 end
     function w:SetClipsChildren(v) self.clipsChildren = v end
     function w:SetCooldownFromDurationObject(v) self.durationObject = v end
     function w:SetCooldown(start, duration) self.cooldown = { start, duration } end
@@ -1865,7 +1867,7 @@ if flavor == "Forever" then
     plates.enabled, plates.enemyLook = false, 2
     assert(optionsNS.Set("nameplates", "enemyLook", 1)
         and plates.enabled and plates.enemyLook == 1 and plates.enemyLevelEnabled,
-        "selecting Jundies on Forever did not enable nameplates and levels")
+        "selecting Candies on Forever did not enable nameplates and levels")
     assert(M.PageHasReset("suite_dataTexts") and M.PageHasReset("suite_skin"),
         "Forever Suite pages lack Reset page")
     local rule = S.catalog.dataTexts.rules.bar1X
@@ -2516,7 +2518,7 @@ do
     plates.enabled, plates.enemyLook = false, 2
     assert(optionsNS.Set("nameplates", "enemyLook", 1)
         and plates.enabled and plates.enemyLook == 1,
-        "choosing Jundies left an older Forever nameplate module disabled")
+        "choosing Candies left an older Forever nameplate module disabled")
     plates.enabled, plates.enemyLook = enabled, look
 end
 -- A page refresh asks for module availability once per module, not once per
@@ -2552,9 +2554,11 @@ end
         and S.Config("nameplates").enemyEliteMarker == false
         and S.Config("nameplates").enemyQuestMarker == true
         and S.Config("nameplates").enemyNeutralEnabled == true
-        and S.Config("nameplates").enemyNeutralColor == "e5db00"
+        and S.Config("nameplates").enemyNeutralColor == "ffcb35"
+        and S.Config("nameplates").enemyUnitFrameColors == false
+        and S.Config("nameplates").enemyCasterColor == "00d1ff"
         and S.Config("nameplates").enemyTextOutline == 4,
-        "fresh Jundies nameplates must match DEFAULT neutral color and SLUG without extra elite markers")
+        "Candies must use its own neutral and caster colors with SLUG and no extra elite markers")
     local function Control(key) return assert(registeredControls["menu2.suite_nameplates.nameplates.preview." .. key], key) end
     local name, cast, health = Control("enemy.Name"), Control("enemy.Cast"), Control("enemy.Health")
     local ui = name.previewUI
@@ -2563,7 +2567,7 @@ end
     local plates = S.Config("nameplates")
     if flavor == "Forever" then
         assert(plates.enemyLevelAppearance == 1,
-            "Forever Jundies did not default to the plain level number")
+            "Forever Candies did not default to the plain level number")
     end
     local originalSize = plates.nativeSize
     plates.nativeSize = 2
@@ -2609,10 +2613,10 @@ end
     if flavor == "Forever" then
         local level = Control("enemy.Level")
         assert(health.width == 133 and cast.width == 166 and cast.height == 6 and level.width == 24,
-            "Forever preview ignored Jundies' plain number or Camelot bar width")
+            "Forever preview ignored Candies' plain number or Camelot bar width")
         assert(level:IsShown() and level.points[1][1] == "RIGHT"
             and level.points[1][2] == health,
-            "Forever Jundies preview did not place the plain number left of health")
+            "Forever Candies preview did not place the plain number left of health")
         plates.levelAppearance = 2
         ui:Paint()
         assert(level.width == 28 and level.points[1][1] == "LEFT"
@@ -2633,6 +2637,8 @@ end
         NamePlateSetupOptions = oldSetup
         ui:Paint()
     end
+    -- The editor creates the friendly preview handles on demand.
+    ui:EnsureSample("friendly")
     for _, prefix in ipairs({ "enemy", "friendly" }) do
         for _, element in ipairs(Suite.NameplateStyle.Elements) do
             local handle = Control(prefix .. "." .. element.key)
@@ -3066,7 +3072,12 @@ end
     cx = cx + 15
     friendly.scripts.OnMouseUp(friendly, "LeftButton")
     assert(S.Config("nameplates").friendlyNameOffsetX == 15, "friendly preview was not directly draggable")
+    local npcMode = S.Config("nameplates").friendlyNPCs
+    S.Set("nameplates", "friendlyNPCs", 5)
     optionsNS.ShowNameplatesSample("friendly", "friendlyNpc")
+    assert(not Control("friendly.Classification"):IsShown(), "name-only NPC sample exposed a hidden classification")
+    S.Set("nameplates", "friendlyNPCs", 2)
+    ui:Paint()
     assert(Control("friendly.Classification"):IsShown(),
         "friendly elite NPC sample must expose Blizzard's classification handle")
     for _, kind in ipairs({ "Elite", "Quest" }) do
@@ -3083,6 +3094,7 @@ end
         ui.body.selectionDeps.ResetOffsets(ui.body, handle)
         S.Set("nameplates", "friendlyNpc" .. kind .. "Marker", false)
     end
+    S.Set("nameplates", "friendlyNPCs", npcMode)
     optionsNS.ShowNameplatesSample("enemy", "enemy")
     cast.GetEffectiveScale = function() return 1 end
     cast.scripts.OnMouseDown(cast, "LeftButton")
@@ -3841,11 +3853,23 @@ for _, target in ipairs(cdmLook.colorShortcut.options.getTargets()) do
 end
 assert(cdmBorder and cdmBorder.settingKey == "msufsuite.cooldownManager.ess_borderColor",
     "Cooldown color shortcut does not follow the selected bar")
-local previousCDMColor = S.Config("cooldownManager").ess_borderColor
-cdmBorder.set(0x12/255, 0x34/255, 0x56/255)
-assert(S.Config("cooldownManager").ess_borderColor == "123456",
-    "Cooldown color shortcut wrote to the wrong bar")
-S.Config("cooldownManager").ess_borderColor = previousCDMColor
+do
+    local oldEncode, oldDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = function() return "" end, function() return nil end
+    optionsNS.ForgetAvailability()
+    local c = S.Config("cooldownManager")
+    local enabled, on, border, class, previous = c.enabled, c.ess_on, c.ess_showIconBorder, c.ess_borderClass, c.ess_borderColor
+    c.enabled, c.ess_on, c.ess_showIconBorder, c.ess_borderClass = true, true, true, false
+    assert(cdmBorder.isEnabled(), "the active bar's custom border must be editable")
+    cdmBorder.set(0x12/255, 0x34/255, 0x56/255)
+    assert(c.ess_borderColor == "123456", "Cooldown color shortcut wrote to the wrong bar")
+    c.ess_on = false
+    assert(not cdmBorder.isEnabled() and cdmBorder.set(1, 0, 0) == false and c.ess_borderColor == "123456",
+        "a color shortcut opened before the bar was disabled still wrote to it")
+    c.enabled, c.ess_on, c.ess_showIconBorder, c.ess_borderClass, c.ess_borderColor = enabled, on, border, class, previous
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = oldEncode, oldDecode
+    optionsNS.ForgetAvailability()
+end
 -- An unavailable module must still let users change its saved switch. The
 -- runtime stays off until its client capability or AddOn is available.
 -- (The action bar module switch sits in the editor's top bar.)
@@ -4735,8 +4759,10 @@ do
         assert(search["msufsuite.skin." .. path], "Skinning search missed " .. path)
         if path ~= "enabled" then Reveal(path) end
     end
-    for _, path in ipairs({ "theme.shellOpacity", "theme.panelOpacity", "theme.controlOpacity", "theme.borderOpacity",
-        "hud.objectiveTrackerStyle", "skins.objectiveTracker" }) do
+    for _, path in ipairs({ "theme.shellOpacity", "theme.panelOpacity", "theme.controlOpacity", "theme.borderOpacity" }) do
+        assert(search["msufsuite.skin." .. path] and registry.Setting("skin:" .. path), "missing opacity control " .. path)
+    end
+    for _, path in ipairs({ "hud.objectiveTrackerStyle", "skins.objectiveTracker" }) do
         assert(not search["msufsuite.skin." .. path], "Skinning search offered a retired control " .. path)
     end
     for _, path in ipairs({ "icons.microMenu.layoutX", "icons.microMenu.layoutY" }) do
@@ -5625,8 +5651,7 @@ do
     assert(grown < 0.1, ("the page reset canReset handler allocated %.2f KB in 100 calls"):format(grown))
 end
 -- The cooldown manager page resets like every Suite page: the standard
--- confirmation, then every cooldown manager setting back to its catalog
--- default; other modules keep theirs.
+-- confirmation, then this client's factory profile. Other modules keep theirs.
 do
     local previousGeneric = _G.StaticPopup_ShowCustomGenericConfirmation
     local asked
@@ -5638,16 +5663,18 @@ do
     local witness = Suite.Database.GetProfile("CDM reset witness")
     witness.suite.modules.cooldownManager = witness.suite.modules.cooldownManager or {}
     witness.suite.modules.cooldownManager.ess_size = 51
+    assert(not Suite.DB.suite.resetPreset, "this reset fixture requires the factory profile")
+    local expected = Suite.Database.CreateFactoryProfile().suite.modules.cooldownManager
+    for key, rule in pairs(S.catalog.cooldownManager.rules) do
+        if key == "enabled" or rule.otherClient then expected[key] = S.Config("cooldownManager")[key] end
+    end
     assert(M.ShowPageResetConfirm("suite_cooldownManager") and asked
         and asked.text_arg1 == M.BuildPageResetWarning("suite_cooldownManager")
         and S.Config("cooldownManager").ess_size == 50, "the cooldown manager Reset page did not ask first")
     asked.callback()
-    -- A deliberate reset is stamped current so a later enable cannot migrate
-    -- new edits over the reset. All other fields follow catalog + shared look.
-    local expected = {}
-    for key, rule in pairs(S.catalog.cooldownManager.rules) do expected[key] = rule.default end
+    -- With no installer preset, the factory profile owns the colors and
+    -- settings. Reset preserves the master switch and parked client data.
     expected.defaultsVersion = Suite.CDM.DEFAULTS_VERSION
-    if expected.enabled then Suite.SuiteLooks.ApplyToConfig("cooldownManager", expected, Suite.DB.suite.globalLook) end
     for key in pairs(S.catalog.cooldownManager.rules) do
         assert(S.Config("cooldownManager")[key] == expected[key], "the cooldown manager Reset page left " .. key)
     end

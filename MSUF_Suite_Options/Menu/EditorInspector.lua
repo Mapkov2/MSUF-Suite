@@ -1,15 +1,6 @@
 local _, P = ...
--- The inspector of an editor (WIDTH, NARROW_WIDTH or 360 in narrow windows; EditorShell.Columns
--- places the column): the selected part,
--- or the global part when nothing is selected.
---   Header: breadcrumb ("Enemy › Castbar", the parts' names on the scope:
---   registry.Label), no switch (the parts list's switch is the part's one),
---   "Applies to: …" (spec.appliesAll / appliesOne; cut short where the chips
---   begin), the shortcut chips (EditorChips: Colors, Outline, Layer, and the
---   module's action chips left of them) and the status line (only what no
---   control shows: why a part does not show, "Turn on <part> ›" or "Set in
---   <setting> ›", a link: P.StatusLine) with the part's Reset while a
---   setting the player changed differs from the Look.
+-- Inspector for the selected part. The parts list owns visibility switches.
+-- The header holds the breadcrumb, chips, disabled-state hints and reset.
 --   A checklist item (registry part field checklist) has no inspector of its
 --   own: its parent shows, on All settings, with the item's checkbox marked.
 --   Tabs "Basics | All settings (N)", remembered per part (menu state).
@@ -34,7 +25,7 @@ local PAD, BORDER, MAX_BASICS = T.spacing.lg, T.spacing.hairline, 8
 local LEFT = BORDER + T.indent
 -- A part shows "Basics | All settings" only when it has more rows than this
 -- and some basics; every other part is one settings page (owner, 2026-12-01).
-local SPLIT_ROWS = 12
+local SPLIT_ROWS = HM.EditorShell and HM.EditorShell.BasicLimit or 12
 local ResetQuestion
 -- Header layout: row 1 at HEADER_TOP holds the breadcrumb (left) and Reset + shortcut chips (right);
 -- optional sub-row at SUB_TOP holds "Applies to" / reason / status (collapses to 0 when empty),
@@ -75,7 +66,8 @@ end
 function Impl.Tab(mod, ui, part)
     part = part or mod.inspector.Part(ui)
     if not Split(mod, ui.inspector, part, Kind(mod, ui)) then return "all" end
-    return mod.allSettings.State().partTab[part.key] or "basics"
+    local view = HM.EditorShell
+    return mod.allSettings.State().partTab[part.key] or (view and view.DefaultMode and view.DefaultMode()) or "basics"
 end
 
 -- Shows a tab ("basics" | "all") for the selected part and remembers it.
@@ -335,13 +327,13 @@ function ResetQuestion(mod, part, kind, keys)
 end
 
 -- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
--- or the reason its switch is locked.
 local function LockedReason(mod, model, ui, def, locked, label)
     local _, _, rule = model.Presence(ui, def)
     local why, need = type(locked) == "string" and locked or nil, nil
-    if rule then _, why, need = P.RuleEnabled(mod.id, rule, nil, true) end
+    local off
+    if rule then _, why, need, off = P.RuleEnabled(mod.id, rule, nil, true) end
     local name = need and mod.registry.Setting(need) and SettingLabel(mod, need)
-    if name then return P.StatusLine("turnOn", name), need end
+    if name then return off and why or P.StatusLine("turnOn", name), need end
     return why or Tr("%s is off."):format(label)
 end
 
@@ -454,7 +446,11 @@ local function TabButton(mod, ui, inspector, tab, previous)
         button:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, -BASE_TOP)
     end
     HM.SkipHistoryCheckpoint(button)
-    button:SetScript("OnClick", function() mod.inspector.ShowTab(ui, tab) end)
+    button:SetScript("OnClick", function()
+        local view = HM.EditorShell
+        if view and view.RememberMode then view.RememberMode(tab) end
+        mod.inspector.ShowTab(ui, tab)
+    end)
     return button
 end
 
@@ -657,9 +653,17 @@ local function BuildBasics(mod, ui, inspector, kind, panel, width, basics)
     -- The module's link rows of this part (the old page's buttons), adapter.BasicsLinks.
     local links = mod.adapter.BasicsLinks
     if links then y = links(ui, panel, part, kind, y, room) or y end
-    if HasPreviewEdited(mod, part, kind) then
-        local note = P.Text(panel, "Position and size are edited in the preview above.", T.indent, y - 4, room, T.colors.muted)
+    if part.row.previewLink then y = P.PreviewFields.Shortcut(mod, panel, part, kind, y, room) end
+    if not panel.previewLink and HasPreviewEdited(mod, part, kind) then
+        local hint = HM.EditorShell and M.Tr("Position and size are edited in the preview bar.") or "Position and size are edited in the preview above."
+        local note = P.Text(panel, hint, T.indent, y - 4, room, T.colors.muted)
         y = y - 8 - math.ceil(note:GetStringHeight() or 14)
+    end
+    local view = HM.EditorShell
+    if view and view.MoreButton then
+        local more = view.MoreButton(panel, function() mod.inspector.ShowTab(ui, "all") end)
+        more:SetPoint("TOPLEFT", panel, "TOPLEFT", T.indent, y - 4)
+        y = y - more:GetHeight() - 8
     end
     return y - 12
 end
@@ -789,6 +793,7 @@ function Impl.Refresh(mod, ui, force)
     inspector.split = split
     inspector.basicsTab:SetShown(split)
     inspector.allTab:SetShown(split)
+    if inspector.foldButton then inspector.foldButton:Hide() end
     PaintHeader(mod, inspector, part, kind, width)
     if split then PaintTabs(mod, inspector, part, kind, tab) end
     inspector.clip:SetShown(tab == "basics")

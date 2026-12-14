@@ -122,12 +122,21 @@ function Impl.SelectPart(mod, partKey, opts)
     return true
 end
 
-function Impl.Reveal(mod, key, opts, visited)
+function Impl.Reveal(mod, key, opts, visited, sourcePart)
     opts = opts or {}
     local registry = mod.registry
     local part = registry.PartOf(key)
     if not part or registry.Dropped(key) or P.Combat() then return false end
     local ui = mod.nav.Ui(true)
+    -- Resolve a stale tab before selecting it. A saved link can outlive a change of window count.
+    local redirect = mod.adapter.RevealTarget
+    if redirect then
+        local target = redirect(key, opts)
+        if target then
+            key, part = target, registry.PartOf(target)
+            if not part or registry.Dropped(target) then return false end
+        end
+    end
     local kind = TargetKind(mod, key, opts.kind)
     if not (ui and kind) then return false end
     SwitchKind(mod, kind)
@@ -137,9 +146,11 @@ function Impl.Reveal(mod, key, opts, visited)
         visited = visited or {}
         if not visited[blocker] then
             visited[key] = true
-            return Impl.Reveal(mod, blocker, opts, visited)
+            return Impl.Reveal(mod, blocker, opts, visited, part)
         end
     end
+    -- Keep the requested part when its own panel also shows the prerequisite.
+    if sourcePart and record and record.shared and registry.InPart(key, sourcePart) then part = sourcePart end
     local overlay = mod.overlay.Current()
     if overlay and (not record or record.editor ~= "overlay:" .. overlay.overlay) then mod.overlay.Close() end
     mod.nav.SelectPart(part.key, { tab = "all", view = true })

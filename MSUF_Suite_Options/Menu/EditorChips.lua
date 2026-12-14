@@ -321,7 +321,7 @@ local function BindAction(mod, inspector, chip, action, part)
         P.SetTranslatedText(chip.text, Tr(action.label or ""))
         chip:SetWidth(math.max(SIZE, math.ceil(chip.text:GetStringWidth() or 40) + 12))
     end
-    local section = mod.prefix .. part.key
+    local section = action.sectionId or mod.prefix .. part.key
     local identity = action.meta and action.meta .. "\031" .. section
     if identity and chip.identity ~= identity and M.RegisterControlMetadata then
         chip.identity = identity
@@ -601,7 +601,7 @@ function Chips.BindNumberReason(row, mod, rule, keyFn, editWhileOff)
     end
 end
 
-function Chips.NeedsText(mod, needKey, isOff, _, currentPart)
+function Chips.NeedsText(mod, needKey, isOff, choice, currentPart)
     if not (mod and needKey) or needKey == "enabled" then return nil end
     local registry = mod.registry
     if not registry.PartOf(needKey) or registry.Dropped(needKey) then return nil end
@@ -617,6 +617,7 @@ function Chips.NeedsText(mod, needKey, isOff, _, currentPart)
         local partLabel = Tr(registry.Label(home, scope) or home.label)
         if partLabel and partLabel ~= "" then name = name .. " (" .. partLabel .. ")" end
     end
+    if isOff == "choice" and choice then name = choice .. " · " .. name end
     if isOff == true then return Tr("Turn off %s"):format(name) .. " \226\128\186" end
     return Tr("Needs %s"):format(name) .. " \226\128\186"
 end
@@ -641,9 +642,10 @@ local function EnsureNeedsLink(mod, parent, owner, level)
     HM.ExcludeFromSearch(link, owner or parent)
     link:SetScript("OnEnter", function(self) if self.needKey then self.text:SetTextColor(1, 1, 1, 1) end end)
     link:SetScript("OnLeave", function(self)
-        local c = T.colors.accent or T.colors.text
+        local c = self.needKey and T.colors.accent or T.colors.muted
         self.text:SetTextColor(c[1], c[2], c[3], 1)
     end)
+    M.AddTooltip(link, function() return link.cached end, nil, { hook = true })
     link:SetScript("OnClick", function(self)
         if self.needKey and not P.Combat() then mod.nav.Reveal(self.needKey, { beacon = true }) end
     end)
@@ -719,12 +721,15 @@ end
 
 local function ApplyNeedsLink(mod, link, text, needKey, widget, row)
     link.needKey = needKey
+    local color = needKey and T.colors.accent or T.colors.muted
+    link.text:SetTextColor(color[1], color[2], color[3], 1)
     if link.cached ~= text then
         link.cached = text
         P.SetTranslatedText(link.text, text)
     end
     local textW = math.ceil(MeasureWidth(link.text)) + 4
     if PlaceNeedsLink(link, textW, widget, row) then
+        link:EnableMouse(needKey ~= nil or textW > link:GetWidth())
         link:Show()
     else
         HideLink(link)
@@ -741,12 +746,12 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     end
     local widget = row.box or (row.widgets and row.widgets[1])
     if widget and widget._msuf2AppliedEnabled == true then return HideLink(row.needsLink) end
-    local needKey, isOff, needVal
+    local needKey, isOff, needVal, why
     local readReason = P.W and P.W.DisabledReasonText
     if widget and readReason and widget._msuf2AppliedEnabled == false then
         local reason, key, off, choice = readReason(widget)
         if not reason then return HideLink(row.needsLink) end
-        needKey, isOff, needVal = key, off, choice
+        needKey, isOff, needVal, why = key, off, choice, reason
     else
         local key = row.keys and row.keys[1]
         local rule = key and mod.rows.Rule(key)
@@ -754,12 +759,13 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
         local part = row.part or (inspector and inspector.part)
         local ewo = editWhileOff
         if ewo == nil and part and part.row then ewo = part.row.editWhileOff end
-        local ok, _, nKey, nOff, nVal = P.RuleEnabled(mod.id, rule, keyFn or mod.adapter.KeyFn, true, ewo)
+        local ok, reason, nKey, nOff, nVal = P.RuleEnabled(mod.id, rule, keyFn or mod.adapter.KeyFn, true, ewo)
         if ok ~= false then return HideLink(row.needsLink) end
-        needKey, isOff, needVal = nKey, nOff, nVal
+        needKey, isOff, needVal, why = nKey, nOff, nVal, reason
     end
-    if not needKey or HasKey(row.keys, needKey) then return HideLink(row.needsLink) end
+    if needKey and HasKey(row.keys, needKey) then return HideLink(row.needsLink) end
     local text = Chips.NeedsText(mod, needKey, isOff, needVal, row.part or (inspector and inspector.part))
+    if not text then text, needKey = why, nil end
     if not text then return HideLink(row.needsLink) end
     row.needsLink = row.needsLink or EnsureNeedsLink(mod, row.frame, row.frame, row.frame:GetFrameLevel() or 1)
     ApplyNeedsLink(mod, row.needsLink, text, needKey, widget, row)
@@ -776,6 +782,7 @@ function Chips.RefreshBasicsLinks(mod, inspector, part, widgets)
             local reason, needKey, isOff, needVal = readReason(widget)
             local text = reason and needKey and needKey ~= widget._msufSuiteKey
                 and Chips.NeedsText(mod, needKey, isOff, needVal, part) or nil
+            if not text then text, needKey = reason, nil end
             if not text then
                 HideLink(widget._msufSuiteNeedsLink)
             else

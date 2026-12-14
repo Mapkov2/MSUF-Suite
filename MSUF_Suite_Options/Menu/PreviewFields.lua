@@ -277,6 +277,25 @@ function Fields.Reveal(key)
     end
 end
 
+-- A shortcut to the existing selection bar. Only the preview edits the value.
+function Fields.Shortcut(mod, panel, part, scope, y, width)
+    local ui = mod.nav.ui
+    if not ui or not ui.preview and not (ui.columns and (ui.columns.preview or 0) > 0) then return y end
+    local key = part.row.previewLink:gsub("%*", scope)
+    local registry = mod.registry
+    local record, bits = registry.Setting(key)
+    if not (record and registry.HasScope(bits, scope) and registry.PreviewEdited(record)) or registry.Dropped(key) then return y end
+    local rule = mod.rows.Rule(key)
+    if not (rule and rule.label and mod.adapter.SelectInPreview) then return y end
+    local button = T.Button(panel, "", width, T.controlHeights.tab)
+    P.SetButtonText(button, Tr(rule.label) .. "  ›  " .. Tr("Preview"))
+    button:SetPoint("TOPLEFT", panel, "TOPLEFT", T.indent, y - 4)
+    button:SetScript("OnClick", function() mod.nav.SelectInPreview(part, key) end)
+    if mod.adapter.BindPreviewLink then mod.adapter.BindPreviewLink(ui, button) end
+    panel.previewLink = button
+    return y - button:GetHeight() - 8
+end
+
 function Fields.Columns(width)
     if width >= WIDE_WIDTH then return 3 end
     return width >= TWO_WIDTH and 2 or 1

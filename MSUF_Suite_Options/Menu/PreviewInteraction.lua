@@ -190,10 +190,71 @@ local function MoveHint(region, entry)
     })
 end
 
+-- Only a menu preview may own contrast. Never fade a gameplay widget, its
+-- ancestors, or another member of the user's moving selection.
+local function Contains(parent, child)
+    for _ = 1, 32 do
+        if not child then return false end
+        if child == parent then return true end
+        child = child.GetParent and child:GetParent()
+    end
+    return false
+end
+
+local function Drawing(handle)
+    local region = handle.previewRegion or handle.abLabel or handle.region
+    if type(region) == "table" and region.SetAlpha and region.GetAlpha then return region end
+    return handle
+end
+
+local function Describe(controller, other, active)
+    if other.hitVisible == false then return end
+    local ui = active.previewUI
+    if ui and type(ui.group) == "table" and ui.group[active] and ui.group[other] then return end
+    if active._npScope and other._npScope ~= active._npScope then return end
+    if active.abMove == "canvas" then return end
+    local region, selected = Drawing(other), Drawing(active)
+    local surface = controller.smartSurface
+    if not Contains(surface, region) or Contains(region, selected) or Contains(selected, region)
+        or Contains(region, active) or Contains(active, region) then return end
+    local key = other.previewKey
+    if key == "map" or key == "style" or key == "plate" or key == "zoomGroup" or other.abTarget == "background" then return end
+    local spec = other.spec
+    if spec and (spec.prefix == "window" or spec.prefix == "tab" and active.spec and active.spec.prefix == "tab") then return end
+    if other.abTarget == "button" and active.abTarget then return end
+    local same = other._previewLayerKey and other._previewLayerKey == active._previewLayerKey
+        or other.section and other.section == active.section or other.abTarget and other.abTarget == active.abTarget
+    return region, same and 1 or .42
+end
+
+local function BeginSmart(controller, region)
+    local smart = controller.opts.smart
+    local surface = controller.host.frame or controller.owner
+    local cfg = controller.opts.overlap
+    local handles = type(cfg) == "table" and cfg.handles and cfg.handles() or controller.list
+    controller.smartSurface = surface
+    smart.Begin(controller, surface, region, handles, Describe)
+end
+
+function Interaction.BeginResize(grips, handle)
+    local controller = handle._suitePreviewController
+    local smart = P.M.PreviewHelpers and P.M.PreviewHelpers.SmartPreview
+    if not smart then return end
+    if controller and controller.opts.smart then
+        BeginSmart(controller, handle)
+        grips.smartOwner = controller
+    elseif grips.opts.targets then
+        grips.smartSurface, grips.smartOwner = grips.opts.layer, grips
+        smart.Begin(grips, grips.opts.layer, handle, grips.opts.targets, Describe)
+    end
+    if grips.smartOwner then grips.smart = smart end
+end
+
 function Interaction.Handles(host, opts)
     opts.moveHint = P.M.AddTooltip and MoveHint
     local helpers = P.M.PreviewHelpers or {}
     opts.steps, opts.combat = opts.steps or STEPS, opts.combat or P.Combat
+    if helpers.SmartPreview then opts.smart, opts.beginSmart = helpers.SmartPreview, BeginSmart end
     opts.dedupe = opts.dedupe or helpers.ShouldSkipDuplicateNudge
     opts.moved = opts.moved or helpers.NotePreviewElementMoved
     opts.focus = opts.focus or function(owner, region, active)
@@ -201,27 +262,26 @@ function Interaction.Handles(host, opts)
         if active and helpers.FocusKeyboardTarget then helpers.FocusKeyboardTarget(owner, region, false, SELECTED)
         elseif not active and helpers.ReleaseKeyboardCapture then helpers.ReleaseKeyboardCapture(owner) end
     end
-    local overlap = opts.overlap
     local controller
-    if overlap then
-        local click = opts.click
-        local cfg = type(overlap) == "table" and overlap or {}
-        opts.click = function(region, button, moved)
-            if not moved and button == "LeftButton" and controller and Interaction.TryOverlapPicker({
-                clicked = region,
-                handles = cfg.handles and cfg.handles() or controller.list,
-                selected = controller:Selected(),
-                label = cfg.label,
-                groupKey = cfg.groupKey,
-                interactive = cfg.interactive,
-                hover = cfg.hover,
-                select = function(picked)
-                    if cfg.select then cfg.select(picked)
-                    elseif click then click(picked, button, false)
-                    else controller:Select(picked) end
-                end,
-            }) then return end
-            if click then return click(region, button, moved) end
+    if opts.overlap ~= false then
+        local cfg = type(opts.overlap) == "table" and opts.overlap or {}
+        local function Choose(picked)
+            controller.pickedDrag = picked
+            if cfg.select then return cfg.select(picked) end
+            local entry = controller.entries[picked]
+            if not entry then return end
+            if cfg.prepare then cfg.prepare(picked) end
+            if entry.select then controller:Select(picked) end
+            if opts.click then opts.click(picked, "LeftButton", false) end
+        end
+        opts.pick = function(region, button, probe)
+            if button ~= "LeftButton" or not controller or #controller.list < 2 and not cfg.handles then return false end
+            return Interaction.TryOverlapPicker({
+                clicked = region, handles = cfg.handles and cfg.handles() or controller.list,
+                selected = controller:Selected(), pickedDrag = controller.pickedDrag,
+                label = cfg.label, groupKey = cfg.groupKey,
+                interactive = cfg.interactive, hover = cfg.hover, select = Choose,
+            }, probe)
         end
     end
     if opts.tip then
@@ -521,32 +581,102 @@ local function CursorAnchor(cx, cy)
     return cursorAnchor
 end
 
-local function HitAtCursor(region, cx, cy, interactive)
+local function Available(region, interactive, detail)
     if not (region and region.IsVisible and region:IsVisible()) then return false end
     if region.hitVisible == false then return false end
+    if detail then return true end
     if region.IsMouseEnabled and not region:IsMouseEnabled() then return false end
     if interactive and not interactive(region) then return false end
-    if not (region.GetEffectiveScale and region.GetRect) then return false end
+    return not region.IsEnabled or region:IsEnabled() ~= false
+end
+
+-- Text and badges drawn inside one shared button have no mouse handler of their own.
+function Interaction.UnderGlyph(region)
+    if not region or not region:IsVisible() then return false end
+    local left, right, bottom, top = region:GetLeft(), region:GetRight(), region:GetBottom(), region:GetTop()
+    local secret = suite.IsSecret
+    if secret and (secret(left) or secret(right) or secret(bottom) or secret(top)) then return false end
+    if not (left and right and bottom and top) then return false end
+    if region.GetStringWidth then
+        local text, measured = region:GetText(), region:GetStringWidth()
+        if secret and (secret(text) or secret(measured)) then return false end
+        if not text or text == "" then return false end
+        local height = region.GetStringHeight and region:GetStringHeight()
+        if secret and secret(height) then return false end
+        if height and height > 0 and height < top - bottom then
+            local cy = (top + bottom) / 2
+            bottom, top = cy - height / 2, cy + height / 2
+        end
+        local width = math.min(right - left, measured or 0)
+        local justify = region.GetJustifyH and region:GetJustifyH() or "CENTER"
+        if justify == "RIGHT" then left = right - width elseif justify == "LEFT" then right = left + width
+        else left, right = (left + right - width) / 2, (left + right + width) / 2 end
+    end
+    local scale = region:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    if secret and (secret(scale) or secret(x) or secret(y)) then return false end
+    if not (scale and scale > 0 and x and y) then return false end
+    x, y = x / scale, y / scale
+    return x >= left and x <= right and y >= bottom and y <= top
+end
+
+-- A single click surface can contain several painted controls. The caller
+-- supplies the regions from its preview renderer, never their live siblings.
+function Interaction.PickDetails(collect, label, open, hover)
+    if P.Combat() then return false end
+    local hits, fields = {}, {}
+    collect(function(region, key)
+        if key and not fields[region] and Interaction.UnderGlyph(region) then
+            hits[#hits + 1], fields[region] = region, key
+        end
+    end)
+    if #hits == 0 then return false end
+    local function Choose(region) open(fields[region], region) end
+    if #hits > 1 and Interaction.TryOverlapPicker({
+        clicked = hits[1], handles = hits, details = true, hover = hover,
+        label = function(region) return label(fields[region]) end,
+        groupKey = function(region) return fields[region] end,
+        select = Choose,
+    }) then return true end
+    Choose(hits[1])
+    return true
+end
+
+-- Follow the same route as search, including collapsed parent sections.
+function Interaction.RevealDetail(page, id, key, section)
+    local bridge = P.M and P.M.SearchBridge
+    if P.Combat() or not (bridge and bridge.OpenSearchTarget) then return false end
+    local target = P.Meta(page, id, key, "setting", section)
+    local called, opened, focused = bridge.OpenSearchTarget(page, "", nil, nil, {}, target)
+    return called == true and opened == true and focused == true
+end
+
+local function HitAtCursor(region, cx, cy, interactive)
+    if not (Available(region, interactive) and region.GetEffectiveScale and region.GetRect) then return false end
     local scale = region:GetEffectiveScale()
     local l, b, w, h = region:GetRect()
+    if suite.IsSecret and (suite.IsSecret(scale) or suite.IsSecret(l) or suite.IsSecret(b)
+        or suite.IsSecret(w) or suite.IsSecret(h)) then return false end
     if not (scale and scale > 0 and l and b and w and h and w > 0 and h > 0) then return false end
     local sl, sb = l * scale, b * scale
     return cx >= sl and cx <= sl + w * scale and cy >= sb and cy <= sb + h * scale
 end
 
 local function CollectOverlapRows(opts, cx, cy)
-    local byGroup, rows = {}, {}
-    for _, handle in ipairs(opts.handles or {}) do
-        if HitAtCursor(handle, cx, cy, opts.interactive) then
+    local byGroup, rows, hit = {}, {}, false
+    for _, handle in pairs(opts.handles or {}) do
+        -- Details are text/texture regions already hit-tested against their drawn glyphs.
+        if opts.details or HitAtCursor(handle, cx, cy, opts.interactive) then
             local key = opts.groupKey and opts.groupKey(handle) or handle
-            local raw = opts.label and opts.label(handle) or handle._label or handle.label
+            local raw = opts.label and opts.label(handle) or handle._label or handle.label or handle.spec and handle.spec.label
             local text = type(raw) == "string" and raw ~= "" and Tr(raw) or nil
             if text then
                 local level = handle.GetFrameLevel and handle:GetFrameLevel() or 0
                 local clicked = handle == opts.clicked
+                hit = hit or clicked
                 local prev = byGroup[key]
                 if not prev or clicked or (not prev.clicked and level > prev.level) then
-                    local row = { handle = handle, label = text, level = level, clicked = clicked }
+                    local row = { handle = handle, key = key, label = text, level = level, clicked = clicked }
                     if prev then rows[prev.index] = row else rows[#rows + 1] = row end
                     row.index = prev and prev.index or #rows
                     byGroup[key] = row
@@ -554,6 +684,7 @@ local function CollectOverlapRows(opts, cx, cy)
             end
         end
     end
+    if not hit or #rows < 2 then return end
     table.sort(rows, function(a, b)
         if a.clicked ~= b.clicked then return a.clicked end
         if a.level ~= b.level then return a.level > b.level end
@@ -565,13 +696,23 @@ end
 -- Edit-Mode-style overlap picker for preview handles: when two or more distinct
 -- elements sit under the cursor on a clean left-click, opens a styled picker at
 -- the cursor with live hover-outlines so stacked elements stay easy to select.
-function Interaction.TryOverlapPicker(opts)
-    if not opts or P.Combat() or (IsModifierKeyDown and IsModifierKeyDown()) then return false end
+function Interaction.TryOverlapPicker(opts, probe)
+    if not opts or P.Combat() or (IsModifierKeyDown and IsModifierKeyDown()) or (IsShiftKeyDown and IsShiftKeyDown()) then return false end
     if not GetCursorPosition then return false end
     local cx, cy = GetCursorPosition()
+    if suite.IsSecret and (suite.IsSecret(cx) or suite.IsSecret(cy)) then return false end
     if not (cx and cy) then return false end
     local rows = CollectOverlapRows(opts, cx, cy)
-    if #rows < 2 then return false end
+    if not rows then return false end
+    if probe then
+        if opts.pickedDrag and opts.pickedDrag == opts.selected then
+            for _, row in ipairs(rows) do
+                if row.handle == opts.pickedDrag then return true, row.handle end
+            end
+        end
+        return true
+    end
+    local current = P.ProfileGuard and P.ProfileGuard()
     local anchor = CursorAnchor(cx, cy) or opts.anchor or opts.clicked
     if not anchor then return false end
     if P.S and P.S.CloseStyledContextMenu then P.S.CloseStyledContextMenu(anchor) end
@@ -592,11 +733,31 @@ function Interaction.TryOverlapPicker(opts)
         for _, row in ipairs(rows) do
             local entry = menu:CreateRadio(row.label, function() return opts.selected == row.handle end, function()
                 SetHover(nil)
-                if not P.Combat() and opts.select then opts.select(row.handle) end
+                if P.Combat() or current and not current() or not Available(row.handle, opts.interactive, opts.details) then return end
+                if opts.groupKey and (opts.groupKey(row.handle) or row.handle) ~= row.key then return end
+                opts.select(row.handle)
             end)
             if entry and entry.SetOnEnter then entry:SetOnEnter(function() SetHover(row.handle) end) end
             if entry and entry.SetOnLeave then entry:SetOnLeave(function() SetHover(nil) end) end
         end
     end)
     return true
+end
+
+-- Static preview targets use the same test and route as draggable handles.
+function Interaction.Pick(clicked, handles, select, label, key, selected)
+    if P.Combat() then return end
+    if not Interaction.TryOverlapPicker({ clicked = clicked, handles = handles, selected = selected,
+        select = select, label = label, groupKey = key }) then
+        return select(clicked)
+    end
+end
+
+function Interaction.PartLabel(id, key)
+    local modules = P.EditorRegistry and P.EditorRegistry.Modules()
+    local mod = modules and modules[id]
+    local part = mod and mod.registry and key and mod.registry.Part(key)
+    if not part then return end
+    local label = mod.adapter and mod.adapter.PartLabel
+    return label and label(part, P.EditorRegistry.Scope(mod)) or part.label
 end

@@ -174,9 +174,9 @@ local function FoldAll(mod, ui, panel, clicked)
             SetOpen(mod, panel.part, group.registry, open)
         end
     end
-    local at = clicked.top - (holder.offset or 0)
+    local at = clicked and clicked.top - (holder.offset or 0)
     mod.allSettings.Layout(ui, panel)
-    P.BasicsPanel.Scroll(holder, clicked.top - at)
+    P.BasicsPanel.Scroll(holder, clicked and clicked.top - at or 0)
 end
 
 local function Toggle(mod, ui, panel, group)
@@ -319,17 +319,19 @@ end
 -- The module's link rows of the part (adapter.BasicsLinks) under the groups of
 -- a one-page part; a big part has them under Basics. Built once per panel and scope.
 function Links(mod, ui, panel, single, top)
-    local hook = mod.adapter.BasicsLinks
+    local hook, shortcut = mod.adapter.BasicsLinks, panel.part.row.previewLink
     local scope, frames = tostring(panel.kind), panel.links or {}
     panel.links, panel.linkFrame = frames, nil
     for key, other in pairs(frames) do other:SetShown(single and key == scope) end
-    if not (hook and single) then return top end
+    if not (single and (hook or shortcut)) then return top end
     local frame = frames[scope]
     if not frame then
         frame = PixelLayoutRegion(CreateFrame("Frame", nil, panel.frame))
         frames[scope] = frame
         frame:SetWidth(panel.width)
-        frame.height = -((hook(ui, frame, panel.part, panel.kind, 0, panel.width - 32)) or 0)
+        local room = panel.width - 32
+        local y = hook and hook(ui, frame, panel.part, panel.kind, 0, room) or 0
+        frame.height = -(shortcut and P.PreviewFields.Shortcut(mod, frame, panel.part, panel.kind, y, room) or y)
         frame:SetHeight(math.max(1, frame.height))
     end
     if frame.height <= 0 then return top end
@@ -372,7 +374,7 @@ function Impl.Layout(mod, ui, panel)
     StopFold(holder)
     local suiteFont = mod.rows.SuiteFont()
     panel.suiteFont = suiteFont
-    local top, shown, index = 0, {}, 0
+    local top, shown, index, any, folds = 0, {}, 0, false, false
     panel.order = {}
     local planKey = tostring(panel.kind) .. (suiteFont and ":suite" or "")
     local plans = panel.plans[planKey] or {}
@@ -390,10 +392,20 @@ function Impl.Layout(mod, ui, panel)
             Place(group.frame, panel, top)
             local style = rows >= 1 and STYLE_FOLD or STYLE_NONE
             local open = style ~= STYLE_FOLD or IsOpen(mod, panel.part, registryGroup, index, single)
+            if style == STYLE_FOLD then any, folds = any or open, true end
             top = top + LayoutGroup(mod, ui, panel, group, open, style) + GROUP_GAP
         end
     end
     for _, group in pairs(panel.groups) do group.frame:SetShown(shown[group] == true) end
+    local view, inspector = P.HM.EditorShell, ui.inspector
+    if view and view.FoldButton and inspector.tab == "all" and holder.current == panel and not single and folds then
+        if not inspector.foldButton then
+            inspector.foldButton = view.FoldButton(inspector, inspector.allTab, function()
+                if holder.current then FoldAll(mod, ui, holder.current) end
+            end)
+        end
+        view.FoldLabel(inspector.foldButton, any, inspector:GetWidth() - inspector.basicsTab:GetWidth() - inspector.allTab:GetWidth())
+    end
     top = Links(mod, ui, panel, single, top)
     panel.height = math.max(1, top)
     panel.frame:SetHeight(panel.height)
@@ -511,7 +523,12 @@ end
 function Impl.Reveal(mod, ui, key, opts)
     local holder, panel = Holder(ui), mod.allSettings.Current(ui)
     local part, registryGroup = mod.registry.HomeOf(key)
-    if not panel or not part or panel.part ~= part then return nil end
+    if not panel or not part then return nil end
+    if panel.part ~= part then
+        if not mod.registry.InPart(key, panel.part) then return nil end
+        part, registryGroup = panel.part, panel.part.groupById[registryGroup.id]
+        if not registryGroup then return nil end
+    end
     if P.Combat() and not (panel.groups[registryGroup.id] and panel.groups[registryGroup.id].built) then return nil end
     SetOpen(mod, part, registryGroup, true)
     mod.allSettings.Layout(ui, panel)

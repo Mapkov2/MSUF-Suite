@@ -222,6 +222,24 @@ for _, name in ipairs({ "registry", "rows", "allSettings", "inspector", "overlay
     assert(mod[name], ID .. " has no editor part " .. name)
 end
 local Registry, Rows, Nav, AllSettings, Inspector = mod.registry, mod.rows, mod.nav, mod.allSettings, mod.inspector
+if ID == "damageMeter" then
+    local text = P.EditorChips.NeedsText(mod, "barTexture", "choice", "Solid", Registry.HomeOf("barTexture"))
+    assert(text and text:find("Solid", 1, true), "Choice is absent: "..tostring(text))
+    local owner = env.CreateFrame("Frame", nil, env.UIParent)
+    owner:SetSize(400, 60)
+    local button = env.CreateFrame("CheckButton", nil, owner)
+    button:SetSize(40, 20)
+    button._msuf2Label = button:CreateFontString()
+    button._msuf2Label:SetText('Bar texture')
+    P.W.SetControlDisabledReason(button, "Requires an active meter.")
+    P.W.SetControlEnabled(button, false)
+    P.EditorChips.RefreshBasicsLinks(mod, {partOff = false}, Registry.HomeOf("barTexture"), {button})
+    local link = button._msufSuiteNeedsLink
+    assert(link and link:IsShown() and link.cached == "Requires an active meter." and not link.needKey, "Missing plain reason")
+    P.W.SetControlEnabled(button, true)
+    P.EditorChips.RefreshBasicsLinks(mod, {partOff = false}, Registry.HomeOf("barTexture"), {button})
+    assert(not link:IsShown(), "Reason stayed on after enabling")
+end
 assert(M.SelectPage(mod.page), "the page " .. mod.page .. " did not open")
 mw:RunTimers(1000)
 -- A page that hosts several modules (HUD tabs) attaches a module's editor when its navigation asks.
@@ -240,6 +258,70 @@ local function Place()
     inspector.clip:SetSize(Inspector.WIDTH - 2, 636)
     inspector:Show()
     Inspector.Refresh(ui)
+end
+-- Nameplates and HUD tabs share the page header. Drive its actual button so a stale tab callback fails too.
+if M.EditorShell and M.EditorShell.LayoutButton then
+    local header = ui.layoutButton and ui or (ID == "nameplates" and P.NameplatesWorkspace.ui or P.HUDMenu.ui.head)
+    local button = assert(header.layoutButton, "missing editor layout selector")
+    local state, dropdown = M.GetPersistentMenuStateTable("editorView"), M.Widgets.OpenDropdown
+    local order, previous, choices, choose = state.order, state.beforePreview
+    local orders = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    local function X(frame) return select(4, frame:GetPoint(1)) end
+    local function Tick(left)
+        local driver = assert(ui.orderMotion, "no hover animation for " .. ID)
+        driver.foldClock.GetSmoothProgress = function() return left end
+        if left == 0 then driver.foldGroup:Finish() end
+        MenuWorld.FireScript(driver, "OnUpdate", 0)
+    end
+    for _, width in ipairs({ 1500, 612, 1220 }) do
+        ui.body:SetSize(width, 700)
+        ui:Layout()
+        for index, expected in ipairs(orders) do
+            M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
+            Click(button)
+            M.Widgets.OpenDropdown = dropdown
+            assert(choices and #choices == 6, "missing editor layouts")
+            local row = choices[index]
+            assert(row.value == expected and (row.dividerBefore == true) == (index == 3 or index == 5))
+            local cols = ui.columns
+            if width == 1500 and index == 3 then
+                local isOpen = M.Widgets.IsDropdownOpen
+                M.Widgets.IsDropdownOpen = function(owner) return owner == button end
+                local focus = assert(button._msuf2DropdownFocus)
+                local saved = state.beforePreview
+                focus(row)
+                assert(ui.orderTask and ui.orderTask.timer.delay == 0.040, ID .. " did not queue hover")
+                mw:RunTimers(200)
+                Tick(0.5)
+                local x = X(panel)
+                assert(x > 0 and x < cols.inspector and ui.orderMotion.foldClock.duration == 0.150, "no intermediate position")
+                focus(choices[5])
+                mw:RunTimers(200)
+                assert(X(panel) == x, "rapid hover snapped")
+                Tick(0)
+                assert(state.order == "center" and state.beforePreview == saved and ui.columns == cols and cols.order == "center")
+                if cols.preview > 0 then
+                    assert(X(ui.previewColumn or ui.canvas) == 0, "preview did not move to the left")
+                    if ui.canvas then assert(X(ui.previewToolbar) == 0 and X(ui.sizeBar or ui.tools) == 0) end
+                end
+                focus(nil)
+                Tick(0)
+                assert(X(panel) == cols.listX and X(inspector) == cols.inspectorX, "cancel lost the saved order")
+                M.Widgets.IsDropdownOpen = isOpen
+            end
+            choose(row.value)
+            choices, choose = nil, nil
+            cols = ui.columns
+            local settingsFirst = index == 3 or index == 4 or index == 6
+            Check(cols.order == expected and (cols.inspectorX < cols.listX) == settingsFirst,
+                "wrong parts position for " .. expected .. " at " .. width)
+            if cols.preview > 0 and not cols.stacked then
+                Check((cols.previewX < cols.listX) == (index >= 4) and (cols.previewX < cols.inspectorX) == (index == 2 or index >= 5),
+                    "wrong preview position for " .. expected .. " at " .. width)
+            end
+        end
+    end
+    state.order, state.beforePreview = order, previous
 end
 Place()
 local global = Registry.Part(mod.spec.global or "") or Registry.Parts()[1]
@@ -310,7 +392,8 @@ local SHAPES = {
     damageMeter = { "window=Frame titleBar=Title bar bars=Bars barTexts=Text extras=Other settings", name = "barTexts",
         anchor = "window", windowShown = "window" },
     tooltipAppearance = { "frame=Frame header=Text bars=Bars", position = "frame", visibility = "frame", lines = "header", health = "bars" },
-    chat = { "window=Frame header=Header text=Text buttons=Buttons windows=Other windows features=Other settings", opacity = "window",
+    chat = { "general=General window=Frame header=Header text=Text buttons=Buttons windows=Other windows", opacity = "window",
+        history = "general", sounds = "general", keywordAlerts = "general",
         input = "window", messages = "text", links = "text", tabs = "header", toolbar = "buttons", sidebar = "buttons" },
     bags = { "window=Frame items=Items layout=Layout footer=Footer windows=Other windows tools=Other settings", anchor = "window",
         items = "items", groups = "layout", sidebar = "layout", pinned = "layout", recent = "layout", list = "layout" },
@@ -505,6 +588,24 @@ do
         for _, part in ipairs(Registry.PartsFor(scope)) do
             Nav.SelectPart(part.key, { kind = scope, tab = "basics" })
             local owner = InspectorOwner(part)
+            -- A size shortcut targets the current scope's preview field without adding a second editor.
+            if part.row.previewLink then
+                local key = part.row.previewLink:gsub("%*", scope)
+                local record, bits = Registry.Setting(key)
+                local full = inspector.allHolder.current
+                local pane = inspector.tab == "basics" and inspector.current or full and full.linkFrame
+                local link = pane and pane.previewLink
+                if record and Registry.HasScope(bits, scope) and (ui.preview or ui.columns.preview > 0) then
+                    if Check(link and Registry.PreviewEdited(record), key .. ": missing preview shortcut") and link:IsShown() then
+                        local before = #selected
+                        link:Click("LeftButton")
+                        local hit = selected[before + 1]
+                        Check(hit and hit.part == part.key and hit.key == key, key .. ": shortcut missed its preview field")
+                    end
+                else
+                    Check(not link, key .. ": shortcut without a preview field")
+                end
+            end
             local offer = P.EditorChips.Offer(mod, inspector, owner, scope)
             if offer.colors then offered = offered + 1 end
             for _, id in ipairs({ "colors", "layer", "outline" }) do
@@ -800,6 +901,20 @@ end
 -- Action bars: Keybind Mode lives in the top bar's "..." menu; MSUF's search finds it and lands on that
 -- button (Menu/SearchActions.lua view.more) through MSUF's own exact-target route.
 if ID == "actionbars" then
+    -- Two ways to get to the one setting. Reusing the chip must follow the current bar.
+    for _, scope in ipairs({ "bar1", "bar2" }) do
+        for _, source in ipairs({ "actionBar", "visibility" }) do
+            Nav.SelectPart(source, { kind = scope, tab = "basics" })
+            local button = inspector.actionChips.emptySlots
+            Check(not Registry.InPart(scope .. "ShowEmpty", Registry.Part(source)), "duplicate empty slots switch in " .. source)
+            if Check(button and button:IsShown(), "no empty slots link in " .. source) then
+                MenuWorld.FireScript(button, "OnClick", "LeftButton")
+                local kind, part = Nav.Current()
+                Check(kind == scope and part == "buttons" and not button:IsShown(), "wrong empty slots link for " .. scope)
+            end
+        end
+    end
+    Nav.SelectPart("buttons", { kind = "all", tab = "basics" })
     local wanted, row = P.Meta(mod.page, ID, "action.keybindMode", "action", "suite_actionbars_actionbars_module").controlId, nil
     for _, each in ipairs(P.SearchRows()) do
         if each.controlId == wanted and each.label == P.Tr("Keybind Mode") then row = each end

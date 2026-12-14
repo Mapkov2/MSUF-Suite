@@ -153,6 +153,11 @@ end
 local function Reach(ui)
     local columns = ui.columns
     if not (columns and columns.preview and columns.preview > 0) then return WIDTH end
+    local parts, settings, preview = columns.listX, columns.inspectorX, columns.previewX
+    if parts and parts > math.min(settings, preview) and parts < math.max(settings, preview) then return columns.inspector end
+    if settings < preview then
+        return columns.previewX + columns.preview - columns.inspectorX - PREVIEW_KEEP
+    end
     return columns.inspector + columns.inspectorX - columns.previewX - PREVIEW_KEEP
 end
 
@@ -160,10 +165,12 @@ local function Place(ui, frame)
     local inspector, parent = ui.inspector, frame:GetParent()
     local right = inspector:GetRight() or 0
     local left = parent:GetLeft() or right - WIDTH
-    local width = math.max(320, math.min(WIDTH, right - left, Reach(ui)))
+    local forward = ui.columns and ui.columns.inspectorX < ui.columns.previewX
+    local width = math.max(320, math.min(WIDTH, forward and WIDTH or right - left, Reach(ui)))
     frame:ClearAllPoints()
-    frame:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", 0, 0)
-    frame:SetPoint("BOTTOMRIGHT", inspector, "BOTTOMRIGHT", 0, 0)
+    local edge = forward and "LEFT" or "RIGHT"
+    frame:SetPoint("TOP" .. edge, inspector, "TOP" .. edge, 0, 0)
+    frame:SetPoint("BOTTOM" .. edge, inspector, "BOTTOM" .. edge, 0, 0)
     frame:SetWidth(width)
 end
 

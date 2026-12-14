@@ -296,16 +296,25 @@ function Controller:Update(first)
     if self:Blocked() then return self:Cancel() end
     if not first and not IsMouseButtonDown("LeftButton") then return self:Finish(true) end
     local x, y = GetCursorPosition()
-    if not first and x == g.cx and y == g.cy then return end
+    if not first and x == g.cx and y == g.cy then
+        if self.smart then self.smart.Update(self.smartOwner, 0, 0, true) end
+        return
+    end
     g.cx, g.cy = x, y
     local free = IsAltKeyDown and IsAltKeyDown() or false
     local width, height, a, b, limit, look = Compute(g, x, y, free == true)
     if a ~= g.a or b ~= g.b or first then
         g.a, g.b = a, b
+        if not first and not g.started and (a ~= g.ia or b ~= g.ib) then
+            g.started = true
+            local interaction = P.PreviewInteraction
+            if interaction and interaction.BeginResize then interaction.BeginResize(self, g.handle) end
+        end
         Place(g, width, height)
         local step = g.spec.step
         if step then step(a, b) end
     end
+    if self.smart then self.smart.Update(self.smartOwner, 0, 0, true) end
     PaintTag(self, g, limit, look)
 end
 
@@ -314,6 +323,10 @@ function Controller:Finish(commit)
     local g = self.active
     if not g then return false end
     self.active = nil
+    if self.smart then
+        self.smart.End(self.smartOwner)
+        self.smart, self.smartOwner = nil, nil
+    end
     g.grip:SetScript("OnUpdate", nil)
     self.tag:Hide()
     Restore(g)

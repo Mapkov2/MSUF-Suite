@@ -443,6 +443,67 @@ followRegion.scripts.OnUpdate(followRegion)
 assert(followRegion.scripts.OnUpdate == nil and shifted[1] == 0 and not followed2.drag, "combat cancels a followed drag and recenters")
 combat = false
 
+-- An overlap waits for the choice before a controller changes the inspector.
+do
+    local P = { Suite = NS, M = {}, Tr = function(text) return text end, Combat = NS.InCombat }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("options", P)
+    local choices, selected, opened = {}, nil, nil
+    function P.AnchoredContextMenu(_, build)
+        choices = {}
+        build(nil, { CreateTitle = function() end, CreateRadio = function(_, name, _, choose)
+            choices[#choices + 1] = { name, choose }
+        end })
+    end
+    local ui = P.PreviewInteraction.Handles(main, {
+        select = function(region) selected = region end,
+        click = function(region) opened = region end,
+    })
+    local function Target(name, level)
+        local button = Frame()
+        button._label, button.scale = name, 2
+        function button:GetFrameLevel() return level end
+        function button:GetRect() return 100, 50, 20, 10 end
+        ui:Add(button, button)
+        return button
+    end
+    local a, b, hidden = Target("A", 1), Target("B", 3), Target("C", 4)
+    hidden:Hide()
+    cursorX, cursorY = 210, 110
+    a.scripts.OnMouseDown(a, "LeftButton")
+    a.scripts.OnClick(a, "LeftButton")
+    assert(not selected and not opened and #choices == 2 and choices[1][1] == "A", "stack navigated before choice")
+    choices[2][2]()
+    assert(selected == b and opened == b, "the covered part must be selected and opened")
+    local shift, menu = IsShiftKeyDown, choices
+    IsShiftKeyDown = function() return true end
+    a.scripts.OnClick(a, "LeftButton")
+    assert(choices == menu and opened == a, "shift selection was intercepted")
+    IsShiftKeyDown = shift
+    a.scripts.OnClick(a, "RightButton")
+    assert(choices == menu, "context click was intercepted")
+    selected, opened = nil, nil
+    a.scripts.OnClick(a, "LeftButton")
+    b:Hide()
+    choices[2][2]()
+    assert(not selected and not opened, "a stale choice changed the inspector")
+    a.scripts.OnClick(a, "LeftButton")
+    assert(selected == a and opened == a, "single target stopped opening directly")
+
+    -- A static flyout arrow over a draggable tile must expose both inspectors.
+    P.ActionBarsPreviewMeta = { handles = { button = { part = "Button" }, flyoutArrow = { part = "Flyout" } } }
+    P.EditorRegistry = { Module = function() return { registry = { Part = function(id) return { label = id } end } } end }
+    P.ActionBarPreview = { Select = function(_, id, region, show) if show then opened = id end end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewDrag.lua"))("options", P)
+    local tile, arrow = Target("tile", 1), Target("arrow", 2)
+    local bar = { host = Frame(), kit = main, tiles = { tile }, caps = {}, launcherHit = arrow }
+    P.ActionBarsPreviewDrag.Attach(bar)
+    P.ActionBarsPreviewDrag.Sync(bar)
+    arrow.scripts.OnClick(arrow, "LeftButton")
+    assert(#choices == 2 and choices[1][1] == "Flyout" and choices[2][1] == "Button")
+    choices[2][2]()
+    assert(opened == "button", "covered action button did not open its inspector")
+end
+
 -- The host closing ends everything the handles hold.
 main:Deactivate()
 assert(timers.tickers == 0, "no timer outlives the host")
