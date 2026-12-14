@@ -202,8 +202,8 @@ local function ClassColor(c, classKey, colorKey)
 end
 -- The button shape as the bars resolve it (AB.ResolveShape, Decorations.lua):
 -- MSUF's shape with its ring art, or on an older host the Suite's own circle.
-local function TileShape(c)
-    local shape = Suite.ActionBarEnum.BUTTON_SHAPE_IDS[c.buttonShape] or "RECTANGLE"
+local function TileShape(c, roundButtons)
+    local shape = roundButtons and "CIRCLE" or Suite.ActionBarEnum.BUTTON_SHAPE_IDS[c.buttonShape] or "RECTANGLE"
     if shape == "RECTANGLE" then return shape, nil, false end
     local ring, fill = Suite.HostBridge.IconShapeArt(shape)
     local legacy = not ring and shape == "CIRCLE"
@@ -231,8 +231,8 @@ local function ShapeTile(tile, shape, legacy)
 end
 -- The shape, the icon skin and the glow color every tile of one preview pass shows.
 local form = { fonts = { Keybind = {}, Count = {}, Macro = {}, Cooldown = {} } }
-local function TileForm(c)
-    form.shape, form.ring, form.legacy, form.fill = TileShape(c)
+local function TileForm(c, roundButtons)
+    form.shape, form.ring, form.legacy, form.fill = TileShape(c, roundButtons)
     form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
     form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
     form.glow = ClassColor(c, "interactionClassColor", "interactionColor")
@@ -716,7 +716,8 @@ local function Paint(ui)
     local count = c[p .. "Buttons"]
     local shown = ReadTiles(ui, bar, count, c)
     local gridCount = bar == Suite.ActionBarEnum.BAR.STANCE and shown or count
-    local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and c.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
+    local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
+        and c.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
         and c[p .. "HeightPercent"] or 100
     local metrics = ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
     local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height
@@ -744,7 +745,7 @@ local function Paint(ui)
     PageArrows(ui, arrowSide)
     local color = ClassColor(c, "borderClassColor", "borderColor")
     Background(ui, c, p, width, height, color)
-    local look = TileForm(c)
+    local look = TileForm(c, c[p .. "RoundButtons"])
     LayoutTiles(ui, metrics, gridCount, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])
     local assistTile
     for i, tile in ipairs(ui.tiles) do

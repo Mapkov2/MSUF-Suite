@@ -407,7 +407,7 @@ local AlertAvailable, ShowAlert, HideAlert = AB.AlertAvailable, AB.ShowAlert, AB
 -- The pixel border glow in the current interaction color; a shaped button
 -- glows with the ring of its shape.
 local function PixelGlow(rec)
-    if AB.style.round then
+    if rec.roundLook or AB.style.round then
         AB.ShowEdges(rec.glowEdges, false)
         AB.GlowRing(rec, true)
         return

@@ -353,6 +353,25 @@ assert(#header.groups==created and header.protected==protected and timers==ticke
 AB.ApplyVisibility({[bar]=true})
 assert(header.protected==protected,"the visibility pass ran in combat")
 combat=false
+-- A custom combat/target driver should ease out on release. A new
+-- target or combat during that exit must cancel it immediately.
+config.bar1Visibility=ENUM.VISIBILITY.CUSTOM
+header.attrs["state-vis"]="show"
+AB.UpdateAlpha(bar)
+plays=group.plays
+header.attrs["state-vis"]="fade"
+AB.UpdateAlpha(bar)
+assert(group.plays==plays+1 and animation.from==1 and animation.to==.01 and overlay.alpha==1,
+    "custom driver cut to idle instead of fading")
+now=now+.06
+header.attrs["state-vis"]="show"
+AB.UpdateAlpha(bar)
+assert(header.alpha==1 and overlay.alpha==1 and not bar.fade.startedAt and group.plays==plays+1,
+    "custom bar did not immediately reveal on combat or target")
+config.bar1Visibility=ENUM.VISIBILITY.MOUSEOVER
+header.attrs["state-vis"]="fade"
+AB.UpdateAlpha(bar)
+assert(group.plays==plays+1, "non-custom mode changed its transition")
 -- Disabling the fade stops a running one; the bar goes back to instant changes.
 config.bar1FadeDuration=0
 AB.ApplyVisibility({[bar]=true})

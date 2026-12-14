@@ -13,7 +13,10 @@ P.ActionBarsPreviewFields = Fields
 local PAD = 8
 local LABELS = { x = "X", y = "Y", size = "Size", width = "Width", height = "Height" }
 -- A handle whose own words name its sizes (the background's room around the buttons, per side).
-local HANDLE_LABELS = { background = { size = "Space around", width = "Left and right", height = "Above and below" } }
+local HANDLE_LABELS = {
+    button = { size = "Button size" },
+    background = { size = "Space around", width = "Left and right", height = "Above and below" },
+}
 -- Text sizes name no unit; lengths and offsets are px, the button height a percent.
 local TEXT_HANDLES = { key = true, name = true, count = true, cooldown = true }
 

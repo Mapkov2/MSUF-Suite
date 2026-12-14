@@ -97,6 +97,7 @@ function AB.BuildStyle()
     style.rangeKey = config.rangeIndicator == 2 or config.rangeIndicator == 3
     style.rangeIcon = config.rangeIndicator ~= 2
     BuildTints(style, config)
+    AB.roundSkinActive = false
     AB.styleGen = AB.styleGen + 1
     return style
 end
@@ -303,7 +304,7 @@ local function StyleInteractions(rec, size, border)
     local button, style = rec.button, AB.style
     PlaceEdges(Edges(rec, "borderEdges", "OVERLAY", 6), button, border, style.br, style.bg, style.bb, 1)
     -- A round button's mouseover border is a ring (Decorations.lua).
-    local circle = style.round
+    local circle = rec.roundLook or style.round
     local hoverWidth = style.highlight == STYLE_BORDER and not circle and max(1, floor(size / 20 + .5)) or 0
     PlaceEdges(Edges(rec, "hoverEdges", "HIGHLIGHT", 7), button, hoverWidth, style.ir, style.ig, style.ib, 1)
     AB.HoverRing(rec, size, circle and style.highlight == STYLE_BORDER)
@@ -451,12 +452,30 @@ end
 -- nothing here runs from events. A button Masque skins (Masque.lua) keeps
 -- only the Suite's texts and cooldowns: icon, frame, interaction art, shape
 -- and icon skin are Masque's then.
+-- Cache one circular look per style generation. A bar only switches
+-- references during its style pass, never during action or cooldown updates.
+local circleConfig, circleLook = { buttonShape = NS.ActionBarEnum.BUTTON_SHAPE.CIRCLE }, {}
+local function RoundLook()
+    if circleLook.generation ~= AB.styleGen then
+        local style = AB.style
+        AB.ResolveShape(circleLook, circleConfig)
+        circleLook.skin = NS.HostBridge.IconSkinLook(M.config.iconSkin, circleLook.shape)
+        circleLook.border = (circleLook.skin or style.mediaBorder) and 0 or M.config.borderSize
+        circleLook.br, circleLook.bg, circleLook.bb = style.br, style.bg, style.bb
+        AB.roundSkinActive, AB.roundSkinSignature = true, circleLook.skin and circleLook.skin.signature
+        circleLook.generation = AB.styleGen
+    end
+    return circleLook
+end
+
 function AB.StyleButton(rec)
     local button, bar = rec.button, rec.bar
     local size = bar.size or M.config[bar.key.Size]
     local shortSide = math.min(size, bar.height or size)
     local masqued = rec.masqued == true
-    local border = masqued and 0 or AB.style.border
+    rec.roundLook = not masqued and M.config[bar.key.RoundButtons] and RoundLook() or nil
+    local look = rec.roundLook or AB.style
+    local border = masqued and 0 or look.border
     local fontScale = rec.owned and 0 or 2
     if not masqued then
         StyleIcon(rec, border)
@@ -469,7 +488,7 @@ function AB.StyleButton(rec)
     -- The skin's layers are textures of the button around its icon, under
     -- the cooldown swipe and texts; drawn here only (out of combat, like the
     -- whole style pass), never by a paint or an event.
-    local skin = AB.style.skin
+    local skin = look.skin
     if masqued then
         rec.styleGen, rec.barStyleGen = AB.styleGen, bar.styleGen
         AB.RecolorGlow(rec)

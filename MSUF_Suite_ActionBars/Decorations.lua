@@ -179,7 +179,7 @@ local function Ring(rec, key, owner, layer, size)
     local ring = rec[key]
     if not ring then
         ring = S.CreateTexture(owner, nil, layer, nil, 7)
-        ring:SetTexture(AB.style.ring or RING)
+        ring:SetTexture((rec.roundLook or AB.style).ring or RING)
         rec[key] = ring
     end
     ring:ClearAllPoints()
@@ -334,7 +334,7 @@ function AB.StyleButtonFrameArt(texture, button, extent, style, aspectRatio)
 end
 
 function AB.StyleDecoration(rec, size)
-    local c, button, style = M.config, rec.button, AB.style
+    local c, button, style = M.config, rec.button, rec.roundLook or AB.style
     local round = style.round
     local ringArt = style.ring or RING
     if rec.hoverRing then rec.hoverRing:SetTexture(ringArt) end
@@ -472,16 +472,18 @@ local function LayoutAssist(rec, holder)
     local bar, plan, icon = rec.bar, assistPlan, rec.button.icon
     local size = bar.size or M.config[bar.key.Size]
     local height = bar.height or size
-    if holder.plan == plan and holder.layoutWidth == size and holder.layoutHeight == height and holder.icon == icon then return end
+    if holder.plan == plan and holder.roundLook == rec.roundLook and holder.layoutWidth == size
+        and holder.layoutHeight == height and holder.icon == icon then return end
     local sameIcon = holder.icon == icon
     holder.plan, holder.layoutWidth, holder.layoutHeight, holder.icon = plan, size, height, icon
     holder:ClearAllPoints()
     holder:SetSize(size + plan.expansion, height + plan.expansion)
     holder:SetPoint("CENTER", rec.button, "CENTER", plan.x, plan.y)
     holder.ring:SetAllPoints(holder)
-    Art(holder.ring, plan.ring)
+    holder.roundLook = rec.roundLook
+    Art(holder.ring, rec.roundLook and rec.roundLook.ring or plan.ring)
     if not sameIcon then holder.fill:SetAllPoints(icon) end
-    holder.fill:SetTexture(plan.fill)
+    holder.fill:SetTexture(rec.roundLook and rec.roundLook.fill or plan.fill)
     holder.ring:SetVertexColor(plan.r, plan.g, plan.b, plan.alpha)
     holder.fill:SetVertexColor(plan.r, plan.g, plan.b, plan.fillAlpha)
     holder.ring:SetShown(plan.showRing)

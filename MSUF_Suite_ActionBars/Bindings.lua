@@ -62,7 +62,8 @@ function S.ActionBarButtonSwipe(button)
     if not M.active or not Public(button) then return nil end
     local rec = AB.records[button]
     if not rec or rec.masqued then return nil end
-    return AB.style and AB.style.round and AB.style.fill or nil
+    local style = rec.roundLook or AB.style
+    return style and style.round and style.fill or nil
 end
 
 -- Key text of the suite button that presses a spell, for the cooldown

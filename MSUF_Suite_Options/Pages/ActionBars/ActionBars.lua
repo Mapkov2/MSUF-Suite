@@ -19,7 +19,7 @@ local COPY_GROUPS = {
     visibility = { "UseGlobalVisibility", "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover",
         "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing", "HideGamepad",
         "GroupOnly", "Alpha", "FadeAlpha", "FadeDuration", "ClickThrough", "Tooltip" },
-    layout = { "Buttons", "Rows", "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection",
+    layout = { "Buttons", "Rows", "Size", "RoundButtons", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection",
         "Layer", "Point", "X", "Y" },
     text = { "Keybind", "KeybindSize", "Macro", "MacroSize", "CountSize", "CooldownSize", "CooldownAutoSize", "KeybindPoint",
         "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint", "CountX", "CountY", "CooldownPoint", "CooldownX",

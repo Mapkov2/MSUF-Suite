@@ -193,7 +193,8 @@ end
 
 -- Alpha for one bar: bar opacity when shown; the fade opacity while a
 -- mouseover bar is neither hovered nor revealed. With a fade time, the move
--- between those two takes that long; every other change is instant.
+-- between those two takes that long. Custom bars can also fade back to
+-- idle when their show conditions end. Entering combat stays immediate.
 function AB.UpdateAlpha(bar, instant)
     local config, keys = M.config, bar.key
     local alpha = config[keys.Alpha] / 100
@@ -221,7 +222,10 @@ function AB.UpdateAlpha(bar, instant)
     -- Adopted and custom buttons share Suite headers. Scale the header only,
     -- preserving button feedback and the hit target of fully faded bars.
     if hud and not S.editMode and textAlpha ~= 0 then alpha = alpha * hud.Factor("actionBars", bar.hover) end
-    local fading = not instant and bar.alpha ~= alpha and inFade and bar.inFade and bar.faded ~= faded
+    local leavingShow = state == "fade" and bar.driverShown and faded
+        and NS.ActionBarVisibilityMode(config, bar.index) == VIS.CUSTOM
+    bar.driverShown = state == "show"
+    local fading = not instant and bar.alpha ~= alpha and inFade and (bar.inFade or leavingShow) and bar.faded ~= faded
         and bar.fade ~= nil and bar.fade.seconds > 0
     -- A zero fade is still a shown secure hit target. Park visual walks and
     -- catch up before revealing it; Blizzard continues owning its buttons.
@@ -454,7 +458,7 @@ function AB.StopVisibility()
             bar.header:SetAttribute("state-vis", "hide")
             AB.Execute(bar.header, AB.SNIPPET.VIS)
             StopFade(bar)
-            bar.hover, bar.inFade, bar.faded = nil, nil, nil
+            bar.hover, bar.inFade, bar.faded, bar.driverShown = nil, nil, nil, nil
         end
     end
     AB.dragging, AB.dragPending = nil, nil

@@ -86,6 +86,13 @@ local function Add(ui, region, target, move, label)
           can = function() return region:IsVisible() and Drag.MoveKeys(region.abMove) ~= nil end })
 end
 
+-- Keep non-draggable overlays in the same picker as the buttons beneath them.
+local function AddStatic(ui, region, target)
+    if not region or ui.handleKit.entries[region] then return end
+    region.abTarget = target
+    ui.handleKit:Add(region, region, nil, nil, { select = false, clicks = { "LeftButtonUp" } })
+end
+
 -- Registers the regions the last paint made (texts' click areas and the
 -- recommendation appear on first use).
 function Drag.Sync(ui)
@@ -102,6 +109,11 @@ function Drag.Sync(ui)
     Add(ui, ui.caps.Left, "LeftEndcap", "LeftEndcap")
     Add(ui, ui.caps.Right, "RightEndcap", "RightEndcap")
     Add(ui, ui.assist, "assist", "assist")
+    AddStatic(ui, ui.arrows, "arrows")
+    AddStatic(ui, ui.launcherHit, "flyoutArrow")
+    if ui.flyout then
+        for _, entry in ipairs(ui.flyout.entries) do AddStatic(ui, entry, "flyout") end
+    end
 end
 
 -- The keyboard follows the selection: arrows move what a drag would move.
@@ -181,7 +193,7 @@ end
 local function HeightEdge(region, key)
     local rule = Rule(key)
     local square = P.Get(ID, "buttonShape") == P.Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
-    if not (square and Live(key)) then return nil end
+    if not (square and Live(key)) or P.Get(ID, (key:gsub("HeightPercent$", "RoundButtons"))) then return nil end
     local function Percent(height) return Clamp(rule, height / math.max(1, region:GetWidth()) * 100) end
     return { mode = "wh", axes = "y", grow = { .5, .5 },
         read = function() return nil, region:GetHeight() end,

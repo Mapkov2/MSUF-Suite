@@ -11,6 +11,17 @@ local ID, PAGE = "actionbars", "suite_actionbars"
 local Adapter = { Editors = {}, Overlays = nil }
 P.ActionBarsAdapter = Adapter
 
+-- The shared tab owns the style. Only an individual bar has a count and rows.
+local barLabels = { actionBar = "Buttons & rows", buttons = "Size & empty slots", keybind = "Keybind text" }
+function Adapter.PartLabel(part, scope)
+    if scope and scope ~= "all" then return barLabels[part.key] end
+end
+
+-- Keep the scope beside the controls while moving between otherwise identical bar tabs.
+function Adapter.AppliesText(part, scope)
+    if scope then return P.ActionBarsScopeLabel(scope) end
+end
+
 function Adapter.Proxy(proxy, rule)
     if rule.key:match("^bar%d+UseGlobalVisibility$") then proxy.label = "Show this bar" end
 end
@@ -31,6 +42,20 @@ end
 function Adapter.AllBars()
     local scope = P.EditorRegistry.Scope(Module())
     return scope == nil or scope == "all"
+end
+
+-- Jump to the original button settings for the selected bar.
+local function ButtonShortcut(id, label, suffix)
+    return { id = id, label = label, tooltip = { label }, click = function()
+        if not Adapter.AllBars() then Module().nav.Reveal("bar" .. Adapter.Bar() .. suffix) end
+    end }
+end
+local emptySlots = { ButtonShortcut("emptySlots", "Empty slots", "ShowEmpty") }
+local buttonLinks = { ButtonShortcut("buttonSize", "Button size", "Size"), emptySlots[1] }
+function Adapter.Actions(part, scope)
+    if not scope or scope == "all" then return end
+    if part.key == "actionBar" then return buttonLinks end
+    if part.key == "visibility" then return emptySlots end
 end
 
 -- The tab a part (or one of its groups) opens on: the current one when it has

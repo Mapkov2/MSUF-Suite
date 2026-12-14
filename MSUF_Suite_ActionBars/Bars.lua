@@ -44,7 +44,7 @@ AB.NATIVE_BUTTONS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBotto
 local SUFFIXES = { "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover", "Paging",
     "UseGlobalVisibility", "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing",
     "HideGamepad", "GroupOnly", "ResumeVisibility", "Layer",
-    "Alpha", "FadeAlpha", "FadeDuration", "Buttons", "Rows", "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty",
+    "Alpha", "FadeAlpha", "FadeDuration", "Buttons", "Rows", "Size", "RoundButtons", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty",
     "FlyoutDirection", "ClickThrough", "Tooltip", "Point", "X", "Y", "Keybind", "KeybindSize", "Macro", "MacroSize", "CountSize",
     "CooldownSize", "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint", "CountX",
     "CountY", "CooldownPoint", "CooldownX", "CooldownY",
@@ -367,7 +367,7 @@ function AB.LayoutBar(bar)
     local vertical, start = config[keys.Vertical], config[keys.Start]
     local columns, rows, r = AB.Grid(max(count, 1), config[keys.Rows], vertical)
     local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(config[keys.Spacing])
-    local height = bar.owned and config.buttonShape == NS.ActionBarEnum.BUTTON_SHAPE.SQUARE
+    local height = bar.owned and not config[keys.RoundButtons] and config.buttonShape == NS.ActionBarEnum.BUTTON_SHAPE.SQUARE
         and AB.Snap(config[keys.Size] * (config[keys.HeightPercent] or 100) / 100) or size
     local step = size + spacing
     header:SetSize(columns * size + (columns - 1) * spacing, rows * height + (rows - 1) * spacing)
@@ -400,6 +400,7 @@ function AB.LayoutBar(bar)
         for i = 1, #bar.buttons do bar.buttons[i].button:EnableMouse(mouse) end
     end
     local background = bar.background
+    if NS.PaintGlowBorder then NS.PaintGlowBorder(bar, header, background, bar.index <= 2 and config[keys.Background]) end
     if config[keys.Background] then
         local pad = AB.Snap(config[keys.BackgroundPadding])
         local px, py = config[keys.BackgroundPaddingX] or -1, config[keys.BackgroundPaddingY] or -1

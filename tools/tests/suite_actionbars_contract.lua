@@ -2103,6 +2103,9 @@ do
         "flat icons were stretched instead of cropped")
     assert(button.cooldown:GetCountdownFontString().font[2]==13
         and button.chargeCooldown:GetCountdownFontString().font[2]==13,"flat button countdown escaped its height")
+    assert(S.Set("actionbars","bar1RoundButtons",true) and button.height==48)
+    assert(Button(1,1).roundLook.shape=="CIRCLE" and not Button(2,1).roundLook and c.buttonShape==1)
+    assert(S.Set("actionbars","bar1RoundButtons",false) and button.height==32 and not Button(1,1).roundLook)
     assert(S.Set("actionbars","buttonShape",2) and button.height==48,"circle inherited the flat-button height")
     assert(S.Set("actionbars","buttonShape",1) and button.height==32,"square did not restore the configured height")
     combat=true

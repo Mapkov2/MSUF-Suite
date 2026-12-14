@@ -22,7 +22,7 @@ local function ImportFits(values, index, x, y, width, height)
     if vertical == nil then vertical = config[keys.Vertical] end
     local columns, gridRows = AB.Grid(count, rows, vertical)
     local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(values[keys.Spacing] or config[keys.Spacing])
-    local buttonHeight = index <= BAR.LAST_ACTION and config.buttonShape == ENUM.BUTTON_SHAPE.SQUARE
+    local buttonHeight = index <= BAR.LAST_ACTION and not config[keys.RoundButtons] and config.buttonShape == ENUM.BUTTON_SHAPE.SQUARE
         and AB.Snap(config[keys.Size] * config[keys.HeightPercent] / 100) or size
     local barWidth, barHeight = columns * size + (columns - 1) * spacing, gridRows * buttonHeight + (gridRows - 1) * spacing
     return math.abs(x) + barWidth / 2 <= width / 2 and math.abs(y) + barHeight / 2 <= height / 2
@@ -182,6 +182,7 @@ local BAR_WORK = {
     Buttons = { layout = true, paint = true },
     Size = { layout = true, style = true },
     HeightPercent = { layout = true, style = true },
+    RoundButtons = { layout = true, style = true },
     ClickThrough = { layout = true, visible = true },
     Visibility = { visible = true, paging = true },
     -- "Custom conditions" parts: only the bar's driver string changes.
@@ -321,6 +322,10 @@ local function Collect(config)
     if was ~= skin then
         applied.__skin = skin
         if (skin and skin.signature) ~= (was and was.signature) then work.style = true end
+    end
+    if AB.roundSkinActive then
+        local circle = NS.HostBridge.IconSkinLook(config.iconSkin, "CIRCLE")
+        if (circle and circle.signature) ~= AB.roundSkinSignature then work.style = true end
     end
     -- A new pixel grid moves and restyles every bar.
     local unit = S.PixelUnit()

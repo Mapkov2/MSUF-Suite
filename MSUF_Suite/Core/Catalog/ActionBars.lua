@@ -177,8 +177,9 @@ B.Section(id, "look", "Choose a look", {
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
 })
 B.Section(id, "appearance", "Button appearance", {
-    Choice("buttonShape", "Button shape", ENUM.BUTTON_SHAPE.SQUARE,
+    B.Tooltip(Choice("buttonShape", "Button shape", ENUM.BUTTON_SHAPE.SQUARE,
         { "Square", "Circle", "Rounded", "Diamond", "Hexagon", "Blizzard portrait" }),
+        "Choose No skin for Action Bars in Icon Skins to use this border and adjust the crop with Icon zoom."),
     Choice("borderArt", "Button frame style", ENUM.BORDER_ART.PIXEL, { "Pixel border", "Blizzard frame" }),
     Number("borderScale", "Button frame scale (%)", 100, 70, 160, 5),
     Number("borderExpansion", "Button frame expansion", 0, -8, 20),
@@ -338,6 +339,7 @@ do
         Buttons = Number("", "Buttons", 12, 1, 12),
         Rows = Number("", "Rows", 1, 1, 12),
         Size = Number("", "Button size", 40, 16, 80),
+        RoundButtons = Bool("", "Use round buttons on this bar", false),
         HeightPercent = Number("", "Button height (%)", 100, 40, 100),
         Spacing = Number("", "Button spacing", 2, -10, 20),
         Vertical = Bool("", "Fill columns first", false),
@@ -402,7 +404,10 @@ do
         MacroPoint = true, MacroX = true, MacroY = true,
     }
     local ENABLE_ROLE = {
-        KeybindSize = "keybind", MacroSize = "macro",
+        KeybindSize = "keybind", KeybindPoint = "keybind", KeybindX = "keybind", KeybindY = "keybind",
+        MacroSize = "macro", MacroPoint = "macro", MacroX = "macro", MacroY = "macro",
+        CooldownSize = "countdown", CooldownAutoSize = "countdown", CooldownPoint = "countdown",
+        CooldownX = "countdown", CooldownY = "countdown",
         BackgroundColor = "bg", BackgroundAlpha = "bg", BackgroundPadding = "bg",
         BackgroundPaddingX = "bg", BackgroundPaddingY = "bg", BackgroundX = "bg",
         BackgroundY = "bg", BackgroundBorder = "bg",
@@ -417,7 +422,7 @@ do
     local BAR_ORDER = {
         "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover", "HideGamepad",
         "GroupOnly", "ResumeVisibility", "Paging", "Alpha", "FadeAlpha", "FadeDuration", "Layer", "Buttons", "Rows",
-        "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection", "ClickThrough",
+        "Size", "RoundButtons", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection", "ClickThrough",
         "Tooltip", "Point", "X", "Y", "Keybind", "KeybindSize", "Macro", "MacroSize", "CountSize", "CooldownSize",
         "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint",
         "CountX", "CountY", "CooldownPoint", "CooldownX", "CooldownY", "LeftEndcap", "LeftEndcapSize", "LeftEndcapX",
@@ -462,7 +467,7 @@ do
         local ctx = {
             bar = i, section = p, title = title, special = special,
             noPaging = not NS.ActionBarFirstSlots[i],
-            keybind = p .. "Keybind", macro = p .. "Macro", bg = p .. "Background",
+            keybind = p .. "Keybind", macro = p .. "Macro", bg = p .. "Background", countdown = "cooldownNumbers",
             mouseover = { key = p .. "Visibility", values = MOUSEOVER_VALUES },
             custom = { key = p .. "Visibility", values = CUSTOM_VALUES },
             leftEndcap = { key = p .. "LeftEndcap", values = ENDCAP_VALUES },
@@ -504,6 +509,7 @@ rules.rangeColor.enableKey = "rangeColoring"
 rules.rangeIndicator.enableKey = "rangeColoring"
 -- Recharge numbers are cooldown numbers (Style.lua needs both switches on).
 rules.rechargeNumbers.enableKey = "cooldownNumbers"
+rules.specialKeybindSize.enableKey = "specialKeybind"
 -- Assisted combat exists on Retail only (Forever's Camelot UI has none:
 -- InterfaceOverrides.HasAssistedCombat() is false there), so Forever hides
 -- the recommendation options. The look options need a Suite style.

@@ -19,6 +19,9 @@ local config = S.Config("actionbars")
 local mod = NS.EditorRegistry.Module("actionbars")
 local Registry, Rows, Inspector = mod.registry, mod.rows, mod.inspector
 local Adapter = NS.ActionBarsAdapter
+assert(Adapter.AppliesText(Registry.Part("buttons"), "bar3") == NS.ActionBarsScopeLabel("bar3"))
+assert(Adapter.AppliesText(Registry.Part("buttons"), "bar4") ~= Adapter.AppliesText(Registry.Part("buttons"), "bar3"))
+assert(Adapter.AppliesText(Registry.Part("actionBar"), "all") == NS.ActionBarsScopeLabel("all"))
 
 ------------------------------------------------------------------ part resets keep the hidden flags
 -- (was: the Behavior section reset kept `imported`; cleared, the next refresh
@@ -91,7 +94,16 @@ assert(S.SetMany("actionbars", { cooldownNumbers = false }))
 local enabled, why = NS.RuleEnabled("actionbars", rules.rechargeNumbers, nil, true)
 assert(enabled == false and why:find(NS.Tr("Show cooldown numbers"), 1, true),
     "recharge numbers stay editable without cooldown numbers: " .. tostring(why))
-assert(S.SetMany("actionbars", { cooldownNumbers = true }))
+for _, suffix in ipairs({ "Size", "AutoSize", "Point", "X", "Y" }) do
+    assert(not NS.RuleEnabled("actionbars", rules["bar1Cooldown" .. suffix]), "ungated cooldown " .. suffix)
+end
+assert(S.SetMany("actionbars", { cooldownNumbers = true, bar1Keybind = false, bar1Macro = false }))
+for _, suffix in ipairs({ "Size", "Point", "X", "Y" }) do
+    assert(NS.RuleEnabled("actionbars", rules["bar1Cooldown" .. suffix]))
+    assert(not NS.RuleEnabled("actionbars", rules["bar1Keybind" .. suffix]))
+    assert(not NS.RuleEnabled("actionbars", rules["bar1Macro" .. suffix]))
+end
+assert(S.SetMany("actionbars", { bar1Keybind = true, bar1Macro = true }))
 
 ------------------------------------------------------------------ preview samples
 local chosen = 1
