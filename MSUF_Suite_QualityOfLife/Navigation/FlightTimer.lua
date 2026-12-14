@@ -98,7 +98,8 @@ local function Create(self, parent)
     host.landText:SetWordWrap(true)
     host.land:SetScript("OnClick", function()
         local taxi = UnitOnTaxi("player")
-        if self.active and not self.earlyLanding and not S.editMode and S.Public(taxi) and taxi then
+        if self.active and not self.earlyLanding and not S.editMode and S.Public(taxi) and taxi
+            and Journey.CanLand(self) then
             TaxiRequestEarlyLanding()
         end
     end)
@@ -496,6 +497,7 @@ local function Update(self, taxi, force)
     self.host.landText:SetAlpha(taxi and not self.earlyLanding and not S.editMode and 1 or .45)
     StopElapsed(self)
     if not visible then
+        self.plannedStop = nil
         Journey.Cancel(self)
         StopCountdown(self)
         SetCountdownFormatter(self)
@@ -550,6 +552,7 @@ local function ExpireLandingEstimate(self)
 end
 
 local function Forget(self)
+    self.plannedStop = nil
     if self.landingDeadline then self.context:Cancel(ExpireLandingEstimate) end
     if self.onTaxi or self.resume then self.context:RemoveEvent("PLAYER_LOGOUT") end
     self.departed, self.current, self.earlyLanding, self.requested, self.onTaxi = nil, nil, nil, nil, nil
@@ -711,7 +714,7 @@ function M:Enable()
                     self.landingDeadline = self.departed + landing.estimate + LANDING_ESTIMATE_GRACE
                     self.context:After(math.max(0, self.landingDeadline - GetTime()), ExpireLandingEstimate)
                 end
-                self.earlyLanding = true
+                self.earlyLanding, self.plannedStop = true, nil
                 self.current = landing
                 self:TaxiState()
             end

@@ -31,7 +31,7 @@ function Journey.Style(self, font)
         host.nextStop:SetJustifyH("RIGHT")
         host.nextStop:SetWordWrap(true)
         host.nextStop:SetMaxLines(2)
-        host.stops = {}
+        host.stops, host.stopPins = {}, {}
     end
     S.QoLStyleText(host.nextStop, c, font, c.fontSize)
     host.status:SetTextColor(S.RGB(look.muted))
@@ -52,7 +52,7 @@ local SAMPLE_TIMES = { .38 }
 local function Advance(self)
     if not self.active or not self.paintedVisible or not self.journey then return end
     self.stopPending = nil
-    Journey.Stops(self)
+    Journey.Arrange(self)
 end
 
 function Journey.Cancel(self)
@@ -64,16 +64,108 @@ end
 
 function Journey.Clear(self)
     Journey.Cancel(self)
+    self.plannedStop = nil
     local host = self.host
     if not host or not host.nextStop then return end
     host.nextStop:Hide()
-    for _, icon in ipairs(host.stops) do icon:Hide() end
+    for i, icon in ipairs(host.stops) do
+        icon:Hide()
+        host.stopPins[i]:Hide()
+    end
     host.landFill:SetColorTexture(.16, .19, .23, .9)
+end
+
+-- The itinerary and the flight symbols use the same leg indices.
+-- Only the existing landing button can send a request. The selection lives
+-- on this flight and never enters a profile or the reload snapshot.
+local function NextLeg(self)
+    if not self.legTotal then return end
+    local elapsed = (GetTime() - self.departed) * self.legTotal / self.barLength
+    for i, t in ipairs(self.legTimes) do
+        if t > elapsed then return i, elapsed end
+    end
+    return nil, elapsed
+end
+
+local function Selectable(self, i, nextLeg)
+    if not self.active or not self.paintedTaxi or not self.paintedVisible or not self.journey
+        or S.editMode or self.earlyLanding or not self.config.showStops or not nextLeg or i < nextLeg then
+        return false
+    end
+    local route = self.current
+    return route and route.legs and i < route.segments and route.legs[i] and route.legs[i].reachable == true or false
+end
+
+local function Choose(self, i)
+    if not self.active or not self.journey or not self.paintedVisible or S.editMode then return end
+    if self.plannedStop == i then
+        self.plannedStop = nil
+    elseif Selectable(self, i, NextLeg(self)) then
+        self.plannedStop = i
+    end
+    Journey.Arrange(self)
+end
+
+function Journey.CanLand(self)
+    local i = self.plannedStop
+    -- Keep the original one-click control on the plain card and flights
+    -- without leg estimates. On a timed journey even the shortcut only
+    -- preselects a stop, so a late click cannot commit the following one.
+    if not self.journey or not self.legTotal then return not i end
+    -- A click can beat the scheduled redraw at a leg boundary.
+    local nextLeg = NextLeg(self)
+    if not i and nextLeg then
+        Choose(self, nextLeg)
+        return false
+    end
+    if i and nextLeg == i and self.confirmStop == i and Selectable(self, i, nextLeg) then
+        -- A learned full-route duration can place a marker on the other
+        -- side of a measured stop. Do not send conflicting predictions.
+        local landing = Flight.EarlyLandingRoute(self)
+        if not landing or #landing.names == i + 1 then return true end
+        self.plannedStop = nil
+    end
+    Journey.Arrange(self)
+    return false
+end
+
+-- Only the existing flight symbol receives mouse input. Hover and selection
+-- reuse the footer, and the original landing action remains the sole confirmation.
+local function Pin(self, i, x, spacing, passed)
+    local host = self.host
+    local icon, pin = host.stops[i], host.stopPins[i]
+    if not icon then
+        icon = S.CreateTexture(host.bar, nil, "ARTWORK", nil, 2)
+        pin = S.CreateFrame("Button", nil, host.bar)
+        host.stops[i], host.stopPins[i] = icon, pin
+        pin:SetScript("OnClick", function() Choose(self, i) end)
+        pin:SetScript("OnEnter", function()
+            if Selectable(self, i, self.nextLeg) and self.plannedStop ~= i then
+                host.nextStop:SetText(self.current.names[i + 1])
+            end
+        end)
+        pin:SetScript("OnLeave", function()
+            host.nextStop:SetText(self.footerText or "")
+        end)
+    end
+    local selected = self.plannedStop == i
+    Marker(icon, self.config.displayStyle == 4, math.min(spacing, selected and 18 or 12))
+    icon:ClearAllPoints()
+    icon:SetPoint("CENTER", host.bar, "LEFT", x, 0)
+    icon:SetVertexColor(1, selected and 1 or .84, selected and .85 or .45, passed and .54 or 1)
+    icon:Show()
+    pin:ClearAllPoints()
+    pin:SetSize(spacing, 20)
+    pin:SetPoint("CENTER", host.bar, "LEFT", x, 0)
+    local enabled = Selectable(self, i, self.nextLeg)
+    pin:SetEnabled(enabled)
+    pin:EnableMouse(enabled)
+    pin:Show()
 end
 
 -- Fractions come from the relative durations of known legs. A route with
 -- missing timing data gets its list of stops without invented arrival times.
-function Journey.Stops(self, sample)
+local function Stops(self, sample)
     Journey.Cancel(self)
     local host, c, route = self.host, self.config, self.current
     local names = route and route.names
@@ -82,22 +174,16 @@ function Journey.Stops(self, sample)
     if names and c.showStops and #names > 2 then
         local times, total = self.legTimes, self.legTotal
         if total then
-            local elapsed = sample and sample * total or (GetTime() - self.departed) * total / self.barLength
+            local elapsed = sample and sample * total or self.elapsedLegTime
+            -- Leave room for every subsequent symbol, even on a short leg.
+            -- Only visual spacing is clamped. Deadlines still use the real estimates.
+            local spacing = math.min(18, width / (#times + 1))
             for i = 1, #times do
                 local x = math.floor(width * times[i] / total + .5)
-                if x - lastX >= 14 and width - x >= 14 then
-                    count, lastX = count + 1, x
-                    local icon = host.stops[count]
-                    if not icon then
-                        icon = S.CreateTexture(host.bar, nil, "ARTWORK", nil, 2)
-                        host.stops[count] = icon
-                    end
-                    Marker(icon, c.displayStyle == 4, 12)
-                    icon:ClearAllPoints()
-                    icon:SetPoint("CENTER", host.bar, "LEFT", x, 0)
-                    icon:SetVertexColor(1, .84, .45, times[i] <= elapsed and .54 or 1)
-                    icon:Show()
-                end
+                local limit = width - (#times - i + 1) * spacing
+                lastX = math.max(lastX + spacing, math.min(x, limit))
+                count = i
+                Pin(self, i, lastX, spacing, times[i] <= elapsed)
                 if not nextName and times[i] > elapsed then
                     nextName = names[i + 1]
                     if not sample then
@@ -106,12 +192,20 @@ function Journey.Stops(self, sample)
                     end
                 end
             end
-            nextName = S.Text("Next stop (%s)"):format(nextName or route.destination)
+            if self.plannedStop then
+                nextName = S.Text("Planned stop: %s"):format(names[self.plannedStop + 1])
+            else
+                nextName = S.Text("Next stop (%s)"):format(nextName or route.destination)
+            end
         elseif not self.earlyLanding then
             nextName = table.concat(names, " > ", 2, #names - 1)
         end
     end
-    for i = count + 1, #host.stops do host.stops[i]:Hide() end
+    for i = count + 1, #host.stops do
+        host.stops[i]:Hide()
+        host.stopPins[i]:Hide()
+    end
+    self.footerText = nextName
     host.nextStop:SetText(nextName or "")
     host.nextStop:SetShown(nextName ~= nil)
     host.route:SetText(names and names[1] or "")
@@ -138,8 +232,38 @@ local function Place(label, point, x, top, width)
     label:SetWidth(width)
 end
 
+local function Prepare(self, sample)
+    local host, c = self.host, self.config
+    self.legTimes, self.legTotal, self.nextLeg, self.confirmStop = nil, nil, nil, nil
+    if c.showStops and self.current and #self.current.names > 2 then
+        if sample then
+            self.legTimes, self.legTotal = SAMPLE_TIMES, 1
+        elseif self.barLength and self.departed and not self.earlyLanding then
+            self.legTimes, self.legTotal = Flight.LegTimes(self, self.current)
+            self.nextLeg, self.elapsedLegTime = NextLeg(self)
+        end
+    end
+    if self.plannedStop and not Selectable(self, self.plannedStop, self.nextLeg) then self.plannedStop = nil end
+    if self.plannedStop and self.plannedStop == self.nextLeg then self.confirmStop = self.plannedStop end
+    local enabled = self.paintedTaxi and not S.editMode and not self.earlyLanding
+    if enabled and self.legTotal then
+        enabled = self.nextLeg and Selectable(self, self.nextLeg, self.nextLeg)
+            and (not self.plannedStop or self.confirmStop ~= nil)
+    end
+    host.land:SetEnabled(enabled == true)
+    host.landText:SetAlpha(enabled and 1 or .45)
+    if self.earlyLanding then
+        host.landText:SetText(S.Text("Landing requested"))
+    elseif self.plannedStop then
+        host.landText:SetText(S.Text("Land now"))
+    else
+        host.landText:SetText(S.Text("Land at next stop"))
+    end
+end
+
 function Journey.Arrange(self, sample)
     local host, c = self.host, self.config
+    Prepare(self, sample)
     local width, size = c.width - 32, c.fontSize
     local clock = math.ceil(size * 6.5)
     local stacked = width < size * 19
@@ -169,13 +293,5 @@ function Journey.Arrange(self, sample)
     host.route:SetWordWrap(true)
     Place(host.route, "TOPLEFT", 16, y, width)
     self.footerTop = y
-    self.legTimes, self.legTotal = nil, nil
-    if c.showStops and self.current and #self.current.names > 2 then
-        if sample then
-            self.legTimes, self.legTotal = SAMPLE_TIMES, 1
-        elseif self.barLength and self.departed and not self.earlyLanding then
-            self.legTimes, self.legTotal = Flight.LegTimes(self, self.current)
-        end
-    end
-    Journey.Stops(self, sample)
+    Stops(self, sample)
 end

@@ -131,6 +131,10 @@ local function Handles(ui)
     ui.host = P.Suite.PreviewKit.NewHost(nil, { frame = ui.stage, paint = function() Paint(ui) end })
     ui.handles = P.PreviewInteraction.Handles(ui.host, {
         owner = ui.stage,
+        overlap = {
+            label = function(handle) return Rule(SETS[handle.previewKey] or "navigatorX").label end,
+            groupKey = function(handle) return SETS[handle.previewKey] or handle.previewKey end,
+        },
         select = function(handle) Selected(ui, handle) end,
         mark = function(handle, selected) P.PreviewInteraction.Outline(handle, selected) end,
         tip = function(handle, entering)

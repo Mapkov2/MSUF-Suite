@@ -616,8 +616,20 @@ do
     assert(h.route.text=="A" and h.title.text=="C" and h.nextStop.text=="Next stop (B)")
     assert(not Covered() and h.land.shown and h.status.shown and h.stops[1].shown)
     assert(h.stops[1].point[4]==101 and h.bar.timer.finish==1960 and Running()==0)
+    local before=early
+    local pin=h.stopPins[1]
+    local height=h.height
+    assert(not h.stopButtons and not h.keepFlying and pin.enabled,"only the marker should be interactive")
+    pin.OnClick()
+    assert(m.plannedStop==1 and h.landText.text=="Land now" and h.land.enabled)
+    assert(h.nextStop.text=="Planned stop: B" and h.height==height,"selection added rows or lost the name")
+    pin.OnClick()
+    assert(not m.plannedStop and h.nextStop.text=="Next stop (B)" and h.landText.text=="Land at next stop")
+    pin.OnClick()
+    assert(m.plannedStop==1 and early==before,"a marker immediately requested landing")
     local writes=h.bar.timers
     now=1921;FlushDeadlines()
+    assert(not m.plannedStop and not pin.mouse and early==before)
     assert(h.nextStop.text=="Next stop (C)" and not m.stopPending)
     c.displayStyle,c.width,c.fontSize=4,180,24
     m:Refresh()
@@ -637,6 +649,7 @@ do
     local example={names={"Origin","Stop","Destination"},destination="Destination"}
     local sample=S.DrawFlightTimerPreview(preview,c,example,false)
     assert(sample.stops[1].shown and not sample.bar.timer and sample.land.enabled==false)
+    assert(not sample.stopPins[1].mouse,"preview intercepted mouse input")
     local marker=sample.stops[1]
     local long="Waldläuferposten am südlichen Nebelgebirge"
     for _,width in ipairs({180,264,400,432,700}) do
@@ -659,6 +672,92 @@ do
     Landed(1960)
     m.active=false;m:Disable()
     S.ExperienceBarSlot,S.CoverExperienceBar=nil,nil
+    wipe(state.timings)
+end
+
+-- Multiple intermediate stops, including tightly spaced markers. Only confirmation
+-- may shorten the trip, and only while the selected leg is still next.
+do
+    local c,h=m.config,m.host
+    c.displayStyle,c.width,c.fontSize=4,340,12
+    m.active=true
+    m:Enable()
+    local trip={names={"A","B","C","D"},key="A > B > C > D",destination="D",segments=3,
+        legs={{reachable=true},{reachable=true},{reachable=true}},estimate=100}
+    state.timings["A > B"],state.timings["B > C"],state.timings["C > D"]=20,40,40
+    m.routes[3]=trip
+    TakeOff(2000)
+    local before=early
+    local first,second=h.stopPins[1],h.stopPins[2]
+    second.OnEnter()
+    assert(h.nextStop.text=="C" and not m.plannedStop)
+    second.OnLeave()
+    assert(h.nextStop.text=="Next stop (B)")
+    h.land.OnClick()
+    assert(m.plannedStop==1 and h.landText.text=="Land now" and early==before)
+    second.OnClick()
+    h.land.OnClick()
+    assert(m.plannedStop==2 and early==before and not h.land.enabled and h.nextStop.text=="Planned stop: C")
+    first.OnClick()
+    assert(m.plannedStop==1 and h.land.enabled)
+    first.OnClick()
+    assert(not m.plannedStop and early==before)
+    h.stopPins[2].OnClick()
+    m:Refresh()
+    now=2021;FlushDeadlines()
+    assert(early==before and not first.enabled and h.land.enabled and h.landText.text=="Land now")
+    assert(m.plannedStop==2 and h.nextStop.text=="Planned stop: C" and h.stops[2].width>h.stops[1].width)
+    taxi="secret";h.land.OnClick();taxi=true
+    assert(early==before)
+    now=2061;h.land.OnClick()
+    assert(early==before and not m.plannedStop,"late confirmation requested the wrong stop")
+    h.land.OnClick()
+    assert(early==before and not h.land.enabled)
+    Landed(2100)
+    state.timings[trip.key]=120
+    TakeOff(2100)
+    first.OnClick()
+    now=2121;h.land.OnClick()
+    assert(not m.plannedStop and early==before,"inconsistent learned and individual leg times requested landing")
+    Landed(2199)
+    state.timings[trip.key]=100
+    TakeOff(2200)
+    second.OnClick()
+    now=2221;FlushDeadlines()
+    h.land.OnClick();h.land.OnClick()
+    assert(early==before+1 and m.earlyLanding and m.current.destination=="C")
+    assert(not m.plannedStop and not second.shown and not h.land.enabled)
+    Landed(2260)
+    c.width,c.fontSize=180,24
+    state.timings["A > B"],state.timings["B > C"]=1,59
+    TakeOff(2270)
+    assert(first.shown and second.shown and first.enabled and second.enabled)
+    assert(first.point[4]>=first.width/2 and second.point[4]-first.point[4]>=first.width)
+    second.OnClick()
+    assert(m.plannedStop==2 and not h.land.enabled)
+    now=2272;FlushDeadlines()
+    assert(h.land.enabled and early==before+1)
+    S.editMode=true;m:Refresh()
+    assert(not m.plannedStop and not second.mouse and not h.land.enabled)
+    S.editMode=false;m:Refresh()
+    second.OnClick()
+    TaxiRequestEarlyLanding()
+    assert(not m.plannedStop and h.landText.text=="Landing requested")
+    Landed(2290)
+    c.width,c.fontSize=340,12
+    state.timings["A > B"],state.timings["B > C"]=20,40
+    trip.legs[1].reachable=false
+    TakeOff(2300)
+    assert(not first.enabled and second.enabled)
+    second.OnClick()
+    c.showStops=false;m:Refresh()
+    assert(not m.plannedStop and not second.shown)
+    c.showStops=true;m:Refresh()
+    second.OnClick()
+    c.displayStyle=1;m:Refresh()
+    assert(not second.shown and not m.plannedStop and h.landText.text=="Land at next stop")
+    Landed(2400)
+    m.active=false;m:Disable()
     wipe(state.timings)
 end
 
