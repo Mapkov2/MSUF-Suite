@@ -30,6 +30,7 @@ local objectiveContent = {
     B.Bool("hideDuringBoss", "Hide tracker during raid boss encounters", false),
     B.Bool("showHeader", "Show tracker heading", true),
     B.Bool("groupUnderlines", "Underline tracker group headings", false),
+    B.Bool("illustratedGroupHeadings", "Icons and shading for group headings", false),
     B.Tooltip(B.Bool("focusedTitleColor", "Use focus color for the focused quest title", false),
         "Uses the existing Focused quest color for its title as well as its group heading."),
     B.Bool("animateQuestCollapse", "Animate quest expansion and collapse", true),
@@ -126,6 +127,7 @@ end
 -- both document all of them (Blizzard_APIDocumentationGenerated).
 B.Section("objectives", "raid", "Raid encounters", {
     B.Bool("showRaid", "Show raid encounters in the objective tracker", false),
+    B.Bool("nativeOutsideRaids", "Use the Blizzard tracker outside raids", false),
 })
 B.Section("objectives", "layout", "Size and position", {
     B.Bool("dockBelowMinimap", "Attach below the minimap", false),
@@ -231,7 +233,7 @@ B.Section("announcements", "artwork", "Banner artwork", {
         "The frame around the banner has its own switch."),
     B.Choice("artStyle", "Artwork style", 1, { "Classic lines", "Twin arrows", "Gilded edges", "Soft glow", "Wayfarer" }),
     B.Tooltip(B.Bool("bannerGleam", "Animate the light beam", true),
-        "Adds a light sweep to quest completions and level-ups. The minimal level-up banner skips this effect."),
+        "Adds a light sweep to quest completions and level-ups except on the minimal level-up banner."),
     B.Number("artOpacity", "Artwork opacity (%)", 100, 10, 100, 5),
 })
 -- The frame around the banner (MSUF_Suite/Core/AnnouncementArt.lua). Its
@@ -414,6 +416,19 @@ function NS.HUDTextArgs(config, role)
     return OUTLINES[config.fontOutline] or "OUTLINE", config.fontRendering or NS.FontRendering.SMOOTH,
         config.fontShadow ~= false, math.min(100, opacity), (config.fontShadowDistance or 1) + (bonus and bonus.distance or 0)
 end
+
+-- Compact group headers share their art with the options preview.
+local ICON = "Interface\\Icons\\"
+NS.TrackerHeadingArt = {
+    quests = ICON .. "INV_Misc_Map_01", campaign = ICON .. "INV_Misc_Book_09",
+    focused = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1",
+    important = "Interface\\GossipFrame\\AvailableQuestIcon",
+    complete = "Interface\\GossipFrame\\ActiveQuestIcon",
+    scenario = ICON .. "INV_Sword_04", achievements = ICON .. "INV_Misc_Coin_01",
+    collectibles = ICON .. "INV_Misc_Bag_08", recipes = ICON .. "INV_Hammer_20",
+    bonus = ICON .. "INV_Misc_Bag_10", travelersLog = ICON .. "INV_Misc_Book_09",
+    backdrop = { .045, .062, .09 }, opacity = .76,
+}
 
 -- The inventory slots the AFK screen lists, in display order. The list ends
 -- with slot 18, the ranged weapon, and slot 0, the ammunition: only WoW

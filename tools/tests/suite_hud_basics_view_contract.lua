@@ -152,6 +152,8 @@ assert(objectives.nav.Reveal("scale"), "the tracker scale did not land")
 local shell = ui.shells.objectives
 assert(ui.selected == "objectives" and objectives.inspector.Part(shell).key == "tracker"
     and objectives.inspector.Tab(shell, objectives.inspector.Part(shell)) == "all", "the tracker scale opened elsewhere")
+assert(objectives.nav.Reveal("illustratedGroupHeadings")
+    and objectives.inspector.Part(shell).key == "groupHeadings", "tracker header art opened in the wrong editor")
 -- Every tab searches in its own parts list (no search box in the page's top bar).
 assert(ui.searchBar == nil and shell.elementPanel.find, "the shown tab's parts list has no search field")
 Page.Choose(ui, "characterPanel")

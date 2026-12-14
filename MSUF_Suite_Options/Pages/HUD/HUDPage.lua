@@ -215,6 +215,7 @@ local function Header(ctx, builder, ui)
     ui.head = P.EditorTopBar.Header(ctx, builder, nil, { values = values, title = "HUD", oneRow = true,
         get = function() return ui.selected end, set = function(id) Choose(ui, id) end,
         meta = P.Meta(PAGE, "objectives", "view.feature", "ephemeral"),
+        currentEditor = function() return ui.shells[ui.selected] end,
         room = function(w) return TabHeaderRoom(TabById(ui.selected) or ui.tabs[1], w) end,
         actions = function(head)
             ui.actionParent, ui.actionBars = head, {}

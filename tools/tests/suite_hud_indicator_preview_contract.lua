@@ -142,7 +142,9 @@ P.ContextMenu = function(owner, generator)
     generator(owner, menu)
     menus[#menus + 1] = menu
 end
-P.PreviewInteraction = { Outline = function(region, on) region.outlined = on end }
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("MSUF_Suite_Options", P)
+P.PreviewInteraction.Outline = function(region, on) region.outlined = on end
+P.AnchoredContextMenu = P.ContextMenu
 P.PreviewCanvas = { Runtime = function() return true end }
 P.PreviewLayerMenu = { Open = function(anchor, opts) layerOpens[#layerOpens + 1] = { anchor = anchor, opts = opts } return true end }
 -- The grips' controller is Menu/PreviewResize.lua's; its gesture has its own contract. Here: what it is given.
@@ -167,7 +169,7 @@ local function Module(id, parts)
         registry = { Part = function(key) return parts[key] and { key = key, label = parts[key] } or nil end } }
 end
 local modules = {
-    xpBar = Module("xpBar", { whole = "Whole experience bar", level = "Level text", percent = "Percentage" }),
+    xpBar = Module("xpBar", { animation = "Animation", whole = "Whole experience bar", level = "Level text", percent = "Percentage" }),
     skyriding = Module("skyriding", { skyriding = "Skyriding HUD", skySpeed = "Speed bar", skyVigor = "Vigor",
         skyWind = "Second Wind", skySurge = "Whirling Surge", skyText = "Text" }),
     characterPanel = Module("characterPanel", { name = "Name" }),
@@ -268,7 +270,54 @@ local xp = P.HUDIndicatorPreview.Build({}, holder, "xpBar", 520)
 Check(xp and draws > 0, "the experience bar preview did not paint")
 local buttons = {}
 for _, widget in ipairs(made) do if widget.kind == "Button" and widget.text then buttons[#buttons + 1] = widget.text end end
-Check(#buttons == 1 and buttons[1] == "Sample", "the preview body has buttons other than the Sample menu: " .. table.concat(buttons, ", "))
+Check(#buttons == 2 and xp.toolbar.sample and xp.toolbar.actions.animation, "missing sample or animation preview")
+do
+    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", P.Suite)
+    local reduced = false
+    P.Suite.HostBridge.MenuReducedMotion = function() return reduced end
+    local timer, before = nil, #writes
+    P.MenuTimer = { NewTimer = function(seconds, run)
+        timer = { seconds = seconds, run = run, Cancel = function(self) self.cancelled = true end }
+        return timer
+    end }
+    local function Mock(host)
+        host.GetAlpha = function(self) return self.alpha or 1 end
+        host.CreateAnimationGroup = support.AlphaGroup
+        return host
+    end
+    local c, host = configs.xpBar, Mock(xp.host)
+    c.fadeIn, c.fadeOut, c.displaySeconds = .25, .6, 4
+    local play = xp.toolbar.actions.animation
+    play:Click()
+    local first, group = timer, assert(host.suiteActivityFade)
+    assert(selected[#selected] == "xpBar:animation" and group.opacity.duration == .25)
+    assert(first.seconds == 4)
+    c.displaySeconds = 6
+    play:Click()
+    assert(first.cancelled and timer.seconds == 6)
+    group:Finish()
+    timer.run()
+    assert(group.opacity.to == 0 and group.opacity.duration == .6)
+    group:Finish()
+    timer.run()
+    group:Finish()
+    assert(host.alpha == 1 and #writes == before)
+    play:Click()
+    xp.stage:Hide()
+    assert(timer.cancelled and not group:IsPlaying() and host.alpha == 1)
+    xp.stage:Show()
+    local loot = { id = "lootToastFilter", display = Mock(Widget("Frame", holder)) }
+    configs.lootToastFilter = { displaySeconds = 3, fadeIn = .15, fadeOut = .35 }
+    local action = P.HUDIndicatorPreview.ActivityActions(loot)[1]
+    action.run()
+    assert(loot.display.suiteActivityFade.opacity.duration == .15 and timer.seconds == 3)
+    P.HUDIndicatorPreview.StopActivity(loot)
+    reduced = true
+    action.run()
+    assert(timer.cancelled and loot.display.alpha == 1 and #writes == before)
+    assert(not P.HUDIndicatorPreview.ActivityActions({ id = "skyriding" }))
+end
 Check(#Captions(made) == 0, "the preview prints captions: " .. table.concat(Captions(made), " | "))
 for _, widget in ipairs(made) do Check(widget.kind ~= "Slider", "the preview still has a sample slider") end
 -- The Sample menu sets the sample (nothing is written) and repaints.
@@ -296,6 +345,23 @@ end
 Check(#xp.geo.values.visibleFields >= 4 and xp.geo.values.visibleFields[1].frame:IsShown(), "the selection row has no exact values for the bar")
 -- A text: the kit's handle is adopted; automatic size (0) starts from the drawn font size.
 local level = editors[1].kit.list[1]
+do
+    local cursor = GetCursorPosition
+    GetCursorPosition = function() return 1510, 80 end
+    for _, hit in ipairs({ bar, level }) do
+        hit.GetRect = function() return 1500, 70, 30, 30 end
+        hit.GetEffectiveScale = function() return 1 end
+        hit.IsMouseEnabled = function() return true end
+    end
+    local before = #menus
+    bar:Click()
+    local rows = menus[#menus].entries
+    Check(#menus == before + 1 and #rows == 3 and rows[3].text == "Level text", "bar must expose covered XP text")
+    if #menus > before and rows[3] then rows[3].set() end
+    Check(editors[1].selected == level and selected[#selected] == "xpBar:level", "covered XP text must open its own inspector")
+    for _, hit in ipairs({ bar, level }) do hit.GetRect, hit.GetEffectiveScale, hit.IsMouseEnabled = nil, nil, nil end
+    GetCursorPosition = cursor
+end
 editors[1].kit:Select(level)
 Check(xp.geo.selected == "level", "selecting a text did not move the geometry selection to it")
 spec = xp.geo.grips.opts.spec(level)

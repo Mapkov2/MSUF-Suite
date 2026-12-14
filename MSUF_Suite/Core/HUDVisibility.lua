@@ -3,6 +3,50 @@ local Hub = {}
 Suite.HUDVisibility = Hub
 local listeners, scopes, alpha, hoverReveal = {}, {}, 1, false
 
+-- For Suite-owned surfaces only. A second gain extends the deadline without
+-- restarting the entrance. Interrupt an exit at its current opacity.
+local function Finished(group)
+    local frame, done = group.surface, group.done
+    group.done = nil
+    frame:SetAlpha(group.target)
+    if done then done(frame) end
+end
+
+function Hub.Fade(frame, target, seconds, done)
+    local group = frame.suiteActivityFade
+    local from = frame:GetAlpha()
+    local playing = group and group:IsPlaying()
+    if not playing and from == target then
+        if done then done(frame) end
+        return
+    end
+    local animate = seconds and seconds > 0 and not Suite.HostBridge.MenuReducedMotion()
+    if playing then
+        if animate and target == group.target then return end
+        if animate then from = group.start + (group.target - group.start) * group.opacity:GetSmoothProgress() end
+        group.done = nil
+        group:Stop()
+    end
+    if not animate or from == target then
+        frame:SetAlpha(target)
+        if done then done(frame) end
+        return
+    end
+    if not group then
+        group = frame:CreateAnimationGroup()
+        group.surface, group.opacity = frame, group:CreateAnimation("Alpha")
+        group.opacity:SetSmoothing("IN_OUT")
+        group:SetScript("OnFinished", Finished)
+        frame.suiteActivityFade = group
+    end
+    group.start, group.target, group.done = from, target, done
+    group.opacity:SetFromAlpha(from)
+    group.opacity:SetToAlpha(target)
+    group.opacity:SetDuration(seconds * math.abs(target - from))
+    frame:SetAlpha(1)
+    group:Play()
+end
+
 function Hub.Register(scope, repaint)
     listeners[scope] = repaint
 end

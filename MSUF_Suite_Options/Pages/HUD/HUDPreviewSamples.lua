@@ -54,7 +54,7 @@ end
 -- Every drawn element is tagged with its HUDPreviewMeta handle (V.Tag): its hit target covers it.
 local function Header(ui, title, count)
     local c, width = ui.config, ui.config.width
-    if not c.showHeader then return -12 end
+    if not c.showHeader and title ~= "RAID" then return -12 end
     Tag(ui, "heading")
     DrawText(ui, Tr(title), 11, -7, width - 40, c.titleSize, { Color(c, "titleColor", WHITE, "title") })
     DrawText(ui, Tr(count), width - 56, -10, 45, c.sectionSize, { Color(c, "mutedColor", MUTED, "muted") })
@@ -63,9 +63,10 @@ local function Header(ui, title, count)
     return -46
 end
 
-local function DrawQuestObjective(ui, label, progress, y, color)
+local function DrawQuestObjective(ui, label, progress, y, color, icon)
     local c = ui.config
     if c.questProgressColumn then
+        if c.showQuestObjectiveIcons then progress = "|TInterface\\Icons\\" .. icon .. ":12:12|t " .. progress end
         local inset = c.questIconStyle == 1 and 25 or 38
         DrawText(ui, label, inset, y, c.width - inset - 64, c.objectiveSize, color)
         DrawText(ui, progress, c.width - 64, y, 52, c.objectiveSize, color):SetJustifyH("RIGHT")
@@ -97,9 +98,18 @@ local function Group(ui, group, y, id)
     local color = { Color(c, group[2], group[3]) }
     local top = y
     Tag(ui, "groupHeading")
-    DrawText(ui, Tr(group[1]), 11, y, width - (compact and 42 or 22), c.sectionSize, color)
-    if compact then DrawText(ui, "-", width - 26, y, 10, c.sectionSize, color) end
-    y = y - (compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14)
+    local height = compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14
+    local x, labelY = 11, y
+    if c.illustratedGroupHeadings then
+        local art = P.Suite.TrackerHeadingArt
+        height = math.max(26, height)
+        Fill(ui, 9, y - 2, width - 20, height - 3, art.backdrop, art.opacity)
+        V.Icon(ui, art[id] or art.quests, 15, y - (height - 18) / 2, 18)
+        x, labelY = 39, y - (height - c.sectionSize - 4) / 2
+    end
+    DrawText(ui, Tr(group[1]), x, labelY, width - x - (compact and 31 or 11), c.sectionSize, color)
+    if compact then DrawText(ui, "-", width - 26, labelY, 10, c.sectionSize, color) end
+    y = y - height
     if c.groupUnderlines then
         Tag(ui, id)
         Fill(ui, 13, y + UNDERLINE_HEIGHT, width - 17, UNDERLINE_HEIGHT, { P.RGB(c.dividerColor) }, .55)
@@ -128,11 +138,11 @@ local function Group(ui, group, y, id)
     local entryBottom = y
     local lineHeight = compact and math.max(16, c.objectiveSize + 5) or c.objectiveSize + 7
     Tag(ui, "objective")
-    DrawQuestObjective(ui, Tr("Collect supplies"), "3/8", y, { Color(c, "mutedColor", MUTED, "muted") })
+    DrawQuestObjective(ui, Tr("Collect supplies"), "3/8", y, { Color(c, "mutedColor", MUTED, "muted") }, "INV_Misc_Bag_08")
     y = y - lineHeight
     if not c.hideCompletedObjectives then
         DrawQuestObjective(ui, Tr("Defeat enemies"), "5/5", y,
-            { Color(c, "completeColor", { .49, .75, .53 }) })
+            { Color(c, "completeColor", { .49, .75, .53 }) }, "INV_Sword_04")
         y = y - lineHeight
     end
     if c.showTimers and not hasInlineTimer then

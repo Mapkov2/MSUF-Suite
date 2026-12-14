@@ -41,6 +41,7 @@ function O.LocalQuest(list, entry)
     if list.playerZone == nil then
         list.playerZone = O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) or false
     end
+    if list.pointZone and list.pointZone == list.playerZone and list.zonePoints and list.zonePoints[entry.id] then return true end
     if not list.playerZone or not entry.zoneID then return nil end
     return list.playerZone == entry.zoneID
 end

@@ -377,6 +377,7 @@ local function Theme(self)
         self.background:SetColorTexture(dark and .035 or .025, dark and .039 or .055, dark and .047 or .085, opacity)
     end
     S.SetStyledFont(self.title, self.font, c.titleSize or 18, NS.HUDTextArgs(c))
+    if NS.PaintGlowBorder then NS.PaintGlowBorder(self, self.host, self.host, opacity > 0) end
     O.ApplyHeading(self, c)
     self.title:SetText(TITLE.objectives)
     if custom then
@@ -451,13 +452,14 @@ local function RenderRaid(self, c)
         Raid.Theme(self)
         self.retheme = false
     end
+    if not themeChanged then O.ApplyHeading(self, c) end
     PlaceHost(self, c, themeChanged)
-    if not themeChanged and O.UpdateViewBar then O.ApplyHeading(self, c) end
     self.title:SetText(TITLE.raid)
     self.count:SetText(self.raid.difficultyName or "")
     self.content:SetHeight(self.raid.height)
     self.host:SetHeight(math.min(c.height, self.headerHeight + self.raid.height + 5))
-    self.host:Show()
+    -- Keep recording the pull while Blizzard owns the visible tracker.
+    self.host:SetShown(not self.nativeRevealed and (self.nativeSuppressed or not NS.IsCombatLocked()))
 end
 
 -- Groups the collected entries in display order and forgets collapse state
@@ -678,7 +680,8 @@ local function LayoutChanged(self, c, flat, flatCount, previous, themeChanged, m
 end
 
 -- Paints the rows that moved or changed; a row in its place keeps its paint.
--- Returns the height of the content.
+-- Keep the full scroll child. End the initial viewport at a row boundary
+-- and keep an expanded group heading with its first quest when possible.
 local function PaintRows(self, c, flat, flatCount, previous, themeChanged)
     local used = Scratch(self, "usedRows")
     for i = 1, flatCount do used[flat[i].key] = true end
@@ -689,6 +692,8 @@ local function PaintRows(self, c, flat, flatCount, previous, themeChanged)
     self.timedRows = Scratch(self, "timedRows")
     ReleaseUnusedRows(self, used)
     local y, width = 0, c.width - 14
+    local room = c.illustratedGroupHeadings and not S.editMode and c.height - self.headerHeight - 5
+    local visible
     for i = 1, flatCount do
         local item = flat[i]
         local row = self.rows[item.key]
@@ -700,8 +705,17 @@ local function PaintRows(self, c, flat, flatCount, previous, themeChanged)
             row = row or NewRow(self, item.key, item.kind)
             y = y + PaintRow(self, row, item, c, width, y)
         end
+        if room and y > room then
+            local edge, prior = row.layoutY, flat[i - 1]
+            if prior and prior.kind == "section" and item.kind == "entry" then
+                edge = self.rows[prior.key].layoutY
+            end
+            -- A tall scenario widget or wrapped paragraph may itself fill the viewport.
+            if edge > 0 and room - edge <= 64 then visible = edge end
+            room = nil
+        end
     end
-    return y
+    return y, visible or y
 end
 
 local function UpdateVisibility(self, c, totalEntries)
@@ -763,10 +777,10 @@ Render = function(self, finishMotion)
     self.barChanged = nil
     self.title:SetText(c.groupQuestsByHeader and S.BlizzardText("QUESTS_LABEL", "Quests") or TITLE.objectives)
     PlaceHost(self, c, themeChanged)
-    local y = PaintRows(self, c, flat, flatCount, previous, themeChanged)
+    local y, visible = PaintRows(self, c, flat, flatCount, previous, themeChanged)
     self.content:SetHeight(math.max(1, y))
     self.host:SetHeight(math.min(c.height, math.max(S.editMode and 160 or self.headerHeight + 5,
-        y + self.headerHeight + 5)))
+        visible + self.headerHeight + 5)))
     self.count:SetText(logUsage or tostring(totalEntries))
     UpdateVisibility(self, c, totalEntries)
     UpdateTimers(self)

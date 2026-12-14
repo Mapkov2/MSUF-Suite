@@ -183,7 +183,8 @@ function O.StartQuestMotion(self, owner, closing)
 end
 
 function O.ApplyHeading(self, c)
-    local shown = c.showHeader ~= false
+    -- Raid difficulty belongs to the encounter even for compact quest lists.
+    local shown = self.raidActive == true or c.showHeader ~= false
     self.title:SetShown(shown)
     self.count:SetShown(shown)
     self.divider:SetShown(shown)
@@ -249,14 +250,41 @@ function O.UpdateQuestItem(self, disabled)
     if O.BindItem then O.BindItem(self, selected, disabled) end
 end
 
+-- Rows are pooled. A former heading may become a quest or an objective.
+local function HeadingArt(row, group)
+    local icon, band = row.headingIcon, row.headingBand
+    if not group then
+        if icon then icon:Hide() band:Hide() end
+        return 12
+    end
+    local art = NS.TrackerHeadingArt
+    if not icon then
+        band = S.CreateTexture(row, nil, "BACKGROUND")
+        band:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
+        band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -4, 1)
+        band:SetColorTexture(art.backdrop[1], art.backdrop[2], art.backdrop[3], art.opacity)
+        icon = S.CreateTexture(row, nil, "ARTWORK")
+        icon:SetSize(18, 18)
+        icon:SetPoint("LEFT", row, "LEFT", 8, 0)
+        icon:SetTexCoord(.08, .92, .08, .92)
+        row.headingIcon, row.headingBand = icon, band
+    end
+    icon:SetTexture(art[group] or art.quests)
+    icon:Show()
+    band:Show()
+    return 32
+end
+
 function O.PaintQuestIcon(self, row, item, c, color)
     local style = c.questIconStyle or 1
     local wanted = item.kind == "entry" and item.questID and style > 1
     local glyph, icon = row.questTypeGlyph, row.questIcon
+    local heading = c.illustratedGroupHeadings and item.kind == "section" and item.group
+    local inset = (heading or row.headingIcon) and HeadingArt(row, heading) or 12
     if not wanted then
         if glyph then glyph:Hide() end
         if icon then icon:Hide() end
-        return 12
+        return inset
     end
     if style == 2 then
         if not glyph then

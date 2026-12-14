@@ -36,7 +36,7 @@ local ORDER = { "x", "y", "docked", "width", "height", "size" }
 function Geometry.New(opts)
     local geo = setmetatable({ opts = opts, buttons = {} }, Geometry)
     geo.grips = P.PreviewResize.New({
-        layer = opts.gripLayer or opts.layer,
+        layer = opts.gripLayer or opts.layer, targets = geo.buttons,
         spec = function(button) return geo:Spec(button) end,
         begin = function() geo.resizing = true end,
         finish = function(_, wrote)
@@ -103,7 +103,15 @@ function Geometry:Button(id, level)
     button:RegisterForClicks("LeftButtonUp")
     HM.SkipHistoryCheckpoint(button)
     HM.AllowCombatClick(button)
-    button:SetScript("OnClick", function() if not P.Combat() then self:Select(id) end end)
+    button:SetScript("OnClick", function()
+        local interaction = P.PreviewInteraction
+        interaction.Pick(button, self.buttons, function(hit)
+            if hit.spec and self.opts.pickText then return self.opts.pickText(hit) end
+            self:Select(hit.id)
+        end, function(hit)
+            return interaction.PartLabel(self.opts.inspect or self.opts.module, hit.entry.part)
+        end, function(hit) return hit.entry end, self.buttons[self.selected])
+    end)
     button:SetScript("OnEnter", function() Enter(self, button, true) end)
     button:SetScript("OnLeave", function() Enter(self, button, false) end)
     button:SetScript("OnHide", function() P.PreviewInteraction.Outline(button, false) end)

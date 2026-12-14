@@ -23,6 +23,7 @@ local function Widget()
     function w:SetText(value) assert(Public(value)); self.text = value end
     function w:SetFormattedText(format, ...) self.format, self.args = format, { ... } end
     function w:SetJustifyH() end
+    function w:SetJustifyV() end
     function w:SetWordWrap() end
     function w:SetTextColor() end
     function w:Show() self.shown = true end

@@ -239,7 +239,8 @@ end
 local function AddQuest(list, c, id, title, group, tracked, task, complete)
     local entry = NextEntry(list, id, title, group)
     entry.tracked, entry.zoneID = tracked, nil
-    if not P.NS.Client.isForever then
+    -- A missing group-search lookup must not discard the quest or its objectives.
+    if not P.NS.Client.isForever and C_LFGList.GetActivityIDForQuestID then
         local activityID = Detail(C_LFGList.GetActivityIDForQuestID, id)
         entry.questGroupSearch = Finite(activityID) and activityID > 0 or nil
     end
@@ -296,15 +297,16 @@ local function ZoneMap(mapID)
     end
 end
 
--- The zone group a quest's own map puts it in, or nil where it has none.
-local function ZoneGroup(questID, zone)
+-- A secondary local objective takes precedence over a remote primary map.
+local function ZoneGroup(questID, zone, list)
+    if list.zonePoints and list.zonePoints[questID] then return "localQuests" end
     local questZone = ZoneMap(Read(GetQuestUiMapID, questID, true))
     return questZone and (questZone == zone and "localQuests" or "otherQuests") or nil
 end
 
-local function QuestGroup(questID, focused, zone, complete)
+local function QuestGroup(questID, focused, zone, complete, list)
     if not zone or questID == focused then return Category(questID, focused, complete) end
-    return ZoneGroup(questID, zone) or Category(questID, focused, complete)
+    return ZoneGroup(questID, zone, list) or Category(questID, focused, complete)
 end
 
 O.QuestZoneMap = ZoneMap
@@ -318,7 +320,7 @@ local function AddLogQuest(list, c, id, tracked, zoneOnly)
     local title = QuestTitle(id)
     if not title then partial = true return end
     local complete = Detail(C_QuestLog.IsComplete, id) == true
-    local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, list.focus, list.zone, complete)
+    local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, list.focus, list.zone, complete, list)
     AddQuest(list, c, id, title, group, tracked, false, complete)
     list[list.count].complete, list[list.count].zoneOnly = complete, zoneOnly
     if c.groupQuestsByHeader or c.showQuestLevel or c.questDifficultyColor or c.showDungeonBadge then
@@ -409,7 +411,7 @@ local function CollectBonus(list, c)
             local inArea, _, count, taskName = GetTaskInfo(id)
             if Public(inArea) and inArea == true and Finite(count) and Text(taskName) then
                 local entry = NextEntry(list, id, taskName, "bonus")
-                if not P.NS.Client.isForever then
+                if not P.NS.Client.isForever and C_LFGList.GetActivityIDForQuestID then
                     local activityID = Read(C_LFGList.GetActivityIDForQuestID, id)
                     entry.questGroupSearch = Finite(activityID) and activityID > 0 or nil
                     entry.findGroup = entry.questGroupSearch

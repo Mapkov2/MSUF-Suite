@@ -42,7 +42,12 @@ local function BuildRow(ui)
         HM.SkipHistoryCheckpoint(hit)
         HM.AllowCombatClick(hit)
         hit.part, hit.row = part, row
-        hit:SetScript("OnClick", function(button) if not P.Combat() then Click(ui, button) end end)
+        hit:SetScript("OnClick", function(button)
+            I.Pick(button, row.targets, function(picked) Click(ui, picked) end, function(target)
+                local meta = ui.geo.opts.meta[target.part.name]
+                return meta and I.PartLabel(ID, meta.part)
+            end, function(target) return target.part.name end, ui.geo.buttons[ui.geo.selected])
+        end)
         hit:SetScript("OnEnter", function(button) I.Outline(button, true, 1) end)
         hit:SetScript("OnLeave", function(button) I.Outline(button, Selected(ui, button), 1) end)
         hit:Hide()

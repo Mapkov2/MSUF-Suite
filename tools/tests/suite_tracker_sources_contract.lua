@@ -761,6 +761,29 @@ do
     Fire("QUEST_LOG_UPDATE")
     assert(tracker.count.text == "13/40")
     assert(objective.questProgress.text == "3/5", "progress changes did not repaint the counter")
+    suite.TrackerHeadingArt = catalogNS.TrackerHeadingArt
+    config.illustratedGroupHeadings, config.showQuestObjectiveIcons, config.groupUnderlines = true, true, true
+    -- This mock usually counts every byte of a texture escape as a separate character.
+    function objective.questProgress:GetStringWidth() return 12 + 4 * 7 end
+    tracker:Refresh()
+    local header = Row("section:questLog:Duskwood")
+    assert(header.headingIcon.texture == suite.TrackerHeadingArt.quests and header.headingBand.shown)
+    assert(header.headingIcon.point[4] + header.headingIcon.width < header.measureLeft)
+    assert(header.measureLeft + header.measureWidth < header.width + header.collapse.point[4] - header.collapse.width)
+    assert(objective.questProgress.text:find("INV_Sword_04:12:12|t 3/5", 1, true))
+    assert(prefix.questProgress.text:find("INV_Misc_Bag_08:12:12|t 1/2", 1, true))
+    assert(objective.measureLeft + objective.measureWidth + objective.questProgress:GetStringWidth() + 6 <= objective.width)
+    local nextGroup, height = Row("section:questLog:The Stockade"), config.height
+    local whole = tracker.headerHeight + nextGroup.layoutY + 5
+    config.height = whole + 9
+    tracker:Refresh()
+    assert(tracker.host:GetHeight() == whole and tracker.content:GetHeight() > nextGroup.layoutY,
+        "an illustrated heading was cut off or the remaining quests were lost")
+    config.height = whole + nextGroup.layoutHeight + 4
+    tracker:Refresh()
+    assert(tracker.host:GetHeight() == whole, "an expanded heading was stranded without its first entry")
+    config.height = height
+    config.illustratedGroupHeadings, config.showQuestObjectiveIcons, config.groupUnderlines = false, false, false
     config.questProgressColumn = false
     tracker:Refresh()
     assert(objective.text.text == "Skeletons slain: 3/5" and not objective.questProgress.shown)
@@ -1359,6 +1382,31 @@ do
     assert(Row("entry:quests:63") and not Row("entry:quests:65"), "All must retain its watched quests")
     Click(bar.zone)
     assert(objectives == before, "switching to Zone re-read quest objectives")
+    -- Local objectives can belong to a different log heading and primary map.
+    local oldPoints, oldAt = C_QuestLog.GetQuestsOnMap, C_Map.GetMapInfoAtPosition
+    local reads = 0
+    C_Map.GetMapInfoAtPosition = function(zoneID, x)
+        return { mapID = x > .8 and 20 or 11 }
+    end
+    C_QuestLog.GetQuestsOnMap = function(zoneID)
+        assert(zoneID == 10, "quest pins must use the player's own zone")
+        reads = reads + 1
+        return { { questID = 66, x = .4, y = .2 }, { questID = 63, x = .9, y = .3 },
+            { questID = secret, x = .4, y = .2 }, { questID = 63, x = secret, y = .3 } }
+    end
+    Fire("QUEST_LOG_UPDATE")
+    assert(Row("entry:quests:66") and not Row("entry:quests:63"), "secondary quest point missing or neighbour admitted")
+    assert(tracker.sources.quests.sectionByName.Winterspring.localZone, "log section with local points stayed remote")
+    for i = 1, 2 do
+        Click(bar.all)
+        assert(not Row("entry:quests:66") and Row("entry:quests:63"), "zone extras leaked into All")
+        Click(bar.zone)
+        assert(Row("entry:quests:66") and not Row("entry:quests:63"), "repeated Zone lost local objectives")
+    end
+    assert(reads == 1 and #watches == 4, "zone filter rescanned pins or changed watches")
+    C_QuestLog.GetQuestsOnMap, C_Map.GetMapInfoAtPosition = oldPoints, oldAt
+    Fire("QUEST_LOG_UPDATE")
+    assert(not Row("entry:quests:66"), "stale location survived removal of the local point")
     kills, log[6].frequency = 9, nil
     Fire("QUEST_LOG_UPDATE")
     assert(Entry("quests", 65).questIcon.atlas == "quest-ongoing", "Zone reused stale icon frequency")

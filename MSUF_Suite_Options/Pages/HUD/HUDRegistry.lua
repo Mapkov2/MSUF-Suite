@@ -59,7 +59,9 @@ local function AnnouncementsLegacy() return {
     ["type"] = "banner text",
 } end
 -- Announcements: hint codes.
-local function AnnouncementsHints() return {} end
+local function AnnouncementsHints() return {
+    gleam = { kind = "requires", text = "Turn on box art and fading, then choose Wayfarer." },
+} end
 local AnnouncementsGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "banner", title = "Banner" },
         { id = "types", title = "Announcement types" } }
 -- Quest Progress Notices: old section ids -> "part group".

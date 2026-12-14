@@ -78,6 +78,7 @@ local function Widget(parent, fontString)
         self.text, self.format, self.formatArgs = nil, format, { n = select("#", ...), ... }
     end
     function w:SetJustifyH() end
+    function w:SetJustifyV(value) self.justifyV = value end
     function w:SetWordWrap() end
     function w:SetFont(_, size) self.font = true; self.fontSize = size; return true end
     function w:GetStringHeight()
@@ -908,6 +909,25 @@ assert(math.abs(tracker.background.color[1] - 34 / 255) < .001
     and tracker.rows["entry:quests:42"].text.fontSize == 18,
     "tracker custom colors must reach its owned frame")
 local sectionRow, entryRow = tracker.rows["section:quests"], tracker.rows["entry:quests:42"]
+do
+    local defaults, ns = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "objectives", "HUD", suite.Client)
+    assert(defaults.illustratedGroupHeadings == false and not sectionRow.headingIcon)
+    suite.TrackerHeadingArt = ns.TrackerHeadingArt
+    local icon
+    for _, enabled in ipairs({ true, false, true, false }) do
+        tracker.config.illustratedGroupHeadings = enabled
+        tracker:Refresh()
+        assert(sectionRow.headingIcon and sectionRow.headingIcon:IsShown() == enabled
+            and sectionRow.headingBand:IsShown() == enabled and not entryRow.headingBand)
+        assert(not icon or icon == sectionRow.headingIcon, "repaint recreated group art")
+        icon = sectionRow.headingIcon
+        assert(sectionRow.measureLeft == (enabled and 32 or 12))
+        if enabled then
+            assert(icon.texture == ns.TrackerHeadingArt.quests and sectionRow.layoutHeight >= 26)
+        end
+    end
+    assert(questUpdates == 2, "heading decoration must not rescan the quest log")
+end
 for _, underlines in ipairs({ true, false, true, false }) do
     tracker.config.groupUnderlines = underlines
     tracker:Refresh()
@@ -2116,8 +2136,61 @@ do
             bestPhases = { BigWigs = { stage = 1, step = 1, remaining = 16, boss = "Zul'jan" } },
         },
     } }
-    tracker.config.showRaid = true
+    tracker.config.showRaid, tracker.config.showHeader = true, false
     tracker.config.pauseInRaidCombat = true
+    local oldHeight = tracker.config.height
+    tracker.config.height = 220
+    tracker.config.nativeOutsideRaids = true
+    insideRaid, instanceKind = false, "none"
+    tracker:Refresh()
+    assert(not tracker.host.shown and not tracker.context.events.QUEST_LOG_UPDATE
+        and not tracker.context.hidden[ObjectiveTrackerFrame] and ObjectiveTrackerFrame.Header:GetScale() == 1,
+        "the Blizzard preset should return the native tracker outside raids")
+    S.editMode = true
+    tracker:Refresh()
+    assert(NativeTrackerSuppressed() and tracker.host.shown, "the native preset lost its Edit Mode handle")
+    S.editMode = false
+    tracker:Refresh()
+    assert(not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame])
+    insideRaid, instanceKind, combatLocked = true, "raid", true
+    tracker.context.events.PLAYER_ENTERING_WORLD(tracker, "PLAYER_ENTERING_WORLD")
+    assert(tracker.raidActive and not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame],
+        "raid entry during lockdown drew both trackers")
+    combatLocked = false
+    tracker.context.events.PLAYER_REGEN_ENABLED(tracker, "PLAYER_REGEN_ENABLED")
+    assert(tracker.host.shown, "raid tracker stayed hidden after combat")
+    if flavor == "Forever" then
+        InputUtil = { IsGamepadUIEnabled = function() return true end }
+        ObjectiveTrackerFrame:FocusGamepad()
+        assert(not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame])
+        ObjectiveTrackerFrame:UnfocusGamepad()
+        assert(tracker.host.shown)
+        InputUtil = nil
+    end
+    assert(NativeTrackerSuppressed() and tracker.title.shown and tracker.count.shown and tracker.headerHeight >= 40,
+        "a hidden quest title must not hide the raid name and difficulty")
+    assert(tracker.headerHeight + tracker.raid.height + 5 <= tracker.config.height,
+        "a short preset tracker cut off the fastest kill")
+    assert(-tracker.raid.fastest.point[3] + tracker.raid.fastest.fontSize <= tracker.raid.height)
+    assert(tracker.raid.current.point[3] - tracker.raid.best.point[3] >= 2 * tracker.raid.current.fontSize + 6)
+    for _, pair in ipairs({ { "current", "best" }, { "best", "fastest" } }) do
+        local row, below = tracker.raid[pair[1]], tracker.raid[pair[2]]
+        assert(row.justifyV == "TOP" and row.height >= 2 * row.fontSize and row.point[3] - row.height > below.point[3],
+            "long encounter results can run into the next row")
+    end
+    insideRaid, instanceKind = true, "party"
+    tracker.context.events.ZONE_CHANGED_NEW_AREA(tracker, "ZONE_CHANGED_NEW_AREA")
+    assert(not tracker.raidActive and not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame],
+        "leaving a raid kept the encounter tracker active in a dungeon")
+    tracker.config.nativeOutsideRaids = false
+    tracker.config.height = oldHeight
+    tracker:Refresh()
+    assert(NativeTrackerSuppressed() and not tracker.title.shown and tracker.headerHeight == 8,
+        "the regular tracker did not restore its compact heading")
+    insideRaid, instanceKind = true, "raid"
+    tracker.context.events.ZONE_CHANGED_NEW_AREA(tracker, "ZONE_CHANGED_NEW_AREA")
+    assert(tracker.title.shown and tracker.count.shown and tracker.headerHeight >= 40)
+    assert(tracker.raid.height == 230 and tracker.raid.fastest.point[3] == -205)
     tracker:Refresh()
     assert(tracker.raidActive and tracker.title.text == "RAID"
         and tracker.raid.name.text == "Waiting for raid encounter",
@@ -2163,7 +2236,7 @@ do
     clock = 200
     tracker.context.events.ENCOUNTER_START(tracker, "ENCOUNTER_START", 800, "Twin Guardians", 16, 20)
     assert(tracker.raid.pull and tracker.raid.name.text == "Twin Guardians"
-        and tracker.count.text == "Mythic"
+        and tracker.count.shown and tracker.count.text == "Mythic"
         and tracker.raid.current.text:find("First Guardian 70.0%%", 1, false)
         and tracker.context.events.UNIT_HEALTH and raidTicker and dbmStage and bigWigsStage,
         "raid pull must show its boss and subscribe to live health only while active")
@@ -2465,6 +2538,9 @@ do
     assert(not tracker.raidActive and not tracker.raid.frame.shown
         and tracker.rows["entry:quests:43"].shown and dbmUnbound.DBM_SetStage and dbmUnbound.DBM_Pull and unboundBigWigs,
         "disabling raid view must restore objectives without losing records")
+    assert(not tracker.title.shown and not tracker.count.shown and tracker.headerHeight == 8)
+    tracker.config.showHeader = true
+    tracker:Refresh()
 end
 -- Community Engagement (95413) completes from the tracker without an NPC.
 -- Keep reward selection in Blizzard's dialog; only completed auto quests use

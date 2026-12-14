@@ -114,6 +114,10 @@ local function BuildHandles(ui)
         paint = function() ui:Paint() end })
     ui.host = P.Suite.PreviewKit.NewHost(nil, { frame = ui.stage, paint = function() ui:Paint() end })
     ui.handles = P.PreviewInteraction.Handles(ui.host, { owner = ui.stage,
+        overlap = {
+            label = function(button) return P.PreviewInteraction.PartLabel(ui.id, button.key) end,
+            groupKey = function(button) return button.key end,
+        },
         mark = function(button, selected) P.PreviewInteraction.Outline(button, selected) end,
         select = function(button) ui.geometry:Select(button and button.key, true) end,
         click = function(button, _, moved) if not moved then Choose(ui, button) end end,
@@ -170,7 +174,7 @@ function Feature.Build(ctx, holder, id, width, selectPart, onHeight)
     BuildFields(ui)
     local samples = scene.samples and { items = scene.samples, get = function() return ui.sample end,
         set = function(key) ui.sample = key or scene.initial ui:Paint() end }
-    ui.toolbar = P.PreviewToolbar.New(holder, { sample = samples })
+    ui.toolbar = P.PreviewToolbar.New(holder, { sample = samples, actions = P.HUDIndicatorPreview.ActivityActions(ui) })
     ui.toolbar:SetPoint("TOPLEFT", holder, "TOPLEFT", INSET, -INSET)
     if scene.build then scene.build(ui) end
     ui.stage:SetScript("OnShow", function()
@@ -185,6 +189,7 @@ function Feature.Build(ctx, holder, id, width, selectPart, onHeight)
         ui:Paint()
     end)
     ui.stage:SetScript("OnHide", function()
+        P.HUDIndicatorPreview.StopActivity(ui)
         ui.stage:UnregisterAllEvents()
         ui.host:Deactivate()
         ui.geometry.grips:Hide()

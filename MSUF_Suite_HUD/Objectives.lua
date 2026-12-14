@@ -69,6 +69,7 @@ end
 local function StopRaid(self)
     if not self.raidActive then return false end
     Raid.Stop(self)
+    self.retheme = true
     self.previousFlat = nil
     MarkAllDirty(self)
     SyncWorkEvents(self)
@@ -90,6 +91,7 @@ local function ShowRaid(self)
     end
     CancelPending(self)
     self.timedRows, self.previousFlat = nil, nil
+    self.retheme = true
     Raid.Show(self)
     SyncWorkEvents(self)
     self.scroll:SetVerticalScroll(0)
@@ -345,14 +347,20 @@ end
 -- FrameControlsManager.lua, never calls it), so the reveal also ends when
 -- the Gamepad UI is off: on INPUT_DEVICE_INTERFACE_TRANSITION and at every
 -- suppression.
-local function NativeFocused(native)
-    if not M.active or M.nativeRevealed then return end
-    M.nativeRevealed = true
+local function RestoreNative(native)
+    M.nativeSuppressed = nil
     local context = M.context
     context:HideControl(native, false)
     for _, child in ipairs({ native:GetChildren() }) do
         if Public(child) then context:RestoreProperty(child, "SetScale") end
     end
+end
+
+local function NativeFocused(native)
+    if not M.active or M.nativeRevealed or M.usingNative then return end
+    M.nativeRevealed = true
+    if M.raidActive then M.host:Hide() end
+    RestoreNative(native)
 end
 
 local function NativeUnfocused()
@@ -392,9 +400,16 @@ function M:SuppressNative()
     -- Blizzard_ObjectiveTracker loads at startup on every supported client.
     local native = ObjectiveTrackerFrame
     if NS.Safety.IsForbidden(native) then return end
+    if self.usingNative then
+        if self.nativeSuppressed then RestoreNative(native) end
+        return
+    end
     HookNative(self, native)
+    local resumeRaid = self.raidActive and not self.nativeSuppressed
+    self.nativeSuppressed = true
     self.context:HideControl(native, true)
     SuppressNativeChildren(self.context, native:GetChildren())
+    if resumeRaid then self.host:Show() end
 end
 
 local function LoadCollapseState(self)
@@ -530,8 +545,20 @@ SyncWorkEvents = function(self)
     SetSingleEvent(self, "roster", "GROUP_ROSTER_UPDATE", working, M.SuppressNative)
 end
 
+-- Keep the original tracker and suspend the Suite list outside the raid.
+-- Edit Mode still needs a movable preview. Control writes use the same
+-- lockdown guard and post-combat retry as the normal tracker.
+local function UseNative(self)
+    return self.config.nativeOutsideRaids == true and not S.editMode and not (Raid and Raid.Detect(self))
+end
+
 UpdateRaidCombatPause = function(self, event)
-    local wanted = RaidCombatPauseWanted(self, event)
+    local native = UseNative(self)
+    if native ~= self.usingNative then
+        self.usingNative = native
+        self:SuppressNative()
+    end
+    local wanted = native or RaidCombatPauseWanted(self, event)
     if wanted == self.pausedForRaidCombat then return wanted end
     self.pausedForRaidCombat = wanted
     SyncWorkEvents(self)
@@ -611,6 +638,7 @@ function M:Enable()
     self.retheme = true
     LoadCollapseState(self)
     O.LoadQuestFocus(self)
+    self.usingNative = UseNative(self)
     self.pausedForRaidCombat, self.eventState = false, {}
     self.context:Event("PLAYER_ENTERING_WORLD", Event, IN_COMBAT)
     self.context:Event("ZONE_CHANGED_NEW_AREA", Event, IN_COMBAT)
@@ -689,6 +717,7 @@ function M:Disable()
     if Raid then Raid.Stop(self) end
     CancelPending(self)
     self.pausedForRaidCombat, self.nativeRevealed = false, nil
+    self.usingNative, self.nativeSuppressed = nil, nil
     if self.host then self.host:Hide() end
     for i = 1, #SOURCES do
         local list = self.sources[SOURCES[i]]

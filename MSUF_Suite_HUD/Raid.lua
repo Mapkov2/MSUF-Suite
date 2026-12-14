@@ -41,11 +41,15 @@ local function SetText(widget, value)
     end
 end
 
+local function Position(line, y)
+    line:SetPoint("TOPLEFT", 4, -y)
+    line:SetPoint("TOPRIGHT", -4, -y)
+end
+
 local function Line(parent, size, y)
     local line = S.CreateFontString(parent, nil, "OVERLAY")
     S.SetStyledFont(line, S.GlobalFontPath(), size, NS.HUDTextArgs())
-    line:SetPoint("TOPLEFT", 4, y)
-    line:SetPoint("TOPRIGHT", -4, y)
+    Position(line, y)
     line:SetJustifyH("LEFT")
     line:SetWordWrap(false)
     return line
@@ -119,14 +123,16 @@ local function Create(owner)
     panel:SetPoint("TOPRIGHT", owner.content, "TOPRIGHT", 0, 0)
     panel:SetHeight(230)
     local view = { frame = panel, height = 230, live = {}, liveDirty = {}, secretSlots = {} }
-    view.name = Line(panel, 16, -5)
-    view.elapsed = Line(panel, 23, -34)
-    view.phase = Line(panel, 13, -72)
-    view.current = Line(panel, 13, -100)
-    view.best = Line(panel, 13, -148)
-    view.fastest = Line(panel, 13, -205)
+    view.name = Line(panel, 16, 5)
+    view.elapsed = Line(panel, 23, 34)
+    view.phase = Line(panel, 13, 72)
+    view.current = Line(panel, 13, 100)
+    view.best = Line(panel, 13, 148)
+    view.fastest = Line(panel, 13, 205)
     view.current:SetWordWrap(true)
     view.best:SetWordWrap(true)
+    view.current:SetJustifyV("TOP")
+    view.best:SetJustifyV("TOP")
     -- Health storms share one deferred redraw (a job of the owner's context).
     view.liveJob = owner.context:Coalesce(LIVE_PAINT_DELAY, PaintLive)
     panel:Hide()
@@ -183,6 +189,30 @@ local function Paint(owner)
     SetText(view.fastest, L.fastest:format(Clock(record and record.fastest)))
 end
 
+-- A fitted tracker can be just 220 units tall including the heading.
+-- Reserve two lines per result without measuring live boss health text.
+local function FitRecords(view, c, header)
+    local room = (c.height or 570) - (header or 40) - 5
+    local size, compact = c.objectiveSize or 13, room < 230
+    local elapsed = math.max(compact and 0 or 34, (c.entrySize or 15) + 12)
+    local phase = math.max(compact and 0 or 72, elapsed + math.max(23, (c.titleSize or 18) + 5) + 7)
+    local current = math.max(compact and 0 or 100, phase + size + 7)
+    local gap = size * 2 + 8
+    local footer = math.max(compact and 0 or 25, size + 8)
+    local height = math.max(math.min(230, room), current + 2 * gap + footer)
+    local fastest = height - footer
+    local best = compact and math.floor((current + fastest) / 2) or math.max(148, current + gap)
+    Position(view.elapsed, elapsed)
+    Position(view.phase, phase)
+    Position(view.current, current)
+    Position(view.best, best)
+    Position(view.fastest, fastest)
+    view.current:SetHeight(best - current - 3)
+    view.best:SetHeight(fastest - best - 3)
+    view.height = height
+    view.frame:SetHeight(height)
+end
+
 function H.Theme(owner)
     local view = owner.raid
     if not view then return end
@@ -198,6 +228,7 @@ function H.Theme(owner)
     view.current:SetTextColor(unpack(muted))
     view.phase:SetTextColor(unpack(muted))
     view.fastest:SetTextColor(unpack(muted))
+    FitRecords(view, c, owner.headerHeight)
 end
 
 function H.Detect(owner)

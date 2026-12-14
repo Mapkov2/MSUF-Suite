@@ -171,7 +171,7 @@ NS.AddQoLVisualStyle("combatStatsHUD", "secondary_stats", "Secondary stats")
 local statsLook = NS.SuiteCatalog.combatStatsHUD.look
 statsLook.presets = {}
 for index, palette in pairs(NS.QoLVisualStyles) do
-    if index ~= 5 then
+    if index < 5 then
         statsLook.presets[index] = { backgroundColor = palette.background, accentColor = palette.accent }
     end
 end

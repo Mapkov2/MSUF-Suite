@@ -133,7 +133,10 @@ local function BindTargets(ui, host)
         if view.questXPStrip then geo:Bind("questXPStrip", view.questXPStrip, 8) end
         BindPieces(geo, "segments", view.segments, 7)
         BindPieces(geo, "edges", view.edges, 7)
-        if ui.xpEditor then P.XPBarPreviewEditor.Bind(ui, view) end
+        if ui.xpEditor then
+            P.XPBarPreviewEditor.Bind(ui, view)
+            for _, handle in ipairs(ui.xpEditor.kit.list) do geo:Adopt(handle.spec.id, handle) end
+        end
         return
     end
     local view = ui.stage.suiteFlightPreview
@@ -188,6 +191,43 @@ local function Paint(ui)
 end
 
 ------------------------------------------------------------------ toolbar
+-- The same one-shot preview for the XP bar and the filtered loot sample.
+-- Only animate the painter's sample, never the canvas, handles or live module.
+function Indicator.StopActivity(ui)
+    if ui.activityTimer then
+        ui.activityTimer:Cancel()
+        ui.activityTimer = nil
+    end
+    if ui.activitySample then
+        P.Suite.HUDVisibility.Fade(ui.activitySample, 1)
+        ui.activitySample = nil
+    end
+end
+
+local function PlayActivity(ui)
+    Indicator.StopActivity(ui)
+    if ui.selectPart then ui.selectPart("animation") end
+    local host = ui.id == "xpBar" and ui.host or ui.display
+    if not host or not host:IsVisible() or P.Suite.HostBridge.MenuReducedMotion() then return end
+    local c, fade = S.Config(ui.id), P.Suite.HUDVisibility.Fade
+    local enter, leave = c.fadeIn, c.fadeOut
+    ui.activitySample = host
+    fade(host, 0)
+    fade(host, 1, enter)
+    ui.activityTimer = P.MenuTimer.NewTimer(c.displaySeconds, function()
+        fade(host, 0, leave)
+        ui.activityTimer = P.MenuTimer.NewTimer(leave + .2, function()
+            ui.activityTimer = nil
+            fade(host, 1, .2)
+        end)
+    end)
+end
+
+function Indicator.ActivityActions(ui)
+    if ui.id ~= "xpBar" and ui.id ~= "lootToastFilter" then return end
+    return { { id = "animation", label = "Play animation", run = function() PlayActivity(ui) end } }
+end
+
 local function SampleText(spec, value) return spec[4]:format(value) end
 
 local function SampleMenu(ui, menu)
@@ -254,6 +294,7 @@ local function Events(ui)
         ui.Paint()
     end)
     stage:SetScript("OnHide", function()
+        Indicator.StopActivity(ui)
         stage:UnregisterAllEvents()
         ui.geo.grips:Hide()
     end)
@@ -337,8 +378,10 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
     ui.base = {}
     for key, value in pairs(START[id]) do ui.sample[key], ui.base[key] = value, value end
     ui.Paint = function() Paint(ui) end
-    ui.toolbar = P.PreviewToolbar.New(parent, { sample = { tip = "The example values the preview shows. Nothing is saved.",
-        menu = function(menu) SampleMenu(ui, menu) end } })
+    ui.toolbar = P.PreviewToolbar.New(parent, {
+        actions = Indicator.ActivityActions(ui),
+        sample = { tip = "The example values the preview shows. Nothing is saved.",
+            menu = function(menu) SampleMenu(ui, menu) end } })
     ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", TOOL, -TOOL)
     ui.toolbar:Refresh()
     ui.toolbar:Layout(room + 2 * (SIDE - TOOL))
@@ -357,6 +400,10 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
     Events(ui)
     if id == "xpBar" then
         ui.picked = function(handle) TextPicked(ui, handle) end
+        geo.opts.pickText = function(handle)
+            ui.xpEditor.kit:Select(handle)
+            ui.selectPart(handle.spec.id)
+        end
         P.XPBarPreviewEditor.Build(ui, parent, 0, room, { hud = true })
     end
     P.M.TrackRefresh(ctx, ui.Paint)

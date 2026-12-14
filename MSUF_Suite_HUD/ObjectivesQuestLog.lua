@@ -108,6 +108,32 @@ function O.HasZoneCandidates(list)
     return ids and #ids > 0
 end
 
+-- One set per quest snapshot. A quest's primary map and log heading can
+-- both be elsewhere while the player has an objective on this map.
+local function IndexZonePoints(list, zone)
+    if not zone or list.pointZone == zone then return end
+    list.pointZone = zone
+    local ids = list.zonePoints
+    if ids then for id in pairs(ids) do ids[id] = nil end end
+    if not C_QuestLog.GetQuestsOnMap then return end
+    local inside = IsInInstance()
+    if not Public(inside) or inside ~= false then return end
+    local points = Read(C_QuestLog.GetQuestsOnMap, zone)
+    if not ReadableTable(points) then return end
+    ids = ids or {}
+    list.zonePoints = ids
+    for i = 1, #points do
+        local point = points[i]
+        if ReadableTable(point) and Finite(point.questID) and Finite(point.x) and Finite(point.y) then
+            -- Adjacent zones can have pins drawn on the edge of this map.
+            local area = C_Map.GetMapInfoAtPosition and Read(C_Map.GetMapInfoAtPosition, zone, point.x, point.y)
+            if not C_Map.GetMapInfoAtPosition or (ReadableTable(area) and Finite(area.mapID) and O.QuestZoneMap(area.mapID) == zone) then
+                ids[point.questID] = true
+            end
+        end
+    end
+end
+
 -- A first click on Zone extends the existing snapshot. Do not query
 -- objectives again for watches, pins, or quests outside the current zone.
 function O.AppendZoneQuests(self, seen, add, zoneGroup)
@@ -116,6 +142,7 @@ function O.AppendZoneQuests(self, seen, add, zoneGroup)
     local zone = O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player"))
     if not zone then return end
     list.scannedZone = zone
+    IndexZonePoints(list, zone)
     local ids = ZoneLogIDs(list)
     if not ids or #ids == 0 then return end
     local name = O.QuestZoneTitle(zone)
@@ -127,7 +154,7 @@ function O.AppendZoneQuests(self, seen, add, zoneGroup)
         local id = ids[i]
         if not seen[id] then
             seen[id] = true
-            if (name and O.QuestLogHeader(list, id) == name) or zoneGroup(id, zone) == "localQuests" then
+            if (name and O.QuestLogHeader(list, id) == name) or zoneGroup(id, zone, list) == "localQuests" then
                 add(list, c, id, false, true)
             end
         end
@@ -145,7 +172,8 @@ end
 -- Snapshots keep the quest log's actual headers. A collapsed section can omit
 -- its quests, so those entries can fall back to the quest's own map.
 function O.ReadQuestLog(list, c)
-    list.scannedZone, list.hasZoneExtras = nil, nil
+    list.scannedZone, list.hasZoneExtras, list.pointZone = nil, nil, nil
+    IndexZonePoints(list, list.zone)
     list.logUsage, list.namedSections, list.sectionByName, list.logIndexed = nil, nil, nil, nil
     local headers = list.questHeaders
     if headers then for id in pairs(headers) do headers[id] = nil end end
@@ -164,6 +192,7 @@ function O.ReadQuestLog(list, c)
     if not c.groupQuestsByHeader then return end
     list.localZone = c.questCurrentZoneFirst and O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) or nil
     list.localZoneName = O.QuestZoneTitle(list.localZone)
+    IndexZonePoints(list, list.localZone)
     list.namedSections, list.sectionByName = {}, {}
     IndexLog(list, count)
 end
@@ -193,6 +222,7 @@ local function AddToSection(list, entry, level)
     if Finite(level) and level > 0 and level < section.level then section.level = level end
     if list.localZone and not section.localZone then
         section.localZone = header == list.localZoneName
+            or (list.zonePoints and list.zonePoints[entry.id] == true)
             or O.QuestZoneMap(Read(GetQuestUiMapID, entry.id, true)) == list.localZone
     end
     entry.questHeader = header
@@ -217,7 +247,7 @@ function O.QuestGroupsChanged(self, PlayerZone, ZoneGroup)
         local group = entry.group
         if group ~= "focused" and not (self.config.groupReadyQuests and group == "complete") then
             local collected = (group == "localQuests" or group == "otherQuests") and group or nil
-            if ZoneGroup(entry.id, zone) ~= collected then return true end
+            if ZoneGroup(entry.id, zone, list) ~= collected then return true end
         end
     end
     return false

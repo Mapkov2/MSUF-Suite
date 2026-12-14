@@ -57,6 +57,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     section.text = zone and zone.title or groups[group][1]
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
+    if c.illustratedGroupHeadings then section.height = math.max(26, section.height) end
     if section.collapsed and not focusPinned then
         if c.collapsedProgress and O.GroupProgress then O.GroupProgress(section, items) end
         return index

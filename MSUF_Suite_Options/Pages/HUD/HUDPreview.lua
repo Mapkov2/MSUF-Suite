@@ -416,10 +416,16 @@ BannerEditor = function(ui)
     ui.bannerArt, ui.bannerTargets, ui.texts, ui.artwork, ui.marks = Art.Create(ui.canvas), {}, {}, {}, {}
     ui.handles = P.PreviewInteraction.Handles(ui.kit, {
         owner = ui.host, threshold = 2,
+        overlap = {
+            label = function(region)
+                return P.PreviewInteraction.PartLabel(ui.id, region.textKey) or region.target.label
+            end,
+            groupKey = function(region) return region.textKey or region.target end,
+        },
         tip = function(region, entering) MarkBanner(ui, entering and region.target or nil) end,
         select = function(region) if region then PickBanner(ui, region, true) end end,
         click = function(region, _, moved) if not moved then PickBanner(ui, region) end end,
-        drag = function(region, phase) if phase == "done" then PickBanner(ui, region) end end,
+        drag = function(region, phase, moved) if phase == "done" and moved then PickBanner(ui, region) end end,
         escape = function() ui.handles:Release() end,
     })
     TextHandle(ui, "title")
