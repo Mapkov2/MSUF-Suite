@@ -116,7 +116,7 @@ EXTRA = {
     "suite_nameplate_bars_hook_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The shared editor shell (Menu/EditorShell.lua), once per module page that uses it; a module
     # whose page is not ported yet runs on the contract's fixture registry (the generic page).
-    "suite_editor_shell_contract.lua": [[flavor, str(MSUF_70), module] for flavor in FLAVORS
+    "suite_editor_shell_contract.lua": [[flavor, str(host), module] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)
                                         for module in EDITOR_MODULES + HUD_EDITOR_MODULES[flavor]],
     "suite_hud_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_hud_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -124,7 +124,7 @@ EXTRA = {
     "suite_skin_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_tooltips_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_tooltips_registry_contract.lua": [[flavor] for flavor in FLAVORS],
-    "suite_minimap_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_minimap_basics_view_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_minimap_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_nameplates_lazy_tabs_contract.lua": [
         [flavor, str(MSUF_70)] + (["fallback"] if fallback else [])

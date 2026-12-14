@@ -21335,6 +21335,30 @@
       "evidence": "UX11-STRUCT parts-list titles; MSUF_Suite_Options/Pages/ActionBars/ActionBarsRegistry.lua, ExperienceBar/XPBarRegistry.lua and the 10 MSUF_Suite/Locales files",
       "reason": "UX11 one word per kind (owner order): the list group 'Texts' is titled 'Text' now; translations removed.",
       "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Jundies",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua preserves look 1 as Candies. MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistryData.lua keeps Jundies and Jundis searchable. See tools/tests/suite_nameplates_profiles_ui_contract.lua.",
+      "reason": "The requested Candies rename replaces only the displayed name. Existing nameplate profiles keep their saved choice.",
+      "date": "2026-12-13"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"forever:nameplates.friendlyNPCs\",\"number\",1]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and tools/tests/suite_nameplates_cvars_contract.lua preserve all five friendly NPC choices.",
+      "reason": "The requested Name only default changes friendly NPCs from Keep Blizzard setting (1) to Name only (5). Explicit saved choices remain available.",
+      "date": "2026-12-14"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"retail:nameplates.friendlyNPCs\",\"number\",1]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and tools/tests/suite_nameplates_cvars_contract.lua preserve all five friendly NPC choices.",
+      "reason": "The requested Name only default changes friendly NPCs from Keep Blizzard setting (1) to Name only (5). Explicit saved choices remain available.",
+      "date": "2026-12-14"
     }
   ]
 }

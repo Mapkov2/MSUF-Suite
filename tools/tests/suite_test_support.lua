@@ -896,4 +896,25 @@ function Support.ChatStateMock(maxWindows)
     return mock
 end
 
+-- Advance the native opacity group explicitly while the clock drives deadlines.
+function Support.AlphaGroup()
+    local group = { plays = 0 }
+    function group:CreateAnimation(kind)
+        assert(kind == "Alpha")
+        local opacity = {}
+        function opacity:SetFromAlpha(value) self.from = value end
+        function opacity:SetToAlpha(value) self.to = value end
+        function opacity:SetSmoothing(value) assert(value == "IN_OUT") end
+        function opacity:SetDuration(value) assert(value > 0) self.duration = value end
+        function opacity:GetSmoothProgress() return .5 end
+        return opacity
+    end
+    function group:SetScript(key, callback) assert(key == "OnFinished") self.finish = callback end
+    function group:Play() self.plays = self.plays + 1 self.playing = true end
+    function group:IsPlaying() return self.playing end
+    function group:Stop() self.playing = false end
+    function group:Finish() assert(self.playing) self:Stop() self:finish() end
+    return group
+end
+
 return Support
