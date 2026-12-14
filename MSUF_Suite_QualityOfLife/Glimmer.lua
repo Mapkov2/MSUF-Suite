@@ -19,15 +19,19 @@ local function CursorKinds(self)
         for _, prefix in ipairs({ "", "Unable" }) do
             local stem = prefix .. name
             self.cursors[stem:lower()] = kind
-            local path = "Interface\\Cursor\\" .. stem
-            local id = GetFileIDFromPath(path)
-            if not S.Finite(id) or id <= 0 then id = GetFileIDFromPath(path .. ".blp") end
-            if S.Finite(id) and id > 0 then self.cursors[id] = kind end
+            -- String cursors can still be classified without a file-ID lookup.
+            if GetFileIDFromPath then
+                local path = "Interface\\Cursor\\" .. stem
+                local id = GetFileIDFromPath(path)
+                if not S.Finite(id) or id <= 0 then id = GetFileIDFromPath(path .. ".blp") end
+                if S.Finite(id) and id > 0 then self.cursors[id] = kind end
+            end
         end
     end
 end
 
 local function CursorCategory(self)
+    if not SetUnitCursorTexture then return nil end
     local hasCursor = SetUnitCursorTexture(self.probe, UNIT, nil, true)
     if not S.Public(hasCursor) then return nil, true end
     if not hasCursor then return nil end

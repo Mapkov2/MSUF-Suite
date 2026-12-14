@@ -103,6 +103,12 @@ def main():
         ("BlizzardFactory.lua", "BlizzardModuleCompact"),
         ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
         ("WayfarerFactory.lua", "WayfarerModuleCompact"),
+        ("NexusFactory.lua", "NexusModuleCompact"),
+        ("CenteredFactory.lua", "CenteredModuleCompact"),
+        ("DeckFactory.lua", "DeckModuleCompact"),
+        ("GlowFactory.lua", "GlowModuleCompact"),
+        ("CinematicFactory.lua", "CinematicModuleCompact"),
+        ("YuluFactory.lua", "YuluModuleCompact"),
         ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
         ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
     ):

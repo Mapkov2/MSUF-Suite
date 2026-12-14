@@ -44,7 +44,7 @@ function Visuals.Create(parent)
     if not parent then frame:SetFrameStrata("BACKGROUND") end
     frame:Hide()
     frame.glow = S.CreateTexture(frame, nil, "OVERLAY")
-    local halo = GetFileIDFromPath(HALO)
+    local halo = GetFileIDFromPath and GetFileIDFromPath(HALO)
     frame.glow:SetTexture(S.Finite(halo) and halo > 0 and halo or STAR)
     frame.glow:SetBlendMode("ADD")
     frame.glow:SetPoint("CENTER", frame, "CENTER")
