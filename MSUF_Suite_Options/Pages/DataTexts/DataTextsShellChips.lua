@@ -41,10 +41,16 @@ end
 
 local function BarActions(bar)
     local prefix = "bar" .. bar
+    -- Match the search row even if the inspector was last open on a different bar.
+    local function BarAction(id, click, enabled, meta)
+        local action = Action(id, click, enabled, meta)
+        action.sectionId = "suite_dataTexts_" .. prefix
+        return action
+    end
     return {
-        Action("rename", function() P.DataTextPage.OpenBarRename(bar) end, Ready, prefix .. ".rename"),
-        Action("preset", function() P.DataTextPage.OpenGallery(bar) end, Ready, prefix .. ".manage"),
-        Action("duplicate", function()
+        BarAction("rename", function() P.DataTextPage.OpenBarRename(bar) end, Ready, prefix .. ".rename"),
+        BarAction("preset", function() P.DataTextPage.OpenGallery(bar) end, Ready, prefix .. ".manage"),
+        BarAction("duplicate", function()
             local target = P.Suite.DataTextNextBarID(Config())
             if target then P.DataTextPage.ChangeBars(P.Suite.DataTextDuplicateBarValues(Config(), bar, target), target) end
         end, function()

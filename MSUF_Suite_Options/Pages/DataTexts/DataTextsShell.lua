@@ -331,7 +331,6 @@ function Shell.AddData(anchor)
     if slot then P.DataTextsSourcePicker.Open(anchor, bar, slot, function() Shell.SelectPlace(slot) end) end
 end
 
-local addLabel = "+ " .. Tr("Add data")
 Adapter.groupButtons = { places = {
     label = "Add data", style = P.T.SkinSuccessButton, always = true,
     open = function(_, button) Shell.AddData(button) end,
@@ -340,14 +339,97 @@ Adapter.groupButtons = { places = {
         if not bar then return false end
         local slot = Registry.FirstFreePlace(bar)
         button:SetEnabled(slot ~= nil and not P.Combat())
-        P.SetButtonText(button, slot and addLabel or Tr("This bar is full."))
+        P.SetButtonText(button, slot and Registry.PlaceLabel(slot, bar) or Tr("This bar is full."))
         return true
     end,
 } }
 
+-- Reserve two lines below the zoom tools. The drawn bar is only an example
+-- on All bars. The scope change goes through the same path as a tab click.
+local SCOPE_HEIGHT = 44
+local function ScopeHeader(view)
+    local T = P.T
+    local info = CreateFrame("Frame", nil, view.host)
+    info:SetPoint("BOTTOMLEFT", view.viewport, "TOPLEFT", 0, 3)
+    info:SetPoint("BOTTOMRIGHT", view.viewport, "TOPRIGHT", 0, 3)
+    info:SetHeight(SCOPE_HEIGHT - 4)
+    local jump = T.Button(info, "All bars", 96, 26)
+    jump:SetPoint("RIGHT")
+    HM.SkipHistoryCheckpoint(jump)
+    jump:SetScript("OnClick", function()
+        if view.disposed or not info:IsVisible() or P.Combat() or not Shell.ui or Shell.ui.preview ~= view then return end
+        local target = info.target
+        if not target or not ValidScope(target) then return end
+        if target ~= "allBars" and (Registry.Bar() or Registry.BarOf(target) ~= PreviewBar()) then return end
+        Mod().adapter.SetScope(target)
+    end)
+    local function Line(y, color)
+        local text = T.Font(info, "GameFontHighlightSmall", "", color)
+        text:SetPoint("LEFT", info, "LEFT", 1, y)
+        text:SetPoint("RIGHT", jump, "LEFT", -6, y)
+        text:SetJustifyH("LEFT")
+        text:SetWordWrap(false)
+        return text
+    end
+    info.title, info.detail, info.jump = Line(9, T.colors.text), Line(-9, T.colors.muted), jump
+    info:EnableMouse(true)
+    local function Title() return info.heading end
+    local function Body() return info.names end
+    local function HideTooltip(owner)
+        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    end
+    info:SetScript("OnHide", HideTooltip)
+    jump:HookScript("OnHide", HideTooltip)
+    M.AddTooltip(info, Title, Body)
+    M.AddTooltip(jump, function() return info.destination end, Body, { hook = true })
+    view.scopeInfo = info
+    return info
+end
+
+local function BarNames(bars)
+    if #bars == 0 then return Tr("None") end
+    return table.concat(bars, ", ")
+end
+
+local function PaintScope(view, sample)
+    local info = view.scopeInfo or ScopeHeader(view)
+    local bar = Registry.Bar()
+    local part = view.options.selectedPart()
+    local name = sample and Page.BarName(sample) or Tr("None")
+    local preview = Tr("Preview") .. " - " .. name
+    local target = sample and "bar" .. sample
+    local heading, detail, names
+    if bar then
+        heading = Tr("Applies to: %s"):format(name)
+        detail = Registry.OwnStyle(bar) and Tr("Own style") or Tr("Uses the shared style")
+        names, target = detail, "allBars"
+    elseif part == "dataOptions" or part == "minimized" then
+        heading = Tr("Global") .. " - " .. Tr(part == "dataOptions" and "Data options" or "Minimized windows")
+        detail, names = preview, preview
+    else
+        local shared, own = {}, {}
+        for _, id in ipairs(Registry.Bars()) do
+            local list = Registry.OwnStyle(id) and own or shared
+            list[#list + 1] = Page.BarName(id)
+        end
+        heading = Tr("Shared style (%d/%d bars)"):format(#shared, #shared + #own)
+        detail = preview
+        names = preview .. "\n" .. Tr("Applies to: %s"):format(BarNames(shared))
+        if #own > 0 then names = names .. "\n" .. Tr("Own style") .. " - " .. BarNames(own) end
+    end
+    info.target, info.heading, info.names = target, heading, names
+    info.destination = bar and Tr("All bars") or Tr("Edit") .. " - " .. name
+    P.SetTranslatedText(info.title, heading)
+    P.SetTranslatedText(info.detail, detail)
+    P.SetButtonText(info.jump, bar and Tr("All bars") or Tr("Edit"))
+    info.jump:SetShown(target ~= nil)
+    info.jump:SetEnabled(target ~= nil and not P.Combat())
+end
+
 local function Preview(ctx, ui, parent)
     if #Registry.Bars() == 0 then return nil end
     return P.DataTextsPreview.Build(ctx, parent, PreviewBar, { x = 0, y = 0, width = 420, height = 420,
+        scopeInfo = PaintScope, scopeHeight = SCOPE_HEIGHT,
         note = PreviewNote, onContent = function(height) P.EditorShell.PreviewHeight(ui, height) end,
         selectedSlot = function() return SelectedSlot(ui) end,
         selectedPart = function() return ui.inspectedKey or "bar" end,

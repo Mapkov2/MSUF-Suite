@@ -12,8 +12,7 @@ local BADGE = "Interface\\AddOns\\MSUF_Suite_DataTexts\\Media\\BagMedallion.tga"
 local OUTLINES, ALIGN = { "OUTLINE", "THICKOUTLINE", "", "MONOCHROME,OUTLINE" }, { "LEFT", "CENTER", "RIGHT" }
 local DOCK = Suite.DataTextDock
 local DOCK_POINTS = { [DOCK.TOP] = "TOP", [DOCK.BOTTOM] = "BOTTOM", [DOCK.LEFT] = "LEFT", [DOCK.RIGHT] = "RIGHT" }
--- The viewport's inset, the toolbar's inset (left, top and right, as on every page), the room under the viewport
--- for the selection bar row (the fields' room, ui.footer, comes on top) and the least height of the viewport.
+-- Insets and minimum viewport height, before adding the selection fields.
 local VIEW_INSET, TOOL_TOP, VIEW_BOTTOM, MIN_VIEW = 12, P.PreviewToolbar.INSET, 39, 180
 -- The first toolbar row's height before the toolbar says its own.
 local TOOLBAR_ROW = 22
@@ -192,9 +191,14 @@ local function NewSlot(ui, index)
             return
         end
         if ui.disposed then return end
-        ui.selectedSlot = index
-        if ui.options.onSelect then ui.options.onSelect(index) end
-        ui:Refresh()
+        P.PreviewInteraction.Pick(button, ui.slots, function(target)
+            if ui.disposed then return end
+            ui.selectedSlot = target.slot
+            if ui.options.onSelect then ui.options.onSelect(target.slot) end
+            ui:Refresh()
+        end, function(target)
+            return Suite.DataTextSources[target.dataChoice]
+        end, function(target) return target.dataKey end, ui.slots[Selection(ui)])
     end)
     return button
 end
@@ -495,10 +499,7 @@ local function PaintAdd(ui, used)
     Metadata(ui, ui.add, ".preview.add", Tr("Add data"))
 end
 
--- True preview: a bar the game does not show (its Show bar switch or the
--- module is off) is not drawn either; only the Add data action stays.
--- Why nothing is drawn, from the page (options.note: All bars with no bar on the shared style, or the
--- drawn bar switched off); no text while a bar is drawn.
+-- Hidden bars show the reason from the page and keep only Add data.
 local function PaintNote(ui)
     local text = ui.options.note and ui.options.note()
     ui.note:SetText(text or "")
@@ -524,6 +525,7 @@ local function Paint(ui)
     if ui.disposed or not ui.host:IsVisible() then return end
     local bar = ui.barId
     if type(bar) == "function" then bar = bar() end
+    if ui.options.scopeInfo then ui.options.scopeInfo(ui, bar) end
     if not bar then
         ui.sample:Hide()
         ui.add:Hide()
@@ -585,8 +587,7 @@ local function PlaceViewport(ui)
     ui.viewport:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", -VIEW_INSET, VIEW_BOTTOM + (ui.footer or 0))
 end
 
--- The column's content height the page's scroll needs (options.onContent): the toolbar, a least viewport,
--- the selection bar row and the fields.
+-- Room for toolbar, viewport, selection and fields.
 local function ReportHeight(ui)
     local report = ui.options.onContent
     if report then report(ui.viewTop + MIN_VIEW + 12 + VIEW_BOTTOM + (ui.footer or 0)) end
@@ -594,7 +595,7 @@ end
 
 local function BuildViewport(ui, chrome)
     local viewport = CreateFrame("Frame", nil, ui.host, "BackdropTemplate")
-    ui.viewTop = TOOL_TOP + TOOLBAR_ROW + P.PreviewToolbar.BELOW
+    ui.viewTop = TOOL_TOP + (ui.options.scopeHeight or 0) + TOOLBAR_ROW + P.PreviewToolbar.BELOW
     ui.viewport = viewport
     PlaceViewport(ui)
     viewport:SetClipsChildren(true)
@@ -650,7 +651,7 @@ local function BuildToolbar(ui)
             percent = function() return ("%d%%"):format(math.floor((ui.viewZoom or 1) * 100 + .5)) end,
         }),
         onHeight = function(height)
-            ui.viewTop = TOOL_TOP + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
+            ui.viewTop = TOOL_TOP + (ui.options.scopeHeight or 0) + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
             PlaceViewport(ui)
             ui.revealedBar = nil
             ReportHeight(ui)
@@ -713,8 +714,7 @@ local function Lifecycle(ui)
         self.selectedSlot = slot
         self:Refresh()
     end
-    -- Room at the column's bottom for the page's exact fields: the selection bar row and the viewport
-    -- move up by it.
+    -- Move the selection and viewport above the exact fields.
     function ui:SetFooter(height)
         if self.footer == height or not self.viewport then return end
         self.footer = height

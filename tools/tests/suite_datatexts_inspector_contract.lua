@@ -93,6 +93,7 @@ do
     Select("bar")
     F.MenuWorld.FireScript(panel.filterOn, "OnClick")
     assert(add:IsVisible() and add:IsEnabled(), "Add data is hidden while only On parts show")
+    assert(P.HM.GetControlLabel(add):GetText():find(P.Tr("Place %d"):format(4), 1, true), "next free place is not named")
     F.MenuWorld.FireScript(add, "OnClick")
     assert(popup and popup:IsShown() and popup.bar == 1 and popup.slot == 4, "Add data did not open the next free place")
     for _, row in ipairs(popup.rows) do

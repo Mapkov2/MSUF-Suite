@@ -136,7 +136,7 @@ assert(P.S.Set(ID, "showMinimizedWindows", false))
 assert(P.S.Set(ID, "enabled", wasEnabled))
 
 -- 3. The gallery's cards pair up in the overlay and stack in a narrow one; a window rebuild keeps
--- the editor's scope; the overlay's Done closes it.
+-- the editor's scope; the overlay's Back closes it.
 M.pageBackStack = {}
 M.RefreshPageHistoryNav()
 Click(Shell().topActions.addBar)
@@ -149,8 +149,9 @@ for _, width in ipairs({ 440, 720 }) do
     local _, sized = P.DataTextPresetPage.BuildInto(Ctx(), holder, 0, width, nil, P.DataTextPage.WorkspaceState)
     CheckCards(width == 440, sized)
 end
-Click(mod.overlay.frame.done)
-assert(not mod.overlay.IsOpen(), "Done did not close the gallery")
+assert(not mod.overlay.frame.done:IsShown(), "two buttons close the same gallery")
+Click(mod.overlay.frame.back)
+assert(not mod.overlay.IsOpen(), "Back did not close the gallery")
 local normal = M.cache[PAGE]
 assert(M.MaximizeSlashMenuWindow())
 mw:RunTimers(1000)
