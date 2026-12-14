@@ -201,7 +201,7 @@ end
 ------------------------------------------------------------------ 6. preview samples
 do
     local function Preview(client, config)
-        local calls = { labels = {}, fills = {} }
+        local calls = { labels = {}, fills = {}, icons = {} }
         local V = { Choices = {}, Render = {}, Views = nil }
         function V.Label(_, text, x, y, width, size, color, role)
             calls.labels[#calls.labels + 1] = { text = text, size = size, color = color, role = role }
@@ -218,8 +218,9 @@ do
         -- The hit-target tags of the HUD preview (HUDPreview.lua V.Tag / V.Area) and its icons draw nothing.
         function V.Tag() end
         function V.Area() end
-        function V.Icon() end
-        local P = { HUDPreview = V, Tr = function(text) return text end, Suite = { Client = client },
+        function V.Icon(_, path) calls.icons[#calls.icons + 1] = path end
+        local P = { HUDPreview = V, Tr = function(text) return text end,
+            Suite = { Client = client, TrackerHeadingArt = Catalog(client).TrackerHeadingArt },
             RGB = function(hex) return Rgb(hex) end }
         for _, file in ipairs({ "HUDPreviewSamples", "HUDPreviewViews" }) do
             assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
@@ -250,6 +251,23 @@ do
     end
     local forever = Choices((Preview(FOREVER, Defaults(FOREVER))))
     Check(forever.raid and not forever.mythic and not forever.recipes, "the Forever preview offers the wrong views")
+    for _, client in ipairs({ RETAIL, FOREVER }) do
+        local opts = { illustratedGroupHeadings = true, questProgressColumn = true, showQuestObjectiveIcons = true,
+            groupReadyQuests = true, showHeader = false, quickViews = false, compactQuestRows = true }
+        local calls = Draw(client, "quests", opts)
+        Check(calls.icons[1] == Catalog(client).TrackerHeadingArt.quests and calls.fills[1].height >= 23,
+            "quest heading preview lost its image or band")
+        local item, monster
+        for _, label in ipairs(calls.labels) do
+            item = item or label.text:find("INV_Misc_Bag_08:12:12|t 3/8", 1, true)
+            monster = monster or label.text:find("INV_Sword_04:12:12|t 5/5", 1, true)
+        end
+        Check(item and monster,
+            "quest progress preview lost objective icons")
+        local ready = Draw(client, "complete", opts)
+        Check(ready.icons[1] == Catalog(client).TrackerHeadingArt.complete and ready.icons[1] ~= calls.icons[1],
+            "turn-in and quest previews use the same icon")
+    end
     -- A group's heading takes the group's own color.
     for mode, key in pairs({ bonus = "bonusColor", focused = "focusedColor", campaign = "campaignColor",
         important = "importantColor", complete = "completeGroupColor", recipes = "recipesColor" }) do
@@ -288,6 +306,11 @@ do
     end
     Check(sawLate, "the over-time Mythic+ bar does not use the late color")
     Check(Texts(late):find("OVER", 1, true), "the over-time Mythic+ preview does not say so")
+    for _, client in ipairs({ RETAIL, FOREVER }) do
+        local raid = Draw(client, "raid", { showRaid = true, showHeader = false })
+        Check(raid.labels[1].text == "RAID" and raid.labels[2].text == "Mythic",
+            "hiding the quest heading also removed the encounter difficulty")
+    end
     -- The raid view exists on Forever as well.
     Check(Texts(Draw(FOREVER, "raid", { showRaid = true })):find("FASTEST KILL", 1, true), "the raid preview lacks the fastest kill")
     -- True preview: an off view or group is not drawn (raid and ready-to-turn-in default off).

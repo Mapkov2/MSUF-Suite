@@ -11,7 +11,7 @@ local lastRead, pending, slowPending, hooksInstalled
 local Tick
 
 function Heading.Read()
-    local facing = GetPlayerFacing()
+    local facing = GetPlayerFacing and GetPlayerFacing()
     -- WoW's radians increase toward west, bearings increase toward east.
     if S.Finite(facing) then return (-facing * DEGREES) % 360 end
 end

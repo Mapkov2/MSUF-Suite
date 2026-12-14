@@ -4,7 +4,9 @@ local Dispatch, Finite, PublicText = S.Dispatch, S.Finite, S.PublicText
 local IsSecret = NS and NS.IsSecret or function(value) return not S.Public(value) end
 local type, max, abs, floor = type, math.max, math.abs, math.floor
 local MIN_TICK_DELAY = 0.05
-local HasSecret = hasanysecretvalues
+local HasSecret = hasanysecretvalues or function(x, y, z, instance)
+    return IsSecret(x) or IsSecret(y) or IsSecret(z) or IsSecret(instance)
+end
 
 -- All Suite information displays share one deadline timer. A display owns one
 -- reusable task per owner key; the native timer exists only while a task is due.
