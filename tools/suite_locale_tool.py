@@ -2073,8 +2073,9 @@ def english_problems(english):
 
 
 def proper_noun_like(english):
-    # Profile and look names (Pre-Midnight sits beside Midnight Blue and Midnight Dark).
-    if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight"} \
+    # Exact profile names stay stable across locales, including the legacy name.
+    if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight",
+                   "Modern Raid UI", "Centered UI", "Steam Deck", "Portrait Focused Glow", "Cinematic", "Yulu Style"} \
             or english in ADDON_NAMES:
         return True
     stripped = re.sub(r"\|c[0-9a-fA-F]{8}|\|r|%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]", " ", english)
