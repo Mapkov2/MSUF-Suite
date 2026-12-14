@@ -110,6 +110,7 @@ local function AddHandle(editor, key, parent, level, read, values)
     local handle = CreateFrame("Button", nil, parent)
     handle:SetFrameLevel(preview.content:GetFrameLevel() + level)
     handle.set = key == PLATE and PLATE or "lanes"
+    handle._label = rules[key == PLATE and "offset" or "sideOffset"].label
     P.HM.SkipHistoryCheckpoint(handle)
     local function At(drawn, name) return (Fields.Clamp(drawn[name] or P.Get(ID, name), rules[name])) end
     editor.moves:Add(key, handle, read, function(x, y) return Fields.Write(ID, values(x, y)) end, {
