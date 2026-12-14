@@ -197,6 +197,13 @@ frame:UpdateGridLayout()
 assert(frame.ConsolidatedBuffs.width==52 and frame.ConsolidatedBuffs.height==26)
 assert(frame.ConsolidatedBuffs.points[1][4]==0 and frame.auraFrames[1].points[1][4]==-56,
  'consolidation and first buff must occupy different slots')
+captured.config.growRight=true
+captured:Refresh()
+assert(frame.ConsolidatedBuffs.points[1][1]=='TOPLEFT' and frame.auraFrames[1].points[1][4]==56,
+ 'left-to-right growth lost the consolidated slot')
+captured.config.growRight=false
+captured:Refresh()
+assert(frame.auraFrames[1].points[1][1]=='TOPRIGHT' and frame.auraFrames[1].points[1][4]==-56)
 frame.ConsolidatedBuffs:Hide()
 frame.ConsolidatedBuffs.consolidatedAuraCount=0
 frame:UpdateGridLayout()
