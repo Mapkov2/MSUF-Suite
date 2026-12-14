@@ -72,7 +72,6 @@ end
 -- (legacy); such a profile runs exactly the steps its flags have not marked.
 -- Repairs only fill settings an older format did not have. They are
 -- idempotent and run at every normalization.
--- The step functions live in SuiteMigrations.lua.
 local Steps = NS.SuiteMigrationSteps
 local EnsureModule = Steps.EnsureModule
 -- legacy: flag key of profiles saved before suite.revision; done: flag value
@@ -120,11 +119,13 @@ local MIGRATIONS = {
     { run = Steps.NameplateFriendlyArrows },
     { run = Steps.ActionBarTriggerPages },
     { run = Steps.NameplatePaletteRecord },
+    { run = Steps.NexusHeader },
+    { run = NS.MigrateGlowBagBar },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
     Steps.AnnouncementsAnchor, Steps.AnnouncementsFactory, Steps.DataTextsBagButtons, Steps.BagsBarVisibility, Steps.SkyridingColors,
-    Steps.ObjectivesCollapseState, NS.NameplateStyle.RepairGeometry,
+    Steps.ObjectivesCollapseState, Steps.BlizzardRaidTracker, NS.NameplateStyle.RepairGeometry,
 }
 -- The migration revision a copy of this suite table must keep (nil for a
 -- table from before suite.revision) and the legacy flags it still carries:
@@ -559,7 +560,7 @@ end
 -- NS.InCombat counts that dispatch as combat. S.Apply keeps its own
 -- protected-write guard (lockdown), and S.CommitEditPosition is the one write
 -- the combat start still accepts.
-function S.ApplyGlobalLook(lookName)
+function S.ApplyGlobalLook(lookName, preserveModules)
     local db = ActiveSuite()
     if NS.InCombat() or not Looks.indexes[lookName] or not db then return false end
     db.globalLook = lookName
@@ -568,7 +569,7 @@ function S.ApplyGlobalLook(lookName)
         local config = S.Config(id)
         if config.enabled then
             if Looks.Supports(id) then Looks.Records(db)[id] = lookName end
-            if ApplyLookToConfig(id, config, lookName) then
+            if not preserveModules and ApplyLookToConfig(id, config, lookName) then
                 S.states[id].error = nil
                 S.Apply(id)
             end
@@ -721,14 +722,14 @@ function S.Reset(id)
     local db = ActiveSuite()
     if NS.InCombat() or not S.catalog[id] or not db then return false end
     local old = S.Config(id)
-    db.modules[id] = NS.CopyValue(NS.Defaults.suite.modules[id])
-    if type(db.moduleLooks) == "table" then db.moduleLooks[id] = nil end
+    local defaults = NS.Presets.PageDefaults()
+    db.modules[id] = NS.CopyValue(defaults[id] or NS.Defaults.suite.modules[id])
     local state = S.ModuleState(id)
     if state then state.edited = nil end
     local config = S.Config(id)
     for key, rule in pairs(S.catalog[id].rules) do if rule.otherClient or key == "enabled" and type(old[key]) == "boolean" then config[key] = old[key] end end
     if id == "cooldownManager" then config.defaultsVersion = NS.CDM.DEFAULTS_VERSION end
-    if config.enabled then AdoptLook(db, id, config) end
+    KeepLook(db, id)
     S.states[id].error = nil
     S.Apply(id)
     Changed()

@@ -31,7 +31,8 @@ local settled = 0
 local function Settle() settled = settled + 1 end
 local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDemand, reloading, failing, combatBeforeDeferred, hostPending, staleRegenFlag)
     local frame, loginFrame, starts, messages = nil, nil, 0, 0
-    local cdmRepairs, dataTextRepairs, reminderRepairs = 0, 0, 0
+    local trackerRepairs, nexusBuffRepairs, centeredRepairs, deckRepairs = 0, 0, 0, 0
+    local cdmRepairs, dataTextRepairs, reminderRepairs, nexusRepairs = 0, 0, 0, 0
     local afterWorldEntry, opened, fighting, tooltipRepairs, minimapRepairs = {}, 0, false, 0, 0
     C_Timer = { After = function(delay, callback)
         assert(delay == 0, "first login must defer once to the next frame")
@@ -86,6 +87,26 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
             EnsurePreMidnightCooldownVisibility = function()
                 assert(starts == 1 and not fighting, "Pre-Midnight repair ran before startup or while in combat")
                 cdmRepairs = cdmRepairs + 1
+            end,
+            EnsureDeckLayout = function()
+                assert(starts == 1 and not fighting, "Steam Deck repair ran before startup or while in combat")
+                deckRepairs = deckRepairs + 1
+            end,
+            EnsureCenteredTop = function()
+                assert(starts == 1 and not fighting, "Centered UI repair ran before startup or while in combat")
+                centeredRepairs = centeredRepairs + 1
+            end,
+            EnsureNexusBuffReminders = function()
+                assert(starts == 1 and not fighting, "Nexus reminder repair ran before startup or while in combat")
+                nexusBuffRepairs = nexusBuffRepairs + 1
+            end,
+            EnsureNexusTracker = function()
+                assert(starts == 1 and not fighting, "Nexus tracker repair ran before startup or while in combat")
+                trackerRepairs = trackerRepairs + 1
+            end,
+            EnsureNexusUnitText = function()
+                assert(starts == 1 and not fighting, "Nexus text repair ran before startup or while in combat")
+                nexusRepairs = nexusRepairs + 1
             end,
             EnsureWayfarerBuffReminders = function()
                 assert(starts == 1 and not fighting, "Wayfarer repair ran before startup or while in combat")
@@ -172,7 +193,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         frame:callback("PLAYER_REGEN_ENABLED")
         FlushTimers()
         if staleRegenFlag then
-            assert(cdmRepairs == 0 and dataTextRepairs == 0,
+            assert(deckRepairs == 0 and centeredRepairs == 0 and cdmRepairs == 0 and dataTextRepairs == 0 and nexusRepairs == 0 and trackerRepairs == 0,
                 "Pre-Midnight HUD repair did not defer for a stale combat flag")
             fighting = false
             FlushTimers()
@@ -202,6 +223,11 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(minimapRepairs == starts, "minimap repair did not run exactly once after module startup")
     assert(cdmRepairs == starts, "Pre-Midnight repair did not run exactly once after module startup")
     assert(dataTextRepairs == starts, "data-text repair did not run exactly once after module startup")
+    assert(deckRepairs == starts, "Steam Deck repair did not run once after module startup")
+    assert(centeredRepairs == starts, "Centered UI repair did not run once after module startup")
+    assert(nexusBuffRepairs == starts, "Nexus reminder repair did not run once after module startup")
+    assert(trackerRepairs == starts, "Nexus tracker repair did not run once after module startup")
+    assert(nexusRepairs == starts, "Nexus text repair did not run once after module startup")
     assert(reminderRepairs == starts, "Wayfarer repair did not run once after module startup")
     owner.autoOpened = opened
     assert(not next(frame.events), "startup left idle events registered")

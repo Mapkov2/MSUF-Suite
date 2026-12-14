@@ -161,9 +161,14 @@ local function PrepareProfiles(transition)
 end
 
 local function RepairHUDLayouts()
+    Step(Suite.SuiteProfiles, "EnsureCenteredTop")
+    Step(Suite.SuiteProfiles, "EnsureDeckLayout")
     Step(Suite.SuiteProfiles, "EnsurePreMidnightCooldownVisibility")
     Step(Suite.SuiteProfiles, "EnsurePreMidnightDataTextVisibility")
     Step(Suite.SuiteProfiles, "EnsureWayfarerBuffReminders")
+    Step(Suite.SuiteProfiles, "EnsureNexusUnitText")
+    Step(Suite.SuiteProfiles, "EnsureNexusTracker")
+    Step(Suite.SuiteProfiles, "EnsureNexusBuffReminders")
 end
 
 function Start(transition)

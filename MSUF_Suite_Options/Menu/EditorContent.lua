@@ -2,7 +2,7 @@ local _, P = ...
 P.Suite.Menu.EditorNamespace = P
 local busy, ready, lastReason = false, false, nil
 local native = "MSUF_Suite_EditorContent"
--- quiet: the login preload (PreloadEditors) says nothing, so the first Suite page still reports a failed load.
+-- quiet: the editor preload says nothing, so the first Suite page still reports a failed load.
 function P.LoadEditors(quiet)
     if ready then return true end
     if busy then return false end
@@ -19,10 +19,13 @@ function P.LoadEditors(quiet)
     return ready
 end
 
--- MSUF's login preload (Menu.lua, out of combat): the editors and the Nameplates page's one-time indexes load on the
--- loading screen. A refused load leaves both to the first Suite page.
+-- Prepare the companion and indexes on the loading screen or the first menu open.
+-- A refused load stays retryable. Each page still builds its own frames on demand.
+local prepared
 function P.PreloadEditors()
-    if P.LoadEditors(true) then P.NameplatesRegistry.BuildIndexes() end
+    if prepared or P.Combat() or not P.LoadEditors(true) then return end
+    P.NameplatesRegistry.BuildIndexes()
+    prepared = true
 end
 
 -- The companion publishes its search callback after its routing code has loaded.
