@@ -40,7 +40,8 @@ local raid = {
 }
 
 local function LoggingState()
-    local enabled = C_ChatInfo.IsLoggingCombat()
+    -- Same read-only query as Blizzard_ChatFrameBase/Shared/SlashCommands.lua.
+    local enabled = LoggingCombat()
     if not Public(enabled) or type(enabled) ~= "boolean" then return nil end
     return enabled
 end

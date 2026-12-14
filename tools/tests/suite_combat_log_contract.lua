@@ -9,7 +9,8 @@ LoggingCombat = function(value)
     calls[#calls + 1] = value
     return logOn
 end
-C_ChatInfo = { IsLoggingCombat = function() return logOn end }
+-- Blizzard's /combatlog command uses the same global for reads and writes.
+C_ChatInfo = {}
 GetInstanceInfo = function() return "test", instanceType, difficulty end
 local inDelve = false
 C_DelvesUI = { HasActiveDelve = function() return inDelve end }
@@ -148,6 +149,18 @@ assert(logOn, "an unreadable delve state must fall back to the Scenarios switch"
 Place("none")
 inDelve = false
 local delveCalls = #calls
+
+-- Unknown logging state is not permission to start or stop recording.
+local query = LoggingCombat
+for _, bad in ipairs({ secret, "unreadable" }) do
+    LoggingCombat = function(value)
+        assert(value == nil, "changed combat logging without a readable state")
+        return bad
+    end
+    Place("raid", 14)
+    Place("none")
+end
+LoggingCombat = query
 
 -- No secret or unknown instance result may be indexed or compared.
 logOn = false
