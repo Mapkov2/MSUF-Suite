@@ -116,30 +116,19 @@ local DETAILS = setmetatable({}, { __mode = "k" })
 local SLOT_PARTS = { { "setName", "setName" }, { "upgrade", "upgradeTrack" }, { "transmogBadge", "transmog" },
     { "bindBadge", "bindBadge" }, { "petFood", "petFood" }, { "keyLevel", "keystone" }, { "keyMap", "keystone" },
     { "count", "itemCount" }, { "level", "itemLevel" }, { "arrow", "upgradeMarker" } }
-local function Under(region)
-    if not region or not region:IsVisible() then return false end
-    local left, right, bottom, top = region:GetLeft(), region:GetRight(), region:GetBottom(), region:GetTop()
-    if not (left and right and bottom and top) then return false end
-    if region.GetStringWidth then
-        local text = region:GetText()
-        if not text or text == "" then return false end
-        local width = math.min(right - left, region:GetStringWidth() or 0)
-        local justify = region.GetJustifyH and region:GetJustifyH() or "CENTER"
-        if justify == "RIGHT" then left = right - width elseif justify == "LEFT" then right = left + width
-        else left, right = (left + right - width) / 2, (left + right + width) / 2 end
-    end
-    local scale = region:GetEffectiveScale() or 1
-    local x, y = GetCursorPosition()
-    x, y = x / scale, y / scale
-    return x >= left and x <= right and y >= bottom and y <= top
-end
-
-local function SlotPart(slot)
+local function PickSlot(preview, ui, slot)
     local details = DETAILS[slot]
-    for _, entry in ipairs(SLOT_PARTS) do
-        if Under(slot[entry[1]] or details and details[entry[1]]) then return entry[2], entry[1] end
+    local function Collect(add)
+        for _, entry in ipairs(SLOT_PARTS) do
+            add(slot[entry[1]] or details and details[entry[1]], entry)
+        end
     end
-    return "items"
+    local function Open(entry)
+        preview.lastSlot, preview.lastField = slot, entry and entry[1]
+        ui:Focus(entry and entry[2] or "items")
+    end
+    if not Interaction.PickDetails(Collect, function(entry) return Interaction.PartLabel("bags", entry[2]) end,
+        Open, function(region, entering) SetGuide(preview, "hovered", entering and region or nil) end) then Open() end
 end
 
 local function Slot(preview, ui, parent)
@@ -152,9 +141,7 @@ local function Slot(preview, ui, parent)
     -- After the guide's own click hook: the selection then outlines the part's handle
     -- (the text clicked: BagsPreviewPane PartFrame).
     slot:HookScript("OnClick", function()
-        local part, field = SlotPart(slot)
-        preview.lastSlot, preview.lastField = slot, field
-        ui:Focus(part)
+        if not P.Combat() then PickSlot(preview, ui, slot) end
     end)
     slot.border = Texture(slot)
     slot.border:SetAllPoints(slot)

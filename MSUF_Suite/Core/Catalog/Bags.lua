@@ -85,6 +85,28 @@ function NS.MigrateBagsInventoryView(modules)
     end
 end
 
+-- Glow's old hover strip still caught clicks over its split bottom action bars.
+-- Keep intentional button visibility, custom conditions and other layouts.
+function NS.MigrateGlowBagBar(modules, db)
+    local preset = db.resetPreset
+    if type(preset) ~= "table" or preset.layout ~= "glow" then return end
+    local overrides = preset.overrides
+    if type(overrides) == "table" and (overrides.bags == false or overrides.actionbars == false) then return end
+    local bags, bars = modules.bags, modules.actionbars
+    local mode = NS.BagsBarVisibility
+    if type(bags) ~= "table" or not bags.enabled or bags.bagBarVisibility ~= mode.MOUSEOVER
+        or type(bars) ~= "table" or not bars.enabled or NS.AnchorPoints[bars.bar1Point] ~= "BOTTOM"
+        or bars.bar1Point ~= bars.bar2Point or bars.bar1Y ~= bars.bar2Y
+        or type(bars.bar1X) ~= "number" or bars.bar1X >= 0 or bars.bar2X ~= -bars.bar1X then return end
+    local state = type(db.moduleState) == "table" and db.moduleState.bags
+    local edited = type(state) == "table" and type(state.edited) == "table" and state.edited
+    if edited and edited.bagBarVisibility then return end
+    for _, condition in ipairs(NS.BagsBarConditions) do
+        if bags[condition[1]] or edited and edited[condition[1]] then return end
+    end
+    bags.bagBarVisibility = mode.NEVER
+end
+
 NS.BagsLookPresets = {
     [1] = { backgroundColor = "0a1522", backgroundOpacity = 96, accentColor = "5794d2" },
     [2] = { backgroundColor = "151719", backgroundOpacity = 96, accentColor = "b9ab86" },
