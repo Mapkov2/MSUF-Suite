@@ -1,5 +1,33 @@
 # MSUF Suite Changelog
 
+## 0.87 Beta - 2026-12-15
+
+Changes since 0.86 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
+
+### Six new setup layouts
+
+- Centered UI stacks health, power and actions together. Steam Deck pairs large frames with fading chat and a lower-right minimap.
+- Nexus places two action rows under a central power bar. Cinematic keeps the HUD quiet while exploring and brings bars back in combat or when you pick a target.
+- Portrait Focused Glow combines centered portraits with mirrored health bars. Yulu Style pairs round class portraits with split action bars and chat at the top left.
+
+### Editing and customization
+
+- Reset Page restores the installed preset for that page, or factory settings when no preset applies. Other modules keep their settings.
+- Choose which overlapping preview element to edit. Page search results stay above the settings list, and cooldown options show which controls they depend on.
+- Use round buttons on individual action bars, choose tracking and calendar symbols for the minimap and adjust how quickly chat fades back in.
+- Damage Meter windows can fade or slide into view. Hide the combat timer separately for each window.
+
+### Quests, travel and reminders
+
+- Give tracker group headings icons and shading, or use the Blizzard tracker outside raids.
+- On timed flights, select a stop on the journey display and use the landing button to confirm when it is the next stop.
+- Buff reminders stay hidden during taxi flights, including zone crossings. Updated food detection and the preparation list near the top of the screen.
+
+### Other fixes
+
+- Improved equipment inspection when item links arrive late, friendly nameplate settings and the layout of stacked loot notices.
+- Updated XP bar styling, window focus handling and translations across ten languages.
+
 ## 0.86 Beta - 2026-12-13
 
 Changes since 0.85 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
