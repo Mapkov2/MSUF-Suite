@@ -171,6 +171,29 @@ local function RepairHUDLayouts()
     Step(Suite.SuiteProfiles, "EnsureNexusBuffReminders")
 end
 
+-- The client can cut a long login start ("script ran too long") and the module it hit stays stopped. Each enabled
+-- module that is not running gets one more start, one per frame so each runs in a fresh script.
+local function RetryStoppedModules()
+    local controller, missing = Suite.Suite, nil
+    for _, id in ipairs(controller.order) do
+        local state = controller.states[id]
+        if not state.active and not state.unavailable and controller.Config(id).enabled then
+            missing = missing or {}
+            missing[#missing + 1] = id
+        end
+    end
+    if not missing then return end
+    local index = 0
+    local function RetryNext()
+        index = index + 1
+        Suite.startingModules = true
+        Suite.Dispatch(controller.RetryStartup, missing[index])
+        Suite.startingModules = nil
+        if missing[index + 1] then C_Timer.After(0, RetryNext) end
+    end
+    C_Timer.After(0, RetryNext)
+end
+
 function Start(transition)
     if startupFinished or Suite.startupError then return end
     if not PrepareProfiles(transition) then
@@ -200,7 +223,7 @@ function Start(transition)
         startedBeforeLockdown = Suite.Suite.started == true
         return
     end
-    if startedBeforeLockdown then Step(Suite.Suite, "RetryStartup") end
+    if startedBeforeLockdown then Step(Suite.Suite, "RetryStartup") else Suite.Dispatch(RetryStoppedModules) end
     local profiles = Suite.SuiteProfiles
     Step(profiles, "EnsureModernPanelLayout")
     Step(profiles, "EnsureModernDarkTooltips")

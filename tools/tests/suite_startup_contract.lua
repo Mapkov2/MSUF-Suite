@@ -60,8 +60,9 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         Host = { build = hostPending and "Classic" or "Main" },
         IsCombatLocked = function() return combat == true end,
         InCombat = function() return combat == true or fighting end,
+        -- No catalog modules here (order, states: Core/Suite.lua), so the login retry has nothing to start.
         Suite = { Start = function() starts = starts + 1 end,
-            Normalize = Noop, StyleProfile = Noop },
+            Normalize = Noop, StyleProfile = Noop, order = {}, states = {} },
         Print = function(message)
             messages = messages + 1
             lastMessage = message

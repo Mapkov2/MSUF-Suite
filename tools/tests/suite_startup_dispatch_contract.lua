@@ -9,7 +9,7 @@ local function Check(value, message)
 end
 local function Noop() end
 
-local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, recovery, skinLoaded, diagnostics)
+local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, recovery, skinLoaded, diagnostics, cut)
     local frames, timers, starts = {}, {}, 0
     local loggedIn, loadOwner = false, nil
     local earlyRecovery = recovery == "early-regen" or recovery == "early-reentry"
@@ -37,7 +37,14 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
     end
     MSUFSuiteDB, MapkoSkinDB, MapkoSkin = {}, nil, nil
     MSUF_NS = { LOCALE = "enUS", Client = { Flavor = "Mainline", IsForever = forever } }
-    securecallfunction = function(fn, ...) return fn(...) end
+    local caught = {}
+    securecallfunction = function(fn, ...)
+        if not cut then return fn(...) end
+        -- The client reports a raising call and returns nothing (Platform.lua Dispatch).
+        local results = { coroutine.resume(coroutine.create(fn), ...) }
+        if results[1] then return unpack(results, 2, table.maxn(results)) end
+        caught[#caught + 1] = tostring(results[2])
+    end
     InCombatLockdown = function() return locked end
     UnitAffectingCombat = function(unit)
         assert(unit == "player")
@@ -121,7 +128,10 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         Check(not locked and (not startBeforeLockdown or not unitCombat), "layout repair ran during combat")
         layoutRepairs = layoutRepairs + 1
     end
-    suite.Suite = { Start = function()
+    -- The module states the login retry reads (Core/Suite.lua).
+    local order, states, configs, retried = { "bars", "meter", "chat", "loot", "bags", "off" }, {}, {}, {}
+    for _, id in ipairs(order) do states[id], configs[id] = { active = false }, { enabled = id ~= "off" } end
+    suite.Suite = { order = order, states = states, Config = function(id) return configs[id] end, Start = function()
         Check(not dispatching or startBeforeLockdown and dispatching == startEvent,
             "optional runtime loaded before the login/load dispatch finished")
         Check(not locked, "startup ran inside combat lockdown")
@@ -132,10 +142,26 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         loadOwner = "MSUF_Suite_Modules"
         Emit("ADDON_LOADED", loadOwner)
         loadOwner = nil
-    end, RetryStartup = function()
-        Check(startBeforeLockdown and starts == 1 and not locked and not unitCombat,
-            "early module retry ran outside its post-combat path")
-        startupRetries = startupRetries + 1
+        for _, id in ipairs(order) do states[id].active = configs[id].enabled end
+        if cut then
+            -- The client cut the start: one module stopped after an error, two never reached, one unavailable.
+            states.meter.active, states.meter.error = false, "Stopped after an error"
+            states.chat.active, states.loot.active = false, false
+            states.bags.active, states.bags.unavailable = false, "Unavailable on this client"
+        end
+    end, RetryStartup = function(only)
+        if only == nil then
+            Check(startBeforeLockdown and starts == 1 and not locked and not unitCombat,
+                "early module retry ran outside its post-combat path")
+            startupRetries = startupRetries + 1
+            return
+        end
+        Check(cut and suite.startingModules == true, "a login retry ran outside its startup window")
+        retried[#retried + 1] = only
+        local state = states[only]
+        if state.active or not configs[only].enabled then return end
+        if only == "meter" then error("meter failed again") end
+        state.error, state.active = nil, true
     end }
     local installerCalls = 0
     suite.Installer.MaybeShow = function()
@@ -295,6 +321,20 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         unitCombat = false
         FireTimer()
     end
+    if cut then
+        -- Each enabled module that is not running gets one more start, one per frame.
+        Check(#timers == 1 and #retried == 0, "a cut start did not queue exactly one retry")
+        FireTimer()
+        Check(retried[1] == "meter" and states.meter.error and not states.meter.active and #timers == 1
+            and suite.startingModules == nil, "a module that failed again did not stay stopped, or left the window open")
+        configs.chat.enabled = false
+        FireTimer()
+        Check(retried[2] == "chat" and not states.chat.active and #timers == 1, "the retry started a module switched off")
+        FireTimer()
+        Check(retried[3] == "loot" and states.loot.active and #retried == 3 and #timers == 0,
+            "the retry did not start a module the cut start never reached, or kept going")
+        Check(#caught == 1 and caught[1]:find("meter failed again", 1, true), "unexpected error: " .. tostring(caught[1]))
+    end
     Check(starts == 1, "Suite did not start exactly once")
     Check(layoutRepairs == 1, "startup layout repair did not run exactly once")
     Check(scaleApplies == (startBeforeLockdown and scaleSupported and 1 or 0),
@@ -339,4 +379,6 @@ for _, skinLoaded in ipairs({ false, true }) do
 end
 Scenario(false, false, true, false, "mainline-combat-reload", false, true)
 Scenario(false, false, true, false, "forever-combat-reload", false, true)
+-- The client's time limit cut the login start ("script ran too long").
+Scenario(false, false, true, false, nil, false, false, true)
 print("Suite startup dispatch: " .. checks .. " lifecycle checks passed")

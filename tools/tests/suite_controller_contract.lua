@@ -319,6 +319,31 @@ local activeRefreshes = texts.refreshes
 S.RetryStartup()
 assert(module.active and S.Status("minimap") == "Active" and texts.refreshes == activeRefreshes,
     "startup did not retry an inactive enabled module independently of active modules")
+-- After a cut login start (Startup.lua) each module gets its own retry: only the named one, once per call.
+do
+    local saved = reported
+    reported = {}
+    assert(S.Set("minimap", "enabled", false))
+    module.Enable = function() error("minimap cut at login") end
+    S.Config("minimap").enabled = true
+    S.Apply("minimap")
+    assert(not module.active and S.Status("minimap") == "Stopped after an error" and #reported == 1)
+    module.Enable = function(self) self.starts = self.starts + 1 end
+    S.RetryStartup("dataTexts")
+    assert(not module.active and texts.refreshes == activeRefreshes, "the retry of one module started another")
+    S.Config("minimap").enabled = false
+    S.RetryStartup("minimap")
+    assert(not module.active, "the retry started a module switched off before its turn")
+    S.Config("minimap").enabled = true
+    module.Enable = function() error("minimap failed again") end
+    S.RetryStartup("minimap")
+    assert(not module.active and S.Status("minimap") == "Stopped after an error" and #reported == 2,
+        "a module that failed again did not stay stopped with its error")
+    module.Enable = function(self) self.starts = self.starts + 1 end
+    S.RetryStartup("minimap")
+    assert(module.active and S.Status("minimap") == "Active" and #reported == 2, "the retry did not start the module")
+    reported = saved
+end
 -- Exercise the hand-back on a module that owns a native surface.
 INSTALLED.MSUF_Suite_Bags = "bags"
 C_CVar = { GetCVar = function(key) if key == "combinedBags" then return "1" end end }

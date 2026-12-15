@@ -542,13 +542,13 @@ function S.ApplyAll()
     for i = 1, #S.order do S.Apply(S.order[i], true) end
 end
 
--- A Forever combat reload can start the controller before lockdown. Retry
--- enabled modules that were unavailable or failed in that first pass.
-function S.RetryStartup()
+-- A Forever combat reload can start the controller before lockdown, and the client can cut a long login start. Retry
+-- enabled modules that were unavailable or failed in that first pass: all of them, or only the module `only`.
+function S.RetryStartup(only)
     for i = 1, #S.order do
         local id = S.order[i]
         local state = S.states[id]
-        if not state.active and S.Config(id).enabled then
+        if (only == nil or id == only) and not state.active and S.Config(id).enabled then
             state.error = nil
             S.Apply(id)
         end
