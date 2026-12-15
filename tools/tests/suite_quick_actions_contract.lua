@@ -238,7 +238,8 @@ local function VerifyCharacterRoute(forever)
     PaperDollFrame, ReputationFrame = Pane(), Pane()
     hooksecurefunc = function() end
     local panel = {
-        Host = { Client = E.NS.Client },
+        Host = { Client = E.NS.Client,
+            Safety = { HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end } },
         Suite = S,
         Public = S.Public,
         String = S.PublicText,

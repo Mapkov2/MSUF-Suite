@@ -59,7 +59,8 @@ local function Install(self)
     for key, name in pairs(frames) do
         local frame = _G[name]
         if self.config[key] and frame and not self.hooked[key] and not NS.Safety.IsForbidden(frame) then
-            frame:HookScript("OnShow", function(shown) Suppress(shown, key) end)
+            -- BossBanner has no OnShow; the relay still runs before the first paint.
+            NS.Safety.HookScript(frame, "OnShow", function(shown) Suppress(shown, key) end)
             if key == "talkingHead" then hooksecurefunc(frame, "PlayCurrent", StopVoice) end
             self.hooked[key] = true
         end

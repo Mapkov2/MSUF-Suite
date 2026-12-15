@@ -76,6 +76,7 @@ function Frame:SetWidth(width) Resize(self, width, self.height) end
 function Frame:SetHeight(height) Resize(self, self.width, height) end
 
 function hooksecurefunc(target, name, hook)
+    if type(target) == "string" then target, name, hook = _G, target, name end
     local original = target[name]
     target[name] = function(...)
         original(...)
@@ -217,32 +218,87 @@ Check(ownedShows == 1, "owned=true direct OnShow hook did not fire")
 -- Every OnShow, OnHide and OnSizeChanged hook in the skin goes through the
 -- helper; the only exceptions hook frames the skin creates or press scripts.
 local exceptions = {
-    ["Rendering/WindowControlDelegate.lua"] = 'owner:HookScript("OnHide", OwnerHidden)', -- the skin's own cell or tab
+    ["MSUF_Suite_Skin/Rendering/WindowControlDelegate.lua"] = 'owner:HookScript("OnHide", OwnerHidden)', -- the skin's own cell or tab
 }
 -- A script named by a variable may be one of them.
 local FOLLOWED = { ['"OnShow"'] = true, ['"OnHide"'] = true, ['"OnSizeChanged"'] = true }
+-- The helper passes these through; a hook needs a GetScript check (this or the previous line).
+local STATE = { ['"OnVerticalScroll"'] = true, ['"OnScrollRangeChanged"'] = true, ['"OnEnable"'] = true, ['"OnDisable"'] = true }
+local function ScanHooks(path, raw, stateScripts)
+    local number, previous = 0, ""
+    for text in (ReadFile(path) .. "\n"):gmatch("([^\n]*)\n") do
+        number = number + 1
+        local call = text:match("[%w_%.]+:HookScript%([^,]+,[^%)]*")
+        local script = call and call:match(":HookScript%(([^,]+),")
+        local followed = script and (FOLLOWED[script] or not script:find('^"'))
+        local unguarded = stateScripts and script and STATE[script] and not (previous .. text):find('"GetScript"', 1, true)
+        if (followed or unguarded) and not (exceptions[path] and text:find(exceptions[path], 1, true)) then
+            raw[#raw + 1] = path .. ":" .. number .. ": " .. text:gsub("^%s+", "")
+        end
+        previous = text
+    end
+end
 local scanned, raw = 0, {}
 for line in ReadFile("MSUF_Suite_Skin/MSUF_Suite_Skin_Mainline.toc"):gmatch("[^\n]+") do
     local path = line:match("^([%w_\\]+%.lua)%s*$")
     if path and not path:find("^Libs\\") then
-        path = path:gsub("\\", "/")
         scanned = scanned + 1
-        local number = 0
-        for text in (ReadFile("MSUF_Suite_Skin/" .. path) .. "\n"):gmatch("([^\n]*)\n") do
-            number = number + 1
-            local call = text:match("[%w_%.]+:HookScript%([^,]+,[^%)]*")
-            local script = call and call:match(":HookScript%(([^,]+),")
-            local followed = script and (FOLLOWED[script] or not script:find('^"'))
-            if followed and not (exceptions[path] and text:find(exceptions[path], 1, true)) then
-                raw[#raw + 1] = path .. ":" .. number .. ": " .. text:gsub("^%s+", "")
-            end
-        end
+        ScanHooks("MSUF_Suite_Skin/" .. path:gsub("\\", "/"), raw)
     end
 end
 Check(scanned > 100, "the skin's TOC lists its files")
 Check(#raw == 0, "raw HookScript on OnShow, OnHide or OnSizeChanged:\n" .. table.concat(raw, "\n"))
+-- Modules that hooked Blizzard frames without those handlers (MailFrame,
+-- Minimap, BagsBar, the zoom buttons, BossBanner) use the helper or a method hook.
+raw = {}
+for _, path in ipairs({ "MSUF_Suite_QualityOfLife/ParallelWindows.lua", "MSUF_Suite_QualityOfLife/BonusRollConfirm.lua",
+    "MSUF_Suite_QualityOfLife/QuietPopups.lua", "MSUF_Suite_QualityOfLife/Navigation/NavigationMap.lua",
+    "MSUF_Suite_QualityOfLife/Navigation/NavigationHUDMarkers.lua", "MSUF_Suite_Bags/NativeBagBar.lua",
+    "MSUF_Suite_CharacterPanel/Routing.lua", "MSUF_Suite_Minimap/Elements.lua", "MSUF_Suite_Minimap/Input.lua",
+    "MSUF_Suite_Skin/Rendering/LegacyScrollMotion.lua", "MSUF_Suite_Skin/Adapters/AddonListMotion.lua" }) do
+    ScanHooks(path, raw, true)
+end
+Check(#raw == 0, "raw HookScript on a Blizzard frame without that handler:\n" .. table.concat(raw, "\n"))
 local caption = ReadFile("MSUF_Suite_Bags/BagCaption.lua")
 Check(not caption:find(':HookScript%("OnShow"') and not caption:find(':HookScript%("OnHide"'),
     "the bag caption follows Blizzard's X and the bag window through the helper")
+
+-- Keep Blizzard windows open: MailFrame has OnHide and OnEvent but no OnShow
+-- (Blizzard_MailFrame/MailFrame.xml). A Suite OnShow there ran inside
+-- PlayerInteractionFrameManager's show and blocked PerformEmote.
+UIParent = NewFrame(nil)
+local mail = NewFrame(UIParent, { OnHide = function() end, OnEvent = function() end })
+mail.shown = false
+function mail:IsProtected() return true end
+local parallel, deferred = nil, 0
+UIPanelWindows, UISpecialFrames, MailFrame = { MailFrame = { area = "left" } }, {}, mail
+function ShowUIPanel() end
+function HideUIPanel() end
+function CreateFrame()
+    return { RegisterEvent = function() end, UnregisterEvent = function() end, UnregisterAllEvents = function() end,
+        SetScript = function() end, SetShown = function() end, Hide = function() end }
+end
+EventRegistry = { RegisterCallback = function() end }
+C_Timer = { After = function() deferred = deferred + 1 end }
+local QoL = {
+    Client = { isForever = false },
+    Safety = { IsForbidden = function() return false end, HookScript = HookScript },
+    Public = function() return true end,
+    PublicText = function(value) return type(value) == "string" and value or nil end,
+    InCombat = function() return false end,
+}
+local QoLSuite = {
+    Install = function(_, module) parallel = module end,
+    Config = function() return {} end,
+    GamepadUI = function() return false end,
+}
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ParallelWindows.lua"))("MSUF_Suite_QualityOfLife", { NS = QoL, Suite = QoLSuite })
+parallel.active = true
+parallel:Enable()
+Check(mail:GetScript("OnShow") == nil and mail.addonHandlers == nil and UIParent.addonHandlers == nil,
+    "tracking MailFrame gave it a Suite OnShow that Blizzard's mailbox show would run")
+mail:Show()
+mail:Hide()
+Check(deferred == 1, "the tracked mailbox open did not reach the window order")
 
 print(("suite_safety_hookscript_contract: %d checks passed"):format(checks))

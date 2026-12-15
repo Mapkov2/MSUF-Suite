@@ -188,7 +188,12 @@ InputUtil = { IsGamepadUIEnabled = function() return gamepad end }
 local NS
 NS = {
     Client = { isForever = true },
-    Safety = { IsForbidden = function(frame) return frame.forbidden end },
+    -- These panel doubles model hooks only; the helper's follow path is pinned
+    -- by suite_safety_hookscript_contract.lua.
+    Safety = {
+        IsForbidden = function(frame) return frame.forbidden end,
+        HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end,
+    },
     InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or combat end,
     Public = function(value) return value ~= hiddenStack end,
     PublicText = function(value) return type(value) == "string" and value end,

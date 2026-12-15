@@ -414,8 +414,9 @@ local function TrackPanel(name, info, combat)
     else
         prepare(frame, record)
     end
-    frame:HookScript("OnHide", OnHide)
-    frame:HookScript("OnShow", OnShow)
+    -- MailFrame has no OnShow: a raw hook would run inside Blizzard's show.
+    NS.Safety.HookScript(frame, "OnHide", OnHide)
+    NS.Safety.HookScript(frame, "OnShow", OnShow)
 end
 
 local function OpeningTrader()
@@ -486,8 +487,8 @@ local function AttachBagFrames()
         if Accessible(frame) and bagFrames[frame] == nil then
             bagFrames[frame] = false
             if frame:IsShown() then OnBagShow(frame) end
-            frame:HookScript("OnShow", OnBagShow)
-            frame:HookScript("OnHide", OnBagHide)
+            NS.Safety.HookScript(frame, "OnShow", OnBagShow)
+            NS.Safety.HookScript(frame, "OnHide", OnBagHide)
         end
     end
 end

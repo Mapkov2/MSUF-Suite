@@ -139,7 +139,6 @@ local function Route(self)
     Clear(self)
     if not self.active or NS.InCombat() or S.GamepadUI() or not self.owner:IsVisible() then return end
     -- Do not claim dialog keys unless we can rule out a focused input.
-    if not GetCurrentKeyBoardFocus then return end
     local focus = GetCurrentKeyBoardFocus()
     if not S.Public(focus) or focus ~= nil then return end
     local primary, rows = Targets(self)

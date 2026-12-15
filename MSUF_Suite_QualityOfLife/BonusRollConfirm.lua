@@ -68,8 +68,8 @@ function Guard:Enable()
     local prompt = NS.Safety.Field(BonusRollFrame, "PromptFrame")
     if not self.hooked and prompt then
         local function Refresh() Update(self) end
-        prompt:HookScript("OnShow", Refresh)
-        prompt:HookScript("OnHide", Refresh)
+        NS.Safety.HookScript(prompt, "OnShow", Refresh)
+        NS.Safety.HookScript(prompt, "OnHide", Refresh)
         hooksecurefunc("BonusRollFrame_StartBonusRoll", Refresh)
         hooksecurefunc("BonusRollFrame_CloseBonusRoll", Refresh)
         self.hooked = true

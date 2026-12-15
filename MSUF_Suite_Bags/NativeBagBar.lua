@@ -151,7 +151,8 @@ Sync = function()
     local hover = mode == MODE.MOUSEOVER
     local expression = config and DriverFor(config, mode)
     if (hover or expression) and not nativeBagShowHooks[frame] then
-        frame:HookScript("OnShow", Sync)
+        -- BagsBar has no OnShow; the state driver shows it through Show.
+        NS.Safety.HookScript(frame, "OnShow", Sync)
         nativeBagShowHooks[frame] = true
     end
     if hover then ApplyHover(frame) else ReleaseHover() end
