@@ -74,7 +74,7 @@ local function ApplyFont(fontString, path, size, flags)
     -- unless the string shows the requested file anyway (Platform.lua).
     local checked = _G.MSUF_SetFontChecked
     local applied
-    if type(checked) == "function" then
+    if checked and type(checked) == "function" then
         applied = checked(fontString, path, size, flags) ~= false or NS.FontFileApplied(fontString, path)
     else
         applied = fontString:SetFont(path, size, flags) ~= false
@@ -101,22 +101,26 @@ end
 -- crisp edge; WoW does not combine it with thick outlines or drop shadows.
 -- rendering is a "Font rendering" choice (NS.FontRendering).
 local RENDERING = NS.FontRendering
+local sharpFlags = { [""] = "MONOCHROME", OUTLINE = "OUTLINE,MONOCHROME", THICKOUTLINE = "THICKOUTLINE,MONOCHROME" }
 function S.FontFlags(outline, rendering)
     outline = outline or ""
     if rendering == RENDERING.SLUG then
         return outline == "" and "SLUG" or "OUTLINE,SLUG"
     end
-    if rendering == RENDERING.SHARP and not outline:find("MONOCHROME", 1, true) then
-        return outline == "" and "MONOCHROME" or outline .. ",MONOCHROME"
+    if rendering == RENDERING.SHARP then
+        local flags = sharpFlags[outline]
+        if flags then return flags end
+        if not outline:find("MONOCHROME", 1, true) then return outline .. ",MONOCHROME" end
     end
     return outline
 end
 
 function S.SetStyledFont(fontString, path, size, outline, rendering, shadow, opacity, distance)
     local resolvedPath = path or S.GlobalFontPath()
-    local showShadow = shadow == true and rendering ~= RENDERING.SLUG
-    local shadowAlpha = showShadow and (opacity or 100) / 100 or 0
-    local shadowOffset = showShadow and (distance or 1) or 0
+    local shadowAlpha, shadowOffset = 0, 0
+    if shadow == true and rendering ~= RENDERING.SLUG then
+        shadowAlpha, shadowOffset = (opacity or 100) / 100, distance or 1
+    end
     local rev = S.FontRevision
     local canVerify = fontString.GetFont and fontString.GetShadowOffset and fontString.GetShadowColor
     local cached = canVerify and styledFontState[fontString]
@@ -136,13 +140,9 @@ function S.SetStyledFont(fontString, path, size, outline, rendering, shadow, opa
     end
     local flags, applied = ApplyFont(fontString, resolvedPath, size, S.FontFlags(outline, rendering))
     local applyScaleMode = _G.MSUF_ApplyFontScaleAnimationMode
-    if type(applyScaleMode) == "function" then applyScaleMode(fontString, flags) end
+    if applyScaleMode and type(applyScaleMode) == "function" then applyScaleMode(fontString, flags) end
     fontString:SetShadowColor(0, 0, 0, shadowAlpha)
-    if showShadow then
-        fontString:SetShadowOffset(shadowOffset, -shadowOffset)
-    else
-        fontString:SetShadowOffset(0, 0)
-    end
+    fontString:SetShadowOffset(shadowOffset, -shadowOffset)
     if applied and canVerify then
         local curPath, curSize, curFlags = fontString:GetFont()
         local ox, oy = fontString:GetShadowOffset()

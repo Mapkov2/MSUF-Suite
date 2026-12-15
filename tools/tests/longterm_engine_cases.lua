@@ -285,6 +285,8 @@ debug.sethook()
 print("warm direct runtime styling VM=" .. vm .. " native sink calls=" .. nativeCalls)
 assert(vm <= 114, "runtime font painter exceeded original 114 VM budget")
 assert(nativeCalls == 3, "runtime font painter added native work")
+assert(S.FontFlags(nil, 2) == "MONOCHROME" and S.FontFlags("THICKOUTLINE", 2) == "THICKOUTLINE,MONOCHROME")
+assert(S.FontFlags("OTHER", 2) == "OTHER,MONOCHROME" and S.FontFlags("OUTLINE,MONOCHROME", 2) == "OUTLINE,MONOCHROME")
 local override = Label()
 P.StylePreviewFont(override, "explicit.ttf", 14, "OUTLINE", 2, false)
 assert(override.path == "explicit.ttf" and override.flags == "OUTLINE,MONOCHROME", "explicit font override lost")
@@ -311,11 +313,12 @@ local S = { Config=function() return config end, BagsPaintPreviewWindow=function
         g.width,g.height,g.rows,g.top,g.sidebar,g.panel,g.bottom=620,360,5,122,12,false,74
     end,
     BagsNewPreview=function() return { model={lineCount=2}, config={inventoryColumns=12} } end,
+    BagsPreviewFinanceText=function() return "" end,
     BagsReagentMerged=function() return true end,
     BagsPreviewLayout=function() return {
         {line=1,column=0,row={item={itemID=1,icon=135274,itemLevel=450,count=5,quality=3}}}
     } end }
-MSUFSuite = { Suite=S, Client={isForever=false}, Database={}, SuiteCatalog={bags={rules={}}},
+MSUFSuite = { Suite=S, Client={isForever=false, SupportsEvent=function() return false end}, Database={}, SuiteCatalog={bags={rules={}}},
     Registry={AddListener=function() end}, -- profile dialog behavior is outside this font probe
     BagsView={BLIZZARD_GRID=4}, FontRendering={SLUG=3,SHARP=2}, HostBridge={Menu2=function() return {} end},
     BagsGoldPeriod={SESSION=1,TODAY=2,BOTH=3},
@@ -334,6 +337,7 @@ local function Region()
     return setmetatable({}, {__index=function(_,key) return methods[key] or Noop end})
 end
 function methods:CreateTexture() return Region() end
+function methods:CreateFontString() return Region() end
 function methods:GetStringHeight() return 14 end
 function methods:GetHeight() return 304 end
 function methods:GetFrameLevel() return 1 end

@@ -24,7 +24,6 @@ local function Noop() end
 NS.CombatGate.RunOrDefer = function(_, callback) return callback() end
 NS.DB.enabled = true
 NS.BlizzardYellow.TrackFrames = Noop
-NS.SuiteOwnership = { IsBagShell = function() return false end }
 NS.CharacterDetails = { IsHost = function() return false end }
 NS.CharacterStats, NS.EQoLCharacter = NS.CharacterDetails, NS.CharacterDetails
 NS.WindowControls = { Attach = Noop, TrackFocus = Noop, DisableOwner = Noop }
