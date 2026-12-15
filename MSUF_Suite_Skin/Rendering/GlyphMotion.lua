@@ -79,7 +79,7 @@ function GlyphMotion.Refresh(target, owner, size, glyphMode)
         record = Motion.New({ target = target, spec = {} }, Paint, Safe, Motion.Restore)
         record.owner = owner
         GlyphMotion.records[target] = record
-        local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(target) == true
+        local owned = NS.SuiteOwnership.IsOptionsSurface(target) == true
         for event, callback in pairs(hooks) do
             if target:HasScript(event) then Safety.HookScript(target, event, callback, owned) end
         end

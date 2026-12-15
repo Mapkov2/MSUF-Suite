@@ -70,7 +70,7 @@ local function Create(button, kind)
     local state = { button = button, cell = cell, art = art }
     cache[button] = state
     state.refresh = function() Paint(state, true) end
-    local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(button) == true
+    local owned = NS.SuiteOwnership.IsOptionsSurface(button) == true
     button:HookScript("OnEnter", function(b) Event(b, true) end)
     button:HookScript("OnLeave", function(b) Event(b, false, false) end)
     button:HookScript("OnMouseDown", function(b) Event(b, nil, true) end)

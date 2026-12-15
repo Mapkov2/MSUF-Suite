@@ -38,22 +38,28 @@ MSUF2 = nil
 local result = Results(bridge.WithMenuHistory("Move", "skin:move", Commit))
 Check(commits == 1 and result.n == 2 and result[1] == nil and result[2] == "kept",
     "cold history fallback changed callback count or return values")
-MSUF2 = { RunWithHistory = function(label, source, callback)
+local window = { shown = false, IsShown = function(self) return self.shown end }
+MSUF2 = { frame = window, RunWithHistory = function(label, source, callback)
     Check(label == "Move" and source == "skin:move", "history metadata changed")
     history = history + 1
     return callback()
 end }
+-- A closed menu window takes no record: it would snapshot the whole profile twice per window drag.
 result = Results(bridge.WithMenuHistory("Move", "skin:move", Commit))
-Check(commits == 2 and history == 1 and result.n == 2 and result[2] == "kept",
+Check(commits == 2 and history == 0 and result.n == 2 and result[2] == "kept",
+    "a closed menu window recorded history")
+window.shown = true
+result = Results(bridge.WithMenuHistory("Move", "skin:move", Commit))
+Check(commits == 3 and history == 1 and result.n == 2 and result[2] == "kept",
     "late history provider was ignored or callback ran twice")
 MSUF2.RunWithHistory = function() history = history + 1; return nil end
 result = Results(bridge.WithMenuHistory("Move", "skin:move", Commit))
-Check(commits == 2 and history == 2 and result.n == 1 and result[1] == nil,
+Check(commits == 3 and history == 2 and result.n == 1 and result[1] == nil,
     "a nil history result retried the commit")
 MSUF2.RunWithHistory = nil
 bridge.WithMenuHistory("Move", "skin:move", Commit)
-Check(commits == 3, "a menu without history prevented the single direct commit")
+Check(commits == 4, "a menu without history prevented the single direct commit")
 MSUF2 = nil
 bridge.WithMenuHistory("Move", "skin:move", Commit)
-Check(commits == 4, "a closed history provider was cached")
+Check(commits == 5, "a closed history provider was cached")
 print("Suite skin host services: " .. checks .. " checks passed")

@@ -231,6 +231,7 @@ local NS = { AnchorPoints = Support.AnchorPoints(root), FontRendering = { SMOOTH
 
 ------------------------------------------------------------------ catalog
 local catalog = { Client = { isForever = false }, Text = function(text) return text end }
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", catalog)
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalog)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Tooltips.lua"))("MSUF_Suite", catalog)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLife.lua"))("MSUF_Suite", catalog)

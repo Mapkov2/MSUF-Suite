@@ -103,6 +103,7 @@ assert(loadfile(install .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", 
 assert(loadfile(install .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
 local cursorX, cursorY, pressed = 100, 100, false
 GetCursorPosition = function() return cursorX, cursorY end
+function IsModifierKeyDown() return false end
 IsMouseButtonDown = function() return pressed end
 skin.SuiteCore = function() return core end
 local queueJob = skin.Registry.QueueJob
@@ -114,7 +115,7 @@ for _, path in ipairs({ "WindowControlNativeArt.lua", "WindowControlChrome.lua" 
     assert(loadfile(install .. "/MSUF_Suite_Skin/Rendering/" .. path))("MSUF_Suite_Skin", skin)
 end
 assert(not skin.WindowControlChrome.SetGripStyle("invalid"), "invalid artwork should be refused")
-local P = { catalog = {}, Get = function(id, key) return core.Suite.Config and core.Suite.Config(id)[key] end, SkinningStore = { Loaded = function() return skin end }, Suite = core, S = core.Suite, Tr = function(value) return value end, Combat = function() return false end,
+local P = { catalog = {}, EditorRegistry = { Modules = function() return {} end }, Get = function(id, key) return core.Suite.Config and core.Suite.Config(id)[key] end, SkinningStore = { Loaded = function() return skin end }, Suite = core, S = core.Suite, Tr = function(value) return value end, Combat = function() return false end,
     HM = { GetSectionWidth = function() return 340 end, SkipHistoryCheckpoint = function() end,
         GetControlLabel = function(button) return button.fs end,
         AllowCombatClick = function() end, SetCommandAction = function() end, SetFixedPreviewHeight = function() end },

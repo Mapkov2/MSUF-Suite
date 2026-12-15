@@ -147,7 +147,7 @@ local function Watch(target, dropdown)
     if level == "dropdown" or level and not dropdown then return end
     if not level then W.WatchEnabled(target, Enabled) end
     if dropdown then
-        local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(target) == true
+        local owned = NS.SuiteOwnership.IsOptionsSurface(target) == true
         target:HookScript("OnEnter", Enter)
         target:HookScript("OnLeave", Leave)
         target:HookScript("OnMouseDown", Down)

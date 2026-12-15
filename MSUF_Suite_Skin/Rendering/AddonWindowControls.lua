@@ -271,7 +271,7 @@ function Windows.Apply(entry, options, addon)
     end
     local state = states[frame]
     if not state then
-        local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(frame) == true
+        local owned = NS.SuiteOwnership.IsOptionsSurface(frame) == true
         state = { frame = frame, name = S.Read(frame, "GetName") or addon }
         states[frame] = state
         S.HookScript(frame, "OnShow", OnShown, owned)

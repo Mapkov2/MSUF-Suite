@@ -73,23 +73,33 @@ local function CheckShapeReuse()
     local geometry = { slice = true, margins = { 2, 3, 4, 5 } }
     local configure = NS.Geometry.ConfigureShape
     local before = paints
+    local clear, margins = texture.ClearTextureSlice, texture.SetTextureSliceMargins
+    function texture:ClearTextureSlice()
+        self.sliceBottom = nil
+        clear(self)
+    end
+    function texture:SetTextureSliceMargins(left, top, right, bottom)
+        self.sliceBottom = bottom
+        margins(self, left, top, right, bottom)
+    end
+    -- A fresh owned texture has no prior slice to clear. A changed slice still costs four calls.
     configure(texture, "first", geometry)
-    Check(paints - before == 4, "first shape did not configure its slice")
+    Check(paints - before == 3 and texture.sliceBottom == 5, "first shape did not configure its slice")
     configure(texture, "first", geometry)
-    Check(paints - before == 4, "stable owned shape rewrote its slice")
+    Check(paints - before == 3, "stable owned shape rewrote its slice")
     configure(another, "first", geometry)
-    Check(paints - before == 8, "a different texture reused the first texture's shape")
+    Check(paints - before == 6, "a different texture reused the first texture's shape")
     geometry.margins[4] = 6
     configure(texture, "first", geometry)
-    Check(paints - before == 12, "changed slice margin was ignored")
+    Check(paints - before == 10 and texture.sliceBottom == 6, "changed slice margin was ignored")
     geometry.slice = false
     configure(texture, "first", geometry)
-    Check(paints - before == 14, "disabling the slice did not clear it")
+    Check(paints - before == 12 and texture.sliceBottom == nil, "disabling the slice did not clear it")
     configure(texture, "second", geometry)
-    Check(paints - before == 16, "changed asset was ignored")
+    Check(paints - before == 14, "changed asset was ignored")
     configure(another, "first", geometry, true)
     configure(another, "first", geometry, true)
-    Check(paints - before == 20, "native button slot stopped restoring its shape")
+    Check(paints - before == 18, "native button slot stopped restoring its shape")
 end
 CheckShapeReuse()
 

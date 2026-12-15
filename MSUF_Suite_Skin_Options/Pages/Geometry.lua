@@ -72,7 +72,7 @@ local function BuildControls(page)
     end, function(value)
         NS.Theme.SetGeometry("border", value)
     end, 520, BorderLabel, { outlineSetting = "msufsuite.skin.geometry.border" }))
-    Add(O.CreateSlider(list, L["Window outline (px)"], 0, 10, 1, function()
+    Add(O.CreateSlider(list, L["Window outline"], 0, 10, 1, function()
         return NS.DB.theme.windowOutline
     end, function(value)
         NS.Theme.SetAppearance("windowOutline", value)

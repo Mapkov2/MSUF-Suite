@@ -169,8 +169,9 @@ for _, part in ipairs(Registry.PartsFor("style")) do
 end
 for _, key in ipairs({ "skin:theme.shellOpacity", "skin:theme.panelOpacity", "skin:theme.controlOpacity",
     "skin:theme.borderOpacity" }) do
-    local reason = Registry.Dropped(key)
-    Check(reason and not reason:find("%.lua"), "dropped without a user-facing reason: " .. key)
+    local record = Registry.Setting(key)
+    Check(record and Rowed(record) and not Registry.Dropped(key) and Store.Row(key),
+        "opacity slider is missing or still marked as dropped: " .. key)
 end
 
 ------------------------------------------------------------------ old ids and favourites
@@ -273,7 +274,7 @@ for _, row in ipairs(rows) do if row.suiteModuleId == "skin" or row.suiteModuleI
 Check(own >= #mod.search.Entries(), ("MSUF's search has %d Skinning rows for %d settings"):format(own, #mod.search.Entries()))
 local found = {}
 for _, row in ipairs(rows) do found[row.label or ""] = true end
-for _, label in ipairs({ "Style", "Window outline (px)", "Micro Bar", "Save setup as…", "Restore chat colors" }) do
+for _, label in ipairs({ "Style", "Window outline", "Micro Bar", "Save setup as…", "Restore chat colors" }) do
     Check(found[P.Tr(label)], "MSUF's search misses " .. label)
 end
 -- SO-10: a hit on the Micro Bar position (no row in the list) says where it is set.
@@ -458,7 +459,9 @@ if ui then
         env.IsMouseButtonDown = function() return true end
         actions.glyphOffsetX, actions.glyphOffsetY = 0, 0
         glyph:GetScript("OnMouseDown")(glyph, "LeftButton")
-        cursorX, cursorY = 103, 98
+        -- Cursor coordinates are screen pixels, offsets are units in the fitted preview.
+        local scale = glyph:GetEffectiveScale()
+        cursorX, cursorY = cursorX + 3 * scale, cursorY - 2 * scale
         local follow = glyph:GetScript("OnUpdate")
         if follow then follow(glyph) end
         glyph:GetScript("OnMouseUp")(glyph, "LeftButton")

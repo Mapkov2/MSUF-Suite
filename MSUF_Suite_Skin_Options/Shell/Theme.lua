@@ -54,7 +54,7 @@ end
 
 function O.Pixel(value)
     value = math.floor((tonumber(value) or 0) + 0.5)
-    return tostring(value) .. " px"
+    return tostring(value)
 end
 
 -- Formatter over a static label map; unknown values show as they are.

@@ -189,5 +189,7 @@ function Geometry.ConfigureShape(texture, asset, geometry, alwaysApply)
         texture:SetTextureSliceMargins(left, top, right, bottom)
         texture:SetTextureSliceMode(STRETCHED)
     end
-    appliedShapes[texture] = token
+    -- A nonstandard slice has no reusable token, but the next assignment must still clear it.
+    -- Only nil denotes a fresh texture. False never satisfies a token cache hit.
+    appliedShapes[texture] = token or false
 end

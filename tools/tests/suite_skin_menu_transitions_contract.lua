@@ -53,10 +53,11 @@ local function AnimationGroup(target)
     return group
 end
 -- Blizzard's frames have native OnShow and OnHide handlers, so HookScript post-hooks
--- them (a frame without one: suite_safety_hookscript_contract.lua).
+-- them (a frame without one: suite_safety_hookscript_contract.lua). Their scroll
+-- templates set OnVerticalScroll and OnScrollRangeChanged (ScrollUtil, ScrollFrame_OnLoad).
 local function Frame(parent, native)
     local frame = { parent = parent, native = native, hooks = {}, events = {}, callbacks = {},
-        scripts = native and { OnShow = Noop, OnHide = Noop } or {},
+        scripts = native and { OnShow = Noop, OnHide = Noop, OnVerticalScroll = Noop, OnScrollRangeChanged = Noop } or {},
         shown = true, alpha = 1, top = 400, width = 500, height = 400, scale = 1, points = {} }
     frames[#frames + 1] = frame
     function frame:IsForbidden() return self.forbidden == true end
@@ -67,6 +68,7 @@ local function Frame(parent, native)
     function frame:HasScript() return true end
     function frame:GetScrollChild() return self.scrollChild end
     function frame:GetVerticalScroll() return self.scrollOffset or 0 end
+    function frame:SetVerticalScroll(offset) self.scrollOffset = offset self:Fire("OnVerticalScroll", offset) end
     function frame:SetParent(parent) self.parent = parent end
     function frame:GetTop() return self.top end
     function frame:GetLeft() return self.left or 0 end
