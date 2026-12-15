@@ -115,7 +115,6 @@ local function IndexZonePoints(list, zone)
     list.pointZone = zone
     local ids = list.zonePoints
     if ids then for id in pairs(ids) do ids[id] = nil end end
-    if not C_QuestLog.GetQuestsOnMap then return end
     local inside = IsInInstance()
     if not Public(inside) or inside ~= false then return end
     local points = Read(C_QuestLog.GetQuestsOnMap, zone)

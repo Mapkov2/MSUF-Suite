@@ -240,7 +240,7 @@ local function AddQuest(list, c, id, title, group, tracked, task, complete)
     local entry = NextEntry(list, id, title, group)
     entry.tracked, entry.zoneID = tracked, nil
     -- A missing group-search lookup must not discard the quest or its objectives.
-    if not P.NS.Client.isForever and C_LFGList.GetActivityIDForQuestID then
+    if not P.NS.Client.isForever then
         local activityID = Detail(C_LFGList.GetActivityIDForQuestID, id)
         entry.questGroupSearch = Finite(activityID) and activityID > 0 or nil
     end
@@ -353,7 +353,7 @@ local function CollectQuests(list, c, self)
         end
     end
     if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddLogQuest) end
-    if self and O.PrepareQuests then O.PrepareQuests(self, list, c) end
+    if self then O.PrepareQuests(self, list, c) end
     if self and c.quickViews and self.questView == "zone" then O.LoadZoneQuests(self) end
     if not list.hasZoneExtras then O.SortQuestGroups(list, c) end
     list.known = not partial
@@ -411,7 +411,7 @@ local function CollectBonus(list, c)
             local inArea, _, count, taskName = GetTaskInfo(id)
             if Public(inArea) and inArea == true and Finite(count) and Text(taskName) then
                 local entry = NextEntry(list, id, taskName, "bonus")
-                if not P.NS.Client.isForever and C_LFGList.GetActivityIDForQuestID then
+                if not P.NS.Client.isForever then
                     local activityID = Read(C_LFGList.GetActivityIDForQuestID, id)
                     entry.questGroupSearch = Finite(activityID) and activityID > 0 or nil
                     entry.findGroup = entry.questGroupSearch

@@ -23,7 +23,7 @@ local function Flush(self)
     local quests = self.dirty.quests
     local items = quests or self.dirty.world or self.dirty.bonus or self.dirty.questZones or itemChanged
     CollectDirty(self)
-    if quests and O.UpdateTravel then O.UpdateTravel(self) end
+    if quests then O.UpdateTravel(self) end
     if items then O.UpdateQuestItem(self) end
     Render(self)
 end
@@ -209,9 +209,9 @@ local function WidgetEvent(self, widget)
 end
 
 local function RequestEventSources(self, event, ...)
-    if event == "QUEST_WATCH_UPDATE" and O.QueueWatch and O.QueueWatch(self, ...) then return end
+    if event == "QUEST_WATCH_UPDATE" and O.QueueWatch(self, ...) then return end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
-        if O.ZoneContext then O.ZoneContext(self) end
+        O.ZoneContext(self)
         local list = self.sources.quests
         if self.config.groupQuestsByZone or self.config.questCurrentZoneFirst or self.questView == "zone" or list and list.scannedZone then
             Request(self, "questZones")
@@ -233,7 +233,7 @@ end
 
 local function Event(self, event, ...)
     O.QuestFocusEvent(self, event, ...)
-    if O.NoteTravel then O.NoteTravel(self, event, ...) end
+    O.NoteTravel(self, event, ...)
     if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
         EncounterEvent(self, event, ...)
         return
@@ -534,14 +534,12 @@ SyncWorkEvents = function(self)
     if RECIPE_EVENTS then SetEventGroup(self, "recipes", RECIPE_EVENTS, listMode and c.showRecipes == true) end
     SetEventGroup(self, "widgets", WIDGET_EVENTS, listMode and c.showScenario == true)
     if MythicPlus then SetEventGroup(self, "mplus", MYTHIC_PLUS_EVENTS, working) end
-    if O.RefreshItems then
-        local show = listMode and c.showQuestItems ~= false
-        SetSingleEvent(self, "itemKeys", "UPDATE_BINDINGS", show, O.RefreshItems)
-        SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", show and self.boundQuest ~= nil, O.RefreshItems)
-        SetSingleEvent(self, "rewards", "QUEST_DATA_LOAD_RESULT", listMode and c.questDetails == true, O.RewardLoaded)
-        O.SyncJourney(self, not listMode)
-        if not listMode then O.UpdateQuestItem(self, true) end
-    end
+    local show = listMode and c.showQuestItems ~= false
+    SetSingleEvent(self, "itemKeys", "UPDATE_BINDINGS", show, O.RefreshItems)
+    SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", show and self.boundQuest ~= nil, O.RefreshItems)
+    SetSingleEvent(self, "rewards", "QUEST_DATA_LOAD_RESULT", listMode and c.questDetails == true, O.RewardLoaded)
+    O.SyncJourney(self, not listMode)
+    if not listMode then O.UpdateQuestItem(self, true) end
     SetSingleEvent(self, "roster", "GROUP_ROSTER_UPDATE", working, M.SuppressNative)
 end
 
@@ -604,7 +602,7 @@ end
 local function NativeAddonLoaded(module, _, name)
     if not Public(name) or type(name) ~= "string" then return end
     if name == "Blizzard_ObjectiveTracker" then module:SuppressNative() end
-    if name == "ShortestPathForever" and O.SyncJourney then O.SyncJourney(module, not module.eventState.list) end
+    if name == "ShortestPathForever" then O.SyncJourney(module, not module.eventState.list) end
     if name:match("^Spoken") then
         module.retheme = true
         module.flushJob:Request()
@@ -704,11 +702,11 @@ function M:Refresh()
         Render(self)
     end
     self:SuppressNative()
-    if O.BindItem then O.UpdateQuestItem(self) end
+    O.UpdateQuestItem(self)
 end
 
 function M:Disable()
-    if O.StopTravel then O.StopTravel(self) end
+    O.StopTravel(self)
     self.questView, self.itemKey, self.itemButtons = nil, nil, nil
     self.wantsMapDock, self.eventState = nil, nil
     self.scenarioWidgetSetID, self.scenarioTopWidgetSetID = nil, nil

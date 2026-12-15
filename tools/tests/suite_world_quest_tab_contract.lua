@@ -242,17 +242,20 @@ assert(window and button.shown and #window.rows == 1, "settings action opens the
 module:Disable()
 assert(not window and not button.shown and not mapCallback)
 
-local option, opened
+local option, opened, refresh, hintShown
 local function Unchanged(_, _, _, _, y) return y end
 local options = {
     S = { instances = { worldQuestTab = { active = true, Open = function() opened = true end } } },
-    Suite = { Menu = {} }, QoLView = {}, HM = { GetSectionEntry = Noop }, M = { AddTooltip = Noop },
+    Suite = { Menu = {} }, QoLView = {}, Gates = {}, HM = { GetSectionEntry = Noop },
+    M = { AddTooltip = Noop, TrackRefresh = function(_, callback) refresh = callback end },
     catalog = { worldQuestTab = { page = "suite_qualityOfLife" } }, Tr = private.Suite.Text,
     SectionRules = function() return { { key = "enabled" } } end, Combat = function() return combat end,
     QoLLayerSection = function() return false end,
     TooltipLayoutOwnsRule = function(id) assert(id == "worldQuestTab") return false end,
-    RegisterPage = Noop, Text = Noop, QoLHelpText = function() return "" end,
-    BuildQoLIndicatorPreview = function(_, _, _, y) return y end, AttachRuleColors = Noop,
+    RegisterPage = Noop, Text = function()
+        return { SetShown = function(_, value) hintShown = value end }
+    end, QoLHelpText = function() return "" end,
+    AttachRuleColors = Noop,
     BuildQoLComfortActions = Unchanged, BuildInventoryToolActions = Unchanged, BuildPlanningToolsActions = Unchanged,
     -- Menu/Bridge.lua's tokens that QualityOfLife.lua reads for its button step.
     T = { colors = {}, controlHeights = { button = 24 }, spacing = { xs = 4, md = 12 } },
@@ -265,12 +268,23 @@ local options = {
 local pages = root .. "/MSUF_Suite_Options/Pages/"
 assert(loadfile(pages .. "EverydayTools.lua"))("Suite", options)
 assert(loadfile(pages .. "ToolIntegration.lua"))("Suite", options)
+assert(loadfile(pages .. "QualityOfLife/QualityOfLifePreview.lua"))("Suite", options)
+assert(not options.HasQoLIndicatorPreview("worldQuestTab"), "world quests should open the map without a placeholder preview")
 assert(loadfile(arg[4] or pages .. "QualityOfLife/QualityOfLife.lua"))("Suite", options)
 local group = { id = "worldQuestTab", title = "World quests", switch = "enabled", sections = { "world_quest_tab" } }
 local sections, rules = options.QoLView.FeatureRules(group)
 assert(#rules == 0 and options.QoLView.HasDetails(group, rules), "the action-only world quest group is revealable")
 options.QoLView.BuildFeatureDetails({}, {}, group, "world_quest_tab", 320, sections, rules, {})
 assert(option and option.enabled(), "Quality of Life must build the open action")
+local owner = options.S.instances.worldQuestTab
+owner.active = false
+refresh()
+assert(hintShown and not option.enabled(), "disabled helper lacks its activation hint")
+option.click()
+assert(not opened)
+owner.active = true
+refresh()
+assert(not hintShown and option.enabled(), "enabled helper still asks to be enabled")
 option.click()
 assert(opened)
 opened, combat = false, true

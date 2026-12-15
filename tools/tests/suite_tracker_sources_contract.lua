@@ -199,7 +199,7 @@ function ObjectiveTrackerUIWidgetContainer:HasAnyWidgetsShowing()
 end
 GetRealZoneText = function() return world.zone end
 -- Neutral answers of the sources the tests do not exercise.
-C_QuestLog = { GetNumQuestWatches = function() return 0 end }
+C_QuestLog = { GetNumQuestWatches = function() return 0 end, GetQuestsOnMap = function() end }
 C_TradeSkillUI = { GetRecipesTracked = function()
     assert(not forever, "Forever must not read Retail recipe tracking")
     return {}
@@ -325,6 +325,7 @@ suite.Dispatch = S.Dispatch
 MSUFSuite = suite
 local TimerContext = Support.ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "QuestObjectiveLabel", "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
     "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems",
     "ObjectivesTracker", "Objectives" }) do

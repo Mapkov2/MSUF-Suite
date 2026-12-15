@@ -87,6 +87,7 @@ function O.PrepareQuests(self, list, c, first)
         list.playerZone, list.playerZoneName = nil, nil
     end
     local ready, turnIns = list.completedCount, list.readyCount
+    local needTags = self.inDungeon or c.extendedTags
     for i = first or 1, list.count do
         local entry = list[i]
         entry.standardQuest, entry.zoneID, entry.dungeon, entry.logZone = true, nil, nil, nil
@@ -94,7 +95,7 @@ function O.PrepareQuests(self, list, c, first)
             ready = ready + 1
             if not entry.autoComplete then turnIns = turnIns + 1 end
         end
-        if self.inDungeon or c.extendedTags then
+        if needTags then
             local id, name = Tag(entry.id)
             entry.dungeon = id ~= nil and (id == Enum.QuestTag.Dungeon or id == Enum.QuestTag.Heroic)
             if c.extendedTags then Label(entry, name) end

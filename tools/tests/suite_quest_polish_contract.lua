@@ -35,6 +35,7 @@ local function New(forever)
     Load("MSUF_Suite_HUD/ObjectivesData.lua", fixture.P)
     Load("MSUF_Suite_HUD/ObjectivesArrangement.lua", fixture.P)
     Load("MSUF_Suite_HUD/ObjectivesQuestLog.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesViews.lua", fixture.P)
     local reads = 0
     Enum = { QuestClassification = { Campaign = 1, Important = 2, Legendary = 3 } }
     GetTime = function() return 100 end

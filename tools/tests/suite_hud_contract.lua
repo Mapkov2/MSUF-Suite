@@ -6,7 +6,11 @@ local setPoints = 0
 local function Widget(parent, fontString)
     local w = { parent = parent, shown = true, fontString = fontString }
     function w:CreateTexture() return Widget(self) end
-    function w:CreateFontString() return Widget(self, true) end
+    function w:CreateFontString(_, _, template)
+        local label = Widget(self, true)
+        if template == "GameFontNormalSmall" or template == "GameFontHighlightSmall" then label.font = true end
+        return label
+    end
     function w:CreateAnimationGroup()
         local group = Widget(self)
         function group:CreateAnimation() return Widget(self) end
@@ -42,6 +46,12 @@ local function Widget(parent, fontString)
     function w:GetScale() return self.scale or 1 end
     function w:SetFrameStrata() end
     function w:EnableMouse(value) self.mouse = value end
+    function w:SetHideCountdownNumbers(value) self.hiddenCountdown = value end
+    function w:SetDrawEdge(value) self.drawEdge = value end
+    function w:GetFrameLevel() return self.level or 0 end
+    function w:SetFrameLevel(level) self.level = level end
+    function w:Clear() self.cooldown = nil end
+    function w:SetCooldown(start, duration) self.cooldown = {start, duration} end
     function w:IsMouseEnabled() return self.mouse ~= false end
     function w:EnableMouseWheel() end
     function w:RegisterForClicks(...) self.registeredClicks = { ... } end
@@ -81,6 +91,7 @@ local function Widget(parent, fontString)
     function w:SetJustifyV(value) self.justifyV = value end
     function w:SetWordWrap() end
     function w:SetFont(_, size) self.font = true; self.fontSize = size; return true end
+    function w:GetStringWidth() return #(self.text or "") * (self.fontSize or 12) * .5 end
     function w:GetStringHeight()
         return #(self.text or "") > 30 and 50 or (self.fontSize or 12) + 2
     end
@@ -219,6 +230,7 @@ local function Drain()
 end
 local questUpdates = 0
 C_QuestLog = {
+    GetQuestsOnMap = function() end,
     GetNumQuestWatches = function() questUpdates = questUpdates + 1; return 1 end,
     GetQuestIDForQuestWatchIndex = function() return 42 end,
     GetNumWorldQuestWatches = function() return 0 end,
@@ -251,6 +263,8 @@ C_ContentTracking.StopTracking = function(_, id) stoppedAchievement = id end
 -- Neutral answers of the other quest APIs Retail and Forever both have: no
 -- timers, quest items, classification, tasks or achievement criteria.
 C_QuestLog.GetTimeAllowed = function() return nil end
+GetQuestLogSpecialItemCooldown = function() return 0, 0, 0 end
+GetBindingKey = function() end
 C_QuestLog.GetLogIndexForQuestID = function() return nil end
 C_QuestLog.GetInfo = function() return nil end
 C_QuestInfoSystem = { GetQuestClassification = function() return nil end }
@@ -309,6 +323,8 @@ local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     -- The HUD text style reader (catalog HUD.lua); this contract draws no real fonts.
     HUDTextArgs = function() end }
 local S = suite.Suite
+suite.InCombat = suite.IsCombatLocked
+S.KeyText = function(key) return key or '' end
 S.GlobalFontPath = function() return SUITE_FONT end
 -- The modules capture the readers when they load; this value stands in for a
 -- secret one.
@@ -347,7 +363,7 @@ end
 suite.Finish = function(callback, ...) return true, callback(...) end
 S.CreateFrame = CreateFrame
 S.CreateTexture = function(parent) return parent:CreateTexture() end
-S.CreateFontString = function(parent) return parent:CreateFontString() end
+S.CreateFontString = function(parent, ...) return parent:CreateFontString(...) end
 S.SetStyledFont = function(widget, path, size) widget.fontPath = path; widget:SetFont(path, size) end
 S.ResolveFont = function(key) return key ~= "" and key or nil end
 S.RGB = function(hex)
@@ -423,6 +439,7 @@ suite.Dispatch = S.Dispatch
 TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite/Core/AnnouncementArt.lua"))("MSUF_Suite", suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", suite)
 -- Native recipe tracking remains separate from watched quest identities.
 local trackedRecipes, trackedRecrafts, recipeReads = {}, {}, 0
 local recipeInventory, recipeName = 0, "Glimmering Gemdust"
@@ -451,7 +468,7 @@ Enum.CraftingReagentType = { Basic = 0, Modifying = 1, Finishing = 2 }
 for _, file in ipairs({ "Dialogs", "MicroMenu", "MythicPlusPull", "MythicPlus", "RaidRecords", "Raid", "QuestObjectiveLabel", "ObjectivesData",
     "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails", "ObjectivesActions",
     "ObjectivesContentActions", "ObjectivesRows",
-    "ObjectivesVoice", "ObjectivesTracker", "Objectives", "Announcements" }) do
+    "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems", "ObjectivesTracker", "Objectives", "Announcements" }) do
     assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local tracker = S.instances.objectives

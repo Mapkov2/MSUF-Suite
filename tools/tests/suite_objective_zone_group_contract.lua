@@ -22,10 +22,12 @@ end
 ------------------------------------------------------------------ 1. the collection pass
 do
     local fixture = NewFixture(true)
+    IsInInstance = function() return false end
     fixture.Module("QuestObjectiveLabel.lua")
     fixture.Module("ObjectivesData.lua")
     fixture.Module("ObjectivesArrangement.lua")
     fixture.Module("ObjectivesQuestLog.lua")
+    fixture.Module("ObjectivesViews.lua")
     local O, mapReads = fixture.P.Objectives, 0
     local maps = { [20] = { mapType = 5, parentMapID = 2 }, [2] = { mapType = 3 }, [3] = { mapType = 3 } }
     local current = 20
@@ -44,6 +46,7 @@ do
     C_SuperTrack = { GetSuperTrackedQuestID = function() return 4 end }
     C_QuestInfoSystem = { GetQuestClassification = function() end }
     C_QuestLog = {
+        GetQuestsOnMap = function() end,
         GetNumQuestWatches = function() return #questMaps end,
         GetQuestIDForQuestWatchIndex = function(i) return i end,
         GetTitleForQuestID = function(id) return "Quest " .. id end,
@@ -85,7 +88,9 @@ local function Run(forever)
     fixture.Module("ObjectivesData.lua")
     fixture.Module("ObjectivesArrangement.lua")
     fixture.Module("ObjectivesQuestLog.lua")
-    fixture.Module("ObjectivesArrangement.lua")
+    fixture.Module("ObjectivesViews.lua")
+    fixture.Module("ObjectivesTravel.lua")
+    fixture.Module("ObjectivesItems.lua")
     local O = P.Objectives
     local calls, renders = {}, 0
     local function Counted(name, fn)
@@ -135,6 +140,7 @@ local function Run(forever)
     end
     world.ids, world.titles, world.objectives = {}, {}, {}
     C_QuestLog = {
+        GetQuestsOnMap = function() end,
         GetNumQuestWatches = Counted("GetNumQuestWatches", function() return Answer(world.watches, QUESTS) end),
         GetQuestIDForQuestWatchIndex = Counted("GetQuestIDForQuestWatchIndex", function(index)
             return Answer(world.ids[index], index)

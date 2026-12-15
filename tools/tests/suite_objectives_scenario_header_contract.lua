@@ -167,6 +167,7 @@ assert(loadfile(root .. '/MSUF_Suite_HUD/ObjectivesArrangement.lua'))('Suite', P
 assert(loadfile(root .. '/MSUF_Suite_HUD/ObjectivesDetails.lua'))('Suite', P)
 assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesRows.lua"))("Suite", P)
 assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesVoice.lua"))("Suite", P)
+assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesViews.lua"))("Suite", P)
 local file = assert(io.open(root .. '/MSUF_Suite_HUD/ObjectivesTracker.lua', 'rb'))
 local tracker = file:read('*a'); file:close()
 assert(loadstring(tracker .. '\nO.TestPaintRow, O.TestPaintRows = PaintRow, PaintRows'))('Suite', P)
@@ -178,6 +179,7 @@ local function Scenario(shown, resolveOnShow)
     row.text, row.stripe, row.collapse, row.progress = Frame(row), Frame(row), Frame(row), Frame(row)
     local state = O.M
     state.layoutDirty = nil
+    state.config = {}
     state.rowSizes, state.rowFontArgs, state.rowPadding = { entry = 15 }, {}, 10
     state.content, state.groupRGB, state.font = UIParent, { scenario = {1,1,1} }, 'font'
     state.textRGB, state.mutedRGB, state.completeRGB = {1,1,1}, {1,1,1}, {1,1,1}

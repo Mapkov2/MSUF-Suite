@@ -190,7 +190,7 @@ function O.ApplyHeading(self, c)
     self.divider:SetShown(shown)
     self.headerClick:SetShown(shown)
     local height = shown and math.max(40, (c.titleSize or 18) + 23) or 8
-    self.barHeight = O.UpdateViewBar and O.UpdateViewBar(self, self.mplusActive or self.raidActive) or 0
+    self.barHeight = O.UpdateViewBar(self, self.mplusActive or self.raidActive)
     height = height + self.barHeight
     if self.headerHeight ~= height then
         self.headerHeight = height
@@ -247,7 +247,7 @@ function O.UpdateQuestItem(self, disabled)
         button:SetAttribute("item1", link)
         button.itemLink = link
     end
-    if O.BindItem then O.BindItem(self, selected, disabled) end
+    O.BindItem(self, selected, disabled)
 end
 
 -- Rows are pooled. A former heading may become a quest or an objective.

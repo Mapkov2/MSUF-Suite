@@ -10,6 +10,7 @@ local function Widget()
         self.attributes[key] = value
     end
     function w:Hide() self.shown = false end
+    function w:IsShown() return self.shown end
     function w:Show() self.shown = true end
     function w:SetPoint() end
     function w:SetWidth() end
@@ -29,6 +30,7 @@ S.CreateFrame = function(kind, name, parent, template)
 end
 S.CreateFontString, S.CreateTexture = Widget, Widget
 S.SetStyledFont = function() end
+assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesItems.lua"))("MSUF_Suite_Modules", { Suite = S, Objectives = O })
 assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesDetails.lua"))("MSUF_Suite_Modules", {
     NS = { IsCombatLocked = function() return combat end, HUDTextArgs = function() end }, Suite = S, Objectives = O,
 })

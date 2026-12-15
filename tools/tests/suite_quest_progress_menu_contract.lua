@@ -166,7 +166,7 @@ assert(#trackerGeo.values.visibleFields == 4, "the tracker's X, Y, gap and width
 do
     local gap = trackerGeo.values.fields.minimapDockGap
     local rule = F.S.catalog.objectives.rules.minimapDockGap
-    assert(gap and gap.data.label == "Gap (px)" and gap.data.min == rule.min and gap.data.max == rule.max,
+    assert(gap and gap.data.label == "Gap" and gap.data.min == rule.min and gap.data.max == rule.max,
         "the gap below the minimap has no exact field on the tracker")
     assert(F.S.Set("objectives", "dockBelowMinimap", false))
     assert(not gap.data.enabled(), "the gap field is open while the tracker is detached")

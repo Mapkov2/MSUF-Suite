@@ -92,7 +92,7 @@ function O.ToggleQuestPin(self, id)
             end
         end
     end
-    if self.config.smartQuestItem and O.UpdateQuestItem then O.UpdateQuestItem(self) end
+    if self.config.smartQuestItem then O.UpdateQuestItem(self) end
     O.Render(self)
 end
 

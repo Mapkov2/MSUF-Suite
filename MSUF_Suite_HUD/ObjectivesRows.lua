@@ -59,7 +59,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
     if c.illustratedGroupHeadings then section.height = math.max(26, section.height) end
     if section.collapsed and not focusPinned then
-        if c.collapsedProgress and O.GroupProgress then O.GroupProgress(section, items) end
+        if c.collapsedProgress then O.GroupProgress(section, items) end
         return index
     end
     local entryHeight = math.max(compact and 23 or 32, (c.entrySize or 15) + (compact and 8 or 19))
@@ -186,7 +186,7 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
     local flat, flatCount, totalEntries = self.flatWork or {}, 0, 0
     local questSource = self.sources.quests
     local named = questSource and questSource.namedSections
-    local mode = O.ViewMode and O.ViewMode(self)
+    local mode = O.ViewMode(self)
     local focus = mode ~= "dungeon" and O.CombatFocus(self, questSource, c)
     if focus then
         flatCount = AddFlat(flat, flatCount, "focused", focus, c, self.collapsedGroups,

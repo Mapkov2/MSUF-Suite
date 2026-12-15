@@ -179,7 +179,7 @@ local function OnRowEnter(button)
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     if Finite(button.questID) then
         GameTooltip:SetHyperlink("quest:" .. button.questID)
-        if M.config.questDetails and O.QuestTooltip then O.QuestTooltip(button) end
+        if M.config.questDetails then O.QuestTooltip(button) end
     elseif Finite(button.achievementID) then
         GameTooltip:SetAchievementByID(button.achievementID)
     else
@@ -377,7 +377,7 @@ local function Theme(self)
         self.background:SetColorTexture(dark and .035 or .025, dark and .039 or .055, dark and .047 or .085, opacity)
     end
     S.SetStyledFont(self.title, self.font, c.titleSize or 18, NS.HUDTextArgs(c))
-    if NS.PaintGlowBorder then NS.PaintGlowBorder(self, self.host, self.host, opacity > 0) end
+    NS.PaintGlowBorder(self, self.host, self.host, opacity > 0)
     O.ApplyHeading(self, c)
     self.title:SetText(TITLE.objectives)
     if custom then
@@ -437,7 +437,7 @@ local function RenderMythicPlus(self, c)
         self.retheme = false
     end
     PlaceHost(self, c, themeChanged)
-    if not themeChanged and O.UpdateViewBar then O.ApplyHeading(self, c) end
+    if not themeChanged then O.ApplyHeading(self, c) end
     self.title:SetText(TITLE.mythic)
     self.count:SetText(self.mplus.level and ("+" .. self.mplus.level) or "")
     self.content:SetHeight(self.mplus.height)
@@ -504,7 +504,7 @@ local function GroupEntries(self)
     for key in pairs(self.collapsedEntries) do
         if not liveEntries[key] then self.collapsedEntries[key] = nil end
     end
-    if O.SortFavorites then O.SortFavorites(self, grouped.achievements) end
+    O.SortFavorites(self, grouped.achievements)
     return grouped
 end
 
@@ -527,7 +527,7 @@ local function PaintRowWidgets(self, row, item, color, size)
             button.itemLink, button.itemQuest, button.untrackID = item.itemLink, item.questID, nil
         end
         button.icon:SetTexture(item.itemIcon)
-        if O.RowItem then O.RowItem(self, button, item.questID) end
+        O.RowItem(self, button, item.questID)
         O.AnchorRowWidget(button, row, rightInset)
         button:Show()
         rightInset = rightInset + 27
@@ -556,7 +556,7 @@ local function PaintRowWidgets(self, row, item, color, size)
     else
         row.collapse:Hide()
     end
-    return O.PaintPin and O.PaintPin(self, row, item, rightInset) or rightInset
+    return O.PaintPin(self, row, item, rightInset)
 end
 
 -- Text color by row kind, click targets and the progress bar.
@@ -749,7 +749,7 @@ Render = function(self, finishMotion)
     local grouped = GroupEntries(self)
     local order = O.GroupOrder(self, c, ORDER)
     local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey, order, GROUP, SECTION_KEYS)
-    if O.UpdateViewBar and self.font and not self.retheme then
+    if self.font and not self.retheme then
         local height = O.UpdateViewBar(self)
         if height ~= self.barHeight then self.layoutDirty, self.barChanged = true, true end
     end

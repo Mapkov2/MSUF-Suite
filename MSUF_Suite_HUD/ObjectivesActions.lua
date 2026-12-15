@@ -342,7 +342,7 @@ end
 -- (QuestMapQuestOptions_AbandonQuest shows Blizzard's ABANDON_QUEST popup).
 local function BuildAchievementMenu(root, button)
     local achievementID = button.achievementID
-    if O.FavoriteAction then O.FavoriteAction(O.M, root, achievementID) end
+    O.FavoriteAction(O.M, root, achievementID)
     if type(_G.ShowAchievementFrameForAchievement) == "function" then
         root:CreateButton(OBJECTIVES_VIEW_ACHIEVEMENT, function()
             OpenAchievement(achievementID)
@@ -376,7 +376,7 @@ end
 local function BuildQuestMenu(root, button)
     local questID, group = button.questID, button.group
     local task = group == "world" or group == "bonus"
-    if O.GuideActions then O.GuideActions(root, questID) end
+    O.GuideActions(root, questID)
     if not task then O.AddQuestPinAction(O.M, root, questID) end
     local windows = S.CanOpenNativeWindow()
     if button.findGroup then root:CreateButton(Tr("Open group finder"), OpenGroupFinder):SetEnabled(windows) end
