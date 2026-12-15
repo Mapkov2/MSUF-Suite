@@ -68,11 +68,11 @@ local function Changed(_, domain) if domain == "profile" then Menu.Close() end e
 local function OwnerHidden(owner) if Menu.owner == owner then Menu.Close() end end
 
 local function RaiseMenu(owner)
-    local level = owner and owner.GetFrameLevel and owner:GetFrameLevel()
+    local level = owner and owner:GetFrameLevel()
     local floorLevel = S.Public(level) and type(level) == "number" and math.max(500, level + 20) or 500
     if Menu.frame:GetFrameLevel() < floorLevel then Menu.frame:SetFrameLevel(floorLevel) end
-    if Menu.frame.SetToplevel then Menu.frame:SetToplevel(true) end
-    if Menu.frame.Raise then Menu.frame:Raise() end
+    Menu.frame:SetToplevel(true)
+    Menu.frame:Raise()
 end
 
 local function Create()

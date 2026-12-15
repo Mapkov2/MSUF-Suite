@@ -32,11 +32,14 @@ local function Action(parent, text, x, y, width, callback)
     return button
 end
 
+local function CurrentSession()
+    if Editor.open and Editor.profile == NS.DB and not NS.InCombat() then return true end
+    Editor.Hide()
+    return false
+end
+
 local function Store()
-    if not Editor.open or NS.InCombat() or Editor.profile ~= NS.DB then
-        Editor.Hide()
-        return false
-    end
+    if not CurrentSession() then return false end
     if Editor.editPins then
         local state = S.ModuleState("bags")
         if not state then return false end
@@ -155,13 +158,13 @@ end
 local function RemoveCategory()
     local index = Editor.selected
     local target = Editor.categories[index]
-    if NS.InCombat() or not target then return end
+    if not CurrentSession() or not target then return end
     local function Commit()
-        if NS.InCombat() or not Editor.open or Editor.profile ~= NS.DB or Editor.categories[index] ~= target then return end
+        -- A reopened editor owns a new draft. Ignore the old answer without closing it.
+        if Editor.categories[index] ~= target or not CurrentSession() then return end
         table.remove(Editor.categories, index)
         if Store() then Refresh() end
     end
-    if not S.Confirm then return Commit() end
     local label = tostring(target.name or "")
     S.Confirm("bags-delete-category", {
         text = "%s",
@@ -219,7 +222,7 @@ function Editor.Show(pinned, index, rename)
     NS.Registry.AddListener(Editor, ProfileChanged)
     Refresh()
     Editor.frame:Show()
-    if P.BagWidgets.RaiseWindow then P.BagWidgets.RaiseWindow(Editor.frame) end
+    P.BagWidgets.RaiseWindow(Editor.frame)
     if rename and Editor.categories[Editor.selected] then
         Editor.name:SetFocus()
         Editor.name:HighlightText()

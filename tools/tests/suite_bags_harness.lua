@@ -841,6 +841,7 @@ function H.New(root, options)
     function Widget:GetFont() if self.font then return unpack(self.font) end end
     function Widget:SetFontObject() end
     function Widget:SetJustifyH(value) self.justify = value end
+    function Widget:GetJustifyH() return self.justify or "CENTER" end
     function Widget:SetJustifyV() end
     function Widget:SetWordWrap(value) self.wordWrap = value end
     function Widget:SetTextColor(r, g, b) self.textColor = { r, g, b } end

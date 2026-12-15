@@ -56,14 +56,39 @@ Case("category-profile", function()
             W.NS.DB = {}
             W.config.customCategories = "1|B|202"
             editor.name:SetText("Stale")
+            W.S.Confirm = function() error("stale category requested deletion") end
             editor[action]:GetScript("OnClick")(editor[action])
             assert(W.config.customCategories == "1|B|202", action .. " crossed the profile boundary")
-            assert(not editor.frame:IsShown(), "stale editor remained open")
+            assert(not editor.frame:IsShown(), action .. " left a stale category editor open")
         end
         local W = H.New(root, { client = client })
         W.Apply()
         W.NS.DB = {}
         local editor, state = W.P.InventoryEditor, W.S.ModuleState("bags")
+        local pending, original = nil, W.S.Confirm
+        W.S.Confirm = function(key, options)
+            assert(key == "bags-delete-category")
+            pending = options.callback
+        end
+        local function Ask()
+            editor.Show()
+            pending = nil
+            editor.remove:GetScript("OnClick")(editor.remove)
+            return assert(pending, "missing category confirmation")
+        end
+        W.config.customCategories = "1|Old|101"
+        local answer = Ask()
+        W.NS.DB, W.config.customCategories = {}, "1|Other|202"
+        answer()
+        assert(not editor.open and W.config.customCategories == "1|Other|202", "late answer retained a stale session")
+        local staleAnswer = Ask()
+        editor.Hide()
+        local freshAnswer = Ask()
+        staleAnswer()
+        assert(editor.open and W.config.customCategories == "1|Other|202", "old answer affected reopened categories")
+        freshAnswer()
+        assert(W.config.customCategories == "", "confirmed category survived")
+        W.S.Confirm = original
         state.pinned = { [101] = true }
         editor.ShowPinned()
         assert(editor.categories[1].items ~= state.pinned, "pins edit buffer aliases live data")
@@ -151,6 +176,7 @@ Case("objective-deadline", function()
     assert(cached.timerEnd == 160, "source did not capture one absolute deadline")
     Load("MSUF_Suite_HUD/ObjectivesRows.lua", private)
     Load("MSUF_Suite_HUD/ObjectivesVoice.lua", private)
+    Load("MSUF_Suite_HUD/ObjectivesViews.lua", private)
     Load("MSUF_Suite_HUD/ObjectivesTracker.lua", private)
     local paint = assert(Upvalue(objectives.Render, "PaintRowWidgets"))
     local timer = { Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,

@@ -369,5 +369,5 @@ function Editor.Open(target)
     Status(nil)
     Refresh()
     Editor.frame:Show()
-    if P.BagWidgets.RaiseWindow then P.BagWidgets.RaiseWindow(Editor.frame) end
+    P.BagWidgets.RaiseWindow(Editor.frame)
 end

@@ -21,20 +21,20 @@ function UI.RaiseWindow(frame)
     local menu, options = OptionsFrame()
     local strata = "DIALOG"
     local floorLevel = menu and type(menu.MENU_POPUP_FRAME_LEVEL) == "number" and menu.MENU_POPUP_FRAME_LEVEL or POPUP_FLOOR
-    if options and options.IsShown and options:IsShown() then
-        local optStrata = options.GetFrameStrata and options:GetFrameStrata()
+    if options and options:IsShown() then
+        local optStrata = options:GetFrameStrata()
         if S.Public(optStrata) and STRATA_RANK[optStrata] then
             if STRATA_RANK[optStrata] > STRATA_RANK[strata] then strata = optStrata end
-            local optLevel = options.GetFrameLevel and options:GetFrameLevel()
+            local optLevel = options:GetFrameLevel()
             if S.Public(optLevel) and type(optLevel) == "number" and optStrata == strata then
                 floorLevel = max(floorLevel, optLevel + 300)
             end
         end
     end
-    if frame.GetFrameStrata and frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
-    if frame.GetFrameLevel and frame:GetFrameLevel() < floorLevel then frame:SetFrameLevel(floorLevel) end
-    if frame.SetToplevel then frame:SetToplevel(true) end
-    if frame.IsShown and frame:IsShown() and frame.Raise then frame:Raise() end
+    if frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
+    if frame:GetFrameLevel() < floorLevel then frame:SetFrameLevel(floorLevel) end
+    frame:SetToplevel(true)
+    if frame:IsShown() then frame:Raise() end
 end
 
 local function Surface(frame, material)
@@ -206,7 +206,7 @@ function UI.Popup(name)
     local frame = S.CreateFrame("Frame", name, UIParent)
     frame:SetFrameStrata("FULLSCREEN_DIALOG")
     frame:SetFrameLevel(POPUP_FLOOR + 100)
-    if frame.SetToplevel then frame:SetToplevel(true) end
+    frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     Surface(frame, "card")

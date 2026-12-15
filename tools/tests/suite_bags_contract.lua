@@ -29,7 +29,11 @@ local function Font()
     function font:SetWidth(value) self.width = value end
     function font:SetWordWrap(value) self.wordWrap = value end
     function font:SetTextColor(...) self.color = { ... } end
-    function font:SetText(value) self.text = value end
+    -- S.CreateFontString uses no template: the client raises until a font is set.
+    function font:SetText(value)
+        assert(self.path, "Font not set")
+        self.text = value
+    end
     function font:Show() self.shown = true end
     function font:Hide() self.shown = false; self.hideCalls = (self.hideCalls or 0) + 1 end
     function font:SetShown(value) if value then self:Show() else self:Hide() end end
@@ -315,8 +319,8 @@ local S = {
 -- Readable-number helpers as defined by MSUF_Suite_Modules/Runtime.lua.
 S.Number = function(value) return S.Public(value) and type(value) == "number" and value == value end
 S.Finite = function(value) return S.Number(value) and value > -math.huge and value < math.huge end
-S.SetStyledFont = function(font, _, size, flags, rendering, shadow, opacity, distance)
-    font.size = size
+S.SetStyledFont = function(font, path, size, flags, rendering, shadow, opacity, distance)
+    font.path, font.size = path or S.GlobalFontPath(), size
     font.flags = rendering == 3 and (flags == "" and "SLUG" or "OUTLINE,SLUG") or flags
     local shown = shadow and rendering ~= 3
     font:SetShadowColor(0, 0, 0, shown and (opacity or 100) / 100 or 0)
