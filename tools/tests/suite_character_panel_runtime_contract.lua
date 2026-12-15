@@ -324,6 +324,11 @@ local function Flush()
     end
 end
 local function Event(module, event, ...)
+    if event == "PLAYER_REGEN_ENABLED" and context.afterCombat then
+        local job = context.afterCombat
+        context.afterCombat = nil
+        job()
+    end
     if context.inspectEvents[event] then context.inspectEvents[event](module, event, ...) end
     if callbacks[event] then callbacks[event](module, event, ...) end
 end
@@ -391,6 +396,105 @@ local function CheckInspectItems(ns)
     MSUFSuite.Skin.EquipmentReader = previousReader
     GetInventoryItemTexture, GetInventoryItemID, GetInventoryItemLink = oldTexture, oldID, oldLink
     C_Item, C_TooltipInfo, Enum.TooltipDataLineType = oldItems, oldTooltips, oldTypes
+end
+
+local function TrackInspectOpening(skin, frame)
+    local function Ignore() end
+    local events = { SetScript = Ignore, RegisterEvent = Ignore, UnregisterEvent = Ignore }
+    skin.Client, skin.Registry, skin.PublicAPI = MSUFSuite.Client, { AddListener = Ignore }, {}
+    skin.Motion = { WindowEnabled = function() return true end }
+    skin.Theme = { GetWindowAnimationMode = function() return "normal" end }
+    local motion = assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/ContentMotion.lua"))
+    setfenv(motion, setmetatable({ CreateFrame = function() return events end }, { __index = _G }))
+    motion("MSUF_Suite_Skin", skin)
+    local alpha = { SetDuration = Ignore, SetSmoothing = Ignore }
+    function alpha:SetFromAlpha(value) self.first = value end
+    function alpha:SetToAlpha(value) self.last = value end
+    function frame:CreateAnimationGroup()
+        return {
+            SetScript = Ignore, CreateAnimation = function() return alpha end,
+            Play = function() self.opening = math.max(alpha.first, alpha.last) > 0 end,
+            Stop = function() self.opening = nil end,
+            IsPlaying = function() return self.opening end,
+        }
+    end
+    assert(skin.ContentMotion.Watch(frame, "blizzardWindows", true))
+end
+
+-- Exercise real alpha ownership and the input path on the native inspect tree.
+local function SetupInspect()
+    local skin = { Skin = {} }
+    MSUFSuite.Client.hasSecrets = true
+    MSUFSuite.IsSecret = function(v) return v == secret end
+    MSUFSuite.Safety.CanAccessFrame = function(frame) return not frame.forbidden end
+    skin.SuiteCore = function() return skin end
+    skin.IsCombatLocked = function() return locked end
+    skin.WindowFocus = { Present = function(frame, surface) frame.presentation = surface end }
+    skin.CombatGate = {
+        RunOrDefer = function(_, job) if locked then context.afterCombat = job else job() end end,
+        Cancel = function() context.afterCombat = nil end,
+    }
+    MSUFSuite.AppearancePrimitives = skin
+    for _, file in ipairs({ "Safety", "Cosmetics" }) do
+        assert(loadfile(root .. "/MSUF_Suite/Appearance/" .. file .. ".lua"))("MSUF_Suite", MSUFSuite)
+    end
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/GearGeometry.lua"))("MSUF_Suite_Skin", skin)
+    MSUFSuite.Skin.CharacterGeometry.PresentInspect = skin.Skin.CharacterGeometry.PresentInspect
+    local function Node(parent, click, motion, wheel)
+        local frame = CreateFrame("Frame", nil, parent)
+        frame.alpha, frame.click, frame.motion, frame.wheel = 1, click, motion, wheel
+        function frame:IsProtected() return self.protected or false end
+        function frame:IsForbidden() return self.forbidden or false end
+        function frame:GetChildren() if self.child then return self.child end end
+        function frame:GetAlpha() return self.alpha end
+        -- Alpha is cosmetic even on a protected frame. Its mouse flags are protected.
+        function frame:SetAlpha(value) assert(not self.forbidden) self.alpha = value end
+        function frame:IsIgnoringParentAlpha() return self.independent == true end
+        function frame:IsMouseClickEnabled() return self.click end
+        function frame:IsMouseMotionEnabled() return self.motion end
+        function frame:IsMouseWheelEnabled() return self.wheel end
+        function frame:SetMouseClickEnabled(value) assert(not self.protected) self.click = value end
+        function frame:SetMouseMotionEnabled(value) assert(not self.protected) self.motion = value end
+        function frame:EnableMouseWheel(value) assert(not self.protected) self.wheel = value end
+        if parent then parent.child = frame frame:Show() end
+        return frame
+    end
+    InspectFrame = Node(nil, true, true, false)
+    InspectFrame.alpha = .8
+    InspectFrame:SetScript("OnHide", function(self) self.unit = nil end)
+    local paper = Node(InspectFrame, false, false, false)
+    -- The PlayerModel can render even when the parent UI has zero opacity.
+    InspectModelFrame = Node(paper, false, false, true)
+    InspectModelFrame.alpha, InspectModelFrame.modelAlpha = .85, .65
+    function InspectModelFrame:GetModelAlpha() assert(not self.forbidden) return self.modelAlpha end
+    function InspectModelFrame:SetModelAlpha(value)
+        assert(not self.forbidden and type(value) == "number")
+        self.modelAlpha = value
+    end
+    local panel = Node(paper, false, true, true)
+    function paper:GetChildren() return self.child, InspectModelFrame end
+    local slot = Node(panel, true, false, false)
+    slot.independent = true
+    TrackInspectOpening(skin, InspectFrame)
+    function context.CheckCustom(runtime)
+        assert(runtime.kind == "inspect" and runtime.view.frame:IsShown(), "custom Inspect missing")
+        assert(InspectFrame:IsShown() and InspectFrame.unit == "target", "lost the native inspect cache")
+        assert(InspectFrame.alpha == 0 and not InspectFrame.opening and slot.alpha == 0,
+            "native Inspect, equipment list or independent child visible behind custom Inspect")
+        assert(InspectModelFrame.modelAlpha == 0 and InspectModelFrame.alpha == 0,
+            "Blizzard's 3D model still renders beside custom Inspect")
+        assert(InspectFrame.click == (InspectFrame.protected == true) and InspectFrame.motion == InspectFrame.click
+            and not panel.motion and not panel.wheel and slot.click == (slot.protected == true),
+            "Inspect changed protected input or retained accessible mouse controls")
+        assert(InspectFrame.presentation == runtime.view.frame, "native focus outline remained")
+    end
+    function context.CheckRestored()
+        assert(InspectFrame.alpha == .8 and slot.alpha == 1 and not InspectFrame.presentation, "native Inspect opacity or outline leaked")
+        assert(InspectModelFrame.alpha == .85 and InspectModelFrame.modelAlpha == .65 and InspectModelFrame.wheel,
+            "Blizzard Inspect lost its model opacity or mouse controls")
+        assert(InspectFrame.click and InspectFrame.motion and not panel.click and panel.motion and panel.wheel and slot.click and not slot.motion,
+            "native Inspect mouse settings changed")
+    end
 end
 
 local function Run(forever)
@@ -635,8 +739,9 @@ local function Run(forever)
     nativeSlots[13]:SetScript("OnClick", function() UseInventoryItem(13) end)
     nativeSlots[16]:SetScript("OnDragStart", function() PickupInventoryItem(16) end)
     nativeSlots[16]:SetScript("OnReceiveDrag", function() PickupInventoryItem(16) end)
-    InspectFrame = CreateFrame("Frame")
-    InspectFrame_Show = RequestInspect
+    SetupInspect()
+    hooks.InspectFrame_Show = nil
+    if forever then InspectFrame_Show = nil else InspectFrame_Show = RequestInspect end
     local inspectGuildReads = 0
     IsDualWielding = function() return false end
     IsRangedWeapon = function() return false end
@@ -656,8 +761,10 @@ local function Run(forever)
             gearReads, lastSlot = gearReads + 1, slot
             gear.missingLinks = unit == "target" and missingLinks
             if unit == "target" then
+                gear.rows[1].missingLink, gear.rows[2].missingLink = nil, nil
                 if context.blank then
                     gear.rows[1].link, gear.rows[2].link, gear.visibleAverage = nil, nil, nil
+                    gear.rows[1].name, gear.rows[2].name = "Empty slot", "Empty slot"
                     return
                 end
                 gear.rows[1].link, gear.rows[2].link = "item:1", "item:2"
@@ -1358,6 +1465,26 @@ local function Run(forever)
     runtime:Refresh()
     Flush()
     assert(appearancePaints == beforeAppearance, "appearance update painted the closed window")
+    if forever then
+        locked = true
+        InspectFrame_Show = RequestInspect
+        Event(runtime, "ADDON_LOADED", "Blizzard_InspectUI")
+        assert(hooks.InspectFrame_Show, "first combat load missed the inspect hook")
+        InspectFrame.protected = true
+        RequestInspect("target")
+        InspectFrame:Show()
+        Event(runtime, "INSPECT_READY", "A")
+        Flush()
+        context.CheckCustom(runtime)
+        InspectFrame:Hide()
+        context.CheckRestored()
+        actions.close()
+        InspectFrame.protected, locked = nil, false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(inspectGuildReads == 1)
+        inspectGuildReads = 0
+    end
     local beforeRequests = requests
     missingLinks = true
     RequestInspect("target")
@@ -1499,6 +1626,7 @@ local function Run(forever)
     Event(runtime, "INSPECT_READY", "A")
     Flush()
     assert(InspectFrame:IsShown() and not runtime.view.frame:IsShown(), "explicit native Inspect was reintercepted")
+    context.CheckRestored()
     InspectFrame:Hide()
     do
         local function InspectTarget(guid)
@@ -1534,6 +1662,7 @@ local function Run(forever)
         units.target, missingLinks = "A", true
         InspectTarget("A")
         assert(InspectFrame:IsShown() and runtime.kind == "inspect", "cold links hid both the native cache and the combat snapshot")
+        context.CheckCustom(runtime)
         for _, delay in pairs(context.timers) do assert(delay < 1, "long fights still expire the inventory listener") end
         if forever then assert(shownItemLevel == "—", "published a partial gear average") end
         local coldReads = gearReads
@@ -1547,6 +1676,7 @@ local function Run(forever)
         Flush()
         assert(runtime.kind == "inspect" and not InspectFrame:IsShown() and not next(context.inspectEvents)
             and gearReads == coldReads + 1 and requests == before + 2, "late combat links needed another Inspect request")
+        context.CheckRestored()
         Event(runtime, "PLAYER_REGEN_DISABLED")
         locked = true
         assert(runtime.kind == "inspect" and lastCombatRail and not lastContext and not next(tickers),
@@ -1561,24 +1691,30 @@ local function Run(forever)
         missingLinks = true
         InspectTarget("A")
         assert(runtime.kind == "inspect" and lastCombatRail and InspectFrame:IsShown(), "combat Inspect did not present readable gear")
+        context.CheckCustom(runtime)
         missingLinks = false
         Event(runtime, "UNIT_INVENTORY_CHANGED", "target")
         Flush()
         assert(not context.inspectEvents.UNIT_FLAGS and not next(context.timers), "resolved slots continued scanning during combat")
+        context.CheckCustom(runtime)
         locked, context.targetCombat = false, false
         Event(runtime, "PLAYER_REGEN_ENABLED")
         Flush()
         assert(runtime.kind == "inspect" and not lastCombatRail and not InspectFrame:IsShown() and lastContext == "Blizzard Inspect"
             and context.nativeHides == hides + 3 and requests == before + 3, "combat exit did not complete the same inspection")
+        context.CheckRestored()
         actions.close()
 
         context.blank, context.targetCombat = true, true
         InspectTarget("A")
-        assert(InspectFrame:IsShown() and not runtime.kind, "a blank combat reply replaced native Inspect with empty slots")
+        context.CheckCustom(runtime)
+        assert(runtime.gear.missingLinks and runtime.gear.rows[1].name == "Loading item…",
+            "a blank combat reply showed empty slots instead of pending items")
         context.blank, context.targetCombat = false, false
         Event(runtime, "UNIT_FLAGS", "target")
         Flush()
-        assert(runtime.kind == "inspect" and not InspectFrame:IsShown(), "target combat exit did not recover the delayed response")
+        assert(runtime.kind == "inspect" and not InspectFrame:IsShown() and not runtime.gear.missingLinks
+            and runtime.gear.rows[1].name == "Helm", "target combat exit did not recover the delayed response")
         actions.close()
 
         units.target = secret
@@ -1594,7 +1730,9 @@ local function Run(forever)
 
         locked, units.target = true, secret
         InspectTarget(secret)
+        context.CheckCustom(runtime)
         InspectFrame:Hide()
+        context.CheckRestored()
         InspectFrame.unit = nil
         units.target, locked = "A", false
         Event(runtime, "PLAYER_REGEN_ENABLED")
@@ -1610,6 +1748,76 @@ local function Run(forever)
         Event(runtime, "ITEM_DATA_LOAD_RESULT", 123, true)
         Flush()
         assert(not runtime.kind and not next(context.inspectEvents) and not next(context.timers), "native close retained a delayed Inspect")
+
+        locked = true
+        local slot = InspectFrame.child.child.child
+        slot:Hide()
+        InspectTarget("A")
+        slot:Show()
+        context.CheckCustom(runtime)
+        actions.close()
+        assert(not runtime.kind and InspectFrame.alpha == 0 and context.afterCombat,
+            "closing custom Inspect in combat revealed its native window")
+        InspectTarget("A")
+        assert(not context.afterCombat, "repeat inspect inherited a stale close")
+        context.CheckCustom(runtime)
+        -- UIParent hides both children without clearing their shown flags.
+        InspectFrame.scripts.OnHide(InspectFrame)
+        runtime.view.frame.scripts.OnHide(runtime.view.frame)
+        InspectFrame.scripts.OnShow(InspectFrame)
+        assert(not InspectFrame.opening, "restoring UIParent faded native Inspect back into view")
+        assert(InspectFrame.alpha == 0 and not InspectFrame.click and context.afterCombat, "UI hide exposed stale native Inspect")
+        locked = false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(not runtime.kind and not InspectFrame:IsShown() and not context.afterCombat,
+            "the hidden native window survived combat after custom Inspect closed")
+        context.CheckRestored()
+
+        locked = true
+        InspectTarget("A")
+        pad = true
+        Event(runtime, "GAME_PAD_ACTIVE_CHANGED")
+        assert(not runtime.kind and InspectFrame:IsShown() and not context.afterCombat, "gamepad lost its native Inspect")
+        context.CheckRestored()
+        InspectFrame:Hide()
+        pad = false
+
+        slot.protected = true
+        InspectTarget("A")
+        context.CheckCustom(runtime)
+        InspectFrame:Hide()
+        context.CheckRestored()
+        actions.close()
+        slot.protected = nil
+        InspectModelFrame.protected = true
+        InspectTarget("A")
+        context.CheckCustom(runtime)
+        assert(InspectModelFrame.wheel, "changed protected Inspect model controls")
+        InspectModelFrame.modelAlpha = .4
+        InspectFrame:Hide()
+        assert(InspectModelFrame.modelAlpha == .4, "overwrote a later native model opacity change")
+        actions.close()
+        InspectModelFrame.protected, InspectModelFrame.modelAlpha = nil, .65
+        context.CheckRestored()
+        InspectModelFrame.forbidden = true
+        InspectTarget("A")
+        assert(runtime.kind == "inspect" and InspectModelFrame.modelAlpha == .65, "inaccessible model blocked custom Inspect")
+        InspectFrame:Hide()
+        actions.close()
+        InspectModelFrame.forbidden = nil
+        context.CheckRestored()
+        local paper = InspectFrame.child
+        paper.forbidden = true
+        InspectTarget("A")
+        assert(runtime.kind == "inspect" and InspectFrame.alpha == 0, "an inaccessible child cancelled custom Inspect")
+        InspectFrame:Hide()
+        actions.close()
+        paper.forbidden = nil
+        context.CheckRestored()
+        locked = false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
     end
     Press("C")
     assert(openSounds == beforeSounds + 2, "reopening the player window did not replay its sound")
@@ -2128,5 +2336,5 @@ end
 
 Run(false)
 Run(true)
-assert(context.nativeHides == 18) -- nine completed handoffs per client, including the combat cases
+assert(context.nativeHides == 20) -- nine completed handoffs and one deferred close per client
 print("Character Panel: both clients, audit navigation, native equipment sets, Inspect comparison and native-hosted combat model and equipment passed")

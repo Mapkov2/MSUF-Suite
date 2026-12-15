@@ -5,7 +5,26 @@ local Inspect = {}
 NS.Inspect = Inspect
 local IN_COMBAT = { inCombat = true }
 local WAIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_FLAGS", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ADDON_RESTRICTION_STATE_CHANGED" }
-local pending, observer
+local pending, observer, covered
+local CombatGate = NS.Host.AppearancePrimitives.CombatGate
+
+local function ReleaseNative()
+    if not covered then return end
+    CombatGate.Cancel(Inspect)
+    covered.PresentInspect(InspectFrame, nil)
+    covered = nil
+end
+
+local function DismissNative()
+    HideUIPanel(InspectFrame)
+    ReleaseNative()
+end
+
+-- Closing the custom view in lockdown must not reveal a second window.
+-- Native hide or a new request releases this cover and cancels the old close.
+local function DismissCovered()
+    if covered then DismissNative() end
+end
 
 local function StopWaiting()
     if not pending.waiting then return end
@@ -93,6 +112,10 @@ local function OnClose()
     if Module.kind == INSPECT then
         Inspect.Cancel()
         StopRecovery()
+        if covered then
+            if not Module.running or NS.Suite.GamepadUI() then ReleaseNative()
+            else CombatGate.RunOrDefer(Inspect, DismissCovered) end
+        end
     end
     if Module.view.currencyControls then NS.CurrencyControls.Hide(Module.view) end
     Module.currencies = nil
@@ -187,6 +210,7 @@ local function Ready(_, _, value)
 end
 
 function Inspect.Requested(unit)
+    ReleaseNative()
     if not Module.running or Module.openingNativeInspect then return end
     Inspect.Cancel()
     if Module.kind == INSPECT then Close() end
@@ -256,11 +280,15 @@ function Inspect.Read(reader, unit, guid)
     if gear.missingLinks or not gear.visibleAverage and not HasEquipment(gear) then
         local fighting = UnitAffectingCombat(unit)
         local combat = NS.Host.InCombat() or NS.Public(fighting) and fighting == true
-        -- An entirely blank response during combat is not proof of empty slots.
+        -- Blizzard confirmed the unit but the inventory may still be restricted.
+        -- Show the selected panel immediately and fill it from this same request.
         if not gear.missingLinks and combat then
-            WaitForGear()
-            Module.context:Cancel(Inspect.Cancel)
-            return
+            gear.missingLinks = true
+            local loading = NS.Text("Loading item…")
+            for i = 1, #gear.rows do
+                local row = gear.rows[i]
+                row.missingLink, row.name = true, loading
+            end
         end
         if gear.missingLinks then
             WaitForGear()
@@ -274,16 +302,25 @@ function Inspect.Presented()
     if not pending then return end
     pending.presented = true
     Module.context:Cancel(Inspect.Cancel)
-    if Module.gear.missingLinks then return end
-    StopWaiting()
-    -- Blizzard forbids HideUIPanel in lockdown. Keep the same request until regen.
-    if NS.Host.InCombat() then return end
+    if not Module.gear.missingLinks then StopWaiting() end
+    -- OnHide clears Blizzard's inspect cache. Keep it until every link is
+    -- captured and HideUIPanel is legal, with only the Suite view interactive.
+    if pending.waiting or NS.Host.InCombat() then
+        if covered then return end
+        covered = NS.Host.Skin.CharacterGeometry
+        covered.PresentInspect(InspectFrame, Module.view.frame)
+        return
+    end
     Inspect.Cancel()
-    HideUIPanel(InspectFrame)
+    DismissNative()
     if InspectFrame:IsShown() then Close() else WatchIdentity() end
 end
 
 function Inspect.NativeHidden()
+    -- UIParent also fires OnHide. The custom close still owns the deferred
+    -- dismissal while the native window retains its own shown flag.
+    if covered and InspectFrame:IsShown() then return end
+    ReleaseNative()
     if not pending then return end
     local presented, incomplete = pending.presented, pending.waiting
     Inspect.Cancel()

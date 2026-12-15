@@ -222,6 +222,8 @@ local ns = { Text = function(value) return value end, Number = Number, Suite = s
     Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end },
     Host = { Client = {}, InCombat = function() return liveCombat end } }
 ns.Finite = function(value) return type(value) == "number" and value == value and math.abs(value) < math.huge end
+-- The Suite core's own pixel helper (Platform.lua); the window outline must not need the Modules runtime.
+ns.PixelLayoutRegion = function(region) return region end
 ns.Public = function(value)
     if rawequal(value, secretIdentity) then
         secretIdentityChecked = true

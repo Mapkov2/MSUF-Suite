@@ -467,9 +467,9 @@ local function CaptureGlassAlpha(glass, frame)
 end
 
 local glassHookRoot
-local function StopNativeCharacterFade(root)
+local function StopNativeFade(root)
     -- The Suite view owns its own opening animation. End only the current
-    -- CharacterFrame transform before hiding the native root beneath it.
+    -- window transform before hiding the native root beneath it.
     local motion = NS.ContentMotion
     local record = motion.records[root]
     if record and motion.active[record] then motion.StopOwner(record.owner, root) end
@@ -499,7 +499,7 @@ local function StartGlass(v, surface, refresh)
     for _, slot in ipairs(glass.slots) do
         if not CaptureGlassAlpha(glass, slot.frame) then return end
     end
-    StopNativeCharacterFade(v.root)
+    StopNativeFade(v.root)
     if not NS.Cosmetics.Fade(v.root, glass) then return end
     if CanLayout(v.controls) and NS.Cosmetics.Fade(v.controls, glass) then glass.controls = v.controls end
     SetGlassAlpha(glass.alpha[surface], surface, true)
@@ -512,7 +512,7 @@ local function GlassRootHidden(root, glass, alpha)
     if alpha == 0 then return true end
     if not alpha or not CanLayout(root) or NS.Cosmetics.GetOwner(root) ~= glass then return false end
     glass.writing = true
-    StopNativeCharacterFade(root)
+    StopNativeFade(root)
     NS.Cosmetics.Fade(root, glass)
     glass.writing = nil
     return Read(root, "GetAlpha") == 0
@@ -639,6 +639,69 @@ function CharacterGeometry.Present(root, surface)
     end
     NS.WindowControls.SetSuitePresentation(root, surface ~= nil)
     NS.WindowFocus.Present(root, surface)
+end
+
+-- InspectFrame must stay shown while Blizzard owns outstanding inventory
+-- links. Alpha alone leaves its slots, tabs and equipment list clickable.
+local inspectState = {}
+
+local function RestoreInspect()
+    for frame, saved in pairs(inspectState) do
+        if Safety.CanAccessFrame(frame) then
+            if saved.modelAlpha and Read(frame, "GetModelAlpha") == 0 then frame:SetModelAlpha(saved.modelAlpha) end
+            if saved.alpha and Read(frame, "GetAlpha") == 0 then frame:SetAlpha(saved.alpha) end
+            if Safety.CanControl(frame) then
+                if saved.click then frame:SetMouseClickEnabled(true) end
+                if saved.motion then frame:SetMouseMotionEnabled(true) end
+                if saved.wheel then frame:EnableMouseWheel(true) end
+            end
+        end
+        inspectState[frame] = nil
+    end
+end
+
+-- SetAlpha is cosmetic on both clients. Mouse setters are protected.
+-- A restricted child must never veto the custom view or its parent's fade.
+local function CoverInspect(frame, depth, model)
+    if depth > 16 or not Public(frame) or not Safety.CanAccessFrame(frame) then return end
+    local alpha, modelAlpha, click, motion, wheel
+    if depth == 0 or frame == model or Read(frame, "IsIgnoringParentAlpha") then
+        local current = Read(frame, "GetAlpha")
+        if current and current > 0 then alpha = current end
+    end
+    -- InspectModelFrame draws its 3D unit independently of inherited UI alpha.
+    -- Keep Blizzard's shown state and its out-of-range faction fallback intact.
+    if frame == model and Safety.ReadableMethod(frame, "SetModelAlpha") then
+        local current = Read(frame, "GetModelAlpha")
+        if current and current > 0 then modelAlpha = current end
+    end
+    if Safety.CanControl(frame) then
+        click = Read(frame, "IsMouseClickEnabled")
+        motion = Read(frame, "IsMouseMotionEnabled")
+        wheel = Read(frame, "IsMouseWheelEnabled")
+    end
+    if alpha or modelAlpha or click or motion or wheel then
+        inspectState[frame] = { alpha = alpha, modelAlpha = modelAlpha, click = click, motion = motion, wheel = wheel }
+        if modelAlpha then frame:SetModelAlpha(0) end
+        if alpha then frame:SetAlpha(0) end
+        if click then frame:SetMouseClickEnabled(false) end
+        if motion then frame:SetMouseMotionEnabled(false) end
+        if wheel then frame:EnableMouseWheel(false) end
+    end
+    Safety.ReduceArgs(CoverInspect, depth + 1, model, nil, nil, nil, frame:GetChildren())
+end
+
+function CharacterGeometry.PresentInspect(root, surface)
+    if surface then
+        if not Safety.CanAccessFrame(root) then return false end
+        StopNativeFade(root)
+        local model = Safety.Field(_G, "InspectModelFrame")
+        CoverInspect(root, 0, Public(model) and model or nil)
+    else
+        RestoreInspect()
+    end
+    NS.WindowFocus.Present(root, surface)
+    return true
 end
 
 function CharacterGeometry.WindowAction(root, action, control)

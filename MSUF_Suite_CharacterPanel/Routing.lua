@@ -288,9 +288,11 @@ function Routing.Sync(visibility, size)
     if not root then
         if not CharacterFrame or not PaperDollFrame then return end
         root, paperDoll = CharacterFrame, PaperDollFrame
-        root:HookScript("OnShow", Shown)
-        root:HookScript("OnHide", Hidden)
-        root:HookScript("OnSizeChanged", Resized)
+        local HookScript = NS.Host.Safety.HookScript
+        HookScript(root, "OnShow", Shown)
+        HookScript(root, "OnHide", Hidden)
+        -- No native OnSizeChanged: follow Blizzard's SetWidth/SetSize instead of adding one.
+        HookScript(root, "OnSizeChanged", Resized)
         hooksecurefunc(root, "SetPoint", Resized)
         hooksecurefunc(root, "SetScale", Resized)
         hooksecurefunc(root, "StopMovingOrSizing", Resized)
