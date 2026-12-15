@@ -441,8 +441,15 @@ function AddonListMotion.TrackCollection(root, owner, model, enumerate, resolve,
     state.collection, state.generic, state.model = true, true, model
     state.enumerate, state.resolve, state.contextReader, state.scope = enumerate, resolve, contextReader, scope
     state.contextRoot = contextRoot
+    -- HasScript only says the widget supports the script. Without a native
+    -- handler HookScript would install ours, so follow the Lua scroll setter
+    -- unless an addon replaced it (Blizzard never does; it may call the original).
     if not state.scrollHooked and Safety.Read(root, "HasScript", "OnVerticalScroll") == true then
-        root:HookScript("OnVerticalScroll", CollectionScrolled)
+        if Safety.Read(root, "GetScript", "OnVerticalScroll") or rawget(root, "SetVerticalScroll") ~= nil then
+            root:HookScript("OnVerticalScroll", CollectionScrolled)
+        else
+            hooksecurefunc(root, "SetVerticalScroll", CollectionScrolled)
+        end
         state.scrollHooked = true
     end
     state.owners[owner], state.active = true, true

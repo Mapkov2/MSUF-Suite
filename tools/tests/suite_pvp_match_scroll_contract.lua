@@ -86,7 +86,8 @@ local function PvPList(name)
     return box, bar, child
 end
 
-for _, name in ipairs({ "PVPMatchScoreboard", "PVPMatchResults" }) do
+-- Retail's loot history list (LootHistory.lua) keeps the same native ownership.
+for _, name in ipairs({ "PVPMatchScoreboard", "PVPMatchResults", "GroupLootHistoryFrame" }) do
     local box, bar, child = PvPList(name)
     Check(NS.ScrollMotion.Track(bar, name), name .. " scrollbar route was refused")
     Check(NS.ScrollMotion.Track(box, name), name .. " list was refused")

@@ -71,6 +71,17 @@ local function Changed(frame, offset)
     record.group:Play(true)
 end
 
+-- A frame followed through its setter hears no OnScrollRangeChanged; a setter
+-- call after the range moved resyncs as that event would.
+local function SetterChanged(frame, offset)
+    local state = Legacy.states[frame]
+    if not state then return end
+    local range = Safety.Read(frame, "GetVerticalScrollRange")
+    if range == state.range then return Changed(frame, offset) end
+    state.range = range
+    RangeChanged(frame)
+end
+
 -- A legacy Slider bar gets no OnMouseDown/OnMouseUp: Forever's SmartNavigation reads
 -- both with GetScript on every non-Button of a panel it scans (Blizzard_Gamepad-
 -- SmartNavigation/Utility.lua:196-206), and a skin hook there is a tainted value in
@@ -164,8 +175,16 @@ function Legacy.Track(frame, owner, bar)
     if not state then
         state = { owners = {}, records = {}, target = frame, offset = Safety.Read(frame, "GetVerticalScroll") }
         Legacy.states[frame] = state
-        frame:HookScript("OnVerticalScroll", Changed)
-        frame:HookScript("OnScrollRangeChanged", RangeChanged)
+        -- Without a native handler HookScript would install ours; Lua scrolls go
+        -- through SetVerticalScroll, range changes come from the client. Blizzard never
+        -- replaces that setter; an addon that does may call the original, so hook its frame.
+        if Safety.Read(frame, "GetScript", "OnVerticalScroll") or rawget(frame, "SetVerticalScroll") ~= nil then
+            frame:HookScript("OnVerticalScroll", Changed)
+        else
+            state.range = Safety.Read(frame, "GetVerticalScrollRange")
+            hooksecurefunc(frame, "SetVerticalScroll", SetterChanged)
+        end
+        if Safety.Read(frame, "GetScript", "OnScrollRangeChanged") then frame:HookScript("OnScrollRangeChanged", RangeChanged) end
         Safety.HookScript(frame, "OnHide", Hidden)
     end
     state.snapToTop, state.nativeMail = renderOnly, nativeMail

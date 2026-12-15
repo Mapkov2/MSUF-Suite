@@ -69,6 +69,13 @@ local function Run(flavor)
     end
     local map = Frame(UIParent, true)
     local canvasScroll, canvas = Scroll(map)
+    -- The canvas template has no scroll scripts; the map pans through SetVerticalScroll.
+    -- Its setter lives on the widget metatable, as on a real frame.
+    canvasScroll.scripts.OnVerticalScroll, canvasScroll.scripts.OnScrollRangeChanged = nil, nil
+    local pan = canvasScroll.SetVerticalScroll
+    canvasScroll.SetVerticalScroll = nil
+    setmetatable(canvasScroll, { __index = { SetVerticalScroll = pan,
+        GetVerticalScrollRange = function(self) return self.range or 300 end } })
     local quest = Frame(map, true)
     local questScroll = Scroll(quest)
     map.ScrollContainer, map.QuestLog = canvasScroll, quest
@@ -100,8 +107,10 @@ local function Run(flavor)
         flavor .. ": semantic map content was skinned")
 
     map:Fire("OnShow")
-    canvasScroll.scrollOffset = 64
-    canvasScroll:Fire("OnVerticalScroll", 64)
+    canvasScroll:SetVerticalScroll(64)
+    -- A script hook here would become the canvas's own OnVerticalScroll handler.
+    Check(not canvasScroll.hooks.OnVerticalScroll and not canvasScroll.hooks.OnScrollRangeChanged,
+        flavor .. ": map canvas was given a scroll script")
     questScroll.scrollOffset = 32
     questScroll:Fire("OnVerticalScroll", 32)
     Flush()
@@ -109,8 +118,15 @@ local function Run(flavor)
     Check((travel ~= nil and travel.group:IsPlaying()) == not forever,
         flavor .. ": native map movement received an unexpected render translation")
     Check(Legacy.states[questScroll].current.group:IsPlaying(), flavor .. ": quest motion stopped working")
+    if not forever then
+        -- A zoom resizes the canvas: the next pan must snap as the range event would.
+        canvasScroll.range = 900
+        canvasScroll:SetVerticalScroll(200)
+        Check(not travel.group:IsPlaying() and Legacy.states[canvasScroll].offset == 200,
+            flavor .. ": a canvas pan after a zoom eased across the old range")
+    end
     if forever then
-        Check(not Content.records[map] and not canvasScroll.hooks.OnVerticalScroll,
+        Check(not Content.records[map] and not canvasScroll.hooks.OnVerticalScroll and canvasScroll.SetVerticalScroll == pan,
             flavor .. ": cold open installed a canvas animation hook")
         Check(not Menus.observers[canvas] and (not map.OverscrollBG or not Content.HasOpeningFade(map.OverscrollBG)),
             flavor .. ": motion discovery entered native map content")

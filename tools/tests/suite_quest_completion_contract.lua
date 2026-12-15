@@ -73,6 +73,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             _G[name] = scroll
         end
         Attach(scroll, "ScrollBar", bar)
+        -- ScrollFrame_OnLoad sets the scroll scripts; the followed visibility path is pinned
+        -- in suite_safety_hookscript_contract.lua, so every script reads as native here.
+        function scroll:GetScript() return Noop end
         function scroll:GetScrollChild() return child end
         function scroll:GetVerticalScroll() return self.offset end
         local set = bar.SetScrollPercentageInternal

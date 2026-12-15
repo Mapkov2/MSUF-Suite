@@ -35,6 +35,10 @@ local nativeRoots = {
     -- under the skin's taint: BG scoreboards raised "Attempted to release object
     -- 'nil'" from TableBuilder:RemoveRow.
     PVPMatchScoreboard = true, PVPMatchResults = true,
+    -- Loot history row Init stores the drop its tooltip reads later; run from
+    -- the native interpolator under the skin's taint, that tooltip compared a
+    -- secret frame width.
+    GroupLootHistoryFrame = true,
 }
 
 function NativeList.IsTarget(target)

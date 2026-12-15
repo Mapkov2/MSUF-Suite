@@ -49,6 +49,9 @@ local function Scroll(name, original, shown)
     local scroll, child, bar = Frame(), Child(), Controller(original, true)
     _G[name], scroll.ScrollBar, scroll.offset, bar.legacy = scroll, bar, 0, scroll
     scroll.shown, bar.shown = shown, shown
+    -- ScrollFrame_OnLoad sets the scroll scripts; the followed visibility path is pinned
+    -- in suite_safety_hookscript_contract.lua, so every script reads as native here.
+    function scroll:GetScript() return Noop end
     function scroll:GetScrollChild() return child end
     function scroll:GetVerticalScroll() return self.offset end
     function bar:IsMouseOver() return self.mouseOver == true end
