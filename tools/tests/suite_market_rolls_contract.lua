@@ -1,7 +1,7 @@
 local root = assert(arg[1])
 local installed, notices = {}, {}
 local combat, locked, tool, question
-local secret = {}
+local secret, slash = {}, {}
 canaccesstable = function(value) return value ~= secret end
 local function Noop() end
 local function Context()
@@ -24,7 +24,9 @@ local S = { Public = function(value) return value ~= secret end, Finite = functi
     end,
     Print = function(text) notices[#notices + 1] = text end,
     AskText = function(_, spec) question = spec end, HideQuestion = Noop,
-    RegisterSlash = Noop, UnregisterSlash = Noop,
+    -- As SlashCommands.lua: unregistering clears only what that same handler still owns.
+    RegisterSlash = function(key, handler) slash[key] = handler end,
+    UnregisterSlash = function(key, handler) if slash[key] == handler then slash[key] = nil end end,
     ToolListWindow = { Open = function(_, spec) tool = spec end, Refresh = Noop, Close = Noop },
     ChatLocked = function() return locked end,
 }
@@ -47,7 +49,7 @@ end
 Load("ManualRolls")
 local rolls = installed.manualRolls
 rolls:Enable()
-rolls:Open()
+slash.MSUFSUITEMANUALROLLS("")
 tool.actions[1].run(rolls)
 question.callback("|Hitem:12|h[Item]|h")
 local function Chat(text) rolls.context.events.CHAT_MSG_SYSTEM(rolls, "CHAT_MSG_SYSTEM", text) end
@@ -68,6 +70,7 @@ assert(#results == 3 and results[1].checked and results[2].checked and results[3
 tool.actions[2].run(rolls)
 assert(not rolls.context.events.CHAT_MSG_SYSTEM and notices[2]:find("Marco, Roller%-Kalimdor"))
 rolls:Disable()
+assert(slash.MSUFSUITEMANUALROLLS == nil, "switching Manual rolls off left /msufrolls bound")
 
 local labels, entries, objective = {}, { 701, 702 }, { type = "item", finished = false,
     text = "A Cloth: 2/6", numFulfilled = 2, numRequired = 6 }

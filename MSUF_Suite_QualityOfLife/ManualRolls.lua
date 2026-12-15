@@ -135,18 +135,21 @@ function M:Open()
     })
 end
 
+-- One handler: unregistering releases only the aliases it still owns.
+local function Command(text)
+    local item = S.PublicText(text)
+    if item and strtrim(item) ~= "" then Begin(M, item) else M:Open() end
+end
+
 function M:Enable()
     self.pattern, self.order = RollPattern(RANDOM_ROLL_RESULT)
     if not self.pattern then return end
-    S.RegisterSlash(COMMAND, function(text)
-        local item = S.PublicText(text)
-        if item and strtrim(item) ~= "" then Begin(self, item) else self:Open() end
-    end, "/msufrolls")
+    S.RegisterSlash(COMMAND, Command, "/msufrolls")
 end
 
 function M:Disable()
     S.HideQuestion("suite-manual-rolls")
-    S.UnregisterSlash(COMMAND)
+    S.UnregisterSlash(COMMAND, Command)
     S.ToolListWindow.Close(self)
     self.running, self.results, self.roster, self.aliases = nil, nil, nil, nil
 end
