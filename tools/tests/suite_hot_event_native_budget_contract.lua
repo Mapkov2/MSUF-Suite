@@ -163,8 +163,11 @@ local function PlatformReaders()
     file:close()
     local block = assert(source:match("\n(local IsSecret = .-\nSuite%.PublicText, Suite%.ReadText = PublicText, ReadText)\n"),
         "the secret readers are missing from Platform.lua")
+    -- Include the capability probe used by the readers. Otherwise hasSecrets resolves
+    -- as a nil global and every test secret is treated as public.
+    local probe = assert(source:match("\n(local hasSecrets = [^\n]+)\n"), "missing secret capability probe")
     -- Keep the shipped chunk name, so the hook counts these instructions.
-    local chunk = assert(loadstring("local Suite = ...\n" .. block .. "\nreturn Suite",
+    local chunk = assert(loadstring("local Suite = ...\n" .. probe .. "\n" .. block .. "\nreturn Suite",
         "@" .. root .. "/MSUF_Suite/Core/Platform.lua"))
     return chunk({})
 end
@@ -232,6 +235,7 @@ end
 
 -- A QoL module's catalog defaults (QualityOfLife.lua helpers first, as in the TOC).
 local catalogNS = { Client = { isForever = false }, Text = function(text) return text end }
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLife.lua"))("MSUF_Suite", catalogNS)
 local function Defaults(id, file)

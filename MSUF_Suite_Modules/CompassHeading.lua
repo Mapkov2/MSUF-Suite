@@ -11,13 +11,13 @@ local lastRead, pending, slowPending, hooksInstalled
 local Tick
 
 function Heading.Read()
-    local facing = GetPlayerFacing and GetPlayerFacing()
+    local facing = GetPlayerFacing()
     -- WoW's radians increase toward west, bearings increase toward east.
     if S.Finite(facing) then return (-facing * DEGREES) % 360 end
 end
 
 local function CanRest()
-    if fixedCount > 0 or idleTicks < IDLE_TICKS or not GetUnitSpeed or not IsMouselooking then return false end
+    if fixedCount > 0 or idleTicks < IDLE_TICKS or not IsMouselooking then return false end
     local looking = IsMouselooking()
     if not S.Public(looking) or looking == true then return false end
     local speed = GetUnitSpeed("player")
@@ -39,13 +39,13 @@ local function Wake()
 end
 
 local function InstallTurnHooks()
-    if hooksInstalled or not hooksecurefunc then return end
+    if hooksInstalled then return end
     hooksInstalled = true
-    if TurnLeftStart then hooksecurefunc("TurnLeftStart", Wake) end
-    if TurnRightStart then hooksecurefunc("TurnRightStart", Wake) end
-    if TurnOrActionStart then hooksecurefunc("TurnOrActionStart", Wake) end
+    hooksecurefunc("TurnLeftStart", Wake)
+    hooksecurefunc("TurnRightStart", Wake)
+    hooksecurefunc("TurnOrActionStart", Wake)
     if MouselookStart then hooksecurefunc("MouselookStart", Wake) end
-    if FlipCameraYaw then hooksecurefunc("FlipCameraYaw", Wake) end
+    hooksecurefunc("FlipCameraYaw", Wake)
 end
 
 Tick = function()
