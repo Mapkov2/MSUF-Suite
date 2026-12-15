@@ -290,6 +290,8 @@ local rules = catalog.SuiteCatalog.autoUprank.rules
 assert(config.enabled == false and config.replaceLowerRanks == false and config.exceptSpellIDs == "", "defaults changed")
 assert(rules.exceptSpellIDs.ids == true and rules.exceptSpellIDs.section == "auto_uprank"
     and not rules.exceptSpellIDs.automation and rules.exceptSpellIDs.maxLength >= 100, "exception list rule")
-assert(type(rules.exceptSpellIDs.help) == "string" and rules.exceptSpellIDs.label:find("spell IDs", 1, true),
-    "the exception list explains no format")
+local rule = rules.exceptSpellIDs
+assert(type(rule.help) == "string" and rule.help:find("listed rank", 1, true), "missing exception behavior")
+assert(rule.label:find("spell ranks", 1, true) and rule.tooltip:find("Spell IDs of exact ranks", 1, true)
+    and rule.tooltip:find("separated by commas", 1, true), "the exception list explains no format")
 print("suite_auto_uprank_update_contract: PASS")

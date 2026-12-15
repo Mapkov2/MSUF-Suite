@@ -56,25 +56,13 @@ end
 local function SafeSpellName(spellID)
     spellID = tonumber(spellID)
     if not spellID or spellID <= 0 then return nil end
-    if C_Spell and C_Spell.GetSpellName then
-        local name = PlainString(C_Spell.GetSpellName(spellID))
-        if name then return name end
-    end
-    if GetSpellInfo then
-        local name = PlainString(GetSpellInfo(spellID))
-        if name then return name end
-    end
-    return nil
+    return PlainString(C_Spell.GetSpellName(spellID))
 end
 
 local function SafeItemName(itemID)
     itemID = tonumber(itemID)
     if not itemID or itemID <= 0 then return nil end
-    if C_Item and C_Item.GetItemNameByID then
-        local name = PlainString(C_Item.GetItemNameByID(itemID))
-        if name then return name end
-    end
-    return nil
+    return PlainString(C_Item.GetItemNameByID(itemID))
 end
 
 local function AddUnique(list, seen, text)
@@ -93,7 +81,7 @@ end
 
 local function ClientMatches(clientTag)
     if not clientTag then return true end
-    local isForever = Suite.Client and Suite.Client.isForever == true
+    local isForever = Suite.Client.isForever == true
     if clientTag == "forever" then return isForever end
     return not isForever
 end
@@ -147,9 +135,9 @@ local function AppendRaidBuffRows(rows, page, spec, checkpoint)
 end
 
 local function AppendClassReminderRows(rows, page, spec, checkpoint)
-    local isForever = Suite.Client and Suite.Client.isForever == true
+    local isForever = Suite.Client.isForever == true
     local classTitle = Tr("Class reminders")
-    for _, item in ipairs(Suite.BuffReminderClassReminders or {}) do
+    for _, item in ipairs(Suite.BuffReminderClassReminders) do
         if checkpoint then checkpoint() end
         local plan = isForever and item.forever or (not isForever and item.retail or nil)
         if plan and spec.rules[item.key] then
@@ -230,17 +218,16 @@ local function AppendBuffReminderRows(rows, pagesByKey, checkpoint)
 end
 
 local function CDMBarLabel(config, slot)
-    local keys = Suite.CDM and Suite.CDM.KEYS and Suite.CDM.KEYS[slot]
-    local custom = keys and keys.name and config[keys.name]
+    local custom = config[Suite.CDM.KEYS[slot].name]
     if type(custom) == "string" and custom ~= "" then return custom end
     return Tr(CDM_SLOT_TITLES[slot] or slot)
 end
 
 local function ResolveCDMEntryInfo(entryKey)
     local cdm = Suite.CDM
-    if not (cdm and cdm.ValidEntryKey and cdm.ValidEntryKey(entryKey)) then return nil, nil end
+    if not cdm.ValidEntryKey(entryKey) then return nil, nil end
     local kind, id = cdm.EntryKind(entryKey), cdm.EntryID(entryKey)
-    if kind == "a" and cdm.AURA_GROUPS and cdm.AURA_GROUPS[id] then
+    if kind == "a" and cdm.AURA_GROUPS[id] then
         local group = cdm.AURA_GROUPS[id]
         return SafeSpellName(group.spell) or Tr(group.name), group.spell
     end
@@ -251,13 +238,11 @@ local function ResolveCDMEntryInfo(entryKey)
     return nil, id
 end
 
-local function ActiveSpecTag()
-    if GetSpecialization and GetSpecializationInfo then
-        local index = GetSpecialization()
-        if Public(index) and type(index) == "number" and index > 0 then
-            local id = GetSpecializationInfo(index)
-            if Public(id) and type(id) == "number" and id > 0 then return tostring(id) end
-        end
+local function ActiveSpecKey()
+    local index = C_SpecializationInfo.GetSpecialization()
+    if Public(index) and type(index) == "number" and index > 0 then
+        local id = C_SpecializationInfo.GetSpecializationInfo(index)
+        if Public(id) and type(id) == "number" and id > 0 then return Suite.CDM.PlayerSpecKey(id) end
     end
     return nil
 end
@@ -288,7 +273,7 @@ end
 
 local function AppendCDMTrackedRows(rows, page, cdm, config, tracked, checkpoint)
     if S.CooldownManagerBarEntries then
-        for _, info in ipairs(cdm.SLOTS or {}) do
+        for _, info in ipairs(cdm.SLOTS) do
             if checkpoint then checkpoint() end
             local slot = info.key
             local entries = S.CooldownManagerBarEntries(slot)
@@ -301,17 +286,15 @@ local function AppendCDMTrackedRows(rows, page, cdm, config, tracked, checkpoint
         end
         return
     end
-    if not (cdm.Codec and cdm.Codec.DecodeLists) then return end
+    -- Before the runtime loads, follow Resolve.ListOf: custom bars use
+    -- their shared list only when sharing is enabled for that bar.
     local decoded = cdm.Codec.DecodeLists(config.listsData)
-    local specTag = ActiveSpecTag()
-    local specSlots = specTag and decoded.specs and decoded.specs[specTag] or nil
-    if not specSlots and decoded.specs then
-        for _, candidate in pairs(decoded.specs) do specSlots = candidate break end
-    end
-    for _, info in ipairs(cdm.SLOTS or {}) do
+    local specSlots = decoded.specs[ActiveSpecKey()]
+    for _, info in ipairs(cdm.SLOTS) do
         if checkpoint then checkpoint() end
-        local slot = info.key
-        local list = (decoded.shared and decoded.shared[slot]) or (specSlots and specSlots[slot])
+        local slot, lists = info.key, specSlots
+        if info.custom and config[cdm.KEYS[slot].shareContents] then lists = decoded.shared end
+        local list = lists and lists[slot]
         for i = 1, type(list) == "table" and #list or 0 do
             local key = list[i]
             local name, id = ResolveCDMEntryInfo(key)
@@ -372,7 +355,7 @@ local function AppendNameplatesAuraRows(rows, pagesByKey, checkpoint)
     local config = S.Config("nameplates")
     local sectionId = "suite_nameplates_auraWorkspace"
     local auraTitle = Tr("Auras")
-    local dotRule = (Suite.NameplateKinds and Suite.NameplateKinds.Key("enemy", "auraColorsEnabled")) or "auraColorsEnabled"
+    local dotRule = Suite.NameplateKinds.Key("enemy", "auraColorsEnabled") or "auraColorsEnabled"
     local seenIDs = {}
     local function PushAura(id, english, ruleKey, extraWord)
         id = tonumber(id)
@@ -397,30 +380,24 @@ local function AppendNameplatesAuraRows(rows, pagesByKey, checkpoint)
             keywords = kw,
         }
     end
-    if colors and colors.Suggestions then
-        for _, item in ipairs(colors.Suggestions()) do
+    for _, item in ipairs(colors.Suggestions()) do
+        if checkpoint then checkpoint() end
+        if type(item) == "table" then PushAura(item.id, item.name, dotRule, "dot") end
+    end
+    local saved = colors.Decode(config.auraColorsData)
+    for _, bucket in pairs(type(saved) == "table" and saved or {}) do
+        for _, entry in ipairs(type(bucket) == "table" and bucket or {}) do
+            if type(entry) == "table" then PushAura(entry.id, entry.name, dotRule, "dot") end
+        end
+    end
+    for _, scope in ipairs(display.Scopes) do
+        for _, container in ipairs(display.Containers) do
             if checkpoint then checkpoint() end
-            if type(item) == "table" then PushAura(item.id, item.name, dotRule, "dot") end
-        end
-    end
-    if colors and colors.Decode then
-        local saved = colors.Decode(config.auraColorsData)
-        for _, bucket in pairs(type(saved) == "table" and saved or {}) do
-            for _, entry in ipairs(type(bucket) == "table" and bucket or {}) do
-                if type(entry) == "table" then PushAura(entry.id, entry.name, dotRule, "dot") end
-            end
-        end
-    end
-    if display and display.Scopes and display.Containers and display.ListKey and display.IDs then
-        for _, scope in ipairs(display.Scopes) do
-            for _, container in ipairs(display.Containers) do
-                if checkpoint then checkpoint() end
-                local listKey = display.ListKey(scope, container)
-                local raw = listKey and config[listKey]
-                if type(raw) == "string" and raw ~= "" then
-                    for _, id in ipairs(display.IDs(raw)) do
-                        PushAura(id, nil, listKey, "tracked aura")
-                    end
+            local listKey = display.ListKey(scope, container)
+            local raw = listKey and config[listKey]
+            if type(raw) == "string" and raw ~= "" then
+                for _, id in ipairs(display.IDs(raw)) do
+                    PushAura(id, nil, listKey, "tracked aura")
                 end
             end
         end
@@ -429,15 +406,19 @@ end
 
 local function AppendQoLSpellRows(rows, pagesByKey, checkpoint)
     local byId = {}
-    for _, feature in ipairs(P.QualityOfLifeSearchFeatures or {}) do byId[feature.id] = feature end
+    -- The page catalog is lazy. Search must work before the editor content has loaded.
+    local view, features = P.QoLView, P.QualityOfLifeSearchFeatures
+    if view and features then
+        for _, feature in ipairs(features) do byId[feature.id] = feature end
+    end
     for _, item in ipairs(QOL_SPELL_SHORTCUTS) do
         if checkpoint then checkpoint() end
         local feature = byId[item.id]
         local spec = P.catalog[item.id]
-        local pageKey = (feature and P.QoLView and P.QoLView.GetFeaturePage(feature))
-            or (P.QoLOwners and P.QoLOwners.PageFor(item.id))
+        local pageKey = (feature and view.GetFeaturePage(feature))
+            or P.QoLOwners.PageFor(item.id)
             or (spec and spec.page)
-        local extension = (pageKey == "gameplay" and P.GameplayPage and P.GameplayPage.registered) or pageKey == "opt_misc"
+        local extension = (pageKey == "gameplay" and P.GameplayPage.registered) or pageKey == "opt_misc"
         if spec and pageKey and (pagesByKey[pageKey] or extension) and P.Available(item.id) then
             local live = SafeSpellName(item.spell)
             local label = live or item.english
@@ -452,7 +433,7 @@ local function AppendQoLSpellRows(rows, pagesByKey, checkpoint)
             AddBoth(kw, seen, "Quality of Life")
             rows[#rows + 1] = {
                 pageKey = pageKey, kind = "button", label = label,
-                section = feature and P.QoLView and P.QoLView.FeatureTitle(feature) or Tr(spec.title),
+                section = feature and view.FeatureTitle(feature) or Tr(spec.title),
                 sectionId = sectionId,
                 suiteModuleId = item.id, suiteModuleSwitch = true,
                 prepareKind = "suiteSpellTarget",
@@ -476,7 +457,7 @@ local function BuildSpellStamp()
     local cdm = P.catalog.cooldownManager and S.Config("cooldownManager") or nil
     local np = P.catalog.nameplates and S.Config("nameplates") or nil
     return table.concat({
-        ActiveSpecTag() or "",
+        ActiveSpecKey() or "",
         br and (br.spellIDs or "") or "",
         br and (br.items or "") or "",
         cdm and tostring(#(cdm.listsData or "")) or "",
@@ -500,7 +481,7 @@ end
 
 local function ResolveSpellTarget(pageKey, target)
     if type(target) ~= "table" or target.prepareKind ~= "suiteSpellTarget" then return end
-    if P.Combat and P.Combat() then return false end
+    if P.Combat() then return false end
     local value = tostring(target.prepareValue or "")
     local id, ruleKey, sectionId = value:match("^([^:]+):([^:]+):(.+)$")
     if not (id and ruleKey and sectionId) then return false end
@@ -513,16 +494,11 @@ local function ResolveSpellTarget(pageKey, target)
         sectionId = sectionId,
         label = target.label,
     }
-    if id == "nameplates" then
-        if P.LoadEditors then P.LoadEditors() end
-        if P.NameplatesSearchHost and P.NameplatesSearchHost.ResolveTarget then
-            local nextPage, nextTarget, nextRoute = P.NameplatesSearchHost.ResolveTarget(pageKey, resolved)
-            if nextPage then return nextPage, nextTarget, nextRoute end
-        end
+    if id == "nameplates" and P.LoadEditors() then
+        local nextPage, nextTarget, nextRoute = P.NameplatesSearchHost.ResolveTarget(pageKey, resolved)
+        if nextPage then return nextPage, nextTarget, nextRoute end
     end
     return pageKey, resolved
 end
 
-if Suite.HostBridge and Suite.HostBridge.RegisterSearchTargetResolver then
-    Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.SpellTarget", ResolveSpellTarget)
-end
+Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.SpellTarget", ResolveSpellTarget)
