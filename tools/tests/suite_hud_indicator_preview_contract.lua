@@ -75,6 +75,11 @@ local NOOP = { "SetClipsChildren", "EnableMouse", "RegisterForClicks", "SetColor
 for _, name in ipairs(NOOP) do Methods[name] = function() end end
 Widget = function(kind, parent) return setmetatable(Base(kind, parent), { __index = Methods }) end
 UIParent = Widget("Frame")
+function IsModifierKeyDown() return false end
+-- Scripted Click() leaves the cursor outside the synthetic rectangles at (0, 0).
+-- The overlap case moves it onto two explicitly positioned targets.
+UIParent:SetSize(1920, 1080)
+function GetCursorPosition() return 960, 540 end
 CreateFrame = function(kind, _, parent) return Widget(kind, parent) end
 GetTime = function() return 0 end
 
@@ -114,6 +119,10 @@ local writes, selected, menus, layerOpens, refreshers = {}, {}, {}, {}, {}
 local combat = false
 local P = { catalog = catalog, Tr = function(text) return text end, Combat = function() return combat end }
 P.S = { Config = function(id) return configs[id] end }
+P.ProfileGuard = function()
+    local profile = configs
+    return function() return profile == configs end
+end
 P.Suite = { AnchorPoints = NS.AnchorPoints, PixelLayoutRegion = function(region) return region end, ExperienceBarLayout = NS.ExperienceBarLayout,
     Client = { isForever = false } }
 P.T = { PlayAlpha = function(f) f.played = true end, colors = { text = { 1, 1, 1 }, muted = { .7, .7, .7 }, accent = { 1, .8, .2 } },
@@ -138,7 +147,13 @@ P.RuleEnabled = function() return true end
 P.ContextMenu = function(owner, generator)
     local menu = { entries = {} }
     function menu:CreateTitle(text) self.entries[#self.entries + 1] = { title = text } end
-    function menu:CreateRadio(text, get, set) self.entries[#self.entries + 1] = { text = text, get = get, set = set } end
+    function menu:CreateRadio(text, get, set)
+        local entry = { text = text, get = get, set = set }
+        function entry:SetOnEnter(callback) self.enter = callback end
+        function entry:SetOnLeave(callback) self.leave = callback end
+        self.entries[#self.entries + 1] = entry
+        return entry
+    end
     generator(owner, menu)
     menus[#menus + 1] = menu
 end
@@ -357,7 +372,13 @@ do
     bar:Click()
     local rows = menus[#menus].entries
     Check(#menus == before + 1 and #rows == 3 and rows[3].text == "Level text", "bar must expose covered XP text")
-    if #menus > before and rows[3] then rows[3].set() end
+    if #menus > before and rows[3] then
+        rows[3].enter()
+        Check(level.outlined, "hover must identify the covered XP text")
+        rows[3].leave()
+        Check(not level.outlined, "leaving the row must restore the XP text outline")
+        rows[3].set()
+    end
     Check(editors[1].selected == level and selected[#selected] == "xpBar:level", "covered XP text must open its own inspector")
     for _, hit in ipairs({ bar, level }) do hit.GetRect, hit.GetEffectiveScale, hit.IsMouseEnabled = nil, nil, nil end
     GetCursorPosition = cursor

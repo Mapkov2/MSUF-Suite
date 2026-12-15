@@ -71,9 +71,13 @@ local function AddSlot(container, index, filter)
             local border = S.CreateTexture(button, nil, "BACKGROUND")
             border:SetPoint("TOPLEFT", -1, 1)
             border:SetPoint("BOTTOMRIGHT", 1, -1)
-            if index == 1 then border:SetColorTexture(1, .32, .18, 1)
-            elseif index == 2 then border:SetColorTexture(1, .76, .35, 1)
-            else border:SetColorTexture(.38, .82, 1, 1) end
+            if index == 1 then
+                border:SetColorTexture(1, .32, .18, 1)
+            elseif index == 2 then
+                border:SetColorTexture(1, .76, .35, 1)
+            else
+                border:SetColorTexture(.38, .82, 1, 1)
+            end
             local icon = S.CreateTexture(button, nil, "ARTWORK")
             icon:SetAllPoints()
             icon:SetTexCoord(.07, .93, .07, .93)
@@ -88,7 +92,10 @@ end
 
 local function PrepareDebuffs(self)
     if not self.active or not self.config.priorityDebuffs or not self.host then return end
-    if NS.IsCombatLocked() or NS.InCombat() then S.Queue(ID) return end
+    if NS.IsCombatLocked() or NS.InCombat() then
+        S.Queue(ID)
+        return
+    end
     if not self.container then
         if NS.Client.AuraBuildBlocked() then
             NS.Client.AfterAuraBuild(self, PrepareDebuffs)
@@ -111,7 +118,10 @@ local function AlertScale(self)
     local raid = c.compactRaid and IsInRaid()
     local size = S.Public(raid) and raid == true and math.min(c.alertSize, 20) or c.alertSize
     if size == self.size then return end
-    if NS.IsCombatLocked() or NS.InCombat() then S.Queue(ID) return end
+    if NS.IsCombatLocked() or NS.InCombat() then
+        S.Queue(ID)
+        return
+    end
     self.size = size
     self.host:SetScale(size / 26)
 end
@@ -198,12 +208,18 @@ local function Listen(self, event, enabled, callback, unit)
     enabled = enabled == true or nil
     if self.listening[event] == enabled then return end
     self.listening[event] = enabled
-    if enabled then self.context:Event(event, callback, IN_COMBAT, unit)
-    else self.context:RemoveEvent(event) end
+    if enabled then
+        self.context:Event(event, callback, IN_COMBAT, unit)
+    else
+        self.context:RemoveEvent(event)
+    end
 end
 
 function Module:Refresh()
-    if NS.IsCombatLocked() or NS.InCombat() then S.Queue(ID) return end
+    if NS.IsCombatLocked() or NS.InCombat() then
+        S.Queue(ID)
+        return
+    end
     Cancel(self)
     local c = self.config
     self.scopes = { actionBars = c.actionBars or nil, cooldownManager = c.cooldownManager or nil,

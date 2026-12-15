@@ -160,6 +160,7 @@ do
     local O = { M = {}, SOURCES = {}, Read = function() end, FlatSlot = function() end, EntryBase = function() end,
         AddFlat = function() end, SameItem = function() end, ApplyHeading = function() end }
     local trackerPrivate = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = widgetS, Objectives = O }
+    assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", trackerPrivate.NS)
     local chunk = assert(loadstring(Read("MSUF_Suite_HUD/ObjectivesTracker.lua") .. "\nO.TestTheme = Theme"))
     chunk("MSUF_Suite_Modules", trackerPrivate)
     local config = {}
