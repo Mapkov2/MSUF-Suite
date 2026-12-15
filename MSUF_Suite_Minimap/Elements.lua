@@ -198,11 +198,20 @@ end
 local function OwnedVisibilityChanged(frame)
     if mine[frame] then RowsChanged() end
 end
+-- Most of these buttons have no OnShow or OnHide, where HookScript would add
+-- one. The row reads each button's own shown flag, so follow its setters; the
+-- helper's visibility cache would miss the moves between slot and park.
 local function Watch(frame)
     if watched[frame] then return end
     watched[frame] = true
-    frame:HookScript("OnShow", OwnedVisibilityChanged)
-    frame:HookScript("OnHide", OwnedVisibilityChanged)
+    if frame:GetScript("OnShow") and frame:GetScript("OnHide") then
+        NS.Safety.HookScript(frame, "OnShow", OwnedVisibilityChanged)
+        NS.Safety.HookScript(frame, "OnHide", OwnedVisibilityChanged)
+        return
+    end
+    hooksecurefunc(frame, "Show", OwnedVisibilityChanged)
+    hooksecurefunc(frame, "Hide", OwnedVisibilityChanged)
+    hooksecurefunc(frame, "SetShown", OwnedVisibilityChanged)
 end
 local function Slot(key)
     local slot = slots[key]
@@ -554,7 +563,7 @@ function MM.LayoutElements()
                     ButtonArt(slot, spec.key, choice or 1, shown and placed)
                 end
                 if not shown then
-                    -- Kept shown so Blizzard's later Show still fires OnShow.
+                    -- Kept shown so Blizzard's later Show still reaches Watch.
                     slot:ClearAllPoints()
                     slot:SetPoint("CENTER", MM.host, "CENTER")
                 end

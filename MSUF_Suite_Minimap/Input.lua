@@ -320,10 +320,14 @@ local function Adopt(button, mode, zoomOut)
     if not zoomHooked[button] then
         zoomHooked[button] = true
         button:HookScript("OnClick", ZoomClicked)
-        button:HookScript("OnHide", ZoomHidden)
+        -- No OnHide, OnEnable or OnDisable of their own: follow the setters Blizzard
+        -- calls. The holder's mouseover toggles would stale the helper's visibility cache.
+        hooksecurefunc(button, "Hide", ZoomHidden)
+        hooksecurefunc(button, "SetShown", ZoomHidden)
         if zoomOut then
-            button:HookScript("OnEnable", PaintZoomOut)
-            button:HookScript("OnDisable", PaintZoomOut)
+            hooksecurefunc(button, "Enable", PaintZoomOut)
+            hooksecurefunc(button, "Disable", PaintZoomOut)
+            hooksecurefunc(button, "SetEnabled", PaintZoomOut)
         end
     end
     if zoomShown[button] == nil then zoomShown[button] = button:IsShown() == true end
