@@ -36,7 +36,7 @@ function R.StopCursor(self)
     local driver = cursor.driver
     if not driver then return end
     driver:SetScript("OnUpdate", nil)
-    if driver.UnregisterAllEvents then driver:UnregisterAllEvents() end
+    driver:UnregisterAllEvents()
     driver.x, driver.y, driver.rawX, driver.rawY = nil, nil, nil, nil
 end
 

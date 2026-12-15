@@ -63,6 +63,7 @@ local function Widget()
     function w:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function w:ClearAllPoints() self.points = {} end
     function w:GetEffectiveScale() return 1 end
+    function w:UnregisterAllEvents() self.events = {} end
     function w:SetDesaturated() end
     function w:SetAlpha() end
     function w:CreateAnimationGroup()

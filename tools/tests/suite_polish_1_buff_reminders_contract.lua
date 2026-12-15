@@ -38,6 +38,11 @@ end
 local function Widget()
     local w = { shown = false, attributes = {}, points = {} }
     function w:SetScript(name, callback) self[name] = callback end
+    function w:RegisterEvent(name)
+        self.events = self.events or {}
+        self.events[name] = true
+    end
+    function w:UnregisterAllEvents() self.events = {} end
     function w:SetAttribute(key, value) self.attributes[key] = value end
     function w:RegisterForClicks() end
     function w:CreateTexture() return Widget() end
@@ -240,6 +245,7 @@ for index in ipairs(choices) do
     local note = ReadyNote()
     R.SyncCursor(module)
     local driver = assert(module.cursor.driver, name .. "the cursor driver did not start")
+    assert(driver.events.UI_SCALE_CHANGED and driver.events.DISPLAY_SIZE_CHANGED, name .. "no display updates while following")
     eq(host.points[1][1], "BOTTOMLEFT", name .. "the host does not follow by its corner")
     eq(host.points[1][4], 524, name .. "the host is not beside the cursor")
     cursor.x = 700
@@ -249,6 +255,7 @@ for index in ipairs(choices) do
     Expect(note, "above", IsBottom(index) and lines or host, READY_GAP, name .. "the ready check note while following")
     module.config.followCursor = false
     R.SyncCursor(module)
+    assert(not driver.OnUpdate and not next(driver.events), name .. "stopped cursor kept listening")
     eq(host.points[1][1], PointOf(index), name .. "the host did not return to its anchor")
     Expect(lines, IsBottom(index) and "above" or "below", host, NOTICE_GAP, name .. "the notice lines after following")
     cursor.x = 500

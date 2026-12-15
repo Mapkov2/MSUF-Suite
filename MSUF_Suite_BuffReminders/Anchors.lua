@@ -149,7 +149,7 @@ function R.AnchorControls()
                 set = function(value) return S.Set("buffReminders", key, value) end }
         end
     end
-    for _, def in ipairs({ { "size", "Icon size", 22, 72 }, { "spacing", "Icon spacing (px)", 0, 20 },
+    for _, def in ipairs({ { "size", "Icon size", 22, 72 }, { "spacing", "Icon spacing", 0, 20 },
         { "columns", "Icons per row", 1, 12 } }) do
         local key = def[1]
         controls[#controls + 1] = { id = key, label = S.Text(def[2]), kind = "number", min = def[3], max = def[4], step = 1,

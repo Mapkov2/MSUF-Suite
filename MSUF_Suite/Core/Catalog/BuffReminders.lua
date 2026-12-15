@@ -299,7 +299,7 @@ B.Section(id, "appearance", "Icons", {
     String("iconSkin", "Icon skin", "CUSTOM", 64),
     Choice("iconShape", "Icon shape", 1, NS.IconShapeLabels),
     Number("size", "Icon size", 38, 22, 72),
-    Number("spacing", "Icon spacing (px)", 5, 0, 20),
+    Number("spacing", "Icon spacing", 5, 0, 20),
     Number("columns", "Icons per row", 6, 1, 12),
     Color("borderColor", "Border color", NS.Client.isForever and "d8b66a" or "e8b855"),
     B.Font("countFont", "Item count font"),
