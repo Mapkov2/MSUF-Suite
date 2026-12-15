@@ -86,42 +86,84 @@ local function SyncScreenshots(self)
     end
 end
 
--- On both clients Blizzard resets its canvas after showing the player map.
--- Store only the last view of the player's own map and restore after OnShow.
-local function SaveMapView(map)
-    if not M.active or not M.config.rememberMapView then return end
-    M.mapView = nil
-    local zone, mapID = MapUtil.GetDisplayableMapForPlayer(), map:GetMapID()
-    if not S.Finite(zone) or not S.Finite(mapID) or mapID ~= zone then return end
-    local scroll = map.ScrollContainer
-    local zoom = scroll:GetCanvasZoomPercent()
-    local x, y = scroll:GetCurrentScrollX(), scroll:GetCurrentScrollY()
-    if S.Finite(zoom) and S.Finite(x) and S.Finite(y) and zoom >= 0 and zoom <= 1 then
-        M.mapView = { mapID = mapID, zoom = zoom, x = x, y = y }
-    end
+-- Blizzard reads the scroll targets in MarkCanvasDirty just before each
+-- quest pin's protected passthrough update. Even a restore before combat
+-- leaves those fields tainted. Remember the visible bounds on our side.
+local function HideMapView()
+    if M.mapHint then M.mapHint:Hide() end
 end
 
-local function RestoreMapView(map)
+local function PlayerMapID(map)
+    local zone, mapID = MapUtil.GetDisplayableMapForPlayer(), map:GetMapID()
+    if S.Finite(zone) and S.Finite(mapID) and mapID == zone then return mapID end
+end
+
+local function SaveMapView(map)
+    if not M.active or not M.config.rememberMapView then return end
+    HideMapView()
+    M.mapView = nil
+    local mapID = PlayerMapID(map)
+    if not mapID then return end
+    local scroll = map.ScrollContainer
+    local scale = scroll:GetCanvasScale()
+    local x, y = scroll:GetCurrentScrollX(), scroll:GetCurrentScrollY()
+    if not S.Finite(scale) or scale <= 0 or not S.Finite(x) or not S.Finite(y) then return end
+    -- At the edges the viewport centre is half a viewport from the edge.
+    local halfWidth, _, halfHeight = scroll:CalculateScrollExtentsAtScale(scale)
+    if not S.Finite(halfWidth) or not S.Finite(halfHeight) or halfWidth <= 0 or halfHeight <= 0 then return end
+    if halfWidth >= .499 and halfHeight >= .499 then return end
+    M.mapView = { mapID = mapID, x = x, y = y, width = 2 * halfWidth, height = 2 * halfHeight }
+end
+
+local function CreateMapHint(canvas)
+    local hint = S.CreateFrame("Frame", nil, canvas)
+    hint:EnableMouse(false)
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local edge = S.CreateTexture(hint, nil, "OVERLAY")
+        if side == "TOP" or side == "BOTTOM" then
+            edge:SetPoint(side .. "LEFT")
+            edge:SetPoint(side .. "RIGHT")
+            edge:SetHeight(3)
+        else
+            edge:SetPoint("TOP" .. side)
+            edge:SetPoint("BOTTOM" .. side)
+            edge:SetWidth(3)
+        end
+        edge:SetColorTexture(1, .74, .25, .9)
+    end
+    return hint
+end
+
+local function ShowMapView(map)
     local view = M.mapView
     if not M.active or not M.config.rememberMapView or not view or NS.InCombat() then return end
-    local zone, mapID = MapUtil.GetDisplayableMapForPlayer(), map:GetMapID()
-    if not S.Finite(zone) or not S.Finite(mapID) or zone ~= mapID or view.mapID ~= mapID then
+    if PlayerMapID(map) ~= view.mapID then
         M.mapView = nil
         return
     end
-    local scroll = map.ScrollContainer
-    local minimum, maximum = scroll:GetScaleForMinZoom(), scroll:GetScaleForMaxZoom()
-    if S.Finite(minimum) and S.Finite(maximum) and minimum > 0 and maximum >= minimum then
-        scroll:InstantPanAndZoom(minimum + (maximum - minimum) * view.zoom, view.x, view.y, true)
-    end
+    local canvas = map:GetCanvas()
+    local width, height = canvas:GetSize()
+    if not S.Finite(width) or not S.Finite(height) or width <= 0 or height <= 0 then return end
+    local scale = map.ScrollContainer:GetCanvasScale()
+    if not S.Finite(scale) or scale <= 0 then return end
+    local hint = M.mapHint or CreateMapHint(canvas)
+    M.mapHint = hint
+    -- Above exploration art, below quest pins. Keep the border legible on a compact map.
+    hint:SetFrameLevel(map:GetPinFrameLevelsManager():GetValidFrameLevel("PIN_FRAME_LEVEL_MAP_HIGHLIGHT"))
+    hint:SetScale(1 / scale)
+    hint:SetSize(width * view.width * scale, height * view.height * scale)
+    hint:SetPoint("CENTER", canvas, "TOPLEFT", width * view.x * scale, -height * view.y * scale)
+    hint:Show()
+    M.context:After(2, HideMapView)
 end
 
 local function AttachMap(self)
     local map = WorldMapFrame
-    if self.mapHook == map or NS.Safety.IsForbidden(map) then return end
+    if not map or self.mapHook == map or NS.Safety.IsForbidden(map) then return end
     self.mapHook = map
-    map:HookScript("OnHide", SaveMapView)
-    map:HookScript("OnShow", RestoreMapView)
+    NS.Safety.HookScript(map, "OnHide", SaveMapView)
+    NS.Safety.HookScript(map, "OnShow", ShowMapView)
+    hooksecurefunc(map, "OnMapChanged", HideMapView)
 end
 
 local function LogoutPopup(which)
@@ -139,6 +181,7 @@ local function SyncMoments(self)
         AttachMap(self)
         self.context:Event("PLAYER_ENTERING_WORLD", AttachMap)
     else
+        HideMapView()
         self.mapView = nil
         self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
     end
@@ -328,6 +371,7 @@ function M:Disable()
     S.CloseCharacterFor(self)
     if self.auctionHint then self.auctionHint:Hide() end
     self.appliedCVars = nil
+    HideMapView()
     self.mapView, self.shotReasons = nil, nil
     self.lastBoss, self.lastBossAt = nil, nil
     if self.screenshotWasRegistered then ActionStatus:RegisterEvent("SCREENSHOT_SUCCEEDED") end

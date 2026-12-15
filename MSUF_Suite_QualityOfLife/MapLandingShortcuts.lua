@@ -42,8 +42,9 @@ local function OpenMenu()
             entry:SetEnabled(not locked and CanJournal())
         end
         if c.showMap then
+            -- ToggleWorldMap would run the map's display-state code in this call (S.TogglePanel).
             local entry = root:CreateButton(S.Text("World map"), function()
-                Run(ToggleWorldMap)
+                S.TogglePanel("worldMap")
             end)
             entry:SetEnabled(not locked)
         end

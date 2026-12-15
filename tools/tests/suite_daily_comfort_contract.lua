@@ -8,6 +8,11 @@ local function Widget(parent)
     local w = { parent = parent, shown = true, points = {} }
     function w:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function w:SetHeight() end
+    function w:SetWidth() end
+    function w:SetSize(width, height) self.width, self.height = width, height end
+    function w:EnableMouse(enabled) self.mouse = enabled end
+    function w:SetScale(scale) self.scale = scale end
+    function w:SetFrameLevel(level) self.level = level end
     function w:SetColorTexture() end
     function w:SetTextColor() end
     function w:SetText(value) self.text = value end
@@ -553,18 +558,39 @@ do
     chat:Disable()
 end
 local shots, restMessages = 0, 0
-local zone, zoom, x, y = 11, .5, .3, .4
+-- On both clients AcquirePin calls MarkCanvasDirty before the protected
+-- passthrough setter. It compares currentScale and the two scroll positions
+-- with the targets, even when the map was opened before combat.
+local zone, scale, x, y = 11, 2, .3, .4
+local canvas = { GetSize = function() return 1000, 600 end }
+local targets = {}
 local scroll = {
-    GetCanvasZoomPercent = function() return zoom end,
+    GetCanvasScale = function() return scale end,
+    GetCanvasZoomPercent = function() return (scale - 1) / 2 end,
     GetCurrentScrollX = function() return x end,
     GetCurrentScrollY = function() return y end,
     GetScaleForMinZoom = function() return 1 end,
     GetScaleForMaxZoom = function() return 3 end,
-    InstantPanAndZoom = function(_, scale, panX, panY) zoom, x, y = scale, panX, panY end,
+    CalculateScrollExtentsAtScale = function(_, s)
+        local half = .5 / s
+        return half, 1 - half, half, 1 - half
+    end,
+    InstantPanAndZoom = function(_, s, a, b)
+        targets.targetScale, targets.targetScrollX, targets.targetScrollY = s, a, b
+    end,
 }
 WorldMapFrame = Frame()
-WorldMapFrame.ScrollContainer = scroll
+WorldMapFrame.ScrollContainer = setmetatable(scroll, { __newindex = targets })
 WorldMapFrame.GetMapID = function() return zone end
+WorldMapFrame.GetCanvas = function() return canvas end
+WorldMapFrame.GetPinFrameLevelsManager = function()
+    return { GetValidFrameLevel = function(_, key)
+        assert(key == "PIN_FRAME_LEVEL_MAP_HIGHLIGHT")
+        return 2025
+    end }
+end
+WorldMapFrame.OnMapChanged = function() end
+ns.Safety.HookScript = function(frame, name, callback) frame:HookScript(name, callback) end
 MapUtil = { GetDisplayableMapForPlayer = function() return zone end }
 Screenshot = function() shots = shots + 1 end
 local resting, popup
@@ -579,13 +605,61 @@ module.context = Context()
 function module.context:After(_, callback) self.timer = callback end
 function module.context:Cancel() self.timer = nil end
 module:Enable()
-WorldMapFrame.hooks.OnHide(WorldMapFrame)
-zoom, x, y = 0, .5, .5
-WorldMapFrame.hooks.OnShow(WorldMapFrame)
-assert(zoom == 2 and x == .3 and y == .4, "reopening the map lost the saved view")
-zone, zoom, x, y = 12, 0, .5, .5
-WorldMapFrame.hooks.OnShow(WorldMapFrame)
-assert(zoom == 0 and x == .5 and y == .5, "restored a different zone's view")
+local function CloseMap()
+    assert(not next(targets), "Suite wrote native scroll targets read by AcquirePin on combat close")
+    WorldMapFrame.hooks.OnHide(WorldMapFrame)
+end
+local function ReopenMap(zoom)
+    scale, x, y = zoom or 1, .5, .5
+    WorldMapFrame.hooks.OnShow(WorldMapFrame)
+end
+for _, forever in ipairs({ true, false }) do
+    ns.Client.isForever = forever
+    scale, x, y = 2, .3, .4
+    CloseMap()
+    ReopenMap(.25)
+    assert(not next(targets), "Suite wrote native scroll targets read by AcquirePin on combat close")
+    local hint = assert(module.mapHint, "last view was not marked")
+    assert(hint.parent == canvas and hint.mouse == false and hint.shown)
+    assert(hint.level == 2025 and hint.scale == 4, "hint must stay legible above the exploration layer")
+    assert(hint.width * hint.scale == 500 and hint.height * hint.scale == 300, "wrong visible bounds")
+    local point = hint.points[#hint.points]
+    assert(point[1] == "CENTER" and point[2] == canvas and point[3] == "TOPLEFT"
+        and point[4] * hint.scale == 300 and point[5] * hint.scale == -240, "wrong centre")
+    local timeout = assert(module.context.timer)
+    timeout(module)
+    assert(not hint.shown, "map hint did not expire")
+    ReopenMap()
+    assert(hint.shown and hint.scale == 1)
+    WorldMapFrame:OnMapChanged()
+    assert(not hint.shown, "hint carried over to a different map")
+    ReopenMap()
+    combat = true
+    CloseMap()
+    assert(not hint.shown)
+    combat = false
+    ReopenMap()
+    assert(not hint.shown, "marked a fully zoomed-out map")
+    scale = 2
+    CloseMap()
+    combat = true
+    ReopenMap()
+    assert(not hint.shown, "showed a hint during combat")
+    combat = false
+    zone = 12
+    ReopenMap()
+    assert(not hint.shown and not module.mapView, "restored a different zone's view")
+    zone, scale = 11, 2
+    CloseMap()
+    ReopenMap()
+    module.config.rememberMapView = false
+    module:Refresh()
+    assert(not hint.shown and not module.mapView, "map hint survived turning the option off")
+    module.config.rememberMapView = true
+    module:Refresh()
+    module.context.timer = nil
+end
+ns.Client.isForever = true
 local event = module.context.events
 event.ENCOUNTER_END(module, "ENCOUNTER_END", 31, "Boss", 2, 5, 0)
 assert(not module.context.timer)
