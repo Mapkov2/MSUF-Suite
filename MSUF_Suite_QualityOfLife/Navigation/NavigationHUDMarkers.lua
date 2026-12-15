@@ -733,8 +733,8 @@ function Markers.Bind(owner)
     end
     ownerWithMinimap = showMini and owner or nil
     if ownerWithMinimap and not minimapHooked then
-        Minimap:HookScript("OnShow", MinimapVisibility)
-        Minimap:HookScript("OnHide", MinimapVisibility)
+        NS.Safety.HookScript(Minimap, "OnShow", MinimapVisibility)
+        NS.Safety.HookScript(Minimap, "OnHide", MinimapVisibility)
         minimapHooked = true
     end
 end

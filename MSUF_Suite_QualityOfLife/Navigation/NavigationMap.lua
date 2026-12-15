@@ -301,8 +301,8 @@ function Navigation.EnableMap(owner)
     C_AddOns.LoadAddOn("Blizzard_WorldMap")
     if not hookedMap and WorldMapFrame then
         hookedMap = WorldMapFrame
-        hookedMap:HookScript("OnShow", WorldQueue)
-        hookedMap:HookScript("OnHide", function() Release(Pins.world) end)
+        NS.Safety.HookScript(hookedMap, "OnShow", WorldQueue)
+        NS.Safety.HookScript(hookedMap, "OnHide", function() Release(Pins.world) end)
         hooksecurefunc(hookedMap, "OnMapChanged", WorldQueue)
         hooksecurefunc(hookedMap, "OnCanvasScaleChanged", WorldQueue)
         hooksecurefunc(hookedMap, "OnCanvasSizeChanged", WorldQueue)
@@ -323,7 +323,8 @@ function Navigation.EnableMap(owner)
     end
     if not hookedMinimap then
         hookedMinimap = true
-        Minimap:HookScript("OnHide", function()
+        -- Minimap has no OnShow or OnHide; ToggleMinimap must not run this inside its call.
+        NS.Safety.HookScript(Minimap, "OnHide", function()
             local current = Navigation.owner
             if current then
                 current.context:Cancel(MinimapRefresh)
@@ -331,7 +332,7 @@ function Navigation.EnableMap(owner)
             end
             Release(Pins.mini)
         end)
-        Minimap:HookScript("OnShow", function()
+        NS.Safety.HookScript(Minimap, "OnShow", function()
             local current = Navigation.owner
             if current then Navigation.RefreshMap(current) end
         end)

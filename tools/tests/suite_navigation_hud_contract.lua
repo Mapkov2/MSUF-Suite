@@ -156,6 +156,7 @@ function ClearOverrideBindings(owner)
     world.bindingOwner = nil
 end
 function GetPlayerFacing() calls.headings = calls.headings + 1; return world.heading end
+function hooksecurefunc(name, callback) assert(type(name) == "string" and type(callback) == "function") end
 local function Tiles(map)
     local out = {}
     for index = 1, 25 do out[index] = map * 1000 + world.art * 100 + index end
@@ -196,7 +197,8 @@ local S = {
 Enum = { UIMapType = { Zone = 3, Continent = 2 }, QuestLineFloorLocation = { Same = 0 } }
 canaccesstable = function(value) return Public(value) and type(value) == "table" end
 local NS = { Suite = S, Text = S.Text, RGB = S.RGB, Client = { isForever = true, IsAddOnLoaded = function() return false end },
-    InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or world.combat == true end }
+    InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or world.combat == true end,
+    Safety = { HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end } }
 local private = { Suite = S, NS = NS }
 assert(loadfile(root .. "/MSUF_Suite/Core/Compass.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/DataSources.lua"))("Modules", private)
