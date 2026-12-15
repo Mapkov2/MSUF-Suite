@@ -424,7 +424,7 @@ end
 local function EverywhereButton(panel)
     local find = panel.find
     if not find.everywhere then
-        local button = T.Button(panel.content, Tr("Search all settings"), 132, 22, { noSearch = true })
+        local button = T.Button(panel.content, "Search all settings", 132, 22, { noSearch = true })
         HM.SkipHistoryCheckpoint(button)
         HM.ExcludeFromSearch(button, panel)
         button:SetScript("OnClick", function() SearchEverywhere(panel) end)
@@ -469,7 +469,7 @@ function List.LayoutResults(panel, width)
     local api = panel.model.SEARCH
     if hereParts + otherParts == 0 then
         y = Line(panel, Tr(api.empty or EMPTY), y, width)
-        if P.M and P.M.nav and P.M.nav.searchBox then
+        if P.M.nav and P.M.nav.searchBox then
             local button = EverywhereButton(panel)
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", panel.content, "TOPLEFT", PAD, -(y + 4))

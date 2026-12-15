@@ -196,7 +196,6 @@ end
 -- With no readable global focus, previews may still settle their own inputs.
 -- Keyboard shortcuts must wait until the absence of an edit box is known.
 function Kit.KeyboardFocus()
-    if not GetCurrentKeyBoardFocus then return nil, false end
     local focus = GetCurrentKeyBoardFocus()
     if IsSecret(focus) then return nil, false end
     return focus, true
@@ -271,7 +270,7 @@ end
 function Handles:Arrow(dx, dy)
     local entry, owner = self.entries[self:Selected()], self.owner
     if not entry or not Movable(entry) or not entry.region:IsShown() or (owner and not owner:IsShown()) then return false end
-    if self:Blocked() or self:Typing() then return false end
+    if self:Blocked() or self:Typing() or (self.opts.popup and self.opts.popup()) then return false end
     local step = self:Step()
     dx, dy = dx * step, dy * step
     if self.opts.dedupe and self.opts.dedupe(owner, dx, dy) then return true end
@@ -281,7 +280,14 @@ end
 -- The keys of a focused region or owner. Escape and Tab only where the page
 -- asks for them; every other key goes on to the game.
 function Handles:Key(frame, key)
+    if self:Blocked() then return false end
     local opts, delta = self.opts, DELTAS[key]
+    -- Check before page-specific handlers too. Escape or Tab may belong
+    -- to a list or text box above the preview.
+    if (opts.popup and opts.popup()) or ((key == "ESCAPE" or key == "TAB") and self:Typing()) then
+        frame:SetPropagateKeyboardInput(true)
+        return false
+    end
     if opts.keydown then return opts.keydown(frame, key) end
     local consumed = false
     if key == "ESCAPE" and opts.escape then
@@ -359,6 +365,7 @@ local function Down(entry, button)
     local probe, source = controller.opts.pick, entry
     local pending, preferred
     if probe then pending, preferred = probe(region, button, true) end
+    if not preferred then controller.pickedDrag = nil end
     local choice = preferred and controller.entries[preferred]
     -- A read-only or temporarily locked choice also owns the press. The
     -- normal guards below refuse movement without moving the button above.
@@ -433,6 +440,7 @@ end
 
 -- Drops a drag and the selection (combat, closing the preview).
 function Handles:Release()
+    self.pickedDrag = nil
     self:Cancel()
     if self:Selected() then self:Select(nil) end
 end

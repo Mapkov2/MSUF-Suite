@@ -105,7 +105,7 @@ function Impl.SelectPart(mod, partKey, opts)
     local interaction = P.PreviewInteraction
     local overInspector = ui.inspector and ui.inspector.IsVisible and ui.inspector:IsVisible()
         and ui.inspector.IsMouseOver and ui.inspector:IsMouseOver()
-    if interaction and interaction.SetHighlightSuppressed and previewHost and not overInspector then
+    if previewHost and not overInspector then
         interaction.SetHighlightSuppressed(previewHost, false)
     end
     local select = mod.adapter.Select

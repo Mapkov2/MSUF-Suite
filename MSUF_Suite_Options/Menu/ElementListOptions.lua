@@ -38,9 +38,9 @@ end
 local function PreparePillTexture(tex, path)
     if not path then return false end
     tex:SetTexture(path)
-    if tex.SetTexCoord then tex:SetTexCoord(0, 1, 0, 1) end
-    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+    tex:SetTexCoord(0, 1, 0, 1)
+    tex:SetSnapToPixelGrid(false)
+    tex:SetTexelSnappingBias(0)
     return true
 end
 
@@ -51,7 +51,7 @@ local function SwitchColors(on, enabled)
         return colors.disabledSurface or SWITCH_BG_OFF, colors.disabledEdge or SWITCH_EDGE_OFF,
             colors.disabled or SWITCH_KNOB_OFF
     end
-    local hostNS = HostBridge and HostBridge.Namespace and HostBridge.Namespace()
+    local hostNS = HostBridge.Namespace()
     local skin = hostNS and hostNS.MenuSkin
     if skin and skin.IsActive and skin.IsActive() then
         if on then
@@ -714,7 +714,7 @@ local function UpdateDrag(panel)
     local drag = panel.drag
     if not drag then return end
     if panel.query or not drag.guard() then return EndDrag(panel, false) end
-    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+    if not IsMouseButtonDown("LeftButton") then
         return EndDrag(panel, true)
     end
     local scale = panel.clip:GetEffectiveScale() or 1

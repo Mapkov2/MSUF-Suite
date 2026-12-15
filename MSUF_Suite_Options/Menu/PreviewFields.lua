@@ -13,8 +13,8 @@ local _, P = ...
 --   local bar = P.PreviewFields.New(ctx, parent, opts)   a frame; the page anchors it under its
 --     selection bar. opts.width: a field's width before the bar is laid out (196); opts.columns(width)
 --     -> n: equal cells, n per line (Fields.Columns); opts.indent: the labels' x in the bar (0).
---   bar:Field(id, data) -> field (built once per id; bar.fields[id]). data: label, unit (Fields.PX or
---     Fields.PERCENT: named in the label, "Width (px)"), get(field),
+--   bar:Field(id, data) -> field (built once per id; bar.fields[id]). data: label, unit
+--     (Fields.PERCENT: named in the label, "Width (%)"; a length names none), get(field),
 --     set(value, field), min, max, step, enabled(field) -> bool, changed(field) -> bool and
 --     reset(field) (the marker and the reset; without them none), auto(field) -> the drawn size
 --     while the stored value means automatic, else nil; keys = { setting keys } (Reveal; default
@@ -37,8 +37,7 @@ local _, P = ...
 --     preview edits (X, Y, sizes, layer; the registry's geometry flags), in registry order.
 --   P.PreviewFields.Columns(width) -> n: how many fields a line holds under a preview (every page's
 --     selection bar uses it, so the fields sit the same way on every page).
---   P.PreviewFields.UnitOf(kind, key) -> "px" | "%" | nil for a geometry kind (a count, a text size or a
---     layer names no unit).
+--   P.PreviewFields.UnitOf(key) -> "%" | nil for a geometry key (only a percent names its unit).
 -- HUD's value strip (HUDPreviewGeometry Values) is the same thing: one bar under the HUD
 -- selection bar with opts.columns = function() return 3 end and data get = geo:Read(key),
 -- set = geo:Write({ [key] = value }) gives it the steps, the limits, the reset and the combat lock.
@@ -53,8 +52,8 @@ P.PreviewFields = Fields
 local ROW_H, GAP, FIELD_W, LABEL_X = 26, 6, 196, T.indent
 local LABEL_GAP, LABEL_MIN, LINE_PAD, STACK_GAP, BOX_MIN = T.spacing.xs, 60, 10, T.spacing.sm, 28
 local WIDE_WIDTH, TWO_WIDTH = 640, 420
-Fields.PX, Fields.PERCENT = "px", "%"
-local PIXEL_KINDS = { x = true, y = true, width = true, height = true }
+Fields.ROW_HEIGHT = ROW_H
+Fields.PERCENT = "%"
 local Bar = {}
 local bars = setmetatable({}, { __mode = "k" })
 
@@ -265,6 +264,16 @@ function Bar:FocusField(id)
     return Light(self.fields[id])
 end
 
+-- The host exposes an axis as a frame around a separate number input.
+function Fields.FocusAxis(axis)
+    local edit = axis and axis.edit
+    if not edit or P.Combat() or not edit:IsVisible() or not edit:IsEnabled() then return false end
+    edit:SetFocus()
+    edit:HighlightText()
+    axis:MSUF2Pulse()
+    return true
+end
+
 function Fields.Reveal(key)
     for bar in pairs(bars) do
         if bar:IsVisible() then
@@ -301,10 +310,8 @@ function Fields.Columns(width)
     return width >= TWO_WIDTH and 2 or 1
 end
 
-function Fields.UnitOf(kind, key)
-    if key and key:find("Percent", 1, true) then return Fields.PERCENT end
-    if PIXEL_KINDS[kind] then return Fields.PX end
-    return nil
+function Fields.UnitOf(key)
+    return key and key:find("Percent", 1, true) and Fields.PERCENT or nil
 end
 
 function Fields.PartKeys(mod, partKey, scope)

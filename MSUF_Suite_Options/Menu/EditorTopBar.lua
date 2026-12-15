@@ -199,7 +199,7 @@ local function LayoutTabs(bar)
     local more = bar.more
     more:SetShown(fit < count)
     P.SetButtonText(more, Tr(current and current.text or bar.moreLabel))
-    if more.SetActive then more:SetActive(current ~= nil) end
+    more:SetActive(current ~= nil)
     if fit < count then
         more:SetWidth(moreWidth)
         more:ClearAllPoints()
@@ -264,8 +264,7 @@ local function RefreshScopeLabels(selector, values, getLabel, opts)
         end
     end
     if not changed then return end
-    if opts.oneRow then LayoutTabs(selector)
-    elseif selector.Refresh then selector:Refresh() end
+    if opts.oneRow then LayoutTabs(selector) else selector:Refresh() end
 end
 
 local function AttachScopeRename(selector, values, opts)
@@ -275,7 +274,7 @@ local function AttachScopeRename(selector, values, opts)
     for i, button in ipairs(buttons) do
         local scope = values[i] and values[i].value
         if scope and (not allow or allow(scope)) then
-            if button.RegisterForClicks then button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             local function OnClick(_, mouseButton)
                 if P.Combat() then return end
                 if mouseButton == "RightButton" then
@@ -283,7 +282,7 @@ local function AttachScopeRename(selector, values, opts)
                     rename(scope, button)
                     return
                 end
-                local now = GetTime and GetTime() or 0
+                local now = GetTime()
                 if lastScope == scope and now > 0 and (now - lastAt) <= 0.38 then
                     lastScope, lastAt = nil, 0
                     rename(scope, button)
@@ -294,7 +293,7 @@ local function AttachScopeRename(selector, values, opts)
             if button.HookScript then
                 button:HookScript("OnClick", OnClick)
             else
-                local prev = button.GetScript and button:GetScript("OnClick")
+                local prev = button:GetScript("OnClick")
                 button:SetScript("OnClick", function(self, mouseButton)
                     if prev then prev(self, mouseButton) end
                     OnClick(self, mouseButton)

@@ -261,7 +261,7 @@ local function Row(panel, def)
         M.AddTooltip(row, function() return Tr(row.label) end, function(self)
             if self.lock and self.lock:IsShown() then return self.reason or Tr("This part cannot be switched off.") end
             local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
-            local drag = List.DragHelp and List.DragHelp(panel, def) or nil
+            local drag = List.DragHelp(panel, def)
             if drag then help = help and (help .. "\n" .. drag) or drag end
             local hint = model.SelectionHelp and model.SelectionHelp(ui, def)
             if hint then help = help and (help .. "\n" .. hint) or hint end

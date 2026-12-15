@@ -1,15 +1,8 @@
 local _, P = ...
--- Inspector for the selected part. The parts list owns visibility switches.
--- The header holds the breadcrumb, chips, disabled-state hints and reset.
---   A checklist item (registry part field checklist) has no inspector of its
---   own: its parent shows, on All settings, with the item's checkbox marked.
---   Tabs "Basics | All settings (N)", remembered per part (menu state).
---   Basics: up to eight rows without a search identity of their own
---   (BasicsView.Grid; registry flag basics, never a preview-edited key:
---   position and size live in the preview and its selection bar; `number`
---   keys as number fields), the part's child parts and "All settings ›".
---   All settings: EditorAllSettings. The status line counts and resets the
---   inspector's own settings (the selection bar owns position and size).
+-- The inspector shares the parts list's selection and remembers each part's tab.
+-- Basics shows up to eight catalog rows and the child parts. EditorAllSettings
+-- owns the full list and highlights a selected checklist item on its parent.
+-- The selection bar owns preview geometry, the parts list owns visibility.
 -- P.EditorInspector.New(mod) returns mod.inspector (P.NameplatesInspector).
 -- Module hooks (mod.adapter, optional): InspectorScope(ui), CurrentPart(ui)
 -- -> partKey, handle; BasicsRows[editorId](key, record, scope) ->
@@ -166,8 +159,8 @@ local function BuildHeader(mod, ui, inspector)
     BuildReason(mod, inspector)
     local reset = T.Button(inspector, "Reset", 60, STATUS_H)
     reset:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", -PAD, HEADER_TOP)
-    local resetLabel = HM.GetControlLabel and HM.GetControlLabel(reset)
-    if resetLabel and resetLabel.SetWordWrap then resetLabel:SetWordWrap(false) end
+    local resetLabel = HM.GetControlLabel(reset)
+    if resetLabel then resetLabel:SetWordWrap(false) end
     HM.SkipHistoryCheckpoint(reset)
     local hasLook = P.catalog[mod.id] and P.catalog[mod.id].look ~= nil
     reset:SetScript("OnClick", function()
@@ -271,33 +264,31 @@ local function AppliesText(mod, part, kind)
     return Tr(spec.appliesAll)
 end
 
--- A setting of the inspector's own (no position or size the preview edits, no switchless store key,
--- no switch of the part itself: the parts list has it).
-local function Own(registry, key)
+local function Resettable(mod, key)
+    if not mod.rows.Changed(key) then return false end
+    local registry = mod.registry
     local record = registry.Setting(key)
-    return not record.noControl and not registry.PreviewEdited(record) and not registry.IsSwitch(record, key)
+    return not record.noControl and not registry.PreviewEdited(record) and not registry.IsSwitch(record, key) and not registry.Dropped(key)
 end
 
--- The part's catalog settings on this scope that differ from the Look.
+-- Painting the reset button needs only the first match. Its tooltip and
+-- action collect every matching key, using the same scope and exclusions.
+local function PartChanges(mod, part, kind, keys)
+    if not part then return keys or false end
+    local registry = mod.registry
+    for _, group in ipairs(registry.GroupsFor(part, kind)) do
+        for _, key in ipairs(registry.SettingsFor(part, group, kind)) do
+            if Resettable(mod, key) then
+                if not keys then return true end
+                keys[#keys + 1] = key
+            end
+        end
+    end
+    return keys or false
+end
+
 function Impl.ChangedKeys(mod, part, kind)
-    local keys, registry = {}, mod.registry
-    if not part then return keys end
-    for _, group in ipairs(registry.GroupsFor(part, kind)) do
-        for _, key in ipairs(registry.SettingsFor(part, group, kind)) do
-            if Own(registry, key) and not registry.Dropped(key) and mod.rows.Changed(key) then keys[#keys + 1] = key end
-        end
-    end
-    return keys
-end
-
-local function CountChanged(mod, part, kind)
-    local count, registry = 0, mod.registry
-    for _, group in ipairs(registry.GroupsFor(part, kind)) do
-        for _, key in ipairs(registry.SettingsFor(part, group, kind)) do
-            if mod.rows.Changed(key) and Own(registry, key) then count = count + 1 end
-        end
-    end
-    return count
+    return PartChanges(mod, part, kind, {})
 end
 
 ------------------------------------------------------------------ reason
@@ -347,7 +338,7 @@ local function Reason(mod, inspector, part, offDef, offPart)
         if P.Combat() then return P.StatusLine("combat") end
         local targetPart = offPart or part
         local label = Tr(mod.registry.Label(targetPart, inspector.kind) or targetPart.label)
-        local locked = model.Locked and model.Locked(ui, offDef)
+        local locked = model.Locked(ui, offDef)
         if model.SetPresence and not locked then return P.StatusLine("turnOn", label), nil, offDef end
         return LockedReason(mod, model, ui, offDef, locked, label)
     end
@@ -390,14 +381,20 @@ end
 -- Paints the top row (breadcrumb + Reset + chips), optional sub-row ("Applies to" + reason/status),
 -- dynamically shifts tabs/content top, and updates the off-part lock overlay.
 local function PaintHeader(mod, inspector, part, kind, width)
-    local count, reset = CountChanged(mod, part, kind), inspector.statusReset
-    reset:SetShown(count > 0)
+    local changed, reset = PartChanges(mod, part, kind), inspector.statusReset
+    reset:SetShown(changed)
     local resetW = 0
-    if count > 0 then
+    if changed then
         local label = Tr("Reset")
         P.SetButtonText(reset, label)
-        resetW = math.max(58, P.EditorTopBar.TextWidth(label) + 18)
-        reset:SetWidth(resetW)
+        if T.FitButtonWidth then
+            T.FitButtonWidth(reset, 60)
+            resetW = reset:GetWidth()
+        else
+            -- T.Button reserves 12 px on each side of its caption.
+            resetW = math.max(60, P.EditorTopBar.TextWidth(label) + 26)
+            reset:SetWidth(resetW)
+        end
     end
     local chipsStart = -(PAD + (resetW > 0 and resetW + T.spacing.xs or 0))
     P.EditorChips.Paint(mod, inspector, part, kind, chipsStart)
@@ -731,7 +728,7 @@ function Impl.Focus(mod, ui)
     local inspector = ui.inspector
     if not (inspector and inspector:IsVisible()) or P.Combat() then return false end
     if inspector.partOff then
-        if inspector.NotifyPartOff then inspector.NotifyPartOff() end
+        inspector.NotifyPartOff()
         return false
     end
     local all = inspector.tab == "all" and mod.allSettings.Current(ui)

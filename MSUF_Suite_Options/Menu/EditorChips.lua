@@ -401,10 +401,10 @@ end
 local function FlashLeftSwitch(ui, offKey, global)
     local list = ui and ui.elementPanel
     if not list then return end
-    if global and global.key == offKey and P.ElementList and P.ElementList.Scroll then
+    if global and global.key == offKey then
         P.ElementList.Scroll(list, 0)
     end
-    local switch = P.ElementList and P.ElementList.RevealSwitch and P.ElementList.RevealSwitch(list, offKey, global)
+    local switch = P.ElementList.RevealSwitch(list, offKey, global)
     local row = (global and global.key == offKey and list.globalRow) or (list.rowByKey and list.rowByKey[offKey])
     if T.PlayNeonFlash then
         if row and row:IsVisible() then T.PlayNeonFlash(row, "warning", { beacon = true }) end
@@ -413,7 +413,7 @@ local function FlashLeftSwitch(ui, offKey, global)
 end
 
 local function NotifyPartOff(inspector)
-    if HM.PlayMenuClickSound then HM.PlayMenuClickSound() end
+    HM.PlayMenuClickSound()
     local reason = inspector.reason
     if reason and reason:IsShown() and T.PlayNeonFlash then
         T.PlayNeonFlash(reason, "warning", { beacon = true })
@@ -426,7 +426,7 @@ local function ApplyChipsLock(inspector, off)
     local chips = inspector.chips
     if chips then
         for id, chip in pairs(chips) do
-            if chip and chip.SetAlpha then chip:SetAlpha(off and 0.35 or (id == "colors" and 0.88 or 1)) end
+            if chip then chip:SetAlpha(off and 0.35 or (id == "colors" and 0.88 or 1)) end
         end
     end
     for _, chip in pairs(inspector.actionChips or {}) do
@@ -577,21 +577,15 @@ function Chips.Offer(mod, inspector, part, scope) return Offer(mod, inspector, p
 
 ------------------------------------------------------------------ inline needs links
 function Chips.SetNumberEnabled(row, box, enabled)
-    local setEnabled = P.W and P.W.SetControlEnabled
-    if setEnabled then
-        setEnabled(box, enabled)
-        if row.minus then setEnabled(row.minus, enabled) end
-        if row.plus then setEnabled(row.plus, enabled) end
-        return
-    end
-    box:EnableMouse(enabled)
-    if row.minus and row.minus.SetEnabled then row.minus:SetEnabled(enabled) end
-    if row.plus and row.plus.SetEnabled then row.plus:SetEnabled(enabled) end
+    local setEnabled = P.W.SetControlEnabled
+    setEnabled(box, enabled)
+    if row.minus then setEnabled(row.minus, enabled) end
+    if row.plus then setEnabled(row.plus, enabled) end
 end
 
 function Chips.BindNumberReason(row, mod, rule, keyFn, editWhileOff)
     if not (row and row.box and mod and rule) then return end
-    local setReason = P.W and P.W.SetControlDisabledReason
+    local setReason = P.W.SetControlDisabledReason
     if not setReason then return end
     local function Why()
         return select(2, P.RuleEnabled(mod.id, rule, keyFn, true, editWhileOff))
@@ -747,7 +741,7 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     local widget = row.box or (row.widgets and row.widgets[1])
     if widget and widget._msuf2AppliedEnabled == true then return HideLink(row.needsLink) end
     local needKey, isOff, needVal, why
-    local readReason = P.W and P.W.DisabledReasonText
+    local readReason = P.W.DisabledReasonText
     if widget and readReason and widget._msuf2AppliedEnabled == false then
         local reason, key, off, choice = readReason(widget)
         if not reason then return HideLink(row.needsLink) end
@@ -774,7 +768,7 @@ end
 function Chips.RefreshBasicsLinks(mod, inspector, part, widgets)
     if not (mod and widgets) then return end
     local off = inspector and inspector.partOff
-    local readReason = P.W and P.W.DisabledReasonText
+    local readReason = P.W.DisabledReasonText
     for _, widget in ipairs(widgets) do
         if off or not readReason or widget._msuf2AppliedEnabled ~= false then
             HideLink(widget._msufSuiteNeedsLink)

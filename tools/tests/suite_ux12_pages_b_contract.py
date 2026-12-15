@@ -45,7 +45,7 @@ for rel in ("Minimap/Minimap.lua", "Chat/Chat.lua", "Bags/Bags.lua", "Bags/BagsP
 
 # E20 / E22 / F20: Damage Meter labels name what they act on.
 meter = read(CATALOG / "DamageMeter.lua")
-for label in ('"When to show"', '"Tooltip position"', '"Tooltip rows"', '"Tooltip scale (%)"', '"Bar spacing (px)"',
+for label in ('"When to show"', '"Tooltip position"', '"Tooltip rows"', '"Tooltip scale (%)"', '"Bar spacing"',
               '"Add an ellipsis (…) to shortened names"', '"Same as All windows"'):
     check(label in meter, f"E20/E22: Damage Meter catalog lacks {label}")
 

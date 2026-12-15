@@ -36,6 +36,24 @@ local function Help(owner)
 end
 local allowed = true
 local handles = I.Handles({ frame = parent }, { keys = false })
+do
+    local host, legacy, native, shown = M.PreviewHelpers, M.activeDropdown, Menu, P.S.IsMenuDialogOpen
+    local popup = handles.opts.popup
+    M.PreviewHelpers = { PreviewPopupOpen = function() return false end }
+    P.S.IsMenuDialogOpen = function() return true end
+    assert(popup(), "Suite context menu did not suspend keyboard movement")
+    P.S.IsMenuDialogOpen = nil
+    Menu = { GetManager = function() return { IsAnyMenuOpen = function() return true end } end }
+    assert(popup(), "native menu did not suspend keyboard movement")
+    Menu = nil
+    assert(not popup(), "closed list kept the keys")
+    M.PreviewHelpers.PreviewPopupOpen = function() return true end
+    assert(popup(), "host popup did not suspend keyboard movement")
+    M.PreviewHelpers = nil
+    M.activeDropdown = true
+    assert(popup(), "older dropdown state lost its keyboard guard")
+    M.PreviewHelpers, M.activeDropdown, Menu, P.S.IsMenuDialogOpen = host, legacy, native, shown
+end
 handles:Add("move", first, function() return 0, 0 end, function() end, { can = function() return allowed end })
 handles:Add("static", second)
 local move = assert(Help(first), "movable preview handle has no help")

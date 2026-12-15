@@ -160,6 +160,7 @@ local RULES = {
 P.catalog = { demo = { rules = {}, summary = "size shown" } }
 for _, rule in ipairs(RULES) do P.catalog.demo.rules[rule.key] = rule end
 -- An older Menu2 (no host API v2): the Suite's own field writes.
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", P.Suite)
 local bridge = { HostBridge = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", bridge)
@@ -498,7 +499,10 @@ P.EditorNav = { New = function(mod)
     return nav
 end }
 P.NameplatesRegistry = { Stored = function(_, key) return key end }
-P.BuildNameplatesPreview = function() Log("preview"); return { kind = "preview" } end
+P.BuildNameplatesPreview = function()
+    Log("preview")
+    return { kind = "preview", Paint = function() Log("paint") end }
+end
 Load("Pages/Nameplates/NameplatesNav.lua")
 -- The old accordion ids, saved closed: none may come back as a lazy or an eager section.
 local TABBED = { "enemyMarkers", "enemyText", "castbar", "enemyOpacity", "enemyBasics", "enemyStyle", "enemyRange",
@@ -521,7 +525,7 @@ for _, lazy in ipairs({ true, false }) do
     local host = lazy and "the editor page on a lazy host" or "the editor page on an old host"
     NoSections(host)
     Check(#attached == 1 and attached[1].ctx == ctx and attached[1].spec.module == "nameplates"
-        and attached[1].spec.ui and attached[1].spec.ui.kind == "preview" and Count("preview") == 1,
+        and attached[1].spec.ui and attached[1].spec.ui.kind == "preview" and Count("preview") == 1 and Count("paint") == 1,
         host .. " did not attach the one editor to its preview")
     Check(#P.NameplateSections > 0, "the section specs (search targets, status items) were not prepared")
 end

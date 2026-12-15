@@ -47,7 +47,7 @@ world.widgets.Methods.SetPointsOffset = function(self,x,y) self.pointsOffset={x,
 for _,name in ipairs({"SetStartPoint","SetEndPoint","SetThickness","SetUnit","SetPortraitZoom","SetRotation"}) do
     if not world.widgets.Methods[name] then world.widgets.Methods[name]=function(self,...) self[name.."Args"]={...} end end
 end
-env.C_SpecializationInfo = {GetSpecialization=function() return 1 end,
+env.C_SpecializationInfo = {GetSpecialization=function() return 1 end, GetActiveSpecGroup=function() return 1 end,
     GetSpecializationInfo=function() return flavor=="Forever" and 1482 or 71,"Fixture specialization" end}
 -- Client visibility includes every ancestor; the generic widget stubs only
 -- model each region's own shown flag.
@@ -254,8 +254,12 @@ local function CheckHUDTabs(hud, wide)
             MenuWorld.FireScript(button, "OnClick", "LeftButton")
         else
             Check(selector.more and selector.more:IsVisible(), "hidden HUD tab " .. tab.id .. " has no More button")
-            local preview = selector.more._msuf2TTBody
-            Check(type(preview) == "function" and preview():find(selector.values[index].text, 1, true),
+            local lines, add = {}, env.GameTooltip.AddLine
+            env.GameTooltip.AddLine = function(_, line) lines[#lines + 1] = line end
+            MenuWorld.FireScript(selector.more, "OnEnter")
+            MenuWorld.FireScript(selector.more, "OnLeave")
+            env.GameTooltip.AddLine = add
+            Check(table.concat(lines, "\n"):find(P.Tr(selector.values[index].text), 1, true),
                 "hidden HUD tab not named on hover: " .. tab.id)
             local options = env.MSUFSuite.Menu.EditorNamespace
             local original, choices = options.AnchoredContextMenu, {}

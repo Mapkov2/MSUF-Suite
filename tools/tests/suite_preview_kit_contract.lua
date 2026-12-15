@@ -54,6 +54,7 @@ local function Frame(parent)
     end
     function f:IsShown() return self.shown end
     function f:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function f:SetSize(width, height) self.width, self.height = width, height end
     function f:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function f:ClearAllPoints() self.points = {} end
     function f:GetNumPoints() return #self.points end
@@ -71,6 +72,8 @@ local function Frame(parent)
     return f
 end
 CreateFrame = function(_, _, parent) return Frame(parent) end
+UIParent = Frame()
+IsModifierKeyDown = function() return IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() end
 unpack = unpack or table.unpack
 
 local combat = false
@@ -225,10 +228,23 @@ keys.shift = false
 local before = #writes
 keyboardFocus = { kind = "EditBox", IsObjectType = function(self, kind) return kind == "EditBox" end }
 assert(not Press(region, "RIGHT") and #writes == before and region.propagate == true, "typing keeps the arrows")
+handles.opts.tab = function() error("Tab reached the preview") end
+local function KeepSelection()
+    assert(not Press(region, "ESCAPE") and not Press(body, "TAB") and handles:Selected() == region)
+    assert(not Press(region, "RIGHT") and not handles:Arrow(0, 1) and #writes == before)
+end
+KeepSelection()
 keyboardFocus = nil
+handles.opts.popup = function() return true end
+KeepSelection()
+assert(region.propagate and body.propagate, "focused list must receive its own keys")
+handles.opts.popup = nil
 combat = true
-assert(not Press(region, "RIGHT") and #writes == before, "combat refuses a nudge")
+region.propagate = false
+KeepSelection()
+assert(not region.propagate, "combat must not call SetPropagateKeyboardInput")
 combat = false
+handles.opts.tab = nil
 local seen = {}
 local deduped = Controller({ dedupe = function(_, dx, dy) seen[#seen + 1] = dx .. ":" .. dy; return true end }, true)
 deduped:Add("d", Frame(body), Read, Write)
@@ -445,16 +461,21 @@ combat = false
 
 -- An overlap waits for the choice before a controller changes the inspector.
 do
-    local P = { Suite = NS, M = {}, Tr = function(text) return text end, Combat = NS.InCombat }
+    local generation = 1
+    local P = { Suite = NS, S = {}, M = {}, Tr = function(text) return text end, Combat = NS.InCombat }
+    function P.ProfileGuard()
+        local epoch = generation
+        return function() return generation == epoch and not P.Combat() end
+    end
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("options", P)
     local choices, selected, opened = {}, nil, nil
-    function P.AnchoredContextMenu(_, build)
-        choices = {}
-        build(nil, { CreateTitle = function() end, CreateRadio = function(_, name, _, choose)
-            choices[#choices + 1] = { name, choose }
-        end })
+    local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    function P.AnchoredContextMenu(owner, build)
+        choices = Support.ReadOverlapMenu(owner, build)
     end
+    local hovered
     local ui = P.PreviewInteraction.Handles(main, {
+        overlap = { hover = function(region, on) hovered = on and region or nil end },
         select = function(region) selected = region end,
         click = function(region) opened = region end,
     })
@@ -471,8 +492,16 @@ do
     cursorX, cursorY = 210, 110
     a.scripts.OnMouseDown(a, "LeftButton")
     a.scripts.OnClick(a, "LeftButton")
-    assert(not selected and not opened and #choices == 2 and choices[1][1] == "A", "stack navigated before choice")
-    choices[2][2]()
+    assert(not selected and not opened and #choices == 2 and choices[1].label == "A", "stack navigated before choice")
+    choices[2].enter()
+    assert(hovered == b and not selected and not opened, "hover changed the selection before picking")
+    choices[2].leave()
+    assert(not hovered, "hover stayed on the covered region after leaving")
+    generation = generation + 1
+    choices[2].choose()
+    assert(not selected and not opened, "an old profile's picker opened the inspector")
+    a.scripts.OnClick(a, "LeftButton")
+    choices[2].choose()
     assert(selected == b and opened == b, "the covered part must be selected and opened")
     local shift, menu = IsShiftKeyDown, choices
     IsShiftKeyDown = function() return true end
@@ -484,7 +513,7 @@ do
     selected, opened = nil, nil
     a.scripts.OnClick(a, "LeftButton")
     b:Hide()
-    choices[2][2]()
+    choices[2].choose()
     assert(not selected and not opened, "a stale choice changed the inspector")
     a.scripts.OnClick(a, "LeftButton")
     assert(selected == a and opened == a, "single target stopped opening directly")
@@ -499,8 +528,8 @@ do
     P.ActionBarsPreviewDrag.Attach(bar)
     P.ActionBarsPreviewDrag.Sync(bar)
     arrow.scripts.OnClick(arrow, "LeftButton")
-    assert(#choices == 2 and choices[1][1] == "Flyout" and choices[2][1] == "Button")
-    choices[2][2]()
+    assert(#choices == 2 and choices[1].label == "Flyout" and choices[2].label == "Button")
+    choices[2].choose()
     assert(opened == "button", "covered action button did not open its inspector")
 end
 

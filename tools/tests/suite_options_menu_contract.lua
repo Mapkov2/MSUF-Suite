@@ -216,6 +216,10 @@ C_ActionBar = {
 CreateColor = function(...) return { ... } end
 C_Map = { GetBestMapForUnit = function() return nil end }
 IsShiftKeyDown, IsControlKeyDown = function() return false end, function() return false end
+IsModifierKeyDown = function() return IsShiftKeyDown() or IsControlKeyDown() or (IsAltKeyDown and IsAltKeyDown()) end
+IsMouseButtonDown = function() return false end
+GetCursorPosition = function() return 0, 0 end
+GetCurrentKeyBoardFocus = function() return nil end
 GetCurrentKeyBoardFocus = function() return nil end
 time = os.time
 TimeUtil = { BetterDate = function(format) return format end }
@@ -996,6 +1000,7 @@ ChatTypeInfo = ChatTypeInfo or {}
 ChatFrame1 = ChatFrame1 or Widget("ChatFrame")
 -- An item the client has not cached has no name yet (the sample's link falls back to its own).
 C_Item = C_Item or { GetItemNameByID = function() return nil end }
+C_Spell = C_Spell or { GetSpellName = function() return nil end, GetSpellTexture = function() return 134400 end }
 RAID_CLASS_COLORS = RAID_CLASS_COLORS or { MAGE = { r = .25, g = .78, b = .92 }, PRIEST = { r = 1, g = 1, b = 1 },
     WARRIOR = { r = .78, g = .61, b = .43 }, HUNTER = { r = .67, g = .83, b = .45 }, ROGUE = { r = 1, g = .96, b = .41 } }
 GetClassAtlas = GetClassAtlas or function(class) return "classicon-" .. tostring(class):lower() end

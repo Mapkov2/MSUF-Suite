@@ -308,7 +308,7 @@ function Controller:Update(first)
         if not first and not g.started and (a ~= g.ia or b ~= g.ib) then
             g.started = true
             local interaction = P.PreviewInteraction
-            if interaction and interaction.BeginResize then interaction.BeginResize(self, g.handle) end
+            if interaction then interaction.BeginResize(self, g.handle) end
         end
         Place(g, width, height)
         local step = g.spec.step

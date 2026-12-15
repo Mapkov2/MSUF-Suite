@@ -30,7 +30,7 @@ local Editors = {}
 MR.Editors = Editors
 
 -- The shared "Text shadow" choice, for keys = { shadow switch, shadow distance (1 = 1 px, 2 = 2 px) }.
-MR.SHADOW = { { "Off", false }, { "1 px", true, 1 }, { "2 px", true, 2 } }
+MR.SHADOW = { { "Off", false }, { "1", true, 1 }, { "2", true, 2 } }
 local OFF_CHOICE = "__OFF__"
 local ALL_ON, ALL_OFF, MIXED = 1, 2, 3
 

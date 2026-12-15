@@ -17,7 +17,7 @@ local SPECS = {
     { "bags", "Bags", "Item slot border thickness", "slotBorderWidth" },
     { "bags", "Bags", "Empty slot border thickness", "emptySlotBorderWidth" },
     { "chat", "Chat", "Border", "borderSize", "borderColor" },
-    { "chat", "Chat", "Tab border thickness (px)", "tabBorderSize", "tabActiveBorder" },
+    { "chat", "Chat", "Tab border thickness", "tabBorderSize", "tabActiveBorder" },
     { "actionbars", "Action Bars", "Button border", "borderSize", "borderColor" },
     { "xpBar", "Experience Bar", "Border", "borderSize" },
     { "playerAuras", "Player Auras", "Border", "borderSize", "borderColor" },

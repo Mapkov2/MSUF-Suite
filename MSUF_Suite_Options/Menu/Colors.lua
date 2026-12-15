@@ -55,7 +55,7 @@ local function AttachColorDefault(ctx, widget, row)
     if not (widget and row and row.isModified and row.resetDefault) then return end
     if widget._suiteDefaultHooked then return end
     widget._suiteDefaultHooked = true
-    local marker = widget.CreateTexture and widget:CreateTexture(nil, "OVERLAY")
+    local marker = widget:CreateTexture(nil, "OVERLAY")
     if marker then
         marker:SetColorTexture(0.98, 0.74, 0.26, 1)
         marker:SetWidth(3)
@@ -65,11 +65,11 @@ local function AttachColorDefault(ctx, widget, row)
     local function Paint()
         if marker then marker:SetShown(row.isModified() == true) end
     end
-    if widget.RegisterForClicks then widget:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    local baseClick = widget.GetScript and widget:GetScript("OnClick")
+    widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local baseClick = widget:GetScript("OnClick")
     widget:SetScript("OnClick", function(self, button, ...)
         if button == "RightButton" then
-            if P.Combat and P.Combat() then return end
+            if P.Combat() then return end
             if self.IsEnabled and not self:IsEnabled() then return end
             row.resetDefault()
             Paint()
@@ -77,10 +77,10 @@ local function AttachColorDefault(ctx, widget, row)
         end
         if baseClick then baseClick(self, button, ...) end
     end)
-    if P.M and P.M.AddTooltip and row.label then
+    if P.M.AddTooltip and row.label then
         P.M.AddTooltip(widget, row.label, "Right-click resets this color to its default.", { hook = true })
     end
-    if ctx and P.M and P.M.TrackRefresh then P.M.TrackRefresh(ctx, Paint) end
+    if ctx then P.M.TrackRefresh(ctx, Paint) end
     Paint()
 end
 
@@ -179,7 +179,7 @@ end
 local function SkinColorsProvider()
     local Kit = P.SkinPageKit
     local skin = Kit and Kit.Engine and Kit.Engine()
-    if not skin and not (P.Combat and P.Combat()) and P.Suite and P.Suite.Skin and P.Suite.Skin.EnsureEngine then
+    if not skin and not P.Combat() then
         P.Suite.Skin.EnsureEngine()
         skin = Kit and Kit.Engine and Kit.Engine()
     end
@@ -189,7 +189,7 @@ end
 
 local function SkinColorRow(skin, entry)
     local key = entry[1]
-    local label = skin.SourceText and skin.SourceText(entry[2]) or key
+    local label = skin.SourceText(entry[2])
     local Kit = P.SkinPageKit
     local row = {
         id = "skin." .. key,
@@ -208,7 +208,7 @@ local function SkinColorRow(skin, entry)
                 return
             end
             skin.Theme.SetColor(key, r, g, blue, alpha)
-            if P.Refresh then P.Refresh() end
+            P.Refresh()
         end,
         settingKey = "msufsuite.skin." .. key,
         sectionId = "colors_suite_skin",
@@ -219,29 +219,27 @@ end
 
 local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width, tabReset)
     local x, nextY = 16, y
-    if P.EditorRegistry and P.EditorRegistry.Module then
-        local spec = editorId == "skinning" and P.EditorRegistry.Module("skinning") or P.EditorRegistry.Get(editorId)
-        if spec then
-            local page = PageTitle(spec.page)
-            local action = "action.editIn"
-                .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
-            local btnW = math.min(tabReset and math.floor((width - 8) / 2) or width, 240)
-            local button = P.Button(ctx, parent, "", x, y - 4, btnW, function() EditIn(editorId) end, nil,
-                P.Meta("colors", editorId, action, "action", sectionId), { height = 24 })
-            P.SetButtonText(button, Tr("Open %s preview"):format(Tr(page)))
-            button._msufSuitePreviewEditor = editorId
-            x = x + btnW + 8
-            nextY = y - 34
-        end
+    local spec = editorId == "skinning" and P.EditorRegistry.Module("skinning") or P.EditorRegistry.Get(editorId)
+    if spec then
+        local page = PageTitle(spec.page)
+        local action = "action.editIn"
+            .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
+        local btnW = math.min(tabReset and math.floor((width - 8) / 2) or width, 240)
+        local button = P.Button(ctx, parent, "", x, y - 4, btnW, function() EditIn(editorId) end, nil,
+            P.Meta("colors", editorId, action, "action", sectionId), { height = 24 })
+        P.SetButtonText(button, Tr("Open %s preview"):format(Tr(page)))
+        button._msufSuitePreviewEditor = editorId
+        x = x + btnW + 8
+        nextY = y - 34
     end
     if tabReset then
         local resetW = math.min(width - (x - 16), 180)
         if resetW < 110 then x, nextY, resetW = 16, nextY - 4, math.min(width, 180) end
         local resetBtn = P.Button(ctx, parent, "Reset this tab", x, (nextY == y and y or nextY + 34) - 4, resetW, function()
-            if P.Combat and P.Combat() then return end
+            if P.Combat() then return end
             P.Confirm("colors-reset-tab-" .. tabReset.key, tabReset.question, tabReset.run, Tr("Reset"), Tr("Cancel"))
         end, nil, nil, { height = 24 })
-        if resetBtn and P.M and P.M.AddTooltip then
+        if resetBtn and P.M.AddTooltip then
             P.M.AddTooltip(resetBtn, "Reset this tab", tabReset.question, { hook = true })
         end
         nextY = math.min(nextY, y - 34)
@@ -250,10 +248,9 @@ local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width, tabRes
 end
 
 local function AddModuleJumpLink(ctx, parent, id, y, width)
-    if not (P.Suite and P.Suite.Menu and P.Suite.Menu.FocusQualityOfLifeModule) then return y end
     local label = Tr("Open %s"):format(Tr(P.catalog[id].title))
     local btn = P.Button(ctx, parent, "", 16, y - 2, math.min(width, 240), function()
-        if not (P.Combat and P.Combat()) then P.Suite.Menu.FocusQualityOfLifeModule(id) end
+        if not P.Combat() then P.Suite.Menu.FocusQualityOfLifeModule(id) end
     end, nil, nil, { height = 22 })
     P.SetButtonText(btn, label)
     return y - 30
@@ -267,7 +264,7 @@ function P.BuildSkinColors(ctx, b, open)
             local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
             local skin = SkinColorsProvider()
             if not skin then
-                local note = P.Text(body, "", 16, -16, width, P.T and P.T.colors and P.T.colors.muted)
+                local note = P.Text(body, "", 16, -16, width, P.T.colors and P.T.colors.muted)
                 P.SetTranslatedText(note, Tr("Turn on the Skinning add-on to edit Suite skin colors."))
                 local y = -16 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - 12
                 return AddPreviewLink(ctx, body, "skinning", "colors_suite_skin", y, width)
@@ -335,7 +332,7 @@ local function ResetModuleColors(id)
 end
 
 local function ResetColorModules(sectionId, moduleIds)
-    if P.Combat and P.Combat() then return false end
+    if P.Combat() then return false end
     local changed = false
     local ok = P.WithHistory("Reset section", "suite:" .. sectionId .. ".section-reset", function()
         for _, id in ipairs(moduleIds) do
@@ -356,7 +353,7 @@ local function AddSubheading(parent, text, y, width, divider)
         line:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 2)
         y = y - 14
     end
-    local accent = P.T and P.T.colors and (P.T.colors.accent or P.T.colors.text)
+    local accent = P.T.colors and (P.T.colors.accent or P.T.colors.text)
     local heading = P.Text(parent, "", 16, y, width, accent, "section")
     P.SetTranslatedText(heading, text)
     return y - math.max(18, math.ceil(heading:GetStringHeight() or 18)) - 6
@@ -409,7 +406,7 @@ local function BuildTabbedBody(ctx, b, body, tabs, state)
     end
     local segment
     local function PanelTop()
-        local segH = segment and segment.GetHeight and segment:GetHeight() or 26
+        local segH = segment and segment:GetHeight() or 26
         return -14 - math.max(26, math.ceil(segH)) - 10
     end
     local function EnsureTab(tabId)

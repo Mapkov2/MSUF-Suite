@@ -1,20 +1,10 @@
 local _, P = ...
--- The rows of an editor's All settings and of its overlays (EditorAllSettings,
--- EditorOverlay). A row is one registry setting, or the settings that share
--- one control, built with its real control and catalog identity (P.Meta on
--- the module's page). A row is built once per key and shown for every scope
--- that lists the key, so each setting keeps exactly one search identity. Rows
--- carry the changed marker (a value the player changed that differs from the
--- active Look), the reset (MSUF's undo mark, a texture) and the hint text.
--- Preview-edited settings (registry geometry: X/Y, size, layer) have no row:
--- their element in the preview and its selection bar are their one entry
--- (owner, 2026-12-01). A part's own two-state switch has none either (the parts
--- list's switch is its entry); a checklist item's switch is a checkbox of its
--- parent's checklist group.
--- `number` settings get a number field, never a slider.
---
--- P.EditorSettingRows.New(mod) returns the module's rows (mod.rows); its
--- functions keep the Nameplates names (P.NameplatesSettingRows is one).
+-- EditorAllSettings and EditorOverlay reuse each setting's row across scopes
+-- to keep a single search identity. A row can represent several shared keys.
+-- Geometry lives in the selection bar. The parts list owns visibility switches,
+-- except checklist items shown as checkboxes on their parent. Number fields
+-- keep the same catalog metadata as the other controls.
+-- P.EditorSettingRows.New(mod) binds the module's rows to mod.rows.
 -- Module hooks (mod.adapter, all optional): SuiteFont() (font = "suite"
 -- rows), Presence(part, scope) -> on|nil and SetPresence(part, scope, on) ->
 -- result|nil (the part's switch, REGISTRY_FORMAT), PresenceOn(key, record,
@@ -438,6 +428,9 @@ function Impl.NumberField(_, env, row, data)
     box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", row.boxX, row.boxY)
     box:SetAutoFocus(false)
     if not data.offLabel then box:SetMaxLetters(8) end
+    -- First-click selection was added to the 8.0 host.
+    local bar = M.PreviewSelectionBar
+    if bar and bar.BindNumberSelection then bar.BindNumberSelection(box) end
     if T.SkinEditBox then T.SkinEditBox(box) end
     local function Paint()
         local enabled = not data.enabled or data.enabled()
@@ -513,14 +506,21 @@ local function Accent()
     return color[1], color[2], color[3]
 end
 
-local function ResetKeys(mod, row)
-    local keys = {}
+-- Markers stop at the first changed key. The reset action and tooltip
+-- request a list only when clicked or hovered.
+local function RowChanges(mod, row, keys)
     for _, key in ipairs(row.keys) do
-        if mod.rows.Changed(key) then keys[#keys + 1] = key end
+        if mod.rows.Changed(key) then
+            if not keys then return true end
+            keys[#keys + 1] = key
+        end
     end
-    return keys
+    return keys or false
 end
-function Impl.ResetKeys(mod, row) return ResetKeys(mod, row) end
+
+function Impl.ResetKeys(mod, row)
+    return RowChanges(mod, row, {})
+end
 
 -- Every reset is one undo step: the keys return to the active Look's values.
 function Impl.Reset(mod, keys)
@@ -530,7 +530,7 @@ end
 
 local function LookTooltip(mod, row)
     local lines = {}
-    for _, key in ipairs(ResetKeys(mod, row)) do
+    for _, key in ipairs(Impl.ResetKeys(mod, row)) do
         local value = mod.rows.Format(key, mod.rows.LookValue(key))
         local rule = #row.keys > 1 and mod.rows.Rule(key)
         lines[#lines + 1] = rule and (Tr(rule.label) .. ": " .. value) or value
@@ -566,7 +566,7 @@ local function Decorate(mod, row)
     row.dot:SetSize(5, 5)
     row.dot:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -7)
     row.dot:SetColorTexture(Accent())
-    local reset = EditorRows.ResetButton(frame, function() mod.rows.Reset(ResetKeys(mod, row)) end)
+    local reset = EditorRows.ResetButton(frame, function() mod.rows.Reset(Impl.ResetKeys(mod, row)) end)
     local hasLook = P.catalog[mod.id] and P.catalog[mod.id].look ~= nil
     M.AddTooltip(reset, function() return Tr(hasLook and "Reset to Look" or "Reset to default") end,
         function() return LookTooltip(mod, row) end)
@@ -579,11 +579,8 @@ end
 
 -- The changed marker: accent bar, dot and the undo-mark reset (catalog settings only).
 function Impl.Paint(mod, row)
-    local changed = false
     -- A note's settings mark their changes in the preview's selection bar.
-    for _, key in ipairs(row.spec.note and {} or row.keys) do
-        if mod.rows.Changed(key) then changed = true break end
-    end
+    local changed = not row.spec.note and RowChanges(mod, row)
     row.changed = changed
     row.accent:SetShown(changed)
     row.dot:SetShown(changed)
@@ -636,7 +633,7 @@ end
 local function Hint(mod, env, row, y)
     local record, text, kind, link, where = row.spec.record
     if not row.spec.sameNote then
-        if record.hint then text, kind = mod.registry.Hint(record.hint) end
+        if record.hint and not row.hasSkinStatus then text, kind = mod.registry.Hint(record.hint) end
         text = text and Tr(text)
         if not text and record.requires then text, link, where = mod.registry.RequiresText(record.requires, env.part, env.scope) end
     end
@@ -709,20 +706,27 @@ function Impl.Build(mod, env, spec)
     return row
 end
 
--- MSUF's Icon Skins status row as an editor (EDITORS[id]) of the module `id`. The host sets its two texts beside
--- its button and needs STATUS_WIDE for that; an inspector row is narrower: there the texts take the row's width
--- and the button stands under them. STATUS_TEXT: the host's value line and a hint of up to three lines.
-local STATUS_WIDE, STATUS_TEXT = 356, 56
+-- The host owns the current skin and the link. Keep its long explanation in the
+-- button's tooltip. The registry hint is the fallback on a host without this row.
+local STATUS_WIDE, STATUS_LINE = 440, 24
 function EditorRows.IconSkinStatus(env, row, id)
     local top, width = -T.spacing.xs, env.controlWidth
     local height, open, value, hint = P.Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, T.indent, top, width,
         P.IconSkinKey(id))
-    if hint and width < STATUS_WIDE then
-        value:SetWidth(width)
-        hint:SetWidth(width)
-        open:ClearAllPoints()
-        open:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -T.spacing.sm)
-        height = STATUS_TEXT + T.spacing.sm + open:GetHeight()
+    if hint then
+        row.hasSkinStatus = true
+        hint:Hide()
+        M.AddTooltip(open, function() return value:GetText() end, function() return hint:GetText() end)
+        value:SetWordWrap(false)
+        value:SetHeight(STATUS_LINE)
+        height = math.max(STATUS_LINE, open:GetHeight() + 2)
+        if width < STATUS_WIDE then
+            value:SetWidth(width)
+            open:ClearAllPoints()
+            open:SetPoint("TOPLEFT", value, "BOTTOMLEFT", 0, -T.spacing.sm)
+            open:SetWidth(math.min(width, open:GetWidth()))
+            height = STATUS_LINE + T.spacing.sm + open:GetHeight()
+        end
     end
     return top - height
 end

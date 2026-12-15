@@ -1,5 +1,5 @@
 local _, P = ...
-local suite = P.Suite
+local suite, S = P.Suite, P.S
 local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 -- Selection feedback belongs to the preview, never to the saved settings.
 -- Navigation previews share a small selection bar; movable previews retain
@@ -21,7 +21,7 @@ local function ResolveHost(handle)
             handle._suitePreviewHost = state
             return state
         end
-        node = node.GetParent and node:GetParent() or nil
+        node = node:GetParent()
         if not node then break end
     end
     handle._suitePreviewHost = false
@@ -29,7 +29,7 @@ local function ResolveHost(handle)
 end
 
 local function OverFrame(frame)
-    if not (frame and frame.IsVisible and frame:IsVisible() and frame.IsMouseOver) then return false end
+    if not (frame and frame:IsVisible()) then return false end
     return frame:IsMouseOver() and true or false
 end
 
@@ -38,25 +38,38 @@ local function OverInspector(state) return OverFrame(state and state.inspector) 
 
 local function FocusInInspector(state)
     local inspector = state and state.inspector
-    if not (inspector and inspector.IsVisible and inspector:IsVisible() and GetCurrentKeyBoardFocus) then return false end
+    if not (inspector and inspector:IsVisible()) then return false end
     local focus = GetCurrentKeyBoardFocus()
     for _ = 1, 12 do
         if not focus then return false end
         if focus == inspector then return true end
-        focus = focus.GetParent and focus:GetParent() or nil
+        focus = focus:GetParent()
     end
     return false
 end
 
 local function IsOpenWidget(widget)
-    if not widget then return false end
-    if widget.IsShown then return widget:IsShown() and true or false end
-    return widget == true
+    if not widget or widget == true then return widget == true end
+    return widget:IsShown()
 end
 
 local function PopupOpen()
     local m = P.M
+    local hostPopup = m and m.PreviewHelpers and m.PreviewHelpers.PreviewPopupOpen
+    if hostPopup then return hostPopup() end
     return m and (IsOpenWidget(m._msuf2OpenColorPicker) or IsOpenWidget(m.activeDropdown)) or false
+end
+
+-- Before the optional dialog runtime loads the host uses Blizzard menus.
+local function NativeMenuOpen(menu)
+    local manager = menu and menu.GetManager and menu.GetManager()
+    if not (manager and manager.IsAnyMenuOpen) then return false end
+    local open = manager:IsAnyMenuOpen()
+    return suite.IsSecret(open) or open == true
+end
+
+local function PopupOwnsKeys()
+    return PopupOpen() or (S.IsMenuDialogOpen and S.IsMenuDialogOpen()) or NativeMenuOpen(Menu)
 end
 
 local function ApplySuppressed(state, hidden)
@@ -74,7 +87,7 @@ local function ApplySuppressed(state, hidden)
         end
     end
     for grips in pairs(state.grips) do
-        if grips.SetSuppressed then grips:SetSuppressed(hidden) end
+        grips:SetSuppressed(hidden)
     end
 end
 
@@ -130,7 +143,7 @@ function Interaction.RegisterResizeGrips(layer, grips)
     local state = layer and ResolveHost(layer)
     if not (state and grips) then return false end
     state.grips[grips] = true
-    if state.suppressed and grips.SetSuppressed then grips:SetSuppressed(true) end
+    if state.suppressed then grips:SetSuppressed(true) end
     return true
 end
 
@@ -156,7 +169,7 @@ function Interaction.AttachHighlightAutoHide(ctx, previewRoot, inspector, opts)
     local state = { preview = previewRoot, inspector = inspector, surfaces = {}, suppressed = false,
         handles = setmetatable({}, { __mode = "k" }), grips = setmetatable({}, { __mode = "k" }) }
     previewHosts[previewRoot] = state
-    if inspector.EnableMouse then inspector:EnableMouse(true) end
+    inspector:EnableMouse(true)
     for _, target in ipairs({ inspector, inspector.clip, inspector.allHolder }) do
         if target and target.HookScript then
             target:HookScript("OnEnter", function() ApplySuppressed(state, true) end)
@@ -166,8 +179,8 @@ function Interaction.AttachHighlightAutoHide(ctx, previewRoot, inspector, opts)
     local seen = {}
     HookPreviewSurface(state, previewRoot, seen)
     for _, surface in ipairs(opts and opts.surfaces or {}) do HookPreviewSurface(state, surface, seen) end
-    if previewRoot.HookScript then previewRoot:HookScript("OnHide", function() ApplySuppressed(state, false) end) end
-    if ctx and P.M and P.M.TrackRefresh then
+    previewRoot:HookScript("OnHide", function() ApplySuppressed(state, false) end)
+    if ctx then
         P.M.TrackRefresh(ctx, function()
             if state.preview and state.preview:IsVisible() and not OverPreview(state)
                 and (OverInspector(state) or FocusInInspector(state) or PopupOpen()) then
@@ -196,7 +209,7 @@ local function Contains(parent, child)
     for _ = 1, 32 do
         if not child then return false end
         if child == parent then return true end
-        child = child.GetParent and child:GetParent()
+        child = child:GetParent()
     end
     return false
 end
@@ -251,6 +264,7 @@ function Interaction.BeginResize(grips, handle)
 end
 
 function Interaction.Handles(host, opts)
+    opts.popup = PopupOwnsKeys
     opts.moveHint = P.M.AddTooltip and MoveHint
     local helpers = P.M.PreviewHelpers or {}
     opts.steps, opts.combat = opts.steps or STEPS, opts.combat or P.Combat
@@ -276,9 +290,14 @@ function Interaction.Handles(host, opts)
         end
         opts.pick = function(region, button, probe)
             if button ~= "LeftButton" or not controller or #controller.list < 2 and not cfg.handles then return false end
+            -- Some editors open actions for a row without taking keyboard focus.
+            -- Their choice still identifies the row for the next press.
+            local selected, picked = controller:Selected(), controller.pickedDrag
+            local entry = probe and picked and controller.entries[picked]
+            if not selected and entry and not entry.select and not cfg.select then selected = picked end
             return Interaction.TryOverlapPicker({
                 clicked = region, handles = cfg.handles and cfg.handles() or controller.list,
-                selected = controller:Selected(), pickedDrag = controller.pickedDrag,
+                selected = selected, pickedDrag = picked,
                 label = cfg.label, groupKey = cfg.groupKey,
                 interactive = cfg.interactive, hover = cfg.hover, select = Choose,
             }, probe)
@@ -569,7 +588,7 @@ end
 ------------------------------------------------------------------ overlap picker
 local cursorAnchor
 local function CursorAnchor(cx, cy)
-    local uiScale = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    local uiScale = UIParent:GetEffectiveScale()
     if not (uiScale and uiScale > 0) then return nil end
     if not cursorAnchor then
         cursorAnchor = CreateFrame("Frame", nil, UIParent)
@@ -582,7 +601,7 @@ local function CursorAnchor(cx, cy)
 end
 
 local function Available(region, interactive, detail)
-    if not (region and region.IsVisible and region:IsVisible()) then return false end
+    if not (region and region:IsVisible()) then return false end
     if region.hitVisible == false then return false end
     if detail then return true end
     if region.IsMouseEnabled and not region:IsMouseEnabled() then return false end
@@ -601,14 +620,14 @@ function Interaction.UnderGlyph(region)
         local text, measured = region:GetText(), region:GetStringWidth()
         if secret and (secret(text) or secret(measured)) then return false end
         if not text or text == "" then return false end
-        local height = region.GetStringHeight and region:GetStringHeight()
+        local height = region:GetStringHeight()
         if secret and secret(height) then return false end
         if height and height > 0 and height < top - bottom then
             local cy = (top + bottom) / 2
             bottom, top = cy - height / 2, cy + height / 2
         end
         local width = math.min(right - left, measured or 0)
-        local justify = region.GetJustifyH and region:GetJustifyH() or "CENTER"
+        local justify = region:GetJustifyH()
         if justify == "RIGHT" then left = right - width elseif justify == "LEFT" then right = left + width
         else left, right = (left + right - width) / 2, (left + right + width) / 2 end
     end
@@ -644,7 +663,7 @@ end
 
 -- Follow the same route as search, including collapsed parent sections.
 function Interaction.RevealDetail(page, id, key, section)
-    local bridge = P.M and P.M.SearchBridge
+    local bridge = P.M.SearchBridge
     if P.Combat() or not (bridge and bridge.OpenSearchTarget) then return false end
     local target = P.Meta(page, id, key, "setting", section)
     local called, opened, focused = bridge.OpenSearchTarget(page, "", nil, nil, {}, target)
@@ -697,8 +716,7 @@ end
 -- elements sit under the cursor on a clean left-click, opens a styled picker at
 -- the cursor with live hover-outlines so stacked elements stay easy to select.
 function Interaction.TryOverlapPicker(opts, probe)
-    if not opts or P.Combat() or (IsModifierKeyDown and IsModifierKeyDown()) or (IsShiftKeyDown and IsShiftKeyDown()) then return false end
-    if not GetCursorPosition then return false end
+    if not opts or P.Combat() or IsModifierKeyDown() then return false end
     local cx, cy = GetCursorPosition()
     if suite.IsSecret and (suite.IsSecret(cx) or suite.IsSecret(cy)) then return false end
     if not (cx and cy) then return false end
@@ -712,10 +730,10 @@ function Interaction.TryOverlapPicker(opts, probe)
         end
         return true
     end
-    local current = P.ProfileGuard and P.ProfileGuard()
+    local current = P.ProfileGuard()
     local anchor = CursorAnchor(cx, cy) or opts.anchor or opts.clicked
     if not anchor then return false end
-    if P.S and P.S.CloseStyledContextMenu then P.S.CloseStyledContextMenu(anchor) end
+    if S.CloseStyledContextMenu then S.CloseStyledContextMenu(anchor) end
     local hovered
     local function SetHover(handle)
         if hovered == handle then return end
@@ -733,12 +751,12 @@ function Interaction.TryOverlapPicker(opts, probe)
         for _, row in ipairs(rows) do
             local entry = menu:CreateRadio(row.label, function() return opts.selected == row.handle end, function()
                 SetHover(nil)
-                if P.Combat() or current and not current() or not Available(row.handle, opts.interactive, opts.details) then return end
+                if not current() or not Available(row.handle, opts.interactive, opts.details) then return end
                 if opts.groupKey and (opts.groupKey(row.handle) or row.handle) ~= row.key then return end
                 opts.select(row.handle)
             end)
-            if entry and entry.SetOnEnter then entry:SetOnEnter(function() SetHover(row.handle) end) end
-            if entry and entry.SetOnLeave then entry:SetOnLeave(function() SetHover(nil) end) end
+            entry:SetOnEnter(function() SetHover(row.handle) end)
+            entry:SetOnLeave(function() SetHover(nil) end)
         end
     end)
     return true
@@ -754,8 +772,7 @@ function Interaction.Pick(clicked, handles, select, label, key, selected)
 end
 
 function Interaction.PartLabel(id, key)
-    local modules = P.EditorRegistry and P.EditorRegistry.Modules()
-    local mod = modules and modules[id]
+    local mod = P.EditorRegistry.Modules()[id]
     local part = mod and mod.registry and key and mod.registry.Part(key)
     if not part then return end
     local label = mod.adapter and mod.adapter.PartLabel

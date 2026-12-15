@@ -88,8 +88,11 @@ methods.IsVisible = function(self)
     local parent = self:GetParent()
     return self:IsShown() and (not parent or parent:IsVisible())
 end
-env.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
-    GetSpecializationInfo = function() return flavor == "Forever" and 1482 or 71, "Fixture specialization" end }
+-- Keep the client world's active talent group for Forever spell search.
+env.C_SpecializationInfo.GetSpecialization = function() return 1 end
+env.C_SpecializationInfo.GetSpecializationInfo = function()
+    return flavor == "Forever" and 1482 or 71, "Fixture specialization"
+end
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
 env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
@@ -141,7 +144,6 @@ local PREPARE = {
         env.C_CreatureInfo = env.C_CreatureInfo or { GetClassInfo = function(id)
             return { className = "Class " .. id, classFile = "CLASS" .. id } end }
         env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 2 end
-        env.C_SpecializationInfo.GetActiveSpecGroup = env.C_SpecializationInfo.GetActiveSpecGroup or function() return 1 end
         env.GetSpecializationInfoForClassID = env.GetSpecializationInfoForClassID or function(classID, index)
             return classID * 10 + index, "Spec " .. index, nil, 134400 end
     end,

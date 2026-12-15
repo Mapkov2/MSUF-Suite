@@ -102,7 +102,7 @@ local _, P = ...
 local M, Tr = P.M, P.Tr
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Shell = {}
-local shared = P.HM and P.HM.EditorShell
+local shared = P.HM.EditorShell
 P.EditorShell = Shell
 
 -- Resolve the host's layout support once. Older Core 8 hosts apply the saved
@@ -184,23 +184,13 @@ local function ListGroups(mod)
     return groups
 end
 
--- A part has a switch in the list when it has one on any scope (a first
--- "All" scope may hold none of the per-scope switches).
-local function HasPresence(mod, part)
-    if mod.registry.HasAnyPresence then return mod.registry.HasAnyPresence(part) end
-    for _, scope in ipairs(mod.registry.Scopes()) do
-        if #mod.registry.PresenceFor(part, scope) > 0 then return true end
-    end
-    return false
-end
-
 -- Every part but the global one (the pinned row) and the items of a checklist (their parent's inspector holds them).
 local function ListDefs(mod)
     if mod.listDefs then return mod.listDefs end
     local defs = {}
     for _, part in ipairs(mod.registry.Parts()) do
         if part ~= Global(mod) and not part.checklistParent then
-            local presence = HasPresence(mod, part)
+            local presence = mod.registry.HasAnyPresence(part)
             defs[#defs + 1] = { key = part.key, group = part.listGroup, parent = part.parent, locked = part.locked,
                 presence = presence, label = part.label, part = part }
         end
@@ -259,7 +249,7 @@ local function Model(mod)
             fold = true, noEye = true } }
     -- The pinned row has the module's own switch when the global part has one (the inspector has none).
     local global = Global(mod)
-    model.GLOBAL = { key = global.key, part = global, label = global.label, presence = HasPresence(mod, global) }
+    model.GLOBAL = { key = global.key, part = global, label = global.label, presence = mod.registry.HasAnyPresence(global) }
     -- adapter.Listed(part, scope) == false keeps a part out of the list (search still finds it).
     function model.Applies(_, def)
         local scope = Scope(mod) or "all"
@@ -643,7 +633,7 @@ function Shell.Attach(ctx, spec)
     if not mod.adapter.SetScope then mod.adapter.SetScope = function(scope) SetScope(mod, mod.nav.ui, scope) end end
     local ui = workspace and shared.Mount(P, ctx, mod, spec, workspace) or LegacyMount(ctx, mod, spec)
     local body, column = ui.body, ui.previewColumn
-    if ui.preview and P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
+    if ui.preview then
         P.PreviewInteraction.AttachHighlightAutoHide(ctx, column, ui.inspector, {
             surfaces = { ui.preview.frame, ui.preview.viewport, ui.preview.canvas, ui.preview.stage,
                 ui.preview.body, ui.preview.backdrop },

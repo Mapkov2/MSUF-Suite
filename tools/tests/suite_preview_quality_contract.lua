@@ -45,6 +45,10 @@ local function Build(page)
     return ctx, ctx.suiteWorkspace
 end
 local paints = 0
+-- This sample supplies BagsNewPreview directly, bypassing the normal addon load.
+-- Use the same finance formatter as the two clients' Bags module.
+P.S.Public, P.S.Finite, P.S.Text = P.Suite.Public, P.Suite.Finite, P.Suite.Text
+assert(originalLoad(root .. "/MSUF_Suite_Bags/Finance.lua"))("MSUF_Suite_Bags", { NS = P.Suite, Suite = P.S })
 P.S.BagsPaintPreviewWindow = function() paints = paints + 1 end
 P.S.BagsStylePreviewLabel = function() end
 P.S.SetFont = function() end
@@ -85,12 +89,16 @@ local ui = { width = 340, top = 0, selected = "bags", ctx = ctx, header = Create
 P.BuildBagsMenuPreview(ui)
 Refresh(ctx)
 local preview = ui.bagsPreview
+local financeText = P.S.BagsPreviewFinanceText(P.S.Config("bags"))
+assert(preview.finance:IsShown() == (financeText ~= ""), "finance strip visibility did not follow Bags settings")
+if financeText ~= "" then assert(preview.finance.label:GetText() == financeText, "finance strip lost its text") end
 for _, slot in ipairs(preview.slots) do assert(slot.previewPaintedItem and slot.icon.texture and slot.icon.texture ~= 134400, "bag preview still contains question marks") end
 local prior = paints
 Refresh(ctx)
 assert(paints == prior, "unchanged bag preview redrew its chrome")
 ui.selected = "bank"
 ui.refreshPreview()
+assert(not preview.finance:IsShown(), "bank preview showed the inventory finance strip")
 assert(preview.nativeBank.slots[15].icon.texture == 134845, "bank preview lost an item after an empty slot")
 preview.search.scripts.OnClick()
 assert(focused == "bank", "bank search opened inventory settings")
@@ -189,6 +197,7 @@ end
 C_AddOns.LoadAddOn = function(addon)
     if addon ~= "MSUF_Suite_Chat" then return originalAddonLoad(addon) end
     chatLoads = chatLoads + 1
+    assert(originalLoad(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", { NS = P.Suite, Suite = P.S })
     P.S.ChatStylePreviewFonts = function() chatPaints = chatPaints + 1 end
     P.S.ChatPreviewSnapshot = function() return false end
     P.S.ChatWatchPreview = function() end
