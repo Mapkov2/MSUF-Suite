@@ -377,11 +377,12 @@ function HostBridge.FirstRunVisible()
     return menu and menu.frame and menu.frame:IsShown() and HostBridge.FirstRunPending() or false
 end
 
--- A cold skin action need not load Options. A later menu supplies history;
+-- A cold skin action need not load Options. A shown menu supplies history;
 -- its result, including nil, is final and never runs the callback twice.
+-- With the window closed a record would cost two full profile snapshots.
 function HostBridge.WithMenuHistory(label, source, callback)
     local menu = LoadedMenu()
-    if menu and type(menu.RunWithHistory) == "function" then
+    if menu and type(menu.RunWithHistory) == "function" and menu.frame and menu.frame:IsShown() then
         return menu.RunWithHistory(label, source, callback)
     end
     return callback()
@@ -748,19 +749,18 @@ end
 -- edge. Its hidden art can wait for OnShow; Edit Mode and other public skin
 -- clients retain eager preparation, including controls first shown in combat.
 -- Walked afresh on every call: Menu2 reparents its rows between calls.
-local IsSecretValue = issecretvalue
 function HostBridge.IsOptionsSurface(frame)
     local root = _G.MSUF2_Window
     if not root then return false end
-    local uiParent = UIParent
+    local uiParent, IsSecret = UIParent, Suite.IsSecret
     for _ = 1, 32 do
-        if (IsSecretValue ~= nil and IsSecretValue(frame)) or type(frame) ~= "table" then return false end
+        if IsSecret(frame) or type(frame) ~= "table" then return false end
         if frame == root then return true end
         if frame == uiParent then return false end
         local isForbidden = frame.IsForbidden
         if isForbidden then
             local forbidden = isForbidden(frame)
-            if (IsSecretValue ~= nil and IsSecretValue(forbidden)) or forbidden then return false end
+            if IsSecret(forbidden) or forbidden then return false end
         end
         local getParent = frame.GetParent
         if not getParent then return false end

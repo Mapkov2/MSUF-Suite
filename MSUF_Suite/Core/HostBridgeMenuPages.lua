@@ -139,7 +139,7 @@ local function InstallExtensionResets(menu, records)
     end
     menu.ResetPageToDefaults = function(key)
         local record = records[key]
-        if not record or not ExtensionEnabled(record, key) then return reset(key) end
+        if not record or not record.provider.reset or not ExtensionEnabled(record, key) then return reset(key) end
         local provider = record.provider
         if Suite.InCombat() then return false end
         if provider.prepare and Suite.Dispatch(provider.prepare, key) ~= true then return false end

@@ -207,6 +207,25 @@ GetBuildInfo = function() return "1.60.1", "", "", 16001 end
 assert(not Boot(1, true).Client.restrictsCooldownViewerItems, "Forever retains access to native CDM items")
 GetBuildInfo = buildInfo
 
+-- The bridge must use the same secret reader as Platform, including when a
+-- module loaded later would see a different global.
+do
+    local global = issecretvalue
+    issecretvalue = nil
+    Suite.HostBridge = {}
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)
+    issecretvalue = global
+    local surface = Suite.HostBridge.IsOptionsSurface
+    MSUF2_Window = {}
+    local parent = { GetParent = function() return MSUF2_Window end }
+    assert(surface(parent), "the menu's own child was not recognized")
+    SECRET.GetParent = function() error("inspected a secret parent") end
+    assert(not surface(SECRET), "a secret frame reached the bridge")
+    parent.GetParent = function() return SECRET end
+    assert(not surface(parent), "a secret ancestor reached the bridge")
+    MSUF2_Window = nil
+end
+
 -- MSUF's font path lives only in NS.MSUFMedia, and every Suite file shares
 -- the core's secret-safe readers instead of keeping its own copies.
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")

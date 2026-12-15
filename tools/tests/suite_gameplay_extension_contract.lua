@@ -349,6 +349,8 @@ Check(M.Undo(), "combined reset cannot be undone")
 Check(S.Config("actionTracker").enabled == saved, "Undo did not restore Suite settings")
 Check(S.Config("actionTracker").width == 370, "Undo did not restore Suite layout")
 Check(M.AdvancedPage.Gameplay().enableCombatTimer == true, "Undo did not restore host settings")
+-- A page tail without a reset of its own (the nameplate rows on Fonts) leaves the host's reset alone.
+Check(M.ResetPageToDefaults("opt_fonts") == true, "a page tail without a reset broke the Fonts reset")
 -- A partial extension failure must keep host and Suite changes undoable.
 local beforeFinish = finishCalls
 local originalReset = P.S.Reset

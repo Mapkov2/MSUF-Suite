@@ -227,7 +227,9 @@ hooksecurefunc = function(name, callback, method)
     panelPositionHook = callback
 end
 local historyCalls = 0
-MSUF2 = { RunWithHistory = function(_, _, fn)
+-- Menu2 records history only while its window is shown (HostBridge.WithMenuHistory).
+local menuWindow = { shown = true, IsShown = function(self) return self.shown end }
+MSUF2 = { frame = menuWindow, RunWithHistory = function(_, _, fn)
     historyCalls = historyCalls + 1
     return fn()
 end }
@@ -466,6 +468,15 @@ state.grip.scripts.OnMouseUp(state.grip)
 Check(bridgeHistoryCalls == 2 and NS.DB.windowControls.scales.CharacterFrame == previousScale,
     "releasing at an already saved scale scanned the profile history")
 character:SetScale(previousScale)
+-- With the menu window closed a move is stored without a record (two full profile snapshots).
+menuWindow.shown = false
+state.titleDrag.scripts.OnDragStart(state.titleDrag)
+character.left, character.top = 400, 820
+state.titleDrag.scripts.OnDragStop(state.titleDrag)
+Check(historyCalls == 2 and bridgeHistoryCalls == 3
+    and NS.DB.windowControls.positions.CharacterFrame.x == math.floor(400 * character.scale + 0.5),
+    "a move with the menu window closed recorded history or was not stored")
+menuWindow.shown = true
 character:Hide()
 character:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -90)
 character:Show()

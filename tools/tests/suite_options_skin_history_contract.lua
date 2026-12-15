@@ -28,6 +28,7 @@ MSUFSuite = {
     OnProfileChanged = function() end,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/Database.lua"))("MSUF_Suite", MSUFSuite)
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", MSUFSuite)
 MSUF2 = { Widgets = {}, Theme = {} }
 MapkoSkin = { addonName = "MSUF_Suite_Skin", Database = {
     GetRoot = function() return skinRoot end,
