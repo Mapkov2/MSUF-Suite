@@ -1,6 +1,23 @@
 local _, Suite = ...
 local Yulu = {}
 Suite.InstallerYulu = Yulu
+
+-- Offer the same artwork to blank profiles before the setup wizard is opened.
+-- SharedMedia names are persistent profile keys, independent of menu language.
+local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\"
+local ART = {
+    ["MSUF Yulu Frame"] = MEDIA .. "YuluFrame.tga",
+    ["MSUF Yulu Companion"] = MEDIA .. "YuluCompanion.tga",
+    ["MSUF Yulu Party"] = MEDIA .. "YuluParty.tga",
+    ["MSUF Blizzard Health"] = MEDIA .. "BlizzardFrames\\HealthFill.tga",
+}
+do
+    local media = Suite.SharedMedia()
+    if media and type(media.Register) == "function" then
+        for key, path in pairs(ART) do media:Register("statusbar", key, path) end
+    end
+end
+
 local floor, min, max = math.floor, math.min, math.max
 
 -- Keep the measured 1080p spacing on the short axis. Side panels stay at
@@ -24,10 +41,10 @@ local function Main(row, s, sign, bottom)
     row.portraitWidth, row.portraitHeight = Size(56, s), Size(56, s)
     row.portraitSizeOverride = row.portraitWidth
     row.portraitOffsetX, row.portraitOffsetY = sign * Size(127, s), row.texLayerOffsetY
-    local font = Size(10, s, 7)
-    row.nameFontSize, row.directNameWidth = Size(11, s, 8), Size(151, s)
+    local font = Size(11, s, 8)
+    row.nameFontSize, row.directNameWidth = font, Size(151, s)
     row.directNameOffsetX, row.directNameOffsetY = Size(9, s), -Size(4, s, 1)
-    row.levelIndicatorSize = font
+    row.levelIndicatorSize = Size(10, s, 7)
     row.levelIndicatorOffsetX, row.levelIndicatorOffsetY = row.directNameOffsetX, -Size(19, s)
     row.hpFontSize, row.powerFontSize = font, font
     row.hpTextLeftFontSize, row.hpTextRightFontSize = font, font
@@ -53,11 +70,14 @@ end
 
 local function Groups(f, s, view)
     local party = f.gf_party
-    party.width, party.height = Size(156, s, 92), Size(39, s, 24)
-    party.spacing, party.powerHeight = Size(30, s, 16), Size(5, s, 3)
-    party.nameOffsetY, party.nameFontSize = -Size(14, s, 9), Size(10, s, 8)
-    party.hpTextRightFontSize = Size(9, s, 8)
-    party.offsetX, party.offsetY = max(Size(376, s), Size(21, s) + 230), Size(342, s)
+    party.width, party.height = Size(156, s, 92), Size(56, s, 36)
+    local scale = party.height / 56
+    party.spacing, party.powerHeight = Size(13, scale, 7), Size(5, scale, 3)
+    party.detachedPowerBarHeight, party.detachedPowerBarWidth = party.powerHeight, party.width - 6
+    party.detachedPowerBarOffsetY = Size(22, scale)
+    party.nameOffsetY, party.nameFontSize = -Size(19, scale), Size(10, scale, 8)
+    party.hpTextRightFontSize, party.hpTextRightOffsetY = Size(9, scale, 8), Size(11, scale)
+    party.offsetX, party.offsetY = max(Size(376, s), Size(21, s) + 230), Size(325, s)
     for name, lane in pairs(party.auras) do
         if name == "buff" or name == "debuff" or name == "externals" then
             lane.size = Size(name == "debuff" and 26 or 21, s, 12)
@@ -71,8 +91,8 @@ local function Groups(f, s, view)
         g.width, g.height, g.spacing = Size(50, s, 45), Size(36, s, 19), Size(5, s, 3)
         g.offsetX = Size(76, s)
         g.offsetY = -min(Size(399, s), view.height - tracker - 8 * (g.height + g.spacing) - 6)
-        g.nameFontSize, g.nameOffsetY = Size(9, s, 7), -Size(3, s)
-        g.hpTextCenterOffsetY, g.hpTextCenterFontSize = floor(g.height / 2) - 1, g.nameFontSize
+        g.nameFontSize, g.nameOffsetY = Size(9, s, 7), -Size(8, s, 4)
+        g.hpTextCenterOffsetY, g.hpTextCenterFontSize = -g.nameOffsetY, g.nameFontSize
     end
 end
 
@@ -87,6 +107,8 @@ function Yulu.Frames(source, view)
     local tot = f.targettarget
     tot.offsetX, tot.offsetY = tot.offsetX - f.target.offsetX, tot.height
     local bars, g = f.bars, f.general
+    g.restedStateIndicatorSize = Size(29, s)
+    g.restedStateIndicatorOffsetX, g.restedStateIndicatorOffsetY = -Size(30, s), Size(45, s)
     bars.classPowerWidth, bars.classPowerHeight, bars.classPowerGap = Size(252, s), Size(9, s, 4), Size(3, s, 1)
     bars.classPowerOffsetX, bars.classPowerOffsetY = f.player.width - bars.classPowerWidth - 2, Size(11, s) + 2
     for _, role in ipairs({ "Player", "Target" }) do
@@ -123,7 +145,7 @@ local function Actions(a, s)
     for i = 1, 12 do
         if i <= 7 or i >= 11 then
             local prefix = "bar" .. i
-            for _, k in ipairs({ "X", "Y", "Size", "Spacing", "BackgroundPaddingX", "BackgroundPaddingY" }) do
+            for _, k in ipairs({ "X", "Y", "Size", "Spacing", "BackgroundPaddingX", "BackgroundPaddingY", "BackgroundX" }) do
                 local field = prefix .. k
                 local value = a[field]
                 if value then
@@ -166,19 +188,27 @@ function Yulu.Modules(m, view)
     if m.actionbars then Actions(m.actionbars, s) end
     Panels(m, view, s)
     if cd then
+        cd.pulseSize, cd.pulseY = Size(38, s, 32), Size(374, s) - view.height / 2
         cd.ess_size, cd.ess_spacing, cd.ess_y = Size(36, s), Size(4, s), Size(319, s) - view.height / 2
         cd.uti_size, cd.uti_spacing, cd.uti_y = Size(38, s), Size(5, s), Size(159, s) - view.height / 2
         cd.buf_size, cd.buf_spacing, cd.buf_gap, cd.buf_x = Size(40, s), Size(4, s), Size(20, s), Size(4, s)
     end
+    local reminderX = Size(1100, s)
     if aura then
         local icon, gap = Size(31, s, 16), Size(8, s)
         aura.iconWidth, aura.iconHeight, aura.spacing = icon, icon, gap
         aura.debuffIconWidth, aura.debuffIconHeight, aura.rowSpacing = icon, icon, Size(18, s)
         local mapLeft = view.width - Size(25, s) - Size(174, s, 100)
-        aura.x = Size(450, s) + 16 * icon + 15 * gap + 15 - mapLeft
+        -- Align the right edge beside the reminders even with a partial row.
+        -- The native expand button occupies 15 UI units after the last icon.
+        local fullWidth = aura.perRow * (icon + gap) - gap
+        local right = max(Size(1062, s), Size(440, s) + fullWidth)
+        local expandRight = right + 15
+        aura.x = expandRight - mapLeft
+        reminderX = max(reminderX, expandRight + 4)
         aura.y, aura.debuffOffset = -Size(9, s), 2 * (icon + aura.rowSpacing)
     end
-    if reminders then reminders.x, reminders.size, reminders.y = Size(1100, s), Size(29, s, 22), -Size(46, s) end
+    if reminders then reminders.x, reminders.size, reminders.y = reminderX, Size(29, s, 22), -Size(46, s) end
     if m.xpBar then m.xpBar.width = min(800, Size(760, s)) end
     if m.lootRolls then
         local r = m.lootRolls
@@ -207,10 +237,20 @@ function Yulu.Preview(scene, f, modules, add)
         row.count, row.columns, row.rows = count, count, 1
         row.iconWidth, row.iconHeight, row.gap = size, size, gap
     end
+    for i = 1, 5 do
+        local key = "bar" .. i
+        local bar = scene[key]
+        if bar and bar.config[key .. "Background"] then bar.panelKey = key end
+    end
     if scene.keepFrames or not f or not f.player or not f.player.texLayerEnabled then return end
+    if scene.party and f.gf_party.barTextureOverride then
+        local texture = f.gf_party.barTexture
+        scene.party.barMask = ART[texture] or texture
+    end
     for _, key in ipairs({ "player", "target", "pet", "targettarget" }) do
         local rect, c = scene[key], f[key]
         if rect and c then
+            rect.plate = c.texLayerSourceMode == "SHAREDMEDIA" and ART[c.texLayerTexture] or c.texLayerCustomTexturePath
             local x, y = rect.x + rect.width / 2, rect.y + rect.height / 2
             local w, h = c.portraitWidth, c.portraitHeight
             local portrait = add(scene, key .. "Portrait", rect.label, x + c.portraitOffsetX - w / 2,
@@ -222,7 +262,7 @@ function Yulu.Preview(scene, f, modules, add)
             end
             local label = add(scene, key .. "Values", rect.label, rect.x, rect.y + rect.height,
                 rect.width, Size(20, Scale(scene)), "bar", c)
-            label.fillColor = "19191b"
+            label.plateLabel = true
         end
     end
 end
