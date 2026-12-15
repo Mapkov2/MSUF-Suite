@@ -254,7 +254,7 @@ local function Place(button, icon, slot, container, geometry, auraAnchor)
     end
     button:SetSize(geometry.width, geometry.height)
     button:ClearAllPoints()
-    button:SetPoint(geometry.start, container, geometry.start, col * geometry.stride, -row * geometry.stepY)
+    button:SetPoint("TOPRIGHT", container, "TOPRIGHT", geometry.first + col * geometry.stride, -row * geometry.stepY)
     -- Keep the native IconInfo for private auras.
     if auraAnchor then return true end
     local artwork = saved[icon]
@@ -609,7 +609,7 @@ local function UpdateGeometry(geometry, width, height, c)
     geometry.width, geometry.height, geometry.perRow = width, height, c.perRow
     local step = width + c.spacing
     geometry.fullWidth, geometry.stepY = c.perRow * step - c.spacing, height + c.rowSpacing
-    geometry.start, geometry.stride = c.growRight and "TOPLEFT" or "TOPRIGHT", c.growRight and step or -step
+    geometry.first, geometry.stride = c.growRight and (1 - c.perRow) * step or 0, c.growRight and step or -step
     local half = .5 - c.iconZoom / 100
     local x, y = half * min(1, width / height), half * min(1, height / width)
     geometry.left, geometry.right, geometry.top, geometry.bottom = .5 - x, .5 + x, .5 - y, .5 + y

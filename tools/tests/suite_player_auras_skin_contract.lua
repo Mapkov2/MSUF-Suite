@@ -151,6 +151,7 @@ private.PlayerAuraSkins.Yield = function(on) yields[#yields + 1] = { on = on, pa
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/PlayerAuras.lua"))("MSUF_Suite_QualityOfLife", private)
 
 local catalogNS = { Client = { isForever = false }, Text = function(text) return text end }
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLife.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLifeIndicators.lua"))("MSUF_Suite", catalogNS)

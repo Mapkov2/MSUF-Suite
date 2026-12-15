@@ -199,7 +199,7 @@ assert(frame.ConsolidatedBuffs.points[1][4]==0 and frame.auraFrames[1].points[1]
  'consolidation and first buff must occupy different slots')
 captured.config.growRight=true
 captured:Refresh()
-assert(frame.ConsolidatedBuffs.points[1][1]=='TOPLEFT' and frame.auraFrames[1].points[1][4]==56,
+assert(frame.ConsolidatedBuffs.points[1][4]==-11*56 and frame.auraFrames[1].points[1][4]==-10*56,
  'left-to-right growth lost the consolidated slot')
 captured.config.growRight=false
 captured:Refresh()
