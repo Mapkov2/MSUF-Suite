@@ -42,6 +42,16 @@ local failure = world:FirstFailure()
 assert(failure == nil, "MSUF did not boot: " .. tostring(failure and failure.file) .. " " .. tostring(failure and failure.message))
 assert(world.core.FinalizeLocale() == locale, "requested locale was not selected")
 local env = world.env
+-- Forever's CharacterFrame and PaperDollFrame query both functions.
+-- The shared client fixture supplies only the active talent group there.
+if flavor == "Forever" then
+    local specs = env.C_SpecializationInfo
+    specs.GetSpecialization = function() return 1 end
+    specs.GetSpecializationInfo = function(index)
+        assert(index == 1)
+        return 1482, "Fixture specialization"
+    end
+end
 -- Native slider methods used by the menu's independent sample controls.
 local sliderMethods = getmetatable(env.UIParent).__index
 sliderMethods.EnableKeyboard = sliderMethods.EnableKeyboard or function(self, enabled) self.keyboardEnabled = enabled end
@@ -358,6 +368,12 @@ local function AliasTarget(case, query, record)
     return setting == prefix .. "enabled" or (service ~= nil and setting == prefix .. service)
 end
 local function CheckFeatureAliases(stage)
+    if locale == "deDE" then
+        local rank = Rank("sammelobjekte", function(row)
+            return row.key == "suite_hud" and row.label == P.Tr("Collectibles")
+        end)
+        Check(rank and rank <= PALETTE, flavor .. " " .. stage .. ": Glimmer hid the Collectibles HUD section")
+    end
     for _, case in ipairs(featureAliases) do
         for _, query in ipairs(case[2]) do
             local rank, results = Rank(query, function(rec) return AliasTarget(case, query, rec) end)

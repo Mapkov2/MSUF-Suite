@@ -13,7 +13,7 @@ local function PrepareModuleActions()
         damageMeter = { { "reset_data", "Clear combat data", { "Reset combat data" } },
             { "add_window", "Add window", { "New window" } }, { "remove_window", "Remove window", { "Close window" } } },
         minimap = { { "rescan", "Collect addon buttons again" },
-            { "button_positions", "Arrange individual addon buttons" }, { "reload", "Reload UI" } },
+            { "button_positions", "Arrange individual addon buttons" } },
         cooldownManager = { { "blizzard", "Open Blizzard's Cooldown Settings" } },
         objectives = { { "colors", "Tracker colors" } },
         announcements = { { "colors", "Announcement colors" } },
@@ -216,8 +216,10 @@ local function AddDynamicEditorActions(Add)
     end
     Add("actionbars", "action.keybindMode", "Keybind Mode", "suite_actionbars_actionbars_module", nil, nil, nil,
         { words = keybindWords })
-    local state = P.S.states.actionbars
-    if state and state.reloadRequired ~= nil then
+    if P.ReloadRequired("minimap") then
+        Add("minimap", "reload", "Reload UI", "suite_minimap_minimap_shown")
+    end
+    if P.ReloadRequired("actionbars") then
         Add("actionbars", "view.more", "Reload UI", "suite_actionbars_actionbars_module", "ephemeral")
     end
     local listWords = {}
@@ -269,6 +271,7 @@ local function ActionTargets(page)
         Same("chat", "history_history", "clearHistory searchHistory")
         Add("keywordAlerts", "action.open", "keywordAlerts_keywords", "open")
     elseif page == "suite_minimap" then
+        Add("minimap", "reload", "minimap_shown")
         Add("minimap", "action.reload", "minimap_shown", "reload")
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
@@ -291,6 +294,15 @@ local function ActionTargets(page)
     return targets
 end
 
+-- Visited headers retain hidden buttons. Saved results can still carry the
+-- original action.reload identity, before the move to the header.
+function P.IsMinimapReload(control)
+    if not control then return false end
+    local routes = actionTargets.suite_minimap or ActionTargets("suite_minimap")
+    local route = routes[control]
+    return route and route.key == "reload"
+end
+
 local function ResolveMovedAction(page, target)
     if type(target) ~= "table" or type(page) ~= "string" then return end
     if page == "suite_cooldownManager" and target.sectionId == page .. "_nativeCooldownVisibility_module"
@@ -302,6 +314,7 @@ local function ResolveMovedAction(page, target)
     local targets = actionTargets[page] or ActionTargets(page)
     local route = targets[target.controlId]
     if not route then return end
+    if route.key == "reload" and not P.ReloadRequired(route.owner) then return false end
     if not P.LoadEditors() then return end
     if route.color then
         local mod = P.EditorRegistry.Modules()[route.owner]

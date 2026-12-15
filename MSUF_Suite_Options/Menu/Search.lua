@@ -455,7 +455,8 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 label = feature.id == "glimmer" and (Tr("Sparkles") .. " - " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
                 qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
-                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", Tr("Sparkles") } or nil,
+                -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
+                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "sammelobjekte", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,
                 settingKey = "msufsuite." .. feature.id .. "." .. feature.switch,
                 sectionId = sectionId,
@@ -534,7 +535,7 @@ function P.SearchRows(checkpoint, appendEditorRows)
     for _, row in ipairs(P.SkinSearchRows(checkpoint)) do rows[#rows + 1] = row end
     P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     P.PlayerAurasPage.AppendSearchRows(rows, RuleRow, checkpoint)
-    if P.AppendSpellSearchRows then P.AppendSpellSearchRows(rows, pagesByKey, checkpoint) end
+    P.AppendSpellSearchRows(rows, pagesByKey, checkpoint)
     local write = 0
     for read, row in ipairs(rows) do
         if checkpoint then checkpoint() end
@@ -584,7 +585,9 @@ local function SearchContextChanged()
     end
     local skin = not SkinAvailable() and -1 or P.SkinningEnabled() == true and 1 or 0
     if lastSkin ~= skin then changed = true end
-    if P.SpellSearchContextChanged and P.SpellSearchContextChanged() then changed = true end
+    current.minimapReload = P.ReloadRequired("minimap")
+    if previous and previous.minimapReload ~= current.minimapReload then changed = true end
+    if P.SpellSearchContextChanged() then changed = true end
     if previous then wipe(previous) end
     lastContext, spareContext, lastCount, lastSkin = current, previous, count, skin
     return changed, appendEditorRows
@@ -669,6 +672,10 @@ function P.SearchRowAvailable(pageKey, settingKey, record)
     end
     if not ModuleAvailable(id) then return false end
     if key == "enabled" or row.suiteModuleSwitch then return true end
+    if id == "minimap" and not settingKey then
+        local control = row.controlId or record.controlId or (record.exactTarget and record.exactTarget.controlId)
+        if P.IsMinimapReload(control) then return P.ReloadRequired(id) end
+    end
     local featureSwitch = row.suiteFeatureSwitch
     if pageKey == "suite_qualityOfLife" then
         for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do

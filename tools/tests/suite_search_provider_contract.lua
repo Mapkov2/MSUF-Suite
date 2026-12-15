@@ -78,6 +78,9 @@ local failure = world:FirstFailure()
 Check(failure == nil, "MSUF did not boot: " .. tostring(failure and failure.file) .. " "
     .. tostring(failure and failure.message))
 local env = world.env
+-- The shared Forever fixture supplies only GetActiveSpecGroup. Its
+-- client also exposes GetSpecialization (no current spec in this scenario).
+env.C_SpecializationInfo.GetSpecialization = env.C_SpecializationInfo.GetSpecialization or function() return 0 end
 -- Native visibility includes hidden ancestors. The shared fixture only
 -- checks the widget itself, hiding warm search regressions across categories.
 world.widgets.Methods.IsVisible = function(frame)
@@ -1042,6 +1045,7 @@ do
     world.widgets.Methods.EnableKeyboard = function(self, enabled) self._keyboardEnabled = enabled end
     world.widgets.Methods.SetPropagateKeyboardInput = function(self, propagate) self._propagateKeyboard = propagate end
     local createFrame = env.CreateFrame
+    local focusedEdit, highlightedEdit
     env.CreateFrame = function(kind, ...)
         local frame = createFrame(kind, ...)
         local createFontString = frame.CreateFontString
@@ -1072,7 +1076,11 @@ do
             frame.SetAutoFocus = frame.SetAutoFocus or function() end
             frame.SetNumeric = frame.SetNumeric or function() end
             frame.SetMaxLetters = frame.SetMaxLetters or function(self, value) self._maxLetters=value end
-            frame.HasFocus = frame.HasFocus or function() return false end
+            -- Mail position search selects and highlights the host's numeric axis input.
+            frame.SetFocus = function(self) focusedEdit = self end
+            frame.HasFocus = function(self) return focusedEdit == self end
+            frame.ClearFocus = function(self) if focusedEdit == self then focusedEdit = nil end end
+            frame.HighlightText = function(self) highlightedEdit = self end
         end
         return frame
     end
@@ -1111,9 +1119,6 @@ do
         P.BuildNameplatesPreview = function(ctx, builder, sections)
             return P.NameplatesEditor.Create(ctx, builder, sections)
         end
-        -- The shared Forever fixture supplies only GetActiveSpecGroup. Its
-        -- client also exposes GetSpecialization (no current spec in this scenario).
-        env.C_SpecializationInfo.GetSpecialization = env.C_SpecializationInfo.GetSpecialization or function() return 0 end
         for _, query in ipairs({ "DoTs by specialization", "Add a DoT from MSUF", "Custom aura ID", "Preview DoT state" }) do
             local match
             for _, result in ipairs(Search(query)) do
@@ -1164,11 +1169,14 @@ do
         OpenMail("Mail indicator")
 
         for _, offset in ipairs({ "Mail horizontal position", "Mail vertical position" }) do
+            focusedEdit, highlightedEdit = nil, nil
             local row = Check(api.SearchPages(offset)[1], "missing Minimap position result")
             local selected, anchored, exact =
                 api.OpenSearchTarget(row.key, offset, row.label, row.anchor, row.route, row.exactTarget)
             world.widgets:RunTimers(80)
             Check(row.key == page and selected and anchored and exact, offset .. " did not open its preview editor")
+            Check(focusedEdit and focusedEdit == highlightedEdit and focusedEdit:IsVisible(),
+                offset .. " did not select the visible numeric input")
         end
     end
 

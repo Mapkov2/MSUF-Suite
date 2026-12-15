@@ -763,6 +763,12 @@ function P.FinishBody(b, body, bottomY, pad)
     if b.FinishSection then b:FinishSection(body, pad or 12) end
 end
 
+-- A disabled module can still need a reload to release a Blizzard surface.
+function P.ReloadRequired(id)
+    local state = S.states[id]
+    return state ~= nil and state.reloadRequired ~= nil
+end
+
 -- Module status line: availability, controller status and page feedback.
 -- Statuses arrive as English text and are translated here, once.
 function P.StatusText(id)
