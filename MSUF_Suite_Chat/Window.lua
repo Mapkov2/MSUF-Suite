@@ -170,6 +170,17 @@ local function ReleaseTabRegions(visual)
     end
 end
 
+-- Only currently held regions resume ignoring the native tab fade. A window
+-- released or faded while covered has already given those regions back.
+NS.afkCoverListeners = NS.afkCoverListeners or {}
+function NS.afkCoverListeners.chat(covered)
+    for _, visual in pairs(M.visuals) do
+        if visual.heldTab then
+            for region in pairs(visual.heldTab) do region:SetIgnoreParentAlpha(not covered) end
+        end
+    end
+end
+
 local function HoldTabRegions(visual, tab)
     local held = visual.heldTab or {}
     visual.heldTab = held
@@ -180,7 +191,7 @@ local function HoldTabRegions(visual, tab)
                 local ignore = region:IsIgnoringParentAlpha()
                 if S.Public(ignore) then held[region] = ignore == true end
             end
-            if held[region] ~= nil then region:SetIgnoreParentAlpha(true) end
+            if held[region] ~= nil then region:SetIgnoreParentAlpha(not NS.afkCoverVisible) end
         end
     end
 end
@@ -362,7 +373,13 @@ local function ApplyPanel(self, visual, frame, top)
     -- into the dock row can cover native dynamic tabs in Retail.
     visual.panel:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, header == 0 and c.tabPanel and 0 or top)
     visual.panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", c.padding, -c.padding)
-    Tint(visual.panel, c.panelColor, c.panelAlpha)
+    local round = c.panelRound and not c.panelGradient and c.borderSize == 0 and (not c.panelTexture or c.panelTexture == "")
+    if round or visual.roundedPanel then
+        local r, g, b = RGB(c.panelColor)
+        visual.roundedPanel = NS.Skin.PaintPanelFill(visual.panel, round, visual.roundedPanel, r, g, b, c.panelAlpha / 100)
+    else
+        Tint(visual.panel, c.panelColor, c.panelAlpha)
+    end
     if c.panelTexture and c.panelTexture ~= "" then
         visual.panel:SetTexture(S.ResolveTexture(c.panelTexture) or c.panelTexture)
         local r, g, b = RGB(c.panelColor)

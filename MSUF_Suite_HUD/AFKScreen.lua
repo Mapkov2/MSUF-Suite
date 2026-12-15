@@ -172,6 +172,7 @@ local function CreateTexts(self, panel)
     self.name, self.class, self.zone = name, class, zone
 end
 
+local Attention
 local function Create(self)
     if self.host then return end
     -- Keep the AFK scene outside UIParent so the regular UI can fade away.
@@ -179,7 +180,13 @@ local function Create(self)
     host:SetAllPoints(UIParent)
     host:SetFrameStrata("TOOLTIP")
     host:SetFrameLevel(1000)
-    host:EnableMouse(false)
+    -- The faded UI is still interactive. Consume the returning click here,
+    -- before a control behind the cover can change a setting.
+    local function Dismiss(_, button)
+        if Public(button) and button == "LeftButton" then Attention(self) end
+    end
+    host:EnableMouse(true)
+    host:SetScript("OnMouseUp", Dismiss)
     local shade = Fill(host, "BACKGROUND", .009, .014, .023, .68)
     shade:SetAllPoints(host)
 
@@ -190,7 +197,15 @@ local function Create(self)
     CreateBackdrops(panel)
     CreateStage(self, panel)
     CreateTexts(self, panel)
-    self.host, self.panel = host, panel
+    local close = S.CreateFrame("Button", nil, panel)
+    close:SetSize(168, 36)
+    close:SetPoint("BOTTOM", panel, "BOTTOM", 0, 64)
+    Fill(close, "BACKGROUND", .09, .09, .10, .96):SetAllPoints()
+    local caption = Label(close, 16, GOLD, S.BlizzardText("CLOSE", "Close"))
+    caption:SetPoint("CENTER")
+    close:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
+    close:SetScript("OnClick", Dismiss)
+    self.host, self.panel, self.closeButton = host, panel, close
     host:Hide()
 end
 
@@ -294,24 +309,31 @@ local function StopCamera(self)
     self.cameraSpinning = false
 end
 
+-- Chat tabs and skinned micro buttons normally ignore inherited alpha. Their
+-- owners may load before or during a fade and only touch their own artwork.
+local function SetCover(visible)
+    NS.afkCoverVisible = visible
+    local listeners = NS.afkCoverListeners
+    if not listeners then return end
+    for _, notify in pairs(listeners) do NS.Dispatch(notify, visible) end
+end
+
 local function FadeUI(self)
     if self.uiAlpha ~= nil then return end
     local alpha = UIParent:GetAlpha()
     if not Public(alpha) then return end
     UIParent:SetAlpha(0)
     self.uiAlpha = alpha
+    SetCover(true)
 end
 
 local function RestoreUI(self)
     if self.uiAlpha == nil then return end
     local current = UIParent:GetAlpha()
-    if Public(current) and current ~= 0 then
-        -- Another addon changed the UI while AFK; keep its newer value.
-        self.uiAlpha = nil
-        return
-    end
-    UIParent:SetAlpha(self.uiAlpha)
+    -- Keep any newer alpha another addon set while the player was AFK.
+    if not Public(current) or current == 0 then UIParent:SetAlpha(self.uiAlpha) end
     self.uiAlpha = nil
+    SetCover(false)
 end
 
 local function HideMinimap(self)
@@ -333,10 +355,30 @@ local function RestoreMinimap(self)
     self.minimapWasShown = nil
 end
 
+-- A different frame can capture the release even while Close has pointer
+-- focus. Keep the cover through that release so it cannot click the editor.
+-- A normal OnClick or OnMouseUp dismisses immediately and cancels this job.
+local function CoverMouse(self, event, button)
+    if not Public(button) then self.coverDown = nil return end
+    if button ~= "LeftButton" then return end
+    local host, close = self.host:IsMouseMotionFocus(), self.closeButton:IsMouseMotionFocus()
+    local over = (Public(host) and host == true) or (Public(close) and close == true)
+    if event == "GLOBAL_MOUSE_DOWN" then
+        self.coverDown = over
+    else
+        if over and self.coverDown then self.context:After(0, Attention) end
+        self.coverDown = nil
+    end
+end
+
 local function Hide(self)
     self.recheckJob:Cancel()
     StopCamera(self)
-    if self.host then
+    if self.host and self.host:IsShown() then
+        self.context:RemoveEvent("GLOBAL_MOUSE_DOWN")
+        self.context:RemoveEvent("GLOBAL_MOUSE_UP")
+        self.context:Cancel(Attention)
+        self.coverDown = nil
         self.model:Hide()
         self.host:Hide()
     end
@@ -386,6 +428,8 @@ local function Show(self)
     RefreshEquipment(self)
     self.panel:SetScale(PanelScale(self))
     self.host:Show()
+    self.context:Event("GLOBAL_MOUSE_DOWN", CoverMouse, IN_COMBAT)
+    self.context:Event("GLOBAL_MOUSE_UP", CoverMouse, IN_COMBAT)
     self.model:Show()
     FadeUI(self)
     HideMinimap(self)
@@ -421,8 +465,15 @@ Update = function(self, deferred)
         return
     end
     if value then
-        -- Closed for a queue popup or a ready check: shut until the AFK ends.
         if self.dismissed then return end
+        -- Fading UIParent hides the open editor but leaves its keyboard and
+        -- mouse handlers active. Skip this absence even if the menu closes.
+        local menu = NS.HostBridge.LoadedMenu()
+        if menu and menu.frame and menu.frame:IsVisible() then
+            self.dismissed = true
+            Hide(self)
+            return
+        end
         if not self.host or not self.host:IsShown() then Show(self) end
         StartCamera(self)
     else
@@ -433,7 +484,7 @@ end
 
 -- A dungeon queue popup or a ready check needs the player's UI, which the
 -- AFK screen fades out: the screen closes for the rest of this AFK period.
-local function Attention(self)
+Attention = function(self)
     if not (self.host and self.host:IsShown()) and not self.recheckJob.pending then return end
     self.dismissed = true
     Hide(self)
@@ -446,9 +497,13 @@ OnEvent = function(self, event, unit)
     end
     if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_ENTERING_WORLD" then
         self.inCombat = false
-        StopCamera(self)
-        RestoreMinimap(self)
-        RestoreUI(self)
+        -- On /reload Enable can already have shown the screen. Only a
+        -- dismissal releases that fade, even if a flag read is deferred.
+        if not (self.host and self.host:IsShown()) then
+            StopCamera(self)
+            RestoreMinimap(self)
+            RestoreUI(self)
+        end
         if CombatActive() then
             EnterCombat(self)
             return

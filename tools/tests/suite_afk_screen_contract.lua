@@ -14,7 +14,7 @@ function actor:UseUnitSheatheCategory(value) assert(value == true) end
 function actor:SetOnModelLoadedCallback(callback)
     self.onModelLoaded = callback
 end
-local deferred
+local deferred, nextFrame
 local installed
 local formMode
 local formActor = { fileID = 0 }
@@ -50,6 +50,9 @@ local function Frame(kind)
     function frame:SetScale(value) self.scale = value end
     function frame:SetPoint(...) self.point = { ... } end
     function frame:SetSize(width, height) self.width, self.height = width, height end
+    function frame:EnableMouse(value) self.mouse = value end
+    function frame:IsMouseMotionFocus() return rawget(self, "motionFocus") end
+    function frame:SetScript(name, callback) self[name] = callback end
     return setmetatable(frame, { __index = function() return function() end end })
 end
 
@@ -112,7 +115,13 @@ UnitIsAFK = function(unit)
     checks = checks + 1
     return afk
 end
+GetTime = function() return 1 end
 C_Timer = { After = function(delay, callback)
+    if delay == 0 then
+        assert(not nextFrame)
+        nextFrame = callback
+        return
+    end
     assert(delay == .1 and deferred == nil)
     deferred = callback
 end }
@@ -151,8 +160,9 @@ end
 function suite.Number(value)
     return suite.Public(value) and type(value) == "number" and value == value
 end
-local NS = { MSUFMedia = { font = SUITE_FONT }, Client = { isForever = false },
+local NS = { MSUFMedia = { font = SUITE_FONT }, Client = { isForever = false }, HostBridge = {},
     Dispatch = function(callback, ...) return callback(...) end }
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", NS)
 function NS.IsCombatLocked() return InCombatLockdown() == true end
 -- The slot list and count the screen shares with its menu preview come from
 -- the real catalog file (HUD.lua); its count follows NS.Client.
@@ -180,6 +190,7 @@ assert(events.PLAYER_FLAGS_CHANGED and events.UNIT_FLAGS and events.PLAYER_START
     and events.PLAYER_ENTERING_WORLD and events.PLAYER_LEAVING_WORLD
     and events.PLAYER_REGEN_DISABLED and events.PLAYER_REGEN_ENABLED)
 assert(not module.host and checks == 1, "inactive players should allocate no screen")
+assert(not events.GLOBAL_MOUSE_DOWN and not events.GLOBAL_MOUSE_UP)
 assert(eventUnits.UNIT_FLAGS == "player" and eventUnits.PLAYER_FLAGS_CHANGED == nil,
     "UNIT_FLAGS must be registered for the player only")
 
@@ -332,6 +343,7 @@ assert(not combatModule.host:IsShown() and not combatModule.model:IsShown()
 assert(not combatEvents.PLAYER_FLAGS_CHANGED and not combatEvents.UNIT_FLAGS
     and not combatEvents.PLAYER_STARTED_MOVING,
     "combat should unregister frequent AFK status events")
+assert(not combatEvents.GLOBAL_MOUSE_DOWN and not combatEvents.GLOBAL_MOUSE_UP)
 beforeChecks = checks
 local pending = deferred
 deferred = nil
@@ -497,6 +509,19 @@ exitModule.context = TimerContext("afkScreen", exitModule, {
 afk = true
 exitModule:Enable()
 assert(exitModule.host:IsShown(), "AFK exit scenario should start with a visible screen")
+-- A /reload can enable the HUD while already AFK, before PLAYER_ENTERING_WORLD.
+-- A later load of Chat or Skin must inherit the cover until an actual dismissal.
+local visibleScene = sceneSetups
+exitEvents.PLAYER_ENTERING_WORLD(exitModule, "PLAYER_ENTERING_WORLD")
+assert(UIParent.alpha == 0 and not Minimap:IsShown() and sceneSetups == visibleScene,
+    "entering world restored the UI under an already visible AFK screen")
+assert(NS.afkCoverVisible == true, "late-loading artwork does not see the active cover")
+local notices = {}
+NS.afkCoverListeners = NS.afkCoverListeners or {}
+NS.afkCoverListeners.fixture = function(covered)
+    assert(NS.afkCoverVisible == covered)
+    notices[#notices + 1] = covered
+end
 afk = secret
 exitEvents.UNIT_FLAGS(exitModule, "UNIT_FLAGS", "player")
 assert(deferred and exitModule.host:IsShown(), "a secret AFK read should get one grace recheck")
@@ -506,6 +531,7 @@ unknownRecheck()
 assert(not exitModule.host:IsShown() and UIParent.alpha == .85 and Minimap:IsShown()
     and not exitModule.cameraSpinning,
     "an unreadable AFK state after the grace check must restore the UI")
+assert(#notices == 1 and notices[1] == false, "late-loaded artwork was not released")
 
 afk = true
 exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
@@ -554,6 +580,107 @@ end
 afk = true
 exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
 assert(exitModule.host:IsShown(), "a new AFK period did not show the screen again")
+assert(exitModule.host.mouse == true, "clicks reach the invisible menu behind the AFK screen")
+assert(exitModule.closeButton and exitModule.closeButton.kind == "Button")
+-- One player click while the editor is behind the cover. The native button
+-- highlights, but another mouse capture took its local release.
+local function Mouse(event, button)
+    local route = exitEvents[event]
+    if route then route(exitModule, event, button) end
+end
+local function NextFrame()
+    local run = nextFrame
+    nextFrame = nil
+    if run then run() end
+end
+local function AnotherAbsence()
+    afk = false
+    exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+    afk = true
+    exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+end
+for _, surface in ipairs({ exitModule.host, exitModule.closeButton }) do
+    surface.motionFocus = true
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    Mouse("GLOBAL_MOUSE_DOWN", "RightButton")
+    Mouse("GLOBAL_MOUSE_UP", "RightButton")
+    Mouse("GLOBAL_MOUSE_DOWN", secret)
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    surface.motionFocus = secret
+    Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+    surface.motionFocus = true
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+    surface.motionFocus = false
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    surface.motionFocus = true
+    assert(not nextFrame and exitModule.host:IsShown(), "a partial or unrelated press released the cover")
+    Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+    AnotherAbsence()
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    assert(not nextFrame and exitModule.host:IsShown(), "a press crossed two AFK periods")
+    local stops = cameraStops
+    Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    assert(exitModule.host:IsShown() and UIParent.alpha == 0, "the release can reach the faded editor")
+    NextFrame()
+    assert(not exitModule.host:IsShown() and cameraStops == stops + 1 and UIParent.alpha == .85 and Minimap:IsShown(),
+        "lost local mouse release left AFK cover and camera active")
+    assert(not exitEvents.GLOBAL_MOUSE_DOWN and not exitEvents.GLOBAL_MOUSE_UP, "mouse events remained after AFK")
+    exitEvents.UNIT_FLAGS(exitModule, "UNIT_FLAGS", "player")
+    assert(not exitModule.host:IsShown(), "the lost-release fallback did not suppress this AFK period")
+    surface.motionFocus = false
+    AnotherAbsence()
+end
+for _, surface in ipairs({ exitModule.host, exitModule.closeButton }) do
+    local dismiss = assert(rawget(surface, surface == exitModule.host and "OnMouseUp" or "OnClick"),
+        "missing AFK dismiss action")
+    local last = #notices
+    assert(notices[last] == true and NS.afkCoverVisible)
+    exitEvents.PLAYER_ENTERING_WORLD(exitModule, "PLAYER_ENTERING_WORLD")
+    assert(#notices == last and UIParent.alpha == 0, "world entry blinked the underlying artwork")
+    surface.motionFocus = true
+    Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+    Mouse("GLOBAL_MOUSE_UP", "LeftButton")
+    dismiss(surface, "LeftButton")
+    surface.motionFocus = false
+    assert(#notices == last + 1 and notices[last + 1] == false and not NS.afkCoverVisible,
+        "dismissing the cover did not immediately release the artwork")
+    assert(afk and not exitModule.host:IsShown() and UIParent.alpha == .85 and Minimap:IsShown(),
+        "dismissing the cover must restore the UI without changing AFK")
+    exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+    assert(not exitModule.host:IsShown(), "a flag change reopened the dismissed screen")
+    afk = false
+    exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+    afk = true
+    exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+    NextFrame()
+    assert(exitModule.host:IsShown(), "the next AFK period did not restore the screen")
+end
+afk = false
+exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+-- Options may load after the HUD. A faded menu still owns keyboard input,
+-- so leave the visible editor usable for the whole absence.
+local window = Frame("Frame")
+window.IsVisible = window.IsShown
+MSUF2 = { frame = window }
+local priorStarts = cameraStarts
+afk = true
+exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
+assert(not exitModule.host:IsShown() and UIParent.alpha == .85 and Minimap:IsShown()
+    and not NS.afkCoverVisible and cameraStarts == priorStarts, "AFK covered the open MSUF menu")
+assert(not exitEvents.GLOBAL_MOUSE_DOWN and not exitEvents.GLOBAL_MOUSE_UP, "AFK intercepted clicks in the menu")
+window:Hide()
+exitEvents.UNIT_FLAGS(exitModule, "UNIT_FLAGS", "player")
+exitModule:Refresh()
+assert(not exitModule.host:IsShown(), "closing the menu brought the AFK screen back over the player")
+AnotherAbsence()
+assert(exitModule.host:IsShown() and cameraStarts == priorStarts + 1, "a hidden menu blocked the next AFK period")
+window:Show()
+exitModule:Refresh()
+assert(not exitModule.host:IsShown() and UIParent.alpha == .85 and Minimap:IsShown()
+    and not exitModule.cameraSpinning, "the menu opened underneath an active cover")
+MSUF2 = nil
 afk = false
 exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
 exitModule:Disable()

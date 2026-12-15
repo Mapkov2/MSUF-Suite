@@ -281,9 +281,23 @@ local function ApplyIconSource(texture, buttonName, iconStyle)
     texture:SetTexCoord(cell / ICON_SLOTS, (cell + 1) / ICON_SLOTS, 0, 1)
 end
 
--- Our overlay keeps its own alpha while the native button fades.
+-- Only our four textures follow the AFK fade. Never toggle the protected
+-- button, its parent or its visibility driver. New buttons read the same state.
+local core = NS.SuiteCore()
+if not NS.migrationOnly then
+    core.afkCoverListeners = core.afkCoverListeners or {}
+    function core.afkCoverListeners.microBar(covered)
+        for _, state in pairs(states) do
+            Safety.Invoke(state.plate, "SetIgnoreParentAlpha", not covered)
+            Safety.Invoke(state.fill, "SetIgnoreParentAlpha", not covered)
+            Safety.Invoke(state.edge, "SetIgnoreParentAlpha", not covered)
+            Safety.Invoke(state.icon, "SetIgnoreParentAlpha", not covered)
+        end
+    end
+end
+
 local function PrepareOverlayRegion(region)
-    Safety.Invoke(region, "SetIgnoreParentAlpha", true)
+    Safety.Invoke(region, "SetIgnoreParentAlpha", not core.afkCoverVisible)
     Safety.Invoke(region, "SetIgnoreParentScale", false)
     region:Hide()
     return region

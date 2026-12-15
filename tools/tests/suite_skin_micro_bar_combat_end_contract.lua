@@ -904,6 +904,7 @@ Check(not Owned.active and menu.parent == container, "disable did not hand the m
 local overlayWrites = 0
 local function Quiet()
     local region = Widget()
+    function region:SetIgnoreParentAlpha(ignore) self.ignore = ignore end
     for _, method in ipairs({ "ClearAllPoints", "SetPoint", "SetSize", "SetVertexColor", "SetGradient",
         "SetDesaturated", "SetShown", "SetTexture", "ClearTextureSlice", "SetTextureSliceMargins",
         "SetTextureSliceMode" }) do
@@ -914,7 +915,9 @@ local function Quiet()
     return region
 end
 local iconColors, shapes = 0, 0
+local appearanceCore = { afkCoverVisible = true }
 local VNS = {
+    SuiteCore = function() return appearanceCore end,
     path = "Interface\\AddOns\\MSUF_Suite_Skin\\",
     IsCombatLocked = function() return false end,
     Clamp = NS.Clamp,
@@ -987,6 +990,20 @@ local function Repainted() return overlayWrites > 0 and iconColors == 1 and shap
 local function Kept() return overlayWrites == 0 and iconColors == 0 and shapes == 0 end
 
 Check(Paint("normal") and Repainted(), "the first overlay paint did not paint")
+-- A skin can load after the HUD already faded UIParent on /reload.
+local function CheckOverlayAlpha(covered)
+    local state = Visual.GetState(button)
+    for _, key in ipairs({ "icon", "plate", "fill", "edge" }) do
+        Check(state[key].ignore == not covered, "micro button " .. key .. " leaked across AFK")
+    end
+end
+CheckOverlayAlpha(true)
+for _, covered in ipairs({ false, true, false }) do
+    appearanceCore.afkCoverVisible = covered
+    for _, notify in pairs(appearanceCore.afkCoverListeners or {}) do notify(covered) end
+    CheckOverlayAlpha(covered)
+    Check(Visual.GetState(button).icon.shown, "AFK changed micro button visibility")
+end
 Check(Paint("normal", true) and Kept(), "a state hook with unchanged inputs repainted the overlay")
 Check(perfReads > 0, "a kept overlay paint stopped re-checking the borrowed performance bar")
 -- SetHighlightAtlas may hand the button a new highlight texture: its mask follows.
