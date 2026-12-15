@@ -211,8 +211,7 @@ function S.GamepadUI()
 end
 
 ------------------------------------------------------------------ pad list
--- The Suite's context menus and questions under the Gamepad UI (S.ContextMenu,
--- S.Confirm, S.AskText): the same entries, labels and callbacks in a
+-- The Gamepad UI uses the same entries, labels and callbacks in a
 -- Suite-owned list, which the pad reaches through Classic MSUF's navigation
 -- like every Suite window there (NS.Client.AttachControllerWindow; A picks,
 -- B closes and declines a question), the cursor or the mouse. A host without
@@ -336,6 +335,7 @@ local function HideRowTooltip(row)
 end
 
 local function ShowRowTooltip(row)
+    if row.panel.keyRow and row.panel.keyRow ~= row then Private.ContextMenuKeys.Clear(row.panel) end
     local entry = row.entry
     local element = entry and entry.element
     if element and element.onEnter then
@@ -469,6 +469,7 @@ end
 local menuPanel, styledMenuPanel
 
 local function ShowMenuBranch(panel, branch)
+    if panel.keyRow then Private.ContextMenuKeys.Clear(panel) end
     if panel.tooltipRow and panel.branch ~= branch then HideRowTooltip(panel.tooltipRow) end
     local entries = {}
     if branch.parent then entries[1] = { back = true, label = "<  " .. S.BlizzardText("BACK", "Back") } end
@@ -484,7 +485,10 @@ local function BuildPadMenu(panel)
     S.Dispatch(panel.generator, panel.owner, root, unpack(args, 1, args.n))
     panel.text:SetText("")
     panel.text:Hide()
-    if panel.palette then return ShowMenuBranch(panel, root) end
+    if panel.palette then
+        local branch = Private.ContextMenuKeys.RestoreBranch(panel.branch, root, ElementEnabled)
+        return ShowMenuBranch(panel, branch or root)
+    end
     local entries = {}
     Flatten(entries, root, 0)
     FillPad(panel, entries, -PAD_INSET)
@@ -506,6 +510,7 @@ local function MenuClickAway(panel, event)
 end
 
 local function ClearMenu(panel)
+    if panel.keyRow then Private.ContextMenuKeys.Clear(panel) end
     panel:UnregisterAllEvents()
     if panel.hoveredRow then HideRowTooltip(panel.hoveredRow) end
     if panel.tooltipRow then HideRowTooltip(panel.tooltipRow) end
@@ -530,8 +535,7 @@ local function PrepareMenu(panel, owner, generator, ...)
     return false
 end
 
--- A Blizzard context menu (MenuUtil.CreateContextMenu, the generator gets
--- owner, the root description and the extra arguments), or the Suite's list
+-- A Blizzard context menu (MenuUtil.CreateContextMenu) or the Suite's list
 -- under the Gamepad UI, opened below owner. A menu that names no frame of its
 -- own (nil or UIParent, whose bottom left is the screen's corner) opens in
 -- the screen's centre, where the pad's list is found without a cursor.
@@ -607,6 +611,7 @@ function S.StyledContextMenu(owner, palette, generator, ...)
     end
     -- A menu page fades this shared list in; a fade cut short by a click away must not leave it clear for the next opener.
     panel:SetAlpha(1)
+    Private.ContextMenuKeys.Bind(panel, pad)
     panel:Show()
     panel:RegisterEvent("GLOBAL_MOUSE_DOWN")
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -621,11 +626,8 @@ local function PickMenuRow(panel, element)
     local ok, answer = S.Dispatch(Finish, element.callback, element.data, PICK_INPUT, nil)
     if ok and answer ~= nil then response = answer end
     if not panel:IsShown() then return end
-    if KeepsMenu(response) and panel.generator then
-        BuildPadMenu(panel)
-    else
-        panel:Hide()
-    end
+    if KeepsMenu(response) and panel.generator and BuildPadMenu(panel) > 0 then return end
+    panel:Hide()
 end
 
 ------------------------------------------------------------------ pad questions
@@ -643,6 +645,10 @@ end
 -- unanswered, as StaticPopup_Hide does.
 local QUESTION_NAME = "MSUFSuitePadQuestion"
 local questionPanel
+function S.IsMenuDialogOpen()
+    return (styledMenuPanel and styledMenuPanel:IsShown()) or (menuPanel and menuPanel:IsShown())
+        or (questionPanel and questionPanel:IsShown()) or false
+end
 
 -- Ends the question on panel: hides it, runs the caller's onHide and clears
 -- the box; declined runs its cancelCallback. Everything runs here, not in

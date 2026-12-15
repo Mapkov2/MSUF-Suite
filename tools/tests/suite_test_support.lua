@@ -2,6 +2,21 @@
 -- order, so the tests follow load-order changes without their own file lists.
 local Support = {}
 
+-- Blizzard and the Suite dialog runtime both return a hoverable radio
+-- descriptor. Keep each picker separate so stale choices can be replayed.
+function Support.ReadOverlapMenu(owner, build)
+    local choices = {}
+    local function Radio(_, label, _, choose)
+        local entry = { label = label, choose = choose }
+        function entry:SetOnEnter(callback) self.enter = callback end
+        function entry:SetOnLeave(callback) self.leave = callback end
+        choices[#choices + 1] = entry
+        return entry
+    end
+    build(owner, { CreateTitle = function() end, CreateRadio = Radio })
+    return choices
+end
+
 -- The game supplies a separate namespace for the native editor-content addon.
 function Support.InstallEditorLoader(api, loadAddon)
     local native = api.LoadAddOn
@@ -729,6 +744,7 @@ end
 function Support.CatalogDefaults(root, id, file, client)
     local ns = { Client = client or { isForever = false }, Text = function(text) return text end,
         Public = function(value) return not (issecretvalue and issecretvalue(value)) end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", ns)
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", ns)
     file = file or (id:sub(1, 1):upper() .. id:sub(2))
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/" .. file .. ".lua"))("MSUF_Suite", ns)

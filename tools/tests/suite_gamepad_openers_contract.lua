@@ -494,12 +494,131 @@ Case("menus", function()
         "a host without pad navigation lost Blizzard's context menu")
 end)
 
+local function CheckMenuKeys(client, palette)
+    local W = World(client, false)
+    local S, state = W.S, {}
+    local owner = W.New("Button", nil, W.UIParent)
+    local focus, shift
+    W.G.GetCurrentKeyBoardFocus = function() return focus end
+    W.G.IsShiftKeyDown = function() return shift end
+    local panel = assert(S.StyledContextMenu(owner, palette, Generator(state)))
+    local function Key(key) W.Fire(panel, "OnKeyDown", key) end
+    assert(panel.keyboard and S.IsMenuDialogOpen())
+    focus = { IsObjectType = function(_, kind) return kind == "EditBox" end }
+    Key("TAB")
+    Key("ESCAPE")
+    assert(panel.propagate and not panel.keyRow and panel:IsShown(), "list took an edit box's keys")
+    focus = nil
+    Key("DOWN")
+    assert(panel.keyRow == Row(panel, "Plain") and not panel.propagate)
+    Key("TAB")
+    assert(panel.keyRow == Row(panel, "Submenu"), "Tab stopped on a disabled row or divider")
+    shift = true
+    Key("TAB")
+    assert(panel.keyRow == Row(panel, "Plain"))
+    shift = false
+    Key("DOWN")
+    Key("RIGHT")
+    Key("END")
+    assert(panel.keyRow == Row(panel, "Radio") and state.radio == nil)
+    Key("ESCAPE")
+    assert(panel.keyRow == Row(panel, "Submenu") and not Row(panel, "Radio") and not state.radio,
+        "Escape in a branch must return to the opener without committing")
+    Key("HOME")
+    Key("DOWN")
+    Key("ENTER")
+    Key("LEFT")
+    assert(Row(panel, "Submenu") and not state.radio)
+    Key("END")
+    Key("UP")
+    assert(panel.keyRow == Row(panel, "Check"))
+    Key("SPACE")
+    assert(state.check and panel.keyRow == Row(panel, "Check") and panel.keyRow.mark:IsShown() and S.IsMenuDialogOpen())
+    Key("ESCAPE")
+    assert(not S.IsMenuDialogOpen() and not panel.keyRow)
+    local entered, left, picked = 0, 0, 0
+    S.StyledContextMenu(owner, palette, function(_, menu)
+        for i = 1, 60 do
+            local row = menu:CreateRadio("Item " .. i, function() return i == 1 end, function() picked = i end)
+            row:SetOnEnter(function() entered = entered + 1 end)
+            row:SetOnLeave(function() left = left + 1 end)
+        end
+    end)
+    Key("DOWN")
+    assert(panel.keyRow == panel.rows[2] and panel.rows[1].mark:IsShown() and not panel.rows[2].mark:IsShown())
+    Key("END")
+    assert(panel.keyRow == panel.rows[60] and panel.scroll:GetVerticalScroll() > 0 and picked == 0)
+    Key("HOME")
+    assert(panel.scroll:GetVerticalScroll() == 0 and entered == 3 and left == 2)
+    Key("DOWN")
+    Key("ENTER")
+    assert(picked == 2 and entered == left and not panel.keyRow and not panel:IsShown())
+    S.StyledContextMenu(owner, palette, Generator(state))
+    Key("HOME")
+    W.Fire(Row(panel, "Check"), "OnEnter")
+    assert(not panel.keyRow and Row(panel, "Plain").highlight.layer == "HIGHLIGHT")
+    Key("END")
+    W.combat = true
+    Key("ENTER")
+    assert(not state.stay, "combat dispatched a menu action")
+    W.Fire(panel, "OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(not S.IsMenuDialogOpen() and not panel.keyRow)
+    W.combat = false
+    local ticked, invalid, enabled = false, false, true
+    S.StyledContextMenu(owner, palette, function(_, menu)
+        local branch = menu:CreateButton("Outer")
+        branch:SetEnabled(enabled)
+        local sub = branch:CreateButton("Inner")
+        sub:CreateCheckbox("Mark", function() return ticked end, function() ticked = not ticked end)
+        menu:CreateCheckbox("Mark", function() return false end, function() invalid = true end)
+    end)
+    Key("HOME")
+    Key("RIGHT")
+    Key("END")
+    Key("RIGHT")
+    Key("END")
+    Key("SPACE")
+    assert(ticked and not invalid and Row(panel, "Back") and panel.keyRow == Row(panel, "Mark")
+        and panel.keyRow.mark:IsShown(), "refresh jumped from a submenu to a different checkbox")
+    enabled = false
+    Key("SPACE")
+    assert(not ticked and not invalid and not Row(panel, "Back") and not panel.keyRow,
+        "disabled branch left a different action armed")
+    Key("ESCAPE")
+    local removed
+    S.StyledContextMenu(owner, palette, function(_, menu)
+        if not removed then menu:CreateButton("Remove", function() removed = true; return W.G.MenuResponse.Refresh end) end
+    end)
+    Key("DOWN")
+    Key("ENTER")
+    assert(removed and not panel:IsShown(), "empty list still takes keys after removing the last item")
+    -- The client restricts propagation in combat; only the keyboard itself may be given up.
+    local setPropagate = panel.SetPropagateKeyboardInput
+    panel.SetPropagateKeyboardInput = function(self, value)
+        assert(not W.combat, "propagation changed in combat")
+        return setPropagate(self, value)
+    end
+    S.StyledContextMenu(owner, palette, Generator(state))
+    Key("ESCAPE")
+    assert(not panel:IsShown() and panel.keyboard and not panel.propagate)
+    W.combat = true
+    S.StyledContextMenu(owner, palette, Generator(state))
+    Key("W")
+    assert(panel:IsShown() and not panel.keyboard, "a list opened in combat swallowed every key")
+    panel:Hide()
+    W.combat = false
+    S.StyledContextMenu(owner, palette, Generator(state))
+    assert(panel.keyboard and panel.propagate, "the list lost its keys after combat")
+    panel:Hide()
+end
+
 Case("styled menus", function()
     local palette = {
         panel = { .1, .12, .15, .97 }, border = { .3, .4, .5 }, text = { .9, .94, 1 },
         idle = { .2, .22, .25 }, selected = { .3, .5, .7 }, accent = { .4, .8, 1 },
     }
     for _, client in ipairs({ "Mainline", "Forever" }) do
+        CheckMenuKeys(client, palette)
         local W = World(client, client == "Forever")
         local owner = W.New("Button", nil, W.UIParent)
         local state = {}
