@@ -246,8 +246,12 @@ local function CheckNativeSources(forever)
     GetGuildBankItemInfo = function(_, slot)
         guildReads = guildReads + 1
         if slot == 1 then return 1, 3 end
+        if slot == 2 then return 2, 1 end
     end
-    GetGuildBankItemLink = function() return "|Hitem:12:0|h[Ore]|h" end
+    -- A caged battle pet has a battlepet link; bags count it as the Pet Cage item.
+    GetGuildBankItemLink = function(_, slot)
+        return slot == 2 and "|Hbattlepet:1387:25:3:1546:276:276:0x0|h[Fluxfire Feline]|h" or "|Hitem:12:0|h[Ore]|h"
+    end
     QueryGuildBankTab = function() error("archive must not query guild tabs") end
     env:Emit(module, "GUILDBANKBAGSLOTS_CHANGED")
     activeTab = 2
@@ -257,8 +261,9 @@ local function CheckNativeSources(forever)
     eq(guildReads, 98, "only the loaded guild tab is read")
     module:Browse("guild")
     local items = module:Rows("")
-    eq(#items, 1, "guild observation displayed in its separate scope")
+    eq(#items, 2, "a caged battle pet kept its guild tab from being recorded")
     eq(items[1].label, "Item 12 × 3 — Guild (Tab 2) (Guild bank)", "guild result identifies its observed tab")
+    eq(items[2].label, "Item 82800 × 1 — Guild (Tab 2) (Guild bank)", "a caged pet does not count as its cage item")
     club = 1235
     eq(#module:Rows(""), 0, "another guild cannot browse the previous guild observation")
     club = 1234

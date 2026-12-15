@@ -106,6 +106,19 @@ local function IndexLoads(client)
     W.OpenBags()
     W.Settle()
     assert(W.P.InventoryView.index.items[1].name == "Late ore", "available metadata did not recover")
+    -- A battlepet link has no item data: the cage item has it, and each link's text names its own pet.
+    W.Define(82800, { name = "Pet Cage", class = 17 })
+    W.Put(0, 2, 82800, 1, { link = "|cff0070dd|Hbattlepet:1387:25:3:1546:276:276:0x0|h[Fluxfire Feline]|h|r" })
+    W.Put(0, 3, 82800, 1, { link = "|cff1eff00|Hbattlepet:868:1:2:150:12:12:0x0|h[Pandaren Water Spirit]|h|r" })
+    W.BagChanged(0)
+    W.Settle()
+    local pets = {}
+    for _, item in ipairs(W.P.InventoryView.index.items) do
+        if item.itemID == 82800 then pets[item.slot] = item end
+    end
+    assert(pets[2] and pets[2].loaded and pets[2].name == "Fluxfire Feline" and pets[2].search == "fluxfire feline"
+        and pets[2].classID == 17 and pets[3] and pets[3].name == "Pandaren Water Spirit",
+        "a caged battle pet got no item data or lost its own name")
 
     local function WarmCost(count)
         local index = W.P.InventoryIndex.New()

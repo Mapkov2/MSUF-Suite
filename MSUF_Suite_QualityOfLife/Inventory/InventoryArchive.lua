@@ -9,6 +9,8 @@ local TABS = { { key = "all", label = "All items" }, { key = "bags", label = LAB
     { key = "guild", label = "Guild bank" } }
 local MAX_MAIL_ATTACHMENTS, MAX_GUILD_SLOTS = 16, 98
 local MAX_MAIL_MESSAGES, MAX_AUCTIONS, MAX_GUILD_TABS = 200, 10000, 8
+-- A caged pet has a battlepet link; bags count it as this item (Pet Cage).
+local PET_CAGE = 82800
 S.InventoryArchive = M
 
 local function Store()
@@ -160,7 +162,7 @@ local function GuildCounts(tab)
         if not S.Public(texture) then return end
         if texture then
             local link = S.PublicText(GetGuildBankItemLink(tab, slot))
-            local id = link and tonumber(link:match("|Hitem:(%d+)"))
+            local id = link and tonumber(link:match("|Hitem:(%d+)") or link:find("|Hbattlepet:", 1, true) and PET_CAGE)
             if not Count(counts, id, quantity) then return end
         end
     end

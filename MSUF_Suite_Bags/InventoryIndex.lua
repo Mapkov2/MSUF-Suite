@@ -17,13 +17,16 @@ end
 local function Metadata(index, link, itemID)
     local data = index.metadata[link]
     if data then return data end
+    -- The client resolves no battlepet link: a caged pet's data is its cage item's, its name the link's text.
+    local pet = link:find("|Hbattlepet:", 1, true) and link:match("|h%[(.+)%]|h")
     local name, _, _, level, _, className, subclassName, maxStack, equipLoc, _, sellPrice, classID, subclassID, bindType,
-        expansion = C_Item.GetItemInfo(link)
+        expansion = C_Item.GetItemInfo(pet and itemID or link)
     if not S.Public(name) or type(name) ~= "string" then
         -- At most 2048 items are asked for at once (ItemLoads.lua).
         if Loads.Request(index.loads, itemID) then index.pending[itemID] = true end
         return nil
     end
+    name = pet or name
     data = { name = name, search = name:lower(), maxStack = S.Finite(maxStack) and maxStack or 1,
         classID = S.Finite(classID) and classID or nil,
         subclassID = S.Finite(subclassID) and subclassID or nil,
