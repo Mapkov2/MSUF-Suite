@@ -7,7 +7,7 @@ NS.Statistics = Statistics
 -- A category and a statistic each cost at most two native API calls. Large
 -- Retail categories must yield inside the category as well as between them.
 local STEPS_PER_FRAME = 16
-local cached, scan, watcher
+local cached, scan, watcher, stale
 local finishedEmpty = setmetatable({}, { __mode = "k" })
 
 local function StopWork()
@@ -45,7 +45,7 @@ local function Begin(job)
         table.sort(keys)
     end
     job.categories, job.nextCategory, job.index, job.count = categories, 1, 1, 0
-    job.restart = nil
+    stale = nil
 end
 
 local function ReadRow(job)
@@ -62,7 +62,7 @@ local function ReadRow(job)
 end
 
 local function Advance(job)
-    if job.restart then Begin(job) end
+    if not job.buffer then Begin(job) end
     for step = 1, STEPS_PER_FRAME do
         if job.index <= job.count then
             ReadRow(job)
@@ -80,10 +80,8 @@ end
 
 local function Complete(job)
     StopWork()
-    if job.buffer.count > 0 then
-        cached = job.Finish(job.buffer, job.groups)
-        WatchCriteria()
-    end
+    if job.buffer.count > 0 then cached = job.Finish(job.buffer, job.groups) end
+    if cached then WatchCriteria() end
 end
 
 local function Update()
@@ -91,7 +89,11 @@ local function Update()
     for observer in pairs(job.waiting) do
         if not observer:StatisticsVisible() then job.waiting[observer] = nil end
     end
-    if not next(job.waiting) then StopWork() return end
+    if not next(job.waiting) then
+        StopWork()
+        stale = true -- the cancelled scan did not refresh the cache
+        return
+    end
     if NS.Host.InCombat() then
         watcher:SetScript("OnUpdate", nil)
         watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -114,38 +116,42 @@ local function OnEvent(_, event)
             watcher:SetScript("OnUpdate", Update)
         end
     elseif scan then
-        scan.restart = true
+        -- Never restart: criteria fire constantly in raids and Mythic+.
+        -- The next read after this scan starts one follow-up scan.
+        stale = true
+    elseif cached then
+        stale = true
+        watcher:UnregisterAllEvents()
     else
         Statistics.Drop()
     end
 end
 
--- Publish only complete groups. Multiple paints and preview windows join a
--- single scan without spending another frame's budget.
+-- Publish only complete groups; a stale cache stays readable while its
+-- replacement scans. Multiple paints and preview windows join a single scan
+-- without spending another frame's budget.
 function Statistics.Read(groups, Buffer, Group, Row, Finish, observer)
     if observer and finishedEmpty[observer] then
         finishedEmpty[observer] = nil
         if not cached then return nil end
     end
-    if not cached then
+    if not scan and (stale or not cached) then
         if not watcher then
             watcher = CreateFrame("Frame")
             watcher:SetScript("OnEvent", OnEvent)
         end
-        if not scan then
-            scan = { Buffer = Buffer, Group = Group, Row = Row, Finish = Finish, waiting = {}, restart = true }
-            WatchCriteria()
-            if not NS.Host.InCombat() and Advance(scan) then
-                Complete(scan)
-            else
-                watcher:SetScript("OnUpdate", Update)
-            end
+        scan = { Buffer = Buffer, Group = Group, Row = Row, Finish = Finish, waiting = {} }
+        WatchCriteria()
+        if not NS.Host.InCombat() and Advance(scan) then
+            Complete(scan)
+        else
+            watcher:SetScript("OnUpdate", Update)
         end
-        if scan then
-            if observer then scan.waiting[observer] = true end
-            return nil, true
-        end
-        if not cached then return nil end
+    end
+    if scan and observer then scan.waiting[observer] = true end
+    if not cached then
+        if scan then return nil, true end
+        return nil
     end
     for i = 1, #cached do groups[i] = cached[i] end
     for i = #groups, #cached + 1, -1 do groups[i] = nil end

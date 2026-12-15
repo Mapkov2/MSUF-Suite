@@ -109,7 +109,8 @@ local function CheckClient(forever)
 
     -- Statistics change only with achievement criteria: a reopen or tab switch
     -- reuses the last complete read until CRITERIA_UPDATE (Blizzard_Statistics'
-    -- own refresh) or RECEIVED_ACHIEVEMENT_LIST drops it.
+    -- own refresh) or RECEIVED_ACHIEVEMENT_LIST marks it stale; the stale read
+    -- stays on screen while one rescan replaces it.
     local function Labels(list)
         local out = {}
         for _, group in ipairs(list) do
@@ -185,14 +186,23 @@ local function CheckClient(forever)
     Request()
     Tick()
     before = calls.categories
-    watcher.OnEvent(watcher, "CRITERIA_UPDATE")
+    -- Raids and Mythic+ fire criteria faster than a scan lasts: the running
+    -- scan finishes, then exactly one follow-up scan picks up the change.
     local frames = 0
     repeat
+        if frames % 2 == 0 then watcher.OnEvent(watcher, "CRITERIA_UPDATE") end
         Tick()
         frames = frames + 1
-        assert(frames < 1000, "statistics scan never finished")
+        assert(frames < 1000, "criteria updates kept the statistics scan from finishing")
     until not watcher.OnUpdate
-    assert(calls.categories == before + 1 and completed == 1 and frames > 2, "stale or duplicate statistics result")
+    assert(calls.categories == before and completed == 1 and frames > 2, "a criteria update restarted the running scan")
+    Request()
+    assert(calls.categories == before + 1 and #groups == 26 and groups[1].title == "Category 1",
+        "a criteria change hid the finished statistics or skipped its follow-up scan")
+    Request()
+    assert(calls.categories == before + 1, "a repaint started a second follow-up scan")
+    repeat Tick() until not watcher.OnUpdate
+    assert(completed == 2, "the follow-up scan did not deliver the changed statistics")
     before = statCalls
     Request()
     assert(statCalls == before and #groups == 26 and groups[1].title == "Category 1"
@@ -210,7 +220,7 @@ local function CheckClient(forever)
     ns.Statistics.Drop(observer)
     assert(watcher.OnUpdate, "disabling the character panel cancelled its visible options preview")
     repeat Tick() until not watcher.OnUpdate
-    assert(completed == 1 and previewReady == 1, "completion went to the wrong statistics viewer")
+    assert(completed == 2 and previewReady == 1, "completion went to the wrong statistics viewer")
 end
 
 CheckClient(false)
