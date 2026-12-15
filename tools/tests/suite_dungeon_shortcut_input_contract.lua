@@ -18,9 +18,17 @@ for _, flavor in ipairs(arg[2] and { arg[2] } or { "Mainline", "Forever" }) do
     H.Enable(W, { dungeonButton = true })
     local button = assert(W.MM.dungeonButton)
     W.Click(button)
-    assert(fallback == 1, "mouse shortcut did not open group finder exactly once")
-    if flavor == "Forever" then
-        pad = true
+    if flavor ~= "Forever" then
+        assert(fallback == 1, "mouse shortcut did not open group finder exactly once")
+    else
+        -- The mouse UI delegates too: the group finder toggle run from addon
+        -- code leaves the window's tab and category dropdown tainted.
+        assert(nativeClicks == 1 and fallback == 0, "mouse shortcut opened group finder from addon code")
+        W.G.LFDMicroButton:Hide()
+        W.Click(button)
+        assert(nativeClicks == 1 and fallback == 1, "a hidden native button left the mouse shortcut without its fallback")
+        W.G.LFDMicroButton:Show()
+        nativeClicks, pad = 0, true
         assert(not button:IsProtected(), "ordinary minimap host became protected")
         W.Click(button)
         assert(nativeClicks == 1 and fallback == 1, "Gamepad shortcut did not delegate exactly once")
@@ -43,10 +51,10 @@ for _, flavor in ipairs(arg[2] and { arg[2] } or { "Mainline", "Forever" }) do
         assert(nativeClicks == 1 and fallback == 1, "missing/forbidden delegate opened a window")
         pad = false
         W.Click(button)
-        assert(nativeClicks == 1 and fallback == 2, "pad-to-pointer retained the secure target")
+        assert(nativeClicks == 2 and fallback == 1, "pad-to-pointer lost the secure target")
         pad = true
         W.Click(button)
-        assert(nativeClicks == 2 and fallback == 2, "pointer-to-pad lost the current delegate")
+        assert(nativeClicks == 3 and fallback == 1, "pointer-to-pad lost the current delegate")
     end
     local beforeHidden = nativeClicks + fallback
     assert(W.S.Set("minimap", "dungeonButton", false))

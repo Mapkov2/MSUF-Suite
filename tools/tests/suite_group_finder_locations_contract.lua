@@ -274,7 +274,7 @@ print(string.format("LFG locations: %d checks; warm update %.0f instructions, %.
 -- Use the real catalog to check availability and the opt-in default after integration.
 if not arg[2] then
     local catalogNS = { Client = { isForever = true }, Text = function(text) return text end }
-    for _, file in ipairs({ "SuiteCatalog", "Catalog/QualityOfLife", "Catalog/QualityOfLifeGroup" }) do
+    for _, file in ipairs({ "Presets", "SuiteCatalog", "Catalog/QualityOfLife", "Catalog/QualityOfLifeGroup" }) do
         assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", catalogNS)
     end
     Check(catalogNS.SuiteCatalog.groupFinderLocations.rules.enabled.default == false, "new locations option must be opt-in")

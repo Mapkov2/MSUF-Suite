@@ -8,13 +8,16 @@ local function Allowed()
         and not Kiosk.IsEnabled() and not KeybindFrames_InQuickKeybindMode()
 end
 
+-- Blizzard's button opens the window from secure code; the group finder
+-- toggle run from addon code would leave its tab and dropdowns tainted.
 local function PreClick(self)
-    local target = Allowed() and S.GamepadUI() and S.PanelButton("groupFinder") or nil
+    local target = Allowed() and S.PanelButton("groupFinder") or nil
     self:SetAttribute("type", target and "click" or nil)
     self:SetAttribute("clickbutton", target)
 end
 
-local function Click()
+local function Click(self)
+    if self:GetAttribute("type") == "click" then return end
     if not Allowed() or not S.CanOpenNativeWindow() or Kiosk.IsEnabled() or KeybindFrames_InQuickKeybindMode() then return end
     if P.NS.Client.isForever and type(ToggleGroupFinderFrame) == "function" then
         ToggleGroupFinderFrame()
