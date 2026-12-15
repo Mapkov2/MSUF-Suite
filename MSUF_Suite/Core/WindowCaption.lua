@@ -274,7 +274,8 @@ function Outline.Paint(frame, art, pixels, r, g, b, a, strata, level, detached)
         return art
     end
     if not art then
-        art = Suite.CreateFrame("Frame")
+        -- The Skin calls this without the load-on-demand Modules runtime.
+        art = NS.PixelLayoutRegion(CreateFrame("Frame"))
         art:SetParent(detached and UIParent or frame)
         art:SetAllPoints(frame)
         art:EnableMouse(false)

@@ -93,9 +93,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Load("Rendering/WindowFocus.lua")
     local F, W = NS.WindowFocus, NS.WindowControls
     local driver = H.frames[#H.frames]
+    -- The Suite core alone: the load-on-demand Modules runtime (Suite.CreateFrame) may be absent.
     local core = { Suite = {}, Finite = function(value) return type(value) == "number" end }
-    function core.Suite.CreateFrame()
-        local art = Frame()
+    function core.PixelLayoutRegion(art)
         function art:SetAllPoints(other) self.anchor = other end
         local create = art.CreateTexture
         function art:CreateTexture()
