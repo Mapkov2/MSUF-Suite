@@ -149,7 +149,8 @@ local NS = { Defaults = {}, Client = {}, Public = Public, Finite = Finite, Publi
         if event == "PLAYER_REGEN_ENABLED" then return false end
         return combat or world.fighting == true
     end,
-    Safety = { IsForbidden = function() return false end } }
+    Safety = { IsForbidden = function() return false end,
+        HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end } }
 NS.Finish = function(fn, ...) return true, fn(...) end
 local Suite = { Public = Public, Finite = Finite, PublicText = PublicText, Text = function(text) return text end,
     Install = function(id, module) modules[id] = module end, CreateFrame = function(_, _, parent) return Frame(parent) end,

@@ -96,8 +96,8 @@ local function LinkChat(_, _, message, ...)
     if linked ~= message then return false, linked, ... end
 end
 
-local function ClickLink(_, _, coordinates)
-    if M.active and M.config.chatLinks and not NS.InCombat() then Place(coordinates) end
+local function ClickLink(_, _, linkData)
+    if M.active and M.config.chatLinks and not NS.InCombat() then Place(S.PublicText(linkData.options)) end
 end
 
 local function SyncChat(self, enabled)

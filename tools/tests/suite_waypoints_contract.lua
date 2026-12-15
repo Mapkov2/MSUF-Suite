@@ -143,11 +143,12 @@ local _, explicit = Chat("/way #11 12,5 30", 2)
 assert(explicit and explicit:find("|Hmsufway:11 12,5 30|h", 1, true))
 assert(Chat("/way 150 30", 3) == nil and Chat("/way 30 30", 99) == nil)
 assert(Chat("|Hitem:1|h[Item]|h /way 30 30", 4) == nil)
-linkHandler(nil, nil, "11 12,5 30")
-assert(placed and placed.mapID == 11 and placed.x == .125 and placed.y == .3)
+-- LinkUtil.ProcessLink calls handler(link, text, { type, options }, contextData).
+linkHandler("msufway:11 12,5 30", "[/way #11 12,5 30]", { type = "msufway", options = "11 12,5 30" })
+assert(placed and placed.mapID == 11 and placed.x == .125 and placed.y == .3, "a chat link did not place its waypoint")
 oldPoint = placed
 combat = true
-linkHandler(nil, nil, "22 10 10")
+linkHandler("msufway:22 10 10", "[/way 10 10]", { type = "msufway", options = "22 10 10" })
 assert(placed == oldPoint)
 combat, module.active = false, false
 module:Disable()
