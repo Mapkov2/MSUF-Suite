@@ -307,7 +307,7 @@ function Build.TextSection(id, extra)
         Build.Choice("fontRendering", "Font rendering", RENDERING.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
         Build.Bool("fontShadow", "Text shadow"),
         Build.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-        Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+        Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
     }
     for i = 1, #extra do rules[#rules + 1] = extra[i] end
     Build.Section(id, "text", "Text", rules)
@@ -324,7 +324,7 @@ function Build.TextStyle(id, section, sectionTitle, shadowOpacity)
         Build.Choice("fontRendering", "Font rendering", RENDERING.SMOOTH, { "Smooth", "Sharp / pixel", "Slug" }),
         Build.Bool("fontShadow", "Text shadow", shadowOpacity ~= nil),
         Build.Number("fontShadowOpacity", "Shadow opacity (%)", shadowOpacity or 100, 20, 100, 5),
-        Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+        Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
     })
     Build.LinkFontShadow(catalog[id].rules)
 end

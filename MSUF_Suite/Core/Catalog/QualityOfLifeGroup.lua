@@ -249,8 +249,8 @@ B.Module("groupBloodlust", {
 })
 B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Bool("onlyWhenLocked", "Show only while exhausted"),
-    Number("width", "Display width (px)", 172, 160, 350),
-    Number("height", "Display height (px)", 42, 42, 80),
+    Number("width", "Display width", 172, 160, 350),
+    Number("height", "Display height", 42, 42, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),

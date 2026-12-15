@@ -4,6 +4,7 @@ local function Load(path, ns)
     assert(loadfile(root .. "/" .. path))("MSUF_Suite", ns)
 end
 local ns = { Text = function(text) return text end, Client = {} }
+Load("MSUF_Suite/Core/Presets.lua", ns)
 Load("MSUF_Suite/Core/SuiteCatalog.lua", ns)
 Load("MSUF_Suite/Core/Catalog/QualityOfLife.lua", ns)
 local rules = ns.SuiteCatalog[ID].rules

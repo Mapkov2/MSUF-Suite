@@ -115,7 +115,7 @@ end
 -- A selected health or resource bar: its width (percent of the frame) and height as number fields
 -- under the selection bar; the width only while "Fit bars to the tooltip" is off (as its grip).
 local SIDES, SIDE_LABELS = { "Width", "Height" }, { Width = "Bar width", Height = "Bar height" }
-local SIDE_UNITS = { Width = P.PreviewFields.PERCENT, Height = P.PreviewFields.PX }
+local SIDE_UNITS = { Width = P.PreviewFields.PERCENT }
 -- The registry's name of a layout key (TooltipsRegistryData.lua): what P.PreviewFields.Reveal finds.
 local LAYOUT = "skin:theme.tooltipLayout."
 

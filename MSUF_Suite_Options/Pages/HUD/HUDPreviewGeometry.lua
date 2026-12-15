@@ -322,7 +322,7 @@ local function AddField(geo, key, kind, entry)
     if not rule then return end
     local bar = geo.values
     if not bar.fields[key] then
-        local unit = entry.units and entry.units[kind] or P.PreviewFields.UnitOf(kind, stored)
+        local unit = entry.units and entry.units[kind] or P.PreviewFields.UnitOf(stored)
         local data = P.PreviewFields.Rule(module, stored, { unit = unit,
             enabled = function()
                 return (not entry.enabled or entry.enabled()) and P.RuleEnabled(module, rule, nil, false, true)

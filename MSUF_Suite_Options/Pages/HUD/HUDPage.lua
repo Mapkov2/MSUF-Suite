@@ -133,10 +133,7 @@ Choose = function(ui, id)
     selected, ui.selected = tab.id, tab.id
     local shell = Shell(ui, tab)
     for key, panel in pairs(ui.panels) do panel:SetShown(key == tab.id) end
-    if ui.head and ui.head.selector then
-        if ui.head.selector.Fit then ui.head.selector:Fit()
-        elseif ui.head.selector.Refresh then ui.head.selector:Refresh() end
-    end
+    if ui.head and ui.head.selector then ui.head.selector:Fit() end
     ShowActions(ui, tab)
     P.EditorShell.Layout(shell)
     if changed and M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end

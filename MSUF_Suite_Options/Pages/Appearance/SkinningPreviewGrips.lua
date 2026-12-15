@@ -191,7 +191,7 @@ local function GlyphKit(ui, preview)
         click = function(region, button, moved)
             local record = RecordOf(preview, region)
             if not record or moved then return end
-            if button == "RightButton" and preview.OnContext and preview.OnContext(record.id, record.cell) then return end
+            if button == "RightButton" and preview.OnContext(record.id, record.cell) then return end
             if button == "LeftButton" then return Grips.Pick(preview, record.cell) end
             preview.links[record.cell](button)
         end,
@@ -227,7 +227,7 @@ local function FieldData(key)
     if rule then
         return { label = Tr(rule.label), min = rule.min, max = rule.max, step = rule.step or 1,
             get = function() return P.Get("bnetToast", name) end,
-            unit = name == "scale" and P.PreviewFields.PERCENT or (name == "x" or name == "y") and P.PreviewFields.PX or nil,
+            unit = name == "scale" and P.PreviewFields.PERCENT or nil,
             set = function(value)
                 local values = { [key] = value }
                 if name == "x" or name == "y" then values["bnetToast:moved"] = true end
@@ -239,7 +239,6 @@ local function FieldData(key)
     end
     local row = Store.Row(key)
     return row and { label = row.label, min = row.min, max = row.max, step = row.step or 1,
-        unit = (key:match("layout[XY]$") or key:match("Size$") or key:match("Width$")) and P.PreviewFields.PX or nil,
         get = row.get, set = row.set, enabled = function() return Writable(key) end,
         changed = function() return P.SkinningEditor.KeyChanged(key) end,
         reset = function() return Reset(key) end, keys = { key } }
@@ -417,7 +416,7 @@ local function OpenStylePicker(ui, preview, id, owner)
             end
             menu:CreateDivider()
             menu:CreateButton(Tr("Replay opening"), function()
-                if not P.Combat() and preview.ReplayWindow then preview.ReplayWindow() end
+                if not P.Combat() then preview.ReplayWindow() end
             end)
         end
     end)
@@ -438,7 +437,7 @@ local function AttachStyleHover(preview)
             frame:HookScript("OnLeave", function()
                 if frame ~= preview.selectedFrame then P.PreviewInteraction.Outline(frame, false) end
             end)
-            if P.M and P.M.AddTooltip then
+            if P.M.AddTooltip then
                 P.M.AddTooltip(frame, Tr(info.label), HandleTipBody(id), {
                     hook = true,
                     enabled = function() return preview.scope == "style" and preview.stage == "window" and not P.Combat() end,

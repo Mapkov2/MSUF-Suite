@@ -644,7 +644,7 @@ local function Build(ui, skin)
     root:HookScript("OnHide", function()
         root:UnregisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Deactivate()
-        if skin.Registry.RemoveListener then skin.Registry.RemoveListener(preview) end
+        skin.Registry.RemoveListener(preview)
         preview.stale = true
     end)
     root:SetScript("OnEvent", function() preview.kit:Release() end)

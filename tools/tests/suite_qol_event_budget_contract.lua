@@ -232,6 +232,7 @@ end
 -- QualityOfLife.lua helpers and the tooltip anchor sources (Catalog/Tooltips.lua)
 -- loaded first, as in the TOC.
 local catalogNS = { Client = { isForever = false }, Text = function(text) return text end }
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLife.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Tooltips.lua"))("MSUF_Suite", catalogNS)

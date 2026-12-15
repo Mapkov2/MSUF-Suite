@@ -116,7 +116,7 @@ local cursorX, cursorY, mouseDown, focus = 0, 0, false, nil
 GetCursorPosition = function() return cursorX, cursorY end
 IsMouseButtonDown = function() return mouseDown end
 IsControlKeyDown = function() return false end
-IsShiftKeyDown, IsAltKeyDown = IsControlKeyDown, IsControlKeyDown
+IsShiftKeyDown, IsAltKeyDown, IsModifierKeyDown = IsControlKeyDown, IsControlKeyDown, IsControlKeyDown
 GetCurrentKeyBoardFocus = function() return focus end
 InCombatLockdown = function() return lockdown end
 wipe = function(list) for key in pairs(list) do list[key] = nil end return list end

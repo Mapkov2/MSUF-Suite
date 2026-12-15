@@ -30,7 +30,7 @@ end
 
 local function Objectives() return {
     tracker = { part = "tracker", move = { x = "x", y = "y", docked = "minimapDockGap" }, screen = true,
-        dockedWhen = "dockBelowMinimap", units = { docked = "px" }, resize = { width = "width" }, grow = "TOPRIGHT",
+        dockedWhen = "dockBelowMinimap", resize = { width = "width" }, grow = "TOPRIGHT",
         limits = "catalog", note = "height is the maximum (the tracker grows with its content up to it): a number field" },
     heading = { part = "heading", resize = { size = "titleSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
     groupHeading = { part = "groupHeadings", resize = { size = "sectionSize" }, font = true, grow = "TOPLEFT",

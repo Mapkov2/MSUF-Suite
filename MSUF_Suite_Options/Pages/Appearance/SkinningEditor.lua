@@ -38,7 +38,7 @@ local function AddonInstalled(id)
     if C_AddOns.GetNumAddOns() == 0 then return true end
     if not addonDefs then
         addonDefs = {}
-        for _, entry in ipairs(P.Suite.AddonSkinDefinitions or {}) do addonDefs[entry.id] = entry end
+        for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do addonDefs[entry.id] = entry end
     end
     local entry = addonDefs[id]
     if not entry or not entry.addons then

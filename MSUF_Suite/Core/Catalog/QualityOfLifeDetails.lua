@@ -5,8 +5,8 @@ local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
 B.Add("waypoints", Bool("chatLinks", "Make /way coordinates clickable in chat"),
     "waypoint_command", "Waypoint command")
-B.Add("dailyComfort", B.Tooltip(Bool("rememberMapView", "Restore the last world map view"),
-    "In the same zone, the world map opens where you left it."), "daily_cvars", "Map, screen and sound")
+B.Add("dailyComfort", B.Tooltip(Bool("rememberMapView", "Mark the last world map view"),
+    "When you reopen the map in the same zone, a brief outline shows the area you last zoomed in on."), "daily_cvars", "Map, screen and sound")
 B.Section("dailyComfort", "daily_moments", "Screenshots and logout", {
     Bool("screenshotLevel", "Take a screenshot on level-up"),
     Bool("screenshotAchievement", "Take a screenshot on earning an achievement"),
@@ -43,8 +43,8 @@ B.Section("threatMeter", "threat_meter", "Threat meter", {
     Bool("showThreshold", "Mark where you would pull aggro", true),
     B.Tooltip(Number("pullAlert", "Pull warning sound at (%)", 0, 0, 100, 5),
         "Plays a sound when your threat reaches this share of your pull threshold; 0 = off."),
-    Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width (px)", 260, 140, 600),
-    Number("rowHeight", "Row height (px)", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
+    Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width", 260, 140, 600),
+    Number("rowHeight", "Row height", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("mainX", "Main window X", 350, -4000, 4000), Number("mainY", "Main window Y", -150, -3000, 3000),
     Number("focusX", "Focus window X", 350, -4000, 4000), Number("focusY", "Focus window Y", 100, -3000, 3000),
@@ -147,9 +147,9 @@ B.Section("glimmer", "glimmer_objects", "Glimmer objects", {
 B.Section("glimmer", "glimmer_appearance", "Glimmer appearance", {
     Choice("style", "Effect", 3, { "Glow", "Ring", "Sparkles", "Beam", "Brackets" }),
     B.Color("color", "Effect color", "ffd166"),
-    Number("size", "Effect size (px)", 80, 24, 200, 4),
+    Number("size", "Effect size", 80, 24, 200, 4),
     Number("opacity", "Effect opacity (%)", 85, 10, 100, 5),
-    Number("offsetY", "Effect Y (px)", -20, -120, 120, 2),
+    Number("offsetY", "Effect Y", -20, -120, 120, 2),
     Bool("pulse", "Pulse effect", true),
 })
 
@@ -194,7 +194,7 @@ B.Module("merchantList", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = RetailExtras,
 })
 B.Section("merchantList", "merchant_list", "Merchant list", {
-    Number("rowHeight", "Offer row height (px)", 44, 36, 72),
+    Number("rowHeight", "Offer row height", 44, 36, 72),
     Bool("hideKnownOffers", "Hide already known recipes and collectibles", false),
 })
 B.Module("merchantQuestNeeds", {
@@ -297,7 +297,7 @@ B.Section("popupAttention", "popup_attention", "Dialogs", {
     Bool("skin", "Suite style for Blizzard dialogs"),
     Bool("dialogFont", "Suite font for dialog text"),
     Number("fontSize", "Dialog text size", 14, 8, 24),
-    B.Tooltip(Number("minHeight", "Minimum dialog height (px)", 0, 0, 360), "0 = Blizzard's height."),
+    B.Tooltip(Number("minHeight", "Minimum dialog height", 0, 0, 360), "0 = Blizzard's height."),
     Bool("move", "Custom dialog position"),
     Number("x", "Dialog X", 0, -4000, 4000),
     Number("y", "Dialog Y", 160, -3000, 3000),

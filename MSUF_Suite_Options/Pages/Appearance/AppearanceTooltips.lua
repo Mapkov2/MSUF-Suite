@@ -122,8 +122,8 @@ local function BuildPage(ctx)
     local skin = Appearance.Engine()
     Page.preview = nil
     local hasPreview = skin and skin.ItemTooltipCard
-    if not hasPreview and P.Combat() and Appearance.WatchCombatEnd then
-        Appearance.WatchCombatEnd(PAGE)
+    if not hasPreview and P.Combat() then
+        Kit.WatchCombatEnd(PAGE)
     end
     -- The fixed corner tooltip moves in MSUF Edit Mode (the menu's own Edit Mode button), with or without the sample.
     Page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Tooltips", height = 660,

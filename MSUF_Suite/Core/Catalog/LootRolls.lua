@@ -51,7 +51,7 @@ for _, element in ipairs(NS.LootRollElements) do
     element.xKey, element.yKey, element.sizeKey = element.id .. "OffsetX", element.id .. "OffsetY", element.id .. "Size"
     B.Add("lootRolls", Number(element.xKey, NS.Text("%s: Horizontal position"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
     B.Add("lootRolls", Number(element.yKey, NS.Text("%s: Vertical position"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
-    local size = B.Tooltip(Number(element.sizeKey, NS.Text("%s: Size (px)"):format(name), 0, 0, element.maxSize), "0 = automatic.")
+    local size = B.Tooltip(Number(element.sizeKey, NS.Text("%s: Size"):format(name), 0, 0, element.maxSize), "0 = automatic.")
     size.lootElement = element.id
     B.Add("lootRolls", size, "loot_rolls", "Loot roll window")
 end

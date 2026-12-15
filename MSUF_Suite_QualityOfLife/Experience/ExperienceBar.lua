@@ -473,7 +473,7 @@ local function Layout(self)
     self.panel:SetShown(framed)
     self.detailRule:SetShown(framed)
     local outline = framed and host or bar
-    if NS.PaintGlowBorder then NS.PaintGlowBorder(self, bar, outline, not self.previewParent and (c.borderSize or 1) > 0, true) end
+    NS.PaintGlowBorder(self, bar, outline, not self.previewParent and (c.borderSize or 1) > 0, true)
     for index, edge in ipairs(self.edges) do
         edge:ClearAllPoints()
         local first = index == 2 and "BOTTOMLEFT" or index == 4 and "TOPRIGHT" or "TOPLEFT"

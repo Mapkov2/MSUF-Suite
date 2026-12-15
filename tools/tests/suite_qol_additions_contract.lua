@@ -14,7 +14,9 @@ local S = {
 }
 local combat = false
 local forever = arg[2] == "Forever"
-local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
+local NS = { Safety = { IsForbidden = function() return false end,
+        HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end },
+    IsCombatLocked = function() return combat end,
     Client = { isForever = forever }, Dispatch = function(callback, ...) return callback(...) end }
 local function Context()
     local context = { events = {} }

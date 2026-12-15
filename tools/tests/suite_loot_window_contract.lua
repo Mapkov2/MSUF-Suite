@@ -194,7 +194,7 @@ LootFrame.shown = false
 
 ------------------------------------------------------------------ catalog
 local catalogNS = { Client = { isForever = false }, Text = function(text) return text end }
-for _, file in ipairs({ "SuiteCatalog", "Catalog/QualityOfLife", "Catalog/QualityOfLifeIndicators", "Catalog/LootWindow" }) do
+for _, file in ipairs({ "Presets", "SuiteCatalog", "Catalog/QualityOfLife", "Catalog/QualityOfLifeIndicators", "Catalog/LootWindow" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", catalogNS)
 end
 local spec = catalogNS.SuiteCatalog.lootWindow

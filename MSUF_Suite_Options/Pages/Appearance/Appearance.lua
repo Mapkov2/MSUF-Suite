@@ -124,7 +124,7 @@ local function MicroDetailSpecs(skin)
         { "Layout engine", "layoutMode", "dropdown", skin.MicroMenuLayoutModes },
         { "Growth direction", "growth", "dropdown", skin.MicroMenuGrowthModes },
         { "Button spacing", "spacing", "slider", nil, -8, 16, 1 },
-        { "Space around buttons (px)", "padding", "slider", nil, 0, 16, 1 },
+        { "Space around buttons", "padding", "slider", nil, 0, 16, 1 },
         { "Width", "layoutWidth", "slider", nil, 0, 800, 4 },
         { "Bar material", "barMaterial", "dropdown", skin.MicroMenuBarMaterials },
         { "Icon artwork", "iconStyle", "dropdown", skin.MicroMenuIconStyles },
@@ -370,7 +370,7 @@ local function BuildShape(ctx, b, skin)
         function(value) Change(skin, "Menu animations", "theme.menuAnimations",
             function() return skin.Theme.SetAppearance("menuAnimations", value) end) end)
     Kit.AddWindowAnimationRow(shape, skin)
-    ConfigRow(skin, shape, "shape", "Window outline (px)", "theme", "windowOutline", "slider", nil,
+    ConfigRow(skin, shape, "shape", "Window outline", "theme", "windowOutline", "slider", nil,
         0, 10, 1, skin.Theme.SetAppearance)
     shape[#shape].outlineOverview = "suite.skin.windowOutline"
     ConfigRow(skin, shape, "shape", "Match tooltip border", "theme", "windowOutlineMatchTooltip", "toggle", nil,
@@ -490,8 +490,8 @@ local function BuildIcons(ctx, b, skin)
         { "Action button shape", "surfaceShape", "dropdown", skin.WindowActionShapes },
         { "Action corner radius", "surfaceRadius", "dropdown", skin.GeometryRadii },
         { "Visual inset", "surfaceInset", "slider", nil, 0, 6, 1 },
-        { "Glyph X (px)", "glyphOffsetX", "slider", nil, -4, 4, 1 },
-        { "Glyph Y (px)", "glyphOffsetY", "slider", nil, -4, 4, 1 },
+        { "Glyph X", "glyphOffsetX", "slider", nil, -4, 4, 1 },
+        { "Glyph Y", "glyphOffsetY", "slider", nil, -4, 4, 1 },
         { "Idle glyph opacity", "opacity", "slider", nil, 0.35, 1, 0.05 },
     }) do
         local label, key, kind = spec[1], spec[2], spec[3]
@@ -510,7 +510,7 @@ local function BuildIcons(ctx, b, skin)
     for _, spec in ipairs({
         { "Item icon border", "iconBorderStyle", "dropdown", skin.IconBorderStyles },
         { "Item border thickness", "iconBorderThickness", "slider", nil, 1, 3, 1 },
-        { "Space around item icon (px)", "iconBorderPadding", "slider", nil, 0, 3, 1 },
+        { "Space around item icon", "iconBorderPadding", "slider", nil, 0, 3, 1 },
         { "Item border opacity", "iconBorderOpacity", "slider", nil, 0, 1, 0.05 },
     }) do
         ConfigRow(skin, icons, "icons", spec[1], "theme", spec[2], spec[3], spec[4], spec[5], spec[6], spec[7],

@@ -10,14 +10,14 @@ NS.QoLVisualStyles = {
     [3] = { background = "14181b", border = "9f8960", accent = "d8b66a", text = "f4f3eb", muted = "d4dce2" },
     [4] = { background = "101010", border = "333333", accent = "e6ecf2", text = "f5f5f5", muted = "bfc4c9" },
 }
-for _, style in ipairs(NS.PresetLootStyles or {}) do NS.QoLVisualStyles[style.look] = style end
+for _, style in ipairs(NS.PresetLootStyles) do NS.QoLVisualStyles[style.look] = style end
 NS.QoLVisualStyles[5] = B.ClassPreset(NS.QoLVisualStyles[4], { border = "border", accent = "accent" })
 function NS.AddQoLVisualStyle(id, section, title)
     NS.SuiteCatalog[id].look = { key = "look", global = { 1, 2, 3, [5] = 4, [6] = 5 } }
     local styles = { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }
     if id == "combatPetStatus" then styles[6] = "Wayfarer" end
     if id == "lootWindow" or id == "lootRolls" or id == "lootToastFilter" then
-        for _, style in ipairs(NS.PresetLootStyles or {}) do styles[style.look] = style.label end
+        for _, style in ipairs(NS.PresetLootStyles) do styles[style.look] = style.label end
     end
     B.Add(id, Choice("look", "Style", 1, styles), section, title)
 end
@@ -58,9 +58,9 @@ B.Section("actionTracker", "action_tracker", "Recent actions", {
     Bool("glossEnabled", "Glossy icons"),
     Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("rows", "Visible actions", 5, 1, 8),
-    Number("width", "Display width (px)", 210, 150, 420, 5),
-    Number("rowHeight", "Row height (px)", 31, 24, 48),
-    Number("rowGap", "Space between rows (px)", 2, 0, 10),
+    Number("width", "Display width", 210, 150, 420, 5),
+    Number("rowHeight", "Row height", 31, 24, 48),
+    Number("rowGap", "Space between rows", 2, 0, 10),
     Choice("growth", "History growth direction", 1, { "Down", "Up", "Right", "Left" }),
     Choice("insertAnimation", "New action animation", 1, { "None", "Fade in", "Pop in" }),
     Bool("showHeader", "Show recent-spell header"),
@@ -435,21 +435,21 @@ B.Module("cursorEffects", {
 B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
     B.Color("color", "Highlight color", "ffffff"),
     Choice("ringShape", "Ring shape", 1, { "Segments", "Thin ring", "Dots", "No ring" }),
-    Number("size", "Highlight size (px)", 36, 20, 72),
+    Number("size", "Size", 36, 20, 72),
     Number("opacity", "Opacity (%)", 85, 10, 100, 5),
-    Bool("showTrail", "Leave a short trail behind the pointer"),
+    Bool("showTrail", "Mouse trail"),
     Bool("showDot", "Mark the pointer's center with a dot"),
-    Number("dotSize", "Dot size (px)", 4, 1, 12),
+    Number("dotSize", "Dot size", 4, 1, 12),
     B.Tooltip(Bool("cameraHoldOnly", "Show only while turning the camera"), "Shows the ring, dot and trail only while you turn the camera with the mouse."),
 })
 B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
-    Bool("showGCD", "Fill the ring with your global cooldown"),
-    Bool("showCast", "Fill the ring with your casts and channels"),
-    Bool("castSpark", "Draw a bright edge on the cast fill"),
+    Bool("showGCD", "Show GCD"),
+    Bool("showCast", "Casts and channels"),
+    Bool("castSpark", "Cast edge"),
 })
 B.Section("cursorEffects", "cursor_gcd", "Global cooldown on its own", {
-    B.Tooltip(Bool("gcdDetached", "Global cooldown in its own circle"), "Shows the global cooldown in its own circle instead of the ring."),
-    Number("gcdSize", "Circle size (px)", 40, 20, 120),
+    Bool("gcdDetached", "GCD position"),
+    Number("gcdSize", "Circle size", 40, 20, 120),
     Number("gcdOpacity", "Circle opacity (%)", 80, 10, 100, 5),
     Choice("gcdPoint", "Anchor on screen", 5, NS.AnchorLabels),
     Number("gcdX", "Horizontal position", 0, -4000, 4000),

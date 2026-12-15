@@ -53,7 +53,7 @@ local function Handle(preview, frame, id, section, key, action, actionOnLeft)
     frame:SetScript("OnClick", function(_, mouseButton)
         local rightClick = mouseButton == "RightButton"
         if action and rightClick ~= (actionOnLeft == true) then return action() end
-        if rightClick and preview.OnContext and preview.OnContext(id, frame) then return end
+        if rightClick and preview.OnContext(id, frame) then return end
         if mouseButton == "LeftButton" then return P.SkinningPreviewGrips.Pick(preview, frame) end
         return Open(mouseButton)
     end)
@@ -228,7 +228,7 @@ local function BuildScroll(preview, skin, parent)
             PaintLabel(preview.labels[#preview.labels], skin, PreviewFont(skin))
             row:EnableMouse(true)
             row:SetScript("OnMouseUp", function(_, button)
-                if button == "RightButton" and preview.OnContext and preview.OnContext("nav", parent) then return end
+                if button == "RightButton" and preview.OnContext("nav", parent) then return end
                 if button == "LeftButton" then P.SkinningPreviewGrips.Pick(preview, parent) end
             end)
         end
@@ -535,7 +535,7 @@ local function BindGripGesture(preview, grip)
     end)
     grip:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then
-            if not P.Combat() and grip:IsMouseOver() and preview.OnContext then preview.OnContext("grip", grip) end
+            if not P.Combat() and grip:IsMouseOver() then preview.OnContext("grip", grip) end
             return
         end
         local drag = preview.gripDrag
@@ -756,6 +756,7 @@ function P.BuildSkinPreview(ctx, header, skin, width)
     preview.Label = function(frame, text, x, y, right, token) return Label(preview, frame, text, x, y, right, token) end
     -- The editor shell replaces it (returns true once it selected the part).
     preview.OnSelect = function() return false end
+    preview.OnContext = preview.OnSelect
     -- Empty stage space selects the stage (the whole skin).
     section:EnableMouse(true)
     preview.links[section] = function()
@@ -763,7 +764,7 @@ function P.BuildSkinPreview(ctx, header, skin, width)
         return preview.OnSelect("stage")
     end
     section:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" and preview.OnContext then preview.OnContext("stage", section)
+        if button == "RightButton" then preview.OnContext("stage", section)
         elseif button == "LeftButton" then preview.links[section](button) end
     end)
     preview.shell = Element(preview, skin, preview.canvas, "shell", "shell", "shape", "geometry.family")
