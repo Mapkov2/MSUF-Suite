@@ -10,8 +10,6 @@ local R, ID = {}, "damageMeter"
 P.MeterPreviewProperties = R
 local Tr, Window = P.Tr, P.DamageMeterWindow
 local LABELS = { width = "Width", height = "Height", size = "Size", scale = "Scale" }
--- A scale is a percent, a text size names no unit and every other size is in pixels.
-local TEXT_SIZES = { titleSize = true, headerTimerSize = true, leftSize = true, rightSize = true, timerSize = true }
 
 -- The field's kind: the Breakdown's size is a scale (tooltipScale), like the window's.
 local function Kind(entry)
@@ -19,10 +17,7 @@ local function Kind(entry)
 end
 
 local function Unit(entry)
-    local kind = Kind(entry)
-    if kind == "scale" then return P.PreviewFields.PERCENT end
-    if TEXT_SIZES[entry.key] then return nil end
-    return P.PreviewFields.PX
+    return Kind(entry) == "scale" and P.PreviewFields.PERCENT or nil
 end
 
 local function Meta(handle)

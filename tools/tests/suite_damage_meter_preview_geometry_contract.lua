@@ -257,6 +257,17 @@ mod.adapter.SelectInPreview("bars", "barsOffsetX", shell)
 assert(preview.viewport._selectedHandle == targets.rows[1].barHit and preview.focusFrame == preview.selection.axisX,
     "barsOffsetX did not light the bars' X field")
 
+do
+    local edit = preview.selection.editX
+    local oldFocus, oldMark = edit.SetFocus, edit.HighlightText
+    local focused, marked
+    function edit:SetFocus() focused = self end
+    function edit:HighlightText() marked = self end
+    mod.adapter.SelectInPreview("bars", "barsOffsetX", shell)
+    edit.SetFocus, edit.HighlightText = oldFocus, oldMark
+    assert(focused == edit and marked == edit, "the bar X input did not accept typing from the shortcut")
+end
+
 -- Kept from the accordion-era contract: hit areas follow what is drawn; header buttons own their
 -- offsets; the button group writes the shared offsets; an anchored window moves in Edit Mode.
 assert(P.Set("damageMeter", "headerVisible", false))

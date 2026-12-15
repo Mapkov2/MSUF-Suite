@@ -168,6 +168,7 @@ C_StringUtil={
 local Suite=MSUFSuite
 local Support=dofile(root.."/tools/tests/suite_test_support.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/Suite.lua")
+Support.Load(root,"MSUF_Suite",Suite,"Core/GlowBorder.lua")
 assert(loadfile(root.."/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite",Suite)
 assert(loadfile(root.."/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite",Suite)
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)

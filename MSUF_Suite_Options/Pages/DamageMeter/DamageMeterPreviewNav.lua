@@ -139,7 +139,12 @@ end
 
 -- The field takes the keyboard (a number box), so the exact value can be typed at once.
 local function Light(frame)
-    if frame and frame:GetObjectType() == "EditBox" and frame:IsVisible() then frame:SetFocus() end
+    if not frame then return end
+    if frame.edit then return P.PreviewFields.FocusAxis(frame) end
+    if frame:GetObjectType() == "EditBox" and frame:IsVisible() and frame:IsEnabled() then
+        frame:SetFocus()
+        frame:HighlightText()
+    end
 end
 
 -- The field of `key` on the selected element: X / Y in the selection bar, size / layer under it.

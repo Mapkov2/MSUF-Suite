@@ -29,7 +29,7 @@ end
 
 local function NativeInspectBusy()
     local frame, spells = InspectFrame, PlayerSpellsFrame
-    return frame and (frame:IsShown() or S.PublicText(frame.unit)) or spells and spells.IsInspecting and spells:IsInspecting()
+    return frame and (frame:IsShown() or S.PublicText(frame.unit)) or spells and spells:IsInspecting()
 end
 
 local function Requeue(guid, priority)

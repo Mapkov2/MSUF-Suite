@@ -352,7 +352,7 @@ function D.StyleBorder(win)
     box:SetPoint("TOPLEFT", top, "TOPLEFT", -spec.size - spec.gap, spec.size + spec.gap)
     box:SetPoint("BOTTOMRIGHT", win.border, "BOTTOMRIGHT", spec.size + spec.gap, -spec.size - spec.gap)
     D.PaintBorder(win.border, win.edges, box, spec)
-    if NS.PaintGlowBorder then NS.PaintGlowBorder(win, win.border, box, spec.size > 0) end
+    NS.PaintGlowBorder(win, win.border, box, spec.size > 0)
 end
 
 -- Layout pass: runs when the style generation changed (after Refresh).
