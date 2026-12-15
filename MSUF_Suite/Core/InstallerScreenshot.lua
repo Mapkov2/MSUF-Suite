@@ -4,14 +4,26 @@ local Shot = {}
 Suite.InstallerScreenshot = Shot
 local A, Text = Suite.InstallerAppearance, Suite.Text
 local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\"
-local MODERN = {
-    { art = MEDIA .. "ModernDarkLayout.tga", ratio = 16 / 9, bottom = 576 / 1024, reference = true },
-    { art = MEDIA .. "ModernDarkPreview.tga", ratio = 2559 / 1439, bottom = 1152 / 2048 },
-}
-local WAYFARER = { art = MEDIA .. "WayfarerPreview.tga", ratio = 2552 / 1204, bottom = 483 / 512 }
-local BLIZZARD = {
-    { art = MEDIA .. "BlizzardPreviewSolo.tga", ratio = 2560 / 1072, bottom = 429 / 512 },
-    { art = MEDIA .. "BlizzardPreviewGroup.tga", ratio = 2560 / 1072, bottom = 429 / 512 },
+local DESIGN = "The design reference; use Layout to preview your MSUF settings."
+local EXTERNAL = "Reference images from another UI; use Layout to preview your MSUF settings."
+local GALLERIES = {
+    modernDark = {
+        { art = MEDIA .. "ModernDarkLayout.tga", ratio = 16 / 9, bottom = 576 / 1024,
+            title = "Layout reference", note = DESIGN },
+        { art = MEDIA .. "ModernDarkPreview.tga", ratio = 2559 / 1439, bottom = 1152 / 2048,
+            title = "Modern Dark - in-game screenshot", inGame = true,
+            note = "An example character; use Layout to preview your module and frame colors." },
+    },
+    wayfarer = {
+        { art = MEDIA .. "WayfarerPreview.tga", ratio = 2552 / 1204, bottom = 483 / 512,
+            title = "Wayfarer - layout reference", note = DESIGN },
+    },
+    blizzard = {
+        { art = MEDIA .. "BlizzardPreviewSolo.tga", ratio = 2560 / 1072, bottom = 429 / 512,
+            title = "MSUF Blizzard - layout reference", note = EXTERNAL },
+        { art = MEDIA .. "BlizzardPreviewGroup.tga", ratio = 2560 / 1072, bottom = 429 / 512,
+            title = "MSUF Blizzard - layout reference", note = EXTERNAL },
+    },
 }
 
 local function Paint(texture, spec)
@@ -27,7 +39,7 @@ end
 
 local function Enlarge(panel)
     local spec, zoom = panel.screenshotSpec, panel.screenshotZoom
-    if not spec then return end
+    if not spec or Suite.InCombat() then return end
     if not zoom then
         zoom = PixelLayoutRegion(CreateFrame("Frame", "MSUFSuiteScreenshotFrame", UIParent))
         panel.screenshotZoom = zoom
@@ -41,29 +53,30 @@ local function Enlarge(panel)
         zoom.picture = PixelLayoutRegion(CreateFrame("Frame", nil, zoom))
         zoom.picture:SetPoint("TOPLEFT", zoom, "TOPLEFT", 16, -44)
         zoom.art = Picture(zoom.picture)
-        zoom.close = A.Button(zoom, 16, 12, 140, Text("Close"), function() zoom:Hide() end)
-        panel:HookScript("OnHide", function() zoom:Hide() end)
+        local function Close() zoom:Hide() end
+        zoom.close = A.Button(zoom, 16, 12, 140, Text("Close"), Close)
+        panel:HookScript("OnHide", Close)
+        -- Consume Escape here before it reaches the installer in UISpecialFrames.
+        local host = Suite.PreviewKit.NewHost(nil, { frame = zoom })
+        Suite.PreviewKit.Handles(host, { escape = Close })
         Suite.Client.AttachControllerWindow(zoom)
-        UISpecialFrames[#UISpecialFrames + 1] = "MSUFSuiteScreenshotFrame"
     end
     local width = math.max(1, math.min(1200, UIParent:GetWidth() - 64,
         (UIParent:GetHeight() - 144) * spec.ratio))
     zoom:SetSize(width + 32, width / spec.ratio + 96)
     zoom.picture:SetSize(width, width / spec.ratio)
     zoom.title:SetWidth(width)
-    local layout = panel.screenshotLayout
-    zoom.title:SetText(Text(layout == "wayfarer" and "Wayfarer - layout reference"
-        or layout == "blizzard" and "MSUF Blizzard - layout reference"
-        or spec.reference and "Layout reference" or "Modern Dark - in-game screenshot"))
+    zoom.title:SetText(Text(spec.title))
     Paint(zoom.art, spec)
+    zoom:SetPropagateKeyboardInput(true)
     zoom:Show()
+    Suite.Client.ResumeControllerWindow(zoom)
 end
 
 function Shot.Build(panel, refresh)
     panel.showLayout, panel.screenshotZoom = false, false
     panel.screenshotIndex = 1
     panel.screenshot = PixelLayoutRegion(CreateFrame("Button", nil, panel))
-    panel.screenshot:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -44)
     panel.screenshot.art = Picture(panel.screenshot)
     panel.screenshot:SetScript("OnClick", function() Enlarge(panel) end)
     panel.screenshot:Hide()
@@ -73,7 +86,7 @@ function Shot.Build(panel, refresh)
     end)
     panel.screenshotNext = A.Button(panel, 176, 134, 150, Text("Next image"), function()
         local gallery = panel.screenshotGallery
-        if not gallery then return end
+        if not gallery or #gallery < 2 then return end
         panel.screenshotIndex = panel.screenshotIndex % #gallery + 1
         refresh()
     end)
@@ -82,15 +95,14 @@ function Shot.Build(panel, refresh)
 end
 
 function Shot.Show(panel, layout, options)
-    local available = (layout == "modernDark" or layout == "blizzard" or layout == "wayfarer")
-        and options and options.layoutStep == true
-    local showing = available and not panel.showLayout
+    local gallery = GALLERIES[layout]
     if panel.screenshotLayout ~= layout then panel.screenshotIndex = 1 end
     panel.screenshotLayout = layout
-    local gallery = layout == "modernDark" and MODERN or layout == "blizzard" and BLIZZARD or nil
     panel.screenshotGallery = gallery
-    panel.screenshotSpec = gallery and gallery[panel.screenshotIndex]
-        or layout == "wayfarer" and WAYFARER
+    local spec = gallery and gallery[panel.screenshotIndex]
+    panel.screenshotSpec = spec
+    local available = spec ~= nil and options and options.layoutStep == true
+    local showing = available and not panel.showLayout
     panel.screenshotToggle:SetShown(available)
     panel.title:SetWidth(available and 142 or 184)
     local width = available and 30 or 120
@@ -103,19 +115,18 @@ function Shot.Show(panel, layout, options)
     plus:SetShown(not showing)
     panel.screenshotToggle.caption:SetText(Text(showing and "Layout" or "Screenshot"))
     panel.screenshot:SetShown(showing)
-    panel.screenshotNext:SetShown(showing and gallery ~= nil)
+    panel.screenshotNext:SetShown(showing and #gallery > 1)
     panel.canvas:SetShown(not showing)
     if panel.screenshotZoom then panel.screenshotZoom:Hide() end
     if showing then
-        local spec = panel.screenshotSpec
-        panel.screenshot:SetSize(312, 312 / spec.ratio)
+        local imageWidth = math.min(312, 175.5 * spec.ratio)
+        panel.screenshot:ClearAllPoints()
+        panel.screenshot:SetPoint("TOPLEFT", panel, "TOPLEFT", 14 + (312 - imageWidth) / 2, -44)
+        panel.screenshot:SetSize(imageWidth, imageWidth / spec.ratio)
         Paint(panel.screenshot.art, spec)
-        panel.viewport:SetText(Text((layout ~= "modernDark" or spec.reference) and "Layout reference" or "In-game screenshot"))
+        panel.viewport:SetText(Text(spec.inGame and "In-game screenshot" or "Layout reference"))
         panel.frameSource:SetText(Text(Suite.InstallerProfiles.LayoutName(layout)))
         panel.info:SetText(Text("Click the screenshot to enlarge."))
-        panel.note:SetText(Text((layout == "wayfarer" or spec.reference)
-            and "The design reference; use Layout to preview your MSUF settings."
-            or layout ~= "modernDark" and "Reference images from another UI; use Layout to preview your MSUF settings."
-            or "An example character; use Layout to preview your module and frame colors."))
+        panel.note:SetText(Text(spec.note))
     end
 end
