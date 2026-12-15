@@ -36,6 +36,7 @@ local palettes = {
     centered    = { "366fa7", "2e455e", "0b121b", "2c435f", "f2f8ff" },
     deck        = { "a9591b", "493950", "1a1516", "6e4629", "fff6e8" },
     glow        = { "954cbf", "2d5264", "151322", "513666", "f9f5ff" },
+    sha         = { "11b48b", "356655", "080a09", "1a211e", "ffffff" },
     yulu        = { "bb882e", "544b39", "080809", "141415", "ffdb6d" },
     cinematic   = { "956434", "493d32", "1a1613", "56432c", "fff1d2" },
 }
@@ -48,7 +49,7 @@ function Layout.Style(c, layout)
     c.separateTextColor, c.showRested, c.showSegments = true, true, false
     c.showSession, c.showRate, c.showETA, c.showLevelTime = false, false, false, false
     c.levelTextFormat, c.xpTextFormat, c.xpTextNumbers, c.percentTextFormat = 2, 2, 2, 3
-    c.showOnGain = layout == "cinematic" or layout == "yulu"
+    c.showOnGain = layout == "cinematic" or layout == "yulu" or layout == "sha"
     local quiet = c.showOnGain or layout == "glow" or layout == "centered"
     local wayfarer = layout == "wayfarer"
     c.displayStyle = (quiet or wayfarer) and 2 or Layout.SINGLE_ROW

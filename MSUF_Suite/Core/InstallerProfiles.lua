@@ -43,10 +43,6 @@ function Picker.Find(key)
     end
 end
 
-function Picker.FrameLayout(layout)
-    return Suite.Client.isForever and layout == Picker.DefaultLayout and "blizzard" or layout
-end
-
 function Picker.HasPaletteChoice(layout)
     return layout == "modernDark"
 end
@@ -298,13 +294,12 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -20)
         control.detail:Hide()
         control:SetScript("OnEnter", function(self)
-            if not GameTooltip then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(Text(name))
             GameTooltip:AddLine(Text(description), .82, .87, .92, true)
             GameTooltip:Show()
         end)
-        control:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        control:SetScript("OnLeave", function() GameTooltip:Hide() end)
         control.preview = Sample(control)
         cards[index], window[layout] = control, control
     end

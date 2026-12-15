@@ -12,6 +12,7 @@ local Bridge = Suite.HostBridge
 local panels, panelOrder, labels = {}, {}, {}
 local window, progressPage, events, repaintPending
 local unpack = unpack
+local INSTALLER_FRAME_LEVEL = 500
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CORE_MEDIA = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\"
 local SLIDER_THUMB = CORE_MEDIA .. (Suite.Client.isForever and "Menu2\\Classic\\slider_thumb.tga" or "msuf_slider_thumb.tga")
@@ -173,6 +174,41 @@ function A.Button(parent, x, y, width, caption, callback, primary)
     return button
 end
 
+-- short: a welcome step card, title and detail packed into the height of a preset card.
+local function InfoCard(parent, x, y, title, detail, short)
+    local card = A.Panel(parent, x, y, 508, short and 38 or 56, false)
+    card.title = A.Label(card, "GameFontNormal", 14, short and -3 or -10, 474, short and 15 or 18)
+    card.title:SetText(title)
+    card.detail = A.Label(card, "GameFontHighlightSmall", 14, short and -20 or -30, 474, short and 17 or 21)
+    card.detail:SetText(detail)
+    return card
+end
+
+function A.ProfileCard(parent, x, y, callback, colors)
+    local card = A.Panel(parent, x, y, 508, 64, true)
+    card.title = A.Label(card, "GameFontNormal", 16, -8, 370, 20)
+    card.detail = A.Label(card, "GameFontHighlightSmall", 16, -29, 360, 29)
+    card.mark = A.Label(card, "GameFontNormalSmall", 388, -8, 105, 20)
+    card.mark:SetJustifyH("RIGHT")
+    for index, hex in ipairs(colors or {}) do
+        local swatch = card:CreateTexture(nil, "ARTWORK")
+        swatch:SetTexture(WHITE)
+        swatch:SetSize(16, 16)
+        swatch:SetPoint("TOPLEFT", card, "TOPLEFT", 388 + (index - 1) * 25, -36)
+        local r, g, b = Suite.RGB(hex)
+        swatch:SetVertexColor(r, g, b, 1)
+    end
+    card:SetScript("OnClick", callback)
+    return card
+end
+
+function A.FrameButton(window, left, width, text, callback)
+    local button = A.Button(window, left, 362, width, text, callback)
+    button:SetHeight(24)
+    button.caption:SetSize(width - 8, 24)
+    return button
+end
+
 function A.StyleSlider(slider, minimum, maximum, onChange)
     local accent = Color("accent", nil, true)
     local track = PixelLayoutRegion(slider:CreateTexture(nil, "BACKGROUND"))
@@ -202,6 +238,53 @@ function A.StyleSlider(slider, minimum, maximum, onChange)
         Paint(value)
         onChange(value)
     end)
+end
+
+function A.ScaleSlider(controls, minimum, maximum, value, onChange)
+    local slider = PixelLayoutRegion(CreateFrame("Slider", "MSUFSuiteInstallScaleSlider", controls))
+    slider:SetPoint("BOTTOMLEFT", controls, "BOTTOMLEFT", 18, 14)
+    slider:SetSize(376, 24)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetMinMaxValues(minimum, maximum)
+    slider:SetValueStep(0.01)
+    slider:SetObeyStepOnDrag(true)
+    slider:EnableMouse(true)
+    slider:SetValue(value)
+    A.StyleSlider(slider, minimum, maximum, onChange)
+    return slider
+end
+
+-- Brand, step counter, page text and progress segments.
+function A.BuildHeader(window, stepCount, welcomeCount)
+    window.brand = A.Label(window, "GameFontNormalSmall", 36, -19, 310, 17)
+    window.brand:SetText(Suite.Text("Suite Setup"))
+    window.step = A.Label(window, "GameFontNormalSmall", 455, -19, 89, 17)
+    window.step:SetJustifyH("RIGHT")
+    window.title = A.Label(window, "GameFontNormalLarge", 36, -47, 508, 30)
+    window.body = A.Label(window, "GameFontHighlight", 36, -108, 508, 57)
+    window.progress = {}
+    for i = 1, stepCount do
+        local segment = window:CreateTexture(nil, "ARTWORK")
+        segment:SetTexture(WHITE)
+        local width = (508 - (stepCount - 1) * 7) / stepCount
+        segment:SetSize(width, 3)
+        segment:SetPoint("TOPLEFT", window, "TOPLEFT", 36 + (i - 1) * (width + 7), -87)
+        window.progress[i] = segment
+    end
+    window.intro = {}
+    for index = 1, welcomeCount do window.intro[index] = InfoCard(window, 36, 251 - (index - 1) * 42, "", "", true) end
+end
+
+function A.BuildResultCards(window)
+    window.review = {
+        InfoCard(window, 36, 278, "", ""),
+        InfoCard(window, 36, 211, "", ""),
+        InfoCard(window, 36, 144, "", ""),
+        InfoCard(window, 36, 77, Suite.Text("Health bar colors"), ""),
+    }
+    window.done = {
+        InfoCard(window, 36, 176, "", ""),
+    }
 end
 
 local progressTotal
@@ -278,4 +361,19 @@ function A.Window(frame)
             AppearanceChanged()
         end
     end)
+end
+
+function A.CreateWindow()
+    local window = PixelLayoutRegion(CreateFrame("Frame", "MSUFSuiteInstallFrame", UIParent, "BackdropTemplate"))
+    window:SetSize(580, 500)
+    window:SetPoint("CENTER")
+    window:SetFrameStrata("DIALOG")
+    -- MSUF's menu shares DIALOG strata (window level 10, its popups 400), and
+    -- the host may open the installer while the menu is up. Set once, before
+    -- the children exist: a fixed level never ratchets.
+    window:SetFrameLevel(INSTALLER_FRAME_LEVEL)
+    A.Window(window)
+    A.Movable(window)
+    window:Hide()
+    return window
 end

@@ -12,7 +12,10 @@ local _, Suite = ...
 --   StageFactoryReset() -> ok, reason         Menu2 dashboard: factory reset
 --   GetOverview() -> table | nil              the dashboard card summary
 --   GetChangelog() -> table | nil             the Suite's release history (loads with MSUF_Suite_Options)
---   OpenInstaller(presetKey) -> opened        Suite Setup. A preset key resumes Core's frame selection.
+--   OpenInstaller(presetKey) -> opened        Suite Setup after Core applied the frames.
+--   PreviewSetup(presetKey, request) -> opened    Stage frames and colors until Install.
+--     request.factory returns a fresh, private Core profile. Optional unit/group
+--     colors are staged. onBack cancels and onInstall ends a successful handoff.
 --   OpenAfterUnitFrameSetup(onBack, presetKey) -> opened   Suite Setup after MSUF's own unit frame setup
 --   GetSetupFramePresets() -> { { key, name, compact, recommended }, ... }   presetKey is an entry's key
 --                                             (presetKey added 2026-12-12, version 1; nil or unknown: the default)
@@ -47,9 +50,13 @@ function Suite.ReadChangelog() return Suite.Changelog end
 function API.GetChangelog() return Suite.ReadChangelog() end
 
 ------------------------------------------------------------------ setup
+function API.PreviewSetup(presetKey, request)
+    if type(request) ~= "table" or not Suite.PublicFunction(request.factory) then return false end
+    if presetKey ~= "current" and presetKey ~= "default" and not Suite.InstallerProfiles.Find(presetKey) then return false end
+    return Suite.Installer.Open(nil, presetKey == "current", presetKey, request)
+end
 function API.OpenInstaller(presetKey)
-    -- Core's preview has already imported the chosen frames and applied its colors.
-    -- The Dashboard passes no key and starts a full preset installation.
+    -- Older hosts pass a key only after applying their frame changes.
     if presetKey then return Suite.Installer.OpenKeepingFramesInUse(presetKey) end
     return Suite.Installer.Open()
 end
@@ -65,7 +72,7 @@ function API.GetSetupFramePresets()
             compact = host.TransformFrameFactory(compact, presets.CopyCombatText, id) or compact
         end
         profiles[#profiles + 1] = {
-            key = id, name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == "blizzard",
+            key = id, name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == Suite.InstallerProfiles.DefaultLayout,
         }
     end
     return profiles

@@ -52,7 +52,8 @@ local function Setup(forever)
         if text == "MSUF3:frames" then
             return { addon = "MSUF", fmt = 2, schema = 600, kind = "all", payload = Copy(MSUF_DB) }
         end
-        if text == Suite.PreMidnightFramesCompact or text == Suite.BlizzardFramesCompact
+        if text == Suite.HostBridge.FactoryFrameCompact(forever)
+            or text == Suite.PreMidnightFramesCompact or text == Suite.PreMidnightForeverFramesCompact or text == Suite.BlizzardFramesCompact
             or text == Suite.ModernDarkFramesCompact then
             return { addon = "MSUF", fmt = 2, schema = 1, kind = "all", payload = { player = { width = 1 } },
                 msuf6 = { schema = 600, kind = "all", payload = Copy(authored) } }
@@ -91,6 +92,102 @@ local function Setup(forever)
     return Suite, assert(MSUFSuiteInstallFrame)
 end
 
+local function FrameRegion(panel, label)
+    for _, region in ipairs(panel.regions) do
+        if region:IsShown() and region.module == "frames" and region.label == label then return region end
+    end
+end
+
+-- The host can be on a new profile before its Suite counterpart exists.
+-- Follow the Dashboard through the Party click, Review, and the return hint.
+for _, forever in ipairs({ false, true }) do
+    local suite, f = Setup(forever)
+    assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", suite)
+    local old = Copy(authored)
+    old.player.width = 221
+    MSUF_GlobalDB.profiles.LunaPTR, MSUF_GlobalDB.profiles["Modern Raid UI"] = old, {}
+    MSUF_ActiveProfile, MSUF_DB = "LunaPTR", old
+    assert(suite.Database.GetActiveProfileName() == "Default")
+    local title = suite.Text("Modern Raid UI")
+    local frames = suite.HostBridge.FactoryFramePreview("preMidnight")
+    frames.gf_party = { enabled = true, width = 145, height = 32, spacing = 2,
+        offsetX = 12, offsetY = -120, point = "TOPLEFT", growth = "DOWN" }
+    local preview = { unit = "dark", group = "class", onBack = function() end,
+        factory = function() error("preset request read MSUF Default") end }
+    assert(suite.API.PreviewSetup("preMidnight", preview))
+    local panel = f.layoutPreview
+    assert(panel.frames("preMidnight") == frames and f.preMidnight.mark:GetText() == suite.Text("Selected"))
+    assert(panel.frameSource:GetText() == title, "preset source was labelled " .. panel.frameSource:GetText())
+    assert(FrameRegion(panel, "Party"), "missing party sample").scripts.OnClick()
+    assert(f.step:GetText() == "2 / 5" and panel.frameSource:GetText() == title)
+    assert(panel.frameColorFrames.player.width == frames.player.width and panel.frameColorFrames.player.healthColorMode == "DARK")
+    local plan = suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
+        :format("Modern Raid UI 2", "LunaPTR")
+    assert(panel.frameColorHint:GetText() == plan, panel.frameColorHint:GetText())
+    for _ = 1, 3 do f.next.scripts.OnClick() end
+    assert(f.body:GetText() == plan and f.review[1].detail:GetText():sub(-#title) == title)
+    assert(MSUF_DB == old and suite.Database.GetActiveProfileName() == "Default")
+    f.next.scripts.OnClick()
+    assert(MSUF_ActiveProfile == "Modern Raid UI 2" and MSUF_GlobalDB.profiles.LunaPTR == old)
+    assert(f.done[1].detail:GetText() == suite.Text('Your previous profile "%s" is kept. Switch back on the Profiles page.')
+        :format("LunaPTR"))
+    f:Hide()
+end
+
+-- The Dashboard's MSUF Default frames come from the host's fresh profile, not
+-- the raw bundled string. They remain independent of the selected Suite layout.
+for _, forever in ipairs({ false, true }) do
+    local suite, f = Setup(forever)
+    assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", suite)
+    local calls, returns, commits = 0, 0, 0
+    local function Factory()
+        calls = calls + 1
+        local profile = Copy(authored)
+        profile.gf_raid.maxColumns = 8
+        profile.player.width = 359
+        profile.gf_party = { enabled = true, width = 165, height = 55, spacing = 1, offsetX = -476, offsetY = 129,
+            point = "CENTER", growth = "DOWN", showPlayer = true }
+        return profile
+    end
+    local preview = { factory = Factory, unit = "dark", group = "class",
+        onBack = function() returns = returns + 1 end, onInstall = function() commits = commits + 1 end }
+    local previous, oldProfile = MSUF_DB, MSUF_ActiveProfile
+    assert(suite.API.PreviewSetup("default", preview))
+    assert(f.defaultFrames:IsShown() and f.currentFrames:IsShown() and f.presetFrames:IsShown() and not f.keepFrames:IsShown())
+    local function Source() return f.layoutPreview.frames("preMidnight") end
+    assert(Source().gf_raid.maxColumns == 8 and calls == 1)
+    f.preMidnight.scripts.OnClick()
+    assert(Source().player.width == 359, "clicking the selected layout dropped MSUF Default")
+    f.presetFrames.scripts.OnClick()
+    assert(Source().player.width == authored.player.width, "the preset frame source did not switch back")
+    f.defaultFrames.scripts.OnClick()
+    assert(Source().player.width == 359)
+    -- Compact, Nexus and other preset fitters require fields that are
+    -- specific to the authored frames. They must never reshape MSUF Default.
+    local panel = f.layoutPreview
+    local width = assert(FrameRegion(panel, "Player")):GetWidth()
+    for _, row in ipairs(suite.InstallerProfiles.Layouts) do
+        f[row[1]].scripts.OnClick()
+        assert(panel.frameSource:GetText() == f.defaultFrames.caption:GetText(), "stale frame source for " .. row[1])
+        assert(FrameRegion(panel, "Player"):GetWidth() == width and FrameRegion(panel, "Party"),
+            "preset changed the default geometry for " .. row[1])
+    end
+    f.modernDark.scripts.OnClick()
+    assert(Source().player.width == 359, "choosing a Suite layout dropped the explicit frame source")
+    for step = 1, 4 do f.next.scripts.OnClick() end
+    assert(MSUF_DB == previous and MSUF_ActiveProfile == oldProfile and commits == 0, "staging wrote a profile")
+    f.next.scripts.OnClick()
+    assert(commits == 1 and MSUF_ActiveProfile ~= oldProfile and MSUF_GlobalDB.profiles[oldProfile] == previous,
+        "failure while installing default frames: " .. tostring(f.status.text))
+    assert(MSUF_DB.player.width == 359 and MSUF_DB.gf_raid.maxColumns == 8 and MSUF_DB.gf_raid.gfBarMode == "CLASS")
+    f:Hide()
+    assert(returns == 0, "successful setup went back to Dashboard")
+    assert(suite.Installer.Open())
+    f.next.scripts.OnClick()
+    assert(f.keepFrames:IsShown() and not f.defaultFrames:IsShown() and not suite.InstallerFrameColors.Choices())
+    f:Hide()
+end
+
 local function Choice(window, index, mode)
     for _, button in ipairs(window.layoutPreview.frameColors[index].buttons) do
         if button.mode == mode then return button end
@@ -123,7 +220,7 @@ for _, forever in ipairs({ false, true }) do
                 local rows = assert(window.layoutPreview.frameColors, "setup has no independent frame color choices")
                 assert(#rows == 2 and #rows[1].buttons == 5 and #rows[2].buttons == 5)
                 local beforeFrames, beforeSuite = Copy(MSUF_DB), Copy(Suite.RootDB)
-                local source = Suite.HostBridge.FactoryFramePreview(Suite.InstallerProfiles.FrameLayout(layout))
+                local source = Suite.HostBridge.FactoryFramePreview(layout)
                 local pristine = Copy(source)
                 Choose(Suite, window, 1, unit)
                 Choose(Suite, window, 2, group)
@@ -258,7 +355,7 @@ for _, forever in ipairs({ false, true }) do
                 stagedWindow.next.scripts.OnClick()
                 stagedWindow[layout].scripts.OnClick()
                 stagedWindow.next.scripts.OnClick()
-                local source = stagedSuite.HostBridge.FactoryFramePreview(stagedSuite.InstallerProfiles.FrameLayout(layout))
+                local source = stagedSuite.HostBridge.FactoryFramePreview(layout)
                 local unchosen = scope == 1 and "group" or "unit"
                 local beforeColor = stagedSuite.InstallerFrameColors.HealthFill(source, unchosen)
                 assert(stagedWindow.layoutPreview.frameColorHint:IsShown(), "the color step hides what Install creates")

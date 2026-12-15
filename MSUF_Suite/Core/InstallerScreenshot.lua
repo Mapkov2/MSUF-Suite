@@ -59,18 +59,15 @@ local function Enlarge(panel)
     zoom:Show()
 end
 
-function Shot.Build(panel, refresh, window)
+function Shot.Build(panel, refresh)
     panel.showLayout, panel.screenshotZoom = false, false
     panel.screenshotIndex = 1
-    window:HookScript("OnHide", function()
-        if panel.screenshotZoom then panel.screenshotZoom:Hide() end
-    end)
     panel.screenshot = PixelLayoutRegion(CreateFrame("Button", nil, panel))
     panel.screenshot:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -44)
     panel.screenshot.art = Picture(panel.screenshot)
     panel.screenshot:SetScript("OnClick", function() Enlarge(panel) end)
     panel.screenshot:Hide()
-    panel.screenshotToggle = A.Button(panel, 200, 350, 126, Text("Layout"), function()
+    panel.screenshotToggle = A.Button(panel, 162, 350, 126, Text("Layout"), function()
         panel.showLayout = not panel.showLayout
         refresh()
     end)
@@ -82,7 +79,6 @@ function Shot.Build(panel, refresh, window)
     end)
     panel.screenshotToggle:Hide()
     panel.screenshotNext:Hide()
-    panel.title:SetWidth(180)
 end
 
 function Shot.Show(panel, layout, options)
@@ -96,6 +92,15 @@ function Shot.Show(panel, layout, options)
     panel.screenshotSpec = gallery and gallery[panel.screenshotIndex]
         or layout == "wayfarer" and WAYFARER
     panel.screenshotToggle:SetShown(available)
+    panel.title:SetWidth(available and 142 or 184)
+    local width = available and 30 or 120
+    local plus = panel.zoomIn
+    plus:ClearAllPoints()
+    plus:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 326 - width, 350)
+    plus:SetWidth(width)
+    plus.caption:SetWidth(width)
+    plus.caption:SetText(available and "+" or "+  " .. Text("Zoom in"))
+    plus:SetShown(not showing)
     panel.screenshotToggle.caption:SetText(Text(showing and "Layout" or "Screenshot"))
     panel.screenshot:SetShown(showing)
     panel.screenshotNext:SetShown(showing and gallery ~= nil)

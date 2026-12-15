@@ -35,7 +35,7 @@ end
 -- has a WoW Forever edition, which the Forever client prefers.
 local LAYOUTS = { modernDark = "ModernDark", blizzard = "Blizzard", darkRaid = "DarkRaid",
     preMidnight = "PreMidnight", wayfarer = "Wayfarer", centered = "Centered", deck = "Deck",
-    nexus = "Nexus", glow = "Glow", cinematic = "Cinematic", yulu = "Yulu" }
+    nexus = "Nexus", glow = "Glow", cinematic = "Cinematic", yulu = "Yulu", sha = "Sha" }
 
 function Presets.IsLayout(layout)
     return LAYOUTS[layout] ~= nil
@@ -80,6 +80,7 @@ Theme("deck", "Steam Deck", "101216", "715137", "f1b269", "fff8ec", "d7ccbd", "2
 Theme("glow", "Portrait Focused Glow", "14121c", "684983", "59e3db", "f7edff", "d1c5e1", "241930", "dab9ff")
 Theme("yulu", "Yulu Style", "030304", "080809", "ffca48", "ffffff", "c0bec0", "141415", "ffdb6d")
 Theme("cinematic", "Cinematic", "14110f", "59472f", "e3ba73", "f5ead6", "c1b6a4", "211c18", "f5dfb7")
+Theme("sha", "Sha Season 1", "090a0b", "202324", "28dfac", "ffffff", "b2b6b5", "101313", "e5cc82")
 
 local function MeterColors(c, theme, layout)
     c.bgColor, c.headerColor, c.borderColor = theme.background, theme.header, theme.border
@@ -176,6 +177,10 @@ local function SetupTooltips(m, layout)
             fillColor = { .109, .061, .165, .98 }, endColor = { .024, .106, .126, .98 },
             borderColor = { .63, .41, .83, .91 }, titleColor = { .97, .93, 1, 1 },
             accentColor = { .35, .89, .86, 1 } }
+    elseif layout == "sha" then
+        t = { height = 40, iconSize = 24, x = 8, rule = false, unitHealthHeight = 8,
+            fillColor = { .035, .039, .043, .96 }, borderColor = { .125, .137, .141, 1 },
+            titleColor = { .898, .8, .51, 1 }, accentColor = { .157, .875, .675, 1 } }
     elseif layout == "yulu" then
         t = { height = 40, iconSize = 24, x = 9, rule = false, unitHealthHeight = 6,
             fillColor = { 0, 0, 0, .98 }, borderColor = { .025, .025, .025, 1 },
@@ -220,7 +225,7 @@ function Presets.SetupProfile(source, layout)
     for _, key in ipairs({ "lootRolls", "objectives", "announcements", "questProgress",
         "characterPanel", "xpBar", "lootToastFilter", "flightTimer", "damageMeter", "minimap", "chat", "lootWindow", "actionbars",
         "bags", "merchantQuestNeeds", "keyAudit", "dailyComfort", "buffReminders", "groupFinderExitReminder",
-        "battleRes", "waypointLists", "tooltipDetails" }) do
+        "battleRes", "waypointLists", "tooltipDetails", "cursorEffects" }) do
         if modules[key] then modules[key] = Shallow(modules[key]) end
     end
     Presets.SetupDefaults(modules, layout)
@@ -233,6 +238,7 @@ function Presets.SetupDefaults(m, layout)
     SetupTooltips(m, layout)
     SetupColors(m, layout)
     Suite.InstallerProfiles.SetupUtilities(m, layout)
+    if layout == "yulu" and Suite.Client.isForever and m.cursorEffects then m.cursorEffects.enabled = false end
     if m.actionbars and (layout == "cinematic" or layout == "glow") then
         -- Keep a spell alert border but leave the central cooldown proc as the focal point.
         m.actionbars.procGlow, m.actionbars.cooldownReadyFlash = 2, false
@@ -300,7 +306,7 @@ function Presets.FitPanelMenu(menu, skinText, m)
         menu.layoutY = (xp and xp.y - xp.height or map.y - map.size) - 8
         menu.buttonsPerLine = 7
         menu.scale, menu.padding = Suite.InstallerCinematic.MenuMetrics(menu.layoutWidth)
-    elseif (skinText == Suite.NexusSkinCompact or skinText == Suite.YuluSkinCompact) and m.minimap then
+    elseif (skinText == Suite.ShaSkinCompact or skinText == Suite.NexusSkinCompact or skinText == Suite.YuluSkinCompact) and m.minimap then
         local map = m.minimap
         menu.layoutY, menu.layoutWidth = map.y - map.size - 20, math.max(150, map.size)
         if menu.layoutWidth < 280 then menu.buttonsPerLine, menu.scale = 7, .5 end
@@ -364,8 +370,7 @@ function Presets.RaidGrid(f, view, layout)
         w = math.min(94, math.floor((width / 2 - 110) / 8) - 2)
         height = math.floor((h / 2 + 108 - y) / 5) - 2
     else
-        local raid = view.layout == "preMidnight"
-        y = (wide and (not raid or h >= 850) and 238 or 200) + (raid and 28 or 0)
+        y = wide and 238 or 200
         w = math.min(102, math.floor((width + f.boss.offsetX - f.boss.width - 22) / 8) - 2)
         height = math.min(46, math.floor((h / 2 - y - 8) / 5) - 2)
     end
@@ -463,9 +468,13 @@ function Presets.FitCombatText(f, layout)
         InlineValues(focus, 6)
         InlineValues(boss, 6)
     elseif layout == "preMidnight" then
-        -- The standalone Forever card has a two-line target, unlike the
-        -- Blizzard frames used with the full Modern Raid UI.
+        -- Leave room for threat on the first line of the two-line target.
         t.directNameWidth = math.min(t.directNameWidth or t.width, t.width - 64)
+        -- Both frames use the player's top left. Keep focus above the party column.
+        local party = f.gf_party
+        if party and party.anchorToFrame == "MSUF_player" and focus.anchorToUnitframe == "player" then
+            focus.offsetY = party.offsetY + focus.height + 8
+        end
         InlineValues(focus, 5)
         InlineValues(boss, 5)
     elseif layout == "wayfarer" then
@@ -502,15 +511,12 @@ function Presets.CopyCombatText(source, layout)
     return Presets.FitCombatText(Suite.CopyValue(source), layout)
 end
 
--- Forever uses Blizzard frames alongside the Modern Raid modules.
 function Presets.BlizzardFrames(source, view)
     if not source or not source.general or not source.boss or not source.focus
         or not source.player or not source.target or not source.gf_party then return source end
     local f = Suite.CopyValue(source)
     local g, boss, focus = f.general, f.boss, f.focus
-    local raid = view.layout == "preMidnight"
     local x = view.width < 1200 and 246 or 350
-    if raid then x = 246 end
     f.player.offsetX, f.target.offsetX = -x, x
     f.player.offsetY, f.target.offsetY = -130, -130
     f.player.detachedPowerBarOffsetX, f.player.detachedPowerBarOffsetY = x, -26
@@ -524,14 +530,6 @@ function Presets.BlizzardFrames(source, view)
         local p, row = "castbar" .. key, f[key:lower()]
         g[p .. "BarWidth"], g[p .. "OffsetX"] = row.width, 0
         g[p .. "OffsetY"] = -row.height - (g[p .. "BarHeight"] or 18) - 5
-    end
-    if raid then
-        local group = f.gf_party
-        group.point, group.relativePoint, group.offsetX, group.offsetY = "TOPLEFT", "TOPLEFT", 16, -262
-        boss.offsetX = -314
-        f.player.detachedPowerBarOffsetY, f.player.detachedPowerBarWidth = -4, 287
-        f.player.detachedPowerBarAnchorToClassPower = true
-        g.castbarPlayerAnchorToUtility, g.castbarPlayerOffsetY = true, 0
     end
     Presets.RaidGrid(f, view, "blizzard")
     return Presets.FitCombatText(f, "blizzard")
@@ -549,7 +547,7 @@ function Presets.RaidFrames(source, view)
             f.general.castbarTargetBarWidth = math.min(209, math.floor(view.width / 2 - 318))
         end
     end
-    return f
+    return Presets.FitCombatText(f, "preMidnight")
 end
 
 -- Keep the five party members in the same column as focus. Leave room
@@ -656,10 +654,6 @@ function Presets.FitTopRows(m, view, layout)
     end
     a.debuffX = -15
     if raid and view.height < 850 and m.lootToastFilter then m.lootToastFilter.scale = 75 end
-    if raid and Suite.Client.isForever and m.lootRolls and (view.width < 1500 or view.height < 850) then
-        local r = m.lootRolls
-        r.point, r.x, r.y, r.width, r.scale = 1, 330, -math.ceil(view.height / 1.4), 310, 70
-    end
 end
 
 -- The native input is clamped to the screen. Give it a real slot even
@@ -693,7 +687,7 @@ local function FitLayout(modules, layout, view)
         -- Older installations of the fixed layouts saved no viewport.
         -- Honor their authored geometry when resetting a single page.
         if layout ~= "nexus" and layout ~= "wayfarer" and layout ~= "centered" and layout ~= "deck"
-            and layout ~= "glow" and layout ~= "cinematic" and layout ~= "yulu" then return end
+            and layout ~= "glow" and layout ~= "cinematic" and layout ~= "yulu" and layout ~= "sha" then return end
         view = Suite.InstallerPreviewModel.Viewport()
     end
     local fit = Suite.InstallerLayout

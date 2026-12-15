@@ -640,6 +640,7 @@ function Layout.ModernFrames(source, view)
     return Suite.Presets.FitCombatText(frames, "modernDark")
 end
 function Layout.FrameFit(layout, view)
+    if layout == "sha" then return Suite.InstallerSha.Frames, view or Suite.InstallerPreviewModel.Viewport() end
     if layout == "yulu" then return Suite.InstallerYulu.Frames, view or Suite.InstallerPreviewModel.Viewport() end
     if layout == "cinematic" then return Suite.InstallerCinematic.Frames, view or Suite.InstallerPreviewModel.Viewport() end
     if layout == "glow" then return Suite.InstallerGlow.Frames, view or Suite.InstallerPreviewModel.Viewport() end
@@ -780,7 +781,7 @@ function Layout.PrepareNotices(m, view, layout)
             toast.point, toast.x, toast.y, toast.scale = 7, math.ceil((24 + 479 * Layout.NexusScale(view)) / .55), 148, 55
         end
     end
-    local custom = { cinematic = Suite.InstallerCinematic, glow = Suite.InstallerGlow, yulu = Suite.InstallerYulu }
+    local custom = { sha = Suite.InstallerSha, cinematic = Suite.InstallerCinematic, glow = Suite.InstallerGlow, yulu = Suite.InstallerYulu }
     if custom[layout] then custom[layout].Modules(m, view) end
     Suite.Presets.FitTopRows(m, view, layout)
     Suite.Presets.FitChatInput(m.chat, layout, view)

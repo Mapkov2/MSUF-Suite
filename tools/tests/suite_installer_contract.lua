@@ -13,6 +13,7 @@ local Suite = {
     PreMidnightModuleCompact = "MSUFM1:MSUF3:pre-midnight",
     PreMidnightForeverModuleCompact = "MSUFM1:MSUF3:pre-midnight-forever",
     CenteredModuleCompact = "MSUFM1:MSUF3:centered", DeckModuleCompact = "MSUFM1:MSUF3:deck",
+    ShaModuleCompact = "MSUFM1:MSUF3:sha",
     YuluModuleCompact = "MSUFM1:MSUF3:yulu",
     CinematicModuleCompact = "MSUFM1:MSUF3:cinematic",
     GlowModuleCompact = "MSUFM1:MSUF3:glow",
@@ -149,7 +150,7 @@ Suite.ProfileIO = {
         assert(text == Suite.PreMidnightModuleCompact or text == Suite.PreMidnightForeverModuleCompact
             or text == Suite.ModernDarkModuleCompact or text == Suite.BlizzardModuleCompact or text == Suite.WayfarerModuleCompact
             or text == Suite.NexusModuleCompact or text == Suite.CenteredModuleCompact or text == Suite.DeckModuleCompact
-            or text == Suite.GlowModuleCompact or text == Suite.CinematicModuleCompact or text == Suite.YuluModuleCompact)
+            or text == Suite.GlowModuleCompact or text == Suite.CinematicModuleCompact or text == Suite.YuluModuleCompact or text == Suite.ShaModuleCompact)
         local modules = {}
         for _, id in ipairs(Suite.SuiteOrder) do modules[id] = { enabled = true } end
         local forever = text == Suite.PreMidnightForeverModuleCompact
@@ -203,7 +204,7 @@ Suite.SuiteProfiles = {
         assert(options and options.preserveSkinLayout and options.screenHeight == false)
         if name == "Modern Raid UI" then
             assert(look == nil and skin == (Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact))
-            assert(frames == (Suite.Client.isForever and Suite.BlizzardFramesCompact or Suite.PreMidnightFramesCompact),
+            assert(frames == (Suite.Client.isForever and Suite.PreMidnightForeverFramesCompact or Suite.PreMidnightFramesCompact),
                 "default layout used the wrong unit frames for this client")
         elseif name == "Modern Dark" then
             assert(frames == Suite.ModernDarkFramesCompact and skin == Suite.ModernDarkSkinCompact)
@@ -422,9 +423,11 @@ local openedInCombat, openReason = Support.CombatStart(SetCombatFlag, function()
 assert(not openedInCombat and openReason == "combat", "setup opened at the combat edge before native lockdown")
 Suite.Installer.Open()
 local window = assert(MSUFSuiteInstallFrame)
+assert(not rawget(window, "sha") and #window.layoutCards == 10, "private preset card in installer")
 copies = 0
 local function CheckLayout()
     local panels = { window.preMidnight, window.blizzard, window.modernDark, window.wayfarer, window.nexus,
+        window.centered, window.deck, window.glow, window.cinematic, window.yulu,
         window.cooldowns, window.scaleToggle, window.keepFrames,
         window.back, window.close, window.next, window.scaleSlider, window.scaleLabel }
     for _, color in ipairs(window.colors) do panels[#panels + 1] = color end
@@ -573,8 +576,8 @@ Suite.Installer.Open()
 window.next.scripts.OnClick()
 assert(window.preMidnight.mark.text == "Selected" and window.colorChoice == "authored" and not window.cooldowns.shown,
     "Forever must default to Pre-Midnight")
-assert(Suite.InstallerProfiles.FrameLayout("preMidnight") == "blizzard",
-    "Forever Pre-Midnight did not select Blizzard frames")
+assert(Suite.Presets.Layout("preMidnight", "Frames") == Suite.PreMidnightForeverFramesCompact,
+    "Forever Modern Raid UI did not select its own frames")
 assert(viewport:GetVerticalScroll() == 0, "reopening setup must reset the module scroll position")
 CheckLayout()
 Suite.Client.isForever = false

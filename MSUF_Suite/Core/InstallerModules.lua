@@ -96,13 +96,13 @@ local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
     local input = CreateFrame("EditBox", nil, box)
     input:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -2)
     input:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 2)
-    if input.SetAutoFocus then input:SetAutoFocus(false) end
-    if input.SetFontObject then input:SetFontObject("GameFontHighlightSmall") end
+    input:SetAutoFocus(false)
+    input:SetFontObject("GameFontHighlightSmall")
     local hint = label(box, "GameFontDisableSmall", 8, -5, 320, 14, "muted")
     hint:SetText(Text("Filter modules…"))
     window.moduleFilterText = ""
     local function Sync()
-        local raw = input.GetText and input:GetText() or ""
+        local raw = input:GetText()
         window.moduleFilterText = raw:match("^%s*(.-)%s*$") or ""
         hint:SetShown(window.moduleFilterText == "")
         if scroll:IsShown() then
@@ -112,10 +112,10 @@ local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
     end
     input:SetScript("OnTextChanged", Sync)
     input:SetScript("OnEscapePressed", function(self)
-        if self.SetText and self.GetText and self:GetText() ~= "" then self:SetText("") end
-        if self.ClearFocus then self:ClearFocus() end
+        if self:GetText() ~= "" then self:SetText("") end
+        self:ClearFocus()
     end)
-    input:SetScript("OnEnterPressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+    input:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     window.moduleFilterBox, window.moduleFilter = box, input
     local reset = navButton(window, 386, 260, 158, Text("Reset defaults"), function()
         if onReset then onReset() end

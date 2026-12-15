@@ -260,7 +260,7 @@ end
 
 function Steps.BlizzardRaidTracker(modules, db)
     local c = Module(modules, "objectives")
-    if c and c.nativeOutsideRaids == nil and c.enabled == false and NS.InstallerLayout then
+    if c and c.nativeOutsideRaids == nil and c.enabled == false then
         NS.InstallerLayout.UpgradeBlizzardTracker(c, db)
     end
 end
@@ -768,7 +768,7 @@ function Steps.NexusHeader(modules)
     if not xp or not map or not a or xp.look ~= 4 or xp.customFill ~= "605589" or xp.customPanel ~= "151519"
         or xp.customBorder ~= "171719" or map.borderColor ~= "202024" or a.borderColor ~= "19191a"
         or type(map.size) ~= "number" or map.size < 120 or map.size > 200 then return end
-    if NS.InstallerLayout then NS.InstallerLayout.UpgradeNexusHud(modules) end
+    NS.InstallerLayout.UpgradeNexusHud(modules)
     if xp.displayStyle == 1 and xp.track == 1 then
         xp.displayStyle, xp.customFill, xp.customPanel, xp.customBorder = 4, "0769bc", "17131e", "121117"
         xp.separateTextColor, xp.showSegments, xp.showSession, xp.showRate, xp.showETA = true, false, false, false, false

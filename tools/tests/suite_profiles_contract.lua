@@ -1227,6 +1227,7 @@ do
     local S = Suite.Suite
     local private = { NS = Suite, Suite = S }
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Roles.lua"))("MSUF_Suite_Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
     local plates = S.Config("nameplates")
     plates.look, plates.nativeSize, plates.plateStackEnemy, plates.protectImport = 3, 3, 3, false

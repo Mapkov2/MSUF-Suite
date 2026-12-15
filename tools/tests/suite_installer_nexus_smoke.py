@@ -167,7 +167,8 @@ for _, forever in ipairs({ false, true }) do
     -- Upgrade a fitted profile at its old revision, including the 183-unit map.
     local function Legacy()
         local db = Copy(profile.suite)
-        db.revision = Suite.Suite.MigrationRevision - 1
+        -- Revision 43 introduced NexusHeader. Later migrations must not move this fixture.
+        db.revision = 42
         local m = db.modules
         local xp, map, a = m.xpBar, m.minimap, m.playerAuras
         xp.customFill, xp.customBorder, xp.customPanel, xp.customRested = "605589", "171719", "151519", "6c8fd6"

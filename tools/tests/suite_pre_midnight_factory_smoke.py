@@ -147,7 +147,7 @@ local function CheckUpperRightLayout(Suite, profile, frames)
             and menu.y + menu.height + 6 == math.min(left.y, right.y), "the menu must clear the centered top action row")
         local auras = profile.suite.modules.playerAuras
         local debuffBottom = scene.minimap.y - auras.y + auras.debuffOffset + auras.debuffIconHeight
-        local clearance = Suite.Client.isForever and 52 or 149
+        local clearance = 149
         assert(boss.y >= debuffBottom + 6 and boss.y < scene.quests.y and boss.x + boss.width + clearance == scene.quests.x,
             "the boss stack must clear player debuffs and reserve room for its buff row beside the quest tracker")
         assert(boss.y + boss.height + math.abs(frames.boss.spacing) * 4 < menu.y)
@@ -252,11 +252,12 @@ local function CheckRetailLayouts(Suite, preset, frames)
     assert(count == 40)
 end
 local function CaptureFrameFit(Suite, text)
-    local encode = MSUF_EncodeCompactTable
+    local encode, serial = MSUF_EncodeCompactTable, 0
     MSUF_EncodeCompactTable = function(data, prefix)
         if data.kind ~= "all" then return encode(data, prefix) end
         assert(prefix == "MSUF3")
-        local key = Suite.Client.isForever and data.payload.target.width == 209 and "MSUF3:raid-quick" or text
+        serial = serial + 1
+        local key = Suite.Client.isForever and (text .. serial) or text
         fixtures[key] = Suite.CopyValue(data)
         return key
     end
@@ -590,7 +591,7 @@ do
         return Suite.CopyValue(fixture)
     end
     CheckStandardNameplates(Suite)
-    CaptureFrameFit(Suite, "MSUF3:blizzard-fit")
+    CaptureFrameFit(Suite, "MSUF3:forever-fit")
     local Import, installed
     Import = MSUF_Profiles_ImportIntoNewProfile
     MSUF_Profiles_ImportIntoNewProfile = function(name, compact, ...)
@@ -603,6 +604,7 @@ do
     end
     local quick = assert(fixtures[setup]).payload
     assert(quick.target.width == 209 and quick.target.threatIndicatorAnchor == "TOPRIGHT")
+    assert(quick.focus.offsetY >= quick.gf_party.offsetY + quick.focus.height + 8, "focus covers the party column")
     assert(quick.focus.threatIndicatorAnchor == "RIGHT" and quick.boss.threatIndicatorAnchor == "RIGHT")
     assert(quick.focus.directNameWidth < 100 and not fixtures[Suite.PreMidnightForeverFramesCompact].payload.focus.threatIndicatorAnchor)
     assert(Suite.Installer.Open())
@@ -612,11 +614,25 @@ do
     assert(MSUF_ActiveProfile == "Default", "preview changed the active profile")
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
-    assert(installed == "MSUF3:blizzard-fit" and MSUF_ActiveProfile == "Modern Raid UI"
-        and fixtures[installed].payload.player.portraitShape == "BLIZZARD"
-        and fixtures[installed].payload.gf_party.point == "TOPLEFT",
-        "Forever must install the Blizzard Standard unit and group frames with the Pre-Midnight Suite layout")
+    assert(installed ~= setup and MSUF_ActiveProfile == "Modern Raid UI")
+    local fitted = assert(fixtures[installed]).payload
+    assert(fitted.player.width == quick.player.width and fitted.player.portraitMode == "OFF"
+        and fitted.target.width == quick.target.width and fitted.gf_party.anchorToFrame == "MSUF_player",
+        "Forever installed a different frame layout than the Modern Raid UI setup card")
+    assert(fitted.player.powerBarDetached and fitted.player.detachedPowerBarAnchorToClassPower
+        and fitted.player.detachedPowerBarOffsetX == 0 and fitted.bars.detachedPowerBarWidthMode == "cooldown",
+        "the player power bar must be centered on class resources, clear of the target")
+    assert(fitted.focus.offsetY == quick.focus.offsetY and fitted.focus.threatIndicatorAnchor == "RIGHT"
+        and fitted.boss.threatIndicatorAnchor == "RIGHT"
+        and fitted.general.castbarFocusOffsetY == 8, "Forever combat text or castbar fit lost")
     local modules = Suite.DB.suite.modules
+    CheckTargetPower(fixtures[installed], true)
+    CheckAuraBorders(fixtures[installed], modules)
+    -- The old offset put the player bar on the target. A preview must expose it too.
+    local shifted = Suite.CopyValue(fitted)
+    shifted.player.detachedPowerBarOffsetX = 246
+    local scene = Suite.InstallerPreviewModel.Build(Suite.DB, shifted, "preMidnight", nil, {width = 1366, height = 768})
+    assert(scene.playerPower.x == scene.resource.x + 246, "preview dropped the detached power offset")
     CheckNameplates(Suite.DB)
     CheckCooldownTint(modules)
     CheckAuraBorders(fixtures[setup], modules)

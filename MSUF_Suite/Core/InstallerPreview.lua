@@ -14,17 +14,26 @@ local function Texture(parent, layer)
     return texture
 end
 
+local function Hover(frame, entered)
+    local panel = frame.panel
+    local info = panel.zoom and panel.zoom:IsShown() and panel.zoom.info or panel.info
+    info:SetText(entered and Text(frame.label) or panel.selectionText)
+end
+
 local function Region(canvas)
     local frame = PixelLayoutRegion(CreateFrame("Button", nil, canvas))
     frame.edge = Texture(frame, "BACKGROUND")
     frame.edge:SetAllPoints(frame)
-    frame.shaped = false
+    frame.shaped, frame.panelBack, frame.panelShape, frame.zoomName = false, false, false, false
     frame.fill = Texture(frame)
     frame.fill:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
     frame.fill:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     frame:EnableMouse(true)
-    frame:SetScript("OnEnter", function() frame.panel.info:SetText(Text(frame.label)) end)
-    frame:SetScript("OnLeave", function() frame.panel.info:SetText(frame.panel.selectionText) end)
+    local hover = Texture(frame, "HIGHLIGHT")
+    hover:SetAllPoints(frame)
+    hover:SetColorTexture(1, 1, 1, .24)
+    frame:SetScript("OnEnter", function() Hover(frame, true) end)
+    frame:SetScript("OnLeave", function() Hover(frame, false) end)
     frame:SetScript("OnClick", function()
         local panel = frame.panel
         panel.selectedModule = frame.module
@@ -49,6 +58,63 @@ local function GridCell(texture, region, item, index, width, height, color)
     texture:SetPoint("TOPLEFT", region, "TOPLEFT",
         column * (item.cellWidth + item.gap) * sx, -row * (item.cellHeight + item.gap) * sy)
     Tint(texture, item.fillColor or color)
+end
+
+-- The printed artwork extends past the bar. Keep its extra area out of
+-- the interactive region, just as on the unit frame in game.
+local function FramePlate(region, item, width, height)
+    local c, plate = item.config, region.details[1]
+    local sx, sy = width / item.width, height / item.height
+    plate:ClearAllPoints()
+    plate:SetPoint("CENTER", region, "CENTER", c.texLayerOffsetX * sx, c.texLayerOffsetY * sy)
+    plate:SetSize(c.texLayerWidth * sx, c.texLayerHeight * sy)
+    plate:SetTexture(item.plate)
+    plate:SetTexCoord(c.texLayerMirrorH and 1 or 0, c.texLayerMirrorH and 0 or 1, 0, 1)
+    Tint(plate, "ffffff")
+    plate:Show()
+    if c.showPower and c.powerBarHeight then
+        local stripe = region.details[2]
+        stripe:ClearAllPoints()
+        stripe:SetPoint("BOTTOM", region, "BOTTOM", 0, 0)
+        stripe:SetSize(width - 1, max(1, c.powerBarHeight * sy - .5))
+        stripe:SetTexture(WHITE)
+        stripe:SetTexCoord(0, 1, 0, 1)
+        Tint(stripe, "4ba9ea")
+        stripe:Show()
+    end
+end
+
+local function Panel(region, item)
+    local key, c = item.panelKey, item.config
+    local back = region.panelBack
+    if not key then
+        if back then back:Hide() end
+        return
+    end
+    if not back then
+        back = Texture(region, "BACKGROUND")
+        region.panelBack = back
+    end
+    local sx, sy = region:GetWidth() / item.width, region:GetHeight() / item.height
+    local r, g, b = Suite.RGB(c[key .. "BackgroundColor"])
+    back:ClearAllPoints()
+    back:SetPoint("CENTER", region, "CENTER", c[key .. "BackgroundX"] * sx, c[key .. "BackgroundY"] * sy)
+    back:SetSize(region:GetWidth() + 2 * c[key .. "BackgroundPaddingX"] * sx,
+        region:GetHeight() + 2 * c[key .. "BackgroundPaddingY"] * sy)
+    region.panelShape = Suite.Skin.PaintBarFill(back, c[key .. "BackgroundShape"] or 1, region.panelShape,
+        r, g, b, c[key .. "BackgroundAlpha"] / 100)
+    back:Show()
+end
+
+local function PowerStripe(region, item, width, height)
+    local stripe = region.details[1]
+    stripe:ClearAllPoints()
+    stripe:SetPoint("BOTTOM", region, "BOTTOM", 0, 0)
+    stripe:SetSize(width, max(1, item.config.powerBarHeight * height / item.height))
+    stripe:SetTexture(WHITE)
+    stripe:SetTexCoord(0, 1, 0, 1)
+    Tint(stripe, item.powerStripe)
+    stripe:Show()
 end
 
 local function Details(region, item, color)
@@ -93,6 +159,8 @@ local function Details(region, item, color)
             end
         end
     end
+    if item.plate then FramePlate(region, item, width, height) end
+    if item.powerStripe then PowerStripe(region, item, width, height) end
     if item.compassArt then
         local trim = region.details[1]
         trim:ClearAllPoints()
@@ -117,7 +185,9 @@ local function Details(region, item, color)
 end
 
 local function Body(region, item, color, background, border)
-    local visible, shaped = item.kind ~= "grid" and not item.compassArt, item.barEdge ~= nil
+    if item.panelKey or region.panelBack then Panel(region, item) end
+    local visible = item.kind ~= "grid" and not item.compassArt and not item.plateLabel and not item.panelKey
+    local shaped = item.barEdge ~= nil
     region.edge:SetShown(visible)
     region.fill:SetShown(visible)
     if not visible then return end
@@ -137,6 +207,107 @@ local function Body(region, item, color, background, border)
     Tint(region.fill, item.fillColor or ((item.kind == "bar" or item.kind == "resource") and color or background))
     region.edge:SetTexture(item.barEdge or WHITE)
     region.fill:SetTexture(item.barMask or (item.kind == "map" and "Interface\\Minimap\\UI-Minimap-Background") or WHITE)
+end
+
+-- Label one member of each stack. Keep the small layout and icons clear.
+local NAMED = { player = true, target = true, pet = true, focus = true, boss = true,
+    party = true, party1 = true, raid = true, minimap = true, chat = true }
+local function ZoomName(region, item, zoom)
+    local label = region.zoomName
+    if not zoom or not NAMED[item.key] or region:GetWidth() < 68 or region:GetHeight() < 20 then
+        if label then label:Hide() end
+        return
+    end
+    if not label then
+        label = PixelLayoutRegion(region:CreateFontString(nil, "OVERLAY", "GameFontHighlight", 4))
+        region.zoomName = label
+        label:SetPoint("CENTER")
+        label:SetWordWrap(false)
+        label:SetShadowColor(0, 0, 0, 1)
+        label:SetShadowOffset(1, -1)
+    end
+    label:SetWidth(region:GetWidth() - 6)
+    label:SetText(Text(item.label))
+    label:Show()
+end
+
+-- The canvas and its pooled buttons move together. Reproject the original
+-- scene, so a two-pixel minimum on the thumbnail never inflates a hit area.
+local function Draw(panel, zoom)
+    local scene, meter = panel.layoutScene, panel.meter
+    local color, background, border = meter.barColor or "e6ecf2", meter.bgColor or "101010", meter.borderColor or "575b58"
+    local w, h = 312, 175.5
+    if zoom then w, h = max(1, zoom:GetWidth() - 28), max(1, zoom:GetHeight() - 58) end
+    local scale = min(w / scene.width, h / scene.height)
+    local width, height = scene.width * scale, scene.height * scale
+    panel.canvas:SetSize(width, height)
+    panel.canvas:ClearAllPoints()
+    panel.canvas:SetPoint("TOPLEFT", zoom or panel, "TOPLEFT", 14 + (w - width) / 2, -44 - (h - height) / 2)
+    for index, item in ipairs(scene) do
+        local region = panel.kit:Acquire("region", index)
+        region.panel, region.label, region.module = panel, item.label, item.module
+        region:ClearAllPoints()
+        region:SetPoint("TOPLEFT", panel.canvas, "TOPLEFT", item.x * scale, -item.y * scale)
+        region:SetSize(max(2, item.width * scale), max(2, item.height * scale))
+        Body(region, item, color, background, panel.selectedModule == item.module and color or border)
+        Details(region, item, color)
+        if zoom or region.zoomName then ZoomName(region, item, zoom) end
+    end
+    panel.kit:ReleaseAll("region", #scene + 1)
+end
+
+local function DockCanvas(panel, parent)
+    local canvas = panel.canvas
+    canvas:ClearAllPoints()
+    canvas:SetParent(parent)
+    local level = parent:GetFrameLevel() + 1
+    if canvas:GetFrameLevel() ~= level then canvas:SetFrameLevel(level) end
+    for _, button in ipairs(panel.kit:List("region")) do
+        if button:GetFrameLevel() ~= level + 1 then button:SetFrameLevel(level + 1) end
+    end
+end
+
+local function Enlarge(panel)
+    if Suite.InCombat() or not panel.layoutScene or not panel.canvas:IsShown() then return end
+    local zoom = panel.zoom
+    if not zoom then
+        zoom = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
+        panel.zoom = zoom
+        zoom:Hide()
+        zoom:SetPoint("CENTER", UIParent, "CENTER")
+        zoom:SetFrameLevel(600)
+        zoom:EnableMouse(true)
+        local shade = Texture(zoom, "BACKGROUND")
+        shade:SetAllPoints(zoom)
+        shade:SetColorTexture(.025, .035, .045, .98)
+        zoom.info = Appearance.Label(zoom, "GameFontNormal", 14, -12, 1, 24, "section")
+        local function Close() zoom:Hide() end
+        zoom.close = Appearance.Button(zoom, 0, 0, 116, "-  " .. Text("Close"), Close)
+        zoom.close:ClearAllPoints()
+        zoom.close:SetPoint("TOPRIGHT", zoom, "TOPRIGHT", -14, -7)
+        zoom.close:SetFrameLevel(zoom:GetFrameLevel() + 1)
+        zoom:SetScript("OnHide", function()
+            DockCanvas(panel, panel)
+            if panel.layoutScene then Draw(panel) end
+            panel.info:SetText(panel.selectionText)
+        end)
+        Suite.PreviewKit.Handles(panel.kit, { owner = zoom, escape = Close })
+        Suite.Client.AttachControllerWindow(zoom)
+    end
+    zoom:SetScale(1 / panel.window:GetScale())
+    zoom:SetSize(UIParent:GetWidth(), UIParent:GetHeight())
+    zoom.info:SetWidth(max(1, zoom:GetWidth() - 160))
+    zoom.info:SetText(panel.selectionText)
+    zoom:SetPropagateKeyboardInput(true)
+    DockCanvas(panel, zoom)
+    Draw(panel, zoom)
+    zoom:Show()
+    Suite.Client.ResumeControllerWindow(zoom)
+end
+
+local function ClearScene(panel)
+    panel.layoutScene, panel.meter = false, false
+    if panel.zoom then panel.zoom:Hide() end
 end
 
 function Preview.Build(window, profile, frames, navigate)
@@ -160,35 +331,22 @@ function Preview.Build(window, profile, frames, navigate)
     panel.modules = Appearance.Button(panel, 14, 12, 312, Text("Choose modules"), function()
         if panel.navigate then panel.navigate() end
     end)
+    panel.window = window
     panel.navigate = navigate
     window.layoutPreview = panel
     panel.profile, panel.frames = profile, frames
     Suite.InstallerFrameColors.Build(panel)
-    Suite.InstallerScreenshot.Build(panel, function() Suite.Installer.Refresh() end, window)
+    panel.zoom = false
+    panel.zoomIn = Appearance.Button(panel, 296, 350, 30, "+", function() Enlarge(panel) end)
+    panel.zoomIn:SetScript("OnEnter", function() panel.info:SetText(Text("Zoom in")) end)
+    panel.zoomIn:SetScript("OnLeave", function() panel.info:SetText(panel.selectionText) end)
+    Suite.InstallerScreenshot.Build(panel, function() Suite.Installer.Refresh() end)
+    window:HookScript("OnHide", function()
+        ClearScene(panel)
+        if panel.screenshotZoom then panel.screenshotZoom:Hide() end
+    end)
     panel:Hide()
     return panel
-end
-
-local function Paint(panel, profile, frames, layout, overrides, viewport)
-    local scene = Suite.InstallerPreviewModel.Build(profile, frames, layout, overrides, viewport)
-    local meter = profile and profile.suite and profile.suite.modules.damageMeter or {}
-    local color, background, border = meter.barColor or "e6ecf2", meter.bgColor or "101010", meter.borderColor or "575b58"
-    local scale = min(312 / scene.width, 175.5 / scene.height)
-    local width, height = scene.width * scale, scene.height * scale
-    panel.canvas:SetSize(width, height)
-    panel.canvas:ClearAllPoints()
-    panel.canvas:SetPoint("TOPLEFT", panel, "TOPLEFT", 14 + (312 - width) / 2, -44 - (175.5 - height) / 2)
-    for index, item in ipairs(scene) do
-        local region = panel.kit:Acquire("region", index)
-        region.panel, region.label, region.module = panel, item.label, item.module
-        region:ClearAllPoints()
-        region:SetPoint("TOPLEFT", panel.canvas, "TOPLEFT", item.x * scale, -item.y * scale)
-        region:SetSize(max(2, item.width * scale), max(2, item.height * scale))
-        Body(region, item, color, background, panel.selectedModule == item.module and color or border)
-        Details(region, item, color)
-    end
-    panel.kit:ReleaseAll("region", #scene + 1)
-    return scene
 end
 
 local function Context(panel, profile, overrides, options, viewport, scene)
@@ -205,7 +363,7 @@ local function Context(panel, profile, overrides, options, viewport, scene)
     panel.viewport:SetText(scaleText:format(
         viewport.physicalWidth, viewport.physicalHeight, viewport.scale * 100))
     panel.frameSource:SetText(not scene.frameSettingsAvailable and Text("MSUF frame preview unavailable")
-        or options and options.keepFrames and Text("Current MSUF frames") or Text("Factory MSUF frames"))
+        or options and options.frameSourceLabel or Text("Factory MSUF frames"))
     panel.note:SetText(scene.externalFrames and Text("Externally anchored frames are not shown. Icons use sample values.")
         or Text("Module choices and UI scale update here. Icons use sample values."))
 end
@@ -213,6 +371,7 @@ end
 function Preview.Show(window, shown, layout)
     local panel = window.layoutPreview
     if not panel then return end
+    ClearScene(panel)
     window:SetWidth(shown and 940 or 580)
     panel:SetShown(shown)
     local width, height = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
@@ -224,11 +383,14 @@ function Preview.Show(window, shown, layout)
     end
     local profile, overrides, options = panel.profile()
     local viewport = Suite.InstallerPreviewModel.Viewport(options)
+    panel.modules:SetShown(not (options and options.modulesStep))
     local frames = options and options.keepFrames and Suite.HostBridge.CurrentFramePreview() or nil
     if not (options and options.keepFrames) then frames = panel.frames(layout) end
     frames = Suite.InstallerFrameColors.Preview(frames)
-    local scene = Paint(panel, profile, frames, layout, overrides, viewport)
-    Context(panel, profile, overrides, options, viewport, scene)
+    panel.layoutScene = Suite.InstallerPreviewModel.Build(profile, frames, layout, overrides, viewport)
+    panel.meter = profile and profile.suite and profile.suite.modules.damageMeter or {}
+    Draw(panel)
+    Context(panel, profile, overrides, options, viewport, panel.layoutScene)
     Suite.InstallerFrameColors.Show(panel, options and options.frameColorsStep, options and options.plan, frames)
     Suite.InstallerScreenshot.Show(panel, layout, options)
 end

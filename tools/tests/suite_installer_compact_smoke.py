@@ -10,6 +10,7 @@ import build_compact_factory as factory
 import build_glow_factory as glow
 import build_cinematic_factory as cinematic
 import build_yulu_factory as yulu
+import build_sha_factory as sha
 from build_forever_factory_preview import decode
 from build_modern_dark_factory import literal, PRESETS
 
@@ -260,6 +261,10 @@ local function checkHud(scene, forever)
             local x = left and r.x+r.width+dx-width or r.x+dx
             scene[#scene+1] = {key=key.."Threat", x=x, y=r.y+r.height/2-height/2-row.threatIndicatorOffsetY,
                 width=width, height=height}
+        elseif layout=="preMidnight" and key=="target" then
+            assert(anchor=="TOPRIGHT" and row.directNamePoint=="TOPLEFT"
+                and row.directNameOffsetX+row.directNameWidth+5*row.threatIndicatorSize+6<=r.width+dx,
+                "Modern Raid UI target name covers threat")
         elseif layout=="wayfarer" and key=="target" then
             assert(anchor=="LEFT" and dx>=40 and row.directHealthLeftRelativePoint=="TOPLEFT")
         elseif layout=="modernDark" and key=="target" then
@@ -429,11 +434,11 @@ local function checkUtilities(S,key,m)
     end
 end
 
-local function checkCatalog(S)
+local function checkCatalog(S, layouts)
     local accents = {}
-    for _, entry in ipairs(S.InstallerProfiles.Layouts) do
+    for _, entry in ipairs(layouts) do
         local key = entry[1]
-        local frames = assert(S.HostBridge.FactoryFramePreview(S.InstallerProfiles.FrameLayout(key)))
+        local frames = assert(S.HostBridge.FactoryFramePreview(key))
         local original = assert(S.ProfileIO.PrepareProfile(S.Presets.Layout(key, "Module"), false))
         local profile = S.Presets.SetupProfile(original, key)
         local choice = {layout=key,width=1280,height=720}
@@ -487,6 +492,11 @@ local function checkCatalog(S)
             {1599,900},{1599,899},{1450,900},{1499,850},{1550,880}}) do
             sizes[#sizes+1] = size
         end
+        if key=="sha" then sizes[#sizes+1]={1440,810} end
+        if key=="yulu" then
+            sizes[#sizes+1]={2558,1437}
+            sizes[#sizes+1]={1085,720} -- spacing rounds up as the 16th icon approaches chat
+        end
         if key=="modernDark" then
             sizes[#sizes+1]={1024,820}
             sizes[#sizes+1]={1052,900}
@@ -504,8 +514,17 @@ local function checkCatalog(S)
                     assert(raid.config.unitsPerColumn * raid.config.maxColumns >= count)
                 elseif key=="wayfarer" then
                     assert(scene.party and scene.party.count==4)
-                elseif key=="modernDark" or S.InstallerProfiles.FrameLayout(key)=="blizzard" then
+                elseif key=="preMidnight" then
+                    assert(scene.party1 and scene.party4 and scene.party1.x == scene.player.x + scene.party1.config.offsetX,
+                        "Modern Raid UI party lost its player anchor")
+                elseif key=="modernDark" or key=="blizzard" then
                     assert(scene.party and scene.party.count==5)
+                end
+                if key=="preMidnight" then
+                    local power = assert(scene.playerPower)
+                    assert(scene.player.width == 209 and scene.target.width == 209 and not scene.playerPortrait)
+                    assert(power.x == scene.resource.x and power.width == scene.resource.width
+                        and power.x + power.width <= scene.target.x, "Modern Raid UI power bar shifted onto target")
                 end
                 if key == "glow" then
                     assert(scene.target.fillColor ~= scene.player.fillColor)
@@ -557,19 +576,60 @@ local function checkCatalog(S)
                 end
                 if key=="yulu" then
                     assert(scene.playerPortrait.barMask and scene.targetPortrait.barMask)
+                    local buffs=scene.playerAuras
+                    local left=buffs.x-(buffs.config.perRow-buffs.count)*(buffs.iconWidth+buffs.gap)
+                    assert(left>=scene.chat.x+scene.chat.width+2, "full buff row covers chat")
+                    assert(buffs.x+buffs.width+15+4<=scene.buffReminders.x, "buff expand button covers reminders")
                     assert(scene.playerPortrait.x < scene.player.x and scene.targetPortrait.x > scene.target.x)
                     assert(scene.targettarget.x < scene.target.x and scene.utilityCooldowns.y > scene.playerValues.y)
                     assert(scene.chat.x < 80 and scene.chat.y < 80 and scene.quests.x < 80)
+                    assert(scene.bar1.panelKey=="bar1" and scene.bar5.panelKey=="bar5")
+                    assert(scene.player.plate and scene.target.plate and scene.playerValues.plateLabel)
+                    if scene.party then
+                        assert(scene.party.barMask:find("YuluParty") and scene.party.config.nameAnchor=="CENTER")
+                    end
+                    if view.width==2558 and view.height==1437 then
+                        assert(math.abs(scene.playerPortrait.x-784)<2 and math.abs(scene.playerPortrait.y-1102)<2)
+                        assert(math.abs(scene.targetPortrait.x-1698.5)<2 and scene.bar5.width==72,
+                            ("target portrait %.2f middle button %.2f"):format(scene.targetPortrait.x,scene.bar5.width))
+                        assert(math.abs(scene.bar5.x+scene.bar5.width/2-1279)<.1)
+                        assert(scene.playerAuras.count==7 and math.abs(scene.playerAuras.x-1061)<2)
+                        assert(math.abs(scene.playerAuras.x+scene.playerAuras.width-1414)<2)
+                        assert(math.abs(scene.playerAuras.y-63)<2)
+                    end
                     if view.width==1920 and view.height==1080 then
-                        assert(scene.playerAuras.x==450 and scene.playerAuras.y==47)
+                        assert(scene.playerCast.y==893 and scene.targetCast.y==893)
+                        assert(scene.bar1.x==545.5 and scene.bar1.y==991 and scene.bar5.x==933)
+                        if scene.party then
+                            assert(scene.party.y==492 and scene.party.cellHeight==56 and scene.party.gap==13)
+                        end
+                        assert(scene.playerAuras.x==797 and scene.playerAuras.y==47)
                         assert(scene.playerPortrait.x==589 and scene.playerPortrait.y==828)
                         assert(scene.player.x==651 and scene.player.y==823 and scene.player.width==186)
                     end
                 end
+                if key=="sha" then
+                    local p, row, r = scene.player, scene.cooldowns, scene.resource
+                    assert(row.count==9 and scene.utilityCooldowns.count==7 and scene.trackedBuffs.count==4)
+                    assert(p.x==row.x and p.width==row.width and p.x==r.x and p.width==r.width)
+                    assert(row.y+row.height<p.y and r.y+r.height<row.y)
+                    local numberTop = r.y+r.height/2-r.config.classPowerTextOffsetY-r.config.classPowerFontSize/2
+                    assert(scene.trackedBuffs.y+scene.trackedBuffs.height+1<=numberTop, "buffs cover resource text")
+                    assert(scene.playerCast.y>p.y+p.height and scene.playerCast.y+scene.playerCast.height<scene.utilityCooldowns.y)
+                    assert(scene.targetdebuff.x+scene.targetdebuff.width<scene.targetbuff.x)
+                    assert(scene.actions.y+scene.actions.height<scene.w2.y and scene.w1.x+scene.w1.width<scene.w2.x)
+                    if view.width==1440 and view.height==810 then
+                        assert(p.x==616.5 and p.y==517 and p.width==207)
+                        assert(scene.targetPortrait.x>scene.target.x+scene.target.width)
+                        assert(math.abs(row.y-494)<=2 and math.abs(scene.utilityCooldowns.y-557)<=2)
+                    end
+                    local function fits(a,b) return a.y+a.height<=b.y or a.x+a.width<=b.x end
+                    assert(fits(scene.targettarget,scene.quests) and fits(scene.targetPortrait,scene.quests))
+                end
                 checkHud(scene, S.Client.isForever)
                 checkFit(scene,key,view)
                 assert(scene.buffReminders, key.." missing preview reminders")
-                local res = key~="deck" and key~="cinematic" and key~="glow" and key~="yulu" and not S.Client.isForever
+                local res = key~="deck" and key~="cinematic" and key~="glow" and key~="yulu" and key~="sha" and not S.Client.isForever
                 assert((scene.battleRes~=nil)==res, key.." battle resurrection preview")
                 fullRows(scene)
                 if key=="modernDark" or key=="blizzard" then
@@ -596,7 +656,7 @@ local function checkCatalog(S)
     end
 end
 for _,forever in ipairs({false,true}) do
-    for _,key in ipairs({"centered","deck","glow","cinematic","yulu"}) do
+    for _,key in ipairs({"centered","deck","glow","cinematic","yulu","sha"}) do
         _G.MapkoSkin = nil
         local S = H.Setup({root=root, forever=forever, uiWidth=1280,uiHeight=720,
             addons={MSUF_Suite_Skin=true,MSUF_Suite_Tooltips=true}})
@@ -630,7 +690,15 @@ for _,forever in ipairs({false,true}) do
             return true
         end
         assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite",S)
-        if key=="centered" then checkCatalog(S) end
+        if key=="centered" then checkCatalog(S, S.InstallerProfiles.Layouts) end
+        if key=="sha" then
+            -- Exercise the unpublished profile only in this isolated test world.
+            local picker = S.InstallerProfiles
+            assert(not picker.Find(key) and not picker.Find("Sha Season 1"))
+            local draft = { key, "Sha Season 1", "" }
+            table.insert(picker.Layouts, draft)
+            checkCatalog(S, {draft})
+        end
         local before=MSUF_DB
         assert(S.Installer.Open(nil,false,key))
         local window=MSUFSuiteInstallFrame
@@ -687,13 +755,43 @@ for _,forever in ipairs({false,true}) do
             end
             assert(MSUF_DB.target.portraitOffsetX == -MSUF_DB.target.offsetX)
             assert(MSUF_DB.player.portraitOffsetX == -MSUF_DB.player.offsetX)
+        elseif key == "sha" then
+            local player, b, cd = MSUF_DB.player, MSUF_DB.bars, modules.cooldownManager
+            assert(micro.layoutY < modules.minimap.y - modules.minimap.size)
+            assert(cd.ess_perRow==9 and cd.ess_maxIcons==9 and cd.uti_perRow==7 and cd.uti_maxIcons==7)
+            assert(b.classPowerTextMode==(forever and "AUTO" or "STAGGER_PERCENT"))
+            assert(cd.ess_size*9==player.width and b.classPowerWidth==player.width and player.offsetX==0)
+            assert(player.showHP and not player.showName and not player.powerBarDetached and player.textRight=="CURRENT")
+            assert(player.absorbAnchorMode==3 and MSUF_DB.target.absorbAnchorMode==3)
+            assert(modules.damageMeter.windowCount==2 and modules.damageMeter.w1Type==1 and modules.damageMeter.w2Type==3)
+            assert(modules.actionbars.bar1Rows==2 and modules.actionTracker.rows==6)
         elseif key == "yulu" then
             assert(micro.layoutY < modules.minimap.y - modules.minimap.size)
             assert(MSUF_DB.player.texLayerEnabled and MSUF_DB.target.texLayerMirrorH)
             assert(MSUF_DB.player.portraitCastSpellIcon and MSUF_DB.target.portraitCastSpellIcon)
+            local cursor = modules.cursorEffects
+            assert(cursor.enabled == not forever and cursor.showTrail and cursor.trailStyle == 2)
+            assert(cursor.look == 5 and cursor.ringShape == 4 and not cursor.showDot and not cursor.showCast)
+            assert(cursor.trailColor == "ffdc83" and cursor.trailWidth == 14 and cursor.trailDuration == 150)
+            assert(cursor.showGCD and cursor.gcdStyle == 2 and not cursor.gcdDetached and not cursor.gcdOutside)
             assert(modules.chat.windowY > 500 and modules.actionbars.bar5Buttons == 1)
-            assert(modules.actionbars.bar5RoundButtons and not modules.actionbars.bar5Background)
-            assert(modules.playerAuras.growRight and modules.bags.bagBarVisibility==S.BagsBarVisibility.NEVER)
+            local ab, cd = modules.actionbars, modules.cooldownManager
+            assert(ab.bar5RoundButtons and ab.bar5Background and ab.bar5BackgroundShape==5)
+            assert(ab.bar1BackgroundShape==3 and ab.bar2BackgroundShape==4 and modules.chat.panelRound)
+            assert(ab.pressRipple and ab.castAnimations and ab.cooldownReadyFlash)
+            assert(ab.bar6FadeDuration>0 and ab.bar7FadeDuration>0)
+            assert(cd.pressFeedback and cd.ess_readyPulse and cd.pulseCombat and cd.pulseSize>=32)
+            assert(cd.pulseY>cd.ess_y and cd.pulseY<0)
+            assert(not modules.playerAuras.growRight and modules.bags.enabled)
+            assert(modules.bags.bagBarVisibility==S.BagsBarVisibility.OUT_OF_COMBAT)
+            assert(modules.bags.bagBarHideMounted and modules.bags.bagBarHideInVehicle)
+            local meter = modules.damageMeter
+            assert(meter.enabled and meter.windowCount==1 and meter.w1HideWorld and meter.windowEntrance==2)
+            assert(not meter.w1HideDungeon and not meter.w1HideRaid and not meter.w1HidePvP)
+            assert(cd.animateNewIcons)
+            for _, prefix in ipairs({"ess_", "uti_", "buf_"}) do
+                assert(cd[prefix.."hideMounted"] and cd[prefix.."hideVehicle"] and cd[prefix.."fadeTime"] > 0)
+            end
         else
             assert(micro.layoutX < modules.minimap.x - modules.minimap.size)
         end
@@ -717,7 +815,7 @@ for _,forever in ipairs({false,true}) do
         assert(modules.actionbars.bar1Buttons==buttons and modules.actionbars.bar2Buttons==buttons)
         local cinematic = key == "cinematic"
         assert(modules.lootRolls.urgentTimer and modules.lootToastFilter.minQuality==(cinematic and 2 or 3))
-        assert(modules.xpBar.showOnGain == (cinematic or key=="yulu"))
+        assert(modules.xpBar.showOnGain == (cinematic or key=="yulu" or key=="sha"))
         if cinematic then
             assert(S.QoLVisualStyles[modules.lootToastFilter.look].accent == "e3ba73")
             for _,notice in ipairs({modules.xpBar,modules.lootToastFilter}) do
@@ -731,11 +829,22 @@ for _,forever in ipairs({false,true}) do
         assert(reset.minimap.size==modules.minimap.size and reset.actionbars.bar1Y==modules.actionbars.bar1Y)
         checkUtilities(S,key,modules)
         checkUtilities(S,key,reset)
+        if key=="sha" then
+            assert(reset.damageMeter.w1X==modules.damageMeter.w1X and reset.damageMeter.w2Type==3)
+            assert(reset.cooldownManager.ess_y==modules.cooldownManager.ess_y)
+        end
         if key=="glow" then assert(reset.bags.bagBarVisibility==S.BagsBarVisibility.NEVER) end
+        if key=="yulu" then
+            assert(reset.bags.bagBarVisibility==S.BagsBarVisibility.OUT_OF_COMBAT and not reset.playerAuras.growRight)
+            assert(reset.damageMeter.windowEntrance==2 and reset.cooldownManager.animateNewIcons)
+            local cursor = reset.cursorEffects
+            assert(cursor.trailStyle == 2 and cursor.trailOpacity == 72 and cursor.gcdStyle == 2)
+            assert(cursor.showGCD and not cursor.gcdDetached and not cursor.gcdOutside)
+        end
         assert(reset.lootRolls.enabled and reset.lootToastFilter.enabled)
         assert(reset.lootToastFilter.look == modules.lootToastFilter.look and reset.lootRolls.look == modules.lootRolls.look)
         assert(reset.damageMeter.barColor == modules.damageMeter.barColor and reset.chat.accentColor == modules.chat.accentColor)
-        assert(reset.xpBar.showOnGain == (cinematic or key=="yulu") and reset.lootToastFilter.fadeOut == modules.lootToastFilter.fadeOut)
+        assert(reset.xpBar.showOnGain == (cinematic or key=="yulu" or key=="sha") and reset.lootToastFilter.fadeOut == modules.lootToastFilter.fadeOut)
         checkPlateAuras(S,key,modules.nameplates)
         checkPlateAuras(S,key,reset.nameplates)
         assert(modules.minimap.trackingIcon==reset.minimap.trackingIcon and modules.minimap.calendarIcon==reset.minimap.calendarIcon)
@@ -831,7 +940,7 @@ for _,forever in ipairs({false,true}) do
         assert(S.Presets.ApplyFrameTooltips(S.DB,{unit="blizzard"}) and writes==2)
     end
 end
-print("Ten presets, both clients, 71 shared viewports plus two narrow Modern Dark cases, party and raid layouts, installs and resets")
+print("Eleven presets, both clients, 71 shared viewports plus Sha 1440x810, Yulu 2558x1437 and 1085x720 and two narrow Modern Dark cases, party and raid layouts, installs and resets")
 """
 
 
@@ -846,13 +955,16 @@ def main():
             value = decode(text, prefix)
             assert b"actionBarKeys" not in value
             fixtures[text[7:] if part == "Module" else text] = value
-    for key in ("Yulu", "Cinematic", "Glow", "Nexus", "PreMidnight", "PreMidnightForever", "ModernDark", "Blizzard", "Wayfarer"):
+    for key in ("Sha", "Yulu", "Cinematic", "Glow", "Nexus", "PreMidnight", "PreMidnightForever", "ModernDark", "Blizzard", "Wayfarer"):
         for part, prefix in (("Frames", "MSUF3:"), ("Module", factory.MODULE)):
             text = literal(PRESETS / (key + "Factory.lua"), "Suite." + key + part + "Compact")
             fixtures[text[7:] if part == "Module" else text] = decode(text, prefix)
     assert (PRESETS / "GlowFactory.lua").read_text(encoding="utf-8").strip() == glow.build().strip()
     assert (PRESETS / "CinematicFactory.lua").read_text(encoding="utf-8").strip() == cinematic.build().strip()
     assert (PRESETS / "YuluFactory.lua").read_text(encoding="utf-8").strip() == yulu.build().strip()
+    assert (PRESETS / "ShaFactory.lua").read_text(encoding="utf-8").strip() == sha.build().strip()
+    skin = literal(PRESETS / "ShaFactory.lua", "Suite.ShaSkinCompact")
+    fixtures[skin] = decode(skin, "MSKIN1:")
     skin = literal(PRESETS / "YuluFactory.lua", "Suite.YuluSkinCompact")
     fixtures[skin] = decode(skin, "MSKIN1:")
     skin = literal(PRESETS / "CinematicFactory.lua", "Suite.CinematicSkinCompact")

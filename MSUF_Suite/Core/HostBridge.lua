@@ -8,9 +8,7 @@ local coreAPI
 
 -- Catalog and factory preview share the live host namespace; do not cache
 -- a missing or late-published older host export.
-local function HostNamespace()
-    return _G.MSUF_NS
-end
+local function HostNamespace() return _G.MSUF_NS end
 HostBridge.Namespace = HostNamespace
 
 -- The table MSUF publishes as MSUF_HostAPI (any version), else nil.
@@ -584,7 +582,8 @@ function HostBridge.LayoutFrameCompact(layout, viewport)
 end
 
 function HostBridge.FactoryFramePreview(layout)
-    local compact = (layout == "yulu" or layout == "nexus" or layout == "glow" or layout == "cinematic" or Suite.InstallerLayout.IsCompact(layout))
+    local compact = (layout == "sha" or layout == "yulu" or layout == "nexus" or layout == "glow"
+        or layout == "cinematic" or Suite.InstallerLayout.IsCompact(layout))
         and Suite.Presets.Layout(layout, "Frames") or HostBridge.LayoutFrameCompact(layout)
     if type(compact) ~= "string" then return nil end
     if framePreviews[compact] then return framePreviews[compact] end

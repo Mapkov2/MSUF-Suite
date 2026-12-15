@@ -51,7 +51,51 @@ for _, forever in ipairs({ false, true }) do
     window.next.scripts.OnClick() -- layout
     local map = assert(Region(panel, "minimap"), "preview module has no navigation owner")
     assert(map.kind == "Button" and map.scripts.OnClick, "layout elements are still hover-only")
+    local plus = assert(rawget(panel, "zoomIn"), "missing layout zoom")
+    panel.modules.scripts.OnClick()
+    assert(window.moduleScroll:IsShown() and not panel.modules:IsShown(), "modules shortcut links to itself")
+    window.back.scripts.OnClick()
+    assert(window.keepFrames:IsShown(), "Back from the module shortcut did not return to the preset")
+    plus.scripts.OnEnter()
+    assert(panel.info:GetText() == Suite.Text("Zoom in"))
+    plus.scripts.OnLeave()
+    assert(panel.info:GetText() == panel.selectionText)
+    local original, reads, count = panel.canvas:GetWidth(), frameReads, #panel.regions
+    local left, top, width = map.point[4], map.point[5], map:GetWidth()
+    local special = #UISpecialFrames
+    plus.scripts.OnClick()
+    local zoom = assert(panel.zoom)
+    assert(zoom:IsShown() and panel.canvas:GetWidth() > 1500 and panel.canvas:GetHeight() <= UIParent:GetHeight() - 52)
+    assert(panel.canvas:GetParent() == zoom and panel.canvas:GetFrameLevel() > zoom:GetFrameLevel()
+        and map:GetFrameLevel() > panel.canvas:GetFrameLevel() and zoom.close:GetFrameLevel() > zoom:GetFrameLevel(),
+        "the dimmer may intercept a click on the enlarged layout")
+    local ratio = panel.canvas:GetWidth() / original
+    assert(map == Region(panel, "minimap") and math.abs(map.point[4] - left * ratio) < 1e-5
+        and math.abs(map.point[5] - top * ratio) < 1e-5 and math.abs(map:GetWidth() - width * ratio) < 1e-5,
+        "magnification detached the clickable area from the minimap")
+    map.scripts.OnEnter()
+    assert(zoom.info:GetText() == Suite.Text(map.label))
+    map.scripts.OnLeave()
+    assert(zoom.info:GetText() == panel.selectionText)
+    local propagated, focus
+    GetCurrentKeyBoardFocus = function() return focus end
+    function zoom:SetPropagateKeyboardInput(value) propagated = value end
+    focus = { IsObjectType = function(_, kind) return kind == "EditBox" end }
+    zoom.scripts.OnKeyDown(zoom, "ESCAPE")
+    assert(propagated and zoom:IsShown(), "Escape was stolen from an input")
+    focus = nil
+    zoom.scripts.OnKeyDown(zoom, "ESCAPE")
+    assert(not propagated and not zoom:IsShown() and window:IsShown() and panel.canvas:GetWidth() == original,
+        "Escape left setup instead of returning to the same step")
+    assert(panel.canvas:GetParent() == panel and map:GetFrameLevel() == panel:GetFrameLevel() + 2,
+        "the thumbnail retained the zoom layer")
+    plus.scripts.OnClick()
+    zoom.close.scripts.OnClick()
+    assert(panel.zoom == zoom and not zoom:IsShown() and frameReads == reads and #panel.regions == count
+        and #UISpecialFrames == special and not zoom.scripts.OnUpdate, "zoom rebuilt the profile or left work behind")
+    plus.scripts.OnClick()
     map.scripts.OnClick()
+    assert(not zoom:IsShown(), "the enlarged layout still covers the chosen module")
     assert(window.moduleScroll:IsShown() and panel:IsShown() and window.moduleFocus == "minimap",
         "clicking the minimap did not navigate to its staged module choice")
     local mapRow = Row(window, "minimap")
@@ -156,6 +200,8 @@ for _, forever in ipairs({ false, true }) do
     assert(panel:IsShown() and window.review[1]:IsShown(), "review lost the final staged preview")
     panel.modules.scripts.OnClick()
     assert(window.moduleScroll:IsShown() and panel:IsShown(), "review cannot return to module choices")
+    window.back.scripts.OnClick()
+    assert(window.review[1]:IsShown(), "Back from a module shortcut discarded the review step")
     assert(Equal(MSUF_DB, saved) and Equal(Suite.RootDB, savedSuite) and Equal(profile, cached),
         "preview navigation changed saved settings or a factory")
     local otherLoads = {}

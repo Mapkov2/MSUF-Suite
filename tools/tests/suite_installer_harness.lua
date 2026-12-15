@@ -30,6 +30,9 @@ local function Widget(kind)
     function methods:GetWidth() return self.width end
     function methods:GetHeight() return self.height end
     function methods:GetParent() return rawget(self, "parent") end
+    function methods:SetParent(parent) self.parent = parent end
+    function methods:GetFrameLevel() return rawget(self, "level") or 1 end
+    function methods:SetFrameLevel(level) self.level = level end
     function methods:SetFrameStrata(value) self.strata = value end
     function methods:GetFrameStrata() return self.strata end
     function methods:SetScale(value) self.scale = value end

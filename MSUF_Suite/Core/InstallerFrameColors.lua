@@ -107,9 +107,13 @@ local function UseBlizzardGroups(copy)
     end
 end
 
-function F.Reset()
+function F.Reset(preview)
     F.ClosePicker()
     choices, cachedSource, cachedPreview = {}, nil, nil
+    if preview then
+        if Valid(preview.unit) then choices.unit = preview.unit end
+        if Valid(preview.group) then choices.group = preview.group end
+    end
 end
 
 function F.Choices()

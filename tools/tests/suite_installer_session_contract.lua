@@ -202,8 +202,7 @@ for _, forever in ipairs({false, true}) do
             f.next.scripts.OnClick()
             assert(MSUF_ActiveProfile == name and Suite.Database.GetActiveProfileName() == name,
                 layout .. " expected " .. name .. ", got " .. tostring(MSUF_ActiveProfile) .. " " .. tostring(f.status.text))
-            local expected = forever and layout == "preMidnight" and "blizzard" or layout
-            assert(imports == before + 1 and compact == Suite.HostBridge.LayoutFrameCompact(expected), layout .. " wrong frame import")
+            assert(imports == before + 1 and compact == Suite.HostBridge.LayoutFrameCompact(layout), layout .. " wrong frame import")
             assert(Suite.RootDB.installation.profile == layout and Suite.RootDB.installation.keepFrames == false)
             assert(MSUF_GlobalDB.profiles[previous] == frames and Suite.Database.GetProfile(previous) == modules,
                 "previous profile replaced")
@@ -213,8 +212,7 @@ for _, forever in ipairs({false, true}) do
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
--- The Forever note used to start inside the nine-unit gap above the first
--- preset. Check the actual selection step, including toggles and a return.
+-- The status area must stay clear of cards and never announce a different preset.
 do
     local Suite = H.Setup({ root = root, forever = true })
     assert(Suite.Installer.Open())
@@ -227,10 +225,10 @@ do
         return f:GetHeight() - p[5] - widget:GetHeight()
     end
     local function CheckNote()
-        assert(f.status:GetText() == Suite.Text("Modern Raid UI uses MSUF Blizzard frames on Forever."))
+        assert(f.status:GetText() == "", "Forever announced a frame substitution")
         assert(not f.cooldowns:IsShown() and f.colorFixedNote:IsShown())
         for _, card in ipairs(f.layoutCards) do
-            assert(Top(card) + card:GetHeight() + 4 <= Top(f.status), "preset covers Forever hint")
+            assert(Top(card) + card:GetHeight() + 4 <= Top(f.status), "preset covers status area")
         end
         assert(Top(f.colorFixedNote) + f.colorFixedNote:GetHeight() + 4 <= Top(f.status))
         assert(f.status:GetHeight() >= 34 and Top(f.status) + f.status:GetHeight() + 4 <= Top(f.next))
@@ -268,7 +266,75 @@ do
     assert(Keep(Suite.API.OpenInstaller()) == off, "Dashboard skipped preset frames")
     assert(Keep(Suite.API.OpenInstaller("current")) == on, "Core's explicit profile choice was lost")
     assert(Keep(Suite.API.OpenInstaller("wayfarer")) == on, "the Core preview must retain the frames it just imported")
+    local returns = 0
+    local preview = { unit = "dark", group = "class", onBack = function() returns = returns + 1 end,
+        factory = function() return { player = { width = 270 }, general = {} } end }
+    local installation = Suite.RootDB.installation
+    assert(Suite.API.PreviewSetup("wayfarer", preview))
+    local dialog = MSUFSuiteInstallFrame
+    assert(dialog.step:GetText() == "1 / 5" and dialog.presetFrames:IsShown() and dialog.wayfarer.mark:GetText() == Suite.Text("Selected"), "preview missed the chosen layout")
+    local live = dialog.layoutPreview
+    assert(live.canvas:IsShown() and not live.screenshot:IsShown(), "a reference image hid the staged layout")
+    live.screenshotToggle.scripts.OnClick()
+    assert(live.screenshot:IsShown() and not live.canvas:IsShown())
+    dialog.presetFrames.scripts.OnClick()
+    assert(live.canvas:IsShown() and not live.screenshot:IsShown(), "selecting a frame source must reveal it")
+    local colors = Suite.InstallerFrameColors.Choices()
+    assert(colors and colors.unit == "dark" and colors.group == "class", "preview did not stage the colors")
+    dialog.close.scripts.OnClick()
+    assert(returns == 1 and not dialog:IsShown() and Suite.RootDB.installation == installation, "preview close skipped setup")
+    assert(not Suite.InstallerFrameColors.Choices(), "canceled preview retained its colors")
+    assert(not Suite.API.PreviewSetup("missing-preset", preview) and not dialog:IsShown())
+    for _, key in ipairs({ "sha", "Sha Season 1" }) do
+        assert(not Suite.API.PreviewSetup(key, preview) and not dialog:IsShown(), "private preset opened in preview")
+    end
+    assert(Suite.API.PreviewSetup("current", preview))
+    assert(dialog.currentFrames:IsShown() and dialog.currentFrames.caption:GetText() == Suite.Text("Current MSUF frames"))
+    assert(dialog.layoutPreview.profile and select(3, dialog.layoutPreview.profile()).keepFrames == true)
+    dialog.back.scripts.OnClick()
+    assert(returns == 2 and not dialog:IsShown(), "preview back did not return to Core")
+    assert(Suite.API.PreviewSetup("preMidnight", preview))
+    assert(live.modules:IsShown() and live.zoomIn.caption:GetText():find(Suite.Text("Zoom in"), 1, true))
+    local map
+    for _, region in ipairs(live.regions) do
+        if region:IsShown() and region.module == "minimap" then map = region end
+    end
+    assert(map, "fixture did not draw the minimap")
+    map.scripts.OnClick()
+    assert(dialog:IsShown() and dialog.moduleFocus == "minimap" and not live.modules:IsShown(),
+        "clicking the staged map did not open its module")
+    dialog.back.scripts.OnClick()
+    assert(dialog.step:GetText() == "1 / 5" and live.modules:IsShown(), "Back lost the preset page")
+    dialog.close.scripts.OnClick()
+    assert(returns == 3 and not dialog:IsShown())
+    local factory = Suite.HostBridge.FactoryFramePreview
+    Suite.HostBridge.FactoryFramePreview = function()
+        return { player = { width = 270, height = 37 }, general = {},
+            gf_party = { enabled = true, width = 156, height = 38, offsetX = 82, offsetY = -54, spacing = 4 } }
+    end
+    assert(Suite.API.PreviewSetup("preMidnight", preview))
+    assert(rawget(live, "zoomIn"), "dashboard cannot enlarge the layout")
+    live.zoomIn.scripts.OnClick()
+    local party
+    for _, region in ipairs(live.regions) do
+        if region:IsShown() and region.label == "Party" then party = region break end
+    end
+    assert(party and party:GetWidth() > 130 and party:GetHeight() > 30, "party did not become a useful target")
+    local name = rawget(party, "zoomName")
+    assert(name and name:IsShown() and name:GetText() == Suite.Text("Party"), "Party is blank at full size")
+    live.zoom.close.scripts.OnClick()
+    assert(not name:IsShown(), "zoom caption covered the thumbnail")
+    live.zoomIn.scripts.OnClick()
+    assert(name == party.zoomName and name:IsShown())
+    party.scripts.OnClick()
+    assert(dialog:IsShown() and dialog.step:GetText() == "2 / 5" and not live.zoom:IsShown(),
+        "clicking Party in the enlarged preview did not open health bar colors")
+    dialog.close.scripts.OnClick()
+    assert(returns == 4 and not dialog:IsShown())
+    Suite.HostBridge.FactoryFramePreview = factory
+    assert(Suite.RootDB.installation == installation and Suite.Database.GetActiveProfileName() == "Default")
     SlashCmdList.MSUFSUITEINSTALL("")
+    assert(not Suite.InstallerFrameColors.Choices(), "preview colors leaked into another setup")
     assert(Keep(true) == off, "/msufsuite skipped preset frames")
     MSUF_NS.FirstLoad6 = { GetState = function() return { installKind = "fresh", status = "pending" } end }
     assert(Keep(Suite.API.OpenInstaller()) == off, "MSUF's pending first run started with the frames kept")
@@ -288,6 +354,7 @@ do
     local selected = Suite.Text("Selected")
     for _, case in ipairs({ { presets[3].key, "modernDark" }, { "Wayfarer", "wayfarer" }, { nil, "preMidnight" },
         { "Pre-Midnight", "preMidnight" }, { "Modern Raid UI", "preMidnight" },
+        { "sha", "preMidnight" }, { "Sha Season 1", "preMidnight" },
         { presets[10].key, "yulu" }, { "Yulu Style", "yulu" },
         { presets[9].key, "cinematic" }, { "Cinematic", "cinematic" },
         { presets[8].key, "glow" }, { "Portrait Focused Glow", "glow" },
@@ -345,6 +412,40 @@ do
             == Suite.Text('Your previous profile "%s" is kept. Switch back on the Profiles page.'):format("Default"),
         "the last page does not name the new profile and the way back")
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
+end
+
+-- A saved Suite profile can already be active while Core still has a
+-- different frame profile. Reusing the saved profile switches those frames.
+do
+    local Suite = H.Setup({ root = root, forever = false })
+    assert(Suite.Installer.Open())
+    MSUF_GlobalDB.profiles.LunaPTR = { general = {} }
+    MSUF_ActiveProfile, MSUF_DB = "LunaPTR", MSUF_GlobalDB.profiles.LunaPTR
+    assert(Suite.Database.GetActiveProfileName() == "Default")
+    assert(Suite.Installer.UseExistingProfile("Default"))
+    assert(MSUF_ActiveProfile == "Default" and MSUFSuiteInstallFrame.done[1].detail:GetText()
+        == Suite.Text('Your previous profile "%s" is kept. Switch back on the Profiles page.'):format("LunaPTR"),
+        "reusing a saved profile lost the previous Core profile name")
+end
+
+-- A first build cut by an error or the client's script time limit is not kept:
+-- the next open builds the whole window again and Escape closes it once.
+do
+    local Suite = H.Setup({ root = root, forever = false })
+    local build = Suite.InstallerModules.Build
+    Suite.InstallerModules.Build = function() error("cut in the first build") end
+    local cut = coroutine.resume(coroutine.create(Suite.Installer.Open))
+    Suite.InstallerModules.Build = build
+    local partial = MSUFSuiteInstallFrame
+    assert(not cut and partial and not partial:IsShown(), "the cut first build did not stop hidden")
+    assert(Suite.Installer.Open() == true, "setup cannot open again after a cut first build")
+    local f = MSUFSuiteInstallFrame
+    assert(f ~= partial and f:IsShown() and rawget(f, "layoutPreview") and rawget(f, "scaleSlider"),
+        "setup reopened the half-built window")
+    assert(Suite.Installer.Open() == true)
+    local escape = 0
+    for _, name in ipairs(UISpecialFrames) do if name == "MSUFSuiteInstallFrame" then escape = escape + 1 end end
+    assert(escape == 1, "the setup window is listed " .. escape .. " times for Escape")
 end
 
 print("installer session contract: ok")
