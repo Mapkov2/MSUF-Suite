@@ -139,7 +139,7 @@ local hookedGlobals = {}
 local targets = Kit.WeakSet()
 local tabAlphas = Kit.WeakSet()
 local tabVertexColors = Kit.WeakSet()
-local textColors = Kit.NewTextColors and Kit.NewTextColors() or nil
+local textColors = Kit.NewTextColors()
 local themeListenerRegistered = false
 
 local function AllowImplicit()
@@ -179,7 +179,7 @@ end
 local function ConcealRegion(region)
     if not Public(region) or not CanDecorate(region) then return end
     Cosmetics.Fade(region, activeOwner)
-    if Cosmetics.FadeDecoration and Read(region, "GetObjectType") == "Texture"
+    if Read(region, "GetObjectType") == "Texture"
         and type(Read(region, "IsShown")) == "boolean" then
         Cosmetics.FadeDecoration(region, activeOwner)
     end
@@ -203,7 +203,7 @@ local function FadeBackdrop(target, conceal)
 end
 
 local function SetRoleColor(fontString, role)
-    if textColors and Kit.SetTextColor and Public(fontString) and fontString then
+    if Public(fontString) and fontString then
         Kit.SetTextColor(textColors, fontString, role, true)
     end
 end
@@ -271,19 +271,12 @@ local function FitTabSurface(tab)
 end
 
 local function ReleaseControlSkin(control)
-    local controlSkin = NS.ControlSkin
-    if controlSkin and controlSkin.states and controlSkin.states[control]
-        and controlSkin.Disable then
-        controlSkin.Disable(control)
-    end
+    if NS.ControlSkin.states[control] then NS.ControlSkin.Disable(control) end
 end
 
 local function SkinPanelButton(button, spec)
-    local controlSkin = NS.ControlSkin
-    if not button or not controlSkin or not controlSkin.ApplyButton or not CanSkin(button) then
-        return false
-    end
-    return controlSkin.ApplyButton(button, activeOwner, spec) ~= nil
+    if not button or not CanSkin(button) then return false end
+    return NS.ControlSkin.ApplyButton(button, activeOwner, spec) ~= nil
 end
 
 local function PaintHeader()
@@ -498,18 +491,15 @@ local function PaintControls()
         Attach(Global(arrowButtonNames[index]), iconButtonSpec)
     end
     local editBox = Global("CombatConfigSettingsNameEditBox")
-    if editBox and NS.ControlSkin and NS.ControlSkin.ApplySearchBox and CanSkin(editBox) then
+    if editBox and CanSkin(editBox) then
         NS.ControlSkin.ApplySearchBox(editBox, activeOwner, inputSpec)
     end
-    local scrollSkin = NS.ScrollBarSkin
-    if scrollSkin and scrollSkin.Apply then
-        for index = 1, #scrollOwnerNames do
-            local bar = Field(Global(scrollOwnerNames[index]), "ScrollBar")
-            if bar and CanSkin(bar) then scrollSkin.Apply(bar, activeOwner) end
-        end
+    for index = 1, #scrollOwnerNames do
+        local bar = Field(Global(scrollOwnerNames[index]), "ScrollBar")
+        if bar and CanSkin(bar) then NS.ScrollBarSkin.Apply(bar, activeOwner) end
     end
     local filterBox = Field(Global("ChatConfigCombatSettingsFilters"), "ScrollBox")
-    if filterBox and Kit.ForEachRow then Kit.ForEachRow(filterBox, PaintFilterListRow) end
+    if filterBox then Kit.ForEachRow(filterBox, PaintFilterListRow) end
 end
 
 local function Refresh()
@@ -618,16 +608,16 @@ local configHooks = {
 }
 
 local function RefreshThemeColors()
-    if activeOwner and textColors and Kit.RefreshTextColors then
+    if activeOwner then
         Kit.RefreshTextColors(textColors)
     end
 end
 
 local function EnsureThemeListener()
-    if themeListenerRegistered or not NS.Registry or not NS.Registry.AddListener then return end
+    if themeListenerRegistered then return end
     themeListenerRegistered = true
     NS.Registry.AddListener(ChatConfigSkin, function()
-        if NS.Registry.QueueJob then NS.Registry.QueueJob(RefreshThemeColors) else RefreshThemeColors() end
+        NS.Registry.QueueJob(RefreshThemeColors)
     end)
 end
 
@@ -665,7 +655,7 @@ function ChatConfigSkin.Disable(owner)
     NS.CombatGate.Cancel(REFRESH_KEY)
     RestoreTabAlphas()
     RestoreTabVertexColors()
-    if textColors and Kit.RestoreTextColors then Kit.RestoreTextColors(textColors) end
+    Kit.RestoreTextColors(textColors)
     for target in pairs(targets) do
         Surface.SetVisible(target, false)
         targets[target] = nil

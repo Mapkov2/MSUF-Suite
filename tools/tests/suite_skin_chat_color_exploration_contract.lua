@@ -182,6 +182,15 @@ end
 
 local THEME = { THEMES[1][1], THEMES[1][2], THEMES[1][3] }
 
+-- Safety loads the Core readers, Platform and Safety.lua via loadfile on
+-- every login. Cache only compiled code, as for the outer chunks above.
+-- The fixtures set each chunk's environment before running it. Every login
+-- still gets a fresh environment, platform host, namespace and handlers.
+local function FixtureChunk(path)
+    if not CHUNKS[path] then CHUNKS[path] = assert(loadfile(path)) end
+    return CHUNKS[path]
+end
+
 local function LoadSkin()
     local NS = {
         DB = { theme = { nativeSystemChatColor = world.nativeSystemChatColor } },
@@ -199,7 +208,8 @@ local function LoadSkin()
         WindowActionSkin = { Apply = function() return nil, "owned by another adapter" end },
         CombatGate = { Cancel = Noop, RunOrDefer = Noop },
     }
-    CHUNKS["tools/fixtures/appearance_safety.lua"]("MSUF_Suite_Skin", NS)
+    local env = setmetatable({ loadfile = FixtureChunk }, { __index = _G })
+    setfenv(CHUNKS["tools/fixtures/appearance_safety.lua"], env)("MSUF_Suite_Skin", NS)
     CHUNKS["MSUF_Suite_Skin/Adapters/AdapterKit.lua"]("MSUF_Suite_Skin", NS)
     CHUNKS["MSUF_Suite_Skin/Adapters/ChatFrames.lua"]("MSUF_Suite_Skin", NS)
     S.chat = NS.ChatFramesSkin
