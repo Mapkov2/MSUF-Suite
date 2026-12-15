@@ -930,6 +930,14 @@ def not_text(text, sink, rel):
         return True
     if rel.endswith(("/ChangelogData.lua", "/ChangelogArchive.lua")) and re.fullmatch(r"\d+(?:\.\d+)* (?:Alpha|Beta)(?: \d+)?", text):
         return True  # The host uses the literal release version as its selection and search identity.
+    if sink == "field:file" and text == "<dynamic-or-native>":
+        return True  # Dev trace marker, not a caption.
+    if rel.endswith("/Core/Presets.lua") and sink.startswith("Theme#") and re.fullmatch(r"[a-fA-F0-9]{6}", text):
+        return True  # Theme palette, not its name.
+    if sink == "B.String#2" and re.fullmatch(r"(?:\{\w+\}\s*)+", text):
+        return True  # A saved template containing only variable names, without translatable text.
+    if sink == "B.String#2" and rel.endswith("/Catalog/Chat.lua") and re.fullmatch(r"\[(?:%[HIMS]|:)+\]", text):
+        return True  # strftime format stored as the default. The label is separately translated.
     if sink == "field:placeholder" and not re.search(r"[A-Za-z]", re.sub(r"%[A-Za-z]", "", text)):
         return True
     if sink == "field:shared" and rel.endswith("/NameplatesRegistryData2.lua"):
@@ -967,6 +975,15 @@ def not_text(text, sink, rel):
 # geometry in the same nested arrays as labels. Only the identifier-shaped entries in
 # these specific producers are non-text; a human caption in any of them still counts.
 SCHEMA_DYNAMIC_FIELDS = {
+    "Core/Catalog/ActionBarConditions.lua": {"disabledBy"},
+    "Core/Catalog/ActionBars.lua": {"section", "custom"},
+    "Core/Catalog/DataTexts.lua": {"prefix", "section", "sectionTitle"},
+    "Core/Catalog/LootRolls.lua": {"sizeKey"},
+    "Core/Catalog/NameplateAuras.lua": {"fixed", "visible"},
+    "Core/Catalog/NameplateExtras.lua": {"disabledBy"},
+    "Menu/Colors.lua": {"rows"},
+    "Menu/SearchSpells.lua": {"prepareValue"},
+    "Nameplates/NameplatesSize.lua": {"size"},
     "Core/Catalog/Tooltips.lua": {"mode", "direction", "side"},
     "Core/Macros/Native.lua": {"button"},
     "Core/NameplateAuraDisplay.lua": {"prefix", "all", "anyFilter", "filter"},
@@ -982,20 +999,58 @@ SCHEMA_DYNAMIC_FIELDS = {
     "Chat/ChatPreviewExtras.lua": {"control"},
     "Chat/ChatRegistryData.lua": {"ChatRegistryData"},
     "DataTexts/DataTextsRegistry.lua": {"scopes"},
-    "DataTexts/DataTextsShell.lua": {"scope"},
+    "DataTexts/DataTextsShell.lua": {"scope", "target"},
     "Nameplates/Nameplates.lua": {"tabs", "colors"},
     "Nameplates/NameplatesElements.lua": {"textHandle"},
     "Nameplates/NameplatesInspector.lua": {"layer"},
-    "Nameplates/NameplatesPreview.lua": {"size", "x", "y"},
-    "Nameplates/NameplatesSectionsLayout.lua": {"tabs"},
+    "Nameplates/NameplatesPreview.lua": {"size", "x", "y", "enabledKey"},
+    "Nameplates/NameplatesSectionsLayout.lua": {"tabs", "enabledKey", "switch"},
     "Nameplates/NameplatesStatus.lua": {"mode"},
     "QualityOfLife/QualityOfLifeOwners.lua": {"prepareValue"},
+}
+
+
+# Helper arguments used as a rule lookup, distinct from the label of the resolved rule.
+# File-scoped because helpers such as Add and Get have unrelated definitions elsewhere.
+SCHEMA_KEY_ARGS = {
+    "Catalog/DataTexts.lua": {"B.String#0"},
+    "Catalog/NameplateExtensions.lua": {"Enabled#1"},
+    "Catalog/Nameplates.lua": {"Add#1"},
+    "MSUF_Suite_Bags/InventoryControls.lua": {"S.Set#1"},
+    "MSUF_Suite_DataTexts/Movers.lua": {"S.Set#1"},
+    "Menu/OutlineOverview.lua": {"Add#4", "Add#5"},
+    "ActionBars/ActionBars.lua": {"P.ActionBarsScopeLabel#0"},
+    "ActionBars/ActionBarsAdapter.lua": {"P.ActionBarsScopeLabel#0", "mod.registry.Setting#0", "Adapter.OnTab#0"},
+    "ActionBars/ActionBarsPaging.lua": {"P.Set#1"},
+    "ActionBars/ActionBarsPreviewDrag.lua": {"Live#0"},
+    "Appearance/AppearanceTooltipPositions.lua": {"registry.Setting#0"},
+    "Appearance/TooltipsAdapter.lua": {"mod.registry.Setting#0"},
+    "Appearance/TooltipsPreviewGrips.lua": {"card.Setting#0"},
+    "CharacterPanel/CharacterPanelBindings.lua": {"Button#2"},
+    "DataTexts/DataTextsShellEditors.lua": {"P.Set#1"},
+    "DataTexts/DataTextsSourcePicker.lua": {"P.Set#1"},
+    "DataTexts/DataTextsWorkspace.lua": {"P.Set#1"},
+    "Nameplates/NameplateBarTextures.lua": {"Link#7"},
+    "Nameplates/NameplatesAdvancedAuras.lua": {"P.NameplateFonts.OpenColors#0"},
+    "Nameplates/NameplatesEditorLayers.lua": {"OpenSetting#0"},
+    "Nameplates/NameplatesLayerRows.lua": {"Stored#1"},
+    "Nameplates/NameplatesPreview.lua": {"Get#1"},
+    "Nameplates/NameplatesPreviewDecor.lua": {"Get#1", "State.Setting#1"},
+    "Nameplates/NameplatesPreviewExtras.lua": {"Get#1"},
+    "Nameplates/NameplatesPreviewLayout.lua": {"Get#1"},
+    "Nameplates/NameplatesSectionsLayout.lua": {"CastCard#1"},
+    "Nameplates/NameplatesSize.lua": {"OpenSetting#0"},
+    "Nameplates/NameplatesStatus.lua": {"P.NameplateFonts.OpenColors#0"},
+    "Nameplates/NameplatesWorkspace.lua": {"P.Suite.NameplateKinds.Key#1"},
+    "QualityOfLife/QoLLayerEditor.lua": {"P.Set#1"},
 }
 
 
 def schema_identifier(f, sink, literals):
     if not literals or any(not re.fullmatch(r"[a-zA-Z0-9_.*:|]+", value) for value in literals):
         return False
+    if sink in SCHEMA_KEY_ARGS.get("/".join(f.rel.rsplit("/", 2)[-2:]), ()):
+        return True
     # These concatenations build lookup keys. The editor translates the rule's label separately.
     if sink == "model.On#2":
         return (f.rel.endswith("/ActionBarsAdapter.lua") and literals == [":enabled"]
@@ -1004,6 +1059,10 @@ def schema_identifier(f, sink, literals):
         return True
     if sink.startswith("field:"):
         field = sink[6:]
+        if field == "settingKey" and literals[0].startswith(("msufsuite.", "suite.")):
+            return True
+        if field == "section" and literals[0].startswith("_") and f.rel.startswith("MSUF_Suite_Options/Pages/"):
+            return True  # PAGE .. "_..." constructs an internal route.
         if field == "sectionId" or f.rel.endswith("PreviewMeta.lua") and sink not in PREVIEW_META_TEXT:
             return True
         return any(f.rel.endswith("/" + suffix) and field in fields for suffix, fields in SCHEMA_DYNAMIC_FIELDS.items())
@@ -2075,7 +2134,7 @@ def english_problems(english):
 def proper_noun_like(english):
     # Exact profile names stay stable across locales, including the legacy name.
     if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight",
-                   "Modern Raid UI", "Centered UI", "Steam Deck", "Portrait Focused Glow", "Cinematic", "Yulu Style"} \
+                   "Modern Raid UI", "Centered UI", "Steam Deck", "Portrait Focused Glow", "Cinematic", "Yulu Style", "Sha Season 1"} \
             or english in ADDON_NAMES:
         return True
     stripped = re.sub(r"\|c[0-9a-fA-F]{8}|\|r|%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]", " ", english)

@@ -1,6 +1,68 @@
 local _, NS = ...
 
 NS.RegisterLocale("enUS", {
+    ["%s  |  %d Blizzard font styles  |  %d single text lines"] = "%s  |  %d Blizzard font styles  |  %d single text lines",
+    ["1. Pick a complete style.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."] =
+        "1. Pick a complete style.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned.",
+    ["Active"] = "Active",
+    ["Advanced bar layout"] = "Advanced bar layout",
+    ["Blizzard UI"] = "Blizzard UI",
+    ["Blizzard damage meter"] = "Blizzard damage meter",
+    ["Choose a style"] = "Choose a style",
+    ["Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete styles in Style. Color palettes here change colors only; use Expert mode for every UI state."] =
+        "Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete styles in Style. Color palettes here change colors only; use Expert mode for every UI state.",
+    ["Combat-safe coverage"] = "Combat-safe coverage",
+    ["Current style"] = "Current style",
+    ["Current style preview"] = "Current style preview",
+    ["Current style: %s"] = "Current style: %s",
+    ["Curve comparison"] = "Curve comparison",
+    ["Design"] = "Design",
+    ["Essential colors  |  Search finds all %d colors. Switch to Expert for grouped browsing."] =
+        "Essential colors  |  Search finds all %d colors. Switch to Expert for grouped browsing.",
+    ["Find a color or UI element…"] = "Find a color or UI element...",
+    ["Found: %s"] = "Found: %s",
+    ["Global item icon borders"] = "Global item icon borders",
+    ["Glyph X"] = "Glyph X",
+    ["Glyph Y"] = "Glyph Y",
+    ["Guided mode shows the essentials. Expert mode shows all %d colors with exact hex values."] =
+        "Guided mode shows the essentials. Expert mode shows all %d colors with exact hex values.",
+    ["Horizontal position"] = "Horizontal position",
+    ["Import and export"] = "Import and export",
+    ["Live icon preview"] = "Live icon preview",
+    ["Live style preview"] = "Live style preview",
+    ["Manage"] = "Manage",
+    ["Micro Bar materials"] = "Micro Bar materials",
+    ["Micro icon states"] = "Micro icon states",
+    ["Native behavior, independent art"] = "Native behavior, independent art",
+    ["Other windows  %d groups  |  %d windows skinned  |  %d waiting for their addon"] =
+        "Other windows  %d groups  |  %d windows skinned  |  %d waiting for their addon",
+    ["Out of combat only"] = "Out of combat only",
+    ["Profile strings are versioned and compressed. Imports are size-limited and accept known settings only."] =
+        "Profile strings are versioned and compressed. Imports are size-limited and accept known settings only.",
+    ["Public API"] = "Public API",
+    ["Quick setup"] = "Quick setup",
+    ["Quiet in combat by design"] = "Quiet in combat by design",
+    ["Reset window actions"] = "Reset window actions",
+    ["Search every setting…"] = "Search every setting...",
+    ["Search skinning settings…"] = "Search skinning settings...",
+    ["Search…"] = "Search...",
+    ["Skin addon windows made with Ace"] = "Skin addon windows made with Ace",
+    ["Skin engine"] = "Skin engine",
+    ["Skin status"] = "Skin status",
+    ["Skinning"] = "Skinning",
+    ["Space around buttons"] = "Space around buttons",
+    ["Space around item icon"] = "Space around item icon",
+    ["Start"] = "Start",
+    ["Suite bar"] = "Suite bar",
+    ["Suite-owned Micro Bar"] = "Suite-owned Micro Bar",
+    ["The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs."] =
+        "The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs.",
+    ["The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs."] =
+        "The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs.",
+    ["Undo and redo are always available in the sidebar. Profile import and export keeps every setting portable."] =
+        "Undo and redo are always available in the sidebar. Profile import and export keeps every setting portable.",
+    ["Vertical position"] = "Vertical position",
+    ["Window actions"] = "Window actions",
     ["Character angles"] = "Character angles",
     ["Classic stripes"] = "Classic stripes",
     ["Click to choose a style. Drag to resize the preview."] = "Click to choose a style. Drag to resize the preview.",
@@ -214,7 +276,8 @@ NS.RegisterLocale("enUS", {
     ["API version %s"] = "API version %s",
     ["Confirm factory reset"] = "Confirm factory reset",
     ["Runtime contract"] = "Runtime contract",
-    ["The engine remains dormant until a lifecycle event or an explicit user action requires work."] = "The engine remains dormant until a lifecycle event or an explicit user action requires work.",
+    ["The engine remains dormant until a lifecycle event or an explicit user action requires work."] =
+        "The engine remains dormant until a lifecycle event or an explicit user action requires work.",
     ["Deferred jobs: %s   |   Engine %s"] = "Deferred jobs: %s   |   Engine %s",
     ["Surfaces"] = "Surfaces",
     ["Text"] = "Text",
@@ -275,7 +338,8 @@ NS.RegisterLocale("enUS", {
     ["palettes"] = "palettes",
     ["palette"] = "palette",
     ["Find a color or UI element..."] = "Find a color or UI element...",
-    ["ESSENTIAL COLORS  |  Search finds all %d colors. Switch to Expert for grouped browsing."] = "ESSENTIAL COLORS  |  Search finds all %d colors. Switch to Expert for grouped browsing.",
+    ["ESSENTIAL COLORS  |  Search finds all %d colors. Switch to Expert for grouped browsing."] =
+        "ESSENTIAL COLORS  |  Search finds all %d colors. Switch to Expert for grouped browsing.",
     ["%d of %d colors"] = "%d of %d colors",
     ["Colors"] = "Colors",
     ["Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete looks in Style. Color palettes here change colors only; use Expert mode for every UI state."] = "Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete looks in Style. Color palettes here change colors only; use Expert mode for every UI state.",
@@ -298,22 +362,27 @@ NS.RegisterLocale("enUS", {
     ["Tutorials and help overlays"] = "Tutorials and help overlays",
     ["%d groups / %d roots"] = "%d groups / %d roots",
     ["Window categories"] = "Window categories",
-    ["Choose broad UI families. Dedicated secure behavior and semantic artwork remain untouched."] = "Choose broad UI families. Dedicated secure behavior and semantic artwork remain untouched.",
+    ["Choose broad UI families. Dedicated secure behavior and semantic artwork remain untouched."] =
+        "Choose broad UI families. Dedicated secure behavior and semantic artwork remain untouched.",
     ["Choose a look"] = "Choose a look",
     ["Customize icons"] = "Customize icons",
     ["Choose a font"] = "Choose a font",
     ["Choose coverage"] = "Choose coverage",
     ["QUICK SETUP"] = "QUICK SETUP",
-    ["1. Pick a complete look.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."] = "1. Pick a complete look.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned.",
+    ["1. Pick a complete look.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."] =
+        "1. Pick a complete look.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned.",
     ["CURRENT STYLE PREVIEW"] = "CURRENT STYLE PREVIEW",
     ["Every color has a purpose"] = "Every color has a purpose",
-    ["Guided mode shows the essentials. Expert mode exposes all %d RGBA tokens and exact hex entry."] = "Guided mode shows the essentials. Expert mode exposes all %d RGBA tokens and exact hex entry.",
+    ["Guided mode shows the essentials. Expert mode exposes all %d RGBA tokens and exact hex entry."] =
+        "Guided mode shows the essentials. Expert mode exposes all %d RGBA tokens and exact hex entry.",
     ["Primary action"] = "Primary action",
     ["Secondary"] = "Secondary",
     ["Safe to experiment"] = "Safe to experiment",
-    ["Undo and redo are always available in the sidebar. Profile import/export keeps every setting portable."] = "Undo and redo are always available in the sidebar. Profile import/export keeps every setting portable.",
+    ["Undo and redo are always available in the sidebar. Profile import/export keeps every setting portable."] =
+        "Undo and redo are always available in the sidebar. Profile import/export keeps every setting portable.",
     ["Make the Blizzard UI yours"] = "Make the Blizzard UI yours",
-    ["Choose a style, font and coverage in minutes. Every deeper control remains available in Expert mode."] = "Choose a style, font and coverage in minutes. Every deeper control remains available in Expert mode.",
+    ["Choose a style, font and coverage in minutes. Every deeper control remains available in Expert mode."] =
+        "Choose a style, font and coverage in minutes. Every deeper control remains available in Expert mode.",
     ["Border only"] = "Border only",
     ["Soft fill"] = "Soft fill",
     ["Solid fill"] = "Solid fill",
@@ -354,7 +423,8 @@ NS.RegisterLocale("enUS", {
     ["COMBAT-SAFE COVERAGE"] = "COMBAT-SAFE COVERAGE",
     ["Static HUD surfaces are compiled out of combat. Dynamic meter rows never trigger skin mutations or queued work during combat. Meter windows opened later are styled after the next reload or when a setting on this page changes."] = "Static HUD surfaces are compiled out of combat. Dynamic meter rows never trigger skin mutations or queued work during combat. Meter windows opened later are styled after the next reload or when a setting on this page changes.",
     ["Blizzard HUD"] = "Blizzard HUD",
-    ["Skin high-visibility HUD surfaces while Blizzard keeps positioning, data and actions."] = "Skin high-visibility HUD surfaces while Blizzard keeps positioning, data and actions.",
+    ["Skin high-visibility HUD surfaces while Blizzard keeps positioning, data and actions."] =
+        "Skin high-visibility HUD surfaces while Blizzard keeps positioning, data and actions.",
     ["MSUF Forever"] = "MSUF Forever",
     ["Midnight Blue"] = "Midnight Blue",
     ["Midnight Dark"] = "Midnight Dark",
@@ -458,7 +528,8 @@ NS.RegisterLocale("enUS", {
     ["Disabled"] = "Disabled",
     ["Blizzard Micro Bar"] = "Blizzard Micro Bar",
     ["Global item borders"] = "Global item borders",
-    ["Quality follows Blizzard's native item color. Theme uses your Icon Border color."] = "Quality follows Blizzard's native item color. Theme uses your Icon Border color.",
+    ["Quality follows Blizzard's native item color. Theme uses your Icon Border color."] =
+        "Quality follows Blizzard's native item color. Theme uses your Icon Border color.",
     ["NATIVE BEHAVIOR, INDEPENDENT ART"] = "NATIVE BEHAVIOR, INDEPENDENT ART",
     ["Blizzard keeps the button artwork, clicks, tooltips, enabled states and notifications. Optional glyph artwork is available in the detail controls. Visual changes apply outside combat only."] = "Blizzard keeps the button artwork, clicks, tooltips, enabled states and notifications. Optional glyph artwork is available in the detail controls. Visual changes apply outside combat only.",
     ["Open Colors"] = "Open Colors",
@@ -471,16 +542,21 @@ NS.RegisterLocale("enUS", {
     ["Enabled - Blizzard icons at Blizzard's position"] = "Enabled - Blizzard icons at Blizzard's position",
     ["Enabled - Blizzard position and artwork"] = "Enabled - Blizzard position and artwork",
     ["Enabled - Blizzard position with optional glyphs"] = "Enabled - Blizzard position with optional glyphs",
-    ["Blizzard supplies the icons. The Suite keeps its own button plates, bar frame and spacing. Native clicks, tooltips and notifications stay intact."] = "Blizzard supplies the icons. The Suite keeps its own button plates, bar frame and spacing. Native clicks, tooltips and notifications stay intact.",
+    ["Blizzard supplies the icons. The Suite keeps its own button plates, bar frame and spacing. Native clicks, tooltips and notifications stay intact."] =
+        "Blizzard supplies the icons. The Suite keeps its own button plates, bar frame and spacing. Native clicks, tooltips and notifications stay intact.",
     ["The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs."] = "The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs.",
     ["The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs."] = "The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs.",
-    ["Blizzard Edit Mode owns position. The Suite keeps its button plates and Blizzard supplies only the icons."] = "Blizzard Edit Mode owns position. The Suite keeps its button plates and Blizzard supplies only the icons.",
-    ["Blizzard Edit Mode owns position and layout. The original button artwork, clicks and notifications stay intact."] = "Blizzard Edit Mode owns position and layout. The original button artwork, clicks and notifications stay intact.",
-    ["Blizzard Edit Mode owns position and layout. The optional glyph layer changes appearance while native clicks and notifications stay intact."] = "Blizzard Edit Mode owns position and layout. The optional glyph layer changes appearance while native clicks and notifications stay intact.",
+    ["Blizzard Edit Mode owns position. The Suite keeps its button plates and Blizzard supplies only the icons."] =
+        "Blizzard Edit Mode owns position. The Suite keeps its button plates and Blizzard supplies only the icons.",
+    ["Blizzard Edit Mode owns position and layout. The original button artwork, clicks and notifications stay intact."] =
+        "Blizzard Edit Mode owns position and layout. The original button artwork, clicks and notifications stay intact.",
+    ["Blizzard Edit Mode owns position and layout. The optional glyph layer changes appearance while native clicks and notifications stay intact."] =
+        "Blizzard Edit Mode owns position and layout. The optional glyph layer changes appearance while native clicks and notifications stay intact.",
     ["Preview only - Micro Bar skinning is off"] = "Preview only - Micro Bar skinning is off",
     ["LIVE ICON PREVIEW"] = "LIVE ICON PREVIEW",
     ["Window actions, Micro Bar and icons"] = "Window actions, Micro Bar and icons",
-    ["Choose clean window controls and a complete Micro Bar style, then tune individual artwork only when needed."] = "Choose clean window controls and a complete Micro Bar style, then tune individual artwork only when needed.",
+    ["Choose clean window controls and a complete Micro Bar style, then tune individual artwork only when needed."] =
+        "Choose clean window controls and a complete Micro Bar style, then tune individual artwork only when needed.",
     ["Shading strength"] = "Shading strength",
     ["Surface depth"] = "Surface depth",
     ["Window opacity"] = "Window opacity",
@@ -510,7 +586,8 @@ NS.RegisterLocale("enUS", {
     ["Current profile copied"] = "Current profile copied",
     ["Delete active"] = "Delete active",
     ["IMPORT / EXPORT"] = "IMPORT / EXPORT",
-    ["MSKIN1 is a versioned, compressed Blizzard-CBOR format. Imports are bounded and only known settings are accepted."] = "MSKIN1 is a versioned, compressed Blizzard-CBOR format. Imports are bounded and only known settings are accepted.",
+    ["MSKIN1 is a versioned, compressed Blizzard-CBOR format. Imports are bounded and only known settings are accepted."] =
+        "MSKIN1 is a versioned, compressed Blizzard-CBOR format. Imports are bounded and only known settings are accepted.",
     ["Export profile"] = "Export profile",
     ["Active profile exported"] = "Active profile exported",
     ["Export all"] = "Export all",
@@ -520,7 +597,8 @@ NS.RegisterLocale("enUS", {
     ["Confirm delete"] = "Confirm delete",
     ["Click Confirm delete within 5 seconds to delete profile %s."] = "Click Confirm delete within 5 seconds to delete profile %s.",
     ["Confirm replace"] = "Confirm replace",
-    ["Profile %s already exists. Click Confirm replace within 5 seconds to overwrite it."] = "Profile %s already exists. Click Confirm replace within 5 seconds to overwrite it.",
+    ["Profile %s already exists. Click Confirm replace within 5 seconds to overwrite it."] =
+        "Profile %s already exists. Click Confirm replace within 5 seconds to overwrite it.",
     ["Profile %s replaced"] = "Profile %s replaced",
     ["Profile imported as %s"] = "Profile imported as %s",
     ["Follow MSUF Fonts"] = "Follow MSUF Fonts",
@@ -541,7 +619,8 @@ NS.RegisterLocale("enUS", {
     ["Scale %s"] = "Scale %s",
     ["Drag to scale this window"] = "Drag to scale this window",
     ["Profiles and sharing"] = "Profiles and sharing",
-    ["Every color, look, geometry, font, icon, Micro Bar, Blizzard skin and HUD setting travels with the profile."] = "Every color, look, geometry, font, icon, Micro Bar, Blizzard skin and HUD setting travels with the profile.",
+    ["Every color, look, geometry, font, icon, Micro Bar, Blizzard skin and HUD setting travels with the profile."] =
+        "Every color, look, geometry, font, icon, Micro Bar, Blizzard skin and HUD setting travels with the profile.",
     ["Done"] = "Done",
     ["Error: %s"] = "Error: %s",
     ["Profiles can only change outside combat."] = "Profiles can only change outside combat.",
@@ -550,7 +629,8 @@ NS.RegisterLocale("enUS", {
     ["GENERIC  %d groups  |  %d roots applied  |  %d LoD pending"] = "GENERIC  %d groups  |  %d roots applied  |  %d LoD pending",
     ["Bounded named-root traversal\nDedicated visual-only Edit Mode coverage\nExplicit secure controls remain untouched\nBlizzard frames keep their parents and scripts; only Suite-made selection indicators move\nNo polling or tickers; OnUpdate runs only while a window corner is dragged"] = "Bounded named-root traversal\nDedicated visual-only Edit Mode coverage\nExplicit secure controls remain untouched\nBlizzard frames keep their parents and scripts; only Suite-made selection indicators move\nNo polling or tickers; OnUpdate runs only while a window corner is dragged",
     ["Blizzard UI coverage"] = "Blizzard UI coverage",
-    ["%d verified 12.1 window roots plus dedicated adapters for pooled and unique interfaces."] = "%d verified 12.1 window roots plus dedicated adapters for pooled and unique interfaces.",
+    ["%d verified 12.1 window roots plus dedicated adapters for pooled and unique interfaces."] =
+        "%d verified 12.1 window roots plus dedicated adapters for pooled and unique interfaces.",
     ["Override Blizzard fonts"] = "Override Blizzard fonts",
     ["Font"] = "Font",
     ["fonts"] = "fonts",
@@ -565,7 +645,8 @@ NS.RegisterLocale("enUS", {
     ["ACTIVE"] = "ACTIVE",
     ["%s  |  %d Blizzard FontObjects  |  %d direct text frames"] = "%s  |  %d Blizzard FontObjects  |  %d direct text frames",
     ["Global fonts"] = "Global fonts",
-    ["Choose one font for Blizzard UI text. Existing sizes, outlines, shadows and accessibility scaling are preserved."] = "Choose one font for Blizzard UI text. Existing sizes, outlines, shadows and accessibility scaling are preserved.",
+    ["Choose one font for Blizzard UI text. Existing sizes, outlines, shadows and accessibility scaling are preserved."] =
+        "Choose one font for Blizzard UI text. Existing sizes, outlines, shadows and accessibility scaling are preserved.",
     ["SKINNING"] = "SKINNING",
     ["Guided"] = "Guided",
     ["Expert"] = "Expert",
@@ -597,7 +678,8 @@ NS.RegisterLocale("enUS", {
     ["FOUND: %s"] = "FOUND: %s",
     ["Profile: %s\nStyle: %s"] = "Profile: %s\nStyle: %s",
     ["Class Style"] = "Class Style",
-    ["Dark, readable panels with accents that follow your current character's class."] = "Dark, readable panels with accents that follow your current character's class.",
+    ["Dark, readable panels with accents that follow your current character's class."] =
+        "Dark, readable panels with accents that follow your current character's class.",
     ["Class: %s"] = "Class: %s",
     ["Choose Clean Modern, Midnight Blue, MSUF Forever Glass, Midnight Dark or Class Style for Skinning and enabled Suite modules. Modules enabled later inherit it."] = "Choose Clean Modern, Midnight Blue, MSUF Forever Glass, Midnight Dark or Class Style for Skinning and enabled Suite modules. Modules enabled later inherit it.",
     ["Arcane"] = "Arcane",
@@ -635,7 +717,8 @@ NS.RegisterLocale("enUS", {
     ["Rose"] = "Rose",
     ["Bronze"] = "Bronze",
     ["Class Color"] = "Class Color",
-    ["Horizontal violet energy, stronger framing and sculpted squircle controls."] = "Horizontal violet energy, stronger framing and sculpted squircle controls.",
+    ["Horizontal violet energy, stronger framing and sculpted squircle controls."] =
+        "Horizontal violet energy, stronger framing and sculpted squircle controls.",
     ["Navy panels, slim blue lines and compact controls."] = "Navy panels, slim blue lines and compact controls.",
     ["Matte black with cool blue focus and compact corners."] = "Matte black with cool blue focus and compact corners.",
     ["Black-green panels with a sharp citrus accent."] = "Black-green panels with a sharp citrus accent.",
@@ -645,10 +728,13 @@ NS.RegisterLocale("enUS", {
     ["Deep navy panels with clean cyan-blue focus."] = "Deep navy panels with clean cyan-blue focus.",
     ["Warm brown-black panels with sand-copper focus."] = "Warm brown-black panels with sand-copper focus.",
     ["Warm ember focus over dark materials with soft selected-state fills."] = "Warm ember focus over dark materials with soft selected-state fills.",
-    ["The Glass material with MSUF Forever graphite, ivory and muted-gold colors."] = "The Glass material with MSUF Forever graphite, ivory and muted-gold colors.",
+    ["The Glass material with MSUF Forever graphite, ivory and muted-gold colors."] =
+        "The Glass material with MSUF Forever graphite, ivory and muted-gold colors.",
     ["Aubergine panels with mint controls and warm details."] = "Aubergine panels with mint controls and warm details.",
-    ["Smoked near-black glass with crisp hairlines and restrained class-color focus."] = "Smoked near-black glass with crisp hairlines and restrained class-color focus.",
-    ["Compact flat panels, hard one-pixel structure and familiar blue selection."] = "Compact flat panels, hard one-pixel structure and familiar blue selection.",
+    ["Smoked near-black glass with crisp hairlines and restrained class-color focus."] =
+        "Smoked near-black glass with crisp hairlines and restrained class-color focus.",
+    ["Compact flat panels, hard one-pixel structure and familiar blue selection."] =
+        "Compact flat panels, hard one-pixel structure and familiar blue selection.",
     ["Blue-black panels with a warm sand accent."] = "Blue-black panels with a warm sand accent.",
     ["Soft violet-black panels with wide curves."] = "Soft violet-black panels with wide curves.",
     ["Wine-black panels with dusty rose controls."] = "Wine-black panels with dusty rose controls.",
@@ -657,7 +743,8 @@ NS.RegisterLocale("enUS", {
     ["Floating smoked glass, soft corners and a restrained class-color focus."] = "Floating smoked glass, soft corners and a restrained class-color focus.",
     ["Warm charcoal with muted green controls."] = "Warm charcoal with muted green controls.",
     ["Cool transparent blue layers with generous curves and low-key highlights."] = "Cool transparent blue layers with generous curves and low-key highlights.",
-    ["Monochrome depth with softened outlines and cool silver interaction states."] = "Monochrome depth with softened outlines and cool silver interaction states.",
+    ["Monochrome depth with softened outlines and cool silver interaction states."] =
+        "Monochrome depth with softened outlines and cool silver interaction states.",
     ["Dark teal with a small copper secondary accent."] = "Dark teal with a small copper secondary accent.",
     ["Near-black panels with a direct orange focus color."] = "Near-black panels with a direct orange focus color.",
     ["Quiet graphite surfaces, compact corners and no decorative shading."] = "Quiet graphite surfaces, compact corners and no decorative shading.",

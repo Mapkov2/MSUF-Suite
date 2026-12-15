@@ -116,7 +116,13 @@ with tempfile.TemporaryDirectory() as directory:
     catalog.write_text(catalog.read_text(encoding="utf-8") +
                        'NS.Text(entry.label)\nNS.Text(entry.help)\n'
                        'local control = { label = "Visible addon skin control" }\nNS.Text(control.label)\n', encoding="utf-8")
+    preview = tree / "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua"
+    preview.parent.mkdir(parents=True, exist_ok=True)
+    preview.write_text('local function Get(config, key) NS.Text(key) end\n'
+                       'Get(config, scope .. "OffsetX")\nGet(config, scope .. " visible label")\n', encoding="utf-8")
     extractor = tool.Extractor(tree).run()
+    lookups = [row for row in extractor.dynamic if row[2] == "Get#1"]
+    check(len(lookups) == 1 and "visible label" in lookups[0][3], "confused a preview lookup with a caption")
     found = extractor.found
     check("Visible color label" in found and "Visible texture label" in found, "catalog color or texture labels disappeared")
     check("Visible font label" in found, "catalog font label disappeared")
@@ -567,9 +573,9 @@ for english in ("Reload the UI to restore Blizzard's action bars", "Reload the U
     check(english in extracted, "the module status %r is not extracted for translation" % english)
 
 for english in ("MYTHIC+ OVER TIME", "At full health the bar is hidden and takes no clicks.",
-                "Turning it on starts from a copy of the shared style.", "Show result rows", "No matching loot"):
+                "Turning it on starts from a copy of the shared style.", "Lakeshire", "No matching loot"):
     check(english in extracted, "displayed editor text missing from locale extraction: " + english)
-for token in ("\\x1fglobal", "\\x1fnone", "/msufraid", "GameFontNormalSmall", "BackgroundPaddingX", "[%H:%M]"):
+for token in ("{range} {unit}", "0b121b", "<dynamic-or-native>", "\\x1fglobal", "\\x1fnone", "/msufraid", "GameFontNormalSmall", "BackgroundPaddingX", "[%H:%M]"):
     check(token not in extracted, "runtime identifier or timestamp example included in locale packs: " + token)
 
 # The editor pages' data tables reach the translation sinks with their keys too:
@@ -602,9 +608,12 @@ for locale, label in shape_labels.items():
         suffix = " n=6" if "n=6" in key else ""
         check(" ".join(entries[key].split()) == label + suffix,
               "%s: %s is not the translated rounded-square shape" % (locale, key))
-# The retired skin-only Preset key has no current Suite reader; it must not
-# linger as an orphan overriding a host-owned label.
-check("Preset" not in tool.read_locale("deDE"), "retired skin preset key remained in the Suite pack")
+# First-run setup labels its preset selector before the optional skin addon loads.
+preset = next((record for record in records if record.english == "Preset"), None)
+check(preset and any(rel == "MSUF_Suite/Core/Installer.lua" for rel, _, _ in preset.uses),
+      "missing installer preset label")
+check(preset and ("deDE" in preset.msuf or tool.read_locale("deDE").get("Preset") == "Vorlage"),
+      "installer preset label is not translated in German")
 
 # Localized native features must not leave their English names inside translated help.
 native_terms = ("Burning Rush", "Great Vault", "Raid Manager")
