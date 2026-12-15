@@ -20,6 +20,7 @@ function methods:SetPoint(...) self.point = { ... } end
 function methods:ClearAllPoints() self.point = nil end
 function methods:SetAllPoints() end
 function methods:SetSize(width, height) self.width, self.height = width, height end
+function methods:GetSize() return self.width, self.height end
 function methods:GetFrameLevel() return self.level end
 function methods:SetFrameLevel(level) self.level = level end
 function methods:SetTexture(texture) self.texture = texture end
@@ -288,7 +289,14 @@ nodes = saved
 TAXI_MAP_WIDTH = nil
 Open()
 assert(not pin:IsShown() and not quest:IsShown(), "markers were placed without the taxi map's size")
-TAXI_MAP_WIDTH = 580
+-- Retail defines no TAXI_MAP_* globals: its flight points use the map texture, which TaxiRouteMap covers.
+TAXI_MAP_HEIGHT = nil
+TaxiRouteMap:SetSize(580, 580)
+Open()
+assert(Near(pin, PIN_X, PIN_Y) and Near(quest, QUEST_X, QUEST_Y) and pin:IsShown() and quest:IsShown(),
+    "Retail's taxi map got no markers")
+TaxiRouteMap.width, TaxiRouteMap.height = nil, nil
+TAXI_MAP_WIDTH, TAXI_MAP_HEIGHT = 580, 580
 
 -- Disabling navigation takes the markers along.
 Open()

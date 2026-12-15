@@ -146,6 +146,8 @@ end
 
 local function Place(key, host, config, map, x, y, title, info, color)
     local width, height = TAXI_MAP_WIDTH, TAXI_MAP_HEIGHT
+    -- Only Forever defines these; Retail sizes its nodes by the map texture, which TaxiRouteMap covers.
+    if not (Suite.Finite(width) and Suite.Finite(height)) then width, height = host:GetSize() end
     if Suite.Finite(width) and Suite.Finite(height) then x, y = OnTaxiMap(map, x, y) else x = nil end
     if not x then
         Release(key)
