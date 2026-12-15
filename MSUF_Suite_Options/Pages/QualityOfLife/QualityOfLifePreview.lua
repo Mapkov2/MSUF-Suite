@@ -5,13 +5,13 @@ local EXPORTS = {
     glimmer = "DrawGlimmerPreview", xpBar = "DrawExperienceBarPreview", skyriding = "DrawSkyridingPreview",
     lootRolls = "DrawLootRollPreview", actionTracker = "DrawActionTrackerPreview",
     battleRes = "DrawBattleResPreview", enemyCastStack = "DrawEnemyCastStackPreview",
-    lootWindow = "DrawLootWindowPreview",
+    lootWindow = "DrawLootWindowPreview", cursorEffects = "DrawCursorPreview",
 }
 -- Previews with a layer editor (Pages/QoLLayerEditor.lua), by their P field.
 local EDITORS = { battleRes = "BattleResEditor", lootWindow = "LootWindowEditor" }
 local LOOT_TEST_START = "Test loot rolls"
 local LOOT_TEST_STOP = "End loot roll test"
-local RETAIL = { skyriding = true, battleRes = true, enemyCastStack = true }
+local RETAIL = { cursorEffects = true, skyriding = true, battleRes = true, enemyCastStack = true }
 local function GlossGate(rule)
     if rule.key == "glossEnabled" or rule.key == "glossStrength" then
         return P.Suite.GlossMaterial.Available(), "This look requires MSUF 7.0."
@@ -98,6 +98,19 @@ local function BuildGlimmerEditor(ui, parent, y)
 end
 
 local function BindTargets(ui, host, config)
+    -- Pointer motion and both clicks belong to the sample itself.
+    if ui.id == "cursorEffects" then
+        if ui.pad ~= host then
+            ui.pad = host
+            P.HM.SkipHistoryCheckpoint(host)
+            host:HookScript("OnClick", function(_, button)
+                if ui.SelectGroup and not P.Combat() then
+                    ui.SelectGroup(button == "RightButton" and "ring" or "gcd")
+                end
+            end)
+        end
+        return
+    end
     if ui.editor then return ui.editor.Bind(ui, host, ui.stage[ui.editor.view], config) end
     if ui.id == "lootRolls" then return P.LootRollPreviewEditor.Bind(ui, ui.stage.suiteLootRollPreview) end
     local spec = TARGETS[ui.id]
@@ -196,7 +209,55 @@ local function Paint(ui)
     BindTargets(ui, host, config)
 end
 
-local function ReflowLootPreview(ui, columnWidth, stageHeight)
+local function CursorTools(ui, parent)
+    local page = P.QoLView.GetFeaturePage(P.QoLView.FindFeature(ui.id))
+    local function Place(label, key, index)
+        return P.Button(ui.ctx, parent, label, 16, 0, 144, function()
+            P.CursorSettings.Place(index)
+            ui.SelectGroup("gcd")
+        end, nil, P.Meta(page, ui.id, key, "action"), { wrap = true })
+    end
+    ui.inside = Place("GCD inside", "action.cursorInside", 1)
+    ui.outside = Place("GCD outside", "action.cursorOutside", 2)
+    ui.free = Place("Free positioning", "action.cursorFree", 3)
+    ui.streak = P.Button(ui.ctx, parent, "Use light streak", 16, 0, 144, function()
+        P.SetMany(ui.id, { showTrail = true, trailStyle = 2 })
+        ui.SelectGroup("trail")
+    end, nil, P.Meta(page, ui.id, "action.cursorTrail", "action"), { wrap = true })
+    ui.help = P.Text(parent, "Move here to try the trail, left-click for GCD or right-click for a cast.", 16, 0, ui.width)
+    P.M.TrackRefresh(ui.ctx, function()
+        local c = S.Config(ui.id)
+        ui.inside:SetActive(c.showGCD and not c.gcdDetached and not c.gcdOutside)
+        ui.outside:SetActive(c.showGCD and not c.gcdDetached and c.gcdOutside)
+        ui.free:SetActive(c.showGCD and c.gcdDetached)
+        ui.streak:SetActive(c.showTrail and c.trailStyle == 2)
+    end)
+end
+
+local function CursorButtons(left, right, y, width)
+    left:ClearAllPoints()
+    left:SetPoint("TOPLEFT", 16, y)
+    left:SetWidth(width)
+    right:ClearAllPoints()
+    right:SetPoint("LEFT", left, "RIGHT", 8, 0)
+    right:SetWidth(width)
+    local height = math.max(left:GetHeight(), right:GetHeight())
+    left:SetHeight(height)
+    right:SetHeight(height)
+    return y - height - 8
+end
+
+local function CursorLayout(ui, y, room)
+    local half = math.floor((room - 8) * .5)
+    ui.help:ClearAllPoints()
+    ui.help:SetPoint("TOPLEFT", 16, y)
+    ui.help:SetWidth(room)
+    y = y - math.max(16, math.ceil(ui.help:GetStringHeight() or 16)) - 10
+    y = CursorButtons(ui.inside, ui.outside, y, half)
+    return CursorButtons(ui.free, ui.streak, y, half)
+end
+
+local function ReflowIndicatorPreview(ui, columnWidth, stageHeight)
     local room = columnWidth - 32
     local height = stageHeight or (ui.editor and 190 or 230)
     ui.width, ui.height, ui.viewport.width, ui.viewport.height = room, height, room, height
@@ -205,6 +266,7 @@ local function ReflowLootPreview(ui, columnWidth, stageHeight)
     if ui.testButton then ui.testButton:SetWidth(room) end
     local _, parent, _, _, top = ui.stage:GetPoint(1)
     local y = top - height - 8
+    if ui.inside then y = CursorLayout(ui, y, room) end
     local owner = ui.lootEditor or ui
     local bar = ui.offsetBar or owner.bar
     if bar then
@@ -222,6 +284,25 @@ end
 -- stageHeight: a taller stage for a preview that has a column of its own (QoLPreviewColumns.lua).
 function P.HasQoLIndicatorPreview(id)
     return id == "floatingCombatText" or EXPORTS[id] and not (RETAIL[id] and P.Suite.Client.isForever)
+end
+
+local function PreviewControls(ui, parent, y)
+    local id, editor, room = ui.id, ui.editor, ui.width
+    if id == "cursorEffects" then
+        CursorTools(ui, parent)
+        y = CursorLayout(ui, y, room)
+    elseif editor then
+        y = editor.BuildRail(ui, parent, y, room)
+    elseif id == "xpBar" then
+        y = SampleSlider(ui, parent, "xp", "Preview XP (%)", 100, 1, y)
+        y = SampleSlider(ui, parent, "rested", "Preview rested XP (%)", 100, 1, y)
+    elseif id == "skyriding" then
+        y = SampleSlider(ui, parent, "vigor", "Preview Vigor", 6, .1, y)
+        y = SampleSlider(ui, parent, "speed", "Preview speed (%)", 1500, 10, y)
+    elseif id == GLIMMER then
+        y = BuildGlimmerEditor(ui, parent, y)
+    end
+    return y
 end
 
 function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
@@ -248,17 +329,7 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     if id == "lootRolls" then y = AddLootTestButton(ui, parent, y) end
     stage:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
     y = y - height - 8
-    if editor then
-        y = editor.BuildRail(ui, parent, y, room)
-    elseif id == "xpBar" then
-        y = SampleSlider(ui, parent, "xp", "Preview XP (%)", 100, 1, y)
-        y = SampleSlider(ui, parent, "rested", "Preview rested XP (%)", 100, 1, y)
-    elseif id == "skyriding" then
-        y = SampleSlider(ui, parent, "vigor", "Preview Vigor", 6, .1, y)
-        y = SampleSlider(ui, parent, "speed", "Preview speed (%)", 1500, 10, y)
-    elseif id == GLIMMER then
-        y = BuildGlimmerEditor(ui, parent, y)
-    end
+    y = PreviewControls(ui, parent, y)
     stage:SetScript("OnShow", function()
         stage:RegisterEvent("PLAYER_REGEN_ENABLED")
         if editor or ui.testButton then stage:RegisterEvent("PLAYER_REGEN_DISABLED") end
@@ -290,8 +361,8 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     end
     if id == "xpBar" then y = P.XPBarPreviewEditor.Build(ui, parent, y, room) end
     if id == "lootRolls" then y = P.LootRollPreviewEditor.Build(ui, parent, y, room) end
-    if id == "lootRolls" or id == "lootWindow" then
-        ui.ReflowPreview = function(columnWidth, height) return ReflowLootPreview(ui, columnWidth, height) end
+    if id == "lootRolls" or id == "lootWindow" or id == "cursorEffects" then
+        ui.ReflowPreview = function(columnWidth, height) return ReflowIndicatorPreview(ui, columnWidth, height) end
     end
     return y - 14, ui
 end

@@ -86,7 +86,9 @@ local function BuildAccordion(ui, panel, record)
         if #record.allRules > 0 then
             -- The detail rules leave the feature switch out of the reset.
             local more = P.AttachSectionReset(ui.ctx, body, V.FeatureTitle(group), function()
-                return P.ResetRules(group.id, record.allRules)
+                -- The cursor's position dropdown also owns a hidden flag.
+                local extra = group.id == "cursorEffects" and { "gcdOutside" } or nil
+                return P.ResetRules(group.id, record.allRules, nil, extra)
             end)
             if more then
                 local meta = ResetMeta(group, record.sectionId)

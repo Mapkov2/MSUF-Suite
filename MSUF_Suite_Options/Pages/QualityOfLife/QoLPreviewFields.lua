@@ -39,7 +39,6 @@ local FIELD_W, LABEL_X = 290, 32
 local function Data(spec, key, setId)
     local rule = P.catalog[spec.id].rules[key]
     local data = P.PreviewFields.Rule(spec.id, key, {
-        unit = not key:lower():find("font", 1, true) and P.PreviewFields.PX or nil,
         enabled = function() return P.RuleEnabled(spec.id, rule, nil, false, true) ~= false end,
         auto = spec.auto and function() return spec.auto(setId, key) end })
     data.search = { page = spec.page, module = spec.id, key = key, section = spec.section,

@@ -330,8 +330,8 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
     return y
 end
 
--- Loot previews can run side by side. The other indicator editors need the full page width.
-local COLUMN_FEATURES = { lootRolls = true, lootWindow = true }
+-- Editors that can share a row with their settings.
+local COLUMN_FEATURES = { lootRolls = true, lootWindow = true, cursorEffects = true }
 
 local function BuildRollSettings(ctx, column, group, sectionId, width, y, keywords, section, resize)
     local page = V.GetFeaturePage(group)
@@ -357,6 +357,10 @@ local function BuildPreviewColumns(ctx, details, group, sectionId, width, keywor
     return P.QoLColumns.Build(ctx, details, width, resize, {
         stacked = not COLUMN_FEATURES[id],
         preview = function(column, y, columnWidth, stageHeight)
+            if id == "cursorEffects" then
+                P.Text(column, "Live Preview", 16, y, columnWidth - 32, P.T.colors.accent)
+                y = y - 24
+            end
             if id == "glimmer" then
                 local warning = P.Text(column, "Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.",
                     16, y, columnWidth - 32, P.T.colors.warning or P.T.colors.accent2)
@@ -368,7 +372,8 @@ local function BuildPreviewColumns(ctx, details, group, sectionId, width, keywor
             if id == "lootRolls" and #sections == 1 then
                 return BuildRollSettings(ctx, column, group, sectionId, columnWidth, y, keywords, sections[1], onResize)
             end
-            if not (ui and ui.editor and ui.editor.BuildSettings and COLUMN_FEATURES[id]) then
+            local editor = id == "cursorEffects" and P.CursorSettings or ui and ui.editor
+            if not (editor and editor.BuildSettings and COLUMN_FEATURES[id]) then
                 local bottom, complete = BuildIndicatorSettings(ctx, column, group, sectionId, columnWidth, y, keywords, onResize, sections, ui)
                 if complete then return bottom end
                 return BuildSettingRows(ctx, column, group, sectionId, bottom, columnWidth, sections, keywords, ui)
@@ -379,7 +384,7 @@ local function BuildPreviewColumns(ctx, details, group, sectionId, width, keywor
             local function BuildFooter(footer)
                 return AddEditModeAction(ctx, footer, id, sectionId, 0, columnWidth - 32, EDIT_ELEMENTS[id])
             end
-            return ui.editor.BuildSettings(ui, column, y, columnWidth - 32, page, sectionId, Register, BuildFooter, onResize)
+            return editor.BuildSettings(ui, column, y, columnWidth - 32, page, sectionId, Register, BuildFooter, onResize)
         end,
     })
 end

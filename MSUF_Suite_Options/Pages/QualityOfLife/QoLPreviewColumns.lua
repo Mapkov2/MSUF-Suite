@@ -1,5 +1,5 @@
 local _, P = ...
--- An open loot or navigation accordion uses the Menu2 committed-resize callback. Its controls are built
+-- Preview columns use the Menu2 committed-resize callback. The controls are built
 -- once so their selection, input, and search targets survive every change of layout.
 local Columns = {}
 P.QoLColumns = Columns
@@ -36,7 +36,7 @@ function Columns.Build(ctx, details, width, resize, spec)
     -- The host resizes full-width descendants. Only the side-by-side editors
     -- manage their own geometry, including the sample and its hit targets.
     local origin = Column(details, spec.stacked and width or 1)
-    local shared = P.HM and P.HM.EditorShell
+    local shared = P.HM.EditorShell
     local header = shared and shared.PreviewFirst and 28 or 0
     origin:SetPoint("TOPLEFT", details, "TOPLEFT", 0, -header)
     local settingsWidth = spec.stacked and width or math.min(SETTINGS_WIDTH, width)
@@ -130,12 +130,41 @@ local function PairData(id, row, pair, switch, rule)
     end
 end
 
+local CURSOR = "cursorEffects"
+local Cursor = {}
+P.CursorSettings = Cursor
+
+local function Placement()
+    if P.Get(CURSOR, "gcdDetached") then return 3 end
+    return P.Get(CURSOR, "gcdOutside") and 2 or 1
+end
+
+function Cursor.Place(value)
+    value = tonumber(value)
+    if not value or value < 1 or value > 3 or P.Combat() then return end
+    P.SetMany(CURSOR, { showGCD = true, gcdDetached = value == 3, gcdOutside = value == 2 })
+end
+
+local function CursorRow(row, key)
+    if key == "gcdDetached" then
+        row.kind, row.get, row.set = "dropdown", Placement, Cursor.Place
+        row.values = {
+            { value = 1, text = P.Tr("Inside") }, { value = 2, text = P.Tr("Outside") },
+            { value = 3, text = P.Tr("Free positioning") },
+        }
+    elseif key == "gcdStyle" then
+        -- The outer swipe is always hollow. Keep the saved inner style.
+        row.get = function() return Placement() == 2 and 2 or P.Get(CURSOR, "gcdStyle") end
+    end
+end
+
 function Columns.HasPairs(id) return PAIRS[id] ~= nil end
 
 function Columns.RuleGrid(ctx, parent, page, id, rules, y, width, section, resized)
     local built = P.RuleRows(page, id, rules, nil, section)
     local linked = {}
     for i, rule in ipairs(built.pending) do
+        if id == CURSOR then CursorRow(built.rows[i], rule.key) end
         local pair = PAIRS[id] and PAIRS[id][rule.key]
         local value = pair and P.catalog[id].rules[pair[1]]
         if value then
@@ -212,6 +241,9 @@ local function ResolvePair(page, target)
         end
     end
     local owner
+    if id == CURSOR and (key == "gcdSize" or key == "gcdOpacity") and Placement() ~= 3 then
+        owner = "gcdDetached"
+    end
     if key == "fontShadow" or key == "fontShadowDistance" or key == "fontShadowOpacity" then
         if P.Get(id, "fontRendering") == P.Suite.FontRendering.SLUG then
             owner = "fontRendering"
@@ -225,3 +257,91 @@ local function ResolvePair(page, target)
     if owner then return page, P.Meta(page, id, owner, "setting", target.sectionId), {} end
 end
 P.EditorTargets.QoLCombinedValues = ResolvePair
+
+-- Keep each set of controls alive so search, undo and layout changes all
+-- reach the same widget. The settings tabs never write to the profile.
+local CURSOR_PANELS = {
+    { "ring", "Ring", "look ringShape size opacity showDot dotSize showCast castSpark" },
+    { "gcd", "Global cooldown", "showGCD gcdDetached gcdStyle" },
+    { "trail", "Mouse trail", "showTrail trailStyle trailWidth trailOpacity trailDuration" },
+    { "visibility", "Visibility", "combatOnly zone cameraHoldOnly ringWhen gcdWhen castWhen" },
+}
+
+local function FreeCircle(ui, frame, bottom, width, page, section, register, reveal, footer)
+    local extra = Column(frame, width + 32)
+    ui.freeControls = extra
+    extra:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, bottom)
+    local rules = P.catalog[CURSOR].rules
+    local nextY, entries = Columns.RuleGrid(ui.ctx, extra, page, CURSOR, { rules.gcdSize, rules.gcdOpacity }, 0, width, section)
+    register(entries, reveal)
+    local edit = Column(extra, width + 32)
+    edit:SetPoint("TOPLEFT", extra, "TOPLEFT", 0, nextY - 6)
+    edit:SetHeight(-footer(edit))
+    extra:SetHeight(-nextY + 6 + edit:GetHeight())
+    local shown
+    local function Update()
+        local free = Placement() == 3
+        if free == shown then return end
+        shown = free
+        extra:SetShown(free)
+        frame:SetHeight(-bottom + (free and extra:GetHeight() or 0))
+        if ui.group == "gcd" then ui.ResizeSettings() end
+    end
+    Update()
+    P.M.TrackRefresh(ui.ctx, Update)
+end
+
+local function CursorPanel(ui, column, y, width, page, section, spec, register, footer)
+    local frame = Column(column, width + 32)
+    frame:SetPoint("TOPLEFT", column, "TOPLEFT", 0, y)
+    local rules = {}
+    for key in spec[3]:gmatch("%S+") do rules[#rules + 1] = P.catalog[CURSOR].rules[key] end
+    local bottom, entries = Columns.RuleGrid(ui.ctx, frame, page, CURSOR, rules, 0, width, section)
+    local function Reveal() ui.SelectGroup(spec[1]) end
+    register(entries, Reveal)
+    frame:SetHeight(math.max(1, -bottom))
+    if spec[1] == "gcd" then
+        FreeCircle(ui, frame, bottom, width, page, section, register, Reveal, footer)
+    end
+    return frame
+end
+
+function Cursor.BuildSettings(ui, column, y, width, page, section, register, footer, resize)
+    ui.settingsTitle = P.Text(column, "Settings", 16, y, width, P.T.colors.accent)
+    local tabs, panels = {}, {}
+    ui.tabs, ui.panels = tabs, panels
+    local half, step = math.floor((width - 6) / 2), 32
+    y = y - 24
+    ui.ResizeSettings = function()
+        if resize then resize(y - panels[ui.group]:GetHeight() - 10) end
+    end
+    local function Select(key)
+        local previous = ui.group
+        if key == previous then return end
+        ui.group = key
+        for name, panel in pairs(panels) do
+            panel:SetShown(name == key)
+            tabs[name]:SetActive(name == key)
+        end
+        if previous then ui.ResizeSettings() end
+    end
+    ui.SelectGroup = Select
+    for i, spec in ipairs(CURSOR_PANELS) do
+        local key = spec[1]
+        local x = 16 + (i - 1) % 2 * (half + 6)
+        tabs[key] = P.Button(ui.ctx, column, spec[2], x, y, half, function() Select(key) end, nil, nil, { wrap = true })
+        if i % 2 == 0 then
+            local prior = tabs[CURSOR_PANELS[i-1][1]]
+            local height = math.max(prior:GetHeight(), tabs[key]:GetHeight())
+            prior:SetHeight(height)
+            tabs[key]:SetHeight(height)
+            y = y - math.max(step, height + 6)
+        end
+    end
+    y = y - 4
+    for _, spec in ipairs(CURSOR_PANELS) do
+        panels[spec[1]] = CursorPanel(ui, column, y, width, page, section, spec, register, footer)
+    end
+    Select("ring")
+    return y - panels[ui.group]:GetHeight() - 10
+end

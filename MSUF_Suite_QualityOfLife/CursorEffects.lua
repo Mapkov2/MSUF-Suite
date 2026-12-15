@@ -4,120 +4,193 @@ local IN_COMBAT = { inCombat = true }
 
 -- A highlight that follows the mouse pointer so it is easy to find; MSUF's
 -- combat crosshair owns the screen center. The global cooldown and the
--- current cast fill Blizzard's cooldown swipe inside the ring, animated by
--- the client from duration objects without a Lua timer.
+-- current cast use native swipes animated from duration objects.
 local M = {}
 local GCD_SPELL = 61304
 local TRAIL_COUNT = 5
 local TRAIL_INTERVAL = 1 / 30
-local TAU = math.pi * 2
-local RING_PIECES = 48
-local OPEN_PIECES = 20
--- ringShape choices; zone choices (1 is everywhere); per-element "when"
--- choices (1 always).
-local THIN, DOTS, NO_RING = 2, 3, 4
+local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Cursor"
+local MASK = { MEDIA .. "Segments", MEDIA .. "Thin", MEDIA .. "Dots" }
+local DISC, ARC, STROKE = MEDIA .. "Disc", MEDIA .. "Arc", MEDIA .. "Stroke"
 local INSIDE, OUTSIDE = 2, 3
 local SHOW_IN_COMBAT, SHOW_OUT_OF_COMBAT = 2, 3
+local RIBBON, POOL_SIZE = 2, 16
+local SAMPLE = 1 / 60
 
-local function Ring(parent)
-    local pieces = {}
-    for i = 1, RING_PIECES do
-        local piece = S.CreateTexture(parent, nil, "OVERLAY")
-        piece:SetColorTexture(1, 1, 1, 1)
-        piece:Hide()
-        pieces[i] = piece
-    end
-    return pieces
-end
-
-local function NativeCooldown(parent, r, g, b)
+local function NativeCooldown(parent)
     local cooldown = S.CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
     cooldown:SetPoint("CENTER", parent, "CENTER")
     cooldown:SetDrawBling(false)
     cooldown:SetDrawEdge(false)
     cooldown:SetHideCountdownNumbers(true)
-    cooldown:SetSwipeColor(r, g, b, .75)
     cooldown:EnableMouse(false)
     cooldown:Hide()
     return cooldown
 end
 
-local function Create(self)
-    if self.host then return end
-    local host = S.CreateFrame("Frame", nil, UIParent)
-    host:SetFrameStrata("TOOLTIP")
+local function Mask(parent)
+    local texture = S.CreateTexture(parent, nil, "OVERLAY")
+    texture:SetPoint("CENTER", parent, "CENTER")
+    texture:Hide()
+    return texture
+end
+
+-- Live and sample own separate regions. Only the live view registers events.
+local function CreateView(self, parent)
+    local trail = S.CreateFrame("Frame", nil, parent)
+    trail:SetAllPoints(parent)
+    trail:EnableMouse(false)
+    trail:Hide()
+    local host = S.CreateFrame("Frame", nil, parent)
     host:EnableMouse(false)
     host:Hide()
-    local trailHost = S.CreateFrame("Frame", nil, UIParent)
-    trailHost:SetAllPoints(UIParent)
-    trailHost:SetFrameStrata("HIGH")
-    trailHost:EnableMouse(false)
-    trailHost:Hide()
-    local trail = {}
-    for i = 1, TRAIL_COUNT do
-        local dot = S.CreateTexture(trailHost, nil, "OVERLAY")
-        dot:Hide()
-        trail[i] = dot
-    end
-    self.host, self.pieces, self.trailHost, self.trail = host, Ring(host), trailHost, trail
-    self.ringCount, self.trailShown, self.following = 0, false, false
-    self.gcd = NativeCooldown(host, .96, .77, .37)
-    self.cast = NativeCooldown(host, .35, .8, 1)
-    -- The pointer's centre dot.
-    self.dot = S.CreateTexture(host, nil, "OVERLAY")
-    self.dot:SetPoint("CENTER", host, "CENTER")
-    self.dot:Hide()
-    -- The global cooldown on its own: a fixed circle placed in MSUF Edit Mode.
+    self.host, self.trailHost, self.trail = host, trail, {}
+    self.trailX, self.trailY = {}, {}
+    self.ring, self.dot = Mask(host), Mask(host)
+    self.dot:SetTexture(DISC)
+    self.gcd, self.cast = NativeCooldown(host), NativeCooldown(host)
+    self.trailShown, self.following = false, false
+end
+
+local function Create(self)
+    if self.host then return end
+    CreateView(self, UIParent)
+    self.host:SetFrameStrata("TOOLTIP")
+    self.trailHost:SetFrameStrata("HIGH")
     local free = S.CreateFrame("Frame", "MSUFSuiteCursorGCD", UIParent)
     free:SetFrameStrata("HIGH")
     free:EnableMouse(false)
     free:Hide()
     self.gcdHost = free
-    self.gcdFree = NativeCooldown(free, .96, .77, .37)
+    self.gcdFree = NativeCooldown(free)
     self.gcdFree:SetAllPoints(free)
 end
 
-local function PieceCount(c)
-    return c.ringShape == THIN and RING_PIECES or OPEN_PIECES
+-- Each line covers one interval of the pointer path. The client fades it
+-- independently, including while the pointer is stationary.
+local function NewStroke(parent)
+    local line = parent:CreateLine(nil, "OVERLAY")
+    line:SetTexture(STROKE)
+    line:Hide()
+    local group = line:CreateAnimationGroup()
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0)
+    group:SetScript("OnFinished", function() line:Hide() end)
+    return { line = line, group = group, fade = fade }
 end
 
--- Shape, size and color are cold settings; showing pieces is Active's job.
+local function ResetTrail(self)
+    self.tailX, self.tailY, self.head, self.sampleTime = nil, nil, 0, 0
+    self.trailElapsed, self.trailIdle, self.trailLastX, self.trailLastY = 0, 0, nil, nil
+    for i = 1, #self.trail do
+        self.trail[i]:Hide()
+        self.trailX[i], self.trailY[i] = nil, nil
+    end
+    if self.strokes then
+        for i = 1, #self.strokes do
+            local part = self.strokes[i]
+            part.group:Stop()
+            part.line:Hide()
+        end
+    end
+end
+
+local function PaintTrail(self, c, r, g, b)
+    ResetTrail(self)
+    self.ribbon = c.trailStyle == RIBBON
+    self.trailHost:SetAlpha(c.opacity * (c.trailOpacity or 100) / 10000)
+    if not c.showTrail then return end
+    if self.ribbon then
+        r, g, b = S.RGB(c.trailColor)
+        self.strokes = self.strokes or {}
+        for i = 1, POOL_SIZE do
+            local part = self.strokes[i] or NewStroke(self.trailHost)
+            self.strokes[i] = part
+            part.line:SetThickness(c.trailWidth)
+            part.line:SetVertexColor(r, g, b)
+            part.fade:SetDuration(c.trailDuration * .001)
+        end
+    else
+        for i = 1, TRAIL_COUNT do
+            local dot = self.trail[i] or S.CreateTexture(self.trailHost, nil, "OVERLAY")
+            self.trail[i] = dot
+            local size = math.max(2, c.size / (7 + i))
+            dot:SetTexture(DISC)
+            dot:SetVertexColor(r, g, b, (TRAIL_COUNT + 1 - i) / (TRAIL_COUNT + 4))
+            dot:SetSize(size, size)
+            dot:Hide()
+        end
+    end
+end
+
+-- Match the painted edges (including the dark rim), not the transparent
+-- bounds of the masks baked in build_cursor_media.py. Both swipes and the
+-- mask share the moving host's center, even with no visible ring.
+local function FitSwipes(self, c)
+    local outside = not c.gcdDetached and c.gcdOutside == true
+    local rim = (c.ringShape == 3 and .066 or .049) + .048
+    local inner = self.hasRing and 1.12 * (.865 - rim) or 1
+    local outer = self.hasRing and 1.12 * (.865 + rim) or 1
+    local size = c.size * (outside and outer / .735 or inner / (c.gcdStyle == 2 and .945 or .91))
+    self.gcd:SetSize(size, size)
+    local cast = c.size * inner / .91
+    self.cast:SetSize(cast, cast)
+    self.radius = math.max(c.size * 1.12, size, cast) * .5 + 2
+    self.outside = outside
+end
+
+local function PaintGCD(frame, c, outside)
+    local r, g, b = S.RGB(c.gcdColor or "f5c45e")
+    local arc = outside or c.gcdStyle == 2
+    frame:SetSwipeTexture(arc and ARC or DISC, r, g, b, arc and 1 or .75)
+end
+
 local function Draw(self)
     local c = self.config
     local r, g, b = S.RGB(c.color)
-    local radius = c.size / 2
-    local count = PieceCount(c)
-    self.visiblePieces = c.ringShape == NO_RING and 0 or count
-    local thickness = math.max(1, c.size / 21)
-    local length = c.ringShape == DOTS and thickness * 1.5
-        or c.ringShape == THIN and TAU * radius / count + 1 or math.max(3, c.size / 9)
-    for i = 1, count do
-        local piece, angle = self.pieces[i], TAU * i / count
-        piece:ClearAllPoints()
-        piece:SetPoint("CENTER", self.host, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
-        piece:SetRotation(angle + math.pi / 2)
-        piece:SetSize(length, c.ringShape == DOTS and length or thickness)
-        piece:SetVertexColor(r, g, b)
-    end
-    for i = 1, TRAIL_COUNT do
-        local size = math.max(2, c.size / (7 + i))
-        self.trail[i]:SetColorTexture(r, g, b, (TRAIL_COUNT + 1 - i) / (TRAIL_COUNT + 4))
-        self.trail[i]:SetSize(size, size)
-    end
+    self.hasRing = MASK[c.ringShape] ~= nil
+    if self.hasRing then self.ring:SetTexture(MASK[c.ringShape]) end
+    self.ring:SetVertexColor(r, g, b)
+    self.ring:SetSize(c.size * 1.12, c.size * 1.12)
     self.host:SetSize(c.size + 8, c.size + 8)
     self.host:SetAlpha(c.opacity / 100)
-    self.trailHost:SetAlpha(c.opacity / 100)
-    self.gcd:SetSize(c.size - 8, c.size - 8)
-    self.cast:SetSize(c.size - 8, c.size - 8)
-    -- The cast fill's moving edge (Blizzard's cooldown edge line).
+    FitSwipes(self, c)
+    PaintGCD(self.gcd, c, self.outside)
+    self.cast:SetSwipeTexture(DISC, .35, .8, 1, .75)
     self.cast:SetDrawEdge(c.castSpark == true)
-    self.dot:SetColorTexture(r, g, b, 1)
+    self.dot:SetVertexColor(r, g, b)
     self.dot:SetSize(c.dotSize, c.dotSize)
+    PaintTrail(self, c, r, g, b)
+    if not self.gcdHost then return end
+    PaintGCD(self.gcdFree, c)
     local point = NS.AnchorPoints[c.gcdPoint] or "CENTER"
     self.gcdHost:ClearAllPoints()
     self.gcdHost:SetPoint(point, UIParent, point, c.gcdX, c.gcdY)
     self.gcdHost:SetSize(c.gcdSize, c.gcdSize)
     self.gcdHost:SetAlpha(c.gcdOpacity / 100)
+end
+
+local function Stroke(self, x, y, elapsed)
+    local px, py = self.tailX, self.tailY
+    if not px or elapsed > .1 then
+        self.tailX, self.tailY = x, y
+        return
+    end
+    if x == px and y == py then return end
+    self.sampleTime = self.sampleTime + elapsed
+    if self.sampleTime < SAMPLE then return end
+    self.sampleTime = self.sampleTime % SAMPLE
+    self.tailX, self.tailY = x, y
+    local dx, dy = x - px, y - py
+    if dx * dx + dy * dy > 400 * 400 then return end
+    self.head = self.head % POOL_SIZE + 1
+    local part = self.strokes[self.head]
+    part.group:Stop()
+    part.line:SetStartPoint("BOTTOMLEFT", self.trailHost, px, py)
+    part.line:SetEndPoint("BOTTOMLEFT", self.trailHost, x, y)
+    part.line:Show()
+    part.group:Play()
 end
 
 local function ReadScale(self)
@@ -141,7 +214,8 @@ local function MoveTrail(self, x, y)
         self.trailX[i], self.trailY[i] = oldX, oldY
         if nextX ~= oldX or nextY ~= oldY then
             dot:ClearAllPoints()
-            dot:SetPoint("CENTER", UIParent, "BOTTOMLEFT", oldX, oldY)
+            dot:SetPoint("CENTER", self.trailHost, "BOTTOMLEFT", oldX, oldY)
+            if not nextX then dot:Show() end
         end
         oldX, oldY = nextX or x, nextY or y
     end
@@ -150,26 +224,30 @@ end
 -- The one intentional per-frame surface of the Quality of Life helpers: a
 -- pointer highlight must follow the pointer. It runs only while something
 -- is shown, moves nothing while the pointer rests and lets the trail settle.
-local function Follow(self, elapsed)
-    local x, y = ReadCursor(self)
-    if not x then return end
+local function Position(self, x, y, relative, elapsed)
     if x ~= self.x or y ~= self.y then
         self.x, self.y = x, y
         self.host:ClearAllPoints()
-        self.host:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+        self.host:SetPoint("CENTER", relative, "BOTTOMLEFT", x, y)
     end
     if not self.trailShown then return end
+    if self.ribbon then return Stroke(self, x, y, elapsed) end
     self.trailElapsed = self.trailElapsed + elapsed
     if self.trailElapsed < TRAIL_INTERVAL then return end
     self.trailElapsed = 0
     if x == self.trailLastX and y == self.trailLastY then
+        if self.trailIdle >= TRAIL_COUNT then return end
         self.trailIdle = self.trailIdle + 1
-        if self.trailIdle > TRAIL_COUNT then return end
     else
         self.trailIdle = 0
     end
     self.trailLastX, self.trailLastY = x, y
     MoveTrail(self, x, y)
+end
+
+local function Follow(self, elapsed)
+    local x, y = ReadCursor(self)
+    if x then Position(self, x, y, UIParent, elapsed) end
 end
 
 local function FollowUpdate(_, elapsed)
@@ -179,22 +257,17 @@ end
 -- One rule for the whole highlight: combat and location.
 local function ScaleChanged(self)
     local previous = self.cursorScale
-    if ReadScale(self) ~= previous and self.following then Follow(self, 0) end
-end
-
-local function SetRingCount(self, count)
-    local previous = self.ringCount
-    if count == previous then return end
-    self.ringCount = count
-    for i = count + 1, previous do self.pieces[i]:Hide() end
-    for i = previous + 1, count do self.pieces[i]:Show() end
+    if ReadScale(self) ~= previous and self.following then
+        ResetTrail(self)
+        Follow(self, 0)
+    end
 end
 
 local function SetTrailShown(self, shown)
     if self.trailShown == shown then return end
     self.trailShown = shown
     self.trailHost:SetShown(shown)
-    for i = 1, TRAIL_COUNT do self.trail[i]:SetShown(shown) end
+    ResetTrail(self)
 end
 
 local function SetFollowing(self, shown)
@@ -231,7 +304,7 @@ local function UpdateGCD(self)
     local duration = C_Spell.GetSpellCooldownDuration(GCD_SPELL)
     local cooldown = C_Spell.GetSpellCooldown(GCD_SPELL)
     self.gcdActive = S.Public(duration) and duration ~= nil
-        and (not cooldown or (S.Public(cooldown.isActive) and cooldown.isActive == true))
+        and S.Public(cooldown) and (not cooldown or (S.Public(cooldown.isActive) and cooldown.isActive == true))
     if self.gcdActive then
         local target = self.config.gcdDetached and self.gcdFree or self.gcd
         target:SetCooldownFromDurationObject(duration, true)
@@ -249,20 +322,23 @@ local function UpdateCast(self)
     if self.casting then self.cast:SetCooldownFromDurationObject(duration, true) end
 end
 
--- A cast replaces the global cooldown inside the ring while it lasts; a
--- global cooldown on its own circle shows next to it.
+-- The inner swipe yields to a cast. An outer arc can remain visible.
 local function Active(self)
     local c = self.config
     local visible = Visible(self)
-    local pointer = visible and When(self, c.ringWhen) and (not c.cameraHoldOnly or self.cameraHeld == true)
-    local count = pointer and self.visiblePieces or 0
+    local pointer = not self.previewPad and visible and When(self, c.ringWhen) and (not c.cameraHoldOnly or self.cameraHeld == true)
+    local ring = pointer and self.hasRing
     local dot = pointer and c.showDot == true
     local cast = visible and c.showCast and When(self, c.castWhen) and self.casting == true
     local gcdOn = visible and c.showGCD and When(self, c.gcdWhen) and self.gcdActive == true
-    local gcd = gcdOn and not c.gcdDetached and not cast
+    cast = cast and not self.previewPad
+    local gcd = gcdOn and not c.gcdDetached and (not cast or self.outside) and not self.previewPad
     local free = gcdOn and c.gcdDetached == true
     SetTrailShown(self, pointer and c.showTrail == true)
-    SetRingCount(self, count)
+    if self.ringShown ~= ring then
+        self.ringShown = ring
+        self.ring:SetShown(ring)
+    end
     if self.dotShown ~= dot then
         self.dotShown = dot
         self.dot:SetShown(dot)
@@ -270,8 +346,8 @@ local function Active(self)
     self.cast:SetShown(cast)
     self.gcd:SetShown(gcd)
     self.gcdFree:SetShown(free)
-    self.gcdHost:SetShown(free or S.editMode == true and c.gcdDetached == true)
-    SetFollowing(self, count > 0 or dot or cast or gcd or self.trailShown)
+    self.gcdHost:SetShown(free or S.editMode == true and c.showGCD and c.gcdDetached == true)
+    SetFollowing(self, ring or dot or cast or gcd or self.trailShown)
 end
 
 local function OnCast(self)
@@ -285,8 +361,9 @@ local function OnGCD(self)
     Active(self)
 end
 
-local function CooldownDone()
+local function CooldownDone(frame)
     if not M.active then return end
+    if frame and frame ~= (M.config.gcdDetached and M.gcdFree or M.gcd) then return end
     M.gcdActive = false
     Active(M)
 end
@@ -295,12 +372,13 @@ end
 -- world rather than on a frame (GLOBAL_MOUSE_DOWN/UP, any button press).
 local CAMERA_BUTTONS = { LeftButton = "cameraLeft", RightButton = "cameraRight" }
 local function OnMouse(self, event, button)
+    if not S.Public(button) then return end
     local key = CAMERA_BUTTONS[button]
     if not key then return end
     if event == "GLOBAL_MOUSE_DOWN" then
         local foci = GetMouseFoci()
-        local top = foci and foci[1]
-        self[key] = top == nil or top == WorldFrame
+        local top = S.Public(foci) and foci and foci[1]
+        self[key] = S.Public(top) and (top == nil or top == WorldFrame)
     else
         self[key] = false
     end
@@ -370,7 +448,7 @@ end
 
 -- The detached circle shows a sample swipe while MSUF Edit Mode places it.
 local function EditSample(self)
-    if S.editMode and self.config.gcdDetached then
+    if S.editMode and self.config.showGCD and self.config.gcdDetached then
         self.gcdFree:SetCooldown(GetTime(), 3600)
         self.gcdFree:Show()
     end
@@ -382,7 +460,7 @@ function M:RegisterMovers()
         getFrame = function() return self.gcdHost end,
         xKey = "gcdX", yKey = "gcdY", pointKey = "gcdPoint",
         point = function() return NS.AnchorPoints[self.config.gcdPoint] or "CENTER" end,
-        visible = function() return self.config.gcdDetached == true end,
+        visible = function() return self.config.showGCD and self.config.gcdDetached == true end,
         quickPosition = true, sizeKeys = { "gcdSize" },
     })
 end
@@ -394,7 +472,6 @@ end
 
 function M:Enable()
     Create(self)
-    self.trailX, self.trailY, self.trailElapsed, self.trailIdle = {}, {}, 0, 0
     ReadScale(self)
     Draw(self)
     SyncEvents(self)
@@ -423,6 +500,105 @@ function M:Disable()
     self.gcdHost:Hide()
     self.gcdActive, self.casting = false, false
     self.cameraLeft, self.cameraRight, self.cameraHeld = false, false, false
+end
+
+-- The preview has no spell listeners and never writes to the live cooldowns.
+-- A stopped sample shows the selected style even when the module is disabled.
+local function Sample(view, cast, playing)
+    local frame = cast and view.cast or view.config.gcdDetached and view.gcdFree or view.gcd
+    local seconds = cast and 2 or 1.5
+    view.cast:Hide()
+    view.gcd:Hide()
+    view.gcdFree:Hide()
+    frame:Resume()
+    frame:SetCooldown(GetTime() - (playing and 0 or seconds * .36), seconds)
+    if not playing then frame:Pause() end
+    frame:Show()
+end
+
+local function Rest(view)
+    local c = view.config
+    ResetTrail(view)
+    Position(view, view.width / 2, view.height / 2, view.pad, 0)
+    view.cast:Hide()
+    view.gcd:Hide()
+    view.gcdFree:Hide()
+    if c.showGCD or c.showCast then Sample(view, not c.showGCD, false) end
+end
+
+local function PreviewMove(pad, elapsed)
+    local view = pad.view
+    local mx, my = GetCursorPosition()
+    local left, bottom = pad:GetLeft(), pad:GetBottom()
+    if not S.Finite(mx) or not S.Finite(my) or not S.Finite(left) or not S.Finite(bottom) then return end
+    local x, y = mx * view.cursorScale - left, my * view.cursorScale - bottom
+    local r = view.radius
+    Position(view, math.max(r, math.min(view.width - r, x)),
+        math.max(r, math.min(view.height - r, y)), pad, elapsed)
+end
+
+local function PreviewEnter(pad)
+    local scale = pad:GetEffectiveScale()
+    if not S.Finite(scale) or scale <= 0 then return end
+    local view = pad.view
+    M.previewPad = pad
+    if M.active and M.host then Active(M) end
+    view.cursorScale = 1 / scale
+    ResetTrail(view)
+    PreviewMove(pad, 0)
+    pad:SetScript("OnUpdate", PreviewMove)
+end
+
+local function PreviewStop(pad, hidden)
+    pad:SetScript("OnUpdate", nil)
+    if M.previewPad == pad then
+        M.previewPad = nil
+        if M.active and M.host then Active(M) end
+    end
+    if not hidden then return Rest(pad.view) end
+    ResetTrail(pad.view)
+    pad.view.cast:Hide()
+    pad.view.gcd:Hide()
+    pad.view.gcdFree:Hide()
+end
+
+local function PreviewCanvas(stage)
+    local pad = S.CreateFrame("Button", nil, stage)
+    local view = { pad = pad }
+    pad.view = view
+    local bg = S.CreateTexture(pad, nil, "BACKGROUND")
+    bg:SetAllPoints(pad)
+    bg:SetColorTexture(.045, .063, .09, .84)
+    CreateView(view, pad)
+    view.gcdFree = NativeCooldown(pad)
+    view.gcdFree:ClearAllPoints()
+    view.gcdFree:SetPoint("RIGHT", pad, "RIGHT", -8, 0)
+    pad:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pad:SetScript("OnEnter", PreviewEnter)
+    pad:SetScript("OnLeave", function(p) PreviewStop(p, false) end)
+    pad:SetScript("OnHide", function(p) PreviewStop(p, true) end)
+    pad:SetScript("OnClick", function(p, button) Sample(p.view, button == "RightButton", true) end)
+    stage.suiteCursorPreview = view
+    return view
+end
+
+function S.DrawCursorPreview(stage, config, _, viewport)
+    local view = stage.suiteCursorPreview or PreviewCanvas(stage)
+    local scale = math.max(.01, math.min(viewport.scale, viewport.height / 144, viewport.width / (config.gcdDetached and 340 or 240)))
+    view.config, view.width, view.height = config, viewport.width / scale, viewport.height / scale
+    view.pad:SetScale(scale)
+    view.pad:SetSize(view.width, view.height)
+    Draw(view)
+    PaintGCD(view.gcdFree, config)
+    view.gcdFree:SetSize(config.gcdSize, config.gcdSize)
+    view.gcdFree:SetAlpha(config.gcdOpacity / 100)
+    view.host:Show()
+    view.ring:SetShown(view.hasRing)
+    view.dot:SetShown(config.showDot == true)
+    SetTrailShown(view, config.showTrail == true)
+    Rest(view)
+    if M.previewPad == view.pad then PreviewEnter(view.pad) end
+    return view.pad
 end
 
 S.Install("cursorEffects", M)

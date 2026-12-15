@@ -2,6 +2,30 @@ local _, NS = ...
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Number, Bool, Choice, String = B.Number, B.Bool, B.Choice, B.String
 
+-- This catalog can also load by itself for the experience bar.
+if NS.SuiteCatalog.cursorEffects then
+    B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
+        Bool("gcdOutside", "GCD outside"),
+        Choice("gcdStyle", "GCD style", 1, { "Filled circle", "Arc" }),
+        B.Color("gcdColor", "GCD color", "f5c45e"),
+    }, { enableKey = "showGCD" })
+    -- A single position selector writes the two flags. Preserve the existing
+    -- detached flag so old profiles retain their freely positioned circle.
+    NS.SuiteCatalog.cursorEffects.rules.gcdOutside.hidden = true
+    NS.SuiteCatalog.cursorEffects.rules.gcdStyle.disabledBy = "gcdOutside"
+    B.Section("cursorEffects", "cursor_trail", "Mouse trail", {
+        Choice("trailStyle", "Trail style", 1, { "Dots", "Light streak" }),
+        Number("trailOpacity", "Trail opacity (%)", 100, 5, 100, 5),
+        Number("trailWidth", "Trail width", 16, 4, 48),
+        Number("trailDuration", "Fade time (ms)", 150, 50, 250, 10),
+        B.Color("trailColor", "Trail color", "9bdcff"),
+    }, { enableKey = "showTrail" })
+    local ribbon = { key = "trailStyle", values = { [2] = true } }
+    for _, key in ipairs({ "trailWidth", "trailDuration", "trailColor" }) do
+        NS.SuiteCatalog.cursorEffects.rules[key].requiresChoice = ribbon
+    end
+end
+
 -- On-screen Quality of Life indicators, each with its own Edit Mode element:
 -- the experience bar, the Innervate cue, the durability warning, battle
 -- resurrection charges and the Skyriding HUD. This file loads right after
@@ -133,8 +157,8 @@ B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
     Bool("highlightTarget", "Outline preferred target's MSUF group frame", true),
     String("targetName", "Preferred target (Name or Name-Realm)", "", 100),
     Number("duration", "Alert duration (seconds)", 4, 2, 10),
-    Number("width", "Alert width (px)", 280, 180, 500),
-    Number("height", "Alert height (px)", 54, 44, 90),
+    Number("width", "Alert width", 280, 180, 500),
+    Number("height", "Alert height", 54, 44, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
@@ -155,8 +179,8 @@ B.Module("durabilityAlert", {
 B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("threshold", "Warn below (%)", 40, 1, 99),
     Bool("sound", "Play a warning sound"),
-    Number("width", "Warning width (px)", 250, 180, 500),
-    Number("height", "Warning height (px)", 62, 56, 90),
+    Number("width", "Warning width", 250, 180, 500),
+    Number("height", "Warning height", 62, 56, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
@@ -183,8 +207,8 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
     Number("fontSize", "Font size", 11, 8, 24),
     Bool("glossEnabled", "Glossy icons"),
     Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
-    Number("width", "Display width (px)", 146, 60, 350),
-    Number("height", "Display height (px)", 44, 14, 80),
+    Number("width", "Display width", 146, 60, 350),
+    Number("height", "Display height", 44, 14, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("anchorTarget", "Attach to", 1, { "Screen", "Chat" }),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
@@ -210,18 +234,18 @@ battleRes.layers = {
     { "background", "Background", {
         Number("backgroundOpacity", "Background opacity (%)", 92, 0, 100),
         B.Texture("backgroundTexture", "Background texture"),
-        B.Tooltip(Number("backgroundWidth", "Width (px)", 0, 0, 350), "0 = automatic."),
-        B.Tooltip(Number("backgroundHeight", "Height (px)", 0, 0, 180), "0 = automatic."),
+        B.Tooltip(Number("backgroundWidth", "Width", 0, 0, 350), "0 = automatic."),
+        B.Tooltip(Number("backgroundHeight", "Height", 0, 0, 180), "0 = automatic."),
     } },
     { "border", "Border", {
         Number("borderOpacity", "Border opacity (%)", 95, 0, 100),
         B.Texture("borderTexture", "Border texture"),
-        B.Tooltip(Number("borderWidth", "Width (px)", 0, 0, 350), "0 = automatic."),
-        B.Tooltip(Number("borderHeight", "Height (px)", 0, 0, 180), "0 = automatic."),
-        Number("borderThickness", "Border thickness (px)", 1, 1, 12),
+        B.Tooltip(Number("borderWidth", "Width", 0, 0, 350), "0 = automatic."),
+        B.Tooltip(Number("borderHeight", "Height", 0, 0, 180), "0 = automatic."),
+        Number("borderThickness", "Border thickness", 1, 1, 12),
     } },
     { "icon", "Icon", {
-        Number("iconSize", "Icon size (px)", 38, 8, 100),
+        Number("iconSize", "Icon size", 38, 8, 100),
         B.Tooltip(B.String("iconTexture", "Icon texture path or file ID", "", 260), "Leave blank to use the spell icon."),
     } },
     { "title", "Title", { Number("titleSize", "Font size", 11, 6, 48), B.Font("titleFont", "Font") } },
@@ -252,8 +276,8 @@ function NS.AddQoLLayers(id, prefix, layers, rangeX, rangeY)
         local key, label, extras = unpack(layer)
         local rules = { Bool(key .. "Shown", "Show element", layer.shown ~= false) }
         if not layer.fixed then
-            rules[2] = Number(key .. "X", "X (px)", 0, -rangeX, rangeX)
-            rules[3] = Number(key .. "Y", "Y (px)", 0, -rangeY, rangeY)
+            rules[2] = Number(key .. "X", "Horizontal position", 0, -rangeX, rangeX)
+            rules[3] = Number(key .. "Y", "Vertical position", 0, -rangeY, rangeY)
             -- Every layer's offsets share their labels: search tells them apart by the layer.
             rules[2].searchSection, rules[3].searchSection = label, label
         end
@@ -328,7 +352,7 @@ B.Section("skyriding", "flight_typography", "Text and bars", {
     Choice("fontRendering", "Font rendering", 3, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("fontShadow", "Text shadow"),
     Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+    Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
     B.Texture("barTexture", "Bar texture"),
     Bool("glossEnabled", "Glossy bars"),
     Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),

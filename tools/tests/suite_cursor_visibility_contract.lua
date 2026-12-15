@@ -14,6 +14,27 @@ local function Region()
     function r:SetColorTexture(...) self.color = { ... } end
     function r:SetVertexColor() end
     function r:SetRotation() end
+    function r:SetTexture(v) self.texture = v end
+    function r:SetSwipeTexture(v,r,g,b,a) self.swipe, self.tint = v, {r,g,b,a} end
+    function r:SetStartPoint(_,_,x,y) self.sx, self.sy = x,y end
+    function r:SetEndPoint(_,_,x,y) self.ex, self.ey = x,y end
+    function r:SetThickness(v) self.thickness = v end
+    function r:CreateLine() return Region() end
+    function r:CreateAnimationGroup() return Region() end
+    function r:CreateAnimation() return self end
+    function r:SetFromAlpha() end
+    function r:SetToAlpha() end
+    function r:SetDuration(v) self.seconds = v end
+    function r:Play() self.runs = (self.runs or 0) + 1 end
+    function r:Stop() self.stopped = true end
+    function r:GetLeft() return 0 end
+    function r:GetBottom() return 0 end
+    function r:SetScale(v) self.scale = v end
+    function r:GetWidth() return self.width end
+    function r:GetHeight() return self.height end
+    function r:Pause() self.paused = true end
+    function r:Resume() self.paused = false end
+    function r:RegisterForClicks() end
     function r:SetFrameStrata() end
     function r:EnableMouse() end
     function r:SetDrawBling() end
@@ -75,15 +96,13 @@ cursor.config = {
     ringWhen = 1, gcdWhen = 1, castWhen = 1,
 }
 local function Shown()
-    local count = 0
-    for _, piece in ipairs(cursor.pieces) do if piece.shown then count = count + 1 end end
-    return count
+    return cursor.ring.shown and 1 or 0
 end
 cursor:Enable()
 cursor:RegisterMovers() -- the controller registers movers after Enable
 assert(cursor.host.shown and cursor.host.scripts.OnUpdate, "ring did not follow")
 assert(cursor.host.point[4] == 50 and cursor.host.point[5] == 70, "UI scale was not applied")
-assert(Shown() == 20 and not cursor.gcd.shown, "inactive GCD must stay hidden despite a duration object")
+assert(Shown() == 1 and not cursor.gcd.shown, "inactive GCD must stay hidden despite a duration object")
 
 gcdActive = true
 cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
@@ -99,13 +118,31 @@ gcdActive = false
 cursor.gcd.scripts.OnCooldownDone()
 assert(not cursor.gcd.shown, "completed GCD stayed visible")
 
--- Shapes reuse the pooled pieces; switching leaves none stale.
+-- One antialiased region replaces the old rectangle fan.
+local original = cursor.ring
+for _, shape in ipairs({ "Segments", "Thin", "Dots", "Disc", "Arc", "Stroke" }) do
+    local asset = assert(io.open(root .. "/MSUF_Suite/Media/Cursor" .. shape .. ".tga", "rb"))
+    local bytes = asset:read("*a")
+    asset:close()
+    local size = shape == "Stroke" and 64 or 128
+    assert(bytes:byte(3) == 2 and bytes:byte(13) == size and bytes:byte(15) == size and bytes:byte(17) == 32)
+    assert(#bytes == 18 + size * size * 4, "incomplete RGBA mask " .. shape)
+    local soft, solid = false, false
+    for i = 22, #bytes, 4 do
+        local alpha = bytes:byte(i)
+        if alpha > 16 and alpha < 224 then soft = true end
+        if alpha > 230 then solid = true end
+    end
+    assert(soft and solid, "missing edge smoothing or opaque center " .. shape)
+end
+assert(original.texture:find("CursorSegments") and cursor.pieces == nil)
+assert(cursor.dot.texture:find("CursorDisc"))
 cursor.config.ringShape = 2
 cursor:Refresh()
-assert(Shown() == 48, "thin ring did not use its pooled segments")
+assert(Shown() == 1 and cursor.ring == original and original.texture:find("CursorThin"), "thin mask not reused")
 cursor.config.ringShape = 3
 cursor:Refresh()
-assert(Shown() == 20, "switching shapes left stale segments visible")
+assert(Shown() == 1 and cursor.ring == original and original.texture:find("CursorDots"), "stale shape")
 -- No ring and no progress: nothing follows the pointer.
 cursor.config.ringShape, cursor.config.showTrail = 4, false
 cursor:Refresh()
@@ -115,6 +152,7 @@ assert(Shown() == 0 and not cursor.host.shown and not cursor.host.scripts.OnUpda
 assert(cursorReads == before)
 gcdActive = true
 cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+cursor.gcdFree.scripts.OnCooldownDone(cursor.gcdFree)
 assert(cursor.host.shown and cursor.gcd.shown and cursor.host.scripts.OnUpdate,
     "a ring-less progress fill did not follow the pointer")
 gcdActive = false
@@ -155,7 +193,7 @@ cursor:Refresh()
 -- The centre dot, also without a ring.
 cursor.config.showDot, cursor.config.dotSize = true, 6
 cursor:Refresh()
-assert(cursor.dot.shown and cursor.dot.width == 6 and Shown() == 20, "the dot did not show with the ring")
+assert(cursor.dot.shown and cursor.dot.width == 6 and Shown() == 1, "the dot did not show with the ring")
 cursor.config.ringShape = 4
 cursor:Refresh()
 assert(cursor.dot.shown and Shown() == 0 and cursor.host.scripts.OnUpdate, "a dot alone did not follow the pointer")
@@ -178,12 +216,16 @@ assert(cursor.context.events.GLOBAL_MOUSE_DOWN and not cursor.host.shown and not
     "the camera mode showed the pointer without a camera turn")
 local Mouse = function(event, button) cursor.context.events[event](cursor, event, button) end
 Mouse("GLOBAL_MOUSE_DOWN", "RightButton")
-assert(cursor.host.shown and Shown() == 20 and cursor.dot.shown, "turning the camera did not show the ring")
+assert(cursor.host.shown and Shown() == 1 and cursor.dot.shown, "turning the camera did not show the ring")
 Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
 Mouse("GLOBAL_MOUSE_UP", "RightButton")
 assert(cursor.host.shown, "the other held button stopped counting")
 Mouse("GLOBAL_MOUSE_UP", "LeftButton")
 assert(not cursor.host.shown and not cursor.host.scripts.OnUpdate, "releasing the camera kept the ring")
+underPointer = "secret"
+Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
+assert(not cursor.host.shown, "unreadable focus was taken for a camera turn")
+Mouse("GLOBAL_MOUSE_UP", "LeftButton")
 underPointer = { Region() }
 Mouse("GLOBAL_MOUSE_DOWN", "LeftButton")
 assert(not cursor.host.shown, "a click on a frame counted as a camera turn")
@@ -233,7 +275,7 @@ cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
 assert(cursor.gcd.shown and cursor.host.shown, "the always-shown global cooldown waited for the ring")
 cursor.context.events.PLAYER_REGEN_DISABLED(cursor, "PLAYER_REGEN_DISABLED")
 combat = true
-assert(Shown() == 20, "the combat-only ring did not appear on combat entry")
+assert(Shown() == 1, "the combat-only ring did not appear on combat entry")
 castDuration = { cast = true }
 cursor.context.events.UNIT_SPELLCAST_START(cursor)
 assert(not cursor.cast.shown, "an out-of-combat cast fill showed in combat")
@@ -244,6 +286,89 @@ cursor.config.ringWhen, cursor.config.castWhen = 1, 1
 cursor:Refresh()
 assert(not cursor.context.events.PLAYER_REGEN_DISABLED, "per-part rules kept the combat listener")
 
+local c = cursor.config
+c.showTrail, c.trailStyle, c.trailWidth, c.trailDuration = true, 2, 14, 150
+c.trailColor, c.trailOpacity, c.gcdStyle, c.gcdColor = "88faff", 80, 2, "fdec87"
+c.showGCD, c.gcdDetached = true, false
+cursor:Refresh()
+assert(cursor.gcd.swipe:find("CursorArc") and cursor.gcdFree.swipe == cursor.gcd.swipe)
+-- Each ring, size and GCD side shares the cursor center. A previous Edit
+-- Mode offset must affect only a free circle. Check the actual mask edges.
+local function close(a,b) return math.abs(a-b) < .001 end
+local function moving(region)
+    return region.point[1] == "CENTER" and region.point[2] == cursor.host and region.point[3] == "CENTER"
+end
+gcdActive = true
+for shape = 1,4 do
+    for _, size in ipairs({ 20, 36, 72 }) do
+        c.ringShape, c.size, c.gcdOutside, c.gcdStyle = shape, size, false, 2
+        cursor:Refresh()
+        assert(moving(cursor.gcd) and moving(cursor.ring) and cursor.gcd.shown and not movers.gcd.visible())
+        local rim = shape == 3 and .114 or .097
+        local inner = shape == 4 and size or cursor.ring.width * (.865 - rim)
+        local outer = shape == 4 and size or cursor.ring.width * (.865 + rim)
+        assert(close(cursor.gcd.width * .945, inner) and not cursor.gcdHost.shown)
+        c.gcdOutside, c.gcdStyle, castDuration = true, 1, {}
+        cursor:Refresh()
+        assert(cursor.cast.shown and cursor.gcd.shown and cursor.gcd.swipe:find("CursorArc"))
+        assert(close(cursor.gcd.width * .735, outer) and cursor.radius > cursor.gcd.width / 2)
+        c.gcdOutside = false
+        cursor:Refresh()
+        assert(not cursor.gcd.shown and cursor.cast.shown and close(cursor.gcd.width * .91, inner))
+        castDuration = nil
+    end
+end
+gcdActive, c.ringShape, c.size, c.gcdStyle = false, 1, 36, 2
+cursor:Refresh()
+local mx, my = 100, 140
+GetCursorPosition = function() return mx, my end
+local function step()
+    cursor.host.scripts.OnUpdate(cursor.host, .025)
+end
+step()
+mx = 210
+step()
+local stroke = cursor.strokes[1]
+local cooldownInfo = C_Spell.GetSpellCooldown
+C_Spell.GetSpellCooldown = function() return "secret" end
+cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+assert(not cursor.gcd.shown)
+C_Spell.GetSpellCooldown = cooldownInfo
+assert(stroke.line.shown and stroke.line.sx == 50 and stroke.line.ex == 105)
+assert(stroke.line.thickness == 14 and stroke.fade.seconds == .15)
+for _ = 1, 120 do step() end
+assert(stroke.group.runs == 1 and not cursor.strokes[2].line.shown, "idle movement drew more strokes")
+stroke.group.scripts.OnFinished(stroke.group)
+assert(not stroke.line.shown, "trail remained over a resting pointer")
+for i = 1, 100 do mx = mx + 20; step() end
+assert(#cursor.strokes <= 16 and stroke == cursor.strokes[1] and stroke.group.runs > 1)
+c.showTrail = false
+cursor:Refresh()
+for _, part in ipairs(cursor.strokes) do assert(not part.line.shown) end
+local stage = Region()
+local pad = s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=1})
+assert(not pad.scripts.OnUpdate and cursor.host.shown)
+mx,my = 202,124
+pad.scripts.OnEnter(pad)
+assert(pad.scripts.OnUpdate and not cursor.host.shown, "two pointers over preview")
+pad.scripts.OnUpdate(pad, .02)
+pad.scripts.OnClick(pad, "LeftButton")
+local view = stage.suiteCursorPreview
+assert(view.gcd.sample[2] == 1.5 and view.gcd.shown and not view.gcd.paused and not cursor.gcd.shown)
+pad.scripts.OnClick(pad, "RightButton")
+assert(view.cast.sample[2] == 2 and view.cast.shown and not view.gcd.shown)
+c.gcdOutside = true
+cursor:Refresh()
+s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=.8})
+assert(view.gcd.width == cursor.gcd.width and view.gcd.point[2] == view.host and view.gcd.shown)
+c.gcdDetached, c.gcdOutside = true, false
+assert(pad == s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=.8}))
+pad.scripts.OnClick(pad, "LeftButton")
+assert(view.gcdFree.shown and not view.gcd.shown and view.gcdFree.point[1] == "RIGHT"
+    and view.gcdFree.width == c.gcdSize and pad.scale == .8 and not cursor.gcdFree.shown)
+pad.scripts.OnHide(pad)
+assert(not pad.scripts.OnUpdate and cursor.host.shown and not view.cast.shown)
+assert(c.showGCD and not c.showTrail and not cursor.gcdActive, "sample mutated user or combat state")
 cursor.config.gcdDetached, cursor.config.showDot = true, true
 cursor:Refresh()
 cursor:Disable()

@@ -109,7 +109,20 @@ CheckFilterPlacement(restored)
 P.GameplayPage.registered = true
 assert(#V.GetCategories() == 6, "new hosts duplicated Gameplay inside QoL")
 local gameplayCtx, gameplay = Build(1000, true)
-assert(Count(gameplay.rows) == #V.GameplayCategory.features and Count(gameplay.panels) == 1)
+local tabs = V.GameplayCategory.subgroups
+assert(#tabs > 1 and #gameplay.selector.buttons == #tabs, "Gameplay subgroup tabs disappeared")
+assert(gameplay.selected == tabs[1].id and Count(gameplay.rows) == #tabs[1].features and Count(gameplay.panels) == 1,
+    "Gameplay built hidden subgroups or skipped the initial tab")
+CheckFilterPlacement(gameplay)
+for index, tab in ipairs(tabs) do
+    gameplay.selector.buttons[index]:GetScript("OnClick")()
+    assert(gameplay.selected == tab.id and gameplay.panels[tab.id].frame:IsShown(), "Gameplay tab did not switch")
+    for _, group in ipairs(tab.features) do
+        local row = assert(gameplay.rows[V.FeatureSectionId(group)])
+        assert(not row.details and row.category == tab.id, "Gameplay row is eager or in the wrong tab")
+    end
+end
+assert(Count(gameplay.rows) == #V.GameplayCategory.features and Count(gameplay.panels) == #tabs)
 for _, group in ipairs(V.GameplayCategory.features) do
     assert(V.GetFeaturePage(group) == "gameplay")
     local row = gameplay.rows[V.FeatureSectionId(group)]
@@ -117,14 +130,17 @@ for _, group in ipairs(V.GameplayCategory.features) do
 end
 local tracker = V.FindFeature("actionTracker")
 assert(V.RevealFeature(tracker, gameplayCtx.entry), "shared gameplay renderer lost exact search")
-assert(gameplay.rows[V.FeatureSectionId(tracker)].details, "gameplay details were not built on demand")
+assert(gameplay.selected == tracker.tab and gameplay.rows[V.FeatureSectionId(tracker)].details,
+    "exact search did not return to the correct Gameplay tab and build its details")
 local moves = 0
 local function Watch(frame)
     local previous = frame.SetPoint
     frame.SetPoint = function(self, ...) moves = moves + 1; return previous(self, ...) end
 end
 for _, row in pairs(gameplay.rows) do Watch(row.row) end
-for _, heading in pairs(gameplay.panels.gameplay.headings) do Watch(heading.frame) end
+for _, panel in pairs(gameplay.panels) do
+    for _, heading in pairs(panel.headings) do Watch(heading.frame) end
+end
 M.RequestRefresh()
 assert(moves == 0, "unchanged refresh rewrote feature or heading positions")
 -- A first Edit Mode/module link must build the destination, not assume it is cached.

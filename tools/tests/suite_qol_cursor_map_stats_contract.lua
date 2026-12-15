@@ -35,6 +35,7 @@ local function Region()
     function region:SetDrawEdge() end
     function region:SetHideCountdownNumbers() end
     function region:SetSwipeColor() end
+    function region:SetSwipeTexture() end
     function region:SetCooldown(start, duration) self.sampleDuration=duration end
     function region:Pause() self.paused=true end
     function region:Resume() self.paused=false end
@@ -79,7 +80,7 @@ SetLootSpecialization = function(id) lootSpec = id end
 WeeklyRewards_ShowUI = function() vaultOpens = vaultOpens + 1 end
 CanShowEncounterJournal = function() return true end
 ToggleEncounterJournal = function() journalOpens = journalOpens + 1 end
-ToggleWorldMap = function() mapOpens = mapOpens + 1 end
+ToggleWorldMap = function() error("the shortcuts ran Blizzard's world map opener from addon code") end
 GetSpecializationInfoByID = function(id) return id, "Loot " .. id end
 CR_VERSATILITY_DAMAGE_DONE = 29
 GetCritChance = function() return 11.1 end
@@ -113,6 +114,11 @@ local suite = {
 -- securecallfunction reports an error and returns nothing; this stand-in
 -- lets errors raise so a failing Blizzard opener fails the test.
 suite.Dispatch = function(callback, ...) return callback(...) end
+-- MSUF_Suite_Modules/MicroMenu.lua: the panel manager's secure delegate opens the map; refused in combat.
+suite.TogglePanel = function(panel)
+    assert(panel == "worldMap")
+    if not combat then mapOpens = mapOpens + 1 end
+end
 local ns = { Finish = function(callback, ...) return true, callback(...) end, Dispatch = suite.Dispatch,
     IsCombatLocked = function() return combat end,
     AnchorPoints = { [5] = "CENTER" }, Safety = { IsForbidden = function() return false end } }
@@ -177,7 +183,7 @@ do
         appearanceWrites = appearanceWrites + 1
         self.shown = shown
     end
-    for _, part in ipairs(cursor.pieces) do part.SetShown = CountVisibility end
+    cursor.ring.SetShown = CountVisibility
     for _, part in ipairs(cursor.trail) do part.SetShown = CountVisibility end
     for _ = 1, 100 do cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor) end
     for _ = 1, 120 do cursor.host.scripts.OnUpdate(cursor.host, 1 / 120) end

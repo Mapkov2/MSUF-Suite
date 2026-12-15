@@ -553,7 +553,8 @@ do
     if P.GameplayPage.registered then
         local feature, found
         for _, group in ipairs(V.GameplayCategory.features) do
-            if P.Available(group.id) then feature = group break end
+            -- Keep Action Tracker cold for the lazy-detail check below.
+            if group.id ~= "actionTracker" and P.Available(group.id) then feature = group break end
         end
         for _, unit in ipairs(search.Units(V.FeatureTitle(feature))) do
             if unit.partKey == V.FeatureSectionId(feature) then found = unit end
@@ -572,7 +573,10 @@ for _,case in ipairs({
 }) do
     if P.Available(case.id) then
         Select(case.page)
-        Check(not M.cache[case.page].qualityOfLifeView.filterControl,"embedded helper group exposed redundant filters")
+        local gameplay = M.cache[case.page].qualityOfLifeView
+        Check(gameplay.filterControl and gameplay.filterControl:IsVisible() and #gameplay.selector.buttons == #P.QoLView.GameplayCategory.subgroups,
+            "the Gameplay tabs lost their shared feature filter")
+        Check(gameplay:SelectCategory(Feature(case.id).tab), "Gameplay did not select the feature's subgroup")
         local native=Native(case.id)
         Check(not Widget("msufsuite."..case.id.."."..assert(FindDetail(case.id)).key),"relocated details eager "..case.id)
         ClickHeader(native)
@@ -905,6 +909,7 @@ local previewCases = {
     { "glimmer", "DrawGlimmerPreview", nil, "size" },
     { "skyriding", "DrawSkyridingPreview", "suiteFlightPreview", "host", "speed", "title", "state", hud = true },
     { "actionTracker", "DrawActionTrackerPreview", nil, "rowHeight" },
+    { "cursorEffects", "DrawCursorPreview", nil },
     { "battleRes", "DrawBattleResPreview", "suiteBattleResPreview" },
     { "enemyCastStack", "DrawEnemyCastStackPreview", nil, "rowHeight" },
     -- The loot roll window has the current preview UX: a click selects, no exact-setting navigation.
@@ -997,6 +1002,67 @@ for _, case in ipairs(previewCases) do
                     Check((edge == "TOPLEFT") == (order == "center"), "stale preview position " .. id)
                 end
                 M.Widgets.OpenDropdown = open
+            end
+        end
+        if id == "cursorEffects" then
+            local c = S.Config(id)
+            ui.Paint()
+            Check(ui.pad and ui.inside:IsVisible() and ui.streak:IsVisible(), "cursor test pad or shortcuts missing")
+            Check(ui.help:GetWidth() == ui.stage:GetWidth(), "sample hint does not follow pad")
+            Check(ui.group == "ring" and ui.panels.ring:IsVisible() and not ui.panels.gcd:IsVisible(), "initial cursor panel")
+            Check(ui.settingsTitle:IsVisible() and ui.stage:GetParent() ~= ui.settingsTitle:GetParent(), "preview and settings columns")
+            local oldX, oldY = c.gcdX, c.gcdY
+            local prior = c.showGCD
+            MenuWorld.FireScript(ui.pad, "OnClick", "LeftButton")
+            Check(ui.group == "gcd" and c.showGCD == prior and not ui.freeControls:IsShown(), "test GCD changed profile or showed free fields")
+            MenuWorld.FireScript(ui.pad, "OnClick", "RightButton")
+            Check(ui.group == "ring" and not c.showCast, "cast test changed profile or missed the ring tab")
+            MenuWorld.FireScript(ui.free, "OnClick", "LeftButton")
+            Check(c.showGCD and c.gcdDetached and ui.group == "gcd" and ui.panels.gcd:IsVisible(), "free GCD position")
+            Settle()
+            Check(ui.freeControls:IsVisible(), "free circle size missing")
+            local freeHeight = ui.panels.gcd:GetHeight()
+            MenuWorld.FireScript(ui.outside, "OnClick", "LeftButton")
+            Check(c.showGCD and not c.gcdDetached and c.gcdOutside and not c.enabled, "GCD outside")
+            Settle()
+            Check(not ui.freeControls:IsShown() and ui.panels.gcd:GetHeight() < freeHeight, "outside shows free placement controls")
+            MenuWorld.FireScript(ui.inside, "OnClick", "LeftButton")
+            Check(c.showGCD and not c.gcdDetached and not c.gcdOutside, "GCD inside")
+            Check(c.gcdX == oldX and c.gcdY == oldY, "attached placement erased free anchor")
+            MenuWorld.FireScript(ui.streak, "OnClick", "LeftButton")
+            Check(c.showTrail and c.trailStyle == 2 and not c.enabled and ui.group == "trail", "trail shortcut changed module state")
+            MenuWorld.FireScript(ui.tabs.visibility, "OnClick", "LeftButton")
+            Check(ui.panels.visibility:IsVisible() and not ui.panels.trail:IsVisible(), "cursor panel switch")
+            for key, group in pairs({ trailWidth = "trail", gcdDetached = "gcd", size = "ring", ringWhen = "visibility" }) do
+                Exact({ pageKey = page, sectionId = Section(id), settingKey = "msufsuite." .. id .. "." .. key },
+                    "cursor setting not found " .. key)
+                Check(ui.group == group and ui.panels[group]:IsVisible(), "cursor search did not select " .. group)
+            end
+            MenuWorld.FireScript(ui.outside, "OnClick", "LeftButton")
+            Settle()
+            local more = assert(Native(id)._msufSuiteResetButton)
+            more._msufSuiteOpenSectionPopup()
+            local popup = assert(more._msuf2GetSectionPopup())
+            MenuWorld.FireVisibilityScripts(popup)
+            local confirm, accept = P.Confirm
+            P.Confirm = function(_, _, callback) accept = callback end
+            for _, child in ipairs({ popup:GetChildren() }) do
+                if child:GetObjectType() == "Button" and child:GetText() == P.Tr("Reset section") then
+                    MenuWorld.FireScript(child, "OnClick", "LeftButton")
+                    break
+                end
+            end
+            P.Confirm = confirm
+            Check(accept and S.Config(id).gcdOutside, "placement changed before confirming reset")
+            accept()
+            Settle()
+            Check(not S.Config(id).gcdOutside and not S.Config(id).gcdDetached, "reset retained an outside or detached GCD")
+            Check(M.Undo() and S.Config(id).gcdOutside, "undo failed to restore GCD placement")
+            Settle()
+            ui.ReflowPreview(410)
+            Check(ui.stage:GetWidth() == 378 and ui.streak:GetWidth() == 185 and ui.outside:GetWidth() == 185, "cursor preview reflow")
+            for _, rule in pairs(P.catalog[id].rules) do
+                Check(not rule.label:find("(px)", 1, true), "redundant dimension suffix " .. rule.key)
             end
         end
         if id == "glimmer" then
