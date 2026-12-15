@@ -313,15 +313,7 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
 end
 
 local function ValueColor(style)
-    if not style.valueClassColor then return end
-    local _, class = UnitClass("player")
-    if Suite.IsSecret(class) or not class then return end
-    if S.ClassHex then
-        style.valueColor = S.ClassHex(class) or style.valueColor
-    else
-        local color = C_ClassColor.GetClassColor(class)
-        if color then style.valueColor = color:GenerateHexColor():sub(3) end
-    end
+    if style.valueClassColor then style.valueColor = Data.PlayerClassHex() or style.valueColor end
 end
 
 -- The selected element: a place is outlined; a bar-wide part (the whole bar, its background,

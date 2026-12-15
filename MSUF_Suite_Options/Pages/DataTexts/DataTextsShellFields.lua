@@ -20,9 +20,8 @@ local MARGIN, LIFT = 12, 8
 local LABELS = { X = "X", Y = "Y", MinimapDockGap = "Gap", Width = "Width", Height = "Height",
     Weight = "Width share", Scale = "Scale", BagBadgeSize = "Size", bagBadgeSize = "Size", FontSize = "Text size",
     fontSize = "Text size" }
--- A share and a scale are percents; the gap below the minimap, the medallion and the lengths are px.
+-- A share and a scale are percents.
 local PERCENTS = { Weight = true, Scale = true }
-local PIXELS = { MinimapDockGap = true, BagBadgeSize = true, bagBadgeSize = true }
 
 local function Module() return P.EditorRegistry.Module(ID) end
 local function Rule(key) return P.catalog[ID].rules[key] end
@@ -37,11 +36,8 @@ local function Label(key)
     return LABELS[suffix] or LABELS[key] or rule and rule.label or key
 end
 
-local function Unit(key, kind)
-    local suffix = Suffix(key)
-    if PERCENTS[suffix] then return P.PreviewFields.PERCENT end
-    if PIXELS[suffix] then return P.PreviewFields.PX end
-    return P.PreviewFields.UnitOf(kind, key)
+local function Unit(key)
+    return PERCENTS[Suffix(key)] and P.PreviewFields.PERCENT or P.PreviewFields.UnitOf(key)
 end
 
 -- The registry's condition of a setting ("bar*Dock=1"), on the key's bar.
@@ -56,7 +52,7 @@ end
 local function Data(entry)
     local key, record = entry.key, entry.record
     local rule = Rule(key)
-    return P.PreviewFields.Rule(ID, key, { label = Tr(Label(key)), unit = Unit(key, entry.kind),
+    return P.PreviewFields.Rule(ID, key, { label = Tr(Label(key)), unit = Unit(key),
         set = function(value) return P.SetMany(ID, { [key] = value }) end,
         enabled = function() return P.RuleEnabled(ID, rule) == true and Met(key, record) end })
 end

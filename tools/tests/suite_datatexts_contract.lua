@@ -91,9 +91,13 @@ assert(probeTicks == 1 and W.Pending() == 0, "a cancelled data tick still fired 
 local defaultLook = 5
 assert(S.Config("chat").look == defaultLook
     and S.Config("damageMeter").look == defaultLook
-    and S.Config("dataTexts").look == defaultLook
-    and S.Config("xpBar").look == defaultLook,
+    and S.Config("dataTexts").look == defaultLook,
     "new Suite modules did not share the client default look")
+-- The XP strip has a dedicated factory palette after the shared look is applied.
+local xpStrip = S.Config("xpBar")
+assert(xpStrip.look == 4 and xpStrip.displayStyle == W.Suite.ExperienceBarLayout.SINGLE_ROW
+    and xpStrip.customFill == "367693" and xpStrip.separateTextColor and xpStrip.showRested,
+    "the factory XP strip lost its single-row style")
 local legacyLooks = { suite = { modules = {
     chat = { look = 2, panelColor = "14181b" },
     damageMeter = { look = 3, bgColor = "123456" },

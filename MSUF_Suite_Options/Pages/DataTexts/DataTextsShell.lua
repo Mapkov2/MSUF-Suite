@@ -376,7 +376,7 @@ local function ScopeHeader(view)
     local function Title() return info.heading end
     local function Body() return info.names end
     local function HideTooltip(owner)
-        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+        if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
     end
     info:SetScript("OnHide", HideTooltip)
     jump:HookScript("OnHide", HideTooltip)

@@ -69,24 +69,20 @@ function Data.Sample(source, style, config, block)
     return showName and name or "", value
 end
 
-local function PlayerClassHex()
-    if not UnitClass then return nil end
+function Data.PlayerClassHex()
     local _, class = UnitClass("player")
     if not (Suite.Public(class) and type(class) == "string") then return nil end
-    if Suite.ClassHex then return Suite.ClassHex(class) end
-    local color = C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(class)
-    if color and color.GetRGB then
-        local r, g, b = color:GetRGB()
-        if Suite.Finite(r) and Suite.Finite(g) and Suite.Finite(b) then
-            return string.format("%02x%02x%02x", math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5))
-        end
-    end
+    -- Surfaces.lua owns the custom class palette once the runtime has loaded.
+    local S = P.S
+    if S.ClassHex then return S.ClassHex(class) end
+    local color = C_ClassColor.GetClassColor(class)
+    if color then return color:GenerateHexColor():sub(3) end
 end
 
 function Data.Text(source, style, config, block)
     local name, value = Data.Sample(source, style, config, block)
     local mode = config and block and config[block .. "TextColorMode"]
-    local classHex = mode == Suite.DataTextPlaceColorMode.CLASS and PlayerClassHex() or nil
+    local classHex = mode == Suite.DataTextPlaceColorMode.CLASS and Data.PlayerClassHex() or nil
     local slotStyle = Suite.DataTextSlotStyle(style, config, block, classHex)
     local format = (slotStyle.sourceIcons or slotStyle.fpsAccent) and Suite.DecoratedDataText or Suite.FormatDataText
     local _, display = format(name, value, nil, slotStyle, source, value)

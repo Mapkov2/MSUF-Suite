@@ -135,15 +135,15 @@ local barStyle = {
     Bool("backgroundGradient", "Fade background vertically", false),
     Color("backgroundFadeColor", "Background fade color", "10283a"),
     Bool("borderEnabled", "Show border", true),
-    Number("borderSize", "Border thickness (px)", 1, 1, 4),
+    Number("borderSize", "Border thickness", 1, 1, 4),
     Bool("accentEnabled", "Show accent line", true),
     Choice("accentPosition", "Accent position", 1, { "Bottom", "Top" }),
     Bool("separatorEnabled", "Separate places", false),
-    Number("separatorSize", "Separator thickness (px)", 1, 1, 3),
-    Number("padding", "Space around text (px)", 5, 0, 20),
-    Number("gap", "Space between places (px)", 0, 0, 20),
+    Number("separatorSize", "Separator thickness", 1, 1, 3),
+    Number("padding", "Space around text", 5, 0, 20),
+    Number("gap", "Space between places", 0, 0, 20),
     Bool("bagBadge", "Show bag medallion", false),
-    Number("bagBadgeSize", "Bag medallion size (px)", 68, 36, 96),
+    Number("bagBadgeSize", "Bag medallion size", 68, 36, 96),
     Bool("customColors", "Custom colors", false),
     Color("backgroundColor", "Background color", initial.background),
     Color("borderColor", "Border color", initial.border),
@@ -157,7 +157,7 @@ local textStyle = {
     Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("fontShadow", "Text shadow"),
     Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+    Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
     Choice("textAlign", "Text alignment", 2, { "Left", "Center", "Right" }),
     Bool("showLabels", "Show data names", true),
     Bool("sourceIcons", "Show data icons", false),
@@ -317,7 +317,7 @@ local function InitBarTemplates()
     AddBar("FullScreen", Bool(prefix .. "FullScreen", "Span the entire screen width or height", false))
     AddBar("Dock", Choice(prefix .. "Dock", "Snap to screen edge", 1, { "Free", "Top", "Bottom", "Left", "Right" }))
     AddBar("MinimapDock", Bool(prefix .. "MinimapDock", "Attach below the minimap", false))
-    AddBar("MinimapDockGap", Number(prefix .. "MinimapDockGap", "Gap below the minimap (px)", 0, 0, 80))
+    AddBar("MinimapDockGap", Number(prefix .. "MinimapDockGap", "Gap below the minimap", 0, 0, 80))
     AddBar("Enabled", enabled)
     AddBar("Width", Number(prefix .. "Width", "Width", 390, 180, 900, 5))
     AddBar("Height", Number(prefix .. "Height", "Height", 26, 18, 100))
@@ -331,11 +331,11 @@ local function InitBarTemplates()
         [""] = { Choice("", "", 1, NS.DataTextSources), "", NS.Text("Place %d") },
         Broker = { B.String("", "", "", 100), "Blocks", NS.Text("Place %d broker name") },
         Currency = { Number("", "", 0, 0, 100000), "Blocks", NS.Text("Place %d currency ID") },
-        MaxWidth = { Number("", "", 180, 40, 600), "Blocks", NS.Text("Place %d maximum broker width (px)") },
+        MaxWidth = { Number("", "", 180, 40, 600), "Blocks", NS.Text("Place %d maximum broker width") },
         Placement = { Choice("", "", 1, { "Flow", "Exact center", "Fill remaining space" }), "Blocks", NS.Text("Place %d position") },
         Weight = { B.Tooltip(Number("", "", 100, 25, 400, 5), "Changes this place's share of the bar in the Fixed width layout."),
             "Blocks", NS.Text("Place %d relative width") },
-        Padding = { Number("", "", 5, 0, 30), "Blocks", NS.Text("Place %d space around text (px)") },
+        Padding = { Number("", "", 5, 0, 30), "Blocks", NS.Text("Place %d space around text") },
         Background = { Color("", "", "101010"), "Blocks", NS.Text("Place %d background") },
         Alpha = { Number("", "", 0, 0, 100), "Blocks", NS.Text("Place %d background opacity (%%)") },
         IconColor = { Color("", "", "ffffff"), "Blocks", NS.Text("Place %d icon color") },

@@ -93,8 +93,7 @@ local function ColorMixinHex(color)
 end
 
 local function RatingHex(score)
-    local api = not NS.Client.isForever and C_ChallengeMode and C_ChallengeMode.GetDungeonScoreRarityColor
-    local hex = api and ColorMixinHex(api(score))
+    local hex = not NS.Client.isForever and ColorMixinHex(C_ChallengeMode.GetDungeonScoreRarityColor(score))
     if hex then return hex end
     if score >= 3000 then return "ff8000" end
     if score >= 2200 then return "a335ee" end
@@ -104,8 +103,7 @@ local function RatingHex(score)
 end
 
 local function KeystoneHex(level)
-    local api = not NS.Client.isForever and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor
-    local hex = api and ColorMixinHex(api(level))
+    local hex = not NS.Client.isForever and ColorMixinHex(C_ChallengeMode.GetKeystoneLevelRarityColor(level))
     if hex then return hex end
     if level >= 12 then return "ff8000" end
     if level >= 8 then return "a335ee" end

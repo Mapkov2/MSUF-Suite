@@ -56,7 +56,7 @@ function Page.OpenBarRename(bar)
     local dialog = P.AskText("datatext-rename-bar", Tr("Rename bar"), function(text)
         P.Set(ID, "bar" .. bar .. "Name", P.Suite.DataTextCleanBarName(text, 64))
     end, 64, 64)
-    local edit = dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox or dialog.EditBox)
+    local edit = dialog and dialog:GetEditBox()
     if edit then
         edit:SetText(current)
         edit:HighlightText()

@@ -158,9 +158,10 @@ local owned = {}
 local S = { Text = function(v) return v end, UnregisterEditElements = function() owned = {} end,
     HasOwnedMover = function(_, id) return owned[id] == true end, RefreshOwnedMovers = function() end,
     RegisterOwnedMover = function(_, id, spec) lastSpec=spec; owned[id]=true; return true end }
-local P = { NS = {}, Suite = S, DataTextBarKeys = function(index)
+local P = { NS = { Text = S.Text }, Suite = S, DataTextBarKeys = function(index)
     return { prefix = "bar" .. index, enabled = "bar" .. index .. "Enabled" }
 end }
+assert(loadfile(root .. "/MSUF_Suite/Core/DataTextAppearance.lua"))("MSUF_Suite", P.NS)
 assert(loadfile(root .. "/MSUF_Suite_DataTexts/Movers.lua"))("MSUF_Suite_DataTexts", P)
 local m = { config = {}, bars = {}, barIDs = {}, presentIDs = {} }
 local function register(id)
@@ -799,6 +800,10 @@ if scenario=="simplified" then
     flagKey,showKey="nameplateSimplifiedTypes","plateSimpleMinion"
     module.config.plateStackEnemy=1
     for _,key in ipairs({"plateSimpleMinion","plateSimpleMinus","plateSimpleFriendlyPlayer","plateSimpleFriendlyNpc"}) do module.config[key]=1 end
+    -- Name-only templates deliberately force full plates. Use standard bars
+    -- here so Show/Keep and the saved native mask can take effect.
+    module.config.friendlyNPCs, module.config.friendlyNamesOnly = P.Mode.KEEP, P.Mode.KEEP
+    module.config.neutralPlateNameOnly, module.config.enemyPlateNameOnly = false, false
     module.config.plateSimpleMinion=2
 end
 live[flagKey] = string.char(1, 66)
@@ -1057,6 +1062,7 @@ if scenario:match('^save_') then
     return
 end
 -- The page attaches the shared editor shell (pattern v2); the copy path needs only the selected bar.
+P.ActionBarsScopeLabel=function(scope) return assert(Suite.ActionBarTitles[tonumber(scope:match("^bar(%d+)$"))]) end
 P.ActionBarsAdapter={Bar=function() return 1 end,Available=function() return true end,BarOff=function() return false end,Editors={}}
 P.EditorRegistry={Module=function() return {adapter={}} end}
 P.EditorShell={Ensure=function(mod) mod.rows={EDITORS={},OVERLAY_TITLES={}};return mod end}
