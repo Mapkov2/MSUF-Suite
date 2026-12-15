@@ -38,11 +38,14 @@ function Frame:SetHeight(height) self.height = height end
 function Frame:SetWidth(width) self.width = width end
 function Frame:SetPoint(...) self.anchor = { ... } end
 function Frame:ClearAllPoints() self.anchor = nil end
-function Frame:SetAllPoints() end
+function Frame:SetAllPoints(region) self.fill = region or self.parent end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:GetParent() return self.parent end
 function Frame:GetPoint() return unpack(self.anchor) end
-function Frame:GetRect() return unpack(self.rect) end
+function Frame:GetRect()
+    if self.rect then return unpack(self.rect) end
+    if self.fill then return self.fill:GetRect() end
+end
 function Frame:SetFrameLevel(level) self.level = level end
 function Frame:GetEffectiveScale() return self.scale or self.parent and self.parent:GetEffectiveScale() or .73 end
 function Frame:SetEnabled(enabled) self.enabled = enabled end
@@ -51,6 +54,7 @@ function Frame:EnableMouse() end
 function Frame:RegisterForClicks() end
 function Frame:SetMovable() end
 function Frame:SetColorTexture() end
+function Frame:SetTexture(value) self.texture = value end
 function Frame:CreateTexture() return NewFrame(self) end
 function Frame:SetJustifyH() end
 function Frame:SetWordWrap() end
@@ -86,8 +90,10 @@ function CreateFrame(_, _, parent, template)
     end
     return frame
 end
+UIParent = NewFrame()
 local x, y, originX, originY, held = 0, 0, 0, 0, false
 function GetCursorPosition() return x, y end
+function IsModifierKeyDown() return false end
 function IsMouseButtonDown() return held end
 function wipe(values)
     for key in pairs(values) do values[key] = nil end
@@ -211,6 +217,44 @@ local function Run(forever, styled)
         generate(anchor, { CreateTitle = function() end, CreateButton = function(_, label, click) items[label] = click end,
             CreateCheckbox = function(_, label, checked, click) items[label] = click end })
     end
+    local choices, enter, leave
+    P.AnchoredContextMenu = function(anchor, generate)
+        choices, enter, leave = {}, {}, {}
+        generate(anchor, { CreateTitle = function() end,
+            CreateRadio = function(_, label, _, choose)
+                choices[label] = choose
+                return { SetOnEnter = function(_, fn) enter[label] = fn end,
+                    SetOnLeave = function(_, fn) leave[label] = fn end }
+            end })
+    end
+    local function Stack(source, target, label, px, py)
+        choices = nil
+        local count = #menus
+        Press(source, px, py)
+        Release(source)
+        assert(choices and choices[label] and #menus == count, "missing overlap choice " .. label)
+        choices[label]()
+        assert(#menus == count + 1 and menus[#menus]["Edit label"], "picked row did not open its own actions")
+        Press(source, px, py)
+        Release(source)
+        enter[label]()
+        assert(target._suitePreviewSelectionEdges.shown, "picker hover did not show the row")
+        leave[label]()
+        assert(not target._suitePreviewSelectionEdges.shown, "temporary drag choice kept its outline")
+        choices[label]()
+        assert(not positionMode, "must test changing from order to position")
+        local toggle = assert(menus[#menus]["Position X/Y"], "no position action for this value")
+        if target.direct then
+            component.togglePosition()
+            assert(feedbackX == 0 and feedbackY == 0, "missing position feedback after switching")
+        else
+            toggle()
+            assert(component.positionSelection == target, "position hint lost the chosen row")
+        end
+        assert(positionMode)
+        Press(source, px, py)
+        assert(target.scripts.OnUpdate and not source.scripts.OnUpdate, "top button stole picked row")
+    end
     P.AskText = function(_, _, callback)
         answer = callback
         local edit = NewFrame()
@@ -227,6 +271,10 @@ local function Run(forever, styled)
         selected = id
         Refresh(true)
     end)
+    component.togglePosition = function()
+        positionMode = not positionMode
+        component:RefreshPositionMode(Refresh, true)
+    end
     local plus = NewFrame(host)
     local model = suite.CharacterTabs
     local function Tab() return assert(model.Find(config, selected)) end
@@ -393,10 +441,27 @@ local function Run(forever, styled)
     Release(from)
     assert(writes == before + 1 and #Tab().cards[3].rows == #Tab().cards[4].rows - 2
         and Tab().cards[4].rows[2].source == "health", "scroll-adjusted row drag missed the drop target")
-    positionMode, previewScale = true, .61
+    positionMode, previewScale = false, .61
     Refresh(true)
     local card = component.cards[4]
     local row = card.rows[2]
+    do
+        local originalWrites = writes
+        local px = 100 * row:GetEffectiveScale()
+        card.title.rect, row.rect = { 90, 90, 40, 20 }, { 90, 92, 40, 20 }
+        Stack(card.title, row, row.label:GetText(), px, px)
+        Travel(row, 10 * previewScale, 8 * previewScale)
+        Release(card.title)
+        assert(not row.scripts.OnUpdate and not component.drag.pickedDrag)
+        local changed = Tab().cards[4]
+        local mx, my = model.Position(changed.rows[2])
+        local cx, cy = model.Position(changed)
+        assert(mx == 10 and my == 8 and cx == 0 and cy == 0 and writes == originalWrites + 1, "picked value moved the card")
+        card.title.rect, row.rect = nil, nil
+        Press(row)
+        Release(row)
+        Menu("Reset position")
+    end
     local cardTitle = Tab().cards[4].title
     local rowSource = Tab().cards[4].rows[2].source
     local dx, dy = 20 * previewScale, -6 * previewScale
@@ -537,8 +602,46 @@ local function Run(forever, styled)
     assert(writes == before + 1 and Tab().cards[2].rows[1].source == "crit",
         "direct row drag did not move between visible cards")
 
-    positionMode = true
+    positionMode = false
     Refresh(true)
+    do
+        local header = NewFrame(host)
+        host._selectedHandle = header
+        local old = native[1].title.rect
+        native[1].title.rect = native[1].value.rect
+        local source = Tab().cards[1].rows[1].source
+        local label = model.Source(source).text
+        Stack(titleHandle, rowHandle, label, 100 * nativeScale, 425 * nativeScale)
+        Travel(rowHandle, 10, 8)
+        Release(titleHandle)
+        assert(not rowHandle.scripts.OnUpdate and not direct.drag.pickedDrag)
+        local changed = Tab().cards[1]
+        local mx, my = model.Position(changed.rows[1])
+        assert(mx == 10 and my == 8 and model.Position(changed) == 0, "direct drag misrouted")
+        Press(titleHandle, 100 * nativeScale, 425 * nativeScale)
+        Release(titleHandle)
+        local stale, prior = assert(choices[label]), #menus
+        native[1].value.previewRowIndex = 2
+        attached.before()
+        attached.after()
+        stale()
+        assert(#menus == prior and not direct.drag.pickedDrag, "stale choice targeted a recycled row")
+        native[1].value.previewRowIndex = 1
+        attached.before()
+        attached.after()
+        Press(titleHandle, 100 * nativeScale, 425 * nativeScale)
+        Release(titleHandle)
+        choices[label]()
+        attached.before()
+        attached.after()
+        assert(not direct.drag.pickedDrag, "repaint kept the previous choice")
+        assert(host._selectedHandle == header, "content click cleared the header selection")
+        host._selectedHandle = nil
+        native[1].title.rect = old
+        Press(rowHandle, 100 * nativeScale, 425 * nativeScale)
+        Release(rowHandle)
+        Menu("Reset position")
+    end
     before, menuCount = writes, #menus
     Press(rowHandle, 100 * nativeScale, 425 * nativeScale)
     Travel(rowHandle, 20, -6)

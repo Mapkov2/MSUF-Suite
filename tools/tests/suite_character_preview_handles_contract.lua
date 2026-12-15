@@ -5,6 +5,7 @@ end
 
 local Methods = {}
 Methods.__index = Methods
+function Methods:GetParent() return self.parent end
 local function Frame(kind, _, parent)
     local frame = setmetatable({ kind = kind, parent = parent, children = {}, scripts = {}, shown = true }, Methods)
     if parent then parent.children[#parent.children + 1] = frame end
@@ -60,6 +61,7 @@ function Methods:CreateFontString() return Frame("FontString", nil, self) end
 
 local cursorX, cursorY, held
 function GetCursorPosition() return cursorX, cursorY end
+function IsModifierKeyDown() return false end
 function IsMouseButtonDown() return held end
 
 local function Press(button)

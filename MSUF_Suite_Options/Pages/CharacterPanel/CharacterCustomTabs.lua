@@ -284,7 +284,15 @@ local function RestoreHint(self)
     if entry then PositionHint(self, Model.Position(entry)) else PositionHint(self) end
 end
 
-local function ResetPositionAction(menu, self, claim, cardIndex, rowIndex)
+local function PositionActions(menu, self, claim, cardIndex, rowIndex)
+    if not self.positionMode and self.togglePosition then
+        menu:CreateButton(Tr("Position X/Y"), function()
+            if not Current(self, claim) or self.positionMode then return end
+            local drag = self.directPreview and self.direct.drag or self.drag
+            drag.pickedDrag = claim.anchor
+            self.togglePosition()
+        end)
+    end
     local x, y = Model.Position(Entry(self.tab, cardIndex, rowIndex))
     if x == 0 and y == 0 then return end
     menu:CreateButton(Tr("Reset position"), function()
@@ -304,7 +312,7 @@ local function CardActions(self, handle)
             menu:CreateButton(Tr("Add value"), function() OpenPicker(self, handle, claim, index) end)
         end
         menu:CreateButton(Tr("Rename card"), function() Rename(self, claim, index) end)
-        ResetPositionAction(menu, self, claim, index)
+        PositionActions(menu, self, claim, index)
         menu:CreateButton(Tr("Delete card"), function()
             P.Confirm("character-custom-delete-card", Tr("Delete this card?"), function()
                 local tabs, tab = Editable(self, claim)
@@ -330,7 +338,7 @@ local function RowActions(self, handle)
                 Save(self, claim, tabs, tab.id)
             end)
         end
-        ResetPositionAction(menu, self, claim, cardIndex, rowIndex)
+        PositionActions(menu, self, claim, cardIndex, rowIndex)
         menu:CreateButton(Tr("Remove value"), function()
             local tabs, tab = Editable(self, claim)
             if not tab then return end
@@ -660,6 +668,44 @@ function Content:Refresh(width, top, selectedID, visible, positionMode, scale)
     return top + height
 end
 
+-- Both layouts reuse buttons across tabs. Bind menu choices to the underlying
+-- card or row so an old menu cannot act on a different value after a repaint.
+local function PickEntry(handle)
+    return Entry(handle.editor.tab, handle.cardIndex, handle.rowIndex)
+end
+
+-- A mode switch repaints the same tab. Keep an explicit pick only if the
+-- same visible button still represents the same row after that repaint.
+function Content:RefreshPositionMode(refresh, ui)
+    local drag = self.directPreview and self.direct.drag or self.drag
+    local handle = not drag.drag and drag.pickedDrag
+    local entry = handle and PickEntry(handle)
+    local token = handle and handle.directToken
+    self:Cancel()
+    refresh(ui)
+    if not entry or not handle:IsVisible() or handle.directToken ~= token or PickEntry(handle) ~= entry then return end
+    drag.pickedDrag = handle
+    if not self.positionMode then return end
+    if handle.direct then
+        handle.direct:ShowPosition(entry)
+    else
+        self.positionSelection = handle
+        RestoreHint(self)
+    end
+end
+
+local function PickLabel(handle)
+    if not handle.direct then return HM.GetControlLabel(handle):GetText() end
+    local entry = PickEntry(handle)
+    if not entry then return end
+    if entry.title then return entry.title end
+    if entry.label ~= "" then return entry.label end
+    local source = Model.Source(entry.source)
+    return source and Picker.SourceText(source)
+end
+
+local overlap = { prepare = function(handle) handle.cancelled = nil end, label = PickLabel, groupKey = PickEntry }
+
 function Content.Create(ui, onChanged)
     local root = CreateFrame("Frame", nil, ui.host)
     local self = setmetatable({ root = root, parent = ui.host, ctx = ui.ctx, changed = onChanged, cards = {}, revision = 0 }, Content)
@@ -682,7 +728,7 @@ function Content.Create(ui, onChanged)
     self.marker:Hide()
     local host = Suite.PreviewKit.NewHost(nil, { frame = root })
     self.drag = Interaction.Handles(host, { keys = false, pixels = true, threshold = 4, manualDrag = true,
-        overlap = { prepare = function(handle) handle.cancelled = nil end, label = function(handle) return HM.GetControlLabel(handle):GetText() end },
+        overlap = overlap,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end, drag = Drag, click = Click })
     self.add = Button(root, "Add content", 152, HEADER, function(button) OpenPicker(self, button, Claim(self, button)) end)
     self.actions = Button(root, "Tab actions", 152, HEADER, function(button) TabActions(self, button) end)
@@ -692,5 +738,5 @@ function Content.Create(ui, onChanged)
     return self
 end
 
-P.CharacterPreviewContent.Install(Content, { claim = Claim, current = Current, reorder = Reorder,
+P.CharacterPreviewContent.Install(Content, { overlap = overlap, claim = Claim, current = Current, reorder = Reorder,
     position = StorePosition, click = Click, picker = OpenPicker, tabActions = TabActions })

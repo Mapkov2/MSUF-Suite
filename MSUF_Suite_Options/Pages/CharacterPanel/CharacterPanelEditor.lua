@@ -624,15 +624,15 @@ local function PositionButton(ui)
     button:SetAlpha(.65)
     HM.SkipHistoryCheckpoint(button)
     M.AddTooltip(button, "Position X/Y", "Drag to position elements or switch back to reorder.", { hook = true })
-    button:SetScript("OnClick", function()
+    ui.custom.togglePosition = function()
         if P.Combat() or ui.mode ~= OWN then return end
         ui.kit:Cancel()
         if ui.direct then ui.direct:Release() end
-        ui.custom:Cancel()
         ui.positionMode = not ui.positionMode
         button:SetAlpha(ui.positionMode and 1 or .65)
-        Refresh(ui)
-    end)
+        ui.custom:RefreshPositionMode(Refresh, ui)
+    end
+    button:SetScript("OnClick", ui.custom.togglePosition)
     return button
 end
 

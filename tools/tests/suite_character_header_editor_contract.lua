@@ -5,6 +5,7 @@ end
 
 local Methods = {}
 Methods.__index = Methods
+function Methods:GetParent() return self.parent end
 local function Frame(parent)
     local frame = setmetatable({ parent = parent, children = {}, scripts = {}, shown = true, writes = 0 }, Methods)
     if parent then parent.children[#parent.children + 1] = frame end
@@ -72,6 +73,7 @@ function wipe(values) for key in pairs(values) do values[key] = nil end end
 local cursorX, cursorY = 0, 0
 local held = false
 function GetCursorPosition() return cursorX, cursorY end
+function IsModifierKeyDown() return false end
 function IsMouseButtonDown(button) return button == "LeftButton" and held end
 
 local function Position(frame)
@@ -232,6 +234,10 @@ local function Test(initialPreview)
                 return customSelection and top + 32 or top
             end,
             Cancel = function() customCancels = customCancels + 1 end,
+            RefreshPositionMode = function(self, refresh, ui)
+                self:Cancel()
+                refresh(ui)
+            end,
             AttachPreview = function(_, _, id) customSelection = id end,
             DetachPreview = function() customSelection = nil end,
             OpenContent = function() contentOpened = customSelection end,

@@ -158,6 +158,10 @@ local function Position(self, x, y)
     end
 end
 
+function Direct:ShowPosition(entry)
+    Position(self, Model.Position(entry))
+end
+
 local function Offset(claim, dx, dy)
     return Model.ClampPosition(claim.handle.kind, claim.offsetX + dx, claim.offsetY + dy)
 end
@@ -251,7 +255,7 @@ local function Click(handle, button, moved)
     local self = handle.direct
     local entry = Source(self, handle)
     if not entry or P.Combat() then return end
-    if self.editor.positionMode then Position(self, Model.Position(entry)) end
+    if self.editor.positionMode then self:ShowPosition(entry) end
     self.ops.click(handle, button, moved)
 end
 
@@ -331,10 +335,8 @@ function Direct.New(editor, ops)
     local self = setmetatable({ editor = editor, ops = ops, handles = {}, byFrame = {}, generation = 0 }, Direct)
     local host = Suite.PreviewKit.NewHost(nil, { frame = editor.parent })
     self.drag = Interaction.Handles(host, { keys = false, pixels = true, threshold = 4, manualDrag = true,
-        overlap = { prepare = function(handle) handle.cancelled = nil end, label = function(handle)
-            local entry = Source(self, handle)
-            if entry then return entry.title or (entry.label ~= "" and entry.label) or entry.source end
-        end },
+        -- The parent also hosts the character header and its keyboard selection.
+        field = "_customTabSelection", overlap = ops.overlap,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end, drag = Drag, click = Click,
         tip = function(handle, hovered) Interaction.Outline(handle, hovered) end })
     self.visitor = function(...) self:Visit(...) end
