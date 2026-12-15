@@ -6,6 +6,7 @@
    "files": [
     "Core/Platform.lua",
     "Core/WindowGrip.lua",
+    "Core/GlowBorder.lua",
     "Appearance/Bootstrap.lua",
     "Appearance/Safety.lua",
     "Appearance/CombatGate.lua",
@@ -115,6 +116,9 @@
    "reason": "First-run setup opens from the core before any module addon loads; it previews and installs every module's settings. The update notice reuses its window chrome.",
    "files": [
     "Core/InstallerYulu.lua",
+    "Core/InstallerSha.lua",
+    "Core/InstallerGlow.lua",
+    "Core/InstallerCinematic.lua",
     "Core/InstallerLayout.lua",
     "Core/InstallerProfiles.lua",
     "Core/InstallerModules.lua",

@@ -753,6 +753,7 @@ def main():
         ("GlowFactory.lua", "GlowModule"),
         ("CinematicFactory.lua", "CinematicModule"),
         ("YuluFactory.lua", "YuluModule"),
+        ("ShaFactory.lua", "ShaModule"),
     )
     fixtures = {}
     for file, name in factories:

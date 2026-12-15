@@ -109,6 +109,7 @@ def main():
         ("GlowFactory.lua", "GlowModuleCompact"),
         ("CinematicFactory.lua", "CinematicModuleCompact"),
         ("YuluFactory.lua", "YuluModuleCompact"),
+        ("ShaFactory.lua", "ShaModuleCompact"),
         ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
         ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
     ):

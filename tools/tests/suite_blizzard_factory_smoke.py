@@ -677,6 +677,7 @@ def main():
         ('GlowFactory.lua', ['GlowFramesCompact', 'GlowModuleCompact']),
         ('CinematicFactory.lua', ['CinematicFramesCompact', 'CinematicModuleCompact']),
         ('YuluFactory.lua', ['YuluFramesCompact', 'YuluModuleCompact']),
+        ('ShaFactory.lua', ['ShaFramesCompact', 'ShaModuleCompact']),
         ('NexusFactory.lua', ['NexusFramesCompact', 'NexusModuleCompact']),
         ('DarkRaidFactory.lua', ['DarkRaidModuleCompact']),
         ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact']),

@@ -21,4 +21,5 @@ DeckFactory.lua
 GlowFactory.lua
 CinematicFactory.lua
 YuluFactory.lua
+ShaFactory.lua
 Register.lua

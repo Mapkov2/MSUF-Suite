@@ -31,6 +31,7 @@ local PRESET_NAMES = { "ModernDarkFramesCompact", "ModernDarkUnitFramesCompact",
     "PreMidnightModuleCompact", "WayfarerFramesCompact", "WayfarerSkinCompact",
     "NexusFramesCompact", "NexusModuleCompact", "NexusSkinCompact",
     "CenteredFramesCompact", "CenteredModuleCompact", "CenteredSkinCompact",
+    "ShaFramesCompact", "ShaModuleCompact", "ShaSkinCompact",
     "YuluFramesCompact", "YuluModuleCompact", "YuluSkinCompact",
     "DeckFramesCompact", "DeckModuleCompact", "DeckSkinCompact" }
 
@@ -70,10 +71,12 @@ for _, forever in ipairs({ false, true }) do
     assert(offered["MSUF Blizzard"] == Suite.BlizzardFramesCompact, label .. ": MSUF Blizzard frames")
     assert(not offered["Dark Raid"] and not offered["Modern MSUF Suite"] and not offered["MSUF Suite Forever"],
         label .. ": retired layouts still appear in the Core picker")
-    assert(recommended == (forever and "MSUF Blizzard" or nil), label .. ": wrong suggested UF/GF profile")
+    assert(recommended == (forever and "Modern Raid UI" or nil), label .. ": wrong suggested UF/GF profile")
     assert(offered["Wayfarer"] == Suite.WayfarerFramesCompact, label .. ": Wayfarer frames")
     assert(offered["Centered UI"] and offered["Steam Deck"] and offered["Portrait Focused Glow"]
         and offered["Cinematic"] and offered["Yulu Style"] and #Suite.InstallerProfiles.Layouts == 10)
+    assert(not offered["Sha Season 1"] and not Suite.InstallerProfiles.Find("sha"), label .. ": private preset in setup")
+    assert(Suite.Presets.Layout("sha", "Frames") == Suite.ShaFramesCompact, label .. ": private preset unavailable")
     assert(offered.Nexus and offered.Nexus == Suite.NexusFramesCompact, label .. ": Nexus frames")
     -- Pre-Midnight's WoW Forever edition only runs on Forever (Bootstrap.lua reads Suite.Client).
     assert((Suite.PreMidnightForeverFramesCompact ~= nil) == forever, label .. ": Forever Pre-Midnight edition")

@@ -136,6 +136,7 @@ Core\GlowBorder.lua
 Core\InstallerGlow.lua
 Core\InstallerCinematic.lua
 Core\InstallerYulu.lua
+Core\InstallerSha.lua
 Core\InstallerLayout.lua
 Core\Profiles.lua
 Core\ProfileRepairs.lua
