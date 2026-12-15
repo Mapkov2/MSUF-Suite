@@ -53,7 +53,7 @@ world.widgets.Methods.IsVisible = function(self)
     local parent = self:GetParent()
     return self:IsShown() and (not parent or parent:IsVisible())
 end
-env.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+env.C_SpecializationInfo = { GetSpecialization = function() return 1 end, GetActiveSpecGroup = function() return 1 end,
     GetSpecializationInfo = function() return flavor == "Forever" and 1482 or 71, "Fixture specialization" end }
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
@@ -86,8 +86,18 @@ local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 local config = Suite.Suite.Config("minimap")
 config.enabled = true
-dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
-Load("MSUF_Suite_Options", P)
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+Support.InstallEditorLoader(env.C_AddOns, Load)
+local searchContext
+do
+    local register = M.RegisterSearchProvider
+    M.RegisterSearchProvider = function(name, collect, changed, ...)
+        if name == "MSUF_Suite" then searchContext = changed end
+        return register(name, collect, changed, ...)
+    end
+    Load("MSUF_Suite_Options", P)
+    M.RegisterSearchProvider = register
+end
 M.GetContentMetrics = function() return 1300, 900 end
 M.Theme.ReducedMotionEnabled = function() return true end
 local PAGE, ID = "suite_minimap", "minimap"
@@ -233,8 +243,9 @@ do
         env.IsModifierKeyDown = function() return false end
         local menu, choices = P.AnchoredContextMenu, {}
         P.AnchoredContextMenu = function(owner, build)
-            build(owner, { CreateTitle = function() end,
-                CreateRadio = function(_, label, _, action) choices[label] = action end })
+            for _, entry in ipairs(Support.ReadOverlapMenu(owner, build)) do
+                choices[entry.label] = entry.choose
+            end
         end
         local function Fire(button, script) button:GetScript(script)(button, "LeftButton") end
         local function Exercise(source, picked, part)
@@ -380,6 +391,23 @@ assert(mod.adapter.SelectInPreview("clock", "infoClockX") and preview.body._sele
     "a geometry setting did not select its element")
 assert(Nav.Reveal("infoLocationY", { quiet = true }) == true or preview.body._selectedHandle ~= nil,
     "a geometry key did not land")
+-- Search and the comparison both use Reveal. Select the input, not its surrounding frame.
+do
+    local focused, marked
+    local function Check(key, edit)
+        local oldFocus, oldMark = edit.SetFocus, edit.HighlightText
+        function edit:SetFocus() focused = self end
+        function edit:HighlightText() marked = self end
+        assert(Nav.Reveal(key, { beacon = true }), key)
+        edit.SetFocus, edit.HighlightText = oldFocus, oldMark
+        assert(focused == edit and marked == edit, key .. " did not select the offset for typing")
+        focused, marked = nil, nil
+    end
+    Check("infoClockX", bar.editX)
+    Check("infoClockY", bar.editY)
+    Check("x", bar.editX)
+    Check("y", bar.editY)
+end
 -- 4b. The shared view onto a picked part (P.PreviewToolbar.FocusPart, MSUF 8.0's unit editor rule), through the
 -- Minimap's list: a list pick zooms in and centres the part on the canvas, a part larger than the canvas zooms out
 -- until it shows whole; the same part again, a pick in the preview, a breadcrumb or link (no opts.view), combat and a
@@ -842,6 +870,206 @@ if retail and P.catalog.mapLandingShortcuts then
         "the sidebar lists the expansion shortcut settings a second time")
 end
 Refresh()
+
+-- The overlay, unlike a static rule section, must change its scroll range as
+-- addon buttons are kept, hidden and put back. Exercise the cached frame too.
+do
+    local function Button(prefix)
+        for _, widget in ipairs(world.widgets.frames) do
+            if widget:GetObjectType() == "Button" and widget:IsVisible() then
+                local label = P.HM.GetControlLabel(widget)
+                local text = label and label:GetText()
+                if type(text) == "string" and text:sub(1, #prefix) == prefix then return widget end
+            end
+        end
+        error("missing visible button " .. prefix)
+    end
+    local function Press(button)
+        assert(button:IsVisible() and button:IsEnabled(), "button unavailable")
+        MenuWorld.FireScript(button, "OnClick", "LeftButton")
+        mw:RunTimers(1000)
+    end
+    local choices = {}
+    env.MenuUtil = { CreateContextMenu = function(owner, generate)
+        choices = {}
+        generate(owner, { CreateTitle = function() end,
+            CreateButton = function(_, label, choose) choices[label] = choose end })
+    end }
+    if not config.collectButtons then assert(model.SetPresence(ui, Row("drawer").def, true)) end
+    assert(Nav.SelectPart("drawer", { tab = "all" }))
+    Refresh()
+    -- Model wrapped labels in a narrow inspector. This fixture has no text layout.
+    local measure = world.widgets.Methods.GetStringHeight
+    world.widgets.Methods.GetStringHeight = function(region)
+        local text = region:GetText()
+        if text == "Arrange individual addon buttons" or text == "Choose a button to hide" then return 32 end
+        return measure(region)
+    end
+    Press(Button("Kept and hidden buttons"))
+    world.widgets.Methods.GetStringHeight = measure
+    local overlay = mod.overlay.frame
+    local keep, hide = Button("Choose a button to keep"), Button("Choose a button to hide")
+    local arrange = Button("Arrange individual addon buttons")
+    assert(arrange:GetHeight() >= 32 and hide:GetHeight() >= 32, "wrapped action text clipped")
+    assert(keep:GetWidth() == arrange:GetWidth(), "addon action columns do not align")
+    assert(not keep:IsEnabled() and not hide:IsEnabled())
+    P.S.MinimapButtonNames = function() return { "LibDBIcon10_TestOne", "LibDBIcon10_TestTwo" } end
+    P.Refresh()
+    mw:RunTimers(1000)
+    local height, scale = overlay.contentHeight, overlay.current.scale
+    local function CheckHeight(rows)
+        assert(math.abs(overlay.contentHeight - height - rows * 30 * scale) < 0.01, "wrong scroll range for " .. rows .. " addon buttons")
+    end
+    Press(hide)
+    choices.TestOne()
+    mw:RunTimers(1000)
+    CheckHeight(1)
+    Press(keep)
+    assert(not choices.TestOne, "still offers hidden button")
+    choices.TestTwo()
+    mw:RunTimers(1000)
+    CheckHeight(2)
+    Press(overlay.back)
+    assert(not mod.overlay.IsOpen() and ui.inspector:IsVisible())
+    Press(Button("Kept and hidden buttons"))
+    CheckHeight(2)
+    -- Supply the two native ScrollFrame notifications absent in the fixture.
+    local clip = overlay.clip
+    clip:SetHeight(height)
+    MenuWorld.FireScript(clip, "OnScrollRangeChanged", 0, overlay.contentHeight - height)
+    MenuWorld.FireScript(clip, "OnMouseWheel", -2)
+    MenuWorld.FireScript(clip, "OnVerticalScroll", clip:GetVerticalScroll())
+    local function AtBottom()
+        local limit = overlay.contentHeight - height
+        assert(math.abs(overlay.offset - limit) < 0.01 and math.abs(clip:GetVerticalScroll() - limit) < 0.01,
+            "last row is clipped or scroll offset did not shrink")
+    end
+    AtBottom()
+    Press(Button("Show again: TestOne"))
+    CheckHeight(1)
+    AtBottom()
+    Press(Button("Put back in the drawer: TestTwo"))
+    CheckHeight(0)
+    AtBottom()
+    MenuWorld.FireScript(overlay, "OnKeyDown", "ESCAPE")
+    assert(not mod.overlay.IsOpen() and ui.inspector:IsVisible())
+end
+ran[#ran + 1] = "addon button overlay"
+
+-- The preview on a 1760 px menu has room for the selection strip and one
+-- row of fields. A click must leave the calendar under the cursor.
+do
+    preview.body:SetWidth(810)
+    config.showCalendar, config.infoCalendarDay = true, false
+    preview.ClearSelection()
+    Refresh()
+    local function Lift() return select(5, preview.selection:GetPoint(1)) end
+    local idle = Lift()
+    assert(not preview.fields:IsShown(), "unexpected fields without a selection")
+    local calendar = assert(P.MinimapAdapter.HandleFor(preview, "calendar"))
+    preview.SelectElement(calendar)
+    Refresh()
+    assert(Part() == "calendar" and preview.fields:BoxFor("buttonCalendarScale"), "no calendar scale")
+    assert(idle == Lift(), "selecting Calendar moved the map")
+    local reset = ui.inspector.statusReset
+    local label = P.HM.GetControlLabel(reset)
+    -- At this menu font the actual label is wider than the hidden probe.
+    label.GetUnboundedStringWidth = function() return 41 end
+    P.Set(ID, "calendarIcon", 4) -- Moon
+    M.Refresh()
+    Refresh()
+    assert(config.calendarIcon == 4 and reset:IsShown() and reset:GetWidth() >= label:GetUnboundedStringWidth() + 24,
+        "the inspector clipped Reset after choosing Moon")
+    label.GetUnboundedStringWidth = nil
+    preview.ClearSelection()
+    Refresh()
+    assert(not preview.fields:IsShown() and idle == Lift(), "clearing selection shifted the map")
+end
+
+-- Full list > Look in a 394 px inspector. Exercise the real host row and the
+-- fallback for a host without Icon Skins separately.
+do
+    local rows, part = mod.rows, Registry.HomeOf("iconSkin")
+    local group, spec = part.groupById.look
+    for _, item in ipairs(rows.Plan(part, group, nil, rows.SuiteFont())) do
+        if item.keys[1] == "iconSkin" then spec = item end
+    end
+    local function Build()
+        return rows.Build({ ctx = ctx, ui = ui, part = part, parent = ui.inspector,
+            width = 394, sectionId = rows.SectionId(part, group) }, assert(spec))
+    end
+    local bridge, open, value, hint = Suite.HostBridge
+    local status = bridge.IconSkinStatusRow
+    bridge.IconSkinStatusRow = function(...)
+        local height
+        height, open, value, hint = status(...)
+        return height, open, value, hint
+    end
+    local row = Build()
+    bridge.IconSkinStatusRow = function() return 0 end
+    local fallback = Build()
+    bridge.IconSkinStatusRow = status
+    M.Refresh()
+    local point, parent, edge, _, y = open:GetPoint(1)
+    assert(value:IsShown() and open:IsShown() and open:GetScript("OnClick")
+        and not hint:IsShown() and not row.hint, "Icon Skins repeats or hides its source")
+    assert(point == "TOPLEFT" and parent == value and edge == "BOTTOMLEFT" and y < 0
+        and value:GetHeight() - y + open:GetHeight() <= row.height, "Icon Skins overlaps at 394 px")
+    assert(fallback.hint and fallback.hint:IsShown(), "no skin source without the host status row")
+end
+
+-- A conditional top action must be absent in the provider and visited or
+-- saved records. When pending, search lands on the real button without running it.
+do
+    local state, button = P.S.states.minimap, ui.topActions.reload
+    local former = P.Meta(PAGE, ID, "action.reload", "action", PAGE .. "_minimap_module")
+    local function ReloadRow()
+        local rows, found = {}
+        P.AppendSearchActionRows(rows, { [PAGE] = true })
+        for _, row in ipairs(rows) do
+            if row.pageKey == PAGE and row.label == Tr("Reload UI") then
+                assert(not found, "duplicate minimap reload")
+                found = row
+            end
+        end
+        return found
+    end
+    assert(not button:IsShown() and not ReloadRow() and not P.SearchRowAvailable(PAGE, nil, former),
+        "Reload UI leads to a missing action")
+    searchContext()
+    assert(not searchContext(), "stable search context invalidates on every query")
+    state.reloadRequired = "Pending"
+    assert(searchContext() and not searchContext(), "pending reload did not invalidate search exactly once")
+    M.Refresh()
+    Refresh()
+    local row = assert(ReloadRow(), "pending reload is missing")
+    local exact = { controlId = row.controlId, sectionId = row.sectionId }
+    assert(P.SearchRowAvailable(PAGE, nil, { providerRow = row }) and P.SearchRowAvailable(PAGE, nil, former))
+    env.ReloadUI = function() error("search executed Reload UI") end
+    local function Open(target)
+        local called, selected, found, matched = M.SearchBridge.OpenSearchTarget(PAGE, row.label, nil, nil, nil, target)
+        assert(called, "missing search bridge")
+        return selected, found, matched
+    end
+    for _, target in ipairs({ former, exact }) do
+        local selected, found, matched = Open(target)
+        assert(selected and found and matched, "reload did not land on the exact button")
+        mw:RunTimers(300)
+    end
+    local _, widget = M.RuntimeControlCatalog.ResolveExactTarget(PAGE, exact)
+    assert(widget == button and button:IsVisible() and button:GetScript("OnClick"), "reload hit missed the header")
+    state.reloadRequired = nil
+    assert(searchContext() and not searchContext(), "cleared reload left the search cache stale")
+    M.Refresh()
+    Refresh()
+    assert(not button:IsShown() and not ReloadRow() and not P.SearchRowAvailable(PAGE, nil, { providerRow = row })
+        and not P.SearchRowAvailable(PAGE, nil, { exactTarget = exact })
+        and not P.SearchRowAvailable(PAGE, nil, { exactTarget = former }), "stale minimap reload")
+    for _, target in ipairs({ former, exact }) do
+        assert(not Open(target), "a stale saved reload opened Whole minimap")
+    end
+end
+ran[#ran + 1] = "stable calendar, visible Reset, skin source and pending reload"
 
 print("P3 checks: " .. table.concat(ran, ", "))
 print(("ok minimap editor basics (%s): Basics, switches, reasons, selection memory, Escape, grips, rings, samples, motion, layer"):format(flavor))

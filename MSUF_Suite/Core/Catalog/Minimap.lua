@@ -196,16 +196,16 @@ B.Section(id, "hover_size", "Mouseover size", {
 B.Section(id, "shape", "Shape, border and shadow", {
     String("iconSkin", "Icon skin", "CUSTOM", 64),
     Choice("shape", "Map shape", 1, { "Square", "Circle", "Wide rectangle (3:2)" }),
-    Number("borderSize", "Border thickness (px)", 1, 0, 4),
+    Number("borderSize", "Border thickness", 1, 0, 4),
     Color("borderColor", "Border color", "000000"),
     Bool("borderClassColor", "Class-colored border", false),
-    Number("outerBorderSize", "Outer border size (px)", 0, 0, 6),
-    Number("outerBorderGap", "Outer border gap (px)", 4, 0, 20),
+    Number("outerBorderSize", "Outer border size", 0, 0, 6),
+    Number("outerBorderGap", "Outer border gap", 4, 0, 20),
     Color("outerBorderColor", "Outer border color", "000000"),
     Number("borderAlpha", "Border opacity (%)", 100, 0, 100, 5),
     -- The shadow shows while this is on and it has a size: off keeps the size, a size of 0 reads as off.
     Bool("shadowShown", "Show outer shadow", true),
-    Number("shadowSize", "Outer shadow size (px)", 0, 0, 24),
+    Number("shadowSize", "Outer shadow size", 0, 0, 24),
     Color("shadowColor", "Outer shadow color", "000000"),
     Number("shadowAlpha", "Outer shadow opacity (%)", 45, 0, 100, 5),
 })
@@ -311,7 +311,7 @@ B.Section(id, "style_backdrop", "Background plate", {
     Bool("styleBackdrop", "Show background plate", clean.styleBackdrop),
     Color("styleBackdropColor", "Plate color", clean.styleBackdropColor),
     Number("styleBackdropAlpha", "Plate opacity (%)", clean.styleBackdropAlpha, 0, 100, 5),
-    Number("styleBackdropPadding", "Space around the map (px)", clean.styleBackdropPadding, 0, 32),
+    Number("styleBackdropPadding", "Space around the map", clean.styleBackdropPadding, 0, 32),
 })
 B.Section(id, "behavior", "Map behavior", {
     Choice("rotate", "Map rotation", 1, { "Blizzard setting", "Rotate with the player", "North stays up" }),
@@ -363,9 +363,9 @@ B.Section(id, "elements", "Blizzard buttons", {
     Number("queueStatusX", "Queue status horizontal position", -2, -600, 600),
     Number("queueStatusY", "Queue status vertical position", -52, -600, 600),
     Choice("elementRow", "Button row placement", 1, NS.MinimapRowLabels),
-    Number("elementSize", "Button size (px)", 21, 16, 40),
-    Number("elementSpacing", "Button spacing (px)", 2, -20, 40),
-    Number("elementDistance", "Distance from the map (px)", 4, -20, 60),
+    Number("elementSize", "Button size", 21, 16, 40),
+    Number("elementSpacing", "Button spacing", 2, -20, 40),
+    Number("elementDistance", "Distance from the map", 4, -20, 60),
 })
 -- Row placement remains the default. Each native button can then be moved
 -- independently in the preview without replacing Blizzard's click handler.
@@ -409,7 +409,7 @@ B.Section(id, "addons", "Addon buttons", {
         { "Automatic", "MSUF Forever", "Modern", "Midnight Dark" }),
     drawerVisibility,
     Choice("drawerRow", "Drawer button placement", 5, NS.MinimapRowLabels),
-    Number("drawerButtonSize", "Drawer icon size (px)", 24, 14, 40),
+    Number("drawerButtonSize", "Drawer icon size", 24, 14, 40),
     Number("drawerColumns", "Drawer columns", 4, 1, 8),
     Bool("drawerList", "Show addon names in a list", false),
     Bool("drawerOpenOnHover", "Open the drawer on mouseover", false),
@@ -458,7 +458,7 @@ for _, field in ipairs(infoFields) do
     Info(Choice(prefix .. "Rendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }))
     Info(Bool(prefix .. "Shadow", "Text shadow"))
     Info(Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5))
-    Info(Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }))
+    Info(Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1", "2" }))
     Info(Color(prefix .. "Color", "Text color", "ffffff"))
     Info(Bool(prefix .. "ClassColor", "Use class color"))
     Info(Number(prefix .. "Width", "Text width", field[5], 40, 400))
@@ -542,7 +542,7 @@ for _, rule in ipairs({
     Choice("infoDifficultyRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("infoDifficultyShadow", "Text shadow"),
     Number("infoDifficultyShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    Choice("infoDifficultyShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+    Choice("infoDifficultyShadowDistance", "Shadow distance", 1, { "1", "2" }),
     Bool("infoDifficultyColors", "Color by difficulty", true),
     Color("infoDifficultyColor", "Text color", "ffffff"),
     Number("infoDifficultyWidth", "Text width", 120, 40, 400),

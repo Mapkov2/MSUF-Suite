@@ -279,16 +279,21 @@ do
         local control = Control()
         control.scripts.OnClick = function() onClick(); Refresh() end
         control.isEnabled = enabled
+        function control:GetHeight() return 26 end
         if label == "Choose a button to hide" then hidePicker = control else picker = control end
         return control
     end
     function P.Meta() return {} end
     function P.SetTranslatedText(target, text) target.text = text end
     function P.SetButtonText(target, text) target.text = text end
-    function P.FinishBody(_, _, bottom) finished = bottom end
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Minimap/MinimapButtonList.lua"))("MSUF_Suite_Options", P)
 
-    local bottom = P.MinimapKeptButtons({}, "builder")({}, -18, 600)
+    local body = {}
+    function body:SetHeight(height) self.height = height end
+    function body:GetHeight() return self.height end
+    local holder = { frame = body, layout = function() finished = 8 - body:GetHeight() end }
+    local bottom = P.MinimapKeptButtons({}, holder, -18, 600)
+    body:SetHeight(-bottom + 8)
     Refresh()
     check(picker.isEnabled() and P.MinimapDrawerOpen(), "the picker is not available with the drawer on")
     check(#rows == 0 and finished == nil, "rows exist without kept buttons")

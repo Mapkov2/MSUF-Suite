@@ -5,8 +5,10 @@ local SQUARE_MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local FALLBACK_ART = "Interface\\AddOns\\MidnightSimpleUnitFrames_Options\\Media\\PreviewBackgrounds\\silvermoon.png"
 -- Alpha share of the three shadow rings, inner to outer.
 local SHADOW_STRENGTH = { 0.45, 0.25, 0.12 }
--- Pixel width of one world-map tile row at minimap zoom.
+-- Usual crop width in source pixels. Use the sample background if the
+-- player is too close to the map edge for even a 64-pixel crop.
 local TERRAIN_SPAN = 384
+local MIN_TERRAIN_RADIUS = 32
 
 -- Secret-safe reader from MSUF_Suite (always loaded, also without the runtime).
 local Public = Suite.Public
@@ -81,14 +83,20 @@ local function ReadTerrain()
     if not Public(position) or not position then return nil end
     local u, v = position:GetXY()
     if not (UnitInterval(u) and UnitInterval(v)) then return nil end
+    local x, y = u * layerWidth, v * layerHeight
+    -- Keep the player under the arrow. A centred crop may reach one tile
+    -- either side, but never into the unused padding of a partial edge tile.
+    local radiusX = math.min(tileWidth, x, layerWidth - x)
+    local radiusY = math.min(tileHeight, y, layerHeight - y)
+    if radiusX < MIN_TERRAIN_RADIUS or radiusY < MIN_TERRAIN_RADIUS then return nil end
     return {
         files = files,
         width = layerWidth,
         height = layerHeight,
         tileWidth = tileWidth,
         tileHeight = tileHeight,
-        x = u * layerWidth,
-        y = v * layerHeight,
+        x = x, y = y,
+        spanX = radiusX * 2, spanY = radiusY * 2,
     }
 end
 
@@ -167,14 +175,15 @@ local function BuildFrame(art, canvas)
     end
 end
 
-local function PaintTerrain(art, width, showMap)
+local function PaintTerrain(art, width, height)
     local terrain, tiles, clip = art.terrain, art.tiles, art.clip
-    if not (terrain and showMap) then
+    -- Keep the sample behind missing or transparent world-map tiles.
+    art.fallback:Show()
+    if not terrain then
         for i = 1, #tiles do tiles[i]:Hide() end
-        art.fallback:SetShown(showMap)
         return
     end
-    local pixelScale = width / TERRAIN_SPAN
+    local pixelScale = math.max(width / TERRAIN_SPAN, width / terrain.spanX, height / terrain.spanY)
     local columns = math.ceil(terrain.width / terrain.tileWidth)
     local rows = math.ceil(terrain.height / terrain.tileHeight)
     local baseCol = math.floor(terrain.x / terrain.tileWidth) + 1
@@ -199,8 +208,6 @@ local function PaintTerrain(art, width, showMap)
             end
         end
     end
-    -- World-map tiles may be missing or transparent near the zone boundary.
-    art.fallback:Show()
 end
 
 -- Returns the scaled border width the shadow rings start from.
@@ -275,7 +282,7 @@ function Art:Paint(config, scale, shown, hover)
     self.clip:Show()
     self.clip:SetAlpha((config.mapOpacity or 100) / 100)
     self.mask:SetTexture(round and CIRCLE or SQUARE_MASK)
-    PaintTerrain(self, width, true)
+    PaintTerrain(self, width, height)
     self.arrow:Show()
 
     local skinned = self.style:PaintIconSkin(config, width, height, self.map, true)

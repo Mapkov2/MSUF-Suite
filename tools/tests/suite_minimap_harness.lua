@@ -331,6 +331,8 @@ function H.New(root, client, options)
     function F:SetPassThroughButtons(...) Guard(self, "SetPassThroughButtons"); self.passThrough = { ... } end
     function F:SetPropagateMouseMotion(value) Guard(self, "SetPropagateMouseMotion"); self.propagate = value end
     function F:IsMouseOver() return self.mouseOver == true end
+    function F:EnableKeyboard(value) self.keyboard = value end
+    function F:SetPropagateKeyboardInput(value) self.propagate = value end
     -- Region:IsMouseMotionFocus: the pointer rests on this frame itself.
     function F:IsMouseMotionFocus() return self.motionFocus == true end
     function F:AddRoleset(value) self.roleset = value end
@@ -712,6 +714,10 @@ function H.New(root, client, options)
     G.FormatShortDate = function(day, month, year) return string.format("%d/%02d/%02d", month, day, year) end
     G.GetServerTime = function() return 1700000000 end
     G.GetGameTime = function() return 12, 0 end
+    G.TurnLeftStart = function() end
+    G.TurnRightStart = function() end
+    G.TurnOrActionStart = function() end
+    G.FlipCameraYaw = function() end
     G.GetFramerate = function() return 60 end
     G.GetCursorPosition = function() return W.cursorX or 600, W.cursorY or 400 end
     G.GetNetStats = function() return 0, 0, 20, 20 end
@@ -886,6 +892,7 @@ function H.New(root, client, options)
         if file == "Core/MinimizedWindows.lua" then break end
     end
     Load("MSUF_Suite/Core/HostBridge.lua", "MSUF_Suite", W.Suite)
+    Load("MSUF_Suite/Core/GlowBorder.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeRuntime.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeMenu.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeMenuPages.lua", "MSUF_Suite", W.Suite)
@@ -906,7 +913,7 @@ function H.New(root, client, options)
     G.GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
     Load("MSUF_Suite/Core/FontBridge.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/Compass.lua", "MSUF_Suite", W.Suite)
-    for _, file in ipairs({ "Surfaces", "Runtime", "Timers", "Dialogs", "MicroMenu", "DataSources", "CompassHeading",
+    for _, file in ipairs({ "Surfaces", "Runtime", "Timers", "ContextMenuKeys", "Dialogs", "MicroMenu", "DataSources", "CompassHeading",
         "PlayerReaders", "EditMode" }) do
         Load("MSUF_Suite_Modules/" .. file .. ".lua", "MSUF_Suite_Modules", W.private)
     end

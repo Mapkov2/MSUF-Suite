@@ -538,6 +538,44 @@ do
     watcher:GetScript("OnEvent")(watcher, "ZONE_CHANGED_NEW_AREA")
     flush()
     assert(ui.art.tiles[5].texture == 456, "terrain remained on the old zone after a transition")
+    -- Only the first 156 px of the final tile row hold map art. At 70 map
+    -- pixels from the south edge a fixed crop left 83 of 262 screen pixels bare.
+    local art, shapes = ui.art, P.Suite.MinimapShape
+    local x, y = 410, 598
+    C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
+    C_Map.GetMapArtLayerTextures = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } end
+    C_Map.GetPlayerMapPosition = function() return { GetXY = function() return x / 1002, y / 668 end } end
+    local function CheckCrop(shape, size, scale, hover)
+        config.shape, config.size = shape, size
+        art:RefreshTerrain()
+        art:Paint(config, scale, nil, hover)
+        local tile = art.tiles[5]
+        local point, parent, anchor, left, top = unpack(tile.points[1])
+        local col, row = math.floor(x / 256), math.floor(y / 256)
+        assert(tile:IsShown() and tile.texture == row * 4 + col + 1 and tile.width == tile.height)
+        assert(point == "TOPLEFT" and parent == art.clip and anchor == "CENTER")
+        local zoom = tile.width / 256
+        assert(math.abs(left + (x % 256) * zoom) < .001 and math.abs(top - (y % 256) * zoom) < .001,
+            "map slid out from under the player arrow")
+        local gap = math.max(art.width / 2 - math.min(x, 1002 - x) * zoom, art.height / 2 - math.min(y, 668 - y) * zoom)
+        assert(gap < .001, ("map leaves %.1f of %d pixels uncovered"):format(gap, art.height))
+        return art.width / zoom
+    end
+    CheckCrop(shapes.SQUARE, 168, 262 / 168)
+    CheckCrop(shapes.SQUARE, 198, 310 / 198)
+    x, y = 70, 70
+    CheckCrop(shapes.CIRCLE, 198, 1.5)
+    x, y = 932, 334
+    CheckCrop(shapes.WIDE, 198, 1.5)
+    x, y = 501, 334
+    assert(CheckCrop(shapes.SQUARE, 192, 1.5) == 384, "changed the normal in-zone map zoom")
+    config.hoverResize, config.hoverWidth, config.hoverHeight = true, 120, 480
+    CheckCrop(shapes.SQUARE, 192, 1.5, true)
+    x, y = 501, 668
+    art:RefreshTerrain()
+    art:Paint(config, 1)
+    assert(art.fallback:IsShown(), "missing sample at the exact map boundary")
+    for _, piece in ipairs(art.tiles) do assert(not piece:IsShown(), "stale tile at the exact map boundary") end
     watcher:GetScript("OnHide")(watcher)
     C_Map, C_Timer = oldMap, oldTimer
 end

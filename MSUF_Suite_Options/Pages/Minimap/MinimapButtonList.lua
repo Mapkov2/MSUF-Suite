@@ -2,7 +2,7 @@ local _, P = ...
 local Suite, S, T, M, Tr = P.Suite, P.S, P.T, P.M, P.Tr
 local PAGE, ID, KEY = "suite_minimap", "minimap", "drawerKeep"
 local Kept = Suite.MinimapKeptButtons
-local ROW_STEP, ROW_HEIGHT, PICKER_WIDTH, GAP = 30, 26, 240, 8
+local ROW_STEP, ROW_HEIGHT, GAP = 30, 26, 8
 local NOTE = "Kept buttons stay on the minimap and out of the drawer; hidden buttons do not show at all. Click a listed button to undo."
 
 -- The drawer collects buttons while the module and the collection are on and
@@ -95,35 +95,33 @@ local function Count()
     return count
 end
 
--- The kept and hidden button lists of the Addon buttons section (the `extra`
--- builder of its rule section): two pickers, a note and one row per listed
--- button. The rows come and go, so the section is sized again when their
--- number changes.
-function P.MinimapKeptButtons(ctx, builder)
-    return function(body, y, width)
-        P.Text(body, "Kept and hidden buttons", 16, y, width, T.colors.text)
-        local note = P.Text(body, NOTE, 16, y - 20, width)
-        y = y - 20 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - GAP
-        local available = function() return S.MinimapButtonNames ~= nil and P.MinimapDrawerOpen() end
-        local half = math.min(PICKER_WIDTH, math.floor((width - GAP) / 2))
-        local keep, hide
-        keep = P.Button(ctx, body, "Choose a button to keep", 16, y, half, function() ChooseButton(keep, LISTS[1]) end,
-            available, P.Meta(PAGE, ID, "action.keepButton", "action", PAGE .. "_addons"))
-        hide = P.Button(ctx, body, "Choose a button to hide", 16 + half + GAP, y, half,
-            function() ChooseButton(hide, LISTS[2]) end,
-            available, P.Meta(PAGE, ID, "action.hideButton", "action", PAGE .. "_addons"))
-        local top = y - ROW_HEIGHT - GAP
-        local rows, count = {}, Count()
-        M.TrackRefresh(ctx, function()
-            local collector = P.Get(ID, "collectButtons") and Suite.MinimapButtonCollector()
-            P.SetTranslatedText(note, collector and Tr("%s manages your addon buttons while it is loaded."):format(collector)
-                or Tr(NOTE))
-            local shown = ShowRows(rows, body, top, width)
-            if shown ~= count then
-                count = shown
-                if builder then P.FinishBody(builder, body, top - count * ROW_STEP) end
-            end
-        end)
-        return top - count * ROW_STEP
-    end
+-- The overlay caches its frame. Keep the scroll range in sync with the
+-- visible rows, preserving the padding the overlay set on first open.
+function P.MinimapKeptButtons(ctx, holder, y, width)
+    local body = holder.frame
+    P.Text(body, "Kept and hidden buttons", 16, y, width, T.colors.text)
+    local note = P.Text(body, NOTE, 16, y - 20, width)
+    y = y - 20 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - GAP
+    local available = function() return S.MinimapButtonNames ~= nil and P.MinimapDrawerOpen() end
+    local half = math.floor((width - GAP) / 2)
+    local keep, hide
+    keep = P.Button(ctx, body, "Choose a button to keep", 16, y, half, function() ChooseButton(keep, LISTS[1]) end,
+        available, P.Meta(PAGE, ID, "action.keepButton", "action", PAGE .. "_addons"), { wrap = true })
+    hide = P.Button(ctx, body, "Choose a button to hide", 16 + half + GAP, y, half,
+        function() ChooseButton(hide, LISTS[2]) end,
+        available, P.Meta(PAGE, ID, "action.hideButton", "action", PAGE .. "_addons"), { wrap = true })
+    local top = y - math.max(keep:GetHeight(), hide:GetHeight()) - GAP
+    local rows, count = {}, Count()
+    M.TrackRefresh(ctx, function()
+        local collector = P.Get(ID, "collectButtons") and Suite.MinimapButtonCollector()
+        P.SetTranslatedText(note, collector and Tr("%s manages your addon buttons while it is loaded."):format(collector)
+            or Tr(NOTE))
+        local shown = ShowRows(rows, body, top, width)
+        if shown ~= count then
+            body:SetHeight(body:GetHeight() + (shown - count) * ROW_STEP)
+            count = shown
+            holder.layout()
+        end
+    end)
+    return top - count * ROW_STEP
 end

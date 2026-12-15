@@ -90,12 +90,6 @@ local function ShowSample(preview, part, key)
     end
 end
 
-local function FocusField(field)
-    local box = field and (field.box or field.editBox or field)
-    if box and box.SetFocus and not P.Combat() then box:SetFocus() end
-    return field
-end
-
 -- A geometry setting: select its element in the preview and light the exact field.
 function Adapter.SelectInPreview(partKey, key, ui)
     ui = ui or Module().nav.ui
@@ -107,8 +101,8 @@ function Adapter.SelectInPreview(partKey, key, ui)
     preview.SelectElement(handle, nil, true)
     local xKey, yKey = P.MinimapPreviewData.OffsetKeys(handle.previewKey)
     local selection = preview.selection
-    if selection and key == xKey then return FocusField(selection.axisX) ~= nil end
-    if selection and key == yKey then return FocusField(selection.axisY) ~= nil end
+    if selection and key and key == xKey then return P.PreviewFields.FocusAxis(selection.axisX) end
+    if selection and key and key == yKey then return P.PreviewFields.FocusAxis(selection.axisY) end
     if key and preview.fields then preview.fields:FocusField(key) end
     return true
 end

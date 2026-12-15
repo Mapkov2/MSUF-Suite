@@ -9,7 +9,7 @@ local ID, PAGE = "minimap", "suite_minimap"
 local Editors = {}
 P.MinimapEditors = Editors
 local function Rows() return P.EditorRegistry.Module(ID).rows end
-Rows().OVERLAY_TITLES.keptButtons = "Keep or hide buttons"
+Rows().OVERLAY_TITLES.keptButtons = "Kept and hidden buttons"
 
 ------------------------------------------------------------------ look tiles
 -- { stylePreset value, label, swatch color } of the one-click minimap looks.
@@ -103,17 +103,18 @@ end
 -- The overlay: collect again, arrange each button, then the kept and hidden lists.
 function Editors.keptButtons(ui, holder, _, y, width)
     local ctx, S = ui.ctx, P.S
-    holder = holder.frame
-    local half = math.floor((width - 40) / 2)
-    P.Button(ctx, holder, "Collect addon buttons again", 16, y, half, function()
+    local body = holder.frame
+    local half = math.floor((width - 8) / 2)
+    local collect = P.Button(ctx, body, "Collect addon buttons again", 16, y, half, function()
         if S.MinimapRescanButtons then S.MinimapRescanButtons() end
     end, function() return S.MinimapRescanButtons ~= nil and P.MinimapDrawerOpen() end,
-        P.Meta(PAGE, ID, "rescan", "action", PAGE .. "_drawer_kept"))
+        P.Meta(PAGE, ID, "rescan", "action", PAGE .. "_drawer_kept"), { wrap = true })
     -- A dedicated collector (Suite.MinimapButtonCollectors) owns the addon
     -- buttons while it is loaded; the runtime then opens no arrangement menu.
-    P.Button(ctx, holder, "Arrange individual addon buttons", 24 + half, y, half, function()
+    local arrange = P.Button(ctx, body, "Arrange individual addon buttons", 24 + half, y, half, function()
         if S.MinimapButtonLayoutMenu then S.MinimapButtonLayoutMenu() end
     end, function() return S.MinimapButtonLayoutMenu ~= nil and P.MinimapDrawerOpen() end,
-        P.Meta(PAGE, ID, "button_positions", "action", PAGE .. "_drawer_kept"))
-    return P.MinimapKeptButtons(ctx, nil)(holder, y - 38, width - 16)
+        P.Meta(PAGE, ID, "button_positions", "action", PAGE .. "_drawer_kept"), { wrap = true })
+    local nextY = y - math.max(collect:GetHeight(), arrange:GetHeight()) - 12
+    return P.MinimapKeptButtons(ctx, holder, nextY, width)
 end

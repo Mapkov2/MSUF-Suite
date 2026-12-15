@@ -19,15 +19,9 @@ local function Label(entry, kind)
     return LABELS[kind]
 end
 
--- A text size names no unit, a scale is a percent, every other size a length in px.
-local function Unit(entry)
-    if entry.font then return nil end
-    return entry.percent and P.PreviewFields.PERCENT or P.PreviewFields.PX
-end
-
 local function Data(item)
     local key = item.id
-    local opts = { label = Tr(Label(item.entry, item.kind)), unit = Unit(item.entry) }
+    local opts = { label = Tr(Label(item.entry, item.kind)), unit = not item.entry.font and item.entry.percent and P.PreviewFields.PERCENT or nil }
     if item.entry.sample == "mouseover" then
         opts.get = function() return P.MinimapPreviewTools.SizeValue(key) end
         opts.set = function(value) return P.MinimapPreviewTools.WriteSize(key, value) end
@@ -45,8 +39,11 @@ function Fields.Show(ui, handle)
         if entry then items[#items + 1] = { id = entry[2], kind = kind, entry = entry } end
     end
     local height = bar:Show(items, Data, math.floor(ui.body:GetWidth() or 0))
-    if ui.fieldsHeight ~= height then
-        ui.fieldsHeight = height
+    -- Keep the map under the cursor when selecting a button reveals Scale.
+    -- Wrapped fields still grow the strip when the column is narrow.
+    local reserved = math.max(P.PreviewFields.ROW_HEIGHT, height)
+    if ui.fieldsHeight ~= reserved then
+        ui.fieldsHeight = reserved
         ui.Place()
     end
     return height
@@ -54,5 +51,5 @@ end
 
 function Fields.Build(ui)
     ui.fields = P.PreviewFields.New(ui.ctx, ui.body, { columns = P.PreviewFields.Columns })
-    ui.fieldsHeight = 0
+    ui.fieldsHeight = P.PreviewFields.ROW_HEIGHT
 end

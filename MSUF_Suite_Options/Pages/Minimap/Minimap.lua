@@ -74,7 +74,7 @@ local function TopSpec()
     local section = PAGE .. "_minimap_shown"
     return { page = PAGE, module = ID, buttons = {
         { id = "reload", label = "Reload UI", click = function() ReloadUI() end,
-          shown = function() return S.states[ID] and S.states[ID].reloadRequired ~= nil end,
+          shown = function() return P.ReloadRequired(ID) end,
           meta = P.Meta(PAGE, ID, "reload", "action", section) },
         { id = "navigation", label = "Open navigation settings",
           click = function() Suite.Menu.FocusQualityOfLifeModule("navigation") end,

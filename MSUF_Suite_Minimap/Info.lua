@@ -171,7 +171,7 @@ local function Weather(entry)
     return text
 end
 local readers = {
-    CalendarDay = function() return date("%d"), S.NextMidnight and S.NextMidnight() or 60 end,
+    CalendarDay = function() return date("%d"), S.NextMidnight() end,
     Clock = Clock, FPS = FPS, Latency = Latency, Coordinates = Coordinates,
     Durability = Durability, Location = Location, Weather = Weather,
 }

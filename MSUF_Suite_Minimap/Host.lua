@@ -477,7 +477,7 @@ function MM.ApplyBorder()
     ApplyShadows(c, thickness, shadow, round)
     local outer = ClampOutside(c, math.max(outset, thickness + shadow, outerSize > 0 and inner + outerSize or 0))
     MM.host:SetClampRectInsets(-outer, outer, outer, -outer)
-    if NS.PaintGlowBorder then NS.PaintGlowBorder(MM, MM.borderFrame, MM.host, not round and thickness > 0) end
+    NS.PaintGlowBorder(MM, MM.borderFrame, MM.host, not round and thickness > 0)
 end
 
 local function Nudge(map)
