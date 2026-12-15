@@ -154,7 +154,7 @@ Global({ "assistStyle", "assistColor", "assistAlpha", "assistExpansion", "assist
 Global({ "showOnPanels" }, { panels = true })
 Global({ "rangeColor", "usableColor", "noPowerColor", "unusableColor" }, { style = true, tint = true })
 Global({ "castHighlight" }, { state = true, native = true })
-Global({ "castAnimations", "cooldownReadyFlash" }, { style = true })
+Global({ "castAnimations", "pressRipple", "cooldownReadyFlash" }, { style = true })
 Global({ "hideEmptyCharges" }, { count = true, native = true })
 Global({ "desaturateCooldown", "cooldownAlpha" }, { curves = true, cooldown = true, native = true })
 Global({ "rangeColoring" }, { events = true, repaint = true, native = true })
@@ -212,7 +212,7 @@ local BAR_WORK = {
 }
 for _, suffix in ipairs({ "Rows", "Spacing", "Vertical", "Start", "ShowEmpty", "Point", "X", "Y", "Background",
     "LeftEndcap", "LeftEndcapSize", "LeftEndcapX", "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX", "RightEndcapY",
-    "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY", "BackgroundX",
+    "BackgroundShape", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY", "BackgroundX",
     "BackgroundY", "BackgroundBorder" }) do
     BAR_WORK[suffix] = { layout = true }
 end
@@ -301,6 +301,9 @@ local function Collect(config)
             if flags.events or key == AB.KEYS[AB.ENUM.BAR.INDEPENDENT].Visibility then work.events = true end
             if index ~= 0 and flags.paging and (previous == VIS.NEVER) ~= (value == VIS.NEVER) then
                 work.paging = true
+            end
+            if config.pressRipple and index ~= 0 and (key == AB.KEYS[index].Buttons or key == AB.KEYS[index].Visibility) then
+                barWork[index].style = true
             end
             if flags.pageText then work.paging = true end
         end

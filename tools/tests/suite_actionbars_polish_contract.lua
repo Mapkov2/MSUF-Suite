@@ -55,6 +55,7 @@ for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars",
     "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
 assert(Suite.Database.Initialize(nil));Suite.Suite.Normalize(Suite.DB)
 local private={}

@@ -448,6 +448,48 @@ local function StyleAnimations(rec, size)
     end
 end
 
+-- Reuse the decoration host so the effect never touches the clickable
+-- button, its swipe or its text. Engine animations only, built on style.
+local RIPPLES = {
+    RECTANGLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressSquare.tga",
+    ROUNDED = "Interface\\AddOns\\MSUF_Suite\\Media\\PressRound.tga",
+    CIRCLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressCircle.tga",
+}
+local function NewRipple(rec)
+    local rim = S.CreateTexture(AB.DecorationHost(rec), nil, "OVERLAY", nil, 7)
+    rim:SetAllPoints(rec.button)
+    rim:SetBlendMode("ADD")
+    rim:SetAlpha(0)
+    local group = rim:CreateAnimationGroup()
+    local grow = group:CreateAnimation("Scale")
+    grow:SetOrder(1)
+    grow:SetScaleFrom(.88, .88)
+    grow:SetScaleTo(1.25, 1.25)
+    grow:SetOrigin("CENTER", 0, 0)
+    grow:SetSmoothing("OUT")
+    grow:SetDuration(.26)
+    local light = group:CreateAnimation("Alpha")
+    light:SetOrder(1)
+    light:SetFromAlpha(.95)
+    light:SetToAlpha(0)
+    light:SetSmoothing("IN_OUT")
+    light:SetDuration(.26)
+    rec.rippleArt, rec.rippleGroup = rim, group
+end
+
+local function StyleRipple(rec, look)
+    if rec.rippleGroup then rec.rippleGroup:Stop() end
+    rec.pressRipple = nil
+    if not M.config.pressRipple or not rec.owned or rec.masqued or rec.index > rec.bar.count
+        or M.config[rec.bar.key.Visibility] == AB.ENUM.VISIBILITY.NEVER then return end
+    local art = RIPPLES[look.shape] or look.ring
+    if not art then return end
+    if not rec.rippleGroup then NewRipple(rec) end
+    rec.rippleArt:SetTexture(art)
+    rec.rippleArt:SetVertexColor(AB.style.ir, AB.style.ig, AB.style.ib, 1)
+    rec.pressRipple = rec.rippleGroup
+end
+
 -- Applies the static look to one button; all writes are idempotent and
 -- nothing here runs from events. A button Masque skins (Masque.lua) keeps
 -- only the Suite's texts and cooldowns: icon, frame, interaction art, shape
@@ -484,6 +526,7 @@ function AB.StyleButton(rec)
     StyleTexts(rec, size, border, fontScale)
     StyleCooldowns(rec, shortSide, fontScale)
     StyleAnimations(rec, shortSide)
+    if M.config.pressRipple or rec.pressRipple then StyleRipple(rec, look) end
     if AB.style.mediaBorder or rec.mediaBorderFrame then AB.StyleMediaBorder(rec) end
     -- The skin's layers are textures of the button around its icon, under
     -- the cooldown swipe and texts; drawn here only (out of combat, like the
@@ -513,6 +556,11 @@ end
 -- The cooldown manager publishes its press export only while it shows
 -- presses; the spell is a spell action's or a macro's that shows one.
 local function NotifyPress(rec)
+    local group = rec.pressRipple
+    if group and not rec.decorPushed then
+        group:Stop()
+        group:Play()
+    end
     local pressed = S.CooldownManagerActionPressed
     if not pressed then return end
     local spellID = rec.virtual and AB.Painter.ButtonSpell(rec) or rec.slot and AB.Painter.ActionSpell(rec.slot)

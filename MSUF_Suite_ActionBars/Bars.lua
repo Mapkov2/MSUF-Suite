@@ -49,7 +49,7 @@ local SUFFIXES = { "Visibility", "CondCombine", "CondCombat", "CondMounted", "Co
     "CooldownSize", "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint", "CountX",
     "CountY", "CooldownPoint", "CooldownX", "CooldownY",
     "LeftEndcap", "LeftEndcapSize", "LeftEndcapX", "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX", "RightEndcapY",
-    "Background", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
+    "Background", "BackgroundShape", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
     "BackgroundX", "BackgroundY", "BackgroundBorder" }
 AB.KEYS = {}
 for i = 1, BAR_COUNT do
@@ -264,12 +264,13 @@ local function NewHeader(index)
         owned = index <= BAR.LAST_ACTION, native = native, styleGen = 0,
     }
     if native then header:SetAttribute("actionpage", math.floor((AB.FIRST_SLOT[index] - 1) / 12) + 1) end
-    AB.bars[index] = bar
     AB.headers = AB.headers or {}
     AB.headers[header] = bar
     -- Insecure post-hook: learns page and visibility changes the restricted
     -- handlers make in combat. It only paints and never touches attributes.
     header:HookScript("OnAttributeChanged", HeaderAttribute)
+    -- Published last: AB.Build resumes a cut build at the first bar or button that is missing here.
+    AB.bars[index] = bar
     return bar
 end
 
@@ -299,10 +300,10 @@ local function NewButton(bar, index)
     button:SetAttribute("index", index)
     button:RegisterForClicks("AnyDown", "AnyUp")
     button:RegisterForDrag("LeftButton", "RightButton")
-    local rec = Own({
+    local rec = {
         button = button, bar = bar, index = index, slot = slot, base = slot, name = name,
         owned = true, virtual = bar.index == BAR.INDEPENDENT, command = AB.COMMANDS[bar.index] .. index,
-    })
+    }
     if rec.virtual then
         AB.Virtual.Setup(rec)
     else
@@ -314,28 +315,33 @@ local function NewButton(bar, index)
         SecureHandlerWrapScript(button, "OnDragStart", AB.grid, AB.SNIPPET.DRAG)
         SecureHandlerWrapScript(button, "OnReceiveDrag", AB.grid, AB.SNIPPET.RECEIVE)
     end
-    return rec
+    -- Owned only once complete: a cut build makes this button again instead of keeping a half-set one.
+    return Own(rec)
 end
 
--- Creates every suite frame once per session (out of combat, on enable).
+-- Creates every suite frame once per session (out of combat, on enable). A
+-- build the client cut ("script ran too long") resumes at its first missing frame.
 function AB.Build()
     if AB.built then return end
-    AB.built = true
-    local grid = S.CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
-    grid:SetAttribute("msuf-reveal", AB.SNIPPET.REVEAL)
-    AB.grid = grid
+    local grid = AB.grid
+    if not grid then
+        grid = S.CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+        grid:SetAttribute("msuf-reveal", AB.SNIPPET.REVEAL)
+        AB.grid = grid
+    end
     for index = 1, 10 do
         if AB.Available(index) then
-            local bar = NewHeader(index)
+            local bar = AB.bars[index] or NewHeader(index)
             SecureHandlerSetFrameRef(grid, "bar" .. index, bar.header)
-            for i = 1, BUTTONS do NewButton(bar, i) end
+            for i = #bar.buttons + 1, BUTTONS do NewButton(bar, i) end
         end
     end
     for index = 11, 12 do
-        if AB.Available(index) then
+        if AB.Available(index) and not AB.bars[index] then
             NewHeader(index)
         end
     end
+    AB.built = true
 end
 
 -- The flyoutDirection attribute of each explicit choice (Blizzard's
@@ -400,7 +406,7 @@ function AB.LayoutBar(bar)
         for i = 1, #bar.buttons do bar.buttons[i].button:EnableMouse(mouse) end
     end
     local background = bar.background
-    if NS.PaintGlowBorder then NS.PaintGlowBorder(bar, header, background, bar.index <= 2 and config[keys.Background]) end
+    NS.PaintGlowBorder(bar, header, background, bar.index <= 2 and config[keys.Background])
     if config[keys.Background] then
         local pad = AB.Snap(config[keys.BackgroundPadding])
         local px, py = config[keys.BackgroundPaddingX] or -1, config[keys.BackgroundPaddingY] or -1
@@ -410,7 +416,13 @@ function AB.LayoutBar(bar)
         background:ClearAllPoints()
         background:SetPoint("TOPLEFT", header, "TOPLEFT", x - px, y + py)
         background:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", x + px, y - py)
-        background:SetColorTexture(red, green, blue, config[keys.BackgroundAlpha] / 100)
+        local shape = config[keys.BackgroundBorder] == 0 and (config[keys.BackgroundShape] or 1) or 1
+        local alpha = config[keys.BackgroundAlpha] / 100
+        if shape > 1 or bar.roundedPanel then
+            bar.roundedPanel = NS.Skin.PaintBarFill(background, shape, bar.roundedPanel, red, green, blue, alpha)
+        else
+            background:SetColorTexture(red, green, blue, alpha)
+        end
         background:Show()
         -- AB.LayoutDecorations colors and places the edges after the style pass.
         if config[keys.BackgroundBorder] > 0 and not bar.backgroundEdges then

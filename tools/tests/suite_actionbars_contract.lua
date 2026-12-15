@@ -983,7 +983,7 @@ SlashCmdList={}
 MSUF_PixelLayoutRegion=function(frame) return frame end
 -- HostBridge: the bars ask it for MSUF's icon skin (none here: no MSUF_HostAPI).
 for _,file in ipairs({"Platform","HUDVisibility","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
-    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu"}) do
+    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu","GlowBorder"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
@@ -1978,8 +1978,43 @@ assert(AB.style==nil,"the first layout of a session must not have a style yet")
 c.bar11ShowEmpty = true
 c.bar11Buttons = 8
 if arg[2]=="native" then c.assistStyle=1 end
+-- The client can cut that first enable ("script ran too long") in the middle of AB.Build; the module stops.
+-- The next start finishes the build: every bar and button exists once, none twice.
+local createFrame,cut=CreateFrame,true
+CreateFrame=function(kind,name,...)
+    if cut and name=="MSUFSuiteBar9Button7" then cut=false;error("script ran too long") end
+    return createFrame(kind,name,...)
+end
 dispatch.expect=true;dispatch.errors={}
 assert(S.Set("actionbars","enabled",true))
+CreateFrame=createFrame
+assert(not cut and not M.active and S.Status("actionbars")=="Stopped after an error"
+    and tostring(dispatch.errors[1]):find("script ran too long",1,true),"the cut build did not stop the module")
+dispatch.errors={}
+assert(S.Set("actionbars","enabled",true))
+do
+    local made={}
+    for _,frame in ipairs(allFrames) do
+        local name=frame.name
+        if name and (name:find("^MSUFSuiteBar%d+$") or name:find("^MSUFSuiteBar%d+Button%d+$")) then
+            made[name]=(made[name] or 0)+1
+            assert(made[name]==1,"the resumed build made "..name.." twice")
+        end
+    end
+    for index=1,12 do
+        local bar=AB.bars[index]
+        assert(bar and made["MSUFSuiteBar"..index]==1 and bar.header==_G["MSUFSuiteBar"..index],
+            "the resumed build left bar "..index.." without its one header")
+        if index<=10 then
+            assert(#bar.buttons==12,"the resumed build left bar "..index.." with "..#bar.buttons.." buttons")
+            for i=1,12 do
+                local button=bar.buttons[i].button
+                assert(AB.records[button]==bar.buttons[i] and (bar.native or button==_G["MSUFSuiteBar"..index.."Button"..i]),
+                    "the resumed build did not record bar "..index.." button "..i)
+            end
+        end
+    end
+end
 dispatch.expect=false
 assert(#dispatch.errors==0,"first enable with ShowEmpty raised: "..tostring(dispatch.errors[1]))
 assert(M.active and S.states.actionbars.active and S.Status("actionbars")=="Active",
@@ -2088,6 +2123,61 @@ assert(S.Set("actionbars","bar2ClickThrough",true))
 assert(EffectiveAlpha(Button(2,1).button.Count)==0 and not Bar(2).header.mouse and Bar(2).header.motion,
     "click-through changed zero fade or disabled hover motion")
 assert(S.Set("actionbars","bar2ClickThrough",false))
+
+-- One native animation per configured button, no extra callbacks on input.
+do
+    local rec=Button(1,1)
+    assert(not c.pressRipple and not rec.pressRipple and not rec.rippleArt)
+    local previous=Region.CreateAnimationGroup
+    local made=0
+    function Region:CreateAnimationGroup()
+        assert(not combat,"press animation allocated in combat")
+        made=made+1
+        local group={plays=0}
+        function group:CreateAnimation(kind)
+            local step={}
+            self[kind]=step
+            function step:SetOrder(v) self.order=v end
+            function step:SetScaleFrom(v) self.first=v end
+            function step:SetScaleTo(v) self.last=v end
+            function step:SetFromAlpha(v) self.first=v end
+            function step:SetToAlpha(v) self.last=v end
+            function step:SetSmoothing(v) self.easing=v end
+            function step:SetOrigin(v) self.origin=v end
+            function step:SetDuration(v) self.duration=v end
+            return step
+        end
+        function group:Stop() self.playing=false end
+        function group:Play() self.playing=true;self.plays=self.plays+1 end
+        return group
+    end
+    local count=c.bar1Buttons
+    assert(S.SetMany("actionbars",{pressRipple=true,bar1Buttons=1,bar1RoundButtons=true}))
+    local group=assert(rec.pressRipple)
+    assert(not Button(1,2).pressRipple and not Button(1,2).rippleArt)
+    assert(rec.rippleArt.texture:match("PressCircle.tga$") and rec.rippleArt.alpha==0)
+    assert(group.Scale.last>1 and group.Scale.first<1 and group.Alpha.last==0)
+    assert(group.Scale.duration==group.Alpha.duration and group.Scale.duration<.3)
+    local before=made
+    combat=true
+    AB.SetPushed(rec,true)
+    AB.SetPushed(rec,true)
+    AB.SetPushed(rec,false)
+    assert(group.plays==1,"repeat press or key-up restarted the animation")
+    Fire(rec.button,"OnMouseDown","LeftButton")
+    Fire(rec.button,"OnMouseUp","LeftButton")
+    assert(group.plays==2 and made==before,"click didn't reuse the native effect")
+    combat=false
+    assert(S.SetMany("actionbars",{bar1Buttons=count,bar1RoundButtons=false}))
+    assert(group==rec.pressRipple and not group.playing and rec.rippleArt.texture:match("PressSquare.tga$"))
+    if count>1 then assert(Button(1,2).pressRipple) end
+    assert(S.Set("actionbars","pressRipple",false))
+    assert(not rec.pressRipple and not group.playing)
+    AB.SetPushed(rec,true)
+    AB.SetPushed(rec,false)
+    assert(group.plays==2,"disabled animation played")
+    Region.CreateAnimationGroup=previous
+end
 
 -- Flat buttons use cropped icons; the same settings work on both reuse paths.
 do

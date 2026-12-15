@@ -64,7 +64,6 @@ local function Border(edges, target, size, color, shown)
         end
     end
 end
-
 -- Outlines a handle's region; `open` selects its part in the editor (the
 -- shell's ui.onSelect, ActionBarsPreviewEditor.lua). The selection bar names no part.
 function Preview.Select(ui, handle, region, open)
@@ -146,7 +145,6 @@ local function NewTile(ui, ordinal)
     Target(ui, tile, "button", "button" .. ordinal)
     return tile
 end
-
 local function Font(label, config, prefix, group, default, x, y, size, color, shown, owner, look)
     local style = look.fonts[group]
     P.StylePreviewFont(label, style.path, math.max(6, size), style.outline,
@@ -334,7 +332,6 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     StyleText(tile, c, p, bar, size, border, look)
     Glow(tile, c, look, size, height)
 end
-
 local function Endcap(ui, c, p, side, color)
     local style = c[p .. side .. "Endcap"]
     local cap = ui.caps[side]
@@ -380,10 +377,15 @@ local function Background(ui, c, p, width, height, color)
     back:SetPoint("CENTER", ui.canvas, "CENTER", c[p .. "BackgroundX"], c[p .. "BackgroundY"])
     back:SetSize(width + px * 2, height + py * 2)
     local r, g, b = P.RGB(c[p .. "BackgroundColor"])
-    back.fill:SetColorTexture(r, g, b, c[p .. "BackgroundAlpha"] / 100)
+    local shape = c[p .. "BackgroundBorder"] == 0 and (c[p .. "BackgroundShape"] or 1) or 1
+    local alpha = c[p .. "BackgroundAlpha"] / 100
+    if shape > 1 or ui.roundedPanel then
+        ui.roundedPanel = Suite.Skin.PaintBarFill(back.fill, shape, ui.roundedPanel, r, g, b, alpha)
+    else
+        back.fill:SetColorTexture(r, g, b, alpha)
+    end
     Border(back.edges, back, c[p .. "BackgroundBorder"], color, true)
 end
-
 -- Bar 1's page arrows (Preview.PageArrowSide): two stacked arrows beside the
 -- bar, centered on it. The canvas owns them, so they scale with the bar.
 local function NewArrows(ui, canvas)
@@ -406,7 +408,6 @@ local function PageArrows(ui, side)
     ui.arrows:SetPoint(left and "RIGHT" or "LEFT", ui.canvas, left and "LEFT" or "RIGHT",
         left and -PAGE_ARROW.gap or PAGE_ARROW.gap, 0)
 end
-
 local function NewFlyout(ui, canvas)
     local sample = CreateFrame("Frame", nil, canvas)
     sample:SetAllPoints(canvas)
@@ -425,7 +426,6 @@ local function NewFlyout(ui, canvas)
     end
     return sample
 end
-
 local function FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
     if bar > Suite.ActionBarEnum.BAR.LAST_ACTION or not ui.flyoutSample then return end
     local liveDirection, ordinal

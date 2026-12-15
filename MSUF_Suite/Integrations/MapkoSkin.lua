@@ -227,6 +227,37 @@ function Skin.ShapeOwnedTexture(texture, geometry, edge)
     if engine then engine.Geometry.ConfigureShape(texture, edge and geometry.hoverEdge or geometry.fill, geometry, true) end
 end
 
+-- HUD fills reuse the Skin's sliced corners. If the skin is disabled or
+-- the user returns to a square panel, discard the previous slice and tint.
+function Skin.PaintPanelFill(texture, rounded, previous, r, g, b, alpha)
+    local geometry = rounded and Skin.GetOwnedWindowGeometry()
+    if geometry then
+        Skin.ShapeOwnedTexture(texture, geometry)
+        texture:SetVertexColor(r, g, b, alpha)
+        return true
+    end
+    if previous then Skin.ShapeOwnedTexture(texture, nil) end
+    texture:SetColorTexture(r, g, b, alpha)
+    return false
+end
+
+-- Both the action bar editor and the HUD use this painter. A straight
+-- four-edge border requires a rectangular background. Restore the UVs
+-- when a mirrored cap becomes a plain or skinned background again.
+local BAR_END = "Interface\\AddOns\\MSUF_Suite\\Media\\BarEnd.tga"
+local MEDALLION = "Interface\\AddOns\\MSUF_Suite\\Media\\BarMedallion.tga"
+function Skin.PaintBarFill(texture, shape, previous, r, g, b, alpha)
+    if previous and previous >= 3 then texture:SetTexCoord(0, 1, 0, 1) end
+    if shape >= 3 then
+        if previous == 2 then Skin.ShapeOwnedTexture(texture, nil) end
+        texture:SetTexture(shape == 5 and MEDALLION or BAR_END)
+        if shape == 4 then texture:SetTexCoord(1, 0, 0, 1) end
+        texture:SetVertexColor(r, g, b, alpha)
+        return shape
+    end
+    if Skin.PaintPanelFill(texture, shape == 2, previous, r, g, b, alpha) then return 2 end
+end
+
 function Skin.SetOwnedWindowContour(frame, inset)
     if roundedContours[frame] == inset then return end
     roundedContours[frame] = inset

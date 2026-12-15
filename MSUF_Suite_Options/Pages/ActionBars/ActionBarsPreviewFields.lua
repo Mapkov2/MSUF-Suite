@@ -17,8 +17,7 @@ local HANDLE_LABELS = {
     button = { size = "Button size" },
     background = { size = "Space around", width = "Left and right", height = "Above and below" },
 }
--- Text sizes name no unit; lengths and offsets are px, the button height a percent.
-local TEXT_HANDLES = { key = true, name = true, count = true, cooldown = true }
+-- Only a percent names its unit: the button height and the scales.
 
 local function Rule(key) return P.catalog[ID].rules[key] end
 
@@ -38,10 +37,8 @@ function Fields.Keys(handle, bar)
     return list
 end
 
-local function Unit(handle, kind, key)
-    if kind == "size" and TEXT_HANDLES[handle] then return nil end
-    if key:find("Scale$") then return P.PreviewFields.PERCENT end
-    return P.PreviewFields.UnitOf(kind == "size" and "width" or kind, key)
+local function Unit(key)
+    return key:find("Scale$") and P.PreviewFields.PERCENT or P.PreviewFields.UnitOf(key)
 end
 
 -- A stored -1 is a background side's "shared": the box says Auto and, focused, holds the shared padding.
@@ -53,7 +50,7 @@ end
 local function Data(handle, entry)
     local labels = HANDLE_LABELS[handle]
     return P.PreviewFields.Rule(ID, entry.key, { label = Tr(labels and labels[entry.kind] or LABELS[entry.kind]),
-        unit = Unit(handle, entry.kind, entry.key), auto = Automatic(entry.key) })
+        unit = Unit(entry.key), auto = Automatic(entry.key) })
 end
 
 -- The fields under the preview column (column = the shell's preview frame).

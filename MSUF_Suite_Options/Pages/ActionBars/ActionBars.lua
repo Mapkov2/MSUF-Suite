@@ -26,7 +26,7 @@ local COPY_GROUPS = {
         "CooldownY" },
     ornaments = { "LeftEndcap", "LeftEndcapSize", "LeftEndcapX", "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX",
         "RightEndcapY" },
-    background = { "Background", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
+    background = { "Background", "BackgroundShape", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
         "BackgroundPaddingY", "BackgroundX", "BackgroundY", "BackgroundBorder" },
 }
 local COPY_ORDER = { "visibility", "layout", "text", "ornaments", "background" }

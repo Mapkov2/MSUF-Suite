@@ -402,6 +402,31 @@ GetTime = getTime
 ui.canvas.IsMouseOver = nil
 ui.Paint()
 
+------------------------------------------------------------------ a pick on All bars reaches every bar
+do
+    local record, before = Registry.Setting("globalVisibility"), {}
+    local touched = { "globalVisibility" }
+    for index = 1, Suite.ActionBarCount do
+        touched[#touched + 1] = "bar" .. index .. "Visibility"
+        touched[#touched + 1] = "bar" .. index .. "UseGlobalVisibility"
+    end
+    for _, key in ipairs(touched) do before[key] = config[key] end
+    for index = 1, Suite.ActionBarCount do
+        config["bar" .. index .. "Visibility"], config["bar" .. index .. "UseGlobalVisibility"] = VIS.MOUSEOVER, false
+    end
+    config.bar5Visibility, config.globalVisibility = VIS.NEVER, VIS.MOUSEOVER
+    NS.MergedRows.Choose("actionbars", { "globalVisibility" }, record, VIS.ALWAYS)
+    assert(NS.MergedRows.Selected("actionbars", { "globalVisibility" }, record) == VIS.ALWAYS, "All bars does not show its pick")
+    for index = 1, Suite.ActionBarCount do
+        local mode = Suite.ActionBarVisibilityMode(config, index)
+        assert(mode == (index == 5 and VIS.NEVER or VIS.ALWAYS), "bar " .. index .. " ignores the pick on All bars: " .. tostring(mode))
+    end
+    assert(config.bar1Visibility == VIS.MOUSEOVER, "a pick on All bars overwrote a bar's own mode")
+    assert(config.bar5UseGlobalVisibility == false, "a pick on All bars touched a bar that is off")
+    for _, key in ipairs(touched) do config[key] = before[key] end
+    ui.Paint()
+end
+
 ------------------------------------------------------------------ pass 4: Keybind Mode is searchable (F7)
 -- The dedicated Keybind Mode button and the pending Reload UI entry in More each have a
 -- search target. Keybind Mode is also found by the localized game term.

@@ -353,8 +353,8 @@ end
 local function SharedVisibilityLink(env, row)
     local y = Buttons(env, row, 0, { { "Shared visibility rules", function()
         local mod = Module()
-        if mod.adapter.SetScope then mod.adapter.SetScope("all") end
-        if mod.nav and mod.nav.SelectPart then mod.nav.SelectPart("visibility") end
+        mod.adapter.SetScope("all")
+        mod.nav.SelectPart("visibility")
     end } })
     for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, row.frame) end
     return y

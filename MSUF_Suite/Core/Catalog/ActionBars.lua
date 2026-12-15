@@ -211,6 +211,7 @@ B.Section(id, "appearance", "Button appearance", {
     Bool("interactionClassColor", "Class-colored highlights", initial.interactionClassColor),
     Bool("castHighlight", "Highlight the spell being cast", true),
     Bool("castAnimations", "Show spellcast animations", true),
+    Bool("pressRipple", "Pulse the border on keypress or click", false),
     Bool("cooldownReadyFlash", "Flash when cooldown ends", true),
     Choice("procGlow", "Spell alert glow", ENUM.PROC_GLOW.BLIZZARD, { "Blizzard glow", "Pixel border", "None" }),
     -- MSUF's icon skin of every button, chosen on MSUF's Icon Skins page:
@@ -380,6 +381,7 @@ do
         RightEndcapX = Number("", "Right endcap X", 0, -200, 200),
         RightEndcapY = Number("", "Right endcap Y", 0, -200, 200),
         Background = Bool("", "Bar background", false),
+        BackgroundShape = Choice("", "Background shape", 1, { "Square", "Rounded", "Round left end", "Round right end", "Medallion" }),
         BackgroundColor = Color("", "Background color", "000000"),
         BackgroundAlpha = Number("", "Background opacity (%)", 50, 0, 100, 5),
         BackgroundPadding = Number("", "Background space around buttons", 4, 0, 24),
@@ -408,7 +410,7 @@ do
         MacroSize = "macro", MacroPoint = "macro", MacroX = "macro", MacroY = "macro",
         CooldownSize = "countdown", CooldownAutoSize = "countdown", CooldownPoint = "countdown",
         CooldownX = "countdown", CooldownY = "countdown",
-        BackgroundColor = "bg", BackgroundAlpha = "bg", BackgroundPadding = "bg",
+        BackgroundShape = "bg", BackgroundColor = "bg", BackgroundAlpha = "bg", BackgroundPadding = "bg",
         BackgroundPaddingX = "bg", BackgroundPaddingY = "bg", BackgroundX = "bg",
         BackgroundY = "bg", BackgroundBorder = "bg",
     }
@@ -427,7 +429,7 @@ do
         "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint",
         "CountX", "CountY", "CooldownPoint", "CooldownX", "CooldownY", "LeftEndcap", "LeftEndcapSize", "LeftEndcapX",
         "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX", "RightEndcapY", "Background",
-        "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
+        "BackgroundShape", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
         "BackgroundX", "BackgroundY", "BackgroundBorder",
     }
     local SPECIAL_HIDDEN_FN = function(ctx) return ctx.special or nil end
