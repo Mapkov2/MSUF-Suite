@@ -746,6 +746,8 @@ function M:Refresh()
     end
     self.visible = 0
     if S.editMode then
+        -- As in Sync: every row was released, so the first Sync after Edit Mode lists from the top.
+        self.rowless = true
         ShowSamples(self)
     else
         self:HideEditPreview()

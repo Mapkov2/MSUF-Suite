@@ -439,6 +439,21 @@ module.config.listSize = 2
 module:Refresh()
 assert(not module.previews[1].shown and module.ordered[1].row.shown and module.ordered[1].row.binding.enabled
     and module.visible == 2, "leaving Edit Mode did not restore live casts")
+-- The same without a cast listed during Edit Mode: its Refresh alone released every row.
+S.editMode = true
+module:Refresh()
+module:HideEditPreview()
+S.editMode = false
+casts.nameplate5 = SecretCast()
+Fire("UNIT_SPELLCAST_START", "nameplate5")
+assert(module.visible == math.min(#module.ordered, module.config.listSize), "the visible count lost listed casts")
+for i = 1, module.visible do
+    local row = module.ordered[i].row
+    assert(row and row.shown and row.slot == i, "a cast listed before Edit Mode got no row after it closed")
+end
+casts.nameplate5 = nil
+Fire("UNIT_SPELLCAST_STOP", "nameplate5")
+module:Refresh()
 
 ------------------------------------------------------------------ raid markers
 module.config.readyStripe, module.config.showMarkers = false, true
