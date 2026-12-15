@@ -90,6 +90,91 @@ class InventoryContract(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(removed, covered)
 
+    def test_catalog_renames_require_every_owner_and_client(self):
+        row = inventory.item
+        keys = ["retail:test.a", "forever:test.a", "retail:test.b"]
+        for owner in keys:
+            self.before["rules"].add(row(owner))
+            self.after["rules"].add(row(owner))
+            self.before["labels"].add(row(owner, "Old"))
+            self.after["labels"].add(row(owner, "New"))
+        entry = dict(self.entry, category="labels", item=row("Old"), replacement=row("New"), owners=keys)
+        self.assertEqual(self.result([entry])[3], [])
+        saved = copy.deepcopy(self.after)
+        # Another setting with the correct title must never cover a missing
+        # title, a renamed title, a duplicate, a missing rule or a stale pair.
+        for value in (None, "Other", "Old", "Two new labels"):
+            with self.subTest(value=value):
+                self.after = copy.deepcopy(saved)
+                if value != "Two new labels":
+                    self.after["labels"].remove(row(keys[1], "New"))
+                if value is not None:
+                    self.after["labels"].add(row(keys[1], value))
+                self.assertTrue(self.result([entry])[3])
+        self.after = copy.deepcopy(saved)
+        self.after["rules"].remove(row(keys[0]))
+        self.assertTrue(self.result([entry])[3])
+        self.after = saved
+        for bad in ({"owners": []}, {"owners": keys + keys}, {"owners": ["*:test.a"]},
+                    {"owners": keys[:-1]}, {"item": row("*")}, {"replacement": row("N*")},
+                    {"replacement": row("")}, {"replacement": "malformed"}, {"replacement": None}):
+            with self.subTest(bad=bad):
+                self.assertTrue(self.result([dict(entry, **bad)])[3])
+
+    def test_section_and_default_replacements_keep_the_contract(self):
+        row = inventory.item
+        owner = "retail:test.flag"
+        self.before["rules"].add(row(owner))
+        self.after["rules"].add(row(owner))
+        for category, old, new, bad in (
+                ("sections", ("display", "Old"), ("display", "New"), ("elsewhere", "New")),
+                ("defaults", ("boolean", True), ("boolean", False), ("boolean", 0))):
+            with self.subTest(category=category):
+                self.before[category] = {row(owner, *old)}
+                self.after[category] = {row(owner, *new)}
+                entry = dict(self.entry, category=category, item=row(*old), replacement=row(*new), owners=[owner])
+                self.assertEqual(self.result([entry])[3], [])
+                self.after[category] = {row(owner, *bad)}
+                self.assertTrue(self.result([entry])[3])
+                self.assertTrue(self.result([dict(entry, replacement=row(*bad))])[3])
+                self.before[category].clear()
+                self.after[category].clear()
+
+    def test_hidden_coordinates_require_the_same_limits_and_a_live_mover(self):
+        row = inventory.item
+        owner, mover = "retail:meter.x", "MSUFSuite.meter:main"
+        old = ["number", False, -4000, 4000, 1, ""]
+        new = ["number", True, -4000, 4000, 1, ""]
+        self.before["rules"].add(row(owner))
+        self.after["rules"].add(row(owner))
+        self.before["rule_metadata"] = {row(owner, *old)}
+        self.after["rule_metadata"] = {row(owner, *new)}
+        entry = dict(self.entry, category="rule_metadata", owners=[owner],
+                     item=row(*old), replacement=row(*new), movers=[mover])
+        self.assertTrue(self.result([entry])[3])
+        self.after["movers"].update({mover, "MSUFSuite.other:main"})
+        self.assertEqual(self.result([entry])[3], [])
+        for movers in ([], ["MSUFSuite.other:main"], ["MSUFSuite.meter:missing"]):
+            self.assertTrue(self.result([dict(entry, movers=movers)])[3])
+        new[3] = 9000
+        self.after["rule_metadata"] = {row(owner, *new)}
+        self.assertTrue(self.result([dict(entry, replacement=row(*new))])[3])
+
+    def test_locale_replacements_are_live_literal_keys(self):
+        self.before["locale"] = {"Move window"}
+        self.after["locale"] = {"Move in Edit Mode"}
+        entry = dict(self.entry, category="locale", item="Move window", replacement="Move in Edit Mode")
+        self.assertEqual(self.result([entry])[3], [])
+        for replacement in ("Move*", "Move", ""):
+            self.assertTrue(self.result([dict(entry, replacement=replacement)])[3])
+        entry["movers"] = ["MSUFSuite.bags:one", "MSUFSuite.bags:two"]
+        self.after["movers"].add(entry["movers"][0])
+        self.assertTrue(self.result([entry])[3])
+        self.after["movers"].add(entry["movers"][1])
+        self.assertEqual(self.result([entry])[3], [])
+        self.after["locale"].add(entry["item"])
+        self.assertTrue(self.result([entry])[3])
+
     def test_addition_passes(self):
         self.after["rules"].add("new setting")
         removed, added, _, problems = self.result()
@@ -511,6 +596,10 @@ S.RegisterOwnedMover("test", "live", {})
 
 
 MUTANTS = (
+    ("wrong owner value", "suite_inventory_diff.py", " or item(*actual[1:]) != replacement", ""),
+    ("missing mover", "suite_inventory_diff.py", ' and m in after["movers"]', ""),
+    ("missing locale successor", "suite_inventory_diff.py", ' or replacement not in after["locale"]', ""),
+    ("changed section", "suite_inventory_diff.py", "old[:-1] != new[:-1] or ", ""),
     ("lost removals", "suite_inventory_diff.py", "set(before[name]) - set(after[name])", "set()"),
     ("lost additions", "suite_inventory_diff.py", "set(after[name]) - set(before[name])", "set()"),
     ("ignored exceptions", "suite_inventory_diff.py", "covered[category].update(matches)", "pass"),

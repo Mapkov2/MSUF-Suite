@@ -26,6 +26,36 @@
    "symbol": "C_TrainingRoom"
   },
   {
+   "file": "MSUF_Suite/Core/Catalog/QualityOfLife.lua",
+   "kind": "state",
+   "reason": "The load-graph recovery contract removes and restores the global recording entry point at runtime. Isolate a missing binding before activating the module, retain its enabled preference and allow a retry without the chat getter. Retail and Forever normally both supply it.",
+   "symbol": "LoggingCombat"
+  },
+  {
+   "file": "MSUF_Suite/Core/InstallerYulu.lua",
+   "kind": "addon",
+   "reason": "LibSharedMedia-3.0 comes from another addon. Register Yulu statusbar artwork only when that external library publishes the registration method.",
+   "symbol": "media.Register"
+  },
+  {
+   "file": "MSUF_Suite/Core/Platform.lua",
+   "kind": "addon",
+   "reason": "MSUF.TextureLayer belongs to the host. Older Core builds can provide texture layers without the health-motion factor setter.",
+   "symbol": "layers.SetHealthMotionFactor"
+  },
+  {
+   "file": "MSUF_Suite_Chat/Copy.lua",
+   "kind": "addon",
+   "reason": "Skin.Acquire can return an external MapkoSkin client via GetAPI(2, 0). Only clients exposing target status can report an existing applied chat panel in combat.",
+   "symbol": "skin.GetTargetStatus"
+  },
+  {
+   "file": "MSUF_Suite_Chat/Copy.lua",
+   "kind": "addon",
+   "reason": "The external MapkoSkin client obtained through GetAPI(2, 0) may lack target subscriptions. Hook OnTargetsSettled only after subscribing successfully.",
+   "symbol": "skin.SetTargetNotifications"
+  },
+  {
    "file": "MSUF_Suite_HUD/ChamberControls.lua",
    "kind": "client",
    "reason": "Retail 12.2 creates TrainingRoomEncounterPanel when Blizzard_TrainingRoom loads. It is absent from Retail 12.1.x and Forever.",
@@ -72,18 +102,6 @@
    "kind": "addon",
    "reason": "The shared safety guard uses the compositor attachment API to distinguish a managed Blizzard_Menu target from a standard region.",
    "symbol": "target.AttachTexture"
-  },
-  {
-   "file": "MSUF_Suite/Appearance/Safety.lua",
-   "kind": "addon",
-   "reason": "Foreign collaborators include frame objects and plain mixin tables. Only frame-like targets answer IsForbidden.",
-   "symbol": "target.IsForbidden"
-  },
-  {
-   "file": "MSUF_Suite/Appearance/Safety.lua",
-   "kind": "addon",
-   "reason": "Protection applies to Blizzard frame-like targets. Other callable providers have no IsProtected method.",
-   "symbol": "target.IsProtected"
   },
   {
    "file": "MSUF_Suite/Core/API.lua",
@@ -1682,18 +1700,6 @@
    "symbol": "skin.HasTranslucentShell"
   },
   {
-   "file": "MSUF_Suite_Chat/Controller.lua",
-   "kind": "addon",
-   "reason": "Blizzard chat frames may be temporary or unavailable while the native chat layout is being prepared.",
-   "symbol": "frame (= ChatFrame1)"
-  },
-  {
-   "file": "MSUF_Suite_Chat/Controller.lua",
-   "kind": "addon",
-   "reason": "Blizzard chat frames may be temporary or unavailable while the native chat layout is being prepared.",
-   "symbol": "frame.isTemporary (= ChatFrame1)"
-  },
-  {
    "file": "MSUF_Suite_Chat/Floating.lua",
    "kind": "state",
    "reason": "Blizzard maintains the list of registered chat frames. The chat scanner can run while layout registration is incomplete.",
@@ -1994,6 +2000,72 @@
    "symbol": "issecurevariable"
   },
   {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "BtWQuests owns its character registry. It must be loaded before the tracker can select the current player in a chain.",
+   "symbol": "BtWQuestsCharacters"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "The optional BtWQuests chain adapter needs its character registry's GetPlayer method to identify the player before opening a chain.",
+   "symbol": "BtWQuestsCharacters.GetPlayer"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "BtWQuests supplies the quest database. Without that addon the tracker cannot offer a quest chain.",
+   "symbol": "BtWQuestsDatabase"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "The optional BtWQuests quest-chain adapter requires its database lookup API to resolve a quest ID to an item.",
+   "symbol": "BtWQuestsDatabase.GetQuestItem"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "The external BtWQuests browser frame may not yet be built even when its database is loaded.",
+   "symbol": "BtWQuestsFrame"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "The optional BtWQuests browser must support character selection to show a chain for the current player.",
+   "symbol": "BtWQuestsFrame.SelectCharacter"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "The optional BtWQuests browser must support item selection before the tracker can offer to open a chain at the requested quest.",
+   "symbol": "BtWQuestsFrame.SelectItem"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "lod",
+   "reason": "The quest tracker can run without MSUF_Suite_QualityOfLife. Its NavigationModel exports Navigation only on loading that separate module.",
+   "symbol": "S.Navigation"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "ShortestPathForever can expose Navigate without the journey readout. A route update may request the current step only when Journey exists.",
+   "symbol": "api.Journey"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "ShortestPathForever is optional. Its public API must advertise Navigate before the quest tracker offers route planning.",
+   "symbol": "api.Navigate"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ObjectivesTravel.lua",
+   "kind": "addon",
+   "reason": "Journey subscriptions are an optional ShortestPathForever API. Do not register callbacks on a route provider lacking Subscribe.",
+   "symbol": "api.Subscribe"
+  },
+  {
    "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Optional Spoken Quests API binds playback to a Suite-owned button.",
@@ -2142,6 +2214,18 @@
    "kind": "client",
    "reason": "12.1.0 lacks C_Weather (12.1.5 and WoW Forever have it)",
    "symbol": "C_Weather.GetCurrentWeather"
+  },
+  {
+   "file": "MSUF_Suite_Modules/CompassHeading.lua",
+   "kind": "client",
+   "reason": "IsMouselooking is not in the UI source for Retail or Forever. Keep the heading timer active if mouse-look state cannot be read.",
+   "symbol": "IsMouselooking"
+  },
+  {
+   "file": "MSUF_Suite_Modules/CompassHeading.lua",
+   "kind": "client",
+   "reason": "MouselookStart is not in the UI source for Retail or Forever. The compass can hook that mouse-look wakeup only where the global exists.",
+   "symbol": "MouselookStart"
   },
   {
    "file": "MSUF_Suite_Modules/DataSources.lua",
@@ -2528,6 +2612,12 @@
    "symbol": "icon.SetDesaturated"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/Colors.lua",
+   "kind": "addon",
+   "reason": "The host tooltip helper supplies a right-click reset hint. The color swatch and its reset handler work without hover help.",
+   "symbol": "P.M.AddTooltip"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/Controls.lua",
    "kind": "addon",
    "reason": "The menu font renderer belongs to the active external Menu2 theme.",
@@ -2546,10 +2636,34 @@
    "symbol": "input.SetMaxBytes"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/EditorAllSettings.lua",
+   "kind": "addon",
+   "reason": "The Core 7 host and the legacy HostBridgeMenu adapter do not expose EditorShell. Their inspector can still render the full settings list.",
+   "symbol": "view (= P.HM.EditorShell)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorAllSettings.lua",
+   "kind": "addon",
+   "reason": "The shared host editor may lack the collapse-all control. Individual section folds still work.",
+   "symbol": "view.FoldButton (= P.HM.EditorShell)"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/EditorChips.lua",
    "kind": "addon",
    "reason": "MSUF2 theme export (Shell/Menu2/MSUF_Menu2_Theme.lua on the Main and Classic hosts); without it a chip the navigation lands on does not pulse.",
    "symbol": "T.PlayNeonFlash"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorChips.lua",
+   "kind": "addon",
+   "reason": "Menu2 may omit the disabled-reason helper. Disabled number controls then keep their input restrictions without the explanatory tooltip.",
+   "symbol": "setReason (= P.W.SetControlDisabledReason)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorInspector.lua",
+   "kind": "addon",
+   "reason": "EditorShell on older hosts has no shared tab preference. The Suite still switches tabs locally.",
+   "symbol": "view.RememberMode"
   },
   {
    "file": "MSUF_Suite_Options/Menu/EditorSettingRows.lua",
@@ -2576,6 +2690,12 @@
    "symbol": "T.SkinEditBox"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/EditorSettingRows.lua",
+   "kind": "addon",
+   "reason": "MSUF2 PreviewSelectionBar.BindNumberSelection is exported by the 8.0 host only. On 7.0 the edit box retains its native text selection.",
+   "symbol": "bar.BindNumberSelection"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/EditorShell.lua",
    "kind": "addon",
    "reason": "Host page contexts differ by Menu2 revision. Contexts with resize notifications update the layout immediately.",
@@ -2586,6 +2706,24 @@
    "kind": "addon",
    "reason": "The current Menu2 page context may not publish an explicit content-height setter.",
    "symbol": "ctx.SetContentHeight"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorShell.lua",
+   "kind": "addon",
+   "reason": "Core 7 and the legacy HostBridgeMenu adapter omit the shared editor. The Suite supplies its own columns, preview scroll and layout.",
+   "symbol": "shared (= P.HM.EditorShell)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorShell.lua",
+   "kind": "addon",
+   "reason": "Use host-managed columns only when the host exposes the layout button protocol. Otherwise the standalone layout owns the preview column.",
+   "symbol": "shared.LayoutButton (= P.HM.EditorShell)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorShell.lua",
+   "kind": "addon",
+   "reason": "Layout restoration belongs to the host editor. The legacy adapter has no saved column order to restore.",
+   "symbol": "shared.RestoreLayout (= P.HM.EditorShell)"
   },
   {
    "file": "MSUF_Suite_Options/Menu/EditorTopBar.lua",
@@ -2606,6 +2744,18 @@
    "symbol": "W.AttachStickyPageHeader"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/EditorTopBar.lua",
+   "kind": "addon",
+   "reason": "The host widget set may have only theme buttons. The copy command then uses a normal button without the success role.",
+   "symbol": "W.RoleButton"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorTopBar.lua",
+   "kind": "state",
+   "reason": "Only host scope bars with dynamic captions implement RefreshLabels. Dropdowns and one-row segments update their own button text.",
+   "symbol": "selector.RefreshLabels"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/ElementInspector.lua",
    "kind": "addon",
    "reason": "Optional Menu2 tooltip export. The inspector's footer works without hover help.",
@@ -2624,10 +2774,34 @@
    "symbol": "model.Control"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/ElementList.lua",
+   "kind": "state",
+   "reason": "MinimapAdapter supplies multi-selection membership. Other element-list models only highlight their current part.",
+   "symbol": "model.IsMarked"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementList.lua",
+   "kind": "state",
+   "reason": "MinimapAdapter explains its Shift selection. Single-selection models have no additional selection gesture to describe.",
+   "symbol": "model.SelectionHelp"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/ElementListOptions.lua",
    "kind": "addon",
    "reason": "The host owns the widget tooltip helper. Older Menu2 builds can display the setting without that helper.",
    "symbol": "M.AddTooltip"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementListOptions.lua",
+   "kind": "addon",
+   "reason": "Only Menu2 themes with an accent selector expose its active state. Earlier themes use the fixed switch palette.",
+   "symbol": "T.MenuAccentActive"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementListOptions.lua",
+   "kind": "addon",
+   "reason": "Menu2 themes without font roles apply the list text tint through the native FontString color method.",
+   "symbol": "T.StyleFontString"
   },
   {
    "file": "MSUF_Suite_Options/Menu/ElementListOptions.lua",
@@ -2646,6 +2820,12 @@
    "kind": "addon",
    "reason": "The keyboard sink depends on the host edit-box implementation and uses its optional modifier-arrow handling.",
    "symbol": "sink.SetAltArrowKeyMode"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementListSearch.lua",
+   "kind": "addon",
+   "reason": "The global-search action keeps its initial width on hosts without the Menu2 theme measurement helper.",
+   "symbol": "T.FitButtonWidth"
   },
   {
    "file": "MSUF_Suite_Options/Menu/ElementListSearch.lua",
@@ -2672,6 +2852,12 @@
    "symbol": "W.AttachStickyPageHeader"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/PreviewFields.lua",
+   "kind": "state",
+   "reason": "The tooltip adapter in TooltipsPreviewHooks adds a preview hook. Ordinary editor pages need only their click handler.",
+   "symbol": "mod.adapter.BindPreviewLink"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
    "kind": "addon",
    "reason": "Older Menu2 adapters may not expose label metadata for a preview control.",
@@ -2686,8 +2872,32 @@
   {
    "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
    "kind": "addon",
+   "reason": "The host exports SmartPreview through its optional preview helper table. Older hosts retain ordinary selection without automatic contrast.",
+   "symbol": "P.M.PreviewHelpers"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "addon",
    "reason": "P.M is the public MSUF Menu2 export. SetPreviewArrowBindings (Shell/Menu2/MSUF_Menu2_Support.lua on the Main and Classic hosts) routes arrow keys to the selected preview; without it the owner's and the region's own OnKeyDown handle them.",
    "symbol": "P.M.SetPreviewArrowBindings"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "lod",
+   "reason": "MSUF_Suite_Modules/Dialogs.lua owns the styled picker. Before that addon loads Bridge.AnchoredContextMenu uses Blizzard menus.",
+   "symbol": "S.CloseStyledContextMenu"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "lod",
+   "reason": "Before MSUF_Suite_Modules/Dialogs.lua loads, only the host popup and native menu manager can own the preview keys.",
+   "symbol": "S.IsMenuDialogOpen"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "addon",
+   "reason": "The host search bridge may lack exact target routing. In that case the detail click reports no focus change.",
+   "symbol": "bridge (= P.M.SearchBridge)"
   },
   {
    "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
@@ -2706,6 +2916,12 @@
    "kind": "addon",
    "reason": "P.M is the public MSUF Menu2 export, not a Suite-owned module. Older hosts may lack preview chrome or AddTooltip; selection and navigation still work without either helper. suite_preview_interaction_contract covers both hosts.",
    "symbol": "chrome.ApplyPreviewChrome (= P.M.PreviewHelpers)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "state",
+   "reason": "The overlap picker accepts frames and drawn detail regions. FontStrings and textures are hit-tested but have no frame level.",
+   "symbol": "handle.GetFrameLevel"
   },
   {
    "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
@@ -2742,6 +2958,12 @@
    "kind": "state",
    "reason": "The stub menu worlds of the contracts have no IsAltKeyDown (every client has it); a grip gesture then keeps its Look pull.",
    "symbol": "IsAltKeyDown"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewToolbar.lua",
+   "kind": "addon",
+   "reason": "Preview views work as ordinary buttons if Menu2 widgets do not offer the animated selection highlight.",
+   "symbol": "P.W.AttachSelectionMotion"
   },
   {
    "file": "MSUF_Suite_Options/Menu/Register.lua",
@@ -2854,8 +3076,20 @@
   {
    "file": "MSUF_Suite_Options/Menu/Workspace.lua",
    "kind": "addon",
+   "reason": "The host may omit its animated row highlight. The workspace selector still marks the active button directly.",
+   "symbol": "W.AttachSelectionMotion"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/Workspace.lua",
+   "kind": "addon",
    "reason": "Optional public MSUF host presentation API; the menu UX contract exercises tabs and exact navigation with the legacy API absent.",
    "symbol": "W.FocusCollapsibleSection"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/Workspace.lua",
+   "kind": "addon",
+   "reason": "Unanimated host selectors have no highlight to realign after wrapping their buttons.",
+   "symbol": "W.RefreshSelectionMotion"
   },
   {
    "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
@@ -2914,6 +3148,12 @@
   {
    "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsSnapshots.lua",
    "kind": "addon",
+   "reason": "Menu2 owns SelectPage. The snapshot page disables its Back button while navigation is unavailable on the active host and checks the export again at click time.",
+   "symbol": "M.SelectPage"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsSnapshots.lua",
+   "kind": "addon",
    "reason": "The 6.5 host creates this callback while building its window toolbar. Embedded operations can run before that window exists.",
    "symbol": "M.ShowStatusFeedback"
   },
@@ -2934,12 +3174,6 @@
    "kind": "lod",
    "reason": "export of MSUF_Suite_Skin, which loads on demand",
    "symbol": "skin.Client"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
-   "kind": "lod",
-   "reason": "export of MSUF_Suite_Skin, which loads on demand",
-   "symbol": "skin.OwnedMicroBar"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua",
@@ -2972,6 +3206,12 @@
    "symbol": "P.M.RegisterControlMetadata"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewGrips.lua",
+   "kind": "addon",
+   "reason": "Menu2 supplies optional hover help. Without AddTooltip the skin preview grips keep their selection and drag actions.",
+   "symbol": "P.M.AddTooltip"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua",
    "kind": "addon",
    "reason": "The active skin engine may not publish MicroMenuSkin icon-color resolution. The menu sample has a native fallback.",
@@ -2992,8 +3232,8 @@
   {
    "file": "MSUF_Suite_Options/Pages/Appearance/TooltipCopy.lua",
    "kind": "addon",
-   "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
-   "symbol": "W.RoleButton"
+   "reason": "The active Menu2 theme may lack MeasureTabWidth. The tooltip copy popup then keeps its fixed 112-pixel tab width.",
+   "symbol": "measure (= P.T.MeasureTabWidth)"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Appearance/TooltipPreviewBody.lua",
@@ -3048,12 +3288,6 @@
    "kind": "lod",
    "reason": "The Bags runtime publishes its border reader. The menu sample has a fallback color before Bags loads.",
    "symbol": "S.BagsDefaultBorder"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Bags/BagsPreview.lua",
-   "kind": "addon",
-   "reason": "An inspected/native preview text region may omit text-justification data. The page has a placement fallback.",
-   "symbol": "region.GetJustifyH"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Bags/BagsPreview.lua",
@@ -3120,6 +3354,12 @@
    "kind": "addon",
    "reason": "Earlier Menu2 hosts omit the metadata registration entry point. The control still works and the Suite can provide its own search row.",
    "symbol": "M.RegisterControlMetadata"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatEditor.lua",
+   "kind": "state",
+   "reason": "EditorSettingRows honors an optional whole-part Presence override. Chat must check that hook for foreign module switches too. Only nil falls back to the stored setting.",
+   "symbol": "mod.adapter.Presence"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Chat/ChatEditorPreview.lua",
@@ -3266,6 +3506,12 @@
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerInspection.lua",
+   "kind": "addon",
+   "reason": "The host Menu2 theme supplies the optional focus pulse. On older hosts lacking PlayNeonFlash a spell search must still select the tile or expose the Add button.",
+   "symbol": "P.T.PlayNeonFlash"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPicker.lua",
    "kind": "lod",
    "reason": "The Cooldown Manager runtime publishes the consumable catalog only after its addon loads. The picker also opens from Options alone.",
@@ -3324,6 +3570,12 @@
    "kind": "addon",
    "reason": "An older host widget set may have no context color shortcut. Other popover editors remain available.",
    "symbol": "open (= P.W.OpenContextColors)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
+   "kind": "addon",
+   "reason": "MSUF 8.0 Menu2 exports EditorShell.DockLayout, absent on the 7.0 host. Keep the CDM preview toolbar usable with the legacy layout on 7.0.",
+   "symbol": "HM.EditorShell.DockLayout"
   },
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
@@ -3452,10 +3704,10 @@
    "symbol": "S.DamageMeterReset"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua",
+   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeterAdapter.lua",
    "kind": "addon",
-   "reason": "Button fitting is an optional theme capability. The local width calculation remains available.",
-   "symbol": "T.FitButtonWidth"
+   "reason": "ShowStatusFeedback is optional on Menu2. The damage meter still rejects an unavailable window when no warning banner can be shown.",
+   "symbol": "P.M.ShowStatusFeedback"
   },
   {
    "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeterEditors.lua",
@@ -3482,12 +3734,6 @@
    "symbol": "M.ShowStatusFeedback"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeterWindows.lua",
-   "kind": "addon",
-   "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
-   "symbol": "W.RoleButton"
-  },
-  {
    "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_Modules/Surfaces.lua exports PixelUnit only after runtime loads. A disabled-module preview remains available with a one-unit fallback without loading gameplay modules.",
@@ -3498,6 +3744,12 @@
    "kind": "addon",
    "reason": "Retail and Forever Menu2 preview theme is optional on older MSUF hosts. The owned preview canvas and information remain usable without this decorative background.",
    "symbol": "chrome.ApplyPreviewChrome"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreviewData.lua",
+   "kind": "lod",
+   "reason": "MSUF_Suite_Modules/Surfaces.lua supplies the runtime class palette. A preview before that addon loads uses C_ClassColor instead.",
+   "symbol": "S.ClassHex"
   },
   {
    "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua",
@@ -3572,12 +3824,6 @@
    "symbol": "M.RefreshToolbarPageReset"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUD/HUDPage.lua",
-   "kind": "state",
-   "reason": "The HUD header can use different selector widgets. Not all selector instances publish a refresh operation.",
-   "symbol": "ui.head.selector.Refresh"
-  },
-  {
    "file": "MSUF_Suite_Options/Pages/HUD/HUDPageAdapter.lua",
    "kind": "review",
    "reason": "Pre-existing in a page file pass 4 touched for the framework hooks; the page's owner confirms or removes the guard.",
@@ -3620,6 +3866,12 @@
    "symbol": "P.T.TrackTabLayout"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/MenuSamples.lua",
+   "kind": "addon",
+   "reason": "Menu2 exposes PreviewSelectionBar and NamePart only on hosts with preview selection labels. A sample can still select its part without that caption.",
+   "symbol": "bar (= P.M.PreviewSelectionBar)"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/Minimap/Minimap.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
@@ -3630,12 +3882,6 @@
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapElementAvailable"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapAdapter.lua",
-   "kind": "addon",
-   "reason": "A search landing can target a host control whose edit box exposes focus directly or through its parent.",
-   "symbol": "box.SetFocus"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Minimap/MinimapEditors.lua",
@@ -3736,6 +3982,12 @@
   {
    "file": "MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua",
    "kind": "addon",
+   "reason": "Older Menu2 widget sets lack SetControlDisabledReason. Each gradient button still checks RuleEnabled before writing anything.",
+   "symbol": "P.W.SetControlDisabledReason"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua",
+   "kind": "addon",
    "reason": "The external Menu2 theme may not implement explicit button-caption centering.",
    "symbol": "theme.CenterButtonLabel"
   },
@@ -3822,6 +4074,12 @@
    "kind": "addon",
    "reason": "MSUF2 widget export (Shell/Menu2/MSUF_Menu2_Widgets.lua on the Main and Classic hosts) that opens and flashes a section; without it a right-click only opens the setting.",
    "symbol": "W.FocusCollapsibleSection"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
+   "kind": "state",
+   "reason": "NameplatesPreview installs EnsureSample only after Editor.Create and initial sample construction. The layout and editor also paint before sample creation.",
+   "symbol": "self.EnsureSample"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
@@ -4004,6 +4262,24 @@
    "symbol": "ctx.AddResizeCallback"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewColumns.lua",
+   "kind": "addon",
+   "reason": "Core/HostBridgeMenu.lua sets EditorShell only on the host adapter. Its legacy adapter lacks it and the preview keeps the standard column order.",
+   "symbol": "shared (= P.HM.EditorShell)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewColumns.lua",
+   "kind": "addon",
+   "reason": "PairLayoutButton is optional on the Menu2 EditorShell. Earlier hosts use LayoutButton without a paired animation.",
+   "symbol": "shared.PairLayoutButton (= P.HM.EditorShell)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewColumns.lua",
+   "kind": "state",
+   "reason": "Only loot rolls, the loot window and navigation install ReflowPreview. Other indicators reuse the same columns with a fixed preview height.",
+   "symbol": "ui.ReflowPreview"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
@@ -4142,6 +4418,12 @@
    "symbol": "browse.ScrollBox (= LFGBrowseFrame)"
   },
   {
+   "file": "MSUF_Suite_QualityOfLife/Group/GroupFinderResultRows.lua",
+   "kind": "state",
+   "reason": "The Blizzard group finder sets SearchPanel.searching while a search is pending. Filtered result counts must wait until the current search settles.",
+   "symbol": "panel.searching (= LFGListFrame.SearchPanel)"
+  },
+  {
    "file": "MSUF_Suite_QualityOfLife/Group/GroupFinderTools.lua",
    "symbol": "LFGListFrame",
    "kind": "lod",
@@ -4200,6 +4482,12 @@
    "symbol": "S.ActionKeyAuditRows",
    "kind": "lod",
    "reason": "The action-bar review provider belongs to MSUF_Suite_ActionBars, which may remain unloaded while the QoL key review runs. Missing provider still permits native binding review; no action-bar addon is loaded by the audit."
+  },
+  {
+   "file": "MSUF_Suite_QualityOfLife/KeyAudit.lua",
+   "kind": "lod",
+   "reason": "MSUF_Suite_ActionBars/Blizzard.lua exports OpenQuickKeybind. The key audit in MSUF_Suite_QualityOfLife can open independently of the Action Bars module.",
+   "symbol": "S.OpenQuickKeybind"
   },
   {
    "file": "MSUF_Suite_QualityOfLife/KeystoneReadyCheck.lua",
@@ -4263,9 +4551,21 @@
   },
   {
    "file": "MSUF_Suite_QualityOfLife/NativeExperienceBar.lua",
+   "kind": "state",
+   "reason": "The native tracking manager can be available before Blizzard initializes StatusTrackingBarInfo.BarsEnum. Only select the XP track once its native index is known.",
+   "symbol": "info.BarsEnum (= StatusTrackingBarInfo)"
+  },
+  {
+   "file": "MSUF_Suite_QualityOfLife/NativeExperienceBar.lua",
    "kind": "addon",
    "reason": "Blizzard_ActionBar or Blizzard_StatusTrackingBar owns the native containers; wait for its ADDON_LOADED before adopting them. suite_xp_native_contract covers late loading on Retail and Forever.",
    "symbol": "manager (= StatusTrackingBarManager)"
+  },
+  {
+   "file": "MSUF_Suite_QualityOfLife/NativeExperienceBar.lua",
+   "kind": "state",
+   "reason": "The native tracking manager can exist before its bar containers have been populated. Defer per-container fading until that table exists.",
+   "symbol": "manager.barContainers (= StatusTrackingBarManager)"
   },
   {
    "file": "MSUF_Suite_QualityOfLife/Navigation/Navigation.lua",
@@ -4772,6 +5072,18 @@
    "symbol": "original.GetRGBA"
   },
   {
+   "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua",
+   "kind": "client",
+   "reason": "MicroMenuMixin:Layout uses this helper on 12.1.7, 12.2 and Forever. On 12.1.0 and 12.1.5 it is absent and the owned bar must hook the outer Layout to keep queue anchors aligned.",
+   "symbol": "FrameUtil.GetScreenQuadrant"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua",
+   "kind": "client",
+   "reason": "Blizzard_SharedXMLBase/FrameUtil.lua defines the quadrant enum on 12.1.7, 12.2 and Forever only. Require the complete quadrant API and no native queue anchor method before choosing the cached layout hook.",
+   "symbol": "FrameUtilQuadrantEnum"
+  },
+  {
    "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBarEditMode.lua",
    "kind": "addon",
    "reason": "MSUF Edit Mode export: MSUF_EditModeAPI and MSUF_EM2 differ between the Main and Classic MSUF builds",
@@ -4792,7 +5104,7 @@
   {
    "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBarLayout.lua",
    "kind": "client",
-   "reason": "only WoW Forever has FrameUtil.GetScreenQuadrant (12.1.0 and 12.1.5 lack it)",
+   "reason": "FrameUtil.GetScreenQuadrant is missing on Retail 12.1.0 and 12.1.5. Retail 12.1.7, 12.2 and Forever expose the quadrant API.",
    "symbol": "FrameUtil.GetScreenQuadrant"
   },
   {
@@ -4858,8 +5170,8 @@
   {
    "file": "MSUF_Suite_Skin/Adapters/UIPanelButtons.lua",
    "kind": "client",
-   "reason": "not in the UI source API docs: EnumerateFrames is undocumented, so the skin checks it",
-   "symbol": "EnumerateFrames"
+   "reason": "EnumerateFrames is not in the UI source API documentation for Retail or Forever. If unavailable, skip adoption without marking the session as scanned.",
+   "symbol": "enumerate (= EnumerateFrames)"
   },
   {
    "file": "MSUF_Suite_Skin/Core/BlizzardYellow.lua",
@@ -5006,6 +5318,12 @@
    "symbol": "target.SetFont"
   },
   {
+   "file": "MSUF_Suite_Skin/Rendering/ContentMotion.lua",
+   "kind": "addon",
+   "reason": "Older MSUF Suite cores lack HostBridge.IsOptionsSurface. Content show and hide hooks must use the ordinary frame path when the bridge cannot identify an Options surface.",
+   "symbol": "bridge.IsOptionsSurface"
+  },
+  {
    "file": "MSUF_Suite_Skin/Rendering/ControlSkin.lua",
    "kind": "addon",
    "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
@@ -5024,6 +5342,12 @@
    "symbol": "texture.SetAlpha"
   },
   {
+   "file": "MSUF_Suite_Skin/Rendering/FocusVeil.lua",
+   "kind": "addon",
+   "reason": "Older MSUF Suite cores lack HostBridge.IsOptionsSurface. The focus veil hide hook must use the ordinary frame path when the bridge cannot identify an Options surface.",
+   "symbol": "bridge.IsOptionsSurface"
+  },
+  {
    "file": "MSUF_Suite_Skin/Rendering/IconSkin.lua",
    "kind": "addon",
    "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
@@ -5040,6 +5364,12 @@
    "kind": "addon",
    "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
    "symbol": "button.CreateTexture"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Rendering/ScrollMotion.lua",
+   "kind": "addon",
+   "reason": "Older MSUF Suite cores lack HostBridge.IsOptionsSurface. ScrollBox and scroll target hide hooks must use the ordinary frame path when the bridge cannot identify an Options surface.",
+   "symbol": "bridge.IsOptionsSurface"
   },
   {
    "file": "MSUF_Suite_Skin/Rendering/Surface.lua",
@@ -5070,6 +5400,12 @@
    "kind": "addon",
    "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
    "symbol": "target.HookScript"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Rendering/SurfaceMotion.lua",
+   "kind": "addon",
+   "reason": "Older MSUF Suite cores lack HostBridge.IsOptionsSurface. Control and window animation hooks must use the ordinary frame path when the bridge cannot identify an Options surface.",
+   "symbol": "bridge.IsOptionsSurface"
   },
   {
    "file": "MSUF_Suite_Skin/Rendering/WindowControlChrome.lua",

@@ -201,6 +201,60 @@ def extended_visibility_links(removed, current):
             yield item
 
 
+# Reviewed catalog replacements use the exact old and new row suffixes and
+# enumerate their owners. A repeated title on another setting is not evidence.
+REPLACEMENT_SIZES = {"labels": 2, "sections": 3, "defaults": 3, "rule_metadata": 7}
+
+
+def replacement_items(entry, removed, after, indexes):
+    category, previous = entry["category"], entry["item"]
+    replacement = entry.get("replacement")
+    movers = entry.get("movers", [])
+    if not isinstance(replacement, str) or not replacement.strip() or "*" in previous or "*" in replacement:
+        raise ValueError("replacement must be literal and nonempty")
+    if not isinstance(movers, list) or not all(isinstance(m, str) and m in after["movers"] for m in movers):
+        raise ValueError("replacement mover is absent")
+    if category == "locale":
+        if "owners" in entry or previous not in removed or replacement not in after["locale"]:
+            raise ValueError("stale locale change or missing English replacement")
+        return {previous}
+
+    size = REPLACEMENT_SIZES.get(category)
+    owners = entry.get("owners")
+    if (not size or not isinstance(owners, list) or not owners
+            or not all(isinstance(key, str) and key and "*" not in key for key in owners)
+            or len(owners) != len(set(owners))):
+        raise ValueError("replacement needs unique literal catalog owners")
+    old, new = json.loads(previous), json.loads(replacement)
+    if not all(isinstance(row, list) and len(row) == size - 1 for row in (old, new)):
+        raise ValueError("invalid catalog replacement shape")
+    if category in ("labels", "sections"):
+        if old[:-1] != new[:-1] or not isinstance(new[-1], str) or not new[-1].strip():
+            raise ValueError("renaming text cannot change its section or erase the title")
+    elif category == "defaults":
+        if old[0] != new[0] or type(old[1]) is not type(new[1]):
+            raise ValueError("default type changed")
+    elif (old[1] is not False or new[1] is not True or old[0] != "number"
+          or item(*old[:1], *old[2:]) != item(*new[:1], *new[2:]) or len(movers) != 1):
+        raise ValueError("only a move to Edit Mode with the same limits is supported")
+
+    if category not in indexes:
+        indexes[category] = keyed_rows(after[category], size, 1)
+    matches = set()
+    for owner in owners:
+        kind = "rules" if "." in owner else "modules"
+        key = item(owner, *old)
+        actual = indexes[category].get((owner,))
+        if key not in removed or item(owner) not in after[kind] or not actual or item(*actual[1:]) != replacement:
+            raise ValueError("stale or incorrect replacement for " + owner)
+        if category == "rule_metadata":
+            module = owner.partition(":")[2].partition(".")[0]
+            if not module or not movers[0].startswith("MSUFSuite." + module + ":"):
+                raise ValueError("Edit Mode mover belongs to another module")
+        matches.add(key)
+    return matches
+
+
 def compare(before, after, allowlist):
     removed = {name: set(before[name]) - set(after[name]) for name in CATEGORIES}
     added = {name: set(after[name]) - set(before[name]) for name in CATEGORIES}
@@ -208,6 +262,7 @@ def compare(before, after, allowlist):
     problems = []
     if not isinstance(allowlist, dict) or not isinstance(allowlist.get("removed"), list):
         return removed, added, covered, ["invalid allowlist: expected removed array"]
+    indexes = {}
     for index, entry in enumerate(allowlist["removed"], 1):
         label = "allowlist entry %d" % index
         if not isinstance(entry, dict):
@@ -226,9 +281,18 @@ def compare(before, after, allowlist):
         if not valid:
             problems.append(label + " has invalid category, item, basis, evidence, reason or date")
             continue
-        # Literal items include JSON brackets; only '*' is a wildcard.
-        expression = "^" + re.escape(pattern).replace(r"\*", ".*") + "$"
-        matches = {value for value in removed[category] if re.fullmatch(expression, value, re.S)}
+        if any(key in entry for key in ("replacement", "owners", "movers")):
+            try:
+                matches = replacement_items(entry, removed[category], after, indexes)
+            except ValueError as error:
+                problems.append(label + ": " + str(error))
+                continue
+        elif "*" in pattern:
+            # Literal items include JSON brackets; only '*' is a wildcard.
+            expression = "^" + re.escape(pattern).replace(r"\*", ".*") + "$"
+            matches = {value for value in removed[category] if re.fullmatch(expression, value, re.S)}
+        else:
+            matches = {pattern} & removed[category]
         if not matches:
             problems.append(label + " is stale: " + category + " " + pattern)
         covered[category].update(matches)
