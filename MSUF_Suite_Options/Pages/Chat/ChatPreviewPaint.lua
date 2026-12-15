@@ -167,7 +167,7 @@ function Paint.Refresh(ui)
     local height = config.lockWindowSize and config.windowHeight or parts.nativeHeight or 180
     local side = config.sidebarPanel and config.sidebarWidth or 0
     local top = config.tabHeight + config.tabPanelGap + (config.inputTop and math.max(26, config.inputHeight) or 0) + 12
-    if P.S.ChatHeaderLift then top = top + P.S.ChatHeaderLift(config) end
+    if ready then top = top + P.S.ChatHeaderLift(config) end
     local bottom = config.inputTop and 12 or math.max(26, config.inputHeight) + 12
     local nativeScale = parts.nativeScale or 1
     local totalWidth = width * nativeScale + side + 2 * config.padding

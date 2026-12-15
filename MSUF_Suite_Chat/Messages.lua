@@ -547,7 +547,7 @@ local function MessageAdded(frame, text, r, g, b, chatTypeID)
     if stale or tools.format and public ~= record.prepared
         and (public ~= record.unchanged or record.unchangedGeneration ~= formatGeneration) then
         local source = stale and record.preparedSource or public
-        if tools.names and Public(chatTypeID) and chatTypeID and ChatTypeInfo and ChatTypeInfo.SYSTEM
+        if tools.names and Public(chatTypeID) and chatTypeID
             and Public(ChatTypeInfo.SYSTEM.id) and chatTypeID == ChatTypeInfo.SYSTEM.id then
             source = C.ColorOnlineName(source)
         end

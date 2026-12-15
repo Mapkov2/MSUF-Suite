@@ -10,6 +10,9 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local function eq(a, b, label) assert(a == b, (label or "value") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 
 local combat = false
+local function NotInGuild() return false end
+IsInGuild = NotInGuild
+ChatTypeInfo = { SYSTEM = { id = 1 } }
 FCF_IsChatWindowIndexActive = function() return true end
 local messageFilters = {}
 ChatFrameUtil = {
@@ -323,7 +326,7 @@ do
     names[1] = "Other-Realm"
     events.PLAYER_GUILD_UPDATE()
     eq(Line(online, 21), online)
-    C_GuildInfo, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil
+    C_GuildInfo, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, NotInGuild, nil, nil
     ChatTypeInfo, ERR_FRIEND_ONLINE_SS = prior, priorText
 end
 local formatted = Rendered("Mapko https://example.org/Mapko. |Hspell:123|h[Mapko]|h")

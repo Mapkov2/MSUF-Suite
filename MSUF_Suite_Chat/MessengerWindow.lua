@@ -240,7 +240,7 @@ function W.UpdateLauncher()
     if Finite(width) then
         local nextWidth = math.max(60, math.ceil(width) + 18)
         launcher:SetWidth(nextWidth)
-        if S.editMode and oldWidth ~= nextWidth and S.RefreshOwnedMovers and not NS.InCombat() then
+        if S.editMode and oldWidth ~= nextWidth and not NS.InCombat() then
             S.RefreshOwnedMovers(MODULE)
         end
     end
@@ -393,7 +393,7 @@ local function StateEpoch()
 end
 
 local function LauncherScale()
-    local scale = launcher and launcher.GetScale and launcher:GetScale()
+    local scale = launcher and launcher:GetScale()
     return Finite(scale) and scale > 0 and scale or 1
 end
 
@@ -519,7 +519,7 @@ function W.Apply(settings)
         end
     end
     local isShown = launcher ~= nil and launcher:IsShown() == true
-    if wasShown ~= isShown and S.RefreshOwnedMovers and not NS.InCombat() then
+    if wasShown ~= isShown and not NS.InCombat() then
         S.RefreshOwnedMovers(MODULE)
     end
     if panel then

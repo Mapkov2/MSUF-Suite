@@ -202,7 +202,6 @@ function M:Disable()
 end
 
 function M:RegisterMovers()
-    if not S.RegisterOwnedMover then return end
     S.RegisterOwnedMover("chatMessenger", "launcher", {
         label = "Whisper button", order = 871,
         getFrame = W.GetLauncherFrame,

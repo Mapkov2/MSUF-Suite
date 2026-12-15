@@ -143,8 +143,7 @@ function C.RefreshCopyStyle()
         hooksecurefunc(skin, "OnTargetsSettled", C.RefreshCopyStyle)
         watchedSkin = skin
     end
-    local bridge = NS.HostBridge
-    if bridge and bridge.WatchMenuAppearance then bridge.WatchMenuAppearance(M, C.RefreshCopyStyle) end
+    NS.HostBridge.WatchMenuAppearance(M, C.RefreshCopyStyle)
     StyleDialog(main, skin)
     StyleDialog(saved, skin)
 end

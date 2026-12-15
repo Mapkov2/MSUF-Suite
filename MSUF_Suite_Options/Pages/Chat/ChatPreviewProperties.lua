@@ -83,7 +83,7 @@ local function Field(chat, entry)
     if not field then
         local module, name = P.ChatEditorPreview.Key(entry.key)
         local data = P.PreviewFields.Rule(module, name, { label = Tr(LABELS[entry.field]),
-            unit = P.PreviewFields.UnitOf(entry.field, entry.key),
+            unit = P.PreviewFields.UnitOf(entry.key),
             get = function(own) return Properties.Read(own.entry) end,
             set = function(value, own) return Write(chat, own.entry, value) end,
             enabled = function(own) return Writable(chat, own.entry) == true end,

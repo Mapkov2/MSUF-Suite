@@ -369,6 +369,7 @@ function Editor.Install(mod)
         lists[part.key], list[1] = list, nil
         if not P.Available(module) then return list, nil, false end
         list[1] = part.presenceKey
+        -- Foreign switches follow the same whole-part override as EditorSettingRows.Presence.
         local on = mod.adapter.Presence and mod.adapter.Presence(part, scope)
         if on == nil then on = P.Get(module, name) end
         return list, on == true, false

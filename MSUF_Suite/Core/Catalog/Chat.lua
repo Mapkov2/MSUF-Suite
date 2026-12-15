@@ -195,15 +195,16 @@ B.Section(id, "window", "Chat window", {
     B.Tooltip(B.Number("idleFadeIn", "Whole chat fade-in (seconds)", 0, 0, 2, 0.05), "0 = instant."),
     B.Tooltip(B.Bool("idleIgnoreProgress", "Loot and progress do not wake idle chat", false),
         "Those messages still appear in chat and saved history."),
+    B.Bool("panelRound", "Round background corners with Suite Skin", false),
     B.Bool("panelGradient", "Fade background edges to transparent", false),
     B.Bool("minimalChrome", "Minimal chat style", false),
     B.Color("panelColor", "Background color", initial.panelColor),
     B.Number("panelAlpha", "Background opacity (%)", initial.panelAlpha, 0, 100, 5),
     B.Color("borderColor", "Border color", initial.borderColor),
     B.Number("borderAlpha", "Border opacity (%)", initial.borderAlpha, 0, 100, 5),
-    B.Number("borderSize", "Border thickness (px)", initial.borderSize, 0, 4),
+    B.Number("borderSize", "Border thickness", initial.borderSize, 0, 4),
     B.Bool("insetBorder", "Inner border", false),
-    B.Number("padding", "Space around messages (px)", initial.padding, 0, 16),
+    B.Number("padding", "Space around messages", initial.padding, 0, 16),
 })
 B.Section(id, "tabs", "Tabs and accent", {
     B.Bool("headerToolbar", "Show chat header tools", false),
@@ -213,15 +214,15 @@ B.Section(id, "tabs", "Tabs and accent", {
     B.Number("tabX", "Horizontal position", 0, -400, 400),
     B.Number("tabY", "Vertical position", 0, -300, 300),
     B.Number("tabHeight", "Tab height", 24, 18, 48),
-    B.Number("tabPadding", "Space around tab text (px)", 0, 0, 24),
-    B.Number("tabGap", "Space between docked tabs (px)", 0, 0, 24),
-    B.Number("tabPanelGap", "Tab strip distance from messages (px)", 0, 0, 24),
+    B.Number("tabPadding", "Space around tab text", 0, 0, 24),
+    B.Number("tabGap", "Space between docked tabs", 0, 0, 24),
+    B.Number("tabPanelGap", "Tab strip distance from messages", 0, 0, 24),
     B.Bool("tabIndividualPanels", "Individual tab backgrounds and borders", false),
     B.Color("tabActiveBackground", "Active tab background", initial.panelColor),
     B.Color("tabInactiveBackground", "Inactive tab background", initial.panelColor),
     B.Number("tabActiveAlpha", "Active tab background opacity (%)", 80, 0, 100),
     B.Number("tabInactiveAlpha", "Inactive tab background opacity (%)", 50, 0, 100),
-    B.Number("tabBorderSize", "Tab border thickness (px)", 0, 0, 4),
+    B.Number("tabBorderSize", "Tab border thickness", 0, 0, 4),
     B.Color("tabActiveBorder", "Active tab border", initial.accentColor),
     B.Color("tabInactiveBorder", "Inactive tab border", initial.borderColor),
     B.Bool("hideTabArt", "Hide Blizzard tab backgrounds", false),
@@ -243,7 +244,7 @@ B.Section(id, "sidebar", "Button sidebar", {
     B.Choice("sidebarSide", "Sidebar side", 1, {"Left", "Right"}),
     B.Color("sidebarColor", "Sidebar background", initial.panelColor),
     B.Number("sidebarAlpha", "Sidebar background opacity (%)", 82, 0, 100),
-    B.Number("sidebarGap", "Sidebar button spacing (px)", 2, 0, 20),
+    B.Number("sidebarGap", "Sidebar button spacing", 2, 0, 20),
     B.Choice("scrollButtonPlace", "Newest message button", 1, {"Sidebar", "Chat panel"}),
     B.Bool("sidebarPanel", "Use MSUF chat icons and button sidebar", initial.sidebarPanel),
     B.Bool("hideNativeButtons", "Hide Blizzard chat buttons", false),
@@ -260,8 +261,8 @@ B.Section(id, "input", "Input line", {
     B.Number("inputX", "Horizontal position", 0, -400, 400),
     B.Number("inputY", "Vertical position", 0, -300, 300),
     B.Bool("inputTop", "Place input above the chat panel", false),
-    B.Tooltip(B.Number("inputHeight", "Input height (px)", 0, 0, 60), "0 = Blizzard's height."),
-    B.Tooltip(B.Number("inputWidth", "Input width (px)", 0, 0, 1600), "0 = same as the chat."),
+    B.Tooltip(B.Number("inputHeight", "Input height", 0, 0, 60), "0 = Blizzard's height."),
+    B.Tooltip(B.Number("inputWidth", "Input width", 0, 0, 1600), "0 = same as the chat."),
     B.Bool("inputPanel", "Show input background", initial.inputPanel),
     B.Color("inputColor", "Input background color", initial.inputColor),
     B.Number("inputAlpha", "Input opacity (%)", initial.inputAlpha, 0, 100, 5),
@@ -284,14 +285,14 @@ B.Section(id, "text", "Message text", {
     B.Number("messageTimeVisible", "Message visibility (seconds)", 20, 5, 120),
     B.Number("messageFadeDuration", "Message fade duration (seconds)", 3, 0.1, 10, 0.1),
     B.Number("fontSize", "Font size", 0, 0, 24),
-    B.Tooltip(B.Number("messageSpacing", "Message spacing (px)", 0, 0, 12),
+    B.Tooltip(B.Number("messageSpacing", "Message spacing", 0, 0, 12),
         "0 keeps Blizzard's spacing."),
     B.Font("font", "Font"),
     B.Choice("fontOutline", "Text outline", 1, { "Same as Blizzard", "Outline", "Thick outline", "None" }),
     B.Choice("fontRendering", "Font rendering", 3, { "Smooth", "Sharp / pixel", "Slug" }),
     B.Choice("fontShadow", "Text shadow", 1, { "Same as Blizzard", "On", "Off" }),
     B.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    B.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+    B.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
 })
 -- The scrollback a window can keep: choice 1 leaves Blizzard's 128 lines
 -- alone, the later choices are these limits (Chat's History.lua applies them).
@@ -407,7 +408,7 @@ B.Section(id, "bubbles", "Speech bubbles", {
     B.Number("bubbleAlpha", "Bubble background opacity (%)", 80, 0, 100),
     B.Color("bubbleBorder", "Bubble border color", "575b58"),
     B.Number("bubblePadding", "Space around bubble text", 8, 0, 24),
-    B.Number("bubbleMaxWidth", "Widest bubble text (px)", 300, 80, 600),
+    B.Number("bubbleMaxWidth", "Widest bubble text", 300, 80, 600),
 })
 -- Per source: keep Blizzard's look or the MSUF one, either the shared look
 -- above or the source's own font, size, colors, spacing and width. Labels
@@ -425,7 +426,7 @@ for _, source in ipairs(NS.ChatBubbleSources) do
         B.Number("bubbleOpacity" .. key, Label("%s: bubble background opacity (%%)"), 80, 0, 100),
         B.Color("bubbleEdge" .. key, Label("%s: bubble border color"), source.edge),
         B.Number("bubblePad" .. key, Label("%s: space around bubble text"), 8, 0, 24),
-        B.Number("bubbleWidth" .. key, Label("%s: widest bubble text (px)"), 300, 80, 600),
+        B.Number("bubbleWidth" .. key, Label("%s: widest bubble text"), 300, 80, 600),
     }
     -- The MSUF look needs the bubble styling on, the own look needs the MSUF
     -- look, and each part of it (the rules after the two switches) the own look.

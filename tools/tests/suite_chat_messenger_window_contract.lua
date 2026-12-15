@@ -25,6 +25,7 @@ function Frame:GetStringHeight() return 12 end
 function Frame:GetVerticalScrollRange() return 0 end
 function Frame:GetVerticalScroll() return 0 end
 function Frame:GetParent() return self.parent end
+function Frame:GetScale() return 1 end
 function Frame:SetText(text) self.text = text end
 function Frame:GetText() return self.text or "" end
 function Frame:SetScript(event, callback) self.scripts[event] = callback end

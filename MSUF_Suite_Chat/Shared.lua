@@ -143,7 +143,7 @@ end
 
 -- Like Blizzard_Calendar, warm a missing roster once when the feature starts.
 function C.WarmGuildRoster()
-    if guildRequested or not C_GuildInfo or not C_GuildInfo.GuildRoster then return end
+    if guildRequested then return end
     local joined = IsInGuild()
     if not S.Public(joined) or not joined then return end
     local total = GetNumGuildMembers()

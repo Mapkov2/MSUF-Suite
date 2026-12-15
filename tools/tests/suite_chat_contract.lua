@@ -3,6 +3,7 @@ local root = assert(arg[1])
 -- PLAYER_REGEN_DISABLED marks combat before InCombatLockdown() turns true.
 local inCombat, lockdown = false, false
 local NS = {
+    HostBridge = { WatchMenuAppearance = function() end, MenuInput = function() end, MenuButton = function() end },
     Safety = { IsForbidden = function() return false end, CanAnchor = function() return true end },
     IsCombatLocked = function() return lockdown end,
     InCombat = function() return inCombat or lockdown end,
@@ -1172,6 +1173,12 @@ assert(ChatFrame1.font[1] == globalFont and ChatFrame1.font[2] == 16,
     "MSUF's changed global font did not update chat while keeping Blizzard's chat size")
 assert(ChatFrame1Tab.Text.font[1] == globalFont and ChatFrame1Tab.Text.font[2] == 12,
     "MSUF's changed global font did not update the native tab title")
+-- Both existing tabs and new ones created behind the AFK screen must
+-- inherit UIParent's zero alpha, without touching Blizzard's fade values.
+assert(ChatFrame1Tab.Text.ignoreParent, "first chat tab not held before AFK")
+NS.afkCoverVisible = true
+for _, notify in pairs(NS.afkCoverListeners or {}) do notify(true) end
+assert(not ChatFrame1Tab.Text.ignoreParent, "General bypassed the AFK cover")
 ChatFrame2 = Frame("ChatFrame2")
 ChatFrame2.isDocked = 1
 -- Synthetic second static tab covers the native title selection contract;
@@ -1189,6 +1196,12 @@ assert(module.visuals[ChatFrame2].tabLabel == ChatFrame2Tab.Text
     and module.visuals[ChatFrame2].tabLabel.value == "Combat Log"
     and not module.visuals[ChatFrame2].tabOverlay,
     "Combat Log gained duplicate tab text")
+assert(not ChatFrame2Tab.Text.ignoreParent and not ChatFrame1Tab.Text.ignoreParent,
+    "late Combat Log or a reapplied General tab bypassed the AFK cover")
+NS.afkCoverVisible = false
+for _, notify in pairs(NS.afkCoverListeners or {}) do notify(false) end
+assert(ChatFrame1Tab.Text.ignoreParent and ChatFrame2Tab.Text.ignoreParent,
+    "dismissing the AFK cover did not restore both chat tabs")
 -- Retail whisper targets can be secret. The temporary whisper tab must keep
 -- Blizzard's native title without copying its text. Temporary windows are
 -- frames past the built-in ones (ChatFrame2 is always the combat log).
@@ -1988,9 +2001,17 @@ do
     module.config.hideNativeTimestamps = true
     module.active = true
     ChatFrame1:Show()
+    -- A refused tab font must fall back (S.SetFont), or SetText raises "Font not set".
+    local fontSetter, fonted = S.SetFont, {}
+    S.SetFont = function(fontString, ...)
+        fonted[fontString] = true
+        return fontSetter(fontString, ...)
+    end
     module:Enable()
+    S.SetFont = fontSetter
     assert(#reports == reportedBefore, "header clock styling raised: " .. tostring(reports[#reports]))
     local clock = module.visuals[ChatFrame1].headerClock
+    assert(fonted[clock], "the header clock set its font without the fallback setter")
     assert(clock:IsShown() and clock:GetText() == "9:28 AM" and task.delay == 55)
     assert(nativeTimestamps == "none", "native message timestamps remain beside the header clock")
     assert(clock.shadowOffset[1] == 1 and clock.shadowOffset[2] == -1)

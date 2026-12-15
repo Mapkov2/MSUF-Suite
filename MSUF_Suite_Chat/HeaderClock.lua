@@ -31,8 +31,7 @@ function C.PaintClock(visual, frame, config, top, text)
         label = S.CreateFontString(frame, nil, "OVERLAY")
         visual.headerClock = label
     end
-    local font = S.ResolveFont(config.tabFont) or S.GlobalFontPath()
-    label:SetFont(font, config.tabFontSize > 0 and config.tabFontSize or 12, "")
+    S.SetFont(label, S.ResolveFont(config.tabFont), config.tabFontSize > 0 and config.tabFontSize or 12, "")
     label:SetShadowColor(0, 0, 0, 1)
     label:SetShadowOffset(1, -1)
     label:ClearAllPoints()

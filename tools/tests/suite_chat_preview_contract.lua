@@ -10,6 +10,8 @@ local mw = MenuWorld.Open(host, flavor, { locale = "deDE", beforeCore = function
     widgets.SetEndPoint = widgets.SetEndPoint or function(self, ...) self.fixtureEndPoint = { ... } end
 end })
 local env, M, world = mw.env, mw.M, mw.world
+-- The shared Forever fixture only supplies the active talent group.
+env.C_SpecializationInfo.GetSpecialization = env.C_SpecializationInfo.GetSpecialization or function() return nil end
 world.widgets.Methods.GetUnboundedStringWidth = function(self) return self:GetStringWidth() end
 world.widgets.Methods.GetWrappedWidth = function(self) return self:GetStringWidth() end
 world.widgets.Methods.SetPropagateKeyboardInput = function() end
@@ -119,7 +121,8 @@ for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance",
     File("MSUF_Suite_Chat/" .. file .. ".lua", "MSUF_Suite_Chat", runtime)
 end
 if arg[4] == "positions" then return { runtime = runtime, env = env, Suite = Suite, world = world, c = c } end
-dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+Support.InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 -- Cold provider rows come from the Chat editor registry (pattern v2): each
 -- preview X/Y key lands on its part and group (the hit selects the element),
@@ -950,16 +953,17 @@ do
         env.IsModifierKeyDown = function() return false end
         cursorX, cursorY = 5010, 70
         P.AnchoredContextMenu = function(owner, build)
-            build(owner, { CreateTitle = function() end, CreateRadio = function(_, _, _, choose)
-                choices[#choices + 1] = choose
-            end })
+            choices = Support.ReadOverlapMenu(owner, build)
         end
         ui.onOpen = function(handle) selected = handle return open(handle) end
         window:GetScript("OnClick")(window, "LeftButton")
         Check(#choices == 2 and not selected, "the chat window did not offer the covered message")
         for region, savedMethods in pairs(saved) do region.GetRect, region.GetEffectiveScale = unpack(savedMethods) end
         cursorX, cursorY, env.IsModifierKeyDown = x, y, modifier
-        choices[2]()
+        choices[2].enter()
+        Check(Outlined(second) and not selected, "hovering the covered message should only outline it")
+        choices[2].leave()
+        choices[2].choose()
         mw:RunTimers()
         Check(selected == second and ui.viewport._selectedHandle == second and PartNow() == "messages",
             "the chat picker lost the chosen message while opening its settings")

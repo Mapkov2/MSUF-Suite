@@ -32,6 +32,7 @@ S.Dispatch = function(callback, ...)
     return result
 end
 local NS = { Suite = S, Safety = { IsForbidden = function() return false end } }
+ChatTypeInfo = { SYSTEM = { id = 1 } }
 local private = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", private)
 local C, M = private.Chat, private.Chat.M

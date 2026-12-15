@@ -43,7 +43,7 @@ cases = [
      "nested print or echo repeated formatting"),
     ("function C.MessageRoster()\n    formatGeneration = formatGeneration + 1", "function C.MessageRoster()",
      "stale prepared memo survived roster refresh"),
-    ("Format(stale and record.preparedSource or public)", "Format(public)",
+    ("local source = stale and record.preparedSource or public", "local source = public",
      "stale prepared memo survived disabled refresh"),
     ("if stale or tools.format and public ~= record.prepared", "if tools.format and (stale or public ~= record.prepared)",
      "stale prepared memo survived disabled refresh"),

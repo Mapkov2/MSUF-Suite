@@ -138,7 +138,7 @@ function Rows.MessengerReady() return not P.Combat() and P.S.Status(MESSENGER) =
 -- The chat window moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local TAB_ACTIONS_SECTION = PAGE .. "_tabs_look"
 local function Build(ctx)
-    local function CurrentPreview() return P.ChatEditorPreview and P.ChatEditorPreview.Current() end
+    local function CurrentPreview() return P.ChatEditorPreview.Current() end
     local function Windows() return P.ChatPreviewWindows end
     local actions = {
         page = PAGE, module = ID,
