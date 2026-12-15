@@ -89,7 +89,7 @@ assert(histories == 1 and refreshes == 1 and rowWrites == 0 and player.spec.get(
     "Friendly Enable bypassed history or wrote the old skin-only control")
 local playerEvents = assert(frames[1])
 Event(playerEvents, "nameplateShowFriendlyPlayers")
-assert(player.checked and friendly.summary == "100 × 10 px")
+assert(player.checked and friendly.summary == "100 × 10")
 native.friendly = false
 Event(playerEvents, "nameplateshowfriendlyplayers")
 assert(not player.checked and friendly.summary == "Off", "native OFF did not repaint the visible header and summary")

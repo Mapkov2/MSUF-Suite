@@ -68,7 +68,11 @@ dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_
 Load("MSUF_Suite_Options", P)
 
 local ID = "nameplates"
-local function Click(button, mouse) button:GetScript("OnClick")(button, mouse or "LeftButton") end
+local function Click(button, mouse)
+    button:GetScript("OnClick")(button, mouse or "LeftButton")
+    -- The simulated host does not advance the layout animation's native clock.
+    if button.fold then M.Theme.StopAllMenuAnimations() end
+end
 local function OffsetX(frame) return select(4, frame:GetPoint(1)) end
 
 -- The ... menu and the Sample menu are context menus: record their entries.
@@ -220,13 +224,14 @@ do
         "searching a setting on the same part left its control behind the stacking overlay")
 end
 
--- The inspector gives up room before the parts list. At the narrowest width both rails remain docked
--- and only then do the gaps shrink. Default-scale rows exercise every responsive threshold.
+-- Keep the inspector at 360 while the list first narrows to 200. At the narrowest width both rails
+-- remain docked and only then do the gaps shrink. Preserve a 600-wide preview whenever there is room.
 local EXPECTED = {
     [1600] = { list = 240, inspector = 432, preview = 872, gap = 12 },
+    [1220] = { list = 200, inspector = 360, preview = 604, gap = 12 },
     [1125] = { list = 240, inspector = 400, preview = 429, gap = 12 },
     [1100] = { list = 240, inspector = 360, preview = 444, gap = 12 },
-    [1060] = { list = 240, inspector = 320, preview = 444, gap = 12 },
+    [1060] = { list = 200, inspector = 360, preview = 444, gap = 12 },
     [1000] = { list = 200, inspector = 320, preview = 424, gap = 12 },
     [960] = { list = 160, inspector = 320, preview = 424, gap = 12 },
     [900] = { list = 160, inspector = 320, preview = 380, gap = 4 },
@@ -789,6 +794,7 @@ do
     assert(Nav.Reveal(KEY, { kind = "enemy", quiet = true }))
     P.Set(ID, KEY, look + 0.5)
     mw:RunTimers(200)
+    M.Theme.StopAllMenuAnimations()
     local size = AllSettings.Current(preview).groups.interrupt
     assert(size.style == "fold", "the castbar (a big part) does not fold its groups")
     assert(size.chevron:GetObjectType() == "Texture" and size.chevron.rotation == math.pi * 0.5, "the group's caret is not a texture")
@@ -797,10 +803,10 @@ do
     local clicks, MenuClick = 0, P.HM.PlayMenuClickSound
     assert(type(MenuClick) == "function", "the host bridge has no menu click")
     P.HM.PlayMenuClickSound = function() clicks = clicks + 1 end
-    size.header:GetScript("OnClick")(size.header)
+    Click(size.header)
     assert(not size.open and (size.count:GetText() or ""):find("1 changed", 1, true) and size.summary == nil,
         "a closed group should show its changed count without a folded summary line")
-    size.header:GetScript("OnClick")(size.header)
+    Click(size.header)
     P.HM.PlayMenuClickSound = MenuClick
     assert(clicks == 2, ("folding played %d clicks for 2 folds"):format(clicks))
     local row = AllSettings.Current(preview).rowByKey[KEY]

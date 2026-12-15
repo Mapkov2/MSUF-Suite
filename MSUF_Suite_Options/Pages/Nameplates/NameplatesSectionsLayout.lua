@@ -111,7 +111,7 @@ function Layout.Dimensions(scope)
         if not P.Get(ID, "enabled") or P.Get(ID, X.SkinKeys[scope]) == false then return Tr("Off") end
         local m = P.NameplatesPreview.Metrics(state, sample, metrics)
         if m.namesOnly then return Tr("Name only") end
-        return Tr("%d × %d px"):format(math.floor(m.barWidth + 0.5), math.floor(m.nativeBarHeight + m.heightDelta + 0.5))
+        return ("%d × %d"):format(math.floor(m.barWidth + 0.5), math.floor(m.nativeBarHeight + m.heightDelta + 0.5))
     end
 end
 
@@ -517,7 +517,7 @@ local function ResourceSection(power)
     power.summary = function()
         if P.Get(ID, "enabled") and P.Get(ID, "enemyPowerEnabled") then
             local height = P.Get(ID, "enemyPowerDetached") and "enemyPowerDetachedHeight" or "enemyPowerHeight"
-            return Tr("%d px"):format(P.Get(ID, height))
+            return tostring(P.Get(ID, height))
         end
     end
     power.keys, power.colors = {}, POWER_CARDS[2].colors

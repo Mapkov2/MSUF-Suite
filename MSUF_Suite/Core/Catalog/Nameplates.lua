@@ -187,7 +187,7 @@ end
 -- Enemy plates only: the threshold line's width (a decoration knob like the
 -- outer frame's thickness) and the level number's difficulty color (Level.lua).
 local function AddEnemyLookRules(appearance)
-    appearance[#appearance + 1] = B.Number("enemyThresholdWidth", "Health threshold line width (px)", 1, 1, 4)
+    appearance[#appearance + 1] = B.Number("enemyThresholdWidth", "Health threshold line width", 1, 1, 4)
     appearance[#appearance + 1] = B.Tooltip(B.Bool("enemyLevelColor", "Color the level by difficulty", false),
         "Units you cannot attack stay white.")
 end
@@ -212,9 +212,9 @@ local function AddFriendlyRules(appearance)
     end
     local friendlyCastFont = B.Font("friendlyCastFont", "Friendly cast font")
     for _, rule in ipairs({
-        B.Number("friendlyCastWidthDelta", "Width adjustment (px)", 0, -30, 160),
-        B.Tooltip(B.Number("friendlyCastHeight", "Friendly castbar height (px)", 0, 0, 48), "0 = automatic."),
-        B.Tooltip(B.Number("friendlyCastIconSize", "Friendly spell icon size (px)", 0, 0, 72), "0 = automatic."),
+        B.Number("friendlyCastWidthDelta", "Width adjustment", 0, -30, 160),
+        B.Tooltip(B.Number("friendlyCastHeight", "Friendly castbar height", 0, 0, 48), "0 = automatic."),
+        B.Tooltip(B.Number("friendlyCastIconSize", "Friendly spell icon size", 0, 0, 72), "0 = automatic."),
         B.Bool("friendlyCastTextEnabled", "Customize friendly cast text", false),
         B.Bool("friendlyCastTimeEnabled", "Show friendly cast time", true),
         B.Choice("friendlyCastTimeFormat", "Friendly cast time format", 1, { "Remaining time", "Elapsed / total" }),
@@ -233,9 +233,9 @@ local function AddDecorRules(appearance, prefix)
         B.Bool(prefix .. "GlowEnabled", "Show frame glow", false),
         B.Choice(prefix .. "GlowMode", "Frame glow", 1, { "Always", "Current target", "Focus" }),
         B.Color(prefix .. "GlowColor", "Frame glow color", "ffffff"),
-        B.Number(prefix .. "EffectSize", "Shadow / glow spread (px)", 4, 2, 8),
+        B.Number(prefix .. "EffectSize", "Shadow / glow spread", 4, 2, 8),
         B.Bool(prefix .. "OuterFrame", "Frame around health and cast bars", false),
-        B.Number(prefix .. "OuterFrameSize", "Outer frame thickness (px)", 1, 1, 6),
+        B.Number(prefix .. "OuterFrameSize", "Outer frame thickness", 1, 1, 6),
         B.Color(prefix .. "OuterFrameColor", "Outer frame color", "000000"),
     }
     for i = 1, #extra do appearance[#appearance + 1] = extra[i] end
@@ -251,7 +251,7 @@ local function Side(prefix, title, size)
         B.Number(prefix .. "RaidIconSize", "Raid marker size", 22, 8, 64),
         B.Bool(prefix .. "BackdropEnabled", "Show backdrop", true),
         B.Bool(prefix .. "BorderEnabled", "Show border", true),
-        B.Number(prefix .. "BorderSize", "Border size (px)", prefix == "enemy" and 1 or 0, 0, 6),
+        B.Number(prefix .. "BorderSize", "Border size", prefix == "enemy" and 1 or 0, 0, 6),
         B.Color(prefix .. "BorderColor", "Border color", "000000"),
         B.Color(prefix .. "BackdropColor", "Backdrop color", "000000"),
         B.Number(prefix .. "BackdropAlpha", "Backdrop opacity (%)", 50, 0, 100, 5),
@@ -268,9 +268,9 @@ local function Side(prefix, title, size)
         font,
     }
     table.insert(appearance, 1, B.Number(prefix .. "HealthHeightDelta",
-        "Health bar height change (px; 0 = Blizzard)", 0, -4, 24))
+        "Health bar height change (0 = Blizzard)", 0, -4, 24))
     table.insert(appearance, 1, B.Number(prefix .. "HealthWidthDelta",
-        "Health bar width change (px; 0 = Blizzard)", 0, -30, 160))
+        "Health bar width change (0 = Blizzard)", 0, -30, 160))
     AddDecorRules(appearance, prefix)
     if prefix == "enemy" then
         AddEnemyNativeRules(appearance)
@@ -279,7 +279,7 @@ local function Side(prefix, title, size)
         appearance[#appearance + 1] = B.Number("enemyThresholdPercent", "Health threshold (%)", 20, 1, 99)
         appearance[#appearance + 1] = B.Color("enemyThresholdColor", "Health threshold line color", "ffffff")
         appearance[#appearance + 1] = B.Bool("enemyFocusMarker", "Show focus diamond", false)
-        appearance[#appearance + 1] = B.Number("enemyFocusMarkerSize", "Focus diamond size (px)", 12, 8, 24)
+        appearance[#appearance + 1] = B.Number("enemyFocusMarkerSize", "Focus diamond size", 12, 8, 24)
         appearance[#appearance + 1] = B.Color("enemyFocusMarkerColor", "Focus diamond color", "ff66ff")
         appearance[#appearance + 1] = B.Number("enemyFocusMarkerX", "Focus diamond X", -56, -100, 100)
         appearance[#appearance + 1] = B.Number("enemyFocusMarkerY", "Focus diamond Y", 0, -100, 100)
@@ -498,15 +498,15 @@ B.Section(id, "enemyPower", "Enemy power bar", {
     B.Choice("enemyPowerSource", "Displayed resource", 1, { "Current resource", "Mana", "Rage", "Focus", "Energy", "Runic Power" }),
     B.Bool("enemyPowerEmbed", "Embed into health", false),
     B.Bool("enemyPowerDetached", "Detach from frame", false),
-    B.Tooltip(B.Number("enemyPowerDetachedWidth", "Detached width (px)", 0, 0, 800), "0 = same as the health bar."),
+    B.Tooltip(B.Number("enemyPowerDetachedWidth", "Detached width", 0, 0, 800), "0 = same as the health bar."),
     B.Number("enemyPowerDetachedHeight", "Detached height", 6, 2, 80),
     B.Number("enemyPowerDetachedLayer", "Detached layer", 6, 0, 30),
     B.Bool("enemyPowerBorder", "Power bar border", false),
     B.Number("enemyPowerBorderSize", "Border thickness", 1, 0, 6),
     B.Color("enemyPowerBorderColor", "Power bar border color", "000000"),
     B.Color("enemyPowerLossColor", "Power loss color", "ffffff"),
-    B.Number("enemyPowerWidth", "Enemy power bar width change (px)", 0, -20, 120),
-    B.Number("enemyPowerHeight", "Enemy power bar height (px)", 4, 2, 18),
+    B.Number("enemyPowerWidth", "Enemy power bar width change", 0, -20, 120),
+    B.Number("enemyPowerHeight", "Enemy power bar height", 4, 2, 18),
     B.Number("enemyPowerOffsetX", "Enemy power bar X", 0, -POSITION_LIMIT, POSITION_LIMIT),
     B.Number("enemyPowerOffsetY", "Enemy power bar Y", 0, -POSITION_LIMIT, POSITION_LIMIT),
     B.Bool("enemyPowerByType", "Color enemy power by resource type", true),
@@ -537,9 +537,9 @@ local castRules = {
     B.Bool("enemyCastTextEnabled", "Customize cast text", true),
     B.Bool("enemyCastTimeEnabled", "Show cast time", true),
     B.Choice("enemyCastTimeFormat", "Cast time format", 1, { "Remaining time", "Elapsed / total" }),
-    B.Number("enemyCastWidthDelta", "Width adjustment (px)", 0, -30, 160),
-    B.Tooltip(B.Number("enemyCastHeight", "Castbar height (px)", 0, 0, 48), "0 = automatic."),
-    B.Tooltip(B.Number("enemyCastIconSize", "Spell icon size (px)", 0, 0, 72), "0 = automatic."),
+    B.Number("enemyCastWidthDelta", "Width adjustment", 0, -30, 160),
+    B.Tooltip(B.Number("enemyCastHeight", "Castbar height", 0, 0, 48), "0 = automatic."),
+    B.Tooltip(B.Number("enemyCastIconSize", "Spell icon size", 0, 0, 72), "0 = automatic."),
     B.Tooltip(B.Bool("enemyCastCustomFont", "Override Blizzard cast font", true), "An empty font uses the MSUF font."),
     B.Bool("enemyCastTextShadow", "Cast text shadow", false),
     B.Tooltip(B.Number("enemyCastSize", "Cast text size", 11, 0, 32), "0 = Blizzard's size."),

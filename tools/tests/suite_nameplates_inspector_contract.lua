@@ -199,14 +199,14 @@ for _, kind in ipairs(Registry.KINDS) do
                     if not row.spec.note then settings = settings + 1 end
                 end
                 counted = counted + settings
-                -- Every group of more than one setting row folds, on every part; one of one row has its title and
-                -- rule (no caret, count or click), one of notes only no heading.
+                -- Every settings group folds, even with one row. A notes-only group has no heading.
                 if group.style == "fold" then
-                    Check(settings > 1 and tonumber((group.count:GetText() or ""):match("%d+")) == settings,
+                    Check(settings >= 1 and group.header:IsShown() and group.count:IsShown()
+                        and tonumber((group.count:GetText() or ""):match("%d+")) == settings,
                         ("%s %s %s: the group header does not count its rows"):format(kind, part.key, group.registry.id))
                 else
                     local caret = group.chevron and group.chevron:IsShown()
-                    Check(settings <= 1 and group.open and not caret and not group.count:IsShown()
+                    Check(settings == 0 and group.open and not caret and not group.count:IsShown()
                         and not group.header:IsMouseEnabled(), ("%s %s %s: a group of %d rows folds"):format(kind, part.key,
                         group.registry.id, settings))
                     Check((settings == 0) == (group.style == "none") and group.header:IsShown() == (group.style ~= "none"),

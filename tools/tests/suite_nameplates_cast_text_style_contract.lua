@@ -5,7 +5,12 @@ local function Public(value) return not rawequal(value, secret) end
 local private = { NS = {
     Public = Public,
     Finite = function(value) return Public(value) and type(value) == "number" and value > -math.huge and value < math.huge end,
-    Safety = { IsForbidden = function(widget) return widget.forbidden end },
+    Safety = { IsForbidden = function(widget) return widget.forbidden end,
+        -- MSUF_Suite/Core/Platform.lua Suite.Safety.CanAnchor.
+        CanAnchor = function(widget)
+            local restricted = widget:IsAnchoringRestricted()
+            return Public(restricted) and not restricted and not widget.forbidden
+        end },
 } }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastAppearance.lua"))("MSUF_Suite_Nameplates", private)
 
@@ -33,7 +38,14 @@ end
 
 local label = { value = scenario.name, available = true, left = 8 }
 function label:CanBeAccessedInContext() return self.available end
-function label:GetLeft() return self.left end
+-- Edge getters are refused while the region's anchoring is restricted.
+local function Anchoring(region) return region.restricted == true end
+local function Edge(region, key)
+    assert(not region.restricted, "read an edge of a region with restricted anchoring")
+    return region[key]
+end
+label.IsAnchoringRestricted = Anchoring
+function label:GetLeft() return Edge(self, "left") end
 function label:GetUnboundedStringWidthForText(value)
     assert(Public(value) and self.available == true, "attempted measurement in a restricted context")
     measures = measures + 1
@@ -53,7 +65,8 @@ end
 
 local cast = { unit = "nameplate1", Text = label, right = 36, shown = true, casting = true }
 function cast:CanBeAccessedInContext() return true end
-function cast:GetRight() return self.right end
+cast.IsAnchoringRestricted = Anchoring
+function cast:GetRight() return Edge(self, "right") end
 function cast:IsShown() return self.shown end
 function cast:HandleCastStart(kind)
     self.casting, self.channeling, self.reverseChanneling = kind ~= "channel", kind == "channel", kind == "empower"
@@ -96,6 +109,10 @@ scenario.name, scenario.delay = "An ordinary spell", 0
 cast.right = secret
 cast:HandleCastStart("cast")
 assert(label.value == "An ord...", "secret layout must fall back to the character cap")
+cast.restricted = true
+cast:HandleCastStart("cast")
+assert(label.value == "An ord...", "restricted anchoring must fall back to the character cap")
+cast.restricted = nil
 label.available = secret
 assert(not Style.Restore(cast), "an inaccessible label did not request a retry")
 label.available = true

@@ -352,12 +352,7 @@ function Editor:Paint()
     State().Refresh(self)
     self.inDungeon = InDungeon()
     State().BeginPaint(self)
-    local dispatch = P.Suite.Dispatch
-    if dispatch then
-        dispatch(PaintBody, self)
-    else
-        PaintBody(self)
-    end
+    P.Suite.Dispatch(PaintBody, self)
     State().EndPaint()
     self.painting = nil
     P.NameplatesPreviewMotion.Refresh(self)
@@ -789,9 +784,7 @@ function Editor.Create(ctx, builder, sections)
     Geometry().Attach(ui)
     P.NameplatesElementPanel.Build(ui)
     P.NameplatesInspector.Build(ui)
-    if P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
-        P.PreviewInteraction.AttachHighlightAutoHide(ctx, canvas, ui.inspector, { surfaces = { stage, body } })
-    end
+    P.PreviewInteraction.AttachHighlightAutoHide(ctx, canvas, ui.inspector, { surfaces = { stage, body } })
     ui.toolbar = toolbar
     BuildInput(ui)
     P.NameplatesPreviewLayout.Attach(ui, section, toolbar, record)

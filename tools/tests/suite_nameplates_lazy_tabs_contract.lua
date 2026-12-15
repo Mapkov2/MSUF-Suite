@@ -24,7 +24,7 @@ world.widgets.Methods.RemoveMaskTexture = function(self, mask)
 end
 world.widgets.Methods.SetVertexOffset = function() end
 world.widgets.Methods.SetGradient = function(self, axis) self.gradientAxis = axis end
-env.C_SpecializationInfo = {GetSpecialization=function() return 1 end,
+env.C_SpecializationInfo = {GetSpecialization=function() return 1 end, GetActiveSpecGroup=function() return 1 end,
     GetSpecializationInfo=function() return flavor=="Forever" and 1482 or 71,"Fixture specialization" end}
 -- Client visibility includes every ancestor; the generic widget stubs only
 -- model each region's own shown flag.

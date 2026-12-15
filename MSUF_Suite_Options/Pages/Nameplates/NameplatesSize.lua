@@ -223,7 +223,7 @@ local function SizeField(ui, bar, key, label)
     local field = bar.fields[key]
     if not field then
         local percent = label == "H%" or label == "Size %"
-        local unit = percent and P.PreviewFields.PERCENT or (label ~= "Font" and P.PreviewFields.PX or nil)
+        local unit = percent and P.PreviewFields.PERCENT or nil
         local data = P.PreviewFields.Rule(ID, key, { label = Tr(LABELS[label] or rule.label), unit = unit,
             get = function()
                 local handle = body._selectedHandle

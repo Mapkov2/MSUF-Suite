@@ -23,6 +23,8 @@ local function FitName(cast, label, name, settings, suffix)
 
     -- Measure only public text. The actual anchors still belong to Blizzard
     -- and the Suite's layout, including the cast target attached to the name.
+    -- Restricted anchoring makes these edges unreadable.
+    if not NS.Safety.CanAnchor(cast) or not NS.Safety.CanAnchor(label) then return shortened end
     local right, left = cast:GetRight(), label:GetLeft()
     if not NS.Finite(right) or not NS.Finite(left) or right <= left then return shortened end
     local budget = right - left - reserve

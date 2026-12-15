@@ -144,8 +144,8 @@ for _, scope in ipairs(X.OpacityScopes) do
     local click, range = scope .. "ClickboxEnabled", scope .. "RangeEnabled"
     local rules = {
         B.Bool(click, "Customize the nameplate click area", false),
-        Enabled(B.Number(scope .. "ClickboxWidth", "Click area width (px)", 140, 20, 500), click),
-        Enabled(B.Number(scope .. "ClickboxHeight", "Click area height (px)", 40, 5, 200), click),
+        Enabled(B.Number(scope .. "ClickboxWidth", "Click area width", 140, 20, 500), click),
+        Enabled(B.Number(scope .. "ClickboxHeight", "Click area height", 40, 5, 200), click),
         B.Bool(range, "Fade nameplates by spell range", false),
         Enabled(B.Number(scope .. "RangeSpell", "Range-check spell ID", 0, 0, 10000000), range),
         Enabled(B.Number(scope .. "RangeAlpha", "Out-of-range opacity (%)", 40, 0, 100, 5), range),

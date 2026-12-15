@@ -338,6 +338,7 @@ local altDown = false
 function GetCursorPosition() return cursorX, cursorY end
 function IsControlKeyDown() return controlDown end
 function IsAltKeyDown() return altDown end
+function IsModifierKeyDown() return controlDown or altDown end
 PixelUtil = { GetPixelToUIUnitFactor = function() return 0.5 end }
 function IsMouseButtonDown() return pointerHeld end
 IsInInstance = function() return false, "none" end
@@ -571,6 +572,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             end,
             -- NameplateText: MSUF's shared font in use (no Suite font rows), no text size overrides.
             Suite = { PixelLayoutRegion = function(region) return region end, NameplateStyle = style, AnchorPoints = {}, AnchorLabels = {}, Client = {}, Public = function() return true end,
+                Dispatch = function(fn, ...) return fn(...) end,
                 NameplateText = { UsesSharedFont = function() return true end, SizeOverrides = {} },
                 PreviewKit = core.PreviewKit, NameplateExtensions = { SkinEnabled = function() return true end,
                     CustomNameOnly = function() return false end,

@@ -726,8 +726,8 @@ function Layout.Attach(ui, section, toolbar, record)
     body:SetScript("OnSizeChanged", Refresh)
     body:SetScript("OnShow", Refresh)
     local function DeactivateHost() ui.host:Deactivate() end
-    if section.HookScript then section:HookScript("OnHide", DeactivateHost) end
-    if ctx.wrapper and ctx.wrapper.HookScript then ctx.wrapper:HookScript("OnHide", DeactivateHost) end
+    section:HookScript("OnHide", DeactivateHost)
+    if ctx.wrapper then ctx.wrapper:HookScript("OnHide", DeactivateHost) end
     P.PreviewToolbar.EscapeFits(ui.kit.opts, Layout.View(ui))
     if ctx.AddResizeCallback then
         ctx:AddResizeCallback(function() if section:IsVisible() then Layout.FitHeight(ui) end end)

@@ -407,7 +407,7 @@ local function GradientDirections(ctx, body, prefix, x, y, page, section)
         button:SetScript("OnClick", function()
             if P.RuleEnabled(ID, rule) then ToggleGradientDirection(prefix, key) end
         end)
-        if P.W and P.W.SetControlDisabledReason then
+        if P.W.SetControlDisabledReason then
             P.W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, rule, nil, true)) end)
         end
         if P.M.RegisterControlMetadata then

@@ -899,7 +899,13 @@ assert(next(callbacks.presets) == nil and scope.slanted and scope.rounded)
 assert(Bars.Target(EnemyKey("nativeHealthBackgroundTexture")).page == "opt_bars"
     and Bars.Target(EnemyKey("nameplateHealAbsorbMode")).section == "suite_nameplate_absorbs"
     and Bars.Target("enemySlantedHealth").section == "bars_slanted" and not Bars.Target(EnemyKey("nativeCastFillTexture")))
+local pageDefaults = {}
+P.Suite.Presets = { PageDefaults = function() return { nameplates = pageDefaults } end }
 assert(scope.reset() and Same(resets, bar), "the Bars page reset wrote other keys than the editor reset")
+pageDefaults[healthKey], pageDefaults[castKey] = "Custom Health", "Custom Cast"
+assert(scope.reset() and resets[healthKey] == "Custom Health" and resets[castKey] == nil,
+    "the Bars page reset ignored the active preset or reset castbar textures")
+pageDefaults = {}
 local everySlanted = {}
 for _, key in ipairs(slantedKeys) do everySlanted[key] = true end
 assert(scope.slanted.getEnabled() == false and Same(Written(function() scope.slanted.setEnabled(true) end), everySlanted),
