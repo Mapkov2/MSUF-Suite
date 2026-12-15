@@ -218,7 +218,7 @@ do
     end
     S.CreateFrame = Frame
     -- Ledger/font test; full-TOC UI tests validate the shared window shell.
-    P.BagWidgets = {Window=function() return Frame() end}
+    P.BagWidgets = { Window = Frame, RaiseWindow = function(frame) assert(frame) end }
     S.CreateFontString = function()
         return { SetPoint = Noop, SetWidth = Noop, SetAllPoints = Noop,
             SetJustifyH = Noop, SetWordWrap = Noop, Show = Noop, Hide = Noop,

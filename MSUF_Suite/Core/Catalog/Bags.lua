@@ -130,10 +130,10 @@ B.Section("bags", "appearance", "Window appearance", {
     B.Color("accentColor", "Accent color", initial.accentColor),
     B.Choice("backpackBorderStyle", "Backpack border", NS.BagsBorderStyle.DEFAULT, { "Default", "Custom" }),
     B.Color("backpackBorderColor", "Border color", "101010"),
-    B.Tooltip(B.Number("backpackBorderWidth", "Thickness (px)", 1, 0, 4, 1), "0 = skin border, -1 = no border."),
+    B.Tooltip(B.Number("backpackBorderWidth", "Thickness", 1, 0, 4, 1), "0 = skin border, -1 = no border."),
     B.Number("backpackBorderOpacity", "Border opacity (%)", 100, 0, 100, 1),
-    B.Number("slotBorderWidth", "Item slot border thickness (px)", 1, 0, 4, 1),
-    B.Number("emptySlotBorderWidth", "Empty slot border thickness (px)", 1, 0, 4, 1),
+    B.Number("slotBorderWidth", "Item slot border thickness", 1, 0, 4, 1),
+    B.Number("emptySlotBorderWidth", "Empty slot border thickness", 1, 0, 4, 1),
     B.Choice("animationMode", "Bag animations", NS.BagsAnimation.SIMPLE, { "Off", "Simple", "Full" }),
 })
 
@@ -148,7 +148,7 @@ B.Section("bags", "itemLevels", "Item levels", {
     B.Choice("fontOutline", "Text outline", 1, { "Outline", "Thick outline", "None" }),
     B.Bool("fontShadow", "Text shadow"),
     B.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    B.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
+    B.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
 })
 B.LinkFontShadow(NS.SuiteCatalog.bags.rules)
 

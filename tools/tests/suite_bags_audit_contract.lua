@@ -238,6 +238,7 @@ do
         WindowCaption = { Dress = function(cell, kind) cell.caption = { kind = kind } end,
             SetKind = function(cell, kind) cell.caption.kind = kind end },
         SetFont = function() end, ResolveFont = function() end, GlobalFontPath = function() return "Global.ttf" end,
+        BagsPreviewFinanceText = function(c) return c.showGoldHistory and "Gold history" or "" end,
         BagsNewPreview = function() return { width = 700, items = {
             {itemID=1,icon=135274,itemLevel=450,count=1,quality=4}},
             model = {lineCount=2}, config = { inventoryColumns = 12 } } end,
@@ -258,6 +259,7 @@ do
     local function Noop() end
     local function Region() return setmetatable({slotEdges=false}, { __index = function(_, key) return methods[key] or Noop end }) end
     function methods:CreateTexture() return Region() end
+    function methods:CreateFontString() return Region() end
     function methods:GetStringHeight() return 14 end
     function methods:GetHeight() return 304 end
     function methods:GetFrameLevel() return 1 end

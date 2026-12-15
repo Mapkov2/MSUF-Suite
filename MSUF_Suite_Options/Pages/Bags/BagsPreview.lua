@@ -372,8 +372,7 @@ end
 
 local function PlaceFinance(preview, c, bank, g)
     local button = preview.finance
-    local text = not (bank or g.nativeBackpack) and (S.BagsPreviewFinanceText and S.BagsPreviewFinanceText(c)
-        or c.showGoldHistory and Tr("Gold history") or "") or ""
+    local text = not (bank or g.nativeBackpack) and S.BagsPreviewFinanceText(c) or ""
     button:SetShown(text ~= "")
     if text == "" then return end
     button:ClearAllPoints()
@@ -668,8 +667,7 @@ local function WatchViewport(ui)
     local function Activate()
         events:RegisterEvent("UI_SCALE_CHANGED")
         events:RegisterEvent("DISPLAY_SIZE_CHANGED")
-        local client = P.Suite and P.Suite.Client
-        if client and client.SupportsEvent and client.SupportsEvent("CURRENCY_DISPLAY_UPDATE") then
+        if P.Suite.Client.SupportsEvent("CURRENCY_DISPLAY_UPDATE") then
             events:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
         end
         ui.refreshPreview()

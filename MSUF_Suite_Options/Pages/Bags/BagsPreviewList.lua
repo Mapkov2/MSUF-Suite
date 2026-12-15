@@ -140,7 +140,7 @@ local function PaintTitle(ui, preview, title, part, group, x, y, width, c, font)
             ui:Focus(Part(ui, part or "groups"))
         end))
         title:SetFrameLevel(preview.content:GetFrameLevel() + 1)
-        if part == "pinned" and preview.kit.PinnedTooltip then preview.kit.PinnedTooltip(title) end
+        if part == "pinned" then preview.kit.PinnedTooltip(title) end
         title.label = Font(title)
         title.label:SetAllPoints(title)
         title.label:SetJustifyH("LEFT")

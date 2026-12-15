@@ -46,7 +46,7 @@ local PERCENT_SCALES = { windowScale = true, bankWindowScale = true }
 local function Data(entry, moved)
     local key = entry.key
     local position = Module().registry.Setting(key).editMode
-    local data = P.PreviewFields.Rule(ID, key, { unit = P.PreviewFields.UnitOf(entry.kind, key), set = function(value)
+    local data = P.PreviewFields.Rule(ID, key, { unit = P.PreviewFields.UnitOf(key), set = function(value)
         local values = { [key] = value }
         if position and moved then values[moved] = true end
         return P.SetMany(ID, values)

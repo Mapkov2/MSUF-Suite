@@ -233,7 +233,7 @@ end
 -- The view onto a list pick or a search hit (EditorNav opts.view; part nil: the whole window).
 function A.Focus(_, part)
     local preview = A.preview
-    if preview and preview.View then preview:View(part) end
+    if preview then preview:View(part) end
 end
 
 function A.ReasonText(reason)

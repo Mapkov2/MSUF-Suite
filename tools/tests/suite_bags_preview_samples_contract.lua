@@ -199,10 +199,10 @@ assert(finance:IsShown() and not finance.label:GetText():find("Gold history", 1,
 config.currencyIDs = ""
 Refresh()
 assert(not finance:IsShown(), "empty currencies and Gold history off kept finance strip shown")
-C_CurrencyInfo.GetCurrencyInfo = nil
+C_CurrencyInfo.GetCurrencyInfo = function(id) assert(id == 3316) return nil end
 config.currencyIDs = "3316"
 Refresh()
-assert(finance:IsShown() and finance.label:GetText():find("3316: 0", 1, true), "headless fallback without C_CurrencyInfo failed")
+assert(finance:IsShown() and finance.label:GetText():find("3316: 0", 1, true), "preview fallback for missing currency metadata failed")
 C_CurrencyInfo.GetCurrencyInfo = nativeCurrencyInfo
 config.currencyIDs, config.showGoldHistory = "", true
 Refresh()

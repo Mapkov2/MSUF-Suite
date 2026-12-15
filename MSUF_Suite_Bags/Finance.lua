@@ -70,18 +70,17 @@ function Finance.Record()
     while #days > 30 or days[1] and days[1].day < day - 29 do table.remove(days, 1) end
 end
 
-local function CurrencyInfo(id)
-    if not S.Finite(id) or id <= 0 or id >= 2147483647 then return nil end
-    local api = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
-    if not api then return nil end
-    local data = api(id)
-    if S.Public(data) and type(data) == "table" and S.Public(data.name) and type(data.name) == "string"
-        and S.Finite(data.quantity) then return data end
+local function CurrencyInfo(id, preview)
+    local data = C_CurrencyInfo.GetCurrencyInfo(id)
+    if not S.Public(data) then return nil end
+    -- Keep the configured currency selectable in the preview while metadata loads.
+    if preview and data == nil then return tostring(id), 0 end
+    if type(data) == "table" and S.Public(data.name) and type(data.name) == "string"
+        and S.Finite(data.quantity) then return data.name, data.quantity, data.iconFileID end
 end
 
-local function CollectCurrencies(currencyIDs, rows, pool)
+local function CollectCurrencies(currencyIDs, rows, pool, preview)
     for i = #rows, 1, -1 do rows[i] = nil end
-    local hasApi = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
     for value in (currencyIDs or ""):gmatch("%d+") do
         if #rows == 8 then break end
         local id, seen = tonumber(value), false
@@ -92,12 +91,11 @@ local function CollectCurrencies(currencyIDs, rows, pool)
             end
         end
         if not seen and S.Finite(id) and id > 0 and id < 2147483647 then
-            local data = hasApi and CurrencyInfo(id)
-                or not hasApi and { name = tostring(id), quantity = 0 } or nil
-            if data then
+            local name, quantity, icon = CurrencyInfo(id, preview)
+            if name then
                 local index = #rows + 1
                 local row = pool[index] or {}
-                row.id, row.name, row.quantity, row.icon = id, data.name, data.quantity, data.iconFileID
+                row.id, row.name, row.quantity, row.icon = id, name, quantity, icon
                 rows[index], pool[index] = row, row
             end
         end
@@ -121,7 +119,7 @@ end
 
 local previewCurrencies, previewPool, previewText = {}, {}, {}
 function S.BagsPreviewFinanceText(config)
-    CollectCurrencies(config and config.currencyIDs, previewCurrencies, previewPool)
+    CollectCurrencies(config and config.currencyIDs, previewCurrencies, previewPool, true)
     return FormatFinanceLine(previewCurrencies, config and config.showGoldHistory == true, previewText)
 end
 
@@ -275,7 +273,7 @@ function Finance.Show()
         Finance.window:HookScript("OnHide", SyncEvents)
     end
     if Finance.window:IsVisible() then HistoryShown() else Finance.window:Show() end
-    if P.BagWidgets.RaiseWindow then P.BagWidgets.RaiseWindow(Finance.window) end
+    P.BagWidgets.RaiseWindow(Finance.window)
 end
 
 -- The footer line stands above the Suite grid's footer. In the combat

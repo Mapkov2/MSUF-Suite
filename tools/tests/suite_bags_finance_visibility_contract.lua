@@ -7,6 +7,7 @@ local function Check(client)
     C_CurrencyInfo.GetCurrencyInfo = function(id)
         if id == 42 then
             currencyReads = currencyReads + 1
+            if quantity == nil then return nil end
             return {name = "Test currency", quantity = quantity}
         end
     end
@@ -40,6 +41,16 @@ local function Check(client)
     W.Fire("PLAYER_ENTERING_WORLD")
     W.Settle()
     assert(finance.currencies[1].quantity == 120, "zoning missed a visible currency update")
+    quantity = nil
+    W.Fire("CURRENCY_DISPLAY_UPDATE")
+    W.Settle()
+    assert(#finance.currencies == 0, "missing currency metadata left a stale balance in the live footer")
+    assert(W.S.BagsPreviewFinanceText({currencyIDs = "42"}) == "42: 0", "the preview lost its placeholder")
+    assert(#finance.currencies == 0, "preview placeholder leaked into the live footer")
+    quantity = 120
+    W.Fire("CURRENCY_DISPLAY_UPDATE")
+    W.Settle()
+    assert(finance.currencies[1].quantity == 120, "the live footer did not recover when metadata returned")
     local style = W.M.windows[W.CF]
     local writes = 0
     for _, label in ipairs({style.goldLabel, style.dailyGoldLabel}) do
