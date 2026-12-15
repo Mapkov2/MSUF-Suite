@@ -9,12 +9,12 @@ local function Records()
     if type(root.suiteMailRecipients) ~= "table" then root.suiteMailRecipients = {} end
     return root.suiteMailRecipients
 end
-local function Record()
+local function Record(newLevel)
     local records = Records()
     local guid = S.PublicText(UnitGUID("player"))
     local name, realm = UnitFullName("player")
     realm = S.PublicText(realm) or S.PublicText(GetNormalizedRealmName())
-    local level, now = UnitLevel("player"), GetServerTime()
+    local level, now = newLevel or UnitLevel("player"), GetServerTime()
     local region = S.PublicText(GetCurrentRegionName())
     if not records or not guid or not region or not S.PublicText(name) or not realm or not S.Finite(level) or not S.Finite(now) then return end
     local row = records[guid]
@@ -217,10 +217,11 @@ Draw = function()
     M.frame:SetHeight(114 + math.max(1, math.min(#entries, count)) * 24)
     M.frame:Show()
 end
-local function Changed(_, event)
+local function Changed(_, event, level)
     if event == "MAIL_CLOSED" then if M.frame then M.frame:Hide() end
     return end
-    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then Record() end
+    -- UnitLevel still answers the old level inside PLAYER_LEVEL_UP.
+    if event == "PLAYER_LEVEL_UP" then Record(level) elseif event == "PLAYER_ENTERING_WORLD" then Record() end
     M.job:Request()
 end
 function M:Enable()

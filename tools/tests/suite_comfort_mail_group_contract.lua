@@ -106,10 +106,13 @@ do
     for i = 1, 128 do full["g" .. i] = { name = "Old" .. i, realm = "Realm", level = 60, visited = i, region = "US" } end
     e.NS.RootDB.suiteMailRecipients = full
     e:Load("MSUF_Suite_QualityOfLife/Mail/MailRecipients.lua")
-    e:Start("mailRecipients", { rows = 8, sort = 1, minimumLevel = 1, showHidden = false })
+    local recipients = e:Start("mailRecipients", { rows = 8, sort = 1, minimumLevel = 1, showHidden = false })
     local count = 0; for _ in pairs(full) do count = count + 1 end
     assert(full.self and full.self.name == "Own" and not full.g1 and full.g2 and count == 128,
         "a full list refused the current character or kept its oldest entry")
+    -- The client still answers the old level from UnitLevel inside the event.
+    e:Emit(recipients, "PLAYER_LEVEL_UP", 61)
+    assert(full.self.level == 61, "a level-up stored the previous level")
 end
 print("comfort mail: bounded recipient list keeps the newest characters")
 
