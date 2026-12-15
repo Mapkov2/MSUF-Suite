@@ -97,10 +97,11 @@ local function Pending()
 end
 Flush.Reset, Flush.Pending = ResetDirty, Pending
 
--- Disable: the next activation syncs every bar again.
+-- Disable: the next activation syncs every bar again, also after a flush that raised before its end.
 function Flush.Forget()
     wipe(seenPlan)
     wipe(seenGen)
+    scheduled = false
 end
 
 ------------------------------------------------------------------ resolve results
@@ -275,7 +276,7 @@ local function FlushStructure()
             Run(style, slot, true, StyleUnit, slot)
         end
     end
-    if changed and (C.ActionGlows.wanted or C.ActionUsableGlows.wanted) then C.ActionGlows.Refresh() end
+    if changed and (C.ActionGlows.wanted or C.ActionUsableGlows.wanted) then S.Dispatch(C.ActionGlows.Refresh) end
     -- Plans and timer routes exist only after structure sync. Reconcile
     -- native summon sources here, including first enable and removing one.
     if changed then S.Dispatch(C.Native.Apply) end

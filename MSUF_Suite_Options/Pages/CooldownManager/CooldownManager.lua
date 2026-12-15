@@ -705,7 +705,7 @@ local function BuildSpells(ctx, b, ui)
         if Page.SharedList(Page.selected) then specName = Tr("Shared by all specializations") end
         Page.SetRaw(spec, Page.BarName(Page.selected) .. " - " .. (specName or Tr("No specialization")))
         Layout(grid:Refresh())
-        if Page.RevealPendingSpellEntry then Page.RevealPendingSpellEntry() end
+        Page.RevealPendingSpellEntry()
         ui.PaintNote()
         actions:SetEnabled(not Page.EditorBlocked())
         Header(body, "All spells", false, "")

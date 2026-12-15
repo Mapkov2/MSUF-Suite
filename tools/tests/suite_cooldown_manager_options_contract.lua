@@ -222,7 +222,8 @@ local cursorX, cursorY = 100, 100
 GetCursorPosition = function() return cursorX, cursorY end
 -- No modifier key is down unless a step says so.
 local function NoKey() return false end
-IsShiftKeyDown, IsControlKeyDown = NoKey, NoKey
+IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = NoKey, NoKey, NoKey
+function IsModifierKeyDown() return IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() end
 local tooltip = { shown = false }
 function tooltip:SetOwner(owner) self.owner = owner end
 -- Every line of the open tooltip; one table, refilled (hovers allocate nothing).
@@ -793,16 +794,15 @@ do
     icon.cd = Widget("Cooldown", icon)
     icon.cd.GetCountdownFontString = function() return countdown end
     local choices = {}
-    P.AnchoredContextMenu = function(_, build)
-        build(nil, { CreateTitle = function() end, CreateRadio = function(_, _, _, choose)
-            choices[#choices + 1] = choose
-        end })
-    end
+    P.AnchoredContextMenu = function(owner, build) choices = Support.ReadOverlapMenu(owner, build) end
     landed = nil
     button.scripts.OnClick(button, "LeftButton")
     assert(#choices == 2 and not landed, "overlapping glyphs must offer both settings")
+    choices[1].enter()
+    choices[1].leave()
+    assert(not landed, "hovering an overlapping glyph opened its settings")
     button.key = "reused"
-    choices[1]()
+    choices[1].choose()
     assert(not landed, "a recycled preview icon accepted a stale choice")
     icon.keyText:Hide()
     Check("cdSize")
@@ -831,15 +831,11 @@ do
             hit.IsMouseEnabled = function() return true end
         end
         cursorX, cursorY = 1510, 80
-        P.AnchoredContextMenu = function(_, build)
-            build(nil, { CreateTitle = function() end, CreateRadio = function(_, label, _, choose)
-                choices[#choices + 1] = { label, choose }
-            end })
-        end
+        P.AnchoredContextMenu = function(owner, build) choices = Support.ReadOverlapMenu(owner, build) end
         Page.Select = function(slot) selected = slot return false end
         first.scripts.OnClick(first, "LeftButton")
-        assert(#choices == 2 and choices[1][1] ~= choices[2][1] and not selected, "overlap across cooldown bars")
-        choices[2][2]()
+        assert(#choices == 2 and choices[1].label ~= choices[2].label and not selected, "overlap across cooldown bars")
+        choices[2].choose()
         assert(selected == "buf", "the covered cooldown icon must select its own bar")
         for hit, methods in pairs(saved) do hit.GetRect, hit.GetEffectiveScale, hit.IsMouseEnabled = unpack(methods, 1, 3) end
         cursorX, cursorY, P.AnchoredContextMenu, Page.Select = x, y, menu, selectBar

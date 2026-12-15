@@ -300,4 +300,37 @@ Measure("visible-plain",0,false)
 Measure("visible-resources",0,true)
 Measure("half-hidden",6,true)
 Measure("all-hidden",12,true)
+-- A glow refresh that raises after a bar sync is reported on its own: the flush
+-- still ends and the next mark flushes again. The client reports a raising timer
+-- callback and goes on; a coroutine models that here.
+if not measureOnly then
+    local reported, raise, glows = 0, true, 0
+    local suite = { NewUnitRunner = S.NewUnitRunner, Dispatch = function(fn, ...)
+        if not coroutine.resume(coroutine.create(fn), ...) then reported = reported + 1 end
+    end }
+    local cdm = { M = { active = true }, wipe = wipe, plans = {}, state = {}, Const = C.Const, Index = { bags = {} },
+        Layout = { dirty = {}, Flush = noop, Apply = noop }, Icons = { Sync = noop }, Auras = { Sync = noop },
+        Native = { Apply = noop }, Preview = {}, ActionUsableGlows = {}, ActionGlows = { wanted = true, Refresh = function()
+            glows = glows + 1
+            if raise then raise = false; error("glow refresh failed") end
+        end } }
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Flush.lua"))("contract",
+        { NS = { CDM = { SLOTS = { { key = "a" } } } }, Suite = suite, CDM = cdm })
+    local function Frame()
+        cdm.Flush.sync.a = true
+        cdm.Schedule()
+        local fn = queued
+        queued = nil
+        return fn and coroutine.resume(coroutine.create(fn))
+    end
+    Frame()
+    Frame()
+    Check(reported == 1 and glows == 2, "a raising glow refresh stopped every later flush")
+    -- Any other step that raises still stops the flushes, until the module's next start.
+    cdm.Layout.Flush = function() error("layout flush failed") end
+    Check(Frame() == false and Frame() == nil, "a raising layout flush did not stop the flushes")
+    cdm.Layout.Flush = noop
+    cdm.Flush.Forget()
+    Check(Frame() == true, "a module restart did not flush again after a raising flush")
+end
 print("CDM consumer work: " .. checks .. " checks passed")

@@ -19,8 +19,8 @@ function Page.RevealPendingSpellEntry()
     if not grid then return false end
     if pending.pick then
         Page.pendingSpellEntry = nil
-        if grid.plus and grid.plus:IsShown() and P.M and P.M.Theme and P.M.Theme.PlayNeonFlash then
-            P.M.Theme.PlayNeonFlash(grid.plus, "info")
+        if grid.plus and grid.plus:IsShown() and P.T.PlayNeonFlash then
+            P.T.PlayNeonFlash(grid.plus, "info")
         end
         return true
     end
@@ -28,8 +28,8 @@ function Page.RevealPendingSpellEntry()
     if not (tile and tile:IsShown()) then return false end
     Page.pendingSpellEntry = nil
     Page.TogglePopover(tile)
-    if P.M and P.M.Theme and P.M.Theme.PlayNeonFlash then
-        P.M.Theme.PlayNeonFlash(tile, "info")
+    if P.T.PlayNeonFlash then
+        P.T.PlayNeonFlash(tile, "info")
     end
     return true
 end
