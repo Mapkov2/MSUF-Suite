@@ -91,8 +91,46 @@ local function Walk(frame, visit, depth)
 end
 
 local Page = P.HUDMenu
+-- All HUD paints once per show (no picture twice), and its QualityOfLife pictures come after that paint: the open
+-- itself loads nothing, the frames after it load the add-on, nothing loads while the tab does not show.
+local Pictures, draws, qolLoads = P.HUDOverviewPictures, {}, 0
+local draw, nativeLoad = Pictures.Draw, env.C_AddOns.LoadAddOn
+Pictures.Draw = function(id, frame)
+    draws[frame] = (draws[frame] or 0) + 1
+    return draw(id, frame)
+end
+env.C_AddOns.LoadAddOn = function(addon, ...)
+    if addon == "MSUF_Suite_QualityOfLife" then qolLoads = qolLoads + 1 end
+    return nativeLoad(addon, ...)
+end
+local function OnePaint(when)
+    local frames, twice = 0, 0
+    for _, count in pairs(draws) do
+        frames = frames + 1
+        if count > 1 then twice = twice + 1 end
+    end
+    assert(frames > 0 and twice == 0, ("All HUD %s: %d of %d pictures painted twice"):format(when, twice, frames))
+    draws = {}
+end
+-- The test world's unanchored frames measure 100: the tab gets a real size before it builds, and its shows and
+-- hides run its OnShow and OnHide as the game's do.
+local build = P.HUDOverview.Build
+P.HUDOverview.Build = function(page, ui, panel, ...)
+    panel:SetSize(1500, 700)
+    MenuWorld.FireVisibilityScripts(panel)
+    return build(page, ui, panel, ...)
+end
 assert(M.SelectPage("suite_hud"))
+P.HUDOverview.Build = build
+OnePaint("first open")
+assert(qolLoads == 0, "the first open of All HUD loaded QualityOfLife before it painted")
+Page.ui.panels.all:Hide()
 mw:RunTimers(1000)
+assert(qolLoads == 0, "QualityOfLife loaded after All HUD closed")
+Page.ui.panels.all:Show()
+OnePaint("show again")
+mw:RunTimers(1000)
+assert(qolLoads == 1, "the frames after the open did not load QualityOfLife: " .. qolLoads)
 -- Lazy tabs (was the HUDWorkspace facade in suite_lazy_sections_contract): only the shown tab has a shell.
 for id in pairs(assert(Page.ui, "the HUD page has no tabs").shells) do
     assert(id == Page.ui.selected, id .. " built its editor before it was shown")
@@ -106,6 +144,80 @@ for _, tab in ipairs(P.HUDRegistryTabs) do
 end
 local resetKeys = {}
 for _, target in ipairs(Page.ResetTargets) do resetKeys[target.key] = true end
+
+-- The first visit opens All HUD: a card with a switch for every other tab, no reset of its own.
+assert(tabs[1].id == "all" and ui.selected == "all" and ui.shells.all and #ui.shells.all.cards == #tabs - 1,
+    "All HUD is not the first tab or lacks a card")
+for index, card in ipairs(ui.shells.all.cards) do
+    assert(card.tab == tabs[index + 1] and card.switch and card.picture.cover, card.tab.id .. ": card without switch or picture")
+end
+assert(not resetKeys["suite_hud:all"], "All HUD has a reset of its own")
+do
+    -- Before any tab has its editor, an old section id (search, favourite) still lands on its tab.
+    local resolve = assert(P.HM.GetMissingSectionResolver(ui.ctx.entry), "All HUD has no section resolver")
+    assert(resolve("suite_hud_announcements_module") and ui.selected == "announcements",
+        "an old section id did not leave All HUD for its tab")
+    draws = {}
+    Page.Choose(ui, "all")
+    OnePaint("return")
+    local overview = ui.shells.all
+    overview.body:SetSize(1500, 700)
+    overview:Layout()
+    -- A card switch writes its display's own enabled; the screen hides a display that is off.
+    local card = overview.cards[1]
+    local id, slot = card.tab.registry, nil
+    for _, entry in ipairs(overview.slots) do slot = slot or entry.tab == card.tab and entry end
+    local before = P.Get(id, "enabled") == true
+    card.switch:GetScript("OnClick")(card.switch)
+    assert((P.Get(id, "enabled") == true) == not before, id .. ": the card switch did not write enabled")
+    overview:Refresh()
+    assert(not slot or slot:IsShown() == not before, id .. ": the screen does not follow the switch")
+    card.switch:GetScript("OnClick")(card.switch)
+    overview:Refresh()
+    assert((P.Get(id, "enabled") == true) == before and (not slot or slot:IsShown() == before), id .. ": the switch back failed")
+    -- The Layout button's preview-first orders put the screen before the cards (hosts with the Core 8 orders).
+    local view = M.GetPersistentMenuStateTable("editorView")
+    local saved = view.order
+    for _, order in ipairs({ "right", "center", "previewPartsSettings", "previewSettingsParts" }) do
+        view.order = order
+        overview:Layout()
+        local cardsX, stageX = select(4, overview.cardsFrame:GetPoint(1)), select(4, overview.stage:GetPoint(1))
+        local first = order == "previewPartsSettings" or order == "previewSettingsParts"
+        assert(overview.columns.order == nil or overview.columns.order == order and (stageX < cardsX) == first,
+            "All HUD ignores the order " .. order)
+    end
+    view.order = saved
+    overview:Layout()
+    -- A sample the display hides (a Loot notice filter that lets no sample through) leaves no picture and no place.
+    local loot = overview.slotOf.lootToastFilter
+    if loot then
+        local fake
+        P.S.DrawLootToastFilterPreview = function(parent)
+            fake = fake or env.CreateFrame("Frame", nil, parent)
+            fake:SetSize(300, 60)
+            fake:Hide()
+            return fake
+        end
+        local enabled = P.Get("lootToastFilter", "enabled") == true
+        P.Set("lootToastFilter", "enabled", true)
+        overview:Refresh()
+        assert(not loot:IsShown() and not loot.tag:IsShown(), "a hidden Loot notice sample leaves its place on the screen")
+        assert(Pictures.Draw("lootToastFilter", env.CreateFrame("Frame")) == nil, "a hidden Loot notice sample gives a picture")
+        P.Set("lootToastFilter", "enabled", enabled)
+        P.S.DrawLootToastFilterPreview = nil
+        overview:Refresh()
+    end
+    -- The screen's zoom tools: + spreads the screen from its centre, Fit brings it back.
+    local fitScale = overview.screenScale
+    overview.zoomBar.actions.zoomIn:GetScript("OnClick")(overview.zoomBar.actions.zoomIn)
+    assert(overview.screenScale > fitScale and overview.screenRatio > 1, "the screen's + did not zoom in")
+    overview.zoomBar.actions.zoomFit:GetScript("OnClick")(overview.zoomBar.actions.zoomFit)
+    assert(overview.screenScale == fitScale and overview.screenRatio == 1, "the screen's Fit did not return")
+    -- A click on a picture opens its tab.
+    card.picture.cover:GetScript("OnClick")(card.picture.cover)
+    assert(ui.selected == card.tab.id, "a picture click did not open " .. card.tab.id)
+end
+table.remove(tabs, 1)
 
 -- Every tab: its own editor, attached navigation, reset; only it shows.
 for _, tab in ipairs(tabs) do
@@ -165,6 +277,11 @@ for _, id in ipairs({ "xpBar", "lootToastFilter", flavor == "Forever" and "fligh
     assert(P.Suite.Menu.FocusQualityOfLifeModule(id) and ui.selected == id, "Edit Mode settings of " .. id .. " missed its tab")
 end
 
+Page.Choose(ui, "objectives")
+assert(P.Suite.Menu.FocusOwnedTool("reputationBar") and ui.selected == "characterPanel"
+    and P.EditorRegistry.Modules().characterPanel.inspector.Part(ui.shells.characterPanel).key == "reputationBar",
+    "Edit Mode missed the reputation bar on the Character tab")
+
 -- UX12 E40: displays move in MSUF Edit Mode (host toolbar); no tab keeps its own "Move in Edit Mode" action.
 for _, id in ipairs({ "objectives", "announcements", "questProgress", "xpBar", "lootToastFilter",
     flavor == "Forever" and "flightTimer" or "skyriding" }) do
@@ -197,6 +314,16 @@ if ui.characterPreview then
     assert(ui.characterPreview.ChooseMode, "the Character Panel preview cannot follow the scope")
 end
 character.adapter.SetScope("own")
+-- "Show me": a chip below the sample shows its example (view only) and marks itself.
+Page.Choose(ui, "announcements")
+mw:RunTimers(200)
+local sample = ui.hudPreviews.announcements.preview
+local chips = assert(sample.chipRows and sample.chipRows.announcements, "the banner sample has no Show me chips")
+local level
+for _, button in ipairs(chips.buttons) do level = level or button.value == "achievement" and button end
+level:GetScript("OnClick")(level)
+assert(P.HUDPreview.Mode("announcements") == "achievement" and level:GetAlpha() == 1, "the Achievement chip did not show its sample")
+P.HUDPreview.SetMode(sample, "zone")
 
 -- UX12 (HUD page review): E7, E8, E9, E10, E39 as the player meets them.
 do

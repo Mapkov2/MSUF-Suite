@@ -27,9 +27,11 @@ local WORDS = {
     hudVisibility = "HUD dimming all dimmed displays",
 }
 
--- Global and cross-tab searches can index HUD settings before any tab has built its shell.
-for id, words in pairs(WORDS) do
-    local mod = P.EditorRegistry.Modules()[id]
+-- Global and cross-tab searches can index HUD settings before any tab has built its shell; a tab's full name
+-- (its label before the short tab labels) stays a search word.
+for _, tab in ipairs(P.HUDRegistryTabs) do
+    local mod = P.EditorRegistry.Modules()[tab.registry]
+    local words = (WORDS[tab.registry] and WORDS[tab.registry] .. " " or "") .. tab.name:lower()
     if mod then mod.adapter.Words = function() return words end end
 end
 ------------------------------------------------------------------ previews

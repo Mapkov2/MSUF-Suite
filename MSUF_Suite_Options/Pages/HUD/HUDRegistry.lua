@@ -61,6 +61,8 @@ local function AnnouncementsLegacy() return {
 -- Announcements: hint codes.
 local function AnnouncementsHints() return {
     gleam = { kind = "requires", text = "Turn on box art and fading, then choose Wayfarer." },
+    -- Two requirements: the generated "is X and Y is Z" line runs past one short sentence.
+    frameColor = { kind = "requires", text = "Turn on the banner frame, then choose Custom color." },
 } end
 local AnnouncementsGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "banner", title = "Banner" },
         { id = "types", title = "Announcement types" } }
@@ -146,8 +148,11 @@ local SkyridingGroups = { { id = "global" }, { id = "frame", title = "Frame" }, 
 local function NoDrops() return {} end
 -- EditorShell.Register makes each module's editor parts at load, so the menu search finds every setting
 -- before the page is opened; the page (HUDPage.lua) adds the adapters.
+-- A tab whose homes data loaded before this file (P.<Id>HomesData, Pages/HUD/*HomesData.lua) shows its homes.
 local function Register(id, spec)
     spec.searchTexts = spec.searchTexts or { otherKinds = "Other HUD tabs" }
+    local homes = P[id:sub(1, 1):upper() .. id:sub(2) .. "HomesData"]
+    if homes then spec.homes = function() return homes end end
     return P.EditorShell.Register(id, spec)
 end
 Register("objectives", { page = PAGE, module = "objectives", prefix = "suite_hud_objectives_", global = "tracker", listGroups = ObjectivesGroups,

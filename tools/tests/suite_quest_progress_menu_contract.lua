@@ -17,11 +17,12 @@ Shell.Layout = function() end
 F.M.pages.suite_hud.build(ctx)
 for _, refresh in ipairs(ctx.refreshers) do refresh() end
 local ui = assert(Page.ui, "the HUD page has no tabs")
-assert(ui.selected == "objectives" and ui.panels.objectives:IsShown())
+-- The first visit opens All HUD.
+assert(ui.selected == "all" and ui.panels.all:IsShown())
 ui.select = function(id) Page.Choose(ui, id) end
 ui.select("questProgress")
 for _, refresh in ipairs(ctx.refreshers) do refresh() end
-assert(ui.selected == "questProgress" and ui.panels.questProgress:IsShown() and not ui.panels.objectives:IsShown())
+assert(ui.selected == "questProgress" and ui.panels.questProgress:IsShown() and not ui.panels.all:IsShown())
 assert(not F.S.Config("questProgress").enabled)
 assert(F.S.Config("questProgress").replaceBlizzard and F.S.Config("questProgress").clickable)
 assert(not F.S.catalog.questProgress.follows, "quest notices must work with the tracker and banners off")

@@ -10,6 +10,8 @@ local _, P = ...
 --   Tools.Show(ui, partKey)           the sample that shows a part (a list click, Select in preview)
 --   Tools.Animate(ui)                 the one PreviewMotion driver: clocks tick, the notice and the banner
 --                                     replay, the AFK model turns; only while visible and out of combat
+--   Tools.Chips(ui)                   the "Show me" chips at the foot of the sample: the common samples of the
+--                                     Sample menu one click away (view only); the menu keeps every sample
 -- Performance: the hit buttons move on a paint only; the driver ticks only while the sample animates.
 local V, Tr = P.HUDPreview, P.Tr
 local Tools = {}
@@ -149,7 +151,71 @@ function Tools.Geometry(ui)
     return ui.geo
 end
 
+------------------------------------------------------------------ Show me
+-- The chips per tab: { sample, label } (V.Choices values); a sample that is off hides its chip, as in the menu.
+local CHIPS = {
+    objectives = { { "quests", "Questing" }, { "scenario", "In a dungeon" }, { "mythic", "Mythic+" }, { "raid", "In a raid" },
+        { "focused", "In combat" } },
+    announcements = { { "zone", "New zone" }, { "quest", "Quest done" }, { "achievement", "Achievement" },
+        { "level", "Level up" }, { "scenario", "Delve done" } },
+    questProgress = { { "progress", "Progress" }, { "complete", "Objective done" }, { "stack", "Several at once" } },
+}
+local CHIP_H, CHIP_GAP, CHIP_INSET = 22, 4, 8
+-- The room the chips keep at the foot of the sample; HUDPreview Paint fits the sample above it.
+function Tools.ChipRoom(id) return CHIPS[id] and CHIP_H + 2 * CHIP_INSET or 0 end
+
+local function ChipChoice(ui, value)
+    for _, choice in ipairs(V.Choices[ui.id] or {}) do
+        if choice[1] == value then return choice end
+    end
+end
+
+local function BuildChips(ui, list)
+    local row = CreateFrame("Frame", nil, ui.host)
+    row:SetPoint("BOTTOMLEFT", ui.host, "BOTTOMLEFT", CHIP_INSET, CHIP_INSET)
+    row:SetSize(1, CHIP_H)
+    row:SetFrameLevel(ui.canvas:GetFrameLevel() + 20)
+    row.label = P.T.Font(row, "GameFontHighlightSmall", "", P.T.colors.muted)
+    row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
+    P.SetTranslatedText(row.label, Tr("Show me"))
+    row.buttons = {}
+    for index, chip in ipairs(list) do
+        local button = P.PreviewCanvas.FitToolbarButton(P.T.Button(row, chip[2], 40, CHIP_H))
+        P.HM.SkipHistoryCheckpoint(button)
+        P.HM.AllowCombatClick(button)
+        button.value = chip[1]
+        button:SetScript("OnClick", function() V.SetMode(ui, chip[1]) end)
+        row.buttons[index] = button
+    end
+    return row
+end
+
+-- Shown chips stand in a row after "Show me"; the chosen sample's chip is marked.
+function Tools.Chips(ui)
+    local list = ui.id and CHIPS[ui.id]
+    ui.chipRows = ui.chipRows or {}
+    for id, row in pairs(ui.chipRows) do row:SetShown(id == ui.id) end
+    if not list then return end
+    local row = ui.chipRows[ui.id] or BuildChips(ui, list)
+    ui.chipRows[ui.id] = row
+    local x = math.ceil(row.label:GetStringWidth() or 40) + CHIP_GAP * 2
+    local mode = V.Mode(ui.id)
+    for _, button in ipairs(row.buttons) do
+        local shown = ChipChoice(ui, button.value) ~= nil and SampleAvailable(ui, { button.value })
+        button:SetShown(shown)
+        if shown then
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", row, "LEFT", x, 0)
+            x = x + button:GetWidth() + CHIP_GAP
+            button:SetAlpha(mode == button.value and 1 or .72)
+        end
+    end
+    row:SetWidth(x)
+    row:Show()
+end
+
 function Tools.Sync(ui)
+    Tools.Chips(ui)
     local geo = ui.geo
     if not geo then return end
     for id, rect in pairs(ui.bounds) do

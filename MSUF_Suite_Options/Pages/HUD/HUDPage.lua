@@ -1,7 +1,8 @@
 local _, P = ...
--- The HUD page (Suite pattern v2): one sticky top bar with the HUD tabs (P.HUDRegistryTabs) and the selected
--- tab's actions, and below it per tab the editor shell of that tab's registry
--- (Parts | Preview | Inspector; Menu/EditorShell.lua, spec.body).
+-- The HUD page (Suite pattern v2): one sticky top bar with the HUD tabs ("All HUD", then P.HUDRegistryTabs) and the
+-- selected tab's actions, and below it per tab the editor shell of that tab's registry
+-- (Parts | Preview | Inspector; Menu/EditorShell.lua, spec.body). "All HUD" is the overview (HUDOverview.lua); it
+-- opens on the first visit, afterwards the tab shown last.
 -- A tab's shell builds on its first visit and stays cached; the page's missing-section resolver asks every
 -- tab's registry, so the MSUF sidebar search, the page search, favourites and old section ids land on the
 -- right tab, part and group. Each module's navigation selects its tab first (Nav.Ui below).
@@ -11,20 +12,22 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local Page = {}
 P.HUDMenu = Page
 local PAGE = "suite_hud"
-local selected = "objectives"
+local OVERVIEW = { id = "all", label = "All HUD", overview = true }
+local selected = OVERVIEW.id
 
 local function Client() return P.Suite.Client.isForever and "forever" or "retail" end
 local function Module(tab) return P.EditorRegistry.Modules()[tab.registry] end
 
 -- A tab shows when its catalog module exists on this client and its registry is there.
 local function Available(tab)
+    if tab.overview then return true end
     if tab.client and tab.client ~= Client() then return false end
     local mod = Module(tab)
     return P.catalog[tab.registry] ~= nil and mod ~= nil and mod.registry ~= nil
 end
 
 function Page.Tabs()
-    local list = {}
+    local list = { OVERVIEW }
     for _, tab in ipairs(P.HUDRegistryTabs) do
         if Available(tab) then list[#list + 1] = tab end
     end
@@ -32,6 +35,7 @@ function Page.Tabs()
 end
 
 local function TabById(id)
+    if id == OVERVIEW.id then return OVERVIEW end
     for _, tab in ipairs(P.HUDRegistryTabs) do
         if tab.id == id or tab.registry == id then return tab end
     end
@@ -70,8 +74,9 @@ local function Resolve(ui, sectionId)
         return shell and shell.inspector
     end
     for _, tab in ipairs(ui.tabs) do
-        local mod = Module(tab)
-        local handled, shownId = mod.searchHost.ResolveSection(sectionId)
+        local mod = not tab.overview and Module(tab)
+        local handled, shownId
+        if mod then handled, shownId = mod.searchHost.ResolveSection(sectionId) end
         if handled then
             local shell = mod.nav.ui
             if not shell then return nil end
@@ -94,11 +99,20 @@ end
 local function Shell(ui, tab)
     local shell = ui.shells[tab.id]
     if shell then return shell end
-    local mod = Module(tab)
-    if mod.spec.scopes and not mod.scope then mod.scope = mod.registry.Scopes()[1] end
     local panel = PixelLayoutRegion(CreateFrame("Frame", nil, ui.body))
     panel:SetAllPoints(ui.body)
     ui.panels[tab.id] = panel
+    if tab.overview then
+        local tabs = {}
+        for index = 2, #ui.tabs do tabs[#tabs + 1] = ui.tabs[index] end
+        shell = P.HUDOverview.Build(Page, ui, panel, tabs)
+        ui.shells[tab.id] = shell
+        -- Old section ids and search hits land on their tab from All HUD too (no editor attached yet).
+        InstallResolver(ui)
+        return shell
+    end
+    local mod = Module(tab)
+    if mod.spec.scopes and not mod.scope then mod.scope = mod.registry.Scopes()[1] end
     local preview = tab.preview and P.HUDPagePreview.For(ui, tab) or nil
     shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, title = tab.label, preview = preview,
         adapter = P.HUDPageAdapter.For(tab) or nil })
@@ -135,7 +149,7 @@ Choose = function(ui, id)
     for key, panel in pairs(ui.panels) do panel:SetShown(key == tab.id) end
     if ui.head and ui.head.selector then ui.head.selector:Fit() end
     ShowActions(ui, tab)
-    P.EditorShell.Layout(shell)
+    if tab.overview then shell:Layout() else P.EditorShell.Layout(shell) end
     if changed and M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end
     return shell
 end

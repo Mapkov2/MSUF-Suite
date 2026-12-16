@@ -1,0 +1,264 @@
+-- Real-host contract of the HUD tabs' homes (Menu/EditorHomes.lua; Experience bar, Skyriding,
+-- Loot notice, Fade out, Planner, Character, Flight timer, Quest tracker, Announcements, Quest progress): the shared homes check (tools/tests/suite_homes_support.lua)
+-- holds on every scope and font variant of this client, red when a rule is removed or an unknown setting is named;
+-- the list is one row per home in the data's order; every row opens its home whole, titled with its label; every
+-- placed setting is revealed on a visible row inside its home's column; every picture tile writes all its values.
+-- usage: lua suite_hud_homes_host_contract.lua <root> <flavor> <host>
+local root = assert(arg[1]):gsub("\\", "/")
+local flavor = arg[2] or "Mainline"
+local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
+local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local function InstallLineMethods(world)
+    local methods = world.widgets.Methods
+    for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness" }) do
+        if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
+    end
+end
+local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, nativeButtonLifecycle = true, beforeCore = InstallLineMethods })
+local env, M, world = mw.env, mw.M, mw.world
+rawset(env, "Constants", setmetatable({ ChatFrameConstants = { MaxChatWindows = 10 } }, { __index = env.Constants }))
+env.GetChatWindowInfo = function(index) return index == 1 and "General" or "" end
+local methods = world.widgets.Methods
+methods.SetTextHeight = function(self, value) self.textHeight = value end
+methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+methods.SetPointsOffset = function(self, x, y) self.pointsOffset = { x, y } end
+methods.ClearTextureSlice = function() end
+methods.CreateMaskTexture = function(self) return self:CreateTexture() end
+methods.AddMaskTexture = function(self, mask) self.testMask = mask end
+methods.RemoveMaskTexture = function(self) self.testMask = nil end
+methods.SetVertexOffset = function() end
+methods.SetGradient = function(self, axis) self.gradientAxis = axis end
+methods.SetPropagateKeyboardInput = methods.SetPropagateKeyboardInput or function(self, value) self.propagate = value end
+-- Widgets a module preview draws with (the HUD tabs: the AFK model, the sample sliders, the custom-tab
+-- scroll list); no-ops where the world has none.
+for _, name in ipairs({ "SetUnit", "SetPortraitZoom", "SetRotation", "SetFacing", "SetCamDistanceScale", "SetDisplayInfo",
+    "ClearModel", "RefreshUnit", "SetAnimation", "SetModelScale", "SetPosition", "SetHideIfUnscrollable", "SetKeepModelOnHide" }) do
+    methods[name] = methods[name] or function() end
+end
+methods.GetThumbTexture = function(self)
+    self.testThumb = self.testThumb or self:CreateTexture()
+    return self.testThumb
+end
+do
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, parent, template, ...)
+        local frame = create(kind, name, parent, template, ...)
+        if type(template) == "string" and template:find("ScrollFrameTemplate") and not frame.ScrollBar then
+            frame.ScrollBar = create("Slider", nil, frame)
+        end
+        return frame
+    end
+end
+-- Cooldown and art methods a module's preview calls; no-ops in this world.
+for _, name in ipairs({ "SetDrawBling", "SetDrawEdge", "SetDrawSwipe", "SetHideCountdownNumbers", "SetSwipeColor",
+    "SetSwipeTexture", "SetCooldown", "Clear", "SetReverse", "SetEdgeTexture", "SetCountdownFont", "SetDesaturated",
+    "SetUseCircularEdge", "SetTexelSnappingBias", "SetSnapToPixelGrid", "SetBlendMode", "SetRotation",
+    "SetCooldownFromDurationObject", "SetMinimumCountdownDuration", "SetCountdownAbbrevThreshold" }) do
+    if not methods[name] then methods[name] = function() end end
+end
+methods.GetCountdownFontString = methods.GetCountdownFontString or function(self)
+    self.testCountdown = self.testCountdown or self:CreateFontString()
+    return self.testCountdown
+end
+methods.SetMotionScriptsWhileDisabled = methods.SetMotionScriptsWhileDisabled or function() end
+methods.SetMaxBytes = methods.SetMaxBytes or function(self, value) self.maxBytes = value end
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+-- Keep the client world's active talent group for Forever spell search.
+env.C_SpecializationInfo.GetSpecialization = function() return 1 end
+env.C_SpecializationInfo.GetSpecializationInfo = function()
+    return flavor == "Forever" and 1482 or 71, "Fixture specialization"
+end
+env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
+env.GetCurrentKeyBoardFocus = function() return nil end
+env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
+env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
+env.C_AddOns = {
+    GetAddOnMetadata = function() end,
+    IsAddOnLoaded = function(name)
+        local loaded = name:find("^MSUF") ~= nil or name:find("^MidnightSimpleUnitFrames") ~= nil
+        return loaded, loaded
+    end,
+    DoesAddOnExist = function(name) return name:find("^MSUF_Suite") ~= nil end,
+    GetAddOnEnableState = function() return 2 end, LoadAddOn = function() return false, "MISSING" end,
+    GetNumAddOns = function() return 0 end,
+}
+local function Load(addon, namespace)
+    local file = assert(io.open(root .. "/" .. addon .. "/" .. addon .. "_Mainline.toc", "rb"))
+    local source = file:read("*a")
+    file:close()
+    for line in source:gmatch("[^\r\n]+") do
+        if line:sub(1, 1) ~= "#" then
+            local ok, message = world:LoadFile(root .. "/" .. addon .. "/" .. line:gsub("\\", "/"), addon, namespace)
+            assert(ok, tostring(message))
+        end
+    end
+end
+env.C_CVar.GetCVar = function() return "1" end
+-- The client's global string the level-up sample names health with (every part now shows its sample).
+rawset(env, "HEALTH", "Health")
+env.C_GameRules = { IsGameRuleActive = function() return false end }
+Load("MSUF_Suite", {})
+local Suite, P = env.MSUFSuite, {}
+assert(Suite.Database.Initialize(nil))
+-- The AFK screen keeps the plain list: its one row is its switch (no home would hold a setting).
+local IDS = { "xpBar", flavor == "Forever" and "flightTimer" or "skyriding", "lootToastFilter", "hudVisibility",
+    "planningTools", "characterPanel", "objectives", "announcements", "questProgress" }
+for _, id in ipairs(IDS) do Suite.Suite.Config(id).enabled = true end
+Suite.Suite.Config("afkScreen").enabled = true
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+Load("MSUF_Suite_Options", P)
+
+local failures = {}
+local function Check(ok, message)
+    if not ok then failures[#failures + 1] = message end
+    return ok
+end
+local Support = dofile(root .. "/tools/tests/suite_homes_support.lua")
+Check(not assert(P.EditorShell.Module("afkScreen"), "no editor module afkScreen").spec.homes, "afkScreen: homes for its switch only")
+for _, id in ipairs(IDS) do
+    local mod = assert(P.EditorShell.Module(id), "no editor module " .. id)
+    -- The HUD page's Register sets spec.homes from P.<Id>HomesData (HUD-SEAM.md); xpBar and characterPanel name theirs.
+    local data = id == "xpBar" and P.XPBarHomesData or P[id:sub(1, 1):upper() .. id:sub(2) .. "HomesData"]
+    Check(mod.spec.homes and mod.spec.homes() == data, id .. ": the registry does not name its homes data")
+    for _, message in ipairs(Support.Check(P, id)) do Check(false, id .. ": " .. message) end
+end
+
+-- The check itself goes red: a rule removed, an unknown setting named; green again after.
+do
+    local rules = P.XPBarHomesData.rules.whole
+    local track = rules.Track
+    rules.Track = nil
+    Support.Reset(P, "xpBar")
+    local missing = table.concat(Support.Check(P, "xpBar"), "\n")
+    rules.Track = track .. " noSuchSetting"
+    Support.Reset(P, "xpBar")
+    local unknown = table.concat(Support.Check(P, "xpBar"), "\n")
+    rules.Track = track
+    Support.Reset(P, "xpBar")
+    Check(missing:find("track", 1, true) ~= nil, "removing the Track rule left the check green")
+    Check(unknown:find("noSuchSetting", 1, true) ~= nil, "an unknown setting in the rules left the check green")
+    Check(#Support.Check(P, "xpBar") == 0, "the check did not return to green")
+    Support.Reset(P, "xpBar")
+end
+
+-- The Background row's switch is the border's numeric thickness: off writes 0, on brings the thickness back (never a
+-- boolean).
+do
+    local mod = P.EditorShell.Module("xpBar")
+    local part, scope = mod.registry.Part("outline"), mod.registry.Scopes()[1]
+    P.Set("xpBar", "borderSize", 2)
+    mod.rows.SetPresence(part, scope, false)
+    Check(P.Get("xpBar", "borderSize") == 0, "the Background switch did not turn the border off: " .. tostring(P.Get("xpBar", "borderSize")))
+    mod.rows.SetPresence(part, scope, true)
+    Check(P.Get("xpBar", "borderSize") == 2, "the Background switch did not bring the border back: " .. tostring(P.Get("xpBar", "borderSize")))
+end
+
+local function Descends(frame, ancestor)
+    while frame do
+        if frame == ancestor then return true end
+        frame = frame:GetParent()
+    end
+    return false
+end
+local function Click(button) button:GetScript("OnClick")(button) end
+
+-- One tab: list rows, homes open whole, every placed setting revealed, tiles write their values.
+local function CheckTab(id)
+    local mod = P.EditorShell.Module(id)
+    local Registry, Nav, AllSettings, Inspector, homes = mod.registry, mod.nav, mod.allSettings, mod.inspector, P.EditorHomes.Of(mod)
+    if not (P.HUDMenu and P.HUDMenu.ui) then
+        assert(M.SelectPage(mod.page), id .. ": the page did not open")
+        mw:RunTimers(1000)
+    end
+    P.HUDMenu.Choose(P.HUDMenu.ui, id)
+    mw:RunTimers(1000)
+    local ui = assert(Nav.ui or Nav.Ui(true), id .. ": no navigation")
+    local panel, inspector = ui.elementPanel, ui.inspector
+    ui.body:SetSize(1500, 700)
+    if ui.Layout then ui:Layout() end
+    inspector:ClearAllPoints()
+    inspector:SetPoint("TOPRIGHT", env.UIParent, "TOPRIGHT", 0, 0)
+    inspector:SetSize(Inspector.WIDTH, 760)
+    inspector.allHolder:SetSize(Inspector.WIDTH - 2, 636)
+    inspector.allHolder.clip:SetSize(Inspector.WIDTH - 2, 636)
+    inspector.clip:SetSize(Inspector.WIDTH - 2, 636)
+    inspector:Show()
+    Inspector.Refresh(ui, true)
+    local scope = Registry.Scopes()[1]
+    P.ElementList.BuildRest(panel)
+    P.ElementList.Layout(panel)
+    local want, got = {}, {}
+    for _, home in ipairs(homes.List()) do want[#want + 1] = home.label end
+    for _, row in ipairs(panel.order) do
+        got[#got + 1] = row.label
+        panel.model.Inspect(ui, row.def, true)
+        local shown = AllSettings.Current(ui)
+        Check(shown and shown.part.home == row.def.home, id .. ": the row " .. tostring(row.label) .. " does not open its home")
+        Check(inspector.crumbLabel == row.label, id .. ": the column of " .. tostring(row.label) .. " is titled " .. tostring(inspector.crumbLabel))
+    end
+    Check(table.concat(got, "|") == table.concat(want, "|"), id .. ": list rows " .. table.concat(got, "|"))
+    local revealed, seen = 0, {}
+    for _, home in ipairs(homes.List()) do
+        for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont and mod.rows.SuiteFont() or false)) do
+            for _, key in ipairs(group.keys) do
+                local record = Registry.Setting(key)
+                if not seen[key] and not (record and record.editor and record.editor:match("^overlay:")) then
+                    seen[key] = true
+                    Check(Nav.Reveal(key, { kind = scope, quiet = true }), id .. ": Reveal failed for " .. key)
+                    local current = AllSettings.Current(ui)
+                    local row = current and current.rowByKey[key]
+                    -- A color behind its section's ::: lands on the heading, the dots in view.
+                    for _, other in ipairs(not row and current and group.dotColors and group.dotColors.keys or {}) do
+                        local shown = other == key and current.groups[group.id]
+                        if shown then row = { frame = shown.header.colorDots } end
+                    end
+                    Check(current and current.part.home == home, ("%s %s: revealed in %s, placed in %s"):format(id, key,
+                        tostring(current and current.part.home and current.part.home.key), home.key))
+                    if Check(row and row.frame:IsVisible() and Descends(row.frame, inspector.allHolder), id .. " " .. key .. ": no visible row") then
+                        revealed = revealed + 1
+                    end
+                end
+            end
+        end
+    end
+    local clicked = 0
+    for name, tiles in pairs(homes.Data().tiles or {}) do
+        local homeKey, section = name:match("^([^/]+)/(.+)$")
+        local home
+        for _, entry in ipairs(homes.List()) do if entry.key == homeKey then home = entry end end
+        local first = home and homes.PartsOn(home, scope)[1]
+        if Check(first, id .. ": tiles " .. name .. " have no home part") then Nav.SelectPart(first.key, { kind = scope }) end
+        local current = AllSettings.Current(ui)
+        local tileRow
+        for _, row in ipairs(current and current.groups[section] and current.groups[section].shown or {}) do
+            if row.spec.editor == "homeTiles" then tileRow = row end
+        end
+        if Check(tileRow and #tileRow.widgets == #tiles, id .. ": no tiles row for " .. name) then
+            for index, tile in ipairs(tiles) do
+                Click(tileRow.widgets[index])
+                for key, value in pairs(tile.set) do
+                    Check(P.Get(id, key) == value, ("%s %s tile %s: %s is %s"):format(id, name, tile.label, key, tostring(P.Get(id, key))))
+                end
+                clicked = clicked + 1
+            end
+        end
+    end
+    -- The page's refresh after those writes, with a home's column shown (Pages/MergedRows.lua Watch): no error.
+    mw:RunTimers(1000)
+    ui.body:SetSize(1400, 700)
+    return revealed, clicked, #want
+end
+local summary = {}
+for _, id in ipairs(IDS) do
+    local revealed, clicked, rows = CheckTab(id)
+    summary[#summary + 1] = ("%s %d/%d/%d"):format(id, rows, revealed, clicked)
+end
+if #failures > 0 then
+    for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
+    print(("%d failures"):format(#failures))
+    os.exit(1)
+end
+print(("ok HUD tabs homes on the real host (%s; homes/revealed/tiles): %s"):format(flavor, table.concat(summary, ", ")))

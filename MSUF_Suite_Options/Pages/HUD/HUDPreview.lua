@@ -226,14 +226,15 @@ local function Paint(ui)
     -- A single notice is small inside the preview, particularly at Menu2's
     -- lower zoom levels. Keep its hit targets readable while fitting stacks.
     local zoom = ui.id == "questProgress" and 1.35 or 1
-    local fit = math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, (ui.canvasHeight - 4) / height)
+    local room = Preview.Tools.ChipRoom(ui.id)
+    local fit = math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, (ui.canvasHeight - 4 - room) / height)
     local scale = ui.zoom or fit
     local resized = scale ~= ui.scale
     ui.scale, ui.fit = scale, fit
     ui.canvas:SetScale(scale)
     -- The view onto a part moves the sample in the clipping host (HUDPreviewTools View; offsets in host units).
     ui.canvas:ClearAllPoints()
-    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", ui.view.x / scale, ui.view.y / scale)
+    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", ui.view.x / scale, (ui.view.y + room / 2) / scale)
     if not ui.playing then ui.canvas:SetAlpha(ui.finished and 0 or 1) end
     if art then SyncBanner(ui) end
     Preview.Tools.Sync(ui)
@@ -466,6 +467,24 @@ local function Layout(ui, width)
         if ui.onHeight then ui.onHeight(height) else ui.parent:SetHeight(height) end
     end
     if changed and ui.id then ui:Paint() end
+end
+
+------------------------------------------------------------------ stills
+-- A still sample of one HUD feature on a canvas of its own (the All HUD tab's cards and screen), drawn by the same
+-- renderers as the tab's preview, without selection, grips or playback. Returns the drawn width and height.
+function Preview.Still(canvas)
+    return { canvas = canvas, labels = {}, fills = {}, icons = {}, rectangles = {}, clock = 0 }
+end
+
+function Preview.PaintStill(ui, id, mode)
+    ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = S.Config(id), 0, 0, 0, nil
+    if id == "announcements" and not ui.bannerArt then ui.bannerArt = Art.Create(ui.canvas) end
+    local width, height = Preview.Render[id](ui, mode or modes[id])
+    for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
+    for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
+    for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
+    ui.canvas:SetSize(width, height)
+    return width, height
 end
 
 -- id: the HUD tab the sample is for.

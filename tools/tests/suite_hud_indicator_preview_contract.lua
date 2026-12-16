@@ -131,7 +131,10 @@ P.T = { PlayAlpha = function(f) f.played = true end, colors = { text = { 1, 1, 1
     controlHeights = { button = 24, buttonCompact = 22, buttonMini = 20, input = 26, inputCompact = 20, tab = 24 },
     Button = function(parent, text) local button = Widget("Button", parent) button.text = text return button end,
     Font = function(parent, _, text) local label = Widget("FontString", parent) label.text = text return label end }
-P.HM = { GetControlLabel = function(button) return button._msuf2Label end, SkipHistoryCheckpoint = function() end, AllowCombatClick = function() end }
+P.HM = { GetControlLabel = function(button) return button._msuf2Label end, SkipHistoryCheckpoint = function() end, AllowCombatClick = function() end,
+    MarkSegmentChoice = function() end }
+P.W = {}
+P.SetButtonText = function(button, text) button.text = text end
 P.M = { AddTooltip = function() end, TrackRefresh = function(_, callback) refreshers[#refreshers + 1] = callback end }
 P.ResetIcon = function(parent) return Widget("Texture", parent) end
 P.Text = function(parent, text) local label = Widget("FontString", parent) label.text = text label.caption = true return label end
@@ -249,6 +252,7 @@ local Load = function(path) assert(loadfile(root .. "/" .. path))("MSUF_Suite_Op
 P.Suite.HostBridge = { MenuArrow = function() return true end }
 P.PreviewCanvas.FitToolbarButton = function(button) button:SetWidth(math.max(36, #button:GetText() * 6 + 12)) end
 P.AnchoredContextMenu = P.ContextMenu
+P.MenuWorkspace = P.MenuWorkspace or { TrackZoomLayout = function() end }
 Load("MSUF_Suite_Options/Menu/PreviewToolbar.lua")
 Load("MSUF_Suite_Options/Menu/EditorSettingRows.lua")
 Load("MSUF_Suite_Options/Menu/PreviewFields.lua")
@@ -285,7 +289,24 @@ local xp = P.HUDIndicatorPreview.Build({}, holder, "xpBar", 520)
 Check(xp and draws > 0, "the experience bar preview did not paint")
 local buttons = {}
 for _, widget in ipairs(made) do if widget.kind == "Button" and widget.text then buttons[#buttons + 1] = widget.text end end
-Check(#buttons == 2 and xp.toolbar.sample and xp.toolbar.actions.animation, "missing sample or animation preview")
+-- Sample menu, animation, and the "Show me" switch (Leveling, Rested and its collapsed menu).
+Check(#buttons == 5 and xp.toolbar.sample and xp.toolbar.actions.animation, "missing sample or animation preview")
+do
+    local before, written = draws, #writes
+    Check(xp.toolbar:ChooseView("leveling") and xp.sample.rested == 0 and xp.base.rested == 0 and draws > before,
+        "Show me Leveling did not draw the sample without rested XP")
+    Check(xp.toolbar:ChooseView("rested") and xp.sample.rested == 25 and #writes == written,
+        "Show me Rested did not bring the rested sample back, or it saved a setting")
+    -- With Reputation tracked the bar ignores rested XP: Leveling | Rested hide, and come back with Experience.
+    configs.xpBar.track = 2
+    xp.Paint()
+    Check(not xp.toolbar.views.rested.toolbarShown and not xp.toolbar:ChooseView("leveling"),
+        "Leveling | Rested stay offered while Reputation is tracked")
+    configs.xpBar.track = 1
+    xp.Paint()
+    Check(xp.toolbar.views.rested.toolbarShown, "Leveling | Rested did not come back with Experience")
+    configs.xpBar.track = nil
+end
 do
     local support = dofile(root .. "/tools/tests/suite_test_support.lua")
     assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", P.Suite)

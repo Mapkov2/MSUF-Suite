@@ -1,0 +1,56 @@
+local _, P = ...
+-- The Announcements tab's homes (format: Menu/EditorHomes.lua). Keys only: parts of HUDRegistryData2.lua and their
+-- setting keys; the preview edits the text sizes and offsets and the banner's place (no rule).
+local ART = { { .82, .69, .44 }, { .07, .08, .09 } }
+local function Art(label, style) return { label = label, colors = ART, set = { showBoxArt = true, artStyle = style } } end
+P.AnnouncementsHomesData = {
+    homes = {
+        { key = "banner", label = "Whole banner", sub = "Place, size, background, font", switch = "banner",
+            parts = { "banner", "anchor" }, sections = { "+Size and place", "+Display", "Colors", "Background", "Font" } },
+        { key = "artwork", label = "Artwork", sub = "Lines, arrows, glow", switch = "artwork", parts = { "artwork" },
+            sections = { "+Pick an artwork", "+How it looks" }, styles = { ["Pick an artwork"] = "tiles" } },
+        { key = "frame", label = "Frame", sub = "Shape, color", switch = "frame", parts = { "frame" }, sections = { "+Frame" } },
+        -- The headline has no setting outside the preview (its size and place are edited there), so it shares the
+        -- second line's home: a home of its own would list no row.
+        { key = "subtitle", label = "Headline and second line", sub = "Sizes in the preview, color", parts = { "headline", "subtitle" },
+            sections = { "+Second line" } },
+        { key = "zones", label = "Zones", switch = "zoneType", parts = { "zoneType" }, sections = { "+Zones" } },
+        { key = "quests", label = "Quests", switch = "questType", parts = { "questType" }, sections = { "+Quests" } },
+        { key = "achievements", label = "Achievements", switch = "achievementType", parts = { "achievementType" },
+            sections = { "+Achievements" } },
+        { key = "level", label = "Level up", sub = "What you gained", switch = "levelType", parts = { "levelType" },
+            sections = { "+Level up", "+What you gained" } },
+        { key = "scenario", label = "Scenario and delve", switch = "scenarioType", parts = { "scenarioType" },
+            sections = { "+Scenario and delve" } },
+        { key = "events", label = "Other events", sub = "Instead of the game's banners", switch = "eventType",
+            parts = { "eventType" }, sections = { "+Other events" } },
+    },
+    rules = {
+        banner = {
+            ["Size and place"] = "scale",
+            ["Display"] = "duration animateBanner",
+            ["Colors"] = "colorStyle",
+            ["Background"] = "backgroundOpacity backgroundColor",
+            ["Font"] = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance",
+        },
+        anchor = { ["Size and place"] = "anchor" },
+        artwork = { ["Pick an artwork"] = "artStyle", ["How it looks"] = "bannerGleam artOpacity" },
+        frame = { ["Frame"] = "frameStyle frameThickness frameOpacity frameColorSource frameColor" },
+        subtitle = { ["Second line"] = "subtitleColor" },
+        zoneType = { ["Zones"] = "zoneColor hideNewAreaSubtitle" },
+        questType = { ["Quests"] = "questColor" },
+        achievementType = { ["Achievements"] = "achievementColor" },
+        levelType = { ["Level up"] = "levelClean levelColor",
+            ["What you gained"] = "levelHealth levelPower levelTalents levelAttributes" },
+        scenarioType = { ["Scenario and delve"] = "scenarioColor" },
+        eventType = { ["Other events"] = "noticeColor" },
+    },
+    -- artStyle 1-5 (Catalog/HUD.lua: Classic lines, Twin arrows, Gilded edges, Soft glow, Wayfarer); No artwork turns the
+    -- artwork off and keeps the style.
+    tiles = {
+        ["artwork/Pick an artwork"] = {
+            Art("Classic lines", 1), Art("Twin arrows", 2), Art("Gilded edges", 3), Art("Soft glow", 4), Art("Wayfarer", 5),
+            { label = "No artwork", colors = { ART[2] }, set = { showBoxArt = false } },
+        },
+    },
+}

@@ -145,7 +145,8 @@ function V.Render.questProgress(ui, mode)
         row:Hide()
     end
     state.previous = nil
-    I.Refresh(ui.selection)
+    -- A still (Preview.Still) has no selection bar.
+    if ui.selection then I.Refresh(ui.selection) end
     return c.width, height - c.spacing
 end
 

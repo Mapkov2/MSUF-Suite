@@ -74,7 +74,8 @@ rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 retu
 } end
 rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "colors",
-        { "frameColor", ALL, "suite_hud_announcements_frame", requires = "showFrame=true;frameColorSource=3", basics = true },
+        { "frameColor", ALL, "suite_hud_announcements_frame", requires = "showFrame=true;frameColorSource=3", basics = true,
+            hint = "frameColor" },
     },
     { "shown",
         { "showFrame", ALL, "suite_hud_announcements_frame", presence = true },
