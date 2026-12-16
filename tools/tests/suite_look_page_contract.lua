@@ -77,6 +77,38 @@ local spec = {
 }
 local parent = env.CreateFrame("Frame", nil, env.UIParent)
 parent:SetSize(900, 700)
+-- Opening on a named palette must not let the baseline hide it, even after Undo.
+do
+    assert(M.SelectPage("suite_dataTexts"))
+    F.mw:RunTimers(1000)
+    local ui = P.EditorRegistry.Module("dataTexts").nav.ui
+    ui.body:SetSize(1440, 800)
+    ui:Layout()
+    local palette = ui.dataTextLooks
+    palette.frame.clip:SetWidth(660)
+    Show(palette)
+    palette:Layout()
+    palette:Refresh()
+    local current, dark, blue, clean = unpack(palette.cards)
+    Check(clean.selected and current.note:GetText() == Tr("As it was before"), "the active Data Bars palette lost to Current look")
+    Click(dark)
+    local history, labels = P.WithHistory, {}
+    P.WithHistory = function(label, ...)
+        labels[#labels + 1] = label
+        return history(label, ...)
+    end
+    Click(blue)
+    P.WithHistory = history
+    Check(#labels == 1 and labels[1] == M.historyUndo[#M.historyUndo].label, "the footer received competing look labels")
+    Check(blue.selected and not dark.selected and not current.selected, "the second pick did not move the mark")
+    Check(M.historyUndo[#M.historyUndo].label == Tr("%s, Look: %s"):format(Tr("All data bars"), blue.name:GetText()),
+        "Last change uses a different card name")
+    Check(M.Undo(), "second palette did not undo")
+    Check(dark.selected and not blue.selected, "Undo did not mark the first palette")
+    Check(M.Undo(), "first palette did not undo")
+    Check(clean.selected and not current.selected, "Undo to the starting palette lost its mark")
+    palette.frame:Hide()
+end
 local page = Page.New(parent, spec)
 page.frame.clip:SetWidth(660)
 Show(page)

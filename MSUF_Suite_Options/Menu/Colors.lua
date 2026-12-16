@@ -1,7 +1,70 @@
 local _, P = ...
 local W, Tr, HM = P.W, P.Tr, P.HM
 
-function P.SkinColorTarget(skin, row)
+function P.AttachSectionColors(ctx, body, title, id, rules)
+    -- Match the feature grid: settings can be edited while off, subject to their own dependencies.
+    local function Enabled(rule)
+        return P.RuleEnabled(id, rule, nil, false, true)
+    end
+    local shortcut = P.AttachRuleColors(body, title, id, rules, nil, Enabled)
+    if shortcut then
+        local function Usable(explain)
+            local why
+            for _, rule in ipairs(rules) do
+                if rule.color and not rule.hidden then
+                    local on, reason = P.RuleEnabled(id, rule, nil, explain, true)
+                    if on then return true end
+                    why = why or reason
+                end
+            end
+            return false, why
+        end
+        if W.SetControlDisabledReason then
+            W.SetControlDisabledReason(shortcut, function() return select(2, Usable(true)) end)
+        end
+        local function Refresh() W.SetControlEnabled(shortcut, (Usable())) end
+        P.M.TrackRefresh(ctx, Refresh)
+        Refresh()
+    end
+    return shortcut
+end
+
+-- Cancel reverses the picker write, including the style it selected and the edit marks ResetKeys clears.
+function P.BindColorState(target, id, key, enableKey, current)
+    target.captureState = function()
+        if P.Combat() or not current() then return end
+        local spec, records = P.catalog[id], P.Suite.DB.suite.moduleLooks
+        local values = { [key] = P.Get(id, key) }
+        local lookKey = spec.look and P.LookKeyOf(spec.look, key)
+        if lookKey then values[lookKey] = P.Get(id, lookKey) end
+        if spec.rules.classStyle then values.classStyle = P.Get(id, "classStyle") end
+        -- P.Set also selects the custom background when editing an active minimap text box.
+        local modeKey = enableKey or id == "minimap" and key:match("^(info%a+Box)Color$")
+        if modeKey then values[modeKey] = P.Get(id, modeKey) end
+        local state = P.S.ModuleState(id, false)
+        local edited, marks = state and state.edited, {}
+        if edited then
+            for name in pairs(values) do marks[name] = edited[name] end
+        end
+        return { values = values, marks = marks, hadEdits = edited ~= nil,
+            hadRecords = records ~= nil, record = records and records[id] }
+    end
+    target.restoreState = function(saved)
+        if P.Combat() or not current() or not P.S.ResetKeys(id, saved.values) then return end
+        local db, state = P.Suite.DB.suite, P.S.ModuleState(id, false)
+        if db.moduleLooks then
+            db.moduleLooks[id] = saved.record
+            if not saved.hadRecords and not next(db.moduleLooks) then db.moduleLooks = nil end
+        end
+        if state and state.edited then
+            for name, mark in pairs(saved.marks) do state.edited[name] = mark end
+            if not saved.hadEdits and not next(state.edited) then state.edited = nil end
+        end
+        P.Refresh()
+    end
+end
+
+function P.SkinColorTarget(skin, row, colorKey)
     local getEpoch = skin.Database and skin.Database.GetHistoryEpoch or P.ColorHistoryEpoch
     local profile, epoch = skin.DB, getEpoch()
     local r, g, b, a = row.get()
@@ -12,13 +75,32 @@ function P.SkinColorTarget(skin, row)
         if Current() then return row.get() end
         return r, g, b, a
     end
-    return { label = row.label, get = Get,
+    local target = { label = row.label, get = Get,
         set = function(...)
             if Current() then return row.set(...) end
             return false
         end,
         settingKey = row.settingKey, hasOpacity = true,
         getOpacity = function() return select(4, Get()) end }
+    if colorKey then
+        local path = "color." .. colorKey
+        target.captureState = function()
+            local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
+            return { color = { Get() }, preset = theme.preset, look = theme.look, micro = micro and micro.preset,
+                hadEdits = profile.menuEdits ~= nil, edited = profile.menuEdits and profile.menuEdits[path] }
+        end
+        target.restoreState = function(saved)
+            if not Current() then return end
+            local c = saved.color
+            if not skin.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4], saved.preset, saved.look, saved.micro) then return end
+            if profile.menuEdits then
+                profile.menuEdits[path] = saved.edited
+                if not saved.hadEdits and not next(profile.menuEdits) then profile.menuEdits = nil end
+            end
+            P.Refresh()
+        end
+    end
+    return target
 end
 
 function P.AttachSkinColors(body, title, rows, getEngine)
@@ -137,7 +219,7 @@ local function EditIn(id)
             for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont())) do
                 local key = group.dotColors and group.dotColors.keys[1]
                 for _, spec in ipairs(key and {} or group.plan) do
-                    if (spec.editor == "homeColor" or spec.editor == "homeSwatches") and spec.keys[1] then key = key or spec.keys[1] end
+                    if spec.editor == "homeColor" and spec.keys[1] then key = key or spec.keys[1] end
                 end
                 if key then return mod.nav.Reveal(key, { kind = scope }) end
             end

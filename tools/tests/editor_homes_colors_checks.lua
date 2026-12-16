@@ -1,7 +1,6 @@
 -- The colors of a homes page (Menu/EditorHomes.lua, EditorHomesList.lua), run by suite_editor_shell_contract.lua on
 -- every Suite homes page, client and host:
---   (a) no color is a row of its own on any scope, font variant or picked tile (the mob color grid, a homeSwatches
---       row, and a data.palette page's colors are the content and stay rows);
+--   (a) no color is a row of its own on any scope, font variant or picked tile (only palette pages keep color rows);
 --   (b) a section with colors shows MSUF's ::: at the right end of its heading, left of its switch or value;
 --   (c) its click opens one picker that lists every color of the section a showWhen keeps;
 --   (d) a jump to one of them (search, link) opens the section and pulses its :::;
@@ -35,7 +34,8 @@ for _, scope in ipairs(Registry.Scopes()) do
                 for _, group in ipairs(homes.Sections(home.panel, scope, variant, focus or nil)) do
                     for _, spec in ipairs(group.plan) do
                         local where = ("%s %s %s/%s: %s"):format(ID, scope, home.key, group.id, tostring(spec.keys[1]))
-                        Check(palette or spec.editor ~= "homeColor", where .. " is a color row")
+                        Check(palette or spec.editor ~= "homeColor" and spec.editor ~= "homeSwatches",
+                            where .. " is a color row")
                         for _, key in ipairs(spec.editor == "homeTiles" and spec.keys or {}) do
                             Check(not IsColor(key), where .. ": a tile writes the color " .. key)
                         end
@@ -236,6 +236,62 @@ Walk(ui.body, function(frame)
     local text = not frame.count and frame:IsVisible() and frame:GetObjectType() == "Button" and frame.GetText and frame:GetText()
     Check(not (type(text) == "string" and text:lower():find("colou?rs?$")), ID .. ": the button " .. tostring(text) .. " is a color action")
 end)
+
+local function ColorGroup(key)
+    assert(Nav.Reveal(key, { quiet = true }), key)
+    local _, group = mod.allSettings.Reveal(ui, key, { quiet = true })
+    return group
+end
+
+local cancelCases = {
+    skyriding = { "panelColor", "look", 1, 4 },
+    buffReminders = { "borderColor", "classStyle", true, false },
+    minimap = { "infoClockBoxColor", "infoClockBox", 2, 3 },
+}
+if cancelCases[ID] then
+    local key, mode, original, custom = unpack(cancelCases[ID])
+    local state, db = P.S.ModuleState(ID), P.Suite.DB.suite
+    if ID == "minimap" then assert(P.Set(ID, "infoClock", true)) end
+    assert(P.Set(ID, mode, original))
+    local marked = ID == "skyriding" and mode or key
+    state.edited = { [marked] = true }
+    db.moduleLooks = db.moduleLooks or {}
+    db.moduleLooks[ID] = "cleanModern"
+    local before = P.Get(ID, key)
+    picked = nil
+    local group = ColorGroup(key)
+    Press(group.header.colorDots)
+    local target = assert(Covers(group, Nav.Current(), ID)[key])
+    local saved, rgb = target.captureState and target.captureState(), { target.get() }
+    target.set(.14, .25, .36)
+    assert(P.Get(ID, key) ~= before and P.Get(ID, mode) == custom)
+    if saved then target.restoreState(saved) else target.set(unpack(rgb)) end
+    Check(P.Get(ID, key) == before and P.Get(ID, mode) == original and db.moduleLooks[ID] == "cleanModern"
+        and P.Edited(ID, mode) == (marked == mode) and P.Edited(ID, key) == (marked == key),
+        ID .. ": Cancel lost the original color, style or edit marks")
+elseif ID == "xpBar" then
+    local dots = ColorGroup("customText").header.colorDots
+    local function CanPick(look, separate)
+        assert(P.SetMany(ID, { look = look, separateTextColor = separate }))
+        mod.allSettings.Refresh(ui)
+        picked = nil
+        Press(dots)
+        return picked and picked[1].isEnabled() or false
+    end
+    Check(not CanPick(1, true) and not CanPick(4, false) and CanPick(4, true),
+        "XP text color needs both Custom and separate text color")
+elseif ID == "damageMeter" then
+    assert(P.SetMany(ID, { headerColor = "123456", titleColor = mod.rows.Rule("titleColor").default, headerAlpha = 55,
+        barTexture = "Solid", look = 4 }))
+    local reset = ColorGroup("headerColor").header.colorReset
+    local shown = reset and reset:IsVisible()
+    if shown then Press(reset) end
+    mod.allSettings.Refresh(ui)
+    Check(shown and not reset:IsShown() and P.Get(ID, "headerColor") == mod.rows.LookValue("headerColor")
+        and not P.Edited(ID, "headerColor") and P.Edited(ID, "titleColor") and P.Get(ID, "headerAlpha") == 55
+        and P.Get(ID, "barTexture") == "Solid", "the reset beside the dots must reset only changed colors")
+end
+
 W.OpenContextColors, T.PlayNeonFlash = open, flash
 Check(checked > 0 or sections == 0 or palette, ID .. ": no section with colors was opened")
 print(("ok homes colors %s: %d sections with colors, %d opened, %d colors reached, greyed %s, undo %s"):format(ID, sections,

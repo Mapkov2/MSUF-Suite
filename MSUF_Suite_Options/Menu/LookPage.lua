@@ -45,10 +45,10 @@ local function Value(id, key)
     return P.Get(id, key)
 end
 
-local function Matches(id, values)
+local function Matches(id, values, extra)
     if not values then return false end
     for key, value in pairs(values) do
-        if Value(id, key) ~= value then return false end
+        if key ~= extra and Value(id, key) ~= value then return false end
     end
     return true
 end
@@ -77,17 +77,19 @@ local function CardValues(page, key)
 end
 Page.CardValues = CardValues
 
--- The marked card: the one picked last while its values hold, else Current look while the values from the first
--- show hold (always before the page first showed), else the first card whose values hold (an Undo back to an
--- earlier pick), else none (own edits).
+-- An explicit pick wins ties after a change. On open and after Undo a named
+-- look takes priority over the snapshot, which also matches every setting on first show.
 function Page.Selected(page)
     local id, memory = page.spec.id, Memory(page.spec.id)
-    local picked = memory.picked
-    if picked and Matches(id, CardValues(page, picked)) then return picked end
-    if not memory.values or Matches(id, memory.values) then return CURRENT end
+    -- An extra may have a preset starting value without deciding which card is marked.
+    local picked, extra = memory.picked, page.spec.extraKey
+    if picked and Matches(id, CardValues(page, picked), extra) then return picked end
     for _, card in ipairs(page.spec.looks or {}) do
-        if card.key ~= picked and Matches(id, CardValues(page, card.key)) then return card.key end
+        if card.key ~= picked and Matches(id, CardValues(page, card.key), extra) then return card.key end
     end
+    local inherited = page.spec.inheritedLook and page.spec.inheritedLook()
+    if inherited then return inherited end
+    if not memory.values or Matches(id, memory.values, extra) then return CURRENT end
 end
 
 -- Current look: what the look keys held when the look page first showed for the profile (kept across tab changes,
@@ -115,8 +117,7 @@ end
 local function Write(id, label, values, cardKey)
     if Matches(id, values) then return true end
     if custom[id] then return custom[id].write(label, values, cardKey) == true end
-    return P.WithHistory(label, "suite:" .. id .. ".look", function() return (P.SetMany(id, values)) end,
-        "provider:MSUF_Suite") == true
+    return P.SetMany(id, values, label) == true
 end
 
 -- Applies a look card: one undo step "<scope>, Look: <card>".
@@ -127,9 +128,11 @@ function Page.Apply(page, key)
     local values = CardValues(page, key)
     if not values then return false end
     Snapshot(page)
+    if key == CURRENT and spec.keepMatchingLook and Matches(spec.id, values) then return true end
     local before = memory.values
     local card = page.byKey[key]
-    local ok = Write(spec.id, Tr("%s, Look: %s"):format(Tr(spec.scope), Tr(card and card.name or key)), values, key)
+    local label = Tr("%s, Look: %s"):format(Tr(spec.scope), Tr(card and card.name or key))
+    local ok = Write(spec.id, P.TranslatedStepLabel(label), values, key)
     if not ok then return false end
     memory.values, memory.picked = before, key
     page:Refresh(true)
@@ -180,6 +183,13 @@ local function Label(parent, template, color)
     return text
 end
 
+function Page.Stone(frame)
+    local stone = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    stone:SetAllPoints(frame)
+    stone:SetTexture("Interface\\AddOns\\MidnightSimpleUnitFrames_Options\\Media\\PreviewBackgrounds\\dark_stone.blp")
+    stone:SetVertexColor(.65, .65, .65)
+end
+
 -- A card: its picture (painted by the page), the name and the grey note or "Selected".
 local function Card(page, parent, card)
     local frame = Surface(parent)
@@ -188,7 +198,9 @@ local function Card(page, parent, card)
     frame.picture:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
     frame.picture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, NAME_ROW)
     frame.picture:SetClipsChildren(true)
+    if page.spec.stone then Page.Stone(frame.picture) end
     frame.name = Label(frame, "GameFontNormalLarge", T.colors.title)
+    if page.spec.boldCards then frame.name:SetFontObject("GameFontNormalLarge") end
     frame.name:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 11)
     frame.note = Label(frame, "GameFontHighlightSmall", T.colors.muted)
     frame.note:SetJustifyH("RIGHT")
@@ -255,7 +267,7 @@ local function Chip(page, parent, item)
     local frame = Surface(parent)
     frame.item = item
     frame.box = frame:CreateTexture(nil, "ARTWORK")
-    frame.box:SetSize(14, 14)
+    if page.spec.boldCards then frame.box:SetSize(16, 16) else frame.box:SetSize(14, 14) end
     frame.box:SetPoint("LEFT", frame, "LEFT", 10, 0)
     frame.tick = frame:CreateTexture(nil, "OVERLAY")
     frame.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
@@ -367,14 +379,18 @@ local function Cards(page)
     return list
 end
 
-local function Build(page)
+local function BuildHeading(page)
     local content, spec = page.holder.content, page.spec
-    page.title = T.Font(content, "GameFontNormalHuge", "", T.colors.title)
+    page.title = T.Font(content, "GameFontNormalHuge", "", T.colors.title, T.EditorRole("editorTitle"))
     page.title:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -14)
     P.SetTranslatedText(page.title, Tr(spec.title))
     page.caption = Label(content, "GameFontHighlight", T.colors.muted)
     page.caption:SetPoint("TOPLEFT", page.title, "BOTTOMLEFT", 0, -6)
     P.SetTranslatedText(page.caption, Tr(spec.caption or ""))
+end
+
+local function Build(page)
+    local content, spec = page.holder.content, page.spec
     page.cards = {}
     for _, card in ipairs(Cards(page)) do
         page.byKey[card.key] = card
@@ -392,20 +408,22 @@ local function Build(page)
         end
         page.rows[#page.rows + 1] = built
     end
-    if spec.wide then page.wide = WideButton(page, content, spec.wide) end
+    if spec.wide then page.wide = WideButton(page, spec.wide.fixed and page.frame or content, spec.wide) end
     page.built = true
 end
 
 ------------------------------------------------------------------ layout
-local function Grid(frames, content, top, width, columns, height)
+local function Grid(frames, content, top, width, columns, height, first, last)
     local cellWidth = math.floor((width - (columns - 1) * GAP) / columns)
-    for index, frame in ipairs(frames) do
-        local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
+    first, last = first or 1, last or #frames
+    for index = first, last do
+        local frame = frames[index]
+        local column, line = (index - first) % columns, math.floor((index - first) / columns)
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + column * (cellWidth + GAP), -(top + line * (height + GAP)))
         frame:SetSize(cellWidth, height)
     end
-    local lines = math.ceil(#frames / columns)
+    local lines = math.ceil((last - first + 1) / columns)
     return top + lines * height + math.max(0, lines - 1) * GAP, cellWidth
 end
 
@@ -413,18 +431,19 @@ local function Fit(width, minimum, most)
     return math.max(1, math.min(most, math.floor((width + GAP) / (minimum + GAP))))
 end
 
-local function FlowChips(frames, content, top, width)
+local function FlowChips(frames, content, top, width, compact, height)
+    height = height or CHIP_H
     local x, y = 0, top
     for _, frame in ipairs(frames) do
-        local w = math.ceil((frame.text.GetUnboundedStringWidth or frame.text.GetStringWidth)(frame.text) or 0) + 46
+        local w = math.ceil((frame.text.GetUnboundedStringWidth or frame.text.GetStringWidth)(frame.text) or 0) + (compact and 36 or 46)
         w = math.min(width, w)
-        if x > 0 and x + w > width then x, y = 0, y + CHIP_H + 8 end
+        if x > 0 and x + w > width then x, y = 0, y + height + 8 end
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + x, -y)
-        frame:SetSize(w, CHIP_H)
-        x = x + w + 8
+        frame:SetSize(w, height)
+        x = x + w + (compact and 4 or 8)
     end
-    return #frames > 0 and y + CHIP_H or top
+    return #frames > 0 and y + height or top
 end
 
 local function LayoutRows(page, top, width)
@@ -438,7 +457,7 @@ local function LayoutRows(page, top, width)
                 top = top + 14 + ROW_TITLE
             end
             if row.kind == "chips" then
-                top = FlowChips(built.items, page.holder.content, top, width)
+                top = FlowChips(built.items, page.holder.content, top, width, row.compact, spec.boldCards and 34 or CHIP_H)
             elseif row.kind == "switches" then
                 top = Grid(built.items, page.holder.content, top, width, Fit(width, row.minWidth or MIN_CARD, row.columns or 3),
                     row.height or (spec.pictureHeight or 118) + NAME_ROW + 6)
@@ -458,16 +477,27 @@ function Page.Layout(page)
     local spec = page.spec
     local columns = Fit(width, spec.minCardWidth or MIN_CARD, spec.columns or 2)
     local cardHeight = spec.cardHeight or (spec.pictureHeight or 118) + NAME_ROW + 6
-    local top, cellWidth = Grid(page.cards, page.holder.content, TITLE_ROOM, width, columns, cardHeight)
+    local count = math.min(spec.primaryCards or #page.cards, #page.cards)
+    local top, cellWidth = Grid(page.cards, page.holder.content, TITLE_ROOM, width, columns, cardHeight, 1, count)
     -- Cards and tiles change size with the width: their pictures repaint once for the new size.
     local resized = page.laidWidth ~= nil and page.laidWidth ~= width
     page.cardWidth, page.cardHeight, page.laidWidth = cellWidth, cardHeight, width
     top = LayoutRows(page, top, width)
     if page.wide then
         page.wide:ClearAllPoints()
-        page.wide:SetPoint("TOPLEFT", page.holder.content, "TOPLEFT", PAD, -(top + 24))
         page.wide:SetSize(width, WIDE_H)
-        top = top + 24 + WIDE_H
+        if spec.wide.fixed then
+            page.wide:SetPoint("BOTTOMLEFT", page.frame, "BOTTOMLEFT", PAD, PAD)
+        else
+            page.wide:SetPoint("TOPLEFT", page.holder.content, "TOPLEFT", PAD, -(top + 24))
+            top = top + 24 + WIDE_H
+        end
+    end
+    if count < #page.cards then
+        local extra = Grid(page.cards, page.holder.content, top + GAP, width, columns, cardHeight, count + 1)
+        if spec.moreCards then
+            for i = count + 1, #page.cards do page.cards[i]:Hide() end
+        else top = extra end
     end
     page.holder.contentHeight = top + PAD
     P.BasicsPanel.Scroll(page.holder, page.holder.offset or 0)
@@ -528,14 +558,21 @@ end
 local BATCH = 6
 local function PaintFrom(page, first, token)
     if page.paintToken ~= token then return end
-    if not page.frame:IsVisible() then
+    if P.Combat() or not page.frame:IsVisible() then
         page.paintPending = true
         return
     end
     local list = Pictures(page)
-    local last = math.min(#list, first + BATCH - 1)
+    -- A nameplate card builds two entire plate scenes. Spread their first construction across frames.
+    local limit = not page.picturesBuilt and page.spec.firstPaintBatch or BATCH
+    local last = math.min(#list, first + limit - 1)
     for index = first, last do PaintPicture(page, list[index][1], list[index][2]) end
-    if last < #list then C_Timer.After(0, function() PaintFrom(page, last + 1, token) end) end
+    if page.paintToken ~= token then return end
+    if last < #list then
+        C_Timer.After(0, function() PaintFrom(page, last + 1, token) end)
+    else
+        page.picturesBuilt = true
+    end
 end
 
 local function PaintPictures(page)
@@ -544,12 +581,12 @@ local function PaintPictures(page)
 end
 
 local function PaintMarks(page)
-    local id, memory, selected = page.spec.id, Memory(page.spec.id), Page.Selected(page)
+    local id, selected = page.spec.id, Page.Selected(page)
     for _, frame in ipairs(page.cards) do
         local card = frame.card
         local mine = card.key == selected
         SetSelected(frame, mine)
-        local note = mine and "Selected" or card.key == CURRENT and memory.picked and "As it was before" or card.note or ""
+        local note = mine and "Selected" or card.key == CURRENT and (page.spec.before or "As it was before") or card.note or ""
         P.SetTranslatedText(frame.note, Tr(note))
         local color = mine and T.colors.accent or T.colors.muted
         frame.note:SetTextColor(color[1], color[2], color[3], 1)
@@ -564,6 +601,10 @@ local function PaintMarks(page)
             if frame.switch then PaintSwitch(frame, on) else SetSelected(frame, on) end
             if frame.box then
                 -- Muted while it cannot be used (item.blocked: the reason, shown as its tooltip).
+                if page.spec.boldCards then
+                    local ink = on and T.colors.text or T.colors.muted
+                    frame.text:SetTextColor(ink[1], ink[2], ink[3], 1)
+                end
                 frame.reason = frame.item.blocked and frame.item.blocked() or nil
                 frame:SetAlpha(frame.reason and 0.45 or 1)
                 local box = on and T.colors.accent or T.colors.borderSoft
@@ -579,8 +620,27 @@ end
 
 -- Marks always; the pictures when the saved settings changed since they were painted (or force). A hidden or
 -- not yet laid out page paints when it shows.
+-- Keep preset decoding out of the click handler. A hidden page resumes on its next visible refresh.
+local function Prepare(page)
+    if page.preparing or not page.frame:IsVisible() or P.Combat() then return end
+    page.preparing = true
+    C_Timer.After(0, function()
+        if not page.frame:IsVisible() or P.Combat() then
+            page.preparing = nil
+            return
+        end
+        local ready = page.spec.prepare()
+        page.preparing = nil
+        if not ready then return Prepare(page) end
+        Build(page)
+        page:Layout()
+        page:Refresh()
+    end)
+end
+
 function Page.Refresh(page, force)
-    if not page.built or not page.frame:IsVisible() or not page.cardWidth then
+    if not page.built and page.title and page.spec.prepare then return Prepare(page) end
+    if not page.built or not page.frame:IsVisible() or not page.cardWidth or P.Combat() then
         page.paintPending = true
         return
     end
@@ -602,14 +662,18 @@ function Page.New(parent, spec)
     page.holder = frame
     P.BasicsPanel.AttachScroll(frame)
     frame.clip:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)
-    frame.clip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+    frame.clip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, spec.wide and spec.wide.fixed and WIDE_H + PAD or 2)
     frame.clip:SetScript("OnMouseWheel", function(_, delta)
         P.BasicsPanel.Scroll(frame, (frame.offset or 0) - delta * WHEEL)
         P.BasicsPanel.Thumb(frame, frame.clip, frame.contentHeight or 0, frame.offset or 0)
     end)
     frame.clip:HookScript("OnSizeChanged", function() page:Layout() end)
     frame:SetScript("OnShow", function()
-        if not page.built then Build(page) end
+        if not page.title then BuildHeading(page) end
+        if not page.built then
+            if page.spec.prepare then return Prepare(page) end
+            Build(page)
+        end
         page:Layout()
         page:Refresh()
     end)
@@ -638,7 +702,7 @@ local function FollowShell(page, columns)
     if not page.active or not columns then return end
     ui.elementPanel:Hide()
     ui.inspector:Hide()
-    local _, _, previewX = page:Place(columns)
+    local _, _, previewX = page:Place(columns, 0, columns.stacked and columns.visible + columns.gap or 0)
     local column = ui.previewColumn
     if column and not columns.stacked then
         column:ClearAllPoints()
