@@ -11,7 +11,7 @@ local _, P = ...
 -- edge grips beside it, only on a horizontal bar). The ranges fall back to
 -- these numbers when the setting's row has none; tag picks the value tag
 -- (ratio and percent: a scale, font: a text size, else "Size"). A handle without moves or resizes only selects its part.
--- A click on a handle whose part the tab lacks opens the tab's whole row instead (SkinningEditor ClickTarget).
+-- A click selects the owning part, switching to its tab when needed.
 -- A part's stage (registry row) is what the preview draws: window (the sample window), micro, toast or meter alone.
 -- samples are preview.Samples; motion lists what animates and its runtime.
 local WA = "skin:icons.windowActions."
@@ -57,7 +57,7 @@ P.SkinningPreviewMeta = {
         -- The Blizzard damage meter sample (SkinningPreviewSamples.lua BuildMeter).
         questList = { part = "worldMap" },
         spells = { part = "spellLearning" },
-        addonLook = { part = "addons" }, -- The selected addon's window (SkinningEditor.ClickTarget).
+        addonLook = { part = "addons" }, -- The selected addon's window (SkinningEditor).
         meterWindow = { part = "damageMeter" },
         meterRows = { part = "damageMeter" },
         meterDetails = { part = "damageMeter" },

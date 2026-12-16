@@ -24,7 +24,7 @@ local _, P = ...
 
 -- Scopes: the page's top tabs (SkinningRegistryData.lua).
 local SCOPES = { "style", "windows", "addons" }
-local SCOPE_LABELS = { style = "Style", windows = "Blizzard windows", addons = "Addon skins" }
+local SCOPE_LABELS = { style = "Style", windows = "Blizzard windows", addons = "Addons" }
 local function ScopeLabel(scope) return P.Tr(SCOPE_LABELS[scope] or scope) end
 
 -- Old section ids (suite_skin_<id>, tabs, the QoL toast section, MSUF Colors, the groups that were "shown" before
@@ -68,7 +68,7 @@ local function LegacyTable()
 end
 -- The tab an old section id opened on (EditorNav SectionKind): ids of the old accordion page that now sit on the
 -- Blizzard windows or the Addon skins tab; every other id opens on Style.
-local LEGACY_SCOPES = { micro = "windows", micro_load_conditions = "windows", micro_details = "windows", hud = "windows",
+local LEGACY_SCOPES = { micro = "style", micro_load_conditions = "style", micro_details = "style", hud = "windows",
     window_controls = "windows", windows = "windows", quests = "windows", coverage = "windows", notifications = "windows",
     suite_qualityOfLife_bnetToast_bnet_toast = "windows", ["suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"] = "windows",
     addon_skins = "addons", addons = "addons" }
@@ -117,12 +117,12 @@ local function ActionTable() return {
     { "skin", "maintenance.refresh", "Refresh Blizzard skins", "style" },
     { "skin", "look.default", "Reset style", "style" },
     { "skin", "colors", "All colors", "style" },
-    { "microBar", "micro.preset.modern", "Midnight Blue", "windows", "suite_skin_micro" },
-    { "microBar", "micro.preset.midnightDark", "Midnight Dark", "windows", "suite_skin_micro" },
-    { "microBar", "micro.preset.forever", "MSUF Forever", "windows", "suite_skin_micro" },
-    { "microBar", "micro.preset.blizzard", "Blizzard original", "windows", "suite_skin_micro" },
-    { "microBar", "micro.dataTexts", "Open the micro menu button preset", "windows", "suite_skin_micro" },
-    { "microBar", "micro.reset", "Reset Micro Bar", "windows", "suite_skin_micro" },
+    { "microBar", "micro.preset.modern", "Midnight Blue", "style", "suite_skin_micro" },
+    { "microBar", "micro.preset.midnightDark", "Midnight Dark", "style", "suite_skin_micro" },
+    { "microBar", "micro.preset.forever", "MSUF Forever", "style", "suite_skin_micro" },
+    { "microBar", "micro.preset.blizzard", "Blizzard original", "style", "suite_skin_micro" },
+    { "microBar", "micro.dataTexts", "Open the micro menu button preset", "style", "suite_skin_micro" },
+    { "microBar", "micro.reset", "Reset Micro Bar", "style", "suite_skin_micro" },
     { "titleButtons", "icons.windowActions.reset", "Reset window buttons", "style" },
     { "skin", "characterPanel.open", "Character Panel", "windows" },
     { "skin", "windowControls.layout", "Reset Blizzard window positions and sizes", "windows" },
@@ -395,6 +395,8 @@ P.SkinningEditor.Register({
     prefix = "suite_skin_",
     global = "skin",
     scopes = SCOPES,
+    scopeTabs = false,
+    homes = function() return P.SkinningHomesData end,
     scopeLabels = ScopeLabel,
     sectionScope = SectionScope,
     retired = RetiredParts(),

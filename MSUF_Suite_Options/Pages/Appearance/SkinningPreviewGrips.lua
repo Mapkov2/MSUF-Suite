@@ -118,19 +118,15 @@ local function Target(preview)
 end
 
 ------------------------------------------------------------------ glyph offset
-local function OffsetRows()
-    local moves = Meta("actionClose").moves
-    return Store.Row(moves.x), Store.Row(moves.y), moves
-end
-
 local function ReadOffset()
-    local rowX, rowY = OffsetRows()
+    local moves = Meta("actionClose").moves
+    local rowX, rowY = Store.Row(moves.x), Store.Row(moves.y)
     return tonumber(rowX and rowX.get()) or 0, tonumber(rowY and rowY.get()) or 0
 end
 
 -- An offset clamped to its range and to the room the glyph has in its cell.
 local function ClampOffset(record, x, y)
-    local _, _, moves = OffsetRows()
+    local moves = Meta("actionClose").moves
     local cell, glyph = record.cell, record.glyph
     local roomX = math.max(0, (cell:GetWidth() - glyph:GetWidth() * 1.04) / 2)
     local roomY = math.max(0, (cell:GetHeight() - glyph:GetHeight() * 1.04) / 2)
@@ -147,7 +143,7 @@ end
 
 local function WriteOffset(preview, region, x, y)
     local record = RecordOf(preview, region)
-    local _, _, moves = OffsetRows()
+    local moves = Meta("actionClose").moves
     if not (record and Writable(moves.x)) then return false end
     x, y = ClampOffset(record, x, y)
     local oldX, oldY = ReadOffset()
@@ -207,7 +203,7 @@ local function GlyphKit(ui, preview)
             end
         end,
     })
-    local _, _, moves = OffsetRows()
+    local moves = Meta("actionClose").moves
     for _, record in ipairs(preview.captions) do
         kit:Add(record.id, record.glyph, ReadOffset, function(x, y) return WriteOffset(preview, record.glyph, x, y) end,
             { follow = Follow(preview), can = function() return Writable(moves.x) end })

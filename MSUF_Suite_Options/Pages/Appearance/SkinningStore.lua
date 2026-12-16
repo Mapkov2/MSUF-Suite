@@ -74,6 +74,11 @@ end
 -- Whether a switch setting is on (a choice switch: not its off value).
 function Store.On(key, record)
     if key == "skin:enabled" then return P.SkinningEnabled() end
+    -- The initial Style list only needs these two switches. Defer the full row catalog until a detail opens.
+    if key == "skin:skins.microMenu" then
+        local skin = Store.Loaded()
+        return skin and skin.DB.skins.microMenu == true or false
+    end
     local value = Store.Value(key)
     if value == nil then return false end
     return value ~= OffValue(record)

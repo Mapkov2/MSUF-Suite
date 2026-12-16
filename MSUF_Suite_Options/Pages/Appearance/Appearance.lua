@@ -224,10 +224,16 @@ local function BuildFrameBasics(ctx, _, skin)
 end
 
 local function BuildLook(ctx, b, skin)
-    local looks = {}
+    local looks, present, older = {}, { custom = true }, {}
     for _, key in ipairs(skin.LookOrder) do
+        present[key] = true
         looks[#looks + 1] = { value = key, text = Tr(skin.LookPresets[key].label) }
     end
+    for key, preset in pairs(skin.LookPresets) do
+        if not present[key] then older[#older + 1] = { value = key, text = Tr(preset.label) } end
+    end
+    table.sort(older, function(left, right) return left.text < right.text end)
+    for _, entry in ipairs(older) do looks[#looks + 1] = entry end
     looks[#looks + 1] = { value = "custom", text = Tr("Custom"), disabled = true }
     -- The palette reads "Same as style" while it is the look's own; a palette picked by hand turns the look
     -- custom, and a Style preset brings the same palette back (so that choice is shown, not picked).
@@ -249,7 +255,7 @@ local function BuildLook(ctx, b, skin)
             Row("dropdown", "Style", "theme.look", "basic",
                 function() return skin.DB.theme.look end,
                 function(value)
-                    Change(skin, "Style", "look", function() return skin.Theme.ApplyLook(value) end)
+                    Change(skin, "Style", "look", function() return P.SkinningLooks.Apply(skin, value) end)
                 end, looks),
             Row("dropdown", "Color palette", "theme.preset", "basic",
                 function()

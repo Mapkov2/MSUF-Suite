@@ -1,0 +1,326 @@
+local P, mod, skin, M, mw, flavor = ...
+local registry, ui = mod.registry, mod.nav.ui
+local data = assert(mod.spec.homes, "Skinning has no homes")()
+local function Inventory()
+    local homes, rules = {}, {}
+    for _, home in ipairs(data.homes) do
+        local sections = {}
+        for _, name in ipairs(home.sections) do sections[name:gsub("^%+", "")] = true end
+        for _, part in ipairs(home.parts) do
+            assert(not homes[part] and registry.Part(part), "unknown or duplicate part " .. part)
+            homes[part] = home
+            for section, keys in pairs(data.rules[part]) do
+                assert(sections[section], "unknown section " .. section)
+                for key in keys:gmatch("%S+") do
+                    assert(registry.PartOf(key) == registry.Part(part) and not rules[key], "wrong or duplicate setting " .. key)
+                    rules[key] = section
+                end
+            end
+        end
+    end
+    for part in pairs(data.rules) do assert(homes[part], "unknown part " .. part) end
+    for _, scope in ipairs(registry.Scopes()) do
+        local seen, count = {}, 0
+        for _, part in ipairs(registry.PartsFor(scope)) do
+            local home = assert(homes[part.key], "no home for " .. part.key)
+            for _, group in ipairs(registry.GroupsFor(part, scope)) do
+                for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+                    local record = registry.Setting(key)
+                    assert(not seen[key], "duplicate " .. scope .. " " .. key)
+                    seen[key] = true
+                    if record.presence then
+                        assert(home.switch == part.key and not rules[key], "missing or duplicated switch " .. key)
+                    elseif registry.PreviewEdited(record) or record.keep then
+                        assert(not rules[key], "duplicate preview or stored field " .. key)
+                    else
+                        assert(rules[key], "missing section for " .. key)
+                    end
+                    count = count + 1
+                end
+            end
+        end
+        print("Skinning inventory", flavor, scope, count)
+    end
+end
+Inventory()
+assert(ui.skinLooks and ui.skinLooks.active, "Looks did not open first")
+assert(not ui.skinPreview.micro and not ui.skinPreview.meter and not ui.skinPreview.toast, "opened unused preview stages")
+local page = ui.skinLooks
+ui.body:SetSize(1340, 680)
+ui:Layout()
+if not page.built then page.frame:GetScript("OnShow")(page.frame) end
+page.frame.clip:SetWidth(670)
+page:Layout()
+page:Refresh(true)
+assert(page.cards[1].selected and page.cards[1].picture.window, "Current look did not paint")
+local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
+local function Orders()
+    if not ui.expandedLayout then return end
+    print("Checking all six column orders and stacked layout", page.active and "Looks" or "Style")
+    local view = M.GetPersistentMenuStateTable("editorView")
+    local saved, before, dropdown = view.order, view.beforePreview, M.Widgets.OpenDropdown
+    local orders = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    for _, width in ipairs({ 1340, 612 }) do
+        ui.body:SetSize(width, 870)
+        ui:Layout()
+        for i, order in ipairs(orders) do
+            local choices, choose
+            M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
+            Click(assert(ui.layoutButton, "Layout button missing"))
+            M.Widgets.OpenDropdown = dropdown
+            assert(choices and choices[i].value == order, "missing layout " .. order)
+            choose(order)
+            local driver = ui.orderMotion
+            if driver and driver.order then
+                driver.foldClock.GetSmoothProgress = function() return 0 end
+                driver.foldGroup:Finish()
+                driver:GetScript("OnUpdate")(driver, 0)
+            end
+            assert(view.order == order, "layout preference not saved " .. order)
+            local columns = ui.columns
+            local _, _, _, px = ui.previewColumn:GetPoint(1)
+            local _, _, _, x, top = page.frame:GetPoint(1)
+            -- Like every Suite page on the shared shell (EditorShell noStack), narrow keeps three columns.
+            do
+                assert(columns.order == order and not columns.stacked and columns.preview > 0, "layout " .. order .. " at " .. width)
+                if page.active then
+                    assert(x + page.frame:GetWidth() <= px or px + columns.preview <= x, "overlap " .. order)
+                    assert((px == 0) == (i >= 5), "Looks ignored preview order " .. order)
+                else
+                    local _, _, _, list = ui.elementPanel:GetPoint(1)
+                    local _, _, _, inspector = ui.inspector:GetPoint(1)
+                    assert(list == columns.listX and inspector == columns.inspectorX and px == columns.previewX, "misplaced " .. order
+                        .. " " .. table.concat({ list, columns.listX, inspector, columns.inspectorX, px, columns.previewX }, "/"))
+                end
+            end
+        end
+    end
+    view.order, view.beforePreview = saved, before
+    ui.body:SetSize(1340, 680)
+    ui:Layout()
+end
+Orders()
+-- A module that is off while a look is picked adopts that look when it is switched on (Suite.lua AdoptLook).
+local offId
+for _, id in ipairs(P.Suite.SuiteOrder) do
+    if id ~= "bags" and P.Suite.SuiteLooks.Supports(id) and P.S.Config(id) then offId = id break end
+end
+local offConfig = P.S.Config(assert(offId, "no module follows the looks"))
+local offEnabled = offConfig.enabled
+offConfig.enabled = false
+local offBefore = P.Suite.CopyValue(offConfig)
+local offRecord = P.Suite.DB.suite.moduleLooks and P.Suite.DB.suite.moduleLooks[offId]
+local db = P.Suite.DB.suite
+local bags = P.S.Config("bags")
+local prevEnabled, prevColor, prevGlobal = bags.enabled, bags.backgroundColor, db.globalLook
+bags.enabled, bags.backgroundColor = true, "345678"
+assert(M.SyncExternalHistoryState(), "missing history baseline")
+local order = { "current", "midnightDark", "midnight", "cleanModern", "classColor", "foreverGlass" }
+assert(#page.cards == #order)
+local offered = {}
+for _, entry in ipairs(P.SkinningStore.Row("skin:theme.look").values) do offered[entry.value] = true end
+for key in pairs(skin.LookPresets) do
+    assert(offered[key], "missing style preset " .. key)
+    if key ~= "custom" then assert(skin.Theme.ValidateLook(key), "unusable style preset " .. key) end
+end
+local initialRadius = skin.DB.geometry.radius
+skin.Theme.SetGeometry("radius", 6)
+page:Refresh(true)
+assert(not page.cards[1].selected, "Current hid a custom style edit")
+Click(page.cards[1])
+assert(skin.DB.geometry.radius == initialRadius, "Current missed a custom edit before the first card")
+local dropdown = P.SkinningStore.Row("skin:theme.look")
+dropdown.set("cleanStudio")
+assert(skin.DB.theme.look == "cleanStudio", "legacy dropdown did not apply")
+Click(page.cards[1])
+assert(skin.DB.geometry.radius == initialRadius, "Current missed a legacy preset")
+dropdown.set("midnightDark")
+Click(page.cards[1])
+assert(P.S.Config("bags").backgroundColor == "345678", "Current missed a module changed by the Style dropdown")
+local original, apply, calls = skin.DB.theme.look, skin.Theme.ApplyLook, 0
+skin.Theme.ApplyLook = function(key) calls = calls + 1 return apply(key) end
+for index = 2, #order do
+    local button, steps = page.cards[index], #M.historyUndo
+    assert(button.card.key == order[index] and button.picture.window, "missing card " .. order[index])
+    Click(button)
+    assert(calls == index - 1 and skin.DB.theme.look == order[index], "did not apply " .. order[index])
+    assert(button.selected, "missing selection " .. order[index])
+    assert(#M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label == "Skinning, Look: " .. button.card.name,
+        "expected one undo step for " .. order[index])
+    Click(button)
+    assert(calls == index - 1, "repeated a skin pass")
+    assert(M.Undo() and skin.DB.theme.look == original, "undo failed " .. order[index])
+    page:Refresh(true)
+    assert(page.cards[1].selected, "Current look not marked after undo")
+end
+skin.Theme.ApplyLook = apply
+local radius, color = skin.DB.geometry.radius, skin.DB.theme.colors.accent[1]
+local previous = skin.DB.geometry.roundWindows
+local beforeModules = P.Suite.CopyValue(P.Suite.DB.suite.modules)
+local beforeRecords = P.Suite.CopyValue(P.Suite.DB.suite.moduleLooks or {})
+local savedTheme = P.Suite.CopyValue(skin.DB.theme)
+local savedMicro = P.Suite.CopyValue(skin.DB.icons.microMenu)
+local function SameFields(saved, live, prefix)
+    for field, value in pairs(saved) do
+        if type(value) == "table" then SameFields(value, live[field], prefix .. field .. ".")
+        else assert(live[field] == value, "Current missed " .. prefix .. field) end
+    end
+    for field in pairs(live) do assert(saved[field] ~= nil, "Current added " .. prefix .. field) end
+end
+Click(page.cards[2])
+Click(page.cards[3])
+assert(M.Undo(), "second look did not undo")
+page:Refresh(true)
+assert(page.cards[2].selected, "undo lost previous card mark")
+assert(M.Redo(), "second look did not redo")
+assert(P.S.Config("bags").backgroundColor ~= "345678", "named look did not reach enabled modules")
+skin.DB.geometry.roundWindows = not previous
+local before = #M.historyUndo
+Click(page.cards[1])
+assert(#M.historyUndo == before + 1 and page.cards[1].selected and skin.DB.theme.look == original, "Current did not restore")
+assert(skin.DB.geometry.radius == radius and skin.DB.theme.colors.accent[1] == color, "lost custom style")
+SameFields(beforeRecords, P.Suite.DB.suite.moduleLooks or {}, "moduleLooks.")
+for id, config in pairs(beforeModules) do SameFields(config, P.S.Config(id), id .. ".") end
+SameFields(savedTheme, skin.DB.theme, "theme.")
+SameFields(savedMicro, skin.DB.icons.microMenu, "icons.microMenu.")
+assert(skin.DB.geometry.roundWindows == not previous, "Current reset an unrelated switch")
+assert(P.S.Config("bags").backgroundColor == "345678" and P.Suite.DB.suite.globalLook == prevGlobal, "lost module colors")
+assert(M.Undo() and skin.DB.theme.look == "midnight", "Current did not undo")
+assert(M.Redo() and skin.DB.theme.look == original, "Current did not redo")
+bags = P.S.Config("bags")
+bags.enabled, bags.backgroundColor = prevEnabled, prevColor
+skin.DB.geometry.roundWindows = previous
+local chips, names = 0, {}
+-- Tooltips take the look through their module's own switch, not a skin row.
+local tooltipRow = { get = function() return P.Get("tooltipAppearance", "enabled") end }
+assert(P.Available("tooltipAppearance") == true, "the test world has no Tooltips module")
+for _, row in ipairs(page.rows) do
+    for _, button in ipairs(row.items) do
+        local item, count = button.item, #M.historyUndo
+        names[#names + 1] = item.name
+        local was = item.get()
+        local row = item.key and P.SkinningStore.Row(item.key) or item.name == "Tooltips" and tooltipRow
+        assert(row, "chip has no setting " .. item.name)
+        local beforeValue = row.get()
+        Click(button)
+        assert(item.get() ~= was and button.selected == not was, "chip did not toggle " .. item.name)
+        assert(beforeValue ~= row.get(), "chip did not change its store row " .. item.name)
+        assert(#M.historyUndo == count + 1, "chip undo step " .. item.name)
+        assert(M.Undo() and item.get() == was and row.get() == beforeValue, "chip did not undo " .. item.name)
+        chips = chips + 1
+    end
+end
+local want = "Blizzard's windows|My addons|Tooltips|Micro menu|" .. (P.S.OwnsBlizzardSurface("damageMeter") and "" or "Damage meter|")
+    .. "Round all windows|Fade in windows|Quality color on item icons"
+assert(table.concat(names, "|") == want, "wrong chips " .. table.concat(names, "|"))
+-- Reduced motion stops the fades: "Fade in windows" shows off then.
+local motion = skin.DB.theme.reduceMotion
+skin.DB.theme.reduceMotion = true
+for _, row in ipairs(page.rows) do
+    for _, button in ipairs(row.items) do
+        if button.item.name == "Fade in windows" then
+            assert(button.item.get() == false, "Fade in windows shows on under Reduced motion")
+            local mode = skin.DB.theme.windowAnimations
+            Click(button)
+            assert(skin.DB.theme.windowAnimations == mode, "Fade in windows wrote under Reduced motion")
+            assert(button.item.blocked and button.item.blocked() == "Disabled while Reduced motion is on.", "Fade in windows not blocked")
+        end
+    end
+end
+skin.DB.theme.reduceMotion = motion
+-- ... and Current look takes that back too, without switching the module off again.
+Click(page.cards[2])
+assert(P.Set(offId, "enabled", true) and P.S.Config(offId).enabled == true, "could not switch on " .. offId)
+local adopted
+for field, value in pairs(offBefore) do
+    if field ~= "enabled" and type(value) ~= "table" and P.S.Config(offId)[field] ~= value then adopted = field end
+end
+assert(adopted, offId .. " did not adopt the look when switched on")
+-- An edit in a styled module unmarks the picked card; a click on it applies the look there again.
+local worn = P.S.Config(offId)[adopted]
+P.S.Config(offId)[adopted] = offBefore[adopted]
+page:Refresh(true)
+assert(not page.cards[2].selected, "the picked card stayed marked after " .. offId .. "." .. adopted .. " changed")
+Click(page.cards[2])
+assert(P.S.Config(offId)[adopted] == worn and page.cards[2].selected, "the picked card did not apply again")
+Click(page.cards[1])
+local offNow = P.S.Config(offId)
+for field, value in pairs(offBefore) do
+    if field ~= "enabled" and type(value) ~= "table" then
+        assert(offNow[field] == value, "Current missed " .. offId .. "." .. field .. " of a module switched on after the pick")
+    end
+end
+assert(offNow.enabled == true and (P.Suite.DB.suite.moduleLooks and P.Suite.DB.suite.moduleLooks[offId]) == offRecord,
+    "Current switched " .. offId .. " off or kept its look record")
+offNow.enabled = offEnabled
+local combat = P.Combat
+P.Combat = function() return true end
+Click(page.cards[2])
+assert(skin.DB.theme.look == original, "card applied in combat")
+P.Combat = combat
+local preview = ui.skinPreview
+preview.section:SetWidth(630)
+preview.Layout()
+assert(preview.merchant and preview.merchant:IsShown() and not preview.panel:IsShown(), "merchant did not replace sample content")
+assert(not (preview.grip and preview.grip:IsShown()), "the merchant shows the sample's resize grip")
+preview.SetSample("dropdown")
+assert(not preview.merchant:IsShown() and preview.menu:IsShown(), "sample menu could not switch away from merchant")
+preview.SetSample("active")
+assert(preview.merchant:IsShown() and not preview.menu:IsShown(), "merchant did not come back")
+Click(page.wide)
+assert(not preview.merchant:IsShown() and preview.panel:IsShown(), "detail preview did not come back")
+assert(not page.active and ui.inspector:IsShown() and ui.elementPanel:IsShown(), "wide button did not open Style")
+Orders()
+local tabs = assert(ui.skinTabs)
+for index, value in ipairs({ "looks", "style", "windows", "addons" }) do
+    Click(tabs.buttons[index])
+    assert(tabs:GetValue() == value, "wrong tab " .. value)
+    assert(page.active == (value == "looks"), "wrong column " .. value)
+    if not page.active then
+        local panel = ui.elementPanel
+        if P.ElementList.BuildRest(panel) then P.ElementList.Layout(panel) end
+        local first = assert(panel.order[1], "empty visible list on " .. value).def
+        assert(first.home == mod.homes.HomeOf("skin"), "wrong first home on " .. value)
+        local listed = {}
+        for _, row in ipairs(panel.order) do
+            local home = row.def.home
+            assert(home and not listed[home.key], "duplicate visible home on " .. value)
+            listed[home.key] = true
+            assert(row.sub and row.sub:IsShown(), "missing sub-line " .. home.key)
+            if home.switch then assert(row.switch and row.switch:IsShown(), "missing switch " .. home.key) end
+        end
+        for _, home in ipairs(mod.homes.List()) do
+            local expected = P.EditorHomesList.Shows(mod, home, value, mod.rows.SuiteFont())
+            assert((listed[home.key] == true) == expected, "wrong visible home " .. home.key .. " on " .. value)
+        end
+        -- Its switch is skin:enabled on every tab, so its name never narrows it to one tab.
+        assert(first.home.label == "Whole style" and first.label == "Whole style" and panel.order[1].text:GetText() == "Whole style",
+            "wrong master row on " .. value)
+        assert(not ui.elementPanel.filterOn and not ui.elementPanel.globalRow, "old list controls still visible")
+    end
+end
+Click(tabs.buttons[3])
+ui.skinPreview.links[ui.skinPreview.nav]()
+assert(tabs:GetValue() == "style" and select(2, mod.nav.Current()) == "lists", "cross-tab preview did not open Rows and lists")
+Click(tabs.buttons[1])
+assert(mod.nav.Reveal("skin:skins.gameMenu", { quiet = true }) and not page.active and tabs:GetValue() == "windows",
+    "search did not leave Looks for Windows")
+for tag, part in pairs({ title = "titleButtons", rows = "lists", window = "window", tabs = "buttons" }) do
+    Click(tabs.buttons[1])
+    Click(preview.merchant[tag])
+    assert(not page.active and tabs:GetValue() == "style" and select(2, mod.nav.Current()) == part, "wrong target for " .. tag)
+end
+for _, key in ipairs({ "skin:coverage.character", "skin:skins.gameMenu", "skin:addonSkins.aceGUI" }) do
+    assert(mod.nav.Reveal(key, { quiet = true }), "checklist missing " .. key)
+    local row = assert(mod.allSettings.Current(ui).rowByKey[key])
+    local widget = assert(row.widgets[1], "no checkbox for " .. key)
+    local was = P.SkinningStore.Value(key)
+    widget:SetChecked(not was)
+    Click(widget)
+    assert(P.SkinningStore.Value(key) == not was, "checklist did not toggle " .. key)
+    assert(M.Undo() and P.SkinningStore.Value(key) == was, "checklist did not undo " .. key)
+end
+assert(mod.nav.Reveal("skin:font.path", { quiet = true }))
+local font = mod.allSettings.Current(ui)
+assert(font.part.home.key == "fonts" and font.rowByKey["skin:font.path"].widgets[1], "custom font editor missing")
+print("Skinning cards and chips", #order, chips)

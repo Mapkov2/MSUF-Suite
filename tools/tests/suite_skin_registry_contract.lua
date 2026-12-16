@@ -67,6 +67,9 @@ local function Load(addon, namespace)
 end
 env.C_CVar.GetCVar = function() return "1" end
 env.C_GameRules = { IsGameRuleActive = function() return false end }
+-- The checklists refresh open windows. An empty quest pool must finish enumerating.
+env.QuestFrameGreetingPanel = { titleButtonPool = { EnumerateActive = function() return next, {} end } }
+env.C_EventUtils = { IsEventValid = function() return true end }
 Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
@@ -93,7 +96,8 @@ local PREPARE = {
 }
 if PREPARE[ID] then PREPARE[ID]() end
 
-local failures = {}
+local failures = dofile(root .. "/tools/tests/suite_homes_support.lua").Check(P, ID)
+assert(#failures == 0, table.concat(failures, "\n"))
 local function Check(ok, message)
     if not ok then failures[#failures + 1] = message end
     return ok
@@ -160,11 +164,12 @@ for _, scope in ipairs(Registry.Scopes()) do
     Check(Registry.Count(global, scope) <= 25, "the global part has " .. Registry.Count(global, scope) .. " rows on " .. scope)
     Check(#Registry.GroupsFor(global, scope) <= 4, "the global part has more than 4 groups on " .. scope)
 end
--- Only the whole-skin row carries the engine switch on Style.
+-- The Micro menu now sits on Style. Only its row and the whole skin have switches.
 for _, part in ipairs(Registry.PartsFor("style")) do
     local switches = Registry.PresenceFor(part, "style")
     local expected = part == global and #switches == 1 and switches[1] == "skin:enabled"
-        or part ~= global and #switches == 0
+        or part.key == "microBar" and #switches == 1 and switches[1] == "skin:skins.microMenu"
+        or part ~= global and part.key ~= "microBar" and #switches == 0
     Check(expected and not part.locked, part.key .. " has incorrect Style switches or a lock")
 end
 for _, key in ipairs({ "skin:theme.shellOpacity", "skin:theme.panelOpacity", "skin:theme.controlOpacity",
@@ -288,8 +293,12 @@ end
 Check(positionHits == 2, ("MSUF's search has %d hits for the Micro Bar position"):format(positionHits))
 
 ------------------------------------------------------------------ inspector: every row revealable
+-- Exercise both ownership states across the two client runs.
+if flavor == "Forever" then P.S.Config("damageMeter").enabled = false end
+assert(skin.Theme.SetGeometry("radius", 8))
 Check(M.SelectPage(mod.page), "the Skinning page did not open")
 mw:RunTimers(500)
+assert(loadfile(root .. "/tools/tests/skin_page_cases.lua"))(P, mod, skin, M, mw, flavor)
 local revealed = 0
 EachKey(function(_, key)
     local record = Registry.Setting(key)
@@ -498,9 +507,7 @@ if ui then
     for id, frame in pairs(preview.handles) do
         local link = preview.links[frame]
         if Check(link, id .. " has no click") and frame:IsVisible() then
-            local scope = P.EditorRegistry.Scope(mod)
-            local target = Registry.Part(Meta[id].part)
-            local expected = target and Registry.HasScope(target.applies, scope) and target.key or mod.spec.global
+            local expected = Meta[id].part
             if id == "addonLook" then expected = preview.stagePart end
             link()
             Check(select(2, mod.nav.Current()) == expected, id .. ": a click did not select " .. expected)
@@ -518,12 +525,8 @@ if ui then
     local edges = preview.handles.microIcon._suitePreviewSelectionEdges
     Check(edges and edges.selected == true, "hovering a part did not outline its element")
     mod.adapter.Hover(ui, "microIcons", false)
-    -- Colors (owner rule 1): every setting whose store row is a color has the
-    -- rule color = true, no row of its own, and the part's ::: picker holds
-    -- exactly its colors with working get/set; a hit lands on the :::.
-    local colors, flashed = 0, 0
-    local flash = P.EditorChips.Flash
-    P.EditorChips.Flash = function(inspector, id) if id == "colors" then flashed = flashed + 1 end return flash(inspector, id) end
+    -- Every skin color now lives in its section, with the original profile-aware color target.
+    local colors = 0
     local owned = {}
     EachKey(function(part, key, scope)
         local row = Store.Row(key)
@@ -532,7 +535,10 @@ if ui then
         if row and row.kind == "color" and not Registry.Dropped(key) then
             colors, own[#own + 1] = colors + 1, row
             Check(Registry.Setting(key).color == true, "a skin color lacks the registry flag color: " .. key)
-            Check(Registry.RowId(Registry.Setting(key), key) == nil, "a skin color has a row of its own: " .. key)
+            Check(mod.nav.Reveal(key, { quiet = true }), "a color hit did not open its section: " .. key)
+            local panel = mod.allSettings.Current(ui)
+            local built = panel and panel.rowByKey[key]
+            Check(built and built.frame:IsVisible() and #built.widgets == 1, "a color has no single visible row: " .. key)
         elseif row then
             Check(not Registry.Setting(key).color, "a setting that is no color has the color flag: " .. key)
         end
@@ -542,21 +548,29 @@ if ui then
         if #own > 0 then
             local rules, _, targets = P.EditorChips.DefaultColors(mod, part, own.scope)
             local list = rules and targets and targets() or {}
-            Check(#list == #own, ("%s: the ::: holds %d of its %d colors"):format(part.key, #list, #own))
+            Check(#list == #own, ("%s: the color provider holds %d of its %d colors"):format(part.key, #list, #own))
             local target = list[1]
             if target then
                 local r, g, b, a = target.get()
                 target.set(0.25, 0.5, 0.75, 1)
                 local nr, ng = own[1].get()
-                Check(math.abs(nr - 0.25) < 0.01 and math.abs(ng - 0.5) < 0.01, part.key .. ": the ::: color did not write")
+                Check(math.abs(nr - 0.25) < 0.01 and math.abs(ng - 0.5) < 0.01, part.key .. ": the color provider did not write")
                 target.set(r, g, b, a)
             end
         end
     end
     Check(colors >= 40, "only " .. colors .. " skin colors were found")
-    local before = flashed
-    Check(mod.nav.Reveal("skin:color.accent") and flashed == before + 1, "a skin color hit did not land on the :::")
-    P.EditorChips.Flash = flash
+    Check(mod.nav.Reveal("skin:color.accent"), "a skin color hit did not open the Accent section")
+    local accent = mod.allSettings.Current(ui).rowByKey["skin:color.accent"]
+    Check(accent and accent.frame:IsVisible(), "the Accent color is hidden")
+    local swatch = assert(accent.widgets[1])
+    local accentRow = Store.Row("skin:color.accent")
+    local r, g, b, alpha = accentRow.get()
+    swatch._msuf2OnColorChanged(.23, .42, .61, .8)
+    local red, green, blue, opacity = accentRow.get()
+    Check(math.abs(red - .23) < .01 and math.abs(green - .42) < .01 and math.abs(blue - .61) < .01
+        and opacity and math.abs(opacity - .8) < .01, "inline color did not retain opacity")
+    accentRow.set(r, g, b, alpha)
 end
 
 if #failures > 0 then

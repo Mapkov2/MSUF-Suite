@@ -393,8 +393,9 @@ end
 -- widens it (the grip hides then).
 local function ApplyState(preview)
     if preview.shellHeight then preview.shell:SetHeight(preview.minimized and 35 or preview.shellHeight) end
-    preview.panel:SetShown(not preview.minimized)
-    if preview.grip then preview.grip:SetShown(not preview.minimized and not preview.wide) end
+    preview.panel:SetShown(not preview.minimized and not preview.showMerchant)
+    -- The merchant has a fixed size: its grip would resize the next tab's sample.
+    if preview.grip then preview.grip:SetShown(not preview.minimized and not preview.wide and not preview.showMerchant) end
 end
 
 local function RevealSample(preview, part)
@@ -415,27 +416,26 @@ local SAMPLES = {
     { id = "maximized", label = "Maximized" },
 }
 
-local function SetSample(preview, skin, id)
-    if not preview.section:IsVisible() or P.Combat() then return end
-    preview.sample = id
+-- The sample window in state `id`; a replay shows "active" without changing the picked sample.
+local function Restate(preview, id)
     preview.closed, preview.minimized, preview.wide = false, id == "minimized", id == "maximized"
     preview.menuOpen, preview.focused = id == "dropdown", id ~= "inactive"
     preview.testGripWidth, preview.testGripHeight = nil, nil
     ApplyState(preview)
     preview.Layout()
     preview.Paint()
+end
+local function SetSample(preview, skin, id)
+    if not preview.section:IsVisible() or P.Combat() then return end
+    preview.sample = id
+    Restate(preview, id)
     if id == "dropdown" and skin.ContentMotion then skin.ContentMotion.Play(preview.menu, preview, {}) end
 end
 
 local function AddReplays(preview, skin)
     local function Replay(window)
         if not preview.section:IsVisible() or P.Combat() then return end
-        preview.closed, preview.minimized, preview.wide, preview.menuOpen = false, false, false, false
-        preview.testGripWidth, preview.testGripHeight = nil, nil
-        preview.focused = true
-        ApplyState(preview)
-        preview.Layout()
-        preview.Paint()
+        Restate(preview, "active")
         if skin.ContentMotion then
             skin.ContentMotion.StopOwner(preview, preview.shell)
             skin.ContentMotion.Play(preview.shell, preview, {}, window)
@@ -608,24 +608,41 @@ local function Layout(preview, fallbackWidth)
         preview.toolbar:Layout(math.min(width, room) + 16)
     end
     preview.inLayout = nil
-    local top = preview.stageTop
+    local top, left = preview.stageTop, 16
+    local merchant = preview.looksActive and preview.stage == "window" and preview.sample == "active" and stageWidth >= 480
+    if merchant then
+        local visible = preview.column:GetHeight() or 0
+        top = math.max(top + 22, (visible - 460 * scale) / 2)
+        left = math.max(16, (room + 32 - stageWidth * scale) / 2)
+    end
     preview.canvas:SetScale(scale)
-    preview.canvas:SetPoint("TOPLEFT", section, "TOPLEFT", 16 / scale, -top / scale)
+    preview.canvas:SetPoint("TOPLEFT", section, "TOPLEFT", left / scale, -top / scale)
     preview.canvas:SetSize(stageWidth, 1)
     if preview.laidOutWidth and preview.laidOutWidth ~= stageWidth then
         preview.testGripWidth, preview.testGripHeight = nil, nil
         if preview.gripDrag then StopGripDrag(preview, preview.grip) end
     end
     local testWidth, testHeight = preview.testGripWidth, preview.testGripHeight
+    if preview.looksHint then preview.looksHint:SetShown(merchant or false) end
+    if merchant ~= preview.showMerchant then
+        preview.showMerchant, preview.laidOutWidth = merchant, nil
+        if preview.merchant then preview.merchant:Hide() end
+        ApplyState(preview)
+        preview.title:ClearAllPoints()
+        preview.title:SetPoint("TOPLEFT", preview.shell, "TOPLEFT", merchant and 92 or 8, -10)
+        preview.title:SetPoint("TOPRIGHT", preview.shell, "TOPRIGHT", -92, -10)
+        preview.title:SetJustifyH(merchant and "CENTER" or "LEFT")
+        P.SetTranslatedText(preview.title, Tr(merchant and "Merchant" or preview.subject))
+    end
     if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide or preview.laidOutTop ~= top
         or preview.laidOutTestWidth ~= testWidth or preview.laidOutTestHeight ~= testHeight then
         preview.laidOutWidth, preview.laidOutWide, preview.laidOutTop = stageWidth, preview.wide, top
         preview.laidOutTestWidth, preview.laidOutTestHeight = testWidth, testHeight
-        LayoutWindow(preview, stageWidth)
+        if merchant then P.SkinningLooks.LayoutMerchant(preview, stageWidth) else LayoutWindow(preview, stageWidth) end
     end
     local bottom = top + scale * preview.samples.Layout(preview, 0, stageWidth)
     if preview.stage == "window" then
-        bottom = top + preview.shellHeight * scale
+        bottom = top + (preview.shellHeight + (merchant and 46 or 0)) * scale
     end
     preview.offNote:ClearAllPoints()
     preview.offNote:SetPoint("TOPLEFT", section, "TOPLEFT", 16, -top)
@@ -648,31 +665,21 @@ local function OnThemeChanged(owner, skin, domain, key)
     elseif key == "hoverStyle" or key == "hoverIntensity" or key == "hover" then
         RevealSample(owner, "controls")
         owner.hoverSample:LockHighlight()
-    elseif domain == "readability" then
-        RevealSample(owner, "content")
     elseif ITEM_BORDER_SETTINGS[key] then
         RevealSample(owner, "item")
     elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
         or domain == "typography" or domain == "profile" then
         RevealSample(owner, key == "controlShape" and "controls" or "content")
         owner.hoverSample:UnlockHighlight()
-    elseif domain == "motion" then
-        if key == "dropdownDimming" then
-            RevealSample(owner, "controls")
-            owner.menuOpen = true
-        elseif key == "windowFocusDimming" then
-            RevealSample(owner, "content")
-            owner.focused = false
-        elseif key == "windowAnimations" then
-            skin.Registry.QueueJob(owner.ReplayWindow)
-        elseif key == "menuAnimations" or key == "reduceMotion" then
-            RevealSample(owner, "content")
-            if skin.ContentMotion then
-                skin.ContentMotion.StopOwner(owner, owner.shell)
-                skin.ContentMotion.Play(owner.shell, owner, {})
-            end
-        else
-            RevealSample(owner, "content")
+    elseif domain == "motion" and key == "windowAnimations" then
+        skin.Registry.QueueJob(owner.ReplayWindow)
+    elseif domain == "motion" or domain == "readability" then -- readability sends only readableValues
+        RevealSample(owner, key == "dropdownDimming" and "controls" or "content")
+        if key == "dropdownDimming" then owner.menuOpen = true
+        elseif key == "windowFocusDimming" then owner.focused = false
+        elseif (key == "menuAnimations" or key == "reduceMotion") and skin.ContentMotion then
+            skin.ContentMotion.StopOwner(owner, owner.shell)
+            skin.ContentMotion.Play(owner.shell, owner, {})
         end
     end
 end
@@ -704,7 +711,7 @@ end
 
 -- What the editor tells the preview: the tab (scope), the stage and the sample window's title, and the
 -- toolbar's height (the stage starts under it).
-local function AddStageApi(preview)
+local function AddStageApi(preview, skin)
     local function Repaint()
         preview.Layout()
         preview.Paint()
@@ -718,6 +725,7 @@ local function AddStageApi(preview)
         title = title or DEFAULT_TITLE
         if preview.stage == stage and preview.subject == title then return end
         preview.stage, preview.subject = stage, title
+        preview.samples.Build(preview, skin)
         P.SetTranslatedText(preview.title, Tr(title))
         P.SetTranslatedText(preview.offNote, Tr(OFF_NOTES[stage]))
         if preview.onStage then preview.onStage() end
@@ -780,11 +788,10 @@ function P.BuildSkinPreview(ctx, header, skin, width)
     AddGrip(preview, skin)
     if skin.WindowActionSkin and skin.WindowActionSkin.PaintCaption then AddActionSamples(preview, skin) end
     preview.samples = P.SkinningPreviewSamples
-    preview.samples.Build(preview, skin)
-    AddStageApi(preview)
+    AddStageApi(preview, skin)
     ApplyState(preview)
     section:HookScript("OnSizeChanged", function(_, width)
-        if preview.lastWidth == width then return end
+        if preview.lastWidth == width and not preview.showMerchant then return end
         preview.lastWidth = width
         preview.Layout()
     end)

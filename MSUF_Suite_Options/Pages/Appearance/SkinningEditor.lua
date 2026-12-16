@@ -1,14 +1,6 @@
 local _, P = ...
--- The Skinning page on the shared editor shell (pattern v2): top tabs (Style,
--- Blizzard windows, Addon skins; the registry's scopes), then Parts | Preview |
--- Inspector. The registry (SkinningRegistry*.lua) places every setting; this
--- file is the module's adapter: part switches and gates from the skin store
--- (SkinningStore.lua), the rows of settings without a catalog rule
--- (SkinningEditors.lua), the ::: targets of the skin colors (registry flag
--- color: no row, a hit lands on the :::), the preview link (a click in the
--- preview selects the part; a part picked anywhere selects its element) and the
--- cold search rows. The adapter is installed when the registry registers, so
--- MSUF's search finds every setting before the page or the engine loads.
+-- Skinning's four tabs share the preview and navigation. The registry maps
+-- the three editing scopes and search targets even before the skin loads.
 local Tr = P.Tr
 local Store, Editors = P.SkinningStore, P.SkinningEditors
 local ID, TOAST = "skinning", "bnetToast"
@@ -19,7 +11,10 @@ P.SkinningEditor = Editor
 local AVAILABLE = {
     -- The store has the grip style row only while MSUF's grip renderer is there
     -- (Kit.GripRows); before the engine loads (cold search) the part counts.
-    gripRenderer = function() return not Store.Loaded() or Store.Row("skin:windowControls.gripStyle") ~= nil end,
+    gripRenderer = function()
+        local skin = Store.Loaded()
+        return not skin or skin.WindowControlChrome and skin.WindowControlChrome.SetGripStyle ~= nil
+    end,
     blizzardMeter = function() return not P.S.OwnsBlizzardSurface("damageMeter") end,
     toastOnSkinPage = function() return Store.ToastHere() end,
 }
@@ -163,9 +158,7 @@ local function Format(key, value)
 end
 
 ------------------------------------------------------------------ colors
--- MSUF's color convention (owner rule 1): the skin colors (registry flag
--- color) have no row; the part's ::: picker holds them (EditorChips asks for
--- each one's target when it opens: the skin store's color row).
+-- Each home color uses the same profile-aware target as the global Colors page.
 local function HostColor(key)
     local skin, row = Store.Loaded(), Store.Row(key)
     return skin and row and row.kind == "color" and P.SkinColorTarget(skin, row) or nil
@@ -206,8 +199,9 @@ local function SelectInPreview(mod, partKey, key, ui)
     return true
 end
 
--- The tab's whole row: its name, and the title of the sample window on a tab that is not Style.
-local GLOBAL_LABELS = { style = "Whole style", windows = "All windows", addons = "All addons" }
+-- The whole row keeps one name on every tab: its switch turns all of Skinning on or off (skin:enabled), so a
+-- tab name ("All windows") would promise less than it does. Its sub-line and the sample window's title follow the tab.
+local GLOBAL_SUB = { style = "Style, palette, motion", windows = "Window controls and layout", addons = "Integrations and addon windows" }
 local SUBJECTS = { windows = "Blizzard window", addons = "Addon window" }
 
 -- What the preview draws for a part: its stage (the Micro Bar, the toast, the damage meter; else the sample
@@ -220,12 +214,18 @@ local function ShowStage(mod, ui, part)
     preview.SetStage(row.stage or "window", row.subject or SUBJECTS[P.EditorRegistry.Scope(mod)])
 end
 
--- The tab changed, or the page was built on one: the preview's tab and its stage (the whole row's
--- name follows by itself: adapter.PartLabel, read on every list layout).
+-- The tab changed, or the page was built on one: the preview's tab and its stage, and the whole row's sub-line.
 local function Sync(mod, ui)
     local scope = P.EditorRegistry.Scope(mod)
     local preview = ui and ui.skinPreview
     if not preview then return end
+    local panel = ui.elementPanel
+    local def = panel and panel.model.LIST[1]
+    if def and def.home and def.home.key == "skin" then
+        def.sub = GLOBAL_SUB[scope]
+        local row = panel.rowByKey[def.key]
+        if row and row.sub then P.SetTranslatedText(row.sub, Tr(def.sub)) end
+    end
     preview.SetScope(scope)
     preview.Select(nil)
     ShowStage(mod, ui, mod.registry.Part(mod.spec.global))
@@ -235,6 +235,7 @@ end
 -- A part chosen anywhere (list, search, preview): the inspector shows it and
 -- the preview outlines its element (the one clicked, when the click chose it).
 local function Select(mod, ui, part)
+    P.SkinningLooks.Show(ui, P.EditorRegistry.Scope(mod))
     ui.inspectedKey = part.key ~= mod.spec.global and part.key or nil
     local preview, picked, frame = ui.skinPreview, ui.previewPick, ui.previewPickFrame
     ui.previewPick, ui.previewPickFrame = nil, nil
@@ -272,7 +273,8 @@ local function InstallActionRoutes(mod)
             local part, key = action[1], action[2]
             local id = P.Meta(mod.page, "skin", key, "action").controlId
             if id and key ~= "colors" then
-                local setting
+                local links = Editors.ActionRows[part]
+                local setting = links and links[action[4]]
                 if key == "addonSkins.status" or key == "addonSkins.scan" then setting = ADDON_OVERLAY
                 elseif part == "microBar" then setting = "skin:icons.microMenu.preset" end
                 routes[id] = { part = part, scope = action[4], setting = setting, control = id }
@@ -281,7 +283,7 @@ local function InstallActionRoutes(mod)
         local launcher = P.Meta(mod.page, ID, "overlay.addonWindows.skin", "action").controlId
         local former = P.Meta(mod.page, ID, "overlay.addonWindows.supportedAddons", "action").controlId
         if launcher then
-            routes[launcher] = { part = "skin", scope = "addons", tab = "all", group = "skin", control = launcher }
+            routes[launcher] = { part = "skin", scope = "addons", group = "skin", control = launcher }
             if former then routes[former] = routes[launcher] end
         end
         return routes
@@ -301,7 +303,7 @@ local function InstallActionRoutes(mod)
         if route.setting then
             shown = mod.nav.Reveal(route.setting, { kind = route.scope, quiet = true })
         else
-            shown = mod.nav.SelectPart(route.part, { kind = route.scope, tab = route.tab or "basics", group = route.group })
+            shown = mod.nav.SelectPart(route.part, { kind = route.scope, tab = "all", group = route.group })
         end
         return shown, section
     end
@@ -330,12 +332,11 @@ local function Adapter(mod)
         end,
         ReasonText = function(reason) return REASONS[reason] and Tr(REASONS[reason]) or nil end,
         HostColor = HostColor,
+        HomesTab = P.SkinningLooks.HomesTab,
+        SetHomesTab = function(ui) P.SkinningLooks.Show(ui, P.EditorRegistry.Scope(mod)) end,
         SelectInPreview = function(partKey, key, ui) return SelectInPreview(mod, partKey, key, ui) end,
         Select = function(ui, part) return Select(mod, ui, part) end,
         Hover = function(ui, partKey, entering) return Hover(mod, ui, partKey, entering) end,
-        BasicsRow = function(key, record) return Editors.BasicsRow(mod, key, record) end,
-        BasicsLinks = function(ui, panel, part, kind, y, width) return Editors.BasicsLinks(mod, ui, panel, part, kind, y, width) end,
-        PartLabel = function(part, scope) return part.key == mod.spec.global and GLOBAL_LABELS[scope] or nil end,
         OnScope = function() return Sync(mod, mod.nav.ui) end,
         Editors = {
             toastAnchor = function(env, row, spec) return Editors.ToastAnchor(mod, env, row, spec) end,
@@ -367,6 +368,13 @@ local function Install(mod)
     rows.Changed = function(key) return Changed(mod, key) end
     rows.Reset = Reset
     rows.Format = Format
+    -- The generic color proxy writes RGB. Keep the engine's full RGBA setter, picker and search identity.
+    local plain = rows.PlainRows
+    rows.PlainRows = function(env, row, data, keys)
+        local own = row.spec.editor == "homeColor" and row.spec.record.color and Store.Row(keys[1])
+        if own then data[1] = Store.Placed(own, env.sectionId) end
+        return plain(env, row, data, keys)
+    end
     rows.HostRow = function(env, row, spec) return Editors.SkinRow(mod, env, row, spec) end
     rows.CatalogRow = function(env, row, spec) return Editors.ToastRow(mod, env, row, spec) end
     rows.OVERLAY_TITLES.addonWindows = "Addon windows"
@@ -383,11 +391,6 @@ function Editor.Register(spec)
 end
 
 ------------------------------------------------------------------ search
--- Where each button is built: the Basics link rows (SkinningEditors BasicsLinks: the
--- part's look section on the action's tab), else the old section id that the action
--- table names (the Micro Bar presets, the addon windows).
-local LINK_PARTS = { skin = true, titleButtons = true, window = true, menus = true }
-
 -- One sidebar row per page button (the registry's action table), with the
 -- built button's identity, so a hit lands on it; rows already listed stay single.
 -- The maintenance actions have rows of their own (P.SkinSearchRows, also while
@@ -400,7 +403,7 @@ local function AppendActionRows(mod, rows, checkpoint)
     local ctx = { searchRows = rows, searchCheckpoint = checkpoint }
     for _, action in ipairs(mod.spec.actions and mod.spec.actions() or {}) do
         local part = not OWN_ROWS[action[2]] and mod.registry.Part(action[1])
-        local section = part and (action[5] or LINK_PARTS[part.key] and Editors.LinkSection(mod, part, action[4]))
+        local section = part and (action[5] or Editors.ActionRows[part.key] and Editors.LinkSection(mod, part, action[4]))
         local meta = section and P.Meta(mod.page, "skin", action[2], "action", section)
         local label = action[3]
         if action[2] == "look.default" then label = skin and (Editors.Restore(skin)) or Tr("Reset style") end
@@ -442,18 +445,12 @@ function Editor.AppendSearchRows(rows, checkpoint)
 end
 
 ------------------------------------------------------------------ page
--- The part a click on a preview element opens: its own, or the tab's whole row while the tab has no such part.
-local function ClickTarget(mod, spec)
-    local part = mod.registry.Part(spec.part)
-    if part and mod.registry.HasScope(part.applies, P.EditorRegistry.Scope(mod)) then return part.key, true end
-    return mod.spec.global, false
-end
-
 local function Preview(ctx, skin)
     return function(ui, parent)
         local holder = CreateFrame("Frame", nil, parent)
         local preview = P.BuildSkinPreview(ctx, holder, skin, function(section) return section:GetWidth() or 0 end)
         ui.skinPreview = preview
+        P.SkinningLooks.Prepare(ui)
         if preview then
             preview.onHeight = function(height) P.EditorShell.PreviewHeight(ui, height) end
             P.SkinningPreviewGrips.Attach(ui, preview, holder)
@@ -464,11 +461,10 @@ local function Preview(ctx, skin)
                 local spec = P.SkinningPreviewMeta.handles[id]
                 if not spec then return false end
                 local mod = P.EditorRegistry.Module(ID)
-                local target, own = ClickTarget(mod, spec)
-                if id == "addonLook" then target, own = preview.stagePart, true end
-                if own then ui.previewPick, ui.previewPickFrame = id, frame end
+                local target = id == "addonLook" and preview.stagePart or spec.part
+                ui.previewPick, ui.previewPickFrame = id, frame
                 mod.nav.SelectPart(target)
-                if own and preview.selected ~= id then preview.Select(id, frame) end
+                if preview.selected ~= id then preview.Select(id, frame) end
                 RefreshGrips(ui)
                 if (id == "shell" or id == "panel") and mouseButton ~= nil then
                     P.SkinningPreviewGrips.OpenStylePicker(ui, preview, id, frame)
@@ -485,7 +481,11 @@ end
 
 -- The page build (Appearance.lua, engine loaded): the shell with the preview.
 function Editor.Build(ctx, skin)
-    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Skinning", preview = Preview(ctx, skin) })
-    Sync(P.EditorRegistry.Module(ID), ui)
+    local mod = P.EditorRegistry.Module(ID)
+    mod.scope = mod.scope or "style"
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Skinning", preview = Preview(ctx, skin),
+        actions = P.SkinningLooks.Tabs, room = function() return 24 end })
+    Sync(mod, ui)
+    P.SkinningLooks.Attach(ctx, ui, skin)
     return ui
 end

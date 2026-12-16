@@ -1,12 +1,6 @@
 local _, P = ...
--- The Skinning editor's rows (pattern v2) for settings without a catalog rule:
--- a skin key's row is its page row declaration (SkinningStore), built with
--- MSUF's own settings grid (its search identity msufsuite.skin.<path> stays);
--- a Battle.net toast key is the bnetToast catalog rule (its gates apply).
--- Number settings (line thickness) are number fields, never sliders; sizes
--- with a preview frame are grips there; screen offsets use exact fields below the preview. Also the Micro Bar's preset editor, the custom
--- font path, the addon windows overlay, the Basics rows and the old page
--- actions as link rows under the Basics (per tab: Style, Blizzard windows, Addon skins).
+-- Skinning uses the engine's settings and color editors, the catalog's toast controls,
+-- the font path editor, Micro Bar presets and the addon windows overlay.
 local M, W, T, Tr = P.M, P.W, P.T, P.Tr
 local Kit, Store = P.SkinPageKit, P.SkinningStore
 local Editors = {}
@@ -75,7 +69,6 @@ end
 -- this client has no row for: nothing).
 function Editors.SkinRow(mod, env, row, spec)
     local data = Store.Row(spec.keys[1])
-    -- A color has no row (owner rule 1): the inspector's ::: is its entry.
     if not data or data.kind == "color" then return 0 end
     if data.kind == "textinput" then return FontPath(env, row, data) end
     if spec.number then
@@ -91,6 +84,10 @@ function Editors.SkinRow(mod, env, row, spec)
             local preview = env.ui and env.ui.skinPreview
             if preview then preview.SetSubject(data.subject and Tr(data.subject) or data.label) end
         end)
+    end
+    local actions = Editors.ActionRows[env.part.key]
+    if actions and actions[env.scope] == spec.keys[1] then
+        return Editors.Links(mod, env.ui, row.frame, env.part, env.scope, y, env.controlWidth)
     end
     return y
 end
@@ -140,21 +137,6 @@ function Editors.AddonWindows(ui, holder, _, y, width)
     return Kit.AddonActions(ui.ctx, holder.frame, y, width)
 end
 
------------------------------------------------------------------- basics
--- A basics row of a setting without a catalog rule (EditorInspector's
--- adapter.BasicsRow): skin rows and toast rules; number fields and text
--- inputs stay in All settings (the Basics grid has no number field).
-function Editors.BasicsRow(mod, key, record)
-    if record.number or record.editor or record.control then return nil end
-    local part, group = mod.registry.PartOf(key)
-    local section = part and group and mod.registry.SectionId(part, group)
-    local rule, name = Store.ToastRule(key)
-    if rule then return name and P.RuleRow(mod.page, TOAST, rule, nil, section) or nil end
-    local data = Store.Row(key)
-    if not data or data.kind == "textinput" or data.kind == "color" then return nil end
-    return Store.Placed(data, section)
-end
-
 ------------------------------------------------------------------ actions
 local function Restore(skin)
     local look = skin.Defaults.theme.look
@@ -162,7 +144,7 @@ local function Restore(skin)
     local question = string.format(Tr("Reset the style to %s? Your color, shape and surface changes are replaced."),
         Tr(skin.LookPresets[look].label))
     return label, AskReset("style", question, function()
-        Kit.Change(skin, label, "look.default", function() return skin.Theme.ApplyLook(look) end)
+        Kit.Change(skin, label, "look.default", function() return P.SkinningLooks.Apply(skin, look) end)
     end)
 end
 
@@ -214,9 +196,15 @@ function Editors.LinkSection(mod, part, scope)
     return mod.registry.SectionId(part, group and group.id or "look")
 end
 
--- Link rows under a part's Basics (adapter.BasicsLinks); the buttons keep
--- their old action identities, so search hits and favourites still land.
-function Editors.BasicsLinks(mod, ui, panel, part, scope, y, width)
+-- Attach each action group to one permanent row in the open section.
+Editors.ActionRows = {
+    skin = { style = "skin:theme.reduceMotion", windows = "skin:windowControls.enabled" },
+    window = { style = "skin:geometry.windowRadius" },
+    titleButtons = { style = "skin:icons.windowActions.opacity" },
+    menus = { style = "skin:theme.dropdownDimming" },
+}
+
+function Editors.Links(mod, ui, panel, part, scope, y, width)
     local skin = Store.Loaded()
     local actions = skin and Actions(part.key, scope, skin, ui.skinPreview)
     if not actions then return y end

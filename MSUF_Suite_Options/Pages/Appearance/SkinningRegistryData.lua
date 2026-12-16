@@ -5,7 +5,7 @@ local _, P = ...
 -- addons); a setting listed with S, W or A shows on that tab only. A switch-only window, category
 -- or addon is one toggle row of a checklist part, never a part of its own; only what has options
 -- is a part (World Map and Quest Log, Spells to Learn, Blizzard damage meter, Battle.net toast,
--- Micro Bar). Style parts have no switch and no lock: they are always on. Each function runs
+-- Micro Bar). Only the Micro Bar and the whole skin have a switch on Style. Each function runs
 -- once, on the first registry lookup, and returns rows in list order: a part row, then that
 -- part's group rows (a repeated group id continues that group only right after itself). Whether a window, an
 -- addon or the Micro Bar is skinned sits in the group "skin" (titled "Skin"), never under "When shown".
@@ -264,7 +264,7 @@ local TOAST_SECTION = "suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_to
 -- D2: no Move button; "move" searches land on the position rows, which say where it is set.
 local MOVE_WORDS = "move edit mode drag"
 Data[#Data + 1] = function(B)
-    local W = B.windows
+    local W, S = B.windows, B.style
     return {
         { "bnetToast", "Battle.net toast", "interface", W, presence = "bnetToast:enabled", available = "toastOnSkinPage",
             handles = "toast toastText", stage = "toast" },
@@ -294,86 +294,86 @@ Data[#Data + 1] = function(B)
         { "shown",
             { "bnetToast:enabled", W, TOAST_SECTION, presence = true, noControl = true },
         },
-        { "microBar", "Micro Bar", "interface", W, presence = "skin:skins.microMenu", handles = "microBar", stage = "micro" },
+        { "microBar", "Micro Bar", "interface", S, presence = "skin:skins.microMenu", handles = "microBar", stage = "micro" },
         { "size",
-            { "skin:icons.microMenu.scale", W, "micro", geometry = "size" },
-            { "skin:icons.microMenu.layoutWidth", W, "micro", geometry = "width" },
-            { "skin:icons.microMenu.layoutPoint", W, "micro" },
-            { "skin:icons.microMenu.layoutRelativePoint", W, "micro" },
-            { "skin:icons.microMenu.layoutX", W, false, geometry = "x", editMode = true, searchWords = MOVE_WORDS },
-            { "skin:icons.microMenu.layoutY", W, false, geometry = "y", editMode = true, searchWords = MOVE_WORDS },
-            { "skin:icons.microMenu.locked", W, false, noControl = true, keep = true },
-            { "skin:icons.microMenu.positionPreset", W, false, noControl = true, keep = true },
-            { "skin:icons.microMenu.orientation", W, "micro", basics = true },
-            { "skin:icons.microMenu.buttonsPerLine", W, "micro", basics = true },
-            { "skin:icons.microMenu.growth", W, "micro" },
-            { "skin:icons.microMenu.spacing", W, "micro" },
-            { "skin:icons.microMenu.padding", W, "micro" },
-            { "skin:icons.microMenu.layoutMode", W, "micro", basics = true, hint = "layoutEngine" },
+            { "skin:icons.microMenu.scale", S, "micro", geometry = "size" },
+            { "skin:icons.microMenu.layoutWidth", S, "micro", geometry = "width" },
+            { "skin:icons.microMenu.layoutPoint", S, "micro" },
+            { "skin:icons.microMenu.layoutRelativePoint", S, "micro" },
+            { "skin:icons.microMenu.layoutX", S, false, geometry = "x", editMode = true, searchWords = MOVE_WORDS },
+            { "skin:icons.microMenu.layoutY", S, false, geometry = "y", editMode = true, searchWords = MOVE_WORDS },
+            { "skin:icons.microMenu.locked", S, false, noControl = true, keep = true },
+            { "skin:icons.microMenu.positionPreset", S, false, noControl = true, keep = true },
+            { "skin:icons.microMenu.orientation", S, "micro", basics = true },
+            { "skin:icons.microMenu.buttonsPerLine", S, "micro", basics = true },
+            { "skin:icons.microMenu.growth", S, "micro" },
+            { "skin:icons.microMenu.spacing", S, "micro" },
+            { "skin:icons.microMenu.padding", S, "micro" },
+            { "skin:icons.microMenu.layoutMode", S, "micro", basics = true, hint = "layoutEngine" },
         },
         { "look",
-            { "skin:icons.microMenu.preset", W, false, basics = true, editor = "microPresets" },
-            { "skin:icons.microMenu.barFrame", W, "micro", basics = true },
-            { "skin:icons.microMenu.barMaterial", W, "micro", basics = true },
-            { "skin:icons.microMenu.barBackground", W, "micro" },
-            { "skin:icons.microMenu.barBorder", W, "micro" },
-            { "skin:icons.microMenu.shape", W, "micro" },
-            { "skin:icons.microMenu.radius", W, "micro" },
+            { "skin:icons.microMenu.preset", S, false, basics = true, editor = "microPresets" },
+            { "skin:icons.microMenu.barFrame", S, "micro", basics = true },
+            { "skin:icons.microMenu.barMaterial", S, "micro", basics = true },
+            { "skin:icons.microMenu.barBackground", S, "micro" },
+            { "skin:icons.microMenu.barBorder", S, "micro" },
+            { "skin:icons.microMenu.shape", S, "micro" },
+            { "skin:icons.microMenu.radius", S, "micro" },
         },
         { "colors",
-            { "skin:color.microBarFill", W, "basic", color = true },
-            { "skin:color.microBarFillAlt", W, "basic", color = true },
-            { "skin:color.microBarBorder", W, "basic", color = true },
+            { "skin:color.microBarFill", S, "basic", color = true },
+            { "skin:color.microBarFillAlt", S, "basic", color = true },
+            { "skin:color.microBarBorder", S, "basic", color = true },
         },
     }
 end
 Data[#Data + 1] = function(B)
-    local W = B.windows
+    local S = B.style
     local gate = "skin:icons.microMenu.layoutMode=owned"
     local shown = { "shown",
-        { "skin:icons.microMenu.visibility", W, "micro", basics = true, requires = gate },
+        { "skin:icons.microMenu.visibility", S, "micro", basics = true, requires = gate },
     }
     for _, key in ipairs({ "loadHideInHousing", "loadHideInCombat", "loadHideInGroup", "loadHideInInstance",
         "loadHideInVehicle", "loadHideMounted", "loadHideNoTarget", "loadHideOutOfCombat", "loadHideOutOfCombatNoTarget",
         "loadHideResting", "loadHideSolo", "loadHideStealthed", "loadShowWhenInjured" }) do
-        shown[#shown + 1] = { "skin:icons.microMenu." .. key, W, "micro", requires = gate }
+        shown[#shown + 1] = { "skin:icons.microMenu." .. key, S, "micro", requires = gate }
     end
     return {
         shown,
         { "skin",
-            { "skin:skins.microMenu", W, "micro", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
+            { "skin:skins.microMenu", S, "micro", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
         },
-        { "microButtons", "Micro Bar buttons", "interface", W, parent = "microBar", handles = "microButton", stage = "micro" },
+        { "microButtons", "Micro Bar buttons", "interface", S, parent = "microBar", handles = "microButton", stage = "micro" },
         { "size",
-            { "skin:icons.microMenu.buttonSize", W, "micro", geometry = "size" },
+            { "skin:icons.microMenu.buttonSize", S, "micro", geometry = "size" },
         },
         { "look",
-            { "skin:icons.microMenu.buttonBackground", W, "micro", basics = true },
-            { "skin:icons.microMenu.buttonBorder", W, "micro", basics = true },
-            { "skin:icons.microMenu.hoverStyle", W, "micro", basics = true },
+            { "skin:icons.microMenu.buttonBackground", S, "micro", basics = true },
+            { "skin:icons.microMenu.buttonBorder", S, "micro", basics = true },
+            { "skin:icons.microMenu.hoverStyle", S, "micro", basics = true },
         },
         { "colors",
-            { "skin:color.microButtonFill", W, "basic", color = true },
-            { "skin:color.microButtonFillAlt", W, "basic", color = true },
-            { "skin:color.microButtonBorder", W, "basic", color = true },
+            { "skin:color.microButtonFill", S, "basic", color = true },
+            { "skin:color.microButtonFillAlt", S, "basic", color = true },
+            { "skin:color.microButtonBorder", S, "basic", color = true },
         },
-        { "microIcons", "Micro Bar icons", "interface", W, parent = "microBar", handles = "microIcon", stage = "micro" },
+        { "microIcons", "Micro Bar icons", "interface", S, parent = "microBar", handles = "microIcon", stage = "micro" },
         { "size",
-            { "skin:icons.microMenu.iconSize", W, "micro", geometry = "size", shared = "microButtons" },
+            { "skin:icons.microMenu.iconSize", S, "micro", geometry = "size", shared = "microButtons" },
         },
         { "look",
-            { "skin:icons.microMenu.iconStyle", W, "micro", basics = true },
-            { "skin:icons.microMenu.tint", W, "micro", basics = true },
-            { "skin:icons.microMenu.normalOpacity", W, "micro", basics = true },
-            { "skin:icons.microMenu.hoverOpacity", W, "micro" },
-            { "skin:icons.microMenu.pressedOpacity", W, "micro" },
-            { "skin:icons.microMenu.disabledOpacity", W, "micro" },
+            { "skin:icons.microMenu.iconStyle", S, "micro", basics = true },
+            { "skin:icons.microMenu.tint", S, "micro", basics = true },
+            { "skin:icons.microMenu.normalOpacity", S, "micro", basics = true },
+            { "skin:icons.microMenu.hoverOpacity", S, "micro" },
+            { "skin:icons.microMenu.pressedOpacity", S, "micro" },
+            { "skin:icons.microMenu.disabledOpacity", S, "micro" },
         },
         { "colors",
-            { "skin:color.microIcon", W, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
-            { "skin:color.microIconHover", W, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
-            { "skin:color.microIconPressed", W, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
-            { "skin:color.microIconDisabled", W, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
+            { "skin:color.microIcon", S, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
+            { "skin:color.microIconHover", S, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
+            { "skin:color.microIconPressed", S, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
+            { "skin:color.microIconDisabled", S, "basic", requires = "skin:icons.microMenu.tint=theme", color = true },
         },
     }
 end

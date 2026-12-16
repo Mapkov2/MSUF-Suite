@@ -11,8 +11,8 @@ local _, P = ...
 -- window, its rows' plates, its details window; a part that is off shows the
 -- plain Blizzard look). Building or painting them never touches a game frame:
 -- the real Micro Bar, toast and meter are skinned by the engine, not here.
--- Their screen positions stay in Edit Mode. AppearancePreview.lua calls Build
--- once, Shown(preview, skin), Layout(preview, top, width) -> bottom and
+-- Their screen positions stay in Edit Mode. Build a stage on first selection.
+-- AppearancePreview.lua calls Shown(preview, skin), Layout(preview, top, width) -> bottom and
 -- Paint(preview, skin) on repaints.
 local Tr = P.Tr
 local K = P.PreviewCanvas
@@ -310,9 +310,10 @@ end
 ------------------------------------------------------------------ hooks
 function Samples.Build(preview, skin)
     if preview.AddHandle == nil then return end
-    if skin.Surface and skin.DB.icons and skin.DB.icons.microMenu then BuildMicro(preview, skin) end
-    if P.catalog[TOAST] then BuildToast(preview) end
-    BuildMeter(preview)
+    local stage = preview.stage
+    if stage == "micro" and not preview.micro and skin.Surface and skin.DB.icons and skin.DB.icons.microMenu then BuildMicro(preview, skin) end
+    if stage == "toast" and not preview.toast and P.catalog[TOAST] then BuildToast(preview) end
+    if stage == "meter" and not preview.meter then BuildMeter(preview) end
 end
 
 -- The quest list, trainer list and selected addon's window use a sample-owned card.
