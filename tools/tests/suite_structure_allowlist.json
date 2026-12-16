@@ -3752,12 +3752,6 @@
    "symbol": "M.ShowStatusFeedback"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsLooks.lua",
-   "kind": "addon",
-   "reason": "Optional Menu2 preview chrome (P.M.PreviewHelpers) on the look card pictures. Older MSUF hosts lack it; the pictures stay plain and keep working.",
-   "symbol": "chrome.ApplyPreviewChrome"
-  },
-  {
    "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_Modules/Surfaces.lua exports PixelUnit only after runtime loads. A disabled-module preview remains available with a one-unit fallback without loading gameplay modules.",
@@ -5736,18 +5730,6 @@
    "kind": "addon",
    "reason": "The MSUF host sets this ownership marker only on tooltips currently claimed by its own unit frames.",
    "symbol": "tooltip._msufUnitTooltipOwner (= GameTooltip)"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Chat/Chat.lua",
-   "kind": "addon",
-   "reason": "The MSUF ScopeOverrideBar widget is optional. Without it the chat page shows no tab bar and opens on its remembered tab.",
-   "symbol": "P.W.ScopeOverrideBar"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Chat/Chat.lua",
-   "kind": "addon",
-   "reason": "P.M is MSUF2 (Menu/Bridge.lua). BindSegment registers the chat page's tab bar for search and keyboard; without it the tab bar works unregistered.",
-   "symbol": "P.M.BindSegment"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Bags/Bags.lua",

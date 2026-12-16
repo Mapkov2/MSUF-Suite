@@ -19282,14 +19282,6 @@
     },
     {
       "category": "locale",
-      "item": "Texts",
-      "basis": "owner",
-      "evidence": "UX11-STRUCT parts-list titles; MSUF_Suite_Options/Pages/ActionBars/ActionBarsRegistry.lua, ExperienceBar/XPBarRegistry.lua and the 10 MSUF_Suite/Locales files",
-      "reason": "UX11 one word per kind (owner order): the list group 'Texts' is titled 'Text' now; translations removed.",
-      "date": "2026-12-11"
-    },
-    {
-      "category": "locale",
       "item": "Jundies",
       "basis": "owner",
       "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua preserves look 1 as Candies. MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistryData.lua keeps Jundies and Jundis searchable. See tools/tests/suite_nameplates_profiles_ui_contract.lua.",
@@ -21927,15 +21919,15 @@
     {
       "category": "labels",
       "item": "[\"Tab text padding\"]",
-      "replacement": "[\"Space around tab text\"]",
+      "replacement": "[\"Space around the text\"]",
       "owners": [
         "forever:chat.tabPadding",
         "retail:chat.tabPadding"
       ],
       "basis": "moved",
-      "evidence": "tools/suite_inventory_catalog.lua checks chat in the finalized MSUF_Suite/Core/Catalog tables.",
-      "reason": "The caption changed on the listed settings. Each client and owner must still supply the exact replacement.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite/Core/Catalog/Chat.lua tabPadding",
+      "reason": "The same chat setting keeps its key and range on both clients. The tab editor uses the shorter caption.",
+      "date": "2026-12-16"
     },
     {
       "category": "labels",
@@ -22580,11 +22572,11 @@
     {
       "category": "locale",
       "item": "Click to open its Basics: size and attachment.",
-      "replacement": "Left-click: open Basics (size and attachment)",
+      "replacement": "Rows and size",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
-      "reason": "The bar tooltip names the button and preserves the same action.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua HandleTip and the handle click calling FocusSection(\"basics\").",
+      "reason": "The bar still opens its settings. The tooltip names the visible section.",
+      "date": "2026-12-16"
     },
     {
       "category": "locale",
@@ -22977,18 +22969,6 @@
       "basis": "moved",
       "evidence": "Catalog replacement for forever:characterExtras.modelDurabilityY. The matching catalog entries verify every affected owner.",
       "reason": "The English catalog caption follows the owner-specific rename.",
-      "date": "2026-12-15"
-    },
-    {
-      "category": "locale",
-      "item": "Edit Mode",
-      "replacement": "Move in Edit Mode",
-      "movers": [
-        "MSUFSuite.buffReminders:buffs"
-      ],
-      "basis": "moved",
-      "evidence": "MSUF_Suite/Core/HostBridgeMenuPages.lua",
-      "reason": "The toolbar opens Edit Mode for the reminder mover instead of a separate search entry.",
       "date": "2026-12-15"
     },
     {
@@ -24053,11 +24033,11 @@
     {
       "category": "locale",
       "item": "Tab text padding",
-      "replacement": "Space around tab text",
+      "replacement": "Space around the text",
       "basis": "moved",
-      "evidence": "Catalog replacement for forever:chat.tabPadding. The matching catalog entries verify every affected owner.",
-      "reason": "The English catalog caption follows the owner-specific rename.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite/Core/Catalog/Chat.lua tabPadding",
+      "reason": "The same chat setting keeps its key and range on both clients. The tab editor uses the shorter caption.",
+      "date": "2026-12-16"
     },
     {
       "category": "locale",
@@ -24107,7 +24087,7 @@
     {
       "category": "locale",
       "item": "This bar cannot be moved on its own right now.",
-      "replacement": "Left-click: open Basics (size and attachment)",
+      "replacement": "Rows and size",
       "movers": [
         "MSUFSuite.cooldownManager:assistIcon",
         "MSUFSuite.cooldownManager:bar",
@@ -24124,9 +24104,9 @@
         "MSUFSuite.cooldownManager:uti"
       ],
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
-      "reason": "The per-bar move button and its disabled tooltip are retired. Basics exposes attachment and Edit Mode owns the bar movers.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua HandleTip and CooldownManagerHomesData.lua rows",
+      "reason": "The handle opens the bar settings. All individual movers are still required.",
+      "date": "2026-12-16"
     },
     {
       "category": "locale",
@@ -24416,6 +24396,50 @@
       "evidence": "MSUF_Suite/Core/Catalog: the shadow distance keeps both choices and their stored numbers, now captioned \"1\" and \"2\".",
       "reason": "Owner request 2026-12-15: captions and values no longer name the px unit.",
       "date": "2026-12-15"
+    },
+    {
+      "category": "labels",
+      "item": "[\"Font\"]",
+      "replacement": "[\"Font and size\"]",
+      "owners": [
+        "forever:chat.tabFont",
+        "retail:chat.tabFont"
+      ],
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Chat.lua tabFont",
+      "reason": "The same chat font selector is paired with its size control.",
+      "date": "2026-12-16"
+    },
+    {
+      "category": "labels",
+      "item": "[\"Space between docked tabs\"]",
+      "replacement": "[\"Space between tabs\"]",
+      "owners": [
+        "forever:chat.tabGap",
+        "retail:chat.tabGap"
+      ],
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Chat.lua tabGap",
+      "reason": "The same chat setting keeps its key and range on both clients. The tab editor uses the shorter caption.",
+      "date": "2026-12-16"
+    },
+    {
+      "category": "locale",
+      "item": "Space between docked tabs",
+      "replacement": "Space between tabs",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Chat.lua tabGap",
+      "reason": "The same chat setting keeps its key and range on both clients. The tab editor uses the shorter caption.",
+      "date": "2026-12-16"
+    },
+    {
+      "category": "locale",
+      "item": "What to remind",
+      "replacement": "What should I remind you of?",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/BuffReminders/BuffRemindersHomesData.lua reminders",
+      "reason": "The same reminder picker opens the class, personal and consumable choices.",
+      "date": "2026-12-16"
     }
   ]
 }

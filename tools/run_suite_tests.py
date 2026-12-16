@@ -113,11 +113,11 @@ EXTRA = {
     "suite_cdm_count_font_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_glimmer_default_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_replacement_aura_contract.lua": [[flavor] for flavor in FLAVORS],
-    "suite_menu_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_menu_geometry_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_buff_reminders_layout_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_buff_reminders_homes_contract.lua": [[]],
     "suite_buff_reminders_page_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
-    "suite_zoom_tab_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_zoom_tab_geometry_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_nameplates_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -136,7 +136,7 @@ EXTRA = {
     "suite_damage_meter_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_damage_meter_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_skin_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
-    "suite_tooltips_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_tooltips_basics_view_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_tooltips_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     # The Tooltips page's look tab (Pages/Appearance/TooltipsLooks.lua on Menu/LookPage.lua).
     "suite_tooltips_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
@@ -150,6 +150,7 @@ EXTRA = {
     "suite_chat_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     # P.Set steps read "<page>, <setting>: <value>" where the host builds step labels (8.0), the setting name on 7.0.
     "suite_history_step_label_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
+    "suite_undo_part_switch_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     # A write's edited marks are part of its undo step: Undo takes them back, Redo brings them again.
     "suite_history_edited_marker_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_chat_preview_native_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -211,6 +212,7 @@ EXTRA = {
     "suite_tracker_sources_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_macros_menu_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_options_menu_contract.lua": [[], ["Forever"]],
+    "suite_options_menu_preview_fit_contract.lua": [[], ["Forever"]],
     "suite_navigation_contract.lua": [[host, flavor] for host in ("-", str(MSUF_70)) for flavor in FLAVORS],
     "suite_menu_ux_contract.lua": [[], ["Forever"]],
     "suite_buff_reminders_preview_contract.lua": [[], ["Forever"]],
