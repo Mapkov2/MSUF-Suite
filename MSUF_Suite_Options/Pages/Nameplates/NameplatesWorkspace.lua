@@ -23,6 +23,12 @@ local COPY_CATEGORIES = {
     { key = "range", label = "Range check" }, { key = "clicks", label = "Click area" },
 }
 local current = "enemy"
+-- The tab shown: ALL (All nameplates: looks and every plate type at once, NameplatesLooks.lua) or the plate type.
+-- The first visit of the session opens All nameplates, later visits the tab shown last.
+local ALL = "all"
+local tab
+Workspace.ALL = ALL
+function Workspace.Tab() return tab or ALL end
 
 local nameOptions = {
     enemy = { "enemyCenterName", "enemyPlateNameClassColor", "enemyPlateNameTypeColor", "enemyExtraTextTitle" },
@@ -244,7 +250,8 @@ end
 
 function Workspace.Open(kind)
     if Workspace.ui then return Workspace.Select(Workspace.ui, kind) end
-    if LABELS[kind] then current = kind return true end
+    if kind == ALL then tab = ALL return true end
+    if LABELS[kind] then current, tab = kind, kind return true end
 end
 
 -- Skin settings act only through a nameplate look other than Blizzard, and
@@ -320,9 +327,11 @@ P.Gates[ID] = function(rule, key)
     return true
 end
 
--- Switches the plate type: the selector, the top bar, the name options of
--- this type and the preview's sample follow it.
+-- Switches the tab: All nameplates (the plate type stays the one shown last) or a plate type. The selector, the
+-- top bar, the name options of the type, the preview's sample and its All nameplates view follow it.
 function Workspace.Select(ui, kind)
+    local all = kind == ALL
+    if all then kind = current end
     if not LABELS[kind] or ui.selecting then return false end
     ui.selecting = true
     local changed = current ~= kind
@@ -330,15 +339,16 @@ function Workspace.Select(ui, kind)
     for rows, scope in pairs(ui.nameOptionRows) do rows:SetShown(kind == scope) end
     -- The page builder lays out no flow sections: the editor is the page.
     P.Suite.HostBridge.SetMenuFlowEntries(ui.builder, {})
+    changed = changed or (tab == ALL) ~= all
+    tab = all and ALL or kind
     if ui.selector then ui.selector:Refresh() end
     if changed and ui.copyPopup then ui.copyPopup.Hide() end
     local TopBar = P.NameplatesTopBar
     if TopBar then
-        TopBar.RefreshCopy(ui)
+        TopBar.RefreshTab(ui)
         TopBar.PaintDots(ui)
     end
     local side = SIDES[kind]
-    if ui.copy then ui.copy:SetShown(side ~= nil) end
     if side then
         P.NameplatesAdvancedAuras.SelectSide(side, kind)
         P.ShowNameplatesSample(side, kind)
@@ -347,15 +357,25 @@ function Workspace.Select(ui, kind)
         local scroll = P.M.scrollFrame
         if scroll and scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
     end
+    if ui.preview then P.NameplatesMultiPreview.Set(ui.preview, all) end
     ui.selecting = nil
     return true
 end
 
--- The page's top bar (plan D7, Menu/EditorTopBar.lua): the plate type tabs,
--- then "Copy Enemy to…" and ... (NameplatesTopBar.lua).
+-- The preview left All nameplates on its own (a jump to a setting, a plate click): the plate type's tab shows.
+function Workspace.LeftAll()
+    local ui = Workspace.ui
+    if tab ~= ALL or not ui or ui.selecting then return end
+    tab = current
+    if ui.selector then ui.selector:Refresh() end
+    P.NameplatesTopBar.RefreshTab(ui)
+end
+
+-- The page's top bar (plan D7, Menu/EditorTopBar.lua): All nameplates and the plate type tabs, then Layout,
+-- "Reset Enemy" and "Copy…" (NameplatesTopBar.lua).
 -- Returns nil on a host without the selector or the builder's flow entries.
 function Workspace.Header(ctx, builder)
-    local values = {}
+    local values = { { value = ALL, text = Tr("All nameplates") } }
     for _, kind in ipairs(ORDER) do values[#values + 1] = { value = kind, text = Tr(LABELS[kind]) } end
     local ui = { nameOptionRows = {} }
     Workspace.ui = ui
@@ -363,7 +383,7 @@ function Workspace.Header(ctx, builder)
     local result = P.EditorTopBar.Header(ctx, builder, P.EditorShell.Module(ID), {
         ui = ui, values = values, title = "Nameplates",
         room = function() return TopBar and TopBar.Room() or 24 end,
-        get = function() return current end, set = function(kind) Workspace.Select(ui, kind) end,
+        get = function() return Workspace.Tab() end, set = function(kind) Workspace.Select(ui, kind) end,
         meta = P.Meta(PAGE, ID, "view.area", "ephemeral"),
         actions = function(head, shell)
             if not (P.T.Button and TopBar) then return end
@@ -374,14 +394,25 @@ function Workspace.Header(ctx, builder)
     return result
 end
 
--- After the editor exists: show the plate type chosen last.
+-- After the editor exists: show the tab chosen last (All nameplates on the first visit).
 function Workspace.Finish(ui, preview)
     if not ui then
         if preview and not preview._painted then preview:Paint() end
         return
     end
-    if preview then preview.workspace, ui.preview = ui, preview end
-    Workspace.Select(ui, current)
+    if preview then
+        preview.workspace, ui.preview = ui, preview
+        -- Maximize builds a second copy of the page and Restore shows the first again: the copy on screen is the one
+        -- the tabs, the plate clicks and the preview callbacks drive, on the tab chosen last.
+        preview.body:GetParent():HookScript("OnShow", function()
+            P.NameplatesEditor.BindPreviewActions(preview)
+            if Workspace.ui ~= ui then
+                Workspace.ui = ui
+                Workspace.Select(ui, Workspace.Tab())
+            end
+        end)
+    end
+    Workspace.Select(ui, Workspace.Tab())
     if preview and not preview._painted then preview:Paint() end
     ui.building = nil
 end

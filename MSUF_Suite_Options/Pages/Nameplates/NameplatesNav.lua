@@ -27,6 +27,29 @@ function A.Expand(ui)
     if ui.groupPreviewEnabled then P.NameplatesMultiPreview.Set(ui, false) end
 end
 
+-- The settings instead of the look tab (HOMES-SEAM adapter.ShowSettings): All nameplates gives way to the plate
+-- type shown last.
+function A.ShowSettings()
+    local Workspace = P.NameplatesWorkspace
+    if Workspace.Tab() == Workspace.ALL then Workspace.Open(Kind()) end
+end
+
+-- "Applies to" of the Whole nameplate ("For all nameplates" on the look tab opens it): its size, font, distance and
+-- stacking apply to every plate type, its look and display to the one shown. nil: the editor's own wording.
+function A.AppliesText(part, kind)
+    if part.key ~= mod.spec.global then return nil end
+    local all, shared, own = Registry.AllBits(), false, false
+    for _, group in ipairs(Registry.GroupsFor(part, kind)) do
+        for _, key in ipairs(Registry.SettingsFor(part, group, kind)) do
+            local _, bits = Registry.Setting(key)
+            if bits == all then shared = true else own = true end
+        end
+    end
+    if shared and own then
+        return P.Tr("Applies to: %s plates, some settings to every type"):format(P.Tr(P.NameplatesWorkspace.Label(kind)))
+    end
+end
+
 -- A part with an element row: the preview selects it, its folded group in
 -- the parts list opens and its row scrolls into view. The whole nameplate and
 -- parts without a row stay with the inspector (inspectedKey).

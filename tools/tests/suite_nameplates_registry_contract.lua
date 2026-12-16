@@ -117,7 +117,19 @@ for _, key in ipairs(Suite.NameplateHostSettings.Keys("nameplates")) do Mapped("
 for _, key in ipairs({ "nameplates.fontColorR", "nameplates.fontColorG", "nameplates.fontColorB",
     "colors.npc.color.friendly", "general.kickReadyShowNameplates" }) do Mapped(key, "NameplateFonts") end
 local npcColor = P.NameplateFonts.FriendlyNPCColorTarget()
-if npcColor then Mapped(npcColor.settingKey, "NameplateFonts.FriendlyNPCColorTarget") end
+if npcColor then
+    Mapped(npcColor.settingKey, "NameplateFonts.FriendlyNPCColorTarget")
+    local M, apply = mw.M, P.S.Apply
+    local r, g, b = npcColor.get()
+    P.S.Apply = function() end -- the registry fixture has no live nameplates
+    assert(M.SyncExternalHistoryState())
+    local steps = #M.historyUndo
+    assert(npcColor.set(.2, .4, .6) and #M.historyUndo == steps + 1, "friendly NPC color bypassed history")
+    assert(M.Undo())
+    local x, y, z = npcColor.get()
+    assert(x == r and y == g and z == b, "Undo did not restore the friendly NPC color")
+    P.S.Apply = apply
+end
 for _, key in ipairs(P.NameplateBarTextures.BarDetailKeys()) do Mapped(key, "NameplateBarTextures") end
 for key in pairs(rules) do
     if P.NameplateBarTextures.LegacyRule(key) then Mapped(key, "NameplateBarTextures (legacy)") end

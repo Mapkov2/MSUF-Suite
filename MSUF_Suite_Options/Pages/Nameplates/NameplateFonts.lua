@@ -283,7 +283,8 @@ local NAME_COLOR_FIELDS = { "nameColorMode", "nameColorR", "nameColorG", "nameCo
 -- The custom player name color for the part's ::: palette. Like MSUF's color picker it is offered only while the
 -- player name color is Custom, and picking it sets that mode.
 function Fonts.NameColorTarget()
-    if not (NativeScope() and HostSettings()) or NameMode("player") ~= "CUSTOM" then return end
+    if not (NativeScope() and HostSettings()) then return end
+    if NameMode("player") ~= "CUSTOM" then return nil, P.Tr("Choose Custom Color for player names first.") end
     return {
         label = P.Tr("Custom name color"), settingKey = "nameplates.nameColorR",
         get = function()
@@ -558,7 +559,9 @@ function Fonts.FriendlyNPCColorTarget()
         get = function() return colors.GetNPCColor("friendly") end,
         set = function(r, g, b)
             if P.Combat() or profile ~= Bridge.CurrentFrameProfile() then return false end
-            colors.SetNPCColor("friendly", r, g, b)
+            P.WithHistory(P.Tr("Friendly NPC Color"), "colors.npc.color.friendly", function()
+                colors.SetNPCColor("friendly", r, g, b)
+            end)
             P.S.Apply("nameplates")
             P.Refresh()
             return true

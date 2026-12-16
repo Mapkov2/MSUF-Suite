@@ -2,8 +2,7 @@ local _, P = ...
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- The nameplate preview's tool rows: the shared preview toolbar above the
 -- canvas (Menu/PreviewToolbar.lua: the Sample menu with its states and the
--- raid mark, the background picker; "Single preview" while Compare plate
--- types shows), zoom and snap under the canvas and the selected part's tools
+-- raid mark, the background picker), zoom and snap under the canvas and the selected part's tools
 -- on it (Reset, Layer, Both arrows ...). NameplatesEditor.lua builds them
 -- through Tools.Build and Tools.BuildSelection. The preview is the true
 -- plate: no captions, no hints, no ghosts, no name chips, no preview-only
@@ -250,15 +249,20 @@ function Tools.SampleShown(ui, key)
 end
 function Tools.SampleActive(ui, key) return SAMPLE_BY_KEY[key].read(ui) == true end
 
+-- Sets one sample switch (on: true or false).
+function Tools.SetSample(ui, key, on)
+    local state = SAMPLE_BY_KEY[key]
+    if not state or P.Combat() or not Tools.SampleShown(ui, key) then return false end
+    if state.custom then BeginCustomSample(ui) end
+    state.write(ui, on == true)
+    ui:Paint()
+    return true
+end
+
 -- Turns one sample switch over, as its menu entry does.
 function Tools.ToggleSample(ui, key)
     local state = SAMPLE_BY_KEY[key]
-    if not state or P.Combat() or not Tools.SampleShown(ui, key) then return false end
-    local active = state.read(ui) == true
-    if state.custom then BeginCustomSample(ui) end
-    state.write(ui, not active)
-    ui:Paint()
-    return true
+    return state ~= nil and Tools.SetSample(ui, key, state.read(ui) ~= true)
 end
 
 local function TypeCaption(ui)
@@ -267,8 +271,7 @@ local function TypeCaption(ui)
     return typeName and Tr("Type: %s"):format(Tr(typeName)) or Tr("Type")
 end
 
-local function TypeMenu(ui, menu)
-    local entry = menu:CreateButton(TypeCaption(ui))
+local function TypeRadios(ui, entry)
     for index, role in ipairs(P.Suite.NameplateStyle.Roles) do
         entry:CreateRadio(Tr(role.label), function()
             return not ui.enemyPlayer and (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == index
@@ -286,6 +289,8 @@ local function TypeMenu(ui, menu)
         ui:Paint()
     end)
 end
+
+local function TypeMenu(ui, menu) TypeRadios(ui, menu:CreateButton(TypeCaption(ui))) end
 
 local function ScenarioMenu(ui, menu)
     local entry = menu:CreateButton(Tr("Scenario: %s"):format(Tr(ui.sampleScenario and ui.sampleScenario.label or "Custom")))
@@ -339,8 +344,8 @@ local function RaidMenu(ui, menu)
 end
 
 -- What the sample shows (the toolbar's Sample menu). Its switches set the
--- plate's states (target, casting, raid mark ...); Compare plate types lives
--- in the page's ... menu.
+-- plate's states (target, casting, raid mark ...); every plate type at once
+-- is the All nameplates tab.
 local function FillSampleMenu(ui, menu)
     for _, state in ipairs(SAMPLE_STATES) do
         if not state.submenu and (not state.shown or state.shown(ui)) then
@@ -358,7 +363,7 @@ local function EditorShown(ui) return not ui.compact and not ui.groupPreviewEnab
 
 -- The shared preview toolbar heads the preview column (NameplatesPreviewLayout
 -- places it): the Sample menu and the background picker while the editor
--- shows, "Single preview" back from Compare plate types.
+-- shows (the All nameplates tab leaves through the tabs or a plate click).
 local function BuildPlateToolbar(ui)
     local bar = P.PreviewToolbar.New(ui.body, {
         sample = { tip = "Choose what the sample shows: target, casting, raid mark, type.",
@@ -369,17 +374,149 @@ local function BuildPlateToolbar(ui)
                 if not H.EnsurePreviewBackgroundButton then return nil end
                 return H.EnsurePreviewBackgroundButton(ui.body, parent)
             end },
-            { id = "single", label = "Single preview", run = function() P.NameplatesMultiPreview.Set(ui, false) end,
-              shown = function() return ui.groupPreviewEnabled == true and not ui.compact end },
         },
     })
     Register(bar.sample, "groupPreview", "Sample")
     ui.previewToolbar, ui.backgroundButton = bar, bar.actions.background
 end
 
+------------------------------------------------------------------ "Show it as"
+-- The common sample states as chips on the canvas, bottom left (a lit chip is on): Normal (the plain plate), My
+-- target, Casting, Has aggro and the mob type (its menu) on enemy plates; Normal, My target, In my group on friendly
+-- ones. The rarer states stay in the Sample menu. Over them, top left, the hint until a part is selected.
+local function Plain(ui) return not Target(ui) and not State().Get(ui, "mouseover") and not State().Get(ui, "ooc") end
+local function Normal(ui)
+    if ui.sampleKind == "friendly" then return Plain(ui) and ui.friendlyOutsider == true end
+    return Plain(ui) and not Casting(ui) and not State().Get(ui, "aggro") and ui.previewRole == nil and not ui.enemyPlayer
+end
+
+-- The plain plate: no target, mouseover, out of combat, cast or aggro (the chip released the selected part's states).
+local function SetNormal(ui)
+    if P.Combat() then return end
+    BeginCustomSample(ui)
+    ui.targetSample, ui.focusSample, ui.aggroSample, ui.questSample = false, false, false, false
+    ui.mouseoverSample, ui.hoverHealth, ui.opacitySample = false, nil, false
+    ui.castingSample, ui.uninterruptible, ui.interruptedSample, ui.forceCastDemo = false, false, false, nil
+    if ui.sampleKind == "friendly" then ui.friendlyOutsider = true else SetType(ui, nil) end
+    ui:Paint()
+end
+
+local function TypeLabel(ui)
+    local role = P.Suite.NameplateStyle.Roles[ui.previewRole or P.Get(ID, "enemyPreviewRole")]
+    return ui.enemyPlayer and "Player" or role and role.label or "Type"
+end
+
+local function OnFriendly(ui) return ui.sampleKind == "friendly" end
+-- A chip line: its 20 px chip and the gap to the next line.
+local CHIP_LINE = 24
+local SHOW_AS = {
+    { key = "showNormal", label = "Normal", read = Normal, run = SetNormal },
+    { key = "showTarget", label = "My target", sample = "targetSample" },
+    { key = "showCasting", label = "Casting", sample = "castingSample", enemy = true },
+    { key = "showAggro", label = "Has aggro", sample = "aggroSample", enemy = true },
+    { key = "showGroup", label = "In my group", shown = FriendlySample, read = function(ui) return ui.friendlyOutsider ~= true end,
+      run = function(ui) Tools.ToggleSample(ui, "friendlyGroup") end },
+    { key = "showType", label = "Type", shown = EnemySample, menu = TypeRadios },
+}
+Tools.SHOW_AS = SHOW_AS
+
+local function ChipShown(ui, chip)
+    if chip.enemy and OnFriendly(ui) then return false end
+    if chip.shown then return chip.shown(ui) end
+    return not chip.sample or Tools.SampleShown(ui, chip.sample)
+end
+
+local function ChipOn(ui, chip)
+    if chip.menu then return true end
+    if chip.read then return chip.read(ui) == true end
+    return Tools.SampleActive(ui, chip.sample)
+end
+
+-- A chip is a choice, never a switch that is off: an unlit one keeps the button's text, a lit one the active pill.
+local function PaintChip(button, on)
+    local fill, text = T.colors.pillActive or T.colors.accent, on and T.colors.pillTextActive or T.colors.text
+    button.pill = button.pill or button:CreateTexture(nil, "BACKGROUND", nil, 7)
+    button.pill:SetAllPoints(button)
+    button.pill:SetColorTexture(fill[1], fill[2], fill[3], on and (fill[4] or 1) or 0)
+    local label = HM.GetControlLabel(button)
+    if label then label:SetTextColor(text[1], text[2], text[3], 1) end
+    button:SetAlpha(1)
+end
+
+local function BuildShowAs(ui)
+    local bar = CreateFrame("Frame", nil, ui.canvas)
+    bar:SetFrameLevel(ui.canvas:GetFrameLevel() + 25)
+    bar:SetPoint("BOTTOMLEFT", ui.canvas, "BOTTOMLEFT", 8, 8)
+    bar:SetSize(1, 20)
+    bar.caption = T.Font(bar, "GameFontDisableSmall", "Show it as", T.colors.muted, "body")
+    bar.caption:SetPoint("LEFT", bar, "LEFT", 0, 0)
+    bar.chips = {}
+    for index, chip in ipairs(SHOW_AS) do
+        local button = SampleButton(ui, bar, chip.key, chip.label, function(self)
+            if chip.menu then
+                P.ContextMenu(self, function(_, root) chip.menu(ui, root) end)
+                return
+            end
+            -- The chip turns over what it shows lit, then that choice wins over the selected part's states.
+            local lit = ChipOn(ui, chip)
+            State().Release(ui)
+            if chip.run then chip.run(ui) else Tools.SetSample(ui, chip.sample, not lit) end
+        end)
+        button.chip = chip
+        if chip.menu then
+            button.arrow = P.ArrowIcon(button, "down", 8)
+            button.arrow:ClearAllPoints()
+            button.arrow:SetPoint("RIGHT", button, "RIGHT", -5, 0)
+        end
+        bar.chips[index] = button
+    end
+    ui.showAs = bar
+    ui.partHint = T.Font(ui.canvas, "GameFontNormal", "Click a part to change it", T.colors.text, "body")
+    ui.partHint:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", 12, -12)
+end
+
+-- Paint: which chips show on this plate kind, which are lit, the mob type's name.
+function Tools.RefreshShowAs(ui)
+    local bar = ui.showAs
+    if not bar then return end
+    local free = not ui.compact and not ui.groupPreviewEnabled
+    bar:SetShown(free)
+    if not free then return end
+    -- The chips wrap at the canvas edge (a narrow window): the lines stack upwards, the first line on top.
+    local start = math.ceil(bar.caption:GetStringWidth()) + 8
+    local room = math.max(start + 160, (ui.canvas:GetWidth() or 0) - 16)
+    local x, line, widest, placed = start, 0, 0, {}
+    for _, button in ipairs(bar.chips) do
+        local chip = button.chip
+        local shown = ChipShown(ui, chip)
+        button:SetShown(shown)
+        if shown then
+            if chip.menu then P.SetButtonText(button, Tr(TypeLabel(ui))) end
+            PaintChip(button, not chip.menu and ChipOn(ui, chip))
+            local width = Layout.FitButton(button, 160, 40)
+            if button.arrow then
+                width = width + 10
+                button:SetWidth(width)
+            end
+            if x > start and x + width > room then x, line = start, line + 1 end
+            placed[#placed + 1] = { button = button, x = x, line = line }
+            x = x + width + 4
+            widest = math.max(widest, x)
+        end
+    end
+    for _, at in ipairs(placed) do
+        at.button:ClearAllPoints()
+        at.button:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", at.x, (line - at.line) * CHIP_LINE)
+    end
+    bar.caption:ClearAllPoints()
+    bar.caption:SetPoint("LEFT", bar, "TOPLEFT", 0, -10)
+    bar:SetSize(math.max(widest, start), 20 + line * CHIP_LINE)
+end
+
 function Tools.Build(ui)
     BuildZoomTools(ui)
     BuildPlateToolbar(ui)
+    BuildShowAs(ui)
 end
 
 -- The layer shortcut (P.EditorChips.LayerIcon: MSUF's layer button, two stacked
@@ -434,11 +571,13 @@ local function RefreshGeometryTools(ui, bar, handle)
 end
 
 function Tools.RefreshSelection(ui)
+    Tools.RefreshShowAs(ui)
     local bar = ui.selectedTools
     if not bar then return end
     local def, handle = Elements.Current(ui)
     local free = not ui.compact and not ui.groupPreviewEnabled
     bar:SetShown(free and (def ~= nil or handle ~= nil))
+    if ui.partHint then ui.partHint:SetShown(free and not bar:IsShown()) end
     if not bar:IsShown() then return end
     bar.reset:SetShown(handle ~= nil and (handle.keyX ~= nil or handle.keyY ~= nil) and ui:CanMoveHandle(handle))
     RefreshGeometryTools(ui, bar, handle)

@@ -1,20 +1,21 @@
 local _, P = ...
--- The Nameplates page's top bar (plan D7), right of the plate type tabs
--- (NameplatesWorkspace.Header, the shared Menu/EditorTopBar.lua header):
--- "Copy Enemy to…" and More (Compare plate types, Layout templates, the bar and castbar texture resets).
+-- The Nameplates page's top bar (plan D7), right of the tabs (NameplatesWorkspace.Header, the shared
+-- Menu/EditorTopBar.lua header), as drawn: Layout, "Reset Enemy" and "Copy…" on a plate type's tab, Layout alone
+-- on All nameplates. "Reset Enemy" opens a menu: the plate type's reset, the bar and castbar texture resets and
+-- Layout templates (they were in More). Compare plate types is the All nameplates tab now.
 -- The page search is the field under "Parts" (Menu/ElementListSearch.lua).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
-local PAGE = "suite_nameplates"
+local PAGE, ID = "suite_nameplates", "nameplates"
 local TopBar = {}
 P.NameplatesTopBar = TopBar
-local GAP, EDGE = 8, 12
-local COPY_LABEL, COPY_MIN_WIDTH, COPY_PADDING = "Copy %s to…", 120, 26
+local GAP, EDGE, TOP, HEIGHT = 6, 12, -14, 24
+local COPY_LABEL, RESET_LABEL, MIN_WIDTH, PADDING = "Copy…", "Reset %s", 72, 26
 local KINDS = { "enemy", "neutral", "friendly", "friendlyNpc" }
 local RESETS = { { "bars", "Reset nameplate bars" }, { "cast", "Reset nameplate castbar textures" } }
 
 local function Workspace() return P.NameplatesWorkspace end
 
--- "Copy Enemy to…" keeps its widest translated caption whole.
+-- Captions keep their widest translation whole.
 local function TextWidth(text)
     local probe = TopBar.measure
     if not probe then
@@ -30,30 +31,82 @@ local function TextWidth(text)
     return math.ceil(measure(probe) or 0)
 end
 
-function TopBar.CopyCaption(kind) return Tr(COPY_LABEL):format(Tr(Workspace().Label(kind))) end
+function TopBar.ResetCaption(kind) return Tr(RESET_LABEL):format(Tr(Workspace().Label(kind))) end
 
-function TopBar.CopyWidth()
-    local width = COPY_MIN_WIDTH
-    for _, kind in ipairs(KINDS) do width = math.max(width, TextWidth(TopBar.CopyCaption(kind)) + COPY_PADDING) end
+function TopBar.ResetWidth()
+    local width = MIN_WIDTH
+    for _, kind in ipairs(KINDS) do width = math.max(width, TextWidth(TopBar.ResetCaption(kind)) + PADDING) end
     return width
 end
 
--- The two translated button captions and their gaps.
+function TopBar.CopyWidth() return math.max(MIN_WIDTH, TextWidth(Tr(COPY_LABEL)) + PADDING) end
+
+-- The two buttons and their gaps (the tabs end left of them and of Layout).
 function TopBar.Room()
     local copy = TopBar.CopyWidth()
-    return EDGE + math.max(42, TextWidth(Tr("More")) + COPY_PADDING) + GAP + copy + GAP, copy
+    return EDGE + copy + GAP + TopBar.ResetWidth() + GAP, copy
 end
 
-function TopBar.RefreshCopy(ui)
-    if ui.copy then P.SetButtonText(ui.copy, TopBar.CopyCaption(Workspace().Kind())) end
+-- The tab shown: the buttons of a plate type, or none on All nameplates (Layout moves to the edge).
+function TopBar.RefreshTab(ui)
+    local kind = Workspace().Tab() ~= "all"
+    if ui.copy then ui.copy:SetShown(kind) end
+    if ui.reset then
+        ui.reset:SetShown(kind)
+        P.SetButtonText(ui.reset, TopBar.ResetCaption(Workspace().Kind()))
+    end
+    local anchor = ui.copyAnchor
+    if anchor then
+        anchor:ClearAllPoints()
+        if kind and ui.reset then anchor:SetPoint("RIGHT", ui.reset, "LEFT", 0, 0)
+        else anchor:SetPoint("TOPRIGHT", ui.copyAnchor:GetParent(), "TOPRIGHT", -EDGE + GAP + 1, TOP) end
+    end
+end
+TopBar.RefreshCopy = TopBar.RefreshTab
+
+---------------------------------------------------------------- the Reset menu
+-- The settings the plate type's tab shows (the editor registry's parts and groups on that scope) that no other
+-- plate type's tab shows: a setting shared with another type (castbar textures, aura rows, Friendly NPCs on the
+-- friendly side) stays.
+function TopBar.KindRules(kind)
+    local registry, catalog, shownBy = P.EditorRegistry.Get(ID), P.catalog[ID].rules, {}
+    for _, scope in ipairs(KINDS) do
+        for _, part in ipairs(registry.PartsFor(scope)) do
+            for _, group in ipairs(part.groups) do
+                for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+                    local shown = shownBy[key] or {}
+                    shownBy[key], shown[scope] = shown, true
+                end
+            end
+        end
+    end
+    local rules = {}
+    for key, shown in pairs(shownBy) do
+        local rule, only = catalog[key], shown[kind] == true
+        for _, scope in ipairs(KINDS) do
+            if scope ~= kind and shown[scope] then only = false end
+        end
+        if only and rule and not rule.cvar and not rule.previewOnly then rules[#rules + 1] = rule end
+    end
+    return rules
 end
 
----------------------------------------------------------------- the ... menu
-local function MoreMenu(ui, button, menu)
+-- Every setting of the plate type back to its default, after a question; one undo step.
+local function ResetKind(kind)
+    local rules = TopBar.KindRules(kind)
+    P.Confirm("nameplates.resetKind", Tr("Reset %s to defaults?"):format(Tr(Workspace().Label(kind))),
+        function() P.ResetRules(ID, rules) end)
+end
+
+local function ResetMenu(ui, button, menu)
+    local kind = Workspace().Kind()
+    menu:CreateButton(TopBar.ResetCaption(kind), function() ResetKind(kind) end)
+    -- The two resets MSUF's Bars and Castbar pages had for the Suite's rows (they ask first, one undo step).
+    for _, reset in ipairs(RESETS) do
+        menu:CreateButton(Tr(reset[2]), function() P.NameplateBarTextures.ConfirmReset(reset[1]) end)
+    end
     local preview = ui.preview
     if preview then
-        menu:CreateCheckbox(Tr("Compare plate types"), function() return preview.groupPreviewEnabled == true end,
-            function() P.NameplatesMultiPreview.Set(preview, not preview.groupPreviewEnabled) end)
         local templates = menu:CreateButton(Tr("Layout templates"), function()
             P.NameplatesLayoutTemplates.Open(preview, button)
         end)
@@ -61,44 +114,44 @@ local function MoreMenu(ui, button, menu)
             templates:SetEnabled(false)
         end
     end
-    -- The two resets MSUF's Bars and Castbar pages had for the Suite's rows (they ask first, one undo step).
-    for _, reset in ipairs(RESETS) do
-        menu:CreateButton(Tr(reset[2]), function() P.NameplateBarTextures.ConfirmReset(reset[1]) end)
-    end
 end
 
-local function BuildMore(ui, head)
-    local moreWidth = math.max(42, TextWidth(Tr("More")) + COPY_PADDING)
-    local button = T.Button(head, "More", moreWidth, 24)
+local function BuildReset(ui, head)
+    local button = P.W.RoleButton and P.W.RoleButton(head, TopBar.ResetCaption(Workspace().Kind()), "destructive",
+        TopBar.ResetWidth(), HEIGHT) or T.Button(head, TopBar.ResetCaption(Workspace().Kind()), TopBar.ResetWidth(), HEIGHT)
     HM.SkipHistoryCheckpoint(button)
-    button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -EDGE, -14)
+    button:SetPoint("RIGHT", ui.copy, "LEFT", -GAP, 0)
     button:SetScript("OnClick", function(self)
         if P.Combat() then return end
-        P.AnchoredContextMenu(self, function(_, menu) MoreMenu(ui, self, menu) end)
+        P.AnchoredContextMenu(self, function(_, menu) ResetMenu(ui, self, menu) end)
     end)
     if M.RegisterControlMetadata then
-        M.RegisterControlMetadata(button, P.Meta(PAGE, "nameplates", "view.more", "ephemeral"), "More", "button")
+        M.RegisterControlMetadata(button, P.Meta(PAGE, ID, "view.reset", "ephemeral"), "Reset", "button")
     end
-    ui.more = button
+    ui.reset = button
     return button
 end
 
 local function BuildCopy(ui, head, width)
     -- Green like the ActionBars copy: it is the page's main action.
-    local caption = TopBar.CopyCaption(Workspace().Kind())
-    local copy = P.W.RoleButton and P.W.RoleButton(head, caption, "success", width, 24) or T.Button(head, caption, width, 24)
+    local copy = P.W.RoleButton and P.W.RoleButton(head, Tr(COPY_LABEL), "success", width, HEIGHT)
+        or T.Button(head, Tr(COPY_LABEL), width, HEIGHT)
     local label = HM.GetControlLabel(copy)
     if label then label:SetWordWrap(false) end
-    copy:SetPoint("TOPRIGHT", ui.more, "TOPLEFT", -GAP, 0)
+    copy:SetPoint("TOPRIGHT", head, "TOPRIGHT", -EDGE, TOP)
     ui.copy = copy
     return copy
 end
 
--- Builds the right side of the bar in `head` (the page's sticky header).
+-- Builds the right side of the bar in `head` (the page's sticky header); ui.copyAnchor places Layout.
 function TopBar.Build(_, head, ui)
     local _, copy = TopBar.Room()
-    BuildMore(ui, head)
     BuildCopy(ui, head, copy)
+    BuildReset(ui, head)
+    local anchor = CreateFrame("Frame", nil, head)
+    anchor:SetSize(1, HEIGHT)
+    ui.copyAnchor = anchor
+    TopBar.RefreshTab(ui)
 end
 
 -- Plate type tabs carry a dot while a type differs from its Look. No check
@@ -108,7 +161,7 @@ function TopBar.PaintDots(ui)
     local differs, buttons = TopBar.Differs, ui.selector and ui.selector.buttons
     if type(differs) ~= "function" or type(buttons) ~= "table" then return end
     for index, kind in ipairs(KINDS) do
-        local button = buttons[index]
+        local button = buttons[index + 1] -- after All nameplates
         if button then
             if not button.kindDot then
                 button.kindDot = button:CreateTexture(nil, "OVERLAY")

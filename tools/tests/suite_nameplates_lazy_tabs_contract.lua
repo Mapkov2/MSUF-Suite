@@ -63,6 +63,10 @@ Suite.Suite.Config("nameplates").enabled = true
 if arg[4]=="fallback" then M.RegisterSearchTargetResolver=nil end
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
+-- The ::: color shortcut and part rows are the shell of a page without homes: Nameplates opens its homes (cold search
+-- into homes: suite_nameplates_search_contract.lua, suite_nameplates_homes_contract.lua), so this checks the lazy
+-- tabs with the homes turned off.
+P.EditorShell.Module("nameplates").spec.homes = nil
 
 
 local enforce=arg[4]~='measure'
@@ -1755,38 +1759,23 @@ do
     assert(not preview.groupPreview, "six-plate sample eagerly allocated")
     local handles = #preview.handles
     preview.zoom, preview.panX, preview.panY = 1.3, 11, -7
-    -- Compare plate types is a switch of the page's ... menu (NameplatesTopBar.lua).
+    -- All plate types show on the All nameplates tab (it replaced the ... menu's Compare plate types switch);
+    -- the Enemy tab leads back to the one-plate editor.
     local function CompareAll()
-        local anchored, picked = P.AnchoredContextMenu, nil
-        P.AnchoredContextMenu = function(owner, generate)
-            local menu = {}
-            function menu:CreateCheckbox(text, _, set)
-                if text == P.Tr("Compare plate types") then picked = set end
-                return menu
-            end
-            function menu:CreateButton() return menu end
-            menu.CreateRadio, menu.CreateDivider, menu.CreateTitle = menu.CreateButton, function() end, function() end
-            menu.SetEnabled = function() end
-            generate(owner, menu)
-        end
-        local more = assert(preview.workspace.more)
-        assert(more:IsVisible(), "the Nameplates More menu is hidden")
-        more:GetScript("OnClick")(more)
-        P.AnchoredContextMenu = anchored
-        assert(picked, "the ... menu has no Compare plate types switch")()
+        P.NameplatesWorkspace.Open(preview.groupPreviewEnabled and "enemy" or "all")
     end
     CompareAll()
     local group = assert(preview.groupPreview)
-    assert(group.frame:IsVisible() and #group.samples == 4 and #preview.handles == handles,
+    assert(group.frame:IsVisible() and #group.samples == 7 and #preview.handles == handles,
         "comparison omitted a nameplate type or duplicated editing handles")
     preview:Select(tracked)
     assert(not preview.body._selectedHandle, "group preview selected a hidden single-plate handle")
     assert(not preview.sampleCells.enemy:IsVisible() and not preview.sampleCells.friendly:IsVisible())
-    assert(group.samples[1].sample.state.target and group.samples[2].editor.scope == "neutral"
-        and group.samples[3].editor.scope == "friendly" and group.samples[4].editor.friendlyElite,
-        "comparison does not render the four unit types")
+    assert(group.samples[1].sample.state.target and group.samples[5].editor.scope == "neutral"
+        and group.samples[6].editor.scope == "friendly" and group.samples[7].editor.friendlyElite,
+        "comparison does not render every unit type")
     do
-        local npc = group.samples[4]
+        local npc = group.samples[7]
         local mode, tint, enabled = config.friendlyNPCs, config.friendlyNpcPlateNameTypeColor, config.friendlyNpcSkinEnabled
         local resolve = P.Suite.HostBridge.NPCNameColor
         P.Suite.HostBridge.NPCNameColor = function(kind) assert(kind == "friendly") return .1, .8, .3 end

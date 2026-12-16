@@ -222,10 +222,11 @@ function Panel.Build(ui)
     Model.SEARCH = P.EditorShell.Module(ID).search.List()
     local state = P.Suite.HostBridge.GetPersistentMenuState(M, Model.FOLD_STATE)
     local firstVisit = state.closed == nil
-    local panel = List.Build(ui.body, ui, Model, TEXTS)
+    local homes = P.EditorHomes.Of(P.EditorShell.Module(ID))
+    local panel = List.Build(ui.body, ui, homes and homes.ListModel(Model) or Model, TEXTS)
     function ui:LayoutElements()
         if not self.elementPanel:IsShown() then return end
-        if firstVisit then
+        if firstVisit and not homes then
             firstVisit = false
             local present, active = {}, {}
             for _, def in ipairs(Elements.LIST) do

@@ -66,6 +66,9 @@ assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
+-- One panel per part is the inspector of a page without homes: Nameplates opens its homes (the same reveal of every
+-- setting, into its home: suite_nameplates_homes_contract.lua), so this checks that engine with the homes turned off.
+P.EditorShell.Module("nameplates").spec.homes = nil
 
 local PAGE, ID = "suite_nameplates", "nameplates"
 local failures = {}

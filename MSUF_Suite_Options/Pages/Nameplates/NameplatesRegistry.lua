@@ -192,6 +192,8 @@ local Registry = P.EditorRegistry.Register("nameplates", {
     searchResolver = "MSUF_Suite.NameplatesSearch",
     searchPerStoredKey = true,
     searchTexts = { otherKinds = "Other plate types" },
+    -- The parts list and settings column by home (Menu/EditorHomes.lua, NameplatesHomesData.lua).
+    homes = function() return P.NameplatesHomesData end,
 })
 P.NameplatesRegistry = Registry
 Registry.KINDS = KINDS

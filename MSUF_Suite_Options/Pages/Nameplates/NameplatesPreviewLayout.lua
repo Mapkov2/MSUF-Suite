@@ -16,7 +16,7 @@ local PAGE_PAD, COLUMN_GAP = 16, 12
 local EXPANDED_HEIGHT, MIN_HEIGHT, BODY_TOP, BODY_BOTTOM = 600, 420, 12, 12
 local LABEL_INSET = 8
 local ZOOM_STEPS = { 0.35, 0.50, 0.75, 1, 1.25, 1.50, 2, 3, 4 }
-local FIT_PADDING = 20
+local FIT_PADDING, FIT_MAX = 20, 3
 local CENTERED_NAME_WIDTH = 170
 
 local function ManualNamePlacement(m, anchor)
@@ -363,19 +363,36 @@ function Layout.Apply(self, geometryOnly)
     self._lastGeomCombat, self._lastGeomUnits = combat, units
     local columns = Layout.Columns(width + 2 * PAGE_PAD, body)
     self.columns = columns
-    self.centerWidth = editing and columns.preview or width
+    -- All nameplates: the look column (NameplatesLooks) stands in for the parts list and the settings.
+    local looks = self.groupPreviewEnabled and not compact and P.NameplatesLooks.Page(self) or nil
+    local looksPreviewX = looks and select(3, looks:Place(columns)) or nil
+    if self.looksPage then self.looksPage.frame:SetShown(looks ~= nil) end
+    local previewWidth = (editing or looks) and columns.preview or width
+    self.centerWidth = previewWidth
     self.inspector:SetShown(editing and not overlayOpen)
     canvas:ClearAllPoints()
-    local left = editing and columns.previewX or 0
-    self.canvasTop = PlaceToolbar(self, left, editing and columns.preview or width)
+    local left = editing and columns.previewX or looksPreviewX or 0
+    self.canvasTop = PlaceToolbar(self, left, previewWidth)
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -self.canvasTop)
-    self.tools:SetShown(editing)
+    self.tools:SetShown(editing or looks ~= nil)
+    -- Nothing moves on All nameplates (a click opens the plate type): its zoom tools have no Snap.
+    self.snapButton:SetShown(editing)
     if SB then SB.SetShown(body, editing) end
     if not editing then
         self.elementPanel:Hide()
         self.fitTop, self.fitBottom = 0, 0
         if self.selectedTools then self.selectedTools:Hide() end
-        canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 8)
+        if looks then
+            local tools = self.tools
+            tools:ClearAllPoints()
+            tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
+            tools:SetWidth(previewWidth)
+            canvas:SetPoint("BOTTOMLEFT", tools, "TOPLEFT", 0, 4)
+            canvas:SetWidth(previewWidth)
+            Layout.Tools(self)
+        else
+            canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 8)
+        end
         return
     end
     P.EditorShell.PlaceList(self, columns, 4)
@@ -431,8 +448,9 @@ function Layout.UpdateViewport(ui)
         local bottomInset = ui.fitBottom or 0
         local width = ui.canvas:GetWidth() - 2 * FIT_PADDING
         local height = ui.canvas:GetHeight() - 2 * FIT_PADDING - topInset - bottomInset
-        -- The narrowest preview can need less than 5% for widely separated parts.
-        ui.zoom = left and math.min(1, math.max(1, width) / (right - left), math.max(1, height) / (top - bottom)) or 1
+        -- The narrowest preview can need less than 5% for widely separated parts; a wide one fills with the plate, as
+        -- the pictures show it, up to FIT_MAX (the part zoom's most: text stays sharp).
+        ui.zoom = left and math.min(FIT_MAX, math.max(1, width) / (right - left), math.max(1, height) / (top - bottom)) or 1
         ui.fitZoom = ui.zoom
         if left then
             x, y = -(left + right) * ui.zoom / 2, -(bottom + top) * ui.zoom / 2 + (bottomInset - topInset) / 2

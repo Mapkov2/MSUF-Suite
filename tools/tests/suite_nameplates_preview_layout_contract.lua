@@ -549,6 +549,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             SetButtonText = function(button, text) button._msuf2Label:SetText(text) end,
             -- Menu/Bridge.lua's texture marks (the menu fonts have no such glyphs).
             FoldArrow = function(arrow, open) arrow:SetRotation(open and math.pi * 0.5 or 0) return arrow end,
+            ArrowIcon = function(button) return button:CreateTexture() end,
             ResetIcon = function(parent, size)
                 local icon = parent:CreateTexture()
                 icon:SetSize(size, size)
@@ -582,6 +583,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             NameplatesSize = { Build = function(ui, _, parent) ui.sizeBar = Frame(parent); ui.sizeBar:SetHeight(0) end, HealthScope = function(_, side) return side end, Keys = Noop,
                 ResetValues = Noop },
             NameplatesWorkspace = { Label = function(kind) return kind end, Refresh = Noop, Kind = Noop },
+            MenuWorkspace = { TrackZoomLayout = Noop },
             NameplatesStatus = { IsOffset = function() return false end, Item = function() return nil end },
             NameplateFonts = { UsesSharedFont = function() return true end, HostTypography = function() return false end, TurnsOnItself = function() return false end,
                 HostRows = function() return nil end },
@@ -644,7 +646,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         P.catalog = { nameplates = { rules = {} } }
         P.RuleEnabled = function() return true end
         for _, file in ipairs({ "BasicsView", "BasicsPanel", "ElementList", "ElementListOptions", "ElementListSearch",
-            "ElementInspector", "PreviewFields", "EditorRegistry", "EditorSettingRows", "EditorAllSettings", "EditorChips",
+            "ElementInspector", "PreviewFields", "EditorRegistry", "EditorSettingRows", "EditorAllSettings", "EditorHomes", "EditorHomesList", "EditorChips",
             "EditorInspector", "EditorOverlay", "EditorNav", "EditorSearch", "EditorSearchHost", "EditorTopBar",
             "EditorShell" }) do
             assert(loadfile(root .. "/MSUF_Suite_Options/Menu/" .. file .. ".lua"))("Options", P)
@@ -661,6 +663,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             "NameplatesSettingRows", "NameplatesSettingEditors", "NameplatesAllSettings", "NameplatesOverlay",
             "NameplatesInspector", "NameplatesEditorGhosts", "NameplatesEditorTools",
             "NameplatesEditorGeometry" })
+        -- This layout fixture checks the parts list of a page without homes (the homes list:
+        -- suite_nameplates_homes_contract.lua).
+        P.EditorShell.Module("nameplates").spec.homes = nil
         -- A one-page part (owner rule 4) builds its special rows here; they need
         -- the host and the catalog (suite_nameplates_inspector covers them), so
         -- this layout fixture gives each one its label only.
@@ -935,17 +940,12 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             and ui.raidMarked and not ui.enemyPlayer and not ui.castingSample, "the boss scenario did not apply together")
         MenuToggle("Custom")
         assert(not ui.sampleScenario and writes == beforeSampleTools, "sample controls wrote to the profile")
-        -- Comparing all types: the toolbar's Single preview is the way back; no Sample menu there.
-        local multiSet, comparing = P.NameplatesMultiPreview.Set, nil
-        P.NameplatesMultiPreview.Set = function(_, enabled) comparing = enabled end
+        -- The All nameplates preview: no Sample menu there; the kind tabs (not a toolbar button) lead back.
         ui.groupPreviewEnabled = true
         ui.previewToolbar:Refresh()
-        menuActions = {}
-        assert(not ui.previewToolbar.sample:IsShown() and ui.previewToolbar.actions.single:IsShown(),
-            "Compare plate types kept the Sample menu or has no way back")
-        Click(ui.previewToolbar.actions.single)
-        assert(comparing == false and not menuActions.Target, "Single preview did not return from Compare")
-        P.NameplatesMultiPreview.Set, ui.groupPreviewEnabled = multiSet, nil
+        assert(not ui.previewToolbar.sample:IsShown() and not ui.previewToolbar.actions.single,
+            "the All nameplates preview kept the Sample menu or the old Single preview button")
+        ui.groupPreviewEnabled = nil
         ui.previewToolbar:Refresh()
         -- Clear the custom example before checking the other entry points below.
         ui:ShowSample("friendly", "friendly")

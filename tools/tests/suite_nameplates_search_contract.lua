@@ -411,7 +411,12 @@ do
             end
             Walk(inspector.current, 0)
         end
-        Check(copies > 5, "the inspector showed no Basics rows")
+        -- A homes page has no Basics view at all: no copies there.
+        if P.EditorHomes.Of(P.EditorShell.Module("nameplates")) then
+            Check(copies == 0, "a homes page shows Basics copies")
+        else
+            Check(copies > 5, "the inspector showed no Basics rows")
+        end
     end
     -- The rows name each setting once.
     local seen = {}

@@ -20,6 +20,19 @@ function A.InspectorScope(ui)
     return ui.scope or ui.sampleKind or "enemy"
 end
 
+-- Homes that are off while only the name shows (EditorHomesList): all but the whole plate and the name, listed under
+-- that line; the key names the setting that turns the bars back on.
+local NAME_ONLY = { enemy = "enemyPlateNameOnly", neutral = "neutralPlateNameOnly", friendlyNpc = "friendlyNPCs" }
+A.HomesDimmed = { title = "Off while only the name shows", Key = function(_, home, scope)
+    if home.key == "plate" or home.key == "name" or P.Get(ID, "enabled") == false then return nil end
+    if scope == "friendly" then
+        local mode = P.Get(ID, "friendlyNamesOnly")
+        local native = mode == 1 and P.Suite.NameplateStyle.NativeToggle("nameplateShowOnlyNameForFriendlyPlayerUnits", false)
+        return (mode == 2 or mode == 3 or native) and "friendlyNamesOnly" or nil
+    end
+    return P.Suite.NameplateExtensions.CustomNameOnly(P.S.Config(ID), scope, true) and NAME_ONLY[scope] or nil
+end }
+
 -- The selected element's part (nil: a part picked without an element row,
 -- ui.inspectedKey, or the whole nameplate).
 function A.CurrentPart(ui)
@@ -96,7 +109,7 @@ local HOST_COLORS = {
 }
 function A.HostColor(_, record)
     local target = HOST_COLORS[record.editor]
-    return target and target() or nil
+    if target then return target() end
 end
 
 -- The enemy Whole nameplate's palette also holds the aura DoT colors.

@@ -17,6 +17,8 @@ local _, P = ...
 --                         off only when the Sample menu turned it off.
 --   State.Refresh(ui)     after a selection change: the overrides of the
 --                         selected part. True when they changed (repaint).
+--   State.Release(ui)     a chosen sample: the selected part's overrides
+--                         stop until the selection moves on.
 -- It also names the plate type a sample draws as and reads its settings
 -- (State.Setting and the views below). Nothing here runs per frame.
 local State = {}
@@ -89,12 +91,20 @@ function State.Refresh(ui)
         -- A legacy one-shot sample (P.PreviewNameplateHighlight) lasts until
         -- the selection moves on.
         if ui.stateSelection ~= nil and not ui.stateHighlightPinned then ui.highlightSample = nil end
-        ui.stateHighlightPinned = nil
+        ui.stateHighlightPinned, ui.stateReleased = nil, nil
         ui.stateSelection = key
     end
+    -- A sample the player chose ("Show it as") wins over the selected part's states until the selection moves on.
+    if ui.stateReleased == key then override = nil end
     if ui.stateOverride == override then return false end
     ui.stateOverride = override
     return true
+end
+
+-- The player chose a sample: the selected part's states stop forcing the plate (State.Refresh) until it changes.
+function State.Release(ui)
+    ui.stateReleased = ui.stateSelection
+    if ui.stateSelection ~= nil then ui.stateOverride = nil end
 end
 
 ------------------------------------------------------------------ plate types
@@ -196,4 +206,17 @@ end
 
 function State.EndPaint()
     paintConfig = nil
+end
+
+-- Paints with another full config (a look card's picture, NameplatesLooks.lua): the views follow it while fn runs,
+-- then the saved settings again. The views are shared with the runtime, so fn runs as a secure call and the views
+-- are restored whatever it does.
+function State.PaintWith(config, fn, ...)
+    local saved = paintConfig
+    paintConfig = config
+    Kinds.Resolve(config)
+    resolved = true
+    P.Suite.Dispatch(fn, ...)
+    paintConfig = saved
+    Kinds.Resolve(saved or P.S.Config(ID))
 end

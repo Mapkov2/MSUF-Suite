@@ -1,0 +1,431 @@
+local _, P = ...
+-- Where every nameplate setting lives in the editor (Menu/EditorHomes.lua; the format: HOMES-SEAM): the list rows
+-- (homes), their sections and the rules that put each setting of a part in one section. Rules name the registry
+-- data's keys (NameplatesRegistryData*.lua); "<home>/<section>" places a setting in another home.
+-- + opens a section, ~ is a caption over the sections after it.
+local Data = {}
+P.NameplatesHomesData = Data
+-- The three health fills of the picture: the mob type colors, Blizzard's own fill, the MSUF unit frame NPC colors.
+local MOB = { { 0.75, 0.2, 0.75 }, { 0.2, 0.6, 0.9 }, { 0.8, 0.2, 0.2 }, { 0.6, 0.45, 0.85 } }
+local BLIZZARD = { { 0.8, 0.15, 0.15 }, { 0.85, 0.75, 0.1 } }
+local UNIT_FRAMES = { { 0.72, 0.6, 0.5 } }
+Data.tiles = {
+    ["health/Color"] = {
+        { label = "By mob type", colors = MOB, set = { ["*RoleColors"] = true, ["*UnitFrameColors"] = false } },
+        { label = "Like Blizzard", colors = BLIZZARD, set = { ["*RoleColors"] = false } },
+        { label = "Like unit frames", colors = UNIT_FRAMES, set = { ["*RoleColors"] = true, ["*UnitFrameColors"] = true } },
+    },
+}
+local AURA_SECTIONS = { "+Which ones", "+Rows and place", "Icon look", "Countdown and stacks", "Duration bar", "Mouse",
+    "Every aura row" }
+Data.homes = {
+    { key = "plate", label = "Whole nameplate", sub = "Size, distance, when shown", switch = "plate",
+        parts = { "plate", "visibility", "opacity" },
+        sections = { "+Size", "+Look", "~When it shows", "Which plates show", "Stacking and distance", "Click area and range",
+            "Hide or mark NPCs", "Personal resource display", "~How it looks", "Opacity", "Font", "Guild and title" } },
+    { key = "health", label = "Health bar", sub = "Mob colors, absorbs, shape", switch = "health",
+        parts = { "health", "threshold" },
+        sections = { "+Color", "~Changes its color when", "It is casting", "My DoTs are on it", "It can be executed",
+            "~Colors by mob", "Which mob types", "Quest mobs", "+Texture", "~How it looks", "Absorbs", "Shape",
+            "Gradient and gloss" },
+        switches = { ["It is casting"] = "*CastHealthColors", ["My DoTs are on it"] = "*AuraColorsEnabled",
+            ["It can be executed"] = "*ThresholdEnabled", ["Quest mobs"] = "*QuestColors",
+            ["Gradient and gloss"] = "*HealthGradientEnabled" },
+        styles = { ["Color"] = "tiles" } },
+    { key = "threat", label = "Threat", sub = "Tank colors, border, flash",
+        parts = { "aggroBorder", "threatFlash", "threatHighlight", "ExtraTextThreat", "ExtraTextTankThreat" },
+        sections = { "+Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
+        switches = { ["Aggro flash"] = "threatFlash" } },
+    { key = "name", label = "Name", sub = "Level, guild, NPC title", switch = "name",
+        parts = { "name", "level", "ExtraTextGuild", "ExtraTextTitle" },
+        sections = { "+Color", "~With the name", "Place", "Realm", "Long names", "Font and outline", "Only on mouseover",
+            "While casting", "~Next to the name", "Level", "Guild name", "NPC title" },
+        switches = { ["Only on mouseover"] = "*NameMouseover", ["Level"] = "*LevelEnabled", ["Guild name"] = "*ExtraTextGuild",
+            ["NPC title"] = "*ExtraTextTitle" } },
+    { key = "healthText", label = "Health text", sub = "Percent, value, absorb", switch = "healthText",
+        parts = { "healthText", "ExtraTextAbsorb" },
+        sections = { "+What it shows", "Only on mouseover", "Absorb amount" },
+        switches = { ["Only on mouseover"] = "*HealthTextMouseover", ["Absorb amount"] = "*ExtraTextAbsorb" } },
+    { key = "cast", label = "Castbar", sub = "Interrupt colors, icon, target", switch = "cast",
+        parts = { "cast", "castText", "castTime", "castIcon", "castTarget", "castShield" },
+        sections = { "+What it shows", "+Color", "+Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
+            "Spell name", "Cast time", "Spell icon" },
+        switches = { ["Interrupted"] = "*InterruptFeedbackEnabled", ["Cast time"] = "*CastTimeEnabled" } },
+    { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", switch = "auras", picker = true,
+        parts = { "auras", "controlAura", "Tracked", "CustomOne", "CustomTwo", "CustomThree", "auraCountdown", "auraStacks" },
+        sections = AURA_SECTIONS },
+    { key = "buffs", label = "Buffs", switch = "buffs", parts = { "buffs" },
+        sections = { "+Which buffs", "+How they look", "Mouse" } },
+    { key = "targetFocus", label = "Target and focus", sub = "Arrows, border, bigger, dim others",
+        parts = { "target", "targetBorder", "focusBorder", "mouseoverBorder", "highlightBorders", "targetScale",
+            "classResource", "focusMarker", "softTarget" },
+        sections = { "Target arrows", "Target border", "Focus border", "Mouseover border", "Border thickness and order",
+            "Bigger plates", "Dim the others", "Focus diamond", "Class resource", "Soft target icon" },
+        switches = { ["Target arrows"] = "*TargetMarker", ["Target border"] = "*HighlightTarget",
+            ["Focus border"] = "*HighlightFocus", ["Mouseover border"] = "*HighlightMouseover",
+            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus diamond"] = "*FocusMarker",
+            ["Class resource"] = "*TargetClassResource" } },
+    { key = "power", label = "Power bar", switch = "enemyPower", parts = { "enemyPower", "ExtraTextResource" },
+        sections = { "+Where it sits", "+Color", "~How it looks", "Texture and fill", "Border", "Gradient and gloss",
+            "~Texts", "Power text", "Current and maximum text" },
+        switches = { ["Gradient and gloss"] = "*PowerGradientEnabled", ["Power text"] = "*PowerTextVisible",
+            ["Current and maximum text"] = "*ExtraTextResource" } },
+    { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
+        parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
+            "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
+            "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "identity", "ExtraTextTarget", "ExtraTextQuest",
+            "ExtraTextForces" },
+        sections = { "+Place", "+Color", "+What it shows" } },
+    { key = "frame", label = "Border and shadow", sub = "Backdrop, outer frame, glow",
+        parts = { "border", "backdrop", "outerFrame", "shadow", "glow" },
+        sections = { "+Border", "Backdrop", "Outer frame", "Shadow", "Glow" },
+        switches = { ["Backdrop"] = "*BackdropEnabled", ["Outer frame"] = "*OuterFrame", ["Shadow"] = "*ShadowEnabled",
+            ["Glow"] = "*GlowEnabled" } },
+}
+local rules = {}
+Data.rules = rules
+rules.plate = {
+    ["Size"] = "*BarGeometry nativeSize",
+    ["Look"] = "*Look nativeStyle *PlateNameOnly neutralNameOnlyMode friendlyNamesOnly friendlyNPCs *SkinEnabled",
+    ["targetFocus/Dim the others"] = "*SelectionDim *SelectionDimPercent",
+    ["Guild and title"] = "playerGuildNames playerTitles",
+    ["Font"] = "nameplates.fontOverride nameplates.fontKey nameplates.noOutline nameplates.boldText nameplates.fontColorR nameplates.fontColorG"
+        .. " nameplates.fontColorB nameplates.fontMonochrome nameplates.fontSlug nameplates.textBackdrop nameplates.fontShadowOpacity"
+        .. " nameplates.fontShadowDistance nameplates.fontShadowStrength nameplates.fontTextAlpha nameplates.fontBaselineOffset",
+    ["Stacking and distance"] = "plateStackEnemy plateStackFriendly plateMaxDistanceMode plateMaxDistance plateOccludedMode plateOccludedPercent"
+        .. " plateFadeDistance plateShrinkDistance plateSpacingMode plateOverlapV plateOverlapH plateMotionSpeed plateInsetMode plateTopInset"
+        .. " plateBottomInset plateClampTarget",
+    ["Personal resource display"] = "nameplatePersonalStyle nameplatePersonalTexture nameplatePersonalAuras nameplatePersonalAuraCount"
+        .. " nameplatePersonalAuraSize",
+    ["Hide or mark NPCs"] = "*NameplateNpcHideList *NameplateNpcDimList *NameplateNpcIconList *NameplateNpcDimOpacity *NameplateTotemIcons"
+        .. " *NameplateTotemIconOnly *NameplateTotemList",
+    ["Click area and range"] = "*ClickboxEnabled *ClickboxWidth *ClickboxHeight *RangeEnabled *RangeSpell *RangeAlpha *RangeUnknownAlpha *RangeText"
+        .. " *PlateClickThrough *RangeAuto",
+}
+rules.health = {
+    ["Texture"] = "*BarsOverride *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
+    ["Color"] = "classColors *RoleColors *UnitFrameColors *MeleeColor *CasterColor *MinibossColor *BossColor *QuestColor *TappedColor *FocusColor"
+        .. " *NeutralColor *TrivialColor colors.npc.color.friendly",
+    ["Which mob types"] = "*ColorsInDungeons *ColorsOutside *MeleeEnabled *CasterEnabled *MinibossEnabled *BossEnabled *QuestEnabled *TappedEnabled"
+        .. " *FocusEnabled *NeutralEnabled *TrivialEnabled",
+    ["Quest mobs"] = "*QuestColors *QuestReactionColors *QuestNeutralColor *QuestHostileColor",
+    ["threat/Tank colors"] = "*TankMode *ThreatLostEnabled *ThreatWarningEnabled *OtherTankEnabled *ThreatLostColor *ThreatWarningColor"
+        .. " *TankModeColor *OtherTankColor *ThreatTransitionEnabled *ThreatTransitionColor",
+    ["It is casting"] = "*CastHealthColors *CastHealthInterruptible *CastHealthLocked",
+    ["My DoTs are on it"] = "*AuraColorsEnabled *AuraColorsAll *AuraColorsNoneEnabled *AuraColorsNone *AuraColorsIndividual *AuraColorsData",
+    ["Gradient and gloss"] = "*HealthGradientEnabled *HealthGradientStrength *HealthGradientColor *HealthGradientDirLeft *HealthGradientDirRight"
+        .. " *HealthGradientDirUp *HealthGradientDirDown *HealthGlossEnabled *HealthGlossStrength",
+    ["Shape"] = "*SlantedHealth *SlantedDirection *RoundedHealth",
+    ["Absorbs"] = "*NameplateAbsorbMode *NameplateHealAbsorbMode *NameplateHideIncomingHeals",
+}
+rules.name = {
+    ["Place"] = "*NameRelativeAnchor *CenterName *NameVisible",
+    ["Color"] = "friendlyNameClassColor *NameColorEnabled *NameColor enemyPlateNameClassColor enemyPlateNameTypeColor *PlateNameTypeColor"
+        .. " *ThreatNameColor nameplates.nameColorMode nameplates.nameClassColor nameplates.npcNameRed nameplates.nameNpcClassColor"
+        .. " nameplates.nameColorR nameplates.nameColorG nameplates.nameColorB",
+    ["Font and outline"] = "*TextEnabled *CustomFont *TextShadow *TextOutline *NameFont",
+    ["Realm"] = "friendlyRealm",
+    ["Only on mouseover"] = "*NameMouseover *NameFadeIn *NameFadeOut",
+    ["Long names"] = "*NameFormattingEnabled *NameTextUseCustomSettings *NameFormat *NameMaxChars *NameClipSide *NameNoEllipsis"
+        .. " nameplates.nameFormat nameplates.shortenNameMaxChars nameplates.shortenNames",
+    ["While casting"] = "*NameDuringCast *NameCastAlpha",
+}
+rules.healthText = {
+    ["What it shows"] = "*MirrorHeader enemyTextMode *HealthTextVisible",
+    ["Only on mouseover"] = "*HealthTextMouseover *HealthTextFadeIn *HealthTextFadeOut",
+}
+rules.level = {
+    ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelEnabled *NameplateHideMaxLevel",
+}
+rules.cast = {
+    ["Look"] = "*CastWidthMode *CastForeground *NativeCastFillTexture *NativeCastBackgroundTexture *CastSeamLine",
+    ["It targets you"] = "*CastTargetHighlightStyle enemyCastTargetHighlight",
+    ["What it shows"] = "enemyCastImportant enemyCastEnabled enemyCastDisplay",
+    ["Color"] = "*NativeCastFillColor *NativeCastLockedColor",
+    ["Interrupted"] = "*InterruptFeedbackEnabled *InterruptFeedbackShared *InterruptFeedbackDuration *InterruptFeedbackColor"
+        .. " *InterruptFeedbackFlash *InterruptFeedbackWho general.kickReadyShowNameplates",
+}
+rules.castText = {
+    ["Spell name"] = "*CastTextEnabled *CastCustomFont *CastTextShadow *CastOutline *CastFont enemyCastSpellName",
+}
+rules.castTime = {
+    ["Cast time"] = "*CastTimeFormat *CastTimeEnabled",
+}
+rules.castIcon = {
+    ["Spell icon"] = "*CastIconRelativeAnchor *CastIconCombinedHeight *CastIconZoom *CastIconBorder *CastIconBorderSize *CastIconBorderColor"
+        .. " enemyCastSpellIcon",
+}
+rules.castTarget = {
+    ["What it shows"] = "enemyCastSpellTarget",
+}
+rules.castShield = {
+}
+rules.enemyPower = {
+    ["Where it sits"] = "*PowerEmbed *PowerDetached *PowerSource *PowerEnabled",
+    ["Texture and fill"] = "*PowerSmooth *PowerChunked *PowerBackgroundAlpha *PowerFillTexture *PowerBackgroundTexture",
+    ["Border"] = "*PowerBorder *PowerBorderSize *PowerBorderColor",
+    ["Color"] = "*PowerLossColor *PowerByType *PowerColor *PowerBackgroundColor",
+    ["Power text"] = "*PowerTextColor *PowerTextVisible *PowerTextMouseover *PowerTextFadeIn *PowerTextFadeOut *PowerTextMode *PowerTextAnchor",
+    ["Gradient and gloss"] = "*PowerGradientEnabled *PowerGradientStrength *PowerGradientColor *PowerGradientDirLeft *PowerGradientDirRight"
+        .. " *PowerGradientDirUp *PowerGradientDirDown *PowerGlossEnabled *PowerGlossStrength",
+}
+rules.auras = {
+    ["Rows and place"] = "auraScaleMode auraScalePercent auraDebuffPadding",
+    ["Icon look"] = "aura*DebuffAlpha",
+    ["Which ones"] = "personalAuras *AuraMode enemyNpcDebuffs enemyPlayerDebuffs friendlyPlayerDebuffs friendlyNpcDebuffs",
+    ["Mouse"] = "*AuraClickthrough aura*DebuffClickthrough",
+}
+rules.buffs = {
+    ["How they look"] = "aura*BuffAlpha",
+    ["Which buffs"] = "enemyNpcBuffs enemyPlayerBuffs friendlyPlayerBuffs",
+    ["Mouse"] = "aura*BuffClickthrough",
+}
+rules.controlAura = {
+    ["Icon look"] = "aura*ControlAlpha",
+    ["Which ones"] = "enemyNpcControl enemyPlayerControl friendlyPlayerControl",
+    ["Mouse"] = "aura*ControlClickthrough",
+}
+rules.CustomOne = {
+    ["Rows and place"] = "aura*Custom1Anchor aura*Custom1Growth aura*Custom1Max aura*Custom1PerRow aura*Custom1Gap aura*Custom1Padding",
+    ["Icon look"] = "aura*Custom1IconSkin aura*Custom1Pandemic aura*Custom1Zoom aura*Custom1Alpha aura*Custom1Dispel aura*Custom1Swipe"
+        .. " aura*Custom1SwipeDirection",
+    ["Duration bar"] = "aura*Custom1DurationBarColor aura*Custom1DurationBar aura*Custom1DurationBarDisplay aura*Custom1DurationBarPosition"
+        .. " aura*Custom1DurationBarDirection",
+    ["Countdown and stacks"] = "aura*Custom1StackText aura*Custom1StackPoint aura*Custom1TimeText aura*Custom1TimeDecimals aura*Custom1TimePoint",
+    ["Which ones"] = "aura*Custom1Visible aura*Custom1Missing aura*Custom1MissingAlpha aura*Custom1Name aura*Custom1Type aura*Custom1Display"
+        .. " aura*Custom1HideDuplicates aura*Custom1Sort aura*Custom1Order aura*Custom1OnlyMine aura*Custom1HidePermanent aura*Custom1MaxDuration"
+        .. " aura*Custom1SpellsRetail aura*Custom1SpellsForever",
+    ["Mouse"] = "aura*Custom1Tooltip aura*Custom1Clickthrough",
+    ["Every aura row"] = "*AuraFont *AuraTextOutline *AuraSwipe *AuraSwipeAlpha *AuraDispelHighlight *AuraEnrageHighlight *AuraPandemicHighlight"
+        .. " *AuraPandemicColor *AuraHighlightSize *AuraLargeSpellsRetail *AuraLargeSpellsForever *AuraGlowSpellsRetail *AuraGlowSpellsForever"
+        .. " *AuraPandemicSpellsRetail *AuraPandemicSpellsForever",
+}
+rules.CustomTwo = {
+    ["Rows and place"] = "aura*Custom2Anchor aura*Custom2Growth aura*Custom2Max aura*Custom2PerRow aura*Custom2Gap aura*Custom2Padding",
+    ["Icon look"] = "aura*Custom2IconSkin aura*Custom2Pandemic aura*Custom2Zoom aura*Custom2Alpha aura*Custom2Dispel aura*Custom2Swipe"
+        .. " aura*Custom2SwipeDirection",
+    ["Duration bar"] = "aura*Custom2DurationBarColor aura*Custom2DurationBar aura*Custom2DurationBarDisplay aura*Custom2DurationBarPosition"
+        .. " aura*Custom2DurationBarDirection",
+    ["Countdown and stacks"] = "aura*Custom2StackText aura*Custom2StackPoint aura*Custom2TimeText aura*Custom2TimeDecimals aura*Custom2TimePoint",
+    ["Which ones"] = "aura*Custom2Visible aura*Custom2Missing aura*Custom2MissingAlpha aura*Custom2Name aura*Custom2Type aura*Custom2Display"
+        .. " aura*Custom2HideDuplicates aura*Custom2Sort aura*Custom2Order aura*Custom2OnlyMine aura*Custom2HidePermanent aura*Custom2MaxDuration"
+        .. " aura*Custom2SpellsRetail aura*Custom2SpellsForever",
+    ["Mouse"] = "aura*Custom2Tooltip aura*Custom2Clickthrough",
+}
+rules.CustomThree = {
+    ["Rows and place"] = "aura*Custom3Anchor aura*Custom3Growth aura*Custom3Max aura*Custom3PerRow aura*Custom3Gap aura*Custom3Padding",
+    ["Icon look"] = "aura*Custom3IconSkin aura*Custom3Pandemic aura*Custom3Zoom aura*Custom3Alpha aura*Custom3Dispel aura*Custom3Swipe"
+        .. " aura*Custom3SwipeDirection",
+    ["Duration bar"] = "aura*Custom3DurationBarColor aura*Custom3DurationBar aura*Custom3DurationBarDisplay aura*Custom3DurationBarPosition"
+        .. " aura*Custom3DurationBarDirection",
+    ["Countdown and stacks"] = "aura*Custom3StackText aura*Custom3StackPoint aura*Custom3TimeText aura*Custom3TimeDecimals aura*Custom3TimePoint",
+    ["Which ones"] = "aura*Custom3Visible aura*Custom3Missing aura*Custom3MissingAlpha aura*Custom3Name aura*Custom3Type aura*Custom3Display"
+        .. " aura*Custom3HideDuplicates aura*Custom3Sort aura*Custom3Order aura*Custom3OnlyMine aura*Custom3HidePermanent aura*Custom3MaxDuration"
+        .. " aura*Custom3SpellsRetail aura*Custom3SpellsForever",
+    ["Mouse"] = "aura*Custom3Tooltip aura*Custom3Clickthrough",
+}
+rules.Tracked = {
+    ["Rows and place"] = "aura*DotsAnchor aura*DotsGrowth aura*DotsMax aura*DotsPerRow aura*DotsGap aura*DotsPadding",
+    ["Icon look"] = "aura*DotsIconSkin aura*DotsPandemic aura*DotsZoom aura*DotsAlpha aura*DotsDispel aura*DotsSwipe aura*DotsSwipeDirection",
+    ["Duration bar"] = "aura*DotsDurationBarColor aura*DotsDurationBar aura*DotsDurationBarDisplay aura*DotsDurationBarPosition"
+        .. " aura*DotsDurationBarDirection",
+    ["Countdown and stacks"] = "aura*DotsStackText aura*DotsStackPoint aura*DotsTimeText aura*DotsTimeDecimals aura*DotsTimePoint",
+    ["Which ones"] = "aura*DotsVisible aura*DotsMissing aura*DotsMissingAlpha aura*DotsType aura*DotsDisplay aura*DotsSource"
+        .. " aura*DotsHideDuplicates aura*DotsSort aura*DotsOrder aura*DotsOnlyMine aura*DotsHidePermanent aura*DotsMaxDuration aura*DotsIDsRetail"
+        .. " aura*DotsIDsForever *AuraSunder",
+    ["Mouse"] = "aura*DotsTooltip aura*DotsClickthrough",
+}
+rules.auraCountdown = {
+    ["Countdown and stacks"] = "*AuraTimePoint *AuraTimeColor",
+    ["Which ones"] = "*AuraTimeText",
+}
+rules.auraStacks = {
+    ["Countdown and stacks"] = "*AuraStackPoint *AuraStackColor",
+    ["Which ones"] = "*AuraStackText",
+}
+rules.raidIcon = {
+    ["Place"] = "*RaidRelativeAnchor",
+    ["What it shows"] = "*RaidIcon",
+}
+rules.classification = {
+    ["What it shows"] = "enemyRarityIcon",
+}
+rules.eliteMarker = {
+    ["Place"] = "*EliteMarkerAnchor",
+    ["What it shows"] = "*EliteMarker",
+}
+rules.questMarker = {
+    ["Place"] = "*QuestMarkerAnchor",
+    ["What it shows"] = "*QuestMarker",
+}
+rules.target = {
+    ["Target arrows"] = "*TargetAnchor *TargetStyle *TargetLayout *TargetDirection *TargetColor *TargetMarker *TargetHideFriendly",
+}
+rules.classResource = {
+    ["Class resource"] = "*TargetClassResource targetUnitFrameResource targetUnitFrameResourceWidth targetUnitFrameResourceHeight"
+        .. " targetUnitFrameResourceY targetUnitFrameResourceStyle",
+}
+rules.focusMarker = {
+    ["Focus diamond"] = "*FocusMarkerColor *FocusMarker focusReminderEnabled focusReminderColor",
+}
+rules.threshold = {
+    ["It can be executed"] = "*ThresholdWidth *ThresholdColor *ThresholdEnabled *ExecutePulseEnabled *ExecutePulsePercent *ExecutePulseAlpha"
+        .. " *ExecutePulseColor",
+}
+rules.softTarget = {
+    ["Soft target icon"] = "softTargetEnemy softTargetFriend softTargetInteract softTargetIconGate",
+}
+rules.StatusLeader = {
+    ["Place"] = "friendlyStatusLeaderAnchor",
+    ["What it shows"] = "friendlyStatusLeader",
+}
+rules.StatusAssist = {
+    ["Place"] = "friendlyStatusAssistAnchor",
+    ["What it shows"] = "friendlyStatusAssist",
+}
+rules.StatusRace = {
+    ["Place"] = "*StatusRaceAnchor",
+    ["Color"] = "*StatusRaceColor",
+    ["What it shows"] = "*StatusRace",
+}
+rules.StatusClass = {
+    ["Place"] = "*StatusClassAnchor",
+    ["Color"] = "*StatusClassColor",
+    ["What it shows"] = "*StatusClass",
+}
+rules.StatusGroup = {
+    ["Place"] = "friendlyStatusGroupAnchor",
+    ["Color"] = "friendlyStatusGroupColor",
+    ["What it shows"] = "friendlyStatusGroup",
+}
+rules.StatusDead = {
+    ["Place"] = "*StatusDeadAnchor",
+    ["Color"] = "*StatusDeadColor",
+    ["What it shows"] = "*StatusDead",
+}
+rules.StatusGhost = {
+    ["Place"] = "*StatusGhostAnchor",
+    ["Color"] = "*StatusGhostColor",
+    ["What it shows"] = "*StatusGhost",
+}
+rules.StatusAFK = {
+    ["Place"] = "*StatusAFKAnchor",
+    ["Color"] = "*StatusAFKColor",
+    ["What it shows"] = "*StatusAFK",
+}
+rules.StatusAFKTimer = {
+    ["Place"] = "*StatusAFKTimerAnchor",
+    ["Color"] = "*StatusAFKTimerColor",
+    ["What it shows"] = "*StatusAFKTimer",
+}
+rules.StatusDND = {
+    ["Place"] = "*StatusDNDAnchor",
+    ["Color"] = "*StatusDNDColor",
+    ["What it shows"] = "*StatusDND",
+}
+rules.StatusCombat = {
+    ["Place"] = "*StatusCombatAnchor",
+    ["What it shows"] = "*StatusCombat",
+}
+rules.StatusRez = {
+    ["Place"] = "*StatusRezAnchor",
+    ["What it shows"] = "*StatusRez",
+}
+rules.StatusPvP = {
+    ["Place"] = "*StatusPvPAnchor",
+    ["What it shows"] = "*StatusPvP",
+}
+rules.StatusBossNumber = {
+    ["Place"] = "*StatusBossNumberAnchor",
+    ["Color"] = "*StatusBossNumberColor",
+    ["What it shows"] = "*StatusBossNumber",
+}
+rules.identity = {
+    ["What it shows"] = "*IdentityIcons nameplateArenaNumbers nameplateArenaSpecs nameplateGroupPointer *NameplateObjectives",
+}
+rules.ExtraTextTarget = {
+    ["Place"] = "*ExtraTextTargetAnchor",
+    ["Color"] = "*ExtraTextTargetColor",
+    ["What it shows"] = "*ExtraTextTargetUnknown *ExtraTextTarget",
+}
+rules.ExtraTextQuest = {
+    ["Place"] = "*ExtraTextQuestAnchor",
+    ["Color"] = "*ExtraTextQuestColor",
+    ["What it shows"] = "*ExtraTextQuestUnknown *ExtraTextQuest friendlyExtraTextQuest",
+}
+rules.ExtraTextGuild = {
+    ["Guild name"] = "*ExtraTextGuildAnchor *ExtraTextGuildColor *ExtraTextGuildUnknown *ExtraTextGuild",
+}
+rules.ExtraTextTitle = {
+    ["NPC title"] = "*ExtraTextTitleAnchor *ExtraTextTitleColor *ExtraTextTitleUnknown *ExtraTextTitle",
+}
+rules.ExtraTextThreat = {
+    ["Threat percentage"] = "*ExtraTextThreatAnchor *ExtraTextThreatColor *ExtraTextThreatUnknown enemyExtraTextThreat neutralExtraTextThreat",
+}
+rules.ExtraTextTankThreat = {
+    ["Threat to the tank"] = "*ExtraTextTankThreatAnchor *ExtraTextTankThreatColor *ExtraTextTankThreatUnknown enemyExtraTextTankThreat"
+        .. " neutralExtraTextTankThreat",
+}
+rules.ExtraTextResource = {
+    ["Current and maximum text"] = "*ExtraTextResourceAnchor *ExtraTextResourceColor *ExtraTextResourceUnknown *ExtraTextResource",
+}
+rules.ExtraTextAbsorb = {
+    ["Absorb amount"] = "*ExtraTextAbsorbAnchor *ExtraTextAbsorbColor *ExtraTextAbsorbUnknown *ExtraTextAbsorb",
+}
+rules.ExtraTextForces = {
+    ["Place"] = "enemyExtraTextForcesAnchor",
+    ["Color"] = "enemyExtraTextForcesColor",
+    ["What it shows"] = "enemyExtraTextForcesUnknown enemyExtraTextForces",
+}
+rules.backdrop = {
+    ["Backdrop"] = "*BackdropAlpha *BackdropColor *BackdropEnabled",
+}
+rules.border = {
+    ["Border"] = "*BorderSize *BorderStyle *OutlineMode *BorderColor *ThreatFrameColor",
+}
+rules.outerFrame = {
+    ["Outer frame"] = "*OuterFrameSize *OuterFrameColor *OuterFrame",
+}
+rules.shadow = {
+    ["Shadow"] = "*EffectSize *ShadowEnabled",
+}
+rules.glow = {
+    ["Glow"] = "*GlowColor *GlowEnabled *GlowMode",
+}
+rules.highlightBorders = {
+    ["Border thickness and order"] = "*HighlightBorderSize *SelectionBorder *HighlightPriority *HighlightOrder",
+}
+rules.targetBorder = {
+    ["Target border"] = "*TargetPatternTexture *TargetPatternAlpha *SelectionTargetColor *HighlightTarget",
+}
+rules.focusBorder = {
+    ["Focus border"] = "*FocusPatternTexture *FocusPatternAlpha *SelectionFocusColor *HighlightFocus",
+}
+rules.mouseoverBorder = {
+    ["Mouseover border"] = "*MouseoverHighlight *HoverPatternTexture *HoverPatternAlpha *MouseoverHighlightColor *HighlightMouseoverColor"
+        .. " *HighlightMouseover",
+}
+rules.aggroBorder = {
+    ["Aggro border"] = "*HighlightAggroColor *HighlightAggro *HighlightAggroOverride",
+}
+rules.threatFlash = {
+    ["Aggro flash"] = "*ThreatFlashColorEnabled *ThreatFlashColor threatSignalMode threatFlash",
+}
+rules.threatHighlight = {
+    ["Aggro highlight"] = "*ThreatHighlightColorEnabled *ThreatHighlightColor threatHighlight",
+}
+rules.targetScale = {
+    ["Bigger plates"] = "targetScaleEnabled targetScalePercent *FocusScaleEnabled *FocusScalePercent *CastingScaleEnabled *CastingScalePercent",
+}
+rules.visibility = {
+    ["Which plates show"] = "plateShowAll plateEnemyMinions plateEnemyPets plateEnemyGuardians plateEnemyTotems plateEnemyMinus"
+        .. " plateFriendlyMinions plateFriendlyPets plateFriendlyGuardians plateFriendlyTotems plateOffscreen plateSimpleMinion plateSimpleMinus"
+        .. " plateSimpleFriendlyPlayer plateSimpleFriendlyNpc *ContextEnabled *Opacity *Scale *CastVisibility *WorldVisible *DungeonVisible"
+        .. " *RaidVisible *PvPVisible enemyPlayerDungeonVisible enemyPlayerRaidVisible enemyHideInHousing enemyHideInCombat enemyHideInGroup"
+        .. " enemyHideInInstance enemyHideInVehicle enemyHideMounted enemyHideNoTarget enemyHideOutOfCombat enemyHideOutOfCombatNoTarget"
+        .. " enemyHideResting enemyHideSolo enemyHideStealthed enemyShowWhenInjured",
+}
+rules.opacity = {
+    ["Opacity"] = "*FadeHealth *FadeHealthBackground *FadeKeepText *FadeKeepPrediction *FadePower *FadePowerBackground *FadeOutOfCombat"
+        .. " *FadeOutOfCombatAlpha",
+}

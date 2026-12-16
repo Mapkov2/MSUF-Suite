@@ -66,6 +66,9 @@ assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
+-- The pinned Whole nameplate row, part rows and Basics tabs are the shell of a page without homes: Nameplates opens
+-- its homes (suite_nameplates_homes_contract.lua), so this checks that shell with the homes turned off.
+P.EditorShell.Module("nameplates").spec.homes = nil
 
 local ID = "nameplates"
 local function Click(button, mouse)
@@ -96,6 +99,9 @@ end
 
 assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendlyNpcLook = 4, enemy = true, friendly = true }))
 assert(M.SelectPage("suite_nameplates"))
+mw:RunTimers(1000)
+-- The first visit opens All nameplates (suite_nameplates_looks_page_contract.lua); this contract covers the editor.
+assert(P.NameplatesWorkspace.Tab() == "all" and P.NameplatesWorkspace.Open("enemy"))
 mw:RunTimers(1000)
 local Inspector, AllSettings, Nav = P.NameplatesInspector, P.NameplatesAllSettings, P.NameplatesNav
 local Workspace, Elements, Layout = P.NameplatesWorkspace, P.NameplatesElements, P.NameplatesPreviewLayout
@@ -320,24 +326,26 @@ do
     assert(Nav.SelectPart("plate", { tab = "basics" }))
 end
 
--- Top bar: the Copy caption follows the plate type; ... holds the rare actions.
-assert(P.HM.GetControlLabel(ui.copy):GetText() == "Copy Enemy to…", "Copy does not name the plate type")
+-- Top bar as drawn: "Reset <plate type>" follows the plate type, "Copy…"; the Reset menu holds the rare actions.
+assert(P.HM.GetControlLabel(ui.copy):GetText() == "Copy…", "Copy lost its caption")
+assert(P.HM.GetControlLabel(ui.reset):GetText() == "Reset Enemy", "Reset does not name the plate type")
 Workspace.Open("friendlyNpc")
-assert(P.HM.GetControlLabel(ui.copy):GetText() == "Copy Friendly NPC to…", "Copy did not follow the plate type")
+assert(P.HM.GetControlLabel(ui.reset):GetText() == "Reset Friendly NPC", "Reset did not follow the plate type")
 Workspace.Open("enemy")
-Click(ui.more)
+Click(ui.reset)
 local more = {}
-for _, entry in ipairs(menus[ui.more] or {}) do more[entry.text] = entry end
+for _, entry in ipairs(menus[ui.reset] or {}) do more[entry.text] = entry end
 assert(M.PageHasReset("suite_nameplates") and type(M.ResetPageToDefaults) == "function", "the host toolbar lost the Nameplates reset")
-for _, label in ipairs({ "Compare plate types", "Layout templates" }) do
-    assert(more[label], "the ... menu has no " .. label)
+for _, label in ipairs({ "Reset Enemy", "Reset nameplate bars", "Reset nameplate castbar textures", "Layout templates" }) do
+    assert(more[label], "the Reset menu has no " .. label)
 end
 -- The canvas shows no hint (owner rule 7), so there is no tip to bring back.
 assert(not more["Show tips again"] and not preview.hintFrame, "the preview still carries its one-time hint")
--- A jump leaves Compare plate types, so the inspector shows its control.
-P.NameplatesMultiPreview.Set(preview, true)
+-- A jump leaves All nameplates for the plate type's tab, so the inspector shows its control.
+Workspace.Open("all")
+assert(preview.groupPreviewEnabled and Workspace.Tab() == "all", "the All nameplates tab did not show every plate type")
 assert(Nav.Reveal("enemyCastHeight") and not preview.groupPreviewEnabled and preview.inspector:IsShown()
-    and Inspector.Tab(preview) == "all", "a jump from Compare plate types did not show its control")
+    and Inspector.Tab(preview) == "all" and Workspace.Tab() == "enemy", "a jump from All nameplates did not show its control")
 AllSettings.State().partTab.cast = nil
 assert(Nav.SelectPart("plate", { tab = "basics" }))
 

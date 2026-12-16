@@ -121,6 +121,9 @@ assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendl
 assert(M.SelectPage("suite_nameplates"))
 mw:RunTimers(1000)
 local Workspace, Elements = P.NameplatesWorkspace, P.NameplatesElements
+-- The first visit opens All nameplates; this check is about one kind's editor.
+assert(Workspace.Open("enemy"))
+mw:RunTimers(1000)
 local preview = assert(Workspace.ui and Workspace.ui.preview, "the Nameplates page has no editor")
 local State, Extras, Tools = P.NameplatesPreviewState, P.NameplatesPreviewExtras, P.NameplatesEditorTools
 local s = assert(preview.samplesByPrefix and preview.samplesByPrefix.enemy, "the editor does not keep its samples")

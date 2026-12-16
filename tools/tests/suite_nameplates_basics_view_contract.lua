@@ -68,6 +68,9 @@ assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
+-- The Basics view is the one of a page without homes: Nameplates opens its homes (suite_nameplates_homes_contract.lua),
+-- so this checks the Basics engine on the Nameplates registry with its homes turned off.
+P.EditorShell.Module("nameplates").spec.homes = nil
 
 local function Walk(frame, visit, depth)
     depth = depth or 0

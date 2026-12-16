@@ -164,6 +164,9 @@ function Editor:RefreshSelection(inPaint)
         end
     end
     self._outlinedHandle = selected
+    -- The whole plate has no handle: the strip names it (the canvas hint says to click a part), never "No element selected".
+    local part = not selected and SB and SB.NamePart and self.mod.inspector.Part(self)
+    if SB and SB.NamePart then SB.NamePart(self.body, part and part.key == self.mod.spec.global and part.label or nil) end
     if SB then SB.Refresh(self.body) end
     if self.selectionDef ~= def then
         self.selectionDef = def
@@ -695,6 +698,8 @@ end
 Editor.BuildKit = BuildKit
 
 local function BindPreviewActions(ui)
+    if Editor.bound == ui then return end
+    Editor.bound = ui
     P.ShowNameplatesSample = function(kind, scope) ui:ShowSample(kind, scope) end
     -- Stream A's "Select in preview" and the search on an X/Y/size/layer key.
     P.NameplatesPreviewFocusKey = function(key) return Geometry().FocusKey(ui, key) end
@@ -733,6 +738,7 @@ local function BindPreviewActions(ui)
             or ui.sampleKind == "enemy" and plan.aggro and "aggro" or plan.mouseover and "mouseover") or "target")
     end
 end
+Editor.BindPreviewActions = BindPreviewActions
 
 function Editor.Create(ctx, builder, sections)
     local section, toolbar, record = W.FixedPreviewSection(ctx, builder, { title = Tr("Nameplate preview"), height = 162, gap = 8 })
