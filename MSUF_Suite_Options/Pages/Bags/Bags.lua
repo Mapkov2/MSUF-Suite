@@ -163,12 +163,94 @@ P.BagsAdapter.Editors.borderThickness = BorderThickness
 -- Tool rows' changed marker and reset on their own module (BagsAdapter.ForeignValues).
 P.BagsAdapter.ForeignValues(P.EditorRegistry.Module(ID).rows)
 
+------------------------------------------------------------------ tabs
+-- Looks | Bags | Bank (BagsHomesData tabs): Looks is the look page (BagsLooks.lua), Bags and Bank list their
+-- homes and show that sample in the preview. The first visit opens Looks, later the tab shown last.
+local TABS = { { value = "looks", text = "Looks" }, { value = "bags", text = "Bags" }, { value = "bank", text = "Bank" } }
+
+local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_BagsTabs") end
+local function CurrentTab()
+    local tab = TabState().tab
+    return (tab == "bags" or tab == "bank") and tab or "looks"
+end
+
+-- building: the page's first show (the shell has just painted the list).
+local function ShowTab(page, tab, building)
+    TabState().tab, page.tab = tab, tab
+    if page.looks then page.looks:SetActive(tab == "looks", tab ~= "looks" and not building) end
+    local view = page.ui.preview
+    view:SetSample(tab == "bank" and "bank" or "bags")
+    -- Looks selects nothing: no field under the preview may edit a window the bag sample does not show.
+    if tab == "looks" then view:Select(nil) end
+    if page.selector then page.selector:Refresh() end
+    if tab ~= "looks" and not building then page.ui:Paint() end
+end
+
+-- A tab the player picks, a page copy shown again on another tab and the first build select that tab's window
+-- (inspector, outline and fields); a jump (search hit, preview click) keeps its own target (SetHomesTab).
+local WINDOW_PART = { bags = "window", bank = "bank" }
+-- building: only when the shell starts on another part (the page open stays as cheap as before on Bags).
+local function SelectWindow(tab, building)
+    local nav, part = P.EditorRegistry.Module(ID).nav, WINDOW_PART[tab]
+    if part and not (building and select(2, nav.Current()) == part) then nav.SelectPart(part) end
+end
+
+local function PickTab(page, tab)
+    ShowTab(page, tab)
+    SelectWindow(tab)
+end
+
+local function TabBar(ctx, head, page)
+    if not W.ScopeOverrideBar then return end
+    local values = {}
+    for index, tab in ipairs(TABS) do values[index] = { value = tab.value, text = Tr(tab.text) } end
+    local function Pick(tab) PickTab(page, tab) end
+    page.selector = W.ScopeOverrideBar(ctx, head, { values = values, width = 360, maxRight = 360, label = "",
+        labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = Pick })
+    if M.BindSegment then M.BindSegment(ctx, page.selector, CurrentTab, Pick, P.Meta(PAGE, ID, "view.tab", "ephemeral")) end
+end
+
+-- The homes layer asks for the tab and opens the one of a jump's home (search hit, preview click, nav). The
+-- shell copied the adapter when the registry registered, so its copy gets the hooks too.
+-- P.BagsAdapter.page: the page copy on screen (Maximize builds a second one).
+for _, adapter in ipairs({ P.BagsAdapter, P.EditorRegistry.Module(ID).adapter }) do
+    adapter.HomesTab = function() return CurrentTab() end
+    adapter.SetHomesTab = function(_, tab)
+        local page = P.BagsAdapter.page
+        if page then ShowTab(page, tab) end
+    end
+end
+
 ------------------------------------------------------------------ page
 local function Build(ctx)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Bags", height = 640,
-        actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopActions()) end,
+    local page = {}
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Bags", height = 640,
+        actions = function(head, shell)
+            TabBar(ctx, head, page)
+            P.EditorTopBar.Actions(ctx, head, shell, TopActions())
+        end,
         room = function(width) return P.EditorTopBar.Room(width, TopActions()) end,
-        preview = function(shell, parent) return P.BagsPreviewPane.New(shell, parent) end })
+        preview = function(shell, parent)
+            local view = P.BagsPreviewPane.New(shell, parent, true)
+            -- On Bags or Bank, a preview jump to the other sample (a bank part) opens its tab.
+            view.onSample = function(sample)
+                local tab = CurrentTab()
+                if tab ~= "looks" and tab ~= sample and P.BagsAdapter.page == page then ShowTab(page, sample) end
+            end
+            return view
+        end })
+    P.BagsAdapter.page = page
+    if page.ui then
+        page.looks = P.LookPage.AttachShell(page.ui, P.BagsLooks.Spec())
+        -- The other copy may have changed the tab meanwhile (Maximize, then the normal window again).
+        page.ui.body:HookScript("OnShow", function()
+            P.BagsAdapter.page = page
+            if page.tab ~= CurrentTab() then PickTab(page, CurrentTab()) end
+        end)
+        M.TrackRefresh(ctx, function() page.looks:Refresh() end)
+        ShowTab(page, CurrentTab(), true)
+        SelectWindow(CurrentTab(), true)
+    end
     P.MergedRows.Watch(ctx, ID)
 end
 

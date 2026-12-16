@@ -409,7 +409,13 @@ local function CategoryNames(preview, c, height)
             names[#names + 1] = string.format(Tr("%s (%d)"), label, #group.rows)
         end
     end
-    return table.concat(names, "\n\n")
+    local label = preview.categoryLabel
+    label:SetText(table.concat(names, "\n\n"))
+    -- The narrow rail wraps names and counts. Keep only complete entries above the gold summary.
+    while preview.geometry.panel and #names > 1 and label:GetStringHeight() + 6 > height do
+        names[#names] = nil
+        label:SetText(table.concat(names, "\n\n"))
+    end
 end
 
 local function PlaceControls(preview, c, bank, width, native)
@@ -427,7 +433,7 @@ local function PlaceControls(preview, c, bank, width, native)
         preview.categories:SetPoint("TOPLEFT", preview.content, "TOPLEFT", g.panel and 8 or 12, g.panel and -224 or -g.top)
         preview.categories:SetSize(g.panel and 88 or 148, g.panel and g.height - 318 or (bank and 260 or g.height - g.top - g.bottom))
         preview.categoryLabel:SetWidth(g.panel and 80 or 140)
-        preview.categoryLabel:SetText(CategoryNames(preview, c, preview.categories:GetHeight()))
+        CategoryNames(preview, c, preview.categories:GetHeight())
     end
     preview.search:ClearAllPoints()
     preview.search:SetShown(bank or not c.hideSearchBar)
@@ -465,8 +471,8 @@ local function PlaceControls(preview, c, bank, width, native)
     end
     preview.free:ClearAllPoints()
     preview.free:SetPoint("BOTTOMLEFT", preview.content, "BOTTOMLEFT", g.panel and 8 or 12, g.panel and 12 or 20)
-    preview.free:SetSize(g.panel and 96 or 220, g.panel and 32 or 0)
-    preview.free:SetWordWrap(g.panel)
+    preview.free:SetSize(g.panel and math.min(220, width - 160) or 220, 0)
+    preview.free:SetWordWrap(false)
     preview.chrome.goldLabel:ClearAllPoints()
     preview.chrome.goldLabel:SetPoint("BOTTOMRIGHT", preview.content, "BOTTOMRIGHT",
         g.nativeBackpack and -26 or -12, g.nativeBackpack and 5 or 20)

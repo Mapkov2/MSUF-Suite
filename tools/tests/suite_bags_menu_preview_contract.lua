@@ -342,6 +342,26 @@ end
 -- The sidebar lists the runtime's rows: All items, Pinned items, then each
 -- model group with its count; a category that is off is not listed.
 local presentation,rows=W.config.windowPresentation,W.config.inventoryRows
+do
+ local label = preview.categoryLabel
+ local measure, fullHeight = label.GetStringHeight, W.config.panelFullHeight
+ function label:GetStringHeight()
+  local lines = 0
+  for line in (self:GetText() .. "\n"):gmatch("(.-)\n") do
+   lines = lines + math.max(1, math.ceil(#line * 7 / self:GetWidth()))
+  end
+  return lines * 14
+ end
+ W.config.windowPresentation=W.NS.BagsPresentation.PANEL
+ W.config.inventoryView=W.NS.BagsView.CATEGORIES
+ W.config.inventoryRows=9
+ W.config.panelFullHeight=false
+ ui.refreshPreview()
+ assert(label:GetStringHeight() + 6 <= preview.categories:GetHeight(), "wrapped sidebar reaches session gold")
+ assert(not preview.free.wordWrap and preview.free:GetWidth() >= preview.free:GetStringWidth(), "free slots wrap in the footer")
+ Disjoint(preview.freeJump,preview.goldJump)
+ label.GetStringHeight, W.config.panelFullHeight = measure, fullHeight
+end
 W.config.windowPresentation=W.NS.BagsPresentation.WINDOW
 W.config.inventoryView=W.NS.BagsView.CATEGORIES;W.config.inventoryRows=12;ui.refreshPreview()
 assert(preview.snapshot.model.groupsByKey.consumables,"fixture: the sample has no consumables")

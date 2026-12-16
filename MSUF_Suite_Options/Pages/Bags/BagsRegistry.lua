@@ -39,7 +39,9 @@ local function LegacyTable() return {
     bagBar_hideWhen = "tools bagBarHide",
     bagBar_shown = "tools bagBar",
     bags_module = "window shown",
-    bank = "bank organisation",
+    bank = "bankItems organisation",
+    bank_checklist = "bankTransfer shown",
+    bank_organisation = "bankItems organisation",
     bankTransfer_module = "bankTransfer shown",
     bankWindow = "bank look",
     categories = "sidebar categories",
@@ -61,6 +63,7 @@ local function LegacyTable() return {
     inventoryArchive_module = "tools archive",
     inventoryArchive_shown = "tools archive",
     itemLevels = "itemLevel text",
+    items_checklist = "upgradeMarker shown",
     listView = "list shown",
     look = "window look",
     lootVendorRules_sale = "tools sale",
@@ -85,11 +88,12 @@ local function LegacyTable() return {
     suite_qualityOfLife_lootVendorRules_module = "tools sale",
     ["tab:appearance"] = "window look",
     ["tab:bags"] = "window look",
-    ["tab:bank"] = "bank organisation",
+    ["tab:bank"] = "bankItems organisation",
     ["tab:inventory"] = "items look",
     ["tab:layout"] = "window size",
     transmog = "transmog shown",
     window = "window size",
+    window_checklist = "search shown",
 } end
 -- Dropped settings: none. Every rule the page shows or owns has a part (mapping.json).
 local function DroppedTable() return {} end
@@ -114,4 +118,5 @@ P.EditorShell.Register("bags", {
     groupTitles = GroupTitles(),
     data = P.BagsRegistryData,
     legacy = LegacyTable, dropped = DroppedTable, hints = HintTable,
+    homes = P.BagsHomes,
 }, P.BagsAdapter)

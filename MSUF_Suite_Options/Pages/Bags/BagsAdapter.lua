@@ -9,8 +9,8 @@ local _, P = ...
 -- on THAT module, so a value is read and written where it lives and keeps
 -- its catalog identity (P.Meta on suite_bags). Each tool is a group of the
 -- one "Inventory tools" part, its switch the group's first row, named by the
--- tool; the bank transfer preview is a checklist item of the Bank part (its
--- checkbox reads and writes its module through Presence / WritePresence).
+-- tool; the bank transfer preview is a part of its own (its switch reads and
+-- writes its module through Presence / WritePresence).
 -- Nothing here runs per frame; the tables below fill on first use.
 local Tr = P.Tr
 local ID, PAGE = "bags", "suite_bags"
@@ -87,9 +87,9 @@ local function ToolRow(env, row, spec)
     return ToolAction(env, row, module, rule, y)
 end
 
--- The bank owns the transfer checklist item. Its inspector offers the tool beside that checklist.
+-- The bank transfer preview's own part (its home on the Bank tab) offers to open the tool.
 function A.Actions(part)
-    if part.key ~= "bank" or Off("bankTransfer") then return end
+    if part.key ~= "bankTransfer" or Off("bankTransfer") then return end
     return { { id = "openBankTransfer", label = P.OwnedTools.bankTransfer, meta = "bankTransfer.open",
         enabled = function()
             local owner = P.S.instances.bankTransfer

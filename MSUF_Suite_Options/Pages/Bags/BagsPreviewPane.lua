@@ -15,7 +15,8 @@ local ID = "bags"
 local GAP, MARGIN, TOP_PAD = 4, 12, P.PreviewToolbar.INSET
 -- Height kept for the selection bar (three rows) and the footer line.
 local FIELDS_RESERVE, FOOTER = 3 * 26, 28
-local VIEWS = { { id = "bags", label = "Bags" }, { id = "bank", label = "Bank" } }
+local STONE = "Interface\\AddOns\\MidnightSimpleUnitFrames_Options\\Media\\PreviewBackgrounds\\dark_stone.blp"
+local VIEWS, NO_VIEWS ={ { id = "bags", label = "Bags" }, { id = "bank", label = "Bank" } }, {}
 local Pane = {}
 P.BagsPreviewPane = Pane
 
@@ -129,16 +130,19 @@ local function SetSample(view, sample)
     view.selected = sample
     view.toolbar:Refresh()
     if view.refreshPreview then view.refreshPreview() end
+    if view.onSample then view.onSample(sample) end
 end
 
 local BANK_KEYS = { bankWindowScale = true, bankWindowX = true, bankWindowY = true, bankWindowMoved = true }
+-- The Bank tab's parts: only the bank sample shows them.
+local BANK_PARTS = { bank = true, bankItems = true, bankTransfer = true }
 -- Parts the bank sample draws too (its slots' item level and count use the same sizes).
 local ON_BANK = { items = true, search = true, buttons = true, itemLevel = true, itemCount = true }
 
 -- Selects a part's handle (and the sample that draws it), shows its exact
 -- values in the selection bar and focuses the field of key.
 local function Select(view, partKey, key)
-    if partKey == "bank" or BANK_KEYS[key] then
+    if BANK_PARTS[partKey] or BANK_KEYS[key] then
         if HasBank() then SetSample(view, "bank") end
     elseif view.selected == "bank" and not ON_BANK[partKey] then
         SetSample(view, "bags")
@@ -207,7 +211,7 @@ local function BuildBar(view)
     end)
     view.toolbar = P.PreviewToolbar.New(view.frame, {
         actions = view.zoom.actions,
-        views = VIEWS, view = function() return view.selected end,
+        views = view.tabs and NO_VIEWS or VIEWS, view = function() return view.selected end,
         viewShown = function(id) return id == "bags" or hasBank end,
         setView = function(id) SetSample(view, id) end,
         onHeight = function(height)
@@ -228,23 +232,35 @@ local function Backdrop(view)
     view.backdrop = button
 end
 
--- The shell's preview column (EditorShell.Attach spec.preview).
-function Pane.New(shell, parent)
+-- The shell's preview column (EditorShell.Attach spec.preview). tabs: the page's tabs pick the sample
+-- (view:SetSample), so the toolbar has no Bags | Bank switch; view.onSample(sample) hears every change.
+function Pane.New(shell, parent, tabs)
     local frame = CreateFrame("Frame", nil, parent)
     if frame.SetClipsChildren then frame:SetClipsChildren(true) end
     local view = { shell = shell, ctx = shell.ctx, frame = frame, header = frame, width = 560, top = TOP_PAD,
-        selected = "bags" }
+        selected = "bags", tabs = tabs }
     function view:Focus(partKey) Focus(self, partKey) end
     function view:Select(partKey, key) return Select(self, partKey, key) end
     function view:View(part) View(self, part) end
+    function view:SetSample(sample) SetSample(self, sample) end
     function view:Painted()
         if self.selectedPart then Outline(self, PartFrame(self, self.selectedPart, self.selectedKey)) end
         self.toolbar:Refresh()
         P.BagsPreviewMotion.Painted(self)
     end
     function view:Reflow() Reflow(self) end
+    -- The stone the samples stand on (as Skinning's looks), so the bag window reads as one box on the page.
+    view.stone = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    view.stone:SetAllPoints(frame)
+    view.stone:SetTexture(STONE)
+    view.stone:SetVertexColor(.65, .65, .65)
     Backdrop(view)
     BuildBar(view)
+    if tabs then
+        -- The tabs leave the toolbar's left side free: the hint sits there, level with the zoom buttons.
+        view.hint = P.T.Font(frame, "GameFontNormal", "Click a part to change it", P.T.colors.text, "body")
+        view.hint:SetPoint("LEFT", view.toolbar, "LEFT", 4, 0)
+    end
     local fields = CreateFrame("Frame", nil, frame)
     fields:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", MARGIN, MARGIN)
     fields:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -MARGIN, MARGIN)

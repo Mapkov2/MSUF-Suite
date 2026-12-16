@@ -175,8 +175,6 @@ else
         ("revealed %d settings, %d of other modules"):format(revealed, foreign))
 
     ------------------------------------------------------------------ (b) tool switches, (c) tool rows
-    local panel = ui.elementPanel
-    local function RowOf(key) for _, row in ipairs(panel.rows) do if row.def.key == key then return row end end end
     local tools = Registry.Part("tools")
     for _, tool in ipairs({ "inventoryArchive", "restockPlanner", "inventoryProtection", "cheapestItem" }) do
         Check(Registry.PartOf(tool .. ":enabled") == tools, tool .. " is not a group of the tools part")
@@ -211,9 +209,12 @@ else
     local bags = Suite.Suite.Config("bags")
     local view, merged = bags.inventoryView, bags.combineReagentBag
     bags.inventoryView, bags.combineReagentBag = Suite.BagsView.CATEGORIES, true
-    local reagent = RowOf("reagentWindow")
-    local active, reason = panel.model.On(ui, reagent.def)
-    Check(active == false and reason == "combineReagentBag", "the reagent window part is not greyed by the merge setting")
+    -- The homes list has no part rows: the Reagent bag home holds the merge switch itself, and the part still
+    -- names it as its blocker.
+    local reagentPart, homes = Registry.Part("reagentWindow"), P.EditorHomes.Of(mod)
+    Check(mod.adapter.Blocker(ui, reagentPart) == "combineReagentBag", "the reagent window part is not blocked by the merge setting")
+    local _, mergeHome = homes.Place(Registry.Part("items"), "combineReagentBag")
+    Check(mergeHome == homes.HomeOf(reagentPart), "the merge setting is not in the reagent window's home")
     bags.inventoryView, bags.combineReagentBag = view, merged
 
     ------------------------------------------------------------------ (e) actions
