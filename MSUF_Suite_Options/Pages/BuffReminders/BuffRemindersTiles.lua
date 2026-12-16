@@ -6,7 +6,7 @@ local _, P = ...
 local M, T, Tr = P.M, P.T, P.Tr
 local List = P.ElementList
 local ID = "buffReminders"
-local TILE_H, TILE_GAP, ICON, HEAD_H, INFO_H = 40, 6, 28, 24, 50
+local TILE_H, TILE_GAP, ICON, HEAD_H, INFO_H = 50, 6, 32, 24, 50
 local OTHER = "other"
 local UNKNOWN = 134400
 local SHOW_H = 34
@@ -127,8 +127,15 @@ local function Groups(mod, parts)
     end
     local other = { id = OTHER, title = Tr("Other classes"), parts = {} }
     for _, part in ipairs(parts) do
-        local group = Tiles.OtherClass(part) and other or byId[part.listGroup]
+        local group = part.key ~= "demonChoiceWarning" and Tiles.OtherClass(part) and other or byId[part.listGroup]
         if group then group.parts[#group.parts + 1] = part end
+    end
+    for index, group in ipairs(order) do
+        if group.id == "classes" then
+            table.remove(order, index)
+            order[#order + 1] = group
+            break
+        end
     end
     order[#order + 1] = other
     return order
@@ -137,32 +144,48 @@ end
 -- Whether the tile's switch can be written now: out of combat, a reminder of the player's class, and its rule open
 -- (a class reminder waits for the master switch of the class reminders; the standalone Forever ones do not).
 local function Writable(mod, tile, scope)
-    if P.Combat() or tile.otherClass then return false end
+    if P.Combat() then return false, P.StatusLine("combat") end
+    if tile.otherClass then return false, Tr("This reminder belongs to another class.") end
     local keys = mod.rows.Presence(tile.part, scope)
     local rule = keys and keys[1] and mod.rows.Rule(keys[1])
-    return rule ~= nil and P.RuleEnabled(ID, rule) == true
+    if not rule then return false, Tr("This reminder is unavailable.") end
+    local enabled, reason, key = P.RuleEnabled(ID, rule, nil, true)
+    if key == "classReminders" then reason = Tr("Turn on Class and specialization buffs first.") end
+    return enabled == true, reason
 end
 
 local function Paint(mod, tile, focus, scope)
     local accent = T.colors.accent or T.colors.text
     local part = tile.part
     local on = select(2, mod.rows.Presence(part, scope)) == true
-    local dim = not on or tile.otherClass
+    local enabled, reason = Writable(mod, tile, scope)
+    local dim = not on or tile.tick and not enabled
     tile.fill:SetColorTexture(accent[1], accent[2], accent[3], part == focus and 0.22 or 0)
     tile.icon:SetDesaturated(dim)
     tile.icon:SetAlpha(dim and 0.5 or 1)
     local color = part == focus and T.colors.text or dim and T.colors.muted or T.colors.text
     if tile.text then tile.text:SetTextColor(color[1], color[2], color[3]) end
-    if tile.tick then List.PaintSwitch(tile.tick, on, Writable(mod, tile, scope)) end
+    if tile.tick then
+        tile.tick.reason = reason
+        tile.tick.knob:SetDesaturated(not enabled)
+        List.PaintSwitch(tile.tick, on, enabled)
+    end
     if tile.SetBackdropBorderColor then
         local edge = part == focus and accent or T.colors.border or T.colors.muted
         tile:SetBackdropBorderColor(edge[1], edge[2], edge[3], part == focus and 1 or 0.6)
     end
 end
 
+local TILE_EDGE = { edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 }
 local function Tile(mod, env, row, part, width)
     local scope = env.scope
-    local tile = T.Button(row.frame, "", width, TILE_H)
+    -- Keep hover art inside the scrolling row, including while the pointer stands still.
+    local tile = CreateFrame("Button", nil, row.frame, "BackdropTemplate")
+    tile:SetSize(width, TILE_H)
+    tile:SetBackdrop(TILE_EDGE)
+    tile.localHighlight = tile:CreateTexture(nil, "HIGHLIGHT")
+    tile.localHighlight:SetAllPoints(tile)
+    tile.localHighlight:SetColorTexture(1, 1, 1, 0.08)
     tile.part, tile.otherClass = part, Tiles.OtherClass(part)
     tile.fill = tile:CreateTexture(nil, "BACKGROUND", nil, 2)
     tile.fill:SetAllPoints(tile)
@@ -171,16 +194,17 @@ local function Tile(mod, env, row, part, width)
     tile.icon:SetPoint("LEFT", tile, "LEFT", 6, 0)
     tile.icon:SetTexture(Icon(part, Def(part)))
     tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    tile.text = P.HM.GetControlLabel(tile)
+    tile.text = T.Font(tile, "GameFontHighlightSmall", "", T.colors.text, "control")
     local has = mod.registry.HasAnyPresence(part)
     if tile.text then
         tile.text:ClearAllPoints()
         tile.text:SetPoint("LEFT", tile.icon, "RIGHT", 6, 0)
-        tile.text:SetPoint("RIGHT", tile, "RIGHT", has and -26 or -6, 0)
+        tile.text:SetWidth(width - ICON - 12 - (has and 30 or 6))
         tile.text:SetJustifyH("LEFT")
         tile.text:SetWordWrap(true)
-        tile.text:SetMaxLines(2)
-        tile.text:SetText(Tr(mod.registry.Label(part, scope) or part.label))
+        tile.text:SetMaxLines(0)
+        tile.text:SetHeight(0)
+        P.SetTranslatedText(tile.text, Tr(mod.registry.Label(part, scope) or part.label))
     end
     tile:SetScript("OnClick", function()
         if not P.Combat() then mod.nav.SelectPart(part.key, { view = true }) end
@@ -190,10 +214,8 @@ local function Tile(mod, env, row, part, width)
             model = { Presence = function() return true, select(2, mod.rows.Presence(part, scope)) == true end,
                 Locked = function() return not Writable(mod, tile, scope) or nil end,
                 SetPresence = function(_, _, on) return mod.rows.SetPresence(part, scope, on) end } }
-        tile.tick = List.Switch(holder, tile, part)
-        tile.tick:ClearAllPoints()
-        tile.tick:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -4, -4)
-        tile.tick:SetScale(14 / tile.tick:GetHeight())
+        tile.tick = List.Switch(holder, tile, part, true)
+        tile.tick:SetMotionScriptsWhileDisabled(true)
     end
     return tile
 end
@@ -204,27 +226,44 @@ function Tiles.PickerRow(mod, env, row, spec)
     for _, part in ipairs(mod.homes.PartsOn(spec.home, env.scope)) do
         if mod.homes.HomeOf(part) == spec.home then parts[#parts + 1] = part end
     end
-    local columns = env.controlWidth >= 420 and 3 or 2
+    local columns = math.max(1, math.min(3, math.floor((env.controlWidth + TILE_GAP) / 166)))
     local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
-    local tiles, y = {}, 0
+    row.caption = P.Text(row.frame, "Choose which reminders to show.", 16, 0, env.controlWidth, T.colors.muted)
+    row.widgets[#row.widgets + 1] = row.caption
+    local tiles, y, details = {}, -math.max(24, row.caption:GetStringHeight() + 6)
     for _, group in ipairs(Groups(mod, parts)) do
         if #group.parts > 0 then
-            local heading = P.Text(row.frame, group.title, 16, y - 4, env.controlWidth, T.colors.text)
-            row.widgets[#row.widgets + 1] = heading
-            y = y - HEAD_H
-            for index, part in ipairs(group.parts) do
-                local tile = Tile(mod, env, row, part, width)
-                local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
-                tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), y - line * (TILE_H + TILE_GAP))
-                tiles[#tiles + 1], row.widgets[#row.widgets + 1] = tile, tile
+            if not details and (group.id == "ready" or group.id == "classes" or group.id == OTHER) then
+                details, y = y, y - INFO_H - 2 * SHOW_H - TILE_GAP
             end
-            y = y - math.ceil(#group.parts / columns) * (TILE_H + TILE_GAP)
+            local heading = P.Text(row.frame, group.title, 16, y - 4, env.controlWidth, T.colors.text, "editorLabel")
+            row.widgets[#row.widgets + 1] = heading
+            y = y - math.max(HEAD_H, math.ceil(heading:GetStringHeight() or 0) + 6)
+            local first, height = #tiles, TILE_H
+            for _, part in ipairs(group.parts) do
+                local tile = Tile(mod, env, row, part, width)
+                tiles[#tiles + 1], row.widgets[#row.widgets + 1] = tile, tile
+                if tile.text then height = math.max(height, math.ceil(tile.text:GetStringHeight()) + 10) end
+            end
+            for index = 1, #group.parts do
+                local tile = tiles[first + index]
+                tile:SetHeight(height)
+                local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
+                tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), y - line * (height + TILE_GAP))
+            end
+            y = y - math.ceil(#group.parts / columns) * (height + TILE_GAP)
         end
     end
+    local bottom = details and y or y - INFO_H - 2 * SHOW_H
+    y = details or y
     local name = P.Text(row.frame, "", 16, y - 8, env.controlWidth, T.colors.text)
     local sentence = P.Text(row.frame, "", 16, y - 28, env.controlWidth, T.colors.muted)
+    local warning = P.Button(env.ctx, row.frame, "Remind me before it runs out", 16, y - INFO_H, env.controlWidth, function()
+        if not P.Combat() then mod.nav.Reveal("remindBeforeMinutes") end
+    end, nil, P.Meta(mod.page, ID, "action.warningTime", "ephemeral", env.sectionId))
+    row.widgets[#row.widgets + 1] = warning
     -- "Show in": the areas of the tile's kind of reminder (no setting of its own); a click opens them on When shown.
-    local showIn = P.Button(env.ctx, row.frame, "Show in", 16, y - INFO_H, env.controlWidth, function()
+    local showIn = P.Button(env.ctx, row.frame, "Show in", 16, y - INFO_H - SHOW_H, env.controlWidth, function()
         mod.nav.SelectPart(row.showKind, { view = true })
     end, nil, P.Meta(mod.page, ID, "action.showIn", "ephemeral", env.sectionId))
     row.widgets[#row.widgets + 1] = showIn
@@ -232,9 +271,11 @@ function Tiles.PickerRow(mod, env, row, spec)
         local focus = env.ui and mod.inspector.Part(env.ui)
         local inHome = focus and mod.homes.HomeOf(focus) == spec.home and focus or nil
         for _, tile in ipairs(tiles) do Paint(mod, tile, inHome, env.scope) end
-        name:SetText(inHome and Tr(mod.registry.Label(inHome, env.scope) or inHome.label) or "")
+        name:SetText(inHome and (mod.registry.Label(inHome, env.scope) or inHome.label) or "")
         sentence:SetText(inHome and Tiles.Sentence(inHome) or "")
         row.showKind = inHome and Tiles.ShownIn(inHome) or nil
+        warning:SetShown(row.showKind ~= nil and row.showKind ~= "areas")
+        P.SetButtonText(warning, Tr("Remind me before it runs out") .. "   " .. Tr("%d min"):format(P.Get(ID, "remindBeforeMinutes")))
         showIn:SetShown(row.showKind ~= nil)
         if row.showKind then P.SetButtonText(showIn, ("%s: %s  ›"):format(Tr("Show in"), Tiles.ShownText(row.showKind))) end
     end
@@ -242,5 +283,5 @@ function Tiles.PickerRow(mod, env, row, spec)
     M.TrackRefresh(env.ctx, Refresh)
     -- The settings column repaints a row on every layout: a pick moves the highlight and the Show in row at once.
     row.repaint = Refresh
-    return y - INFO_H - SHOW_H
+    return bottom
 end

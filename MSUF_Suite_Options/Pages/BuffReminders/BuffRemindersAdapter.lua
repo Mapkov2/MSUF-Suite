@@ -10,6 +10,11 @@ P.BuffRemindersAdapter = A
 
 local function Mod() return P.EditorRegistry.Module(ID) end
 
+-- The Border effect menu already names the reminder. Keep the full label in the search catalog.
+function A.Proxy(proxy, rule)
+    if rule.label == "Reminder highlight color" then proxy.label = "Highlight color" end
+end
+
 -- The catalog row of one setting, with its entries (rows.CatalogRow keeps none); `built` = a hidden rule's own row.
 local function Grid(env, row, key, built, top)
     local mod = Mod()

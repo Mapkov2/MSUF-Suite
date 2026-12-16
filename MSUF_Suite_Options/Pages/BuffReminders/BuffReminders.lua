@@ -35,8 +35,14 @@ local function TopSpec()
     local action = P.PlannerAction("preparation")
     local section = PAGE .. "_buffReminders_module"
     return { page = PAGE, module = ID,
-        buttons = { { id = "planner", label = action[1], click = action[2], enabled = action[3],
-            meta = P.Meta(PAGE, ID, "action." .. action.key, "action", section) } },
+        searchMore = true,
+        more = function(menu)
+            menu:CreateCheckbox(Tr("Enable Buff Reminders"), function() return P.Get(ID, "enabled") end, function()
+                if not P.Combat() then P.Set(ID, "enabled", not P.Get(ID, "enabled")) end
+            end)
+            local planner = menu:CreateButton(Tr(action[1]), action[2])
+            planner:SetEnabled(action[3]())
+        end,
         switch = { label = "Enable Buff Reminders", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
@@ -59,7 +65,15 @@ local function Takeover(ui)
     if not P.EditorHomes.Of(ui.mod) then return end -- the tiles that need the room come with the homes
     local columns = ui.columns
     ui.elementPanel:SetShown(CurrentTab() ~= "reminders")
-    if CurrentTab() ~= "reminders" or not columns or columns.stacked then return end
+    if CurrentTab() ~= "reminders" or not columns then return end
+    if columns.stacked then
+        local inspector = ui.inspector
+        inspector:ClearAllPoints()
+        inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT")
+        inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", 0, columns.visible + columns.gap)
+        inspector:SetWidth(columns.preview)
+        return
+    end
     -- The Suite's fallback columns (older hosts) carry no gap or listX: parts list first, then the preview.
     local gap = columns.gap or (columns.previewX - columns.list)
     local width = columns.list + gap + columns.inspector
@@ -100,9 +114,9 @@ end
 local function TabBar(ctx, head, page)
     local values = {}
     for index, tab in ipairs(TABS) do values[index] = { value = tab.value, text = Tr(tab.text) } end
-    page.selector = W.ScopeOverrideBar(ctx, head, { values = values, width = 460, maxRight = 460, label = "",
-        labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = function(tab) ShowTab(page, tab) end })
-    M.BindSegment(ctx, page.selector, CurrentTab, function(tab) ShowTab(page, tab) end, P.Meta(PAGE, ID, "view.tab", "ephemeral"))
+    page.selector = P.EditorTopBar.OneRow(ctx, head, { values = values, get = CurrentTab,
+        set = function(tab) ShowTab(page, tab) end, meta = P.Meta(PAGE, ID, "view.tab", "ephemeral") },
+        460, function() return page.ui and page.ui.actionRoom or 0 end)
 end
 
 -- Hooks that need the page: the homes layer asks for the tab and opens the one of a jump's home (search hit,
@@ -126,25 +140,41 @@ local HOOKS = {
 ------------------------------------------------------------------ page
 local function Build(ctx)
     local page = {}
-    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Buff Reminders", height = 640, adapter = HOOKS,
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, title = "Buff Reminders", height = 640, adapter = HOOKS,
         actions = function(head, shell)
             TabBar(ctx, head, page)
+            shell.tabBar = page.selector
+            page.ui = shell
             P.EditorTopBar.Actions(ctx, head, shell, TopSpec())
+            W.SetControlShown(shell.enableSwitch, false)
+            shell.topActions.more:ClearAllPoints()
+            shell.topActions.more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
         end,
-        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
+        room = function(width)
+            local spec = TopSpec()
+            spec.switch = nil
+            return P.EditorTopBar.Room(width, spec)
+        end,
         preview = function(shell, parent) return P.BuffRemindersPreview.New(shell, parent) end })
     Adapter.page = page
     page.showTab = function(tab) ShowTab(page, tab) end
     local ui = page.ui
     if ui then
+        local inspector = ui.inspector
+        local title = P.T.Font(inspector, "GameFontNormalHuge", "What should I remind you of?", P.T.colors.title)
+        title:SetPoint("TOPLEFT", inspector, "TOPLEFT", 16, -10)
+        inspector.reminderTitle = title
         local paint = ui.Paint
         function ui:Paint(...)
             Takeover(self)
+            inspector.hideBreadcrumb = CurrentTab() == "reminders"
+            title:SetShown(inspector.hideBreadcrumb)
             paint(self, ...)
             self.preview:ShowFields()
         end
         ui.body:HookScript("OnShow", function() Adapter.page = page end)
         ui.inspectedKey = CurrentTab() == "reminders" and (TabState().tile or DEFAULT_TILE) or FIRST[CurrentTab()]
+        ui.preview:Select(ui.inspectedKey)
         ui:Layout()
     end
 end

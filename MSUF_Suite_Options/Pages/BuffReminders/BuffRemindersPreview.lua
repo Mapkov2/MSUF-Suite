@@ -1,5 +1,5 @@
 local _, P = ...
--- The Buff Reminders preview in the editor shell's preview column (pattern v2): the shared toolbar on top (what
+-- The Buff Reminders preview in the editor shell's preview column (pattern v2): the shared toolbar below (what
 -- you see: something missing or a ready check, and the class sample), the real icon row below it (the module's own
 -- renderer, S.BuffRemindersDrawPreview) with the name of each reminder under its icon, and under it the exact size and
 -- place fields of the selected part (BuffRemindersFields.lua). A click on an icon picks its tile; the picked tile's
@@ -124,7 +124,10 @@ local function PaintNames(view)
         local picked = shown and view.selected ~= nil and Pane.PartOf(button.entry, own) == view.selected
         button.msufPick:SetShown(picked == true)
         button.msufTitle:SetShown(picked == true)
-        if shown then label:SetText(NameOf(button, own)) end
+        if shown then
+            label:SetWidth(math.max(32, button:GetWidth()))
+            label:SetText(P.ReminderEditor.Identity(button.entry) or NameOf(button, own))
+        end
         if picked then button.msufTitle:SetText(NameOf(button, own)) end
     end
 end
@@ -144,12 +147,10 @@ end
 
 ------------------------------------------------------------------ pane
 local function Reflow(view)
-    local top = view.top
     view.hint:ClearAllPoints()
-    view.hint:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -top)
-    top = top + 22 + NAME_ROOM
+    view.hint:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -view.top)
     view.viewport:ClearAllPoints()
-    view.viewport:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -top)
+    view.viewport:SetPoint("CENTER", view.frame, "CENTER")
     view.ready:ClearAllPoints()
     view.ready:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -(view.top + 22))
     view.status:ClearAllPoints()
@@ -164,9 +165,10 @@ local function Refresh(view)
     viewport:SetShown(not ready)
     view.ready:SetShown(ready)
     view.hint:SetShown(not ready)
+    view.status:SetShown(not ready)
     if ready then
         view.ready:SetText(ReadyText())
-        view.caption:SetText(Tr("The ready check lists what is missing before the pull."))
+        view.caption:SetText("The ready check lists what is missing before the pull.")
         return
     end
     if not viewport:IsVisible() then return end
@@ -191,14 +193,16 @@ local function Refresh(view)
         view.dirty = false
         -- Match the live UIParent size despite the menu's own scale. Only a row wider than the panel is fitted; its
         -- scale stays explicit.
-        local fit = math.min(1, width / (w * nativeScale))
+        local fit = view.zoom:Scale(math.min(1, width / (w * nativeScale)))
         stage:SetScale(nativeScale * fit)
         height = math.min(MAX_H, math.max(38, h * nativeScale * fit))
-        view.status:SetText(count == 0 and Tr("No reminders are configured for this character.") or "")
-        view.caption:SetText(view.class and Tr("Class sample. Your saved reminders stay unchanged.")
-            or Tr("You see the icon only while something is missing. Click it to use it."))
+        viewport:SetClipsChildren(false)
+        viewport:SetWidth(math.max(1, math.min(width, w * nativeScale * fit)))
+        view.status:SetText(count == 0 and "No reminder icons to preview for this character." or "")
+        view.caption:SetText(view.class and "Class samples keep your saved reminders unchanged."
+            or "Click the icon to use it while something is missing.")
     else
-        view.status:SetText(loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff Reminders"), loadFailure)
+        P.SetTranslatedText(view.status, loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff Reminders"), loadFailure)
             or Tr("Preview is available outside combat."))
     end
     viewport:SetHeight(height)
@@ -210,16 +214,27 @@ local function BuildBar(view)
     for _, choice in ipairs(P.PreviewClasses.Choices()) do
         if choice.value ~= "" then classes[#classes + 1] = { id = choice.value, label = choice.text } end
     end
+    view.zoom = P.PreviewToolbar.NewZoom(function()
+        view.dirty = true
+        Refresh(view)
+        view.zoomBar:Refresh()
+    end)
+    local help = "Click a reminder to edit its settings."
+    table.insert(view.zoom.actions, { id = "help", label = "?", tip = help, run = function()
+        if not P.Combat() then view.hint:SetText(help) end
+    end })
+    view.zoomBar = P.PreviewToolbar.New(view.frame, { actions = view.zoom.actions })
+    view.zoomBar:SetPoint("TOPRIGHT", view.frame, "TOPRIGHT", -INSET, -INSET)
+    view.snap = P.PreviewSnap.Button(view.frame)
+    view.snap:SetPoint("BOTTOMRIGHT", view.frame, "BOTTOMRIGHT", -INSET, INSET)
     view.toolbar = P.PreviewToolbar.New(view.frame, {
         views = VIEWS, view = function() return view.mode end,
         setView = function(id)
             view.mode = id
             Refresh(view)
             -- Settle the selection on the relaid button before the next scene click.
-            if P.Suite.Client.isForever then
-                view.toolbar:Refresh()
-                P.W.RefreshSelectionMotion(view.toolbar, true)
-            end
+            view.toolbar:Refresh()
+            P.W.RefreshSelectionMotion(view.toolbar, true)
         end,
         sample = { label = "Class", items = classes, get = function() return view.class and view.class[1] or nil end,
             set = function(id)
@@ -229,11 +244,14 @@ local function BuildBar(view)
                 Refresh(view)
             end, state = function() return view.mode == "missing", "Class samples apply to missing reminders." end },
         onHeight = function(height)
-            view.top = INSET + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
+            view.caption:ClearAllPoints()
+            view.caption:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, INSET + height + P.PreviewToolbar.BELOW)
             Reflow(view)
         end,
     })
-    view.toolbar:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -INSET)
+    view.showMe = T.Font(view.frame, "GameFontHighlightSmall", "Show me", T.colors.text)
+    view.showMe:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, INSET + 4)
+    view.toolbar:SetPoint("BOTTOMLEFT", view.showMe, "BOTTOMRIGHT", 8, -4)
     view.toolbar:Refresh() -- which views and samples show (the row lays out when the frame has its size)
 end
 
@@ -241,8 +259,9 @@ end
 function Pane.New(shell, parent)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetClipsChildren(true)
+    P.LookPage.Stone(frame)
     local view = { shell = shell, ctx = shell.ctx, frame = frame, top = INSET, mode = "missing", dirty = true, settings = {} }
-    view.hint = P.Text(frame, "Click a reminder to change it", INSET, -INSET, 360, T.colors.muted)
+    view.hint = P.Text(frame, "Click a reminder to change it", INSET, -INSET, 360, T.colors.text, T.EditorRole("editorSection"))
     local viewport = CreateFrame("ScrollFrame", nil, frame, "ScrollFrameTemplate")
     viewport.ScrollBar:SetHideIfUnscrollable(true)
     viewport:SetSize(400, VIEW_H)
@@ -275,7 +294,11 @@ function Pane.New(shell, parent)
     end
     BindPreviewEvents(viewport, stage, Activate, function() view.dirty = true Refresh(view) end)
     frame:SetScript("OnSizeChanged", function()
-        view.toolbar:Layout(Width(view))
+        local width = Width(view)
+        view.top = width < 540 and INSET + view.zoomBar:Layout(width) + 6 or INSET
+        if width >= 540 then view.zoomBar:Layout(width - 260) end
+        Reflow(view)
+        view.toolbar:Layout(math.max(120, width - view.showMe:GetStringWidth() - view.snap:GetWidth() - 14))
         Refresh(view)
         view:ShowFields()
     end)

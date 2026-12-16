@@ -11,6 +11,7 @@ local function Check(ok, message) checks = checks + 1 assert(ok, message) end
 -- The generic widget fixture lacks what the sample and the composer build with.
 local methods = F.world.widgets.Methods
 methods.SetMaxBytes = function(self, value) self.maxBytes = value end
+methods.SetMotionScriptsWhileDisabled = function(self, value) self.hoverDisabled = value end
 for _, name in ipairs({ "SetDesaturated", "SetMaxLines", "SetHideIfUnscrollable" }) do
     methods[name] = methods[name] or function() end
 end

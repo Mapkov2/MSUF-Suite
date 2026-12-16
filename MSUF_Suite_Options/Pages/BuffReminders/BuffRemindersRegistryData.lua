@@ -138,7 +138,7 @@ Data[#Data + 1] = function(_, ALL)
     local function Geometry(key, kind) return Row(ALL, key, { geometry = kind }) end
     return {
         { "module", "Buff Reminders", "global", ALL, locked = true },
-        { "shown", { "enabled", ALL, "buffReminders_module", noControl = true, keep = true, topBar = "enableSwitch" } },
+        { "shown", { "enabled", ALL, "buffReminders_module", noControl = true, keep = true, control = "topBarSwitch" } },
         { "icons", "Icon look", "icons", ALL, locked = true },
         { "look",
             Row(ALL, "iconShape"), Geometry("size", "size"), Row(ALL, "spacing"), Row(ALL, "columns"), Row(ALL, "borderColor"),

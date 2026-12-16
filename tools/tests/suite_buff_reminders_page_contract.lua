@@ -32,7 +32,7 @@ methods.IsVisible = function(self)
     return self:IsShown() and (not parent or parent:IsVisible())
 end
 methods.SetMaxBytes = methods.SetMaxBytes or function(self, value) self.maxBytes = value end
-methods.SetMotionScriptsWhileDisabled = methods.SetMotionScriptsWhileDisabled or function() end
+methods.SetMotionScriptsWhileDisabled = function(self, value) self.hoverDisabled = value end
 for _, name in ipairs({ "SetDesaturated", "SetMaxLines", "SetDrawBling", "SetDrawEdge", "SetDrawSwipe", "SetCooldown", "Clear",
     "SetHideIfUnscrollable", "SetColorTexture" }) do
     methods[name] = methods[name] or function() end
@@ -174,9 +174,14 @@ local expected = 0
 for _, part in ipairs(homes.PartsOn(home, scope)) do
     expected = expected + 1
     Check(tiles[part.key], "no tile for " .. part.key)
+    local highlight = tiles[part.key] and tiles[part.key].localHighlight
+    Check(highlight and highlight:GetParent() == tiles[part.key], "tile needs a clipped hover " .. part.key)
 end
 Check(expected > 10 and expected == (function() local n = 0 for _ in pairs(tiles) do n = n + 1 end return n end)(),
     "tile count " .. expected)
+Check(picked.caption and picked.caption:GetText() == "Choose which reminders to show.", "missing reminder caption")
+Check(ui.inspector.reminderTitle and ui.inspector.reminderTitle:IsShown(), "no large reminder title")
+Check(tiles.classBuff.tick.tick and tiles.classBuff.tick:GetWidth() == tiles.classBuff.tick:GetHeight(), "tile needs a square checkbox")
 Check(tiles.classBuff and tiles.classBuff.tick, "a tile has no tick")
 Check(tiles.ownReminders and not tiles.ownReminders.tick, "the own spells tile has a tick")
 -- A pick or a search hit scrolls the picked tile into view; the inspector finds a tile by its part and its top anchor on
@@ -185,6 +190,14 @@ for tileKey, tile in pairs(tiles) do
     Check(mod.allSettings.Tile(ui, tile.part) == tile, "the inspector cannot find the tile of " .. tileKey)
 end
 
+do
+    local tile = assert(tiles.classReminders)
+    Check(tile.tick:GetHeight() == tile.tick:GetWidth() and tile.text:GetWidth() <= tile:GetWidth() - 70
+        and tile:GetHeight() >= tile.text:GetStringHeight() + 8, "reminder captions need a clear switch lane and full height")
+    Nav.SelectPart("readyCheckRaidBuffNames")
+    Check(not ui.inspector.reason:IsShown(), "the selected reminder repeats its tick over the scrolling grid")
+    Nav.SelectPart("classBuff")
+end
 -- The tick is the setting's switch; a click on the tile picks it.
 local key = flavor == "Forever" and "foreverWellFed" or "autoFood"
 local before = P.Get(ID, key)
@@ -197,6 +210,12 @@ if not tiles[key] then
 end
 tiles[key]:GetScript("OnClick")(tiles[key])
 Check(ui.inspectedKey == key, "a click on the tile did not pick it")
+local function HasCrumb()
+    for _, crumb in ipairs(ui.inspector.crumbs) do if crumb:IsShown() then return true end end
+    for _, separator in ipairs(ui.inspector.separators) do if separator:IsShown() then return true end end
+    return false
+end
+Check(ui.inspector.reminderTitle:IsShown() and not HasCrumb(), "tile selection drew a breadcrumb over the reminder title")
 for _, entry in pairs(tiles) do
     if entry.part.key ~= key then
         Check(not entry.otherClass or Tiles.OtherClass(entry.part), "other class mismatch on " .. entry.part.key)
@@ -213,6 +232,11 @@ local waiting = 0
 for _, tile in pairs(tiles) do
     local keys = tile.tick and mod.rows.Presence(tile.part, scope)
     local rule = keys and keys[1] and mod.rows.Rule(keys[1])
+    if rule and (tile.otherClass or P.RuleEnabled(ID, rule) ~= true) then
+        local why = tile.tick.reason or ""
+        Check(why:find(tile.otherClass and "another class" or "Class and specialization buffs", 1, true)
+            and tile.tick.hoverDisabled and not tile.tick:IsEnabled(), "BR-3 missing lock reason for " .. tile.part.key)
+    end
     if rule and not tile.otherClass and P.RuleEnabled(ID, rule) ~= true then
         waiting = waiting + 1
         Check(tile.tick.enabled == false and not tile.tick:IsEnabled(), tile.part.key .. ": its switch takes a click while its rule is closed")
@@ -239,8 +263,35 @@ Check(unknown == 0, unknown .. " class reminder tiles show the question mark ico
 Adapter.page.showTab("icons")
 mw:RunTimers(100)
 Check(mod.adapter.HomesTab(ui) == "icons" and ui.elementPanel:IsShown(), "the tab Icons and place does not list its homes")
+Check(not ui.inspector.reminderTitle:IsShown() and HasCrumb(), "the Icons tab lost its breadcrumb")
 Check(ui.inspectedKey == "icons" or mod.homes.HomeOf(mod.registry.Part(ui.inspectedKey)).tab == "icons",
     "the tab Icons and place shows a part of another tab: " .. tostring(ui.inspectedKey))
+assert(Nav.Reveal("borderColor"))
+do
+    local panel = mod.allSettings.Current(ui)
+    local header = panel.groups.Border.header
+    Check(not panel.rowByKey.borderColor and header.colorDots and header.colorDots:IsVisible()
+        and header.colorGroup.dotColors.keys[1] == "borderColor", "BR-2 border color must use the Border dots")
+    local open, targets = P.W.OpenContextColors
+    P.W.OpenContextColors = function(_, _, list) targets = list end
+    MenuWorld.FireScript(header.colorDots, "OnClick", "LeftButton")
+    P.W.OpenContextColors = open
+    Check(targets and #targets == 1 and targets[1].settingKey == "msufsuite.buffReminders.borderColor"
+        and targets[1].isEnabled() and targets[1].set, "BR-2 dots must open the reminder border picker")
+end
+assert(Nav.Reveal("reminderGlowColor"))
+do
+    local panel = mod.allSettings.Current(ui)
+    local header = panel.groups["Border effect"].header
+    Check(not panel.rowByKey.reminderGlowColor and header.colorDots and header.colorDots:IsShown(),
+        "the highlight color must use the section menu instead of a narrow inline caption")
+    for _, key in ipairs({ "reminderGlowColor", "class_glowColor", "personal_glowColor", "consumable_glowColor" }) do
+        local rule = mod.rows.Rule(key)
+        local proxy = mod.rows.Proxy(rule)
+        Check(proxy.label == "Highlight color" and rule.label == "Reminder highlight color",
+            "the color menu needs a short label without losing the full search term for " .. key)
+    end
+end
 Adapter.page.showTab("shown")
 mw:RunTimers(100)
 Check(mod.adapter.HomesTab(ui) == "shown" and ui.elementPanel:IsShown(), "the tab When shown does not list its homes")
@@ -292,7 +343,16 @@ Check(ui.inspectedKey == "place" and mod.adapter.HomesTab(ui) == "icons", "Revea
 Check(preview.fields:BoxFor("y"), "Reveal of y shows no field for it")
 -- The preview toolbar knows what shows at build (the view switch and the Class menu) and wraps in a narrow column:
 -- no control leaves the row, no caption is clipped.
+do
+    local draw = P.S.BuffRemindersDrawPreview
+    P.S.BuffRemindersDrawPreview = function() return 40, 40, 0 end
+    preview.dirty = true
+    preview:Refresh()
+    Check(not preview.status:GetText():find("No reminders are configured", 1, true), "F-1 empty sample is not configuration")
+    P.S.BuffRemindersDrawPreview = draw
+end
 local bar = preview.toolbar
+Check(bar:GetPoint() == "BOTTOMLEFT" and preview.showMe, "scene chooser must sit at the bottom")
 Check(bar.views.missing.toolbarShown and bar.views.ready.toolbarShown and bar.sample.toolbarShown,
     "the preview toolbar was not refreshed: no view switch or sample menu")
 for _, width in ipairs({ 200, 300, 420, 600 }) do
@@ -306,9 +366,15 @@ for _, width in ipairs({ 200, 300, 420, 600 }) do
         Check(control:GetWidth() - inset + edge >= label:GetUnboundedStringWidth(), ("%d wide: %s is clipped"):format(width, label:GetText()))
     end
 end
+local settle, settled = P.W.RefreshSelectionMotion, 0
+P.W.RefreshSelectionMotion = function(owner, instant)
+    if owner == bar and instant then settled = settled + 1 end
+    if settle then return settle(owner, instant) end
+end
 for _, id in ipairs({ "ready", "missing", "ready", "missing" }) do
     local button = bar.views[id]
     button:GetScript("OnClick")(button, "LeftButton")
+    Check(preview.status:IsShown() == (id ~= "ready"), "F-1 status leaked into ready check")
     Check(preview.mode == id and button.toolbarLit, "wrong scene after choosing " .. id)
     for _, chip in ipairs({ bar.views.missing, bar.views.ready, bar.sample }) do
         local label = P.HM.GetControlLabel(chip)
@@ -319,6 +385,8 @@ for _, id in ipairs({ "ready", "missing", "ready", "missing" }) do
     Check(id ~= "ready" or bar:Reason(bar.sample) and preview.ready:IsVisible() and preview.ready:GetText() ~= "",
         "Ready check lost the preview text or the disabled Class explanation")
 end
+P.W.RefreshSelectionMotion = settle
+Check(settled >= 4, "scene selection did not settle on the new chip")
 bar:Layout(preview.frame:GetWidth() > 0 and preview.frame:GetWidth() - 16 or 420)
 -- A click on an icon picks its reminder, on Icons and place the look of the icons.
 local icon = { entry = { kind = "spell", category = "class" } }
