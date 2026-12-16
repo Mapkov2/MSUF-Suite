@@ -65,7 +65,7 @@ P.XPBarHomesData = {
             ["Place"] = "levelTimeTextAnchor" },
     },
     -- Catalog choices (QualityOfLifeIndicators.lua): displayStyle Framed, Minimal, Segmented, Single row; look Midnight Blue,
-    -- Midnight Dark, MSUF Forever, Custom (My colors), Clean Modern, Class Style.
+    -- Midnight Dark, MSUF Forever, Custom, Clean Modern, Class Style.
     tiles = {
         ["whole/Layout"] = {
             { label = "Framed", set = { displayStyle = 1 } }, { label = "Minimal", set = { displayStyle = 2 } },

@@ -113,6 +113,7 @@ CreateFrame = function(_, _, parent)
 end
 GetServerTime = function() return now end
 UnitLevel = function() return level end
+RENOWN_LEVEL_LABEL = "Renown %d"
 UnitXP = function() return xp end
 UnitXPMax = function() return maximum end
 GetXPExhaustion = function() return rested end
@@ -1114,6 +1115,19 @@ nextRuntime.DrawExperienceBarPreview(parent, config, sample)
 assert(parent.suiteXPPreview.sessionText.text == "Session +12k"
     and parent.suiteXPPreview.rateText.text == "XP/h 24k"
     and not parent.suiteXPPreview.etaText:IsShown(), "sample ignored XP detail choices")
+do
+    local view = parent.suiteXPPreview
+    nextRuntime.DrawExperienceBarPreview(parent, config, { xp = 62, rested = 0, track = 2 })
+    assert(view.details.text == "Reputation" and not view.rested:IsShown() and config.track == 1, "reputation sample")
+    nextRuntime.DrawExperienceBarPreview(parent, config, { xp = 100, rested = 0, maxLevel = true })
+    assert(not view.fill:IsShown() and view.percentText.text == "Max level", "max level sample")
+    local visibility = config.percentTextVisibility
+    config.percentTextVisibility = 3
+    nextRuntime.DrawExperienceBarPreview(parent, config, { xp = 100, rested = 0, maxLevel = true })
+    assert(not view.percentText:IsShown() and view.levelText:IsShown() and view.levelText.text == "Level 42",
+        "max level sample lost its level with percentage hidden")
+    config.percentTextVisibility = visibility
+end
 sample.xp, sample.rested = 100, 100
 nextRuntime.DrawExperienceBarPreview(parent, config, sample)
 assert(not parent.suiteXPPreview.rested:IsShown() and not parent.suiteXPPreview.restedMarker:IsShown())

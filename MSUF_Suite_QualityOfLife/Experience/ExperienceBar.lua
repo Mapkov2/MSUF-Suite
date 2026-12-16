@@ -742,8 +742,7 @@ function M:RegisterMovers()
     })
 end
 
--- The menu owns this separate host. Samples share the live renderer but never
--- read XP, track a session, hide Blizzard's bar or schedule a refresh.
+-- The menu sample shares the renderer without reading XP, tracking sessions or changing the live bar.
 function S.DrawExperienceBarPreview(parent, config, sample, viewport)
     local view = parent.suiteXPPreview
     if not view then
@@ -752,8 +751,9 @@ function S.DrawExperienceBarPreview(parent, config, sample, viewport)
     end
     view.config = config
     Layout(view)
-    local source = Tracked.PreviewSource(config.track)
-    if source ~= Tracked.XP then
+    local source, level = Tracked.PreviewSource(sample.track or config.track), 42
+    if sample.maxLevel then HideProgress(view, TEXT.levelValue:format(level), TEXT.maxLevel, "")
+    elseif source ~= Tracked.XP then
         ShowProgress(view, Tracked.Sample(source, sample.xp))
     else
         if view.fillColor then
@@ -764,10 +764,10 @@ function S.DrawExperienceBarPreview(parent, config, sample, viewport)
         view.fill:SetSize(max(.01, config.width * fraction), config.height)
         view.fill:SetShown(fraction > 0)
         PaintRested(view, fraction, 100, false, sample.rested)
-        Text.PaintXP(view, 42, sample.xp * 1000, 100000, 12000, 24000, fraction)
+        Text.PaintXP(view, level, sample.xp * 1000, 100000, 12000, 24000, fraction)
         Text.PaintLevelTime(view, 3465)
     end
-    if config.foreverOptimizer and NS.Client.isForever and source == Tracked.XP then
+    if config.foreverOptimizer and NS.Client.isForever and source == Tracked.XP and not sample.maxLevel then
         Optimizer.Paint(view, sample.xp / 100, 100, 12)
     elseif view.questStripShown then
         Optimizer.Paint(view)
@@ -781,7 +781,7 @@ function S.DrawExperienceBarPreview(parent, config, sample, viewport)
         if view.host:GetScale() ~= scale then
             view.host:SetScale(scale)
             Layout(view)
-            if source == Tracked.XP then
+            if source == Tracked.XP and not sample.maxLevel then
                 PaintRested(view, sample.xp / 100, 100, false, sample.rested)
                 if view.questStripShown then Optimizer.Paint(view, sample.xp / 100, 100, 12) end
             end

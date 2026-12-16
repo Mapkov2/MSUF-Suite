@@ -19,7 +19,8 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
     },
     { "look",
         { "look", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
-        { "displayStyle", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true, shared = "background outline divisions percent level xp" },
+        { "displayStyle", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true, shared = "background outline divisions percent level xp",
+            appliesText = "Bar, background, border, divisions, percent, level and XP" },
     },
     { "text",
         { "separateTextColor", ALL, "suite_qualityOfLife_xpBar_xp_bar", requires = "look=4", hint = "custom" },
@@ -88,7 +89,7 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
 rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "colors",
         { "customBorder", ALL, "suite_qualityOfLife_xpBar_xp_bar", requires = "look=4", basics = true,
-            shared = "level xp percent session rate eta levelTime", hint = "custom" },
+            shared = "level xp percent session rate eta levelTime", hint = "custom", appliesText = "Border and all bar text" },
     },
     { "level", "Level text", "texts", ALL, presence = "levelTextVisibility", handles = "level" },
     { "size",

@@ -282,7 +282,7 @@ function Editor.Bind(ui, view)
     if editor.kit.drag and not Current(editor, editor.kit.drag.entry.region) then editor.kit:Cancel() end
     if #editor.kit.list == 0 then
         for _, spec in ipairs(Shared.Texts) do Add(editor, spec) end
-        editor.kit:Select(ui.targets.percent)
+        if ui.geo then ui.geo:Select("displayStyle", true) else editor.kit:Select(ui.targets.percent) end
     end
     for _, handle in ipairs(editor.kit.list) do handle:SetShown(handle.region:IsShown()) end
     Selected(editor, editor.kit:Selected())
