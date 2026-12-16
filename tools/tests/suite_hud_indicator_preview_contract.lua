@@ -289,10 +289,21 @@ local xp = P.HUDIndicatorPreview.Build({}, holder, "xpBar", 520)
 Check(xp and draws > 0, "the experience bar preview did not paint")
 local buttons = {}
 for _, widget in ipairs(made) do if widget.kind == "Button" and widget.text then buttons[#buttons + 1] = widget.text end end
--- Sample menu, animation, and the "Show me" switch (Leveling, Rested and its collapsed menu).
-Check(#buttons == 5 and xp.toolbar.sample and xp.toolbar.actions.animation, "missing sample or animation preview")
+-- Sample menu and animation, four sample buttons, the view menu and the size reset.
+Check(#buttons == 8 and xp.resetSize and xp.toolbar.sample and xp.toolbar.actions.animation and xp.toolbar.viewMenu
+    and xp.toolbar.viewFooter and #xp.toolbar.viewFooter.buttons == 4,
+    "missing preview actions or sample footer")
 do
     local before, written = draws, #writes
+    Check(xp.toolbar:ChooseView("reputation") and xp.sample.track == 2, "missing Reputation chip")
+    xp.sampleButton:Click()
+    for _, entry in ipairs(menus[#menus].entries) do
+        if entry.text == "50%" then entry.set() end
+    end
+    Check(xp.sample.track == nil and xp.sample.xp == xp.base.xp and xp.sample.rested == 50
+        and xp.toolbar.spec.view() == "rested" and xp.toolbar:ChooseView("rested") and xp.sample.rested == 50
+        and #writes == written, "Rested XP did not replace Reputation and keep the selected percentage")
+    Check(xp.toolbar:ChooseView("maxLevel") and xp.sample.xp == 100 and xp.sample.rested == 0, "missing Max level chip")
     Check(xp.toolbar:ChooseView("leveling") and xp.sample.rested == 0 and xp.base.rested == 0 and draws > before,
         "Show me Leveling did not draw the sample without rested XP")
     Check(xp.toolbar:ChooseView("rested") and xp.sample.rested == 25 and #writes == written,
@@ -302,6 +313,17 @@ do
     xp.Paint()
     Check(not xp.toolbar.views.rested.toolbarShown and not xp.toolbar:ChooseView("leveling"),
         "Leveling | Rested stay offered while Reputation is tracked")
+    for _, track in ipairs({ 2, 3 }) do
+        configs.xpBar.track = track
+        xp.Paint()
+        xp.sampleButton:Click()
+        local rested, progress
+        for _, entry in ipairs(menus[#menus].entries) do
+            if entry.title == "Rested XP" or entry.text == "50%" then rested = true end
+            if entry.text == "90%" then progress = true end
+        end
+        Check(progress and not rested, "Sample offered inactive Rested XP for track " .. track)
+    end
     configs.xpBar.track = 1
     xp.Paint()
     Check(xp.toolbar.views.rested.toolbarShown, "Leveling | Rested did not come back with Experience")

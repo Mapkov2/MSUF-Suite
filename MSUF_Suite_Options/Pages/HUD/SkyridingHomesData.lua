@@ -2,7 +2,7 @@ local _, P = ...
 -- The Skyriding tab's homes (Retail; format: Menu/EditorHomes.lua): list rows, sections and picture tiles, keyed on
 -- the registry's part and setting keys (HUDRegistryData2.lua).
 -- A style tile writes the style and its catalog preset (NS.SkyridingLookPresets), as the Style choice does; every
--- color of the preset is a swatch under the tiles (also those of the bars), so each tile finds all it writes.
+-- color of the preset is in the section picker, including the bar colors.
 local RGB = P.Suite.RGB
 -- EditorContent loads on demand after login, when the Class Style palette already holds the player's class.
 local function Style(label, look)
@@ -44,12 +44,12 @@ P.SkyridingHomesData = {
         skySurge = { ["Size"] = "surgeAutoSize" },
     },
     -- Catalog choices (QualityOfLifeIndicators.lua): displayStyle Framed, Minimal; look Midnight Blue, Midnight Dark,
-    -- MSUF Forever, Custom (My colors), Clean Modern, Class Style.
+    -- MSUF Forever, Custom, Clean Modern, Class Style.
     tiles = {
         ["whole/Layout"] = { { label = "Framed", set = { displayStyle = 1 } }, { label = "Minimal", set = { displayStyle = 2 } } },
         ["whole/Colors"] = {
             Style("Midnight Dark", 2), Style("Midnight Blue", 1), Style("MSUF Forever", 3),
-            Style("Clean Modern", 5), Style("Class Style", 6), Style("My colors", 4),
+            Style("Clean Modern", 5), Style("Class Style", 6), Style("Custom", 4),
         },
     },
 }

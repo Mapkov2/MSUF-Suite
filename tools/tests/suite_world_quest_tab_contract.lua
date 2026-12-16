@@ -255,7 +255,9 @@ local options = {
     RegisterPage = Noop, Text = function()
         return { SetShown = function(_, value) hintShown = value end }
     end, QoLHelpText = function() return "" end,
-    AttachRuleColors = Noop,
+    AttachSectionColors = function(_, _, _, id, rules)
+        assert(id == "worldQuestTab" and #rules == 0, "the action-only tab must have no color rows")
+    end,
     BuildQoLComfortActions = Unchanged, BuildInventoryToolActions = Unchanged, BuildPlanningToolsActions = Unchanged,
     -- Menu/Bridge.lua's tokens that QualityOfLife.lua reads for its button step.
     T = { colors = {}, controlHeights = { button = 24 }, spacing = { xs = 4, md = 12 } },

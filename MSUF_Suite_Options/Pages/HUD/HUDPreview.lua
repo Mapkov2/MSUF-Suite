@@ -41,11 +41,13 @@ function Preview.Stop(ui)
         ui.animation:Stop()
         ui.leave:Stop()
     end
-    ui.playing, ui.finished = false, false
+    ui.playing, ui.finished, ui.replay = false, false, nil
     ui.canvas:SetAlpha(1)
 end
 
 local function FinishPreview(ui)
+    -- Keep the editable still visible between automatic replays.
+    if ui.replay then return Preview.Stop(ui) end
     ui.playing, ui.finished = false, true
     ui.canvas:SetAlpha(0)
 end
@@ -74,7 +76,7 @@ local function Animation(ui)
 end
 
 -- One run of the banner or the notice as the game plays it (the animation driver replays it).
-function Preview.Play(ui)
+function Preview.Play(ui, replay)
     if ui.id == "questProgress" and ui.host:IsVisible() then
         Preview.QuestProgress.Play(ui)
         return
@@ -83,7 +85,7 @@ function Preview.Play(ui)
     Preview.Stop(ui)
     local config = S.Config("announcements")
     local duration, animate = config.duration, config.animateBanner ~= false
-    ui.playing = true
+    ui.playing, ui.replay = true, replay
     if animate then
         if not ui.animation then Animation(ui) end
         ui.animation:Play()
@@ -226,7 +228,15 @@ local function Paint(ui)
     -- A single notice is small inside the preview, particularly at Menu2's
     -- lower zoom levels. Keep its hit targets readable while fitting stacks.
     local zoom = ui.id == "questProgress" and 1.35 or 1
-    local room = Preview.Tools.ChipRoom(ui.id)
+    local room = Preview.Tools.Chips(ui)
+    -- Tall tracker samples use the column's scroll range instead of shrinking every line; a banner column sizes
+    -- its canvas in Layout from the column's height.
+    local canvasHeight = math.max(310, math.min(540, math.ceil(height + room + 4)))
+    if not ui.bannerColumn and ui.canvasHeight ~= canvasHeight then
+        ui.canvasHeight = canvasHeight
+        ui.host:SetHeight(canvasHeight)
+        ui:Layout()
+    end
     local fit = math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, (ui.canvasHeight - 4 - room) / height)
     local scale = ui.zoom or fit
     local resized = scale ~= ui.scale
@@ -429,6 +439,7 @@ BannerEditor = function(ui)
         drag = function(region, phase, moved) if phase == "done" and moved then PickBanner(ui, region) end end,
         escape = function() ui.handles:Release() end,
     })
+    Preview.Tools.SnapDrag(ui.handles, ui.canvas)
     TextHandle(ui, "title")
     TextHandle(ui, "subtitle")
     FrameHandles(ui)
@@ -444,7 +455,7 @@ local function ClickCanvas(ui)
 end
 
 -- TOOLBAR_TOP: the toolbar's inset, as on every page (left, top and right); INSET: the sample's and its bars'.
-local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, P.PreviewToolbar.INSET, 186, 8
+local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, P.PreviewToolbar.INSET, 310, 8
 local TOOLBAR_WIDER = 2 * (INSET - TOOLBAR_TOP)
 
 -- Keep the sample, selection and exact fields inside the editor's current preview column.
@@ -459,6 +470,14 @@ local function Layout(ui, width)
         if ui.geo then ui.geo:SetValuesWidth(width) end
     end
     local top = TOOLBAR_TOP + (ui.toolbar.rowHeight or 0) + BAR_GAP
+    if ui.bannerColumn then
+        local room = math.floor(ui.bannerColumn:GetHeight()) - top - 2 * BAR_GAP - 24 - (ui.fieldsHeight or 0)
+        local height = math.max(CANVAS_HEIGHT, room)
+        if height ~= ui.canvasHeight then
+            ui.canvasHeight, changed = height, true
+            ui.host:SetHeight(height)
+        end
+    end
     ui.host:SetPoint("TOPLEFT", ui.parent, "TOPLEFT", INSET, -top)
     local height = top + ui.canvasHeight + BAR_GAP + 24 + BAR_GAP + (ui.fieldsHeight or 0)
     if ui.height ~= height then

@@ -40,6 +40,11 @@ local TRACKER_GROUPS = {
 }
 -- The Mythic+ and raid views of the tracker (HUDPreviewViews.lua).
 V.Views = {}
+
+function V.TrackerColor(id)
+    local group = TRACKER_GROUPS[id]
+    return Color(P.S.Config("objectives"), group[2], group[3])
+end
 -- The group underline is as tall as the tracker draws it.
 local UNDERLINE_HEIGHT = 1
 
@@ -81,10 +86,10 @@ end
 -- items (ObjectivesDetails.lua ITEM_SOURCES); a ready quest usually hides its item.
 local ITEM_GROUPS = { quests = true, world = true, focused = true, campaign = true, important = true, bonus = true }
 local ITEM_SIZE, ITEM_STEP, ITEM_ICON = 22, 27, "Interface\\Icons\\INV_Misc_Bag_10"
-local function QuestItem(ui, id, y)
+local function QuestItem(ui, id, y, secondary)
     local c = ui.config
     if c.showQuestItems == false or not ITEM_GROUPS[id] then return 0 end
-    Tag(ui, "questItem")
+    Tag(ui, secondary or "questItem")
     V.Icon(ui, ITEM_ICON, c.width - 11 - ITEM_SIZE, y - (c.entrySize + 4) / 2 + ITEM_SIZE / 2, ITEM_SIZE)
     return ITEM_STEP
 end
@@ -92,12 +97,13 @@ end
 -- One group: its heading in the group color, an entry and its objectives.
 -- Rows carry a stripe in the group color or, with group underlines on, a line
 -- under the heading.
-local function Group(ui, group, y, id)
+local QUEST_NAMES = { complete = "Defending the Gates", quests = "The Lost Expedition", world = "Arathi Signal Fires" }
+local function Group(ui, group, y, id, secondary)
     local c, width = ui.config, ui.config.width
     local compact = c.compactQuestRows
     local color = { Color(c, group[2], group[3]) }
     local top = y
-    Tag(ui, "groupHeading")
+    Tag(ui, secondary or "groupHeading")
     local height = compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14
     local x, labelY = 11, y
     if c.illustratedGroupHeadings then
@@ -117,43 +123,48 @@ local function Group(ui, group, y, id)
     local text = { Color(c, "textColor", TEXT, "text") }
     local symbol = c.questIconStyle == 1 and "" or c.questIconStyle == 2 and "! "
         or "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16|t "
+    if c.showQuestLevel then symbol = symbol .. "[24] " end
     if c.extendedTags and id == "quests" then symbol = symbol .. "[" .. Tr("Dungeon") .. " 5] " end
     local titleColor = group == TRACKER_GROUPS.focused and c.focusedTitleColor and color or text
-    local hasInlineTimer = compact and c.showTimers
-    local item = QuestItem(ui, id, y)
+    local hasInlineTimer = compact and c.showTimers and id ~= "complete"
+    local item = QuestItem(ui, id, y, secondary)
     local inset = (compact and 52 or 36) + (hasInlineTimer and 52 or 0) + item
-    Tag(ui, "questTitle")
+    Tag(ui, secondary or "questTitle")
     if c.quickViews and (id == "complete" or ITEM_GROUPS[id] and id ~= "world" and id ~= "bonus") then
         V.Icon(ui, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", width - inset - 1, y - 2, 14)
         inset = inset + 20
     end
-    DrawText(ui, symbol .. Tr("Example Quest"), 18, y, width - inset, c.entrySize, titleColor)
+    DrawText(ui, symbol .. Tr(QUEST_NAMES[id] or "Example Quest"), 18, y, width - inset, c.entrySize, titleColor)
     if compact then DrawText(ui, "-", width - (hasInlineTimer and 78 or 26) - item, y, 10, c.entrySize, color) end
     if hasInlineTimer then
-        Tag(ui, "countdown")
+        Tag(ui, secondary or "countdown")
         DrawText(ui, Countdown(ui), width - 58 - item, y, 44, c.objectiveSize, { Color(c, "mutedColor", MUTED, "muted") })
             :SetJustifyH("RIGHT")
     end
     y = y - (compact and math.max(23, c.entrySize + 8) or c.entrySize + 9)
     local entryBottom = y
     local lineHeight = compact and math.max(16, c.objectiveSize + 5) or c.objectiveSize + 7
-    Tag(ui, "objective")
-    DrawQuestObjective(ui, Tr("Collect supplies"), "3/8", y, { Color(c, "mutedColor", MUTED, "muted") }, "INV_Misc_Bag_08")
-    y = y - lineHeight
-    if not c.hideCompletedObjectives then
-        DrawQuestObjective(ui, Tr("Defeat enemies"), "5/5", y,
+    if id ~= "complete" then
+        Tag(ui, secondary or "objective")
+        local label = id == "world" and "Signal fires lit" or id == "quests" and "Ironforge Relics collected" or "Collect supplies"
+        local progress = id == "world" and "1/4" or id == "quests" and "3/5" or "3/8"
+        DrawQuestObjective(ui, Tr(label), progress, y, { Color(c, "mutedColor", MUTED, "muted") }, "INV_Misc_Bag_08")
+        y = y - lineHeight
+    end
+    if id ~= "complete" and id ~= "world" and not c.hideCompletedObjectives then
+        DrawQuestObjective(ui, Tr(id == "quests" and "Explore the Old Quarry" or "Defeat enemies"), id == "quests" and "1/1" or "5/5", y,
             { Color(c, "completeColor", { .49, .75, .53 }) }, "INV_Sword_04")
         y = y - lineHeight
     end
-    if c.showTimers and not hasInlineTimer then
-        Tag(ui, "countdown")
+    if id ~= "complete" and c.showTimers and not hasInlineTimer then
+        Tag(ui, secondary or "countdown")
         DrawText(ui, Countdown(ui), 28, y, width - 42, c.objectiveSize, { Color(c, "mutedColor", MUTED, "muted") })
         y = y - lineHeight
     end
     if not c.groupUnderlines then
         Tag(ui, id)
         Fill(ui, 2, top + 2, 2, top + 2 - entryBottom, color, .95)
-        Fill(ui, 2, entryBottom, 2, entryBottom - y, color, .35)
+        if entryBottom > y then Fill(ui, 2, entryBottom, 2, entryBottom - y, color, .35) end
     end
     -- The group's block (its color and switch) under its texts.
     Area(ui, id, 0, top + 2, width, top + 2 - y)
@@ -184,8 +195,11 @@ local function Tracker(ui, mode)
     local c, width = ui.config, ui.config.width
     local view = V.Views[mode]
     if view and not c[VIEW_SWITCH[mode]] then view = nil end
-    local y = Header(ui, view and view.title or "OBJECTIVES", view and view.count or "1")
+    local questing = mode == "quests" or mode == "complete" and c.groupReadyQuests
+    local count = questing and 1 + (c.groupReadyQuests and 1 or 0) + (c.showWorldQuests and 1 or 0) or 1
+    local y = Header(ui, view and view.title or "OBJECTIVES", view and view.count or tostring(count))
     local id = TRACKER_GROUPS[mode] and mode or "quests"
+    if questing then id = "quests" end
     local group = TRACKER_GROUPS[id]
     local showGroup = not view and (not group[4] or c[group[4]])
     local filterTop = showGroup and c.quickViews and y
@@ -193,9 +207,12 @@ local function Tracker(ui, mode)
     if view then
         y = view.draw(ui, y)
     elseif showGroup then
+        -- Extra groups have their own targets so the title and item rectangles never span multiple groups.
+        if questing and c.groupReadyQuests then y = Group(ui, TRACKER_GROUPS.complete, y, "complete", "complete") end
         y = Group(ui, group, y, id)
+        if questing and c.showWorldQuests then y = Group(ui, TRACKER_GROUPS.world, y, "world", "world") end
     end
-    if filterTop then FilterBar(ui, filterTop, id == "complete") end
+    if filterTop then FilterBar(ui, filterTop, id == "complete" or questing and c.groupReadyQuests) end
     local height = math.min(c.height, math.max(70, -y + 10))
     Tag(ui, "tracker")
     local background = Fill(ui, 0, 0, width, height,
@@ -213,7 +230,7 @@ end
 -- One banner of each kind, including an unrestricted zone without a subzone.
 -- The runtime's painter draws it (MSUF_Suite/Core/AnnouncementArt.lua).
 local ANNOUNCEMENTS = {
-    zone = { title = "Example Zone", subtitle = "NEW AREA" },
+    zone = { title = "Dornogal", subtitle = "Isle of Dorn" },
     quest = { title = "Example Quest", subtitle = "QUEST COMPLETE" },
     achievement = { title = "Example Achievement", subtitle = "ACHIEVEMENT EARNED" },
     level = { title = "LEVEL %d" },

@@ -32,6 +32,7 @@ local Tr, HM = P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local LABELS = { x = "X", y = "Y", docked = "Gap", width = "Width", height = "Height", size = "Size" }
 local ORDER = { "x", "y", "docked", "width", "height", "size" }
+local SIZE_FIRST = { "width", "height", "size", "x", "y", "docked" }
 
 function Geometry.New(opts)
     local geo = setmetatable({ opts = opts, buttons = {} }, Geometry)
@@ -346,16 +347,20 @@ function Geometry:PaintValues()
     if not bar then return end
     local button = self.selected and self.buttons[self.selected]
     local entry = button and button.entry
-    if self.fieldEntry == entry and self.fieldWidth == self.valuesWidth then
+    if self.opts.defaultEntry and not (entry and (entry.move or entry.resize)) then entry = self.opts.defaultEntry end
+    local docked = entry and entry.dockedWhen and (self.selected == "tracker" or P.Get(self.opts.module, entry.dockedWhen))
+    if self.fieldEntry == entry and self.fieldWidth == self.valuesWidth and self.fieldDocked == docked then
         bar:PaintFields()
         return
     end
-    self.fieldEntry, self.fieldWidth = entry, self.valuesWidth
+    self.fieldEntry, self.fieldWidth, self.fieldDocked = entry, self.valuesWidth, docked
     local ids = {}
     if entry then
-        for _, kind in ipairs(ORDER) do
+        local sizeFirst = entry == self.opts.defaultEntry or self.opts.module == "xpBar" and self.selected == "displayStyle"
+        for _, kind in ipairs(sizeFirst and SIZE_FIRST or ORDER) do
             local key = entry.move and entry.move[kind] or entry.resize and entry.resize[kind]
-            if key then ids[#ids + 1] = AddField(self, key, kind, entry) end
+            if kind == "size" and entry == self.opts.defaultEntry and self.opts.module == "announcements" then key = "scale" end
+            if key and (kind ~= "docked" or docked) then ids[#ids + 1] = AddField(self, key, kind, entry) end
         end
     end
     local height = bar:ShowFields(ids, self.valuesWidth)
@@ -373,7 +378,11 @@ function Geometry:SetValuesWidth(width)
 end
 
 function Geometry:Values(ctx, parent, width, onHeight)
-    self.values = P.PreviewFields.New(ctx, parent, { columns = P.PreviewFields.Columns, width = 120 })
+    local function Columns(room)
+        if (self.opts.module == "xpBar" or self.opts.module == "objectives") and room >= 520 then return 4 end
+        return P.PreviewFields.Columns(room)
+    end
+    self.values = P.PreviewFields.New(ctx, parent, { columns = Columns, width = 120 })
     self.onValuesHeight = onHeight
     self:SetValuesWidth(width)
     return self.values

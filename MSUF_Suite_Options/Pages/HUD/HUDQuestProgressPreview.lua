@@ -103,7 +103,7 @@ end
 local function Sample(index, state, mode)
     if index == 1 then
         local count = state.count or (mode == "complete" and 6 or 3)
-        return { label = Tr("Supplies gathered"), questTitle = Tr("A Supply Run"),
+        return { label = Tr("Ironforge Relics"), questTitle = Tr("The Lost Expedition"),
             current = count, required = 6, complete = count == 6 }
     end
     local other = EXTRA[index - 1]

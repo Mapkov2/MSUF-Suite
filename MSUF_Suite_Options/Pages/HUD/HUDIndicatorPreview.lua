@@ -24,8 +24,9 @@ local SAMPLES = {
     skyriding = { { "vigor", "Vigor", { 0, 1.5, 3, 4.5, 6 }, "%.1f" }, { "speed", "Speed", { 0, 450, 760, 1200 }, "%d%%" } },
 }
 local START = { xpBar = { xp = 62, rested = 25 }, skyriding = { vigor = 4.5, speed = 760 } }
--- "Show me": the toolbar's view switch over the sample's rested XP (the Sample menu keeps every value).
-local SHOW = { xpBar = { { id = "leveling", label = "Leveling", rested = 0 }, { id = "rested", label = "Rested", rested = 25 } } }
+-- These views only change the sample. The menu keeps the chosen XP value.
+local SHOW = { xpBar = { { id = "leveling", label = "Leveling", rested = 0 }, { id = "rested", label = "Rested", rested = 25 },
+    { id = "reputation", label = "Reputation" }, { id = "maxLevel", label = "Max level" } } }
 -- Keys whose 0 means "inherit" or "automatic": the grips start from the drawn size.
 local INHERIT = { speedHeight = "barHeight", vigorHeight = "barHeight", windHeight = "barHeight" }
 
@@ -81,7 +82,8 @@ end
 
 local function Picked(ui, id, button)
     local entry = button and button.entry
-    P.SetTranslatedText(ui.selectionLabel, entry and Tr(PartLabel(ui, entry.part)) or "")
+    if ui.resetSize then ui.resetSize:SetShown(id == "displayStyle") end
+    P.SetTranslatedText(ui.selectionLabel, id == "displayStyle" and Tr("Bar") or entry and Tr(PartLabel(ui, entry.part)) or "")
     -- A bar or row selection releases the experience bar's text handle (one selection at a time).
     if id and ui.xpEditor and not P.Suite.ExperienceBarLayout.ByID[id] and ui.xpEditor.selected and not ui.adopting then
         ui.xpEditor.kit:Select(nil)
@@ -188,7 +190,11 @@ local function Paint(ui)
     P.SetTranslatedText(ui.status, "")
     -- A track change shows or hides Leveling | Rested (the toolbar asks ViewsShown on a refresh).
     local views = ViewsShown(ui)
-    if ui.viewsShown ~= nil and ui.viewsShown ~= views then ui.toolbar:Refresh() end
+    if ui.viewsShown ~= nil and ui.viewsShown ~= views then
+        ui.sample.track, ui.sample.maxLevel = nil, nil
+        ui.sample.xp, ui.sample.rested = ui.base.xp, ui.base.rested
+        ui.toolbar:Refresh()
+    end
     ui.viewsShown = views
     local config = S.Config(ui.id)
     local native = UIParent:GetEffectiveScale() / ui.stage:GetEffectiveScale()
@@ -244,35 +250,66 @@ local function SampleText(spec, value) return spec[4]:format(value) end
 
 local function SampleMenu(ui, menu)
     for _, spec in ipairs(SAMPLES[ui.id]) do
-        menu:CreateTitle(Tr(spec[2]))
-        for _, value in ipairs(spec[3]) do
-            menu:CreateRadio(SampleText(spec, value), function() return ui.base[spec[1]] == value end, function()
-                ui.sample[spec[1]], ui.base[spec[1]], ui.clock = value, value, 0
-                ui.Paint()
-                ui.toolbar:Refresh()
-            end)
+        if spec[1] ~= "rested" or ViewsShown(ui) then
+            menu:CreateTitle(Tr(spec[2]))
+            for _, value in ipairs(spec[3]) do
+                menu:CreateRadio(SampleText(spec, value), function() return ui.base[spec[1]] == value end, function()
+                    if ui.sample.maxLevel or (spec[1] == "rested" and ui.sample.track == 2) then
+                        ui.sample.track, ui.sample.maxLevel = nil, nil
+                        ui.sample.xp, ui.sample.rested = ui.base.xp, ui.base.rested
+                    end
+                    ui.sample[spec[1]], ui.base[spec[1]], ui.clock = value, value, 0
+                    ui.Paint()
+                    ui.toolbar:Refresh()
+                end)
+            end
         end
     end
 end
 
 local function ShownView(ui)
     if not SHOW[ui.id] then return nil end
+    if ui.sample.maxLevel then return "maxLevel" end
+    if ui.sample.track == 2 then return "reputation" end
     return (ui.base.rested or 0) > 0 and "rested" or "leveling"
 end
 
 local function ShowView(ui, id)
+    if id == ShownView(ui) then return end
     for _, view in ipairs(SHOW[ui.id] or {}) do
-        if view.id == id then ui.sample.rested, ui.base.rested = view.rested, view.rested end
+        if view.id == id then
+            if view.rested then ui.base.rested = view.rested end
+            ui.sample.track = id == "reputation" and 2 or nil
+            ui.sample.maxLevel = id == "maxLevel"
+            ui.sample.xp = ui.sample.maxLevel and 100 or ui.base.xp
+            ui.sample.rested = view.rested or 0
+        end
     end
     ui.Paint()
 end
 
 local function ReportHeight(ui)
     local height = TOOL + ui.toolbar.rowHeight + P.PreviewToolbar.BELOW + ui.height + GAP + ROW + (ui.fieldsHeight or 0) + GAP
+    height = height + (ui.chipHeight or 0)
     if ui.onHeight and height ~= ui.contentHeight then
         ui.contentHeight = height
         ui.onHeight(height)
     end
+end
+
+local function ViewFooter(ui, parent)
+    local row = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
+    row:SetPoint("TOPLEFT", ui.stage, "BOTTOMLEFT", 0, -GAP)
+    row.buttons = {}
+    for i, view in ipairs(SHOW[ui.id]) do row.buttons[i] = ui.toolbar.views[view.id] end
+    function row:Layout()
+        ui.chipHeight = self:IsShown() and P.PreviewToolbar.LayoutChips(self, ui.width) + GAP or 0
+        ui.selectionRow:ClearAllPoints()
+        ui.selectionRow:SetPoint("TOPLEFT", ui.stage, "BOTTOMLEFT", 0, -GAP - ui.chipHeight)
+        ReportHeight(ui)
+    end
+    ui.toolbar.viewFooter = row
+    ui.toolbar:Layout(ui.toolbar.rowWidth)
 end
 
 local function SelectionRow(ui, parent)
@@ -281,7 +318,15 @@ local function SelectionRow(ui, parent)
     row:SetSize(ui.width, ROW)
     ui.selectionLabel = T.Font(row, "GameFontHighlightSmall", "", T.colors.muted)
     ui.selectionLabel:SetPoint("LEFT", row, "LEFT", 0, 0)
-    ui.selectionLabel:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    if ui.id == "xpBar" then
+        local reset = T.Button(row, "Reset size", 90, 22)
+        K.FitToolbarButton(reset)
+        reset:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        reset:SetScript("OnClick", function() P.ResetRules(ui.id, nil, nil, { "width", "height" }) end)
+        reset:Hide()
+        ui.resetSize = reset
+    end
+    ui.selectionLabel:SetPoint("RIGHT", row, "RIGHT", ui.resetSize and -ui.resetSize:GetWidth() - GAP or 0, 0)
     ui.selectionLabel:SetJustifyH("LEFT")
     ui.selectionLabel:SetWordWrap(false)
     local strip = ui.geo:Values(ui.ctx, parent, ui.width, function(height)
@@ -426,6 +471,7 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
     -- The stage's own scripts first: the text editor hooks its release onto them (hide, combat).
     Events(ui)
     if id == "xpBar" then
+        ViewFooter(ui, parent)
         ui.picked = function(handle) TextPicked(ui, handle) end
         geo.opts.pickText = function(handle)
             ui.xpEditor.kit:Select(handle)

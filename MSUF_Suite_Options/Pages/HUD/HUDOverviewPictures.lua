@@ -42,7 +42,11 @@ end
 
 local RUNTIME = {}
 function RUNTIME.xpBar(parent)
-    return S.DrawExperienceBarPreview(parent, S.Config("xpBar"), XP_SAMPLE, NATURAL)
+    local config = S.Config("xpBar")
+    if parent:GetParent().card then
+        config = setmetatable({ width = 250, height = 28 }, { __index = config })
+    end
+    return S.DrawExperienceBarPreview(parent, config, XP_SAMPLE, NATURAL)
 end
 function RUNTIME.skyriding(parent)
     local host, width, height = S.DrawSkyridingPreview(parent, S.Config("skyriding"), SKY_SAMPLE, NATURAL)

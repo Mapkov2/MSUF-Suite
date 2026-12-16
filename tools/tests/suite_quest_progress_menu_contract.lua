@@ -9,7 +9,7 @@ F.SetCurrent(ctx)
 -- the Quest Progress preview, so each tab gets a stand-in shell that builds the real preview column.
 local Shell, Page = F.optionsNS.EditorShell, F.optionsNS.HUDMenu
 Shell.Attach = function(_, spec)
-    local shell = { body = spec.body, module = spec.module }
+    local shell = { body = spec.body, module = spec.module, Layout = Shell.Layout }
     if spec.preview then shell.preview = spec.preview(shell, spec.body) end
     return shell
 end

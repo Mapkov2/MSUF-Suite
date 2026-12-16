@@ -76,7 +76,16 @@ end
 local function Indicator(ui, tab, holder, onHeight)
     local id = tab.registry
     ui.indicatorPreviews = ui.indicatorPreviews or {}
-    ui.indicatorPreviews[id] = P.HUDIndicatorPreview.Build(ui.ctx, holder, id, PreviewWidth(ui), onHeight)
+    local preview = P.HUDIndicatorPreview.Build(ui.ctx, holder, id, PreviewWidth(ui), onHeight)
+    ui.indicatorPreviews[id] = preview
+    if id == "xpBar" then
+        P.LookPage.Stone(preview.stage)
+        P.HUDPreview.Tools.SnapDrag(preview.xpEditor.kit, preview.stage)
+        preview.snap = P.HUDPreview.Tools.SnapButton(preview.stage)
+        preview.snap:SetPoint("BOTTOMRIGHT", -8, 8)
+        local hint = P.T.Font(preview.stage, "GameFontNormal", "Click a part to change it", P.T.colors.title, P.T.EditorRole("editorSection"))
+        hint:SetPoint("TOPLEFT", 8, -8)
+    end
 end
 
 local function Feature(ui, tab, holder, onHeight)
@@ -104,6 +113,35 @@ function Preview.For(ui, tab)
         local holder = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
         holder:SetClipsChildren(true)
         build(ui, tab, holder, function(height) P.EditorShell.PreviewHeight(shell, height) end)
+        if tab.registry == "announcements" or tab.registry == "objectives" then
+            local preview = ui.hudPreviews[tab.registry].preview
+            preview.bannerColumn = parent
+            P.LookPage.Stone(preview.host)
+            preview.hint = P.T.Font(preview.host, "GameFontNormal", "Click a part to change it", P.T.colors.title, P.T.EditorRole("editorSection"))
+            preview.hint:SetPoint("TOPLEFT", preview.host, "TOPLEFT", 8, -8)
+            local function Resize()
+                if preview.host:IsVisible() and not P.Combat() then preview:Layout() end
+            end
+            parent:HookScript("OnSizeChanged", Resize)
+            holder:HookScript("OnShow", Resize)
+            Resize()
+        end
+        if tab.registry == "xpBar" then
+            local xp = ui.indicatorPreviews.xpBar
+            local function Resize()
+                if not xp.stage:IsVisible() or P.Combat() then return end
+                local height = math.max(160, math.floor(parent:GetHeight()) - (xp.contentHeight or 0) + xp.height)
+                if xp.contentHeight and height ~= xp.height then
+                    xp.height, xp.viewport.height = height, height
+                    xp.stage:SetHeight(height)
+                    xp.toolbar.viewFooter:Layout()
+                    xp.Paint()
+                end
+            end
+            parent:HookScript("OnSizeChanged", Resize)
+            holder:HookScript("OnShow", Resize)
+            Resize()
+        end
         return { frame = holder }
     end
 end
@@ -177,9 +215,10 @@ end
 local function StyleHooks(adapter, id)
     local need = CustomNeed(id) or CardNeed(id)
     if not need then return end
+    local inMore = id == "objectives" or id == "announcements"
     function adapter.Actions(part, scope)
         if not need.waiting(part, scope) then return nil end
-        return { { id = need.id, label = need.label, tooltip = { need.label, need.note },
+        return { { id = need.id, inMore = inMore, label = need.label, tooltip = { need.label, need.note },
             click = function() P.Set(id, need.key, need.value) end, enabled = function() return not P.Combat() end } }
     end
     function adapter.ColorsNote(part, scope) return need.waiting(part, scope) and need.note or nil end
@@ -276,7 +315,22 @@ end
 
 -- Rows that work only in one state say so instead of hiding (UX12 E8, E39).
 local function StateHooks(adapter, id)
-    if id == "skyriding" then
+    if id == "objectives" then
+        adapter.PickerArt = P.HUDPreview.Tools.TrackerArt
+        local names = { important = "Important", regular = "Quests", scenario = "Scenario, delve",
+            endeavors = "Housing", recipes = "Recipes" }
+        adapter.PartLabel = function(part) return names[part.key] end
+        local labels = { groupQuestsByZone = "Grouped by zone", showQuestLevel = "Show quest level",
+            questIconStyle = "Symbols for the quest type", dungeonQuestsOnly = "Dungeon quests only in dungeons",
+            groupQuestsByHeader = "Group by zone and dungeon" }
+        adapter.Proxy = function(proxy, rule) proxy.label = labels[rule.key] or proxy.label end
+    elseif id == "announcements" then
+        adapter.tileHeading = "Artwork"
+        adapter.Proxy = function(proxy, rule)
+            if rule.key == "bannerGleam" then proxy.label = "Moving light beam"
+            elseif rule.key == "artOpacity" then proxy.label = "Opacity" end
+        end
+    elseif id == "skyriding" then
         -- Vigor gem scale sizes Blizzard's gems only: greyed while Vigor appearance is Bars (registry requires).
         adapter.Proxy = function(proxy, rule)
             if rule.key == "gemScale" then proxy.requiresChoice = { key = "vigorDisplay", values = { [2] = true } } end
@@ -297,7 +351,7 @@ end
 -- Every hook reads the HUD page copy on screen (P.HUDMenu.ui): Maximize builds a second copy of the page.
 function Adapter.For(tab)
     local search = PageSearch(tab)
-    local adapter = { SelectInPreview = SelectInPreview(tab),
+    local adapter = { tabLabel = tab.label, SelectInPreview = SelectInPreview(tab),
         SearchApi = function() return search end }
     function adapter.Select(_, part, show)
         if show and part then adapter.SelectInPreview(part.key) end

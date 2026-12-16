@@ -188,6 +188,8 @@ for _, client in ipairs({ "retail", "forever" }) do
     for id, spec in pairs(specs) do
         if spec.homes then CheckTab(id, spec, client) end
     end
+    local rows = specs.announcements.homes().homes
+    assert(rows[4].label == "Headline" and rows[5].label == "Second line", "headline and subtitle need separate homes")
     if mutated < 3 then failures[#failures + 1] = client .. ": the check was shown red on " .. mutated .. " tabs only" end
     for _, id in ipairs({ "objectives", "announcements", "questProgress" }) do
         if not (specs[id] and specs[id].homes) then failures[#failures + 1] = id .. " " .. client .. ": no homes" end

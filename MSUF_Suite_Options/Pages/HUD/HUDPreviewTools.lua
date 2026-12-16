@@ -38,6 +38,15 @@ local SAMPLE = {
 local QUEST_GROUPS = { "quests", "world", "scenario", "achievements", "collectibles", "zone", "travelersLog",
     "endeavors", "focused", "campaign", "important", "complete", "bonus", "recipes" }
 for _, part in ipairs({ "groupHeadings", "questTitles", "objectiveLines", "countdowns" }) do SAMPLE.objectives[part] = QUEST_GROUPS end
+function Tools.TrackerArt(tile)
+    local strip = tile:CreateTexture(nil, "ARTWORK")
+    tile.strip = strip
+    strip:SetSize(4, 18)
+    strip:SetPoint("TOPLEFT", tile, "TOPLEFT", 10, -8)
+    tile.paintArt = function() strip:SetColorTexture(V.TrackerColor(SAMPLE.objectives[tile.part.key])) end
+    return 31
+end
+
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.1, 0.1, 2
 local REPLAY_GAP, CLOCK_LOOP, TURN = 1.5, 600, .35
 
@@ -97,6 +106,7 @@ end
 function Tools.Focus(ui, partKey)
     local geo = ui.geo
     if not (geo and ui.host:IsVisible()) then return end
+    if ui.id == "announcements" and partKey == "artwork" then partKey = nil end
     local handles = {}
     for _, button in pairs(geo.buttons) do
         if partKey and button:IsShown() and button.entry and button.entry.part == partKey then handles[#handles + 1] = button end
@@ -137,11 +147,27 @@ function Tools.Geometry(ui)
         return ui.geo
     end
     local meta = P.HUDPreviewMeta.Handles(ui.id) or {}
-    ui.geo = P.HUDPreviewGeometry.New({ module = ui.id, meta = meta, layer = ui.canvas, gripLayer = ui.host,
+    local whole = meta.tracker or meta.banner
+    ui.geo = P.HUDPreviewGeometry.New({ module = ui.id, defaultEntry = whole, meta = meta, layer = ui.canvas, gripLayer = ui.host,
         paint = function() ui.Paint(ui) end,
         picked = function(_, button)
-            P.PreviewInteraction.Select(ui.selection, button, button and PartLabel(ui, button.entry) or nil, nil, 0)
+            local entry = button and button.entry
+            local global = whole and (entry == whole or not (entry and (entry.move or entry.resize)))
+            local label = global and (meta.tracker and "Tracker" or "Banner") or button and PartLabel(ui, entry)
+            P.PreviewInteraction.Select(ui.selection, button, label, nil, 0)
+            if ui.resetPlace then ui.resetPlace:SetShown(global or false) end
         end })
+    if whole then
+        local reset = P.T.Button(ui.selection, "Reset", 70, 22)
+        reset:SetPoint("RIGHT", ui.selection, "RIGHT", 0, 0)
+        reset:SetScript("OnClick", function()
+            if P.Combat() then return end
+            local keys = { meta.tracker and "width" or "scale", "x", "y" }
+            if meta.tracker and P.Get(ui.id, "dockBelowMinimap") then keys[4] = "minimapDockGap" end
+            P.ResetRules(ui.id, nil, nil, keys)
+        end)
+        ui.resetPlace = reset
+    end
     ui.geometries[ui.id] = ui.geo
     local strip = ui.geo:Values(ui.ctx, ui.parent, ui.width, function(height)
         ui.fieldsHeight = height
@@ -160,13 +186,39 @@ local CHIPS = {
         { "level", "Level up" }, { "scenario", "Delve done" } },
     questProgress = { { "progress", "Progress" }, { "complete", "Objective done" }, { "stack", "Several at once" } },
 }
-local CHIP_H, CHIP_GAP, CHIP_INSET = 22, 4, 8
--- The room the chips keep at the foot of the sample; HUDPreview Paint fits the sample above it.
-function Tools.ChipRoom(id) return CHIPS[id] and CHIP_H + 2 * CHIP_INSET or 0 end
+local CHIP_H, CHIP_INSET = 22, 8
 
 local function ChipChoice(ui, value)
     for _, choice in ipairs(V.Choices[ui.id] or {}) do
         if choice[1] == value then return choice end
+    end
+end
+
+function Tools.SnapButton(parent)
+    local button = P.T.Button(parent, "Snap on", 78, CHIP_H)
+    P.HM.SkipHistoryCheckpoint(button)
+    local function Caption()
+        P.SetButtonText(button, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
+    end
+    button:SetScript("OnShow", Caption)
+    button:SetScript("OnClick", function()
+        if P.Combat() then return end
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        Caption()
+    end)
+    Caption()
+    return button
+end
+
+function Tools.SnapDrag(controller, layer)
+    local snap = P.PreviewSnap.New({ layer = layer,
+        targets = function(handle) return P.PreviewSnap.Targets(handle, controller.list, layer) end })
+    local drag = controller.opts.drag
+    controller.opts.snap = function(_, dx, dy, scale) return snap:Apply(dx, dy, scale) end
+    controller.opts.drag = function(handle, phase, moved)
+        if phase == "start" then snap:Begin(handle)
+        elseif phase == "done" or phase == "cancel" then snap:End() end
+        drag(handle, phase, moved)
     end
 end
 
@@ -175,9 +227,10 @@ local function BuildChips(ui, list)
     row:SetPoint("BOTTOMLEFT", ui.host, "BOTTOMLEFT", CHIP_INSET, CHIP_INSET)
     row:SetSize(1, CHIP_H)
     row:SetFrameLevel(ui.canvas:GetFrameLevel() + 20)
-    row.label = P.T.Font(row, "GameFontHighlightSmall", "", P.T.colors.muted)
-    row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
-    P.SetTranslatedText(row.label, Tr("Show me"))
+    if ui.id == "announcements" or ui.id == "objectives" then
+        row.snap = Tools.SnapButton(row)
+        row.snap:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 6, 0)
+    end
     row.buttons = {}
     for index, chip in ipairs(list) do
         local button = P.PreviewCanvas.FitToolbarButton(P.T.Button(row, chip[2], 40, CHIP_H))
@@ -195,27 +248,20 @@ function Tools.Chips(ui)
     local list = ui.id and CHIPS[ui.id]
     ui.chipRows = ui.chipRows or {}
     for id, row in pairs(ui.chipRows) do row:SetShown(id == ui.id) end
-    if not list then return end
+    if not list then return 0 end
     local row = ui.chipRows[ui.id] or BuildChips(ui, list)
     ui.chipRows[ui.id] = row
-    local x = math.ceil(row.label:GetStringWidth() or 40) + CHIP_GAP * 2
     local mode = V.Mode(ui.id)
     for _, button in ipairs(row.buttons) do
         local shown = ChipChoice(ui, button.value) ~= nil and SampleAvailable(ui, { button.value })
         button:SetShown(shown)
-        if shown then
-            button:ClearAllPoints()
-            button:SetPoint("LEFT", row, "LEFT", x, 0)
-            x = x + button:GetWidth() + CHIP_GAP
-            button:SetAlpha(mode == button.value and 1 or .72)
-        end
+        if shown then button:SetAlpha(mode == button.value and 1 or .72) end
     end
-    row:SetWidth(x)
     row:Show()
+    return P.PreviewToolbar.LayoutChips(row, math.max(1, ui.width - 2 * CHIP_INSET - (row.snap and 84 or 0))) + 2 * CHIP_INSET
 end
 
 function Tools.Sync(ui)
-    Tools.Chips(ui)
     local geo = ui.geo
     if not geo then return end
     for id, rect in pairs(ui.bounds) do
@@ -248,6 +294,7 @@ function Tools.Show(ui, partKey, key)
         sample = shown
     end
     if ui.id == "objectives" and sample == "mythic" and current == "mythicLate" then sample = current end
+    if ui.id == "objectives" and sample and not V.SampleOn(ui.id, ui.config, sample) then sample = "quests" end
     if sample and current ~= sample then V.SetMode(ui, sample) end
     if ui.finished then V.Stop(ui) end
     local geo = ui.geo
@@ -279,7 +326,7 @@ end
 
 -- The notice and the banner play as in the game (fade in, hold, fade out), then again after a short gap.
 local function Replay(ui)
-    local idle = REPLAY_GAP
+    local idle = ui.id == "announcements" and 0 or REPLAY_GAP
     return function(dt)
         if ui.playing then
             idle = 0
@@ -288,7 +335,7 @@ local function Replay(ui)
         idle = idle + dt
         if idle >= REPLAY_GAP then
             idle = 0
-            V.Play(ui)
+            V.Play(ui, true)
         end
         return true
     end

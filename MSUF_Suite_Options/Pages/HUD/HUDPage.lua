@@ -96,10 +96,98 @@ local function InstallResolver(ui)
     if entry then P.HM.SetMissingSectionResolver(entry, function(sectionId) return Resolve(ui, sectionId) end) end
 end
 
+-- Keep the home tile's write and selection handling. Draw the same artwork as the banner preview.
+local function BarPicture(tile, width)
+    local style = tile.values.displayStyle
+    local h = style == 2 and 4 or style == 4 and 13 or 19
+    local function Band(x, w, height, r, g, b)
+        local band = tile:CreateTexture(nil, "ARTWORK")
+        band:SetPoint("LEFT", tile, "LEFT", 8 + x, 10)
+        band:SetSize(w, height)
+        band:SetColorTexture(r, g, b, 1)
+        return band
+    end
+    local w = width - 16
+    tile.barPicture = Band(0, w, h + 2, .12, .14, .16)
+    Band(1, w * .84, h, .39, .53, .69)
+    Band(1, w * .64, h, .79, .71, .52)
+    if style == 3 then
+        for i = 1, 4 do Band(w * i / 5, 2, h, .08, .08, .09) end
+    end
+    local text = P.T.Font(tile, "GameFontHighlightSmall", "", P.T.colors.title)
+    text:SetPoint("CENTER", tile, "CENTER", 0, style == 2 and 20 or 10)
+    P.SetTranslatedText(text, Tr("Level 24") .. "     68%")
+end
+
+local function PictureTiles(mod)
+    local homes = P.EditorHomes.Of(mod)
+    local xp = mod.id == "xpBar"
+    local home = homes.HomeOf(mod.registry.Part(xp and "whole" or "artwork"))
+    homes.Sections(home.panel, "all", mod.rows.SuiteFont())
+    local editors = mod.rows.EDITORS
+    if editors.bannerTiles then return end
+    local build, art = editors.homeTiles, P.Suite.AnnouncementArt
+    local function Render(env, row, spec)
+        local height = build(env, row, spec)
+        if xp and not row.widgets[1].values.displayStyle then
+            for _, tile in ipairs(row.widgets) do
+                if tile.values.look == 4 then
+                    local label = P.HM.GetControlLabel(tile)
+                    if label then
+                        label:ClearAllPoints()
+                        label:SetPoint("BOTTOM", tile, "BOTTOM", 0, 6)
+                    end
+                    local back = tile:CreateTexture(nil, "ARTWORK")
+                    back:SetPoint("TOPLEFT", 8, -6)
+                    back:SetSize(tile:GetWidth() - 16, 10)
+                    local fill = tile:CreateTexture(nil, "OVERLAY")
+                    fill:SetPoint("TOPLEFT", back)
+                    fill:SetSize(back:GetWidth() * .65, 10)
+                    local function Paint()
+                        if not tile:IsVisible() then return end
+                        back:SetColorTexture(P.RGB(P.Get("xpBar", "customPanel")))
+                        fill:SetColorTexture(P.RGB(P.Get("xpBar", "customFill")))
+                    end
+                    tile:HookScript("OnShow", Paint)
+                    M.TrackRefresh(env.ctx, Paint)
+                    Paint()
+                    tile.barPicture = fill
+                end
+            end
+            return height
+        end
+        local width = math.floor((env.controlWidth - 8) / 2)
+        for i, tile in ipairs(row.widgets) do
+            tile:ClearAllPoints()
+            tile:SetSize(width, 80)
+            tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + (i - 1) % 2 * (width + 8), -math.floor((i - 1) / 2) * 88)
+            local label = P.HM.GetControlLabel(tile)
+            if label then
+                label:ClearAllPoints()
+                label:SetPoint("BOTTOM", tile, "BOTTOM", 0, 7)
+            end
+            if xp then BarPicture(tile, width) else
+                local sample = CreateFrame("Frame", nil, tile)
+                sample:SetSize(art.WIDTH, art.HEIGHT)
+                sample:SetScale(math.min((width - 10) / art.WIDTH, 50 / art.HEIGHT))
+                sample:SetPoint("CENTER", tile, "CENTER", 0, 32)
+                local config = { artStyle = tile.values.artStyle, showBoxArt = tile.values.showBoxArt, showFrame = false,
+                    backgroundOpacity = 0, titleSize = 39, subtitleSize = 22 }
+                tile.bannerArt = art.Create(sample)
+                art.Theme(tile.bannerArt, config)
+                art.Show(tile.bannerArt, config, "zone", Tr("Dornogal"), Tr("Isle of Dorn"))
+            end
+        end
+        return -math.ceil(#row.widgets / 2) * 88
+    end
+    editors.homeTiles, editors.bannerTiles = Render, Render
+end
+
 local function Shell(ui, tab)
     local shell = ui.shells[tab.id]
     if shell then return shell end
     local panel = PixelLayoutRegion(CreateFrame("Frame", nil, ui.body))
+    panel.minPreviewUnits = ui.body.minPreviewUnits
     panel:SetAllPoints(ui.body)
     ui.panels[tab.id] = panel
     if tab.overview then
@@ -113,8 +201,9 @@ local function Shell(ui, tab)
     end
     local mod = Module(tab)
     if mod.spec.scopes and not mod.scope then mod.scope = mod.registry.Scopes()[1] end
+    if tab.registry == "announcements" or tab.registry == "xpBar" then PictureTiles(mod) end
     local preview = tab.preview and P.HUDPagePreview.For(ui, tab) or nil
-    shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, title = tab.label, preview = preview,
+    shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, previewPage = ui, title = tab.label, preview = preview,
         adapter = P.HUDPageAdapter.For(tab) or nil })
     if mod.adapter.RowShown then P.MergedRows.Watch(ui.ctx, tab.registry) end
     shell.hudTab = tab
@@ -124,15 +213,22 @@ local function Shell(ui, tab)
 end
 
 local ShowActions
-local DIRECT_ACTIONS = 1
+local MORE_ONLY = { objectives = true, announcements = true, xpBar = true }
 
 local function HeaderActions(tab)
     local direct, overflow, count = {}, {}, 0
     for _, action in ipairs(Page.Actions(tab.id)) do
         local move = P.MoveToolbar(action[1])
         if not move then count = count + 1 end
-        local list = (move or count <= DIRECT_ACTIONS) and direct or overflow
+        local list = (move or count == 1 and not MORE_ONLY[tab.registry]) and direct or overflow
         list[#list + 1] = action
+    end
+    local look = MORE_ONLY[tab.registry] and P.catalog[tab.registry].look
+    if look and look.custom then
+        local id = tab.registry
+        local name = P.catalog[id].rules[look.key].choices[look.custom]
+        overflow[#overflow + 1] = { Tr("Use %s"):format(Tr(name)), function() P.Set(id, look.key, look.custom) end,
+            function() return P.Get(id, look.key) ~= look.custom end, key = "customStyle" }
     end
     return direct, overflow
 end
@@ -149,7 +245,11 @@ Choose = function(ui, id)
     for key, panel in pairs(ui.panels) do panel:SetShown(key == tab.id) end
     if ui.head and ui.head.selector then ui.head.selector:Fit() end
     ShowActions(ui, tab)
-    if tab.overview then shell:Layout() else P.EditorShell.Layout(shell) end
+    if not shell.preview and ui.columns then
+        ui.columns = nil
+        ui.fitPage()
+    end
+    shell:Layout()
     if changed and M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end
     return shell
 end
@@ -267,6 +367,11 @@ function Page.Build(ctx)
     -- Maximize builds its own copy of the page: the copy that shows is the one the tabs' adapters drive.
     body:HookScript("OnShow", function() Page.ui = ui end)
     P.EditorShell.FillPage(ctx, ui, builder, section, PAGE)
+    function ui:Layout()
+        local shell = self.shells[self.selected]
+        if shell then shell:Layout() end
+    end
+    P.EditorShell.FitViewport(ui, 320, ui.head)
     Choose(ui, selected)
     return ui
 end

@@ -164,11 +164,23 @@ do
     overview.body:SetSize(1500, 700)
     overview:Layout()
     -- A card switch writes its display's own enabled; the screen hides a display that is off.
+    assert(overview.animate and overview.snap, "All HUD lacks Animate or Snap")
+    local snap = P.PreviewSnap.Enabled()
+    overview.snap:GetScript("OnClick")(overview.snap)
+    assert(P.PreviewSnap.Enabled() ~= snap, "HUD Snap ignored the shared setting")
+    overview.snap:GetScript("OnClick")(overview.snap)
     local card = overview.cards[1]
     local id, slot = card.tab.registry, nil
     for _, entry in ipairs(overview.slots) do slot = slot or entry.tab == card.tab and entry end
     local before = P.Get(id, "enabled") == true
+    local single, step = P.SetSingle
+    P.SetSingle = function(module, key, value, label)
+        step = label
+        return single(module, key, value, label)
+    end
     card.switch:GetScript("OnClick")(card.switch)
+    P.SetSingle = single
+    assert(step == P.SwitchStepLabel(card.tab.label, not before, "HUD"), "overview switch lacks its HUD step")
     assert((P.Get(id, "enabled") == true) == not before, id .. ": the card switch did not write enabled")
     overview:Refresh()
     assert(not slot or slot:IsShown() == not before, id .. ": the screen does not follow the switch")
@@ -209,10 +221,64 @@ do
     end
     -- The screen's zoom tools: + spreads the screen from its centre, Fit brings it back.
     local fitScale = overview.screenScale
+    local quest, tracker = overview.slotOf.questProgress, overview.slotOf.objectives
+    if quest:IsShown() and tracker:IsShown() then
+        assert(select(4, quest:GetPoint()) + quest:GetWidth() / 2 <= select(4, tracker:GetPoint()) - tracker:GetWidth() / 2,
+            "tracker covers quest progress")
+    end
     overview.zoomBar.actions.zoomIn:GetScript("OnClick")(overview.zoomBar.actions.zoomIn)
     assert(overview.screenScale > fitScale and overview.screenRatio > 1, "the screen's + did not zoom in")
     overview.zoomBar.actions.zoomFit:GetScript("OnClick")(overview.zoomBar.actions.zoomFit)
     assert(overview.screenScale == fitScale and overview.screenRatio == 1, "the screen's Fit did not return")
+    overview.body:SetSize(762, 700)
+    overview.stage:SetHeight(700)
+    overview:Layout()
+    local bar = overview.zoomBar
+    local _, _, _, _, y = bar.actions.zoomFit:GetPoint()
+    assert(bar.rowHeight == 2 * P.PreviewToolbar.ROW + P.PreviewToolbar.ROW_GAP and y < -20,
+        "narrow HUD zoom controls did not move together below the hint")
+    for _, height in ipairs({ 700, 250 }) do
+        overview.stage:SetHeight(height)
+        overview:Refresh()
+        for _, sample in ipairs(overview.slots) do
+            if sample:IsShown() then
+                local _, _, _, x, y = sample:GetPoint()
+                local half = math.max(sample:GetWidth(), sample.tag:GetWidth()) / 2
+                assert(-y >= bar.rowHeight + P.PreviewToolbar.INSET + 26 and -y + sample:GetHeight() <= height,
+                    sample.tab.id .. " overlaps the zoom controls or leaves the screen")
+                assert(x >= half and x + half <= overview.stage:GetWidth(), sample.tab.id .. " clips at the side")
+            end
+        end
+    end
+    local savedEnabled = {}
+    for _, sample in ipairs(overview.slots) do
+        local key = sample.tab.registry
+        savedEnabled[key] = P.Get(key, "enabled") == true
+        P.Set(key, "enabled", key == "announcements")
+    end
+    local banner, progress = overview.slotOf.announcements, overview.slotOf.questProgress
+    overview.stage:SetSize(300, 700)
+    bar.actions.zoomOne:GetScript("OnClick")(bar.actions.zoomOne)
+    local top = -select(5, banner:GetPoint())
+    assert(banner:IsShown() and top >= 26 and top + banner:GetHeight() <= 700, "1:1 lost the banner")
+    bar.actions.zoomFit:GetScript("OnClick")(bar.actions.zoomFit)
+    overview.stage:SetSize(864, 464)
+    P.Set("questProgress", "enabled", true)
+    overview:Refresh()
+    assert(progress:IsShown() and -select(5, progress:GetPoint()) - 26 >= -select(5, banner:GetPoint()) + banner:GetHeight(),
+        "Quest progress label covers Announcements")
+    for _, height in ipairs({ 464, 300 }) do
+        overview.stage:SetHeight(height)
+        for _, scale in ipairs({ .5, .25 }) do
+            overview.zoom.Set(scale)
+            local labelTop = -select(5, progress:GetPoint()) - progress.tag:GetHeight() - 6
+            assert(overview.screenScale == scale and labelTop + .001 >= -select(5, banner:GetPoint()) + banner:GetHeight(),
+                "Quest progress label covers Announcements at " .. scale * 100 .. "%, height " .. height)
+        end
+    end
+    overview.stage:SetHeight(464)
+    overview.zoom.Reset()
+    for key, enabled in pairs(savedEnabled) do P.Set(key, "enabled", enabled) end
     -- A click on a picture opens its tab.
     card.picture.cover:GetScript("OnClick")(card.picture.cover)
     assert(ui.selected == card.tab.id, "a picture click did not open " .. card.tab.id)
@@ -353,6 +419,7 @@ do
         local actions = mods.objectives.adapter.Actions(part, P.EditorRegistry.Scope(mods.objectives))
         chip = chip or actions and actions[1]
     end
+    assert(chip and chip.inMore, "the tracker style action must use More")
     P.Set("objectives", look.key, savedLook)
     local choice = P.catalog.objectives.rules[look.key].choices[look.custom]
     assert(chip and chip.label == "Use " .. choice, "E9: the style chip label is " .. tostring(chip and chip.label))

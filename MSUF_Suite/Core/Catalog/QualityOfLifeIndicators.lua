@@ -79,6 +79,9 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     B.Color("customBorder", "Custom style: border and text color", "aab8c4"),
 })
 
+NS.SuiteCatalog.xpBar.rules.customText.requiresChoice = { key = "look", values = { [4] = true } }
+NS.SuiteCatalog.xpBar.rules.customText.enableKey = "separateTextColor"
+
 B.Add("xpBar", Bool("foreverOptimizer", "Forever XP Optimizer", false), "xp_bar", "Experience Bar",
     { hidden = not NS.Client.isForever })
 

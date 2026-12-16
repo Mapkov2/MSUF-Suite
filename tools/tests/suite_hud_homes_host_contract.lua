@@ -111,6 +111,21 @@ Suite.Suite.Config("afkScreen").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
+-- This host loads only the editor. Supply the regions the XP renderer gives its text handles.
+function P.S.DrawExperienceBarPreview(stage, config)
+    if not stage.suiteXPPreview then
+        local host = env.CreateFrame("Frame", nil, stage)
+        local view = { host = host, segments = {}, edges = {} }
+        for _, spec in ipairs(P.Suite.ExperienceBarLayout.Texts) do
+            view[spec.region] = host:CreateFontString()
+        end
+        stage.suiteXPPreview = view
+    end
+    local host = stage.suiteXPPreview.host
+    host:SetSize(config.width, config.height)
+    return host, config.width, config.height
+end
+
 local failures = {}
 local function Check(ok, message)
     if not ok then failures[#failures + 1] = message end
@@ -177,8 +192,28 @@ local function CheckTab(id)
     mw:RunTimers(1000)
     local ui = assert(Nav.ui or Nav.Ui(true), id .. ": no navigation")
     local panel, inspector = ui.elementPanel, ui.inspector
+    if id == "objectives" or id == "xpBar" or id == "announcements" then
+        local actions = P.HUDMenu.ui.activeActions.topActions
+        Check(actions.more and not actions.resetSession and not actions["planner.raid"], id .. ": missing More or loose action")
+    end
     ui.body:SetSize(1500, 700)
     if ui.Layout then ui:Layout() end
+    if id == "announcements" then
+        local preview = P.HUDMenu.ui.hudPreviews[id].preview
+        ui.previewColumn:SetHeight(680)
+        preview:Layout(360)
+        Check(preview.canvasHeight > 450 and preview.height <= 680, "banner preview did not fill its column")
+        Check(preview.hint and preview.hint:GetText() == "Click a part to change it", "missing banner editing hint")
+        Check(preview.geo.values:BoxFor("scale") and preview.resetPlace, "banner size or reset missing")
+        local focus = P.PreviewToolbar.FocusPart
+        local target
+        P.PreviewToolbar.FocusPart = function(_, key) target = key end
+        P.HUDPreview.Tools.Focus(preview, "artwork")
+        P.PreviewToolbar.FocusPart = focus
+        Check(target == nil and preview.scale <= preview.fit, "artwork zooms to a single accent")
+        local chips = preview.chipRows[id]
+        Check(chips:GetWidth() * chips:GetScale() <= 344, "banner samples leave the narrow canvas")
+    end
     inspector:ClearAllPoints()
     inspector:SetPoint("TOPRIGHT", env.UIParent, "TOPRIGHT", 0, 0)
     inspector:SetSize(Inspector.WIDTH, 760)
@@ -187,6 +222,22 @@ local function CheckTab(id)
     inspector.clip:SetSize(Inspector.WIDTH - 2, 636)
     inspector:Show()
     Inspector.Refresh(ui, true)
+    if id == "xpBar" then
+        local bar = P.HUDMenu.ui.indicatorPreviews.xpBar
+        Check(bar.geo.selected == "displayStyle" and bar.geo.values:BoxFor("width") and bar.geo.values:BoxFor("height"),
+            "XP opens without whole bar size fields")
+        Check(bar.geo.values.columns(640) == 4, "XP strip wraps Height")
+        local colors = AllSettings.Current(ui).groups.Colors.registry.dotColors
+        Check(colors and colors.keys[1] == "customText", "XP text color is outside the three-dot picker")
+        Check(bar.resetSize and bar.resetSize:IsShown(), "missing Reset size button")
+        if bar.resetSize then
+            local saved, keys = P.ResetRules
+            P.ResetRules = function(module, _, _, list) if module == id then keys = list end end
+            bar.resetSize:GetScript("OnClick")(bar.resetSize)
+            P.ResetRules = saved
+            Check(keys and table.concat(keys, ",") == "width,height", "size reset touches other settings")
+        end
+    end
     local scope = Registry.Scopes()[1]
     P.ElementList.BuildRest(panel)
     P.ElementList.Layout(panel)
@@ -200,6 +251,43 @@ local function CheckTab(id)
         Check(inspector.crumbLabel == row.label, id .. ": the column of " .. tostring(row.label) .. " is titled " .. tostring(inspector.crumbLabel))
     end
     Check(table.concat(got, "|") == table.concat(want, "|"), id .. ": list rows " .. table.concat(got, "|"))
+    if id == "objectives" then
+        Check(panel.model.Title() == "Quest tracker", "wrong tracker list and search title")
+        local part = Registry.Part("readyGroup")
+        Nav.SelectPart(part.key)
+        local tile = assert(AllSettings.Tile(ui, part))
+        Check(tile.strip and tile.tick:GetPoint(1) == "TOPRIGHT" and tile.tick:GetWidth() == tile.tick:GetHeight()
+            and P.HM.GetControlLabel(tile):GetPoint(1) == "TOPLEFT", "tracker needs a strip and tick above the name")
+        local tracks = AllSettings.Current(ui)
+        Check(tracks.groups.Quests and tracks.groups["Show quest level"].registry.switchKey == "showQuestLevel"
+            and tracks.groups["Symbols for the quest type"] and tracks.groups["Grouped by zone"].registry.switchKey == "groupQuestsByZone"
+            and tracks.groups["Dungeon quests only in dungeons"].registry.switchKey == "dungeonQuestsOnly",
+            "quest settings missing below categories")
+        local before, top = P.Get(id, "groupReadyQuests"), inspector.contentTop
+        local many, step = P.SetMany
+        P.SetMany = function(module, values, label)
+            step = label
+            return many(module, values, label)
+        end
+        mod.rows.SetPresence(part, scope, not before)
+        P.SetMany = many
+        Check(step and step:find("Quest tracker, Ready to turn in: ", 1, true), "tracker step missing its tab")
+        Inspector.Refresh(ui, true)
+        Check(top == inspector.contentTop, "the track grid moved when Ready to turn in changed")
+        mod.rows.SetPresence(part, scope, before)
+        local sample = P.HUDMenu.ui.hudPreviews[id].preview
+        P.HUDPreview.Tools.Show(sample, "readyGroup")
+        Check(sample.bounds.quests and sample.bounds.questTitle and sample.bounds.objective, "What it tracks lost the quest rows")
+        Check(sample.geo.values:BoxFor("width") and sample.geo.values:BoxFor("x") and sample.geo.values:BoxFor("y")
+            and sample.resetPlace, "tracker placement fields missing")
+        sample:Layout(260)
+        Check(sample.chipRows[id]:GetWidth() <= 244 and sample.canvasHeight >= 300, "small HUD sample or chip overflow")
+    elseif id == "xpBar" then
+        for _, name in ipairs({ "displayStyle", "customBorder" }) do
+            local note = Registry.AppliesTo(name, scope)
+            Check(note and not note:find(" more", 1, true) and #note <= 80, "XP footer omits parts for " .. name)
+        end
+    end
     local revealed, seen = 0, {}
     for _, home in ipairs(homes.List()) do
         for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont and mod.rows.SuiteFont() or false)) do
@@ -238,7 +326,29 @@ local function CheckTab(id)
         end
         if Check(tileRow and #tileRow.widgets == #tiles, id .. ": no tiles row for " .. name) then
             for index, tile in ipairs(tiles) do
+                if id == "announcements" then
+                    local tile = tileRow.widgets[index]
+                    Check(tile.bannerArt and tile.bannerArt.requested == (tile.values.artStyle or 0), "wrong banner picture")
+                    Check(tile:GetHeight() == 80 and tile:GetWidth() > 0, "banner tiles must fit two columns")
+                end
+                if name == "whole/Layout" and id == "xpBar" then
+                    Check(tileRow.widgets[index].barPicture and tileRow.widgets[index]:GetHeight() == 80, "XP layout needs a bar picture")
+                end
+                if id == "xpBar" and tile.set.look == 4 then
+                    Check(tileRow.widgets[index].barPicture and tile.label == "My colors", "custom XP colors have no picture")
+                end
+                local many, step = P.SetMany
+                P.SetMany = function(module, values, label)
+                    step = label
+                    return many(module, values, label)
+                end
                 Click(tileRow.widgets[index])
+                P.SetMany = many
+                if step and (id == "xpBar" or id == "announcements") then
+                    local heading = id == "announcements" and "Artwork" or section
+                    Check(step == P.TranslatedStepLabel(mod.adapter.tabLabel .. ", " .. heading .. ": " .. tile.label),
+                        id .. ": tile history missing its section")
+                end
                 for key, value in pairs(tile.set) do
                     Check(P.Get(id, key) == value, ("%s %s tile %s: %s is %s"):format(id, name, tile.label, key, tostring(P.Get(id, key))))
                 end
