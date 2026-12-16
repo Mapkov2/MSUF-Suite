@@ -46,7 +46,7 @@ local function LoadPage(ns, config)
         return { id = id }
     end, Module = function() return {} end }
     P.Tr = function(text) return text end
-    for _, name in ipairs({ "DataTextsRegistryData", "DataTextsRegistry", "DataTextsPreviewMeta" }) do
+    for _, name in ipairs({ "DataTextsRegistryData", "DataTextsHomesData", "DataTextsRegistry", "DataTextsPreviewMeta" }) do
         assert(loadfile(PAGE_DIR .. name .. ".lua"))("MSUF_Suite_Options", P)
     end
     assert(captured.id == "dataTexts" and captured.spec == P.DataTextsRegistry.spec, "the registry did not register dataTexts")
@@ -372,6 +372,69 @@ local function Scoped(P, config)
     R.Sync()
 end
 
+-- The catalog coverage above is independent of the homes. Count every registry key on
+-- each scope, including the header switches, preview fields and all twelve places.
+local function CheckHomes(index, spec, client)
+    local data = assert(spec.homes(), "missing homes")
+    local homes, owners, sections, assigned = {}, {}, {}, {}
+    for _, home in ipairs(data.homes) do
+        assert(not homes[home.key], home.key)
+        homes[home.key], sections[home.key] = home, {}
+        for _, name in ipairs(home.sections) do
+            local title = name:gsub("^[+~]", "")
+            assert(not sections[home.key][title], title)
+            sections[home.key][title] = true
+        end
+        for _, part in ipairs(home.parts) do
+            assert(index.byKey[part] and not owners[part], part)
+            owners[part] = home
+        end
+    end
+    for part, rules in pairs(data.rules) do
+        local home = assert(owners[part], part)
+        for name, keys in pairs(rules) do
+            local dest, title = name:match("^([^/]+)/(.+)$")
+            assert(sections[dest or home.key][title or name], name)
+            for key in keys:gmatch("%S+") do
+                local record = assert(index.owner[key], "unknown setting " .. key)
+                assert(record.group.part.key == part and not assigned[key], "wrong or duplicate home " .. key)
+                assigned[key] = name
+            end
+        end
+    end
+    for _, part in ipairs(index.parts) do assert(owners[part.key], part.key) end
+    for scope, bit in pairs(BITS) do
+        local count = 0
+        for key, record in pairs(index.owner) do
+            if OnClient(record, client) and Has(record[2], bit) then
+                local part = record.group.part
+                assert(Has(part.applies, bit), key)
+                local dest = assigned[key]
+                if record.geometry or record.noControl or record.presence and owners[part.key].switch == part.key then
+                    assert(not dest, "duplicate preview, header or switch " .. key)
+                else
+                    assert(dest, scope .. " missing setting " .. key)
+                end
+                count = count + 1
+            end
+        end
+        assert(count > 0, scope)
+    end
+end
+
+local function Homes(index, spec, client)
+    CheckHomes(index, spec, client)
+    local rules = spec.homes().rules.bar
+    local saved = rules.Style
+    for _, change in ipairs({ "", saved .. " unknownKey" }) do
+        rules.Style = change
+        local thread = coroutine.create(CheckHomes)
+        local ok, message = coroutine.resume(thread, index, spec, client)
+        assert(not ok and message:find("setting"), "bad homes accepted: " .. tostring(message))
+    end
+    rules.Style = saved
+end
+
 local totals = {}
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local ns = LoadCatalog(flavor)
@@ -391,6 +454,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     string.gsub = gsub
     if verbose then print(flavor .. ":") end
     Shape(index, P, client)
+    Homes(index, spec, client)
     local mapped, dropped = Coverage(index, P, ns, config, client)
     KeyRoundTrip(P, config)
     Legacy(index, P, ns, config, client)

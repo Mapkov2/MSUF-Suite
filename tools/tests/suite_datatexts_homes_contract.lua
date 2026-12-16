@@ -1,0 +1,417 @@
+-- Real menu and undo provider, both clients and host layouts.
+local root = assert(arg[1]):gsub("\\", "/")
+arg[4] = "fixture"
+local F = dofile(root .. "/tools/tests/suite_menu_geometry_contract.lua")
+local P, M, mw = F.P, F.M, F.mw
+local ID = "dataTexts"
+local mod = P.EditorRegistry.Module(ID)
+local function UI() return assert(mod.nav.ui) end
+local function Click(button) F.MenuWorld.FireScript(button, "OnClick", "LeftButton") end
+local function SetScope(scope)
+    mod.adapter.SetScope(scope)
+end
+local function Looks()
+    local ui = UI()
+    ui.body:SetSize(1440, 800)
+    ui:Layout()
+    local page = assert(ui.dataTextLooks)
+    assert(page.active and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(), "look tab hidden")
+    if not page.built then F.MenuWorld.FireScript(page.frame, "OnShow") end
+    page.holder.clip:SetWidth(700)
+    page:Layout()
+    -- Drain just the picture batches. Global timers after Undo also run unrelated host modules.
+    local queue, after = {}, F.env.C_Timer.After
+    F.env.C_Timer.After = function(delay, draw)
+        assert(delay == 0)
+        queue[#queue + 1] = draw
+    end
+    page:Refresh(true)
+    for i, draw in ipairs(queue) do
+        assert(i <= 3, "picture loop")
+        draw()
+    end
+    F.env.C_Timer.After = after
+    return page
+end
+local function Get(key) return P.Get(ID, key) end
+local config = P.S.Config(ID)
+config.barIds = "1,2"
+assert(P.S.SetMany(ID, { bar1StyleOverride = false, bar2StyleOverride = true, bar2Enabled = true, bar2MinimapDock = true,
+    bar1Slot1 = 5, bar1Slot2 = 6, look = 1, customColors = true, bar2Look = 5, bar2CustomColors = true }))
+P.DataTextsRegistry.Sync()
+local support = dofile(root .. "/tools/tests/suite_homes_support.lua")
+local errors = support.Check(P, ID)
+assert(#errors == 0, table.concat(errors, "\n"))
+local rules = P.DataTextsHomesData.rules.bar
+local original = rules.Style
+for _, bad in ipairs({ "", original .. " unknownKey" }) do
+    rules.Style = bad
+    support.Reset(P, ID)
+    assert(#support.Check(P, ID) > 0, "accepted a missing or unknown rule")
+end
+rules.Style = original
+support.Reset(P, ID)
+assert(#support.Check(P, ID) == 0)
+assert(P.S.Set(ID, "bar1StyleOverride", true))
+P.DataTextsRegistry.Sync()
+local current = support.Check(P, ID)
+assert(#current == 0, "stale homes after enabling own style: " .. table.concat(current, "\n"))
+assert(P.S.Set(ID, "bar1StyleOverride", false))
+P.DataTextsRegistry.Sync()
+assert(M.SyncExternalHistoryState())
+assert(M.SelectPage("suite_dataTexts"))
+mw:RunTimers(1000)
+local function Layouts(looks)
+    local ui = UI()
+    if not (M.EditorShell and M.EditorShell.LayoutButton) then return end
+    local expected = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    local open, choices, choose = M.Widgets.OpenDropdown
+    for _, width in ipairs({ 1500, 612, 1220 }) do
+        ui.body:SetSize(width, 700)
+        ui:Layout()
+        for i, order in ipairs(expected) do
+            M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
+            Click(ui.layoutButton)
+            M.Widgets.OpenDropdown = open
+            assert(choices[i].value == order)
+            choose(order)
+            local columns = ui.columns
+            assert(columns.order == order and M.GetPersistentMenuStateTable("editorView").order == order)
+            assert(ui.dataTextLooks.active == looks and ui.inspector:IsShown() ~= looks)
+            if not columns.stacked and columns.preview > 0 then
+                local x = select(4, ui.previewColumn:GetPoint(1))
+                if looks then
+                    assert((x == 0) == (i >= 5), "wrong preview side " .. order)
+                else
+                    assert(x == columns.previewX and select(4, ui.elementPanel:GetPoint(1)) == columns.listX)
+                end
+            end
+        end
+    end
+end
+local page = Looks()
+Layouts(true)
+Click(UI().topActions.addBar)
+assert(mod.overlay.IsOpen() and not page.active)
+Click(mod.overlay.frame.back)
+assert(not mod.overlay.IsOpen() and page.active, "Back from gallery lost the look tab")
+assert(#UI().preview.slots < P.Suite.DataTextSlotLimit, "empty preview places allocated on open")
+assert(#page.cards == 6 and #page.rows[1].items == #P.Suite.DataTextPresets)
+local width, source = Get("bar1Width"), Get("bar1Slot1")
+local function Original()
+    assert(Get("look") == 1 and Get("customColors") and Get("bar2Look") == 5 and Get("bar2CustomColors"), "palette not restored")
+end
+for i, key in ipairs({ 2, 1, 5, 6, 3 }) do
+    local button = page.cards[i + 1]
+    local steps = #M.historyUndo
+    assert(button.card.key == key and button.picture.bar.strip, "missing card picture")
+    Click(button)
+    assert(P.LookPage.Selected(page) == key and Get("look") == key and not Get("customColors"), "wrong shared palette")
+    assert(Get("bar2StyleOverride") and Get("bar2Look") == key and not Get("bar2CustomColors"), "own palette did not follow")
+    assert(Get("bar1Width") == width and Get("bar1Slot1") == source and not Get("bar1StyleOverride"), "a look changed content")
+    assert(#M.historyUndo == steps + 1 and M.Undo(), "expected one undo per look")
+    Original()
+end
+Click(page.cards[2])
+Click(page.cards[1])
+Original()
+assert(P.LookPage.Selected(page) == "current")
+Click(page.wide)
+assert(not page.active and UI().elementPanel:IsShown() and UI().inspector:IsShown(), "wide button did not open settings")
+SetScope("bar1")
+SetScope("allBars")
+page = Looks()
+SetScope("bar1")
+assert(UI().inspectedKey == "place1", "tab should start on the first filled place")
+SetScope("allBars")
+page = Looks()
+local strip = assert(UI().preview.strips[1])
+assert(UI().preview.overviewMap and UI().preview.overviewMap:IsShown(), "missing minimap on docked bar")
+local animate = assert(UI().preview.animate)
+Click(animate)
+assert(UI().preview.pauseSamples and not UI().dataTextMotion.armed)
+Click(animate)
+assert(not UI().preview.pauseSamples)
+Click(strip)
+assert(not animate:IsShown() and not UI().preview.overviewMap:IsShown())
+assert(P.DataTextsRegistry.Bar() == 2, "other bar in preview did not open")
+Layouts(false)
+local view = UI().preview
+assert(P.S.Set(ID, "bar2Visibility", P.Suite.DataTextVisibility.MOUSEOVER))
+for i, button in ipairs(view.samples) do
+    Click(button)
+    assert(view.sampleMode == i and view.sample:GetAlpha() == (i == 3 and 1 or .2))
+end
+SetScope("allBars")
+local count = #P.Suite.DataTextPresets
+for i = 1, count do
+    page = Looks()
+    local button = page.rows[1].items[i]
+    local steps = #M.historyUndo
+    assert(button.picture.screen, "missing preset picture")
+    Click(button)
+    assert(Get("barIds") == "1,2,3" and P.DataTextsRegistry.Bar() == 3, "preset did not open a new bar " .. button.item.key)
+    local sources = P.Suite.DataTextPresetSources(button.item.key)
+    for slot, key in ipairs(sources) do assert(P.DataTextsRegistry.PlaceSource(3, slot) == key, key) end
+    assert(#M.historyUndo == steps + 1 and M.Undo(), "preset was not one undo step")
+    assert(Get("barIds") == "1,2" and Get("bar1Slot1") == source, "preset undo lost previous bars")
+    assert(UI().dataTextLooks.active, "undo restored details of a removed bar")
+    SetScope("allBars")
+end
+SetScope("bar1")
+local function Places(slot)
+    assert(mod.nav.SelectPart("place" .. slot, { tab = "all", group = "data" }))
+    local panel = mod.allSettings.Current(UI())
+    local row = assert(panel.rowByKey["bar1Slot" .. slot], "no place editor")
+    assert(row.frame:IsVisible(), "selected place hidden")
+    return assert(row.places)
+end
+local list = Places(1)
+assert(list.slots[1]:IsVisible() and list.add:IsEnabled() and list.tiles[1].selected)
+for i = 1, 11 do
+    SetScope("bar1")
+    list = Places(1)
+    local button = list.tiles[i]
+    local previous, steps = Get("bar1Slot1"), #M.historyUndo
+    Click(button)
+    M.Refresh(UI().ctx)
+    assert(Get("bar1Slot1") == button.entry.index and button.selected, "source tile failed " .. button.entry.key)
+    if previous ~= button.entry.index then
+        assert(#M.historyUndo == steps + 1 and M.Undo() and Get("bar1Slot1") == previous, "source undo " .. button.entry.key)
+    end
+end
+SetScope("bar1")
+list = Places(1)
+local clock = assert(list.clock[1])
+local beforeClock = Get("clock24Hour")
+assert(clock:IsVisible())
+clock:Click()
+assert(Get("clock24Hour") ~= beforeClock and M.Undo() and Get("clock24Hour") == beforeClock)
+SetScope("bar1")
+list = Places(1)
+Click(list.tiles[6])
+M.Refresh(UI().ctx)
+assert(list.sourceLink:IsVisible() and not list.clock[1]:IsVisible(), "wrong source controls for bags")
+Click(list.sourceLink)
+assert(P.DataTextsRegistry.Bar() == nil and not UI().dataTextLooks.active, "bag medallion did not open the shared setting")
+assert(M.Undo())
+SetScope("bar1")
+list = Places(1)
+local first, second = list.slots[1], list.slots[2]
+assert(second:IsShown())
+local old1, old2 = Get("bar1Slot1"), Get("bar1Slot2")
+list.host.IsMouseOver = function() return true end
+second.IsMouseOver = function() return true end
+F.MenuWorld.FireScript(first, "OnDragStart")
+F.MenuWorld.FireScript(second, "OnEnter")
+assert(list.drag and list.drag.target == second and list.dropMarker:IsShown())
+F.MenuWorld.FireScript(first, "OnDragStop")
+assert(Get("bar1Slot1") == old2 and Get("bar1Slot2") == old1 and not list.drag)
+assert(M.Undo() and Get("bar1Slot1") == old1)
+local picker, create = nil, P.MenuPopupPanel
+P.MenuPopupPanel = function(...)
+    picker = create(...)
+    return picker
+end
+SetScope("bar1")
+list = Places(1)
+Click(list.tiles[12])
+assert(picker and picker:IsShown() and picker.slot == 1, "full picker missing")
+SetScope("bar2")
+assert(not picker:IsShown(), "picker left open on other bar")
+P.MenuPopupPanel = create
+local beforeName, beforeOn = Get("bar2Name"), Get("bar2Enabled")
+local confirm, oldConfirm = nil, P.Confirm
+P.Confirm = function(_, _, accept) confirm = accept end
+local other = Get("bar1Width")
+assert(P.Set(ID, "bar2Width", 725))
+local function Press(id)
+    local button = UI().topActions[id]
+    UI().head:SetWidth(1440)
+    F.MenuWorld.FireScript(UI().head, "OnSizeChanged", 1440, 60)
+    assert(button:IsVisible(), id .. " is hidden on a wide bar tab")
+    Click(button)
+end
+Press("resetBar")
+assert(confirm and Get("bar2Width") == 725, "bar reset did not ask first")
+confirm()
+assert(Get("bar2Width") == P.catalog[ID].rules.bar2Width.default and Get("bar1Width") == other)
+assert(Get("bar2Name") == beforeName and Get("bar2Enabled") == beforeOn, "reset changed the bar identity")
+assert(M.Undo() and Get("bar2Width") == 725, "reset did not undo")
+P.Confirm = oldConfirm
+SetScope("bar2")
+Press("copyBar")
+assert(Get("barIds") == "1,2,3" and Get("bar3Width") == 725 and Get("bar1Width") == other)
+assert(M.Undo() and Get("barIds") == "1,2", "copy did not undo")
+-- Search hits go to the right scope and actual visible row. Conditional rows open
+-- the switch that exposes them. A bar and its own-style copy never share a setting.
+local function CheckRoutes()
+    local homes, count = P.EditorHomes.Of(mod), 0
+    for _, scope in ipairs(mod.registry.Scopes()) do
+        SetScope(scope)
+        assert(mod.nav.SelectPart("bar"))
+        local ui = UI()
+        ui.body:SetSize(1440, 800)
+        ui:Layout()
+        -- The menu fixture does not propagate anchors into the inspector clip.
+        ui.inspector.allHolder:SetSize(430, 636)
+        ui.inspector.allHolder.clip:SetSize(430, 636)
+        local panel = ui.elementPanel
+        assert(not panel.globalRow and not panel.filterOn and not ui.inspector.basicsTab:IsShown())
+        local first = assert(panel.order[1], "empty home list")
+        assert(first.def.home.key == "places", scope .. " first home")
+        panel.model.Inspect(ui, first.def, true)
+        assert(mod.allSettings.Current(ui).part.home.key == "places")
+        if scope ~= "allBars" then
+            ui.preview.options.onSelect(2)
+            assert(ui.inspectedKey == "place2" and panel.model.Current(ui).home.key == "places")
+            assert(ui.preview.selectedSlot == 2, "preview selection did not follow place")
+            local whole = panel.rowByKey.bar
+            assert(whole and panel.model.Inspect(ui, whole.def, true))
+            assert(ui.inspectedKey == nil and not ui.preview.selectedSlot, "whole bar kept a place selected")
+        end
+        local seen = {}
+        for _, home in ipairs(homes.List()) do
+            for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont())) do
+                for _, key in ipairs(group.keys) do
+                    assert(not seen[key], "duplicate " .. scope .. " " .. key)
+                    seen[key] = true
+                    assert(mod.nav.Reveal(key, { kind = scope, quiet = true }), "unreachable " .. scope .. " " .. key)
+                    local shown = mod.allSettings.Current(ui)
+                    local record = mod.registry.Setting(key)
+                    local gate = record.showWhen and P.MergedRows.HiddenBy(ID, record, key, scope)
+                    local row = shown.rowByKey[gate or key]
+                    assert(not ui.dataTextLooks.active and mod.scope == scope and shown.part.home == (gate and homes.HomeOf(mod.registry.PartOf(gate)) or home),
+                        "wrong tab or home " .. key)
+                    -- A color behind its section's ::: lands on the heading, the dots in view.
+                    local dotted = false
+                    for _, other in ipairs(not gate and group.dotColors and group.dotColors.keys or {}) do dotted = dotted or other == key end
+                    local dots = dotted and shown.groups[group.id] and shown.groups[group.id].header.colorDots
+                    assert(dots and dots:IsVisible() or row and row.frame:IsVisible() and mod.allSettings.Offset(ui, row), "row hidden " .. key)
+                    count = count + 1
+                end
+            end
+        end
+    end
+    print("Visible settings", count)
+    assert(P.S.SetMany(ID, { fontShadow = true, fontRendering = 1 }))
+    assert(mod.nav.Reveal("fontShadowOpacity", { quiet = true }))
+    local ui = UI()
+    local row = mod.allSettings.Current(ui).rowByKey.fontShadowOpacity
+    local holder = ui.inspector.allHolder
+    local top = row and mod.allSettings.Offset(ui, row)
+    local height, offset = holder.clip:GetHeight(), holder.offset or 0
+    assert(top and row.frame:IsVisible() and top >= offset - .5 and top + math.min(row.height, height) <= offset + height + .5,
+        "enabled shadow opacity outside the inspector")
+end
+CheckRoutes()
+
+-- Cancel and Undo restore both the place color and mode. Reopening the dots gets a fresh target.
+do
+    local MODE = P.Suite.DataTextPlaceColorMode
+    SetScope("bar1")
+    assert(P.S.SetMany(ID, { bar1Slot1TextColorMode = MODE.BAR_DEFAULT, bar1Slot1ValueColor = "112233" }))
+    local key = "bar1Slot1ValueColor"
+    local function Target()
+        assert(mod.nav.Reveal(key, { quiet = true }))
+        local row, group = mod.allSettings.Reveal(UI(), key, { quiet = true })
+        local dots = assert(not row and group and group.header.colorDots, "no place color dots")
+        local open, picked = P.W.OpenContextColors
+        P.W.OpenContextColors = function(_, _, targets) picked = targets end
+        dots:GetScript("OnClick")(dots, "LeftButton")
+        P.W.OpenContextColors = open
+        for _, target in ipairs(assert(picked, "no place color picker")) do
+            if target.settingKey == "msufsuite.dataTexts." .. key then return target end
+        end
+        error("no value color in the picker")
+    end
+    local target = Target()
+    local saved = assert(target.captureState(), "no color mode for Cancel")
+    assert(target.set(0.2, 0.8, 0.4) ~= false and Get("bar1Slot1TextColorMode") == MODE.CUSTOM)
+    target.restoreState(saved)
+    assert(Get("bar1Slot1TextColorMode") == MODE.BAR_DEFAULT and Get(key) == "112233", "Cancel left the place on Custom")
+    -- The intercepted picker restored the values directly, outside the host's Cancel transaction.
+    assert(M.SyncExternalHistoryState())
+    local steps = #M.historyUndo
+    assert(target.set(0.2, 0.8, 0.4) ~= false and #M.historyUndo == steps + 1 and M.Undo())
+    assert(Get("bar1Slot1TextColorMode") == MODE.BAR_DEFAULT and Get(key) == "112233", "Undo left the place on Custom")
+    target = Target()
+    assert(target.captureState(), "the picker opens again")
+    assert(target.set(0.4, 0.2, 0.8) ~= false and Get(key) == "6633cc", "a place color pick after Undo did not save")
+    assert(M.Undo())
+end
+
+-- A bar without data opens on its Places, not on an empty place (whose off cover locks the tiles and the +),
+-- from the look tab and from a bar whose selected place the next bar lacks.
+do
+    SetScope("bar1")
+    assert(mod.nav.SelectPart("place2"))
+    local config = P.S.Config(ID)
+    config.barIds = "1,2,3"
+    local values = { bar3Enabled = true }
+    for slot = 1, P.Suite.DataTextSlotLimit do values["bar3Slot" .. slot] = 1 end
+    assert(P.S.SetMany(ID, values))
+    P.DataTextsRegistry.Sync()
+    for _, fromLooks in ipairs({ false, true }) do
+        if fromLooks then
+            SetScope("allBars")
+            Looks()
+        end
+        SetScope("bar3")
+        local ui = UI()
+        ui:Layout()
+        assert(ui.inspectedKey == "places" and not ui.inspector.offCover:IsShown(),
+            "an empty bar opened on " .. tostring(ui.inspectedKey) .. (fromLooks and " from the looks" or " from bar 1"))
+        SetScope("bar1")
+    end
+    config.barIds = "1,2"
+    P.DataTextsRegistry.Sync()
+    SetScope("bar1")
+end
+
+-- Shared settings shown again after a look pick show the saved values (the rows were cached while the looks showed).
+do
+    SetScope("allBars")
+    page = Looks()
+    Click(page.wide)
+    local panel = mod.allSettings.Current(UI())
+    assert(panel and panel.part.home.key == "bar" and panel.rowByKey.look, "For all data bars did not open the shared rows")
+    P.DataTextsLooks.Show(UI(), true)
+    assert(P.LookPage.Apply(page, Get("look") == 5 and 1 or 5))
+    local refresh, seen = mod.rows.Refresh, false
+    mod.rows.Refresh = function(row, ...)
+        seen = seen or row == panel.rowByKey.look
+        return refresh(row, ...)
+    end
+    Click(page.wide)
+    mod.rows.Refresh = refresh
+    assert(seen, "shared settings kept the look from before the pick")
+    assert(M.Undo())
+end
+
+-- The sample buttons wrap in a narrow preview instead of running past it.
+do
+    SetScope("bar1")
+    local view = UI().preview
+    local width = view.width
+    view.width = 156
+    P.DataTextsLooks.Samples(UI())
+    for i = 2, #view.samples do
+        local point, anchor, relative = view.samples[i]:GetPoint(1)
+        assert(anchor == view.samples[i - 1] and point == "BOTTOMLEFT" and relative == "TOPLEFT", "sample buttons run past a narrow preview")
+    end
+    view.width = width
+    P.DataTextsLooks.Samples(UI())
+    assert(select(3, view.samples[2]:GetPoint(1)) == "RIGHT", "sample buttons stay stacked in a wide preview")
+end
+assert(P.Set(ID, "bar1StyleOverride", true))
+SetScope("bar1")
+SetScope("allBars")
+page = Looks()
+local main = UI().preview
+main:Refresh()
+assert(main.sample:IsShown() and P.DataTextsRegistry.OwnStyle(main.bar), "own-style bars lost the editable overview sample")
+local selected = main.bar
+main.options.onSelect(1)
+assert(P.DataTextsRegistry.Bar() == selected and UI().inspectedKey == "place1")
+print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])

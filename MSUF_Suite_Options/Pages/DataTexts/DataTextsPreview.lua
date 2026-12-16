@@ -134,6 +134,10 @@ local function DragCurrent(ui, drag)
     for _, button in ipairs(ui.slots) do
         if ui.config[button.dataKey] ~= button.dataChoice then return false end
     end
+    -- Places past the last button were empty when the drag began (EnsureSlots); the place list has them all.
+    for slot = #ui.slots + 1, Suite.DataTextSlotLimit do
+        if Suite.DataTextSourceKeys[ui.config["bar" .. ui.bar .. "Slot" .. slot]] then return false end
+    end
     return true
 end
 
@@ -146,9 +150,26 @@ local function StopDrag(button)
     if target then ui.options.onMove(button.slot, target.slot) end
 end
 
-local function ResetClick(button, key)
-    if key == "LeftButton" then button.skipDragClick = false end
+-- Both the numbered place list and the canvas move the same complete slot.
+function Preview.BindSlotDrag(ui, button, highlight)
+    button.skipDragClick = false
+    if ui.options.onMove then
+        button.dragPreview = ui
+        button:RegisterForDrag("LeftButton")
+        button:SetScript("OnDragStart", StartDrag)
+        button:SetScript("OnDragStop", StopDrag)
+        button:SetScript("OnMouseDown", function(_, key) if key == "LeftButton" then button.skipDragClick = false end end)
+    end
+    button:SetScript("OnEnter", function()
+        if highlight then button.hovered = true highlight(ui, button) end
+        if ui.drag and ui.drag.source ~= button then MarkDrop(ui, button) end
+    end)
+    button:SetScript("OnLeave", function()
+        if highlight then button.hovered = nil highlight(ui, button) end
+        if ui.drag and ui.drag.target == button then MarkDrop(ui, nil) end
+    end)
 end
+Preview.CancelDrag = CancelDrag
 
 local function NewSlot(ui, index)
     local button = PixelLayoutRegion(CreateFrame("Button", nil, ui.sample))
@@ -166,25 +187,7 @@ local function NewSlot(ui, index)
     HM.AllowCombatClick(button)
     button:EnableMouse(ui.options.interactive ~= false)
     if ui.options.interactive == false then return button end
-    button.skipDragClick = false
-    if ui.options.onMove then
-        button.dragPreview = ui
-        button:RegisterForDrag("LeftButton")
-        button:SetScript("OnDragStart", StartDrag)
-        button:SetScript("OnDragStop", StopDrag)
-        button:SetScript("OnMouseDown", ResetClick)
-    end
-    button:SetScript("OnEnter", function()
-        button.hovered = true
-        Highlight(ui, button)
-        local drag = ui.drag
-        if drag and drag.source ~= button then MarkDrop(ui, button) end
-    end)
-    button:SetScript("OnLeave", function()
-        button.hovered = nil
-        Highlight(ui, button)
-        if ui.drag and ui.drag.target == button then MarkDrop(ui, nil) end
-    end)
+    Preview.BindSlotDrag(ui, button, Highlight)
     button:SetScript("OnClick", function()
         if button.skipDragClick then
             button.skipDragClick = false
@@ -231,12 +234,28 @@ local function PaintBackdrop(ui, style, inset)
     ui.badge:SetPoint("LEFT", ui.sample, "LEFT", Data.Snap(4, ui.pixel), 0)
 end
 
+local BindWheel
+-- Keep the dense place array used by hit testing and dragging. Grow only to the last occupied place.
+local function EnsureSlots(ui, config, prefix)
+    for last = ui.maxSlots, #ui.slots + 1, -1 do
+        if Suite.DataTextSourceKeys[config[prefix .. last]] then
+            for slot = #ui.slots + 1, last do
+                local button = NewSlot(ui, slot)
+                ui.slots[slot] = button
+                if ui.viewport then BindWheel(ui, button) end
+            end
+            return
+        end
+    end
+end
+
 local function Entries(ui, config, style)
     local entries, prefix = {}, "bar" .. ui.bar .. "Slot"
     local vertical = config["bar" .. ui.bar .. "Vertical"]
     local font = Suite.ResolveFont(style.font) or Suite.GlobalFontPath()
-    for slot = 1, ui.maxSlots do
-        local button, block = ui.slots[slot], prefix .. slot
+    EnsureSlots(ui, config, prefix)
+    for slot, button in ipairs(ui.slots) do
+        local block = prefix .. slot
         local choice = config[block]
         button.dataKey, button.dataChoice = block, choice
         local source = choice and Suite.DataTextSourceKeys[choice]
@@ -391,10 +410,15 @@ local function PlaceCamera(ui, x, y)
     x = math.max(-maxX, math.min(maxX, x))
     y = math.max(-maxY, math.min(maxY, y))
     ui.canPan = maxX > 0 or maxY > 0
-    if not ui.stageMoved and ui.panX == x and ui.panY == y then return end
-    ui.panX, ui.panY, ui.stageMoved = x, y, false
+    local offset = 0
+    if ui.overviewActive and not ui.vertical and not ui.canPan then
+        local room = math.max(0, (ui.viewHeight - ui.sampleHeight * ui.fit) / 2 - 36)
+        offset = ui.config["bar" .. ui.bar .. "Dock"] == DOCK.TOP and room or -room
+    end
+    if not ui.stageMoved and ui.panX == x and ui.panY == y and ui.stageOffset == offset then return end
+    ui.panX, ui.panY, ui.stageMoved, ui.stageOffset = x, y, false, offset
     ui.stage:ClearAllPoints()
-    ui.stage:SetPoint("CENTER", ui.viewport, "CENTER", x, y)
+    ui.stage:SetPoint("CENTER", ui.viewport, "CENTER", x, y + offset)
 end
 
 local function UpdateZoom(ui)
@@ -486,29 +510,19 @@ local function PlaceSample(ui, config, prefix)
     ui.sample:SetPoint(point, ui.host, point, x, y)
 end
 
-local function PaintAdd(ui, used)
-    ui.add:SetEnabled(used < ui.maxSlots and not P.Combat())
-    Metadata(ui, ui.add, ".preview.add", Tr("Add data"))
-end
-
--- Hidden bars show the reason from the page and keep only Add data.
+-- Hidden bars show the reason from the page.
 local function PaintNote(ui)
     local text = ui.options.note and ui.options.note()
     ui.note:SetText(text or "")
     ui.note:SetShown(text ~= nil)
 end
 
-local function HideBar(ui, config, prefix)
+local function HideBar(ui)
     for _, button in ipairs(ui.slots) do button:Hide() end
     ui.sample:Hide()
     ui.entries = nil
     PaintNote(ui)
     P.PreviewInteraction.Select(ui.selection, nil)
-    local used = 0
-    for slot = 1, ui.maxSlots do
-        if Suite.DataTextSourceKeys[config[prefix .. "Slot" .. slot]] then used = used + 1 end
-    end
-    PaintAdd(ui, used)
 end
 
 local function Paint(ui)
@@ -520,7 +534,6 @@ local function Paint(ui)
     if ui.options.scopeInfo then ui.options.scopeInfo(ui, bar) end
     if not bar then
         ui.sample:Hide()
-        ui.add:Hide()
         PaintNote(ui)
         P.PreviewInteraction.Select(ui.selection, nil)
         return
@@ -529,8 +542,7 @@ local function Paint(ui)
     ui.bar = bar
     ui.rawConfig = ReadConfig(ui)
     local config, prefix = ui.config, "bar" .. bar
-    ui.add:SetShown(not ui.options.compact and ui.options.interactive ~= false and ui.options.onAdd ~= nil)
-    if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui, config, prefix) end
+    if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui) end
     local style = Suite.DataTextEffectiveStyle(config, bar)
     local vertical = config[prefix .. "Vertical"] == true
     ui.vertical = vertical
@@ -563,11 +575,10 @@ local function Paint(ui)
     ui.sample:Show()
     PaintBackdrop(ui, style, inset)
     for i, entry in ipairs(entries) do PaintSlot(ui, entry, config, style, i, #entries, vertical, width, height) end
-    PaintAdd(ui, #entries)
     RefreshSelection(ui)
 end
 
-local function BindWheel(ui, frame)
+BindWheel = function(ui, frame)
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", ui.wheel)
 end
@@ -665,10 +676,7 @@ local function BuildToolbar(ui)
     ui.view = view
 end
 
-local function MakeCanvas(ui)
-    local parent = ui.stage or ui.host
-    local sample = CreateFrame("Frame", nil, parent)
-    sample:SetPoint("CENTER", parent, "CENTER", 0, ui.viewport and 0 or (ui.options.compact and 0 or 8))
+local function Backdrop(ui, sample)
     ui.sample = sample
     ui.fill = sample:CreateTexture(nil, "BACKGROUND")
     ui.fill:SetAllPoints(sample)
@@ -679,16 +687,21 @@ local function MakeCanvas(ui)
     ui.accent = sample:CreateTexture(nil, "ARTWORK")
     ui.badge = sample:CreateTexture(nil, "OVERLAY")
     ui.badge:SetTexture(BADGE)
-    for slot = 1, ui.maxSlots do
-        local button = NewSlot(ui, slot)
-        ui.slots[slot] = button
-        if ui.viewport then BindWheel(ui, button) end
-    end
+end
+
+Preview.Backdrop, Preview.PaintBackdrop = Backdrop, PaintBackdrop
+Preview.ValueColor, Preview.Outlines = ValueColor, OUTLINES
+
+local function MakeCanvas(ui)
+    local parent = ui.stage or ui.host
+    local sample = CreateFrame("Frame", nil, parent)
+    sample:SetPoint("CENTER", parent, "CENTER", 0, ui.viewport and 0 or (ui.options.compact and 0 or 8))
+    Backdrop(ui, sample)
 end
 
 local function LayoutWidth(ui)
     local width = ui.width
-    local selectionWidth = math.max(24, width - (ui.options.onAdd and 166 or 24))
+    local selectionWidth = math.max(24, width - 24)
     ui.selection:SetWidth(selectionWidth)
     local labelWidth = selectionWidth - ui.selection.button:GetWidth()
     ui.selection.label:SetWidth(math.max(20, labelWidth - 28))
@@ -711,7 +724,6 @@ local function Lifecycle(ui)
         if self.footer == height or not self.viewport then return end
         self.footer = height
         self.selection:SetPoint("BOTTOMLEFT", self.host, "BOTTOMLEFT", 12, 8 + height)
-        self.add:SetPoint("BOTTOMRIGHT", self.host, "BOTTOMRIGHT", -10, 8 + height)
         PlaceViewport(self)
         ReportHeight(self)
         self.revealedBar = nil
@@ -756,16 +768,10 @@ function Preview.Build(ctx, parent, barId, options)
     local host = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     local x, y = options.x or 16, options.y or -16
     host:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    if options.stretch then
-        host:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -x, y)
-        host:SetHeight(height)
-    else
-        host:SetSize(width, height)
-    end
+    host:SetSize(width, height)
     host:SetClipsChildren(true)
     local ui = { host = host, frame = host, barId = barId, options = options, ctx = ctx, slots = {}, pixel = 1,
-        width = width, height = height, bottomY = (options.y or -16) - height,
-        maxSlots = options.maxSlots or Suite.DataTextSlotLimit }
+        width = width, height = height, bottomY = (options.y or -16) - height, maxSlots = Suite.DataTextSlotLimit }
     ui.config = ConfigView(ui)
     local chrome = M.PreviewHelpers
     local zoomable = not options.compact and options.interactive ~= false
@@ -780,19 +786,11 @@ function Preview.Build(ctx, parent, barId, options)
     ui.note:SetJustifyH("CENTER")
     ui.note:Hide()
     ui.openSelected = function() ui.options.onSelect(Selection(ui)) end
-    local hint = options.onElement and "Click an element to select it. Drag a data text to reorder."
+    local hint = options.onElement and "Click a part to change it"
         or options.onMove and "Click a data text to edit it. Drag to reorder."
         or "Sample values. Click a data text to edit it."
-    ui.selection = P.PreviewInteraction.Bar(ctx, host, width - (options.onAdd and 166 or 24), hint)
+    ui.selection = P.PreviewInteraction.Bar(ctx, host, width - 24, hint)
     ui.selection:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 12, 8)
-    ui.add = T.Button(host, "Add data", 136, 26)
-    ui.add:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -10, 8)
-    HM.SkipHistoryCheckpoint(ui.add)
-    ui.add:SetScript("OnClick", function()
-        if not ui.disposed and ui.options.interactive ~= false and not P.Combat() and ui.options.onAdd then
-            ui.options.onAdd(ui.add)
-        end
-    end)
     ui.selection:SetShown(not options.compact and options.interactive ~= false)
     MakeCanvas(ui)
     BindElementClicks(ui)

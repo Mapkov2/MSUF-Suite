@@ -106,30 +106,11 @@ local function Position(env, row, spec)
 end
 
 ------------------------------------------------------------------ a place
-local function SourceName(block)
-    local source = P.Get(ID, block)
-    return Tr(P.Suite.DataTextSources[source] or "None")
-end
-
 local function MoveSlot(bar, from, to)
     local values = P.Suite.DataTextMoveSlotValues(P.S.Config(ID), bar, from, to)
     if values and P.SetMany(ID, values) then P.DataTextsShell.SelectPlace(to) end
 end
 Editors.MoveSlot = MoveSlot
-
--- The place's data: one button ("Data: Clock") that opens the picker.
-local function SourcePicker(env, row, spec)
-    local block = spec.keys[1]
-    local _, bar, slot = Registry.TemplateOf(block)
-    if not (bar and slot) then return 0 end
-    local change
-    change = P.Button(env.ctx, row.frame, "Change data", 16, 0, Width(env), function()
-        P.DataTextsSourcePicker.Open(change, bar, slot, function() P.Refresh() end)
-    end, Ready, P.Meta(PAGE, ID, block, "setting", env.sectionId))
-    row.widgets[#row.widgets + 1] = change
-    M.TrackRefresh(env.ctx, function() P.SetButtonText(change, Tr("Data") .. ": " .. SourceName(block)) end)
-    return -ButtonLine()
-end
 
 -- The broker name (or currency id) row, then the loaded broker / discovered currency picker.
 local function SourceDetails(env, row, spec)
@@ -212,7 +193,7 @@ local function HideWhen(env, row, spec)
 end
 
 Editors.EDITORS = {
-    ownStyle = OwnStyle, position = Position, sourcePicker = SourcePicker, brokerPicker = SourceDetails, currencyPicker = SourceDetails,
+    ownStyle = OwnStyle, position = Position, sourcePicker = P.DataTextsPlaces.Build, brokerPicker = SourceDetails, currencyPicker = SourceDetails,
     crestCurrencyMenu = CrestCurrencies, seasonStagesMenu = SeasonStages, suppliesPicker = Supplies, hideWhen = HideWhen,
     goldRow = Gold,
 }

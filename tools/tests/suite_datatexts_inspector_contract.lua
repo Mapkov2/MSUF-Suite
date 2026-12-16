@@ -3,8 +3,7 @@
 --  * "All bars" is the first scope tab; it lists the shared settings only, a bar tab only that bar's
 --    own (a style part only while the bar has its own style, then on the bar's own keys);
 --  * "Applies to" names the tab; the adapter's exact texts follow the own style;
---  * places are named with their data (adapter.PartLabel: the list row, the breadcrumb and the page
---    search follow a data change); a bar lists filled places and a button to add the next source;
+--  * numbered places, source heading and search follow a data change. Only occupied places and + are listed.
 --  * the bar and place actions are header chips (adapter.Actions, drawn by EditorChips) that act at
 --    once; a long "Applies to" stops where they begin;
 --  * the preset gallery overlay opens on a rebuilt page and paints its buttons' state at once;
@@ -76,24 +75,28 @@ SetScope("bar2")
 inspector = Select("background")
 assert(not inspector.chip:IsShown() and mod.scope == "bar2", "the bar tab has a duplicate scope chip")
 
--- 4. Places name their data. Add data opens the source picker from any selection on a bar tab.
+-- 4. The numbered list in Places owns Add data and the selected source.
 SetScope("bar1")
 local panel = Ui().elementPanel
-local labels = {}
-for _, row in ipairs(panel.rows) do if row.def.group == "places" then labels[row.def.key] = row.label end end
-assert(labels.place1 == P.Tr("Place %d"):format(1) .. " - " .. P.Tr("Clock"), "place 1 is not named with its data: "
-    .. tostring(labels.place1))
+local function List()
+    local current = mod.allSettings.Current(Ui())
+    local slot = P.DataTextsPlaces.Selected(Ui(), P.DataTextsRegistry.Bar())
+    local row = current.rowByKey[Scope() .. "Slot" .. slot]
+    assert(row and row.frame:IsVisible(), "selected source hidden " .. Scope() .. " " .. slot)
+    return assert(row.places)
+end
+Select("place1")
+assert(List().slots[1].name:GetText() == P.Tr("Clock") and List().slots[1].value:GetText() == "1", "place 1 lost its name")
+assert(panel.rowByKey["home:places"] and not panel.filterOn and not panel.globalRow, "expected flat homes")
 do
-    local add = assert(panel.positions.places, "the places list has no Add data button")
+    local add = List().add
     local popup, create = nil, P.MenuPopupPanel
     P.MenuPopupPanel = function(...)
         popup = create(...)
         return popup
     end
-    Select("bar")
-    F.MenuWorld.FireScript(panel.filterOn, "OnClick")
-    assert(add:IsVisible() and add:IsEnabled(), "Add data is hidden while only On parts show")
-    assert(P.HM.GetControlLabel(add):GetText():find(P.Tr("Place %d"):format(4), 1, true), "next free place is not named")
+    assert(add:IsVisible() and add:IsEnabled(), "Add data is hidden")
+    assert(add.hint:find(P.Tr("Place %d"):format(4), 1, true), "next free place is not named")
     F.MenuWorld.FireScript(add, "OnClick")
     assert(popup and popup:IsShown() and popup.bar == 1 and popup.slot == 4, "Add data did not open the next free place")
     for _, row in ipairs(popup.rows) do
@@ -109,17 +112,17 @@ do
     assert(P.S.SetMany(ID, clear))
     mw:RunTimers(1000)
     Select("places")
-    for _, filter in ipairs({ panel.filterAll, panel.filterOn }) do
-        F.MenuWorld.FireScript(filter, "OnClick")
-        assert(add:IsVisible() and add:IsEnabled(), "an empty bar cannot add its first data source")
-        F.MenuWorld.FireScript(panel.keys, "OnSpacePressed")
-        assert(popup:IsShown() and popup.bar == 2 and popup.slot == 1, "Space on Places did not add to the empty bar")
-        F.MenuWorld.FireScript(popup.search, "OnEscapePressed")
-    end
+    add = List().add
+    assert(add:IsVisible() and add:IsEnabled(), "an empty bar cannot add its first data source")
+    F.MenuWorld.FireScript(panel.keys, "OnSpacePressed")
+    assert(popup:IsShown() and popup.bar == 2 and popup.slot == 1, "Space on Places did not add to the empty bar")
+    F.MenuWorld.FireScript(popup.search, "OnEscapePressed")
     assert(P.S.SetMany(ID, saved))
     SetScope("allBars")
-    assert(not add:IsShown(), "All bars offers to write to an unspecified bar")
+    assert(not add:IsVisible(), "All bars offers to write to an unspecified bar")
     SetScope("bar1")
+    Select("place1")
+    add = List().add
     local setFocus, focused = popup.search.SetFocus, false
     popup.search.SetFocus = function() focused = true end
     F.MenuWorld.FireScript(add, "OnClick")
@@ -131,22 +134,22 @@ do
     mw:RunTimers(1000)
     assert(not popup:IsShown() and config.bar1Slot4 == SOURCE.fps and Ui().inspectedKey == "place4",
         "typing FPS and pressing Enter did not add and select FPS")
-    assert(Ui().preview.slots[4]:IsShown() and panel.rowByKey.place4.text:GetText():find("FPS", 1, true)
+    assert(Ui().preview.slots[4]:IsShown() and List().slots[4].name:GetText():find("FPS", 1, true)
         and config.bar1Slot1 == SOURCE.clock and config.bar1Slot3 == SOURCE.gold, "adding FPS displaced existing data")
     -- Refresh the selected place even when its source stays the same.
-    local modeKey, flash, flashes = "bar1Slot4TextColorMode", P.EditorChips.Flash, 0
+    local modeKey, flash, flashes = "bar1Slot4TextColorMode", P.EditorHomesList.FlashColor, 0
     local previousMode = P.Get(ID, modeKey)
-    P.EditorChips.Flash = function(owner, id, kind)
-        if owner == Ui().inspector and id == "colors" and kind == "warning" then flashes = flashes + 1 end
-        return flash(owner, id, kind)
+    P.EditorHomesList.FlashColor = function(group, key, ...)
+        if key == "bar1Slot4ValueColor" and group.header.colorDots:IsVisible() then flashes = flashes + 1 end
+        return flash(group, key, ...)
     end
     M.Refresh(Ui().ctx)
-    assert(flashes == 0, "refreshing place 4 without a color change flashed the chip")
+    assert(flashes == 0, "refreshing place 4 without a color change flashed the color dots")
     assert(P.S.Set(ID, modeKey, P.Suite.DataTextPlaceColorMode.CUSTOM))
     M.Refresh(Ui().ctx)
     M.Refresh(Ui().ctx)
-    P.EditorChips.Flash = flash
-    assert(flashes == 1, "switching place 4 to Custom color should flash the chip exactly once")
+    P.EditorHomesList.FlashColor = flash
+    assert(flashes == 1, "switching place 4 to Custom color should flash the color dots exactly once")
     assert(P.S.Set(ID, modeKey, previousMode))
     mw:RunTimers(1000)
     local fill, restore = {}, {}
@@ -156,7 +159,8 @@ do
     end
     assert(P.S.SetMany(ID, fill))
     mw:RunTimers(1000)
-    assert(add:IsShown() and not add:IsEnabled() and P.HM.GetControlLabel(add):GetText() == P.Tr("This bar is full."),
+    add = List().add
+    assert(add:IsVisible() and not add:IsEnabled() and add.hint == P.Tr("This bar is full."),
         "a full bar still offers a free place")
     assert(P.S.Set(ID, "bar1Slot4", 1))
     mw:RunTimers(1000)
@@ -166,31 +170,26 @@ do
     assert(P.Get(ID, "bar1Slot4") == 1 and P.Get(ID, "bar1Slot5") == SOURCE.clock, "cancelling the add changed the bar")
     restore.bar1Slot4 = 1
     assert(P.S.SetMany(ID, restore))
-    F.MenuWorld.FireScript(panel.filterAll, "OnClick")
     mw:RunTimers(1000)
     P.MenuPopupPanel = create
 end
--- The breadcrumb and the page search read the same name; a data change renames all three.
+-- The title is the home. The source name appears in the numbered list, heading and page search.
 local clockName = P.Tr("Place %d"):format(1) .. " - " .. P.Tr("Clock")
-assert(Select("place1").title:GetText() == clockName, "the breadcrumb does not name the place's data: "
-    .. tostring(Ui().inspector.title:GetText()))
+assert(Select("place1").title:GetText() == P.Tr("Places") and List().heading:GetText() == P.Tr("Clock"))
 local hit = mod.search.Query("clock", "bar1").parts[1]
 assert(hit and hit.partKey == "place1" and hit.label == clockName, "the page search does not find the place by its data")
 assert(P.S.SetMany(ID, { bar1Slot1 = SOURCE.gold }))
 mw:RunTimers(1000)
 local goldName = P.Tr("Place %d"):format(1) .. " - " .. P.Tr("Gold")
-local row1 = Ui().elementPanel.rowByKey.place1
-assert(row1.label == goldName and row1.text:GetText() == goldName, "the list row kept the old data name")
-assert(Ui().inspector.title:GetText() == goldName, "the breadcrumb kept the old data name")
+assert(List().slots[1].name:GetText() == P.Tr("Gold") and List().heading:GetText() == P.Tr("Gold"), "old place label")
+assert(mod.registry.Label(mod.registry.Part("place1"), "bar1") == goldName, "old search label")
 assert(P.S.SetMany(ID, { bar1Slot1 = SOURCE.clock }))
 mw:RunTimers(1000)
-local model = panel.model
-local function Shown(key) return model.Applies(Ui(), { key = key, part = mod.registry.Part(key) }) end
+local function Shown(slot) return List().slots[slot]:IsVisible() end
 assert(Listed("place5", "bar1"), "an empty place left the registry (the searches would lose it)")
-assert(Shown("place3") and not Shown("place4") and not Shown("place5"), "bar 1 lists empty placeholders")
-local _, on = model.Presence(Ui(), { part = mod.registry.Part("place4") })
-assert(not on and model.On(Ui(), { part = mod.registry.Part("place4"), key = "place4" }) == false,
-    "the free place counts as on (the On filter would list it)")
+assert(Shown(3) and not Shown(4) and not Shown(5), "bar 1 lists empty placeholders")
+local _, on = mod.rows.Presence(mod.registry.Part("place4"), "bar1")
+assert(on == false, "the free place counts as on")
 
 -- 5. Chips: the bar's actions and a place's actions act at once (EditorChips draws adapter.Actions).
 local function Chips(partKey)
@@ -214,12 +213,12 @@ F.MenuWorld.FireScript(chips.later, "OnClick")
 mw:RunTimers(1000)
 assert(config.bar1Slot1 == SOURCE.fps and config.bar1Slot2 == SOURCE.clock, "Move later did not swap the places")
 assert(Ui().inspectedKey == "place2", "the moved place did not stay selected")
--- The place's switch removes its data (the places after it move up): no chip repeats it.
+-- The selected source's Remove data button invokes the same presence write.
 Select("place3")
-assert(mod.rows.SetPresence(mod.registry.Part("place3"), "bar1", false) ~= false, "the place switch did not turn off")
+assert(List().remove:IsVisible())
+F.MenuWorld.FireScript(List().remove, "OnClick")
 mw:RunTimers(1000)
-panel, model = Ui().elementPanel, Ui().elementPanel.model
-assert(P.Get(ID, "bar1Slot3") == 1 and not Shown("place3") and Ui().inspectedKey == "places" and panel.positions.places:IsEnabled(),
+assert(P.Get(ID, "bar1Slot3") == 1 and not Shown(3) and Ui().inspectedKey == "places" and List().add:IsEnabled(),
     "Remove data did not free the place for another source")
 assert(Chips("places").add, "Places has no Add data chip")
 assert(not Chips("place1").move, "a place shows the bar's chips")
@@ -240,6 +239,9 @@ SetScope("bar2")
 Ui().preview.options.onElement("accent")
 mw:RunTimers(200)
 assert(Scope() == "bar2" and Ui().inspectedKey == "accent", "an own-style bar's accent left its tab")
+Ui().preview.options.onElement("bagBadge")
+local badge = mod.allSettings.Current(Ui()).rowByKey.bar2BagBadge
+assert(badge and badge.frame:IsVisible() and Ui().inspectedKey == "bagBadge", "preview did not open the bag medallion section")
 Ui().preview.options.onElement("bar")
 mw:RunTimers(200)
 assert(Ui().inspectedKey == nil, "empty space did not select the whole bar")
@@ -312,14 +314,29 @@ do
     local durText = Ui().preview.slots[1].label:GetText()
     assert(durText and durText:find("|cff4cd964100%|r", 1, true),
         "Durability place did not apply dynamic difficulty/status color: " .. tostring(durText))
-    -- Opening ::: on a place lists LabelColor & ValueColor first and auto-switches to Custom color.
-    local part1 = mod.registry.Part("place1")
-    local rules, _, extra = mod.adapter.Colors(part1, "bar1")
-    local targets = extra and extra() or {}
-    assert(#targets == 2 and targets[1].settingKey:find("LabelColor", 1, true)
-        and targets[2].settingKey:find("ValueColor", 1, true) and rules,
-        "place Colors shortcut did not expose label and value color targets")
-    local saved = targets[2].captureState()
+    -- Both jumps reach the same picker, with only the selected place's targets.
+    local targets, dots = {}, nil
+    for i, suffix in ipairs({ "LabelColor", "ValueColor" }) do
+        local key = "bar1Slot1" .. suffix
+        assert(mod.nav.Reveal(key, { quiet = true }), key)
+        local panel = mod.allSettings.Current(Ui())
+        assert(not panel.rowByKey[key] and panel.rowByKey.bar1Slot1TextColorMode.frame:IsVisible(), key)
+        local _, group = mod.allSettings.Reveal(Ui(), key, { quiet = true })
+        assert(group.header.colorDots:IsVisible() and (not dots or dots == group.header.colorDots), key)
+        dots = group.header.colorDots
+    end
+    local open = P.W.OpenContextColors
+    P.W.OpenContextColors = function(_, _, list)
+        for _, target in ipairs(list) do
+            assert(target.settingKey:find("^msufsuite%.dataTexts%.bar1Slot1%u"), "another place in the picker")
+            if target.settingKey == "msufsuite.dataTexts.bar1Slot1LabelColor" then targets[1] = target end
+            if target.settingKey == "msufsuite.dataTexts.bar1Slot1ValueColor" then targets[2] = target end
+        end
+    end
+    F.MenuWorld.FireScript(dots, "OnClick", "LeftButton")
+    P.W.OpenContextColors = open
+    assert(targets[1] and targets[2], "place colors must share a picker")
+    local saved = assert(targets[2].captureState(), "the picker keeps no state")
     assert(targets[2].set(0.2, 0.8, 0.4) ~= false, "place ValueColor setter failed")
     mw:RunTimers(1000)
     assert(P.Get(ID, "bar1Slot1TextColorMode") == MODE.CUSTOM and P.Get(ID, "bar1Slot1ValueColor") == "33cc66",
@@ -333,7 +350,7 @@ do
     if F.env then F.env.C_ChallengeMode = prevEnvCM end
 end
 
--- 10. Mouse drag-and-drop reordering of Places directly in the left Parts list.
+-- 10. Mouse drag-and-drop reordering of Places in the numbered Places list.
 do
     assert(P.S.SetMany(ID, { bar1Slot1 = SOURCE.clock, bar1Slot2 = SOURCE.fps, bar1Slot3 = SOURCE.gold,
         bar1Slot1TextColorMode = P.Suite.DataTextPlaceColorMode.CUSTOM, bar1Slot1ValueColor = "112233",
@@ -341,46 +358,30 @@ do
         bar1Slot3TextColorMode = P.Suite.DataTextPlaceColorMode.BAR_DEFAULT }))
     mw:RunTimers(1000)
     SetScope("bar1")
-    local list = Ui().elementPanel
-    local r1, r2, r3 = list.rowByKey.place1, list.rowByKey.place2, list.rowByKey.place3
-    assert(r1.dragHandle and r1.dragHandle:IsShown(), "draggable Place row lacks drag grip")
-    -- Position clip & rows deterministically for cursor midpoint hit-testing.
-    local cy, down = 0, true
-    local prevCursor, prevMouse = GetCursorPosition, IsMouseButtonDown
-    local prevEnvCursor, prevEnvMouse = F.env and F.env.GetCursorPosition, F.env and F.env.IsMouseButtonDown
-    local function MockCursor() return 100, cy end
-    local function MockMouse() return down end
-    GetCursorPosition, IsMouseButtonDown = MockCursor, MockMouse
-    if F.env then F.env.GetCursorPosition, F.env.IsMouseButtonDown = MockCursor, MockMouse end
-    list.clip.GetEffectiveScale = function() return 1 end
-    list.clip.GetTop = function() return 400 end
-    list.clip.GetBottom = function() return 100 end
-    r1.GetTop, r1.GetBottom = function() return 360 end, function() return 336 end
-    r2.GetTop, r2.GetBottom = function() return 336 end, function() return 312 end
-    r3.GetTop, r3.GetBottom = function() return 312 end, function() return 288 end
-    -- Drag Place 3 (Gold) above Place 1 (Clock) -> [Gold, Clock, FPS], carrying Place 1's custom color to Place 2.
-    cy = 355
+    Select("place1")
+    local list = List()
+    local r1, r3 = list.slots[1], list.slots[3]
+    assert(r1:IsVisible() and r1:GetScript("OnDragStart"), "place has no drag handler")
+    list.host.IsMouseOver = function() return true end
+    r1.IsMouseOver = function() return true end
     F.MenuWorld.FireScript(r3, "OnDragStart")
-    assert(list.drag and list.drag.from == 3 and list.drag.to == 1 and list.dragUI.marker:IsShown(),
+    F.MenuWorld.FireScript(r1, "OnEnter")
+    assert(list.drag and list.drag.source == r3 and list.drag.target == r1 and list.dropMarker:IsShown(),
         "dragging Place 3 above Place 1 did not target slot 1")
     F.MenuWorld.FireScript(r3, "OnDragStop")
     mw:RunTimers(1000)
-    assert(not list.drag and not list.dragUI.marker:IsShown() and not list.dragUI.ghost:IsShown(),
-        "drop left drag visuals or state active")
+    assert(not list.drag and not list.dropMarker:IsShown() and r3:GetAlpha() == 1, "drop left drag visuals or state active")
     assert(config.bar1Slot1 == SOURCE.gold and config.bar1Slot2 == SOURCE.clock and config.bar1Slot3 == SOURCE.fps,
         "drag-and-drop did not reorder Places in DB")
     assert(config.bar1Slot2ValueColor == "112233" and config.bar1Slot2TextColorMode == P.Suite.DataTextPlaceColorMode.CUSTOM,
         "reordering Places did not carry per-place text color settings")
     assert(Ui().inspectedKey == "place1", "moved Place did not stay selected at destination slot")
     -- Dropping a row back onto its own slot is a clean no-op.
-    cy = 348
     F.MenuWorld.FireScript(r1, "OnDragStart")
-    assert(list.drag and list.drag.to == 1 and not list.dragUI.marker:IsShown(),
+    assert(list.drag and list.drag.source == r1 and not list.drag.target and not list.dropMarker:IsShown(),
         "hovering own slot should hide insertion marker")
     F.MenuWorld.FireScript(r1, "OnDragStop")
     assert(config.bar1Slot1 == SOURCE.gold, "dropping on own slot changed order")
-    GetCursorPosition, IsMouseButtonDown = prevCursor, prevMouse
-    if F.env then F.env.GetCursorPosition, F.env.IsMouseButtonDown = prevEnvCursor, prevEnvMouse end
 end
 
 -- 11. UX-friendly bar renaming: inline Bar name row, Rename chip, right-click on scope tab, live tab label sync.

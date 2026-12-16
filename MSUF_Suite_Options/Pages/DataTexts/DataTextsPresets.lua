@@ -24,6 +24,20 @@ local function Values(preset, bar, look, target)
     return values
 end
 
+function Presets.Apply(id, target, look)
+    if P.Combat() then return false end
+    local bar = target or P.Suite.DataTextNextBarID(P.S.Config(ID))
+    if not bar then return false end
+    local values = Values(id, bar, look, target)
+    if target then
+        if not P.SetMany(ID, values) then return false end
+        Page.ShowBar(bar)
+        return true
+    end
+    Page.selections[bar] = { mode = "content", slot = 1 }
+    return Page.ChangeBars(values, bar)
+end
+
 local function RefreshCards(cards, look, target)
     local bar = target or P.Suite.DataTextNextBarID(P.S.Config(ID)) or 1
     local current = P.S.Config(ID)
@@ -55,14 +69,7 @@ local function Card(ctx, body, preset, width, section, target, getLook)
     local action = target and "Apply preset to this bar" or "Add bar"
     local key = (target and "bar" .. target .. "." or "") .. "preset." .. preset.id
     card.button = Page.Button(ctx, frame, action, CARD_PAD, -176, inner, function()
-        local bar = target or P.Suite.DataTextNextBarID(P.S.Config(ID))
-        if not bar then return end
-        if target then
-            if P.SetMany(ID, Values(preset.id, bar, getLook(), target)) then P.DataTextPage.ShowBar(bar) end
-        else
-            Page.selections[bar] = { mode = "content", slot = 1 }
-            Page.ChangeBars(Values(preset.id, bar, getLook()), bar)
-        end
+        Presets.Apply(preset.id, target, getLook())
     end, key, section, nil, function() return target ~= nil or P.Suite.DataTextNextBarID(P.S.Config(ID)) ~= nil end)
     card.button:ClearAllPoints()
     card.button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", CARD_PAD, CARD_PAD)

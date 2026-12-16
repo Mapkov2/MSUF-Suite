@@ -25,7 +25,7 @@ local function Scope() return P.EditorRegistry.Scope(Mod()) end
 local function WorkspaceState()
     local config = P.S.Config(ID)
     if workspaceState.config ~= config then
-        workspaceState.config = config
+        workspaceState.config, workspaceState.shared = config, nil
         workspaceState.key, workspaceState.look, workspaceState.part = nil, nil, nil
     end
     return workspaceState
@@ -35,7 +35,9 @@ Page.WorkspaceState = WorkspaceState
 -- Before a rebuild (P.RefreshDataTextPageShape): the selected part stays selected.
 function Shell.Remember()
     local ui = Shell.ui
-    if ui and ui.body and ui.body:IsVisible() then WorkspaceState().part = ui.inspectedKey or "bar" end
+    if ui and ui.body and ui.body:IsVisible() and not (ui.dataTextLooks and ui.dataTextLooks.active) then
+        WorkspaceState().part = ui.inspectedKey or "bar"
+    end
 end
 
 ------------------------------------------------------------------ scopes
@@ -47,7 +49,7 @@ local function ValidScope(scope)
 end
 
 -- The bar the preview paints: the scope's bar; on All bars a bar that uses the shared style (the last
--- one shown first, a shown bar before a hidden one), none while every bar has its own style.
+-- one shown first, a shown bar before a hidden one). The overview can also edit an independent bar.
 local function PreviewBar()
     local bar = Registry.Bar()
     if bar then return bar end
@@ -57,6 +59,12 @@ local function PreviewBar()
             local shown = P.Get(ID, "bar" .. id .. "Enabled") == true
             if id == Page.selectedBar and shown then return id end
             if not pick or shown and not pickShown then pick, pickShown = id, shown end
+        end
+    end
+    local looks = Shell.ui and Shell.ui.dataTextLooks
+    if not pickShown and looks and looks.active then
+        for _, id in ipairs(Registry.Bars()) do
+            if P.Get(ID, "bar" .. id .. "Enabled") then return id end
         end
     end
     return pick
@@ -91,8 +99,25 @@ function Adapter.OnScope(scope)
     Registry.SetBar(bar)
     local ui = Shell.ui
     if not ui then return end
+    ui.returnToLooks = nil
+    -- From the looks, or from a place this bar does not fill: its first filled place, else Places itself (an empty
+    -- place is off, and its cover would lock the source tiles and the +).
+    local slot = bar and tonumber((ui.inspectedKey or ""):match("^place(%d+)$"))
+    if bar and (ui.dataTextLooks and ui.dataTextLooks.active or slot and not Registry.PlaceSource(bar, slot)) then
+        slot = P.DataTextsPlaces.Selected(nil, bar)
+        local filled = Registry.PlaceSource(bar, slot) ~= nil
+        ui.inspectedKey = filled and "place" .. slot or "places"
+        if ui.preview then ui.preview.selectedSlot = filled and slot or nil end
+    end
+    if ui.detailButtons then ui.detailButtons() end
+    P.DataTextsLooks.Show(ui, scope == "allBars", true)
     if ui.preview then ui.preview:Refresh() end
     P.DataTextsShellFields.Refresh(ui)
+end
+
+function Adapter.Expand(ui)
+    ui.returnToLooks = nil
+    P.DataTextsLooks.Show(ui, false)
 end
 
 ------------------------------------------------------------------ switches
@@ -123,6 +148,11 @@ function Adapter.WritePresence(part, scope, on) return PlaceSwitch(part, scope, 
 local ConditionShown = P.MergedRows.RowShown(ID)
 
 function Adapter.RowShown(spec, scope)
+    local key = spec.keys and spec.keys[1]
+    if key then
+        local _, bar, slot = Registry.TemplateOf(key)
+        if slot and P.DataTextsPlaces.Selected(Shell.ui, bar) ~= slot then return false end
+    end
     if not (spec.record and spec.record.showWhen) then return nil end
     local _, bar = Registry.TemplateOf(spec.keys[1])
     local showWhen = spec.record.showWhen:gsub("%*", tostring(bar or Registry.BarOf(scope) or ""))
@@ -171,7 +201,7 @@ local function NamesSignature()
 end
 
 -- A place's data or a bar's name changed: All settings rows and search follow live.
--- Switching a place into Custom color also highlights :::.
+-- Switching a place into Custom color reveals its section picker.
 local function WatchSources(ctx, ui)
     local last, lastNames, lastPlace, lastMode
     local CUSTOM = P.Suite.DataTextPlaceColorMode.CUSTOM
@@ -199,7 +229,9 @@ local function WatchSources(ctx, ui)
         local mode = slot and P.Get(ID, "bar" .. bar .. "Slot" .. slot .. "TextColorMode") or nil
         if placeId and placeId == lastPlace and mode == CUSTOM and lastMode ~= CUSTOM
             and ui.inspector and ui.inspector:IsVisible() then
-            P.EditorChips.Flash(ui.inspector, "colors", "warning")
+            local key = "bar" .. bar .. "Slot" .. slot .. "ValueColor"
+            local _, group = Mod().allSettings.Reveal(ui, key, { focus = false })
+            if group then P.EditorHomesList.FlashColor(group, key) end
         end
         lastPlace, lastMode = placeId, mode
     end)
@@ -278,6 +310,9 @@ function Adapter.OpenLayer(ui, anchor) return P.DataTextsShellFields.OpenLayer(u
 function Shell.SelectElement(partKey)
     local mod = Mod()
     local part = mod.nav and mod.nav.ui and partKey and mod.registry.Part(partKey)
+    if part and Shell.ui and Shell.ui.dataTextLooks and Shell.ui.dataTextLooks.active and PreviewBar() and not P.Combat() then
+        mod.adapter.SetScope("bar" .. PreviewBar())
+    end
     if not part or P.Combat() then return false end
     local scope = Scope()
     if not mod.registry.HasScope(part.applies, scope) then
@@ -286,6 +321,8 @@ function Shell.SelectElement(partKey)
         if not mod.registry.HasScope(part.applies, target) then return false end
         mod.adapter.SetScope(target)
     end
+    if part.key == "bagBadge" then return mod.nav.Reveal(Registry.StyleKey(Registry.Bar(), "bagBadge"), { quiet = true }) end
+    if part.row.index then return mod.nav.SelectPart(part.key, { group = "data" }) end
     return mod.nav.SelectPart(part.key)
 end
 
@@ -361,7 +398,11 @@ local function ScopeHeader(view)
         local target = info.target
         if not target or not ValidScope(target) then return end
         if target ~= "allBars" and (Registry.Bar() or Registry.BarOf(target) ~= PreviewBar()) then return end
-        Mod().adapter.SetScope(target)
+        if target == "allBars" and Scope() == target then
+            P.DataTextsLooks.Show(Shell.ui, true)
+        else
+            Mod().adapter.SetScope(target)
+        end
     end)
     local function Line(y, color)
         local text = T.Font(info, "GameFontHighlightSmall", "", color)
@@ -417,16 +458,24 @@ local function PaintScope(view, sample)
         names = preview .. "\n" .. Tr("Applies to: %s"):format(BarNames(shared))
         if #own > 0 then names = names .. "\n" .. Tr("Own style") .. " - " .. BarNames(own) end
     end
+    local looks = Shell.ui and Shell.ui.dataTextLooks
+    local back = not bar and looks and not looks.active and Shell.ui.selector and not Shell.ui.selector.buttons
+    if back then target = "allBars" end
     info.target, info.heading, info.names = target, heading, names
-    info.destination = bar and Tr("All bars") or Tr("Edit") .. " - " .. name
-    P.SetTranslatedText(info.title, heading)
+    info.destination = back and Tr("Looks") or bar and Tr("All bars") or Tr("Edit") .. " - " .. name
+    local title = looks and looks.active and Tr("Click a bar to change only that one") or heading
+    P.SetTranslatedText(info.title, title)
     P.SetTranslatedText(info.detail, detail)
-    P.SetButtonText(info.jump, bar and Tr("All bars") or Tr("Edit"))
+    P.SetButtonText(info.jump, back and Tr("Looks") or bar and Tr("All bars") or Tr("Edit"))
     info.jump:SetShown(target ~= nil)
     info.jump:SetEnabled(target ~= nil and not P.Combat())
 end
 
 local function Preview(ctx, ui, parent)
+    if not Registry.Bar() and not WorkspaceState().shared then
+        ui.elementPanel:Hide()
+        ui.inspector:Hide()
+    end
     if #Registry.Bars() == 0 then return nil end
     return P.DataTextsPreview.Build(ctx, parent, PreviewBar, { x = 0, y = 0, width = 420, height = 420,
         scopeInfo = PaintScope, scopeHeight = SCOPE_HEIGHT,
@@ -449,6 +498,8 @@ end
 function Page.OpenGallery(target)
     local ui, mod = Shell.ui, Mod()
     if P.Combat() or not (ui and mod.overlay) then return false end
+    if ui.dataTextLooks.active then ui.returnToLooks = true end
+    P.DataTextsLooks.Show(ui, false)
     -- "Add bar" is the module's ("All bars › Whole data bar › Add bar"); it keeps the shown tab.
     local id, scope = "addBar", "allBars"
     if target then
@@ -487,12 +538,48 @@ function Adapter.OverlayVariant(id, scope) return id == "addBar" and "add" or sc
 
 ------------------------------------------------------------------ top bar
 -- Left to right as on every page: the page's own buttons, then the module switch.
+local function ResetBar()
+    local bar, current = Registry.Bar(), P.ProfileGuard()
+    if not bar or P.Combat() then return end
+    local config = P.S.Config(ID)
+    local ids, name = config.barIds, Page.BarName(bar)
+    P.Confirm("datatext-reset-bar", Tr("Reset %s to defaults?"):format(name), function()
+        if not current() or config ~= P.S.Config(ID) or config.barIds ~= ids or Page.BarName(bar) ~= name then return end
+        local prefix = "bar" .. bar
+        P.ResetRules(ID, P.Suite.DataTextBarControls(config, bar), nil, nil, function(values)
+            values[prefix .. "Enabled"], values[prefix .. "Name"] = nil, nil
+        end)
+    end, Tr("Reset"))
+end
+
+function Page.CopyBar(bar)
+    bar = bar or Registry.Bar()
+    if not bar or P.Combat() then return end
+    local config = P.S.Config(ID)
+    local target = P.Suite.DataTextNextBarID(config)
+    if target then Page.ChangeBars(P.Suite.DataTextDuplicateBarValues(config, bar, target), target) end
+end
+
+local function DetailButtons(ui)
+    local actions = ui.topActions
+    if not actions then return end
+    local bar = Registry.Bar()
+    local wide = (ui.head:GetWidth() or 0) >= 800
+    actions.resetBar:SetShown(wide and bar ~= nil)
+    actions.copyBar:SetShown(wide and bar ~= nil)
+    if bar then P.SetButtonText(actions.resetBar, Tr("Reset %s"):format(Tr("Bar %d"):format(bar))) end
+end
+
 local function TopSpec()
     local section = PAGE .. "_bar_shown"
-    local function CountBelow(limit) return #P.Suite.DataTextBarIDs(P.S.Config(ID)) < limit end
+    local function CountBelow(limit) return #Registry.Bars() < limit end
     return { page = PAGE, module = ID,
         buttons = {
-            { id = "addBar", label = "+ " .. Tr("Add bar"), role = "success", click = function() Page.OpenGallery(nil) end,
+            { id = "resetBar", label = Tr("Reset %s"):format(Tr("Bar %d"):format(Registry.MAX_BARS)), role = "destructive", click = ResetBar,
+              meta = P.Meta(PAGE, ID, "action.resetBar", "action", section) },
+            { id = "copyBar", label = "Copy...", click = function() Page.CopyBar() end, enabled = function() return CountBelow(Registry.MAX_BARS) end,
+              meta = P.Meta(PAGE, ID, "action.copyBar", "action", section) },
+            { id = "addBar", label = "+", role = "success", click = function() Page.OpenGallery(nil) end,
               enabled = function() return CountBelow(Registry.MAX_BARS) end,
               meta = P.Meta(PAGE, ID, "action.addBar", "action", PAGE .. "_bar_look") },
             { id = "deleteBars", label = "Delete bars", role = "destructive",
@@ -524,23 +611,11 @@ function Adapter.Listed(part, scope)
     return not slot or Registry.PlaceListed(Registry.BarOf(scope), slot)
 end
 
--- Filled places can be reordered directly in the left Parts list by mouse drag.
-function Adapter.CanDragPart(part, scope)
-    local bar, slot = Registry.BarOf(scope), part and part.row and part.row.index
-    return bar ~= nil and slot ~= nil and Registry.PlaceSource(bar, slot) ~= nil
-end
-
-function Adapter.MovePart(fromPart, toPart, scope)
-    local bar = Registry.BarOf(scope)
-    local from = fromPart and fromPart.row and fromPart.row.index
-    local to = toPart and toPart.row and toPart.row.index
-    if not (bar and from and to) or from == to then return false end
-    Editors.MoveSlot(bar, from, to)
-    return true
-end
-
 local function Byte(value) return math.floor(math.max(0, math.min(1, tonumber(value) or 0)) * 255 + 0.5) end
-local function PlaceColorTarget(rule, modeKey)
+-- Editing either text color also selects Custom. Each picker session owns its mode and color for Cancel.
+function Adapter.HostColor(key)
+    local rule = Mod().rows.Rule(key)
+    local modeKey = key:match("^(bar%d+Slot%d+)") .. "TextColorMode"
     local CUSTOM = P.Suite.DataTextPlaceColorMode.CUSTOM
     local config, profile, epoch = P.S.Config(ID), P.Suite.DB, P.ColorHistoryEpoch()
     local barIds = config.barIds
@@ -554,7 +629,7 @@ local function PlaceColorTarget(rule, modeKey)
         settingKey = "msufsuite." .. ID .. "." .. rule.key,
         get = function() return P.RGB(Current() and P.Get(ID, rule.key) or config[rule.key]) end,
         set = function(r, g, b)
-            if not Current() then return false end
+            if P.Combat() or not Current() then return false end
             local hex = string.format("%02x%02x%02x", Byte(r), Byte(g), Byte(b))
             if P.Get(ID, modeKey) ~= CUSTOM then return P.SetMany(ID, { [rule.key] = hex, [modeKey] = CUSTOM }) end
             return P.Set(ID, rule.key, hex)
@@ -563,31 +638,54 @@ local function PlaceColorTarget(rule, modeKey)
             return { [rule.key] = P.Get(ID, rule.key), [modeKey] = P.Get(ID, modeKey) }
         end,
         restoreState = function(saved)
-            if Current() and P.S.ResetKeys(ID, saved) then P.Refresh() end
+            if not P.Combat() and Current() and P.S.ResetKeys(ID, saved) then P.Refresh() end
         end,
     }
 end
 
-function Adapter.Colors(part, scope)
-    local rules, relevant, extra, activate = P.EditorChips.DefaultColors(Mod(), part, scope)
-    local bar, slot = Registry.BarOf(scope), part and part.row and part.row.index
-    if not (rules and bar and slot) then return rules, relevant, extra, activate end
-    local block = "bar" .. bar .. "Slot" .. slot
-    local labelKey, valueKey, modeKey = block .. "LabelColor", block .. "ValueColor", block .. "TextColorMode"
-    local textRules, otherRules = {}, {}
-    for _, rule in ipairs(rules) do
-        if rule.key == labelKey or rule.key == valueKey then textRules[#textRules + 1] = rule
-        else otherRules[#otherRules + 1] = rule end
+-- Back, Done and Escape all close the same gallery. Restore the view that opened it.
+local function GalleryBack(overlay)
+    if overlay.dataTextBack then return end
+    overlay.dataTextBack = overlay.Close
+    function overlay.Close()
+        local ui = overlay.ui
+        overlay.dataTextBack()
+        if ui and ui.returnToLooks and ui == Shell.ui and not Registry.Bar() then
+            ui.returnToLooks = nil
+            P.DataTextsLooks.Show(ui, true)
+        end
     end
-    if #textRules == 0 then return rules, relevant, extra, activate end
-    return otherRules, relevant, function()
-        local list = extra and extra() or {}
-        for _, rule in ipairs(textRules) do list[#list + 1] = PlaceColorTarget(rule, modeKey) end
-        return list
-    end, activate
 end
 
 local function Hooks(ui)
+    GalleryBack(ui.mod.overlay)
+    -- Cached rows do not receive writes while they are hidden (another place selected, the looks shown). Refresh
+    -- them when they become visible, and reflow if the source-specific controls changed height.
+    local paint, previous, scope, shown = ui.Paint
+    function ui:Paint(...)
+        paint(self, ...)
+        local panel = self.mod.allSettings.Current(self)
+        if not (panel and panel.frame:IsVisible()) then
+            previous, shown = nil, nil
+            return
+        end
+        local places = panel.part.home and panel.part.home.key == "places"
+        if shown == panel and not self.dataTextRowsStale and (not places or previous == panel.focus and scope == panel.kind) then return end
+        shown, previous, scope, self.dataTextRowsStale = panel, panel.focus, panel.kind, nil
+        local bar = places and Registry.BarOf(scope)
+        local row = bar and panel.rowByKey[scope .. "Slot" .. P.DataTextsPlaces.Selected(self, bar)]
+        local height = row and row.height
+        self.mod.allSettings.Refresh(self)
+        if row and row.height ~= height then self.mod.allSettings.Layout(self, panel) end
+    end
+    local keys = ui.elementPanel.keys
+    if keys then
+        keys:HookScript("OnSpacePressed", function()
+            if ui == Shell.ui and ui.inspectedKey == "places" and ui.elementPanel:IsVisible() then
+                Shell.AddData(ui.inspector)
+            end
+        end)
+    end
     local refresh = ui.RefreshSelection
     function ui:RefreshSelection()
         refresh(self)
@@ -600,7 +698,8 @@ local function BuildEditor(ctx)
     local mod, state = Mod(), WorkspaceState()
     if type(state.key) == "number" then mod.scope = "bar" .. state.key end
     state.key = nil
-    if not ValidScope(mod.scope) then mod.scope = "allBars" end
+    -- Undo can remove the selected bar. Its remembered part would reopen details over All bars.
+    if not ValidScope(mod.scope) then mod.scope, state.part = "allBars", nil end
     Shell.ui = nil
     Adapter.OnScope(mod.scope)
     local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data Bars", height = 660, compactScopesAbove = 8,
@@ -609,10 +708,17 @@ local function BuildEditor(ctx)
         actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopSpec()) end })
     Shell.ui, ctx.dataTextShell = ui, ui
     Hooks(ui)
+    if ui.head then
+        local function Buttons() DetailButtons(ui) end
+        ui.detailButtons = Buttons
+        ui.head:HookScript("OnSizeChanged", Buttons)
+        Buttons()
+    end
     P.MergedRows.Watch(ctx, ID)
     WatchSources(ctx, ui)
     P.DataTextsShellFields.Attach(ui)
     P.DataTextsShellMotion.Attach(ui)
+    P.DataTextsLooks.Attach(ctx, ui)
     Restore(mod, state)
     return ui
 end

@@ -190,7 +190,7 @@ local function LegacyMap()
 end
 
 local function ScopeLabel(scope)
-    if scope == "allBars" then return "All bars" end
+    if scope == "allBars" then return "All data bars" end
     local bar = BarOf(scope) or state.bar
     if bar then return P.DataTextPage.BarName(bar) end
     return "Bar"
@@ -291,6 +291,7 @@ for index, raw in ipairs(Data) do chunks[index] = Chunk(raw) end
 
 Registry.spec = {
     page = "suite_dataTexts", prefix = PREFIX, global = "bar",
+    homes = function() return P.DataTextsHomesData end,
     scopes = Scopes, scopeLabels = ScopeLabel, wideScopes = true,
     data = chunks, raw = Data,
     keyFor = function(key, scope, bar) return Registry.KeyFor(key, scope, bar) end,
@@ -313,6 +314,7 @@ function Registry.Sync(force)
     Registry.registry = P.EditorRegistry.Register(ID, Registry.spec)
     local mod = P.EditorRegistry.Module(ID)
     mod.listDefs, mod.listGroups, mod.presenceCache = nil, nil, nil
+    mod.homesIndex = nil -- section plans refer to the old bars and style scopes
     if mod.searchState then mod.searchState.index = nil end
     if mod.scope and mod.scope ~= "allBars" and not BarOf(mod.scope) then mod.scope = nil end
     return true

@@ -50,10 +50,7 @@ local function BarActions(bar)
     return {
         BarAction("rename", function() P.DataTextPage.OpenBarRename(bar) end, Ready, prefix .. ".rename"),
         BarAction("preset", function() P.DataTextPage.OpenGallery(bar) end, Ready, prefix .. ".manage"),
-        BarAction("duplicate", function()
-            local target = P.Suite.DataTextNextBarID(Config())
-            if target then P.DataTextPage.ChangeBars(P.Suite.DataTextDuplicateBarValues(Config(), bar, target), target) end
-        end, function()
+        BarAction("duplicate", function() P.DataTextPage.CopyBar(bar) end, function()
             return P.Suite.DataTextNextBarID(Config()) ~= nil
         end, prefix .. ".duplicate"),
     }

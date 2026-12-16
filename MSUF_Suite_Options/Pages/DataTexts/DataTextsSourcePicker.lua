@@ -67,10 +67,15 @@ function Picker.Choices(query, adding)
     return entries
 end
 
+function Picker.Choose(bar, slot, entry)
+    if P.Combat() or not Available(entry.key) then return false end
+    return P.Set(ID, "bar" .. bar .. "Slot" .. slot, entry.index)
+end
+
 local function Pick(entry)
     if not popup or not popup:IsShown() or not Current(popup.session) or not Available(entry.key) then return end
     local bar, slot, changed = popup.bar, popup.slot, popup.onChanged
-    if P.Set(ID, "bar" .. bar .. "Slot" .. slot, entry.index) then
+    if Picker.Choose(bar, slot, entry) then
         popup:Hide()
         if changed then changed(entry.index) end
     end

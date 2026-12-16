@@ -101,7 +101,7 @@ function Motion.Refresh(ui)
         local source = Suite.DataTextSourceKeys[preview.config[entry.block]]
         wanted = wanted or LIVE[source] == true
     end
-    if wanted then motion:Track("samples", Mover(preview)) else motion:Untrack("samples") end
+    if wanted and not preview.pauseSamples then motion:Track("samples", Mover(preview)) else motion:Untrack("samples") end
     motion:Refresh()
 end
 
