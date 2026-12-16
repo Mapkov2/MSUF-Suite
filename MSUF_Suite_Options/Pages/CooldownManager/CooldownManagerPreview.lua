@@ -44,6 +44,7 @@ end
 function Page.Deactivate(ui)
     ui = ui or Page.ui
     local stage = ui and ui.stage
+    if ui and ui.overview then Page.ReleaseOverview(ui) end
     if stage and S.CooldownManagerReleasePreview then S.CooldownManagerReleasePreview(stage) end
     if ui then ui.live = false end
     if ui and Page.ui ~= ui then return end
@@ -98,7 +99,7 @@ local function ChipClick(self, button)
         return
     end
     Page.Select(self.slot)
-    if Page.SlotInfo(self.slot).custom then Page.OpenBarMenu(self, self.slot) end
+    if not self.tab and Page.SlotInfo(self.slot).custom then Page.OpenBarMenu(self, self.slot) end
 end
 local function ChipEnter(self)
     if self.add then
@@ -108,7 +109,7 @@ local function ChipEnter(self)
     local slot = self.slot
     local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or (" - " .. Tr("off")))
     local hint
-    if Page.SlotInfo(slot).custom then
+    if not self.tab and Page.SlotInfo(slot).custom then
         hint = Tr("Left-click: select and open actions \194\183 Drop a spell to move it here", true)
     else
         hint = Tr("Left-click: edit \194\183 Right-click: actions \194\183 Drop a spell to move it here", true)
@@ -135,7 +136,8 @@ local function NewChip(ui, slot)
     chip:HookScript("OnLeave", ChipLeave)
     if M.RegisterControlMetadata then
         local info = slot and Page.SlotInfo(slot)
-        M.RegisterControlMetadata(chip, P.Meta(PAGE, ID, "preview.bar." .. (slot or "add"), "action", SECTION),
+        local key = not slot and ui.mod and "editor.add" or "preview.bar." .. (slot or "add")
+        M.RegisterControlMetadata(chip, P.Meta(PAGE, ID, key, "action", SECTION),
             info and info.title or "Add a bar", "button")
     end
     return chip
@@ -165,6 +167,7 @@ local function PlaceChip(ui, chip, text, x, row, width, remeasure)
     end
     return x + w + 4, row
 end
+Page.NewTab, Page.PlaceTab = NewChip, PlaceChip
 local function ShowChip(chip, show)
     if chip._cdmShown ~= show then
         chip._cdmShown = show
@@ -225,7 +228,7 @@ local function HandleTip(self, entering)
     if P.Combat() then return end
     self.hover:Show()
     local slot = Page.selected
-    Page.ShowTip(self, Page.BarName(slot), Tr("Left-click: open Basics (size and attachment)"))
+    Page.ShowTip(self, Page.BarName(slot), Tr("Rows and size"))
 end
 
 local function StatusText()
@@ -373,7 +376,7 @@ local function Render(ui)
         return nil
     end
     local scale = Page.Scale(_G.UIParent) / Page.Scale(canvas)
-    if ui.stageScale ~= scale then
+    if not ui.workspace and ui.stageScale ~= scale then
         ui.stageScale = scale
         ui.stage:SetScale(scale)
     end
@@ -384,6 +387,14 @@ local function Render(ui)
     local frame = render(ui.stage, Page.selected, max(40, w - 12 - room), max(20, h - 8), Page.TargetContext())
     if frame then
         local own = frame:GetScale()
+        if ui.zoom then
+            local factor = scale * ui.zoom:Scale(own) / own
+            if factor ~= ui.stageScale then
+                ui.stageScale = factor
+                ui.stage:SetScale(factor)
+            end
+            ui.zoomBar:Refresh()
+        end
         if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own then
             handle.room, handle.scale = room, own
             PlacePreview(frame, ui.stage, -room / 2)
@@ -422,8 +433,13 @@ local function Paint(ui)
         Page.Activate()
         Page.SyncScreenEditor(ui)
     end
-    FitCanvas(ui)
+    if ui.workspace then
+        if Page.PaintColumn(ui) then return end
+    else
+        FitCanvas(ui)
+    end
     local frame = Render(ui)
+    if ui.showAs then Page.PaintShowAs(ui, frame) end
     local reflow = frame and frame.reflowing == true
     if ui.previewReflow ~= reflow then
         ui.previewReflow = reflow
@@ -455,8 +471,12 @@ local function BuildBody(section, ui)
             DragCancel(ui.drag)
             Page.Deactivate(ui)
         end })
-    Page.BuildTargetPicker(ui, body)
-    BuildStrip(ui, body)
+    if ui.workspace then
+        Page.ColumnTools(ui, body)
+    else
+        Page.BuildTargetPicker(ui, body)
+        BuildStrip(ui, body)
+    end
     BuildCanvas(ui, body)
     BuildHandle(ui)
     BuildDrag(ui)
@@ -469,12 +489,45 @@ local function BuildBody(section, ui)
     ui.status:SetHeight(42)
     ui.PaintPreview = function() Paint(ui) end
     ui.PaintHitMarks = function() PaintMarks(ui) end
-    P.MenuWorkspace.TrackZoomLayout(body, function()
+    if not ui.workspace then P.MenuWorkspace.TrackZoomLayout(body, function()
         if body:IsVisible() and not P.Combat() then FitCanvas(ui, true) end
-    end)
+    end) end
     body.ApplyCompactPreviewPresentation = ApplyCompact
-    body:SetScript("OnHide", function() ui.host:Deactivate() end)
+    body:SetScript("OnHide", function()
+        if ui.targets then ui.targets:Hide() end
+        ui.host:Deactivate()
+    end)
     return body
+end
+
+local function Tips(ui)
+    -- Tooltip lines, translated once: hovering allocates nothing.
+    ui.tips = { hint = Tr(TIP, true), unlearned = Tr("Not learned right now."), sampleTitle = Tr("Sample icon"),
+        sample = Tr("This bar has no spells yet. Click to add some."), plusTitle = Tr("Add spells"),
+        plus = Tr("Pick cooldowns, buffs, trinkets or custom IDs for this bar.") }
+end
+
+function Page.BuildColumn(ui, column)
+    ui.workspace, ui.sections = true, {}
+    ui.width, ui.compactHeight = 340, 480
+    Tips(ui)
+    local wrapper = CreateFrame("Frame", nil, column)
+    BuildToolbar(ui, wrapper)
+    local body = BuildBody(wrapper, ui)
+    body:ClearAllPoints()
+    body:SetAllPoints(wrapper)
+    Page.BindUndo(ui.previewUndo)
+    ui.PaintNote = ui.PaintPreviewNote
+    ui.PaintNote()
+    ui.canvas:ClearAllPoints()
+    ui.canvas:SetClipsChildren(true)
+    ui.canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -68)
+    ui.canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -6, 94)
+    Page.BuildShowAs(ui)
+    body:HookScript("OnSizeChanged", function()
+        if ui.live and body:IsVisible() and not P.Combat() then Paint(ui) end
+    end)
+    return { frame = wrapper, canvas = ui.canvas, stage = ui.stage }
 end
 
 function Page.BuildPreview(ctx, b, ui)
@@ -486,10 +539,7 @@ function Page.BuildPreview(ctx, b, ui)
     HM.SetFixedPreviewCompactHeight(section, ui.compactHeight + 48)
     if record then record.fixedHeight = ui.compactHeight + 48 end
     ui.width, ui.compact = max(260, (HM.GetSectionWidth(section) or b.width or 720) - 28), true
-    -- Tooltip lines, translated once: hovering allocates nothing.
-    ui.tips = { hint = Tr(TIP, true), unlearned = Tr("Not learned right now."), sampleTitle = Tr("Sample icon"),
-        sample = Tr("This bar has no spells yet. Click to add some."), plusTitle = Tr("Add spells"),
-        plus = Tr("Pick cooldowns, buffs, trinkets or custom IDs for this bar.") }
+    Tips(ui)
     BuildToolbar(ui, toolbar)
     local body = BuildBody(section, ui)
     body:ApplyCompactPreviewPresentation(true)

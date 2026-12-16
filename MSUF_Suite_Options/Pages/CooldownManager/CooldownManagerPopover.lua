@@ -767,6 +767,7 @@ function Page.TogglePopover(tile, anchor)
         return false
     end
     if P.Combat() or not tile.key then return false end
+    if tile.grid then tile.grid:Pick(tile) end
     EnsurePopover()
     -- Typed input belongs to its entry: stored first, emptied for another one.
     Page.FlushPopoverInputs(pop.key ~= tile.key)

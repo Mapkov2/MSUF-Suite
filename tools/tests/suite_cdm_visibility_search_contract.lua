@@ -16,7 +16,7 @@ for _, english in ipairs(LABELS) do
         if candidate.pageKey == "suite_cooldownManager" and candidate.label == label then row = candidate end
     end
     if Check(row, flavor .. ": no search row for \"" .. english .. "\"") then
-        Check(row.sectionId == "suite_cooldownManager_visibility",
+        Check(row.sectionId == "suite_cooldownManager_visibility_look",
             flavor .. ": \"" .. english .. "\" does not lead to the Visibility section (" .. tostring(row.sectionId) .. ")")
         local rank, results = Rank(label, function(rec) return rec.key == "suite_cooldownManager" and rec.label == label end)
         Check(rank and rank <= PALETTE, string.format("%s: \"%s\" ranks the cooldown manager's row at %s (got %s)",

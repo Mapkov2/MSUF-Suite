@@ -1,0 +1,174 @@
+local _, P = ...
+-- The bar families use one template. Only the slots which own a suffix
+-- participate. Relevance within a custom bar follows its current kind.
+local CDM = P.Suite.CDM
+local data = { homes = {}, rules = {}, byKey = {} }
+P.CooldownManagerHomesData = data
+local stores = { listsData = true, spellsData = true }
+local function Home(key, label, sub, switch, groups, shared)
+    local home = { key = key, label = label, sub = sub, parts = { key }, sections = {}, shared = shared }
+    if switch then
+        home.switch, home.toggle = key, switch
+        table.insert(groups, 1, { "+Show", switch })
+    end
+    if key == "visibility" then home.value = "*_vis" end
+    data.homes[#data.homes + 1] = home
+    data.byKey[key] = home
+    local rules = {}
+    home.suffixes = {}
+    data.rules[key] = rules
+    for _, group in ipairs(groups) do
+        local section = group[1]
+        home.sections[#home.sections + 1] = section
+        local keys = {}
+        for name in group[2]:gmatch("%S+") do
+            if not shared and not stores[name] then home.suffixes[#home.suffixes + 1] = name end
+            keys[#keys + 1] = (shared or stores[name]) and name or "*_" .. name
+        end
+        rules[section:gsub("^%+", "")] = table.concat(keys, " ")
+    end
+end
+
+Home("spells", "Spells", "Add, remove, order", nil, {
+    { "+Spells", "listsData spellsData" },
+    { "Bar contents", "shareContents" },
+})
+Home("rows", "Rows and size", "Icons per row, spacing, place", nil, {
+    { "+Rows", "perRow laterPerRow maxIcons spacing height laterSize" },
+    { "Direction", "vertical grow align centerFirst overflow" },
+    { "Attachment", "anchor anchorFrame side gap" },
+    { "Bar settings", "name kind on" },
+    { "Preview", "size x y" },
+})
+Home("visibility", "When shown", "Target, mount, mouseover", nil, {
+    { "+Show", "vis oocAlpha hoverShow tooltips" },
+    { "Hide when", "hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead" },
+    { "Fade", "hiddenAlpha fadeTime" },
+})
+Home("icons", "Icons", "Shape, border, zoom", nil, {
+    { "+Shape", "iconShape zoom showIconBorder" },
+    { "Border", "border borderColor borderClass masque" },
+    { "Layer and opacity", "strata layer alpha" },
+})
+Home("cooldown", "Cooldown", "Swipe, gray, fading", nil, {
+    { "+Cooldown", "desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge" },
+    { "Opacity", "cdAlpha readyAlpha hideReady" },
+    { "When ready", "bling readyPulse" },
+})
+Home("glow", "Glow", "When ready, spell alert", nil, {
+    { "+Glow", "procGlow readyGlow readyResources fullChargeGlow auraGlow" },
+    { "Style", "glowStyle glowTint glowColor glowLines glowThickness glowSpeed" },
+})
+Home("range", "Range and mana", "Red when out of range", nil, {
+    { "+Range and mana", "range rangeColor usable" },
+})
+Home("aura", "Buff on the icon", "Shows the running buff", "showAura", {
+    { "+Buff on the icon", "auraSwipeColor" },
+})
+Home("charges", "Charges", "Number, swipe", nil, {
+    { "+Charges", "charges chargeSwipe chargeEdge barChargeSegments barChargeDim" },
+})
+Home("number", "Cooldown number", nil, "cdText", {
+    { "+Countdown", "cdSize textTop" },
+})
+Home("stacks", "Stacks", nil, "stackText", {
+    { "+Stacks", "stackSize stackPos" },
+})
+Home("keybind", "Keybind", nil, "keybind", {
+    { "+Keybind", "keybindSize keybindPos keybindBadge" },
+    { "Badge", "keybindBackground keybindBorder keybindPadding" },
+})
+Home("next", "Next spell", "Suggestion, interrupt", nil, {
+    { "+Next spell", "assist kickMark" },
+})
+Home("buffs", "Buffs", "Missing buffs, fixed places", nil, {
+    { "+Buffs", "showMissing keepSlots" },
+})
+Home("pandemic", "Refresh highlight", "Pandemic window", "pandemic", {
+    { "+Pandemic window", "pandemicStyle pandemicColor pandemicSize" },
+})
+Home("timer", "Bar", "Texture, color, direction", nil, {
+    { "+Bar", "barWidth barHeight barTexture barColor barClass barBgAlpha barFill barSpark" },
+    { "Stacks on the bar", "barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor" },
+})
+Home("name", "Name", nil, "barName", {})
+Home("time", "Time", nil, "barTime", {})
+Home("icon", "Icon", nil, "barIcon", {
+    { "+Icon", "barIconSide" },
+})
+Home("general", "General", "Profiles, global cooldown", "enabled", {
+    { "+General", "raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable" },
+    { "Sounds", "soundChannel muteSounds" },
+}, true)
+-- Its own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
+Home("gameBars", "Blizzard's bars", "Their settings, hidden while off", nil, {
+    { "+Game bars", "blizzard nativeCooldownVisibility:enabled" },
+}, true)
+Home("font", "Text and font", "Font, shadow, colors", nil, {
+    { "+Font", "font fontOutline fontRendering" },
+    { "Shadow", "fontShadow fontShadowOpacity fontShadowDistance" },
+    { "Colors", "cdColor stackColor keybindColor" },
+    { "Countdown warnings", "thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor" },
+}, true)
+Home("animation", "Animation", "Glows and pulses", nil, {
+    { "+Glow", "animateNewIcons readyGlowCombat allGlowsCombat" },
+    { "Ready pulse", "pulseCombat pulseSize pulseY pulseHold" },
+}, true)
+Home("assisted", "Assisted icon", "Next spell, keybind", "assistIcon", {
+    { "+Icon", "assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderColor assistIconZoom" },
+    { "Keybind", "assistIconKeybind assistIconKeySize assistIconKeyPos" },
+    { "Edit Mode", "assistIconX assistIconY" },
+}, true)
+
+-- Four catalog shapes: cooldown bars, buff icons, buff bars and custom.
+-- Reuse each membership vector instead of expanding the same slots per row.
+local function Family(bits, suffix, families)
+    local keys = CDM.KEYS
+    local builtin = suffix ~= "name" and suffix ~= "kind"
+    local mask = builtin and ((keys.ess[suffix] and 1 or 0) + (keys.buf[suffix] and 2 or 0) + (keys.bar[suffix] and 4 or 0)) or 0
+    if families[mask] then return families[mask] end
+    local members = { byBit = {} }
+    for _, slot in ipairs(CDM.SLOTS) do
+        if (builtin or slot.custom) and keys[slot.key][suffix] then
+            local bit = bits[slot.key]
+            members[#members + 1], members[#members + 2] = slot.key, bit
+            members.byBit[bit] = slot.key
+        end
+    end
+    families[mask] = members
+    return members
+end
+
+local geometry = { size = "size", x = "x", y = "y" }
+local editors = {
+    listsData = "spells", ["nativeCooldownVisibility:enabled"] = "native", assistIconX = "position", assistIconY = "position",
+    on = "toggle", name = "special", kind = "special", anchor = "special", anchorFrame = "special", grow = "special",
+    vertical = "special", showIconBorder = "special", masque = "special", overflow = "special", barStackMarks = "special",
+    blizzard = "special", thresholdSeconds = "special", tenthsSeconds = "special", iconShape = "special",
+}
+local function Record(home, key, bits, bars, families)
+    local suffix = key:match("^%*_(.+)")
+    local name = suffix or key
+    local scope = suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
+    local item = { key, scope, home.key, editor = editors[name], geometry = geometry[name] }
+    if name == home.toggle then item.presence = true end
+    if name == "spellsData" then item.noControl = true end
+    if name == "assistIconX" or name == "assistIconY" then item.control = "assistPosition" end
+    return item
+end
+
+function data.Registry(bits, all)
+    local rows, bars, families = {}, all - bits.all, {}
+    for _, home in ipairs(data.homes) do
+        local group = { "look" }
+        local part = { home.key, home.label, "parts", home.shared and bits.all or bars }
+        rows[#rows + 1], rows[#rows + 2] = part, group
+        for _, name in ipairs(home.sections) do
+            local keys = data.rules[home.key][name:gsub("^%+", "")]
+            for key in keys:gmatch("%S+") do
+                group[#group + 1] = Record(home, key, bits, bars, families)
+            end
+        end
+    end
+    return rows
+end

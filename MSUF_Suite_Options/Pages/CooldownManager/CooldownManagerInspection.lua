@@ -18,6 +18,7 @@ function Page.RevealPendingSpellEntry()
     local grid = ui and ui.grid
     if not grid then return false end
     if pending.pick then
+        if grid.scroll then grid.scroll:SetVerticalScroll(math.max(0, grid.height - grid.scroll:GetHeight())) end
         Page.pendingSpellEntry = nil
         if grid.plus and grid.plus:IsShown() and P.T.PlayNeonFlash then
             P.T.PlayNeonFlash(grid.plus, "info")
@@ -26,6 +27,10 @@ function Page.RevealPendingSpellEntry()
     end
     local tile = grid.byKey and grid.byKey[pending.key]
     if not (tile and tile:IsShown()) then return false end
+    if grid.scroll then
+        local _, _, _, _, y = tile:GetPoint(1)
+        grid.scroll:SetVerticalScroll(math.max(0, math.min(-(y or 0), grid.height - grid.scroll:GetHeight())))
+    end
     Page.pendingSpellEntry = nil
     Page.TogglePopover(tile)
     if P.T.PlayNeonFlash then
@@ -57,6 +62,7 @@ function P.ResolveCDMSpellSearchTarget(pageKey, target)
         local meta = P.Meta(Page.PAGE, Page.ID, "spells.add", "action", "suite_cooldownManager_spells")
         return pageKey, { sectionId = "suite_cooldownManager_spells", controlId = meta.controlId, label = target.label }
     end
+    if Page.ui and Page.ui.looks then Page.FocusSection("spells") end
     -- A number picks a header action, a name a spell option.
     local key = tonumber(target.prepareValue) or target.prepareValue
     Page.searchSpellOption, Page.searchSpellSlot = key, Page.selected

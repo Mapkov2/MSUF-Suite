@@ -354,6 +354,46 @@ local function TileClick(self, button)
     Page.TogglePopover(self)
 end
 
+-- The same tile and drag handlers in the tall, single-column spell list.
+local function ListTile(tile, width)
+    tile:SetWidth(width)
+    tile.icon:ClearAllPoints()
+    tile.icon:SetPoint("TOPLEFT", tile, "TOPLEFT", 5, -2)
+    tile.icon:SetSize(TILE - 4, TILE - 4)
+    if tile.plus then
+        local text = Label(tile, "GameFontHighlight", "+ Add a spell, item or trinket", "accent")
+        text:SetPoint("CENTER")
+        text:SetWidth(width - 8)
+        text:SetJustifyH("CENTER")
+        tile.icon:Hide()
+        return
+    end
+    tile.title = Label(tile, "GameFontHighlight")
+    tile.title:SetPoint("TOPLEFT", tile, "TOPLEFT", 46, -3)
+    tile.title:SetWidth(width - 85)
+    tile.detail = Label(tile, "GameFontHighlightSmall", "", "muted")
+    tile.detail:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 46, 3)
+    tile.detail:SetWidth(width - 85)
+    -- The ticked box: on this bar. A click takes the spell off (with its Undo
+    -- line); "+ Add" lists it as removed and brings it back.
+    local remove = CreateFrame("Button", nil, tile)
+    remove:SetSize(22, 22)
+    remove:SetPoint("RIGHT", tile, "RIGHT", -7, 0)
+    HM.SkipHistoryCheckpoint(remove)
+    local box, accent = remove:CreateTexture(nil, "ARTWORK"), T.colors.accent
+    box:SetSize(14, 14)
+    box:SetPoint("CENTER")
+    box:SetColorTexture(accent[1], accent[2], accent[3], 1)
+    local tick = remove:CreateTexture(nil, "OVERLAY")
+    tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    tick:SetSize(16, 16)
+    tick:SetPoint("CENTER", box, "CENTER")
+    remove:SetScript("OnClick", function()
+        if tile.key and not P.Combat() then TileClick(tile, "MiddleButton") end
+    end)
+    M.AddTooltip(remove, Tr("Remove spell"))
+end
+
 local function NewTile(grid, index, plus)
     local tile = PixelLayoutRegion(CreateFrame("Button", nil, grid.host))
     tile:SetSize(TILE, TILE)
@@ -368,7 +408,7 @@ local function NewTile(grid, index, plus)
     local r, g, b = Accent()
     if plus then
         tile.icon:SetColorTexture(0.05, 0.07, 0.11, 1)
-        for i = 1, 2 do
+        for i = 1, grid.list and 0 or 2 do
             local line = tile:CreateTexture(nil, "OVERLAY")
             line:SetPoint("CENTER", tile, "CENTER", 0, 0)
             line:SetSize(i == 1 and 14 or 2, i == 1 and 2 or 14)
@@ -386,6 +426,10 @@ local function NewTile(grid, index, plus)
         tile.ruleMark:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -1, 1)
         tile.ruleMark:SetColorTexture(1, 0.62, 0.18, 0.95)
     end
+    if grid.list then
+        ListTile(tile, grid.width)
+        if grid.scroll then Page.ForwardWheel(tile, grid.scroll) end
+    end
     PaintEdge(tile, false)
     tile:SetScript("OnMouseDown", TileDown)
     tile:SetScript("OnMouseUp", TileUp)
@@ -401,8 +445,8 @@ local function EntryFamily(entry, slot)
     return CDM.IsAuraKey(entry.key) and FAMILY.AURA or Page.Family(slot)
 end
 
-function Page.CreateTileGrid(_, parent, x, y, width)
-    local grid = setmetatable({ tiles = {}, byKey = {}, count = 0, width = width }, Grid)
+function Page.CreateTileGrid(_, parent, x, y, width, list)
+    local grid = setmetatable({ tiles = {}, byKey = {}, count = 0, width = width, list = list }, Grid)
     local host = CreateFrame("Frame", nil, parent)
     host:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     host:SetSize(width, TILE)
@@ -416,6 +460,12 @@ function Page.CreateTileGrid(_, parent, x, y, width)
     grid.marker = host:CreateTexture(nil, "OVERLAY")
     grid.marker:SetSize(2, TILE + 6)
     grid.marker:SetColorTexture(r, g, b, 1)
+    if list then
+        grid.marker:SetSize(width, 2)
+        grid.message:ClearAllPoints()
+        grid.message:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -46)
+        grid.message:SetWidth(width)
+    end
     grid.marker:Hide()
     grid.onUpdate = function() grid:Update() end
     -- A closed list ends its drag and closes what its tiles opened; the page
@@ -429,6 +479,8 @@ end
 -- The tile of an entry on the selected bar, and the entry after it in the
 -- bar's list (nil when it is last). The preview reads both.
 function Grid:Tile(key) return key and self.byKey[key] or nil end
+-- The workspace grid marks the opened tile (its own Pick); the docked page has nothing to mark.
+function Grid:Pick() end
 function Grid:NextKey(key)
     local tile = self.byKey[key]
     local nextTile = tile and tile.index < self.count and self.tiles[tile.index + 1] or nil
@@ -488,6 +540,11 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     tile:SetAlpha(tile.known and 1 or 0.55)
     tile.mark:SetShown(spells[key] ~= nil)
     tile.ruleMark:SetShown(tile.hidden)
+    if tile.title then
+        SetRaw(tile.title, Plain(tile.name) or key)
+        local state = tile.hidden and Page.HiddenText(tile.hiddenBy) or tile.movedTo and Page.MovedText(tile.movedTo)
+        SetRaw(tile.detail, state or Page.CustomLine(key) or Page.ShortName(slot))
+    end
     PaintEdge(tile, lit)
     tile:Show()
     return Public(tile.texture) and tile.texture == nil
@@ -528,7 +585,7 @@ end
 
 -- Rows of tiles with the + tile last; returns the tiles per row.
 function Grid:Layout(count)
-    local perRow = max(1, floor((self.width + GAP) / (TILE + GAP)))
+    local perRow = self.list and 1 or max(1, floor((self.width + GAP) / (TILE + GAP)))
     for i = 1, count + 1 do
         local tile = i <= count and self.tiles[i] or self.plus
         tile:ClearAllPoints()
@@ -578,8 +635,10 @@ function Grid:Refresh()
         end
     end
     local rows = floor(count / perRow) + 1
-    local height = rows * (TILE + GAP) - GAP
+    local height = rows * (TILE + GAP) - GAP + (self.list and count == 0 and 80 or 0)
     self.host:SetHeight(height)
+    -- The scrolled spell list: its scroll child follows any refresh, also one while its home is hidden.
+    if self.scroll then self.host:GetParent():SetHeight(height) end
     self.height = height
     if loading then self.valid = false end
     -- The preview marks its icons from these tiles.
@@ -644,7 +703,7 @@ function Grid:Update()
         self:StartDrag()
     end
     Page.MoveGhost(x, y)
-    self:Target(x)
+    self:Target(x, y)
 end
 function Grid:StartDrag()
     local tile = self.pressTile
@@ -653,7 +712,7 @@ function Grid:StartDrag()
     Page.ShowGhost(tile.texture)
     tile:SetAlpha(0.3)
 end
-function Grid:Target(cursorX)
+function Grid:Target(cursorX, cursorY)
     self.dropTile, self.dropAfter, self.dropSlot = nil, nil, nil
     local chipSlot = Page.ChipUnderCursor()
     if chipSlot and chipSlot ~= Page.selected then
@@ -669,9 +728,14 @@ function Grid:Target(cursorX)
             local left, width = tile:GetLeft(), tile:GetWidth()
             local after = type(left) == "number" and type(width) == "number"
                 and cursorX / Scale(tile) > left + width / 2 or false
+            if self.list then after = cursorY / Scale(tile) < tile:GetTop() - TILE / 2 end
             self.dropTile, self.dropAfter = tile, after
             self.marker:ClearAllPoints()
-            self.marker:SetPoint("CENTER", tile, after and "RIGHT" or "LEFT", after and GAP / 2 or -GAP / 2, 0)
+            if self.list then
+                self.marker:SetPoint("CENTER", tile, after and "BOTTOM" or "TOP", 0, after and -GAP / 2 or GAP / 2)
+            else
+                self.marker:SetPoint("CENTER", tile, after and "RIGHT" or "LEFT", after and GAP / 2 or -GAP / 2, 0)
+            end
             self.marker:Show()
             return
         end
@@ -679,7 +743,7 @@ function Grid:Target(cursorX)
     if self.plus:IsMouseOver() then
         self.dropTile, self.dropAfter = self.plus, false
         self.marker:ClearAllPoints()
-        self.marker:SetPoint("CENTER", self.plus, "LEFT", -GAP / 2, 0)
+        self.marker:SetPoint("CENTER", self.plus, self.list and "TOP" or "LEFT", -GAP / 2, 0)
         self.marker:Show()
         return
     end

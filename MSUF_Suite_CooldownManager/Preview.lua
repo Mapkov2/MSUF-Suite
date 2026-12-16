@@ -16,6 +16,8 @@ local KIND = K.KIND
 -- three seconds apart in bar order, six-second cooldowns, recharges and
 -- buffs, and a spell alert three seconds before its cast.
 local SIM_STEP, SIM_LOOP, SIM_GAP, SIM_LENGTH, PROC_LEAD = 1, 10, 3, 6, 3
+-- A held "On cooldown" sample: a 30 s cooldown, each icon at another point of it.
+local HOLD_LENGTH = 30
 
 ------------------------------------------------------------------ sample icons
 -- The first class spells of each family in Blizzard's order, unlearned ones
@@ -163,12 +165,13 @@ local function Claim(entry, aura)
     Preview.Glows(entry)
 end
 
--- A cast: a cooldown starts, a charge is spent, or a buff goes up.
-local function Cast(entry, aura)
+-- A cast: a cooldown starts, a charge is spent, or a buff goes up. ago: a
+-- held sample (Preview.Hold) whose longer cooldown started that long ago.
+local function Cast(entry, aura, ago)
     local icon = entry.icon
     local d = Duration(icon)
     if not d then return end
-    d:SetTimeFromStart(GetTime(), SIM_LENGTH)
+    d:SetTimeFromStart(GetTime() - (ago or 0), ago and HOLD_LENGTH or SIM_LENGTH)
     icon.simProc = false
     if aura then
         icon.simActive = true
@@ -211,7 +214,12 @@ local function Unsim(entry)
     if not icon or not icon.simFx then return end
     icon.simFx, icon.simReal, icon.simSlot, icon.simMax = nil, nil, nil, nil
     icon.simCooling, icon.simProc, icon.simActive, icon.simFull = nil, nil, nil, nil
+    icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = nil, nil, nil
     local fx = C.Effects
+    if entry.canvas and entry.outOfRange then
+        entry.outOfRange = nil
+        fx.Tint(entry)
+    end
     fx.SetGlow(icon, "proc", false)
     fx.SetGlow(icon, "ready", false)
     fx.SetGlow(icon, "aura", false)
@@ -711,6 +719,56 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample)
     end
     if Preview.sim then Canvas(holder, false) end
     return holder
+end
+
+------------------------------------------------------------------ held sample states
+-- The options page's "Show it as": while the animation is off, the canvas
+-- icons of a cooldown bar hold one state through the same paths the
+-- simulation plays: "ready", "cooldown", "alert" (spell alert) or "range"
+-- (out of range: the bar's range color while its range check is on); nil
+-- lets go. Only the menu's canvas changes, never a live bar or a setting.
+local function Hold(fake, state, n)
+    local icon, view = fake.icon, C.views[fake.slot]
+    Claim(fake, false)
+    icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = state, fake.ov, view and view.behaviorGen
+    if state == "cooldown" then
+        Cast(fake, false, (n * 7) % 24)
+    elseif state == "alert" then
+        icon.simProc = true
+        Preview.Glows(fake)
+    end
+    fake.outOfRange = state == "range" and view and view.range == true or nil
+    C.Effects.Tint(fake)
+end
+
+function Preview.Hold(parent, state)
+    local holder = canvases[parent]
+    -- Timer rows have no sample icons (Render already let go of the icons).
+    if not holder or not holder.shown or Preview.sim or holder.kind == KIND.AURA_BAR then return end
+    -- A custom bar that became a buff icon bar lets go of the icons it held.
+    if holder.kind ~= KIND.COOLDOWN then state = nil end
+    local fakes = holder.fakes
+    for i = 1, holder.count do
+        local fake = fakes[i]
+        local icon, view = fake.icon, C.views[fake.slot]
+        if not state then
+            if touched[fake] then
+                touched[fake] = nil
+                Unsim(fake)
+            end
+        elseif icon.pvHold ~= state or icon.simReal ~= fake.real or icon.simSlot ~= fake.slot or icon.pvHoldOv ~= fake.ov
+            or icon.pvHoldGen ~= (view and view.behaviorGen) then
+            Unsim(fake)
+            Hold(fake, state, i)
+        else
+            Preview.Glows(fake)
+        end
+    end
+end
+
+-- A held cooldown ran out (Time.Done): it starts again, so the sample stays on cooldown.
+function Preview.Rearm(entry)
+    if entry.icon.pvHold == "cooldown" and not Preview.sim then Cast(entry, false, 0) end
 end
 
 function Preview.Release(parent)

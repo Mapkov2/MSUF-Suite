@@ -735,6 +735,7 @@ function Time.Done(icon, cooldown)
     if not entry or entry.icon ~= icon or icon.inDone then return end
     if icon.sim or entry.src == "p" then
         Feedback(icon, nil)
+        if icon.pvHold then C.Preview.Rearm(entry) end
         return
     end
     local reason = "done"

@@ -168,19 +168,20 @@ local AURA_EXTRA = { glowStyle = true, glowTint = true, glowColor = true }
 Page.AURA_EXTRA = AURA_EXTRA
 local TIMER_FIELDS = { barWidth=true, barHeight=true, barTexture=true, barColor=true, barClass=true,
     barBgAlpha=true, barIcon=true, barIconSide=true, barName=true, barTime=true, barFill=true, barSpark=true }
-function Page.Relevant(slot, suffix)
+-- any: whether the bar's kind uses the suffix with either timer display (the static answer the search index needs).
+function Page.Relevant(slot, suffix, any)
     local key = KEYS[slot] and KEYS[slot][suffix]
     if not key or RULES[key].hidden then return false end
     local kind = Page.Kind(slot)
+    local function Timer(on) return any or (P.Get(ID, KEYS[slot].cooldownDuration) == true) == on end
     if suffix == "laterPerRow" or suffix == "laterSize" then
-        return kind == KIND.COOLDOWN and P.Get(ID, KEYS[slot].cooldownDuration) ~= true
+        return kind == KIND.COOLDOWN and Timer(false)
     end
-    if suffix == "centerFirst" then return kind == KIND.AURA_ICON
-        or kind == KIND.COOLDOWN and P.Get(ID, KEYS[slot].cooldownDuration) ~= true end
+    if suffix == "centerFirst" then return kind == KIND.AURA_ICON or kind == KIND.COOLDOWN and Timer(false) end
     if suffix == "barStacks" or suffix == "barStackMax" or suffix == "barStackEach" or suffix == "barStackMarks"
         or suffix == "barStackColorAt" or suffix == "barStackColor" then return kind == KIND.AURA_BAR end
-    if suffix == "barChargeSegments" or suffix == "barChargeDim" then return kind == KIND.COOLDOWN and P.Get(ID, KEYS[slot].cooldownDuration) == true end
-    if kind == KIND.COOLDOWN and TIMER_FIELDS[suffix] then return P.Get(ID, KEYS[slot].cooldownDuration) == true end
+    if suffix == "barChargeSegments" or suffix == "barChargeDim" then return kind == KIND.COOLDOWN and Timer(true) end
+    if kind == KIND.COOLDOWN and TIMER_FIELDS[suffix] then return Timer(true) end
     if not Page.SlotInfo(slot).custom or suffix == "name" or suffix == "kind" or suffix == "shareContents" then return true end
     if kind == KIND.AURA_BAR and KIND3_EXTRA[suffix] then return true end
     if (kind == KIND.AURA_ICON or kind == KIND.AURA_BAR) and AURA_EXTRA[suffix] then return true end
@@ -286,7 +287,7 @@ P.Gates[ID] = function(rule)
         if ActiveCooldownUses("readyPulse") then return true end
         return false, "Turn on \"Pulse ready cooldowns in the screen center\" for a bar first."
     end
-    if not TEMPLATE_SUFFIX[rule.key] then return true end
+    if not rule.suffix then return true end
     if not Page.Relevant(Page.selected, rule.suffix) then return false end
     local ok, reason, key, off = BarDependency(Page.selected, rule.suffix)
     if not ok then return false, reason, key, off end

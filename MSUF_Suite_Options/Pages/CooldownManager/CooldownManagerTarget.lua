@@ -256,7 +256,7 @@ function Page.PaintTargetPicker(ui)
     end
     local height = math.max(28, ui.profileCaption:GetStringHeight() or 28)
     local top = ui.pickerHeight + height + 8
-    if ui.stripTop ~= top then
+    if not ui.workspace and ui.stripTop ~= top then
         ui.stripTop = top
         ui.strip:ClearAllPoints()
         ui.strip:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 0, -top)

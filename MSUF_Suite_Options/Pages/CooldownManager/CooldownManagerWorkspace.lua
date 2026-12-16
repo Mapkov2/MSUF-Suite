@@ -1,0 +1,403 @@
+local _, P = ...
+local Page, CDM, M, Tr = P.CDMPage, P.Suite.CDM, P.M, P.Tr
+local ID, PAGE = Page.ID, Page.PAGE
+local rules, data = P.catalog[ID].rules, P.CooldownManagerHomesData
+local scopes, labels = { "all" }, { all = "All bars" }
+local short = { ess = "Essential", uti = "Utility", ext = "Potions" }
+for _, info in ipairs(CDM.SLOTS) do
+    scopes[#scopes + 1], labels[info.key] = info.key, info.title
+end
+function Page.ShortName(slot)
+    if short[slot] then return Tr(short[slot]) end
+    if Page.SlotInfo(slot).custom then
+        local name, number = P.Get(ID, CDM.KEYS[slot].name), tonumber(slot:sub(2))
+        if name == "" or name == Tr(Page.DefaultNames[Page.Kind(slot)]):format(number) then return Tr("Custom %d"):format(number) end
+    end
+    return Page.BarName(slot)
+end
+
+local tabs
+local function State()
+    tabs = tabs or P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_CooldownTabs")
+    return tabs
+end
+local function Scope() return State().tab or "all" end
+local function Selected(ui)
+    return ui.inspectedKey or (Scope() == "all" and "general" or "spells")
+end
+local function Change(ui, scope, looks)
+    if P.Combat() then return end
+    local state = State()
+    if ui.cdmScope ~= scope or looks then
+        Page.CommitFocus()
+        Page.ClosePopups()
+        if ui.drag then Page.CancelPreviewDrag(ui.drag) end
+        ui.inspectedKey = nil -- the scope's first home (Selected), as the shell does on a scope that lacks the part
+    end
+    state.tab, state.shared = scope, scope == "all" and not looks
+    ui.scope, ui.cdmScope = scope, scope
+    if scope ~= "all" then Page.PaintChoices() end
+    if ui.looks then
+        local changed = ui.looks.active ~= looks
+        ui.looks:SetActive(looks)
+        if not changed and not looks then ui:Paint() end
+        Page.PaintTabs(ui)
+        if ui.live then ui.PaintPreview() end
+    end
+end
+
+function Page.ShowBar(slot)
+    local ui = Page.ui
+    if ui and ui.looks and ui.live then
+        Change(ui, slot, false)
+    else
+        local state = State()
+        state.tab, state.shared = slot, false
+    end
+end
+local function SetScope(scope)
+    local ui = Page.ui
+    if scope ~= "all" then return Page.Select(scope) end
+    if ui and ui.looks then Change(ui, scope, false) end
+end
+local function Expand(ui)
+    if ui.looks and ui.looks.active then Change(ui, Scope(), false) end
+end
+function Page.OpenHome(key, scope)
+    local ui = Page.ui
+    if not ui or not ui.looks or P.Combat() then return false end
+    return ui.mod.nav.SelectPart(key, { kind = scope, view = true })
+end
+local legacy = { basics = "rows", layout = "rows", look = "icons", text = "number", effects = "cooldown",
+    buffs = "buffs", barstyle = "timer", visibility = "visibility", spells = "spells", bars = "rows",
+    cooldownManager_module = "general", preview = "spells" }
+function Page.FocusHome(id)
+    local key = legacy[id] or id
+    local home = data.byKey[key]
+    return Page.OpenHome(key, home and home.shared and "all" or Page.selected)
+end
+local function Legacy()
+    local result = {}
+    for id, key in pairs(legacy) do result[id] = key .. " look" end
+    return result
+end
+
+-- Some cooldown rows have conversion, confirmation or dependency logic in
+-- addition to their catalog rule. Keep the same builders and write paths.
+local function Special(env, row, spec)
+    local rule = rules[spec.keys[1]]
+    local width, y = env.controlWidth, 0
+    if rule.suffix == "iconShape" then y = Page.SkinStatus(env.ctx, row.frame, y, width) end
+    local bottom, entries = Page.SpecialGrid(env.ctx, row.frame, { rule }, y, width, env.sectionId)
+    for _, entry in ipairs(entries) do row.widgets[#row.widgets + 1] = entry.widget end
+    if rule.suffix == "name" then
+        env.ui.nameInputs = env.ui.nameInputs or {}
+        env.ui.nameInputs[rule.slot] = row.widgets[1]
+    end
+    if rule.suffix == "anchor" then bottom = Page.Tools().CopyButton(env.ctx, row.frame, bottom, width, env.sectionId) end
+    if rule.key == "blizzard" then
+        local button = P.Button(env.ctx, row.frame, "Open Blizzard's Cooldown Settings", 16, bottom, width,
+            Page.OpenBlizzardSettings, Page.CanOpenBlizzardSettings, P.Meta(PAGE, ID, "action.blizzard", "action", env.sectionId))
+        P.HM.SkipHistoryCheckpoint(button)
+        return bottom - 34
+    end
+    return bottom
+end
+local function Toggle(env, row, spec)
+    local key = spec.keys[1]
+    local rule = rules[key]
+    local dataRow = P.RuleRow(PAGE, ID, rule, nil, env.sectionId)
+    dataRow.set = function(on) return Page.SetBarEnabled(rule.slot, on) end
+    dataRow.get = function() return P.Get(ID, "enabled") and Page.IsOn(rule.slot) end
+    local grid = P.W.SettingsRows(env.ctx, row.frame, { x = 16, y = 0, width = env.controlWidth, columns = 1, rows = { dataRow } })
+    row.widgets[1] = grid.controls[key]
+    P.GateControls(env.ctx, ID, { { rule = rule, widget = row.widgets[1] } }, nil, true)
+    return grid.bottomY
+end
+local function Native(env, row)
+    local owner = "nativeCooldownVisibility"
+    local rule = P.catalog[owner].rules.enabled
+    local native = P.RuleRow(PAGE, owner, rule, nil, env.sectionId)
+    local grid = P.W.SettingsRows(env.ctx, row.frame, { x = 16, y = 0, width = env.controlWidth, rows = { native }, columns = 1 })
+    row.widgets[1] = grid.controls.enabled
+    P.GateControls(env.ctx, owner, { { rule = rule, widget = row.widgets[1] } })
+    return grid.bottomY
+end
+local function Position(env, row)
+    return Page.PositionNote(row.frame, 0, env.controlWidth, Page.AssistPosition)
+end
+
+-- These shortcuts use the same reveal path as a spell-option search. The
+-- popover still owns all overrides, sound choices and moves between bars.
+local function SpellLinks(grid, frame, width)
+    local links = CreateFrame("Frame", nil, frame)
+    links:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -390)
+    links:SetSize(width, 132)
+    local name = Page.Label(links, "GameFontHighlight")
+    name:SetPoint("TOPLEFT")
+    name:SetWidth(width)
+    local function Open(button)
+        local tile = grid:Tile(grid.picked)
+        if not tile or P.Combat() then return end
+        Page.ClosePopups()
+        Page.searchSpellOption, Page.searchSpellSlot = button.field, Page.selected
+        Page.TogglePopover(tile, button)
+    end
+    -- A flat row: arrow, the setting, its current value in grey, a line under it.
+    local function Link(label, field, y)
+        local button = CreateFrame("Button", nil, links)
+        button:SetSize(width, 34)
+        button:SetPoint("TOPLEFT", links, "TOPLEFT", 0, y)
+        button:SetScript("OnClick", Open)
+        P.HM.SkipHistoryCheckpoint(button)
+        button.field = field
+        local arrow = P.ArrowIcon(button, "right", 8)
+        arrow:ClearAllPoints()
+        arrow:SetPoint("LEFT", button, "LEFT", 4, 0)
+        local text = Page.Label(button, "GameFontHighlight", label)
+        text:SetPoint("LEFT", button, "LEFT", 22, 0)
+        button.value = Page.Label(button, "GameFontHighlightSmall", "", "muted")
+        button.value:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+        button.value:SetJustifyH("RIGHT")
+        local line, color = button:CreateTexture(nil, "BORDER"), P.T.colors.borderSoft or P.T.colors.border
+        line:SetPoint("BOTTOMLEFT")
+        line:SetPoint("BOTTOMRIGHT")
+        line:SetHeight(1)
+        line:SetColorTexture(color[1], color[2], color[3], 1)
+        local hover = button:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.04)
+        return button
+    end
+    grid.glow = Link("Its own glow", "glowStyle", -26)
+    grid.sound = Link("Its own sound", "sound", -60)
+    grid.move = Link("Show on another bar", 2, -94)
+    function grid:Pick(tile)
+        self.picked = tile and tile.key
+        links:SetShown(tile ~= nil)
+        if not tile then return end
+        Page.SetRaw(name, Page.Plain(tile.name) or tile.key)
+        local ov = Page.EffectiveSpells()[tile.key]
+        local style = type(ov) == "table" and ov.glowStyle
+        -- The spell's own glow style names the bar's choices (0 or none: it follows the bar).
+        local glows = rules[CDM.KEYS.ess.glowStyle].choices
+        Page.SetRaw(grid.glow.value, Tr(style and glows[style] or "Like the bar"))
+        local sound = type(ov) == "table" and ov.sound
+        Page.SetRaw(grid.sound.value, type(sound) == "string" and sound ~= "" and sound or Tr("None"))
+        Page.SetRaw(grid.move.value, Page.ShortName(Page.selected))
+    end
+end
+
+local function Spells(env, row)
+    local ui, frame, width = env.ui, row.frame, env.width - 32
+    local caption = P.Text(frame, "Same order as on your bar, where you can also drag the icons.", 16, 0, width, P.T.colors.muted)
+    caption:SetWordWrap(true)
+    local scroll, content = Page.ScrollArea(frame, width - 18)
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -42)
+    scroll:SetSize(width - 18, 336)
+    local actions = Page.Button(frame, "List actions", width, 26, Page.OpenListActions)
+    actions:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -528)
+    Page.Chevron(actions)
+    M.RegisterControlMetadata(actions, P.Meta(PAGE, ID, "spells.actions", "action", env.sectionId), "List actions", "button")
+    local grid = Page.CreateTileGrid(env.ctx, content, 0, 0, width - 18, true)
+    grid.ui, grid.scroll = ui, scroll
+    Page.ForwardWheel(grid.plus, scroll)
+    SpellLinks(grid, frame, width)
+    M.RegisterControlMetadata(grid.plus, P.Meta(PAGE, ID, "spells.add", "action", env.sectionId), "Add spells", "button")
+    M.TrackRefresh(env.ctx, function()
+        if P.Combat() then return end
+        ui.grid = grid
+        if grid.mSlot ~= Page.selected then
+            grid.picked = nil
+            scroll:SetVerticalScroll(0)
+        end
+        content:SetHeight(grid:Refresh())
+        grid:Pick(grid:Tile(grid.picked) or grid.count > 0 and grid.tiles[1] or nil)
+        actions:SetEnabled(not Page.EditorBlocked())
+        Page.RevealPendingSpellEntry()
+    end)
+    return -562
+end
+
+local function Listed(part, scope)
+    local home = data.byKey[part.key]
+    if scope == "all" then return home.shared == true end
+    if home.shared then return false end
+    if part.key == "spells" then return true end
+    for _, suffix in ipairs(home.suffixes) do
+        if Page.Relevant(scope, suffix) then return true end
+    end
+    return false
+end
+local function RowShown(spec, scope)
+    local rule = rules[spec.keys[1]]
+    if rule and rule.suffix then return Page.Relevant(scope, rule.suffix) end
+    return true
+end
+local function WritePresence(part, scope, on, keys)
+    if part.key == "general" and on then return Page.SetBarEnabled(Page.selected, true) end
+    if not keys[1] then return false end
+    return P.Set(ID, keys[1], on)
+end
+local function SelectInPreview(_, key, ui)
+    ui.PaintPreview()
+    if key and ui.geometry:BoxFor(key) then ui.geometry:FocusField(key) end
+    return true
+end
+-- A built-in bar keeps its type: a setting that type never uses has no hit (it could not open). A custom bar can
+-- change type, so all its settings stay found.
+local function Searchable(rule)
+    local slot = rule.slot
+    return not slot or Page.SlotInfo(slot).custom or Page.Relevant(slot, rule.suffix, true)
+end
+-- Keep one sidebar hit per family, as the original picker did. A saved
+-- exact key and the in-page search can still address any individual slot.
+local representatives = {}
+local function SidebarSearchable(key)
+    local rule = rules[key]
+    if not rule or not rule.suffix then return true end
+    local suffix = rule.suffix
+    if not representatives[suffix] then
+        for _, info in ipairs(CDM.SLOTS) do
+            local actual = CDM.KEYS[info.key][suffix]
+            if actual and not rules[actual].hidden and Searchable(rules[actual]) then representatives[suffix] = actual break end
+        end
+    end
+    return key == representatives[suffix]
+end
+local function RevealTarget(key, opts)
+    local rule = rules[key]
+    if not rule or not rule.slot then return end
+    local suffix = rule.suffix
+    if Page.Relevant(rule.slot, suffix) then return end
+    if Page.Relevant(Page.selected, suffix) then
+        opts.kind = Page.selected
+        return Page.Key(suffix)
+    end
+    for _, info in ipairs(CDM.SLOTS) do
+        if Page.Listed(info.key) and Page.Relevant(info.key, suffix) then
+            opts.kind = info.key
+            return CDM.KEYS[info.key][suffix]
+        end
+    end
+    if suffix == "barChargeSegments" or suffix == "barChargeDim" then
+        opts.kind = rule.slot
+        return CDM.KEYS[rule.slot].cooldownDuration
+    end
+end
+local function TargetKey(target)
+    local id = target.controlId or ""
+    if id:find("spells.", 1, true) then return "listsData" end
+    if id:find("editor.add", 1, true) or id:find("editor.selected", 1, true) then return Page.Key("on") end
+    if id:find("editor.copyLayout", 1, true) then return Page.Key("anchor") end
+    if id:find("editor.pickFrame", 1, true) then return Page.Key("anchorFrame") end
+    if id:find("action.blizzard", 1, true) then return "blizzard" end
+    if id:find("editor.actions", 1, true) or id:find("editor.reset", 1, true) then return Page.Key("on") end
+end
+local adapter = {
+    Scope = Scope, SetScope = SetScope, Expand = Expand, CurrentPart = Selected, WritePresence = WritePresence,
+    Editors = { special = Special, spells = Spells, toggle = Toggle, native = Native, position = Position },
+    HostLabels = { ["nativeCooldownVisibility:enabled"] = P.catalog.nativeCooldownVisibility.title },
+    Listed = Listed, RowShown = RowShown, SelectInPreview = SelectInPreview, Searchable = Searchable,
+    SidebarSearchable = SidebarSearchable,
+    TargetKey = TargetKey, RevealTarget = RevealTarget,
+}
+local _, mod = P.EditorShell.Register(ID, {
+    global = "spells", page = PAGE, scopeTabs = false, scopes = scopes, scopeLabels = labels,
+    legacy = Legacy, feeds = { "nativeCooldownVisibility" }, data = { data.Registry },
+    homes = function() return data end,
+}, adapter)
+
+-- A list reset belongs to the confirmed list actions, never to the generic
+-- reset mark (the backing string holds every bar and every specialization).
+-- A bar's name, type and on/off belong to the bar actions too: a section reset
+-- keeps them, as Reset <bar> does (a reset type or switch would free a custom bar).
+local changed, own = mod.rows.Changed, { name = true, kind = true, on = true }
+function mod.rows.Changed(key)
+    local rule = rules[key]
+    return key ~= "listsData" and key ~= "spellsData" and not (rule and own[rule.suffix]) and changed(key)
+end
+-- Resetting where a bar attaches keeps it where it is on the screen, in the
+-- same undo step (Page.ResetAnchor, as the bar menu's reset does).
+local reset = mod.rows.Reset
+function mod.rows.Reset(keys)
+    local anchor = CDM.KEYS[Page.selected].anchor
+    for _, key in ipairs(keys) do
+        if key == anchor then return P.ResetRules(ID, nil, nil, keys, Page.ResetAnchor) end
+    end
+    return reset(keys)
+end
+
+-- The catalog describes all three types of a custom bar. Refine this
+-- page's list model for the type in use, including its presence switches.
+local function BindBarList(panel)
+    local model = panel.model
+    local applies, label = model.Applies, model.PresenceLabel
+    function model.Applies(ui, def)
+        return Listed(def.home, Scope()) and applies(ui, def)
+    end
+    function model.PresenceLabel(ui, def)
+        if def.home.key == "spells" and ui.grid and ui.grid.mSlot == Page.selected then return tostring(ui.grid.count) end
+        return label(ui, def)
+    end
+end
+local presence, none = mod.rows.Presence, {}
+function mod.rows.Presence(part, scope)
+    local keys, on, mixed = presence(part, scope)
+    local rule = keys[1] and rules[keys[1]]
+    if rule and rule.suffix and not Page.Relevant(scope, rule.suffix) then return none end
+    return keys, on, mixed
+end
+
+local function Activate(ui)
+    if P.Combat() or not ui.looks or not ui.previewBody:IsVisible() then return end
+    Page.ui, ui.live = ui, true
+    local state = State()
+    if CDM.KEYS[state.tab] then Page.selected = state.tab end
+    ui.host:Activate()
+    if ui.grid then ui.grid.valid = false end
+    Change(ui, Scope(), Scope() == "all" and not state.shared)
+    if Page.pendingFocus and Page.FocusSection(Page.pendingFocus) then Page.pendingFocus = nil end
+end
+
+-- Rows come and go with the bar's type and its timer display (Page.Relevant): a change of
+-- either on the same bar lays the shown home out again (after each write, from the refresher).
+function Page.FollowBarShape(ui)
+    local slot = Page.selected
+    local timer = CDM.KEYS[slot].cooldownDuration
+    local shape = slot .. ":" .. tostring(Page.Kind(slot)) .. ":" .. tostring(timer and P.Get(ID, timer))
+    if ui.cdmShape == shape then return end
+    local sameBar = ui.cdmShape and ui.cdmShape:match("^[^:]+") == slot
+    ui.cdmShape = shape
+    if sameBar and not ui.looks.active then ui.mod.inspector.RefreshCurrent(ui) end
+end
+
+function Page.BuildWorkspace(ctx)
+    local state = State()
+    if state.tab and state.tab ~= "all" and not CDM.KEYS[state.tab] then state.tab = nil end
+    if CDM.KEYS[state.tab] and not ctx.hiddenBuild then
+        Page.selected = state.tab
+        Page.PaintChoices()
+    end
+    M.TrackRefresh(ctx, function() if not P.Combat() and Scope() ~= "all" then Page.PaintChoices() end end)
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Cooldown Manager", height = 640,
+        room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
+    ui.previewContentHeight = 360
+    BindBarList(ui.elementPanel)
+    Page.AttachLooks(ui)
+    ui.previewBody:HookScript("OnShow", function() Activate(ui) end)
+    M.TrackRefresh(ctx, function()
+        if P.Combat() or not ui.previewBody:IsVisible() then return end
+        if not ui.live then Activate(ui) end
+        Page.FollowBarShape(ui)
+        Page.PaintTabs(ui)
+        Page.RefreshLooks(ui)
+        ui.PaintPreview()
+    end)
+    ui.ShowLooks = function()
+        if P.Combat() then return end
+        Change(ui, "all", true)
+        P.Refresh()
+    end
+    if not ctx.hiddenBuild and not ui.live then Activate(ui) end
+end

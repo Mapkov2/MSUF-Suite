@@ -1,17 +1,17 @@
 local root = assert(arg[1], "repository root required")
 -- MSUF's menu search finds the cooldown manager's ready pulse rules (the
--- bar's switch among the cooldown effects, the four General settings in
--- Basics) by their names. Runs the client of suite_search_findability_contract.lua
+-- bar's switch under Cooldown, the four global settings in
+-- Animation) by their names. Runs the client of suite_search_findability_contract.lua
 -- up to its own checks, in English unless a flavor and locale are given.
 --   lua suite_cdm_content_search_contract.lua <suiteRoot> [Mainline|Forever] [locale]
 arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
 local LABELS = {
-    { "Pulse ready cooldowns in the screen center", "suite_cooldownManager_effects" },
-    { "Pulse only in combat", "suite_cooldownManager_cooldownManager_module" },
-    { "Ready pulse size", "suite_cooldownManager_cooldownManager_module" },
-    { "Ready pulse vertical position", "suite_cooldownManager_cooldownManager_module" },
-    { "Ready pulse hold time (seconds)", "suite_cooldownManager_cooldownManager_module" },
+    { "Pulse ready cooldowns in the screen center", "suite_cooldownManager_cooldown_look" },
+    { "Pulse only in combat", "suite_cooldownManager_animation_look" },
+    { "Ready pulse size", "suite_cooldownManager_animation_look" },
+    { "Ready pulse vertical position", "suite_cooldownManager_animation_look" },
+    { "Ready pulse hold time (seconds)", "suite_cooldownManager_animation_look" },
 }
 for _, spec in ipairs(LABELS) do
     local english, section = spec[1], spec[2]

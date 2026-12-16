@@ -176,6 +176,8 @@ function Page.RunUndo()
 end
 
 ------------------------------------------------------------------ bars
+-- Replaced by CooldownManagerWorkspace.lua (loaded after this file), which shows the bar's tab.
+function Page.ShowBar() end
 function Page.Select(slot)
     if type(slot) ~= "string" or not CDM.SLOT_INDEX[slot] then return false end
     if Page.selected ~= slot then
@@ -183,6 +185,7 @@ function Page.Select(slot)
         Page.selected = slot
         Page.ClosePopups()
     end
+    Page.ShowBar(slot)
     P.Refresh()
     return true
 end
@@ -200,6 +203,7 @@ function Page.FreeCustom()
     return reuse, reuse ~= nil
 end
 local DEFAULT_NAMES = { "Cooldowns %d", "Buffs %d", "Timers %d" }
+Page.DefaultNames = DEFAULT_NAMES
 -- A free bar that would sit exactly on another shown free bar moves down a
 -- step, so several new bars never stack on one spot.
 local function Occupied(slot, x, y)
@@ -291,9 +295,7 @@ function Page.AddBar(kind)
         ok = P.SetMany(ID, values)
     end
     if ok then
-        Page.selected = slot
-        Page.ClosePopups()
-        P.Refresh()
+        Page.Select(slot)
         Page.FocusName()
     end
     return ok
@@ -302,10 +304,15 @@ end
 -- renamed bar); Basics comes into view first.
 function Page.FocusName()
     if P.Combat() or not Page.ui or not Page.SlotInfo(Page.selected).custom then return false end
-    P.EnsureSectionContent(Page.ui.sections.bars)
-    local input = Page.ui.nameInput
+    local ui = Page.ui
+    if ui.looks then
+        ui.mod.nav.Reveal(Page.Key("name"))
+    else
+        P.EnsureSectionContent(ui.sections.bars)
+    end
+    local input = ui.nameInputs and ui.nameInputs[Page.selected] or ui.nameInput
     if not (input and input.SetFocus) then return false end
-    Page.FocusSection("bars")
+    if not ui.looks then Page.FocusSection("bars") end
     input:SetFocus()
     if input.HighlightText then input:HighlightText() end
     return true
@@ -414,9 +421,7 @@ function Page.EnableBar(slot)
     Page.CommitFocus()
     local ok = Page.SetBarEnabled(slot, true)
     if ok then
-        Page.selected = slot
-        Page.ClosePopups()
-        P.Refresh()
+        Page.Select(slot)
     end
     return ok
 end
@@ -484,11 +489,48 @@ local function MenuItem(n, value, text)
     item.destructive = nil
     return item
 end
+local function HomeActions(n, slot)
+    local ui = Page.ui
+    Page.menuHome = nil
+    if not (ui and ui.looks and ui.scope == slot) then return n end
+    local home = P.CooldownManagerHomesData.byKey[ui.inspectedKey]
+    if not home or home.shared or home.key == "spells" then return n end
+    Page.menuHome = home
+    n = n + 1
+    MenuItem(n, "sectionReset", format(Tr("Reset %s"), Tr(home.label))).translate = false
+    local targets = Page.SectionTargets(slot)
+    if #targets > 1 then
+        n = n + 1
+        local header = MenuItem(n, "section", format(Tr("Copy %s to"), Tr(home.label)))
+        header.header, header.translate = true, false
+        for _, target in ipairs(targets) do
+            n = n + 1
+            MenuItem(n, "section:" .. target.value, target.text).translate = target.translate
+        end
+    end
+    return n
+end
+local function ResetHome(home, slot)
+    if Page.selected ~= slot then return end
+    local rules = {}
+    for _, suffix in ipairs(home.suffixes) do
+        if suffix ~= "name" and suffix ~= "kind" and suffix ~= "on" and Page.Relevant(slot, suffix) then
+            rules[#rules + 1] = RULES[KEYS[slot][suffix]]
+        end
+    end
+    return P.ResetRules(ID, rules, nil, nil, home.key == "rows" and Page.ResetAnchor or nil)
+end
 local function BarPicked(value)
     local slot = Page.menuSlot
     if P.Combat() or not (slot and KEYS[slot]) then return end
-    local from = COPY_FROM[value]
-    if from then
+    local from, home = COPY_FROM[value], Page.menuHome
+    local target = home and type(value) == "string" and value:match("^section:(.+)$")
+    if target then
+        Page.CopySection(home, slot, target)
+    elseif home and value == "sectionReset" then
+        P.Confirm("suite.cdm.resetHome", format(Tr("Reset %s for %s?"), Tr(home.label), Page.BarName(slot)),
+            function() ResetHome(home, slot) end, Tr("Reset"), Tr("Cancel"))
+    elseif from then
         P.Confirm("suite.cdm.copyBar", format(Tr("Replace the settings of %s with those of %s? Name, type and position stay."),
             Page.BarName(slot), Page.BarName(from)), function() Page.CopyBarSettings(from, slot) end, Tr("Replace"), Tr("Cancel"))
     elseif value == "show" then
@@ -527,7 +569,7 @@ function Page.OpenBarMenu(owner, slot)
         delete.destructive = true
         delete.tooltip = Tr("Frees this custom bar: its settings and spells in every specialization; you can undo it.")
     end
-    n = n + 1
+    n = HomeActions(n, slot) + 1
     local header = MenuItem(n, "copy", "Copy settings from")
     header.header = true
     header.tooltip = Tr("Copies look, size, text, effects and visibility; name, type and position stay.")
@@ -546,6 +588,7 @@ function Page.OpenBarMenu(owner, slot)
 end
 function Page.FocusSection(id)
     local ui = Page.ui
+    if ui and ui.looks and ui.live then return Page.FocusHome(id) end
     local body = ui and ui.live and ui.sections[id]
     if not (body and W.FocusCollapsibleSection) then return false end
     return W.FocusCollapsibleSection(body, { persist = true, flash = true }) ~= false

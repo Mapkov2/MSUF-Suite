@@ -255,6 +255,10 @@ end
 function S.CooldownManagerSimulate(on)
     return C.Preview.Simulate(on)
 end
+-- The options page's "Show it as": holds a drawn canvas in one sample state.
+function S.CooldownManagerPreviewState(parent, state)
+    C.Preview.Hold(parent, state)
+end
 
 -- Moves with every Blizzard catalog rebuild; the page's tile memo keys on it.
 function S.CooldownManagerGeneration() return C.Catalog.generation end

@@ -31,7 +31,7 @@ end
 local function BarSlot(ui) return ui.slot or Page.selected end
 
 local function SelectBar(ui)
-    return not ui.slot or ui.slot == Page.selected or Page.Select(ui.slot)
+    return not ui.slot or ui.slot == Page.selected and not (Page.ui and Page.ui.scope == "all") or Page.Select(ui.slot)
 end
 
 local function HitTile(hit)
@@ -256,6 +256,8 @@ local function OpenHit(self, button)
         Page.TogglePicker(self)
         return
     end
+    local page = Page.ui
+    if page and page.looks and page.mod.inspector.Part(page).key ~= "spells" then Page.FocusSection("spells") end
     local tile = HitTile(self)
     if button == "MiddleButton" then
         Page.ClosePopups()
@@ -316,6 +318,7 @@ local function PickDetail(hit)
         if not Page.Relevant(slot, suffix) then return end
         Page.ClosePopups()
         local section = DetailSection(suffix)
+        if Page.ui and Page.ui.looks then return Page.ui.mod.nav.Reveal(Page.Key(suffix)) end
         local field = P.Suite.CDM.KEYS.c1[suffix]
         if not P.PreviewInteraction.RevealDetail(PAGE, ID, field, "suite_cooldownManager_" .. section) then
             Page.FocusSection(section)

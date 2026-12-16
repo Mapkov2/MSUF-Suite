@@ -224,19 +224,21 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
     for _, rule in ipairs(rules) do
         local row = not rule.color and P.RuleRow(PAGE, ID, rule, Page.KeyFn, sectionId)
         if row then
-            if rule.key == KEYS.c1.grow then
+            if rule.suffix == "kind" then
+                row.values = kindValues
+            elseif rule.suffix == "grow" then
                 row.values = growValues
                 row.set = function(value) ConvertSet("grow", tonumber(value) or rule.default) end
-            elseif rule.key == KEYS.c1.vertical then
+            elseif rule.suffix == "vertical" then
                 row.set = function(value) ConvertSet("vertical", value == true) end
-            elseif rule.key == KEYS.c1.anchor then
+            elseif rule.suffix == "anchor" then
                 row.values = anchorValues
                 row.set = function(value) AnchorSet(tonumber(value) or rule.default) end
-            elseif rule.key == KEYS.c1.showIconBorder then
+            elseif rule.suffix == "showIconBorder" then
                 row.set = SetIconBorder
-            elseif rule.key == KEYS.c1.masque then
+            elseif rule.suffix == "masque" then
                 row.set = SetMasque
-            elseif rule.key == KEYS.c1.overflow then
+            elseif rule.suffix == "overflow" then
                 row.values = overflowValues
                 row.height = 90
             elseif rule.key == "thresholdSeconds" or rule.key == "tenthsSeconds" then
@@ -257,7 +259,7 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
             local widget = grid.controls[rule.key]
             entries[#entries + 1] = { rule = rule, widget = widget }
             if rule.tooltip and widget then M.AddTooltip(widget, Tr(rule.label), Tr(rule.tooltip), { hook = true }) end
-            if rule.key == KEYS.c1.overflow and widget then OverflowStatus(ctx, body, widget, (width - (columns - 1) * 18) / columns) end
+            if rule.suffix == "overflow" and widget then OverflowStatus(ctx, body, widget, (width - (columns - 1) * 18) / columns) end
         end
         y = grid.bottomY
     end
@@ -274,7 +276,7 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
         if input.SetMaxBytes and rule.maxLength then input:SetMaxBytes(rule.maxLength + 1) end
         entries[#entries + 1] = { rule = rule, widget = input }
         y = y - 58
-        if rule.key == KEYS.c1.anchorFrame then y = Page.Tools().PickButton(ctx, body, y, width, sectionId) end
+        if rule.suffix == "anchorFrame" then y = Page.Tools().PickButton(ctx, body, y, width, sectionId) end
     end
     P.GateControls(ctx, ID, entries, Page.KeyFn)
     return y, entries
@@ -715,8 +717,14 @@ local function BuildSpells(ctx, b, ui)
 end
 
 ------------------------------------------------------------------ page
+Page.ResetAnchor, Page.PaintChoices = ResetAnchor, PaintChoices
+Page.SpecialGrid, Page.SkinStatus, Page.AssistPosition = RuleGrid, SkinStatus, ASSIST_POSITION
+Page.OpenListActions = OpenListActions
+
 local function Build(ctx)
     PrepareChoices()
+    if W.ScopeOverrideBar and W.MeasureScopeOverrideBar then return Page.BuildWorkspace(ctx) end
+    -- Older hosts without the sticky editor header keep the docked page.
     Page.PrepareSections()
     local b = W.PageBuilder(ctx)
     local ui = { sections = {} }

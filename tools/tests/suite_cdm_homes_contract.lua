@@ -1,0 +1,498 @@
+-- Run against the loaded editor and its real catalog on each client.
+local root, mode = assert(arg[1]), arg[4]
+arg[4] = "fixture"
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+arg[4] = mode
+local P, M = F.P, F.M
+F.world.widgets.Methods.SetMotionScriptsWhileDisabled = function() end
+F.env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0 end
+assert(P.LoadEditors())
+local Page, CDM = P.CDMPage, P.Suite.CDM
+local mod = P.EditorRegistry.Module(Page.ID)
+local data = assert(P.CooldownManagerHomesData, "no cooldown homes")
+local rules = P.catalog[Page.ID].rules
+local registry = mod.registry
+local expected = {
+    spells = "listsData spellsData shareContents",
+    rows = "perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap name kind on size x y",
+    visibility = "vis oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hiddenAlpha fadeTime",
+    icons = "iconShape zoom showIconBorder border borderColor borderClass masque strata layer alpha",
+    cooldown = "desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha hideReady bling readyPulse",
+    glow = "procGlow readyGlow readyResources fullChargeGlow auraGlow glowStyle glowTint glowColor glowLines glowThickness glowSpeed",
+    range = "range usable rangeColor",
+    aura = "showAura auraSwipeColor",
+    charges = "charges chargeSwipe chargeEdge barChargeSegments barChargeDim",
+    number = "cdText cdSize textTop",
+    -- Bar stacks sit under the bar: the icon stack switch must not lock them.
+    stacks = "stackText stackSize stackPos",
+    keybind = "keybind keybindSize keybindPos keybindBadge keybindBackground keybindBorder keybindPadding",
+    next = "assist kickMark",
+    buffs = "showMissing keepSlots",
+    pandemic = "pandemic pandemicStyle pandemicColor pandemicSize",
+    timer = "barWidth barHeight barTexture barColor barClass barBgAlpha barFill barSpark"
+        .. " barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor",
+    name = "barName",
+    time = "barTime",
+    icon = "barIcon barIconSide",
+    general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
+    -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
+    gameBars = "blizzard nativeCooldownVisibility:enabled",
+    font = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance cdColor stackColor keybindColor"
+        .. " thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor",
+    animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseY pulseHold",
+    assisted = "assistIcon assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder"
+        .. " assistIconBorderColor assistIconZoom assistIconKeybind assistIconKeySize assistIconKeyPos assistIconX assistIconY",
+}
+local function Check()
+    local homes, owners = {}, {}
+    for _, home in ipairs(data.homes) do
+        assert(not homes[home.key], home.key)
+        homes[home.key] = home
+        local sections = {}
+        for _, name in ipairs(home.sections) do sections[name:gsub("^%+", "")] = true end
+        for section, keys in pairs(data.rules[home.key]) do
+            assert(sections[section], section)
+            for key in keys:gmatch("%S+") do
+                key = key:gsub("^%*_", "")
+                if owners[key] then return false, "duplicate " .. key end
+                owners[key] = home.key
+            end
+        end
+    end
+    for home, list in pairs(expected) do
+        for key in list:gmatch("%S+") do
+            if owners[key] ~= home then return false, "missing or misplaced " .. key end
+            owners[key] = nil
+        end
+    end
+    if next(owners) then return false, "unknown " .. next(owners) end
+    assert(#registry.Duplicates() == 0)
+    local checks = 0
+    for key, rule in pairs(rules) do
+        if not rule.hidden then
+            local record, bits = registry.Setting(key)
+            assert(record and registry.HasScope(bits, rule.slot or "all"), key)
+            for _, scope in ipairs(registry.Scopes()) do
+                assert(registry.HasScope(bits, scope) == (scope == (rule.slot or "all")), "scope " .. key)
+            end
+            checks = checks + 1
+        end
+    end
+    assert(checks > 900)
+    return checks
+end
+local count = assert(Check())
+local support = dofile(root .. "/tools/tests/suite_homes_support.lua")
+local function VerifyHomes()
+    support.Reset(P, Page.ID)
+    local failures = support.Check(P, Page.ID)
+    return #failures == 0, table.concat(failures, "\n")
+end
+assert(VerifyHomes())
+local function CheckBar(slot)
+    local seen = {}
+    for _, home in ipairs(data.homes) do
+        local part = registry.Part(home.key)
+        local any = home.key == "spells"
+        for _, suffix in ipairs(home.suffixes) do
+            local key = CDM.KEYS[slot][suffix]
+            if key and Page.Relevant(slot, suffix) then
+                assert(not seen[key] and registry.PartOf(key) == part, key)
+                assert(mod.adapter.RowShown({ keys = { key } }, slot), "hidden " .. key)
+                seen[key], any = home.key, true
+            end
+        end
+        assert(mod.adapter.Listed(part, slot) == any, slot .. " " .. home.key)
+    end
+    for suffix, key in pairs(CDM.KEYS[slot]) do
+        assert((seen[key] ~= nil) == Page.Relevant(slot, suffix), "coverage " .. key)
+    end
+end
+for _, info in ipairs(CDM.SLOTS) do
+    local config, keys = P.S.Config(Page.ID), CDM.KEYS[info.key]
+    local duration, kind = config[keys.cooldownDuration], config[keys.kind]
+    CheckBar(info.key)
+    if keys.cooldownDuration then
+        config[keys.cooldownDuration] = true
+        CheckBar(info.key)
+        config[keys.cooldownDuration] = duration
+    end
+    if info.custom then
+        for _, value in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR }) do
+            config[keys.kind] = value
+            CheckBar(info.key)
+        end
+        config[keys.kind] = kind
+    end
+end
+local rows = data.rules.visibility
+local saved = rows.Fade
+rows.Fade = nil
+assert(not Check() and not VerifyHomes(), "missing rule passed")
+rows.Fade = saved .. " *_unknown"
+assert(not Check() and not VerifyHomes(), "unknown setting passed")
+rows.Fade = saved .. " *_vis"
+assert(not Check(), "duplicate setting passed")
+rows.Fade = saved
+assert(VerifyHomes())
+print("Cooldown homes", arg[2], count)
+
+local methods = F.world.widgets.Methods
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
+assert(M.SyncExternalHistoryState())
+local S, ID = P.S, Page.ID
+local shown, released, live, playing = {}, {}, false, false
+S.CooldownManagerSetPreview = function(on) live = on end
+S.CooldownManagerSimulate = function(on) playing = on return on end
+S.CooldownManagerSpec = function() return 71, "Arms" end
+local entries = { { key = "s133", texture = 123, family = CDM.FAMILY.COOLDOWN, name = "Fireball" } }
+S.CooldownManagerBarEntries = function(slot) return slot == "ess" and entries or {} end
+S.CooldownManagerRenderPreview = function(parent, slot)
+    shown[slot], released[parent] = parent, nil
+    parent.sample = parent.sample or F.env.CreateFrame("Frame", nil, parent)
+    return parent.sample
+end
+S.CooldownManagerReleasePreview = function(parent) released[parent] = true end
+assert(M.SelectPage(Page.PAGE))
+F.mw:RunTimers(1000)
+local ui = assert(mod.nav.ui)
+local looks = assert(ui.looks)
+ui.body:SetSize(1500, 720)
+ui:Layout()
+if not looks.built then F.MenuWorld.FireScript(looks.frame, "OnShow") end
+looks.holder.clip:SetSize(690, 690)
+looks:Layout()
+Page.RefreshLooks(ui)
+assert(ui.live and live and looks.active and not ui.inspector:IsShown())
+assert(#looks.cards == 6 and looks:Selected() == "current")
+local before = {}
+for key in pairs(rules) do before[key] = P.Get(ID, key) end
+for i = 2, #looks.cards do
+    local card, values = looks.cards[i], {}
+    P.Suite.SuiteLooks.ApplyToConfig(ID, values, card.card.key)
+    local steps = #M.historyUndo
+    Click(card)
+    assert(card.selected and looks:Selected() == card.card.key, card.card.key)
+    local different = false
+    for key, old in pairs(before) do
+        local value = values[key]
+        if value == nil then value = old end
+        assert(P.Get(ID, key) == value, key)
+        if value ~= old then different = true end
+    end
+    assert(#M.historyUndo == steps + (different and 1 or 0), "undo steps")
+    if different then assert(M.Undo()) end
+    for key, old in pairs(before) do assert(P.Get(ID, key) == old, "undo " .. key) end
+    looks:Refresh()
+end
+Click(looks.cards[3])
+Click(looks.cards[1])
+for key, old in pairs(before) do assert(P.Get(ID, key) == old, "restore " .. key) end
+assert(looks.cards[1].selected and #looks.rows[1].items == 6)
+for _, chip in ipairs(looks.rows[1].items) do
+    local slot = chip.item.slot
+    local on = Page.IsOn(slot)
+    Click(chip)
+    ui.PaintPreview()
+    assert(Page.IsOn(slot) ~= on and chip.selected ~= on, slot)
+    assert(on and (not shown[slot] or released[shown[slot]]) or not on and shown[slot] == ui.overview[slot], slot)
+    Click(chip)
+end
+local suffixes = { "cdText", "stackText", "keybind", "readyGlow", "desat" }
+for i, chip in ipairs(looks.rows[2].items) do
+    local beforeClick = chip.item.get()
+    local steps = #M.historyUndo
+    Click(chip)
+    local expectedValue = beforeClick ~= true
+    assert(chip.item.get() == expectedValue and chip.selected == expectedValue, chip.item.name)
+    for _, info in ipairs(CDM.SLOTS) do
+        if Page.Relevant(info.key, suffixes[i]) then assert(P.Get(ID, CDM.KEYS[info.key][suffixes[i]]) == expectedValue) end
+    end
+    assert(#M.historyUndo == steps + 1 and M.Undo() and chip.item.get() == beforeClick, chip.item.name)
+end
+local key = CDM.KEYS.ess.cdText
+P.Set(ID, key, not P.Get(ID, CDM.KEYS.uti.cdText))
+looks:Refresh()
+assert(looks.rows[2].items[1].mixed, "mixed cooldown number")
+Click(ui.simulate)
+assert(playing)
+Click(ui.simulate)
+assert(not playing)
+Click(ui.picker)
+assert(ui.targets:IsShown() and ui.classPicker and ui.characterPicker)
+Click(ui.picker)
+assert(not ui.targets:IsShown())
+Click(ui.chips.ess)
+ui:Layout()
+assert(ui.scope == "ess" and ui.grid and not looks.active and mod.adapter.CurrentPart(ui) == "spells", "bar tab")
+-- "Show it as": the chips hold the drawn sample in one state; nothing is saved.
+do
+    local held = "unset"
+    S.CooldownManagerPreviewState = function(parent, state)
+        assert(parent == ui.stage, "the state reaches only the bar preview")
+        held = state
+    end
+    local bar = assert(ui.showAs, "Show it as")
+    for _, chip in ipairs(bar.chips) do
+        local set = chip.SetActive
+        function chip:SetActive(on) self.lit = on return set(self, on) end
+    end
+    local savedValues, steps = {}, #M.historyUndo
+    for key in pairs(rules) do savedValues[key] = P.Get(ID, key) end
+    ui.PaintPreview()
+    assert(bar:IsShown() and held == "ready", "Ready by default")
+    local labels = {}
+    for i, chip in ipairs(bar.chips) do labels[i] = P.HM.GetControlLabel(chip):GetText() end
+    assert(table.concat(labels, "|") == "Ready|On cooldown|Spell alert|Out of range", table.concat(labels, "|"))
+    local canvasWidth = ui.canvas.GetWidth
+    for _, width in ipairs({ 380, 260, 640, 320 }) do
+        ui.canvas.GetWidth = function() return width end
+        if width == 380 then F.MenuWorld.FireScript(bar, "OnShow") end
+        ui.PaintPreview()
+        local _, _, _, x, y = bar:GetPoint(1)
+        for _, chip in ipairs(bar.chips) do
+            local _, _, _, dx, dy = chip:GetPoint(1)
+            local right = x + dx + chip:GetWidth()
+            assert(right <= width - 8, chip.state .. " leaves the canvas at " .. width)
+            assert(right <= width - 8 - ui.simulate:GetWidth() or y + bar:GetHeight() + dy - chip:GetHeight() >= 8 + ui.simulate:GetHeight(),
+                chip.state .. " overlaps Animate at " .. width)
+        end
+    end
+    ui.canvas.GetWidth = canvasWidth
+    ui.PaintPreview()
+    for _, index in ipairs({ 2, 3, 4, 1 }) do
+        local chip = bar.chips[index]
+        Click(chip)
+        assert(held == chip.state and chip.lit, chip.state)
+        for _, other in ipairs(bar.chips) do assert(other == chip or not other.lit, "one lit chip") end
+    end
+    Click(ui.simulate)
+    ui.PaintPreview() -- the refresh P.Refresh asks for
+    assert(playing and held == nil, "Animate lets the samples play")
+    for _, chip in ipairs(bar.chips) do assert(not chip.lit, "no chip lit while Animate plays") end
+    Click(bar.chips[2])
+    ui.PaintPreview() -- the refresh P.Refresh asks for
+    assert(not playing and held == "cooldown" and bar.chips[2].lit, "a chip stops Animate")
+    for key, value in pairs(savedValues) do assert(P.Get(ID, key) == value, "Show it as wrote " .. key) end
+    assert(#M.historyUndo == steps, "Show it as made an undo step")
+    Click(ui.allTab)
+    assert(not bar:IsShown(), "no Show it as on All bars")
+    Click(ui.chips.ess)
+    assert(bar:IsShown(), "Show it as back on the bar tab")
+end
+assert(ui.elementPanel.title:GetText() == Page.BarName("ess"))
+assert(ui.elementPanel.find.hint:GetText() == P.Tr("Find in %s"):format(Page.ShortName("ess")))
+local function CheckSwitch(slot, home, suffix)
+    local key, panel = CDM.KEYS[slot][suffix], ui.elementPanel
+    local old = P.Get(ID, key)
+    for _, row in ipairs(panel.rows) do
+        if row.def.home.key == home then
+            local field, state = panel.model.Presence(ui, row.def)
+            assert(field == key and state == old, key)
+            assert(panel.model.SetPresence(ui, row.def, not old) and P.Get(ID, key) ~= old, key)
+            assert(panel.model.SetPresence(ui, row.def, old) and P.Get(ID, key) == old, key)
+            return
+        end
+    end
+    error("missing " .. home)
+end
+CheckSwitch("ess", "number", "cdText")
+CheckSwitch("ess", "keybind", "keybind")
+-- A list switch locks its whole home while off: only switches that every setting of the home
+-- waits for are list switches (Spell alert glow does not hold Glow when ready, and so on).
+for _, row in ipairs(ui.elementPanel.rows) do
+    local home = row.def.home.key
+    if home == "cooldown" or home == "glow" or home == "range" or home == "charges" or home == "next" or home == "buffs" then
+        assert(ui.elementPanel.model.Presence(ui, row.def) == nil, home .. " has a switch that locks independent settings")
+    end
+end
+-- The section reset of Rows and size keeps the bar's name, type and on/off (as Reset <bar> does).
+do
+    local on = CDM.KEYS.ess.on
+    local old = P.Get(ID, on)
+    local cfg = P.S.Config(ID)
+    cfg[on] = not old
+    for _, key in ipairs(mod.inspector.ChangedKeys(registry.Part("rows"), "ess")) do
+        assert(key ~= on, "the Rows and size reset turns the bar on or off")
+    end
+    cfg[on] = old
+end
+-- Resetting the attachment converts the position in the same step (Page.ResetAnchor).
+do
+    local anchor = CDM.KEYS.ess.anchor
+    local old, converted = P.Get(ID, anchor), nil
+    local convert = S.CooldownManagerConvertAnchor
+    S.CooldownManagerConvertAnchor = function(slot, value) converted = slot .. ":" .. value return {} end
+    assert(P.Set(ID, anchor, rules[anchor].default + 2))
+    local steps = #M.historyUndo
+    mod.rows.Reset({ anchor })
+    assert(converted == "ess:" .. rules[anchor].default and P.Get(ID, anchor) == rules[anchor].default
+        and #M.historyUndo == steps + 1, "an attachment reset left the position as offsets from the old anchor")
+    S.CooldownManagerConvertAnchor = convert
+    P.Set(ID, anchor, old)
+end
+-- A refresh while Spells is hidden still sizes the scrolled list.
+do
+    entries[#entries + 1] = { key = "s134", texture = 124, family = CDM.FAMILY.COOLDOWN, name = "Frostbolt" }
+    ui.grid.valid = false
+    local height = ui.grid:Refresh()
+    assert(ui.grid.host:GetParent():GetHeight() == height, "the spell list scroll child kept its old height")
+    entries[#entries] = nil
+    ui.grid.valid = false
+    ui.grid:Refresh()
+end
+local tile = assert(ui.grid:Tile("s133"))
+assert(tile.title:GetText() == "Fireball" and ui.grid.plus:IsShown())
+Click(tile)
+assert(Page.popover and Page.popover:IsShown() and Page.popover.key == "s133")
+Page.ClosePopups()
+for _, link in ipairs({ ui.grid.glow, ui.grid.sound, ui.grid.move }) do
+    Click(link)
+    assert(Page.popover:IsShown() and Page.popover.anchor == link and Page.popover.key == "s133")
+    Page.ClosePopups()
+end
+Click(ui.grid.plus)
+assert(Page.picker and Page.picker:IsShown())
+Page.ClosePopups()
+Click(ui.zoomBar.actions.zoomIn)
+assert(ui.zoom.current > 1)
+Click(ui.zoomBar.actions.zoomFit)
+assert(ui.zoom.current == 1)
+assert(mod.nav.SelectPart("rows") and mod.nav.Reveal(CDM.KEYS.ess.anchor))
+assert(mod.nav.SelectPart("spells"))
+Click(ui.allTab)
+assert(looks.active and ui.scope == "all")
+looks.spec.wide.click()
+assert(not looks.active and ui.scope == "all" and ui.inspectedKey == "general", "shared settings")
+print("Cooldown cards, chips, preview, tabs and shared settings passed")
+
+local function VisibleHomes(slot)
+    local panel = ui.elementPanel
+    assert(not panel.globalRow and #panel.rows == #data.homes, "flat homes")
+    local found = {}
+    for _, row in ipairs(panel.rows) do
+        local def = row.def
+        local part = registry.Part(def.home.key)
+        local listed = panel.model.Applies(ui, def)
+        assert(listed == mod.adapter.Listed(part, slot), slot .. " lists " .. def.home.key)
+        if listed then
+            assert(not found[def.home.key])
+            found[def.home.key] = true
+            local key = panel.model.Presence(ui, def)
+            if key and rules[key].suffix then assert(Page.Relevant(slot, rules[key].suffix), key) end
+        end
+    end
+    assert(found[slot == "all" and "general" or "spells"])
+end
+VisibleHomes("all")
+local function Layouts()
+    if not (P.HM.EditorShell and P.HM.EditorShell.DynamicLayoutButton) then return end
+    local view = M.GetPersistentMenuStateTable("editorView")
+    local orders = { right = "lip", center = "lpi", first = "ilp", settingsPreviewParts = "ipl",
+        previewPartsSettings = "pli", previewSettingsParts = "pil" }
+    local original = M.Widgets.OpenDropdown
+    local selectOrder
+    M.Widgets.OpenDropdown = function(owner, choices, current, picked)
+        assert(owner == ui.layoutButton and #choices == 6)
+        selectOrder = picked
+    end
+    for order, expectedOrder in pairs(orders) do
+        Click(ui.layoutButton)
+        selectOrder(order)
+        if ui.orderMotion then M.Widgets.PlayLayoutMotion(ui.orderMotion, true) end
+        assert(view.order == order or order == "right" and view.order == nil)
+        local c = ui.columns
+        local x = { l = c.listX, i = c.inspectorX, p = c.previewX }
+        local a, b, last = expectedOrder:match("(.)(.)(.)")
+        assert(c.order == order and x[a] < x[b] and x[b] < x[last], order)
+        if looks.active then
+            local _, _, _, cardX = looks.frame:GetPoint(1)
+            assert((cardX > 0) == (a == "p"), "looks layout " .. order)
+        end
+    end
+    M.Widgets.OpenDropdown = original
+    ui.body:SetSize(610, 700)
+    ui:Layout()
+    -- Like every Suite page on the shared shell (EditorShell noStack): narrow keeps three columns.
+    assert(not ui.columns.stacked, "the narrow page stacked its preview")
+    ui.body:SetSize(1500, 720)
+    view.order = "right"
+    ui:Layout()
+    print("Six orders and narrow layout passed")
+end
+Click(ui.allTab)
+Layouts()
+for _, slot in ipairs({ "ess", "uti", "def", "ext", "buf", "bar" }) do
+    Click(ui.chips[slot])
+    VisibleHomes(slot)
+    assert(ui.scope == slot and ui.grid.mSlot == slot and shown[slot] == ui.stage, slot)
+    for _, home in ipairs(data.homes) do
+        local part = registry.Part(home.key)
+        if mod.adapter.Listed(part, slot) then
+            assert(mod.nav.SelectPart(home.key) and mod.inspector.Part(ui).key == home.key, slot .. " " .. home.key)
+        end
+    end
+end
+Layouts()
+for _, home in ipairs(data.homes) do
+    if home.shared then
+        assert(Page.OpenHome(home.key, "all"))
+        assert(ui.scope == "all" and mod.inspector.Part(ui).key == home.key, home.key)
+    end
+end
+assert(Page.AddBar(1))
+assert(Page.selected == "c1" and ui.scope == "c1" and Page.IsOn("c1"))
+assert(Page.FocusName(), "name field")
+assert(Page.ShortName("c1") == P.Tr("Custom %d"):format(1))
+assert(mod.nav.Reveal(CDM.KEYS.c1.size))
+assert(ui.geometry:BoxFor(CDM.KEYS.c1.size))
+assert(mod.nav.Reveal(CDM.KEYS.buf.showMissing) and ui.scope == "buf")
+assert(mod.nav.Reveal(CDM.KEYS.bar.barTime) and ui.scope == "bar")
+assert(mod.nav.Reveal(CDM.KEYS.c1.name) and ui.scope == "c1")
+local relaid, refreshCurrent = 0, mod.inspector.RefreshCurrent
+mod.inspector.RefreshCurrent = function(...) relaid = relaid + 1 return refreshCurrent(...) end
+Page.FollowBarShape(ui)
+for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR, CDM.KIND.COOLDOWN }) do
+    local before = relaid
+    assert(P.Set(ID, CDM.KEYS.c1.kind, kind))
+    Page.FollowBarShape(ui)
+    assert(relaid == before + 1, "a new bar type left the rows of the old one in the shown home")
+    ui:Paint()
+    VisibleHomes("c1")
+end
+mod.inspector.RefreshCurrent = refreshCurrent
+assert(Page.DeleteBar("c1"))
+assert(not Page.IsOn("c1") and ui.scope ~= "c1")
+-- Exercise real navigation through all sections of each built-in catalog
+-- shape. The other cooldown slots use the same family. spellsData belongs to
+-- the popover above and deliberately has no independent string control.
+local function CheckReveals(slot)
+    local hits = 0
+    for _, home in ipairs(data.homes) do
+        if mod.adapter.Listed(registry.Part(home.key), slot) then
+            for _, name in ipairs(home.sections) do
+                local keys = data.rules[home.key][name:gsub("^%+", "")]
+                for template in keys:gmatch("%S+") do
+                    local suffix = template:match("^%*_(.+)")
+                    if (not suffix or Page.Relevant(slot, suffix)) and template ~= "spellsData" then
+                        local key = suffix and CDM.KEYS[slot][suffix] or template
+                        assert(mod.nav.Reveal(key, { kind = slot, quiet = true }) and ui.scope == slot, slot .. " " .. key)
+                        hits = hits + 1
+                    end
+                end
+            end
+        end
+    end
+    return hits
+end
+local hits = 0
+for _, slot in ipairs({ "ess", "buf", "bar", "all" }) do hits = hits + CheckReveals(slot) end
+assert(hits >= 255)
+print("Exact setting reveals", hits)
+F.MenuWorld.FireScript(ui.previewBody, "OnHide")
+assert(not live and not ui.live and released[ui.stage])
+print("Bar switching, add, rename, delete, release passed")
