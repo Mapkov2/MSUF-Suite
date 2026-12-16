@@ -1,0 +1,331 @@
+-- The Chat page's Looks tab (Pages/Chat/ChatLooks.lua on Menu/LookPage.lua) on the real Suite controller:
+--   1. the cards: Current look, then the nine looks of the approved picture (MSUF Forever last), every one painted
+--      as a small chat window by the runtime's own preview painter;
+--   2. a card writes exactly what choosing it in the old "Style preset" list wrote (the look choice and its
+--      preset's look settings, nothing outside the look's visualKeys), as one undo step "Chat, Look: <name>",
+--      is marked, and undoes; Current look brings back the first values;
+--   3. every "Handy extras" chip switches its setting on and off (a Chat behavior or messenger chip turns its
+--      module on with it) and is ticked while on.
+-- usage: lua suite_chat_looks_contract.lua <suite root> <Mainline|Forever> <host root>
+local root, mode = assert(arg[1]):gsub("\\", "/"), arg[4]
+arg[4] = "fixture"
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+arg[4] = mode
+local env, M, P = F.env, F.M, F.P
+local checks = 0
+local function Check(ok, message)
+    checks = checks + 1
+    assert(ok, message)
+    return ok
+end
+-- The Chat runtime's surface providers and painters (as suite_chat_preview_contract loads them); native Chat stays off.
+local function File(path, addon, ns) assert(F.world:LoadFile(root .. "/" .. path, addon, ns)) end
+File("MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Modules", {})
+File("MSUF_Suite_Modules/Surfaces.lua", "MSUF_Suite_Modules", {})
+local runtime = { NS = env.MSUFSuite, Suite = env.MSUFSuite.Suite }
+for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance", "MinimalChrome", "Unread", "Sidebar",
+    "Positions", "Floating", "ToolbarGeometry", "Toolbar", "CompleteMessages", "Window", "PreviewSnapshot", "Preview" }) do
+    File("MSUF_Suite_Chat/" .. file .. ".lua", "MSUF_Suite_Chat", runtime)
+end
+assert(P.LoadEditors(), "the editor content did not load")
+-- The homes (ChatHomesData.lua) on the running client, through the shared homes check; red without a rule.
+local Homes = dofile(root .. "/tools/tests/suite_homes_support.lua")
+local failures = Homes.Check(P, "chat")
+Check(#failures == 0, "the chat homes do not hold: " .. table.concat(failures, "; "))
+local rules = P.ChatHomesData.rules.history
+local saved = rules["How much"]
+rules["How much"] = nil
+Homes.Reset(P, "chat")
+Check(#Homes.Check(P, "chat") > 0, "the homes check stayed green without the History rule")
+rules["How much"] = saved
+Homes.Reset(P, "chat")
+Check(#Homes.Check(P, "chat") == 0, "the homes check did not recover")
+assert(M.SyncExternalHistoryState(), "no undo baseline")
+local Page, Looks, Tr = assert(P.LookPage, "LookPage.lua is not loaded"), assert(P.ChatLooks, "ChatLooks.lua is not loaded"), P.Tr
+local methods = F.world.widgets.Methods
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+local setColor = methods.SetColorTexture
+methods.SetColorTexture = function(self, r, g, b, a, ...)
+    self.testColor = { r, g, b, a }
+    if setColor then return setColor(self, r, g, b, a, ...) end
+end
+local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
+local ID = "chat"
+local look = P.catalog[ID].look
+
+-- The values choosing a look in the old list wrote (Bridge.lua LookEdit through P.Set).
+local function OldValues(choice)
+    local values = { look = choice }
+    for key, value in pairs(look.presets[choice]) do values[key] = value end
+    return values
+end
+
+local spec = Looks.Spec()
+local keys = {}
+for _, key in ipairs(spec.keys()) do
+    Check(key == "look" or look.visualKeys[key], "a look writes a setting outside the look's visual keys: " .. key)
+    keys[key] = true
+end
+local parent = env.CreateFrame("Frame", nil, env.UIParent)
+parent:SetSize(900, 800)
+local page = Page.New(parent, spec)
+page.frame.clip:SetWidth(700)
+page.frame:Show()
+if not page.built then F.MenuWorld.FireScript(page.frame, "OnShow") end
+page:Layout()
+page:Refresh(true)
+-- The pictures paint a few per frame (LookPage BATCH).
+F.mw:RunTimers(100)
+
+-- 1. cards and pictures.
+local NAMES = { "Midnight Dark", "Midnight Blue", "Clean Modern", "Class Style", "Immersive", "Compact", "Modern RPG",
+    "Blizzard Classic", "MSUF Forever" }
+Check(#page.cards == 10 and page.cards[1].card.key == Page.CURRENT, "the cards are not Current look and nine looks")
+for index, name in ipairs(NAMES) do
+    Check(page.cards[index + 1].card.name == name, "card " .. index + 1 .. " is not " .. name)
+end
+for _, frame in ipairs(page.cards) do
+    local mini = frame.picture.chatMini
+    Check(mini and mini.parts.visual and mini.parts.tabs[3].Text:GetText() == Tr("Trade"),
+        "card " .. frame.card.name .. " has no chat picture")
+end
+local blue = page.cards[3].picture.chatMini.parts
+local r, g, b = P.Suite.RGB(look.presets[1].panelColor)
+local color = blue.visual.panel.testColor or {}
+Check(color[1] and math.abs(color[1] - r) + math.abs(color[2] - g) + math.abs(color[3] - b) < 0.02,
+    "the Midnight Blue picture is not painted in its own background color")
+
+-- 2. every card: what the old list wrote, one named undo step, marked, undone.
+local before = {}
+for key in pairs(keys) do before[key] = P.Get(ID, key) end
+local function Same(values)
+    for key, value in pairs(values) do
+        if P.Get(ID, key) ~= value then return false, key end
+    end
+    return true
+end
+for index = 2, #page.cards do
+    local frame = page.cards[index]
+    local key, steps = frame.card.key, #M.historyUndo
+    local values = OldValues(key)
+    for setting in pairs(values) do Check(keys[setting], "a card writes a key Current look does not keep: " .. setting) end
+    local already = Same(values)
+    Click(frame)
+    local same, wrong = Same(values)
+    Check(same, "card " .. frame.card.name .. " did not write " .. tostring(wrong))
+    Check(already and #M.historyUndo == steps or #M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label
+        == Tr("%s, Look: %s"):format(Tr("Chat"), Tr(frame.card.name)), "card " .. frame.card.name .. " is not one named undo step")
+    Check(Page.Selected(page) == key and frame.selected and frame.note:GetText() == Tr("Selected"),
+        "card " .. frame.card.name .. " is not marked")
+    Check(already or M.Undo(), "card " .. frame.card.name .. " did not undo")
+    local back, wrongBack = Same(before)
+    Check(back, "card " .. frame.card.name .. " did not undo " .. tostring(wrongBack))
+end
+Click(page.cards[4])
+Click(page.cards[1])
+Check(Same(before) and Page.Selected(page) == Page.CURRENT, "Current look did not bring back the first values")
+
+-- Tabs > Boxes after any look draws boxes (MSUF_Suite_Chat/Window.lua needs tabIndividualPanels and tabPanel).
+local boxes
+for _, tile in ipairs(P.ChatHomesData.tiles["tabs/Style"]) do if tile.label == "Boxes" then boxes = tile.set end end
+local checked = 0
+for choice, preset in pairs(look.presets) do
+    checked = checked + 1
+    local function After(key)
+        if boxes[key] ~= nil then return boxes[key] end
+        if preset[key] ~= nil then return preset[key] end
+        return P.Get(ID, key)
+    end
+    Check(After("tabIndividualPanels") == true and After("tabPanel") == true,
+        "Tabs > Boxes after the look " .. choice .. " draws no boxes")
+end
+Check(checked == 9, "Boxes was not checked after the nine looks")
+
+-- 3. the chips.
+local chips = page.rows[1].items
+Check(#chips == 9, "Handy extras has not nine chips")
+local MODULES = { "chatComfort", false, false, false, false, false, false, "chatComfort", "chatMessenger" }
+local SETTINGS = { "chatClassColors", "shortenChannels", "allTimestamps", "linkURLs", "copyMessages", "saveHistory",
+    "spamFilter", "chatArrows", "enabled" }
+for index, chip in ipairs(chips) do
+    local module, setting = MODULES[index] or ID, SETTINGS[index]
+    local function On() return P.Get(module, setting) == true and P.Get(module, "enabled") ~= false end
+    local start = On()
+    Click(chip)
+    Check(On() == not start and chip.tick:IsShown() == not start, "chip " .. chip.item.name .. " did not switch " .. setting)
+    Click(chip)
+    Check(On() == start and chip.tick:IsShown() == start, "chip " .. chip.item.name .. " did not switch back")
+    if not start then
+        Click(chip)
+        Check(P.Get(module, "enabled") == true and P.Get(module, setting) == true, "chip " .. chip.item.name
+            .. " did not turn its module on")
+        Click(chip)
+    end
+end
+-- 4. the page: Looks is the first tab on the first visit, a tab shows its view, "Show me" drives the samples.
+parent:Hide()
+-- The chat window client API the page reads (as suite_chat_preview_contract stubs it).
+methods.GetWrappedWidth = methods.GetWrappedWidth or function(self) return self:GetStringWidth() end
+methods.SetPropagateKeyboardInput = methods.SetPropagateKeyboardInput or function() end
+methods.IsProtected = methods.IsProtected or function() return false end
+env.GetCursorPosition = env.GetCursorPosition or function() return 100, 100 end
+env.MOVING_CHATFRAME = false
+env.GetCurrentKeyBoardFocus = env.GetCurrentKeyBoardFocus or function() return nil end
+env.Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
+env.FCF_CanOpenNewWindow = env.FCF_CanOpenNewWindow or function() return true end
+env.FCF_IsChatWindowIndexReserved = env.FCF_IsChatWindowIndexReserved or function(index) return index <= 3 end
+env.FCF_IsChatWindowIndexActive = env.FCF_IsChatWindowIndexActive or function() return false end
+env.IsBuiltinChatWindow = env.IsBuiltinChatWindow or function(frame) return frame == env.ChatFrame1 end
+-- The page's tab bar (Chat.lua TabBar): its setValue is what a click on a tab calls.
+local tabBar
+local BuildBar = P.W.ScopeOverrideBar
+local function CaptureBar(ctx, head, opts)
+    if opts.values and opts.values[1] and opts.values[1].value == "looks" then tabBar = opts end
+    return BuildBar(ctx, head, opts)
+end
+P.W.ScopeOverrideBar = CaptureBar
+Check(M.SelectPage("suite_chat"), "the Chat page did not open")
+P.W.ScopeOverrideBar = BuildBar
+local function ClickTab(tab) assert(tabBar, "the Chat page has no tab bar").setValue(tab) end
+-- The core's class power stub of this world cannot run the login timers: no timers are run here.
+local mod = P.EditorRegistry.Modules().chat
+local ui = assert(mod.nav.ui, "the Chat page has no editor")
+local chat = assert(P.ChatEditorPreview.Current(), "the Chat page has no preview")
+ui.body:SetSize(1500, 700)
+ui:Layout()
+local adapter = mod.adapter
+Check(adapter.HomesTab() == "looks" and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(),
+    "the first visit does not open the Looks tab")
+local row = assert(chat.showMeRow, "the preview has no Show me chips")
+Check(not row:IsShown(), "Show me shows on the Looks tab")
+adapter.SetHomesTab(ui, "chat")
+Check(adapter.HomesTab() == "chat" and ui.elementPanel:IsShown() and ui.inspector:IsShown() and row:IsShown()
+    and chat.view == "chat", "the Chat tab does not show the list, the settings and the chat view")
+-- A tab picked on the bar opens a home of that tab: the settings of the last part (another tab's home) do not stay.
+local function Home()
+    local current = mod.allSettings.Current(ui)
+    return current and current.part.home
+end
+mod.nav.SelectPart("messages")
+Check(Home() and Home().key == "messages", "Messages did not open its home")
+ClickTab("bubbles")
+Check(Home() and Home().tab == "bubbles", "the Speech bubbles tab kept the settings of " .. tostring(Home() and Home().key))
+ClickTab("chat")
+Check(Home() and Home().tab == "chat", "the Chat tab kept the settings of " .. tostring(Home() and Home().key))
+-- Highlighted words: the Notice and sound heading switch is the keyword alerts module's own switch.
+mod.nav.SelectPart("keywordAlerts")
+local notice
+for _, group in ipairs(mod.allSettings.Current(ui).order) do
+    if group.registry and group.registry.title == "Notice and sound" then notice = group end
+end
+local noticeSwitch = notice and notice.header.homeSwitch
+if Check(noticeSwitch and noticeSwitch:IsShown(), "Notice and sound has no heading switch") then
+    local before = P.Get("keywordAlerts", "enabled") == true
+    Click(noticeSwitch)
+    Check((P.Get("keywordAlerts", "enabled") == true) == not before, "the Notice and sound switch did not switch keyword alerts")
+    Click(noticeSwitch)
+    Check((P.Get("keywordAlerts", "enabled") == true) == before, "the Notice and sound switch did not switch back")
+end
+-- Show me: the chips at their measured widths, in lines inside a narrow preview.
+local wide = chat.viewport:GetWidth()
+chat.viewport:SetWidth(260)
+F.MenuWorld.FireScript(chat.viewport, "OnSizeChanged")
+local lines, inside, count = {}, true, 0
+for _, button in pairs(row.buttons) do
+    local _, _, _, x, y = button:GetPoint(1)
+    if not lines[y] then lines[y], count = true, count + 1 end
+    inside = inside and x >= 0 and x + button:GetWidth() <= 260 - 16 + 0.5
+end
+Check(inside and count > 1, "Show me does not wrap inside a narrow preview")
+chat.viewport:SetWidth(wide)
+F.MenuWorld.FireScript(chat.viewport, "OnSizeChanged")
+local config = P.S.Config(ID)
+config.idleSeconds, config.idleAlpha, config.messageFading = 10, 30, false
+P.ChatPreviewMotion.Refresh(chat)
+local function Pick(id)
+    Click(row.buttons[id])
+    return chat.liveState
+end
+local state = Pick("faded")
+Check(chat.showMe == "faded" and row.buttons.faded.active ~= false and state and math.abs(state.idle - 0.3) < 0.01,
+    "Show me: Faded does not show the idle fade's end")
+state = Pick("typing")
+Check(chat.showMe == "typing" and state.idle == 1 and state.chrome == 1, "Show me: While typing is not awake")
+state = Pick("message")
+Check(chat.showMe == "message" and state.arrived == false, "Show me: New message does not start before the line")
+Pick("normal")
+Check(chat.showMe == nil, "Show me: Normal does not return to the live samples")
+-- While typing with "Move messages above the input": the sample's push ends when the sample is left, the menu
+-- closes or combat comes (no animation driver keeps running).
+local Moving = function() return runtime.Chat.MessageInputMoving(chat.parts.sample) and true or false end
+config.animateInput, config.inputPushMessages, config.inputTop = true, true, false
+Pick("typing")
+Check(Moving(), "While typing does not push the messages")
+Pick("normal")
+Check(not Moving(), "the message push keeps running after While typing was left")
+Pick("typing")
+F.MenuWorld.FireScript(chat.header, "OnHide")
+Check(not Moving(), "the message push keeps running after the menu closed")
+Pick("typing")
+F.MenuWorld.FireScript(chat.viewport, "OnEvent", "PLAYER_REGEN_DISABLED")
+Check(not Moving(), "the message push keeps running in combat")
+F.MenuWorld.FireScript(chat.viewport, "OnEvent", "PLAYER_REGEN_ENABLED")
+Pick("normal")
+config.idleSeconds = 0
+P.Set("chatMessenger", "enabled", false)
+Click(row.buttons.whisper)
+Check(chat.view == "chat", "Show me: Whisper changed the view while the whisper window is off")
+if P.Available("chatMessenger") then
+    P.Set("chatMessenger", "enabled", true)
+    Click(row.buttons.whisper)
+    Check(chat.view == "messenger", "Show me: Whisper does not show the whisper window")
+    adapter.SetHomesTab(ui, "chat")
+    adapter.SetHomesTab(ui, "whispers")
+    Check(chat.view == "messenger" and not row:IsShown(), "the Whisper windows tab does not show the whisper window")
+    P.Set("chatMessenger", "enabled", false)
+end
+config.styleBubbles, config.bubbleStyleNearby = true, true
+adapter.SetHomesTab(ui, "bubbles")
+Check(adapter.HomesTab() == "bubbles" and chat.view == "bubbles", "the Speech bubbles tab does not show the bubbles")
+adapter.SetHomesTab(ui, "looks")
+Check(ui.elementPanel:IsShown() == false and chat.view == "chat", "the Looks tab does not show the chat beside the looks")
+-- On Looks a click on an element opens its home on its tab; the element stays selected.
+local input
+for _, handle in ipairs(chat.handles) do
+    local meta = P.ChatPreviewMeta.handles[P.ChatEditorPreview.HandleId(handle) or ""]
+    if meta and meta.part == "input" and handle:IsVisible() and handle.hitVisible ~= false then input = handle end
+end
+if Check(input, "the preview has no input line to click") then
+    -- The kit's plain click (no overlap picker: that one opens the settings itself).
+    chat.kit.opts.click(input, "LeftButton", false)
+    Check(adapter.HomesTab() == "chat" and ui.elementPanel:IsShown() and ui.inspector:IsShown() and Home()
+        and Home().key == "input" and chat.viewport._selectedHandle == input,
+        "a click on the input line on Looks did not open Input line: " .. tostring(Home() and Home().key))
+end
+-- Looks, Maximize, Chat in the maximized copy, Restore: the first copy shows Chat too (no Looks left over it, so a
+-- search on the Chat tab, which changes no tab, still shows its settings).
+ClickTab("looks")
+Check(not ui.elementPanel:IsShown(), "fixture: Looks is not on before Maximize")
+P.W.ScopeOverrideBar = CaptureBar
+M.frame._msuf2WindowState = "maximized"
+Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not maximize the Chat page")
+P.W.ScopeOverrideBar = BuildBar
+local big = mod.nav.ui
+Check(big ~= ui, "fixture: maximize did not build its own copy of the page")
+ClickTab("chat")
+Check(big.elementPanel:IsShown(), "the maximized copy does not show the Chat tab")
+M.frame._msuf2WindowState = "normal"
+Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not restore the Chat page")
+-- The fixture does not dispatch OnShow to the shown copy's frames; the client does (the body, then the preview).
+F.MenuWorld.FireScript(ui.body, "OnShow")
+F.MenuWorld.FireScript(chat.viewport, "OnShow")
+Check(mod.nav.ui == ui and P.ChatEditorPreview.Current() == chat, "fixture: Restore does not drive the first copy")
+Check(ui.elementPanel:IsShown() and ui.inspector:IsShown() and chat.view == "chat",
+    "after Restore the first copy keeps its Looks over the Chat tab")
+mod.nav.Reveal("timestampFormat", { quiet = true })
+Check(ui.inspector:IsShown() and Home() and Home().key == "time", "a search on the Chat tab after Restore shows no settings")
+print(("Chat looks %s: %d checks passed"):format(arg[2] or "Mainline", checks))

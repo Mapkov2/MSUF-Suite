@@ -232,6 +232,12 @@ function S.ChatPreviewInputAnimation(owner, config, parts)
     end
 end
 
+-- The menu closed, combat came or the typing sample was left: the sample's animation and message push end now.
+function S.ChatStopPreviewInputAnimation(owner, parts)
+    Stop(owner)
+    if parts and parts.sample then C.ResetInputMessagePush(parts.sample) end
+end
+
 function C.StopInputAnimations()
     for owner in pairs(records) do Stop(owner) end
     for frame, push in pairs(pushes) do

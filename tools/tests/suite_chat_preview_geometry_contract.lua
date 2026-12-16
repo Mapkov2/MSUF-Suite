@@ -114,6 +114,8 @@ Check(geometry >= 45, "Chat lists " .. geometry .. " geometry keys")
 assert(M.SelectPage("suite_chat"), "the Chat page did not open")
 mw:RunTimers(1000)
 local ui = assert(mod.nav.ui, "the Chat page has no editor")
+-- The page opens on its Looks tab the first time: these checks are about the Chat tab.
+mod.adapter.SetHomesTab(ui, "chat")
 local chat = assert(P.ChatEditorPreview.Current(), "the Chat page has no preview")
 ui.body:SetSize(1500, 700)
 ui:Layout()
@@ -194,8 +196,14 @@ end
 for _, spec in ipairs(tabsGroup and tabsGroup.plan or {}) do
     if not spec.note then tabsRows = tabsRows + 1 end
 end
-Check(tabsGroup and tabsGroup.open and (tabsGroup.style == "fold") == (tabsRows > 1)
-    and (tabsGroup.chevron ~= nil and tabsGroup.chevron:IsShown()) == (tabsRows > 1), "a group of the one-page Tabs part does not start open with its fold")
+if P.EditorHomes.Of(mod) then
+    -- The Tabs home (ChatHomesData.lua): "+Place and size" is an open section under its title, no fold.
+    Check(tabsGroup and tabsGroup.open and tabsGroup.style == "title" and not (tabsGroup.chevron and tabsGroup.chevron:IsShown()),
+        "the Place and size section of the Tabs home does not start open under its title")
+else
+    Check(tabsGroup and tabsGroup.open and (tabsGroup.style == "fold") == (tabsRows > 1)
+        and (tabsGroup.chevron ~= nil and tabsGroup.chevron:IsShown()) == (tabsRows > 1), "a group of the one-page Tabs part does not start open with its fold")
+end
 local tabRow = panel.rowByKey.tabPanel
 Check(tabRow and tabRow.frame:IsShown(), "the Tabs group does not show its tabPanel row")
 local tabPanel = P.Get("chat", "tabPanel")

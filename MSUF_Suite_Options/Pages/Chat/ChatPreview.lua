@@ -299,7 +299,10 @@ local function Lifecycle(ui)
     local function Suspend(ui)
         ui.inputEpoch = (ui.inputEpoch or 0) + 1
         ui.kit:Release()
-        if ui.parts.fontReady then P.S.ChatWatchPreview(ui.viewport) end
+        if ui.parts.fontReady then
+            P.S.ChatWatchPreview(ui.viewport)
+            P.S.ChatStopPreviewInputAnimation(ui.parts.input, ui.parts)
+        end
         for _, handle in ipairs(ui.handles) do handle:EnableKeyboard(false) end
         ui.kit.opts.focus(ui.viewport, nil, false)
     end

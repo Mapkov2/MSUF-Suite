@@ -12,7 +12,7 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local PAGE = root .. "/MSUF_Suite_Options/Pages/Chat/"
 local MODULES = { "chat", "chatComfort", "chatMessenger", "keywordAlerts", "guildChatPrivacy" }
 local HOST = { ["cvar:showTimestamps"] = true, ["cvar:guildMemberNotify"] = true,
-    ["skin:theme.nativeSystemChatColor"] = true }
+    ["skin:theme.nativeSystemChatColor"] = true, ["skin:color.blizzardYellow"] = true }
 local ORDER = { size = 1, look = 2, colors = 3, text = 4, shown = 5 }
 local GEOMETRY = { x = true, y = true, width = true, height = true, size = true, layer = true }
 local AXES = { x = true, y = true, width = true, height = true, font = true }

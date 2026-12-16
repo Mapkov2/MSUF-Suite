@@ -111,12 +111,29 @@ do
     assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_messages_colors")
     assert(control.tooltip.body == "Uses Blizzard yellow for system messages, including guild login messages.")
     local previous, theme = _G.MapkoSkin, { nativeSystemChatColor = false }
+    local yellow = { .8, .7, .1, 1 }
     _G.MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = theme }, Theme = {
         SetAppearance = function(key, value) theme[key] = value end,
+        GetColorTable = function(key) assert(key == "blizzardYellow") return yellow end,
+        SetColor = function(key, ...) assert(key == "blizzardYellow") yellow = { ... } return true end,
     } }
     assert(control.get() == false)
+    local key = "skin:color.blizzardYellow"
+    local mod = P.EditorRegistry.Modules().chat
+    local entry = assert(mod.search.EntryFor(key))
+    assert(entry.sectionId == control.meta.sectionId and entry.key == key)
+    local target = assert(mod.adapter.HostColor(key))
+    assert(target.settingKey == "msufsuite.skin.color.blizzardYellow" and target.get() == .8)
+    local history, steps = P.WithHistory, {}
+    P.WithHistory = function(_, source, write) steps[#steps + 1] = source return write() end
+    target.set(.3, .4, .5, 1)
+    assert(target.get() == .3 and steps[1] == "suite:skin.color.blizzardYellow" and #steps == 1)
     control.set(true)
+    P.WithHistory = history
     assert(control.get() == true and theme.nativeSystemChatColor == true)
+    assert(steps[2] == "suite:skin.theme.nativeSystemChatColor" and #steps == 2, "native mode bypassed history")
+    local blocked, reason = mod.adapter.HostColor(key)
+    assert(not blocked and reason, "native mode must explain why the shared color is unavailable")
     _G.MapkoSkin = previous
 end
 do

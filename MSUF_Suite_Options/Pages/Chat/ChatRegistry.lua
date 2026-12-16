@@ -119,6 +119,7 @@ local _, mod = registerer.Register("chat", {
     page = "suite_chat", prefix = "suite_chat_", global = "chat",
     listGroups = ListGroups(), groupTitles = GroupTitles(), data = { Rows },
     legacy = LegacyTable, dropped = DroppedTable, hints = HintTable,
+    homes = function() return P.ChatHomesData end,
     -- The other catalog modules this page shows: MSUF's search takes their rows from this registry.
     feeds = { "chatComfort", "chatMessenger", "keywordAlerts", "guildChatPrivacy" },
     -- Parts of the former page (menu state, favourites) -> the part that holds their settings now.

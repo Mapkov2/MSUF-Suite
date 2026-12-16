@@ -6,29 +6,20 @@ P.ChatPreviewPaint = Paint
 -- The sample lines as the game draws them (ChatPreviewText.lua).
 local function SampleText() return P.ChatPreviewText.Lines(P.S.Config(ID)) end
 
-function Paint.Build(ui)
-    function Paint.EnsureTabs(ui)
-        local parts = ui.parts
-        for index = #parts.tabs + 1, parts.nativeTabCount or 2 do
-            local tab = CreateFrame("Frame", nil, parts.tabGroup)
-            tab.Text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            tab.Text:SetText(P.Tr("General"))
-            parts.tabs[index] = tab
-            ui.addHandle(ui, tab, ui.targets.tab.spec, 5)
-        end
-    end
-    local function Font(owner, template, text)
-        local label = owner:CreateFontString(nil, "OVERLAY", template)
-        label:SetText(P.Tr(text))
-        return label
-    end
+local function Font(owner, template, text)
+    local label = owner:CreateFontString(nil, "OVERLAY", template)
+    label:SetText(P.Tr(text))
+    return label
+end
 
-    local sample = CreateFrame("Frame", nil, ui.stage)
+-- The sample regions the runtime's preview painter (MSUF_Suite_Chat/Preview.lua) draws on, on any stage: the
+-- page's preview and the look cards' small pictures. tabs: the tab labels; lines: how many message lines.
+function Paint.NewParts(stage, tabs, lines)
+    local sample = CreateFrame("Frame", nil, stage)
     sample:SetSize(420, 180)
     local parts = { sample = sample, settings = {}, tabs = {}, icons = {}, width = 420 }
-    ui.parts, ui.ctx.chatPreview = parts, parts
-    parts.tabGroup = CreateFrame("Frame", nil, ui.stage)
-    for index, label in ipairs({ "General", "Party" }) do
+    parts.tabGroup = CreateFrame("Frame", nil, stage)
+    for index, label in ipairs(tabs) do
         local tab = CreateFrame("Frame", nil, parts.tabGroup)
         tab.Text = Font(tab, "GameFontNormalSmall", label)
         tab.Text:SetPoint("CENTER")
@@ -39,15 +30,14 @@ function Paint.Build(ui)
     parts.textClip:SetAllPoints(sample)
     parts.textClip:SetClipsChildren(true)
     parts.messageLines = {}
-    for index = 1, 3 do
+    for index = 1, lines do
         local line = Font(parts.textClip, "GameFontHighlightSmall", "")
         line:SetJustifyH("LEFT")
         parts.messageLines[index] = line
     end
     parts.lines = parts.messageLines[1]
     parts.lines:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", 0, 0)
-    parts.text = SampleText()
-    parts.sidebar = CreateFrame("Frame", nil, ui.stage)
+    parts.sidebar = CreateFrame("Frame", nil, stage)
     for index = 1, 5 do
         local icon = PixelLayoutRegion(CreateFrame("Button", nil, parts.sidebar))
         icon:SetSize(24, 24)
@@ -66,6 +56,23 @@ function Paint.Build(ui)
     local _, _, _, alpha = parts.lines:GetShadowColor()
     fonts.shadowAlpha, fonts.shadowX = alpha or 0, parts.lines:GetShadowOffset() or 1
     parts.fonts = fonts
+    return parts
+end
+
+function Paint.Build(ui)
+    function Paint.EnsureTabs(ui)
+        local parts = ui.parts
+        for index = #parts.tabs + 1, parts.nativeTabCount or 2 do
+            local tab = CreateFrame("Frame", nil, parts.tabGroup)
+            tab.Text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            tab.Text:SetText(P.Tr("General"))
+            parts.tabs[index] = tab
+            ui.addHandle(ui, tab, ui.targets.tab.spec, 5)
+        end
+    end
+    local parts = Paint.NewParts(ui.stage, { "General", "Party" }, 3)
+    ui.parts, ui.ctx.chatPreview = parts, parts
+    parts.text = SampleText()
 end
 
 -- Anchor the hit to its own line so it follows the shared text offset.

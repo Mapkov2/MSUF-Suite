@@ -74,7 +74,10 @@ function Rows.SystemMessageColor(section)
     row.id, row.label, row.kind = key, Tr("Blizzard color for system messages"), "toggle"
     row.historyMode = "none"
     row.get = function() return skin.GetNativeSystemChatColor() == true end
-    row.set = skin.SetNativeSystemChatColor
+    row.set = function(value)
+        return P.SkinPageKit.Change(P.SkinPageKit.LoadedEngine(), row.label, "theme." .. key,
+            function() return skin.SetNativeSystemChatColor(value) end)
+    end
     row.isEnabled = function() return skin.GetNativeSystemChatColor() ~= nil and not P.Combat() end
     return row
 end
@@ -135,6 +138,68 @@ end
 
 function Rows.MessengerReady() return not P.Combat() and P.S.Status(MESSENGER) == "Active" end
 
+------------------------------------------------------------------ tabs
+-- Looks | Chat | Whisper windows | Speech bubbles (ChatHomesData tabs): Looks is the look page (ChatLooks.lua),
+-- the others list their homes and show that view in the preview. The first visit opens Looks, later the last tab.
+local TABS = { "looks", "Looks", "chat", "Chat", "whispers", "Whisper windows", "bubbles", "Speech bubbles" }
+local VIEWS = { looks = "chat", chat = "chat", whispers = "messenger", bubbles = "bubbles" }
+local TAB_BAR_WIDTH = 460
+local shown -- the page copy on screen (Maximize builds a second one)
+
+local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(P.M, "MSUF_Suite_ChatTabs") end
+local function CurrentTab()
+    local tab = TabState().tab
+    return VIEWS[tab] and tab or "looks"
+end
+
+-- A tab picked on the bar: a home of another tab (the last part, a reveal's home) gives way to the tab's first home
+-- (a jump to a home's tab selects its own part). True when it selected a part (the selection painted the shell).
+local function FollowTab(page, tab)
+    local mod, ui = P.ChatEditor.mod, page.ui
+    local homes = tab ~= "looks" and P.EditorHomes.Of(mod)
+    if not homes then return false end
+    local focus = mod.inspector.Part(ui)
+    local home = focus and (ui.homeShownFor == focus and ui.homeShown or homes.HomeOf(focus))
+    if home and home.tab == tab then return false end
+    local scope = P.EditorRegistry.Scope(mod) or "all"
+    for _, candidate in ipairs(homes.List()) do
+        if candidate.tab == tab and P.EditorHomesList.Shows(mod, candidate, scope, mod.rows.SuiteFont()) then
+            local part = P.EditorHomesList.FocusPart(mod, ui, candidate)
+            return part ~= nil and mod.nav.SelectPart(part.key) ~= false
+        end
+    end
+    return false
+end
+
+local function ShowTab(page, tab, follow)
+    TabState().tab, page.tab = tab, tab
+    if page.looks then page.looks:SetActive(tab == "looks", tab ~= "looks") end
+    local chat = P.ChatEditorPreview.Current()
+    if chat then
+        P.ChatPreviewExtras.Show(chat, VIEWS[tab])
+        P.ChatEditorPreview.SetShowMeShown(chat, tab == "chat")
+    end
+    if page.selector then page.selector:Refresh() end
+    if tab ~= "looks" and not (follow and FollowTab(page, tab)) then page.ui:Paint() end
+end
+
+local function TabBar(ctx, head, page)
+    if not P.W.ScopeOverrideBar then return end
+    local values = {}
+    for index = 1, #TABS, 2 do values[#values + 1] = { value = TABS[index], text = Tr(TABS[index + 1]) } end
+    local function Set(tab) ShowTab(page, tab, true) end
+    page.selector = P.W.ScopeOverrideBar(ctx, head, { values = values, width = TAB_BAR_WIDTH, maxRight = TAB_BAR_WIDTH,
+        label = "", labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = Set })
+    if P.M.BindSegment then P.M.BindSegment(ctx, page.selector, CurrentTab, Set, P.Meta(PAGE, ID, "view.tab", "ephemeral")) end
+end
+
+-- The homes layer asks for the tab and opens the one of a jump's home (search hit, preview click, nav).
+-- (The registry copied the adapter when it registered: the module's own adapter gets them too.)
+for _, adapter in ipairs({ P.ChatEditor.adapter, P.ChatEditor.mod and P.ChatEditor.mod.adapter or nil }) do
+    adapter.HomesTab = function() return CurrentTab() end
+    adapter.SetHomesTab = function(_, tab) if shown then ShowTab(shown, tab) end end
+end
+
 -- The chat window moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local TAB_ACTIONS_SECTION = PAGE .. "_tabs_look"
 local function Build(ctx)
@@ -157,10 +222,24 @@ local function Build(ctx)
                 meta = P.Meta(PAGE, ID, "deleteTabs", "action", TAB_ACTIONS_SECTION) },
         },
     }
-    P.EditorShell.Attach(ctx, { module = ID, title = "Chat", height = 640,
+    local page = {}
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Chat", height = 640,
         room = function(width) return P.EditorTopBar.Room(width, actions) end,
-        actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, actions) end,
+        actions = function(head, shell)
+            TabBar(ctx, head, page)
+            P.EditorTopBar.Actions(ctx, head, shell, actions)
+        end,
         preview = function(ui, parent) return P.ChatEditorPreview.Build(ui, parent) end })
+    shown = page
+    page.looks = P.LookPage.AttachShell(page.ui, P.ChatLooks.Spec())
+    page.ui.body:HookScript("OnShow", function() shown = page end)
+    -- Maximize and Restore show the other copy: it catches up with a tab picked in the copy that was on screen (its
+    -- preview is the current one again by now, ChatEditorPreview.Build).
+    page.ui.preview.chat.viewport:HookScript("OnShow", function()
+        if page.tab ~= CurrentTab() then ShowTab(page, CurrentTab(), true) end
+    end)
+    P.M.TrackRefresh(ctx, function() page.looks:Refresh() end)
+    ShowTab(page, CurrentTab(), true)
     P.MergedRows.Watch(ctx, ID)
 end
 

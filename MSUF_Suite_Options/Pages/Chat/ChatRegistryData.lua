@@ -158,6 +158,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "colors",
         { "skin:theme.nativeSystemChatColor", ALL, "tools", editor = "systemMessageColorRow" },
+        { "skin:color.blizzardYellow", ALL, "tools", color = true },
     },
     { "text",
         { "font", ALL, "text", basics = true },

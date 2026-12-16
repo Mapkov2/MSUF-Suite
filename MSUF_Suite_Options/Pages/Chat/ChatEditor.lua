@@ -35,7 +35,8 @@ Editor.ForeignRule = ForeignRule
 ------------------------------------------------------------------ search
 local HOST_LABELS = { ["cvar:showTimestamps"] = "Timestamps (Blizzard setting)",
     ["cvar:guildMemberNotify"] = "Guild login messages",
-    ["skin:theme.nativeSystemChatColor"] = "Blizzard color for system messages" }
+    ["skin:theme.nativeSystemChatColor"] = "Blizzard color for system messages",
+    ["skin:color.blizzardYellow"] = "System message color (shared skin yellow)" }
 -- Names of the settings without a chat rule (the search's host entries).
 A.HostLabels = setmetatable({}, { __index = function(_, key)
     if HOST_LABELS[key] then return HOST_LABELS[key] end
@@ -313,6 +314,14 @@ local function KeywordTool(env, row)
         local tool = P.S.instances.keywordAlerts
         if tool and tool.active then tool:Open() end
     end, Ready("keywordAlerts"), key = "open", module = "keywordAlerts" } })
+end
+
+-- The native switch chooses the source. System messages otherwise use the skin's shared yellow.
+function A.HostColor(key)
+    local skin = P.SkinPageKit.LoadedEngine()
+    if not skin then return nil, Tr("Enable skinning to edit the system message color.") end
+    if P.Suite.Skin.GetNativeSystemChatColor() then return nil, Tr("Turn off native system message colors first.") end
+    return P.SkinColorTarget(skin, P.SkinPageKit.SkinColorRow(skin, "blizzardYellow", HOST_LABELS[key]))
 end
 
 local GUILD_TIP = function() return OPTION_TOOLTIP_GUILDMEMBER_ALERT end

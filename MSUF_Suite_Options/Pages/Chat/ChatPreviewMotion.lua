@@ -43,8 +43,9 @@ local function Ramp(t, start, duration, from, to)
     return from + (to - from) * (t - start) / duration
 end
 
--- Alphas at time t of the loop (t = DEMO: the demo line just arrived).
-function Motion.Alphas(c, t)
+-- Alphas at time t of the loop (t = DEMO: the demo line just arrived). demo: the newest line arrives even while
+-- no sample is on ("Show me: New message").
+function Motion.Alphas(c, t, demo)
     local f = Features(c)
     local since = t - DEMO
     local lines = f.fade and Ramp(since, math.min(c.messageTimeVisible, WAIT), c.messageFadeDuration, 1, 0) or 1
@@ -54,7 +55,7 @@ function Motion.Alphas(c, t)
         local alpha = c.idleAlpha / 100
         idle = alpha + (1 - alpha) * progress * progress * (3 - 2 * progress)
     end
-    local arrived = not (f.fade or f.idle or f.unread) or t >= DEMO
+    local arrived = not (demo or f.fade or f.idle or f.unread) or t >= DEMO
     return lines, idle, arrived
 end
 
@@ -70,7 +71,7 @@ end
 -- Paints the state of time t (hovered: everything awake, chrome shown).
 local function Apply(ui, c, t, hovered)
     local parts = ui.parts
-    local lines, idle, arrived = Motion.Alphas(c, hovered and DEMO or t)
+    local lines, idle, arrived = Motion.Alphas(c, hovered and DEMO or t, ui.showMe == "message")
     if hovered then idle = 1 end
     SetAlpha(parts.sample, idle)
     SetAlpha(parts.sidebar, idle)
@@ -102,12 +103,15 @@ function Motion.Wake(ui)
     if c.minimalChrome then Apply(ui, c, DEMO + (c.idleFadeIn or 0), false) end
 end
 
+-- "Show me: New message" plays the demo line even while the pointer is over the preview (its chips are there).
+local function Demo(ui) return ui.showMe == "message" end
+
 local function Tick(ui)
     return function(dt)
         local c = Config()
         local f = Features(c)
-        if not (f.fade or f.idle or f.unread or f.clock or f.minimal) then return false end
-        local hovered = Hovered(ui)
+        if not (f.fade or f.idle or f.unread or f.clock or f.minimal or Demo(ui)) then return false end
+        local hovered = Hovered(ui) and not Demo(ui)
         local t = (ui.liveTime or 0) + dt
         if hovered then t = DEMO elseif t >= CycleLength(c, f) then t = 0 end
         ui.liveTime = t
@@ -134,7 +138,14 @@ function Motion.Refresh(ui)
     end
     local c = Config()
     local f = Features(c)
-    if not (f.fade or f.idle or f.unread or f.clock or f.minimal) then
+    local state = ui.showMe
+    if state == "typing" or state == "faded" then
+        -- Held still: awake with the chrome shown as while typing, or the end of every fade that is on.
+        ui.motion:Untrack("chat")
+        Apply(ui, c, state == "faded" and CycleLength(c, f) - HOLD or DEMO, state == "typing")
+        return
+    end
+    if not (f.fade or f.idle or f.unread or f.clock or f.minimal or Demo(ui)) then
         ui.motion:Untrack("chat")
         Motion.Wake(ui)
         return
@@ -142,4 +153,16 @@ function Motion.Refresh(ui)
     Apply(ui, c, ui.liveTime or 0, Hovered(ui))
     ui.motion:Track("chat", ui.liveTick)
     ui.motion:Refresh()
+end
+
+-- "Show me" under the preview: normal (the live samples as they are), message (a new line arrives, again and
+-- again), typing (awake, chrome and hover-only tools shown; the input animation plays when it is on), faded (the
+-- end of the fades that are on). Kept across repaints until another pick or the tab changes.
+function Motion.Show(ui, state)
+    if ui.showMe == "typing" and state ~= "typing" and ui.parts.fontReady then
+        P.S.ChatStopPreviewInputAnimation(ui.parts.input, ui.parts)
+    end
+    ui.showMe = state ~= "normal" and state or nil
+    ui.liveTime = 0
+    Motion.Refresh(ui)
 end
