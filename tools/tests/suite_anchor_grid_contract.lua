@@ -66,14 +66,6 @@ function tip:IsOwned(frame) return self.owner == frame end
 function tip:IsShown() return self.shown == true end
 env.GameTooltip = tip
 
--- Collapsed-section summaries, by section body.
-local summaries = {}
-local setSummary = W.SetCollapsibleSummary
-P.W.SetCollapsibleSummary = function(body, text, ...)
-    summaries[body] = text
-    return setSummary(body, text, ...)
-end
-
 local function Find(frame, key, out)
     out = out or {}
     local meta = HM.GetControlSearchMeta(frame)
@@ -85,6 +77,12 @@ local function Holder(key)
     for _, frame in ipairs(Find(env.UIParent, key)) do
         if frame.cells then return frame end
     end
+    -- The editor shell's rows carry no control metadata: the row of the open settings column holds the grid.
+    local mod, name = P.EditorRegistry.Module("buffReminders"), key:match("^msufsuite%.buffReminders%.(.+)$")
+    local current = name and mod.nav.ui and mod.allSettings.Current(mod.nav.ui)
+    local row = current and current.rowByKey[name]
+    local grid = row and row.widgets[1]
+    if grid and grid.cells then return grid end
 end
 local function Click(button)
     MenuWorld.FireScript(button, "OnClick", "LeftButton")
@@ -190,19 +188,21 @@ do
 end
 
 ------------------------------------------------------------------ 3. Buff Reminders position
-local contexts = {}
-local createContext = M.CreateContext
-M.CreateContext = function(...)
-    local ctx = createContext(...)
-    contexts[ctx.entry] = ctx
-    return ctx
-end
 local function OpenReminders()
     M.SelectPage("suite_bags")
     assert(M.SelectPage("suite_buffReminders"))
     mw:RunTimers(1000)
-    local ui = contexts[M.cache.suite_buffReminders].suiteWorkspace
-    Check(ui:Focus("suite_buffReminders_position"), "the position section did not open")
+    local mod = P.EditorRegistry.Module("buffReminders")
+    local ui = assert(mod.nav.ui, "the page did not attach its navigation")
+    ui.body:SetSize(1500, 700)
+    ui:Layout()
+    -- The world has no clip sizes: give the settings column the room the client would.
+    local inspector, width = ui.inspector, math.floor(ui.inspector:GetWidth())
+    inspector:SetSize(width, 760)
+    for _, frame in ipairs({ inspector.allHolder, inspector.allHolder.clip, inspector.clip }) do frame:SetSize(width - 2, 636) end
+    inspector:Show()
+    mod.inspector.Refresh(ui, true)
+    Check(mod.nav.Reveal("point", { quiet = true }), "the position section did not open")
     mw:RunTimers(1000)
     return ui
 end
@@ -232,7 +232,10 @@ do
         "a click on the top left cell did not save 3")
     Check(#M.historyUndo == before + 1, "a cell click was not exactly one undo step")
     local step = M.historyUndo[#M.historyUndo]
-    Check(step and step.label == Tr("Anchor on screen"), "the undo step is not labelled with the setting")
+    -- A host that builds step labels (8.0) names the page and the new value too; 7.0 keeps the setting's name.
+    local named = M.HistoryStepLabel and Tr(P.catalog.buffReminders.title) .. ", " .. Tr("Anchor on screen") .. ": " .. Tr("Top left")
+        or Tr("Anchor on screen")
+    Check(step and step.label == named, "the undo step is not labelled with the setting: " .. tostring(step and step.label))
     Check(point.cells[1].state == "selected" and point.cells[2].state == "normal", "the selection did not move")
     local writes, set = 0, P.Set
     P.Set = function(...)
@@ -242,23 +245,14 @@ do
     Click(point.cells[1])
     P.Set = set
     Check(writes == 0 and #M.historyUndo == before + 1, "clicking the current point wrote again")
-    local x1, y1 = TitleXY(point)
-    local x2, y2 = TitleXY(relative)
-    Check(y1 == y2 and x1 == 16 and x2 == 16 + point:GetWidth() + P.T.spacing.lg, "the two anchor grids do not share one line")
-    -- X and Y are set in Edit Mode: no rows; their search hits sit on one line below the grids.
-    local note = Tr("X and Y are set in Edit Mode: drag the reminders or type them in their popup.")
+    -- The settings column gives each grid its own row (the old workspace put both on one line).
+    local rows = P.EditorRegistry.Module("buffReminders").allSettings.Current(P.EditorRegistry.Module("buffReminders").nav.ui).rowByKey
+    Check(rows.point and rows.relativePoint and rows.point ~= rows.relativePoint, "the two anchor grids do not have a row each")
+    -- X and Y are edited in the fields under the preview: no rows in the column, no line under the grid.
     for _, key in ipairs({ "x", "y" }) do
-        local hits = Find(env.UIParent, "msufsuite.buffReminders." .. key)
-        Check(#hits > 0, key .. " has no search hit")
-        for _, hit in ipairs(hits) do
-            local line = false
-            for _, region in ipairs({ hit:GetParent():GetRegions() }) do
-                line = line or region.GetText ~= nil and region:GetText() == note
-            end
-            Check(not HM.GetControlTitle(hit) and not HM.GetControlLabel(hit) and line,
-                key .. " is still a row instead of the Edit Mode line")
-        end
+        Check(rows[key] == nil, key .. " is still a row instead of a field under the preview")
     end
+    Check(rows.point.hint == nil, "the position row still carries a hint line")
     Check(point:Height() == 120, "a grid without chips is not 120 high")
 end
 
@@ -438,7 +432,7 @@ end
 
 ------------------------------------------------------------------ 7. search, exact jump, summary
 do
-    local ui = OpenReminders()
+    OpenReminders()
     local holder = assert(Holder("msufsuite.buffReminders.point"))
     local api = M.Search._CoreAPI
     api.GetSearchRecords()
@@ -461,19 +455,13 @@ do
     -- From another page: the route reveals the section and highlights the title.
     assert(M.SelectPage("suite_bags"))
     mw:RunTimers(1000)
-    Check(Jump("suite_buffReminders", "buffReminders", "point", "suite_buffReminders_position", Tr("Anchor on screen"))
+    Check(Jump("suite_buffReminders", "buffReminders", "point", "suite_buffReminders_place_size", Tr("Anchor on screen"))
         and holder:IsVisible(), "an exact jump did not reveal the grid")
     local highlight = M.cache.suite_buffReminders.wrapper._msuf2SearchHighlight
     Check(highlight and highlight:IsShown() and HM.GetControlSearchMeta(holder).anchor == HM.GetControlTitle(holder),
         "an exact jump did not highlight the grid's title")
-    local body
-    for _, section in pairs(ui.sections) do
-        if section._suiteWorkspaceSection == "suite_buffReminders_position" then body = section end
-    end
-    local text = Tr("%s: %s"):format(Tr("Anchor on screen"), Tr(LABELS[holder.map.pointOf[holder:GetValue()]]))
     M.Refresh(M.cache.suite_buffReminders.context)
     mw:RunTimers(1000)
-    Check(body and summaries[body] and summaries[body]:find(text, 1, true), "the collapsed summary lost the point")
 end
 
 ------------------------------------------------------------------ 8. cost
@@ -532,11 +520,10 @@ do
     W.DROPDOWN_FIELD_OFFSET = nil
     M.InvalidatePage("suite_buffReminders")
     OpenReminders()
-    local control
-    for _, frame in ipairs(Find(env.UIParent, "msufsuite.buffReminders.point")) do
-        if frame:IsVisible() then control = frame end
-    end
-    Check(control and control._msuf2ControlKind == "dropdown" and not control.cells and HM.GetControlTitle(control),
+    local mod = P.EditorRegistry.Module("buffReminders")
+    local row = mod.allSettings.Current(mod.nav.ui).rowByKey.point
+    local control = row and row.widgets[1]
+    Check(control and control:IsVisible() and control._msuf2ControlKind == "dropdown" and not control.cells and HM.GetControlTitle(control),
         "a Menu2 without the grid's exports did not keep the dropdown")
     W.DROPDOWN_FIELD_OFFSET = offset
     M.InvalidatePage("suite_buffReminders")

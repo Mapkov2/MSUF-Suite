@@ -266,7 +266,7 @@ local function ActionTargets(page)
                 currencyGoals = "currencyGoals", inventoryProtection = "protect" }) do
             Add(id, "action.open", "tools_" .. group)
         end
-        Add("bankTransfer", "action.open", "bank", "bankTransfer.open", "bags")
+        Add("bankTransfer", "action.open", "bankTransfer_shown", "bankTransfer.open", "bags")
     elseif page == "suite_chat" then
         Same("chat", "history_history", "clearHistory searchHistory")
         Add("keywordAlerts", "action.open", "keywordAlerts_keywords", "open")

@@ -283,7 +283,7 @@ end)
 -- The Quality of Life Edit Mode search row reads as the page shows it (the line beside the menu's Edit Mode button,
 -- else the helper's button); the Battle.net toast's gone button has no row.
 Section("search", function()
-    local LINE, MOVE = "Position is set in Edit Mode (top right).", "Move / resize in Edit Mode"
+    local LINE, MOVE = "Position is set with Move things on my screen (top right).", "Move / resize in Edit Mode"
     local pages = {}
     for key in pairs(M.pages) do pages[key] = true end
     local function Edit(id)

@@ -508,6 +508,31 @@ Check(P.searchRegistered == true, "the Suite provider did not register")
 
 local function Search(query) return api.SearchPages(query) end
 do
+    local chat = P.EditorRegistry.Module("chat")
+    local target
+    for _, result in ipairs(Search("Tabs inside chat frame")) do
+        if result.exactTarget and result.exactTarget.settingKey == "msufsuite.chat.tabPanel" then
+            target = result.exactTarget
+            break
+        end
+    end
+    assert(target, "missing Chat tab panel search target")
+    local function KeepsCheckbox(hit)
+        local _, focus = chat.searchHost.ResolveTarget(chat.page, hit)
+        focus = focus or hit
+        return focus.settingKey == hit.settingKey and focus.controlId == hit.controlId
+            and focus.controlPath == hit.controlPath and focus.identityKey == hit.identityKey
+    end
+    local warm = P.Meta(chat.page, "chat", "tabPanel", "setting", target.sectionId)
+    Check(KeepsCheckbox(target) and KeepsCheckbox(warm),
+        "Boxes stole the separate Tabs inside chat frame checkbox under Place and size")
+    local map = P.EditorRegistry.Module("minimap")
+    local clock = P.Meta(map.page, "minimap", "infoClockSource", "setting", map.search.EntryFor("infoClockSource").sectionId)
+    local _, tile = map.searchHost.ResolveTarget(map.page, clock)
+    Check(tile and tile.suiteRevealKey == "infoClockSource" and not tile.controlId and not tile.settingKey,
+        "clock source tiles kept a nonexistent dropdown target")
+end
+do
     local expected = { ["action.auraSpec"] = "dropdown", ["action.auraSuggestion"] = "dropdown",
         ["action.auraCustom"] = "textinput", ["action.auraSample"] = "dropdown" }
     local found = {}
@@ -1152,10 +1177,9 @@ do
             local selected, anchored, exact = api.OpenSearchTarget(row.key, query, row.label, row.anchor, row.route, target)
             world.widgets:RunTimers(80)
             local item = minimap.registry.PartOf("showMail")
-            local widget
-            for _, partRow in ipairs(minimap.nav.ui.elementPanel.rows) do
-                if partRow.def.key == "mail" then widget = partRow.switch break end
-            end
+            local tile = minimap.allSettings.Tile(minimap.nav.ui, item)
+            Check(tile and tile.part == item and tile:IsVisible(), "Mail search missed the visible picker tile")
+            local widget = tile.tick
             Check(selected and anchored and exact and item.key == "mail" and not item.checklistParent
                 and select(2, minimap.nav.Current()) == item.key and widget and widget:IsVisible()
                 and widget.on == previous,

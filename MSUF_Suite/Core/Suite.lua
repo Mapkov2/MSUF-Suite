@@ -756,8 +756,7 @@ function S.Preset(kind)
     return true
 end
 
--- A profile switch starts every module afresh (retrying one stopped after an error); the menu's Applied runs at once,
--- open or closed, as a switch can need a reload question.
+-- A profile switch retries stopped modules and checks for a reload even when the menu is closed.
 local function ApplyProfile(_, domain)
     if domain ~= "profile" then return end
     if NS.DB then Dispatch(S.Normalize, NS.DB) end
@@ -778,6 +777,7 @@ function S.Start()
     if NS.RootDB and type(NS.RootDB.suiteRecovery) == "table" and next(NS.RootDB.suiteRecovery) then
         C_AddOns.LoadAddOn(RUNTIME_ADDON)
     end
+    S.trackerAtLogin = S.Config("objectives").enabled == true
     NS.Registry.AddListener(S, ApplyProfile)
     S.ApplyAll()
 end

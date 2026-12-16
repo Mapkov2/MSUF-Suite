@@ -186,6 +186,8 @@ local function SetEnabled(self, enabled)
 end
 
 local function GetValue(self) return self.value end
+-- The point's name for a value, as a dropdown's TextFor (the host's undo step names the pick with it).
+local function TextFor(self, value) return self.textOf[value] and Tr(self.textOf[value]) end
 local function ChoiceEnabled(button) return button.on == true end
 local function IsEnabled(self) return self.enabled end
 local function Height(self) return self.rowHeight end
@@ -205,7 +207,7 @@ local function Install(holder, row)
     ReadValues(holder)
     holder.SetValue, holder.SetValues, holder.SetEnabled, holder.IsEnabled = SetValue, SetValues, SetEnabled, IsEnabled
     holder.GetValue, holder.Height, holder.RefreshPreview = GetValue, Height, RefreshPreview
-    holder.SetOnValueChanged = SetOnValueChanged
+    holder.SetOnValueChanged, holder.TextFor = SetOnValueChanged, TextFor
 end
 
 ------------------------------------------------------------------ input

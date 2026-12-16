@@ -79,7 +79,14 @@ return function(mw, P, uiFor, settle)
         local called, opened, focused, matched = M.SearchBridge.OpenSearchTarget(
             "suite_hud", optimizerRule.label, nil, optimizerSection, nil, optimizerTarget)
         settle()
-        assert(called and opened and focused and matched and select(2, mod.nav.Current()) == mod.spec.global,
+        local part = mod.registry.PartOf("foreverOptimizer")
+        local switch
+        for _, row in ipairs(mod.nav.ui.elementPanel.rows) do
+            if row.def.key == part.key then switch = row.switch end
+        end
+        assert(part.key == "questXP" and switch and switch:IsVisible() and switch.on == Config().foreverOptimizer,
+            "search did not show the Forever XP Optimizer switch")
+        assert(called and opened and focused and matched and select(2, mod.nav.Current()) == part.key,
             "Forever optimizer toggle did not resolve on the XP bar")
         Config().foreverOptimizer = true
         ui.Paint()

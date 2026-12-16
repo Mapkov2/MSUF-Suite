@@ -4,6 +4,28 @@ local _, P = ...
 -- the whole object, the "All | On" filter, the folding groups, the keys of the
 -- list and the row the preview hovers. The parts list of every editor page
 -- (EditorShell, Nameplates) uses them all. The group heading every list draws: List.HeadingLook.
+-- model.OPTIONS (optional; every option is off unless the page turns it on; Menu/ElementListOptions.lua builds them):
+--   switches  a visible on/off switch per row instead of -/+ (rows without a
+--             presence key have none; locked rows show a lock)
+--   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
+--             selected while model.Current(ui) returns nothing)
+--   dimOff    rows that are off stay in place, dimmed (no "off" group); the
+--             group header counts on/total; the inspector says why a part
+--             that is on does not show (the row's tooltip names it too)
+--   filter    "All | On" in the heading, a two-part switch
+--   fold      a click on a group's header folds its rows, as MSUF's sidebar
+--             categories (the caret left of the title; the count stays); per page in
+--             the menu state (model.FOLD_STATE); the selected element's
+--             group opens and its row scrolls into view (List.Reveal); the
+--             keys skip folded rows and step on from a folded selection
+--   indent    child rows (def.parent) indent under their parent
+--   keyboard  Up/Down move the selection, Space switches, Enter calls
+--             model.Enter(ui, def) (a hidden edit box holds the keys)
+--   noEye     pattern v2: no preview squares (rows and HEADER_LAYERS); the
+--             row's switch is the one truth of what shows, so the model's
+--             Layer* functions are not needed and rows never read "Hidden"
+--   model.Hover(ui, def, entering) runs while the pointer is over a row;
+--   List.Link(panel, def) marks the row of what the preview hovers.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local PixelLayoutLeaf = P.Suite.PixelLayoutLeaf or PixelLayoutRegion
@@ -231,8 +253,10 @@ function List.LayoutGlobal(panel, width)
     return y + 2
 end
 
--- The row the preview hovers (or none).
+-- The row the preview hovers (or none). A model may map the part to its row (model.LinkDef: a homes list's home).
 function List.Link(panel, def)
+    local map = panel and def and panel.model.LinkDef
+    if map then def = map(panel.ui, def) end
     if not panel or panel.linkedDef == def then return end
     panel.linkedDef = def
     for _, row in ipairs(panel.rows) do row.linked:SetShown(def ~= nil and row.def == def) end
@@ -256,12 +280,14 @@ end
 -- is on. texts.filterAll / texts.filterOn: { title, help } of its tooltips.
 local FILTERS = { { "All", false, "filterAll" }, { "On", true, "filterOn" } }
 
+-- The chosen part is the menu's active pill: its text keeps 4.5:1 on its fill for every accent (the host's
+-- EnforceTextContrast); a light accent under the menu's text read white on white.
 local function PaintFilter(panel)
-    local accent, x = Accent(), 1
+    local fill, x = T.colors.pillActive or Accent(), 1
     for _, button in ipairs(panel.filterButtons) do
         local chosen = (button.onlyOn == true) == (panel.onlyOn == true)
-        button.fill:SetColorTexture(accent[1], accent[2], accent[3], chosen and 0.85 or 0)
-        local color = chosen and T.colors.text or T.colors.muted
+        button.fill:SetColorTexture(fill[1], fill[2], fill[3], chosen and (fill[4] or 1) or 0)
+        local color = chosen and (T.colors.pillTextActive or T.colors.text) or T.colors.muted
         button.text:SetTextColor(color[1], color[2], color[3], 1)
         local width = math.max(FILTER_W, math.ceil(button.text:GetStringWidth() or 0) + 2 * FILTER_PAD)
         button:SetWidth(width)
@@ -441,11 +467,15 @@ end
 -- Opens the group of `def` and scrolls its row into view (a jump that
 -- selects the element it already had: NameplatesNav.SelectPart).
 function List.Reveal(panel, def)
-    if not (panel and def and panel.options.fold) then return end
-    panel.foldFollow = def
-    local closed = Closed(panel)
-    local opened = closed[def.group]
-    closed[def.group] = nil
+    if not (panel and def) then return end
+    -- A flat list (a homes page's) has no group to open: it only scrolls.
+    local opened = false
+    if panel.options.fold then
+        panel.foldFollow = def
+        local closed = Closed(panel)
+        opened = closed[def.group]
+        closed[def.group] = nil
+    end
     if List.BuildRest(panel) or opened then List.Layout(panel) end
     for _, row in ipairs(panel.rows) do
         if row.def == def and row:IsShown() then List.EnsureVisible(panel, row) end

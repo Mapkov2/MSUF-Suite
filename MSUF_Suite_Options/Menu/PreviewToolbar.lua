@@ -706,5 +706,7 @@ function Toolbar.New(parent, spec)
         end
     end
     WatchShown(bar)
+    -- A menu zoom changes the width the captions need: the row measures its buttons again.
+    P.MenuWorkspace.TrackZoomLayout(bar, function() bar:Layout() end)
     return bar
 end

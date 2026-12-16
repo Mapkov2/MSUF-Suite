@@ -106,7 +106,7 @@ local function BuildReason(mod, inspector)
         if P.Combat() then return end
         if self.turnOnDef then
             local ui = inspector.ui
-            local model = ui and ui.elementPanel and ui.elementPanel.model
+            local model = P.EditorChips.PartsModel(ui)
             if model and model.SetPresence then
                 model.SetPresence(ui, self.turnOnDef, true)
                 mod.inspector.Refresh(ui, true)
@@ -121,7 +121,7 @@ end
 
 local SettingLabel
 local function ResetTooltipBody(mod, inspector)
-    local keys = mod.inspector.ChangedKeys(inspector.part, inspector.kind)
+    local keys = mod.inspector.ChangedKeys(inspector.part, inspector.kind, inspector.ui)
     if #keys == 0 then return Tr("Resets every changed setting of this part.") end
     local lines, limit = {}, math.min(#keys, 10)
     for index = 1, limit do lines[#lines + 1] = "- " .. (SettingLabel(mod, keys[index]) or keys[index]) end
@@ -131,7 +131,7 @@ end
 
 local function HighlightReset(mod, ui, inspector, on)
     if not (mod.allSettings and mod.allSettings.HighlightReset) then return end
-    local keys = on and mod.inspector.ChangedKeys(inspector.part, inspector.kind) or nil
+    local keys = on and mod.inspector.ChangedKeys(inspector.part, inspector.kind, inspector.ui) or nil
     mod.allSettings.HighlightReset(ui, keys, inspector.current)
 end
 
@@ -167,10 +167,12 @@ local function BuildHeader(mod, ui, inspector)
         HighlightReset(mod, ui, inspector, false)
         if P.Combat() then return end
         local part, kind = inspector.part, inspector.kind
-        local keys = mod.inspector.ChangedKeys(part, kind)
+        local keys = mod.inspector.ChangedKeys(part, kind, ui)
         if #keys == 0 then return end
-        P.Confirm("editor-reset-part", ResetQuestion(mod, part, kind, keys), function() mod.rows.Reset(keys) end,
-            Tr("Reset"), Tr("Cancel"))
+        -- One undo step, also when the keys belong to two modules (Chat's Messages: chat and chatComfort).
+        P.Confirm("editor-reset-part", ResetQuestion(mod, part, kind, keys, ui), function()
+            P.WithHistory("Reset settings", "suite:" .. mod.id .. ".part-reset", function() return mod.rows.Reset(keys) end)
+        end, Tr("Reset"), Tr("Cancel"))
     end)
     reset:HookScript("OnEnter", function() HighlightReset(mod, ui, inspector, true) end)
     reset:HookScript("OnLeave", function() HighlightReset(mod, ui, inspector, false) end)
@@ -228,11 +230,11 @@ local function PlaceCrumbs(inspector, width)
 end
 
 local function Breadcrumb(mod, inspector, part, kind, width)
-    local crumbs, global, registry = inspector.crumbs, GlobalPart(mod), mod.registry
+    local crumbs, global, registry, homes = inspector.crumbs, GlobalPart(mod), mod.registry, P.EditorHomes.Of(mod)
     crumbs[1].label = ScopeLabel(mod, kind)
     crumbs[1].target = crumbs[1].label and part ~= global and global.key or nil
-    local parent = part.parent and registry.Part(part.parent)
-    local label = registry.Label(part, kind)
+    local parent = not homes and part.parent and registry.Part(part.parent) -- a homes page names its shown home
+    local label = homes and homes.Label(part, inspector.ui) or registry.Label(part, kind)
     inspector.crumbLabel = label
     crumbs[2].label, crumbs[2].target = parent and registry.Label(parent, kind) or nil, parent and parent.key or nil
     crumbs[3].label, crumbs[3].target = label, nil
@@ -245,10 +247,9 @@ local function Breadcrumb(mod, inspector, part, kind, width)
     end
 end
 
--- "Applies to": every scope when every setting of the part is shared by
--- them (spec.appliesAll), else this scope (spec.appliesOne, "%s" its label).
+-- "Applies to": the module's own wording (adapter.AppliesText(part, scope); nil = the default), else every scope
+-- when every setting of the part is shared by them (spec.appliesAll), else this scope (spec.appliesOne, "%s" its label).
 local function AppliesText(mod, part, kind)
-    -- The module's own wording first (adapter.AppliesText(part, scope); nil = the default).
     local hook = mod.adapter.AppliesText
     local own = hook and hook(part, kind)
     if own then return own end
@@ -271,13 +272,13 @@ local function Resettable(mod, key)
     return not record.noControl and not registry.PreviewEdited(record) and not registry.IsSwitch(record, key) and not registry.Dropped(key)
 end
 
--- Painting the reset button needs only the first match. Its tooltip and
--- action collect every matching key, using the same scope and exclusions.
-local function PartChanges(mod, part, kind, keys)
+-- Painting the reset button needs only the first match. Its tooltip and action collect every matching key, using
+-- the same scope and exclusions. A homes page (`ui` given) resets the sections of the home its column shows.
+local function PartChanges(mod, part, kind, keys, ui)
     if not part then return keys or false end
-    local registry = mod.registry
-    for _, group in ipairs(registry.GroupsFor(part, kind)) do
-        for _, key in ipairs(registry.SettingsFor(part, group, kind)) do
+    local registry, homes = mod.registry, P.EditorHomes.Of(mod)
+    for _, group in ipairs(homes and homes.Sections(homes.Shown(ui, part).panel, kind, mod.rows.SuiteFont(), part) or registry.GroupsFor(part, kind)) do
+        for _, key in ipairs(homes and group.keys or registry.SettingsFor(part, group, kind)) do
             if Resettable(mod, key) then
                 if not keys then return true end
                 keys[#keys + 1] = key
@@ -287,13 +288,12 @@ local function PartChanges(mod, part, kind, keys)
     return keys or false
 end
 
-function Impl.ChangedKeys(mod, part, kind)
-    return PartChanges(mod, part, kind, {})
+function Impl.ChangedKeys(mod, part, kind, ui)
+    return PartChanges(mod, part, kind, {}, ui)
 end
 
 ------------------------------------------------------------------ reason
--- The name of a setting the page knows: the label its row shows (registry), its catalog label, or the page's label
--- of a host setting.
+-- The name of a setting the page knows: the label its row shows (registry), its catalog label, or a host setting's label.
 function SettingLabel(mod, key)
     local record = mod.registry.Setting(key)
     if record and record.label then return Tr(record.label) end
@@ -304,8 +304,8 @@ function SettingLabel(mod, key)
     return host and Tr(host) or nil
 end
 
--- The part reset's question, MSUF 8.0's sentence: the part, then up to five of the changed settings by name.
-function ResetQuestion(mod, part, kind, keys)
+-- The part reset's question, MSUF 8.0's sentence: the home (a picker home resets the picked part: that part), then up to five changed settings by name.
+function ResetQuestion(mod, part, kind, keys, ui)
     local names = {}
     for _, key in ipairs(keys) do
         local name = #names < 5 and SettingLabel(mod, key)
@@ -313,8 +313,9 @@ function ResetQuestion(mod, part, kind, keys)
     end
     local more = #keys - #names
     if more > 0 then names[#names + 1] = Tr("and %d more"):format(more) end
-    local question = Tr("Reset %s to defaults?"):format(Tr(mod.registry.Label(part, kind) or part.label))
-    return question .. "\n\n" .. table.concat(names, "\n")
+    local home = P.EditorHomes.Of(mod) and P.EditorHomes.Of(mod).Shown(ui, part)
+    local name = home and not home.picker and Tr(home.label) or Tr(mod.registry.Label(part, kind) or part.label)
+    return Tr("Reset %s to defaults?"):format(name) .. "\n\n" .. table.concat(names, "\n")
 end
 
 -- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
@@ -332,7 +333,7 @@ end
 -- or a setting holds it ("Set in <setting> ›", a link to it). nil: nothing holds it.
 local function Reason(mod, inspector, part, offDef, offPart)
     local ui = inspector.ui
-    local model = ui and ui.elementPanel and ui.elementPanel.model
+    local model = P.EditorChips.PartsModel(ui)
     if not model then return nil end
     if offDef then
         if P.Combat() then return P.StatusLine("combat") end
@@ -381,7 +382,7 @@ end
 -- Paints the top row (breadcrumb + Reset + chips), optional sub-row ("Applies to" + reason/status),
 -- dynamically shifts tabs/content top, and updates the off-part lock overlay.
 local function PaintHeader(mod, inspector, part, kind, width)
-    local changed, reset = PartChanges(mod, part, kind), inspector.statusReset
+    local changed, reset = PartChanges(mod, part, kind, nil, inspector.ui), inspector.statusReset
     reset:SetShown(changed)
     local resetW = 0
     if changed then
@@ -553,6 +554,7 @@ end
 -- Whether a part shows the Basics | All settings tabs (many rows and some
 -- basics); kept per part, scope and font mode.
 function Split(mod, inspector, part, kind)
+    if P.EditorHomes.Of(mod) then return false end -- A homes page shows every home whole (EditorHomes).
     local suiteFont = mod.rows.SuiteFont()
     local cacheKey = part.key .. ":" .. tostring(kind) .. (suiteFont and ":suite" or "")
     local cache = inspector and inspector.splitCache
@@ -739,17 +741,14 @@ function Impl.Focus(mod, ui)
     return true
 end
 
--- The panels are built at the inspector's width (WIDTH, NARROW_WIDTH or 360, as
--- EditorShell.Columns gives it). A new width drops them: the shown one builds again at
--- once, the others when they next show (All settings rows leave the search
--- first, so each setting keeps one identity). In combat the cached ones stay.
+-- The panels are built at the inspector's width (WIDTH, NARROW_WIDTH or 360, as EditorShell.Columns gives it, or
+-- a page tab's own). A new width builds the shown one again; the last width's panels stay for a switch back
+-- (BasicsPanel.Fit, EditorAllSettings Fit: one search identity per setting). In combat the cached ones stay.
 local function FitPanels(mod, ui, inspector)
     local width = math.floor((inspector:GetWidth() or 0) + 0.5)
     if width < 200 or inspector.panelWidth == width or P.Combat() then return end
-    inspector.panelWidth = width
-    for _, panel in pairs(inspector.panels) do panel:Hide() end
-    inspector.panels, inspector.current = {}, nil
-    mod.allSettings.Discard(ui)
+    P.BasicsPanel.Fit(inspector, width)
+    mod.allSettings.Fit(ui, width)
 end
 
 -- The shown tab's control values, after a page refresh or when it returns.
@@ -781,11 +780,14 @@ function Impl.Refresh(mod, ui, force)
     local marked = ui.checklistItem ~= inspector.item
     if marked then SelectItem(mod, ui, inspector, part, kind) end
     local tab, suiteFont = mod.inspector.Tab(ui, part), mod.rows.SuiteFont()
-    -- Paints (every preview paint calls this) change nothing when the part,
-    -- scope, tab, width and font mode stay: the page refreshers paint values.
+    -- Paints (every preview paint calls this) change nothing when the part, scope, tab, width,
+    -- font mode and shown home (a reveal can show another home of the part) stay.
+    local homes = P.EditorHomes.Of(mod)
+    local home = homes and homes.Shown(ui, part)
     if not (force or marked) and inspector.part == part and inspector.kind == kind and inspector.tab == tab
-        and inspector.paintWidth == width and inspector.suiteFont == suiteFont then return end
-    inspector.part, inspector.kind, inspector.tab, inspector.paintWidth, inspector.suiteFont = part, kind, tab, width, suiteFont
+        and inspector.paintWidth == width and inspector.suiteFont == suiteFont and inspector.home == home then return end
+    inspector.part, inspector.kind, inspector.tab, inspector.home = part, kind, tab, home
+    inspector.paintWidth, inspector.suiteFont = width, suiteFont
     local split = Split(mod, inspector, part, kind)
     inspector.split = split
     inspector.basicsTab:SetShown(split)

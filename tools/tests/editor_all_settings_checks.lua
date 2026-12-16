@@ -12,8 +12,13 @@
 --     flush; the rows span Basics' edges;
 --   * a fold moves with the host's fold (W.PlayLayoutMotion); "Reduce menu motion" or a host without the helper lays
 --     it out at once.
+-- A homes page (Menu/EditorHomes.lua) runs the same on every listed home's column (a part of the home in focus): its
+-- plain sections fold and start folded, its open sections and captions carry a title that does not fold, a section
+-- heading has its own caret, title, count and rule (the list has no headings), and a section link or RevealGroup names
+-- the setting's old group.
 local env, P, mod, ui, Check, ID, OpenAll, scopes = ...
 local Registry, Nav, AllSettings, Inspector, Rows = mod.registry, mod.nav, mod.allSettings, mod.inspector, mod.rows
+local homes = P.EditorHomes.Of(mod)
 local W, M = env.MSUF2.Widgets, P.M
 local holder, general = ui.inspector.allHolder, env.MSUF_DB.general
 local reduced = general.reduceMotion
@@ -63,8 +68,16 @@ local function Folds(panel)
 end
 -- A part that has its own inspector (not a checklist item, not the castbar's shield).
 local function Own(part) return not part.checklistParent and not (ID == "nameplates" and part.key == "castShield") end
+-- The part a home's column shows for: one of its own parts on the scope (`part` is the home's panel part).
+local function Focus(part, scope)
+    if not part.home then return part end
+    for _, other in ipairs(homes.PartsOn(part.home, scope)) do
+        if homes.HomeOf(other) == part.home and Own(other) then return other end
+    end
+end
 local function Show(part, scope)
-    if not Nav.SelectPart(part.key, { kind = scope, tab = "all" }) then return nil end
+    local focus = Focus(part, scope)
+    if not (focus and Nav.SelectPart(focus.key, { kind = scope, tab = "all" })) then return nil end
     local panel = AllSettings.Current(ui)
     return panel and panel.part == part and panel or nil
 end
@@ -81,16 +94,19 @@ local function SettingRows(scope, group)
 end
 
 ------------------------------------------------------------------ start state, styles, rows
+-- A home's section: an open one or a caption keeps its title style, a plain one folds and starts folded.
 local function StartState(scope, part, panel, fresh)
-    local split, label = Inspector.Split(ui, part, scope), scope .. " " .. part.key
+    local split, label = homes ~= nil or Inspector.Split(ui, part, scope), scope .. " " .. part.key
     Check(next(Saved(part)) == nil, label .. ": showing the full list saved a fold")
     for index, group in ipairs(panel.order) do
-        local count = SettingRows(scope, group)
-        local style = count >= 1 and "fold" or "none"
+        local count, section = SettingRows(scope, group), homes and group.registry
+        -- A homes section with colors and no rows is its heading and ::: alone.
+        local titled = section and (section.caption or section.dotColors)
+        local style = count >= 1 and (section and section.style or "fold") or titled and "title" or "none"
         if count == 1 then seen.single = seen.single + 1 end
         Check(group.style == style, ("%s %s: %s heading for %d rows"):format(label, group.registry.id, group.style, count))
         if group.style == "fold" then
-            Check(group.open == (not split or index == 1), ("%s %s: starts %s"):format(label, group.registry.id,
+            Check(group.open == (not (section and section.closed) and (not split or index == 1)), ("%s %s: starts %s"):format(label, group.registry.id,
                 group.open and "open" or "folded"))
             Check(group.open or not fresh or next(group.rows) == nil, ("%s %s: a folded group built rows"):format(label,
                 group.registry.id))
@@ -143,14 +159,17 @@ end
 
 local function CheckAnatomy(group, tips)
     local header, list = group.header, ListHeader()
-    local same = list ~= nil and header.baseHeight == list.baseHeight and header.hover ~= nil and header:IsMouseEnabled()
+    if homes then list = nil end
+    local same = (homes or list ~= nil) and header.baseHeight == (list or header).baseHeight and (header.baseHeight or 0) > 0
+        and header.hover ~= nil and header:IsMouseEnabled()
     for _, region in ipairs({ { "fold", "LEFT" }, { "title", "LEFT" }, { "count", "RIGHT" } }) do
         local x, y = Anchor(header[region[1]], region[2])
         local lx, ly = Anchor(list and list[region[1]] or header[region[1]], region[2])
         same = same and x ~= nil and x == lx and y == ly
     end
-    local line, other = header.line and header.line.colorTexture or {}, list and list.line.colorTexture or {}
-    same = same and header.line ~= nil and line[1] == other[1] and line[4] == other[4]
+    local line = header.line and header.line.colorTexture or {}
+    local other = list and list.line.colorTexture or homes and line or {}
+    same = same and header.line ~= nil and (not homes or line[1] ~= nil) and line[1] == other[1] and line[4] == other[4]
         and Anchor(header.line, "BOTTOMLEFT") == Anchor(list and list.line or header.line, "BOTTOMLEFT")
     Check(same, ID .. ": a full-list heading is not drawn as the parts list's")
     local tip = tips[header]
@@ -169,9 +188,18 @@ end
 ------------------------------------------------------------------ pass 1: every part
 local tipCalls, restoreTip = Spy(M, "AddTooltip")
 AllSettings.Discard(ui)
+-- The parts whose full list shows on a scope: on a homes page every listed home's panel part.
+local function Parts(scope)
+    if not homes then return Registry.PartsFor(scope) end
+    local list = {}
+    for _, home in ipairs(homes.List()) do
+        if P.EditorHomesList.Shows(mod, home, scope, Rows.SuiteFont()) then list[#list + 1] = home.panel end
+    end
+    return list
+end
 local big, one, lone
 for _, scope in ipairs(scopes) do
-    for _, part in ipairs(Registry.PartsFor(scope)) do
+    for _, part in ipairs(Parts(scope)) do
         Forget(part)
         local fresh = holder.panels[part.key] == nil
         local panel = Own(part) and Show(part, scope)
@@ -184,7 +212,7 @@ for _, scope in ipairs(scopes) do
             end
             if not lone then
                 for _, group in ipairs(panel.order) do
-                    if SettingRows(scope, group) == 1 then lone = { part = part, scope = scope, id = group.registry.id } break end
+                    if SettingRows(scope, group) == 1 and group.style == "fold" then lone ={ part = part, scope = scope, id = group.registry.id } break end
                 end
             end
             seen.big, seen.one = seen.big + (split and 1 or 0), seen.one + (split and 0 or 1)
@@ -207,8 +235,13 @@ local function RevealKey(part, group, scope)
         local key = spec.keys[1]
         local home, homeGroup = Registry.HomeOf(key)
         local record = Registry.Setting(key)
-        if not (spec.note or spec.overlay or spec.checklist) and Shown(spec, scope) and home == part
-            and homeGroup == group.registry and record and not record.showWhen then
+        -- A homes page: the setting's section is this one, in the home of its own part.
+        local section, at
+        if homes and home then section, at = homes.Place(home, key) end
+        local opens = homes and home and homes.GroupOfGroup(part, home, homeGroup.id, scope, Rows.SuiteFont(), home)
+        local here = homes and section == group.registry.section and at == part.home and homes.HomeOf(home) == at
+            and opens and opens.id == group.registry.id or not homes and home == part and homeGroup == group.registry
+        if not (spec.note or spec.overlay or spec.checklist) and Shown(spec, scope) and here and record and not record.showWhen then
             return key
         end
     end
@@ -230,11 +263,18 @@ local function CheckReveals(target, group)
     local part, scope = target.part, target.scope
     local key, id = RevealKey(part, group, scope), group.registry.id
     if not Check(key ~= nil, ID .. " " .. part.key .. ": no row of " .. id .. " to reveal") then return end
+    -- A homes page's links name the setting's old part and group; they open the section that holds it.
+    local linkPart, linkGroup = part, group.registry
+    if homes then linkPart, linkGroup = Registry.HomeOf(key) end
     local paths = {
         { "search", true, function() return SearchOpen(key, scope) end },
         { "Nav.Reveal", true, function() return Nav.Reveal(key, { kind = scope, quiet = true }) end },
-        { "RevealGroup", false, function() return AllSettings.RevealGroup(ui, id) ~= nil end },
-        { "section link", false, function() return Nav.RevealSection(Rows.SectionId(part, group.registry)) end },
+        { "RevealGroup", false, function()
+            -- The old group belongs to the part in focus: a homes page brings the setting's part into focus first.
+            if homes then Nav.SelectPart(linkPart.key, { kind = scope, tab = "all" }) end
+            return AllSettings.RevealGroup(ui, linkGroup.id) ~= nil
+        end },
+        { "section link", false, function() return Nav.RevealSection(Rows.SectionId(linkPart, linkGroup)) end },
         { "Mark", true, function() AllSettings.Mark(ui, key) return AllSettings.Marked(ui) end },
     }
     for _, path in ipairs(paths) do
@@ -264,7 +304,7 @@ local function CheckClicks(target, tipsByHeader)
     Click(group.header)
     Check(group.open == was and Saved(part)[id] == was, ID .. " " .. part.key .. ": a second click did not undo the first")
     for _, other in ipairs(panel.order) do
-        if SettingRows(scope, other) == 1 then
+        if SettingRows(scope, other) == 1 and other.style == "fold" then
             CheckSingleRow(part, other, tipsByHeader)
         end
     end
@@ -393,6 +433,179 @@ if lone then
 end
 general.reduceMotion = reduced
 Shift(false)
+
+-- A page whose tabs set their own inspector width (Buff Reminders: the tab "Reminders" takes the parts list's room):
+-- a second switch to a tab shows the panel the first one built (each width keeps its panels), the counts are printed.
+local tabHomes, tabSeen = {}, {}
+for _, home in ipairs(homes and homes.List() or {}) do
+    local part = home.tab and not tabSeen[home.tab] and homes.PartsOn(home, scopes[1])[1]
+    if part then tabSeen[home.tab], tabHomes[#tabHomes + 1] = true, part end
+end
+if #tabHomes > 1 then
+    local function Switch(part)
+        Nav.SelectPart(part.key, { kind = scopes[1], tab = "all" })
+        Inspector.Refresh(ui)
+        return AllSettings.Current(ui), math.floor(ui.inspector:GetWidth() + 0.5)
+    end
+    Switch(tabHomes[1])
+    local first, toWidth = Switch(tabHomes[2])
+    local _, fromWidth = Switch(tabHomes[1])
+    local frames, ticks, create = 0, 0, env.CreateFrame
+    env.CreateFrame = function(...) frames = frames + 1 return create(...) end
+    debug.sethook(function() ticks = ticks + 1 end, "", 1000)
+    local again = Switch(tabHomes[2])
+    debug.sethook()
+    env.CreateFrame = create
+    print(("tab switch back %s (inspector %d -> %d px): %d k instructions, %d frames built"):format(ID, fromWidth, toWidth, ticks, frames))
+    Check(first and again == first, ID .. ": a second switch to a tab rebuilt its All settings panel")
+end
+
+-- The inspector's Reset, confirmed, is one undo step, also when its keys belong to two modules (Chat's Messages
+-- resets chat and chatComfort, each module in its own history step).
+do
+    local reset, confirm, changed, with = Rows.Reset, P.Confirm, Inspector.ChangedKeys, P.WithHistory
+    local depth, steps = 0, 0
+    P.WithHistory = function(...)
+        if depth == 0 then steps = steps + 1 end
+        depth = depth + 1
+        local result = with(...)
+        depth = depth - 1
+        return result
+    end
+    Rows.Reset = function()
+        P.WithHistory("one", "test:one", function() return true end)
+        return P.WithHistory("two", "test:two", function() return true end)
+    end
+    P.Confirm = function(_, _, yes) yes() end
+    Inspector.ChangedKeys = function() return { "resetTest" } end
+    ui.inspector.statusReset:GetScript("OnClick")(ui.inspector.statusReset)
+    Rows.Reset, P.Confirm, Inspector.ChangedKeys, P.WithHistory = reset, confirm, changed, with
+    Check(steps == 1, ("%s: a confirmed Reset over two modules made %d undo steps"):format(ID, steps))
+end
+
+-- A search hit on a home's own switch (no row in the column) scrolls its row of the flat homes list into view.
+local list = homes and ui.elementPanel
+if list and list:IsShown() then
+    local scope, target = scopes[1], nil
+    if P.ElementList.BuildRest(list) then P.ElementList.Layout(list) end
+    for _, row in ipairs(list.rows) do
+        local home = row.def.home
+        local part = home and home.switch and not row.def.dim and Registry.Part(home.switch)
+        local key = part and row.switch and row:IsShown() and Registry.PresenceFor(part, scope)[1]
+        -- Only a switch without a row of its own lands on the list (EditorNav Outside); another lands on its row.
+        local record = key and Registry.Setting(key)
+        key = record and Registry.SwitchOnly(record, key) and key
+        if key and (not target or row.listY > target.row.listY) then target = { row = row, key = key } end
+    end
+    if target and target.row.listY > 60 then
+        local width, height = list.clip:GetWidth(), list.clip:GetHeight()
+        list.clip:SetSize(width, 60)
+        P.ElementList.Scroll(list, 0)
+        Nav.Reveal(target.key, { kind = scope })
+        local offset, row = list.offset or 0, target.row
+        Check(not list:IsShown() or row.listY >= offset - 0.5 and row.listY + row:GetHeight() <= offset + 60.5,
+            ("%s: a search hit on %s left its list row out of view (row at %d, view %d..%d)"):format(ID, target.key,
+            row.listY, offset, offset + 60))
+        list.clip:SetSize(width, height)
+    end
+end
+
+-- The parts list's All | On: the chosen part's text keeps 4.5:1 on its fill, also under a white accent (custom ffffff).
+local filterList = ui.elementPanel
+if filterList and filterList.filterButtons then
+    local colors = P.T.colors
+    local accent = colors.accent
+    colors.accent = { 1, 1, 1, 1 }
+    local chosen = filterList.onlyOn and filterList.filterOn or filterList.filterAll
+    chosen:Click("LeftButton")
+    colors.accent = accent
+    local function Luminance(c)
+        local sum = 0
+        for index, weight in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+            local v = c[index]
+            sum = sum + weight * (v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4)
+        end
+        return sum
+    end
+    local a, b = Luminance(chosen.fill.colorTexture), Luminance(chosen.text.textColor)
+    local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+    Check(ratio >= 4.5, ("%s: the chosen All | On part's text is %.2f:1 on its fill under a white accent"):format(ID, ratio))
+    chosen:Click("LeftButton")
+end
+
+-- A home of several parts with their own switches (Chat's Filters: Spam and Crafting chat): one part off locks only its
+-- own sections; the column stays live for the home's other parts (only the module or the home's own switch covers it).
+for _, home in ipairs(homes and homes.List() or {}) do
+    local scope, parts = scopes[1], {}
+    for _, part in ipairs(home.picker and {} or homes.PartsOn(home, scope)) do
+        if homes.HomeOf(part) == home and part.key ~= home.switch and #Registry.PresenceFor(part, scope) > 0 then
+            parts[#parts + 1] = part
+        end
+    end
+    if #parts > 1 and Nav.SelectPart(parts[1].key, { kind = scope, tab = "all" }) then
+        local _, wasOn = Rows.Presence(parts[1], scope)
+        Rows.SetPresence(parts[1], scope, false)
+        Inspector.Refresh(ui, true)
+        Check(not ui.inspector.offCover:IsShown() and holder:GetAlpha() == 1, ("%s %s: %s off covers the whole column"):format(ID,
+            home.key, parts[1].key))
+        -- The sections that hold rows of the home's other parts only.
+        for _, group in ipairs(AllSettings.Current(ui).order) do
+            local own, others = false, false
+            for _, spec in ipairs(group.plan) do
+                if spec.part == parts[1] then own = true elseif spec.part and not spec.note then others = true end
+            end
+            Check(own or not others or not (group.offCover and group.offCover:IsShown()) and group.frame:GetAlpha() == 1,
+                ("%s %s: %s off locks the section %s of another part"):format(ID, home.key, parts[1].key, group.registry.id))
+        end
+        Rows.SetPresence(parts[1], scope, wasOn == true)
+        Inspector.Refresh(ui, true)
+    end
+end
+
+-- A picker home: a pick or a search hit on a tile far down the grid scrolls the tile into view, and a switch hit
+-- pulses the tile's own switch (the parts list does not carry it).
+local function Tiles(scope)
+    local group = AllSettings.Current(ui) and AllSettings.Current(ui).groups.picker
+    local row, tiles = group and group.shown and group.shown[1], {}
+    for _, widget in ipairs(row and row.widgets or {}) do
+        if widget.part and widget.tick then tiles[#tiles + 1] = widget end
+    end
+    return tiles, group, row
+end
+for _, home in ipairs(homes and homes.List() or {}) do
+    local scope = scopes[1]
+    local first = home.picker and homes.PartsOn(home, scope)[1]
+    if first and Nav.SelectPart(first.key, { kind = scope, tab = "all" }) then
+        local tiles = Tiles(scope)
+        local last = tiles[#tiles]
+        local clipWidth, clipHeight = holder.clip:GetWidth(), holder.clip:GetHeight()
+        holder.clip:SetSize(clipWidth, 120)
+        local function InView(label)
+            local _, group, row = Tiles(scope)
+            local top = group and row and group.top + group.bodyTop + row.top - select(5, last:GetPoint(1))
+            Check(top and top >= (holder.offset or 0) - 0.5 and top + last:GetHeight() <= (holder.offset or 0) + 120.5,
+                ("%s %s: %s %s leaves its tile out of view (tile at %s, view %d..%d)"):format(ID, home.key, label,
+                last.part.key, tostring(top), holder.offset or 0, (holder.offset or 0) + 120))
+        end
+        if last and last.part ~= first then
+            P.BasicsPanel.Scroll(holder, 0)
+            Nav.SelectPart(last.part.key, { kind = scope, tab = "all", view = true })
+            InView("a pick of")
+            local presence = Registry.PresenceFor(last.part, scope)[1]
+            if presence and last.tick:IsShown() then
+                Nav.SelectPart(first.key, { kind = scope, tab = "all" })
+                P.BasicsPanel.Scroll(holder, 0)
+                local flashes, restoreFlash = Spy(P.EditorChips, "FlashWidget")
+                Nav.Reveal(presence, { kind = scope })
+                restoreFlash()
+                InView("a search hit on the switch of")
+                Check(flashes[1] and flashes[1][1] == Tiles(scope)[#tiles].tick,
+                    ("%s %s: a search hit on %s's switch did not pulse its tile's switch"):format(ID, home.key, last.part.key))
+            end
+        end
+        holder.clip:SetSize(clipWidth, clipHeight)
+    end
+end
 print(("all settings sections %s: %d parts (%d big, %d one-page); one-page %s, big %s; reveal paths %s/%s; Shift-click in place %s; "
     .. "%d one-row folding headings; %d dependent rows of %d with a requirement"):format(ID, seen.parts, seen.big, seen.one,
     one and one.part.key or "-", big and big.part.key or "-", tostring(one and one.paths), tostring(big and big.paths),

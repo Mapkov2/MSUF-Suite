@@ -8,8 +8,6 @@ root = Path(sys.argv[1]).resolve()
 lua = os.environ.get('MSUF_LUA51', r'C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe')
 test = root / 'tools/tests/suite_menu_ux_contract.lua'
 mutations = {
-    'exactTab': 'search left the target in a hidden tab',
-    'narrowTabs': 'workspace must keep direct tabs',
     'duplicate': 'leading zero bypassed duplicate validation',
     'combat': 'composer wrote settings in combat',
     'inheritance': 'global inheritance changed another reminder type',

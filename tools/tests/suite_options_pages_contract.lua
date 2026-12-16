@@ -153,6 +153,17 @@ do
         if key then rows[key:match("[^.]+$")] = widget.row end
     end
     assert(not rows.c1_anchor, "fixture: Basics was built although it is collapsed")
+    -- A homes page (Menu/EditorHomes.lua) has no Basics or Layout accordion: the selected bar's Rows and size home
+    -- holds its own overflow and grow rows, built by the same rule grid.
+    local mod = NS.EditorRegistry.Modules().cooldownManager
+    if NS.EditorHomes.Of(mod) then
+        assert(mod.nav.Reveal("ess_overflow", { kind = "ess", quiet = true }), "the overflow row has no home")
+        local panel = assert(mod.allSettings.Current(mod.nav.ui), "the Rows and size home did not open")
+        for _, key in ipairs({ "ess_overflow", "ess_grow" }) do
+            local row = assert(panel.rowByKey[key], "the home has no row for " .. key)
+            for _, widget in ipairs(row.widgets) do rows["c1_" .. key:sub(5)] = rows["c1_" .. key:sub(5)] or widget.row end
+        end
+    end
     local overflow, grow = assert(rows.c1_overflow, "Layout was not built"), rows.c1_grow
     local function Item(slot)
         for _, item in ipairs(overflow.values) do

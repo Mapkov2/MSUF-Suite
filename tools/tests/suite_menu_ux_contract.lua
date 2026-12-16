@@ -3,9 +3,6 @@
 -- for Bags, Buff Reminders and Damage Meter.
 local root = assert(arg[1], "repository root required")
 local mutations = {
-    exactTab = { "Menu/Workspace.lua", "ui.select(body._suiteWorkspaceTab)", "-- missing tab reveal" },
-    narrowTabs = { "Menu/Workspace.lua", "if W.SegmentTabs then",
-        "if W.SegmentTabs and ui.width - 32 >= #values * 180 then" },
     duplicate = { "Pages/BuffReminders/BuffRemindersEditor.lua", "tostring(tonumber(token))", "token" },
     combat = { "Pages/BuffReminders/BuffRemindersEditor.lua", "if P.Combat() then return false end", "-- missing combat refusal" },
     inheritance = { "Pages/BuffReminders/BuffRemindersVisibility.lua", "values[rule.key] = true", "values[rule.key] = false" },
@@ -148,51 +145,33 @@ local function Serialize(config)
     table.sort(rows)
     return table.concat(rows, "|")
 end
--- Bags and the Damage meter left the tab workspace (editor shell v2): suite_bags_inspector_contract
--- and suite_damage_meter_inspector_contract check their lazy rows.
-for _, page in ipairs({ "suite_buffReminders" }) do
-    local module = page:sub(7)
-    local before = Serialize(P.S.Config(module))
+-- Bags, the Damage meter and Buff Reminders left the tab workspace (editor shell v2): suite_bags_inspector_contract,
+-- suite_damage_meter_inspector_contract and suite_buff_reminders_page_contract check their rows. What stays here is
+-- the composer of the player's own reminders: a settings row whose fields exact search reaches.
+local function Composer(width)
+    local ctx = Context("suite_buffReminders", width)
+    local body = CreateFrame("Frame", nil, ctx.wrapper)
+    body:SetSize(width + 32, 700)
+    P.ReminderEditor.Content(ctx, body, width, "suite_buffReminders_ownReminders")
+    M.RequestRefresh()
+    return ctx, body
+end
+do
+    local before = Serialize(P.S.Config("buffReminders"))
     for _, width in ipairs({ 340, 760 }) do
-        local ctx, ui = Build(page, width)
-        assert(ui and #ui.spec.tabs >= 2, page .. ": no tab workspace")
-        assert(ui.header:GetHeight() >= ui.spec.height, page .. ": fixed preview lost its height")
-        assert(ui.chooseTab and not ui.selector, page .. ": workspace must keep direct tabs")
-        local tabs = assert(ctx.tabControls and ctx.tabControls[1], page .. ": missing area tabs")
-        assert(#tabs.segment.values == #ui.spec.tabs, page .. ": missing direct area choice")
-        for index, tab in ipairs(ui.spec.tabs) do
-            assert(tabs.segment.values[index].value == tab.id, page .. ": wrong area tab order")
-        end
-        local target = page == "suite_buffReminders" and "suite_buffReminders_personalVisibility" or "suite_damageMeter_bars"
-        local section = ui.sections[target]
-        assert(section and not section._uxBuilt, page .. ": a closed section built eagerly")
-        focused = nil
-        assert(ui:Focus(target) and focused == section and section._uxBuilt and ui.groups[section._suiteWorkspaceTab].frame:IsShown(),
-            page .. ": preview navigation did not reveal and build the target")
-        Ensure(ctx)
-        local suffix = ".personal_showWorld"
-        local widget = Control(ctx, suffix)
-        ui.select(ui.spec.tabs[1].id)
-        assert(HM.GetSearchTargetPrepare(widget)(), page .. ": exact target preparation failed")
-        assert(ui.selected == ui.sections[widget.meta.sectionId]._suiteWorkspaceTab,
-            page .. ": search left the target in a hidden tab")
-        if page == "suite_buffReminders" then
-            local checked = 0
-            for _, row in ipairs(frames) do
-                if row.parent == ui.sections.suite_buffReminders_composer and rawget(row, "entry") ~= nil then
-                    assert(row:IsShown() == (row.entry ~= false), "empty reminder row remained visible")
-                    checked = checked + 1
-                end
+        local ctx, body = Composer(width)
+        local checked = 0
+        for _, row in ipairs(frames) do
+            if row.parent == body and rawget(row, "entry") ~= nil then
+                assert(row:IsShown() == (row.entry ~= false), "empty reminder row remained visible")
+                checked = checked + 1
             end
-            assert(checked == 12, "composer rows were not checked")
-            ui.select("appearance")
-            assert(HM.GetSearchTargetPrepare(Control(ctx, ".composer.item"))())
-            assert(ui.selected == "reminders" and Control(ctx, ".composer.kind").get() == "item",
-                "item search left the consumable input hidden")
         end
-        assert(not widget.scripts.OnUpdate and not ui.header.scripts.OnUpdate, "preview started polling")
+        assert(checked == 12, "composer rows were not checked")
+        assert(HM.GetSearchTargetPrepare(Control(ctx, ".composer.item"))())
+        assert(Control(ctx, ".composer.kind").get() == "item", "item search left the consumable input hidden")
     end
-    assert(Serialize(P.S.Config(module)) == before, page .. ": navigation modified saved settings")
+    assert(Serialize(P.S.Config("buffReminders")) == before, "composer navigation modified saved settings")
 end
 -- Item data is requested once it is needed. Its native completion event
 -- refreshes the visible editor; collapsing the section releases the listener.
@@ -203,12 +182,10 @@ do
     C_Item = { GetItemNameByID = function() return loaded and "Known consumable" or nil end,
         GetItemIconByID = function() return 501 end,
         RequestLoadItemDataByID = function(id) assert(id == 501); requested = requested + 1 end }
-    local ctx, ui = Build("suite_buffReminders", 760)
-    Ensure(ctx)
-    ui.select("reminders")
+    local _, body = Composer(760)
     local events, row
     for _, frame in ipairs(frames) do
-        if frame.parent == ui.sections.suite_buffReminders_composer then
+        if frame.parent == body then
             if frame.scripts.OnEvent then events = frame end
             if rawget(frame, "entry") and frame.entry.id == 501 then row = frame end
         end
@@ -231,6 +208,8 @@ do
     local ctx = Build("suite_damageMeter", 340)
     local mod = P.EditorRegistry.Module("damageMeter")
     local ui = assert(mod.nav.ui)
+    -- A first visit opens on the looks (DamageMeterLooks.lua); leaving them shows the settings.
+    if P.DamageMeterLooks.Active() then P.DamageMeterLooks.Leave() end
     assert(mod.registry.Scopes()[1] == "all" and ui.selector.buttons[1]:IsShown() and ui.inspector:IsShown(),
         "damage meter hid general settings on first open")
     if not P.SearchRows then
@@ -258,15 +237,24 @@ do
         for _, row in ipairs(ui.elementPanel.rows) do
             if row.def.key == part.key then return assert(row.switch) end
         end
-        error("timer has no switch: " .. part.key)
+        -- The list shows homes: a part that is not its home's switch has a switch row there (EditorHomes.lua).
+        assert(mod.nav.Reveal(part.presenceKey, { quiet = true }), "timer switch did not reveal: " .. part.key)
+        local row = mod.allSettings.Current(ui).rowByKey[part.presenceKey]
+        return assert(row and row.widgets[1], "timer has no switch: " .. part.key)
+    end
+    -- A list switch takes a click; a settings row's switch (this world's toggle: get/set) is set as a click sets it.
+    local function Toggle(control)
+        local click = control:GetScript("OnClick")
+        if click then return click(control) end
+        return control.set(not control.get())
     end
     local toggle = Switch(header)
     local combat = P.Combat
     P.Combat = function() return true end
-    toggle:GetScript("OnClick")(toggle)
+    Toggle(toggle)
     assert(not config.combatTime and config.headerTimer == beforeHeader, "timer list switch wrote in combat")
     P.Combat = combat
-    toggle:GetScript("OnClick")(toggle)
+    Toggle(toggle)
     assert(config.combatTime and config.headerTimer and config.timer == beforeFloating,
         "enabling the header timer failed to restore its gate or changed the floating timer")
     assert(mod.rows.Reset({ "combatTime" }) ~= false)
@@ -296,9 +284,11 @@ do
         P.S.BuffRemindersReleasePreview = function() released = released + 1 end
         return true
     end
-    local ctx, ui = Build("suite_buffReminders", 760)
-    local preview = ui.reminderPreview
-    assert(loads == 0 and paints == 0 and preview.status.text ~= "", "combat open drew a fake preview")
+    Build("suite_buffReminders", 760)
+    local preview = P.BuffRemindersAdapter.preview
+    preview.frame:SetWidth(800)
+    preview:Refresh()
+    assert(loads == 0 and paints == 0 and preview.status:GetText() ~= "", "combat open drew a fake preview")
     locked = false
     preview.viewport.scripts.OnEvent(preview.viewport, "PLAYER_REGEN_ENABLED")
     assert(loads == 1 and paints > 0 and dirtyPaints > 0, "combat end did not load the real reminder renderer")

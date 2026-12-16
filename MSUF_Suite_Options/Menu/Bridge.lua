@@ -149,6 +149,20 @@ end
 -- last refusal per module is shown in that module's status line.
 P.feedback, P.dataRevision = {}, 0
 
+-- One undoable write. Its edited marks are written inside its step: Undo takes them back with the values.
+local function Write(id, label, source, write, marks)
+    local ok, reason
+    P.WithHistory(label, source, function()
+        ok, reason = write()
+        if ok then MarkEdited(id, marks) end
+        return ok
+    end, "provider:MSUF_Suite")
+    if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
+    P.feedback[id] = not ok and reason or nil
+    P.Refresh()
+    return ok, reason
+end
+
 -- The look setting a setting follows: the module's one (look.key), or, where the catalog entry names one per setting
 -- (look.keyFor: a plate type's own look), that one. nil: no look governs the setting. A look setting follows itself.
 function P.LookKeyOf(look, key)
@@ -206,18 +220,11 @@ function P.Set(id, key, value)
     end
     local values = LookEdit(id, key, value)
     if values then return P.SetMany(id, values) end
-    local ok, reason
-    P.WithHistory(P.catalog[id].rules[key].label, "suite:" .. id .. "." .. key, function()
-        ok, reason = S.Set(id, key, value)
-        return ok
-    end, "provider:MSUF_Suite")
-    if ok then MarkEdited(id, { [key] = true }) end
-    if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
-    P.feedback[id] = not ok and reason or nil
-    P.Refresh()
-    return ok, reason
+    -- A host without built step labels (7.0) names the setting.
+    return Write(id, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label, "suite:" .. id .. "." .. key,
+        function() return S.Set(id, key, value) end, { [key] = true })
 end
-function P.SetMany(id, values)
+function P.SetMany(id, values, label)
     local look = P.catalog[id].look
     if look and look.custom and look.visualKeys and type(values) == "table" then
         -- Every look whose visual setting is edited (and is not itself chosen in this write) goes to Custom.
@@ -235,16 +242,9 @@ function P.SetMany(id, values)
             values = custom
         end
     end
-    local ok, reason
-    P.WithHistory(Tr("%s settings"):format(Tr(P.catalog[id].title)), "suite:" .. id .. ".multiple", function()
-        ok, reason = S.SetMany(id, values)
-        return ok
-    end, "provider:MSUF_Suite")
-    if ok then MarkEdited(id, values) end
-    if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
-    P.feedback[id] = not ok and reason or nil
-    P.Refresh()
-    return ok, reason
+    -- label: the undo step's name (translated), else "<module> settings".
+    return Write(id, label or Tr("%s settings"):format(Tr(P.catalog[id].title)), "suite:" .. id .. ".multiple",
+        function() return S.SetMany(id, values) end, values)
 end
 
 -- Module availability, kept for one menu refresh. Every control asks through
@@ -287,14 +287,9 @@ end
 -- still false (Suite.InCombat); the page resets of older menus ask this too.
 function P.Combat() return Suite.InCombat() end
 
--- A question in Blizzard's generic confirmation dialog (no StaticPopupDialogs entry of the pages). text and the
--- button labels arrive translated (acceptLabel: the verb; cancelLabel: "Cancel" when a verb comes alone; no verb
--- keeps the dialog's own); onAccept runs on the verb. One question per key: asking again under a key closes the earlier question first,
--- else its destructive answer would stay live. S.Confirm (MSUF_Suite_Modules/Dialogs.lua) keeps its questions by
--- key; while that load-on-demand runtime is not loaded the pages open Blizzard's dialog themselves and keep that
--- question here. Under WoW Forever's Gamepad UI Blizzard's popup and menu code would run its frame controls
--- manager in the page's call, so there a page loads that runtime (S.Confirm, S.AskText, S.ContextMenu: the
--- Suite's own list) out of combat; Retail uses it only once a module loaded it.
+-- One question per key, with translated text and optional button labels. Replacing it invalidates its answer.
+-- The runtime owns its dialogs once loaded. Until then the pages keep their own generic dialogs here.
+-- Forever loads the runtime out of combat to keep the gamepad frame controls manager out of the page's call.
 local GENERIC_CONFIRMATION, GENERIC_INPUT_BOX = "GENERIC_CONFIRMATION", "GENERIC_INPUT_BOX"
 local questions = {}
 -- An answer or a guard ends with its profile: a profile notification counts up Suite.Registry.profiles.
@@ -323,6 +318,11 @@ local function CloseQuestion(key)
     if not earlier then return end
     questions[key] = nil
     StaticPopup_Hide(earlier.which, earlier.data)
+end
+function P.HideQuestion(key)
+    if not answerSessions[key] then return end
+    answerSessions[key] = nil
+    if questions[key] then CloseQuestion(key) else S.HideQuestion("options:" .. key) end
 end
 function P.Confirm(key, text, onAccept, acceptLabel, cancelLabel)
     CloseQuestion(key)

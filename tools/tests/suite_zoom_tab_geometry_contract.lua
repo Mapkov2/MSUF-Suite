@@ -66,17 +66,32 @@ local function CheckButton(button, page)
 end
 
 -- The Minimap page has no tabs (one accordion list), so it has no segment choices to audit here.
--- The Chat page runs on the editor shell (Basics|All, All|On only); suite_editor_shell_contract audits it.
+-- The Chat page runs on the editor shell (Basics|All, All|On only); suite_editor_shell_contract audits the shell.
+-- Buff Reminders is audited with its three homes tabs and the view switch of its preview toolbar.
 for _, page in ipairs({ "suite_nameplates", "suite_qualityOfLife",
-    "suite_cooldownManager", "suite_macros", "suite_actionbars", "suite_hud" }) do
+    "suite_cooldownManager", "suite_macros", "suite_actionbars", "suite_hud", "suite_buffReminders" }) do
     SetZoom(.80, 1)
-    contentWidth = page == "suite_actionbars" and 720 or page == "suite_hud" and 950 or 680
+    -- (The Cooldown Manager's bar tabs give way to a bar dropdown below about 1000 px; its tabs are audited here.)
+    contentWidth = page == "suite_actionbars" and 720 or page == "suite_hud" and 950 or page == "suite_cooldownManager" and 1100 or 680
     if page == "suite_cooldownManager" then
         local config = P.S.Config("cooldownManager")
         config.c1_on, config.c1_name = true, "Editor test"
     end
     assert(M.SelectPage(page), "could not open " .. page)
     F.mw:RunTimers(1000)
+    if page == "suite_cooldownManager" then
+        -- The fixture sends no size events: the editor gets the room the client gives it, so its bar tabs lay out.
+        local ui = assert(P.CDMPage.ui, "the page has no editor")
+        ui.body:SetSize(contentWidth, 700)
+        ui:Layout()
+    end
+    if page == "suite_buffReminders" then
+        -- The fixture sends no size events: give the editor the room the client would, so the preview toolbar lays out.
+        local ui = assert(P.BuffRemindersAdapter.page.ui, "the page has no editor")
+        ui.body:SetSize(contentWidth, 700)
+        ui:Layout()
+        ui.preview.toolbar:Layout(contentWidth)
+    end
     local count = 0
     local focus
     if page == "suite_macros" then
@@ -99,20 +114,5 @@ for _, page in ipairs({ "suite_nameplates", "suite_qualityOfLife",
     end
     M.SelectPage("home")
 end
-
-assert(M.SelectPage("suite_buffReminders"))
-local ui = assert(M.cache.suite_buffReminders.context.suiteWorkspace)
-local before = ui.header:GetHeight()
-M.SelectPage("home")
-M.InvalidatePage("suite_buffReminders")
-contentWidth = 270
-assert(M.SelectPage("suite_buffReminders"))
-ui = assert(M.cache.suite_buffReminders.context.suiteWorkspace)
-local preview = ui.reminderPreview.viewport:GetParent()
-local extra = ui.tabs:GetHeight() - 26
-local _, relative, _, _, offset = preview:GetPoint(1)
-assert(extra > 0, "fixture did not wrap the Buff Reminders tabs at width " .. ui.tabs:GetWidth())
-assert(relative == ui.header and offset == -extra, "wrapped Buff Reminders tabs overlap the preview")
-assert(ui.header:GetHeight() >= before + extra, "the sticky header did not reserve the extra tab rows")
 
 print("PASS Suite menu zoom tabs " .. flavor .. " " .. checks .. " captions")

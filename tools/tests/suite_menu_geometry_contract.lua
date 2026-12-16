@@ -211,6 +211,12 @@ do
             local part = mod.registry.HomeOf("infoFPS")
             local switch
             for _, row in ipairs(ui.elementPanel.rows) do if row.def.key == part.key then switch = row.switch end end
+            -- A homes page (Menu/EditorHomes.lua): FPS is a tile of the Texts home, its tick the switch.
+            local function Tick(frame)
+                if frame.part == part and frame.tick then switch = frame.tick end
+                for _, child in ipairs({ frame:GetChildren() }) do Tick(child) end
+            end
+            if P.EditorHomes.Of(mod) then Tick(ui.inspector) end
             Check(select(2, mod.nav.Current()) == part.key and switch and switch:IsVisible() and switch.on == false,
                 "the disabled Minimap FPS settings did not reveal its Show FPS control")
             Check(config.infoFPS == false, "opening the disabled FPS settings enabled the setting")
@@ -286,8 +292,13 @@ local function CheckHUDTabs(hud, wide)
             Check(panel:IsShown() == (id == tab.id), "the HUD tab " .. tab.id .. " showed the panel of " .. id)
         end
         local shell = hud.shells[tab.id]
-        Check(shell and shell.elementPanel:IsVisible() and shell.inspector:IsVisible(),
-            "the HUD tab " .. tab.id .. " has no visible Parts | Inspector editor")
+        if tab.overview then
+            -- All HUD (HUDOverview.lua): its cards and its screen stand in the editor's columns.
+            Check(shell and shell.cardsFrame:IsVisible() and shell.stage:IsVisible(), "All HUD shows no cards or screen")
+        else
+            Check(shell and shell.elementPanel:IsVisible() and shell.inspector:IsVisible(),
+                "the HUD tab " .. tab.id .. " has no visible Parts | Inspector editor")
+        end
         if wide then
             shell.body:SetSize(1260, 640)
             shell:Layout()

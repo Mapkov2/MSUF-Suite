@@ -2,18 +2,20 @@ local _, P = ...
 local Action = P.EditorPageAction
 
 local hudTargets = {}
+-- The HUD tabs after "All HUD" (Pages/HUD/HUDOverview.lua) in top-bar order: the registry each tab attaches, its short
+-- label (tab, title, reset) and its full name (search words). Each client lists only its own (client).
 P.HUDRegistryTabs = {
-    { id = "objectives", registry = "objectives", label = "Objective Tracker", preview = true },
-    { id = "announcements", registry = "announcements", label = "Announcements", preview = true },
-    { id = "questProgress", registry = "questProgress", label = "Quest Progress Notices", preview = true },
-    { id = "afkScreen", registry = "afkScreen", label = "AFK Screen", preview = true },
-    { id = "planningTools", registry = "planningTools", label = "Adventure Planner", preview = true },
-    { id = "characterPanel", registry = "characterPanel", label = "Character Panel", preview = true },
-    { id = "hudVisibility", registry = "hudVisibility", label = "HUD Visibility", preview = true },
-    { id = "xpBar", registry = "xpBar", label = "Experience Bar", preview = true },
-    { id = "skyriding", registry = "skyriding", label = "Skyriding HUD", preview = true, client = "retail" },
-    { id = "flightTimer", registry = "flightTimer", label = "Flight Route Timer", preview = true, client = "forever" },
-    { id = "lootToastFilter", registry = "lootToastFilter", label = "Filtered Loot Notice", preview = true },
+    { id = "objectives", registry = "objectives", label = "Quest tracker", name = "Objective Tracker", preview = true },
+    { id = "announcements", registry = "announcements", label = "Announcements", name = "Announcements", preview = true },
+    { id = "questProgress", registry = "questProgress", label = "Quest progress", name = "Quest Progress Notices", preview = true },
+    { id = "xpBar", registry = "xpBar", label = "Experience bar", name = "Experience Bar", preview = true },
+    { id = "skyriding", registry = "skyriding", label = "Skyriding", name = "Skyriding HUD", preview = true, client = "retail" },
+    { id = "afkScreen", registry = "afkScreen", label = "AFK screen", name = "AFK Screen", preview = true },
+    { id = "lootToastFilter", registry = "lootToastFilter", label = "Loot notice", name = "Filtered Loot Notice", preview = true },
+    { id = "hudVisibility", registry = "hudVisibility", label = "Fade out", name = "HUD Visibility", preview = true },
+    { id = "planningTools", registry = "planningTools", label = "Planner", name = "Adventure Planner", preview = true },
+    { id = "characterPanel", registry = "characterPanel", label = "Character", name = "Character Panel", preview = true },
+    { id = "flightTimer", registry = "flightTimer", label = "Flight timer", name = "Flight Route Timer", preview = true, client = "forever" },
 }
 for _, tab in ipairs(P.HUDRegistryTabs) do
     local function Forward(method)

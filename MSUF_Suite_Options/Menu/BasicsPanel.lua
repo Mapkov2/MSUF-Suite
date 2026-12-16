@@ -192,6 +192,15 @@ function Panel.Attach(holder, emptyText)
     holder.panels = {}
 end
 
+-- The holder changed width: its panels are built at one width, the last width's stay for a switch back (a page whose
+-- tabs set their own width), a third width drops them. Basics' controls are out of the search, so a copy per width is safe.
+function Panel.Fit(holder, width)
+    if holder.current then holder.current:Hide() end
+    local back = holder.otherPanels and holder.otherWidth == width and holder.otherPanels
+    holder.otherPanels, holder.otherWidth = holder.panels, holder.panelWidth
+    holder.panels, holder.current, holder.panelWidth = back or {}, nil, width
+end
+
 -- The shown panel's control values, after a page refresh or when it returns.
 function Panel.RefreshCurrent(holder)
     local panel = holder and holder.current

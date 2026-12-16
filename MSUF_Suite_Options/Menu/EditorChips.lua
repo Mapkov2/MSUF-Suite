@@ -75,20 +75,20 @@ local function ColorsTip(mod, inspector)
     return note and text .. "\n\n" .. Tr(note) or text
 end
 
--- MSUF's color shortcut (:::): the colors of the part in one picker. Same
--- button, dots, size and quiet alpha as Menu2's card shortcut.
-local function ColorsChip(mod, inspector)
+-- MSUF's color shortcut (:::) on `parent` (the inspector's header, a homes section's heading): same button, dots,
+-- size and quiet alpha as Menu2's card shortcut (W.StyleColorActionButton where the host has it). tip: its text.
+function Chips.Dots(parent, tip)
     local shared = P.W._Shared
-    local add = shared and shared.AddThreeDotShortcutTextures
-    local tip = function() return ColorsTip(mod, inspector) end
-    local button = add and T.Button(inspector, "", 34, SIZE, { noSearch = true, history = false }) or Chip(inspector, "colors", tip)
+    local add = P.W.StyleColorActionButton or shared and shared.AddThreeDotShortcutTextures
+    local button = add and T.Button(parent, "", 34, SIZE, { noSearch = true, history = false }) or Chip(parent, "colors", tip)
     if add then
         HM.SkipHistoryCheckpoint(button)
-        HM.ExcludeFromSearch(button, inspector)
+        HM.ExcludeFromSearch(button, parent)
         add(button, PALETTE)
+        -- greyed (EditorHomesList.PaintColors): no color behind the button can change now.
         button:SetAlpha(0.88)
-        button:HookScript("OnEnter", function(self) self:SetAlpha(1) end)
-        button:HookScript("OnLeave", function(self) self:SetAlpha(0.88) end)
+        button:HookScript("OnEnter", function(self) self:SetAlpha(self.greyed and 0.38 or 1) end)
+        button:HookScript("OnLeave", function(self) self:SetAlpha(self.greyed and 0.38 or 0.88) end)
         M.AddTooltip(button, TIPS.colors[1], tip, { hook = true })
         button:Hide()
     else
@@ -96,6 +96,7 @@ local function ColorsChip(mod, inspector)
     end
     return button
 end
+local function ColorsChip(mod, inspector) return Chips.Dots(inspector, function() return ColorsTip(mod, inspector) end) end
 
 -- Two stacked squares: front-to-back order. The layer symbol of an older host (MSUF's own button draws it
 -- on a host that has the layer overview).
@@ -166,6 +167,7 @@ local function HostTargets(mod, keys)
         return targets
     end
 end
+Chips.HostTargets = HostTargets
 
 -- The part's colors: its catalog color rules and its host colors (an extra
 -- targets function). nil when it has none.
@@ -226,7 +228,8 @@ local function Offer(mod, inspector, part, scope)
     local offer = inspector.chipOffers[cacheKey]
     if offer then return offer end
     -- The outline overview exists only on hosts that build the gear.
-    offer = { colors = ColorRules(mod, part, scope) ~= nil, layer = LayerKeys(mod, part, scope),
+    -- A homes page has its colors behind each section's ::: (EditorHomesList.PaintColors): none in this header.
+    offer = { colors = not P.EditorHomes.Of(mod) and ColorRules(mod, part, scope) ~= nil, layer = LayerKeys(mod, part, scope),
         outline = inspector.chips.outline and OutlineOf(mod, part, scope) or nil }
     inspector.chipOffers[cacheKey] = offer
     return offer
@@ -418,7 +421,7 @@ local function NotifyPartOff(inspector)
     if reason and reason:IsShown() and T.PlayNeonFlash then
         T.PlayNeonFlash(reason, "warning", { beacon = true })
     end
-    local model = inspector.ui and inspector.ui.elementPanel and inspector.ui.elementPanel.model
+    local model = Chips.PartsModel(inspector.ui)
     if inspector.offKey then FlashLeftSwitch(inspector.ui, inspector.offKey, model and model.GLOBAL) end
 end
 
@@ -493,9 +496,16 @@ end
 
 function Chips.PartDef(model, part) return PartDef(model, part) end
 
+-- The page's parts model: a homes page's list (Menu/EditorHomesList.lua) lists homes and keeps it as `parts`, which
+-- still answers for every part (its switch, what holds it off, the module's switch).
+function Chips.PartsModel(ui)
+    local model = ui and ui.elementPanel and ui.elementPanel.model
+    return model and model.parts or model
+end
+
 -- Finds the off left-list switch blocking `part`: whole module first, then `part` or an ancestor.
 function Chips.OffSource(mod, ui, part, globalPart)
-    local model = ui and ui.elementPanel and ui.elementPanel.model
+    local model = Chips.PartsModel(ui)
     if not model then return nil, nil end
     if model.GLOBAL then
         local gkey, gon = model.Presence(ui, model.GLOBAL)
@@ -533,10 +543,17 @@ function Chips.UpdateOffCover(mod, inspector, offDef, offPart, baseTop, subH, ta
     inspector.partOff = off
     inspector.offKey = off and offDef.key or nil
     inspector.offLabel = off and Tr(offPart and mod.registry.Label(offPart, inspector.kind) or offDef.label or "") or nil
+    -- A homes page: only the module's or the home's own switch covers the column; another part of the home that is
+    -- off (a picked tile, a section's part) locks only its sections (EditorAllSettings LockPart).
+    local homes = off and offPart == inspector.part and P.EditorHomes.Of(mod)
+    local home = homes and homes.Shown(inspector.ui, offPart)
+    local picked = home and home.switch ~= offPart.key or false
+    mod.allSettings.LockPart(inspector.ui, picked and offPart or nil)
+    off = off and not picked
     local alpha = off and 0.38 or 1
     if inspector.clip then inspector.clip:SetAlpha(alpha) end
     if inspector.allHolder then inspector.allHolder:SetAlpha(alpha) end
-    ApplyChipsLock(inspector, off)
+    ApplyChipsLock(inspector, off or picked)
     local cover = inspector.offCover
     if not cover then return end
     cover:SetShown(off)
@@ -677,8 +694,9 @@ local function PlaceNeedsLink(link, textW, widget, row)
         if row and row.frame then
             local total = row.frame:GetWidth() or 360
             if gear then link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
-            else link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -4) end
-            maxW = total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
+            else link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, row.needsY or -4) end
+            maxW = row.needsY and total - 16 - rightPad
+                or total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
         else
             local host = widget:GetParent()
             local total = (host and host:GetWidth()) or 340
@@ -735,14 +753,15 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     inspector = inspector or row.inspector
     if inspector and inspector.partOff then return HideLink(row.needsLink) end
     local spec = row.spec
-    if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches") then
+    -- Swatch cells fill their row's width (a home's mob colors): each swatch's tooltip says what it needs.
+    if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches" or spec.editor == "homeSwatches") then
         return HideLink(row.needsLink)
     end
     local widget = row.box or (row.widgets and row.widgets[1])
     if widget and widget._msuf2AppliedEnabled == true then return HideLink(row.needsLink) end
     local needKey, isOff, needVal, why
     local readReason = P.W.DisabledReasonText
-    if widget and readReason and widget._msuf2AppliedEnabled == false then
+    if widget and readReason and widget._msuf2AppliedEnabled == false and not row.needsKey then
         local reason, key, off, choice = readReason(widget)
         if not reason then return HideLink(row.needsLink) end
         needKey, isOff, needVal, why = key, off, choice, reason
@@ -757,6 +776,7 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
         if ok ~= false then return HideLink(row.needsLink) end
         needKey, isOff, needVal, why = nKey, nOff, nVal, reason
     end
+    if needKey == "enabled" and row.needsKey then needKey = row.needsKey end
     if needKey and HasKey(row.keys, needKey) then return HideLink(row.needsLink) end
     local text = Chips.NeedsText(mod, needKey, isOff, needVal, row.part or (inspector and inspector.part))
     if not text then text, needKey = why, nil end

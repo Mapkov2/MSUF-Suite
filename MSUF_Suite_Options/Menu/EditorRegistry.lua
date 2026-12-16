@@ -373,7 +373,8 @@ function Impl.Scopes(mod) return Build(mod).scopes end
 function Impl.Bit(mod, scope) return Build(mod).bits[scope] end
 function Impl.AllBits(mod) return Build(mod).all end
 function Impl.HasScope(mod, bits, scope)
-    local bit = Build(mod).bits[scope]
+    local index = Build(mod)
+    local bit = index.bits[ScopeOf(index, scope)]
     return bit ~= nil and Has(bits, bit)
 end
 function Impl.PartsFor(mod, scope)

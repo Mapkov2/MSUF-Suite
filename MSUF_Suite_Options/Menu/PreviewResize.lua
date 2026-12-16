@@ -221,8 +221,6 @@ function Controller:Begin(grip, button)
     g.ia, g.ib = spec.clamp(a0, b0, true, 0)
     self.active = g
     if self.opts.begin then self.opts.begin(handle) end
-    self.tag:ClearAllPoints()
-    self.tag:SetPoint("BOTTOM", grip, "TOP", 0, TAG_GAP)
     self.tag:SetFrameLevel(grip:GetFrameLevel() + 1)
     self.tag.value = nil
     grip:SetScript("OnUpdate", function() self:Update() end)
@@ -266,6 +264,18 @@ local function Place(g, width, height)
     handle:ClearAllPoints()
     handle:SetPoint("BOTTOMLEFT", handle:GetParent(), "BOTTOMLEFT", (left - g.pl) / scale, (bottom - g.pb) / scale)
     if g.spec.live ~= "scale" then handle:SetSize(width / g.es, height / g.es) end
+    return bottom + g.grip.gy * height
+end
+
+local function PlaceTag(self, g, gripY)
+    local tag, grip = self.tag, g.grip
+    local _, bottom, _, height, scale = ScreenRect(self.opts.layer)
+    local below = bottom and bottom + height - gripY < (grip:GetHeight() / 2 + TAG_GAP + tag:GetHeight()) * scale
+    if g.below == below and g.below ~= nil then return end
+    g.below = below
+    tag:ClearAllPoints()
+    if below then tag:SetPoint("TOP", grip, "BOTTOM", 0, -TAG_GAP)
+    else tag:SetPoint("BOTTOM", grip, "TOP", 0, TAG_GAP) end
 end
 
 local function Restore(g)
@@ -310,7 +320,7 @@ function Controller:Update(first)
             local interaction = P.PreviewInteraction
             if interaction then interaction.BeginResize(self, g.handle) end
         end
-        Place(g, width, height)
+        PlaceTag(self, g, Place(g, width, height))
         local step = g.spec.step
         if step then step(a, b) end
     end

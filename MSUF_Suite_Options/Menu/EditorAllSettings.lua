@@ -32,7 +32,8 @@ P.EditorAllSettings = EditorAllSettings
 -- keeps above or below its row; INDENT: a dependent row's step under its switch (ElementList's child-row step).
 local GROUP_GAP, BODY_GAP, SCROLL_ROOM, MARGIN, INDENT = 8, 4, 10, 8, 12
 -- A group's heading: folding (one or more setting rows) or none (notes only).
-local STYLE_FOLD, STYLE_NONE = "fold", "none"
+-- A homes page (EditorHomes.lua) adds a title that does not fold: its open sections and captions.
+local STYLE_FOLD, STYLE_NONE, STYLE_TITLE = "fold", "none", "title"
 local Impl = {}
 
 local function Holder(ui) return ui.inspector and ui.inspector.allHolder end
@@ -48,11 +49,11 @@ end
 
 -- A folding group the player, a reveal or a Shift-click opened or closed; never set, every group of a one-page part
 -- (`single`) and a big part's first group are open.
-local Links
+local Links, OpenFocus
 local function IsOpen(mod, part, group, index, single)
     local open = Impl.State(mod).open[part.key]
     local value = open and open[group.id]
-    if value == nil then return single or index == 1 end
+    if value == nil then return not group.closed and (single or index == 1) end
     return value == true
 end
 
@@ -84,17 +85,23 @@ end
 
 -- A folding heading's caret, its row count and, folded, how many of its settings differ from the Look. Resetting
 -- stays with the rows' undo marks and the inspector's Reset (owner: one reset each).
-local function PaintHeader(mod, group)
-    local fold = group.style == STYLE_FOLD
-    group.count:SetShown(fold)
-    if not fold then return end
+-- A homes section's heading also carries the ::: of its colors (EditorHomesList.PaintColors), on any style.
+local function PaintCount(mod, group)
     P.ElementList.PaintFold(group.header, not group.open)
+    if group.registry.section and P.EditorHomesList.PaintHeader(mod, group) then return end
     local plan = Plan(mod, group)
     local rows = #plan
     local text = rows > 0 and ("(%d)"):format(rows) or ""
     local changed = group.open and 0 or CountChanged(mod, group, plan)
     if changed > 0 then text = text .. "   " .. Tr("%d changed"):format(changed) end
     group.count:SetText(text)
+end
+
+local function PaintHeader(mod, group)
+    local fold = group.style == STYLE_FOLD
+    group.count:SetShown(fold)
+    if fold then PaintCount(mod, group) end
+    if group.registry.section then P.EditorHomesList.PaintColors(mod, group) end
 end
 
 -- A group's frame (or the links under the groups) `top` px under the panel's top.
@@ -213,9 +220,11 @@ local function NewGroup(panel, registryGroup)
     return group
 end
 
-local function RowEnv(mod, ui, panel, group)
-    return { ctx = ui.ctx, ui = ui, part = panel.part, parent = group.body, width = panel.width, scope = panel.kind,
-        sectionId = mod.rows.SectionId(panel.part, group.registry) }
+-- A homes page's rows carry their own part and group (spec.part, spec.registryGroup).
+local function RowEnv(mod, ui, panel, group, spec)
+    local part = spec.part or panel.part
+    return { ctx = ui.ctx, ui = ui, part = part, parent = group.body, width = panel.width, scope = panel.kind,
+        sectionId = mod.rows.SectionId(part, spec.registryGroup or group.registry) }
 end
 
 -- A row whose registry `requires` names a switch (a setting that is on or off) that a row above it in its group holds
@@ -239,34 +248,50 @@ end
 
 -- A row per control and key set: one overlay button per overlay (its
 -- settings follow the scope), one control per setting otherwise.
-local function EnsureRow(mod, ui, panel, group, spec)
-    local cacheKey = spec.overlay and spec.id or spec.id .. "|" .. table.concat(spec.keys, ",")
+-- A homes page's column holds several parts: one overlay button each (its callback keeps its part); its own editors
+-- (tiles, pickers, checkbox lists) keep the scope they were built for, so they are cached per scope.
+local function CacheKey(panel, spec)
+    if spec.overlay then return spec.id .. "|" .. (spec.part and spec.part.key or "") end
+    local key = spec.id .. "|" .. table.concat(spec.keys, ",")
+    if panel.part.home and spec.editor then key = key .. "|" .. tostring(panel.kind) end
+    return key
+end
+
+-- `stale`: the group opens again or its panel shows again; a kept row repaints (a write while it was away).
+local function EnsureRow(mod, ui, panel, group, spec, stale)
+    local cacheKey = CacheKey(panel, spec)
     local row = group.rows[cacheKey]
+    if row and (stale or not row.frame:IsShown()) then mod.rows.Refresh(row) end
     if not row then
         if P.Combat() then return nil end
-        local env, indent = RowEnv(mod, ui, panel, group), Under(mod, group, spec, panel.kind)
+        local env, indent = RowEnv(mod, ui, panel, group, spec), Under(mod, group, spec, panel.kind)
         env.width = env.width - indent
         row = mod.rows.Build(env, spec)
         row.indent = indent
         group.rows[cacheKey] = row
         -- A shared setting shown here too keeps its one search identity at home (registry Borrow).
-        if mod.registry.HomeOf(spec.keys[1]) ~= panel.part then
+        if spec.keys[1] and mod.registry.HomeOf(spec.keys[1]) ~= (spec.part or panel.part) then
             for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, panel.frame) end
         end
     end
     row.spec, row.keys = spec, spec.keys
-    for _, key in ipairs(spec.keys) do panel.rowByKey[key] = row end
+    if row.repaint then row.repaint() end
+    -- A note naming a setting (a section's hint) never takes the place of that setting's own row.
+    for _, key in ipairs(spec.keys) do
+        local other = panel.rowByKey[key]
+        if not (spec.note and other and other ~= row and not other.spec.note and other.frame:IsShown()) then panel.rowByKey[key] = row end
+    end
     return row
 end
 
 -- The open group's rows for the panel's scope, top to bottom.
 local function LayoutRows(mod, ui, panel, group)
-    local y, shown = 0, {}
-    group.shown = {}
+    local y, shown, stale = 0, {}, group.stale
+    group.shown, group.stale = {}, nil
     -- adapter.RowShown(spec, scope) -> false leaves a row out (DataTexts: a place's data-specific rows).
     local rowShown = mod.adapter.RowShown
     for _, spec in ipairs(group.plan) do
-        local row = (not rowShown or rowShown(spec, panel.kind) ~= false) and EnsureRow(mod, ui, panel, group, spec) or nil
+        local row = (not rowShown or rowShown(spec, panel.kind) ~= false) and EnsureRow(mod, ui, panel, group, spec, stale) or nil
         if row then
             shown[row] = true
             group.shown[#group.shown + 1] = row
@@ -300,6 +325,7 @@ end
 
 local function LayoutGroup(mod, ui, panel, group, open, style)
     PlaceHeader(mod, ui, panel, group, style)
+    if open and group.open == false then group.stale = true end
     group.open = open
     PaintHeader(mod, group)
     group.body:SetShown(open)
@@ -346,7 +372,7 @@ local function NewPanel(mod, ui, holder, part)
     frame:SetPoint("TOPLEFT", holder.content, "TOPLEFT", 0, 0)
     frame:SetPoint("TOPRIGHT", holder.content, "TOPRIGHT", 0, 0)
     -- Rows are built at the inspector's width (inspector WIDTH, NARROW_WIDTH in
-    -- narrow windows); a new width drops the panels (Discard).
+    -- narrow windows); a new width keeps them for a switch back and builds new ones (Fit).
     local base = holder.clip:GetWidth() or 0
     if base < 200 then base = ui.inspector:GetWidth() or 0 end
     if base < 200 then base = mod.inspector.WIDTH end
@@ -354,6 +380,44 @@ local function NewPanel(mod, ui, holder, part)
     local panel = { part = part, frame = frame, width = width, groups = {}, rowByKey = {}, order = {}, plans = {} }
     holder.panels[part.key] = panel
     return panel
+end
+
+local function Holds(group, part)
+    local colors = group.registry.dotColors
+    for _, list in ipairs({ group.plan or {}, colors and colors.specs or {} }) do
+        for _, spec in ipairs(list) do
+            if spec.part == part then return true end
+        end
+    end
+    return false
+end
+
+-- A part of a homes page that is off while its home is on (EditorChips UpdateOffCover, inspector.lockedPart): its
+-- sections dim and take no clicks (a click says why), a picker home's every section below the tiles. The tiles and a
+-- section heading's switch stay live, so the part can be switched on or another picked; other parts' sections stay.
+local function LockGroup(ui, panel, group)
+    local part, home = ui.inspector.lockedPart, panel.part.home
+    local locked = part ~= nil and home ~= nil and group.registry.id ~= "picker" and (home.picker or Holds(group, part))
+    local head = group.header.homeSwitch ~= nil and group.header.homeSwitch:IsShown()
+    group.frame:SetAlpha(locked and not head and 0.38 or 1)
+    group.body:SetAlpha(locked and head and 0.38 or 1)
+    if locked and not group.offCover then
+        group.offCover = CreateFrame("Button", nil, group.frame)
+        group.offCover:SetScript("OnClick", function() ui.inspector.NotifyPartOff() end)
+    end
+    if group.offCover then
+        group.offCover:ClearAllPoints()
+        group.offCover:SetAllPoints(head and group.body or group.frame)
+        group.offCover:SetShown(locked)
+        group.offCover:SetFrameLevel((group.frame:GetFrameLevel() or 1) + 40)
+    end
+end
+
+function Impl.LockPart(_, ui, part)
+    if ui.inspector.lockedPart == part then return end
+    ui.inspector.lockedPart = part
+    local panel = Impl.Current(nil, ui)
+    for _, group in ipairs(panel and panel.order or {}) do LockGroup(ui, panel, group) end
 end
 
 -- Whether a group shows on the scope (a note shows too) and how many setting rows it has there.
@@ -379,26 +443,37 @@ function Impl.Layout(mod, ui, panel)
     local planKey = tostring(panel.kind) .. (suiteFont and ":suite" or "")
     local plans = panel.plans[planKey] or {}
     panel.plans[planKey] = plans
-    local single = not mod.inspector.Split(ui, panel.part, panel.kind)
-    for _, registryGroup in ipairs(mod.registry.ShownGroupsFor(panel.part, panel.kind)) do
-        local plan = plans[registryGroup.id] or mod.rows.Plan(panel.part, registryGroup, panel.kind, suiteFont)
+    local homes = panel.part.home and P.EditorHomes.Of(mod)
+    local single = not homes and not mod.inspector.Split(ui, panel.part, panel.kind)
+    local groups = homes and homes.Sections(panel.part, panel.kind, suiteFont, panel.focus)
+        or mod.registry.ShownGroupsFor(panel.part, panel.kind)
+    for _, registryGroup in ipairs(groups) do
+        local plan = registryGroup.plan or plans[registryGroup.id] or mod.rows.Plan(panel.part, registryGroup, panel.kind, suiteFont)
         plans[registryGroup.id] = plan
         local visible, rows = Counted(plan, mod.adapter.RowShown, panel.kind)
-        if visible then
+        -- A homes section with colors and no rows is its heading and ::: alone.
+        local titled = registryGroup.caption or registryGroup.dotColors
+        if visible or titled then
             index = index + 1
             local group = panel.groups[registryGroup.id] or NewGroup(panel, registryGroup)
-            group.plan, group.top, shown[group] = plan, top, true
+            -- A home's sections are new tables per scope: the heading's switch follows the shown scope's.
+            group.plan, group.top, shown[group], group.registry = plan, top, true, registryGroup
             panel.order[#panel.order + 1] = group
             Place(group.frame, panel, top)
-            local style = rows >= 1 and STYLE_FOLD or STYLE_NONE
+            local style = rows >= 1 and (registryGroup.style or STYLE_FOLD) or titled and STYLE_TITLE or STYLE_NONE
             local open = style ~= STYLE_FOLD or IsOpen(mod, panel.part, registryGroup, index, single)
             if style == STYLE_FOLD then any, folds = any or open, true end
             top = top + LayoutGroup(mod, ui, panel, group, open, style) + GROUP_GAP
+            LockGroup(ui, panel, group)
         end
     end
-    for _, group in pairs(panel.groups) do group.frame:SetShown(shown[group] == true) end
+    for _, group in pairs(panel.groups) do
+        group.frame:SetShown(shown[group] == true)
+        -- A group that leaves the column (another picked tile) repaints its kept rows when it comes back.
+        if not shown[group] then group.stale = true end
+    end
     local view, inspector = P.HM.EditorShell, ui.inspector
-    if view and view.FoldButton and inspector.tab == "all" and holder.current == panel and not single and folds then
+    if view and view.FoldButton and inspector.tab == "all" and holder.current == panel and not single and folds and not homes then
         if not inspector.foldButton then
             inspector.foldButton = view.FoldButton(inspector, inspector.allTab, function()
                 if holder.current then FoldAll(mod, ui, holder.current) end
@@ -416,13 +491,60 @@ function Impl.Layout(mod, ui, panel)
     return panel.height
 end
 
--- Shows the part's panel for a scope (built on its first open).
+-- Scrolls the clip so `top`..`top + height` (content offsets) shows.
+local function EnsureVisible(holder, top, height)
+    local visible = holder.clip:GetHeight() or 0
+    local offset = holder.offset or 0
+    if top < offset then
+        offset = top - MARGIN
+    elseif top + height > offset + visible then
+        offset = top + height - visible + MARGIN
+    end
+    P.BasicsPanel.Scroll(holder, offset)
+end
+
+-- A picker home's tile of `part` on the shown panel and its offset in the content: a widget of the picker row that
+-- carries the part, anchored by its top to the row (EditorHomesList PickerRow, a page's adapter.PickerRow).
+function Impl.Tile(mod, ui, part)
+    local panel = mod.allSettings.Current(ui)
+    local group = panel and panel.groups.picker
+    for _, row in ipairs(group and group.frame:IsShown() and group.shown or {}) do
+        for _, tile in ipairs(row.widgets) do
+            local _, to, _, _, y = tile:GetPoint(1)
+            if tile.part == part and to == row.frame and y and row.top then return tile, group.top + group.bodyTop + row.top - y end
+        end
+    end
+end
+
+-- Drops cached panels. Their controls leave the search first, so a setting's rebuilt row is its only search identity.
+local function Drop(panels)
+    for key, panel in pairs(panels) do
+        panel.frame:Hide()
+        panels[key] = nil
+        for _, group in pairs(panel.groups) do
+            for _, row in pairs(group.rows) do
+                for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, panel.frame) end
+            end
+        end
+    end
+end
+
+-- Shows the part's panel for a scope (built on its first open). A homes page shows the part's home (or the home a
+-- reveal opened for a setting placed in another home: ui.homeShown while the part stays in focus).
 function Impl.Show(mod, ui, part, kind)
-    local holder = Holder(ui)
+    local holder, focus = Holder(ui), part
     if not holder then return nil end
+    local homes = P.EditorHomes.Of(mod)
+    local home = homes and homes.Shown(ui, focus)
+    -- A home of another page tab shows only while a jump switches tabs (the new tab's width came first): it builds
+    -- nothing at that width, the jump's part shows next.
+    if home and not P.EditorHomesList.OnTab(mod, ui, home) then return holder.current end
+    if home then part = home.panel end
     local panel = holder.panels[part.key]
     if not panel then
         if P.Combat() then return nil end
+        local other = holder.other and holder.other.panels[part.key]
+        if other then Drop({ other }) holder.other.panels[part.key] = nil end
         panel = NewPanel(mod, ui, holder, part)
     end
     local entering = holder.current ~= panel or not panel.frame:IsShown()
@@ -431,11 +553,23 @@ function Impl.Show(mod, ui, part, kind)
         holder.current, holder.offset = panel, 0
     end
     if panel.kind ~= kind then panel.shownSignature = nil end
-    panel.kind = kind
+    -- A homes page: a click in the preview on another part opens that part's section.
+    local previewPick = homes and ui.homeFocus ~= nil and ui.homeFocus ~= focus and ui.homePick ~= focus
+    local picked = entering or panel.focus ~= focus
+    panel.kind, panel.focus, ui.homeFocus = kind, focus, homes and focus or nil
     panel.frame:Show()
-    if entering then P.BasicsPanel.Opened(panel.frame) end
+    if entering then
+        P.BasicsPanel.Opened(panel.frame)
+        for _, group in pairs(panel.groups) do group.stale = true end
+    end
     holder.empty:Hide()
     mod.allSettings.Layout(ui, panel)
+    if previewPick then OpenFocus(mod, ui, panel, focus) end
+    -- A picker home: a new pick (a tile, a preview click, a search hit) brings the picked part's tile into view.
+    if picked and home and home.picker then
+        local tile, top = mod.allSettings.Tile(ui, focus)
+        if tile then EnsureVisible(holder, top, tile:GetHeight()) end
+    end
     return panel
 end
 
@@ -444,22 +578,28 @@ function Impl.Current(_, ui)
     return holder and holder.current
 end
 
--- Drops every cached panel (the inspector changed width; the inspector
--- builds the shown one again). Their controls leave the search first, so a
--- setting's rebuilt row is its only search identity.
+-- The inspector changed width: the panels are built at one width, so the shown one builds again. The last width's
+-- panels stay (a page whose tabs set their own width, like Buff Reminders, switches back without a rebuild); a
+-- third width drops them, and a part's panel lives at one width only (Show).
+function Impl.Fit(_, ui, width)
+    local holder = Holder(ui)
+    if not holder or holder.width == width then return end
+    StopFold(holder)
+    if holder.current then holder.current.frame:Hide() end
+    local back = holder.other and holder.other.width == width and holder.other.panels
+    if holder.other and not back then Drop(holder.other.panels) end
+    holder.other = { width = holder.width, panels = holder.panels }
+    holder.panels, holder.width, holder.current, holder.offset = back or {}, width, nil, 0
+end
+
+-- Drops every cached panel at every width.
 function Impl.Discard(_, ui)
     local holder = Holder(ui)
     if not holder then return end
     StopFold(holder)
-    for _, panel in pairs(holder.panels) do
-        panel.frame:Hide()
-        for _, group in pairs(panel.groups) do
-            for _, row in pairs(group.rows) do
-                for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, panel.frame) end
-            end
-        end
-    end
-    holder.panels, holder.current, holder.offset = {}, nil, 0
+    Drop(holder.panels)
+    if holder.other then Drop(holder.other.panels) end
+    holder.current, holder.offset = nil, 0
 end
 
 -- The shown panel's open rows and headers, after a write.
@@ -496,16 +636,20 @@ local function FindRow(group, key)
     end
 end
 
--- Scrolls the clip so `top`..`top + height` (content offsets) shows.
-local function EnsureVisible(holder, top, height)
-    local visible = holder.clip:GetHeight() or 0
-    local offset = holder.offset or 0
-    if top < offset then
-        offset = top - MARGIN
-    elseif top + height > offset + visible then
-        offset = top + height - visible + MARGIN
+-- A homes page: the first section that holds a row of `part` opens (a folded one) and scrolls into view.
+function OpenFocus(mod, ui, panel, part)
+    for _, group in ipairs(panel.order) do
+        for _, spec in ipairs(group.plan) do
+            if spec.part == part and not spec.note then
+                if group.style == STYLE_FOLD and not group.open then
+                    SetOpen(mod, panel.part, group.registry, true)
+                    mod.allSettings.Layout(ui, panel)
+                end
+                EnsureVisible(Holder(ui), group.top, math.min(group.height, group.header.baseHeight * 3))
+                return group
+            end
+        end
     end
-    P.BasicsPanel.Scroll(holder, offset)
 end
 
 -- A shown row's offset from the top of the panel's scrolling content.
@@ -520,11 +664,31 @@ end
 
 -- Opens the group that holds `key` on the shown panel, scrolls its row into
 -- view and returns the row (an overlay setting returns its overlay's row).
+-- A homes page: the section group of the home that holds `key` (that home's panel shown first).
+local function HomeTarget(mod, ui, panel, key)
+    local homes = P.EditorHomes.Of(mod)
+    local _, home = homes.Place(mod.registry.HomeOf(key), key)
+    if home ~= panel.part.home then
+        P.EditorHomesList.ShowTab(mod, ui, nil, home)
+        ui.homeShown, ui.homeShownFor = home, panel.focus
+        -- The inspector's title and Reset and the list's marked row follow the shown home (EditorHomes Shown).
+        mod.inspector.Refresh(ui)
+        if ui.elementPanel then P.ElementList.Layout(ui.elementPanel) end
+        local shown = mod.allSettings.Current(ui)
+        panel = shown and shown.part.home == home and shown or mod.allSettings.Show(ui, panel.focus, panel.kind) or panel
+    end
+    return panel, homes.GroupOf(panel.part, key, panel.kind, mod.rows.SuiteFont(), panel.focus)
+end
+
 function Impl.Reveal(mod, ui, key, opts)
     local holder, panel = Holder(ui), mod.allSettings.Current(ui)
     local part, registryGroup = mod.registry.HomeOf(key)
     if not panel or not part then return nil end
-    if panel.part ~= part then
+    if panel.part.home then
+        panel, registryGroup = HomeTarget(mod, ui, panel, key)
+        if not registryGroup then return nil end
+        part = panel.part
+    elseif panel.part ~= part then
         if not mod.registry.InPart(key, panel.part) then return nil end
         part, registryGroup = panel.part, panel.part.groupById[registryGroup.id]
         if not registryGroup then return nil end
@@ -599,6 +763,8 @@ function Impl.HighlightReset(mod, ui, keys, basicsPanel)
                     if groupHit then break end
                 end
             end
+            local colors = keySet and group.registry.dotColors
+            for _, key in ipairs(colors and colors.keys or {}) do groupHit = groupHit or keySet[key] == true end
             SetResetMark(group.header, groupHit)
         end
     end
@@ -614,11 +780,13 @@ end
 -- Opens one group (a legacy section id lands here) and scrolls to it.
 function Impl.RevealGroup(mod, ui, groupId)
     local holder, panel = Holder(ui), mod.allSettings.Current(ui)
-    local registryGroup = panel and panel.part.groupById[groupId]
+    local homes = panel and panel.part.home and P.EditorHomes.Of(mod)
+    local registryGroup = homes and homes.GroupOfGroup(panel.part, panel.focus, groupId, panel.kind, mod.rows.SuiteFont(), panel.focus)
+        or panel and not homes and panel.part.groupById[groupId]
     if not registryGroup then return nil end
     SetOpen(mod, panel.part, registryGroup, true)
     mod.allSettings.Layout(ui, panel)
-    local group = panel.groups[groupId]
+    local group = panel.groups[registryGroup.id]
     if not group or not group.frame:IsShown() then return nil end
     EnsureVisible(holder, group.top, math.min(group.height, group.header.baseHeight * 3))
     return group

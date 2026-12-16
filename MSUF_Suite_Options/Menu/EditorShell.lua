@@ -305,7 +305,9 @@ local function Model(mod)
     -- A right click opens All settings: more than a left click only on a part with Basics | All settings tabs.
     function model.RightClickDiffers(ui, def) return mod.inspector.Split(ui, def.part) end
     function model.Register() end
-    return model
+    -- A homes page lists its homes (EditorHomesList.lua) around this parts model.
+    local homes = P.EditorHomes.Of(mod)
+    return homes and homes.ListModel(model) or model
 end
 
 local function ListTexts(mod)
@@ -421,14 +423,14 @@ function AnchorPreviewColumn(ui, columns)
     local column = ui.previewColumn
     column:ClearAllPoints()
     column:SetPoint("TOPLEFT", ui.body, "TOPLEFT", columns.previewX, 0)
-    column:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", columns.previewX, 0)
+    column:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", columns.previewX, columns.stacked and ui.laidHeight - columns.visible or 0)
     column:SetWidth(columns.preview)
 end
 
 local function PlacePreview(ui, columns, height)
     if not (ui.previewColumn and ui.preview) then return end
+    columns.visible = columns.visible or height
     AnchorPreviewColumn(ui, columns)
-    columns.visible = height
     FitPreview(ui)
 end
 
@@ -438,11 +440,16 @@ function Layout(ui)
     -- Laid out by size (the body's OnSizeChanged; ui:Layout() after a resize).
     if width < 200 then return end
     local columns = Shell.Columns(width, ui.preview ~= nil, nil, ui.body)
+    if ui.noStack == false and ui.preview then
+        columns = Plain(width, GAP)
+        columns.preview, columns.stacked, columns.visible = columns.inspector, true, math.floor(ui.laidHeight * 0.4)
+    end
     ui.columns = columns
     Shell.PlaceList(ui, columns, 0)
     local inspector = ui.inspector
     inspector:ClearAllPoints()
-    inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT", columns.inspectorX, 0)
+    local top = columns.stacked and columns.visible + GAP or 0
+    inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT", columns.inspectorX, -top)
     inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", columns.inspectorX, 0)
     inspector:SetWidth(columns.inspector)
     PlacePreview(ui, columns, math.floor(ui.laidHeight or 0))

@@ -589,14 +589,19 @@ if added and M.frame then
     Suite.Print(P.Tr("Reload the interface to show the Suite pages in the MSUF menu."))
 end
 
--- Switching quest trackers needs a reload. Applied asks when the tracker flipped: at once on a profile or spec
--- switch (Suite.lua ApplyProfile, window open or closed), else with the menu's next RefreshAll.
-local trackerEnabled
+-- The menu can attach before the controller starts. Undo or a profile switch can restore the loaded tracker.
+local trackerAtAttach = P.Get("objectives", "enabled") == true
+local reloadProfile
 local function Applied()
-    local enabled = P.Get("objectives", "enabled") == true
-    local changed = trackerEnabled ~= nil and trackerEnabled ~= enabled
-    trackerEnabled = enabled
-    if changed then
+    local loaded = S.trackerAtLogin
+    if loaded == nil then loaded = trackerAtAttach end
+    local needed = (P.Get("objectives", "enabled") == true) ~= loaded
+    local generation = needed and Suite.Registry.profiles or nil
+    if generation == reloadProfile then return end
+    reloadProfile = generation
+    if not needed then
+        P.HideQuestion("quest-tracker-reload")
+    else
         P.Confirm("quest-tracker-reload", P.Tr("The new quest tracker takes over after a reload. Reload now?"),
             function() if not P.Combat() then ReloadUI() end end, P.Tr("Reload"), P.Tr("Not now"))
     end
@@ -609,6 +614,8 @@ local function RefreshAll()
     P.Refresh()
 end
 local function NotifyPages(_, domain, reason)
+    -- Workbench-owned Undo and Redo restore the profile without calling the options history provider.
+    if domain == "profile" and not P.Combat() then P.Refresh() end
     for owner, callback in pairs(P.listeners) do Suite.Dispatch(callback, owner, domain, reason) end
 end
 local closedAt

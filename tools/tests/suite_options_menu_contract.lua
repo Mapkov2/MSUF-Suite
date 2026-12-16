@@ -338,9 +338,11 @@ M.SetPreviewArrowBindings = function(box, enabled, spec)
 end
 M.RunWithHistory = function(_, _, fn) historyWrites = historyWrites + 1; return fn() end
 M.Widgets, M.Theme = W, T
+T.ApplyBackdrop = function(frame, fill, border) frame.fill, frame.border = fill, border end
 T.ApplyMenuFont = function(label, _, role) label.fontRole = role end
 T.StyleFontString = function(label, _, _, role) label.fontRole = role end
 T.SkinSuccessButton = function(button) return T.ApplyButtonRole(button, "success") end
+T.SkinDangerButton = function(button) return T.ApplyButtonRole(button, "danger") end
 T.ApplyButtonRole = function(button, role) button.role = role end
 M.RefreshPageHistoryNav = function() end
 M.PreviewSelectionBar = {
@@ -439,6 +441,19 @@ M.RegisterControlMetadata = function(widget, meta, label)
         widget.registeredMeta = meta
     end
     if meta and meta.controlId and meta.controlId:find("%.preview%.") then previewControls[meta.controlId] = widget end
+end
+
+-- Where a homes color landed (Menu/EditorHomes.lua): its visible row, or the visible ::: of the section holding it.
+local function HomesColorShown(mod, key)
+    local panel = mod.allSettings.Current(mod.nav.ui)
+    local row = panel and panel.rowByKey[key]
+    if row then return row.frame:IsVisible() end
+    for _, group in ipairs(panel and panel.order or {}) do
+        for _, other in ipairs(group.registry.dotColors and group.registry.dotColors.keys or {}) do
+            if other == key then return group.header.colorDots:IsVisible() end
+        end
+    end
+    return false
 end
 
 -- Compare cold provider targets with metadata produced by real page builders.
@@ -582,8 +597,10 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
                                 local record = key and mod.registry.Setting(key)
                                 local rule = key and mod.rows.Rule(key)
                                 local chip = part and mod.nav.ui.inspector.chips and mod.nav.ui.inspector.chips.colors
+                                -- Homes (EditorHomes): no ::: chip, the color is behind its section's ::: (or a content row).
+                                local homes = mod and optionsNS.EditorHomes and optionsNS.EditorHomes.Of(mod)
                                 local foundColor = part and selected == part.key and (record.color or rule and rule.color)
-                                    and chip and chip:IsShown()
+                                    and (chip and chip:IsShown() or homes and HomesColorShown(mod, key))
                                 local allBars = row.pageKey == "suite_dataTexts" and target:match("%.bar%d+%.shared$")
                                     and mod and mod.nav.Current() == "allBars" and selected == "bar"
                                 if foundColor or allBars then actual = { sectionId = row.sectionId }; break end
@@ -999,7 +1016,7 @@ ChatTypeInfo = ChatTypeInfo or {}
 -- Blizzard's main chat window (the Chat preview reads where Blizzard keeps it).
 ChatFrame1 = ChatFrame1 or Widget("ChatFrame")
 -- An item the client has not cached has no name yet (the sample's link falls back to its own).
-C_Item = C_Item or { GetItemNameByID = function() return nil end }
+C_Item = C_Item or { GetItemNameByID = function() return nil end, GetItemIconByID = function() return nil end }
 C_Spell = C_Spell or { GetSpellName = function() return nil end, GetSpellTexture = function() return 134400 end }
 RAID_CLASS_COLORS = RAID_CLASS_COLORS or { MAGE = { r = .25, g = .78, b = .92 }, PRIEST = { r = 1, g = 1, b = 1 },
     WARRIOR = { r = .78, g = .61, b = .43 }, HUNTER = { r = .67, g = .83, b = .45 }, ROGUE = { r = 1, g = .96, b = .41 } }
@@ -1036,13 +1053,15 @@ if SUITE_OPTIONS_FIXTURE then
 end
 -- The first action after a cold options attach must also offer the reload.
 do
-    local previousConfirm, previous = S.Confirm, S.Config("objectives").enabled
-    local asked = 0
+    local previousConfirm, previousHide, previous = S.Confirm, S.HideQuestion, S.Config("objectives").enabled
+    local asked, hidden = 0, nil
     S.Confirm = function() asked = asked + 1 end
+    S.HideQuestion = function(key) hidden = key end
     assert(optionsNS.Set("objectives", "enabled", not previous) and asked == 1,
         "the first tracker switch after a cold menu attach missed its reload prompt")
     assert(S.Set("objectives", "enabled", previous))
-    S.Confirm = previousConfirm
+    assert(asked == 1 and hidden == "options:quest-tracker-reload", "returning to the loaded tracker left its prompt open")
+    S.Confirm, S.HideQuestion = previousConfirm, previousHide
 end
 -- Exercise the actual Edit Mode callback through the core menu bridge, including
 -- a cold page and repeated jumps across the refactored categories and tabs.
@@ -1634,7 +1653,8 @@ do (function()
     C_Timer, optionsNS.MenuTimer = timerAPI, menuTimer
     -- Each HUD switch changes only its feature; the quest tracker's switch offers a reload.
     local switches, questions, reloads = {}, {}, 0
-    local oldConfirm, oldReload, oldCombat = S.Confirm, ReloadUI, InCombatLockdown
+    local oldConfirm, oldReload, oldCombat, oldHide = S.Confirm, ReloadUI, InCombatLockdown, S.HideQuestion
+    S.HideQuestion = function(key) assert(key == "options:quest-tracker-reload") end
     S.Confirm = function(key, data) questions[#questions + 1] = { key = key, data = data } end
     ReloadUI = function() reloads = reloads + 1 end
     for _, id in ipairs(ids) do switches[id] = S.Config(id).enabled; assert(S.Set(id, "enabled", true)) end
@@ -1651,20 +1671,34 @@ do (function()
     questions[1].data.callback()
     assert(reloads == 1, "accepting the tracker prompt did not reload")
     Switch("objectives", true)
-    assert(#questions == 2 and S.Config("objectives").enabled)
+    assert(#questions == 1 and S.Config("objectives").enabled, "restoring the loaded tracker asked for a reload")
+    Switch("objectives", false)
+    assert(#questions == 2 and not S.Config("objectives").enabled, "switching away again missed the question")
     InCombatLockdown = function() return true end
     questions[2].data.callback()
     assert(reloads == 1, "reload prompt bypassed combat refusal")
-    Switch("objectives", false)
-    assert(S.Config("objectives").enabled and #questions == 2, "a refused edit changed the tracker or opened a prompt")
+    Switch("objectives", true)
+    assert(not S.Config("objectives").enabled and #questions == 2, "a refused edit changed the tracker or opened a prompt")
     InCombatLockdown = oldCombat
+    Switch("objectives", true)
+    assert(S.Config("objectives").enabled and #questions == 2, "the loaded tracker still needs a reload")
     for i = 2, #ids do
         Switch(ids[i], false)
         assert(not S.Config(ids[i]).enabled and S.Config("objectives").enabled, ids[i] .. " disabled the tracker")
     end
     assert(#questions == 2, "another HUD switch prompted a tracker reload")
     for _, id in ipairs(ids) do assert(S.Set(id, "enabled", switches[id])) end
-    S.Confirm, ReloadUI, InCombatLockdown = oldConfirm, oldReload, oldCombat
+    questions[2].data.callback()
+    assert(reloads == 1, "an obsolete tracker prompt reloaded after the setting was restored")
+    Switch("objectives", false)
+    local stale = questions[#questions].data
+    Suite.OnProfileChanged("another profile")
+    stale.callback()
+    assert(reloads == 1, "the previous profile's tracker prompt still works")
+    questions[#questions].data.callback()
+    assert(reloads == 2, "the new profile did not get a working tracker prompt")
+    Switch("objectives", switches.objectives)
+    S.Confirm, ReloadUI, InCombatLockdown, S.HideQuestion = oldConfirm, oldReload, oldCombat, oldHide
     current = previousCurrent
     optionsNS.Refresh()
 end)() end
@@ -1702,6 +1736,9 @@ do
     -- not resolve two-point anchors: the body gets the width its section insets give it.
     ui.body:SetWidth(ctx.width - 28)
     W.ActivateFixedPreviews(ctx)
+    -- The first visit opens All nameplates; the editor checks below are about one plate type's tab.
+    assert(optionsNS.NameplatesWorkspace.Tab() == "all", "the first visit did not open All nameplates")
+    assert(optionsNS.NameplatesWorkspace.Open("enemy"), "the Enemy tab did not open")
     assert(ui.expander.expanded and not ui.compact and ui.elementPanel:IsVisible(), "the shown page did not open the editor")
     ui.sampleKind, ui.personal = "enemy", false
     local oldLook, oldEnemy = plates.enemyLook, plates.enemy
@@ -2535,6 +2572,8 @@ do
         return availability(id)
     end
     current = contexts.suite_damageMeter
+    -- The first visit opens on the looks (DamageMeterLooks.lua), which ask nothing; the settings' controls ask.
+    if optionsNS.DamageMeterLooks.Active() then optionsNS.DamageMeterLooks.Leave() end
     M.RequestRefresh()
     assert(calls.damageMeter == 1, "one Damage Meter refresh asked its availability "
         .. tostring(calls.damageMeter) .. " times")
@@ -2850,9 +2889,12 @@ end
     ui:Select(name)
     assert(name.keyboardEnabled == true and ui.body._selectedHandle == name, "selecting hands the element the keyboard")
     -- Hovering an element lights its row in the parts list (the old hint strip is gone: owner rule 7).
-    local nameRow
+    -- (A homes list marks the part's home row: model.LinkDef.)
+    local nameRow, nameDef = nil, optionsNS.NameplatesElements.ForHandle(name)
+    local linkDef = ui.elementPanel.model.LinkDef
+    if linkDef then nameDef = linkDef(ui, nameDef) end
     for _, row in ipairs(ui.elementPanel.rows) do
-        if row.def == optionsNS.NameplatesElements.ForHandle(name) then nameRow = row end
+        if row.def == nameDef then nameRow = row end
     end
     assert(nameRow and not nameRow.linked:IsShown(), "the name has no parts list row")
     name.scripts.OnEnter(name)
@@ -2967,7 +3009,14 @@ end
     plates.enemyTargetMarker = true
     ui:Paint()
     -- The target arrows' switch is their parts list row (pattern v2: the switch is what the preview shows).
+    -- A homes page: the switch in the heading of its section (Target and focus / Target arrows).
     local target, targetSwitch = Control("enemy.target"), nil
+    local plateMod = optionsNS.EditorRegistry.Modules().nameplates
+    if optionsNS.EditorHomes.Of(plateMod) then
+        plateMod.nav.SelectPart("target", { kind = "enemy", tab = "all" })
+        local arrows = plateMod.allSettings.Current(ui).groups["Target arrows"]
+        targetSwitch = arrows and arrows.header.homeSwitch
+    end
     for _, row in ipairs(ui.elementPanel.rows) do
         if row.def.key == "target" then targetSwitch = row.switch end
     end
@@ -3329,8 +3378,15 @@ local shortcutColors, shortcutColorCount = {}, 0
 for pageKey, ctx in pairs(contexts) do
     current = ctx
     for _, section in ipairs(ctx.qualityOfLifeFeatureOrder or {}) do ctx.entry._msuf2ResolveMissingSection(section) end
+    -- A homes page (EditorHomes) has no ::: : its colors are rows of a home's sections, each a setting of its module.
+    local homesMod
+    for _, mod in pairs(optionsNS.EditorRegistry.Modules()) do
+        if mod.page == pageKey and optionsNS.EditorHomes.Of(mod) then homesMod = mod end
+    end
     for _, widget in ipairs(ctx.widgets) do
-        assert(widget.rowKind ~= "color", pageKey .. " still renders an inline color box")
+        local id = widget.row and widget.row.id
+        assert(widget.rowKind ~= "color" or homesMod and id and homesMod.registry.Setting(id) ~= nil,
+            pageKey .. " still renders an inline color box" .. (homesMod and ": " .. tostring(id) or ""))
     end
     for _, section in ipairs(optionsNS.MinimapColorSections(ctx)) do
         if type(section.colorShortcut) == "table" then
@@ -3414,7 +3470,19 @@ local function PlateSwitch(key)
         return row and row.spec.checklist == item and row.frame:IsVisible() and row.frame
     end
     if not plateRegistry.SwitchOnly(record, key) then return nil end
+    -- A homes page: the switch in the heading of the section the reveal opened (EditorHomesList PaintHeader), or the
+    -- tick of the part's picker tile.
     local part = plateRegistry.PartOf(key)
+    local all = optionsNS.EditorHomes.Of(plateMod) and plateMod.allSettings.Current(plateNav.ui)
+    for _, group in ipairs(all and all.order or {}) do
+        local switch = group.registry and group.registry.switchKey == key and group.header and group.header.homeSwitch
+        if switch and switch:IsVisible() then return switch end
+        for _, row in ipairs(group.shown or {}) do
+            for _, tile in ipairs(row.spec.editor == "homePicker" and row.widgets or {}) do
+                if tile.part == part and tile.tick:IsVisible() then return tile.tick end
+            end
+        end
+    end
     local switch = optionsNS.ElementList.RevealSwitch(plateNav.ui.elementPanel, part.key, plateMod.spec.global)
     return switch and switch:IsVisible() and switch
 end
@@ -3422,9 +3490,9 @@ local function PlatePart()
     local _, partKey, tab = plateNav.Current()
     return partKey, tab
 end
--- The settings MSUF's ::: of the selected part opens (each target bound to a getter and a setter).
-local function ChipColors(mod)
-    local chip = mod.nav.ui.inspector.chips.colors
+-- The settings MSUF's ::: of the selected part (or `chip`: a homes section's) opens (each target bound to a getter and a setter).
+local function ChipColors(mod, chip)
+    chip = chip or mod.nav.ui.inspector.chips.colors
     local colors, opened = {}, nil
     if not chip:IsShown() then return colors end
     local open = W.OpenContextColors
@@ -3443,7 +3511,29 @@ local function ChipColors(mod)
 end
 -- A color setting is reachable: its search hit opens its part, whose ::: lists it.
 local function ColorReachable(mod, key)
-    return mod.nav.Reveal(key, { quiet = true }) and ChipColors(mod)["msufsuite." .. mod.id .. "." .. key] == true
+    if not mod.nav.Reveal(key, { quiet = true }) then return false end
+    -- A homes page (Menu/EditorHomes.lua): the ::: of the section the reveal opened lists it (a content color: its row).
+    if optionsNS.EditorHomes.Of(mod) then
+        local panel = mod.allSettings.Current(mod.nav.ui)
+        local row = panel and panel.rowByKey[key]
+        if row then return row.frame:IsVisible() end
+        for _, group in ipairs(panel and panel.order or {}) do
+            local colors, dots = group.registry.dotColors, group.header.colorDots
+            for _, other in ipairs(colors and colors.keys or {}) do
+                -- Greyed dots (no color can change now) open nothing: they name why, and list it once usable.
+                local greyed = dots.greyed
+                if other == key and greyed and not (type(dots.reason) == "string" and dots.reason ~= "") then return false end
+                if other == key then
+                    dots.greyed = nil
+                    local listed = dots:IsVisible() and ChipColors(mod, dots)["msufsuite." .. mod.id .. "." .. key] == true
+                    dots.greyed = greyed
+                    return listed
+                end
+            end
+        end
+        return false
+    end
+    return ChipColors(mod)["msufsuite." .. mod.id .. "." .. key] == true
 end
 do
     local previous = current
@@ -3500,7 +3590,10 @@ do
                 local revealed = plateNav.Reveal(key, { quiet = true })
                 local preview = record and (record.previewOnly or plateRegistry.PreviewEdited(record))
                 local switched = PlateSwitch(key)
-                reached = revealed and (PlateControl(key) ~= nil or preview or switched)
+                -- A homes page: a row of the section the reveal opened (a tiles row, a home editor) holds it.
+                local all = optionsNS.EditorHomes.Of(plateMod) and plateMod.allSettings.Current(plateNav.ui)
+                local row = all and all.rowByKey[key]
+                reached = revealed and (PlateControl(key) ~= nil or preview or switched or row and row.frame:IsVisible())
             end
             assert(reached, "EQoL nameplate setting has no menu control: " .. feature .. " / " .. key)
         end
@@ -3518,7 +3611,17 @@ do
     local elite = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Classification"])
     local raid = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.RaidIcon"])
     local ui = elite.previewUI
+    -- A homes page has no part rows: a part's "row" is its pick (what a home row or picker tile click does) and its
+    -- switch where the homes page shows it (a section heading, a picker tick, its home's row).
+    local plateHomes = optionsNS.EditorHomes.Of(plateMod)
+    local function HomeRow(key)
+        local presence = plateRegistry.PresenceFor(plateRegistry.Part(key), "enemy")[1]
+        local switch = presence and plateNav.Reveal(presence, { quiet = true }) and PlateSwitch(presence) or nil
+        local function Pick() return plateNav.SelectPart(key, { show = true, view = true }) end
+        return { def = { key = key }, switch = switch, scripts = { OnClick = Pick } }
+    end
     local function Row(key)
+        if plateHomes then return HomeRow(key) end
         for _, row in ipairs(ui.elementPanel.rows) do
             if row.def.key == key then return row end
         end
@@ -3529,11 +3632,22 @@ do
         revealed = key
         return reveal(key, opts)
     end
-    local function RightClick(key)
+    -- `want`: the setting that rules the part. A homes row has no right-click: the part's pick and then that setting
+    -- shown in its home stand for it.
+    local function RightClick(key, want)
         revealed = nil
         local row = Row(key)
-        row.scripts.OnClick(row, "RightButton")
-        return revealed
+        if not plateHomes then
+            row.scripts.OnClick(row, "RightButton")
+            return revealed
+        end
+        row.scripts.OnClick(row)
+        local record = plateRegistry.Setting(want)
+        local all = plateNav.Reveal(want, { quiet = true }) and plateMod.allSettings.Current(plateNav.ui)
+        local held = all and all.rowByKey[want]
+        local shown = PlateControl(want) or PlateSwitch(want) or held and held.frame:IsVisible()
+            or record and plateRegistry.PreviewEdited(record)
+        return shown and want or nil
     end
     -- The true preview shows every part that is on (owner rule, NameplatesEditor showAll): selecting a
     -- part or repainting never changes what the sample shows.
@@ -3549,7 +3663,7 @@ do
     local elements = assert(ui.elementPanel)
     assert(elements.parent == ui.body and elements.clip.clipsChildren,
         "Nameplate element list must stay beside the canvas and clip its scrolling rows")
-    assert(RightClick("classification") == "enemyRarityIcon" and PlatePart() == "classification",
+    assert(RightClick("classification", "enemyRarityIcon") == "enemyRarityIcon" and PlatePart() == "classification",
         "elite layer did not open Blizzard elements")
     optionsNS.OpenNameplateStatusSection("enemy", "target")
     local raritySetting = assert(PlateControl("enemyRarityIcon"), "missing Blizzard element control: enemyRarityIcon")
@@ -3558,9 +3672,9 @@ do
     S.Set("nameplates", "enemyPreviewRole", 3)
     ui:Paint()
     assert(elite:IsShown() and not raid:IsShown(), "rare preview did not follow Blizzard's icon conditions")
-    assert(RightClick("health") == "enemyHealthWidthDelta" and PlatePart() == "health",
+    assert(RightClick("health", "enemyHealthWidthDelta") == "enemyHealthWidthDelta" and PlatePart() == "health",
         "enemy health preview did not open its width control")
-    assert(RightClick("level") == "enemyLevelEnabled" and PlatePart() == "level",
+    assert(RightClick("level", "enemyLevelEnabled") == "enemyLevelEnabled" and PlatePart() == "level",
         "level preview did not open the visibility toggle")
     -- A click on the native elite icon selects its part; its exact setting shows there.
     GetCursorPosition = function() return 40, 40 end
@@ -3586,9 +3700,10 @@ do
     ToggleRaidSample()
     assert(raid:IsShown() and elite:IsShown(),
         "the true preview must keep the classification icon on a raid-marked sample")
-    assert(RightClick("raidIcon") == "enemyRaidIcon" and PlatePart() == "raidIcon",
+    assert(RightClick("raidIcon", "enemyRaidIcon") == "enemyRaidIcon" and PlatePart() == "raidIcon",
         "Open settings did not route the raid icon to its switch")
-    local raidSetting = assert(optionsNS.ElementList.RevealSwitch(ui.elementPanel, "raidIcon", "plate"), "missing raid icon switch")
+    local raidSetting = assert(plateHomes and Row("raidIcon").switch
+        or optionsNS.ElementList.RevealSwitch(ui.elementPanel, "raidIcon", "plate"), "missing raid icon switch")
     assert(raidSetting:IsVisible())
     raidSetting:GetScript("OnClick")(raidSetting)
     RunFrames()
@@ -3675,7 +3790,7 @@ do
     local spellIcon = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.CastIcon"])
     assert(not spellIcon:IsShown() and S.Config("nameplates").enemyCastSpellIcon == false)
     optionsNS.OpenNameplateStatusSection("enemy", "target")
-    assert(RightClick("castIcon") == "enemyCastSpellIcon" and PlatePart() == "castIcon"
+    assert(RightClick("castIcon", "enemyCastSpellIcon") == "enemyCastSpellIcon" and PlatePart() == "castIcon"
         and S.Config("nameplates").enemyCastSpellIcon == false,
         "a disabled Blizzard cast layer should open the castbar switches without altering runtime settings")
     -- The whole nameplate selected: no part's state (the cast icon's interruptible cast) rules the sample.
@@ -3847,18 +3962,25 @@ for _, id in ipairs(Suite.SuiteOrder) do
         end
     end
 end
+-- A homes page (Menu/EditorHomes.lua) has no accordion shortcut: a bar's colors sit behind the ::: of that bar's
+-- own section, so its picker writes only the bar it shows.
+local cdmMod = optionsNS.EditorRegistry.Modules().cooldownManager
+local cdmHomes = optionsNS.EditorHomes.Of(cdmMod)
+if cdmHomes then
+    assert(ColorReachable(cdmMod, "ess_borderColor"), "the Essential border color is not behind the ::: of its bar")
+end
 local cdmLook
-for _, section in ipairs(contexts.suite_cooldownManager.sections) do
+for _, section in ipairs(cdmHomes and {} or contexts.suite_cooldownManager.sections) do
     if section.sectionId == "suite_cooldownManager_look" then cdmLook = section; break end
 end
-assert(cdmLook and cdmLook.colorShortcut, "Cooldown bar colors lost their accordion shortcut")
+assert(cdmHomes or cdmLook and cdmLook.colorShortcut, "Cooldown bar colors lost their accordion shortcut")
 local cdmBorder
-for _, target in ipairs(cdmLook.colorShortcut.options.getTargets()) do
+for _, target in ipairs(cdmHomes and {} or cdmLook.colorShortcut.options.getTargets()) do
     if target.sourceSettingKey == "msufsuite.cooldownManager.c1_borderColor" then cdmBorder = target; break end
 end
-assert(cdmBorder and cdmBorder.settingKey == "msufsuite.cooldownManager.ess_borderColor",
+assert(cdmHomes or cdmBorder and cdmBorder.settingKey == "msufsuite.cooldownManager.ess_borderColor",
     "Cooldown color shortcut does not follow the selected bar")
-do
+if not cdmHomes then
     local oldEncode, oldDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
     MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = function() return "" end, function() return nil end
     optionsNS.ForgetAvailability()
@@ -3970,101 +4092,21 @@ end
 -- Basics view and enable switch are checked by suite_editor_shell_contract and
 -- suite_minimap_basics_view_contract.
 local dataPage = contexts.suite_dataTexts
-do
-    local original = Suite.Client.modernEquipment
-    for _, modern in ipairs({ false, true }) do
-        Suite.Client.modernEquipment = modern
-        local ctx = { key = "suite_buffReminders", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-        M.pages.suite_buffReminders.build(ctx)
-        local recommended = false
-        for _, section in ipairs(ctx.sections) do
-            if section.sectionId == "suite_buffReminders_recommended" then recommended = true end
-        end
-        assert(recommended == modern,
-            "Retail consumables section should appear only with modern equipment")
-    end
-    Suite.Client.modernEquipment = original
-end
--- Buff Reminders (UX12): Edit Mode is the host toolbar's button, the map button shows only while
--- its reminder is on, one name per thing, and the typed item and spell fields get "Choose": it
--- opens the Cooldown Manager's picker and writes the ID as typing it would.
-do
-    local editor, page = optionsNS.ReminderEditor, optionsNS.CDMPage
-    local chosen, chooseButton, toggle = {}, editor.ChooseButton, page.TogglePicker
-    editor.ChooseButton = function(ctx, input, kind, enabled, pick)
-        local button = chooseButton(ctx, input, kind, enabled, pick)
-        chosen[input.meta.controlId:match("^menu2%.suite_buffReminders%.buffReminders%.(.+)$")] =
-            { input = input, kind = kind, pick = pick, button = button }
-        return button
-    end
-    local availability, config, spellApi = S.Availability, S.Config("buffReminders"), C_Spell
-    local saved = { config.enabled, config.mapPotion, config.mapPotionItem, config.spellIDs }
-    C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function() return 134400 end }
-    S.Availability, config.enabled, config.mapPotion, config.spellIDs = function() return true end, true, false, ""
-    optionsNS.Refresh()
-    local ctx = { key = "suite_buffReminders", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-    current = ctx
-    M.pages.suite_buffReminders.build(ctx)
-    for _, section in ipairs(ctx.sections) do section._msuf2CollapsibleEntry.SetOpenByUser(true) end
-    editor.ChooseButton = chooseButton
-    assert(registeredControls["menu2.suite_buffReminders.buffReminders.action.edit"] == nil,
-        "Buff Reminders still has its own Edit Mode button")
-    local potionMap = assert(registeredControls["menu2.suite_buffReminders.buffReminders.action.potionMap"])
-    M.RequestRefresh()
-    assert(not potionMap:IsShown(), "the potion map button shows while its reminder is off")
-    config.mapPotion = true
-    M.RequestRefresh()
-    assert(potionMap:IsShown(), "the potion map button stays hidden while its reminder is on")
-    local titles, labels = {}, {}
-    for _, section in ipairs(ctx.sections) do titles[section.title] = true end
-    for _, widget in ipairs(ctx.widgets) do labels[widget.label] = true end
-    assert(titles["General reminders"] and titles["All reminders"] and titles["Add a personal spell"] and titles.Position
-        and not titles["What to remind"] and not titles["When to show"] and not titles.Anchors,
-        "a Buff Reminders accordion repeats a tab or the composer's name")
-    assert(labels["Where to show"] and not labels["When to show"], "the visibility dropdown still repeats the tab's name")
-    -- X and Y are set in Edit Mode (the reminders' mover): one line in Position keeps their search hits.
-    for _, key in ipairs({ "x", "y" }) do
-        local settingKey = "msufsuite.buffReminders." .. key
-        for _, widget in ipairs(ctx.widgets) do
-            local meta = rawget(widget, "registeredMeta") or widget.meta
-            assert(not (meta and meta.settingKey == settingKey), "Position still shows a " .. key .. " row")
-        end
-        local hit = registeredControls["menu2.suite_buffReminders.buffReminders." .. key]
-        assert(hit and hit.registeredMeta.sectionId == "suite_buffReminders_position" and hit.registeredMeta.settingKey == settingKey,
-            key .. "'s search hit does not land on Position's Edit Mode line")
-        assert(optionsNS.catalog.buffReminders.rules[key].help == "Set in Edit Mode: drag the reminders or type X and Y in their popup.",
-            key .. "'s search hit does not say where the position is set")
-    end
-    for _, key in ipairs({ "mainHandItem", "offHandItem", "mapPotionItem", "spellIDs", "composer.spell", "composer.item" }) do
-        assert(chosen[key], key .. " has no Choose button")
-    end
-    assert(not chosen.items and not chosen.mapPotionMaps, "the item:aura and map lists keep their typed form only")
-    local spec
-    page.TogglePicker = function(anchor, choice)
-        spec = { anchor = anchor, choice = choice }
-        return true
-    end
-    local field = chosen.mapPotionItem
-    field.button.scripts.OnClick(field.button)
-    assert(spec and spec.anchor == field.button and spec.choice.items and spec.choice.Pick == field.pick,
-        "Choose did not open the Cooldown Manager's item picker")
-    assert(field.pick(191380) == nil and config.mapPotionItem == "191380", "a picked item did not fill its field")
-    field.input.set("124640")
-    assert(config.mapPotionItem == "124640", "a typed item ID no longer saves")
-    assert(chosen.spellIDs.kind == "spell" and chosen.spellIDs.pick(1459) == nil and config.spellIDs == "1459",
-        "a picked spell did not join the spell list")
-    assert(chosen.spellIDs.pick(1459) == "This reminder is already listed.", "a repeated pick did not say why")
-    page.TogglePicker, S.Availability, C_Spell = toggle, availability, spellApi
-    config.enabled, config.mapPotion, config.mapPotionItem, config.spellIDs = saved[1], saved[2], saved[3], saved[4]
-    optionsNS.Refresh()
+-- The Buff Reminders page runs on the editor shell (homes): suite_buff_reminders_homes_contract and
+-- suite_buff_reminders_page_contract check its client-specific consumables, the Choose buttons, the potion map button and
+-- the composer. X and Y are typed under the preview or set in Edit Mode: the catalog help names the Edit Mode place.
+for _, key in ipairs({ "x", "y" }) do
+    assert(optionsNS.catalog.buffReminders.rules[key].help == "Set in Edit Mode: drag the reminders or type X and Y in their popup.",
+        key .. "'s search hit does not say where the position is set")
 end
 assert(dataPage.dataTextShell.enableSwitch.parent == dataPage.dataTextShell.head, "Data bars lost its module switch")
 for index = 1, 3 do
     local body = dataPage.entry._msuf2ResolveMissingSection("suite_dataTexts_bar" .. index)
     local shell = dataPage.dataTextShell
-    local pinned = shell.elementPanel.globalRow
-    assert(body and pinned.switch and pinned.switch:IsVisible(), "Data bar lacks a visible switch")
-    assert(shell.elementPanel.model.Presence(shell, shell.elementPanel.model.GLOBAL) == "bar" .. index .. "Enabled",
+    -- Homes (DataTextsHomesData): the Whole bar row carries the bar's switch, as the pinned row did.
+    local whole = shell.elementPanel.rowByKey.bar
+    assert(body and whole and whole.switch and whole.switch:IsVisible(), "Data bar lacks a visible switch")
+    assert(shell.elementPanel.model.Presence(shell, whole.def) == "bar" .. index .. "Enabled",
         "the bar's switch edits a different bar")
 end
 
@@ -4422,7 +4464,14 @@ do
     local Page = optionsNS.HUDMenu
     local function Toggle(id, enabled)
         local shell = Page.Choose(Page.ui, id)
-        local switch = shell.elementPanel.globalRow.switch
+        local panel = shell.elementPanel
+        local switch = panel.globalRow and panel.globalRow.switch
+        -- Homes (P.<Id>HomesData): the home row whose switch edits the module's enabled, as the pinned row did.
+        for _, row in ipairs(panel.globalRow and {} or panel.rows) do
+            if not switch and row.switch and row.switch:IsVisible() and panel.model.Presence(shell, row.def) == "enabled" then
+                switch = row.switch
+            end
+        end
         local click = assert(switch and switch:GetScript("OnClick"), "HUD module lacks its global switch: " .. id)
         if S.Config(id).enabled == enabled then
             click(switch, "LeftButton")
@@ -4476,7 +4525,17 @@ do
     assert(S.Config("skyriding").font == "Test font" and S.Config("skyriding").barTexture == "Test bars"
         and S.Config("skyriding").fontSize == 15 and S.Config("skyriding").panelOpacity == 45,
         "Skyriding styling changes were not saved")
-    skyControls.look.set(2)
+    -- Homes (SkyridingHomesData): the look is a tile of the Colors section, written with its preset in one step.
+    local lookTile = not skyControls.look.set and skyControls.look
+    for _, widget in ipairs(lookTile and mod.allSettings.Current(shell).rowByKey.look.widgets or {}) do
+        if widget.values and widget.values.look == 2 then lookTile = widget end
+    end
+    if lookTile then
+        assert(lookTile.values and lookTile.values.look == 2, "Skyriding has no Midnight Dark tile")
+        lookTile:GetScript("OnClick")(lookTile)
+    else
+        skyControls.look.set(2)
+    end
     assert(S.Config("skyriding").look == 2 and S.Config("skyriding").panelColor == "151719"
         and S.Config("skyriding").accentColor == "b9ab86",
         "Skyriding preset did not apply its colors")
@@ -4638,6 +4697,8 @@ skin.Surface.SkinOwnedButton = skin.Surface.Attach
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Theme.lua"))("MSUF_Suite_Skin", skin)
 local ScrollTheme = skin.Theme
 skin.Theme = {
+    StyleProfile = ScrollTheme.StyleProfile,
+    GetWindowAnimationMode = ScrollTheme.GetWindowAnimationMode,
     GetScrollBehavior = ScrollTheme.GetScrollBehavior,
     SetScrollBehavior = ScrollTheme.SetScrollBehavior,
     GetColor = function(key) return unpack(skin.DB.theme.colors[key]) end,
@@ -4922,6 +4983,10 @@ local function RegistryControl(id, key)
     if optionsNS.ChatEditor.Split(id .. ":" .. key) then
         mod, ownerKey = editors.chat, id .. ":" .. key
     end
+    -- A module without its own page whose setting a homes page holds as "module:key" (Blizzard's cooldown bars).
+    for _, other in pairs(mod and {} or editors) do
+        if other.registry.Setting(id .. ":" .. key) then mod, ownerKey = other, id .. ":" .. key end
+    end
     if not mod then return end
     local record = mod.registry.Setting(ownerKey)
     if record then
@@ -5119,7 +5184,9 @@ do
         assert(type(widget._msuf2PrepareExactSearchTarget) == "function", "shared editor lacks search preparation")
         WithoutWrite(config, function() widget:_msuf2PrepareExactSearchTarget() end)
     end
-    do
+    -- A homes page searches each bar's own keys, no c1_ template to map onto the selected bar: every reveal
+    -- opening its own bar's tab is suite_cdm_homes_contract.lua (CheckReveals).
+    if not cdmHomes then
         current = contexts.suite_cooldownManager
         local page, config = optionsNS.CDMPage, S.Config("cooldownManager")
         local function Control(key)
@@ -6409,7 +6476,8 @@ end)()
         assert(headers == eagerHeaders, key .. ": a section shell lost a header part:\n" .. headers .. "\n--- eager\n" .. eagerHeaders)
         assert(Shape(lazyCtx) == Shape(eagerCtx), key .. ": ensured lazy sections differ from the eager build")
         assert(#lazyCtx.refreshers == #eagerCtx.refreshers, key .. ": lazy sections changed the page refreshers")
-        if key == "suite_qualityOfLife" or key == "suite_buffReminders" or key == "suite_cooldownManager" then
+        -- (The CDM homes page is a direct editor: only the docked page has outer accordions.)
+        if key == "suite_qualityOfLife" or key == "suite_cooldownManager" and not cdmHomes then
             assert(closed > 0 and built == 0, key .. ": a closed accordion built its section content")
         else
             assert(closed == 0, key .. ": the direct editor unexpectedly built outer accordions")

@@ -200,7 +200,7 @@ function Impl.Gate(mod, part, scope)
 end
 
 -- Writes the part's switch: both settings of a two-key part, and the gate
--- when the part goes on (switching off leaves the gate), one undo step.
+-- when the part goes on (switching off leaves the gate), one undo step named "<scope>, <part>: On".
 function Impl.SetPresence(mod, part, scope, on)
     if P.Combat() then return false end
     local keys = mod.rows.Presence(part, scope)
@@ -215,7 +215,8 @@ function Impl.SetPresence(mod, part, scope, on)
     if not next(values) then return false end
     local gate = on and mod.rows.Gate(part, scope)
     if gate and not P.Get(mod.id, gate) then values[gate] = true end
-    return P.SetMany(mod.id, values)
+    local name, kind = Tr(mod.registry.Label(part, scope) or part.label), scope and mod.search.KindLabel(scope)
+    return P.SetMany(mod.id, values, ("%s: %s"):format(kind and Tr(kind) .. ", " .. name or name, Tr(on and "On" or "Off")))
 end
 
 ------------------------------------------------------------------ plan

@@ -35,11 +35,22 @@ view.Set = function(zoom)
     return set(zoom)
 end
 model.SelectGlobal(ui)
+-- A homes page's row is a home: its pick brings the part it focuses into view (EditorHomesList FocusPart). A homes
+-- page where no home focuses a part drawn on its own (Data Bars: Places focuses the whole bar) keeps the whole
+-- object at Fit on every pick.
+local homes = P.EditorHomes.Of(mod)
+local still = homes ~= nil
 for _, row in ipairs(panel.rows) do
-    if not zoomed and model.Inspect(ui, row.def, true) and view.part == row.def.key then zoomed = row.def.key end
+    if not zoomed and model.Inspect(ui, row.def, true) then
+        local focus = homes and mod.inspector.Part(ui)
+        local want = homes and (focus and focus.key) or not homes and row.def.key
+        if want and view.part == want then zoomed = want end
+        if view.part ~= nil then still = false end
+    end
 end
 -- The AFK screen lists its whole screen alone.
-Check(#panel.rows == 0 or zoomed and asked and asked ~= view.Fit(), ID .. ": no list pick brought its part into view")
+Check(#panel.rows == 0 or zoomed and asked and asked ~= view.Fit()
+    or not zoomed and still and (asked == nil or asked == view.Fit()), ID .. ": no list pick brought its part into view")
 model.SelectGlobal(ui)
 Check(view.part == nil and asked == nil, ID .. ": the whole object did not go back to Fit")
 view.Set = set

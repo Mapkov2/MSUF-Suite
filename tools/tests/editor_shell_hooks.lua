@@ -103,13 +103,11 @@ SYNC.chat = {
 SYNC.skinning = {
     elements = function(ui, P, _, mod)
         local list, pv = {}, ui.skinPreview
-        local scope = P.EditorRegistry.Scope(mod)
         for id, frame in pairs(pv and pv.handles or {}) do
             local meta, link = P.SkinningPreviewMeta.handles[id], pv.links[frame]
+            -- A click opens the element's own part, on its tab (the addon window: the addon shown).
             if meta and link and frame:IsVisible() then
-                local part = mod.registry.Part(meta.part)
-                local own = part and mod.registry.HasScope(part.applies, scope)
-                list[#list + 1] = { part = own and meta.part or mod.spec.global, click = link }
+                list[#list + 1] = { part = id == "addonLook" and pv.stagePart or meta.part, click = link }
             end
         end
         return list
@@ -235,15 +233,35 @@ local function SyncCheck(t, sync)
             local part = selected and Registry.Part(selected)
             local owner = part and (part.checklistParent or part)
             local marked = part and (not part.checklistParent or ui.checklistItem == part)
-            local ok = owner and current == owner.key and marked and (element.part == nil or element.part == selected)
-                and (row == nil and owner == t.global or row ~= nil and row.key == owner.key)
+            -- A homes page marks the row of the part's home (Menu/EditorHomesList.lua) in the list.
+            local homes = P.EditorHomes.Of(mod)
+            local listed = homes and row ~= nil and row.home == homes.HomeOf(owner)
+                or not homes and (row == nil and owner == t.global or row ~= nil and row.key == owner.key)
+            local ok = owner and current == owner.key and marked and (element.part == nil or element.part == selected) and listed
             if Check(ok, ("(o) %s: a click on the %s element opened %s (preview %s, list %s)"):format(scope,
                 tostring(element.part), tostring(current), tostring(selected), tostring(row and row.key))) then
                 picked = picked + 1
             end
         end
-        -- (b) a click on a part in the list selects its element in the preview.
-        for _, part in ipairs(Registry.PartsFor(scope)) do
+        -- (b) a click on a part in the list selects its element in the preview. A homes page: a click on a home's row
+        -- selects the part the click focuses (EditorHomesList FocusPart).
+        local homes = P.EditorHomes.Of(mod)
+        for _, row in ipairs(homes and ui.elementPanel.rows or {}) do
+            local home = not row.def.dim and row.def.home
+            if home and row:IsShown() then
+                t.Click(row)
+                mw:RunTimers(50)
+                local part = P.EditorHomesList.FocusPart(mod, ui, home)
+                local drawn = false
+                for _, element in ipairs(sync.elements(ui, P, mw, mod) or {}) do drawn = drawn or part and element.part == part.key end
+                if part and part ~= t.global and (drawn or owners[part.key]) then
+                    shown = shown + 1
+                    Check(Selected() == part.key, ("(o) %s: the list click on %s selected %s in the preview"):format(
+                        scope, home.key, tostring(Selected())))
+                end
+            end
+        end
+        for _, part in ipairs(homes and {} or Registry.PartsFor(scope)) do
             local row = part ~= t.global and t.RowOf(part.key)
             if row and row:IsShown() then
                 t.Click(row)
@@ -267,6 +285,7 @@ function Hooks.Run(t)
     local mod, ui, Nav, Registry, Rows, Inspector = t.mod, t.ui, t.Nav, t.Registry, t.Rows, t.Inspector
     local P, mw, Check, Click, SetScope, RowOf = t.P, t.mw, t.Check, t.Click, t.SetScope, t.RowOf
     local inspector, panel, scopes, global = ui.inspector, ui.elementPanel, t.scopes, t.global
+    local homes = P.EditorHomes.Of(mod)
     local function Repaint()
         P.Refresh()
         mw:RunTimers(200)
@@ -289,9 +308,18 @@ function Hooks.Run(t)
             end
             P.ElementList.Layout(panel)
             local row = RowOf(part.key)
-            Check(row.label == name and row.text:GetText() == name, "(i) the parts list did not read adapter.PartLabel")
-            Nav.SelectPart(part.key, { kind = scope })
-            Check(inspector.title:GetText() == name, "(i) the breadcrumb did not read adapter.PartLabel")
+            local home = homes and homes.HomeOf(part)
+            if home then
+                -- A homes page names homes (their data labels) in the list and the column title: a renamed part
+                -- keeps its home's name there; the page search below still names the part.
+                Check(row.label == home.label and row.text:GetText() == home.label, "(i) a renamed part renamed its home's row")
+                Nav.SelectPart(part.key, { kind = scope })
+                Check(inspector.title:GetText() == home.label, "(i) the column title is not the home's name")
+            else
+                Check(row.label == name and row.text:GetText() == name, "(i) the parts list did not read adapter.PartLabel")
+                Nav.SelectPart(part.key, { kind = scope })
+                Check(inspector.title:GetText() == name, "(i) the breadcrumb did not read adapter.PartLabel")
+            end
             local hit
             for _, found in ipairs(mod.search.Query(part.label, scope).parts) do
                 if found.partKey == part.key then hit = found end
@@ -314,8 +342,13 @@ function Hooks.Run(t)
             for _, action in ipairs(list) do own[#own + 1] = action end
             return own
         end
-        SetScope(scopes[1])
-        Nav.SelectPart(global.key, { kind = scopes[1] })
+        -- The first scope that has the global part (the CDM's spell list is on each bar, not on All bars).
+        local actionScope = scopes[1]
+        for _, scope in ipairs(scopes) do
+            if Registry.HasScope(global.applies, scope) then actionScope = scope break end
+        end
+        SetScope(actionScope)
+        Nav.SelectPart(global.key, { kind = actionScope })
         inspector.part = nil
         Inspector.Refresh(ui, true)
         local chip = inspector.actionChips and inspector.actionChips.contractAction
@@ -349,7 +382,21 @@ function Hooks.Run(t)
                         Check(Registry.RowId(record, key, Rows.SuiteFont()) == nil, "(k) the host color has a row: " .. key)
                         if Check(Nav.Reveal(key, { kind = scope, quiet = true }), "(k) Reveal failed: " .. key) then
                             local _, partKey = Nav.Current()
-                            Check(partKey == part.key and inspector.chips.colors:IsShown(), "(k) " .. key .. " missed the :::")
+                            local current = homes and mod.allSettings.Current(ui)
+                            local row = current and current.rowByKey[key]
+                            if homes then
+                                -- A homes page: the host color is behind its section's ::: (a palette page: a row).
+                                local dots
+                                for _, group in ipairs(not row and current and current.order or {}) do
+                                    local colors = group.registry.dotColors
+                                    for _, other in ipairs(colors and colors.keys or {}) do
+                                        if other == key then dots = group.header.colorDots end
+                                    end
+                                end
+                                Check(row and row.frame:IsVisible() or dots and dots:IsVisible(), "(k) " .. key .. " has no row or ::: in its home")
+                            else
+                                Check(partKey == part.key and inspector.chips.colors:IsShown(), "(k) " .. key .. " missed the :::")
+                            end
                         end
                     elseif record.topBar then
                         Check(Nav.Reveal(key, { kind = scope, quiet = true }) and ui[record.topBar] ~= nil,

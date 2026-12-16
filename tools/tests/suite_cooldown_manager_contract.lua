@@ -2837,6 +2837,67 @@ combat=false
 Fire("PLAYER_REGEN_ENABLED")
 S.CooldownManagerReleasePreview(stage)
 assert(not canvas.shown)
+-- "Show it as" on the options page: the canvas icons hold one sample state
+-- through the simulation's own paths; the live bar and the settings stay.
+do
+    local KEYS=Suite.CDM.KEYS.ess
+    local oldProc,oldRange=config[KEYS.procGlow],config[KEYS.range]
+    local holdStage=New("Frame",UIParent)
+    local function Draw(state)
+        local drawn=assert(S.CooldownManagerRenderPreview(holdStage,"ess",400,100))
+        S.CooldownManagerPreviewState(holdStage,state)
+        return drawn
+    end
+    local held=Draw("cooldown")
+    local first,second=held.icons[1],held.icons[2]
+    local live=C.plans.ess.entries[1].icon
+    assert(first.simCooling and first.cd.running and second.chargeCd and second.chargeCd.running,
+        "On cooldown: the samples run a cooldown, a charge spell its recharge")
+    assert(not live.simFx and not live.sim,"On cooldown: the live bar keeps its real state")
+    first.cd.running=nil
+    first.cd.scripts.OnCooldownDone(first.cd)
+    assert(first.cd.running and first.simCooling,"a held cooldown starts again when it runs out")
+    Draw("ready")
+    assert(not first.simCooling and not first.cd.running and first.simFx,"Ready: no cooldown on the samples")
+    config[KEYS.procGlow]=true
+    module:Refresh();Run()
+    Draw("alert")
+    assert(first.gProc and first.glow.shown,"Spell alert: the bar's spell alert glow")
+    config[KEYS.procGlow]=false
+    module:Refresh();Run()
+    Draw("alert")
+    assert(not first.gProc,"Spell alert follows the bar's switch")
+    config[KEYS.range]=false
+    module:Refresh();Run()
+    Draw("range")
+    local rest=assert(first.tex.vc,"the held sample paints its tint")
+    assert(rest[1]==rest[2] and rest[2]==rest[3],"Out of range without the bar's range check: no range color")
+    config[KEYS.range]=true
+    module:Refresh();Run()
+    Draw("range")
+    local view=C.views.ess
+    assert(first.tex.vc[1]==view.rangeR and first.tex.vc[2]==view.rangeG and first.tex.vc[3]==view.rangeB,
+        "Out of range: the bar's range color")
+    assert(not live.simFx and not C.plans.ess.entries[1].outOfRange,"Out of range never reaches the live bar")
+    Draw(nil)
+    assert(not first.simFx and not first.pvHold and first.tex.vc[1]~=view.rangeR,"no state: the samples rest again")
+    Draw("cooldown")
+    assert(S.CooldownManagerSimulate(true) and not first.pvHold,"Animate takes the samples over")
+    S.CooldownManagerSimulate(false)
+    Draw("cooldown")
+    assert(first.pvHold=="cooldown" and first.simCooling,"after Animate the held state comes back")
+    S.CooldownManagerReleasePreview(holdStage)
+    assert(not first.simFx and not first.pvHold,"a released canvas lets the held state go")
+    -- A buff bar draws timer rows and no sample icons: nothing to hold, no error.
+    local rowStage=New("Frame",UIParent)
+    local rowsDrawn=assert(S.CooldownManagerRenderPreview(rowStage,"bar",400,200))
+    assert(rowsDrawn.kind==Suite.CDM.KIND.AURA_BAR and rowsDrawn.count>0 and not rowsDrawn.fakes[1],"fixture: timer rows only")
+    S.CooldownManagerPreviewState(rowStage,"cooldown")
+    S.CooldownManagerPreviewState(rowStage,nil)
+    S.CooldownManagerReleasePreview(rowStage)
+    config[KEYS.procGlow],config[KEYS.range]=oldProc,oldRange
+    module:Refresh();Run()
+end
 assert(S.CooldownManagerSetPreview(false))
 Run()
 assert(not C.state.preview)

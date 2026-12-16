@@ -340,7 +340,9 @@ do
             for owner in pairs(owners) do if owner ~= addon then shared = true end end
             if shared then
                 local _, reason = rows[key].availability()
-                assert(reason ~= notice and M.PageHasReset(key), key .. ": styling disabled independent helper tools")
+                -- HUD resets the tab it shows; its first tab, All HUD, has none (checked with the HUD tabs below).
+                assert(reason ~= notice and (key == "suite_hud" or M.PageHasReset(key)),
+                    key .. ": styling disabled independent helper tools")
             end
             -- A shared page is unavailable only when every owning AddOn is.
             for owner in pairs(owners) do state[owner] = true end
@@ -473,15 +475,15 @@ end
 local visibleFlightModule = flavor == "Forever" and "flightTimer" or "skyriding"
 local hiddenFlightModule = flavor == "Forever" and "skyriding" or "flightTimer"
 local hudTabs = {
-    { id = "objectives", label = "Objective Tracker", modules = { "objectives" } },
+    { id = "objectives", label = "Quest tracker", modules = { "objectives" } },
     { id = "announcements", label = "Announcements", modules = { "announcements" } },
-    { id = "afkScreen", label = "AFK Screen", modules = { "afkScreen" } },
-    { id = "characterPanel", label = "Character Panel", modules = { "characterPanel" } },
+    { id = "afkScreen", label = "AFK screen", modules = { "afkScreen" } },
+    { id = "characterPanel", label = "Character", modules = { "characterPanel" } },
     -- The additional displays are tabs of their own on the pattern v2 page (Pages/HUD/HUDRegistry.lua).
-    { id = "xpBar", label = "Experience Bar", modules = { "xpBar" } },
-    { id = visibleFlightModule, label = flavor == "Forever" and "Flight Route Timer" or "Skyriding HUD",
+    { id = "xpBar", label = "Experience bar", modules = { "xpBar" } },
+    { id = visibleFlightModule, label = flavor == "Forever" and "Flight timer" or "Skyriding",
         modules = { visibleFlightModule } },
-    { id = "lootToastFilter", label = "Filtered Loot Notice", modules = { "lootToastFilter" } },
+    { id = "lootToastFilter", label = "Loot notice", modules = { "lootToastFilter" } },
 }
 local hudSettings = {
     objectives = { key = "width", value = 345 },
@@ -522,6 +524,8 @@ local function BuildHUD()
     P.EditorShell.Layout = function() end
     M.pages.suite_hud.build(ctx)
     local workspace = assert(P.HUDMenu.ui, "the HUD page has no tabs")
+    -- The first visit opens All HUD, which has no reset of its own.
+    assert(workspace.selected == "all" and not M.PageHasReset("suite_hud"), "HUD did not open on All HUD")
     workspace.selector = { set = function(id) P.HUDMenu.Choose(workspace, id) end }
     workspace.selector.set("characterPanel")
     workspace.selector.set("objectives")

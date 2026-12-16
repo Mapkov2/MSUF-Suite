@@ -189,7 +189,8 @@ end
 
 function P.Suite.Menu.FocusOwnedTool(id)
     local spec = P.catalog[id]
-    if not spec or not (P.OwnedTools[id] or id == "planningTools" or id == "questProgress") then return true end
+    local hudTab = spec and spec.page == "suite_hud" and (id == "reputationBar" or P.EditorRegistry.Get(id))
+    if not spec or not (P.OwnedTools[id] or hudTab) then return true end
     return P.Suite.Menu.FocusSection(spec.page, spec.page .. "_" .. id .. "_module")
 end
 

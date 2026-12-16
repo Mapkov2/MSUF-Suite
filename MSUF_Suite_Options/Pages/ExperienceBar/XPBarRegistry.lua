@@ -8,7 +8,7 @@ local _, P = ...
 -- a part row, then that part's group rows (a group row whose id repeats the part's last group continues it).
 local rows = {}
 rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
-    { "whole", "Whole experience bar", "global", ALL, presence = "enabled", handles = "displayStyle", checklistTitle = "Bar details" },
+    { "whole", "Whole experience bar", "global", ALL, presence = "enabled", handles = "displayStyle" },
     { "size",
         { "width", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "width" },
         { "height", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "height" },
@@ -69,17 +69,18 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "shown",
         { "showRested", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, requires = "track=1|4", hint = "xpOnly" },
     },
-    { "divisions", "Divisions", "bar", ALL, presence = "showSegments", checklist = "whole", handles = "segments" },
+    { "divisions", "Divisions", "bar", ALL, presence = "showSegments", handles = "segments" },
     { "shown",
         { "showSegments", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, hint = "segmented" },
     },
-    { "questXP", "Forever XP Optimizer", "bar", ALL, presence = "foreverOptimizer", checklist = "whole", client = "forever", handles = "questXPStrip" },
+    { "questXP", "Forever XP Optimizer", "bar", ALL, presence = "foreverOptimizer", client = "forever", handles = "questXPStrip" },
     { "shown",
         { "foreverOptimizer", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, requires = "track=1|4", client = "forever", hint = "xpOnly" },
     },
     { "outline", "Border", "bar", ALL, presence = "borderSize", newHandles = "edges" },
     { "look",
-        { "borderSize", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, basics = true, number = true },
+        -- The border's switch is its thickness: off writes 0, on 1 (a number, never a boolean).
+        { "borderSize", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, off = 0, on = 1, basics = true, number = true },
     },
     { "colors",
     },
@@ -222,4 +223,4 @@ local function Dropped() return {
     { "D1", "The quest XP strip and turn-in route of the XP Optimizer exist only on WoW Forever.", client = "retail", "foreverOptimizer" },
 } end
 P.EditorShell.Register("xpBar", { page = "suite_hud", module = "xpBar", prefix = "suite_hud_xpBar_", global = "whole", listGroups = LIST_GROUPS,
-        data = rows, legacy = Legacy, dropped = Dropped, hints = Hints })
+        data = rows, legacy = Legacy, dropped = Dropped, hints = Hints, homes = function() return P.XPBarHomesData end })

@@ -15,7 +15,7 @@
 --         the reset shows the changed state and resets in one step, combat locks the field;
 --   (iv)  MSUF Colors: a module whose editor owns its colors shows a note instead of its color
 --         rows (each color is found once, in the editor) and "Edit in <page>" lands on a part
---         that offers the colors shortcut (:::).
+--         that offers the colors shortcut (:::; a homes page: a section whose heading has it).
 local c = ...
 local env, P, M, mod, ui, Check, ID = c.env, c.P, c.M, c.mod, c.ui, c.Check, c.ID
 local Registry, Nav, mw = mod.registry, mod.nav, c.mw
@@ -173,7 +173,8 @@ end
 
 local view = M.EditorShell and M.EditorShell.Mount and M.GetPersistentMenuStateTable("editorView")
 local initial = view and view.order
-local header = ui.workspace or ui.hudTab and P.HUDMenu.ui.head or ui
+-- (ui.workspace: the Nameplates header; the CDM page marks its shell ui with workspace = true.)
+local header = type(ui.workspace) == "table" and ui.workspace or ui.hudTab and P.HUDMenu.ui.head or ui
 if view then Check(P.EditorShell.Layout == M.EditorShell.Layout, ID .. ": Suite bypasses the common layout") end
 for _, order in ipairs(view and { "first", "center", "right", "previewPartsSettings", "previewSettingsParts", "settingsPreviewParts" } or { "center" }) do
     if view then
@@ -375,8 +376,22 @@ if colorRules > 0 or ID == "skinning" then
             mw:RunTimers(200)
             local scope, partKey = Nav.Current()
             local inspector = (Nav.ui or ui).inspector
-            local offer = P.EditorChips.Offer(mod, inspector, Registry.Part(partKey), scope)
-            Check(offer.colors, ID .. ": Open preview did not land on a part with the colors shortcut: " .. tostring(partKey))
+            if P.EditorHomes.Of(mod) then
+                -- A homes page: it opens a section with colors, its heading's ::: (or a color row) in view.
+                local panel, colors = mod.allSettings.Current(Nav.ui or ui), 0
+                for _, group in ipairs(panel and panel.order or {}) do
+                    local dots = group.header.colorDots
+                    if dots and dots:IsVisible() then colors = colors + 1 end
+                    for _, row in ipairs(group.shown or {}) do
+                        local editor = row.spec.editor
+                        if (editor == "homeColor" or editor == "homeSwatches") and row.frame:IsVisible() then colors = colors + 1 end
+                    end
+                end
+                Check(colors > 0, ID .. ": Open preview did not open a section with colors: " .. tostring(partKey))
+            else
+                local offer = P.EditorChips.Offer(mod, inspector, Registry.Part(partKey), scope)
+                Check(offer.colors, ID .. ": Open preview did not land on a part with the colors shortcut: " .. tostring(partKey))
+            end
         end
     end
 end

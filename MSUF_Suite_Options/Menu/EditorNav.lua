@@ -98,6 +98,10 @@ function Impl.SelectPart(mod, partKey, opts)
     local ui = mod.nav.Ui(true)
     if not (ui and part) or P.Combat() then return false end
     SwitchKind(mod, PartKind(mod, part, opts.kind))
+    -- A homes page: the part's own home (a reveal may show another, EditorAllSettings), on its page tab.
+    -- homePick: a pick through here (list, link, search), not a click in the preview (EditorAllSettings Show).
+    ui.homeShown, ui.homePick = nil, part
+    P.EditorHomesList.ShowTab(mod, ui, part)
     Expand(mod, ui)
     local open = mod.overlay.Current()
     if open and open.part ~= part then mod.overlay.Close() end
@@ -119,6 +123,43 @@ function Impl.SelectPart(mod, partKey, opts)
     if opts.group then mod.allSettings.RevealGroup(ui, opts.group) end
     local focus = opts.view and mod.adapter.Focus
     if focus then focus(ui, part ~= GlobalPart(mod) and part or nil) end
+    return true
+end
+
+-- A hit whose control is not a row of the column: a color's ::: , a top-bar widget, a part's list switch. True when
+-- it landed there.
+local function Outside(mod, ui, part, key, record, opts)
+    local registry = mod.registry
+    -- A color (a catalog one, or a host color: flag color) has no row: the hit lands on the part's ::: (a homes page:
+    -- on its section's :::, through Reveal below).
+    local rule = record and not record.editor and mod.rows.Rule(key)
+    local homes = P.EditorHomes.Of(mod)
+    if (record and record.color or rule and rule.color) and not homes then
+        local inspector = ui.inspector
+        if inspector and inspector.part then P.EditorChips.Paint(mod, inspector, inspector.part, inspector.kind) end
+        if not opts.quiet or opts.beacon then P.EditorChips.Flash(inspector, "colors", "warning") end
+        return true
+    end
+    -- A setting whose one control is a top-bar widget (registry topBar / topBarSwitch) flashes it.
+    local topWidget = record and (record.topBar and ui[record.topBar]
+        or record.control == "topBarSwitch" and ui.enableSwitch)
+    if topWidget then
+        if not opts.quiet or opts.beacon then P.EditorChips.FlashWidget(topWidget, "warning") end
+        return true
+    end
+    -- A part's own switch has no row: its switch in the parts list flashes (an item's checkbox was marked by the selection).
+    -- On a homes page only a home's own switch part and a picker tile keep the switch out of the column (an item
+    -- that is one of them has no checkbox either).
+    local home = homes and homes.HomeOf(part)
+    local carried = home and (home.picker or home.switch == part.key)
+    if not (record and registry.SwitchOnly(record, key) and (not homes or carried)) then return false end
+    if registry.ItemOf(key) and not carried then
+        if opts.beacon or not opts.quiet then mod.allSettings.Reveal(ui, key, { focus = false, beacon = opts.beacon }) end
+    elseif not opts.quiet or opts.beacon then
+        -- A picker tile carries its part's switch (the pick scrolled it into view); the parts list lists the home.
+        local tile = home and home.picker and mod.allSettings.Tile(ui, part)
+        if tile and tile.tick then P.EditorChips.FlashWidget(tile.tick, "warning") else mod.nav.FlashListSwitch(ui, part) end
+    end
     return true
 end
 
@@ -154,32 +195,7 @@ function Impl.Reveal(mod, key, opts, visited, sourcePart)
     local overlay = mod.overlay.Current()
     if overlay and (not record or record.editor ~= "overlay:" .. overlay.overlay) then mod.overlay.Close() end
     mod.nav.SelectPart(part.key, { tab = "all", view = true })
-    -- A color (a catalog one, or a host color: flag color) has no row: the hit lands on the part's :::.
-    local rule = record and not record.editor and mod.rows.Rule(key)
-    if record and record.color or rule and rule.color then
-        local inspector = ui.inspector
-        if inspector and inspector.part then P.EditorChips.Paint(mod, inspector, inspector.part, inspector.kind) end
-        if not opts.quiet or opts.beacon then P.EditorChips.Flash(inspector, "colors", "warning") end
-        return true
-    end
-    -- A setting whose one control is a top-bar widget (registry topBar / topBarSwitch) flashes it.
-    local topWidget = record and (record.topBar and ui[record.topBar]
-        or record.control == "topBarSwitch" and ui.enableSwitch)
-    if topWidget then
-        if not opts.quiet or opts.beacon then P.EditorChips.FlashWidget(topWidget, "warning") end
-        return true
-    end
-    -- A part's own switch has no row: its switch in the parts list flashes (an item's checkbox was marked by the selection).
-    if record and registry.SwitchOnly(record, key) then
-        if registry.ItemOf(key) then
-            if opts.beacon or not opts.quiet then
-                mod.allSettings.Reveal(ui, key, { focus = false, beacon = opts.beacon })
-            end
-        elseif not opts.quiet or opts.beacon then
-            mod.nav.FlashListSwitch(ui, part)
-        end
-        return true
-    end
+    if Outside(mod, ui, part, key, record, opts) then return true end
     -- Position and size live in the preview: the element, on the setting's exact field when the
     -- sample can show it; the hit has landed on its part either way.
     if record and (registry.PreviewEdited(record) or record.previewOnly) then
@@ -188,9 +204,14 @@ function Impl.Reveal(mod, key, opts, visited, sourcePart)
         if registry.GeometryKind(record, key) == "layer" then P.EditorChips.RevealLayer(mod, ui) end
         return true
     end
-    if record and record.noControl then return record.hidden ~= true end -- A listed hit lands on its owning part.
-    local row = mod.allSettings.Reveal(ui, key, opts)
+    -- A listed hit lands on its owning part; on a homes page a part's own switch that no list row carries is a row
+    -- of its home (Outside returned for the carried ones), revealed like every row.
+    local switchRow = record and P.EditorHomes.Of(mod) and registry.SwitchOnly(record, key)
+    if record and record.noControl and not switchRow then return record.hidden ~= true end
+    local row, group = mod.allSettings.Reveal(ui, key, opts)
     if row and row.spec.overlay then return mod.overlay.Reveal(ui, key, Scope(mod), opts) ~= nil end
+    -- A homes section's color has no row: its heading's ::: pulses (the section scrolled into view).
+    if not row and group then return P.EditorHomesList.FlashColor(group, key, opts.quiet and not opts.beacon) end
     return row ~= nil
 end
 

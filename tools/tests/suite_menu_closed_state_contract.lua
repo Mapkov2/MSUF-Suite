@@ -55,9 +55,18 @@ local function Close()
     mw:RunTimers(1000)
     Check(not mw.win:IsShown(), "the window did not close")
 end
-local function Row(key)
-    local panel = assert(P.EditorRegistry.Module("minimap").nav.ui, "the page is not on the editor shell").elementPanel
-    for _, row in ipairs(panel.rows) do if row.def.key == key then return row end end
+-- A part's switch: its row in the parts list, or on a homes page (Menu/EditorHomes.lua) its tile's tick in the
+-- settings column of its picker home.
+local function Switch(key)
+    local ui = assert(P.EditorRegistry.Module("minimap").nav.ui, "the page is not on the editor shell")
+    for _, row in ipairs(ui.elementPanel.rows) do if row.def.key == key then return row.switch end end
+    local found
+    local function Walk(frame)
+        if frame.part and frame.part.key == key and frame.tick then found = frame.tick end
+        for _, child in ipairs({ frame:GetChildren() }) do Walk(child) end
+    end
+    Walk(ui.inspector)
+    return found
 end
 
 M.GetContentMetrics = function() return 1300, 900 end
@@ -71,8 +80,15 @@ config.enabled, config.showTracking = true, true
 Check(type(Suite.Options.RefreshAll) == "function", "an open menu has no Suite.Options.RefreshAll")
 Check(M.SelectPage("suite_minimap"), "could not open Minimap settings")
 mw:RunTimers(1000)
-local tracking = assert(Row("tracking"), "the tracking button has no row")
-Check(tracking.switch and tracking.switch.on == true, "the open page does not show the tracking button on")
+-- A homes page opens on Looks: the tracking button's tile shows once its home is picked (before the close, so the
+-- reopen below repaints it without a pick).
+local mod = P.EditorRegistry.Module("minimap")
+if P.EditorHomes.Of(mod) then
+    Check(mod.nav.SelectPart("tracking"), "could not pick the tracking button")
+    mw:RunTimers(1000)
+end
+local tracking = assert(Switch("tracking"), "the tracking button has no switch")
+Check(tracking.on == true, "the open page does not show the tracking button on")
 local heard = {}
 P.listeners[heard] = function(_, domain) heard[#heard + 1] = domain end
 
@@ -105,14 +121,16 @@ Open()
 M.RequestRefresh = request
 Check(type(Suite.Options.RefreshAll) == "function" and Suite.Options.stale == nil, "the reopen did not take the menu back")
 Check(requests >= 1, "the reopen did not repaint the stale menu")
-tracking = assert(Row("tracking"), "the reopened page has no tracking row")
-Check(tracking.switch and tracking.switch.on == false, "the reopened page does not show the closed write")
+tracking = assert(Switch("tracking"), "the reopened page has no tracking switch")
+Check(tracking.on == false, "the reopened page does not show the closed write")
 Check(#heard == 1 and heard[1] == "profile", "the reopen did not replay the missed profile switch to the pages")
 Check(#asked == 1, "the reopen asked the quest tracker question again")
--- An open profile switch reaches the pages; flipping the tracker back asks once more, and only once.
+-- Returning to the loaded tracker needs no reload. Switching away again asks exactly once.
 Check(Suite.Database.Activate(original), "the open profile switch failed")
 Check(#heard == 2, "an open page missed a profile notification")
-Check(#asked == 2, "an open profile switch that flips the quest tracker asked " .. (#asked - 1) .. " times")
+Check(#asked == 1, "returning to the loaded quest tracker asked for a reload")
+Check(Suite.Database.Activate("Closed switch") and #asked == 2, "the next change did not ask exactly once")
+Check(Suite.Database.Activate(original) and #asked == 2, "restoring the original tracker asked again")
 P.Confirm = confirm
 Check(#Listening() > 0, "the open page hears no event, so the closed check below would prove nothing")
 -- Closed again: no Suite options frame listens for an event either.

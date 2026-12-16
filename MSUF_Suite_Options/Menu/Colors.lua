@@ -130,7 +130,20 @@ local function EditIn(id)
     local mod = P.EditorShell.Ensure(P.EditorRegistry.Module(id))
     local ui = mod.nav.Ui(true)
     if not (ui and ui.inspector) then return false end
-    for _, scope in ipairs(mod.registry.Scopes()) do
+    -- A homes page: the first section with colors opens, its heading's ::: (or its color row) flashing.
+    local homes = P.EditorHomes.Of(mod)
+    for _, scope in ipairs(homes and mod.registry.Scopes() or {}) do
+        for _, home in ipairs(homes.List()) do
+            for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont())) do
+                local key = group.dotColors and group.dotColors.keys[1]
+                for _, spec in ipairs(key and {} or group.plan) do
+                    if (spec.editor == "homeColor" or spec.editor == "homeSwatches") and spec.keys[1] then key = key or spec.keys[1] end
+                end
+                if key then return mod.nav.Reveal(key, { kind = scope }) end
+            end
+        end
+    end
+    for _, scope in ipairs(homes and {} or mod.registry.Scopes()) do
         for _, part in ipairs(mod.registry.PartsFor(scope)) do
             if P.EditorChips.Offer(mod, ui.inspector, part, scope).colors then
                 mod.nav.SelectPart(part.key, { kind = scope })

@@ -32,28 +32,7 @@ local _, P = ...
 --   keeps the layer off), LayerToggle(ui, key), LayerSet(ui, key, shown),
 --   OpenLayer(ui, key, setting) (settings of the layer or of that setting),
 --   Register(widget, id, label) (search and command identity).
--- model.OPTIONS (optional; every option is off unless the page turns it on; Menu/ElementListOptions.lua builds them):
---   switches  a visible on/off switch per row instead of -/+ (rows without a
---             presence key have none; locked rows show a lock)
---   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
---             selected while model.Current(ui) returns nothing)
---   dimOff    rows that are off stay in place, dimmed (no "off" group); the
---             group header counts on/total; the inspector says why a part
---             that is on does not show (the row's tooltip names it too)
---   filter    "All | On" in the heading, a two-part switch
---   fold      a click on a group's header folds its rows, as MSUF's sidebar
---             categories (the caret left of the title; the count stays); per page in
---             the menu state (model.FOLD_STATE); the selected element's
---             group opens and its row scrolls into view (List.Reveal); the
---             keys skip folded rows and step on from a folded selection
---   indent    child rows (def.parent) indent under their parent
---   keyboard  Up/Down move the selection, Space switches, Enter calls
---             model.Enter(ui, def) (a hidden edit box holds the keys)
---   noEye     pattern v2: no preview squares (rows and HEADER_LAYERS); the
---             row's switch is the one truth of what shows, so the model's
---             Layer* functions are not needed and rows never read "Hidden"
---   model.Hover(ui, def, entering) runs while the pointer is over a row;
---   List.Link(panel, def) marks the row of what the preview hovers.
+-- model.OPTIONS (optional, all off unless the page turns them on): the list of them is in Menu/ElementListOptions.lua.
 -- panel.foldState is the page's menu state (options.fold).
 -- texts (English; translated here): title, rowHelp, eyeHelp, presenceTitle,
 --   presenceHelp, offTitle (the group of elements that are off), summary
@@ -67,7 +46,7 @@ local List = {}
 P.ElementList = List
 -- Every list draws MSUF 8.0's unit editor list (MSUF_Menu2_EditorShellPanels.lua): 24-unit rows, their names LEFT units
 -- in, the 30-unit group heading of List.HeadingLook (Menu/ElementListOptions.lua).
-local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH, INDENT, LEFT = 24, 30, 28, 6, 12, 24, 12, 13
+local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH, INDENT, LEFT, SUB = 24, 30, 28, 6, 12, 24, 12, 13, 14
 List.ROW, List.ROW_LEFT = ROW, LEFT
 -- The gap between the list's scrolling area and the panel's bottom edge (the search footer sits in it).
 List.BOTTOM = 4
@@ -230,7 +209,7 @@ local function Row(panel, def)
     row.status:SetWordWrap(true)
     row.status:SetNonSpaceWrap(true)
     row.status:SetMaxLines(2)
-    row.text = T.Font(row, "GameFontNormal", label, T.colors.text, "body")
+    row.text = T.Font(row, "GameFontNormal", label, T.colors.text, options.titleRole or "body")
     local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or LEFT
     row.labelLeft = leftInset + row.indent
     row.labelInset = row.labelLeft + 8
@@ -239,6 +218,15 @@ local function Row(panel, def)
     row.text:SetWordWrap(true)
     row.text:SetNonSpaceWrap(true)
     row.text:SetMaxLines(2)
+    -- A grey sub-line under the name (def.sub: a homes page's row, EditorHomesList.lua). An explicit role: without one
+    -- T.Font turns a small muted text into white card text.
+    if def.sub then
+        row.sub = T.Font(row, "GameFontDisableSmall", "", T.colors.muted, "control")
+        P.SetTranslatedText(row.sub, Tr(def.sub))
+        row.sub:SetJustifyH("LEFT")
+        row.sub:SetWordWrap(false)
+        row.baseHeight = ROW + SUB
+    end
     row:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
             if not P.Combat() and RightClickDiffers(panel, def) then
@@ -469,12 +457,17 @@ local function PlaceValue(row, width)
     local nameSpace = stacked and space or math.max(1, space - (valueWidth > 0 and valueSpace + 4 or 0))
     local nameHeight = WrappedHeight(label, nameSpace)
     local valueHeight = valueWidth > 0 and WrappedHeight(status, valueSpace) or 0
-    local height = math.max(row.baseHeight, 6 + (stacked and nameHeight + valueHeight or math.max(nameHeight, valueHeight)))
+    local subHeight = row.sub and SUB or 0
+    local height = math.max(row.baseHeight, 6 + subHeight + (stacked and nameHeight + valueHeight or math.max(nameHeight, valueHeight)))
     label:ClearAllPoints()
     status:ClearAllPoints()
     label:SetJustifyV("TOP")
     status:SetJustifyV("TOP")
-    label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, stacked and -3 or (nameHeight - height) / 2)
+    label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, (row.sub or stacked) and -3 or (nameHeight - height) / 2)
+    if row.sub then
+        row.sub:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0)
+        row.sub:SetWidth(nameSpace)
+    end
     status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4 - controlWidth, stacked and -3 - nameHeight or (valueHeight - height) / 2)
     label:SetHeight(nameHeight)
     status:SetHeight(math.max(1, valueHeight))
@@ -628,9 +621,10 @@ local function LayoutGroup(panel, group, y, width, off)
         header:Hide()
         return y, on
     end
-    local countText = total > 1 and (on .. "/" .. total) or ""
+    -- group.bare: no heading (a homes page's list); group.caption: a heading without a count.
+    local countText = total > 1 and not group.caption and (on .. "/" .. total) or ""
     if header._lastCountText ~= countText then header._lastCountText = countText header.count:SetText(countText) end
-    y = List.Place(header, panel.content, y, width)
+    if group.bare then header:Hide() else y = List.Place(header, panel.content, y, width) end
     if header.fold then List.PaintFold(header, folded, panel, group.id) end
     for i = firstRow, #panel.order do
         y = List.Place(panel.order[i], panel.content, y, width)
@@ -702,7 +696,14 @@ function List.Layout(panel)
         onCount = onCount + on
     end
     y = LayoutOff(panel, off, y, width)
-    if panel.texts.summary and panel.summary:IsShown() then
+    -- model.Title(ui) (a homes page): the heading names the shown tab, the search field "Find in" it, no count.
+    local title = panel.model.Title and panel.model.Title(panel.ui)
+    if title and panel.titleShown ~= title then
+        panel.titleShown = title
+        P.SetTranslatedText(panel.title, title)
+        if panel.find then P.SetTranslatedText(panel.find.hint, Tr("Find in %s"):format(title)) end
+        panel.summary:Hide()
+    elseif panel.texts.summary and panel.summary:IsShown() then
         P.SetTranslatedText(panel.summary, Tr(panel.texts.summary):format(onCount))
     end
     panel.contentHeight = y

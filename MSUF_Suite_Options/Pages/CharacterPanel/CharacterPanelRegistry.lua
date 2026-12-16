@@ -64,4 +64,5 @@ function P.CharacterPanelFlagRows(registry)
 end
 P.EditorShell.Register("characterPanel", { page = "suite_hud", module = "characterPanel", prefix = "suite_hud_characterPanel_", global = "panel",
         scopes = { "own", "inspect" }, scopeLabels = { own = "Own character", inspect = "Inspect" }, listGroups = LIST_GROUPS,
-        groupTitles = GROUP_TITLES, data = rows, legacy = Legacy, dropped = Dropped, hints = Hints })
+        groupTitles = GROUP_TITLES, data = rows, legacy = Legacy, dropped = Dropped, hints = Hints,
+        homes = function() return P.CharacterPanelHomesData end })

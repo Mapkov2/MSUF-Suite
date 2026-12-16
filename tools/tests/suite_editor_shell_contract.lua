@@ -149,6 +149,8 @@ local PREPARE = {
     end,
     -- Every window is a scope tab; windows above the count keep their settings but have no tab.
     damageMeter = function() assert(P.SetMany("damageMeter", { windowCount = 5 })) end,
+    -- The page opens on its Looks tab (suite_minimap_looks_contract.lua); the editor's checks run on the Minimap tab.
+    minimap = function() Suite.HostBridge.GetPersistentMenuState(P.M, "MSUF_Suite_MinimapTab").tab = "minimap" end,
     -- The skin engine (load-on-demand in the game) with its real files.
     skinning = function()
         for _, name in ipairs({ "SetTextureSliceMargins", "SetTextureSliceMode", "SetSnapToPixelGrid", "SetTexelSnappingBias",
@@ -156,6 +158,10 @@ local PREPARE = {
             methods[name] = methods[name] or function() end
         end
         env.MSUFSuiteSkinDB = {}
+        -- The world's quest greeting pool and event check (suite_skin_registry_contract.lua does the same).
+        env.QuestFrameGreetingPanel = { titleButtonPool = { EnumerateActive = function() return next, {} end } }
+        env.C_EventUtils = { IsEventValid = function() return true end }
+        env.LegacySystemFrame = false
         -- The world's PixelUtil answers stubs; the window glyph layout needs a number.
         rawset(env.PixelUtil, "GetNearestPixelSize", function(value) return value end)
         Load("MSUF_Suite_Skin", {})
@@ -220,6 +226,8 @@ end
 
 ------------------------------------------------------------------ (a) parts
 local mod = assert(P.EditorRegistry.Modules()[ID], "no editor module " .. ID)
+-- arg[5] "nohomes": the per-part view (the page without homes), to compare its reveal and search counts.
+if arg[5] == "nohomes" then mod.spec.homes = nil end
 for _, name in ipairs({ "registry", "rows", "allSettings", "inspector", "overlay", "nav", "search", "searchHost" }) do
     assert(mod[name], ID .. " has no editor part " .. name)
 end
@@ -249,6 +257,16 @@ local ui = assert(Nav.ui or Nav.Ui(true), "the page did not attach the editor na
 local panel = assert(ui.elementPanel, "the editor has no parts list")
 local inspector = assert(ui.inspector, "the editor has no inspector")
 local model = panel.model
+-- A page that opens on a look tab shows its settings first (HOMES-SEAM: adapter.ShowSettings, else the first home's
+-- page tab through adapter.SetHomesTab).
+local homesData = mod.spec.homes and mod.spec.homes()
+local firstHome = P.EditorHomes.Of(mod) and P.EditorHomes.Of(mod).List()[1]
+if mod.adapter.ShowSettings then
+    mod.adapter.ShowSettings(ui)
+elseif firstHome and firstHome.tab and mod.adapter.SetHomesTab and mod.adapter.HomesTab(ui) ~= firstHome.tab then
+    mod.adapter.SetHomesTab(ui, firstHome.tab)
+end
+mw:RunTimers(200)
 local function Place()
     ui.body:SetSize(1500, 700)
     if ui.Layout then ui:Layout() end
@@ -304,7 +322,8 @@ if M.EditorShell and M.EditorShell.LayoutButton then
                 assert(state.order == "center" and state.beforePreview == saved and ui.columns == cols and cols.order == "center")
                 if cols.preview > 0 then
                     assert(X(ui.previewColumn or ui.canvas) == 0, "preview did not move to the left")
-                    if ui.canvas then assert(X(ui.previewToolbar) == 0 and X(ui.sizeBar or ui.tools) == 0) end
+                    -- (A preview with its own toolbar: the Nameplates canvas. The CDM's canvas has none.)
+                    if ui.previewToolbar then assert(X(ui.previewToolbar) == 0 and X(ui.sizeBar or ui.tools) == 0) end
                 end
                 focus(nil)
                 Tick(0)
@@ -346,7 +365,30 @@ local function Walk(frame, visit, depth)
     for _, child in ipairs({ frame:GetChildren() }) do Walk(child, visit, depth + 1) end
 end
 
-Check(panel.globalRow ~= nil and panel.order[1] == panel.globalRow, "the global part is not pinned first")
+-- A homes page (spec.homes, Menu/EditorHomes.lua): one flat row per home instead of the part rows, the pinned
+-- global row, groups, folds and All | On. Each branch below asserts the homes equivalent.
+local homes = P.EditorHomes.Of(mod)
+local HomesList = P.EditorHomesList
+local function HomeRow(home)
+    for _, row in ipairs(panel.rows) do if row.def.home == home and not row.def.dim then return row end end
+end
+if homes then
+    -- No pinned row: the global part's home is a row in the data's order (the order check below), listed on every scope
+    -- where it holds something.
+    P.ElementList.Layout(panel)
+    Check(panel.globalRow == nil, "the homes list pins the global part")
+    for _, scope in ipairs(scopes) do
+        SetScope(scope)
+        local home, listed = homes.HomeOf(global), false
+        HomesList.ShowTab(mod, ui, global)
+        P.ElementList.BuildRest(panel)
+        P.ElementList.Layout(panel)
+        for _, row in ipairs(panel.rows) do listed = listed or row.def.home == home and row:IsShown() end
+        Check(listed or not HomesList.Shows(mod, home, scope, Rows.SuiteFont()), scope .. ": the global part's home is not listed")
+    end
+else
+    Check(panel.globalRow ~= nil and panel.order[1] == panel.globalRow, "the global part is not pinned first")
+end
 if ui.mod == mod then
     -- The generic page: Parts | Preview (when the page has one) | Inspector (wider without a preview)
     -- and the parts list's search field (no search box in the top bar).
@@ -365,7 +407,18 @@ for _, scope in ipairs(scopes) do
         -- adapter.Listed(part, scope) == false: the list leaves the part out for now (DataTexts: a
         -- place without data after the next free one); it stays revealable (the reveal pass below).
         local listed = mod.adapter.Listed
-        if part ~= global and not (listed and listed(part, scope) == false) then
+        if homes then
+            -- The part's home has a listed row on the scope (dimmed or not) wherever it shows anything there.
+            local home = homes.HomeOf(part)
+            HomesList.ShowTab(mod, ui, part)
+            local applies = false
+            for _, row in ipairs(panel.rows) do
+                if row.def.home == home and model.Applies(ui, row.def) then applies = true end
+            end
+            -- (adapter.Listed as above: the CDM lists only the homes the bar's type uses.)
+            Check(applies or not HomesList.Shows(mod, home, scope, Rows.SuiteFont()) or listed and listed(part, scope) == false,
+                scope .. ": no home row for " .. part.key)
+        elseif part ~= global and not (listed and listed(part, scope) == false) then
             local parent = part.checklistParent
             if parent then
                 local found = false
@@ -385,6 +438,7 @@ for _, scope in ipairs(scopes) do
         end
     end
 end
+if firstHome and firstHome.tab and mod.adapter.SetHomesTab then mod.adapter.SetHomesTab(ui, firstHome.tab) end
 SetScope(scopes[1])
 
 -- The unit frame's list structure (owner 2026-12-11): Frame first, then the kinds of element, Other settings last;
@@ -419,7 +473,36 @@ local SHAPES = {
 }
 -- The group headers every scope shows, in order (a group without a part on the scope shows none).
 local SCOPE_GROUPS = { nameplates = "Frame|Bars|Text|Auras|Icons and markers|Status icons|Castbar" }
-if SHAPES[ID] then
+if homes then
+    -- The homes list: the data's order on every scope, each home listed exactly where it shows something. A page
+    -- with tabs of homes (data tabs, adapter.SetHomesTab) lists on each tab only that tab's homes.
+    local pageTabs = {}
+    for index = 1, #(homesData and homesData.tabs or {}), 2 do pageTabs[#pageTabs + 1] = homesData.tabs[index] end
+    if #pageTabs == 0 then pageTabs[1] = false end
+    for _, scope in ipairs(scopes) do for _, pageTab in ipairs(pageTabs) do
+        SetScope(scope)
+        if pageTab then mod.adapter.SetHomesTab(ui, pageTab) end
+        P.ElementList.BuildRest(panel)
+        P.ElementList.Layout(panel)
+        -- (Homes off on this plate, adapter.HomesDimmed, follow below their line in the same order.)
+        local got, dimmed, want, below = {}, {}, {}, {}
+        for _, row in ipairs(panel.order) do
+            got[#got + 1], dimmed[row.def.home.key] = row.def.home.key, row.def.dim
+        end
+        for _, home in ipairs(homes.List()) do
+            local listed, homePart = mod.adapter.Listed, Registry.Part(home.key)
+            if (not pageTab or home.tab == nil or home.tab == pageTab) and HomesList.Shows(mod, home, scope, Rows.SuiteFont())
+                and not (listed and homePart and listed(homePart, scope) == false) then
+                local list = dimmed[home.key] and below or want
+                list[#list + 1] = home.key
+            end
+        end
+        for _, key in ipairs(below) do want[#want + 1] = key end
+        Check(table.concat(got, "|") == table.concat(want, "|"), scope .. " homes: " .. table.concat(got, "|"))
+    end end
+    if pageTabs[1] then mod.adapter.SetHomesTab(ui, pageTabs[1]) end
+    SetScope(scopes[1])
+elseif SHAPES[ID] then
     local names = {}
     for _, group in ipairs(model.GROUPS) do
         if group.title then names[#names + 1] = group.id .. "=" .. group.title end
@@ -434,7 +517,7 @@ if SHAPES[ID] then
     end
     SetScope(scopes[1])
 end
-for _, scope in ipairs(SCOPE_GROUPS[ID] and scopes or {}) do
+for _, scope in ipairs(SCOPE_GROUPS[ID] and not homes and scopes or {}) do
     SetScope(scope)
     P.ElementList.Layout(panel)
     local shown = {}
@@ -446,7 +529,45 @@ end
 if SCOPE_GROUPS[ID] then SetScope(scopes[1]) end
 
 ------------------------------------------------------------------ (b) fold, (c) filter
-do
+if homes then
+    -- (b) The folds are the column's: a closed section of a home opens on its header and closes again.
+    -- (c) No All | On filter and no group headers: every home row shows, with 8.0's row look.
+    local folded
+    for _, home in ipairs(homes.List()) do
+        -- A page whose tabs hold different homes (Buff Reminders): each home is looked at on its own tab.
+        if not folded then HomesList.ShowTab(mod, ui, nil, home) end
+        local row = not folded and HomeRow(home)
+        if row and model.Applies(ui, row.def) then
+            model.Inspect(ui, row.def, true)
+            -- The shown groups: a panel keeps the groups another scope built, hidden.
+            for _, group in ipairs(AllSettings.Current(ui).order) do
+                if not folded and group.header and group.style == "fold" then folded = group end
+            end
+        end
+    end
+    if Check(folded, "no home has a folding section") then
+        local general = env.MSUF_DB.general
+        local reduced, open = general.reduceMotion, folded.open
+        general.reduceMotion = true
+        Click(folded.header)
+        Check(folded.open ~= open, "a section header did not fold")
+        Click(folded.header)
+        Check(folded.open == open, "a section header did not open again")
+        general.reduceMotion = reduced
+    end
+    Check(panel.filterOn == nil and panel.globalRow == nil, "the homes list keeps All | On or a pinned row")
+    P.ElementList.Layout(panel)
+    local first = panel.order[1]
+    for _, group in ipairs(model.GROUPS) do
+        Check(not (group.bare and panel.headers[group.id] and panel.headers[group.id]:IsShown()), "the homes list shows a heading")
+    end
+    P.ElementList.PaintSelection(panel, first, true, true)
+    local tone = first.text.textColor or {}
+    Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == 24 + (first.sub and 14 or 0)
+        and tone[1] == P.T.colors.text[1], ID .. ": the selected home row is not 8.0's")
+    P.ElementList.Layout(panel)
+    for _, row in ipairs(panel.rows) do Check(row.swatch == nil, ID .. ": a home row has a marker square") end
+else
     P.ElementList.Layout(panel)
     local group, rows
     for _, candidate in ipairs(model.GROUPS) do
@@ -549,7 +670,9 @@ do
         assert(Write(checkbox.key, checkbox.on))
         mw:RunTimers(500)
         Check(control:GetChecked() == checkbox.on, "the checklist missed the restored value")
-    elseif switches > 0 and Check(chosen, "no part with a plain switch") then
+    -- A homes page lists switches only for homes with a `switch` part; with none plain on this client (Minimap on
+    -- Forever: the drawer's is a choice) the picker ticks carry them.
+    elseif switches > 0 and (homes and not chosen or Check(chosen, "no part with a plain switch")) and chosen then
         local row = RowOf(chosen.part.key)
         Write(chosen.key, not chosen.on)
         mw:RunTimers(500)
@@ -591,7 +714,17 @@ do
             Nav.SelectPart(part.key, { kind = scope, tab = "basics" })
             local owner = InspectorOwner(part)
             -- A size shortcut targets the current scope's preview field without adding a second editor.
-            if part.row.previewLink then
+            if part.row.previewLink and homes then
+                -- A homes page has no size link in the column: the size is edited under the preview, so the key's
+                -- reveal selects its element there (Menu/EditorNav SelectInPreview).
+                local key = part.row.previewLink:gsub("%*", scope)
+                local record, bits = Registry.Setting(key)
+                if record and Registry.HasScope(bits, scope) and (ui.preview or ui.columns.preview > 0) then
+                    selected = {}
+                    Check(Registry.PreviewEdited(record) and Nav.Reveal(key, { kind = scope, quiet = true })
+                        and selected[1] and selected[1].key == key, key .. ": the size does not open under the preview")
+                end
+            elseif part.row.previewLink then
                 local key = part.row.previewLink:gsub("%*", scope)
                 local record, bits = Registry.Setting(key)
                 local full = inspector.allHolder.current
@@ -628,14 +761,20 @@ do
         end
     end
     -- A module without any color setting (a planner, a visibility list) offers no Colors chip.
-    Check(shown.colors > 0 or offered == 0 and not P.catalog[ID].colorSections, "no part shows the Colors chip")
+    if homes then
+        -- A homes page has no ::: : its colors are rows of their sections (revealed one by one in (g)).
+        Check(shown.colors == 0 and offered == 0, "a homes page still offers the Colors chip")
+    else
+        Check(shown.colors > 0 or offered == 0 and not P.catalog[ID].colorSections, "no part shows the Colors chip")
+    end
 end
 
 ------------------------------------------------------------------ (f) geometry, (g) reveal
 local function OpenAll(part)
     local state = AllSettings.State()
     state.open[part.key] = {}
-    for _, group in ipairs(part.groups) do state.open[part.key][group.id] = true end
+    -- A home's panel part opens the sections of its home.
+    for _, group in ipairs(part.home and part.home.sections or part.groups) do state.open[part.key][group.id] = true end
 end
 
 -- Whether a setting has a row on this client and font mode (the registry flags, read here on their own).
@@ -713,17 +852,121 @@ local function Reveal(scope, part, target)
     end
     local current = AllSettings.Current(ui)
     local row = current and current.rowByKey[target.key]
+    -- A homes section's color has no row: its heading's ::: is in the clip (EditorHomesList.FlashColor).
+    for _, group in ipairs(not row and homes and current and current.order or {}) do
+        for _, key in ipairs(group.registry.dotColors and group.registry.dotColors.keys or {}) do
+            if key == target.key then row = { frame = group.header.colorDots, height = group.header.baseHeight, dotsTop = group.top } end
+        end
+    end
     local holder = inspector.allHolder
-    local top = row and AllSettings.Offset(ui, row)
-    local overlay = row and row.spec.overlay
+    local top = row and (row.dotsTop or AllSettings.Offset(ui, row))
+    local overlay = row and row.spec and row.spec.overlay
     Check(row and (overlay or top and row.frame:IsVisible() and top >= (holder.offset or 0) - 0.5
         and top + math.min(row.height, holder.clip:GetHeight()) <= (holder.offset or 0) + holder.clip:GetHeight() + 0.5),
         scope .. " " .. target.key .. ": the row is not inside the inspector clip")
     if overlay then mod.overlay.Close() end
 end
 
+-- A homes page: every key the per-part view would reveal (its planned rows, its preview-edited keys) and every key
+-- of a home's sections (a color: its section's :::) lands in the home its rules name, a row visible in the clip or its
+-- element selected in the preview. A part pick opens the part's home.
+local function HomeReveal(scope, key, geometry)
+    selected = {}
+    if not Check(Nav.Reveal(key, { kind = scope, quiet = true }), "Reveal failed: " .. key) then return false end
+    -- A row its condition hides: the reveal lands on the setting that shows it (EditorNav Reveal).
+    local record = Registry.Setting(key)
+    local blocker = record and record.showWhen and P.MergedRows.HiddenBy(mod.id, record, key, scope)
+    if not geometry and blocker and blocker ~= key and Registry.PartOf(blocker) then key = blocker end
+    local _, home = homes.Place(Registry.HomeOf(key), key)
+    local current = AllSettings.Current(ui)
+    if geometry then
+        local part = Registry.PartOf(key)
+        return Check(selected[1] and selected[1].key == key and selected[1].part == part.key,
+            "a preview-edited key did not select its element in the preview: " .. key)
+    end
+    Check(current and current.part.home == home, ("%s %s: revealed in %s, its home is %s"):format(scope, key,
+        current and current.part.home and current.part.home.key or "nothing", home.key))
+    Reveal(scope, Registry.PartOf(key), { key = key })
+    return true
+end
+local function HomeKeys(scope)
+    local keys, geometry, variant, hidden = {}, {}, Rows.SuiteFont(), {}
+    local function Add(key, isGeometry)
+        if not keys[key] then keys[#keys + 1], keys[key], geometry[key] = key, true, isGeometry end
+    end
+    -- A row its requirement hides (adapter.RowShown) may have nothing to land on; the reveal pass skips it only when
+    -- the reveal did not bring it in (a selection, Data Bars' place, does) and it is still hidden after it.
+    local shown = mod.adapter.RowShown
+    local function Hide(plan)
+        for _, spec in ipairs(shown and plan or {}) do
+            if shown(spec, scope) == false then
+                for _, key in ipairs(spec.keys) do hidden[key] = hidden[key] or spec end
+            end
+        end
+    end
+    for _, part in ipairs(Registry.PartsFor(scope)) do
+        Nav.SelectPart(part.key, { kind = scope })
+        local current = AllSettings.Current(ui)
+        Check(current and current.part.home == homes.HomeOf(part), scope .. ": a pick of " .. part.key .. " did not open its home")
+        for _, group in ipairs(Registry.ShownGroupsFor(part, scope)) do
+            local plan = Rows.Plan(part, group, scope, variant)
+            Hide(plan)
+            for _, spec in ipairs(plan) do
+                if not spec.note and not spec.checklist and Registry.HomeOf(spec.keys[1]) == part then
+                    for _, key in ipairs(spec.keys) do Add(key) end
+                end
+            end
+            for _, key in ipairs(GeometryKeys(scope, part, group, variant)) do Add(key, true) end
+        end
+    end
+    for _, home in ipairs(homes.List()) do
+        for _, group in ipairs(homes.Sections(home.panel, scope, variant)) do
+            Hide(group.plan)
+            -- Its colors behind the heading's ::: (a hidden one is not listed in the picker either).
+            Hide(group.dotColors and group.dotColors.specs or {})
+            for _, key in ipairs(group.keys) do Add(key) end
+        end
+    end
+    return keys, geometry, hidden
+end
+-- A homes page's own editors (tiles, pickers, checkbox lists) are rows of one scope: a row built for one scope never
+-- shows on another (it would write the first scope's settings).
+local editorRows = {}
+for _, scope in ipairs(homes and scopes or {}) do
+    for _, home in ipairs(homes.List()) do
+        local focus
+        for _, part in ipairs(homes.PartsOn(home, scope)) do
+            if not focus and homes.HomeOf(part) == home and not part.checklistParent then focus = part end
+        end
+        if focus then
+            OpenAll(home.panel)
+            Nav.SelectPart(focus.key, { kind = scope, tab = "all" })
+            local current = AllSettings.Current(ui)
+            for _, group in ipairs(current and current.order or {}) do
+                for _, row in ipairs(group.shown or {}) do
+                    local was = row.spec.editor and editorRows[row]
+                    Check(not was or was == scope, ("%s %s: the %s row built for %s shows here too"):format(scope, home.key,
+                        tostring(row.spec.editor), tostring(was)))
+                    if row.spec.editor then editorRows[row] = scope end
+                end
+            end
+        end
+    end
+end
 local revealed = 0
-for _, scope in ipairs(scopes) do
+for _, scope in ipairs(homes and scopes or {}) do
+    local keys, geometry, hidden = HomeKeys(scope)
+    for _, key in ipairs(keys) do
+        local spec = not geometry[key] and hidden[key]
+        if spec and Nav.Reveal(key, { kind = scope, quiet = true }) then
+            local current = AllSettings.Current(ui)
+            local row = current and current.rowByKey[key]
+            if row and row.frame:IsVisible() or mod.adapter.RowShown(spec, scope) ~= false then spec = nil end
+        end
+        if not spec and HomeReveal(scope, key, geometry[key]) then revealed = revealed + 1 end
+    end
+end
+for _, scope in ipairs(not homes and scopes or {}) do
     for _, part in ipairs(Registry.PartsFor(scope)) do
         local owner = InspectorOwner(part)
         OpenAll(owner)
@@ -854,9 +1097,11 @@ do
                 if item.key == entry.key then found = item end
             end
             if Check(found, "the page search misses " .. entry.key .. " by its name") then
+                -- adapter.RevealTarget: a setting whose row waits for a switch opens on that switch (as Reveal does).
+                local redirect = mod.adapter.RevealTarget and mod.adapter.RevealTarget(entry.key, {})
                 Check(Search.Open(found), "the page search hit did not open " .. entry.key)
                 local _, partKey = Nav.Current()
-                local part = Registry.Part(entry.partKey)
+                local part = redirect and Registry.PartOf(redirect) or Registry.Part(entry.partKey)
                 if Check(partKey == InspectorOwner(part).key and (not part.checklistParent or ui.checklistItem == part), "the hit on " .. entry.key .. " landed on " .. tostring(partKey)) then hits = hits + 1 end
             end
         end
@@ -942,6 +1187,8 @@ local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod =
 -- and the module's MSUF Colors section (editor_layout_checks.lua).
 assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ env = env, P = P, M = M, mw = mw, mod = mod, ui = ui,
     Check = Check, ID = ID, SetScope = SetScope })
+-- A homes page's colors behind each section's ::: (editor_homes_colors_checks.lua).
+assert(loadfile(root .. "/tools/tests/editor_homes_colors_checks.lua"))({ P = P, M = M, mod = mod, ui = ui, Check = Check, ID = ID })
 
 ------------------------------------------------------------------ (v) rows over frames
 -- The parts list builds the rows that can show first and the rest over the next frames (element_list_queue_checks.lua).

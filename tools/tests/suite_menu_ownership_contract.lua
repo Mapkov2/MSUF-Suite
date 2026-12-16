@@ -60,18 +60,19 @@ local contexts = {}
 for _, page in ipairs({ "suite_bags", "suite_actionbars", "suite_chat", "suite_hud" }) do
     contexts[page] = E.build(page)
 end
--- The HUD page is one editor per tab (Pages/HUD/HUDPage.lua): the planner is its own tab beside AFK Screen,
+-- The HUD page is one editor per tab (Pages/HUD/HUDPage.lua): the planner is its own tab after Fade out (the tab
+-- order of the HUD pictures: AFK screen, Loot notice, Fade out, Planner, Character),
 -- its old section id and its settings belong to its registry and its navigation opens that tab (this fixture's
 -- tabs have stand-in shells: the landing inside the inspector is suite_hud_basics_view's), and its Actions menu
 -- lists every planner area.
 local hudPage = assert(P.HUDMenu and P.HUDMenu.ui, "the HUD page did not build")
 local hud = { select = function(id) P.HUDMenu.Choose(hudPage, id) end }
-local tabIds, afkPosition = {}, nil
+local tabIds, fadePosition = {}, nil
 for pos, tab in ipairs(P.HUDMenu.Tabs()) do
     tabIds[pos] = tab.id
-    if tab.id == "afkScreen" then afkPosition = pos end
+    if tab.id == "hudVisibility" then fadePosition = pos end
 end
-Check(afkPosition and tabIds[afkPosition + 1] == "planningTools", "planner is missing beside AFK Screen")
+Check(fadePosition and tabIds[fadePosition + 1] == "planningTools", "planner is missing after Fade out")
 local planner = P.EditorRegistry.Modules().planningTools
 hud.select("afkScreen")
 Check(planner.registry.LegacySection("suite_hud_planningTools_module") ~= nil, "the planner's old section has no home")

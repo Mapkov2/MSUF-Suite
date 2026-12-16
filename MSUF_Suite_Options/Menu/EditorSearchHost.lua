@@ -280,13 +280,13 @@ function Impl.ResolveTarget(mod, page, target)
     -- A stored bar key names its exact scope. A favorite can open that row without indexing the
     -- settings of every other imported bar. Search results still use the full index.
     local kind = mod.spec.storedScope and mod.spec.storedScope(key)
-    local sectionId, position, host
+    local sectionId, position, host, entry
     if kind then
         local part, group = mod.registry.HomeOf(key)
         sectionId, position = mod.registry.SectionId(part, group), mod.registry.PreviewEdited(record)
         state.pendingScope = kind
     else
-        local entry = mod.search.EntryFor(key)
+        entry = mod.search.EntryFor(key)
         if not entry then
             -- A warm overlay action can retain its control identity but lose its section in the
             -- host catalog. Restore the owning group so selecting it also restores the right scope.
@@ -301,8 +301,16 @@ function Impl.ResolveTarget(mod, page, target)
         sectionId, position, host = entry.sectionId, entry.position, entry.host
         kind = mod.search.KindFor(entry, P.EditorRegistry.Scope(mod))
     end
-    -- A hit with no control of its own lands on what the navigation reveals.
-    local landed = position or record.color or host and record.noControl
+    -- A combination tile can also write a setting that keeps its own control in another section.
+    local homes = P.EditorHomes.Of(mod)
+    local tiles = homes and homes.Index().tileKeys
+    local tiled
+    if tiles and (tiles[record[1]] or tiles[key]) and not (entry and entry.rule and entry.rule.color) then
+        local part = mod.registry.HomeOf(key)
+        local _, home = homes.Place(part, key)
+        _, tiled = homes.GroupOf(home.panel, key, kind, mod.rows.SuiteFont(), part)
+    end
+    local landed = tiled or position or record.color or host and record.noControl
         or record.control and record.control ~= key or mod.registry.SwitchOnly(record, key)
     local blocked = record.showWhen and P.MergedRows.HiddenBy(mod.id, record, key, kind)
     if not (landed or blocked or target.sectionId ~= sectionId) then return end
