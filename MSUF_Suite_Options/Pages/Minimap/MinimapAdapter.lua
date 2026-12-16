@@ -164,6 +164,11 @@ function Adapter.Select(ui, part)
     return nil
 end
 
+-- The page tabs (MinimapLooks.lua): every home is on the Minimap tab, so a pick from the list, the preview, Open
+-- settings or the search leaves Looks first (EditorHomesList.ShowTab).
+function Adapter.HomesTab(ui) return P.MinimapLooks.Tab(ui) end
+function Adapter.SetHomesTab(ui, tab) P.MinimapLooks.Show(ui, tab) end
+
 -- The view onto a list pick or a search hit (EditorNav opts.view), part nil: the whole minimap (MinimapPreview Focus).
 function Adapter.Focus(ui, part)
     local preview = Preview(ui)
@@ -226,6 +231,8 @@ function Adapter.ReasonText(reason) return P.MinimapElements.ReasonText(reason) 
 -- The part the Suite adds itself (owner 2026-12-11): its name ends in "· Suite".
 function Adapter.PartLabel(part)
     if part.key == "map" then return "Map size & shape" end
+    if part.key == "location" then return "Zone name" end
+    if part.key == "dayNight" then return "Day and night" end
     if part.key == "specialization" then return Tr("%s · Suite", true):format(Tr(part.label)) end
 end
 

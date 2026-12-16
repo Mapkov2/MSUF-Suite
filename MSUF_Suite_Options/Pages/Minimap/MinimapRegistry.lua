@@ -63,11 +63,13 @@ local function LegacySections() return {
     info_fps = "fps shown",
     info_latency = "latency shown",
     info_location = "location shown",
-    info_tooltips = "minimap hover",
+    info_tooltips = "lockouts hover",
     info_weather = "weather shown",
     information = "clock shown",
     landing = "folio shown",
     layout = "map size",
+    -- The tooltip settings sat in the minimap part (suite_minimap_minimap_hover) before they had a part of their own.
+    minimap_hover = "lockouts hover",
     minimap_module = "minimap shown",
     navigation = "minimap shown",
     preview = "minimap look",
@@ -167,6 +169,8 @@ P.EditorShell.Register("minimap", {
     legacy = LegacyTable,
     dropped = DroppedTable,
     hints = HintTable,
+    -- The flat list of homes (Menu/EditorHomes.lua): MinimapHomesData.lua.
+    homes = function() return P.MinimapHomesData end,
     -- The expansion shortcuts (QualityOfLifeOwners puts them on this page) are rows of this registry, so
     -- MSUF's sidebar search builds no second row set for their module (EditorSearchHost.Fed).
     feeds = { "mapLandingShortcuts" },

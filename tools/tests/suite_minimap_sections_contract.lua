@@ -13,6 +13,11 @@ SUITE_OPTIONS_FIXTURE = nil
 local P, M, S = F.optionsNS, F.M, F.S
 local function Check(value, message) assert(value, message) end
 local Mod = P.EditorRegistry.Module("minimap")
+-- The part rows and one panel per part are the shell of a page without homes: Minimap opens its homes and its Looks
+-- tab (suite_minimap_homes_contract.lua, suite_minimap_looks_contract.lua), so this checks the settings with the
+-- homes off, on the Minimap tab.
+Mod.spec.homes = nil
+P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_MinimapTab").tab = "minimap"
 local Registry, Nav = Mod.registry, Mod.nav
 -- The newest control of a setting: rows are built once per key and moved with the editor.
 local contexts = {}

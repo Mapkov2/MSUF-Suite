@@ -46,6 +46,11 @@ local fixture = assert(original(root .. "/tools/tests/suite_options_menu_contrac
 SUITE_OPTIONS_FIXTURE = nil
 local ctx = { key = "suite_minimap", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 fixture.SetCurrent(ctx)
+-- The list's Shift-click picks parts: the part rows of a page without homes. Minimap opens its homes and its Looks
+-- tab (suite_minimap_homes_contract.lua, suite_minimap_looks_contract.lua), so this checks the preview with the
+-- homes off, on the Minimap tab.
+fixture.optionsNS.EditorShell.Module("minimap").spec.homes = nil
+fixture.optionsNS.Suite.HostBridge.GetPersistentMenuState(fixture.M, "MSUF_Suite_MinimapTab").tab = "minimap"
 fixture.M.pages.suite_minimap.build(ctx)
 loadfile = original
 assert(ui and P, "minimap preview did not build")

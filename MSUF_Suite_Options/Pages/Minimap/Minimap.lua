@@ -77,16 +77,21 @@ local function TopSpec()
           shown = function() return P.ReloadRequired(ID) end,
           meta = P.Meta(PAGE, ID, "reload", "action", section) },
         { id = "navigation", label = "Open navigation settings",
-          click = function() Suite.Menu.FocusQualityOfLifeModule("navigation") end,
+          click = function() P.MinimapLooks.OpenNavigation() end,
           meta = P.Meta(PAGE, "navigation", "action.open", "action", section) },
     } }
 end
 
+-- The tabs Looks | Minimap | Compass and arrows (MinimapLooks.lua) sit at the head's left edge.
 local function Build(ctx)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Minimap", height = 640,
-        actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopSpec()) end,
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Minimap", height = 640,
+        actions = function(head, shell)
+            P.MinimapLooks.Tabs(ctx, head, shell)
+            P.EditorTopBar.Actions(ctx, head, shell, TopSpec())
+        end,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(shell, parent) return P.BuildMinimapPreview(ctx, parent, shell) end })
+    P.MinimapLooks.Attach(ctx, ui)
     P.MergedRows.Watch(ctx, ID)
 end
 

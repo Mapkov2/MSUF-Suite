@@ -429,6 +429,15 @@ local function ArtPath(c)
     return Style.paths[choice]
 end
 
+local function ArtGeometry(c, scale, width, height)
+    local native = tonumber(c.styleTexture) == ART.BLIZZARD
+    local factor = (tonumber(c.styleScale) or RULES.styleScale.default) / 100
+    -- The scroll is asymmetric. Keep its paper opening aligned as the map resizes.
+    local scrollX = tonumber(c.styleTexture) == ART.PARCHMENT_SCROLL and width * (11 / 190) or 0
+    return width * factor * (native and 215 / 198 or 1), height * factor * (native and 226 / 198 or 1),
+        scrollX + (tonumber(c.styleX) or 0) * scale, (tonumber(c.styleY) or 0) * scale
+end
+
 -- One of the two ornament layers: under or over the map, never both.
 local function PaintArt(self, texture, shown, path, c, scale, width, height, animate)
     texture:SetShown(shown)
@@ -442,14 +451,10 @@ local function PaintArt(self, texture, shown, path, c, scale, width, height, ani
         else
             Assign(texture, path)
         end
-        local factor = (tonumber(c.styleScale) or RULES.styleScale.default) / 100
-        texture:SetSize(width * factor * (native and 215 / 198 or 1),
-            height * factor * (native and 226 / 198 or 1))
+        local w, h, x, y = ArtGeometry(c, scale, width, height)
+        texture:SetSize(w, h)
         texture:ClearAllPoints()
-        -- The scroll is asymmetric. Keep its paper opening aligned as the map resizes.
-        local scrollX = tonumber(c.styleTexture) == ART.PARCHMENT_SCROLL and width * (11 / 190) or 0
-        texture:SetPoint("CENTER", self.parent, "CENTER", scrollX + (tonumber(c.styleX) or 0) * scale,
-            (tonumber(c.styleY) or 0) * scale)
+        texture:SetPoint("CENTER", self.parent, "CENTER", x, y)
         local r, g, b = RGB(c.styleColor)
         texture:SetVertexColor(r, g, b, (tonumber(c.styleAlpha) or 0) / 100)
         texture:SetBlendMode(c.styleBlend == BLEND.ADDITIVE and "ADD" or "BLEND")
@@ -465,6 +470,21 @@ local function IconLook(c)
     if not c.iconSkin or c.iconSkin == "CUSTOM" then return nil end
     local round = c.shape == SHAPE.CIRCLE
     return NS.HostBridge.IconSkinLook(c.iconSkin, round and "CIRCLE" or "RECTANGLE", nil, round)
+end
+
+-- Unscaled bounds about the map centre, including the farther edge of offset art.
+function Style.PreviewBounds(c, width, height)
+    local look = IconLook(c)
+    local x, y = NS.HostBridge.IconSkinOutset(look, width, height)
+    local pad = c.styleBackdrop and (c.styleBackdropAlpha or 0) > 0 and c.styleBackdropPadding or 0
+    local glow = c.styleGlow and (c.styleGlowAlpha or 0) > 0 and (c.styleGlowScale or RULES.styleGlowScale.default) / 100 or 1
+    local w = math.max(width + 2 * math.max(x or 0, pad), width * glow)
+    local h = math.max(height + 2 * math.max(y or 0, pad), height * glow)
+    if ArtPath(c) and (c.styleAlpha or 0) > 0 then
+        local aw, ah, ax, ay = ArtGeometry(c, 1, width, height)
+        w, h = math.max(w, aw + 2 * math.abs(ax)), math.max(h, ah + 2 * math.abs(ay))
+    end
+    return w, h, look ~= nil
 end
 
 function Renderer:IconSkinChanged(c)

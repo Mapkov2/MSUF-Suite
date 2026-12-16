@@ -365,6 +365,7 @@ local H = assert(original(root .. "/tools/tests/suite_minimap_harness.lua"))()
 local function CheckZoomArrangement(runtime)
     local layout, c = P.Suite.MinimapZoomLayout, runtime.config
     local scale = ui.art.scale
+    local initialFit = scale
     local function Position(button)
         local point = button.points[1]
         return point[4], point[5]
@@ -375,6 +376,9 @@ local function CheckZoomArrangement(runtime)
         local ox, oy = Position(runtime.map.ZoomOut)
         local px, py = Position(ui.zoomItems[1])
         local mx, my = Position(ui.zoomItems[2])
+        -- Moving the rightmost button past the canvas edge must refit the pair on release.
+        scale = math.min(initialFit, (ui.canvas:GetWidth() - 8) / (c.size + 2 * math.max(ix, ox)))
+        assert(Near(ui.art.scale, scale), "Fit did not follow the rightmost zoom button")
         assert(Near(px, ix * scale) and Near(py, iy * scale) and Near(mx, ox * scale) and Near(my, oy * scale),
             "zoom arrangement reached only one view")
         return ix, iy, ox, oy

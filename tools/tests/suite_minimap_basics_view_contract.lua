@@ -102,6 +102,11 @@ M.GetContentMetrics = function() return 1300, 900 end
 M.Theme.ReducedMotionEnabled = function() return true end
 local PAGE, ID = "suite_minimap", "minimap"
 local Tr = P.Tr
+-- The Basics view and the part rows are the shell of a page without homes: Minimap opens its homes and its Looks tab
+-- (suite_minimap_homes_contract.lua, suite_minimap_looks_contract.lua), so this checks that engine with the homes
+-- off, on the Minimap tab.
+P.EditorShell.Module(ID).spec.homes = nil
+Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_MinimapTab").tab = "minimap"
 assert(M.SelectPage(PAGE), "could not open Minimap settings")
 mw:RunTimers(1000)
 local entry = assert(M.cache[PAGE], "the page was not built")

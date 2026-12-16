@@ -194,25 +194,30 @@ local function AtlasWidth(atlas, fallback)
     return width and width > 0 and width or fallback
 end
 
-local function PaintDayNight(ui, config)
+function Extras.PaintDayNight(ui, config, measure, mapWidth, mapHeight)
     local ring = ui.dayNight
     if not ring then return end
     local shown = ui.ShowLayer("dayNight", config.showDayNight == true and Sky.Available())
-    ring:SetShown(shown)
-    ring.holder:SetShown(shown)
+    if not measure then
+        ring:SetShown(shown)
+        ring.holder:SetShown(shown)
+    end
     if not shown then return end
-    local art, scale = ui.art, ui.art.scale or 1
+    local scale = measure and 1 or ui.art.scale
     local width = AtlasWidth(Sky.RING_ATLAS, 52)
     local factor = Suite.MinimapElements.ButtonFactor(config, "buttonDayNight")
-    ring:SetSize(width * scale * factor, width * scale * factor)
-    ring.holder:SetSize(width, width)
-    ring.holder:SetScale(scale * factor)
     local length = math.sqrt(DIEL_X * DIEL_X + DIEL_Y * DIEL_Y)
     local ux, uy = DIEL_X / length, DIEL_Y / length
     local round = config.shape == Suite.MinimapShape.CIRCLE
-    local reach = round and art.width / 2 or math.min(art.width / 2 / ux, art.height / 2 / uy)
+    local reach = round and mapWidth / 2 or math.min(mapWidth / 2 / ux, mapHeight / 2 / uy)
+    local x, y = ux * reach + config.buttonDayNightX * scale, uy * reach + config.buttonDayNightY * scale
+    local size = width * scale * factor
+    if measure then return measure(size, size, "CENTER", "CENTER", x, y) end
+    ring:SetSize(size, size)
+    ring.holder:SetSize(width, width)
+    ring.holder:SetScale(scale * factor)
     ring:ClearAllPoints()
-    ring:SetPoint("CENTER", ui.map, "CENTER", ux * reach + config.buttonDayNightX * scale, uy * reach + config.buttonDayNightY * scale)
+    ring:SetPoint("CENTER", ui.map, "CENTER", x, y)
     -- As the runtime: a new size or weather lays the weather again and repaints; else the minute decides.
     local sky = ring.sky or BuildSky(ring)
     local resized = Sky.Size(sky, ring.holder)
@@ -262,5 +267,5 @@ end
 function Extras.Paint(ui, config)
     PaintRings(ui)
     PaintWeatherIcon(ui, config)
-    PaintDayNight(ui, config)
+    Extras.PaintDayNight(ui, config, nil, ui.art.width, ui.art.height)
 end

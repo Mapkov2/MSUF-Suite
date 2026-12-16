@@ -268,6 +268,60 @@ local function MapSize(config, scale, round, wide, hover)
     return width, wide and math.floor(width * 2 / 3 + 0.5) or width
 end
 
+local function Direction(point, low, high)
+    if point:find(low, 1, true) then return -1 end
+    if point:find(high, 1, true) then return 1 end
+    return 0
+end
+
+-- The map stays centred. Measure both ends of a handle from that centre in unscaled units.
+local function FitAxis(room, mapSize, offset, relative, point, size, minimum)
+    local anchor = relative * mapSize / 2 + offset
+    local reach = math.abs(anchor - point * size / 2) + size / 2
+    local zoom = room / math.max(mapSize, 2 * reach)
+    if minimum and size * zoom < minimum and anchor ~= 0 then
+        -- The text hit area stops shrinking, while its anchor still scales with the map.
+        local outward = anchor > 0 and 1 - point or 1 + point
+        zoom = math.min(zoom, (room - outward * minimum) / (2 * math.abs(anchor)))
+    end
+    return zoom
+end
+
+-- Only the grip's anchor scales. Its gap and hit area stay in canvas pixels.
+local function FitGrip(room, anchor, gap, size)
+    if anchor == 0 then return 1 end
+    return (room - size - (anchor > 0 and 2 or -2) * gap) / (2 * math.abs(anchor))
+end
+
+-- Measure the current sample before painting, using the same anchors and row packing.
+function Art:FitZoom(ui, config, room, roomX, roomY)
+    local shape = config.shape
+    local width, height = MapSize(config, 1, shape == P.Suite.MinimapShape.CIRCLE,
+        shape == P.Suite.MinimapShape.WIDE, ui.sample == "mouseover")
+    local w, h, skinned = Suite.MinimapStyle.PreviewBounds(config, width, height)
+    if not skinned then
+        local border, outer = config.borderSize or 0, config.outerBorderSize or 0
+        local shadow = config.shadowShown ~= false and (config.shadowAlpha or 0) > 0 and config.shadowSize or 0
+        local pad = border + shadow
+        if outer > 0 then pad = pad + (config.outerBorderGap or 0) + outer
+        elseif shadow == 0 and (config.borderAlpha or 0) == 0 then pad = 0 end
+        w, h = math.max(w, width + 2 * pad), math.max(h, height + 2 * pad)
+    end
+    local zoom = math.min(room / math.max(width, height), roomX / w, roomY / h)
+    local function Include(bw, bh, point, relative, x, y, minimum, gapX, gapY)
+        if gapX then
+            zoom = math.min(zoom, FitGrip(roomX, width / 2 + x, gapX, bw), FitGrip(roomY, -height / 2 + y, gapY, bh))
+            return
+        end
+        zoom = math.min(zoom,
+            FitAxis(roomX, width, x, Direction(relative, "LEFT", "RIGHT"), Direction(point, "LEFT", "RIGHT"), bw),
+            FitAxis(roomY, height, y, Direction(relative, "BOTTOM", "TOP"), Direction(point, "BOTTOM", "TOP"), bh, minimum))
+    end
+    P.MinimapPreviewData.PaintElements(ui, config, Include)
+    P.MinimapPreviewExtras.PaintDayNight(ui, config, Include, width, height)
+    return zoom
+end
+
 -- Paints the map and its frame exactly as the settings draw them (true
 -- preview: nothing is forced on, nothing hidden for the preview only). shown,
 -- when given, records which of the frame's elements are drawn now.

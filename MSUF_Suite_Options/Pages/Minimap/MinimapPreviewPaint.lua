@@ -15,7 +15,7 @@ local LANDING, LANDING_ICON, ZOOM = Suite.MinimapLanding, Suite.MinimapLandingIc
 local ROTATE = Suite.MinimapRotate
 local RULES = P.catalog.minimap.rules
 local Native = Suite.MinimapElements
-local Data = {}
+local Data = { MIN_TEXT_HEIGHT = 18 }
 P.MinimapPreviewData = Data
 local TEXTS, ICONS, ICON_KEYS
 
@@ -191,32 +191,19 @@ local function CopyNativeText(target, source, frame, scale)
     target:Show()
 end
 
-local function RowPosition(button, map, rowIndex, index, config, scale, prefix)
+local function RowPosition(rowIndex, index, config, prefix)
     local row = ROWS[rowIndex] or ROWS[1]
-    local distance = ((config.elementDistance or 0) + (config.borderSize or 0)) * scale
-    local step = ((config.elementSize or RULES.elementSize.default) + (config.elementSpacing or 0)) * scale
-    local x = prefix and config[prefix .. "X"] or 0
-    local y = prefix and config[prefix .. "Y"] or 0
-    button:ClearAllPoints()
-    button:SetPoint(row[1], map, row[2],
-        row[3] * distance + row[5] * index * step + (x or 0) * scale,
-        row[4] * distance + row[6] * index * step + (y or 0) * scale)
+    local distance = (config.elementDistance or 0) + (config.borderSize or 0)
+    local step = (config.elementSize or RULES.elementSize.default) + (config.elementSpacing or 0)
+    return row[1], row[2], row[3] * distance + row[5] * index * step + (config[prefix .. "X"] or 0),
+        row[4] * distance + row[6] * index * step + (config[prefix .. "Y"] or 0)
 end
 
--- The anchors Above and Below sit outside the map; returns the text justify.
-local function TextPosition(button, map, anchor, x, y, scale, border)
-    button:ClearAllPoints()
-    if anchor == TEXT_ANCHOR.ABOVE then
-        button:SetPoint("BOTTOM", map, "TOP", x * scale, y * scale + border)
-        return "CENTER"
-    end
-    if anchor == TEXT_ANCHOR.BELOW then
-        button:SetPoint("TOP", map, "BOTTOM", x * scale, y * scale - border)
-        return "CENTER"
-    end
+local function TextPosition(anchor, x, y, border)
+    if anchor == TEXT_ANCHOR.ABOVE then return "BOTTOM", "TOP", x, y + border end
+    if anchor == TEXT_ANCHOR.BELOW then return "TOP", "BOTTOM", x, y - border end
     local point = ANCHORS[anchor] or "CENTER"
-    button:SetPoint(point, map, point, x * scale, y * scale)
-    return point:find("LEFT", 1, true) and "LEFT" or point:find("RIGHT", 1, true) and "RIGHT" or "CENTER"
+    return point, point, x, y
 end
 
 ------------------------------------------------------------------ offsets
@@ -313,20 +300,14 @@ local function LayoutTextLabels(item, config, prefix, text, justify, width, size
     if prefix == "infoLocation" then MinimapStyle.FitLocation(item, config, width, size, scale, StylePreviewText) end
 end
 
-local function PaintText(ui, config, item)
+local function PaintText(ui, config, item, measure)
     local name, prefix = item.spec[1], "info" .. item.spec[1]
     local on, sample, liveColor, texture, invite = TextContent(config, name, prefix)
     local layer = name == "Difficulty" and "difficultyText" or item.spec[3]
     local shown = ui.ShowLayer(layer, on)
     local button = item.button
-    button:SetShown(shown)
+    if not measure then button:SetShown(shown) end
     if not shown then return end
-    if sample == nil then
-        local _, sampleTexture
-        sample, _, sampleTexture = Sample(name, config)
-        texture = sampleTexture
-    end
-    local scale = ui.art.scale
     local size = config[prefix .. "Size"] or 12
     local contentHeight = TextHeight(config, name, size)
     local fieldWidth = config[prefix .. "Width"] or 100
@@ -334,9 +315,19 @@ local function PaintText(ui, config, item)
         local iconSize = config.infoWeatherIconSize or RULES.infoWeatherIconSize.default
         fieldWidth = config.infoWeatherDisplay == WEATHER.ICON and iconSize or math.max(fieldWidth, iconSize + 8)
     end
+    local point, relative, x, y = TextPosition(config[prefix .. "Anchor"], config[prefix .. "X"] or 0,
+        config[prefix .. "Y"] or 0, config.borderSize or 0)
+    if measure then return measure(fieldWidth, contentHeight + 8, point, relative, x, y, Data.MIN_TEXT_HEIGHT) end
+    if sample == nil then
+        local _, sampleTexture
+        sample, _, sampleTexture = Sample(name, config)
+        texture = sampleTexture
+    end
+    local scale = ui.art.scale
     local configuredWidth = fieldWidth * scale
-    local justify = TextPosition(button, ui.map, config[prefix .. "Anchor"], config[prefix .. "X"] or 0,
-        config[prefix .. "Y"] or 0, scale, (config.borderSize or 0) * scale)
+    button:ClearAllPoints()
+    button:SetPoint(point, ui.map, relative, x * scale, y * scale)
+    local justify = point:find("LEFT", 1, true) and "LEFT" or point:find("RIGHT", 1, true) and "RIGHT" or "CENTER"
     LayoutTextLabels(item, config, prefix, sample, justify, configuredWidth, size, contentHeight, scale)
     -- A font that has not loaded yet measures 0: estimate from the text.
     local measured = MinimapStyle.InfoTextWidth(item)
@@ -348,7 +339,7 @@ local function PaintText(ui, config, item)
     end
     -- The handle is the text's field as the game clips it (its side grips edit the width); a click
     -- lands only on the drawn text, so a wide field never takes a neighbour's clicks.
-    button:SetSize(configuredWidth, math.max(18, (contentHeight + 8) * scale))
+    button:SetSize(configuredWidth, math.max(Data.MIN_TEXT_HEIGHT, (contentHeight + 8) * scale))
     item.box:SetHeight((contentHeight + 4) * scale)
     if name == "Weather" then
         if item.weatherTexture ~= texture then item.icon:SetTexture(texture) end
@@ -462,9 +453,6 @@ local function PaintDifficulty(ui, config, item, size)
     end
     button.previewIcon:SetShown(not mirrored)
     item.backdrop:SetShown(not mirrored)
-    button:ClearAllPoints()
-    button:SetPoint("TOPRIGHT", ui.map, "TOPRIGHT", (-2 + (config.difficultyButtonX or 0)) * scale,
-        (-2 + (config.difficultyButtonY or 0)) * scale)
 end
 
 local function NativeSize(frame)
@@ -522,19 +510,10 @@ local function PaintFolio(ui, config, item, size)
     parts[1]:SetPoint("RIGHT", button, "CENTER", -glyphScale, 0)
     parts[2]:SetPoint("LEFT", button, "CENTER", glyphScale, 0)
     for _, part in ipairs(parts) do part:SetShown(book) end
-    button:ClearAllPoints()
-    button:SetPoint("BOTTOMLEFT", ui.map, "BOTTOMLEFT", (2 + (config.landingX or 0)) * scale,
-        (2 + (config.landingY or 0)) * scale)
 end
 
 local function PaintSpec(ui, config, item)
     local button, scale = item.button, ui.art.scale
-    local corner = Suite.MinimapSpecCorners[config.specCorner] or Suite.MinimapSpecCorners[1]
-    local size = (config.specSize or RULES.specSize.default) * scale
-    button:SetSize(size, size)
-    button:ClearAllPoints()
-    button:SetPoint(corner[1], ui.map, corner[2], (corner[3] + (config.specX or 0)) * scale,
-        (corner[4] + (config.specY or 0)) * scale)
     local index = C_SpecializationInfo.GetSpecialization()
     local icon
     if PublicNumber(index) and index > 0 then
@@ -573,7 +552,7 @@ local function CopyDrawerRegions(button, frame, scale, ...)
     return count > 0
 end
 
-local function PaintDrawer(ui, config, item, size, source, index)
+local function PaintDrawer(config, item, size, source)
     local button = item.button
     local width, height = NativeSize(source)
     local copied
@@ -586,16 +565,51 @@ local function PaintDrawer(ui, config, item, size, source, index)
         Suite.MinimapStyle.PaintDrawerToggle(button.previewIcon, config)
     end
     button.previewIcon:SetShown(not copied)
-    RowPosition(button, ui.map, config.drawerRow, index, config, ui.art.scale, "drawer")
 end
 
-local function PaintIcon(ui, config, item, size, index, single)
+-- Map-relative handle geometry, in settings units until the final paint.
+local function IconBox(config, key, size, index)
+    if key == "specialization" then
+        local corner = Suite.MinimapSpecCorners[config.specCorner] or Suite.MinimapSpecCorners[1]
+        size = config.specSize or RULES.specSize.default
+        return size, size, corner[1], corner[2], corner[3] + (config.specX or 0), corner[4] + (config.specY or 0)
+    elseif key == "dungeon" then
+        local anchor = Suite.MinimapDungeonAnchors[config.dungeonAnchor]
+        return config.dungeonWidth, config.dungeonHeight, anchor[1], anchor[2], config.dungeonX, config.dungeonY
+    elseif key == "queueStatus" then
+        local eye, x, y = Native.QueueLayout(config)
+        return eye, eye, "CENTER", "TOPLEFT", x, y
+    end
+    local prefix = OffsetPrefix(key)
+    size = size * Native.ButtonFactor(config, prefix)
+    if key == "folio" then
+        return size, size, "BOTTOMLEFT", "BOTTOMLEFT", 2 + (config.landingX or 0), 2 + (config.landingY or 0)
+    elseif key == "difficulty" then
+        return size, size, "TOPRIGHT", "TOPRIGHT", -2 + (config.difficultyButtonX or 0), -2 + (config.difficultyButtonY or 0)
+    end
+    local row = key == "drawer" and config.drawerRow or config.elementRow
+    return size, size, RowPosition(row, row == config.elementRow and index or 0, config, prefix)
+end
+
+local function PaintIcon(ui, config, item, measure, index, single)
     local spec, button = item.spec, item.button
     local key, scale = spec[1], ui.art.scale
-    if key ~= "specialization" and key ~= "dungeon" and key ~= "queueStatus" then
-        size = size * Native.ButtonFactor(config, OffsetPrefix(key))
+    local w, h, point, relative, x, y = IconBox(config, key, config.elementSize or RULES.elementSize.default, index)
+    if measure then
+        if key == "folio" then
+            local fw, fh = NativeSize(Native.Frame("Landing"))
+            w, h = (fw or 21) * w / 21 * .8, (fh or 21) * h / 21 * .8
+        elseif key == "difficulty" and S.MinimapDifficultyPreviewSource then
+            local frame, mode = S.MinimapDifficultyPreviewSource()
+            local fw, fh = NativeSize(frame)
+            if fw and mode and mode.Background and mode.Border then w, h = fw * w / 21, fh * h / 21 end
+        end
+        return measure(w, h, point, relative, x, y)
     end
-    button:SetSize(size, size)
+    local size = w * scale
+    button:SetSize(size, h * scale)
+    button:ClearAllPoints()
+    button:SetPoint(point, ui.map, relative, x * scale, y * scale)
     if key == "specialization" then
         PaintSpec(ui, config, item)
     elseif key == "dungeon" then
@@ -604,10 +618,6 @@ local function PaintIcon(ui, config, item, size, index, single)
         if tint == "class" then r, g, b = PlayerClassColor(P.RGB("e6ecf2")) elseif tint then r, g, b = P.RGB(tint) end
         local plate = Suite.MinimapStyle.PaintDungeonButton(button, button.previewIcon,
             Suite.MinimapStyle.GroupFinderStyle(config), scale, config.dungeonIcon, width, height, r, g, b)
-        button:SetSize(width, height)
-        local anchor = Suite.MinimapDungeonAnchors[config.dungeonAnchor]
-        button:ClearAllPoints()
-        button:SetPoint(anchor[1], ui.map, anchor[2], config.dungeonX * scale, config.dungeonY * scale)
         Tint(item.backdrop, 0, 0, 0, 1)
         item.backdrop:SetShown(plate ~= false)
     elseif key == "folio" then
@@ -615,19 +625,10 @@ local function PaintIcon(ui, config, item, size, index, single)
     elseif key == "difficulty" then
         PaintDifficulty(ui, config, item, size)
     elseif key == "drawer" then
-        PaintDrawer(ui, config, item, size, single, config.drawerRow == config.elementRow and index or 0)
+        PaintDrawer(config, item, size, single)
     else
         local frame, source, add, border, text = Native.Source(spec[8] or spec[2])
         local width, height = NativeSize(frame)
-        if key == "queueStatus" then
-            local eyeSize, x, y = Native.QueueLayout(config)
-            size = eyeSize * scale
-            button:SetSize(size, size)
-            button:ClearAllPoints()
-            button:SetPoint("CENTER", ui.map, "TOPLEFT", x * scale, y * scale)
-        else
-            RowPosition(button, ui.map, config.elementRow, index, config, scale, OffsetPrefix(key))
-        end
         local choice = key == "tracking" and config.trackingIcon or key == "calendar" and config.calendarIcon
         if choice and choice > 1 then
             local parts, symbol = button.previewNative, button.previewIcon
@@ -652,8 +653,7 @@ local function RowIcon(spec)
     return spec[3] == "elements" and spec[1] ~= "difficulty" and spec[1] ~= "queueStatus"
 end
 
-local function PaintIcons(ui, config)
-    local size = (config.elementSize or RULES.elementSize.default) * ui.art.scale
+local function PaintIcons(ui, config, measure)
     local drawer, single, drawerShown
     if S.MinimapDrawerPreviewSource then drawer, single, drawerShown = S.MinimapDrawerPreviewSource() end
     local count, drawerItem = 0, nil
@@ -662,22 +662,22 @@ local function PaintIcons(ui, config)
         local wanted, packed = IconWanted(config, spec, drawer, drawerShown)
         local occupiesRow = (wanted or packed) and RowIcon(spec)
         local shown = ui.ShowLayer(key == "drawer" and "addons" or key, wanted)
-        item.button:SetShown(shown)
+        if not measure then item.button:SetShown(shown) end
         item.sampleRow = shown and not occupiesRow and RowIcon(spec)
         if key == "drawer" then
             if shown then drawerItem = item end
         elseif not item.sampleRow then
-            if shown then PaintIcon(ui, config, item, size, count) end
+            if shown then PaintIcon(ui, config, item, measure, count) end
             if occupiesRow then count = count + 1 end
         end
     end
     if drawerItem then
-        PaintIcon(ui, config, drawerItem, size, count, single)
+        PaintIcon(ui, config, drawerItem, measure, count, single)
     end
     if config.drawerRow == config.elementRow and (drawerItem or drawer and config.collectButtons) then count = count + 1 end
     for _, item in ipairs(ui.iconItems) do
         if item.sampleRow then
-            PaintIcon(ui, config, item, size, count)
+            PaintIcon(ui, config, item, measure, count)
             count = count + 1
         end
     end
@@ -718,13 +718,11 @@ local function PaintZoom(ui, button, frame, x, y, width, height)
     button.zoomAnchorX, button.zoomAnchorY = x * scale, y * scale
 end
 
-local function PaintZoomGroup(ui, ix, iy, ox, oy, iw, ih, ow, oh)
-    local scale = ui.art.scale
+local function ZoomGroup(ix, iy, ox, oy, iw, ih, ow, oh)
     local cx, cy = (ix + ox) / 2 - (iw + ow) / 4, (iy + oy) / 2 + (ih + oh) / 4
     local horizontal = math.abs(ix - iw / 2 - ox + ow / 2) > math.abs(iy + ih / 2 - oy - oh / 2)
-    local x = horizontal and cx * scale or math.min(ix - iw, ox - ow) * scale - 10
-    local y = horizontal and math.max(iy + ih, oy + oh) * scale + 10 or cy * scale
-    ui.zoomGroup.zoomAnchorX, ui.zoomGroup.zoomAnchorY = x, y
+    if horizontal then return cx, math.max(iy + ih, oy + oh), 0, 10 end
+    return math.min(ix - iw, ox - ow), cy, -10, 0
 end
 
 local function PlaceZoomTarget(button, map, anchor, x, y)
@@ -751,24 +749,34 @@ function Data.StyleZoomGroupGrip(button)
     end
 end
 
-local function PaintMapControls(ui, config)
+local function PaintMapControls(ui, config, measure)
     local mode = config.zoomButtons or RULES.zoomButtons.default
     local zoomIn, zoomOut = Native.ZoomButtons()
     local zoom
     if S.MinimapZoomPreviewShown then zoom = S.MinimapZoomPreviewShown() end
     if zoom == nil then zoom = mode == ZOOM.ALWAYS and (zoomIn and zoomOut or not Native.Ready()) and true or false end
     local shown = ui.ShowLayer("zoom", zoom)
-    for _, button in ipairs(ui.zoomItems) do button:SetShown(shown) end
-    ui.zoomGroup:SetShown(shown)
+    local grip = ui.zoomGroup
+    if not measure then
+        for _, button in ipairs(ui.zoomItems) do button:SetShown(shown) end
+        grip:SetShown(shown)
+    end
     if shown then
         local ix, iy, ox, oy, iw, ih, ow, oh = Native.ZoomOffsets(config, zoomIn, zoomOut)
         ix, iy = Native.ZoomPosition(config, true, ix, iy)
         ox, oy = Native.ZoomPosition(config, false, ox, oy)
+        local x, y, gapX, gapY = ZoomGroup(ix, iy, ox, oy, iw, ih, ow, oh)
+        if measure then
+            measure(iw, ih, "BOTTOMRIGHT", "BOTTOMRIGHT", ix, iy)
+            measure(ow, oh, "BOTTOMRIGHT", "BOTTOMRIGHT", ox, oy)
+            return measure(grip:GetWidth(), grip:GetHeight(), "CENTER", "BOTTOMRIGHT", x, y, nil, gapX, gapY)
+        end
         PaintZoom(ui, ui.zoomItems[1], zoomIn, ix, iy, iw, ih)
         PaintZoom(ui, ui.zoomItems[2], zoomOut, ox, oy, ow, oh)
-        PaintZoomGroup(ui, ix, iy, ox, oy, iw, ih, ow, oh)
+        grip.zoomAnchorX, grip.zoomAnchorY = x * ui.art.scale + gapX, y * ui.art.scale + gapY
         Data.MoveZoomGroup(ui, 0, 0)
     end
+    if measure then return end
     local rotating = config.rotate == ROTATE.ROTATE
     if config.rotate == ROTATE.BLIZZARD then
         local value = GetCVarBool("rotateMinimap")
@@ -778,11 +786,11 @@ local function PaintMapControls(ui, config)
 end
 
 -- Everything above the map and its artwork, in drawing order.
-local function PaintElements(ui, config)
-    PaintOrnament(ui, config)
-    for _, item in ipairs(ui.textItems) do PaintText(ui, config, item) end
-    PaintIcons(ui, config)
-    PaintMapControls(ui, config)
+local function PaintElements(ui, config, measure)
+    if not measure then PaintOrnament(ui, config) end
+    for _, item in ipairs(ui.textItems) do PaintText(ui, config, item, measure) end
+    PaintIcons(ui, config, measure)
+    PaintMapControls(ui, config, measure)
 end
 
 Data.ORNAMENT_EDGES = ORNAMENT_EDGES

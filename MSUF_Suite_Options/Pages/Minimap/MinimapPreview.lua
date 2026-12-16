@@ -9,7 +9,6 @@ local _, P = ...
 local Suite, S, W, M, T, Tr, HM = P.Suite, P.S, P.W, P.M, P.T, P.Tr, P.HM
 local ID, PAGE = "minimap", "suite_minimap"
 local PREVIEW_SECTION = "suite_minimap_preview"
-local COMPACT_HEIGHT = 112
 local HANDLE_COLOR = { 0.30, 0.74, 1.00 }
 -- The toolbar's margin; the canvas' least height and the gap above the selection bar and the fields.
 local TOOL_INSET, TOOL_TOP, TOOLBAR_ROW, MIN_CANVAS, STACK_GAP = 8, 8, 22, 250, 8
@@ -178,26 +177,32 @@ local function Target(ui, key, label, section, w, h)
 end
 
 ------------------------------------------------------------------ zoom
-local function FitZoom(ui)
-    local size = math.max(100, P.Get(ID, "size") or P.catalog[ID].rules.size.default)
-    return Clamp(math.min((ui.width - 160) / size, 250 / size), 0.2, 1)
+local function MeasureCanvas(ui)
+    ui.fitWidth, ui.fitHeight = ui.canvas:GetWidth(), ui.canvas:GetHeight()
+end
+local function FitZoom(ui, config)
+    local room = math.min(ui.width - 160, MIN_CANVAS)
+    if not ui.fitWidth then MeasureCanvas(ui) end
+    return Clamp(ui.art:FitZoom(ui, config, room, ui.fitWidth - STACK_GAP, ui.fitHeight - STACK_GAP), 0.01, 1)
 end
 
 -- Every zoom ends a part's zoom (P.PreviewToolbar.FocusPart): Fit centres the map again; a zoom set by hand (a step,
 -- 1:1) keeps the view where it is and stays until Fit, so a part picked meanwhile leaves it alone.
 local function SetZoom(ui, zoom, byHand)
     local state = ui.state
-    state.zoom, state.part, state.hand = Clamp(zoom, 0.2, 1.5), nil, byHand
+    state.zoom, state.part, state.hand = Clamp(zoom or state.zoom, 0.2, 1.5), nil, byHand
+    -- FocusPart sets its part key only after Set has painted the requested zoom.
+    state.autoFit = zoom == nil
     if not byHand then ui.art:Pan(0, 0) end
     ui.Paint()
 end
 
 -- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart: the stage pans (MinimapPreviewArt Art:Pan).
 local function NewState(ui)
-    local state = { selected = nil, zoom = FitZoom(ui), canvas = ui.canvas }
-    function state.Fit() return FitZoom(ui) end
+    local state = { selected = nil, zoom = 1, autoFit = true, canvas = ui.canvas }
+    function state.Fit() return FitZoom(ui, S.Config(ID)) end
     function state.Current() return state.zoom end
-    function state.Set(zoom) SetZoom(ui, zoom or FitZoom(ui)) end
+    function state.Set(zoom) SetZoom(ui, zoom) end
     function state.Pan(x, y) ui.art:Pan(x, y) end
     return state
 end
@@ -221,7 +226,8 @@ local function BuildCanvas(ui, parent)
 
     local canvas = CreateFrame("Frame", nil, body)
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-    canvas:SetSize(ui.width, COMPACT_HEIGHT)
+    canvas:SetSize(ui.width, MIN_CANVAS)
+    canvas:SetClipsChildren(true)
     local background = canvas:CreateTexture(nil, "BACKGROUND", nil, -8)
     background:SetAllPoints(canvas)
     Tint(background, 0.07, 0.09, 0.12, 0.97)
@@ -594,10 +600,10 @@ local function BuildToolbar(ui)
     local actions = { { id = "layer", icon = "layer", tip = LAYER_TIP, shown = function() return P.MinimapPreviewTools.HasLayer(ui) end,
         layer = function() return P.MinimapPreviewTools.LayerOptions(ui) end } }
     for _, action in ipairs(P.PreviewToolbar.ZoomActions({
-        fit = function() SetZoom(ui, FitZoom(ui)) end,
+        fit = function() MeasureCanvas(ui) SetZoom(ui) end,
         step = function(direction) SetZoom(ui, ui.state.zoom + direction * 0.1, true) end,
         one = function() SetZoom(ui, 1, true) end,
-        percent = function() return ("%d%%"):format(math.floor(Clamp(ui.state.zoom, 0.2, 1.5) * 100 + 0.5)) end,
+        percent = function() return ("%d%%"):format(math.floor(ui.state.zoom * 100 + 0.5)) end,
     })) do
         actions[#actions + 1] = action
     end
@@ -644,19 +650,23 @@ local function KeepSelection(ui)
     end
 end
 
+local function PaintSample(ui, config)
+    local base = ui.state.zoom
+    ui.art:Paint(config, base, ui.layerShown, ui.sample == "mouseover")
+    ui.style:SetWidth(ui.art.width + (config.borderSize or 0) * base * 2)
+    PaintElements(ui, config)
+    P.MinimapPreviewExtras.Paint(ui, config)
+end
+
 local function Paint(ui)
-    if not ui.body:IsVisible() or ui.kit.drag or ui.resizing then return end
+    if not ui.body:IsVisible() or P.Combat() or ui.kit.drag or ui.resizing then return end
     local selected = ui.body._selectedHandle
     if selected then P.PreviewInteraction.Outline(selected, selected:IsShown()) end
     -- A sample whose element went away gives way to the default one.
     if not P.MinimapPreviewExtras.SampleShown(ui, ui.sample) then ui.sample = "default" end
     local config = S.Config(ID)
-    local state = ui.state
-    local base = Clamp(state.zoom, 0.2, 1.5)
-    ui.art:Paint(config, base, ui.layerShown, ui.sample == "mouseover")
-    ui.style:SetWidth(ui.art.width + (config.borderSize or 0) * base * 2)
-    PaintElements(ui, config)
-    P.MinimapPreviewExtras.Paint(ui, config)
+    if ui.state.autoFit then ui.state.zoom = FitZoom(ui, config) end
+    PaintSample(ui, config)
     Tools.CheckGroup(ui)
     KeepSelection(ui)
     M.PreviewSelectionBar.Refresh(ui.body)
@@ -709,6 +719,7 @@ local function WatchRuntime(ui)
         end
     end
     local function Activate()
+        MeasureCanvas(ui)
         for _, event in ipairs(PREVIEW_EVENTS) do
             if Suite.Client.SupportsEvent(event) then events:RegisterEvent(event) end
         end
@@ -778,6 +789,12 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     ui.body:HookScript("OnSizeChanged", function()
         Place(ui)
         ui.Paint()
+    end)
+    ui.canvas:HookScript("OnSizeChanged", function(canvas)
+        if not canvas:IsVisible() or P.Combat() then return end
+        -- Remember layout changes even while a manual or part zoom owns the view.
+        MeasureCanvas(ui)
+        if ui.state.autoFit then ui.Paint() end
     end)
     ui.tools = P.MinimapPreviewTools.Attach(ui)
     M.TrackRefresh(ctx, ui.Paint)
