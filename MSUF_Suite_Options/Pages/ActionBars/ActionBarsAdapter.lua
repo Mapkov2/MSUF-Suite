@@ -299,6 +299,89 @@ local function BarTools(env, row, spec)
     })
 end
 
+-- Rows and size > Arrangement: one tile per shape, drawn and written for the bar's button count (n): the rows
+-- setting R gives ceil(n / ceil(n / R)) rows, or R rows while it fills columns first (Suite.ActionBarGrid), so
+-- "2 columns" is R = ceil(n / 2) and "1 column" R = n in both fill directions. The Rows row under the tiles keeps
+-- every other value. A tile whose shape the button count cannot make (4 rows of 9 buttons lay out 3x3) is off; the
+-- first tile with the bar's grid is marked; a click is one undo step.
+local ARRANGEMENTS = {
+    { "1 row", function() return 1 end, 1 }, { "2 rows", function() return 2 end, 2 },
+    { "3 rows", function() return 3 end, 3 }, { "4 rows", function() return 4 end, 4 },
+    { "2 columns", function(n) return math.ceil(n / 2) end, nil, 2 }, { "1 column", function(n) return n end, nil, 1 },
+}
+local TILE_H, TILE_GAP, CELL, PICTURE_H = 62, 6, 5, 32
+local function ArrangementState(key)
+    local n = P.Get(ID, (key:gsub("Rows$", "Buttons")))
+    return n, P.Get(ID, key), P.Get(ID, (key:gsub("Rows$", "Vertical"))) == true
+end
+-- The tile's grid for n buttons and whether it is the shape the tile names.
+local function TileGrid(tile, n, vertical)
+    local columns, rows, r = Suite.ActionBarGrid(n, tile.rows(n), vertical)
+    return columns, rows, r, rows == (tile.wantRows or rows) and columns == (tile.wantColumns or columns)
+end
+local function PaintArrangement(tile, key, marked)
+    local n, _, vertical = ArrangementState(key)
+    local columns, rows, r, possible = TileGrid(tile, n, vertical)
+    tile:SetEnabled(possible)
+    tile:SetAlpha(possible and 1 or 0.4)
+    tile.marked = marked
+    T.ApplyBackdrop(tile, marked and T.colors.header or T.colors.panel, marked and T.colors.accent or T.colors.borderSoft)
+    local pitch = math.max(3, math.min(CELL + 2, math.floor((tile:GetWidth() - 16) / columns), math.floor(PICTURE_H / rows)))
+    local left, top, accent = -columns * pitch / 2, -8 - math.floor((PICTURE_H - rows * pitch) / 2), T.colors.accent
+    for i, cell in ipairs(tile.cells) do
+        cell:SetShown(i <= n)
+        if i <= n then
+            local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, 1)
+            cell:SetSize(pitch - 1, pitch - 1)
+            cell:ClearAllPoints()
+            cell:SetPoint("TOPLEFT", tile, "TOP", left + col * pitch, top - row * pitch)
+            cell:SetColorTexture(accent[1], accent[2], accent[3], 0.85)
+        end
+    end
+end
+local function Arrangement(env, row, spec)
+    local key = spec.keys[1]
+    local width = math.floor((env.controlWidth - 2 * TILE_GAP) / 3)
+    local tiles = {}
+    for index, entry in ipairs(ARRANGEMENTS) do
+        local tile = CreateFrame("Button", nil, row.frame, "BackdropTemplate")
+        tile.rows, tile.wantRows, tile.wantColumns, tile.cells = entry[2], entry[3], entry[4], {}
+        tile:SetSize(width, TILE_H)
+        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", T.indent + (index - 1) % 3 * (width + TILE_GAP),
+            -math.floor((index - 1) / 3) * (TILE_H + TILE_GAP))
+        for i = 1, 12 do tile.cells[i] = tile:CreateTexture(nil, "ARTWORK") end
+        local label = T.Font(tile, "GameFontHighlightSmall", "", T.colors.text)
+        label:SetPoint("BOTTOM", tile, "BOTTOM", 0, 7)
+        P.SetTranslatedText(label, Tr(entry[1]))
+        HM.SkipHistoryCheckpoint(tile)
+        tile:SetScript("OnClick", function()
+            local n, _, vertical = ArrangementState(key)
+            if P.Combat() or not select(4, TileGrid(tile, n, vertical)) then return end
+            local rule = Rule(key)
+            local value = math.min(math.max(tile.rows(n), rule.min or 1), rule.max or 12)
+            if value == P.Get(ID, key) then return end
+            local title = P.ActionBarsScopeLabel(key:match("^(bar%d+)"))
+            P.WithHistory(Tr("%s, Arrangement: %s"):format(Tr(title), Tr(entry[1])), "suite:" .. ID .. ".arrangement",
+                function() return P.SetMany(ID, { [key] = value }) == true end, "provider:MSUF_Suite")
+        end)
+        tiles[index], row.widgets[#row.widgets + 1] = tile, tile
+    end
+    local function Paint()
+        local n, current, vertical = ArrangementState(key)
+        local nowColumns, nowRows = Suite.ActionBarGrid(n, current, vertical)
+        local marked
+        for _, tile in ipairs(tiles) do
+            local columns, rows, _, possible = TileGrid(tile, n, vertical)
+            local mark = not marked and possible and columns == nowColumns and rows == nowRows
+            marked = marked or mark
+            PaintArrangement(tile, key, mark)
+        end
+    end
+    Paint()
+    P.M.TrackRefresh(env.ctx, Paint)
+    return Own(env, row, spec, -2 * (TILE_H + TILE_GAP) - 4)
+end
+
 -- Blizzard owns the extra action and zone ability buttons and moves them in
 -- its Edit Mode only; the secure overlay runs /editmode (P.SecureMacroButton). The label says which Edit Mode opens.
 local function ExtraMove(env, row, spec)
@@ -365,7 +448,7 @@ local function IconSkin(env, row) return P.EditorSettingRows.IconSkinStatus(env,
 
 Adapter.Editors = { triggerPage = TriggerPage, hosted = Hosted, spellIdList = Hosted, barTools = BarTools, extraMove = ExtraMove,
     flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch,
-    sharedVisibilityLink = SharedVisibilityLink }
+    sharedVisibilityLink = SharedVisibilityLink, arrangement = Arrangement }
 -- The merged controls (choice, numberOff, pickOrOff, mirror, aggregate) and the rows that come and go with a value.
 for id, build in pairs(P.MergedRows.Editors) do Adapter.Editors[id] = build end
 Adapter.RowShown = P.MergedRows.RowShown(ID)

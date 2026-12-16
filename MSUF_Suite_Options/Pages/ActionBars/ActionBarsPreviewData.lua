@@ -67,6 +67,15 @@ local function Release(cooldown)
     cooldown:Clear()
 end
 
+-- A pet action's icon (a token names a global texture path) and whether the slot holds an action.
+local function PetAction(ordinal)
+    local name, icon, token = GetPetActionInfo(ordinal)
+    if not IsSecret(token) and token and not IsSecret(icon) and type(icon) == "string" then
+        icon = rawget(_G, icon)
+    end
+    return icon, not IsSecret(name) and name ~= nil
+end
+
 function Preview.Read(tile, bar, ordinal, config)
     tile.key:SetText(Preview.Key(bar, ordinal, config))
     tile.count:SetText("")
@@ -88,12 +97,7 @@ function Preview.Read(tile, bar, ordinal, config)
             LegacyCooldown(tile.cooldown, GetShapeshiftFormCooldown(ordinal))
         end
     else
-        local name, icon, token = GetPetActionInfo(ordinal)
-        if not IsSecret(token) and token and not IsSecret(icon) and type(icon) == "string" then
-            icon = rawget(_G, icon)
-        end
-        texture = icon
-        filled = not IsSecret(name) and name ~= nil
+        texture, filled = PetAction(ordinal)
         if filled then LegacyCooldown(tile.cooldown, GetPetActionCooldown(ordinal)) end
     end
     tile.icon:SetTexture(texture)
@@ -102,6 +106,25 @@ function Preview.Read(tile, bar, ordinal, config)
     tile.glow, tile.assist, tile.cooldownSample, tile.rechargeSample = false, false, false, false
     -- The color setting the bar's own paint tints this button with.
     tile.tint = bar <= LAST_ACTION and S.ActionBarPreviewTint and S.ActionBarPreviewTint(bar, ordinal) or nil
+end
+
+-- The icon a button shows now and true (nothing: an empty slot), for the small pictures of the Looks tab: the action's
+-- texture, Bar 10's own action's (the module's virtual buttons), the stance's or the pet action's.
+function Preview.Icon(bar, ordinal)
+    if bar == ENUM.BAR.INDEPENDENT then
+        if S.ActionBarPreviewVirtualIcon then return S.ActionBarPreviewVirtualIcon(ordinal) end
+    elseif bar <= LAST_ACTION then
+        -- The texture goes straight to SetTexture (no truth test: it may be secret).
+        local slot = Slot(bar, ordinal)
+        local has = C_ActionBar.HasAction(slot)
+        if not IsSecret(has) and has == true then return C_ActionBar.GetActionTexture(slot), true end
+    elseif bar == ENUM.BAR.STANCE then
+        local forms = GetNumShapeshiftForms()
+        if Number(forms) and ordinal <= forms then return (GetShapeshiftFormInfo(ordinal)), true end
+    elseif bar == ENUM.BAR.PET then
+        local icon, filled = PetAction(ordinal)
+        if filled then return icon, true end
+    end
 end
 
 -- Out of range, a spell alert and a rotation recommendation are short-lived

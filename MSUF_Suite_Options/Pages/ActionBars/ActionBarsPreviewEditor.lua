@@ -122,9 +122,16 @@ function Adapter.OnScope(scope)
     if dropped then ui.selectedHandle = "canvas" end
     ui.Paint()
     if ui.selectedHandle then Show(ui, ui.selectedHandle) end
+    -- Copy and Reset belong to a bar tab (the top bar's shown() runs on refreshes only).
+    local barTab = not Adapter.AllBars()
     if ui.shell and ui.shell.copy then
-        ui.shell.copy:SetEnabled(not Adapter.AllBars() and not P.Combat())
+        ui.shell.copy:SetEnabled(barTab and not P.Combat())
+        ui.shell.copy:SetShown(barTab)
         Adapter.PaintCopy(ui.shell.copy)
+    end
+    if ui.shell and ui.shell.reset then
+        ui.shell.reset:SetShown(barTab)
+        Adapter.PaintReset(ui.shell.reset)
     end
 end
 

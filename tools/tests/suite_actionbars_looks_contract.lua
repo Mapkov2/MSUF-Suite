@@ -1,0 +1,276 @@
+-- Action Bars Looks tab and arrangement tiles on the real Suite menu (fixture of suite_menu_geometry_contract.lua):
+--   1. the page opens on the Looks tab (All bars): look cards, the parts list and settings hidden, every bar that is
+--      on drawn in the overview, a click on a bar opens its tab;
+--   2. every look card writes the look and its visual keys as one undo step "All bars, Look: <card>", is marked
+--      and undoes;
+--   3. "On every button" chips are mixed while bars differ, a click sets every bar in one undo step; "Bars on my
+--      screen" switches a bar off and on;
+--   4. the wide button shows the shared settings, a click on the All bars tab brings the looks back, a search hit
+--      (adapter Expand) opens the settings;
+--   5. the arrangement tiles write the bar's rows for its button count (1-4 rows, 2 columns, 1 column), one undo
+--      step each, the matching tile marked; combat refuses every click.
+-- usage: lua suite_actionbars_looks_contract.lua <root> <Mainline|Forever> <host>
+local root, mode = assert(arg[1]):gsub("\\", "/"), arg[4]
+arg[4] = "fixture"
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+arg[4] = mode
+local M, P, MenuWorld = F.M, F.P, F.MenuWorld
+local ID = "actionbars"
+local checks = 0
+local function Check(ok, message)
+    checks = checks + 1
+    assert(ok, message)
+end
+-- Base handler and hooks, as the client runs a click.
+local function Click(button) F.MenuWorld.FireScript(button, "OnClick", "LeftButton") end
+local methods = F.world.widgets.Methods
+-- The cooldown methods the bar preview needs (as the geometry contract adds them after its fixture return).
+methods.SetDrawBling = methods.SetDrawBling or function() end
+methods.SetSwipeColor = methods.SetSwipeColor or function() end
+methods.GetCountdownFontString = methods.GetCountdownFontString or function(self)
+    if not self.countdownFont then self.countdownFont = self:CreateFontString(nil, "OVERLAY") end
+    return self.countdownFont
+end
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+assert(M.SyncExternalHistoryState(), "no undo baseline")
+P.S.Config(ID).enabled = true
+
+assert(M.SelectPage("suite_actionbars"), "suite_actionbars did not open")
+F.mw:RunTimers(1000)
+local mod = P.EditorRegistry.Module(ID)
+local ui = assert(mod.nav.ui, "no editor shell")
+local page = assert(ui.actionBarLooks, "the Looks tab was not attached")
+local Adapter = P.ActionBarsAdapter
+-- The homes on the real registry and client (every shown setting in one home and section, the data's names known).
+local homeFailures = dofile(root .. "/tools/tests/suite_homes_support.lua").Check(P, ID)
+Check(#homeFailures == 0, table.concat(homeFailures, "\n"))
+local function Show(frame)
+    frame:Show()
+    if not page.built then MenuWorld.FireScript(frame, "OnShow") end
+end
+
+-- 1. Looks first (the fixture lays out no anchors: the body gets a wide menu's size).
+ui.body:SetSize(1240, 640)
+ui:Layout()
+Check(P.EditorRegistry.Scope(mod) == "all" and page.active and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(),
+    "the page does not open on the Looks tab")
+Show(page.frame)
+page.frame.clip:SetWidth(620)
+page:Layout()
+page:Refresh(true)
+local names = {}
+for _, frame in ipairs(page.cards) do names[#names + 1] = frame.card.name end
+Check(table.concat(names, ", ") == "Current look, Midnight Dark, Midnight Blue, Clean Modern, Class Style, MSUF Forever",
+    "the look cards are " .. table.concat(names, ", "))
+local overview = Adapter.preview and Adapter.preview.overview
+Check(overview and overview:IsShown() and not Adapter.preview.host:IsShown(), "the overview does not replace the bar preview")
+overview:SetSize(560, 600)
+MenuWorld.FireScript(overview, "OnSizeChanged")
+local drawn = 0
+for index, bar in pairs(overview.bars) do
+    if bar:IsShown() then
+        drawn = drawn + 1
+        Check(not Adapter.BarOff(index), "the overview draws bar " .. index .. ", which is off")
+    end
+end
+local on = 0
+for index = 1, P.Suite.ActionBarCount do
+    if Adapter.Available(index) and not Adapter.BarOff(index) then on = on + 1 end
+end
+Check(drawn == on and on > 0, "the overview draws " .. drawn .. " of " .. on .. " bars that are on")
+
+-- 2. cards.
+local KEYS = { "look" }
+for key in pairs(P.catalog[ID].look.visualKeys) do KEYS[#KEYS + 1] = key end
+local function Same(values)
+    for _, key in ipairs(KEYS) do
+        if P.Get(ID, key) ~= values[key] then return false, key end
+    end
+    return true
+end
+local before = {}
+for _, key in ipairs(KEYS) do before[key] = P.Get(ID, key) end
+for index = 2, #page.cards do
+    local frame = page.cards[index]
+    local values = { look = frame.card.key }
+    for key, value in pairs(P.catalog[ID].look.presets[frame.card.key]) do values[key] = value end
+    local already, steps = Same(values), #M.historyUndo
+    Click(frame)
+    local same, wrong = Same(values)
+    Check(same, frame.card.name .. " did not write " .. tostring(wrong))
+    Check(already and #M.historyUndo == steps or #M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label
+        == P.Tr("%s, Look: %s"):format(P.Tr("All bars"), P.Tr(frame.card.name)), frame.card.name .. " is not one named undo step")
+    Check(P.LookPage.Selected(page) == frame.card.key and frame.selected, frame.card.name .. " is not marked")
+    Check(already or M.Undo() and Same(before), frame.card.name .. " did not undo")
+end
+
+-- 3. chips.
+local chips = page.rows[2].items
+local keybinds = chips[1]
+Check(keybinds.item.name == "Keybinds" and chips[2].item.name == "Macro names" and chips[3].item.key == "cooldownNumbers",
+    "the On every button chips are not Keybinds, Macro names, Cooldown numbers")
+P.Set(ID, "bar1Keybind", false)
+P.Set(ID, "bar2Keybind", true)
+page:Refresh()
+Check(keybinds.mixed and not keybinds.tick:IsShown(), "Keybinds is not mixed while bars differ")
+local steps = #M.historyUndo
+Click(keybinds)
+local all = true
+for index = 1, P.Suite.ActionBarCount do
+    local rule = P.catalog[ID].rules["bar" .. index .. "Keybind"]
+    if rule and not rule.hidden and Adapter.Available(index) and not P.Get(ID, "bar" .. index .. "Keybind") then all = false end
+end
+Check(all and #M.historyUndo == steps + 1, "a mixed Keybinds chip did not turn every bar on in one undo step")
+local barChip
+for _, frame in ipairs(page.rows[1].items) do
+    if frame.item.name == "3" then barChip = frame end
+end
+local wasOn = not Adapter.BarOff(3)
+Click(barChip)
+Check(Adapter.BarOff(3) == wasOn, "the bar 3 chip did not switch bar 3")
+Click(barChip)
+Check(Adapter.BarOff(3) ~= wasOn, "the bar 3 chip did not switch bar 3 back")
+
+-- 4. the wide button, the tab and a search hit.
+Click(page.wide)
+Check(not page.active and ui.elementPanel:IsShown() and not overview:IsShown(), "For all action bars does not show the settings")
+local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
+if tab then
+    Click(tab)
+    Check(page.active and overview:IsShown(), "the All bars tab does not bring the looks back")
+end
+mod.adapter.Expand(ui)
+Check(not page.active, "a search hit on All bars stays on the looks")
+P.ActionBarsLooks.Follow()
+
+-- 1 (end). a click on a bar opens its tab.
+Click(tab)
+local first
+for index = 1, P.Suite.ActionBarCount do
+    if not first and overview.bars[index] and overview.bars[index]:IsShown() then first = index end
+end
+Click(overview.bars[first])
+Check(P.EditorRegistry.Scope(mod) == "bar" .. first and not page.active and not overview:IsShown(),
+    "a click on a bar in the overview does not open its tab")
+
+-- 5. arrangement tiles on bar 1.
+local ctx = M.cache.suite_actionbars.context
+local row = { frame = F.env.CreateFrame("Frame", nil, F.env.UIParent), widgets = {} }
+local record = mod.registry.Setting("bar1Rows")
+Check(record and record.editor == "arrangement", "bar 1's rows have no arrangement tiles")
+Adapter.Editors.arrangement({ ctx = ctx, controlWidth = 300, sectionId = "suite_actionbars_actionBar_size", ui = ui }, row,
+    { keys = { "bar1Rows" }, record = record })
+local tiles = {}
+for _, widget in ipairs(row.widgets) do
+    if widget.rows then tiles[#tiles + 1] = widget end
+end
+Check(#tiles == 6, "the arrangement has " .. #tiles .. " tiles")
+for _, n in ipairs({ 12, 8 }) do
+    P.Set(ID, "bar1Buttons", n)
+    for index, want in ipairs({ { 1 }, { 2 }, { 3 }, { 4 }, { math.ceil(n / 2) }, { n } }) do
+        steps = #M.historyUndo
+        local same = P.Get(ID, "bar1Rows") == want[1]
+        Click(tiles[index])
+        Check(P.Get(ID, "bar1Rows") == want[1] and (same or #M.historyUndo == steps + 1),
+            ("tile %d with %d buttons wrote %s, not %d"):format(index, n, tostring(P.Get(ID, "bar1Rows")), want[1]))
+        local columns, rows = P.Suite.ActionBarGrid(n, P.Get(ID, "bar1Rows"), P.Get(ID, "bar1Vertical"))
+        local shapes = { { n, 1 }, { nil, 2 }, { nil, 3 }, { nil, 4 }, { 2 }, { 1 } }
+        Check((not shapes[index][1] or columns == shapes[index][1]) and (not shapes[index][2] or rows == shapes[index][2]),
+            ("tile %d with %d buttons lays out %dx%d"):format(index, n, columns, rows))
+    end
+end
+local combat = P.Combat
+P.Combat = function() return true end
+steps = #M.historyUndo
+Click(tiles[1])
+Click(page.cards[2])
+Check(#M.historyUndo == steps and P.Get(ID, "bar1Rows") == 8, "a click wrote in combat")
+P.Combat = combat
+
+-- 6. review findings (collected, so one run shows each that fails).
+local found = {}
+local function Finding(ok, message)
+    checks = checks + 1
+    if not ok then found[#found + 1] = message end
+end
+-- A tile whose shape the button count cannot make is off and writes nothing; one tile is marked.
+P.SetMany(ID, { bar1Buttons = 9, bar1Vertical = false, bar1Rows = 3 })
+M.Refresh(ctx)
+local marked = 0
+for _, tile in ipairs(tiles) do if tile.marked then marked = marked + 1 end end
+Click(tiles[4])
+Finding(not tiles[4]:IsEnabled() and P.Get(ID, "bar1Rows") == 3, "4 rows of 9 buttons (a 3x3 grid) is offered")
+Finding(marked == 1, marked .. " arrangement tiles are marked")
+-- Reset and Copy belong to a bar tab; Reset on All bars resets nothing.
+local confirm, asked = P.Confirm, false
+P.Confirm = function() asked = true end
+mod.adapter.SetScope("all")
+Finding(not ui.reset:IsShown() and not ui.copy:IsShown(), "Reset and Copy show on All bars")
+MenuWorld.FireScript(ui.reset, "OnClick", "LeftButton")
+Finding(not asked, "Reset on All bars asks to reset a bar")
+P.Confirm = confirm
+mod.adapter.SetScope("bar1")
+Finding(ui.reset:IsShown() and ui.copy:IsShown(), "Reset and Copy stay hidden on a bar tab")
+-- The exact fields of the whole bar come back on the next bar tab after All bars.
+Click(tab)
+mod.adapter.SetScope("bar1")
+Adapter.SelectInPreview("actionBar", "bar1X")
+local fields = Adapter.preview.fields
+Check(fields:IsShown(), "the whole bar's exact fields do not show on Bar 1")
+Click(tab)
+mod.adapter.SetScope("bar2")
+Finding(fields:IsShown(), "the exact fields are gone on Bar 2 after All bars")
+-- Bar 10's own actions show their icons.
+local virtualIcon = P.S.ActionBarPreviewVirtualIcon
+P.S.ActionBarPreviewVirtualIcon = function(ordinal) return "icon" .. ordinal, true end
+local icon, filled = P.ActionBarPreview.Icon(10, 2)
+Finding(filled and icon == "icon2", "Bar 10 shows no icons in the pictures")
+P.S.ActionBarPreviewVirtualIcon = virtualIcon
+-- Square buttons at half height are drawn half as high in the overview.
+P.SetMany(ID, { buttonShape = P.Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE, bar1RoundButtons = false, bar1HeightPercent = 50 })
+Click(tab)
+MenuWorld.FireScript(overview, "OnSizeChanged")
+local edge = overview.bars[1] and overview.bars[1].cells[1] and overview.bars[1].cells[1].edge
+Finding(edge and math.abs(edge:GetHeight() - edge:GetWidth() / 2) < 0.6, "the overview ignores the button height percent")
+-- A saved place off this screen's edge (a fresh profile on a small screen) still draws the bar inside the picture.
+P.SetMany(ID, { bar1Point = 5, bar1Y = -700, bar2Point = 8, bar2X = 1220 })
+MenuWorld.FireScript(overview, "OnSizeChanged")
+local screen = overview.screen
+-- Bar tags and wide bars stay in the preview box (orders 5 and 6 put the settings beside it).
+Finding(overview:DoesClipChildren(), "the overview does not clip its bars to the preview box")
+for _, index in ipairs({ 1, 2 }) do
+    local bar = overview.bars[index]
+    local _, _, _, left, top = bar:GetPoint()
+    Finding(bar:IsShown() and left >= 0 and -top >= 0 and left + bar:GetWidth() <= screen:GetWidth() + 0.5
+        and -top + bar:GetHeight() <= screen:GetHeight() + 0.5, "the overview draws bar " .. index .. " outside its box")
+end
+-- A bar tab's rows show a setting's value, not a count of switches.
+mod.adapter.SetScope("bar1")
+P.ElementList.BuildRest(ui.elementPanel)
+for _, row in ipairs(ui.elementPanel.order) do
+    local text = ui.elementPanel.model.PresenceLabel(ui, row.def)
+    Finding(row.def.label == "Side art" or not tostring(text):find(" on$"), row.def.label .. " shows " .. tostring(text))
+end
+-- Maximize builds a second copy of the page, Restore shows the first again: a tab picked in the maximized copy is
+-- the tab of the restored one too, so its looks give way to its settings (else a search there shows no inspector).
+Click(tab)
+local first, firstPreview = ui, Adapter.preview
+local function Reopen(state)
+    M.frame._msuf2WindowState = state
+    Check(M.SelectPage("home") and M.SelectPage("suite_actionbars"), "could not reopen the page " .. state)
+end
+Check(page.active, "fixture: the Looks tab is not shown before Maximize")
+Reopen("maximized")
+Check(mod.nav.ui ~= first and Adapter.preview ~= firstPreview, "fixture: Maximize did not build its own copy of the page")
+mod.adapter.SetScope("bar1")
+Reopen("normal")
+-- The fixture does not fire OnShow down the shown copy's frames; the client does.
+MenuWorld.FireScript(first.body, "OnShow")
+MenuWorld.FireScript(firstPreview.column, "OnShow")
+Finding(Adapter.preview == firstPreview and not page.active and first.elementPanel:IsShown() and first.inspector:IsShown(),
+    "after Restore the first copy keeps its Looks on Bar 1")
+Check(#found == 0, table.concat(found, "\n"))
+print(("PASS action bars looks %s %d checks"):format(arg[2] or "Mainline", checks))

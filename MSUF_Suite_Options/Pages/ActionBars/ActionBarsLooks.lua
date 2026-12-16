@@ -1,0 +1,347 @@
+local _, P = ...
+-- The Looks tab of the Action Bars page (the All bars tab): the look cards of the module (Catalog/ActionBars.lua
+-- look presets) on the shared look page (Menu/LookPage.lua), the chips "Bars on my screen" and "On every button",
+-- the wide button "For all action bars" (the shared settings: the All bars scope with its homes), and beside them
+-- every bar that is on, drawn where it stands on the screen; a click on a bar opens its tab.
+-- The All bars tab shows the looks after a tab click and the shared settings after the wide button, a search hit or
+-- a link (adapter Expand), for the session. Card and bar pictures use the bars' own icons, keys and look colors.
+-- Cold path: built on the first show of the tab, repainted by the page's refresher while it shows.
+local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
+local ID, PAGE = "actionbars", "suite_actionbars"
+local COUNT, LOOK = Suite.ActionBarCount, Suite.ActionBarEnum.LOOK
+local Adapter, Preview = P.ActionBarsAdapter, P.ActionBarPreview
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local Looks = {}
+P.ActionBarsLooks = Looks
+
+-- The looks as drawn. MSUF Blizzard's visual keys are Clean Modern's (its own difference, the Blizzard frame art,
+-- is no look key), so MSUF Forever takes the card that would show it.
+local CARDS = {
+    { key = LOOK.MIDNIGHT_DARK, name = "Midnight Dark" }, { key = LOOK.MIDNIGHT_BLUE, name = "Midnight Blue" },
+    { key = LOOK.CLEAN_MODERN, name = "Clean Modern" }, { key = LOOK.CLASS_STYLE, name = "Class Style", note = "Your class color" },
+    { key = LOOK.FOREVER, name = "MSUF Forever" },
+}
+local state = { view = "looks" }
+
+local function Module() return P.EditorRegistry.Module(ID) end
+
+------------------------------------------------------------------ look values
+-- Every key a card writes: the look choice and the look's visual keys (the dropdown writes the same).
+local keys
+local function Keys()
+    if not keys then
+        keys = { "look" }
+        for key in pairs(P.catalog[ID].look.visualKeys) do keys[#keys + 1] = key end
+        table.sort(keys)
+    end
+    return keys
+end
+
+local function Values(key)
+    local preset = P.catalog[ID].look.presets[key]
+    if not preset then return nil end
+    local values = { look = key }
+    for setting, value in pairs(preset) do values[setting] = value end
+    return values
+end
+
+-- The colors a picture draws: the card's values over the saved settings.
+local function Resolve(values)
+    local c = S.Config(ID)
+    local function V(key)
+        local value = values and values[key]
+        if value == nil then value = c[key] end
+        return value
+    end
+    local border = V("borderColor")
+    if V("borderClassColor") then
+        local _, class = UnitClass("player")
+        local color = not Suite.IsSecret(class) and class and RAID_CLASS_COLORS[class]
+        if color then border = string.format("%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255) end
+    end
+    return { border = border, borderSize = math.min(2, V("borderSize")), zoom = V("iconZoom") / 100, slot = V("slotColor"),
+        slotAlpha = V("slotAlpha") / 100, key = V("keybindColor"), config = c }
+end
+
+------------------------------------------------------------------ small buttons
+local function NewCell(parent)
+    local cell = { edge = parent:CreateTexture(nil, "BORDER"), icon = parent:CreateTexture(nil, "ARTWORK"),
+        key = parent:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") }
+    cell.edge:SetTexture(WHITE)
+    cell.key:SetJustifyH("RIGHT")
+    return cell
+end
+
+local function ShowCell(cell, shown)
+    cell.edge:SetShown(shown)
+    cell.icon:SetShown(shown)
+    cell.key:SetShown(shown and cell.keyShown == true)
+end
+
+-- One button at x, y (from the parent's top left), size wide and height high: the border color, the icon inset by the
+-- border (the empty slot color without an action), the keybind on buttons large enough to read it. Hidden when empty
+-- and empty slots are off.
+local function PaintCell(cell, parent, x, y, size, height, bar, ordinal, look, keyShown, showEmpty)
+    local texture, filled = Preview.Icon(bar, ordinal)
+    if not filled and not showEmpty then return ShowCell(cell, false) end
+    local inset = look.borderSize
+    cell.edge:ClearAllPoints()
+    cell.edge:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    cell.edge:SetSize(size, height)
+    cell.edge:SetVertexColor(P.RGB(look.border))
+    cell.icon:ClearAllPoints()
+    cell.icon:SetPoint("TOPLEFT", parent, "TOPLEFT", x + inset, -y - inset)
+    cell.icon:SetSize(math.max(1, size - 2 * inset), math.max(1, height - 2 * inset))
+    if filled then
+        cell.icon:SetTexture(texture)
+        cell.icon:SetTexCoord(look.zoom, 1 - look.zoom, look.zoom, 1 - look.zoom)
+    else
+        local r, g, b = P.RGB(look.slot)
+        cell.icon:SetColorTexture(r, g, b, look.slotAlpha)
+    end
+    cell.keyShown = keyShown and size >= 18
+    if cell.keyShown then
+        cell.key:SetText(Preview.Key(bar, ordinal, look.config))
+        cell.key:ClearAllPoints()
+        cell.key:SetPoint("TOPRIGHT", cell.icon, "TOPRIGHT", -1, -1)
+        cell.key:SetTextColor(P.RGB(look.key))
+    end
+    ShowCell(cell, true)
+end
+
+-- A card's picture: six buttons of bar 1 over six of bar 2, in the card's colors.
+local function PaintCard(_, frame, values)
+    local look, width, height = Resolve(values), frame:GetWidth(), frame:GetHeight()
+    if width < 40 or height < 20 then return end
+    -- A 2 px edge (none stays none): the looks differ mostly in their border colors, a thinner edge hides them on a card.
+    look.borderSize = look.borderSize > 0 and 2 or 0
+    local gap = 4
+    local size = math.max(8, math.min(40, math.floor((width - 5 * gap - 16) / 6), math.floor((height - gap - 12) / 1.8)))
+    local small = math.floor(size * 0.8)
+    local left, top = (width - (6 * size + 5 * gap)) / 2, (height - (size + gap + small)) / 2
+    frame.cells = frame.cells or {}
+    for i = 1, 12 do
+        local cell = frame.cells[i] or NewCell(frame)
+        frame.cells[i] = cell
+        local second = i > 6
+        local ordinal = second and i - 6 or i
+        local cellSize = second and small or size
+        local x = second and (width - (6 * small + 5 * gap)) / 2 + (ordinal - 1) * (small + gap) or left + (ordinal - 1) * (size + gap)
+        PaintCell(cell, frame, x, second and top + size + gap or top, cellSize, cellSize, second and 2 or 1, ordinal, look, true, true)
+    end
+end
+
+------------------------------------------------------------------ every bar on the screen
+local function OverviewBar(o, index)
+    local bar = o.bars[index]
+    if bar then return bar end
+    bar = CreateFrame("Button", nil, o.screen)
+    bar.cells, bar.index = {}, index
+    bar.tag = T.Font(bar, "GameFontHighlightSmall", "", T.colors.text)
+    P.SetTranslatedText(bar.tag, P.ActionBarsScopeLabel("bar" .. index))
+    HM.SkipHistoryCheckpoint(bar)
+    bar:SetScript("OnClick", function() Module().adapter.SetScope("bar" .. index) end)
+    bar:SetScript("OnEnter", function(self) P.PreviewInteraction.Outline(self, true) end)
+    bar:SetScript("OnLeave", function(self) P.PreviewInteraction.Outline(self, false) end)
+    o.bars[index] = bar
+    return bar
+end
+
+-- A bar at its screen place (anchor point and offset on the screen, scaled by s), its buttons as the bar lays them out
+-- (square action buttons at their height percent, as the bar preview draws them).
+local ENUM = Suite.ActionBarEnum
+local function PaintBar(bar, c, look, s)
+    local p, index = "bar" .. bar.index, bar.index
+    local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
+    local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
+    local percent = index <= ENUM.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
+        and c.buttonShape == ENUM.BUTTON_SHAPE.SQUARE and c[p .. "HeightPercent"] or 100
+    local size, gap = math.max(4, c[p .. "Size"] * s), c[p .. "Spacing"] * s
+    local height = math.max(2, size * percent / 100)
+    local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)
+    bar:SetSize(width, tall)
+    -- The bar's anchor point at its offset, kept inside the screen picture (a saved place off this screen's edge,
+    -- another resolution's, still shows its bar at that edge).
+    local point = Suite.AnchorPoints[c[p .. "Point"]] or "BOTTOM"
+    local fx = point:find("LEFT") and 0 or point:find("RIGHT") and 1 or 0.5
+    local fy = point:find("TOP") and 0 or point:find("BOTTOM") and 1 or 0.5
+    local screenWidth, screenHeight = bar:GetParent():GetWidth(), bar:GetParent():GetHeight()
+    local left = fx * (screenWidth - width) + c[p .. "X"] * s
+    local top = fy * (screenHeight - tall) - c[p .. "Y"] * s
+    left = math.max(0, math.min(left, screenWidth - width))
+    top = math.max(0, math.min(top, screenHeight - tall))
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", bar:GetParent(), "TOPLEFT", left, -top)
+    for i = 1, math.max(n, #bar.cells) do
+        local cell = bar.cells[i] or NewCell(bar)
+        bar.cells[i] = cell
+        if i <= n then
+            local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, c[p .. "Start"])
+            PaintCell(cell, bar, col * (size + gap), row * (height + gap), size, height, index, i, look, c[p .. "Keybind"],
+                c[p .. "ShowEmpty"])
+        else
+            ShowCell(cell, false)
+        end
+    end
+    bar.tag:ClearAllPoints()
+    if columns >= rows then bar.tag:SetPoint("RIGHT", bar, "LEFT", -6, 0) else bar.tag:SetPoint("BOTTOM", bar, "TOP", 0, 4) end
+end
+
+local function PaintOverview(o)
+    if not o:IsVisible() then return end
+    local c, look = S.Config(ID), Resolve(nil)
+    local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    local s = math.min((o:GetWidth() - 32) / screenWidth, (o:GetHeight() - 72) / screenHeight)
+    if not (s > 0) then return end
+    o.screen:SetSize(screenWidth * s, screenHeight * s)
+    for index = 1, COUNT do
+        local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index)
+        local bar = (shown or o.bars[index]) and OverviewBar(o, index)
+        if bar then bar:SetShown(shown) end
+        if shown then PaintBar(bar, c, look, s) end
+    end
+end
+
+local function NewOverview(column)
+    local o = CreateFrame("Frame", nil, column)
+    o:SetAllPoints(column)
+    o:SetFrameLevel(column:GetFrameLevel() + 30)
+    o:EnableMouse(true)
+    o:SetClipsChildren(true)
+    o.bars = {}
+    o.hint = T.Font(o, "GameFontNormal", "", T.colors.title)
+    o.hint:SetPoint("TOPLEFT", o, "TOPLEFT", 16, -16)
+    P.SetTranslatedText(o.hint, Tr("Click a bar to change only that one"))
+    o.screen = CreateFrame("Frame", nil, o)
+    o.screen:SetPoint("CENTER", o, "CENTER", 0, -12)
+    o:SetScript("OnSizeChanged", PaintOverview)
+    o:SetScript("OnShow", PaintOverview)
+    o:Hide()
+    return o
+end
+
+-- The single bar preview gives way to the overview while the looks show; its exact fields come back with the shown
+-- tab's (Fields.Show sized them for it). painted: the caller paints the preview right after.
+local function ShowOverview(on, painted)
+    local ui = Adapter.preview
+    if not (ui and ui.column) then return end
+    if on and not ui.overview then ui.overview = NewOverview(ui.column) end
+    local o = ui.overview
+    if not o then return end
+    if ui.fields then ui.fields:SetShown(not on and ui.fieldsHeight > 0) end
+    if o:IsShown() == on then return end
+    ui.host:SetShown(not on)
+    if ui.zoomBar then ui.zoomBar:SetShown(not on) end
+    o:SetShown(on)
+    if not on and not painted then ui.Paint() end
+end
+
+------------------------------------------------------------------ the tab
+-- paintFollows: a scope change, whose own paint comes after (the shell's SetScope, the preview's OnScope).
+-- The copy it drives is the one whose preview shows (Maximize builds a second copy of the page).
+function Looks.Follow(paintFollows)
+    local preview = Adapter.preview
+    local ui = preview and preview.shell or Module().nav and Module().nav.ui
+    local page = ui and ui.actionBarLooks
+    if not page then return end
+    local on = Adapter.AllBars() and state.view == "looks"
+    page:SetActive(on, paintFollows)
+    ShowOverview(on, paintFollows)
+    if on then page:Refresh() end
+end
+
+-- The preview leaves the overview before the new tab's paint and exact fields (OnScope) take their place.
+local onScope = Adapter.OnScope
+function Adapter.OnScope(scope)
+    if not Adapter.AllBars() then ShowOverview(false, true) end
+    onScope(scope)
+    Looks.Follow(true)
+end
+-- A search hit, a link or a pick in the list opens the shared settings on All bars.
+function Adapter.Expand()
+    if state.view == "looks" and Adapter.AllBars() then
+        state.view = "settings"
+        Looks.Follow()
+    end
+end
+-- HOMES-SEAM's name for "switch to the settings view" (the shell contract opens the page there).
+function Adapter.ShowSettings() Adapter.Expand() end
+
+local function OpenShared()
+    state.view = "settings"
+    Looks.Follow()
+end
+
+-- One switch over every bar that has it ("Keybind": bar1Keybind .. bar12Keybind; bars this client lacks and bars
+-- without it are left out): on, off or mixed; a click sets all of them in one undo step.
+local function AllBarsKeys(suffix)
+    local list = {}
+    for index = 1, COUNT do
+        local key = "bar" .. index .. suffix
+        local rule = P.catalog[ID].rules[key]
+        if rule and not rule.hidden and Adapter.Available(index) then list[#list + 1] = key end
+    end
+    return list
+end
+local function EveryButtonChip(name, suffix)
+    return { name = name,
+        get = function()
+            local on, off = false, false
+            for _, key in ipairs(AllBarsKeys(suffix)) do
+                if P.Get(ID, key) then on = true else off = true end
+            end
+            return on and off and "mixed" or on
+        end,
+        set = function(on)
+            local values = {}
+            for _, key in ipairs(AllBarsKeys(suffix)) do values[key] = on == true end
+            P.WithHistory(Tr("All bars, %s: %s"):format(Tr(name), Tr(on and "On" or "Off")), "suite:" .. ID .. ".everyButton",
+                function() return P.SetMany(ID, values) == true end, "provider:MSUF_Suite")
+        end }
+end
+
+local function BarChips()
+    local items = {}
+    for index = 1, COUNT do
+        items[index] = { name = index <= 10 and tostring(index) or P.ActionBarsScopeLabel("bar" .. index),
+            get = function() return not Adapter.BarOff(index) end,
+            set = function(on) Adapter.SetBarOn(index, on == true) end,
+            available = function() return Adapter.Available(index) end }
+    end
+    return items
+end
+
+-- "Stack counts" of the drawing has no setting behind it (a count always shows), so it is left out.
+local function Spec()
+    return { id = ID, page = PAGE, scope = "All bars", title = "Pick a look for all action bars",
+        caption = "Changes border, highlights and text colors. Your spells and keys stay.", columns = 2,
+        looks = CARDS, keys = Keys, values = Values, paint = PaintCard,
+        rows = {
+            { kind = "chips", title = "Bars on my screen", items = BarChips() },
+            { kind = "chips", title = "On every button", items = { EveryButtonChip("Keybinds", "Keybind"),
+                EveryButtonChip("Macro names", "Macro"), { key = "cooldownNumbers", name = "Cooldown numbers" } } },
+        },
+        wide = { title = "For all action bars", caption = "font, cooldowns, range colors, extra action button", click = OpenShared } }
+end
+
+-- Called by the page's build with the shell's ui. A click on the All bars tab shows the looks again, also while
+-- the tab is already selected (the shell skips a scope it already has).
+function Looks.Attach(ctx, ui)
+    ui.actionBarLooks = P.LookPage.AttachShell(ui, Spec())
+    local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
+    if tab then
+        tab:HookScript("OnClick", function()
+            state.view = "looks"
+            Looks.Follow()
+        end)
+    end
+    M.TrackRefresh(ctx, function()
+        if ui.actionBarLooks.active then ui.actionBarLooks:Refresh() end
+        local o = Adapter.preview and Adapter.preview.overview
+        if o then PaintOverview(o) end
+    end)
+    -- Restore shows this copy again after the other one changed the tab: once its preview is the adapter's again
+    -- (the preview host's own OnShow hook, registered first), the looks follow the tab.
+    Adapter.preview.column:HookScript("OnShow", function() Looks.Follow() end)
+    Looks.Follow()
+end

@@ -218,22 +218,22 @@ end
 -- Left to right as on every page: the page's own buttons, the More menu (overflow only), the module switch.
 local function OpenKeybinds() if not P.Combat() and S.OpenQuickKeybind then S.OpenQuickKeybind() end end
 
--- More: what is only overflow (Reload UI while a change needs one, the bar's reset, the bar switches' reset).
--- Both resets change many settings: they ask first and name what goes back (N10; the 4th argument is the
--- accept button's verb).
+-- More: what is only overflow (Reload UI while a change needs one, the account setups, the bar switches' reset).
+-- The resets change many settings: they ask first and name what goes back (N10; the 4th argument is the
+-- accept button's verb). The bar's reset is the "Reset Bar 1" button of a bar tab.
 local function AskReset(key, text, run)
     if P.Combat() then return end
     P.Confirm(key, text, function() if not P.Combat() then run() end end, Tr("Reset"))
 end
+local function ResetShownBar()
+    if Adapter.AllBars() then return end -- All bars has no bar of its own to reset
+    local bar = Adapter.Bar()
+    AskReset("actionbars-reset-bar", Tr("Reset %s?\n\nEvery setting of this bar returns to its default. "
+        .. "Whether the bar is shown stays as it is."):format(BarTitle(bar)), function() Adapter.ResetBar(bar) end)
+end
+function Adapter.PaintReset(button) P.SetButtonText(button, Tr("Reset %s"):format(BarTitle(Adapter.Bar()))) end
 local function MoreMenu(menu)
     if S.states[ID] and S.states[ID].reloadRequired ~= nil then menu:CreateButton(Tr("Reload UI"), function() ReloadUI() end) end
-    if not Adapter.AllBars() then
-        local bar = Adapter.Bar()
-        menu:CreateButton(Tr("Reset %s"):format(BarTitle(bar)), function()
-            AskReset("actionbars-reset-bar", Tr("Reset %s?\n\nEvery setting of this bar returns to its default. "
-                .. "Whether the bar is shown stays as it is."):format(BarTitle(bar)), function() Adapter.ResetBar(bar) end)
-        end)
-    end
     if M.SelectPage then
         menu:CreateButton(Tr("Account setups"), function()
             if not P.Combat() then M.SelectPage("suite_actionbar_setups") end
@@ -257,6 +257,16 @@ local function CopyLabels()
     for index = 1, COUNT do labels[index] = P.ActionBarsScopeLabel("bar" .. index) end
     return labels
 end
+-- The reset button keeps the width of its widest caption ("Reset Stance"), so the tabs' room never changes.
+local function ResetWidest()
+    local widest, most = "", 0
+    for _, label in ipairs(CopyLabels()) do
+        local caption = Tr("Reset %s"):format(label)
+        local width = P.EditorTopBar.TextWidth(caption)
+        if width > most then widest, most = caption, width end
+    end
+    return widest
+end
 
 -- Copy To copies one bar's own settings: a bar tab only (All bars has nothing of its own to copy, so the
 -- button is not there). head and shell are nil while only the row's width is asked (EditorTopBar.Room).
@@ -264,6 +274,10 @@ local function TopSpec(head, shell)
     local section = PAGE .. "_actionBar_shown"
     return { page = PAGE, module = ID, more = MoreMenu,
         buttons = {
+            { id = "reset", label = ResetWidest(), role = "destructive", click = ResetShownBar,
+              shown = function() return not Adapter.AllBars() end,
+              meta = P.Meta(PAGE, ID, "editor.resetBar", "action", "suite_actionbars_editor"),
+              after = function(button) if shell then shell.reset = button end Adapter.PaintReset(button) end },
             { id = "copy", label = P.EditorTopBar.CopyWidest(CopyLabels()), role = "success",
               shown = function() return not Adapter.AllBars() end,
               meta = P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"),
@@ -315,7 +329,7 @@ do
 end
 
 local function Build(ctx)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Action Bars", height = 660, adapter = Adapter,
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Action Bars", height = 660, adapter = Adapter,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(ui, parent) return P.ActionBarsPreviewHost(ctx, ui, parent) end,
         actions = function(head, shell)
@@ -323,6 +337,7 @@ local function Build(ctx)
             shell.copy = shell.topActions.copy
         end })
     P.MergedRows.Watch(ctx, ID)
+    if ui then P.ActionBarsLooks.Attach(ctx, ui) end
 end
 
 P.RegisterPage({ key = PAGE, label = "Action Bars", title = "Action Bars", build = Build, icon = { 2, 2 },

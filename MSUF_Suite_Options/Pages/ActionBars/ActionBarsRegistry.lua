@@ -122,6 +122,7 @@ P.EditorRegistry.Register("actionbars", {
     },
     groupTitles = { "actions", "Actions and clicks", "rules", "Page switching rules", "bar1", "Bar 1 paging", "ranks", "New spell ranks" },
     data = P.ActionBarsRegistryData,
+    homes = function() return P.ActionBarsHomesData end,
     legacy = LegacyTable,
     dropped = DroppedTable,
     hints = HintTable,

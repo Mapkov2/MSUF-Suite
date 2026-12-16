@@ -357,6 +357,14 @@ function S.ActionBarPreviewVirtual(ordinal, tile, config)
     if rec and rec.virtual then return Virtual.Preview(rec.virtualAction, tile, config) end
 end
 
+-- The icon alone and true (nothing: an empty slot), for the menu's small bar pictures.
+function S.ActionBarPreviewVirtualIcon(ordinal)
+    local bar = M.active and AB.bars[BAR]
+    local rec = bar and bar.buttons[ordinal]
+    local action = rec and rec.virtual and rec.virtualAction
+    if action then return (Visuals(action, VisualSpell(action))), true end
+end
+
 
 -- Direct actions receive their own native notifications only while their
 -- type is assigned to an enabled bar. The shared flush coalesces repaints.
