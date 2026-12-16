@@ -13,7 +13,8 @@ InCombatLockdown = function() return combat end
 IsShiftKeyDown, IsControlKeyDown = function() return false end, function() return false end
 local S = { Config = function() return current end, OwnedElementLevel = function() return nil end }
 local Suite = { Suite = S, DB = a, SuiteCatalog = { damageMeter = { rules = rules } }, SuiteOrder = {},
-    HostBridge = { Menu2 = function() return {} end } }
+    -- Snapping has its own contract (suite_preview_snap_contract.lua); its saved switch is off here.
+    HostBridge = { Menu2 = function() return {} end, GetPersistentMenuState = function() return { off = true } end } }
 assert(loadfile(root .. '/MSUF_Suite/Core/Platform.lua'))('MSUF_Suite', Suite)
 Suite.InCombat = function() return combat end
 assert(loadfile(root .. '/MSUF_Suite/Core/PreviewKit.lua'))('MSUF_Suite', Suite)
@@ -31,6 +32,7 @@ P.MeterPreviewProperties = { Build = function() end, Refresh = function() end }
 P.PreviewInteraction = { Outline = function() end, Handles = function(host, opts) return Suite.PreviewKit.Handles(host, opts) end }
 GetCursorPosition = function() return cursorX, cursorY end
 P.DamageMeterWindow = { OwnTab = function() return true end }
+assert(loadfile(root .. '/MSUF_Suite_Options/Menu/PreviewSnap.lua'))('MSUF_Suite_Options', P)
 assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewMeta.lua'))('MSUF_Suite_Options', P)
 assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewEditor.lua'))('MSUF_Suite_Options', P)
 local E = P.MeterPreviewEditor

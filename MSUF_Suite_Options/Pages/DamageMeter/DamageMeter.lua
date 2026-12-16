@@ -44,7 +44,9 @@ local function RemoveWindow(shell)
     P.Confirm("damage-meter-remove-window",
         Tr("Remove Window %d? Its own settings are deleted and the windows after it move up one place."):format(index),
         function()
-            if close() then shell.mod.adapter.SetScope("w" .. (index - 1)) end
+            if P.WithHistory(Tr("Remove window"), "suite:" .. ID .. ".removeWindow", close, "provider:MSUF_Suite") then
+                shell.mod.adapter.SetScope("w" .. (index - 1))
+            end
         end)
 end
 
@@ -58,7 +60,7 @@ P.ChoiceGates[ID] = ANCHOR_GATES
 local function ClearCombatData()
     if not (S.DamageMeterReset and P.Get(ID, "enabled")) then return end
     P.Confirm("damage-meter-clear-data", Tr("Clear all recorded combat data?"), function()
-        if S.DamageMeterReset then S.DamageMeterReset() end
+        if S.DamageMeterReset then S.DamageMeterReset(true) end
     end)
 end
 
@@ -70,8 +72,6 @@ local function PaintTabs(shell)
         Window.indexedCount = nil
         P.InvalidateSearch()
     end
-    local selector = shell.selector
-    for index, choice in ipairs(selector and selector.buttons or {}) do choice:SetShown(index == 1 or index - 1 <= count) end
     local index = WindowTabIndex(shell)
     if index and index > count then shell.mod.adapter.SetScope(Window.ALL) end
 end
@@ -79,10 +79,7 @@ end
 -- The canvas can be wider than the viewport, including after a resize of a retained page.
 local function FitEditor(shell, actions)
     if not shell.body or not shell.body:IsVisible() or P.Combat() then return end
-    local head, builder, section = shell.head, shell.builder, shell.body:GetParent()
-    local visible = M.scrollFrame and M.scrollFrame:GetWidth()
-    local width = builder.width
-    if visible and visible >= 480 then width = math.min(width, visible - 2 * builder.x) end
+    local head, width = shell.head, shell.head:GetWidth()
     -- Work from the visible right edge. The host anchors Layout to the left of Add window.
     local limit, y = width - 12, -28
     for _, button in ipairs(actions) do
@@ -95,8 +92,11 @@ local function FitEditor(shell, actions)
             limit = limit - room - 6
         end
     end
+    -- A host remeasure can show the unused tabs again before the page refreshes.
+    local count = P.Get(ID, "windowCount")
     local x = 16
-    for _, choice in ipairs(shell.selector.buttons) do
+    for index, choice in ipairs(shell.selector.buttons) do
+        choice:SetShown(index <= count + 1)
         if choice:IsShown() then
             if x + choice:GetWidth() > limit then x, y, limit = 16, y - 32, width - 12 end
             choice:ClearAllPoints()
@@ -105,27 +105,46 @@ local function FitEditor(shell, actions)
         end
     end
     local height = 28 - y
+    P.HM.SetFixedPreviewHeight(head, height)
     if head:GetHeight() ~= height then
-        P.HM.SetFixedPreviewHeight(head, height)
         head:SetHeight(height)
         if M.scrollFrame then M.RelayoutPageHeaderHost() end
     end
-    if head:GetWidth() ~= width then head:SetWidth(width) end
-    -- The section insets the body by 12 on each side. Its toolbar and fields need 200 units.
-    shell.stackPreview = P.EditorShell.Columns(width - 24, true, nil, shell.body).preview < 200
-    local noStack = not shell.stackPreview or (shell.lookPage and shell.lookPage.active) == true
-    local changed = shell.noStack ~= noStack
-    shell.noStack = noStack
-    if section:GetWidth() ~= width then section:SetWidth(width) end
-    if changed then shell:Layout() end
 end
 
--- Top bar controls right of the tabs: + Add window, Remove window, optional Copy Window X to…,
--- and Clear combat data, always flush against the right edge with no gap when Copy is hidden.
+local function ResetWindow(shell)
+    local index, current = WindowTabIndex(shell), P.ProfileGuard()
+    if not index or P.Combat() then return end
+    local name = Tr("Window %d"):format(index)
+    P.Confirm("damage-meter-reset-window", Tr("Reset %s to defaults?"):format(name), function()
+        if current() and WindowTabIndex(shell) == index and index <= P.Get(ID, "windowCount") then
+            P.ResetPrefix(ID, "w" .. index)
+        end
+    end, Tr("Reset"))
+end
 local function Actions(ctx, head, shell)
     P.EditorTopBar.Actions(ctx, head, shell, {
         page = PAGE, module = ID,
+        searchMore = true,
+        more = function(menu, action)
+            local count, enabled = P.Get(ID, "windowCount"), P.Get(ID, "enabled")
+            if action == "remove_window" and enabled and count > 1 and not RemovableWindow(shell) then
+                shell.mod.adapter.SetScope("w" .. math.max(2, Window.Selected()))
+            end
+            local function Entry(key, title, available, run)
+                if not available and action ~= key then return end
+                local item = menu:CreateButton(Tr(title), function()
+                    if available and not P.Combat() then run(shell) end
+                end)
+                if not available then item:SetEnabled(false) end
+            end
+            Entry("add_window", "Add window", count < Suite.DamageMeterMaxWindows, AddWindow)
+            Entry("remove_window", "Remove window", RemovableWindow(shell), RemoveWindow)
+            Entry("reset_data", "Clear combat data", S.DamageMeterReset and enabled, ClearCombatData)
+        end,
         buttons = {
+            { id = "resetWindow", label = "Reset Window 1", role = "destructive", click = function() ResetWindow(shell) end,
+                meta = P.Meta(PAGE, ID, "action.reset_window", "action", ACTIONS_SECTION) },
             { id = "clearData", label = "Clear combat data", click = ClearCombatData,
                 enabled = function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat() end,
                 meta = P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION) },
@@ -140,20 +159,33 @@ local function Actions(ctx, head, shell)
     local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, 60, function() AddWindow(shell) end,
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
         P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success", height = 24 })
-    shell.addWindow = add
-    P.PreviewCanvas.FitToolbarButton(remove)
-    P.PreviewCanvas.FitToolbarButton(add)
-    local actions = { clear, copy, remove, add }
+    -- Keep the original action targets for search and saved links.
+    local reset, more = shell.topActions.resetWindow, shell.topActions.more
+    shell.addWindow, shell.topActions.copy = more, copy
+    local actions = { copy, reset, more }
+    for _, action in ipairs({ add, remove, clear }) do
+        action:ClearAllPoints()
+        action:SetPoint("RIGHT", head, "TOPLEFT", 12, -28)
+        action:Hide()
+    end
+    local function UpdateReset()
+        local index = WindowTabIndex(shell)
+        reset:SetShown(index ~= nil)
+        if index then P.SetButtonText(reset, Tr("Reset %s"):format(Tr("Window %d"):format(index))) end
+    end
+    UpdateReset()
     local function LayoutRightActions() FitEditor(shell, actions) end
     copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
-    shell.fitMeter = LayoutRightActions
+    -- The sticky header takes its initial height before the body is available to FitEditor.
+    head:SetHeight(56)
+    shell.fitMeter, shell.fitHeader = LayoutRightActions, LayoutRightActions
     -- The host measures the tabs again on show and zoom, replacing their anchors.
     local selector = shell.selector
     selector:HookScript("OnShow", LayoutRightActions)
     if selector._msuf2TabLayoutRefresh then hooksecurefunc(selector, "_msuf2TabLayoutRefresh", LayoutRightActions) end
-    if M.scrollFrame then ctx:AddResizeCallback(LayoutRightActions) end
     M.TrackRefresh(ctx, function()
         PaintTabs(shell)
+        UpdateReset()
         copy:SetEnabled(Window.OwnTab() and not P.Combat())
         copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
         LayoutRightActions()
@@ -217,13 +249,39 @@ local function Gate(rule, key)
 end
 P.Gates[ID] = Gate
 
+-- The settings headings use the first row's formatted value.
+local function MeterValues(rows)
+    if rows.meterValues then return end
+    rows.meterValues = true
+    local format = rows.Format
+    function rows.Format(key, value)
+        if value == nil then value = P.Get(ID, key) end
+        if key:match("^w%d+RaidRows$") and value == 0 then return Tr("Fit window") end
+        if key == "font" and value == "" then return Tr("Global font") end
+        if key == "barAlpha" or key == "trackAlpha" then return format(key, value) .. "%" end
+        return format(key, value)
+    end
+end
+
 local function Build(ctx)
     -- The adapter again: its preview hooks (DamageMeterPreviewNav.lua) load after the registry.
     P.MergedRows.Watch(ctx, ID)
-    local shell = P.EditorShell.Attach(ctx, { module = ID, title = "Damage Meter", height = 640, adapter = P.DamageMeterAdapter,
+    local shell = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 200, title = "Damage Meter", height = 640, adapter = P.DamageMeterAdapter,
         preview = function(shell, parent) return P.DamageMeterPreviewNav.Build(shell, parent) end,
         actions = function(head, shell) Actions(ctx, head, shell) end })
-    shell.body:HookScript("OnShow", shell.fitMeter)
+    MeterValues(shell.mod.rows)
+    local model = shell.elementPanel.model
+    local label = model.PresenceLabel
+    function model.PresenceLabel(ui, def)
+        local home = def.home and def.home.key
+        if home == "bars" then return "" end
+        if home == "icons" and P.Get(ID, "iconStyle") == Suite.DamageMeterIconStyle.SPEC then return Tr("Spec") end
+        if home == "shown" then
+            local visibility = Suite.DamageMeterWindowVisibility(S.Config(ID), "w" .. Window.Selected() .. "LoadVisibility")
+            return shell.mod.rows.Format("visibility", Window.OwnTab() and visibility or P.Get(ID, "visibility"))
+        end
+        return label(ui, def)
+    end
     -- All windows is the look page (DamageMeterLooks.lua); its "For all windows" holds the shared settings.
     P.DamageMeterLooks.Attach(ctx, shell)
 end

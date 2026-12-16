@@ -14,7 +14,9 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local MAX_SHOWN_TILES = 3
 -- The sample's players: Warrior, Mage, Paladin and Hunter colors, their share of the top bar and the total shown.
 local CLASS = { { 0.78, 0.61, 0.43 }, { 0.25, 0.78, 0.92 }, { 0.96, 0.55, 0.73 }, { 0.67, 0.83, 0.45 } }
-local FILL, AMOUNTS = { 1, 0.92, 0.83, 0.72 }, { "142K", "131K", "118K", "102K" }
+local PLAYERS = { "Mapko", "Jainara", "Sylvia", "Thrynn" }
+local ICONS = { 132355, 135932, 135920, 132164 }
+local FILL, AMOUNTS = { 1, 0.92, 0.83, 0.72 }, { "1.42M", "1.31M", "1.18M", "1.02M" }
 local MINI_W, MINI_H, MINI_HEAD, MINI_ROW = 236, 118, 22, 23
 
 local state = { forAll = false }
@@ -116,7 +118,7 @@ local function BuildMini(frame)
     mini.header:SetHeight(MINI_HEAD)
     mini.title = Text(mini, "LEFT")
     mini.title:SetPoint("LEFT", mini.header, "LEFT", 6, 0)
-    mini.title:SetText(Tr("Damage done"))
+    mini.title:SetText(Tr("Damage Done"))
     mini.clock = Text(mini, "RIGHT")
     mini.clock:SetPoint("RIGHT", mini.header, "RIGHT", -6, 0)
     mini.clock:SetText("2:34")
@@ -129,9 +131,13 @@ local function BuildMini(frame)
         row.track:SetHeight(MINI_ROW - 2)
         row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT")
         row.bar:SetSize((MINI_W - 4) * FILL[index], MINI_ROW - 2)
+        row.icon = mini:CreateTexture(nil, "ARTWORK", nil, 3)
+        row.icon:SetTexture(ICONS[index])
+        row.icon:SetPoint("LEFT", row.track, "LEFT")
+        row.icon:SetSize(MINI_ROW - 2, MINI_ROW - 2)
         row.name = Text(mini, "LEFT")
-        row.name:SetPoint("LEFT", row.track, "LEFT", 4, 0)
-        row.name:SetText(("%d. %s"):format(index, Tr("Player %d"):format(index)))
+        row.name:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+        row.name:SetText(("%d. %s"):format(index, PLAYERS[index]))
         row.value = Text(mini, "RIGHT")
         row.value:SetPoint("RIGHT", row.track, "RIGHT", -4, 0)
         row.value:SetText(AMOUNTS[index])
@@ -144,7 +150,9 @@ end
 -- A small meter window in the look's colors (values) or the saved ones (nil), with the saved texture, font and
 -- class colors, as the runtime draws them (Rows.lua D.RowColors, Styling.lua).
 local function PaintMini(_, frame, values)
+    T.ApplyMenuFont(frame:GetParent().name, nil, "card")
     local mini = frame.mini or BuildMini(frame)
+    mini:SetScale(math.min(1, math.max(1, frame:GetWidth()) / MINI_W))
     Color(mini.bg, Setting(values, "bgColor"), (Setting(values, "bgAlpha") or 100) / 100)
     local border = (Setting(values, "borderSize") or 0) > 0
     for _, edge in ipairs(mini.edges) do
@@ -152,7 +160,7 @@ local function PaintMini(_, frame, values)
         Color(edge, Setting(values, "borderColor"))
     end
     Color(mini.header, Setting(values, "headerColor"), (Setting(values, "headerAlpha") or 100) / 100)
-    local font = Suite.ResolveFont(P.Get(ID, "font"))
+    local font = Suite.ResolveFont(P.Get(ID, "font")) or Suite.GlobalFontPath()
     local texture = Suite.ResolveTexture(P.Get(ID, "barTexture"), WHITE)
     local classColors, barAlpha = P.Get(ID, "classColors"), (P.Get(ID, "barAlpha") or 100) / 100
     local leftClass, rightClass = P.Get(ID, "leftClassColor"), P.Get(ID, "rightClassColor")
@@ -172,8 +180,8 @@ local function PaintMini(_, frame, values)
         if classColors then row.bar:SetVertexColor(class[1], class[2], class[3], barAlpha)
         else row.bar:SetVertexColor(br, bg, bb, barAlpha) end
         if font then
-            row.name:SetFont(font, 10, "OUTLINE")
-            row.value:SetFont(font, 10, "OUTLINE")
+            row.name:SetFont(font, 12, "OUTLINE")
+            row.value:SetFont(font, 12, "OUTLINE")
         end
         -- Names and values take the class color on their own, as the meter's rows do (Rows.lua D.RowColors).
         if leftClass then row.name:SetTextColor(class[1], class[2], class[3]) else row.name:SetTextColor(lr, lg, lb) end
@@ -184,9 +192,18 @@ end
 ------------------------------------------------------------------ how many windows
 -- Small window glyphs side by side (the picture's icons), "4 - 5" for More.
 local function PaintCount(item, frame)
-    if frame.glyphs then return end
+    if frame.glyphs then
+        local tile = frame:GetParent()
+        tile.mark:SetShown(tile.selected)
+        return
+    end
     frame.glyphs = {}
     local accent = T.colors.accent or T.colors.text
+    local tile = frame:GetParent()
+    tile.mark = tile:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tile.mark:SetAllPoints()
+    tile.mark:SetColorTexture(accent[1], accent[2], accent[3], .22)
+    tile.mark:SetShown(tile.selected)
     if item.more then
         local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
         text:SetPoint("CENTER")
@@ -194,14 +211,14 @@ local function PaintCount(item, frame)
         text:SetTextColor(accent[1], accent[2], accent[3], 1)
         return
     end
-    local width, gap = 36, 6
+    local width, gap = math.min(56, (math.max(40, frame:GetWidth()) - 8) / item.count), 4
     local left = -((item.count * width + (item.count - 1) * gap) / 2)
     for index = 1, item.count do
         local glyph = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-        glyph:SetSize(width, 30)
+        glyph:SetSize(width, 38)
         glyph:SetPoint("LEFT", frame, "CENTER", left + (index - 1) * (width + gap), 0)
         T.ApplyBackdrop(glyph, T.colors.panel, accent)
-        for line = 1, 3 do
+        for line = 1, 4 do
             local bar = glyph:CreateTexture(nil, "ARTWORK")
             bar:SetColorTexture(accent[1], accent[2], accent[3], 0.8)
             bar:SetPoint("TOPLEFT", glyph, "TOPLEFT", 4, -4 - (line - 1) * 8)
@@ -223,7 +240,7 @@ end
 
 local function OpenMore()
     if P.Combat() then return end
-    P.ContextMenu(MoreTile(), function(_, menu)
+    P.AnchoredContextMenu(MoreTile(), function(_, menu)
         for count = MAX_SHOWN_TILES + 1, Suite.DamageMeterMaxWindows do
             menu:CreateButton(Tr("%d windows"):format(count), function() P.Set(ID, "windowCount", count) end)
         end
@@ -268,7 +285,8 @@ local function Slot(board, index)
     P.HM.SkipHistoryCheckpoint(slot.hit)
     slot.label = T.Panel(slot, nil, T.colors.panel2, T.colors.borderSoft)
     slot.label:SetPoint("BOTTOMLEFT", slot, "TOPLEFT", 0, 6)
-    slot.label.text = T.Font(slot.label, "GameFontHighlightSmall", Tr("Window %d"):format(index), T.colors.text)
+    slot.label.text = T.Font(slot.label, "GameFontHighlightSmall", "", T.colors.text)
+    P.SetTranslatedText(slot.label.text, Tr("Window %d"):format(index))
     slot.label.text:SetPoint("CENTER")
     slot.label:SetSize(slot.label.text:GetStringWidth() + 16, 20)
     slot.stage = CreateFrame("Frame", nil, slot)
@@ -283,13 +301,23 @@ local function PlaceBoard(board, shell)
     board:ClearAllPoints()
     board:SetPoint("TOPLEFT", column, "TOPLEFT", 0, offset)
     board:SetPoint("TOPRIGHT", column, "TOPRIGHT", 0, offset)
-    board:SetHeight(math.max(1, board.contentHeight or column:GetHeight() or 1))
+    board:SetHeight(math.max(1, board.contentHeight or 0, column:GetHeight() or 0))
 end
 
 -- The size a drawn window takes with its outside header and floating clock (the runtime sets previewWidth/Height
 -- and places the window inside them, Preview.lua and TimerStyle.lua).
 local function Bounds(win)
     return win.previewWidth or win.frame:GetWidth(), win.previewHeight or win.frame:GetHeight()
+end
+
+local function SampleHeader(win)
+    for _, button in pairs(win.buttons) do button:Hide() end
+    win.title:ClearAllPoints()
+    win.title:SetPoint("LEFT", win.header, "LEFT", 6, 0)
+    win.timer:ClearAllPoints()
+    win.timer:SetPoint("RIGHT", win.header, "RIGHT", -6, 0)
+    win.timer:SetText("2:34")
+    win.timer:Show()
 end
 
 -- Keep a single row while the unscaled labels fit. Otherwise use the column's vertical scroll.
@@ -306,43 +334,116 @@ local function PaintBoard(board, shell)
     end
     board.paintedRevision, board.paintedWidth, board.paintedScale = P.dataRevision, width, scale
     local count = P.Get(ID, "windowCount")
-    local wins, total, widestLabel = {}, 0, 0
+    local wins, total, widestLabel, labelScale = {}, 0, 0, 0
     for index = 1, count do
         local slot = Slot(board, index)
         slot:Show()
-        local win = P.S.DamageMeterDrawMenuPreview(slot.stage, index, false, nil)
+        local win = P.S.DamageMeterDrawMenuPreview(slot.stage, index, false, "looks")
+        SampleHeader(win)
         local zoom, w, h = win.previewZoom or 1, Bounds(win)
         wins[index] = { slot = slot, win = win, w = w * zoom, h = h * zoom }
         total, widestLabel = total + wins[index].w, math.max(widestLabel, slot.label:GetWidth())
+        labelScale = math.max(labelScale, slot.label:GetWidth() / wins[index].w)
         slot.hit:SetFrameLevel(TopLevel(slot.stage, 0) + 1)
     end
     for index = count + 1, #board.slots do board.slots[index]:Hide() end
     local hint = board.hint
-    hint:SetWidth(math.min(width, hint.fullWidth))
+    local stackedTools = width < hint.fullWidth + 158
+    hint:ClearAllPoints()
+    hint:SetPoint("TOPLEFT", board, "TOPLEFT", 10, stackedTools and -44 or -10)
+    hint:SetWidth(math.min(math.max(1, width - 20), hint.fullWidth))
     hint.text:SetWidth(math.max(1, hint:GetWidth() - 24))
     hint:SetHeight(math.max(30, hint.text:GetStringHeight() + 12))
     local gap = math.max(0, math.min(16, (width - widestLabel) / 2))
     local native = UIParent:GetEffectiveScale() / scale
-    local fit = math.min(1, (width - gap * (count + 1)) / math.max(1, total * native))
-    local stacked = false
-    for _, entry in ipairs(wins) do
-        if entry.w * native * fit < entry.slot.label:GetWidth() then stacked = true break end
+    local rowFit = math.min(native, (width - gap * (count + 1)) / math.max(1, total))
+    -- Forever stacks shrunken rows so each window keeps readable text.
+    local stackFit = rowFit < labelScale or P.Suite.Client.isForever and rowFit < native
+    -- Keep zoom relative to Fit even when a step moves a row into a stack.
+    local zoom = board.zoom:Scale(1)
+    local factor = rowFit * zoom
+    local stacked = stackFit or factor < labelScale or total * factor + gap * (count + 1) > width + .01
+    local top = hint:GetHeight() + (stackedTools and 86 or 52)
+    local x, y, bottom = (width - total * factor - gap * (count - 1)) / 2, -top, 0
+    if not stacked then
+        local tallest = 0
+        for _, entry in ipairs(wins) do tallest = math.max(tallest, entry.h * factor) end
+        y = math.min(y, -((shell.previewColumn:GetHeight() or 0) - tallest) / 2)
     end
-    local x, y, bottom = gap, -(hint:GetHeight() + 56), 0
+    local applied = 0
     for _, entry in ipairs(wins) do
-        if stacked then fit = math.min(1, (width - 2 * gap) / (entry.w * native)) end
-        entry.slot.stage:SetScale(native * fit * (entry.win.previewZoom or 1))
+        if stacked then
+            local fitted = stackFit and math.min(native, (width - 2 * gap) / entry.w) or rowFit
+            factor = math.min(fitted * zoom, width / entry.w)
+            applied = math.max(applied, factor / fitted)
+            x = (width - entry.w * factor) / 2
+        end
+        entry.slot.stage:SetScale(factor * (entry.win.previewZoom or 1))
         entry.slot.stage:SetSize(Bounds(entry.win))
         entry.slot:ClearAllPoints()
         entry.slot:SetPoint("TOPLEFT", board, "TOPLEFT", x, y)
-        entry.slot:SetSize(entry.w * native * fit, entry.h * native * fit)
-        bottom = math.max(bottom, -y + entry.h * native * fit)
-        if stacked then y = -(bottom + 42) else x = x + entry.w * native * fit + gap end
+        entry.slot:SetSize(entry.w * factor, entry.h * factor)
+        bottom = math.max(bottom, -y + entry.h * factor)
+        if stacked then y = -(bottom + 42) else x = x + entry.w * factor + gap end
     end
+    -- Once every window is capped, step back from the largest zoom actually shown.
+    if stacked then board.zoom.current = applied end
     -- A board taller than the column scrolls like the preview it stands in for.
-    board.contentHeight = math.ceil(bottom + gap)
+    board.contentHeight = math.ceil(bottom + 52)
     P.EditorShell.PreviewHeight(shell, board.contentHeight)
     PlaceBoard(board, shell)
+end
+
+local function Tools(board, shell)
+    local function Button(key, label, width, run)
+        local button = T.Button(board, label, width, 24)
+        T.CenterButtonLabel(button)
+        P.HM.SkipHistoryCheckpoint(button)
+        button:SetScript("OnClick", function()
+            if board:IsVisible() and not P.Combat() then run(button) end
+        end)
+        board[key] = button
+        return button
+    end
+    board.zoom = P.PreviewToolbar.NewZoom(function()
+        board.paintedWidth = nil
+        PaintBoard(board, shell)
+    end)
+    local help = Button("help", "?", 26, function(button)
+        P.ContextMenu(button, function(_, menu) menu:CreateTitle(Tr("Click a window to change only that one")) end)
+    end)
+    help:SetPoint("TOPRIGHT", board, "TOPRIGHT", -10, -10)
+    local previous = help
+    for _, index in ipairs({ 1, 4, 2 }) do
+        local action = board.zoom.actions[index]
+        local button = Button(index == 1 and "fit" or action.id, action.label, index == 1 and 38 or 26, action.run)
+        button:SetPoint("RIGHT", previous, "LEFT", -5, 0)
+        previous = button
+    end
+    local snap = Button("snap", "Snap on", 84, function(button)
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        P.SetButtonText(button, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
+    end)
+    snap:SetPoint("BOTTOMRIGHT", board, "BOTTOMRIGHT", -10, 10)
+    snap:SetScript("OnShow", function() P.SetButtonText(snap, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off")) end)
+    local elapsed = 0
+    board.motion = P.PreviewMotion.New(board, { fps = 10, paused = function() return not board.playing end })
+    board.motion:Track("windows", function(dt)
+        elapsed = (elapsed + dt) % 3505
+        local _, due
+        for _, slot in ipairs(board.slots) do
+            if slot:IsShown() then
+                _, due = P.S.DamageMeterTickMenuPreview(slot.stage.damageMeterMenuPreview, 95 + elapsed, elapsed, due)
+            end
+        end
+        return true
+    end)
+    local animate = Button("animate", "Animate", 74, function(button)
+        board.playing = not board.playing
+        button:SetActive(board.playing)
+        board.motion:Refresh()
+    end)
+    animate:SetPoint("RIGHT", snap, "LEFT", -6, 0)
 end
 
 local function Board(shell)
@@ -352,9 +453,11 @@ local function Board(shell)
     -- The column's wheel moves the shell's offset (EditorShell ScrollPreview); the board follows it.
     shell.previewColumn:HookScript("OnMouseWheel", function() if board:IsShown() then PlaceBoard(board, shell) end end)
     board.slots = {}
+    P.LookPage.Stone(board)
+    Tools(board, shell)
     board.hint = T.Panel(board, nil, T.colors.panel2, T.colors.borderSoft)
     board.hint:SetPoint("TOPLEFT", board, "TOPLEFT", 0, 0)
-    board.hint.text = T.Font(board.hint, "GameFontNormal", Tr("Click a window to change only that one"), T.colors.text)
+    board.hint.text = T.Font(board.hint, "GameFontNormal", "Click a window to change only that one", T.colors.text, T.EditorRole("editorLabel"))
     board.hint.text:SetPoint("LEFT", board.hint, "LEFT", 12, 0)
     board.hint.text:SetWordWrap(true)
     board.hint.fullWidth = board.hint.text:GetStringWidth() + 24
@@ -371,7 +474,6 @@ local function Show(active, paintFollows)
     local page, shell = state.page, state.shell
     if not page then return end
     active = active == true and P.EditorRegistry.Scope(Module()) == P.DamageMeterWindow.ALL
-    shell.noStack = active or not shell.stackPreview
     page:SetActive(active, paintFollows)
     state.board:SetShown(active and shell.previewColumn ~= nil)
     if shell.preview and shell.preview.frame then shell.preview.frame:SetShown(not active) end
@@ -402,7 +504,7 @@ local function ForAllWindows()
 end
 
 local function Spec()
-    return { id = ID, page = "suite_damageMeter", scope = "All windows", columns = 2,
+    return { id = ID, page = "suite_damageMeter", scope = "All windows", columns = 2, stone = true, primaryCards = 6,
         title = "Pick a look for the damage meter", caption = "Colors of window and title. The bars keep the class colors.",
         looks = CARDS, keys = Keys, values = Values, paint = PaintMini,
         rows = { { kind = "tiles", title = "How many windows", caption = "damage and healing next to each other, for example",
@@ -418,6 +520,11 @@ local function Refresh()
         end
     end
     page:Refresh()
+    if page.active and page.built then
+        for _, tile in ipairs(page.rows[1].items) do
+            if tile.mark then tile.mark:SetShown(tile.selected) end
+        end
+    end
     if state.board:IsVisible() and state.revision ~= P.dataRevision then
         state.revision = P.dataRevision
         PaintBoard(state.board, state.shell)

@@ -6,6 +6,7 @@ local _, P = ...
 -- behind its look page) shows the shared ones and the meter-wide ones (look, windows and updates, resets, chat reports).
 -- Data only: read on the first open of a home.
 local RETAIL = not P.Suite.Client.isForever
+local SHARED = "Applies to all windows"
 -- WoW Forever has no Mythic+ keystones: those settings are dropped there (DamageMeterRegistry.lua D1).
 local MYTHIC = RETAIL and " *MythicSwap *MythicType" or ""
 
@@ -16,29 +17,31 @@ P.DamageMeterHomesData = {
                 -- On a window tab Font is the meter's one font: it changes every window.
                 "~Same for all windows", "Font",
                 "Look and menus", "Windows and updates", "Resets", "Chat reports" } },
-        { key = "shown", label = "When shown", sub = "Combat, group, animation", parts = { "windowShown" },
+        { key = "shown", label = "When shown", sub = "Combat, group, animation", value = "*LoadVisibility", parts = { "windowShown" },
             sections = { "+When it shows", "Hide in", "Animation" } },
-        { key = "titleBar", label = "Title bar", sub = "Title, buttons, combat time", switch = "header",
+        { key = "titleBar", label = "Title bar", sub = SHARED, switch = "header",
             parts = { "header", "title", "buttons", "headerTimer" },
             sections = { "+Color", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
         { key = "bars", label = "Bars", sub = "Color, texture, height, border", parts = { "bars", "rowBorder", "separators" },
-            sections = { "+Color", "+Texture", "+In the list", "~How they look", "Border around each bar", "Lines",
+            sections = { "+Color", "+Texture", "~In the list", "Always show me", "Rank numbers", "Lines between bars",
+                "~How they look", "Border around each bar",
                 "Gradient and gloss", "Empty part of the bar", "Opacity", "Moves smoothly", "Space between bars" },
-            switches = { ["Moves smoothly"] = "smoothFill" },
+            switches = { ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank",
+                ["Lines between bars"] = "rowSeparators", ["Moves smoothly"] = "smoothFill" },
             styles = { ["Color"] = "tiles" } },
-        { key = "icons", label = "Icons", sub = "Size, border", switch = "icon", parts = { "icon", "iconBorder" },
+        { key = "icons", label = "Icons", sub = "Size, border", value = "iconStyle", parts = { "icon", "iconBorder" },
             sections = { "+Icon", "Border" }, switches = { ["Border"] = "iconBorder" } },
-        { key = "name", label = "Name", sub = "Class color, server, length", switch = "name", parts = { "name" },
+        { key = "name", label = "Name", sub = SHARED, switch = "name", parts = { "name" },
             sections = { "+Color", "+Length and server", "Font" } },
-        { key = "values", label = "Values", sub = "Total, per second, percent", switch = "value", parts = { "value" },
+        { key = "values", label = "Values", sub = SHARED, switch = "value", parts = { "value" },
             sections = { "+What it shows", "+Color", "Number format", "Font" } },
-        { key = "background", label = "Background", sub = "Color, texture, border", parts = { "windowBg", "windowBorder" },
+        { key = "background", label = "Background", sub = SHARED, switch = "windowBg", parts = { "windowBg", "windowBorder" },
             sections = { "+Color", "+Texture", "Border" } },
         { key = "detailsClick", label = "Details on click", sub = "Spells, deaths", parts = { "details" },
             sections = { "+What it shows", "Texture", "Font" } },
-        { key = "detailsHover", label = "Details on mouseover", sub = "Rows, targets", switch = "tooltip",
+        { key = "detailsHover", label = "Details on mouseover", sub = SHARED, switch = "tooltip",
             parts = { "tooltip" }, sections = { "+Tooltip" } },
-        { key = "clock", label = "Combat clock", sub = "Its own timer on screen", switch = "floatingTimer",
+        { key = "clock", label = "Combat clock", sub = SHARED, switch = "floatingTimer",
             parts = { "floatingTimer" }, sections = { "+Clock", "Place", "Color", "Font" } },
     },
     rules = {
@@ -80,7 +83,7 @@ P.DamageMeterHomesData = {
         bars = {
             ["Color"] = "classColors barColor",
             ["Texture"] = "barTexture",
-            ["In the list"] = "showPlayer rank",
+            ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank",
             ["Gradient and gloss"] = "glossEnabled glossStrength gradientEnabled gradientStrength gradientColor"
                 .. " gradientDirLeft gradientDirRight gradientDirUp gradientDirDown",
             ["Empty part of the bar"] = "trackColor trackAlpha",
@@ -93,8 +96,7 @@ P.DamageMeterHomesData = {
                 .. " rowBorderIcon rowBorderGap rowBorderTop rowBorderBottom rowBorderLeft rowBorderRight",
         },
         separators = {
-            ["In the list"] = "rowSeparators",
-            ["Lines"] = "iconSeparator headerSeparator separatorColor separatorAlpha separatorSize separatorInset",
+            ["Lines between bars"] = "rowSeparators iconSeparator headerSeparator separatorColor separatorAlpha separatorSize separatorInset",
         },
         icon = {
             ["Icon"] = "iconStyle iconZoom iconSkin inspectRemoteSpecs",

@@ -57,7 +57,7 @@ cases = [
     # The runtime sample (MSUF_Suite_DamageMeter/Preview.lua, Window.lua, Rows.lua).
     (RUNTIME + "Preview.lua", 'if not last or elapsed < last or elapsed - last >= (M.config.refreshRate or 1) then',
      'if true then', MENU, "the rows repainted faster than the Update interval"),
-    (RUNTIME + "Preview.lua", 'win.sampleCount = win.previewRaid and min(40, win.capacity) or #CLASS',
+    (RUNTIME + "Preview.lua", 'win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS',
      'win.sampleCount = #CLASS', MENU, "In a raid did not draw the raid rows"),
     (RUNTIME + "Window.lua", 'local rows = (M.inRaid or win.previewRaid) and', 'local rows = M.inRaid and',
      MENU, "In a raid did not draw the raid rows"),

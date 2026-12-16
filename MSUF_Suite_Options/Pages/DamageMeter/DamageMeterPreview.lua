@@ -271,12 +271,11 @@ local function Paint(preview)
     preview.stage:SetShown(not screenMode)
     preview.screen:SetShown(screenMode)
     local height = screenMode and PaintScreen(preview, win) or preview.height
-    if preview.viewport:GetHeight() ~= height then preview.viewport:SetHeight(height) end
     E.Refresh(preview)
     ClearFooter(preview)
     Stack(preview)
     preview.painting = preview.painting - 1
-    if preview.afterPaint then preview.afterPaint(preview) end
+    if preview.afterPaint then preview.afterPaint(preview, height) end
 end
 
 -- The meter sample in `holder` (the editor's preview column). pui: { ctx, header = holder,
@@ -291,7 +290,7 @@ function P.BuildMeterMenuPreview(pui, selected)
     viewport:SetSize(width, 250)
     local stage = CreateFrame("Frame", nil, viewport)
     stage:SetClipsChildren(true)
-    stage:SetPoint("TOPLEFT", 0, 0)
+    stage:SetPoint("CENTER", viewport, "CENTER")
     stage:SetSize(width, 100)
     local footer = K.Text(pui.header, "", 0, -290, width)
     local preview = { stage = stage, viewport = viewport, footer = footer, center = center,

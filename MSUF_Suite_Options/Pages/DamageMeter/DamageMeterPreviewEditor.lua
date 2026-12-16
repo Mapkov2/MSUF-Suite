@@ -152,6 +152,8 @@ local function Dragged(preview, handle, phase, moved, pending)
         if not pending then E.Select(preview, handle) end
         return
     end
+    if phase == "start" then preview.snapper:Begin(handle) end
+    if phase == "done" or phase == "cancel" then preview.snapper:End() end
     if phase == "done" and moved and pending then E.Select(preview, handle) end
     if phase == "done" or phase == "cancel" then handle.dragToken = nil end
     if phase == "stop" or phase == "cancel" then Anchor(handle, true) end
@@ -245,7 +247,10 @@ function E.Build(preview)
     preview.host = P.Suite.PreviewKit.NewHost(nil, { frame = owner })
     preview.arrowBindings = { ownerName = "MSUF_SuiteMeterPreview_NudgeOwner", activeName = "MSUF_SuiteMeterPreview_ActiveNudgeBox",
         buttonPrefix = "MSUF_SuiteMeterPreview_Nudge", onClick = function(_, dx, dy) return preview.kit:Arrow(dx, dy) end }
+    preview.snapper = P.PreviewSnap.New({ layer = owner,
+        targets = function(handle) return P.PreviewSnap.Targets(handle, preview.handles, owner) end })
     preview.kit = P.PreviewInteraction.Handles(preview.host, {
+        snap = function(_, dx, dy, scale) return preview.snapper:Apply(dx, dy, scale) end,
         owner = owner, threshold = DRAG_THRESHOLD, pixels = true, rekey = true, bindings = preview.arrowBindings,
         combat = function() return preview.inCombat or P.Combat() end,
         overlap = {

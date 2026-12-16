@@ -310,7 +310,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
         win.previewZoom = c[keys.Scale] / 100
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
-        win.sampleCount = win.previewRaid and min(40, win.capacity) or #CLASS
+        win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS
         EnsureRows(win, win.sampleCount)
         D.LayoutMenuTimer(win, parent)
         PreviewFight(win)
@@ -395,13 +395,15 @@ end
 -- D.SetTimerText and D.UpdateTimer draw them; `elapsed` seconds into the fight the rows repaint
 -- through D.PaintSource once per Update interval. The menu sample always, and while
 -- S.DamageMeterPreview is on the windows on the screen too, on the same clock. Returns whether
--- the menu sample's rows repainted.
-function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
+-- the menu sample's rows repainted. Pass the second result to the remaining windows of this tick.
+function S.DamageMeterTickMenuPreview(win, seconds, elapsed, due)
     if not (win and win.menuPreview and seconds) then return end
-    screen.durationSeconds = seconds
-    local due = elapsed ~= nil and Due(elapsed)
-    if M.preview then
-        if due then PaintScreen() else D.UpdateTimers() end
+    if due == nil then
+        screen.durationSeconds = seconds
+        due = elapsed ~= nil and Due(elapsed)
+        if M.preview then
+            if due then PaintScreen() else D.UpdateTimers() end
+        end
     end
     local painted = due and not win.detailsSample
     if painted then PaintRows(win, elapsed) end
@@ -411,5 +413,5 @@ function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
         local tenths = c.timerDecimals and math.floor((seconds % 1) * 10) or nil
         frame.text:SetText(D.CombatClock(seconds, c.timerFormat, tenths))
     end
-    return painted
+    return painted, due
 end

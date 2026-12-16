@@ -146,6 +146,13 @@ local function Check(flavor, mutate)
             end
         end
     end
+    if homes.background.switch ~= "windowBg" or parts.windowBg.row.presence ~= "bgAlpha" then Fail("background has no opacity switch") end
+    if homes.icons.value ~= "iconStyle" or homes.icons.switch then Fail("icon style missing") end
+    if homes.shown.value ~= "*LoadVisibility" then Fail("window visibility missing") end
+    for label, key in pairs({ ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank", ["Lines between bars"] = "rowSeparators" }) do
+        if homes.bars.switches[label] ~= key or placed[key].section ~= label then Fail("missing switch: " .. label) end
+    end
+    if placed.separatorAlpha.section ~= "Lines between bars" then Fail("line options outside their fold") end
     -- Tiles: in a tiles section of their home, writing settings of that section.
     for id, list in pairs(data.tiles or {}) do
         local homeKey, section = id:match("^([^/]+)/(.+)$")

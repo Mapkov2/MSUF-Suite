@@ -266,14 +266,22 @@ end
 local function ShowMe(preview, holder)
     local row = CreateFrame("Frame", nil, holder)
     row:SetHeight(SHOW_ME_H)
-    local label = P.T.Font(row, "GameFontHighlightSmall", P.Tr("Show me"), P.T.colors.muted)
+    local label = P.T.Font(row, "GameFontHighlightSmall", "Show me", P.T.colors.muted)
     label:SetPoint("LEFT", row, "TOPLEFT", 0, -SHOW_ME_H / 2)
+    row.snap = P.T.Button(row, "Snap on", 84, SHOW_ME_H)
+    P.HM.SkipHistoryCheckpoint(row.snap)
+    local function Caption() P.SetButtonText(row.snap, P.Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off")) end
+    row.snap:SetScript("OnClick", function()
+        if P.Combat() then return end
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        Caption()
+    end)
     local chips = {}
     row.indent = math.ceil(label:GetStringWidth() or 50) + 10
     local items = { { label = "Normal" } }
     for _, sample in ipairs(P.DamageMeterPreviewMeta.SAMPLES) do items[#items + 1] = sample end
     for index, item in ipairs(items) do
-        local chip = P.T.Button(row, P.Tr(item.label), 60, SHOW_ME_H)
+        local chip = P.T.Button(row, item.label, 60, SHOW_ME_H)
         P.HM.SkipHistoryCheckpoint(chip)
         P.HM.MarkSegmentChoice(chip)
         P.PreviewCanvas.FitToolbarButton(chip)
@@ -286,6 +294,7 @@ local function ShowMe(preview, holder)
         chips[index] = chip
     end
     function row.Paint()
+        Caption()
         for _, chip in ipairs(chips) do chip:SetActive(chip.sample == preview.sample) end
     end
     row.chips, preview.showMe, preview.showMeChips = chips, row, chips
@@ -294,11 +303,16 @@ end
 
 -- The sample's height as laid out: the toolbar, the window (or the Screen map), the selection bar, the
 -- exact fields of the selection, the footer line and Show me. The column scrolls what it cannot show.
-local function ContentHeight(preview)
+local function ContentHeight(preview, height)
     local footer = preview.footerText ~= "" and preview.footer:GetStringHeight() or 0
     local showMe = preview.showMe:IsShown() and preview.showMe:GetHeight() + FOOTER_GAP or 0
-    return math.ceil((preview.toolbarTop or 0) + preview.viewport:GetHeight() + FOOTER_GAP + (preview.selectionHeight or 0)
+    local controls = math.ceil((preview.toolbarTop or 0) + FOOTER_GAP + (preview.selectionHeight or 0)
         + (preview.propertiesHeight or 0) + footer + FOOTER_GAP + showMe)
+    -- Report only the minimum to the shell so the frame can shrink with the column.
+    local columns = preview.shell.columns
+    local board = not preview.screenMode and columns and math.max(height, (columns.visible or 0) - controls) or height
+    if preview.viewport:GetHeight() ~= board then preview.viewport:SetHeight(board) end
+    return controls + math.ceil(height)
 end
 
 -- The chips after the label, on as many lines as the column's width needs (the next lines under the first chip).
@@ -311,6 +325,9 @@ local function FlowShowMe(row, width)
         chip:SetPoint("TOPLEFT", row, "TOPLEFT", x, -y)
         x = x + w + 4
     end
+    if x + row.snap:GetWidth() > width then y = y + SHOW_ME_H + 4 end
+    row.snap:ClearAllPoints()
+    row.snap:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -y)
     row:SetSize(width, y + SHOW_ME_H)
 end
 
@@ -350,11 +367,12 @@ function Nav.Build(shell, parent)
         bar:Refresh()
         if not shell.building and shell.elementPanel then shell:Paint() end
     end
-    preview.afterPaint = function()
-        P.DamageMeterPreviewGeometry.AfterPaint(preview)
+    P.LookPage.Stone(preview.viewport)
+    preview.afterPaint = function(_, height)
         bar:Refresh()
         PlaceShowMe(preview)
-        P.EditorShell.PreviewHeight(shell, ContentHeight(preview))
+        P.EditorShell.PreviewHeight(shell, ContentHeight(preview, height))
+        P.DamageMeterPreviewGeometry.AfterPaint(preview)
     end
     P.DamageMeterPreviewGeometry.Attach(preview)
     local function Wake()

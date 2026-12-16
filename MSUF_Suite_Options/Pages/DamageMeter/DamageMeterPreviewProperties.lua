@@ -45,6 +45,7 @@ function R.Fields(preview, handle)
             if field == "height" and handle.metaId == "body" and geometry.RaidHeight(preview) then key = nil end
             if key then list[#list + 1] = { field = field, key = key, inherit = resize.inherit, cap = resize.cap } end
         end
+        if handle.metaId == "barHit" then list[#list + 1] = { field = "space", key = "barSpacing", label = "Space" } end
         if columns then list[#list + 1] = { field = "width", key = columns } end
         if meta.part == "value" then
             for _, entry in ipairs(list) do
@@ -96,7 +97,26 @@ function R.Refresh(preview)
     local list = handle and handle:IsVisible() and R.Fields(preview, handle) or {}
     local ids = {}
     for index, entry in ipairs(list) do ids[index] = Field(preview, entry).id end
-    local height = bar:ShowFields(ids, math.max(200, preview.availableWidth or 200))
+    local width = math.max(200, preview.availableWidth or 200)
+    local bars = list[2] and list[2].key == "barSpacing"
+    if bars and not bar.resetSize then
+        local reset = P.T.Button(bar, "Reset size", 100, 24)
+        reset:SetScript("OnClick", function()
+            if Writable(preview) and preview.viewport._selectedHandle.metaId == "barHit" then
+                local rules = P.catalog[ID].rules
+                P.ResetRules(ID, { rules.barHeight, rules.barSpacing })
+            end
+        end)
+        bar.resetSize = reset
+    end
+    local inline = bars and width >= 510
+    local height = bar:ShowFields(ids, inline and width - 110 or width)
+    if bar.resetSize then bar.resetSize:SetShown(bars == true) end
+    if bars then
+        bar.resetSize:ClearAllPoints()
+        bar.resetSize:SetPoint("TOPRIGHT", bar, "TOPRIGHT", inline and 110 or 0, inline and 0 or -height)
+        if not inline then height = height + 28 end
+    end
     preview.propertiesHeight = height > 0 and height + 8 or 0
 end
 

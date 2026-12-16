@@ -142,6 +142,12 @@ local function Resize(width)
 end
 Resize(670)
 Resize(800)
+-- A host tab layout can expose every configured button before the next page refresh.
+for _, button in ipairs(ui.selector.buttons) do button:Show() end
+ui.fitMeter()
+Check(not ui.selector.buttons[4]:IsShown() and ui.head:GetHeight() == 56,
+    "unused windows reserve an empty second tab row")
+Resize(800)
 ui.body:SetSize(1500, 700)
 ui:Layout()
 mw:RunTimers(200)
@@ -181,6 +187,10 @@ local function CheckBoard(width, count)
         Check(right <= width + 0.01 and -y + slot:GetHeight() <= board.contentHeight, "window " .. i .. " is clipped")
     end
 end
+if flavor == "Forever" then
+    CheckBoard(450, 2)
+    Check(board.slots[1].stage:GetScale() >= .8, "F-3 overview shrinks row text too far")
+end
 CheckBoard(150, 2)
 CheckBoard(ui.previewColumn:GetWidth(), 2)
 
@@ -196,6 +206,38 @@ local function Same(a, b)
     return true
 end
 -- Current look is what the look keys held when the look page first showed (LookPage Snapshot): that is the start.
+local caption = assert(page.rows[1].head.caption)
+Check(caption._msuf2FontRole == "caption" and caption.textColor[1] == P.T.colors.muted[1],
+    "How many windows caption is not muted Regular")
+Check(page.cards[1].note._msuf2FontRole == "caption", "a look caption has card weight")
+do
+    local mini = page.cards[1].picture.mini
+    Check(mini.rows[1].icon and mini.rows[1].icon.texture, "missing class icon")
+    Check(mini.rows[1].name:GetText() == "1. Mapko", "missing sample name")
+    Check((select(2, mini.rows[1].name:GetFont()) or 0) >= 12, "tiny card player text")
+    Check(page.cards[1].name._msuf2FontRole == "card", "regular meter caption")
+    Check(board.zoomIn and board.zoomOut and board.fit and board.help, "missing overview tools")
+    Check(board.animate and board.snap, "missing motion or snapping")
+    if board.zoomIn then
+        local before = board.slots[1]:GetWidth()
+        Click(board.zoomOut)
+        Check(board.slots[1]:GetWidth() < before, "zoom out had no effect")
+        Click(board.fit)
+        Check(board.slots[1]:GetWidth() == before, "fit did not restore scale")
+        Click(board.animate)
+        Check(board.motion.armed, "motion did not start")
+        local first = board.slots[1].stage.damageMeterMenuPreview.sampleFight
+        local second = board.slots[2].stage.damageMeterMenuPreview.sampleFight
+        local a, b = first.totalAmount, second.totalAmount
+        board.motion.movers.windows(10)
+        Check(first.totalAmount > a and second.totalAmount > b, "Animate left a window's rows frozen")
+        a, b = first.totalAmount, second.totalAmount
+        board.motion.movers.windows(.001)
+        Check(first.totalAmount == a and second.totalAmount == b, "Animate bypassed the refresh interval")
+        Click(board.animate)
+        Check(not board.motion.armed, "motion did not stop")
+    end
+end
 local start = Snapshot()
 -- A color of its own first: no card holds the saved values, so every pick writes.
 assert(P.SetMany(ID, { bgColor = "123456" }))
@@ -267,6 +309,9 @@ assert(P.SetMany(ID, { leftClassColor = false, rightClassColor = false }))
 
 -- 3. How many windows: one step each, the hidden window keeps its settings; More offers 4 and 5.
 local tiles = page.rows[1].items
+for _, tile in ipairs(tiles) do page.rows[1].row.paint(tile.item, tile.picture) end
+Check(tiles[2].selected and tiles[2].mark and tiles[2].mark:IsShown() and not tiles[1].mark:IsShown(), "window count lacks a visible mark")
+Check(tiles[1].picture.glyphs[1]:GetHeight() >= 36, "window glyph too small")
 assert(P.SetMany(ID, { w2Type = 3, w2Width = 333 }))
 Click(tiles[1])
 Check(P.Get(ID, "windowCount") == 1 and P.Get(ID, "w2Type") == 3 and P.Get(ID, "w2Width") == 333,
@@ -274,6 +319,7 @@ Check(P.Get(ID, "windowCount") == 1 and P.Get(ID, "w2Type") == 3 and P.Get(ID, "
 local step = M.historyUndo[#M.historyUndo]
 Check(step and step.label == P.Tr("%s: %s"):format(P.Tr("How many windows"), P.Tr("1 window")), "the count tile's undo label")
 M.Refresh(ui.ctx)
+Check(tiles[1].mark and tiles[2].mark and tiles[1].mark:IsShown() and not tiles[2].mark:IsShown(), "selection mark stayed on two windows")
 Check(not board.slots[2]:IsShown(), "one window left the second sample visible")
 assert(M.Undo())
 M.Refresh(ui.ctx)
@@ -284,13 +330,19 @@ Check(not board.slots[2]:IsShown() and not ui.selector.buttons[3]:IsShown(), "Re
 world.widgets:ClearTimers()
 Click(tiles[3])
 Check(P.Get(ID, "windowCount") == 3, "3 windows did not write")
-local menu
+local menu, anchored, previousMenu = nil, false, P.AnchoredContextMenu
+P.AnchoredContextMenu = function(owner, generator)
+    anchored = owner == tiles[4]
+    P.ContextMenu(owner, generator)
+end
 P.ContextMenu = function(_, generator)
     menu = { buttons = {} }
     function menu:CreateButton(text, run) self.buttons[#self.buttons + 1] = { text = text, run = run } end
     generator(nil, menu)
 end
 Click(tiles[4])
+P.AnchoredContextMenu = previousMenu
+Check(anchored, "More must use the outside-dismiss menu on its tile")
 Check(menu and #menu.buttons == Suite.DamageMeterMaxWindows - 3, "More did not offer the counts above three")
 Check(P.Get(ID, "windowCount") == 3, "More wrote without a choice")
 menu.buttons[#menu.buttons].run()
@@ -300,9 +352,40 @@ M.Refresh(ui.ctx)
 Check(tiles[4].selected and not tiles[3].selected, "More is not marked for five windows")
 Check(board.slots[5] and board.slots[5]:IsShown(), "the preview does not show the fifth window")
 CheckBoard(260, 5)
+Click(board.fit)
+local fitted = board.slots[1]:GetWidth()
+Click(board.zoomIn)
+Check(board.slots[1]:GetWidth() > fitted, "zoom in did not enlarge a stacked window")
+CheckBoard(260, 5)
+Click(board.fit)
 CheckBoard(ui.previewColumn:GetWidth(), 5)
 assert(P.SetMany(ID, { windowCount = 2 }))
 M.Refresh(ui.ctx)
+do
+    local original = { w1Scale = P.Get(ID, "w1Scale"), w2Scale = P.Get(ID, "w2Scale") }
+    assert(P.SetMany(ID, { w1Width = 900, w1Scale = 200, w2Width = 150, w2Scale = 50 }))
+    CheckBoard(260, 2)
+    Click(board.fit)
+    local large, small = board.slots[1], board.slots[2]
+    local before = small:GetWidth()
+    Click(board.zoomIn)
+    local after = small:GetWidth()
+    CheckBoard(260, 2)
+    Click(board.zoomOut)
+    Check(before >= 70 and after > before and small:GetWidth() < after and large:GetWidth() <= 260.01,
+        "stacked windows lost independent fit or zoom")
+    assert(P.SetMany(ID, { w2Width = 900, w2Scale = 200 }))
+    Click(board.fit)
+    local row = large:GetWidth()
+    Click(board.zoomIn)
+    Check(large:GetWidth() > row, "zooming into a stack shrank the windows")
+    for i = 1, 6 do Click(board.zoomIn) end
+    local capped = large:GetWidth()
+    Click(board.zoomOut)
+    Check(large:GetWidth() < capped, "zoom out stalled at the column width")
+    Click(board.fit)
+    assert(P.SetMany(ID, original))
+end
 -- A window taller than the column: the board declares its whole height and scrolls with the column's wheel.
 assert(P.SetMany(ID, { w1Height = 900, w1Width = 150, w2Width = 150 }))
 ui.body:SetSize(1500, 400)
@@ -333,6 +416,44 @@ Check(Looks.Active(), "the All windows tab did not bring the looks back")
 Click(board.slots[2].hit, "window 2 in the preview")
 Check(P.EditorRegistry.Scope(mod) == "w2" and Window.Selected() == 2 and not Looks.Active(), "window 2 did not open its tab")
 M.Refresh(ui.ctx)
+Check(ui.topActions.more and not ui.topActions.clearData:IsShown(), "extra actions not grouped")
+do
+    local open, entries = P.AnchoredContextMenu, {}
+    P.AnchoredContextMenu = function(_, build)
+        build(nil, { CreateButton = function(_, title, click) entries[title] = click end })
+    end
+    Click(ui.topActions.more)
+    P.AnchoredContextMenu = open
+    Check(entries["Add window"] and entries["Remove window"] and entries["Clear combat data"], "More lost a window action")
+end
+Check(ui.topActions.resetWindow and P.HM.GetControlLabel(ui.topActions.resetWindow):GetText() == "Reset Window 2", "wrong reset caption")
+Check(ui.topActions.copy and ui.topActions.copy.short:GetText() == "Copy...", "missing compact copy")
+Check(ui.elementPanel.title:GetText() == "Window 2" and ui.elementPanel.find.hint:GetText() == "Find in Window 2", "parts heading")
+do
+    local model = ui.elementPanel.model
+    for _, def in ipairs(model.LIST) do
+        if def.home.switch then Check(def.sub == "Applies to all windows", "DM-4 shared switch " .. def.key) end
+        if def.home.key == "icons" then Check(model.PresenceLabel(ui, def) == "Spec", "missing icon style") end
+        if def.home.key == "shown" then Check(model.PresenceLabel(ui, def) == "Always", "missing effective visibility") end
+        if def.home.key == "bars" then Check(model.PresenceLabel(ui, def) == "", "unwanted switch count") end
+    end
+end
+Check(mod.rows.Format("w2RaidRows", 0) == "Fit window" and mod.rows.Format("font", "") == "Global font", "raw inherited values")
+Check(mod.rows.Format("trackAlpha", 42) == "42%" and mod.rows.Format("barAlpha", 100) == "100%", "opacity units")
+do
+    local previous, run = P.Confirm
+    P.Confirm = function(_, _, callback) run = callback end
+    local width, other, height = P.Get(ID, "w2Width"), P.Get(ID, "w1Width"), P.Get(ID, "barHeight")
+    Click(ui.topActions.resetWindow)
+    P.Confirm = previous
+    if Check(run, "no confirmation for reset") then
+        run()
+        Check(P.Get(ID, "w2Width") == P.catalog[ID].rules.w2Width.default and P.Get(ID, "w1Width") == other
+            and P.Get(ID, "barHeight") == height, "reset changed another window or shared style")
+        Check(M.Undo() and P.Get(ID, "w2Width") == width, "window reset undo")
+        world.widgets:ClearTimers()
+    end
+end
 Resize(540)
 Resize(800)
 do
@@ -358,6 +479,15 @@ do
     CheckTabs("show")
     selector._msuf2TabLayoutRefresh(selector)
     CheckTabs("zoom")
+    local physical, scale, logical = env.GetPhysicalScreenSize, ui.body.GetEffectiveScale, env.UIParent.GetWidth
+    env.GetPhysicalScreenSize = function() return 3840, 2160 end
+    env.UIParent.GetWidth = function() return 1920 end
+    ui.body.GetEffectiveScale = function() return 1.5 * env.UIParent:GetEffectiveScale() end
+    Resize(704)
+    ui.body:SetSize(ui.body:GetParent():GetWidth() - 24, 600)
+    ui:Layout()
+    Check(ui.columns.preview >= 200, "high zoom clipped the meter controls at " .. ui.columns.preview)
+    env.GetPhysicalScreenSize, ui.body.GetEffectiveScale, env.UIParent.GetWidth = physical, scale, logical
     Resize(660)
     ui.body:SetSize(ui.body:GetParent():GetWidth() - 24, 600)
     ui:Layout()
@@ -377,6 +507,18 @@ Check(mod.nav.Reveal("barTexture", { quiet = true }) and not Looks.Active(), "a 
 mod.adapter.SetScope("w1")
 mw:RunTimers(200)
 local preview = P.DamageMeterPreviewNav.preview
+preview.paint()
+local controls = ui.previewContentHeight - math.ceil(preview.height)
+Check(preview.stage:GetPoint() == "CENTER" and preview.viewport:GetHeight() + controls == ui.columns.visible
+    and preview.viewport:GetHeight() > preview.height, "DM-3 sample board leaves unused column space")
+local fields = P.MeterPreviewProperties.Fields(preview, { metaId = "barHit" })
+Check(fields[2] and fields[2].key == "barSpacing" and fields[2].label == "Space", "missing bar space field")
+P.MeterPreviewEditor.Select(preview, preview.targets.rows[1].barHit)
+Check(preview.properties.resetSize and preview.properties.resetSize:IsShown(), "missing Reset size")
+local snapBefore = P.PreviewSnap.Enabled()
+Click(preview.showMe.snap, "Snap")
+Check(preview.snapper and preview.kit.opts.snap and P.PreviewSnap.Enabled() ~= snapBefore, "meter drag snap switch")
+Click(preview.showMe.snap)
 local chips = preview.showMeChips
 Check(#chips == 1 + #P.DamageMeterPreviewMeta.SAMPLES, "Show me has not every sample")
 for index = #chips, 1, -1 do
@@ -443,6 +585,62 @@ do
     M.frame._msuf2WindowState = windowState
 end
 
+do
+    assert(P.SetMany(ID, { windowCount = 2 }))
+    M.Refresh(ui.ctx)
+    local open, entries, opened, actions = P.AnchoredContextMenu, nil, nil, {}
+    P.AnchoredContextMenu = function(anchor, build)
+        opened = opened + 1
+        Check(anchor == ui.topActions.more and anchor:IsVisible(), "search opened a hidden window action")
+        build(nil, { CreateButton = function(_, title, click)
+            actions[title] = click
+            entries[title] = true
+            return { SetEnabled = function(_, enabled) entries[title] = enabled end }
+        end })
+    end
+    local function Search(key, title, enabled)
+        Click(ui.selector.buttons[1])
+        entries, opened = {}, 0
+        local count = P.Get(ID, "windowCount")
+        local link = P.Meta(mod.page, ID, "action." .. key, "action", mod.page .. "_damageMeter_module")
+        M.SearchBridge.OpenSearchTarget(mod.page, title, nil, nil, nil, link)
+        mw:RunTimers(200)
+        Check(opened == 1 and entries[title] == enabled and P.Get(ID, "windowCount") == count,
+            "search did not reveal " .. title .. " once in More with the right availability")
+    end
+    Search("add_window", "Add window", true)
+    local confirm, prepare, accept = P.Confirm, P.S.DamageMeterPrepareCloseWindow
+    P.Confirm = function(_, _, callback) accept = callback end
+    P.S.DamageMeterPrepareCloseWindow = function(index)
+        assert(index == 2)
+        return function() return P.S.SetMany(ID, { windowCount = 1, w2Width = 250 }) end
+    end
+    assert(P.SetMany(ID, { w1Width = 411, w2Width = 377 }))
+    Search("remove_window", "Remove window", true)
+    actions["Remove window"]()
+    assert(accept and P.Get(ID, "windowCount") == 2)
+    accept()
+    assert(P.Get(ID, "windowCount") == 1)
+    Check(M.Undo() and P.Get(ID, "windowCount") == 2 and P.Get(ID, "w2Width") == 377
+        and P.Get(ID, "w1Width") == 411, "Undo skipped removal and reversed the previous width edit")
+    world.widgets:ClearTimers()
+    P.S.DamageMeterPrepareCloseWindow = prepare
+    local dialog, meter, prompts, resets = P.S.Confirm, env.C_DamageMeter, 0, 0
+    P.S.Confirm = function() prompts = prompts + 1 end
+    env.C_DamageMeter = { ResetAllCombatSessions = function() resets = resets + 1 end }
+    accept = nil
+    Search("reset_data", "Clear combat data", true)
+    actions["Clear combat data"]()
+    assert(accept and resets == 0 and P.Get(ID, "confirmReset"))
+    accept()
+    Check(prompts == 0 and resets == 1, "clearing combat data asked again after confirmation")
+    P.Confirm, P.S.Confirm, env.C_DamageMeter = confirm, dialog, meter
+    assert(P.Set(ID, "windowCount", 1))
+    Search("remove_window", "Remove window", false)
+    assert(P.Set(ID, "windowCount", Suite.DamageMeterMaxWindows))
+    Search("add_window", "Add window", false)
+    P.AnchoredContextMenu = open
+end
 if #failures > 0 then
     for index = 1, math.min(#failures, 40) do print("FAIL " .. failures[index]) end
     error(("%d failures"):format(#failures))

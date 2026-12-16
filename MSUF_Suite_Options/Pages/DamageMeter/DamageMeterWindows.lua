@@ -151,11 +151,18 @@ end
 -- windows or more (All windows has no window to copy from). Returns the button.
 function Windows.CopyAction(ctx, head, access)
     local copy = P.EditorTopBar.CopyButton(head, Windows.Labels())
+    -- Keep the full source window name for the tooltip and command label.
+    local source = P.HM.GetControlLabel(copy)
+    if source then source:Hide() end
+    copy.short = P.T.Font(copy, "GameFontNormal", "Copy...", P.T.colors.text, "card")
+    copy.short:SetPoint("CENTER")
+    copy:SetWidth(120)
+    M.AddTooltip(copy, function() return P.EditorTopBar.CopyCaption(WindowLabel(access.selected())) end, nil, { hook = true })
     local shownCount
     M.TrackRefresh(ctx, function()
         local count = WindowCount()
         copy:SetShown(count > 1 and access.own() == true)
-        P.SetButtonText(copy, P.EditorTopBar.CopyCaption(access.own() and WindowLabel(access.selected()) or nil))
+        P.SetButtonText(copy, source and P.EditorTopBar.CopyCaption(access.own() and WindowLabel(access.selected()) or nil) or P.Tr("Copy..."))
         if shownCount ~= count and Windows.popup then Windows.popup.Hide() end
         shownCount = count
     end)
