@@ -3142,6 +3142,12 @@
   {
    "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
    "kind": "lod",
+   "reason": "The Looks tab's bar pictures open before the independent action bar addon loads. VirtualPaint exports Bar 10's action icons when that addon is available.",
+   "symbol": "S.ActionBarPreviewVirtualIcon"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
+   "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Bindings.lua exports the live compact binding formatter only when the runtime is loaded. Disabled-module preview uses Blizzard GetBindingText instead.",
    "symbol": "S.KeyText"
   },
@@ -3482,6 +3488,18 @@
    "symbol": "timer.After"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerColumn.lua",
+   "kind": "lod",
+   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
+   "symbol": "S.CooldownManagerPreviewState"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerColumn.lua",
+   "kind": "lod",
+   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
+   "symbol": "S.CooldownManagerReleasePreview"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua",
    "kind": "client",
    "reason": "not in the UI source: no Blizzard code calls PlaySoundFile, so its presence on every client is unproven",
@@ -3734,6 +3752,12 @@
    "symbol": "M.ShowStatusFeedback"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsLooks.lua",
+   "kind": "addon",
+   "reason": "Optional Menu2 preview chrome (P.M.PreviewHelpers) on the look card pictures. Older MSUF hosts lack it; the pictures stay plain and keep working.",
+   "symbol": "chrome.ApplyPreviewChrome"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_Modules/Surfaces.lua exports PixelUnit only after runtime loads. A disabled-module preview remains available with a one-unit fallback without loading gameplay modules.",
@@ -3816,6 +3840,12 @@
    "kind": "lod",
    "reason": "Adventure Planner publishes PlanningTools from its runtime addon. The HUD sample supports the addon being unloaded.",
    "symbol": "plan (= P.S.PlanningTools)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/HUD/HUDOverview.lua",
+   "kind": "addon",
+   "reason": "Retail and Forever Menu2 preview theme is optional on older MSUF hosts. The All HUD screen keeps the theme's panel without this decorative background.",
+   "symbol": "chrome.ApplyPreviewChrome"
   },
   {
    "file": "MSUF_Suite_Options/Pages/HUD/HUDPage.lua",
@@ -5706,6 +5736,36 @@
    "kind": "addon",
    "reason": "The MSUF host sets this ownership marker only on tooltips currently claimed by its own unit frames.",
    "symbol": "tooltip._msufUnitTooltipOwner (= GameTooltip)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Chat/Chat.lua",
+   "kind": "addon",
+   "reason": "The MSUF ScopeOverrideBar widget is optional. Without it the chat page shows no tab bar and opens on its remembered tab.",
+   "symbol": "P.W.ScopeOverrideBar"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Chat/Chat.lua",
+   "kind": "addon",
+   "reason": "P.M is MSUF2 (Menu/Bridge.lua). BindSegment registers the chat page's tab bar for search and keyboard; without it the tab bar works unregistered.",
+   "symbol": "P.M.BindSegment"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Bags/Bags.lua",
+   "kind": "addon",
+   "reason": "P.M is MSUF2 (Menu/Bridge.lua). BindSegment registers the bags page's tab bar for search and keyboard; without it the tab bar works unregistered.",
+   "symbol": "M.BindSegment"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementList.lua",
+   "kind": "state",
+   "reason": "Only homes-page models name the shown tab in the list heading. Other models keep the plain Parts heading and count.",
+   "symbol": "panel.model.Title"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
+   "kind": "addon",
+   "reason": "MSUF2.PreviewSelectionBar export (Shell/Menu2 on the Main and Classic hosts) that names the selected part in the strip; hosts without it keep the plain strip text.",
+   "symbol": "SB.NamePart"
   }
  ]
 }

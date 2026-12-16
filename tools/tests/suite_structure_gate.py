@@ -23,6 +23,9 @@ Checks, from Lua 5.1's own compiler listing (luac -l) and the source:
      MSUF_Suite_Modules/Runtime.lua RouteEvent and DirectEvent call module
      callbacks directly (2026-10-11 raid trace: 59,858 routed events,
      one securecallfunction each); suite_runtime_owner_contract.lua pins it.
+  6. no global read of a name the file declares as a main-chunk `local function`
+     (a call above the definition: nil in the game, a stub in the test worlds);
+     an explicit `_G.X` stays allowed.
 Every finding of 2-4 needs an entry in suite_structure_allowlist.json with a
 kind and a reason; entries nothing matches fail too. With --list the gate
 prints every finding in allowlist form.
@@ -484,6 +487,14 @@ def main():
                                     % (rel, first, last - first + 1, MAX_FUNCTION))
         code = strip_code(source)
         code_lines = code.split("\n")
+        # A main-chunk local function read as a global: called above its definition, a nil call in the game
+        # (the test worlds answer unknown globals with a stub). No allowlist excuses it.
+        own = {m.group(1): code.count("\n", 0, m.start()) + 1
+               for m in re.finditer(r"^local\s+function\s+(\w+)", code, re.M)}
+        for line, name, _ in reads:
+            if name in own and "_G." + name not in code_lines[line - 1]:
+                problems.append("%s:%d reads %s as a global; its local function is on line %d"
+                                % (rel, line, name, own[name]))
         seen = set()
         for line, name, called in reads:
             have = partial.get(name)

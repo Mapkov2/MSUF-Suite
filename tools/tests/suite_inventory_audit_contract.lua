@@ -123,6 +123,11 @@ end
 local protection = S.Config("inventoryProtection")
 protection.enabled, protection.sets, protection.items = true, false, "12=1"
 local bagsBefore = S.Config("bags")["inventoryProtection:sets"]
+local tools = registry.Part("tools")
+local visible = mod.inspector.ChangedKeys(tools, mod.inspector.Kind({}))
+Check(#visible == 1 and visible[1] == "inventoryProtection:sets", "the tools inspector missed the never-sell setting")
+local pending = mod.inspector.ChangedKeys(tools)
+Check(#pending == 1 and pending[1] == visible[1], "the default scope missed the tools inspector's reset key")
 Check(PartReset("tools"), "the never-sell part reset failed")
 Check(protection.sets == S.catalog.inventoryProtection.rules.sets.default, "the part reset missed a setting")
 Check(protection.enabled == true, "the part reset switched never-sell off")

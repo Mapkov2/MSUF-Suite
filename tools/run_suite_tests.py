@@ -35,21 +35,27 @@ LUA = lua_executable()
 HELPERS = {"suite_test_support.lua", "suite_minimap_harness.lua", "suite_bags_harness.lua",
            "suite_installer_harness.lua", "suite_bh3_state_support.lua",
            "suite_bh3_state_gear_fixture.lua", "suite_bh3_state_inspect_fixture.lua",
-           "suite_bh3_state_navigation_fixture.lua", "suite_inventory_tools_fixture.lua"}
+           "suite_bh3_state_navigation_fixture.lua", "suite_inventory_tools_fixture.lua", "suite_homes_support.lua"}
 # The Suite supports Retail and WoW Forever only (Forever loads the Mainline TOC).
 FLAVORS = ("Mainline", "Forever")
-EDITOR_MODULES = ("nameplates", "minimap", "bags", "chat", "actionbars", "damageMeter", "skinning", "tooltipAppearance", "dataTexts")
+EDITOR_MODULES = ("nameplates", "minimap", "bags", "chat", "actionbars", "damageMeter", "skinning", "tooltipAppearance", "dataTexts",
+                  "cooldownManager", "buffReminders")
 # The HUD page's tabs: one editor registry each (Pages/HUD/HUDRegistry.lua P.HUDRegistryTabs), per client.
 HUD_EDITOR_MODULES = {flavor: ("objectives", "announcements", "questProgress", "afkScreen", "planningTools",
                                "hudVisibility", "characterPanel", "xpBar", "lootToastFilter",
                                "skyriding" if flavor == "Mainline" else "flightTimer") for flavor in ("Mainline", "Forever")}
 EXTRA = {
+    "suite_cdm_homes_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_qol_additions_contract.lua": [[], ["Forever"]],
     "suite_tooltip_enchant_contract.lua": [[], ["Forever"]],
     "suite_tooltip_health_text_menu_contract.lua": [[], ["Forever"]],
     "suite_anchor_popup_choices_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The 3x3 anchor grid on MSUF 7.0's real Menu2.
     "suite_anchor_grid_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    # The generic look page (LOOKS-SEAM.md) on the real Menu2 of MSUF 7.0 (Suite column fallback) and 8.0 (core columns).
+    "suite_look_page_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
+    # The All nameplates tab; the six Layout orders need 8.0's core columns.
+    "suite_nameplates_looks_page_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
     "suite_nameplates_friendly_visibility_contract.lua": [[], ["Forever"]],
     "suite_nameplates_friendly_rollback_contract.lua": [[], ["Forever"]],
     "suite_nameplate_extras_contract.lua": [[], ["Forever"]],
@@ -89,6 +95,9 @@ EXTRA = {
     "suite_bags_reagent_merge_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_slot_border_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_caption_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_bags_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)]
+        + [[flavor, str(MSUF_80), "bank"] for flavor in FLAVORS],
+    "suite_bags_look_pictures_contract.lua": [[flavor] for flavor in FLAVORS],
     # The shared preview toolbar (Menu/PreviewToolbar.lua) on MSUF 7.0's real Menu2 widgets.
     "suite_preview_toolbar_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The Suite pages' menu motion through each host's own Menu2 helpers (8.0 is the reference).
@@ -106,10 +115,13 @@ EXTRA = {
     "suite_cdm_replacement_aura_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_menu_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_buff_reminders_layout_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_buff_reminders_homes_contract.lua": [[]],
+    "suite_buff_reminders_page_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_zoom_tab_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_homes_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_nameplates_preview_truth_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_shell_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_search_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
@@ -120,15 +132,26 @@ EXTRA = {
                                         for module in EDITOR_MODULES + HUD_EDITOR_MODULES[flavor]],
     "suite_hud_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_hud_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_hud_homes_host_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_damage_meter_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_damage_meter_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_skin_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_tooltips_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_tooltips_registry_contract.lua": [[flavor] for flavor in FLAVORS],
+    # The Tooltips page's look tab (Pages/Appearance/TooltipsLooks.lua on Menu/LookPage.lua).
+    "suite_tooltips_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_minimap_basics_view_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_minimap_registry_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_minimap_looks_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
     "suite_nameplates_lazy_tabs_contract.lua": [
         [flavor, str(MSUF_70)] + (["fallback"] if fallback else [])
         for flavor in FLAVORS for fallback in (False, True)],
+    # The Chat page's Looks tab (Pages/Chat/ChatLooks.lua on Menu/LookPage.lua).
+    "suite_chat_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
+    # P.Set steps read "<page>, <setting>: <value>" where the host builds step labels (8.0), the setting name on 7.0.
+    "suite_history_step_label_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
+    # A write's edited marks are part of its undo step: Undo takes them back, Redo brings them again.
+    "suite_history_edited_marker_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_chat_preview_native_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_preview_visibility_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_snapshot_parity_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -227,6 +250,7 @@ EXTRA = {
     "suite_load_graph_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_native_bar_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_datatexts_homes_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_datatexts_gallery_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_datatexts_preview_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_datatexts_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -234,6 +258,8 @@ EXTRA = {
     "suite_datatexts_load_conditions_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_actionbars_contract.lua": [[], ["native"], ["forever"]],
     "suite_actionbar_preview_geometry_contract.lua": [[flavor] for flavor in FLAVORS],
+    # The Looks tab and the arrangement tiles on the real Menu2 of MSUF 7.0 and 8.0.
+    "suite_actionbars_looks_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
     "suite_actionbar_snapshots_contract.lua": [["Mainline"], ["Forever"]],
     # Icon skins: a recording host, then MSUF 7.0's real skin engine.
     "suite_icon_skins_contract.lua": [[], [str(MSUF_70)]],
