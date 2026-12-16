@@ -171,6 +171,9 @@ end
 -- A kind's tab shows that kind's sample; All tooltips keeps the shown sample. The position the
 -- preview edits is one the tab's tooltips use; the toolbar's tab-bound entries follow.
 function adapter.OnScope(scope)
+    -- EditorShell's SetScope paints the shell after this. A preview element that follows its part to All tooltips
+    -- opens the shared settings there, not the looks.
+    if Page.looks then Page.looks.Follow(scope, Page.following, true) end
     local preview, Preview = Page.preview, P.TooltipPreview
     if not preview or P.Combat() then return end
     if not Page.following and scope ~= ALL_SCOPE and Preview.KindOf(Preview.SAMPLES[preview.selected]) ~= scope then
@@ -190,8 +193,7 @@ function adapter.ScopeFor(part)
 end
 
 ------------------------------------------------------------------ the preview column
--- A click on an element whose part the shown tab lacks switches to a tab that has it (the card's
--- header, title and border are All tooltips); the sample stays.
+-- A click on an element whose part the shown tab lacks switches to a tab that has it; the sample stays.
 local function FollowScope(preview, handle)
     local key = handle and HandlePart(preview, handle)
     local part = key and registry.Part(key)
@@ -248,9 +250,10 @@ function Page.Preview(shell, parent, skin)
     Hooks(shell, host)
     Page.lastSelected = nil
     Page.preview = P.TooltipPreview.Build(host, skin)
-    -- Maximize builds its own copy of the page: the copy that shows is the one the editor drives.
+    -- Maximize builds its own copy of the page: the copy that shows is the one the editor drives. The editor's body,
+    -- not the preview frame: that one stays hidden while the look tab shows (TooltipsLooks.lua).
     local preview = Page.preview
-    frame:HookScript("OnShow", function() Page.ui, Page.preview, Page.lastSelected = shell, preview, preview.kit:Selected() end)
+    shell.body:HookScript("OnShow", function() Page.ui, Page.preview, Page.lastSelected = shell, preview, preview.kit:Selected() end)
     P.TooltipsPreviewGrips.Attach(Page.preview)
     P.TooltipLineOrder.Attach(Page.preview)
     P.TooltipPreviewLayout.Place(Page.preview)

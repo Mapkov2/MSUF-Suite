@@ -13,7 +13,8 @@ local _, P = ...
 -- reads and writes each namespace (TooltipsAdapter.lua).
 -- Scopes (the top bar's tabs): "all" = All tooltips, always first, with only what every tooltip
 -- shares (the module switches, the look, the frame, the default position); then the tooltip
--- kinds with only their own settings; "creature" is the Enemy unit kind (it shares unitStyle).
+-- kinds with their own settings and the frame (the shared header, title, background and border:
+-- a kind's tab finds them too); "creature" is the Enemy unit kind (it shares unitStyle).
 -- Families: "skin:theme.tooltipLayout.*Style" (the kind's style: Use preset, Suite style or the
 -- Tooltip builder), "tooltipVisibility:hide*" (the kind's hide rule), "tooltipDetails:*ContentOrder"
 -- (the kind's line order, kept with the lines list). A gate's "@" is the inspected kind's style
@@ -23,7 +24,7 @@ local _, P = ...
 -- without a slider (line thickness). editMode: also moved by MSUF Edit Mode.
 local ALL = "all"
 local KINDS = { ALL, "item", "spell", "unit", "creature", "quest", "loot" }
-local KIND_LABELS = { [ALL] = "All tooltips", item = "Items", spell = "Spells", unit = "Units", creature = "Enemy unit",
+local KIND_LABELS = { [ALL] = "All tooltips", item = "Items", spell = "Spells", unit = "Units", creature = "Enemies",
     quest = "Quests", loot = "Loot" }
 -- Parts that were folded into others (old part keys of links, favourites and saved state).
 local RETIRED = { data = "meta", scale = "tooltip", rule = "header", anchor = "position", worldUnit = "position",
@@ -129,6 +130,7 @@ local Registry = P.EditorShell.Register("tooltipAppearance", {
     groupTitles = GroupTitles, legacy = ClientLegacy, dropped = DroppedTable, hints = HintTable,
     inspectorState = "MSUF_Suite_TooltipsInspector", searchResolver = "MSUF_Suite.TooltipsSearch",
     searchTexts = { otherKinds = "Other tooltip types" },
+    homes = function() return P.TooltipsHomesData end,
 })
 P.TooltipsRegistry = Registry
 Registry.KINDS = KINDS

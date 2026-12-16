@@ -46,6 +46,9 @@ local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
+-- The parts | inspector engine of a page without homes: the Tooltips homes (TooltipsHomesData.lua) are checked by
+-- suite_tooltips_looks_contract.lua on the real page, so this keeps the part-level checks with the homes turned off.
+P.EditorShell.Module("tooltipAppearance").spec.homes = nil
 Load("MSUF_Suite_Modules", {})
 Load("MSUF_Suite_Tooltips", {})
 local details = Suite.Suite.Config("tooltipDetails")
@@ -112,6 +115,18 @@ assert(preview.handles.healthSize == nil and preview.handles.powerSize == nil,
     "the bars still have their own size grips instead of the shared resize grips")
 assert(preview.sourceSelector == nil and preview.directionSelector == nil and preview.sideSelector == nil,
     "the preview still has the position source / direction / side dropdowns (they are parts and settings now)")
+
+do
+    Kind("unit")
+    local health = Registry.Part("health")
+    local configured = layout.configured
+    assert(not P.Edited("tooltipAppearance", "tooltipLayout"))
+    assert(layout.tooltipLayout.unitHealth == nil and layout.tooltipLayout.preset == nil)
+    assert(Rows.SetPresence(health, "unit", false) and preview.card.Setting("unitHealth") == "hide")
+    assert(Rows.SetPresence(health, "unit", true) and layout.tooltipLayout.unitHealth == nil
+        and layout.tooltipLayout.preset == nil and layout.configured == configured
+        and not P.Edited("tooltipAppearance", "tooltipLayout"), "the health switch saved a default mode or changed the look")
+end
 
 -- 2. The kind is the scope: a tab shows its sample; All tooltips (the first tab) keeps the shown one.
 assert(Registry.Scopes()[1] == "all", "All tooltips is not the first tab")
@@ -192,6 +207,24 @@ do
             P.Meta(mod.page, owner, field, "setting", Registry.SectionId(part, group)))
         return assert(target, "missing Lines control " .. key)
     end
+    ui.body:SetSize(604, 700)
+    ui:Layout()
+    local ids = Suite.Suite.Config("tooltipIDs")
+    local wasEnabled = ids.enabled
+    ids.enabled = false
+    Refresh()
+    for _, key in ipairs({ "tooltipIDs:showTempEnchant", "itemCounts:byLocation", retail and "tooltipIDs:showAccountCurrency" or nil }) do
+        assert(Nav.Reveal(key, { quiet = true }))
+        local row = assert(mod.allSettings.Current(ui).rowByKey[key])
+        local hint = assert(row.needsLink)
+        local _, _, _, _, y = hint:GetPoint(1)
+        assert(hint:IsShown() and y <= -20 and -y + hint:GetHeight() <= row.height
+            and hint:GetWidth() >= hint.text:GetUnboundedStringWidth(), key .. " hint overlaps its label or is cut")
+    end
+    ids.enabled = wasEnabled
+    ui.body:SetSize(1500, 700)
+    ui:Layout()
+    Refresh()
     local toggle = LineControl("itemCounts:enabled")
     assert(not P.TooltipsAdapter.LineOn("itemCounts:enabled") and toggle:IsEnabled(),
         "the Item counts switch did not reflect the disabled module")
@@ -804,6 +837,8 @@ end
 -- selects its part.
 do
     Kind("item")
+    -- The title stays on Items (the frame is on every tab), so the Items sample shows (14. left another one up).
+    P.TooltipPreview.SelectSample(preview, P.TooltipPreview.KIND_SAMPLES.item)
     preview.card.SetTypeStyle("item", "custom")
     Refresh()
     local layerShortcut = P.HM.LayerShortcut

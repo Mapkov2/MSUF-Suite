@@ -2,10 +2,11 @@ local _, P = ...
 -- The Tooltips page (pattern v2): the shared editor (Menu/EditorShell.lua) with the Tooltips
 -- registry (TooltipsRegistry*.lua), its adapter (TooltipsAdapter.lua) and the tooltip preview
 -- (AppearanceTooltipPreview.lua) in the preview column. The top bar's tabs are All tooltips, then
--- the tooltip kinds (the tab decides the preview's sample); Copy settings to sits in the top bar. Without the tooltip engine (in combat, or with
+-- the tooltip kinds (the tab decides the preview's sample); All tooltips opens on the look cards
+-- (TooltipsLooks.lua); Copy settings to sits in the top bar. Without the tooltip engine (in combat, or with
 -- MSUF_Suite_Tooltips off) the page is Parts | Inspector. This file also keeps the answers other
 -- pages ask of the tooltip page (old section ids, moved rules, the health text menu).
-local Kit, Tr, Rows = P.SkinPageKit, P.Tr, P.TooltipRows
+local Kit, Tr, Rows, M = P.SkinPageKit, P.Tr, P.TooltipRows, P.M
 local Appearance = P.Suite.TooltipAppearance
 local PAGE, ID = Rows.PAGE, "tooltipAppearance"
 local mod = P.EditorRegistry.Module(ID)
@@ -120,7 +121,7 @@ end
 
 local function BuildPage(ctx)
     local skin = Appearance.Engine()
-    Page.preview = nil
+    Page.preview, Page.looks = nil, nil
     local hasPreview = skin and skin.ItemTooltipCard
     if not hasPreview and P.Combat() then
         Kit.WatchCombatEnd(PAGE)
@@ -131,6 +132,11 @@ local function BuildPage(ctx)
         actions = function(head, shell)
             if hasPreview then shell.copyAnchor = P.TooltipKinds.Actions(ctx, head, CopySource) end
         end })
+    -- The All tooltips tab opens on the look cards (TooltipsLooks.lua); they need the tooltip engine.
+    if hasPreview then
+        Page.looks = P.TooltipsLooks.Attach(Page.ui, mod)
+        M.TrackRefresh(ctx, Page.looks.Refresh)
+    end
 end
 
 local function ResetPage()

@@ -27,6 +27,8 @@ local presets = {
     minimal = { rule = false, icon = false, kind = false, height = 36 },
     dense = { iconSize = 24, x = 6, height = 40, headerColor = { .08, .10, .14, 1 } },
 }
+-- Read only: the menu's look cards draw these presets (Options Pages/Appearance/TooltipsLooks.lua).
+Card.Presets = presets
 local types = { item = "itemStyle", spell = "spellStyle", unit = "unitStyle", quest = "questStyle", loot = "lootStyle" }
 local borderModes = { suite = true, title = true, custom = true, native = true }
 local surfaceModes = {

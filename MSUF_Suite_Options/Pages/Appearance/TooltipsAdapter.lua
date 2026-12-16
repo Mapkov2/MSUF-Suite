@@ -178,6 +178,12 @@ function rows.CatalogRow(env, row, spec)
     for _, entry in ipairs(entries or {}) do
         if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
     end
+    -- Line options link to their module's tile on a separate line below the checkbox.
+    local switch = registry.Setting(module .. ":enabled")
+    if switch and switch.editor == "lines" and rule.key ~= "enabled" and not EDIT_WHILE_OFF[key] then
+        row.needsY, row.needsKey = y, module .. ":enabled"
+        return y - 18
+    end
     return y
 end
 
@@ -296,6 +302,23 @@ end
 
 function adapter.WritePresence(_, _, on, keys)
     if P.Combat() then return false end
+    -- Unit bars are outside the look. Remember an inherited mode separately from an explicit native bar.
+    local key = keys[1]
+    if key == "skin:theme.tooltipLayout.unitHealth" then
+        local profile = P.S.Config(ID)
+        local layout = P.Suite.CopyValue(profile.tooltipLayout)
+        local mode = SwitchValue(key, registry.Setting(key), on)
+        local modes = remembered[profile]
+        if not on and modes then
+            modes.inheritedHealth, modes.unconfigured = layout.unitHealth == nil, not profile.configured
+        end
+        layout.unitHealth = mode
+        if on and modes and modes.inheritedHealth then layout.unitHealth = nil end
+        local configured = not (on and modes and modes.unconfigured and not next(layout))
+        return P.WithHistory(Tr(Keys.Label(key)), "suite:" .. key, function()
+            return P.S.SetMany(ID, { tooltipLayout = layout, configured = configured })
+        end, "provider:MSUF_Suite")
+    end
     local values = {}
     for _, key in ipairs(keys) do
         local record = registry.Setting(key)
