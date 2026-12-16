@@ -2,27 +2,25 @@ local _, P = ...
 -- The Action Bars page's homes (format: Menu/EditorHomes.lua): the rows of the flat list on a bar tab and on
 -- "For all action bars" (the All bars scope behind the Looks tab), and the sections of each home. Data only,
 -- keyed on the registry's part and setting keys (ActionBarsRegistryData.lua; "*Suffix" is a bar's own setting).
--- A home lists on a tab only where its parts have settings: the shared homes (Highlights, Range and mana, Font,
--- Extra Action, the reviews) on "For all action bars" only, a bar's own ones on its tab.
+-- Highlights and Range and mana open their shared settings from each bar tab.
 -- "<home key>/<Section>" puts a part's settings into another home. Settings the preview edits (X, Y, sizes,
 -- layer), noControl rows and a part's own on/off switch need no rule.
 P.ActionBarsHomesData = {
     homes = {
-        -- value: the row's grey text (a bar's button count; "When shown" its show choice, as drawn), not "N on".
         { key = "rows", label = "Rows and size", sub = "Buttons, spacing, place", parts = { "actionBar", "anchor" },
-            value = "*Buttons", sections = { "+Arrangement", "+How many", "~Order and place", "First button", "Fill direction", "Anchor" } },
+            sections = { "+Arrangement", "+How many", "~Order and place", "First button", "Fill direction", "Anchor" } },
         { key = "shown", label = "When shown", sub = "Combat, mouseover, opacity", parts = { "visibility", "opacity" },
             value = "*Visibility", sections = { "+Show this bar", "+Show all bars", "+Conditions", "+Conditions for all bars", "+Opacity",
                 "Reveal hidden bars" } },
         { key = "buttons", label = "Buttons", sub = "Shape, border, empty slots", parts = { "buttons" },
             sections = { "+Style", "+Shape", "+Border", "Colors", "+Empty slots", "Clicks and tooltips", "Skins" } },
-        { key = "highlights", label = "Highlights", sub = "Mouseover, glow, next spell",
+        { key = "highlights", sharedScope = "all", label = "Highlights", sub = "Mouseover, glow, next spell",
             parts = { "highlights", "procGlow", "assist" },
             sections = { "+Mouseover and press", "+Spell alert glow", "Casting", "Colors", "Next spell" } },
         { key = "cooldowns", label = "Cooldowns", sub = "Number, swipe, fading", switch = "cooldownText",
             parts = { "cooldowns", "cooldownText" },
             sections = { "+Cooldown numbers", "Number font", "+Swipe and fading" } },
-        { key = "usable", label = "Range and mana", sub = "Red when out of range", parts = { "usable" },
+        { key = "usable", sharedScope = "all", label = "Range and mana", sub = "Red when out of range", parts = { "usable" },
             sections = { "+Out of range", "+Button colors" } },
         { key = "keybind", label = "Keybind", switch = "keybind", parts = { "keybind" },
             sections = { "+Keybind text", "Font and color" } },

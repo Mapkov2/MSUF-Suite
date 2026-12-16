@@ -32,6 +32,7 @@ end
 -- Buff Reminders' page needs the client's scroll template parts and a sample;
 -- the Action bars preview its cooldown methods.
 local methods = world.widgets.Methods
+methods.SetMotionScriptsWhileDisabled = function(self, active) self.hoverDisabled = active end
 methods.SetMaxBytes = function(self, value) self.maxBytes = value end
 methods.SetDrawBling = methods.SetDrawBling or function() end
 methods.SetSwipeColor = methods.SetSwipeColor or function() end

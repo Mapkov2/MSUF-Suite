@@ -125,7 +125,9 @@ function Motion.Fade(ui, animate)
     local p = "bar" .. bar
     local alpha, text = Preview.BarAlpha(c, p), nil
     if Suite.ActionBarHoverFade(c, bar) then
-        local rest, editing = c[p .. "FadeAlpha"], Editing(ui)
+        local rest, editing = c[p .. "FadeAlpha"], Editing(ui) or ui.sampleState ~= nil
+            or ui.shell and ui.shell.actionBarLooks and not ui.explicitDefault
+                and (not ui.shell.inspectedKey or ui.shell.inspectedKey == "actionBar")
         text = editing and Tr(EDITING) or Tr(RESTING):format(rest)
         if not (editing or ui.hover) then alpha = math.max(GHOST, rest / 100) end
     end

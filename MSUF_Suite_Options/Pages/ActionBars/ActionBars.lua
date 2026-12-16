@@ -233,6 +233,21 @@ local function ResetShownBar()
 end
 function Adapter.PaintReset(button) P.SetButtonText(button, Tr("Reset %s"):format(BarTitle(Adapter.Bar()))) end
 local function MoreMenu(menu)
+    if not Adapter.AllBars() then
+        local prefix = "bar" .. Adapter.Bar()
+        local key = string.format("bar%dRows", Adapter.Bar())
+        local rows = menu:CreateButton(Tr("Rows"))
+        for n = Rule(key).min, Rule(key).max do
+            rows:CreateRadio(tostring(n), function() return P.Get(ID, key) == n end, function()
+                if not P.Combat() then P.Set(ID, key, n) end
+            end)
+        end
+        for _, entry in ipairs({ { "Empty slots", "ShowEmpty" }, { "Button size", "Size" } }) do
+            menu:CreateButton(Tr(entry[1]), function()
+                if not P.Combat() then P.EditorRegistry.Module(ID).nav.Reveal(prefix .. entry[2]) end
+            end)
+        end
+    end
     if S.states[ID] and S.states[ID].reloadRequired ~= nil then menu:CreateButton(Tr("Reload UI"), function() ReloadUI() end) end
     if M.SelectPage then
         menu:CreateButton(Tr("Account setups"), function()
@@ -329,7 +344,7 @@ do
 end
 
 local function Build(ctx)
-    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Action Bars", height = 660, adapter = Adapter,
+    local ui = P.EditorShell.Attach(ctx, { module = ID, oneRow = true, previewMinimum = 320, title = "Action Bars", height = 660, adapter = Adapter,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(ui, parent) return P.ActionBarsPreviewHost(ctx, ui, parent) end,
         actions = function(head, shell)

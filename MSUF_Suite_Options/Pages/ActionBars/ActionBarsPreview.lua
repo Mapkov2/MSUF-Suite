@@ -9,11 +9,7 @@ local RING = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\Halo"
 local OUTLINES = { "OUTLINE", "THICKOUTLINE", "" }
 local PROC_GLOW, ASSIST = Suite.ActionBarEnum.PROC_GLOW, Suite.ActionBarEnum.ASSIST_STYLE
 local Flyouts = Suite.ActionBarFlyouts
--- True preview: the preview draws what the bar draws and nothing else: no
--- captions, no name tags, nothing of a bar that is off. A click selects a
--- preview handle (ActionBarsPreviewMeta.lua names them) and the editor shell
--- selects its part (ui.onSelect). SECTIONS: the old section ids the clicks'
--- search identities keep (the registry's legacy table resolves them).
+-- A click selects a preview handle and its part. SECTIONS keeps the legacy search ids.
 local SECTIONS = { canvas = "bar_layout", button = "appearance", key = "bar_text", name = "bar_text", count = "bar_text",
     cooldown = "bar_text", background = "bar_background", LeftEndcap = "bar_ornaments", RightEndcap = "bar_ornaments",
     flyout = "flyouts", assist = "appearance", glow = "appearance", range = "cooldowns", arrows = "behavior" }
@@ -188,15 +184,13 @@ local function StyleText(tile, c, p, bar, size, border, look)
 end
 -- A color setting that can follow the player's class: the border and the
 -- highlights (the bars' AB.BuildStyle).
-local function ClassColor(c, classKey, colorKey)
-    if c[classKey] then
-        local _, class = UnitClass("player")
-        if not Suite.IsSecret(class) and class and RAID_CLASS_COLORS[class] then
-            local color = RAID_CLASS_COLORS[class]
-            return string.format("%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255)
-        end
-    end
-    return c[colorKey]
+function Preview.ClassColor(enabled, fallback)
+    if not enabled then return fallback end
+    local _, class = UnitClass("player")
+    local palette = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
+    local color = not Suite.IsSecret(class) and class and palette and palette[class]
+    if not color then return fallback end
+    return string.format("%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255)
 end
 -- The button shape as the bars resolve it (AB.ResolveShape, Decorations.lua):
 -- MSUF's shape with its ring art, or on an older host the Suite's own circle.
@@ -233,7 +227,7 @@ local function TileForm(c, roundButtons)
     form.shape, form.ring, form.legacy, form.fill = TileShape(c, roundButtons)
     form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
     form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
-    form.glow = ClassColor(c, "interactionClassColor", "interactionColor")
+    form.glow = Preview.ClassColor(c.interactionClassColor, c.interactionColor)
     form.swipeR, form.swipeG, form.swipeB = P.RGB(c.swipeColor)
     form.swipeA = c.swipeAlpha / 100
     form.slotR, form.slotG, form.slotB = P.RGB(c.slotColor)
@@ -309,6 +303,7 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     if size > height then y = .5 - (1 - zoom * 2) * math.max(1, height - border * 2) / math.max(1, size - border * 2) / 2 end
     tile.icon:SetTexCoord(x, 1 - x, y, 1 - y)
     tile.icon:SetVertexColor(IconTint(tile, c, bar))
+    if tile.pressed or tile.press or tile.pressEdges then Preview.Press(tile, c, bar, look.glow, Edges, Border) end
     StateHit(tile, "rangeHit", "range", bar <= 10 and c.rangeColoring == true and tile.tint == "rangeColor")
     tile.fill:SetAllPoints(tile.icon)
     tile.fill:SetColorTexture(look.slotR, look.slotG, look.slotB, look.slotA)
@@ -725,7 +720,12 @@ local function Paint(ui)
     local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap
     local arrowSide = Preview.PageArrowSide(bar, c)
     local left, right, bottom, top = Bounds(c, p, width, height, size, buttonHeight, arrowSide)
-    Preview.Sample(ui.displayed, shown, bar, c)
+    if ui.showAs and ui.sampleBar ~= bar then
+        ui.sampleBar = bar
+        if not Preview.SampleSupported(bar, ui.sampleState) then ui.sampleState = nil end
+        ui.showAs:Refresh()
+    end
+    Preview.Sample(ui.displayed, shown, bar, c, ui.sampleState)
     local flyoutTile, direction, entrySize = FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
     ui.flyoutTile, ui.flyoutBar = flyoutTile, bar
     if flyoutTile then
@@ -743,7 +743,7 @@ local function Paint(ui)
     ui.canvas:SetPoint("CENTER", ui.host, "CENTER", panX / fit - (left + right) / 2, (2 + panY) / fit - (top + bottom) / 2)
     ui.canvas:SetAlpha(Preview.BarAlpha(c, p))
     PageArrows(ui, arrowSide)
-    local color = ClassColor(c, "borderClassColor", "borderColor")
+    local color = Preview.ClassColor(c.borderClassColor, c.borderColor)
     Background(ui, c, p, width, height, color)
     local look = TileForm(c, c[p .. "RoundButtons"])
     LayoutTiles(ui, metrics, gridCount, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])

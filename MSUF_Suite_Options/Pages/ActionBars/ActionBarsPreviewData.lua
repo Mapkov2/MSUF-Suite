@@ -101,7 +101,7 @@ function Preview.Read(tile, bar, ordinal, config)
         if filled then LegacyCooldown(tile.cooldown, GetPetActionCooldown(ordinal)) end
     end
     tile.icon:SetTexture(texture)
-    tile.filled = filled == true
+    tile.filled, tile.pressed = filled == true, false
     tile.icon:SetShown(tile.filled)
     tile.glow, tile.assist, tile.cooldownSample, tile.rechargeSample = false, false, false, false
     -- The color setting the bar's own paint tints this button with.
@@ -152,8 +152,43 @@ function Preview.CooldownRunning(cooldown)
     if IsSecret(duration) then return true end
     return type(duration) == "number" and duration > 0
 end
-function Preview.Sample(displayed, shown, bar, config)
+function Preview.Press(tile, c, bar, color, edges, border)
+    local mode = tile.pressed and c.pushedStyle
+    local styles = ENUM.HIGHLIGHT
+    if mode == styles.BORDER and bar > LAST_ACTION then mode = styles.FILL end
+    if mode == styles.BORDER or tile.pressEdges then
+        tile.pressEdges = tile.pressEdges or edges(tile)
+        border(tile.pressEdges, tile, 2, color, mode == styles.BORDER)
+    end
+    if mode == styles.FILL or mode == styles.BLIZZARD then
+        local press = tile.press or tile:CreateTexture(nil, "OVERLAY")
+        tile.press = press
+        press:SetAllPoints(tile.icon)
+        press:SetBlendMode("ADD")
+        if mode == styles.FILL then
+            local r, g, b = P.RGB(color)
+            press:SetColorTexture(r, g, b, .35)
+        else
+            press:SetTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+        end
+        press:Show()
+    elseif tile.press then tile.press:Hide() end
+end
+
+function Preview.SampleSupported(bar, state)
+    return bar <= LAST_ACTION or state ~= "range" and state ~= "alert"
+end
+
+function Preview.Sample(displayed, shown, bar, config, state)
     if shown == 0 then return end
+    if state and Preview.SampleSupported(bar, state) then
+        local tile = SampleTile(displayed, shown, 1)
+        if state == "pressed" then tile.pressed = true
+        elseif state == "range" and config.rangeColoring then tile.tint = "rangeColor"
+        elseif state == "alert" and config.procGlow ~= ENUM.PROC_GLOW.NONE then tile.glow = true
+        elseif state == "cooldown" and not Preview.CooldownRunning(tile.cooldown) then tile.cooldownSample = true end
+        return
+    end
     if bar <= LAST_ACTION then
         if config.rangeColoring then SampleTile(displayed, shown, SAMPLE_RANGE).tint = "rangeColor" end
         if config.procGlow ~= ENUM.PROC_GLOW.NONE then SampleTile(displayed, shown, SAMPLE_GLOW).glow = true end

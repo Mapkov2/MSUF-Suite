@@ -65,10 +65,17 @@ local names = {}
 for _, frame in ipairs(page.cards) do names[#names + 1] = frame.card.name end
 Check(table.concat(names, ", ") == "Current look, Midnight Dark, Midnight Blue, Clean Modern, Class Style, MSUF Forever",
     "the look cards are " .. table.concat(names, ", "))
+do
+    local selected, steps = P.LookPage.Selected(page), #M.historyUndo
+    Click(page.cards[1])
+    Check(selected == page.cards[4].card.key and page.cards[4].selected and #M.historyUndo == steps,
+        "AB-8 unchanged Current look displaced Clean Modern")
+end
 local overview = Adapter.preview and Adapter.preview.overview
 Check(overview and overview:IsShown() and not Adapter.preview.host:IsShown(), "the overview does not replace the bar preview")
 overview:SetSize(560, 600)
 MenuWorld.FireScript(overview, "OnSizeChanged")
+Check(overview.zoomBar and overview.zoomBar.actions.zoomFit, "overview has no Fit")
 local drawn = 0
 for index, bar in pairs(overview.bars) do
     if bar:IsShown() then
@@ -156,6 +163,23 @@ Click(overview.bars[first])
 Check(P.EditorRegistry.Scope(mod) == "bar" .. first and not page.active and not overview:IsShown(),
     "a click on a bar in the overview does not open its tab")
 
+do
+    local preview = Adapter.preview
+    Check(preview.fields:BoxFor("bar" .. first .. "Size") and preview.fields:BoxFor("bar" .. first .. "X")
+        and preview.fields:BoxFor("bar" .. first .. "Y"), "the initial preview lacks size and position")
+    for _, key in ipairs({ "highlights", "usable" }) do
+        local model, found = ui.elementPanel.model
+        for _, def in ipairs(model.LIST) do
+            if def.home.key == key then
+                found = model.Applies(ui, def) and model.Inspect(ui, def, true)
+                Check(P.EditorRegistry.Scope(mod) == "all" and not page.active, key .. " missed shared settings")
+                mod.adapter.SetScope("bar" .. first)
+            end
+        end
+        Check(found, key .. " is missing on the bar tab")
+    end
+end
+
 -- 5. arrangement tiles on bar 1.
 local ctx = M.cache.suite_actionbars.context
 local row = { frame = F.env.CreateFrame("Frame", nil, F.env.UIParent), widgets = {} }
@@ -167,6 +191,7 @@ local tiles = {}
 for _, widget in ipairs(row.widgets) do
     if widget.rows then tiles[#tiles + 1] = widget end
 end
+Check(#row.widgets == 6, "a second row control appears below the tiles")
 Check(#tiles == 6, "the arrangement has " .. #tiles .. " tiles")
 for _, n in ipairs({ 12, 8 }) do
     P.Set(ID, "bar1Buttons", n)
@@ -219,10 +244,80 @@ Click(tab)
 mod.adapter.SetScope("bar1")
 Adapter.SelectInPreview("actionBar", "bar1X")
 local fields = Adapter.preview.fields
+local view = Adapter.preview
+Check(view.showAs and view.showAs.views.pressed, "missing action button samples")
+local function SizeColumn(width)
+    ui.columns.preview = width
+    view.column:SetSize(width, 630)
+    MenuWorld.FireScript(view.column, "OnSizeChanged", width, 630)
+end
+SizeColumn(812)
+Adapter.SelectInPreview("actionBar", "bar1X")
+local wideHeight = view.fieldsHeight
+local wide = fields.resetBar:IsShown() and fields:GetWidth() == 628
+SizeColumn(464)
+local narrow = fields:GetWidth() == 448 and not fields.resetBar:IsShown() and not fields.barLabel:IsShown()
+    and view.fieldsHeight > wideHeight and select(5, view.showAs:GetPoint()) == view.fieldsHeight + 16
+SizeColumn(812)
+Finding(wide and narrow and fields.resetBar:IsShown() and view.fieldsHeight == wideHeight,
+    "resizing the column left the whole bar fields or Reset outside the preview")
+local initial = view.showAs.spec.view()
+local sampleSteps = #M.historyUndo
+for _, id in ipairs({ "normal", "cooldown", "range", "alert", "pressed" }) do
+    Click(view.showAs.views[id])
+    Check(view.sampleState == id and #M.historyUndo == sampleSteps, "preview wrote settings or missed " .. id)
+end
+local restored = view.showAs:ChooseView("default")
+Finding(initial == "default" and restored and not view.sampleState and view.showAs.views.default.toolbarLit
+    and P.ActionBarPreview.RechargeSample(view) and (P.Suite.Client.isForever or view.assist and view.assist:IsShown())
+    and #M.historyUndo == sampleSteps,
+    "the initial samples cannot be restored after choosing a button state")
+Check(fields.visibleFields[1].id == "bar1Size" and fields.visibleFields[3].id == "bar1Y", "whole bar needs Size, X, Y")
+Check(fields.barLabel and fields.resetBar, "whole bar needs a label and reset")
 Check(fields:IsShown(), "the whole bar's exact fields do not show on Bar 1")
 Click(tab)
 mod.adapter.SetScope("bar2")
 Finding(fields:IsShown(), "the exact fields are gone on Bar 2 after All bars")
+Click(tab)
+Click(page.wide)
+assert(mod.nav.SelectPart("flyouts"))
+local flyoutWidth = fields:GetWidth()
+Click(tab)
+ui.body:SetWidth(980)
+ui:Layout()
+MenuWorld.FireScript(view.column, "OnSizeChanged")
+Click(page.wide)
+Finding(fields:IsShown() and fields:BoxFor("flyoutButtonScale") and fields:GetWidth() < flyoutWidth
+    and fields:GetWidth() == view.column:GetWidth() - 16, "the shared flyout size field kept the old width after resizing All bars")
+ui.body:SetWidth(1240)
+ui:Layout()
+mod.adapter.SetScope("bar2")
+do
+    local config, enum = P.S.Config(ID), P.Suite.ActionBarEnum
+    local pushed, proc = config.pushedStyle, config.procGlow
+    config.pushedStyle, config.procGlow = enum.HIGHLIGHT.BORDER, enum.PROC_GLOW.BLIZZARD
+    F.env.GetNumShapeshiftForms = function() return 1 end
+    F.env.GetShapeshiftFormInfo = function() return 132355 end
+    F.env.GetPetActionInfo = function() return "Bite", 132355 end
+    F.env.GetShapeshiftFormCooldown = function() return 0, 0, 0 end
+    F.env.GetPetActionCooldown = F.env.GetShapeshiftFormCooldown
+    for _, bar in ipairs({ enum.BAR.STANCE, enum.BAR.PET }) do
+        mod.adapter.SetScope("bar1")
+        assert(view.showAs:ChooseView("alert"))
+        mod.adapter.SetScope("bar" .. bar)
+        local tile = view.displayed[1]
+        local gated = not tile.glow and not view.sampleState and not view.showAs:ChooseView("alert")
+            and not view.showAs:ChooseView("range")
+        assert(view.showAs:ChooseView("pressed"))
+        Finding(gated and tile.press and tile.press:IsShown() and not (tile.pressEdges and tile.pressEdges[1]:IsShown()),
+            "bar " .. bar .. " offers action-only states or draws a pressed border")
+    end
+    mod.adapter.SetScope("bar2")
+    Finding(view.showAs.views.range.toolbarShown and view.showAs.views.alert.toolbarShown
+        and view.displayed[1].pressEdges[1]:IsShown(), "an action bar lost its samples or pressed border")
+    config.pushedStyle, config.procGlow = pushed, proc
+    view.showAs:ChooseView("default")
+end
 -- Bar 10's own actions show their icons.
 local virtualIcon = P.S.ActionBarPreviewVirtualIcon
 P.S.ActionBarPreviewVirtualIcon = function(ordinal) return "icon" .. ordinal, true end
@@ -247,11 +342,50 @@ for _, index in ipairs({ 1, 2 }) do
     Finding(bar:IsShown() and left >= 0 and -top >= 0 and left + bar:GetWidth() <= screen:GetWidth() + 0.5
         and -top + bar:GetHeight() <= screen:GetHeight() + 0.5, "the overview draws bar " .. index .. " outside its box")
 end
+P.SetMany(ID, { bar2Point = 5, bar2X = 0, bar2Y = -660 })
+MenuWorld.FireScript(overview, "OnSizeChanged")
+local _, _, _, _, y1 = overview.bars[1]:GetPoint()
+local _, _, _, _, y2 = overview.bars[2]:GetPoint()
+Finding(y2 >= y1 + overview.bars[2]:GetHeight(), "offscreen bars overlap")
+Finding(page.spec.stone, "missing card background")
+Finding(not Adapter.preview.showAs:IsShown(), "the bar sample chooser leaked onto Looks")
+local pic = page.cards[2].picture
+pic:SetSize(250, 118)
+local icon = P.ActionBarPreview.Icon
+P.ActionBarPreview.Icon = function() end
+page.spec.paint(page.cards[2].card, pic, page.spec.values(page.cards[2].card.key))
+local focus = pic.cells[3]
+Finding(focus.highlight and focus.highlight:IsShown(), "Dark needs its soft highlight")
+page.spec.paint(page.cards[3].card, pic, page.spec.values(page.cards[3].card.key))
+Finding(focus.highlight and not focus.highlight:IsShown() and focus.icon:GetWidth() < pic.cells[2].icon:GetWidth(),
+    "Blue needs a highlighted border instead of Dark's fill")
+do
+    local current = page.cards[1]
+    local picture = current.picture
+    picture:SetSize(250, 118)
+    local values = { interactionClassColor = true, interactionColor = "ff0000", borderClassColor = false,
+        highlightStyle = P.Suite.ActionBarEnum.HIGHLIGHT.FILL }
+    local _, class = F.env.UnitClass("player")
+    local palette = F.env.CUSTOM_CLASS_COLORS
+    F.env.CUSTOM_CLASS_COLORS = { [class] = { r = 0, g = 1, b = 0 } }
+    page.spec.paint(current.card, picture, values)
+    local glow = picture.cells[3].highlight
+    local color, set = nil, glow.SetColorTexture
+    glow.SetColorTexture = function(_, r, g, b) color = { r, g, b } end
+    page.spec.paint(current.card, picture, values)
+    glow.SetColorTexture, F.env.CUSTOM_CLASS_COLORS = set, palette
+    Finding(color[1] == 0 and color[2] == 1 and color[3] == 0, "Current look ignored class-colored highlights")
+end
+P.ActionBarPreview.Icon = icon
+Finding(pic.cells[1].icon.texture == 132355 and pic.cells[11].icon.texture == 134951, "empty bars hide look samples")
 -- A bar tab's rows show a setting's value, not a count of switches.
 mod.adapter.SetScope("bar1")
 P.ElementList.BuildRest(ui.elementPanel)
 for _, row in ipairs(ui.elementPanel.order) do
     local text = ui.elementPanel.model.PresenceLabel(ui, row.def)
+    if row.def.home.key == "rows" or row.def.home.key == "sideArt" then
+        Finding(text == "", row.def.label .. " has a stray value")
+    end
     Finding(row.def.label == "Side art" or not tostring(text):find(" on$"), row.def.label .. " shows " .. tostring(text))
 end
 -- Maximize builds a second copy of the page, Restore shows the first again: a tab picked in the maximized copy is
@@ -272,5 +406,24 @@ MenuWorld.FireScript(first.body, "OnShow")
 MenuWorld.FireScript(firstPreview.column, "OnShow")
 Finding(Adapter.preview == firstPreview and not page.active and first.elementPanel:IsShown() and first.inspector:IsShown(),
     "after Restore the first copy keeps its Looks on Bar 1")
+-- The outer home switch owns the history scope and label, even when its setter also records history.
+local panel, keybind = ui.elementPanel
+for _, def in ipairs(panel.model.LIST) do
+    if def.key == "keybind" then keybind = def break end
+end
+for _, bar in ipairs({ "bar1", "bar2" }) do
+    mod.adapter.SetScope(bar)
+    assert(keybind and M.SyncExternalHistoryState())
+    local steps, run = #M.historyUndo, M.RunWithHistory
+    M.RunWithHistory = function(label, source, write, scope)
+        M.RunWithHistory = run
+        Finding(scope == "provider:MSUF_Suite", "Keybind captured the whole profile")
+        return run(label, source, write, scope)
+    end
+    assert(P.ElementList.TogglePresence(panel, keybind) and M.RunWithHistory == run and #M.historyUndo == steps + 1)
+    local label = M.historyUndo[#M.historyUndo].label
+    Finding(label:find(P.Tr(mod.search.KindLabel(bar)) .. ", " .. P.Tr(keybind.label), 1, true),
+        bar .. " missing from " .. label)
+end
 Check(#found == 0, table.concat(found, "\n"))
 print(("PASS action bars looks %s %d checks"):format(arg[2] or "Mainline", checks))

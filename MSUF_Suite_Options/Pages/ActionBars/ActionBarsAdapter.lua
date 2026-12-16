@@ -19,7 +19,7 @@ end
 
 -- Keep the scope beside the controls while moving between otherwise identical bar tabs.
 function Adapter.AppliesText(part, scope)
-    if scope then return P.ActionBarsScopeLabel(scope) end
+    if scope and (scope == "all" or part.key ~= "actionBar") then return P.ActionBarsScopeLabel(scope) end
 end
 
 function Adapter.Proxy(proxy, rule)
@@ -51,10 +51,8 @@ local function ButtonShortcut(id, label, suffix)
     end }
 end
 local emptySlots = { ButtonShortcut("emptySlots", "Empty slots", "ShowEmpty") }
-local buttonLinks = { ButtonShortcut("buttonSize", "Button size", "Size"), emptySlots[1] }
 function Adapter.Actions(part, scope)
     if not scope or scope == "all" then return end
-    if part.key == "actionBar" then return buttonLinks end
     if part.key == "visibility" then return emptySlots end
 end
 
@@ -379,7 +377,7 @@ local function Arrangement(env, row, spec)
     end
     Paint()
     P.M.TrackRefresh(env.ctx, Paint)
-    return Own(env, row, spec, -2 * (TILE_H + TILE_GAP) - 4)
+    return -2 * (TILE_H + TILE_GAP) - 4
 end
 
 -- Blizzard owns the extra action and zone ability buttons and moves them in
@@ -455,6 +453,7 @@ Adapter.RowShown = P.MergedRows.RowShown(ID)
 
 ------------------------------------------------------------------ hooks
 -- Hosted parts switch with their own module's rule (the list switch).
+local SHARED_SWITCH = { cooldownText = "cooldownNumbers", flyouts = "flyoutArrow" }
 local HOSTED_SWITCH = { keyAudit = "keyAudit", autoUprank = "autoUprank" }
 local function HostedRule(part)
     local id = HOSTED_SWITCH[part and part.key or ""]
@@ -462,16 +461,25 @@ local function HostedRule(part)
     if rule and P.Available(id) then return id, rule end
 end
 function Adapter.PresenceKey(part)
+    local key = SHARED_SWITCH[part.key]
+    if key then return key, Rule(key) end
     local id, rule = HostedRule(part)
     if id then return id .. ":enabled", rule end
 end
 function Adapter.Presence(part)
+    local key = SHARED_SWITCH[part.key]
+    if key then return P.Get(ID, key) == true end
     local id = HostedRule(part)
     if id then return P.Get(id, "enabled") == true end
 end
 
 -- The bar's switch is its visibility mode (Never = off); on restores the mode it had.
 function Adapter.SetPresence(part, scope, on)
+    local key = SHARED_SWITCH[part.key]
+    if key and scope ~= "all" then
+        if P.Combat() then return false end
+        return P.Set(ID, key, on == true) ~= false
+    end
     local hosted = HostedRule(part)
     if hosted then
         if P.Combat() then return false end

@@ -119,7 +119,7 @@ function Adapter.OnScope(scope)
     local dropped = part and scope and not registry.HasScope(part.applies, scope)
     local ui = PreviewUi()
     if not ui then return end
-    if dropped then ui.selectedHandle = "canvas" end
+    if dropped or not ui.selectedHandle then ui.selectedHandle = "canvas" end
     ui.Paint()
     if ui.selectedHandle then Show(ui, ui.selectedHandle) end
     -- Copy and Reset belong to a bar tab (the top bar's shown() runs on refreshes only).
@@ -170,13 +170,21 @@ end
 local function Fit(ui, column)
     local width, height = math.floor(column:GetWidth() or 0), math.floor(column:GetHeight() or 0)
     if width < 100 or height < 100 then return end
-    local fields = ui.fieldsHeight > 0 and ui.fieldsHeight + PAD or 0
+    local resized = ui.width ~= width - 2 * PAD
     ui.width = width - 2 * PAD
+    if resized and ui.selectedHandle and ui.host:IsVisible() and not P.Combat() then
+        P.ActionBarsPreviewFields.Show(ui, ui.selectedHandle, Adapter.Bar(), nil, true)
+    end
+    local fields = ui.fieldsHeight > 0 and ui.fieldsHeight + PAD or 0
     ui.zoomBar:Layout(ui.width)
     local top = PAD + ui.zoomBar.rowHeight + P.PreviewToolbar.BELOW
-    ui.height = math.max(MIN_HOST, height - top - PAD - fields)
+    local scenes = ui.showAs:Layout(math.max(1, ui.width - 86 - ui.snap:GetWidth())) + PAD
+    ui.showAs:ClearAllPoints()
+    ui.showAs:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", PAD + 76, PAD + fields)
+    ui.snap:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", -PAD, PAD + fields)
+    ui.height = math.max(MIN_HOST, height - top - PAD - fields - scenes)
     ui.host:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -top)
-    P.EditorShell.PreviewHeight(ui.shell, MIN_HOST + top + PAD + fields)
+    P.EditorShell.PreviewHeight(ui.shell, MIN_HOST + top + PAD + fields + scenes)
     ui.host:SetSize(ui.width, ui.height)
     P.PreviewInteraction.SizeBar(ui.selection, ui.width)
     ui.Paint()
@@ -201,6 +209,24 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     ui.zoom = P.PreviewToolbar.NewZoom(function() ui.Paint() end)
     ui.zoomBar = P.PreviewToolbar.New(column, { actions = ui.zoom.actions })
     ui.zoomBar:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
+    ui.snap = P.PreviewSnap.Button(column)
+    ui.sampleBar = Adapter.Bar()
+    ui.showAs = P.PreviewToolbar.New(column, {
+        views = { { id = "default", label = "Default" }, { id = "normal", label = "Normal" },
+            { id = "cooldown", label = "On cooldown" }, { id = "range", label = "Out of range" },
+            { id = "alert", label = "Spell alert" }, { id = "pressed", label = "Pressed" } },
+        view = function() return ui.sampleState or "default" end,
+        viewShown = function(id) return Preview.SampleSupported(ui.sampleBar, id) end,
+        setView = function(id)
+            if P.Combat() then return end
+            ui.explicitDefault = id == "default"
+            ui.sampleState = id ~= "default" and id or nil
+            ui.Paint()
+        end,
+    })
+    local caption = P.T.Font(ui.showAs, "GameFontHighlightSmall", "Show it as", P.T.colors.muted)
+    caption:SetPoint("RIGHT", ui.showAs, "LEFT", -6, 0)
+    ui.showAs:Refresh()
     local clip = CreateFrame("Frame", nil, ui.host)
     clip:SetPoint("TOPLEFT", ui.host, "TOPLEFT")
     clip:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", 0, 40)

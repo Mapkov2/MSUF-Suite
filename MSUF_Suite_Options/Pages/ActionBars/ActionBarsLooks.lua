@@ -53,14 +53,10 @@ local function Resolve(values)
         if value == nil then value = c[key] end
         return value
     end
-    local border = V("borderColor")
-    if V("borderClassColor") then
-        local _, class = UnitClass("player")
-        local color = not Suite.IsSecret(class) and class and RAID_CLASS_COLORS[class]
-        if color then border = string.format("%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255) end
-    end
+    local border = Preview.ClassColor(V("borderClassColor"), V("borderColor"))
     return { border = border, borderSize = math.min(2, V("borderSize")), zoom = V("iconZoom") / 100, slot = V("slotColor"),
-        slotAlpha = V("slotAlpha") / 100, key = V("keybindColor"), config = c }
+        slotAlpha = V("slotAlpha") / 100, key = V("keybindColor"), config = c,
+        highlight = V("highlightStyle"), accent = Preview.ClassColor(V("interactionClassColor"), V("interactionColor")) }
 end
 
 ------------------------------------------------------------------ small buttons
@@ -81,14 +77,21 @@ end
 -- One button at x, y (from the parent's top left), size wide and height high: the border color, the icon inset by the
 -- border (the empty slot color without an action), the keybind on buttons large enough to read it. Hidden when empty
 -- and empty slots are off.
+local samples = { 132355, 135358, 132347, 132369, 132345, 132223, 132326, 132343, 132337, 132346, 134951 }
 local function PaintCell(cell, parent, x, y, size, height, bar, ordinal, look, keyShown, showEmpty)
     local texture, filled = Preview.Icon(bar, ordinal)
+    if look.card and not filled then
+        texture = samples[(bar - 1) * 6 + ordinal]
+        filled = texture ~= nil
+    end
     if not filled and not showEmpty then return ShowCell(cell, false) end
-    local inset = look.borderSize
+    local focus = look.card and bar == 1 and ordinal == 3
+    local rim = focus and look.highlight == Suite.ActionBarEnum.HIGHLIGHT.BORDER
+    local inset = rim and 3 or look.borderSize
     cell.edge:ClearAllPoints()
     cell.edge:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     cell.edge:SetSize(size, height)
-    cell.edge:SetVertexColor(P.RGB(look.border))
+    cell.edge:SetVertexColor(P.RGB(rim and look.accent or look.border))
     cell.icon:ClearAllPoints()
     cell.icon:SetPoint("TOPLEFT", parent, "TOPLEFT", x + inset, -y - inset)
     cell.icon:SetSize(math.max(1, size - 2 * inset), math.max(1, height - 2 * inset))
@@ -98,6 +101,15 @@ local function PaintCell(cell, parent, x, y, size, height, bar, ordinal, look, k
     else
         local r, g, b = P.RGB(look.slot)
         cell.icon:SetColorTexture(r, g, b, look.slotAlpha)
+    end
+    if focus then
+        local glow = cell.highlight or parent:CreateTexture(nil, "OVERLAY")
+        cell.highlight = glow
+        glow:SetAllPoints(cell.icon)
+        local r, g, b = P.RGB(look.accent)
+        glow:SetColorTexture(r, g, b, 0.25)
+        glow:SetBlendMode("ADD")
+        glow:SetShown(look.highlight == Suite.ActionBarEnum.HIGHLIGHT.FILL)
     end
     cell.keyShown = keyShown and size >= 18
     if cell.keyShown then
@@ -114,6 +126,7 @@ local function PaintCard(_, frame, values)
     local look, width, height = Resolve(values), frame:GetWidth(), frame:GetHeight()
     if width < 40 or height < 20 then return end
     -- A 2 px edge (none stays none): the looks differ mostly in their border colors, a thinner edge hides them on a card.
+    look.card = true
     look.borderSize = look.borderSize > 0 and 2 or 0
     local gap = 4
     local size = math.max(8, math.min(40, math.floor((width - 5 * gap - 16) / 6), math.floor((height - gap - 12) / 1.8)))
@@ -150,7 +163,7 @@ end
 -- A bar at its screen place (anchor point and offset on the screen, scaled by s), its buttons as the bar lays them out
 -- (square action buttons at their height percent, as the bar preview draws them).
 local ENUM = Suite.ActionBarEnum
-local function PaintBar(bar, c, look, s)
+local function PaintBar(bar, c, look, s, bars)
     local p, index = "bar" .. bar.index, bar.index
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
@@ -169,7 +182,22 @@ local function PaintBar(bar, c, look, s)
     local left = fx * (screenWidth - width) + c[p .. "X"] * s
     local top = fy * (screenHeight - tall) - c[p .. "Y"] * s
     left = math.max(0, math.min(left, screenWidth - width))
-    top = math.max(0, math.min(top, screenHeight - tall))
+    if top + tall > screenHeight then
+        top = screenHeight - tall
+        -- Stack bars that would otherwise land on the same bottom edge.
+        for i = 1, index - 1 do
+            local prior = bars[i]
+            if prior and prior:IsShown() and prior.bottomEdge and left < prior.left + prior:GetWidth()
+                and prior.left < left + width then
+                top = math.min(top, prior.bottomEdge - tall - 5)
+            end
+        end
+        bar.bottomEdge = top
+    else
+        bar.bottomEdge = nil
+    end
+    bar.left = left
+    top = math.max(0, top)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", bar:GetParent(), "TOPLEFT", left, -top)
     for i = 1, math.max(n, #bar.cells) do
@@ -188,17 +216,23 @@ local function PaintBar(bar, c, look, s)
 end
 
 local function PaintOverview(o)
-    if not o:IsVisible() then return end
+    if not o:IsVisible() or P.Combat() then return end
     local c, look = S.Config(ID), Resolve(nil)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
     local s = math.min((o:GetWidth() - 32) / screenWidth, (o:GetHeight() - 72) / screenHeight)
     if not (s > 0) then return end
+    s = o.zoom:Scale(s)
+    o.zoomBar:Refresh()
+    local room = math.max(1, o:GetWidth() - 24)
+    o.zoomBar:Layout(room)
+    o.hint:ClearAllPoints()
+    o.hint:SetPoint("TOPLEFT", o, "TOPLEFT", 16, room < 490 and -44 or -16)
     o.screen:SetSize(screenWidth * s, screenHeight * s)
     for index = 1, COUNT do
         local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index)
         local bar = (shown or o.bars[index]) and OverviewBar(o, index)
         if bar then bar:SetShown(shown) end
-        if shown then PaintBar(bar, c, look, s) end
+        if shown then PaintBar(bar, c, look, s, o.bars) end
     end
 end
 
@@ -208,10 +242,13 @@ local function NewOverview(column)
     o:SetFrameLevel(column:GetFrameLevel() + 30)
     o:EnableMouse(true)
     o:SetClipsChildren(true)
+    P.LookPage.Stone(o)
     o.bars = {}
-    o.hint = T.Font(o, "GameFontNormal", "", T.colors.title)
-    o.hint:SetPoint("TOPLEFT", o, "TOPLEFT", 16, -16)
+    o.hint = T.Font(o, "GameFontNormal", "", T.colors.title, T.EditorRole("editorSection"))
     P.SetTranslatedText(o.hint, Tr("Click a bar to change only that one"))
+    o.zoom = P.PreviewToolbar.NewZoom(function() PaintOverview(o) end)
+    o.zoomBar = P.PreviewToolbar.New(o, { actions = o.zoom.actions })
+    o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
     o.screen = CreateFrame("Frame", nil, o)
     o.screen:SetPoint("CENTER", o, "CENTER", 0, -12)
     o:SetScript("OnSizeChanged", PaintOverview)
@@ -228,10 +265,17 @@ local function ShowOverview(on, painted)
     if on and not ui.overview then ui.overview = NewOverview(ui.column) end
     local o = ui.overview
     if not o then return end
-    if ui.fields then ui.fields:SetShown(not on and ui.fieldsHeight > 0) end
+    -- The column can resize with the bar hidden. A scope change already refits the fields in OnScope.
+    if not on and o:IsShown() and not painted and ui.selectedHandle and ui.column:IsVisible() and not P.Combat() then
+        P.ActionBarsPreviewFields.Show(ui, ui.selectedHandle, Adapter.Bar())
+    elseif ui.fields then
+        ui.fields:SetShown(not on and ui.fieldsHeight > 0)
+    end
     if o:IsShown() == on then return end
     ui.host:SetShown(not on)
     if ui.zoomBar then ui.zoomBar:SetShown(not on) end
+    if ui.showAs then ui.showAs:SetShown(not on) end
+    if ui.snap then ui.snap:SetShown(not on) end
     o:SetShown(on)
     if not on and not painted then ui.Paint() end
 end
@@ -314,8 +358,8 @@ end
 -- "Stack counts" of the drawing has no setting behind it (a count always shows), so it is left out.
 local function Spec()
     return { id = ID, page = PAGE, scope = "All bars", title = "Pick a look for all action bars",
-        caption = "Changes border, highlights and text colors. Your spells and keys stay.", columns = 2,
-        looks = CARDS, keys = Keys, values = Values, paint = PaintCard,
+        caption = "Changes border, highlights and text colors. Your spells and keys stay.", columns = 2, stone = true,
+        looks = CARDS, keys = Keys, values = Values, paint = PaintCard, keepMatchingLook = true,
         rows = {
             { kind = "chips", title = "Bars on my screen", items = BarChips() },
             { kind = "chips", title = "On every button", items = { EveryButtonChip("Keybinds", "Keybind"),
@@ -327,6 +371,12 @@ end
 -- Called by the page's build with the shell's ui. A click on the All bars tab shows the looks again, also while
 -- the tab is already selected (the shell skips a scope it already has).
 function Looks.Attach(ctx, ui)
+    local model = ui.elementPanel.model
+    local label = model.PresenceLabel
+    function model.PresenceLabel(shell, def)
+        if def.home.key == "rows" or def.home.key == "sideArt" then return "" end
+        return label(shell, def)
+    end
     ui.actionBarLooks = P.LookPage.AttachShell(ui, Spec())
     local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
     if tab then
