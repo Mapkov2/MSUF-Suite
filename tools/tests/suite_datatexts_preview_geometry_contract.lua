@@ -150,6 +150,7 @@ assert(not fields:BoxFor("bar2Layer"), "the layer shortcut has a duplicate numer
 assert(P.S.SetMany(ID, { bar2Layer = 7 }))
 assert(ui.preview.footer and ui.preview.footer > 0, "the canvas left no room for the fields")
 Spec("place1")
+for _, key in ipairs({ "bar2Width", "bar2X", "bar2Y" }) do assert(fields:BoxFor(key), key) end
 assert(fields:BoxFor("bar2Slot1Scale"), "a place has no exact scale field")
 
 -- The Layer chip's popup (EditorChips calls adapter.OpenLayer): one step forward is one write.

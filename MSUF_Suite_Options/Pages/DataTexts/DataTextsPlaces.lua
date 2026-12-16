@@ -11,7 +11,7 @@ local quick = {
     { "coordinates", "Coordinates", "48.2, 61.7" }, { "specialization", "Specialization", "Arms" }, { "friends", "Friends", "7" },
     { "guild", "Guild", "23" }, { "mail", "Mail", "2 new" },
 }
-local short = { bags = "Bags", durability = "Armor", guild = "Guild", friends = "Friends" }
+local short = { bags = "Bags", guild = "Guild", friends = "Friends" }
 
 function Places.Selected(ui, bar)
     local slot = ui and ui.inspectedKey and tonumber(ui.inspectedKey:match("^place(%d+)$"))
@@ -118,8 +118,10 @@ local function SlotList(env, row, bar, slot)
 end
 
 local function SourceTiles(env, row, list, bar, slot, block)
-    local width = (env.controlWidth - 12) / 3
-    local title = P.Text(row.frame, Tr("Drag to move it. Pick below what place %d shows."):format(slot), 16, 0, env.controlWidth, T.colors.muted)
+    local columns = math.max(1, math.min(3, math.floor((env.controlWidth + 6) / 120)))
+    local width = (env.controlWidth + 6) / columns - 6
+    local title = P.Text(row.frame, "", 16, 0, env.controlWidth, T.colors.muted)
+    P.SetTranslatedText(title, Tr("Drag to move it. Pick below what place %d shows."):format(slot))
     title:ClearAllPoints()
     title:SetPoint("TOPLEFT", list.host, "BOTTOMLEFT", 0, -4)
     local top = math.max(24, math.ceil(title:GetStringHeight()) + 8)
@@ -137,7 +139,7 @@ local function SourceTiles(env, row, list, bar, slot, block)
     for i = 1, #quick + 1 do
         local info = quick[i]
         local tile = Cell(row.frame, width, 57)
-        tile:SetPoint("TOPLEFT", list.host, "BOTTOMLEFT", ((i - 1) % 3) * (width + 6), -top - math.floor((i - 1) / 3) * 63)
+        tile:SetPoint("TOPLEFT", list.host, "BOTTOMLEFT", ((i - 1) % columns) * (width + 6), -top - math.floor((i - 1) / columns) * 63)
         tile:SetScript("OnClick", Choose)
         -- The empty box of the picture: the tick below fills it on the place's current data.
         local box = T.Panel(tile.panel, nil, T.colors.panel, T.colors.borderSoft)
@@ -170,7 +172,7 @@ local function SourceTiles(env, row, list, bar, slot, block)
             tile:SetEnabled(not P.Combat() and (not entry or Suite.DataTextSourceAvailable(entry.key)))
         end
     end)
-    return top + 4 * 63
+    return top + math.ceil(#list.tiles / columns) * 63
 end
 
 -- Source settings have one shared search owner. A place can open that exact row

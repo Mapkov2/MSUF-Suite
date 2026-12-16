@@ -10,14 +10,14 @@ local function Click(button) F.MenuWorld.FireScript(button, "OnClick", "LeftButt
 local function SetScope(scope)
     mod.adapter.SetScope(scope)
 end
-local function Looks()
+local function Looks(clipWidth)
     local ui = UI()
     ui.body:SetSize(1440, 800)
     ui:Layout()
     local page = assert(ui.dataTextLooks)
     assert(page.active and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(), "look tab hidden")
     if not page.built then F.MenuWorld.FireScript(page.frame, "OnShow") end
-    page.holder.clip:SetWidth(700)
+    page.holder.clip:SetWidth(clipWidth or 700)
     page:Layout()
     -- Drain just the picture batches. Global timers after Undo also run unrelated host modules.
     local queue, after = {}, F.env.C_Timer.After
@@ -89,7 +89,74 @@ local function Layouts(looks)
         end
     end
 end
+do
+    local open, entries, opened = P.AnchoredContextMenu
+    local enabled, ids = Get("enabled"), config.barIds
+    P.AnchoredContextMenu = function(anchor, build)
+        opened = opened + 1
+        assert(anchor == UI().topActions.more and anchor:IsVisible(), "search opened a hidden Data Bars action")
+        local function Entry(_, title) entries[title] = true end
+        build(nil, { CreateButton = Entry, CreateCheckbox = Entry })
+    end
+    for _, case in ipairs({ { "action.deleteBars", "action", "Delete bars" }, { "enabled", "setting", "Enable Data Bars" } }) do
+        SetScope("allBars")
+        entries, opened = {}, 0
+        local link = P.Meta(mod.page, ID, case[1], case[2], mod.page .. "_dataTexts_module")
+        M.SearchBridge.OpenSearchTarget(mod.page, case[3], nil, nil, nil, link)
+        mw:RunTimers(200)
+        assert(enabled == Get("enabled") and ids == config.barIds, "navigation changed Data Bars")
+        assert(opened == 1 and entries[case[3]] and UI().dataTextLooks.active, "search did not reveal " .. case[3] .. " on the overview")
+    end
+    entries, opened = {}, 0
+    assert(mod.nav.Reveal("enabled", { quiet = true }) and opened == 0, "quiet section navigation opened More")
+    assert(mod.nav.Reveal("enabled") and opened == 1 and entries["Enable Data Bars"], "editor search missed the enable entry")
+    P.AnchoredContextMenu = open
+    SetScope("bar1")
+    SetScope("allBars")
+end
 local page = Looks()
+do
+    local ui = UI()
+    local tabs = ui.selector.buttons
+    local plus = ui.topActions.addBar
+    local _, anchor, edge = plus:GetPoint()
+    local issues = {}
+    local function Check(ok, why) if not ok then issues[#issues + 1] = why end end
+    Check(anchor == tabs[#tabs] and edge == "RIGHT" and plus:GetWidth() <= 34, "plus placement")
+    Check(ui.topActions.more and not ui.enableSwitch:IsShown() and ui.topActions.deleteBars == nil, "extra header actions")
+    Check(not ui.enableSwitch.text:IsShown() and not ui.enableSwitch._msuf2LabelHit:IsShown(),
+        "the hidden enable switch still covers More")
+    local open, entries = P.AnchoredContextMenu, {}
+    P.AnchoredContextMenu = function(_, build)
+        build(nil, { CreateButton = function(_, name, click) entries[name] = click end,
+            CreateCheckbox = function(_, name, get, click) entries[name] = click end })
+    end
+    if ui.topActions.more then Click(ui.topActions.more) end
+    P.AnchoredContextMenu = open
+    Check(entries["Enable Data Bars"] and entries["Delete bars"], "More lost an action")
+    Check(page.cards[1].name._msuf2FontRole == "card", "regular data caption")
+    Check(ui.preview.toolbar.actions.help and ui.preview.toolbar.actions.help:IsShown()
+        and not ui.preview.toolbar.actions.zoomOne:IsShown(), "overview toolbar")
+    Check(not ui.preview.selection:IsShown() and not ui.preview.scopeInfo.detail:IsShown(), "duplicate overview label")
+    Check(ui.preview.snap and ui.preview.snap:IsShown(), "snap missing")
+    if ui.preview.snap then
+        local before = P.PreviewSnap.Enabled()
+        local sample = { preview = ui.preview, inspectedKey = "text", dataTextGrips = { Attach = function() end } }
+        P.DataTextsShellPreview.Refresh(sample)
+        local look = mod.rows.LookValue("fontSize")
+        local function CheckResize()
+            local size, _, _, snapped = sample.dataTextGripSpec.clamp(look + 1, nil, false, 2)
+            Check(size == (P.PreviewSnap.Enabled() and look or look + 1) and snapped == P.PreviewSnap.Enabled(),
+                "Data Bars resize ignored Snap")
+        end
+        CheckResize()
+        Click(ui.preview.snap)
+        Check(P.PreviewSnap.Enabled() ~= before, "snap ignored")
+        CheckResize()
+        Click(ui.preview.snap)
+    end
+    assert(#issues == 0, table.concat(issues, ", "))
+end
 Layouts(true)
 Click(UI().topActions.addBar)
 assert(mod.overlay.IsOpen() and not page.active)
@@ -97,6 +164,42 @@ Click(mod.overlay.frame.back)
 assert(not mod.overlay.IsOpen() and page.active, "Back from gallery lost the look tab")
 assert(#UI().preview.slots < P.Suite.DataTextSlotLimit, "empty preview places allocated on open")
 assert(#page.cards == 6 and #page.rows[1].items == #P.Suite.DataTextPresets)
+assert(P.S.SetMany(ID, { customColors = false, look = 5 }))
+page:Refresh()
+assert(page.cards[4].selected and page.cards[1].note:GetText() == "As it was before", "shared look lost to own bar colors")
+assert(P.S.SetMany(ID, { customColors = true, look = 1 }))
+page:Refresh()
+local regressions = {}
+local function Expect(ok, text)
+    if not ok then regressions[text] = true end
+end
+do
+    for _, card in ipairs(page.cards) do
+        local strip = card.picture.bar
+        strip:SetWidth(210)
+        F.MenuWorld.FireScript(strip, "OnSizeChanged")
+        Expect(#strip.strip.labels == 4 and strip.strip.accent:GetHeight() >= 2, "faint palette preview")
+        for _, label in ipairs(strip.strip.labels) do
+            local plain = label:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local _, size = label:GetFont()
+            Expect(plain ~= "" and label:IsShown() and size >= 14 and label:GetHeight() >= 20, "unreadable palette values")
+            Expect(label:GetWidth() >= #plain * 6 and math.abs(select(5, label:GetPoint())) >= 10, "DB-1 crowded samples")
+        end
+    end
+    local strip = page.cards[2].picture.bar
+    local clock = strip.strip.labels[2]
+    -- Simulate a long localized clock label. The fixture normally counts color codes as glyphs.
+    local measure = clock.GetUnboundedStringWidth
+    clock.GetUnboundedStringWidth = function() return 124 end
+    strip:SetWidth(174)
+    F.MenuWorld.FireScript(strip, "OnSizeChanged")
+    local compact = clock:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    Expect(compact == "20:45", "narrow palette lost the time")
+    strip:SetWidth(320)
+    F.MenuWorld.FireScript(strip, "OnSizeChanged")
+    Expect(clock:GetText():find("Time", 1, true) and clock:GetText():find("20:45", 1, true), "wide palette lost the clock label")
+    clock.GetUnboundedStringWidth = measure
+end
 local width, source = Get("bar1Width"), Get("bar1Slot1")
 local function Original()
     assert(Get("look") == 1 and Get("customColors") and Get("bar2Look") == 5 and Get("bar2CustomColors"), "palette not restored")
@@ -122,11 +225,30 @@ SetScope("bar1")
 SetScope("allBars")
 page = Looks()
 SetScope("bar1")
+do
+    local more, open, remove = UI().topActions.more, P.AnchoredContextMenu
+    assert(more:IsVisible() and not UI().topActions.deleteBars, "saved deletion link has no visible destination")
+    P.AnchoredContextMenu = function(anchor, build)
+        assert(anchor == more)
+        build(nil, { CreateCheckbox = function() end, CreateButton = function(_, name, click)
+            if name == "Delete bars" then remove = click end
+        end })
+    end
+    Click(more)
+    P.AnchoredContextMenu = open
+    assert(type(remove) == "function", "Delete bars is missing from More on Bar 1")
+end
 assert(UI().inspectedKey == "place1", "tab should start on the first filled place")
 SetScope("allBars")
 page = Looks()
 local strip = assert(UI().preview.strips[1])
 assert(UI().preview.overviewMap and UI().preview.overviewMap:IsShown(), "missing minimap on docked bar")
+do
+    local view = UI().preview
+    assert(view.overviewShade and view.overviewShade:IsShown(), "unreadable bar names on bright stone")
+    assert(strip.title:GetHeight() >= 22 and view.mainName:GetHeight() >= 22, "small bar captions")
+    assert(strip:GetHeight() >= 36 and strip:GetPoint() == "TOP", "small bar at the right edge")
+end
 local animate = assert(UI().preview.animate)
 Click(animate)
 assert(UI().preview.pauseSamples and not UI().dataTextMotion.armed)
@@ -134,23 +256,61 @@ Click(animate)
 assert(not UI().preview.pauseSamples)
 Click(strip)
 assert(not animate:IsShown() and not UI().preview.overviewMap:IsShown())
+assert(not UI().preview.overviewShade:IsShown(), "overview shading leaked into the editor")
 assert(P.DataTextsRegistry.Bar() == 2, "other bar in preview did not open")
 Layouts(false)
 local view = UI().preview
 assert(P.S.Set(ID, "bar2Visibility", P.Suite.DataTextVisibility.MOUSEOVER))
+assert(P.HM.GetControlLabel(view.samples[1]):GetPoint() == "CENTER", "Normal loses its last letter to button padding")
 for i, button in ipairs(view.samples) do
     Click(button)
     assert(view.sampleMode == i and view.sample:GetAlpha() == (i == 3 and 1 or .2))
 end
 SetScope("allBars")
+-- Check the displayed size as the preset grid wraps and reuses its pictures.
+do
+    local screens = {}
+    for _, layout in ipairs({ {700, 3}, {482, 2}, {210, 1}, {700, 3} }) do
+        local tiles = Looks(layout[1]).rows[1].items
+        local firstY, columns = select(5, tiles[1]:GetPoint()), 0
+        for i, button in ipairs(tiles) do
+            if select(5, button:GetPoint()) == firstY then columns = columns + 1 end
+            local screen = assert(button.picture.screen)
+            assert(not screens[i] or screens[i] == screen, "recreated preset picture on resize")
+            screens[i] = screen
+            local scale = screen:GetScale()
+            Expect(math.abs(screen:GetWidth() * scale - (button:GetWidth() - 12)) < 1, "preset width: " .. button.item.key)
+            for _, label in ipairs({ screen:GetRegions() }) do
+                if label:GetObjectType() == "FontString" then
+                    local _, size = label:GetFont()
+                    Expect(size * scale >= 14 and label:GetStringWidth() <= label:GetWidth(), "preset text fit: " .. button.item.key)
+                end
+            end
+        end
+        Expect(columns == layout[2], "preset columns at width " .. layout[1])
+    end
+end
 local count = #P.Suite.DataTextPresets
 for i = 1, count do
     page = Looks()
     local button = page.rows[1].items[i]
     local steps = #M.historyUndo
-    assert(button.picture.screen, "missing preset picture")
+    local screen = assert(button.picture.screen, "missing preset picture")
+    local caption
+    for _, region in ipairs({ screen:GetRegions() }) do
+        if region:GetObjectType() == "FontString" and region:IsShown() and (region:GetText() or "") ~= "" then
+            caption = region:GetText()
+            local _, size = region:GetFont()
+            Expect(size >= 16 and region:GetHeight() >= 22, "small preset text: " .. button.item.key)
+        end
+    end
+    Expect(screen:GetHeight() >= 86 and screen:GetWidth() >= 188 and caption, "missing readable preset content: " .. button.item.key)
+    Expect(screen:GetWidth() * screen:GetScale() <= button:GetWidth() - 11 and screen:GetHeight() <= button:GetHeight() - 32,
+        "clipped preset: " .. button.item.key)
     Click(button)
     assert(Get("barIds") == "1,2,3" and P.DataTextsRegistry.Bar() == 3, "preset did not open a new bar " .. button.item.key)
+    Expect(P.HM.GetControlLabel(UI().topActions.resetBar):GetText() == "Reset " .. P.DataTextPage.BarName(3),
+        "DB-6 reset name")
     local sources = P.Suite.DataTextPresetSources(button.item.key)
     for slot, key in ipairs(sources) do assert(P.DataTextsRegistry.PlaceSource(3, slot) == key, key) end
     assert(#M.historyUndo == steps + 1 and M.Undo(), "preset was not one undo step")
@@ -167,6 +327,14 @@ local function Places(slot)
     return assert(row.places)
 end
 local list = Places(1)
+do
+    local panel = mod.allSettings.Current(UI())
+    for _, suffix in ipairs({ "Broker", "Currency", "Stat", "MenuLabel", "MenuSound", "MaxWidth" }) do
+        local row = panel.rowByKey["bar1Slot1" .. suffix]
+        Expect(not row or not row.frame:IsVisible(), "DB-4 unrelated options")
+    end
+end
+assert(list.tiles[7]:GetWidth() >= 114 or list.tiles[7]:GetWidth() == list.host:GetWidth(), "Coordinates is too narrow")
 assert(list.slots[1]:IsVisible() and list.add:IsEnabled() and list.tiles[1].selected)
 for i = 1, 11 do
     SetScope("bar1")
@@ -177,8 +345,15 @@ for i = 1, 11 do
     M.Refresh(UI().ctx)
     assert(Get("bar1Slot1") == button.entry.index and button.selected, "source tile failed " .. button.entry.key)
     if previous ~= button.entry.index then
+        local part = UI().inspectedKey
         assert(#M.historyUndo == steps + 1 and M.Undo() and Get("bar1Slot1") == previous, "source undo " .. button.entry.key)
+        Expect(mod.scope == "bar1" and UI().inspectedKey == part and not UI().dataTextLooks.active, "DB-3 undo left place")
     end
+end
+do
+    local failures = {}
+    for message in pairs(regressions) do failures[#failures + 1] = message end
+    assert(#failures == 0, table.concat(failures, ", "))
 end
 SetScope("bar1")
 list = Places(1)
@@ -338,6 +513,14 @@ do
     target = Target()
     assert(target.captureState(), "the picker opens again")
     assert(target.set(0.4, 0.2, 0.8) ~= false and Get(key) == "6633cc", "a place color pick after Undo did not save")
+    target = Target()
+    saved = target.captureState()
+    assert(P.Edited(ID, key) and P.Edited(ID, "bar1Slot1TextColorMode"))
+    assert(target.set(0.1, 0.3, 0.5) ~= false)
+    target.restoreState(saved)
+    assert(Get(key) == "6633cc" and P.Edited(ID, key) and P.Edited(ID, "bar1Slot1TextColorMode"),
+        "Cancel dropped the saved place color or its Reset markers")
+    assert(M.Undo())
     assert(M.Undo())
 end
 
@@ -414,4 +597,96 @@ assert(main.sample:IsShown() and P.DataTextsRegistry.OwnStyle(main.bar), "own-st
 local selected = main.bar
 main.options.onSelect(1)
 assert(P.DataTextsRegistry.Bar() == selected and UI().inspectedKey == "place1")
+do
+    local key = "bar1Slot1ValueColor"
+    P.S.ModuleState(ID).edited = nil
+    assert(M.SyncExternalHistoryState())
+    assert(P.Set(ID, "bar1StyleOverride", false) and M.Undo())
+    local steps = #M.historyUndo
+    local picker = mod.adapter.HostColor(key)
+    M.RunWithHistory("Place color", "suite:dataTexts." .. key, function()
+        local saved = picker.captureState()
+        assert(picker.set(.2, .4, .6) ~= false and P.Edited(ID, key))
+        picker.restoreState(saved)
+        return true
+    end)
+    assert(#M.historyUndo == steps and P.S.ModuleState(ID).edited == nil and M.Redo(), "first place color Cancel changed history")
+    assert(P.S.Set(ID, "enabled", true) and P.S.ApplyGlobalLook("midnightDark"))
+    assert(Get("look") == 2 and P.S.Set(ID, "enabled", false) and P.S.ApplyGlobalLook("cleanModern"))
+    local records = P.Suite.DB.suite.moduleLooks
+    local function Cancel()
+        local target = mod.adapter.HostColor(key)
+        local saved = target.captureState()
+        assert(target.set(.2, .4, .6) ~= false)
+        target.restoreState(saved)
+    end
+    Cancel()
+    assert(records[ID] == "midnightDark", "Cancel changed the disabled bar's look record")
+    assert(P.S.Set(ID, "enabled", true) and Get("look") == 5, "the bar skipped Clean Modern")
+    records[ID] = nil
+    Cancel()
+    assert(records[ID] == nil, "Cancel created a look record")
+end
+-- The menu button and an information bar should share the center of the
+-- overview. A long source gets space without changing its saved width.
+do
+    local source = P.Suite.DataTextSourceIndex
+    local retail = not P.Suite.Client.isForever
+    local values = {
+        enabled = true, bar1Enabled = true, bar2Enabled = true, bar1Name = "Micro menu", bar2Name = "Empty bar",
+        bar1StyleOverride = false, bar2StyleOverride = true, bar1Vertical = false, bar2Vertical = false,
+        bar1MinimapDock = false, bar2MinimapDock = false, bar1FullScreen = false, bar2FullScreen = false,
+        bar1Width = 180, bar1Height = 26, bar2Width = 390, bar1Layout = P.Suite.DataTextLayout.EQUAL,
+        bar1Slot1 = source.microMenu, bar2Slot1 = source.durability, bar2ShowLabels = true, bar2BagBadge = false,
+        bar2Slot2 = retail and source.mythicRating or source.clock, bar2Slot3 = retail and source.portals or source.gold,
+    }
+    for i = 2, P.Suite.DataTextSlotLimit do
+        values["bar1Slot" .. i] = 1
+        if i > 3 then values["bar2Slot" .. i] = 1 end
+    end
+    P.S.Config(ID).barIds = "1,2"
+    assert(P.S.SetMany(ID, values))
+    P.DataTextsRegistry.Sync()
+    SetScope("bar1")
+    SetScope("allBars")
+    Looks()
+    local view = UI().preview
+    local button = assert(view.strips[1])
+    -- The fixture counts markup as visible text. Measure actual characters here.
+    local function Measure(label)
+        local text = label:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        return #text * 8
+    end
+    for _, label in ipairs(button.strip.labels) do label.GetUnboundedStringWidth = Measure end
+    F.MenuWorld.FireScript(view.host, "OnSizeChanged", 760, 890)
+    assert(view.bar == 1 and button.bar == 2 and button:IsShown() and view.mainName:IsShown())
+    assert(view.mainName.label:GetText() == "Micro menu" and button.title.label:GetText() == "Empty bar")
+    assert(view.sampleHeight * view.fit >= 40 and math.abs(view.stageOffset) < view.viewHeight / 4, "small or edge-pinned main bar")
+    assert(button:GetWidth() > 390 and button:GetWidth() <= view.viewWidth and button:GetHeight() >= 40)
+    for i = 1, 3 do
+        local label = button.strip.labels[i]
+        assert(label:IsShown() and label:GetWidth() >= Measure(label), "clipped source " .. i)
+    end
+    if retail then assert(button.strip.labels[3]:GetText():find("Dungeon portals", 1, true), "lost portals label") end
+    assert(Get("bar1Width") == 180 and Get("bar1Height") == 26 and Get("bar2Width") == 390, "preview wrote live sizes")
+    local crowded = { bar1Vertical = true, bar1FullScreen = true }
+    for i = 4, P.Suite.DataTextSlotLimit do crowded["bar2Slot" .. i] = source.clock end
+    assert(P.S.SetMany(ID, crowded))
+    SetScope("allBars")
+    view = UI().preview
+    F.MenuWorld.FireScript(view.host, "OnSizeChanged", 320, 570)
+    button = view.strips[1]
+    assert(view.vertical and view.sampleHeight * view.fit <= view.viewHeight - 110, "vertical Fit crowded out the other bar")
+    assert(button:IsShown() and select(2, view.mainName:GetPoint()) == view.viewport, "lost the pinned caption")
+    local summary
+    for _, label in ipairs(button.strip.labels) do
+        if label:IsShown() then
+            assert(label:GetWidth() >= Measure(label), "crowded bar clipped a value")
+            summary = label:GetText()
+        end
+    end
+    assert(summary and summary:find("more", 1, true), "missing count of extra places")
+    Click(button.title)
+    assert(P.DataTextsRegistry.Bar() == 2 and not view.overviewShade:IsShown(), "caption opened the wrong bar")
+end
 print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])

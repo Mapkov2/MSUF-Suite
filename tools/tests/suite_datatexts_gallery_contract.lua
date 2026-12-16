@@ -220,16 +220,25 @@ local previewSlot = preview.slots[1]
 assert(previewSlot.dataCompass.showing and not previewSlot.label:IsShown(), "the panel preview lost the compass strip")
 assert(P.Suite.Compass.SlotText(previewSlot) == "90\194\176", "the preview did not use the static sample")
 
--- 5. Owner D4 (UX12 E2): the menu label and sound rows stay listed and findable on every place; on a place
--- that is not a Micro Menu they are greyed and say why. On a Micro Menu place they work.
+-- 5. Inactive source settings stay searchable and locked, including a cached control
+-- after a source switch. Only the Micro Menu place displays and enables its controls.
 local soundKey, labelKey = prefix .. "Slot1MenuSound", prefix .. "Slot1MenuLabel"
 assert(mod.nav.SelectPart("place1", { tab = "all", group = "menu" }) ~= false)
 mw:RunTimers(200)
-local greyed = RowControl(soundKey)
-assert(greyed and not greyed:IsEnabled(), "the compass place hid the menu sound row or left it editable")
+assert(not RowControl(soundKey) and not RowControl(labelKey), "DB-4 compass shows micro menu controls")
+assert(P.S.Set(ID, prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
+mw:RunTimers(1000)
+assert(mod.nav.Reveal(soundKey, { quiet = true }))
+local greyed = assert(RowControl(soundKey))
+assert(greyed:IsEnabled() and P.S.Set(ID, prefix .. "Slot1", compassChoice.index))
+mw:RunTimers(1000)
+assert(greyed and not greyed:IsEnabled(), "the compass place left the menu sound editable")
+assert(not greyed:IsVisible() and not RowControl(labelKey), "DB-4 stale micro menu controls")
 local open, why = P.Gates[ID](nil, labelKey)
 assert(open == false and why and why:find("Micro menu", 1, true), "the greyed menu label row does not say why")
-assert(mod.nav.Reveal(labelKey, { quiet = true }), "search did not land on the greyed menu label row")
+assert(mod.nav.Reveal(labelKey, { quiet = true }), "search lost the inactive menu label")
+assert(mod.allSettings.Current(Shell()).rowByKey[prefix .. "Slot1"].frame:IsVisible()
+    and not RowControl(labelKey), "inactive option search must land on the data picker")
 mw:RunTimers(200)
 assert(P.S.Set(ID, prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
 mw:RunTimers(1000)

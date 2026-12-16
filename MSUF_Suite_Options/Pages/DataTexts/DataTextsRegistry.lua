@@ -245,6 +245,14 @@ local function Expand(rows, families)
             for i = 2, count do
                 local record = row[i]
                 if record[1]:find("*", 1, true) then record[2] = families.bar end
+                -- Only inline rows follow the source. Icon color stays searchable behind the section dots.
+                if record.sources and not record[1]:find("IconColor$") then
+                    local indices = {}
+                    for source in record.sources:gmatch("%S+") do
+                        indices[#indices + 1] = P.Suite.DataTextSourceIndex[source]
+                    end
+                    record.showWhen = record[1]:match("^bar%*Slot%d+") .. "=" .. table.concat(indices, "|")
+                end
                 if record.control == "hideWhen" then record.editor = "hideWhen" end
                 record.editor = record.editor or ROW_EDITORS[record[1]]
                 if record.style then row[#row + 1] = Registry.Twin(record, families.own) end

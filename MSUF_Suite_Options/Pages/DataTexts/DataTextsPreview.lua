@@ -340,6 +340,7 @@ end
 local PART_NAMES = { bar = "Whole data bar", background = "Background", border = "Border", accent = "Accent line",
     separators = "Separators", bagBadge = "Bag medallion", text = "Text", places = "Places" }
 local function RefreshSelection(ui)
+    if ui.overviewActive then ui.selection:Hide() return end
     local target = ui.slots[Selection(ui)]
     if target and target:IsShown() and ui.options.onSelect then
         local thickness = 2 * ui.pixel / math.max(.01, ui.fit * (target.slotScale or 1))
@@ -410,11 +411,7 @@ local function PlaceCamera(ui, x, y)
     x = math.max(-maxX, math.min(maxX, x))
     y = math.max(-maxY, math.min(maxY, y))
     ui.canPan = maxX > 0 or maxY > 0
-    local offset = 0
-    if ui.overviewActive and not ui.vertical and not ui.canPan then
-        local room = math.max(0, (ui.viewHeight - ui.sampleHeight * ui.fit) / 2 - 36)
-        offset = ui.config["bar" .. ui.bar .. "Dock"] == DOCK.TOP and room or -room
-    end
+    local offset = ui.overviewActive and ui.layoutOverview and ui.layoutOverview(ui) or 0
     if not ui.stageMoved and ui.panX == x and ui.panY == y and ui.stageOffset == offset then return end
     ui.panX, ui.panY, ui.stageMoved, ui.stageOffset = x, y, false, offset
     ui.stage:ClearAllPoints()
@@ -425,7 +422,10 @@ local function UpdateZoom(ui)
     local native = UIParent:GetEffectiveScale() / ui.viewport:GetEffectiveScale()
     ui.viewWidth = math.max(1, ui.width - 2 * VIEW_INSET - 16)
     ui.viewHeight = math.max(1, ui.height - ui.viewTop - VIEW_BOTTOM - (ui.footer or 0) - 12)
-    local fitZoom = math.min(1, ui.viewWidth / (ui.sampleWidth * native), ui.viewHeight / (ui.sampleHeight * native))
+    local cap = 1
+    if ui.overviewActive and not ui.vertical then cap = math.max(1, math.min(2, 48 / (native * ui.sampleHeight))) end
+    local height = ui.overviewActive and math.max(1, ui.viewHeight - 116) or ui.viewHeight
+    local fitZoom = math.min(cap, ui.viewWidth / (ui.sampleWidth * native), height / (ui.sampleHeight * native))
     ui.fitZoom = fitZoom
     local zoom = ui.zoom or fitZoom
     local scale = zoom * native
@@ -643,16 +643,23 @@ local function BuildViewport(ui, chrome)
     BindWheel(ui, viewport)
 end
 
--- The zoom tools on the shared preview toolbar (Fit, -, the percent, +, 1:1); the viewport moves down
--- by the row's height.
+-- Keep the real-size action in Help on the overview.
 local function BuildToolbar(ui)
+    local zoom = P.PreviewToolbar.ZoomActions({
+        fit = function() SetZoom(ui) end, one = function() SetZoom(ui, 1) end,
+        step = function(direction) StepZoom(ui, direction) end,
+        percent = function() return ("%d%%"):format(math.floor((ui.viewZoom or 1) * 100 + .5)) end })
+    local function Detail() return not ui.overviewActive end
+    zoom[3].shown, zoom[5].shown = Detail, Detail
+    local help = { id = "help", label = "?", title = "Preview", tip = "Click a bar to change it or use Fit to see the whole bar.",
+        shown = function() return ui.overviewActive end,
+        run = function(button)
+            P.ContextMenu(button, function(_, menu)
+                menu:CreateButton(Tr("Real size"), zoom[5].run)
+            end)
+        end }
     ui.toolbar = P.PreviewToolbar.New(ui.host, {
-        actions = P.PreviewToolbar.ZoomActions({
-            fit = function() SetZoom(ui) end,
-            step = function(direction) StepZoom(ui, direction) end,
-            one = function() SetZoom(ui, 1) end,
-            percent = function() return ("%d%%"):format(math.floor((ui.viewZoom or 1) * 100 + .5)) end,
-        }),
+        actions = { zoom[2], zoom[3], zoom[4], zoom[1], zoom[5], help },
         onHeight = function(height)
             ui.viewTop = TOOL_TOP + (ui.options.scopeHeight or 0) + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
             PlaceViewport(ui)

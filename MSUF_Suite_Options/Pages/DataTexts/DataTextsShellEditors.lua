@@ -175,7 +175,7 @@ end
 -- Every "Hide when" condition of the bar in one block of checkboxes (two columns) under its "Hide when" heading.
 -- A box the bar's Visibility already decides is greyed (DataTextsShell's gate); the line under the block says so.
 local function HideWhen(env, row, spec)
-    local heading = P.Text(row.frame, "Hide when", 16, 0, Width(env))
+    local heading = P.Text(row.frame, "Hide when", 16, 0, Width(env), nil, "editorLabel")
     local top = -math.ceil(heading:GetStringHeight() or 14) - T.spacing.xs
     local rules, decided = {}, P.DataTextsShell.Decided
     for _, key in ipairs(spec.keys) do rules[#rules + 1] = Rules()[key] end

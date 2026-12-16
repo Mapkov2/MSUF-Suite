@@ -28,7 +28,7 @@ end
 
 function Page.MicroMenuPresetLink(ctx, body, y, width, prepare)
     if not ctx.searchRows then
-        local question = P.Text(body, "Prefer a single menu button?", 16, y - 8, width, nil, "heading")
+        local question = P.Text(body, "Prefer a single menu button?", 16, y - 8, width, nil, P.T.EditorRole("editorSection", "heading"))
         y = y - math.max(20, math.ceil(question:GetStringHeight() or 20)) - 14
         local help = P.Text(body, "Opens the same game menus as the Modern data bar.", 16, y, width, nil, "section")
         y = y - math.max(18, math.ceil(help:GetStringHeight() or 18)) - 12

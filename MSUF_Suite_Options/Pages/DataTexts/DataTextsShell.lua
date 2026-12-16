@@ -25,8 +25,12 @@ local function Scope() return P.EditorRegistry.Scope(Mod()) end
 local function WorkspaceState()
     local config = P.S.Config(ID)
     if workspaceState.config ~= config then
-        workspaceState.config, workspaceState.shared = config, nil
-        workspaceState.key, workspaceState.look, workspaceState.part = nil, nil, nil
+        -- History replaces the config and rebuilds the page even when the bar list did not change.
+        local ui = Shell.ui
+        local keep = workspaceState.profile == P.Suite.DB and ui and ui.scope == Mod().scope
+        workspaceState.config, workspaceState.profile = config, P.Suite.DB
+        workspaceState.shared = keep and workspaceState.shared or nil
+        workspaceState.key, workspaceState.look, workspaceState.part = nil, nil, keep and ui.inspectedKey or nil
     end
     return workspaceState
 end
@@ -142,9 +146,7 @@ end
 function Adapter.WritePresence(part, scope, on) return PlaceSwitch(part, scope, on) end
 
 ------------------------------------------------------------------ data-specific rows
--- A place's rows that work only for some data (registry `sources`) always show, so every setting stays
--- searchable (D4: no row hidden); while the place holds other data they are greyed and their line names that
--- data (registry hint). A row with showWhen shows only while it holds (MergedRows); "*" names its bar.
+-- The registry gives source-specific rows a showWhen condition on the place's data.
 local ConditionShown = P.MergedRows.RowShown(ID)
 
 function Adapter.RowShown(spec, scope)
@@ -222,6 +224,7 @@ local function WatchSources(ctx, ui)
             local searchState = Mod().searchState
             if searchState then searchState.index = nil end
             P.InvalidateSearch()
+            ui.detailButtons()
         end
         lastNames = names
         local slot = bar and SelectedSlot(ui)
@@ -266,7 +269,7 @@ function Adapter.Redirect(target)
     local section = PAGE .. "_" .. scope
     if action == "move" then return PAGE, { pageKey = PAGE, sectionId = section, label = target.label } end
     if action == "addPlace" then section = section .. "_places"
-    else control = P.Meta(PAGE, ID, "action.deleteBars", "action", section).controlId end
+    else control = P.Meta(PAGE, ID, "view.more", "ephemeral", section).controlId end
     return PAGE, { pageKey = PAGE, controlId = control, sectionId = section, label = target.label }
 end
 local BAR_ACTIONS = { { "rename", "Rename bar" }, { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" } }
@@ -448,13 +451,14 @@ local function PaintScope(view, sample)
         heading = Tr("Global") .. " - " .. Tr(part == "dataOptions" and "Data options" or "Minimized windows")
         detail, names = preview, preview
     else
-        local shared, own = {}, {}
+        local shared, own, enabled = {}, {}, 0
         for _, id in ipairs(Registry.Bars()) do
             local list = Registry.OwnStyle(id) and own or shared
+            if list == shared and P.Get(ID, "bar" .. id .. "Enabled") then enabled = enabled + 1 end
             list[#list + 1] = Page.BarName(id)
         end
         heading = Tr("Shared style (%d/%d bars)"):format(#shared, #shared + #own)
-        detail = preview
+        detail = preview .. " - " .. Tr("%d on"):format(enabled)
         names = preview .. "\n" .. Tr("Applies to: %s"):format(BarNames(shared))
         if #own > 0 then names = names .. "\n" .. Tr("Own style") .. " - " .. BarNames(own) end
     end
@@ -467,7 +471,8 @@ local function PaintScope(view, sample)
     P.SetTranslatedText(info.title, title)
     P.SetTranslatedText(info.detail, detail)
     P.SetButtonText(info.jump, back and Tr("Looks") or bar and Tr("All bars") or Tr("Edit"))
-    info.jump:SetShown(target ~= nil)
+    info.detail:SetShown(not view.overviewActive)
+    info.jump:SetShown(target ~= nil and not view.overviewActive)
     info.jump:SetEnabled(target ~= nil and not P.Combat())
 end
 
@@ -560,32 +565,30 @@ function Page.CopyBar(bar)
     if target then Page.ChangeBars(P.Suite.DataTextDuplicateBarValues(config, bar, target), target) end
 end
 
-local function DetailButtons(ui)
-    local actions = ui.topActions
-    if not actions then return end
-    local bar = Registry.Bar()
-    local wide = (ui.head:GetWidth() or 0) >= 800
-    actions.resetBar:SetShown(wide and bar ~= nil)
-    actions.copyBar:SetShown(wide and bar ~= nil)
-    if bar then P.SetButtonText(actions.resetBar, Tr("Reset %s"):format(Tr("Bar %d"):format(bar))) end
-end
-
-local function TopSpec()
+local function TopSpec(ui)
     local section = PAGE .. "_bar_shown"
     local function CountBelow(limit) return #Registry.Bars() < limit end
     return { page = PAGE, module = ID,
+        searchMore = true,
+        more = function(menu, action)
+            menu:CreateCheckbox(Tr("Enable Data Bars"), function() return P.Get(ID, "enabled") end, function()
+                if not P.Combat() then P.Set(ID, "enabled", not P.Get(ID, "enabled")) end
+            end)
+            if action == "deleteBars" or not CountBelow(1) then
+                local item = menu:CreateButton(Tr("Delete bars"), function()
+                    if not P.Combat() and not CountBelow(1) then Page.OpenBarRemoval(ui.topActions.more, Registry.Bar()) end
+                end)
+                if CountBelow(1) then item:SetEnabled(false) end
+            end
+        end,
         buttons = {
-            { id = "resetBar", label = Tr("Reset %s"):format(Tr("Bar %d"):format(Registry.MAX_BARS)), role = "destructive", click = ResetBar,
+            { id = "resetBar", label = Tr("Reset %s"):format(Page.BarName(Registry.Bar() or Registry.MAX_BARS)), role = "destructive", click = ResetBar,
               meta = P.Meta(PAGE, ID, "action.resetBar", "action", section) },
             { id = "copyBar", label = "Copy...", click = function() Page.CopyBar() end, enabled = function() return CountBelow(Registry.MAX_BARS) end,
               meta = P.Meta(PAGE, ID, "action.copyBar", "action", section) },
             { id = "addBar", label = "+", role = "success", click = function() Page.OpenGallery(nil) end,
               enabled = function() return CountBelow(Registry.MAX_BARS) end,
               meta = P.Meta(PAGE, ID, "action.addBar", "action", PAGE .. "_bar_look") },
-            { id = "deleteBars", label = "Delete bars", role = "destructive",
-              press = function(button) Page.OpenBarRemoval(button, Registry.Bar()) end,
-              enabled = function() return not CountBelow(1) end,
-              meta = P.Meta(PAGE, ID, "action.deleteBars", "action", section) },
         },
         switch = { label = "Enable Data Bars", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
@@ -635,10 +638,24 @@ function Adapter.HostColor(key)
             return P.Set(ID, rule.key, hex)
         end,
         captureState = function()
-            return { [rule.key] = P.Get(ID, rule.key), [modeKey] = P.Get(ID, modeKey) }
+            local records = profile.suite.moduleLooks
+            return { values = { [rule.key] = P.Get(ID, rule.key), [modeKey] = P.Get(ID, modeKey) },
+                hadRecords = records ~= nil, look = records and records[ID], hadEdits = P.S.ModuleState(ID).edited ~= nil,
+                colorEdited = P.Edited(ID, rule.key), modeEdited = P.Edited(ID, modeKey) }
         end,
         restoreState = function(saved)
-            if not P.Combat() and Current() and P.S.ResetKeys(ID, saved) then P.Refresh() end
+            if P.Combat() or not Current() or not P.S.ResetKeys(ID, saved.values) then return end
+            local records, state = profile.suite.moduleLooks, P.S.ModuleState(ID)
+            if records then
+                records[ID] = saved.look
+                if not saved.hadRecords and not next(records) then profile.suite.moduleLooks = nil end
+            end
+            if state.edited then
+                if saved.colorEdited then state.edited[rule.key] = true end
+                if saved.modeEdited then state.edited[modeKey] = true end
+                if not saved.hadEdits and not next(state.edited) then state.edited = nil end
+            end
+            P.Refresh()
         end,
     }
 end
@@ -704,12 +721,19 @@ local function BuildEditor(ctx)
     Adapter.OnScope(mod.scope)
     local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data Bars", height = 660, compactScopesAbove = 8,
         preview = function(shell, parent) return Preview(ctx, shell, parent) end,
-        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
-        actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopSpec()) end })
+        room = function(width)
+            local spec = TopSpec()
+            spec.switch = nil
+            return P.EditorTopBar.Room(width, spec)
+        end,
+        actions = function(head, shell)
+            P.EditorTopBar.Actions(ctx, head, shell, TopSpec(shell))
+            P.DataTextsLooks.Header(shell)
+        end })
     Shell.ui, ctx.dataTextShell = ui, ui
     Hooks(ui)
     if ui.head then
-        local function Buttons() DetailButtons(ui) end
+        local function Buttons() P.DataTextsLooks.DetailButtons(ui) end
         ui.detailButtons = Buttons
         ui.head:HookScript("OnSizeChanged", Buttons)
         Buttons()

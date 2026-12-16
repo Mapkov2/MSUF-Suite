@@ -60,6 +60,12 @@ end
 -- The part's preview-edited keys on the scope (registry order) that have a rule; the layer has no field.
 local function Plan(partKey, scope)
     local entries = {}
+    if partKey:match("^place%d+$") and Registry.BarOf(scope) then
+        for _, suffix in ipairs({ "Width", "X", "Y" }) do
+            local key = scope .. suffix
+            if Rule(key) then entries[#entries + 1] = { key = key, id = key, record = Module().registry.Setting(key) } end
+        end
+    end
     for _, entry in ipairs(P.PreviewFields.PartKeys(Module(), partKey, scope)) do
         if Rule(entry.key) and entry.kind ~= "layer" then
             entry.id = entry.key

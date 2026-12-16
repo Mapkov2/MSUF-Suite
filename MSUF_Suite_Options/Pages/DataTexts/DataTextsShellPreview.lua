@@ -26,9 +26,9 @@ local function Clamp(key, value, free, tolerance)
     local low, high = rule.min or value, rule.max or value
     local limited = value <= low or value >= high
     value = math.max(low, math.min(high, value))
-    local look = P.EditorShell.Module(ID).rows.LookValue(key)
+    local look = not free and P.PreviewSnap.Enabled() and P.EditorShell.Module(ID).rows.LookValue(key)
     local onLook = false
-    if not free and type(look) == "number" and math.abs(look - value) <= (tolerance or 0) then value, onLook = look, true end
+    if type(look) == "number" and math.abs(look - value) <= (tolerance or 0) then value, onLook = look, true end
     return value, limited, onLook
 end
 

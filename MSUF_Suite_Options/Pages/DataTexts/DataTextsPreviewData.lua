@@ -79,8 +79,9 @@ function Data.PlayerClassHex()
     if color then return color:GenerateHexColor():sub(3) end
 end
 
-function Data.Text(source, style, config, block)
+function Data.Text(source, style, config, block, shortLabel)
     local name, value = Data.Sample(source, style, config, block)
+    if shortLabel and name ~= "" then name = shortLabel end
     local mode = config and block and config[block .. "TextColorMode"]
     local classHex = mode == Suite.DataTextPlaceColorMode.CLASS and Data.PlayerClassHex() or nil
     local slotStyle = Suite.DataTextSlotStyle(style, config, block, classHex)

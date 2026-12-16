@@ -96,7 +96,7 @@ local function Filter()
     for i, entry in ipairs(choices) do
         if category ~= entry.category then
             category, headings = entry.category, headings + 1
-            local heading = popup.headings[headings] or P.Text(popup.content, "", 0, 0, WIDTH - 48)
+            local heading = popup.headings[headings] or P.Text(popup.content, "", 0, 0, WIDTH - 48, nil, "editorLabel")
             popup.headings[headings] = heading
             heading:ClearAllPoints()
             heading:SetPoint("TOPLEFT", popup.content, "TOPLEFT", 0, y)
@@ -177,7 +177,7 @@ local function Ensure()
     local frame = P.MenuPopupPanel(WIDTH, HEIGHT)
     popup = frame
     frame.rows, frame.headings = {}, {}
-    frame.title = P.Text(frame, "Choose a data source", 14, -14, WIDTH - 52, T.colors.text)
+    frame.title = P.Text(frame, "Choose a data source", 14, -14, WIDTH - 52, T.colors.text, "editorSection")
     frame.close = T.Button(frame, "x", 24, 23, { noSearch = true })
     frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
     HM.SkipHistoryCheckpoint(frame.close)
