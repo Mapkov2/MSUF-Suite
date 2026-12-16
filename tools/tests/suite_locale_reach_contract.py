@@ -57,8 +57,6 @@ SINKS = [
     ("not installed", CORE + "Suite.lua"),
     ("%d FPS", OPTIONS + "Minimap/MinimapPreviewPaint.lua"),
     ("%d ms", OPTIONS + "Minimap/MinimapPreviewPaint.lua"),
-    # The source picker uses the editor button's label before showing the selected source.
-    ("Change data", OPTIONS + "DataTexts/DataTextsShellEditors.lua"),
     ("MSUF style", OPTIONS + "DataTexts/DataTextsPresets.lua"),
     ("Set a hostile focus", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
     ("Interrupted by %s", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
