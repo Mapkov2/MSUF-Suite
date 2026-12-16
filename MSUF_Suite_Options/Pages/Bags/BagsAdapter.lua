@@ -19,6 +19,42 @@ P.BagsAdapter = A
 local TOOLS = { "inventoryArchive", "restockPlanner", "craftShopping", "currencyGoals", "inventoryProtection",
     "lootVendorRules", "cheapestItem" }
 
+-- Small versions of the sample items, with just the mark the tile controls.
+A.togglePicker = true
+function A.HomeSummary(home)
+    if home.key == "window" or home.key == "categories" then return "" end
+    if home.key == "bagButtons" and P.Get(ID, home.value) == P.Suite.BagsBarVisibility.NEVER then return Tr("Hidden") end
+    if home.key == "sorting" and P.Get(ID, "listView") then return Tr("As a list") end
+end
+
+local MARKS = {
+    itemLevel = { 135274, "450" }, upgradeMarker = { 132529 }, transmog = { 132608, "+" },
+    upgradeTrack = { 132727, "6/8" }, bindBadge = { 132574, "BoE" }, setName = { 132608, "Raid" },
+    keystone = { 525134, "+10" }, petFood = { 134328, "Food" },
+}
+function A.PickerArt(tile)
+    local sample = MARKS[tile.part.key]
+    local icon = tile:CreateTexture(nil, "ARTWORK")
+    tile.icon = icon
+    icon:SetSize(44, 44)
+    icon:SetPoint("TOP", tile, "TOP", 0, -6)
+    icon:SetTexture(sample[1])
+    local mark
+    if sample[2] then
+        mark = P.T.Font(tile, "GameFontHighlightSmall", sample[2], P.T.colors.text)
+        mark:SetPoint("BOTTOM", icon, "BOTTOM", 0, 2)
+    else
+        mark = tile:CreateTexture(nil, "OVERLAY")
+        mark:SetAtlas("bags-greenarrow", true)
+        mark:SetPoint("TOPRIGHT", icon)
+    end
+    tile.paintArt = function(on)
+        icon:SetAlpha(on and 1 or .5)
+        mark:SetAlpha(on and 1 or .6)
+    end
+    return 54
+end
+
 -- module, rule key, rule of a "<module>:<rule>" key (nil for a bags key).
 local function Foreign(key)
     local module, name = nil, nil

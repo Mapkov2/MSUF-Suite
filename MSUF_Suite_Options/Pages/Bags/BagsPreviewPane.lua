@@ -127,7 +127,9 @@ end
 
 local function SetSample(view, sample)
     if view.selected == sample then return end
+    if view.tabs and sample == "bank" then view.showcase = nil end
     view.selected = sample
+    view:View()
     view.toolbar:Refresh()
     if view.refreshPreview then view.refreshPreview() end
     if view.onSample then view.onSample(sample) end
@@ -139,6 +141,20 @@ local BANK_PARTS = { bank = true, bankItems = true, bankTransfer = true }
 -- Parts the bank sample draws too (its slots' item level and count use the same sizes).
 local ON_BANK = { items = true, search = true, buttons = true, itemLevel = true, itemCount = true }
 
+local function ShowExample(view, mode)
+    local marks = mode ~= nil and mode ~= "looks"
+    view.animate:SetShown(mode == "looks")
+    view.snap:SetShown(mode ~= nil)
+    view.showMe:SetShown(marks)
+    for _, chip in ipairs(view.chips) do
+        chip:SetShown(marks)
+        chip:SetActive(chip.mode == mode)
+    end
+    if view.showcase == mode then return end
+    view.showcase = mode
+    if view.refreshPreview then view.refreshPreview() end
+end
+
 -- Selects a part's handle (and the sample that draws it), shows its exact
 -- values in the selection bar and focuses the field of key.
 local function Select(view, partKey, key)
@@ -147,18 +163,21 @@ local function Select(view, partKey, key)
     elseif view.selected == "bank" and not ON_BANK[partKey] then
         SetSample(view, "bags")
     end
+    if view.selectedPart ~= partKey then view:View() end
     view.selectedPart, view.selectedKey = partKey, key
+    if view.tabs then
+        local part = partKey and Module().registry.Part(partKey)
+        local home = part and Module().homes.HomeOf(part)
+        local mode
+        if not partKey then mode = "looks"
+        elseif view.selected == "bags" and home and home.key == "marks" then
+            mode = view.showcase and view.showcase ~= "looks" and view.showcase or "bags"
+        end
+        ShowExample(view, mode)
+    end
     Outline(view, PartFrame(view, partKey, key))
     P.BagsPreviewFields.Show(view, partKey, key)
     return true
-end
-
--- The view onto a list pick or a search hit (BagsAdapter.Focus): the part's drawn handle, the one Select outlines
--- (P.PreviewToolbar.FocusPart); part nil: the whole window.
-local function View(view, part)
-    if not view.frame:IsVisible() then return end
-    local frame = part and PartFrame(view, part.key)
-    P.PreviewToolbar.FocusPart(view.zoom, part and part.key, { frame })
 end
 
 -- A click in the sample: the part of what was clicked (empty canvas: the window).
@@ -180,9 +199,9 @@ local function Fit(view)
         view.toolbar:Refresh()
         view.toolbar:Layout(width - 2 * TOP_PAD)
     end
-    local inner = math.max(260, width - 24)
+    local inner = math.max(1, width - 2 * MARGIN)
     local reserve = view.fieldsReserve or FIELDS_RESERVE
-    local budget = height >= 200 and math.max(180, height - view.top - GAP - reserve - FOOTER) or nil
+    local budget = height > 0 and math.max(1, height - view.top - GAP - reserve - FOOTER - MARGIN) or nil
     if preview.width == inner and preview.maxHeight == budget then return end
     preview.width, preview.maxHeight = inner, budget
     preview.stage:SetSize(width, (budget or 304) + FOOTER)
@@ -210,7 +229,7 @@ local function BuildBar(view)
         view.toolbar:Refresh()
     end)
     view.toolbar = P.PreviewToolbar.New(view.frame, {
-        actions = view.zoom.actions,
+        actions = view.zoom.actions, hint = view.hint,
         views = view.tabs and NO_VIEWS or VIEWS, view = function() return view.selected end,
         viewShown = function(id) return id == "bags" or hasBank end,
         setView = function(id) SetSample(view, id) end,
@@ -220,6 +239,39 @@ local function BuildBar(view)
         end,
     })
     view.toolbar:SetPoint("TOPLEFT", view.frame, "TOPLEFT", TOP_PAD, -TOP_PAD)
+end
+
+local function ExampleTools(view)
+    local function Button(label, click)
+        local button = P.T.Button(view.frame, label, 64, 26, { tab = true, noSearch = true })
+        P.HM.SkipHistoryCheckpoint(button)
+        P.PreviewCanvas.FitToolbarButton(button)
+        button:SetScript("OnClick", function(self) if not P.Combat() then click(self) end end)
+        button:Hide()
+        return button
+    end
+    local snap = P.PreviewSnap
+    local function Caption() P.SetButtonText(view.snap, P.Tr(snap.Enabled() and "Snap on" or "Snap off")) end
+    view.snap = Button("Snap off", function() snap.SetEnabled(not snap.Enabled()) Caption() end)
+    view.snap:SetPoint("BOTTOMRIGHT", view.fieldsBar, "TOPRIGHT", 0, 10)
+    view.snap:HookScript("OnShow", Caption)
+    Caption()
+    view.animate = Button("Animate", function() P.BagsPreviewMotion.Replay(view) end)
+    P.M.AddTooltip(view.animate, P.Tr("Animate"), P.Tr("Replay the bag opening with your current motion settings."))
+    P.M.AddTooltip(view.snap, P.Tr("Snap"), P.Tr("Snap text sizes to their default while resizing or hold Alt to resize freely."))
+    view.animate:SetPoint("RIGHT", view.snap, "LEFT", -8, 0)
+    view.showMe = P.T.Font(view.frame, "GameFontHighlightSmall", "Show me", P.T.colors.muted)
+    view.showMe:SetPoint("BOTTOMLEFT", view.fieldsBar, "TOPLEFT", 0, 16)
+    view.showMe:Hide()
+    local previous = view.showMe
+    view.chips = {}
+    for i, example in ipairs({ { "bags", "Bags" }, { "search", "While searching" },
+        { "new", "New items" }, { "full", "Full bags" } }) do
+        local chip = Button(example[2], function(self) ShowExample(view, self.mode) end)
+        chip.mode = example[1]
+        chip:SetPoint("LEFT", previous, "RIGHT", 6, 0)
+        view.chips[i], previous = chip, chip
+    end
 end
 
 -- Empty space in the pane selects the whole bag window (pattern v2 item 7).
@@ -241,7 +293,10 @@ function Pane.New(shell, parent, tabs)
         selected = "bags", tabs = tabs }
     function view:Focus(partKey) Focus(self, partKey) end
     function view:Select(partKey, key) return Select(self, partKey, key) end
-    function view:View(part) View(self, part) end
+    -- A home highlights its handle within the whole sample, even for a single item mark.
+    function view:View()
+        if self.zoom.hand and self.frame:IsVisible() and not P.Combat() then self.zoom.Reset() end
+    end
     function view:SetSample(sample) SetSample(self, sample) end
     function view:Painted()
         if self.selectedPart then Outline(self, PartFrame(self, self.selectedPart, self.selectedKey)) end
@@ -255,24 +310,41 @@ function Pane.New(shell, parent, tabs)
     view.stone:SetTexture(STONE)
     view.stone:SetVertexColor(.65, .65, .65)
     Backdrop(view)
-    BuildBar(view)
     if tabs then
-        -- The tabs leave the toolbar's left side free: the hint sits there, level with the zoom buttons.
-        view.hint = P.T.Font(frame, "GameFontNormal", "Click a part to change it", P.T.colors.text, "body")
-        view.hint:SetPoint("LEFT", view.toolbar, "LEFT", 4, 0)
+        view.hint = P.T.Font(frame, "GameFontNormal", "Click a part to change it", P.T.colors.text,
+            P.T.EditorRole("editorSection", "body"))
+        view.hint:SetPoint("LEFT", frame, "TOPLEFT", TOP_PAD + 4, -TOP_PAD - P.PreviewToolbar.ROW / 2)
     end
+    BuildBar(view)
     local fields = CreateFrame("Frame", nil, frame)
     fields:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", MARGIN, MARGIN)
     fields:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -MARGIN, MARGIN)
     fields:SetHeight(1)
     view.fieldsBar = fields
+    if tabs then
+        ExampleTools(view)
+        local box = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+        box:SetPoint("TOPLEFT", view.hint, "TOPLEFT", -8, 6)
+        box:SetPoint("BOTTOMRIGHT", view.hint, "BOTTOMRIGHT", 8, -6)
+        box:SetColorTexture(.04, .06, .07, .94)
+        view.hintBox = box
+    end
     view.preview = P.BuildBagsMenuPreview(view)
     view.zoom.canvas = view.preview.stage
     P.BagsPreviewFields.Grips(view)
     view.motion = P.PreviewMotion.New(frame)
-    frame:SetScript("OnSizeChanged", function() Fit(view) end)
+    local function Resize()
+        if not frame:IsVisible() or P.Combat() then return end
+        if view.toolbarWidth ~= math.floor(frame:GetWidth()) then view.fieldsReserve = nil end
+        if view.fieldPart then P.BagsPreviewFields.Show(view, view.fieldPart) end
+        Fit(view)
+    end
+    frame:SetScript("OnSizeChanged", Resize)
     P.BagsAdapter.preview = view
     -- Maximize builds its own copy of the page: the copy that shows is the one the adapter drives.
-    frame:HookScript("OnShow", function() P.BagsAdapter.preview = view end)
+    frame:HookScript("OnShow", function()
+        P.BagsAdapter.preview = view
+        Resize()
+    end)
     return view
 end

@@ -38,7 +38,7 @@ local uiWidth=tonumber(arg[3]) or 720
 local ui={width=uiWidth,selected="bags",spec={height=220},ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function(_,section) focused=section;return true end}
 ui.header:SetSize(uiWidth,220);ui.header:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
-for _,file in ipairs({"BagsPreview","BagsPreviewList","BagsPreviewReagent"}) do
+for _,file in ipairs({"BagsPreview","BagsPreviewList","BagsPreviewReagent","BagsLooks"}) do
  assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/"..file..".lua"))("Options",P)
 end
 P.BuildBagsMenuPreview(ui)
@@ -449,4 +449,42 @@ assert(tabs.at==preview.viewButtons[1] and not ui.motion.groups.tabTravel and no
 tab:GetScript("OnLeave")();assert(tab.surface:GetAlpha()==.7 and not ui.motion.groups.hoverFade3,"Off still fades on hover")
 assert(not ui.motion.armed,"the preview driver runs while nothing moves")
 assert(W.calls.info==0 and W.calls.quest==0,"representative menu preview scans inventory")
+ui.frame=ui.header
+W.config.animationMode=ANIM.SIMPLE
+P.BagsPreviewMotion.Replay(ui)
+assert(ui.revealGroup:IsPlaying(),"Animate does not replay the bag opening")
+ui.revealGroup:Finish()
+W.config.animationMode=ANIM.OFF
+P.BagsPreviewMotion.Replay(ui)
+assert(not ui.revealGroup:IsPlaying(),"Animate ignores motion settings")
+local problems = {}
+local function Need(ok, what) if not ok then problems[#problems+1]=what end end
+if preview.nativeBank then
+ for i=1,6 do
+  local icon=preview.nativeBank.icons and preview.nativeBank.icons[i]
+  Need(icon and icon.texture==preview.snapshot.items[i].icon, "bank icon "..i)
+ end
+end
+ui.selected="bags"
+local original=W.config.inventoryView
+preview.width,preview.maxHeight=800,760
+ui.showcase="bags"
+ui.refreshPreview()
+Need(not preview.reagentScale and not preview.categories:IsShown() and not preview.viewButtons[1]:IsShown(), "single backpack")
+Need(preview.content:GetScale()>1 and preview.window:GetPoint(1)=="CENTER", "large centered sample")
+for i,name in ipairs({"Recent items","Equipment","Consumables","Reagents","Junk"}) do
+ Need(preview.groups[i] and preview.groups[i].label:GetText()==name,name)
+end
+Need(preview.slots[3].level:GetPoint(1)=="BOTTOM" and preview.slots[3].arrow:GetPoint(1)=="TOPRIGHT","mark placement")
+Need(preview.equipment and preview.equipment:IsShown(),"equipment outline")
+Need(preview.session:IsShown() and preview.session:GetText():find("since login"),"session gold")
+ui.showcase="search";ui.refreshPreview()
+Need(preview.searchLabel:GetText()~="Search items","search example")
+ui.showcase="new";ui.refreshPreview()
+Need(preview.slots[1]:GetAlpha()==1 and preview.slots[3]:GetAlpha()<1,"new items emphasis")
+ui.showcase="full";ui.refreshPreview()
+Need(preview.free:GetText()=="0 free","full bags")
+ui.showcase=nil;ui.refreshPreview()
+Need(W.config.inventoryView==original and preview.slots[1]:GetAlpha()==1,"sample leaked")
+assert(#problems==0,table.concat(problems,", "))
 print("independent Bags menu geometry/routing/cold/hidden/provider checks passed: "..(arg[2] or "Mainline"))

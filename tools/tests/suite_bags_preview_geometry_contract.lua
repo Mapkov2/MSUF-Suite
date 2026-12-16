@@ -88,6 +88,11 @@ P.BagsAdapter.SelectInPreview("itemLevel", "itemLevelSize")
 local textSet = view.fieldSets and view.fieldSets.itemLevel
 Check(textSet and textSet.rows.itemLevelSize and view.focusedKey == "itemLevelSize",
     "the selection bar has no focused field for the item level size")
+for _, width in ipairs({ 680, 210 }) do
+    view.fieldBar:ShowFields(textSet.ids, width)
+    local label = textSet.rows.itemLevelSize.label
+    Check(label:GetWidth() >= label:GetUnboundedStringWidth(), "item level size label wraps at width " .. width)
+end
 
 ------------------------------------------------------------------ (c) grips
 local Fields = P.BagsPreviewFields
@@ -141,6 +146,14 @@ local proxy = Fields.TextProxy(view, slot.level, handle)
 Check(proxy and proxy:IsShown() and not proxy:IsMouseEnabled() and proxy.key == "itemLevelSize",
     "the item level text has no grip frame over it")
 config.showItemLevel = true
+slot:Show()
+view.preview.slots[999] = slot
+view.preview.stage:SetSize(704, 620)
+view.zoom:Scale(.9)
+Check(Nav.SelectPart("itemLevel", { view = true }) and view.preview.clicked == proxy
+    and not view.zoom.partScale and view.zoom.x == 0 and view.zoom.y == 0,
+    "selecting a drawn item mark zoomed into one slot")
+view.preview.slots[999] = nil
 spec = Fields.GripSpec(view, proxy)
 if Check(spec and spec.mode == "uniform", "the item level text has no size grip") then
     local rule = P.catalog.bags.rules.itemLevelSize

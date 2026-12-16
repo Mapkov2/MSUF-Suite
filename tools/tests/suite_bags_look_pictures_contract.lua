@@ -35,6 +35,9 @@ local Looks = P.BagsLooks
 local config = W.S.Config("bags")
 config.windowPresentation = W.NS.BagsPresentation.PANEL
 
+config.backpackBorderStyle, config.backpackBorderColor = W.NS.BagsBorderStyle.CUSTOM, "286da3"
+config.backpackBorderWidth, config.backpackBorderOpacity = 4, 67
+
 local function Hex(hex)
     return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
 end
@@ -48,6 +51,7 @@ local cards = Looks.Cards()
 assert(#cards == 5, "five looks besides Current look")
 local function CheckPicture(name, frame, colors)
     local mini = assert(frame.bagsMini, name .. ": no bag window picture")
+    assert(mini.slots[1].level:GetPoint(1) == "BOTTOM", "card item levels cover the upper marks")
     local t = mini.chrome
     local br, bg, bb = Hex(colors.backgroundColor)
     local ar, ag, ab = Hex(colors.accentColor)
@@ -76,6 +80,11 @@ for _, card in ipairs(cards) do
     assert(values and values.look == card.key, card.name .. ": no values")
     Looks.Paint(card, frame, values)
     local mini = CheckPicture(card.name, frame, values)
+    assert(mini:GetScale() * mini:GetHeight() <= frame:GetHeight() - 4, "the accent touches the clipped edge")
+    assert(mini.accent:GetHeight() * mini:GetScale() >= 2, "the accent line is thinner than two pixels")
+    local edge = mini.chrome[8]
+    assert(Near(edge.color, Hex(config.backpackBorderColor)) and edge:GetWidth() == config.backpackBorderWidth
+        and edge.color[4] == config.backpackBorderOpacity / 100, card.name .. ": picture changed the saved border")
     Looks.Paint(card, frame, values)
     assert(frame.bagsMini == mini and #mini.slots == 12, card.name .. ": a repaint built a second picture")
 end

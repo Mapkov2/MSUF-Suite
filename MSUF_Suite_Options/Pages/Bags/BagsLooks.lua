@@ -43,6 +43,15 @@ local function Kit()
     return preview.kit
 end
 
+local function MarkPositions(slot, sample)
+    slot.level:ClearAllPoints()
+    slot.level:SetJustifyH(sample and "CENTER" or "RIGHT")
+    if sample then slot.level:SetPoint("BOTTOM", slot, "BOTTOM", 0, 1)
+    else slot.level:SetPoint("TOPLEFT", slot, "TOPLEFT", 2, -2) end
+    slot.arrow:ClearAllPoints()
+    slot.arrow:SetPoint(sample and "TOPRIGHT" or "TOPLEFT")
+end
+
 local function BuildMini(frame, kit)
     -- The stone the preview's samples stand on, so the window's own tone reads against it.
     local stone = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -55,9 +64,9 @@ local function BuildMini(frame, kit)
     mini.chrome, mini.stone = kit.Chrome(mini, MINI_W), stone
     -- The look's accent as a line along the top: the runtime's own accent rule (24%) is too faint at card size.
     mini.accent = mini:CreateTexture(nil, "OVERLAY")
-    mini.accent:SetPoint("TOPLEFT")
-    mini.accent:SetPoint("TOPRIGHT")
-    mini.accent:SetHeight(2)
+    mini.accent:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
+    mini.accent:SetPoint("TOPRIGHT", mini, "TOPRIGHT", 0, 0)
+    mini.accent:SetHeight(3)
     mini.chrome.goldLabel:ClearAllPoints()
     mini.chrome.goldLabel:SetPoint("BOTTOMRIGHT", mini, "BOTTOMRIGHT", -10, 10)
     mini.title = K.Text(mini, "Backpack", 10, -6, 160)
@@ -69,6 +78,7 @@ local function BuildMini(frame, kit)
         local column, line = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", mini, "TOPLEFT", 12 + column * PITCH, -(TOP + line * PITCH))
+        MarkPositions(slot, true)
         slot:EnableMouse(false)
         mini.slots[index] = slot
     end
@@ -100,7 +110,7 @@ function Looks.Paint(_, frame, values)
     end
     mini.free:SetText(Tr("%d free"):format(22))
     local width, height = frame:GetWidth() or 0, frame:GetHeight() or 0
-    if width > 0 and height > 0 then mini:SetScale(math.min(width / MINI_W, height / MINI_H, 1.25)) end
+    if width > 0 and height > 0 then mini:SetScale(math.min(width / MINI_W, math.max(1, height - 8) / MINI_H, 1.25)) end
 end
 
 ------------------------------------------------------------------ sort tiles
@@ -168,7 +178,113 @@ end
 
 -- The LookPage spec of the tab (LOOKS-SEAM.md).
 function Looks.Spec()
-    return { id = ID, page = "suite_bags", scope = "Bags", columns = 2,
+    return { id = ID, page = "suite_bags", scope = "Bags", columns = 2, cardHeight = 204,
         title = "Pick a look for your bags", caption = "Colors of the bag and bank window. Your items stay where they are.",
         looks = Looks.Cards(), keys = Looks.Keys, values = Looks.Values, paint = Looks.Paint, rows = { Looks.SortTiles() } }
+end
+
+function Looks.SampleConfig(ui, preview, c)
+    if preview.showcase and not ui.showcase then
+        for _, slot in pairs(preview.slots) do
+            slot:SetAlpha(1)
+            MarkPositions(slot, false)
+        end
+        preview.equipment:Hide()
+        for _, header in ipairs(preview.groups) do header.plate:SetAlpha(1) end
+        preview.session:SetJustifyH("LEFT")
+    end
+    preview.showcase = ui.showcase
+    if ui.showcase then
+        c = setmetatable({ windowPresentation = P.Suite.BagsPresentation.WINDOW, inventoryView = P.Suite.BagsView.CATEGORIES,
+            listView = false, hideSearchBar = false }, { __index = c })
+    end
+    return c
+end
+
+-- Looks and item marks share a fixed example. Reuse the live slot painters and selection targets,
+-- independent of the player's window presentation, inventory filters and separate reagent bag.
+local EMPTY = {}
+local GROUPS = {
+    { "Recent items", 9, 4 },
+    { "Equipment", 1, 2, 3, 10, 9, 1, 3, 2, 10, 9 },
+    { "Consumables", 4, 5, 11, 12 },
+    { "Reagents", 6, 7, 8, 6, 7, 8 },
+    { "Junk", 12, 5 },
+}
+local function EquipmentOutline(preview, mode)
+    if not preview.equipment then
+        local outline = CreateFrame("Frame", nil, preview.content)
+        outline:SetPoint("TOPLEFT", preview.content, "TOPLEFT", 10, -137)
+        outline:SetSize(400, 40)
+        outline:EnableMouse(false)
+        P.PreviewInteraction.Outline(outline, true, 1)
+        preview.equipment = outline
+    end
+    preview.equipment:SetShown(mode ~= "looks")
+end
+
+function Looks.Showcase(ui, preview, c, place, cells, headerFor)
+    local g, mode = preview.geometry, ui.showcase
+    local width, height = 420, 392
+    g.panel, g.sidebarShown, g.nativeBackpack, g.hideTabs = false, false, false, true
+    g.width, g.height, g.sidebar, g.top = width, height, 12, 62
+    preview.reagentScale, preview.listed = nil, false
+    local scale = math.min(preview.width * (mode == "looks" and .70 or .80) / width, (preview.maxHeight or 304) / height)
+    local zoom = preview.zoom
+    if zoom then scale = zoom:Scale(scale) end
+    preview.content:SetSize(width, height)
+    preview.content:SetScale(scale)
+    preview.window:SetSize(width * scale, height * scale)
+    preview.window:ClearAllPoints()
+    preview.window:SetPoint("CENTER", preview.stage, "CENTER", zoom and zoom.x or 0, zoom and zoom.y or 0)
+    place(preview, c, false, width, false)
+    preview.chrome[3]:SetHeight(30)
+    preview.caption[2]:Hide()
+    preview.caption[3]:Hide()
+    preview.equipped:Hide()
+    preview.cleanup:Hide()
+    preview.finance:Hide()
+    preview.search:ClearAllPoints()
+    preview.search:SetPoint("TOPLEFT", 12, -34)
+    if mode == "search" then P.SetTranslatedText(preview.searchLabel, Tr("Combat potion")) end
+    preview.session:SetShown(c.showSessionGold)
+    preview.sessionJump:SetShown(c.showSessionGold)
+    preview.session:ClearAllPoints()
+    preview.session:SetPoint("BOTTOM", preview.content, "BOTTOM", 0, 10)
+    preview.session:SetSize(150, 16)
+    preview.session:SetJustifyH("CENTER")
+    preview.session:SetText("|cff75dc98" .. Tr("+124 g since login") .. "|r")
+    preview.free:SetWidth(110)
+    preview.free:ClearAllPoints()
+    preview.free:SetPoint("BOTTOMLEFT", 12, 10)
+    preview.chrome.goldLabel:ClearAllPoints()
+    preview.chrome.goldLabel:SetPoint("BOTTOMRIGHT", -12, 10)
+    cells(ui, preview, c, false, EMPTY, 10)
+    EquipmentOutline(preview, mode)
+    local items, n = preview.snapshot.items, 0
+    for i, group in ipairs(GROUPS) do
+        local y = -62 - (i - 1) * 60
+        local cell = { group = { label = group[1], translate = true }, height = 1.5, line = 0 }
+        local header = headerFor(ui, preview, preview.groups[i], nil, cell, 12, y, 396, c)
+        preview.groups[i] = header
+        header.plate:SetAlpha(0)
+        header.label:ClearAllPoints()
+        header.label:SetPoint("TOPLEFT", 12, y)
+        for j = 2, #group do
+            n = n + 1
+            local item = items[group[j]]
+            if i == 4 and j == 7 and c.showKeystoneDetails and preview.snapshot.keystoneItem then
+                item = preview.snapshot.keystoneItem
+            end
+            local slot = preview.slots[n] or preview.kit.Slot()
+            preview.slots[n] = slot
+            MarkPositions(slot, true)
+            slot:ClearAllPoints()
+            slot:SetPoint("TOPLEFT", 12 + (j - 2) * 40, y - 17)
+            preview.kit.PaintItem(slot, item, c, false, false, true)
+            local dim = mode == "search" and group[j] ~= 4 and group[j] ~= 5 or mode == "new" and i ~= 1
+            slot:SetAlpha(dim and .25 or 1)
+            slot:Show()
+        end
+    end
 end

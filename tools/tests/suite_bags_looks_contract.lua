@@ -71,6 +71,12 @@ Check(adapter.HomesTab(ui) == "bank" and not looks.frame:IsShown() and ui.elemen
 Tab("bags")
 Check(adapter.HomesTab(ui) == "bags" and ui.preview.selected == "bags", "the Bags tab does not show the bag sample")
 Check(P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_BagsTabs").tab == "bags", "the tab shown last is not kept")
+do
+    local view = ui.preview
+    view.frame:SetSize(274, 700)
+    F.MenuWorld.FireScript(view.frame, "OnSizeChanged")
+    Check(view.toolbar.rowHeight >= 2 * P.PreviewToolbar.ROW, "the zoom tools cover the Bags hint")
+end
 -- 4. the homes layer's hooks.
 adapter.SetHomesTab(ui, "bank")
 Check(adapter.HomesTab(ui) == "bank" and ui.preview.selected == "bank", "SetHomesTab does not open the tab")
@@ -154,6 +160,14 @@ end
 -- their home, every home's part keeps its own switch and selection, a picked tab edits its own window.
 local mod = P.EditorRegistry.Module(ID)
 local nav, AllSettings = mod.nav, mod.allSettings
+do
+    local editor = P.EditorRegistry.Module(ID)
+    assert(editor.nav.SelectPart("itemLevel"))
+    local tile = assert(editor.allSettings.Tile(ui, editor.registry.Part("itemLevel")))
+    Check(tile.icon and tile.icon.texture and tile.tick:GetPoint(1) == "TOPRIGHT"
+        and tile:GetHeight() >= 70 and P.HM.GetControlLabel(tile):GetPoint(1) == "TOPLEFT", "no picture above the item mark name")
+    adapter.SetHomesTab(ui, "looks")
+end
 local failures = dofile(root .. "/tools/tests/suite_homes_support.lua").Check(P, ID)
 for _, text in ipairs(failures) do print("FAIL homes: " .. text) end
 Check(#failures == 0, #failures .. " homes problems")
@@ -175,6 +189,26 @@ for _, key in ipairs({ "search", "freeSlots", "bankTransfer", "upgradeMarker", "
     Check(part and #mod.registry.PresenceFor(part, "all") > 0, key .. " has no switch of its own")
     Check(nav.SelectPart(key) and Inspected() == key and Home() == mod.homes.HomeOf(part).key,
         "a pick of " .. key .. " opens " .. tostring(Inspected()) .. " in " .. tostring(Home()))
+end
+do
+    local view = ui.preview
+    Tab("bags")
+    Click(view.toolbar.actions.zoomIn)
+    Check(view.zoom.hand, "manual zoom is unavailable")
+    Check(nav.SelectPart("itemLevel", { view = true }) and not view.zoom.hand and not view.zoom.partScale,
+        "Marks on items did not fit the whole bag")
+    Click(view.toolbar.actions.zoomIn)
+    Tab("bank")
+    Check(not view.zoom.hand and not view.zoom.partScale and view.zoom.x == 0 and view.zoom.y == 0,
+        "Bank inherited the bag zoom")
+    view.frame:SetSize(704, 700)
+    F.MenuWorld.FireScript(view.frame, "OnSizeChanged")
+    Check(view.fieldBar:GetWidth() == 680, "Bank fields kept the old width")
+    for _, field in ipairs(view.fieldBar.visibleFields) do
+        if field.label then
+            Check(field.label:GetWidth() >= field.label:GetUnboundedStringWidth(), "Bank field caption wraps beside its value")
+        end
+    end
 end
 -- A bank part keeps the Bank tab and its sample.
 Tab("bank")
@@ -205,5 +239,82 @@ Check(Home() == pickerHome.key, "the currency strip opens " .. tostring(Home()) 
 -- Old section ids of the split bank part and of the dropped checklists still land.
 for _, id in ipairs({ "bank_organisation", "bank_checklist", "items_checklist", "window_checklist" }) do
     Check(nav.RevealSection("suite_bags_" .. id), "the old section suite_bags_" .. id .. " does not resolve")
+end
+do
+    local errors = {}
+    local function Need(ok, what) if not ok then errors[#errors + 1] = what end end
+    local v = ui.preview
+    Tab("looks")
+    Need(looks.cardHeight >= 195, "small cards")
+    Need(ui.topActions.more and not ui.topActions.open:IsShown() and not ui.topActions.categories:IsShown(), "More actions")
+    local entries = {}
+    if ui.actionSpec.more then
+        ui.actionSpec.more({ CreateButton = function(_, label, click)
+            entries[label] = click
+            return { SetEnabled = function() end }
+        end })
+    end
+    Need(entries["Open bags"] and entries["Edit categories"], "More entries")
+    Need(v.hintBox and v.animate and v.animate:IsShown() and v.snap, "hint, Animate and Snap")
+    local snap = P.PreviewSnap.Enabled()
+    Click(v.snap)
+    Need(P.PreviewSnap.Enabled() ~= snap, "snap toggle")
+    Click(v.snap)
+    Need(P.PreviewSnap.Enabled() == snap, "snap restore")
+    Tab("bank")
+    local model = P.EditorHomesList.Model(mod, {})
+    Need(model.Title() == "Bank", "Bank title")
+    local function Field(key, label)
+        local field = v.fieldBar.fields[key]
+        Need(field and field.source.label == label, key .. " caption")
+    end
+    if not P.Suite.Client.isForever then Field("bankWindowScale", "Size") Field("bankWindowX", "X") Field("bankWindowY", "Y") end
+    Tab("bags")
+    Need(ui.topActions.resetBags and ui.topActions.resetBags:IsShown(), "Reset Bags")
+    Field("windowX", "X") Field("windowY", "Y")
+    for _, def in ipairs(model.LIST) do
+        local key = def.home.key
+        if key == "window" or key == "categories" then Need(model.PresenceLabel(ui, def) == "", key .. " counter") end
+        if key == "bagButtons" then Need(model.PresenceLabel(ui, def) == "Hidden", "Hidden summary") end
+        if key == "footer" then Need(def.sub == "Session gold, currencies", "footer subtitle") end
+        if key == "gold" then Need(def.sub == "All characters", "gold subtitle") end
+    end
+    nav.SelectPart("itemLevel")
+    local tile = AllSettings.Tile(ui, mod.registry.Part("itemLevel"))
+    local before = P.Get(ID, "showItemLevel")
+    Click(tile)
+    Need(P.Get(ID, "showItemLevel") ~= before, "mark body toggle")
+    if P.Get(ID, "showItemLevel") ~= before then Need(M.Undo() and P.Get(ID, "showItemLevel") == before, "mark undo") end
+    Need(v.fieldSets.itemLevel.resetSize, "Reset size")
+    Field("itemLevelSize", "Item level  Size")
+    local default = P.catalog.bags.rules.itemLevelSize.default
+    P.Set(ID, "itemLevelSize", default + 1)
+    Click(v.fieldSets.itemLevel.resetSize)
+    Need(P.Get(ID, "itemLevelSize") == default, "size reset value")
+    Need(M.Undo() and P.Get(ID, "itemLevelSize") == default + 1, "size reset undo")
+    M.Undo()
+    Need(v.chips and #v.chips == 4 and v.chips[1]:IsShown(), "Show me chips")
+    if v.chips then
+        Click(v.chips[2])
+        Need(v.showcase == "search", "search chip")
+        Click(v.chips[1])
+        Need(v.showcase == "bags", "normal chip")
+    end
+    nav.SelectPart("upgradeMarker")
+    local panel = AllSettings.Current(ui)
+    AllSettings.LockPart(ui, mod.registry.Part("upgradeMarker"))
+    for _, group in ipairs(panel.order) do
+        Need(not group.offCover or not group.offCover:IsShown(), "unrelated switch covered")
+    end
+    AllSettings.LockPart(ui, nil)
+    local home = mod.homes.HomeOf(mod.registry.Part("upgradeMarker"))
+    local seen = {}
+    for _, group in ipairs(mod.homes.Sections(home.panel, "all", nil, mod.registry.Part("upgradeMarker"))) do
+        for _, spec in ipairs(group.plan) do seen[spec.keys[1] or ""] = spec.editor end
+    end
+    for _, key in ipairs({"qualityColor", "showBankItemLevel", "mergeStacks"}) do
+        Need(seen[key] == "markSwitch", key .. " persistent switch")
+    end
+    assert(#errors == 0, table.concat(errors, ", "))
 end
 print(("suite bags looks contract (%s): %d checks"):format(arg[2] or "Mainline", checks))

@@ -43,6 +43,9 @@ end
 local PERCENT_SCALES = { windowScale = true, bankWindowScale = true }
 
 -- A field's write: a typed X/Y places the window like a drag in Edit Mode does (its *Moved flag).
+local CAPTIONS = { windowX = "X", windowY = "Y", bankWindowX = "X", bankWindowY = "Y",
+    bankWindowScale = "Size", itemCountSize = "Stack count", itemLevelSize = "Item level  Size", upgradeTextSize = "Upgrade rank",
+    equipmentSetNameSize = "Equipment set", keystoneLevelSize = "Keystone", keystoneDungeonSize = "Dungeon" }
 local function Data(entry, moved)
     local key = entry.key
     local position = Module().registry.Setting(key).editMode
@@ -51,6 +54,7 @@ local function Data(entry, moved)
         if position and moved then values[moved] = true end
         return P.SetMany(ID, values)
     end })
+    if CAPTIONS[key] then data.label = Tr(CAPTIONS[key]) end
     if PERCENT_SCALES[key] then
         local set = data.set
         data.min, data.max, data.step, data.unit = data.min * 100, data.max * 100, data.step * 100, P.PreviewFields.PERCENT
@@ -79,6 +83,15 @@ local function Build(view, partKey)
         local id = partKey .. "|" .. text
         set.frames[#set.frames + 1] = Button(view, id, text, onClick, enabled)
         set.ids[#set.ids + 1] = id
+        return set.frames[#set.frames]
+    end
+    if not moved and keys[1] and CAPTIONS[keys[1].key] then
+        local sizes = {}
+        for i, entry in ipairs(keys) do sizes[i] = entry.key end
+        set.resetSize = Add("Reset size", function() Module().rows.Reset(sizes) end, function()
+            for _, key in ipairs(sizes) do if Module().rows.Changed(key) then return true end end
+            return false
+        end)
     end
     if moved then
         Add("Reset position", function() P.Set(ID, moved, false) end, function() return P.Get(ID, moved) == true end)
@@ -90,17 +103,17 @@ end
 function Fields.Show(view, partKey, key)
     view.fieldSets = view.fieldSets or {}
     view.fieldBar = view.fieldBar or P.PreviewFields.New(view.ctx, view.fieldsBar, { columns = P.PreviewFields.Columns })
-    if view.fieldPart ~= partKey then
+    local width = math.floor(view.frame:GetWidth() or 0) - 2 * FIELD_PAD
+    if view.fieldPart ~= partKey or view.fieldWidth ~= width then
         local set = partKey and view.fieldSets[partKey]
         if partKey and not set then
             set = Build(view, partKey)
             view.fieldSets[partKey] = set
         end
-        view.fieldPart = partKey
+        view.fieldPart, view.fieldWidth = partKey, width
         local bar = view.fieldBar
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", view.fieldsBar, "TOPLEFT", 0, 0)
-        local width = math.floor(view.frame:GetWidth() or 0) - 2 * FIELD_PAD
         view.fieldsBar:SetHeight(math.max(1, bar:ShowFields(set and set.ids, width)))
         if view.Reflow then view:Reflow() end
     end
@@ -160,6 +173,9 @@ local function TextSpec(key, point)
     function spec.read() return P.Get(ID, key) end
     function spec.clamp(value)
         local clamped, limit = Clamp(value, rule)
+        if P.PreviewSnap.Enabled() and not IsAltKeyDown() and math.abs(value - rule.default) < 1 then
+            clamped = rule.default
+        end
         return clamped, nil, limit, false
     end
     function spec.text(value) return Tr("Size %d"):format(value or 0) end

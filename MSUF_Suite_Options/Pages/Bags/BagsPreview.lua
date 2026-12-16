@@ -493,7 +493,7 @@ end
 local function CreateNativeBank(ui, preview)
     local frame = CreateFrame("Frame", nil, preview.content)
     frame:SetAllPoints(preview.content)
-    local native = { frame = frame, slots = {} }
+    local native = { frame = frame, slots = {}, icons = {} }
     local function Open() ui:Focus("bank") end
     K.Text(frame, "1", 219, -40, 300):SetJustifyH("CENTER")
     for column = 0, 13 do
@@ -517,7 +517,9 @@ local function CreateNativeBank(ui, preview)
         local tab = GuideTarget(preview, K.Button(frame, BANK_WIDTH + 2, -25 - (index - 1) * 49, 32, 32, Open))
         local icon = Texture(tab, "ARTWORK")
         icon:SetAllPoints(tab)
-        icon:SetTexture(QUESTION_MARK_ICON or 134400)
+        local item = preview.snapshot.items[index]
+        icon:SetTexture(item and item.icon or 133633)
+        native.icons[index] = icon
         if index == 1 then
             local selected = Texture(tab, "OVERLAY")
             selected:SetAllPoints(tab)
@@ -623,9 +625,14 @@ end
 
 local function PaintLayout(ui, preview, c, bank, native)
     preview.snapshot = preview.snapshot or S.BagsNewPreview()
-    local layout, width, columns = Geometry(preview, c, bank, native)
-    PlaceControls(preview, c, bank, width, native)
-    PaintCells(ui, preview, c, bank, layout, columns)
+    if ui.showcase then
+        preview.rows = 10
+        P.BagsLooks.Showcase(ui, preview, c, PlaceControls, PaintCells, Header)
+    else
+        local layout, width, columns = Geometry(preview, c, bank, native)
+        PlaceControls(preview, c, bank, width, native)
+        PaintCells(ui, preview, c, bank, layout, columns)
+    end
     PaintNativeBank(ui, preview, c, native)
     PaintNativeBackpack(ui, preview, c)
     P.BagsPreviewReagent.Paint(ui, preview, c)
@@ -641,19 +648,21 @@ local function Paint(ui, preview)
     preview.currencyDirty = nil
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     local border = S.BagsDefaultBorder and S.BagsDefaultBorder(c)
-    if not changed and preview.tab == ui.selected and preview.defaultBorder == border and preview.paintedWidth == preview.width
+    if not changed and preview.showcase == ui.showcase and preview.tab == ui.selected and preview.defaultBorder == border
+        and preview.paintedWidth == preview.width
         and preview.paintedHeight == preview.maxHeight and preview.viewportWidth == width and preview.viewportHeight == height then
         return
     end
     preview.defaultBorder, preview.paintedWidth, preview.paintedHeight = border, preview.width, preview.maxHeight
     preview.tab, preview.viewportWidth, preview.viewportHeight = ui.selected, width, height
+    if ui.showcase or preview.showcase then c = P.BagsLooks.SampleConfig(ui, preview, c) end
     local bank = ui.selected == "bank"
     local native = bank and c.bankView == BANK_VIEW.TABS
     preview.chrome.combined = not bank
     S.BagsPaintPreviewWindow(preview.chrome, bank and BankLook(preview.bankLook, c) or c)
     PaintCaption(preview, c, bank)
     preview.chrome[3]:SetHeight(bank and (native and 22 or 40) or (preview.chrome.panel and 50 or 62))
-    local title = bank and P.catalog.bags.rules.bankView.choices[c.bankView] or "Bags"
+    local title = bank and P.catalog.bags.rules.bankView.choices[c.bankView] or ui.showcase and "Backpack" or "Bags"
     if native then title = BANK or Tr("Bank")
     elseif not bank and c.inventoryView == VIEW.BLIZZARD_GRID then title = COMBINED_BAG_TITLE or Tr(title)
     else title = Tr(title) end
@@ -662,7 +671,8 @@ local function Paint(ui, preview)
     local showFree = not native and not preview.geometry.nativeBackpack and c.showFreeSlots
     preview.free:SetShown(showFree)
     preview.freeJump:SetShown(showFree)
-    preview.free:SetText(string.format(bank and Tr("%d free") or Tr("%d free + %d reagent"), 22, 4))
+    local free = (bank or ui.showcase) and Tr("%d free") or Tr("%d free + %d reagent")
+    preview.free:SetText(string.format(free, ui.showcase == "full" and 0 or 22, 4))
     preview.footer:SetText("")
     if ui.Painted then ui:Painted() end
 end

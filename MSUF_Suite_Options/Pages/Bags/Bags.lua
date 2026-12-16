@@ -95,14 +95,50 @@ local ACTIONS = {
         function() return P.Get(ID, "enabled") and S.OpenBagCategoryEditor ~= nil end },
 }
 
+local function More(menu)
+    for _, action in ipairs(ACTIONS) do
+        local item = menu:CreateButton(Tr(action[1]), function()
+            if not P.Combat() and action[4]() then action[3]() end
+        end)
+        item:SetEnabled(action[4]() == true)
+        if action[2] == "open" and not OpensBags() and item.SetOnEnter then
+            item:SetOnEnter(function(row) P.SecureClick(row, BagButton, true) end)
+        end
+    end
+end
+
 local function TopActions()
-    local buttons, section = {}, PAGE .. "_window_shown"
+    local buttons = {}
     for index, action in ipairs(ACTIONS) do
         buttons[index] = { id = action[2], label = action[1], click = action[3], enabled = action[4],
-            meta = P.Meta(PAGE, ID, "action." .. action[2], "action", section),
+            meta = P.Meta(PAGE, ID, "action." .. action[2], "action", PAGE .. "_more_" .. action[2]),
+            shown = function() return false end,
             after = action[2] == "open" and function(button) P.SecureClick(button, BagButton) end or nil }
     end
-    return { page = PAGE, module = ID, buttons = buttons }
+    buttons[#buttons + 1] = { id = "resetBags", label = "Reset Bags", role = "destructive",
+        click = function() M.ShowPageResetConfirm(PAGE) end,
+        enabled = function() return M.ShowPageResetConfirm and M.PageHasReset(PAGE) end,
+        meta = P.Meta(PAGE, ID, "action.resetBags", "action", PAGE .. "_window_shown") }
+    return { page = PAGE, module = ID, buttons = buttons, more = More, searchMore = true }
+end
+
+local MARK_LABELS = { qualityColor = "Color by quality", showBankItemLevel = "Also in the bank",
+    mergeStacks = "Add up equal stacks" }
+function P.BagsAdapter.Editors.markSwitch(env, row, spec)
+    local key = spec.keys[1]
+    local rule = P.catalog[ID].rules[key]
+    local function Enabled() return not P.Combat() and P.RuleEnabled(ID, rule) == true end
+    local control = M.BindSwitchAt(env.ctx, row.frame, Tr(MARK_LABELS[key]), 16, -6, env.controlWidth,
+        function() return P.Get(ID, key) end,
+        function(on) if Enabled() then P.Set(ID, key, on) end end,
+        P.Meta(PAGE, ID, key, "setting", env.sectionId))
+    row.widgets[#row.widgets + 1] = control
+    M.TrackRefresh(env.ctx, function() W.SetControlEnabled(control, Enabled()) end)
+    if W.SetControlDisabledReason then
+        W.SetControlDisabledReason(control, function() return select(2, P.RuleEnabled(ID, rule, nil, true)) end)
+    end
+    if rule.tooltip then M.AddTooltip(control, Tr(MARK_LABELS[key]), Tr(rule.tooltip), { hook = true }) end
+    return -40
 end
 
 -- The finance part's currency row: the setting, then its picker and the gold clear.
@@ -179,6 +215,12 @@ local function ShowTab(page, tab, building)
     TabState().tab, page.tab = tab, tab
     if page.looks then page.looks:SetActive(tab == "looks", tab ~= "looks" and not building) end
     local view = page.ui.preview
+    local actions = page.ui.topActions
+    actions.resetBags:SetShown(tab == "bags")
+    if page.ui.layoutButton then
+        page.ui.layoutButton:ClearAllPoints()
+        page.ui.layoutButton:SetPoint("RIGHT", tab == "bags" and actions.resetBags or actions.more, "LEFT", -6, 0)
+    end
     view:SetSample(tab == "bank" and "bank" or "bags")
     -- Looks selects nothing: no field under the preview may edit a window the bag sample does not show.
     if tab == "looks" then view:Select(nil) end
@@ -214,6 +256,7 @@ end
 -- shell copied the adapter when the registry registered, so its copy gets the hooks too.
 -- P.BagsAdapter.page: the page copy on screen (Maximize builds a second one).
 for _, adapter in ipairs({ P.BagsAdapter, P.EditorRegistry.Module(ID).adapter }) do
+    adapter.HomesTitle = function() return CurrentTab() == "bank" and "Bank" or "Bags" end
     adapter.HomesTab = function() return CurrentTab() end
     adapter.SetHomesTab = function(_, tab)
         local page = P.BagsAdapter.page
@@ -224,12 +267,12 @@ end
 ------------------------------------------------------------------ page
 local function Build(ctx)
     local page = {}
-    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Bags", height = 640,
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, compactHeight = 560, title = "Bags", height = 640,
         actions = function(head, shell)
             TabBar(ctx, head, page)
             P.EditorTopBar.Actions(ctx, head, shell, TopActions())
         end,
-        room = function(width) return P.EditorTopBar.Room(width, TopActions()) end,
+        room = function(width) return P.EditorTopBar.Room(width, { more = More, buttons = { { label = "Reset Bags" } } }) end,
         preview = function(shell, parent)
             local view = P.BagsPreviewPane.New(shell, parent, true)
             -- On Bags or Bank, a preview jump to the other sample (a bank part) opens its tab.

@@ -34,14 +34,14 @@ end
 
 ------------------------------------------------------------------ open reveal
 -- MSUF_Suite_Bags/Motion.lua:73-83: .12 s Simple, .18 s Full.
-local function Reveal(view)
+local function Reveal(view, replay)
     local c = P.S.Config(ID)
     local stamp = tostring(view.selected) .. ":" .. tostring(c.inventoryView) .. ":" .. tostring(c.animationMode)
-    if view.revealStamp == stamp then return end
+    if not replay and view.revealStamp == stamp then return end
     local first = view.revealStamp == nil
     view.revealStamp = stamp
     local mode = Mode()
-    if first or not mode then return end
+    if first and not replay or not mode then return end
     local group = view.revealGroup
     if not group then
         group = view.preview.content:CreateAnimationGroup()
@@ -53,6 +53,12 @@ local function Reveal(view)
     end
     group.fade:SetDuration(Full(mode) and .18 or .12)
     view.motion:Group("openReveal", group)
+end
+
+function Motion.Replay(view)
+    if not view.frame:IsVisible() or not Mode() then return end
+    Reveal(view, true)
+    view.motion:Refresh()
 end
 
 ------------------------------------------------------------------ tab travel
@@ -136,7 +142,8 @@ local function ResizeEase(view)
     local width, height = content:GetWidth(), content:GetHeight()
     local stamp = tostring(view.selected) .. ":" .. tostring(P.S.Config(ID).inventoryView)
     local from = view.easeSize
-    local same = view.easeStamp == stamp
+    local same = view.easeStamp == stamp and view.easeExample == view.showcase
+    view.easeExample = view.showcase
     view.easeSize, view.easeStamp = { width, height }, stamp
     local mode = Mode()
     -- A new paint replaces an ease in progress (its size is the new start).
