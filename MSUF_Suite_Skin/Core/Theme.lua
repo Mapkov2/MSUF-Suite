@@ -592,7 +592,7 @@ function Theme.SetAppearance(key, value)
     end
     NS.DB.theme[key] = value
     if key == "windowOutline" then return NS.Registry.NotifyListeners("appearance", key) end
-    DetachLook()
+    if key ~= "iconBorderStyle" then DetachLook() end
     if key == "hoverStyle" or key == "hoverIntensity" then
         NS.Registry.QueueRefresh("hover")
     else

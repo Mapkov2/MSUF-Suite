@@ -295,6 +295,28 @@ Check(positionHits == 2, ("MSUF's search has %d hits for the Micro Bar position"
 ------------------------------------------------------------------ inspector: every row revealable
 -- Exercise both ownership states across the two client runs.
 if flavor == "Forever" then P.S.Config("damageMeter").enabled = false end
+do
+    local key = Suite.DB.suite.globalLook
+    assert(key == "cleanModern" and skin.DB.theme.look == key)
+    local plates = Suite.CopyValue(P.S.Config("nameplates"))
+    assert(M.SyncExternalHistoryState())
+    local steps = #M.historyUndo
+    P.SkinningStore.Row("skin:theme.look").set(key)
+    for field, value in pairs(plates) do
+        assert(P.Get("nameplates", field) == value, "re-picking Clean Modern changed " .. field)
+    end
+    assert(#M.historyUndo == steps, "re-picking the factory look made an undo step")
+    if flavor == "Mainline" then
+        assert(skin.MicroMenuSkin.ApplyPreset("modern"))
+        local micro, xp = skin.DB.icons.microMenu, P.Get("xpBar", "look")
+        assert(micro.spacing == 5 and micro.padding == 5 and M.SyncExternalHistoryState())
+        steps = #M.historyUndo
+        P.SkinningStore.Row("skin:theme.look").set(key)
+        assert(#M.historyUndo == steps and P.Get("xpBar", "look") == xp,
+            "re-picking Clean Modern after Micro Bar alignment rewrote the factory look")
+        for field, value in pairs(plates) do assert(P.Get("nameplates", field) == value, field) end
+    end
+end
 assert(skin.Theme.SetGeometry("radius", 8))
 Check(M.SelectPage(mod.page), "the Skinning page did not open")
 mw:RunTimers(500)
@@ -571,8 +593,43 @@ if ui then
     Check(math.abs(red - .23) < .01 and math.abs(green - .42) < .01 and math.abs(blue - .61) < .01
         and opacity and math.abs(opacity - .8) < .01, "inline color did not retain opacity")
     accentRow.set(r, g, b, alpha)
+
+    Store.Row("skin:theme.look").set("cleanModern")
+    skin.DB.menuEdits = nil
+    assert(skin.DB.theme.look == "cleanModern" and M.SyncExternalHistoryState())
+    local palette, steps, original = skin.DB.theme.preset, #M.historyUndo, { accentRow.get() }
+    local open, owner = M.Widgets.OpenColorContextPicker
+    M.Widgets.OpenColorContextPicker = function(_, owners) owner = owners[1] end
+    swatch:GetScript("OnClick")(swatch, "LeftButton")
+    M.Widgets.OpenColorContextPicker = open
+    M.RunWithHistory("Accent", "suite:skin.color.accent", function()
+        local saved = owner._msuf2CaptureColorState and owner:_msuf2CaptureColorState()
+        owner._msuf2OnColorChanged(.23, .42, .61, .8)
+        assert(skin.DB.menuEdits["color.accent"])
+        if saved then owner:_msuf2RestoreColorState(saved) else owner._msuf2OnColorChanged(unpack(original)) end
+        return true
+    end)
+    Check(skin.DB.theme.look == "cleanModern" and skin.DB.theme.preset == palette and skin.DB.menuEdits == nil
+        and #M.historyUndo == steps and accentRow.get() == original[1], "inline Accent Cancel changed the look or history")
 end
 
+do
+    skin.DB.menuEdits = nil
+    assert(M.SyncExternalHistoryState())
+    assert(P.Set("chat", "copyMessages", not P.Get("chat", "copyMessages")) and M.Undo())
+    assert(M.SyncExternalHistoryState())
+    local steps = #M.historyUndo
+    local row = P.SkinPageKit.SkinColorRow(skin, "blizzardYellow", "System messages")
+    local target = P.SkinColorTarget(skin, row, row.id)
+    M.RunWithHistory("System messages", "suite:skin.color.blizzardYellow", function()
+        local saved = target.captureState()
+        target.set(.2, .4, .6, 1)
+        assert(skin.DB.menuEdits["color.blizzardYellow"])
+        target.restoreState(saved)
+        return true
+    end)
+    assert(#M.historyUndo == steps and skin.DB.menuEdits == nil and M.Redo(), "first Chat color Cancel changed history")
+end
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
     error(("%d failures"):format(#failures))

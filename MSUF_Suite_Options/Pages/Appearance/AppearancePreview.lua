@@ -626,7 +626,7 @@ local function Layout(preview, fallbackWidth)
     if preview.looksHint then preview.looksHint:SetShown(merchant or false) end
     if merchant ~= preview.showMerchant then
         preview.showMerchant, preview.laidOutWidth = merchant, nil
-        if preview.merchant then preview.merchant:Hide() end
+        if preview.looksHint then P.SkinningLooks.MerchantState(preview, merchant) end
         ApplyState(preview)
         preview.title:ClearAllPoints()
         preview.title:SetPoint("TOPLEFT", preview.shell, "TOPLEFT", merchant and 92 or 8, -10)

@@ -301,7 +301,7 @@ local function Toolbar(ui, holder, preview)
             items = SampleItems(preview),
             get = function() return preview.sample ~= "active" and preview.sample or nil end,
             set = function(id) preview.SetSample(id or "active") end,
-            shown = function() return preview.stage == "window" end },
+            shown = function() return preview.stage == "window" and not preview.showMerchant end },
         actions = preview.viewZoom.actions,
         onHeight = function(height) preview.SetToolbarHeight(height) end,
     })

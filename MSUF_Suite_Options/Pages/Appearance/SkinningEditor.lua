@@ -161,7 +161,7 @@ end
 -- Each home color uses the same profile-aware target as the global Colors page.
 local function HostColor(key)
     local skin, row = Store.Loaded(), Store.Row(key)
-    return skin and row and row.kind == "color" and P.SkinColorTarget(skin, row) or nil
+    return skin and row and row.kind == "color" and P.SkinColorTarget(skin, row, row.id) or nil
 end
 
 ------------------------------------------------------------------ preview
@@ -224,7 +224,11 @@ local function Sync(mod, ui)
     if def and def.home and def.home.key == "skin" then
         def.sub = GLOBAL_SUB[scope]
         local row = panel.rowByKey[def.key]
-        if row and row.sub then P.SetTranslatedText(row.sub, Tr(def.sub)) end
+        -- The list paints the sub-line from row.subText on its next layout.
+        if row and row.sub then
+            row.subText, row._placeW = Tr(def.sub), nil
+            P.ElementList.Layout(panel)
+        end
     end
     preview.SetScope(scope)
     preview.Select(nil)

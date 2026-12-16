@@ -91,6 +91,35 @@ local function Restore(skin, state)
     return true
 end
 
+-- Factory plates and the experience bar keep their own art under the starting look.
+-- Only a difference from both the palette and those defaults calls for a fresh application.
+local function AlreadyApplied(skin, key)
+    local db, looks = Suite.DB.suite, Suite.SuiteLooks
+    if key ~= db.globalLook or key ~= skin.DB.theme.look then return false end
+    local probe = { theme = {}, geometry = {}, icons = { microMenu = {} } }
+    if not skin.Theme.StyleProfile(probe, key) then return false end
+    if not Matches(skin.DB, probe) then
+        -- A Micro Bar preset aligns the Retail panel, while factory spacing can still be untouched.
+        local micro = setmetatable(probe.icons.microMenu, { __index = skin.DB.icons.microMenu })
+        if not skin.AlignRetailPanelMicroBar(micro) or not Matches(skin.DB, probe) then return false end
+    end
+    local defaults
+    for _, id in ipairs(Suite.SuiteOrder) do
+        local config = db.modules[id]
+        if config and config.enabled and looks.Supports(id) then
+            local changes = setmetatable({}, { __index = config })
+            if looks.ApplyToConfig(id, changes, key) then
+                if key ~= "cleanModern" or db.resetPreset then return false end
+                defaults = defaults or Suite.Presets.PageDefaults()
+                for field in pairs(changes) do
+                    if not defaults[id] or defaults[id][field] ~= config[field] then return false end
+                end
+            end
+        end
+    end
+    return true
+end
+
 local function Selected(skin, state)
     if Wears(skin, state.original) and Suite.DB.suite.globalLook == state.globalLook then
         local db = Suite.DB.suite
@@ -99,7 +128,17 @@ local function Selected(skin, state)
             if (db.moduleLooks and db.moduleLooks[id]) ~= entry.look or not Matches(db.modules[id], entry.values) then same = false break end
         end
         if same then
-            if state.preferred == skin.DB.theme.look then return state.preferred end
+            if state.preferred == skin.DB.theme.look then
+                -- A no-op pick has no module snapshot. Recheck it only after another edit.
+                if state.checked and state.checked ~= P.dataRevision and not P.Combat() then
+                    if not AlreadyApplied(skin, state.preferred) then
+                        state.preferred = nil
+                        return CURRENT
+                    end
+                    state.checked = P.dataRevision
+                end
+                return state.preferred
+            end
             return CURRENT
         end
     end
@@ -127,14 +166,21 @@ end
 -- The Style dropdown and the cards both delegate to the same engine. The dropdown
 -- keeps its normal history label, including when a legacy style has no Suite look.
 function Looks.Apply(skin, key)
-    local state = Memory(skin)
     local shared = Suite.SuiteLooks.indexes[key]
+    if shared and AlreadyApplied(skin, key) then
+        if memory then
+            local state = Memory(skin)
+            state.preferred, state.checked = key, P.dataRevision
+        end
+        return true
+    end
+    local state = Memory(skin)
     if shared then RememberModules(state, key) end
     local ok = skin.Theme.ApplyLook(key)
     if shared and ok then
         local wear = Capture(skin)
         wear.modules = ModuleWear(state)
-        state.named[key], state.preferred = wear, key
+        state.named[key], state.preferred, state.checked = wear, key, nil
     end
     return ok
 end
@@ -226,8 +272,8 @@ local function Plate(parent, x, y, w, h, fill, border, geometry, opacity)
     if shape.edge then Layer(shape.edge, border, -2) end
 end
 
-local function ScalePicture(frame, width)
-    if frame.window then frame.window:SetScale(math.min(1, math.max(0.5, width / 224))) end
+local function ScalePicture(frame, width, height)
+    if frame.window then frame.window:SetScale(math.max(0.1, math.min(1, width / 224, (height or frame:GetHeight()) / 142))) end
 end
 
 local function Picture(frame, profile)
@@ -292,7 +338,7 @@ end
 local function Tag(preview, parent, text, id, point, relative, x, y)
     local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
     P.T.ApplyBackdrop(button, P.T.colors.panel, P.T.colors.border)
-    local label = P.T.Font(button, "GameFontHighlightSmall", Tr(text), P.T.colors.title)
+    local label = P.T.Font(button, "GameFontHighlightSmall", text, P.T.colors.title)
     label:SetPoint("CENTER")
     button:SetSize(math.ceil(label:GetStringWidth()) + 16, 20)
     button:SetPoint(point, parent, relative, x, y)
@@ -342,6 +388,14 @@ local function Merchant(preview, skin)
     panel.window = Tag(preview, panel, "Window", "shell", "LEFT", "RIGHT", 8, 52)
     panel.tabs = Tag(preview, panel, "Tabs", "hoverSample", "RIGHT", "BOTTOMLEFT", -8, 23)
     return panel
+end
+
+function Looks.MerchantState(preview, merchant)
+    if preview.merchant then preview.merchant:Hide() end
+    for _, record in ipairs(preview.captions) do
+        record.cell:SetShown(not merchant or record.kind == "close")
+    end
+    preview.toolbar:Refresh()
 end
 
 function Looks.LayoutMerchant(preview, width)
@@ -399,7 +453,7 @@ local function Spec(skin, ui)
     end
     return { id = "skinning", page = "suite_skin", scope = "Skinning", columns = 2,
         title = "Pick a look for all windows", caption = "Character, bags, merchant, map and the windows of your addons.",
-        looks = cards, pictureHeight = 146, paint = Paint,
+        looks = cards, paint = Paint,
         keys = function() return { "look" } end,
         values = function(key) return { look = key } end,
         get = function() return Selected(skin, Memory(skin)) end,
@@ -412,7 +466,7 @@ local function Spec(skin, ui)
                 Chip("Round all windows", "geometry.roundWindows"), Chip("Fade in windows", "theme.windowAnimations", "subtle", "off"),
                 Chip("Quality color on item icons", "theme.iconBorderStyle", "quality", "theme") } },
         },
-        wide = { title = "Change the style myself", caption = "colors, corners, buttons, fonts, icons",
+        wide = { fixed = true, title = "Change the style myself", caption = "colors, corners, buttons, fonts, icons",
             click = function() Looks.Choose(ui, "style") end } }
 end
 
@@ -441,6 +495,8 @@ function Looks.Show(ui, value)
         local preview = ui.skinPreview
         if preview and preview.looksActive ~= active then
             preview.looksActive, preview.laidOutWidth = active, nil
+            preview.animate:SetShown(active)
+            preview.snap:SetShown(active)
             preview.Layout()
         end
     end
@@ -477,11 +533,17 @@ function Looks.Attach(ctx, ui, skin)
     if preview then
         Stone(preview.section)
         preview.column = ui.previewColumn
-        local hint = P.Text(preview.section, Tr("Click a part of the window to change it"), 16, 0, 320, P.T.colors.title)
+        local hint = P.Text(preview.section, "Click a part to change it", 16, 0, 300, P.T.colors.title, P.T.EditorRole("editorSection"))
         hint:ClearAllPoints()
         hint:SetPoint("TOPLEFT", preview.toolbar, "BOTTOMLEFT", 8, -4)
         hint:SetWordWrap(false)
         preview.looksHint = hint
+        preview.snap = P.PreviewSnap.Button(preview.column)
+        preview.snap:SetPoint("BOTTOMRIGHT", preview.column, "BOTTOMRIGHT", -8, 8)
+        preview.animate = P.T.Button(preview.column, "Animate", 84, 24)
+        preview.animate:SetPoint("RIGHT", preview.snap, "LEFT", -6, 0)
+        P.HM.SkipHistoryCheckpoint(preview.animate)
+        preview.animate:SetScript("OnClick", preview.ReplayWindow)
     end
     local page = P.LookPage.AttachShell(ui, Spec(skin, ui))
     ui.skinLooks = page

@@ -53,6 +53,13 @@ page.frame.clip:SetWidth(670)
 page:Layout()
 page:Refresh(true)
 assert(page.cards[1].selected and page.cards[1].picture.window, "Current look did not paint")
+assert(page.cardHeight == 158, "Skinning cards must match the two-column Looks pages")
+local picture = mw.env.CreateFrame("Frame", nil, page.cards[1])
+picture:SetSize(280, 118)
+picture:Hide()
+page.spec.paint(page.cards[1].card, picture)
+local height = picture.window:GetScale() * picture.window:GetHeight()
+assert(height > 110 and height <= 118, "character sample does not fit the picture")
 local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
 local function Orders()
     if not ui.expandedLayout then return end
@@ -201,6 +208,15 @@ for _, row in ipairs(page.rows) do
         local was = item.get()
         local row = item.key and P.SkinningStore.Row(item.key) or item.name == "Tooltips" and tooltipRow
         assert(row, "chip has no setting " .. item.name)
+        if item.key == "skin:theme.iconBorderStyle" then
+            local key = flavor == "Forever" and "foreverGlass" or "cleanModern"
+            dropdown.set(key)
+            local preset = skin.DB.icons.microMenu.preset
+            assert(item.get(), "quality must start on")
+            Click(button)
+            assert(skin.DB.theme.look == key and skin.DB.icons.microMenu.preset == preset, "SK-1/F-2 quality detached a preset")
+            assert(M.Undo() and M.Undo())
+        end
         local beforeValue = row.get()
         Click(button)
         assert(item.get() ~= was and button.selected == not was, "chip did not toggle " .. item.name)
