@@ -1,6 +1,14 @@
 local _, P = ...
 local M, Tr = P.M, P.Tr
 
+-- Keep the spelling of player-facing names when the host normalizes internal keys for display.
+P.TranslatedStepLabel = P.Suite.HostBridge.MenuAction(M, "TranslatedHistoryLabel") or function(label) return label end
+
+function P.SwitchStepLabel(name, on, scope)
+    local prefix = scope and Tr(scope) .. ", " or ""
+    return P.TranslatedStepLabel(prefix .. Tr(name) .. ": " .. Tr(on and "On" or "Off"))
+end
+
 -- A rule's value as its row shows it: On or Off, the choice's text, the number; nil for a color (the swatch is the value)
 -- and for a value its list does not hold.
 function P.RuleValueText(id, rule, value)

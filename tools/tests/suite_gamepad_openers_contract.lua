@@ -644,13 +644,24 @@ Case("styled menus", function()
         W.Fire(item, "OnEnter")
         tooltipMenu:Hide()
         assert(not tooltip.shown, "item tooltip outlived its menu")
+        local scale
+        function tooltipMenu:SetScale(value) scale = value end
+        palette.scale = 1.45
         local panel = assert(W.S.StyledContextMenu(owner, palette, Generator(state)))
+        assert(scale == palette.scale, "styled list did not follow its menu scale")
         assert(panel.background.color[3] == palette.panel[3] and InsecureCalls(W) == "",
             "styled dropdown lost its panel palette or opened a native menu")
+        panel:Hide()
+        W.S.StyledContextMenu(owner, palette, function(_, menu)
+            for i = 1, 80 do menu:CreateButton("Entry " .. i, function() end) end
+        end)
+        assert(panel:GetHeight() * scale <= W.UIParent:GetHeight(), "zoomed list exceeds the screen")
+        palette.scale = nil
         -- A menu page fades the list in; a fade cut short by a click away must not leave it clear.
         panel:SetAlpha(0)
         panel:Hide()
         panel = assert(W.S.StyledContextMenu(owner, palette, Generator(state)))
+        assert(scale == 1, "menu zoom leaked into a different opener")
         assert(panel:GetAlpha() == 1, "a cut fade left the styled menu clear for the next opening")
         assert(Row(panel, "Submenu") and not Row(panel, "Radio"), "submenu choices leaked into the root")
         W.Click(Row(panel, "Submenu"))

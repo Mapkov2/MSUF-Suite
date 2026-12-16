@@ -302,16 +302,15 @@ end
 -- Per-profile state a module keeps for itself (for example collapsed tracker
 -- groups). It is not a setting: never exported, validated or offered in the
 -- menu, and the module may change it at any time, also in combat.
-function S.ModuleState(id)
+function S.ModuleState(id, create)
     local db = ActiveSuite()
     if not db or not S.catalog[id] then return nil end
+    local state = type(db.moduleState) == "table" and db.moduleState[id]
+    if type(state) == "table" then return state end
+    if create == false then return nil end
     if type(db.moduleState) ~= "table" then db.moduleState = {} end
-    local state = db.moduleState[id]
-    if type(state) ~= "table" then
-        state = {}
-        db.moduleState[id] = state
-    end
-    return state
+    db.moduleState[id] = {}
+    return db.moduleState[id]
 end
 
 function S.Availability(id)
@@ -709,7 +708,7 @@ function S.ResetKeys(id, values)
     if not db or not spec or type(values) ~= "table" then return false, "Invalid settings" end
     local config, reason = StoreValues(spec, id, values)
     if not config then return false, reason end
-    local state = S.ModuleState(id)
+    local state = S.ModuleState(id, false)
     if state and type(state.edited) == "table" then for key in pairs(values) do state.edited[key] = nil end end
     S.states[id].error = nil
     S.Apply(id)
@@ -757,14 +756,14 @@ function S.Preset(kind)
 end
 
 -- A profile switch retries stopped modules and checks for a reload even when the menu is closed.
-local function ApplyProfile(_, domain)
+local function ApplyProfile(_, domain, name)
     if domain ~= "profile" then return end
     if NS.DB then Dispatch(S.Normalize, NS.DB) end
     Dispatch(NS.HostBridge.MigrateLegacyCastbarArtwork, NS.RootDB)
     for i = 1, #S.order do S.states[S.order[i]].error = nil end
     S.ApplyAll()
     local options = NS.Options
-    if options then Dispatch(options.Applied) end
+    if options then Dispatch(options.Applied, name) end
 end
 
 function S.Start()

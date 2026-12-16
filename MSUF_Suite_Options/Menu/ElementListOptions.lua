@@ -1,9 +1,5 @@
 local _, P = ...
--- The element list's options (Menu/ElementList.lua, model.OPTIONS) that a
--- page turns on: the presence switch and the lock of a row, the pinned row of
--- the whole object, the "All | On" filter, the folding groups, the keys of the
--- list and the row the preview hovers. The parts list of every editor page
--- (EditorShell, Nameplates) uses them all. The group heading every list draws: List.HeadingLook.
+-- Element list options and presence controls for list rows and picker tiles.
 -- model.OPTIONS (optional; every option is off unless the page turns it on; Menu/ElementListOptions.lua builds them):
 --   switches  a visible on/off switch per row instead of -/+ (rows without a
 --             presence key have none; locked rows show a lock)
@@ -33,7 +29,6 @@ local List = P.ElementList
 local PAD = 6
 local SWITCH_W, SWITCH_H, KNOB_SIZE, KNOB_PAD = 30, T.controlHeights.switchList, 12, 2
 -- The filter's track holds its two parts a pixel inside: the parts are mini buttons. FILTER_TOP centres the track
--- in the list's title line (28 high).
 local FILTER_W, FILTER_H, FILTER_PAD, FILTER_TOP = 26, T.controlHeights.buttonMini + 2, 8, -3
 local SWITCH_BG_ON = { 0.020, 0.090, 0.135, 0.96 }
 local SWITCH_BG_OFF = { 0.085, 0.105, 0.145, 0.96 }
@@ -110,23 +105,30 @@ local function OnSwitchLeave(self)
     List.PaintSwitch(self, self.on, self.enabled, true)
 end
 
--- The presence switch (options.switches): matches Menu2's rounded pill switch
--- (Quality of Life / Gameplay) in compact list-row proportions.
-function List.Switch(panel, row, def)
+-- The same presence action on a list switch or a corner tick.
+function List.Switch(panel, row, def, tick)
     local texts = panel.texts
-    local trackTex, knobTex = SwitchMedia()
     local switch = PixelLayoutLeaf(CreateFrame("Button", nil, row))
-    switch:SetSize(SWITCH_W, SWITCH_H)
-    switch:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
     switch.edge = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
     switch.edge:SetAllPoints(switch)
     switch.track = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
     switch.track:SetPoint("TOPLEFT", switch, "TOPLEFT", 1, -1)
     switch.track:SetPoint("BOTTOMRIGHT", switch, "BOTTOMRIGHT", -1, 1)
     switch.knob = PixelLayoutLeaf(switch:CreateTexture(nil, "ARTWORK", nil, 1))
-    switch.knob:SetSize(KNOB_SIZE, KNOB_SIZE)
-    switch.hasPill = PreparePillTexture(switch.edge, trackTex) and PreparePillTexture(switch.track, trackTex)
-    switch.hasKnob = PreparePillTexture(switch.knob, knobTex)
+    if tick then
+        switch.tick = true
+        switch:SetSize(18, 18)
+        switch:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -6)
+        switch.knob:SetAllPoints(switch)
+        switch.knob:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    else
+        local trackTex, knobTex = SwitchMedia()
+        switch:SetSize(SWITCH_W, SWITCH_H)
+        switch:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+        switch.knob:SetSize(KNOB_SIZE, KNOB_SIZE)
+        switch.hasPill = PreparePillTexture(switch.edge, trackTex) and PreparePillTexture(switch.track, trackTex)
+        switch.hasKnob = PreparePillTexture(switch.knob, knobTex)
+    end
     HM.SkipHistoryCheckpoint(switch)
     -- The setting's search hit is its row in All settings, not this copy.
     HM.ExcludeFromSearch(switch, panel)
@@ -144,7 +146,7 @@ function List.Switch(panel, row, def)
         local globalHelp = def == panel.model.GLOBAL and texts.globalPresenceHelp
         local title, help = globalHelp and texts.global or texts.presenceTitle, globalHelp or texts.presenceHelp
         M.AddTooltip(switch, title, function(self)
-            return self.reason and Tr(help) .. "\n\n" .. self.reason or Tr(help)
+            return self.reason and (tick and self.reason or Tr(help) .. "\n\n" .. self.reason) or Tr(help)
         end, { hook = true })
     end
     return switch
@@ -164,6 +166,11 @@ function List.PaintSwitch(switch, on, enabled, force)
         switch.edge:SetColorTexture(br[1], br[2], br[3], (br[4] or 1) * alpha)
         switch.track:SetColorTexture(bg[1], bg[2], bg[3], (bg[4] or 1) * alpha)
     end
+    switch:SetEnabled(enabled)
+    if switch.tick then
+        switch.knob:SetAlpha(alpha)
+        return switch.knob:SetShown(on)
+    end
     switch.knob:ClearAllPoints()
     switch.knob:SetPoint(on and "RIGHT" or "LEFT", switch, on and "RIGHT" or "LEFT", on and -KNOB_PAD or KNOB_PAD, 0)
     if switch.hasKnob then
@@ -171,7 +178,6 @@ function List.PaintSwitch(switch, on, enabled, force)
     else
         switch.knob:SetColorTexture(kb[1], kb[2], kb[3], (kb[4] or 1) * alpha)
     end
-    switch:SetEnabled(enabled)
 end
 
 -- A part that cannot leave the plate (the health bar).
@@ -364,7 +370,7 @@ end
 -- of air, the 22-unit heading and 2 units over the next row; the 10x10 caret left of the title; a 1-unit rule under
 -- both (the accent at alpha 0.55 on a folding group, borderSoft at 0.65 otherwise); the on/total count kept at the
 -- right end, muted (8.0 has none). Panel-relative the caret sits 8 units in, the title 20, a row's name 14 (8.0's).
-local AIR, HEADING, GAP, CARET, TITLE = 6, 22, 2, 7, 19
+local AIR, HEADING, GAP, CARET, TITLE = 6, T.editorType and 34 or 22, 2, 7, 19
 
 -- A group heading's parts (the parts list's Header, the inspector's full list, EditorAllSettings): title, count and
 -- rule; List.HeadingLook places them. `button`: the heading takes clicks (a fold or a toggle).
@@ -372,7 +378,8 @@ function List.Heading(content, title, button)
     local header = CreateFrame(button and "Button" or "Frame", nil, content)
     header.baseHeight = AIR + HEADING + GAP
     header:SetHeight(header.baseHeight)
-    header.title = T.Font(header, "GameFontNormalSmall", title, T.colors.title or T.colors.accent or T.colors.text, "accordion")
+    header.title = T.Font(header, "GameFontNormalSmall", title, T.colors.title or T.colors.accent or T.colors.text,
+        T.EditorRole("editorLabel", "accordion"))
     header.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
     header.line = header:CreateTexture(nil, "BORDER")
     header.line:SetHeight(1)

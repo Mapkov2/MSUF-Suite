@@ -54,10 +54,8 @@ local GRAY = { 0.6, 0.6, 0.6 }
 local NONE = {}
 -- The rows the queue builds per frame: the rest of the Nameplates list (49 rows on the lowest menu) takes two frames.
 local ROWS_PER_FRAME = 25
-
 local function Accent() return T.colors.accent or T.colors.coreGlow or T.colors.text end
 List.Accent = Accent
-
 -- A row's name: the model's Label(def), else the layer's label, the def's or its key.
 local function RowLabel(model, def)
     local own = model.Label
@@ -67,7 +65,6 @@ local function RowLabel(model, def)
     local layer = layerOf and layerOf(def.key)
     return layer and layer.label or def.label or def.key
 end
-
 -- A row's name again after its model Label changed (a name that follows the data or the scope).
 function List.Rename(panel, row)
     local def = row.def or panel.model.GLOBAL
@@ -76,7 +73,6 @@ function List.Rename(panel, row)
     row.label = label
     P.SetTranslatedText(row.text, Tr(row.global and panel.texts.shortGlobal or label))
 end
-
 -- The preview square: filled while the element is on in the preview.
 local function Eye(panel, parent, key)
     local ui, model, texts = panel.ui, panel.model, panel.texts
@@ -114,7 +110,6 @@ local function Eye(panel, parent, key)
     model.Register(eye, "layer." .. key, Tr("%s preview layer"):format(Tr(label)))
     return eye
 end
-
 function List.TogglePresence(panel, def)
     local ui, model = panel.ui, panel.model
     if P.Combat() then return false end
@@ -191,7 +186,7 @@ local function Row(panel, def)
     local ui, model, texts, options = panel.ui, panel.model, panel.texts, panel.options
     local label = RowLabel(model, def)
     local row = PixelLayoutRegion(CreateFrame("Button", nil, panel.content))
-    row.baseHeight = ROW
+    row.baseHeight = T.editorType and 42 or ROW
     row:SetHeight(row.baseHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label
@@ -209,7 +204,7 @@ local function Row(panel, def)
     row.status:SetWordWrap(true)
     row.status:SetNonSpaceWrap(true)
     row.status:SetMaxLines(2)
-    row.text = T.Font(row, "GameFontNormal", label, T.colors.text, options.titleRole or "body")
+    row.text = T.Font(row, "GameFontNormal", label, T.colors.text, T.EditorRole("editorLabel", options.titleRole or "body"))
     local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or LEFT
     row.labelLeft = leftInset + row.indent
     row.labelInset = row.labelLeft + 8
@@ -218,15 +213,7 @@ local function Row(panel, def)
     row.text:SetWordWrap(true)
     row.text:SetNonSpaceWrap(true)
     row.text:SetMaxLines(2)
-    -- A grey sub-line under the name (def.sub: a homes page's row, EditorHomesList.lua). An explicit role: without one
-    -- T.Font turns a small muted text into white card text.
-    if def.sub then
-        row.sub = T.Font(row, "GameFontDisableSmall", "", T.colors.muted, "control")
-        P.SetTranslatedText(row.sub, Tr(def.sub))
-        row.sub:SetJustifyH("LEFT")
-        row.sub:SetWordWrap(false)
-        row.baseHeight = ROW + SUB
-    end
+    List.RowDetail(row, def, ROW, SUB)
     row:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
             if not P.Combat() and RightClickDiffers(panel, def) then
@@ -245,10 +232,11 @@ local function Row(panel, def)
     BindRowHover(panel, row, def)
     List.ReleaseKeys(panel, row)
     List.BindDrag(panel, row, def)
-    if M.AddTooltip then
+    if M.AddTooltip and (row.detail or not def.quiet) then
         M.AddTooltip(row, function() return Tr(row.label) end, function(self)
             if self.lock and self.lock:IsShown() then return self.reason or Tr("This part cannot be switched off.") end
             local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
+            if self.detail then help = help and self.detail .. "\n" .. help or self.detail end
             local drag = List.DragHelp(panel, def)
             if drag then help = help and (help .. "\n" .. drag) or drag end
             local hint = model.SelectionHelp and model.SelectionHelp(ui, def)
@@ -306,9 +294,10 @@ function List.PaintSelection(panel, row, selected, active)
     if row._selR ~= ar or row._selG ~= ag or row._selB ~= ab or row._selA ~= aa then
         row._selR, row._selG, row._selB, row._selA = ar, ag, ab, aa
         row.selected:SetColorTexture(ar, ag, ab, aa)
+        List.SelectionStripe(row, ar, ag, ab, selected)
     end
     local color, hostNS = active and T.colors.text or T.colors.muted, P.Suite.HostBridge.Namespace()
-    local cr, cg, cb, alpha = color[1], color[2], color[3], active and 1 or 0.88
+    local cr, cg, cb, alpha = color[1], color[2], color[3], active and 1 or row.def and row.def.quiet and 0.65 or 0.88
     local menuSkin = hostNS and hostNS.MenuSkin
     local skinGen = menuSkin and menuSkin.GetAppearanceGen and menuSkin.GetAppearanceGen()
     if (menuSkin and skinGen == nil) or row._txtR ~= cr or row._txtG ~= cg or row._txtB ~= cb or row._txtSkinGen ~= skinGen then
@@ -453,22 +442,22 @@ local function PlaceValue(row, width)
     local space, measure = math.max(1, width - row.labelInset - controlWidth), label.GetUnboundedStringWidth or label.GetStringWidth
     local nameWidth, valueWidth = measure(label), statusText ~= "" and measure(status) or 0
     local stacked = valueWidth > 0 and nameWidth + valueWidth + 4 > space
+        and (not row.sub or valueWidth + 7 > space / 2)
     local valueSpace = stacked and space or math.min(space, valueWidth + 3)
     local nameSpace = stacked and space or math.max(1, space - (valueWidth > 0 and valueSpace + 4 or 0))
     local nameHeight = WrappedHeight(label, nameSpace)
     local valueHeight = valueWidth > 0 and WrappedHeight(status, valueSpace) or 0
-    local subHeight = row.sub and SUB or 0
-    local height = math.max(row.baseHeight, 6 + subHeight + (stacked and nameHeight + valueHeight or math.max(nameHeight, valueHeight)))
+    if row.sub then P.EditorHomesList.PlaceSubtitle(row, space, width) end
+    local subHeight = row.sub and math.max(SUB, math.ceil(row.sub:GetStringHeight() or 0)) or 0
+    local pad = row.def and row.def.quiet and not T.editorType and 8 or 0
+    local height = math.max(row.baseHeight, 6 + subHeight + (stacked and nameHeight + valueHeight or math.max(nameHeight, valueHeight))) + pad * 2
     label:ClearAllPoints()
     status:ClearAllPoints()
-    label:SetJustifyV("TOP")
-    status:SetJustifyV("TOP")
-    label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, (row.sub or stacked) and -3 or (nameHeight - height) / 2)
-    if row.sub then
-        row.sub:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0)
-        row.sub:SetWidth(nameSpace)
-    end
-    status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4 - controlWidth, stacked and -3 - nameHeight or (valueHeight - height) / 2)
+    label:SetJustifyV("TOP") status:SetJustifyV("TOP")
+    label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, (row.sub or stacked) and -3 - pad or (nameHeight - height) / 2)
+    if row.sub then row.sub:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0) end
+    local valueY = stacked and -3 - nameHeight - subHeight or row.sub and -3 - pad or (valueHeight - height) / 2
+    status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8 - controlWidth, valueY)
     label:SetHeight(nameHeight)
     status:SetHeight(math.max(1, valueHeight))
     row:SetHeight(height)
@@ -722,18 +711,19 @@ end
 local function BuildFrame(panel)
     local options, texts = panel.options, panel.texts
     P.BasicsPanel.Surface(panel)
-    panel.title = T.Font(panel, "GameFontNormal", texts.title or "Elements", T.colors.text, "card")
+    panel.title = T.Font(panel, "GameFontNormal", texts.title or "Elements", T.colors.text, T.EditorRole("editorTitle", "card"))
     panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2, -8)
     panel.summary = T.Font(panel, "GameFontDisableSmall", "", T.colors.muted)
     panel.summary:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -10)
-    local top = TITLE
+    local titleHeight = T.editorType and 42 or TITLE
+    local top = titleHeight
     if options.filter then
         panel.summary:Hide()
         List.BuildFilter(panel)
     end
     if panel.model.SEARCH then
-        List.BuildSearch(panel, TITLE, SEARCH)
-        top = TITLE + SEARCH + 6
+        List.BuildSearch(panel, titleHeight, SEARCH)
+        top = titleHeight + SEARCH + 6
     end
     if options.keyboard then List.BuildKeys(panel) end
     if options.fold then List.BuildFold(panel) end
@@ -745,6 +735,11 @@ local function BuildGroup(panel, group)
     local ui, buttons = panel.ui, panel.model.GROUP_BUTTONS
     local fold = panel.options.fold and function() List.ToggleFold(panel, group.id) end
     panel.headers[group.id] = Header(panel.content, group.title, nil, fold)
+    if group.caption then
+        local title, muted = panel.headers[group.id].title, T.colors.muted
+        T.ApplyMenuFont(title, nil, "body")
+        title:SetTextColor(muted[1], muted[2], muted[3], 1)
+    end
     panel.groupDefs[group.id] = {}
     local spec = buttons and buttons[group.id]
     if not spec then return end

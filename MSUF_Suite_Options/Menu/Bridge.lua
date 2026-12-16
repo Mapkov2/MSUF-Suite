@@ -1,8 +1,5 @@
 local _, P = ...
--- Shared glue for the suite pages. Everything here uses Menu2's public table
--- (_G.MSUF2), which the Main and the Classic MSUF build expose identically.
--- Pages check a Menu2 helper before use: an older MSUF install may lack it.
--- S.* functions of a load-on-demand module addon exist only once it loaded.
+-- Check optional host helpers and load each module before calling its API.
 local Suite = assert(_G.MSUFSuite, "MSUF_Suite is required")
 local M = assert(_G.MSUF2, "MSUF options are required")
 P.Suite, P.S, P.M = Suite, Suite.Suite, M
@@ -23,23 +20,21 @@ T.spacing = theme.spacing or { hairline = 1, optical = 2, xs = 4, sm = 8, md = 1
 T.indent, T.sliderRow = T.spacing.lg, 50
 T.controlHeights = { switch = 28, switchList = 16, slider = 24, input = 26, inputCompact = 20, tab = 24, button = 24,
     buttonCompact = 22, buttonMini = 20, swatch = 18 }
-
--- Suite-owned menu chrome uses the host's font roles and selected font.
--- Gameplay samples and native Blizzard frames keep their own renderers.
+-- Editor typography applies only to menu controls, never to gameplay samples.
+function T.EditorRole(role, fallback)
+    return theme.editorType and theme.editorType[role] and role or fallback
+end
 local COPY_ROLES = { caption = true, supporting = true }
 local SMALL_TEMPLATES = { GameFontHighlightSmall = true, GameFontDisableSmall = true }
 local function ApplyMenuFont(label, role)
     if label then theme.ApplyMenuFont(label, nil, role) end
 end
-
 function T.Font(parent, template, text, color, role)
     if COPY_ROLES[role] or (not role and SMALL_TEMPLATES[template]) then
-        role = "card"
-        if color == theme.colors.muted then color = theme.colors.text end
+        role, color = "card", color == theme.colors.muted and theme.colors.text or color
     end
     return theme.Font(parent, template, text, color, role)
 end
-
 -- Setting controls (labels, dropdown values, numbers) share the host's
 -- settings role: card weight at the settings size. Hosts without it, and
 -- plain action buttons, keep "card". Dropdown titles align left on every
@@ -53,7 +48,6 @@ function P.StyleMenuControl(widget, role)
     if HM.StyleDropdownField then HM.StyleDropdownField(widget) end
     return widget
 end
-
 function T.Button(parent, text, width, height, opts)
     return P.StyleMenuControl(theme.Button(parent, text, width, height, opts), "card")
 end
@@ -165,17 +159,17 @@ end
 
 -- The look setting a setting follows: the module's one (look.key), or, where the catalog entry names one per setting
 -- (look.keyFor: a plate type's own look), that one. nil: no look governs the setting. A look setting follows itself.
-function P.LookKeyOf(look, key)
+function P.LookKeyOf(look, key, editing)
+    -- Chat presets seed timestamps, but changing the switch keeps the chosen look.
+    if editing and key == "allTimestamps" and look == P.catalog.chat.look then return nil end
     if look.keyFor then return look.keyFor(key) end
     return look.key
 end
 
--- Look rules come from the catalog entry (spec.look, see SuiteCatalog.lua):
--- choosing a preset writes its values (those of the look's own settings), and
--- editing one of its visual settings switches the preset to Custom.
+-- Choosing a preset writes its own settings. Editing a visual setting selects Custom.
 local function LookEdit(id, key, value)
     local look = P.catalog[id].look
-    local lookKey = look and P.LookKeyOf(look, key)
+    local lookKey = look and P.LookKeyOf(look, key, true)
     if not lookKey then return nil end
     if key == lookKey then
         local preset = look.presets and look.presets[tonumber(value)]
@@ -220,9 +214,10 @@ function P.Set(id, key, value)
     end
     local values = LookEdit(id, key, value)
     if values then return P.SetMany(id, values) end
-    -- A host without built step labels (7.0) names the setting.
-    return Write(id, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label, "suite:" .. id .. "." .. key,
-        function() return S.Set(id, key, value) end, { [key] = true })
+    return P.SetSingle(id, key, value, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label)
+end
+function P.SetSingle(id, key, value, label)
+    return Write(id, label, "suite:" .. id .. "." .. key, function() return S.Set(id, key, value) end, { [key] = true })
 end
 function P.SetMany(id, values, label)
     local look = P.catalog[id].look
@@ -230,7 +225,7 @@ function P.SetMany(id, values, label)
         -- Every look whose visual setting is edited (and is not itself chosen in this write) goes to Custom.
         local custom
         for key in pairs(values) do
-            local lookKey = look.visualKeys[key] and P.LookKeyOf(look, key)
+            local lookKey = look.visualKeys[key] and P.LookKeyOf(look, key, true)
             if lookKey and values[lookKey] == nil and (not custom or custom[lookKey] == nil)
                 and P.Get(id, lookKey) ~= look.custom then
                 custom = custom or {}
@@ -291,9 +286,7 @@ function P.Combat() return Suite.InCombat() end
 -- The runtime owns its dialogs once loaded. Until then the pages keep their own generic dialogs here.
 -- Forever loads the runtime out of combat to keep the gamepad frame controls manager out of the page's call.
 local GENERIC_CONFIRMATION, GENERIC_INPUT_BOX = "GENERIC_CONFIRMATION", "GENERIC_INPUT_BOX"
-local questions = {}
--- An answer or a guard ends with its profile: a profile notification counts up Suite.Registry.profiles.
-local answerSessions = {}
+local questions, answerSessions = {}, {}
 
 function P.ProfileGuard()
     local profile, epoch = Suite.DB, Suite.Registry.profiles
@@ -318,6 +311,10 @@ local function CloseQuestion(key)
     if not earlier then return end
     questions[key] = nil
     StaticPopup_Hide(earlier.which, earlier.data)
+end
+function P.RebindQuestion(key)
+    local session = answerSessions[key]
+    if session and session.profile == Suite.DB then session.epoch = Suite.Registry.profiles end
 end
 function P.HideQuestion(key)
     if not answerSessions[key] then return end
@@ -363,18 +360,18 @@ function P.AskText(key, text, onAccept, maxLetters, maxBytes)
     return dialog
 end
 
--- A page's context menu (MenuUtil.CreateContextMenu arguments) through the
--- runtime's S.ContextMenu, as the questions above.
+-- Use the runtime menu when available and keep the standard context menu arguments.
 function P.ContextMenu(owner, generator, ...)
     if SuiteDialogs() then return S.ContextMenu(owner, generator, ...) end
     return MenuUtil.CreateContextMenu(owner, generator, ...)
 end
 
-function P.AnchoredContextMenu(owner, generator)
+function P.AnchoredContextMenu(owner, generator, reopen)
     if not (SuiteDialogs() and S.StyledContextMenu) then return P.ContextMenu(owner, generator) end
+    if reopen then S.CloseOwnedContextMenu(owner) end
     local c = T.colors
     local palette = { panel = { c.panel[1], c.panel[2], c.panel[3], 1 }, border = c.border, accent = c.accent,
-        text = c.text, idle = c.panel, hover = c.panel2, selected = c.panel2 }
+        text = c.text, idle = c.panel, hover = c.panel2, selected = c.panel2, scale = owner:GetEffectiveScale() / UIParent:GetEffectiveScale() }
     return S.StyledContextMenu(owner, palette, generator)
 end
 
@@ -584,12 +581,18 @@ function P.HideControlTitle(widget) local title = HM.GetControlTitle(widget) if 
 
 -- English text; Menu2's font string translates it.
 function P.Text(parent, text, x, y, width, color, role)
+    if role == "editorSection" or role == "editorLabel" then role = T.EditorRole(role, "card") end
     local label = T.Font(parent, "GameFontHighlight", text or "", color or T.colors.text, role or "card")
     label:SetPoint("TOPLEFT", x or 16, y or 0)
     label:SetWidth(width or 300)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(true)
     return label
+end
+
+function P.SectionHeading(parent, text, y, width, fallback)
+    local label = P.Text(parent, text, T.indent, y, width, nil, T.EditorRole("editorSection", fallback or "section"))
+    return y - math.max(20, math.ceil(label:GetStringHeight() or 0) + T.spacing.xs)
 end
 
 -- Concise copy is authored alongside the full explanation, never cut mid-sentence.
@@ -744,13 +747,12 @@ function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, me
     return button
 end
 
--- A page button (P.Button, enabled by its page) whose click, while target()
--- names a Blizzard button, clicks that button from the secure overlay above;
--- otherwise the page button's own OnClick runs.
-function P.SecureClick(button, target)
+-- A pooled menu row supplies its target on hover only. A page button keeps it.
+function P.SecureClick(button, target, hover)
     button.secureClick, button.secureMacro = target, false
+    if hover and button.secureReady then SecureAttach(button) return end
     button.secureReady = function() return button:IsEnabled() == true end
-    button:HookScript("OnEnter", SecureAttach)
+    if hover then SecureAttach(button) else button:HookScript("OnEnter", SecureAttach) end
     button:HookScript("OnHide", function(self)
         if secure and secure.owner == self then SecureDetach() end
     end)

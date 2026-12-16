@@ -2,6 +2,8 @@ local _, Suite = ...
 local P, IO = Suite.SuiteProfiles, Suite.ProfileIO
 local Bridge = {}
 Suite.ProfileWorkbenchBridge = Bridge
+-- Part switches remember inherited values in this profile's history, outside its saved settings.
+Bridge.partSwitches = setmetatable({}, { __mode = "k" })
 function Bridge.Checkpoint(label)
     local workbench = Suite.HostBridge.ProfileWorkbench()
     if not workbench then return true end
@@ -119,6 +121,7 @@ function P.CaptureWorkbenchSkin()
     local result = { suite = settings, activeProfile = Suite.Database.GetActiveProfileName(),
         skinEnabled = Suite.RootDB.skinEnabled, layout = {}, nameplateCVars = IO.NameplateSnapshot(Suite.DB.nameplateCVars),
         nameplateShared = shared }
+    result.partSwitches = Suite.CopyValue(Bridge.partSwitches[Suite.DB])
     result.hasNameplateSharedSnapshot = true
     result.nameplateSharedExact = exact
     result.nameplateSharedStored = Suite.CopyValue(Suite.DB.nameplateShared)
@@ -177,6 +180,7 @@ local function RestoreSuite(snapshot, name, profile)
     Suite.RootDB.activeProfile = name
     db.StoreProfile(name, profile)
     Suite.DB = profile
+    Bridge.partSwitches[profile] = snapshot.partSwitches
     db.CompactInactive(previous)
     Suite.DB.suite = Suite.DB.suite or {}
     for _, key in ipairs(Suite.Database.PROFILE_SETTINGS) do
@@ -347,7 +351,7 @@ local function PrepareWorkbenchImport(text)
     if not snapshot then return false, snapshotWhy end
     if not snapshot.suite then return false, "Missing suite profile" end
     snapshot.nameplateSharedExact, snapshot.nameplateSharedStored, snapshot.nameplateSharedPending = nil, nil, nil
-    snapshot.hasNameplateSharedSnapshot = nil
+    snapshot.hasNameplateSharedSnapshot, snapshot.partSwitches = nil, nil
     if text:match("^%s*MSUFS") then
         local bundle, reason = P.WorkbenchPrepareBundle(text)
         if not bundle then return false, reason end
