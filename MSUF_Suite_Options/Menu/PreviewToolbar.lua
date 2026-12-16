@@ -39,6 +39,7 @@ local PixelLayoutRegion = Suite and Suite.PixelLayoutRegion or function(region) 
 --       one works in combat), paint(control) (a built control's text, after every Refresh), passive = true
 --       (a readout: the keys skip it), layer() -> PreviewLayerMenu opts | nil (the layer icon: the element
 --       it opens MSUF's layer overview for; the icon needs no run) } }
+--   hint: a leading region on the first row, with the zoom tools below it when space is tight.
 --   combat = false (works in combat), onHeight(height)
 --   P.PreviewToolbar.ZoomActions(zoom) -> the zoom tools of a canvas as actions (Fit, -, the percent
 --       readout, +, 1:1); zoom = { fit(), step(direction), one(), percent() -> text, state() }
@@ -126,7 +127,10 @@ local function BuildViewSwitch(bar, views)
         local button = ToolbarButton(bar, view.label, KIND_VIEW)
         HM.MarkSegmentChoice(button)
         button.toolbarId = view.id
-        ControlTip(button, view.label, view.tip)
+        if bar.spec.quietViews then
+            local highlight = button:GetHighlightTexture()
+            if highlight then highlight:SetAlpha(0) end
+        else ControlTip(button, view.label, view.tip) end
         bar.views[view.id], bar.viewLabels[view.id] = BindControl(bar, button), view.label
         buttons[index] = button
     end
@@ -134,7 +138,7 @@ local function BuildViewSwitch(bar, views)
     if P.W.AttachSelectionMotion then P.W.AttachSelectionMotion(bar, buttons, false) end
     bar.viewMenu = BindControl(bar, ToolbarButton(bar, views[1].label, KIND_VIEWS, true))
     bar.viewMenu.caption = views[1].label
-    ControlTip(bar.viewMenu, function(self) return self.caption end, nil)
+    if not bar.spec.quietViews then ControlTip(bar.viewMenu, function(self) return self.caption end, nil) end
 end
 
 local function BuildToolbarAction(bar, action)
@@ -349,19 +353,49 @@ local function PlaceToolbarActions(bar, width, actions)
     end
 end
 
+-- Sample chips at the foot of a preview, with space for every line of buttons.
+function Toolbar.LayoutChips(row, width)
+    if not row.label then
+        row.label = T.Font(row, "GameFontHighlightSmall", "", T.colors.muted)
+        P.SetTranslatedText(row.label, Tr("Show me"))
+        row.label:SetPoint("LEFT", row, "TOPLEFT", 0, -ROW / 2)
+    end
+    local x, y = math.ceil(row.label:GetStringWidth()) + 8, 0
+    for _, button in ipairs(row.buttons) do
+        if button:IsShown() then
+            local w = button:GetWidth()
+            if x > 0 and x + w > width then x, y = 0, y + ROW + ROW_GAP end
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", row, "TOPLEFT", x, -y)
+            x = x + w + ROW_GAP
+        end
+    end
+    row:SetSize(width, y + ROW)
+    return y + ROW
+end
+
 -- Lays the row out for `width`: one row while everything fits, the views
 -- collapsed into their menu button before the row wraps.
 function Methods:Layout(width)
     width = math.floor(width or self.rowWidth or 0)
     if width < 1 then return self.rowHeight or 0 end
     self.rowWidth, self.laidOut = width, true
-    local segment = SegmentWidth(self)
+    local segment = self.viewFooter and 0 or SegmentWidth(self)
     local sample = self.sample and self.sample.toolbarShown and NaturalWidth(self.sample) or 0
     local actions = ActionsWidth(self)
     local collapsed = segment > 0 and JoinWidths(JoinWidths(segment, sample), actions) > width
     if collapsed then segment = NaturalWidth(self.viewMenu) end
     self.collapsed, self.cursorX, self.cursorY, self.rows = collapsed, 0, 0, 0
+    if self.spec.hint then TakeRowSpace(self, self.spec.hint:GetWidth()) end
     PlaceViewSwitch(self, width, segment, collapsed)
+    if self.viewFooter then
+        for _, button in ipairs(self.viewFooter.buttons) do
+            button:SetShown(button.toolbarShown)
+            if button.toolbarShown then NaturalWidth(button) end
+        end
+        self.viewFooter:SetShown(self.viewCount > 0)
+        self.viewFooter:Layout()
+    end
     if self.sample then
         self.sample:Hide()
         if sample > 0 then
@@ -601,7 +635,8 @@ function Toolbar.NewZoom(refresh)
             if (value - zoom.current) * direction > .001 then return Select(value) end
         end
     end
-    zoom.actions = Toolbar.ZoomActions({ fit = function() Select(nil) end, step = Step, one = function() Select(1) end,
+    function zoom.Reset() Select(nil) end
+    zoom.actions = Toolbar.ZoomActions({ fit = zoom.Reset, step = Step, one = function() Select(1) end,
         percent = function() return Tr("%d%%"):format(math.floor(zoom.current * 100 + .5)) end })
     -- Toolbar.FocusPart's view: the page sets zoom.canvas and moves its content by zoom.x, zoom.y as it paints.
     function zoom.Fit() return zoom.fit or zoom.current end

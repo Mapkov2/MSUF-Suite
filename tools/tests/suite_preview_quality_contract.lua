@@ -172,8 +172,8 @@ local cdmCtx = Build("suite_cooldownManager")
 local cdm = P.CDMPage.ui
 local saved = P.S.Config("cooldownManager")
 local lists = saved.listsData
--- The editor page builds its class and specialization lists when the Specialization picker first opens.
-if not cdm.classPicker then cdm.picker:GetScript("OnClick")(cdm.picker, "LeftButton") end
+-- The editor page builds its class and specialization lists when Specialization (in More) first opens.
+if not cdm.classPicker then cdm.openSpecialization() end
 cdm.classPicker.set(9)
 assert(sample and sample.spec == 265 and sample.classID == 9,
     "selected specialization did not reach the isolated CDM canvas")

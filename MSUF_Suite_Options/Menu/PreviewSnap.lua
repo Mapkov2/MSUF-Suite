@@ -26,6 +26,20 @@ local function State() return P.Suite.HostBridge.GetPersistentMenuState(P.M, STA
 function Snap.Enabled() return State().off ~= true end
 function Snap.SetEnabled(on) State().off = not on or nil end
 
+function Snap.Button(parent)
+    local button = P.T.Button(parent, "Snap on", 84, 24)
+    P.HM.SkipHistoryCheckpoint(button)
+    local function Paint() P.SetButtonText(button, P.Tr(Snap.Enabled() and "Snap on" or "Snap off")) end
+    button:SetScript("OnShow", Paint)
+    button:SetScript("OnClick", function()
+        if P.Combat() then return end
+        Snap.SetEnabled(not Snap.Enabled())
+        Paint()
+    end)
+    Paint()
+    return button
+end
+
 local function Round(value) return value >= 0 and floor(value + 0.5) or -floor(0.5 - value) end
 Snap.Round = Round
 

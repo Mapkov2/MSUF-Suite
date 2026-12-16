@@ -101,6 +101,18 @@ local spec = {
         end } },
     onHeight = function(height) state.heights[#state.heights + 1] = height end,
 }
+do
+    local create, highlight = P.T.Button, parent:CreateTexture()
+    P.T.Button = function(...)
+        local button = create(...)
+        function button:GetHighlightTexture() return highlight end
+        function button:SetHighlightTexture(value) assert(value, "quiet view cleared the highlight texture") end
+        return button
+    end
+    Toolbar.New(parent, { views = { spec.views[1] }, quietViews = true, view = spec.view, setView = spec.setView })
+    P.T.Button = create
+    assert(highlight:GetAlpha() == 0, "quiet view still highlights on hover")
+end
 local bar = Toolbar.New(parent, spec)
 bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 local layer = assert(bar.actions.layer, "the layer action was not built")

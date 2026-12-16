@@ -445,7 +445,7 @@ function Interaction.Bar(ctx, parent, width, help, ownVisibility)
     bar:EnableMouse(true)
     local chrome = P.M.PreviewHelpers
     if chrome and chrome.ApplyPreviewChrome then chrome.ApplyPreviewChrome(bar, "sidebar", T) end
-    bar.label = T.Font(bar, "GameFontHighlightSmall", "Open settings", T.colors.muted, "supporting")
+    bar.label = T.Font(bar, "GameFontHighlightSmall", "Open settings", T.colors.text, T.EditorRole("editorLabel", "supporting"))
     bar.preferredButtonWidth = math.max(100, math.ceil(bar.label:GetUnboundedStringWidth() + 28))
     bar.label:SetPoint("LEFT", bar, "LEFT", 8, 0)
     bar.label:SetWordWrap(false)

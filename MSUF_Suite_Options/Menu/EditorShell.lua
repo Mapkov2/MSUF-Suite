@@ -521,7 +521,7 @@ local function Header(ctx, builder, mod, spec, ui)
         mod.scope = mod.scope or values[1] and values[1].value
     end
     return P.EditorTopBar.Header(ctx, builder, mod, { ui = ui, values = values, title = spec.title,
-        compact = spec.compactScopesAbove and #values > spec.compactScopesAbove,
+        oneRow = spec.oneRow, compact = spec.compactScopesAbove and #values > spec.compactScopesAbove,
         get = function() return Scope(mod) end, set = function(scope) SetScope(mod, ui, scope) end,
         getLabel = dynamicLabels and labels or nil,
         renameScope = mod.adapter.RenameScope, canRenameScope = mod.adapter.CanRenameScope,
@@ -539,6 +539,7 @@ local function FitPage(ctx, ui, builder, section)
     local visible = scroll and math.floor(scroll:GetHeight() or 0) or 0
     if visible <= 0 or not ui.head then return end
     local height = math.max(EDITOR_MIN_HEIGHT, visible - PAGE_BOTTOM)
+    if ui.stackPreview and ui.columns and ui.columns.stacked then height = height + ui.columns.visible + GAP end
     local old = section:GetHeight() or 0
     if math.floor(old + 0.5) == height then return end
     section:SetHeight(height)
@@ -563,6 +564,7 @@ end
 
 local function FillPage(ctx, ui, builder, section, module)
     local function Fit() FitPage(ctx, ui, builder, section) end
+    ui.fitPage = Fit
     local function FitShown() if section:IsVisible() then Fit() end end
     Fit()
     if ctx.AddResizeCallback then ctx:AddResizeCallback(Fit) end
@@ -629,6 +631,90 @@ local function LegacyMount(ctx, mod, spec)
     return ui
 end
 
+-- The host can keep a wider page canvas during zoom or a retained resize.
+-- Measure these editors against the visible scroll area, including the sticky head.
+function Shell.FitViewport(ui, minimum, header, inset)
+    header = header or ui
+    local ctx, body, head, builder = ui.ctx, ui.body, header.head, header.builder
+    if not (head and M.scrollFrame) then return end
+    local section = body:GetParent()
+    body.minPreviewUnits = minimum
+    local function Fit()
+        if not body:IsVisible() or P.Combat() or not Shell.PageAttached(ui) or ui.fittingWidth then return end
+        local visible = M.scrollFrame:GetWidth()
+        if visible < 480 then return end
+        ui.fittingWidth = true
+        local width = math.floor(visible - 2 * builder.x)
+        local stack = Shell.Columns(width - (inset or 24), true, nil, body).preview < minimum
+        local changed = (ui.stackPreview == true) ~= stack
+        ui.stackPreview = stack
+        -- Sticky reactivation restores the recorded width on every header height change.
+        if header.stickyHeader then header.stickyHeader.originalWidth = width end
+        -- The pinned preview is a second sticky section. Its size hook reactivates both records.
+        -- Store both widths before resizing either frame so the host cannot undo this fit.
+        local fixed = ui.expander and ui.expander.fixedHeaderRecord
+        if fixed and fixed.section == section then fixed.originalWidth = width end
+        if head:GetWidth() ~= width then head:SetWidth(width) end
+        if section:GetWidth() ~= width then section:SetWidth(width) end
+        if header.fitHeader then header.fitHeader() end
+        if changed then ui:Layout() end
+        ui.fittingWidth = nil
+    end
+    local function Shown()
+        fitters[ctx.key .. ".width"] = Fit
+        Fit()
+    end
+    body:HookScript("OnShow", Shown)
+    section:HookScript("OnSizeChanged", Fit)
+    head:HookScript("OnSizeChanged", Fit)
+    if ctx.AddResizeCallback then ctx:AddResizeCallback(Fit) end
+    M.TrackRefresh(ctx, Fit)
+    WatchScroll()
+    Shown()
+end
+
+function Shell.StackedColumns(body, width, height)
+    local c = Shell.Columns(math.floor(width), false, GAP, body)
+    if width >= LIST_WIDTH + GAP + INSPECTOR_NARROW then
+        c.list, c.inspector = LIST_WIDTH, math.floor(width) - LIST_WIDTH - GAP
+        if c.inspectorX == 0 then c.listX = c.inspector + GAP else c.inspectorX = c.list + GAP end
+    end
+    c.gap, c.stacked, c.previewX, c.preview, c.visible = GAP, true, 0, math.floor(width), height
+    return c
+end
+
+-- HUD tabs share their page section and header. Only the visible editor sets its height.
+local function StackLayout(ui, page)
+    local body, section = ui.body, page.body:GetParent()
+    function ui:Layout()
+        if not page.stackPreview then
+            if self.columns and self.columns.stacked then FitPage(page.ctx, page, page.builder, section) end
+            return Layout(self)
+        end
+        if not body:IsVisible() or P.Combat() then return end
+        local width, height = body:GetWidth(), body:GetHeight()
+        if width < 200 then return end
+        self.laidWidth, self.laidHeight = width, height
+        Shell.ResetLayoutMotion(self)
+        local c = Shell.StackedColumns(body, width, math.max(self.compactHeight or 300, self.previewContentHeight or 0))
+        self.columns, page.columns = c, c
+        local bottom = c.visible + GAP
+        Shell.PlaceList(self, c, bottom)
+        local inspector = self.inspector
+        inspector:ClearAllPoints()
+        inspector:SetPoint("TOPLEFT", body, "TOPLEFT", c.inspectorX, 0)
+        inspector:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", c.inspectorX, bottom)
+        inspector:SetWidth(c.inspector)
+        local column = self.previewColumn
+        column:ClearAllPoints()
+        column:SetPoint("TOPLEFT", body, "TOPLEFT", 0, c.visible - height)
+        column:SetSize(c.preview, c.visible)
+        ScrollPreview(self, 0)
+        FitPage(page.ctx, page, page.builder, section)
+        self:Paint()
+    end
+end
+
 -- Builds the editor of a module page (see the top of this file).
 function Shell.Attach(ctx, spec)
     local mod = Shell.Ensure(P.EditorRegistry.Module(spec.module))
@@ -663,15 +749,24 @@ function Shell.Attach(ctx, spec)
             if ui.laidWidth >= 200 then mod.inspector.Refresh(ui) end
             return
         end
-        Layout(ui)
+        ui:Layout()
     end)
     if ctx.AddResizeCallback then
         ctx:AddResizeCallback(function()
             if not Shell.PageAttached(ui) or (M.frame and M.frame._msuf2WindowLayoutAnim) then return end
-            if body:GetWidth() ~= ui.laidWidth or body:GetHeight() ~= ui.laidHeight then Layout(ui) end
+            if body:GetWidth() ~= ui.laidWidth or body:GetHeight() ~= ui.laidHeight then ui:Layout() end
         end)
     end
-    Layout(ui)
+    if ui.preview and M.scrollFrame then
+        if spec.previewPage then
+            StackLayout(ui, spec.previewPage)
+        elseif spec.previewMinimum and ui.head then
+            ui.compactHeight = spec.compactHeight or ui.compactHeight
+            StackLayout(ui, ui)
+            Shell.FitViewport(ui, spec.previewMinimum)
+        end
+    end
+    ui:Layout()
     if skipFirst == nil and ui.elementPanel.contentHeight then skipFirst = true end
     ui.building = nil
     return ui

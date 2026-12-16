@@ -264,18 +264,27 @@ local function Place(g, width, height)
     handle:ClearAllPoints()
     handle:SetPoint("BOTTOMLEFT", handle:GetParent(), "BOTTOMLEFT", (left - g.pl) / scale, (bottom - g.pb) / scale)
     if g.spec.live ~= "scale" then handle:SetSize(width / g.es, height / g.es) end
-    return bottom + g.grip.gy * height
+    g.gripX, g.gripY = left + g.grip.gx * width, bottom + g.grip.gy * height
 end
 
-local function PlaceTag(self, g, gripY)
+local function PlaceTag(self, g)
     local tag, grip = self.tag, g.grip
-    local _, bottom, _, height, scale = ScreenRect(self.opts.layer)
-    local below = bottom and bottom + height - gripY < (grip:GetHeight() / 2 + TAG_GAP + tag:GetHeight()) * scale
-    if g.below == below and g.below ~= nil then return end
-    g.below = below
+    local left, bottom, width, height, scale = ScreenRect(self.opts.layer)
+    local dx, dy, below = 0, 0, false
+    if left then
+        local x, y = (g.gripX - left) / scale, (g.gripY - bottom) / scale
+        local half = tag:GetWidth() / 2
+        dx = math.max(half, math.min(x, width / scale - half)) - x
+        local gap, h = grip:GetHeight() / 2 + TAG_GAP, tag:GetHeight()
+        below = y + gap + h > height / scale
+        local base = below and y - gap - h or y + gap
+        dy = math.max(0, math.min(base, height / scale - h)) - base
+    end
+    if g.below == below and g.tagX == dx and g.tagY == dy then return end
+    g.below, g.tagX, g.tagY = below, dx, dy
     tag:ClearAllPoints()
-    if below then tag:SetPoint("TOP", grip, "BOTTOM", 0, -TAG_GAP)
-    else tag:SetPoint("BOTTOM", grip, "TOP", 0, TAG_GAP) end
+    if below then tag:SetPoint("TOP", grip, "BOTTOM", dx, dy - TAG_GAP)
+    else tag:SetPoint("BOTTOM", grip, "TOP", dx, dy + TAG_GAP) end
 end
 
 local function Restore(g)
@@ -298,6 +307,7 @@ local function PaintTag(self, g, limit, look)
     tag.text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
     tag:SetWidth(math.ceil(tag.text:GetStringWidth() or 0) + 10)
     tag:Show()
+    return true
 end
 
 function Controller:Update(first)
@@ -311,21 +321,27 @@ function Controller:Update(first)
         return
     end
     g.cx, g.cy = x, y
-    local free = IsAltKeyDown and IsAltKeyDown() or false
-    local width, height, a, b, limit, look = Compute(g, x, y, free == true)
-    if a ~= g.a or b ~= g.b or first then
-        g.a, g.b = a, b
-        if not first and not g.started and (a ~= g.ia or b ~= g.ib) then
+    -- Snapping must not start a resize or change the value when the cursor returns.
+    local width, height, a, b, limit, look = Compute(g, x, y, true)
+    if not first and (a ~= g.ia or b ~= g.ib) then
+        if not g.started then
             g.started = true
             local interaction = P.PreviewInteraction
             if interaction then interaction.BeginResize(self, g.handle) end
         end
-        PlaceTag(self, g, Place(g, width, height))
+        if not (IsAltKeyDown and IsAltKeyDown()) then
+            width, height, a, b, limit, look = Compute(g, x, y, false)
+        end
+    end
+    local moved = a ~= g.a or b ~= g.b or first
+    if moved then
+        g.a, g.b = a, b
+        Place(g, width, height)
         local step = g.spec.step
         if step then step(a, b) end
     end
     if self.smart then self.smart.Update(self.smartOwner, 0, 0, true) end
-    PaintTag(self, g, limit, look)
+    if PaintTag(self, g, limit, look) or moved then PlaceTag(self, g) end
 end
 
 -- Mouse-up writes once (one history step); a cancel only restores.
@@ -341,7 +357,7 @@ function Controller:Finish(commit)
     self.tag:Hide()
     Restore(g)
     local wrote = false
-    if commit and g.a and not self:Blocked() and (g.a ~= g.ia or g.b ~= g.ib) then
+    if commit and g.started and g.a and not self:Blocked() and (g.a ~= g.ia or g.b ~= g.ib) then
         wrote = g.spec.write(g.a, g.b) ~= false
     end
     if self.opts.finish then self.opts.finish(g.handle, wrote) end

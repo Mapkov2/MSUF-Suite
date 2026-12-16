@@ -151,29 +151,59 @@ local function CheckHeader(entry)
         end
     end
     if workspace and not workspace.flat then Check(choices==#workspace.spec.tabs,"a workspace area has no visible tab") end
-    -- DataTexts on the editor shell: bar tabs + All bars, "+ Add bar", "Delete bars" and the
-    -- module switch in the sticky header, right of the tabs and inside the page.
-    local ui=entry.context.dataTextShell
+    -- The + button follows the last tab. The module switch and removal live in More.
+    local ui = entry.context.dataTextShell
     if ui then
         local actions = assert(ui.topActions)
-        local toggle, add, delete = actions.switch, actions.addBar, actions.deleteBars
+        local toggle, add, more = actions.switch, actions.addBar, actions.more
         local head = add and add:GetParent()
-        Check(head and ui.selector and toggle and delete and toggle:IsVisible() and add:IsVisible() and delete:IsVisible(),
-            "the DataTexts header lost its bar tabs, Add bar, Delete bars or the module switch")
-        local function Edges(button)
-            local point, parent, relative, x = button:GetPoint()
-            Check(point == "TOPRIGHT" and relative == "TOPRIGHT" and parent == head, "action escaped the DataTexts header")
-            return head:GetWidth() + x - button:GetWidth(), head:GetWidth() + x
+        Check(head and ui.selector and toggle and more and not toggle:IsShown() and add:IsVisible() and more:IsVisible(),
+            "the DataTexts header lost its tabs, Add bar or More, or duplicated the module switch")
+        local point, parent, relative, x = more:GetPoint()
+        Check(point == "TOPRIGHT" and relative == "TOPRIGHT" and parent == head and x <= 0, "More escaped the DataTexts header")
+        local room = head:GetWidth() + x - more:GetWidth()
+        local anchor, last, edge, gap = add:GetPoint()
+        Check(anchor == "LEFT" and edge == "RIGHT" and gap >= 0 and last == ui.selector.buttons[#ui.selector.buttons]
+            and last:IsVisible(), "Add bar must follow the last bar tab")
+        local _, owner, origin, left, y = last:GetPoint()
+        local right = left + last:GetWidth() + gap + add:GetWidth()
+        Check(owner == head and origin == "TOPLEFT" and left >= 0 and right <= (y <= -56 and head:GetWidth() or room)
+            and -y + add:GetHeight()/2 <= head:GetHeight(), "Add bar overlaps More or leaves the header")
+        local options, enabled, remove = env.MSUFSuite.Menu.EditorNamespace
+        local previous = options.AnchoredContextMenu
+        options.AnchoredContextMenu = function(button, populate)
+            Check(button == more, "DataTexts menu has the wrong anchor")
+            local menu = {}
+            function menu:CreateCheckbox(label, read, write)
+                if label == P.Tr("Enable Data Bars") then enabled = type(read) == "function" and type(write) == "function" end
+            end
+            function menu:CreateButton(label, click)
+                if label == P.Tr("Delete bars") then remove = click end
+                return {}
+            end
+            populate(button, menu)
         end
-        local left, right = Edges(add)
-        local deleteLeft, deleteRight = Edges(delete)
-        local toggleLeft, toggleRight = Edges(toggle)
-        Check(left >= 0 and right <= deleteLeft and deleteRight <= toggleLeft and toggleRight <= head:GetWidth(),
-            "the DataTexts header buttons overlap or leave the header")
+        MenuWorld.FireScript(more, "OnClick", "LeftButton")
+        options.AnchoredContextMenu = previous
+        Check(enabled and type(remove) == "function", "DataTexts More lost the module switch or Delete bars")
     end
 end
 if arg[4] == "fixture" then
     return { env = env, M = M, world = world, mw = mw, P = P, MenuWorld = MenuWorld, CheckTabDivider = CheckTabDivider }
+end
+do
+    local holder = env.CreateFrame("Frame", nil, env.UIParent)
+    holder:Hide()
+    local nextY = P.SectionHeading(holder, "Direct tab shortcuts", -10, 248)
+    local heading = holder:GetRegions()
+    Check(heading and heading._msuf2FontRole == (M.Theme.editorType and "editorSection" or "section"), "section heading role")
+    Check(-10 - nextY >= heading:GetStringHeight() + P.T.spacing.xs, "the heading overlaps its first control")
+    for _, role in ipairs({ "editorSection", "editorLabel", "card" }) do
+        local caption = P.Text(holder, "Choose a data source", 12, -10, 300, nil, role)
+        local expected = M.Theme.editorType and role or "card"
+        Check(caption._msuf2FontRole == expected, "picker font role mismatch for " .. role)
+        Check(caption:GetStringWidth() <= caption:GetWidth(), "picker title clipped for " .. role)
+    end
 end
 world.widgets.Methods.SetDrawBling = world.widgets.Methods.SetDrawBling or function() end
 world.widgets.Methods.SetSwipeColor = world.widgets.Methods.SetSwipeColor or function() end
@@ -265,8 +295,7 @@ local function CheckHUDTabs(hud, wide)
             MenuWorld.FireScript(selector.more, "OnEnter")
             MenuWorld.FireScript(selector.more, "OnLeave")
             env.GameTooltip.AddLine = add
-            Check(table.concat(lines, "\n"):find(P.Tr(selector.values[index].text), 1, true),
-                "hidden HUD tab not named on hover: " .. tab.id)
+            Check(#lines == 0, "HUD overflow lists tabs twice, on hover and on click")
             local options = env.MSUFSuite.Menu.EditorNamespace
             local original, choices = options.AnchoredContextMenu, {}
             options.AnchoredContextMenu = function(owner, populate)
@@ -275,6 +304,10 @@ local function CheckHUDTabs(hud, wide)
             end
             MenuWorld.FireScript(selector.more, "OnClick", "LeftButton")
             options.AnchoredContextMenu = original
+            for i, choice in ipairs(selector.buttons) do
+                local entry = choices[selector.values[i].text]
+                Check((type(entry) == "function") == (not choice:IsVisible()), "HUD overflow mismatch for " .. hud.tabs[i].id)
+            end
             local choose = choices[selector.values[index].text]
             Check(type(choose) == "function", "HUD More omitted " .. tab.id)
             choose()

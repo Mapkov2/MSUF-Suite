@@ -46,9 +46,8 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local Fields = {}
 P.PreviewFields = Fields
 -- NumberField draws its label LABEL_X px into the field's frame; its value cluster (-, box, +, reset:
--- EditorSettingRows.FIELD_ROOM) stands at the right edge. The label keeps LABEL_GAP to the cluster and wraps in
--- its room (the line grows by LINE_PAD around the text); with less than LABEL_MIN of room the label takes the
--- line and the cluster stands STACK_GAP under it.
+-- EditorSettingRows.FIELD_ROOM) stands at the right edge. If the caption would wrap beside it or have less
+-- than LABEL_MIN of room, the cluster stands STACK_GAP below the caption.
 local ROW_H, GAP, FIELD_W, LABEL_X = 26, 6, 196, T.indent
 local LABEL_GAP, LABEL_MIN, LINE_PAD, STACK_GAP, BOX_MIN = T.spacing.xs, 60, 10, T.spacing.sm, 28
 local WIDE_WIDTH, TWO_WIDTH = 640, 420
@@ -157,9 +156,7 @@ function Bar:PaintFields()
     end
 end
 
--- Places a field `width` wide and returns its height. No label is cut: it wraps in the room left of the value
--- cluster. Where that room is under LABEL_MIN the field stacks: the label takes the line up to the reset, and
--- -, the box and + stand under it, out to the field's right edge (the reset's column).
+-- A stacked label can wrap up to the reset, with the value cluster below it at the field's right edge.
 local function Place(bar, field, x, y, width)
     local frame, label = field.frame, field.label
     -- A page's own frame (a button) has no label inset: it starts where the labels start.
@@ -171,10 +168,12 @@ local function Place(bar, field, x, y, width)
     if label then
         local rows = P.EditorSettingRows
         local room = width - LABEL_X - LABEL_GAP - rows.FIELD_ROOM
-        local stacked = room < LABEL_MIN
+        local measure = label.GetUnboundedStringWidth or label.GetStringWidth
+        local stacked = room < LABEL_MIN or math.ceil(measure(label)) > room
         label:SetWidth(math.max(1, stacked and width - LABEL_X - rows.RESET_SLOT or room))
         local text = math.ceil(label:GetStringHeight() or 0)
         local drop = stacked and text + STACK_GAP or 0
+        field.box:ClearAllPoints()
         field.box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", field.boxX + (stacked and rows.RESET_SLOT or 0), field.boxY - drop)
         -- In a field narrower than its stacked cluster the box gives the difference up, down to BOX_MIN.
         local box = stacked and math.min(field.boxWidth, width - LABEL_X - rows.STEPPER_ROOM) or field.boxWidth
@@ -225,7 +224,7 @@ function Bar:ShowFields(ids, width)
     end
     for _, field in ipairs(list) do field.wanted = nil end
     local height = 0
-    if #list > 0 then height = Cells(self, list, width, self.columns(width)) end
+    if #list > 0 then height = Cells(self, list, width, math.min(#list, self.columns(width))) end
     self:SetWidth(width)
     self:SetHeight(math.max(1, height))
     self:SetShown(height > 0)
