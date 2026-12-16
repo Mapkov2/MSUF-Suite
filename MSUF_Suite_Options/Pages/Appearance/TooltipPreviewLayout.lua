@@ -52,8 +52,18 @@ function Layout.Place(preview)
         preview.frame:SetScale(scale)
         preview.toolbar:Refresh()
     end
-    local baseHeight = (preview.anchorMode and 205 or 152) + (preview.footerHeight or 0) + (preview.bodyExtra or 0)
-    local stageHeight = math.max(baseHeight, (preview.frame:GetHeight() + (preview.footerHeight or 0)) * scale + 32)
+    local baseHeight = (preview.anchorMode and 205 or 152) + (preview.insetHeight or 0) + (preview.bodyExtra or 0)
+    local stageHeight = math.max(baseHeight, preview.frame:GetHeight() * scale + 32)
+    local units = P.TooltipKinds.Current() == "unit"
+    if preview.chips then
+        preview.hint:SetShown(units)
+        preview.snap:SetShown(units)
+        for _, chip in ipairs(preview.chips) do chip:SetShown(units) end
+        preview.showMe:SetShown(units)
+        if units then
+            stageHeight = math.max(stageHeight + 84, (preview.ui.visibleHeight and preview.ui.visibleHeight() or 0) - 125)
+        end
+    end
     Put(preview.stage, center, 0, y, width, stageHeight)
     preview.frame:SetWidth(math.min(310, room / scale))
     Position.Place(preview)

@@ -13,12 +13,13 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local ID, DETAILS, ORDER_KEYS = "tooltipAppearance", "tooltipDetails", "ContentOrder$"
 local mod = P.EditorRegistry.Module(ID)
 local rows, registry = mod.rows, mod.registry
+mod.adapter.titleRole = "section"
 local Keys, Content, Adapter = P.TooltipsKeys, P.Suite.TooltipContent, P.TooltipsAdapter
 local LINE_HEIGHT, MOVE_WIDTH, MOVE_HEIGHT, GAP, EDGE = 28, 22, 20, 4, 16
 local COLUMNS, TILE_HEIGHT, TILE_GAP, HEADING = 3, 58, 6, 26
 -- What each line shows in the sample (by its field or module); samples, not live data.
 local SAMPLES = {
-    titles = "Keeper of Trees", hideRealm = "Ysera", hideFaction = "Alliance", hideGuild = "Moonlight", hidePvP = "PvP",
+    titles = "Keeper", hideRealm = "Ysera", hideFaction = "Alliance", hideGuild = "Moonlight", hidePvP = "PvP",
     unitIdentityIcons = "Druid", unitCombatStatus = "In combat", target = "Mapko", unitFaction = "Alliance",
     guildRank = "Officer", itemLevel = "642", spec = "Balance", unitLocation = "Dornogal", unitMount = "Swift Cat",
     unitMountOwned = "Collected", unitClassification = "Elite", unitThreatStatus = "Tanking", unitThreatPercent = "78%",
@@ -63,7 +64,7 @@ end
 -- The lines in the order the preview draws them: the reorderable lines fill the places the
 -- reorderable lines take, sorted by their group's saved rank (TooltipPreviewBody.lua does the same).
 local function Sequence(kind, keys)
-    if not Content.Fields[kind] then return keys end
+    if not Content.Fields[kind] or kind == "unit" and (P.TooltipLineOrder.Saved(kind) or "") == "" then return keys end
     local ranks = Content.Priorities(kind, P.TooltipLineOrder.Saved(kind))
     local slots, moved = {}, {}
     for index, key in ipairs(keys) do
@@ -107,13 +108,38 @@ local function PaintTile(tile, on)
     tile.tick:SetShown(on)
 end
 
+function mod.adapter.HomeValue(home, scope)
+    if scope ~= "unit" then return end
+    if home.key == "style" then
+        local layout = P.Get(ID, "tooltipLayout")
+        local style = layout and layout.unitStyle
+        return Tr(style == "custom" and "Custom" or style == "suite" and "Suite style" or "Like all")
+    elseif home.key == "shown" then
+        if not P.Get("tooltipVisibility", "enabled") or not P.Get("tooltipVisibility", "hideUnits") then return Tr("Always") end
+        return Tr("Hidden")
+    elseif home.key == "lines" then
+        local count = 0
+        local part = registry.Part("lines")
+        for _, group in ipairs(registry.GroupsFor(part, scope)) do
+            for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+                if registry.Setting(key).editor == "lines" and not key:find(ORDER_KEYS) and Adapter.LineOn(key) then
+                    count = count + 1
+                end
+            end
+        end
+        return Tr("%d on"):format(count)
+    end
+end
+
 local function Tile(env, row, line)
     local key, label = line.key, Tr(line.record.label)
     local tile = PixelLayoutRegion(CreateFrame("Button", nil, row.frame, "BackdropTemplate"))
     tile:RegisterForClicks("LeftButtonUp")
     P.HM.SkipHistoryCheckpoint(tile)
-    tile.value = T.Font(tile, "GameFontNormalLarge", Tr(SAMPLES[SampleKey(key)] or ""), T.colors.accent)
-    tile.value:SetPoint("TOP", tile, "TOP", 0, -10)
+    tile.value = T.Font(tile, "GameFontNormalLarge", SAMPLES[SampleKey(key)] or "", T.colors.accent)
+    tile.value:SetPoint("TOPLEFT", tile, "TOPLEFT", 4, -10)
+    tile.value:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -22, -10)
+    tile.value:SetJustifyH("CENTER")
     tile.value:SetWordWrap(false)
     tile.name = T.Font(tile, "GameFontHighlightSmall", label, T.colors.text)
     tile.name:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 6, 8)
@@ -128,7 +154,11 @@ local function Tile(env, row, line)
     tile.tick:SetPoint("CENTER", tile.box, "CENTER")
     tile:SetScript("OnClick", function()
         if Blocked(line) ~= nil then return end
-        if Adapter.WriteLine(key, not Adapter.LineOn(key)) ~= false then P.TooltipsPage.RevealLine(SampleKey(key)) end
+        local on = not Adapter.LineOn(key)
+        local step = P.SwitchStepLabel(line.record.label, on, mod.spec.scopeLabels[env.scope])
+        if P.WithHistory(step, "suite:" .. key, function() return Adapter.WriteLine(key, on) end) ~= false then
+            P.TooltipsPage.RevealLine(SampleKey(key))
+        end
     end)
     local _, module, rule = Keys.Split(key)
     local meta = P.Meta(mod.page, module, rule, "setting", env.sectionId)
@@ -136,8 +166,10 @@ local function Tile(env, row, line)
     M.RegisterControlMetadata(tile, meta, label, "checkbox")
     if W.SetControlDisabledReason then W.SetControlDisabledReason(tile, function() return Blocked(line) end) end
     line.refreshers[#line.refreshers + 1] = function()
-        W.SetControlEnabled(tile, Blocked(line) == nil)
-        PaintTile(tile, Adapter.LineOn(key) == true)
+        local enabled = Blocked(line) == nil
+        W.SetControlEnabled(tile, enabled)
+        tile:SetAlpha(enabled and 1 or 0.5)
+        PaintTile(tile, enabled and Adapter.LineOn(key) == true)
     end
     line.tile = tile
     return tile
@@ -164,7 +196,7 @@ end
 local function OrderLine(env, row, kind, line)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, row.frame))
     frame:SetSize(env.controlWidth + EDGE, LINE_HEIGHT)
-    local name = T.Font(frame, "GameFontHighlight", Tr(line.record.label), T.colors.text)
+    local name = T.Font(frame, "GameFontHighlight", line.record.label, T.colors.text)
     name:SetPoint("LEFT", frame, "LEFT", EDGE, 0)
     local field, left = FieldOf(line.key), EDGE + env.controlWidth - 2 * MOVE_WIDTH - GAP
     line.up = MoveButton(frame, "up", left, function() P.TooltipLineOrder.Move(kind, field, -1) end)
@@ -197,22 +229,27 @@ local function PaintMoves(kind, line)
 end
 
 local function Heading(row, text)
-    local heading = T.Font(row.frame, "GameFontNormal", Tr(text), T.colors.title)
+    local heading = T.Font(row.frame, "GameFontNormal", text, T.colors.title)
     heading:SetJustifyH("LEFT")
     return heading
 end
 
 -- Tiles in the drawn order, then the choice dropdowns, then the Order list.
 local function Place(env, row, order, lines)
+    local top = row.enableDetails and row.enableDetails:IsShown() and LINE_HEIGHT or 0
     local width = math.floor((env.controlWidth - TILE_GAP * (COLUMNS - 1)) / COLUMNS)
     for index, key in ipairs(order) do
         local tile = lines[key].tile
         local column, line = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
         tile:ClearAllPoints()
-        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", EDGE + column * (width + TILE_GAP), -line * (TILE_HEIGHT + TILE_GAP))
+        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", EDGE + column * (width + TILE_GAP), -top - line * (TILE_HEIGHT + TILE_GAP))
         tile:SetSize(width, TILE_HEIGHT)
     end
-    local y = -math.ceil(#order / COLUMNS) * (TILE_HEIGHT + TILE_GAP) - GAP
+    local y = -top - math.ceil(#order / COLUMNS) * (TILE_HEIGHT + TILE_GAP) - GAP
+    if row.allLines then
+        row.allLines:SetPoint("TOPLEFT", row.frame, "TOPLEFT", EDGE, y - 8)
+        y = y - 8 - HEADING
+    end
     for _, key in ipairs(order) do
         local frame = lines[key].choiceFrame
         if frame then
@@ -244,11 +281,19 @@ local function Build(env, row, spec)
         lines[key] = BuildLine(env, row, kind, key)
         if lines[key].orderFrame and not row.orderHeading then row.orderHeading = Heading(row, "Order") end
     end
+    if kind == "unit" then row.allLines = Heading(row, "All lines") end
+    if lines["tooltipDetails:target"] then
+        row.enableDetails = P.Button(env.ctx, row.frame, Tr("Turn on Tooltip details to edit lines"), EDGE, 0,
+            env.controlWidth, function() P.Set(DETAILS, "enabled", true) end, function() return P.Available(DETAILS) end)
+        P.HM.SkipHistoryCheckpoint(row.enableDetails)
+    end
     local y = Place(env, row, Sequence(kind, keys), lines)
     local placed = P.TooltipLineOrder.Saved(kind) or ""
     local function Repaint()
         local saved = P.TooltipLineOrder.Saved(kind) or ""
-        if saved ~= placed then
+        local locked = row.enableDetails and not P.Get(DETAILS, "enabled")
+        if saved ~= placed or row.enableDetails and row.enableDetails:IsShown() ~= locked then
+            if row.enableDetails then row.enableDetails:SetShown(locked) end
             placed = saved
             Place(env, row, Sequence(kind, keys), lines)
         end

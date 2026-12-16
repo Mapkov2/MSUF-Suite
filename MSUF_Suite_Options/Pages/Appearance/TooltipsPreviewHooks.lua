@@ -51,9 +51,15 @@ local function PartHandle(preview, part)
     if not word or part.key == Global() then return nil end
     if word == "anchorSurface" then return preview.anchorSurface end
     if word ~= "detailRow" then return preview.handles[word] end
-    for index, key in pairs(preview.rowSettings) do
-        if DetailPart(key) == part.key and preview.detailHandles[index] then return preview.detailHandles[index] end
+    local first
+    for index in ipairs(preview.rows) do
+        local key = preview.rowSettings[index]
+        if DetailPart(key) == part.key and preview.detailHandles[index] then
+            if key == "itemLevel" then return preview.detailHandles[index] end
+            first = first or preview.detailHandles[index]
+        end
     end
+    return first
 end
 
 ------------------------------------------------------------------ adapter hooks
@@ -64,12 +70,21 @@ function adapter.CurrentPart()
     return HandlePart(preview, handle), handle
 end
 
+local function LinesChanged(preview, inspecting)
+    local locked = inspecting and not P.TooltipDetailsEnabled() and P.Available("tooltipDetails") or false
+    return preview.lockedLines ~= locked
+end
+
 -- The part's element in the preview; `scale` selects the whole tooltip's scale grip instead.
 local function SelectPart(ui, part, scale)
     local preview = Page.preview
     if not (preview and preview.root:IsVisible()) or P.Combat() then return false end
     Page.selecting = true
     ui.inspectedKey = part.key ~= Global() and part.key or nil
+    if LinesChanged(preview, part.key == "lines") then
+        preview.kit:Release()
+        P.TooltipPreview.Paint(preview)
+    end
     if part.key == POSITION then
         local Position = P.TooltipPositionPreview
         Position.EnsureSource(preview, P.TooltipKinds.Current())
@@ -159,9 +174,12 @@ end
 -- A line switched on shows in the sample that has it (stack size, mounts); the lines part stays inspected.
 function Page.RevealLine(field)
     local preview = Page.preview
-    if not (preview and preview.root:IsVisible()) then return end
+    if P.Combat() or not (preview and preview.root:IsVisible()) then return end
     Page.selecting = true
+    local sample, restricted = preview.selected, preview.restricted
     P.TooltipPreview.RevealSample(preview, field, true)
+    -- Changing samples already paints. A toggle on the current sample also needs its rows rebuilt now.
+    if sample == preview.selected and restricted == preview.restricted then P.TooltipPreview.Paint(preview) end
     Page.selecting = nil
     Page.lastSelected = preview.kit:Selected()
     Page.ui.inspectedKey = DetailPart(field)
@@ -180,6 +198,8 @@ function adapter.OnScope(scope)
         Preview.SelectSample(preview, Preview.KIND_SAMPLES[scope], scope == "unit" or scope == "creature")
     end
     if P.TooltipPositionPreview.EnsureSource(preview, scope) then Preview.Paint(preview) end
+    if scope == "unit" and not Page.following then Page.ui.inspectedKey = "lines" end
+    P.TooltipPreviewLayout.Place(preview)
     P.TooltipKinds.Refresh()
     preview.toolbar:Refresh()
 end
@@ -221,6 +241,9 @@ local function Hooks(shell, host)
             shell.inspectedKey = nil
             FollowScope(preview, selected)
             shell:Paint()
+            if not P.Combat() and preview.root:IsVisible() and LinesChanged(preview, host.LinesInspected()) then
+                return P.TooltipPreview.Paint(preview)
+            end
         end
         P.TooltipsPreviewGrips.Refresh(preview)
         P.TooltipLineOrder.Refresh(preview)
@@ -235,6 +258,10 @@ local function Hooks(shell, host)
         local part = SpecPart(Page.preview, spec)
         return part ~= nil and mod.nav.SelectPart(part, { tab = "all" }) ~= false
     end
+    function host.LinesInspected()
+        local part = mod.inspector.Part(shell)
+        return part ~= nil and part.key == "lines"
+    end
     function host.AnchorEditing()
         local part = mod.inspector.Part(shell)
         return part ~= nil and part.key == "position"
@@ -246,6 +273,7 @@ function Page.Preview(shell, parent, skin)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(420, 600)
     local host = { ctx = shell.ctx, header = frame, width = 420 }
+    host.visibleHeight = function() return shell.previewColumn:GetHeight() end
     host.onHeight = function(height) P.EditorShell.PreviewHeight(shell, height) end
     Hooks(shell, host)
     Page.lastSelected = nil

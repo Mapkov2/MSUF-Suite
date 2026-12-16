@@ -55,6 +55,13 @@ function Rows.Type(skin, spec, values)
 end
 
 function Rows.Edit(skin, label, field, value)
+    if field == "unitHealth" and value == "hide" then
+        if P.Combat() then return false end
+        local mod = P.EditorRegistry.Module("tooltipAppearance")
+        local ok, reason = mod.rows.SetPresence(mod.registry.Part("health"), "unit", false)
+        P.Refresh()
+        return ok, reason
+    end
     return Kit.Change(skin, label, "theme.tooltipLayout." .. field, function()
         return skin.ItemTooltipCard.Set(field, value)
     end)

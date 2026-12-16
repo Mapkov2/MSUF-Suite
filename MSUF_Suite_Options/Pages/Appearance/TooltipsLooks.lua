@@ -6,7 +6,7 @@ local _, P = ...
 -- without the unit bars, the fields Tooltip layout preset rewrites): a preset card through the preset row's own
 -- write (ItemTooltipCard.SetPreset, one undo step), Current look and Blizzard as the module's tooltipLayout setting.
 -- Blizzard is the tooltip layout of the Suite's MSUF Blizzard setup preset, built once through the preset reader.
-local Kit, Tr, Keys = P.SkinPageKit, P.Tr, P.TooltipsKeys
+local Kit, Keys = P.SkinPageKit, P.TooltipsKeys
 local Pictures = P.TooltipsLookPictures
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local ID, LOOK, NIL, TABLE = "tooltipAppearance", "look.", "\2", "\1"
@@ -69,6 +69,12 @@ local function BlizzardLayout()
     return blizzard
 end
 
+-- An untouched layout inherits Default without storing either preset field.
+local function InheritedLook()
+    local card = Keys.Card()
+    if card and card.Preset() == PRESETS.default then return "default" end
+end
+
 local function Values(key)
     local preset = PRESETS[key]
     if preset then return { [LOOK .. "preset"] = preset, [LOOK .. "presetBase"] = preset } end
@@ -89,18 +95,14 @@ local function Write(label, values, cardKey)
     if preset then
         return Kit.Change(skin, label, "theme.itemTooltipStyle", function() return card.SetPreset(preset, true, true) end) == true
     end
-    local layout, plain, look = P.Suite.CopyValue(Raw()), {}, false
-    for key, value in pairs(values) do
-        local field = key:sub(1, #LOOK) == LOOK and key:sub(#LOOK + 1)
-        if field then layout[field], look = Decode(value), true else plain[key] = value end
+    if not cardKey then
+        return P.WithHistory(label, "suite:tooltipAppearance.look", function() return Keys.Write(values) end,
+            "provider:MSUF_Suite") == true
     end
-    return P.WithHistory(label, "suite:tooltipAppearance.look", function()
-        local ok = true
-        if next(plain) then ok = Keys.Write(plain) ~= false end
-        -- configured: a chosen look is the player's; the one-time import of the old skin layout must not replace it.
-        if look then ok = P.SetMany(ID, { tooltipLayout = layout, configured = true }) ~= false and ok end
-        return ok
-    end, "provider:MSUF_Suite") == true
+    local layout = P.Suite.CopyValue(Raw())
+    for key, value in pairs(values) do layout[key:sub(#LOOK + 1)] = Decode(value) end
+    -- A chosen look must survive the one-time import of the old skin layout.
+    return P.SetMany(ID, { tooltipLayout = layout, configured = true }, label) == true
 end
 
 ------------------------------------------------------------------ pictures
@@ -119,7 +121,7 @@ local function CardLayout(key, values)
     return layout
 end
 
-local function PaintCard(card, frame, values) Pictures.Paint(frame, CardLayout(card.key, values), "item") end
+local function PaintCard(card, frame, values) Pictures.Paint(frame, CardLayout(card.key, values), "item", card.key) end
 
 -- "Where do they appear?": a screen with the tooltip where the choice puts it.
 local SPOTS = { mouse = { .5, .45 }, corner = { .84, .82 }, thing = { .62, .45 }, blizzard = { .78, .62 } }
@@ -178,9 +180,10 @@ end
 local function KindTip(overlay, index, kind, label)
     local T = P.T
     local holder = PixelLayoutRegion(CreateFrame("Button", nil, overlay))
+    holder:SetClipsChildren(true)
+    holder.zoom = overlay.zoom
     holder:RegisterForClicks("LeftButtonUp")
-    holder.label = T.Font(holder, "GameFontHighlightSmall", Tr(label), T.colors.text)
-    holder.label:SetPoint("TOPLEFT", holder, "TOPLEFT", 4, 0)
+    holder.label = T.Font(holder, "GameFontHighlightSmall", label, T.colors.text)
     holder:SetScript("OnClick", function()
         if not P.Combat() then P.EditorRegistry.Module(ID).adapter.SetScope(kind) end
     end)
@@ -188,22 +191,25 @@ local function KindTip(overlay, index, kind, label)
     return holder
 end
 
-local function PlaceKinds(overlay)
-    local width, height = overlay:GetWidth() or 0, overlay:GetHeight() or 0
+local function PlaceKinds(overlay, width, height)
     if width < 40 then return end
-    local cellWidth, cellHeight = (width - 36) / 2, math.min(220, (height - 70) / 2)
+    local cellWidth, cellHeight = (width - 36) / 2, math.max(1, math.min(280, (height - 70) / 2))
+    local top = math.max(48, (height - 2 * cellHeight) / 2)
     for index, holder in ipairs(overlay.tips) do
         local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
         holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", overlay, "TOPLEFT", 12 + column * (cellWidth + 12), -(56 + line * (cellHeight + 12)))
+        holder:SetPoint("TOPLEFT", overlay, "TOPLEFT", 12 + column * (cellWidth + 12), -(top + line * (cellHeight + 12)))
         holder:SetSize(cellWidth, cellHeight)
     end
 end
 
 local function PaintKinds(overlay)
-    if not overlay:IsVisible() then return end
-    PlaceKinds(overlay)
+    if P.Combat() or not overlay:IsVisible() then return end
+    local width, height = overlay:GetWidth() or 0, overlay:GetHeight() or 0
+    if overlay.paintRevision == P.dataRevision and overlay.paintWidth == width and overlay.paintHeight == height then return end
+    PlaceKinds(overlay, width, height)
     for _, holder in ipairs(overlay.tips) do Pictures.Paint(holder, nil, holder.kind) end
+    overlay.paintRevision, overlay.paintWidth, overlay.paintHeight = P.dataRevision, width, height
 end
 
 -- Covers the shell's preview column while the look tab shows (every Layout order keeps it in that column).
@@ -213,12 +219,67 @@ local function Overlay(ui)
     overlay:SetAllPoints(ui.previewColumn)
     overlay:SetFrameLevel(ui.previewColumn:GetFrameLevel() + 30)
     overlay:EnableMouse(true)
-    P.BasicsPanel.Surface(overlay)
-    overlay.title = T.Font(overlay, "GameFontNormal", Tr("Click a tooltip to change only that kind"), T.colors.title)
+    P.LookPage.Stone(overlay)
+    overlay.title = T.Font(overlay, "GameFontNormal", "Click a tooltip to change only that kind", T.colors.title, T.EditorRole("editorSection"))
     overlay.title:SetPoint("TOPLEFT", overlay, "TOPLEFT", 16, -18)
+    local function Button(label, width, run)
+        local button = T.Button(overlay, label, width, 24)
+        T.CenterButtonLabel(button)
+        P.HM.SkipHistoryCheckpoint(button)
+        button:SetScript("OnClick", function()
+            if overlay:IsVisible() and not P.Combat() then run(button) end
+        end)
+        return button
+    end
+    overlay.zoom = P.PreviewToolbar.NewZoom(function()
+        overlay.paintRevision = nil
+        PaintKinds(overlay)
+    end)
+    overlay.help = Button("?", 26, function(button)
+        P.ContextMenu(button, function(_, menu) menu:CreateTitle(P.Tr("Click a tooltip to change only that kind")) end)
+    end)
+    overlay.help:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -12, -12)
+    local previous = overlay.help
+    for _, index in ipairs({ 1, 4, 2 }) do
+        local action = overlay.zoom.actions[index]
+        local button = Button(action.label, index == 1 and 38 or 26, action.run)
+        button:SetPoint("RIGHT", previous, "LEFT", -5, 0)
+        if index == 1 then overlay.fit = button end
+        previous = button
+    end
+    local function Caption()
+        P.SetButtonText(overlay.snap, P.Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
+    end
+    overlay.snap = Button("Snap on", 84, function()
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        Caption()
+    end)
+    overlay.snap:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -12, 12)
+    overlay.snap:SetScript("OnShow", Caption)
+    local motion = P.PreviewMotion.New(overlay, { paused = function() return not overlay.playing end })
+    overlay.animate = Button("Animate", 76, function(button)
+        overlay.playing = not overlay.playing
+        button:SetActive(overlay.playing)
+        motion:Refresh()
+    end)
+    overlay.animate:SetPoint("RIGHT", overlay.snap, "LEFT", -6, 0)
     overlay.tips = {}
-    for index, kind in ipairs(KINDS) do KindTip(overlay, index, kind[1], kind[2]) end
-    overlay:SetScript("OnShow", PaintKinds)
+    for index, kind in ipairs(KINDS) do
+        local holder = KindTip(overlay, index, kind[1], kind[2])
+        motion:Group(index, P.PreviewMotion.Pulse(holder, .45, 1, .7 + index * .15))
+    end
+    local registry = P.Suite.TooltipAppearance.Engine().Registry
+    local function OnMedia(self, domain)
+        if domain ~= "tooltipMedia" or P.Combat() or not self:IsVisible() then return end
+        self.paintRevision = nil
+        PaintKinds(self)
+    end
+    overlay:SetScript("OnShow", function(self)
+        registry.AddListener(self, OnMedia)
+        self.paintRevision = nil
+        PaintKinds(self)
+    end)
+    overlay:SetScript("OnHide", function(self) registry.RemoveListener(self) end)
     overlay:SetScript("OnSizeChanged", PaintKinds)
     overlay:Hide()
     return overlay
@@ -226,13 +287,14 @@ end
 
 ------------------------------------------------------------------ the tab
 local function Spec(openShared)
-    return { id = ID, page = "suite_tooltips", scope = "All tooltips", columns = 2,
+    return { id = ID, page = "suite_tooltips", scope = "All tooltips", columns = 2, stone = true, cardHeight = 150,
         title = "Pick a look for all tooltips", caption = "How much they show and how tight they are.",
         looks = { { key = "default", name = "Default" }, { key = "detailed", name = "Detailed" },
             { key = "minimal", name = "Minimal" }, { key = "dense", name = "Dense" },
-            { key = "blizzard", name = "Blizzard", note = "Like the game's own" } },
-        keys = Fields, values = Values, get = Get, write = Write, paint = PaintCard, rows = { PlaceRow() },
-        wide = { title = "For all tooltips", caption = "colors, border, place, when shown", click = openShared } }
+            { key = "blizzard", name = "Blizzard", note = "The game's own" } },
+        keys = Fields, values = Values, get = Get, write = Write, inheritedLook = InheritedLook,
+        paint = PaintCard, rows = { PlaceRow() },
+        wide = { title = "For all tooltips", caption = "font, colors, size, when hidden", click = openShared } }
 end
 
 -- Shows the look column (true) or the editor (false) on the All tooltips tab; the other tabs always show the editor,

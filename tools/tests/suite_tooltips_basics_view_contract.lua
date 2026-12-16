@@ -77,6 +77,8 @@ local preview = assert(Page.preview, "the Tooltips page has no preview")
 local Preview, Copy, Kinds = P.TooltipPreview, P.TooltipKinds, P.TooltipKinds
 ui.body:SetSize(1500, 700)
 ui:Layout()
+assert(P.TooltipsKeys.Card().Preset() == "compact" and P.LookPage.Selected(Page.looks.page) == "default",
+    "the inherited Default look is not marked on open")
 local function Refresh()
     P.Refresh()
     mw:RunTimers(1000)
@@ -105,7 +107,8 @@ assert((M.cache.suite_tooltips or {}).suiteWorkspace == nil and P.TooltipBasics 
 assert(Copy.button and roles[Copy.button] == "success", "the copy button is not the green page action")
 assert(ui.searchBar == nil and ui.elementPanel.find and ui.elementPanel.find.box, "the parts list has no search field")
 -- True preview (pattern v2): no caption, no layer rail, no preview-only flags, no label buttons on the canvas.
-assert(preview.toolbar and preview.sampleSelector == nil and preview.stateSelector == nil and preview.chips == nil
+assert(preview.toolbar and preview.sampleSelector == nil and preview.stateSelector == nil
+    and preview.chips and #preview.chips == #P.TooltipPreview.UnitChoices
     and preview.caption == nil and preview.layers == nil,
     "the preview still has a caption, a layer rail or preview-only layer flags")
 assert(preview.anchorButton == nil and preview.scaleButton and preview.scaleButton.grip == nil
@@ -116,16 +119,33 @@ assert(preview.handles.healthSize == nil and preview.handles.powerSize == nil,
 assert(preview.sourceSelector == nil and preview.directionSelector == nil and preview.sideSelector == nil,
     "the preview still has the position source / direction / side dropdowns (they are parts and settings now)")
 
+local inherited = P.CaptureHistoryState()
 do
     Kind("unit")
     local health = Registry.Part("health")
     local configured = layout.configured
+    local power = Registry.Part("power")
+    assert(layout.tooltipLayout.unitPower == nil and not select(2, Rows.Presence(power, "unit")))
+    assert(Rows.SetPresence(power, "unit", true) and preview.card.Setting("unitPower") == true)
+    assert(Rows.SetPresence(power, "unit", false) and layout.tooltipLayout.unitPower == nil
+        and layout.tooltipLayout.preset == nil and layout.configured == configured,
+        "the resource switch saved an inherited value or changed the look")
+    assert(Rows.SetPresence(health, "unit", false) and Rows.SetPresence(power, "unit", true))
+    assert(Rows.SetPresence(health, "unit", true) and Rows.SetPresence(power, "unit", false)
+        and layout.tooltipLayout.unitPower == nil and layout.configured == configured,
+        "overlapping bar changes lost the inherited layout")
     assert(not P.Edited("tooltipAppearance", "tooltipLayout"))
     assert(layout.tooltipLayout.unitHealth == nil and layout.tooltipLayout.preset == nil)
     assert(Rows.SetPresence(health, "unit", false) and preview.card.Setting("unitHealth") == "hide")
+    local hidden = P.CaptureHistoryState()
     assert(Rows.SetPresence(health, "unit", true) and layout.tooltipLayout.unitHealth == nil
         and layout.tooltipLayout.preset == nil and layout.configured == configured
         and not P.Edited("tooltipAppearance", "tooltipLayout"), "the health switch saved a default mode or changed the look")
+    assert(P.RestoreHistoryState(hidden))
+    layout, details = P.S.Config("tooltipAppearance"), P.S.Config("tooltipDetails")
+    assert(preview.card.Setting("unitHealth") == "hide")
+    assert(Rows.SetPresence(health, "unit", true) and layout.tooltipLayout.unitHealth == nil
+        and layout.configured == configured, "Undo lost the inherited health bar mode")
 end
 
 -- 2. The kind is the scope: a tab shows its sample; All tooltips (the first tab) keeps the shown one.
@@ -196,6 +216,14 @@ do
     card.Set("unitHealth", "native")
     assert(Rows.SetPresence(health, "unit", false) and card.Setting("unitHealth") == "hide", "the health bar switch did not hide it")
     assert(Rows.SetPresence(health, "unit", true) and card.Setting("unitHealth") == "native", "the health bar did not come back as it was")
+    local mode = P.TooltipRows.Card(preview.skin, "unitHealth")
+    for _, value in ipairs({ "native", "show" }) do
+        if mode.get() ~= value then mode.set(value) end
+        mode.set("hide")
+        assert(mode.get() == "hide" and Rows.SetPresence(health, "unit", true) and mode.get() == value,
+            "Disabled lost the previous health mode " .. value)
+    end
+    mode.set("native")
     local counts = Suite.Suite.Config("itemCounts")
     counts.enabled = false
     Kind("item")
@@ -225,14 +253,66 @@ do
     ui.body:SetSize(1500, 700)
     ui:Layout()
     Refresh()
+    Kind("unit")
+    details.target = true
+    Refresh()
+    local target = LineControl("tooltipDetails:target")
+    Refresh()
+    assert(RowShown("target"), "Target is ticked but missing")
+    target:GetScript("OnClick")(target)
+    assert(not details.target and not RowShown("target"), "Target remained after a Lines click")
+    target:GetScript("OnClick")(target)
+    assert(details.target and RowShown("target"), "Target did not return after a Lines click")
+    Kind("item")
     local toggle = LineControl("itemCounts:enabled")
     assert(not P.TooltipsAdapter.LineOn("itemCounts:enabled") and toggle:IsEnabled(),
         "the Item counts switch did not reflect the disabled module")
     assert(P.TooltipsAdapter.WriteLine("itemCounts:enabled", true) and counts.enabled,
         "the Item counts switch did not turn its module on")
     details.enabled = false
+    Kind("unit")
+    local locked = LineControl("tooltipDetails:target")
+    assert(not locked:IsEnabled() and RowShown("target") and not details.enabled, "locked Lines lost their sample")
+    for index, key in pairs(preview.rowSettings) do
+        if key == "target" then preview.kit:Select(preview.detailHandles[index]) end
+    end
+    local order = details.unitContentOrder
+    P.TooltipLineOrder.Refresh(preview)
+    preview.orderButtons.later:GetScript("OnClick")(preview.orderButtons.later)
+    assert(details.unitContentOrder == order and not preview.orderButtons.later:IsShown()
+        and not preview.orderButtons.earlier:IsShown(), "locked Lines allowed reordering")
+    assert(Nav.SelectPart("title") and not RowShown("target"), "Title kept locked details")
+    assert(Nav.SelectPart("lines") and RowShown("target"), "Lines lost Target after Title")
+    locked = LineControl("tooltipDetails:target")
+    Refresh()
+    local lines = mod.allSettings.Current(ui).rowByKey["tooltipDetails:target"]
+    local enable = lines.enableDetails
+    assert(not locked.tick:IsShown() and enable and enable:IsShown() and enable:IsEnabled(),
+        "locked Lines look active or lack a way to turn on Tooltip details")
+    enable:GetScript("OnClick")(enable)
+    Refresh()
+    assert(details.enabled and locked:IsEnabled() and locked.tick:IsShown() and details.target,
+        "enabling Tooltip details did not unlock the saved lines")
+    details.enabled = false
+    Refresh()
+    preview.kit:Select(preview.handles.title)
+    assert(preview.kit:Selected() == preview.handles.title and not RowShown("target"),
+        "selecting Title directly kept locked Lines")
+    assert(Nav.SelectPart("health") and not RowShown("target"), "Health bar kept locked Lines")
+    Kind("item")
     Refresh()
     if retail then
+        Kind("unit")
+        ui.body:SetSize(745, 700)
+        ui:Layout()
+        assert(Nav.Reveal("tooltipDetails:borderColor", { quiet = true }))
+        local border = assert(mod.allSettings.Current(ui).rowByKey["tooltipDetails:borderColor"])
+        local link = border.needsLink
+        assert(border.hint and (not link or not link:IsShown() or link:GetWidth() >= link.text:GetUnboundedStringWidth()),
+            "a clipped second requirement covers the border caption")
+        ui.body:SetSize(1500, 700)
+        ui:Layout()
+        Kind("item")
         local stack = LineControl("tooltipDetails:maxStack")
         assert(not stack:IsEnabled() and not details.enabled, "a detail can be edited while its module is off")
     end
@@ -672,6 +752,7 @@ do
     assert(preview.bar:IsShown() and not preview.bar.button:IsShown(), "the bar under the preview shows Open settings")
     local row = P.TooltipLineOrder.Place("unit", "target")
     buttons.later:GetScript("OnClick")(buttons.later)
+    assert(M.historyUndo[#M.historyUndo].label == P.Tr("Order"), "moving a line lost its history label")
     assert(P.TooltipLineOrder.Place("unit", "target") == row + 1 and details.unitContentOrder ~= "",
         "Move later did not move the line")
     local selected = preview.kit:Selected()
@@ -989,5 +1070,18 @@ do
         named = named or text ~= nil and text:find(spells, 1, true) ~= nil
     end
     assert(named, "E16: no Items part says its settings reach Spells too")
+end
+-- Undo also schedules unrelated host refreshes, so exercise its history after the preview timers.
+do
+    assert(P.RestoreHistoryState(inherited))
+    local health, configured = Registry.Part("health"), P.S.Config("tooltipAppearance").configured
+    assert(M.SyncExternalHistoryState())
+    assert(Rows.SetPresence(health, "unit", false) and Rows.SetPresence(health, "unit", true))
+    assert(P.TooltipsKeys.SetCard("unitHealth", "show") ~= false and preview.card.Setting("unitHealth") == "show")
+    assert(Rows.SetPresence(health, "unit", false))
+    assert(M.Undo() and M.Undo() and M.Undo() and preview.card.Setting("unitHealth") == "hide")
+    local restored = P.S.Config("tooltipAppearance")
+    assert(Rows.SetPresence(health, "unit", true) and restored.tooltipLayout.unitHealth == nil
+        and restored.configured == configured, "a later Custom choice replaced the earlier hidden bar's inherited mode")
 end
 print("ok suite_tooltips_basics_view_contract " .. flavor)

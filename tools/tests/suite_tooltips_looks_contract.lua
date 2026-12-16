@@ -56,6 +56,12 @@ local ID, Tr = "tooltipAppearance", P.Tr
 -- Review 2: the Units style set on its own (Custom over the Default base) before the look page first shows: Current
 -- look (what the look keys held then) brings it back.
 assert(P.TooltipsKeys.Card().SetTypeStyle("unit", "custom") and P.Get(ID, "tooltipLayout").unitStyle == "custom", "the Units style cannot be set")
+local visibility = P.S.Config("tooltipVisibility")
+visibility.enabled, visibility.itemHeaderIcon = true, true
+rawset(env.C_Item, "GetItemQualityColor", function(quality)
+    if quality == 3 then return 0, .44, .87 end
+    return 1, 1, 1
+end)
 assert(M.SelectPage("suite_tooltips"))
 mw:RunTimers(1000)
 assert(M.SyncExternalHistoryState(), "no undo baseline")
@@ -88,6 +94,37 @@ Check(select(4, ui.previewColumn:GetPoint(1)) == cols.list + gap + cols.inspecto
 for _, tip in ipairs(state.overlay.tips) do
     Check(tip.label:GetText() ~= nil and tip.lookTip ~= nil, "the " .. tip.kind .. " tooltip is not drawn")
 end
+do
+    local overlay, pictures = state.overlay, P.TooltipsLookPictures
+    local paint, calls = pictures.Paint, 0
+    pictures.Paint = function(holder, ...)
+        if holder:GetParent() == overlay then calls = calls + 1 end
+        return paint(holder, ...)
+    end
+    state.Refresh()
+    Check(calls == 0, "unchanged overview repainted its samples")
+    overlay:SetSize(610, 520)
+    MenuWorld.FireScript(overlay, "OnSizeChanged")
+    state.Refresh()
+    Check(calls == 4, "resizing must repaint each sample once")
+    P.Refresh()
+    state.Refresh()
+    state.Refresh()
+    Check(calls == 8, "a new data revision must repaint each sample once")
+    local registry = Suite.TooltipAppearance.Engine().Registry
+    registry.NotifyListeners("tooltipMedia")
+    state.Refresh()
+    Check(calls == 12, "registered media did not refresh the overview once")
+    overlay:Hide()
+    MenuWorld.FireScript(overlay, "OnHide")
+    registry.NotifyListeners("tooltipMedia")
+    Check(calls == 12, "hidden overview repainted on media registration")
+    overlay:Show()
+    MenuWorld.FireScript(overlay, "OnShow")
+    state.Refresh()
+    Check(calls == 16, "reopening the overview reused stale media")
+    pictures.Paint = paint
+end
 -- Review 4: the editor's preview (grips, row buttons) sleeps under the looks.
 Check(ui.preview and not ui.preview.frame:IsShown(), "the editor preview stays clickable under the looks")
 -- Review 7: the unit pictures draw their bars with the tooltip's own vitals painter (it follows Tooltip details'
@@ -98,9 +135,27 @@ do
     local details = P.S.Config("tooltipDetails")
     local enabled, hidden = details.enabled, details.hideHealth
     details.enabled, details.hideHealth = true, true
+    P.Refresh()
     state.Refresh()
     Check(not unitTip.vitals.health:IsShown(), "the Units picture ignores Hide unit tooltip health bar")
+    local oldTarget = details.target
+    local function TargetShown()
+        for _, row in ipairs(unitTip.rows) do
+            if row[1]:IsShown() and row[1]:GetText() == Tr("Target") then return true end
+        end
+        return false
+    end
+    details.target = true
+    P.Refresh()
+    state.Refresh()
+    Check(TargetShown(), "the overview ignores Target")
+    details.target = false
+    P.Refresh()
+    state.Refresh()
+    Check(not TargetShown(), "the overview kept a disabled Target")
+    details.target = oldTarget
     details.enabled, details.hideHealth = enabled, hidden
+    P.Refresh()
     state.Refresh()
 end
 local NAMES = { "Current look", "Default", "Detailed", "Minimal", "Dense", "Blizzard" }
@@ -108,6 +163,16 @@ Check(#page.cards == #NAMES, ("%d cards, expected %d"):format(#page.cards, #NAME
 for index, name in ipairs(NAMES) do
     Check(page.cards[index].card.name == name, "card " .. index .. " is not " .. name)
     Check(page.cards[index].picture.lookTip ~= nil, "card " .. name .. " has no tooltip picture")
+end
+
+do
+    local current = page.cards[1].picture.lookTip
+    Check(P.TooltipsKeys.Card().TypeStyle("item") == "suite" and not current.icon:IsShown()
+        and not current.meta:IsShown(), "Current look turned a Units-only change into a detailed item")
+    local large = state.overlay.tips[1]
+    large:SetSize(340, 220)
+    P.TooltipsLookPictures.Paint(large, nil, "item")
+    Check(large.lookTip:GetWidth() * large.lookTip:GetScale() >= 260, "the large preview is still thumbnail size")
 end
 
 -- 2. Every card: written, one named undo step, marked, undone.
@@ -146,6 +211,56 @@ for index = 2, #page.cards do
     local name, steps = frame.card.name, #history
     Click(frame)
     local saved = Layout()
+    local tip, card = frame.picture.lookTip, P.TooltipsKeys.Card()
+    local rich = card.TypeStyle("item") == "custom"
+    local icon = rich and card.Setting("icon")
+    Check(tip.icon:IsShown() == icon and tip.rule:IsShown() == (rich and card.Setting("rule"))
+        and tip.meta:IsShown() == (rich and (card.Setting("level") or card.Setting("kind"))),
+        name .. " header differs from the applied style")
+    state.Refresh()
+    for _, item in ipairs({ tip, state.overlay.tips[1].lookTip }) do
+        if name == "Detailed" or name == "Blizzard" then
+            local r, g, b = item.title:GetTextColor()
+            Check(r == 0 and g == .44 and b == .87, name .. " ignored the item's rare quality")
+        end
+        local band = item.headerBackground
+        local r, g, b, a = card.HeaderColor()
+        if rich and a > 0 then
+            local color = band and band.colorTexture
+            Check(color and band:IsShown() and band:GetHeight() == card.HeaderHeight()
+                and color[1] == r and color[2] == g and color[3] == b and color[4] == a,
+                name .. " header background differs from the applied look")
+        else
+            Check(not (band and band:IsShown()), name .. " kept a header background")
+        end
+    end
+    if icon then
+        Check(tip.icon:GetWidth() == math.min(card.Setting("iconSize"), card.HeaderHeight() - 8),
+            name .. " icon size differs from the applied style")
+    end
+    if name == "Default" then
+        local sample = P.TooltipPreview.SAMPLES[P.TooltipPreview.KIND_SAMPLES.item]
+        local expected = sample.name() .. ("  |T%d:15:15|t"):format(sample.icon)
+        Check(tip.title:GetText() == expected and state.overlay.tips[1].lookTip.title:GetText() == expected,
+            "Default omitted the enabled item header icon")
+    end
+    local preview = P.TooltipPreview
+    local rows = preview.SAMPLES[preview.KIND_SAMPLES.item].rows
+    if name == "Minimal" then
+        rows = {}
+        Check(tip.meta:IsShown(), "Minimal lost item level")
+    elseif name == "Detailed" then
+        rows = { rows[1], rows[2], rows[3], { "Versatility", "+84" }, { "Hero 4/6", "BoE" } }
+    end
+    Check(#tip.rows >= #rows, name .. " lacks item rows")
+    Check(tip:GetHeight() == (rich and card.HeaderHeight() or 26) + 6 + #rows * 16 + 8,
+        name .. " picture overrides the header height or row spacing")
+    for i, row in ipairs(tip.rows) do
+        local data = rows[i]
+        Check(row[1]:IsShown() == (data ~= nil) and row[2]:IsShown() == (data ~= nil)
+            and (not data or row[1]:GetText() == Tr(data[1]) and row[2]:GetText() == Tr(data[2])),
+            name .. " differs from the item sample at row " .. i)
+    end
     if PRESET[name] then
         Check(saved.preset == PRESET[name] and saved.presetBase == PRESET[name], "card " .. name .. " did not pick its preset")
     else
@@ -170,7 +285,14 @@ do
     -- An unconfigured profile (Skinning's old layout not imported yet).
     P.S.Config(ID).configured = false
     assert(M.SyncExternalHistoryState(), "no undo baseline")
+    local historyWrite, labels = P.WithHistory, {}
+    P.WithHistory = function(label, ...)
+        labels[#labels + 1] = label
+        return historyWrite(label, ...)
+    end
     Click(page.cards[6])
+    P.WithHistory = historyWrite
+    Check(#labels == 1 and labels[1] == history[#history].label, "Blizzard sent competing footer labels")
     local same, wrong = Equal(wanted, Layout(), true)
     Check(same, "Blizzard did not write the setup's " .. tostring(wrong))
     -- Review 3: the pick is the player's; the one-time import of the old skin layout must not replace it.
@@ -217,6 +339,14 @@ for _, tile in ipairs(tiles) do
     end
 end
 
+-- The look canvas has its own controls while the editor is asleep.
+do
+    local board = state.overlay
+    Check(board.zoom and board.fit and board.help and board.snap and board.animate, "missing look canvas tools")
+    Check(not P.TooltipKinds.button:IsShown(), "All shows an unusable copy action")
+    Check(board.tips[3].lookTip.vitals.parent ~= board.tips[3].lookTip, "bars still hang from the outer edge")
+    Check(board.tips[4].lookTip.title:GetText() == Tr("Boss Enemy"), "generic enemy")
+end
 -- 4. Looks <-> editor.
 Click(page.wide)
 Check(not page.frame:IsShown() and ui.elementPanel:IsShown() and ui.inspector:IsShown() and not state.overlay:IsShown()
@@ -228,6 +358,23 @@ Check(LooksShown() and state.overlay:IsShown(), "a click on All tooltips does no
 Click(state.overlay.tips[3])
 Check(P.EditorRegistry.Scope(mod) == "unit" and not page.frame:IsShown() and ui.elementPanel:IsShown()
     and not state.overlay:IsShown(), "a click on the Units tooltip does not open the Units tab")
+do
+    local preview = Page.preview
+    Check(mod.inspector.Part(ui).key == "lines", "Units did not open Lines")
+    Check(P.TooltipKinds.button:GetText() == Tr("Copy...") and P.TooltipKinds.reset:IsShown(), "Units actions")
+    Check(preview.hint:GetText() == Tr("Click a part to change it") and preview.snap:IsShown(), "Units tools")
+    Check(preview.vitals.parent ~= preview.frame, "Units bars outside")
+    Check(#preview.chips == 5 and preview.chips[1]:IsVisible(), "missing sample choices")
+    Click(preview.chips[3])
+    Check(P.TooltipPreview.SAMPLES[preview.selected].label == "NPC", "NPC sample")
+    Click(preview.chips[1])
+    Check(P.TooltipPreview.SAMPLES[preview.selected].name() == "Thrynn", "player sample")
+    local homes = P.TooltipsHomesData.homes
+    Check(homes[4].sub == "Color, title, realm, font" and homes[9].sub == "Color, class color, size", "parts wording")
+    for _, index in ipairs({ 1, 3, 5 }) do Check(mod.adapter.HomeValue(homes[index], "unit"), "missing summary") end
+    Check(mod.registry.Setting("tooltipMPlusScore:enabled").label == "Mythic+ score"
+        and mod.registry.Setting("tooltipDetails:unitIdentityIcons").label == "Class/PvP icons", "long tile names")
+end
 mod.adapter.SetScope("all")
 Check(LooksShown(), "back on All tooltips the looks do not show")
 -- A jump into the editor (search hit, link) leaves the looks.

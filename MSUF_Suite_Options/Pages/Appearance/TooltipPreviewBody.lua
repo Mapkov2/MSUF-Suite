@@ -1,8 +1,6 @@
 local _, P = ...
 -- What the tooltip preview's sample shows besides its header: the body rows,
--- the unit details and their order, and the name. True preview: a line shows
--- exactly while its settings put it on the tooltip; there is no preview-only
--- hide flag.
+-- the unit details and their order, and the name.
 local Tr = P.Tr
 
 function P.TooltipPreviewUsesPanel(preview)
@@ -15,31 +13,40 @@ function P.TooltipDetailsEnabled()
     return P.Available("tooltipDetails") and P.Get("tooltipDetails", "enabled")
 end
 
+-- Lines previews the checked tiles even when the master switch locks them.
+local function ShowDetails(preview)
+    local ui = preview.ui
+    if P.TooltipDetailsEnabled() then return true, false end
+    local locked = ui and ui.LinesInspected and ui.LinesInspected() and P.Available("tooltipDetails") or false
+    return locked, locked
+end
+
 local function ShowsNativePlayerDetails(preview, sample)
-    return P.Suite.Client.modernEquipment and sample.id == "unit" and not sample.enemy and not preview.restricted
-        and not P.TooltipPreviewUsesPanel(preview) and P.TooltipDetailsEnabled()
+    return P.Suite.Client.modernEquipment and sample.id == "unit" and not sample.enemy and not sample.nonPlayer and not preview.restricted
+        and not P.TooltipPreviewUsesPanel(preview) and ShowDetails(preview)
 end
 P.TooltipShowsNativePlayer = ShowsNativePlayerDetails
 
 function P.TooltipPreviewName(preview, sample)
     local name = sample.name()
     if not ShowsNativePlayerDetails(preview, sample) then return name end
-    if not P.Get("tooltipDetails", "hideRealm") then name = name .. "-Silvermoon" end
-    if P.Get("tooltipDetails", "titles") then name = Tr("Officer") .. " " .. name end
+    if not P.Get("tooltipDetails", "hideRealm") then name = name .. "-Ysera" end
+    if P.Get("tooltipDetails", "titles") then name = name .. ", " .. Tr("Keeper of Trees") end
     return name
 end
 
 local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Append)
     local combat = P.Get("tooltipDetails", "unitCombatStatus") and "|A:UI-HUD-UnitFrame-Player-CombatIcon:14:14|a" or ""
-    local identity = not sample.enemy and P.Get("tooltipDetails", "unitIdentityIcons") and "|A:classicon-paladin:14:14|a" or ""
+    local identity = not sample.enemy and not sample.nonPlayer and P.Get("tooltipDetails", "unitIdentityIcons") and "|A:classicon-druid:14:14|a" or ""
     if combat ~= "" or identity ~= "" then
         -- One row for both icons, as in the game: the combat icon names it, the class icon is a part of it.
         Append(combat ~= "" and "unitCombatStatus" or "unitIdentityIcons", "Unit status", combat .. identity, true,
             combat ~= "" and identity ~= "" and "unitIdentityIcons" or nil)
     end
-    local target = Tr("Player Name")
+    local target = Tr("Mapko")
     if sample.enemy and P.Get("tooltipDetails", "selfTarget") then target = "<" .. Tr("You") .. "> " .. target end
     Add("target", "Target", target)
+    if sample.nonPlayer then return end
     if sample.enemy then
         Add("unitClassification", "Classification", Tr("Elite"))
         Add("unitThreatStatus", "Threat status", "!")
@@ -48,22 +55,22 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
     else
         if not P.Get("tooltipDetails", "hideFaction") then Add("unitFaction", "Faction", Tr("Alliance")) end
         if not P.Get("tooltipDetails", "hideGuild") then Add("guildRank", "Guild rank", Tr("Officer") .. " (3)") end
-        Add("itemLevel", "Item level", "160")
+        Add("itemLevel", "Item level", "642")
         if P.Get("tooltipDetails", "itemLevel") then
-            local spec = Tr("Holy")
+            local spec = Tr("Balance")
             if P.Suite.Client.isForever then spec = spec .. " (40/11/0)" end
             Add("spec", "Specialization", spec)
         end
-        Add("unitLocation", "Zone", Tr("Stormwind City"))
-        Add("unitLocation", "Subzone", Tr("Trade District"))
+        Add("unitLocation", "Zone", Tr("Dornogal"))
+        Add("unitLocation", "Subzone", Tr("The Forgegrounds"))
         if nativePlayer then
-            Add("unitMount", "Mount", Tr("Mount"))
+            Add("unitMount", "Mount", Tr("Swift Cat"))
             Add("unitMountOwned", "Mount collection", Tr("Collected"))
         end
     end
     local scope = P.Get("tooltipDetails", "unitTargeters")
     if not preview.restricted and scope and scope > 1 then
-        Append("unitTargeters", "Targeted by", "1 - " .. Tr("Player Name"), true)
+        Append("unitTargeters", "Targeted by", Tr("3 players"), true)
     end
 end
 
@@ -107,7 +114,7 @@ local function PaintModuleLines(preview, sample, Append)
         Append("tooltipIDs", id[1], id[2], true)
         -- The spell's icon file ID (TooltipIDs.lua Spell); Tooltip details' Icon ID draws the same line.
         if kind == "spell" and P.Get("tooltipIDs", "showSpellIcon") and sample.icon
-            and not (P.Suite.Client.modernEquipment and P.TooltipDetailsEnabled() and P.Get("tooltipDetails", "iconID")) then
+            and not (P.Suite.Client.modernEquipment and ShowDetails(preview) and P.Get("tooltipDetails", "iconID")) then
             Append("tooltipIDs", "Spell icon ID", tostring(sample.icon), true)
         end
     end
@@ -121,7 +128,7 @@ local function PaintModuleLines(preview, sample, Append)
         end
         if On("auctionPriceTooltip") then Append("auctionPriceTooltip", "AH buyout price", "12g 50s", true) end
     elseif kind == "unit" and On("tooltipMPlusScore") then
-        Append("tooltipMPlusScore", "Mythic+ season score", "2415", true)
+        Append("tooltipMPlusScore", "Mythic+ score", "2,814", true)
     elseif kind == "quest" and On("gatheringTooltips") and P.Get("gatheringTooltips", "worldTooltips") then
         -- A gathering node's skill line (GatheringTooltips.lua): what it needs and what you have.
         Append("gatheringTooltips", "Herbalism", Tr("Required: %d - Current: %d"):format(1, 75), true)
@@ -143,7 +150,9 @@ function P.PaintTooltipPreviewBody(preview, sample)
     local rows = sample.rows
     local lines = {}
     local panel = sample.id == "unit" and P.TooltipPreviewUsesPanel(preview)
-    local details = rows and P.TooltipDetailsEnabled() and not panel
+    local show, locked = ShowDetails(preview)
+    preview.lockedLines = locked
+    local details = rows and show and not panel
     local nativePlayer = ShowsNativePlayerDetails(preview, sample)
     local function Row(index, label, value, detail)
         local row = preview.rows[index]
@@ -167,7 +176,7 @@ function P.PaintTooltipPreviewBody(preview, sample)
     end
     if nativePlayer then
         if P.Get("tooltipDetails", "hideFaction") then Row(2, "", "", false) end
-        if not P.Get("tooltipDetails", "hideGuild") then Row(3, "<" .. Tr("Guild") .. ">", "", false) end
+        if not P.Get("tooltipDetails", "hideGuild") then Row(3, Tr("Moonlight Order"), "", false) end
         if not P.Get("tooltipDetails", "hidePvP") then Append("hidePvP", "PvP", "", false) end
     end
     if details then
@@ -202,9 +211,9 @@ end
 
 -- Lines the runtime adds to the header that the sample draws while they are on: the item
 -- icon after a Suite-style item name (TooltipVisibility.lua ItemIcon) and the class color of
--- a player's name (TooltipClassColors.lua; the Units sample is a Paladin, Blizzard's Paladin color).
-local PALADIN = { r = 0.96, g = 0.55, b = 0.73 }
-local function HeaderName(preview, sample, name, rich)
+-- a player's name (TooltipClassColors.lua; the Units sample is a Druid, Blizzard's Druid color).
+local DRUID = { r = 1, g = .49, b = .04 }
+function P.TooltipPreviewHeaderName(preview, sample, name, rich)
     if rich or sample.id ~= "item" or preview.restricted or not sample.icon then return name end
     if P.Available("tooltipVisibility") ~= true or not P.Get("tooltipVisibility", "enabled")
         or not P.Get("tooltipVisibility", "itemHeaderIcon") then return name end
@@ -219,7 +228,7 @@ function P.TooltipPreviewBorderColor(preview, sample)
     local mode, color = P.Get("tooltipDetails", "borderColor")
     if sample.id == "item" and (mode == 2 or mode == 4) then color = sample.color == 3 and RARE or COMMON end
     if sample.id == "unit" and not preview.usesPanel and (mode == 3 or mode == 4) then
-        color = sample.enemy and HOSTILE or PALADIN
+        color = sample.enemy and HOSTILE or DRUID
     end
     if color then return color.r, color.g, color.b end
 end
@@ -238,7 +247,7 @@ end
 local function NameColor(preview, sample)
     if sample.id ~= "unit" or sample.enemy or preview.usesPanel or P.Available("tooltipClassColors") ~= true
         or not P.Get("tooltipClassColors", "enabled") then return nil end
-    return PALADIN
+    return DRUID
 end
 
 function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
@@ -262,7 +271,7 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
     header.meta:SetShown(rich)
     header.rule:SetShown(rich and card.Setting("rule"))
     preview.compact:SetPoint("TOPLEFT", loot and 50 or 14, loot and -14 or -11)
-    preview.compact:SetText(HeaderName(preview, sample, name, rich))
+    preview.compact:SetText(P.TooltipPreviewHeaderName(preview, sample, name, rich))
     if classColor then preview.compact:SetTextColor(classColor.r, classColor.g, classColor.b)
     else preview.compact:SetTextColor(preview.palette.Title()) end
     preview.compact:SetShown(not rich)

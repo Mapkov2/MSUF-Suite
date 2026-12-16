@@ -42,6 +42,9 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         local row = BaseRuleRow(pageKey, module, rule, keyFn, sectionId)
         local source = row and P.TooltipPositionPreview.SourceOfKey(rule._tooltipKey)
         if source then FollowSource(row, source) end
+        if row and rule._tooltipKey == "tooltipDetails:inspectHovered" then
+            row.label = Tr("Inspect hovered players for item level")
+        end
         return row
     end
     if field then
@@ -271,7 +274,7 @@ end
 
 local remembered = setmetatable({}, { __mode = "k" })
 local function SwitchValue(key, record, on)
-    local profile = P.S.Config(ID)
+    local profile = P.Suite.DB
     local modes = remembered[profile]
     if not on then
         local current = Keys.Get(key)
@@ -302,21 +305,33 @@ end
 
 function adapter.WritePresence(_, _, on, keys)
     if P.Combat() then return false end
-    -- Unit bars are outside the look. Remember an inherited mode separately from an explicit native bar.
+    -- Unit bars are outside the look. Returning to the original state restores even an absent field.
     local key = keys[1]
-    if key == "skin:theme.tooltipLayout.unitHealth" then
-        local profile = P.S.Config(ID)
+    if key == "skin:theme.tooltipLayout.unitHealth" or key == "skin:theme.tooltipLayout.unitPower" then
+        local profile, field = P.S.Config(ID), select(2, Keys.Split(key))
         local layout = P.Suite.CopyValue(profile.tooltipLayout)
-        local mode = SwitchValue(key, registry.Setting(key), on)
-        local modes = remembered[profile]
-        if not on and modes then
-            modes.inheritedHealth, modes.unconfigured = layout.unitHealth == nil, not profile.configured
+        local switches, db = P.Suite.ProfileWorkbenchBridge.partSwitches, P.Suite.DB
+        local saved, record = switches[db] or {}, registry.Setting(key)
+        local previous, configured = saved[field], true
+        if PresenceOn(key, record) == on then return true end
+        if previous and layout[field] == previous.applied then
+            layout[field] = previous.mode
+            configured = previous.configured or next(layout) ~= nil
+        else
+            local value = on and (record.on or true) or OffValue(record)
+            local other = saved[field == "unitPower" and "unitHealth" or "unitPower"]
+            local initial = profile.configured
+            if other then initial = other.configured end
+            previous = { mode = layout[field], configured = initial, applied = value }
+            layout[field] = value
         end
-        layout.unitHealth = mode
-        if on and modes and modes.inheritedHealth then layout.unitHealth = nil end
-        local configured = not (on and modes and modes.unconfigured and not next(layout))
         return P.WithHistory(Tr(Keys.Label(key)), "suite:" .. key, function()
-            return P.S.SetMany(ID, { tooltipLayout = layout, configured = configured })
+            local ok, reason = P.S.SetMany(ID, { tooltipLayout = layout, configured = configured })
+            if ok then
+                saved[field] = previous
+                switches[db] = next(saved) and saved or nil
+            end
+            return ok, reason
         end, "provider:MSUF_Suite")
     end
     local values = {}

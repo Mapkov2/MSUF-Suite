@@ -36,7 +36,7 @@ P.TooltipsHomesData = {
                 "+Buttons and windows" } },
         { key = "shown", label = "When shown", sub = "Combat, hold a key", parts = { "visibility" },
             sections = { "+When shown" } },
-        { key = "title", label = "Title", sub = "Color, icon, item level", parts = { "header", "title", "icon", "meta" },
+        { key = "title", label = "Title", sub = "Color, title, realm, font", parts = { "header", "title", "icon", "meta" },
             sections = { "+Color", "+Icon", "+Item level and type", "Header" } },
         { key = "lines", label = "Lines", sub = "Item level, spec, target, guild", parts = { "lines" },
             sections = { "+Lines", "+Line options" } },
@@ -47,7 +47,7 @@ P.TooltipsHomesData = {
         { key = "background", label = "Background", sub = "Color, texture, gradient", parts = { "background" },
             -- No section switch: the generic one reads module rules (P.Get), the gradient is a card field (its own row).
             sections = { "+Color", "+Texture", "Gradient" } },
-        { key = "border", label = "Border", sub = "Frame, color, thickness", parts = { "border" },
+        { key = "border", label = "Border", sub = "Color, class color, size", parts = { "border" },
             sections = { "+Frame", "+Color" } },
     },
     rules = {

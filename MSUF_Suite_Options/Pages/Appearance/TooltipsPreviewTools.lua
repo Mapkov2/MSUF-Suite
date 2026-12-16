@@ -45,7 +45,39 @@ local function LayerState(preview)
     return true
 end
 
+local function UnitTools(preview)
+    local stage, T = preview.stage, P.T
+    preview.hint = T.Font(stage, "GameFontNormalLarge", "Click a part to change it", T.colors.title, T.EditorRole("editorSection"))
+    preview.hint:SetPoint("TOPLEFT", stage, "TOPLEFT", 16, -16)
+    preview.showMe = T.Font(stage, "GameFontHighlightSmall", "Show me", T.colors.text)
+    preview.showMe:SetPoint("BOTTOMLEFT", stage, "BOTTOMLEFT", 12, 16)
+    local previous = preview.showMe
+    preview.chips = {}
+    for i, choice in ipairs(P.TooltipPreview.UnitChoices) do
+        local button = T.Button(stage, choice[1], i == 2 and 112 or i == 1 and 64 or 52, 26)
+        P.HM.SkipHistoryCheckpoint(button)
+        button:SetPoint("LEFT", previous, "RIGHT", 6, 0)
+        button:SetScript("OnClick", function()
+            if P.Combat() or not button:IsVisible() then return end
+            P.TooltipPreview.SelectSample(preview, choice[2], true)
+        end)
+        previous, preview.chips[i] = button, button
+    end
+    local snap = T.Button(stage, "Snap on", 84, 24)
+    P.HM.SkipHistoryCheckpoint(snap)
+    snap:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -12, 10)
+    local function Caption() P.SetButtonText(snap, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off")) end
+    snap:SetScript("OnShow", Caption)
+    snap:SetScript("OnClick", function()
+        if P.Combat() or not snap:IsVisible() then return end
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        Caption()
+    end)
+    preview.snap = snap
+end
+
 function Tools.Build(preview)
+    if not preview.chips then UnitTools(preview) end
     local Preview = P.TooltipPreview
     preview.viewZoom = P.PreviewToolbar.NewZoom(function()
         P.TooltipPreviewLayout.Place(preview)

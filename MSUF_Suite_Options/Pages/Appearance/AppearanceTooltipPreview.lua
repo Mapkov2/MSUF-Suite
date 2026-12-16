@@ -6,7 +6,7 @@ local Preview = {}
 P.TooltipPreview = Preview
 local LAYOUT = "theme.tooltipLayout."
 local ITEM, SPELL, UNIT, QUEST, LOOT, ENEMY, STACK, MOUNT, RIDER = 1, 2, 3, 4, 5, 6, 7, 8, 9
-local PLAYER_ROWS = { { "Level 80 Human Paladin", "" }, { "Alliance", "" }, { "", "" } }
+local PLAYER_ROWS = { { "Night Elf Druid", "" }, { "Alliance", "" }, { "", "" } }
 local function SampleSpec(palette, border)
     return { role = "popup", radius = 0, border = border, motion = false, depth = false, media = "background",
         resolveFill = palette.Fill, appearanceToken = "tooltipPalette" }
@@ -19,22 +19,35 @@ local SAMPLES = {
         icon = 135846, kind = function() return Tr("Spell") end,
         rows = { { "Cast time", "2.0 s" }, { "Range", function() return Tr("40 yd") end },
             { "School", function() return Tr("Frost") end } } },
-    [UNIT] = { id = "unit", label = "Units", name = function() return Tr("Player Name") end,
-        color = { r = .25, g = .78, b = .92 }, rows = PLAYER_ROWS },
+    [UNIT] = { id = "unit", label = "Units", name = function() return Tr("Thrynn") end,
+        color = { r = 1, g = .49, b = .04 }, rows = PLAYER_ROWS },
     [QUEST] = { id = "quest", label = "Quests", name = function() return Tr("Quest objective progress") end,
         color = { r = 1, g = .82, b = .2 },
         rows = { { "Quests", "" }, { "Progress", "3/4" }, { "", "" } } },
     [LOOT] = { id = "loot", label = "Loot", name = function() return Tr("Trailblazer's cloak") end,
         icon = 133754, kind = function() return Tr("Back") end, level = 60, color = 3 },
-    [ENEMY] = { id = "unit", enemy = true, keystone = true, label = "Enemy unit", name = function() return Tr("Enemy unit") end,
-        color = { r = .95, g = .28, b = .22 }, rows = { { "Level", "56" }, { "", "" }, { "", "" } } },
+    [ENEMY] = { id = "unit", enemy = true, keystone = true, label = "Enemy unit", name = function() return Tr("Boss Enemy") end,
+        color = { r = .95, g = .28, b = .22 }, rows = { { "Level", "??" }, { "Humanoid", "Elite" }, { "", "" } } },
     [STACK] = { id = "item", stack = "3", label = "Consumables", name = function() return Tr("Healthstone") end,
         icon = 538745, rows = { { "Consumables", "" }, { "", "" }, { "", "" } } },
     [MOUNT] = { id = "spell", mount = true, label = "Mount", name = function() return Tr("Mount") end,
         icon = 132261, rows = { { "Mount", "" }, { "", "" }, { "", "" } } },
-    [RIDER] = { id = "unit", mounted = true, label = "Mounted", name = function() return Tr("Player Name") end,
-        color = { r = .25, g = .78, b = .92 }, rows = PLAYER_ROWS },
+    [RIDER] = { id = "unit", mounted = true, label = "Mounted", name = function() return Tr("Thrynn") end,
+        color = { r = 1, g = .49, b = .04 }, rows = PLAYER_ROWS },
 }
+local UNIT_CHOICES = { { "Player", UNIT } }
+for _, data in ipairs({
+    { "Group member", "Elara", "Night Elf Druid" }, { "NPC", "Innkeeper", "Humanoid" },
+    { "Pet", "Swift Cat", "Beast" }, { "Dead", "Thrynn", "Dead" },
+}) do
+    local player = data[1] == "Group member" or data[1] == "Dead"
+    local index = #SAMPLES + 1
+    SAMPLES[index] = { id = "unit", label = data[1], nonPlayer = not player, dead = data[1] == "Dead",
+        name = function() return Tr(data[2]) end, color = SAMPLES[UNIT].color,
+        rows = { { data[3], "" }, { player and "Alliance" or "", "" }, { "", "" } } }
+    UNIT_CHOICES[#UNIT_CHOICES + 1] = { data[1], index }
+end
+Preview.UnitChoices = UNIT_CHOICES
 local DETAIL_SAMPLES = {
     titles = UNIT, itemLevel = UNIT, inspectHovered = UNIT, spec = UNIT, guildRank = UNIT,
     target = UNIT, unitCombatStatus = UNIT, unitIdentityIcons = UNIT, unitFaction = UNIT, unitLocation = UNIT,
@@ -142,12 +155,27 @@ local function Open(preview, spec)
     return open ~= nil and open(spec) == true
 end
 
+-- The native painter anchors bars below its parent. Inset that edge inside both sample frames.
+function Preview.CreateInsetVitals(vitals, frame)
+    local inset = CreateFrame("Frame", nil, frame)
+    inset:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, 0)
+    inset:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, 0)
+    inset:SetHeight(1)
+    return vitals.CreatePreview(inset)
+end
+
+function Preview.FitVitals(frame, view, depth)
+    local height = frame:GetHeight()
+    view.parent:SetHeight(height)
+    if depth > 0 then frame:SetHeight(height + depth + 8) end
+end
+
 local function Sample(preview)
     local frame = CreateFrame("Frame", nil, preview.stage)
     frame:SetPoint("CENTER")
     preview.skin.Surface.Attach(frame, preview.paintChrome)
     preview.frame, preview.surfaceSpec = frame, preview.paintChrome
-    if preview.skin.TooltipVitals then preview.vitals = preview.skin.TooltipVitals.CreatePreview(frame) end
+    if preview.skin.TooltipVitals then preview.vitals = Preview.CreateInsetVitals(preview.skin.TooltipVitals, frame) end
     local card = preview.card.Create(frame)
     card.frame:SetPoint("TOPLEFT")
     card.frame:SetPoint("TOPRIGHT")
@@ -417,7 +445,13 @@ end
 
 local function BuildHandles(preview)
     local stage = preview.stage
+    local snapper = P.PreviewSnap.New({ layer = stage,
+        targets = function(handle) return P.PreviewSnap.Targets(handle, preview.kit.list, stage) end })
     preview.kit = Interaction.Handles(preview.host, {
+        snap = function(_, dx, dy, scale)
+            if snapper.active then return snapper:Apply(dx, dy, scale) end
+            return dx, dy
+        end,
         owner = stage, manualDrag = true, escape = function() preview.kit:Release() end,
         overlap = {
             label = function(handle) return handle.spec[2] end,
@@ -434,12 +468,16 @@ local function BuildHandles(preview)
         tip = function(handle, entered)
             if preview.kit:Selected() ~= handle then Interaction.Outline(handle, entered, 1) end
         end,
-        drag = function(_, phase)
+        drag = function(handle, phase)
+            if phase == "start" and not preview.anchorMode and P.TooltipKinds.Current() == "unit" then
+                snapper:Begin(handle)
+            end
             if phase == "press" then
                 preview.dragProfile, preview.dragDatabase = P.ProfileGuard(), preview.skin.DB
                 preview.dragMode = preview.anchorMode
             end
             if phase == "done" or phase == "cancel" then
+                snapper:End()
                 preview.dragProfile, preview.dragDatabase, preview.dragMode = nil, nil, nil
                 if preview.dragSize then
                     preview.dragSize = nil
@@ -499,11 +537,16 @@ local function PaintVitals(preview, sample)
     -- True preview: the bars draw exactly as their settings say (no preview-only hide flags).
     local height = preview.skin.TooltipVitals.PaintPreview(preview.vitals, unit, panel, legacyHidden,
         true, true, preview.dragSize, preview.restricted)
+    Preview.FitVitals(preview.frame, preview.vitals, height)
+    if sample.dead then
+        preview.vitals.health:SetValue(0)
+        preview.vitals.healthText:SetText(Tr("Dead"))
+    end
     FitHealthTextHandle(preview)
     preview.handles.health:SetShown(preview.vitals.health:IsShown())
     preview.handles.power:SetShown(preview.vitals.power:IsShown())
-    if preview.footerHeight ~= height then
-        preview.footerHeight = height
+    if preview.insetHeight ~= height then
+        preview.insetHeight = height
         Layout.Place(preview)
     end
 end
@@ -526,6 +569,7 @@ end
 Paint = function(preview)
     if not preview.root:IsVisible() then return end
     RefreshAnchorMode(preview)
+    for i, chip in ipairs(preview.chips or {}) do chip:SetActive(UNIT_CHOICES[i][2] == preview.selected) end
     local sample, card, header = SAMPLES[preview.selected], preview.card, preview.header
     preview.usesPanel = sample.id == "unit" and P.TooltipPreviewUsesPanel(preview)
     preview.scaleButton:SetShown(not preview.usesPanel
@@ -602,9 +646,7 @@ local function Build(ui, skin)
     local root = CreateFrame("Frame", nil, ui.header)
     root:SetAllPoints(ui.header)
     local stage = CreateFrame("Frame", nil, root)
-    local canvas = stage:CreateTexture(nil, "BACKGROUND")
-    canvas:SetAllPoints()
-    canvas:SetColorTexture(.071, .086, .108, 1)
+    P.LookPage.Stone(stage)
     local preview = { ui = ui, skin = skin, card = skin.ItemTooltipCard, root = root, stage = stage,
         selected = ITEM, scenario = "normal", positionSource = "default", handles = {}, rowSettings = {}, rowAlias = {},
         palette = skin.TooltipPalette, samples = SAMPLES, center = CreateFrame("Frame", nil, root), movable = Movable }

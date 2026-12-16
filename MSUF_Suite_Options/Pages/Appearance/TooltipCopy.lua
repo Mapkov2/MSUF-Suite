@@ -166,7 +166,11 @@ end
 function Copy.Gate()
     local button, current = Copy.button, Copy.Current()
     if not button then return end
-    P.SetButtonText(button, P.EditorTopBar.CopyCaption(current ~= ALL_SCOPE and KindLabel(current) or nil))
+    button:SetShown(current ~= ALL_SCOPE)
+    Copy.reset:SetShown(current == "unit")
+    Copy.reset:SetEnabled(not P.Combat())
+    P.SetButtonText(button, current == "unit" and Tr("Copy...") or P.EditorTopBar.CopyCaption(current ~= ALL_SCOPE and KindLabel(current) or nil))
+    if Copy.shell.fitHeader then Copy.shell.fitHeader() end
     button:SetEnabled(current ~= ALL_SCOPE and not P.Combat())
 end
 
@@ -185,10 +189,37 @@ end
 
 -- The top bar's "Copy Items to…" (EditorShell.Attach's actions).
 -- `source` = fn -> { card, skin } (the tooltip card the copy reads and writes).
-function Copy.Actions(ctx, head, source)
+-- Units and Enemies share their style, bars and some lines. Reset only Units' own settings.
+local function ResetUnits()
+    if P.Combat() or Copy.Current() ~= "unit" then return end
+    local mod = P.EditorRegistry.Module("tooltipAppearance")
+    local registry, keys, shared = mod.registry, {}, {}
+    local part = registry.Part("lines")
+    for _, scope in ipairs({ "creature", "unit" }) do
+        for _, group in ipairs(registry.GroupsFor(part, scope)) do
+            for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+                if scope == "creature" then shared[key] = true
+                elseif not shared[key] and mod.rows.Changed(key) then keys[#keys + 1] = key end
+            end
+        end
+    end
+    if #keys > 0 then
+        P.WithHistory(Tr("Reset Units"), "suite:tooltips.resetUnits", function() return mod.rows.Reset(keys) end)
+    end
+end
+
+function Copy.Actions(ctx, head, source, shell)
     local copy = P.EditorTopBar.CopyButton(head, Labels())
-    Copy.button = copy
-    Copy.popup = BuildPopup(ctx, head, copy, source)
+    local reset = P.Button(ctx, head, Tr("Reset Units"), 0, 0, 112, ResetUnits, nil, nil, { role = "danger" })
+    shell.actionSpec = { buttons = { { id = "reset" }, { id = "copy" } } }
+    shell.topActions = { reset = reset, copy = copy }
+    local popup = BuildPopup(ctx, head, copy, source)
+    local function Activate()
+        Copy.shell, Copy.button, Copy.reset, Copy.popup = shell, copy, reset, popup
+        Copy.Gate()
+    end
+    head:HookScript("OnShow", Activate)
+    Activate()
     M.TrackRefresh(ctx, Copy.Gate)
     Copy.Gate()
     return copy

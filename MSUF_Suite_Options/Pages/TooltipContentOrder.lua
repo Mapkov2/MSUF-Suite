@@ -23,7 +23,8 @@ local function Shift(kind, row, direction)
     local nextRow = row + direction
     if P.Combat() or nextRow < 1 or nextRow > #groups then return false end
     groups[row], groups[nextRow] = groups[nextRow], groups[row]
-    return P.Set(MODULE, Content.Fields[kind], table.concat(groups, ",")) ~= false
+    -- The hidden order field has no control label for the host's history formatter.
+    return P.SetMany(MODULE, { [Content.Fields[kind]] = table.concat(groups, ",") }, P.Tr("Order")) ~= false
 end
 
 -- Where a line (a Tooltip details key) sits in its kind's order: its group's place and the
@@ -46,6 +47,7 @@ end
 
 -- Moves the line's group one place (direction -1 earlier, 1 later); false at an end or in combat.
 function Order.Move(kind, key, direction)
+    if not P.TooltipDetailsEnabled() then return false end
     local row = Order.Place(kind, key)
     return row ~= nil and Shift(kind, row, direction)
 end
@@ -100,7 +102,7 @@ function Order.Refresh(preview)
     local kind, key = SelectedLine(preview)
     local row, count
     if kind then row, count = Order.Place(kind, key) end
-    local shown = row ~= nil and not P.Combat()
+    local shown = row ~= nil and not P.Combat() and P.TooltipDetailsEnabled()
     buttons.earlier:SetShown(shown)
     buttons.later:SetShown(shown)
     local bar = preview.bar
