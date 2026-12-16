@@ -132,6 +132,11 @@ function P.CaptureWorkbenchSkin()
             for _, key in ipairs(keys) do target[key] = Suite.CopyValue(source[key]) end
         end
     end
+    -- The player's edited marks (Options Menu/Bridge.lua MarkEdited) ride with the settings: Undo takes a mark back.
+    result.edited = {}
+    for id, state in pairs(states or {}) do
+        if type(state) == "table" and type(state.edited) == "table" then result.edited[id] = Suite.CopyValue(state.edited) end
+    end
     local skin = P.WorkbenchSkinEngine()
     if not skin then result.present = false return result end
     local db = skin.Database
@@ -184,6 +189,16 @@ local function RestoreSuite(snapshot, name, profile)
             Suite.DB.suite.moduleState[id] = target
             local source = snapshot.layout and snapshot.layout[id] or {}
             for _, key in ipairs(keys) do target[key] = Suite.CopyValue(source[key]) end
+        end
+    end
+    -- A point taken before the marks rode along leaves them as they are.
+    if type(snapshot.edited) == "table" then
+        local states = Suite.DB.suite.moduleState or {}
+        Suite.DB.suite.moduleState = states
+        for _, state in pairs(states) do if type(state) == "table" then state.edited = nil end end
+        for id, marks in pairs(snapshot.edited) do
+            states[id] = type(states[id]) == "table" and states[id] or {}
+            states[id].edited = Suite.CopyValue(marks)
         end
     end
     if not snapshot.legacyOptions or snapshot.hasSkinEnabled then Suite.RootDB.skinEnabled = snapshot.skinEnabled end

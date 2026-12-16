@@ -783,6 +783,13 @@ local function Prepared(preset)
     if profile then return Suite.Database.PrepareFactory(profile), preset.layout, look end
 end
 
+-- The module settings of a setup layout as the installer would set them ("modernDark"), or nil when the client
+-- has no such preset. A fresh decode: callers keep it read-only and cache what they need.
+function Presets.LayoutModules(layout)
+    local profile = Prepared({ layout = layout })
+    return profile and profile.suite.modules or nil
+end
+
 -- Multi-module pages share one pristine decode. Only copied module data
 -- goes into live settings, never a reference into this snapshot.
 local cached, selection, client, layout, palette
