@@ -4,6 +4,7 @@ local flavor = arg[2] or "Mainline"
 local Open = assert(loadfile(root .. "/tools/tests/menu_core_world.lua"))().Open
 local mw = Open(root, flavor, { page = "gameplay", clientScriptBindings = true, tocMetadata = true })
 local env, M, core = mw.env, mw.M, mw.core
+env.C_GameRules = { IsGameRuleActive = function() return false end }
 local constants = env.Constants
 env.Constants = setmetatable({ ChatFrameConstants = { MaxChatWindows = 10 } }, { __index = constants })
 env.GetChatWindowInfo = function(index) return index == 1 and "General" or "" end
@@ -596,8 +597,13 @@ local function CheckQoLOwners()
                     local called, opened, focused = M.SearchBridge.OpenSearchTarget(page, "", nil, nil, {}, detail)
                     Settle()
                     Check(called and opened, "exact detail failed: " .. id .. "." .. rule.key)
-                    -- Menu/Search.lua QualityOfLifeRows still emits rows (old QoL sections) for editor-owned
-                    -- preview-edited and no-control settings; their hits find no control.
+                    local mod = P.EditorRegistry.Modules()[id]
+                    if page == "suite_hud" and not rule.color and P.EditorHomes.Of(mod).Index().tileKeys[rule.key] then
+                        local panel = mod.allSettings.Current(mod.nav.ui)
+                        local row = panel and panel.rowByKey[rule.key]
+                        Check(focused and P.HUDMenu.ui.selected == id and row and row.spec.editor == "homeTiles"
+                            and row.frame:IsVisible(), "search missed the visible tile setting: " .. id .. "." .. rule.key)
+                    end
                     Gap(focused, "exact detail not focused: " .. id .. "." .. rule.key)
                 end
             end

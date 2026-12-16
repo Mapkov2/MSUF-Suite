@@ -159,7 +159,7 @@ end
 
 local function AttachMap(self)
     local map = WorldMapFrame
-    if not map or self.mapHook == map or NS.Safety.IsForbidden(map) then return end
+    if self.mapHook == map or not NS.Safety.CanAccessFrame(map) then return end
     self.mapHook = map
     NS.Safety.HookScript(map, "OnHide", SaveMapView)
     NS.Safety.HookScript(map, "OnShow", ShowMapView)

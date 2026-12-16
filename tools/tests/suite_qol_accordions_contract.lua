@@ -1192,14 +1192,40 @@ M.SearchBridge.OpenSearchTarget = openPreviewTarget
 -- A search from a HUD tab can land on another HUD tab, while other Suite pages stay out.
 do
     Select("suite_hud")
+    S.Start() -- Undo reapplies the profile through the controller's listener.
+    local overview = P.HUDMenu.Choose(P.HUDMenu.ui, "all")
+    local switch = overview.cardOf.objectives.switch
+    local confirm, hide, asked, pending = S.Confirm, S.HideQuestion, 0, nil
+    S.Confirm = function(key, data)
+        Check(key == "options:quest-tracker-reload", "unexpected HUD question")
+        asked, pending = asked + 1, data
+    end
+    S.HideQuestion = function(key) if key == "options:quest-tracker-reload" then pending = nil end end
+    M.ClearHistory()
+    Check(P.Get("objectives", "enabled"), "the loaded tracker should be enabled")
+    switch:GetScript("OnClick")(switch)
+    Settle()
+    Check(not P.Get("objectives", "enabled") and asked == 1 and pending, "All HUD did not offer to reload")
+    Check(M.Undo(), "the tracker switch has no Undo")
+    Settle()
     Check(S.Open("objectives"), "could not open the objectives tab for a local HUD search")
     Settle()
+    Check(P.Get("objectives", "enabled") and asked == 1 and not pending, "Undo left a quest tracker reload question")
+    S.Confirm, S.HideQuestion = confirm, hide
+    Check(P.HUDMenu.ui.selected == "objectives", "the quest tracker shortcut stayed on All HUD")
     local modules = P.EditorRegistry.Modules()
     local source = modules.objectives
     local search = source.search.Api()
     local result = search.Query("bar heigth", P.EditorRegistry.Scope(source))
     local tabModules, xp = {}, nil
-    for _, tab in ipairs(P.HUDMenu.Tabs()) do tabModules[modules[tab.registry]] = true end
+    local tabs = P.HUDMenu.Tabs()
+    Check(tabs[1].overview and tabs[1].id == "all" and not tabs[1].registry, "All HUD must be the overview")
+    for i = 2, #tabs do
+        local tab = tabs[i]
+        Check(not tab.overview and modules[tab.registry] and modules[tab.registry].registry,
+            "missing HUD editor registry for " .. tab.id)
+        tabModules[modules[tab.registry]] = true
+    end
     for _, hit in ipairs(result.otherKinds) do
         if hit.hudModule then
             Check(tabModules[hit.hudModule], "HUD local search leaked an unrelated page")

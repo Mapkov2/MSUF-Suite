@@ -590,6 +590,8 @@ WorldMapFrame.GetPinFrameLevelsManager = function()
     end }
 end
 WorldMapFrame.OnMapChanged = function() end
+local allowMapAccess = false
+ns.Safety.CanAccessFrame = function(frame) return frame == WorldMapFrame and allowMapAccess end
 ns.Safety.HookScript = function(frame, name, callback) frame:HookScript(name, callback) end
 MapUtil = { GetDisplayableMapForPlayer = function() return zone end }
 Screenshot = function() shots = shots + 1 end
@@ -605,6 +607,10 @@ module.context = Context()
 function module.context:After(_, callback) self.timer = callback end
 function module.context:Cancel() self.timer = nil end
 module:Enable()
+assert(not module.mapHook and not next(WorldMapFrame.hooks), "hooked an inaccessible map")
+allowMapAccess = true
+module.context.events.PLAYER_ENTERING_WORLD(module)
+assert(module.mapHook == WorldMapFrame, "did not retry map attachment")
 local function CloseMap()
     assert(not next(targets), "Suite wrote native scroll targets read by AcquirePin on combat close")
     WorldMapFrame.hooks.OnHide(WorldMapFrame)
