@@ -240,9 +240,9 @@ local function Grid(ctx, panel, keys, y, width, columns)
 end
 
 local function Heading(panel, text, y, width)
-    local heading = P.Text(panel, text, 16, y, width, nil, "section")
+    local heading = P.Text(panel, text, 16, y, width, nil, P.T.EditorRole("editorSection", "section"))
     heading:SetJustifyH("CENTER")
-    return y - 28
+    return y - math.max(28, math.ceil(heading:GetStringHeight() or 0) + 4)
 end
 
 local function Card(parent)

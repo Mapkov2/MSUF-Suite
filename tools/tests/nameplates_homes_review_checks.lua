@@ -17,7 +17,7 @@
 --   (15) a home's parts on a scope are worked out once (the list repaints ask often).
 --   (16) a picked tile whose part is off locks its sections, never the tiles (the other tiles and its tick stay live);
 --   (17) a section that leaves the column (another tile picked) repaints its rows when it comes back;
---   (18) the mob color swatches sit with their names inside the tiles' edge, without a needs note over them;
+--   (18) the mob color picker sits inside the heading, with named targets and no loose controls;
 --   (19) the homes list is headed by the tab, its field says "Find in" it, names bold over muted sub-lines;
 --   (20) a part switch's undo step names the plate kind and the part;
 --   (21) Fit fills a wide preview with the whole plate (at most 300%); a zoom set by hand stays on a home pick;
@@ -88,6 +88,10 @@ if Check(picked, "(9) Icons and texts has one tile") then
 end
 
 -- (7)
+-- Inherited aura flags are writable. Give the raid icon a closed gate for this check.
+local raidSetting = Registry.Setting(enemyKey)
+local previousGate = raidSetting.gate
+raidSetting.gate = "enabled=false"
 local idle = 0
 for _, scope in ipairs(Registry.KINDS) do
     for _, partKey in ipairs({ "auras", "raidIcon" }) do
@@ -100,6 +104,7 @@ for _, scope in ipairs(Registry.KINDS) do
         end
     end
 end
+raidSetting.gate = previousGate
 Check(idle > 0, "(7) no picker tick waits for a gate in this world")
 
 -- (3)
@@ -319,28 +324,27 @@ Nav.SelectPart("plate", { kind = "enemy", tab = "all" })
 -- (18) the mob color swatches: a swatch with its name after it on one line, inside the tiles' edge, no needs note on them
 OpenSections(homes.HomeOf(Registry.Part("health")))
 local colorGroup = Section("health", "enemy", "Color")
-local tileEdge, swatchRow = 0, nil
-for _, row in ipairs(colorGroup and colorGroup.shown or {}) do
-    if row.spec.editor == "homeSwatches" then swatchRow = row end
-    for _, widget in ipairs(row.spec.editor == "homeTiles" and row.widgets or {}) do
-        tileEdge = math.max(tileEdge, select(4, widget:GetPoint(1)) + widget:GetWidth())
+local dots = colorGroup and colorGroup.header.colorDots
+if Check(dots and dots:IsVisible(), "(18) no mob color dots") then
+    local open, picked = P.W.OpenContextColors
+    P.W.OpenContextColors = function(_, _, targets) picked = targets end
+    Press(dots)
+    Check(picked and #picked == 6, "(18) incomplete mob picker")
+    for i, target in ipairs(picked or {}) do
+        Check(target.label and target.label ~= "" and target.settingKey == "msufsuite.nameplates." .. colorGroup.registry.dotColors.keys[i],
+            "(18) missing label or wrong color order")
     end
-end
-if Check(swatchRow and tileEdge > 0, "(18) the health Color section has no tiles and swatch row") then
-    for _, swatch in ipairs(swatchRow.widgets) do
-        local title, x = swatch._msuf2Title, select(4, swatch:GetPoint(1))
-        local _, nextTo = title:GetPoint(1)
-        Check(nextTo == swatch and x + swatch:GetWidth() + 8 + title:GetWidth() <= tileEdge + 1,
-            "(18) the swatch " .. tostring(title:GetText()) .. " has its name away from it or runs past the tiles")
+    for _, row in ipairs(colorGroup.shown) do
+        Check(row.spec.editor ~= "homeSwatches" and row.spec.editor ~= "homeColor", "(18) loose swatch row")
     end
-    -- The swatches wait for By mob type (each one's tooltip says so): the row draws no note over them.
-    local ruleEnabled18, first = P.RuleEnabled, swatchRow.widgets[1]
-    local applied = first._msuf2AppliedEnabled
-    P.RuleEnabled, first._msuf2AppliedEnabled = function() return false, "Off", "enemyRoleColors" end, nil
-    P.EditorChips.RefreshNeedsLink(mod, swatchRow, inspector)
-    P.RuleEnabled, first._msuf2AppliedEnabled = ruleEnabled18, applied
-    Check(not (swatchRow.needsLink and swatchRow.needsLink:IsShown()), "(18) a needs note lies over the swatches")
-    P.EditorChips.RefreshNeedsLink(mod, swatchRow, inspector)
+    local enabled = P.RuleEnabled
+    P.RuleEnabled = function() return false, "Off", "enemyRoleColors" end
+    P.EditorHomesList.PaintColors(mod, colorGroup)
+    picked = nil
+    Press(dots)
+    Check(dots.greyed and dots.reason == "Off" and not picked, "(18) inactive dots opened")
+    P.RuleEnabled, P.W.OpenContextColors = enabled, open
+    P.EditorHomesList.PaintColors(mod, colorGroup)
 end
 
 -- (19) the homes list: the heading names the tab, the field "Find in" it, bold names over muted sub-lines
@@ -355,7 +359,7 @@ for _, row in ipairs(list.rows) do
         subs = subs + 1
         local r, g, b = row.sub:GetTextColor()
         local muted = P.T.colors.muted
-        Check(r == muted[1] and g == muted[2] and b == muted[3] and row.text._msuf2FontRole == "card",
+        Check(r == muted[1] and g == muted[2] and b == muted[3] and row.text._msuf2FontRole == (P.T.editorType and "editorLabel" or "card"),
             "(19) " .. tostring(row.label) .. ": its name is not bold or its sub-line not muted")
     end
 end

@@ -1266,6 +1266,7 @@ do
         P = { Suite = NS, Tr = function(s) return s end, catalog = NS.SuiteCatalog, refreshes = 0, finished = {}, grids = grids, config = config }
         P.Meta = function(_, _, key) return { settingKey = key } end
         P.T = { colors = {}, Panel = function(parent) return Frame("Panel", parent) end }
+        function P.T.EditorRole(_, fallback) return fallback end
         P.Text = function(parent, text) local f = Frame("FontString", parent) f.text = text return f end
         P.Button = function(_, _, label, _, _, _, onClick)
             local button = Frame("Button")

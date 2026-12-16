@@ -258,6 +258,18 @@ function Size.Build(ui, selection, body)
     selection.resetButton:Hide()
     local bar = P.PreviewFields.New(ui.ctx, body, { columns = P.PreviewFields.Columns, indent = 8 })
     ui.sizeBar = bar
+    if ui.mod.spec.homes then
+        local reset = P.T.Button(selection, "Reset size", 92, 22)
+        reset:SetPoint("TOPRIGHT", selection, "TOPRIGHT", -8, -1)
+        reset:SetScript("OnClick", function()
+            local handle = body._selectedHandle
+            local width, height = Size.Keys(handle)
+            if P.Combat() or not height or not width:match("HealthWidthDelta$") or not ui:CanMoveHandle(handle) then return end
+            P.ResetRules(ID, nil, nil, { width, height })
+            ui:Paint()
+        end)
+        bar.resetSize = reset
+    end
     local lastHandle, lastFirst, lastSecond, lastWidth, nativeWidth, nativeHeight
     function ui:RefreshSizeSelection()
         if not selection:IsShown() then
@@ -267,6 +279,11 @@ function Size.Build(ui, selection, body)
         end
         local handle = body._selectedHandle
         local first, second, firstLabel, secondLabel = Size.Keys(handle)
+        if bar.resetSize then
+            local health = first and first:match("HealthWidthDelta$") ~= nil
+            bar.resetSize:SetShown(health == true)
+            if health and selection.label then P.SetTranslatedText(selection.label, Tr("Size")) end
+        end
         local width = selection:GetWidth()
         if width < 1 then width = ui.layoutWidth or 420 end
         if handle == lastHandle and first == lastFirst and second == lastSecond and width == lastWidth then

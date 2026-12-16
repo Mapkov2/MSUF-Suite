@@ -1765,6 +1765,7 @@ do
         P.NameplatesWorkspace.Open(preview.groupPreviewEnabled and "enemy" or "all")
     end
     CompareAll()
+    mw:RunTimers(1000)
     local group = assert(preview.groupPreview)
     assert(group.frame:IsVisible() and #group.samples == 7 and #preview.handles == handles,
         "comparison omitted a nameplate type or duplicated editing handles")

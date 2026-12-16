@@ -44,9 +44,26 @@ function A.SuiteFont() return not P.NameplateFonts.UsesSharedFont() end
 function A.Proxy(proxy, rule)
     if P.NameplateFonts.TurnsOnItself(rule.key) then proxy.enableKey = false end
     if rule.short then proxy.label = rule.short end
+    if rule.key:match("MinibossColor$") then proxy.label = "Miniboss" end
 end
 
 ------------------------------------------------------------------ presence
+-- List and picker switches include inherited groups.
+local AURA = { auras = "Debuffs", buffs = "Buffs", controlAura = "Control" }
+local StandardPresence = Rows.Presence
+function Rows.Presence(part, scope)
+    local kind = AURA[part.key]
+    if not kind or scope == "friendlyNpc" then return StandardPresence(part, scope) end
+    local display, view = P.Suite.NameplateAuraDisplay, P.NameplatesPreviewState.View(scope)
+    local shown, differ = nil, false
+    for _, group in ipairs(display.NativeGroups[scope]) do
+        local on = display.NativeShown(view, group, kind)
+        if shown ~= nil and shown ~= on then differ = true end
+        shown = shown or on
+    end
+    return mod.registry.PresenceFor(part, scope), shown, differ
+end
+
 local function SkinScope(key)
     for scope, skin in pairs(P.Suite.NameplateExtensions.SkinKeys or {}) do
         if skin == key then return scope end
@@ -81,7 +98,8 @@ local function SetSkin(scope, key, on)
     return P.SetMany(ID, values or { [key] = on })
 end
 
-function A.WritePresence(_, _, on, keys)
+function A.WritePresence(part, scope, on, keys)
+    if AURA[part.key] and scope ~= "friendlyNpc" then return P.SetNameplateAuraFlags(keys, on) end
     if #keys ~= 1 then return nil end
     if keys[1] == "friendlyTargetMarker" or keys[1] == "friendlyNpcTargetMarker" then
         local values = { [keys[1]] = on }

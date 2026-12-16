@@ -100,8 +100,8 @@ end
 assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendlyNpcLook = 4, enemy = true, friendly = true }))
 assert(M.SelectPage("suite_nameplates"))
 mw:RunTimers(1000)
--- The first visit opens All nameplates (suite_nameplates_looks_page_contract.lua); this contract covers the editor.
-assert(P.NameplatesWorkspace.Tab() == "all" and P.NameplatesWorkspace.Open("enemy"))
+assert(P.NameplatesWorkspace.Tab() == "enemy", "the first visit bypassed the single-plate editor")
+assert(not P.NameplatesWorkspace.ui.preview.groupPreview, "the first visit built the group preview")
 mw:RunTimers(1000)
 local Inspector, AllSettings, Nav = P.NameplatesInspector, P.NameplatesAllSettings, P.NameplatesNav
 local Workspace, Elements, Layout = P.NameplatesWorkspace, P.NameplatesElements, P.NameplatesPreviewLayout

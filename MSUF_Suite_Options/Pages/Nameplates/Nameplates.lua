@@ -498,5 +498,5 @@ local function Build(ctx)
 end
 
 P.RegisterPage({ key = PAGE, label = "Nameplates", title = "Nameplates", build = Build, icon = { 7, 0 },
-    nav = "combat", navOrder = 1,
+    nav = "combat", navOrder = 1, canReset = function() return not P.EditorShell.Module(ID).spec.homes end,
     aliases = { "nameplate", "plates", "enemynameplates", "friendlynameplates" } })

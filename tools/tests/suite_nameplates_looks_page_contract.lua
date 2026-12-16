@@ -1,6 +1,6 @@
 -- The All nameplates tab (NameplatesLooks.lua, NameplatesWorkspace.lua, NameplatesMultiPreview.lua,
 -- NameplatesTopBar.lua) on the real host:
---   1. the first visit opens All nameplates: tabs All, Enemy, Neutral, Friendly, Friendly NPC; the look column and
+--   1. the first visit opens Enemy, then All nameplates: tabs All, Enemy, Neutral, Friendly, Friendly NPC; the look column and
 --      every plate type at once, no parts list or settings; Layout at the edge, Reset and Copy only on a plate type;
 --   2. the cards: Current look, MSUF Default, Modern Dark, Candies, MSUF Blizzard, Blizzard (setup presets read through
 --      the preset reader; a layout the client lacks gives no card); a look writes appearance only;
@@ -107,8 +107,62 @@ Suite.Presets.LayoutModules = function(layout)
 end
 -- Class Style on: a card's color batch clears it (Suite.lua StoreValues), Current look must bring it back.
 assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendlyNpcLook = 4, enemy = true, friendly = true,
-    classStyle = true }))
+    classStyle = true, enemyCenterName = true, enemyCastIconRelativeAnchor = 5 }))
 Check(M.SelectPage("suite_nameplates"), "the Nameplates page did not open")
+mw:RunTimers(1000)
+local opening = P.NameplatesWorkspace.ui.preview
+Check(P.NameplatesWorkspace.Tab() == "enemy" and not opening.groupPreviewEnabled, "direct click must open Enemy")
+Check(opening.samplesByPrefix and opening.samplesByPrefix.enemy and not opening.samplesByPrefix.friendly,
+    "the first visit must construct only the interactive enemy sample")
+Check(not opening.groupPreview and not opening.looksPage and layoutReads == 0, "direct click loaded the overview")
+-- A retained page can be wider than the visible scroll area. Deliver the resize notifications
+-- after each setter returns, including the host's sticky header hook before the editor fits.
+do
+    local section = opening.body:GetParent()
+    local fixed, header = opening.expander.fixedHeaderRecord, P.NameplatesWorkspace.ui
+    local scroll, getWidth = M.scrollFrame, M.scrollFrame.GetWidth
+    local setSize, setWidth, changes = section.SetSize, section.SetWidth, 0
+    local function Count(set)
+        return function(self, ...)
+            local before = self:GetWidth()
+            set(self, ...)
+            if self:GetWidth() ~= before then changes = changes + 1 end
+        end
+    end
+    section.SetSize, section.SetWidth = Count(setSize), Count(setWidth)
+    local initial = fixed.originalWidth + 2 * header.builder.x
+    for _, visible in ipairs({ initial - .2, 1049.5, 1472, initial }) do
+        scroll.GetWidth = function() return visible end
+        local function Resize()
+            MenuWorld.FireScript(section, "OnSizeChanged", section:GetWidth(), section:GetHeight())
+        end
+        Resize()
+        changes = 0
+        Resize()
+        Check(changes == 0, "the preview and the host keep undoing each other's width")
+        local wanted = math.floor(visible - 2 * header.builder.x)
+        Check(section:GetWidth() == wanted and fixed.originalWidth == wanted and header.head:GetWidth() == wanted,
+            "the pinned preview and the tabs must both fit the viewport")
+    end
+    scroll.GetWidth, section.SetSize, section.SetWidth = getWidth, setSize, setWidth
+end
+local paint, singlePaints = P.NameplatesEditor.Paint, 0
+P.NameplatesEditor.Paint = function(editor)
+    if not editor.groupPreviewEnabled then singlePaints = singlePaints + 1 end
+    return paint(editor)
+end
+Check(P.NameplatesWorkspace.Open("all"), "the All nameplates tab did not open")
+P.NameplatesEditor.Paint = paint
+Check(singlePaints == 0, "opening All rendered an outgoing single plate")
+Check(layoutReads == 0, "opening All decoded setup profiles during the click")
+local pending = assert(opening.looksPage)
+Check(not opening.groupPreview or #opening.groupPreview.samples == 0, "building the page created plates during the click")
+Check(not pending.built, "overview finished before its setup profiles")
+Check(M.SelectPage("home"), "cannot leave before the next frame")
+mw:RunTimers(1000)
+Check(not pending.built and layoutReads == 0, "the hidden overview decoded setup profiles")
+Check(not opening.groupPreview or #opening.groupPreview.samples == 0, "leaving the page kept building plates")
+Check(M.SelectPage("suite_nameplates"), "cannot reopen an interrupted overview")
 mw:RunTimers(1000)
 -- The menu takes the Suite's undo baseline when it opens; this world opens no window.
 assert(M.SyncExternalHistoryState(), "no undo baseline")
@@ -122,12 +176,39 @@ preview:Layout()
 local tabs = {}
 for _, button in ipairs(ui.selector.buttons or {}) do tabs[#tabs + 1] = button._msuf2Value end
 Check(table.concat(tabs, " ") == "all enemy neutral friendly friendlyNpc", "the tabs are " .. table.concat(tabs, " "))
-Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled, "the first visit did not open All nameplates")
+Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled, "the explicit All tab did not reopen")
+Check(not preview.samplesByPrefix.friendly, "opening All built an invisible friendly plate")
 local page = assert(preview.looksPage, "All nameplates has no look column")
-if not page.built then MenuWorld.FireScript(page.frame, "OnShow") end
+if not page.built then
+    MenuWorld.FireScript(page.frame, "OnShow")
+    mw:RunTimers(1000)
+end
+Check(page.built and layoutReads == 2, "visible overview did not finish loading both setup profiles")
 page.frame.clip:SetWidth(page.frame:GetWidth())
 page:Layout()
+if not page.picturesBuilt then
+    page:Refresh(true)
+    Check(page.cards[1].picture.scene and not page.cards[2].picture.scene, "cold paint built several plate cards at once")
+    mw:RunTimers(1000)
+    Check(page.picturesBuilt and page.cards[#page.cards].picture.scene, "deferred plate pictures did not finish")
+end
 page:Refresh(true)
+-- Reopening a settled overview must reuse the scenes and drain deferred work.
+do
+    mw:RunTimers(1000)
+    local frames = #world.widgets.frames
+    local scene = assert(page.cards[1].picture.scene)
+    for visit = 1, 3 do
+        Check(M.SelectPage("home"), "could not leave the overview")
+        mw:RunTimers(1000)
+        Check(M.SelectPage("suite_nameplates"), "could not reopen the overview")
+        mw:RunTimers(1000)
+        Check(Workspace.ui.preview == preview and preview.looksPage == page and page.cards[1].picture.scene == scene,
+            "a repeated menu click rebuilt the preview")
+        Check(#world.widgets.frames == frames, "a repeated menu click allocated more frames")
+        Check(preview.body:IsVisible() and preview.groupPreviewEnabled and page.frame:IsVisible(), "the overview did not return")
+    end
+end
 Check(page.frame:IsShown() and not preview.elementPanel:IsShown() and not preview.inspector:IsShown(),
     "All nameplates shows the parts list or the settings")
 Check(not ui.copy:IsShown() and not ui.reset:IsShown() and select(2, ui.copyAnchor:GetPoint(1)) == ui.copyAnchor:GetParent(),
@@ -143,6 +224,68 @@ do
     Check(preview.zoom == 1, "Fit did not bring the preview of every plate type back")
 end
 
+Check(not M.PageHasReset("suite_nameplates"), "the host adds a second page reset")
+Check(preview.zoomHelp and preview.zoomHelp:IsShown(), "missing preview help")
+local lastX
+for _, index in ipairs({ 3, 4, 1, 6 }) do
+    local button = preview.zoomControls[index][1]
+    Check(button:GetPoint() == "TOPRIGHT" and (not lastX or X(button) > lastX), "wrong zoom toolbar order")
+    lastX = X(button)
+end
+Check(not preview.zoomControls[2][1]:IsShown(), "extra 100% button")
+Check(preview.overviewSnap and preview.overviewSnap:IsShown(), "missing overview snap preference")
+local snap = P.PreviewSnap.Enabled()
+Click(preview.overviewSnap)
+Check(P.PreviewSnap.Enabled() ~= snap, "overview snap did not change the editor preference")
+Click(preview.overviewSnap)
+Check(preview.animateButton and preview.animateButton:IsShown(), "missing Animate")
+Click(preview.animateButton)
+Check(preview.groupAnimating and preview.groupPreview.samples[1].sample.animateCast, "target cast is still static")
+local target = preview.groupPreview.samples[1].sample
+local overview = preview.groupPreview
+do
+    local canvas = preview.canvas
+    local w, h = canvas:GetWidth(), canvas:GetHeight()
+    local function Resize(width, height)
+        canvas:SetSize(width, height)
+        MenuWorld.FireScript(canvas, "OnSizeChanged", width, height)
+        return overview.frame:GetScale()
+    end
+    local full = Resize(720, 600)
+    Check(Resize(1, 1) == full, "a transient canvas size collapsed the overview")
+    Check(Resize(360, 300) < full, "the overview missed the final canvas size")
+    Resize(w, h)
+end
+Check(overview.hint:IsShown() and overview.hint:GetParent() == preview.canvas
+    and overview.hint:GetText() == Tr("Click a nameplate to change only that kind"), "missing canvas hint")
+Check(target.name:GetPoint() == "BOTTOMRIGHT" and target.healthText:GetPoint() == "BOTTOMLEFT"
+    and target.value:GetText() == "53%", "target needs a mirrored header")
+Check(target.cell:GetScale() > overview.samples[2].sample.cell:GetScale(), "target has no emphasis")
+for i = 2, 4 do
+    Check(overview.samples[i].editor:LayerOn("auras") and overview.samples[i].sample.auras:IsShown(), "enemy has no aura sample " .. i)
+end
+Check(page.cards[3].name:GetScale() > 1, "look titles are too small")
+P.NameplatesPreviewLayout.TickCast(target, 1)
+preview:Paint()
+Check(target.castElapsed == 1 and target.animateCast and not page.cards[3].picture.scene.plates[1].sample.animateCast,
+    "repaint restarted the overview cast or animated a look card")
+Click(preview.animateButton)
+Check(not preview.groupAnimating and not preview.groupPreview.samples[1].sample.animateCast, "target cast did not stop")
+do
+    local config = P.S.Config(ID)
+    local enabled = config.enemySkinEnabled
+    config.enemySkinEnabled = false
+    Click(preview.animateButton)
+    Check(not target.cell:IsShown() and not preview.motion.armed and not preview.motion.movers.cast,
+        "Animate kept the hidden target cast running")
+    config.enemySkinEnabled = enabled
+    Click(preview.animateButton)
+end
+for _, index in ipairs({ 6, 7 }) do
+    local sample = preview.groupPreview.samples[index].sample
+    Check(sample.name:GetScale() > 1.4, "friendly name sample is too small")
+end
+
 -- 2. the cards and what they write.
 local names = {}
 for _, frame in ipairs(page.cards) do names[#names + 1] = frame.card.name end
@@ -155,6 +298,31 @@ for _, frame in ipairs(page.cards) do
     local scene = frame.picture.scene
     Check(scene and #scene.plates == 2 and scene.plates[1].sample.cell:IsShown() and scene.plates[2].editor.scope == "neutral",
         frame.card.name .. " has no picture of an enemy and a neutral")
+end
+for _, frame in ipairs(page.cards) do
+    Check(frame.name._msuf2FontRole == "card", frame.card.name .. " needs a bold title")
+    local plates = frame.picture.scene.plates
+    Check(not plates[1].editor:LayerOn("enemyPower") and not plates[1].editor:LayerOn("auras")
+        and not plates[1].editor:LayerOn("castTarget"), "extra rows crowd the card")
+    Check(plates[1].sample.cell:GetScale() > plates[2].sample.cell:GetScale(), "the target should dominate the card")
+end
+Check(page.spec.stone, "missing card background")
+Check(page.cards[3].picture.scene.plates[1].sample.castIcon:GetPoint() == "LEFT", "Modern Dark icon is not on the right")
+Check(page.cards[5].picture.scene.plates[1].sample.name:GetPoint() == "BOTTOM", "MSUF Blizzard name is not centered above")
+do
+    local config = P.S.Config(ID)
+    local anchor, size, offset = config.enemyNameRelativeAnchor, config.enemyCastIconSize, config.enemyNameOffsetX
+    config.enemyCenterName, config.enemyCastIconRelativeAnchor = false, 2
+    config.enemyNameRelativeAnchor, config.enemyCastIconSize, config.enemyNameOffsetX = 5, 19, 7
+    page:Refresh(true)
+    for _, index in ipairs({ 3, 5 }) do
+        local sample = page.cards[index].picture.scene.plates[1].sample
+        Check(sample.name:GetPoint() == "LEFT" and X(sample.name) == 7 and sample.castIcon:GetPoint() == "RIGHT"
+            and sample.castIcon:GetWidth() == 19 and sample.healthText:GetPoint():find("RIGHT"),
+            page.cards[index].card.name .. " overrides saved geometry")
+    end
+    config.enemyCenterName, config.enemyCastIconRelativeAnchor = true, 5
+    config.enemyNameRelativeAnchor, config.enemyCastIconSize, config.enemyNameOffsetX = anchor, size, offset
 end
 -- The plates fill the picture of a card of the usual size (309 x 118).
 page.cards[2].picture:SetSize(309, 118)
@@ -233,6 +401,8 @@ end
 
 -- 4. friendly tiles.
 local tiles = page.rows[1].items
+page.rows[1].row.paint(tiles[3].item, tiles[3].picture)
+Check(tiles[3].picture.name:GetText() == "Jainara", "the bar tile needs a short sample on both clients")
 Check(#tiles == 4, "the friendly row has " .. #tiles .. " tiles")
 for _, tile in ipairs(tiles) do
     local values, steps = tile.item.values, #M.historyUndo
@@ -261,7 +431,25 @@ local labels = {}
 for _, record in ipairs(group.samples) do labels[#labels + 1] = P.HM.GetControlLabel(record.button):GetText() end
 Check(table.concat(labels, ", ") == "Enemy, your target, Enemy, Enemy, another mob, Enemy player, Neutral, Friendly, Friendly NPC",
     "the plate labels are " .. table.concat(labels, ", "))
+Click(group.samples[1].hit)
+Check(preview.selectionDef and preview.selectionDef.key == "health" and (not preview.selection or
+    preview.sizeBar.resetSize:IsShown() and preview.selection.label:GetText() == Tr("Size")
+    and #preview.sizeBar.visibleFields == 2), "Enemy did not open on Size")
+Workspace.Open("all")
+Click(group.samples[6].hit)
+Check(preview.partHint:IsShown(), "part hint disappeared after selecting a tab")
+local friend = preview.samplesByPrefix.friendly
+Check(preview.selectionDef and preview.selectionDef.key == "name", "Friendly did not open on Name")
+Check(friend.peers and #friend.peers == 3 and friend.peers[1]:IsShown() and not friend.raid:IsShown(),
+    "Friendly needs four names without a default raid mark")
+Workspace.Open("all")
+Check(not friend.cell:IsShown(), "friendly samples leaked onto All")
 Click(group.samples[5].hit)
+Check(not preview.previewToolbar:IsShown() and preview.snapButton:IsShown() and not preview.animateButton:IsShown(),
+    "the detail preview shows the wrong controls")
+Click(preview.zoomHelp)
+Check(preview.previewToolbar:IsShown(), "extra sample choices are unreachable")
+Click(preview.zoomHelp)
 Check(Workspace.Tab() == "neutral" and Workspace.Kind() == "neutral" and not preview.groupPreviewEnabled
     and preview.inspector:IsShown() and not page.frame:IsShown() and ui.reset:IsShown(), "a click on Neutral did not open its tab")
 Workspace.Open("all")

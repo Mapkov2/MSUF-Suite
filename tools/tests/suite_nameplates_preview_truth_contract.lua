@@ -374,6 +374,7 @@ assert(Size.Keys(handle) == "enemyTargetClassResourceWidth", "the class resource
 
 -- 8. The compare plates keep their own facts: the first (Enemy) is the target.
 P.NameplatesMultiPreview.Set(preview, true)
+mw:RunTimers(1000)
 local compare = assert(preview.groupPreview, "Compare built no plates").samples
 assert(State.Get(compare[1].editor, "target") and compare[1].sample.state.target
     and compare[1].sample.border.borderColor == "ffffff", "the first compare plate is not the target")

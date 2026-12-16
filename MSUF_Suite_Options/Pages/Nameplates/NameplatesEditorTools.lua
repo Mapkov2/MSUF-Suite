@@ -1,12 +1,6 @@
 local _, P = ...
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
--- The nameplate preview's tool rows: the shared preview toolbar above the
--- canvas (Menu/PreviewToolbar.lua: the Sample menu with its states and the
--- raid mark, the background picker), zoom and snap under the canvas and the selected part's tools
--- on it (Reset, Layer, Both arrows ...). NameplatesEditor.lua builds them
--- through Tools.Build and Tools.BuildSelection. The preview is the true
--- plate: no captions, no hints, no ghosts, no name chips, no preview-only
--- hiding, no "Open settings" (a click on an element selects its part).
+-- Canvas tools and the optional Sample and background controls above the detail preview.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local ID = "nameplates"
 local H = M.PreviewHelpers or {}
@@ -27,7 +21,7 @@ end
 local RAID_MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 local RAID_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local function State() return P.NameplatesPreviewState end
-local SNAP_HELP = "While dragging, elements snap to the edges and centers of the other elements and of the plate. Hold Alt to place freely."
+local SNAP_HELP = "Snap dragged parts to nearby edges and centers, or hold Alt to place freely."
 
 local function Button(parent, key, label, width, action)
     local button = T.Button(parent, label, width, 20)
@@ -39,42 +33,60 @@ end
 
 local ZOOM_HELP = "The current zoom. Click: 100%."
 
-local function BuildSnap(ui, tools)
-    local snap = Button(tools, "snap", "Snap", 52, function()
-        Snap.SetEnabled(not Snap.Enabled())
-        P.PreviewInteraction.RefreshLayerButton(ui.snapButton, Snap.Enabled())
-    end)
-    ui.snapButton = snap
+function Tools.RefreshSnap(ui)
+    local on = Snap.Enabled()
+    local button = ui.groupPreviewEnabled and ui.overviewSnap or ui.snapButton
+    if button.snapOn ~= on then
+        P.SetButtonText(button, Tr(on and "Snap on" or "Snap off"))
+        button.snapOn = on
+    end
+    P.PreviewInteraction.RefreshLayerButton(button, on)
+end
+
+local function BuildSnap(ui, tools, key)
+    local function Set(on)
+        Snap.SetEnabled(on == true)
+        Tools.RefreshSnap(ui)
+        return true
+    end
+    local snap = Button(tools, key, "Snap on", 78, function() Set(not Snap.Enabled()) end)
     HM.SkipHistoryCheckpoint(snap)
-    HM.SetCommandAction(snap, { kind = "toggle", historyMode = "none", get = Snap.Enabled,
-        set = function(on)
-            Snap.SetEnabled(on == true)
-            P.PreviewInteraction.RefreshLayerButton(snap, Snap.Enabled())
-            return true
-        end })
+    HM.SetCommandAction(snap, { kind = "toggle", historyMode = "none", get = Snap.Enabled, set = Set })
     if M.AddTooltip then M.AddTooltip(snap, "Snap", SNAP_HELP, { hook = true }) end
     return snap
 end
 
--- The toolbar under the canvas (plan D6): Fit, 100% (shows the zoom; a
--- click returns to 100%), -, +, Snap. Layout templates and Compare moved to
--- the page's ... menu. The preview carries no name labels, captions or
--- ghosts: it shows the plate as it is (a part's name shows in its list row).
 local function BuildZoomTools(ui)
     local body, canvas = ui.body, ui.canvas
     local tools = CreateFrame("Frame", nil, body)
-    tools:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -4)
-    tools:SetPoint("TOPRIGHT", canvas, "BOTTOMRIGHT", 0, -4)
+    tools:SetAllPoints(canvas)
+    tools:SetFrameLevel(canvas:GetFrameLevel() + 30)
     ui.tools = tools
-    tools:SetHeight(46)
     local fit = Button(tools, "fit", "Fit", 36, function() Layout.Fit(ui) end)
     local actual = Button(tools, "actual", "100%", 44, function() Layout.SetZoom(ui, 1) end)
     ui.zoomLabel = HM.GetControlLabel(actual)
     if M.AddTooltip then M.AddTooltip(actual, "Zoom", ZOOM_HELP, { hook = true }) end
     local zoomOut = Button(tools, "zoomOut", "-", 24, function() Layout.StepZoom(ui, -1) end)
     local zoomIn = Button(tools, "zoomIn", "+", 24, function() Layout.StepZoom(ui, 1) end)
-    local snap = BuildSnap(ui, tools)
-    local list = { fit, actual, zoomOut, zoomIn, snap }
+    actual:SetShown(not ui.mod.spec.homes)
+    ui.snapButton = BuildSnap(ui, tools, "snap")
+    ui.overviewSnap = BuildSnap(ui, tools, "overviewSnap")
+    ui.animateButton = Button(tools, "animate", "Animate", 68, function()
+        if P.Combat() then return end
+        ui.groupAnimating = not ui.groupAnimating
+        ui:Paint()
+    end)
+    ui.overviewSnap:Hide()
+    ui.animateButton:Hide()
+    ui.zoomHelp = Button(tools, "help", "?", 24, function()
+        if P.Combat() or ui.groupPreviewEnabled then return end
+        ui.showSampleTools = not ui.showSampleTools
+        ui:Layout()
+    end)
+    if M.AddTooltip then
+        M.AddTooltip(ui.zoomHelp, "Preview", "Ctrl-scroll to zoom, or click here on a plate tab for sample and background options.", { hook = true })
+    end
+    local list = { fit, actual, zoomOut, zoomIn, ui.snapButton, ui.zoomHelp }
     ui.zoomControls = {}
     for index, button in ipairs(list) do
         P.PreviewCanvas.FitToolbarButton(button)
@@ -471,7 +483,8 @@ local function BuildShowAs(ui)
         bar.chips[index] = button
     end
     ui.showAs = bar
-    ui.partHint = T.Font(ui.canvas, "GameFontNormal", "Click a part to change it", T.colors.text, "body")
+    ui.partHint = T.Font(ui.canvas, "GameFontNormal", "Click a part to change it", T.colors.text, T.EditorRole("editorSection", "body"))
+    ui.partHint:SetJustifyH("LEFT")
     ui.partHint:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", 12, -12)
 end
 
@@ -484,7 +497,7 @@ function Tools.RefreshShowAs(ui)
     if not free then return end
     -- The chips wrap at the canvas edge (a narrow window): the lines stack upwards, the first line on top.
     local start = math.ceil(bar.caption:GetStringWidth()) + 8
-    local room = math.max(start + 160, (ui.canvas:GetWidth() or 0) - 16)
+    local room = math.max(start + 120, (ui.canvas:GetWidth() or 0) - 112)
     local x, line, widest, placed = start, 0, 0, {}
     for _, button in ipairs(bar.chips) do
         local chip = button.chip
@@ -577,7 +590,7 @@ function Tools.RefreshSelection(ui)
     local def, handle = Elements.Current(ui)
     local free = not ui.compact and not ui.groupPreviewEnabled
     bar:SetShown(free and (def ~= nil or handle ~= nil))
-    if ui.partHint then ui.partHint:SetShown(free and not bar:IsShown()) end
+    if ui.partHint then ui.partHint:SetShown(free and (ui.mod.spec.homes or not bar:IsShown())) end
     if not bar:IsShown() then return end
     bar.reset:SetShown(handle ~= nil and (handle.keyX ~= nil or handle.keyY ~= nil) and ui:CanMoveHandle(handle))
     RefreshGeometryTools(ui, bar, handle)

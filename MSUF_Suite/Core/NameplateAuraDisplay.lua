@@ -67,7 +67,8 @@ function Display.NativeShown(config, group, kind)
         if not original and (mode == 2 or mode == 3) then return mode == 2 end
         return style.NativeToggle("nameplateShowDebuffsOnFriendly", false)
     end
-    if not original and config[group .. "AuraMode"] == 2 then return config[key] == true end
+    local mode = group .. "AuraMode"
+    if not original and config[mode] == 2 then return config[key] == true end
     return style.NativeBit(style.AuraCVar[group], style.AuraBits[kind], true)
 end
 

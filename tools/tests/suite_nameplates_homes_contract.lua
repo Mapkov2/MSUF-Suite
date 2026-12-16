@@ -184,13 +184,163 @@ end
 local ENEMY = { "Whole nameplate", "Health bar", "Threat", "Name", "Health text", "Castbar", "Debuffs", "Buffs",
     "Target and focus", "Power bar", "Icons and texts", "Border and shadow" }
 local rows = Shown("enemy")
+for index, key in pairs({ [3] = "enemyHighlightAggro", [12] = "enemyOutlineMode" }) do
+    Check(rows[index].switch and rows[index].switch:IsShown() and model.Presence(ui, rows[index].def) == key,
+        rows[index].label .. " needs its own switch")
+end
+for _, code in ipairs({ "BL", "C6", "C9" }) do
+    Check(#Registry.Hint(code) <= 52, "long hint " .. code)
+end
+Check(#Registry.AppliesTo("enemyBarsOverride", "enemy") <= 52, "long bar scope")
+model.Inspect(ui, rows[2].def, true)
+if ui.selection then
+    Check(ui.sizeBar.resetSize and ui.sizeBar.resetSize:IsShown() and #ui.sizeBar.visibleFields == 2,
+        "Health bar needs Width, Height and Reset size")
+    for _, axis in ipairs({ "X", "Y" }) do
+        local field = ui.selection["axis" .. axis]
+        Check(field:IsShown() and Nav.Reveal("enemyHealthOffset" .. axis) and ui.previewFocusFrame == field
+            and field:IsShown(), "Health bar selection or search hides " .. axis)
+    end
+end
+Check(rows[6].switch:IsShown(), "Castbar lacks its visibility switch")
+P.ElementList.Place(rows[6], rows[6]:GetParent(), rows[6].listY, 152)
+Check(rows[6].sub:GetText() == "All plates", "Castbar switch does not disclose its shared scope")
+do
+    local read, vars = env.C_CVar.GetCVar, Suite.NameplateStyle.AuraCVar
+    env.C_CVar.GetCVar = function(key)
+        if key == vars.enemyNpc then return "1G" end
+        if key == vars.enemyPlayer then return "1@" end
+        return read(key)
+    end
+    local config = P.S.Config(ID)
+    local saved = {}
+    for _, group in ipairs({ "enemyNpc", "enemyPlayer" }) do
+        for _, suffix in ipairs({ "AuraMode", "Buffs", "Debuffs", "Control" }) do
+            saved[group .. suffix] = config[group .. suffix]
+        end
+    end
+    local function PickerTick(part, kind)
+        Nav.SelectPart("auras", { kind = kind, tab = "all" })
+        ui:Paint()
+        local picker = AllSettings.Current(ui).groups.picker
+        for _, tile in ipairs(picker.shown[1].widgets) do
+            if tile.part.key == part then return tile.tick end
+        end
+    end
+    local function Shows(group, kind) return Suite.NameplateAuraDisplay.NativeShown(config, group, kind) end
+    do
+        local switches = Suite.ProfileWorkbenchBridge.partSwitches
+        local native = env.C_CVar.GetCVar
+        env.C_CVar.GetCVar = function(key)
+            if key == vars.enemyPlayer or key == vars.friendlyPlayer then return "1B" end
+            return native(key)
+        end
+        for _, scope in ipairs({ "enemy", "friendly" }) do
+            local part = Registry.Part("auras")
+            local before = Suite.CopyValue(config)
+            Check(P.NameplatesSettingRows.SetPresence(part, scope, false), scope .. " could not hide Debuffs")
+            ui:Paint()
+            Check(not select(2, P.NameplatesSettingRows.Presence(part, scope)), scope .. " still shows Debuffs")
+            local group = scope == "enemy" and "enemyPlayer" or "friendlyPlayer"
+            Check(not Suite.NameplateAuraDisplay.NativeShown(config, group, "Buffs")
+                and not Suite.NameplateAuraDisplay.NativeShown(config, group, "Control"),
+                scope .. " Debuffs changed inherited sibling visibility")
+            local active = switches[Suite.DB]
+            switches[Suite.DB] = nil
+            Check(not Shows(group, "Buffs") and not Shows(group, "Control") and not Shows(group, "Debuffs"),
+                scope .. " Debuffs changed sibling visibility after reload")
+            switches[Suite.DB] = active
+            Check(P.NameplatesSettingRows.SetPresence(part, scope, true), scope .. " could not restore Debuffs")
+            for key, value in pairs(before) do
+                Check(config[key] == value, scope .. " Debuffs changed " .. key)
+            end
+        end
+        local before = Suite.CopyValue(config)
+        local function Toggle(kind, on)
+            return P.SetNameplateAuraFlags({ "friendlyPlayer" .. kind }, on)
+        end
+        Check(Toggle("Debuffs", false) and Toggle("Buffs", true) and Toggle("Buffs", false)
+            and not Shows("friendlyPlayer", "Buffs") and not Shows("friendlyPlayer", "Debuffs")
+            and Toggle("Debuffs", true), "overlapping switches lost native flags")
+        Check(P.SetNameplateAuraFlags({ "friendlyPlayerBuffs", "friendlyPlayerControl" }, true)
+            and Shows("friendlyPlayer", "Buffs") and Shows("friendlyPlayer", "Control")
+            and Toggle("Buffs", false) and not Shows("friendlyPlayer", "Buffs") and Shows("friendlyPlayer", "Control")
+            and Toggle("Control", false), "one batch lost an aura switch")
+        for key, value in pairs(before) do Check(config[key] == value, "last switch changed " .. key) end
+        env.C_CVar.GetCVar = native
+    end
+    for _, mode in ipairs({ 1, 2 }) do
+        P.SetMany(ID, { enemyNpcAuraMode = 1, enemyPlayerAuraMode = mode, enemyPlayerDebuffs = false })
+        local tick = PickerTick("auras", "enemy")
+        if Check(tick and tick.enabled and tick.on and rows[7].switch.on, "Debuffs picker missed inherited NPC flags, mode " .. mode) then
+            tick:GetScript("OnClick")(tick, "LeftButton")
+            Check(config.enemyNpcAuraMode == 2 and config.enemyPlayerAuraMode == 2 and Shows("enemyNpc", "Buffs")
+                and Shows("enemyNpc", "Control") and not config.enemyNpcDebuffs and not config.enemyPlayerDebuffs,
+                "Debuffs picker missed a group or overwrote inherited siblings")
+        end
+        P.SetMany(ID, { enemyNpcAuraMode = 1, enemyPlayerAuraMode = mode, enemyPlayerControl = true })
+        local control = PickerTick("controlAura", "enemy")
+        if Check(control and control.enabled and control.on, "Control effects missed inherited flags, mode " .. mode) then
+            control:GetScript("OnClick")(control, "LeftButton")
+            Check(config.enemyNpcAuraMode == 2 and config.enemyPlayerAuraMode == 2 and Shows("enemyNpc", "Buffs")
+                and Shows("enemyNpc", "Debuffs") and not config.enemyNpcControl and not config.enemyPlayerControl,
+                "Control effects missed a group or overwrote inherited siblings, mode " .. mode)
+        end
+    end
+    saved.enemyLook, saved.neutralLook = config.enemyLook, config.neutralLook
+    P.SetMany(ID, { enemyLook = 2, neutralLook = 4, enemyNpcAuraMode = 1 })
+    local neutral = PickerTick("auras", "neutral")
+    Check(neutral and neutral.enabled, "Enemy look locked Neutral's shared NPC debuffs")
+    P.Set(ID, "neutralLook", 2)
+    Check(not PickerTick("auras", "neutral").enabled, "NPC debuffs unlocked with both looks unstyled")
+    env.C_CVar.GetCVar = read
+    P.SetMany(ID, saved)
+    Nav.SelectPart("auras", { kind = "enemy", tab = "all" })
+    ui:Paint()
+end
+for _, index in ipairs({ 7, 8 }) do
+    local row = rows[index]
+    Check(row.switch:IsShown(), row.label .. " has no switch with inherited settings")
+    local kind = index == 7 and "Debuffs" or "Buffs"
+    local _, on = model.Presence(ui, row.def)
+    Check(model.SetPresence(ui, row.def, not on), row.label .. " could not change inherited visibility")
+    for _, group in ipairs({ "enemyNpc", "enemyPlayer" }) do
+        Check(P.Get("nameplates", group .. "AuraMode") == 2 and P.Get("nameplates", group .. kind) == not on,
+            row.label .. " missed " .. group)
+    end
+    Check(model.SetPresence(ui, row.def, on), row.label .. " could not switch back")
+end
+Check(rows[2].def.sub == "Mob colors, absorbs, shape" and rows[4].def.sub == "Level, guild, NPC title"
+    and Shown("friendly")[2].def.sub == "Color, font, realm", "Friendly needs its own name subtitle")
+rows = Shown("enemy")
+do
+    local row = rows[#rows]
+    local content = row:GetParent()
+    if P.T.editorType then
+        for _, width in ipairs({ 152, 440 }) do
+            P.ElementList.Place(row, content, row.listY, width)
+            Check(not row.sub and row.detail == P.Tr(row.def.sub), "row help lost the full description")
+            Check(row.text:GetWidth() + row.labelInset <= width and row:GetHeight() >= 42, "home title exceeds its row")
+        end
+    else
+    P.ElementList.Place(row, content, row.listY, 152)
+    Check(row.sub:GetText():sub(-3) == "..." and row.sub:GetUnboundedStringWidth() <= row.sub:GetWidth(),
+        "narrow subtitle has no fitting ellipsis")
+    -- The count shares the title line, so the subtitle below it may use the whole row.
+    local _, _, _, _, countY = row.status:GetPoint()
+    Check(countY == -3 and row.sub:GetWidth() + row.labelInset <= 152, "the count covers the subtitle")
+    P.ElementList.Place(row, content, row.listY, 440)
+    Check(row.sub:GetText() == P.Tr(row.def.sub), "widening the row did not restore its subtitle")
+    end
+    P.ElementList.Layout(panel)
+end
 local names = {}
 for _, row in ipairs(rows) do names[#names + 1] = row.label end
 Check(table.concat(names, "|") == table.concat(ENEMY, "|"), "enemy homes: " .. table.concat(names, "|"))
 Check(not (panel.headers.homes and panel.headers.homes:IsShown()), "the homes list shows a group heading")
 for _, row in ipairs(rows) do
     local home = row.def.home
-    Check((home.sub == nil) == (row.sub == nil), "sub-line missing on " .. row.label)
+    Check((home.sub == nil) == (row.sub == nil and row.detail == nil), "sub-line missing on " .. row.label)
     if home.switch == nil then
         Check((row.status:GetText() or ""):find("on$") ~= nil, "no count on " .. row.label .. ": " .. tostring(row.status:GetText()))
     end
@@ -206,7 +356,8 @@ for _, scope in ipairs(Registry.KINDS) do
         Check(shown and shown.part.home == home, ("%s: the list row %s does not open its home"):format(scope, home.key))
         Check(not inspector.basicsTab:IsShown() and not inspector.allTab:IsShown(), scope .. " " .. home.key .. ": Basics tabs show")
         Check(not inspector.chips.colors:IsShown(), scope .. " " .. home.key .. ": the ::: chip shows")
-        Check(inspector.crumbLabel == home.label, ("%s %s: the column is titled %s"):format(scope, home.key, tostring(inspector.crumbLabel)))
+        local title = scope == "friendly" and home.key == "name" and "Friendly players" or home.label
+        Check(inspector.crumbLabel == title, ("%s %s: the column is titled %s"):format(scope, home.key, tostring(inspector.crumbLabel)))
     end
 end
 
@@ -277,10 +428,10 @@ end
 Nav.SelectPart("health", { kind = "enemy" })
 local healthPanel = Current()
 local colorGroup = healthPanel and healthPanel.groups.Color
-local tiles, swatches
+local tiles, swatches = nil, colorGroup and colorGroup.registry.dotColors
 for _, row in ipairs(colorGroup and colorGroup.shown or {}) do
     if row.spec.editor == "homeTiles" then tiles = row end
-    if row.spec.editor == "homeSwatches" then swatches = row end
+    Check(row.spec.editor ~= "homeSwatches", "mob colors outside the picker")
 end
 if Check(tiles and #tiles.widgets == 3, "the health bar has no three color tiles") then
     local function Click(index) tiles.widgets[index]:GetScript("OnClick")(tiles.widgets[index]) end
@@ -291,20 +442,57 @@ if Check(tiles and #tiles.widgets == 3, "the health bar has no three color tiles
     Click(1)
     Check(P.Get(ID, "enemyRoleColors") == true and P.Get(ID, "enemyUnitFrameColors") == false, "By mob type did not write both")
 end
-Check(swatches and #swatches.widgets >= 6, "the mob color swatches are not shown")
-Check(Nav.Reveal("enemyBossColor", { kind = "enemy", quiet = true }) and Current().rowByKey.enemyBossColor ~= nil,
-    "a color hit does not land on its swatch row")
+Check(swatches and #swatches.specs == 6 and colorGroup.header.colorDots:IsVisible(), "missing mob color picker")
+Check(swatches and table.concat(swatches.keys, ",") ==
+    "enemyBossColor,enemyMinibossColor,enemyCasterColor,enemyMeleeColor,enemyTrivialColor,enemyQuestColor",
+    "the two rows of mob colors are out of order")
+Check(mod.rows.Proxy(mod.rows.Rule("enemyMinibossColor")).label == "Miniboss", "the miniboss chip label will clip")
+Check(Nav.Reveal("enemyBossColor", { kind = "enemy", quiet = true }) and Current().groups.Color.header.colorDots:IsVisible()
+    and P.EditorHomesList.FlashColor(Current().groups.Color, "enemyBossColor", true), "a color hit missed its picker")
 
 ------------------------------------------------------------------ name-only plates
 local friendlyMode = P.Get(ID, "friendlyNamesOnly")
 P.Set(ID, "friendlyNamesOnly", 2)
 local dimmed, plain = 0, 0
 for _, row in ipairs(Shown("friendly")) do
-    if row.def.dim then dimmed = dimmed + 1 else plain = plain + 1 end
+    if row.def.dim then
+        dimmed = dimmed + 1
+        Check(not row.switch and not model.Presence(ui, row.def) and not row.sub, "active dim row " .. row.label)
+    else plain = plain + 1 end
 end
 Check(plain == 2 and dimmed > 0, ("name-only friendly plates list %d homes and %d under the line"):format(plain, dimmed))
 Check(panel.headers.dimmed and panel.headers.dimmed:IsShown(), "no line over the homes that are off")
-P.Set(ID, "friendlyNamesOnly", friendlyMode)
+Nav.SelectPart("name", { kind = "friendly" })
+local friendly = Current()
+local looks = friendly.groups["Pick a look"]
+Check(looks and #looks.shown[1].widgets == 4, "missing Friendly looks")
+Check(friendly.groups.Color.shown[1].spec.editor == "homeTiles" and #friendly.groups.Color.shown[1].widgets == 2,
+    "missing Friendly color modes")
+Check(friendly.groups["When shown"] and #friendly.groups["When shown"].shown[1].widgets == 3, "missing Friendly locations")
+local r, g, b = panel.headers.dimmed.title:GetTextColor()
+local muted = P.T.colors.muted
+Check(r == muted[1] and g == muted[2] and b == muted[3], "inactive heading is not muted")
+do
+    local before = { friendlyNamesOnly = friendlyMode, friendlyNameClassColor = P.Get(ID, "friendlyNameClassColor"),
+        friendlyNameColorEnabled = P.Get(ID, "friendlyNameColorEnabled") }
+    local function Pick(row, i)
+        local button = row.widgets[i]
+        button:GetScript("OnClick")(button)
+        ui:Paint()
+    end
+    for i, mode in ipairs({ 2, 2, 4, 3 }) do
+        Pick(looks.shown[1], i)
+        Check(P.Get(ID, "friendlyNamesOnly") == mode, "wrong Friendly look " .. i)
+        local sample = ui.samplesByPrefix.friendly
+        Check(sample.peers and sample.peers[1]:IsShown() == (mode ~= 4), "peer names out of sync " .. i)
+    end
+    for i = 2, 1, -1 do
+        Pick(friendly.groups.Color.shown[1], i)
+        Check(P.Get(ID, "friendlyNameClassColor") == i + 1 and P.Get(ID, "friendlyNameColorEnabled") == (i == 2),
+            "wrong Friendly color mode " .. i)
+    end
+    P.SetMany(ID, before)
+end
 
 ------------------------------------------------------------------ "Show it as" chips change the sample
 local Tools = P.NameplatesEditorTools
@@ -384,6 +572,28 @@ end
 
 -- The review's fixes (nameplates_homes_review_checks.lua).
 assert(loadfile(root .. "/tools/tests/nameplates_homes_review_checks.lua"))({ P = P, mod = mod, ui = ui, Check = Check, ID = ID, mw = mw })
+
+do
+    local menu, confirm, reset, accept = P.AnchoredContextMenu, P.Confirm
+    P.AnchoredContextMenu = function(button, build)
+        build(button, { CreateButton = function(_, label, action)
+            if label == "Reset all nameplates" then reset = action end
+        end })
+    end
+    P.Confirm = function(_, _, yes) accept = yes end
+    local button = P.NameplatesWorkspace.ui.reset
+    local defaults = Suite.Presets.PageDefaults().nameplates
+    local expected = defaults.enemyCastEnabled
+    local changed = expected == 3 and 2 or 3
+    P.Set(ID, "enemyCastEnabled", changed)
+    button:GetScript("OnClick")(button, "LeftButton")
+    if reset then reset() end
+    P.AnchoredContextMenu, P.Confirm = menu, confirm
+    if Check(accept and P.Get(ID, "enemyCastEnabled") == changed, "missing confirmed full Nameplates reset") then
+        accept()
+        Check(P.Get(ID, "enemyCastEnabled") == expected, "full reset left shared castbar visibility changed")
+    end
+end
 
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

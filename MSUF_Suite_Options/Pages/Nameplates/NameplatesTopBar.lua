@@ -98,9 +98,21 @@ local function ResetKind(kind)
         function() P.ResetRules(ID, rules) end)
 end
 
+local function ResetAll()
+    if P.Combat() then return end
+    P.Confirm("nameplates.resetAll", Tr("Reset all nameplate types and shared settings to defaults?"), function()
+        if P.Combat() then return end
+        local ok = P.WithHistory(Tr("Reset all nameplates"), "page:reset:" .. PAGE, function() return P.S.Reset(ID) end)
+        if ok then P.Refresh() end
+    end)
+end
+
 local function ResetMenu(ui, button, menu)
     local kind = Workspace().Kind()
     menu:CreateButton(TopBar.ResetCaption(kind), function() ResetKind(kind) end)
+    if ui.preview and ui.preview.mod.spec.homes then
+        menu:CreateButton(Tr("Reset all nameplates"), ResetAll)
+    end
     -- The two resets MSUF's Bars and Castbar pages had for the Suite's rows (they ask first, one undo step).
     for _, reset in ipairs(RESETS) do
         menu:CreateButton(Tr(reset[2]), function() P.NameplateBarTextures.ConfirmReset(reset[1]) end)
@@ -135,7 +147,7 @@ end
 local function BuildCopy(ui, head, width)
     -- Green like the ActionBars copy: it is the page's main action.
     local copy = P.W.RoleButton and P.W.RoleButton(head, Tr(COPY_LABEL), "success", width, HEIGHT)
-        or T.Button(head, Tr(COPY_LABEL), width, HEIGHT)
+        or T.Button(head, COPY_LABEL, width, HEIGHT)
     local label = HM.GetControlLabel(copy)
     if label then label:SetWordWrap(false) end
     copy:SetPoint("TOPRIGHT", head, "TOPRIGHT", -EDGE, TOP)

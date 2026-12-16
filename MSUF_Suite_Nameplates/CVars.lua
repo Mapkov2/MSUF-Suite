@@ -164,9 +164,7 @@ local function Auras(module, c)
         if not styled or c[keys.AuraMode] ~= CUSTOMIZE then
             Restore(key)
         else
-            local mask = (c[keys.Buffs] and 1 or 0)
-                + (c[keys.Debuffs] and 2 or 0)
-                + (c[keys.Control] and 4 or 0)
+            local mask = (c[keys.Buffs] and 1 or 0) + (c[keys.Debuffs] and 2 or 0) + (c[keys.Control] and 4 or 0)
             LowBits(module, key, mask, 3)
         end
     end

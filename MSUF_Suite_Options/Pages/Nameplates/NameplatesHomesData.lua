@@ -16,6 +16,69 @@ Data.tiles = {
         { label = "Like unit frames", colors = UNIT_FRAMES, set = { ["*RoleColors"] = true, ["*UnitFrameColors"] = true } },
     },
 }
+-- These shortcuts share the ordinary display and visibility settings with Whole nameplate.
+local function FriendlyPicture(button, _, _, def)
+    local name = P.T.Font(button, "GameFontNormal", "", P.T.colors.text)
+    name:SetPoint("TOP", button, "TOP", 0, -5)
+    P.SetTranslatedText(name, "Jainara")
+    if def.set.friendlyNameClassColor ~= 3 then name:SetTextColor(.25, .78, .92, 1) end
+    if def.set.friendlyNamesOnly >= 3 then
+        local bar = button:CreateTexture(nil, "ARTWORK")
+        bar:SetSize(math.min(100, button:GetWidth() - 12), 4)
+        bar:SetPoint("TOP", name, "BOTTOM", 0, -1)
+        bar:SetColorTexture(.25, .78, .92, 1)
+    end
+end
+
+local function FriendlyTiles(id, tiles)
+    local values = {}
+    for i, tile in ipairs(tiles) do values[i] = tile.set end
+    return { id = id, editor = "homeTiles", columns = 2, keys = {}, record = {}, tiles = tiles, values = values }
+end
+
+local function FriendlyPanel(list, scope, mod)
+    if scope ~= "friendly" then return end
+    local looks = FriendlyTiles("friendlyLooks", {
+        { label = "Just the name", paint = FriendlyPicture, set = { friendlyNamesOnly = 2, friendlyNameClassColor = 2,
+            friendlyNameColorEnabled = false } },
+        { label = "Quiet name", paint = FriendlyPicture, set = { friendlyNamesOnly = 2, friendlyNameClassColor = 3,
+            friendlyNameColorEnabled = false } },
+        { label = "Name and bar", paint = FriendlyPicture, set = { friendlyNamesOnly = 4 } },
+        { label = "Bars, names in my group", paint = FriendlyPicture, set = { friendlyNamesOnly = 3 } },
+    })
+    local colors = FriendlyTiles("friendlyColors", {
+        { label = "Class color", colors = { { .25, .78, .92 }, { .96, .55, .73 }, { .67, .83, .45 }, { .78, .61, .43 } },
+            set = { friendlyNameClassColor = 2, friendlyNameColorEnabled = false } },
+        { label = "One color", colors = { { 1, 1, 1 } }, set = { friendlyNameClassColor = 3, friendlyNameColorEnabled = true } },
+    })
+    local color, extra = list[1]
+    local later = {}
+    for i = #list, 1, -1 do
+        if list[i].id == "Place" or list[i].id == "While casting" then
+            table.insert(later, 1, table.remove(list, i))
+        end
+    end
+    if color and color.id == "Color" then
+        extra = color.plan
+        color.plan = { colors }
+    end
+    table.insert(list, 1, { id = "Pick a look", title = "Pick a look", style = "title", keys = {}, plan = { looks } })
+    local locations = {}
+    for _, item in ipairs({ { "World", "Outside" }, { "Dungeon", "In dungeons" }, { "PvP", "In PvP" } }) do
+        local key = string.format("friendlyPlayer%sVisible", item[1])
+        if mod.rows.Rule(key) then locations[#locations + 1] = { key, item[2] } end
+    end
+    if #locations > 0 then
+        list[#list + 1] = { id = "When shown", title = "When shown", style = "title", keys = {},
+            plan = { { id = "friendlyLocations", editor = "friendlyLocations", keys = {}, record = {}, locations = locations } } }
+    end
+    for _, group in ipairs(later) do list[#list + 1] = group end
+    if extra then
+        list[#list + 1] = { id = "Name options", title = "Name options", style = "fold", closed = true,
+            section = {}, keys = {}, plan = extra }
+    end
+end
+
 local AURA_SECTIONS = { "+Which ones", "+Rows and place", "Icon look", "Countdown and stacks", "Duration bar", "Mouse",
     "Every aura row" }
 Data.homes = {
@@ -26,17 +89,17 @@ Data.homes = {
     { key = "health", label = "Health bar", sub = "Mob colors, absorbs, shape", switch = "health",
         parts = { "health", "threshold" },
         sections = { "+Color", "~Changes its color when", "It is casting", "My DoTs are on it", "It can be executed",
-            "~Colors by mob", "Which mob types", "Quest mobs", "+Texture", "~How it looks", "Absorbs", "Shape",
-            "Gradient and gloss" },
+            "+Texture", "~How it looks", "Absorbs", "Shape", "Gradient and gloss", "~Colors by mob", "Which mob types",
+            "Other colors", "Quest mobs" },
         switches = { ["It is casting"] = "*CastHealthColors", ["My DoTs are on it"] = "*AuraColorsEnabled",
             ["It can be executed"] = "*ThresholdEnabled", ["Quest mobs"] = "*QuestColors",
             ["Gradient and gloss"] = "*HealthGradientEnabled" },
         styles = { ["Color"] = "tiles" } },
-    { key = "threat", label = "Threat", sub = "Tank colors, border, flash",
+    { key = "threat", label = "Threat", switch = "aggroBorder", sub = "Tank colors, border, flash",
         parts = { "aggroBorder", "threatFlash", "threatHighlight", "ExtraTextThreat", "ExtraTextTankThreat" },
         sections = { "+Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
         switches = { ["Aggro flash"] = "threatFlash" } },
-    { key = "name", label = "Name", sub = "Level, guild, NPC title", switch = "name",
+    { key = "name", label = "Name", arrange = FriendlyPanel, titles = { friendly = "Friendly players" }, sub = "Level, guild, NPC title", switch = "name",
         parts = { "name", "level", "ExtraTextGuild", "ExtraTextTitle" },
         sections = { "+Color", "~With the name", "Place", "Realm", "Long names", "Font and outline", "Only on mouseover",
             "While casting", "~Next to the name", "Level", "Guild name", "NPC title" },
@@ -46,7 +109,7 @@ Data.homes = {
         parts = { "healthText", "ExtraTextAbsorb" },
         sections = { "+What it shows", "Only on mouseover", "Absorb amount" },
         switches = { ["Only on mouseover"] = "*HealthTextMouseover", ["Absorb amount"] = "*ExtraTextAbsorb" } },
-    { key = "cast", label = "Castbar", sub = "Interrupt colors, icon, target", switch = "cast",
+    { key = "cast", label = "Castbar", sub = "All plates", switch = "cast",
         parts = { "cast", "castText", "castTime", "castIcon", "castTarget", "castShield" },
         sections = { "+What it shows", "+Color", "+Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
             "Spell name", "Cast time", "Spell icon" },
@@ -76,7 +139,7 @@ Data.homes = {
             "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "identity", "ExtraTextTarget", "ExtraTextQuest",
             "ExtraTextForces" },
         sections = { "+Place", "+Color", "+What it shows" } },
-    { key = "frame", label = "Border and shadow", sub = "Backdrop, outer frame, glow",
+    { key = "frame", label = "Border and shadow", switch = "border", sub = "Backdrop, outer frame, glow",
         parts = { "border", "backdrop", "outerFrame", "shadow", "glow" },
         sections = { "+Border", "Backdrop", "Outer frame", "Shadow", "Glow" },
         switches = { ["Backdrop"] = "*BackdropEnabled", ["Outer frame"] = "*OuterFrame", ["Shadow"] = "*ShadowEnabled",
@@ -104,8 +167,9 @@ rules.plate = {
 }
 rules.health = {
     ["Texture"] = "*BarsOverride *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
-    ["Color"] = "classColors *RoleColors *UnitFrameColors *MeleeColor *CasterColor *MinibossColor *BossColor *QuestColor *TappedColor *FocusColor"
-        .. " *NeutralColor *TrivialColor colors.npc.color.friendly",
+    ["Color"] = "classColors *RoleColors *UnitFrameColors *BossColor *MinibossColor *CasterColor *MeleeColor *TrivialColor *QuestColor"
+        .. " colors.npc.color.friendly",
+    ["Other colors"] = "*TappedColor *FocusColor *NeutralColor",
     ["Which mob types"] = "*ColorsInDungeons *ColorsOutside *MeleeEnabled *CasterEnabled *MinibossEnabled *BossEnabled *QuestEnabled *TappedEnabled"
         .. " *FocusEnabled *NeutralEnabled *TrivialEnabled",
     ["Quest mobs"] = "*QuestColors *QuestReactionColors *QuestNeutralColor *QuestHostileColor",

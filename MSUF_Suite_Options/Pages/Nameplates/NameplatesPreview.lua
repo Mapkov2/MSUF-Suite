@@ -586,8 +586,8 @@ local function RenderCastAndAuras(editor, s, m)
     s.castTime:SetShown(m.showCast and not m.skinDisabled and editor:LayerOn("castTime")
         and (m.castDemo or editor.castSample == "CastTime" or Get(m, "look") ~= 2 and Get(m, prefix .. "CastTimeEnabled")))
     -- The cast keeps playing while castbar parts are edited; an interrupted cast stands still.
-    P.NameplatesPreviewLayout.PaintCastTime(s, m.showCast == true
-        and not (s.static or editor.compact or editor.castingSample == false or State.Get(editor, "interrupted")), elapsed)
+    P.NameplatesPreviewLayout.PaintCastTime(s, m.showCast == true and (not s.static or s.overviewAnimating == true)
+        and not (editor.compact or editor.castingSample == false or State.Get(editor, "interrupted")), elapsed)
     -- DebuffListFrame starts at HealthBarsContainer.LEFT, with its bottom above the bar or name.
     -- Suite compensates for the name offset independently at runtime.
     Place(s, s.auras, "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
@@ -794,12 +794,12 @@ function P.BuildNameplatesPreview(ctx, builder, sections, deferPaint)
     local editor = P.NameplatesEditor.Create(ctx, builder, sections)
     if not editor then return end
     editor.sampleCells = {}
-    local initial = editor.sampleKind == "friendly" and "friendly" or "enemy"
-    local deferred = initial == "enemy" and "friendly" or "enemy"
-    Sample(editor, initial, 0)
-    local placeholder = SampleCell(editor.stage, 0)
-    placeholder:Hide()
-    editor.sampleCells[deferred] = placeholder
+    -- The overview uses its own plates. Reserve the cells, build interactive handles on the first detail visit.
+    for _, kind in ipairs({ "enemy", "friendly" }) do
+        local cell = SampleCell(editor.stage, 0)
+        cell:Hide()
+        editor.sampleCells[kind] = cell
+    end
     function editor:EnsureSample(prefix)
         if not prefix or (self.samplesByPrefix and self.samplesByPrefix[prefix]) then return end
         Sample(self, prefix, 0, self.sampleCells and self.sampleCells[prefix])

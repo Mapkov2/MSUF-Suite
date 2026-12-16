@@ -181,23 +181,44 @@ end
 function Layout.Tools(ui)
     local tools, width = ui.tools, ui.centerWidth or ui.body:GetWidth()
     if not width or width < 1 then return end
-    local x, y = 0, 0
-    local step = TOOL_HEIGHT + TOOL_GAP
-    for _, entry in ipairs(ui.zoomControls) do
-        local control, minimum = entry[1], entry[2]
-        local size
-        if control == ui.zoomLabel then
-            size = math.min(width, math.max(minimum, TextWidth(control) + 4))
-            control:SetWidth(size)
-        else
-            size = Layout.FitButton(control, width, minimum)
+    local controls = ui.zoomControls
+    -- Without homes the editor still has the separate, wrapping zoom row.
+    if not ui.mod.spec.homes and not ui.groupPreviewEnabled then
+        local x, y = 0, 0
+        for _, entry in ipairs(controls) do
+            local size = Layout.FitButton(entry[1], width, entry[2])
+            if x + size > width then x, y = 0, y - TOOL_HEIGHT - TOOL_GAP end
+            PlaceTool(entry[1], tools, "TOPLEFT", x, y)
+            x = x + size + TOOL_GAP
         end
-        if x + size > width then x, y = 0, y - step end
-        local inset = control == ui.zoomLabel and math.max(0, (TOOL_HEIGHT - control:GetHeight()) / 2) or 0
-        PlaceTool(control, tools, "TOPLEFT", x, y - inset)
-        x = x + size + TOOL_GAP
+        tools:SetHeight(TOOL_HEIGHT - y)
+        ui.zoomRoom = 0
+        return
     end
-    tools:SetHeight(TOOL_HEIGHT - y)
+    local right = 12
+    for _, index in ipairs({ 6, 1, 4, 3 }) do
+        local entry = controls[index]
+        local size = Layout.FitButton(entry[1], width, entry[2])
+        PlaceTool(entry[1], tools, "TOPRIGHT", -right, -12)
+        right = right + size + TOOL_GAP
+    end
+    ui.zoomRoom = right
+    if ui.partHint then
+        local below = width - right < 235
+        ui.partHint:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", 12, below and -38 or -12)
+        ui.partHint:SetWidth(math.max(1, width - (below and 0 or right) - 24))
+        if ui.selectedTools then ui.selectedTools:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", 8, below and -76 or -38) end
+    end
+    local all = ui.groupPreviewEnabled == true
+    ui.overviewSnap:SetShown(all)
+    ui.animateButton:SetShown(all)
+    local snap = all and ui.overviewSnap or ui.snapButton
+    Layout.FitButton(snap, width, 78)
+    PlaceTool(snap, tools, "BOTTOMRIGHT", -12, 12)
+    if all then
+        Layout.FitButton(ui.animateButton, width, 68)
+        PlaceTool(ui.animateButton, tools, "BOTTOMRIGHT", -18 - snap:GetWidth(), 12)
+    end
 end
 
 -- The sample cast: a 3 s loop with a short hold at the end. The preview's
@@ -282,7 +303,9 @@ function Layout.Samples(ui)
     Layout.Tools(ui)
     local width, height = ui.canvas:GetWidth(), ui.canvas:GetHeight()
     if not width or width <= 24 or not height or height <= 0 then return end
-    ui.fitTop = 8 + LayoutSelectedTools(ui.selectedTools, width - 16)
+    local homes = ui.mod.spec.homes
+    local top = homes and (width - ui.zoomRoom < 235 and 76 or 38) or 8
+    ui.fitTop = top + LayoutSelectedTools(ui.selectedTools, math.max(60, width - 16 - (homes and 0 or ui.zoomRoom)))
     ui.fitBottom = BOTTOM_ROOM
 end
 
@@ -292,10 +315,10 @@ function Layout.Columns(pageWidth, frame)
 end
 Layout.PAGE_PAD = PAGE_PAD
 
-local function PlaceColumn(frame, body, x, top, width)
+local function PlaceColumn(frame, body, x, bottom, width)
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", body, "TOPLEFT", x, -top)
-    frame:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", x, 4)
+    frame:SetPoint("TOPLEFT", body, "TOPLEFT", x, 0)
+    frame:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", x, bottom)
     frame:SetWidth(width)
 end
 
@@ -310,12 +333,18 @@ local function PlacePreview(self, left, width)
         self.sizeBar:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
         self.selection:SetPoint("BOTTOMLEFT", self.sizeBar, "TOPLEFT", 0, 3)
         P.PreviewInteraction.LayoutSelectionBar(self.selection, width)
-        tools:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
+        canvas:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
     else
-        tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
+        canvas:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
     end
-    tools:SetWidth(width)
-    canvas:SetPoint("BOTTOMLEFT", tools, "TOPLEFT", 0, 4)
+    if self.mod.spec.homes then
+        tools:SetAllPoints(canvas)
+    else
+        tools:SetPoint("BOTTOMLEFT", self.selection or body, self.selection and "TOPLEFT" or "BOTTOMLEFT",
+            self.selection and 0 or left, 5)
+        tools:SetWidth(width)
+        canvas:SetPoint("BOTTOMLEFT", tools, "TOPLEFT", 0, 4)
+    end
     canvas:SetWidth(width)
 end
 
@@ -324,23 +353,30 @@ end
 local function PlaceToolbar(self, x, width)
     local bar = self.previewToolbar
     bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, 0)
+    bar:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, -self.previewTop)
     bar:Refresh()
     local height = bar:Layout(width)
+    if height > 0 and self.mod.spec.homes and not self.showSampleTools then
+        bar:Hide()
+        return 0
+    end
     return height > 0 and height + P.PreviewToolbar.BELOW or 0
 end
 
 -- The canvas follows the toolbar at the top and the tool stack at the bottom.
 -- Move only their anchors while hovering. Keep the samples, zoom and selection intact.
 local function ShiftPreview(self, left)
-    local base = self.selection and self.sizeBar or self.tools
-    base:ClearAllPoints()
-    base:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", left, 4)
+    if self.selection then
+        self.sizeBar:ClearAllPoints()
+        self.sizeBar:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", left, 4)
+    end
     self.previewToolbar:ClearAllPoints()
     self.previewToolbar:SetPoint("TOPLEFT", self.body, "TOPLEFT", left, 0)
     self.canvas:ClearAllPoints()
     self.canvas:SetPoint("TOPLEFT", self.body, "TOPLEFT", left, -self.canvasTop)
-    self.canvas:SetPoint("BOTTOMLEFT", self.tools, "TOPLEFT", 0, 4)
+    if not self.mod.spec.homes then self.canvas:SetPoint("BOTTOMLEFT", self.tools, "TOPLEFT", 0, 4)
+    elseif self.selection then self.canvas:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
+    else self.canvas:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", left, 4) end
 end
 
 function Layout.Apply(self, geometryOnly)
@@ -351,7 +387,8 @@ function Layout.Apply(self, geometryOnly)
     local compact = self.compact == true
     local combat = P.Combat() == true
     local units = P.EditorPreviewUnits(body)
-    if geometryOnly and self._lastGeomWidth == width and self._lastGeomEditing == editing
+    local height = body:GetHeight()
+    if geometryOnly and self._lastGeomHeight == height and self._lastGeomWidth == width and self._lastGeomEditing == editing
         and self._lastGeomOverlay == overlayOpen and self._lastGeomCompact == compact
         and self._lastGeomCombat == combat and self._lastGeomUnits == units then
         return
@@ -362,20 +399,29 @@ function Layout.Apply(self, geometryOnly)
     self._lastGeomOverlay, self._lastGeomCompact = overlayOpen, compact
     self._lastGeomCombat, self._lastGeomUnits = combat, units
     local columns = Layout.Columns(width + 2 * PAGE_PAD, body)
+    self._lastGeomHeight, self.previewTop = height, 0
+    local bottom = 4
+    if self.stackPreview and not compact then
+        -- The pinned section cannot scroll. Split its actual height between the editor and the canvas.
+        columns = P.EditorShell.StackedColumns(body, width, math.floor(height / 2))
+        self.previewTop = height - columns.visible
+        self.shiftPreview = nil
+        bottom = columns.visible + columns.gap
+    end
     self.columns = columns
     -- All nameplates: the look column (NameplatesLooks) stands in for the parts list and the settings.
     local looks = self.groupPreviewEnabled and not compact and P.NameplatesLooks.Page(self) or nil
-    local looksPreviewX = looks and select(3, looks:Place(columns)) or nil
+    local looksPreviewX = looks and select(3, looks:Place(columns, 0, columns.stacked and bottom or 0)) or nil
     if self.looksPage then self.looksPage.frame:SetShown(looks ~= nil) end
     local previewWidth = (editing or looks) and columns.preview or width
     self.centerWidth = previewWidth
     self.inspector:SetShown(editing and not overlayOpen)
     canvas:ClearAllPoints()
     local left = editing and columns.previewX or looksPreviewX or 0
-    self.canvasTop = PlaceToolbar(self, left, previewWidth)
+    self.canvasTop = self.previewTop + PlaceToolbar(self, left, previewWidth)
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -self.canvasTop)
     self.tools:SetShown(editing or looks ~= nil)
-    -- Nothing moves on All nameplates (a click opens the plate type): its zoom tools have no Snap.
+    -- The overview changes the shared preference without enabling plate dragging.
     self.snapButton:SetShown(editing)
     if SB then SB.SetShown(body, editing) end
     if not editing then
@@ -383,11 +429,7 @@ function Layout.Apply(self, geometryOnly)
         self.fitTop, self.fitBottom = 0, 0
         if self.selectedTools then self.selectedTools:Hide() end
         if looks then
-            local tools = self.tools
-            tools:ClearAllPoints()
-            tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
-            tools:SetWidth(previewWidth)
-            canvas:SetPoint("BOTTOMLEFT", tools, "TOPLEFT", 0, 4)
+            canvas:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
             canvas:SetWidth(previewWidth)
             Layout.Tools(self)
         else
@@ -395,8 +437,8 @@ function Layout.Apply(self, geometryOnly)
         end
         return
     end
-    P.EditorShell.PlaceList(self, columns, 4)
-    PlaceColumn(self.inspector, body, columns.inspectorX, 0, columns.inspector)
+    P.EditorShell.PlaceList(self, columns, bottom)
+    PlaceColumn(self.inspector, body, columns.inspectorX, bottom, columns.inspector)
     PlacePreview(self, columns.previewX, columns.preview)
     if geometryOnly then return end
     self:LayoutElements()
@@ -423,7 +465,11 @@ local function FitBounds(ui)
     local stageScale = stage:GetEffectiveScale()
     if not (Public(centerX) and Public(centerY) and Public(stageScale) and centerX and centerY and stageScale > 0) then return end
     local left, right, bottom, top
-    for _, handle in ipairs(ui.handles) do
+    local sample = ui.sampleKind == "friendly" and ui.samplesByPrefix and ui.samplesByPrefix.friendly
+    local peers = sample and sample.peers
+    local count = #ui.handles
+    for i = 1, count + (peers and #peers or 0) do
+        local handle = ui.handles[i] or peers[i - count]
         local visible = handle:IsVisible()
         if Public(visible) and visible then
             local x, y, w, h = handle:GetRect()
@@ -443,14 +489,15 @@ end
 function Layout.UpdateViewport(ui)
     local x, y = ui.panX, ui.panY
     if ui.fitMode then
-        local left, bottom, right, top = FitBounds(ui)
         local topInset = ui.fitTop or 0
         local bottomInset = ui.fitBottom or 0
         local width = ui.canvas:GetWidth() - 2 * FIT_PADDING
         local height = ui.canvas:GetHeight() - 2 * FIT_PADDING - topInset - bottomInset
-        -- The narrowest preview can need less than 5% for widely separated parts; a wide one fills with the plate, as
-        -- the pictures show it, up to FIT_MAX (the part zoom's most: text stays sharp).
-        ui.zoom = left and math.min(FIT_MAX, math.max(1, width) / (right - left), math.max(1, height) / (top - bottom)) or 1
+        -- The dock can be a single pixel during activation. Let its size callback fit the real viewport.
+        if width < 1 or height < 1 then return end
+        local left, bottom, right, top = FitBounds(ui)
+        if left and (right <= left or top <= bottom) then return end
+        ui.zoom = left and math.min(FIT_MAX, width / (right - left), height / (top - bottom)) or 1
         ui.fitZoom = ui.zoom
         if left then
             x, y = -(left + right) * ui.zoom / 2, -(bottom + top) * ui.zoom / 2 + (bottomInset - topInset) / 2
@@ -582,6 +629,12 @@ function Layout.BindViewportInput(ui)
         if entry[1] ~= ui.zoomLabel then BindWheel(entry[1], ui.wheel) end
     end
     if ui.backgroundButton then BindWheel(ui.backgroundButton, ui.wheel) end
+    -- The dock can finish sizing the canvas after the sample has painted.
+    canvas:SetScript("OnSizeChanged", function()
+        if ui.compact or ui.painting or not canvas:IsVisible() or P.Combat() then return end
+        if ui.groupPreviewEnabled then P.NameplatesMultiPreview.Fit(ui)
+        elseif ui.fitMode then Layout.UpdateViewport(ui) end
+    end)
     canvas:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" or button == "RightButton" or button == "MiddleButton" then StartPan(ui, button) end
     end)

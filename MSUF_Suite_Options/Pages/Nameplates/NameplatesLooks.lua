@@ -135,12 +135,18 @@ local function CardConfig(values)
 end
 
 local function RenderScene(scene)
-    for _, plate in ipairs(scene.plates) do P.NameplatesMultiPreview.Render(plate.editor, plate.sample) end
+    for _, plate in ipairs(scene.plates) do
+        local s = plate.sample
+        P.NameplatesMultiPreview.Render(plate.editor, s)
+        s.cell:SetScale(plate.editor.scope == "neutral" and .75 or 1)
+    end
 end
 
 local function PaintCard(ui, picture, values)
     local Multi, scene = P.NameplatesMultiPreview, picture.scene
     if not scene then
+        P.T.ApplyMenuFont(picture:GetParent().name, nil, "card")
+        picture:GetParent().name:SetScale(1.2)
         scene = CreateFrame("Frame", nil, picture)
         P.Suite.PixelLayoutRegion(scene)
         scene:SetSize(SCENE_W, SCENE_H)
@@ -165,7 +171,7 @@ local function PaintTile(item, picture)
     local T = P.T
     local name = T.Font(picture, item.key == "bar" and "GameFontHighlightSmall" or "GameFontNormal", "", T.colors.text)
     name:SetPoint("CENTER", picture, "CENTER", 0, item.key == "bar" and 8 or 2)
-    P.SetTranslatedText(name, P.Suite.NameplateText.Sample("friendly"))
+    P.SetTranslatedText(name, "Jainara")
     local color = TILE_COLORS[item.key]
     name:SetTextColor(color[1], color[2], color[3], 1)
     if item.key == "bar" then
@@ -188,14 +194,25 @@ local function Available(item)
     end
 end
 
+-- Each setup card reads a complete profile. Prepare at most one per frame, including unavailable layouts.
+local function PrepareLayout()
+    for _, card in ipairs(CARDS) do
+        if type(card.key) == "string" and layoutValues[card.key] == nil then
+            LayoutValues(card.key)
+            return false
+        end
+    end
+    return true
+end
+
 local function Spec(ui)
     local tiles = {}
     for index, item in ipairs(FRIENDLY) do
         tiles[index] = { key = item.key, name = item.name, values = item.values, available = Available(item) }
     end
-    return { id = ID, page = "suite_nameplates", scope = "All nameplates", columns = 2,
+    return { id = ID, page = "suite_nameplates", scope = "All nameplates", columns = 2, stone = true, firstPaintBatch = 1,
         title = "Pick a look for all nameplates", caption = "Enemy and neutral plates match. Friendly ones you choose below.",
-        looks = CARDS, keys = Looks.Keys, values = Looks.Values,
+        looks = CARDS, keys = Looks.Keys, values = Looks.Values, prepare = PrepareLayout,
         paint = function(_, picture, values) PaintCard(ui, picture, values) end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",
             columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile } },

@@ -206,8 +206,8 @@ local function Text(sections, side, scopes)
 end
 
 local function TextSample(ctx, card, side, tab, width, y)
-    P.Text(card, "Preview", 16, y, width, nil, "section")
-    local sample = P.Text(card, "", 16, y - 20, width)
+    y = P.SectionHeading(card, "Preview", y, width)
+    local sample = P.Text(card, "", 16, y, width)
     local model = P.Suite.NameplateText
     local state = { sampleNPC = side == "enemy" }
     local function Paint()
@@ -236,7 +236,7 @@ local function TextSample(ctx, card, side, tab, width, y)
     card:HookScript("OnShow", Paint)
     Paint()
     P.M.TrackRefresh(ctx, Paint)
-    return y - 51
+    return y - 31
 end
 
 function Layout.TextCards(ctx, panel, y, width, spec, tab, sectionId)

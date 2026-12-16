@@ -63,6 +63,10 @@ end
 -- A rule with a third state keeps its inspector dropdown. A parallel list switch cannot represent inheritance.
 local function SwitchPresence(ui, def)
     local key, on, rule = Presence(ui, def)
+    -- The Castbar home toggles visibility while its inspector keeps the inherited choice.
+    if ui.mod.spec.homes and (def.key == "cast" or def.key == "aggroBorder" or def.key == "border") then
+        return key, on, rule
+    end
     local record = key and Registry.Setting(key)
     if rule and rule.choices and #rule.choices > 2 or record and record.editor == "aggroMode" then return nil end
     return key, on, rule
@@ -107,10 +111,11 @@ local function On(ui, def, key, on)
 end
 
 local function Write(ui, def, on)
-    if not OwnPart(def) then return Elements.SetPresence(ui, def, on) end
+    local part = OwnPart(def)
+    if not part then return Elements.SetPresence(ui, def, on) end
     local key, current = Presence(ui, def)
     if not key or current == on or Locked(ui, def) then return false end
-    return P.NameplatesSettingRows.SetPresence(OwnPart(def), Kind(ui), on) ~= false
+    return P.NameplatesSettingRows.SetPresence(part, Kind(ui), on) ~= false
 end
 
 -- Update the switch, the sample, and the number of enabled parts together.
@@ -237,6 +242,18 @@ function Panel.Build(ui)
             end
             for group in pairs(present) do
                 if not active[group] then panel.foldClosed[group] = true end
+            end
+        end
+        if homes then
+            local friendly = Kind(self) == "friendly"
+            for _, row in ipairs(panel.rows) do
+                if row.def.key == "name" and (row.sub or row.detail) then
+                    local sub = friendly and "Color, font, realm" or row.def.home.sub
+                    if row.def.sub ~= sub then
+                        row.def.sub, row.subText, row._placeW = sub, Tr(sub), nil
+                        if row.detail then row.detail = row.subText end
+                    end
+                end
             end
         end
         List.Layout(self.elementPanel)

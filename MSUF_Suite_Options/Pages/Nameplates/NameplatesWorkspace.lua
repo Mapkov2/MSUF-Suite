@@ -24,11 +24,11 @@ local COPY_CATEGORIES = {
 }
 local current = "enemy"
 -- The tab shown: ALL (All nameplates: looks and every plate type at once, NameplatesLooks.lua) or the plate type.
--- The first visit of the session opens All nameplates, later visits the tab shown last.
+-- Open a single plate first. Only the explicit All tab needs setup profiles and the multi-plate scene.
 local ALL = "all"
 local tab
 Workspace.ALL = ALL
-function Workspace.Tab() return tab or ALL end
+function Workspace.Tab() return tab or current end
 
 local nameOptions = {
     enemy = { "enemyCenterName", "enemyPlateNameClassColor", "enemyPlateNameTypeColor", "enemyExtraTextTitle" },
@@ -248,6 +248,13 @@ local function AttachCopy(ctx, head, button)
     return popup
 end
 
+function Workspace.PickTab(kind)
+    if P.Combat() or not Workspace.Select(Workspace.ui, kind) then return end
+    if kind == "enemy" or kind == "friendly" then
+        P.NameplatesNav.SelectPart(kind == "enemy" and "health" or "name", { show = true })
+    end
+end
+
 function Workspace.Open(kind)
     if Workspace.ui then return Workspace.Select(Workspace.ui, kind) end
     if kind == ALL then tab = ALL return true end
@@ -316,7 +323,10 @@ P.Gates[ID] = function(rule, key)
     end
     if not skin or ANY_LOOK[key] then return true end
     local activeScope = scope or Workspace.Kind()
-    if P.NameplatesPreviewState.Setting(activeScope, "look") == LOOK_BLIZZARD then
+    -- Enemy and Neutral share the same NPC aura flags.
+    local sharedAura = rule.section == "auras" and key:match("^enemyNpc")
+    if P.NameplatesPreviewState.Setting(activeScope, "look") == LOOK_BLIZZARD
+        and (not sharedAura or P.NameplatesPreviewState.Setting("neutral", "look") == LOOK_BLIZZARD) then
         return false, Tr(LOOK_REASON), P.Suite.NameplateKinds.Key(activeScope, "look"), "choice"
     end
     -- Target arrows can also show on friendly plates (their settings follow the enemy switch).
@@ -351,7 +361,8 @@ function Workspace.Select(ui, kind)
     local side = SIDES[kind]
     if side then
         P.NameplatesAdvancedAuras.SelectSide(side, kind)
-        P.ShowNameplatesSample(side, kind)
+        -- Multi.Set paints the new view. Do not construct and paint the outgoing view first.
+        P.ShowNameplatesSample(side, kind, ui.preview and ui.preview.groupPreviewEnabled ~= all)
     end
     if changed and not ui.building then
         local scroll = P.M.scrollFrame
@@ -383,7 +394,7 @@ function Workspace.Header(ctx, builder)
     local result = P.EditorTopBar.Header(ctx, builder, P.EditorShell.Module(ID), {
         ui = ui, values = values, title = "Nameplates",
         room = function() return TopBar and TopBar.Room() or 24 end,
-        get = function() return Workspace.Tab() end, set = function(kind) Workspace.Select(ui, kind) end,
+        get = function() return Workspace.Tab() end, set = Workspace.PickTab,
         meta = P.Meta(PAGE, ID, "view.area", "ephemeral"),
         actions = function(head, shell)
             if not (P.T.Button and TopBar) then return end
@@ -394,7 +405,7 @@ function Workspace.Header(ctx, builder)
     return result
 end
 
--- After the editor exists: show the tab chosen last (All nameplates on the first visit).
+-- Restore an explicit selection once the editor exists.
 function Workspace.Finish(ui, preview)
     if not ui then
         if preview and not preview._painted then preview:Paint() end
@@ -402,6 +413,7 @@ function Workspace.Finish(ui, preview)
     end
     if preview then
         preview.workspace, ui.preview = ui, preview
+        P.EditorShell.FitViewport(preview, 320, ui, 2 * P.NameplatesPreviewLayout.PAGE_PAD)
         -- Maximize builds a second copy of the page and Restore shows the first again: the copy on screen is the one
         -- the tabs, the plate clicks and the preview callbacks drive, on the tab chosen last.
         preview.body:GetParent():HookScript("OnShow", function()

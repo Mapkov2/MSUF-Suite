@@ -318,11 +318,14 @@ end
 local function PaintBody(self)
     if not P.NameplatesMultiPreview.Paint(self) then
         for _, render in ipairs(self.renderers) do render() end
+        if self.sampleKind == "friendly" and self.samplesByPrefix then
+            P.NameplatesMultiPreview.FriendlyNames(self, self.samplesByPrefix.friendly)
+        end
     end
     for _, button in ipairs(self.layerButtons or {}) do
         P.PreviewInteraction.RefreshLayerButton(button, self:LayerActive(button.layerKey))
     end
-    if self.snapButton then P.PreviewInteraction.RefreshLayerButton(self.snapButton, Snap.Enabled()) end
+    if self.snapButton then Tools.RefreshSnap(self) end
     local selected = self.body._selectedHandle
     if selected and not CanEdit(selected) then
         RememberHiddenSelection(self, selected)
@@ -341,7 +344,8 @@ local function PaintBody(self)
 end
 
 function Editor:Paint()
-    if self.EnsureSample then self:EnsureSample(self.sampleKind) end
+    if self.painting then return end -- Size callbacks can run during a render.
+    if not self.groupPreviewEnabled and self.EnsureSample then self:EnsureSample(self.sampleKind) end
     self._painted = true
     local pendingLayout = self.pendingDockLayout
     self.pendingDockLayout = nil
@@ -435,11 +439,11 @@ end
 -- The page's area header shows the matching sample (NameplatesWorkspace.lua).
 local SAMPLE_LABELS = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" }
 
-function Editor:ShowSample(kind, scope)
+function Editor:ShowSample(kind, scope, deferPaint)
     scope = scope or kind
     if self.sampleKind == kind and self.scope == scope then return end
     self.sampleKind, self.scope = kind, scope
-    if self.EnsureSample then self:EnsureSample(kind) end
+    if not deferPaint and self.EnsureSample then self:EnsureSample(kind) end
     self.friendlyElite = scope == "friendlyNpc"
     for _, handle in ipairs(self.handles) do self:Rekey(handle) end
     self.statusSample, self.allStatusSamples, self.opacitySample = nil, nil, nil
@@ -456,7 +460,7 @@ function Editor:ShowSample(kind, scope)
         P.SetTranslatedText(self.title, Tr("Preview – %s"):format(Tr(SAMPLE_LABELS[scope] or SAMPLE_LABELS[kind])))
     end
     self:Select(nil)
-    self:Paint()
+    if not deferPaint then self:Paint() end
 end
 
 local ELEMENTS = { anchor = "Health", text = "Name", cast = "Cast", status = "RaidIcon", power = "Power" }
@@ -700,7 +704,7 @@ Editor.BuildKit = BuildKit
 local function BindPreviewActions(ui)
     if Editor.bound == ui then return end
     Editor.bound = ui
-    P.ShowNameplatesSample = function(kind, scope) ui:ShowSample(kind, scope) end
+    P.ShowNameplatesSample = function(kind, scope, deferPaint) ui:ShowSample(kind, scope, deferPaint) end
     -- Stream A's "Select in preview" and the search on an X/Y/size/layer key.
     P.NameplatesPreviewFocusKey = function(key) return Geometry().FocusKey(ui, key) end
     P.ShowNameplatesAuraSample = function(key) ui:ShowAuraSample(key) end
@@ -750,9 +754,7 @@ function Editor.Create(ctx, builder, sections)
             true),
     }, { __index = Editor })
     ui.previewRole, ui.previewRoleSource = nil, P.Get(ID, "enemyPreviewRole")
-    -- The true preview: the composite of every part that is on, so each can
-    -- be moved, on a plate that is not the target (NameplatesPreviewState);
-    -- a Sample switch turned off ("~= false") really takes its state away.
+    -- The interactive preview layers all enabled parts of a non-target plate.
     ui.showAll = true
     ui.title = section.title
     BindPreviewActions(ui)

@@ -318,14 +318,8 @@ function Fonts.OwnsColor(rule)
     return ui and ui.registered and (colorKeys[rule.key] or statusScope[rule.key]) ~= nil
 end
 
-local function StatusMeta(scope, sectionId)
-    return P.Meta(PAGE, ID, "action.statusTextColors." .. scope, "action", sectionId)
-end
-
-local function StatusRules(scope)
-    local rules, catalog = {}, P.catalog[ID].rules
-    for _, key in ipairs(statusKeys[scope]) do rules[#rules + 1] = catalog[key] end
-    return rules
+local function ColorMeta()
+    return P.Meta(PAGE, ID, "action.textColors", "action", LEGACY_COLORS)
 end
 
 local function NameColors(ctx, body, y, width, sectionId)
@@ -333,9 +327,8 @@ local function NameColors(ctx, body, y, width, sectionId)
     for _, scope in ipairs(SCOPES) do
         local color = catalog[scope .. "NameColor"]
         local toggle = catalog[color.enableKey]
-        rules[#rules + 1], rules[#rules + 2] = toggle, color
+        rules[#rules + 1] = toggle
         labels[toggle.key] = scope == "friendlyNpc" and "Friendly NPC name color" or color.label
-        labels[color.key] = "Custom color"
     end
     local grid = P.RuleRows(PAGE, ID, rules, nil, sectionId)
     for _, row in ipairs(grid.rows) do
@@ -347,13 +340,11 @@ end
 
 local function ColorRules(ctx, body, y, width, sectionId)
     local rules, scopes, catalog = {}, {}, P.catalog[ID].rules
-    for _, entry in ipairs(NAME_RULES) do
-        rules[#rules + 1], scopes[entry[1]] = catalog[entry[1]], entry[2]
-    end
-    for _, entry in ipairs(OTHER_TEXT_COLORS) do
-        local rule = P.Suite.CopyRule(catalog[entry[1]])
-        rule.inlineColorPage = PAGE
-        rules[#rules + 1], scopes[rule.key] = rule, entry[2]
+    for _, entries in ipairs({ NAME_RULES, OTHER_TEXT_COLORS }) do
+        for _, entry in ipairs(entries) do
+            local rule = catalog[entry[1]]
+            if not rule.color then rules[#rules + 1], scopes[rule.key] = rule, entry[2] end
+        end
     end
     local grid = P.RuleRows(PAGE, ID, rules, nil, sectionId)
     for _, row in ipairs(grid.rows) do
@@ -460,27 +451,33 @@ function Fonts.AttachColorLink(body, sectionId, key, getTab, y)
     return button
 end
 
-local function StatusColors(ctx, body, y, width, sectionId)
-    P.Text(body, "Status icons", 16, y, width, nil, "section")
-    y = y - 23
-    local gap, column = 10, math.floor((width - 10) / 2)
-    for index, scope in ipairs(SCOPES) do
-        local rules, button = StatusRules(scope)
-        local row, col = math.floor((index - 1) / 2), (index - 1) % 2
-        local title = SCOPE_LABELS[scope]
-        button = P.Button(ctx, body, title, 16 + col * (column + gap), y - row * 33, column, function()
-            P.OpenRuleColors(button, title, ID, rules)
-        end, nil, StatusMeta(scope, sectionId))
+local function TextColors()
+    local colors, seen, catalog = {}, {}, P.catalog[ID].rules
+    local function Add(key, scope)
+        local rule = catalog[key]
+        if not rule.color or rule.hidden or seen[key] then return end
+        seen[key] = true
+        local copy = P.Suite.CopyRule(rule)
+        if scope then copy.label = P.Tr(SCOPE_LABELS[scope]) .. " - " .. P.Tr(rule.label) end
+        colors[#colors + 1] = copy
     end
-    return y - 66
+    for _, scope in ipairs(SCOPES) do Add(scope .. "NameColor", scope) end
+    for _, entry in ipairs(NAME_RULES) do Add(entry[1], entry[2]) end
+    for _, entry in ipairs(OTHER_TEXT_COLORS) do Add(entry[1], entry[2]) end
+    for _, scope in ipairs(SCOPES) do
+        for _, key in ipairs(statusKeys[scope]) do Add(key, scope) end
+    end
+    return colors
 end
 
 local function BuildColors(ctx, body, y, width, sectionId)
-    P.Text(body, "Name colors", 16, y, width, nil, "section")
-    local help = P.Description(body, "Custom name colors override the other name colors for that reaction.", 16, y - 23, width)
-    y = NameColors(ctx, body, y - 35 - math.ceil(help:GetStringHeight() or 14), width, sectionId)
+    y = P.SectionHeading(body, "Name colors", y, width)
+    local help = P.Description(body, "Custom name colors override the other name colors for that reaction.", 16, y, width)
+    y = NameColors(ctx, body, y - 12 - math.ceil(help:GetStringHeight() or 14), width, sectionId)
     y = ColorRules(ctx, body, y - 8, width, sectionId)
-    return StatusColors(ctx, body, y - 8, width, sectionId)
+    local dots = P.AttachSectionColors(ctx, body, "Text Colors", ID, TextColors())
+    if dots then P.M.RegisterControlMetadata(dots, ColorMeta(), "Text Colors", "button") end
+    return y
 end
 
 local function ColorSettings()
@@ -524,9 +521,8 @@ function Fonts.TargetForSetting(settingKey)
             return page, target, route
         end
         local target = { sectionId = LEGACY_COLORS }
-        local scope = statusScope[key]
-        if scope then
-            target.controlId = StatusMeta(scope, LEGACY_COLORS).controlId
+        if catalogRules[key].color then
+            target.controlId = ColorMeta().controlId
         else
             target.settingKey = settingKey
         end

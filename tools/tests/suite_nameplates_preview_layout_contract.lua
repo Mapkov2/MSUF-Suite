@@ -427,6 +427,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             FlowLayerChips = shared.PreviewHelpers.FlowLayerChips,
             CreateLayerButton = shared.PreviewHelpers.CreateLayerButton,
         } or {}
+        T.EditorRole = function(_, fallback) return fallback end
         T.Font = function(parent, _, text) local f = Frame(parent); f:SetText(text); return f end
         T.Button = function(parent, text, width, height)
             local f = Frame(parent)
@@ -874,6 +875,21 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         fixed.onActivate()
         ui:Edit("anchor")
         assert(ui.fitMode and ui.zoom > 0 and ui.stage.scale == ui.zoom, "the expanded editor did not fit the selected plate")
+        do
+            local canvas, stage = ui.canvas, ui.stage
+            local width, height, scale = canvas.GetWidth, canvas.GetHeight, stage.SetScale
+            local zoom = ui.zoom
+            stage.SetScale = function() error("fit applied an unfinished viewport") end
+            canvas.GetWidth = function() return 1 end
+            P.NameplatesPreviewLayout.UpdateViewport(ui)
+            canvas.GetWidth = width
+            canvas.GetHeight = function() return 1 end
+            P.NameplatesPreviewLayout.UpdateViewport(ui)
+            canvas.GetHeight, stage.SetScale = height, scale
+            assert(ui.zoom == zoom, "unfinished viewport overwrote the current zoom")
+            P.NameplatesPreviewLayout.UpdateViewport(ui)
+            assert(stage.scale == ui.zoom and ui.zoom > 0, "fit did not resume")
+        end
         assert(expander.expanded and section:GetHeight() == 624 and not ui.compact,
             "the editor did not keep its fixed header open")
         -- Parts that are off stay in place, dimmed: there is no "Not on the plate" group.
@@ -1470,6 +1486,20 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             assert(math.abs((left + right - x - r) / 2) < .01, "Fit did not center the visible elements horizontally")
             assert(math.abs((bottom + top - y - t + ui.fitTop - ui.fitBottom) / 2) < .01,
                 "Fit did not center within the usable viewport")
+        end
+        CheckFit()
+        local previousWidth = ui.canvas:GetWidth()
+        ui.canvas:SetWidth(704)
+        fit.scripts.OnClick(fit)
+        for _, scale in ipairs({ .8, 1.18, 1 }) do
+            ui.canvas:SetScale(scale)
+            ui.canvas:SetWidth(scale == 1 and previousWidth or 267 / scale)
+            if ui.canvas.scripts.OnSizeChanged then ui.canvas.scripts.OnSizeChanged(ui.canvas) end
+            local left, _, right = Rect(ui.canvas)
+            for _, handle in ipairs({ hp, cast }) do
+                local x, _, r = Rect(handle)
+                assert(x >= left and r <= right, "Fit clipped the resized sample at scale " .. scale)
+            end
         end
         CheckFit()
         local selectedInset = ui.fitTop

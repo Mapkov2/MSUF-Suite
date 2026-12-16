@@ -72,6 +72,10 @@ local COMPOSITE = { target = "targetSample", focus = "focusSample", raid = "raid
 function State.Shown(ui, key)
     if key == "raid" and (ui.statusSample == "RaidIcon" or ui.allStatusSamples) then return true end
     if (key == "target" or key == "focus") and State.Get(ui, key) then return true end
+    if key == "raid" and ui.scope == "friendly" and ui.raidMarked == nil then
+        local sample = ui.samplesByPrefix and ui.samplesByPrefix.friendly
+        if sample and sample.metrics.namesOnly then return false end
+    end
     local field = COMPOSITE[key]
     if ui[field] == true then return true end
     return ui.showAll == true and ui[field] ~= false

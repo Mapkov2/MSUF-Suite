@@ -67,7 +67,7 @@ local function PrepareDependent()
         "enemyCastTargetHighlight" }) do dependent[key] = { "enemyCastDisplay", "nameplateCastBarDisplay", index } end
     for _, group in ipairs(Style.AuraGroups) do
         for key, bit in pairs(Style.AuraBits) do
-            dependent[group.key .. key] = { group.key .. "AuraMode", group.cvar, bit }
+            dependent[group.key .. key] = { group.key .. "AuraMode", group.cvar, bit, key }
         end
     end
 end
@@ -126,14 +126,72 @@ local function ToggleRow(row, key, get, set)
     row.label = P.Tr(labels[key] or row.label)
 end
 
-local function EditFlag(key, group, on)
-    if P.Get(ID, group[1]) == 2 then return P.Set(ID, key, on) end
-    local values = { [group[1]] = 2 }
-    for sibling, source in pairs(dependent) do
-        if source[1] == group[1] then values[sibling] = NativeFlag(source[2], source[3], P.Get(ID, sibling)) end
+local function NativeFlags(mode)
+    local values = {}
+    for key, source in pairs(dependent) do
+        if source[1] == mode then values[key] = NativeFlag(source[2], source[3], P.Get(ID, key)) end
     end
-    values[key] = on
+    return values
+end
+
+local function EditFlag(key, group, on)
+    if group[4] then
+        local switches = P.Suite.ProfileWorkbenchBridge.partSwitches[P.Suite.DB]
+        if group[4] == "Debuffs" or switches and switches[group[1]] then
+            return P.SetNameplateAuraFlags({ key }, on)
+        end
+    end
+    if P.Get(ID, group[1]) == 2 then return P.Set(ID, key, on) end
+    local values = NativeFlags(group[1])
+    values[group[1]], values[key] = 2, on
     return P.SetMany(ID, values)
+end
+
+-- A part switch owns just its flag. Remember each group's mode and value, including mixed enemy groups.
+function P.SetNameplateAuraFlags(keys, on)
+    if P.Combat() then return false end
+    PrepareDependent()
+    local switches, db = P.Suite.ProfileWorkbenchBridge.partSwitches, P.Suite.DB
+    local saved, values = P.Suite.CopyValue(switches[db] or {}), {}
+    for _, key in ipairs(keys) do
+        local mode = dependent[key][1]
+        local state, currentMode = saved[mode], values[mode] or P.Get(ID, mode)
+        if not state or currentMode ~= 2 then
+            state = { mode = currentMode, before = {}, applied = {} }
+            if state.mode ~= 2 then
+                -- Custom mode owns the entire mask, even after the session's switches are gone.
+                state.stored = {}
+                for flag, native in pairs(NativeFlags(mode)) do
+                    state.stored[flag], values[flag] = P.Get(ID, flag), native
+                end
+            end
+            saved[mode] = state
+        end
+        local current = values[key]
+        if current == nil then current = P.Get(ID, key) end
+        if state.applied[key] ~= nil and state.applied[key] ~= on and current == state.applied[key] then
+            values[key] = state.before[key]
+            state.applied[key], state.before[key] = nil, nil
+        elseif state.applied[key] ~= on or current ~= on then
+            state.before[key], state.applied[key], values[key] = current, on, on
+        end
+        values[mode] = 2
+        if not next(state.applied) then
+            if state.stored then
+                for flag, stored in pairs(state.stored) do values[flag] = stored end
+            end
+            values[mode], saved[mode] = state.mode, nil
+        end
+    end
+    local label = #keys == 1 and P.catalog[ID].rules[keys[1]].label or P.catalog[ID].title
+    return P.WithHistory(P.Tr(label), "suite:nameplates.multiple", function()
+        local before = switches[db]
+        switches[db] = next(saved) and saved or nil
+        local ok, reason = P.S.SetMany(ID, values)
+        if not ok then switches[db] = before end
+        P.Refresh()
+        return ok, reason
+    end, "provider:MSUF_Suite")
 end
 
 local function NeutralDisplay(row)

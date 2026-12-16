@@ -2,7 +2,7 @@ local _, P = ...
 -- The nameplate preview's animation plan (polish1/preview.md section 7,
 -- DECISIONS.md "Live animation") on the shared driver (Menu/PreviewMotion.lua):
 -- the sample animates where the game does, only while the preview shows, out
--- of combat, outside the compact strip and Compare.
+-- of combat, outside the compact strip and on request in the overview.
 --   cast       the cast loop (fill and countdown), also uninterruptible and
 --              while castbar parts are edited (no freeze): a Lua mover
 --   interrupt  the Interrupted sample: the castbar shake (engine Translation,
@@ -22,10 +22,16 @@ local TIMER_FROM = 7
 local SHAKE_PAUSE = 1.6
 
 function Motion.Attach(ui)
-    ui.motion = P.PreviewMotion.New(ui.body, { paused = function() return ui.compact or ui.groupPreviewEnabled end })
+    ui.motion = P.PreviewMotion.New(ui.body, { paused = function()
+        return ui.compact or ui.groupPreviewEnabled and not ui.groupAnimating
+    end })
 end
 
 local function Live(ui)
+    if ui.groupPreviewEnabled and ui.groupAnimating and ui.groupPreview then
+        local first = ui.groupPreview.samples[1]
+        return first and first.sample.cell:IsShown() and first.sample or nil
+    end
     local s = ui.samplesByPrefix and ui.samplesByPrefix[ui.sampleKind]
     if s and not s.static and not ui.compact and not ui.groupPreviewEnabled and s.cell:IsShown() then return s end
 end

@@ -13,6 +13,18 @@ local Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows
     sliderOff = P.MergedRows.Editors.sliderOff }
 Rows.EDITORS = Editors
 
+function Editors.friendlyLocations(env, row, spec)
+    local data = {}
+    for _, item in ipairs(spec.locations) do
+        local proxy = Rows.Proxy(Rows.Rule(item[1]))
+        proxy.label = item[2]
+        data[#data + 1] = proxy
+    end
+    local bottom, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, data, 0, env.controlWidth, nil, env.sectionId, 1)
+    for _, entry in ipairs(entries) do row.widgets[#row.widgets + 1] = entry.widget end
+    return bottom
+end
+
 -- Blizzard owns the aura scale override per CVar. Zero releases it and keeps the stored custom percentage.
 function Editors.auraSize(env, row, spec)
     local modeKey, valueKey = spec.keys[1], spec.keys[2]
