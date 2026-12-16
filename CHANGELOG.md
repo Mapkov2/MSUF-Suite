@@ -1,5 +1,27 @@
 # MSUF Suite Changelog
 
+## 0.88 Beta - 2026-12-16
+
+Changes since 0.87 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
+
+### Find and preview settings
+
+- Open a section from the editor overview to jump to its settings. The HUD overview brings tools such as quest progress, announcements and the flight timer together.
+- Compare looks for action bars, bags, chat, the minimap, nameplates, tooltips and more. The editor groups related settings and gives undo steps clearer names.
+- Browse buff reminders by section and adjust cooldown settings alongside the preview. Search can find spell and item names before their modules open.
+
+### Setup and appearance
+
+- Try the Sha Season 1 layout in setup. Browse the layout screenshots and press Escape to close an enlarged picture while keeping the gallery open.
+- Choose shaped action bar backgrounds and keypress effects. Customize the cursor mask and trail, then preview the result.
+- Adjust which minimap buttons appear together. The minimap follows changes to native button visibility and zoom.
+
+### Fixes
+
+- Fixed issues with bag filters, currency previews and pet cages in inventory history.
+- Updated watched quest and tracker item handling. Fixed stale waypoints and enemy cast rows after leaving Edit Mode.
+- Improved chat font updates, native window controls and dungeon shortcuts. Fixed cases where enabled modules could miss startup during login.
+
 ## 0.87 Beta - 2026-12-15
 
 Changes since 0.86 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
