@@ -1,5 +1,22 @@
 # MSUF Suite Changelog
 
+## 0.89 Beta - 2026-12-16
+
+Changes since 0.88 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Settings and previews
+
+- Compare styles for action bars, bags, chat, data texts, the damage meter, minimap, nameplates and tooltips. The selected style is easier to identify after applying a preset or using Undo.
+- See which settings are shared across bars and open them from the section list. Long descriptions now fit narrow rows.
+- Resize or zoom the editor while keeping the preview and its controls in view. Updated preview tools for buff reminders, HUD indicators and action bars.
+
+### Fixes
+
+- Undo and Redo now restore section switches, including switches that control several settings together.
+- On Retail, selected potion buffs can appear in compact cooldown groups even when inactive entries fill the list.
+- The experience bar preview now reflects the selected progress source and can show the maximum-level state.
+- Resetting the minimap now asks for confirmation.
+
 ## 0.88 Beta - 2026-12-16
 
 Changes since 0.87 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
