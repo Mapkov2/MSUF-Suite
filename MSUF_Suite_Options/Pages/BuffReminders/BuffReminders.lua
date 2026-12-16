@@ -1,26 +1,15 @@
 local _, P = ...
-local S, Tr = P.S, P.Tr
+-- The Buff Reminders page (Suite editor pattern v2) on the shared editor shell (Menu/EditorShell.lua):
+-- Reminders | Icons and place | When shown. BuffRemindersRegistry.lua registers the parts and settings at load,
+-- BuffRemindersHomesData.lua puts them into the homes of the three tabs, BuffRemindersAdapter.lua has the module
+-- hooks and the editors that host the page's own builders, BuffRemindersTiles.lua draws the tiles. This file keeps
+-- the gates, the tab bar, the top bar and the layout of the tab "Reminders": its tiles and settings take the room
+-- of the parts list and the settings column (the list is not needed there), the preview keeps its width.
+local M, W, Tr = P.M, P.W, P.Tr
 local PAGE, ID = "suite_buffReminders", "buffReminders"
-local ADDON = "MSUF_Suite_BuffReminders"
 -- The recommended consumables use Retail's items and equipment rules.
 P.Requires.modernEquipment = function() return P.Suite.Client.modernEquipment == true end
 P.Requires.foreverEquipment = function() return P.Suite.Client.isForever == true end
-
--- { catalog section, accordion title } in page order.
-local SECTIONS = {
-    { "tracking", "General reminders" },
-    { "classReminders", "Class reminders" },
-    { "demons", "Warlock demon choice" },
-    { "recommended", "Recommended consumables", "modernEquipment" },
-    { "foreverConsumables", "Consumables", "foreverEquipment" },
-    { "visibility", "All reminders" },
-    { "readycheck", "Ready check" },
-    { "classVisibility", "Class and group reminders" },
-    { "personalVisibility", "Personal spell reminders" },
-    { "consumableVisibility", "Consumable and weapon reminders" },
-    { "appearance", "Icons" },
-    { "position", "Position" },
-}
 
 -- Class reminders and Warlock demon checks apply to their own class.
 P.Gates[ID] = function(rule)
@@ -41,149 +30,123 @@ P.Gates[ID] = function(rule)
     return true
 end
 
--- The map the player stands on joins the map potion's list once.
-local function AddPotionMap()
-    local map = C_Map.GetBestMapForUnit("player")
-    if not P.Suite.Public(map) or type(map) ~= "number" or map <= 0 then return end
-    local value = P.Get(ID, "mapPotionMaps")
-    for token in value:gmatch("%d+") do
-        if tonumber(token) == map then return end
-    end
-    P.Set(ID, "mapPotionMaps", value == "" and tostring(map) or value .. "," .. map)
+------------------------------------------------------------------ top bar
+local function TopSpec()
+    local action = P.PlannerAction("preparation")
+    local section = PAGE .. "_buffReminders_module"
+    return { page = PAGE, module = ID,
+        buttons = { { id = "planner", label = action[1], click = action[2], enabled = action[3],
+            meta = P.Meta(PAGE, ID, "action." .. action.key, "action", section) } },
+        switch = { label = "Enable Buff Reminders", get = function() return P.Get(ID, "enabled") end,
+            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
--- The card's last button: shown only while the map potion reminder is on.
-local function PotionMapButton(ctx)
-    return function(_, button, key)
-        if key ~= "action.potionMap" then return end
-        P.M.AddTooltip(button, Tr("Add this map to the potion maps"),
-            Tr("Adds the map you are on to Maps for the potion."), { hook = true })
-        P.M.TrackRefresh(ctx, function() button:SetShown(P.Get(ID, "mapPotion") == true) end)
+------------------------------------------------------------------ tabs
+-- The tab shown last stays (menu state); each tab opens on its first home, "Reminders" on the tile picked last.
+local TABS = { { value = "reminders", text = "Reminders" }, { value = "icons", text = "Icons and place" },
+    { value = "shown", text = "When shown" } }
+local FIRST = { icons = "icons", shown = "hide" }
+local DEFAULT_TILE = "classBuff"
+
+local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_BuffRemindersTabs") end
+local function CurrentTab()
+    local tab = TabState().tab
+    return (tab == "icons" or tab == "shown") and tab or "reminders"
+end
+
+-- The reminders tab: the settings column takes the parts list's room too, the preview stands where it stood.
+local function Takeover(ui)
+    if not P.EditorHomes.Of(ui.mod) then return end -- the tiles that need the room come with the homes
+    local columns = ui.columns
+    ui.elementPanel:SetShown(CurrentTab() ~= "reminders")
+    if CurrentTab() ~= "reminders" or not columns or columns.stacked then return end
+    -- The Suite's fallback columns (older hosts) carry no gap or listX: parts list first, then the preview.
+    local gap = columns.gap or (columns.previewX - columns.list)
+    local width = columns.list + gap + columns.inspector
+    local previewFirst = (columns.preview or 0) > 0
+        and columns.previewX < math.min(columns.listX or 0, columns.inspectorX)
+    local x = previewFirst and columns.preview + gap or 0
+    local inspector = ui.inspector
+    inspector:ClearAllPoints()
+    inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT", x, 0)
+    inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", x, 0)
+    inspector:SetWidth(width)
+    local column = ui.previewColumn
+    if column and (columns.preview or 0) > 0 then
+        local previewX = previewFirst and 0 or width + gap
+        column:ClearAllPoints()
+        column:SetPoint("TOPLEFT", ui.body, "TOPLEFT", previewX, 0)
+        column:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", previewX, 0)
+        column:SetWidth(columns.preview)
     end
 end
 
-local function SkinStatus(ctx)
-    return function(body, y, width)
-        local height = P.Suite.HostBridge.IconSkinStatusRow(P.M, ctx, body, 16, y - 8, width, P.IconSkinKey(ID))
-        return height > 0 and y - 8 - height or y
+-- keep: the jump that asked brings its own part.
+local function ShowTab(page, tab, keep)
+    local state = TabState()
+    local changed = state.tab ~= tab
+    state.tab = tab
+    if page.selector then page.selector:Refresh() end
+    local ui = page.ui
+    if not ui or not changed and not keep then return end
+    if not keep then
+        ui.inspectedKey = tab == "reminders" and (state.tile or DEFAULT_TILE) or FIRST[tab]
+        ui.preview:Select(ui.inspectedKey) -- the preview's frame follows the new pick
     end
+    ui.homeShown = nil
+    ui:Layout()
 end
 
-local function PlaySoundChoice(choice)
-    if P.PreviewCanvas.Runtime(ADDON, "BuffRemindersPlaySound") then
-        return S.BuffRemindersPlaySound(choice, P.Get(ID, "reminderSoundChannel"))
-    end
+local function TabBar(ctx, head, page)
+    local values = {}
+    for index, tab in ipairs(TABS) do values[index] = { value = tab.value, text = Tr(tab.text) } end
+    page.selector = W.ScopeOverrideBar(ctx, head, { values = values, width = 460, maxRight = 460, label = "",
+        labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = function(tab) ShowTab(page, tab) end })
+    M.BindSegment(ctx, page.selector, CurrentTab, function(tab) ShowTab(page, tab) end, P.Meta(PAGE, ID, "view.tab", "ephemeral"))
 end
 
-local function BindSoundPicker(_, entries)
-    for _, entry in ipairs(entries or {}) do
-        local widget, rule = entry.widget, entry.rule
-        if widget and rule.key == "reminderSound" then
-            widget:SetScript("OnClick", function(anchor)
-                if not P.RuleEnabled(ID, rule) then return end
-                P.OpenSoundChoicePicker(anchor, P.Get(ID, rule.key), rule.choices,
-                    function(value)
-                        if P.RuleEnabled(ID, rule) then P.Set(ID, rule.key, value) end
-                    end, PlaySoundChoice)
-            end)
-            widget:HookScript("OnHide", P.CloseSoundChoicePicker)
-            return
+-- Hooks that need the page: the homes layer asks for the tab and opens the one of a jump's home (search hit,
+-- preview click, nav); the tile picked last is where the tab "Reminders" opens next time. They join the module's
+-- adapter in the page's Attach. Adapter.page: the page copy on screen (Maximize builds a second one).
+local Adapter = P.BuffRemindersAdapter
+local selectInPreview = Adapter.Select
+local HOOKS = {
+    HomesTab = function() return CurrentTab() end,
+    SetHomesTab = function(_, tab)
+        if Adapter.page then ShowTab(Adapter.page, tab, true) end
+    end,
+    Select = function(ui, part, show)
+        if part and part.listGroup ~= "icons" and part.listGroup ~= "shown" and part.listGroup ~= "global" then
+            TabState().tile = part.key
         end
-    end
-end
+        return selectInPreview(ui, part, show)
+    end,
+}
 
--- Typed item and spell fields: "Choose" opens the Cooldown Manager's picker;
--- a pick writes the ID as typing it would (a spell joins the list).
-local function PickInto(rule)
-    return function(id)
-        local ok, reason = false, nil
-        if P.RuleEnabled(ID, rule) then
-            if rule.spells then ok, reason = P.ReminderEditor.Add("spell", tostring(id))
-            else ok, reason = P.Set(ID, rule.key, tostring(id)) end
-        end
-        P.Refresh()
-        if not ok then return reason or "That did not work." end
-    end
-end
-
-local function BindChoosers(ctx)
-    return function(_, entries)
-        for _, entry in ipairs(entries or {}) do
-            local rule = entry.rule
-            if entry.widget and (rule.items or rule.spells) then
-                P.ReminderEditor.ChooseButton(ctx, entry.widget, rule.items and "item" or "spell",
-                    function() return P.RuleEnabled(ID, rule) end, PickInto(rule))
-            end
-        end
-    end
-end
-
--- X and Y are set in Edit Mode (the "buffs" mover's drag or popup, attached, free or
--- beside the cursor): one line replaces their rows; the section reset still covers them.
-local POSITION = { text = "X and Y are set in Edit Mode: drag the reminders or type them in their popup.",
-    page = PAGE, id = ID, section = PAGE .. "_position", keys = { "x", "y" } }
-
-local function AnchorGrid(ctx, all)
-    return function(body, y, width)
-        local rules = {}
-        for _, rule in ipairs(all) do
-            if rule.key ~= "x" and rule.key ~= "y" then rules[#rules + 1] = rule end
-        end
-        local section = POSITION.section
-        local built = P.RuleRows(PAGE, ID, rules, nil, section)
-        for i = #built.strings, 1, -1 do
-            local rule = built.strings[i]
-            if rule.key == "anchorTarget" then
-                table.remove(built.strings, i)
-                local row = P.Meta(PAGE, ID, rule.key, "setting", section)
-                row.id, row.label, row.kind = rule.key, Tr(rule.label), "dropdown"
-                row.get = function() return P.Get(ID, "anchorTarget") end
-                row.set = function(value) return P.Set(ID, "anchorTarget", value) end
-                row.values = function()
-                    local values = P.Suite.HostBridge.EditAnchorChoices("external:msufsuite.buffreminders:buffs")
-                    local current, found = P.Get(ID, "anchorTarget"), false
-                    for _, value in ipairs(values) do if value.value == current then found = true end end
-                    if not found then values[#values + 1] = { value = current, text = Tr("Unavailable") } end
-                    return values
-                end
-                table.insert(built.rows, 1, row)
-                table.insert(built.pending, 1, rule)
-            end
-        end
-        local bottom, entries = P.RuleGrid(ctx, body, PAGE, ID, rules, y, width, nil, section, nil, built)
-        return P.CDMPage.PositionNote(body, bottom, width, POSITION), entries
-    end
-end
-
+------------------------------------------------------------------ page
 local function Build(ctx)
-    local b, ui = P.MenuWorkspace.Builder(ctx, { page = PAGE, module = ID, title = "Buff Reminders", height = 202,
-        tabs = {
-            { id = "reminders", label = "What to remind",
-                sections = "buffReminders_module composer tracking classReminders demons recommended foreverConsumables readycheck" },
-            { id = "visibility", label = "When to show", sections = "visibility classVisibility personalVisibility consumableVisibility" },
-            { id = "appearance", label = "Appearance", sections = "appearance position" },
-        } })
-    P.MenuSamples.Reminders(ui)
-    P.ModuleCard(ctx, b, PAGE, ID, {
-        P.PlannerAction("preparation"),
-        { "Add this map to the potion maps", AddPotionMap, nil, key = "potionMap" },
-    }, { prepareControl = PotionMapButton(ctx) })
-    P.ReminderEditor.Build(ctx, b)
-    local choosers = BindChoosers(ctx)
-    for _, section in ipairs(SECTIONS) do
-        if not section[3] or P.Requires[section[3]]() then
-            if section[1]:match("Visibility$") then
-                P.ReminderVisibility.Build(ctx, b, section[1], section[2])
-            else
-                P.MenuWorkspace.Rules(ctx, b, PAGE, ID, PAGE .. "_" .. section[1], Tr(section[2]),
-                    P.SectionRules(ID, section[1]), { open = false,
-                        extra = section[1] == "appearance" and SkinStatus(ctx) or nil,
-                        onBuilt = section[1] == "appearance" and BindSoundPicker or choosers,
-                        grid = section[1] == "position" and AnchorGrid(ctx, P.SectionRules(ID, "position")) or nil })
-            end
+    local page = {}
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Buff Reminders", height = 640, adapter = HOOKS,
+        actions = function(head, shell)
+            TabBar(ctx, head, page)
+            P.EditorTopBar.Actions(ctx, head, shell, TopSpec())
+        end,
+        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
+        preview = function(shell, parent) return P.BuffRemindersPreview.New(shell, parent) end })
+    Adapter.page = page
+    page.showTab = function(tab) ShowTab(page, tab) end
+    local ui = page.ui
+    if ui then
+        local paint = ui.Paint
+        function ui:Paint(...)
+            Takeover(self)
+            paint(self, ...)
+            self.preview:ShowFields()
         end
+        ui.body:HookScript("OnShow", function() Adapter.page = page end)
+        ui.inspectedKey = CurrentTab() == "reminders" and (TabState().tile or DEFAULT_TILE) or FIRST[CurrentTab()]
+        ui:Layout()
     end
-    P.MenuWorkspace.Finish(ui)
 end
 
 P.RegisterPage({ key = PAGE, label = "Buff Reminders", title = "Buff Reminders", build = Build, icon = { 7, 1 },

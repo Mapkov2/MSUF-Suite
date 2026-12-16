@@ -74,25 +74,21 @@ P.PreviewCanvas = { Runtime = function(addon, export)
     assert(addon == "MSUF_Suite_BuffReminders" and export == "BuffRemindersPlaySound")
     return available
 end }
-local page, sound = nil, New()
+local sound = New()
 local choice = { key = "reminderSound", choices = { "None", "Raid warning", "Ready check", "Quest log", "Alarm clock", "Map ping", "Whisper" } }
 P.Help = function(text) return text end
-P.RegisterPage = function(spec) page = spec end
-P.ModuleCard, P.PlannerAction, P.SectionRules = noop, noop, noop
-P.MenuSamples = { Reminders = noop }
-P.ReminderEditor, P.ReminderVisibility = { Build = noop }, { Build = noop }
-P.MenuWorkspace = {
-    Builder = function() return {}, {} end, Finish = noop,
-    Rules = function(_, _, _, _, section, _, _, opts)
-        if section == "suite_buffReminders_appearance" then
-            assert(opts.onBuilt, "the Icons section did not bind a sound picker")
-            opts.onBuilt({}, { { rule = choice, widget = sound } })
-        end
-    end,
-}
-Load("BuffReminders", P)
+-- The sound row of the Buff Reminders editor (adapter editor soundChoice) binds the picker to the rule's widget.
+P.M = {}
+P.EditorRegistry = { Module = function()
+    return { page = "suite_buffReminders", adapter = {}, rows = { Rule = function() return choice end, Proxy = function(rule) return rule end } }
+end }
+P.RuleGrid = function() return -30, { { rule = choice, widget = sound } } end
+P.BuffRemindersTiles = { PickerRow = noop } -- the adapter hands the tiles of the tab Reminders to the shell
+Load("BuffRemindersAdapter", P)
 Load("CooldownManagerSounds", P)
-page.build({})
+local row = { frame = New(), widgets = {} }
+assert(P.BuffRemindersAdapter.Editors.soundChoice({ ctx = {}, controlWidth = 300, sectionId = "section" }, row,
+    { keys = { "reminderSound" } }) == -30 and row.widgets[1] == sound, "the sound row did not bind a sound picker")
 
 assert(not P.OpenSoundChoicePicker(sound, 1, nil, noop, noop) and not P.OpenSoundChoicePicker(sound, 1, {}, noop, noop),
     "a missing fixed list may not open the cooldown manager catalog")

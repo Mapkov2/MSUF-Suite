@@ -1,0 +1,246 @@
+local _, P = ...
+-- The tiles of the tab "Reminders": every reminder is a tile with its real icon and a tick (the part's switch);
+-- a click picks it and its settings stand under the grid (the picker home's sections). The groups are the registry's
+-- list groups; a reminder of another class waits in "Other classes", muted but still reachable. The adapter hands
+-- PickerRow to the picker home instead of the generic text tiles (EditorHomes: adapter.PickerRow).
+local M, T, Tr = P.M, P.T, P.Tr
+local List = P.ElementList
+local ID = "buffReminders"
+local TILE_H, TILE_GAP, ICON, HEAD_H, INFO_H = 40, 6, 28, 24, 50
+local OTHER = "other"
+local UNKNOWN = 134400
+local SHOW_H = 34
+local Tiles = {}
+P.BuffRemindersTiles = Tiles
+
+-- A spell ({ spell = id }) or an item ({ item = id }) whose icon stands for the tile; the question mark when the
+-- client does not know it.
+local ICONS = {
+    classBuff = { spell = 6673 }, groupBuff = { spell = 21562 }, otherClassBuffs = { spell = 1126 },
+    classReminders = { spell = 465 }, autoFood = { spell = 433 }, autoFlask = { item = 171276 },
+    autoRune = { item = 190384 }, autoWeapon = { item = 171285 }, autoRoguePoisons = { spell = 2823 },
+    restockNotice = { item = 5512 }, petPassiveWarning = { spell = 883 }, demonChoiceWarning = { spell = 688 },
+    healthstoneFromWarlock = { item = 5512 }, soulstoneOnAlly = { spell = 20707 }, beaconOnAlly = { spell = 53563 },
+    campfireBuff = { spell = 818 }, mapPotion = { item = 171270 }, ownReminders = { spell = 1459 },
+    readyCheckIssues = { spell = 59752 }, readyCheckRaidBuffNames = { spell = 6673 }, readyCheckMana = { spell = 5405 },
+    foreverWellFed = { spell = 433 }, foreverSleepingBag = { spell = 8690 }, foreverMagicalAwareness = { spell = 1459 },
+    foreverWeaponItems = { item = 171285 }, foreverWeaponImbues = { spell = 2823 },
+    foreverGatherTracking = { spell = 2383 }, foreverFindTreasure = { spell = 2481 },
+}
+
+-- The first spell of a class reminder's plan on this client: the icon its sample shows (the module's own rule,
+-- Preview.lua SampleSpell).
+local function PlanSpell(def)
+    local plan = P.Suite.Client.isForever and def.forever or def.retail
+    if not plan then return nil end
+    if plan.kind == "imbue" then
+        local imbue = plan.imbues and plan.imbues[1]
+        return imbue and (imbue.spell or imbue.spells and imbue.spells[1])
+    end
+    return plan.casts and plan.casts[1]
+end
+
+-- The class reminder (its tile's part key) whose plan casts `spell` on this client: the preview icon of Shadowform opens
+-- its own tile, not My class buff. Built on the first ask (the definitions are fixed for the session).
+local byCast
+function Tiles.ClassReminderOf(spell)
+    if not byCast then
+        byCast = {}
+        for _, def in ipairs(P.Suite.BuffReminderClassReminders) do
+            local plan = P.Suite.Client.isForever and def.forever or def.retail
+            for _, cast in ipairs(plan and plan.casts or {}) do byCast[cast] = byCast[cast] or def.key end
+            for _, imbue in ipairs(plan and plan.imbues or {}) do
+                if imbue.spell then byCast[imbue.spell] = byCast[imbue.spell] or def.key end
+            end
+        end
+    end
+    return byCast[spell]
+end
+
+local function Icon(part, def)
+    local entry = ICONS[part.key]
+    local texture
+    if entry and entry.spell then texture = C_Spell.GetSpellTexture(entry.spell)
+    elseif entry and entry.item then texture = C_Item.GetItemIconByID(entry.item)
+    elseif def and def.key == part.key then
+        local spell = PlanSpell(def)
+        texture = spell and C_Spell.GetSpellTexture(spell)
+    end
+    return P.Suite.Public(texture) and type(texture) == "number" and texture or UNKNOWN
+end
+
+-- Whether the reminder is one of another class than the player's (the rule's own class gate).
+function Tiles.OtherClass(part)
+    local rule = part.presenceKey and P.catalog[ID].rules[part.presenceKey]
+    local expected = rule and (rule.foreverClass or rule.onlyClass or rule.section == "demons" and "WARLOCK" or nil)
+    if not expected then return false end
+    local _, class = UnitClass("player")
+    return P.Suite.Public(class) and type(class) == "string" and class ~= "" and class ~= expected
+end
+
+-- The class reminder definition of a part (nil for any other tile).
+local function Def(part)
+    for _, def in ipairs(P.Suite.BuffReminderClassReminders) do
+        if def.key == part.key then return def end
+    end
+end
+
+-- One sentence of what a tile does: the switch rule's tooltip.
+function Tiles.Sentence(part)
+    local rule = part.presenceKey and P.catalog[ID].rules[part.presenceKey]
+    local text = rule and rule.tooltip
+    return Tr(type(text) == "string" and text or "Shows an icon while this is missing.")
+end
+
+-- The part (on the tab When shown) whose areas decide where a tile's reminders show: the kind of reminder the runtime
+-- files it under (class, personal or consumable), the module-wide areas for the ready check; nil where one tile
+-- feeds two kinds (own spells are personal, own items consumable).
+local PERSONAL = { autoRoguePoisons = true, campfireBuff = true, foreverGatherTracking = true, foreverFindTreasure = true }
+local GROUP_KIND = { buffs = "kindClass", classes = "kindClass", helpers = "kindClass", consumables = "kindConsumable",
+    ready = "areas" }
+function Tiles.ShownIn(part)
+    -- Own spells and items feed two kinds; the raid buff names are asked in any area (Preparation.lua ReadyCheckActions).
+    if part.key == "ownReminders" or part.key == "readyCheckRaidBuffNames" then return nil end
+    if part.key == "mapPotion" then return "kindConsumable" end
+    return PERSONAL[part.key] and "kindPersonal" or GROUP_KIND[part.listGroup]
+end
+
+-- Where the tile's reminders show now, in words: every area is on for All reminders and for the kind, or some are.
+function Tiles.ShownText(kind)
+    local areas = P.BuffRemindersRegistryData.AREAS
+    local prefix, on = kind == "areas" and "" or kind:sub(5):lower() .. "_", 0
+    for _, area in ipairs(areas) do
+        if P.Get(ID, area) ~= false and P.Get(ID, prefix .. area) ~= false then on = on + 1 end
+    end
+    if on == #areas then return Tr("Everywhere") end
+    if on == 0 then return Tr("Nowhere") end
+    return Tr("In %d of %d areas"):format(on, #areas)
+end
+
+local function Groups(mod, parts)
+    local order, byId = {}, {}
+    for _, group in ipairs(mod.spec.listGroups or {}) do
+        if group.id ~= "global" and group.id ~= "icons" and group.id ~= "shown" then
+            byId[group.id] = { id = group.id, title = Tr(group.title), parts = {} }
+            order[#order + 1] = byId[group.id]
+        end
+    end
+    local other = { id = OTHER, title = Tr("Other classes"), parts = {} }
+    for _, part in ipairs(parts) do
+        local group = Tiles.OtherClass(part) and other or byId[part.listGroup]
+        if group then group.parts[#group.parts + 1] = part end
+    end
+    order[#order + 1] = other
+    return order
+end
+
+-- Whether the tile's switch can be written now: out of combat, a reminder of the player's class, and its rule open
+-- (a class reminder waits for the master switch of the class reminders; the standalone Forever ones do not).
+local function Writable(mod, tile, scope)
+    if P.Combat() or tile.otherClass then return false end
+    local keys = mod.rows.Presence(tile.part, scope)
+    local rule = keys and keys[1] and mod.rows.Rule(keys[1])
+    return rule ~= nil and P.RuleEnabled(ID, rule) == true
+end
+
+local function Paint(mod, tile, focus, scope)
+    local accent = T.colors.accent or T.colors.text
+    local part = tile.part
+    local on = select(2, mod.rows.Presence(part, scope)) == true
+    local dim = not on or tile.otherClass
+    tile.fill:SetColorTexture(accent[1], accent[2], accent[3], part == focus and 0.22 or 0)
+    tile.icon:SetDesaturated(dim)
+    tile.icon:SetAlpha(dim and 0.5 or 1)
+    local color = part == focus and T.colors.text or dim and T.colors.muted or T.colors.text
+    if tile.text then tile.text:SetTextColor(color[1], color[2], color[3]) end
+    if tile.tick then List.PaintSwitch(tile.tick, on, Writable(mod, tile, scope)) end
+    if tile.SetBackdropBorderColor then
+        local edge = part == focus and accent or T.colors.border or T.colors.muted
+        tile:SetBackdropBorderColor(edge[1], edge[2], edge[3], part == focus and 1 or 0.6)
+    end
+end
+
+local function Tile(mod, env, row, part, width)
+    local scope = env.scope
+    local tile = T.Button(row.frame, "", width, TILE_H)
+    tile.part, tile.otherClass = part, Tiles.OtherClass(part)
+    tile.fill = tile:CreateTexture(nil, "BACKGROUND", nil, 2)
+    tile.fill:SetAllPoints(tile)
+    tile.icon = tile:CreateTexture(nil, "ARTWORK")
+    tile.icon:SetSize(ICON, ICON)
+    tile.icon:SetPoint("LEFT", tile, "LEFT", 6, 0)
+    tile.icon:SetTexture(Icon(part, Def(part)))
+    tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tile.text = P.HM.GetControlLabel(tile)
+    local has = mod.registry.HasAnyPresence(part)
+    if tile.text then
+        tile.text:ClearAllPoints()
+        tile.text:SetPoint("LEFT", tile.icon, "RIGHT", 6, 0)
+        tile.text:SetPoint("RIGHT", tile, "RIGHT", has and -26 or -6, 0)
+        tile.text:SetJustifyH("LEFT")
+        tile.text:SetWordWrap(true)
+        tile.text:SetMaxLines(2)
+        tile.text:SetText(Tr(mod.registry.Label(part, scope) or part.label))
+    end
+    tile:SetScript("OnClick", function()
+        if not P.Combat() then mod.nav.SelectPart(part.key, { view = true }) end
+    end)
+    if has then
+        local holder = { texts = { presenceTitle = "On", presenceHelp = "Turning it off keeps its settings." }, ui = env.ui,
+            model = { Presence = function() return true, select(2, mod.rows.Presence(part, scope)) == true end,
+                Locked = function() return not Writable(mod, tile, scope) or nil end,
+                SetPresence = function(_, _, on) return mod.rows.SetPresence(part, scope, on) end } }
+        tile.tick = List.Switch(holder, tile, part)
+        tile.tick:ClearAllPoints()
+        tile.tick:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -4, -4)
+        tile.tick:SetScale(14 / tile.tick:GetHeight())
+    end
+    return tile
+end
+
+-- The picker row (editor id homePicker): the groups with their tiles, then the picked tile's name and sentence.
+function Tiles.PickerRow(mod, env, row, spec)
+    local parts = {}
+    for _, part in ipairs(mod.homes.PartsOn(spec.home, env.scope)) do
+        if mod.homes.HomeOf(part) == spec.home then parts[#parts + 1] = part end
+    end
+    local columns = env.controlWidth >= 420 and 3 or 2
+    local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
+    local tiles, y = {}, 0
+    for _, group in ipairs(Groups(mod, parts)) do
+        if #group.parts > 0 then
+            local heading = P.Text(row.frame, group.title, 16, y - 4, env.controlWidth, T.colors.text)
+            row.widgets[#row.widgets + 1] = heading
+            y = y - HEAD_H
+            for index, part in ipairs(group.parts) do
+                local tile = Tile(mod, env, row, part, width)
+                local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
+                tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), y - line * (TILE_H + TILE_GAP))
+                tiles[#tiles + 1], row.widgets[#row.widgets + 1] = tile, tile
+            end
+            y = y - math.ceil(#group.parts / columns) * (TILE_H + TILE_GAP)
+        end
+    end
+    local name = P.Text(row.frame, "", 16, y - 8, env.controlWidth, T.colors.text)
+    local sentence = P.Text(row.frame, "", 16, y - 28, env.controlWidth, T.colors.muted)
+    -- "Show in": the areas of the tile's kind of reminder (no setting of its own); a click opens them on When shown.
+    local showIn = P.Button(env.ctx, row.frame, "Show in", 16, y - INFO_H, env.controlWidth, function()
+        mod.nav.SelectPart(row.showKind, { view = true })
+    end, nil, P.Meta(mod.page, ID, "action.showIn", "ephemeral", env.sectionId))
+    row.widgets[#row.widgets + 1] = showIn
+    local function Refresh()
+        local focus = env.ui and mod.inspector.Part(env.ui)
+        local inHome = focus and mod.homes.HomeOf(focus) == spec.home and focus or nil
+        for _, tile in ipairs(tiles) do Paint(mod, tile, inHome, env.scope) end
+        name:SetText(inHome and Tr(mod.registry.Label(inHome, env.scope) or inHome.label) or "")
+        sentence:SetText(inHome and Tiles.Sentence(inHome) or "")
+        row.showKind = inHome and Tiles.ShownIn(inHome) or nil
+        showIn:SetShown(row.showKind ~= nil)
+        if row.showKind then P.SetButtonText(showIn, ("%s: %s  ›"):format(Tr("Show in"), Tiles.ShownText(row.showKind))) end
+    end
+    Refresh()
+    M.TrackRefresh(env.ctx, Refresh)
+    -- The settings column repaints a row on every layout: a pick moves the highlight and the Show in row at once.
+    row.repaint = Refresh
+    return y - INFO_H - SHOW_H
+end

@@ -174,7 +174,7 @@ B.Section(id, "tracking", "General reminders", {
         "Click a group buff reminder outside combat, or use the next missing self-buff key."),
     Bool("otherClassBuffs", "Remind me of missing buffs from classes in my group", false),
     B.Tooltip(Bool("raidBuffOverview", "Show raid buff coverage", false),
-        "Shows buffed/total players per raid buff; ? marks unreadable players."),
+        "Shows buffed and total players per raid buff, with a mark for players it cannot read."),
     Bool("petPassiveWarning", "Tell me when my pet is set to passive", false),
     Bool("healthstoneFromWarlock", "Healthstone check: none in my bags while a Warlock is grouped with me", false),
     Bool("soulstoneOnAlly", "Tell me while my Soulstone is on nobody in the group", false),
@@ -333,7 +333,7 @@ rules.spellIDs.spells = true
 rules.mainHandItem.items = true
 rules.offHandItem.items = true
 rules.mapPotionItem.items = true
--- The reminders' place is set in Edit Mode (drag or popup); the page shows a line instead of these rows.
+-- The reminders' place is typed in the fields under the page's preview or set in Edit Mode (drag or popup).
 rules.x.help = "Set in Edit Mode: drag the reminders or type X and Y in their popup."
 rules.y.help = rules.x.help
 -- Typed lists the item and spell picker does not fill show their form.

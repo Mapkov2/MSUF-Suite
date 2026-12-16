@@ -131,8 +131,8 @@ local function WatchItemData(body)
     if events:IsVisible() then events:RegisterEvent("ITEM_DATA_LOAD_RESULT") end
 end
 
-local function Input(ctx, body, label, y, width, state, key, section)
-    local meta = P.Meta(PAGE, ID, "composer." .. key, "ephemeral", PAGE .. "_composer")
+local function Input(ctx, body, label, y, width, state, key, sectionId)
+    local meta = P.Meta(PAGE, ID, "composer." .. key, "ephemeral", sectionId)
     local input = P.M.BindTextInputAt(ctx, body, Tr(label), 16, y, width,
         function() return state[key] end, function(value) state[key] = value or "" end, true, meta)
     input:SetHeight(P.T.controlHeights.input)
@@ -142,8 +142,6 @@ local function Input(ctx, body, label, y, width, state, key, section)
         P.Refresh()
         return true
     end)
-    P.MenuWorkspace.Prepare(section or body, { { widget = input, meta = meta,
-        rule = { key = "composer." .. key, label = label } } })
     return input
 end
 
@@ -166,58 +164,52 @@ local function List(ctx, body, y, width)
     return rows
 end
 
-function Editor.Build(ctx, builder)
+-- The composer and the list of the player's own reminders, built into `body` (a settings row of the editor):
+-- its height (px, positive) always holds the 12 reminders the module shows at most.
+function Editor.Content(ctx, body, width, sectionId)
     local state = { kind = "spell", spell = "", item = "" }
-    return P.LazySection(builder, PAGE .. "_composer", Tr("Add a personal spell"), true, {
-        content = function(body)
-            local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width) - 32)
-            P.M.BindDropdownAt(ctx, body, Tr("Choose a spell or item"), 16, -12, {
-                { value = "spell", text = Tr("Spell") },
-                { value = "item", text = Tr("Item") },
-            }, width, function() return state.kind end, function(value) state.kind = value
-                P.Refresh() end,
-                P.Meta(PAGE, ID, "composer.kind", "ephemeral", PAGE .. "_composer"))
-            local function Fill(key)
-                return function(id)
-                    state[key] = tostring(id)
-                    P.Refresh()
+    P.M.BindDropdownAt(ctx, body, Tr("Choose a spell or item"), 16, -12, {
+        { value = "spell", text = Tr("Spell") },
+        { value = "item", text = Tr("Item") },
+    }, width, function() return state.kind end, function(value) state.kind = value
+        P.Refresh() end,
+        P.Meta(PAGE, ID, "composer.kind", "ephemeral", sectionId))
+    local function Fill(key)
+        return function(id)
+            state[key] = tostring(id)
+            P.Refresh()
+        end
+    end
+    local spellInput = Input(ctx, body, "Spell name or ID", -72, width, state, "spell", sectionId)
+    Editor.ChooseButton(ctx, spellInput, "spell", nil, Fill("spell"))
+    local item = CreateFrame("Frame", nil, body)
+    item:SetPoint("TOPLEFT", 0, -130)
+    item:SetSize(width + 32, 58)
+    Editor.ChooseButton(ctx, Input(ctx, item, "Item ID", 0, width, state, "item", sectionId), "item", nil, Fill("item"))
+    local status = P.Text(body, "", P.T.indent, -224, width) -- one step (8) under the button above
+    P.Button(ctx, body, "Add reminder", 16, -192, width, function()
+        local ok, reason = Editor.Add(state.kind, state.spell, state.item)
+        P.SetTranslatedText(status, Tr(ok and "Added" or reason or "Unavailable"))
+    end, function() return not P.Combat() end, P.Meta(PAGE, ID, "action.addReminder", "action", sectionId))
+    local rows = List(ctx, body, -260, width)
+    WatchItemData(body)
+    P.M.TrackRefresh(ctx, function()
+        item:SetShown(state.kind == "item")
+        local entries = Editor.Entries(P.S.Config(ID))
+        for i, row in ipairs(rows) do
+            row.entry = entries[i] or false
+            row:SetShown(row.entry ~= false)
+            if row.entry then
+                local name, texture = Editor.Identity(row.entry)
+                if row.entry.aura then
+                    local auraName = Editor.Identity({ kind = "spell", id = row.entry.aura })
+                    name = Tr("%s \194\183 %s", true):format(name, auraName)
                 end
+                row.icon:SetTexture(texture)
+                P.SetTranslatedText(row.label, name)
+                row.remove:SetEnabled(not P.Combat())
             end
-            local spellInput = Input(ctx, body, "Spell name or ID", -72, width, state, "spell")
-            Editor.ChooseButton(ctx, spellInput, "spell", nil, Fill("spell"))
-            local item = CreateFrame("Frame", nil, body)
-            item:SetPoint("TOPLEFT", 0, -130)
-            item:SetSize(width + 32, 58)
-            Editor.ChooseButton(ctx, Input(ctx, item, "Item ID", 0, width, state, "item", body), "item", nil, Fill("item"))
-            local status = P.Text(body, "", P.T.indent, -224, width) -- one step (8) under the button above
-            P.Button(ctx, body, "Add reminder", 16, -192, width, function()
-                local ok, reason = Editor.Add(state.kind, state.spell, state.item)
-                P.SetTranslatedText(status, Tr(ok and "Added" or reason or "Unavailable"))
-            end, function() return not P.Combat() end,
-                P.Meta(PAGE, ID, "action.addReminder", "action", PAGE .. "_composer"))
-            local rows = List(ctx, body, -260, width)
-            WatchItemData(body)
-            P.M.TrackRefresh(ctx, function()
-                item:SetShown(state.kind == "item")
-                local entries = Editor.Entries(P.S.Config(ID))
-                for i, row in ipairs(rows) do
-                    row.entry = entries[i] or false
-                    row:SetShown(row.entry ~= false)
-                    if row.entry then
-                        local name, texture = Editor.Identity(row.entry)
-                        if row.entry.aura then
-                            local auraName = Editor.Identity({ kind = "spell", id = row.entry.aura })
-                            name = Tr("%s \194\183 %s", true):format(name, auraName)
-                        end
-                        row.icon:SetTexture(texture)
-                        P.SetTranslatedText(row.label, name)
-                        row.remove:SetEnabled(not P.Combat())
-                    end
-                end
-                P.FinishBody(builder, body, -260 - math.min(12, #entries) * 30)
-            end)
-            return -260 - math.min(12, #Editor.Entries(P.S.Config(ID))) * 30
-        end,
-        finish = function(body, y) P.FinishBody(builder, body, y) end,
-    })
+        end
+    end)
+    return 260 + 12 * 30
 end
