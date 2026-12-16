@@ -215,7 +215,7 @@ function Impl.SetPresence(mod, part, scope, on)
     if not next(values) then return false end
     local gate = on and mod.rows.Gate(part, scope)
     if gate and not P.Get(mod.id, gate) then values[gate] = true end
-    local name, kind = Tr(mod.registry.Label(part, scope) or part.label), scope and mod.search.KindLabel(scope)
+    local name, kind = Tr(mod.registry.Label(part, scope) or part.label), mod.adapter.tabLabel or scope and mod.search.KindLabel(scope)
     return P.SetMany(mod.id, values, ("%s: %s"):format(kind and Tr(kind) .. ", " .. name or name, Tr(on and "On" or "Off")))
 end
 
@@ -509,7 +509,7 @@ end
 
 -- Markers stop at the first changed key. The reset action and tooltip
 -- request a list only when clicked or hovered.
-local function RowChanges(mod, row, keys)
+function Impl.RowChanges(mod, row, keys)
     for _, key in ipairs(row.keys) do
         if mod.rows.Changed(key) then
             if not keys then return true end
@@ -520,7 +520,7 @@ local function RowChanges(mod, row, keys)
 end
 
 function Impl.ResetKeys(mod, row)
-    return RowChanges(mod, row, {})
+    return Impl.RowChanges(mod, row, {})
 end
 
 -- Every reset is one undo step: the keys return to the active Look's values.
@@ -581,7 +581,7 @@ end
 -- The changed marker: accent bar, dot and the undo-mark reset (catalog settings only).
 function Impl.Paint(mod, row)
     -- A note's settings mark their changes in the preview's selection bar.
-    local changed = not row.spec.note and RowChanges(mod, row)
+    local changed = not row.spec.note and Impl.RowChanges(mod, row)
     row.changed = changed
     row.accent:SetShown(changed)
     row.dot:SetShown(changed)

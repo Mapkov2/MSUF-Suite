@@ -33,7 +33,7 @@ local function BuildPanel(ctx, panel, width, page, section, groups, key, registe
     local bottom, entries = P.RuleGrid(ctx, panel, page, ID, groups[key], 0, width, nil, section, nil, nil, true)
     register(entries, prepare)
     if key == "visibility" and #groups.instances > 0 then
-        local title = P.Text(panel, "Where to show recent actions", 16, bottom - 8, width)
+        local title = P.Text(panel, "Where to show recent actions", 16, bottom - 8, width, nil, "editorSection")
         bottom = bottom - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 16
         bottom, entries = P.RuleGrid(ctx, panel, page, ID, groups.instances, bottom, width, nil, section, nil, nil, true)
         register(entries, prepare)

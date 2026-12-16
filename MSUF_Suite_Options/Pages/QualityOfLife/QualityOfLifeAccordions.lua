@@ -50,7 +50,7 @@ end
 
 local function BuildSimple(ui, panel, record)
     local row = P.Suite.HostBridge.MenuFlowSection(panel.builder, 32, 8)
-    local label = P.T.Font(row, "GameFontHighlightSmall", V.FeatureTitle(record.group), P.T.colors.text, "control")
+    local label = P.T.Font(row, "GameFontHighlightSmall", V.FeatureTitle(record.group), P.T.colors.text, P.T.EditorRole("editorLabel", "control"))
     label:SetPoint("LEFT", row, "LEFT", 30, 0)
     label:SetPoint("RIGHT", row, "RIGHT", -88, 0)
     label:SetJustifyH("LEFT")

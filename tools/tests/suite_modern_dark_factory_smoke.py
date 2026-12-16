@@ -329,6 +329,7 @@ def main():
                            ("BlizzardFactory.lua", "BlizzardModuleCompact"),
                            ("BlizzardFactory.lua", "BlizzardFramesCompact"),
                            ("PreMidnightFactory.lua", "PreMidnightFramesCompact"),
+                           ("PreMidnightForeverFactory.lua", "PreMidnightForeverFramesCompact"),
                            ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
                            ("WayfarerFactory.lua", "WayfarerModuleCompact"),
                            ("NexusFactory.lua", "NexusModuleCompact"),

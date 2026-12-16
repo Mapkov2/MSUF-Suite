@@ -397,7 +397,8 @@ end
 -- section heading's switch stay live, so the part can be switched on or another picked; other parts' sections stay.
 local function LockGroup(ui, panel, group)
     local part, home = ui.inspector.lockedPart, panel.part.home
-    local locked = part ~= nil and home ~= nil and group.registry.id ~= "picker" and (home.picker or Holds(group, part))
+    local locked = part ~= nil and home ~= nil and group.registry.id ~= "picker"
+        and not home.def.sharedPart and (home.picker or Holds(group, part))
     local head = group.header.homeSwitch ~= nil and group.header.homeSwitch:IsShown()
     group.frame:SetAlpha(locked and not head and 0.38 or 1)
     group.body:SetAlpha(locked and head and 0.38 or 1)
@@ -495,7 +496,10 @@ end
 local function EnsureVisible(holder, top, height)
     local visible = holder.clip:GetHeight() or 0
     local offset = holder.offset or 0
-    if top < offset then
+    if height + 2 * MARGIN >= visible then
+        -- Align oversized rows at the top even when the previous reveal was below them.
+        offset = top
+    elseif top < offset then
         offset = top - MARGIN
     elseif top + height > offset + visible then
         offset = top + height - visible + MARGIN

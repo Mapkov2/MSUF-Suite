@@ -13,6 +13,74 @@ P.EditorHomesList = HomesList
 local TILE_H, TILE_GAP, TICK = 32, 6, 14
 local MAIN, DIM = "homes", "dimmed"
 
+-- Only remeasure on a layout change. Keep the full translation for wider rows.
+function HomesList.PlaceSubtitle(row, width, rowWidth)
+    local font, text = row.sub, row.subText
+    local measure = font.GetUnboundedStringWidth or font.GetStringWidth
+    local wrap = rowWidth >= 190
+    font:SetWordWrap(wrap)
+    font:SetWidth(width)
+    P.SetTranslatedText(font, text)
+    if wrap then return end
+    if measure(font) <= width then return end
+    local low, high, best = 0, #text - 1, ""
+    while low <= high do
+        local mid = math.floor((low + high) / 2)
+        local cut = mid
+        -- Back up to a UTF-8 character boundary.
+        while cut > 0 and text:byte(cut + 1) >= 128 and text:byte(cut + 1) < 192 do cut = cut - 1 end
+        local candidate = text:sub(1, cut) .. "..."
+        P.SetTranslatedText(font, candidate)
+        if measure(font) <= width then
+            best, low = candidate, mid + 1
+        else
+            high = mid - 1
+        end
+    end
+    P.SetTranslatedText(font, best)
+end
+
+function List.RowDetail(row, def, base, extra)
+    if def.sub and T.editorType and def.sub ~= "All plates" then
+        row.detail = Tr(def.sub)
+    elseif def.sub then
+        row.sub = T.Font(row, "GameFontDisableSmall", "", T.colors.muted, "control")
+        row.subText = Tr(def.sub)
+        row.sub:SetJustifyH("LEFT")
+        row.sub:SetWordWrap(false)
+        row.baseHeight = base + extra
+        if def.quiet then row.text:SetFontObject("GameFontNormalLarge") end
+    end
+end
+
+function List.SelectionStripe(row, r, g, b, selected)
+    if not T.editorType then return end
+    if selected and not row.stripe then
+        local stripe = row:CreateTexture(nil, "ARTWORK")
+        stripe:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+        stripe:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+        stripe:SetWidth(3)
+        row.stripe = stripe
+    end
+    if not row.stripe then return end
+    if selected then row.stripe:SetColorTexture(r, g, b, 1) end
+    row.stripe:SetShown(selected)
+end
+
+function HomesList.StyleCrumbs(crumbs, parent)
+    if T.editorType then
+        for index = 2, 3 do
+            local crumb = crumbs[index]
+            local current = index == (parent and 3 or 2)
+            if crumb.current ~= current then
+                crumb.current = current
+                crumb:SetHeight(current and 28 or 20)
+                T.ApplyMenuFont(crumb.text, nil, current and "editorTitle" or "card")
+            end
+        end
+    end
+end
+
 local function Scope(mod) return P.EditorRegistry.Scope(mod) or "all" end
 
 -- The setting that keeps the home off on this scope (adapter.HomesDimmed), or nil.
@@ -71,7 +139,14 @@ HomesList.FocusPart = FocusPart
 -- The row's grey text: the value of the home's `value` setting, else "N on" (how many of its parts with a switch are
 -- on), nothing where no part has one.
 local function CountText(mod, home)
+    if mod.adapter.HomeSummary then
+        local text = mod.adapter.HomeSummary(home)
+        if text then return text end
+    end
     local scope, count, switches = Scope(mod), 0, false
+    local summarize = mod.adapter.HomeValue
+    local value = summarize and summarize(home, scope)
+    if value then return value end
     local key = home.value and mod.homes.KeyOn(home, home.value, scope)
     if key then return mod.rows.Format(key) end
     for _, part in ipairs(mod.homes.PartsOn(home, scope)) do
@@ -93,22 +168,30 @@ end
 local function Defs(mod, base)
     local list, byKey = {}, BaseDefs(base)
     for _, home in ipairs(mod.homes.List()) do
-        local own = home.switch and byKey[home.switch]
-        local key = own and home.switch or "home:" .. home.key
-        list[#list + 1] = { key = key, group = MAIN, home = home, base = own, label = home.label, sub = home.sub }
+        -- A list shortcut toggles one part without disabling independent sections in the same home.
+        local switch = home.switch or home.def.listSwitch
+        local own = switch and byKey[switch]
+        local key = own and switch or "home:" .. home.key
+        list[#list + 1] = { key = key, group = MAIN, home = home, quiet = mod.adapter.simpleParts, base = own, label = home.label, sub = home.sub }
         if mod.adapter.HomesDimmed then
-            list[#list + 1] = { key = key .. ":dim", group = DIM, home = home, dim = true, base = own, label = home.label, sub = home.sub }
+            list[#list + 1] = { key = key .. ":dim", group = DIM, home = home, dim = true, label = home.label }
         end
     end
     return list
 end
 
+local function SharedLink(mod, home)
+    return home.sharedScope and #mod.homes.PartsOn(home, Scope(mod)) == 0
+end
+
 local function Bound(mod, base, model)
     function model.Applies(ui, def)
+        if SharedLink(mod, def.home) then return not def.dim and OnTab(mod, ui, def.home) end
         if not Applies(mod, ui, def.home) then return false end
         return (Dimmed(mod, ui, def.home) ~= nil) == (def.dim == true)
     end
     function model.Presence(ui, def)
+        if SharedLink(mod, def.home) then return end
         if def.base then return base.Presence(ui, def.base) end
     end
     function model.On(ui, def, key, on)
@@ -118,11 +201,21 @@ local function Bound(mod, base, model)
     end
     function model.Blocker(ui, def) return def.base and base.Blocker(ui, def.base) or nil end
     function model.Locked(ui, def, ...) return def.base and base.Locked(ui, def.base, ...) or nil end
-    function model.SetPresence(ui, def, on) return def.base ~= nil and base.SetPresence(ui, def.base, on) end
-    -- A dimmed home keeps its part switch (muted): the setting stays reachable while the name shows alone.
-    function model.Control(def) return (not def.dim or def.base) and "switch" or nil end
+    function model.SetPresence(ui, def, on)
+        if not def.base then return false end
+        local label = P.SwitchStepLabel(def.label, on, mod.adapter.tabLabel or mod.search.KindLabel(Scope(mod)))
+        return P.WithHistory(label, "suite:" .. mod.id .. "." .. def.key, function()
+            return base.SetPresence(ui, def.base, on)
+        end, "provider:MSUF_Suite")
+    end
+    -- A dimmed home shows no switch (greyed like the picture); a quiet row has none either.
+    function model.Control(def)
+        if def.quiet and not def.base then return nil end
+        return not def.dim and "switch" or nil
+    end
     local presenceLabel, hover = base.PresenceLabel or function() end, base.Hover or function() end
     function model.PresenceLabel(ui, def)
+        if SharedLink(mod, def.home) then return Tr("Shared") end
         if def.base then return presenceLabel(ui, def.base) end
         return CountText(mod, def.home)
     end
@@ -136,7 +229,7 @@ end
 function HomesList.Model(mod, base)
     local dim = mod.adapter.HomesDimmed
     local model = { GROUPS = { { id = MAIN, title = "", bare = true } }, LIST = Defs(mod, base), SEARCH = base.SEARCH,
-        OPTIONS = { switches = true, dimOff = true, keyboard = true, noEye = true, titleRole = "card" }, ReasonText = base.ReasonText,
+        OPTIONS = { switches = true, dimOff = true, keyboard = true, noEye = true, titleRole = mod.adapter.titleRole or "card" }, ReasonText = base.ReasonText,
         Enter = base.Enter, Register = base.Register or function() end, Layer = base.Layer, SelectGlobal = base.SelectGlobal,
         parts = base }
     if dim then model.GROUPS[2] = { id = DIM, title = dim.title, caption = true } end
@@ -157,6 +250,9 @@ function HomesList.Model(mod, base)
         return part and HomeDef(ui, mod.homes.HomeOf(part)) or def
     end
     function model.Inspect(ui, def, show)
+        if SharedLink(mod, def.home) then
+            return mod.nav.SelectPart(def.home.parts[1], { kind = def.home.sharedScope, show = show, view = show })
+        end
         local part = FocusPart(mod, ui, def.home)
         if not part then return false end
         return mod.nav.SelectPart(part.key, { show = show, view = show })
@@ -164,9 +260,11 @@ function HomesList.Model(mod, base)
     function model.Label(def) return def.label end
     -- The list's heading: the shown tab (the scope's label), else the module's title.
     function model.Title()
+        local title = mod.adapter.HomesTitle
+        if title then return Tr(title()) end
         local labels, scope, catalog = mod.spec.scopeLabels, P.EditorRegistry.Scope(mod), P.catalog[mod.id]
         local label = scope and (type(labels) == "function" and labels(scope) or type(labels) == "table" and labels[scope])
-        return Tr(label or catalog and catalog.title or mod.id)
+        return Tr(label or mod.adapter.tabLabel or catalog and catalog.title or mod.id)
     end
     function model.RightClickDiffers() return false end
     function model.OpenLayer() end
@@ -199,13 +297,14 @@ local function PaintPick(mod, tile, focus, scope)
     local shown, enabled, on = TickState(mod, tile.part, scope)
     local accent = T.colors.accent or T.colors.text
     tile.fill:SetColorTexture(accent[1], accent[2], accent[3], tile.part == focus and 0.22 or 0)
+    if tile.paintArt then tile.paintArt(not shown or on) end
     tile.tick:SetShown(shown)
     List.PaintSwitch(tile.tick, on, enabled)
 end
 
-local function PickTile(mod, env, row, part, width)
+local function PickTile(mod, env, row, part, width, art)
     local scope = env.scope
-    local tile = T.Button(row.frame, Tr(mod.registry.Label(part, scope) or part.label), width, TILE_H)
+    local tile = T.Button(row.frame, mod.registry.Label(part, scope) or part.label, width, TILE_H)
     tile.part = part
     tile.fill = tile:CreateTexture(nil, "BACKGROUND", nil, 2)
     tile.fill:SetAllPoints(tile)
@@ -216,24 +315,51 @@ local function PickTile(mod, env, row, part, width)
         model = { Presence = function() return true, select(2, mod.rows.Presence(part, scope)) == true end,
             Locked = function() return not select(2, TickState(mod, part, scope)) or nil end,
             SetPresence = function(_, _, on) return mod.rows.SetPresence(part, scope, on) end } }
-    tile.tick = List.Switch(holder, tile, part)
-    tile.tick:SetScale(TICK / tile.tick:GetHeight())
+    tile.tick = List.Switch(holder, tile, part, art ~= nil)
+    if art then
+        if mod.adapter.togglePicker then
+            P.HM.SkipHistoryCheckpoint(tile)
+            tile:SetScript("OnClick", function()
+                if P.Combat() then return end
+                mod.nav.SelectPart(part.key, { view = true })
+                List.TogglePresence(holder, part)
+            end)
+        end
+        local top = art(tile)
+        local text = P.HM.GetControlLabel(tile)
+        if not text then tile:SetHeight(top + 24) return tile end
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", tile, "TOPLEFT", 5, -top)
+        text:SetWidth(width - 10)
+        text:SetJustifyH("CENTER")
+        text:SetWordWrap(true)
+        text:SetMaxLines(0)
+        text:SetHeight(0)
+        tile:SetHeight(top + math.max(18, math.ceil(text:GetStringHeight())) + 6)
+    else
+        tile.tick:SetScale(TICK / tile.tick:GetHeight())
+    end
     return tile
 end
 
-function HomesList.PickerRow(mod, env, row, spec)
+function HomesList.PickerRow(mod, env, row, spec, art)
+    art = art or mod.adapter.PickerArt
     local parts = {}
     for _, part in ipairs(mod.homes.PartsOn(spec.home, env.scope)) do
         if mod.homes.HomeOf(part) == spec.home then parts[#parts + 1] = part end
     end
-    local columns = 3
+    local columns = art and math.max(1, math.min(3, math.floor((env.controlWidth + TILE_GAP) / 118))) or 3
     local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
-    local tiles = {}
+    local tiles, height = {}, TILE_H
     for index, part in ipairs(parts) do
-        local tile = PickTile(mod, env, row, part, width)
-        local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
-        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (TILE_H + TILE_GAP))
+        local tile = PickTile(mod, env, row, part, width, art)
+        height = math.max(height, tile:GetHeight())
         tiles[index], row.widgets[#row.widgets + 1] = tile, tile
+    end
+    for index, tile in ipairs(tiles) do
+        tile:SetHeight(height)
+        local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
+        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (height + TILE_GAP))
     end
     local function Paint()
         local focus = env.ui and mod.inspector.Part(env.ui)
@@ -243,7 +369,7 @@ function HomesList.PickerRow(mod, env, row, spec)
     M.TrackRefresh(env.ctx, Paint)
     -- EditorAllSettings repaints it on every layout: a new part in focus moves the highlight at once.
     row.repaint = Paint
-    return -(math.ceil(#parts / columns) * (TILE_H + TILE_GAP))
+    return -(math.ceil(#parts / columns) * (height + TILE_GAP))
 end
 
 ------------------------------------------------------------------ headings
@@ -339,11 +465,11 @@ local function ColorTargets(mod, colors, scope)
         for _, key in ipairs(listed and not spec.record.color and spec.keys or {}) do
             local rule = mod.rows.Rule(key)
             local proxy = mod.rows.Proxy(rule)
-            proxy.inlineColorPage = mod.page
+            proxy.pickerEnabled = function() return P.RuleEnabled(mod.id, rule, keyFn) == true end
             local row = P.RuleRow(mod.page, mod.id, proxy, keyFn, mod.rows.SectionId(spec.part, spec.registryGroup))
             if row and row.get and row.set then
-                targets[#targets + 1] = { label = row.label, settingKey = "msufsuite." .. mod.id .. "." .. key, get = row.get,
-                    set = row.set, isEnabled = function() return P.RuleEnabled(mod.id, rule, keyFn) == true end }
+                row.settingKey, row.isEnabled = "msufsuite." .. mod.id .. "." .. key, proxy.pickerEnabled
+                targets[#targets + 1] = row
             end
         end
     end
@@ -381,7 +507,14 @@ local function NewDots(mod, header)
         if P.Combat() or self.greyed or not group then return end
         P.OpenRuleColors(self, group.title, mod.id, {}, nil, function() return ColorTargets(mod, group.dotColors, Scope(mod)) end)
     end)
-    header.colorDots = dots
+    local reset = P.EditorSettingRows.ResetButton(header, function()
+        local group = header.colorGroup
+        if group and not P.Combat() then mod.rows.Reset(mod.rows.ResetKeys(group.dotColors)) end
+    end)
+    reset:ClearAllPoints()
+    reset:SetPoint("RIGHT", dots, "LEFT", -2, 0)
+    M.AddTooltip(reset, Tr("Reset colors"), Tr("Reset only the changed colors in this section."))
+    header.colorDots, header.colorReset = dots, reset
     return dots
 end
 
@@ -395,7 +528,9 @@ function HomesList.PaintColors(mod, group)
     local switch = header.homeSwitch
     dots:ClearAllPoints()
     dots:SetPoint("RIGHT", switch and switch:IsShown() and switch or header.count, "LEFT", -4, 0)
-    header.title:SetPoint("RIGHT", colors and dots or header.count, "LEFT", -6, 0)
+    local changed = colors and mod.rows.RowChanges(colors) or false
+    header.colorReset:SetShown(changed)
+    header.title:SetPoint("RIGHT", changed and header.colorReset or colors and dots or header.count, "LEFT", -6, 0)
     if not colors then return end
     local usable, why = Usable(mod, colors, Scope(mod))
     dots.greyed, dots.reason = not usable or nil, why

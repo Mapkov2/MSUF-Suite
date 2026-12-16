@@ -13,12 +13,15 @@ function Workspace.PlaceTabDivider(toolbar, selector)
     divider:SetPoint("TOPRIGHT", selector, "BOTTOMRIGHT", 4, -3)
 end
 
-function Workspace.FitHeader(ui, required)
-    local height = math.max(ui.spec.height or 62, required)
-    if ui.header:GetHeight() == height then return end
-    HM.SetFixedPreviewHeight(ui.header, height)
-    ui.header:SetHeight(height)
+function Workspace.SetHeaderHeight(header, height)
+    if header:GetHeight() == height then return end
+    HM.SetFixedPreviewHeight(header, height)
+    header:SetHeight(height)
     if M.RelayoutPageHeaderHost then M.RelayoutPageHeaderHost() end
+end
+
+function Workspace.FitHeader(ui, required)
+    Workspace.SetHeaderHeight(ui.header, math.max(ui.spec.height or 62, required))
 end
 
 local function RuleSwitch(ctx, body, page, module, section, rule, opts)

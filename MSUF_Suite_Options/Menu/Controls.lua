@@ -181,6 +181,7 @@ function P.SummaryPriority(id, key)
     return ranks and ranks[(key or ""):gsub("^bar%d+", "bar"):gsub("^w%d+", "w")]
 end
 
+local RuleColorTarget
 local function PopulateColorRow(row, id, rule, Key)
     row.kind = "color"
     row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
@@ -193,6 +194,7 @@ end
 
 -- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to the live key when shared controls edit the selected bar or window.
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
+    if rule.color and rule.pickerEnabled then return RuleColorTarget(id, rule, keyFn, rule.pickerEnabled) end
     if rule.color and pageKey ~= "colors" and not (rule.inlineColorPage and pageKey == rule.inlineColorPage) then return nil end
     local function Key() return keyFn and keyFn(rule.key) or rule.key end
     local row = P.Meta(pageKey, id, rule.key, "setting", sectionId)
@@ -423,7 +425,7 @@ function P.AttachRowsSummary(ctx, body, rows)
     end)
 end
 
-local function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
+function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
     local key = keyFn and keyFn(rule.key) or rule.key
     local config, profile, epoch = S.Config(id), P.Suite.DB, P.ColorHistoryEpoch()
     local barIds = config.barIds
@@ -442,32 +444,14 @@ local function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
             return RuleRGB(rule, config[key])
         end,
         set = function(r, g, b)
-            if getValue and isRelevant and not isRelevant(rule) then return false end
+            if isRelevant and not isRelevant(rule) then return false end
             if not Current() then return false end
             local value = RuleHex(rule, r, g, b)
             if enableKey then return P.SetMany(id, { [key] = value, [enableKey] = true }) end
             return P.Set(id, key, value)
         end,
     }
-    if enableKey then
-        target.captureState = function()
-            local records = profile and profile.moduleLooks
-            local values = { [key] = P.Get(id, key), [enableKey] = P.Get(id, enableKey) }
-            local look = P.catalog[id].look
-            local lookKey = look and P.LookKeyOf(look, key)
-            if lookKey then values[lookKey] = P.Get(id, lookKey) end
-            return { values = values, hadRecords = records ~= nil, record = records and records[id] }
-        end
-        target.restoreState = function(saved)
-            if not Current() or not S.ResetKeys(id, saved.values) then return end
-            local records = profile and profile.moduleLooks
-            if records then
-                records[id] = saved.record
-                if not saved.hadRecords and not next(records) then profile.moduleLooks = nil end
-            end
-            P.Refresh()
-        end
-    end
+    if enableKey or rule.pickerEnabled then P.BindColorState(target, id, key, enableKey, Current) end
     return target
 end
 

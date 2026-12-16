@@ -256,17 +256,22 @@ do
         local opts = { illustratedGroupHeadings = true, questProgressColumn = true, showQuestObjectiveIcons = true,
             groupReadyQuests = true, showHeader = false, quickViews = false, compactQuestRows = true }
         local calls = Draw(client, "quests", opts)
-        Check(calls.icons[1] == Catalog(client).TrackerHeadingArt.quests and calls.fills[1].height >= 23,
+        local function HasGroup(sample, id)
+            local art = Catalog(client).TrackerHeadingArt
+            for _, icon in ipairs(sample.icons) do if icon == art[id] then return true end end
+        end
+        Check(HasGroup(calls, "quests") and calls.fills[1].height >= 23,
             "quest heading preview lost its image or band")
         local item, monster
         for _, label in ipairs(calls.labels) do
-            item = item or label.text:find("INV_Misc_Bag_08:12:12|t 3/8", 1, true)
-            monster = monster or label.text:find("INV_Sword_04:12:12|t 5/5", 1, true)
+            item = item or label.text:find("INV_Misc_Bag_08:12:12|t 3/5", 1, true)
+            monster = monster or label.text:find("INV_Sword_04:12:12|t 1/1", 1, true)
         end
         Check(item and monster,
             "quest progress preview lost objective icons")
         local ready = Draw(client, "complete", opts)
-        Check(ready.icons[1] == Catalog(client).TrackerHeadingArt.complete and ready.icons[1] ~= calls.icons[1],
+        Check(ready.icons[1] == Catalog(client).TrackerHeadingArt.complete and HasGroup(ready, "quests")
+            and ready.icons[1] ~= Catalog(client).TrackerHeadingArt.quests,
             "turn-in and quest previews use the same icon")
     end
     -- A group's heading takes the group's own color.

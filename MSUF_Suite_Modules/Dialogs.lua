@@ -408,8 +408,7 @@ local function StyleMenuRow(row, entry, clickable, palette)
 end
 
 -- entries[i] = { element, depth } for menus, { action, label } for questions.
--- The list below top shows as many rows as fit on the screen and scrolls
--- the rest; a rebuilt list keeps its scroll where it can.
+-- Fit whole rows at the panel's scale and keep the scroll position across rebuilds.
 local function FillPad(panel, entries, top)
     panel.entries = entries
     local scroll, child = panel.scroll, panel.child
@@ -439,7 +438,8 @@ local function FillPad(panel, entries, top)
         row:Show()
     end
     for index = #entries + 1, #panel.rows do panel.rows[index]:Hide() end
-    local fit = math.floor((UIParent:GetHeight() - 2 * PAD_SCREEN_MARGIN + top - PAD_INSET) / PAD_ROW)
+    local screen = UIParent:GetHeight() / (panel.palette and panel.palette.scale or 1)
+    local fit = math.floor((screen - 2 * PAD_SCREEN_MARGIN + top - PAD_INSET) / PAD_ROW)
     local shown = math.max(1, math.min(#entries, fit))
     child:SetHeight(math.max(1, #entries) * PAD_ROW)
     scroll:ClearAllPoints()
@@ -581,8 +581,7 @@ local function StyledMenuPanel()
     return panel
 end
 
--- Only Suite-owned controls opt in. The same description callbacks work
--- with the styled mouse list, including on hosts with gamepad navigation.
+-- Suite controls share the same menu callbacks for mouse and gamepad.
 function S.StyledContextMenu(owner, palette, generator, ...)
     local pad = PadList()
     if not pad and S.GamepadUI() then return S.ContextMenu(owner, generator, ...) end
@@ -593,6 +592,7 @@ function S.StyledContextMenu(owner, palette, generator, ...)
     end
     if menuPanel then menuPanel:Hide() end
     panel.palette = palette
+    panel:SetScale(palette.scale or 1)
     if not PrepareMenu(panel, owner, generator, ...) then return end
     panel.background:SetColorTexture(unpack(palette.panel))
     local border = palette.border

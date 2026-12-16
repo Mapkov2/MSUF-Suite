@@ -23,13 +23,12 @@ local ResetQuestion
 -- Header layout: row 1 at HEADER_TOP holds the breadcrumb (left) and Reset + shortcut chips (right);
 -- optional sub-row at SUB_TOP holds "Applies to" / reason / status (collapses to 0 when empty),
 -- followed by the optional Basics | Full list tabs and the settings holders.
-local HEADER_TOP, SUB_TOP = -8, -34
+local HEADER_TOP, SUB_TOP = -8, T.editorType and -42 or -34
 local STATUS_H, TABS_HEIGHT = T.controlHeights.buttonMini, T.controlHeights.tab + T.spacing.xs
-local BASE_TOP = (-HEADER_TOP) + STATUS_H + 6
+local BASE_TOP = T.editorType and 44 or (-HEADER_TOP) + STATUS_H + 6
 local Split
 local EMPTY_HELP = "No basic settings for this part."
 local Impl = {}
-
 local function Kind(mod, ui)
     local hook = mod.adapter.InspectorScope
     if hook then return hook(ui) end
@@ -37,7 +36,6 @@ local function Kind(mod, ui)
 end
 -- The scope the inspector and the parts list's switches show.
 function Impl.Kind(mod, ui) return Kind(mod, ui) end
-
 local function GlobalPart(mod)
     return mod.registry.Part(mod.spec.global or "") or mod.registry.Parts()[1]
 end
@@ -142,7 +140,6 @@ local function BuildHeader(mod, ui, inspector)
     inspector.title = inspector.crumbs[3].text
     local chip = PixelLayoutRegion(CreateFrame("Frame", nil, inspector))
     chip:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, SUB_TOP)
-    chip:SetHeight(P.EditorChips.SIZE)
     chip.fill = chip:CreateTexture(nil, "BACKGROUND")
     chip.fill:SetAllPoints(chip)
     local accent = T.colors.accent or T.colors.text
@@ -150,7 +147,7 @@ local function BuildHeader(mod, ui, inspector)
     chip.text = T.Font(chip, "GameFontHighlightSmall", "", T.colors.text)
     chip.text:SetPoint("LEFT", chip, "LEFT", 6, 0)
     chip.text:SetJustifyH("LEFT")
-    chip.text:SetWordWrap(false)
+    chip.text:SetWordWrap(true)
     inspector.chip = chip
     inspector.status = T.Font(inspector, "GameFontDisableSmall", "", T.colors.muted)
     inspector.status:SetPoint("LEFT", inspector, "TOPLEFT", LEFT, SUB_TOP - STATUS_H / 2)
@@ -188,9 +185,10 @@ local function PlaceCrumbs(inspector, width)
     local room = math.max(60, width)
     local active = {}
     for index, button in ipairs(inspector.crumbs) do
-        if button.label ~= nil then
+        if not inspector.hideBreadcrumb and button.label ~= nil then
             P.SetTranslatedText(button.text, Tr(button.label))
-            local w = math.ceil(button.text:GetStringWidth() or 40)
+            local measure = button.text.GetUnboundedStringWidth or button.text.GetStringWidth
+            local w = math.ceil(measure(button.text) or 40)
             active[#active + 1] = { index = index, button = button, width = w }
         end
     end
@@ -239,6 +237,7 @@ local function Breadcrumb(mod, inspector, part, kind, width)
     crumbs[2].label, crumbs[2].target = parent and registry.Label(parent, kind) or nil, parent and parent.key or nil
     crumbs[3].label, crumbs[3].target = label, nil
     if not parent then crumbs[2].label, crumbs[3].label = label, nil end
+    if T.editorType then P.EditorHomesList.StyleCrumbs(crumbs, parent) end
     PlaceCrumbs(inspector, width)
     inspector.title = (parent and crumbs[3] or crumbs[2]).text
     for _, crumb in ipairs(crumbs) do
@@ -329,8 +328,7 @@ local function LockedReason(mod, model, ui, def, locked, label)
     return why or Tr("%s is off."):format(label)
 end
 
--- Why a part does not show, as a status line (P.StatusLine): its own/parent/whole switch is off ("Turn on <part> ›"),
--- or a setting holds it ("Set in <setting> ›", a link to it). nil: nothing holds it.
+-- A picker already offers its own switch on the tile, inside the scrolling column.
 local function Reason(mod, inspector, part, offDef, offPart)
     local ui = inspector.ui
     local model = P.EditorChips.PartsModel(ui)
@@ -340,8 +338,10 @@ local function Reason(mod, inspector, part, offDef, offPart)
         local targetPart = offPart or part
         local label = Tr(mod.registry.Label(targetPart, inspector.kind) or targetPart.label)
         local locked = model.Locked(ui, offDef)
-        if model.SetPresence and not locked then return P.StatusLine("turnOn", label), nil, offDef end
-        return LockedReason(mod, model, ui, offDef, locked, label)
+        if locked or not model.SetPresence then return LockedReason(mod, model, ui, offDef, locked, label) end
+        local home = offPart == part and mod.homes and mod.homes.Shown(ui, part)
+        if not (home and home.picker) then return P.StatusLine("turnOn", label), nil, offDef end
+        return nil
     end
     local def = P.EditorChips.PartDef(model, part)
     if not def then return nil end
@@ -405,19 +405,20 @@ local function PaintHeader(mod, inspector, part, kind, width)
     Breadcrumb(mod, inspector, part, kind, crumbRoom)
     local applies, chip = AppliesText(mod, part, kind), inspector.chip
     chip:SetShown(applies ~= nil)
-    local chipW = 0
+    local chipW, chipH = 0, STATUS_H
     if applies then
         chip.text:SetWidth(0)
         chip.text:SetText(applies)
         local textW = math.min(math.ceil(chip.text:GetStringWidth() or 100), math.max(28, width - 12))
         chip.text:SetWidth(textW)
         chipW = textW + 12
-        chip:SetWidth(chipW)
+        chipH = math.max(STATUS_H, math.ceil(chip.text:GetStringHeight() or 0) + 4)
+        chip:SetSize(chipW, chipH)
     end
     local rx, ry, room = LEFT, SUB_TOP, width
     if chipW > 0 then
         local side = width - chipW - T.spacing.sm
-        if side >= 130 then rx, room = LEFT + chipW + T.spacing.sm, side else ry = SUB_TOP - STATUS_H - T.spacing.xs end
+        if side >= 130 then rx, room = LEFT + chipW + T.spacing.sm, side else ry = SUB_TOP - chipH - T.spacing.xs end
     end
     local offDef, offPart = P.EditorChips.OffSource(mod, inspector.ui, part, GlobalPart(mod))
     local hasReason, reasonH = PaintReason(mod, inspector, part, offDef, offPart, rx, ry, room)
@@ -430,7 +431,7 @@ local function PaintHeader(mod, inspector, part, kind, width)
     local hasStatus, subH = hasReason or text ~= "", 0
     if chipW > 0 or hasStatus then
         local rowH = hasReason and reasonH or STATUS_H
-        subH = (hasStatus and ry < SUB_TOP) and (STATUS_H + T.spacing.xs + rowH + T.spacing.xs) or (rowH + T.spacing.xs)
+        subH = (hasStatus and ry < SUB_TOP and (SUB_TOP - ry + rowH) or math.max(chipH, rowH)) + T.spacing.xs
     end
     P.EditorChips.UpdateOffCover(mod, inspector, offDef, offPart, BASE_TOP, subH, TABS_HEIGHT, LEFT, BORDER)
 end

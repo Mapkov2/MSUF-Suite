@@ -87,7 +87,7 @@ local function BuildBlizzardSettings(view, body, panels, rules, prepare)
     -- Both tabs display the same bound widgets. Exact search still opens Enemy hits.
     local blizzard = CreateFrame("Frame", nil, body)
     blizzard:SetWidth(view.width + 32)
-    local title = P.Text(blizzard, "Blizzard", 16, -8, view.width)
+    local title = P.Text(blizzard, "Blizzard", 16, -8, view.width, nil, "editorSection")
     local y = -math.max(16, math.ceil(title:GetStringHeight() or 16)) - 16
     local height = -Grid(view, blizzard, rules, y, prepare)
     blizzard:SetHeight(height)

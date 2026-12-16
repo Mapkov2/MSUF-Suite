@@ -5,6 +5,24 @@ SUITE_OPTIONS_FIXTURE = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local M, S = F.M, F.S
 
+local function DeleteAction(shell)
+    local button, options = assert(shell.topActions.more), F.optionsNS
+    local previous, remove = options.AnchoredContextMenu
+    options.AnchoredContextMenu = function(anchor, populate)
+        assert(anchor == button)
+        local menu = {}
+        function menu:CreateCheckbox() end
+        function menu:CreateButton(label, click)
+            if label == options.Tr("Delete bars") then remove = click end
+            return {}
+        end
+        populate(anchor, menu)
+    end
+    button:GetScript("OnClick")(button)
+    options.AnchoredContextMenu = previous
+    return remove
+end
+
 local function Build(page)
     local ctx = { key = page, width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
         entry = { sections = {} } }
@@ -268,7 +286,7 @@ do
     local workspace, mod = ctx.dataTextShell, P.EditorRegistry.Module("dataTexts")
     local actions = workspace.topActions
     assert(workspace.enableSwitch.parent == workspace.head and actions.addBar.parent == workspace.head
-        and actions.deleteBars.parent == workspace.head, "the master switch and actions must be fixed together")
+        and actions.more.parent == workspace.head, "the master switch and actions must be fixed together")
     local choices = workspace.headOpts
     assert(workspace.selector and #choices.values == 11 and choices.values[1].value == "allBars"
         and choices.values[2].value == "bar1", "the bar selector lost shared or per-bar settings")
@@ -290,7 +308,7 @@ do
         if id == "dataTexts" then saves = saves + 1 end
         return set(id, values)
     end
-    actions.deleteBars.scripts.OnClick(actions.deleteBars)
+    assert(DeleteAction(workspace))()
     assert(picker and picker:IsShown() and #picker.rows == 8 and picker.count == 1 and picker.apply:IsEnabled(),
         "the shared picker did not preselect the displayed bar or materialized all ten bars")
     local first = picker.rows[1].toggle
@@ -308,13 +326,13 @@ do
     assert(saves == 1 and config.barIds == "2,3,4,5,6,7,8,10" and config.bar1Enabled == false
         and P.DataTextPage.selectedBar == 2, "batch deletion did not choose the next bar in one write")
     local current = Build("suite_dataTexts").dataTextShell
-    current.topActions.deleteBars.scripts.OnClick(current.topActions.deleteBars)
+    assert(DeleteAction(current))()
     assert(first:GetChecked(), "replacement bar was not preselected")
     picker.apply.scripts.OnClick(picker.apply)
     config.bar2Name = "Renamed while confirming"
     confirm()
     assert(saves == 1 and config.barIds:match("^2,"), "a stale confirmation deleted a renamed bar")
-    current.topActions.deleteBars.scripts.OnClick(current.topActions.deleteBars)
+    assert(DeleteAction(current))()
     for _, row in ipairs(picker.rows) do
         if not row.toggle:GetChecked() then row.toggle.scripts.OnClick(row.toggle) end
     end
@@ -323,7 +341,7 @@ do
     assert(saves == 2 and config.barIds == "0" and #Suite.DataTextBarIDs(config) == 0,
         "removing the last bars repopulated the default list")
     local emptyPage = Build("suite_dataTexts")
-    assert(emptyPage.dataTextShell.topActions.addBar:IsEnabled() and not emptyPage.dataTextShell.topActions.deleteBars:IsEnabled(),
+    assert(emptyPage.dataTextShell.topActions.addBar:IsEnabled() and not DeleteAction(emptyPage.dataTextShell),
         "empty DataTexts page blocked Add or still offered Delete")
     mod.adapter.SetScope("allBars")
     assert(mod.scope == "allBars", "All bars settings became inaccessible without a bar")
@@ -622,7 +640,7 @@ do
     local mod = F.optionsNS.EditorRegistry.Module("dataTexts")
     mod.adapter.SetScope("bar1")
     assert(#panels == 0, "bar picker panels were built with the editor")
-    local button = assert(ctx.dataTextShell.topActions.deleteBars)
+    local button = assert(ctx.dataTextShell.topActions.more)
     local open, called = F.optionsNS.OpenDeletePicker, 0
     F.optionsNS.OpenDeletePicker = function(anchor, rows, ...)
         assert(anchor == button, "picker opened under the wrong action")
@@ -634,9 +652,9 @@ do
         called = called + 1
         return open(anchor, rows, ...)
     end
-    button:GetScript("OnClick")(button)
+    assert(DeleteAction(ctx.dataTextShell))()
     local built = #panels
-    button:GetScript("OnClick")(button)
+    assert(DeleteAction(ctx.dataTextShell))()
     assert(#panels == built and called == 2, "reopening the picker allocated another panel")
     F.optionsNS.OpenDeletePicker, M.CreateMenuPopupPanel = open, create
 end

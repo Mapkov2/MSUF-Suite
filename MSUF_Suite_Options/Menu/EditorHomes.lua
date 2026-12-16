@@ -4,7 +4,7 @@ local _, P = ...
 -- with the setting rows of one or more parts. rules[part key][section] lists the part's setting keys (the registry
 -- data's keys, "*Suffix" templates included); "<home key>/<section>" puts them in another home. A setting without a
 -- rule shows in a section named after its part at the end of its home, never hidden. On a homes page a section's colors
--- sit behind the ::: of its heading (a tiles section's mob colors and a data.palette page's colors stay rows: there they
+-- sit behind the ::: of its heading (a data.palette page's colors stay rows: there they
 -- are the content) and the switch of a part that is not its home's own is a row. The inspected part stays the one in
 -- focus (preview selection, samples, search); EditorAllSettings shows the home that holds it (Impl.Sections).
 -- Built on the first open of a home on a scope and kept; nothing runs per frame or while the menu is closed.
@@ -38,6 +38,7 @@ end
 
 local function NewHome(def)
     local home = { key = def.key, label = def.label, sub = def.sub, switch = def.switch, value = def.value, parts = def.parts or {},
+        sharedScope = def.sharedScope,
         tab = def.tab, picker = def.picker == true or nil, def = def, sections = {}, byName = {}, plans = {}, guests = {} }
     home.panel = { key = "home:" .. def.key, home = home, label = def.label, row = NONE }
     return home
@@ -113,7 +114,9 @@ local function PartsOn(mod, home, scope, focus)
     local cache = home.partsOn
     if not picked and cache and cache[tostring(scope)] then return cache[tostring(scope)] end
     local registry, parts, seen = mod.registry, {}, {}
-    if picked then parts[1], seen[focus] = focus, true end
+    local shared = picked and home.def.sharedPart and registry.Part(home.def.sharedPart)
+    if shared then parts[1], seen[shared] = shared, true end
+    if picked and not seen[focus] then parts[#parts + 1], seen[focus] = focus, true end
     for pass = picked and 2 or 1, 2 do
         for _, key in ipairs(pass == 1 and home.parts or home.guests) do
             local part = registry.Part(key)
@@ -259,7 +262,7 @@ end
 function Impl.KeyOn(mod, home, template, scope) return KeyOn(mod, PartsOn(mod, home, scope), template, scope) end
 
 -- A tiles section: its tiles (each tile's values on the scope; a tile whose settings the scope lacks is left out),
--- the rows of the tiles' settings folded into the tiles row, its catalog colors as one grid of swatches.
+-- the rows of the tiles' settings folded into the tiles row, colors stay with the section picker.
 local function Tiled(mod, section, plan, parts, scope)
     if not section.swatches then return plan end
     local tiles, keys, values, taken = {}, {}, {}, {}
@@ -274,28 +277,22 @@ local function Tiled(mod, section, plan, parts, scope)
             for key in pairs(set) do if not taken[key] then taken[key], keys[#keys + 1] = true, key end end
         end
     end
-    local out, swatches = {}, nil
-    if #tiles > 0 then out[1] = { id = "tiles:" .. section.id, keys = keys, editor = "homeTiles", tiles = tiles, values = values, record = NONE } end
+    local out = {}
+    if #tiles > 0 then out[1] = { id = "tiles:" .. section.id, keys = keys, editor = "homeTiles",
+        heading = section.title, tiles = tiles, values = values, record = NONE } end
     for _, spec in ipairs(plan) do
+        -- A preset can set a color, but search and reset belong to the color control.
+        if spec.editor == "homeColor" then
+            for _, key in ipairs(spec.keys) do taken[key] = nil end
+        end
         local folded = taken[spec.keys[1]]
-        if spec.editor == "homeColor" and not spec.record.color and #spec.keys == 1 then
-            swatches = swatches or { id = "swatches:" .. section.id, keys = {}, editor = "homeSwatches", part = spec.part, record = NONE,
-                registryGroup = spec.registryGroup }
-            swatches.keys[#swatches.keys + 1] = spec.keys[1]
-        elseif not folded then
+        if not folded then
             out[#out + 1] = spec
         end
     end
     if out[1] and out[1].editor == "homeTiles" then out[1].part, out[1].registryGroup = plan[1].part, plan[1].registryGroup end
-    if swatches then
-        -- A color a tile also writes is the swatch row's (its search hit and Reset); the tile keeps it in its values.
-        local own, kept = {}, {}
-        for _, key in ipairs(swatches.keys) do own[key] = true end
-        for _, key in ipairs(out[1] and out[1].editor == "homeTiles" and out[1].keys or NONE) do
-            if not own[key] then kept[#kept + 1] = key end
-        end
-        if out[1] and out[1].editor == "homeTiles" then out[1].keys = kept end
-        table.insert(out, out[1] and out[1].editor == "homeTiles" and 2 or 1, swatches)
+    for i = #keys, 1, -1 do
+        if not taken[keys[i]] then table.remove(keys, i) end
     end
     return out
 end
@@ -374,6 +371,7 @@ function Impl.Sections(mod, panelPart, scope, variant, focus)
             list[#list + 1] = Group(section, OnceSaid(mod, Tiled(mod, section, plan, parts, scope)), switchKey, palette)
         end
     end
+    if home.def.arrange then home.def.arrange(list, scope, mod) end
     home.plans[planKey] = list
     return list
 end
@@ -478,7 +476,16 @@ local function HostColor(mod, env, row, spec)
             local target = Target()
             return target and target.getOpacity and target.getOpacity()
         end }
-    return mod.rows.PlainRows(env, row, { data }, spec.keys)
+    local bottom = mod.rows.PlainRows(env, row, { data }, spec.keys)
+    -- The inline RGB picker alone cannot restore the look when a color edit is cancelled.
+    if first and first.captureState and first.restoreState then
+        row.widgets[1]:SetScript("OnClick", function(self)
+            if P.Combat() or not self:IsEnabled() then return end
+            local target = Target()
+            if target then P.W.OpenContextColors(self, { title = data.label, maxTargets = 1 }, { target }) end
+        end)
+    end
+    return bottom
 end
 
 local function SwitchRow(mod, env, row, spec)
@@ -502,8 +509,8 @@ local function PaintTile(tile, on)
 end
 
 -- One picture tile: its swatches over its name; selected while every value it writes is set.
-local function Tile(mod, parent, def, values, width)
-    local button = T.Button(parent, Tr(def.label), width, TILE_H)
+local function Tile(mod, parent, def, values, width, section)
+    local button = T.Button(parent, def.label, width, def.height or def.paint and 68 or TILE_H)
     button.fill = button:CreateTexture(nil, "BACKGROUND", nil, 2)
     button.fill:SetAllPoints(button)
     local colors = def.colors or NONE
@@ -515,13 +522,20 @@ local function Tile(mod, parent, def, values, width)
         swatch:SetColorTexture(color[1], color[2], color[3], 1)
     end
     local label = P.HM.GetControlLabel(button)
-    if label and #colors > 0 then
+    if def.paint then def.paint(button, width, values, def) end
+    if label and (#colors > 0 or def.paint) then
         label:ClearAllPoints()
         label:SetPoint("BOTTOM", button, "BOTTOM", 0, 6)
     end
     button:SetScript("OnClick", function()
         if P.Combat() or Matches(mod, values) then return end
-        P.SetMany(mod.id, values)
+        local label = Tr(def.label)
+        if def.scope then
+            label = Tr(def.scope) .. ": " .. label
+        elseif mod.adapter.tabLabel then
+            label = Tr(mod.adapter.tabLabel) .. ", " .. Tr(section) .. ": " .. label
+        end
+        P.SetMany(mod.id, values, P.TranslatedStepLabel(label))
     end)
     button.values = values
     return button
@@ -530,13 +544,14 @@ end
 -- The tiles of a tiles section, up to three a line; a click writes the tile's settings in one step.
 local function TilesRow(mod, env, row, spec)
     local count = #spec.tiles
-    local columns = math.min(3, count)
+    local columns = spec.columns or math.min(3, count)
+    local height = spec.tiles[1].height or spec.tiles[1].paint and 68 or TILE_H
     local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
     local tiles = {}
     for index, def in ipairs(spec.tiles) do
-        local tile = Tile(mod, row.frame, def, spec.values[index], width)
+        local tile = Tile(mod, row.frame, def, spec.values[index], width, mod.adapter.tileHeading or spec.heading)
         local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
-        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (TILE_H + TILE_GAP))
+        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (height + TILE_GAP))
         tiles[index], row.widgets[#row.widgets + 1] = tile, tile
     end
     local function Paint()
@@ -544,7 +559,7 @@ local function TilesRow(mod, env, row, spec)
     end
     Paint()
     M.TrackRefresh(env.ctx, Paint)
-    return -(math.ceil(count / columns) * (TILE_H + TILE_GAP))
+    return -(math.ceil(count / columns) * (height + TILE_GAP))
 end
 
 function Editors(mod)
@@ -554,7 +569,6 @@ function Editors(mod)
         if spec.record.color then return HostColor(mod, env, row, spec) end
         return RuleColors(mod, env, row, spec.keys, 1)
     end
-    editors.homeSwatches = function(env, row, spec) return RuleColors(mod, env, row, spec.keys, 3) end
     editors.homeSwitch = function(env, row, spec) return SwitchRow(mod, env, row, spec) end
     editors.homeTiles = function(env, row, spec) return TilesRow(mod, env, row, spec) end
     -- adapter.PickerRow(mod, env, row, spec): a page's own picker tiles (Buff Reminders) instead of the part tiles.
@@ -576,7 +590,7 @@ end
 -- The name of the home the column shows, for the inspector's title and its Reset question.
 function Impl.Label(mod, part, ui)
     local home = Impl.Shown(mod, ui, part)
-    return home and Tr(home.label)
+    return home and Tr(home.def.titles and home.def.titles[P.EditorRegistry.Scope(mod)] or home.label)
 end
 
 function Homes.Of(mod)

@@ -711,6 +711,7 @@ function Impl.AppliesTo(mod, key, scope)
     local index = Build(mod)
     local record = index.owner[key]
     if not (record and type(record.shared) == "string") then return nil end
+    if record.appliesText then return P.Tr("Applies to: %s"):format(P.Tr(record.appliesText)) end
     local home = record.group.part
     local names = { P.Tr(Impl.Label(mod, home, scope) or home.label) }
     for name in record.shared:gmatch("%S+") do

@@ -185,7 +185,7 @@ local function BuildProperties(editor, ui, parent, y, width, page, section, regi
         local panel = CreateFrame("Frame", nil, parent)
         panel:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
         panel:SetWidth(width + 32)
-        local title = P.Text(panel, label, 16, 0, width, P.T.colors.text)
+        local title = P.Text(panel, label, 16, 0, width, P.T.colors.text, "editorSection")
         local top = -math.max(16, math.ceil(title:GetStringHeight() or 16)) - 6
         local bottom, entries = P.RuleGrid(ui.ctx, panel, page, editor.id, Fields.Without(layer.rules, ui.inFields), top, width,
             nil, section, nil, nil, true)

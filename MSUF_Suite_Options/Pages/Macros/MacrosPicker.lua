@@ -215,7 +215,7 @@ Page.initializers[#Page.initializers + 1] = function()
         local frame = P.MenuPopupPanel(420, 415)
         Page.picker = frame
         frame.rows, frame.createButtons = {}, {}
-        frame.title = P.Text(frame, "Choose a spell or item", 14, -13, 325, T.colors.text)
+        frame.title = P.Text(frame, "Choose a spell or item", 14, -13, 325, T.colors.text, "editorSection")
         Helpers.Action(frame, "Close", 350, -10, 58, function() frame:Hide() end)
         frame.search = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
         frame.search:SetPoint("TOPLEFT", 18, -43)

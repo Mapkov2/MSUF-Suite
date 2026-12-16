@@ -256,10 +256,12 @@ local function ActionTargets(page)
         Add("actionbars", "editor.extraAbility", "special_look")
         Add("actionbars", "action.keybindMode", "actionBar_shown")
         Add("keyAudit", "action.open", "keyAudit_shown", "keyAudit.open", "actionbars")
+    elseif page == "suite_buffReminders" then
+        Add("buffReminders", "action.planner.preparation", "more_preparation", "view.more", nil, nil, "ephemeral")
     elseif page == "suite_dataTexts" then
         Add("dataTexts", "action.clearGold", "dataOptions_gold")
         Add("dataTexts", "action.addBar", "bar_look")
-        Add("dataTexts", "action.deleteBars", "bar_shown")
+        Add("dataTexts", "action.deleteBars", "more_deleteBars", "view.more", nil, nil, "ephemeral")
         Same("dataTexts", "dataOptions_crests", "chooseSeasonStages chooseCrestCurrencies")
     elseif page == "suite_bags" then
         for id, group in pairs({ inventoryArchive = "archive", restockPlanner = "stock", craftShopping = "craftShopping",
@@ -268,6 +270,9 @@ local function ActionTargets(page)
         end
         Add("bankTransfer", "action.open", "bankTransfer_shown", "bankTransfer.open", "bags")
     elseif page == "suite_chat" then
+        for _, action in ipairs({ "createTab", "renameTab", "deleteTabs" }) do
+            Add("chat", action, "more_" .. action, "view.more", nil, nil, "ephemeral")
+        end
         Same("chat", "history_history", "clearHistory searchHistory")
         Add("keywordAlerts", "action.open", "keywordAlerts_keywords", "open")
     elseif page == "suite_minimap" then
@@ -276,7 +281,9 @@ local function ActionTargets(page)
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
     elseif page == "suite_damageMeter" then
-        for _, action in ipairs({ "reset_data", "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
+        for _, action in ipairs({ "reset_data", "add_window", "remove_window" }) do
+            Add("damageMeter", "action." .. action, "more_" .. action, "view.more", nil, nil, "ephemeral")
+        end
     elseif page == "suite_hud" then
         Add("xpBar", "action.resetSession", "xpBar_module")
         for _, tab in ipairs(P.PlannerSections) do
@@ -305,6 +312,10 @@ end
 
 local function ResolveMovedAction(page, target)
     if type(target) ~= "table" or type(page) ~= "string" then return end
+    if page == "suite_dataTexts" and (target.settingKey == "msufsuite.dataTexts.enabled"
+            or target.controlId and target.controlId == P.Meta(page, "dataTexts", "enabled", "setting").controlId) then
+        return page, P.Meta(page, "dataTexts", "view.more", "ephemeral", page .. "_more_enabled")
+    end
     if page == "suite_cooldownManager" and target.sectionId == page .. "_nativeCooldownVisibility_module"
             and target.settingKey == "msufsuite.nativeCooldownVisibility.enabled" then
         return page, P.Meta(page, "nativeCooldownVisibility", "enabled", "setting", page .. "_cooldownManager_module")

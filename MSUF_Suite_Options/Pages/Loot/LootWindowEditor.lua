@@ -194,7 +194,7 @@ local function Tabs(ctx, parent, page, width, y, values, panels, onHeight)
 end
 
 local function Caption(panel, label, width, y)
-    local title = P.Text(panel, label, 16, y, width, P.T.colors.text)
+    local title = P.Text(panel, label, 16, y, width, P.T.colors.text, "editorSection")
     return y - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 8
 end
 

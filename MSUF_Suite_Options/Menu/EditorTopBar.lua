@@ -124,6 +124,13 @@ end
 
 local function PlaceMore(head, shell, spec, x)
     local more = MoreButton(head, spec.more)
+    if spec.searchMore then
+        shell.revealMore = function(action)
+            if not more:IsVisible() or P.Combat() then return end
+            P.AnchoredContextMenu(more, function(_, menu) spec.more(menu, action) end, true)
+            return more
+        end
+    end
     more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, ACTION_TOP)
     if M.RegisterControlMetadata then
         M.RegisterControlMetadata(more, P.Meta(spec.page, spec.module, "view.more", "ephemeral"), MORE_LABEL, "button")
@@ -149,6 +156,7 @@ end
 
 function TopBar.Actions(ctx, head, shell, spec)
     shell.topActions = {}
+    shell.actionSpec = spec
     local x = EDGE
     if spec.switch then x = PlaceSwitch(ctx, head, shell, spec.switch, x) end
     if spec.more then x = PlaceMore(head, shell, spec, x) end
@@ -208,7 +216,7 @@ local function LayoutTabs(bar)
     bar:SetValue(selected)
 end
 
-local function OneRow(ctx, head, opts, width, remaining)
+function TopBar.OneRow(ctx, head, opts, width, remaining)
     local bar = W.Segment(head, "", opts.values, width, { compact = true })
     bar.tabWidths, bar.moreLabel = {}, opts.moreLabel or "More tabs"
     bar.more = MoreButton(bar, function(menu)
@@ -218,16 +226,12 @@ local function OneRow(ctx, head, opts, width, remaining)
             end
         end
     end, bar.moreLabel)
-    bar.moreWidth = bar.more:GetWidth()
-    if M.AddTooltip then
-        M.AddTooltip(bar.more, bar.moreLabel, function()
-            local hidden = {}
-            for i, item in ipairs(bar.values) do
-                if not bar.buttons[i]:IsShown() then hidden[#hidden + 1] = Tr(item.text) end
-            end
-            return table.concat(hidden, "\n")
-        end, { hook = true })
+    -- Reset the caption before measuring. More can be displaying a selected tab at the old zoom.
+    local function MeasureMore()
+        P.SetButtonText(bar.more, Tr(bar.moreLabel))
+        bar.moreWidth = P.MenuWorkspace.TabWidth(bar.more, BUTTON_MIN)
     end
+    MeasureMore()
     function bar:Refresh()
         self:SetValue(opts.get())
         LayoutTabs(self)
@@ -236,7 +240,7 @@ local function OneRow(ctx, head, opts, width, remaining)
         local w = head:GetWidth()
         if not w or w < 1 then w = width end
         bar:ClearAllPoints()
-        bar:SetPoint("LEFT", head, "TOPLEFT", 16, -27)
+        bar:SetPoint("LEFT", head, "TOPLEFT", 16, bar.centerY or -27)
         bar:SetWidth(math.max(1, w - remaining(w) - 24))
         bar:Refresh()
     end
@@ -245,7 +249,7 @@ local function OneRow(ctx, head, opts, width, remaining)
     bar:HookScript("OnSizeChanged", LayoutTabs)
     M.BindSegment(ctx, bar, opts.get, opts.set, opts.meta)
     head:HookScript("OnSizeChanged", Fit)
-    P.MenuWorkspace.TrackZoomLayout(bar, function() bar:Refresh() end)
+    P.MenuWorkspace.TrackZoomLayout(bar, function() MeasureMore() bar:Refresh() end)
     Fit()
     return bar
 end
@@ -322,6 +326,50 @@ local function LayoutButton(head, ui, opts)
     return P.EditorShell.LayoutButton(head, Resolve)
 end
 
+-- Reserve the actual visible controls. When space runs out the tabs get their own line.
+local function FitActions(ui, head)
+    local spec, actions = ui.actionSpec, ui.topActions
+    local function Fit()
+        local width = head:GetWidth()
+        if width < 200 or P.Combat() or not head:IsVisible() or ui.placingActions then return end
+        ui.placingActions = true
+        local right, line = EDGE, 0
+        local function Place(button, extra)
+            if not button or not button:IsShown() then return end
+            local size = button:GetWidth() + (extra or 0)
+            if right + size > width - EDGE then right, line = EDGE, line + 1 end
+            button:ClearAllPoints()
+            button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -right, (extra and SWITCH_TOP or ACTION_TOP) - line * 32)
+            right = right + size + ACTION_GAP
+        end
+        local switch = actions.switch
+        if switch then Place(switch, SWITCH_LABEL_GAP + switch.text:GetWidth()) end
+        Place(actions.more)
+        local buttons = spec.buttons or {}
+        for i = #buttons, 1, -1 do Place(actions[buttons[i].id]) end
+        Place(ui.layoutButton)
+        local bar = ui.tabBar or ui.selector
+        -- Keep a direct choice beside the overflow. The first tab and the selected hidden tab can both be wide.
+        local need = ui.tabBar and 390 or 160
+        if bar.tabWidths and #bar.values > 1 then
+            local widest = bar.moreWidth
+            for index = 2, #bar.buttons do
+                widest = math.max(widest, P.MenuWorkspace.TabWidth(bar.buttons[index], BUTTON_MIN))
+            end
+            need = math.max(need, 24 + P.MenuWorkspace.TabWidth(bar.buttons[1], BUTTON_MIN) + ACTION_GAP + widest)
+        end
+        local tabs = line > 0 or right > width - need
+        ui.actionRoom = tabs and EDGE or right
+        bar.centerY = tabs and -27 - (line + 1) * 32 or -27
+        bar:Fit()
+        local height = 56 + (line + (tabs and 1 or 0)) * 32
+        P.MenuWorkspace.SetHeaderHeight(head, height)
+        ui.placingActions = nil
+    end
+    ui.fitHeader = Fit
+    P.MenuWorkspace.TrackZoomLayout(head, Fit)
+end
+
 -- The sticky page header with the scope tabs and the module's buttons.
 function TopBar.Header(ctx, builder, mod, opts)
     if not (W.ScopeOverrideBar and W.MeasureScopeOverrideBar and builder.RequestRelayoutCollapsibles
@@ -332,7 +380,7 @@ function TopBar.Header(ctx, builder, mod, opts)
     local values = opts.values or {}
     local reserve = shared and shared.LayoutButton and shared.LayoutWidth() + ACTION_GAP or 0
     local room = opts.room
-    local function Remaining(w) return (room and room(w) or 24) + reserve end
+    local function Remaining(w) return ui.actionRoom or (room and room(w) or 24) + reserve end
     local selectorOpts = { values = values, width = width, maxRight = width - Remaining(width),
         label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set, getText = opts.getLabel }
     local metrics = opts.compact and { bottomY = -84 } or not opts.oneRow and #values > 0 and W.MeasureScopeOverrideBar(values, selectorOpts)
@@ -341,7 +389,7 @@ function TopBar.Header(ctx, builder, mod, opts)
     if head.title then head.title:Hide() end
     ui.head, ui.headOpts = head, selectorOpts
     if opts.oneRow then
-        ui.selector = OneRow(ctx, head, opts, width, Remaining)
+        ui.selector = TopBar.OneRow(ctx, head, opts, width, Remaining)
     elseif opts.compact then
         local selector = W.Dropdown(head, "", values, math.min(300, width - 32))
         W.MoveWidget(selector, head, 16, -42, math.min(300, width - 32))
@@ -357,11 +405,12 @@ function TopBar.Header(ctx, builder, mod, opts)
         M.TrackRefresh(ctx, function() RefreshScopeLabels(ui.selector, values, opts.getLabel, opts) end)
     end
     if opts.renameScope and ui.selector then AttachScopeRename(ui.selector, values, opts) end
-    if opts.actions then opts.actions(head, ui, width) end
+    if opts.actions then opts.actions(head, ui, width, Remaining) end
     if reserve > 0 then
         local button = LayoutButton(head, ui, opts)
         ui.layoutButton = button
         local function Position()
+            if ui.placingActions then return end
             local w = head:GetWidth()
             button:ClearAllPoints()
             local anchor = ui.addWindow or ui.copyAnchor
@@ -369,9 +418,12 @@ function TopBar.Header(ctx, builder, mod, opts)
             else button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -(room and room(w > 0 and w or width) or EDGE), ACTION_TOP) end
         end
         Position()
-        head:HookScript("OnSizeChanged", Position)
-        if opts.oneRow then ui.selector:HookScript("OnSizeChanged", Position) end
+        if not ui.actionSpec then
+            head:HookScript("OnSizeChanged", Position)
+            if opts.oneRow then ui.selector:HookScript("OnSizeChanged", Position) end
+        end
     end
-    if W.AttachStickyPageHeader then W.AttachStickyPageHeader(head, { ctx = ctx, builder = builder, gap = 8 }) end
+    if ui.actionSpec and (opts.oneRow or ui.tabBar) then FitActions(ui, head) end
+    if W.AttachStickyPageHeader then ui.stickyHeader = W.AttachStickyPageHeader(head, { ctx = ctx, builder = builder, gap = 8 }) end
     return ui
 end

@@ -24,12 +24,8 @@ local _, P = ...
 --            -> Menu/PreviewLayerMenu.lua opts). An older host gets the Suite's
 --            chip and its own layer menu (adapter.OpenLayer(ui, anchor)); a
 --            key without a preview element opens that setting (EditorNav.Reveal).
---   Actions  the module's own actions of the part, left of the shared chips:
---            adapter.Actions(part, scope) -> { { id, label | icon, tooltip =
---            { title, text }, click(button), enabled() | bool, meta = "<action
---            id>" (its search identity on the part's section) }, ... }. Asked
---            on every paint and after every write (an action comes and goes
---            with the data); one pooled chip per action id.
+--   Actions  adapter.Actions(part, scope) supplies id, label or icon, tooltip, click, enabled and search meta.
+--            Refresh after each write and reuse one chip per id. The page handles actions marked inMore.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Chips = {}
@@ -343,16 +339,18 @@ local function PaintActions(mod, inspector, part, scope, x)
     local actions = hook and hook(part, scope) or {}
     local used = {}
     for _, action in ipairs(actions) do
-        local chip = pool[action.id] or ActionChip(inspector, action)
-        pool[action.id], used[action.id] = chip, true
-        BindAction(mod, inspector, chip, action, part)
-        if chip.x ~= x or not chip:IsShown() then
-            chip.x = x
-            chip:ClearAllPoints()
-            chip:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", x, TOP)
-            chip:Show()
+        if not action.inMore then
+            local chip = pool[action.id] or ActionChip(inspector, action)
+            pool[action.id], used[action.id] = chip, true
+            BindAction(mod, inspector, chip, action, part)
+            if chip.x ~= x or not chip:IsShown() then
+                chip.x = x
+                chip:ClearAllPoints()
+                chip:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", x, TOP)
+                chip:Show()
+            end
+            x = x - (chip:GetWidth() or SIZE) - GAP
         end
-        x = x - (chip:GetWidth() or SIZE) - GAP
     end
     for id, chip in pairs(pool) do
         if not used[id] and chip:IsShown() then chip:Hide() end
@@ -713,7 +711,7 @@ local function PlaceNeedsLink(link, textW, widget, row)
         link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -2)
         maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(row.label)), total * 0.55) - 8
     end
-    if not maxW then return false end
+    if not maxW or row and row.hint and not link.needKey and textW > maxW then return false end
     link:SetSize(math.min(textW, math.max(48, maxW)), 16)
     return true
 end
@@ -753,8 +751,7 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     inspector = inspector or row.inspector
     if inspector and inspector.partOff then return HideLink(row.needsLink) end
     local spec = row.spec
-    -- Swatch cells fill their row's width (a home's mob colors): each swatch's tooltip says what it needs.
-    if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches" or spec.editor == "homeSwatches") then
+    if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches") then
         return HideLink(row.needsLink)
     end
     local widget = row.box or (row.widgets and row.widgets[1])

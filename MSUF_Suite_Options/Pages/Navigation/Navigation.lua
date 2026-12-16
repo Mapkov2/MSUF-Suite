@@ -127,7 +127,7 @@ end
 
 -- The waypoint preview on the left, the action buttons and the settings tabs on the right
 -- (QualityOfLife/QoLPreviewColumns.lua).
-function P.BuildNavigationDetails(ctx, parent, group, sectionId, width, sections, allRules, keywords, register, resize)
+function P.BuildNavigationDetails(ctx, parent, group, sectionId, width, sections, keywords, register, resize)
     local chooseTab
     local bottom = P.QoLColumns.Build(ctx, parent, width, resize, {
         preview = function(column, y, columnWidth, stageHeight)
@@ -143,10 +143,5 @@ function P.BuildNavigationDetails(ctx, parent, group, sectionId, width, sections
             return tabsBottom
         end,
     })
-    local shortcut = P.AttachRuleColors(parent, group.title, ID, allRules)
-    if shortcut then
-        P.M.RegisterControlMetadata(shortcut, P.Meta(PAGE, ID, "action.colors.enabled", "action", sectionId),
-            Tr("%s Colors"):format(Tr(group.title)), "button")
-    end
-    return bottom, -bottom + 12, shortcut
+    return bottom, -bottom + 12
 end

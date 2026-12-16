@@ -271,8 +271,8 @@ local function BuildIndicatorSettings(ctx, details, group, sectionId, width, bot
     return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register)
 end
 
-local function FeatureColors(details, group, sectionId, rules)
-    local shortcut = P.AttachRuleColors(details, group.title, group.id, rules)
+local function FeatureColors(ctx, details, group, sectionId, rules)
+    local shortcut = P.AttachSectionColors(ctx, details, group.title, group.id, rules)
     if shortcut then
         P.M.RegisterControlMetadata(shortcut,
             P.Meta(V.GetFeaturePage(group), group.id, "action.colors." .. group.switch, "action", sectionId),
@@ -289,7 +289,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
     for _, section in ipairs(sections) do
         if P.QoLLayerSection(group.id, section.key) then break end
         if #sections > 1 and section.source[1] and section.source[1].sectionTitle ~= group.title then
-            local subtitle = P.Text(details, section.source[1].sectionTitle, 16, y, width - 32, P.T.colors.text)
+            local subtitle = P.Text(details, section.source[1].sectionTitle, 16, y, width - 32, P.T.colors.text, "editorSection")
             y = y - math.max(14, math.ceil(subtitle:GetStringHeight() or 14)) - 6
         end
         if #section.rules > 0 then
@@ -391,7 +391,8 @@ end
 
 local function BuildFeatureDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, resize)
     if group.id == "navigation" then
-        return P.BuildNavigationDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, RegisterFeatureRuleSearch, resize)
+        local y, height = P.BuildNavigationDetails(ctx, details, group, sectionId, width, sections, keywords, RegisterFeatureRuleSearch, resize)
+        return y, height, FeatureColors(ctx, details, group, sectionId, allRules)
     end
     if not V.HasDetails(group, allRules) then return nil, 0 end
     details._msufSuiteSkipSummary = true
@@ -402,7 +403,7 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
     else
         y = BuildSettingRows(ctx, details, group, sectionId, -18, width, sections, keywords)
     end
-    return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules)
+    return y, math.max(72, -y + 12), FeatureColors(ctx, details, group, sectionId, allRules)
 end
 
 local function FeatureSwitchMeta(group, sectionId)

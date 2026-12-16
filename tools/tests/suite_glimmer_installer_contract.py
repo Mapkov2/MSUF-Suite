@@ -94,6 +94,7 @@ def main():
         ("ForeverFrames.lua", "ForeverFactoryFramesCompact"),
         ("BlizzardFactory.lua", "BlizzardFramesCompact"),
         ("PreMidnightFactory.lua", "PreMidnightFramesCompact"),
+        ("PreMidnightForeverFactory.lua", "PreMidnightForeverFramesCompact"),
         ("ModernDarkFactory.lua", "ModernDarkFramesCompact"),
         ("ClassicFramesFactory.lua", "ClassicFactoryFramesCompact"),
         ("ForeverFactory.lua", "ForeverFactoryModuleCompact"),

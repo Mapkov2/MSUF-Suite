@@ -821,6 +821,13 @@ end
 W.SettingsRows = function(ctx, parent, spec)
     local controls, list, y = {}, {}, spec.y
     for _, row in ipairs(spec.rows) do
+        -- Check at creation so later lazy sections and tab switches cannot escape the inventory.
+        if row.kind == "color" and ctx.key ~= "opt_colors" then
+            local mob = ctx.key == "suite_nameplates" and row.id and row.id:match("(%u%l+)Color$")
+            local grid = mob and (" Boss Miniboss Caster Melee Trivial Quest "):find(" " .. mob .. " ", 1, true)
+            assert(grid or ctx.key == "suite_skin" and row.id and row.id:find("skin:", 1, true),
+                tostring(ctx.key) .. " has a loose color row: " .. tostring(row.id))
+        end
         local widget = Bind(ctx, Widget(row.kind), row.get, row.set, row, row.label)
         widget.rowKind, widget.row = row.kind, row
         widget.parent = parent
@@ -1050,6 +1057,17 @@ if SUITE_OPTIONS_FIXTURE then
     return { M = M, W = W, T = T, S = S, Suite = Suite, optionsNS = optionsNS, L = L, Widget = Widget,
         actionPreview = actionPreview, registeredControls = registeredControls,
         SetCurrent = function(ctx) current = ctx end }
+end
+do
+    local db, target = Suite.DB.suite, {}
+    local states = db.moduleState
+    db.moduleState = nil
+    optionsNS.BindColorState(target, "minimap", "infoDifficultyBoxColor", nil, function() return true end)
+    local saved = assert(target.captureState())
+    assert(db.moduleState == nil, "opening a color picker created module state")
+    target.restoreState(saved)
+    assert(db.moduleState == nil, "canceling an untouched color picker created module state")
+    db.moduleState = states
 end
 -- The first action after a cold options attach must also offer the reload.
 do
@@ -1582,6 +1600,13 @@ do (function()
     -- (.36 s) starts at the deadline; the animation driver replays it (HUDPreviewTools.lua).
     local preview = Sample("announcements")
     local announcement = S.Config("announcements")
+    preview.motion.movers.sample(.05)
+    assert(not preview.playing and preview.canvas.alpha == 1, "opening Announcements starts with a transparent fade")
+    preview.motion.movers.sample(2)
+    assert(preview.playing and preview.dismissTimer, "automatic replay never started")
+    Advance(announcement.duration)
+    preview.leave.scripts.OnFinished()
+    assert(preview.canvas.alpha == 1 and not preview.playing, "automatic replay left an empty banner")
     for _, duration in ipairs({ 2, 4, 8 }) do
         announcement.duration = duration
         Preview.Play(preview)
@@ -1666,6 +1691,9 @@ do (function()
     for i = 2, #ids do assert(S.Config(ids[i]).enabled, "tracker switch disabled " .. ids[i]) end
     assert(#questions == 1 and questions[1].key == "options:quest-tracker-reload", "changing the quest tracker must offer a reload")
     assert(reloads == 0, "tracker switch reloaded before the user accepted")
+    local beforeXP = historyProvider.capture()
+    Switch("xpBar", false)
+    assert(historyProvider.restore(beforeXP) and #questions == 1, "Undo replaced the outstanding tracker prompt")
     Switch("objectives", false)
     assert(#questions == 1, "unchanged tracker switch reopened the reload prompt")
     questions[1].data.callback()
@@ -1692,6 +1720,11 @@ do (function()
     assert(reloads == 1, "an obsolete tracker prompt reloaded after the setting was restored")
     Switch("objectives", false)
     local stale = questions[#questions].data
+    local count = #questions
+    S.HideQuestion("options:quest-tracker-reload")
+    beforeXP = historyProvider.capture()
+    Switch("xpBar", not S.Config("xpBar").enabled)
+    assert(historyProvider.restore(beforeXP) and #questions == count, "Undo reopened a dismissed tracker prompt")
     Suite.OnProfileChanged("another profile")
     stale.callback()
     assert(reloads == 1, "the previous profile's tracker prompt still works")
@@ -1731,14 +1764,14 @@ do
     end
     -- Pattern v2: the parts list row's switch is the enemy power bar's one on/off control
     -- (Menu/ElementList.lua; the old preview layer chip and its eye are gone).
-    local ui, plates = Control("enemy.Health").previewUI, S.Config("nameplates")
+    local ui, plates = assert(optionsNS.NameplatesWorkspace.ui.preview), S.Config("nameplates")
     -- Showing the page opens the editor (parts list, inspector, preview). The stand-in frames do
     -- not resolve two-point anchors: the body gets the width its section insets give it.
     ui.body:SetWidth(ctx.width - 28)
     W.ActivateFixedPreviews(ctx)
-    -- The first visit opens All nameplates; the editor checks below are about one plate type's tab.
-    assert(optionsNS.NameplatesWorkspace.Tab() == "all", "the first visit did not open All nameplates")
-    assert(optionsNS.NameplatesWorkspace.Open("enemy"), "the Enemy tab did not open")
+    assert(optionsNS.NameplatesWorkspace.Tab() == "enemy", "the first visit did not open Enemy")
+    assert(not ui.groupPreview and not ui.looksPage, "the Enemy tab loaded the overview")
+    assert(Control("enemy.Health").previewUI == ui, "the Enemy tab did not bind the active editor")
     assert(ui.expander.expanded and not ui.compact and ui.elementPanel:IsVisible(), "the shown page did not open the editor")
     ui.sampleKind, ui.personal = "enemy", false
     local oldLook, oldEnemy = plates.enemyLook, plates.enemy
@@ -2009,6 +2042,17 @@ assert(M.ALIASES.chat == "suite_chat", "chat page alias is missing")
 local function Reattach()
     Suite.Menu.attached = false
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Register.lua"))("MSUF_Suite_Options", optionsNS)
+end
+do
+    local function Feedback() end
+    M.ShowHistoryFeedback, M.GetHistoryState, M.ShortenUtf8 = Feedback, Feedback, Feedback
+    for _, missing in ipairs({ "RefreshHistoryControls", "Format" }) do
+        M.RefreshHistoryControls, M.Format = Feedback, string.format
+        M[missing] = nil
+        Reattach()
+        assert(M.ShowHistoryFeedback == Feedback, "history hooked without " .. missing)
+    end
+    M.ShowHistoryFeedback, M.GetHistoryState, M.ShortenUtf8, M.RefreshHistoryControls, M.Format = nil, nil, nil, nil, nil
 end
 Reattach()
 assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " .. NavShape(M.navItems))
@@ -2393,7 +2437,7 @@ do
     local function Scope() return optionsNS.EditorRegistry.Scope(mod) end
     assert(mod.registry.Scopes()[1] == "allBars" and ui.selector.buttons[1].value == "allBars",
         "All bars must be the first DataTexts tab")
-    assert(ui.enableSwitch.parent == ui.head and ui.topActions.addBar.parent == ui.head and ui.topActions.deleteBars.parent == ui.head,
+    assert(ui.enableSwitch.parent == ui.head and ui.topActions.addBar.parent == ui.head and ui.topActions.more.parent == ui.head and not ui.topActions.deleteBars,
         "DataTexts switch and bar actions must share the top bar")
     assert(Scope() == "allBars", "new Data bars page did not open on All bars")
     local function BuiltFor(bar)
@@ -2504,6 +2548,22 @@ do
     local resolved = resolver(actionId)
     assert(resolved == action.details and action.colorShortcut,
         "Quality of Life search did not lazily reveal action tracker settings")
+    do
+        local dots, available = action.colorShortcut, optionsNS.Available
+        local target = assert(dots.options.getTargets()[1])
+        optionsNS.Available = function(id)
+            if id == "actionTracker" then return false, "Unavailable with the current settings." end
+            return available(id)
+        end
+        for _, refresh in ipairs(qol.refreshers) do refresh() end
+        assert(dots.enabled == false and dots.disabledReason and dots.disabledReason(),
+            "Unavailable feature colors need disabled header dots with a reason")
+        assert(target.isEnabled and not target.isEnabled() and target.set(1, 0, 0) == false,
+            "An open picker can still change an unavailable feature")
+        optionsNS.Available = available
+        for _, refresh in ipairs(qol.refreshers) do refresh() end
+        assert(dots.enabled and target.isEnabled(), "Feature colors did not recover")
+    end
     local cachedDetails = action.details
     assert(resolver(actionId) == cachedDetails and action.details == cachedDetails,
         "Quality of Life rebuilt already materialized settings")
@@ -3289,14 +3349,26 @@ do
     S.GamepadUI = function() return gamepad end
     S.PanelButton = function(panel) return panel == "bags" and backpack or nil end
     OpenAllBags = function() bagOpens = bagOpens + 1 end
-    -- Open bags is a top bar action of the Bags editor: it shows with the page, on every part.
-    local bagsHead = optionsNS.EditorRegistry.Module("bags").nav.ui.head
+    -- Keep the original action and its search identity in the header. Exercise its visible More row.
+    local bagsUI = optionsNS.EditorRegistry.Module("bags").nav.ui
+    local bagsHead = bagsUI.head
     assert(open.points[1][1] == "TOPRIGHT" and open.points[1][2] == bagsHead, "Open bags is not in the top bar")
+    local original = open
     local function RefreshBags()
         current = contexts.suite_bags
         M.RequestRefresh()
+        assert(not original:IsShown() and bagsUI.topActions.more:IsShown(), "Open bags must live under More")
+        local rows = {}
+        bagsUI.actionSpec.more({ CreateButton = function(_, label, click)
+            local row = Widget("Button")
+            row:SetScript("OnClick", click)
+            function row:SetOnEnter(callback) self:SetScript("OnEnter", callback) end
+            rows[label] = row
+            return row
+        end })
+        open = assert(rows["Open bags"], "More lost Open bags")
+        assert(rows["Edit categories"] and open.enabled == original.enabled, "More lost an action or its gate")
     end
-    -- A pointer resting on the page button (it has no hover script of its own).
     local function Hover(button)
         local enter = button.scripts.OnEnter
         if enter then enter(button) end
@@ -3378,7 +3450,7 @@ local shortcutColors, shortcutColorCount = {}, 0
 for pageKey, ctx in pairs(contexts) do
     current = ctx
     for _, section in ipairs(ctx.qualityOfLifeFeatureOrder or {}) do ctx.entry._msuf2ResolveMissingSection(section) end
-    -- A homes page (EditorHomes) has no ::: : its colors are rows of a home's sections, each a setting of its module.
+    -- Only the Skinning palette and the Nameplates mob grid may render color rows.
     local homesMod
     for _, mod in pairs(optionsNS.EditorRegistry.Modules()) do
         if mod.page == pageKey and optionsNS.EditorHomes.Of(mod) then homesMod = mod end
@@ -3542,6 +3614,25 @@ do
         local fonts = { key = "opt_fonts", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
             SetContentHeight = function() end }
         M.pages.opt_fonts.build(fonts)
+        local section
+        for _, body in ipairs(fonts.sections) do
+            if body.sectionId == "opt_fonts_nameplate_colors" then section = body end
+        end
+        if section then
+            local dots = assert(section.colorShortcut)
+            local seen = {}
+            for _, target in ipairs(dots.options.getTargets()) do
+                local page, focus = optionsNS.NameplateFonts.TargetForSetting(target.settingKey)
+                assert(page == "opt_fonts" and focus.controlId and focus.controlId == dots.registeredMeta.controlId)
+                assert(not seen[target.settingKey], target.settingKey)
+                seen[target.settingKey] = true
+            end
+            for key, rule in pairs(optionsNS.catalog.nameplates.rules) do
+                if rule.color and not rule.hidden and optionsNS.NameplateFonts.OwnsColor(rule) then
+                    assert(seen["msufsuite.nameplates." .. key], "Missing Fonts color " .. key)
+                end
+            end
+        end
         current.nameplateTypography = {}
         for _, widget in ipairs(fonts.widgets) do
             local meta = rawget(widget, "meta")
@@ -4709,6 +4800,7 @@ skin.Theme = {
     SetColor = function(key, r, g, b, a) skin.DB.theme.colors[key] = { r, g, b, a }; return true end,
 }
 skin.Adapters = {
+    GetStatus = function(key) return skin.DB.skins[key] == false and "disabled" or "applied" end,
     SetBlizzardWindowsEnabled = function(value) skin.DB.blizzardWindowsEnabled = value; return true end,
     SetMasterEnabled = function(value) skin.DB.enabled = value; return true end,
     SetEnabled = function(key, value) skin.DB.skins[key] = value; return true end,
@@ -6122,8 +6214,21 @@ end)()
         assert(optionsNS.SearchRowAvailable(row.pageKey, row.settingKey, row),
             "cold search retained an inactive catalog setting or editor action")
     end
+    -- The catalog now opens the matching More menu while resolving a moved action.
+    local anchored = optionsNS.AnchoredContextMenu
+    optionsNS.AnchoredContextMenu = function(owner, build)
+        assert(owner:IsVisible(), "search opened a menu on a hidden control")
+        local entries = {}
+        local function Entry(_, label)
+            entries[label] = true
+            return { SetEnabled = function(_, value) entries[label] = value end }
+        end
+        build(owner, { CreateButton = Entry, CreateCheckbox = Entry })
+        assert(next(entries), "search opened an empty menu")
+    end
     assert(expectedTargets > 1200 and CheckSearchTargets(searchRows, pageContexts) == expectedTargets,
         "cold Suite search omitted catalog settings or editor actions: " .. expectedTargets)
+    optionsNS.AnchoredContextMenu = anchored
     C_Spell, MapkoSkin = spell, previousSkin
     local controls = {}
     for _, row in ipairs(searchRows) do if row.controlId then controls[row.controlId] = true end end
@@ -6311,7 +6416,7 @@ end)()
     current = ctx
     M.pages.suite_dataTexts.build(ctx)
     local mod = optionsNS.EditorRegistry.Module("dataTexts")
-    local direct = assert(ctx.dataTextShell.topActions.deleteBars, "missing Delete bars button")
+    local direct = assert(ctx.dataTextShell.topActions.more, "missing More button")
     local action
     if useDirect then
         mod.adapter.SetScope("bar42")
@@ -6333,7 +6438,17 @@ end)()
         assert(text:find("#42", 1, true), "the confirmation missed the selected bar")
         accept = callback
     end
+    local anchored, remove = optionsNS.AnchoredContextMenu
+    optionsNS.AnchoredContextMenu = function(owner, build)
+        assert(owner == direct)
+        build(nil, { CreateCheckbox = function() end, CreateButton = function(_, name, click)
+            if name == "Delete bars" then remove = click end
+        end })
+    end
     action.scripts.OnClick(action)
+    optionsNS.AnchoredContextMenu = anchored
+    assert(remove and not picker, "More did not offer deletion")
+    remove()
     assert(picker and picker.count == 1 and not accept, "old Remove bar action bypassed the shared picker")
     picker.apply.scripts.OnClick(picker.apply)
     assert(accept and S.Config("dataTexts").bar42Enabled, "the selected bar was deleted before confirmation")

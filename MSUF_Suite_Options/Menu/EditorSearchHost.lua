@@ -82,6 +82,7 @@ local function Keywords(mod, spec, entry, info, rule)
     end
     if rule then
         Add(list, rule.help)
+        if mod.id == "chat" and rule.key == "tabPanel" then Add(list, "Tabs inside chat frame") end
         for _, choice in ipairs(type(rule.choices) == "table" and rule.choices or {}) do Add(list, choice) end
     end
     return list
@@ -304,13 +305,16 @@ function Impl.ResolveTarget(mod, page, target)
     -- A combination tile can also write a setting that keeps its own control in another section.
     local homes = P.EditorHomes.Of(mod)
     local tiles = homes and homes.Index().tileKeys
+    local combination = tiles and (tiles[record[1]] or tiles[key])
     local tiled
-    if tiles and (tiles[record[1]] or tiles[key]) and not (entry and entry.rule and entry.rule.color) then
+    if combination and not (entry and entry.rule and entry.rule.color) then
         local part = mod.registry.HomeOf(key)
         local _, home = homes.Place(part, key)
         _, tiled = homes.GroupOf(home.panel, key, kind, mod.rows.SuiteFont(), part)
     end
-    local landed = tiled or position or record.color or host and record.noControl
+    -- The inspector scrolls its own rows. An exact host target would also scroll the entire page.
+    -- A separate control also written by a combination tile needs its identity to distinguish the two.
+    local landed = mod.adapter.searchInColumn and not combination or tiled or position or record.color or host and record.noControl
         or record.control and record.control ~= key or mod.registry.SwitchOnly(record, key)
     local blocked = record.showWhen and P.MergedRows.HiddenBy(mod.id, record, key, kind)
     if not (landed or blocked or target.sectionId ~= sectionId) then return end
@@ -327,6 +331,9 @@ end
 -- group, a status offset, an old section id the registry places (before a
 -- part of the same name), or a part. Returns the section id that shows.
 local function Open(mod, nav, sectionId, key, storedScope)
+    local ui = mod.nav.ui
+    local action = ui and ui.revealMore and sectionId:match("^" .. mod.prefix .. "more_(.+)$")
+    if action and ui.revealMore(action) then return "view.more" end
     if key and storedScope then
         nav.Reveal(key, { kind = storedScope, quiet = true })
         return sectionId, key
@@ -340,7 +347,7 @@ local function Open(mod, nav, sectionId, key, storedScope)
         key = entry and entry.key
     end
     if key then
-        nav.Reveal(key, { kind = mod.search.KindFor(entry, current), quiet = true })
+        nav.Reveal(key, { kind = mod.search.KindFor(entry, current), quiet = true, beacon = mod.adapter.searchInColumn })
         return entry and entry.sectionId or sectionId, key
     end
     if mod.search.Source().LegacySection(sectionId) then

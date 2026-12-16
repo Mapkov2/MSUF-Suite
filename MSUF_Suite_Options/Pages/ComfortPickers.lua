@@ -170,7 +170,7 @@ local function PortalRows(frame)
             if query == "" or choice.label:lower():find(query, 1, true) then
                 if first then
                     first, titles = false, titles + 1
-                    local title = frame.titles[titles] or P.Text(frame.content, "", 0, 0, PORTAL_WIDTH - 48)
+                    local title = frame.titles[titles] or P.Text(frame.content, "", 0, 0, PORTAL_WIDTH - 48, nil, "editorLabel")
                     frame.titles[titles] = title
                     title:ClearAllPoints()
                     title:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, y)
@@ -287,7 +287,7 @@ local function PortalPopup()
     frame.rows, frame.titles, frame.hooked = {}, {}, setmetatable({}, { __mode = "k" })
     frame.order = { { "season", Tr("Current season") }, { "learned", Tr("Other learned portals") },
         { "later", Tr("Not learned yet") } }
-    P.Text(frame, "Choose dungeon portals", 14, -14, PORTAL_WIDTH - 52, T.colors.text)
+    P.Text(frame, "Choose dungeon portals", 14, -14, PORTAL_WIDTH - 52, T.colors.text, "editorSection")
     local close = T.Button(frame, "x", 24, 23, { noSearch = true })
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
     P.HM.SkipHistoryCheckpoint(close)

@@ -118,10 +118,16 @@ Section("inspector", function()
     mod.inspector.Refresh(ui, true)
     local inspector, reason = ui.inspector, ui.inspector.reason
     local label = Tr(registry.Label(part, inspector.kind) or part.label)
-    assert(reason:IsShown() and reason.text:GetText() == Tr("Turn on %s"):format(label) .. LINK,
-        "a part that is off does not say \"Turn on <part> >\": " .. tostring(reason.text:GetText()))
-    reason:GetScript("OnClick")(reason)
-    assert(config.infoWeather == true, "the Turn on line did not turn the part on")
+    local tile
+    for _, row in pairs(mod.allSettings.Current(ui).groups.picker.rows) do
+        for _, widget in ipairs(row.widgets) do
+            if widget.part == part then tile = widget end
+        end
+    end
+    assert(tile, "the weather tile is missing")
+    assert(tile.tick:IsShown() and not reason:IsShown(), "weather needs one visible switch without a duplicate instruction")
+    tile.tick:GetScript("OnClick")(tile.tick)
+    assert(config.infoWeather == true, "the weather tile did not turn the part on")
 
     local keys = {}
     for _, group in ipairs(registry.GroupsFor(part)) do

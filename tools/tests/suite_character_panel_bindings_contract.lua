@@ -136,6 +136,7 @@ local function Run(forever)
         end,
         Description = function(parent) return Frame(parent) end,
         Text = function(parent) return Frame(parent) end,
+        SectionHeading = function(_, _, y) return y - 20 end,
         LazySection = function(_, _, title, open, data)
             assert(title == "Key bindings" and not open)
             pending = data

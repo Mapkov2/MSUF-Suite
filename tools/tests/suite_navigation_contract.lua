@@ -520,7 +520,7 @@ local function BuildHUD()
     -- The tabs' editor shells need the real MSUF host; this contract checks the page's tab and reset
     -- scope only, so each tab gets a stand-in shell (restored after the HUD block).
     hudShell = { attach = P.EditorShell.Attach, layout = P.EditorShell.Layout }
-    P.EditorShell.Attach = function(_, spec) return { body = spec.body, module = spec.module } end
+    P.EditorShell.Attach = function(_, spec) return { body = spec.body, module = spec.module, Layout = P.EditorShell.Layout } end
     P.EditorShell.Layout = function() end
     M.pages.suite_hud.build(ctx)
     local workspace = assert(P.HUDMenu.ui, "the HUD page has no tabs")

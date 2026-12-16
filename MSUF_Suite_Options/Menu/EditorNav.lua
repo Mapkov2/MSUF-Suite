@@ -144,7 +144,12 @@ local function Outside(mod, ui, part, key, record, opts)
     local topWidget = record and (record.topBar and ui[record.topBar]
         or record.control == "topBarSwitch" and ui.enableSwitch)
     if topWidget then
-        if not opts.quiet or opts.beacon then P.EditorChips.FlashWidget(topWidget, "warning") end
+        if opts.quiet and not opts.beacon then return true end
+        if record.control == "topBarSwitch" and ui.revealMore and not topWidget:IsShown() then
+            topWidget = ui.revealMore(key)
+            if not topWidget then return false end
+        end
+        P.EditorChips.FlashWidget(topWidget, "warning")
         return true
     end
     -- A part's own switch has no row: its switch in the parts list flashes (an item's checkbox was marked by the selection).
@@ -301,7 +306,9 @@ local function ResolveMissing(mod, ui, sectionId)
     if P.Combat() or type(sectionId) ~= "string" then return nil end
     local handled, shownId = mod.searchHost.ResolveSection(sectionId)
     if not handled then return nil end
+    if shownId == "view.more" then return ui.topActions.more end
     if mod.overlay.IsOpen() then return mod.overlay.frame end
+    if mod.adapter.searchInColumn then return ui.body end
     local panel = mod.allSettings.Current(ui)
     local part, group = ParseSection(mod, shownId)
     if not part then part, group = mod.registry.LegacySection(shownId) end

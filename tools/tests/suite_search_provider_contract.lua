@@ -1229,7 +1229,7 @@ do
         local mod = P.EditorRegistry.Modules().dataTexts
         local shell = mod.nav.ui
         Check(#dataPage.pageHeaders == 1 and navigation.section == shell.head and shell.selector
-            and shell.topActions.deleteBars:GetParent() == shell.head,
+            and shell.topActions.more:GetParent() == shell.head,
             "DataTexts bar selection and management must share one fixed header")
         Check(P.EditorRegistry.Scope(mod) == "bar400000" and P.DataTextPage.selectedBar == 400000,
             "search selected a different DataText bar")
@@ -1271,7 +1271,7 @@ do
         local removal = { pageKey = "suite_dataTexts", sectionId = "suite_dataTexts_bar400000", controlId = removeId }
         local found, focused, exact = api.OpenSearchTarget("suite_dataTexts", "Remove bar", nil, nil, nil, removal)
         world.widgets:RunTimers(80)
-        local button = mod.nav.ui.topActions.deleteBars
+        local button = mod.nav.ui.topActions.more
         Check(found and focused and exact and P.EditorRegistry.Scope(mod) == "bar400000" and button:IsShown()
             and config.bar400000Enabled, "saved removal search did not focus the selected bar's Delete bars button")
         local picker, openPicker = nil, P.OpenDeletePicker
@@ -1279,7 +1279,20 @@ do
             picker = openPicker(...)
             return picker
         end
+        local previous, remove = P.AnchoredContextMenu
+        P.AnchoredContextMenu = function(anchor, populate)
+            Check(anchor == button, "wrong anchor for DataTexts actions")
+            local menu = {}
+            function menu:CreateCheckbox() end
+            function menu:CreateButton(label, click)
+                if label == P.Tr("Delete bars") then remove = click end
+                return {}
+            end
+            populate(anchor, menu)
+        end
         button:GetScript("OnClick")(button, "LeftButton")
+        P.AnchoredContextMenu = previous
+        assert(remove, "Delete bars missing from More")()
         P.OpenDeletePicker = openPicker
         Check(picker and picker:IsShown() and picker.anchor == button and config.bar400000Enabled,
             "Delete bars did not open its picker without changing the configured bar")

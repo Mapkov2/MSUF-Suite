@@ -178,7 +178,7 @@ end
 local function Heading(frame, index)
     local heading = frame.headings[index]
     if not heading then
-        heading = P.Text(frame.body, "", 0, 0, LIST_WIDTH, T.colors.muted)
+        heading = P.Text(frame.body, "", 0, 0, LIST_WIDTH, T.colors.muted, "editorLabel")
         frame.headings[index] = heading
     end
     return heading
@@ -257,7 +257,7 @@ end
 local function New(pick)
     local frame = P.MenuPopupPanel(WIDTH, HEIGHT)
     frame.rows, frame.headings, frame.results, frame.pick = {}, {}, {}, pick
-    P.Text(frame, "Choose a data source", 12, -10, WIDTH - 50)
+    P.Text(frame, "Choose a data source", 12, -10, WIDTH - 50, nil, "editorSection")
     local close = Button(frame, "x", 24, 22, function() frame:Hide() end)
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6)
     P.Text(frame, "Search data sources", 12, -37, WIDTH - 24, T.colors.muted)

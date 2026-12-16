@@ -491,7 +491,11 @@ if homes then
         end
         for _, home in ipairs(homes.List()) do
             local listed, homePart = mod.adapter.Listed, Registry.Part(home.key)
-            if (not pageTab or home.tab == nil or home.tab == pageTab) and HomesList.Shows(mod, home, scope, Rows.SuiteFont())
+            local sharedLink = home.sharedScope and scope ~= home.sharedScope and #homes.PartsOn(home, scope) == 0
+            if sharedLink then
+                Check(HomesList.Shows(mod, home, home.sharedScope, Rows.SuiteFont()), "empty shared destination " .. home.key)
+            end
+            if (not pageTab or home.tab == nil or home.tab == pageTab) and (sharedLink or HomesList.Shows(mod, home, scope, Rows.SuiteFont()))
                 and not (listed and homePart and listed(homePart, scope) == false) then
                 local list = dimmed[home.key] and below or want
                 list[#list + 1] = home.key
@@ -563,7 +567,8 @@ if homes then
     end
     P.ElementList.PaintSelection(panel, first, true, true)
     local tone = first.text.textColor or {}
-    Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == 24 + (first.sub and 14 or 0)
+    Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == (P.T.editorType and not first.sub and 42 or 24 + (first.sub and 14 or 0))
+        and (not P.T.editorType or first.stripe and first.stripe:IsShown() and first.stripe:GetWidth() == 3)
         and tone[1] == P.T.colors.text[1], ID .. ": the selected home row is not 8.0's")
     P.ElementList.Layout(panel)
     for _, row in ipairs(panel.rows) do Check(row.swatch == nil, ID .. ": a home row has a marker square") end
@@ -1154,7 +1159,23 @@ if ID == "actionbars" then
             Nav.SelectPart(source, { kind = scope, tab = "basics" })
             local button = inspector.actionChips.emptySlots
             Check(not Registry.InPart(scope .. "ShowEmpty", Registry.Part(source)), "duplicate empty slots switch in " .. source)
-            if Check(button and button:IsShown(), "no empty slots link in " .. source) then
+            if source == "actionBar" then
+                local anchored, links = P.AnchoredContextMenu, {}
+                P.AnchoredContextMenu = function(_, build)
+                    build(nil, { CreateButton = function(_, name, click)
+                        links[name] = click
+                        return { CreateRadio = function() end }
+                    end })
+                end
+                Check(not button or not button:IsShown(), "empty slots still in the layout header")
+                MenuWorld.FireScript(ui.topActions.more, "OnClick", "LeftButton")
+                P.AnchoredContextMenu = anchored
+                if Check(links[P.Tr("Empty slots")] and links[P.Tr("Button size")], "missing bar links in More") then
+                    links[P.Tr("Empty slots")]()
+                    local kind, part = Nav.Current()
+                    Check(kind == scope and part == "buttons", "wrong More link for " .. scope)
+                end
+            elseif Check(button and button:IsShown(), "no empty slots link in " .. source) then
                 MenuWorld.FireScript(button, "OnClick", "LeftButton")
                 local kind, part = Nav.Current()
                 Check(kind == scope and part == "buttons" and not button:IsShown(), "wrong empty slots link for " .. scope)
@@ -1183,6 +1204,25 @@ local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod =
     SetScope = SetScope, RowOf = RowOf, scopes = scopes, global = global, OpenAll = OpenAll, resolvers = resolvers })
 
 ------------------------------------------------------------------ (i)-(iv) layout, exact fields, MSUF Colors
+if ID == "actionbars" then
+    local head, relayout = ui.head, M.RelayoutPageHeaderHost
+    local width = head:GetWidth()
+    ui.fittingWidth = true
+    head:SetWidth(260)
+    M.RelayoutPageHeaderHost = nil
+    ui.fitHeader()
+    M.RelayoutPageHeaderHost = relayout
+    Check(head:GetHeight() > 56, "narrow header did not grow without host relayout")
+    if M.EditorShell and M.EditorShell.Mount then
+        local button = ui.layoutButton
+        local y = select(5, button:GetPoint(1))
+        MenuWorld.FireScript(head, "OnSizeChanged", 260, head:GetHeight())
+        Check(y < -14 and select(5, button:GetPoint(1)) == y, "resize moved Layout out of its wrapped row")
+    end
+    head:SetWidth(width)
+    ui.fittingWidth = nil
+    ui.fitHeader()
+end
 -- Columns at every menu width, the preview column's scroll, the exact fields under the preview
 -- and the module's MSUF Colors section (editor_layout_checks.lua).
 assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ env = env, P = P, M = M, mw = mw, mod = mod, ui = ui,
@@ -1268,6 +1308,47 @@ end
 -- section that no longer exists (objectives) makes MSUF's search build the page anew.
 assert(loadfile(root .. "/tools/tests/editor_frame_parts_checks.lua"))({ P = P, M = M, mw = mw, mod = mod, ui = ui,
     Registry = Registry, Nav = Nav, Check = Check, SetScope = SetScope })
+
+if ID == "actionbars" or ID == "buffReminders" or ID == "cooldownManager" or ID == "damageMeter" then
+    local section = ui.body:GetParent()
+    local function Resize(width)
+        M.scrollFrame:SetWidth(width)
+        MenuWorld.FireScript(M.scrollFrame, "OnSizeChanged")
+        ui.body:SetSize(section:GetWidth() - 24, 600)
+        ui:Layout()
+    end
+    if ID == "cooldownManager" then
+        local key = P.Suite.CDM.KEYS.ess.readyResources
+        assert(Nav.Reveal(key, { kind = "ess", quiet = true }))
+        local row = assert(AllSettings.Current(ui).rowByKey[key])
+        Check(row.needsY and row.needsY <= -18 and row.height >= 16 - row.needsY,
+            "ready glow requirement overlaps checkbox")
+    end
+    Resize(660)
+    M.RelayoutPageHeaderHost()
+    if ui.enableSwitch then
+        local _, owner, edge, x = ui.enableSwitch:GetPoint()
+        Check(owner == ui.head and edge == "TOPRIGHT" and x <= 0 and
+            ui.head:GetWidth() + x >= ui.enableSwitch:GetWidth() + ui.enableSwitch.text:GetWidth() + 8,
+            ID .. " enable control leaves header")
+    end
+    Check(ui.head:GetWidth() <= 660 - ui.builder.x, ID .. " header leaves viewport")
+    Check(ui.columns.stacked and ui.columns.preview >= 320 and select(5, ui.previewColumn:GetPoint()) < 0,
+        ID .. " missing preview below settings")
+    local scale = ui.body.GetEffectiveScale
+    ui.body.GetEffectiveScale = function() return env.UIParent:GetEffectiveScale() * 1.2 end
+    Resize(1250)
+    ui.body.GetEffectiveScale = scale
+    Check(math.abs(section:GetWidth() - (1250 - 2 * ui.builder.x)) < 1, ID .. " stale page after widening")
+    Check(not ui.columns.stacked and ui.columns.previewX + ui.columns.preview <= 1250 - 2 * ui.builder.x - 24,
+        ID .. " preview exceeds zoomed viewport")
+    if ID == "actionbars" then
+        Check(ui.selector.more and ui.head:GetHeight() == 56, "bar tabs wrap")
+        for _, button in ipairs(ui.selector.buttons) do
+            if button:IsShown() then Check(select(5, button:GetPoint()) == 0, "bar tab outside first row") end
+        end
+    end
+end
 
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

@@ -16,6 +16,27 @@ elseif type(M.RegisterHistoryProvider) == "function" then
     P.historyRegistered = M.RegisterHistoryProvider("MSUF_Suite", P.CaptureHistoryState, P.RestoreHistoryState) == true
 end
 
+-- Both single-line regions already end at the session count. Restore the full
+-- undo label only when the host shortened it before measuring the footer.
+if M.ShowHistoryFeedback and M.RefreshHistoryControls and M.GetHistoryState and M.ShortenUtf8 and M.Format then
+    local function Expand(feedback)
+        local row = M.historyControls
+        if not row or not row:IsVisible() or P.Combat() then return end
+        local field = feedback and row.feedback or row.label
+        local text = field and field:GetText()
+        if not text or text:sub(-3) ~= "..." then return end
+        local label = M.GetHistoryState().undoLabel
+        if not label then return end
+        if feedback then
+            if M.ShortenUtf8(label, 30) == text then P.SetTranslatedText(field, label) end
+        elseif M.Format("Last change: %s", M.ShortenUtf8(label, 60)) == text then
+            P.SetTranslatedText(field, M.Format("Last change: %s", label))
+        end
+    end
+    hooksecurefunc(M, "ShowHistoryFeedback", function() Expand(true) end)
+    hooksecurefunc(M, "RefreshHistoryControls", function() Expand(false) end)
+end
+
 -- The HD host atlas gives each Suite destination its own recognizable symbol.
 -- Older hosts retain their existing atlas cells (HostBridgeMenu AddNavIcon).
 local HD_NAV_ICONS = {
@@ -236,7 +257,8 @@ function P.EditorPreviewUnits(frame)
     local scale = frame:GetEffectiveScale()
     if type(physical) ~= "number" or type(logical) ~= "number" or type(scale) ~= "number"
         or physical <= 0 or logical <= 0 or scale <= 0 then return 420 end
-    return math.ceil(420 * logical * UIParent:GetEffectiveScale() / (physical * scale))
+    local units = math.ceil(420 * logical * UIParent:GetEffectiveScale() / (physical * scale))
+    return math.max(frame.minPreviewUnits or 0, units)
 end
 
 local function PreferredEditorWidth(frame)
@@ -591,14 +613,18 @@ end
 
 -- The menu can attach before the controller starts. Undo or a profile switch can restore the loaded tracker.
 local trackerAtAttach = P.Get("objectives", "enabled") == true
-local reloadProfile
-local function Applied()
+local reloadProfile, reloadName
+local function Applied(name)
     local loaded = S.trackerAtLogin
     if loaded == nil then loaded = trackerAtAttach end
     local needed = (P.Get("objectives", "enabled") == true) ~= loaded
-    local generation = needed and Suite.Registry.profiles or nil
-    if generation == reloadProfile then return end
-    reloadProfile = generation
+    local profile = needed and Suite.DB or nil
+    name = needed and (name or Suite.Database.GetActiveProfileName()) or nil
+    if profile == reloadProfile and name == reloadName then
+        if needed then P.RebindQuestion("quest-tracker-reload") end
+        return
+    end
+    reloadProfile, reloadName = profile, name
     if not needed then
         P.HideQuestion("quest-tracker-reload")
     else
