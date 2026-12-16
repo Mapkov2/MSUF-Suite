@@ -437,6 +437,7 @@ end
 function Methods:Refresh()
     local ui = self.ui
     local selected = ui.body._selectedHandle
+    if ui.looks then selected = nil end
     self.grips:Attach(selected)
     P.MinimapPreviewFields.Show(ui, selected)
     RefreshMotion(self, ui)
@@ -452,7 +453,7 @@ function Tools.Attach(ui)
             ui.resizing = nil
             ui.Paint()
         end })
-    tools.motion = P.PreviewMotion.New(ui.body, {})
+    tools.motion = P.PreviewMotion.New(ui.body, { paused = function() return ui.motionPaused end })
     ui.art.animate = true
     return tools
 end

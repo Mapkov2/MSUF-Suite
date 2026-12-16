@@ -297,9 +297,55 @@ local WORDS = {
 function Adapter.Words(partKey) return WORDS[partKey] end
 
 ------------------------------------------------------------------ editors
--- The expansion button's right-click menu is the mapLandingShortcuts module's own settings
--- (QualityOfLifeOwners puts them on this page): a row of that module. Its switch is named
--- by the module (the catalog's "Enable module" says nothing).
+-- Text tiles and clock choices share the normal picker and its setting bindings.
+local TEXT_SAMPLES = { clock = "21:47", location = "Dornogal", coordinates = "48.2, 61.7", fps = "144 FPS",
+    latency = "23 ms", durability = "86%", weather = "Rain", dayNight = "Night" }
+local TIMES = { "21:47", "22:47", "21:47\n22:47" }
+
+local function Sample(tile, text)
+    local label = P.HM.GetControlLabel(tile)
+    if label then
+        label:ClearAllPoints()
+        label:SetPoint("BOTTOM", tile, "BOTTOM", 0, 5)
+    end
+    local sample = P.T.Font(tile, "GameFontHighlightSmall", text, P.T.colors.text)
+    sample:SetPoint("TOP", tile, "TOP", 0, -5)
+    return sample
+end
+
+local baseTiles
+local function ClockTiles(env, row, spec)
+    local height = baseTiles(env, row, spec)
+    local first = row.widgets[1]
+    local original, needed = first:GetHeight(), 64
+    for _, tile in ipairs(row.widgets) do
+        tile.timeSample = Sample(tile, TIMES[tile.values.infoClockSource])
+        local label = P.HM.GetControlLabel(tile)
+        needed = math.max(needed, math.ceil(tile.timeSample:GetStringHeight() + (label and label:GetStringHeight() or 0)) + 16)
+    end
+    for _, tile in ipairs(row.widgets) do tile:SetHeight(needed) end
+    return height - (needed - original)
+end
+
+local function TextSample(tile)
+    local sample = P.T.Font(tile, "GameFontHighlightSmall", TEXT_SAMPLES[tile.part.key], P.T.colors.text)
+    sample:SetPoint("TOPLEFT", tile, "TOPLEFT", 4, -6)
+    sample:SetWidth(tile:GetWidth() - tile.tick:GetWidth() - 12)
+    sample:SetJustifyH("CENTER")
+    tile.textSample = sample
+    return math.max(28, math.ceil(sample:GetStringHeight()) + 10)
+end
+
+function Adapter.PickerRow(mod, env, row, spec)
+    if spec.home.key ~= "texts" then return P.EditorHomesList.PickerRow(mod, env, row, spec) end
+    if not baseTiles then
+        baseTiles = mod.rows.EDITORS.homeTiles
+        mod.rows.EDITORS.homeTiles = ClockTiles
+    end
+    return P.EditorHomesList.PickerRow(mod, env, row, spec, TextSample)
+end
+
+-- The expansion button's right-click menu belongs to mapLandingShortcuts.
 local function QolRule(key)
     local module = P.catalog[QOL]
     local name = key:gsub("^" .. QOL .. ":", "")

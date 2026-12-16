@@ -68,17 +68,23 @@ end
 P.ChoiceGates[ID] = { infoClockTooltip = TooltipChoice, infoFPSTooltip = TooltipChoice, infoLatencyTooltip = TooltipChoice }
 
 ------------------------------------------------------------------ page
--- The top bar's buttons, left to right as on every page: Reload UI while a change needs one, then the
--- navigation page. The map moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
+-- Compass and arrows already opens navigation settings.
 local function TopSpec()
     local section = PAGE .. "_minimap_shown"
     return { page = PAGE, module = ID, buttons = {
+        { id = "resetMap", label = "Reset Minimap", role = "destructive", click = function()
+            if P.Combat() then return end
+            P.Confirm("minimap-reset", Tr("Reset the minimap settings to their defaults?"), function()
+                local keys = {}
+                for key, rule in pairs(P.catalog[ID].rules) do
+                    if key ~= "enabled" and not rule.hidden then keys[#keys + 1] = key end
+                end
+                P.ResetRules(ID, nil, nil, keys)
+            end, Tr("Reset"))
+        end, meta = P.Meta(PAGE, ID, "resetMap", "action", section) },
         { id = "reload", label = "Reload UI", click = function() ReloadUI() end,
           shown = function() return P.ReloadRequired(ID) end,
           meta = P.Meta(PAGE, ID, "reload", "action", section) },
-        { id = "navigation", label = "Open navigation settings",
-          click = function() P.MinimapLooks.OpenNavigation() end,
-          meta = P.Meta(PAGE, "navigation", "action.open", "action", section) },
     } }
 end
 

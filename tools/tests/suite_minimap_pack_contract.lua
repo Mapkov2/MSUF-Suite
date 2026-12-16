@@ -274,6 +274,7 @@ do
             end })
     end
     function P.Text() return { GetStringHeight = function() return 14 end } end
+    function P.SectionHeading(_, _, y) return y - 20 end
     local hidePicker
     function P.Button(_, _, label, _, _, _, onClick, enabled)
         local control = Control()

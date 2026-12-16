@@ -99,9 +99,9 @@ end
 -- visible rows, preserving the padding the overlay set on first open.
 function P.MinimapKeptButtons(ctx, holder, y, width)
     local body = holder.frame
-    P.Text(body, "Kept and hidden buttons", 16, y, width, T.colors.text)
-    local note = P.Text(body, NOTE, 16, y - 20, width)
-    y = y - 20 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - GAP
+    y = P.SectionHeading(body, "Kept and hidden buttons", y, width, "card")
+    local note = P.Text(body, NOTE, 16, y, width)
+    y = y - math.max(14, math.ceil(note:GetStringHeight() or 14)) - GAP
     local available = function() return S.MinimapButtonNames ~= nil and P.MinimapDrawerOpen() end
     local half = math.floor((width - GAP) / 2)
     local keep, hide

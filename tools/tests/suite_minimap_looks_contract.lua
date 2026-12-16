@@ -57,6 +57,18 @@ Check(page and tabs and #tabs.buttons == 3, "the page has no Looks tab or no tab
 Check(page.active and page.frame:IsShown() and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(),
     "the first visit did not open Looks")
 Check(ui.previewColumn:IsShown() and tabs:GetValue() == "looks", "the preview or the tab mark went with the Looks tab")
+Check(not ui.topActions.navigation, "Compass and arrows duplicates a header action")
+local mapView = ui.minimapPreview
+Check(page.spec.stone and page.spec.cardHeight == 124, "wrong map card size or background")
+Check(mapView.lookHint and mapView.lookHint:GetText() == Tr("Click something on the map to change it"), "missing map hint")
+Check(mapView.lookTags.infoClock and mapView.lookTags.drawer, "missing map labels")
+mapView.canvas:SetSize(620, 640)
+F.MenuWorld.FireScript(mapView.canvas, "OnSizeChanged")
+Check(mapView.map:GetWidth() > 270 and not mapView.selection:IsShown(), "Looks kept the small editor map")
+for _, def in ipairs(ui.elementPanel.model.LIST) do
+    if def.home.key == "map" then Check(ui.elementPanel.model.PresenceLabel(ui, def) == "", "Map has a switch count") end
+    if def.home.key == "visibility" then Check(def.home.value == "visibility", "missing visibility value") end
+end
 -- The simulated host does not run OnShow on Show.
 if not page.built then F.MenuWorld.FireScript(page.frame, "OnShow") end
 page.frame.clip:SetWidth(660)
@@ -81,6 +93,13 @@ local names = {}
 for index, frame in ipairs(page.cards) do names[index] = frame.card.name end
 Check(table.concat(names, ",") == "Current look,Midnight Dark,Midnight Blue,Clean Modern,Clean,Class Style,Arcane,Ember,"
     .. "Astral,Steel,Antique Map,Blizzard", "the cards are " .. table.concat(names, ","))
+-- Clean Modern matches the untouched map. Choosing the identical snapshot moves the mark without a write.
+local clean, current = page.cards[4], page.cards[1]
+Check(clean.selected and not current.selected and current.note:GetText() == Tr("As it was before"),
+    "the initial Clean Modern map was not marked")
+local initialSteps = #M.historyUndo
+Click(current)
+Check(not clean.selected and #M.historyUndo == initialSteps, "choosing the matching snapshot kept Clean Modern marked or wrote history")
 Check(page.cards[1].selected and page.cards[2].picture.minimapArt and page.cards[2].picture.minimapArt.map,
     "Current look is not marked or a card has no map picture")
 local look = P.catalog[ID].look
@@ -203,8 +222,35 @@ Check(not page.active and ui.elementPanel:IsShown() and tabs:GetValue() == "mini
 Click(Tab("looks"))
 Check(mod.nav.SelectPart("fps", { tab = "all", show = false }) and not page.active, "Open settings stayed on Looks")
 
+P.Set(ID, "infoClock", true)
+mapView.Paint()
+assert(mod.nav.SelectPart("clock"))
+local clockPanel = mod.allSettings.Current(ui)
+local textRow = clockPanel and clockPanel.groups.picker and clockPanel.groups.picker.shown[1]
+Check(textRow and textRow.widgets[1].textSample, "Texts has no examples")
+for _, tile in ipairs(textRow.widgets) do
+    Check(tile.tick.tick and tile.tick:GetWidth() == tile.tick:GetHeight()
+        and tile.textSample:GetWidth() <= tile:GetWidth() - tile.tick:GetWidth() - 8, "MM-3 sample under switch")
+end
+local clockRow = clockPanel and clockPanel.groups.Clock and clockPanel.groups.Clock.shown[1]
+Check(clockRow and clockRow.widgets[3] and clockRow.widgets[3].timeSample, "clock tiles need time samples")
+do
+    local both = clockRow.widgets[3]
+    Check(both:GetHeight() >= 3 * 16 + 14 and both.timeSample:GetText() == "21:47\n22:47", "MM-2 two times overlap Both")
+end
+Check(select(5, clockRow.widgets[3].timeSample:GetPoint(1)) < 0, "time sample escapes its tile")
 -- A cached page shows again (the window restored after another copy of the page chose a tab): it shows the
 -- remembered tab, the mark and the content alike.
+local selectedClock = assert(mapView.body._selectedHandle)
+local clockX = P.Get(ID, "infoClockX")
+Click(Tab("looks"))
+F.MenuWorld.FireScript(selectedClock, "OnKeyDown", "RIGHT")
+Check(P.Get(ID, "infoClockX") == clockX and not mapView.body._selectedHandle and not mapView.state.selected
+    and not mapView.suspendedSelection and not mapView.group, "Looks kept the clock's keyboard selection")
+Click(Tab("minimap"))
+Check(ui.inspectedKey == "clock" and mapView.body._selectedHandle == selectedClock
+    and mapView.tools.grips.handle == selectedClock and mapView.fields:IsShown(),
+    "returning from Looks lost the inspected clock's selection and fields")
 Click(Tab("looks"))
 Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_MinimapTab").tab = "minimap"
 F.MenuWorld.FireScript(ui.body, "OnShow")
@@ -222,6 +268,7 @@ Click(Tab("minimap"))
 assert(mod.nav.SelectPart("lockouts", { view = true }))
 local preview = ui.minimapPreview
 local canvas, map = preview.canvas, preview.map
+Check(not preview.lookHint:IsShown() and preview.selection:IsShown(), "map labels stayed in the editor")
 local actions = preview.toolbar.actions
 canvas:SetSize(480, 260)
 Click(actions.zoomOne)
@@ -263,6 +310,12 @@ do
         config.styleGlow, config.styleX, config.styleY = false, -100, 54
         preview.Paint()
         local artwork = texture:IsShown() and Fits(texture)
+        local rotation = config.styleRotation
+        config.styleRotation = -30
+        local w, h = Suite.MinimapStyle.PreviewBounds(config, map:GetWidth() / art.scale, map:GetHeight() / art.scale)
+        config.styleRotation = rotation
+        local diagonal = math.sqrt(texture:GetWidth() ^ 2 + texture:GetHeight() ^ 2) / art.scale
+        Check(w >= diagonal + 200 - .001 and h >= diagonal + 108 - .001, "Fit clipped rotating offset artwork")
         config.styleAlpha, config.styleBackdrop = 0, false
         config.outerBorderSize, config.outerBorderGap, config.shadowSize = 6, 20, 24
         preview.Paint()
@@ -286,7 +339,8 @@ WithFit(zoomValues, function()
     local bottom = map:GetHeight() / 2 - math.min(preview.zoomItems[1].zoomAnchorY, preview.zoomItems[2].zoomAnchorY)
     Click(actions.zoomOut)
     Check(scale < .2 and bottom <= canvas:GetHeight() / 2 and percent == math.floor(scale * 100 + .5) .. "%"
-        and preview.art.scale == .2, "Fit or the zoom readout used the manual minimum for distant buttons")
+        and preview.art.scale == math.max(.01, scale - .1) and preview.art.scale <= scale,
+        "Fit or its readout was incorrect, or Zoom out failed to step down from Fit")
 end)
 WithFit({ size = 300 }, function()
     local paint, count = preview.art.Paint, 0
@@ -300,6 +354,56 @@ WithFit({ size = 300 }, function()
     preview.art.Paint = paint
     Check(count == 10 and fitted, "ten fitted size edits produced " .. count .. " full paints or clipped the map")
 end)
+WithFit({ size = 220, shape = Suite.MinimapShape.SQUARE }, function()
+    local grips, cursor = preview.tools.grips, F.env.GetCursorPosition
+    preview.state.Set(.1)
+    canvas.left, canvas.bottom = 0, 0
+    map:GetParent().left, map:GetParent().bottom = 0, 0
+    map.left, map.bottom = (480 - map:GetWidth()) / 2, (250 - map:GetHeight()) / 2
+    F.env.GetCursorPosition = function() return 251, 136 end
+    assert(grips:Attach(map))
+    grips:Begin(grips.grips[3], "LeftButton")
+    local initial = assert(grips.active).a
+    local wrote = grips:Finish(true)
+    Check(not wrote and config.size == 220 and initial == 220, "a grip click snapped or saved the map size at 10% zoom")
+
+    local down, offset = F.env.IsMouseButtonDown, 0
+    F.env.IsMouseButtonDown = function() return true end
+    F.env.GetCursorPosition = function() return 251 + offset, 136 - offset end
+    assert(grips:Attach(map))
+    grips:Begin(grips.grips[3], "LeftButton")
+    offset = 1
+    grips:Update()
+    local started = grips.active.started
+    offset = 0
+    grips:Update()
+    local saved = grips:Finish(true)
+    F.env.IsMouseButtonDown = down
+    Check(not started and not saved and config.size == 220, "zero resize delta snapped the map to its Look")
+
+    config.size = 190
+    preview.state.Set(1)
+    map.left, map.bottom = 145, 30
+    local held, y = F.env.IsMouseButtonDown, 220
+    F.env.GetCursorPosition = function() return 335, y end
+    F.env.IsMouseButtonDown = function() return true end
+    assert(grips:Attach(map))
+    local grip = grips.grips[3]
+    grips:Begin(grip, "LeftButton")
+    y = y + 200
+    grips:Update()
+    local point, _, _, _, dy = grips.tag:GetPoint(1)
+    local top = grips.active.gripY / canvas:GetEffectiveScale() - grip:GetHeight() / 2 + dy
+    Check(grips.tag:IsShown() and point == "TOP" and top <= canvas:GetHeight() and top >= grips.tag:GetHeight(),
+        "the resize tag followed the upper grip outside the canvas")
+    grips:Cancel()
+    F.env.GetCursorPosition, F.env.IsMouseButtonDown = cursor, held
+
+    preview.state.Set(.01)
+    local arrow = preview.art.arrow
+    Check(arrow:IsShown() and arrow:GetWidth() <= map:GetWidth() and arrow:GetHeight() <= map:GetHeight(),
+        "the player arrow was cropped at minimum zoom")
+end)
 WithFit({ size = 300, shape = Suite.MinimapShape.SQUARE, infoWeather = false }, function()
     local grips, cursor = preview.tools.grips, F.env.GetCursorPosition
     F.env.GetCursorPosition = function() return 240, 246 end
@@ -311,12 +415,20 @@ WithFit({ size = 300, shape = Suite.MinimapShape.SQUARE, infoWeather = false }, 
         local grip = grips.grips[index]
         grip.bottom = map.bottom + map:GetHeight() * grip.gy - grip:GetHeight() / 2
         grips:Begin(grip, "LeftButton")
-        local point, parent, relative = grips.tag:GetPoint(1)
+        local point, parent, relative, dx = grips.tag:GetPoint(1)
+        local center = map.left + map:GetWidth() * grip.gx + dx
         local ok = grips.tag:IsShown() and parent == grip and point == expected and relative ~= point
         grips:Cancel()
-        return ok
+        return ok, math.min(center, canvas:GetWidth() - center) >= grips.tag:GetWidth() / 2 - .001
     end
     Check(TagAt(1, "TOP") and TagAt(3, "TOP") and TagAt(5, "BOTTOM"), "resize tag clipped above a fitted map")
+    local left = map.left
+    map.left = 4
+    local _, leftFits = TagAt(1, "TOP")
+    map.left = canvas:GetWidth() - map:GetWidth() - 4
+    local _, rightFits = TagAt(5, "BOTTOM")
+    map.left = left
+    Check(leftFits and rightFits, "resize tag clipped at the left or right edge")
     F.env.GetCursorPosition = cursor
 end)
 -- Fit must leave room for the entire clock target, including its minimum hit height.

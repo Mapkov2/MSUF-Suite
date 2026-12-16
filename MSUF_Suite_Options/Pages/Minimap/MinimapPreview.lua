@@ -1,11 +1,6 @@
 local _, P = ...
--- Minimap page preview, the canvas: selectable, draggable elements whose
--- offsets write the minimap settings, the keyboard nudges and the zoom. The column:
--- the shared toolbar (the samples, the layer icon, the zoom tools), the canvas, the
--- selection bar (X and Y) and the exact size fields (MinimapPreviewFields.lua).
--- MinimapPreviewPaint.lua (loaded first) draws the elements. True preview:
--- it draws exactly what the settings turn on, as the game draws it, and
--- nothing that is off; no names, no preview-only hiding.
+-- MinimapPreviewPaint draws the configured elements. Looks labels them on the same
+-- selectable canvas. The editor adds samples, keyboard nudges and exact fields.
 local Suite, S, W, M, T, Tr, HM = P.Suite, P.S, P.W, P.M, P.T, P.Tr, P.HM
 local ID, PAGE = "minimap", "suite_minimap"
 local PREVIEW_SECTION = "suite_minimap_preview"
@@ -177,20 +172,23 @@ local function Target(ui, key, label, section, w, h)
 end
 
 ------------------------------------------------------------------ zoom
+local MIN_ZOOM = 0.01
 local function MeasureCanvas(ui)
     ui.fitWidth, ui.fitHeight = ui.canvas:GetWidth(), ui.canvas:GetHeight()
 end
 local function FitZoom(ui, config)
-    local room = math.min(ui.width - 160, MIN_CANVAS)
     if not ui.fitWidth then MeasureCanvas(ui) end
-    return Clamp(ui.art:FitZoom(ui, config, room, ui.fitWidth - STACK_GAP, ui.fitHeight - STACK_GAP), 0.01, 1)
+    if ui.looks then return P.MinimapLooks.Fit(ui, config) end
+    local room = math.max(math.min(ui.width - 160, MIN_CANVAS), math.min(ui.fitWidth * 0.62, ui.fitHeight * 0.78))
+    return Clamp(ui.art:FitZoom(ui, config, room, ui.fitWidth - STACK_GAP, ui.fitHeight - STACK_GAP), MIN_ZOOM, 2.5)
 end
 
 -- Every zoom ends a part's zoom (P.PreviewToolbar.FocusPart): Fit centres the map again; a zoom set by hand (a step,
 -- 1:1) keeps the view where it is and stays until Fit, so a part picked meanwhile leaves it alone.
 local function SetZoom(ui, zoom, byHand)
     local state = ui.state
-    state.zoom, state.part, state.hand = Clamp(zoom or state.zoom, 0.2, 1.5), nil, byHand
+    local limit = (ui.looks or state.selected and state.selected.key == "map") and 5 or 2.5
+    state.zoom, state.part, state.hand = Clamp(zoom or state.zoom, MIN_ZOOM, limit), nil, byHand
     -- FocusPart sets its part key only after Set has painted the requested zoom.
     state.autoFit = zoom == nil
     if not byHand then ui.art:Pan(0, 0) end
@@ -203,6 +201,7 @@ local function NewState(ui)
     function state.Fit() return FitZoom(ui, S.Config(ID)) end
     function state.Current() return state.zoom end
     function state.Set(zoom) SetZoom(ui, zoom) end
+    function ui.Fit() MeasureCanvas(ui) SetZoom(ui) end
     function state.Pan(x, y) ui.art:Pan(x, y) end
     return state
 end
@@ -587,20 +586,24 @@ local function Place(ui)
     ui.selection:ClearAllPoints()
     ui.selection:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, lift)
     ui.selection:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, lift)
-    ui.helpHeight = math.max(14, ui.groupHelp:GetStringHeight()) + 5
+    ui.helpHeight = math.max(14, (ui.looks and ui.lookHint or ui.groupHelp):GetStringHeight()) + 5
     canvas:ClearAllPoints()
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -ui.helpHeight)
-    canvas:SetPoint("BOTTOMRIGHT", ui.selection, "TOPRIGHT", 0, 8)
+    if ui.looks then
+        canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT")
+    else
+        canvas:SetPoint("BOTTOMRIGHT", ui.selection, "TOPRIGHT", 0, 8)
+    end
     ReportHeight(ui)
 end
 
 -- The shared preview toolbar (Menu/PreviewToolbar.lua): the samples as views (each only while it has
 -- something to show), the layer icon while the selected element has a layer, the zoom tools.
 local function BuildToolbar(ui)
-    local actions = { { id = "layer", icon = "layer", tip = LAYER_TIP, shown = function() return P.MinimapPreviewTools.HasLayer(ui) end,
+    local actions = { { id = "layer", icon = "layer", tip = LAYER_TIP, shown = function() return not ui.looks and P.MinimapPreviewTools.HasLayer(ui) end,
         layer = function() return P.MinimapPreviewTools.LayerOptions(ui) end } }
     for _, action in ipairs(P.PreviewToolbar.ZoomActions({
-        fit = function() MeasureCanvas(ui) SetZoom(ui) end,
+        fit = ui.Fit,
         step = function(direction) SetZoom(ui, ui.state.zoom + direction * 0.1, true) end,
         one = function() SetZoom(ui, 1, true) end,
         percent = function() return ("%d%%"):format(math.floor(ui.state.zoom * 100 + 0.5)) end,
@@ -609,7 +612,7 @@ local function BuildToolbar(ui)
     end
     ui.toolbar = P.PreviewToolbar.New(ui.section, {
         views = SAMPLE_VIEWS, view = function() return ui.sample end,
-        viewShown = function(id) return P.MinimapPreviewExtras.SampleShown(ui, id) end,
+        viewShown = function(id) return not ui.looks and P.MinimapPreviewExtras.SampleShown(ui, id) end,
         setView = function(id) P.MinimapPreviewExtras.SetSample(ui, id) end,
         actions = actions,
         onHeight = function(height)
@@ -671,6 +674,7 @@ local function Paint(ui)
     KeepSelection(ui)
     M.PreviewSelectionBar.Refresh(ui.body)
     if ui.tools then ui.tools:Refresh() end
+    if ui.looks then ui.fields:Hide() end
     if ui.toolbar then ui.toolbar:Refresh() end
 end
 
@@ -785,6 +789,7 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     P.MinimapPreviewFields.Build(ui)
     ui.Place = function() Place(ui) end
     BuildToolbar(ui)
+    P.MinimapLooks.BuildPreview(ui)
     Place(ui)
     ui.body:HookScript("OnSizeChanged", function()
         Place(ui)

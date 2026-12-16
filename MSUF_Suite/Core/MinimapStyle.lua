@@ -482,6 +482,10 @@ function Style.PreviewBounds(c, width, height)
     local h = math.max(height + 2 * math.max(y or 0, pad), height * glow)
     if ArtPath(c) and (c.styleAlpha or 0) > 0 then
         local aw, ah, ax, ay = ArtGeometry(c, 1, width, height)
+        if (tonumber(c.styleRotation) or 0) ~= 0 then
+            local diagonal = math.sqrt(aw * aw + ah * ah)
+            aw, ah = diagonal, diagonal
+        end
         w, h = math.max(w, aw + 2 * math.abs(ax)), math.max(h, ah + 2 * math.abs(ay))
     end
     return w, h, look ~= nil

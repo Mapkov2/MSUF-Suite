@@ -176,12 +176,92 @@ function Looks.Spec()
     local chips = {}
     for index, entry in ipairs(CHIPS) do chips[index] = Chip(entry) end
     return { id = ID, page = PAGE, scope = "Minimap", title = "Pick a look for the minimap",
-        caption = "Shape, frame and colors. What it shows you choose below.", columns = 3, pictureHeight = 108,
+        caption = "Shape, frame and colors. What it shows you choose below.", columns = 3, stone = true, minCardWidth = 160, cardHeight = 124,
         looks = CARDS, keys = Keys, values = Values, paint = Paint,
         rows = { { kind = "chips", title = "Show on the minimap", items = chips } } }
 end
 
 ------------------------------------------------------------------ tabs
+local TAGS = {
+    infoClock = { "Clock", "BOTTOM", "TOP", 0, 8 },
+    infoLocation = { "Zone name", "TOP", "BOTTOM", 0, -8 },
+    infoDifficulty = { "Difficulty", "LEFT", "RIGHT", 8, 0 }, difficulty = { "Difficulty", "LEFT", "RIGHT", 8, 0 },
+    tracking = { "Tracking" }, calendar = { "Calendar" }, mail = { "Mail" }, drawer = { "Addon buttons" },
+}
+
+function Looks.DrawerGrid(item, looks)
+    local button = item.button
+    if looks and not item.grid then
+        item.grid = CreateFrame("Frame", nil, button)
+        item.grid:SetAllPoints(button)
+        for i = 0, 8 do
+            local dot = item.grid:CreateTexture(nil, "ARTWORK")
+            dot:SetColorTexture(1, 1, 1, 1)
+            dot:SetSize(3, 3)
+            dot:SetPoint("CENTER", item.grid, "CENTER", (i % 3 - 1) * 5, (math.floor(i / 3) - 1) * 5)
+        end
+    end
+    if item.grid then item.grid:SetShown(looks == true) end
+end
+
+function Looks.BuildPreview(ui)
+    local T = P.T
+    ui.lookHint = T.Font(ui.body, "GameFontNormal", "Click something on the map to change it", T.colors.title, T.EditorRole("editorSection"))
+    ui.lookHint:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 12, 0)
+    ui.lookHint:SetPoint("TOPRIGHT", ui.body, "TOPRIGHT", -12, 0)
+    ui.lookHint:SetJustifyH("LEFT")
+    ui.snap = P.PreviewSnap.Button(ui.body)
+    ui.snap:SetPoint("BOTTOMRIGHT", ui.canvas, "BOTTOMRIGHT", -8, 8)
+    ui.animate = T.Button(ui.body, "Animate", 84, 24)
+    ui.animate:SetPoint("RIGHT", ui.snap, "LEFT", -6, 0)
+    P.HM.SkipHistoryCheckpoint(ui.animate)
+    ui.animate:SetScript("OnClick", function()
+        if P.Combat() then return end
+        ui.motionPaused = not ui.motionPaused
+        ui.animate:SetActive(not ui.motionPaused)
+        ui.tools.motion:Refresh()
+    end)
+    ui.animate:SetActive(true)
+    ui.lookTags = {}
+    for _, handle in ipairs(ui.handles) do
+        local spec = TAGS[handle.previewKey]
+        if spec then
+            local tag = CreateFrame("Frame", nil, handle, "BackdropTemplate")
+            T.ApplyBackdrop(tag, T.colors.panel, T.colors.borderSoft)
+            local label = T.Font(tag, "GameFontHighlightSmall", spec[1], T.colors.text)
+            label:SetPoint("CENTER")
+            tag:SetSize(math.ceil(label:GetStringWidth()) + 12, 20)
+            tag:SetPoint(spec[2] or "RIGHT", handle, spec[3] or "LEFT", spec[4] or -8, spec[5] or 0)
+            ui.lookTags[handle.previewKey] = tag
+        end
+    end
+    ui.SetLooks = function(on)
+        if ui.looks == on then return end
+        ui.looks = on
+        ui.lookHint:SetShown(on)
+        ui.animate:SetShown(on)
+        for _, tag in pairs(ui.lookTags) do tag:SetShown(on) end
+        ui.groupHelp:SetShown(not on)
+        ui.selection:SetShown(not on)
+        if on then
+            ui.sample = "default"
+            ui.kit:Release()
+            P.MinimapPreviewTools.ClearGroup(ui)
+            ui.suspendedSelection, ui.state.selected = nil, nil
+        else
+            ui.suspendedSelection = ui.shell.inspectedKey
+        end
+        ui.toolbar:Refresh()
+        ui.Place()
+        ui.Fit()
+    end
+end
+
+function Looks.Fit(ui, config)
+    local room = math.min(ui.fitWidth * 0.58, ui.fitHeight * 0.72)
+    return math.max(0.01, ui.art:FitZoom(ui, config, room, ui.fitWidth - 16, ui.fitHeight - 48))
+end
+
 local function TabState() return Suite.HostBridge.GetPersistentMenuState(P.M, TAB_STATE) end
 -- The tab that shows: Looks on the first visit, afterwards the last one.
 local function Current() return TabState().tab == EDITOR and EDITOR or LOOKS end
@@ -193,6 +273,8 @@ local function Show(ui, tab)
     TabState().tab = tab
     if ui.minimapLooks then ui.minimapLooks:SetActive(tab == LOOKS) end
     if ui.minimapTabs then ui.minimapTabs:SetValue(tab) end
+    ui.minimapPreview.SetLooks(tab == LOOKS)
+    if ui.topActions then ui.topActions.resetMap:SetShown(tab == EDITOR) end
 end
 Looks.Show = Show
 
@@ -223,6 +305,13 @@ end
 -- The Looks tab on the built editor; it shows when it was the last tab, also when a cached copy of the page shows
 -- again after another copy (a maximized window) chose a tab.
 function Looks.Attach(ctx, ui)
+    local model = ui.elementPanel.model
+    local label = model.PresenceLabel
+    function model.PresenceLabel(shell, def)
+        local key = def.home.key
+        if key == "map" or key == "art" or key == "border" then return "" end
+        return label(shell, def)
+    end
     local page = P.LookPage.AttachShell(ui, Looks.Spec())
     ui.minimapLooks = page
     terrain = nil

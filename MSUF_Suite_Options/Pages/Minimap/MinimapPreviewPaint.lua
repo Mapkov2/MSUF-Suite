@@ -552,7 +552,7 @@ local function CopyDrawerRegions(button, frame, scale, ...)
     return count > 0
 end
 
-local function PaintDrawer(config, item, size, source)
+local function PaintDrawer(config, item, size, source, looks)
     local button = item.button
     local width, height = NativeSize(source)
     local copied
@@ -564,7 +564,8 @@ local function PaintDrawer(config, item, size, source)
     if not copied then
         Suite.MinimapStyle.PaintDrawerToggle(button.previewIcon, config)
     end
-    button.previewIcon:SetShown(not copied)
+    button.previewIcon:SetShown(not copied and not looks)
+    P.MinimapLooks.DrawerGrid(item, looks)
 end
 
 -- Map-relative handle geometry, in settings units until the final paint.
@@ -595,6 +596,9 @@ local function PaintIcon(ui, config, item, measure, index, single)
     local spec, button = item.spec, item.button
     local key, scale = spec[1], ui.art.scale
     local w, h, point, relative, x, y = IconBox(config, key, config.elementSize or RULES.elementSize.default, index)
+    if ui.looks and key == "drawer" then
+        point, relative, x, y = RowPosition(config.elementRow, index, config, "drawer")
+    end
     if measure then
         if key == "folio" then
             local fw, fh = NativeSize(Native.Frame("Landing"))
@@ -625,7 +629,7 @@ local function PaintIcon(ui, config, item, measure, index, single)
     elseif key == "difficulty" then
         PaintDifficulty(ui, config, item, size)
     elseif key == "drawer" then
-        PaintDrawer(config, item, size, single)
+        PaintDrawer(config, item, size, single, ui.looks)
     else
         local frame, source, add, border, text = Native.Source(spec[8] or spec[2])
         local width, height = NativeSize(frame)
@@ -672,6 +676,7 @@ local function PaintIcons(ui, config, measure)
         end
     end
     if drawerItem then
+        if ui.looks then single = nil end
         PaintIcon(ui, config, drawerItem, measure, count, single)
     end
     if config.drawerRow == config.elementRow and (drawerItem or drawer and config.collectButtons) then count = count + 1 end

@@ -144,7 +144,6 @@ local function BuildMap(art, stage, canvasLevel)
 
     local arrow = Texture(clip, "OVERLAY", 2)
     arrow:SetPoint("CENTER", clip, "CENTER")
-    arrow:SetSize(19, 19)
     arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
     art.arrow = arrow
 end
@@ -337,6 +336,8 @@ function Art:Paint(config, scale, shown, hover)
     self.clip:SetAlpha((config.mapOpacity or 100) / 100)
     self.mask:SetTexture(round and CIRCLE or SQUARE_MASK)
     PaintTerrain(self, width, height)
+    local arrowSize = math.max(1, 19 * scale)
+    self.arrow:SetSize(arrowSize, arrowSize)
     self.arrow:Show()
 
     local skinned = self.style:PaintIconSkin(config, width, height, self.map, true)
