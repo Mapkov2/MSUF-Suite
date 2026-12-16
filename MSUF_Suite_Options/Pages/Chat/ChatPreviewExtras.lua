@@ -137,13 +137,15 @@ end
 local function PaintBubbles(ui, view)
     view.bubbles = view.bubbles or {}
     local y, wide = GAP, 0
+    local sample = ui.bubbleSample and not Extras.Available("bubbles")
     for index, source in ipairs(Extras.Sources()) do
         local bubble = view.bubbles[index] or NewBubble(ui, view.stage, source)
         view.bubbles[index] = bubble
         local on = Get("styleBubbles") and Get("bubbleStyle" .. source.key) == true
-        bubble.box:SetShown(on)
+        local shown = on or sample and index == 1
+        bubble.box:SetShown(shown)
         bubble.handle:SetShown(on and ui.view == "bubbles")
-        if on then
+        if shown then
             local width, height = PaintBubble(bubble, y)
             y, wide = y + height + GAP, math.max(wide, width)
         end
@@ -264,7 +266,7 @@ function Extras.Build(ui)
     ui.zoom.canvas = ui.canvas
     P.PreviewToolbar.EscapeFits(ui.kit.opts, ui.zoom)
     local bar = P.PreviewToolbar.New(ui.header, {
-        actions = ui.zoom.actions, views = VIEWS, view = function() return ui.view end, viewShown = Extras.Available,
+        quietViews = true, actions = ui.zoom.actions, views = VIEWS, view = function() return ui.view end, viewShown = Extras.Available,
         setView = function(view) Extras.Show(ui, view, true) end,
         onHeight = function(height) PlaceViewport(ui, height) end,
     })
@@ -281,10 +283,15 @@ local function HideHandles(view)
     end
 end
 
+-- The dedicated tab also shows a read-only sample while bubble styling is off.
+local function CanShow(ui, view)
+    return view == "bubbles" and ui.bubbleSample or Extras.Available(view)
+end
+
 -- Paints the shown view (after every chat repaint); the others stay as they were.
 function Extras.Refresh(ui)
     if not ui.views then return end
-    if not Extras.Available(ui.view) then
+    if not CanShow(ui, ui.view) then
         -- Its feature was turned off: back to the chat window, painted at once.
         ui.view = "chat"
         P.ChatPreview.Select(ui, nil, true)
@@ -313,7 +320,7 @@ end
 
 -- Switches the view; select: also select the view's own part (toolbar click).
 function Extras.Show(ui, view, select)
-    if P.Combat() or not Extras.Available(view) then return false end
+    if P.Combat() or not CanShow(ui, view) then return false end
     local changed = ui.view ~= view
     ui.view = view
     if changed then

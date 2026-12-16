@@ -129,7 +129,12 @@ function Text.Lines(c)
         Paint(guild, (muted and Inner(guild, muted) or stamp) .. Prefix(c, "GUILD") .. " ") .. Sender(c, "guild") .. Paint(guild, ": ") .. guildBody,
         Paint(party, (muted and Inner(party, muted) or stamp) .. Prefix(c, "PARTY") .. " ") .. Sender(c, "party") .. Paint(party, ": ") .. partyBody,
     }
-    return table.concat(lines, "\n")
+    local trade = Paint("ff9999", stamp .. "[4. Trade] ") .. Paint("8788ee", "Corvin") .. Paint("ff9999", ": LF 2 for Karazhan, whisper me")
+    local whisper = Paint("abd473", stamp .. "Thrynn") .. Paint("ff80ff", " whispers: Do you have a spare flask?")
+    local group = Paint(guild, stamp .. Prefix(c, "GUILD") .. " ") .. Paint("ff7c0a", "Kazzara") .. Paint(guild, ": gz Mapko!")
+    local history = { trade, group, lines[3], whisper, group, trade, lines[3], whisper, group }
+    for _, line in ipairs(lines) do history[#history + 1] = line end
+    return table.concat(history, "\n")
 end
 
 ------------------------------------------------------------------ clock and unread tab

@@ -170,12 +170,12 @@ local parts = ui.parts
 Check(ui.kit.host == ui.host and ui.handles == ui.kit.list, "preview bypassed the shared kit")
 Check(parts.visual and parts.previewOwner and not next(runtime.Chat.M.visuals), "preview owns live chat visual state")
 Check(ui.messageHandles and #ui.messageHandles == #parts.messageLines, "each demo message needs its own hit target")
-Check(#parts.icons == 5 and #ui.handles == 15, "preview omitted interactive elements")
+Check(#parts.icons == 5 and #ui.handles == 25 and #parts.messageLines == 12, "preview omitted interactive elements")
 Check(ui.targets.sidebar and ui.targets.sidebar.region == parts.sidebar and not ui.targets.sidebar.canMove,
     "sidebar body is not selectable")
--- True preview (pattern v2): no layer rail, no hint or name label, no caption as a chat line.
-Check(ui.chips == nil and ui.layerButtons == nil and ui.layers == nil and ui.hint == nil,
-    "Chat preview still builds its layer rail or hint label")
+-- True preview (pattern v2): no layer rail, one editing hint, no caption as a chat line.
+Check(ui.chips == nil and ui.layerButtons == nil and ui.layers == nil and ui.hint and ui.hint:GetText() == P.Tr("Click a part to change it"),
+    "Chat preview lost its editing hint or built a layer rail")
 Check(parts.text:find("Kaelith", 1, true) and not parts.text:find("stay native", 1, true),
     "the preview still shows a caption as a chat line")
 Check(ui.canvas.clipsChildren ~= false, "preview art has no clip owner")
@@ -557,6 +557,27 @@ for key, spec in pairs(R.keys) do
     mw:RunTimers()
     Check(called and opened and PartNow() == mod.registry.PartOf(key).key, "saved control-only position target failed: " .. key)
 end
+do
+    local entry = mod.search.EntryFor("allTimestamps")
+    local meta = P.Meta("suite_chat", "chat", "allTimestamps", "setting", entry.sectionId)
+    local _, target = mod.searchHost.ResolveTarget("suite_chat", meta)
+    local called, opened = bridge.OpenSearchTarget("suite_chat", "timestamp", nil, nil, {}, meta)
+    mw:RunTimers()
+    local shell = mod.nav.ui
+    Check(called and opened and PartNow() == "timestamps" and mod.allSettings.Current(shell).rowByKey.allTimestamps
+        and target and target.suiteRevealKey == "allTimestamps" and not target.controlId and not target.settingKey
+        and P.HM.GetMissingSectionResolver(M.cache.suite_chat)(entry.sectionId) == shell.body,
+        "timestamp search must reveal the inner row while the host targets the stationary editor")
+    -- The timestamp CVar has only a section in the cold search index.
+    mod.nav.SelectPart("tabs")
+    local section = mod.search.EntryFor("cvar:showTimestamps").sectionId
+    called, opened = bridge.OpenSearchTarget("suite_chat", "timestamp", nil, nil, {}, { sectionId = section })
+    mw:RunTimers()
+    Check(called and opened and PartNow() == "timestamps"
+        and mod.allSettings.Current(shell).rowByKey["cvar:showTimestamps"]
+        and P.HM.GetMissingSectionResolver(M.cache.suite_chat)(section) == shell.body,
+        "section-only timestamp search scrolled away from the editor")
+end
 local function FocusEdit(input, text)
     input:GetScript("OnEditFocusGained")(input)
     input:SetText(text)
@@ -883,10 +904,11 @@ do
     local oldRects, oldWidths, oldHeights = {}, {}, {}
     local positions = { {100, 110}, {110, 130}, {105, 150} }
     local widths = {80, 60, 90}
+    for i = 4, #lines do positions[i], widths[i] = {105, 150 + i * 20}, 90 end
     local oldComplete, oldHighlight = P.Get("chat", "completeMessages"), P.Get("chat", "highlightKeywords")
-    -- Two sample lines (the true sample has three): the third hit target must stay inert.
+    -- Two sample lines (the full sample has twelve): the third hit target must stay inert.
     local SampleLines = P.ChatPreviewText.Lines
-    P.ChatPreviewText.Lines = function(c) return (SampleLines(c):match("\n(.*)$")) end
+    P.ChatPreviewText.Lines = function(c) return (SampleLines(c):match("([^\n]+\n[^\n]+)$")) end
     sample.GetRect = function() return 100, 100, 300, 100 end
     for index, line in ipairs(lines) do
         oldRects[index], oldWidths[index], oldHeights[index] = line.GetRect, line.GetWrappedWidth, line.GetStringHeight
@@ -1042,39 +1064,45 @@ mw:RunTimers()
 Check(parts.input:GetWidth() == parts.sample:GetWidth() + 2 * P.Get("chat", "padding"), "auto width does not match the padded preview")
 
 do
-    -- The tab actions are link rows under "Tabs inside chat frame" (Tabs part);
-    -- detached windows are a menu under the main window's anchor (Chat window part).
-    local function LinkButton(key, text)
-        Exact(key)
-        for _, widget in ipairs(world.widgets.frames) do
-            if widget:IsVisible() and widget.GetText and widget:GetText() == P.Tr(text) and widget:GetScript("OnClick") then
-                return widget
-            end
+    -- Exercise the real More menu and its enable states after each native change.
+    local more = assert(mod.nav.ui.topActions.more)
+    local rail = {}
+    local function Refresh()
+        ui.runtimeRefresh() P.Refresh() mw:RunTimers()
+        local old, items = P.AnchoredContextMenu, {}
+        P.AnchoredContextMenu = function(owner, generator)
+            Check(owner == more and owner:IsVisible(), "tab actions have no visible anchor")
+            generator(owner, { CreateButton = function(_, label, click)
+                local item = { click = click, SetEnabled = function(self, on) self.enabled = on end }
+                items[label] = item
+                return item
+            end })
         end
+        more:GetScript("OnClick")(more)
+        P.AnchoredContextMenu = old
+        rail.create = assert(items["|cff45dfab+ " .. P.Tr("Create new chat tab") .. "|r"], "missing green create action")
+        rail.rename = assert(items[P.Tr("Rename chat tab")], "missing rename action")
+        rail.delete = assert(items["|cffff6868" .. P.Tr("Delete chat tabs") .. "|r"], "missing red delete action")
     end
-    local function Refresh() ui.runtimeRefresh() P.Refresh() mw:RunTimers() end
-    local rail = { create = assert(LinkButton("tabPanel", "+ " .. P.Tr("Create new chat tab")), "no Create new chat tab link row"),
-        rename = assert(LinkButton("tabPanel", "Rename chat tab"), "no Rename chat tab link row"),
-        delete = assert(LinkButton("tabPanel", "Delete chat tabs"), "no Delete chat tabs link row") }
     local function Detached()
         local items, oldMenu = {}, P.AnchoredContextMenu
         P.AnchoredContextMenu = function(owner, generator)
             generator(owner, { CreateTitle = function() end, CreateButton = function(_, label) items[#items + 1] = label end })
         end
-        P.ChatPreviewWindows.OpenDetachedMenu(rail.create)
+        P.ChatPreviewWindows.OpenDetachedMenu(more)
         P.AnchoredContextMenu = oldMenu
         return items
     end
     Refresh()
-    Check(rail.create._msuf2Success and rail.create:IsEnabled(), "preview lacks a green native tab action")
-    rail.create:GetScript("OnClick")(rail.create, "LeftButton")
+    Check(rail.create.enabled, "preview lacks a green native tab action")
+    rail.create.click()
     Check(tabDialogs == 1, "preview create did not open the naming dialog")
-    Check(rail.delete._msuf2Danger and not rail.delete:IsEnabled() and not rail.rename:IsEnabled(),
+    Check(not rail.delete.enabled and not rail.rename.enabled,
         "preview tab actions are active with reserved tabs only")
     tabSlot = false
     Refresh()
-    rail.create:GetScript("OnClick")(rail.create, "LeftButton")
-    Check(not rail.create:IsEnabled() and tabDialogs == 1, "preview create bypassed native tab capacity")
+    rail.create.click()
+    Check(not rail.create.enabled and tabDialogs == 1, "preview create bypassed native tab capacity")
     tabSlot = true
     local openedName, filters
     env.ChatConfigFrame = env.CreateFrame("Frame", nil, env.UIParent)
@@ -1087,7 +1115,7 @@ do
     tabPrompt("Guild")
     Check(not openedName and not filters and P.M.frame:IsShown(), "combat acceptance changed a tab or hid Suite")
     combat = false
-    rail.create:GetScript("OnClick")(rail.create, "LeftButton")
+    rail.create.click()
     tabPrompt("Guild")
     Check(openedName == "Guild" and filters == 5 and env.ChatConfigFrame:IsShown(), "preview opened the wrong native filters")
     Check(not P.M.frame:IsShown(), "Suite obscures the native filters")
@@ -1121,7 +1149,7 @@ do
         local edit = env.CreateFrame("EditBox", nil, env.UIParent)
         edit.HighlightText = function(self) self.highlighted = true end
         P.AnchoredContextMenu = function(owner, generator)
-            Check(owner == rail.rename, "rename list opened under the wrong button")
+            Check(owner == more, "rename list opened under the wrong button")
             generator(owner, { CreateTitle = function() end, CreateButton = function(_, label, pick) actions[label] = pick end })
         end
         P.AskText = function(key, _, onAccept, max)
@@ -1135,8 +1163,8 @@ do
             names[index], writes = name, writes + 1
         end
         Refresh()
-        Check(rail.rename:IsEnabled(), "the fixed rename action was disabled with custom tabs")
-        rail.rename:GetScript("OnClick")(rail.rename, "LeftButton")
+        Check(rail.rename.enabled, "the fixed rename action was disabled with custom tabs")
+        rail.rename.click()
         Check(actions["Loot  #4"] and actions["Trade  #5"] and not actions["Guild  #3"] and not rename,
             "the picker did not list exactly the docked and detached custom tabs")
         actions["Trade  #5"]()
@@ -1189,12 +1217,12 @@ do
         frame.isDocked = false
         frame:Hide()
     end
-    local function OpenDelete() rail.delete:GetScript("OnClick")(rail.delete, "LeftButton") end
-    Check(rail.delete:IsEnabled() and not popup, "delete popup was missing or was built eagerly")
+    local function OpenDelete() rail.delete.click() end
+    Check(rail.delete.enabled and not popup, "delete popup was missing or was built eagerly")
     OpenDelete()
     assert(popup)
     local first, second = popup.rows[1].toggle, popup.rows[2].toggle
-    Check(popup:IsVisible() and popup.anchor == rail.delete and #popup.snapshot == 2, "wrong menu anchor or eligible tabs")
+    Check(popup:IsVisible() and popup.anchor == more and #popup.snapshot == 2, "wrong menu anchor or eligible tabs")
     Check(first._msuf2QuietCheckBox and second._msuf2QuietCheckBox and popup.apply._msuf2Danger,
         "delete popup did not use Menu2 checkbox and action styles")
     Check(P.HM.GetControlLabel(first):GetText() == "Loot  #4" and P.HM.GetControlLabel(second):GetText() == "Trade  #5",

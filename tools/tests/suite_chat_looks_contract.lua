@@ -93,7 +93,23 @@ for _, frame in ipairs(page.cards) do
     Check(mini and mini.parts.visual and mini.parts.tabs[3].Text:GetText() == Tr("Trade"),
         "card " .. frame.card.name .. " has no chat picture")
 end
+page.frame.clip:SetWidth(656)
+page:Layout()
+F.mw:RunTimers(100)
+local lastChip = page.rows[1].items[9]
+local bottom = -select(5, lastChip:GetPoint(1)) + lastChip:GetHeight()
+Check(bottom <= 730 and -select(5, page.cards[10]:GetPoint(1)) > bottom, "Handy extras fell below the default page")
+Check(page.cards[1].note:GetText() == Tr("Before"), "missing Before caption")
+Check(spec.boldCards, "missing strong titles")
+Check(not page.cards[10]:IsShown(), "extra look cut below chips")
+Check(lastChip:GetHeight() >= 32, "small extras chip")
 local blue = page.cards[3].picture.chatMini.parts
+local card = page.cards[3].picture
+card:SetSize(page.cardWidth - 12, page.cardHeight - 40)
+Looks.Paint(page.cards[3].card, card, Page.CardValues(page, 1))
+Check(blue.sample:GetHeight() * card.chatMini:GetScale() >= card:GetHeight() * .45
+    and blue.messageLines[4]:GetText() ~= "" and blue.previewOwner.config.fontSize * card.chatMini:GetScale() >= 9,
+    "the four chat messages are too small for the picture")
 local r, g, b = P.Suite.RGB(look.presets[1].panelColor)
 local color = blue.visual.panel.testColor or {}
 Check(color[1] and math.abs(color[1] - r) + math.abs(color[2] - g) + math.abs(color[3] - b) < 0.02,
@@ -112,6 +128,13 @@ for index = 2, #page.cards do
     local frame = page.cards[index]
     local key, steps = frame.card.key, #M.historyUndo
     local values = OldValues(key)
+    local picture = frame.picture.chatMini.parts.previewOwner.config
+    for _, field in ipairs({ "tabPanel", "tabIndividualPanels", "tabBorderSize", "tabActiveBorder",
+        "tabInactiveBorder", "tabActiveBackground", "tabInactiveBackground" }) do
+        local expected = values[field]
+        if expected == nil then expected = P.Get(ID, field) end
+        Check(picture[field] == expected, frame.card.name .. " picture differs from its look for " .. field)
+    end
     for setting in pairs(values) do Check(keys[setting], "a card writes a key Current look does not keep: " .. setting) end
     local already = Same(values)
     Click(frame)
@@ -119,6 +142,9 @@ for index = 2, #page.cards do
     Check(same, "card " .. frame.card.name .. " did not write " .. tostring(wrong))
     Check(already and #M.historyUndo == steps or #M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label
         == Tr("%s, Look: %s"):format(Tr("Chat"), Tr(frame.card.name)), "card " .. frame.card.name .. " is not one named undo step")
+    if M.historyControls.label and not already then
+        Check(M.historyControls.label:GetText():find(Tr(frame.card.name), 1, true), "Last change lost " .. frame.card.name)
+    end
     Check(Page.Selected(page) == key and frame.selected and frame.note:GetText() == Tr("Selected"),
         "card " .. frame.card.name .. " is not marked")
     Check(already or M.Undo(), "card " .. frame.card.name .. " did not undo")
@@ -151,13 +177,22 @@ Check(#chips == 9, "Handy extras has not nine chips")
 local MODULES = { "chatComfort", false, false, false, false, false, false, "chatComfort", "chatMessenger" }
 local SETTINGS = { "chatClassColors", "shortenChannels", "allTimestamps", "linkURLs", "copyMessages", "saveHistory",
     "spamFilter", "chatArrows", "enabled" }
+Click(page.cards[4])
+Check(P.Get(ID, "look") == 5, "expected Clean Modern before the chip checks")
 for index, chip in ipairs(chips) do
     local module, setting = MODULES[index] or ID, SETTINGS[index]
     local function On() return P.Get(module, setting) == true and P.Get(module, "enabled") ~= false end
-    local start = On()
+    local start, steps = On(), #M.historyUndo
     Click(chip)
+    Check(P.Get(ID, "look") == 5 and #M.historyUndo == steps + 1, chip.item.name .. " changed the look or step count")
+    local label = M.historyControls.label and M.historyControls.label:GetText() or M.historyUndo[#M.historyUndo].label
+    Check(label:find(Tr(chip.item.name), 1, true), chip.item.name .. " used " .. label)
     Check(On() == not start and chip.tick:IsShown() == not start, "chip " .. chip.item.name .. " did not switch " .. setting)
+    Check(M.Undo() and On() == start and P.Get(ID, "look") == 5, chip.item.name .. " did not undo in one step")
+    Check(M.Redo() and On() == not start, chip.item.name .. " did not redo")
+    page:Refresh(true)
     Click(chip)
+    Check(P.Get(ID, "look") == 5 and #M.historyUndo == steps + 2, chip.item.name .. " changed the look on return")
     Check(On() == start and chip.tick:IsShown() == start, "chip " .. chip.item.name .. " did not switch back")
     if not start then
         Click(chip)
@@ -166,6 +201,16 @@ for index, chip in ipairs(chips) do
         Click(chip)
     end
 end
+Click(page.cards[8])
+Check(P.Get(ID, "look") == 9 and P.Get(ID, "allTimestamps"), "Modern RPG did not supply timestamps")
+Click(chips[3])
+Check(P.Get(ID, "look") == 9 and Page.Selected(page) == 9 and not P.Get(ID, "allTimestamps"),
+    "turning off a preset's timestamp extra unselected its card")
+Check(M.Undo() and P.Get(ID, "allTimestamps"), "could not undo the timestamp chip")
+Check(P.Set(ID, "allTimestamps", false) and P.Get(ID, "look") == 9 and Page.Selected(page) == 9,
+    "Chat Time unselected Modern RPG")
+Check(P.SetMany(ID, { allTimestamps = true }) and P.Get(ID, "look") == 9, "timestamp batch unselected Modern RPG")
+Click(page.cards[1])
 -- 4. the page: Looks is the first tab on the first visit, a tab shows its view, "Show me" drives the samples.
 parent:Hide()
 -- The chat window client API the page reads (as suite_chat_preview_contract stubs it).
@@ -180,32 +225,81 @@ env.FCF_CanOpenNewWindow = env.FCF_CanOpenNewWindow or function() return true en
 env.FCF_IsChatWindowIndexReserved = env.FCF_IsChatWindowIndexReserved or function(index) return index <= 3 end
 env.FCF_IsChatWindowIndexActive = env.FCF_IsChatWindowIndexActive or function() return false end
 env.IsBuiltinChatWindow = env.IsBuiltinChatWindow or function(frame) return frame == env.ChatFrame1 end
--- The page's tab bar (Chat.lua TabBar): its setValue is what a click on a tab calls.
-local tabBar
-local BuildBar = P.W.ScopeOverrideBar
-local function CaptureBar(ctx, head, opts)
-    if opts.values and opts.values[1] and opts.values[1].value == "looks" then tabBar = opts end
-    return BuildBar(ctx, head, opts)
-end
-P.W.ScopeOverrideBar = CaptureBar
 Check(M.SelectPage("suite_chat"), "the Chat page did not open")
-P.W.ScopeOverrideBar = BuildBar
-local function ClickTab(tab) assert(tabBar, "the Chat page has no tab bar").setValue(tab) end
 -- The core's class power stub of this world cannot run the login timers: no timers are run here.
 local mod = P.EditorRegistry.Modules().chat
 local ui = assert(mod.nav.ui, "the Chat page has no editor")
+local function ClickTab(tab)
+    for _, button in ipairs(mod.nav.ui.selector.buttons) do
+        if button._msuf2Value == tab then return Click(button) end
+    end
+    error("missing Chat tab " .. tab)
+end
 local chat = assert(P.ChatEditorPreview.Current(), "the Chat page has no preview")
 ui.body:SetSize(1500, 700)
 ui:Layout()
 local adapter = mod.adapter
+for _, width in ipairs({ 790, 650 }) do
+    ui.head:SetWidth(width)
+    F.MenuWorld.FireScript(ui.head, "OnSizeChanged", width, 56)
+    local selector = assert(ui.selector)
+    local last = selector.more:IsShown() and selector.more or selector.buttons[#selector.buttons]
+    local _, _, _, x = last:GetPoint(1)
+    local _, _, _, edge = (ui.layoutButton or ui.topActions.resetChat):GetPoint(1)
+    Check(16 + x + last:GetWidth() < width + edge - (ui.layoutButton and ui.layoutButton:GetWidth() or ui.topActions.resetChat:GetWidth()),
+        "chat tab overlaps the header controls")
+    if width == 650 then Check(selector.more:IsShown(), "narrow chat has no overflow menu") end
+end
+local function Resize(width)
+    M.scrollFrame:SetWidth(width)
+    for _, resize in ipairs(ui.ctx.entry.resizeCallbacks) do resize(width, 720) end
+end
+local originalWidth = M.scrollFrame:GetWidth()
+Resize(670)
+Check(ui.selector.more:IsShown() and ui.head:GetHeight() == 56, "Chat reserved wrapped rows after moving tabs into More")
+Resize(originalWidth)
+ui.head:SetWidth(1500)
+F.MenuWorld.FireScript(ui.head, "OnSizeChanged", 1500, 56)
 Check(adapter.HomesTab() == "looks" and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(),
     "the first visit does not open the Looks tab")
 local row = assert(chat.showMeRow, "the preview has no Show me chips")
 Check(not row:IsShown(), "Show me shows on the Looks tab")
+Check(ui.topActions.more and not ui.topActions.renameTab and not ui.topActions.resetChat:IsShown(), "Looks actions")
+Check(ui.revealMore and not ui.topActions.createTab and not ui.topActions.deleteTabs, "tab action search cannot open More")
+Check(chat.hint and chat.hint:GetText() == Tr("Click a part to change it"), "missing hint")
+Check(chat.tags and #chat.tags == 4 and chat.tags[1]:IsShown(), "missing part tags")
+Check(chat.animate and chat.animate:IsShown(), "missing animation")
+Click(chat.animate)
+Check(chat.showMe == "message", "animation did not start")
+Click(chat.animate)
+Check(chat.showMe == nil, "animation did not stop")
+Check(chat.snapper and chat.kit.opts.snap and chat.snap:IsShown(), "snap unavailable")
+local snapped = P.PreviewSnap.Enabled()
+Click(chat.snap)
+Check(P.PreviewSnap.Enabled() ~= snapped, "snap did not change")
+Click(chat.snap)
+Check(#chat.parts.messageLines >= 10 and select(2, chat.parts.text:gsub("\n", "")) >= 9, "empty preview")
+Check(chat.previewToolbar.spec.quietViews, "view tooltip covers actions")
 adapter.SetHomesTab(ui, "chat")
 Check(adapter.HomesTab() == "chat" and ui.elementPanel:IsShown() and ui.inspector:IsShown() and row:IsShown()
     and chat.view == "chat", "the Chat tab does not show the list, the settings and the chat view")
 -- A tab picked on the bar opens a home of that tab: the settings of the last part (another tab's home) do not stay.
+Check(ui.topActions.resetChat:IsShown() and not chat.animate:IsShown() and chat.snap:IsShown(), "Chat tools")
+local switches = { time = "timestamps", buttons = "sidebar", filters = "spam" }
+for _, item in ipairs(ui.elementPanel.order) do
+    local home = item.def.home
+    if switches[home.key] then
+        Check((home.switch or home.def.listSwitch) == switches[home.key], "wrong switch " .. home.key)
+        local key = mod.registry.Part(switches[home.key]).presenceKey
+        local before = P.Get("chat", key)
+        Click(item.switch)
+        Check(P.Get("chat", key) == not before, "inert " .. key)
+        Click(item.switch)
+        Check(P.Get("chat", key) == before, "switch did not restore " .. key)
+    end
+    if not home.switch and not home.def.listSwitch then Check(not item.switch and item.status:GetText() == "", "counter " .. home.key) end
+    Check(item:GetHeight() >= 52 and item.def.quiet, "small row or redundant tooltip")
+end
 local function Home()
     local current = mod.allSettings.Current(ui)
     return current and current.part.home
@@ -216,6 +310,30 @@ ClickTab("bubbles")
 Check(Home() and Home().tab == "bubbles", "the Speech bubbles tab kept the settings of " .. tostring(Home() and Home().key))
 ClickTab("chat")
 Check(Home() and Home().tab == "chat", "the Chat tab kept the settings of " .. tostring(Home() and Home().key))
+do
+    mod.nav.SelectPart("tabs")
+    local panel = mod.allSettings.Current(ui)
+    local tiles = assert(panel.rowByKey.tabIndividualPanels).widgets
+    Check(#tiles == 3 and tiles[1]:GetHeight() >= 70, "missing tab pictures")
+    local index = P.Get("chat", "tabIndividualPanels") and 3 or 2
+    Click(tiles[index])
+    Check(M.historyUndo[#M.historyUndo].label == Tr(index == 2 and "Chat, Tabs: Boxes" or "Chat, Tabs: Plain"), "tab style history")
+    Check(M.Undo(), "tab style did not undo")
+    for _, group in ipairs(panel.order) do
+        local header = group.header
+        if header.homeSwitch and (group.registry.title == "Tab boxes" or group.registry.title == "Underline") then
+            Click(header.homeSwitch)
+            Check(M.historyUndo[#M.historyUndo].label:find(group.registry.title, 1, true), "switch history mismatch")
+            Check(M.Undo(), "section switch undo")
+        end
+    end
+    chat.width = 720
+    P.ChatPreview.Select(chat, "tab")
+    Check(chat.selection.inlineHeight and chat.fieldsHeight == 0 and select(2, chat.properties:GetPoint(1)) == chat.selection,
+        "Tabs height is outside the selection strip")
+    Check(select(5, chat.selection:GetPoint(1)) < select(5, row:GetPoint(1)), "Show me must precede the strip")
+    chat.width = chat.viewport:GetWidth()
+end
 -- Highlighted words: the Notice and sound heading switch is the keyword alerts module's own switch.
 mod.nav.SelectPart("keywordAlerts")
 local notice
@@ -241,6 +359,8 @@ for _, button in pairs(row.buttons) do
     inside = inside and x >= 0 and x + button:GetWidth() <= 260 - 16 + 0.5
 end
 Check(inside and count > 1, "Show me does not wrap inside a narrow preview")
+Check(row:GetPoint(1) == "TOPLEFT" and select(3, row:GetPoint(1)) == "BOTTOMLEFT",
+    "Show me covers the chat window")
 chat.viewport:SetWidth(wide)
 F.MenuWorld.FireScript(chat.viewport, "OnSizeChanged")
 local config = P.S.Config(ID)
@@ -288,6 +408,22 @@ if P.Available("chatMessenger") then
     Check(chat.view == "messenger" and not row:IsShown(), "the Whisper windows tab does not show the whisper window")
     P.Set("chatMessenger", "enabled", false)
 end
+config.styleBubbles = false
+adapter.SetHomesTab(ui, "bubbles")
+chat.runtimeRefresh()
+Check(chat.view == "bubbles" and not chat.stage:IsShown() and chat.views.bubbles.bubbles[1].box:IsShown()
+    and not chat.views.bubbles.bubbles[1].handle:IsShown() and not config.styleBubbles, "no read-only bubble when styling is off")
+adapter.SetHomesTab(ui, "whispers")
+Check(chat.view == "chat" and chat.stage:IsShown(), "disabled whispers kept the bubble preview")
+if P.Available("chatMessenger") then
+    local switch = assert(ui.elementPanel.order[1].switch)
+    Click(switch)
+    chat.runtimeRefresh()
+    Check(P.Get("chatMessenger", "enabled") and chat.view == "messenger" and chat.views.messenger.stage:IsShown()
+        and not chat.stage:IsShown(), "enabling Whisper windows on its tab left the chat preview visible")
+    Click(switch)
+end
+adapter.SetHomesTab(ui, "chat")
 config.styleBubbles, config.bubbleStyleNearby = true, true
 adapter.SetHomesTab(ui, "bubbles")
 Check(adapter.HomesTab() == "bubbles" and chat.view == "bubbles", "the Speech bubbles tab does not show the bubbles")
@@ -310,10 +446,8 @@ end
 -- search on the Chat tab, which changes no tab, still shows its settings).
 ClickTab("looks")
 Check(not ui.elementPanel:IsShown(), "fixture: Looks is not on before Maximize")
-P.W.ScopeOverrideBar = CaptureBar
 M.frame._msuf2WindowState = "maximized"
 Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not maximize the Chat page")
-P.W.ScopeOverrideBar = BuildBar
 local big = mod.nav.ui
 Check(big ~= ui, "fixture: maximize did not build its own copy of the page")
 ClickTab("chat")
@@ -328,4 +462,21 @@ Check(ui.elementPanel:IsShown() and ui.inspector:IsShown() and chat.view == "cha
     "after Restore the first copy keeps its Looks over the Chat tab")
 mod.nav.Reveal("timestampFormat", { quiet = true })
 Check(ui.inspector:IsShown() and Home() and Home().key == "time", "a search on the Chat tab after Restore shows no settings")
+if M.ShowHistoryFeedback and M.historyControls.feedback then
+    local long = "Chat, Open on a new whisper: Enabled"
+    local state = M.GetHistoryState
+    M.GetHistoryState = function() return { canUndo = true, undoLabel = long } end
+    M.ShowHistoryFeedback(M.ShortenUtf8(long, 30))
+    Check(M.historyControls.feedback:GetText() == long, "unused footer width")
+    long = "All nameplates, Look: A custom profile with a long descriptive name"
+    M.RefreshHistoryControls()
+    if M.historyControls.label then
+        Check(M.historyControls.label:GetText():find(long, 1, true), "last change cut before its width")
+    else
+        -- The older footer has only the temporary confirmation in this slot.
+        M.ShowHistoryFeedback(M.ShortenUtf8(long, 30))
+        Check(M.historyControls.feedback:GetText() == long, "long confirmation cut before its width")
+    end
+    M.GetHistoryState = state
+end
 print(("Chat looks %s: %d checks passed"):format(arg[2] or "Mainline", checks))

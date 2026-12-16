@@ -322,6 +322,11 @@ local function Centred(label, key)
     Check(dx and math.abs(dx) < 1 and math.abs(dy) < 1,
         ("%s: the picked part is %s, %s from the canvas centre"):format(label, tostring(dx), tostring(dy)))
 end
+for _, key in ipairs({ "messages", "tabs" }) do
+    Pick(key)
+    Check(zoom.part == nil and zoom.x == 0 and zoom.y == 0 and ui.stageScale == zoom.Fit(),
+        key .. " cropped the measured chat window")
+end
 Pick("sidebar")
 Centred("the Button sidebar", "sidebar")
 Check(Measured(), "the Button sidebar's pan made the visibility guard fall back to the window alone")

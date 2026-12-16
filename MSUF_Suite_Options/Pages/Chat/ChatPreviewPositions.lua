@@ -20,7 +20,7 @@ function R.Initialize()
         -- "Pin the main chat window to the bottom left" on in the same write.
         { prefix = "window", label = "Chat window", section = "window", control = "lockWindowPosition", lock = "lockWindowPosition" },
         { prefix = "messageText", label = "Message text", section = "text", control = "fontSize", followRegion = "lines" },
-        { prefix = "tab", label = "Tabs and accent", section = "tabs", control = "tabHeight", region = "tabGroup" },
+        { prefix = "tab", label = "Tabs", section = "tabs", control = "tabHeight", region = "tabGroup" },
         { prefix = "input", label = "Input line", section = "input", control = "inputWidth", region = "input" },
         { prefix = "copyButton", label = "Copy", section = "tools", control = "copyMessages", gate = "copyMessages" },
     }

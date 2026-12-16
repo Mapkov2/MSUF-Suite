@@ -350,9 +350,9 @@ assert(P.SetMany("chat", { allTimestamps = true, timestampFormat = "[%H:%M]", sh
     highlightColor = "ff3366", headerClock = true, headerClock24Hour = true, coloredUnreadTabs = true }))
 local lines = Text.Lines(c)
 local count = select(2, lines:gsub("\n", "")) + 1
-Check(count == 3, "the sample has " .. count .. " lines")
+Check(count == 12, "the sample has " .. count .. " lines")
 local stamp = (env.date or os.date)("[%H:%M]")
-Check(select(2, lines:gsub(stamp:gsub("%p", "%%%0"), "")) == 3, "a sample line has no timestamp")
+Check(select(2, lines:gsub(stamp:gsub("%p", "%%%0"), "")) == 12, "a sample line has no timestamp")
 Check(lines:find("[G]", 1, true) and lines:find("[P]", 1, true), "channel prefixes are not shortened")
 Check(lines:find("|A:classicon-mage:12:12|a ", 1, true), "no class icon before the sender")
 Check(lines:find("|TInterface\\Icons\\INV_Misc_Rune_01:0|t ", 1, true), "no item icon before the item link")

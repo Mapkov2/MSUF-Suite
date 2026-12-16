@@ -13,7 +13,7 @@ local _, P = ...
 -- Nothing runs at load besides tables; rows build when their group opens.
 local M, Tr = P.M, P.Tr
 local PAGE, ID = "suite_chat", "chat"
-local Editor = { adapter = {} }
+local Editor = { adapter = { searchInColumn = true, simpleParts = true } }
 P.ChatEditor = Editor
 local A = Editor.adapter
 local FEEDS = { chatComfort = true, chatMessenger = true, keywordAlerts = true, guildChatPrivacy = true }
@@ -321,12 +321,17 @@ function A.HostColor(key)
     local skin = P.SkinPageKit.LoadedEngine()
     if not skin then return nil, Tr("Enable skinning to edit the system message color.") end
     if P.Suite.Skin.GetNativeSystemChatColor() then return nil, Tr("Turn off native system message colors first.") end
-    return P.SkinColorTarget(skin, P.SkinPageKit.SkinColorRow(skin, "blizzardYellow", HOST_LABELS[key]))
+    if not skin.Adapters or skin.Adapters.GetStatus("chatFrames") ~= "applied" then
+        return nil, Tr("Enable chat windows, tabs and system text in Skinning first.")
+    end
+    local row = P.SkinPageKit.SkinColorRow(skin, "blizzardYellow", HOST_LABELS[key])
+    return P.SkinColorTarget(skin, row, row.id)
 end
 
 local GUILD_TIP = function() return OPTION_TOOLTIP_GUILDMEMBER_ALERT end
 local SYSTEM_TIP = function() return Tr("Uses Blizzard yellow for system messages, including guild login messages.") end
 A.Editors = {
+    timeToggle = function(env, row) return RuleControl(env, row, "allTimestamps") end,
     chatComfort = ForeignRow, chatMessenger = ForeignRow, keywordAlerts = ForeignRow, guildChatPrivacy = ForeignRow,
     timestampRow = HostRow("Timestamp"), guildMemberAlertRow = HostRow("GuildMemberAlert", GUILD_TIP),
     systemMessageColorRow = HostRow("SystemMessageColor", SYSTEM_TIP), craftingWindowRow = HostRow("CraftingWindow"),

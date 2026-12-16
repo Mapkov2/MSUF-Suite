@@ -109,9 +109,19 @@ function Properties.Refresh(chat)
     for index, entry in ipairs(list) do ids[index] = Field(chat, entry).id end
     local selection = chat.selection
     bar:ClearAllPoints()
-    if selection and selection:IsShown() then bar:SetPoint("TOPLEFT", selection, "BOTTOMLEFT", 0, -4)
-    else bar:SetPoint("TOPLEFT", chat.viewport, "BOTTOMLEFT", 0, -8) end
-    chat.fieldsHeight = bar:ShowFields(ids, chat.width)
+    if selection and selection.inlineHeight and selection:IsShown() and #ids == 1 then
+        bar:SetPoint("TOPLEFT", selection, "TOPLEFT", 92, -4)
+        chat.fieldsHeight = 0
+        bar:ShowFields(ids, chat.width - 482)
+    else
+        if selection and selection:IsShown() then bar:SetPoint("TOPLEFT", selection, "BOTTOMLEFT", 0, -4)
+        else
+            local chips = chat.showMeRow
+            local gap = chips and chips:IsShown() and chips:GetHeight() + 8 or 0
+            bar:SetPoint("TOPLEFT", chat.viewport, "BOTTOMLEFT", 0, -8 - gap)
+        end
+        chat.fieldsHeight = bar:ShowFields(ids, chat.width)
+    end
     if chat.onFields then chat.onFields() end
 end
 

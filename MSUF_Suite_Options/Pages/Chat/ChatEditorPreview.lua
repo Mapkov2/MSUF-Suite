@@ -131,6 +131,8 @@ function A.Focus(_, part)
     local handles = {}
     if key then
         ShowView(chat, Extras().ViewOf(key))
+        -- These span the window. Centring just the strip or message text crops the other edges.
+        if key == "tabs" or key == "messages" then return P.PreviewToolbar.FitPart(chat.zoom) end
         for _, handle in ipairs(chat.handles) do
             local meta = Meta().handles[HandleId(handle) or ""]
             if meta and meta.part == key and Shown(handle) then handles[#handles + 1] = handle end
@@ -344,6 +346,7 @@ local function PaintShowMe(chat)
     local row = chat.showMeRow
     if not row then return end
     local state = chat.view == "messenger" and "whisper" or chat.showMe or "normal"
+    if chat.animate then chat.animate:SetActive(state == "message") end
     for id, button in pairs(row.buttons) do
         button:SetActive(id == state)
         button:SetEnabled(not P.Combat() and (id ~= "whisper" or Extras().Available("messenger")))
@@ -352,7 +355,10 @@ end
 
 -- After every paint and selection change.
 local function AfterPaint(chat)
-    P.ChatPreviewExtras.Refresh(chat)
+    -- Whisper windows falls back to chat until its switch is turned on.
+    local restored = chat.view == "chat" and Mod().adapter.HomesTab(shell) == "whispers"
+        and Extras().Show(chat, "messenger")
+    if not restored then Extras().Refresh(chat) end
     PaintShowMe(chat)
     AttachGrips(chat)
     P.ChatPreviewProperties.Refresh(chat)
@@ -370,8 +376,15 @@ local function ReportHeight(chat)
     local bar = chat.selection
     local selection = bar and bar:IsShown() and bar:GetHeight() or 0
     local fields = chat.fieldsHeight or 0
-    P.EditorShell.PreviewHeight(shell, math.ceil(top + chat.viewport:GetHeight() + COLUMN_PAD + selection
-        + (fields > 0 and COLUMN_PAD / 2 + fields or 0) + COLUMN_PAD))
+    local below = COLUMN_PAD + selection + (fields > 0 and COLUMN_PAD / 2 + fields or 0)
+    local chips = chat.showMeRow
+    if chips and chips:IsShown() then
+        chips:ClearAllPoints()
+        chips:SetPoint("TOPLEFT", chat.viewport, "BOTTOMLEFT", COLUMN_PAD, -COLUMN_PAD)
+        below = below + COLUMN_PAD + chips:GetHeight()
+    end
+    P.ChatPreview.Layout(chat)
+    P.EditorShell.PreviewHeight(shell, math.ceil(top + chat.viewport:GetHeight() + below + COLUMN_PAD))
 end
 
 function Preview.PlayInput()
@@ -380,13 +393,13 @@ function Preview.PlayInput()
 end
 
 ------------------------------------------------------------------ show me
--- The "Show me" chips over the preview's lower edge (Chat tab): they hold the chat window in one state of its
+-- The "Show me" chips below the preview (Chat tab): they hold the chat window in one state of its
 -- live samples (ChatPreviewMotion.Show) or show the whisper window (the messenger view, while it is on).
 local SHOW_ME = { "normal", "Normal", "message", "New message", "typing", "While typing", "faded", "Faded",
     "whisper", "Whisper" }
 local SHOW_ME_GAP = 4
 
--- The chips at their measured widths, in lines that wrap inside the preview (upwards from its lower edge).
+-- The chips at their measured widths, in lines that wrap to the column width.
 local SHOW_ME_H = 22
 local function LayoutShowMe(chat)
     local row = chat.showMeRow
@@ -400,6 +413,7 @@ local function LayoutShowMe(chat)
         x = x + width + SHOW_ME_GAP
     end
     row:SetSize(room, y + SHOW_ME_H)
+    ReportHeight(chat)
 end
 
 function Preview.ShowMe(chat, id)
@@ -417,18 +431,65 @@ function Preview.ShowMe(chat, id)
 end
 
 -- Shown on the Chat tab only; another tab returns the chat to its live samples.
-function Preview.SetShowMeShown(chat, shown)
+function Preview.SetShowMeShown(chat, shown, looks)
     local row = chat and chat.showMeRow
     if not row then return end
-    if not shown and chat.showMe then P.ChatPreviewMotion.Show(chat, "normal") end
+    chat.animate:SetShown(looks == true)
+    chat.snap:SetShown(shown or looks == true)
+    chat.hint:SetShown(shown or looks == true)
+    for _, tag in ipairs(chat.tags) do tag:SetShown(looks == true) end
+    if chat.showMe then P.ChatPreviewMotion.Show(chat, "normal") end
     row:SetShown(shown == true)
-    if shown then LayoutShowMe(chat) end
+    if shown then LayoutShowMe(chat) else ReportHeight(chat) end
     PaintShowMe(chat)
+end
+
+local function BuildTools(chat)
+    local T, viewport = P.T, chat.viewport
+    P.LookPage.Stone(chat.canvas)
+    local overlay = CreateFrame("Frame", nil, chat.canvas)
+    overlay:SetAllPoints(chat.canvas)
+    overlay:SetFrameLevel(chat.stage:GetFrameLevel() + 24)
+    chat.hint = T.Font(overlay, "GameFontNormal", "Click a part to change it", T.colors.text,
+            P.T.EditorRole("editorSection", "body"))
+    chat.hint:SetPoint("TOPLEFT", viewport, "TOPLEFT", 12, -6)
+    chat.tags = {}
+    local function Tag(region, label, point, relative, x, y)
+        local tag = CreateFrame("Frame", nil, overlay, "BackdropTemplate")
+        local text = T.Font(tag, "GameFontHighlightSmall", label, T.colors.text)
+        text:SetPoint("CENTER")
+        tag:SetSize(math.ceil(text:GetStringWidth()) + 14, 20)
+        T.ApplyBackdrop(tag, T.colors.panel, T.colors.borderSoft)
+        tag:SetPoint(point, region, relative, x, y)
+        chat.tags[#chat.tags + 1] = tag
+    end
+    local parts = chat.parts
+    Tag(parts.tabGroup, "Tabs", "BOTTOMLEFT", "TOPLEFT", 0, 6)
+    Tag(parts.sample, "Messages", "RIGHT", "RIGHT", -4, 0)
+    Tag(parts.sidebar, "Buttons", "TOP", "BOTTOM", 0, -6)
+    Tag(parts.input, "Input line", "TOPRIGHT", "BOTTOMRIGHT", 0, -6)
+    local snap = T.Button(overlay, "Snap on", 84, 24)
+    local function Caption() P.SetButtonText(snap, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off")) end
+    snap:SetPoint("BOTTOMRIGHT", viewport, "BOTTOMRIGHT", -8, 6)
+    snap:SetScript("OnClick", function()
+        if P.Combat() then return end
+        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
+        Caption()
+    end)
+    snap:HookScript("OnShow", Caption)
+    Caption()
+    local animate = T.Button(overlay, "Animate", 84, 24)
+    animate:SetPoint("RIGHT", snap, "LEFT", -6, 0)
+    animate:SetScript("OnClick", function()
+        if not P.Combat() then Preview.ShowMe(chat, chat.showMe == "message" and "normal" or "message") end
+    end)
+    P.HM.SkipHistoryCheckpoint(snap)
+    P.HM.SkipHistoryCheckpoint(animate)
+    chat.snap, chat.animate = snap, animate
 end
 
 local function BuildShowMe(chat)
     local row = CreateFrame("Frame", nil, chat.viewport)
-    row:SetPoint("BOTTOMLEFT", chat.viewport, "BOTTOMLEFT", 8, 8)
     row:SetFrameLevel(chat.viewport:GetFrameLevel() + 20)
     local label = P.T.Font(row, "GameFontHighlightSmall", "", P.T.colors.muted)
     P.SetTranslatedText(label, Tr("Show me"))
@@ -436,7 +497,7 @@ local function BuildShowMe(chat)
     row.buttons, row.order, row.labelWidth = {}, {}, math.ceil(label:GetStringWidth() or 0)
     for index = 1, #SHOW_ME, 2 do
         local id = SHOW_ME[index]
-        local button = P.T.Button(row, Tr(SHOW_ME[index + 1]), 1, SHOW_ME_H, { history = false, noSearch = true,
+        local button = P.T.Button(row, SHOW_ME[index + 1], 1, SHOW_ME_H, { history = false, noSearch = true,
             tab = true, fontRole = "control" })
         P.HM.SkipHistoryCheckpoint(button)
         P.PreviewCanvas.FitToolbarButton(button)
@@ -531,6 +592,7 @@ function Preview.Build(ui, parent)
     -- The toolbar's view buttons select the view's own part.
     chat.onView = function(partKey) if not P.Combat() then Mod().nav.SelectPart(partKey) end end
     BindCanvasPan(ui, chat)
+    BuildTools(chat)
     BuildShowMe(chat)
     AfterPaint(chat)
     return { frame = frame, chat = chat }

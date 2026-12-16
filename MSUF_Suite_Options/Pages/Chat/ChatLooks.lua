@@ -10,9 +10,9 @@ local ID = "chat"
 local Looks = {}
 P.ChatLooks = Looks
 
--- Card order of the approved picture; MSUF Forever stands in the fourth row.
+-- Card order of the approved picture; the extra Forever look is available in More.
 local CARDS = { 2, 1, 5, 6, 7, 8, 9, 10, 3 }
-local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 420, 150, 380, 62, 20, -38
+local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 222, 130, 196, 66, 13, -31
 
 local function Look() return P.catalog[ID].look end
 
@@ -55,7 +55,10 @@ local function BuildMini(frame)
     local parts = P.ChatPreviewPaint.NewParts(mini, { "General", "Guild", "Trade" }, 4)
     parts.sample:SetPoint("TOPLEFT", mini, "TOPLEFT", SAMPLE_X, SAMPLE_Y)
     parts.sample:SetSize(SAMPLE_W, SAMPLE_H)
-    for _, line in ipairs(parts.messageLines) do line:SetWidth(SAMPLE_W) end
+    for _, line in ipairs(parts.messageLines) do
+        line:SetWidth(SAMPLE_W)
+        line:SetWordWrap(false)
+    end
     parts.width = SAMPLE_W
     mini.parts = parts
     frame.chatMini = mini
@@ -66,8 +69,22 @@ end
 local function CardConfig(values)
     local config = setmetatable({}, { __index = P.S.Config(ID) })
     for key, value in pairs(values or {}) do config[key] = value end
+    -- Frame the same four messages for every palette. Full-size controls and player offsets belong to the live preview.
+    config.headerToolbar, config.headerClock, config.copyMessages = false, false, false
+    config.fontSize, config.tabFontSize, config.messageSpacing = 13, 11, 2
+    config.tabHeight, config.tabPanelGap, config.padding = 20, 2, 5
+    config.inputHeight, config.inputTop, config.inputX, config.inputY = 21, false, 0, 0
+    config.inputWidth, config.messageTextX, config.messageTextY = 0, 0, 0
+    config.tabX, config.tabY, config.tabGap, config.tabPadding = 0, 0, 1, 7
     return config
 end
+
+local MESSAGES = table.concat({
+    "|cffff9999[4. Trade] |cff689fffCorvin: |cffff9999LF 2 for Karazhan|r",
+    "|cff40ff40[Guild] |cff40c7ebJainara: |cff40ff40Guide is up|r",
+    "|cffaaaaff[Party] |cffff80bfSylvia: |cffaaaaffReady when you are|r",
+    "|cffff80ffThrynn whispers: Do you have a spare flask?|r",
+}, "\n")
 
 function Looks.Paint(_, frame, values)
     if not (K.Runtime("MSUF_Suite_Chat", "ChatStylePreviewFonts") and P.S.ChatPaintMenuPreview) then return end
@@ -76,44 +93,48 @@ function Looks.Paint(_, frame, values)
     -- A picture never plays the input animation: it is drawn at rest.
     parts.inputAnimationEnabled, parts.inputAnimationDuration = c.animateInput, c.inputAnimationDuration
     parts.pushMessagesEnabled = c.inputPushMessages == true and not c.inputTop
-    parts.text = P.ChatPreviewText.Lines(c)
+    parts.text = MESSAGES
     P.S.ChatStylePreviewFonts(parts, parts.fonts, c)
     P.S.ChatPaintMenuPreview(parts, c)
+    parts.sidebar:Hide()
     local width, height = frame:GetWidth() or 0, frame:GetHeight() or 0
-    if width > 0 and height > 0 then mini:SetScale(math.min(width / MINI_W, height / MINI_H, 1)) end
+    if width > 0 and height > 0 then mini:SetScale(math.min(width / MINI_W, height / MINI_H, 1.5)) end
 end
 
 ------------------------------------------------------------------ handy extras
--- A chip on another catalog module's switch (Chat behavior, the whisper messenger): ticked while that module and
--- the switch are on; turning it on also turns the module on, in one undo step.
-local function ModuleChip(module, key, name)
-    return { name = name,
-        available = function() return P.Available(module) == true end,
-        get = function() return P.Get(module, "enabled") == true and P.Get(module, key) == true end,
-        set = function(on)
-            if not on then return P.Set(module, key, false) end
-            if key == "enabled" then return P.Set(module, key, true) end
-            return P.SetMany(module, { enabled = true, [key] = true })
-        end }
+-- Extras keep the chosen look, even when a preset supplies a starting value for the switch.
+local function Chip(key, name, module)
+    local item = { key = key, name = name }
+    if module then
+        item.available = function() return P.Available(module) == true end
+        item.get = function() return P.Get(module, "enabled") == true and P.Get(module, key) == true end
+    end
+    function item.set(on)
+        local label = P.SwitchStepLabel(name, on)
+        if module and on and key ~= "enabled" then return P.SetMany(module, { enabled = true, [key] = true }, label) end
+        return P.SetSingle(module or ID, key, on, label)
+    end
+    return item
 end
 
 function Looks.Extras()
     return { kind = "chips", title = "Handy extras", items = {
-        ModuleChip("chatComfort", "chatClassColors", "Class colors in names"),
-        { key = "shortenChannels", name = "Short channel names" },
-        { key = "allTimestamps", name = "Time before messages" },
-        { key = "linkURLs", name = "Links you can copy" },
-        { key = "copyMessages", name = "Copy button" },
-        { key = "saveHistory", name = "Chat history after login" },
-        { key = "spamFilter", name = "Spam filter" },
-        ModuleChip("chatComfort", "chatArrows", "Arrow keys scroll"),
-        ModuleChip("chatMessenger", "enabled", "Whisper windows"),
+        Chip("chatClassColors", "Class colors in names", "chatComfort"),
+        Chip("shortenChannels", "Short channel names"),
+        Chip("allTimestamps", "Time before messages"),
+        Chip("linkURLs", "Links you can copy"),
+        Chip("copyMessages", "Copy button"),
+        Chip("saveHistory", "Chat history after login"),
+        Chip("spamFilter", "Spam filter"),
+        Chip("chatArrows", "Arrow keys scroll", "chatComfort"),
+        Chip("enabled", "Whisper windows", "chatMessenger"),
     } }
 end
 
 -- The LookPage spec of the tab (LOOKS-SEAM.md).
 function Looks.Spec()
-    return { id = ID, page = "suite_chat", scope = "Chat", columns = 3,
+    return { id = ID, page = "suite_chat", scope = "Chat", columns = 3, extraKey = "allTimestamps",
+        stone = true, boldCards = true, before = "Before", moreCards = true, primaryCards = 9, minCardWidth = 176, cardHeight = 146,
         title = "Pick a look for the chat", caption = "Window, tabs and colors. Channels, tabs and size stay.",
         looks = Looks.Cards(), keys = Looks.Keys, values = Looks.Values, paint = Looks.Paint, rows = { Looks.Extras() } }
 end

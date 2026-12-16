@@ -22,6 +22,25 @@ for index = 1, #OWN, 2 do
         :gsub("%%s", key)
 end
 
+local function TabPicture(button, width, values)
+    local half = math.floor((width - 10) / 2)
+    for index, name in ipairs({ "General", "Guild" }) do
+        local x = 5 + (index - 1) * half
+        local text = P.T.Font(button, "GameFontHighlightSmall", name, index == 1 and P.T.colors.text or P.T.colors.muted)
+        text:SetPoint("TOPLEFT", button, "TOPLEFT", x, -18)
+        text:SetSize(half, 16)
+        text:SetWordWrap(false)
+        text:SetJustifyH("CENTER")
+        if values.tabIndividualPanels or values.tabAccent and index == 1 then
+            local mark = button:CreateTexture(nil, "ARTWORK")
+            mark:SetPoint("TOPLEFT", button, "TOPLEFT", x, values.tabAccent and -35 or -11)
+            mark:SetSize(half - 2, values.tabAccent and 2 or 28)
+            if values.tabAccent then mark:SetColorTexture(.85, .72, .42, 1)
+            else mark:SetColorTexture(.5, .55, .58, index == 1 and .45 or .2) end
+        end
+    end
+end
+
 local Data = {
     tabs = { "chat", "Chat", "whispers", "Whisper windows", "bubbles", "Speech bubbles" },
     homes = {
@@ -31,7 +50,7 @@ local Data = {
         { key = "messages", label = "Messages", sub = "Font, space, fading", tab = "chat",
             parts = { "messages", "behavior" },
             sections = { "+Font", "Space", "Fading", "Scrolling", "Whispers", "What shows" } },
-        { key = "time", label = "Time", sub = "Format, click to copy", tab = "chat", parts = { "timestamps" },
+        { key = "time", label = "Time", sub = "Format, click to copy", tab = "chat", switch = "timestamps", parts = { "timestamps" },
             sections = { "+Format", "Click to copy" }, switches = { ["Click to copy"] = "copyOnTimestamp" } },
         { key = "names", label = "Names and links", sub = "Class colors, icons, channels", tab = "chat",
             parts = { "links" }, sections = { "+Class colors", "+Icons", "Channel names", "Links" },
@@ -41,18 +60,18 @@ local Data = {
             sections = { "+Highlight", "Notice and sound" }, switches = { ["Notice and sound"] = "keywordAlerts:enabled" } },
         { key = "tabs", label = "Tabs", sub = "Colors, underline, background", tab = "chat",
             parts = { "tabs", "tabBackgrounds", "tabAccent" },
-            sections = { "+Style", "+Colors", "+Place and size", "Tab boxes", "Underline" },
+            sections = { "+Style", "+Colors", "+Place and size", "Tab boxes", "Underline", "More" },
             switches = { ["Tab boxes"] = "tabIndividualPanels", ["Underline"] = "tabAccent" },
             styles = { ["Style"] = "tiles" } },
         { key = "input", label = "Input line", sub = "Place, background, history", tab = "chat", parts = { "input" },
             sections = { "+Place", "+Background", "Typing", "Animation" }, switches = { ["Animation"] = "animateInput" } },
         { key = "buttons", label = "Buttons", sub = "Side, copy, clock, tools", tab = "chat",
-            parts = { "sidebar", "copy", "clock", "toolbar" },
+            listSwitch = "sidebar", parts = { "sidebar", "copy", "clock", "toolbar" },
             sections = { "+Side buttons", "Copy button", "Clock", "Header tools" },
             switches = { ["Copy button"] = "copyMessages", ["Clock"] = "headerClock", ["Header tools"] = "headerToolbar" } },
         { key = "history", label = "History", sub = "What is saved, how much", tab = "chat", switch = "history",
             parts = { "history" }, sections = { "+How much", "+What is saved" } },
-        { key = "filters", label = "Filters", sub = "Spam, crafting orders", tab = "chat", parts = { "spam", "crafting" },
+        { key = "filters", label = "Filters", sub = "Spam, crafting orders", tab = "chat", listSwitch = "spam", parts = { "spam", "crafting" },
             sections = { "+Spam", "Crafting chat" },
             switches = { ["Spam"] = "spamFilter", ["Crafting chat"] = "ownTradeskillsOnly" } },
         { key = "sounds", label = "Sounds", sub = "Per channel", tab = "chat", parts = { "sounds" },
@@ -105,8 +124,9 @@ local Data = {
         },
         tabs = {
             ["Style"] = "hideTabArt",
+            ["More"] = "tabPanelGap",
             ["Colors"] = "tabActiveColor tabInactiveColor tabClassColor coloredUnreadTabs",
-            ["Place and size"] = "tabPanel tabPadding tabGap tabPanelGap tabFont",
+            ["Place and size"] = "tabPanel tabPadding tabGap tabFont",
         },
         tabBackgrounds = {
             ["Tab boxes"] = "tabBorderSize tabActiveBackground tabInactiveBackground tabActiveAlpha"
@@ -151,11 +171,11 @@ local Data = {
     -- Underline and Tab boxes sections show them too). Tab boxes draw only inside the chat frame (hint H5).
     tiles = {
         ["tabs/Style"] = {
-            { label = "Underline", colors = { { 0.85, 0.72, 0.42 } },
+            { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Underline",
                 set = { tabAccent = true, tabIndividualPanels = false } },
-            { label = "Boxes", colors = { { 0.2, 0.22, 0.24 }, { 0.55, 0.57, 0.55 } },
+            { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Boxes",
                 set = { tabAccent = false, tabIndividualPanels = true, tabPanel = true } },
-            { label = "Plain", set = { tabAccent = false, tabIndividualPanels = false } },
+            { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Plain", set = { tabAccent = false, tabIndividualPanels = false } },
         },
     },
 }

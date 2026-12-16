@@ -143,7 +143,6 @@ function Rows.MessengerReady() return not P.Combat() and P.S.Status(MESSENGER) =
 -- the others list their homes and show that view in the preview. The first visit opens Looks, later the last tab.
 local TABS = { "looks", "Looks", "chat", "Chat", "whispers", "Whisper windows", "bubbles", "Speech bubbles" }
 local VIEWS = { looks = "chat", chat = "chat", whispers = "messenger", bubbles = "bubbles" }
-local TAB_BAR_WIDTH = 460
 local shown -- the page copy on screen (Maximize builds a second one)
 
 local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(P.M, "MSUF_Suite_ChatTabs") end
@@ -176,21 +175,21 @@ local function ShowTab(page, tab, follow)
     if page.looks then page.looks:SetActive(tab == "looks", tab ~= "looks") end
     local chat = P.ChatEditorPreview.Current()
     if chat then
-        P.ChatPreviewExtras.Show(chat, VIEWS[tab])
-        P.ChatEditorPreview.SetShowMeShown(chat, tab == "chat")
+        chat.bubbleSample = tab == "bubbles"
+        if not P.ChatPreviewExtras.Show(chat, VIEWS[tab]) then P.ChatPreviewExtras.Show(chat, "chat") end
+        P.ChatEditorPreview.SetShowMeShown(chat, tab == "chat", tab == "looks")
     end
+    page.ui.topActions.resetChat:SetShown(tab == "chat")
     if page.selector then page.selector:Refresh() end
     if tab ~= "looks" and not (follow and FollowTab(page, tab)) then page.ui:Paint() end
 end
 
-local function TabBar(ctx, head, page)
-    if not P.W.ScopeOverrideBar then return end
+local function TabBar(ctx, head, page, width, remaining)
     local values = {}
     for index = 1, #TABS, 2 do values[#values + 1] = { value = TABS[index], text = Tr(TABS[index + 1]) } end
     local function Set(tab) ShowTab(page, tab, true) end
-    page.selector = P.W.ScopeOverrideBar(ctx, head, { values = values, width = TAB_BAR_WIDTH, maxRight = TAB_BAR_WIDTH,
-        label = "", labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = Set })
-    if P.M.BindSegment then P.M.BindSegment(ctx, page.selector, CurrentTab, Set, P.Meta(PAGE, ID, "view.tab", "ephemeral")) end
+    page.selector = P.EditorTopBar.OneRow(ctx, head, { values = values, get = CurrentTab, set = Set,
+        meta = P.Meta(PAGE, ID, "view.tab", "ephemeral") }, width, remaining)
 end
 
 -- The homes layer asks for the tab and opens the one of a jump's home (search hit, preview click, nav).
@@ -201,32 +200,43 @@ for _, adapter in ipairs({ P.ChatEditor.adapter, P.ChatEditor.mod and P.ChatEdit
 end
 
 -- The chat window moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
-local TAB_ACTIONS_SECTION = PAGE .. "_tabs_look"
 local function Build(ctx)
     local function CurrentPreview() return P.ChatEditorPreview.Current() end
     local function Windows() return P.ChatPreviewWindows end
-    local actions = {
-        page = PAGE, module = ID,
-        buttons = {
-            { id = "createTab", label = "+ " .. Tr("Create new chat tab"), role = "success",
-                click = function() Windows().CreateTab(CurrentPreview()) end,
-                enabled = function() return Windows().CanCreate() end,
-                meta = P.Meta(PAGE, ID, "createTab", "action", TAB_ACTIONS_SECTION) },
-            { id = "renameTab", label = "Rename chat tab",
-                press = function(button) Windows().OpenRenameMenu(CurrentPreview(), button) end,
-                enabled = function() return Windows().CanEdit() end,
-                meta = P.Meta(PAGE, ID, "renameTab", "action", TAB_ACTIONS_SECTION) },
-            { id = "deleteTabs", label = "Delete chat tabs", role = "destructive",
-                press = function(button) Windows().OpenDeleteMenu(CurrentPreview(), button) end,
-                enabled = function() return Windows().CanEdit() end,
-                meta = P.Meta(PAGE, ID, "deleteTabs", "action", TAB_ACTIONS_SECTION) },
-        },
+    local tabs = {
+        { label = "+ " .. Tr("Create new chat tab"), role = "success", enabled = Windows().CanCreate,
+            press = Windows().CreateTab },
+        { label = Tr("Rename chat tab"), enabled = Windows().CanEdit, press = Windows().OpenRenameMenu },
+        { label = Tr("Delete chat tabs"), role = "destructive", enabled = Windows().CanEdit, press = Windows().OpenDeleteMenu },
     }
+    local actions = { page = PAGE, module = ID, searchMore = true, buttons = {
+        { id = "resetChat", label = "Reset Chat", role = "destructive",
+            shown = function() return CurrentTab() == "chat" end,
+            click = function() P.M.ShowPageResetConfirm(PAGE) end },
+    } }
     local page = {}
-    page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Chat", height = 640,
-        room = function(width) return P.EditorTopBar.Room(width, actions) end,
-        actions = function(head, shell)
-            TabBar(ctx, head, page)
+    actions.more = function(menu)
+        for _, item in ipairs(tabs) do
+            local label = item.label
+            if item.role == "success" then label = "|cff45dfab" .. label .. "|r" end
+            if item.role == "destructive" then label = "|cffff6868" .. label .. "|r" end
+            local entry = menu:CreateButton(label, function()
+                if P.Combat() or not item.enabled() then return end
+                item.press(CurrentPreview(), page.ui.topActions.more)
+            end)
+            entry:SetEnabled(item.enabled())
+        end
+        if CurrentTab() == "looks" then
+            menu:CreateButton(Tr("MSUF Forever"), function()
+                if not P.Combat() then P.LookPage.Apply(page.looks, 3) end
+            end)
+        end
+    end
+    page.ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, compactHeight = 480, title = "Chat", height = 640,
+        room = function(width) return math.max(width <= 700 and 300 or 0, P.EditorTopBar.Room(width, actions)) end,
+        actions = function(head, shell, width, remaining)
+            TabBar(ctx, head, page, width, remaining)
+            shell.selector = page.selector
             P.EditorTopBar.Actions(ctx, head, shell, actions)
         end,
         preview = function(ui, parent) return P.ChatEditorPreview.Build(ui, parent) end })
@@ -236,7 +246,7 @@ local function Build(ctx)
     -- Maximize and Restore show the other copy: it catches up with a tab picked in the copy that was on screen (its
     -- preview is the current one again by now, ChatEditorPreview.Build).
     page.ui.preview.chat.viewport:HookScript("OnShow", function()
-        if page.tab ~= CurrentTab() then ShowTab(page, CurrentTab(), true) end
+        if not P.Combat() then ShowTab(page, CurrentTab(), true) end
     end)
     P.M.TrackRefresh(ctx, function() page.looks:Refresh() end)
     ShowTab(page, CurrentTab(), true)

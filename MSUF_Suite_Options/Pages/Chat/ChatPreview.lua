@@ -6,8 +6,7 @@ local Windows = P.ChatPreviewWindows
 local GEOMETRY
 -- The chat preview of the Chat page (pattern v2): the preview column of the
 -- editor shell (ChatEditorPreview.lua owns the column, the part selection,
--- the resize grips and the live samples). True preview: no title, hint, name
--- label, layer rail or window rail; the selection bar under the canvas holds
+-- the resize grips and the live samples). No layer rail or window rail; the selection bar under the canvas holds
 -- the exact X/Y. ui.onSelect(handle) tells the shell what is selected.
 
 local Current, Write, Anchor, Scale, Refresh
@@ -72,7 +71,10 @@ local function InitializeSelection()
         local bar, width = ui.selection, ui.width
         if not bar then return end
         local wide, narrow = width >= 650, width < 290
-        local height = wide and 28 or narrow and 112 or 84
+        local handle = ui.viewport._selectedHandle
+        local tabs = width >= 690 and handle and handle.spec.prefix == "tab" and handle.region == ui.parts.tabGroup
+        bar.inlineHeight = tabs
+        local height = tabs and 40 or wide and 28 or narrow and 112 or 84
         bar:SetSize(width, height)
         local function Place(region, x, y)
             region:ClearAllPoints()
@@ -84,6 +86,14 @@ local function InitializeSelection()
         Place(bar.axisX, wide and 170 or 8, wide and -1 or -29)
         Place(bar.axisY, wide and 294 or narrow and 8 or 132, wide and -1 or narrow and -57 or -29)
         Place(bar.resetButton, wide and 422 or 8, wide and -3 or narrow and -85 or -57)
+        if tabs then
+            bar.label:SetSize(74, 20)
+            Place(bar.label, 24, -10)
+            Place(bar.swatch, 8, -14)
+            Place(bar.axisX, width - 380, -8)
+            Place(bar.axisY, width - 256, -8)
+            Place(bar.resetButton, width - 128, -9)
+        end
         bar.openButton:ClearAllPoints()
         bar.openButton:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -8, wide and -3 or narrow and -85 or -57)
         bar:SetShown(ui.viewport._selectedHandle and ui.viewport._selectedHandle.canMove)
@@ -115,7 +125,9 @@ local function InitializeSelection()
     function E.Layout(ui)
         if not ui.selection then return end
         ui.selection:ClearAllPoints()
-        ui.selection:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8)
+        local chips = ui.showMeRow
+        local gap = chips and chips:IsShown() and chips:GetHeight() + 8 or 0
+        ui.selection:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8 - gap)
     end
 end
 
@@ -166,7 +178,7 @@ local function SelectionBar(ui)
         SelectHandle = function(_, handle) E.Select(ui, handle) return true end,
         UpdateHint = function() end,
     })
-    P.PreviewInteraction.DropOpenSettings(ui.selection, ui.viewport, "Reset position")
+    P.PreviewInteraction.DropOpenSettings(ui.selection, ui.viewport, "Reset")
     ui.selection:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8)
     GuardAxis(ui, ui.selection.axisX.edit)
     GuardAxis(ui, ui.selection.axisY.edit)
@@ -174,6 +186,8 @@ end
 
 local function Interactions(ui)
     local function Drag(ui, handle, phase)
+        if phase == "start" then ui.snapper:Begin(handle.followRegion) end
+        if phase == "done" or phase == "cancel" then ui.snapper:End() end
         if phase == "press" then
             local spec = handle.spec
             handle.dragToken = { current = P.ProfileGuard(), config = P.S.Config(ID),
@@ -221,6 +235,10 @@ local function Interactions(ui)
         return handle
     end
 
+    ui.snapper = P.PreviewSnap.New({ layer = ui.canvas, targets = function(region)
+        local parts = ui.parts
+        return P.PreviewSnap.Targets(region, { parts.sample, parts.tabGroup, parts.input, parts.sidebar }, ui.stage)
+    end })
     ui.addHandle, ui.dragHandle = Add, Drag
 end
 
@@ -229,6 +247,7 @@ local function BindInteractions(ui)
     local bindings = { ownerName = "MSUF_SuiteChatPreview_NudgeOwner", activeName = "MSUF_SuiteChatPreview_ActiveNudgeBox",
         buttonPrefix = "MSUF_SuiteChatPreview_Nudge", onClick = function(_, dx, dy) return ui.kit:Arrow(dx, dy) end }
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
+        snap = function(_, dx, dy, scale) return ui.snapper:Apply(dx, dy, scale) end,
         owner = ui.viewport, pixels = true, threshold = 4, manualDrag = true, rekey = true, bindings = bindings,
         combat = function() return ui.inCombat or P.Combat() end,
         overlap = {
