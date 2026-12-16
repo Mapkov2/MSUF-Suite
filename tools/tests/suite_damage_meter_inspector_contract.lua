@@ -155,7 +155,11 @@ local blocker = mod.adapter.Blocker(ui, Registry.Part("title"))
 local held = blocker and mod.adapter.ReasonText(blocker)
 Check(type(held) == "string" and held:find(P.catalog[ID].rules.headerVisible.label, 1, true) ~= nil,
     "the title is not held by the header: " .. tostring(held))
-Check(ui.elementPanel.model.On(ui, { part = Registry.Part("title"), key = "title" }) == false, "a held part lists as on")
+-- The list shows homes (DamageMeterHomesData): the title's home, whose switch is the header's, lists as off.
+local listModel, titleHome = ui.elementPanel.model, P.EditorHomes.Of(mod).HomeOf("title")
+local titleRow
+for _, def in ipairs(listModel.LIST) do if def.home == titleHome then titleRow = def end end
+Check(titleRow and listModel.On(ui, titleRow) == false, "a held part lists as on")
 assert(P.SetMany(ID, { headerVisible = true, iconStyle = 1 }))
 Check(mod.adapter.Blocker(ui, Registry.Part("iconBorder")) == "iconStyle", "the icon border is not held by the icon style")
 Check(mod.adapter.Blocker(ui, Registry.Part("title")) == nil, "the title is held although the header shows")

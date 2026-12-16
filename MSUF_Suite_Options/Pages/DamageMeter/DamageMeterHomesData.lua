@@ -1,0 +1,148 @@
+local _, P = ...
+-- The damage meter's homes (the format: Menu/EditorHomes.lua): the rows of a window tab's list and the sections of
+-- their settings, in the order of the approved picture (MSUF-DamageMeter-Bars.png). Every registry part is in one
+-- home (the part's own), and rules sort each part's setting keys into its sections by what a player asks. A window
+-- tab shows the window's own settings and the styling every window shares; "For all windows" (the All windows tab
+-- behind its look page) shows the shared ones and the meter-wide ones (look, windows and updates, resets, chat reports).
+-- Data only: read on the first open of a home.
+local RETAIL = not P.Suite.Client.isForever
+-- WoW Forever has no Mythic+ keystones: those settings are dropped there (DamageMeterRegistry.lua D1).
+local MYTHIC = RETAIL and " *MythicSwap *MythicType" or ""
+
+P.DamageMeterHomesData = {
+    homes = {
+        { key = "window", label = "Whole window", sub = "Size, place, font", parts = { "meter", "window", "anchor" },
+            sections = { "+Meter and fight", "Meter by role", "Size", "Attach to another window", "Mouse",
+                -- On a window tab Font is the meter's one font: it changes every window.
+                "~Same for all windows", "Font",
+                "Look and menus", "Windows and updates", "Resets", "Chat reports" } },
+        { key = "shown", label = "When shown", sub = "Combat, group, animation", parts = { "windowShown" },
+            sections = { "+When it shows", "Hide in", "Animation" } },
+        { key = "titleBar", label = "Title bar", sub = "Title, buttons, combat time", switch = "header",
+            parts = { "header", "title", "buttons", "headerTimer" },
+            sections = { "+Color", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
+        { key = "bars", label = "Bars", sub = "Color, texture, height, border", parts = { "bars", "rowBorder", "separators" },
+            sections = { "+Color", "+Texture", "+In the list", "~How they look", "Border around each bar", "Lines",
+                "Gradient and gloss", "Empty part of the bar", "Opacity", "Moves smoothly", "Space between bars" },
+            switches = { ["Moves smoothly"] = "smoothFill" },
+            styles = { ["Color"] = "tiles" } },
+        { key = "icons", label = "Icons", sub = "Size, border", switch = "icon", parts = { "icon", "iconBorder" },
+            sections = { "+Icon", "Border" }, switches = { ["Border"] = "iconBorder" } },
+        { key = "name", label = "Name", sub = "Class color, server, length", switch = "name", parts = { "name" },
+            sections = { "+Color", "+Length and server", "Font" } },
+        { key = "values", label = "Values", sub = "Total, per second, percent", switch = "value", parts = { "value" },
+            sections = { "+What it shows", "+Color", "Number format", "Font" } },
+        { key = "background", label = "Background", sub = "Color, texture, border", parts = { "windowBg", "windowBorder" },
+            sections = { "+Color", "+Texture", "Border" } },
+        { key = "detailsClick", label = "Details on click", sub = "Spells, deaths", parts = { "details" },
+            sections = { "+What it shows", "Texture", "Font" } },
+        { key = "detailsHover", label = "Details on mouseover", sub = "Rows, targets", switch = "tooltip",
+            parts = { "tooltip" }, sections = { "+Tooltip" } },
+        { key = "clock", label = "Combat clock", sub = "Its own timer on screen", switch = "floatingTimer",
+            parts = { "floatingTimer" }, sections = { "+Clock", "Place", "Color", "Font" } },
+    },
+    rules = {
+        meter = {
+            ["Meter and fight"] = "*Type *Session *AutoCurrent *SyncSession *HideHeaderTimer" .. MYTHIC,
+            ["Meter by role"] = "*RoleTank *RoleHealer *RoleDamager",
+            ["Font"] = "font outline rendering shadowOpacity shadowDistance textOpacity baseline",
+            ["Look and menus"] = "look dropdownStyle",
+            ["Windows and updates"] = "enabled windowCount refreshRate toggleHistory",
+            ["Resets"] = "autoCurrent confirmReset" .. (RETAIL and " mythicReset" or ""),
+            ["Chat reports"] = "reportLines",
+        },
+        window = {
+            ["Size"] = "*RaidRows",
+            ["Mouse"] = "*Locked *ClickThrough",
+        },
+        anchor = {
+            ["Attach to another window"] = "*AnchorWindow *AnchorSide *AnchorGap",
+        },
+        windowShown = {
+            ["When it shows"] = "visibility *LoadVisibility *GroupCondition *RequireTarget",
+            ["Hide in"] = "*HideDungeon *HideDelve *HideRaid *HidePvP *HideWorld",
+            ["Animation"] = "windowEntrance",
+        },
+        header = {
+            ["Color"] = "headerColor headerAlpha titleColor",
+            ["Text"] = "headerFontSize headerFontCustom headerFont headerOutline headerRendering",
+            ["Texture and place"] = "headerTextured headerTexture headerOutside",
+        },
+        title = {
+            ["Title"] = "showTitle overallTitlePrefix",
+        },
+        buttons = {
+            ["Buttons"] = "headerSelectors targetSelector headerSessionShortcuts headerMouseover headerButtonStyle",
+        },
+        headerTimer = {
+            ["Combat time"] = "headerTimer headerTimerFormat",
+        },
+        bars = {
+            ["Color"] = "classColors barColor",
+            ["Texture"] = "barTexture",
+            ["In the list"] = "showPlayer rank",
+            ["Gradient and gloss"] = "glossEnabled glossStrength gradientEnabled gradientStrength gradientColor"
+                .. " gradientDirLeft gradientDirRight gradientDirUp gradientDirDown",
+            ["Empty part of the bar"] = "trackColor trackAlpha",
+            ["Opacity"] = "barAlpha",
+            ["Moves smoothly"] = "smoothFill",
+            ["Space between bars"] = "barSpacing",
+        },
+        rowBorder = {
+            ["Border around each bar"] = "rowBorderMode rowBorderSize rowBorderStyle rowBorderColor rowBorderAlpha"
+                .. " rowBorderIcon rowBorderGap rowBorderTop rowBorderBottom rowBorderLeft rowBorderRight",
+        },
+        separators = {
+            ["In the list"] = "rowSeparators",
+            ["Lines"] = "iconSeparator headerSeparator separatorColor separatorAlpha separatorSize separatorInset",
+        },
+        icon = {
+            ["Icon"] = "iconStyle iconZoom iconSkin inspectRemoteSpecs",
+        },
+        iconBorder = {
+            ["Border"] = "iconBorder iconBorderCustom iconBorderStyle iconBorderSize iconBorderColor iconBorderAlpha"
+                .. " iconBorderGap",
+        },
+        name = {
+            ["Color"] = "leftClassColor leftColor",
+            ["Length and server"] = "showRealm nameMaxChars nameEllipsis",
+            ["Font"] = "namesFontCustom namesFont namesOutline namesRendering",
+        },
+        value = {
+            ["What it shows"] = "numberFormat percent valueOrder valueSeparator",
+            ["Color"] = "rightClassColor rightColor",
+            ["Number format"] = "englishNumbers englishDecimals englishKDecimals",
+            ["Font"] = "valuesFontCustom valuesFont valuesOutline valuesRendering",
+        },
+        windowBg = {
+            ["Color"] = "bgColor bgAlpha",
+            ["Texture"] = "bgTextured bgTexture",
+        },
+        windowBorder = {
+            ["Border"] = "borderSize borderStyle borderColor borderAlpha borderArea borderGap"
+                .. " borderTop borderBottom borderLeft borderRight",
+        },
+        details = {
+            ["What it shows"] = "inlineRecap combatDetails spellTooltips",
+            ["Texture"] = "breakdownOwnTexture breakdownTexture",
+            ["Font"] = "detailsFontCustom detailsFont detailsOutline detailsRendering",
+        },
+        tooltip = {
+            ["Tooltip"] = "tooltipAnchor tooltipRows",
+        },
+        floatingTimer = {
+            ["Clock"] = "timerFormat timerDecimals timerKeep toggleTimer",
+            ["Place"] = "timerAnchor timerWindow timerAlign",
+            ["Color"] = "timerTextColor timerDesaturate timerBackground timerBackgroundAlpha timerBorderColor timerBorderSize",
+            ["Font"] = "timerFontCustom timerFont timerOutline timerRendering",
+        },
+    },
+    tiles = {
+        -- The class colors of the sample (Warrior, Mage, Priest, Druid): the bars keep the class colors.
+        ["bars/Color"] = {
+            { label = "Class color", colors = { { 0.78, 0.61, 0.43 }, { 0.25, 0.78, 0.92 }, { 0.96, 0.55, 0.73 }, { 0.67, 0.83, 0.45 } },
+                set = { classColors = true } },
+            { label = "One color", set = { classColors = false } },
+        },
+    },
+}

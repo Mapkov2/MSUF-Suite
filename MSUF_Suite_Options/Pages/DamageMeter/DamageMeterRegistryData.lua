@@ -2,12 +2,12 @@ local _, P = ...
 -- Damage meter registry data (format: Menu/EditorRegistry.lua). Hand-maintained: the first generator
 -- (suite2/damageMeter gen_registry.py) is retired. Data only: each function runs once, on the first
 -- registry lookup, and returns rows in list order: a part row, then that part's group rows. Scopes
--- (the top bar's tabs): SH is All windows, the first tab, which holds only what every window shares;
--- W1..W5 are the window tabs, each with only that window's own settings (a setting of a window is the
--- template "*Suffix" with WIN: token w<N> -> w<N>Suffix); ANY is every tab (ANY - SH the window tabs).
--- Whole meter is on every tab (the shared settings on All windows; on a window tab it is named Meter
--- and fight and holds that window's fight and meter); Window and Anchor are only on the window tabs;
--- Visibility (when the windows show) is on every tab.
+-- (the top bar's tabs): ONE is All windows, the first tab ("For all windows" behind its look page); W1..W5
+-- are the window tabs, each with that window's own settings (a setting of a window is the template
+-- "*Suffix" with WIN: token w<N> -> w<N>Suffix); SH, a setting every window shares, and ANY are every tab
+-- (ANY - ONE the window tabs). Only the meter-wide settings (look, data, the module switch, when the
+-- windows show) are ONE. Whole meter is on every tab (on a window tab it is named Meter and fight);
+-- Window and Anchor are only on the window tabs; Visibility (when the windows show) is on every tab.
 -- A font or texture whose own switch was a checkbox is one dropdown row (control = the value key,
 -- editor = "pickOrOff", first = the name of its first, "off" choice); the gloss pair one number row.
 local Data = {}
@@ -15,13 +15,13 @@ P.DamageMeterRegistryData = Data
 local FORMATS = { { "Client language", false }, { "English K/M/B (automatic)", true, -1 },
     { "English K/M/B (0 decimals)", true, 0 }, { "English K/M/B (1 decimal)", true, 1 }, { "English K/M/B (2 decimals)", true, 2 } }
 local THOUSANDS = { { "Same as K/M/B", -1 }, { "0 decimals", 0 }, { "1 decimal", 1 }, { "2 decimals", 2 } }
-Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
+Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY, ONE)
     local WIN = { "w1", W1, "w2", W2, "w3", W3, "w4", W4, "w5", W5 }
     return {
         { "meter", "Whole meter", "global", ANY, presence = "enabled" },
         { "look",
-            { "look", SH, "look", basics = true },
-            { "dropdownStyle", SH, "look" },
+            { "look", ONE, "look", basics = true },
+            { "dropdownStyle", ONE, "look" },
         },
         { "text",
             { "font", SH, "text", basics = true },
@@ -33,18 +33,18 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
             { "baseline", SH, "text" },
         },
         { "shown",
-            { "enabled", SH, "damageMeter_module", presence = true, noControl = true },
+            { "enabled", ONE, "damageMeter_module", presence = true, noControl = true },
         },
         { "data",
             -- Unlike removing a window, changing the count keeps every slot and its layout.
-            { "windowCount", SH, "general", keep = true, hint = "H3" },
-            { "refreshRate", SH, "general", number = true },
-            { "autoCurrent", SH, "general", basics = true },
-            { "mythicReset", SH, "general", client = "retail" },
-            { "toggleHistory", SH, "general" },
-            { "confirmReset", SH, "general", basics = true },
-            { "reportLines", SH, "general" },
-            { "favoriteMeters", SH, false, hidden = true, noControl = true, keep = true },
+            { "windowCount", ONE, "general", keep = true, hint = "H3" },
+            { "refreshRate", ONE, "general", number = true },
+            { "autoCurrent", ONE, "general", basics = true },
+            { "mythicReset", ONE, "general", client = "retail" },
+            { "toggleHistory", ONE, "general" },
+            { "confirmReset", ONE, "general", basics = true },
+            { "reportLines", ONE, "general" },
+            { "favoriteMeters", ONE, false, hidden = true, noControl = true, keep = true },
         },
         { "meter",
             { "*Type", WIN, "windows", basics = true },
@@ -58,7 +58,7 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
             { "*RoleHealer", WIN, "windows" },
             { "*RoleDamager", WIN, "windows" },
         },
-        { "window", "Window", "window", ANY - SH, locked = true, previewLink = "*Width", handles = "body screenWindow" },
+        { "window", "Window", "window", ANY - ONE, locked = true, previewLink = "*Width", handles = "body screenWindow" },
         { "size",
             { "*Width", WIN, "windows", geometry = "width" },
             { "*Height", WIN, "windows", geometry = "height" },
@@ -74,7 +74,7 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
         },
     }
 end
-Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
+Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY, ONE)
     local WIN = { "w1", W1, "w2", W2, "w3", W3, "w4", W4, "w5", W5 }
     return {
         { "windowBg", "Background", "window", SH, locked = true, sharedHandle = "body" },
@@ -103,7 +103,7 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
             { "borderColor", SH, "window", basics = true },
             { "borderAlpha", SH, "borders", basics = true },
         },
-        { "anchor", "Anchor", "window", ANY - SH },
+        { "anchor", "Anchor", "window", ANY - ONE },
         { "size",
             { "*AnchorWindow", WIN, "windows", basics = true, editor = "attachment", control = "windowAttachment", label = "Attach window" },
             { "*AnchorSide", WIN, "windows", editor = "attachment", control = "windowAttachment" },
@@ -111,8 +111,8 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
         },
         { "windowShown", "Visibility", "window", ANY, locked = true },
         { "shown",
-            { "visibility", SH, "globalVisibility", basics = true },
-            { "windowEntrance", SH, "globalVisibility", basics = true },
+            { "visibility", ONE, "globalVisibility", basics = true },
+            { "windowEntrance", ONE, "globalVisibility", basics = true },
             { "*LoadVisibility", WIN, "loadConditions", basics = true },
             { "*GroupCondition", WIN, "loadConditions" },
             { "*RequireTarget", WIN, "loadConditions" },

@@ -111,6 +111,8 @@ assert(paints == 0, "hidden page build painted its preview")
 assert(M.SelectPage("suite_damageMeter"))
 mw:RunTimers()
 assert(ui and ui.meterPreview, "the page did not build its preview")
+-- The first tab opens on its look page; "For all windows" shows this sample.
+if P.DamageMeterLooks.Active() then P.DamageMeterLooks.Leave() end
 ui.refreshPreview()
 mw:RunTimers()
 local Nav, Geometry, Meta = P.DamageMeterPreviewNav, P.DamageMeterPreviewGeometry, P.DamageMeterPreviewMeta

@@ -27,6 +27,7 @@ local VIEWPORT_TOP = 30
 -- The gap above the selection bar and the footer, and below the footer.
 local FOOTER_GAP = 8
 local VIEWS = { { id = "window", label = "Window" }, { id = "screen", label = "Screen" } }
+local SHOW_ME_H = 24
 -- The sample state a part needs (Layers.Reveal keys).
 local REVEAL = { details = "details", bars = "bars", icon = "bars", iconBorder = "bars", rowBorder = "bars", separators = "bars",
     name = "bars", value = "bars", buttons = "buttons", tooltip = "hover" }
@@ -105,6 +106,7 @@ end
 function A.Select(ui, part, show)
     local preview = Nav.preview
     if not preview or P.Combat() then return false end
+    P.DamageMeterLooks.Leave()
     local handle = HandleFor(preview, part, show)
     preview.picked = handle and { handle = handle, part = part.key } or nil
     if not handle then
@@ -167,6 +169,7 @@ end
 function A.SelectInPreview(partKey, key, ui)
     local preview, mod = Nav.preview, Mod()
     if not preview or P.Combat() then return mod.nav.SelectPart(partKey, { show = true }) end
+    P.DamageMeterLooks.Leave()
     local index = key and tonumber(key:match("^w(%d+)%u"))
     if index and (index ~= Window.Selected() or not Window.OwnTab()) then mod.adapter.SetScope("w" .. index) end
     local ids = key and IdsFor(key, partKey) or {}
@@ -258,12 +261,67 @@ local function BuildMeterToolbar(preview, holder)
     return bar
 end
 
+-- "Show me" under the sample (the approved picture): the toolbar's samples as chips, Normal (none) first. A chip
+-- picks the sample as the toolbar's Sample menu does; both show the same choice.
+local function ShowMe(preview, holder)
+    local row = CreateFrame("Frame", nil, holder)
+    row:SetHeight(SHOW_ME_H)
+    local label = P.T.Font(row, "GameFontHighlightSmall", P.Tr("Show me"), P.T.colors.muted)
+    label:SetPoint("LEFT", row, "TOPLEFT", 0, -SHOW_ME_H / 2)
+    local chips = {}
+    row.indent = math.ceil(label:GetStringWidth() or 50) + 10
+    local items = { { label = "Normal" } }
+    for _, sample in ipairs(P.DamageMeterPreviewMeta.SAMPLES) do items[#items + 1] = sample end
+    for index, item in ipairs(items) do
+        local chip = P.T.Button(row, P.Tr(item.label), 60, SHOW_ME_H)
+        P.HM.SkipHistoryCheckpoint(chip)
+        P.HM.MarkSegmentChoice(chip)
+        P.PreviewCanvas.FitToolbarButton(chip)
+        chip.sample = item.id
+        chip:SetScript("OnClick", function()
+            if P.Combat() or preview.sample == item.id then return end
+            preview.sample = item.id
+            preview.paint()
+        end)
+        chips[index] = chip
+    end
+    function row.Paint()
+        for _, chip in ipairs(chips) do chip:SetActive(chip.sample == preview.sample) end
+    end
+    row.chips, preview.showMe, preview.showMeChips = chips, row, chips
+    return row
+end
+
 -- The sample's height as laid out: the toolbar, the window (or the Screen map), the selection bar, the
--- exact fields of the selection and the footer line. The column scrolls what it cannot show.
+-- exact fields of the selection, the footer line and Show me. The column scrolls what it cannot show.
 local function ContentHeight(preview)
     local footer = preview.footerText ~= "" and preview.footer:GetStringHeight() or 0
+    local showMe = preview.showMe:IsShown() and preview.showMe:GetHeight() + FOOTER_GAP or 0
     return math.ceil((preview.toolbarTop or 0) + preview.viewport:GetHeight() + FOOTER_GAP + (preview.selectionHeight or 0)
-        + (preview.propertiesHeight or 0) + footer + FOOTER_GAP)
+        + (preview.propertiesHeight or 0) + footer + FOOTER_GAP + showMe)
+end
+
+-- The chips after the label, on as many lines as the column's width needs (the next lines under the first chip).
+local function FlowShowMe(row, width)
+    local x, y = row.indent, 0
+    for _, chip in ipairs(row.chips) do
+        local w = chip:GetWidth()
+        if x > row.indent and x + w > width then x, y = row.indent, y + SHOW_ME_H + 4 end
+        chip:ClearAllPoints()
+        chip:SetPoint("TOPLEFT", row, "TOPLEFT", x, -y)
+        x = x + w + 4
+    end
+    row:SetSize(width, y + SHOW_ME_H)
+end
+
+-- Show me stands under the footer; the Screen view has no samples.
+local function PlaceShowMe(preview)
+    local row = preview.showMe
+    FlowShowMe(row, preview.availableWidth or math.max(200, math.floor(preview.ui.header:GetWidth() or 0)))
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", preview.footer, "BOTTOMLEFT", 0, -FOOTER_GAP)
+    row:SetShown(preview.screenMode ~= true)
+    row.Paint()
 end
 
 local function Layout(preview)
@@ -285,6 +343,7 @@ function Nav.Build(shell, parent)
     local preview = P.BuildMeterMenuPreview(pui, Window.Selected)
     Nav.preview, preview.shell = preview, shell
     local bar = BuildMeterToolbar(preview, holder)
+    ShowMe(preview, holder)
     preview.layout = Layout
     preview.onScreenMode = function() bar:Refresh() end
     preview.onSelect = function()
@@ -294,6 +353,7 @@ function Nav.Build(shell, parent)
     preview.afterPaint = function()
         P.DamageMeterPreviewGeometry.AfterPaint(preview)
         bar:Refresh()
+        PlaceShowMe(preview)
         P.EditorShell.PreviewHeight(shell, ContentHeight(preview))
     end
     P.DamageMeterPreviewGeometry.Attach(preview)
@@ -306,5 +366,7 @@ function Nav.Build(shell, parent)
     end)
     -- The page's sticky top bar shows when the page does: a page built hidden paints then.
     if shell.head then shell.head:HookScript("OnShow", Wake) end
+    -- Maximize and Restore show one of two copies of the page: the preview of the copy on screen is the page's.
+    parent:HookScript("OnShow", function() Nav.preview = preview end)
     return { frame = holder, meter = preview }
 end

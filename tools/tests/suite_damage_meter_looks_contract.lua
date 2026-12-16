@@ -1,0 +1,450 @@
+-- Real-host contract of the damage meter's All windows tab (DamageMeterLooks.lua on Menu/LookPage.lua): the page
+-- opens on the looks; every look card writes its look in one undo step, is marked, and Undo brings the values back;
+-- Current look restores what was set before the first pick; MSUF Blizzard's card shows the setup preset's colors;
+-- "How many windows" writes the count in one step and keeps the hidden windows' settings, More offers the counts above
+-- three; "For all windows" shows the settings of the All windows tab and the tab brings the looks back; a window in the
+-- preview opens its tab; a jump to a setting leaves the looks; Show me drives the sample; combat refuses every click.
+-- usage: lua suite_damage_meter_looks_contract.lua <root> <flavor> <host>
+local root = assert(arg[1]):gsub("\\", "/")
+local flavor = arg[2] or "Mainline"
+local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
+local ID = "damageMeter"
+local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local Emulator = assert(loadfile(host .. "/tools/tests/encoding_util_emulator.lua"))()
+-- This world's Enum makes up every value it is asked for; the codec needs the real compression enums.
+local function RealEnums(env)
+    if rawget(env.Enum, "CompressionMethod") == Emulator.CompressionMethod then return end
+    env.Enum = setmetatable({ CompressionMethod = Emulator.CompressionMethod, CompressionLevel = Emulator.CompressionLevel },
+        { __index = env.Enum })
+end
+local function InstallLineMethods(world)
+    -- MSUF's offline C_EncodingUtil before the core captures it: MSUF Blizzard's preset decodes as in the game.
+    world.env.C_EncodingUtil = Emulator.New()
+    RealEnums(world.env)
+    -- The client's number formatters and power API: the meter sample prints amounts, Undo applies the host's frames.
+    MenuWorld.InstallNativeUnitInputs(world)
+    local methods = world.widgets.Methods
+    for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness" }) do
+        if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
+    end
+end
+local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallLineMethods })
+local env, M, world = mw.env, mw.M, mw.world
+RealEnums(env)
+local methods = world.widgets.Methods
+methods.SetTextHeight = function(self, value) self.textHeight = value end
+methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+methods.SetPointsOffset = function(self, x, y) self.pointsOffset = { x, y } end
+methods.ClearTextureSlice = function() end
+methods.CreateMaskTexture = function(self) return self:CreateTexture() end
+methods.AddMaskTexture = function(self, mask) self.testMask = mask end
+methods.RemoveMaskTexture = function(self) self.testMask = nil end
+methods.SetVertexOffset = function() end
+methods.GetOwner = methods.GetOwner or function(self) return self.owner end
+methods.SetGradient = function(self, axis) self.gradientAxis = axis end
+methods.SetPropagateKeyboardInput = methods.SetPropagateKeyboardInput or function(self, value) self.propagate = value end
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+local combat = false
+env.InCombatLockdown, env.UnitAffectingCombat = function() return combat end, function() return combat end
+env.GetCurrentKeyBoardFocus = function() return nil end
+env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
+env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
+local Load
+env.C_AddOns = {
+    GetAddOnMetadata = function() end,
+    IsAddOnLoaded = function(name)
+        local loaded = (name:find("^MSUF") ~= nil or name:find("^MidnightSimpleUnitFrames") ~= nil) and name ~= "MSUF_Suite_Presets"
+        return loaded, loaded
+    end,
+    DoesAddOnExist = function(name) return name:find("^MSUF_Suite") ~= nil end,
+    GetAddOnEnableState = function() return 2 end,
+    LoadAddOn = function(name)
+        if name == "MSUF_Suite_Presets" then Load(name, {}) return true end
+        return false, "MISSING"
+    end,
+    GetNumAddOns = function() return 0 end,
+}
+Load = function(addon, namespace)
+    local file = assert(io.open(root .. "/" .. addon .. "/" .. addon .. "_Mainline.toc", "rb"))
+    local source = file:read("*a")
+    file:close()
+    for line in source:gmatch("[^\r\n]+") do
+        if line:sub(1, 1) ~= "#" then
+            local ok, message = world:LoadFile(root .. "/" .. addon .. "/" .. line:gsub("\\", "/"), addon, namespace)
+            assert(ok, tostring(message))
+        end
+    end
+end
+env.C_CVar.GetCVar = function() return "1" end
+env.C_GameRules = { IsGameRuleActive = function() return false end }
+Load("MSUF_Suite", {})
+local Suite, P = env.MSUFSuite, {}
+assert(Suite.Database.Initialize(nil))
+Suite.Suite.Config(ID).enabled = true
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+Load("MSUF_Suite_Options", P)
+-- The meter's runtime draws the windows beside the looks (S.DamageMeterDrawMenuPreview). This world answers
+-- unknown globals with stub tables; the sample's names need the plain client answers.
+env.issecretvalue, env.Ambiguate = function() return false end, function(name) return name end
+local private = {}
+Load("MSUF_Suite_Modules", {})
+Load("MSUF_Suite_DamageMeter", private)
+private.DamageMeter.M.config = Suite.Suite.Config(ID)
+assert(P.SetMany(ID, { windowCount = 2 }))
+
+local failures = {}
+local function Check(ok, message)
+    if not ok then failures[#failures + 1] = message end
+    return ok
+end
+local function Click(button, name)
+    -- The handler and its hooks, as a click runs them.
+    if Check(button ~= nil, "missing button: " .. tostring(name)) then MenuWorld.FireScript(button, "OnClick", "LeftButton") end
+end
+local Looks, Window = P.DamageMeterLooks, P.DamageMeterWindow
+local mod = assert(P.EditorRegistry.Modules()[ID], "damageMeter is not registered on the editor shell")
+-- The homes (Menu/EditorHomes.lua on DamageMeterHomesData.lua): every setting in exactly one home and section.
+for _, text in ipairs(dofile(root .. "/tools/tests/suite_homes_support.lua").Check(P, ID)) do Check(false, "homes: " .. text) end
+Check(P.EditorHomes.Of(mod) ~= nil, "the page does not use its homes")
+-- A narrow window can keep a wider page canvas. The widget fixture does not resolve opposing anchors.
+M.frame:SetWidth(1059)
+M.scrollFrame:SetWidth(800)
+M.GetContentMetrics = function() return 1000, 720 end
+assert(M.SelectPage(mod.page), "the damage meter page did not open")
+mw:RunTimers(1000)
+local ui = assert(mod.nav.ui, "the page did not attach the editor")
+local _, _, _, headerX = ui.head:GetPoint()
+Check(headerX + ui.head:GetWidth() <= M.scrollFrame:GetWidth(), "the right-aligned actions extend past the viewport")
+Check(ui.body:GetParent():GetWidth() + ui.builder.x <= M.scrollFrame:GetWidth(), "the board column extends past the viewport")
+local function Resize(width)
+    M.scrollFrame:SetWidth(width)
+    for _, resize in ipairs(ui.ctx.entry.resizeCallbacks) do resize(width, 720) end
+    Check(headerX + ui.head:GetWidth() <= width and ui.builder.x + ui.body:GetParent():GetWidth() <= width,
+        "the retained editor exceeds the resized viewport")
+    local rows = {}
+    for _, button in ipairs({ ui.head:GetChildren() }) do
+        if button:IsShown() and button:GetObjectType() == "Button" and button ~= ui.layoutButton then
+            local point, parent, anchor, x, y = button:GetPoint()
+            Check(parent == ui.head and anchor == "TOPLEFT", "header control does not follow the visible area")
+            local left = point == "RIGHT" and x - button:GetWidth() or x
+            local right = left + button:GetWidth()
+            if button == ui.addWindow and ui.layoutButton then left = left - ui.layoutButton:GetWidth() - 6 end
+            Check(left >= 0 and right + headerX <= width and -y + button:GetHeight() / 2 <= ui.head:GetHeight(),
+                "header control outside the visible header")
+            rows[y] = rows[y] or {}
+            for _, other in ipairs(rows[y]) do Check(left >= other[2] or right <= other[1], "overlapping header controls") end
+            rows[y][#rows[y] + 1] = { left, right }
+        end
+    end
+end
+Resize(670)
+Resize(800)
+ui.body:SetSize(1500, 700)
+ui:Layout()
+mw:RunTimers(200)
+
+-- 1. The first visit opens on the looks: list and settings step aside, every window beside them.
+local page, board = Looks.Page()
+assert(page and board, "no look page")
+-- The simulated host does not run OnShow on Show.
+MenuWorld.FireScript(page.frame, "OnShow")
+MenuWorld.FireScript(board, "OnShow")
+Check(Looks.Active() and P.EditorRegistry.Scope(mod) == Window.ALL, "the page did not open on the looks")
+Check(not ui.elementPanel:IsShown() and not ui.inspector:IsShown(), "the list or the settings show beside the looks")
+Check(board:IsShown() and board.slots[1] and board.slots[2] and board.slots[2]:IsShown(), "the preview does not show both windows")
+assert(page.built, "the look page did not show: " .. table.concat(failures, "; "))
+-- A window's click target lies over its drawn window: above every frame of it that takes the mouse, not under them.
+local function MouseLevel(frame, top)
+    if frame:IsMouseEnabled() then top = math.max(top, frame:GetFrameLevel() or 0) end
+    for _, child in ipairs({ frame:GetChildren() }) do top = MouseLevel(child, top) end
+    return top
+end
+for index = 1, 2 do
+    local slot = board.slots[index]
+    Check(slot and slot.hit and slot.hit:GetParent() == slot and slot.hit:GetFrameLevel() > MouseLevel(slot.stage, 0),
+        "window " .. index .. " in the preview has no click target above its drawn window")
+end
+
+local function CheckBoard(width, count)
+    board:SetWidth(width)
+    MenuWorld.FireScript(board, "OnSizeChanged", width, board:GetHeight())
+    Check(board.hint:GetWidth() <= width, "the board hint exceeds the column")
+    local right, row = 0, nil
+    for i = 1, count do
+        local slot = board.slots[i]
+        local _, _, _, x, y = slot:GetPoint()
+        Check(y ~= row or x >= right, "window labels overlap")
+        right, row = x + math.max(slot:GetWidth(), slot.label:GetWidth()), y
+        Check(right <= width + 0.01 and -y + slot:GetHeight() <= board.contentHeight, "window " .. i .. " is clipped")
+    end
+end
+CheckBoard(150, 2)
+CheckBoard(ui.previewColumn:GetWidth(), 2)
+
+-- 2. Every look card: one undo step, marked, Undo restores.
+local keys = page.spec.keys()
+local function Snapshot()
+    local values = {}
+    for _, key in ipairs(keys) do values[key] = P.Get(ID, key) end
+    return values
+end
+local function Same(a, b)
+    for _, key in ipairs(keys) do if a[key] ~= b[key] then return false, key end end
+    return true
+end
+-- Current look is what the look keys held when the look page first showed (LookPage Snapshot): that is the start.
+local start = Snapshot()
+-- A color of its own first: no card holds the saved values, so every pick writes.
+assert(P.SetMany(ID, { bgColor = "123456" }))
+page:Refresh(true)
+local cards, blizzard = 0, false
+for _, frame in ipairs(page.cards) do
+    local card = frame.card
+    if card.key ~= P.LookPage.CURRENT then
+        cards = cards + 1
+        blizzard = blizzard or card.key == "blizzard"
+        local before, steps = Snapshot(), #M.historyUndo
+        M.Refresh(ui.ctx)
+        local title = board.slots[1].stage.damageMeterMenuPreview.title
+        local original = title.textColor[1]
+        Click(frame)
+        M.Refresh(ui.ctx)
+        local picked = title.textColor[1]
+        local values = P.LookPage.CardValues(page, card.key)
+        for key, value in pairs(values) do Check(P.Get(ID, key) == value, card.name .. " did not write " .. key) end
+        Check(#M.historyUndo == steps + 1, card.name .. " was not one undo step")
+        local step = M.historyUndo[#M.historyUndo]
+        Check(step and step.label == P.Tr("%s, Look: %s"):format(P.Tr("All windows"), P.Tr(card.name)),
+            card.name .. ": the undo step is labelled " .. tostring(step and step.label))
+        page:Refresh(true)
+        Check(P.LookPage.Selected(page) == card.key and frame.selected, card.name .. " is not marked")
+        Check(M.Undo() == true, card.name .. ": Undo failed")
+        M.Refresh(ui.ctx)
+        Check(title.textColor[1] == original, card.name .. ": Undo left the wrong title color on the board")
+        if card.key == "blizzard" then
+            Check(picked ~= original and M.Redo(), "the Blizzard title did not change or Redo failed")
+            M.Refresh(ui.ctx)
+            Check(title.textColor[1] == picked, "Redo did not repaint the Blizzard title")
+            assert(M.Undo())
+            M.Refresh(ui.ctx)
+        end
+        local same, key = Same(Snapshot(), before)
+        Check(same, card.name .. ": Undo did not restore " .. tostring(key))
+    end
+end
+-- Undo also queues the host's full frame apply, which this world's unit frames cannot run; it is not under test.
+world.widgets:ClearTimers()
+Check(cards == 6, "expected six look cards, got " .. cards)
+Check(blizzard, "the MSUF Blizzard card is missing")
+local values = P.LookPage.CardValues(page, "blizzard")
+Check(values and values.borderColor == "ad8542" and values.barColor == "ffd15d", "the Blizzard card is not MSUF Blizzard's meter")
+-- The card reads only the meter's table; it holds what the installer's full path (Installer.lua FactoryProfile) installs.
+local profile = assert(Suite.ProfileIO.PrepareProfile(Suite.Presets.Layout("blizzard", "Module"), false))
+local installed = Suite.Presets.SetupProfile(profile, "blizzard").suite.modules[ID]
+for key in pairs(P.catalog[ID].look.visualKeys) do
+    Check(values and values[key] == installed[key], ("the Blizzard card's %s is %s, MSUF Blizzard installs %s"):format(key,
+        tostring(values and values[key]), tostring(installed[key])))
+end
+-- Current look brings back what was set before the first pick.
+Click(page.cards[1])
+Check(Same(Snapshot(), start), "Current look did not restore the look of the page's opening")
+page:Refresh(true)
+Check(page.cards[1].selected, "Current look is not marked after its restore")
+-- Class-colored names and values: the card pictures color them per player, each on its own (Rows.lua).
+local function TextColor(text) local c = text.textColor or {} return c[1] end
+for _, case in ipairs({ { true, false }, { false, true } }) do
+    assert(P.SetMany(ID, { leftClassColor = case[1], rightClassColor = case[2] }))
+    page:Refresh(true)
+    local row = page.cards[2].picture.mini.rows[1]
+    local warrior = 0.78
+    Check((TextColor(row.name) == warrior) == case[1] and (TextColor(row.value) == warrior) == case[2],
+        ("a card's names/values ignore the class colors (%s/%s)"):format(tostring(case[1]), tostring(case[2])))
+end
+assert(P.SetMany(ID, { leftClassColor = false, rightClassColor = false }))
+
+-- 3. How many windows: one step each, the hidden window keeps its settings; More offers 4 and 5.
+local tiles = page.rows[1].items
+assert(P.SetMany(ID, { w2Type = 3, w2Width = 333 }))
+Click(tiles[1])
+Check(P.Get(ID, "windowCount") == 1 and P.Get(ID, "w2Type") == 3 and P.Get(ID, "w2Width") == 333,
+    "one window lost window 2's settings")
+local step = M.historyUndo[#M.historyUndo]
+Check(step and step.label == P.Tr("%s: %s"):format(P.Tr("How many windows"), P.Tr("1 window")), "the count tile's undo label")
+M.Refresh(ui.ctx)
+Check(not board.slots[2]:IsShown(), "one window left the second sample visible")
+assert(M.Undo())
+M.Refresh(ui.ctx)
+Check(board.slots[2]:IsShown() and ui.selector.buttons[3]:IsShown(), "Undo did not restore window 2 on both board and tabs")
+assert(M.Redo())
+M.Refresh(ui.ctx)
+Check(not board.slots[2]:IsShown() and not ui.selector.buttons[3]:IsShown(), "Redo did not remove window 2 on both board and tabs")
+world.widgets:ClearTimers()
+Click(tiles[3])
+Check(P.Get(ID, "windowCount") == 3, "3 windows did not write")
+local menu
+P.ContextMenu = function(_, generator)
+    menu = { buttons = {} }
+    function menu:CreateButton(text, run) self.buttons[#self.buttons + 1] = { text = text, run = run } end
+    generator(nil, menu)
+end
+Click(tiles[4])
+Check(menu and #menu.buttons == Suite.DamageMeterMaxWindows - 3, "More did not offer the counts above three")
+Check(P.Get(ID, "windowCount") == 3, "More wrote without a choice")
+menu.buttons[#menu.buttons].run()
+Check(P.Get(ID, "windowCount") == Suite.DamageMeterMaxWindows, "More's choice did not write")
+-- The menu's refreshers run on its own timer; here at once.
+M.Refresh(ui.ctx)
+Check(tiles[4].selected and not tiles[3].selected, "More is not marked for five windows")
+Check(board.slots[5] and board.slots[5]:IsShown(), "the preview does not show the fifth window")
+CheckBoard(260, 5)
+CheckBoard(ui.previewColumn:GetWidth(), 5)
+assert(P.SetMany(ID, { windowCount = 2 }))
+M.Refresh(ui.ctx)
+-- A window taller than the column: the board declares its whole height and scrolls with the column's wheel.
+assert(P.SetMany(ID, { w1Height = 900, w1Width = 150, w2Width = 150 }))
+ui.body:SetSize(1500, 400)
+ui:Layout()
+M.Refresh(ui.ctx)
+local win1 = board.slots[1].stage.damageMeterMenuPreview
+Check(win1 and board.slots[1].stage:GetHeight() == (win1.previewHeight or win1.frame:GetHeight()),
+    "window 1's stage is not as tall as all it draws")
+Check(ui.previewContentHeight == board.contentHeight and board.contentHeight > ui.columns.visible,
+    "the tall board does not declare its height to the column")
+MenuWorld.FireScript(ui.previewColumn, "OnMouseWheel", -1)
+local _, _, _, _, boardY = board:GetPoint(1)
+Check((ui.previewOffset or 0) > 0 and boardY == ui.previewOffset, ("the wheel does not scroll the board (%s, %s, %s, %s)"):format(
+    tostring(ui.previewOffset), tostring(boardY), tostring(ui.previewContentHeight), tostring(ui.columns.visible)))
+assert(P.SetMany(ID, { w1Height = 170, w1Width = 260, w2Width = 333 }))
+ui.body:SetSize(1500, 700)
+ui:Layout()
+M.Refresh(ui.ctx)
+
+-- 4. For all windows: the settings of the All windows tab; the tab brings the looks back.
+Click(page.wide)
+Check(not Looks.Active() and P.EditorRegistry.Scope(mod) == Window.ALL and ui.elementPanel:IsShown(),
+    "For all windows did not show the shared settings")
+Click(ui.selector.buttons[1])
+Check(Looks.Active(), "the All windows tab did not bring the looks back")
+
+-- 5. A window in the preview opens its tab; a jump to a setting leaves the looks.
+Click(board.slots[2].hit, "window 2 in the preview")
+Check(P.EditorRegistry.Scope(mod) == "w2" and Window.Selected() == 2 and not Looks.Active(), "window 2 did not open its tab")
+M.Refresh(ui.ctx)
+Resize(540)
+Resize(800)
+do
+    ui.body:Hide()
+    M.scrollFrame:SetWidth(660)
+    for _, resize in ipairs(ui.ctx.entry.resizeCallbacks) do resize(660, 720) end
+    ui.body:Show()
+    MenuWorld.FireScript(ui.body, "OnShow")
+    Check(select(4, ui.topActions.clearData:GetPoint()) + headerX <= 660, "hidden resize left Clear outside the menu")
+    assert(P.SetMany(ID, { windowCount = 5 }))
+    M.Refresh(ui.ctx)
+    Resize(800)
+    local selector = ui.selector
+    local function CheckTabs(event)
+        local _, _, _, x, y = ui.addWindow:GetPoint()
+        local limit = x - ui.addWindow:GetWidth() - (ui.layoutButton and ui.layoutButton:GetWidth() + 6 or 0)
+        for _, button in ipairs(selector.buttons) do
+            local _, _, _, left, top = button:GetPoint()
+            Check(top ~= y or left + button:GetWidth() <= limit, event .. " moved a tab over the actions")
+        end
+    end
+    MenuWorld.FireScript(selector, "OnShow")
+    CheckTabs("show")
+    selector._msuf2TabLayoutRefresh(selector)
+    CheckTabs("zoom")
+    Resize(660)
+    ui.body:SetSize(ui.body:GetParent():GetWidth() - 24, 600)
+    ui:Layout()
+    Check(ui.columns.stacked and ui.columns.preview >= 200, "narrow meter preview clips the controls")
+    Resize(800)
+    ui.body:SetSize(ui.body:GetParent():GetWidth() - 24, 600)
+    ui:Layout()
+    Check(not ui.columns.stacked, "wide meter stayed stacked")
+    assert(P.SetMany(ID, { windowCount = 2 }))
+    M.Refresh(ui.ctx)
+end
+Click(ui.selector.buttons[1])
+Check(Looks.Active(), "the looks did not come back")
+Check(mod.nav.Reveal("barTexture", { quiet = true }) and not Looks.Active(), "a search hit stayed on the looks")
+
+-- 6. Show me: the chips pick the sample.
+mod.adapter.SetScope("w1")
+mw:RunTimers(200)
+local preview = P.DamageMeterPreviewNav.preview
+local chips = preview.showMeChips
+Check(#chips == 1 + #P.DamageMeterPreviewMeta.SAMPLES, "Show me has not every sample")
+for index = #chips, 1, -1 do
+    Click(chips[index])
+    Check(preview.sample == chips[index].sample, "a Show me chip did not pick its sample")
+end
+Check(preview.sample == nil, "Normal did not clear the sample")
+-- A narrow editor: the chips wrap inside the column and the sample's height counts every line.
+ui.body:SetSize(800, 700)
+ui:Layout()
+preview.paint()
+local row, width = preview.showMe, preview.availableWidth
+local lines = 0
+for _, chip in ipairs(chips) do
+    local _, _, _, x, y = chip:GetPoint(1)
+    Check(x + chip:GetWidth() <= width, ("a Show me chip ends at %d, the column is %d wide"):format(x + chip:GetWidth(), width))
+    lines = math.max(lines, 1 + math.floor(-y / 28 + 0.5))
+end
+Check(row:GetHeight() >= lines * 24 and ui.previewContentHeight >= row:GetHeight(), "Show me's lines are not counted")
+ui.body:SetSize(1500, 700)
+ui:Layout()
+
+-- 7. Combat refuses the looks and the counts.
+Click(ui.selector.buttons[1])
+combat = true
+local count, look = P.Get(ID, "windowCount"), P.Get(ID, "look")
+Click(tiles[1])
+Click(page.cards[2])
+Click(board.slots[1].hit)
+Check(P.Get(ID, "windowCount") == count and P.Get(ID, "look") == look and Looks.Active(), "a click in combat wrote")
+combat = false
+
+-- 8. Maximize builds a second copy of the page and Restore shows the first again: the looks, the windows beside them
+-- and the meter preview follow the copy on screen, so a window tab picked there leaves its looks.
+do
+    local windowState = M.frame._msuf2WindowState
+    local function Reopen(to)
+        M.frame._msuf2WindowState = to
+        assert(M.SelectPage("home") and M.SelectPage(mod.page), "could not reopen the page " .. to)
+        mw:RunTimers(200)
+    end
+    -- The client fires OnShow down the shown copy's frames; this world does not.
+    local function FireShown(frame)
+        MenuWorld.FireScript(frame, "OnShow")
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child:IsShown() then FireShown(child) end
+        end
+    end
+    local meter = P.DamageMeterPreviewNav.preview
+    Reopen("maximized")
+    local copy = mod.nav.ui
+    if Check(copy ~= ui, "fixture: maximize did not build its own copy of the page") then
+        FireShown(copy.body)
+        Click(copy.selector.buttons[1])
+        Check(Looks.Page() ~= page and Looks.Active(), "the maximized copy does not show looks of its own")
+        Reopen("normal")
+        FireShown(ui.body)
+        Check(mod.nav.ui == ui and Looks.Page() == page and P.DamageMeterPreviewNav.preview == meter,
+            "after Restore the looks or the preview drive the hidden maximized copy")
+        Click(ui.selector.buttons[2])
+        Check(P.EditorRegistry.Scope(mod) == "w1" and not page.active and not board:IsShown() and ui.inspector:IsShown(),
+            "after Restore Window 1 left the looks open over its settings")
+    end
+    M.frame._msuf2WindowState = windowState
+end
+
+if #failures > 0 then
+    for index = 1, math.min(#failures, 40) do print("FAIL " .. failures[index]) end
+    error(("%d failures"):format(#failures))
+end
+print(("ok damage meter looks (%s): %d look cards, %d count tiles, %d Show me chips"):format(flavor, cards, #tiles, #chips))

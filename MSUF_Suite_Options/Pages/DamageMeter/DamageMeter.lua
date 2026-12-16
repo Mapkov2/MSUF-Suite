@@ -1,8 +1,8 @@
 local _, P = ...
 -- The damage meter page (pattern v2): the shared editor (Menu/EditorShell.lua) with the
 -- meter's parts, the inspector and the true preview of the selected window. The top bar's scope
--- tabs are All windows (the settings every window shares) and the configured windows (each
--- one's own settings); the top bar also holds + Add window, Remove window, Clear combat data and
+-- tabs are All windows (the look page with every window beside it, DamageMeterLooks.lua) and the
+-- configured windows (each one's own settings with the shared styling); the top bar also holds + Add window, Remove window, Clear combat data and
 -- "Copy Window 1 to…". Windows move in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 -- The registry, adapter and editors are in DamageMeterRegistry*.lua, DamageMeterAdapter.lua and
 -- DamageMeterEditors.lua; the preview column in DamageMeterPreviewNav.lua.
@@ -76,15 +76,48 @@ local function PaintTabs(shell)
     if index and index > count then shell.mod.adapter.SetScope(Window.ALL) end
 end
 
-local function HeaderRoom(width)
-    return P.EditorTopBar.Room(width, {
-        buttons = {
-            { label = "+ " .. Tr("Add window") },
-            { label = "Remove window" },
-            { label = P.EditorTopBar.CopyWidest(P.MeterWindows.Labels()) },
-            { label = "Clear combat data" },
-        },
-    })
+-- The canvas can be wider than the viewport, including after a resize of a retained page.
+local function FitEditor(shell, actions)
+    if not shell.body or not shell.body:IsVisible() or P.Combat() then return end
+    local head, builder, section = shell.head, shell.builder, shell.body:GetParent()
+    local visible = M.scrollFrame and M.scrollFrame:GetWidth()
+    local width = builder.width
+    if visible and visible >= 480 then width = math.min(width, visible - 2 * builder.x) end
+    -- Work from the visible right edge. The host anchors Layout to the left of Add window.
+    local limit, y = width - 12, -28
+    for _, button in ipairs(actions) do
+        if button:IsShown() then
+            local room = button:GetWidth()
+            if button == shell.addWindow and shell.layoutButton then room = room + shell.layoutButton:GetWidth() + 6 end
+            if limit - room < 12 then limit, y = width - 12, y - 32 end
+            button:ClearAllPoints()
+            button:SetPoint("RIGHT", head, "TOPLEFT", limit, y)
+            limit = limit - room - 6
+        end
+    end
+    local x = 16
+    for _, choice in ipairs(shell.selector.buttons) do
+        if choice:IsShown() then
+            if x + choice:GetWidth() > limit then x, y, limit = 16, y - 32, width - 12 end
+            choice:ClearAllPoints()
+            choice:SetPoint("LEFT", head, "TOPLEFT", x, y)
+            x = x + choice:GetWidth() + 8
+        end
+    end
+    local height = 28 - y
+    if head:GetHeight() ~= height then
+        P.HM.SetFixedPreviewHeight(head, height)
+        head:SetHeight(height)
+        if M.scrollFrame then M.RelayoutPageHeaderHost() end
+    end
+    if head:GetWidth() ~= width then head:SetWidth(width) end
+    -- The section insets the body by 12 on each side. Its toolbar and fields need 200 units.
+    shell.stackPreview = P.EditorShell.Columns(width - 24, true, nil, shell.body).preview < 200
+    local noStack = not shell.stackPreview or (shell.lookPage and shell.lookPage.active) == true
+    local changed = shell.noStack ~= noStack
+    shell.noStack = noStack
+    if section:GetWidth() ~= width then section:SetWidth(width) end
+    if changed then shell:Layout() end
 end
 
 -- Top bar controls right of the tabs: + Add window, Remove window, optional Copy Window X to…,
@@ -110,26 +143,20 @@ local function Actions(ctx, head, shell)
     shell.addWindow = add
     P.PreviewCanvas.FitToolbarButton(remove)
     P.PreviewCanvas.FitToolbarButton(add)
-    local function LayoutRightActions()
-        if clear then
-            copy:ClearAllPoints()
-            copy:SetPoint("RIGHT", clear, "LEFT", -6, 0)
-        end
-        local anchor = (copy:IsShown() and copy) or clear
-        if anchor then
-            remove:ClearAllPoints()
-            remove:SetPoint("RIGHT", anchor, "LEFT", -6, 0)
-        end
-        add:ClearAllPoints()
-        add:SetPoint("RIGHT", remove, "LEFT", -6, 0)
-    end
+    local actions = { clear, copy, remove, add }
+    local function LayoutRightActions() FitEditor(shell, actions) end
     copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
-    LayoutRightActions()
+    shell.fitMeter = LayoutRightActions
+    -- The host measures the tabs again on show and zoom, replacing their anchors.
+    local selector = shell.selector
+    selector:HookScript("OnShow", LayoutRightActions)
+    if selector._msuf2TabLayoutRefresh then hooksecurefunc(selector, "_msuf2TabLayoutRefresh", LayoutRightActions) end
+    if M.scrollFrame then ctx:AddResizeCallback(LayoutRightActions) end
     M.TrackRefresh(ctx, function()
         PaintTabs(shell)
         copy:SetEnabled(Window.OwnTab() and not P.Combat())
         copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
-    LayoutRightActions()
+        LayoutRightActions()
     end)
 end
 
@@ -193,10 +220,12 @@ P.Gates[ID] = Gate
 local function Build(ctx)
     -- The adapter again: its preview hooks (DamageMeterPreviewNav.lua) load after the registry.
     P.MergedRows.Watch(ctx, ID)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Damage Meter", height = 640, adapter = P.DamageMeterAdapter,
+    local shell = P.EditorShell.Attach(ctx, { module = ID, title = "Damage Meter", height = 640, adapter = P.DamageMeterAdapter,
         preview = function(shell, parent) return P.DamageMeterPreviewNav.Build(shell, parent) end,
-        room = HeaderRoom,
         actions = function(head, shell) Actions(ctx, head, shell) end })
+    shell.body:HookScript("OnShow", shell.fitMeter)
+    -- All windows is the look page (DamageMeterLooks.lua); its "For all windows" holds the shared settings.
+    P.DamageMeterLooks.Attach(ctx, shell)
 end
 
 P.RegisterPage({ key = PAGE, label = "Damage Meter", title = "Damage Meter", build = Build, icon = { 7, 0 },

@@ -3,10 +3,10 @@ local _, P = ...
 -- one part and group, on the shared registry (Menu/EditorRegistry.lua: row format, flags,
 -- lookups). The rows are in DamageMeterRegistryData.lua; this file registers them with the
 -- group titles, old section ids, Forever drops and hint texts.
--- Scopes (the top bar's tabs, owner design 2026-12-01): "all" = All windows, always the first
--- tab, with only the settings every window shares; then w1..w5 (Window 1 .. Window 5, each
--- with only that window's own settings; P.Gates keeps the windows above windowCount off). A
--- shared key never lists on a window tab. Geometry keys (x, y, width, height, size, layer) are
+-- Scopes (the top bar's tabs): "all" = All windows, always the first tab (its look page, and behind
+-- "For all windows" the settings every window shares); then w1..w5 (Window 1 .. Window 5, each with
+-- that window's own settings and the shared styling; P.Gates keeps the windows above windowCount off;
+-- owner approval of the rebuild pictures 2026-12-16). Geometry keys (x, y, width, height, size, layer) are
 -- edited in the preview only (DamageMeterPreviewMeta.lua names the handle of each); `number`
 -- rows are number fields without a slider (line thickness, whole-object scale, sizes with no
 -- frame, the update interval).
@@ -133,8 +133,11 @@ local Registry = P.EditorShell.Register("damageMeter", {
     -- Parts that became rows of another: the old part keys of links and favorites open the new one.
     retired = { timer = "headerTimer", selectors = "buttons", targetButton = "buttons", sessionToggle = "buttons", rank = "bars" },
     data = P.DamageMeterRegistryData,
-    -- The data functions take the window bits, the All windows bit and every bit.
-    unpack = function(bits, all) return bits.w1, bits.w2, bits.w3, bits.w4, bits.w5, bits[ALL], all end,
+    -- The data functions take the window bits, the shared bits, every bit and the All windows bit. A shared setting
+    -- lists on every tab (a window tab shows the whole window, its styling applies to all windows); the meter-wide ones
+    -- (look, data, when to show) only on All windows ("For all windows").
+    unpack = function(bits, all) return bits.w1, bits.w2, bits.w3, bits.w4, bits.w5, all, all, bits[ALL] end,
+    homes = function() return P.DamageMeterHomesData end,
     listGroups = LIST_GROUPS,
     groupTitles = GroupTitles, legacy = LegacyTable, dropped = DroppedTable, hints = HintTable,
     differText = "Windows differ", inspectorState = "MSUF_Suite_DamageMeterInspector",

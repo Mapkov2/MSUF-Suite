@@ -100,6 +100,8 @@ P.BuildMeterMenuPreview = function(workspace, ...)
 end
 assert(M.Open("suite_damageMeter") ~= false)
 mw:RunTimers()
+-- The first tab opens on its look page; "For all windows" shows this sample.
+if P.DamageMeterLooks.Active() then P.DamageMeterLooks.Leave() end
 local preview = assert(ui and ui.meterPreview, "first menu open did not build the preview")
 local win = assert(preview.stage.damageMeterMenuPreview, "first menu open skipped the real renderer")
 local function Positive(value)
@@ -205,8 +207,10 @@ local function Control(key)
         local row = current and current.rowByKey[key]
         if row and row.widgets[1] then return row.widgets[1] end
     end
+    -- The list shows homes (DamageMeterHomesData): a home's row carries the switch of its `switch` part.
     for _, row in ipairs(editor.nav.ui.elementPanel.rows) do
-        if row.def.part.presenceKey == key then return row.switch end
+        local part = row.def.part or row.def.base and row.def.base.part
+        if part and part.presenceKey == key then return row.switch end
     end
 end
 local function Click(key)

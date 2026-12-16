@@ -1,9 +1,10 @@
 local _, P = ...
 -- The damage meter's editor adapter (pattern v2, Menu/EditorShell.lua item 2): the hooks the
 -- shared editor asks the module, loaded before DamageMeterRegistry.lua registers it.
---   scope     the top bar's tabs: All windows (the settings every window shares, always first)
---             and Window 1..N (that window's own settings). The preview draws the window of
---             the last window tab (Window.Selected / Window.Select) and keeps it on All windows
+--   scope     the top bar's tabs: All windows (the look page, DamageMeterLooks.lua; its "For all
+--             windows" lists every setting) and Window 1..N (that window's own settings and the
+--             styling every window shares, marked "Applies to all windows"). The preview draws
+--             the window of the last window tab (Window.Selected / Window.Select)
 --   presence  a part needs its own switch plus the part row's gate; the two timers read on
 --             only while Show combat time is on too, and turning one on turns it on (their
 --             gate); heldBy names the settings that keep a part off although its switch is on
@@ -52,6 +53,7 @@ end
 -- The preview repaints either way: what it lets you edit (the window's own place and size) follows the tab.
 function A.OnScope(scope)
     if scope ~= Window.ALL then Window.Select(scope) end
+    P.DamageMeterLooks.OnScope(scope)
     P.Refresh()
 end
 
@@ -60,8 +62,22 @@ function A.PartLabel(part, scope)
     if part.key == "meter" and scope and scope ~= Window.ALL then return "Meter and fight" end
 end
 
+-- Whether a part has a setting of the window itself on a window tab (the rest of a window tab is shared styling).
+local function OwnSettings(part, scope)
+    local registry = Module().registry
+    for _, group in ipairs(registry.GroupsFor(part, scope)) do
+        for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+            if key:match("^w%d+%u") then return true end
+        end
+    end
+    return false
+end
+
 function A.AppliesText(part, scope)
-    if scope ~= Window.ALL then return end
+    if scope ~= Window.ALL then
+        if scope and not OwnSettings(part, scope) then return Tr("Applies to all windows") end
+        return
+    end
     if part.key == "headerTimer" then
         local index = Window.Selected()
         if P.Get(ID, "w" .. index .. "HideHeaderTimer") then
