@@ -2529,6 +2529,34 @@ Fixed("one icon per line")
 mv.perRow=2
 A.Sync("c3")
 Compact("mixed row over two lines","TOP",0,-32)
+do
+    -- Extra compact player filters may wrap, but must never reserve an
+    -- empty line above a separate target row.
+    local pot=Aura("c3","a1236994","a","player",Set(1236994))
+    mv.maxIcons=2
+    local both=Aura("c3","a3105","a","both",Set(3105))
+    Plan("c3",2,{m1,both,pot})
+    A.Sync("c3")
+    assert(Live("c3","target") and not R[Live("c3","player")].groups.g3,
+        "a both entry also needs its separate target line")
+    mv.maxIcons=4
+    Plan("c3",2,{m1,m2,m3,m4,pot})
+    A.Sync("c3")
+    Compact("potion after a separately stacked target row","TOP",0,-32)
+    assert(not R[Live("c3","player")].groups.g3,"separate target lines keep the configured limit")
+    mv.perRow=7
+    A.Sync("c3")
+    Split("potion in a centered mixed row","TOP",2)
+    local group=R[Live("c3","player")].groups.g3
+    if NS.Client.isForever then
+        assert(not group,"Retail potion groups must not change Forever")
+    else
+        assert(group and group.filter=="HELPFUL|INCLUDE_NAME_PLATE_ONLY" and group.cand.includeSpellIDs[1236994]
+            and group.layout.layoutIndex==5 and group.max==1,"native player filter follows the selected potion")
+    end
+    mv.maxIcons,mv.perRow=0,2
+    Plan("c3",2,{m1,m2,m3,m4})
+end
 mv.align=2
 A.Sync("c3")
 Compact("start-aligned row over two lines","TOPLEFT",0,-32)

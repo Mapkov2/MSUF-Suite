@@ -88,6 +88,7 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             local hide = ov.hideReady
             if hide == nil then hide = view.hideReady == true end
             local hiddenBy = HiddenBy(placed, cap, hide, live, desc)
+            if hiddenBy == "cap" and C.Auras.ExtraPotion(view, desc) then hiddenBy = nil end
             if desc.known ~= false then placed = placed + 1 end
             local movedTo = hiddenBy == "cap" and moved or nil
             if movedTo then hiddenBy = nil end

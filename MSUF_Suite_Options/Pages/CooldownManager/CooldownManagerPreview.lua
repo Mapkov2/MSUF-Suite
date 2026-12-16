@@ -214,10 +214,10 @@ end
 
 ------------------------------------------------------------------ preview
 -- Center the bar and its add button together.
-local function PlacePreview(frame, stage, x)
+local function PlacePreview(frame, stage, x, y)
     local own = tonumber((frame:GetScale())) or 1
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", stage, "CENTER", x / max(own, 0.001), 0)
+    frame:SetPoint("CENTER", stage, "CENTER", x / max(own, 0.001), y / max(own, 0.001))
 end
 local function HandleTip(self, entering)
     if not entering then
@@ -362,6 +362,9 @@ local function BuildNoteLine(ui, body)
             Page.SetRaw(line, Page.CatalogUnavailable() or Page.SpellSearchHint() or Tr(hint, true))
             line:SetTextColor(Page.MutedColor())
         end
+        if ui.workspace then
+            line:SetShown(Page.note ~= nil or ui.previewReflow == true or not not (Page.CatalogUnavailable() or Page.SpellSearchHint()))
+        end
         undo:SetShown(Page.undo ~= nil)
     end
 end
@@ -381,23 +384,27 @@ local function Render(ui)
         ui.stage:SetScale(scale)
     end
     local w = (tonumber(canvas:GetWidth()) or ui.width) / scale
-    local h = (tonumber(canvas:GetHeight()) or 80) / scale
+    local inset = ui.bottomInset or 0
+    local h = ((tonumber(canvas:GetHeight()) or 80) - inset) / scale
     -- Room for the + tile right of the drawing; both stay centered.
     local room = (PLUS + PLUS_GAP) / scale
     local frame = render(ui.stage, Page.selected, max(40, w - 12 - room), max(20, h - 8), Page.TargetContext())
     if frame then
         local own = frame:GetScale()
         if ui.zoom then
-            local factor = scale * ui.zoom:Scale(own) / own
+            -- Fit can be smaller than the renderer's minimum scale.
+            local fit = min(own, (w - 12 - room) / max(1, frame:GetWidth()), (h - 8) / max(1, frame:GetHeight()))
+            local factor = scale * ui.zoom:Scale(fit) / own
             if factor ~= ui.stageScale then
                 ui.stageScale = factor
                 ui.stage:SetScale(factor)
             end
             ui.zoomBar:Refresh()
         end
-        if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own then
-            handle.room, handle.scale = room, own
-            PlacePreview(frame, ui.stage, -room / 2)
+        local y = inset / (2 * ui.stageScale)
+        if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own or handle.y ~= y then
+            handle.room, handle.scale, handle.y = room, own, y
+            PlacePreview(frame, ui.stage, -room / 2, y)
         end
         if handle.frame ~= frame then
             handle.frame = frame

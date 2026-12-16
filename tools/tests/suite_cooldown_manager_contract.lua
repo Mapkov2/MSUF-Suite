@@ -4875,6 +4875,51 @@ do (function()
         end
         return false
     end
+    -- Compact Buffs with seven places and the two selected cauldron
+    -- effects at positions 17 and 18. Check the actual native filters,
+    -- including after a change of layout, limit or selection.
+    do
+        local oldCap,oldPer,oldKeep=config.buf_maxIcons,config.buf_perRow,config.buf_keepSlots
+        local oldMissing,oldCenter=config.buf_showMissing,config.buf_centerFirst
+        local keys={}
+        for i=1,16 do
+            names[980000+i]="Ordinary buff "..i
+            keys[i]="a"..(980000+i)
+        end
+        names[1236994],names[1295132],names[1236616]="Potion of Recklessness","Liquid Luster","Light's Potential"
+        keys[17],keys[18],keys[19]="a1236994","a1295132","a980019"
+        names[980019]="Other buff"
+        config.buf_on,config.buf_maxIcons,config.buf_perRow=true,7,7
+        config.buf_keepSlots,config.buf_showMissing,config.buf_centerFirst=false,false,false
+        local saved=assert(Codec.EncodeLists({specs={[C.state.specID]={buf=keys}}}))
+        config.listsData,config.spellsData=saved,""
+        module:Refresh();Run()
+        local function Player(id) return Tracks("buf","player",id) end
+        for i=1,7 do assert(Player(980000+i),"a potion displaced an earlier buff") end
+        assert(Player(1236994) and Player(1295132),"selected cauldron effects past Maximum icons need player filters")
+        assert(not Player(1236616) and not Player(980008) and not Player(980019),"unselected or ordinary buffs bypassed the limit")
+        assert(not Tracks("buf","target",1236994) and not Tracks("buf","target",1295132),"potions must stay on the player")
+        local rows=S.CooldownManagerBarEntries("buf")
+        assert(rows[8].hiddenBy=="cap" and not rows[17].hidden and not rows[18].hidden and rows[19].hiddenBy=="cap",
+            "picker visibility must match the compact native groups")
+        assert(config.listsData==saved and config.buf_maxIcons==7 and config.buf_perRow==7,"tracking must preserve the layout")
+        config.buf_keepSlots=true
+        module:Refresh();Run()
+        assert(not Player(1236994) and S.CooldownManagerBarEntries("buf")[17].hiddenBy=="cap","fixed cells need a real place")
+        config.buf_keepSlots,config.buf_maxIcons=false,0
+        module:Refresh();Run()
+        assert(Player(1236994) and Player(1295132) and Player(980019),"lifting the cap must restore ordinary buffs")
+        keys[17],keys[18]="a1236616",nil
+        keys[19]=nil
+        config.buf_maxIcons=7
+        config.listsData=assert(Codec.EncodeLists({specs={[C.state.specID]={buf=keys}}}))
+        module:Refresh();Run()
+        assert(Player(1236616) and not Player(1236994) and not Player(1295132),"editing the list left stale potion filters")
+        config.buf_maxIcons,config.buf_perRow,config.buf_keepSlots=oldCap,oldPer,oldKeep
+        config.buf_showMissing,config.buf_centerFirst=oldMissing,oldCenter
+        for i=1,16 do names[980000+i]=nil end
+        names[1236994],names[1295132],names[1236616],names[980019]=nil,nil,nil,nil
+    end
     for _,slot in ipairs({"buf","bar"}) do
         config.buf_on,config.bar_on=slot=="buf",slot=="bar"
         config.listsData=assert(Codec.EncodeLists({specs={[C.state.specID]={[slot]={"b105493"}}}}))

@@ -151,7 +151,8 @@ S.CooldownManagerSimulate = function(on) playing = on return on end
 S.CooldownManagerSpec = function() return 71, "Arms" end
 local entries = { { key = "s133", texture = 123, family = CDM.FAMILY.COOLDOWN, name = "Fireball" } }
 S.CooldownManagerBarEntries = function(slot) return slot == "ess" and entries or {} end
-S.CooldownManagerRenderPreview = function(parent, slot)
+S.CooldownManagerRenderPreview = function(parent, slot, width, height)
+    parent.fitHeight = height
     shown[slot], released[parent] = parent, nil
     parent.sample = parent.sample or F.env.CreateFrame("Frame", nil, parent)
     return parent.sample
@@ -168,6 +169,11 @@ looks.holder.clip:SetSize(690, 690)
 looks:Layout()
 Page.RefreshLooks(ui)
 assert(ui.live and live and looks.active and not ui.inspector:IsShown())
+assert(looks.spec.stone, "cooldown cards lack the preview background")
+assert(looks:Selected() == "cleanModern" and looks.cards[4].selected, "fresh defaults must mark Clean Modern")
+local initialSteps = #M.historyUndo
+Click(looks.cards[1])
+assert(#M.historyUndo == initialSteps, "marking the identical snapshot wrote settings")
 assert(#looks.cards == 6 and looks:Selected() == "current")
 local before = {}
 for key in pairs(rules) do before[key] = P.Get(ID, key) end
@@ -222,10 +228,27 @@ Click(ui.simulate)
 assert(playing)
 Click(ui.simulate)
 assert(not playing)
-Click(ui.picker)
-assert(ui.targets:IsShown() and ui.classPicker and ui.characterPicker)
-Click(ui.picker)
-assert(not ui.targets:IsShown())
+do
+    local open, pick = P.ContextMenu
+    P.ContextMenu = function(anchor, build)
+        assert(anchor == ui.more and anchor:IsVisible())
+        build(nil, { CreateButton = function(_, name, click)
+            if name == P.Tr("Specialization") then pick = click end
+        end })
+    end
+    Click(ui.more)
+    P.ContextMenu = open
+    assert(pick and not ui.picker)
+    pick()
+    assert(ui.targets:IsShown() and ui.classPicker and ui.characterPicker)
+    pick()
+    assert(not ui.targets:IsShown())
+    local snap = P.PreviewSnap.Enabled()
+    Click(ui.snap)
+    assert(P.PreviewSnap.Enabled() ~= snap)
+    Click(ui.snap)
+    assert(P.PreviewSnap.Enabled() == snap)
+end
 Click(ui.chips.ess)
 ui:Layout()
 assert(ui.scope == "ess" and ui.grid and not looks.active and mod.adapter.CurrentPart(ui) == "spells", "bar tab")
@@ -236,6 +259,7 @@ do
         assert(parent == ui.stage, "the state reaches only the bar preview")
         held = state
     end
+    assert(ui.geometry.columns(480) == 3, "Size, X and Y must share one line")
     local bar = assert(ui.showAs, "Show it as")
     for _, chip in ipairs(bar.chips) do
         local set = chip.SetActive
@@ -248,12 +272,18 @@ do
     local labels = {}
     for i, chip in ipairs(bar.chips) do labels[i] = P.HM.GetControlLabel(chip):GetText() end
     assert(table.concat(labels, "|") == "Ready|On cooldown|Spell alert|Out of range", table.concat(labels, "|"))
-    local canvasWidth = ui.canvas.GetWidth
+    local canvasWidth, canvasHeight = ui.canvas.GetWidth, ui.canvas.GetHeight
+    ui.canvas.GetHeight = function() return 360 end
     for _, width in ipairs({ 380, 260, 640, 320 }) do
         ui.canvas.GetWidth = function() return width end
         if width == 380 then F.MenuWorld.FireScript(bar, "OnShow") end
         ui.PaintPreview()
         local _, _, _, x, y = bar:GetPoint(1)
+        local _, _, _, _, dy = ui.stage.sample:GetPoint(1)
+        local scale = Page.Scale(F.env.UIParent) / Page.Scale(ui.canvas)
+        local bottom = 180 + (dy * ui.stage.sample:GetScale() - ui.stage.fitHeight / 2) * scale
+        assert(bottom >= y + bar:GetHeight() and bottom + ui.stage.fitHeight * scale <= 360,
+            "the fitted spells overlap the sample toolbar at " .. width)
         for _, chip in ipairs(bar.chips) do
             local _, _, _, dx, dy = chip:GetPoint(1)
             local right = x + dx + chip:GetWidth()
@@ -262,7 +292,19 @@ do
                 chip.state .. " overlaps Animate at " .. width)
         end
     end
-    ui.canvas.GetWidth = canvasWidth
+    ui.canvas.GetHeight = function() return 200 end
+    local sample = ui.stage.sample
+    local w, h, scale = sample:GetWidth(), sample:GetHeight(), sample:GetScale()
+    sample:SetSize(96, 2110)
+    sample:SetScale(.1)
+    ui.PaintPreview()
+    local dy = select(5, sample:GetPoint(1))
+    local actual = sample:GetScale() * ui.stage:GetScale()
+    local bottom = 100 + (dy - 1055) * actual
+    assert(bottom >= ui.bottomInset and bottom + 2110 * actual <= 200, "runtime scale floor broke Fit")
+    sample:SetSize(w, h)
+    sample:SetScale(scale)
+    ui.canvas.GetWidth, ui.canvas.GetHeight = canvasWidth, canvasHeight
     ui.PaintPreview()
     for _, index in ipairs({ 2, 3, 4, 1 }) do
         local chip = bar.chips[index]
@@ -284,7 +326,8 @@ do
     Click(ui.chips.ess)
     assert(bar:IsShown(), "Show it as back on the bar tab")
 end
-assert(ui.elementPanel.title:GetText() == Page.BarName("ess"))
+assert(ui.elementPanel.title:GetText() == Page.ShortName("ess") and Page.ShortName("ess") == P.Tr("Essential"))
+assert(Page.BarName("ess") == P.Tr("Essential cooldowns"))
 assert(ui.elementPanel.find.hint:GetText() == P.Tr("Find in %s"):format(Page.ShortName("ess")))
 local function CheckSwitch(slot, home, suffix)
     local key, panel = CDM.KEYS[slot][suffix], ui.elementPanel

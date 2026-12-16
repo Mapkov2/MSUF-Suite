@@ -38,7 +38,13 @@ function Page.BuildTabs(head, ui, width)
     Page.Chevron(ui.choose)
     ui.choose:SetPoint("TOPLEFT")
     ui.copy = Page.Button(head, "Copy...", 88, 26, function(button) Page.OpenBarMenu(button, Page.selected) end)
-    ui.copy:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
+    ui.more = Page.Button(head, "More", 72, 26, function(button)
+        P.ContextMenu(button, function(_, menu)
+            menu:CreateButton(Tr("Specialization"), ui.openSpecialization)
+        end)
+    end)
+    ui.more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
+    ui.copy:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
     ui.resetBar = Page.Button(head, "", 130, 26, function()
         if not P.Combat() then Page.AskResetBar(Page.selected) end
     end)
@@ -54,14 +60,14 @@ end
 
 function Page.PaintTabs(ui, remeasure)
     local all = ui.scope == "all"
-    local title = all and Tr("All bars") or Page.BarName(Page.selected)
+    local title = all and Tr("All bars") or Page.ShortName(Page.selected)
     if ui.listTitle ~= title then
         local panel = ui.elementPanel
         ui.listTitle = title
         Page.SetRaw(panel.title, title)
         if panel.find then Page.SetRaw(panel.find.hint, Tr("Find in %s"):format(all and title or Page.ShortName(Page.selected))) end
     end
-    local width = max(120, (ui.head:GetWidth() or 0) - (all and 130 or 356))
+    local width = max(120, (ui.head:GetWidth() or 0) - (all and 208 or 434))
     local x = Page.PlaceTab(ui, ui.allTab, Tr("All bars"), 0, 0, 9999, remeasure)
     ui.allTab:SetActive(all)
     for _, info in ipairs(CDM.SLOTS) do
@@ -95,7 +101,7 @@ function Page.PaintTabs(ui, remeasure)
     if not all then Page.ButtonText(ui.resetBar, Tr("Reset %s"):format(Page.ShortName(Page.selected))) end
     if ui.layoutButton then
         ui.layoutButton:ClearAllPoints()
-        if all then ui.layoutButton:SetPoint("TOPRIGHT", ui.head, "TOPRIGHT", -12, -14)
+        if all then ui.layoutButton:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
         else ui.layoutButton:SetPoint("RIGHT", ui.resetBar, "LEFT", -6, 0) end
     end
 end
@@ -222,13 +228,17 @@ function Page.ColumnTools(ui, body)
     ui.zoom.actions[#ui.zoom.actions + 1] = { id = "help", label = "?", title = "Bar preview", tip = help,
         run = function(button) Page.ShowTip(button, Tr("Bar preview"), Tr(help)) end }
     ui.zoomBar = P.PreviewToolbar.New(body, { actions = ui.zoom.actions })
-    ui.geometry = P.PreviewFields.New(ui.ctx, body)
+    ui.geometry = P.PreviewFields.New(ui.ctx, body, { columns = function(width)
+        return width >= 450 and 3 or P.PreviewFields.Columns(width)
+    end })
     ui.fieldLabel = Page.Label(ui.geometry, "GameFontHighlight")
     ui.fieldLabel:SetPoint("RIGHT", ui.geometry, "LEFT", -6, 0)
     ui.fieldLabel:SetWidth(94)
     ui.resetFields = Page.Button(ui.geometry, "Reset", 80, 26, ResetFields)
     ui.resetFields:SetPoint("LEFT", ui.geometry, "RIGHT", 6, 0)
-    ui.hint = Page.Label(body, "GameFontHighlight")
+    ui.hint = P.T.Font(body, "GameFontHighlight", "", P.T.colors.text, P.T.EditorRole("editorSection"))
+    ui.hint:SetJustifyH("LEFT")
+    ui.hint:SetWordWrap(false)
     ui.hint:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -12)
     ui.simulate:ClearAllPoints()
     Page.ButtonText(ui.simulate, Tr("Animate"))
@@ -239,7 +249,7 @@ function Page.ColumnTools(ui, body)
     ui.targets:EnableMouse(true)
     P.T.ApplyBackdrop(ui.targets, P.T.colors.panel, P.T.colors.border)
     ui.targets:Hide()
-    local picker = Page.Button(body, "Specialization", 112, 22, function()
+    ui.openSpecialization = function()
         if P.Combat() then return end
         if not ui.classPicker then
             ui.width = max(240, min(520, (body:GetWidth() or 0) - 12))
@@ -248,8 +258,7 @@ function Page.ColumnTools(ui, body)
         end
         ui.targets:SetHeight(Page.PaintTargetPicker(ui))
         ui.targets:SetShown(not ui.targets:IsShown())
-    end)
-    ui.picker = picker
+    end
 end
 
 -- "Show it as": the drawn cooldown bar held in one sample state by the
@@ -269,11 +278,12 @@ local function LayShowAs(ui, room)
         x = x + width + 4
     end
     -- Animate owns the bottom right corner. Lift the chips if their last row needs that space.
-    local lift = x + ui.simulate:GetWidth() > room and ui.simulate:GetHeight() + 4 or 0
+    local lift = x + ui.snap:GetWidth() + 6 + ui.simulate:GetWidth() > room and ui.simulate:GetHeight() + 4 or 0
     bar.room = room
     bar:SetSize(room, y + 22)
     bar:ClearAllPoints()
     bar:SetPoint("BOTTOMLEFT", ui.canvas, "BOTTOMLEFT", 8, 8 + lift)
+    bar.inset = 8 + lift + bar:GetHeight()
 end
 local function ShowAs(ui, state)
     if P.Combat() then return end
@@ -296,10 +306,16 @@ function Page.BuildShowAs(ui)
     end
     ui.showAs, ui.sampleState = bar, "ready"
     ui.simulate:SetFrameLevel(canvas:GetFrameLevel() + 40)
-    ui.simulate:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
+    ui.snap = P.PreviewSnap.Button(ui.previewBody)
+    ui.snap:SetFrameLevel(canvas:GetFrameLevel() + 40)
+    ui.snap:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
+    ui.simulate:SetPoint("RIGHT", ui.snap, "LEFT", -6, 0)
     -- A menu zoom changes the captions' widths: a laid out row measures again.
     P.MenuWorkspace.TrackZoomLayout(bar, function()
-        if bar:IsVisible() and not P.Combat() then LayShowAs(ui, max(1, floor(canvas:GetWidth()) - 16)) end
+        if not bar:IsVisible() or P.Combat() then return end
+        local inset = bar.inset
+        LayShowAs(ui, max(1, floor(canvas:GetWidth()) - 16))
+        if inset ~= bar.inset then ui.PaintPreview() end
     end)
 end
 
@@ -311,11 +327,9 @@ function Page.PaintShowAs(ui, frame)
     local shown = frame ~= nil and ui.scope ~= "all" and Page.Kind(Page.selected) == CDM.KIND.COOLDOWN
     bar:SetShown(shown)
     if not shown then return end
-    local room = max(1, floor(ui.canvas:GetWidth()) - 16)
-    if bar.state == state and bar.room == room then return end
+    if bar.state == state then return end
     bar.state = state
     for _, chip in ipairs(bar.chips) do chip:SetActive(chip.state == state) end
-    if bar.room ~= room then LayShowAs(ui, room) end
 end
 
 function Page.PaintColumn(ui)
@@ -329,13 +343,12 @@ function Page.PaintColumn(ui)
     ui.geometry:SetShown(not all)
     if not all then Page.SetRaw(ui.fieldLabel, Page.ShortName(Page.selected)) end
     local footer = all and 0 or Geometry(ui, w)
-    ui.picker:SetPoint("BOTTOMRIGHT", ui.previewBody, "BOTTOMRIGHT", -6, footer + 10)
-    local bottom = (all and 78 or 124) + footer
+    local bottom = 40 + footer
     local top = (narrow and 42 or 14) + ui.zoomBar:Layout(w)
     ui.canvas:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, -top)
     ui.canvas:SetPoint("BOTTOMRIGHT", ui.previewBody, "BOTTOMRIGHT", -6, bottom)
     ui.status:SetWidth(w)
-    ui.status:SetShown(not all)
+    ui.status:Hide()
     if ui.showingAll ~= all then
         ui.showingAll = all
         if all then
@@ -353,6 +366,13 @@ function Page.PaintColumn(ui)
         ui.simulate:SetEnabled(not Page.ForeignSpec() and S.CooldownManagerSimulate ~= nil and Page.Running())
         ui.simulate:SetActive(Page.simulating == true)
         return true
+    end
+    -- Measure wrapped rows before the runtime fits the spells.
+    ui.bottomInset = 8 + ui.simulate:GetHeight()
+    if Page.Kind(Page.selected) == CDM.KIND.COOLDOWN then
+        local room = max(1, floor(ui.canvas:GetWidth()) - 16)
+        if ui.showAs.room ~= room then LayShowAs(ui, room) end
+        ui.bottomInset = max(ui.bottomInset, ui.showAs.inset)
     end
     if ui.grid then ui.grid:Refresh() end
 end

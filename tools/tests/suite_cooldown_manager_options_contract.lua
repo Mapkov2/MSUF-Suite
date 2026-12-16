@@ -547,14 +547,17 @@ local function Resolve()
         local slot, out, seen = info.key, {}, {}
         local kind = info.custom and Config()[slot .. "_kind"] or info.kind
         local family = kind == 1 and 1 or 2
+        local cap, placed = Config()[slot .. "_maxIcons"] or 0, 0
         local function Add(key)
             local record = CATALOG[key]
             local entryFamily = record and record.family or (CDM.IsAuraKey(key) and 2 or 1)
             if seen[key] or entryFamily ~= family then return end
             seen[key] = true
+            local capped = family == 2 and cap > 0 and placed >= cap
+            if family == 2 and (not record or record.known ~= false) then placed = placed + 1 end
             out[#out + 1] = { key = key, name = record and record.name or key, texture = record and record.texture,
-                known = not record or record.known, family = entryFamily, hidden = key == "b2",
-                hiddenBy = key == "b2" and "ready" or nil, hasAura = record and record.hasAura, unit = runtime.units[key],
+                known = not record or record.known, family = entryFamily, hidden = capped or key == "b2",
+                hiddenBy = capped and "cap" or key == "b2" and "ready" or nil, hasAura = record and record.hasAura, unit = runtime.units[key],
                 movedTo = runtime.moved[key] }
         end
         for _, key in ipairs(explicit[slot] or {}) do if claimed[key] == slot then Add(key) end end
@@ -2484,10 +2487,46 @@ do
     assert(Keys("buf") == "b10,b11,a1236616" and historyWrites == beforeWrite + 1,
         "potion picks must refuse combat without modifying the list")
     combat = false
+    local oldCap, oldRow, oldKeep = Config().buf_maxIcons, Config().buf_perRow, Config().buf_keepSlots
+    Config().buf_maxIcons, Config().buf_keepSlots = 3, true
     Fire(reckless, "OnClick")
     assert(Keys("buf") == "b10,b11,a1236616,a1236994", "the second potion must retain its own aura key")
+    assert(reckless.status.text == "Hidden" and potential.status.text == "On this bar"
+        and pick.note.text == Page.HiddenText("cap"), "a saved potion beyond Maximum icons must immediately report the cap")
     Fire(pick.close, "OnClick")
+    potionItems[245902] = { name = "Fleeting Potion of Recklessness", spell = 1236994, cached = true }
+    potionBags[0] = { 245902 }
     assert(Page.TogglePicker(grid.plus), "potion picker did not reopen")
+    assert(#PotionQuery("fleeting") == 2, "the cauldron item must find the same saved potion row")
+    local capped = assert(PotionRow("a1236994"))
+    assert(capped.status.text == "Hidden", "reopening the picker must retain the cap warning")
+    Fire(capped, "OnEnter")
+    assert(table.concat(tooltip.lines, " "):find(Page.HiddenText("cap"), 1, true), "capped potion must explain the hidden icon")
+    Fire(capped, "OnLeave")
+    local confirm, accept, saved = P.Confirm, nil, Config().listsData
+    P.Confirm = function(_, text, yes) assert(text:find("Maximum icons", 1, true)); accept = yes end
+    Fire(capped, "OnClick")
+    assert(accept and Config().buf_maxIcons == 3, "the cap must stay until confirmed")
+    combat = true
+    accept()
+    combat = false
+    assert(Config().buf_maxIcons == 3, "delayed cap confirmation must refuse combat")
+    Config().buf_maxIcons = 2
+    accept()
+    assert(Config().buf_maxIcons == 2, "stale confirmation must preserve a later limit")
+    Config().buf_maxIcons, P.Confirm = 3, confirm
+    Fire(capped, "OnClick")
+    assert(Asked("Show all") and Config().buf_maxIcons == 0 and Config().buf_perRow == oldRow and Config().listsData == saved,
+        "Show all must lift only the selected bar's limit without reordering or rewriting any potions")
+    assert(capped.status.text == "On this bar", "lifting the cap must clear the warning immediately")
+    potionItems[245902], potionBags[0] = nil, nil
+    Config().buf_maxIcons, CATALOG.b11.known = 1, false
+    Page.RebuildPicker()
+    PotionQuery("ice barrier")
+    local unknown = assert(PotionRow("b11"))
+    assert(unknown.status.text ~= "Hidden", "lifting the cap cannot activate an unlearned buff")
+    Config().buf_maxIcons, Config().buf_keepSlots, CATALOG.b11.known = oldCap, oldKeep, true
+    Page.RebuildPicker()
     assert(#PotionQuery("1236616") == 2 and PotionRow("a1236616").status.text == "On this bar",
         "reopened picker must find the saved potion by aura ID and retain its bar assignment")
     assert(#PotionQuery("recklessness") == 2 and PotionRow("a1236994").status.text == "On this bar",

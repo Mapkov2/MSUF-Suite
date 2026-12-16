@@ -308,6 +308,16 @@ local _, mod = P.EditorShell.Register(ID, {
     homes = function() return data end,
 }, adapter)
 
+-- Give the long resource checkbox its own line above the requirement link.
+local catalogRow = mod.rows.CatalogRow
+function mod.rows.CatalogRow(env, row, spec)
+    local bottom = catalogRow(env, row, spec)
+    local rule = rules[spec.keys[1]]
+    if not rule or rule.suffix ~= "readyResources" then return bottom end
+    row.needsY = math.min(-20, bottom)
+    return row.needsY - 18
+end
+
 -- A list reset belongs to the confirmed list actions, never to the generic
 -- reset mark (the backing string holds every bar and every specialization).
 -- A bar's name, type and on/off belong to the bar actions too: a section reset
@@ -380,7 +390,7 @@ function Page.BuildWorkspace(ctx)
         Page.PaintChoices()
     end
     M.TrackRefresh(ctx, function() if not P.Combat() and Scope() ~= "all" then Page.PaintChoices() end end)
-    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Cooldown Manager", height = 640,
+    local ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, title = "Cooldown Manager", height = 640,
         room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
     ui.previewContentHeight = 360
     BindBarList(ui.elementPanel)

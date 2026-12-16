@@ -99,17 +99,58 @@ local function Hides(entry, view)
     return hide == true
 end
 
+-- Count the player places reserved by the layout. Compact player groups
+-- can wrap while a potion is active unless a separate target row follows.
+-- A split row grows in opposite directions from the same midpoint.
+local function PlayerSpace(view, entries, fixed, split)
+    local cap = #entries
+    local limit = view.maxIcons
+    if type(limit) == "number" and limit > 0 and limit < cap then cap = limit end
+    local players = 0
+    for i = 1, cap do
+        if not TargetRow(entries[i]) then
+            players = players + 1
+        end
+    end
+    if cap == #entries or fixed or view.kind ~= KIND.AURA_ICON or NS.Client.isForever then return players, false, cap end
+    if not split then
+        -- "Both" counts as a player place but also creates a target row.
+        for i = 1, cap do
+            if OnUnit(entries[i], "target") then return players, false, cap end
+        end
+    end
+    return players, true, cap
+end
+
+-- A compact group takes space only while its buff is active. Keep selected
+-- player potions registered even when earlier, inactive buffs fill the
+-- configured list limit. Fixed slots need a real cell inside that limit.
+local potionKeys = {}
+for _, id in ipairs(NS.CDM.POTION_BUFFS) do potionKeys["a" .. id] = true end
+local function PlayerPotion(entry)
+    return potionKeys[entry.key] and entry.unit == "player"
+end
+function Auras.ExtraPotion(view, entry)
+    if not PlayerPotion(entry) then return false end
+    local plan = C.plans[view.key]
+    local entries = plan and plan.entries or EMPTY
+    local fixed, _, split = C.Layout.FixedAuras(view, entries)
+    local _, extra = PlayerSpace(view, entries, fixed, split)
+    return extra
+end
+
 -- Entries of one unit a container shows, in plan order, into list/where.
--- Aura bars honor maxIcons like the layout does (every entry holds a place).
+-- Aura bars reserve the first maxIcons entries and append compact potions.
 -- Overlays: the layout shows the first maxIcons visible icons, so an icon
 -- behind maxIcons icons that never hide can never show and gets no slot;
 -- every other overlay switches with its icon (Auras.OverlayShown).
-local function Collect(plan, unit, over, view)
+local function Collect(plan, unit, over, view, cap, extraPotions)
     local entries, n = plan.entries, 0
-    local cap = #entries
-    local limit = view.maxIcons
-    if type(limit) ~= "number" or limit <= 0 then limit = nil end
-    if not over and limit and limit < cap then cap = limit end
+    local limit
+    if over then
+        cap, limit = #entries, view.maxIcons
+        if type(limit) ~= "number" or limit <= 0 then limit = nil end
+    end
     local steady = 0
     for i = 1, cap do
         local entry = entries[i]
@@ -131,6 +172,15 @@ local function Collect(plan, unit, over, view)
         if ok and Ids(entry) then
             n = n + 1
             list[n], where[n] = entry, i
+        end
+    end
+    if extraPotions and unit == "player" then
+        for i = cap + 1, #entries do
+            local entry = entries[i]
+            if PlayerPotion(entry) and Ids(entry) then
+                n = n + 1
+                list[n], where[n] = entry, i
+            end
         end
     end
     for i = #list, n + 1, -1 do list[i], where[i] = nil, nil end
@@ -251,21 +301,11 @@ local function SyncAura(slot, view, plan, force)
     end
     geo.step = (cross + sp) * dir
     geo.host = bar.auraHost or bar.frame
-    -- Target row starts after the player lines the layout reserves
-    -- (every player-row entry within maxIcons, active or not).
-    local cap = #entries
-    local limit = view.maxIcons
-    if type(limit) == "number" and limit > 0 and limit < cap then cap = limit end
-    local players = 0
-    for i = 1, cap do
-        if not TargetRow(entries[i]) then
-            players = players + 1
-        end
-    end
+    local players, extraPotions, cap = PlayerSpace(view, entries, fixed, split)
     local lines = ceil(players / per)
     for u = 1, 2 do
         local unit = UNITS[u]
-        local n = Collect(plan, unit, false, view)
+        local n = Collect(plan, unit, false, view, cap, extraPotions)
         if n == 0 then
             Retire(slot, "aura", unit)
         else

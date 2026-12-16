@@ -12,6 +12,15 @@ local rules = NS.SuiteCatalog.cooldownManager.rules
 local ENTRY_KINDS = { b = true, s = true, i = true, e = true, t = true, a = true, d = true, g = true }
 -- Totem slots a key may name (Blizzard's MAX_TOTEMS is 4; room for more).
 CDM.TOTEM_SLOTS = 8
+-- The picker and compact player aura filters use the same lasting buffs.
+-- Crafted and fleeting versions share the aura across ranks.
+CDM.POTION_BUFFS = {
+    1236616, -- Light's Potential
+    1236994, -- Potion of Recklessness
+    1295132, -- Liquid Luster (the lasting aura)
+    1236998, -- Draught of Rampant Abandon
+    1238443, -- Potion of Zealotry
+}
 -- One aura entry for several spells of one effect. The key's number is not a
 -- spell and never reaches a spell API: `spell` gives the icon and tooltip,
 -- `ids` are the player auras looked for, from any caster, in one icon or bar

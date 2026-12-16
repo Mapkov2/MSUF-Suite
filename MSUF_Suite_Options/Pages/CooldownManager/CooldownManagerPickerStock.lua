@@ -7,6 +7,41 @@ Page.PickerStock = Stock
 local Plain = Page.Plain
 local EMPTY = {}
 
+-- Use the runtime's cap decision, including unlearned spells and compact
+-- potion groups, and reuse it while filtering the picker by name.
+function Stock.CappedAuras(slot)
+    if Page.Family(slot) ~= AURA or Page.ForeignSpec() then return EMPTY end
+    local setting = P.Suite.CDM.KEYS[slot].maxIcons
+    local limit = setting and P.Get(Page.ID, setting)
+    if not limit or limit <= 0 then return EMPTY end
+    local capped = {}
+    for _, row in ipairs(Page.Entries(slot) or EMPTY) do
+        local key = Page.EntryKey(row)
+        if key and Plain(row.known) ~= false and Plain(row.hiddenBy) == "cap" then capped[key] = true end
+    end
+    return capped
+end
+
+function Stock.ShowAllAuras(picker, key)
+    if P.Combat() or not Stock.CappedAuras(Page.selected)[key] then return end
+    local slot, spec, config = Page.selected, Page.Spec(), P.S.Config(Page.ID)
+    local setting = P.Suite.CDM.KEYS[slot].maxIcons
+    local limit = P.Get(Page.ID, setting)
+    local message = string.format("%s\n%s  %d  ›  0\n%s", Page.BarName(slot), Tr("Maximum icons"), limit,
+        Tr("0 = all; limits the whole bar, not each row."))
+    P.Confirm("suite.cdm.showAllAuras", message, function()
+        if P.Combat() or Page.EditorBlocked() or Page.selected ~= slot or Page.Spec() ~= spec or P.S.Config(Page.ID) ~= config then return end
+        if P.Get(Page.ID, setting) ~= limit or not Stock.CappedAuras(slot)[key] then return end
+        local ok, reason = P.Set(Page.ID, setting, 0)
+        if not ok then return Page.Fail(reason) end
+        if picker:IsShown() and not picker.choose then
+            picker.capped = EMPTY
+            Page.SetRaw(picker.note, "")
+            Page.FilterPicker()
+        end
+    end, Tr("Show all"), Tr("Cancel"))
+end
+
 local function ItemID(value)
     value = Plain(value)
     if type(value) == "number" and value > 0 then return value end
