@@ -287,6 +287,18 @@ do (function()
     A.Sync("c5")
     local over = C.AuraContainers.live.c5.over
     assert(over["group:b198717"] and not over["group:b198718"], "maxIcons failed to bound group overlay construction")
+    for _, rule in ipairs({ "procOnly", "usableOnly", "hideEmpty" }) do
+        overlay.ov = { [rule] = true }
+        overlay.hideEmpty = rule == "hideEmpty"
+        A.Sync("c5")
+        assert(over["group:b198718"], rule .. " may free the first place for the next group overlay")
+        overView.cooldownFixed = true
+        A.Sync("c5")
+        assert(not over["group:b198718"], "fixed places retained a permanently covered group overlay")
+        overView.cooldownFixed = false
+    end
+    overlay.ov, overlay.hideEmpty = C.EMPTY, nil
+    A.Sync("c5")
     assert(next(driver.events) == nil, "an inactive overlay retained the recipient driver")
     before = reads
     Fire("UNIT_AURA", "party1")

@@ -2025,6 +2025,50 @@ assert(e11.icon.mouse==false)
 Step("ess_showAura",false)
 assert(Calls("iconSync")==1 and Calls("auraSync")==1 and Calls("index")==1,"aura overlays follow showAura")
 Step("ess_showAura",true)
+-- A setting can expose a later icon without changing the resolved list.
+do
+    local oldCap,oldHide,oldFixed=config.ess_maxIcons,config.ess_hideReady,config.ess_cooldownFixed
+    local oldChoices=config.spellsData
+    local function Bound()
+        local rec=C.AuraContainers.live.ess.over.player
+        local slot=rec and rec.byAnchor[e12.icon]
+        return slot and rec.act[slot] and rec.entry[slot]==e12
+    end
+    config.spellsData=assert(Codec.EncodeSpells({e={b12={showAura=true}}}))
+    Step("ess_maxIcons",1)
+    assert(not e12.icon.layShown and not Bound(),"the second cooldown starts covered")
+    Step("ess_maxIcons",2)
+    assert(e12.icon.layShown and Bound(),"raising Maximum icons lost the newly visible overlay")
+    Step("ess_maxIcons",1)
+    local oldFirst,oldSecond=cdState[e11.spell],cdState[e12.spell]
+    local charging=chargeState[e11.spell].isActive
+    chargeState[e11.spell].isActive=false
+    cdState[e11.spell],cdState[e12.spell]=nil,{start=now,length=12}
+    Step("ess_hideReady",true)
+    assert(e12.icon.layShown and Bound(),"hiding a ready icon lost the active overlay behind it")
+    chargeState[e11.spell].isActive=charging
+    cdState[e11.spell],cdState[e12.spell]=oldFirst,oldSecond
+    Step("ess_hideReady",oldHide)
+    Step("spellsData",assert(Codec.EncodeSpells({e={b11={procOnly=true},b12={showAura=true}}})))
+    assert(e12.icon.layShown and Bound(),"a missing proc left the next cooldown without its aura")
+    Step("ess_cooldownFixed",true)
+    assert(not e12.icon.layShown and not Bound(),"the fixed first place must block the next cooldown")
+    Step("ess_cooldownFixed",oldFixed)
+    assert(e12.icon.layShown and Bound(),"releasing the fixed place did not restore the next overlay")
+    -- The first spell has no aura. Its spec-specific gate still changes the second overlay.
+    Step("spellsData",assert(Codec.EncodeSpells({e={b12={showAura=true}},s={[62]={b11={procOnly=true}}}})))
+    assert(not e12.icon.layShown and not Bound(),"the first spell should hold the only place on spec 63")
+    specIndex=1
+    Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+    Run()
+    assert(e12.icon.layShown and Bound(),"changing spec lost the overlay after a gated spell without an aura")
+    specIndex=2
+    Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+    Run()
+    assert(not e12.icon.layShown and not Bound(),"returning to the original spec left the overlay active")
+    config.ess_maxIcons,config.ess_hideReady=oldCap,oldHide
+    Step("spellsData",oldChoices)
+end
 Step("ess_strata",4)
 assert(bars.ess.frame.strata=="HIGH" and Calls("iconSync")+Calls("index")+Calls("layoutAll")==0 and Calls("vis")==1,
     "the frame layer restyles and repaints")

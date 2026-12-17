@@ -550,6 +550,8 @@ local function Compare(entry, live)
     -- Settings changes already refresh all affected behavior/auras. A spec
     -- change can keep the same entry list, so explicitly refresh its choices.
     local choicesChanged = overrideScopeChanged and wasChoices ~= entry.ov
+    -- Even an icon without an aura can free a place for a later overlay on a spec switch.
+    local view = choicesChanged and C.views[live.slot]
     local diff = choicesChanged
     for i = 1, #WATCH do
         if was[i] ~= entry[WATCH[i]] then
@@ -558,7 +560,7 @@ local function Compare(entry, live)
         end
     end
     local aura = was[UNIT_AT] ~= entry.unit or was[HASAURA_AT] ~= entry.hasAura or not SameSet(entry.auraIDs or EMPTY, wasIDs)
-        or (choicesChanged and entry.hasAura)
+        or (choicesChanged and entry.hasAura) or (view and not view.cooldownFixed and (view.maxIcons or 0) > 0)
     if diff or aura then touched[#touched + 1] = live end
     if aura then auraTouched[live] = true end
 end

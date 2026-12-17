@@ -323,11 +323,9 @@ function Recipients.Sync(slot, fam, view, plan, force, run, needs)
     local steady, limit = 0, view.maxIcons
     for i = 1, #entries do
         local entry = entries[i]
-        if over and entry.icon then
-            if type(limit) == "number" and limit > 0 and steady >= limit then break end
-            local hide = (entry.ov or C.EMPTY).hideReady
-            if hide == nil then hide = view.hideReady == true end
-            if hide ~= true then steady = steady + 1 end
+        if over and entry.icon and type(limit) == "number" and limit > 0 then
+            if steady >= limit then break end
+            if C.Auras.ReservesIcon(entry, view) then steady = steady + 1 end
         end
         if Wanted(entry, over, view) then
             list[1], where[1] = entry, i

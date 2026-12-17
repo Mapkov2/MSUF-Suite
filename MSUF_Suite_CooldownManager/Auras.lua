@@ -90,14 +90,17 @@ local function ReleaseFam(slot, fam)
     for unit in pairs(byUnit or EMPTY) do Retire(slot, fam, unit) end
 end
 
--- hideReady of a cooldown entry, as the time layer reads it; placeholders
--- never hide.
-local function Hides(entry, view)
-    if entry.src == "p" then return false end
-    local hide = (entry.ov or EMPTY).hideReady
-    if hide == nil then hide = view.hideReady == true end
-    return hide == true
+-- Only permanent places can rule out a later overlay. In compact mode
+-- Time and Effects can hide an icon without rebuilding its aura bindings.
+local function ReservesIcon(entry, view)
+    if view.cooldownFixed or entry.src == "p" then return true end
+    local ov = entry.ov or EMPTY
+    if entry.hideEmpty or ov.usableOnly or ov.procOnly then return false end
+    local hide = ov.hideReady
+    if hide == nil then hide = view.hideReady end
+    return hide ~= true
 end
+Auras.ReservesIcon = ReservesIcon
 
 -- Entries of one unit a container shows, in plan order, into list/where.
 -- Register the whole resolved aura list. Only Blizzard knows which entries
@@ -119,7 +122,7 @@ local function Collect(plan, unit, over, view)
         if over then
             if entry.icon then
                 if limit and steady >= limit then break end
-                if not Hides(entry, view) then steady = steady + 1 end
+                if limit and ReservesIcon(entry, view) then steady = steady + 1 end
                 if entry.family == FAMILY.COOLDOWN and entry.hasAura and entry.src ~= "p" and OnUnit(entry, unit) then
                     local ov = entry.ov or EMPTY
                     -- An item's use buff (itemAura) shows like a spell's buff.

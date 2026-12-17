@@ -2378,6 +2378,19 @@ assert(qp.slots.s2.enabled==true,"with hideReady any icon may move up")
 q1.ov={hideReady=false}
 A.Sync("uti")
 assert(qp.slots.s2.enabled==false,"per-spell rule: the first icon always holds the one place")
+-- A conditionally hidden icon can give up its position even with hideReady disabled.
+q1.icon.layShown=false
+for _,rule in ipairs({"procOnly","usableOnly","hideEmpty"}) do
+    q1.ov={hideReady=false,[rule]=true}
+    q1.hideEmpty=rule=="hideEmpty"
+    A.Sync("uti")
+    assert(qp.slots.s2.enabled and qs.slots.s2.enabled,rule.." lost the next player or target overlay")
+    uti.cooldownFixed=true
+    A.Sync("uti")
+    assert(not qp.slots.s2.enabled and not qs.slots.s2.enabled,"fixed slots must reserve the first place")
+    uti.cooldownFixed=false
+end
+q1.hideEmpty,q1.icon.layShown=nil,true
 q1.ov=C.EMPTY
 local ph=Over("p1",UtiIcon(true),{src="p",hasAura=false})
 Plan("uti",1,{ph,q1,q4,q3})

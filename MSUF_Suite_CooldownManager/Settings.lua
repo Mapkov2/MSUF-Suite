@@ -45,6 +45,8 @@ end
 Work({ "x", "y", "anchor", "anchorFrame", "side", "gap" }, { layout = true })
 Work({ "align", "spacing", "perRow", "maxIcons", "vertical", "grow" }, { layout = true, flow = true })
 Work({ "cooldownFixed" }, { layout = true })
+-- These settings can expose a previously covered cooldown without changing the plan.
+Work({ "cooldownFixed", "maxIcons", "hideReady" }, { overlay = true })
 Work({ "centerFirst" }, { layout = true, flow = true })
 Work({ "overflow", "maxIcons" }, { resolve = true })
 Work({ "shareContents" }, { resolve = true })
