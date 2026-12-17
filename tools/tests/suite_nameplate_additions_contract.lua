@@ -9,7 +9,7 @@ end
 local NS = { Client = { isForever = false }, Public = Public, Finite = Finite,
     IsSecret = function(value) return not Public(value) end, Safety = { IsForbidden = function() return false end } }
 local private = { NS = NS, Suite = NS, Geometry = {}, ExtensionLayout = {}, Mode = { LOOK_BLIZZARD = 2 } }
-local writes, combat, selected, instance = 0, false, false, "none"
+local writes, combat, instance = 0, false, "none"
 NS.IsCombatLocked = function() return combat end
 NS.InCombat = NS.IsCombatLocked
 NS.Client.AuraBuildBlocked = function() return false end
@@ -57,17 +57,7 @@ local function Region()
 end
 
 CreateFrame = function(_, _, parent) local frame = Region() frame.parent = parent return frame end
-local time = 240
-GetTime = function() return time end
-local npcName, guid = "Ember Ward", "Creature-0-1-2-3-19722-ABC"
-UnitName = function() return npcName end
-UnitGUID = function() return guid end
-local ownTotem = false
-UnitIsOwnerOrControllerOfUnit = function(owner, unit)
-    assert(owner == "player" and (unit == "nameplate1" or unit == "nameplate2"))
-    return ownTotem
-end
-UnitIsUnit = function(_, unit) if unit == "arena2" then return secret end return unit == "target" and selected end
+UnitIsUnit = function(_, unit) if unit == "arena2" then return secret end return false end
 IsInInstance = function() return instance ~= "none", instance end
 UnitPvpClassification = function() return 4 end
 Enum = { PvPUnitClassification = { FlagCarrierHorde = 4 } }
@@ -93,54 +83,13 @@ end
 for _, forever in ipairs({ false, true }) do
     NS.Client.isForever = forever
     assert(MarkerPlan({}) == nil, "default options retained a marker plan")
-    time = 240
     local state = { uf = Region(), plate = Region(), unit = "nameplate1", kind = "enemyNpc", prefix = "enemy" }
-    local rules = MarkerPlan({ nameplateNpcDimList = "19722", nameplateNpcIconList = "Ember Ward",
-        nameplateTotemIcons = true, nameplateTotemList = "2484:15", nameplateTotemIconOnly = true })
-    assert(rules.needsNames, "per-type NPC rules lost the native name update subscription")
-    marks.Context(rules)
-    marks.Paint(state, rules)
-    assert(state.markerOpacity == 0 and state.unitMarker.frame.parent == state.plate, "replacement icon did not survive plate alpha")
-    assert(state.unitMarker.icon.texture == 887 and state.unitMarker.glow.shown, "totem art was not selected")
-    assert(state.unitMarker.cooldown.timer[1] == 240 and state.unitMarker.cooldown.timer[2] == 15, "totem timer was not armed")
-    selected = true
-    marks.Paint(state, rules)
-    assert(state.markerOpacity == nil, "rules hid the selected unit")
-    selected, npcName, guid = false, secret, secret
-    marks.Invalidate(state)
-    marks.Paint(state, rules)
-    assert(state.markerOpacity == nil and not state.unitMarker.frame.shown, "restricted identity inherited an old marker")
-    npcName, guid = "Ember Ward", "Creature-0-1-2-3-19722-ABC"
-    marks.Release(state)
-    assert(not state.unitMarker.frame.shown and not state.unitMarker.cooldown.shown, "pooled marker survived release")
-    time = 245
-    marks.Paint(state, rules)
-    assert(state.unitMarker.cooldown.timer[1] == 240, "a returning plate reset the totem's first sighting")
-    local originalGUID = guid
-    local other = { uf = Region(), plate = Region(), unit = "nameplate2", kind = "enemyNpc", prefix = "enemy" }
-    time = 246
-    for i = 1, 128 do
-        guid = originalGUID .. (forever and "F" or "R") .. i
-        marks.Invalidate(other)
-        marks.Paint(other, rules)
-    end
-    guid = originalGUID
-    marks.Invalidate(state)
-    marks.Paint(state, rules)
-    assert(state.totemStart == 240, "cache eviction restarted the clock of a visible totem")
-    local onlyTotems = MarkerPlan({ nameplateTotemIcons = true, nameplateTotemList = "2484:15" })
-    assert(onlyTotems.needsNames, "per-type totem rules lost the native name update subscription")
-    ownTotem = true
-    marks.Paint(state, onlyTotems)
-    assert(not state.totemRule and not state.unitMarker.frame.shown, "own Shaman totem was painted on the foreign-unit path")
-    marks.Invalidate(state)
-    ownTotem = secret
-    marks.Paint(state, onlyTotems)
-    assert(not state.totemRule, "restricted owner was treated as a foreign totem")
-    ownTotem = false
-    marks.Release(other)
-    marks.Release(state)
-
+    local retired = { nameplateNpcHideList = "19722", nameplateNpcDimList = "19722", nameplateNpcIconList = "Ember Ward",
+        nameplateTotemIcons = true, nameplateTotemList = "2484:15", nameplateTotemIconOnly = true }
+    retired.enemyNameplateNpcIconList, retired.neutralNameplateNpcDimList = "Ember Ward", "19722"
+    retired.friendlyNpcNameplateTotemIcons = true
+    assert(not MarkerPlan(retired), "saved NPC lists still activate identity matching")
+    assert(not NS.NameplateKinds.BitsOf.nameplateNpcHideList and not NS.NameplateKinds.BitsOf.nameplateTotemIcons)
     local arena = MarkerPlan({ nameplateArenaNumbers = true, nameplateArenaSpecs = true, nameplateObjectives = true })
     state.kind, instance = "enemyPlayer", "arena"
     marks.Context(arena)
@@ -226,6 +175,28 @@ personal.Disable()
 assert(prd.HealthBarsContainer.height == 13 and prd.PowerBar.height == 13
     and prd.PowerBar:GetStatusBarTexture().texture == "native", "personal bars did not restore their native appearance")
 
+-- The personal display is independent of every plate look. Combat changes wait for regen.
+local function CheckPersonal()
+    module.config = { friendlyLook = 2, enemyLook = 2, nameplatePersonalStyle = 3 }
+    NS.NameplateKinds.Resolve(module.config)
+    assert(not NS.NameplateKinds.Skinned.friendly)
+    personal.Configure(module)
+    assert(prd.HealthBarsContainer.height == 10 and prd.PowerBar.height == 5, "Blizzard friendly look blocked the personal display")
+    combat = true
+    module.config.nameplatePersonalEnabled = false
+    personal.Configure(module)
+    assert(prd.PowerBar.height == 5, "protected personal display changed in combat")
+    combat = false
+    personal.Refresh()
+    assert(prd.PowerBar.height == 13, "disabling personal styling did not restore native bars")
+    module.config.nameplatePersonalStyle, module.config.nameplatePersonalTexture = 2, "personalTest"
+    module.config.nameplatePersonalEnabled = true
+    personal.Configure(module)
+    assert(prd.PowerBar:GetStatusBarTexture().texture == "personalTest", "personal texture not applied")
+    personal.Disable()
+end
+for _, forever in ipairs({ false, true }) do NS.Client.isForever = forever CheckPersonal() end
+
 local options = { Suite = NS, Gates = {}, Get = function() return 2 end, Tr = function(value) return value end }
 options.NameplatesPreviewState = { Setting = function() return 2 end }
 options.NameplatesWorkspace = { Kind = function() return "enemy" end }
@@ -250,9 +221,10 @@ for _, build in ipairs(options.NameplatesRegistryData) do
 end
 assert(nameFormat and nameFormat[2][1] == "enemy" and nameFormat[3] == "opt_fonts:fonts_name_shortening",
     "enemy name formatting lost its editor or font search route")
+assert(not byKey.plateNpcMarkers, "retired NPC list still has a section")
 local scopes = {
     plateHealthDisplay = "friendlyNpc", platePvpMarkers = "enemy",
-    plateNpcMarkers = "neutral", auraSpellEmphasis = "enemy", platePersonalDisplay = "friendly",
+    auraSpellEmphasis = "enemy",
 }
 for key, scope in pairs(scopes) do
     local section = assert(byKey[key], key .. " did not reach the nameplate workspace")
@@ -260,5 +232,8 @@ for key, scope in pairs(scopes) do
         key .. " had no scope after workspace arrangement")
     assert(not options.Gates.nameplates({ section = key }, ""), key .. " offered edits with the Blizzard look")
 end
+
+assert(options.Gates.nameplates({ section = "platePersonalDisplay" }, "nameplatePersonalStyle"),
+    "personal styling still depends on another plate's look")
 
 print("Nameplate additions: runtime ownership, public and secret units, aura emphasis, healing, personal styling and options passed")

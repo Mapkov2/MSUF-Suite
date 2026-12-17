@@ -12,7 +12,7 @@ local active, waiting
 
 -- The player's own plate is no plate type: its incoming heals follow the settings of friendly players.
 local function HidesIncomingHeals()
-    return Kinds.Views.friendly.nameplateHideIncomingHeals == true
+    return Kinds.Skinned.friendly and Kinds.Views.friendly.nameplateHideIncomingHeals == true
 end
 
 local function Available(region)
@@ -137,7 +137,8 @@ local function Apply(record, config)
     local frame = record.frame
     local container = frame.HealthBarsContainer
     local health, power = Available(container) and container.healthBar or nil, frame.PowerBar
-    local style = config and config.nameplatePersonalStyle or default
+    local personal = config and config.nameplatePersonalEnabled ~= false and config or nil
+    local style = personal and personal.nameplatePersonalStyle or default
     local texture
     if style == suiteTexture then texture = S.ResolveTexture(config.nameplatePersonalTexture) end
     if style == compact then texture = flat end
@@ -149,7 +150,7 @@ local function Apply(record, config)
         local hide = config and HidesIncomingHeals()
         if hide or next(record.heals) then private.ExtensionLayout.IncomingHeals(record.heals, health, hide and 0 or 1) end
     end
-    Auras(record, config)
+    Auras(record, personal)
 end
 
 function Personal.Refresh()
@@ -181,9 +182,9 @@ end
 function Personal.Configure(module)
     owner = module
     local config = module.config
-    local enabled = module.active and Kinds.Skinned.friendly
-        and (HidesIncomingHeals() or (config.nameplatePersonalStyle or default) ~= default
-            or (config.nameplatePersonalAuras or 1) ~= 1)
+    local styled = config.nameplatePersonalEnabled ~= false
+        and ((config.nameplatePersonalStyle or default) ~= default or (config.nameplatePersonalAuras or 1) ~= 1)
+    local enabled = module.active and (styled or HidesIncomingHeals())
     if enabled and not active then
         if not eventFrame then
             eventFrame = CreateFrame("Frame")

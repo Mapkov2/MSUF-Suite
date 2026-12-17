@@ -125,6 +125,11 @@ end
 -- colors (EditorChips' default: catalog colors and host colors).
 function A.Colors(part, kind)
     local rules, relevant, hosts = P.EditorChips.DefaultColors(mod, part, kind)
+    -- Keep the text shortcut in the legacy bar palette. Homes use their own section palettes.
+    if part.key == "enemyPower" and rules and not mod.spec.homes then
+        local text = mod.rows.Rule(P.NameplatesRegistry.Stored(kind, "enemyPowerTextColor"))
+        if text and not text.hidden then rules[#rules + 1] = text end
+    end
     if part.key == "name" then return rules, relevant, hosts, true end
     if part.key == "healthText" or part.key == "castText" or part.key == "castTarget" or part.key == "castTime" then
         return rules or {}, relevant, function()

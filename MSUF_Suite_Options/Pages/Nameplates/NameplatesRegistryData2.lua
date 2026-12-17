@@ -521,13 +521,6 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     { "shown",
         { "*TargetClassResource", K4, "classResources", presence = true },
     },
-    { "targetFrame",
-        { "targetUnitFrameResource", ALL, "classResources", hint = "B9" },
-        { "targetUnitFrameResourceWidth", ALL, "classResources", hint = "B9", number = true },
-        { "targetUnitFrameResourceHeight", ALL, "classResources", hint = "B9", number = true },
-        { "targetUnitFrameResourceY", ALL, "classResources", hint = "B9", number = true },
-        { "targetUnitFrameResourceStyle", ALL, false, hidden = "retail", hint = "B9" },
-    },
 } end
 Data[#Data + 1] = function(E, N, F, FN, ALL)
     local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }

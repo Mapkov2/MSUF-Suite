@@ -28,14 +28,34 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local SOFT_ART = { Enemy = "Interface\\Cursor\\Attack", Friend = "Interface\\Cursor\\Speak",
     Interact = "Interface\\Cursor\\Interact" }
 local PIPS, PIP_GAP, PIPS_FILLED = 5, 2, 3
-local MARKER_FEATURES = { "nameplateArenaNumbers", "nameplateArenaSpecs", "nameplateGroupPointer", "nameplateObjectives",
-    "nameplateTotemIcons" }
+local MARKER_FEATURES = { "nameplateArenaNumbers", "nameplateArenaSpecs", "nameplateGroupPointer", "nameplateObjectives" }
 local MARKER_ART = { enemy = "nameplates-icon-flag-horde", friendly = "nameplates-icon-flag-alliance" }
 local AURA_GROUP_BASE = 5
 
 local State = P.NameplatesPreviewState
 -- A setting of the plate type a sample draws as (m: the sample's metrics).
 local Get = State.Value
+
+-- The editor's Normal / Has aggro chips exercise the same independent overrides.
+function Extras.AggroHealth(editor, s, m, hex)
+    local enabled = s.prefix == "enemy" and not m.skinDisabled and not m.namesOnly
+    local aggro = enabled and not editor.enemyPlayer and State.Get(editor, "aggro")
+    if aggro and Get(m, "enemyAggroPulse") then
+        if not s.healthPulse then
+            local pulse = s.bar:CreateTexture(nil, "OVERLAY", nil, -1)
+            pulse:SetAllPoints(s.progress)
+            pulse:SetColorTexture(1, 1, 1, .45)
+            pulse:SetBlendMode("ADD")
+            s.healthPulse = pulse
+        end
+        local mask = s.border.slanted and s.border.fillMask or nil
+        s.pulseMask = Style.ReplaceSlantedMask(s.healthPulse, s.pulseMask, mask)
+        s.healthPulse:Show()
+    elseif s.healthPulse then s.healthPulse:Hide() end
+    if aggro and Get(m, "enemyAggroFillEnabled") then return Get(m, "enemyAggroFillColor") end
+    if enabled and Get(m, "enemyBaseFillEnabled") then return Get(m, "enemyBaseFillColor") end
+    return hex
+end
 
 ------------------------------------------------------------------ rings
 local function RingPlan(config, side)
@@ -147,8 +167,9 @@ end
 
 local function BuildResource(editor, s)
     local row = PixelLayoutRegion(CreateFrame("Button", nil, s.cell))
+    row.paintResource = P.Suite.HostBridge.ClassPowerSample()
     row.pips = {}
-    for index = 1, PIPS do
+    for index = 1, row.paintResource and 0 or PIPS do
         local back = PixelLayoutRegion(row:CreateTexture(nil, "BACKGROUND"))
         back:SetColorTexture(.08, .08, .08, .9)
         row.pips[index] = { back = back, fill = PixelLayoutRegion(row:CreateTexture(nil, "ARTWORK")) }
@@ -159,12 +180,13 @@ local function BuildResource(editor, s)
 end
 
 -- Your class resource on the target's plate (MSUF_Suite_Nameplates/TargetResource.lua):
--- pips under the health bar, three of five full.
+-- ask the host for the active resource. Earlier hosts use a five-point sample.
 function Extras.ClassResource(editor, s, m)
     local on = Placed(editor, s, m) and not m.namesOnly and Get(m, "targetClassResource") == true
         and editor:LayerOn("target") and editor:LayerOn("classResource") and State.Shown(editor, "target")
     local row = s.classResource
     if not on then
+        if row and row.resourceSceneRoot then row.resourceSceneRoot:Deactivate() end
         if row then row:Hide() end
         return
     end
@@ -173,6 +195,10 @@ function Extras.ClassResource(editor, s, m)
     row:SetSize(width, height)
     row:ClearAllPoints()
     row:SetPoint("TOP", s.bar, "BOTTOM", 0, Get(m, "targetClassResourceY") or -6)
+    if row.paintResource then
+        row:SetShown(row.paintResource(row, width, height))
+        return
+    end
     local color = PowerBarColor and PowerBarColor.COMBO_POINTS or { r = 1, g = .8, b = 0 }
     local slot = (width - (PIPS - 1) * PIP_GAP) / PIPS
     for index, pip in ipairs(row.pips) do
@@ -191,11 +217,10 @@ local function MarkerOn(m)
     for _, key in ipairs(MARKER_FEATURES) do
         if Get(m, key) == true then return true end
     end
-    local list = Get(m, "nameplateNpcIconList")
-    return type(list) == "string" and list ~= ""
+    return false
 end
 
--- The PvP / group / totem marker above the name (MSUF_Suite_Nameplates/UnitMarkers.lua):
+-- The PvP / group marker above the name (MSUF_Suite_Nameplates/UnitMarkers.lua):
 -- whenever a feature that draws it is on.
 function Extras.PvPMarker(editor, s, m)
     local on = Placed(editor, s, m) and editor:LayerOn("status") and MarkerOn(m)

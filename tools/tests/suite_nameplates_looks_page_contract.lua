@@ -189,10 +189,60 @@ local preview = assert(ui.preview, "the workspace does not know its editor")
 preview.body:SetSize(1300, 640)
 preview:Layout()
 
+-- Personal has its own sample and leaves the last real plate type intact.
+do
+    local previous = Workspace.Kind()
+    Workspace.PickTab("personal")
+    mw:RunTimers(1000)
+    local personal = assert(preview.personalPage, "the personal tab has no preview")
+    Check(Workspace.Tab() == "personal" and Workspace.Kind() == previous, "personal changed the selected plate type")
+    Check(personal.frame:IsVisible() and not preview.canvas:IsShown() and not preview.inspector:IsShown()
+        and not preview.elementPanel:IsShown() and not ui.copy:IsShown() and not ui.reset:IsShown(), "other plate UI on personal tab")
+    local function Available(key)
+        return P.RuleEnabled("nameplates", P.catalog.nameplates.rules[key], nil, true, true)
+    end
+    Check(not Available("nameplatePersonalTexture") and not Available("nameplatePersonalAuraSize"),
+        "unused personal texture and aura size should explain the prerequisite")
+    local function Change(values)
+        assert(P.SetMany("nameplates", values))
+        mw:RunTimers(1000)
+    end
+    Change({ nameplatePersonalStyle = 3, nameplatePersonalAuras = 4, nameplatePersonalAuraCount = 3, nameplatePersonalAuraSize = 24 })
+    Check(Available("nameplatePersonalAuraSize"), "active personal aura controls are disabled")
+    Check(personal.health:GetHeight() == 10 and personal.power:GetHeight() == 5, "compact personal bars missing")
+    Check(personal.buffs[3]:IsVisible() and personal.debuffs[3]:IsVisible() and personal.buffs[3]:GetWidth() == 24,
+        "personal aura rows, count or size did not update")
+    Change({ nameplatePersonalAuraCount = 12, nameplatePersonalAuraSize = 40 })
+    preview.body:SetSize(550, 420)
+    preview:Layout()
+    Check(personal.debuffs[12]:IsVisible() and personal.sample:GetWidth() * personal.sample:GetScale() <= personal.preview:GetWidth()
+        and personal.panel:GetHeight() + personal.preview:GetHeight() <= 420, "large aura rows do not fit a narrow preview")
+    preview.body:SetSize(1300, 640)
+    preview:Layout()
+    Check(personal.panel:GetWidth() + personal.preview:GetWidth() <= 1300, "personal panel covers preview")
+    Change({ nameplatePersonalAuras = 3, nameplatePersonalAuraCount = 1 })
+    Check(not personal.buffs[1]:IsVisible() and personal.debuffs[1]:IsVisible() and not personal.debuffs[2]:IsVisible(), "stale personal icons")
+    Change({ nameplatePersonalStyle = 2 })
+    Check(Available("nameplatePersonalTexture"), "selected Suite texture control is disabled")
+    Change({ nameplatePersonalEnabled = false })
+    Check(not Available("nameplatePersonalStyle"), "personal controls ignored the styling switch")
+    Check(not personal.debuffs[1]:IsVisible() and personal.power:GetHeight() > 5, "disabled styling left the sample modified")
+    Change({ nameplatePersonalEnabled = true, nameplatePersonalStyle = 1, nameplatePersonalAuras = 1,
+        nameplatePersonalAuraCount = 6, nameplatePersonalAuraSize = 20 })
+    Workspace.PickTab("enemy")
+    Check(not personal.frame:IsShown() and preview.canvas:IsVisible() and ui.copy:IsShown(), "personal blocked enemy editor")
+    assert(P.NameplatesNav.Reveal("nameplatePersonalAuraSize"))
+    Check(Workspace.Tab() == "personal" and personal.frame:IsVisible(), "search did not reopen personal")
+    assert(P.NameplatesNav.Reveal("enemyCastHeight"))
+    Check(Workspace.Tab() == "enemy" and not personal.frame:IsShown(), "ordinary search did not exit personal")
+    Workspace.PickTab("all")
+    mw:RunTimers(1000)
+    assert(M.SyncExternalHistoryState())
+end
 -- 1. the first visit.
 local tabs = {}
 for _, button in ipairs(ui.selector.buttons or {}) do tabs[#tabs + 1] = button._msuf2Value end
-Check(table.concat(tabs, " ") == "all enemy neutral friendly friendlyNpc", "the tabs are " .. table.concat(tabs, " "))
+Check(table.concat(tabs, " ") == "all enemy neutral friendly friendlyNpc personal", "the tabs are " .. table.concat(tabs, " "))
 Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled, "the explicit All tab did not reopen")
 Check(not preview.samplesByPrefix.friendly, "opening All built an invisible friendly plate")
 local page = assert(preview.looksPage, "All nameplates has no look column")

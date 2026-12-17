@@ -18,7 +18,7 @@ local Text = P.Suite.NameplateText
 Rows.OVERLAY_TITLES = {
     visibilityRules = "Visibility rules", stackingDistance = "Stacking and distance",
     clickAndRange = "Click area and range", textStyle = "Text style", spellList = "Spell list",
-    npcLists = "NPC lists", spellEmphasis = "Spell emphasis", personalDisplay = "Personal resource display",
+    spellEmphasis = "Spell emphasis", personalDisplay = "Personal resource display",
     dotColors = "DoT health colors",
 }
 -- Host settings without a catalog rule: their row label.

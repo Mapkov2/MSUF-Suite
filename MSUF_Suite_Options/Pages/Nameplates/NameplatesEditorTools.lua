@@ -229,7 +229,8 @@ local SAMPLE_STATES = {
     { key = "interruptedSample", label = "Interrupted", shown = InterruptFeedback, enabled = CanCast, custom = true,
       read = function(ui) return Casting(ui) and State().Get(ui, "interrupted") end,
       write = Field("interruptedSample", StartCast) },
-    { key = "aggroSample", label = "Aggro", shown = EnemySample, custom = true, write = Field("aggroSample"),
+    { key = "aggroSample", label = "Aggro", shown = function(ui) return ui.sampleKind == "enemy" and not ui.enemyPlayer end,
+      custom = true, write = Field("aggroSample"),
       read = function(ui) return State().Get(ui, "aggro") end },
     { key = "questSample", label = "Quest", read = Quest, shown = EnemySample, custom = true,
       write = Field("questSample", function(ui, on)
@@ -398,7 +399,8 @@ end
 local function Plain(ui) return not Target(ui) and not State().Get(ui, "mouseover") and not State().Get(ui, "ooc") end
 local function Normal(ui)
     if ui.sampleKind == "friendly" then return Plain(ui) and ui.friendlyOutsider == true end
-    return Plain(ui) and not Casting(ui) and not State().Get(ui, "aggro") and ui.previewRole == nil and not ui.enemyPlayer
+    local defaultRole = ui.scope == "neutral" and 8 or nil
+    return Plain(ui) and not Casting(ui) and not State().Get(ui, "aggro") and ui.previewRole == defaultRole and not ui.enemyPlayer
 end
 
 -- The plain plate: no target, mouseover, out of combat, cast or aggro (the chip released the selected part's states).
@@ -408,7 +410,7 @@ local function SetNormal(ui)
     ui.targetSample, ui.focusSample, ui.aggroSample, ui.questSample = false, false, false, false
     ui.mouseoverSample, ui.hoverHealth, ui.opacitySample = false, nil, false
     ui.castingSample, ui.uninterruptible, ui.interruptedSample, ui.forceCastDemo = false, false, false, nil
-    if ui.sampleKind == "friendly" then ui.friendlyOutsider = true else SetType(ui, nil) end
+    if ui.sampleKind == "friendly" then ui.friendlyOutsider = true else SetType(ui, ui.scope == "neutral" and 8 or nil) end
     ui:Paint()
 end
 

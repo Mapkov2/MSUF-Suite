@@ -6,7 +6,6 @@ local X, Kinds = P.Suite.NameplateExtensions, P.Suite.NameplateKinds
 local DISPLAY_SECTIONS = {
     plateHealthDisplay = { enemy = 21, neutral = 21, friendly = 21, friendlyNpc = 21 },
     platePvpMarkers = { enemy = 71, friendly = 71 },
-    plateNpcMarkers = { enemy = 72, neutral = 72, friendlyNpc = 72 },
     auraSpellEmphasis = { enemy = 31, neutral = 31, friendly = 31, friendlyNpc = 31 },
     platePersonalDisplay = { friendly = 51 },
 }
@@ -27,6 +26,7 @@ end
 local function Gates()
     local previous = P.Gates.nameplates
     P.Gates.nameplates = function(rule, key)
+        if rule.section == "platePersonalDisplay" then return true end
         if rule.section == "castExtensions" or rule.section == "combatExtensions" or rule.section == "plateInteraction"
             or rule.section == "plateContext" or rule.section == "plateDimensions" or rule.section == "enemyLoadConditions"
             or rule.section == "plateOpacity"

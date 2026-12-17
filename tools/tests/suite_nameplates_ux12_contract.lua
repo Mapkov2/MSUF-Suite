@@ -76,6 +76,26 @@ do
     P.Confirm = function(_, text, fn, yes, no) question, accept, verb, cancel = text, fn, yes, no end
     Rows.CatalogRow = function() return -30 end
     P.M.TrackRefresh = function() end
+    -- The cut row reserves a divider under its button, inside the inspector at both widths.
+    for _, width in ipairs({ 180, 400 }) do
+        local frame, dashes = env.CreateFrame("Frame"), {}
+        local create = frame.CreateTexture
+        function frame:CreateTexture(...)
+            local dash = create(self, ...)
+            dashes[#dashes + 1] = dash
+            return dash
+        end
+        local y = Rows.EDITORS.slantedCut({ ctx = {}, controlWidth = width, width = width + 40, sectionId = "test" },
+            { widgets = {}, frame = frame }, { keys = { R.Stored("neutral", "slantedDirection") } })
+        assert(#dashes > 1, "Cut direction and Rounded have no dashed separator")
+        local right
+        for _, dash in ipairs(dashes) do
+            local _, _, _, x, top = dash:GetPoint(1)
+            assert(x >= 16 and (not right or x > right) and top <= -62 and top > y and dash:GetHeight() == 1)
+            right = x + dash:GetWidth()
+        end
+        assert(right == width + 16, "the shape divider does not fit the controls")
+    end
     local key = R.Stored("neutral", "roundedHealth")
     Rows.EDITORS.roundedAll({ ctx = {}, controlWidth = 300, width = 320, sectionId = "test" }, { widgets = {}, frame = {} },
         { keys = { key } })
@@ -108,7 +128,7 @@ assert(R.Setting("enemyHealthGlossEnabled").label == "Health gloss strength (%)"
 local part, group = R.PartOf(R.Stored("enemy", "targetClassResource"))
 assert(part and part.key == "classResource" and group.id == "shown", "E28: the class resource has no part")
 part, group = R.PartOf("targetUnitFrameResource")
-assert(part and part.key == "classResource" and group.id == "targetFrame", "E28: the target frame rows sit elsewhere")
+assert(not part and R.Dropped("targetUnitFrameResource"), "the unit frame resource leaked into Nameplates")
 assert(Elements.BY_KEY.classResource and Elements.ForHandle({ _key = "enemy.classResource" }).key == "classResource",
     "E28: the class resource pips do not select their part")
 part = R.LegacySection("suite_nameplates_classResources")

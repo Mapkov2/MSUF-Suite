@@ -2,7 +2,7 @@ local _, P = ...
 -- Where every nameplate setting lives in the editor (Menu/EditorHomes.lua; the format: HOMES-SEAM): the list rows
 -- (homes), their sections and the rules that put each setting of a part in one section. Rules name the registry
 -- data's keys (NameplatesRegistryData*.lua); "<home>/<section>" places a setting in another home.
--- + opens a section, ~ is a caption over the sections after it.
+-- + keeps a section visible, ~ is a caption. A fold styled "open" starts expanded.
 local Data = {}
 P.NameplatesHomesData = Data
 -- The three health fills of the picture: the mob type colors, Blizzard's own fill, the MSUF unit frame NPC colors.
@@ -79,25 +79,40 @@ local function FriendlyPanel(list, scope, mod)
     end
 end
 
+local function HealthPanel(list, scope)
+    if scope ~= "enemy" and scope ~= "neutral" then return end
+    for _, group in ipairs(list) do
+        if group.id == "Color" then
+            group.plan[#group.plan + 1] = { id = scope == "enemy" and "aggroLink:enemy" or "aggroLink:neutral",
+                editor = "aggroLink", scope = scope, keys = {}, record = {} }
+            return
+        end
+    end
+end
+
 local AURA_SECTIONS = { "+Which ones", "+Rows and place", "Icon look", "Countdown and stacks", "Duration bar", "Mouse",
     "Every aura row" }
 Data.homes = {
     { key = "plate", label = "Whole nameplate", sub = "Size, distance, when shown", switch = "plate",
         parts = { "plate", "visibility", "opacity" },
-        sections = { "+Size", "+Look", "~When it shows", "Which plates show", "Stacking and distance", "Click area and range",
-            "Hide or mark NPCs", "Personal resource display", "~How it looks", "Opacity", "Font", "Guild and title" } },
-    { key = "health", label = "Health bar", sub = "Mob colors, absorbs, shape", switch = "health",
+        styles = { Size = "open", Look = "open" },
+        sections = { "Size", "Look", "~When it shows", "Which plates show", "Stacking and distance", "Click area and range",
+            "Personal resource display", "~How it looks", "Opacity", "Font", "Guild and title" } },
+    { key = "health", label = "Health bar", arrange = HealthPanel, sub = "Mob colors, absorbs, shape", switch = "health",
         parts = { "health", "threshold" },
         sections = { "+Color", "~Changes its color when", "It is casting", "My DoTs are on it", "It can be executed",
-            "+Texture", "~How it looks", "Absorbs", "Shape", "Gradient and gloss", "~Colors by mob", "Which mob types",
+            "~How it looks", "Texture", "Absorbs", "Shape", "Gradient and gloss", "~Colors by mob", "Which mob types",
             "Other colors", "Quest mobs" },
         switches = { ["It is casting"] = "*CastHealthColors", ["My DoTs are on it"] = "*AuraColorsEnabled",
             ["It can be executed"] = "*ThresholdEnabled", ["Quest mobs"] = "*QuestColors",
             ["Gradient and gloss"] = "*HealthGradientEnabled" },
         styles = { ["Color"] = "tiles" } },
+    { key = "power", label = "Power bar", switch = "enemyPower", parts = { "enemyPower" },
+        sections = { "+Where it sits", "+Color", "~How it looks", "Texture and fill", "Border", "Gradient and gloss" },
+        switches = { ["Gradient and gloss"] = "*PowerGradientEnabled" } },
     { key = "threat", label = "Threat", switch = "aggroBorder", sub = "Tank colors, border, flash",
         parts = { "aggroBorder", "threatFlash", "threatHighlight", "ExtraTextThreat", "ExtraTextTankThreat" },
-        sections = { "+Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
+        sections = { "+Health bar", "Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
         switches = { ["Aggro flash"] = "threatFlash" } },
     { key = "name", label = "Name", arrange = FriendlyPanel, titles = { friendly = "Friendly players" }, sub = "Level, guild, NPC title", switch = "name",
         parts = { "name", "level", "ExtraTextGuild", "ExtraTextTitle" },
@@ -109,9 +124,12 @@ Data.homes = {
         parts = { "healthText", "ExtraTextAbsorb" },
         sections = { "+What it shows", "Only on mouseover", "Absorb amount" },
         switches = { ["Only on mouseover"] = "*HealthTextMouseover", ["Absorb amount"] = "*ExtraTextAbsorb" } },
-    { key = "cast", label = "Castbar", sub = "All plates", switch = "cast",
+    { key = "powerText", label = "Power text", switch = "powerText", lockSections = true, parts = { "powerText", "ExtraTextResource" },
+        sections = { "+What it shows", "Only on mouseover", "Current and maximum text" },
+        switches = { ["Only on mouseover"] = "*PowerTextMouseover", ["Current and maximum text"] = "*ExtraTextResource" } },
+    { key = "cast", label = "Castbar", sub = "All plates", switch = "cast", headerColors = "Color",
         parts = { "cast", "castText", "castTime", "castIcon", "castTarget", "castShield" },
-        sections = { "+What it shows", "+Color", "+Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
+        sections = { "+What it shows", "+Color", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
             "Spell name", "Cast time", "Spell icon" },
         switches = { ["Interrupted"] = "*InterruptFeedbackEnabled", ["Cast time"] = "*CastTimeEnabled" } },
     { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", switch = "auras", picker = true,
@@ -128,11 +146,6 @@ Data.homes = {
             ["Focus border"] = "*HighlightFocus", ["Mouseover border"] = "*HighlightMouseover",
             ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus diamond"] = "*FocusMarker",
             ["Class resource"] = "*TargetClassResource" } },
-    { key = "power", label = "Power bar", switch = "enemyPower", parts = { "enemyPower", "ExtraTextResource" },
-        sections = { "+Where it sits", "+Color", "~How it looks", "Texture and fill", "Border", "Gradient and gloss",
-            "~Texts", "Power text", "Current and maximum text" },
-        switches = { ["Gradient and gloss"] = "*PowerGradientEnabled", ["Power text"] = "*PowerTextVisible",
-            ["Current and maximum text"] = "*ExtraTextResource" } },
     { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
         parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
             "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
@@ -158,21 +171,21 @@ rules.plate = {
     ["Stacking and distance"] = "plateStackEnemy plateStackFriendly plateMaxDistanceMode plateMaxDistance plateOccludedMode plateOccludedPercent"
         .. " plateFadeDistance plateShrinkDistance plateSpacingMode plateOverlapV plateOverlapH plateMotionSpeed plateInsetMode plateTopInset"
         .. " plateBottomInset plateClampTarget",
-    ["Personal resource display"] = "nameplatePersonalStyle nameplatePersonalTexture nameplatePersonalAuras nameplatePersonalAuraCount"
+    ["Personal resource display"] = "nameplatePersonalEnabled nameplatePersonalStyle nameplatePersonalTexture"
+        .. " nameplatePersonalAuras nameplatePersonalAuraCount"
         .. " nameplatePersonalAuraSize",
-    ["Hide or mark NPCs"] = "*NameplateNpcHideList *NameplateNpcDimList *NameplateNpcIconList *NameplateNpcDimOpacity *NameplateTotemIcons"
-        .. " *NameplateTotemIconOnly *NameplateTotemList",
     ["Click area and range"] = "*ClickboxEnabled *ClickboxWidth *ClickboxHeight *RangeEnabled *RangeSpell *RangeAlpha *RangeUnknownAlpha *RangeText"
         .. " *PlateClickThrough *RangeAuto",
 }
 rules.health = {
     ["Texture"] = "*BarsOverride *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
-    ["Color"] = "classColors *RoleColors *UnitFrameColors *BossColor *MinibossColor *CasterColor *MeleeColor *TrivialColor *QuestColor"
-        .. " colors.npc.color.friendly",
+    ["Color"] = "*BaseFillEnabled *BaseFillColor classColors *RoleColors *UnitFrameColors *BossColor *MinibossColor *CasterColor"
+        .. " *MeleeColor *TrivialColor *QuestColor colors.npc.color.friendly",
     ["Other colors"] = "*TappedColor *FocusColor *NeutralColor",
     ["Which mob types"] = "*ColorsInDungeons *ColorsOutside *MeleeEnabled *CasterEnabled *MinibossEnabled *BossEnabled *QuestEnabled *TappedEnabled"
         .. " *FocusEnabled *NeutralEnabled *TrivialEnabled",
     ["Quest mobs"] = "*QuestColors *QuestReactionColors *QuestNeutralColor *QuestHostileColor",
+    ["threat/Health bar"] = "*AggroFillEnabled *AggroFillColor *AggroPulse",
     ["threat/Tank colors"] = "*TankMode *ThreatLostEnabled *ThreatWarningEnabled *OtherTankEnabled *ThreatLostColor *ThreatWarningColor"
         .. " *TankModeColor *OtherTankColor *ThreatTransitionEnabled *ThreatTransitionColor",
     ["It is casting"] = "*CastHealthColors *CastHealthInterruptible *CastHealthLocked",
@@ -204,7 +217,7 @@ rules.level = {
 rules.cast = {
     ["Look"] = "*CastWidthMode *CastForeground *NativeCastFillTexture *NativeCastBackgroundTexture *CastSeamLine",
     ["It targets you"] = "*CastTargetHighlightStyle enemyCastTargetHighlight",
-    ["What it shows"] = "enemyCastImportant enemyCastEnabled enemyCastDisplay",
+    ["What it shows"] = "enemyCastImportant enemyCastDisplay",
     ["Color"] = "*NativeCastFillColor *NativeCastLockedColor",
     ["Interrupted"] = "*InterruptFeedbackEnabled *InterruptFeedbackShared *InterruptFeedbackDuration *InterruptFeedbackColor"
         .. " *InterruptFeedbackFlash *InterruptFeedbackWho general.kickReadyShowNameplates",
@@ -229,9 +242,12 @@ rules.enemyPower = {
     ["Texture and fill"] = "*PowerSmooth *PowerChunked *PowerBackgroundAlpha *PowerFillTexture *PowerBackgroundTexture",
     ["Border"] = "*PowerBorder *PowerBorderSize *PowerBorderColor",
     ["Color"] = "*PowerLossColor *PowerByType *PowerColor *PowerBackgroundColor",
-    ["Power text"] = "*PowerTextColor *PowerTextVisible *PowerTextMouseover *PowerTextFadeIn *PowerTextFadeOut *PowerTextMode *PowerTextAnchor",
     ["Gradient and gloss"] = "*PowerGradientEnabled *PowerGradientStrength *PowerGradientColor *PowerGradientDirLeft *PowerGradientDirRight"
         .. " *PowerGradientDirUp *PowerGradientDirDown *PowerGlossEnabled *PowerGlossStrength",
+}
+rules.powerText = {
+    ["What it shows"] = "*PowerTextColor *PowerTextVisible *PowerTextMode *PowerTextAnchor",
+    ["Only on mouseover"] = "*PowerTextMouseover *PowerTextFadeIn *PowerTextFadeOut",
 }
 rules.auras = {
     ["Rows and place"] = "auraScaleMode auraScalePercent auraDebuffPadding",
@@ -326,8 +342,7 @@ rules.target = {
     ["Target arrows"] = "*TargetAnchor *TargetStyle *TargetLayout *TargetDirection *TargetColor *TargetMarker *TargetHideFriendly",
 }
 rules.classResource = {
-    ["Class resource"] = "*TargetClassResource targetUnitFrameResource targetUnitFrameResourceWidth targetUnitFrameResourceHeight"
-        .. " targetUnitFrameResourceY targetUnitFrameResourceStyle",
+    ["Class resource"] = "*TargetClassResource",
 }
 rules.focusMarker = {
     ["Focus diamond"] = "*FocusMarkerColor *FocusMarker focusReminderEnabled focusReminderColor",

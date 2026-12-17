@@ -23,11 +23,9 @@ NS.NameplateKindData = {
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
         "highlightTarget selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..
         "highlightMouseover focusScaleEnabled focusScalePercent castingScaleEnabled castingScalePercent look" },
-    { 11,
-        "nameplateNpcHideList nameplateNpcDimList nameplateNpcIconList nameplateNpcDimOpacity nameplateTotemIcons " ..
-        "nameplateTotemIconOnly nameplateTotemList" },
     { 3,
         "enemyHealthWidthDelta enemyHealthHeightDelta enemyHealthOffsetX enemyHealthOffsetY enemyRoleColors " ..
+        "enemyBaseFillEnabled enemyBaseFillColor enemyAggroFillEnabled enemyAggroFillColor enemyAggroPulse " ..
         "enemyUnitFrameColors enemyColorsInDungeons enemyColorsOutside enemyQuestColors enemyMeleeEnabled enemyCasterEnabled " ..
         "enemyMinibossEnabled enemyBossEnabled enemyQuestEnabled enemyTappedEnabled enemyFocusEnabled enemyNeutralEnabled " ..
         "enemyTrivialEnabled enemyMeleeColor enemyCasterColor enemyMinibossColor enemyBossColor enemyQuestColor " ..

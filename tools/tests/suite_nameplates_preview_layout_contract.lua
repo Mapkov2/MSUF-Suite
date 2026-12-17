@@ -1118,7 +1118,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             "the name did not stay in place, switched off")
         nameRow.switch.scripts.OnClick(nameRow.switch)
         assert(values.enemyNameVisible == true and nameRow.switch.on == true, "the switch did not put the name back")
-        assert(not castRow.switch:IsShown(), "a list switch masked the three-way castbar visibility choice")
+        local visibility = P.NameplatesRegistry.Setting("enemyCastEnabled")
+        assert(not castRow.switch:IsShown() and P.NameplatesRegistry.RowId(visibility, "enemyCastEnabled") == "enemyCastEnabled",
+            "without homes, the three-way castbar visibility choice needs its own row")
         local elementPanel = P.NameplatesElementPanel
         assert(elementPanel.SetPresence(ui, castRow.def, false) and values.enemyCastEnabled == 3,
             "castbar presence could not hide the castbar")

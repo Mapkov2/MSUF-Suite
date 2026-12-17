@@ -349,7 +349,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "enemyExtraTextTankThreat", E, "enemyMarkers", presence = true },
         { "neutralExtraTextTankThreat", N, "neutralMarkers", presence = true, hint = "C15" },
     },
-    { "ExtraTextResource", "Current / maximum resource", "text", ALL },
+    { "ExtraTextResource", "Power text (current / maximum resource)", "text", ALL },
     { "size",
         { "*ExtraTextResourceAnchor", K4, "*Markers", basics = true },
         { "*ExtraTextResourceX", K4, "offset", position = true },

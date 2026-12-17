@@ -40,6 +40,9 @@ local frameStyle = B.Tooltip(B.Choice("targetUnitFrameResourceStyle", "Target fr
     "Dots flash as points change and light up while all points are full.")
 frameStyle.enableKey, frameStyle.hidden = "targetUnitFrameResource", not NS.Client.isForever or nil
 rules[#rules + 1] = frameStyle
+-- Read only for profile migration and for older hosts that still own this row here.
+for index = 15, 18 do rules[index].hidden = true end
+frameStyle.hidden = true
 -- The type colors from MSUF's unit frames (HostBridge.UnitNPCKind): one NPC
 -- palette for frames and plates. Focus, quest and threat colors stay.
 local unitFrameColors = B.Tooltip(B.Bool("enemyUnitFrameColors", "Use MSUF unit frame NPC colors", true),
@@ -81,5 +84,25 @@ for _, pattern in ipairs(NS.NameplateExtensions.Patterns) do
         local scoped = PatternRules(scope .. pattern.field, label)
         B.Section(id, "plateHighlightPatterns", "Frame and highlights", scoped)
         for _, rule in ipairs(scoped) do AddToLooks(rule) end
+    end
+end
+
+-- The previous editor offered the row on Enemy only. Seed a previously
+-- untouched Neutral row once, without linking the two sets of controls.
+function NS.MigrateNeutralClassResource(modules, db)
+    local plates = modules.nameplates
+    local states = db.moduleState
+    local state = type(states) == "table" and states.nameplates
+    local edited = type(state) == "table" and state.edited
+    if type(plates) ~= "table" or type(edited) ~= "table" or not edited.enemyTargetClassResource
+        or plates.enemyTargetClassResource ~= true or edited.neutralTargetClassResource
+        or plates.neutralTargetClassResource == true then return end
+    plates.neutralTargetClassResource = true
+    for _, suffix in ipairs({ "Width", "Height", "Y" }) do
+        local key = "neutralTargetClassResource" .. suffix
+        local value = plates["enemyTargetClassResource" .. suffix]
+        if value ~= nil and not edited[key] and (plates[key] == nil or plates[key] == spec.rules[key].default) then
+            plates[key] = value
+        end
     end
 end

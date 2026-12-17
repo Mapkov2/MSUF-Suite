@@ -304,6 +304,100 @@ ui.canvas:SetWidth(width)
 Tools.RefreshShowAs(ui)
 Nav.SelectPart("plate", { kind = "enemy", tab = "all" })
 
+-- Health overrides stay editable on a native plate. Exercise the real shortcut,
+-- both preview states and the one-step copy without changing the other look.
+do
+    local saved = {}
+    local function Save(scope, keys)
+        for key in keys:gmatch("%S+") do saved[scope .. key] = P.Get(ID, scope .. key) end
+    end
+    for _, scope in ipairs({ "enemy", "neutral" }) do
+        Save(scope, "BaseFillEnabled BaseFillColor AggroFillEnabled AggroFillColor AggroPulse Look RoleColors UnitFrameColors")
+    end
+    local function Row(group, editor, key)
+        for _, row in ipairs(group and group.shown or {}) do
+            if row.spec.editor == editor and (not key or row.keys[1] == key) then return row end
+        end
+    end
+    local function TestSwatch(row, key)
+        local open, targets = P.W.OpenContextColors
+        P.W.OpenContextColors = function(_, _, choices) targets = choices end
+        local swatch = row and row.widgets[2]
+        if swatch then Press(swatch) end
+        P.W.OpenContextColors = open
+        local target = targets and targets[1]
+        if not Check(swatch and swatch:IsVisible() and swatch:GetParent() == row.frame and target and #targets == 1
+            and target.settingKey == "msufsuite.nameplates." .. key, "wrong or missing switch swatch for " .. key) then return end
+        local before, on = P.Get(ID, key), P.Get(ID, row.keys[1])
+        local savedColor = target.captureState()
+        target.set(0, 1, 0)
+        Check(P.Get(ID, key) == "00ff00" and P.Get(ID, row.keys[1]) == on, "swatch changed visibility or missed " .. key)
+        target.restoreState(savedColor)
+        Check(P.Get(ID, key) == before and P.Get(ID, row.keys[1]) == on, "cancel failed for " .. key)
+    end
+    local function Enable(row)
+        local box = row.widgets[1]
+        Check(box:IsEnabled() and row.widgets[2]:IsEnabled(), "health control blocked by color by type")
+        box:SetChecked(true)
+        Press(box)
+        Check(P.Get(ID, row.keys[1]) == true, "failed to enable " .. row.keys[1])
+    end
+    P.SetMany(ID, { enemyLook = 2, enemyRoleColors = false, enemyBaseFillEnabled = false,
+        enemyAggroFillEnabled = false, enemyAggroPulse = false, neutralLook = 3, neutralRoleColors = true, neutralUnitFrameColors = true })
+    local colors = Section("health", "enemy", "Color")
+    local base = Row(colors, "healthTint", "enemyBaseFillEnabled")
+    local link = Row(colors, "aggroLink")
+    if Check(base and base.keys[2] == "enemyBaseFillColor" and link and link.widgets[1], "Health bar > Color needs the base switch, color and aggro link") then
+        TestSwatch(base, "enemyBaseFillColor")
+        Enable(base)
+        Press(link.widgets[1])
+        local group = Current().groups["Health bar"]
+        local aggro = Row(group, "healthTint", "enemyAggroFillEnabled")
+        local pulse = Row(group, "aggroPulse")
+        if Check(aggro and pulse and not Row(group, "healthTint", "enemyBaseFillEnabled"), "Threat should open with aggro color and flash only") then
+            Enable(aggro)
+            TestSwatch(aggro, "enemyAggroFillColor")
+            Enable(pulse)
+            Check(P.Get(ID, "enemyLook") == 2 and P.Get(ID, "enemyRoleColors") == false, "simple threat changed the look")
+            local s = ui.samplesByPrefix.enemy
+            Press(Chip("showNormal"))
+            ui:Paint()
+            Check(s.healthFillColor == "ffff00", "normal sample is not yellow")
+            Press(Chip("showAggro"))
+            ui:Paint()
+            Check(s.healthFillColor == "ff0000" and s.healthPulse and s.healthPulse:IsShown(), "aggro sample is not red and pulsing")
+            P.SetMany(ID, { enemyBaseFillColor = "efab31", enemyAggroFillColor = "bb0022" })
+            Press(pulse.widgets[2])
+            Check(P.Get(ID, "neutralBaseFillEnabled") and P.Get(ID, "neutralBaseFillColor") == "efab31"
+                and P.Get(ID, "neutralAggroFillEnabled") and P.Get(ID, "neutralAggroFillColor") == "bb0022"
+                and P.Get(ID, "neutralAggroPulse") and P.Get(ID, "neutralLook") == 3 and P.Get(ID, "neutralUnitFrameColors"),
+                "copy did not transfer just the rule to Neutral")
+            local normal = Section("health", "neutral", "Color")
+            local neutralBase = Row(normal, "healthTint", "neutralBaseFillEnabled")
+            Check(neutralBase and neutralBase.keys[2] == "neutralBaseFillColor" and neutralBase.widgets[1]:IsEnabled()
+                and neutralBase.widgets[2]:IsEnabled(), "Neutral needs its own base swatch in Health bar > Color")
+            TestSwatch(neutralBase, "neutralBaseFillColor")
+            local shortcut = Row(normal, "aggroLink")
+            if Check(shortcut, "Neutral has no aggro link") then Press(shortcut.widgets[1]) end
+            local neutral = Current().groups["Health bar"]
+            Check(Row(neutral, "healthTint", "neutralAggroFillEnabled") and not Row(neutral, "healthTint", "neutralBaseFillEnabled"),
+                "Neutral link did not open its own aggro settings")
+            TestSwatch(Row(neutral, "healthTint", "neutralAggroFillEnabled"), "neutralAggroFillColor")
+            Press(Chip("showNormal"))
+            ui:Paint()
+            Check(s.healthFillColor == "efab31" and not s.healthPulse:IsShown() and ui.previewRole == 8,
+                "neutral sample kept enemy aggro or lost the neutral role")
+            if Check(Chip("showAggro"):IsShown(), "neutral has no aggro preview") then
+                Press(Chip("showAggro"))
+                ui:Paint()
+                Check(s.healthFillColor == "bb0022" and s.healthPulse:IsShown(), "neutral aggro preview ignored its own rule")
+            end
+        end
+    end
+    P.SetMany(ID, saved)
+    Nav.SelectPart("plate", { kind = "enemy", tab = "all" })
+end
+
 -- (13)
 local function Checkbox(row)
     for _, widget in ipairs(row.widgets) do if widget.GetChecked then return widget end end

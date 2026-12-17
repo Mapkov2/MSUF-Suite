@@ -266,6 +266,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesPreviewMotion.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesMultiPreview.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesWorkspace.lua
+..\MSUF_Suite_Options\Pages\Nameplates\NameplatesPersonal.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesTopBar.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesLooks.lua
 ..\MSUF_Suite_Options\Pages\Nameplates\NameplatesAdvancedAuras.lua

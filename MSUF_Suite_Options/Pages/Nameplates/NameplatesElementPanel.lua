@@ -60,10 +60,9 @@ local function Presence(ui, def)
     return key, on == true, P.catalog[ID].rules[key]
 end
 
--- A rule with a third state keeps its inspector dropdown. A parallel list switch cannot represent inheritance.
+-- The Castbar home owns visibility. Without homes, the three-way inspector choice stays available.
 local function SwitchPresence(ui, def)
     local key, on, rule = Presence(ui, def)
-    -- The Castbar home toggles visibility while its inspector keeps the inherited choice.
     if ui.mod.spec.homes and (def.key == "cast" or def.key == "aggroBorder" or def.key == "border") then
         return key, on, rule
     end

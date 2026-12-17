@@ -777,6 +777,19 @@ P.NameplatesNav = { SelectPart = function() return true end,
     Reveal = function(key, opts) revealed = { key = key, kind = opts and opts.kind } end }
 Type("height")
 assert(panel.query and #find.order == 4, "the search did not list the parts with their settings")
+do
+    local hit = find.order[2]
+    assert(hit.kind == "setting" and hit.status, "search results need the normal label and value layout")
+    local saved = hit.status:GetText()
+    hit.status:SetText("Right of health bar")
+    P.ElementList.Place(hit, panel.content, hit.listY, 120)
+    local _, _, _, _, top = hit.text:GetPoint()
+    local _, _, _, _, value = hit.status:GetPoint()
+    assert(hit:GetHeight() > hit.baseHeight and value + hit.text:GetHeight() <= top + 1,
+        "the value clipped the search result at narrow width")
+    hit.status:SetText(saved or "")
+    P.ElementList.Place(hit, panel.content, hit.listY, panel.clip:GetWidth())
+end
 find.box:GetScript("OnArrowPressed")(find.box, "DOWN")
 find.box:GetScript("OnArrowPressed")(find.box, "DOWN")
 find.box:GetScript("OnEnterPressed")(find.box)

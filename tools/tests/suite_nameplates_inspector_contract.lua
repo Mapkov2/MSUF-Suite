@@ -292,8 +292,12 @@ for _, target in ipairs(revealKeys) do
             ("Reveal %s landed on %s %s %s"):format(key, kind, partKey, tab))
         local record = Registry.Setting(key)
         local overlay = record.editor and record.editor:match("^overlay:")
-        local holder = overlay and Overlay.frame or inspector.allHolder
-        local content = overlay and Overlay.Current() or AllSettings.Current(ui)
+        local personal = record.editor == "overlay:personalDisplay" and ui.personalPage
+        if personal then
+            Check(P.NameplatesWorkspace.Tab() == "personal" and personal.frame:IsVisible(), "personal search opened the wrong page")
+        end
+        local holder = personal and personal.panel or overlay and Overlay.frame or inspector.allHolder
+        local content = personal or overlay and Overlay.Current() or AllSettings.Current(ui)
         local row = content and content.rowByKey[key]
         local top = row and (overlay and row.top or AllSettings.Offset(ui, row))
         if overlay and not row and content and content.special then
@@ -306,7 +310,7 @@ for _, target in ipairs(revealKeys) do
                 key, overlay and "overlay" or "inspector"))
             revealed = revealed + 1
         end
-        if overlay then Overlay.Close() end
+        if personal then P.NameplatesWorkspace.Open(kind) elseif overlay then Overlay.Close() end
     end
 end
 
@@ -382,7 +386,7 @@ end
 
 -- Old section ids (favourites, links) land on their part and group.
 local LEGACY = { "castbar", "enemyPower", "auraWorkspace", "enemyVisibility", "auraSpellEmphasis", "platePersonalDisplay",
-    "platePvpMarkers", "plateHealthDisplay", "plateNpcMarkers", "enemyBasics", "neutralBasics", "enemyStyle", "neutralStyle",
+    "platePvpMarkers", "plateHealthDisplay", "enemyBasics", "neutralBasics", "enemyStyle", "neutralStyle",
     "enemyText", "enemyMarkers", "neutralMarkers", "classResources", "friendlyBasics", "friendlyNpcBasics", "friendlyStyle",
     "friendlyNpcStyle", "friendlyText", "friendlyCast", "friendlyMarkers", "friendlyNpcMarkers", "enemyRange",
     "enemyOpacity", "neutralRange", "neutralOpacity", "friendlyRange", "friendlyOpacity", "friendlyNpcRange",

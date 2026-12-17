@@ -129,6 +129,40 @@ local State, Extras, Tools = P.NameplatesPreviewState, P.NameplatesPreviewExtras
 local s = assert(preview.samplesByPrefix and preview.samplesByPrefix.enemy, "the editor does not keep its samples")
 preview:Paint()
 
+-- The editor owns the plate shape even with square unit frames. Let the normal refresh paint each change.
+do
+    local bars = env.MSUF_DB.bars
+    local original, strength, slanted = bars.roundedFramesEnabled, bars.roundedCornerStrength, bars.slantedBarsEnabled
+    local function Toggle(key, on)
+        local rule = P.NameplatesSettingRows.Proxy(P.catalog[ID].rules[key])
+        P.RuleRow("suite_nameplates", ID, rule, nil, "shape").set(on)
+        mw:RunTimers(1000)
+        assert(P.Get(ID, key) == on)
+    end
+    bars.slantedBarsEnabled = false
+    bars.roundedFramesEnabled, bars.roundedCornerStrength = false, 4
+    local mask, edge = Suite.HostBridge.Namespace().RoundedSurface.ResolveMedia()
+    Toggle("enemyRoundedHealth", true)
+    assert(s.progress.testMask and s.progress.testMask:GetTexture() == mask and s.back.testMask:GetTexture() == mask,
+        "Rounded health did not clip the preview with the unit-frame switch off")
+    assert(s.border.slantRim:IsShown() and s.border.slantRim:GetTexture() == edge, "the preview kept a square outline")
+    assert(not P.Get(ID, "neutralRoundedHealth") and not bars.roundedFramesEnabled, "a local change spread to other frames")
+    Toggle("enemySlantedHealth", true)
+    assert(not P.Get(ID, "enemyRoundedHealth") and s.progress.testMask and s.progress.testMask:GetTexture() ~= mask,
+        "choosing Slanted left the plate rounded")
+    Toggle("enemySlantedDirection", 5)
+    assert(s.progress.testMask:GetTexture():find("mask_left_up", 1, true)
+        and s.border.slantRim:GetTexture():find("edge_left_up", 1, true), "cut direction did not repaint the preview")
+    assert(not bars.slantedBarsEnabled and not P.Get(ID, "neutralSlantedHealth"), "Slanted changed another scope")
+    Toggle("enemySlantedDirection", 1)
+    Toggle("enemyRoundedHealth", true)
+    assert(not P.Get(ID, "enemySlantedHealth") and s.progress.testMask:GetTexture() == mask,
+        "choosing Rounded left the plate slanted")
+    Toggle("enemyRoundedHealth", false)
+    assert(not s.progress.testMask and not s.back.testMask and not s.border.slantRim:IsShown(), "the preview kept rounded corners")
+    bars.roundedFramesEnabled, bars.roundedCornerStrength, bars.slantedBarsEnabled = original, strength, slanted
+end
+
 -- 1. Off is not drawn; the Sample switches are states ("~= false").
 local raid = assert(preview.kit.entries["enemy.RaidIcon"]).region
 assert(raid:IsShown(), "the default sample hid the raid mark that is on")
@@ -455,4 +489,86 @@ local barSpec = assert(Geometry.Spec(preview, bar), "the duration bar has no res
 local _, capped, atLimit = barSpec.clamp(nil, 40, true, 0)
 assert(barSpec.axes == "y" and capped == 12 and atLimit, "the duration bar grew past its icon")
 assert(barSpec.write(nil, 5) and P.Get(ID, "auraEnemyCustom1DurationBarHeight") == 5, "the duration bar height was not written")
+-- The selected neutral uses the hostile sample frame but owns its settings.
+do
+    assert(Workspace.Open("neutral"))
+    mw:RunTimers(1000)
+    local editor = assert(Workspace.ui.preview)
+    editor.showAll, editor.targetSample = false, false
+    assert(P.Set(ID, "neutralTargetMarker", false))
+    P.NameplatesNav.SelectPart("classResource", { kind = "neutral", tab = "all" })
+    mw:RunTimers(1000)
+    local function Toggle(on)
+        local group = assert(P.NameplatesAllSettings.Current(editor).groups["Class resource"])
+        local switch = assert(group.header.homeSwitch)
+        assert(group.header.homeKey == "neutralTargetClassResource" and switch:IsShown() and switch.enabled,
+            "Neutral is missing its own class resource option")
+        if switch.on ~= on then switch:Click("LeftButton") end
+        mw:RunTimers(1000)
+        assert(P.Get(ID, "neutralTargetClassResource") == on and P.Get(ID, "enemyTargetClassResource"),
+            "Neutral class resource switch changed Enemy or failed to apply")
+    end
+    Toggle(false)
+    Toggle(true)
+    editor:Paint()
+    assert(State.Get(editor, "target") and editor.samplesByPrefix.enemy.classResource:IsShown(),
+        "selecting Class resource on Neutral did not preview the target with arrows disabled")
+    assert(P.SetMany(ID, { neutralTargetClassResourceWidth = 94, neutralTargetClassResourceHeight = 8,
+        neutralTargetClassResourceY = -10 }))
+    editor:Paint()
+    assert(P.NameplatesPreviewFocusKey("neutralTargetClassResourceY"), "Neutral has no class resource handle")
+    local row = editor.body._selectedHandle
+    local w, h = Size.Keys(row)
+    assert(row:IsShown() and w == "neutralTargetClassResourceWidth" and h == "neutralTargetClassResourceHeight"
+        and row:GetWidth() == 94 and row:GetHeight() == 8, "Neutral class resource size did not reach its preview")
+    editor.kit:Nudge(0, 3)
+    assert(P.Get(ID, "neutralTargetClassResourceY") == -7 and P.Get(ID, "enemyTargetClassResourceY") == resourceY + 2,
+        "moving Neutral changed the Enemy row")
+    Toggle(false)
+    editor:Paint()
+    assert(not row:IsShown(), "Neutral left a ghost row after disabling class resources")
+    local section
+    for _, spec in ipairs(P.NameplateSections) do if spec.key == "classResources" then section = spec end end
+    assert(section and section.scopes.enemy and section.scopes.neutral, "Class resources missing from the Neutral options")
+end
+-- A selected handle and the canvas receive the same press before the window.
+-- A preview that consumes it leaves the whole settings window stuck open.
+do
+    local ui = Workspace.ui.preview
+    local body = ui.kit.owner
+    local function PassEscape(frame)
+        local propagate, original = nil, frame.SetPropagateKeyboardInput
+        frame.SetPropagateKeyboardInput = function(_, value) propagate = value end
+        MenuWorld.FireScript(frame, "OnKeyDown", "ESCAPE")
+        frame.SetPropagateKeyboardInput = original
+        assert(propagate == true, "Nameplates swallowed Escape before it reached the settings window")
+    end
+    local function CloseMenu(handle)
+        assert(M.frame:IsShown() and M.activeKey == "suite_nameplates")
+        if handle then PassEscape(handle) end
+        PassEscape(body)
+        assert(not ui.kit:Selected(), "Escape kept a preview selection")
+        MenuWorld.FireScript(M.frame, "OnKeyDown", "ESCAPE")
+        -- Older hosts leave the final close to Blizzard's CloseSpecialWindows.
+        if M.frame:IsShown() then
+            local registered = false
+            for _, name in ipairs(env.UISpecialFrames) do registered = registered or name == "MSUF2_Window" end
+            assert(registered, "settings missing from the native close pass")
+            M.frame:Hide()
+        end
+        mw:RunTimers(1000)
+        assert(not M.frame:IsShown(), "Escape reopened the settings window")
+    end
+    ui:Select(nil)
+    CloseMenu()
+    M.Open("suite_nameplates")
+    assert(Workspace.Open("enemy"))
+    mw:RunTimers(1000)
+    ui = Workspace.ui.preview
+    body = ui.kit.owner
+    local handle = assert(ui.samplesByPrefix.enemy.bar)
+    ui:Select(handle)
+    assert(ui.kit:Selected() == handle)
+    CloseMenu(handle)
+end
 print("ok Nameplates true preview (" .. flavor .. ")")

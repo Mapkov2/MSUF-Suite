@@ -13,6 +13,13 @@ local s = { HostBridge = {Namespace=function() return host end}, Public=function
     Finite=function(v) return type(v)=="number" end,Client={isForever=false} }
 assert(loadfile(root.."/MSUF_Suite/Core/HostBridgeNameplateExtras.lua"))("Suite",s)
 local b=s.HostBridge
+local api = {}
+function b.CoreAPI() return api end
+assert(b.ClassPowerPlate() == nil and b.ClassPowerSample() == nil)
+api.SetClassPowerPlate = function() end
+host.MSUF2 = { ClassPowerPreview = { PaintOutput = function() end } }
+assert(b.ClassPowerPlate() == api.SetClassPowerPlate and b.ClassPowerSample() == host.MSUF2.ClassPowerPreview.PaintOutput,
+    "late host resource outputs were not discovered")
 local p,r,m,token=b.NameplateResource()
 assert(p==4 and r==read and m==max and token=="COMBO_POINTS", "client combo provider was bypassed")
 power=11

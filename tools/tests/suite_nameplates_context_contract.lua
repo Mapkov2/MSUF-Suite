@@ -148,14 +148,14 @@ function layout.NameLimits() Count("Layout.NameLimits") end
 Component("PersonalDisplay", "Configure Refresh Disable")
 Component("EasyFeatures", "Configure Restore Disable Paint")
 Component("Power", "Enable ConfigureEnemy Refresh Reapply Disable SetExtraTextEvents")
-Component("Threat", "Enable Apply Restore Disable Refresh")
+Component("Threat", "Enable Apply Restore Disable Refresh SetOpacity HealthChanged")
 Component("Level", "Bind PaintNative Paint Hide RestoreNative")
 Component("CastTime", "Bind Paint Restore Refresh")
 Component("CVars", "Apply InstanceChanged")
 Component("Auras", "Bind Configure Apply Restore")
 Component("KickReady", "Bind Paint Restore Configure Disable OnCast")
 Component("Mouseover", "Bind Configure Restore Disable")
-Component("Selection", "Bind Apply Restore Configure RestoreAll").highlights = {}
+Component("Selection", "Bind Apply Restore Configure RestoreAll ThreatChanged").highlights = {}
 Component("Decor", "Configure Paint Restore Disable TargetChanged")
 Component("AuraColors", "Bind Configure Apply Restore SetEditMode")
 Component("AuraDisplay", "Bind Configure Apply Restore Release Resume SetEditMode TargetChanged")
@@ -298,6 +298,19 @@ for _, forever in ipairs({ false, true }) do
     local previousInstance = instance
     module:Refresh()
     assert(counts["Layout.NameLimits"], "refresh did not compile name widths")
+    -- Health events are optional. Both consumers share the listener and ignore restricted tokens.
+    local frame = plates[1].UnitFrame
+    local function RefreshAggro(token)
+        private.SkinListeners.RefreshAggro(module, token, frame, frame.HealthBarsContainer.healthBar)
+    end
+    counts = {}
+    RefreshAggro("nameplate1")
+    assert(counts["Selection.ThreatChanged"] == 1 and not counts["Threat.HealthChanged"])
+    private.Threat.healthEvents = true
+    RefreshAggro(secret)
+    RefreshAggro("nameplate1")
+    assert(counts["Selection.ThreatChanged"] == 2 and counts["Threat.HealthChanged"] == 1)
+    private.Threat.healthEvents = false
     for _, context in ipairs({ "party", "raid", "none", "arena", "pvp", "scenario", secret }) do
         instance = context
         Event("PLAYER_ENTERING_WORLD")

@@ -204,6 +204,33 @@ Suite.DB.nameplateShared = { version = 1, nameplates = {
 local slug = Suite.NameplatePortableText.Resolve()
 assert(slug.fontFlags == "OUTLINE,SLUG" and not slug.fontShadow, "portable SLUG differs from the host resolver")
 Suite.DB.nameplateShared = beforeTypography
+-- Earlier options exposed the class resource for Enemy only. Bring an edited row
+-- across once, respecting neutral settings and profiles without edit history.
+do
+    local revision = Support.MigrationStep(root, "NS.MigrateNeutralClassResource")
+    local function Migrate(edited)
+        local plates = { enemyTargetClassResource = true, enemyTargetClassResourceWidth = 131,
+            enemyTargetClassResourceHeight = 8, enemyTargetClassResourceY = -9,
+            neutralTargetClassResource = false, neutralTargetClassResourceWidth = 100,
+            neutralTargetClassResourceHeight = 5, neutralTargetClassResourceY = -6 }
+        local db = { schema = 1, revision = revision - 1, modules = { nameplates = plates },
+            moduleState = { nameplates = { edited = edited } } }
+        Suite.Suite.Migrate(db)
+        return plates, db
+    end
+    local row, db = Migrate({ enemyTargetClassResource = true })
+    assert(row.neutralTargetClassResource and row.neutralTargetClassResourceWidth == 131
+        and row.neutralTargetClassResourceHeight == 8 and row.neutralTargetClassResourceY == -9,
+        "an enabled Enemy row was lost on an untouched Neutral target")
+    row.neutralTargetClassResource = false
+    Suite.Suite.Migrate(db)
+    assert(not row.neutralTargetClassResource, "a later Neutral opt-out was undone")
+    assert(not Migrate({ enemyTargetClassResource = true, neutralTargetClassResource = true }).neutralTargetClassResource,
+        "an explicit Neutral opt-out was overwritten")
+    assert(not Migrate(nil).neutralTargetClassResource, "a profile without edit history was rewritten")
+    assert(Migrate({ enemyTargetClassResource = true, neutralTargetClassResourceHeight = true }).neutralTargetClassResourceHeight == 5,
+        "an edited Neutral height was overwritten")
+end
 -- A profile from before the split keeps its shared pattern in each rendered category.
 do
     local legacy = { suite = { schema = 1, revision = Support.MigrationStep(root, "Steps.NameplateHighlightPatterns") - 1, modules = { nameplates = {

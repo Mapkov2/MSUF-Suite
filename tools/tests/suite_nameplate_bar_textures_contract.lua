@@ -822,6 +822,12 @@ for _, key in ipairs(slantedKeys) do expected[key] = true end
 assert(Same(Written(function() assert(preset.setEnabled(true)) end), expected),
     "the preset changed other keys than the Slanted switch of every plate type")
 assert(preset.getEnabled() == true)
+-- A saved profile can have both switches on. Applying the slant preset must change the visible shape.
+store.enemyRoundedHealth, store.friendlyRoundedHealth = true, true
+assert(not preset.getEnabled(), "the preset ignored a conflicting Rounded switch")
+assert(Same(Written(function() assert(preset.setEnabled(true)) end), { enemyRoundedHealth = false }),
+    "applying Slanted must clear only the conflicting rounding")
+store.friendlyRoundedHealth = nil
 store[slantedKeys[#slantedKeys]] = false
 assert(preset.getEnabled() == false, "the preset read on while one plate type had Slanted off")
 for key in pairs(expected) do expected[key] = false end
@@ -918,7 +924,9 @@ assert(Same(Written(function() assert(scope.slanted.setDirection(Style.SlantedDi
     and scope.slanted.getDirection() == Style.SlantedDirections[2])
 local rounded = {}
 for _, key in ipairs(roundedKeys) do rounded[key] = true end
-assert(Same(Written(function() scope.rounded.setEnabled(true) end), rounded) and scope.rounded.getEnabled() == true)
+for _, key in ipairs(slantedKeys) do rounded[key] = false end
+assert(Same(Written(function() scope.rounded.setEnabled(true) end), rounded) and scope.rounded.getEnabled() == true,
+    "applying Rounded must replace slants without changing cut directions")
 -- The scope builds one note and one button.
 local built = {}
 P.LazySection = function(_, section, title, open, spec)

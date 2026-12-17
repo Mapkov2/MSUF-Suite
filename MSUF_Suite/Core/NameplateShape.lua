@@ -9,19 +9,20 @@ Style.SlantedDirections = { "DEFAULT", "RIGHT_DOWN", "RIGHT_UP", "LEFT_DOWN", "L
 
 function Style.SlantedSettings(config)
     local bridge = NS.HostBridge
-    local enabled, direction, power, hover = true, nil, true, true
-    if bridge then enabled, direction, power, hover = bridge.SharedSlantedBars() end
+    -- Each plate type owns its slant. Only direction, power and hover follow the shared style.
+    local _, direction, power, hover = nil, nil, true, true
+    if bridge then _, direction, power, hover = bridge.SharedSlantedBars() end
     local selected = Style.SlantedDirections[config.slantedDirection]
     if SUFFIX[selected] then direction = selected end
-    return enabled and config.look ~= 2 and config.enemySlantedHealth == true, SUFFIX[direction] and direction or nil, power, hover
+    return config.look ~= 2 and config.enemySlantedHealth == true, SUFFIX[direction] and direction or nil, power, hover
 end
 
 local roundedMaterials = {}
 
-local function RoundedSettings()
+local function RoundedSettings(target)
     local bridge = NS.HostBridge
     if not bridge or not bridge.SharedRoundedBars then return end
-    local mask, edge, power, hover, cast = bridge.SharedRoundedBars()
+    local mask, edge, power, hover, cast = bridge.SharedRoundedBars(target)
     if not mask or not edge then return end
     local material = roundedMaterials[mask]
     if not material then
@@ -33,7 +34,7 @@ end
 
 function Style.RoundedSettings(config)
     if config.look == 2 or config.roundedHealth ~= true then return false end
-    local material, power, hover = RoundedSettings()
+    local material, power, hover = RoundedSettings("health")
     return material ~= nil, material, power, hover
 end
 
@@ -44,7 +45,7 @@ function Style.NameplateShapeSettings(config)
 end
 
 function Style.RoundedCastMaterial()
-    local material, _, _, cast = RoundedSettings()
+    local material, _, _, cast = RoundedSettings("cast")
     if cast then return material end
 end
 

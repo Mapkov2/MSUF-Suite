@@ -72,6 +72,7 @@ Elements.LIST = {
     { key = "health", group = "health", handle = "Health", context = "anchor", locked = true },
     { key = "name", group = "text", handle = "Name", context = "text", presence = Side("NameVisible") },
     { key = "healthText", group = "text", handle = "HealthText", context = "text", presence = Side("HealthTextVisible") },
+    { key = "powerText", group = "text", handle = "PowerText", context = "text", side = "enemy", presence = Bool("enemyPowerTextVisible") },
     { key = "level", group = "text", status = "Level", presence = Side("LevelEnabled") },
     { key = "cast", group = "cast", handle = "Cast", context = "cast", presence = Choice("enemyCastEnabled", 3) },
     { key = "castText", group = "cast", parent = "cast", handle = "CastText", context = "cast", presence = CastDetail("enemyCastSpellName") },
@@ -128,6 +129,7 @@ end
 for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label) end
 AddStatus("identity", "Player identity icons")
 Layers.AddChild("classResource", "target", "Class resource")
+Layers.AddChild("powerText", "enemyPower", "Power text")
 local texts = X.TextIndicators or {}
 Elements.NPC_TITLE = X.NPCTitleSource and texts[X.NPCTitleSource].element
 -- The extra text lines are listed under Text (still children of the status layer).
@@ -167,7 +169,7 @@ for _, def in ipairs(Elements.LIST) do Elements.BY_KEY[def.key] = def end
 
 -- Preview handles (the part after "enemy." or "friendly.") and their element.
 -- The PvP marker belongs to the identity icons' part (its registry group).
-local HANDLE_ELEMENT = { Power = "enemyPower", PowerText = "enemyPower", elite = "eliteMarker", quest = "questMarker",
+local HANDLE_ELEMENT = { elite = "eliteMarker", quest = "questMarker",
     target = "target", targetRight = "target", targetPair = "target", pvpMarker = "identity" }
 for _, def in ipairs(Elements.LIST) do
     if def.handle then HANDLE_ELEMENT[def.handle] = def.key end
@@ -321,7 +323,8 @@ Elements.WORDS = {
     health = "hp health bar life fill", name = "unit name text", healthText = "hp text percent value numbers",
     level = "lvl", cast = "castbar cast bar spell casting", castText = "spell name", castTime = "timer duration",
     castIcon = "spell icon", castTarget = "target name", castShield = "interrupt kick uninterruptible lock",
-    enemyPower = "mana energy rage resource power", auras = "debuffs dots", controlAura = "cc crowd control stun",
+    enemyPower = "mana energy rage resource bar power", powerText = "mana energy rage resource power text value percent",
+    auras = "debuffs dots", controlAura = "cc crowd control stun",
     raidIcon = "skull marker raid target icon", classification = "elite rare dragon", eliteMarker = "boss rare elite",
     questMarker = "quest objective", target = "arrows target indicator", threshold = "execute line",
     classResource = "combo points holy power chi runes pips",

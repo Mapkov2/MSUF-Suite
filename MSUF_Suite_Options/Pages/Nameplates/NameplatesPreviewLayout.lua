@@ -308,7 +308,6 @@ function Layout.Samples(ui)
     ui.fitBottom = BOTTOM_ROOM
 end
 
--- The column widths and left edges for a page width.
 function Layout.Columns(pageWidth, frame)
     return P.EditorShell.Columns(pageWidth - 2 * PAGE_PAD, true, COLUMN_GAP, frame)
 end
@@ -379,6 +378,7 @@ local function ShiftPreview(self, left)
 end
 
 function Layout.Apply(self, geometryOnly)
+    if self.personalPreviewEnabled then return P.NameplatesPersonal.Layout(self) end
     local body, canvas, tools = self.body, self.canvas, self.tools
     -- Docking can reset child levels without resizing. Keep the zoom buttons above the canvas before reusing geometry.
     local level = canvas:GetFrameLevel() + 30

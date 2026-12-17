@@ -105,6 +105,7 @@ local function PaintTarget(uf, health, visual, scope)
     local c, prefix = Views[scope], Side[scope]
     local unit = M.units[health]
     local target = unit and UnitIsUnit(unit, "target")
+    if M.paintTargetResource then M.paintTargetResource(uf, health, target) end
     local visible = c.enemyTargetMarker and (prefix == "enemy" or c.enemyTargetHideFriendly == false)
         and S.Public(target) and target == true
     if visible then M.targetUF = uf elseif M.targetUF == uf then M.targetUF = nil end

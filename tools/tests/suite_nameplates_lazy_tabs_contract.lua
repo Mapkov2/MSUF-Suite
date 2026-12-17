@@ -423,7 +423,7 @@ local cases={
     {'neutralTargetPatternTexture','neutralStyle:frame'}, {'friendlyFocusPatternAlpha','friendlyStyle:frame'},
     {'friendlyNpcHoverPatternTexture','friendlyNpcStyle:frame'},
     {'castIconCombinedHeight','castbar:icon'}, {'castSeamLine','castbar:advanced'},
-    {'targetClassResource','classResources:plate'}, {'targetUnitFrameResource','classResources:frame'},
+    {'targetClassResource','classResources:plate'},
     {'friendlyNpcDebuffs'}, {'neutralHealthWidthDelta'},
     {'enemyNpcBuffs'}, {'enemyPlayerDebuffs'}, {'enemyNpcControl'}, {'auraEnemyBuffAlpha'},
 }
@@ -935,12 +935,14 @@ do
     P.NameplatesWorkspace.Open("friendlyNpc")
     mw:RunTimers(1000)
     assert(select(2, P.NameplatesNav.Current()) ~= leaderPart, "NPC tab kept the previous player-only status settings")
-    -- The personal display is one overlay of the whole nameplate on every plate type: its search keeps
-    -- the plate type shown (the accordion kept it under Friendly players).
+    -- Opening the personal display preserves the real plate type for the return trip.
     local kindBefore = P.NameplatesWorkspace.Kind()
     Open({ "nameplatePersonalStyle" })
-    assert(P.NameplatesWorkspace.Kind() == kindBefore and Registry.Setting("nameplatePersonalStyle").editor == "overlay:personalDisplay",
-        "personal display search missed its overlay")
+    assert(P.NameplatesWorkspace.Kind() == kindBefore and P.NameplatesWorkspace.Tab() == "personal"
+        and preview.personalPage.frame:IsVisible() and not preview.canvas:IsShown(), "search did not show the personal sample")
+    for _, key in ipairs({ "enemyNameplateNpcHideList", "neutralNameplateNpcDimList", "friendlyNpcNameplateTotemIcons" }) do
+        assert(not records["msufsuite.nameplates." .. key], "retired NPC list appeared in search: " .. key)
+    end
     for _, key in ipairs({ "enemyNameMaxWidth", "friendlyNameMaxWidth", "nameplateNpcLastWord", "nameplateFirstNameOnly" }) do
         assert(not records["msufsuite.nameplates." .. key], "retired name setting appeared in search: " .. key)
     end

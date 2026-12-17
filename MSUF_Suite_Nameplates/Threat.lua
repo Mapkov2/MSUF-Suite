@@ -63,9 +63,166 @@ local function TintHighlight(uf, config)
     end
 end
 
-function Threat.Apply(uf, config)
+-- Our health overlays follow the native filled region. Neither a look change nor
+-- a Blizzard threat CVar is needed. A transparent base leaves the selected look intact.
+local bars = setmetatable({}, { __mode = "k" })
+local plans = {}
+local function FillColor(hex)
+    if not hex then return CreateColor(0, 0, 0, 0) end
+    local r, g, b = NS.RGB(hex)
+    return CreateColor(r, g, b, 1)
+end
+
+local function ConfigureBars()
+    Threat.healthEvents = false
+    for _, scope in ipairs(Kinds.List) do
+        local c = Kinds.Views[scope]
+        plans[c] = nil
+        if Kinds.Side[scope] == "enemy" and (c.enemyBaseFillEnabled or c.enemyAggroFillEnabled or c.enemyAggroPulse) then
+            local base = FillColor(c.enemyBaseFillEnabled and c.enemyBaseFillColor)
+            local plan = { base = base, normal = c.enemyBaseFillEnabled, pulse = c.enemyAggroPulse,
+                tint = c.enemyAggroFillEnabled and FillColor(c.enemyAggroFillColor) or base,
+                track = c.enemyAggroFillEnabled or c.enemyAggroPulse }
+            if plan.pulse then
+                plan.white, plan.black = CreateColor(1, 1, 1, 1), CreateColor(0, 0, 0, 1)
+            end
+            plans[c] = plan
+            if plan.track then Threat.healthEvents = true end
+        end
+    end
+end
+
+local function StopPulse(state)
+    if not state.pulse then return end
+    state.animation:Stop()
+    state.pulse:Hide()
+end
+
+local function ClearBar(state)
+    if not state or not state.plan then return end
+    if state.fill then state.fill:Hide() end
+    StopPulse(state)
+    state.plan, state.unit, state.aggro = nil, nil, nil
+end
+
+local function NewFill(health) return health:CreateTexture(nil, "OVERLAY", nil, -3) end
+local function NewPulse(health) return health:CreateTexture(nil, "OVERLAY", nil, -1) end
+
+local function AddPulse(state, pulse)
+    pulse:SetColorTexture(1, 1, 1, 1)
+    pulse:SetBlendMode("ADD")
+    local group = pulse:CreateAnimationGroup()
+    local alpha = group:CreateAnimation("Alpha")
+    alpha:SetFromAlpha(0)
+    alpha:SetToAlpha(.45)
+    alpha:SetDuration(.45)
+    group:SetLooping("BOUNCE")
+    state.pulse, state.animation, state.alpha = pulse, group, alpha
+end
+
+local function BindLayers(uf, state, target)
+    local health = state.health
+    local combat = NS.InCombat()
+    local writable = private.Geometry.CombatWritable
+    if not NS.Public(target) or not Safe(target) or target.CanBeAccessedInContext and not private.Geometry.Writable(target)
+        or combat and not (writable(uf) and writable(health)) then
+        return false
+    end
+    local acquire = private.SlantedHealth.AcquireOverlay
+    if state.paint then
+        local fill = acquire(uf, health, "aggroFill", NewFill)
+        if not fill then return false end
+        state.fill = fill
+        if state.fillTarget ~= target then
+            fill:ClearAllPoints()
+            fill:SetAllPoints(target)
+            state.fillTarget = target
+        end
+    end
+    if state.flash then
+        local pulse = acquire(uf, health, "aggroPulse", NewPulse)
+        if not pulse then return false end
+        if not state.pulse then AddPulse(state, pulse) end
+        if state.pulseTarget ~= target then
+            pulse:ClearAllPoints()
+            pulse:SetAllPoints(target)
+            state.pulseTarget = target
+        end
+    end
+    return true
+end
+
+-- isTanking has the same meaning for tanks and non-tanks. Restricted values
+-- go straight to the native color selector, never into Lua comparisons or caches.
+local function UpdateBar(state)
+    local plan, aggro = state.plan, false
+    if state.track then
+        aggro = UnitDetailedThreatSituation("player", state.unit)
+        if not IsSecret(aggro) and aggro == nil then aggro = private.Selection.ReadAggro(state.unit) end
+    end
+    local restricted = IsSecret(aggro)
+    if not restricted and state.aggro == aggro then return end
+    state.aggro = nil
+    if not restricted then state.aggro = aggro end
+    if state.paint then state.fill:SetVertexColorFromBoolean(aggro, plan.tint, plan.base) end
+    if not state.flash then return end
+    if not restricted and not aggro then return StopPulse(state) end
+    -- Black contributes nothing to ADD even while the engine animates alpha.
+    state.pulse:SetVertexColorFromBoolean(aggro, plan.white, plan.black)
+    state.pulse:Show()
+    if not state.animation:IsPlaying() then state.animation:Play() end
+end
+
+local function ApplyBar(uf, config, unit, health, onlyName)
+    local state, plan = bars[uf], plans[config]
+    local kind = private.UnitKinds[uf]
+    local npc = kind == "enemyNpc" or kind == "neutralNpc"
+    if not plan or onlyName or not NS.Public(unit) or type(unit) ~= "string" or not Safe(health)
+        or not (npc or kind == "enemyPlayer" and plan.normal) then
+        return ClearBar(state)
+    end
+    if not state or state.health ~= health then
+        ClearBar(state)
+        state = { health = health }
+        bars[uf] = state
+    end
+    state.unit, state.plan, state.aggro = unit, plan, nil
+    state.track, state.flash = npc and plan.track, npc and plan.pulse
+    state.paint = plan.normal or npc and config.enemyAggroFillEnabled
+    if not BindLayers(uf, state, health:GetStatusBarTexture()) then
+        if NS.InCombat() then owner.pendingPlates[uf] = true end
+        return ClearBar(state)
+    end
+    if state.paint then
+        local fill, path = state.fill, private.Textures.HealthFill(uf)
+        if state.path ~= path or not state.painted then
+            if path then fill:SetTexture(path) else fill:SetColorTexture(1, 1, 1, 1) end
+            state.path, state.painted = path, true
+        end
+        fill:Show()
+    elseif state.fill then
+        state.fill:Hide()
+    end
+    if not state.flash then StopPulse(state) end
+    UpdateBar(state)
+end
+
+function Threat.HealthChanged(uf, unit)
+    local state = bars[uf]
+    if state and state.plan and state.track and state.unit == unit then UpdateBar(state) end
+end
+
+function Threat.SetOpacity(uf, opacity)
+    local state = bars[uf]
+    if not state then return end
+    if state.fill then state.fill:SetAlpha(opacity) end
+    if state.alpha then state.alpha:SetToAlpha(.45 * opacity) end
+end
+
+function Threat.Apply(uf, config, unit, health, onlyName)
     if not Safe(uf) then return end
     config = config or PlateConfig(uf)
+    if plans[config] or bars[uf] then ApplyBar(uf, config, unit, health, onlyName) end
     if not (config and (config.threatFlashColorEnabled or config.threatHighlightColorEnabled))
         and not flashes[uf] and not highlights[uf] then return end
     local eligible = Eligible(uf, config)
@@ -94,6 +251,7 @@ local function TintsHighlight()
 end
 
 function Threat.Refresh()
+    ConfigureBars()
     if hooked or not owner or not owner.active
         or not TintsHighlight() then return end
     -- Skin.lua's plate hooks also reach the unit frames that already exist.
@@ -111,13 +269,15 @@ end
 
 function Threat.Restore(uf)
     if not uf or IsSecret(uf) then return end
-    if not flashes[uf] and not highlights[uf] then return end
     if not Safe(uf) then return end
+    ClearBar(bars[uf])
+    if not flashes[uf] and not highlights[uf] then return end
     RestoreFlash(uf)
     RestoreHighlight(uf)
 end
 
 function Threat.Disable()
+    for uf in pairs(bars) do Threat.Restore(uf) end
     for uf in pairs(flashes) do Threat.Restore(uf) end
     for uf in pairs(highlights) do Threat.Restore(uf) end
     owner = nil

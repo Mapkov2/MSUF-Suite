@@ -83,7 +83,7 @@ local function Paint(uf)
     end
     CastTime.Paint(cast, prefix, unit, uf, config, scope)
     if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config) end
-    Threat.Apply(uf, config)
+    Threat.Apply(uf, config, unit, health, onlyName)
     FilterFriendlyName(uf, prefix)
     if Status.Paint then Status.Paint(uf, prefix, unit) end
     if onlyName then Level.Hide(uf) else Level.Paint(uf, prefix, unit, config) end
@@ -728,7 +728,7 @@ function M:Refresh()
     CVars.Apply(self)
     Threat.Refresh()
     KickReady.Configure()
-    Selection.Configure(self.barSettings)
+    Selection.Configure(self.barSettings, Threat.healthEvents)
     private.EasyFeatures.Configure(self)
     self.extras = private.EasyFeatures.enabled
     Mouseover.Configure(self.extras and private.EasyFeatures.hoverPatterns)
@@ -741,8 +741,8 @@ function M:Refresh()
     Roles.SyncQuestEvents(self, OnQuestLogChanged, Extensions.usesQuestText)
     ConfigureUnitEvents(self)
     Listeners.Sync(self, AuraListeners())
+    if repaintTextures then Textures.RestoreAll() end -- Release masks before painting the plain border.
     EachPlate(ApplyPlate)
-    if repaintTextures then Textures.RestoreAll() end
     Status.EndRefresh()
     AfterClassify(self)
 end

@@ -174,15 +174,18 @@ function HostBridge.SharedSlantedBars()
     return bars.slantedBarsEnabled ~= false, direction, bars.slantedPowerBars ~= false, bars.slantedMouseover ~= false
 end
 
-function HostBridge.SharedRoundedBars()
+-- Each plate type opts into rounded health itself. Only castbars inherit Core's shape switch.
+local EMPTY_BARS = {}
+function HostBridge.SharedRoundedBars(target)
     local db = HostBridge.CurrentFrameProfile()
-    local bars = type(db) == "table" and db.bars
-    if type(bars) ~= "table" or bars.roundedFramesEnabled ~= true then return end
+    local bars = type(db) == "table" and type(db.bars) == "table" and db.bars or EMPTY_BARS
+    local cast = bars.roundedFramesEnabled == true and bars.roundedCastbars == true
+    if target == "cast" and not cast then return end
     local host = HostBridge.Namespace()
     local surface = host and host.RoundedSurface
     if not surface or not surface.ResolveMedia then return end
     local mask, edge = surface.ResolveMedia()
-    return mask, edge, bars.roundedPowerBars ~= false, bars.roundedMouseover ~= false, bars.roundedCastbars == true
+    return mask, edge, bars.roundedPowerBars ~= false, bars.roundedMouseover ~= false, cast
 end
 
 function HostBridge.ApplyNameplateShapeSlice(region, path)

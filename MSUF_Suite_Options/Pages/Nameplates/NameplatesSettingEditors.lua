@@ -13,6 +13,55 @@ local Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows
     sliderOff = P.MergedRows.Editors.sliderOff }
 Rows.EDITORS = Editors
 
+-- One checkbox row with a swatch. Opening the picker binds its cancel/undo state to the current profile.
+function Editors.healthTint(env, row, spec)
+    local toggle, color = Rows.Proxy(Rows.Rule(spec.keys[1])), Rows.Proxy(Rows.Rule(spec.keys[2]))
+    if toggle.color then toggle, color = color, toggle end
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { toggle }, 0, env.controlWidth - 36, nil, env.sectionId, 1)
+    local function Enabled() return P.RuleEnabled(ID, color) == true end
+    color.pickerEnabled = Enabled
+    local swatch
+    swatch = P.Button(env.ctx, row.frame, "", 16 + env.controlWidth - 22, -3, 22, function()
+        if Enabled() then P.OpenRuleColors(swatch, color.label, ID, { color }, Enabled) end
+    end, Enabled, P.Meta(PAGE, ID, color.key, "setting", env.sectionId), { height = 22 })
+    local fill = swatch:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", swatch, "TOPLEFT", 3, -3)
+    fill:SetPoint("BOTTOMRIGHT", swatch, "BOTTOMRIGHT", -3, 3)
+    M.TrackRefresh(env.ctx, function() fill:SetColorTexture(P.RGB(P.Get(ID, color.key))) end)
+    M.AddTooltip(swatch, Tr(color.label), Tr(toggle.label), { hook = true })
+    row.widgets[1], row.widgets[2] = entries[1].widget, swatch
+    return y
+end
+
+local function AggroButton(env, row, label, y, action, callback)
+    local button = P.Button(env.ctx, row.frame, label, 16, y, env.controlWidth, callback, nil,
+        P.Meta(PAGE, ID, action, "action", env.sectionId))
+    row.widgets[#row.widgets + 1] = button
+    M.TrackRefresh(env.ctx, function() button:SetEnabled(not P.Combat()) end)
+    return y - 34
+end
+
+function Editors.aggroLink(env, row, spec)
+    return AggroButton(env, row, Tr("Aggro color and flash"), 0, "action.aggroLink", function()
+        if not P.Combat() then P.NameplatesNav.Reveal(spec.scope .. "AggroFillEnabled", { kind = spec.scope }) end
+    end)
+end
+
+-- Copy only the health rule. The other type keeps its look, role palette and native signals.
+local HEALTH_RULE = { "BaseFillEnabled", "BaseFillColor", "AggroFillEnabled", "AggroFillColor", "AggroPulse" }
+function Editors.aggroPulse(env, row, spec)
+    local y = Rows.CatalogRow(env, row, spec)
+    local source = P.NameplatesRegistry.ScopeOf(spec.keys[1])
+    local other = source == "enemy" and "neutral" or "enemy"
+    local label = source == "enemy" and Tr("Copy colors and flash to Neutral") or Tr("Copy colors and flash to Enemy")
+    return AggroButton(env, row, label, y, "action.copyAggro", function()
+        if P.Combat() then return end
+        local values = {}
+        for _, suffix in ipairs(HEALTH_RULE) do values[other .. suffix] = P.Get(ID, source .. suffix) end
+        P.SetMany(ID, values, label)
+    end)
+end
+
 function Editors.friendlyLocations(env, row, spec)
     local data = {}
     for _, item in ipairs(spec.locations) do
@@ -143,6 +192,21 @@ function Editors.barLook(env, row, spec)
     return y
 end
 
+-- Keep the separator with Cut direction. Friendly types only have Rounded.
+local function ShapeDivider(frame, width, y)
+    local color = P.T.colors.accent or P.T.colors.text
+    local gap = 5
+    local count = math.max(1, math.floor((width + gap) / 20))
+    local step = (width + gap) / count
+    for i = 1, count do
+        local left = math.floor((i - 1) * step)
+        local dash = frame:CreateTexture(nil, "BORDER")
+        dash:SetPoint("TOPLEFT", frame, "TOPLEFT", 16 + left, y)
+        dash:SetSize(math.max(1, math.floor(i * step) - left - gap), 1)
+        dash:SetColorTexture(color[1], color[2], color[3], 0.48)
+    end
+end
+
 -- A shape setting of a plate type, and under it an action that gives every plate type this type's value. MSUF's Bars
 -- page had one Nameplates switch and one cut direction that wrote every type at once; the keys and values are the
 -- same (NameplateBarTextures.EveryType). It overwrites the other types' own choice, so it asks first.
@@ -162,6 +226,10 @@ local function EveryPlateType(legacy)
             P.Meta(PAGE, ID, "action.every." .. legacy, "action", env.sectionId))
         row.widgets[#row.widgets + 1] = button
         M.TrackRefresh(env.ctx, function() button:SetEnabled(not P.Combat() and P.RuleEnabled(ID, rule) == true) end)
+        if legacy == "slantedDirection" then
+            ShapeDivider(row.frame, env.controlWidth, y - 36)
+            return y - 46
+        end
         return y - 34
     end
 end

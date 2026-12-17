@@ -67,14 +67,30 @@ for _, forever in ipairs({ false, true }) do
     local profile = { suite = { schema = 1, revision = accepted.revision, modules = { nameplates = full.CopyValue(accepted.settings) } } }
     full.Suite.Normalize(profile)
     local migrated = profile.suite.modules.nameplates
-    for key, value in pairs(factories[flavor]) do assert(migrated[key] == value, flavor .. " factory differs: " .. key) end
+    -- Old exports still contain the retired per-type NPC lists. No other factory setting may disappear.
+    local retired = {}
+    for _, scope in ipairs({ "enemy", "neutral", "friendlyNpc" }) do
+        for _, suffix in ipairs({ "NpcHideList", "NpcDimList", "NpcIconList", "NpcDimOpacity", "TotemIcons", "TotemIconOnly", "TotemList" }) do
+            local key = scope .. "Nameplate" .. suffix
+            retired[key] = true
+            assert(migrated[key] == nil and not full.SuiteCatalog.nameplates.rules[key], flavor .. " kept " .. key)
+        end
+    end
+    for key, value in pairs(factories[flavor]) do
+        if not retired[key] then assert(migrated[key] == value, flavor .. " factory differs: " .. key) end
+    end
     local bundled = { suite = { schema = 1, revision = full.Suite.MigrationRevision, modules = { nameplates = full.CopyValue(factories[flavor]) } } }
     full.Suite.Normalize(bundled)
+    -- Normalization preserves unknown fields of current-revision imports. They are no longer active rules.
+    for key in pairs(retired) do
+        assert(bundled.suite.modules.nameplates[key] == factories[flavor][key], flavor .. " modified legacy data: " .. key)
+    end
     for key in pairs(full.SuiteCatalog.nameplates.rules) do
         assert(migrated[key] == bundled.suite.modules.nameplates[key], flavor .. " factory lost: " .. key)
     end
     -- Settings added after export revision 17 keep Blizzard's behaviour by
     -- default (the other-tank color follows tank mode, which stays off).
+    assert(full.SuiteCatalog.nameplates.rules.nameplatePersonalEnabled.default == true)
     local newer = { neutralNameColor = "ffffff", neutralNameColorEnabled = false, enemyCastHeight = 0, enemyCastIconSize = 0, enemyCastTimeFormat = 1,
         enemyMirrorHeader = false, plateShowAll = 1, plateStackEnemy = 1, plateStackFriendly = 1, plateEnemyMinions = 1,
         plateEnemyMinus = 1, plateFriendlyMinions = 1, plateOffscreen = 1, plateSimpleMinion = 1,
@@ -120,6 +136,17 @@ for _, forever in ipairs({ false, true }) do
     newer.nameplateAbsorbMode, newer.nameplateHealAbsorbMode = 1, 1
     newer.nameFormattingEnabled, newer.nameTextUseCustomSettings = false, false
     newer.enemyHealthTextSizeOverride = 0
+    -- The optional health rule is off even on an old import and never selects a different look.
+    for suffix, default in pairs({ BaseFillEnabled = false, BaseFillColor = "ffff00", AggroFillEnabled = false,
+        AggroFillColor = "ff0000", AggroPulse = false }) do
+        newer["enemy" .. suffix] = default
+        for _, scope in ipairs({ "enemy", "neutral" }) do
+            local key = scope .. suffix
+            assert(migrated[key] == default and full.SuiteCatalog.nameplates.rules[key].default == default,
+                flavor .. " changed health rule default: " .. key)
+            assert(not full.SuiteCatalog.nameplates.look.visualKeys[key], "a health override changes the look: " .. key)
+        end
+    end
     for _, side in ipairs({ "enemy", "friendly" }) do
         newer[side .. "RaidIconSize"], newer[side .. "LevelAnchor"] = 22, 1
         if side == "friendly" then newer.friendlyRaidIcon = true end

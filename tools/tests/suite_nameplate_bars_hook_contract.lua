@@ -69,38 +69,6 @@ local function AllEqual(value)
     return true
 end
 
-if M.RegisterSlantedPresetTarget then
-    -- 8.0: the Suite uses the hook and draws nothing on Bars.
-    assert(Suite.HostBridge.HasSlantedPresetTarget(M), "the bridge missed the core's preset hook")
-    assert(not (M.BarsSlantedProvider and M.BarsSlantedProvider()) and not (M.BarsRoundedProvider and M.BarsRoundedProvider()),
-        "the Suite registered a Bars scope on a core with the preset hook")
-    -- A page built by the core's own specs (8.0) has no section list to scan; the preset then runs through its function.
-    local opened = Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", "bars_slanted", "bars.slantedBarsEnabled")
-    for section in pairs(opened and M.cache.opt_bars.sections or {}) do
-        assert(not tostring(section):find("^suite_nameplate"), "the Bars page builds the Suite section " .. tostring(section))
-    end
-    SetAll(false)
-    if opened then
-        assert(M.RuntimeControlCatalog.Get(M.ControlMeta("opt_bars", "global", "slanted.apply_preset").controlId)).widget:Click()
-    else
-        M.GlobalBarsParts.ApplySlantedPreset(nil, nil)
-    end
-    assert(AllEqual(true), "the core preset did not reach nameplates through the hook")
-    SetAll(false)
-else
-    -- 7.0: no hook yet, so the Bars scope stays and the preset reaches nameplates through its Slanted provider.
-    assert(M.RegisterBarsScope and M.BarsSlantedProvider and M.BarsRoundedProvider, "the core offers neither the hook nor the Bars scope")
-    local slanted, rounded = assert(M.BarsSlantedProvider(), "the Bars scope has no Slanted provider"),
-        assert(M.BarsRoundedProvider(), "the Bars scope has no Rounded provider")
-    SetAll(false)
-    assert(not slanted.getEnabled())
-    assert(slanted.setEnabled(true) and AllEqual(true) and slanted.getEnabled(), "the Slanted provider skipped a plate type")
-    SetAll(false)
-    assert(not rounded.getEnabled())
-    assert(rounded.setEnabled(true) and rounded.getEnabled(), "the Rounded provider did not switch every plate type")
-    assert(rounded.setEnabled(false) and not rounded.getEnabled())
-end
-
 -- Both cores: the Castbar page holds no Suite section, and the editor holds the 16 castbar texture rows.
 if M.SelectPage("opt_castbar") and M.cache.opt_castbar then
     mw:RunTimers(1000)
@@ -114,4 +82,85 @@ for key in pairs(Textures.CastDefaults()) do
     assert(P.NameplatesRegistry.PartOf(key), "the editor has no row for the castbar texture key " .. key)
 end
 assert(castKeys == 16, "the castbar texture reset covers " .. castKeys .. " keys, not 16")
+
+local button
+local preset = M.ControlMeta("opt_bars", "global", "slanted.apply_preset").controlId
+if M.RegisterSlantedPresetTarget then
+    -- 8.0: the Suite uses the preset hook. Find the button in Frame Defaults, where the editor actually draws it.
+    assert(Suite.HostBridge.HasSlantedPresetTarget(M), "the bridge missed the core's preset hook")
+    assert(not (M.BarsSlantedProvider and M.BarsSlantedProvider()) and not (M.BarsRoundedProvider and M.BarsRoundedProvider()),
+        "the Suite registered a Bars scope on a core with the preset hook")
+    assert(M.Open("home"))
+    mw:RunTimers(5000)
+    local ui = assert(M.EditorPilot.Open("all frames", "Frame shape"))
+    ui.body:SetSize(1250, 540)
+    ui.inspectorPanel:SetSize(380, 470)
+    ui:Layout()
+    local setting
+    for _, row in ipairs(ui.partByKey["Frame shape"].settings) do
+        if row.control == preset then setting = row end
+    end
+    assert(setting, "Slanted preset missing from Frame shape")
+    assert(ui:Reveal("all frames", "Frame shape", setting))
+    mw:RunTimers(5000)
+    button = ui.unitEditorWidgets[preset]
+    for section in pairs(M.cache.opt_bars and M.cache.opt_bars.sections or {}) do
+        assert(not tostring(section):find("^suite_nameplate"), "the Bars page builds the Suite section " .. tostring(section))
+    end
+else
+    -- 7.0: no hook yet, so the Bars scope stays and the preset reaches nameplates through its Slanted provider.
+    assert(M.RegisterBarsScope and M.BarsSlantedProvider and M.BarsRoundedProvider, "the core offers neither the hook nor the Bars scope")
+    local slanted, rounded = assert(M.BarsSlantedProvider(), "the Bars scope has no Slanted provider"),
+        assert(M.BarsRoundedProvider(), "the Bars scope has no Rounded provider")
+    SetAll(false)
+    assert(P.Set("nameplates", "enemyRoundedHealth", true))
+    assert(not slanted.getEnabled())
+    assert(slanted.setEnabled(true) and AllEqual(true) and slanted.getEnabled(), "the Slanted provider skipped a plate type")
+    assert(not P.Get("nameplates", "enemyRoundedHealth"), "the provider left the enemy health bar rounded")
+    SetAll(false)
+    assert(not rounded.getEnabled())
+    assert(rounded.setEnabled(true) and rounded.getEnabled(), "the Rounded provider did not switch every plate type")
+    assert(rounded.setEnabled(false) and not rounded.getEnabled())
+    assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", "bars_slanted", "bars.slantedBarsEnabled"))
+    mw:RunTimers(5000)
+    button = assert(M.RuntimeControlCatalog.Get(preset)).widget
+end
+
+-- The preset must work with Rounded on, including a mixed profile and a plate with its own cut direction.
+local bars = env.MSUF_DB.bars
+bars.roundedFramesEnabled, bars.slantedBarsEnabled = true, false
+bars.slantedBarDirection = "LEFT_UP"
+assert(P.SetMany("nameplates", { enemyRoundedHealth = true, neutralRoundedHealth = true, friendlyRoundedHealth = true,
+    enemySlantedHealth = false, neutralSlantedHealth = true, enemySlantedDirection = 1, neutralSlantedDirection = 3 }))
+mw:RunTimers(5000)
+assert(button and button:IsVisible() and button:IsEnabled(), "the Slanted preset button is not available")
+button:Click("LeftButton")
+mw:RunTimers(5000)
+local function CheckApplied()
+    assert(env.MSUF_DB.bars.slantedBarsEnabled and AllEqual(true), "Apply skipped a supported plate type")
+    assert(not P.Get("nameplates", "enemyRoundedHealth") and not P.Get("nameplates", "neutralRoundedHealth"),
+        "Apply left a slanted plate rounded")
+    assert(P.Get("nameplates", "friendlyRoundedHealth"), "Slanted changed a friendly plate")
+    Suite.NameplateKinds.Resolve(P.S.Config("nameplates"))
+    local shape = Suite.NameplateStyle.NameplateShapeSettings
+    local enemy, shared = shape(Suite.NameplateKinds.Views.enemy)
+    local neutral, own = shape(Suite.NameplateKinds.Views.neutral)
+    assert(enemy and shared == "LEFT_UP" and neutral and own == "RIGHT_UP", "Apply lost the shared or local cut")
+end
+CheckApplied()
+assert(M.SelectPage("suite_nameplates"))
+mw:RunTimers(1000)
+local workspace = P.NameplatesWorkspace
+assert(workspace.Open("enemy"))
+mw:RunTimers(1000)
+local sample = workspace.ui.preview.samplesByPrefix.enemy
+assert(sample.progress.testMask and sample.progress.testMask:GetTexture():find("mask_left_up", 1, true),
+    "the Nameplates preview did not pick up the global Apply button")
+assert(M.Undo() and not env.MSUF_DB.bars.slantedBarsEnabled and env.MSUF_DB.bars.roundedFramesEnabled
+    and not P.Get("nameplates", "enemySlantedHealth") and P.Get("nameplates", "neutralSlantedHealth")
+    and P.Get("nameplates", "enemyRoundedHealth") and P.Get("nameplates", "neutralRoundedHealth"),
+    "one undo did not restore the Core switch and both plate types")
+assert(M.Redo())
+CheckApplied()
+
 print(("suite_nameplate_bars_hook_contract %s %s ok"):format(flavor, M.RegisterSlantedPresetTarget and "hook" or "scope"))

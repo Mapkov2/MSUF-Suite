@@ -137,7 +137,6 @@ local function ApplyAlpha(state)
     local opacity = state.visible and state.opacity or 0
     local fade = state.layerFade
     if fade and not opacityCombat then opacity = opacity * fade.ooc end
-    if state.markerOpacity then opacity = opacity * state.markerOpacity end
     local rangeValue
     local scope = state.interaction
     if opacity > 0 and state == targetState and scope and scope.range then
@@ -169,7 +168,7 @@ local function Presentation(state)
     state.visible, state.loadHidden = visible, loadHidden
     if wasVisible and not visible then T.SuspendTooltip(state) end
     state.opacity, state.injured = opacity, enemy and plan.enemyLoad.enemyShowWhenInjured
-    if plan.markers or state.markersActive then Markers.Paint(state, plan.markers) end
+    if plan.markers or state.unitMarker then Markers.Paint(state, plan.markers) end
     ApplyAlpha(state)
     local side = plan[state.scope]
     if state.focus then scale = scale * side.focusScale end
@@ -221,7 +220,7 @@ local function Retire(state)
     T.Hide(state)
     T.Invalidate(state)
     E.Hide(state)
-    if state.unitMarker or state.markersActive then Markers.Release(state) end
+    if state.unitMarker then Markers.Release(state) end
     state.unit, state.plan, state.casting, state.castID, state.interruptExpired = nil, nil, nil, nil, nil
     state.watchesCast = nil
     state.focus, state.relevant, state.range, state.rangeValue, state.visible = nil, nil, nil, nil, nil
@@ -467,7 +466,6 @@ local function NameEvent(module, event, unit)
     local uf = module.activeUnits[unit]
     if uf and P.FriendlyNames.managedNames then P.FriendlyNames.RepairMissing(uf, unit) end
     if needsNameData then DataEvent(module, event, unit) end
-    if plan.markers and uf then Markers.NameChanged(states[uf], restores, Presentation) end
 end
 
 local function RefreshMarkers(module, event, unit)
@@ -595,7 +593,7 @@ function Extensions.OnContext(changed, event)
     if changed == false and not loadChanged and not markersChanged and oldContext == context and oldFocus == hasFocus then return end
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
-            state.metadataReady, state.markerPlan = nil, nil
+            state.metadataReady = nil
             state.relevant = Relevant(state)
             Presentation(state)
             if L.Mutable(state, state.uf) then T.Apply(state) end
@@ -705,13 +703,12 @@ local function Subscriptions()
     -- The router retains the first native unit filter until unregistration.
     -- Both consumers share this stable filter when a setting changes.
     local markers = enabled and plan.markers
-    local markerNames = markers and markers.needsNames
-    if (managed or needsNameData or markerNames or markers and markers.objectives) and not nameEventUnits then
+    if (managed or needsNameData or markers and markers.objectives) and not nameEventUnits then
         nameEventUnits = { unpack(S.NameplateUnits) }
         nameEventUnits[#nameEventUnits + 1] = "target"
         nameEventUnits[#nameEventUnits + 1] = "player"
     end
-    Subscribe("UNIT_NAME_UPDATE", NameEvent, managed or needsNameData or markerNames, nameEventUnits)
+    Subscribe("UNIT_NAME_UPDATE", NameEvent, managed or needsNameData, nameEventUnits)
     if Markers then Markers.Events(Subscribe, RefreshMarkers, markers, nameEventUnits) end
     Subscribe("UNIT_POWER_UPDATE", DataEvent, enabled and sources[8])
     P.Power.SetExtraTextEvents(enabled and sources[8])

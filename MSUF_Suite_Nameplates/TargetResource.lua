@@ -6,6 +6,7 @@ private.TargetResource = Resource
 local owner, watcher, current, currentUF, power, read, maximum, config, revision, powerToken
 local rows = setmetatable({}, { __mode = "k" })
 local frameRow, frameActive
+local setPlate, anchor, attached, attachedHealth, attachedSettings, attachedRevision
 local events = { "PLAYER_SPECIALIZATION_CHANGED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM",
     "UNIT_DISPLAYPOWER", "UNIT_MAXPOWER", "PLAYER_ENTERING_WORLD" }
 
@@ -261,7 +262,56 @@ local function RefreshFrameRow()
     frameRow:Show()
 end
 
+-- One add-on owned anchor for the selected plate. Its child belongs to
+-- ClassPower and keeps the last paint across target changes. Only the anchor
+-- moves, within the health bar's native anchor family.
+local function ReleaseAnchor()
+    if not attached then return end
+    if not Accessible(anchor) then
+        owner.pendingPlates[attached] = true
+        attachedRevision = nil
+        return
+    end
+    anchor:SetAlpha(0)
+    attached, attachedHealth, attachedSettings = nil, nil, nil
+end
+
+local function AttachShared(uf, health, styled)
+    if Resource.targetUF ~= uf then return end
+    local settings = styled and PlateConfig(uf)
+    if not settings or not settings.targetClassResource or settings.look == Kinds.LOOK_BLIZZARD
+        or private.FriendlyNames.IsNameOnly(uf) then
+        ReleaseAnchor()
+        return
+    end
+    if attached == uf and attachedHealth == health and attachedSettings == settings and attachedRevision == revision then return end
+    ReleaseAnchor()
+    if not NS.Public(health) or not health or NS.Safety.IsForbidden(uf) then return end
+    if not Accessible(health) or not Accessible(anchor) then
+        if NS.InCombat() then owner.pendingPlates[uf] = true end
+        return
+    end
+    if NS.InCombat() then
+        local protected = anchor:IsProtected()
+        if not NS.Public(protected) or protected ~= false then
+            owner.pendingPlates[uf] = true
+            return
+        end
+    end
+    anchor:ClearAllPoints()
+    anchor:SetParent(health)
+    anchor:SetSize(settings.targetClassResourceWidth, settings.targetClassResourceHeight)
+    anchor:SetPoint("TOP", health, "BOTTOM", 0, settings.targetClassResourceY)
+    setPlate(anchor, settings.targetClassResourceWidth, settings.targetClassResourceHeight)
+    attached, attachedHealth, attachedSettings, attachedRevision = uf, health, settings, revision
+    anchor:SetAlpha(1)
+end
+
 function Resource.Attach(uf, health, styled)
+    if setPlate then
+        if Resource.plateEnabled then AttachShared(uf, health, styled) end
+        return
+    end
     local settings = Resource.plateEnabled and styled and PlateConfig(uf)
     if not settings or not power or not settings.targetClassResource then
         Resource.Restore(uf)
@@ -290,7 +340,51 @@ function Resource.Attach(uf, health, styled)
     Update()
 end
 
+-- The skin has already resolved the plate token and checked the health
+-- bar. Target arrows need not be enabled. Only the owned anchor is moved.
+local function PaintTargetResource(uf, health, target)
+    if not NS.Public(target) then return end
+    if target == true then
+        Resource.targetUF = uf
+        AttachShared(uf, health, true)
+    elseif target == false then
+        if Resource.targetUF == uf then Resource.targetUF = nil end
+        if attached == uf then ReleaseAnchor() end
+    end
+end
+
+local function SharedSelection()
+    if not Resource.plateEnabled then return end
+    local plate = C_NamePlate.GetNamePlateForUnit("target")
+    local uf = NS.Public(plate) and plate and Accessible(plate) and plate.UnitFrame
+    if not NS.Public(uf) or not uf or NS.Safety.IsForbidden(uf) then
+        Resource.targetUF = nil
+        return ReleaseAnchor()
+    end
+    -- A protected wrapper can deny access even when its health bar is
+    -- available to PaintTarget. Do not lose an existing binding on an add.
+    if not Accessible(uf) then
+        if Resource.targetUF ~= uf then
+            Resource.targetUF = nil
+            ReleaseAnchor()
+        end
+        return
+    end
+    if not private.SkinAllowed(uf) then
+        Resource.targetUF = nil
+        return ReleaseAnchor()
+    end
+    Resource.targetUF = uf
+    local bars = uf.HealthBarsContainer
+    local health = NS.Public(bars) and bars and bars.healthBar
+    if not NS.Public(health) or not health then return ReleaseAnchor() end
+    local scope = private.PlateScope(uf)
+    local settings = scope and Kinds.Views[scope]
+    AttachShared(uf, health, settings and settings[Kinds.Side[scope]] == true)
+end
+
 function Resource.Selection()
+    if setPlate then return SharedSelection() end
     Hide()
     RefreshFrameRow()
     Update()
@@ -329,7 +423,8 @@ end
 -- Whether some plate type draws the class resource row under its target plate (its own switch).
 local function PlatesShowResource()
     for _, scope in ipairs(Kinds.List) do
-        if Kinds.Skinned[scope] and Kinds.Views[scope].targetClassResource == true then return true end
+        local view = Kinds.Views[scope]
+        if Kinds.Skinned[scope] and view[Kinds.Side[scope]] ~= false and view.targetClassResource == true then return true end
     end
     return false
 end
@@ -337,6 +432,21 @@ end
 function Resource.Configure(module)
     owner, config, revision = module, module.config, (revision or 0) + 1
     Resource.plateEnabled = owner.active and PlatesShowResource()
+    setPlate = NS.HostBridge.ClassPowerPlate()
+    owner.paintTargetResource = setPlate and Resource.plateEnabled and PaintTargetResource or nil
+    if setPlate then
+        Resource.targetUF, Resource.frameEnabled, Resource.enabled = nil, false, Resource.plateEnabled
+        ReleaseAnchor()
+        if Resource.plateEnabled and not anchor then
+            anchor = CreateFrame("Frame", nil, UIParent)
+            anchor:EnableMouse(false)
+            anchor:SetAlpha(0)
+        end
+        local view = Kinds.Views.enemy
+        setPlate(Resource.plateEnabled and anchor or nil, view.targetClassResourceWidth, view.targetClassResourceHeight,
+            owner.active and config or nil)
+        return
+    end
     Resource.frameEnabled = owner.active and config.targetUnitFrameResource == true
     Resource.enabled = Resource.plateEnabled or Resource.frameEnabled
     if watcher then watcher:UnregisterAllEvents() end
@@ -358,6 +468,11 @@ function Resource.Configure(module)
 end
 
 function Resource.Restore(uf, removed)
+    if setPlate then
+        if attached == uf then ReleaseAnchor() end
+        if removed and Resource.targetUF == uf then Resource.targetUF = nil end
+        return
+    end
     local row = rows[uf]
     if row and Accessible(row) then row:SetAlpha(0) end
     if currentUF == uf then current, currentUF = nil, nil end

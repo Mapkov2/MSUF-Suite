@@ -1,7 +1,7 @@
 -- Real-host contract of the Nameplates homes (Menu/EditorHomes.lua, NameplatesHomesData.lua): every setting the
 -- settings column shows sits in exactly one home and section on every plate kind and font variant (red when a rule
 -- is removed or an unknown setting is named), the parts list is one flat row per home (no headings, filter or pinned
--- row), a home opens whole (no Basics | Full list, no :::), every placed setting is revealed inside the column of its
+-- row), a home opens whole (no Basics | Full list, only Castbar has header colors), every placed setting is revealed inside the column of its
 -- home (a color: its section's :::), the mob colors are swatches, the health tiles write the real settings in one step, name-only plates list the other homes
 -- under their line, and the "Show it as" chips change the preview sample.
 -- Args: root flavor host [open|nohomes] (the page-open cost only, with or without homes, on a cold start).
@@ -181,18 +181,46 @@ local function Shown(scope)
     for _, row in ipairs(panel.order) do list[#list + 1] = row end
     return list
 end
-local ENEMY = { "Whole nameplate", "Health bar", "Threat", "Name", "Health text", "Castbar", "Debuffs", "Buffs",
-    "Target and focus", "Power bar", "Icons and texts", "Border and shadow" }
+local ENEMY = { "Whole nameplate", "Health bar", "Power bar", "Threat", "Name", "Health text", "Power text", "Castbar",
+    "Debuffs", "Buffs", "Target and focus", "Icons and texts", "Border and shadow" }
+local function ByHome(list, key)
+    for _, row in ipairs(list) do if row.def.home.key == key then return row end end
+    error("missing list row: " .. key)
+end
 local rows = Shown("enemy")
-for index, key in pairs({ [3] = "enemyHighlightAggro", [12] = "enemyOutlineMode" }) do
-    Check(rows[index].switch and rows[index].switch:IsShown() and model.Presence(ui, rows[index].def) == key,
-        rows[index].label .. " needs its own switch")
+for home, key in pairs({ threat = "enemyHighlightAggro", frame = "enemyOutlineMode" }) do
+    local row = ByHome(rows, home)
+    Check(row.switch and row.switch:IsShown() and model.Presence(ui, row.def) == key, row.label .. " needs its own switch")
+end
+do
+    local groups = AllSettings.Current(ui).groups
+    for _, id in ipairs({ "Size", "Look" }) do
+        local group, other = groups[id], groups[id == "Size" and "Look" or "Size"]
+        assert(group.style == "fold" and group.open, id .. " should start expanded and fold on request")
+        group.header:Click("LeftButton")
+        Check(not group.open and other.open, id .. " did not collapse independently")
+        Nav.SelectPart("health", { kind = "enemy" })
+        Nav.SelectPart("plate", { kind = "enemy" })
+        Check(not group.open and other.open, id .. " forgot the user's choice")
+        group.header:Click("LeftButton")
+        Check(group.open and other.open, id .. " failed to reopen")
+    end
 end
 for _, code in ipairs({ "BL", "C6", "C9" }) do
     Check(#Registry.Hint(code) <= 52, "long hint " .. code)
 end
 Check(#Registry.AppliesTo("enemyBarsOverride", "enemy") <= 52, "long bar scope")
-model.Inspect(ui, rows[2].def, true)
+model.Inspect(ui, ByHome(rows, "health").def, true)
+do
+    local texture = AllSettings.Current(ui).groups.Texture
+    assert(texture.style == "fold" and not texture.open, "health texture should start folded")
+    texture.header:Click("LeftButton")
+    Check(texture.open and AllSettings.Current(ui).rowByKey.enemyNativeHealthBackgroundTexture, "missing background texture")
+    texture.header:Click("LeftButton")
+    Check(not texture.open and Nav.Reveal("enemyNativeFocusHealthFillTexture", { kind = "enemy", quiet = true })
+        and texture.open, "focus texture search did not expand Texture")
+    model.Inspect(ui, ByHome(rows, "health").def, true)
+end
 if ui.selection then
     Check(ui.sizeBar.resetSize and ui.sizeBar.resetSize:IsShown() and #ui.sizeBar.visibleFields == 2,
         "Health bar needs Width, Height and Reset size")
@@ -202,9 +230,10 @@ if ui.selection then
             and field:IsShown(), "Health bar selection or search hides " .. axis)
     end
 end
-Check(rows[6].switch:IsShown(), "Castbar lacks its visibility switch")
-P.ElementList.Place(rows[6], rows[6]:GetParent(), rows[6].listY, 152)
-Check(rows[6].sub:GetText() == "All plates", "Castbar switch does not disclose its shared scope")
+local castRow = ByHome(rows, "cast")
+Check(castRow.switch:IsShown(), "Castbar lacks its visibility switch")
+P.ElementList.Place(castRow, castRow:GetParent(), castRow.listY, 152)
+Check(castRow.sub:GetText() == "All plates", "Castbar switch does not disclose its shared scope")
 do
     local read, vars = env.C_CVar.GetCVar, Suite.NameplateStyle.AuraCVar
     env.C_CVar.GetCVar = function(key)
@@ -272,7 +301,7 @@ do
     for _, mode in ipairs({ 1, 2 }) do
         P.SetMany(ID, { enemyNpcAuraMode = 1, enemyPlayerAuraMode = mode, enemyPlayerDebuffs = false })
         local tick = PickerTick("auras", "enemy")
-        if Check(tick and tick.enabled and tick.on and rows[7].switch.on, "Debuffs picker missed inherited NPC flags, mode " .. mode) then
+        if Check(tick and tick.enabled and tick.on and ByHome(rows, "auras").switch.on, "Debuffs picker missed inherited NPC flags, mode " .. mode) then
             tick:GetScript("OnClick")(tick, "LeftButton")
             Check(config.enemyNpcAuraMode == 2 and config.enemyPlayerAuraMode == 2 and Shows("enemyNpc", "Buffs")
                 and Shows("enemyNpc", "Control") and not config.enemyNpcDebuffs and not config.enemyPlayerDebuffs,
@@ -298,10 +327,10 @@ do
     Nav.SelectPart("auras", { kind = "enemy", tab = "all" })
     ui:Paint()
 end
-for _, index in ipairs({ 7, 8 }) do
-    local row = rows[index]
+for _, home in ipairs({ "auras", "buffs" }) do
+    local row = ByHome(rows, home)
     Check(row.switch:IsShown(), row.label .. " has no switch with inherited settings")
-    local kind = index == 7 and "Debuffs" or "Buffs"
+    local kind = home == "auras" and "Debuffs" or "Buffs"
     local _, on = model.Presence(ui, row.def)
     Check(model.SetPresence(ui, row.def, not on), row.label .. " could not change inherited visibility")
     for _, group in ipairs({ "enemyNpc", "enemyPlayer" }) do
@@ -310,7 +339,7 @@ for _, index in ipairs({ 7, 8 }) do
     end
     Check(model.SetPresence(ui, row.def, on), row.label .. " could not switch back")
 end
-Check(rows[2].def.sub == "Mob colors, absorbs, shape" and rows[4].def.sub == "Level, guild, NPC title"
+Check(ByHome(rows, "health").def.sub == "Mob colors, absorbs, shape" and ByHome(rows, "name").def.sub == "Level, guild, NPC title"
     and Shown("friendly")[2].def.sub == "Color, font, realm", "Friendly needs its own name subtitle")
 rows = Shown("enemy")
 do
@@ -355,10 +384,163 @@ for _, scope in ipairs(Registry.KINDS) do
         local shown = Current()
         Check(shown and shown.part.home == home, ("%s: the list row %s does not open its home"):format(scope, home.key))
         Check(not inspector.basicsTab:IsShown() and not inspector.allTab:IsShown(), scope .. " " .. home.key .. ": Basics tabs show")
-        Check(not inspector.chips.colors:IsShown(), scope .. " " .. home.key .. ": the ::: chip shows")
+        Check((inspector.chips.colors:IsShown() == true) == (home.key == "cast"),
+            scope .. " " .. home.key .. ": only Castbar should show the header color picker")
         local title = scope == "friendly" and home.key == "name" and "Friendly players" or home.label
         Check(inspector.crumbLabel == title, ("%s %s: the column is titled %s"):format(scope, home.key, tostring(inspector.crumbLabel)))
     end
+end
+
+-- The resource bar, its text and the separate current/maximum indicator keep their own switches.
+for _, scope in ipairs({ "enemy", "neutral" }) do
+    local list = Shown(scope)
+    local power, text = ByHome(list, "power"), ByHome(list, "powerText")
+    local barKey, textKey, extraKey = scope .. "PowerEnabled", scope .. "PowerTextVisible", scope .. "ExtraTextResource"
+    local saved = { [barKey] = P.Get(ID, barKey), [textKey] = P.Get(ID, textKey) }
+    local extra = P.Get(ID, extraKey)
+    Check(list[3] == power and list[7] == text and power.switch:IsShown() and text.switch:IsShown()
+        and model.Presence(ui, power.def) == barKey and model.Presence(ui, text.def) == textKey, scope .. " bar/text controls")
+    P.Set(ID, barKey, true)
+    Check(model.SetPresence(ui, text.def, not saved[textKey]) and P.Get(ID, textKey) ~= saved[textKey]
+        and P.Get(ID, barKey) and P.Get(ID, extraKey) == extra, scope .. " text switch changed another setting")
+    P.Set(ID, textKey, false)
+    Nav.SelectPart("name", { kind = scope })
+    model.Inspect(ui, text.def, true)
+    local indicator = Current().groups["Current and maximum text"]
+    assert(Current().part.home.key == "powerText" and not inspector.offCover:IsShown()
+        and indicator.header.homeSwitch:IsShown() and not (indicator.offCover and indicator.offCover:IsShown()),
+        scope .. " disabling power text covered the independent resource indicator")
+    P.Set(ID, textKey, true)
+    ui:Paint()
+    model.Inspect(ui, text.def, true)
+    Check(Current().part.home.key == "powerText" and Current().rowByKey[scope .. "PowerTextMode"]
+        and not Current().rowByKey[textKey], scope .. " text editor lost its format or duplicated its switch")
+    local picked = P.NameplatesElements.ForHandle({ _key = "enemy.PowerText" })
+    Check(picked and picked.key == "powerText" and homes.HomeOf(Registry.Part(picked.key)) == text.def.home, "wrong power text pick")
+    Check(Nav.Reveal(scope .. "PowerTextAnchor", { kind = scope }) and Current().part.home == text.def.home,
+        scope .. " power text search went to the bar")
+    Check(Nav.Reveal(extraKey, { kind = scope }) and Current().groups["Current and maximum text"].open,
+        scope .. " extra text is unreachable")
+    Check(model.SetPresence(ui, power.def, false) and model.Locked(ui, text.def) and P.Get(ID, textKey),
+        scope .. " hiding the bar lost the saved text preference")
+    P.SetMany(ID, saved)
+end
+-- Search the actual list. An exact label opens its own editor, without changing scope.
+do
+    local find = panel.find
+    local function Open(label, part, home, scope)
+        find.box:SetText(label)
+        find.box:GetScript("OnTextChanged")(find.box, true)
+        local first = find.first and find.first.target
+        local hit = first and (first.hit or first)
+        assert(hit and hit.kind == scope and hit.partKey == part and not hit.key, scope .. " wrong first match for " .. label)
+        find.box:GetScript("OnEnterPressed")(find.box)
+        Check(Current().part.home.key == home, scope .. " wrong editor for " .. label)
+        find.box:GetScript("OnEscapePressed")(find.box)
+        find.box:GetScript("OnTextChanged")(find.box, false)
+    end
+    for _, scope in ipairs(Registry.KINDS) do
+        Shown(scope)
+        if scope == "enemy" or scope == "neutral" then
+            Open("Power bar", "enemyPower", "power", scope)
+            Open("Power text", "powerText", "powerText", scope)
+            Open("Class resource", "classResource", "targetFocus", scope)
+        else
+            Open("Power text", "ExtraTextResource", "powerText", scope)
+        end
+    end
+end
+-- Cast visibility belongs to the single, global switch on the left. A search result still reaches it.
+do
+    local saved, cast = P.Get(ID, "enemyCastEnabled"), ByHome(Shown("enemy"), "cast")
+    Check(cast.switch:IsShown() and model.Presence(ui, cast.def) == "enemyCastEnabled", "no Castbar switch on the left")
+    local read, value = env.C_CVar.GetCVar, "0"
+    P.Set(ID, "enemyCastEnabled", 1)
+    env.C_CVar.GetCVar = function(key) return key == "nameplateShowCastBars" and value or read(key) end
+    Check(not select(2, model.Presence(ui, cast.def)), "left switch missed inherited hidden castbars")
+    value = "1"
+    Check(select(2, model.Presence(ui, cast.def)) and P.Get(ID, "enemyCastEnabled") == 1, "left switch changed inherited visibility")
+    local canEdit = P.RuleEnabled
+    P.RuleEnabled = function(id, rule, ...)
+        if rule and rule.key == "enemyCastEnabled" then return false, "Locked for this look." end
+        return canEdit(id, rule, ...)
+    end
+    Check(model.Locked(ui, cast.def) and not model.SetPresence(ui, cast.def, false) and P.Get(ID, "enemyCastEnabled") == 1,
+        "locked left switch changed inherited visibility")
+    P.RuleEnabled, env.C_CVar.GetCVar = canEdit, read
+    Check(model.SetPresence(ui, cast.def, false) and P.Get(ID, "enemyCastEnabled") == 3, "left switch cannot hide castbars")
+    Check(model.SetPresence(ui, cast.def, true) and P.Get(ID, "enemyCastEnabled") == 2, "left switch cannot show castbars")
+    Check(Nav.Reveal("enemyCastEnabled", { kind = "enemy", quiet = true })
+        and Registry.SwitchOnly(Registry.Setting("enemyCastEnabled"), "enemyCastEnabled")
+        and not Current().rowByKey.enemyCastEnabled, "Show nameplate castbars still has a duplicate row")
+    local look = Current().groups.Look
+    if Check(look and look.style == "fold", "Castbar Look is not an accordion") then
+        local open = look.open
+        for step = 1, 2 do
+            local row = Current().rowByKey.enemyNativeCastFillTexture
+            local mark = look.open and row and row.frame or look.header
+            AllSettings.HighlightReset(ui, { "enemyNativeCastFillTexture" })
+            Check(mark._msufResetMark and mark._msufResetMark:IsShown(), "reset missed open or closed Look")
+            AllSettings.HighlightReset(ui, nil)
+            Check(not mark._msufResetMark or not mark._msufResetMark:IsShown(), "reset highlight remained on Look")
+            look.header:Click("LeftButton")
+            Check((look.open == open) == (step == 2), "Look cannot toggle both ways")
+        end
+    end
+    Check(Nav.Reveal("enemyNativeCastFillTexture", { kind = "enemy", quiet = true }) and Current().groups.Look.open,
+        "texture search did not open Castbar Look")
+    local original, picked = P.W.OpenContextColors
+    P.W.OpenContextColors = function(_, _, targets) picked = targets end
+    for _, scope in ipairs(Registry.KINDS) do
+        Nav.SelectPart("cast", { kind = scope, tab = "all" })
+        local colors, layer = inspector.chips.colors, inspector.chips.layer
+        Check(not Current().groups.Color, scope .. " still has the empty Color section")
+        if Check(colors:IsVisible() and layer:IsVisible(), scope .. " needs colors beside Layer") then
+            local _, anchor, _, x = colors:GetPoint(1)
+            local _, other, _, lx = layer:GetPoint(1)
+            Check(anchor == inspector and other == inspector and lx + colors:GetWidth() <= x, "Layer overlaps colors")
+            picked = nil
+            colors:GetScript("OnClick")(colors)
+            Check(picked and #picked == 2 and picked[1].settingKey == "msufsuite.nameplates." .. scope .. "NativeCastFillColor"
+                and picked[2].settingKey == "msufsuite.nameplates." .. scope .. "NativeCastLockedColor", scope .. " castbar palette mismatch")
+        end
+        local interrupt = Current().groups.Interrupted
+        Check(interrupt and interrupt.header.colorDots:IsVisible(), scope .. " lost the separate Interrupted colors")
+    end
+    Nav.SelectPart("cast", { kind = "enemy", tab = "all" })
+    local colors, layer = inspector.chips.colors, inspector.chips.layer
+    local enabled = P.RuleEnabled
+    P.RuleEnabled = function(id, rule, ...)
+        if rule and (rule.key == "enemyNativeCastFillColor" or rule.key == "enemyNativeCastLockedColor") then return false, "Off" end
+        return enabled(id, rule, ...)
+    end
+    Inspector.Refresh(ui, true)
+    picked = nil
+    colors:GetScript("OnClick")(colors)
+    Check(colors.greyed and colors:GetAlpha() == 0.38 and not picked, "unavailable cast palette looks active or still opens")
+    P.RuleEnabled, P.W.OpenContextColors = enabled, original
+    local key, other = "enemyNativeCastFillColor", "neutralNativeCastFillColor"
+    local old, otherOld = P.Get(ID, key), P.Get(ID, other)
+    P.SetMany(ID, { [key] = "1234ab", [other] = "6789ac" })
+    Inspector.Refresh(ui, true)
+    local reset = inspector.colorReset
+    if Check(reset and reset:IsVisible(), "missing Castbar color reset") then
+        local x, lx = select(4, colors:GetPoint(1)), select(4, layer:GetPoint(1))
+        Check(lx + colors:GetWidth() + reset:GetWidth() <= x, "Castbar color reset overlaps Layer")
+        AllSettings.HighlightReset(ui, { key })
+        Check(colors._msufResetMark and colors._msufResetMark:IsShown(), "reset missed header colors")
+        AllSettings.HighlightReset(ui, nil)
+        reset:GetScript("OnClick")(reset)
+        Inspector.Refresh(ui, true)
+        Check(P.Get(ID, key) == mod.rows.LookValue(key) and P.Get(ID, other) == "6789ac" and not reset:IsVisible(),
+            "Castbar color reset did not stay within the shown palette")
+    end
+    local legacy = AllSettings.RevealGroup(ui, "colors")
+    Check(legacy and legacy.frame == colors, "legacy color link missed Castbar header")
+    P.SetMany(ID, { [key] = old, [other] = otherOld })
+    P.Set(ID, "enemyCastEnabled", saved)
+    Nav.SelectPart("health", { kind = "enemy", tab = "all" })
+    Check(not inspector.chips.colors:IsShown(), "Castbar palette leaked to Health bar")
 end
 
 ------------------------------------------------------------------ every placed setting is revealed in its home
@@ -392,12 +574,14 @@ for _, scope in ipairs(Registry.KINDS) do
                         Check(Nav.Reveal(key, { kind = scope, quiet = true }), ("%s: Reveal failed for %s"):format(scope, key))
                         local current = Current()
                         local shown = current and current.groups[group.id]
-                        -- A color behind the section's ::: lands on its heading, the dots in view.
-                        local row = dotted[key] and shown and shown.header.colorDots or current and current.rowByKey[key]
+                        -- The castbar's fill palette is pinned beside Layer. Other colors use their section heading.
+                        local pinned = home.key == "cast" and group.id == "Color" and dotted[key]
+                        local row = pinned and inspector.chips.colors or dotted[key] and shown and shown.header.colorDots
+                            or current and current.rowByKey[key]
                         row = row and (row.frame or row)
                         Check(current and current.part.home == home, ("%s %s: revealed in %s, placed in %s"):format(scope, key,
                             current and current.part.home.key or "nothing", home.key))
-                        if Check(row and row:IsVisible() and Descends(row, holder),
+                        if Check(row and row:IsVisible() and Descends(row, pinned and inspector or holder),
                             ("%s %s: no visible row in the column"):format(scope, key)) then
                             revealed = revealed + 1
                         end

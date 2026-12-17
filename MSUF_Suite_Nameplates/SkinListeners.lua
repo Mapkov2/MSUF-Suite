@@ -75,6 +75,7 @@ function Listeners.RefreshAggro(owner, unit, uf, health)
             uf = Safe(plate) and plate.UnitFrame
             if not Safe(uf) then return end
             unit = uf.unit
+            if not Public(unit) or type(unit) ~= "string" then return end
         elseif not Safe(uf) then
             return
         end
@@ -84,6 +85,7 @@ function Listeners.RefreshAggro(owner, unit, uf, health)
         health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         if not Safe(health) then return end
     end
+    if private.Threat.healthEvents then private.Threat.HealthChanged(uf, unit) end
     Selection.ThreatChanged(health, unit)
 end
 local RefreshAggro = Listeners.RefreshAggro

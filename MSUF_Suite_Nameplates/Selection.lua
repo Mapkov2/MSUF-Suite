@@ -239,6 +239,8 @@ local function ReadAggro(unit)
     return not IsSecret(attacksPlayer) and attacksPlayer == true
 end
 
+Selection.ReadAggro = ReadAggro
+
 function Selection.ThreatChanged(health, unit)
     if not Selection.aggroEnabled then return end
     local state = plates[health]
@@ -334,8 +336,8 @@ local function ConfigureLook(look, bars, side, skin)
 end
 
 -- settings: the bar settings of each plate type (Skin.lua Refresh).
-function Selection.Configure(settings)
-    used, mouseoverUsed, Selection.aggroEnabled = false, false, false
+function Selection.Configure(settings, healthEvents)
+    used, mouseoverUsed, Selection.aggroEnabled = false, false, healthEvents == true
     for _, scope in ipairs(Kinds.List) do
         local look = looks[scope]
         if ConfigureLook(look, settings[scope], Kinds.Side[scope], Kinds.Skinned[scope]) then used = true end

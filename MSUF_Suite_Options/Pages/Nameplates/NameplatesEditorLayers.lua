@@ -361,7 +361,7 @@ end
 
 local function DisabledFeature(ui, key, c)
     if AURA_KIND[key] and not AuraOn(ui, key) then return AuraSetting(ui, key) end
-    if key == "enemyPower" then
+    if key == "enemyPower" or key == "powerText" then
         if not c.enemy then return "enemy" end
         if not Value(ui, "enemyPowerEnabled") then return Key(ui, "enemyPowerEnabled") end
     end

@@ -236,7 +236,8 @@ end }
 NS.AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
 NS.AnchorLabels = NS.AnchorPoints
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("Core", NS)
-for _, file in ipairs({ "ExtensionLayout", "ExtensionText", "ExtensionEffects", "Extensions" }) do
+-- The layer and restoration paths also adjust the Threat overlays. Load their owner in TOC order.
+for _, file in ipairs({ "Threat", "ExtensionLayout", "ExtensionText", "ExtensionEffects", "Extensions" }) do
     local path = file == "ExtensionEffects" and os.getenv("SUITE_EFFECTS_OVERRIDE")
         or root .. "/MSUF_Suite_Nameplates/" .. file .. ".lua"
     assert(loadfile(path))("Plates", P)
@@ -630,8 +631,14 @@ do
     power.fill, power.enemyPowerBackground = NewFrame(power), NewFrame(power)
     function power:GetStatusBarTexture() return self.fill end
     P.Power.EnemyBar = function(frame) if frame == uf then return power end end
+    local applyOpacity, threatAlpha = P.Threat.SetOpacity
+    P.Threat.SetOpacity = function(frame, alpha)
+        if frame == uf then threatAlpha = alpha end
+        applyOpacity(frame, alpha)
+    end
     health.fill.alpha, health.bgTexture.alpha = .8, .8
     Refresh()
+    assert(threatAlpha == .4, "threat overlays missed the health fade")
     assert(math.abs(health.fill.alpha - .32) < 1e-6 and math.abs(health.bgTexture.alpha - .52) < 1e-6)
     assert(uf.alpha == .4 and uf2.alpha == .8 and friendUF.alpha == 1 and health.totalAbsorb.alpha == 1
         and power.fill.alpha == .5 and power.enemyPowerBackground.alpha == .75,
@@ -648,6 +655,8 @@ do
     Apply(uf, health, cast)
     assert(previous.alpha == .8 and health.fill.alpha == .4, "native fill replacement lost restoration")
     X.Restore(uf)
+    assert(threatAlpha == 1, "pooled plate kept a threat fade")
+    P.Threat.SetOpacity = applyOpacity
     assert(uf.alpha == 1 and health.fill.alpha == 1 and health.bgTexture.alpha == .8 and health.totalAbsorb.alpha == 1
         and power.fill.alpha == 1 and power.enemyPowerBackground.alpha == 1, "pooled plate kept a layer opacity")
     M.config = { enemy = true, friendly = true, look = 3 }

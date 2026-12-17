@@ -140,6 +140,7 @@ function Editor:Select(handle)
 end
 
 function Editor:RefreshSelection(inPaint)
+    if self.personalPreviewEnabled then return end
     inPaint = inPaint or self.painting
     -- A part that needs another state of the plate (the target ring, the
     -- uninterruptible cast ...) repaints the sample when it is selected.
@@ -345,6 +346,7 @@ end
 
 function Editor:Paint()
     if self.painting then return end -- Size callbacks can run during a render.
+    if self.personalPreviewEnabled then return P.NameplatesPersonal.Paint(self) end
     if not self.groupPreviewEnabled and self.EnsureSample then self:EnsureSample(self.sampleKind) end
     self._painted = true
     local pendingLayout = self.pendingDockLayout
@@ -744,19 +746,21 @@ local function BindPreviewActions(ui)
 end
 Editor.BindPreviewActions = BindPreviewActions
 
+function Editor.StyleCanvas(canvas)
+    canvas:SetClipsChildren(true)
+    if H.ApplyPreviewChrome then H.ApplyPreviewChrome(canvas, "canvas", T) end
+    PixelLayoutRegion(canvas) -- after the chrome: its backdrop pieces round too.
+end
+
 function Editor.Create(ctx, builder, sections)
     local section, toolbar, record = W.FixedPreviewSection(ctx, builder, { title = Tr("Nameplate preview"), height = 162, gap = 8 })
     if not section then return end
     local ui = setmetatable({ ctx = ctx, mod = P.EditorShell.Module(ID), sections = sections, renderers = {}, layers = {},
         sampleKind = "enemy", zoom = 1, fitMode = true, panX = 0, panY = 0, compact = true, layerContext = "anchor",
-        sceneBars = {},
-        help = Tr("Arrows move 1 px, Shift+arrows 10 px. Tab selects. Ctrl+wheel zooms.",
-            true),
+        sceneBars = {}, showAll = true, title = section.title, -- Layer all enabled parts of a non-target plate.
+        help = Tr("Arrows move 1 px, Shift+arrows 10 px. Tab selects. Ctrl+wheel zooms.", true),
     }, { __index = Editor })
     ui.previewRole, ui.previewRoleSource = nil, P.Get(ID, "enemyPreviewRole")
-    -- The interactive preview layers all enabled parts of a non-target plate.
-    ui.showAll = true
-    ui.title = section.title
     BindPreviewActions(ui)
     local body = PixelLayoutRegion(CreateFrame("Frame", nil, section))
     body:SetPoint("TOPLEFT", section, "TOPLEFT", 14, -38)
@@ -769,11 +773,9 @@ function Editor.Create(ctx, builder, sections)
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
     canvas:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
     canvas:SetHeight(108)
-    canvas:SetClipsChildren(true)
     canvas:EnableMouse(true)
     ui.canvas = canvas
-    if H.ApplyPreviewChrome then H.ApplyPreviewChrome(canvas, "canvas", T) end
-    PixelLayoutRegion(canvas) -- after the chrome: its backdrop pieces round too.
+    Editor.StyleCanvas(canvas)
     local stage = PixelLayoutRegion(CreateFrame("Frame", nil, canvas))
     stage:SetSize(1, 1)
     stage:SetPoint("CENTER", canvas, "CENTER")

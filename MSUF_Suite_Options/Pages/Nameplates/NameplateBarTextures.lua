@@ -222,6 +222,18 @@ local function SetOutlineMode(scope, key, value)
     return P.SetMany(ID, { [lookKey] = look, [key] = value })
 end
 
+-- Enemy and neutral plates can use either shape. Replace an active alternative in the same undo step.
+local otherShape = {}
+EachStored("enemySlantedHealth", function(scope, key)
+    local roundedKey = Kinds.Key(scope, "roundedHealth")
+    otherShape[key], otherShape[roundedKey] = roundedKey, key
+end)
+
+local function ShapeConflict(key, value)
+    local other = otherShape[key]
+    if value == true and other and P.Get(ID, other) then return other end
+end
+
 local function InstallGate()
     local previousGate = P.Gates[ID]
     P.Gates[ID] = function(rule, key)
@@ -254,7 +266,14 @@ function Textures.InstallEditorControls()
         if not row or id ~= ID then return row end
         local key = rule.key
         local mode, entry = outlineScope[key], inherited[key]
-        if mode then
+        if otherShape[key] then
+            local set = row.set
+            row.set = function(value)
+                local other = ShapeConflict(key, value)
+                if other then return P.SetMany(ID, { [key] = true, [other] = false }) end
+                return set(value)
+            end
+        elseif mode then
             local function Values()
                 local values = {}
                 if Value(key) == 1 then
@@ -570,13 +589,19 @@ Textures.Editors = { gradient = GradientDirections, aggro = AggroModeRow, priori
 -- writes every type's own setting (the Nameplates switch and the cut direction of MSUF's Bars page did this).
 local function EveryType(keys, value)
     local values = {}
-    for _, key in ipairs(keys) do values[key] = value end
+    for _, key in ipairs(keys) do
+        values[key] = value
+        local other = ShapeConflict(key, value)
+        if other then values[other] = false end
+    end
     return P.SetMany(ID, values)
 end
 
 local function AllOn(keys)
     for _, key in ipairs(keys) do
         if not P.Get(ID, key) then return false end
+        -- Older profiles can have both flags set. Rounded wins until a slant is explicitly applied.
+        if key:match("SlantedHealth$") and ShapeConflict(key, true) then return false end
     end
     return true
 end

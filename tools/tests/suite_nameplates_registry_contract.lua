@@ -227,7 +227,7 @@ end
 
 -- Every section id the page builds today (np2 sections.md) lands on a part and group.
 local SECTIONS = { "castbar", "enemyPower", "auraWorkspace", "enemyVisibility", "auraSpellEmphasis", "platePersonalDisplay",
-    "platePvpMarkers", "plateHealthDisplay", "plateNpcMarkers", "enemyBasics", "neutralBasics", "enemyStyle", "neutralStyle",
+    "platePvpMarkers", "plateHealthDisplay", "enemyBasics", "neutralBasics", "enemyStyle", "neutralStyle",
     "enemyText", "enemyMarkers", "neutralMarkers", "classResources", "friendlyBasics", "friendlyNpcBasics", "friendlyStyle",
     "friendlyNpcStyle", "friendlyText", "friendlyCast", "friendlyMarkers", "friendlyNpcMarkers", "enemyRange", "enemyOpacity",
     "neutralRange", "neutralOpacity", "friendlyRange", "friendlyOpacity", "friendlyNpcRange", "friendlyNpcOpacity", "more",

@@ -24,6 +24,7 @@ local function Kind() return P.NameplatesWorkspace.Kind() end
 function A.Expand(ui)
     local expander = ui.expander
     if expander and not expander.expanded then expander:Open("NAMEPLATES_PREVIEW") end
+    if ui.personalPreviewEnabled then P.NameplatesWorkspace.Open(Kind()) end
     if ui.groupPreviewEnabled then P.NameplatesMultiPreview.Set(ui, false) end
 end
 
@@ -31,7 +32,7 @@ end
 -- type shown last.
 function A.ShowSettings()
     local Workspace = P.NameplatesWorkspace
-    if Workspace.Tab() == Workspace.ALL then Workspace.Open(Kind()) end
+    if Workspace.Tab() ~= Kind() then Workspace.Open(Kind()) end
 end
 
 -- "Applies to" of the Whole nameplate ("For all nameplates" on the look tab opens it): its size, font, distance and

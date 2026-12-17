@@ -68,7 +68,7 @@ for key, rule in pairs(spec.rules) do
         assert(spec.look.presets[2][key] == nil, "Blizzard look changed the saved bar settings")
     elseif rule.section == "enemyLoadConditions" or rule.section == "plateOpacity" or rule.section == "plateNameDisplay"
         or rule.section == "plateHealthDisplay" or rule.section == "platePvpMarkers" or rule.section == "platePersonalDisplay"
-        or rule.section == "plateNpcMarkers" or rule.section == "plateNameOnly" then
+        or rule.section == "plateNameOnly" then
         assert(not spec.look.visualKeys[key], "a separate setting depends on the appearance preset")
     else
         assert(spec.look.visualKeys[key], "missing look reset for " .. key)

@@ -368,6 +368,15 @@ B.Section(id, "auraColors", "DoT health colors", {
 })
 NS.SuiteCatalog[id].rules.auraColorsData.hidden = true
 
+-- Optional overlays, independent of the look preset and NPC type palette.
+B.Section(id, "aggroHealth", "Health bar", {
+    B.Bool("enemyBaseFillEnabled", "Use one base color", false),
+    B.Color("enemyBaseFillColor", "Base color", "ffff00"),
+    B.Bool("enemyAggroFillEnabled", "Recolor when I have aggro", false),
+    B.Color("enemyAggroFillColor", "My aggro color", "ff0000"),
+    B.Bool("enemyAggroPulse", "Flash while I have aggro", false),
+})
+
 B.Section(id, "signals", "Blizzard indicators", {
     B.Choice("threatSignalMode", "Aggro indicators", 1,
         { "Keep Blizzard setting", "Customize" }),

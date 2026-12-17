@@ -92,10 +92,11 @@ local reaction, fighting, player = 4, false, false
 function UnitIsPlayer() return player end
 function UnitReaction() return reaction end
 function UnitAffectingCombat() return fighting end
-ns.HostBridge = { NameplateResource = function()
+ns.HostBridge = { ClassPowerPlate = function() return nil end, NameplateResource = function()
     return power, function() reads = reads + 1 return value end, function() return maximum end, "COMBO_POINTS"
 end }
 local p = { NS = ns, PlateConfig = function(uf) return ns.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end, Mouseover = { IsHovered = function(f) return hover == f end },
+    FriendlyNames = { IsNameOnly = function(frame) return frame.nameOnly == true end },
     SkinAllowed = function() return true end, RoleKey = { ThreatLost = { color = "enemyThreatLostColor", enabled = "enemyThreatLostEnabled" } } }
 local owner = { active = true, config = config, barSettings = {}, pendingPlates = {} }
 local function Load(name) assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. name .. ".lua"))("Nameplates",p) end
@@ -364,6 +365,61 @@ do
 end
 
 do
+    local output, width, height, changes
+    local oldReads = reads
+    local function SetPlate(rootFrame, w, h)
+        output, width, height = rootFrame, w, h
+        changes = (changes or 0) + 1
+    end
+    ns.HostBridge.ClassPowerPlate = function() return SetPlate end
+    ns.HostBridge.NameplateResource = function() error("second resource reader") end
+    local neutral, neutralHealth = Frame(), Frame()
+    neutral.HealthBarsContainer = { healthBar = neutralHealth }
+    plates.nameplate2 = { UnitFrame = neutral }
+    owner.active, combat, target = true, false, "nameplate1"
+    config.look, config.targetClassResource, config.enemy = 1, true, true
+    config.enemyTargetClassResource, config.neutralTargetClassResource = true, true
+    config.enemyTargetClassResourceWidth, config.neutralTargetClassResourceWidth = 122, 91
+    owner.config = plateSupport.NameplateConfig(ns, config)
+    owner.barSettings = Views(config)
+    local hostile
+    p.PlateScope = function(f) return f == neutral and not hostile and "neutral" or "enemy" end
+    p.PlateConfig = function(f) return ns.NameplateKinds.Views[p.PlateScope(f)] end
+    Load("TargetResource")
+    p.TargetResource.Configure(owner)
+    p.TargetResource.Selection()
+    assert(output and output.parent == health and output.alpha == 1 and width == 122, "enemy resource missing")
+    local same, prior, positions = output, changes, geometry
+    combat, uf.protected = true, true
+    p.TargetResource.Selection()
+    assert(output.alpha == 1 and changes == prior and geometry == positions, "unrelated add detached the target in combat")
+    output.sealed, target = true, nil
+    p.TargetResource.Selection()
+    assert(owner.pendingPlates[uf] and output.alpha == 1, "an inaccessible resource anchor was changed or lost")
+    output.sealed = false
+    owner.paintTargetResource(uf, health, false)
+    assert(output.alpha == 0, "a deferred target loss left points on the previous plate")
+    target = "nameplate2"
+    p.TargetResource.Selection()
+    assert(output == same and output.parent == neutralHealth and width == 91 and height == 5, "neutral row or geometry missing")
+    hostile = true
+    p.TargetResource.Attach(neutral, neutralHealth, true)
+    assert(width == 122, "a neutral that became hostile kept the wrong size")
+    neutral.nameOnly = true
+    p.TargetResource.Attach(neutral, neutralHealth, true)
+    assert(output.alpha == 0, "name-only plate retained resource")
+    neutral.nameOnly = false
+    p.TargetResource.Attach(neutral, neutralHealth, true)
+    assert(output.alpha == 1, "resource missing when the health bar returned")
+    p.TargetResource.Restore(neutral, true)
+    assert(output.alpha == 0, "pooled plate retained resource")
+    target, combat, uf.protected = nil, false, false
+    owner.active = false
+    p.TargetResource.Configure(owner)
+    assert(not output and reads == oldReads, "disabled output retained work")
+end
+
+do
     local prefix = "enemy"
     Load("Modes")
     Load("Geometry")
@@ -612,8 +668,47 @@ do
     assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply() and fillMask.point[1] == "BOTTOMRIGHT"
         and backdropMask.texture:find("mask_right_up", 1, true), "the cached mask did not inherit the shared cut")
     shared = false
-    assert(shape.SharedChanged(config) and shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
-    assert(not (back.mask or secondFill.mask or visual.slantRim.shown), "shared master disable left a slanted plate")
+    assert(not shape.SharedChanged() and not shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply()
+        and back.mask == backdropMask and secondFill.mask == fillMask, "disabling unit-frame slants removed a plate's own shape")
+    config.enemySlantedHealth = false
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
+    assert(not (back.mask or secondFill.mask or visual.slantRim.shown), "the local switch left a slanted plate")
+    config.enemySlantedHealth = true
+    -- Exercise the real bridge on a pooled plate, including profiles that have never enabled a Core shape.
+    do
+        local host = { RoundedSurface = { ResolveMedia = function() return "plate_mask", "plate_edge" end } }
+        local bars = { roundedFramesEnabled = false, roundedCastbars = true, roundedPowerBars = false, slantedBarsEnabled = false }
+        local saved = ns.HostBridge
+        ns.HostBridge = { Namespace = function() return host end, CurrentFrameProfile = function() return { bars = bars } end }
+        assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("MSUF_Suite", ns)
+        local style = ns.NameplateStyle
+        local values = { look = 3, neutralSlantedHealth = true, neutralSlantedDirection = 4 }
+        prefix = "neutral"
+        assert(shape.Configure(plateSupport.NameplateViews(ns, values)) and Apply() and secondFill.mask == fillMask
+            and fillMask.texture:find("mask_left_down", 1, true), "neutral slant depended on the Core switch")
+        prefix = "enemy"
+        assert(Apply() and not secondFill.mask, "a neutral slant leaked to enemy plates")
+        values = { look = 3, enemyRoundedHealth = true }
+        assert(shape.Configure(plateSupport.NameplateViews(ns, values)) and Apply() and secondFill.mask == fillMask
+            and fillMask.texture == "plate_mask" and back.mask == backdropMask and visual.slantRim.texture == "plate_edge",
+            "the unit-frame switch blocked a live plate's own rounded health setting")
+        assert(not shape.plans.enemy.power and hover.mask == backdropMask and not style.RoundedCastMaterial(),
+            "a health edit changed the inherited power, hover or cast switches")
+        prefix = "neutral"
+        assert(Apply() and not secondFill.mask and not back.mask, "a pooled neutral plate inherited the enemy rounding")
+        values.roundedHealth = true
+        assert(shape.Configure(plateSupport.NameplateViews(ns, values)))
+        for _, scope in ipairs(ns.NameplateKinds.List) do
+            prefix = scope
+            assert(Apply() and secondFill.mask == fillMask and back.mask == backdropMask, "missing rounded health on " .. scope)
+        end
+        bars.roundedFramesEnabled = true
+        assert(style.RoundedCastMaterial().mask == "plate_mask", "enabled Core castbar rounding was lost")
+        prefix = "enemy"
+        assert(shape.Configure(plateSupport.NameplateViews(ns, { look = 3 })) and Apply() and not secondFill.mask and not back.mask,
+            "disabling local rounding left the live shape attached")
+        ns.HostBridge = saved
+    end
     local rounded, strength = true, 2
     ns.HostBridge.SharedRoundedBars = function()
         if rounded then return "rounded_mask_" .. strength, "rounded_edge_" .. strength, true, true, true end

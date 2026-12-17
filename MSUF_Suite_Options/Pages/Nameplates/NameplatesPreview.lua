@@ -315,9 +315,7 @@ local function BindElements(editor, s)
     Markers.BindTarget(editor, s)
 end
 
--- Match the loaded Blizzard layout. Forever loads the Camelot constants and
--- level frame, which reserve space on the right. m is the sample's reused
--- metrics table.
+-- Forever loads the Camelot constants and level frame, reserving space on the right.
 local function Metrics(editor, s, m)
     local prefix, X = s.prefix, P.Suite.NameplateExtensions
     local scope = State.SampleScope(editor, prefix)
@@ -474,6 +472,7 @@ local function RenderHealth(editor, s, m)
     if prefix == "enemy" and not m.skinDisabled and Get(m, "look") ~= 2 then
         hex = P.NameplatesAuraDraft.Color(m.scope) or hex
     end
+    hex = Extras().AggroHealth(editor, s, m, hex)
     local bars = m.barSettings
     local focusTexture = s.state.focus and bars.nativeFocusHealthFillTexture
     local fillKey = focusTexture and focusTexture ~= "" and focusTexture or bars.nativeHealthFillTexture

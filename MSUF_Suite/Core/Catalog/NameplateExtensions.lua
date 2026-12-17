@@ -107,24 +107,22 @@ B.Section(id, "platePvpMarkers", "PvP and group markers", {
 })
 
 B.Section(id, "platePersonalDisplay", "Personal resource display", {
-    B.Choice("nameplatePersonalStyle", "Personal bar style", 1, { "Blizzard", "Suite texture", "Compact flat bars" }),
-    B.Texture("nameplatePersonalTexture", "Personal status bar texture"),
-    B.Choice("nameplatePersonalAuras", "Personal aura row", 1, { "Off", "Buffs", "Debuffs", "Buffs and debuffs" }),
-    B.Number("nameplatePersonalAuraCount", "Personal auras per row", 6, 1, 12),
-    B.Number("nameplatePersonalAuraSize", "Personal aura icon size", 20, 10, 40),
+    B.Bool("nameplatePersonalEnabled", "Enable personal styling", true),
+    Enabled(B.Choice("nameplatePersonalStyle", "Personal bar style", 1,
+        { "Blizzard", "Suite texture", "Compact flat bars" }), "nameplatePersonalEnabled"),
+    Enabled(B.Texture("nameplatePersonalTexture", "Personal status bar texture"), "nameplatePersonalEnabled"),
+    Enabled(B.Choice("nameplatePersonalAuras", "Personal aura row", 1, { "Off", "Buffs", "Debuffs", "Buffs and debuffs" }), "nameplatePersonalEnabled"),
+    Enabled(B.Number("nameplatePersonalAuraCount", "Personal auras per row", 6, 1, 12), "nameplatePersonalEnabled"),
+    Enabled(B.Number("nameplatePersonalAuraSize", "Personal aura icon size", 20, 10, 40), "nameplatePersonalEnabled"),
 })
 
-local npcListHelp = "Exact unit names or NPC IDs separated by commas; your target stays visible."
-B.Section(id, "plateNpcMarkers", "NPC and totem indicators", {
-    B.Tooltip(B.String("nameplateNpcHideList", "Hide NPCs", "", 1024), npcListHelp),
-    B.Tooltip(B.String("nameplateNpcDimList", "Dim NPCs", "", 1024), npcListHelp),
-    B.Tooltip(B.String("nameplateNpcIconList", "Replace NPCs with a small icon", "", 1024), npcListHelp),
-    B.Number("nameplateNpcDimOpacity", "Dimmed NPC opacity (%)", 30, 5, 90),
-    B.Bool("nameplateTotemIcons", "Show important totem icons", false),
-    B.Bool("nameplateTotemIconOnly", "Only show the totem icon", false),
-    B.Tooltip(B.String("nameplateTotemList", "Totem spell IDs", "", 1024),
-        "Spell IDs separated by commas, empty for defaults; add :seconds to estimate a duration."),
-})
+do
+    local rules = NS.SuiteCatalog[id].rules
+    local auras = { key = "nameplatePersonalAuras", values = { [2] = true, [3] = true, [4] = true } }
+    rules.nameplatePersonalTexture.requiresChoice = { key = "nameplatePersonalStyle", values = { [2] = true } }
+    rules.nameplatePersonalAuraCount.requiresChoice = auras
+    rules.nameplatePersonalAuraSize.requiresChoice = auras
+end
 
 B.Section(id, "combatExtensions", "Combat emphasis", {
     B.Bool("focusScaleEnabled", "Scale the focused nameplate", false),

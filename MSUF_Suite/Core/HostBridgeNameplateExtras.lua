@@ -51,6 +51,20 @@ function Bridge.TargetResourceFrame()
     return frames and frames.target or _G.MSUF_target
 end
 
+-- Hosts with a shared ClassPower controller own the value and every renderer.
+-- Earlier hosts keep the numeric-pip adapter below.
+function Bridge.ClassPowerPlate()
+    local api = Bridge.CoreAPI()
+    return api and api.SetClassPowerPlate
+end
+
+function Bridge.ClassPowerSample()
+    local host = Bridge.Namespace()
+    local menu = host and host.MSUF2
+    local preview = menu and menu.ClassPowerPreview
+    return preview and preview.PaintOutput
+end
+
 function Bridge.NameplateResource()
     local host = Bridge.Namespace()
     local resolver = host and host.CPBuilders and host.CPBuilders.ClassPowerType

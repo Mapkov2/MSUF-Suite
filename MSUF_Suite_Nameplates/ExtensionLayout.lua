@@ -147,6 +147,7 @@ local function RestoreLayers(state)
     end
     P.Mouseover.SetOpacity(state.uf, state.health, state.prefix)
     P.AuraColors.SetOpacity(state.uf, 1)
+    P.Threat.SetOpacity(state.uf, 1)
     local visual = state.owner.visuals and state.owner.visuals[state.health]
     if visual and visual.gradient then NS.NameplateStyle.Gradient.SetAlpha(visual.gradient, 1) end
     local bar = P.Power.EnemyBar(state.uf)
@@ -192,6 +193,7 @@ function L.Layers(state, fade, force, hideHeals)
         Layer(records, bar.enemyPowerLoss and bar.enemyPowerLoss.bar, fade.power)
     end
     P.AuraColors.SetOpacity(uf, fade.health)
+    P.Threat.SetOpacity(uf, fade.health)
     P.EasyFeatures.SetOpacity(uf, fade.health)
     state.layers, state.layerFade = next(records) and records or nil, fade
 end

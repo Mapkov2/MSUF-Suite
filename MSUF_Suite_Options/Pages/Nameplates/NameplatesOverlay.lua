@@ -1,8 +1,8 @@
 local _, P = ...
 -- The wide overlay over the parts list and the inspector for the big
 -- nameplate editors (registry editor "overlay:<id>": visibility rules,
--- stacking and distance, click area and range, text style, spell lists, NPC
--- lists, spell emphasis, the personal display, DoT health colors): the shared
+-- stacking and distance, click area and range, text style, spell lists,
+-- spell emphasis, the personal display, DoT health colors): the shared
 -- editor overlay (Menu/EditorOverlay.lua). The nameplate parts: a custom aura
 -- row's spell list and the DoT health colors are drawn by their own editors,
 -- one spell list per plate type (every type keeps its own lists; DoT colors

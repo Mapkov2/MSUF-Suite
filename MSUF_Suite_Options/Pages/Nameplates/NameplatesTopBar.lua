@@ -49,7 +49,7 @@ end
 
 -- The tab shown: the buttons of a plate type, or none on All nameplates (Layout moves to the edge).
 function TopBar.RefreshTab(ui)
-    local kind = Workspace().Tab() ~= "all"
+    local kind = Workspace().Tab() == Workspace().Kind()
     if ui.copy then ui.copy:SetShown(kind) end
     if ui.reset then
         ui.reset:SetShown(kind)

@@ -35,6 +35,7 @@ local BY_PART = {
     mouseoverBorder = { mouseover = true, target = false, focus = false },
     aggroBorder = { aggro = true, target = false, focus = false },
     threatFlash = { aggro = true }, threatHighlight = { aggro = true },
+    classResource = { target = true },
     focusMarker = { focus = true },
     castShield = { uninterruptible = true, interrupted = false },
     castIcon = { uninterruptible = false, interrupted = false },

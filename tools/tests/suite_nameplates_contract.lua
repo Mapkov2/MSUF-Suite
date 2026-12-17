@@ -169,6 +169,7 @@ local function Region()
     end
     function r:SetHeight(value) self.height = value end
     function r:SetWidth(value) self.width = value end
+    function r:SetParent(parent) self.parent = parent end
     function r:SetSize(width, height) self.width, self.height = width, height end
     function r:Show()
         local wasShown = self.shown
@@ -543,6 +544,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraColors.lua"))("MSUF_Suite
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeNameplateExtras.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateHostSettings.lua"))("Suite", NS)
 NS.HostBridge.KickReady = function() return nil end
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", NS)
@@ -747,6 +749,37 @@ do
     module.config.hideHealthBarBorders = false
     module:Refresh()
     assert(visual.borderSize == 1 and visual.edges[1]:IsShown(), "borderless mode changed the stored Suite border")
+    -- Removing the last shape also retires the texture pass. The plain border must return in this same refresh.
+    local previousSurface, previousProfile = MSUF_NS.RoundedSurface, MSUF_DB
+    MSUF_NS.RoundedSurface = { ResolveMedia = function() return "plate_mask", "plate_edge" end }
+    MSUF_DB = { bars = { roundedFramesEnabled = true } }
+    module.config.enemyRoundedHealth = true
+    module:Refresh()
+    assert(bar.barTexture.mask and visual.fill.mask and visual.back.mask and visual.slantRim:IsShown()
+        and not visual.edges[1]:IsShown(), "the active plate did not adopt the rounded mask and outline")
+    module.config.enemyRoundedHealth = false
+    module:Refresh()
+    assert(not bar.barTexture.mask and not visual.fill.mask and not visual.back.mask and not visual.slantRim:IsShown()
+        and visual.edges[1]:IsShown(), "turning off the last shape did not restore the plain border immediately")
+    -- Slanted is local even when unit frames are rounded. Change direction on the same live plate.
+    local previousWidth = bar.GetWidth
+    function bar:GetWidth() return 180 end
+    MSUF_DB.bars.slantedBarsEnabled, MSUF_DB.bars.slantedBarDirection = false, "RIGHT_UP"
+    module.config.enemySlantedHealth, module.config.enemySlantedDirection = true, 1
+    module:Refresh()
+    local mask = bar.barTexture.mask
+    assert(mask and mask.texture:find("mask_right_up", 1, true) and visual.fill.mask == mask and visual.slantRim:IsShown(),
+        "the Core slant switch blocked live application on an existing plate")
+    module.config.enemySlantedDirection = 4
+    module:Refresh()
+    assert(bar.barTexture.mask == mask and mask.texture:find("mask_left_down", 1, true)
+        and visual.slantRim.texture:find("edge_left_down", 1, true), "the live plate kept the previous cut direction")
+    module.config.enemySlantedHealth, module.config.enemySlantedDirection = false, 1
+    module:Refresh()
+    assert(not bar.barTexture.mask and not visual.fill.mask and not visual.slantRim:IsShown() and visual.edges[1]:IsShown(),
+        "turning Slanted off did not restore the plain border immediately")
+    bar.GetWidth = previousWidth
+    MSUF_NS.RoundedSurface, MSUF_DB = previousSurface, previousProfile
     scans = settingsScans
 end
 do
@@ -906,6 +939,43 @@ do
     assert(added <= PLATE_ADDED_BUDGET, "a plate add cost " .. added .. " instructions (budget " .. PLATE_ADDED_BUDGET .. ")")
     assert(threat <= THREAT_BUDGET, "a threat update cost " .. threat .. " instructions (budget " .. THREAT_BUDGET .. ")")
     assert(threatKB < 1, "100 threat updates allocated " .. threatKB .. " KB")
+end
+-- The plate's secure UnitFrame can deny access in combat while the native
+-- health bar and the addon's own anchor are both usable. Use the same target
+-- as the skin, even if the target arrow itself is disabled.
+do
+    local old, before, reaction, bridge = module.config, scans, UnitReaction, NS.HostBridge.ClassPowerPlate
+    local c, anchor, binds = {}, nil, 0
+    for key, value in pairs(old) do c[key] = value end
+    module.config = c
+    c.enemyLook, c.neutralLook, c.enemy = 3, 3, true
+    c.enemyTargetMarker, c.neutralTargetMarker = false, false
+    c.enemyTargetClassResource, c.neutralTargetClassResource = true, true
+    c.enemyTargetClassResourceWidth, c.neutralTargetClassResourceWidth = 121, 94
+    c.enemyTargetClassResourceHeight, c.neutralTargetClassResourceHeight = 6, 8
+    c.enemyTargetClassResourceY, c.neutralTargetClassResourceY = -6, -10
+    NS.HostBridge.ClassPowerPlate = function()
+        return function(frame) anchor, binds = frame, binds + 1 end
+    end
+    UnitReaction = function() return 4 end
+    module:Refresh()
+    assert(anchor and anchor.alpha == 0 and private.PlateScope(uf) == "neutral")
+    targetUnit, combat = "nameplate1", true
+    events.PLAYER_TARGET_CHANGED(module, "PLAYER_TARGET_CHANGED")
+    assert(anchor.alpha == 1 and anchor.parent == bar and anchor.width == 94 and anchor.height == 8
+        and anchor.points[1][5] == -10, "missing combo row on a targeted neutral in combat")
+    local count = binds
+    events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
+    assert(binds == count and anchor.alpha == 1, "repeated add detached the visible row")
+    UnitReaction = reaction
+    events.UNIT_FACTION(module, "UNIT_FACTION", "nameplate1")
+    assert(anchor.alpha == 1 and anchor.width == 121, "hostile target did not use Enemy geometry")
+    targetUnit = nil
+    events.PLAYER_TARGET_CHANGED(module, "PLAYER_TARGET_CHANGED")
+    assert(anchor.alpha == 0, "points remained visible after losing the target")
+    combat, module.config = false, old
+    module:Refresh()
+    NS.HostBridge.ClassPowerPlate, scans = bridge, before
 end
 hasMana = true
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
@@ -3649,6 +3719,133 @@ do
     config.neutralHealthWidthDelta, config.neutralAuraClickthrough = oldNeutralWidth, oldNeutralClick
     UnitReaction, UnitAffectingCombat = oldReaction, oldCombat
     module:Refresh()
+end
+
+-- The independent health rule also works on native plates, for tanks, solo and while
+-- threat is restricted. Simulate the native color sink without interpreting its secret.
+do
+    local config, old = module.config, {}
+    local oldThreat, oldReaction, oldCreate = UnitDetailedThreatSituation, UnitReaction, bar.CreateTexture
+    local own, reaction, reads, flash, tint = false, 2, 0
+    local function Change(key, v)
+        old[key] = { config[key] }
+        config[key] = v
+    end
+    UnitReaction = function() return reaction end
+    UnitDetailedThreatSituation = function(who, unit)
+        assert(who == "player" and unit == "nameplate1")
+        reads = reads + 1
+        return own, "secret"
+    end
+    function bar:CreateTexture(...)
+        local region = oldCreate(self, ...)
+        function region:SetVertexColorFromBoolean(value, yes, no)
+            self.condition, self.yes, self.no = value, yes, no
+            if self ~= flash then tint = self end
+        end
+        function region:CreateAnimationGroup()
+            flash = self
+            local group = {}
+            function group:Play() self.playing = true end
+            function group:Stop() self.playing = false end
+            function group:IsPlaying() return self.playing end
+            function group:SetLooping(loop) self.loop = loop end
+            function group:CreateAnimation()
+                return { SetFromAlpha = function() end, SetToAlpha = function() end, SetDuration = function() end }
+            end
+            self.animation = group
+            return group
+        end
+        return region
+    end
+    local function Fire(event) events[event](module, event, "nameplate1") end
+    Change("enemyLook", 2)
+    Change("enemyRoleColors", false)
+    Change("enemyBaseFillEnabled", true)
+    Change("enemyBaseFillColor", "ffff00")
+    Change("enemyAggroFillEnabled", true)
+    Change("enemyAggroFillColor", "ff0000")
+    Change("enemyAggroPulse", true)
+    Change("enemyHighlightAggro", false)
+    Change("enemyHighlightAggroOverride", true)
+    private.Threat.Enable(module)
+    combat, uf.protected = true, true
+    module:Refresh()
+    assert(module.pendingPlates[uf] and not tint, "protected health overlay did not defer")
+    combat, uf.protected = false, false
+    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+    assert(tint and tint:IsShown() and tint.allPoints == bar.barTexture, "Blizzard health fill missing")
+    assert(tint.condition == false and tint.no.r == 1 and tint.no.g == 1 and tint.no.b == 0, "normal color is not yellow")
+    assert(not flash or not flash.animation.playing, "pulsing without aggro")
+    -- A blocked mask is retried by the shape owner. Replaying only that mask
+    -- would leave our layer hidden and the plate without its threat event state.
+    local acquire = private.SlantedHealth.AcquireOverlay
+    local frameAccess, barAccess = uf.CanBeAccessedInContext, bar.CanBeAccessedInContext
+    local function AccessibleForMask() return true end
+    uf.CanBeAccessedInContext, bar.CanBeAccessedInContext = AccessibleForMask, AccessibleForMask
+    for _, blocked in ipairs({ "aggroFill", "aggroPulse" }) do
+        local delayed
+        private.SlantedHealth.AcquireOverlay = function(frame, health, key, create)
+            if key == blocked then delayed = true return nil end
+            return acquire(frame, health, key, create)
+        end
+        combat = true
+        private.Threat.Apply(uf, NS.NameplateKinds.Views.enemy, "nameplate1", bar)
+        assert(delayed and module.pendingPlates[uf] and not tint:IsShown(), "missing pending plate on delayed " .. blocked)
+        combat, private.SlantedHealth.AcquireOverlay = false, acquire
+        events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+        assert(tint:IsShown() and not module.pendingPlates[uf], "delayed overlay did not recover")
+    end
+    uf.CanBeAccessedInContext, bar.CanBeAccessedInContext = frameAccess, barAccess
+    own = true
+    Fire("UNIT_THREAT_SITUATION_UPDATE")
+    assert(tint.condition and tint.yes.r == 1 and tint.yes.g == 0 and tint.yes.b == 0, "own aggro is not red")
+    assert(flash and flash:IsShown() and flash.allPoints == bar.barTexture and flash.animation.playing, "own aggro did not pulse")
+    own = "secret"
+    Fire("UNIT_THREAT_LIST_UPDATE")
+    assert(tint.condition == "secret" and flash.condition == "secret", "secret boolean did not reach both native sinks")
+    own = false
+    Fire("UNIT_THREAT_LIST_UPDATE")
+    assert(not flash.animation.playing and tint.condition == false, "lost aggro kept the flash or color")
+    config.enemyBaseFillEnabled, config.enemyAggroFillEnabled = false, false
+    own = true
+    module:Refresh()
+    assert(not tint:IsShown() and flash.animation.playing, "flash required a color override")
+    config.enemyBaseFillEnabled, config.enemyAggroPulse = true, false
+    local before = reads
+    module:Refresh()
+    assert(reads == before and not flash.animation.playing and tint:IsShown(), "base color alone polled threat")
+    config.enemyAggroFillEnabled, config.enemyAggroPulse = true, true
+    module:Refresh()
+    reaction = 4
+    Fire("UNIT_FLAGS")
+    assert(not tint:IsShown(), "an enemy rule leaked to neutral")
+    local oldHook, oldGetText = hooksecurefunc, name.GetText
+    hooksecurefunc = function(frame, ...)
+        if frame ~= "CompactUnitFrame_UpdateName" then return oldHook(frame, ...) end
+    end
+    function name:GetText() return self.text end
+    Change("neutralLook", 3)
+    Change("neutralRoleColors", true)
+    Change("neutralUnitFrameColors", true)
+    Change("neutralAggroFillEnabled", true)
+    Change("neutralAggroFillColor", "0088ff")
+    module:Refresh()
+    assert(tint.no.a == 0, "aggro only replaced the ordinary unit frame palette")
+    own = true
+    Fire("UNIT_THREAT_LIST_UPDATE")
+    assert(tint.condition and tint.yes.b == 1 and tint.yes.r == 0 and not flash.animation.playing, "neutral independent tint")
+    reaction = 5
+    Fire("UNIT_FLAGS")
+    assert(not tint:IsShown(), "a friendly reuse kept the tint")
+    reaction = 2
+    Fire("UNIT_FLAGS")
+    assert(tint:IsShown() and flash.animation.playing, "hostile reuse did not reapply the rule")
+    for key, entry in pairs(old) do config[key] = entry[1] end
+    UnitReaction, UnitDetailedThreatSituation, bar.CreateTexture = oldReaction, oldThreat, oldCreate
+    module:Refresh()
+    hooksecurefunc, name.GetText = oldHook, oldGetText
+    assert(not tint:IsShown() and not flash.animation.playing and not flash:IsShown(), "disabling left a stale overlay")
 end
 
 -- Unit event route (Skin.lua OnUnitChanged). The seven unit events arrive for

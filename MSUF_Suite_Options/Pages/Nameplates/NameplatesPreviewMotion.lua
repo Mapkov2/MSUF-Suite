@@ -23,11 +23,12 @@ local SHAKE_PAUSE = 1.6
 
 function Motion.Attach(ui)
     ui.motion = P.PreviewMotion.New(ui.body, { paused = function()
-        return ui.compact or ui.groupPreviewEnabled and not ui.groupAnimating
+        return ui.personalPreviewEnabled or ui.compact or ui.groupPreviewEnabled and not ui.groupAnimating
     end })
 end
 
 local function Live(ui)
+    if ui.personalPreviewEnabled then return end
     if ui.groupPreviewEnabled and ui.groupAnimating and ui.groupPreview then
         local first = ui.groupPreview.samples[1]
         return first and first.sample.cell:IsShown() and first.sample or nil
@@ -137,6 +138,13 @@ function Motion.Refresh(ui)
     local s = Live(ui)
     Cast(motion, s)
     motion:Group("threatFlash", Flash(s))
+    local pulse = s and s.healthPulse
+    if pulse and pulse:IsShown() then
+        s.aggroPulse = s.aggroPulse or P.PreviewMotion.Pulse(pulse, 0, 1, .45)
+        motion:Group("aggroPulse", s.aggroPulse)
+    else
+        motion:Group("aggroPulse", nil)
+    end
     local shake, flash = Interrupt(s, ui)
     motion:Group("interruptShake", shake)
     motion:Group("interruptFlash", flash)

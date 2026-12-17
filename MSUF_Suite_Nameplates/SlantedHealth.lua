@@ -141,7 +141,9 @@ local function MaskChrome(state, uf, health, enabled)
     local regions = enabled and overlays[health]
     local hovered = ReplaceMask(state, "mouseHighlight", state.hover and regions and regions.mouseHighlight or nil)
     local patterned = ReplaceMask(state, "pattern", regions and regions.pattern or nil, state.fillMask)
-    return selected and dimmed and flashed and bordered and hovered and patterned
+    local tinted = ReplaceMask(state, "aggroFill", regions and regions.aggroFill or nil, state.fillMask)
+    local pulsing = ReplaceMask(state, "aggroPulse", regions and regions.aggroPulse or nil, state.fillMask)
+    return selected and dimmed and flashed and bordered and hovered and patterned and tinted and pulsing
 end
 
 -- Only publish a new overlay once it has the mask required by its plate.
@@ -159,7 +161,7 @@ function Slant.AcquireOverlay(uf, health, key, create)
     end
     local state = states[health]
     if not state or not state.active or key == "mouseHighlight" and not state.hover then return texture end
-    local mask = key == "pattern" and state.fillMask or state.mask
+    local mask = key == "mouseHighlight" and state.mask or state.fillMask
     if ReplaceMask(state, key, texture, mask) then return texture end
     state.pending = true
     P.Textures.RetryShape(uf)

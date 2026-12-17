@@ -36,7 +36,7 @@ local function LegacyTable() return {
     auraSpellEmphasis = "CustomOne allRows",
     auraWorkspace = "auras size",
     castbar = "cast size",
-    classResources = "classResource targetFrame",
+    classResources = "classResource shown",
     enemyBasics = "plate shown",
     enemyMarkers = "StatusRace shown",
     enemyOpacity = "opacity shown",
@@ -78,7 +78,6 @@ local function LegacyTable() return {
     ["opt_fonts:fonts_text_style"] = "plate text",
     ["opt_fonts:scope.override.enabled"] = "plate text",
     plateHealthDisplay = "health absorbs",
-    plateNpcMarkers = "plate shown",
     platePersonalDisplay = "plate shown",
     platePvpMarkers = "identity pvp",
     preview_current = "health size",
@@ -89,6 +88,9 @@ local function LegacyTable() return {
 } end
 -- Dropped settings: { code, user-facing reason, keys... } (the plan's DROPPED.md has the proof).
 local function DroppedTable() return {
+    { "B9", "Class resource",
+        "targetUnitFrameResource targetUnitFrameResourceWidth targetUnitFrameResourceHeight targetUnitFrameResourceY targetUnitFrameResourceStyle",
+    },
     { "A1", "WoW Forever never shows Blizzard's elite/rare icon on nameplates, so this switch does nothing there.", client = "forever",
         "enemyRarityIcon",
     },
@@ -149,7 +151,6 @@ local function DroppedTable() return {
 -- on): Blizzard CVars and what is built on them, MSUF's host settings, the personal plate and the look preset.
 -- The tag texts name the plates the setting reaches; a setting that only one tab shows needs none.
 local function HintTable() return {
-    B9 = { kind = "warning", text = "This bar appears on the MSUF target frame, not on a nameplate." },
     B10 = { kind = "requires", text = "Only applies while 'Highlight casts targeting you' is on." },
     BL = { kind = "override", text = "MSUF controls gradient, gloss and outline." },
     lockout = { kind = "warning", text = "The event reports who interrupted but gives no enemy school-lockout duration." },
@@ -185,7 +186,9 @@ local Registry = P.EditorRegistry.Register("nameplates", {
     scopeLabels = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" },
     memberScope = MEMBER_KIND, retired = RETIRED,
     data = P.NameplatesRegistryData,
-    unpack = function(bits, all) return bits.enemy, bits.neutral, bits.friendly, bits.friendlyNpc, all end,
+    unpack = function(bits, all)
+        return bits.enemy, bits.neutral, bits.friendly, bits.friendlyNpc, all, P.EditorRegistry.Module("nameplates").spec.homes ~= nil
+    end,
     groupTitles = GroupTitles, legacy = LegacyTable, dropped = DroppedTable, hints = HintTable,
     appliesAll = "Applies to: all plate types", appliesOne = "Applies to: %s plates",
     differText = "NPC and player plates differ", inspectorState = "MSUF_Suite_NameplatesInspector",

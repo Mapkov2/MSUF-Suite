@@ -25,7 +25,7 @@ local COPY_CATEGORIES = {
 local current = "enemy"
 -- The tab shown: ALL (All nameplates: looks and every plate type at once, NameplatesLooks.lua) or the plate type.
 -- Open a single plate first. Only the explicit All tab needs setup profiles and the multi-plate scene.
-local ALL = "all"
+local ALL, PERSONAL = "all", "personal"
 local tab
 Workspace.ALL = ALL
 function Workspace.Tab() return tab or current end
@@ -248,16 +248,20 @@ local function AttachCopy(ctx, head, button)
     return popup
 end
 
-function Workspace.PickTab(kind)
+local function PickTab(kind)
     if P.Combat() or not Workspace.Select(Workspace.ui, kind) then return end
     if kind == "enemy" or kind == "friendly" then
         P.NameplatesNav.SelectPart(kind == "enemy" and "health" or "name", { show = true })
     end
 end
 
+function Workspace.PickTab(kind)
+    return HM.Navigate(PickTab, kind)
+end
+
 function Workspace.Open(kind)
-    if Workspace.ui then return Workspace.Select(Workspace.ui, kind) end
-    if kind == ALL then tab = ALL return true end
+    if Workspace.ui then return HM.Navigate(Workspace.Select, Workspace.ui, kind) end
+    if kind == ALL or kind == PERSONAL then tab = kind return true end
     if LABELS[kind] then current, tab = kind, kind return true end
 end
 
@@ -340,8 +344,9 @@ end
 -- Switches the tab: All nameplates (the plate type stays the one shown last) or a plate type. The selector, the
 -- top bar, the name options of the type, the preview's sample and its All nameplates view follow it.
 function Workspace.Select(ui, kind)
-    local all = kind == ALL
-    if all then kind = current end
+    local requested = kind
+    local all, personal = kind == ALL, kind == PERSONAL
+    if all or personal then kind = current end
     if not LABELS[kind] or ui.selecting then return false end
     ui.selecting = true
     local changed = current ~= kind
@@ -349,8 +354,10 @@ function Workspace.Select(ui, kind)
     for rows, scope in pairs(ui.nameOptionRows) do rows:SetShown(kind == scope) end
     -- The page builder lays out no flow sections: the editor is the page.
     P.Suite.HostBridge.SetMenuFlowEntries(ui.builder, {})
-    changed = changed or (tab == ALL) ~= all
-    tab = all and ALL or kind
+    changed = changed or tab ~= requested
+    tab = requested
+    if personal then P.NameplatesOverlay.Close() end
+    if ui.preview and ui.preview.personalPreviewEnabled and not personal then P.NameplatesPersonal.Leave(ui.preview) end
     if ui.selector then ui.selector:Refresh() end
     if changed and ui.copyPopup then ui.copyPopup.Hide() end
     local TopBar = P.NameplatesTopBar
@@ -359,7 +366,7 @@ function Workspace.Select(ui, kind)
         TopBar.PaintDots(ui)
     end
     local side = SIDES[kind]
-    if side then
+    if side and not personal then
         P.NameplatesAdvancedAuras.SelectSide(side, kind)
         -- Multi.Set paints the new view. Do not construct and paint the outgoing view first.
         P.ShowNameplatesSample(side, kind, ui.preview and ui.preview.groupPreviewEnabled ~= all)
@@ -368,7 +375,10 @@ function Workspace.Select(ui, kind)
         local scroll = P.M.scrollFrame
         if scroll and scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
     end
-    if ui.preview then P.NameplatesMultiPreview.Set(ui.preview, all) end
+    if ui.preview then
+        P.NameplatesMultiPreview.Set(ui.preview, all)
+        if personal then P.NameplatesPersonal.Enter(ui.preview) end
+    end
     ui.selecting = nil
     return true
 end
@@ -388,6 +398,7 @@ end
 function Workspace.Header(ctx, builder)
     local values = { { value = ALL, text = Tr("All nameplates") } }
     for _, kind in ipairs(ORDER) do values[#values + 1] = { value = kind, text = Tr(LABELS[kind]) } end
+    values[#values + 1] = { value = PERSONAL, text = Tr("Personal") }
     local ui = { nameOptionRows = {} }
     Workspace.ui = ui
     local TopBar = P.NameplatesTopBar
