@@ -689,7 +689,7 @@ function Impl.Build(mod, env, spec)
     env.controlWidth = env.width - EditorRows.RESET_SLOT - T.indent
     local y
     row.refreshers, y = mod.rows.Capture(env.ctx, Content, mod, env, row, spec)
-    y = FitFieldCaption(row, y or 0)
+    y = P.PreviewFields.RowShortcut(mod, env, row, FitFieldCaption(row, y or 0))
     local bareHeight = math.max(24, math.ceil(-y) + ROW_GAP)
     y = Hint(mod, env, row, y or 0)
     row.height = math.max(24, math.ceil(-y) + ROW_GAP)

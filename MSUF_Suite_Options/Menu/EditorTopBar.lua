@@ -154,7 +154,25 @@ local function PlaceSwitch(ctx, head, shell, switch, x)
     return x + SWITCH_W + SWITCH_LABEL_GAP + labelWidth + ACTION_GAP
 end
 
+-- Use the shared toolbar. Resolve the current tab at click time, and let the
+-- host open its ordinary view when the selected module has no available mover.
+local function BindSelection(head, spec)
+    local id = spec.module
+    local element = id == "chat" and "window" or id == "minimap" and "map"
+    if not element and id ~= "actionbars" then return end
+    P.BindMoveToolbar(spec.page, head, "Edit Mode", function()
+        local key = element
+        if id == "actionbars" then
+            local bars = P.ActionBarsAdapter
+            if bars.AllBars() or bars.BarOff(bars.Bar()) then return end
+            key = "bar" .. bars.Bar()
+        end
+        P.OpenEditMode(id, key, true)
+    end)
+end
+
 function TopBar.Actions(ctx, head, shell, spec)
+    BindSelection(head, spec)
     shell.topActions = {}
     shell.actionSpec = spec
     local x = EDGE
@@ -217,12 +235,13 @@ local function LayoutTabs(bar)
 end
 
 function TopBar.OneRow(ctx, head, opts, width, remaining)
+    local selectTab = P.EditorNav.Tabs(ctx, opts.get, opts.set, opts.values, opts.currentEditor)
     local bar = W.Segment(head, "", opts.values, width, { compact = true })
     bar.tabWidths, bar.moreLabel = {}, opts.moreLabel or "More tabs"
     bar.more = MoreButton(bar, function(menu)
         for i, item in ipairs(bar.values) do
             if not bar.buttons[i]:IsShown() then
-                menu:CreateButton(item.text, function() opts.set(item.value) end)
+                menu:CreateButton(item.text, function() selectTab(item.value) end)
             end
         end
     end, bar.moreLabel)
@@ -247,7 +266,7 @@ function TopBar.OneRow(ctx, head, opts, width, remaining)
     bar.Fit = Fit
     -- The host squeezes all its choices into the bar on every size change; the row's own layout follows it.
     bar:HookScript("OnSizeChanged", LayoutTabs)
-    M.BindSegment(ctx, bar, opts.get, opts.set, opts.meta)
+    M.BindSegment(ctx, bar, opts.get, selectTab, opts.meta)
     head:HookScript("OnSizeChanged", Fit)
     P.MenuWorkspace.TrackZoomLayout(bar, function() MeasureMore() bar:Refresh() end)
     Fit()
@@ -381,8 +400,10 @@ function TopBar.Header(ctx, builder, mod, opts)
     local reserve = shared and shared.LayoutButton and shared.LayoutWidth() + ACTION_GAP or 0
     local room = opts.room
     local function Remaining(w) return ui.actionRoom or (room and room(w) or 24) + reserve end
+    local set = opts.set
+    if #values > 0 and not opts.oneRow then set = P.EditorNav.Tabs(ctx, opts.get, set, values, opts.currentEditor) end
     local selectorOpts = { values = values, width = width, maxRight = width - Remaining(width),
-        label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set, getText = opts.getLabel }
+        label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = set, getText = opts.getLabel }
     local metrics = opts.compact and { bottomY = -84 } or not opts.oneRow and #values > 0 and W.MeasureScopeOverrideBar(values, selectorOpts)
         or { bottomY = -42 }
     local head = builder:Section(Tr(opts.title or "Settings"), math.max(56, math.abs(metrics.bottomY) + 14))
@@ -394,12 +415,12 @@ function TopBar.Header(ctx, builder, mod, opts)
         local selector = W.Dropdown(head, "", values, math.min(300, width - 32))
         W.MoveWidget(selector, head, 16, -42, math.min(300, width - 32))
         selector.Refresh = function(self) self:SetValue(opts.get()) end
-        M.BindDropdownWidget(ctx, selector, opts.get, opts.set, opts.meta)
+        M.BindDropdownWidget(ctx, selector, opts.get, set, opts.meta)
         selector:Refresh()
         ui.selector = selector
     elseif #values > 0 then
         ui.selector = W.ScopeOverrideBar(ctx, head, selectorOpts)
-        if M.BindSegment and opts.meta then M.BindSegment(ctx, ui.selector, opts.get, opts.set, opts.meta) end
+        if M.BindSegment and opts.meta then M.BindSegment(ctx, ui.selector, opts.get, set, opts.meta) end
     end
     if opts.getLabel and ui.selector then
         M.TrackRefresh(ctx, function() RefreshScopeLabels(ui.selector, values, opts.getLabel, opts) end)

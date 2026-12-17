@@ -443,17 +443,22 @@ M.RegisterControlMetadata = function(widget, meta, label)
     if meta and meta.controlId and meta.controlId:find("%.preview%.") then previewControls[meta.controlId] = widget end
 end
 
--- Where a homes color landed (Menu/EditorHomes.lua): its visible row, or the visible ::: of the section holding it.
-local function HomesColorShown(mod, key)
-    local panel = mod.allSettings.Current(mod.nav.ui)
+-- Find the actual control for this key, including a palette pinned beside Layer.
+local function HomesColorControl(mod, key)
+    local ui = mod.nav.ui
+    local panel = mod.allSettings.Current(ui)
     local row = panel and panel.rowByKey[key]
-    if row then return row.frame:IsVisible() end
-    for _, group in ipairs(panel and panel.order or {}) do
-        for _, other in ipairs(group.registry.dotColors and group.registry.dotColors.keys or {}) do
-            if other == key then return group.header.colorDots:IsVisible() end
+    if row then
+        if row.spec and row.spec.editor == "healthTint" then return row.widgets[2], true end
+        return row.frame
+    end
+    for i = 0, panel and #panel.order or 0 do
+        local group = i == 0 and ui.inspector.headerPalette or panel and panel.order[i]
+        local colors = group and group.registry and group.registry.dotColors
+        for _, other in ipairs(colors and colors.keys or {}) do
+            if other == key then return group.header.colorDots, true end
         end
     end
-    return false
 end
 
 -- Compare cold provider targets with metadata produced by real page builders.
@@ -597,10 +602,10 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
                                 local record = key and mod.registry.Setting(key)
                                 local rule = key and mod.rows.Rule(key)
                                 local chip = part and mod.nav.ui.inspector.chips and mod.nav.ui.inspector.chips.colors
-                                -- Homes (EditorHomes): no ::: chip, the color is behind its section's ::: (or a content row).
                                 local homes = mod and optionsNS.EditorHomes and optionsNS.EditorHomes.Of(mod)
+                                local control = homes and part and HomesColorControl(mod, key)
                                 local foundColor = part and selected == part.key and (record.color or rule and rule.color)
-                                    and (chip and chip:IsShown() or homes and HomesColorShown(mod, key))
+                                    and (not homes and chip and chip:IsShown() or control and control:IsVisible())
                                 local allBars = row.pageKey == "suite_dataTexts" and target:match("%.bar%d+%.shared$")
                                     and mod and mod.nav.Current() == "allBars" and selected == "bar"
                                 if foundColor or allBars then actual = { sectionId = row.sectionId }; break end
@@ -2925,8 +2930,8 @@ end
     assert(historyWrites == historyBefore, "selection-only click wrote a profile/history entry")
     name.scripts.OnKeyDown(name, "RIGHT")
     assert(S.Config("nameplates").enemyNameOffsetX == 21, "arrow key did not nudge selected name")
-    -- The preview kit's handle controller keeps the menu's 10-pixel steps (Shift or Ctrl), eats
-    -- Escape, and ends hover and drag on the element exactly as the preview's own code did.
+    -- The preview kit's handle controller keeps the menu's 10-pixel steps (Shift or Ctrl), passes
+    -- Escape to the menu, and ends hover and drag on the element exactly as the preview's own code did.
     IsShiftKeyDown = function() return true end
     name.scripts.OnKeyDown(name, "RIGHT")
     IsShiftKeyDown = function() return false end
@@ -2945,7 +2950,7 @@ end
     assert(S.Config("nameplates").enemyNameOffsetX == 21 and name.propagateKeyboard == true,
         "an arrow with nothing selected must go on to the game")
     ui.body.scripts.OnKeyDown(ui.body, "ESCAPE")
-    assert(ui.body.propagateKeyboard == false and not ui.body._selectedHandle, "Escape is the preview's own key")
+    assert(ui.body.propagateKeyboard == true and not ui.body._selectedHandle, "idle Nameplates preview swallowed Escape")
     ui:Select(name)
     assert(name.keyboardEnabled == true and ui.body._selectedHandle == name, "selecting hands the element the keyboard")
     -- Hovering an element lights its row in the parts list (the old hint strip is gone: owner rule 7).
@@ -3030,6 +3035,9 @@ end
         cx = cx + 30
         name.scripts.OnUpdate(name, 0)
         name.scripts.OnKeyDown(name, "ESCAPE")
+        assert(name.propagateKeyboard, "selected handle swallowed Escape")
+        ui.body.scripts.OnKeyDown(ui.body, "ESCAPE")
+        assert(ui.body.propagateKeyboard, "canvas swallowed Escape while cancelling a drag")
         local escaped = Took()
         InOrder(escaped, "stopMoving")
         name.scripts.OnMouseUp(name, "LeftButton")
@@ -3124,6 +3132,9 @@ end
     cast.scripts.OnMouseDown(cast, "LeftButton")
     cx = cx + 12
     cast.scripts.OnKeyDown(cast, "ESCAPE")
+    assert(cast.propagateKeyboard, "selected handle swallowed Escape")
+    ui.body.scripts.OnKeyDown(ui.body, "ESCAPE")
+    assert(ui.body.propagateKeyboard, "canvas swallowed Escape while cancelling a drag")
     cast.scripts.OnMouseUp(cast, "LeftButton")
     assert(S.Config("nameplates").enemyCastOffsetX == 0 and not ui.dragging,
         "Escape must cancel an unfinished drag")
@@ -3584,26 +3595,17 @@ end
 -- A color setting is reachable: its search hit opens its part, whose ::: lists it.
 local function ColorReachable(mod, key)
     if not mod.nav.Reveal(key, { quiet = true }) then return false end
-    -- A homes page (Menu/EditorHomes.lua): the ::: of the section the reveal opened lists it (a content color: its row).
     if optionsNS.EditorHomes.Of(mod) then
-        local panel = mod.allSettings.Current(mod.nav.ui)
-        local row = panel and panel.rowByKey[key]
-        if row then return row.frame:IsVisible() end
-        for _, group in ipairs(panel and panel.order or {}) do
-            local colors, dots = group.registry.dotColors, group.header.colorDots
-            for _, other in ipairs(colors and colors.keys or {}) do
-                -- Greyed dots (no color can change now) open nothing: they name why, and list it once usable.
-                local greyed = dots.greyed
-                if other == key and greyed and not (type(dots.reason) == "string" and dots.reason ~= "") then return false end
-                if other == key then
-                    dots.greyed = nil
-                    local listed = dots:IsVisible() and ChipColors(mod, dots)["msufsuite." .. mod.id .. "." .. key] == true
-                    dots.greyed = greyed
-                    return listed
-                end
-            end
-        end
-        return false
+        local control, picker = HomesColorControl(mod, key)
+        if not control or not control:IsVisible() then return false end
+        if not picker then return true end
+        -- Disabled dots must explain why. Inspect the targets behind them as well.
+        local greyed = control.greyed
+        if greyed and not (type(control.reason) == "string" and control.reason ~= "") then return false end
+        control.greyed = nil
+        local listed = ChipColors(mod, control)["msufsuite." .. mod.id .. "." .. key] == true
+        control.greyed = greyed
+        return listed
     end
     return ChipColors(mod)["msufsuite." .. mod.id .. "." .. key] == true
 end

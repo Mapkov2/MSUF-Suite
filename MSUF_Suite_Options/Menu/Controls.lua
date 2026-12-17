@@ -192,6 +192,16 @@ local function PopulateColorRow(row, id, rule, Key)
     end
 end
 
+local function CooldownPercent(value)
+    if tonumber(value) == P.Suite.CDM.INHERIT_ZOOM then return Tr("All bars") end
+    return tostring(value) .. "%"
+end
+local function CooldownSlider(row, rule)
+    if rule.suffix == "zoom" or rule.key == "assistIconZoom" or rule.key == "globalScale" or rule.key == "globalZoom" then
+        row.valueBoxWidth, row.format = 88, CooldownPercent
+    end
+end
+
 -- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to the live key when shared controls edit the selected bar or window.
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     if rule.color and rule.pickerEnabled then return RuleColorTarget(id, rule, keyFn, rule.pickerEnabled) end
@@ -244,6 +254,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         row.min, row.max, row.default = rule.min, rule.max, rule.default
         row.step = P.SliderStep(rule.min, rule.max, rule.default, rule.step)
         row.roundStep = row.step >= 1
+        if id == "cooldownManager" then CooldownSlider(row, rule) end
         if id == "chat" and (rule.key == "tabFontSize" or rule.key == "fontSize") then
             row.summaryLabel = Tr("Font size")
             row.valueBoxWidth = 72

@@ -159,7 +159,8 @@ Handles.__index = Handles
 --   threshold  distance a press must travel to be a drag (default 3), in units
 --              of the drag's scale; pixels = true counts raw screen pixels
 --   pointerHeld()  active followed-drag release check for mouse-up outside a handle
---   escape()   Escape is consumed and calls this (the page's release)
+--   escape()   releases the page's selection or drag
+--   propagateEscape   embedded previews share Escape with their settings window
 --   combat()   refusal test (default: the Suite's combat flag)
 --   dedupe(owner, dx, dy)   true when this key press was already applied
 --   mark(region, selected)  selection look; tip(region, entering)  hover
@@ -288,6 +289,16 @@ function Handles:Key(frame, key)
         frame:SetPropagateKeyboardInput(true)
         return false
     end
+    -- A selected handle receives the press before the canvas. Release only
+    -- once, on the canvas, then let the window handle that same Escape.
+    if key == "ESCAPE" and opts.propagateEscape then
+        if frame == self.owner then
+            if opts.keydown then opts.keydown(frame, key)
+            elseif opts.escape then opts.escape() end
+        end
+        frame:SetPropagateKeyboardInput(true)
+        return false
+    end
     if opts.keydown then return opts.keydown(frame, key) end
     local consumed = false
     if key == "ESCAPE" and opts.escape then
@@ -326,6 +337,14 @@ local function Restore(drag)
     if entry.follow and not drag.blocked then entry.follow(entry.region, 0, 0) end
 end
 
+-- Only user picks are visits. A repaint, a hidden region or a released
+-- preview also calls Select, without changing the reader's history.
+local function PickRegion(controller, region)
+    local navigate = controller.opts.navigate
+    if navigate then return navigate(controller.Select, controller, region) end
+    return controller:Select(region)
+end
+
 -- How far the cursor went since the press, in the unit the threshold counts.
 local function Travel(controller, drag, x, y, scale)
     if controller.opts.pixels then return math.abs(x - drag.x) + math.abs(y - drag.y) end
@@ -348,7 +367,7 @@ local function Follow(entry)
     if not drag.moving then
         if Travel(controller, drag, x, y, scale) < controller.threshold then return end
         drag.moving = true
-        if entry.pendingPick and entry.select then controller:Select(entry.region) end
+        if entry.pendingPick and entry.select then PickRegion(controller, entry.region) end
         if controller.opts.beginSmart then controller.opts.beginSmart(controller, entry.region) end
         if not drag.native and controller.opts.drag then controller.opts.drag(entry.region, "start") end
     end
@@ -371,7 +390,7 @@ local function Down(entry, button)
     -- normal guards below refuse movement without moving the button above.
     if choice then entry, region = choice, choice.region end
     entry.pendingPick, entry.moved = pending, false
-    if entry.select and not entry.pendingPick then controller:Select(region) end
+    if entry.select and not entry.pendingPick then PickRegion(controller, region) end
     if not entry.write then return end
     local blocked = not Movable(entry)
     if not blocked and controller.opts.drag then controller.opts.drag(region, "press", nil, entry.pendingPick) end
@@ -409,7 +428,7 @@ Up = function(entry, button)
             drag.source.skipClick, entry.moved = true, false
         end
     end
-    if moved and not drag.moving and entry.pendingPick and entry.select then controller:Select(entry.region) end
+    if moved and not drag.moving and entry.pendingPick and entry.select then PickRegion(controller, entry.region) end
     -- Let the native button finish an ordinary click with its hit area intact.
     if controller.opts.manualDrag and entry.follow and not moved then
         if controller.opts.drag then controller.opts.drag(entry.region, "done", false, entry.pendingPick) end
@@ -453,7 +472,7 @@ local function Click(entry, button)
         return
     end
     if not entry.moved and controller.opts.pick and controller.opts.pick(entry.region, button) then return end
-    if entry.select then controller:Select(entry.region) end
+    if entry.select then PickRegion(controller, entry.region) end
     if controller.opts.click then controller.opts.click(entry.region, button, entry.moved) end
     entry.moved = false
 end

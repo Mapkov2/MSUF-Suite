@@ -413,6 +413,21 @@ local function FeatureKeywords(feature, category, spec, particles)
     return keywords, queries, concepts
 end
 
+-- The host shows a separate action on these single-switch helpers. A read
+-- only returns the current state. Writes still use the normal undo path.
+local searchSwitches = {
+    battleRes = true, groupBloodlust = true, groupDeathAlert = true, actionTracker = true,
+    targetDistance = true, threatMeter = true, cursorEffects = true, enemyCastStack = true,
+}
+local function FeatureSwitch(row, value)
+    local id = row.suiteModuleId
+    if not searchSwitches[id] or row.suiteFeatureSwitch ~= "enabled" or P.Combat() or not ModuleAvailable(id) then return end
+    local current = P.Get(id, "enabled") == true
+    if type(value) ~= "boolean" or value == current then return current end
+    P.Set(id, "enabled", value)
+    return P.Get(id, "enabled") == true
+end
+
 local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
     local categories, features = P.QualityOfLifeCategories, P.QualityOfLifeSearchFeatures
     if type(categories) ~= "table" or type(features) ~= "table" then return false end
@@ -455,6 +470,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 label = feature.id == "glimmer" and (Tr("Sparkles") .. " - " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
                 qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
+                searchSwitch = searchSwitches[spec.id] and feature.switch == "enabled" and FeatureSwitch or nil,
                 -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
                 queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "sammelobjekte", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,

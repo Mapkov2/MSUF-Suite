@@ -327,7 +327,14 @@ local own = Page.New(parent, { id = "lookPageOwnStore", scope = "Tooltips", titl
     looks = LOOKS,
     keys = function() return ownKeys end,
     values = function(key) return key == "one" and { a = 1, b = 1 } or key == "two" and { a = 2, b = 0, z = 1 } or { a = 9 } end,
-    paint = function() pictures = pictures + 1 end,
+    paint = function(card, picture)
+        pictures = pictures + 1
+        if card.key == Page.CURRENT then
+            local button = picture:GetParent()
+            Check(picture:GetNumPoints() == 1 and math.abs(picture:GetWidth() - (button:GetWidth() - 12)) < 0.1
+                and math.abs(picture:GetHeight() - (button:GetHeight() - 40)) < 0.1, "Current look painted before sizing")
+        end
+    end,
     get = function(key) return store[key] end,
     write = function(label, values, cardKey)
         writes[#writes + 1] = { label = label, cardKey = cardKey }
@@ -371,6 +378,17 @@ Check(pictures == 10, "a resize did not repaint the pictures once (" .. pictures
 own.frame.clip:SetWidth(660)
 own:Layout()
 RunFrames()
+pictures = 0
+Click(own.cards[2])
+Click(own.cards[3])
+Check(own.cards[3].selected and pictures == 2 and #queue == 1, "rapid picks missed Current look or queued duplicate batches")
+table.remove(queue, 1)()
+Check(pictures == 4, "a warm frame did not paint two siblings")
+RunFrames()
+Check(pictures == 11, "a superseded pick painted stale pictures")
+Click(own.cards[1])
+RunFrames()
+writes = {}
 env.C_Timer = timer
 -- Current look is what the keys held when the page first showed: an own edit made after that (another tab) goes back.
 store.b = 7

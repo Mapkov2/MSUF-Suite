@@ -290,6 +290,11 @@ local function TickState(mod, part, scope)
         any = any or not registry.Dropped(key) and mod.rows.Rule(key) ~= nil
     end
     local keys, on = mod.rows.Presence(part, scope)
+    -- Hosted switches use another module's rule, just as in EditorShell's parts list.
+    if not any and part.presenceKey and mod.adapter.PresenceKey then
+        local key, rule = mod.adapter.PresenceKey(part)
+        if key == part.presenceKey and rule then return true, P.RuleEnabled(mod.id, rule) == true, on == true end
+    end
     return any, any and Writable(mod, keys), on == true
 end
 
@@ -497,9 +502,8 @@ local function Usable(mod, colors, scope)
     return false, why
 end
 
-local function NewDots(mod, header)
-    local dots
-    dots = P.EditorChips.Dots(header, function()
+local function NewDots(mod, header, dots)
+    dots = dots or P.EditorChips.Dots(header, function()
         return dots.greyed and dots.reason or Tr("Open the colors used in this area.")
     end)
     dots:SetScript("OnClick", function(self)
@@ -518,23 +522,45 @@ local function NewDots(mod, header)
     return dots
 end
 
--- The heading's ::: , left of its switch or value: shown while the section has colors, greyed while none can change.
+-- Both placements share the same picker, disabled reason and color-only reset.
+local function UpdateDots(mod, header, section)
+    local dots, colors = header.colorDots, section and section.dotColors
+    header.colorGroup = colors and section
+    local changed = colors and mod.rows.RowChanges(colors) or false
+    header.colorReset:SetShown(changed)
+    if colors then
+        local usable, why = Usable(mod, colors, Scope(mod))
+        dots.greyed, dots.reason = not usable or nil, why
+        dots:SetAlpha(usable and 0.88 or 0.38)
+    end
+    return changed
+end
+
+-- The heading's ::: , left of its switch or value.
 function HomesList.PaintColors(mod, group)
     local header, colors = group.header, group.registry.dotColors
     local dots = header.colorDots or colors and NewDots(mod, header)
     if not dots then return end
     dots:SetShown(colors ~= nil)
-    header.colorGroup = colors and group.registry
+    local changed = UpdateDots(mod, header, group.registry)
     local switch = header.homeSwitch
     dots:ClearAllPoints()
     dots:SetPoint("RIGHT", switch and switch:IsShown() and switch or header.count, "LEFT", -4, 0)
-    local changed = colors and mod.rows.RowChanges(colors) or false
-    header.colorReset:SetShown(changed)
     header.title:SetPoint("RIGHT", changed and header.colorReset or colors and dots or header.count, "LEFT", -6, 0)
-    if not colors then return end
-    local usable, why = Usable(mod, colors, Scope(mod))
-    dots.greyed, dots.reason = not usable or nil, why
-    dots:SetAlpha(usable and 0.88 or 0.38)
+end
+
+-- Return the extra width for the reset next to the inspector's existing color chip, or nil for no palette.
+function HomesList.InspectorColors(mod, inspector, part, scope)
+    local home = mod.homes.Shown(inspector.ui, part)
+    local section = home and home.def.headerColors and mod.homes.Sections(home.panel, scope, mod.rows.SuiteFont(), part).headerColors
+    if not section and not inspector.colorGroup then return end
+    if not inspector.headerPalette then
+        local dots = NewDots(mod, inspector, inspector.chips.colors)
+        inspector.headerPalette = { header = inspector, frame = dots }
+    end
+    inspector.headerPalette.registry = section
+    local changed = UpdateDots(mod, inspector, section)
+    if section then return changed and inspector.colorReset:GetWidth() + 2 or 0 end
 end
 
 -- A jump to a color behind a section's ::: (a search hit, a link): its dots pulse. True when the section holds `key`.

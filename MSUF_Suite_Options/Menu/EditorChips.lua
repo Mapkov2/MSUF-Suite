@@ -66,6 +66,7 @@ end
 
 -- The ::: tooltip, and why the part's colors are not used now (adapter.ColorsNote).
 local function ColorsTip(mod, inspector)
+    if inspector.colorDots and inspector.colorDots.greyed then return inspector.colorDots.reason end
     local text, hook = Tr(TIPS.colors[2]), mod.adapter.ColorsNote
     local note = hook and inspector.part and hook(inspector.part, inspector.kind)
     return note and text .. "\n\n" .. Tr(note) or text
@@ -224,7 +225,7 @@ local function Offer(mod, inspector, part, scope)
     local offer = inspector.chipOffers[cacheKey]
     if offer then return offer end
     -- The outline overview exists only on hosts that build the gear.
-    -- A homes page has its colors behind each section's ::: (EditorHomesList.PaintColors): none in this header.
+    -- Homes choose the color section by the displayed home, independently of the focused part.
     offer = { colors = not P.EditorHomes.Of(mod) and ColorRules(mod, part, scope) ~= nil, layer = LayerKeys(mod, part, scope),
         outline = inspector.chips.outline and OutlineOf(mod, part, scope) or nil }
     inspector.chipOffers[cacheKey] = offer
@@ -374,20 +375,22 @@ function Chips.Paint(mod, inspector, part, scope, startX)
     if not chips or not part then return end
     startX = startX or -16
     local offer = Offer(mod, inspector, part, scope)
-    -- The shared chips are placed again only when the part (its offer) or right edge changes.
-    if inspector.chipsOffer ~= offer or inspector.chipsStartX ~= startX then
+    local resetWidth = mod.homes and P.EditorHomesList.InspectorColors(mod, inspector, part, scope)
+    if inspector.chipsOffer ~= offer or inspector.chipsStartX ~= startX or inspector.paletteWidth ~= resetWidth then
+        inspector.paletteWidth = resetWidth
         inspector.chipsOffer, inspector.chipsStartX, inspector.chipOutline = offer, startX, offer.outline
         -- From the right: :::, the gear left of it (as on MSUF's cards), then Layer.
         local x = startX
         for _, id in ipairs({ "colors", "outline", "layer" }) do
             local chip = chips[id]
             if chip then
-                local shown = offer[id] ~= nil and offer[id] ~= false
+                local shown = offer[id] ~= nil and offer[id] ~= false or id == "colors" and resetWidth ~= nil
                 chip:SetShown(shown)
                 if shown then
                     chip:ClearAllPoints()
                     chip:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", x, TOP)
                     x = x - (chip:GetWidth() or SIZE) - GAP
+                    if id == "colors" and resetWidth then x = x - resetWidth end
                 end
             end
         end
@@ -427,9 +430,13 @@ local function ApplyChipsLock(inspector, off)
     local chips = inspector.chips
     if chips then
         for id, chip in pairs(chips) do
-            if chip then chip:SetAlpha(off and 0.35 or (id == "colors" and 0.88 or 1)) end
+            if chip then
+                local alpha = id == "colors" and (chip.greyed and 0.38 or 0.88) or 1
+                chip:SetAlpha(off and 0.35 or alpha)
+            end
         end
     end
+    if inspector.colorReset then inspector.colorReset:SetAlpha(off and 0.35 or 1) end
     for _, chip in pairs(inspector.actionChips or {}) do
         if chip and chip:IsShown() and off then chip:SetAlpha(0.35) end
     end
@@ -545,7 +552,8 @@ function Chips.UpdateOffCover(mod, inspector, offDef, offPart, baseTop, subH, ta
     -- off (a picked tile, a section's part) locks only its sections (EditorAllSettings LockPart).
     local homes = off and offPart == inspector.part and P.EditorHomes.Of(mod)
     local home = homes and homes.Shown(inspector.ui, offPart)
-    local picked = home and home.switch ~= offPart.key or false
+    -- A home with independent controls can limit even its own switch to the sections of that part.
+    local picked = home and (home.switch ~= offPart.key or home.def.lockSections) or false
     mod.allSettings.LockPart(inspector.ui, picked and offPart or nil)
     off = off and not picked
     local alpha = off and 0.38 or 1

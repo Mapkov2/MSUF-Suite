@@ -38,7 +38,7 @@ local function WatchMoveToolbar(menu, toolbar)
                 Suite.Dispatch(target.click)
                 enteringMove = nil
                 if menu.IsMSUFEditModeActive(true) then
-                    menu.ParkMenuForEditMode()
+                    menu.ParkMenuForEditMode(true)
                     return
                 end
             end
@@ -52,6 +52,11 @@ function HostBridge.BindMoveToolbar(menu, page, parent, label, click, enabled, m
     local toolbar = HostBridge.MoveToolbar(menu, label)
     if not toolbar then return end
     WatchMoveToolbar(menu, toolbar)
+    -- A page default adds no button and no duplicate search result.
+    if not meta then
+        moveTargets[parent] = { page = page, owner = parent, click = click, enabled = enabled, shown = shown }
+        return
+    end
     local widget = CreateFrame("Button", nil, parent)
     widget:SetAllPoints(toolbar)
     widget:EnableMouse(false)

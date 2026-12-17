@@ -788,6 +788,29 @@ end
 ------------------------------------------------------------------ installed modules only
 local rows = P.SearchRows()
 do
+    local battle
+    for _, row in ipairs(rows) do
+        if row.searchSwitch then
+            Check(row.kind == "toggle" and row.suiteFeatureSwitch == "enabled", "non-feature result exposed a write")
+            if row.suiteModuleId == "battleRes" then battle = row end
+        end
+    end
+    if flavor == "Forever" then
+        Check(not battle, "Retail combat res switch exposed on Forever")
+    else
+        Check(battle, "missing combat res switch")
+        local was = P.Get("battleRes", "enabled")
+        Check(battle:searchSwitch() == was and P.Get("battleRes", "enabled") == was, "reading the switch wrote a setting")
+        local original = P.Combat
+        P.Combat = function() return true end
+        battle:searchSwitch(not was)
+        Check(P.Get("battleRes", "enabled") == was, "switch ignored the combat edge")
+        P.Combat = original
+        Check(battle:searchSwitch(not was) == not was, "switch failed to change combat res")
+        Check(battle:searchSwitch(was) == was, "switch failed to restore combat res")
+    end
+end
+do
     local specialization
     for _, row in ipairs(rows) do
         Check(row.suiteModuleId ~= "mapQuickSwitch", "search still exposes the retired QoL module")

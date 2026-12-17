@@ -106,7 +106,9 @@ local function StartState(scope, part, panel, fresh)
         if count == 1 then seen.single = seen.single + 1 end
         Check(group.style == style, ("%s %s: %s heading for %d rows"):format(label, group.registry.id, group.style, count))
         if group.style == "fold" then
-            Check(group.open == (not (section and section.closed) and (not split or index == 1)), ("%s %s: starts %s"):format(label, group.registry.id,
+            local expected = not split or index == 1
+            if section and section.closed ~= nil then expected = not section.closed end
+            Check(group.open == expected, ("%s %s: starts %s"):format(label, group.registry.id,
                 group.open and "open" or "folded"))
             Check(group.open or not fresh or next(group.rows) == nil, ("%s %s: a folded group built rows"):format(label,
                 group.registry.id))

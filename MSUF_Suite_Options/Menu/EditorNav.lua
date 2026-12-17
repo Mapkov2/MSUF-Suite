@@ -33,7 +33,9 @@ local _, P = ...
 -- search opens through; contracts replace it), Focus(ui, part) (the view onto
 -- the part, nil: the whole object; also on a new scope).
 local M, HM = P.M, P.HM
-local EditorNav = {}
+-- Older hosts remember whole pages. Only a host with editor history can
+-- restore shared settings separately from the overview on the same tab.
+local EditorNav = { tracksSteps = HM.PageNavigation and true or false }
 P.EditorNav = EditorNav
 local Impl = {}
 
@@ -316,15 +318,119 @@ local function ResolveMissing(mod, ui, sectionId)
     return shown and shown.frame or ui.inspector
 end
 
+-- One history entry for the whole editor, including a header which can
+-- switch between several editors (HUD). Keep widgets on the page only.
+local function Editor(state)
+    if not state.currentEditor then return state.ui, state.mod end
+    local ui = state.currentEditor()
+    return ui, ui and ui.mod
+end
+
+local function ShownHome(ui, part)
+    if ui.homeShown and ui.homeShownFor == part then return ui.homeShown.key end
+end
+
+local function Capture(state)
+    local ui, mod = Editor(state)
+    local view = { area = state.getArea and state.getArea() }
+    if not (mod and ui and ui.inspector) then return view end
+    view.module, view.scope = mod.id, Scope(mod)
+    local looks = ui.lookPage
+    local holder = ui.inspector.allHolder
+    if looks and looks.OpenLooks and looks.active then
+        view.looks, holder = true, looks.holder
+    else
+        local part = mod.inspector.Part(ui)
+        view.part, view.tab = (ui.checklistItem or part).key, ui.inspector.tab or mod.inspector.Tab(ui, part)
+        view.home = ShownHome(ui, part)
+    end
+    local offset = holder and holder.offset
+    if P.Suite.IsSecret(offset) then return view end
+    return view, offset
+end
+
+local function ChooseArea(state, area)
+    if not (area and state.getArea) or area == state.getArea() then return true end
+    for _, item in ipairs(state.areas) do
+        if item.value == area then
+            state.setArea(area)
+            return state.getArea() == area
+        end
+    end
+    return false
+end
+
+local function RestorePart(mod, ui, view)
+    if not mod.registry.Part(view.part) then return end
+    local part = mod.inspector.Part(ui)
+    if Scope(mod) ~= view.scope or (ui.checklistItem or part).key ~= view.part or ui.inspector.tab ~= view.tab
+        or ShownHome(ui, part) ~= view.home or ui.lookPage and ui.lookPage.active then
+        if not mod.nav.SelectPart(view.part, { kind = view.scope, tab = view.tab, view = true }) then return end
+    end
+    local home = view.home and mod.homes and mod.homes.Index().byKey[view.home]
+    if home then
+        P.EditorHomesList.ShowTab(mod, ui, nil, home)
+        ui.homeShown, ui.homeShownFor = home, mod.inspector.Part(ui)
+        mod.inspector.Refresh(ui)
+        if ui.elementPanel then P.ElementList.Layout(ui.elementPanel) end
+    end
+end
+
+local function Restore(state, view, offset)
+    -- Profiles and the number of bars/windows can change between visits.
+    if state.validScope and not state.validScope(view.scope) then return end
+    if not ChooseArea(state, view.area) then return end
+    local ui, mod = Editor(state)
+    if not (mod and ui and mod.id == view.module) then return end
+    local holder
+    if view.looks then
+        local looks = ui.lookPage
+        if not (looks and looks.OpenLooks) then return end
+        if not looks.active then looks.OpenLooks() end
+        holder = looks.holder
+    else
+        RestorePart(mod, ui, view)
+        -- Opening a part can leave an overview or switch the page tab.
+        ChooseArea(state, view.area)
+        holder = ui.inspector.allHolder
+    end
+    if holder and offset then P.BasicsPanel.Scroll(holder, offset) end
+end
+
+local function PageState(ctx)
+    if not (EditorNav.tracksSteps and ctx.entry) then return end
+    local state = HM.PageNavigation(ctx.entry)
+    state.Capture, state.Restore = Capture, Restore
+    return state
+end
+
+function EditorNav.SetScopeValidator(ctx, validate)
+    local state = PageState(ctx)
+    if state then state.validScope = validate end
+end
+
+function EditorNav.Tabs(ctx, get, set, areas, currentEditor)
+    local state = PageState(ctx)
+    if not state then return set end
+    state.getArea, state.setArea, state.areas, state.currentEditor = get, set, areas, currentEditor
+    return function(value) return HM.Navigate(set, value) end
+end
+
 -- The page's resolver for section ids that have no host section.
 function Impl.AttachPage(mod, ctx, ui)
     mod.nav.ui = ui
     if not (ui and ctx.entry) then return end
+    local state = PageState(ctx)
+    if state then state.mod, state.ui = mod, ui end
     HM.SetMissingSectionResolver(ctx.entry, function(sectionId) return ResolveMissing(mod, ui, sectionId) end)
 end
 
 function EditorNav.New(mod)
     local nav = P.EditorRegistry.Bind(Impl, mod)
+    if EditorNav.tracksSteps then
+        nav.SelectPart = function(...) return HM.Navigate(Impl.SelectPart, mod, ...) end
+        nav.Reveal = function(...) return HM.Navigate(Impl.Reveal, mod, ...) end
+    end
     mod.nav = nav
     return nav
 end

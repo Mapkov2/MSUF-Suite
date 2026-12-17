@@ -254,6 +254,57 @@ assert(M.SelectPage(mod.page), "the page " .. mod.page .. " did not open")
 mw:RunTimers(1000)
 -- A page that hosts several modules (HUD tabs) attaches a module's editor when its navigation asks.
 local ui = assert(Nav.ui or Nav.Ui(true), "the page did not attach the editor navigation")
+if ID == "nameplates" and M.NavigateMenu then
+    local workspace = P.NameplatesWorkspace
+    local initialKind, initialPart = Nav.Current()
+    assert(M.SelectPage("home") and M.SelectPage(mod.page))
+    assert(Nav.SelectPart("health") and Nav.SelectPart("name"))
+    local function Step(move, area, part)
+        assert(move() and M.activeKey == mod.page, "History skipped the last Nameplates step")
+        local _, current = Nav.Current()
+        assert(workspace.Tab() == area and (not part or current == part),
+            "Wrong Nameplates destination: " .. tostring(workspace.Tab()) .. "/" .. tostring(current))
+    end
+    Step(M.GoBackPage, "enemy", "health")
+    Step(M.GoForwardPage, "enemy", "name")
+    workspace.PickTab("friendly")
+    workspace.PickTab("all")
+    Step(M.GoBackPage, "friendly", "name")
+    Step(M.GoBackPage, "enemy", "name")
+    Step(M.GoForwardPage, "friendly", "name")
+    Step(M.GoForwardPage, "all")
+    assert(M.SelectPage("home"))
+    Step(M.GoBackPage, "all")
+    workspace.PickTab("enemy")
+    assert(not M.GetPageHistoryState().canForward, "New editor visit kept Forward")
+    if P.NameplatesPersonal then
+        workspace.PickTab("personal")
+        assert(ui.personalPreviewEnabled and ui.personalPage.frame:IsShown(), "Personal did not open")
+        Step(M.GoBackPage, "enemy", "health")
+        Step(M.GoForwardPage, "personal")
+        assert(ui.personalPreviewEnabled and ui.personalPage.frame:IsShown(), "Forward missed Personal")
+        workspace.PickTab("friendly")
+        Step(M.GoBackPage, "personal")
+        Step(M.GoBackPage, "enemy", "health")
+        assert(P.NameplatesOverlay.Open(ui, "personalDisplay"))
+        Step(M.GoBackPage, "enemy", "health")
+    end
+    assert(Nav.SelectPart("health"))
+    local handle = assert(P.NameplatesElementPanel.Handle(ui, P.NameplatesElements.BY_KEY.name))
+    local function Click(widget)
+        MenuWorld.FireScript(widget, "OnClick", "LeftButton")
+        mw:RunTimers(100)
+    end
+    Click(handle)
+    assert(select(2, Nav.Current()) == "name", "the preview did not select Name")
+    Click(M.pageHistoryBackButton)
+    assert(M.activeKey == mod.page and select(2, Nav.Current()) == "health", "Back skipped the preview selection")
+    Nav.SelectPart("health")
+    assert(M.GetPageHistoryState().canForward, "selecting the same part lost Forward")
+    Click(M.pageHistoryForwardButton)
+    assert(M.activeKey == mod.page and select(2, Nav.Current()) == "name", "Forward missed the preview selection")
+    assert(Nav.SelectPart(initialPart, { kind = initialKind }))
+end
 local panel = assert(ui.elementPanel, "the editor has no parts list")
 local inspector = assert(ui.inspector, "the editor has no inspector")
 local model = panel.model
@@ -714,7 +765,7 @@ mod.adapter.SelectInPreview = function(partKey, key, ...)
 end
 do
     local chips = assert(inspector.chips, "the inspector has no shortcut chips")
-    local shown, offered = { colors = 0, layer = 0 }, 0
+    local shown, offered, pinned = { colors = 0, layer = 0 }, 0, 0
     for _, scope in ipairs(scopes) do
         for _, part in ipairs(Registry.PartsFor(scope)) do
             Nav.SelectPart(part.key, { kind = scope, tab = "basics" })
@@ -748,11 +799,14 @@ do
                 end
             end
             local offer = P.EditorChips.Offer(mod, inspector, owner, scope)
+            local home = homes and homes.Shown(ui, owner)
+            local palette = home and home.def.headerColors and homes.Sections(home.panel, scope, mod.rows.SuiteFont(), owner).headerColors
+            if palette then pinned = pinned + 1 end
             if offer.colors then offered = offered + 1 end
             for _, id in ipairs({ "colors", "layer", "outline" }) do
                 local chip = chips[id]
                 if chip then
-                    local want = offer[id] ~= nil and offer[id] ~= false
+                    local want = (offer[id] ~= nil and offer[id] ~= false) or (id == "colors" and palette ~= nil)
                     Check(chip:IsShown() == want, ("%s %s: the %s chip shows %s"):format(scope, part.key, id, tostring(chip:IsShown())))
                     if want and shown[id] then shown[id] = shown[id] + 1 end
                 end
@@ -768,8 +822,8 @@ do
     end
     -- A module without any color setting (a planner, a visibility list) offers no Colors chip.
     if homes then
-        -- A homes page has no ::: : its colors are rows of their sections (revealed one by one in (g)).
-        Check(shown.colors == 0 and offered == 0, "a homes page still offers the Colors chip")
+        -- Section palettes may be pinned in the header. The generic Colors chip is still excluded.
+        Check(shown.colors == pinned and offered == 0, "a homes page has a missing or unexpected header palette")
     else
         Check(shown.colors > 0 or offered == 0 and not P.catalog[ID].colorSections, "no part shows the Colors chip")
     end
@@ -858,6 +912,17 @@ local function Reveal(scope, part, target)
     end
     local current = AllSettings.Current(ui)
     local row = current and current.rowByKey[target.key]
+    -- Palettes pinned in the inspector header stay above the scrolling rows.
+    local palette = inspector.colorGroup
+    for _, key in ipairs(not row and palette and palette.dotColors.keys or {}) do
+        if key == target.key then
+            local home = current and current.part.home
+            Check(home and home.def.headerColors == palette.id and inspector.headerPalette.registry == palette
+                and inspector.chips.colors == inspector.colorDots and inspector.colorDots:IsVisible(),
+                scope .. " " .. key .. ": missing pinned inspector palette")
+            return
+        end
+    end
     -- A homes section's color has no row: its heading's ::: is in the clip (EditorHomesList.FlashColor).
     for _, group in ipairs(not row and homes and current and current.order or {}) do
         for _, key in ipairs(group.registry.dotColors and group.registry.dotColors.keys or {}) do

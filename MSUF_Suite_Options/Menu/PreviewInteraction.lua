@@ -265,6 +265,8 @@ end
 
 function Interaction.Handles(host, opts)
     opts.popup = PopupOwnsKeys
+    opts.propagateEscape = true
+    opts.navigate = HM and HM.PageNavigation and HM.Navigate
     opts.moveHint = P.M.AddTooltip and MoveHint
     local helpers = P.M.PreviewHelpers or {}
     opts.steps, opts.combat = opts.steps or STEPS, opts.combat or P.Combat
@@ -288,6 +290,7 @@ function Interaction.Handles(host, opts)
             if entry.select then controller:Select(picked) end
             if opts.click then opts.click(picked, "LeftButton", false) end
         end
+        local function Pick(picked) return opts.navigate(Choose, picked) end
         opts.pick = function(region, button, probe)
             if button ~= "LeftButton" or not controller or #controller.list < 2 and not cfg.handles then return false end
             -- Some editors open actions for a row without taking keyboard focus.
@@ -299,7 +302,7 @@ function Interaction.Handles(host, opts)
                 clicked = region, handles = cfg.handles and cfg.handles() or controller.list,
                 selected = selected, pickedDrag = picked,
                 label = cfg.label, groupKey = cfg.groupKey,
-                interactive = cfg.interactive, hover = cfg.hover, select = Choose,
+                interactive = cfg.interactive, hover = cfg.hover, select = opts.navigate and Pick or Choose,
             }, probe)
         end
     end

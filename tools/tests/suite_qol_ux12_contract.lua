@@ -9,7 +9,7 @@ SUITE_OPTIONS_FIXTURE = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 SUITE_OPTIONS_FIXTURE = nil
 local P, S, M, V = F.optionsNS, F.S, F.M, F.optionsNS.QoLView
-local LINE, MOVE = "Position is set with Move things on my screen (top right).", "Move / resize in Edit Mode"
+local LINE, MOVE = "Use Move & resize (top right) to change position.", "Move / resize in Edit Mode"
 
 local POSITION = {
     innervateCue = { hidden = { "x", "y" }, kept = { "point", "width", "height", "scale" } },

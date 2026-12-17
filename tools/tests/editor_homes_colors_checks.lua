@@ -216,6 +216,15 @@ for _, scope in ipairs(Registry.Scopes()) do
                 Check(Nav.Reveal(key, { kind = scope }), where .. ": the jump failed")
                 local shown = mod.allSettings.Current(ui)
                 local section = shown and shown.groups[group.id]
+                if home.def.headerColors == group.id and #group.plan == 0 then
+                    section = ui.inspector.headerPalette
+                    if Check(section and section.frame:IsVisible() and section.registry == ui.inspector.colorGroup,
+                        where .. ": missing inspector palette") and not section.frame.greyed then
+                        picked = nil
+                        Press(section.frame)
+                        Covers(section, scope, where)
+                    end
+                end
                 if Check(section and flashed == section.header.colorDots, where .. ": the jump does not end on the section's :::") then
                     reached = reached + 1
                 end

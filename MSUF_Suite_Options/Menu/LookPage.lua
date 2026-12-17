@@ -11,7 +11,7 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local Page = {}
 P.LookPage = Page
 Page.CURRENT = "current"
-local CURRENT = Page.CURRENT
+local CURRENT, PICK = Page.CURRENT, {}
 local PAD, GAP, NAME_ROW, MIN_CARD, MIN_TILE, CHIP_H, WIDE_H = 16, 10, 34, 200, 110, 30, 58
 local TITLE_ROOM, ROW_TITLE, WHEEL = 64, 30, 40
 
@@ -135,7 +135,7 @@ function Page.Apply(page, key)
     local ok = Write(spec.id, P.TranslatedStepLabel(label), values, key)
     if not ok then return false end
     memory.values, memory.picked = before, key
-    page:Refresh(true)
+    page:Refresh(PICK)
     return true
 end
 
@@ -198,7 +198,6 @@ local function Card(page, parent, card)
     frame.card = card
     frame.picture = PixelLayoutRegion(CreateFrame("Frame", nil, frame))
     frame.picture:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
-    frame.picture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, NAME_ROW)
     frame.picture:SetClipsChildren(true)
     if page.spec.stone then Page.Stone(frame.picture) end
     frame.name = Label(frame, "GameFontNormalLarge", T.colors.title)
@@ -345,7 +344,7 @@ local function SwitchCard(page, parent, item)
     frame.switch = switch
     frame:SetScript("OnClick", function()
         if not item.open then return Toggle(page, item) end
-        if not P.Combat() then item.open() end
+        if not P.Combat() then HM.Navigate(item.open) end
     end)
     if M.RegisterControlMetadata then
         M.RegisterControlMetadata(switch, P.Meta(page.spec.page, page.spec.id, item.key or item.name, "toggle"), item.name, "toggle")
@@ -375,7 +374,7 @@ local function WideButton(page, parent, wide)
     P.SetTranslatedText(frame.caption, Tr(wide.caption or ""))
     frame.arrow = T.Font(frame, "GameFontNormalLarge", "›", T.colors.text)
     frame.arrow:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
-    frame:SetScript("OnClick", function() if not P.Combat() then wide.click() end end)
+    frame:SetScript("OnClick", function() if not P.Combat() then HM.Navigate(wide.click) end end)
     if M.RegisterControlMetadata then
         M.RegisterControlMetadata(frame, P.Meta(page.spec.page, page.spec.id, "look.wide", "action"), wide.title, "button")
     end
@@ -417,6 +416,7 @@ end
 
 local function Build(page)
     local content, spec = page.holder.content, page.spec
+    if spec.controls then page.controls = spec.controls(content) end
     page.cards = {}
     for _, card in ipairs(Cards(page)) do
         page.byKey[card.key] = card
@@ -448,6 +448,8 @@ local function Grid(frames, content, top, width, columns, height, first, last)
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + column * (cellWidth + GAP), -(top + line * (height + GAP)))
         frame:SetSize(cellWidth, height)
+        -- Card painters read these bounds immediately, before opposite anchors necessarily settle.
+        if frame.card then frame.picture:SetSize(math.max(1, cellWidth - 12), height - NAME_ROW - 6) end
     end
     local lines = math.ceil((last - first + 1) / columns)
     return top + lines * height + math.max(0, lines - 1) * GAP, cellWidth
@@ -504,7 +506,12 @@ function Page.Layout(page)
     local columns = Fit(width, spec.minCardWidth or MIN_CARD, spec.columns or 2)
     local cardHeight = spec.cardHeight or (spec.pictureHeight or 118) + NAME_ROW + 6
     local count = math.min(spec.primaryCards or #page.cards, #page.cards)
-    local top, cellWidth = Grid(page.cards, page.holder.content, TITLE_ROOM, width, columns, cardHeight, 1, count)
+    local top = TITLE_ROOM
+    if page.controls then
+        top = Grid(page.controls, page.holder.content, top, width, columns, 50) + GAP
+    end
+    local cellWidth
+    top, cellWidth = Grid(page.cards, page.holder.content, top, width, columns, cardHeight, 1, count)
     -- Cards and tiles change size with the width: their pictures repaint once for the new size.
     local resized = page.laidWidth ~= nil and page.laidWidth ~= width
     page.cardWidth, page.cardHeight, page.laidWidth = cellWidth, cardHeight, width
@@ -589,25 +596,38 @@ local function PaintFrom(page, first, token)
         return
     end
     local list = Pictures(page)
-    -- A nameplate card builds two entire plate scenes. Spread their first construction across frames.
+    -- Keep Current look immediate. Spread sibling repaints across frames even after initial construction.
     local limit = not page.picturesBuilt and page.spec.firstPaintBatch or BATCH
+    if page.picking then limit = first == 1 and 1 or page.spec.firstPaintBatch or 2 end
     local last = math.min(#list, first + limit - 1)
     for index = first, last do PaintPicture(page, list[index][1], list[index][2]) end
     if page.paintToken ~= token then return end
     if last < #list then
-        C_Timer.After(0, function() PaintFrom(page, last + 1, token) end)
+        if not page.picking then
+            C_Timer.After(0, function() PaintFrom(page, last + 1, token) end)
+            return
+        end
+        page.nextPicture = last + 1
+        if not page.paintQueued then
+            page.paintQueued = true
+            C_Timer.After(0, page.continuePaint)
+        end
     else
         page.picturesBuilt = true
     end
 end
 
 local function PaintPictures(page)
+    page.nextPicture = nil
     page.paintToken = (page.paintToken or 0) + 1
     PaintFrom(page, 1, page.paintToken)
 end
 
 local function PaintMarks(page)
     local id, selected = page.spec.id, Page.Selected(page)
+    if page.controls then
+        for _, control in ipairs(page.controls) do control:Refresh() end
+    end
     for _, frame in ipairs(page.cards) do
         local card = frame.card
         local mine = card.key == selected
@@ -672,6 +692,7 @@ function Page.Refresh(page, force)
     PaintMarks(page)
     if force or page.paintPending or page.revision ~= P.dataRevision then
         page.paintPending, page.revision = nil, P.dataRevision
+        page.picking = force == PICK
         PaintPictures(page)
     end
 end
@@ -683,6 +704,12 @@ function Page.New(parent, spec)
     P.BasicsPanel.Surface(frame)
     if spec.get and spec.write then custom[spec.id] = spec end
     local page = setmetatable({ frame = frame, spec = spec, byKey = {}, values = {} }, { __index = Page })
+    -- A newer refresh replaces the resume position of the one outstanding timer.
+    function page.continuePaint()
+        page.paintQueued = nil
+        local first = page.nextPicture
+        if first then PaintFrom(page, first, page.paintToken) end
+    end
     page.holder = frame
     P.BasicsPanel.AttachScroll(frame)
     frame.clip:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)

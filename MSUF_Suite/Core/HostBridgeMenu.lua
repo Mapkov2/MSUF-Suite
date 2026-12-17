@@ -268,17 +268,17 @@ end
 
 local adapters = setmetatable({}, { __mode = "k" })
 
--- The adapter for one Menu2 table: its v2 functions, or the legacy writes.
--- adapter.mode is "host" or "legacy".
+-- One adapter per Menu2 table, with adapter.mode "host" or "legacy".
 function HostBridge.Menu2(M)
     local adapter = adapters[M]
     if not adapter then
         adapter = Build(M)
+        adapter.PageNavigation = M.PageNavigation
+        adapter.Navigate = M.PageNavigation and M.NavigateMenu or function(action, ...) return action(...) end
         adapter.ScopedSearch = function(text)
             local search = M.Search and M.Search.Text
-            local query = search and search.ScopedQuery
-            if not query then return end
-            local subject, clauses = query(text)
+            if not (search and search.ScopedQuery) then return end
+            local subject, clauses = search.ScopedQuery(text)
             return subject, clauses, search.ScopedTarget(text)
         end
         adapters[M] = adapter

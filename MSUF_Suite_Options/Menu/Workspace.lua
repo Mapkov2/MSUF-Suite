@@ -420,6 +420,18 @@ function Workspace.FeatureTabs(ctx, body, page, module, width, y, values, panels
     return bottom, choose
 end
 
+local function TabPicker(ui)
+    local function Pick(id) return HM.Navigate(Choose, ui, id) end
+    if not ui.flat and HM.PageNavigation and ui.ctx.entry then
+        local state = HM.PageNavigation(ui.ctx.entry)
+        state.Capture = function() return { area = ui.selected } end
+        state.Restore = function(_, view)
+            if ui.groups[view.area] then ui.select(view.area) end
+        end
+    end
+    return Pick
+end
+
 function Workspace.Finish(ui)
     if not ui then return end
     local entry = ui.ctx.entry or ui.ctx
@@ -448,16 +460,17 @@ function Workspace.Finish(ui)
             end)
         end
     end
+    local Pick = TabPicker(ui)
     -- Keep page areas directly selectable; the shared tabs fit the header width.
     if ui.flat then
         OrderFlat(ui)
     elseif ui.spec.buildSelector then
-        ui.tabs, ui.chooseTab = ui.spec.buildSelector(ui, values, function(id) return Choose(ui, id) end)
+        ui.tabs, ui.chooseTab = ui.spec.buildSelector(ui, values, Pick)
     elseif W.SegmentTabs then
         local tabs, refresh, _, choose = W.SegmentTabs(ui.ctx, ui.header, {
             label = "", compact = true, wrap = true, values = values, frames = panels, width = ui.width - 32,
             defaultTab = ui.selected, get = function() return ui.selected end,
-            set = function(id) Choose(ui, id) end, afterRefresh = function(id) Choose(ui, id) end,
+            set = Pick, afterRefresh = function(id) Choose(ui, id) end,
             x = 16, y = ui.spec.tabY or 12,
         })
         P.HideControlTitle(tabs)
@@ -472,7 +485,7 @@ function Workspace.Finish(ui)
         refresh()
     else
         ui.selector = M.BindDropdownAt(ui.ctx, ui.header, ui.spec.title, 16, ui.spec.tabY or 12, values, ui.width - 32,
-            function() return ui.selected end, function(id) Choose(ui, id) end,
+            function() return ui.selected end, Pick,
             P.Meta(ui.spec.page, ui.spec.module, "view.topic", "ephemeral"))
         P.HideControlTitle(ui.selector)
     end

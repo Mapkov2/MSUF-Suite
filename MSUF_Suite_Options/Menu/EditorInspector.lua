@@ -65,7 +65,7 @@ end
 -- A jump prepares it before the editor has laid the column out.
 function Impl.ShowTab(mod, ui, tab)
     local part = mod.inspector.Part(ui)
-    if tab == "basics" or tab == "all" then mod.allSettings.State().partTab[part.key] = tab ~= "basics" and tab or nil end
+    if tab == "basics" or tab == "all" then mod.allSettings.State().partTab[part.key] = (HM.PageNavigation or tab == "all") and tab or nil end
     mod.inspector.Refresh(ui, true)
 end
 
@@ -448,7 +448,7 @@ local function TabButton(mod, ui, inspector, tab, previous)
     button:SetScript("OnClick", function()
         local view = HM.EditorShell
         if view and view.RememberMode then view.RememberMode(tab) end
-        mod.inspector.ShowTab(ui, tab)
+        HM.Navigate(mod.inspector.ShowTab, ui, tab)
     end)
     return button
 end
@@ -661,7 +661,7 @@ local function BuildBasics(mod, ui, inspector, kind, panel, width, basics)
     end
     local view = HM.EditorShell
     if view and view.MoreButton then
-        local more = view.MoreButton(panel, function() mod.inspector.ShowTab(ui, "all") end)
+        local more = view.MoreButton(panel, function() HM.Navigate(mod.inspector.ShowTab, ui, "all") end)
         more:SetPoint("TOPLEFT", panel, "TOPLEFT", T.indent, y - 4)
         y = y - more:GetHeight() - 8
     end

@@ -485,7 +485,8 @@ focus = editor.bar.editX
 editor.kit:Select(first.icon)
 assert(typedFor == first.name and editor.kit:Selected() == first.icon, "typed X/Y text went to the new selection")
 assert(ui.stage.scripts.OnKeyDown(ui.stage, "TAB") and editor.kit:Selected().element.id == "name", "Tab did not cycle")
-assert(ui.stage.scripts.OnKeyDown(ui.stage, "ESCAPE") and editor.kit:Selected() == nil, "Escape kept the selection")
+assert(not ui.stage.scripts.OnKeyDown(ui.stage, "ESCAPE") and ui.stage.propagate and editor.kit:Selected() == nil,
+    "Escape must release the loot selection and reach the settings window")
 barDeps.ResetOffsets(ui.stage, first.name)
 assert(config.nameOffsetX == 0 and Same(before, config), "offsets did not return to the defaults")
 

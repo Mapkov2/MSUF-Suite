@@ -23,14 +23,11 @@ local PART, SETTING, MORE_ROW, LINE = "part", "setting", "more", "line"
 local SETTING_HEIGHT, MORE_HEIGHT, LINE_HEIGHT, SETTING_INDENT, UNIT_GAP = 24, 22, 20, 18, 4
 -- The panel's bottom edge keeps the list clear of its footer (the keys) while results show.
 local FOOTER_HEIGHT = 18
--- The rows one list group shows before its "more" row, and how much of a row a setting's value may take.
-local GROUP_ROWS, VALUE_SHARE = 8, 0.45
+local GROUP_ROWS = 8
 local GLOBAL_GROUP, NO_GROUP = "\031global", "\031none"
 local NO_HOST = {}
 
 local function Muted(parent) return T.Font(parent, "GameFontNormalSmall", "", T.colors.muted, "card") end
-
-local function Unbounded(label) return (label.GetUnboundedStringWidth or label.GetStringWidth)(label) or 0 end
 
 ------------------------------------------------------------------ marks
 -- `text` with the query's words in the accent color. Folding keeps the byte length, so the words are found in the
@@ -203,15 +200,17 @@ end
 
 local function NewSetting(panel)
     local row = NewRow(panel, SETTING, SETTING_HEIGHT)
-    row.value = Muted(row)
-    row.value:SetPoint("RIGHT", row, "RIGHT", -PAD - 2, 0)
-    row.value:SetJustifyH("RIGHT")
-    row.value:SetWordWrap(false)
+    -- Use the same wrapping and stacked values as the normal parts list.
+    row.baseHeight, row.labelLeft = SETTING_HEIGHT, PAD + 2 + SETTING_INDENT
+    row.labelInset = row.labelLeft + PAD + 2
+    row.status = Muted(row)
+    row.status:SetJustifyH("RIGHT")
+    row.status:SetWordWrap(true)
+    row.status:SetNonSpaceWrap(true)
     row.text = T.Font(row, "GameFontHighlightSmall", "", T.colors.text)
-    row.text:SetPoint("LEFT", row, "LEFT", PAD + 2 + SETTING_INDENT, 0)
-    row.text:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
     row.text:SetJustifyH("LEFT")
-    row.text:SetWordWrap(false)
+    row.text:SetWordWrap(true)
+    row.text:SetNonSpaceWrap(true)
     return row
 end
 
@@ -328,14 +327,14 @@ local function PartRow(panel, unit, active)
     return row
 end
 
-local function SettingRow(panel, hit, width, active)
+local function SettingRow(panel, hit, active)
     local find = panel.find
     local row = Pooled(panel, SETTING)
     row.target = hit
     local text, on = panel.model.SEARCH.Value(hit)
     ResultLabel(find, row.text, hit, hit.label, active and on ~= false)
-    P.SetTranslatedText(row.value, text or "")
-    row.value:SetWidth(math.min(math.floor(width * VALUE_SHARE), math.ceil(Unbounded(row.value)) + 1))
+    row.label = row.text:GetText()
+    P.SetTranslatedText(row.status, text or "")
     return row
 end
 
@@ -348,7 +347,7 @@ local function PlaceUnit(panel, unit, y, width, settings)
     Record(find, partRow)
     local first
     for index = 1, settings do
-        local row = SettingRow(panel, unit.settings[index], width, active)
+        local row = SettingRow(panel, unit.settings[index], active)
         y = List.Place(row, panel.content, y, width)
         Record(find, row)
         first = first or row
@@ -402,7 +401,6 @@ local function EnterResults(panel)
     if find.active then return end
     find.active = true
     find.footer:Show()
-    panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, List.BOTTOM + FOOTER_HEIGHT)
     for _, row in ipairs(panel.rows) do row:Hide() end
     for _, header in pairs(panel.headers) do header:Hide() end
     for _, button in pairs(panel.positions) do button:Hide() end
@@ -462,6 +460,8 @@ end
 function List.LayoutResults(panel, width)
     local find = panel.find
     Begin(panel)
+    local keys = math.max(FOOTER_HEIGHT, math.ceil(find.footer:GetStringHeight() or 0) + PAD)
+    panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, List.BOTTOM + keys)
     local view = View(panel)
     local hereParts, hereSettings = Totals(panel, view.here)
     local otherParts, otherSettings = Totals(panel, view.other)
@@ -662,7 +662,7 @@ function List.BuildSearch(panel, top, height, host)
     footer:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD + 2, PAD)
     footer:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD - 2, PAD)
     footer:SetJustifyH("LEFT")
-    footer:SetWordWrap(false)
+    footer:SetWordWrap(true)
     P.SetTranslatedText(footer, Tr(KEYS, true))
     footer:Hide()
     local accent = List.Accent()

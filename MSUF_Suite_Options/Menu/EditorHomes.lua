@@ -30,7 +30,7 @@ local function Parse(home, data)
         local title = plain and name or name:sub(2)
         local style = def.styles and def.styles[title]
         local section = { id = title, title = title, home = home, style = plain and FOLD or TITLE, caption = mark == "~" or nil,
-            closed = plain or nil, switch = def.switches and def.switches[title],
+            closed = plain and style ~= "open", switch = def.switches and def.switches[title],
             tiles = style == "tiles" and (data.tiles or NONE)[def.key .. "/" .. title] or nil, swatches = style == "tiles" or nil }
         home.sections[#home.sections + 1], home.byName[title] = section, section
     end
@@ -368,7 +368,10 @@ function Impl.Sections(mod, panelPart, scope, variant, focus)
         elseif plan then
             if caption then list[#list + 1], caption = Group(caption, {}), nil end
             local switchKey = section.switch and KeyOn(mod, parts, section.switch, scope)
-            list[#list + 1] = Group(section, OnceSaid(mod, Tiled(mod, section, plan, parts, scope)), switchKey, palette)
+            local group = Group(section, OnceSaid(mod, Tiled(mod, section, plan, parts, scope)), switchKey, palette)
+            list[#list + 1] = group
+            -- A color-only section can use the inspector header. Keep the section for search and reset.
+            if section.id == home.def.headerColors and group.dotColors and #group.plan == 0 then list.headerColors = group end
         end
     end
     if home.def.arrange then home.def.arrange(list, scope, mod) end

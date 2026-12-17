@@ -53,7 +53,8 @@ local Links, OpenFocus
 local function IsOpen(mod, part, group, index, single)
     local open = Impl.State(mod).open[part.key]
     local value = open and open[group.id]
-    if value == nil then return not group.closed and (single or index == 1) end
+    if value == nil and group.closed ~= nil then return not group.closed end
+    if value == nil then return single or index == 1 end
     return value == true
 end
 
@@ -453,7 +454,7 @@ function Impl.Layout(mod, ui, panel)
         plans[registryGroup.id] = plan
         local visible, rows = Counted(plan, mod.adapter.RowShown, panel.kind)
         -- A homes section with colors and no rows is its heading and ::: alone.
-        local titled = registryGroup.caption or registryGroup.dotColors
+        local titled = registryGroup.caption or registryGroup.dotColors and registryGroup ~= groups.headerColors
         if visible or titled then
             index = index + 1
             local group = panel.groups[registryGroup.id] or NewGroup(panel, registryGroup)
@@ -696,6 +697,7 @@ function Impl.Reveal(mod, ui, key, opts)
     if panel.part.home then
         panel, registryGroup = HomeTarget(mod, ui, panel, key)
         if not registryGroup then return nil end
+        if registryGroup == ui.inspector.colorGroup then return nil, ui.inspector.headerPalette end
         part = panel.part
     elseif panel.part ~= part then
         if not mod.registry.InPart(key, panel.part) then return nil end
@@ -747,42 +749,37 @@ local function SetResetMark(frame, on)
     if frame._msufResetMark then frame._msufResetMark:SetShown(on == true) end
 end
 
--- Highlights every row (or folded group header / active Basics control) whose keys are in `keys` (nil clears).
+local function HasResetKey(keySet, entry)
+    if not (keySet and entry and entry.keys) then return false end
+    for _, key in ipairs(entry.keys) do if keySet[key] then return true end end
+    return false
+end
+
+-- Show which rows, section headings and pinned colors the inspector would reset.
 function Impl.HighlightReset(mod, ui, keys, basicsPanel)
     local keySet
     if keys and #keys > 0 then
         keySet = {}
         for _, key in ipairs(keys) do keySet[key] = true end
     end
+    local inspector = ui.inspector
+    SetResetMark(inspector.colorDots, HasResetKey(keySet, inspector.colorGroup))
     local panel = mod.allSettings.Current(ui)
-    if panel then
-        for _, group in ipairs(panel.order) do
-            local groupHit = false
-            if group.open then
-                for _, row in ipairs(group.shown or {}) do
-                    local hit = false
-                    if keySet then
-                        for _, key in ipairs(row.keys or {}) do if keySet[key] then hit = true break end end
-                    end
-                    SetResetMark(row.frame, hit)
-                end
-            elseif keySet then
-                for _, spec in ipairs(group.plan or {}) do
-                    for _, key in ipairs(spec.keys or {}) do if keySet[key] then groupHit = true break end end
-                    if groupHit then break end
-                end
+    for _, group in ipairs(panel and panel.order or {}) do
+        local groupHit = HasResetKey(keySet, group.registry.dotColors)
+        if group.open then
+            for _, row in ipairs(group.shown or {}) do
+                SetResetMark(row.frame, HasResetKey(keySet, row))
             end
-            local colors = keySet and group.registry.dotColors
-            for _, key in ipairs(colors and colors.keys or {}) do groupHit = groupHit or keySet[key] == true end
-            SetResetMark(group.header, groupHit)
+        elseif keySet and not groupHit then
+            for _, spec in ipairs(group.plan or {}) do
+                if HasResetKey(keySet, spec) then groupHit = true break end
+            end
         end
+        SetResetMark(group.header, groupHit)
     end
     for _, entry in ipairs(basicsPanel and basicsPanel.resetMarks or {}) do
-        local hit = false
-        if keySet then
-            for _, key in ipairs(entry.keys) do if keySet[key] then hit = true break end end
-        end
-        SetResetMark(entry.frame, hit)
+        SetResetMark(entry.frame, HasResetKey(keySet, entry))
     end
 end
 
@@ -793,6 +790,7 @@ function Impl.RevealGroup(mod, ui, groupId)
     local registryGroup = homes and homes.GroupOfGroup(panel.part, panel.focus, groupId, panel.kind, mod.rows.SuiteFont(), panel.focus)
         or panel and not homes and panel.part.groupById[groupId]
     if not registryGroup then return nil end
+    if registryGroup == ui.inspector.colorGroup then return ui.inspector.headerPalette end
     SetOpen(mod, panel.part, registryGroup, true)
     mod.allSettings.Layout(ui, panel)
     local group = panel.groups[registryGroup.id]

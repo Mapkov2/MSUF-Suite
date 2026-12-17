@@ -121,7 +121,7 @@ local EDIT_READY = {
 -- Search lands on each helper's Edit Mode entry (Menu/SearchActions.lua).
 P.QualityOfLifeEditElements = EDIT_ELEMENTS
 
-local EDIT_MODE_LINE, EDIT_MODE_BUTTON = "Position is set with Move things on my screen (top right).", "Move / resize in Edit Mode"
+local EDIT_MODE_LINE, EDIT_MODE_BUTTON = "Use Move & resize (top right) to change position.", "Move / resize in Edit Mode"
 -- A helper's Edit Mode entry as this host shows it, text and kind (its search row reads it: Menu/SearchActions.lua).
 function P.QualityOfLifeEditEntry()
     if P.MoveToolbar() then return EDIT_MODE_LINE, "label" end
