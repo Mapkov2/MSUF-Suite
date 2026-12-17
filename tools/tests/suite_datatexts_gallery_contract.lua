@@ -87,7 +87,10 @@ local scopes = mod.registry.Scopes()
 assert(scopes[1] == "allBars" and scopes[2] == "bar1" and scopes[3] == "bar2" and #scopes == 3,
     "the scope tabs are not All bars followed by the configured bars")
 mod.adapter.SetScope("bar2")
+local previousPart = select(2, mod.nav.Current())
 assert(mod.nav.SelectPart("place3"))
+local beforeGallery = M.GetPageHistoryState()
+assert(beforeGallery.previousPage == (M.PageNavigation and PAGE or "home"), "wrong visit before gallery")
 mw:RunTimers(200)
 M.scrollFrame:SetVerticalScroll(67)
 local editor = Shell()
@@ -102,7 +105,15 @@ Click(editor.topActions.addBar)
 assert(Gallery("addBar") and mod.overlay.Current() == content, "the gallery was built twice")
 Click(M.pageHistoryBackButton)
 assert(not mod.overlay.IsOpen() and M.activeKey == PAGE, "the page Back did not close the gallery first")
-assert(M.GetPageHistoryState().previousPage == "home", "local Back consumed the Menu2 page history")
+local afterGallery = M.GetPageHistoryState()
+assert(afterGallery.previousPage == beforeGallery.previousPage and afterGallery.backCount == beforeGallery.backCount
+    and afterGallery.forwardCount == beforeGallery.forwardCount, "local Back consumed the Menu2 page history")
+if M.PageNavigation then
+    Click(M.pageHistoryBackButton)
+    assert(M.activeKey == PAGE and select(2, mod.nav.Current()) == previousPart, "Back skipped the last place")
+    Click(M.pageHistoryForwardButton)
+    assert(Scope() == "bar2" and Shell().inspectedKey == "place3", "Forward lost the selected place")
+end
 
 -- 2. All bars is a scope tab; the minimized windows part keeps its anchor grid and works while
 -- the module is off.

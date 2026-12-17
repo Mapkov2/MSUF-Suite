@@ -402,9 +402,9 @@ local function ScopeHeader(view)
         if not target or not ValidScope(target) then return end
         if target ~= "allBars" and (Registry.Bar() or Registry.BarOf(target) ~= PreviewBar()) then return end
         if target == "allBars" and Scope() == target then
-            P.DataTextsLooks.Show(Shell.ui, true)
+            HM.Navigate(P.DataTextsLooks.Show, Shell.ui, true)
         else
-            Mod().adapter.SetScope(target)
+            HM.Navigate(Mod().adapter.SetScope, target)
         end
     end)
     local function Line(y, color)
@@ -717,6 +717,7 @@ local function BuildEditor(ctx)
     state.key = nil
     -- Undo can remove the selected bar. Its remembered part would reopen details over All bars.
     if not ValidScope(mod.scope) then mod.scope, state.part = "allBars", nil end
+    P.EditorNav.SetScopeValidator(ctx, ValidScope)
     Shell.ui = nil
     Adapter.OnScope(mod.scope)
     local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data Bars", height = 660, compactScopesAbove = 8,

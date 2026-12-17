@@ -337,7 +337,7 @@ end
 -- Keep the camera and its editable sample. Other enabled bars use small clickable
 -- strips in the same viewport. Recycle the visible rows even on very large profiles.
 local function OpenBar(button)
-    if not P.Combat() then P.DataTextsShell.ui.mod.adapter.SetScope("bar" .. button.bar) end
+    if not P.Combat() then P.HM.Navigate(P.DataTextsShell.ui.mod.adapter.SetScope, "bar" .. button.bar) end
 end
 
 -- The host can use a very bright picture. Keep bar names on their own
@@ -687,6 +687,7 @@ function Looks.Attach(ctx, ui)
     end
     local page = P.LookPage.AttachShell(ui, Spec(keys, values))
     ui.dataTextLooks = page
+    page.OpenLooks = function() Looks.Show(ui, true) end
     page.frame:HookScript("OnShow", function() RefreshTiles(page) end)
     if ui.preview then
         ui.preview.host:HookScript("OnSizeChanged", function()
@@ -696,7 +697,7 @@ function Looks.Attach(ctx, ui)
     local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
     if tab then
         tab:HookScript("OnClick", function(_, mouse)
-            if mouse ~= "RightButton" and not P.Combat() and not Registry.Bar() then Looks.Show(ui, true) end
+            if mouse ~= "RightButton" and not P.Combat() and not Registry.Bar() then P.HM.Navigate(page.OpenLooks) end
         end)
     end
     M.TrackRefresh(ctx, function()
