@@ -2,6 +2,34 @@ local _, P = ...
 local D, S = P.DamageMeter, P.Suite
 local M = D.M
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+-- Optional row accents use only public source fields. Clear recycled rows
+-- when the source changes, or when the meter enters restricted combat.
+function D.Emphasize(row, source, session, kind)
+    local style = M.style
+    local mine = style.markSelf and S.Public(source.isLocalPlayer) and source.isLocalPlayer == true or false
+    if mine and not row.marker then
+        local stripe = S.CreateTexture(row.bar, nil, "OVERLAY")
+        stripe:SetPoint("TOPLEFT", row.bar, "TOPLEFT", 0, 0)
+        stripe:SetPoint("BOTTOMLEFT", row.bar, "BOTTOMLEFT", 0, 0)
+        stripe:SetWidth(3)
+        stripe:SetColorTexture(1, 1, 1, .95)
+        row.marker = stripe
+    end
+    if row.marked ~= mine and row.marker then row.marker:SetShown(mine) end
+    row.marked = mine
+    local amount, peak = source.totalAmount, session.maxAmount
+    if style.valueHeat and kind ~= D.THREAT and kind ~= D.TYPE.Deaths and S.Finite(amount) and S.Finite(peak) and peak > 0 then
+        local step = math.floor(math.max(0, math.min(1, amount / peak)) * 100)
+        if row.heat ~= step or row.heatGen ~= M.styleGen or row.heatClass ~= row.class then
+            D.ValueColor(row, math.min(1, 1.95 - .016 * step), math.min(1, .32 + .014 * step), .35)
+            row.heat, row.heatGen, row.heatClass = step, M.styleGen, row.class
+        end
+    elseif row.heat then
+        row.heat = nil
+        D.RowColors(row, row.class)
+    end
+end
+
 local FILES = {
     [2] = "Interface\\Tooltips\\UI-Tooltip-Border",
     [3] = "Interface\\DialogFrame\\UI-DialogBox-Border",

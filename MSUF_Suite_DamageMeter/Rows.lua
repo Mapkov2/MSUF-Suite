@@ -353,6 +353,7 @@ local function ValueColor(row, r, g, b)
     end
 end
 
+D.ValueColor = ValueColor
 function D.RowColors(row, class)
     local style = M.style
     local r, g, b
@@ -687,6 +688,7 @@ function D.PaintSource(row, source, index, session, win)
             end
         end
     end
+    if style.emphasis or row.marked or row.heat then D.Emphasize(row, source, session, meterType) end
     if meterType == THREAT then
         row.mDeath = nil
         D.PaintThreatValue(row, source, session.maxAmount)
@@ -699,11 +701,10 @@ function D.PaintSource(row, source, index, session, win)
     if meterType == DEATHS then
         if not row.full then FillDeathRow(row) end
         if not style.showValues then return end
-        local seconds = source.deathTimeSeconds
-        seconds = (Finite(seconds) and seconds >= 0 and not win.overall) and floor(seconds) or -1
+        local seconds = D.DeathSecond(win, source)
         if seconds ~= row.mDeath then
             row.mDeath = seconds
-            row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or "")
+            row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or seconds < -1 and "~" .. D.Clock(-2 - seconds) or "")
         end
         return
     end
@@ -722,6 +723,7 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
         D.RowColors(row, class)
     end
     row.rawName, row.iconKey = nil, nil
+    if row.marked or row.heat then D.Emphasize(row, spell, source, D.THREAT) end
     -- Native spell details may identify the recipient, or the attacker for
     -- EnemyDamageTaken. Names may be secret in combat; keep them in a C sink.
     local details = spell.combatSpellDetails

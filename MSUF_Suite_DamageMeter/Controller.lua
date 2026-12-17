@@ -1,8 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
--- Damage meter controller: lifecycle, event-driven paints and visible clocks,
--- visibility rules and Edit Mode movers.
---
+-- Damage meter lifecycle, paints, clocks, visibility and Edit Mode movers.
 -- Refresh model: DAMAGE_METER_* events only mark windows dirty (Blizzard's
 -- dedupe: Current/Overall windows react to sessionID 0, a pinned window to
 -- its own ID). One cancellable timer coalesces dirty data at refreshRate in
@@ -11,8 +9,7 @@ local NS, S = P.NS, P.Suite
 -- because declassification can lag the regen edge.
 local D = P.DamageMeter
 local M = D.M
--- The session updates a shown window hears (Window.lua D.SyncWatch); the
--- table is never replaced.
+-- Window.lua D.SyncWatch keeps this table for the lifetime of the meter.
 local watchTypes = M.watchTypes
 -- Context:Event's named option: the meter's events also run in combat.
 local IN_COMBAT = { inCombat = true }
@@ -76,6 +73,8 @@ function D.BuildStyle()
     D.BuildDecorationStyle(style, c)
     style.rank, style.numberFormat, style.valueOrder, style.valueSeparator, style.percent, style.showPlayer =
         c.rank, c.numberFormat, c.valueOrder, c.valueSeparator, c.percent, c.showPlayer
+    style.emphasis = c.markSelf or c.valueHeat
+    style.markSelf, style.valueHeat = c.markSelf, c.valueHeat
     D.BuildValuePlan(style)
     style.smoothFill = c.smoothFill == NS.DamageMeterSmoothFill.ON
     D.UseBarFill(style.smoothFill)
@@ -341,6 +340,7 @@ local function CloseAnalyses()
 end
 
 local function Reset()
+    D.ClearDeaths()
     CloseAnalyses()
     D.InvalidateTargets()
     for i = 1, D.MAX do
@@ -361,6 +361,7 @@ local function Reset()
     D.PaintDirty()
 end
 local function CombatStart(self)
+    D.ClearDeaths()
     D.InvalidateTargets()
     M.inCombat = true
     CloseAnalyses()
@@ -692,6 +693,7 @@ end
 
 -- Frames are kept and reused by the next Enable.
 function M:Disable()
+    D.ClearDeaths()
     SyncHistoryAnchor(nil)
     CloseAnalyses()
     D.UntrackUIVisibility()

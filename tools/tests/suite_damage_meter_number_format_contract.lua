@@ -78,7 +78,7 @@ Ambiguate = function(name) return name end
 Enum = { DamageMeterType = { DamageDone = 0, Dps = 1, HealingDone = 2, Hps = 3, Absorbs = 4, Interrupts = 5,
     Dispels = 6, DamageTaken = 7, AvoidableDamageTaken = 8, Deaths = 9, EnemyDamageTaken = 10 } }
 C_DamageMeter = {}
-local NS = { IsSecret = IsSecret, DamageMeterVisibility = {}, DamageMeterSession = {}, DamageMeterIconStyle = {},
+local NS = { Client = {}, IsSecret = IsSecret, DamageMeterVisibility = {}, DamageMeterSession = {}, DamageMeterIconStyle = {},
     DamageMeterRowBorder = {}, DamageMeterTextStyle = {},
     DamageMeterValueFormat = { RATE = 1, PRIMARY = 2, PARENTHESES = 3, BAR = 4, CUSTOM = 5 } }
 local S = { Public = function(value) return not IsSecret(value) end,
@@ -264,4 +264,48 @@ for missing = 1, 2 do
     assert(Reveal(renderer.Abbreviate(Secret(3910/6))) == "651")
 end
 C_StringUtil = nativeStrings
+-- 12.2, Gethe/wow-ui-source f12160a6, generated AbbreviateConfig API.
+-- The old breakpointData input cannot cross the new native boundary.
+NS.Client.requiresQuantityTag = true
+local builds = 0
+C_StringUtil.CreateAbbreviatedNumberFormatter = function()
+    builds = builds + 1
+    return {SetBreakpoints = function(self, points) self.points = points end}
+end
+AbbreviateNumbers = function(value, options)
+    assert(not options.breakpointData and options.formatter.points[1].abbreviation == "B")
+    return value
+end
+local live = {NS=NS, Suite=S}
+assert(loadfile(root .. "/MSUF_Suite_DamageMeter/Data.lua"))("MSUF_Suite_DamageMeter", live)
+local meter = live.DamageMeter
+meter.M.config = {englishNumbers=true, englishDecimals=2, estimateDeaths=true, hideFeign=true}
+meter.ConfigureAbbreviation()
+assert(Reveal(meter.Abbreviate(Secret(123))) == 123)
+meter.ConfigureAbbreviation()
+assert(builds == 1, "row paints or unchanged precision rebuilt the formatter")
+meter.M.inCombat, meter.M.available = true, true
+local win = { sessionType=meter.CURRENT, meterType=TYPE.Deaths }
+local time, feign = 19, true
+local row = { deathTimeSeconds=Secret(1), deathRecapID=37 }
+local hunter = {sourceGUID="h", classFilename="HUNTER", deathRecapID=0}
+local session = {combatSources={row,hunter}}
+C_DamageMeter = {GetSessionDurationSeconds=function() return time end, GetCombatSessionFromType=function() return session end}
+assert(meter.DeathSecond(win, row) == -21)
+time = 23
+assert(meter.DeathSecond(win, row) == -21, "estimated time must not advance every frame")
+meter.ClearDeaths()
+assert(meter.DeathSecond(win, row) == -25)
+win.sessionID = 5
+assert(meter.DeathSecond(win, row) == -1, "historical time cannot be estimated")
+win.sessionID = nil
+S.PublicText=function(value) if not IsSecret(value) and type(value)=="string" then return value end end
+UnitTokenFromGUID = function() return "party1" end
+UnitGUID = function() return "h" end
+UnitIsFeignDeath = function() return feign end
+assert(#meter.FetchSession(win).combatSources == 1 and #session.combatSources == 2)
+feign = Secret(true)
+assert(meter.FetchSession(win) == session, "unknown feign status must retain the native row")
+feign, hunter.deathRecapID = true, 42
+assert(meter.FetchSession(win) == session, "never discard real death recaps")
 print("Damage meter number format: plain and secret amounts share the native format, English K/M/B for both, memo passed")

@@ -409,6 +409,13 @@ M.Refresh(ui.ctx)
 Click(page.wide)
 Check(not Looks.Active() and P.EditorRegistry.Scope(mod) == Window.ALL and ui.elementPanel:IsShown(),
     "For all windows did not show the shared settings")
+if M.PageNavigation then
+    Click(ui.selector.buttons[2])
+    Check(P.EditorRegistry.Scope(mod) == "w1", "fixture did not open window 1")
+    Click(ui.selector.buttons[1])
+    Check(Looks.Active() and M.GoBackPage() and P.EditorRegistry.Scope(mod) == "w1", "Back hit intermediate All windows settings")
+    Check(M.GoBackPage() and P.EditorRegistry.Scope(mod) == Window.ALL and not Looks.Active(), "Back lost shared window settings")
+end
 Click(ui.selector.buttons[1])
 Check(Looks.Active(), "the All windows tab did not bring the looks back")
 

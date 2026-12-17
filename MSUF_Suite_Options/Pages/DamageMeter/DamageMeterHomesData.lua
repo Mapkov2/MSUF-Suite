@@ -23,7 +23,7 @@ P.DamageMeterHomesData = {
             parts = { "header", "title", "buttons", "headerTimer" },
             sections = { "+Color", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
         { key = "bars", label = "Bars", sub = "Color, texture, height, border", parts = { "bars", "rowBorder", "separators" },
-            sections = { "+Color", "+Texture", "~In the list", "Always show me", "Rank numbers", "Lines between bars",
+            sections = { "+Color", "+Texture", "~In the list", "Always show me", "Rank numbers", "Deaths", "Lines between bars",
                 "~How they look", "Border around each bar",
                 "Gradient and gloss", "Empty part of the bar", "Opacity", "Moves smoothly", "Space between bars" },
             switches = { ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank",
@@ -83,7 +83,7 @@ P.DamageMeterHomesData = {
         bars = {
             ["Color"] = "classColors barColor",
             ["Texture"] = "barTexture",
-            ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank",
+            ["Always show me"] = "showPlayer markSelf", ["Deaths"] = "estimateDeaths hideFeign", ["Rank numbers"] = "rank",
             ["Gradient and gloss"] = "glossEnabled glossStrength gradientEnabled gradientStrength gradientColor"
                 .. " gradientDirLeft gradientDirRight gradientDirUp gradientDirDown",
             ["Empty part of the bar"] = "trackColor trackAlpha",
@@ -112,7 +112,7 @@ P.DamageMeterHomesData = {
         },
         value = {
             ["What it shows"] = "numberFormat percent valueOrder valueSeparator",
-            ["Color"] = "rightClassColor rightColor",
+            ["Color"] = "rightClassColor rightColor valueHeat",
             ["Number format"] = "englishNumbers englishDecimals englishKDecimals",
             ["Font"] = "valuesFontCustom valuesFont valuesOutline valuesRendering",
         },

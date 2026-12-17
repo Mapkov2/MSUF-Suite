@@ -55,7 +55,7 @@ function D.Num(value)
 end
 
 function D.Count(list)
-    if type(list) ~= "table" then return 0 end
+    if not Public(list) or type(list) ~= "table" then return 0 end
     local count = #list
     return not IsSecret(count) and count or 0
 end
@@ -87,14 +87,22 @@ function D.Short(name)
 end
 
 -- Every amount, plain or secret, goes through the same native formatter.
--- Raw breakpoint data avoids CreateAbbreviateConfig's restricted-breakpoint
--- precondition. The final rule truncates sub-1000 rates in the C sink, too.
+-- 12.2 restricts raw breakpoints. Build one formatter per precision outside
+-- row paints and let the client format both plain and secret values.
 -- Options are cached on configuration changes; row paints allocate no tables.
 local englishAbbreviation, localizedAbbreviation
 local englishConfigs = {}
 local function AbbreviationOptions(points, locale)
     points[#points + 1] = { breakpoint = 0, abbreviation = "",
         significandDivisor = 1, fractionDivisor = 1, abbreviationIsGlobal = false }
+    if NS.Client.requiresQuantityTag then
+        local create = C_StringUtil and C_StringUtil.CreateAbbreviatedNumberFormatter
+        if not create then return nil end
+        local formatter = create()
+        if not formatter or not formatter.SetBreakpoints then return nil end
+        formatter:SetBreakpoints(points)
+        return { formatter = formatter }
+    end
     return { locale = locale, breakpointData = points }
 end
 local function ConfigureLocalizedAbbreviation()
@@ -231,6 +239,66 @@ end
 
 -- One C API call per paint. Edit Mode shows sample rows while there is no
 -- data; a window the options page previews shows its sample fight (Preview.lua).
+-- Approximate only the current pull, using the first observation of each
+-- public recap ID. Never synthesize a timestamp for a historical segment.
+local stamps = {}
+function D.ClearDeaths()
+    for key in pairs(stamps) do stamps[key] = nil end
+end
+
+function D.DeathSecond(win, source)
+    local time = source.deathTimeSeconds
+    if win.overall then return -1 end
+    if Finite(time) and time >= 0 then return floor(time) end
+    if not M.config.estimateDeaths or not M.inCombat or win.sessionID or win.sessionType ~= D.CURRENT then return -1 end
+    local id = source.deathRecapID
+    if not Finite(id) or id <= 0 then return -1 end
+    if not stamps[id] then
+        local duration = D.LiveDuration()
+        if not duration or duration <= 0 then return -1 end
+        stamps[id] = -2 - floor(duration)
+    end
+    return stamps[id]
+end
+
+local function Feigning(row)
+    if not Public(row.classFilename) or row.classFilename ~= "HUNTER" then return false end
+    local id = row.deathRecapID
+    if not Public(id) or (id and id ~= 0) then return false end
+    local guid = S.PublicText(row.sourceGUID)
+    local token = guid and S.PublicText(UnitTokenFromGUID(guid))
+    if not token or S.PublicText(UnitGUID(token)) ~= guid then return false end
+    local feign = UnitIsFeignDeath(token)
+    return Public(feign) and feign == true
+end
+
+-- Preserve the session's original indices unless a live feign is confirmed.
+-- All readers (including tooltips) then use the same filtered snapshot.
+local function DeathSession(win, session)
+    local list = session.combatSources
+    local keep, skipped = win.deathRows, 0
+    for i = 1, D.Count(list) do
+        if Public(list[i]) and list[i] and Feigning(list[i]) then
+            if skipped == 0 then
+                keep = keep or {}
+                win.deathRows = keep
+                for j = #keep, 1, -1 do keep[j] = nil end
+                for j = 1, i - 1 do keep[j] = list[j] end
+            end
+            skipped = skipped + 1
+        elseif skipped > 0 then
+            keep[i - skipped] = list[i]
+        end
+    end
+    if skipped == 0 then return session end
+    local copy = win.deathSession or {}
+    win.deathSession = copy
+    for key in pairs(copy) do copy[key] = nil end
+    for k, v in pairs(session) do copy[k] = v end
+    copy.combatSources = keep
+    return copy
+end
+
 function D.FetchSession(win)
     if win.previewed then return D.countOnly[win.meterType] and D.previewCounts or D.previewSample end
     if win.meterType == D.THREAT then
@@ -248,6 +316,8 @@ function D.FetchSession(win)
     -- Both native getters return a session table or nothing on Retail and
     -- Forever. Keep nil as-is without rechecking that contract every paint.
     if M.forced and D.Count(session and session.combatSources) == 0 then return D.Sample(win.meterType) end
+    if win.meterType == TYPE.Deaths and M.config.hideFeign and not win.sessionID and win.sessionType == D.CURRENT
+        and Public(session) and session then return DeathSession(win, session) end
     if win.damageTarget and D.damageTypes[win.meterType] then return D.FilterSession(win, session) end
     return session
 end

@@ -264,7 +264,7 @@ local function Module() return P.EditorRegistry.Module(ID) end
 
 local function OpenWindow(index)
     if P.Combat() then return end
-    Module().adapter.SetScope("w" .. index)
+    P.HM.Navigate(Module().adapter.SetScope, "w" .. index)
 end
 
 -- The highest frame level under a frame (the drawn window keeps mouse-enabled frames of its own).
@@ -486,7 +486,11 @@ function Looks.Page() return state.page, state.board end
 
 -- A window tab hides the looks; All windows shows them again unless the settings were asked for there.
 function Looks.OnScope(scope)
-    if scope ~= P.DamageMeterWindow.ALL then return Show(false, true) end
+    if scope ~= P.DamageMeterWindow.ALL then
+        -- The next All windows click goes straight to Looks without a visit to the shared settings.
+        if P.EditorNav.tracksSteps then state.forAll = false end
+        return Show(false, true)
+    end
     Show(not state.forAll, true)
 end
 
@@ -542,12 +546,16 @@ function Looks.Attach(ctx, shell)
         Show(not state.forAll)
     end)
     local tab = shell.selector and shell.selector.buttons and shell.selector.buttons[1]
-    if tab then
-        tab:HookScript("OnClick", function()
-            state.forAll = false
-            Show(true)
-        end)
+    local function OpenLooks()
+        state.forAll = false
+        Show(true)
     end
+    page.OpenLooks = OpenLooks
+    if tab then tab:HookScript("OnClick", function() P.HM.Navigate(OpenLooks) end) end
+    P.EditorNav.SetScopeValidator(ctx, function(scope)
+        local index = tonumber(scope and scope:match("^w(%d+)$"))
+        return not index or index <= P.Get(ID, "windowCount")
+    end)
     P.M.TrackRefresh(ctx, Refresh)
     Looks.OnScope(P.EditorRegistry.Scope(Module()))
 end
