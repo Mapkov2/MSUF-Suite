@@ -1,0 +1,232 @@
+-- Retail 12.2.0.71509, Gethe/wow-ui-source f12160a6.
+-- Blizzard_APIDocumentationGenerated/{Bank,TradeSkillUITypes}Documentation.lua,
+-- Blizzard_ChatFrameBase/Shared/ChatFrameFilters.lua.
+local root = assert(arg[1])
+local locked, secret = false, {}
+local S = {
+    Public = function(v) return v ~= secret end,
+    PublicText = function(v) if type(v) == "string" then return v end end,
+    Finite = function(v) return type(v) == "number" and v == v end,
+}
+local NS = { Client = {}, InCombat = function() return locked end }
+local P = { NS = NS, Suite = S, Chat = {}, ItemLoads = { New = function() return {} end, Reset = function() end } }
+local function Load(name, target)
+    assert(loadfile(root .. "/MSUF_Suite_" .. name .. ".lua"))("Suite", target or P)
+end
+
+local filter, instance
+function IsInInstance() return true, instance end
+ChatFrameUtil = {
+    AddMessageEventFilter = function(name, f) assert(name == "CHAT_MSG_LOOT"); filter = f end,
+    RemoveMessageEventFilter = function(_, f) assert(f == filter); filter = nil end,
+}
+LOOT_ROLL_NEED, LOOT_ROLL_WON = "%1$s rolls Need on %2$s.", "%s won %s."
+LOOT_ROLL_STARTED = "Roll on %s."
+Load("Chat/Notices")
+local config = {rollResults = true, rollDrops = true}
+P.Chat.ChatNotices(config)
+assert(not filter(nil,nil,"Test rolls Need on Gem."))
+instance = "party"
+assert(filter(nil,nil,"Test rolls Need on Gem."))
+assert(not filter(nil,nil,"Test won Gem.") and not filter(nil,nil,secret))
+assert(not filter(nil,nil,"Roll on Gem."))
+config.rollDrops = false
+assert(filter(nil,nil,"Roll on Gem.") and not filter(nil,nil,"You receive loot."))
+P.Chat.ChatNotices(nil)
+assert(not filter)
+
+Load("Bags/GridHold")
+local function Cell(key, column)
+    return {group = {key = 1}, row = {item = {key = key, itemID = key, link = tostring(key)}}, line = 1, column = column}
+end
+local model = {layout = {Cell(11,1),Cell(12,2),Cell(13,3)}, lineCount = 1}
+P.HoldGrid(model, 3, false)
+model.layout = {Cell(11,1),Cell(13,2)}
+P.HoldGrid(model, 3, false)
+assert(model.layout[2].column == 3, "removal must leave a hole")
+model.layout = {Cell(11,1),Cell(14,2),Cell(13,3)}
+P.HoldGrid(model, 3, false)
+assert(model.layout[2].column == 2, "new item must repack")
+
+local events, money, transfer = {}, 120000, 0
+local module = { config = {balanceGold=true, keepGold=10}, pending={}, context={
+    Event = function(_, key, fn) events[key] = fn end,
+    RemoveEvent = function(_, key) events[key] = nil end,
+} }
+P.BagsModule = module
+Enum = { BankType = {Account = 2}, TradeskillRelativeDifficulty = {Optimal=0, Medium=1, Trivial=3} }
+C_Bank = { CanWithdrawMoney=function() return true end, CanDepositMoney=function() return true end,
+    FetchDepositedMoney=function() return 5000 end,
+    DepositMoney=function(_, n) transfer=n end, WithdrawMoney=function(_, n) transfer=-n end }
+function GetMoney() return money end
+Load("Bags/BankItemLevel")
+module:ApplyBankLevels()
+assert(transfer == 0, "config refresh must not transfer funds")
+events.BANKFRAME_OPENED(module)
+assert(transfer == 20000)
+money = 30000
+events.BANKFRAME_OPENED(module)
+assert(transfer == -5000, "withdrawal must be capped by bank balance")
+locked, transfer = true, 0
+events.BANKFRAME_OPENED(module)
+assert(transfer == 0)
+locked, money = false, secret
+events.BANKFRAME_OPENED(module)
+assert(transfer == 0)
+module.config.balanceGold = false
+module:ApplyBankLevels()
+assert(not events.BANKFRAME_OPENED)
+
+Load("Skin/Adapters/SkillRanks", NS)
+local chance = NS.ProfessionTools.Chance
+local info = {skillLineAbilityID=60410, numSkillUps=1, relativeDifficulty=1, canSkillUp=true}
+local profession = {skillLevel=80,maxSkillLevel=100}
+assert(chance(info, profession)==50)
+info.skillLineAbilityID=999999
+assert(not chance(info, profession))
+info.relativeDifficulty=0
+assert(chance(info, profession)==100)
+profession.skillLevel=100
+assert(not chance(info, profession))
+-- Exercise the real profession UI callbacks with two recipes. No prices or
+-- recipes should be read until a user opens the browser or the profit tab.
+local buttons, labels = {}, {}
+local function Noop() end
+local function Widget()
+    local w = {shown=true}
+    function w:SetScript(key, fn) self[key]=fn end
+    function w:SetText(value) self.value=value end
+    function w:IsShown() return self.shown end
+    function w:IsVisible() return self.shown end
+    function w:SetShown(on) self.shown=on end
+    function w:Show() self.shown=true end
+    function w:Hide() self.shown=false; if self.OnHide then self:OnHide() end end
+    for _, key in ipairs({"SetPoint","SetWidth","SetHeight","ClearAllPoints","SetSize","SetColorTexture","SetTexture",
+        "SetAllPoints","SetTextColor","SetFrameStrata","EnableMouse","EnableMouseWheel","SetClampedToScreen",
+        "SetEnabled","SetAlpha","SetWordWrap","SetTexCoord","SetJustifyH"}) do w[key]=Noop end
+    return w
+end
+S.CreateFrame = function(kind)
+    local f = Widget()
+    if kind=="Button" then buttons[#buttons+1]=f end
+    return f
+end
+S.CreateTexture, S.SetFont = Widget, Noop
+S.CreateFontString = function()
+    local label=Widget()
+    labels[#labels+1]=label
+    return label
+end
+S.Text=function(value) return value end
+NS.SuiteCore=function() return {Suite=S,InCombat=NS.InCombat} end
+NS.IsCombatLocked=NS.InCombat
+NS.Safety={Field=function(v,k) return v and v[k] end, Dispatch=function(fn,...) return fn(...) end}
+local priceCount, scans, selection = 0,0,nil
+Enum.ItemBind = {OnEquip=2,OnUse=3}
+ITEM_QUALITY_COLORS={[3]={r=0,g=.5,b=1}}
+C_Item={GetItemInfo=function() return "item",nil,3,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,2 end}
+C_CurrencyInfo={GetCoinTextureString=function(n) return tostring(n) end}
+C_TradeSkillUI={
+    IsTradeSkillLinked=Noop,IsTradeSkillGuild=Noop,
+    GetAllRecipeIDs=function() scans=scans+1; return {1,2} end,
+    IsRecipeInSkillLine=function(id,line) return line==10 end,
+    GetRecipeInfo=function(id) return {recipeID=id, learned=true,name="Recipe "..id,icon=12,canSkillUp=false} end,
+    GetRecipeSchematic=function(id)
+        return {outputItemID=100,quantityMin=2,reagentSlotSchematics={
+            {required=true,quantityRequired=3,reagents={{itemID=id+10}}},
+            {required=false,quantityRequired=1,reagents={{itemID=88}}}}}
+    end,
+}
+function GetProfessions() return 1, nil, nil, 2 end
+function GetProfessionInfo(index) return "Name",12,nil,nil,nil,nil,index end
+GameTooltip={IsOwned=function() return false end}
+local window=Widget()
+function window:GetProfessionInfo() return {professionID=10} end
+window.CraftingPage={SelectRecipe=function(_,data) selection=data.recipeID end}
+Load("Skin/Adapters/RecipeBrowser",NS)
+NS.ProfessionTools.Attach(window)
+NS.ProfessionTools.Attach(window)
+assert(scans==0 and #buttons==3, "skin refresh should not rescan or duplicate tabs")
+local function Click(label)
+    for _, button in ipairs(buttons) do
+        if button.text and button.text.value==label then button:OnClick(); return end
+    end
+    error(label)
+end
+Click("Recipes")
+assert(scans==1 and priceCount==0)
+Click("Profitable recipes")
+assert(scans==1, "an unavailable provider must not trigger a scan")
+Auctionator={API={v1={GetAuctionPriceByItemID=function(_,id)
+    priceCount=priceCount+1
+    return ({[100]=1000,[11]=100})[id]
+end}}}
+Click("Profitable recipes")
+assert(priceCount==3 and scans==2, "one lookup per unique item")
+local visible, pick=0,nil
+for _, button in ipairs(buttons) do
+    if button.recipe then
+        visible=visible+1
+        assert(button.recipe.id==1 and button.recipe.margin==1600, "required cost, minimum output and fee")
+        pick=button
+    end
+end
+pick:OnClick()
+assert(selection==1 and visible==1, "missing cost must not produce a profitable recipe")
+NS.ProfessionTools.Hide()
+-- Recheck the item when the click arrives, even if the same item link
+-- has moved into the same bag slot. Never arm on a stale or locked slot.
+local action,shield,delegate,slotGUID="","",nil,"item-a"
+local function SlotWidget()
+    local w=Widget()
+    w.SetFrameLevel,w.SetFrameStrata,w.RegisterForClicks=Noop,Noop,Noop
+    w.GetFrameStrata=function() return "MEDIUM" end
+    w.GetFrameLevel,w.GetWidth,w.GetHeight,w.GetEffectiveScale=function() return 1 end,function() return 22 end,
+        function() return 22 end,function() return 1 end
+    w.GetCenter=function() return 10,10 end
+    w.IsMouseOver=function() return true end
+    function w:SetAttribute(key,value) self[key]=value end
+    return w
+end
+P.ChildFrame=function() shield=SlotWidget(); return shield end
+S.CreateFrame=function() delegate=SlotWidget(); return delegate end
+S.QoLItemGUID=function() return slotGUID end
+P.InventoryView={TransactionOpen=function() return false end,Request=Noop}
+P.BagOffline={Active=function() return false end}
+P.BagsModule.config.bagTools=true
+GameTooltip.SetOwner,GameTooltip.SetHyperlink,GameTooltip.AddLine,GameTooltip.Show=Noop,Noop,Noop,Noop
+C_SpellBook={IsSpellKnown=function() return true end}
+C_Spell={GetSpellName=function() return "Disenchant" end,GetSpellTexture=function() return 1 end}
+C_TooltipInfo={GetBagItem=function() return {lines={}} end}
+C_Container={GetContainerItemEquipmentSetInfo=function() return false end,
+    GetContainerItemInfo=function() return {hyperlink="item:3",isLocked=false} end}
+Enum.ItemClass={Armor=4,Weapon=2}
+Enum.ItemArmorSubclass={Cosmetic=5}
+UIParent=SlotWidget()
+RegisterStateDriver=Noop
+CursorHasItem=function() return false end
+Load("Bags/ItemActions")
+local actions=P.ItemActions
+assert(not actions.Begin(P.InventoryView), "do not paint overlays in ordinary mode")
+actions.Menu({CreateButton=function(_,label,callback)
+    if label=="Disenchant or pick locks" then action=callback end
+    return Widget()
+end})
+action()
+local paint=actions.Begin(P.InventoryView)
+paint({itemID=3,bag=0,slot=1,link="item:3",classID=4,quality=3,button=SlotWidget()})
+shield:OnEnter()
+assert(not delegate.type1)
+slotGUID="item-b"
+delegate:PreClick()
+assert(not delegate.type1, "an identical replacement is still a different item")
+slotGUID="item-a"
+S.InventoryProtection={active=true,items={[3]=1}}
+delegate:PreClick()
+assert(not delegate.type1, "protection changed before the click")
+S.InventoryProtection.items={}
+delegate:PreClick()
+assert(delegate.type1=="spell" and delegate.spell==13262 and delegate["target-slot"]==1)
+delegate:PostClick()
+assert(not delegate.type1 and not delegate:IsShown())
+print("12.2 roll filters, held slots, bank lifecycle and skill estimates passed")
