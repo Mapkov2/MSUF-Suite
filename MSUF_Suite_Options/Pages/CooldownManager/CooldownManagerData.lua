@@ -153,10 +153,10 @@ end
 
 -- A template suffix applies to a bar when that bar's kind declares it.
 -- Custom timer bars also keep the icon rules the runtime reads for them
--- (spacing, cap, icon crop and border, text switches and sizes); the
+-- (spacing, icon crop and border, text switches and sizes); the
 -- built-in Buff bars row has none of these and uses fixed values.
 local KIND3_EXTRA = {}
-for _, suffix in ipairs({ "spacing", "maxIcons", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize",
+for _, suffix in ipairs({ "spacing", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize",
     "stackText", "stackSize", "stackPos", "textTop" }) do
     if KEYS.c1[suffix] then KIND3_EXTRA[suffix] = true end
 end
@@ -174,6 +174,7 @@ function Page.Relevant(slot, suffix, any)
     if not key or RULES[key].hidden then return false end
     local kind = Page.Kind(slot)
     local function Timer(on) return any or (P.Get(ID, KEYS[slot].cooldownDuration) == true) == on end
+    if suffix == "maxIcons" then return kind == KIND.COOLDOWN end
     if suffix == "laterPerRow" or suffix == "laterSize" then
         return kind == KIND.COOLDOWN and Timer(false)
     end

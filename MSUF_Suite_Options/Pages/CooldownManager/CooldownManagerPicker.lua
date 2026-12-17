@@ -139,7 +139,6 @@ local function PickerRowEnter(self)
         if item.potion then first = Tr("Shows the active buff; instant healing and mana potions do not leave a buff.") end
         if item.tip then first = item.tip end
         local second = item.slot and item.slot ~= Page.selected and format(Tr("Picking it moves it from %s."), Page.BarName(item.slot)) or nil
-        if item.capped then first, second = Page.HiddenText("cap"), Tr("Click to show these items") end
         ShowTip(self, Public(item.text) and item.text or item.key, first, second)
     end
 end
@@ -215,10 +214,7 @@ local function PaintPickerRow(row, item)
         row.text:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
         SetRaw(row.text, Public(item.text) and item.text or item.key)
         local status, alpha = "", 1
-        item.capped = not picker.choose and item.slot == Page.selected and picker.capped[item.key]
-        if item.capped then
-            status = Tr("Hidden")
-        elseif item.slot == Page.selected then
+        if item.slot == Page.selected then
             status, alpha = Tr("On this bar"), 0.45
         elseif item.slot then
             status = format(Tr("On %s"), Page.BarName(item.slot))
@@ -628,7 +624,6 @@ function Page.RebuildPicker()
     if family == FAMILY.COOLDOWN then n = AddEquipment(AddTotems(n, slot), equip) end
     picker.count = n
     picker.family = family
-    picker.capped = Stock.CappedAuras(slot)
     Stock.PlaceControls(picker, family == FAMILY.COOLDOWN and P.S.CooldownManagerConsumableCatalog ~= nil)
     WatchPotionItems()
     SetRaw(picker.idTitle, Tr(family == FAMILY.COOLDOWN and "Custom spell or item ID" or "Custom aura ID"))
@@ -639,7 +634,6 @@ function Page.RebuildPicker()
 end
 
 function Page.PickItem(item)
-    if item.capped then return Stock.ShowAllAuras(picker, item.key) end
     if item.slot == Page.selected then return false end
     local name = Public(item.text) and item.text or item.key
     local from = item.slot
@@ -653,8 +647,6 @@ function Page.PickItem(item)
     if ok then
         item.slot = Page.selected
         local text = from and format(Tr("Moved %s from %s."), name, Page.BarName(from)) or format(Tr("Added %s."), name)
-        if not group then picker.capped = Stock.CappedAuras(Page.selected) end
-        if picker.capped[item.key] then text = Page.HiddenText("cap") end
         SetRaw(picker.note, text)
         Page.Note(text)
     else

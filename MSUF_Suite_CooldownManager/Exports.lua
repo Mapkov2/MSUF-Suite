@@ -71,7 +71,7 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
     Cold()
     local keys = C.Resolve.Keys(slot, keyScratch)
     local view = C.views[slot] or EMPTY
-    local cap = view.maxIcons
+    local cap = view.kind == KIND.COOLDOWN and view.maxIcons
     if type(cap) ~= "number" or cap <= 0 then cap = nil end
     local moved = cap and C.Resolve.OverflowTarget(slot)
     local spells = C.Choices()
@@ -88,7 +88,6 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             local hide = ov.hideReady
             if hide == nil then hide = view.hideReady == true end
             local hiddenBy = HiddenBy(placed, cap, hide, live, desc)
-            if hiddenBy == "cap" and C.Auras.ExtraPotion(view, desc) then hiddenBy = nil end
             if desc.known ~= false then placed = placed + 1 end
             local movedTo = hiddenBy == "cap" and moved or nil
             if movedTo then hiddenBy = nil end
@@ -301,7 +300,7 @@ end
 ------------------------------------------------------------------ position conversions
 local offsetScratch = {}
 -- Size of a bar's content as the layout will draw it. Cooldown bars count
--- their shown icons; aura bars reserve every entry within maxIcons, player
+-- their shown icons; aura bars reserve every resolved entry, player
 -- entries first and target-row entries (Auras.TargetRow) from a new line,
 -- as Layout.PlaceAuras draws them.
 local function Extent(view, plan)
@@ -314,21 +313,11 @@ local function Extent(view, plan)
         end
         return C.Layout.Offsets(view, n, offsetScratch)
     end
-    local cap = view.maxIcons
-    if type(cap) ~= "number" or cap <= 0 then cap = #list end
-    local n1, n2 = 0, 0
-    for i = 1, #list do
-        if n1 + n2 >= cap then break end
-        if C.Auras.TargetRow(list[i]) then
-            n2 = n2 + 1
-        else
-            n1 = n1 + 1
-        end
-    end
+    local n1, n2 = C.Layout.AuraParts(list)
     if view.centerFirst == true and C.Grid.CenterFirst(view) then return C.Layout.Offsets(view, n1 + n2, offsetScratch) end
     local w, h, sp, per, vertical = C.Layout.Metrics(view)
     -- Fixed places on one line keep target entries on that line (Layout.PlaceAuras).
-    local _, ordered, split = C.Layout.FixedAuras(view, list)
+    local _, ordered, split = C.Layout.FixedAuras(view, list, n1)
     if ordered or split then n1, n2 = n1 + n2, 0 end
     local lines = ceil(n1 / per) + ceil(n2 / per)
     if lines == 0 then return w, h end

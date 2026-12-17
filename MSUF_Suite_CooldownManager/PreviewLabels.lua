@@ -115,8 +115,9 @@ function Preview.EditorBar(slot, out)
     local bar, plan, view = C.bars[slot], C.plans[slot], C.views[slot]
     if not (bar and bar.shown and not bar.hidden and plan and view and view.on) then return false end
     local entries, count = plan.entries, 0
-    local limited = view.maxIcons and view.maxIcons > 0 and min(#entries, view.maxIcons) or #entries
     local cooldown = view.kind == KIND.COOLDOWN
+    local cap = cooldown and view.maxIcons
+    local limited = cap and cap > 0 and min(#entries, cap) or #entries
     for i = 1, limited do
         local entry = entries[i]
         local region = cooldown and entry.icon or not cooldown and bar.cells[i]

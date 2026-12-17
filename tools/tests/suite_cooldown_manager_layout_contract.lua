@@ -513,7 +513,7 @@ do
     -- target container starts the reserved player lines further.
     for _,line in ipairs({
         "\nlocal UNITS = { \"player\", \"target\" }\n",
-        "    local fixed, _, split = layout.FixedAuras(view, entries)\n",
+        "    local fixed, _, split = layout.FixedAuras(view, entries, players)\n",
         "    barMeta.fixed, barMeta.split = fixed == true, split == true\n",
         "    local w, h, sp, per, vertical, grow, align = layout.Metrics(view)\n",
         "    local flow = FLOW[vertical][grow == UP and UP or DOWN]\n",
@@ -522,7 +522,7 @@ do
         "    if vertical then\n        dir = grow == UP and -1 or 1\n    else\n        dir = grow == UP and 1 or -1\n    end\n",
         "    geo.step = (cross + sp) * dir\n",
         "    geo.host = bar.auraHost or bar.frame\n",
-        "    for i = 1, cap do\n        if not TargetRow(entries[i]) then\n            players = players + 1\n        end\n    end\n",
+        "    local players = layout.AuraParts(entries)\n",
         "    local lines = ceil(players / per)\n",
         "            local side = barMeta.split and (u == 1 and \"lead\" or \"tail\") or nil\n",
         "            Run(slot, \"aura\", unit, role, barMeta.fixed, view, n, force, (u == 2 and not side) and lines or 0, side)\n",
@@ -555,7 +555,7 @@ do
     assert(rels>20,"anchor scan found "..rels.." calls")
     local exports=Source("Exports.lua")
     local extent=assert(exports:match("\n(local function Extent%(view, plan%)\n.-\nend)\n"),"Exports.lua Extent source")
-    assert(extent:find("\n    local _, ordered, split = C.Layout.FixedAuras(view, list)\n    if ordered or split then n1, n2 = n1 + n2, 0 end\n",1,true),
+    assert(extent:find("\n    local _, ordered, split = C.Layout.FixedAuras(view, list, n1)\n    if ordered or split then n1, n2 = n1 + n2, 0 end\n",1,true),
         "Extent takes the one rule: one line when ordered or split")
     AuraRule.Extent=assert(loadstring("local C,probe,ceil,KIND=...\n"..extent.."\nreturn Extent"))(C,{},math.ceil,C.Const.KIND)
 end
@@ -749,21 +749,21 @@ assert(bufBar.frame.w==126 and bufBar.frame.h==27,"shorter split row "..tostring
 for i=1,4 do CheckPoint(bufBar.cells[i],"TOPLEFT",bufBar.auraHost,"TOPLEFT",cellAt[i][1],0,"reordered cell "..i) end
 assert(not bufBar.cells[5].shown,"the cell past the plan hides")
 Plan("buf",bufEntries)
--- missing cells: made up to the laid-out entries (maxIcons caps), placed once
+-- A custom aura bar must allocate its full grid even with a saved cooldown limit.
 do
     local c6=C.views.c6
     c6.kind,c6.maxIcons=2,4
     Plan("c6",{Entry("player"),Entry("player"),Entry("player"),Entry("player"),Entry("player"),Entry("player")})
     local cell=L.Cell("c6",2)
     local cells=C.bars.c6.cells
-    assert(cell==cells[2] and #cells==4,"cells up to maxIcons at once, got "..#cells)
-    for i=1,4 do assert(#cells[i].points==1 and cells[i].shown,"new cell "..i.." placed") end
+    assert(cell==cells[2] and #cells==6,"missing aura cells, got "..#cells)
+    for i=1,6 do assert(#cells[i].points==1 and cells[i].shown,"new cell "..i.." placed") end
     -- custom bars: 36 units, spacing 2
     CheckPoint(cells[4],"TOPLEFT",C.bars.c6.auraHost,"TOPLEFT",114,0,"fourth cell in line")
     ResetCalls()
     L.Cell("c6",4)
     assert(Writes()==0,"a later request for a made cell writes nothing")
-    assert(L.Cell("c6",5)==cells[5] and #cells==5 and #cells[5].points==0,"a cell past the cap is made on request, never placed")
+    assert(L.Cell("c6",6)==cells[6] and Writes()==0,"last cell must be placed on the first pass")
     c6.kind,c6.maxIcons=1,0
     C.plans.c6=nil
 end
@@ -848,10 +848,10 @@ do
     Rule(View({}),{p,p},"buffs only row",false,false,false)
     Rule(View({}),{t,t,t},"target auras only row",false,false,false)
     Rule(View({}),{},"empty bar",false,false,false)
-    -- maxIcons decides what mixes and what fits
-    Rule(View({maxIcons=3,vertical=true}),{p,p,p,t,t},"capped to buffs only",false,false,false)
-    Rule(View({maxIcons=4,perRow=4}),mixed,"capped mixed row fits",false,false,true)
-    Rule(View({maxIcons=4,perRow=4,vertical=true}),mixed,"capped mixed column fits",true,true,false)
+    -- A saved cooldown limit must not change the aura layout.
+    Rule(View({maxIcons=3,vertical=true}),{p,p,p,t,t},"late targets form a mixed column",true,true,false)
+    Rule(View({maxIcons=4,perRow=4}),mixed,"all entries count toward row overflow",false,false,false)
+    Rule(View({maxIcons=4,perRow=4,vertical=true}),mixed,"all entries count toward column overflow",false,false,false)
     Rule(View({maxIcons=9,perRow=4}),mixed,"a cap above the entries",false,false,false)
     -- keepSlots and showMissing: fixed places, never split; ordered only
     -- when they fit one line (or one per line)
@@ -941,13 +941,12 @@ assert(LinesAre(bufBar,2,1),"two player lines, one target line")
 assert(bufBar.frame.w==62 and bufBar.frame.h==85,"three-line footprint "..tostring(bufBar.frame.w).."x"..tostring(bufBar.frame.h))
 local reservedAt={{0,0},{0,-58},{32,0},{32,-58},{16,-29}}
 for i=1,5 do CheckPoint(bufBar.cells[i],"TOPLEFT",bufBar.auraHost,"TOPLEFT",reservedAt[i][1],reservedAt[i][2],"reserved lines, cell "..i) end
--- maxIcons decides: the first 4 entries (P,T,P,T) fit perRow 4, one split line
+-- All five entries count even if the old limit would have fit one row.
 buf.perRow,buf.maxIcons=4,4; Touch("buf"); L.Apply("buf")
-Rule(buf,bufEntries,"capped entries on one line",false,false,true)
-assert(LinesAre(bufBar,1,1),"capped split")
-assert(bufBar.frame.w==126 and bufBar.frame.h==27,"capped entries fit one line "..tostring(bufBar.frame.w).."x"..tostring(bufBar.frame.h))
-for i=1,4 do CheckPoint(bufBar.cells[i],"TOPLEFT",bufBar.auraHost,"TOPLEFT",cellAt[i][1],0,"capped cell "..i) end
-assert(not bufBar.cells[5].shown,"the entry past maxIcons has no cell")
+Rule(buf,bufEntries,"full selection over two lines",false,false,false)
+assert(LinesAre(bufBar,1,1) and bufBar.frame.w==94 and bufBar.frame.h==56,"legacy limit clipped the footprint")
+for i=1,5 do CheckPoint(bufBar.cells[i],"TOPLEFT",bufBar.auraHost,"TOPLEFT",splitAt[i][1],splitAt[i][2],"full list cell "..i) end
+assert(bufBar.cells[5].shown,"the last selected aura must keep its cell")
 buf.maxIcons=0
 -- Vertical single column (perRow 10) mixing both: fixed places in the bar's
 -- order, the target debuffs among the buffs in ONE column, never in a
@@ -1120,10 +1119,8 @@ do
         if vertical then dir=grow==GROW.UP and -1 or 1 else dir=grow==GROW.UP and 1 or -1 end
         auraGeo.step=(cross+sp)*dir
         auraGeo.host=bufBar.auraHost or bufBar.frame
-        local cap=#plan.entries
-        if type(view.maxIcons)=="number" and view.maxIcons>0 and view.maxIcons<cap then cap=view.maxIcons end
         local players=0
-        for i=1,cap do if not AuraRule.TargetRow(plan.entries[i]) then players=players+1 end end
+        for i=1,#plan.entries do if not AuraRule.TargetRow(plan.entries[i]) then players=players+1 end end
         local lines=math.ceil(players/per)
         local recs={}
         for u=1,2 do
@@ -1162,11 +1159,11 @@ do
     CheckPoint(lead,"TOPRIGHT",host,"TOP",-3,0,"split with spacing 6: lead")
     CheckPoint(tail,"TOPLEFT",host,"TOP",3,0,"split with spacing 6: tail")
     buf.spacing=2; Touch("buf")
-    -- capped to 4 at perRow 4: still one split line
+    -- With a saved limit, the fifth entry still pushes the target row down.
     buf.perRow,buf.maxIcons=4,4; Touch("buf")
     lead,tail=Containers()
-    CheckPoint(lead,"TOPRIGHT",host,"TOP",-1,0,"capped split: lead")
-    CheckPoint(tail,"TOPLEFT",host,"TOP",1,0,"capped split: tail")
+    CheckPoint(lead,"TOP",host,"TOP",0,0,"full list: lead")
+    CheckPoint(tail,"TOP",host,"TOP",0,-29,"full list: tail")
     buf.maxIcons=0; Touch("buf")
     -- past a line (perRow 4): player lines at the host's TOP, the target
     -- container one line lower, on the layout's target line

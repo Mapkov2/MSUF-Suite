@@ -385,11 +385,8 @@ local function Placeholders(slot, view, plan, barMeta, preview)
     if not (bar and bar.cells) then return end
     local Cell = C.Layout.Cell
     local entries = plan.entries
-    local cap = #entries
-    local limit = view.maxIcons
-    if type(limit) == "number" and limit > 0 and limit < cap then cap = limit end
     local targetWanted = false
-    for i = 1, cap do
+    for i = 1, #entries do
         local entry = entries[i]
         local show, glow = preview, false
         if not show and barMeta.fixed and entry.src ~= "p" then
@@ -417,7 +414,7 @@ local function Placeholders(slot, view, plan, barMeta, preview)
         end
     end
     local cells = bar.cells
-    for i = cap + 1, #cells do Unhold(cells[i]) end
+    for i = #entries + 1, #cells do Unhold(cells[i]) end
     if targetWanted then AuraButtons.TargetMissingChanged() end
 end
 

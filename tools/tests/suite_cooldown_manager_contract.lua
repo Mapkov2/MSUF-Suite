@@ -2647,6 +2647,14 @@ do
     Run()
     assert(updates > previous and S.CooldownManagerEditorBar("ess", out) and out.count == 1 and not out.items[2],
         "a layout change must rebind the capped live controls")
+    local savedLimit = config.buf_maxIcons
+    config.buf_maxIcons = 1
+    module:Refresh()
+    Run()
+    local total = #C.plans.buf.entries
+    assert(total > 1 and S.CooldownManagerEditorBar("buf", out) and out.count == total
+        and out.items[total] == bars.buf.cells[total], "editor clipped aura controls to the saved cooldown limit")
+    config.buf_maxIcons = savedLimit
     config[key] = cap
     module:Refresh()
     Run()
@@ -4875,50 +4883,77 @@ do (function()
         end
         return false
     end
-    -- Compact Buffs with seven places and the two selected cauldron
-    -- effects at positions 17 and 18. Check the actual native filters,
-    -- including after a change of layout, limit or selection.
+    -- Every selected aura needs a native filter, including ones behind
+    -- inactive entries, after a talent swap and on a fixed layout.
     do
         local oldCap,oldPer,oldKeep=config.buf_maxIcons,config.buf_perRow,config.buf_keepSlots
         local oldMissing,oldCenter=config.buf_showMissing,config.buf_centerFirst
-        local keys={}
-        for i=1,16 do
-            names[980000+i]="Ordinary buff "..i
-            keys[i]="a"..(980000+i)
+        local originalSpec=specIndex
+        local other=originalSpec==1 and 2 or 1
+        local keys,limit={},Suite.CDM.LIMITS.entries
+        for i=1,limit-3 do
+            names[980000+i]="Ordinary aura "..i
+            keys[i]=(i%2==1 and "a" or "d")..(980000+i)
         end
         names[1236994],names[1295132],names[1236616]="Potion of Recklessness","Liquid Luster","Light's Potential"
-        keys[17],keys[18],keys[19]="a1236994","a1295132","a980019"
-        names[980019]="Other buff"
+        keys[limit-2],keys[limit-1],keys[limit]="a1236994","a1295132","b105493"
         config.buf_on,config.buf_maxIcons,config.buf_perRow=true,7,7
         config.buf_keepSlots,config.buf_showMissing,config.buf_centerFirst=false,false,false
-        local saved=assert(Codec.EncodeLists({specs={[C.state.specID]={buf=keys}}}))
-        config.listsData,config.spellsData=saved,""
+        local spec=C.state.specID
+        local saved=assert(Codec.EncodeLists({specs={[spec]={buf=keys},[SPEC_IDS[other]]={buf={"a1236616"}}},
+            replace={[spec]={buf=true},[SPEC_IDS[other]]={buf=true}}}))
+        config.listsData=saved
+        config.spellsData=assert(Codec.EncodeSpells({e={b105493={auraUnit=3},a980009={requireSpell1=981000}}}))
+        C.Flush.dirty.catalog=true
         module:Refresh();Run()
         local function Player(id) return Tracks("buf","player",id) end
-        for i=1,7 do assert(Player(980000+i),"a potion displaced an earlier buff") end
-        assert(Player(1236994) and Player(1295132),"selected cauldron effects past Maximum icons need player filters")
-        assert(not Player(1236616) and not Player(980008) and not Player(980019),"unselected or ordinary buffs bypassed the limit")
-        assert(not Tracks("buf","target",1236994) and not Tracks("buf","target",1295132),"potions must stay on the player")
-        local rows=S.CooldownManagerBarEntries("buf")
-        assert(rows[8].hiddenBy=="cap" and not rows[17].hidden and not rows[18].hidden and rows[19].hiddenBy=="cap",
-            "picker visibility must match the compact native groups")
-        assert(config.listsData==saved and config.buf_maxIcons==7 and config.buf_perRow==7,"tracking must preserve the layout")
+        local function Target(id) return Tracks("buf","target",id) end
+        assert(not Player(980009),"unmet talent condition activated a custom aura")
+        assert(Player(980007) and Target(980008),"first debuff after Maximum icons lost its filter")
+        known[981000]=true
+        assert(Fire("TRAIT_CONFIG_UPDATED"));Run()
+        local function CheckAll()
+            local rows=S.CooldownManagerBarEntries("buf")
+            assert(#rows==limit and #C.plans.buf.entries==limit,"the full selection must resolve")
+            for i=1,limit-3 do
+                local id=980000+i
+                assert(Player(id)==(i%2==1) and Target(id)==(i%2==0),"wrong native filter at "..i)
+                assert(rows[i].key==keys[i] and not rows[i].hidden,"picker lost entry "..i)
+            end
+            assert(Player(1236994) and Player(1295132) and not Player(1236616),"wrong cauldron selection")
+            assert(not Target(1236994) and not Target(1295132),"potions must stay on the player")
+            assert(Target(32645) and not Player(32645) and not rows[limit].hidden,"last native aura lost its unit")
+            assert(config.listsData==saved and config.buf_maxIcons==7 and config.buf_perRow==7,"tracking must preserve saved settings")
+        end
+        CheckAll()
         config.buf_keepSlots=true
         module:Refresh();Run()
-        assert(not Player(1236994) and S.CooldownManagerBarEntries("buf")[17].hiddenBy=="cap","fixed cells need a real place")
+        CheckAll()
+        assert(C.bars.buf.cells[limit].layShown,"last fixed aura has no anchor")
+        infos[105493].isKnown=false
+        known[981000]=nil
+        Fire("TRAIT_CONFIG_UPDATED");Run()
+        assert(not Target(32645) and not Player(980009) and Target(980010),"talent loss left stale bindings or displaced a neighbor")
+        infos[105493].isKnown,known[981000]=true,true
+        Fire("TRAIT_CONFIG_UPDATED");Run()
+        CheckAll()
+        specIndex=other
+        assert(Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED"));Run()
+        assert(Player(1236616) and not Player(1236994) and not Target(980008) and not Target(32645),"old spec filters survived")
+        specIndex=originalSpec
+        Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED");Run()
+        CheckAll()
         config.buf_keepSlots,config.buf_maxIcons=false,0
         module:Refresh();Run()
-        assert(Player(1236994) and Player(1295132) and Player(980019),"lifting the cap must restore ordinary buffs")
-        keys[17],keys[18]="a1236616",nil
-        keys[19]=nil
+        assert(Target(32645) and Player(1295132),"unlimited compact tracking regressed")
         config.buf_maxIcons=7
-        config.listsData=assert(Codec.EncodeLists({specs={[C.state.specID]={buf=keys}}}))
+        config.listsData=assert(Codec.EncodeLists({specs={[spec]={buf={"a1236616"}}},replace={[spec]={buf=true}}}))
         module:Refresh();Run()
-        assert(Player(1236616) and not Player(1236994) and not Player(1295132),"editing the list left stale potion filters")
+        assert(Player(1236616) and not Player(1236994) and not Player(1295132) and not Target(32645),"editing left stale filters")
         config.buf_maxIcons,config.buf_perRow,config.buf_keepSlots=oldCap,oldPer,oldKeep
         config.buf_showMissing,config.buf_centerFirst=oldMissing,oldCenter
-        for i=1,16 do names[980000+i]=nil end
-        names[1236994],names[1295132],names[1236616],names[980019]=nil,nil,nil,nil
+        for i=1,limit-3 do names[980000+i]=nil end
+        names[1236994],names[1295132],names[1236616],known[981000]=nil,nil,nil,nil
     end
     for _,slot in ipairs({"buf","bar"}) do
         config.buf_on,config.bar_on=slot=="buf",slot=="bar"

@@ -428,14 +428,11 @@ local function Style(row, entry, view)
     Show(row)
 end
 
-function Timers.Sync(slot, view, plan)
+function Timers.Sync(slot, view, plan, fixed)
     if not plan.hasTimers and not slots[slot] then return end
     serial = serial + 1
     slots[slot] = nil
-    local cap = view.maxIcons
-    if type(cap) ~= "number" or cap <= 0 then cap = #plan.entries end
-    local fixed = C.Layout.FixedAuras(view, plan.entries) == true
-    for i = 1, math.min(cap, #plan.entries) do
+    for i = 1, #plan.entries do
         local entry = plan.entries[i]
         if Timers.Wants(entry, view) then
             slots[slot] = true

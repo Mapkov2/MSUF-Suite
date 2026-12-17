@@ -553,8 +553,8 @@ local function Resolve()
             local entryFamily = record and record.family or (CDM.IsAuraKey(key) and 2 or 1)
             if seen[key] or entryFamily ~= family then return end
             seen[key] = true
-            local capped = family == 2 and cap > 0 and placed >= cap
-            if family == 2 and (not record or record.known ~= false) then placed = placed + 1 end
+            local capped = family == 1 and cap > 0 and placed >= cap
+            if family == 1 and (not record or record.known ~= false) then placed = placed + 1 end
             out[#out + 1] = { key = key, name = record and record.name or key, texture = record and record.texture,
                 known = not record or record.known, family = entryFamily, hidden = capped or key == "b2",
                 hiddenBy = capped and "cap" or key == "b2" and "ready" or nil, hasAura = record and record.hasAura, unit = runtime.units[key],
@@ -2491,40 +2491,28 @@ do
     Config().buf_maxIcons, Config().buf_keepSlots = 3, true
     Fire(reckless, "OnClick")
     assert(Keys("buf") == "b10,b11,a1236616,a1236994", "the second potion must retain its own aura key")
-    assert(reckless.status.text == "Hidden" and potential.status.text == "On this bar"
-        and pick.note.text == Page.HiddenText("cap"), "a saved potion beyond Maximum icons must immediately report the cap")
+    assert(reckless.status.text == "On this bar" and potential.status.text == "On this bar"
+        and pick.note.text ~= Page.HiddenText("cap"), "a saved limit must not hide a selected potion")
     Fire(pick.close, "OnClick")
     potionItems[245902] = { name = "Fleeting Potion of Recklessness", spell = 1236994, cached = true }
     potionBags[0] = { 245902 }
     assert(Page.TogglePicker(grid.plus), "potion picker did not reopen")
     assert(#PotionQuery("fleeting") == 2, "the cauldron item must find the same saved potion row")
-    local capped = assert(PotionRow("a1236994"))
-    assert(capped.status.text == "Hidden", "reopening the picker must retain the cap warning")
-    Fire(capped, "OnEnter")
-    assert(table.concat(tooltip.lines, " "):find(Page.HiddenText("cap"), 1, true), "capped potion must explain the hidden icon")
-    Fire(capped, "OnLeave")
-    local confirm, accept, saved = P.Confirm, nil, Config().listsData
-    P.Confirm = function(_, text, yes) assert(text:find("Maximum icons", 1, true)); accept = yes end
-    Fire(capped, "OnClick")
-    assert(accept and Config().buf_maxIcons == 3, "the cap must stay until confirmed")
-    combat = true
-    accept()
-    combat = false
-    assert(Config().buf_maxIcons == 3, "delayed cap confirmation must refuse combat")
-    Config().buf_maxIcons = 2
-    accept()
-    assert(Config().buf_maxIcons == 2, "stale confirmation must preserve a later limit")
-    Config().buf_maxIcons, P.Confirm = 3, confirm
-    Fire(capped, "OnClick")
-    assert(Asked("Show all") and Config().buf_maxIcons == 0 and Config().buf_perRow == oldRow and Config().listsData == saved,
-        "Show all must lift only the selected bar's limit without reordering or rewriting any potions")
-    assert(capped.status.text == "On this bar", "lifting the cap must clear the warning immediately")
+    local placed = assert(PotionRow("a1236994"))
+    assert(placed.status.text == "On this bar", "reopening the picker lost a late aura")
+    Fire(placed, "OnEnter")
+    assert(not table.concat(tooltip.lines, " "):find(Page.HiddenText("cap"), 1, true), "obsolete limit in aura tooltip")
+    Fire(placed, "OnLeave")
+    local saved, prompts = Config().listsData, #questions
+    Fire(placed, "OnClick")
+    assert(#questions == prompts and Config().buf_maxIcons == 3 and Config().buf_perRow == oldRow and Config().listsData == saved,
+        "an already selected aura must not prompt or rewrite layout or selection")
     potionItems[245902], potionBags[0] = nil, nil
     Config().buf_maxIcons, CATALOG.b11.known = 1, false
     Page.RebuildPicker()
     PotionQuery("ice barrier")
     local unknown = assert(PotionRow("b11"))
-    assert(unknown.status.text ~= "Hidden", "lifting the cap cannot activate an unlearned buff")
+    assert(unknown.status.text ~= "Hidden" and not unknown.item.known, "unlearned buffs must remain distinct from capped cooldowns")
     Config().buf_maxIcons, Config().buf_keepSlots, CATALOG.b11.known = oldCap, oldKeep, true
     Page.RebuildPicker()
     assert(#PotionQuery("1236616") == 2 and PotionRow("a1236616").status.text == "On this bar",
@@ -3966,10 +3954,15 @@ do
         "Standard Buffs must expose the centered-first option")
     local key = CDM.KEYS.c1.kind
     local saved = Config()[key]
+    assert(Page.Relevant("ess", "maxIcons") and not Page.Relevant("buf", "maxIcons"), "only cooldowns have an icon cap")
     Config()[key] = CDM.KIND.AURA_ICON
+    assert(not Page.Relevant("c1", "maxIcons"), "custom buff icon bars must track all selections")
     assert(Page.Relevant("c1", "centerFirst"), "Custom buff icons must expose centered-first")
     Config()[key] = CDM.KIND.AURA_BAR
     assert(not Page.Relevant("c1", "centerFirst"), "Aura timer bars cannot use centered-first icons")
+    assert(not Page.Relevant("c1", "maxIcons"), "custom timer bars must track all selections")
+    Config()[key] = CDM.KIND.COOLDOWN
+    assert(Page.Relevant("c1", "maxIcons"), "switching back to cooldowns must restore the limit control")
     Config()[key] = saved
 end
 -- Each page file keeps real headroom below Lua 5.1's 200 locals per chunk.

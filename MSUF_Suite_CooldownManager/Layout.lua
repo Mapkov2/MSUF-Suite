@@ -511,6 +511,16 @@ local function TargetRow(entry)
     return C.Auras.TargetRow(entry)
 end
 
+-- Count the full plan so fixed cells, compact containers and movers agree.
+-- A "both" entry has two bindings but only one place on the player side.
+function Layout.AuraParts(entries)
+    local targets = 0
+    for i = 1, #entries do
+        if TargetRow(entries[i]) then targets = targets + 1 end
+    end
+    return #entries - targets, targets
+end
+
 -- Aura bars in fixed places: keepSlots or showMissing on the bar or a
 -- spell, or a column (a vertical one-line bar, or one icon per line) that
 -- mixes player and target entries. Player and target auras sit in two
@@ -520,26 +530,10 @@ end
 -- bar's order on that single line or column. A centered horizontal row
 -- with both units fits on one line: the two compact containers grow away
 -- from the midpoint. The third value marks that split row.
--- Shared by Auras, the layout and the controller.
--- Entries within maxIcons by part: n1 the player part ("both" included),
--- n2 the target part.
-local function Parts(view, entries)
-    local cap = view.maxIcons
-    if type(cap) ~= "number" or cap <= 0 or cap > #entries then cap = #entries end
-    local n1, n2 = 0, 0
-    for i = 1, cap do
-        if TargetRow(entries[i]) then
-            n2 = n2 + 1
-        else
-            n1 = n1 + 1
-        end
-    end
-    return n1, n2
-end
-function Layout.FixedAuras(view, entries)
-    local n1, n2 = Parts(view, entries)
+-- Callers sizing the bar already counted player places in AuraParts.
+function Layout.FixedAuras(view, entries, players)
     local _, _, _, per, vertical, _, align = Cells(view, px or Layout.PixelScale())
-    local n = n1 + n2
+    local n = #entries
     local single = n <= per or per == 1
     local centered = view.centerFirst == true and Grid.CenterFirst(view)
     local fixed = view.keepSlots == true or view.showMissing == true or centered
@@ -557,22 +551,24 @@ function Layout.FixedAuras(view, entries)
             end
         end
     end
+    if fixed or not single then return fixed, fixed and (single or centered), false end
     local split = false
-    if not fixed and n1 > 0 and n2 > 0 then
+    players = players or Layout.AuraParts(entries)
+    if players > 0 and players < n then
         if (vertical and n <= per) or (not vertical and per == 1) then
             fixed = true
         elseif not vertical and n <= per then
             if align == CENTER then split = true else fixed = true end
         end
     end
-    return fixed, fixed and (single or centered), split
+    return fixed, fixed, split
 end
 
 -- Diagnostics: the player and target lines an aura bar reserves.
 function C.Diagnostics.BarLines(slot)
     local view, plan = C.views[slot], C.plans[slot]
     if not (view and plan) then return nil end
-    local n1, n2 = Parts(view, plan.entries)
+    local n1, n2 = Layout.AuraParts(plan.entries)
     local _, _, _, per = Cells(view, px or Layout.PixelScale())
     return ceil(n1 / per), ceil(n2 / per)
 end
@@ -582,13 +578,13 @@ end
 -- order. Fixed cells follow entry positions in the plan.
 local function PlaceAuras(bar, view, plan)
     local entries = plan.entries
-    local n1, n2 = Parts(view, entries)
+    local n1, n2 = Layout.AuraParts(entries)
     local unit = px or Layout.PixelScale()
     local w, h, sp, per, vertical, grow, align = Cells(view, unit)
     local out = bar.out
     -- Fixed places on one line: every entry in the bar's order. Otherwise
     -- the target part starts on a new line after the player part.
-    local _, ordered, split = Layout.FixedAuras(view, entries)
+    local _, ordered, split = Layout.FixedAuras(view, entries, n1)
     ordered = ordered or split
     local width, height
     if view.centerFirst == true and Grid.CenterFirst(view) then
@@ -639,8 +635,6 @@ function Layout.Cell(slot, i)
     local host = Host(bar)
     local view, plan = C.views[slot], C.plans[slot]
     local want = plan and #plan.entries or 0
-    local cap = view and view.maxIcons
-    if type(cap) == "number" and cap > 0 and want > cap then want = cap end
     if want < i then want = i end
     for index = #cells + 1, want do
         cell = Frames.GridRegion(bar, S.CreateFrame("Frame", nil, host))

@@ -320,10 +320,8 @@ function Recipients.Sync(slot, fam, view, plan, force, run, needs)
     generation = generation + 1
     local mark, over = generation, fam == "over"
     local entries, list, where = plan.entries, Containers.list, Containers.where
-    local cap = #entries
     local steady, limit = 0, view.maxIcons
-    if not over and type(view.maxIcons) == "number" and view.maxIcons > 0 then cap = math.min(cap, view.maxIcons) end
-    for i = 1, cap do
+    for i = 1, #entries do
         local entry = entries[i]
         if over and entry.icon then
             if type(limit) == "number" and limit > 0 and steady >= limit then break end

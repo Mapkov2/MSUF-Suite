@@ -667,17 +667,19 @@ function L.Metrics(view)
         view.grow==2 and 2 or 1,(view.align==2 or view.align==3) and view.align or 1
 end
 -- The one fixed-places rule (containers, layout and controller share it).
--- Within maxIcons, n1 counts the player part ("both" included), n2 the
+-- Across the whole list, n1 counts the player part ("both" included), n2 the
 -- target entries. Fixed: keepSlots, showMissing (bar or any spell), or a
 -- column that mixes both parts (vertical on one line, or one icon per
 -- line). Ordered: fixed on one line (or one icon per line). A horizontal
 -- mixed row on one line is fixed and ordered when start or end aligned and
 -- split (third value, compact) when centered.
-function L.FixedAuras(view,entries)
-    local cap=view.maxIcons
-    if type(cap)~="number" or cap<=0 or cap>#entries then cap=#entries end
+function L.AuraParts(entries)
     local n1,n2=0,0
-    for i=1,cap do if entries[i].unit=="target" then n2=n2+1 else n1=n1+1 end end
+    for i=1,#entries do if entries[i].unit=="target" then n2=n2+1 else n1=n1+1 end end
+    return n1,n2
+end
+function L.FixedAuras(view,entries)
+    local n1,n2=L.AuraParts(entries)
     local _,_,_,per,vertical,_,align=L.Metrics(view)
     local n=n1+n2
     local centered=view.kind==2 and view.centerFirst==true and align==1
@@ -1894,8 +1896,8 @@ do
         {{32,0},{64,0},{32,-32},{64,-32}})
     Case("center-first vertical buff columns",{centerFirst=true,perRow=2,vertical=true},"ptpt",{true,true,false},{62,94},
         {{0,-32},{0,-64},{32,-32},{32,-64}})
-    Case("center-first capped buffs",{centerFirst=true,maxIcons=3},"ptpt",{true,true,false},{94,30},
-        {{32,0},{64,0},{0,0}})
+    Case("center-first ignores legacy cap",{centerFirst=true,maxIcons=3},"ptpt",{true,true,false},{158,30},
+        {{64,0},{96,0},{32,0},{128,0}})
     Case("center-first ignored at start",{centerFirst=true,align=2},"pppp",{false,false,false},{126,30},ROW4)
     -- A column that mixes both parts: fixed, every entry on its plan cell.
     Case("vertical mixed column",{vertical=true},"ptpt",{true,true,false},{30,126},COL4)
@@ -1931,11 +1933,11 @@ do
         {{0,0},{32,0},{16,-32}})
     Case("per-spell showMissing",{},"mp",{true,true,false},{62,30},{{0,0},{32,0}})
     Case("keepSlots on a centered mixed row",{keepSlots=true},"ptpt",{true,true,false},{126,30},ROW4)
-    -- maxIcons: only the entries the bar can show count.
-    Case("maxIcons hides the mix",{vertical=true,maxIcons=2},"ppt",{false,false,false},{30,62},{{0,0},{0,-32}})
-    Case("maxIcons keeps a mixed column",{vertical=true,perRow=2,maxIcons=2},"tpppp",{true,true,false},{30,62},
-        {{0,0},{0,-32}})
-    Case("maxIcons row stays compact",{maxIcons=3},"ppptt",{false,false,false},{94,30},{{0,0},{32,0},{64,0}})
+    -- Even a target entry past the old limit determines the layout.
+    Case("late target in column",{vertical=true,maxIcons=2},"ppt",{true,true,false},{30,94},{{0,0},{0,-32},{0,-64}})
+    Case("mixed columns past limit",{vertical=true,perRow=2,maxIcons=2},"tpppp",{false,false,false},{94,62},
+        {{64,-16},{0,0},{0,-32},{32,0},{32,-32}})
+    Case("late targets split the row",{maxIcons=3},"ppptt",{false,false,true},{158,30},{{0,0},{32,0},{64,0},{96,0},{128,0}})
 end
 
 ------------------------------------------------------------------ alerts: ready sounds and speech
@@ -2530,30 +2532,31 @@ mv.perRow=2
 A.Sync("c3")
 Compact("mixed row over two lines","TOP",0,-32)
 do
-    -- Extra compact player filters may wrap, but must never reserve an
-    -- empty line above a separate target row.
+    -- Player and target rows account for all selected auras, including
+    -- ordinary buffs, potions, explicit "both" and late debuffs.
     local pot=Aura("c3","a1236994","a","player",Set(1236994))
     mv.maxIcons=2
     local both=Aura("c3","a3105","a","both",Set(3105))
     Plan("c3",2,{m1,both,pot})
     A.Sync("c3")
-    assert(Live("c3","target") and not R[Live("c3","player")].groups.g3,
-        "a both entry also needs its separate target line")
-    mv.maxIcons=4
+    Compact("both and a late potion","TOP",0,-64)
+    assert(R[Live("c3","target")].groups.g1.cand.includeSpellIDs[3105]
+        and R[Live("c3","player")].groups.g3.cand.includeSpellIDs[1236994],"both and potion need independent bindings")
     Plan("c3",2,{m1,m2,m3,m4,pot})
     A.Sync("c3")
-    Compact("potion after a separately stacked target row","TOP",0,-32)
-    assert(not R[Live("c3","player")].groups.g3,"separate target lines keep the configured limit")
+    Compact("late player buff pushes target row down","TOP",0,-64)
+    assert(R[Live("c3","target")].groups.g2.cand.includeSpellIDs[3104],"late target debuff missing")
     mv.perRow=7
     A.Sync("c3")
     Split("potion in a centered mixed row","TOP",2)
     local group=R[Live("c3","player")].groups.g3
-    if NS.Client.isForever then
-        assert(not group,"Retail potion groups must not change Forever")
-    else
-        assert(group and group.filter=="HELPFUL|INCLUDE_NAME_PLATE_ONLY" and group.cand.includeSpellIDs[1236994]
-            and group.layout.layoutIndex==5 and group.max==1,"native player filter follows the selected potion")
-    end
+    assert(group and group.filter=="HELPFUL|INCLUDE_NAME_PLATE_ONLY" and group.cand.includeSpellIDs[1236994]
+        and group.layout.layoutIndex==5 and group.max==1,"native player filter follows the selected potion")
+    mv.keepSlots,mv.showMissing=true,true
+    A.Sync("c3")
+    Fixed("fixed entries beyond the old cap")
+    assert(OnCell(Live("c3","player"),5,1236994) and Holder(C.bars.c3.cells[5]),"late entry lost its slot or placeholder")
+    mv.keepSlots,mv.showMissing=false,false
     mv.maxIcons,mv.perRow=0,2
     Plan("c3",2,{m1,m2,m3,m4})
 end
@@ -4025,6 +4028,7 @@ do (function()
     local yu=Aura("bar","a389422","a","player",Set(389422),{base=389422})
     C.views.bar=View("bar",3)
     local view=C.views.bar
+    view.maxIcons=1 -- Simulate a saved custom cooldown limit on a timer bar.
     local plan=Plan("bar",3,{spirit,chi,yu})
     assert(plan.hasTimers and chi.timer and yu.timer and not spirit.timer,"cold alias classification")
     A.Sync("bar")

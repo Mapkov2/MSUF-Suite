@@ -534,7 +534,9 @@ local function CheckReveals(slot)
 end
 local hits = 0
 for _, slot in ipairs({ "ess", "buf", "bar", "all" }) do hits = hits + CheckReveals(slot) end
-assert(hits >= 255)
+-- Maximum icons belongs to cooldown bars. Buffs still expose row wrapping.
+assert(Page.Relevant("ess", "maxIcons") and not Page.Relevant("buf", "maxIcons") and Page.Relevant("buf", "perRow"))
+assert(hits >= 254)
 print("Exact setting reveals", hits)
 F.MenuWorld.FireScript(ui.previewBody, "OnHide")
 assert(not live and not ui.live and released[ui.stage])

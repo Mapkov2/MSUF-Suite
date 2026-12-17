@@ -203,13 +203,13 @@ local function FillMixed(view, n, out, unit)
     return extent * unit, depth * unit
 end
 
--- Offsets of the first `count` cells (capped by maxIcons) relative to the
+-- Offsets of the first `count` cells (maxIcons on cooldown bars) relative to the
 -- bar's TOPLEFT. Returns width, height and the laid-out count.
 local function Offsets(view, count, out, unit)
     local w, h, sp, per, vertical, grow, align = Cells(view, unit)
     local n = type(count) == "number" and count or 0
     local cap = view.maxIcons
-    if type(cap) == "number" and cap > 0 and n > cap then n = cap end
+    if view.kind == COOLDOWN and type(cap) == "number" and cap > 0 and n > cap then n = cap end
     if n < 0 then n = 0 end
     local width, height
     if MixedRows(view) then

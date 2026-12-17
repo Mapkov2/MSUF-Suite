@@ -196,11 +196,11 @@ do (function()
     -- it returns after missing aura changes while hidden.
     local second = Aura("c5", "a33763", "a", "group", Set(33763), { auraHelpful = true })
     C.views.c5 = View("c5", 2)
-    C.views.c5.keepSlots = true
-    Plan("c5", 2, { second })
+    C.views.c5.keepSlots, C.views.c5.maxIcons = true, 1
+    Plan("c5", 2, { Aura("c5", "a777", "a", "player", Set(777)), second })
     COMBAT, ACCESS, AURAS_SECRET = false, true, false
     A.Sync("c5")
-    local customRec = C.AuraContainers.live.c5.aura["group:a33763"]
+    local customRec = assert(C.AuraContainers.live.c5.aura["group:a33763"], "recipient beyond the old icon limit lost its slot")
     assert(R[customRec.frame].slots.s1.filter == "HELPFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY",
         "a custom Group slot must keep the player's caster filter and hidden tracking auras")
     A.SetBarMouse("c6", false)
