@@ -1288,6 +1288,14 @@ do
     end
     equip.start,equip.length,equip.enable=now,60,1
     T.Refresh(e13,"item")
+    -- A spell known to have no charges skips charge handling. This warm refresh
+    -- took 310 instructions before the shortcut and 257 after it.
+    assert(b1.charges==false)
+    Info(100,false,false)
+    T.Refresh(b1,"cooldown")
+    local queries,durations=cooldownQueries,durationCalls
+    Budget("time: spell without charges",Cost(function() T.Refresh(b1,"cooldown") end),257)
+    assert(cooldownQueries==queries+1 and durationCalls==durations,"extra reads for a spell without charges")
     -- 2026-10-02: 371 -> 387. Category item cooldowns (Forever 70170) share the
     -- item timing with ItemState through ItemTiming and carry the modRate:
     -- one call and the rate compare per unchanged refresh. Wave 4: 387 -> 372 and
@@ -1953,8 +1961,23 @@ do
         "an unreadable PTR charge count should retain the duration bar")
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=2,isActive=true},duration)
     assert(bar.segmentMode and bar.countFill.last.SetValue==2,"readable charges must restore the segments")
+    assert(bar.separators[1].shown and bar.separators[2].shown,"readable charges must restore the dividers")
     NS.Client.requiresQuantityTag=nil
-    C.TrackingBars.Charges(icon,nil,nil)
+    -- A reused bar still probes an unknown spell, clears the recharge on a
+    -- definite false and restores the same number of segments on rebinding.
+    local previous=charges[100]
+    b1.charges,charges[100]=nil,{maxCharges=3,currentCharges=2,isActive=true}
+    T.Refresh(b1,"full")
+    assert(icon.chargeSet and bar.recharge.shown and bar.segmentMode,"unknown charge capability was skipped")
+    b1.charges=false
+    T.Refresh(b1,"full")
+    assert(not icon.chargeSet and not icon.chargeCd.running and not bar.segmentMode and not bar.recharge.shown)
+    b1.charges,charges[100].isActive,charges[100].currentCharges=true,false,3
+    T.Refresh(b1,"full")
+    assert(b1.fullyCharged and bar.segmentMode and bar.separators[1].shown and bar.separators[2].shown)
+    b1.charges,charges[100]=false,previous
+    T.Refresh(b1,"full")
+    assert(not b1.fullyCharged and not bar.segmentMode and not bar.countFill.shown)
     S.ClassRGB,S.ResolveTexture=classRGB,resolve
     ess.barClass=false;ess.styleGen=ess.styleGen+1
     I.StyleIcon(icon,ess)

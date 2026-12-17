@@ -161,7 +161,7 @@ function TrackingBars.Charges(icon, charges, duration)
     local restricted = wanted and NS.Client.requiresQuantityTag and not S.Public(current)
     if not wanted or restricted then
         if bar.segmentMode then
-            bar.segmentMode = false
+            bar.segmentMode, bar.segmentStyle = false, nil
             if bar.spark then bar.spark:SetShown(bar.sparkOn == true) end
             bar.countFill:Hide()
             bar:GetStatusBarTexture():SetAlpha(1)

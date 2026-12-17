@@ -181,7 +181,7 @@ end
 -- Keep a running recharge independent of the main cooldown. If a GCD hid
 -- the last known cooldown state, a public "not recharging" settles it.
 local function ChargeState(entry, icon, spell, cooling, exact, reads)
-    local charges = entry.charges ~= false and reads.charges(spell)
+    local charges = reads.charges(spell)
     local rechargeDuration
     entry.fullyCharged = nil
     local maximum = charges and charges.maxCharges
@@ -277,7 +277,13 @@ local function SpellState(entry, icon, spell, reason, reads)
         -- Share the main answer before recharge presentation can hold it.
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Timing(entry, info, active, cooling, exact) end
     end
-    cooling = ChargeState(entry, icon, spell, cooling, exact, reads)
+    if entry.charges == false then
+        entry.fullyCharged = nil
+        ClearCharge(icon)
+        if icon.durationBar then TrackingBars.Charges(icon, false, nil) end
+    else
+        cooling = ChargeState(entry, icon, spell, cooling, exact, reads)
+    end
     -- Potion and healthstone entries show their bag count (CategoryCount).
     local category = entry.spellCategory
     if category and category ~= 0 then return cooling end
