@@ -6,7 +6,8 @@ local scans, requests, mapTable = 0, 0, {}
 local function Widget(_, _, parent)
     local w = { shown = true, attributes = {}, scripts = {}, points = {}, parent = parent }
     for _, key in ipairs({ "SetSize", "SetAllPoints", "SetWidth", "SetColorTexture",
-        "RegisterForClicks", "SetDrawEdge", "SetClampedToScreen" }) do w[key] = function() end end
+        "RegisterForClicks", "SetIgnoreParentScale", "SetDrawEdge", "SetClampedToScreen" }) do w[key] = function() end end
+    function w:SetSize(width, height) self.width, self.height = width, height end
     function w:SetPoint(point, relative, relativePoint, x, y)
         self.points[#self.points + 1] = { point, relative, relativePoint, x, y }
     end
@@ -70,7 +71,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
     CreateFontString = function(parent) return Widget(nil, nil, parent) end,
     SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
     Config = function() return module.config end }
-local NS = { Client = {}, IsCombatLocked = function() return combat end,
+local NS = { Client = {}, InCombat = function() return combat end,
     DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 },
     Dispatch = function(callback, ...) return callback(...) end }
 NS.Public, NS.Finite, NS.PublicText = S.Public, S.Finite, S.PublicText
@@ -92,6 +93,10 @@ assert(module.toggle.attributes._onclick and module.toggle.flyout == module.flyo
 -- proxy copies the minimap's bottom-right corner in UIParent units.
 local anchor = module.toggle.points[1]
 assert(anchor[1] == "BOTTOMRIGHT" and anchor[2] == module.proxy, "the toggle must anchor to the proxy")
+local initial = scans
+module:PlaceButton({ portalSize = 34, portalX = -11, portalY = 15 })
+assert(module.toggle.width == 34 and module.toggle.points[1][4] == -11 and module.toggle.points[1][5] == 15
+    and scans == initial, "a geometry edit must only move the protected button")
 local proxyPoint = module.proxy.points[1]
 assert(proxyPoint[2] == UIParent and proxyPoint[4] == 1500 * 1.2 / .8 and proxyPoint[5] == 600 * 1.2 / .8,
     "the proxy did not copy the minimap corner")
@@ -106,7 +111,10 @@ assert(module.context.events.SPELL_UPDATE_COOLDOWN and module.buttons[1].cooldow
     "opening the flyout did not read the cooldowns")
 module.buttons[1].cooldown.duration = nil; Fire("SPELL_UPDATE_COOLDOWN")
 assert(module.buttons[1].cooldown.duration == secret)
-module.flyout:Hide()
+Minimap:Hide(); module.watcher.scripts.OnHide()
+assert(not module.toggle.shown and not module.flyout.shown, "the portal button stayed on the hidden map")
+Minimap:Show(); module.watcher.scripts.OnShow()
+assert(module.toggle.shown and not module.flyout.shown, "restoring the map reopened the flyout")
 assert(not module.context.events.SPELL_UPDATE_COOLDOWN, "closing the flyout kept the cooldown events")
 Fire("LFG_LIST_JOINED_GROUP", 1)
 assert(module.popup.shown and module.popup.cast.attributes.spell == 354464)
@@ -115,33 +123,38 @@ assert(module.context.events.SPELL_UPDATE_COOLDOWN and module.popup.cast.cooldow
 -- The DataTexts portal menu reuses the kept list instead of a new scan.
 local before = scans
 assert(S.LearnedDungeonPortals() == module.spells and scans == before, "the export rescanned the spell book")
+-- Combat edge: cancel even a queued scan and detach every work event and move callback.
+Fire("SPELLS_CHANGED")
 combat = true; Fire("PLAYER_REGEN_DISABLED")
-Fire("LFG_LIST_JOINED_GROUP", 1)
-assert(module.clearPopup, "combat must defer insecure changes behind secure hidden owner")
-before = scans
+for event in pairs(module.context.events) do
+    assert(event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED", "combat listener: " .. event)
+end
+assert(not next(module.watcher.scripts) and not module.rescanJob:Pending())
+clock.Frame()
+assert(module.popup.shown and scans == before, "combat must not write the popup or read the spell book")
+assert(S.LearnedDungeonPortals() == module.shown and scans == before, "combat export rescanned the book")
+Minimap.GetRight = function() return 1400 end
 combat = false; Fire("PLAYER_REGEN_ENABLED")
 assert(not module.popup.shown and not module.context.events.SPELL_UPDATE_COOLDOWN)
-assert(scans == before, "leaving combat rescanned an unchanged spell book")
--- A spell-book change in combat is read once after combat; a minimap move
--- in combat waits too.
-combat = true; Fire("PLAYER_REGEN_DISABLED"); Fire("SPELLS_CHANGED")
-Minimap.GetRight = function() return 1400 end
-module.proxy.points = {}
-assert(scans == before and module.dirty, "a spell-book change in combat was not deferred")
-assert(S.LearnedDungeonPortals() ~= module.spells and scans == before + 1, "a stale list was exported")
-combat = false; Fire("PLAYER_REGEN_ENABLED")
-assert(scans == before + 2 and not module.dirty and module.proxy.points[1][4] == 1400 * 1.2 / .8,
+assert(scans == before, "leaving combat synchronously rescanned the spell book")
+Fire("SPELLS_CHANGED"); clock.Frame()
+assert(scans == before + 1 and not module.dirty and module.proxy.points[1][4] == 1400 * 1.2 / .8,
     "the deferred rescan or minimap copy did not run after combat")
 Minimap.GetRight = function() return 1300 end
 module.watcher.scripts.OnSizeChanged()
 assert(module.proxy.points[1][4] == 1300 * 1.2 / .8, "a minimap move did not move the proxy")
 combat = true; Fire("PLAYER_REGEN_DISABLED")
 Minimap.GetRight = function() return 1200 end
-module.watcher.scripts.OnSizeChanged()
-assert(module.proxy.points[1][4] == 1300 * 1.2 / .8 and module.placePending, "the proxy moved in combat")
+assert(not module.watcher.scripts.OnSizeChanged and module.proxy.points[1][4] == 1300 * 1.2 / .8, "proxy watched combat")
 before = scans
 combat = false; Fire("PLAYER_REGEN_ENABLED")
 assert(module.proxy.points[1][4] == 1200 * 1.2 / .8 and scans == before, "the deferred minimap copy did not run")
+clock.Frame()
+assert(scans == before and not module.rescanJob:Pending(), "idle combat end scheduled a spellbook scan")
+module.toggle.scripts.PreClick()
+module.toggle.scripts.PreClick()
+assert(scans == before + 1 and S.LearnedDungeonPortals() == module.shown and scans == before + 1,
+    "the first click after combat must refresh once for both menus")
 module.spells[2].destination = "Test Dungeon"
 Fire("LFG_LIST_JOINED_GROUP", 1)
 assert(not module.popup.shown, "ambiguous destinations must not suggest a spell")
@@ -243,9 +256,11 @@ assert(scans == before + 2 and described == reads and #module.shown == 4, "a res
 -- A season change in combat waits for the combat end.
 combat = true; Fire("PLAYER_REGEN_DISABLED")
 mapTable = { 557, 161, 9001 }
-Fire("CHALLENGE_MODE_MAPS_UPDATE"); clock.Frame()
-assert(scans == before + 2 and module.dirty and #module.shown == 4, "a season change was read in combat")
-combat = false; Fire("PLAYER_REGEN_ENABLED")
+assert(not module.context.events.CHALLENGE_MODE_MAPS_UPDATE and not module.context.events.SPELLS_CHANGED)
+clock.Frame()
+assert(scans == before + 2 and #module.shown == 4, "a season change was read in combat")
+combat = false; Fire("PLAYER_REGEN_ENABLED"); clock.Frame()
+assert(scans == before + 2 and #S.LearnedDungeonPortals() == 3, "the first Data Bar read must catch up")
 assert(scans == before + 3 and not module.dirty and #module.spells == 5 and #module.shown == 3,
     "the season change was not read after combat")
 mapTable = { 557, 161, 9001, 9002, 9003 }
@@ -290,5 +305,15 @@ mapTable = secret
 module.config.portalSet = SET.SEASON
 module:Refresh()
 assert(module.shown == module.spells and requests == 1, "a secret season must list every learned portal")
+module.config.showMinimap, module.config.joinPopup = false, false
+before = scans
+module:Refresh()
+assert(not next(module.context.events) and not module.host.driver and not next(module.watcher.scripts)
+    and scans == before, "both portal surfaces off must release all events and the driver")
+assert(#S.LearnedDungeonPortals() > 0 and scans == before + 1, "Data Bars lost their on-demand portal list")
+module.config.showMinimap = true
+module:Refresh()
+assert(module.toggle.shown and module.host.driver and module.context.events.SPELLS_CHANGED
+    and not module.context.events.GROUP_ROSTER_UPDATE, "button-only mode must not watch groups")
 module:Disable(); assert(not module.host.shown and not module.host.driver)
 print("Dungeon portals: learned native flyouts, secure attributes, cooldown sink, exact destination, portal sets and lifecycle passed")

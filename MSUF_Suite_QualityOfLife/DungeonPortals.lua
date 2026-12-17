@@ -19,7 +19,7 @@ end
 -- client has not sent yet and an empty custom set list every learned portal.
 -- The group-join suggestion always reads every learned portal.
 local function Shown(spells, config, season)
-    local mode = config and config.portalSet
+    local mode = config and config.portalSet or SET.SEASON
     local chosen = mode == SET.CUSTOM and CustomSet(config.customPortals)
     if not chosen and (mode ~= SET.SEASON or not season) then return spells end
     if not chosen then return Book.ForSeason(spells, season) end
@@ -32,8 +32,13 @@ end
 
 -- The Suite's portal menu (DataTexts) reads the list this module keeps
 -- current through SPELLS_CHANGED; a switched-off module scans on request.
+local EMPTY = {}
 function S.LearnedDungeonPortals()
-    if M.active and M.shown and not M.dirty then return M.shown end
+    if NS.InCombat() then return M.active and M.shown or EMPTY end
+    if M.active and M.shown then
+        if M.dirty then M:Rescan() end
+        return M.shown
+    end
     local spells, _, season = LearnedPortals()
     return Shown(spells, S.Config(ID), season)
 end
@@ -49,6 +54,7 @@ end
 -- picks it (learned first, then the newer spell). seasonKnown is false while
 -- the client has not sent the season.
 function S.DungeonPortalChoices()
+    if NS.InCombat() then return { season = {}, learned = {}, later = {} }, false end
     local unlearned, list, labels = {}, {}, {}
     local spells, _, season = LearnedPortals(unlearned)
     local function Add(spellID, spell)
@@ -82,7 +88,7 @@ end
 
 local function Tooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-    GameTooltip:SetSpellByID(button.spellID)
+    if button.itemID then GameTooltip:SetItemByID(button.itemID) else GameTooltip:SetSpellByID(button.spellID) end
     GameTooltip:Show()
 end
 
@@ -102,6 +108,15 @@ local function SpellButton(self, parent)
 end
 
 local function SetCooldown(button)
+    if button.itemID then
+        local start, duration = C_Item.GetItemCooldown(button.itemID)
+        if Finite(start) and Finite(duration) and duration > 0 then
+            button.cooldown:SetCooldown(start, duration)
+        else
+            button.cooldown:Clear()
+        end
+        return
+    end
     local duration = C_Spell.GetSpellCooldownDuration(button.spellID)
     if Public(duration) and duration == nil then
         button.cooldown:Clear()
@@ -114,7 +129,7 @@ local function Cooldowns(self)
     if not self.active then return end
     if self.flyout:IsVisible() then
         for _, button in ipairs(self.buttons) do
-            if button.spellID and button:IsShown() then SetCooldown(button) end
+            if (button.spellID or button.itemID) and button:IsShown() then SetCooldown(button) end
         end
     end
     if self.popup and self.popup:IsVisible() then SetCooldown(self.popup.cast) end
@@ -124,7 +139,7 @@ end
 -- flyout or the suggestion is on screen.
 local function WatchCooldowns(self)
     local open = self.flyout:IsVisible() or self.popup and self.popup:IsVisible()
-    if open and self.active then
+    if open and self.active and not self.paused and not NS.InCombat() then
         self.context:Event("SPELL_UPDATE_COOLDOWN", Cooldowns, IN_COMBAT)
         Cooldowns(self)
     else
@@ -137,16 +152,116 @@ end
 -- copies the minimap's bottom-right corner, and a separate watcher anchored to
 -- Minimap reports moves. The proxy moves only outside combat.
 local function CopyMinimap(self)
-    if NS.IsCombatLocked() then
-        self.placePending = true
-        return
-    end
-    self.placePending = nil
+    if NS.InCombat() then return end
     local right, bottom = Minimap:GetRight(), Minimap:GetBottom()
     local scale, own = Minimap:GetEffectiveScale(), self.proxy:GetEffectiveScale()
     if not (Finite(right) and Finite(bottom) and Finite(scale) and Finite(own) and own > 0) then return end
     self.proxy:ClearAllPoints()
     self.proxy:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right * scale / own, bottom * scale / own)
+end
+
+-- Geometry edits never rescan the spellbook or rebuild the secure rows.
+function M:PlaceButton(config)
+    if not self.running or NS.InCombat() then return end
+    local size, x, y = config.portalSize or 26, config.portalX or 0, config.portalY or 0
+    self.toggle:SetSize(size, size)
+    self.toggle:ClearAllPoints()
+    self.toggle:SetPoint("BOTTOMRIGHT", self.proxy, "BOTTOMRIGHT", x, y)
+end
+
+-- Only the unprotected observer follows the map. A hidden map also closes
+-- its flyout, without hiding an independent group-join suggestion.
+local function ShowButton(self)
+    if NS.InCombat() then return end
+    local visible = self.config.showMinimap ~= false and self.shown and (#self.shown > 0 or self.config.travelHearths) and self.watcher:IsVisible()
+    self.toggle:SetShown(visible == true)
+    if not visible and not self.anchor then self.flyout:Hide() end
+end
+
+-- Reuse the portal pool. Extra rows are resolved on open, never on a bag event.
+local hearths = { 6948, 54452, 64488, 142542, 162973, 165669, 168907, 172179, 184353,
+    188952, 190237, 193588, 200630, 206195, 208704, 209035, 212337, 228940, 110560, 140192 }
+local found, seen = {}, {}
+
+local function AddHearth(id, prefer)
+    if not id or id < 1 or id > 2147483647 or seen[id] then return end
+    seen[id] = true
+    local owned = PlayerHasToy(id)
+    local toy = Public(owned) and owned == true
+    if not toy then
+        local count = C_Item.GetItemCount(id, false, false, false)
+        if not Finite(count) or count < 1 then return end
+    end
+    local favorite = prefer and toy and C_ToyBox.GetIsFavorite(id)
+    if Public(favorite) and favorite then table.insert(found, 1, id) else found[#found + 1] = id end
+end
+
+local function TravelRows(self)
+    local count = #self.shown
+    local top = math.ceil(count / 6) * 36 + (count > 0 and 6 or 0)
+    wipe(seen)
+    wipe(found)
+    if self.config.travelHearths then
+        local prefer = self.config.favoriteHearths
+        local data = S.Config("dataTexts")
+        for value in (data.hearthItems or ""):gmatch("%d+") do AddHearth(tonumber(value), prefer) end
+        for i = 1, #hearths do AddHearth(hearths[i], prefer) end
+    end
+    for i = 1, #found do
+        local id, slot = found[i], count + i
+        local button = self.buttons[slot] or SpellButton(self, self.flyout)
+        self.buttons[slot] = button
+        button:SetSize(32, 32)
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", 6 + (i - 1) % 6 * 36, -top - 6 - math.floor((i - 1) / 6) * 36)
+        local owned = PlayerHasToy(id)
+        local toy = Public(owned) and owned == true
+        button.itemID, button.spellID = id, nil
+        button:SetAttribute("spell", nil)
+        button:SetAttribute("type", toy and "toy" or "item")
+        button:SetAttribute("toy", toy and id or nil)
+        button:SetAttribute("item", not toy and "item:" .. id or nil)
+        button.icon:SetTexture(C_Item.GetItemIconByID(id))
+        button:Show()
+    end
+    for i = count + #found + 1, #self.buttons do self.buttons[i]:Hide() end
+    self.flyout:SetSize(math.min(6, math.max(count, #found, 1)) * 36 + 8, top + math.ceil(#found / 6) * 36 + 8)
+    return count + #found > 0
+end
+
+local function Prepare(self, anchor)
+    if self.dirty then self:Rescan() end
+    if self.config.travelHearths and not TravelRows(self) then return false end
+    self.flyout:ClearAllPoints()
+    if anchor then
+        local x, y = anchor:GetCenter()
+        local scale = anchor:GetEffectiveScale() / self.flyout:GetEffectiveScale()
+        if not Finite(x) or not Finite(y) or not Finite(scale) then return false end
+        self.flyout:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x * scale + 18, y * scale)
+    else
+        self.flyout:SetPoint("TOPRIGHT", self.toggle, "BOTTOMRIGHT", 0, -5)
+    end
+    self.anchor = anchor
+    return #self.shown > 0 or self.config.travelHearths
+end
+
+function S.TogglePortalFlyout(anchor)
+    if NS.InCombat() or not M.active then return false end
+    if not M.running then
+        M.onDemand = true
+        M:Refresh()
+    end
+    if not M.running then return false end
+    if M.flyout:IsShown() and anchor == M.anchor then
+        M.flyout:Hide()
+        return true
+    end
+    if not Prepare(M, anchor) then
+        if M.onDemand then M:Disable() end
+        return false
+    end
+    M.flyout:Show()
+    return true
 end
 
 local function Create(self)
@@ -155,15 +270,15 @@ local function Create(self)
     self.host:SetAllPoints(UIParent)
     self.proxy = S.CreateFrame("Frame", nil, UIParent)
     self.proxy:SetSize(1, 1)
-    local watcher = S.CreateFrame("Frame", nil, UIParent)
+    local watcher = S.CreateFrame("Frame", nil, Minimap)
+    watcher:SetIgnoreParentScale(true)
     self.watcher = watcher
     watcher:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT")
     watcher:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT")
-    watcher:SetScript("OnSizeChanged", function() if self.active then CopyMinimap(self) end end)
+    self.moved = function() CopyMinimap(self) end
+    self.visibility = function() ShowButton(self) end
     -- The bottom-right corner keeps clear of the expansion landing button.
     local toggle = S.CreateFrame("Button", "MSUFSuiteDungeonPortalButton", self.host, "SecureHandlerClickTemplate")
-    toggle:SetSize(26, 26)
-    toggle:SetPoint("BOTTOMRIGHT", self.proxy, "BOTTOMRIGHT", 0, 0)
     local icon = S.CreateTexture(toggle, nil, "ARTWORK")
     icon:SetAllPoints()
     icon:SetTexture("Interface\\Icons\\Spell_Arcane_TeleportStormWind")
@@ -175,9 +290,19 @@ local function Create(self)
     back:SetColorTexture(.04, .05, .07, .96)
     flyout:Hide()
     flyout:SetScript("OnShow", function() WatchCooldowns(self) end)
-    flyout:SetScript("OnHide", function() WatchCooldowns(self) end)
+    flyout:SetScript("OnHide", function()
+        WatchCooldowns(self)
+        self.anchor = nil
+        if self.onDemand and not NS.InCombat() then self:Disable() end
+    end)
     toggle:SetFrameRef("flyout", flyout)
-    toggle:SetAttribute("_onclick", [[local f = self:GetFrameRef("flyout"); if f:IsShown() then f:Hide() else f:Show() end]])
+    toggle:SetScript("PreClick", function()
+        if not NS.InCombat() then
+            if self.anchor then self.flyout:Hide() end
+            if not self.flyout:IsShown() then toggle:SetAttribute("hasRows", Prepare(self) == true) end
+        end
+    end)
+    toggle:SetAttribute("_onclick", [[local f = self:GetFrameRef("flyout"); if f:IsShown() then f:Hide() elseif self:GetAttribute("hasRows") then f:Show() end]])
     toggle:SetScript("OnEnter", function()
         GameTooltip:SetOwner(toggle, "ANCHOR_LEFT")
         GameTooltip:SetText(S.Text("Dungeon portals"))
@@ -219,9 +344,10 @@ local function Popup(self, spell)
 end
 
 local function Joined(self, _, resultID)
-    if not self.config.joinPopup or NS.IsCombatLocked() or not Finite(resultID) then return end
+    if not self.config.joinPopup or NS.InCombat() or not Finite(resultID) then return end
     local inside = IsInInstance()
     if not Public(inside) or inside == true then return end
+    if self.dirty then self:Rescan() end
     local result = C_LFGList.GetSearchResultInfo(resultID)
     local activities = Field(result, "activityIDs")
     if type(activities) ~= "table" or #activities ~= 1 or not Finite(activities[1]) then return end
@@ -251,27 +377,15 @@ local function Joined(self, _, resultID)
     if matched then Popup(self, matched) end
 end
 
--- A spell-book change in combat only marks the list; it is read again once
--- after combat instead of after every pull. Out of combat a burst of
--- SPELLS_CHANGED reads it once, on the next frame (self.rescanJob).
-local function State(self, event)
-    if event == "PLAYER_REGEN_DISABLED" then
-        self.clearPopup = true
-        return
-    end
-    if event == "SPELLS_CHANGED" then self.dirty = true end
-    if NS.IsCombatLocked() then return end
+local function SpellsChanged(self)
+    self.dirty = true
+    self.rescanJob:Request()
+end
+
+local function GroupChanged(self, event)
+    if not self.popup or not self.popup:IsShown() then return end
     local grouped = IsInGroup()
-    if self.popup and (self.clearPopup or event == "PLAYER_ENTERING_WORLD"
-        or Public(grouped) and grouped == false) then self.popup:Hide() end
-    self.clearPopup = nil
-    if event == "SPELLS_CHANGED" then
-        self.rescanJob:Request()
-    elseif self.dirty then
-        self:Refresh()
-    elseif self.placePending then
-        CopyMinimap(self)
-    end
+    if event == "PLAYER_ENTERING_WORLD" or Public(grouped) and grouped == false then self.popup:Hide() end
 end
 
 -- A new season (or the first one after login, CHALLENGE_MODE_MAPS_UPDATE)
@@ -281,18 +395,70 @@ end
 local function SeasonChanged(self)
     if not self.active then return end
     local _, key = Season()
-    if key ~= self.seasonKey then self.rescanJob:Request() end
+    if key ~= self.seasonKey then SpellsChanged(self) end
 end
 
-function M:Enable()
-    self.rescanJob = self.context:Coalesce(0, M.Refresh)
-    Create(self)
-    RegisterStateDriver(self.host, "visibility", "[combat] hide; show")
-    for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE" }) do self.context:Event(event, State, IN_COMBAT) end
-    self.context:Event("LFG_LIST_JOINED_GROUP", Joined, IN_COMBAT)
+local function Observe(self, on)
+    self.watcher:SetScript("OnSizeChanged", on and self.moved or nil)
+    self.watcher:SetScript("OnShow", on and self.visibility or nil)
+    self.watcher:SetScript("OnHide", on and self.visibility or nil)
+end
+
+-- Combat has no portal work subscriptions. The secure state driver owns visibility.
+local function Watch(self)
+    Observe(self, self.config.showMinimap ~= false)
+    self.context:Event("SPELLS_CHANGED", SpellsChanged, IN_COMBAT)
     self.context:Event("CHALLENGE_MODE_MAPS_UPDATE", SeasonChanged, IN_COMBAT)
-    self:Refresh()
+    if self.config.joinPopup then
+        self.context:Event("LFG_LIST_JOINED_GROUP", Joined, IN_COMBAT)
+        self.context:Event("GROUP_ROSTER_UPDATE", GroupChanged, IN_COMBAT)
+        self.context:Event("PLAYER_ENTERING_WORLD", GroupChanged, IN_COMBAT)
+    else
+        self.context:RemoveEvent("LFG_LIST_JOINED_GROUP")
+        self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
+        self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
+    end
+end
+
+local function Pause(self)
+    self.paused = true
+    self.rescanJob:Cancel()
+    Observe(self, false)
+    self.context:RemoveEvent("SPELL_UPDATE_COOLDOWN")
+    self.context:RemoveEvent("SPELLS_CHANGED")
+    self.context:RemoveEvent("CHALLENGE_MODE_MAPS_UPDATE")
+    self.context:RemoveEvent("LFG_LIST_JOINED_GROUP")
+    self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
+    self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
+end
+
+local function Resume(self)
+    if self.onDemand then return self:Disable() end
+    if not self.paused then return end
+    if self.popup then self.popup:Hide() end
+    self.flyout:Hide()
+    self.paused = nil
+    Watch(self)
+    CopyMinimap(self)
+    -- A visible button waits until the next click, Data Bar read or group join.
+    -- Only an empty flyout needs discovery to make a newly learned portal clickable.
+    self.dirty = true
+    ShowButton(self)
+    if self.config.showMinimap and (not self.shown or #self.shown == 0) then self.rescanJob:Request() end
+end
+
+-- With both surfaces off, Data Bars can still read the book on demand.
+function M:Disable()
+    self.onDemand, self.anchor = nil, nil
+    if not self.running then return end
+    Pause(self)
+    self.context:RemoveEvent("PLAYER_REGEN_DISABLED")
+    self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+    UnregisterStateDriver(self.host, "visibility")
+    self.host:Hide()
+    self.flyout:Hide()
+    if self.popup then self.popup:Hide() end
+    self.running, self.shown, self.spells = nil, nil, nil
 end
 
 -- Lays out the listed portals (Shown) in the flyout.
@@ -308,36 +474,57 @@ local function Layout(self, shown)
         button:SetSize(32, 32)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", 6 + ((i - 1) % 6) * 36, -6 - math.floor((i - 1) / 6) * 36)
+        if button.itemID then
+            button.itemID = nil
+            button:SetAttribute("item", nil)
+            button:SetAttribute("toy", nil)
+            button:SetAttribute("type", "spell")
+        end
         button.spellID = spell.id
         button:SetAttribute("spell", spell.id)
         button.icon:SetTexture(spell.icon)
         button:Show()
     end
     for i = count + 1, #self.buttons do self.buttons[i]:Hide() end
-    self.toggle:SetShown(self.config.showMinimap ~= false and count > 0)
-    if self.config.showMinimap == false or count == 0 then self.flyout:Hide() end
+    if self.config.travelHearths and self.flyout:IsShown() then TravelRows(self) end
+    ShowButton(self)
     if self.popup and not self.config.joinPopup then self.popup:Hide() end
     WatchCooldowns(self)
 end
 
-function M:Refresh()
-    if NS.IsCombatLocked() then
-        self.dirty = true
-        return
-    end
-    Create(self)
-    CopyMinimap(self)
+function M:Rescan()
+    if NS.InCombat() or self.paused then return end
+    self.rescanJob:Clear()
     local spells, key, season = LearnedPortals()
     self.spells, self.seasonKey, self.dirty = spells, key, nil
     Layout(self, Shown(spells, self.config, season))
 end
 
--- The controller stops a module only outside combat lockdown (S.Apply).
-function M:Disable()
-    if self.host then
-        UnregisterStateDriver(self.host, "visibility")
-        self.host:Hide()
+function M:Refresh()
+    if NS.InCombat() then
+        S.Queue(ID)
+        return
     end
+    if self.config.showMinimap == false and not self.config.joinPopup then
+        if not self.onDemand or self.running then return self:Disable() end
+    else
+        self.onDemand = nil
+    end
+    if not self.running then
+        Create(self)
+        self.running = true
+        self.rescanJob = self.context:Coalesce(0, M.Rescan)
+        RegisterStateDriver(self.host, "visibility", "[combat] hide; show")
+        self.context:Event("PLAYER_REGEN_DISABLED", Pause, IN_COMBAT)
+        self.context:Event("PLAYER_REGEN_ENABLED", Resume, IN_COMBAT)
+    end
+    self.paused = nil
+    if self.onDemand then return self:Rescan() end
+    Watch(self)
+    self:PlaceButton(S.Config("minimap"))
+    CopyMinimap(self)
+    self:Rescan()
 end
+M.Enable = M.Refresh
 
 S.Install(ID, M)

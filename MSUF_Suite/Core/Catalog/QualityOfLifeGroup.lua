@@ -274,14 +274,17 @@ B.Module("dungeonPortals", {
 -- profiles store the choice index, so this order never changes.
 NS.DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 }
 B.Section("dungeonPortals", "dungeon_portals", "Dungeon portals", {
-    B.Tooltip(Choice("portalSet", "Portals to show", NS.DungeonPortalSet.ALL,
+    B.Tooltip(Choice("portalSet", "Portals to show", NS.DungeonPortalSet.SEASON,
         { "All learned portals", "Current season", "Custom set" }),
         "Current season follows the game; an empty custom set lists every learned portal."),
     Bool("showMinimap", "Show dungeon portals beside the minimap", true),
+    Bool("travelHearths", "Show Hearthstones in the portal menu", false),
+    Bool("favoriteHearths", "Prefer favorite Hearthstones", true),
     Number("flyoutScale", "Dungeon portal flyout scale (%)", 100, 60, 160, 5),
     Bool("joinPopup", "Suggest a portal when joining a dungeon group"),
     Number("popupScale", "Dungeon portal suggestion scale (%)", 100, 60, 160, 5),
     -- Spell IDs, set through the portal picker (Options Pages/ComfortPickers.lua).
     B.String("customPortals", "Custom portal set", "", 1200),
 })
+NS.SuiteCatalog.dungeonPortals.rules.favoriteHearths.enableKey = "travelHearths"
 NS.SuiteCatalog.dungeonPortals.rules.customPortals.hidden = true
