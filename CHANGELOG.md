@@ -1,5 +1,29 @@
 # MSUF Suite Changelog
 
+## 0.90 Beta - 2026-12-17
+
+Changes since 0.89 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Bags, chat and travel
+
+- Keep items in fixed bag slots and browse inventories saved for other characters.
+- Scroll through gem suggestions and click a gem to propose it for the open socket.
+- Set up whisper alerts, filter loot messages and choose shortcuts for the chat sidebar.
+- Choose quick actions for the minimap and open the seasonal dungeon portals from the portal button.
+
+### Cooldowns and group play
+
+- Set one icon size for your cooldowns or override it for individual bars. Aura bars can track multiple eligible buffs and debuffs.
+- Ready checks can warn about your own mana in any specialization and show low mana for assigned healers.
+- Customize threat colors and health bar shapes for different nameplates. Highlight your own values in the damage meter.
+
+### Fixes
+
+- Fixed compact damage meter numbers on Retail 12.2, including combat values with limited access.
+- Fixed lingering recharge segments when a tracking bar switches to a spell without charges.
+- Restored action bar positioning after layout changes and improved preview scrolling in narrow windows.
+- Undo and Redo now remember data bar and gallery selections.
+
 ## 0.89 Beta - 2026-12-16
 
 Changes since 0.88 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
