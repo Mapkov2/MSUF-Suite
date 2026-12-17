@@ -86,31 +86,33 @@ function D.Short(name)
     return name:sub(1, index - 1) .. (config.nameEllipsis and "..." or "")
 end
 
--- Every amount, plain or secret, goes through the same native formatter.
--- 12.2 restricts raw breakpoints. Build one formatter per precision outside
--- row paints and let the client format both plain and secret values.
--- Options are cached on configuration changes; row paints allocate no tables.
+-- Build once per precision. The 12.2 formatter rejects a zero breakpoint
+-- even before the first row is painted. Keep zero only for legacy options.
+local useFormatter = NS.Client.requiresQuantityTag
 local englishAbbreviation, localizedAbbreviation
 local englishConfigs = {}
 local function AbbreviationOptions(points, locale)
-    points[#points + 1] = { breakpoint = 0, abbreviation = "",
+    points[#points + 1] = { breakpoint = useFormatter and 1 or 0, abbreviation = "",
         significandDivisor = 1, fractionDivisor = 1, abbreviationIsGlobal = false }
-    if NS.Client.requiresQuantityTag then
-        local create = C_StringUtil and C_StringUtil.CreateAbbreviatedNumberFormatter
-        if not create then return nil end
-        local formatter = create()
-        if not formatter or not formatter.SetBreakpoints then return nil end
-        formatter:SetBreakpoints(points)
-        return { formatter = formatter }
-    end
-    return { locale = locale, breakpointData = points }
+    if not useFormatter then return { locale = locale, breakpointData = points } end
+    local create = C_StringUtil and C_StringUtil.CreateAbbreviatedNumberFormatter
+    if not create then return nil end
+    local formatter = create()
+    if not (formatter and formatter.SetBreakpoints and formatter.FormatNumber) then return nil end
+    formatter:SetBreakpoints(points)
+    return formatter
 end
 local function ConfigureLocalizedAbbreviation()
     if localizedAbbreviation then return end
     if C_StringUtil and C_StringUtil.GetDefaultAbbreviationBreakpoints then
         local points = {}
-        for i, point in ipairs(C_StringUtil.GetDefaultAbbreviationBreakpoints()) do points[i] = point end
-        localizedAbbreviation = AbbreviationOptions(points)
+        for _, point in ipairs(C_StringUtil.GetDefaultAbbreviationBreakpoints()) do
+            -- Supply our own units tier, leaving the client's defaults untouched.
+            if not useFormatter or (point.breakpoint > 1 and point.breakpoint < HUGE) then
+                points[#points + 1] = point
+            end
+        end
+        if #points > 0 or not useFormatter then localizedAbbreviation = AbbreviationOptions(points) end
     end
 end
 function D.ConfigureAbbreviation()
@@ -136,14 +138,31 @@ function D.ConfigureAbbreviation()
     englishAbbreviation = AbbreviationOptions(points, "enUS")
     englishConfigs[key] = englishAbbreviation
 end
+-- FormatNumber accepts public numbers and Quantity secrets. Meter rates
+-- and totals can also be untagged, so keep Blizzard's native abbreviation
+-- path for those. NumberAbbrevOptions has no formatter field.
+local quantity = Enum.SecretTag and Enum.SecretTag.Quantity
+local hasTag = hassecrettag
+local englishLocale = { locale = "enUS" }
 function D.Abbreviate(value)
-    return AbbreviateNumbers(value, M.config.englishNumbers and englishAbbreviation or localizedAbbreviation)
+    local english = M.config.englishNumbers
+    local options = localizedAbbreviation
+    if english then options = englishAbbreviation end
+    if not useFormatter then return AbbreviateNumbers(value, options) end
+    if options then
+        if not IsSecret(value) then
+            -- The first breakpoint is one. Truncate smaller public rates too.
+            if value > 0 and value < 1 then value = 0 end
+            return options:FormatNumber(value)
+        end
+        if quantity and hasTag and hasTag(value, quantity) then return options:FormatNumber(value) end
+    end
+    return AbbreviateNumbers(value, english and englishLocale or nil)
 end
--- Integer totals and counts never carry sub-1000 fractional digits, so the
--- localized path can use Blizzard's cached native default config (nil options)
--- instead of parsing raw breakpointData on every secret combat value.
+-- Localized integer totals and counts need no custom rounding.
 function D.AbbreviateInteger(value)
-    return AbbreviateNumbers(value, M.config.englishNumbers and englishAbbreviation or nil)
+    if M.config.englishNumbers then return D.Abbreviate(value) end
+    return AbbreviateNumbers(value)
 end
 
 function D.Clock(seconds)

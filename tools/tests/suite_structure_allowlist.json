@@ -1886,6 +1886,18 @@
    "symbol": "C_StringUtil.GetDefaultAbbreviationBreakpoints"
   },
   {
+   "file": "MSUF_Suite_DamageMeter/Data.lua",
+   "kind": "client",
+   "reason": "Retail 12.2 adds Enum.SecretTag. Check for the enum before reading its fields because Retail 12.1.x and Forever lack it.",
+   "symbol": "Enum.SecretTag"
+  },
+  {
+   "file": "MSUF_Suite_DamageMeter/Data.lua",
+   "kind": "client",
+   "reason": "Only Retail 12.2 uses Quantity to check secret amounts before FormatNumber. Untagged values, Retail 12.1.x and Forever use AbbreviateNumbers.",
+   "symbol": "Enum.SecretTag.Quantity"
+  },
+  {
    "file": "MSUF_Suite_DamageMeter/FightSummary.lua",
    "kind": "client",
    "reason": "Table accessibility is not in the UI source loaded by the Retail and Forever client graphs. Skip snapshot aggregation when the executable cannot verify access before table iteration.",

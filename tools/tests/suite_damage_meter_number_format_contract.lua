@@ -1,10 +1,6 @@
 local root = assert(arg[1], "repository root required")
--- The Damage Meter formats every amount, plain or secret, through the one
--- native formatter (AbbreviateNumbers) with explicit small-value rounding.
--- Out of combat the values are plain, in combat secret: a plain value
--- formatted in Lua would change its look at every combat edge on a client
--- whose abbreviations are not English. "Use English K/M/B" decides the
--- format of both. Unchanged plain values reach no native call (the memo).
+-- Check memoization and small rates with legacy options, then exercise the
+-- 12.2 formatter and its fallback for combat values without a Quantity tag.
 
 ------------------------------------------------------------------ secrets
 -- Strict secrets: comparison, arithmetic, concatenation, indexing and
@@ -83,11 +79,14 @@ local NS = { Client = {}, IsSecret = IsSecret, DamageMeterVisibility = {}, Damag
     DamageMeterValueFormat = { RATE = 1, PRIMARY = 2, PARENTHESES = 3, BAR = 4, CUSTOM = 5 } }
 local S = { Public = function(value) return not IsSecret(value) end,
     Finite = function(value) return not IsSecret(value) and type(value) == "number" and value == value end }
-local P = { NS = NS, Suite = S }
-for _, file in ipairs({ "Data.lua", "Rows.lua" }) do
-    assert(loadfile(root .. "/MSUF_Suite_DamageMeter/" .. file))("MSUF_Suite_DamageMeter", P)
+local function NewMeter()
+    local live = {NS=NS, Suite=S}
+    for _, file in ipairs({ "Data.lua", "Rows.lua" }) do
+        assert(loadfile(root .. "/MSUF_Suite_DamageMeter/" .. file))("MSUF_Suite_DamageMeter", live)
+    end
+    return live.DamageMeter
 end
-local D = P.DamageMeter
+local D = NewMeter()
 local FORMAT, TYPE = NS.DamageMeterValueFormat, Enum.DamageMeterType
 
 -- A FontString: SetText and SetFormattedText are C sinks that accept secrets.
@@ -264,26 +263,119 @@ for missing = 1, 2 do
     assert(Reveal(renderer.Abbreviate(Secret(3910/6))) == "651")
 end
 C_StringUtil = nativeStrings
--- 12.2, Gethe/wow-ui-source f12160a6, generated AbbreviateConfig API.
--- The old breakpointData input cannot cross the new native boundary.
+-- 12.2 PTR 71509. A formatter is not a NumberAbbrevOptions field.
+-- SetBreakpoints rejects zero even when used only to truncate small rates.
 NS.Client.requiresQuantityTag = true
-local builds = 0
+Enum.SecretTag = { Quantity = 0 }
+local quantities = setmetatable({}, { __mode = "k" })
+local function Quantity(value)
+    local secret = Secret(value)
+    quantities[secret] = true
+    return secret
+end
+hassecrettag = function(value, tag)
+    assert(IsSecret(value) and tag == Enum.SecretTag.Quantity)
+    return quantities[value] == true
+end
+local builds, formats, defaults = 0, 0, 0
+local localePoints = C_StringUtil.GetDefaultAbbreviationBreakpoints()
+-- Some defaults may already contain the units tier. Do not copy it twice
+-- or leak a legacy zero threshold into the native formatter.
+for _, limit in ipairs({ 1, 0, math.huge, 0/0 }) do
+    localePoints[#localePoints + 1] = { breakpoint=limit, abbreviation="", significandDivisor=1, fractionDivisor=1 }
+end
+C_StringUtil.GetDefaultAbbreviationBreakpoints = function() return localePoints end
 C_StringUtil.CreateAbbreviatedNumberFormatter = function()
     builds = builds + 1
-    return {SetBreakpoints = function(self, points) self.points = points end}
+    local formatter = {}
+    function formatter:SetBreakpoints(points)
+        self.points = {}
+        local previous = math.huge
+        for i, point in ipairs(points) do
+            local limit = point.breakpoint
+            assert(limit > 0 and limit < math.huge, "Invalid Breakpoint - must be greater than zero and finite")
+            assert(limit < previous and point.significandDivisor > 0 and point.fractionDivisor > 0)
+            previous = limit
+            self.points[i] = {limit, point.abbreviation, point.significandDivisor, point.fractionDivisor}
+        end
+    end
+    function formatter:FormatNumber(value)
+        formats = formats + 1
+        assert(not IsSecret(value) or quantities[value], "untagged secret sent to FormatNumber")
+        local text = Format(Reveal(value), self.points, self.points[1][2] ~= "B")
+        return IsSecret(value) and Secret(text) or text
+    end
+    return formatter
 end
-AbbreviateNumbers = function(value, options)
-    assert(not options.breakpointData and options.formatter.points[1].abbreviation == "B")
-    return value
+local function NativeDefault(value, options)
+    assert(not options or (options.locale == "enUS" and not options.breakpointData and not options.formatter and not options.config),
+        "unexpected PTR abbreviation options")
+    defaults = defaults + 1
+    local text = (options and "enUS" or "default") .. tostring(Reveal(value))
+    return IsSecret(value) and Secret(text) or text
 end
-local live = {NS=NS, Suite=S}
-assert(loadfile(root .. "/MSUF_Suite_DamageMeter/Data.lua"))("MSUF_Suite_DamageMeter", live)
-local meter = live.DamageMeter
-meter.M.config = {englishNumbers=true, englishDecimals=2, estimateDeaths=true, hideFeign=true}
+AbbreviateNumbers, AbbreviateLargeNumbers = NativeDefault, NativeDefault
+local meter = NewMeter()
+meter.M.config = { englishNumbers=false, estimateDeaths=true, hideFeign=true }
+meter.M.style = { numberFormat=FORMAT.PARENTHESES }
 meter.ConfigureAbbreviation()
-assert(Reveal(meter.Abbreviate(Secret(123))) == 123)
+assert(#localePoints == #GERMAN + 4, "mutated Blizzard's default breakpoints")
+assert(meter.Abbreviate(1234) == "1,2 Tsd." and Reveal(meter.Abbreviate(Quantity(1234))) == "1,2 Tsd.")
+assert(Reveal(meter.AbbreviateInteger(Secret(123))) == "default123")
+assert(Reveal(meter.Abbreviate(Secret(123))) == "default123")
 meter.ConfigureAbbreviation()
-assert(builds == 1, "row paints or unchanged precision rebuilt the formatter")
+assert(builds == 1, "localized rates rebuilt the formatter")
+meter.M.config.englishNumbers, meter.M.config.englishDecimals, meter.M.config.englishKDecimals = true, 2, 1
+meter.ConfigureAbbreviation()
+for _, wrap in ipairs({ function(v) return v end, Quantity }) do
+    local sample = Row()
+    meter.SetValueText(sample, TYPE.HealingDone, wrap(47512345), wrap(424298), 1, false)
+    assert(sample.valueText.shown == "47.51M (424.2K)", sample.valueText.shown)
+end
+assert(IsSecret(meter.Abbreviate(Quantity(123))))
+assert(Reveal(meter.Abbreviate(Secret(123))) == "enUS123")
+assert(Reveal(meter.AbbreviateInteger(Secret(123))) == "enUS123")
+meter.ConfigureAbbreviation()
+assert(builds == 2 and formats == 7 and defaults == 4, "unexpected formatter usage")
+for _, english in ipairs({ false, true }) do
+    meter.M.config.englishNumbers = english
+    meter.ConfigureAbbreviation()
+    for _, amount in ipairs({ 0, 0.25, 1, 3910/6, 999.999 }) do
+        assert(meter.Abbreviate(amount) == tostring(math.floor(amount)))
+    end
+    assert(Reveal(meter.Abbreviate(Quantity(3910/6))) == "651")
+end
+assert(builds == 2, "switching back rebuilt the formatter")
+meter.M.config.englishKDecimals = -1
+meter.ConfigureAbbreviation()
+assert(builds == 3 and meter.Abbreviate(424298) == "424.29K")
+-- A missing tag check or incomplete formatter must leave the meter usable.
+local tag, factory = hassecrettag, C_StringUtil.CreateAbbreviatedNumberFormatter
+hassecrettag = nil
+local fallback = NewMeter()
+fallback.M.config = { englishNumbers=true }
+fallback.ConfigureAbbreviation()
+assert(Reveal(fallback.Abbreviate(Quantity(52))) == "enUS52")
+hassecrettag = tag
+local getDefaults = C_StringUtil.GetDefaultAbbreviationBreakpoints
+C_StringUtil.GetDefaultAbbreviationBreakpoints = function() return {} end
+fallback = NewMeter()
+fallback.M.config = { englishNumbers=false }
+fallback.ConfigureAbbreviation()
+assert(fallback.Abbreviate(1234) == "default1234", "empty defaults lost localized abbreviations")
+C_StringUtil.GetDefaultAbbreviationBreakpoints = getDefaults
+C_StringUtil.CreateAbbreviatedNumberFormatter = function()
+    return { SetBreakpoints = function() error("incomplete formatter") end }
+end
+fallback = NewMeter()
+fallback.M.config = { englishNumbers=false }
+fallback.ConfigureAbbreviation()
+assert(fallback.Abbreviate(23) == "default23")
+fallback.M.config.englishNumbers = true
+fallback.ConfigureAbbreviation()
+assert(Reveal(fallback.AbbreviateInteger(Secret(52))) == "enUS52")
+C_StringUtil.CreateAbbreviatedNumberFormatter = factory
+
 meter.M.inCombat, meter.M.available = true, true
 local win = { sessionType=meter.CURRENT, meterType=TYPE.Deaths }
 local time, feign = 19, true
@@ -308,4 +400,4 @@ feign = Secret(true)
 assert(meter.FetchSession(win) == session, "unknown feign status must retain the native row")
 feign, hunter.deathRecapID = true, 42
 assert(meter.FetchSession(win) == session, "never discard real death recaps")
-print("Damage meter number format: plain and secret amounts share the native format, English K/M/B for both, memo passed")
+print("Damage meter legacy and 12.2 formats, secret tag fallback and memo passed")
