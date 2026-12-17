@@ -341,6 +341,15 @@ Check(math.abs(fitX - 362 / 1.5) < .00001 and fitY == -10,
     "fitting does not shift the entire sample inside its canvas")
 Check(boundStage:GetWidth() == 719 and boundStage:GetHeight() == 402 and boundUI.canvasHeight == 216,
     "fitting does not contain shifted sidebar/input art")
+-- Entering a width must not move the adjacent height field under the pointer.
+boundUI.fitHeight = 600
+boundUI.zoom = { Scale = function(_, fit) return fit end }
+P.ChatPreviewPaint.Fit(boundUI, 420, 220)
+local fieldY = boundUI.canvasHeight
+P.ChatPreviewPaint.Fit(boundUI, 285, 220)
+Check(fieldY == boundUI.canvasHeight, "width edit moved the size fields")
+boundUI.fitHeight, boundUI.zoom = nil, nil
+S.ChatFitPreview(boundUI)
 -- Gradient painters intentionally hide the solid panel. Its independently
 -- visible replacement textures must still contribute the padded bounds.
 boundPanel:Hide()

@@ -11,6 +11,8 @@ local SIDEBAR_BUTTONS = {
     { native = "TextToSpeechButton", title = S.Text("Text to speech"), glyph = 2, panel = true },
     { native = "ChatFrameMenuButton", title = S.Text("Chat menu"), glyph = 3, menu = true },
     { title = S.Text("Newest messages"), glyph = 4, scroll = true },
+    { title = S.Text("Dungeon portals"), option = "sidebarTravel", icon = "Interface\\Icons\\Spell_Arcane_TeleportStormWind" },
+    { title = S.Text("Durability"), option = "sidebarGear", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 }
 local NATIVE_BUTTONS = {
     "QuickJoinToastButton", "ChatFrameChannelButton", "TextToSpeechButton",
@@ -32,6 +34,7 @@ function C.RefreshSidebarButton(self, entry)
     local hovered = entry.button.hovered
     local color = self.sidebarClassColor or (hovered and c.accentColor or c.tabActiveColor)
     local r, g, b = RGB(color)
+    if entry.definition.option then r, g, b = 1, 1, 1 end
     entry.glyph:SetVertexColor(r, g, b, hovered and 1 or 0.94)
     Tint(entry.highlight, self.sidebarClassColor or c.accentColor, hovered and 20 or 0)
 end
@@ -92,8 +95,11 @@ local function Native(definition)
     return definition.native and _G[definition.native]
 end
 
-function C.SidebarButtonAvailable(index)
+function C.SidebarButtonAvailable(index, c)
     local definition = SIDEBAR_BUTTONS[index]
+    if definition.option then
+        return (c or M.config)[definition.option] == true and (index ~= 6 or not P.NS.Client.isForever)
+    end
     return definition.scroll or Native(definition) ~= nil
 end
 
@@ -101,6 +107,15 @@ local AttachDelegate, WatchCombat
 
 local function SidebarClick(button, mouseButton)
     local definition = button.entry.definition
+    if definition.option then
+        if P.NS.InCombat() then
+            S.Print(P.NS.RestrictedNotice())
+            return
+        end
+        if definition.option == "sidebarGear" then return S.TogglePanel("character") end
+        if S.TogglePortalFlyout and S.TogglePortalFlyout(button) then return end
+        return S.Open("dungeonPortals")
+    end
     if definition.scroll then
         local selected = _G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME or _G.ChatFrame1
         selected:ScrollToBottom()
@@ -302,7 +317,12 @@ end
 local function SidebarEnter(button)
     button.hovered = true
     RefreshSidebarButton(M, button.entry)
-    ShowTooltip(button, button.entry.definition.title)
+    local title = button.entry.definition.title
+    if button.entry.definition.option == "sidebarGear" then
+        local low = S.ReadInfoSource("durability")
+        if S.Finite(low) then title = title .. "  " .. math.floor(low * 100) .. "%" end
+    end
+    ShowTooltip(button, title)
     AttachDelegate(button)
 end
 
@@ -319,10 +339,15 @@ function C.CreateSidebarArt(button, index)
     local highlight = Fill(button, "BACKGROUND")
     highlight:SetAllPoints(button)
     local glyph = S.CreateTexture(button, nil, "ARTWORK")
-    glyph:SetTexture(GLYPHS)
-    glyph:SetTexCoord(definition.glyph / 8, (definition.glyph + 1) / 8, 0, 1)
+    glyph:SetTexture(definition.icon or GLYPHS)
+    if definition.icon then
+        glyph:SetTexCoord(.08, .92, .08, .92)
+    else
+        glyph:SetTexCoord(definition.glyph / 8, (definition.glyph + 1) / 8, 0, 1)
+    end
     glyph:SetPoint("CENTER", button, "CENTER", 0, definition.glyph == 0 and 2 or 0)
     glyph:SetSize(definition.glyph == 0 and 24 or 25, definition.glyph == 0 and 24 or 25)
+    if definition.icon then glyph:SetSize(18, 18) end
     local entry = { button = button, glyph = glyph, highlight = highlight, definition = definition }
     button.entry, button.hovered = entry, false
     if index == 1 then
@@ -375,9 +400,47 @@ function C.PaintHeaderIcons(owner, c, live)
     if live then UpdateFriendsCount(M) else count:SetText("3") end
 end
 
+local function PaintDurability(self)
+    local label = self.durabilityLabel
+    if not label then return end
+    local low = S.ReadInfoSource("durability")
+    if not S.Finite(low) then
+        label:SetText("")
+        return
+    end
+    label:SetText(math.floor(low * 100) .. "%")
+    if low <= .2 then label:SetTextColor(1, .34, .25)
+    else
+        label:SetTextColor(1, 1, 1)
+    end
+end
+
+local function GearShown(button)
+    M.durabilityLabel = button.durability
+    if not M.durabilityLabel then
+        local label = S.CreateFontString(button, nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("BOTTOM", button, "BOTTOM", 0, -3)
+        button.durability, M.durabilityLabel = label, label
+    end
+    M.context:Event("UPDATE_INVENTORY_DURABILITY", PaintDurability)
+    M.context:Event("PLAYER_EQUIPMENT_CHANGED", PaintDurability)
+    PaintDurability(M)
+end
+
+local function GearHidden()
+    M.durabilityLabel = nil
+    M.context:RemoveEvent("UPDATE_INVENTORY_DURABILITY")
+    M.context:RemoveEvent("PLAYER_EQUIPMENT_CHANGED")
+end
+
 local function CreateSidebarButton(sidebar, definition, index)
     local button = S.CreateFrame("Button", nil, sidebar)
     local entry = C.CreateSidebarArt(button, index)
+    if definition.option == "sidebarGear" then
+        button:Hide()
+        button:SetScript("OnShow", GearShown)
+        button:SetScript("OnHide", GearHidden)
+    end
     button:RegisterForClicks("AnyUp")
     button:SetScript("OnEnter", SidebarEnter)
     button:SetScript("OnLeave", SidebarLeave)
@@ -436,7 +499,9 @@ function C.PlaceSidebarButton(button, c, index, sidebar, frame, scroll)
     elseif scroll then
         button:SetPoint("BOTTOM", sidebar, "BOTTOM", 0, 4)
     else
-        button:SetPoint("TOP", sidebar, "TOP", 0, -5 - (index - 1) * (24 + (c.sidebarGap or 2)))
+        local slot = index - 1
+        if index > 5 then slot = index == 7 and C.SidebarButtonAvailable(6, c) and 5 or 4 end
+        button:SetPoint("TOP", sidebar, "TOP", 0, -5 - slot * (24 + (c.sidebarGap or 2)))
     end
 end
 

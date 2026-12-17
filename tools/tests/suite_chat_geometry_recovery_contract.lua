@@ -46,6 +46,28 @@ local function PreviewParity()
 end
 PreviewParity()
 
+do
+    local oldBar, oldSide = frame.buttonFrame, frame.buttonSide
+    local oldX, sidebar, hidden = c.windowX, c.sidebarPanel, c.hideNativeButtons
+    frame.buttonFrame, frame.buttonSide = { GetWidth = function() return 29 end }, "left"
+    c.windowX, c.sidebarPanel, c.hideNativeButtons = 12, false, false
+    local function Place()
+        C.ApplyWindowPosition(M, M.visuals[frame], frame, true)
+        Check(not C.WindowGeometryChanged(frame), "native strip margin triggered another layout")
+        return frame:GetLeft()
+    end
+    Check(Place() >= 35 and c.windowX == 12, "native chat buttons clipped or saved position changed")
+    frame.buttonSide = "right"
+    Check(Place() == 12, "right-side native buttons left an empty margin")
+    frame.buttonSide, c.hideNativeButtons = "left", true
+    Check(Place() == 12, "hidden buttons left an empty margin")
+    c.sidebarPanel, c.hideNativeButtons = true, false
+    Check(Place() == 12, "custom sidebar inherited the native margin")
+    frame.buttonFrame, frame.buttonSide = oldBar, oldSide
+    c.windowX, c.sidebarPanel, c.hideNativeButtons = oldX, sidebar, hidden
+    Place()
+end
+
 local now, timers, created = 0, {}, {}
 GetTime = function() return now end
 IsMouseButtonDown = function() return false end

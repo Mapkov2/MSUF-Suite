@@ -427,7 +427,7 @@ local chatDefaults, catalogNS = Support.CatalogDefaults(root, "chat")
 NS.ChatBubbleSources, NS.ChatSoundChannels = catalogNS.ChatBubbleSources, catalogNS.ChatSoundChannels
 NS.ChatLineLimits = catalogNS.ChatLineLimits
 local CHAT_FILES = { "Bootstrap.lua", "Shared.lua", "HeaderClock.lua", "InputAnimation.lua", "Appearance.lua", "Comfort.lua", "MinimalChrome.lua", "FadeAnimation.lua", "Unread.lua", "Sidebar.lua", "Copy.lua", "History.lua", "HistoryBrowser.lua", "Fade.lua",
-    "Messages.lua", "SpamFilter.lua", "Positions.lua", "Floating.lua", "ToolbarGeometry.lua", "Toolbar.lua", "CompleteMessages.lua", "Window.lua", "PreviewSnapshot.lua", "Preview.lua", "Bubbles.lua", "Controller.lua",
+    "Notices.lua", "Messages.lua", "SpamFilter.lua", "Positions.lua", "Floating.lua", "ToolbarGeometry.lua", "Toolbar.lua", "CompleteMessages.lua", "Window.lua", "PreviewSnapshot.lua", "Preview.lua", "Bubbles.lua", "Controller.lua",
     "MessengerData.lua", "MessengerWindow.lua", "Messenger.lua" }
 local tocFiles = Support.TocFiles(root, "MSUF_Suite_Chat")
 assert(#tocFiles == #CHAT_FILES, "the Chat TOC must list " .. #CHAT_FILES .. " files")
@@ -717,7 +717,7 @@ assert(module.visuals[ChatFrame1].input.shown)
 assert(module.visuals[ChatFrame1].sidebar.shown
     and module.visuals[ChatFrame1].headerRule.shown)
 local sidebar = module.visuals[ChatFrame1]
-assert(sidebar.sidebarFrame.shown and #sidebar.buttons == 5, "MSUF sidebar did not replace the native buttons")
+assert(sidebar.sidebarFrame.shown and #sidebar.buttons == 7 and not sidebar.buttons[6].button.shown and not sidebar.buttons[7].button.shown, "MSUF sidebar did not replace the native buttons")
 assert(sidebar.sidebarFrame.strata == "MEDIUM", "sidebar icons render behind native chat")
 assert(sidebar.sidebar.owner == sidebar.sidebarFrame and sidebar.sidebar.allPoints == sidebar.sidebarFrame,
     "sidebar background disappears when General is not the active tab")

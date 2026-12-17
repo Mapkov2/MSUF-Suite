@@ -23,6 +23,7 @@ Copy.lua
 History.lua
 HistoryBrowser.lua
 Fade.lua
+Notices.lua
 Messages.lua
 SpamFilter.lua
 Positions.lua

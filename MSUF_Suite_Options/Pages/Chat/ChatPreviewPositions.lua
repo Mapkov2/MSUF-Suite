@@ -24,7 +24,7 @@ function R.Initialize()
         { prefix = "input", label = "Input line", section = "input", control = "inputWidth", region = "input" },
         { prefix = "copyButton", label = "Copy", section = "tools", control = "copyMessages", gate = "copyMessages" },
     }
-    local ICON_LABELS = { "Friends", "Channels and voice", "Text to speech", "Chat menu", "Newest messages" }
+    local ICON_LABELS = { "Friends", "Channels and voice", "Text to speech", "Chat menu", "Newest messages", "Dungeon portals", "Durability" }
     for index, label in ipairs(ICON_LABELS) do
         R.elements[#R.elements + 1] = { prefix = "sidebarButton" .. index, label = label, section = "sidebar",
             control = "sidebarButton" .. index .. "Moved", gate = "sidebarPanel", icon = index }

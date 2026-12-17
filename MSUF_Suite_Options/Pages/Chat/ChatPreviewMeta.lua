@@ -69,7 +69,7 @@ for _, key in ipairs({ "Nearby", "Yell", "Party", "Raid", "Creature", "Emote" })
             sharedFont = "bubbleFontSize", own = "bubbleOwn" .. key, gate = "styleBubbles", grow = "TOPLEFT" } }
 end
 -- The five sidebar icons: their position is set here; each selects the Button sidebar part.
-for index = 1, 5 do
+for index = 1, 7 do
     local prefix = "sidebarButton" .. index
     Meta.handles[prefix] = { part = "sidebar", moved = prefix .. "Moved",
         move = { x = prefix .. "X", y = prefix .. "Y", gate = "sidebarPanel", hint = "H1" } }

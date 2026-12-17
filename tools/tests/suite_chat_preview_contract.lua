@@ -152,7 +152,7 @@ do
     end
     local count = 0
     for _ in pairs(positions) do count = count + 1 end
-    Check(count == 20, "cold Chat provider omitted coordinate targets")
+    Check(count == 24, "cold Chat provider omitted coordinate targets")
     for label in pairs(sections) do Check(found[label], "cold Chat provider omitted part: " .. label) end
     Check(not M.cache.suite_chat, "cold Chat provider built the page")
 end
@@ -170,7 +170,7 @@ local parts = ui.parts
 Check(ui.kit.host == ui.host and ui.handles == ui.kit.list, "preview bypassed the shared kit")
 Check(parts.visual and parts.previewOwner and not next(runtime.Chat.M.visuals), "preview owns live chat visual state")
 Check(ui.messageHandles and #ui.messageHandles == #parts.messageLines, "each demo message needs its own hit target")
-Check(#parts.icons == 5 and #ui.handles == 25 and #parts.messageLines == 12, "preview omitted interactive elements")
+Check(#parts.icons == 7 and #ui.handles == 27 and #parts.messageLines == 12, "preview omitted interactive elements")
 Check(ui.targets.sidebar and ui.targets.sidebar.region == parts.sidebar and not ui.targets.sidebar.canMove,
     "sidebar body is not selectable")
 -- True preview (pattern v2): no layer rail, one editing hint, no caption as a chat line.
@@ -271,6 +271,28 @@ local function Exact(key)
     local widget = row and row.widgets[1]
     Check(widget and widget:IsVisible(), "exact Chat row is hidden: " .. key)
     return widget
+end
+do
+    local old = P.Get("chat", "sidebarPanel")
+    P.Set("chat", "sidebarPanel", false)
+    assert(mod.nav.SelectPart("sidebar", { tab = "all", view = true }))
+    mw:RunTimers()
+    local panel = mod.allSettings.Current(mod.nav.ui)
+    local native = assert(panel.rowByKey.hideNativeButtons)
+    Check(native.frame:IsVisible() and not (native.group.offCover and native.group.offCover:IsShown()),
+        "native chat buttons cannot be hidden with the sidebar off")
+    P.Set("chat", "sidebarPanel", old)
+end
+for _, key in ipairs({ "lockWindowSize", "lockWindowPosition" }) do
+    Exact(key)
+    local row = mod.allSettings.Current(mod.nav.ui).rowByKey[key]
+    local link = row.frame.previewLink
+    Check(link and link:IsVisible(), "missing preview shortcut beside " .. key)
+    local old = P.Get("chat", key)
+    link:GetScript("OnClick")(link)
+    mw:RunTimers()
+    Check(ui.viewport._selectedHandle == ui.targets.window and PartNow() == "window" and P.Get("chat", key) == old,
+        "window shortcut missed its target or changed the lock")
 end
 do
     local oldSection = "suite_qualityOfLife_dailyComfort_daily_comfort"

@@ -76,7 +76,7 @@ local function Sidebar(parts, c)
         end
         C.PlaceSidebarButton(icon, c, index, sidebar, parts.sample, index == 5)
         C.RefreshSidebarButton(parts.previewOwner, icon.entry)
-        icon:SetShown(shown and C.SidebarButtonAvailable(index))
+        icon:SetShown(shown and C.SidebarButtonAvailable(index, c))
     end
     parts.friendCount = parts.icons[1].entry.count
     local r, g, b = S.RGB(parts.previewOwner.sidebarClassColor or c.tabActiveColor)

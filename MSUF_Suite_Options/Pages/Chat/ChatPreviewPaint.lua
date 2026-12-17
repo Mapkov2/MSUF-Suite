@@ -38,7 +38,7 @@ function Paint.NewParts(stage, tabs, lines)
     parts.lines = parts.messageLines[1]
     parts.lines:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", 0, 0)
     parts.sidebar = CreateFrame("Frame", nil, stage)
-    for index = 1, 5 do
+    for index = 1, 7 do
         local icon = PixelLayoutRegion(CreateFrame("Button", nil, parts.sidebar))
         icon:SetSize(24, 24)
         parts.icons[index] = icon
@@ -106,11 +106,11 @@ end
 
 -- Paint at the native font size. Zoom the complete measured window, including its tabs, input and sidebar.
 function Paint.Fit(ui, width, height)
-    local available = ui.fitHeight or 216
+    -- Keep the canvas stable during size edits and avoid empty space in tall, narrow columns.
+    local available = ui.fitHeight and math.min(ui.fitHeight, ui.width) or 216
     local fit = math.min(2, math.max(1, ui.width - 24) / width, available / height)
     local scale = ui.zoom and ui.zoom:Scale(fit) or math.min(1, fit)
-    -- Keep room for the tags and tools without stretching a small window over the entire column.
-    ui.canvasHeight = math.max(1, math.min(available, height * scale + (ui.fitHeight and 96 or 0)))
+    ui.canvasHeight = ui.fitHeight and available or math.max(1, math.min(available, height * scale))
     ui.viewport:SetHeight(ui.canvasHeight)
     ui.stageWidth, ui.stageHeight, ui.stageScale = width, height, scale
     local zoom = ui.zoom

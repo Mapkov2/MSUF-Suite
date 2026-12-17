@@ -669,6 +669,7 @@ function C.ApplyMessages(_, frame, catchUp)
 end
 
 function C.MessagesDisable()
+    if C.noticesActive then C.ChatNotices(nil) end
     RefreshMessageFilters(false, false)
     RefreshTradeskillFilter(false)
     RefreshClassIcons(false)
@@ -722,6 +723,7 @@ end
 -- among its arguments; it is no cue. A restricted guid cannot be compared, and
 -- the line plays.
 local function ChannelSound(_, event, ...)
+    if C.WhisperNotice and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then C.WhisperNotice(...) end
     local sound, now = channelSounds[event], GetTime()
     if not sound or now < sound.nextAt then return end
     local guid = select(SOUND_GUID, ...)
@@ -744,7 +746,11 @@ local function RefreshSounds(self)
                 C.ListenInCombat(context, event, ChannelSound)
             else
                 channelSounds[event] = nil
-                context:RemoveEvent(event)
+                if config.whisperToast and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then
+                    C.ListenInCombat(context, event, ChannelSound)
+                else
+                    context:RemoveEvent(event)
+                end
             end
         end
     end
@@ -796,5 +802,6 @@ function C.MessagesRefresh(self)
         context:RemoveEvent("GROUP_ROSTER_UPDATE")
     end
     C.MessageRoster()
+    if C.noticesActive or c.rollResults or c.whisperToast then C.ChatNotices(c) end
     RefreshSounds(self)
 end

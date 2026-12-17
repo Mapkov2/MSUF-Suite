@@ -217,7 +217,7 @@ end
 local function RealHandles()
     local real = {}
     for prefix in ReadFile(PAGE .. "ChatPreviewPositions.lua"):gmatch('prefix = "(%w+)",') do real[prefix] = true end
-    for index = 1, 5 do real["sidebarButton" .. index] = true end
+    for index = 1, 7 do real["sidebarButton" .. index] = true end
     local links = ReadFile(PAGE .. "ChatPreviewLinks.lua")
     for key in (links:match("TOOL_KEYS = (%b{})") or ""):gmatch('"(%w+)"') do real[key] = true end
     for key in links:gmatch('Link%(ui, [^,]+, "(%w+)"%)') do real[key] = true end

@@ -132,7 +132,9 @@ function A.Focus(_, part)
     if key then
         ShowView(chat, Extras().ViewOf(key))
         -- These span the window. Centring just the strip or message text crops the other edges.
-        if key == "tabs" or key == "messages" then return P.PreviewToolbar.FitPart(chat.zoom) end
+        if key == "tabs" or key == "messages" or (key == "sidebar" and not P.Get(ID, "sidebarPanel")) then
+            return P.PreviewToolbar.FitPart(chat.zoom)
+        end
         for _, handle in ipairs(chat.handles) do
             local meta = Meta().handles[HandleId(handle) or ""]
             if meta and meta.part == key and Shown(handle) then handles[#handles + 1] = handle end

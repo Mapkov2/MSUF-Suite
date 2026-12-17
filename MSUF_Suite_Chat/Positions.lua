@@ -28,6 +28,20 @@ local function CanHoldWindow()
         and not EditModeManagerFrame:IsShown() and not m.toolbarGesture and not NS.ChatState.IsMoving()
 end
 
+-- The native strip sits outside the chat background. Keep its buttons
+-- accessible when pinning a window close to the left screen edge.
+local function PinnedX(self, frame)
+    local c = self.config
+    local x = c.windowX or 12
+    if self.preview or c.hideNativeButtons or c.headerToolbar or (c.sidebarPanel and c.panelAlpha > 0) then return x end
+    local strip = frame.buttonFrame
+    if not strip or frame.buttonSide ~= "left" or NS.Safety.IsForbidden(strip) then return x end
+    local width = strip:GetWidth()
+    -- Background inset, anchor gap and the wider hit area of the buttons.
+    if S.Finite(width) and width > 0 then return math.max(x, width + 10) end
+    return x
+end
+
 local function WindowAtPosition(frame, x, y)
     local point, relative, relativePoint, px, py = frame:GetPoint(1)
     local count = frame:GetNumPoints()
@@ -42,7 +56,7 @@ function C.WindowGeometryChanged(frame)
     if not frame or NS.Safety.IsForbidden(frame) then return false end
     local c = m.config
     if frame == m.positionFrame then
-        if c.lockWindowPosition and not WindowAtPosition(frame, c.windowX or 12, c.windowY or 12) then return true end
+        if c.lockWindowPosition and not WindowAtPosition(frame, PinnedX(m, frame), c.windowY or 12) then return true end
         local width, height = frame:GetWidth(), frame:GetHeight()
         if c.lockWindowSize and S.Finite(width) and S.Finite(height)
             and (math.abs(width - (c.windowWidth or 420)) >= .01 or math.abs(height - (c.windowHeight or 180)) >= .01) then
@@ -59,7 +73,7 @@ function C.NoteNativeWindowPosition()
     local m = C.M
     local frame = m.positionFrame
     if CanHoldWindow() and m.config.lockWindowPosition and frame and not NS.Safety.IsForbidden(frame)
-        and not WindowAtPosition(frame, m.config.windowX or 12, m.config.windowY or 12) then
+        and not WindowAtPosition(frame, PinnedX(m, frame), m.config.windowY or 12) then
         m.nativePositionContext = m.context
     end
 end
@@ -140,7 +154,7 @@ function C.ApplyWindowPosition(self, visual, frame, primary)
             S.Queue("chat")
             return
         end
-        local x, y = c.windowX or 12, c.windowY or 12
+        local x, y = PinnedX(self, frame), c.windowY or 12
         self.positionApplying = true
         if self.nativePositionContext == context and not S.editMode and not WindowAtPosition(frame, x, y) then
             context:RestorePoints(frame)

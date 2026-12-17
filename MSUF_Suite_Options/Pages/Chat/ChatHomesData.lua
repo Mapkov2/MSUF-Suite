@@ -65,17 +65,17 @@ local Data = {
             styles = { ["Style"] = "tiles" } },
         { key = "input", label = "Input line", sub = "Place, background, history", tab = "chat", parts = { "input" },
             sections = { "+Place", "+Background", "Typing", "Animation" }, switches = { ["Animation"] = "animateInput" } },
-        { key = "buttons", label = "Buttons", sub = "Side, copy, clock, tools", tab = "chat",
+        { key = "buttons", label = "Sidebar and buttons", sub = "Default buttons, copy, clock, tools", tab = "chat",
             listSwitch = "sidebar", parts = { "sidebar", "copy", "clock", "toolbar" },
-            sections = { "+Side buttons", "Copy button", "Clock", "Header tools" },
+            sections = { "+Default buttons", "+Side buttons", "Copy button", "Clock", "Header tools" },
             switches = { ["Copy button"] = "copyMessages", ["Clock"] = "headerClock", ["Header tools"] = "headerToolbar" } },
         { key = "history", label = "History", sub = "What is saved, how much", tab = "chat", switch = "history",
             parts = { "history" }, sections = { "+How much", "+What is saved" } },
         { key = "filters", label = "Filters", sub = "Spam, crafting orders", tab = "chat", listSwitch = "spam", parts = { "spam", "crafting" },
-            sections = { "+Spam", "Crafting chat" },
-            switches = { ["Spam"] = "spamFilter", ["Crafting chat"] = "ownTradeskillsOnly" } },
+            sections = { "+Loot rolls", "Spam", "Crafting chat" },
+            switches = { ["Loot rolls"] = "rollResults", ["Spam"] = "spamFilter", ["Crafting chat"] = "ownTradeskillsOnly" } },
         { key = "sounds", label = "Sounds", sub = "Per channel", tab = "chat", parts = { "sounds" },
-            sections = { "+Whispers", "Group", "Guild" } },
+            sections = { "+Whispers", "Whisper alert", "Group", "Guild" } },
         { key = "guildCover", label = "Guild chat cover", sub = "Hides it while you stream", tab = "chat",
             switch = "guildPrivacy", parts = { "guildPrivacy" }, sections = { "+Cover" } },
         { key = "whispers", label = "Whisper windows", sub = "When it shows, conversations", tab = "whispers",
@@ -86,7 +86,7 @@ local Data = {
     rules = {
         chat = {
             ["Style"] = "look minimalChrome enabled",
-            ["buttons/Side buttons"] = "hideNativeButtons",
+            ["buttons/Default buttons"] = "hideNativeButtons",
         },
         window = {
             ["Background"] = "panelGradient panelTexture panelColor panelAlpha panelRound",
@@ -141,7 +141,7 @@ local Data = {
         },
         sidebar = {
             ["Side buttons"] = "sidebarPanel sidebarSide sidebarGap scrollButtonPlace sidebarColor sidebarAlpha"
-                .. " sidebarClassColor",
+                .. " sidebarClassColor sidebarTravel sidebarGear",
         },
         copy = { ["Copy button"] = "copyMessages" },
         clock = { ["Clock"] = "headerClock headerClock24Hour headerClockLocalTime" },
@@ -150,9 +150,10 @@ local Data = {
             ["How much"] = "saveHistory historyLines maxLines",
             ["What is saved"] = "historyWhispers historyConversations historyPublic historyGroup historyGuild historySystem",
         },
-        spam = { ["Spam"] = "spamFilter spamPhrases spamRepeatSeconds spamChannels" },
+        spam = { ["Loot rolls"] = "rollResults rollDrops", ["Spam"] = "spamFilter spamPhrases spamRepeatSeconds spamChannels" },
         crafting = { ["Crafting chat"] = "ownTradeskillsOnly ownTradeskillsWindow" },
         sounds = {
+            ["Whisper alert"] = "whisperToast whisperBody whisperSeconds whisperX whisperY",
             ["Whispers"] = "whisperSoundKit whisperSound bnWhisperSoundKit bnWhisperSound",
             ["Group"] = "partySoundKit partySound partyLeaderSoundKit partyLeaderSound raidSoundKit raidSound"
                 .. " raidLeaderSoundKit raidLeaderSound instanceSoundKit instanceSound",

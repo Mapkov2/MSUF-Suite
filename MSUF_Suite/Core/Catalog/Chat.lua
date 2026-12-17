@@ -249,6 +249,8 @@ B.Section(id, "sidebar", "Button sidebar", {
     B.Bool("sidebarPanel", "Use MSUF chat icons and button sidebar", initial.sidebarPanel),
     B.Bool("hideNativeButtons", "Hide Blizzard chat buttons", false),
     B.Number("sidebarWidth", "Sidebar width", initial.sidebarWidth, 20, 48),
+    B.Bool("sidebarTravel", "Dungeon portals", false),
+    B.Bool("sidebarGear", "Durability", false),
     B.Bool("sidebarClassColor", "Use class color for sidebar icons", false),
 })
 B.Section(id, "input", "Input line", {
@@ -271,7 +273,7 @@ B.Section(id, "input", "Input line", {
 })
 -- Shift-dragged sidebar icons (Chat/Sidebar.lua); labels translate their format.
 -- An icon's position acts only on the MSUF sidebar, and only once it is moved.
-for index = 1, 5 do
+for index = 1, 7 do
     local prefix = "sidebarButton" .. index
     local moved = B.Add(id, B.Bool(prefix .. "Moved", NS.Text("Custom position for sidebar icon %d"):format(index), false), "sidebar")
     moved.enableKey = "sidebarPanel"
@@ -316,6 +318,11 @@ B.Section(id, "tools", "Chat tools", {
     B.Bool("shortenChannels", "Abbreviate channel prefixes", false),
     B.String("channelShortcuts", "World channel shortcuts", "", 256),
     B.Bool("colorMentionNames", "Class colors for group names in message text", false),
+    B.Bool("whisperToast", "Whisper alert", false),
+    B.Bool("whisperBody", "Show whisper text", false),
+    B.Number("whisperSeconds", "Duration (seconds)", 5, 1, 20),
+    B.Number("whisperX", "Horizontal position", 0, -1200, 1200),
+    B.Number("whisperY", "Vertical position", 220, -800, 800),
     B.Number("whisperSoundKit", "Whisper sound", 0, 0, 1000000),
     B.String("whisperSound", "Custom whisper sound file", "", 240),
     B.Bool("completeMessages", "Show only complete messages", false),
@@ -337,6 +344,8 @@ B.Section(id, "historyRules", "What to save", {
 })
 
 B.Section(id, "spamFilterRules", "Public chat spam filter", {
+    B.Bool("rollResults", "Only show loot roll results in instances", false),
+    B.Bool("rollDrops", "Also show dropped items", true),
     B.Tooltip(B.Bool("spamFilter", "Filter spam in public channels", false),
         "Filters readable public chat and leaves your own messages visible."),
     B.Tooltip(B.String("spamPhrases", "Blocked phrases", "", 4096),
@@ -455,6 +464,12 @@ textRules.copyOnTimestamp.enableKey = "allTimestamps"
 for _, key in ipairs({ "historyWhispers", "historyPublic", "historyGroup", "historyGuild", "historySystem" }) do
     textRules[key].enableKey = "saveHistory"
 end
+for _, key in ipairs({ "whisperBody", "whisperSeconds", "whisperX", "whisperY" }) do
+    textRules[key].enableKey = "whisperToast"
+end
+textRules.rollDrops.enableKey = "rollResults"
+textRules.sidebarTravel.enableKey = "sidebarPanel"
+textRules.sidebarGear.enableKey = "sidebarPanel"
 textRules.historyConversations.enableKey = "historyWhispers"
 for _, key in ipairs({ "spamPhrases", "spamRepeatSeconds", "spamChannels" }) do
     textRules[key].enableKey = "spamFilter"
