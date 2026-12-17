@@ -29,6 +29,7 @@ local function Widget()
     function w:Show() self.shown = true end
     function w:Hide() self.shown = false end
     function w:SetText(value) self.text = value end
+    function w:SetFormattedText(format, ...) self.format, self.args = format, { ... } end
     function w:SetTextColor(r, g, b) self.color = { r, g, b } end
     function w:SetTexture(value)
         textureWrites = textureWrites + 1
@@ -991,13 +992,78 @@ do
     label.SetPoint=original
     c.point,c.y,c.anchorTarget=oldPoint,oldY,oldTarget
 end
-UnitPower = function() return { secret=true } end
+-- 12.2 PTR returns secret current mana even outside combat. Only Blizzard
+-- evaluates the threshold. Neither its alpha nor percentage is readable.
+local oldCurve, oldConstants, oldPowerPercent, oldTypes = C_CurveUtil, CurveConstants, UnitPowerPercent, Enum.LuaCurveType
+Enum.LuaCurveType = { Step=1 }
+C_CurveUtil = { CreateCurve=function()
+    local curve = {}
+    function curve:SetType(t) self.kind = t end
+    function curve:AddPoint(x,y) self[#self+1] = {x,y} end
+    return curve
+end }
+CurveConstants = { ScaleTo100 = {} }
+local samples, gates, scales = {}, {}, {}
+UnitPowerPercent = function(unit, kind, unmodified, curve)
+    assert(kind == Enum.PowerType.Mana and not unmodified and not combat, "wrong or in-combat mana sample")
+    local token = Secrets.New("number")
+    rawset(token, "secret", true)
+    if curve == CurveConstants.ScaleTo100 then
+        scales[unit] = token
+    else
+        assert(curve.kind == Enum.LuaCurveType.Step and #curve == 2 and curve[1][1] == 0 and curve[1][2] == 1
+            and curve[2][1] == module.config.readyCheckManaPercent / 100 and curve[2][2] == 0,
+            "wrong ready check threshold curve")
+        gates[unit] = token
+        samples[unit] = curve
+    end
+    return token
+end
+do
+    local hidden = Secrets.New("number")
+    rawset(hidden, "secret", true)
+    UnitPower = function() return hidden end
+    module.config.readyCheckManaPercent = 91
+    local stop = Secrets.Watch(root .. "/MSUF_Suite_BuffReminders/Preparation.lua", { strict = true })
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    local violations = stop()
+    assert(#violations == 0, table.concat(violations, "\n"))
+    local note = module.readyCheck.manaLabels and module.readyCheck.manaLabels[1]
+    assert(note and note.shown and scales.player and gates.player and rawequal(note.alpha,gates.player)
+        and rawequal(note.args[1],scales.player) and ReadyNotePending(), "protected personal mana never reached the ready check")
+    assert(not module.readyCheck.label.shown, "protected mana was painted as a public number")
+    local first = samples.player
+    module.config.readyCheckManaPercent = 80
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    assert(samples.player ~= first and rawequal(note.alpha,gates.player), "changed threshold did not replace the native curve")
+    local due = now + module.config.readyCheckDuration
+    for _, timer in ipairs(scheduled) do
+        if not timer.fired and timer.due == due then
+            now, timer.fired = due, true
+            timer.callback()
+        end
+    end
+    assert(not note.shown and not ReadyNotePending(), "protected mana note outlived its duration")
+    local previous = gates.player
+    UnitPowerMax = function() return 0 end
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    assert(rawequal(previous, gates.player) and not note.shown and not ReadyNotePending(),
+        "secret power with no mana pool produced a warning")
+    UnitPowerMax = function() return 100 end
+end
+-- A ready check in a manually formed party must check the opted-in
+-- player's own mana regardless of assignment or current specialization.
+UnitPower = function() return 25 end
+for _, role in ipairs({ "NONE", "DAMAGER", "TANK" }) do
+    UnitGroupRolesAssigned = function() return role end
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    assert(module.readyCheck.label.shown and module.readyCheck.label.text:find("25%%"),
+        "missing personal 25% mana warning for " .. role)
+end
+UnitPowerMax = function() return 0 end
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
-assert(not module.readyCheck.label.shown and not ReadyNotePending(), "secret mana was treated as low mana")
-UnitPower = function() return 10 end
-UnitGroupRolesAssigned = function() return "DAMAGER" end
-eventFrame.OnEvent(eventFrame, "READY_CHECK")
-assert(not module.readyCheck.label.shown, "non-healer got a healer mana warning")
+assert(not module.readyCheck.label.shown, "a character with no mana pool got a warning")
+UnitPowerMax = function() return 100 end
 -- The mana switch works without the live aura roster or raid-assist permissions.
 do
     local oldSpec, oldBuild, oldMount = C_SpecializationInfo, NS.Client.ForeverBuild, IsMounted
@@ -1042,12 +1108,12 @@ do
     NS.Client.ForeverBuild = function() return "restoDruid" end
     assert(Check():find("20%%"), "Forever healer without a role missed the ready check")
     NS.Client.ForeverBuild = function() return "shadow" end
-    assert(Check() == "", "Forever shadow priest counted as healer")
+    assert(Check():find("20%%"), "own mana was gated by a Forever talent build")
     NS.Client.isForever, NS.Client.modernEquipment = false, true
     C_SpecializationInfo, role = oldSpec, "DAMAGER"
     members.party1 = {name="Vale",power=15,maximum=50}
     local note = Check()
-    assert(note:find("Vale") and note:find("30%%") and not note:find("Full") and label.color[2] < .5,
+    assert(note:find("20%%") and note:find("Vale") and note:find("30%%") and not note:find("Full") and label.color[2] < .5,
         "party healer missing for a non-healer")
     raid, role, power = true, "HEALER", 62
     members = {raid1={me=true}, raid2={name="Nora",power=41}, raid3={dead=true}, raid4={name="Zia",power=8},
@@ -1056,11 +1122,17 @@ do
     assert(note:find("62%%") and note:find("Nora") and note:find("41%%") and note:find("Zia")
         and note:find("8%%") and not note:find("Hidden") and not note:find("Zero"), "raid mana list was incomplete")
     assert(note:find("Zia") < note:find("Nora") and label.color[2] < .5, "lowest mana was not prominent")
+    local native = module.readyCheck.manaLabels[1]
+    assert(native.shown and gates.raid5 and rawequal(native.alpha,gates.raid5) and native.args[1]=="Hidden"
+        and rawequal(native.args[2],scales.raid5), "protected healer did not get a separate native threshold")
     members.raid2 = {name={secret=true}, power=0}
     members.raid4.maximum = {secret=true}
     power = {secret=true}
     note = Check()
     assert(note:find("Healer  0%%") and not note:find("Zia"), "one unreadable value broke another healer's warning")
+    local rows = module.readyCheck.manaLabels
+    assert(rawequal(native.alpha,gates.player) and rows[2].shown and rawequal(rows[2].alpha,gates.raid4)
+        and rows[3].shown and rawequal(rows[3].alpha,gates.raid5), "other protected healer lost")
     for i = 2, 8 do members["raid" .. i] = {name="Name" .. i, power=70-i} end
     c.point, c.y = 2, -145
     UIParent.GetHeight, UIParent.GetWidth = function() return 768 end, function() return 1024 end
@@ -1077,6 +1149,7 @@ do
     IsMounted = function() return true end
     private.BuffReminders.HideReadyCheck(module)
     assert(Check():find("Nora"), "mount hid the one-shot mana warning")
+    assert(not native.shown and not module.readyCheck.manaLabels[2].shown, "stale protected rows survived another check")
     c.showDungeonMythic = false
     private.BuffReminders.HideReadyCheck(module)
     assert(Check() == "", "excluded area showed the mana warning")
@@ -1098,9 +1171,12 @@ end
 UnitGroupRolesAssigned = function() return "HEALER" end
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
 assert(ReadyNotePending(), "the low-mana note did not wait to hide")
+UnitPower = function() return { secret=true } end
+eventFrame.OnEvent(eventFrame, "READY_CHECK")
+assert(module.readyCheck.manaLabels[1].shown, "protected warning missing before combat")
 combat = true
 eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_DISABLED")
-assert(not module.readyCheck.label.shown and not ReadyNotePending()
+assert(not module.readyCheck.label.shown and not module.readyCheck.manaLabels[1].shown and not ReadyNotePending()
     and not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START,
     "combat kept preparation listeners or the warning timer running")
 combat = false
@@ -1108,6 +1184,8 @@ eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
 assert(eventFrame.events.READY_CHECK and not module.readyCheck.label.shown and not ReadyNotePending(),
     "combat end replayed the old warning or did not rearm the next check")
 module:Disable()
+C_CurveUtil, CurveConstants, UnitPowerPercent, Enum.LuaCurveType = oldCurve, oldConstants, oldPowerPercent, oldTypes
+UnitPower = function() return 10 end
 assert(not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START, "disable leaked preparation events")
 
 -- Alert identity is independent of positions and event count. Pulse runs in

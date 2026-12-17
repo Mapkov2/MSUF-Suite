@@ -71,9 +71,9 @@ R.STATE = {
     -- and whether nothing shows here (hidden: unreadable, arena, battleground,
     -- or resting with "Hide while resting" on).
     environment = { "instanceType", "key", "preKey", "keystoneSeconds", "challengeStarted", "hidden" },
-    -- The ready check mana note (Preparation): its label (its hide is a
-    -- context wait).
-    readyCheck = { "label", "action", "wrapped", "enabled" },
+    -- The ready check note and its separate native mana rows share a hide
+    -- timer. The cached curve depends only on the configured percentage.
+    readyCheck = { "label", "action", "wrapped", "enabled", "manaLabels", "manaCurve", "manaLimit" },
     -- The options stage owns a separate entry buffer and selection snapshot;
     -- no menu drawing uses the live controller's mutable list or view.
     menuPreview = { "buffer", "settings" },

@@ -144,6 +144,10 @@ function R.HideReadyCheck(self)
     self.context:Cancel(R.HideReadyCheck)
     local label = self.readyCheck.label
     if label then label:Hide() end
+    local labels = self.readyCheck.manaLabels
+    if labels then
+        for i = 1, #labels do labels[i]:Hide() end
+    end
 end
 
 -- The note hangs above the row. Where the notice lines hang there too (a bottom
@@ -156,34 +160,21 @@ local function ReadyNoteAnchor(self)
     return self.view.host
 end
 
-local HEALING_BUILDS = { discipline = true, holyPriest = true, holyPaladin = true, restoDruid = true, restoShaman = true }
-local function IsHealer(unit)
-    local role = UnitGroupRolesAssigned(unit)
-    if Public(role) and role == "HEALER" then return true end
-    if unit ~= "player" then return false end
-    -- A manually formed group can have no assigned roles. Only the player's
-    -- own active specialization is available without inspecting other units.
-    if NS.Client.isForever then
-        local build = NS.Client.ForeverBuild()
-        return Public(build) and HEALING_BUILDS[build] == true
-    end
-    local index = C_SpecializationInfo.GetSpecialization()
-    if not Public(index) or type(index) ~= "number" or index < 1 then return false end
-    local _, _, _, _, specRole = C_SpecializationInfo.GetSpecializationInfo(index)
-    return Public(specRole) and specRole == "HEALER"
-end
-
+-- The opt-in covers personal mana in every spec. Only other members
+-- need a healer assignment, including in manually formed groups.
 local function LowMana(unit, limit)
     if unit ~= "player" then
+        local role = UnitGroupRolesAssigned(unit)
+        if not Public(role) or role ~= "HEALER" then return end
         local exists, connected, dead = UnitExists(unit), UnitIsConnected(unit), UnitIsDeadOrGhost(unit)
         if not Public(exists) or not exists or not Public(connected) or not connected
             or not Public(dead) or dead ~= false then return end
     end
-    if not IsHealer(unit) then return end
     local mana = Enum.PowerType.Mana
     local power, maximum = UnitPower(unit, mana), UnitPowerMax(unit, mana)
-    if not Public(power) or not Public(maximum) or type(power) ~= "number" or type(maximum) ~= "number"
-        or maximum <= 0 or power < 0 then return end
+    if Public(maximum) and (type(maximum) ~= "number" or maximum <= 0) then return end
+    if not Public(power) or not Public(maximum) then return nil, true end
+    if type(power) ~= "number" or power < 0 then return end
     if power * 100 < maximum * limit then return power * 100 / maximum end
 end
 
@@ -192,6 +183,53 @@ local function LowerMana(a, b)
 end
 
 local MAX_HEALERS = 6
+local function HealerName(unit)
+    local name = GetUnitName(unit, true)
+    if not Public(name) or type(name) ~= "string" or name == "" then return S.Text("Healer") end
+    return name
+end
+
+-- Current mana can be secret even before combat. Blizzard evaluates the
+-- strict threshold and formats the number. Lua only places roster slots.
+local function ManaCurve(ready, limit)
+    if ready.manaLimit ~= limit then
+        local curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        curve:AddPoint(0, 1)
+        curve:AddPoint(limit / 100, 0)
+        ready.manaCurve, ready.manaLimit = curve, limit
+    end
+    return ready.manaCurve
+end
+
+local function ShowProtectedMana(self, unit, index, limit)
+    local ready = self.readyCheck
+    ready.manaLabels = ready.manaLabels or {}
+    local text = ready.manaLabels[index]
+    if not text then
+        text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
+        text:SetTextColor(1, .82, 0)
+        ready.manaLabels[index] = text
+    end
+    local size = NumberSetting(self.config, "readyCheckSize")
+    R.StyleNote(text, GameFontNormalLarge, size)
+    local row = (index - 1) % MAX_HEALERS
+    local column = math.floor((index - 1) / MAX_HEALERS)
+    local offset = math.ceil(column / 2) * (column % 2 == 1 and 300 or -300)
+    text:ClearAllPoints()
+    text:SetPoint("BOTTOM", UIParent, "CENTER", offset, 86 + row * math.max(24, size + 5))
+    local mana = Enum.PowerType.Mana
+    if unit == "player" then
+        text:SetFormattedText(S.Text("Mana at the ready check: %d%%"),
+            UnitPowerPercent(unit, mana, false, CurveConstants.ScaleTo100))
+    else
+        text:SetFormattedText("%s  %d%%", HealerName(unit),
+            UnitPowerPercent(unit, mana, false, CurveConstants.ScaleTo100))
+    end
+    text:SetAlpha(UnitPowerPercent(unit, mana, false, ManaCurve(ready, limit)))
+    text:Show()
+end
+
 local function AddOtherHealers(lines, others)
     table.sort(others, LowerMana)
     lines[#lines + 1] = S.Text("Healer mana")
@@ -211,22 +249,23 @@ end
 local function ManaNote(self)
     if not self.config.readyCheckMana then return end
     local limit = NumberSetting(self.config, "readyCheckManaPercent")
-    local lines, others, lowest = {}, {}, limit
+    local lines, others, lowest, slots = {}, {}, limit, 0
     for _, unit in ipairs(R.ReadyRoster()) do
-        local percent = LowMana(unit, limit)
-        if percent then
+        local percent, protected = LowMana(unit, limit)
+        if protected then
+            slots = slots + 1
+            ShowProtectedMana(self, unit, slots, limit)
+        elseif percent then
             lowest = math.min(lowest, percent)
             if unit == "player" then
                 lines[1] = S.Text("Mana at the ready check: %d%%"):format(math.floor(percent))
             else
-                local name = GetUnitName(unit, true)
-                if not Public(name) or type(name) ~= "string" or name == "" then name = S.Text("Healer") end
-                others[#others + 1] = { name = name, percent = percent }
+                others[#others + 1] = { name = HealerName(unit), percent = percent }
             end
         end
     end
     if #others > 0 then AddOtherHealers(lines, others) end
-    if #lines > 0 then return table.concat(lines, "\n"), lowest < limit / 2, #lines end
+    return #lines > 0 and table.concat(lines, "\n") or nil, lowest < limit / 2, #lines, slots
 end
 
 local function OpenPreparation(action)
@@ -271,11 +310,16 @@ function R.ReadyCheckActions(self, allowed)
     if NS.Client.modernEquipment and self.config.readyCheckRaidBuffNames then R.ReadyRaidBuffNames(self) end
 end
 
-local function PlaceReadyNote(self, text, issues, lineCount)
+local function PlaceReadyNote(self, text, issues, lineCount, slots)
     local c = self.config
     local top = c.point == 2 or c.point == 3 or c.point == 4
     local group = lineCount > 1
     local fontSize = NumberSetting(c, "readyCheckSize")
+    if slots > 0 then
+        text:ClearAllPoints()
+        text:SetPoint("BOTTOM", UIParent, "CENTER", 0, 86 + math.min(slots, MAX_HEALERS) * math.max(24, fontSize + 5))
+        return
+    end
     local clearance = (issues and 160 or 0) + READY_NOTE_GAP + lineCount * math.max(24, fontSize + 4)
     if group then clearance = clearance + 48 end
     if not top or c.y <= -clearance or c.followCursor or (c.anchorTarget and c.anchorTarget ~= "") then
@@ -304,11 +348,13 @@ end
 function R.ReadyCheck(self, manaOnly)
     R.HideReadyCheck(self)
     if NS.IsCombatLocked() then return end
-    local message, critical, lineCount = ManaNote(self)
+    local message, critical, lineCount, slots = ManaNote(self)
     local issues, route
     if not manaOnly and self.config.readyCheckIssues then
         issues, route = S.ReadyCheckPreparation()
     end
+    if not message and not issues and (slots or 0) == 0 then return end
+    self.context:After(NumberSetting(self.config, "readyCheckDuration"), R.HideReadyCheck)
     if not message and not issues then return end
     local readyCheck = self.readyCheck
     local text = readyCheck.label
@@ -330,7 +376,7 @@ function R.ReadyCheck(self, manaOnly)
         message = message and message .. "\n" .. details or details
     end
     text:SetText(message)
-    PlaceReadyNote(self, text, issues, lineCount or 0)
+    PlaceReadyNote(self, text, issues, lineCount or 0, slots or 0)
     if critical then
         text:SetTextColor(1, .3, .25)
     else
@@ -338,5 +384,4 @@ function R.ReadyCheck(self, manaOnly)
     end
     text:Show()
     if route then ShowPreparationAction(self, text, route) end
-    self.context:After(NumberSetting(self.config, "readyCheckDuration"), R.HideReadyCheck)
 end
