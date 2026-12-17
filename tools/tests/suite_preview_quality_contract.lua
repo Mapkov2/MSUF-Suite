@@ -5,6 +5,9 @@ local mutations = {
     icons = { "Pages/Bags/BagsPreview.lua", 'slot.icon:SetTexture(item.icon)', 'slot.icon:SetTexture(134400)' },
     warm = { "Pages/Bags/BagsPreview.lua", 'and preview.viewportWidth == width and preview.viewportHeight == height then', 'and false then' },
     cdmHidden = { "Pages/CooldownManager/CooldownManagerPreview.lua", 'if not ui.previewBody:IsVisible() or P.Combat() then return end', 'if P.Combat() then return end' },
+    cdmDetached = { "Pages/CooldownManager/CooldownManagerWorkspace.lua",
+        'not ui.looks or not ui.body:IsVisible() or not P.EditorShell.PageAttached(ui)',
+        'not ui.looks or not ui.body:IsVisible()' },
     skinHidden = { "Pages/Appearance/AppearancePreview.lua", 'if frame:IsVisible() then refresh(value) end', 'refresh(value)' },
     chatReady = { "Pages/Chat/ChatPreviewPaint.lua", ' and parts.fontReady == ready', '' },
     chatRegen = { "Pages/Chat/ChatPreview.lua", 'K.Watch({ header = ui.parts.sample, ctx = ui.ctx }, function() Refresh(ui) end)', 'M.TrackRefresh(ui.ctx, function() Refresh(ui) end)\n    Refresh(ui)' },
@@ -34,8 +37,12 @@ C_Timer = { After = function(delay, callback)
     assert(delay == 0, "preview visibility replay must be a one-frame callback")
     queuedTimers[#queuedTimers + 1] = callback
 end }
+-- Menu2 mounts every page on the scroll child. A parentless wrapper
+-- represents an invalidated page, even if the frame itself is shown.
+local scrollChild = CreateFrame("Frame", nil, UIParent)
 local function Context(page)
-    return { key = page, width = 340, sections = {}, widgets = {}, refreshers = {}, pageItems = {}, wrapper = CreateFrame("Frame") }
+    return { key = page, width = 340, sections = {}, widgets = {}, refreshers = {}, pageItems = {},
+        wrapper = CreateFrame("Frame", nil, scrollChild) }
 end
 local function Refresh(ctx) for _, fn in ipairs(ctx.refreshers) do fn() end end
 local function Build(page)
@@ -169,7 +176,8 @@ P.S.CooldownManagerRenderPreview = function(_, _, _, _, value)
     return nil
 end
 local cdmCtx = Build("suite_cooldownManager")
-local cdm = P.CDMPage.ui
+local cdm = assert(P.CDMPage.ui, "attached CDM page did not activate")
+assert(cdm.ctx == cdmCtx and cdm.live and renders > 0, "visible CDM canvas did not render")
 local saved = P.S.Config("cooldownManager")
 local lists = saved.listsData
 -- The editor page builds its class and specialization lists when Specialization (in More) first opens.
@@ -181,9 +189,18 @@ assert(saved.listsData == lists, "class selector changed saved CDM lists")
 cdm.classPicker.set(0)
 assert(sample == nil and P.CDMPage.targetSpec == nil, "character selection did not restore the CDM canvas")
 prior = renders
+-- The fixture's Hide only flips visibility. Exercise the paint guard
+-- while still live, then deliver OnHide before the queued layout check.
 cdm.previewBody:Hide()
 cdm.PaintPreview()
 assert(renders == prior, "hidden CDM canvas rendered")
+cdm.previewBody:GetScript("OnHide")(cdm.previewBody)
+assert(not cdm.live and not cdm.cdmLayoutPending, "CDM hide retained a pending layout")
+-- A late OnShow from a retired wrapper must not claim the editor.
+cdmCtx.wrapper.parent = nil
+cdm.previewBody:Show()
+cdm.previewBody:GetScript("OnShow")(cdm.previewBody)
+assert(not cdm.live and not cdm.cdmLayoutPending and renders == prior, "detached CDM page reactivated")
 -- The generic fixture previously tried a missing Chat addon. Reset only
 -- this isolated preview helper to model a genuinely cold menu open.
 assert(originalLoad(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("MSUF_Suite_Options", P)

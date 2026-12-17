@@ -12,6 +12,7 @@ expected = {
     "warm": "unchanged bag preview redrew its chrome",
     "skinHidden": "hidden skin preview repainted runtime surfaces",
     "cdmHidden": "hidden CDM canvas rendered",
+    "cdmDetached": "detached CDM page reactivated",
     "chatReady": "cold-combat Chat preview never retried its runtime font painter",
     "chatRegen": "Chat preview has no visible post-combat retry event",
 }
@@ -19,4 +20,4 @@ for case, message in expected.items():
     run = subprocess.run([lua, str(root / "tools/tests/suite_preview_quality_contract.lua"), str(root), "Mainline", case],
                          cwd=root, capture_output=True, text=True, errors="replace")
     assert run.returncode and message in run.stderr, f"{case}: unexpected result\n{run.stderr}"
-print("Preview quality: 7 focused regressions rejected")
+print(f"Preview quality: {len(expected)} focused regressions rejected")
