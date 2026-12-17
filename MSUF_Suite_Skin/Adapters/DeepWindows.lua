@@ -498,6 +498,7 @@ local FAMILY_ORDER = {
     "Blizzard_ProfessionsCustomerOrders",
     COLLECTIONS_ADDON,
     "Blizzard_GenericTraitUI",
+    "Blizzard_Deprecated_ArenaUI",
 }
 local addonSpecs = {}
 local addonSpecByName = {}
@@ -613,6 +614,7 @@ local function DisableNow(state)
     if not state then return true end
     state.active = false
     Kit.CancelDeferred(state)
+    if state.toolsAttached then NS.ProfessionTools.Hide() end
     SetQuestText(state, false)
     NS.ControlSkin.DisableOwner(state.owner)
     NS.IconSkin.DisableOwner(state.owner)

@@ -1,0 +1,360 @@
+local _, NS = ...
+local Tools, Safety = NS.ProfessionTools, NS.Safety
+local S, strip, panel, job
+local Trade = C_TradeSkillUI
+local PAGE, WIDTH = 10, 372
+local function Blocked()
+    return NS.IsCombatLocked() or NS.SuiteCore().InCombat()
+end
+
+local function Price(scan, id)
+    if not id or id < 1 then return end
+    local value = scan.prices[id]
+    if value == nil then
+        local ask = scan.lookup
+        if not ask then return end
+        local amount = Safety.Dispatch(ask, "MSUF Suite", id)
+        value = S.Finite(amount) and amount > 0 and amount or false
+        scan.prices[id] = value
+    end
+    return value or nil
+end
+
+-- Lower output count, lowest output quality, least expensive required
+-- inputs. Never assume that unpriced materials or currencies are free.
+local function Profit(scan, schematic, output)
+    if not scan.lookup or not output or schematic.isRecraft then return end
+    local sell = Price(scan, output)
+    if not sell or schematic.quantityMin < 1 then return end
+    local cost = 0
+    for _, slot in ipairs(schematic.reagentSlotSchematics) do
+        if slot.required then
+            local lowest
+            if slot.quantityRequired <= 0 or (slot.variableQuantities and #slot.variableQuantities > 0) then return end
+            for _, reagent in ipairs(slot.reagents) do
+                local value = Price(scan, reagent.itemID)
+                if value and (not lowest or value < lowest) then lowest = value end
+            end
+            if not lowest then return end
+            cost = cost + slot.quantityRequired * lowest
+        end
+    end
+    if cost <= 0 then return end
+    return math.floor(.95 * sell * schematic.quantityMin) - cost
+end
+
+local function Recipe(scan, id)
+    if not Trade.IsRecipeInSkillLine(id, scan.line) then return end
+    local info = Trade.GetRecipeInfo(id)
+    if not info or not info.learned or info.disabled or info.isRecraft then return end
+    local schematic = Trade.GetRecipeSchematic(id, false)
+    if not schematic then return end
+    local output = info.qualityItemIDs and info.qualityItemIDs[1] or schematic.outputItemID
+    local quality, margin
+    if output then
+        local _, _, rarity, _, _, _, _, _, _, _, _, _, _, bind = C_Item.GetItemInfo(output)
+        if S.Finite(rarity) then quality = rarity end
+        if S.Finite(bind) and (bind == 0 or bind == Enum.ItemBind.OnEquip or bind == Enum.ItemBind.OnUse) then
+            margin = Profit(scan, schematic, output)
+        end
+    end
+    if scan.profit and (not margin or margin <= 0) then return end
+    local list = scan.list
+    list[#list + 1] = { id = id, name = info.name, icon = info.icon, quality = quality, output = output,
+        chance = Tools.Chance(info, scan.profession), margin = margin }
+end
+
+local function Order(a, b)
+    if a.margin ~= b.margin then return (a.margin or -math.huge) > (b.margin or -math.huge) end
+    if a.chance ~= b.chance then return (a.chance or 0) > (b.chance or 0) end
+    return a.name < b.name
+end
+
+local function Label(frame, width)
+    local label = S.CreateFontString(frame, nil, "OVERLAY")
+    S.SetFont(label, nil, 12, "OUTLINE")
+    label:SetWidth(width)
+    label:SetWordWrap(false)
+    return label
+end
+
+local function Background(frame, r, g, b)
+    local bg = S.CreateTexture(frame, nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(r, g, b, .98)
+end
+
+local function Button(parent, width, title, action)
+    local button = S.CreateFrame("Button", nil, parent)
+    button:SetSize(width, 26)
+    Background(button, .09, .13, .18)
+    local glow = S.CreateTexture(button, nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    glow:SetColorTexture(.3, .71, 1, .2)
+    if title then
+        button.text = Label(button, width - 6)
+        button.text:SetPoint("CENTER")
+        button.text:SetText(title)
+    end
+    button:SetScript("OnClick", action)
+    return button
+end
+
+local function Enter(button)
+    local row = button.recipe
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    if row and row.output then
+        GameTooltip:SetItemByID(row.output)
+    else
+        GameTooltip:SetText(row and row.name or button.tip)
+    end
+    if row and row.chance then GameTooltip:AddLine(S.Text("Estimated skill-up chance") .. "  ~" .. row.chance .. "%") end
+    if row and row.margin and row.margin > 0 then
+        GameTooltip:AddLine(S.Text("Estimated profit") .. "  " .. C_CurrencyInfo.GetCoinTextureString(math.abs(row.margin)))
+    end
+    GameTooltip:Show()
+end
+
+local function Leave(button)
+    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+end
+
+local function Select(button)
+    if Blocked() or not button.recipe then return end
+    local info = Trade.GetRecipeInfo(button.recipe.id)
+    if info and info.learned and Trade.IsRecipeInSkillLine(button.recipe.id, panel.line) then
+        strip.page:SelectRecipe(info)
+        panel:Hide()
+    end
+end
+
+local function Row(index)
+    local row = Button(panel, WIDTH - 12, nil, Select)
+    row:SetPoint("TOPLEFT", 6, -34 - (index - 1) * 28)
+    row.icon = S.CreateTexture(row, nil, "ARTWORK")
+    row.icon:SetPoint("LEFT", 3, 0)
+    row.icon:SetSize(22, 22)
+    row.icon:SetTexCoord(.07, .93, .07, .93)
+    row.name = Label(row, WIDTH - 184)
+    row.name:SetPoint("LEFT", 31, 0)
+    row.name:SetJustifyH("LEFT")
+    row.chance = Label(row, 50)
+    row.chance:SetPoint("RIGHT", -88, 0)
+    row.chance:SetTextColor(1, .77, .31)
+    row.price = Label(row, 82)
+    row.price:SetPoint("RIGHT", -5, 0)
+    row.price:SetJustifyH("RIGHT")
+    row:SetScript("OnEnter", Enter)
+    row:SetScript("OnLeave", Leave)
+    return row
+end
+
+local function Paint(page)
+    local list = panel.list
+    local pages = math.max(1, math.ceil(#list / PAGE))
+    panel.page = math.max(1, math.min(page, pages))
+    panel.prev:SetEnabled(panel.page > 1)
+    panel.next:SetEnabled(panel.page < pages)
+    panel.counter:SetText(panel.page .. " / " .. pages)
+    for i, button in ipairs(panel.rows) do
+        local entry = list[(panel.page - 1) * PAGE + i]
+        button.recipe = entry
+        button:SetShown(entry ~= nil)
+        if entry then
+            button.icon:SetTexture(entry.icon)
+            button.name:SetText(entry.name)
+            local color = entry.quality and ITEM_QUALITY_COLORS[entry.quality]
+            if color then button.name:SetTextColor(color.r, color.g, color.b)
+            else
+                button.name:SetTextColor(1, 1, 1)
+            end
+            button.chance:SetText(entry.chance and ("~" .. entry.chance .. "%") or "")
+            local amount = entry.margin
+            if amount and amount > 0 then
+                button.price:SetTextColor(.41, .96, .65)
+                button.price:SetText(C_CurrencyInfo.GetCoinTextureString(amount))
+            else
+                button.price:SetText("")
+            end
+        end
+    end
+end
+
+local function Batch()
+    local scan = job
+    if not scan then return end
+    if Blocked() or not panel:IsVisible() then
+        panel:Hide()
+        return
+    end
+    local last = math.min(scan.next + 19, #scan.ids)
+    for i = scan.next, last do Recipe(scan, scan.ids[i]) end
+    scan.next = last + 1
+    if last < #scan.ids then
+        panel.counter:SetText(math.floor(last / #scan.ids * 100) .. "%")
+        C_Timer.After(0, scan.step)
+        return
+    end
+    job = nil
+    table.sort(scan.list, Order)
+    panel.list = scan.list
+    panel.empty:SetShown(#scan.list == 0)
+    panel.empty:SetText(S.Text("No matching recipes"))
+    Paint(1)
+end
+
+local function Lookup()
+    local api = Safety.Field(_G.Auctionator, "API")
+    local lookup = Safety.Field(Safety.Field(api, "v1"), "GetAuctionPriceByItemID")
+    if type(lookup) == "function" then return lookup end
+end
+
+local function Start(profit)
+    if Blocked() then return end
+    local profession = strip.root:GetProfessionInfo()
+    if not profession or not profession.professionID or profession.professionID == 0 then return end
+    local lookup = Lookup()
+    panel.line, panel.list, panel.profit = profession.professionID, {}, profit
+    Paint(1)
+    panel.all.text:SetTextColor(1, 1, 1)
+    panel.sales.text:SetTextColor(1, 1, 1)
+    local picked = profit and panel.sales or panel.all
+    picked.text:SetTextColor(.36, .86, 1)
+    panel:Show()
+    panel.empty:Show()
+    panel.help:SetText(lookup and S.Text("Auctionator • Minimum yield, required materials and 5% fee") or S.Text("Auctionator prices unavailable"))
+    job = nil
+    if profit and not lookup then
+        panel.empty:SetText(S.Text("Auctionator prices unavailable"))
+        return
+    end
+    panel.empty:SetText(S.Text("Loading recipes…"))
+    local scan = { lookup = profit and lookup, ids = Trade.GetAllRecipeIDs(), line = panel.line, profession = profession,
+        next = 1, prices = {}, list = {}, profit = profit }
+    if not scan.ids then return panel:Hide() end
+    job = scan
+    scan.step = function() if job == scan then Batch() end end
+    Batch()
+end
+
+local function Close()
+    job = nil
+    panel.list = {}
+    for _, row in ipairs(panel.rows) do
+        Leave(row)
+        row.recipe = nil
+    end
+end
+
+local function CreateBrowser()
+    panel = S.CreateFrame("Frame", nil, strip)
+    panel:Hide()
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:SetSize(WIDTH, 378)
+    panel:EnableMouse(true)
+    panel:EnableMouseWheel(true)
+    Background(panel, .035, .055, .077)
+    panel.all = Button(panel, 142, S.Text("Recipes"), function() Start(false) end)
+    panel.all:SetPoint("TOPLEFT", 6, -4)
+    panel.sales = Button(panel, WIDTH - 193, S.Text("Profitable recipes"), function() Start(true) end)
+    panel.sales:SetPoint("TOPLEFT", panel.all, "TOPRIGHT", 3, 0)
+    Button(panel, 30, "×", function() panel:Hide() end):SetPoint("TOPRIGHT", -6, -4)
+    panel.rows = {}
+    for i = 1, PAGE do panel.rows[i] = Row(i) end
+    panel.prev = Button(panel, 55, "<", function() Paint(panel.page - 1) end)
+    panel.prev:SetPoint("BOTTOMLEFT", 6, 34)
+    panel.next = Button(panel, 55, ">", function() Paint(panel.page + 1) end)
+    panel.next:SetPoint("BOTTOMRIGHT", -6, 34)
+    panel.counter = Label(panel, 160)
+    panel.counter:SetPoint("BOTTOM", 0, 40)
+    panel.empty = Label(panel, WIDTH - 16)
+    panel.empty:SetPoint("CENTER")
+    panel.help = Label(panel, WIDTH - 10)
+    panel.help:SetWordWrap(true)
+    panel.help:SetHeight(31)
+    panel.help:SetPoint("BOTTOM", 0, 6)
+    panel.help:SetTextColor(.68, .77, .85)
+    panel:SetScript("OnHide", Close)
+    panel:SetScript("OnMouseWheel", function(_, d) if not job then Paint(panel.page - d) end end)
+end
+
+local function Toggle()
+    if Blocked() then return end
+    if not panel then CreateBrowser() end
+    if panel:IsShown() then return panel:Hide() end
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", strip.root, "TOPRIGHT", 5, 0)
+    Start(false)
+end
+
+local function Switch(button)
+    if Blocked() or not button.line then return end
+    if panel then panel:Hide() end
+    Trade.OpenTradeSkill(button.line)
+end
+
+local function Tab(i)
+    local button = Button(strip, 27, nil, Switch)
+    button:SetPoint("LEFT", (i - 1) * 30, 0)
+    button.icon = S.CreateTexture(button, nil, "ARTWORK")
+    button.icon:SetSize(22, 22)
+    button.icon:SetPoint("CENTER")
+    button.icon:SetTexCoord(.08, .92, .08, .92)
+    button:SetScript("OnEnter", Enter)
+    button:SetScript("OnLeave", Leave)
+    return button
+end
+
+local function HidePanel()
+    if panel then panel:Hide() end
+end
+
+function Tools.Hide()
+    HidePanel()
+    if strip then strip:Hide() end
+end
+
+function Tools.Attach(root)
+    if not root:IsShown() or not root.CraftingPage or Blocked() then return end
+    if Trade.IsTradeSkillLinked() or Trade.IsTradeSkillGuild() then return Tools.Hide() end
+    S = NS.SuiteCore().Suite
+    if not strip then
+        strip = S.CreateFrame("Frame", nil, root.CraftingPage)
+        strip.root, strip.page, strip.tabs = root, root.CraftingPage, {}
+        strip:SetClampedToScreen(true)
+        strip:SetSize(280, 27)
+        strip:SetPoint("BOTTOM", root, "TOP", 0, 3)
+        strip.browse = Button(strip, 132, S.Text("Recipes"), Toggle)
+        strip:SetScript("OnHide", function()
+            strip.line = nil
+            HidePanel()
+        end)
+    end
+    local current = root:GetProfessionInfo()
+    if not current then return Tools.Hide() end
+    if strip.line == current.professionID and strip:IsVisible() then return end
+    strip.line = current.professionID
+    if panel and panel.line ~= current.professionID then panel:Hide() end
+    local count = 0
+    local slots = { GetProfessions() }
+    for i = 1, 5 do
+        local index = slots[i]
+        if index then
+            local name, icon, _, _, _, _, line = GetProfessionInfo(index)
+            if name and line and line > 0 then
+                count = count + 1
+                local button = strip.tabs[count] or Tab(count)
+                strip.tabs[count] = button
+                button.line, button.tip = line, name
+                button.icon:SetTexture(icon)
+                button:SetAlpha((current.parentProfessionID == line or current.professionID == line) and 1 or .73)
+                button:Show()
+            end
+        end
+    end
+    for i = count + 1, #strip.tabs do strip.tabs[i]:Hide() end
+    strip.browse:ClearAllPoints()
+    strip.browse:SetPoint("LEFT", count * 30, 0)
+    strip:Show()
+end

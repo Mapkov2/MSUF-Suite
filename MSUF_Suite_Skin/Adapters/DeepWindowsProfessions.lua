@@ -374,6 +374,11 @@ local function WatchProfessionMotion(state, root)
     end
 end
 
+local function ShowTools(state, frame)
+    state.toolsAttached = true
+    NS.ProfessionTools.Attach(frame)
+end
+
 local function ApplyProfessionRoot(state, root)
     if not root or not CategoryEnabled("profession") or root ~= Field(_G, "ProfessionsFrame") then return false, "disabled" end
     local combat = NS.IsCombatLocked()
@@ -382,6 +387,7 @@ local function ApplyProfessionRoot(state, root)
     if applied then
         FadeProfessionChrome(state, root)
         WatchProfessionMotion(state, root)
+        if not combat and not NS.Client.isForever then ShowTools(state, root) end
     end
     if NS.Client.isForever then
         local book = Field(root, "BookPage")
@@ -545,15 +551,16 @@ local function RequestSubtreePass(pass, subtree)
     ForActiveOwners(pass.category, ApplySubtree, pass, subtree, pass == PROFESSIONS_PASS)
 end
 
-local function RefreshProfessions(frame)
-    RequestRootPass(PROFESSIONS_PASS, frame, true)
-end
 
 local function ProfessionsTabSet(frame)
     RequestRootPass(PROFESSIONS_PASS, frame, false)
 end
 
 local function ProfessionsOpened(frame)
+    -- Opening a previously skinned frame skips the full chrome pass.
+    if not NS.Client.isForever and rootGenerations[frame] == Kit.SkinGeneration() then
+        ForActiveOwners("profession", ShowTools, frame)
+    end
     RequestRootPass(PROFESSIONS_PASS, frame, true)
 end
 
@@ -660,7 +667,7 @@ local function InstallProfessionsHooks()
     local crafting = Field(root, "CraftingPage")
     local orders = Field(root, "OrdersPage")
     HookInstance(root, "OnShow", ProfessionsOpened)
-    HookInstance(root, "Refresh", RefreshProfessions)
+    HookInstance(root, "Refresh", ProfessionsOpened)
     if NS.Client.isForever then
         HookInstance(Field(root, "BookPage"), "Update", RefreshProfessionBook)
         HookInstance(root, "RightTabSelected", ProfessionSelected)

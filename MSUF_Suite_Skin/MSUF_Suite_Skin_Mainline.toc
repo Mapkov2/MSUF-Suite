@@ -85,6 +85,9 @@ Adapters\QuestWindow.lua
 Adapters\QuestText.lua
 Adapters\MacroWindow.lua
 Adapters\DeepWindows.lua
+Adapters\CarrierFrames.lua
+Adapters\SkillRanks.lua
+Adapters\RecipeBrowser.lua
 Adapters\DeepWindowsProfessions.lua
 Adapters\SemanticHUD.lua
 Adapters\EquipmentInfo.lua

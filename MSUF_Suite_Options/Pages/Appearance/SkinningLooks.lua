@@ -521,7 +521,9 @@ function Looks.Tabs(head, ui, width)
     local bar = P.W.Segment(head, "", values, math.min(464, width - 122), { compact = true })
     bar:ClearAllPoints()
     bar:SetPoint("LEFT", head, "TOPLEFT", 16, -27)
-    P.M.BindSegment(ui.ctx, bar, function() return tab end, function(value) Looks.Choose(ui, value) end,
+    local function Current() return tab end
+    local pick = P.EditorNav.Tabs(ui.ctx, Current, function(value) Looks.Choose(ui, value) end, values)
+    P.M.BindSegment(ui.ctx, bar, Current, pick,
         P.Meta("suite_skin", "skinning", "view.scope", "ephemeral"))
     ui.skinTabs = bar
     bar:SetValue(tab)

@@ -781,6 +781,10 @@ EventUtil = nil
 -------------------------------------------------------------------------------
 
 local function Load(file, namespace)
+    if file == "DeepWindows.lua" then
+        local target = namespace or NS
+        target.ProfessionTools = { Attach = function() end, Hide = function() end }
+    end
     if file == "EncounterJournal.lua" then
         assert(loadfile(skin .. "Adapters/EncounterJournalPanels.lua"))("MSUF_Suite_Skin", namespace or NS)
     end

@@ -768,4 +768,11 @@ NS.RegisterLocale("enUS", {
     ["Learned automatically"] = "Learned automatically",
     ["Requires a class quest"] = "Requires a class quest",
     ["Class quest #%d (availability unconfirmed)"] = "Class quest #%d (availability unconfirmed)",
+    ["Auctionator prices unavailable"] = "Auctionator prices unavailable",
+    ["Auctionator • Minimum yield, required materials and 5% fee"] = "Auctionator • Minimum yield, required materials and 5% fee",
+    ["Estimated profit"] = "Estimated profit",
+    ["Estimated skill-up chance"] = "Estimated skill-up chance",
+    ["Loading recipes…"] = "Loading recipes…",
+    ["No matching recipes"] = "No matching recipes",
+    ["Profitable recipes"] = "Profitable recipes",
 })

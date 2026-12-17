@@ -185,7 +185,7 @@ local function KindTip(overlay, index, kind, label)
     holder:RegisterForClicks("LeftButtonUp")
     holder.label = T.Font(holder, "GameFontHighlightSmall", label, T.colors.text)
     holder:SetScript("OnClick", function()
-        if not P.Combat() then P.EditorRegistry.Module(ID).adapter.SetScope(kind) end
+        if not P.Combat() then P.HM.Navigate(P.EditorRegistry.Module(ID).adapter.SetScope, kind) end
     end)
     holder.kind, overlay.tips[index] = kind, holder
     return holder
@@ -319,14 +319,17 @@ function Looks.Attach(ui, mod)
     end
     state.page = P.LookPage.AttachShell(ui, Spec(OpenShared))
     state.overlay = Overlay(ui)
+    state.page.OpenLooks = function()
+        state.shared = nil
+        Follow(state, "all")
+    end
     -- Back to the looks: a click on the All tooltips tab while it shows the shared settings.
     local values = ui.headOpts and ui.headOpts.values or {}
     for index, button in ipairs(ui.selector and ui.selector.buttons or {}) do
         if values[index] and values[index].value == "all" then
             button:HookScript("OnClick", function()
                 if state.shared and P.EditorRegistry.Scope(mod) == "all" then
-                    state.shared = nil
-                    Follow(state, "all")
+                    P.HM.Navigate(state.page.OpenLooks)
                 end
             end)
         end
