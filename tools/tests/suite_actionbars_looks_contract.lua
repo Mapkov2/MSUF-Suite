@@ -89,6 +89,77 @@ for index = 1, P.Suite.ActionBarCount do
 end
 Check(drawn == on and on > 0, "the overview draws " .. drawn .. " of " .. on .. " bars that are on")
 
+-- The overview plays a sample. Its labels and hit areas stay put while only the icons disappear.
+do
+    local config, V = P.S.Config(ID), P.Suite.ActionBarEnum.VISIBILITY
+    local old, steps = {}, #M.historyUndo
+    local bridge = P.Suite.HostBridge
+    local reduced = bridge.MenuReducedMotion
+    bridge.MenuReducedMotion = function() return false end
+    for key, value in pairs({ bar1Visibility = V.ALWAYS, bar1UseGlobalVisibility = false,
+        bar2Visibility = V.MOUSEOVER, bar2UseGlobalVisibility = false, bar2Alpha = 80, bar2FadeAlpha = 0,
+        bar3Visibility = V.COMBAT, bar3UseGlobalVisibility = false, mouseoverShowAll = false }) do
+        old[key] = { config[key] }
+        config[key] = value
+    end
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    local one, two, three = overview.bars[1], overview.bars[2], overview.bars[3]
+    assert(one and two and three and two.icons, "missing independent visibility sample")
+    local function Tick()
+        MenuWorld.FireScript(overview.motion.frame, "OnUpdate", 2.1)
+    end
+    Check(one.icons:GetAlpha() > 0 and not one.rest:IsShown(), "Always should stay visible")
+    Check(two.icons:GetAlpha() == 0 and two.rest:IsShown() and two:IsShown(), "the hidden mouseover bar lost its hit area")
+    Check(three.icons:GetAlpha() == 0 and three.rest:IsShown(), "combat bar visible out of combat")
+    Tick()
+    Check(two.icons:GetAlpha() == .8 and not two.rest:IsShown(), "mouseover sample ignores configured opacity")
+    Tick()
+    Tick()
+    Check(three.icons:GetAlpha() > 0 and two.rest:IsShown(), "combat preview shows the wrong bars")
+    MenuWorld.FireScript(two, "OnEnter")
+    Check(two.icons:GetAlpha() == .8 and not two.rest:IsShown(), "manual hover did not take priority")
+    MenuWorld.FireScript(two, "OnLeave")
+    Check(two.rest:IsShown(), "leaving did not restore the idle state")
+    config.bar1Visibility, config.bar3Visibility = V.MOUSEOVER, V.MOUSEOVER
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Tick()
+    Check(overview.demo == one, "mouseover sample started on the wrong bar")
+    Tick()
+    if overview.battle then Tick() Tick() end
+    Tick()
+    Check(overview.demo == two and not two.rest:IsShown(), "mouseover sample only ever showed the first bar")
+    local enum = P.Suite.ActionBarEnum
+    old.bar3CondCombine, old.bar3CondCombat = { config.bar3CondCombine }, { config.bar3CondCombat }
+    old.bar3CondMouseover = { config.bar3CondMouseover }
+    config.bar1Visibility, config.bar3Visibility = V.ALWAYS, V.CUSTOM
+    config.bar3CondCombine, config.bar3CondCombat, config.bar3CondMouseover = enum.COMBINE.ALL, enum.CONDITION.YES, true
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Tick()
+    Tick()
+    Tick()
+    Check(three.rest:IsShown(), "combat without mouseover revealed a bar requiring both")
+    Tick()
+    Check(overview.combatDemo == three and not three.rest:IsShown(), "combined combat and hover never revealed the bar")
+    config.bar3Visibility = V.COMBAT
+    bridge.MenuReducedMotion = function() return true end
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Check(not overview.motion.armed and two.rest:IsShown(), "reduced motion did not hold the resting state")
+    MenuWorld.FireScript(two, "OnEnter")
+    Check(two.icons:GetAlpha() == .8, "reduced motion suppressed a real hover")
+    MenuWorld.FireScript(two, "OnLeave")
+    bridge.MenuReducedMotion = reduced
+    config.bar2UseGlobalVisibility, old.globalVisibility = true, { config.globalVisibility }
+    config.globalVisibility = V.ALWAYS
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Check(not two.rest:IsShown(), "shared visibility was ignored")
+    config.bar2Visibility = V.NEVER
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Check(not two:IsShown(), "global visibility revived a disabled bar")
+    for key, before in pairs(old) do config[key] = before[1] end
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    Check(#M.historyUndo == steps, "visibility sample wrote history")
+end
+
 -- 2. cards.
 local KEYS = { "look" }
 for key in pairs(P.catalog[ID].look.visualKeys) do KEYS[#KEYS + 1] = key end
@@ -144,6 +215,15 @@ Check(Adapter.BarOff(3) ~= wasOn, "the bar 3 chip did not switch bar 3 back")
 -- 4. the wide button, the tab and a search hit.
 Click(page.wide)
 Check(not page.active and ui.elementPanel:IsShown() and not overview:IsShown(), "For all action bars does not show the settings")
+if M.NavigateMenu then
+    Check(M.GoBackPage() and page.active and overview:IsShown(), "Back skipped Action Bars Looks")
+    Check(M.GoForwardPage() and not page.active and ui.inspector:IsShown(), "Forward skipped the shared settings")
+    Click(ui.selector.buttons[2])
+    Check(P.EditorRegistry.Scope(mod) == "bar1", "fixture did not open the first bar")
+    Click(ui.selector.buttons[1])
+    Check(page.active and M.GoBackPage() and P.EditorRegistry.Scope(mod) == "bar1", "Back hit intermediate All bars settings")
+    Check(M.GoBackPage() and P.EditorRegistry.Scope(mod) == "all" and not page.active, "Back lost shared bar settings")
+end
 local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
 if tab then
     Click(tab)
@@ -165,6 +245,18 @@ Check(P.EditorRegistry.Scope(mod) == "bar" .. first and not page.active and not 
 
 do
     local preview = Adapter.preview
+    local open, active, park = P.S.OpenEditMode, M.IsMSUFEditModeActive, M.ParkMenuForEditMode
+    local selected, parked
+    M.IsMSUFEditModeActive = function() return selected ~= nil end
+    M.ParkMenuForEditMode = function(focus) parked = focus end
+    P.S.OpenEditMode = function(id, key, strict, popup)
+        assert(id == ID and strict and popup, "toolbar must open only the requested mover")
+        selected = key
+        return true
+    end
+    Click(M.dashboardToolbarEditModeButton)
+    Check(selected == "bar" .. first and parked, "Move & resize did not follow the active tab")
+    P.S.OpenEditMode, M.IsMSUFEditModeActive, M.ParkMenuForEditMode = open, active, park
     Check(preview.fields:BoxFor("bar" .. first .. "Size") and preview.fields:BoxFor("bar" .. first .. "X")
         and preview.fields:BoxFor("bar" .. first .. "Y"), "the initial preview lacks size and position")
     for _, key in ipairs({ "highlights", "usable" }) do

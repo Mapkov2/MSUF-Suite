@@ -225,6 +225,35 @@ config.bar4Background,config.bar4BackgroundPadding,config.bar4BackgroundColor,co
 AB.LayoutBar(layout)
 local bg=layout.background
 assert(bg.shown and bg.points[1][4]==-3 and bg.points[1][5]==3 and bg.color[1]==1 and bg.color[4]==.4)
+-- A profile from a larger display must leave the hover area reachable.
+do
+    local saved = AB.bars
+    AB.bars = {}
+    local function Install(index, point, x, y, vertical)
+        local bar = { index=index, key=AB.KEYS[index], header=Region(), buttons={}, background=Region() }
+        AB.bars[index] = bar
+        local k = bar.key
+        config[k.Point], config[k.X], config[k.Y], config[k.Visibility] = point, x, y, 4
+        config[k.Vertical], config[k.Rows], config[k.Spacing], config[k.Size] = vertical, vertical and 12 or 1, 0, 40
+        AB.LayoutBar(bar)
+        return bar.header
+    end
+    local one, two = Install(1,5,0,-700,false), Install(2,5,0,-660,false)
+    local side, fixed = Install(3,8,1220,339,true), Install(5,6,0,-130,true)
+    AB.FitBars()
+    assert(one.points[1][5] >= -364 and two.points[1][5] >= one.points[1][5]+40, "two bars outside or stacked together")
+    assert(side.points[1][4] <= 452 and fixed.points[1][4] == 0, "side bar covers another bar")
+    assert(config.bar1Y == -700 and config.bar3X == 1220, "recovery overwrote the saved layout")
+    config.bar1Visibility = 6
+    AB.FitBars()
+    assert(two.points[1][5] == -364, "disabled bar still takes space")
+    local w,h = UIParent.GetWidth,UIParent.GetHeight
+    UIParent.GetWidth,UIParent.GetHeight = function() return 3200 end,function() return 1800 end
+    AB.FitBars()
+    assert(two.points[1][5] == -660, "saved offset lost after changing screen")
+    UIParent.GetWidth,UIParent.GetHeight = w,h
+    AB.bars = saved
+end
 -- Pixel snapping rounds to physical pixels (here 1.5 UI units per pixel).
 GetPhysicalScreenSize=function() return 800,512 end
 assert(AB.Snap(40)==40.5 and AB.Snap(-4)==-4.5 and AB.Snap(0)==0)

@@ -352,15 +352,22 @@ local function Collect(config)
     end
 end
 
+local lastWidth, lastHeight
 local function ApplyLayout()
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    local fit = width ~= lastWidth or height ~= lastHeight
+    lastWidth, lastHeight = width, height
     for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
         if bar and (work.allGeometry or barWork[index].layout) then
             if index >= BAR.STANCE then AB.Adopt(index) end
             AB.LayoutBar(bar)
+            fit = true
             if index == BAR.STANCE then bar.forms, bar.formCount = AB.HasForms() end
         end
+        if barWork[index].visible then fit = true end
     end
+    if fit then AB.FitBars() end
 end
 
 local function ApplyStyle()

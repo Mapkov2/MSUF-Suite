@@ -73,7 +73,7 @@ local function Group(ui)
     fade.ramp = group:CreateAnimation("Alpha")
     local function Ended()
         fade.startedAt = nil
-        ui.motion:Group("fade", nil)
+        ui.motion:Group(ui.index or "fade", nil)
     end
     group:SetScript("OnFinished", Ended)
     group:SetScript("OnStop", Ended)
@@ -87,7 +87,7 @@ local function Halt(ui)
         fade.startedAt = nil
         fade.group:Stop()
     end
-    ui.motion:Group("fade", nil)
+    ui.motion:Group(ui.index or "fade", nil)
 end
 
 -- The canvas holds its final opacity at once, as the bars' header does; a pointer
@@ -106,7 +106,7 @@ local function Apply(ui, bar, alpha, seconds, animate)
     fade.ramp:SetToAlpha(alpha)
     fade.ramp:SetDuration(seconds)
     fade.from, fade.seconds, fade.startedAt = from, seconds, now
-    ui.motion:Group("fade", group)
+    ui.motion:Group(ui.index or "fade", group)
     ui.motion:Refresh()
 end
 
@@ -151,4 +151,160 @@ function Motion.Attach(ui)
     ui.host:HookScript("OnHide", function()
         ui.hover, ui.fade.bar = false, nil
     end)
+end
+
+-- All bars uses the same visibility owner and alpha ramp as a single bar. The sample
+-- has no live inputs: solo outdoors, on foot, a hostile target only during combat.
+local E = Suite.ActionBarEnum
+local V = E.VISIBILITY
+local customIdle = { inInstance = false, casting = false, skyriding = false }
+local customKeys = { "CondCombat", "CondTarget", "CondMounted", "CondFocus", "CondFlying", "CondGroup", "CondHousing" }
+
+local function Match(suffix, choice, combat)
+    if suffix == "CondCombat" then return (choice == E.CONDITION.YES) == combat end
+    if suffix == "CondTarget" then
+        if not combat then return choice == E.TARGET_CONDITION.NONE end
+        return choice == E.TARGET_CONDITION.EXISTS or choice == E.TARGET_CONDITION.HOSTILE
+    end
+    if suffix == "CondGroup" then return choice == 3 or choice == 6 or choice == 7 end
+    return choice == E.CONDITION.NO
+end
+
+local function Custom(c, index, combat, over)
+    local p = Suite.ActionBarVisibilityPrefix(c, index)
+    local all = c[p .. "CondCombine"] == E.COMBINE.ALL
+    local has, matched = false, all
+    for _, suffix in ipairs(customKeys) do
+        local choice = c[p .. suffix] or 1
+        if choice > 1 and (suffix ~= "CondHousing" or not Suite.Client.isForever) then
+            has = true
+            if Match(suffix, choice, combat) ~= all then
+                matched = not all
+                break
+            end
+        end
+    end
+    local context = Suite.ActionBarHasContext(c, index)
+    local hover = c[p .. "CondMouseover"]
+    if has and matched ~= all then return matched end
+    if all then
+        if context and not Suite.ActionBarContextPasses(c, index, customIdle) then return false end
+        return not hover or over
+    end
+    if context and Suite.ActionBarContextPasses(c, index, customIdle) then return true end
+    return hover and over or not (has or context or hover)
+end
+
+local function Visible(c, index, mode, combat, over)
+    if mode == V.CUSTOM then return Custom(c, index, combat, over) end
+    if mode == V.MOUSEOVER_OR_COMBAT then return over or combat end
+    if mode == V.MOUSEOVER then return over end
+    if mode == V.COMBAT then return combat end
+    if mode == V.OUT_OF_COMBAT then return not combat end
+    return mode == V.ALWAYS
+end
+
+-- Cache the four outcomes at paint time. No config walk or new label on a motion tick.
+local labels = { "Always", "In combat", "Out of combat", "Mouseover", "Mouseover or combat", "Never", "Custom conditions" }
+function Motion.OverviewRule(bar, c, key)
+    local index = bar.index
+    local mode = Suite.ActionBarVisibilityMode(c, index)
+    local hover = Suite.ActionBarHoverFade(c, index, mode)
+    local opacity, rest = c[key .. "Alpha"] / 100, hover and c[key .. "FadeAlpha"] / 100 or 0
+    bar.atRest = Visible(c, index, mode, false, false) and opacity or rest
+    bar.inCombat = Visible(c, index, mode, true, false) and opacity or rest
+    bar.overRest = Visible(c, index, mode, false, true) and opacity or rest
+    bar.overCombat = Visible(c, index, mode, true, true) and opacity or rest
+    bar.fadeTime = hover and c[key .. "FadeDuration"] or 0
+    bar.rule = Tr(labels[mode])
+    bar.hoverRule, bar.custom = hover, mode == V.CUSTOM
+end
+
+local function Display(o, animate)
+    local combat = o.phase >= 3
+    local focus = o.pointer or o.phase == 1 and o.demo or o.phase == 4 and o.combatDemo
+    local together = focus and focus.hoverRule and o.together
+    for _, bar in pairs(o.bars) do
+        if bar:IsShown() then
+            local over = bar == focus or together
+            local alpha
+            if combat then alpha = over and bar.overCombat or bar.inCombat
+            else alpha = over and bar.overRest or bar.atRest end
+            Apply(bar, bar.index, alpha, bar.fadeTime, animate)
+            bar.rest:SetShown(alpha == 0)
+            if bar == focus then bar.tag:SetTextColor(0.39, 0.9, 0.83, 1)
+            elseif alpha == 0 then bar.tag:SetTextColor(.72, .77, .8, 1)
+            else bar.tag:SetTextColor(1, 1, 1, 1) end
+        end
+    end
+    local label = combat and o.fighting or o.peace
+    if focus then label = combat and focus.combatLabel or o.pointer and focus.description or focus.demoLabel end
+    P.SetTranslatedText(o.status, label)
+end
+
+-- Visit each mouseover bar in screen configuration order. Some custom rules
+-- require both combat and hover, so only demonstrate those during combat.
+local function NextDemo(o, previous, combat)
+    local count = Suite.ActionBarCount
+    local start = previous and previous.index or 0
+    for i = 1, count do
+        local bar = o.bars[(start + i - 1) % count + 1]
+        if bar and bar:IsShown() then
+            local normal = bar.atRest ~= bar.overRest
+            if combat and not normal and bar.inCombat ~= bar.overCombat then return bar end
+            if not combat and normal then return bar end
+        end
+    end
+end
+
+local function Advance(dt, driver)
+    local o = driver.overview
+    if o.pointer then return true end
+    o.elapsed = o.elapsed + dt
+    if o.elapsed < 2 then return true end
+    o.elapsed = 0
+    local previous = o.phase
+    o.phase = (previous + 1) % 5
+    if o.phase == 1 and not o.demo then o.phase = 3 end
+    if previous == 1 then o.demo = NextDemo(o, o.demo, false) end
+    if previous == 4 then o.combatDemo = NextDemo(o, o.combatDemo, true) end
+    if o.phase == 2 and not o.battle or o.phase == 4 and not o.combatDemo then o.phase = 0 end
+    Display(o, previous == 1 or o.phase == 1 or o.phase == 4)
+    return true
+end
+
+function Motion.OverviewPointer(bar, entered)
+    local o = bar.overview
+    if not entered and o.pointer ~= bar then return end
+    o.pointer = entered and bar or nil
+    if o.phase == 1 then o.phase = 0 end
+    if o.phase == 4 then o.phase = 3 end
+    o.elapsed = 0
+    Display(o, true)
+end
+
+function Motion.Overview(o, c)
+    if not o.motion then
+        o.motion = P.PreviewMotion.New(o, { fps = 4 })
+        o.motion.overview = o
+        o.peace, o.fighting = Tr("Out of combat"), Tr("In combat")
+    end
+    o.demo, o.combatDemo = NextDemo(o, nil, false), NextDemo(o, nil, true)
+    o.together, o.battle, o.custom = c.mouseoverShowAll, o.combatDemo ~= nil, false
+    for index = 1, Suite.ActionBarCount do
+        local bar = o.bars[index]
+        if bar and bar:IsShown() then
+            bar.motion = o.motion
+            bar.combatLabel = bar.demoLabel .. " · " .. o.fighting
+            if bar.custom then o.custom = true end
+            if bar.inCombat ~= bar.atRest then o.battle = true end
+        end
+    end
+    if o.pointer and not o.pointer:IsShown() then o.pointer = nil end
+    o.phase, o.elapsed = 0, 0
+    Display(o, false)
+    local animate = not Reduced() and (o.demo or o.battle)
+    o.status:SetShown(o.demo ~= nil or o.battle or o.custom)
+    if animate then o.motion:Track("visibility", Advance) else o.motion:Untrack("visibility") end
+    o.motion:Refresh()
 end

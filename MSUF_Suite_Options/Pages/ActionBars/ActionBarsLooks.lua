@@ -145,17 +145,69 @@ local function PaintCard(_, frame, values)
 end
 
 ------------------------------------------------------------------ every bar on the screen
+local Motion = P.ActionBarsPreviewMotion
+local function HiddenBar(bar)
+    -- A dashed outline is still a hit area. Never hide the button or its name.
+    local rest = CreateFrame("Frame", nil, bar)
+    rest:SetAllPoints(bar)
+    rest:EnableMouse(false)
+    local eye = rest:CreateTexture(nil, "ARTWORK")
+    eye:SetTexture("Interface\\AddOns\\MSUF_Suite\\Media\\GroupFinder\\Eye")
+    eye:SetPoint("CENTER")
+    eye:SetVertexColor(.65, .71, .76, .9)
+    local slash = T.Font(rest, "GameFontNormal", "/", T.colors.title)
+    slash:SetPoint("CENTER")
+    rest.eye, rest.slash, rest.marks = eye, slash, {}
+    for i = 1, 14 do
+        local dash = rest:CreateTexture(nil, "BORDER")
+        dash:SetColorTexture(.55, .65, .68, .64)
+        rest.marks[i] = dash
+    end
+    return rest
+end
+
+local function PlaceOutline(rest, width, tall)
+    local horizontal = width >= tall
+    local long, short = math.max(width, tall), math.min(width, tall)
+    local size = math.min(18, short - 2)
+    rest.eye:SetSize(math.max(1, size), math.max(1, size))
+    rest.eye:SetShown(size >= 8)
+    rest.slash:SetShown(size >= 8)
+    local span = math.max(1, long / 6 - 4)
+    for i, t in ipairs(rest.marks) do
+        t:ClearAllPoints()
+        if i <= 12 then
+            local offset = (i - 1) % 6 * long / 6 + 2
+            t:SetSize(horizontal and span or 1, horizontal and 1 or span)
+            if horizontal then t:SetPoint(i <= 6 and "TOPLEFT" or "BOTTOMLEFT", offset, 0)
+            else t:SetPoint(i <= 6 and "TOPLEFT" or "TOPRIGHT", 0, -offset) end
+        else
+            t:SetSize(horizontal and 1 or short, horizontal and short or 1)
+            t:SetPoint(i == 13 and "TOPLEFT" or "BOTTOMRIGHT")
+        end
+    end
+end
+
 local function OverviewBar(o, index)
     local bar = o.bars[index]
     if bar then return bar end
     bar = CreateFrame("Button", nil, o.screen)
-    bar.cells, bar.index = {}, index
+    bar.cells, bar.index, bar.overview = {}, index, o
+    bar.icons = CreateFrame("Frame", nil, bar)
+    bar.icons:SetAllPoints(bar)
+    bar.icons:EnableMouse(false)
+    bar.canvas, bar.fade, bar.rest = bar.icons, {}, HiddenBar(bar)
     bar.tag = T.Font(bar, "GameFontHighlightSmall", "", T.colors.text)
-    P.SetTranslatedText(bar.tag, P.ActionBarsScopeLabel("bar" .. index))
+    bar.name = P.ActionBarsScopeLabel("bar" .. index)
+    bar.tag:SetWordWrap(false)
     HM.SkipHistoryCheckpoint(bar)
-    bar:SetScript("OnClick", function() Module().adapter.SetScope("bar" .. index) end)
-    bar:SetScript("OnEnter", function(self) P.PreviewInteraction.Outline(self, true) end)
-    bar:SetScript("OnLeave", function(self) P.PreviewInteraction.Outline(self, false) end)
+    bar:SetScript("OnClick", function() P.HM.Navigate(Module().adapter.SetScope, "bar" .. index) end)
+    local function Hover(self, on)
+        P.PreviewInteraction.Outline(self, on)
+        if self.motion then Motion.OverviewPointer(self, on) end
+    end
+    bar:SetScript("OnEnter", function(self) Hover(self, true) end)
+    bar:SetScript("OnLeave", function(self) Hover(self, false) end)
     o.bars[index] = bar
     return bar
 end
@@ -163,7 +215,7 @@ end
 -- A bar at its screen place (anchor point and offset on the screen, scaled by s), its buttons as the bar lays them out
 -- (square action buttons at their height percent, as the bar preview draws them).
 local ENUM = Suite.ActionBarEnum
-local function PaintBar(bar, c, look, s, bars)
+local function PaintBar(bar, c, look, s)
     local p, index = "bar" .. bar.index, bar.index
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
@@ -173,39 +225,21 @@ local function PaintBar(bar, c, look, s, bars)
     local height = math.max(2, size * percent / 100)
     local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)
     bar:SetSize(width, tall)
-    -- The bar's anchor point at its offset, kept inside the screen picture (a saved place off this screen's edge,
-    -- another resolution's, still shows its bar at that edge).
-    local point = Suite.AnchorPoints[c[p .. "Point"]] or "BOTTOM"
-    local fx = point:find("LEFT") and 0 or point:find("RIGHT") and 1 or 0.5
-    local fy = point:find("TOP") and 0 or point:find("BOTTOM") and 1 or 0.5
-    local screenWidth, screenHeight = bar:GetParent():GetWidth(), bar:GetParent():GetHeight()
-    local left = fx * (screenWidth - width) + c[p .. "X"] * s
-    local top = fy * (screenHeight - tall) - c[p .. "Y"] * s
-    left = math.max(0, math.min(left, screenWidth - width))
-    if top + tall > screenHeight then
-        top = screenHeight - tall
-        -- Stack bars that would otherwise land on the same bottom edge.
-        for i = 1, index - 1 do
-            local prior = bars[i]
-            if prior and prior:IsShown() and prior.bottomEdge and left < prior.left + prior:GetWidth()
-                and prior.left < left + width then
-                top = math.min(top, prior.bottomEdge - tall - 5)
-            end
-        end
-        bar.bottomEdge = top
-    else
-        bar.bottomEdge = nil
-    end
-    bar.left = left
-    top = math.max(0, top)
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", bar:GetParent(), "TOPLEFT", left, -top)
+    Motion.OverviewRule(bar, c, p)
+    PlaceOutline(bar.rest, width, tall)
+    bar.description = bar.name .. " · " .. bar.rule
+    bar.demoLabel = bar.name .. " · " .. Tr("Mouseover")
+    local box = bar.screenBox or {}
+    bar.screenBox = box
+    box.point = Suite.AnchorPoints[c[p .. "Point"]] or "BOTTOM"
+    box.x, box.y = c[p .. "X"] * s, c[p .. "Y"] * s
+    box.w, box.h, box.on = width, tall, true
     for i = 1, math.max(n, #bar.cells) do
-        local cell = bar.cells[i] or NewCell(bar)
+        local cell = bar.cells[i] or NewCell(bar.icons)
         bar.cells[i] = cell
         if i <= n then
             local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, c[p .. "Start"])
-            PaintCell(cell, bar, col * (size + gap), row * (height + gap), size, height, index, i, look, c[p .. "Keybind"],
+            PaintCell(cell, bar.icons, col * (size + gap), row * (height + gap), size, height, index, i, look, c[p .. "Keybind"],
                 c[p .. "ShowEmpty"])
         else
             ShowCell(cell, false)
@@ -232,8 +266,26 @@ local function PaintOverview(o)
         local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index)
         local bar = (shown or o.bars[index]) and OverviewBar(o, index)
         if bar then bar:SetShown(shown) end
-        if shown then PaintBar(bar, c, look, s, o.bars) end
+        if shown then PaintBar(bar, c, look, s)
+        elseif bar and bar.screenBox then bar.screenBox.on = false end
     end
+    Suite.FitActionBars(o.bars, screenWidth * s, screenHeight * s, 5 * s)
+    for index = 1, COUNT do
+        local bar = o.bars[index]
+        local box = bar and bar.screenBox
+        if box and box.on then
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", o.screen, "TOPLEFT", box.left, box.bottom + box.h - screenHeight * s)
+            local tag = bar.tag
+            P.SetTranslatedText(tag, bar.description)
+            if box.w < box.h or tag:GetStringWidth() + 8 > box.left then P.SetTranslatedText(tag, bar.name) end
+            if box.w >= box.h and tag:GetStringWidth() + 6 > box.left then
+                tag:ClearAllPoints()
+                tag:SetPoint("LEFT", bar, "RIGHT", 6, 0)
+            end
+        end
+    end
+    Motion.Overview(o, c)
 end
 
 local function NewOverview(column)
@@ -244,8 +296,11 @@ local function NewOverview(column)
     o:SetClipsChildren(true)
     P.LookPage.Stone(o)
     o.bars = {}
+    o.status = T.Font(o, "GameFontHighlightSmall", "", T.colors.muted)
+    o.status:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", 12, 8)
+    o:SetScript("OnHide", function(self) self.pointer = nil end)
     o.hint = T.Font(o, "GameFontNormal", "", T.colors.title, T.EditorRole("editorSection"))
-    P.SetTranslatedText(o.hint, Tr("Click a bar to change only that one"))
+    P.SetTranslatedText(o.hint, Tr("Click a bar to edit it or change when it appears."))
     o.zoom = P.PreviewToolbar.NewZoom(function() PaintOverview(o) end)
     o.zoomBar = P.PreviewToolbar.New(o, { actions = o.zoom.actions })
     o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
@@ -297,7 +352,11 @@ end
 -- The preview leaves the overview before the new tab's paint and exact fields (OnScope) take their place.
 local onScope = Adapter.OnScope
 function Adapter.OnScope(scope)
-    if not Adapter.AllBars() then ShowOverview(false, true) end
+    if not Adapter.AllBars() then
+        -- Returning via All bars opens Looks in one step. History can still reopen the shared settings.
+        if P.EditorNav.tracksSteps then state.view = "looks" end
+        ShowOverview(false, true)
+    end
     onScope(scope)
     Looks.Follow(true)
 end
@@ -361,7 +420,7 @@ local function Spec()
         caption = "Changes border, highlights and text colors. Your spells and keys stay.", columns = 2, stone = true,
         looks = CARDS, keys = Keys, values = Values, paint = PaintCard, keepMatchingLook = true,
         rows = {
-            { kind = "chips", title = "Bars on my screen", items = BarChips() },
+            { kind = "chips", title = "Enabled bars (including mouseover)", items = BarChips() },
             { kind = "chips", title = "On every button", items = { EveryButtonChip("Keybinds", "Keybind"),
                 EveryButtonChip("Macro names", "Macro"), { key = "cooldownNumbers", name = "Cooldown numbers" } } },
         },
@@ -379,12 +438,12 @@ function Looks.Attach(ctx, ui)
     end
     ui.actionBarLooks = P.LookPage.AttachShell(ui, Spec())
     local tab = ui.selector and ui.selector.buttons and ui.selector.buttons[1]
-    if tab then
-        tab:HookScript("OnClick", function()
-            state.view = "looks"
-            Looks.Follow()
-        end)
+    local function OpenLooks()
+        state.view = "looks"
+        Looks.Follow()
     end
+    ui.actionBarLooks.OpenLooks = OpenLooks
+    if tab then tab:HookScript("OnClick", function() P.HM.Navigate(OpenLooks) end) end
     M.TrackRefresh(ctx, function()
         if ui.actionBarLooks.active then ui.actionBarLooks:Refresh() end
         local o = Adapter.preview and Adapter.preview.overview

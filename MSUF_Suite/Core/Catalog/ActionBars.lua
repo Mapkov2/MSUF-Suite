@@ -67,6 +67,49 @@ function NS.ActionBarGrid(n, rows, vertical)
     local per = math.ceil(n / r)
     return per, math.ceil(n / per), r
 end
+-- Fit only displaced bars. Keep valid positions fixed, including intentional
+-- overlaps. Stack recovered rows or columns inward from the nearest edge.
+function NS.FitActionBars(bars, sw, sh, gap)
+    for i = 1, BAR_COUNT do
+        local box = bars[i] and bars[i].screenBox
+        if box and box.on then
+            local point = box.point
+            local rx = point:find("LEFT") and 0 or point:find("RIGHT") and 1 or .5
+            local ry = point:find("BOTTOM") and 0 or point:find("TOP") and 1 or .5
+            box.baseX, box.baseY = rx * (sw - box.w), ry * (sh - box.h)
+            local x, y = box.baseX + box.x, box.baseY + box.y
+            box.left = math.max(0, math.min(x, sw - box.w))
+            box.bottom = math.max(0, math.min(y, sh - box.h))
+            box.moved = box.left ~= x or box.bottom ~= y
+        end
+    end
+    for i = 1, BAR_COUNT do
+        local box = bars[i] and bars[i].screenBox
+        if box and box.on and box.moved then
+            local column = box.h > box.w
+            local inward = column and box.left < sw / 2 or not column and box.bottom < sh / 2
+            for pass = 1, BAR_COUNT do
+                local blocked
+                for j = 1, BAR_COUNT do
+                    local other = bars[j] and bars[j].screenBox
+                    if other and other.on and (j < i or not other.moved)
+                        and box.left < other.left + other.w and other.left < box.left + box.w
+                        and box.bottom < other.bottom + other.h and other.bottom < box.bottom + box.h then
+                        if column then
+                            local x = inward and other.left + other.w + gap or other.left - box.w - gap
+                            if x >= 0 and x + box.w <= sw then box.left, blocked = x, true end
+                        else
+                            local y = inward and other.bottom + other.h + gap or other.bottom - box.h - gap
+                            if y >= 0 and y + box.h <= sh then box.bottom, blocked = y, true end
+                        end
+                    end
+                end
+                if not blocked then break end
+            end
+        end
+    end
+end
+
 -- Cell of 0-based button i. Row 0 is the top row and column 0 the left
 -- column for "Top left"; a right corner mirrors the columns, a bottom corner
 -- the rows.

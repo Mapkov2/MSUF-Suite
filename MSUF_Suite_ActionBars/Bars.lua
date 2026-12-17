@@ -360,6 +360,45 @@ local function AutomaticFlyout(header, columns, rows)
     return x > width / 2 and "LEFT" or "RIGHT"
 end
 
+-- Called from the out-of-combat layout pass. Never persist a screen fit.
+function AB.FitBars()
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    if not sw or not sh or sw <= 0 or sh <= 0 then return end
+    for i = 1, BAR_COUNT do
+        local bar = AB.bars[i]
+        if bar and bar.screenBox then
+            bar.screenBox.on = M.config[bar.key.Visibility] ~= AB.ENUM.VISIBILITY.NEVER
+        end
+    end
+    NS.FitActionBars(AB.bars, sw, sh, 5)
+    for i = 1, BAR_COUNT do
+        local bar = AB.bars[i]
+        local box = bar and bar.screenBox
+        if box and box.on then
+            local x, y = box.x, box.y
+            if box.moved then x, y = box.left - box.baseX, box.bottom - box.baseY end
+            if box.liveX ~= x or box.liveY ~= y then
+                bar.header:ClearAllPoints()
+                bar.header:SetPoint(box.point, UIParent, box.point, x, y)
+                box.liveX, box.liveY = x, y
+            end
+        end
+    end
+end
+
+local function PlaceBarHeader(bar, columns, rows, size, height, spacing)
+    local config, keys, header = M.config, bar.key, bar.header
+    local box = bar.screenBox or {}
+    bar.screenBox = box
+    box.w, box.h = columns * size + (columns - 1) * spacing, rows * height + (rows - 1) * spacing
+    box.point = NS.ActionBarAnchorPoints[config[keys.Point]] or "CENTER"
+    box.x, box.y = AB.Snap(config[keys.X]), AB.Snap(config[keys.Y])
+    box.liveX, box.liveY = box.x, box.y
+    header:SetSize(box.w, box.h)
+    header:ClearAllPoints()
+    header:SetPoint(box.point, UIParent, box.point, box.x, box.y)
+end
+
 -- Positions a bar and its buttons from the layout contract. Protected
 -- geometry: callers run it out of combat only.
 function AB.LayoutBar(bar)
@@ -376,10 +415,7 @@ function AB.LayoutBar(bar)
     local height = bar.owned and not config[keys.RoundButtons] and config.buttonShape == NS.ActionBarEnum.BUTTON_SHAPE.SQUARE
         and AB.Snap(config[keys.Size] * (config[keys.HeightPercent] or 100) / 100) or size
     local step = size + spacing
-    header:SetSize(columns * size + (columns - 1) * spacing, rows * height + (rows - 1) * spacing)
-    local point = NS.ActionBarAnchorPoints[config[keys.Point]] or "CENTER"
-    header:ClearAllPoints()
-    header:SetPoint(point, UIParent, point, AB.Snap(config[keys.X]), AB.Snap(config[keys.Y]))
+    PlaceBarHeader(bar, columns, rows, size, height, spacing)
     for i = 1, min(count, #bar.buttons) do
         local button = bar.buttons[i].button
         local col, row = AB.Cell(i - 1, columns, rows, r, vertical, start)
