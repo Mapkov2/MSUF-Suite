@@ -28,7 +28,7 @@ local function CarriedGems()
                             local name = item.itemName
                             if not S.Public(name) or type(name) ~= "string" then name = tostring(item.itemID) end
                             gem = { id = item.itemID, name = name, icon = item.iconFileID,
-                                count = 0, bag = bag, slot = slot }
+                                count = 0, bag = bag, slot = slot, link = item.hyperlink }
                             gems[item.itemID] = gem
                         end
                         gem.count = gem.count + item.stackCount
@@ -44,6 +44,67 @@ local function CarriedGems()
         return a.name < b.name
     end)
     return list
+end
+
+-- 12.2 ItemSocketingUI: propose a gem only from the user's click. The
+-- native frame validates compatibility and owns all irreversible decisions.
+local function Ready(row, gem)
+    if not M.active or NS.InCombat() or not gem or row.gem ~= gem then return false end
+    local panel = M.panel
+    if not panel or not panel:IsShown() then return false end
+    local parent = panel:GetParent()
+    return parent and parent == _G.ItemSocketingFrame and parent:IsShown()
+end
+
+local function Propose(row, gem, index)
+    if not Ready(row, gem) or GetCursorInfo() then return end
+    local item = C_Container.GetContainerItemInfo(gem.bag, gem.slot)
+    if not S.Public(item) or not item or not S.Public(item.isLocked) or item.isLocked then return end
+    if not S.Finite(item.itemID) or item.itemID ~= gem.id or S.PublicText(item.hyperlink) ~= gem.link then return end
+    local count = C_ItemSocketInfo.GetNumSockets()
+    if not S.Finite(count) or index > count then return end
+    C_Container.PickupContainerItem(gem.bag, gem.slot)
+    local kind, id = GetCursorInfo()
+    if S.Public(kind) and kind == "item" and S.Finite(id) and id == gem.id then
+        C_ItemSocketInfo.ClickSocketButton(index)
+        if CursorHasItem() then ClearCursor() end
+    end
+end
+
+local function ChooseSocket(row)
+    local gem = row.gem
+    if not Ready(row, gem) then return end
+    local count = C_ItemSocketInfo.GetNumSockets()
+    if not S.Finite(count) or count < 1 then return end
+    S.ContextMenu(row, function(_, menu)
+        menu:CreateTitle(gem.name)
+        for i = 1, math.min(3, count) do
+            local link = S.PublicText(C_ItemSocketInfo.GetNewSocketLink(i))
+                or S.PublicText(C_ItemSocketInfo.GetExistingSocketLink(i))
+            menu:CreateButton(i .. "  " .. (link or S.Text("Empty socket")), function() Propose(row, gem, i) end)
+        end
+    end)
+end
+
+local function Paint(panel, offset)
+    local gems = panel.gems
+    panel.offset = math.max(0, math.min(offset, #gems - MAX_ROWS))
+    for i, row in ipairs(panel.rows) do
+        local gem = gems[panel.offset + i]
+        row.gem = gem
+        if gem then
+            row.icon:SetTexture(gem.icon)
+            row.name:SetText(gem.name)
+            row.count:SetText(gem.count > 1 and tostring(gem.count) or "")
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+end
+
+local function Scroll(panel, delta)
+    if panel.gems and not NS.InCombat() then Paint(panel, panel.offset - delta) end
 end
 
 local function CreatePanel(owner)
@@ -64,8 +125,11 @@ local function CreatePanel(owner)
     note:SetWidth(176)
     note:SetJustifyH("LEFT")
     panel.rows = {}
+    panel:EnableMouseWheel(true)
+    panel:SetScript("OnMouseWheel", Scroll)
     for i = 1, MAX_ROWS do
-        local row = CreateFrame("Frame", nil, panel)
+        local row = CreateFrame("Button", nil, panel)
+        row:SetScript("OnClick", ChooseSocket)
         row:SetSize(176, 22)
         row:SetPoint("TOPLEFT", 9, -48 - (i - 1) * 23)
         row:EnableMouse(true)
@@ -114,13 +178,22 @@ local function CreatePanel(owner)
     return panel
 end
 
+local function Closed(self)
+    self.context:RemoveEvent("BAG_UPDATE_DELAYED")
+    self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+    if self.panel then
+        self.panel:Hide()
+        self.panel.offset, self.panel.gems = 0, nil
+    end
+end
+
 local function Refresh(self)
     if not self.active then return end
     local owner = _G.ItemSocketingFrame
     if not owner or NS.Safety.IsForbidden(owner) or not owner:IsShown() then
-        if self.panel then self.panel:Hide() end
-        return
+        return Closed(self)
     end
+    self.context:Event("BAG_UPDATE_DELAYED", Refresh)
     if NS.IsCombatLocked() then
         if self.panel then self.panel:Hide() end
         self.context:Event("PLAYER_REGEN_ENABLED", Refresh)
@@ -133,18 +206,8 @@ local function Refresh(self)
         return
     end
     if not self.panel or self.panel:GetParent() ~= owner then self.panel = CreatePanel(owner) end
-    for i, row in ipairs(self.panel.rows) do
-        local gem = gems[i]
-        row.gem = gem
-        if gem then
-            row.icon:SetTexture(gem.icon)
-            row.name:SetText(gem.name)
-            row.count:SetText(gem.count > 1 and tostring(gem.count) or "")
-            row:Show()
-        else
-            row:Hide()
-        end
-    end
+    self.panel.gems = gems
+    Paint(self.panel, self.panel.offset or 0)
     if #gems > MAX_ROWS then
         self.panel.more:SetText(string.format(S.Text("More gems in your bags (%d)"), #gems - MAX_ROWS))
         self.panel.more:Show()
@@ -158,16 +221,15 @@ function M:Enable()
     -- Blizzard loads and shows its frame during SOCKET_INFO_UPDATE: the event
     -- requests a refresh on the next frame (the job is its callback).
     self.context:Event("SOCKET_INFO_UPDATE", self.context:Coalesce(0, Refresh))
-    self.context:Event("BAG_UPDATE_DELAYED", Refresh)
+    self.context:Event("SOCKET_INFO_CLOSE", Closed)
     Refresh(self)
 end
 
 -- The context's Release drops a refresh still due.
 function M:Disable()
     self.context:RemoveEvent("SOCKET_INFO_UPDATE")
-    self.context:RemoveEvent("BAG_UPDATE_DELAYED")
-    self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
-    if self.panel then self.panel:Hide() end
+    self.context:RemoveEvent("SOCKET_INFO_CLOSE")
+    Closed(self)
 end
 
 S.Install("socketGemSuggestions", M)

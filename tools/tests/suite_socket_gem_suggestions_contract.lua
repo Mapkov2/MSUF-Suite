@@ -19,6 +19,7 @@ local function Widget(parent)
     function w:Hide() self.shown = false end
     function w:IsShown() return self.shown end
     function w:EnableMouse() end
+    function w:EnableMouseWheel() end
     function w:SetScript(event, fn) self[event] = fn end
     function w:CreateTexture() return Widget(self) end
     function w:CreateFontString()
@@ -67,6 +68,7 @@ local S = {
 local NS = {
     Safety = { IsForbidden = function() return false end },
     IsCombatLocked = function() return combat end,
+    InCombat = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
 }
 local context = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, NS)(
@@ -122,6 +124,34 @@ context.events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
 assert(module.panel:IsShown() and not context.events.PLAYER_REGEN_ENABLED,
     "panel did not resume after combat")
 
+local proposed, pickup, menu = 0, nil, {}
+function GetCursorInfo() if pickup then return "item", pickup end end
+function CursorHasItem() return pickup ~= nil end
+function S.PublicText(text) return S.Public(text) and text end
+function S.ContextMenu(_, fill) fill(nil, menu) end
+function menu:CreateTitle() end
+function menu:CreateButton(label, fn) self[#self + 1] = fn end
+function C_Container.PickupContainerItem(_, slot) pickup = bag[slot].itemID end
+C_ItemSocketInfo = {
+    GetNumSockets = function() return 2 end,
+    GetExistingSocketLink = function() end,
+    GetNewSocketLink = function() end,
+    ClickSocketButton = function(i) proposed, pickup = i, nil end,
+}
+local first = module.panel.rows[1]
+first.OnClick(first)
+assert(#menu == 2 and proposed == 0)
+local old = bag[first.gem.slot]
+bag[first.gem.slot] = bag[2]
+menu[2]()
+assert(proposed == 0 and not pickup, "must reject a swapped item")
+bag[first.gem.slot] = old
+menu[2]()
+assert(proposed == 2 and not pickup, "must propose the selected socket")
+module.panel.OnMouseWheel(module.panel, -1)
+assert(module.panel.offset == 1, "extra gems must be reachable")
+context.events.SOCKET_INFO_CLOSE(module)
+assert(not context.events.BAG_UPDATE_DELAYED and not module.panel:IsShown())
 module:Disable()
 module.active = false
 assert(not module.panel:IsShown() and not context.events.SOCKET_INFO_UPDATE
