@@ -73,6 +73,10 @@ local S, defaults = Suite.Suite, Suite.Defaults.suite.modules
 local data = envelope.profile.suite
 assert(data.revision == S.MigrationRevision, factory .. " is stamped with revision " .. tostring(data.revision)
     .. ", the current one is " .. S.MigrationRevision)
+-- Check the encoded values before normalization can supply missing defaults.
+local rawZoom = data.modules.cooldownManager
+assert(rawZoom.globalZoom == 8 and rawZoom.ess_zoom == Suite.CDM.INHERIT_ZOOM,
+    factory .. " still contains legacy per-bar defaults")
 for key in pairs(data) do
     assert(not tostring(key):find("Revision$"), factory .. " still carries the legacy migration flag " .. tostring(key))
 end
@@ -86,6 +90,16 @@ local function Check(profile, how)
     local shared = profile.nameplateShared
     assert(not (shared and shared.nameplates and shared.nameplates.fontKey), how .. ": fixed nameplate face")
     assert(m.cooldownManager.specPositions == true, how .. ": cooldown layouts do not save automatically")
+    local cdm = m.cooldownManager
+    assert(cdm.globalZoom == 8 and cdm.globalScale == 100 and cdm.assistIconZoom == Suite.CDM.INHERIT_ZOOM,
+        how .. ": unexpected global cooldown sizing")
+    for _, slot in ipairs(Suite.CDM.SLOTS) do
+        local key = Suite.CDM.KEYS[slot.key].zoom
+        local expected = factory == "RetailFactory.lua" and slot.key == "buf" and 10 or Suite.CDM.INHERIT_ZOOM
+        assert(cdm[key] == expected, how .. ": unexpected factory override " .. key)
+    end
+    assert(m.nameplates.enemyTargetClassResource == false and m.nameplates.neutralTargetClassResource == false,
+        how .. ": a factory without an Enemy edit enabled class resources")
     assert(profile.suite.revision == S.MigrationRevision, how .. ": the profile revision is not current")
     assert(m.bags.inventoryView == defaults.bags.inventoryView, how .. ": Bags start with view "
         .. tostring(m.bags.inventoryView) .. ", the catalog's is " .. tostring(defaults.bags.inventoryView))

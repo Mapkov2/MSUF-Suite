@@ -64,14 +64,10 @@ local function RepairedValue(rule, value)
 end
 
 ------------------------------------------------------------------ saved data upgrades
--- Migrations rewrite values of an older build and must run exactly once.
--- Profiles record the number of migrations they have seen in suite.revision;
--- copies, exports and imports carry that number (see ProfileIO), so a copy is
--- never migrated again. Append new steps at the end; never reorder or remove
--- one. Profiles saved before suite.revision existed kept one flag per step
--- (legacy); such a profile runs exactly the steps its flags have not marked.
--- Repairs only fill settings an older format did not have. They are
--- idempotent and run at every normalization.
+-- Append migrations in order. Never reorder or remove a step.
+-- ProfileIO preserves suite.revision across copies, exports and imports
+-- so each step runs once. Older profiles use a flag per completed step.
+-- Idempotent repairs fill missing settings at every normalization.
 local Steps = NS.SuiteMigrationSteps
 local EnsureModule = Steps.EnsureModule
 -- legacy: flag key of profiles saved before suite.revision; done: flag value
@@ -121,6 +117,8 @@ local MIGRATIONS = {
     { run = Steps.NameplatePaletteRecord },
     { run = Steps.NexusHeader },
     { run = NS.MigrateGlowBagBar },
+    { run = NS.MigrateNeutralClassResource },
+    { run = NS.MigrateCooldownZoom },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
