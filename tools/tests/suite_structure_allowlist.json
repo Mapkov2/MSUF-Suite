@@ -2498,12 +2498,6 @@
    "symbol": "C_PvP.GetArenaOpponentSpec"
   },
   {
-   "file": "MSUF_Suite_Nameplates/UnitMarkers.lua",
-   "kind": "client",
-   "reason": "ExperienceOptimizer documents Forever clients without the aura secrecy namespace. Before querying protected aura or identity data this component checks the actual native provider.",
-   "symbol": "C_Secrets"
-  },
-  {
    "file": "MSUF_Suite_Options/Menu/BasicsPanel.lua",
    "kind": "addon",
    "reason": "Earlier hosts register refreshes through the existing context instead of AddRefresher.",
@@ -3588,6 +3582,12 @@
    "kind": "addon",
    "reason": "An older host widget set may have no context color shortcut. Other popover editors remain available.",
    "symbol": "open (= P.W.OpenContextColors)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+   "kind": "lod",
+   "reason": "The CDM runtime supplies spell costs only while loaded. Options still displays explicit readiness choices without it.",
+   "symbol": "auto (= P.S.CooldownManagerResourceReady)"
   },
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
@@ -5748,6 +5748,42 @@
    "kind": "addon",
    "reason": "MSUF2.PreviewSelectionBar export (Shell/Menu2 on the Main and Classic hosts) that names the selected part in the strip; hosts without it keep the plain strip text.",
    "symbol": "SB.NamePart"
+  },
+  {
+   "file": "MSUF_Suite_Bags/ItemActions.lua",
+   "kind": "lod",
+   "reason": "The optional Quality of Life addon supplies the shared GUID helper. A bags-only load reads the native item location directly.",
+   "symbol": "S.QoLItemGUID"
+  },
+  {
+   "file": "MSUF_Suite_Bags/OfflineInventory.lua",
+   "kind": "addon",
+   "reason": "Syndicator is optional. Its inventory reader is offered only when the addon provides the character API.",
+   "symbol": "addon (= Syndicator)"
+  },
+  {
+   "file": "MSUF_Suite_Chat/Sidebar.lua",
+   "kind": "lod",
+   "reason": "The Retail dungeon portal flyout belongs to the load-on-demand Quality of Life addon. The shortcut can still open its settings.",
+   "symbol": "S.TogglePortalFlyout"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/CarrierFrames.lua",
+   "kind": "addon",
+   "reason": "Blizzard_Deprecated_ArenaUI creates the battleground objective carrier frames on demand. The adapter checks readiness before applying cosmetics.",
+   "symbol": "ArenaEnemyMatchFrame1"
+  },
+  {
+   "file": "MSUF_Suite_Bags/ItemActions.lua",
+   "kind": "lod",
+   "reason": "Quality of Life owns the protection service. Bags may be used before that module is loaded, without any protected slots to decorate.",
+   "symbol": "S.InventoryProtection"
+  },
+  {
+   "file": "MSUF_Suite_Minimap/Shortcuts.lua",
+   "kind": "lod",
+   "reason": "Quality of Life supplies the Retail portal flyout only when loaded. The minimap can also open its settings.",
+   "symbol": "S.TogglePortalFlyout"
   }
  ]
 }

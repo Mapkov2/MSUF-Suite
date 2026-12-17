@@ -24440,6 +24440,237 @@
       "evidence": "MSUF_Suite_Options/Pages/BuffReminders/BuffRemindersHomesData.lua reminders",
       "reason": "The same reminder picker opens the class, personal and consumable choices.",
       "date": "2026-12-16"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"number\",8]",
+      "replacement": "[\"number\",-1]",
+      "owners": [
+        "forever:cooldownManager.buf_zoom",
+        "forever:cooldownManager.c1_zoom",
+        "forever:cooldownManager.c2_zoom",
+        "forever:cooldownManager.c3_zoom",
+        "forever:cooldownManager.c4_zoom",
+        "forever:cooldownManager.c5_zoom",
+        "forever:cooldownManager.c6_zoom",
+        "forever:cooldownManager.def_zoom",
+        "forever:cooldownManager.ess_zoom",
+        "forever:cooldownManager.ext_zoom",
+        "forever:cooldownManager.uti_zoom",
+        "retail:cooldownManager.buf_zoom",
+        "retail:cooldownManager.c1_zoom",
+        "retail:cooldownManager.c2_zoom",
+        "retail:cooldownManager.c3_zoom",
+        "retail:cooldownManager.c4_zoom",
+        "retail:cooldownManager.c5_zoom",
+        "retail:cooldownManager.c6_zoom",
+        "retail:cooldownManager.def_zoom",
+        "retail:cooldownManager.ess_zoom",
+        "retail:cooldownManager.ext_zoom",
+        "retail:cooldownManager.uti_zoom"
+      ],
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua uses INHERIT_ZOOM for individual bars and DEFAULT_ZOOM (8) for globalZoom. tools/tests/suite_cdm_global_size_contract.lua checks migration and the resulting icon crop.",
+      "reason": "New bars follow All bars. The initial visible zoom remains 8 percent and an explicit per-bar 8 is still selectable.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.buf_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c1_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c2_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c3_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c4_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c5_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c6_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.def_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.ess_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.ext_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.uti_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.buf_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c1_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c2_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c3_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c4_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c5_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c6_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.def_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.ess_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.ext_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.uti_zoom\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua ZoomOverride and tools/tests/suite_cdm_global_size_contract.lua cover the inherited and numeric values.",
+      "reason": "The same slider keeps 0 to 30 in steps of one. The new -1 position selects All bars.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "labels",
+      "item": "[\"Ready checks: show my healer mana when it is low\"]",
+      "replacement": "[\"Healer mana\"]",
+      "owners": [
+        "forever:buffReminders.readyCheckMana",
+        "retail:buffReminders.readyCheckMana"
+      ],
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/BuffReminders.lua keeps readyCheckMana. tools/tests/suite_buff_reminders_contract.lua checks personal, party and raid warnings.",
+      "reason": "The ready check now includes other healers alongside the player.",
+      "date": "2026-12-17"
+    },
+    {
+      "category": "locale",
+      "item": "Ready checks: show my healer mana when it is low",
+      "replacement": "Healer mana",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/BuffReminders.lua keeps readyCheckMana. tools/tests/suite_buff_reminders_contract.lua checks personal, party and raid warnings.",
+      "reason": "The ready check now includes other healers alongside the player.",
+      "date": "2026-12-17"
     }
   ]
 }
