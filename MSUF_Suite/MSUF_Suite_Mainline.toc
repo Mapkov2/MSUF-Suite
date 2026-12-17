@@ -12,6 +12,7 @@
 ## IconTexture: Interface\AddOns\MSUF_Suite\Media\SuiteIcon.tga
 
 Core\Platform.lua
+Core\ForeverTalents.lua
 Appearance\Bootstrap.lua
 Appearance\Safety.lua
 Appearance\CombatGate.lua

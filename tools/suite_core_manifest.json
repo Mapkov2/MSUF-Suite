@@ -13,6 +13,12 @@
     "Appearance/Cosmetics.lua"
    ]
   },
+  "forever_talents": {
+   "reason": "Buff Reminders and Cooldown Manager can load independently. Both read the active Forever talent build from the client adapter as soon as they need it.",
+   "files": [
+    "Core/ForeverTalents.lua"
+   ]
+  },
   "settings": {
    "reason": "The one settings schema and the module lifecycle: the menu, search, resets, profiles and migrations read every module's catalog before (or without) its runtime addon, and the controller loads each runtime from it. Key bindings must exist at login.",
    "files": [
