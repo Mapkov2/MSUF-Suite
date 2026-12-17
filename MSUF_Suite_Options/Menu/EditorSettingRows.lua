@@ -685,7 +685,7 @@ function Impl.Build(mod, env, spec)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, env.parent))
     frame:SetSize(env.width, 30)
     local row = { spec = spec, id = spec.id, keys = spec.keys, frame = frame, widgets = {},
-        inspector = env.ui and env.ui.inspector, part = env.part }
+        inspector = env.ui and env.ui.inspector, part = env.part, group = env.group }
     env.controlWidth = env.width - EditorRows.RESET_SLOT - T.indent
     local y
     row.refreshers, y = mod.rows.Capture(env.ctx, Content, mod, env, row, spec)
@@ -732,8 +732,7 @@ function EditorRows.IconSkinStatus(env, row, id)
     return top - height
 end
 
--- A group of explicitly scoped rows names its common owner once. Exceptions retain their own tag,
--- and untagged settings never inherit an owner by accident.
+-- A common scope is shown once. Adjust live row heights only by the change in link space.
 function EditorRows.PlaceGroup(owner, body, rows, width, y)
     local common, maximum, counts
     for _, row in ipairs(rows) do
@@ -758,12 +757,13 @@ function EditorRows.PlaceGroup(owner, body, rows, width, y)
         owner.scopeTag:Hide()
     end
     for _, row in ipairs(rows) do
+        local height = row.height - (row.placedLinkHeight or 0)
         if row.tag then
-            local individual = row.tag ~= common
-            row.tagLine:SetShown(individual)
-            row.height = individual and row.fullHeight or row.bareHeight
-            row.frame:SetHeight(row.height)
+            row.tagLine:SetShown(row.tag ~= common)
+            height = row.tag ~= common and row.fullHeight or row.bareHeight
         end
+        row.placedLinkHeight, height = row.linkHeight, height + (row.linkHeight or 0)
+        if height ~= row.height then row.height = height row.frame:SetHeight(height) end
         row.frame:ClearAllPoints()
         row.frame:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
         row.top = -y

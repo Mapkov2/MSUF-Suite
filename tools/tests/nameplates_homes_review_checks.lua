@@ -208,6 +208,59 @@ Nav.SelectPart("cast", { kind = "enemy", tab = "all" })
 local interrupt = AllSettings.RevealGroup(ui, "interrupt")
 Check(interrupt and interrupt.open and interrupt.registry.id == "Interrupted", "(10) the old section interrupt did not open Interrupted")
 
+-- (23) A change in content height can precede OnScrollRangeChanged. The first wheel tick must already
+-- see the new limits. The host mock has no native scroll notifications, so deliver the offset explicitly.
+do
+    local holder, theme = inspector.allHolder, P.M.Theme
+    local clip, reduced, motion = holder.clip, theme.ReducedMotionEnabled, P.Suite.HostBridge.MenuReducedMotion
+    local oldHeight = clip:GetHeight()
+    local key, shared = "enemyInterruptFeedbackEnabled", "enemyInterruptFeedbackShared"
+    local wasOn, wasShared = P.Get(ID, key), P.Get(ID, shared)
+    theme.ReducedMotionEnabled = function() return true end
+    P.Suite.HostBridge.MenuReducedMotion = theme.ReducedMotionEnabled
+    P.Set(ID, key, false)
+    P.Set(ID, shared, true)
+    local group = Section("cast", "enemy", "Interrupted")
+    if group.open then Press(group.header) end
+    -- Establish a zero range, then shrink the viewport and lay out without an intervening native notification.
+    clip:SetHeight(holder.contentHeight + 10)
+    P.BasicsPanel.Scroll(holder, 0)
+    clip:SetHeight(310)
+    AllSettings.Layout(ui, Current())
+    local function Wheel(frame, delta)
+        frame:GetScript("OnMouseWheel")(frame, delta)
+        clip:GetScript("OnVerticalScroll")(clip, clip:GetVerticalScroll())
+        return holder.offset
+    end
+    local bottom = holder.contentHeight - clip:GetHeight()
+    Check(bottom > 0 and Wheel(clip, -100) == bottom, "(23) folded castbar did not scroll to Spell icon")
+    Press(group.header)
+    Check(group.open and Wheel(holder.content, -100) == holder.contentHeight - clip:GetHeight() and holder.offset > bottom,
+        "(23) opened Interrupted did not extend the wheel range")
+    Check(Wheel(clip, 100) == 0, "(23) cannot scroll back to the top")
+    local duration = Current().rowByKey.enemyInterruptFeedbackDuration
+    local base = duration.height
+    for _, row in ipairs(group.shown) do
+        Check(not (row.needsLink and row.needsLink:IsShown() and row.needsLink.needKey == key),
+            "(23) repeated the visible Interrupted switch on " .. tostring(row.keys[1]))
+    end
+    P.Set(ID, key, true)
+    AllSettings.Refresh(ui)
+    local link = duration.needsLink
+    local nextRow = Current().rowByKey.enemyInterruptFeedbackFlash
+    Check(link and link:IsShown() and link.needKey == shared and link:GetPoint(1) == "BOTTOMLEFT" and
+        duration.height >= base + link:GetHeight() and nextRow.top >= duration.top + duration.height,
+        "(23) the shared duration link overlaps the slider, lockout note or next row")
+    P.Set(ID, shared, false)
+    AllSettings.Refresh(ui)
+    Check(duration.height == base and not (link and link:IsShown()) and nextRow.top == duration.top + base,
+        "(23) enabling duration left an empty link line")
+    P.Set(ID, shared, wasShared)
+    P.Set(ID, key, wasOn)
+    clip:SetHeight(oldHeight)
+    theme.ReducedMotionEnabled, P.Suite.HostBridge.MenuReducedMotion = reduced, motion
+end
+
 -- (11)
 local hostColor, plainRows, got, wrote = mod.adapter.HostColor, Rows.PlainRows, nil, nil
 mod.adapter.HostColor = function()

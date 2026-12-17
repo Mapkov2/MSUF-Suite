@@ -65,7 +65,9 @@ function Panel.Scroll(holder, offset, keepMotion)
     local clip = holder.clip
     local height = math.max(1, holder.contentHeight or 1)
     holder.content:SetSize(math.max(1, clip:GetWidth() or 1), height)
-    holder.offset = math.max(0, math.min(math.max(0, height - clip:GetHeight()), offset))
+    local limit = math.max(0, height - clip:GetHeight())
+    P.Suite.HostBridge.SyncScrollRange(clip, limit)
+    holder.offset = math.max(0, math.min(limit, offset))
     if not keepMotion or clip:GetVerticalScroll() ~= holder.offset then clip:SetVerticalScroll(holder.offset) end
 end
 

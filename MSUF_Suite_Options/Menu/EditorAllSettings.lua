@@ -223,7 +223,7 @@ end
 -- A homes page's rows carry their own part and group (spec.part, spec.registryGroup).
 local function RowEnv(mod, ui, panel, group, spec)
     local part = spec.part or panel.part
-    return { ctx = ui.ctx, ui = ui, part = part, parent = group.body, width = panel.width, scope = panel.kind,
+    return { ctx = ui.ctx, ui = ui, part = part, parent = group.body, width = panel.width, scope = panel.kind, group = group,
         sectionId = mod.rows.SectionId(part, spec.registryGroup or group.registry) }
 end
 
@@ -612,12 +612,17 @@ function Impl.Refresh(mod, ui)
     local panel = holder and holder.current
     if not panel or not holder:IsVisible() then return end
     if panel.suiteFont ~= mod.rows.SuiteFont() then return mod.allSettings.Layout(ui, panel) end
+    local resize = false
     for _, group in ipairs(panel.order) do
         if group.open then
-            for _, row in ipairs(group.shown) do mod.rows.Refresh(row) end
+            for _, row in ipairs(group.shown) do
+                mod.rows.Refresh(row)
+                if row.linkHeight ~= row.placedLinkHeight then resize = true end
+            end
         end
         PaintHeader(mod, group)
     end
+    if resize then mod.allSettings.Layout(ui, panel) end
 end
 
 -- The inspector's All settings area: a scrolling clip below its tabs.

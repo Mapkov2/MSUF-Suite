@@ -8,9 +8,7 @@ local _, Suite = ...
 -- (M.HOST_API_VERSION >= 2, MSUF_Menu2_HostProtocol.lua) owns them behind its
 -- own functions; an older Menu2 gets the Suite's previous field writes, kept
 -- here unchanged. Both give the same fields, so a page behaves the same on
--- every host. The adapter is built once per Menu2 table (the options load
--- after MSUF's menu, Menu/Bridge.lua asks for it first) and the pages call
--- its functions: cold menu code, nothing allocated per call.
+-- every host. Menu/Bridge.lua requests one adapter per Menu2 table.
 local HostBridge = Suite.HostBridge
 Suite.HostBridge = HostBridge
 
@@ -19,6 +17,10 @@ Suite.HostBridge = HostBridge
 local function LoadedMenu() return _G.MSUF2 end
 
 HostBridge.LoadedMenu = LoadedMenu
+-- The styled wheel and thumb share the host's cached range. A layout can precede OnScrollRangeChanged.
+function HostBridge.SyncScrollRange(clip, limit)
+    if clip._msuf2RefreshScrollBar and clip._msuf2MaxScroll ~= limit then clip:_msuf2RefreshScrollBar() end
+end
 
 function HostBridge.RegisterOutlineOverview(menu, id, collect)
     if menu.RegisterOutlineOverviewProvider then menu.RegisterOutlineOverviewProvider(id, collect) end

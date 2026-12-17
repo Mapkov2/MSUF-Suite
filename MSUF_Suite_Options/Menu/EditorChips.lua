@@ -647,6 +647,7 @@ local function EnsureNeedsLink(mod, parent, owner, level)
     link.text:SetPoint("RIGHT", link, "RIGHT", 0, 0)
     link.text:SetJustifyH("RIGHT")
     link.text:SetWordWrap(false)
+    link.text:SetNonSpaceWrap(true)
     HM.SkipHistoryCheckpoint(link)
     HM.ExcludeFromSearch(link, owner or parent)
     link:SetScript("OnEnter", function(self) if self.needKey then self.text:SetTextColor(1, 1, 1, 1) end end)
@@ -662,57 +663,46 @@ local function EnsureNeedsLink(mod, parent, owner, level)
     return link
 end
 
+-- Use the full caption width. A link that cannot fit beside it goes below the control and its notes.
 local function PlaceNeedsLink(link, textW, widget, row)
-    local rightPad = P.EditorSettingRows.RESET_SLOT + 2
-    local title = widget and (widget._msuf2Title or HM.GetControlTitle(widget))
-    local label = not title and widget and (widget._msuf2Label or HM.GetControlLabel(widget))
+    local pad = P.EditorSettingRows.RESET_SLOT + 2
+    local title = widget and HM.GetControlTitle(widget)
+    local label = not title and widget and HM.GetControlLabel(widget)
+    local frame = row and row.frame or widget and widget:GetParent()
+    if not frame then return false end
+    local width, room = frame:GetWidth()
     link:ClearAllPoints()
-    local maxW
     if row and row.minus then
-        local total = (row.frame and row.frame:GetWidth()) or 360
-        local boxW = (row.box and row.box:GetWidth()) or 52
-        local cluster = boxW + P.EditorSettingRows.RESET_SLOT + P.EditorSettingRows.STEPPER_ROOM + 14
+        local cluster = row.box:GetWidth() + P.EditorSettingRows.RESET_SLOT + P.EditorSettingRows.STEPPER_ROOM + 14
         link:SetPoint("RIGHT", row.minus, "LEFT", -6, 0)
-        maxW = total - 16 - math.min(math.ceil(MeasureWidth(row.label)), total * 0.52) - cluster
-    elseif title then
-        if row and row.frame then
-            local total = row.frame:GetWidth() or 360
-            link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -2)
-            maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(title)), total * 0.55) - 8
+        room = width - 16 - math.ceil(MeasureWidth(row.label)) - cluster
+    elseif title or label or row and row.label then
+        local gear = label and widget._msuf2OutlineGear
+        local caption = title or label or row.label
+        if gear then link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+        elseif row then link:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -pad, row.needsY or (label and -4 or -2))
         else
-            local host = widget:GetParent()
-            local total = (host and host:GetWidth()) or 340
-            link:SetPoint("RIGHT", host, "RIGHT", -rightPad, 0)
-            link:SetPoint("TOP", title, "TOP", 0, 1)
-            maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(title)), total * 0.55) - 8
+            link:SetPoint("RIGHT", frame, "RIGHT", -pad, 0)
+            link:SetPoint("TOP", caption, "TOP", 0, 1)
         end
-    elseif label then
-        local gear = widget._msuf2OutlineGear
-        local gearW = gear and ((gear:GetWidth() or 18) + 6) or 0
-        if row and row.frame then
-            local total = row.frame:GetWidth() or 360
-            if gear then link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
-            else link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, row.needsY or -4) end
-            maxW = row.needsY and total - 16 - rightPad
-                or total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
-        else
-            local host = widget:GetParent()
-            local total = (host and host:GetWidth()) or 340
-            if gear then
-                link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
-            else
-                link:SetPoint("RIGHT", host, "RIGHT", -rightPad, 0)
-                link:SetPoint("TOP", label, "TOP", 0, 1)
-            end
-            maxW = total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
-        end
-    elseif row and row.frame and row.label then
-        local total = row.frame:GetWidth() or 360
-        link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -2)
-        maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(row.label)), total * 0.55) - 8
+        room = width - pad - (label and not (row and row.needsY) and 52 or 16)
+        if not (row and row.needsY) then room = room - math.ceil(MeasureWidth(caption)) - 8 end
+        if gear then room = room - gear:GetWidth() - 6 end
     end
-    if not maxW or row and row.hint and not link.needKey and textW > maxW then return false end
-    link:SetSize(math.min(textW, math.max(48, maxW)), 16)
+    if not room or row and row.hint and not link.needKey and textW > room then return false end
+    local below = textW > room and row and row.group and not row.needsY or false
+    link.text:SetWordWrap(below)
+    link.text:SetJustifyH(below and "LEFT" or "RIGHT")
+    if below then
+        link:ClearAllPoints()
+        link:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", T.indent, T.spacing.xs)
+        link:SetWidth(math.min(textW, math.max(1, width - T.indent - pad)))
+        local height = math.max(16, math.ceil(link.text:GetStringHeight()) + 2)
+        link:SetHeight(height)
+        row.linkHeight = height + T.spacing.xs
+    else
+        link:SetSize(math.min(textW, math.max(48, room)), 16)
+    end
     return true
 end
 
@@ -748,6 +738,7 @@ end
 
 function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     if not (mod and row and row.frame) then return end
+    row.linkHeight = nil
     inspector = inspector or row.inspector
     if inspector and inspector.partOff then return HideLink(row.needsLink) end
     local spec = row.spec
@@ -759,22 +750,25 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     local needKey, isOff, needVal, why
     local readReason = P.W.DisabledReasonText
     if widget and readReason and widget._msuf2AppliedEnabled == false and not row.needsKey then
-        local reason, key, off, choice = readReason(widget)
-        if not reason then return HideLink(row.needsLink) end
-        needKey, isOff, needVal, why = key, off, choice, reason
-    else
+        why, needKey, isOff, needVal = readReason(widget)
+        if not why then return HideLink(row.needsLink) end
+    end
+    -- Older hosts return just the message. Recover the link only for that same catalog reason.
+    if not why or row.group and not needKey then
         local key = row.keys and row.keys[1]
         local rule = key and mod.rows.Rule(key)
-        if not rule then return HideLink(row.needsLink) end
-        local part = row.part or (inspector and inspector.part)
-        local ewo = editWhileOff
-        if ewo == nil and part and part.row then ewo = part.row.editWhileOff end
-        local ok, reason, nKey, nOff, nVal = P.RuleEnabled(mod.id, rule, keyFn or mod.adapter.KeyFn, true, ewo)
-        if ok ~= false then return HideLink(row.needsLink) end
-        needKey, isOff, needVal, why = nKey, nOff, nVal, reason
+        if rule then
+            local part = row.part or (inspector and inspector.part)
+            if editWhileOff == nil and part and part.row then editWhileOff = part.row.editWhileOff end
+            local ok, reason, target, off, value = P.RuleEnabled(mod.id, rule, keyFn or mod.adapter.KeyFn, true, editWhileOff)
+            if ok == false and (not why or reason == why) then why, needKey, isOff, needVal = reason, target, off, value end
+        end
     end
     if needKey == "enabled" and row.needsKey then needKey = row.needsKey end
-    if needKey and HasKey(row.keys, needKey) then return HideLink(row.needsLink) end
+    -- The section switch already explains why its rows are grey. Keep their disabled tooltips.
+    local header = row.group and row.group.header
+    if needKey and (HasKey(row.keys, needKey) or header and header.homeKey == needKey
+        and header.homeSwitch and header.homeSwitch:IsShown()) then return HideLink(row.needsLink) end
     local text = Chips.NeedsText(mod, needKey, isOff, needVal, row.part or (inspector and inspector.part))
     if not text then text, needKey = why, nil end
     if not text then return HideLink(row.needsLink) end
