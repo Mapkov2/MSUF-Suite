@@ -78,7 +78,7 @@ local function Apply(record)
     record.className, record.subclassName = S.PublicText(className), S.PublicText(subclassName)
     record.maxStack = S.Finite(maxStack) and maxStack or 1
     record.equipLoc = S.PublicText(equipLoc)
-    record.slotName = record.equipLoc and (_G[record.equipLoc] or record.equipLoc) or nil
+    record.slotName = record.equipLoc and S.BlizzardText(record.equipLoc, record.equipLoc) or nil
     record.sellPrice = S.Finite(sellPrice) and sellPrice or nil
     record.classID = S.Finite(classID) and classID or nil
     record.subclassID = S.Finite(subclassID) and subclassID or nil
