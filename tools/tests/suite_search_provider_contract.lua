@@ -1140,9 +1140,11 @@ do
         -- The live plate samples need native rendering APIs. The real page, its
         -- editor (parts, inspector, selection), the aura workspace, DoT panel and
         -- all four widgets run here; only the painted sample plates stay out.
-        local preview = P.BuildNameplatesPreview
+        local preview, requested = P.BuildNameplatesPreview, {}
         P.BuildNameplatesPreview = function(ctx, builder, sections)
-            return P.NameplatesEditor.Create(ctx, builder, sections)
+            local editor = P.NameplatesEditor.Create(ctx, builder, sections)
+            function editor:EnsureSample(side) requested[side] = true end
+            return editor
         end
         for _, query in ipairs({ "DoTs by specialization", "Add a DoT from MSUF", "Custom aura ID", "Preview DoT state" }) do
             local match
@@ -1163,6 +1165,7 @@ do
                 and overlay and overlay.overlay == "dotColors" and dots.overlay.frame:IsVisible(),
                 "DoT search did not reveal its control in enemy DoT colors: " .. query)
         end
+        Check(requested.friendly and requested.enemy, "DoT search did not request both sample sides")
         P.BuildNameplatesPreview = preview
         local page, setting = "suite_minimap", "msufsuite.minimap.showMail"
         local minimap = P.EditorRegistry.Modules().minimap

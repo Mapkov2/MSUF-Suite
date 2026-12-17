@@ -11,8 +11,7 @@ local TOOL_HEIGHT, TOOL_GAP = 20, 6
 -- preview | inspector, 16 px page padding, 12 px gaps, the widths those of every
 -- editor page (EditorShell.Columns); the list is always docked. The inspector shows at every width.
 local PAGE_PAD, COLUMN_GAP = 16, 12
--- The editor fills the page's visible height (Layout.FitHeight); this is the
--- first guess before the menu's geometry settles, and the smallest editor.
+-- Initial and minimum heights before Layout.FitHeight sees the settled page.
 local EXPANDED_HEIGHT, MIN_HEIGHT, BODY_TOP, BODY_BOTTOM = 600, 420, 12, 12
 local LABEL_INSET = 8
 local ZOOM_STEPS = { 0.35, 0.50, 0.75, 1, 1.25, 1.50, 2, 3, 4 }
@@ -380,7 +379,10 @@ local function ShiftPreview(self, left)
 end
 
 function Layout.Apply(self, geometryOnly)
-    local body, canvas = self.body, self.canvas
+    local body, canvas, tools = self.body, self.canvas, self.tools
+    -- Docking can reset child levels without resizing. Keep the zoom buttons above the canvas before reusing geometry.
+    local level = canvas:GetFrameLevel() + 30
+    if tools:GetFrameLevel() ~= level then tools:SetFrameLevel(level) end
     local editing = not self.compact and not self.groupPreviewEnabled
     local width = body:GetWidth() or 0
     local overlayOpen = P.NameplatesOverlay.IsOpen() == true
@@ -630,7 +632,8 @@ function Layout.BindViewportInput(ui)
     end
     if ui.backgroundButton then BindWheel(ui.backgroundButton, ui.wheel) end
     -- The dock can finish sizing the canvas after the sample has painted.
-    canvas:SetScript("OnSizeChanged", function()
+    -- Keep the host's scene crop in sync as the dock grows from its initial strip.
+    canvas:HookScript("OnSizeChanged", function()
         if ui.compact or ui.painting or not canvas:IsVisible() or P.Combat() then return end
         if ui.groupPreviewEnabled then P.NameplatesMultiPreview.Fit(ui)
         elseif ui.fitMode then Layout.UpdateViewport(ui) end

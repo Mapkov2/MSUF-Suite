@@ -108,7 +108,20 @@ end
 -- Class Style on: a card's color batch clears it (Suite.lua StoreValues), Current look must bring it back.
 assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendlyNpcLook = 4, enemy = true, friendly = true,
     classStyle = true, enemyCenterName = true, enemyCastIconRelativeAnchor = 5 }))
+-- A host may install the background crop as the canvas size script before the editor binds input.
+local hostChrome, resized = M.PreviewHelpers.ApplyPreviewChrome, {}
+M.PreviewHelpers.ApplyPreviewChrome = function(frame, kind, ...)
+    if kind == "canvas" then
+        local previous = frame:GetScript("OnSizeChanged")
+        frame:SetScript("OnSizeChanged", function(self, ...)
+            if previous then previous(self, ...) end
+            resized[self] = true
+        end)
+    end
+    return hostChrome(frame, kind, ...)
+end
 Check(M.SelectPage("suite_nameplates"), "the Nameplates page did not open")
+M.PreviewHelpers.ApplyPreviewChrome = hostChrome
 mw:RunTimers(1000)
 local opening = P.NameplatesWorkspace.ui.preview
 Check(P.NameplatesWorkspace.Tab() == "enemy" and not opening.groupPreviewEnabled, "direct click must open Enemy")
@@ -120,6 +133,10 @@ Check(not opening.groupPreview and not opening.looksPage and layoutReads == 0, "
 do
     local section = opening.body:GetParent()
     local fixed, header = opening.expander.fixedHeaderRecord, P.NameplatesWorkspace.ui
+    -- A dock can flatten the levels of siblings even when their dimensions stay unchanged.
+    opening.tools:SetFrameLevel(opening.canvas:GetFrameLevel())
+    opening:Layout(true)
+    Check(opening.tools:GetFrameLevel() == opening.canvas:GetFrameLevel() + 30, "the preview can intercept Fit after docking")
     local scroll, getWidth = M.scrollFrame, M.scrollFrame.GetWidth
     local setSize, setWidth, changes = section.SetSize, section.SetWidth, 0
     local function Count(set)
@@ -251,7 +268,23 @@ do
         MenuWorld.FireScript(canvas, "OnSizeChanged", width, height)
         return overview.frame:GetScale()
     end
+    local image = canvas._msuf2PreviewCanvasImage
+    local coords, apply
+    if image then
+        apply = image.SetTexCoord
+        image.SetTexCoord = function(self, ...)
+            coords = { ... }
+            return apply(self, ...)
+        end
+    end
+    resized[canvas] = nil
     local full = Resize(720, 600)
+    Check(resized[canvas], "the editor replaced the host canvas size handler")
+    if image then
+        Check(coords and #coords == 4 and coords[1] > 0 and coords[2] < 1 and coords[3] == 0 and coords[4] == 1,
+            "the nameplate scene kept the short canvas crop after docking")
+        image.SetTexCoord = apply
+    end
     Check(Resize(1, 1) == full, "a transient canvas size collapsed the overview")
     Check(Resize(360, 300) < full, "the overview missed the final canvas size")
     Resize(w, h)

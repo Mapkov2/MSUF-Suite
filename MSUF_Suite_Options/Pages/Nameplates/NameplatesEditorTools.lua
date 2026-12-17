@@ -60,7 +60,6 @@ local function BuildZoomTools(ui)
     local body, canvas = ui.body, ui.canvas
     local tools = CreateFrame("Frame", nil, body)
     tools:SetAllPoints(canvas)
-    tools:SetFrameLevel(canvas:GetFrameLevel() + 30)
     ui.tools = tools
     local fit = Button(tools, "fit", "Fit", 36, function() Layout.Fit(ui) end)
     local actual = Button(tools, "actual", "100%", 44, function() Layout.SetZoom(ui, 1) end)
