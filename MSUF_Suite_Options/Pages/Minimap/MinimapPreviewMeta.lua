@@ -83,6 +83,8 @@ Meta.HANDLES = {
     dungeon = { part = "queueStatus", move = { "dungeonX", "dungeonY" }, grow = "anchor:dungeonAnchor",
         resize = { { "width", "dungeonWidth" }, { "height", "dungeonHeight" } } },
     folio = Button("folio", "landing", "BOTTOMLEFT", "retail"),
+    portals = { part = "portals", move = { "portalX", "portalY" }, resize = { { "size", "portalSize" } },
+        grow = "BOTTOMRIGHT", client = "retail" },
     specialization = { part = "specialization", move = { "specX", "specY" }, resize = { { "size", "specSize" } },
         grow = "anchor:specCorner", client = "retail" },
     -- Forever's day/night ring on the rim (MSUF_Suite_Minimap/Elements.lua LayoutDiel; Blizzard places it).

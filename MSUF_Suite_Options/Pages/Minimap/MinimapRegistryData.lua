@@ -6,6 +6,7 @@ local Data = {}
 P.MinimapRegistryData = Data
 -- The old section of the expansion shortcuts (QualityOfLifeOwners puts them on this page).
 local QOL = "suite_qualityOfLife:suite_qualityOfLife_mapLandingShortcuts_expansion_shortcuts"
+local PORTALS = "suite_qualityOfLife:suite_qualityOfLife_dungeonPortals_dungeon_portals"
 -- A part of one client only lists on that client (its applies bits are 0 on the other).
 local CLIENT = P.Suite.Client.isForever and "forever" or "retail"
 local function On(client, ALL) return client == CLIENT and ALL or 0 end
@@ -52,7 +53,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "hoverHeight", ALL, "hover_size", geometry = "height" },
     },
     { "look",
-        { "shape", ALL, "shape", basics = true },
+        { "shape", ALL, "shape", basics = true, previewShortcut = "size", shortcutLabel = "Minimap size" },
         { "mapOpacity", ALL, "visibility", basics = true },
     },
     { "mouseZoom",
@@ -537,6 +538,22 @@ Data[#Data + 1] = function(_, ALL) return {
         { "dungeonX", ALL, "preview_offset_dungeonX", geometry = "x" },
         { "dungeonY", ALL, "preview_offset_dungeonY", geometry = "y" },
     },
+    { "portals", "Dungeon portals", "buttons", On("retail", ALL), presence = "dungeonPortals:showMinimap",
+        handles = "portals", client = "retail" },
+    { "size",
+        { "portalSize", ALL, "portals", geometry = "size", client = "retail" },
+        { "portalX", ALL, "preview_offset_portalX", geometry = "x", client = "retail" },
+        { "portalY", ALL, "preview_offset_portalY", geometry = "y", client = "retail" },
+    },
+    { "shown",
+        { "dungeonPortals:showMinimap", ALL, PORTALS, presence = true, noControl = true, client = "retail" },
+    },
+    { "menu",
+        { "dungeonPortals:portalSet", ALL, PORTALS, basics = true, editor = "qolRule", client = "retail" },
+        { "dungeonPortals:travelHearths", ALL, PORTALS, basics = true, editor = "qolRule", client = "retail" },
+        { "dungeonPortals:favoriteHearths", ALL, PORTALS, editor = "qolRule", client = "retail" },
+        { "dungeonPortals:flyoutScale", ALL, PORTALS, basics = true, editor = "qolRule", client = "retail" },
+    },
     { "zoom", "Zoom buttons", "buttons", ALL, presence = "zoomButtons", handles = "zoomIn zoomOut zoomGroup" },
     { "size",
         { "zoomLayout", ALL, "behavior", basics = true },
@@ -603,6 +620,9 @@ Data[#Data + 1] = function(_, ALL) return {
         { "drawerStyle", ALL, "addons", basics = true, showWhen = "collectButtons=true" },
         { "drawerMouseover", ALL, "addons", basics = true, showWhen = "collectButtons=true" },
         { "drawerButtonSize", ALL, "addons", basics = true, number = true, showWhen = "collectButtons=true" },
+        { "quickStrip", ALL, "addons", basics = true },
+        { "quickX", ALL, "addons", showWhen = "quickStrip=true" },
+        { "quickY", ALL, "addons", showWhen = "quickStrip=true" },
         { "drawerColumns", ALL, "addons", basics = true, showWhen = "collectButtons=true" },
         { "drawerList", ALL, "addons", showWhen = "collectButtons=true" },
         { "drawerOpenOnHover", ALL, "addons", basics = true, showWhen = "collectButtons=true" },

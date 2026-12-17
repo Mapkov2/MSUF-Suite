@@ -21,7 +21,7 @@ P.MinimapHomesData = {
             switches = { ["24-hour clock"] = "infoClock24Hour", ["Show seconds"] = "infoClockSeconds" },
             styles = { ["Clock"] = "tiles" } },
         { key = "buttons", label = "Buttons and icons", sub = "Tracking, calendar, mail, queue ...", picker = true,
-            parts = { "tracking", "calendar", "mail", "crafting", "difficulty", "queueStatus", "zoom", "externalEvent" },
+            parts = { "tracking", "calendar", "mail", "crafting", "difficulty", "queueStatus", "portals", "zoom", "externalEvent" },
             sections = { "+Show as", "+How it looks", "When shown", "Place", "Font and outline", "Color", "Background" } },
         { key = "drawer", label = "Addon buttons", sub = "Drawer, which ones stay", switch = "drawer", parts = { "drawer" },
             sections = { "+Show as", "+Drawer", "Opening", "Which ones stay" } },
@@ -158,12 +158,15 @@ P.MinimapHomesData = {
             ["When shown"] = "queueStatusHidden dungeonShow",
             ["Place"] = "dungeonAnchor",
         },
+        portals = {
+            ["How it looks"] = "dungeonPortals:portalSet dungeonPortals:flyoutScale dungeonPortals:travelHearths dungeonPortals:favoriteHearths",
+        },
         zoom = {
             ["How it looks"] = "zoomLayout",
             ["When shown"] = "zoomButtons",
         },
         drawer = {
-            ["Show as"] = "collectButtons showCompartment",
+            ["Show as"] = "collectButtons showCompartment quickStrip quickX quickY",
             ["Drawer"] = "drawerRow drawerStyle drawerButtonSize drawerColumns",
             ["Opening"] = "drawerMouseover drawerOpenOnHover drawerAutoClose",
             ["Which ones stay"] = "drawerList drawerKeep drawerHide",

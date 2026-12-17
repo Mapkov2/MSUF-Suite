@@ -381,6 +381,12 @@ B.Section(id, "landing", "Expansion feature button", {
     Number("landingX", "Expansion button horizontal position", 0, -300, 300),
     Number("landingY", "Expansion button vertical position", 0, -300, 300),
 })
+-- The protected button and its switch stay with dungeonPortals.
+B.Section(id, "portals", "Dungeon portals", {
+    Number("portalSize", "Button size", 26, 18, 48),
+    Number("portalX", "Horizontal position", 0, -600, 600),
+    Number("portalY", "Vertical position", 0, -600, 600),
+})
 B.Section(id, "specialization", "Minimap specialization menu", {
     Bool("specButton", "Minimap specialization menu", false),
     Bool("specShowSpec", "Show specialization choices", true),
@@ -404,6 +410,9 @@ AddButtonScales()
 local drawerVisibility = Bool("drawerMouseover", "Drawer button visibility", false)
 drawerVisibility.choices = { "Always", "Mouseover" }
 B.Section(id, "addons", "Addon buttons", {
+    B.Tooltip(Bool("quickStrip", "Quick actions bar", false), "Drag icons to reorder them. In Edit Mode, drop one detached button on another to swap them."),
+    Number("quickX", "Horizontal position", 0, -600, 600),
+    Number("quickY", "Vertical position", -36, -600, 600),
     Bool("collectButtons", "Collect addon buttons into a drawer", true),
     Choice("drawerStyle", "Drawer button style", NS.MinimapDrawerStyle.AUTO,
         { "Automatic", "MSUF Forever", "Modern", "Midnight Dark" }),
@@ -557,6 +566,7 @@ for _, rule in ipairs({
 end
 
 local rules = NS.SuiteCatalog.minimap.rules
+rules.quickX.enableKey, rules.quickY.enableKey = "quickStrip", "quickStrip"
 rules.styleTexturePath.placeholder = "Interface\\Icons\\INV_Misc_Map_01 or 134269"
 -- "Use this style for all texts": the shared style settings of one text
 -- copied onto every other text (one write; values outside a target's range
@@ -585,10 +595,11 @@ for _, key in ipairs({ "specButton", "specShowSpec", "specShowLoot", "specCorner
     rules[key].hidden = NS.Client.isForever or nil
     if key ~= "specButton" then rules[key].enableKey = "specButton" end
 end
+rules.portalX.previewOnly, rules.portalY.previewOnly = true, true
 rules.specX.previewOnly, rules.specY.previewOnly = true, true
--- WoW Forever has no expansion button on the minimap: its settings do nothing
--- there (the editor registry drops them on Forever, code D1).
-for _, key in ipairs({ "showLanding", "landingIcon", "landingX", "landingY", "landingScale" }) do
+-- The expansion button and learned dungeon teleports are Retail-only.
+for _, key in ipairs({ "showLanding", "landingIcon", "landingX", "landingY", "landingScale",
+    "portalSize", "portalX", "portalY" }) do
     rules[key].hidden = NS.Client.isForever or nil
 end
 if NS.Client.isForever then

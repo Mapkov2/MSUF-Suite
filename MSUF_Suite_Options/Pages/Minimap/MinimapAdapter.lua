@@ -20,7 +20,7 @@ local _, P = ...
 local M, Tr = P.M, P.Tr
 local MR = P.MergedRows
 local ID, PAGE = "minimap", "suite_minimap"
-local QOL = "mapLandingShortcuts"
+local QOL, PORTALS = "mapLandingShortcuts", "dungeonPortals"
 local Adapter = {}
 P.MinimapAdapter = Adapter
 
@@ -236,11 +236,28 @@ function Adapter.PartLabel(part)
     if part.key == "specialization" then return Tr("%s · Suite", true):format(Tr(part.label)) end
 end
 
------------------------------------------------------------------- list switch of a merged part
--- A part with a "Show as" choice has several switches (the registry's choice row sits over them). Off writes
--- every switch off and remembers the switches, including a native button hidden behind the selected text.
+------------------------------------------------------------------ list switches
+-- One switch for the existing secure flyout. Hiding it leaves group suggestions alone.
+function Adapter.PortalsOn()
+    return P.Get(PORTALS, "enabled") == true and P.Get(PORTALS, "showMinimap") == true
+end
+function Adapter.PresenceKey(part)
+    if part.key == "portals" and P.Available(PORTALS) then
+        return "dungeonPortals:showMinimap", P.catalog[PORTALS].rules.showMinimap
+    end
+end
+function Adapter.Presence(part)
+    if part.key == "portals" then return Adapter.PortalsOn() end
+end
+
+-- Off remembers every switch of a "Show as" choice, including the native button behind a selected text.
 local lastChoice = setmetatable({}, { __mode = "k" })
 function Adapter.WritePresence(part, _, on, keys)
+    if part.key == "portals" then
+        if not P.Available(PORTALS) then return false end
+        if on then return P.SetMany(PORTALS, { enabled = true, showMinimap = true }) end
+        return P.Set(PORTALS, "showMinimap", false)
+    end
     -- The shadow's switch keeps its size when off; on gives a shadow of size 0 a visible size.
     if part.key == "shadow" then
         if not on then return P.Set(ID, "shadowShown", false) end
@@ -292,6 +309,7 @@ local WORDS = {
     externalEvent = "event banner", queueStatus = "queue eye lfg group finder button dungeon",
     zoom = "plus minus buttons scroll", folio = "expansion landing omnium shortcuts great vault journal map page",
     drawer = "drawer libdbicon collect addons compartment launchers",
+    portals = "dungeon portals teleport mythic+ season",
     specialization = "spec loot menu",
 }
 function Adapter.Words(partKey) return WORDS[partKey] end
@@ -345,46 +363,57 @@ function Adapter.PickerRow(mod, env, row, spec)
     return P.EditorHomesList.PickerRow(mod, env, row, spec, TextSample)
 end
 
--- The expansion button's right-click menu belongs to mapLandingShortcuts.
+-- Both buttons edit the original QoL settings, including their undo history.
 local function QolRule(key)
-    local module = P.catalog[QOL]
-    local name = key:gsub("^" .. QOL .. ":", "")
+    if type(key) ~= "string" then return end
+    local id, name = key:match("^(%w+):(%w+)$")
+    if id ~= QOL and id ~= PORTALS then return end
+    local module = P.catalog[id]
     local rule = module and module.rules[name]
-    if rule and name == "enabled" then return setmetatable({ label = module.title }, { __index = rule }) end
-    return rule
+    if rule and name == "enabled" then rule = setmetatable({ label = module.title }, { __index = rule }) end
+    return rule, id
 end
 
 -- Both searches find the shortcuts' settings by their module's labels (they
 -- have no minimap rule); a hit naming the module's own setting key lands on
 -- the same row.
 Adapter.HostLabels = setmetatable({}, { __index = function(_, key)
-    local rule = type(key) == "string" and key:find("^" .. QOL .. ":") and QolRule(key)
+    local rule = QolRule(key)
     return rule and not rule.hidden and rule.label or nil
 end })
 function Adapter.HostAvailable(key)
-    return key:find("^" .. QOL .. ":") ~= nil and P.Available(QOL) and true or false
+    local rule, id = QolRule(key)
+    return rule ~= nil and P.Available(id) == true
 end
 function Adapter.TargetKey(target)
-    local name = type(target.settingKey) == "string" and target.settingKey:match("^msufsuite%." .. QOL .. "%.(.+)$")
-    local key = name and QOL .. ":" .. name
+    if type(target.settingKey) ~= "string" then return end
+    local id, name = target.settingKey:match("^msufsuite%.(%w+)%.(%w+)$")
+    local key = id and id .. ":" .. name
     return key and Registry().Setting(key) and key or nil
 end
 
 local function QolRow(env, row, spec)
-    local rule = QolRule(spec.keys[1])
+    local rule, id = QolRule(spec.keys[1])
     if not rule then return 0 end
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, QOL, { rule }, 0, env.controlWidth, nil, env.sectionId, 1)
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, id, { rule }, 0, env.controlWidth, nil, env.sectionId, 1)
     for _, entry in ipairs(entries or {}) do
         if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+    if id == PORTALS and rule.key == "portalSet" then
+        local button = P.T.Button(row.frame, "Choose dungeon portals", env.controlWidth - 16, 24)
+        button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16, y)
+        button:SetScript("OnClick", function(self) P.DungeonPortalMenu(self) end)
+        row.widgets[#row.widgets + 1] = button
+        y = y - 30
     end
     return y
 end
 
 -- The Basics row of one right-click menu setting (a rule row of its module).
 local function QolBasics(key, record)
-    local rule = P.Available(QOL) and QolRule(key)
+    local rule, id = QolRule(key)
     local group = record.group
-    return { rule and P.RuleRow(PAGE, QOL, rule, nil, Module().prefix .. group.part.key .. "_" .. group.id) or nil }
+    return { rule and P.Available(id) and P.RuleRow(PAGE, id, rule, nil, Module().prefix .. group.part.key .. "_" .. group.id) or nil }
 end
 Adapter.BasicsRows = { qolRule = QolBasics }
 

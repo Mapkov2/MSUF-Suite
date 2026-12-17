@@ -139,6 +139,25 @@ end
 local function ShowGrips()
     for _, holder in pairs(detached) do holder.grip:SetShown(S.editMode == true) end
 end
+-- Drop the grip on another detached icon to exchange the two saved slots.
+local function SwapSlot(button, holder, positions)
+    local x, y = holder:GetCenter()
+    if not S.Finite(x) or not S.Finite(y) then return end
+    for other, target in pairs(detached) do
+        if other ~= button and target:IsShown() then
+            local tx, ty = target:GetCenter()
+            if S.Finite(tx) and S.Finite(ty) and math.abs(tx - x) <= 16 and math.abs(ty - y) <= 20 then
+                local a, b = button:GetName(), other:GetName()
+                if positions[a] and positions[b] then
+                    positions[a], positions[b] = positions[b], positions[a]
+                    MM.Queue("drawer")
+                    return true
+                end
+            end
+        end
+    end
+end
+
 local function PlaceDetached(button, position)
     local holder = detached[button]
     if not holder then
@@ -164,6 +183,7 @@ local function PlaceDetached(button, position)
             local x, y = holder:GetCenter()
             local cx, cy = UIParent:GetCenter()
             local positions = Positions()
+            if positions and not NS.InCombat() and SwapSlot(button, holder, positions) then return end
             if positions and S.Finite(x) and S.Finite(y) and S.Finite(cx) and S.Finite(cy) then
                 positions[button:GetName()] = { x = x - cx, y = y - cy }
             end
@@ -195,7 +215,9 @@ function S.MinimapButtonLayoutMenu(anchor)
                         positions[name] = nil
                         if detached[button] then detached[button]:Hide() end
                     else
-                        positions[name] = { x = 0, y = 0 }
+                        local n = 0
+                        for _ in pairs(positions) do n = n + 1 end
+                        positions[name] = { x = n % 8 * 35, y = -math.floor(n / 8) * 35 }
                     end
                     MM.Queue("drawer")
                 end)

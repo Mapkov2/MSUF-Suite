@@ -26,6 +26,7 @@ local CATEGORIES = {
         "infoCalendarDay", "collectButtons" } },
     { name = "drawer", sections = { "addons" }, extra = { "elementRow", "elementSize", "elementSpacing",
         "elementDistance", "borderSize", "borderColor", "borderClassColor", "stylePreset", "showCompartment" } },
+    { name = "portals", sections = { "portals" } },
     { name = "specialization", sections = { "specialization" }, extra = { "borderColor", "borderClassColor" } },
     -- Every information text and its tooltip settings.
     { name = "texts", prefix = "info_", extra = { "borderSize", "borderColor", "borderClassColor", "showCalendar", "calendarIcon" } },
@@ -186,7 +187,14 @@ function M:Refresh()
     if dirty.input then MM.ApplyInput() end
     if dirty.input or dirty.geometry or dirty.border then MM.ApplyNorth() end
     if dirty.elements or dirty.geometry then MM.LayoutElements() end
+    if (dirty.drawer or dirty.geometry) and (self.config.quickStrip or self.stripVisible) then
+        MM.QuickStrip(self.config)
+    end
     if dirty.drawer then MM.ApplyDrawer() elseif dirty.geometry then MM.LayoutDrawer() end
+    if dirty.portals then
+        local portals = S.instances.dungeonPortals
+        if portals and portals.active then portals:PlaceButton(self.config) end
+    end
     if dirty.specialization or dirty.geometry then MM.ApplySpecialization() end
     if dirty.texts then MM.RefreshTexts() else MM.HideInfoTooltip() end
     MM.ApplyVisibility()
@@ -200,6 +208,7 @@ function M:Disable()
     MM.ReleaseTexts()
     MM.HideInfoTooltip()
     MM.ReleaseSpecialization()
+    if self.stripVisible then MM.QuickStrip(nil) end
     MM.ReleaseDrawer()
     MM.ReleaseElements()
     MM.ReleaseInput()

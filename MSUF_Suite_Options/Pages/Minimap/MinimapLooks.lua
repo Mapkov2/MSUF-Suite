@@ -296,7 +296,8 @@ function Looks.Tabs(ctx, head, ui)
     local bar = P.W.Segment(head, "", values, 420, { compact = true })
     bar:ClearAllPoints()
     bar:SetPoint("LEFT", head, "TOPLEFT", 16, -27)
-    P.M.BindSegment(ctx, bar, Current, function(tab) Choose(ui, tab) end, P.Meta(PAGE, ID, "view.tab", "ephemeral"))
+    local pick = P.EditorNav.Tabs(ctx, Current, function(tab) Choose(ui, tab) end, values)
+    P.M.BindSegment(ctx, bar, Current, pick, P.Meta(PAGE, ID, "view.tab", "ephemeral"))
     bar:SetValue(Current())
     ui.minimapTabs = bar
     return bar

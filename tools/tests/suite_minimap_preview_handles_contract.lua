@@ -197,6 +197,8 @@ do
     Script(tracking, "OnMouseUp", "LeftButton")
     assert(config.buttonTrackingX ~= tx and config.buttonTrackingX - tx == config.buttonCalendarX - ax)
     Script(tracking, "OnKeyDown", "ESCAPE")
+    assert(tracking.propagateKeyboard, "selected tracking button swallowed Escape")
+    Script(ui.body, "OnKeyDown", "ESCAPE")
     assert(not ui.group)
     tracking.GetPoint, calendar.GetPoint = nil, nil
     config.showTracking, config.showCalendar, config.infoCalendarDay = oldT, oldC, oldD
@@ -274,7 +276,9 @@ Script(location, "OnKeyDown", "UP")
 assert(config.infoLocationY == y1 + 1 and location.propagateKeyboard == false, "a nudged arrow must not reach the game")
 -- Escape clears the selection back to the whole minimap (the real host's keys: suite_minimap_basics_view).
 Script(location, "OnKeyDown", "ESCAPE")
-assert(location.propagateKeyboard == false and ui.body._selectedHandle == nil and not location.keyboardEnabled
+assert(location.propagateKeyboard, "selected minimap location swallowed Escape")
+Script(ui.body, "OnKeyDown", "ESCAPE")
+assert(ui.body.propagateKeyboard and ui.body._selectedHandle == nil and not location.keyboardEnabled
     and ui.shell.inspectedKey == nil, "Escape does not clear the selection")
 Script(location, "OnClick", "LeftButton")
 assert(ui.body._selectedHandle == location, "a click selects again after Escape")

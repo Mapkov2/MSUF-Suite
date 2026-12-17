@@ -4,17 +4,13 @@ local _, P = ...
 -- map controls. MinimapPreview.lua builds the selectable canvas on top.
 local Suite, S, Tr = P.Suite, P.S, P.Tr
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local ANCHORS = Suite.AnchorPoints
-local ROWS = Suite.MinimapRowGeometry
+local ANCHORS, ROWS = Suite.AnchorPoints, Suite.MinimapRowGeometry
 local OUTLINES = { "", "OUTLINE", "THICKOUTLINE", "MONOCHROME,OUTLINE" }
--- The choice values (Core/Catalog/Minimap.lua) and the catalog defaults that
--- stand in for a setting a partial config lacks.
+-- Catalog defaults stand in for settings missing from a partial config.
 local TEXT_ANCHOR, WEATHER, BOX = Suite.MinimapTextAnchor, Suite.MinimapWeatherDisplay, Suite.MinimapTextBox
-local MinimapStyle = Suite.MinimapStyle
 local LANDING, LANDING_ICON, ZOOM = Suite.MinimapLanding, Suite.MinimapLandingIcon, Suite.MinimapZoomButtons
-local ROTATE = Suite.MinimapRotate
-local RULES = P.catalog.minimap.rules
-local Native = Suite.MinimapElements
+local ROTATE, MinimapStyle = Suite.MinimapRotate, Suite.MinimapStyle
+local RULES, Native = P.catalog.minimap.rules, Suite.MinimapElements
 local Data = { MIN_TEXT_HEIGHT = 18 }
 P.MinimapPreviewData = Data
 local TEXTS, ICONS, ICON_KEYS
@@ -47,6 +43,8 @@ function Data.Icons()
         { "drawer", "Addon drawer", "addons", "collectButtons", "addons" },
     }
     if not Suite.Client.isForever then
+        ICONS[#ICONS + 1] = { "portals", "Dungeon portals", "portals", false, "portals", nil,
+            "Interface\\Icons\\Spell_Arcane_TeleportStormWind" }
         ICONS[#ICONS + 1] = { "specialization", "Minimap specialization menu", "specialization", "specButton",
             "specialization", nil, "Interface\\Icons\\INV_Misc_QuestionMark" }
     end
@@ -215,6 +213,7 @@ local function OffsetPrefix(key)
     if key:find("^info") then return key end
     if key == "folio" then return "landing" end
     if key == "dungeon" or key == "queueStatus" then return key end
+    if key == "portals" then return "portal" end
     if key == "specialization" then return "spec" end
     if key == "difficulty" then return "difficultyButton" end
     if key == "drawer" or key == "zoomIn" or key == "zoomOut" or key == "zoomGroup" then return key end
@@ -373,6 +372,7 @@ local function IconWanted(config, spec, drawer, drawerShown)
         return config.collectButtons and drawer ~= false and drawerShown ~= false and not Suite.MinimapButtonCollector()
     end
     if key == "specialization" then return config.specButton and (config.specShowSpec or config.specShowLoot) end
+    if key == "portals" then return P.MinimapAdapter.PortalsOn() end
     if key == "dungeon" then return config.dungeonButton end
     -- Only an eye at its own offsets is drawn: hidden, or standing in for the group finder button, it has none.
     if key == "queueStatus" and Native.QueuePlacement(config) ~= "minimap" then return false end
@@ -570,6 +570,10 @@ end
 
 -- Map-relative handle geometry, in settings units until the final paint.
 local function IconBox(config, key, size, index)
+    if key == "portals" then
+        size = config.portalSize or RULES.portalSize.default
+        return size, size, "BOTTOMRIGHT", "BOTTOMRIGHT", config.portalX or 0, config.portalY or 0
+    end
     if key == "specialization" then
         local corner = Suite.MinimapSpecCorners[config.specCorner] or Suite.MinimapSpecCorners[1]
         size = config.specSize or RULES.specSize.default
@@ -614,6 +618,7 @@ local function PaintIcon(ui, config, item, measure, index, single)
     button:SetSize(size, h * scale)
     button:ClearAllPoints()
     button:SetPoint(point, ui.map, relative, x * scale, y * scale)
+    if key == "portals" then return end
     if key == "specialization" then
         PaintSpec(ui, config, item)
     elseif key == "dungeon" then

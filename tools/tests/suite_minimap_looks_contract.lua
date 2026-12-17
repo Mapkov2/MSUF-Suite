@@ -222,6 +222,46 @@ Check(not page.active and ui.elementPanel:IsShown() and tabs:GetValue() == "mini
 Click(Tab("looks"))
 Check(mod.nav.SelectPart("fps", { tab = "all", show = false }) and not page.active, "Open settings stayed on Looks")
 
+do
+    assert(mod.nav.Reveal("shape", { quiet = true }))
+    local sizeLink = mod.allSettings.Current(ui).rowByKey.shape.frame.previewLink
+    Check(sizeLink and sizeLink:IsVisible(), "missing minimap size shortcut")
+    local previousSize = P.Get(ID, "size")
+    Click(sizeLink)
+    local selected = mapView.body._selectedHandle
+    Check(selected and selected.previewKey == "map" and P.Get(ID, "size") == previousSize, "size shortcut missed the map or resized it")
+end
+-- The Buttons picker controls the existing portal owner, including a previously hidden flyout.
+do
+    assert(mod.nav.SelectPart("queueStatus"))
+    local buttons = mod.allSettings.Current(ui).groups.picker.shown[1]
+    local portal
+    for _, tile in ipairs(buttons.widgets) do if tile.part.key == "portals" then portal = tile end end
+    Check((portal ~= nil) == (flavor == "Mainline"), "wrong client for Dungeon portals")
+    if portal then
+        local c = P.S.Config("dungeonPortals")
+        c.enabled, c.showMinimap = false, false
+        Check(portal.tick:IsShown() and portal.tick.enabled, "portal switch unavailable")
+        Click(portal.tick)
+        mapView.Paint()
+        Check(c.enabled and c.showMinimap and mapView.layerShown.portals, "portal switch missed the secure owner or preview")
+        Click(portal)
+        local options = mod.allSettings.Current(ui).rowByKey
+        local set = options["dungeonPortals:portalSet"]
+        Check(set and options["dungeonPortals:flyoutScale"] and Handle("portals"), "missing portal options or handle")
+        local picker, clicked = P.DungeonPortalMenu
+        P.DungeonPortalMenu = function() clicked = true end
+        Click(set.widgets[#set.widgets])
+        P.DungeonPortalMenu = picker
+        Check(clicked, "the portal picker is not the one used by Data Bars")
+        Check(mod.search.EntryFor("dungeonPortals:portalSet").partKey == "portals", "the portal search missed its button")
+        c.joinPopup, c.portalSet = true, 1
+        Click(portal.tick)
+        mapView.Paint()
+        Check(not c.showMinimap and c.enabled and c.joinPopup and c.portalSet == 1 and not mapView.layerShown.portals,
+            "hiding the button changed portal preferences")
+    end
+end
 P.Set(ID, "infoClock", true)
 mapView.Paint()
 assert(mod.nav.SelectPart("clock"))

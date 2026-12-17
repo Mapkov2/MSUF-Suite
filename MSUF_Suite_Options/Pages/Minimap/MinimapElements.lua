@@ -54,6 +54,7 @@ local RETAIL = not Suite.Client.isForever
 local function Add(def) Elements.LIST[#Elements.LIST + 1] = def end
 if RETAIL then Add({ key = "folio", group = "buttons", presence = Choice("showLanding", Suite.MinimapLanding.NEVER) }) end
 Add({ key = "addons", group = "buttons", presence = Bool("collectButtons") })
+if RETAIL then Add({ key = "portals", group = "buttons" }) end
 if RETAIL then Add({ key = "specialization", group = "buttons", presence = Bool("specButton") }) end
 Elements.BY_KEY = {}
 for _, def in ipairs(Elements.LIST) do Elements.BY_KEY[def.key] = def end
@@ -151,6 +152,7 @@ end
 
 -- Whether the minimap shows the element, and the setting that hides it.
 function Elements.On(owner, def)
+    if def.key == "portals" then return P.MinimapAdapter.PortalsOn() end
     local key, on = Elements.Presence(owner, def)
     if key and not on then return false, key end
     local blocker = Elements.Blocker(owner, def)

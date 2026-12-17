@@ -86,7 +86,7 @@ local buttons = {}
 for _, p in ipairs(parts) do
     if p.listGroup == "buttons" and not p.row.checklist then buttons[#buttons + 1] = p.key end
 end
-Check(table.concat(buttons, " ") == "tracking calendar mail crafting difficulty queueStatus zoom dayNight externalEvent folio drawer specialization",
+Check(table.concat(buttons, " ") == "tracking calendar mail crafting difficulty queueStatus portals zoom dayNight externalEvent folio drawer specialization",
     "buttons order: " .. table.concat(buttons, " "))
 for key, count in pairs(listedCount) do Check(count == 1, key .. " listed " .. count .. " times") end
 
@@ -133,6 +133,9 @@ local function Cover(module, prefix)
 end
 Cover("minimap", "")
 Cover("mapLandingShortcuts", "mapLandingShortcuts:")
+Check(catalog.dungeonPortals.rules.portalSet.default == 2, "current season must be the default for portal menus")
+Check(owner["dungeonPortals:showMinimap"].presence and owner["dungeonPortals:portalSet"].editor == "qolRule",
+    "the portal button must edit the existing portal module")
 for key, record in pairs(owner) do
     Check(RuleOf(key) or not Here(record), key .. " is listed but no catalog rule here")
     if record.hint then Check(hints[record.hint], key .. ": unknown hint " .. record.hint) end

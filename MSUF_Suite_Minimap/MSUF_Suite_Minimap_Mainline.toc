@@ -20,4 +20,5 @@ InfoInput.lua
 Info.lua
 Tooltips.lua
 Specialization.lua
+Shortcuts.lua
 Controller.lua

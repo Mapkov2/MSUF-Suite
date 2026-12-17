@@ -1,0 +1,97 @@
+local _, P = ...
+local MM, NS, S = P.Minimap, P.NS, P.Suite
+local cells, order, strip = {}, {}
+local function Travel(button)
+    if not S.TogglePortalFlyout or not S.TogglePortalFlyout(button) then S.Open("dungeonPortals") end
+end
+local actions = {
+    { "Micro menu", "INV_Misc_Book_09", function() MM.OpenMicroMenu() end },
+    { "World map", "INV_Misc_Map_01", function() S.TogglePanel("worldMap") end },
+    { "Equipment", "INV_Chest_Plate04", function() S.TogglePanel("character") end },
+    { "Quick actions", "INV_Misc_Spyglass_03", function() NS.ToggleQuickActions() end },
+}
+if not NS.Client.isForever then actions[#actions + 1] = { "Dungeon portals", "Spell_Arcane_TeleportStormWind", Travel } end
+
+local function Place()
+    for i, key in ipairs(order) do
+        local cell = cells[key]
+        cell:ClearAllPoints()
+        cell:SetPoint("LEFT", strip, "LEFT", 3 + (i - 1) * 25, 0)
+    end
+end
+
+local function Stop(button)
+    if not button.moving then return end
+    button.moving = nil
+    button:StopMovingOrSizing()
+    local x = button:GetCenter()
+    local left = strip:GetLeft()
+    local state = S.ModuleState("minimap")
+    if state and not NS.InCombat() and S.Finite(x) and S.Finite(left) then
+        local slot = math.max(1, math.min(#order, math.floor((x - left - 2) / 25) + 1))
+        for i = 1, #order do
+            if cells[order[i]] == button then
+                table.insert(order, slot, table.remove(order, i))
+                state.quickOrder = table.concat(order, ",")
+                break
+            end
+        end
+    end
+    Place()
+end
+
+local function Cell(key, action)
+    local button = S.CreateFrame("Button", nil, strip)
+    button:SetSize(22, 22)
+    button:SetNormalTexture("Interface\\Icons\\" .. action[2])
+    button:GetNormalTexture():SetTexCoord(.07, .93, .07, .93)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    button:SetMovable(true)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function()
+        if NS.InCombat() then return end
+        button.moving = true
+        button:StartMoving()
+    end)
+    button:SetScript("OnDragStop", Stop)
+    button:SetScript("OnHide", Stop)
+    button:SetScript("OnClick", function()
+        if not NS.InCombat() then action[3](button) end
+    end)
+    button:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(S.Text(action[1]))
+        GameTooltip:AddLine(S.Text("Drag to reorder"))
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end)
+    cells[key] = button
+end
+
+function MM.QuickStrip(c)
+    MM.M.stripVisible = c and c.quickStrip
+    if not c or not c.quickStrip then
+        if strip then strip:Hide() end
+        return
+    end
+    if not strip then
+        strip = S.CreateFrame("Frame", nil, MM.host)
+        strip:SetSize(4 + #actions * 25, 28)
+        local bg = S.CreateTexture(strip, nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(.04, .05, .07, .94)
+        for key, action in ipairs(actions) do Cell(key, action) end
+    end
+    strip:ClearAllPoints()
+    strip:SetPoint("TOP", MM.host, "BOTTOM", c.quickX, c.quickY)
+    wipe(order)
+    local state, seen = S.ModuleState("minimap"), {}
+    local saved = state and state.quickOrder
+    for value in (type(saved) == "string" and saved or ""):gmatch("%d+") do
+        local k = tonumber(value)
+        if cells[k] and not seen[k] then order[#order + 1], seen[k] = k, true end
+    end
+    for k = 1, #actions do if not seen[k] then order[#order + 1] = k end end
+    Place()
+    strip:Show()
+end
