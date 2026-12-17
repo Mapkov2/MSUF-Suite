@@ -148,7 +148,7 @@ local function Append(kind, id)
     entry.kind, entry.id, entry.aura, entry.slot = kind, id, nil, nil
     entry.aliases, entry.poison, entry.poisonRank, entry.candidates = nil, nil, nil, nil
     entry.restock = false
-    entry.category = buildingCategory
+    entry.category, entry.raidOption = buildingCategory, nil
     entry.group, entry.notice, entry.missingCount, entry.castBuff = nil, nil, nil, nil
     entry.ranked, entry.spellName, entry.ownAura = nil, nil, nil
     entry.remember, entry.memory, entry.rememberedAura, entry.missingOnly = nil, nil, nil, nil
@@ -225,7 +225,7 @@ function R.SameEntries(left, right)
             or a.requiredStacks ~= b.requiredStacks or a.castBuff ~= b.castBuff then
             return false
         end
-        if forever and (a.ownAura ~= b.ownAura or a.tracking ~= b.tracking or a.unit ~= b.unit
+        if forever and (a.raidOption ~= b.raidOption or a.ownAura ~= b.ownAura or a.tracking ~= b.tracking or a.unit ~= b.unit
             or a.enchantLayer ~= b.enchantLayer or a.blockingAuras ~= b.blockingAuras or a.suppressAura ~= b.suppressAura
             or a.groupTarget ~= b.groupTarget or a.manaOnly ~= b.manaOnly) then
             return false

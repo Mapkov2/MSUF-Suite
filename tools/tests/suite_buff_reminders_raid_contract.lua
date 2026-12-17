@@ -35,6 +35,7 @@ local baseUpdate = module.Update
 local function Check(forever)
     module.Update, module.raid = baseUpdate, {}
     NS.Client.isForever, NS.Client.modernEquipment = forever, not forever
+    NS.Client.ForeverBuild = function() return nil end
     local roster = { player = "PRIEST", raid2 = "MAGE", raid3 = "WARRIOR", raid4 = "DRUID",
         raid5 = "SHAMAN", raid6 = "EVOKER" }
     local combat, restricted, invisible, disconnected, dead = false, false, {}, {}, {}

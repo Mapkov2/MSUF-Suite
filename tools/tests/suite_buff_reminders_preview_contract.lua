@@ -28,6 +28,7 @@ assert(originalLoad(root .. "/tools/tests/suite_buff_reminders_contract.lua"))()
 loadfile = originalLoad
 local NS, S, R = private.NS, private.Suite, private.BuffReminders
 NS.Client.isForever = arg[2] == "Forever"
+NS.Client.ForeverBuild = function() return nil end
 NS.Client.modernEquipment = not NS.Client.isForever
 local function Wrap(frame)
     function frame:SetSize(w, h) self.width, self.height = w, h end
@@ -62,6 +63,7 @@ config.mainHandItem, config.offHandItem = "456", ""
 config.classBuff, config.groupBuff, config.otherClassBuffs = true, true, false
 config.autoFlask, config.autoFood, config.autoRune, config.autoWeapon = false, false, false, false
 config.autoRoguePoisons, config.mapPotion = false, false
+config.foreverRaidFlask, config.foreverRaidElixirs = false, false
 config.size, config.spacing, config.columns = 72, 12, 2
 config.countFont, config.countSize, config.countPosition, config.countX, config.countY = "Custom", 17, 5, 9, -4
 config.reminderGlow, config.class_glow, config.personal_glow, config.consumable_glow = 3, 4, 2, 3

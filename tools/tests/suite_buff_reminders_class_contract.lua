@@ -180,7 +180,7 @@ local S = {
 }
 local config, catalogNS = Support.CatalogDefaults(root, "buffReminders")
 local NS = { IsCombatLocked = function() return combat end,
-    Client = { isForever = false, modernEquipment = true, SupportsEvent = function() return true end },
+    Client = { isForever = false, modernEquipment = true, ForeverBuild = function() return nil end, SupportsEvent = function() return true end },
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" },
     BuffReminderClassReminders = catalogNS.BuffReminderClassReminders }
 catalogNS.Defaults = {}

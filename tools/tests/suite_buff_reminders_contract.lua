@@ -204,7 +204,7 @@ local S = {
         return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
     end,
     editMode=false }
-local NS = { IsCombatLocked=function() return combat end,
+local NS = { IsCombatLocked=function() return combat end, InCombat=function() return combat end,
     AnchorPoints={ "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" },
     Client={ SupportsEvent=function() return true end } }
 -- Data, readers, entry selection and the controller load in TOC order into
@@ -952,6 +952,8 @@ module.config.showDungeonMythic = true
 -- is necessary, and entering combat cancels the one temporary warning timer.
 module.config.readyCheckMana, module.config.readyCheckManaPercent = true, 80
 module.config.readyCheckDuration = 10
+IsInRaid = function() return false end
+GetNumSubgroupMembers = function() return 0 end
 UnitGroupRolesAssigned = function() return "HEALER" end
 UnitPower = function() return 50 end
 UnitPowerMax = function() return 100 end
@@ -996,15 +998,115 @@ UnitPower = function() return 10 end
 UnitGroupRolesAssigned = function() return "DAMAGER" end
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
 assert(not module.readyCheck.label.shown, "non-healer got a healer mana warning")
+-- The mana switch works without the live aura roster or raid-assist permissions.
+do
+    local oldSpec, oldBuild, oldMount = C_SpecializationInfo, NS.Client.ForeverBuild, IsMounted
+    local oldDead, oldCombat = UnitIsDeadOrGhost, NS.InCombat
+    local oldHeight, oldWidth = UIParent.GetHeight, UIParent.GetWidth
+    local oldPoint, oldY, oldAnchor = module.config.point, module.config.y, module.readyCheck.label.SetPoint
+    local c, role, power, raid, members, reads = module.config, "NONE", 69, false, {}, 0
+    local label = module.readyCheck.label
+    local function Check()
+        assert(eventFrame.events.READY_CHECK, "mana alone lost the ready check event")
+        eventFrame.OnEvent(eventFrame, "READY_CHECK", "Leader", 30)
+        return label.shown and label.text or ""
+    end
+    c.readyCheckManaPercent = 70
+    C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+        GetSpecializationInfo = function() return 257, nil, nil, nil, "HEALER" end }
+    IsInRaid = function() return raid end
+    GetNumSubgroupMembers = function() assert(not raid) return 4 end
+    GetNumGroupMembers = function() assert(raid) return 8 end
+    UnitIsUnit = function(unit) return members[unit].me == true end
+    UnitExists = function(unit) return unit == "player" or not members[unit].gone end
+    UnitIsConnected = function(unit) return unit == "player" or not members[unit].offline end
+    UnitIsDeadOrGhost = function(unit) return unit ~= "player" and members[unit].dead == true end
+    UnitGroupRolesAssigned = function(unit)
+        if unit == "player" then return role end
+        return members[unit].role or "HEALER"
+    end
+    UnitPower = function(unit, kind)
+        reads = reads + 1
+        assert(kind == Enum.PowerType.Mana)
+        if unit == "player" then return power end
+        return assert(members[unit].power, "read ineligible healer " .. unit)
+    end
+    UnitPowerMax = function(unit) return unit == "player" and 100 or members[unit].maximum or 100 end
+    GetUnitName = function(unit) return members[unit].name end
+    members = { party1={role="DAMAGER"}, party2={role="TANK"}, party3={offline=true}, party4={name="Full",power=70} }
+    assert(Check():find("69%%"), "own healer without a group role missed the ready check")
+    power = 70
+    assert(Check() == "" and not ReadyNotePending(), "mana at the exact threshold warned")
+    power = 20
+    NS.Client.isForever, NS.Client.modernEquipment = true, false
+    NS.Client.ForeverBuild = function() return "restoDruid" end
+    assert(Check():find("20%%"), "Forever healer without a role missed the ready check")
+    NS.Client.ForeverBuild = function() return "shadow" end
+    assert(Check() == "", "Forever shadow priest counted as healer")
+    NS.Client.isForever, NS.Client.modernEquipment = false, true
+    C_SpecializationInfo, role = oldSpec, "DAMAGER"
+    members.party1 = {name="Vale",power=15,maximum=50}
+    local note = Check()
+    assert(note:find("Vale") and note:find("30%%") and not note:find("Full") and label.color[2] < .5,
+        "party healer missing for a non-healer")
+    raid, role, power = true, "HEALER", 62
+    members = {raid1={me=true}, raid2={name="Nora",power=41}, raid3={dead=true}, raid4={name="Zia",power=8},
+        raid5={name="Hidden",power={secret=true}}, raid6={role={secret=true}}, raid7={gone=true}, raid8={name="Zero",power=0,maximum=0}}
+    note = Check()
+    assert(note:find("62%%") and note:find("Nora") and note:find("41%%") and note:find("Zia")
+        and note:find("8%%") and not note:find("Hidden") and not note:find("Zero"), "raid mana list was incomplete")
+    assert(note:find("Zia") < note:find("Nora") and label.color[2] < .5, "lowest mana was not prominent")
+    members.raid2 = {name={secret=true}, power=0}
+    members.raid4.maximum = {secret=true}
+    power = {secret=true}
+    note = Check()
+    assert(note:find("Healer  0%%") and not note:find("Zia"), "one unreadable value broke another healer's warning")
+    for i = 2, 8 do members["raid" .. i] = {name="Name" .. i, power=70-i} end
+    c.point, c.y = 2, -145
+    UIParent.GetHeight, UIParent.GetWidth = function() return 768 end, function() return 1024 end
+    function label:SetPoint(...) self.lastPoint = { ... } end
+    function label:GetStringHeight() return 120 end
+    note = Check()
+    local pos = label.lastPoint
+    assert(pos[1] == "BOTTOM" and pos[2] == UIParent and pos[3] == "CENTER" and pos[5] >= 68,
+        "long healer list overlaps the ready check dialog")
+    c.point, c.y, label.SetPoint = oldPoint, oldY, oldAnchor
+    UIParent.GetHeight, UIParent.GetWidth = oldHeight, oldWidth
+    assert(note:find("Name8") and not note:find("Name2") and note:find("+1", 1, true), "large raid lost lowest mana or overflow count")
+    members.raid8, power = {name="Nora",power=41}, 62
+    IsMounted = function() return true end
+    private.BuffReminders.HideReadyCheck(module)
+    assert(Check():find("Nora"), "mount hid the one-shot mana warning")
+    c.showDungeonMythic = false
+    private.BuffReminders.HideReadyCheck(module)
+    assert(Check() == "", "excluded area showed the mana warning")
+    c.showDungeonMythic, IsMounted = true, oldMount
+    NS.InCombat = function() return true end
+    reads = 0
+    assert(Check() == "" and reads == 0, "combat start read healer mana before lockdown")
+    NS.InCombat = oldCombat
+    c.readyCheckMana, c.readyCheckIssues = false, true
+    S.ReadyCheckPreparation = function() return nil end
+    assert(Check() == "" and reads == 0, "disabled healer check still read mana")
+    c.readyCheckMana, c.readyCheckIssues, S.ReadyCheckPreparation = true, nil, nil
+    NS.Client.ForeverBuild, c.readyCheckManaPercent = oldBuild, 80
+    UnitIsConnected, UnitExists, UnitIsDeadOrGhost, UnitIsUnit = nil, nil, oldDead, nil
+    GetUnitName, GetNumGroupMembers = nil, nil
+    IsInRaid, GetNumSubgroupMembers = function() return false end, function() return 0 end
+    UnitPower, UnitPowerMax = function() return 10 end, function() return 100 end
+end
 UnitGroupRolesAssigned = function() return "HEALER" end
 eventFrame.OnEvent(eventFrame, "READY_CHECK")
 assert(ReadyNotePending(), "the low-mana note did not wait to hide")
 combat = true
 eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_DISABLED")
-assert(not ReadyNotePending() and not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START,
+assert(not module.readyCheck.label.shown and not ReadyNotePending()
+    and not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START,
     "combat kept preparation listeners or the warning timer running")
 combat = false
 eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+assert(eventFrame.events.READY_CHECK and not module.readyCheck.label.shown and not ReadyNotePending(),
+    "combat end replayed the old warning or did not rearm the next check")
 module:Disable()
 assert(not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START, "disable leaked preparation events")
 
@@ -2035,6 +2137,54 @@ do
     Fire("BAG_UPDATE_DELAYED")
     assert(Entry(275730) and not Entry(281371), "the other faction's item did not replace spent stock")
     module:Disable()
+
+    do
+        local instance, talent, saved = GetInstanceInfo, NS.Client.ForeverBuild, inventory
+        GetInstanceInfo = function() return "Hyjal", "raid" end
+        NS.Client.ForeverBuild = function() return "shadow" end
+        class, inventory = "PRIEST", { [13512] = 1, [13454] = 1, [9155] = 1, [9264] = 1, [13452] = 1, [13511] = 1 }
+        auras = { [17627] = { spellId = 17627, auraInstanceID = 4111 } }
+        Start({ foreverRaidElixirs = true, foreverRaidFlask = true, foreverAgility = true })
+        local flask, flaskButton = Entry(13512)
+        assert(flask and flask.present and flaskButton.attributes.item1 == "item:13512", "another flask satisfies the flask slot")
+        local arcane = assert(Entry(13454), "caster elixir missing")
+        assert(not arcane.present and Entry(9264) and Entry(13452) and #module.list.entries == 4,
+            "flask, crit, school and spell power must stack without duplicate stat reminders")
+        auras[11390] = { spellId = 11390, auraInstanceID = 4120 }
+        Fire("UNIT_AURA", "player", { addedAuras = { auras[11390] } })
+        assert(arcane.present and not Entry(9264).present, "a lower rank only satisfies its own family")
+        inventory[13454] = nil
+        Fire("BAG_UPDATE_DELAYED")
+        assert(Entry(9155) and not Entry(13454), "lower rank did not take over")
+        auras[11390] = nil
+        Fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 4120 } })
+        assert(Entry(9155).present == false, "lost elixir was not detected")
+        NS.Client.ForeverBuild = function() return "holyPriest" end
+        inventory[250333], inventory[250341] = 1, 1
+        Fire("ACTIVE_TALENT_GROUP_CHANGED")
+        assert(Entry(13511) and Entry(250333) and Entry(250341) and not Entry(9264), "healer picks after respec")
+        NS.Client.ForeverBuild = function() return "shadow" end
+        Fire("TRAIT_CONFIG_UPDATED")
+        assert(Entry(9264) and not Entry(250333), "passive changes can move points between trees")
+        NS.Client.ForeverBuild = function() return "holyPriest" end
+        Fire("SPELLS_CHANGED")
+        assert(Entry(250333) and not Entry(9264), "spellbook change did not refresh the kit")
+        GetInstanceInfo = instance
+        Fire("ZONE_CHANGED_NEW_AREA")
+        assert(not Entry(13511) and not Entry(250333) and not Entry(250341), "raid items outside a raid")
+        module:Disable()
+        GetInstanceInfo = function() return "Hyjal", "raid" end
+        NS.Client.ForeverBuild = function() return "fury" end
+        class, inventory, auras = "WARRIOR", { [250351] = 1, [9206] = 1, [13510] = 1 }, {}
+        Start({ foreverRaidElixirs = true, foreverRaidFlask = false })
+        assert(Entry(250351) and not Entry(9206) and not Entry(13510), "Grizzly already grants strength and crit")
+        inventory[13452] = 1
+        Fire("BAG_UPDATE_DELAYED")
+        assert(Entry(13452) and Entry(9206) and not Entry(250351), "Mongoose leaves strength open")
+        module:Disable()
+        GetInstanceInfo = instance
+        inventory, NS.Client.ForeverBuild, auras = saved, talent, {}
+    end
 
     class, dungeon, knows = "HUNTER", false, { [2383] = true, [2481] = true }
     local trackingReads = 0

@@ -143,6 +143,88 @@ local function WeaponStock(self, class, picks, addWeapon, weaponSubclass)
     return false
 end
 
+-- Hyjal Summit, phase 1. Warcraft Logs / Archon all-boss consumables
+-- (2026-12-17). Each family below is independent, including school damage.
+-- Match the use aura, not a recipe or a combat potion of the same stat.
+local function Family(...)
+    local data, ids, auras = { ... }, {}, {}
+    for i = 1, #data, 2 do
+        ids[#ids + 1], auras[#auras + 1] = data[i], data[i + 1]
+    end
+    return { ids = ids, auras = auras }
+end
+
+local flaskAuras = { 17626, 17627, 17628, 17629, 1293740, 1293741, 1293742, 1293743 }
+local function Flask(...)
+    local family = Family(...)
+    family.aliases = flaskAuras
+    return family
+end
+local tanks = Flask(13510, 17626, 13513, 17629, 274275, 1293742)
+local healers = Flask(13511, 17627, 274276, 1293743, 274274, 1293741, 13510, 17626)
+local casters = Flask(13512, 17628, 274273, 1293740, 274276, 1293743, 13511, 17627, 13510, 17626)
+local physical = Flask(13510, 17626, 274275, 1293742, 274274, 1293741)
+local ranged = Flask(13511, 17627, 274273, 1293740, 274274, 1293741, 13510, 17626)
+local crit = Family(13452, 17538, 250351, 1250986, 250337, 1250940, 250338, 1250941, 250348, 1250981)
+local strength = Family(9206, 11405, 250349, 1250984, 3391, 3164)
+strength.aliases = { 11405, 1250984, 3164, 1250986, 1250985, 17537, 16323, 12179, 8120, 8119, 8118, 8212, 2367 }
+local arcane = Family(13454, 17539, 9155, 11390, 250342, 1250971, 247754, 1245244)
+local healing = Family(250333, 1250926, 250332, 1250925, 250331, 1250924, 250330, 1250922)
+local mana = Family(250341, 1250948, 20007, 24363, 250340, 1250944, 250339, 1250942)
+local fire, frost = Family(6373, 7844), Family(17708, 21920)
+local shadow, nature, holy = Family(9264, 11474), Family(250343, 1250972), Family(21546, 1310077)
+local defense = Family(250329, 1250920, 13445, 11348, 8951, 11349)
+local healer, melee, tank = { healers, healing, mana }, { physical, crit, strength }, { tanks, crit, strength, defense }
+local caster, hunter, warlock = { casters, crit, arcane }, { ranged, crit }, { casters, crit, arcane, shadow }
+local kits = {
+    arms = melee, fury = melee, protWarrior = tank,
+    holyPaladin = healer, protPaladin = { tanks, crit, arcane, holy, defense }, ret = { casters, crit, arcane, holy },
+    beasts = hunter, marks = hunter, survival = { ranged, crit, strength },
+    assassination = melee, combat = melee, subtlety = melee,
+    discipline = healer, holyPriest = healer, shadow = warlock,
+    elemental = { casters, crit, arcane, nature }, enhancement = { physical, crit, arcane, nature }, restoShaman = healer,
+    arcane = caster, fire = { casters, crit, arcane, fire }, frost = { casters, crit, arcane, frost },
+    affliction = warlock, demonology = warlock, destruction = { casters, crit, arcane, fire, shadow },
+    balance = { casters, crit, arcane, nature }, feral = melee, guardian = tank, restoDruid = healer,
+}
+local fallback = { WARRIOR = melee, ROGUE = melee, HUNTER = hunter, MAGE = caster, WARLOCK = caster }
+local function RaidKit(class)
+    return kits[NS.Client.ForeverBuild()] or fallback[class]
+end
+
+-- Changing only passive talents need not change the spellbook. Defer all
+-- talent reads during combat and let the normal resume path recompile.
+function R.ForeverKitChanged(self)
+    if self.environment.instanceType ~= "raid" then return false end
+    local picks = self.stock.forever
+    return self.listen.suspended or NS.IsCombatLocked() or not picks or picks.kit ~= RaidKit(R.PlayerClass())
+end
+
+local function RaidStock(self, class, picks, addItem)
+    local c = self.config
+    if not (c.foreverRaidElixirs or c.foreverRaidFlask) then return end
+    if self.environment.instanceType ~= "raid" and not self.menuPreview.buffer then return end
+    if addItem then picks.kit = RaidKit(class) end
+    local kit = picks.kit
+    if not kit then return end
+    for i = 1, #kit do
+        local family = kit[i]
+        local enabled = i == 1 and c.foreverRaidFlask or i > 1 and c.foreverRaidElixirs
+        -- Explicit stat switches own those reminders, even outside raids.
+        -- Grizzly supplies both crit and strength. Mongoose still leaves strength open.
+        local covered = family == strength and (c.foreverStrength or picks[crit] == 250351)
+            or family == defense and c.foreverArmor
+        if enabled and not covered then
+            local item, pos = Stocked(family.ids, true)
+            if UpdatePick(picks, family, item, addItem) then return true end
+            if addItem and item then
+                local entry = addItem(item, family.auras[pos], false, family.aliases or family.auras, true)
+                if entry then entry.raidOption = i == 1 and "foreverRaidFlask" or "foreverRaidElixirs" end
+            end
+        end
+    end
+end
+
 local function ConsumableStock(self, class, picks, addItem)
     local c = self.config
     if c.foreverMagicalAwareness and self.environment.instanceType == "party" then
@@ -150,6 +232,7 @@ local function ConsumableStock(self, class, picks, addItem)
         if UpdatePick(picks, "censer", item, addItem) then return true end
         if addItem and item then addItem(item, MAGICAL_AWARENESS) end
     end
+    if RaidStock(self, class, picks, addItem) then return true end
     for _, stat in ipairs(STATS) do
         if c[stat.key] then
             local equivalent = stat.buff or R.ClassBuff(stat.class)
@@ -168,6 +251,7 @@ local function ConsumableStock(self, class, picks, addItem)
 end
 
 local OPTION_KEYS = {
+    "foreverRaidFlask", "foreverRaidElixirs",
     "foreverMagicalAwareness", "foreverWeaponImbues", "foreverWeaponItems",
     "foreverGatherTracking", "foreverFindTreasure",
 }
@@ -182,13 +266,25 @@ function R.ForeverOptionsChanged(settings, config)
 end
 
 local function HasItemOptions(c)
+    if c.foreverRaidFlask or c.foreverRaidElixirs then return true end
     if c.foreverMagicalAwareness or c.foreverWeaponImbues or c.foreverWeaponItems then return true end
     for _, stat in ipairs(STATS) do if c[stat.key] then return true end end
     return false
 end
 
-function R.SyncForeverItemEvents(self, callback)
+function R.StopForeverTalentEvents(self)
+    self.context:RemoveEvent("ACTIVE_TALENT_GROUP_CHANGED")
+    self.context:RemoveEvent("TRAIT_CONFIG_UPDATED")
+end
+
+function R.SyncForeverItemEvents(self, callback, onTalentChanged)
     local c = self.config
+    if c.foreverRaidFlask or c.foreverRaidElixirs then
+        R.Listen(self, "ACTIVE_TALENT_GROUP_CHANGED", onTalentChanged)
+        R.Listen(self, "TRAIT_CONFIG_UPDATED", onTalentChanged)
+    else
+        R.StopForeverTalentEvents(self)
+    end
     if c.foreverSleepingBag or HasItemOptions(c) then
         R.Listen(self, "PLAYER_LEVEL_UP", callback)
     else

@@ -93,6 +93,8 @@ Data[#Data + 1] = function(_, ALL)
         Tile(ALL, "autoRoguePoisons", "Poisons", "consumables", retail, {}),
         Tile(ALL, "restockNotice", "None left in my bags", "consumables", retail, {}),
         Tile(ALL, "foreverWellFed", "Food buff", "consumables", "forever", {}),
+        Tile(ALL, "foreverRaidFlask", "Raid flask", "consumables", "forever", {}),
+        Tile(ALL, "foreverRaidElixirs", "Raid elixirs by talent build", "consumables", "forever", {}),
         Tile(ALL, "foreverSleepingBag", "Well-Rested", "consumables", "forever", {}),
         Tile(ALL, "foreverMagicalAwareness", "Magical Awareness in dungeons", "consumables", "forever", {}),
         Tile(ALL, "foreverWeaponItems", "Weapon stones and oils", "consumables", "forever", forever and weapons or {}),
@@ -128,7 +130,7 @@ Data[#Data + 1] = function(_, ALL)
                 Row(ALL, "spellIDs", { editor = "typedLists", control = "typed" }) } },
         Tile(ALL, "readyCheckIssues", "Missing preparation", "ready", nil, {}),
         Tile(ALL, "readyCheckRaidBuffNames", "Who misses a raid buff", "ready", "retail", {}),
-        Tile(ALL, "readyCheckMana", "My healer mana", "ready", nil,
+        Tile(ALL, "readyCheckMana", "Healer mana", "ready", nil,
             Rows(ALL, nil, "readyCheckManaPercent", "readyCheckDuration", "readyCheckSize")))
 end
 

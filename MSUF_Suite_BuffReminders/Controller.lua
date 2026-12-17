@@ -20,13 +20,9 @@ local COMPILE_EVENTS = {
     PLAYER_EQUIPMENT_CHANGED = true, WEAPON_SLOT_CHANGED = true,
     PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_UP = true,
 }
--- Heard while suspended (combat): the compile inputs combat can change.
--- Their handler only notes in listen.owed what the combat end owes
--- (CompileAfterCombat): "compile", "bags" (a consumable pick may have
--- changed) or "roster" (the other classes may have changed). Every weapon
--- swap also sends PLAYER_EQUIPMENT_CHANGED, and the weapon slots' items are
--- the only equipment a compile reads. GROUP_ROSTER_UPDATE is registered only
--- while a group option wants it (RegisterEvents).
+-- While suspended, remember which inputs CompileAfterCombat needs to
+-- revisit. Weapon swaps also send PLAYER_EQUIPMENT_CHANGED. Roster events
+-- are registered only when group options need them.
 local OWED = {
     SPELLS_CHANGED = "compile", PLAYER_SPECIALIZATION_CHANGED = "compile", PLAYER_EQUIPMENT_CHANGED = "compile",
     PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_UP = "compile",
@@ -83,13 +79,13 @@ local function Settle(self)
     if owed then owed.compile, owed.bags, owed.roster = nil, nil, nil end
 end
 
-local function Allowed(self)
+local function Allowed(self, readyMana)
     local dead = UnitIsDeadOrGhost("player")
     if not Public(dead) then return false end
     if dead == true then return false, true end
     local vehicle = UnitInVehicle("player")
     if not Public(vehicle) or vehicle == true then return false end
-    if self.config.hideMounted then
+    if self.config.hideMounted and not readyMana then
         local mounted = IsMounted()
         if not Public(mounted) or mounted == true then return false end
     end
@@ -596,12 +592,15 @@ local function SyncSubzoneEvents(self)
     end
 end
 
+local function OnTalentChanged(self)
+    if self.active and R.ForeverKitChanged(self) then OnEvent(self, "SPELLS_CHANGED") end
+end
 local function RegisterEvents(self)
     local suspended = self.listen.suspended
     if not suspended then
         for i = 1, #DISPLAY_EVENTS do R.Listen(self, DISPLAY_EVENTS[i], OnEvent) end
     end
-    if NS.Client.isForever then R.SyncForeverItemEvents(self, OnEvent) end
+    if NS.Client.isForever then R.SyncForeverItemEvents(self, OnEvent, OnTalentChanged) end
     SyncRosterEvent(self)
     if suspended then return end
     SyncSubzoneEvents(self)
@@ -702,7 +701,7 @@ OnEvent = function(self, event, unit, updateInfo)
         return
     end
     if event == "READY_CHECK" then
-        R.ReadyCheckActions(self, Allowed(self))
+        R.ReadyCheckActions(self, Allowed)
         return
     end
     if ENVIRONMENT_EVENT[event] then
@@ -782,6 +781,7 @@ function M:Disable()
     for i = 1, #RETAINED_EVENTS do self.context:RemoveEvent(RETAINED_EVENTS[i]) end
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     self.context:RemoveEvent("PLAYER_LEVEL_UP")
+    if NS.Client.isForever then R.StopForeverTalentEvents(self) end
     self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
     self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
     SyncSubzoneEvents(self)

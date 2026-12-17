@@ -58,6 +58,7 @@ function Pane.PartOf(entry, own)
     if entry.poison then return "autoRoguePoisons" end
     if entry.notice == "camp" then return "campfireBuff" end
     local forever = P.Suite.Client.isForever == true
+    if forever and entry.raidOption then return entry.raidOption end
     if entry.restock then return "restockNotice" end -- the gray reminder of an empty stack
     if entry.kind == "food" then return forever and "foreverWellFed" or "autoFood" end
     if entry.notice == true then return "otherClassBuffs" end
@@ -139,7 +140,7 @@ local function ReadyText()
     Add("readyCheckIssues", "Missing: Flask, Food, Weapon oil")
     Add("readyCheckRaidBuffNames", "Nobody has: Arcane Intellect")
     if P.Get(ID, "readyCheckMana") == true then
-        lines[#lines + 1] = Tr("Mana below %d%%"):format(P.Get(ID, "readyCheckManaPercent") or 0)
+        lines[#lines + 1] = Tr("Healer mana below %d%%"):format(P.Get(ID, "readyCheckManaPercent") or 0)
     end
     if #lines == 0 then lines[1] = Tr("The ready check says nothing: all its reminders are off.") end
     return table.concat(lines, "\n")

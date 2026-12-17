@@ -37,7 +37,8 @@ end
 local function RosterTokens()
     local raid = IsInRaid()
     if not Public(raid) then return nil, 0 end
-    local count = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
+    local count
+    if raid then count = GetNumGroupMembers() else count = GetNumSubgroupMembers() end
     if not Public(count) or type(count) ~= "number" then return nil, 0 end
     return raid and "raid" or "party", math.min(count, raid and 40 or 4)
 end
@@ -57,6 +58,14 @@ local function FillRoster(roster)
             list[#list + 1] = unit
         end
     end
+end
+
+-- The ready check needs the roster now, even when no aura rule watches it.
+-- Do not change the unit filters or wait for the next roster refresh.
+function R.ReadyRoster()
+    local roster = NewRoster()
+    FillRoster(roster)
+    return roster.list
 end
 
 local function SameMembers(previous, roster)

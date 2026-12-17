@@ -23,6 +23,7 @@ local ICONS = {
     healthstoneFromWarlock = { item = 5512 }, soulstoneOnAlly = { spell = 20707 }, beaconOnAlly = { spell = 53563 },
     campfireBuff = { spell = 818 }, mapPotion = { item = 171270 }, ownReminders = { spell = 1459 },
     readyCheckIssues = { spell = 59752 }, readyCheckRaidBuffNames = { spell = 6673 }, readyCheckMana = { spell = 5405 },
+    foreverRaidFlask = { item = 13512 }, foreverRaidElixirs = { item = 13452 },
     foreverWellFed = { spell = 433 }, foreverSleepingBag = { spell = 8690 }, foreverMagicalAwareness = { spell = 1459 },
     foreverWeaponItems = { item = 171285 }, foreverWeaponImbues = { spell = 2823 },
     foreverGatherTracking = { spell = 2383 }, foreverFindTreasure = { spell = 2481 },

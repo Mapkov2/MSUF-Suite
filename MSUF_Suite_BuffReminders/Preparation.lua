@@ -156,17 +156,77 @@ local function ReadyNoteAnchor(self)
     return self.view.host
 end
 
-local function LowMana(self)
-    if not self.config.readyCheckMana then return end
-    local role = UnitGroupRolesAssigned("player")
-    if not Public(role) or role ~= "HEALER" then return end
+local HEALING_BUILDS = { discipline = true, holyPriest = true, holyPaladin = true, restoDruid = true, restoShaman = true }
+local function IsHealer(unit)
+    local role = UnitGroupRolesAssigned(unit)
+    if Public(role) and role == "HEALER" then return true end
+    if unit ~= "player" then return false end
+    -- A manually formed group can have no assigned roles. Only the player's
+    -- own active specialization is available without inspecting other units.
+    if NS.Client.isForever then
+        local build = NS.Client.ForeverBuild()
+        return Public(build) and HEALING_BUILDS[build] == true
+    end
+    local index = C_SpecializationInfo.GetSpecialization()
+    if not Public(index) or type(index) ~= "number" or index < 1 then return false end
+    local _, _, _, _, specRole = C_SpecializationInfo.GetSpecializationInfo(index)
+    return Public(specRole) and specRole == "HEALER"
+end
+
+local function LowMana(unit, limit)
+    if unit ~= "player" then
+        local exists, connected, dead = UnitExists(unit), UnitIsConnected(unit), UnitIsDeadOrGhost(unit)
+        if not Public(exists) or not exists or not Public(connected) or not connected
+            or not Public(dead) or dead ~= false then return end
+    end
+    if not IsHealer(unit) then return end
     local mana = Enum.PowerType.Mana
-    local power, maximum = UnitPower("player", mana), UnitPowerMax("player", mana)
+    local power, maximum = UnitPower(unit, mana), UnitPowerMax(unit, mana)
     if not Public(power) or not Public(maximum) or type(power) ~= "number" or type(maximum) ~= "number"
         or maximum <= 0 or power < 0 then return end
+    if power * 100 < maximum * limit then return power * 100 / maximum end
+end
+
+local function LowerMana(a, b)
+    return a.percent < b.percent
+end
+
+local MAX_HEALERS = 6
+local function AddOtherHealers(lines, others)
+    table.sort(others, LowerMana)
+    lines[#lines + 1] = S.Text("Healer mana")
+    for i = 1, math.min(#others, MAX_HEALERS) do
+        local row = ("%s  %d%%"):format(others[i].name, math.floor(others[i].percent))
+        -- Pair short names so a raid fits between the reminder row and dialog.
+        if i % 2 == 0 and #lines[#lines] + #row <= 26 then
+            lines[#lines] = lines[#lines] .. "     " .. row
+        else
+            lines[#lines + 1] = row
+        end
+    end
+    if #others > MAX_HEALERS then lines[#lines + 1] = ("+%d"):format(#others - MAX_HEALERS) end
+end
+
+-- Keep the personal warning first. Bound the text even for an all-healer raid.
+local function ManaNote(self)
+    if not self.config.readyCheckMana then return end
     local limit = NumberSetting(self.config, "readyCheckManaPercent")
-    local percent = power / maximum * 100
-    if percent < limit then return percent, limit end
+    local lines, others, lowest = {}, {}, limit
+    for _, unit in ipairs(R.ReadyRoster()) do
+        local percent = LowMana(unit, limit)
+        if percent then
+            lowest = math.min(lowest, percent)
+            if unit == "player" then
+                lines[1] = S.Text("Mana at the ready check: %d%%"):format(math.floor(percent))
+            else
+                local name = GetUnitName(unit, true)
+                if not Public(name) or type(name) ~= "string" or name == "" then name = S.Text("Healer") end
+                others[#others + 1] = { name = name, percent = percent }
+            end
+        end
+    end
+    if #others > 0 then AddOtherHealers(lines, others) end
+    if #lines > 0 then return table.concat(lines, "\n"), lowest < limit / 2, #lines end
 end
 
 local function OpenPreparation(action)
@@ -203,47 +263,61 @@ local function ShowPreparationAction(self, text, route)
 end
 
 function R.ReadyCheckActions(self, allowed)
-    if allowed then R.ReadyCheck(self) end
+    if NS.InCombat() then return end
+    -- The one-shot mana check can arrive while mounted before a pull.
+    -- Keep normal area, resting, taxi and vehicle restrictions.
+    local show = allowed(self)
+    if show or self.config.readyCheckMana and allowed(self, true) then R.ReadyCheck(self, not show) end
     if NS.Client.modernEquipment and self.config.readyCheckRaidBuffNames then R.ReadyRaidBuffNames(self) end
 end
 
-function R.ReadyCheck(self)
+local function PlaceReadyNote(self, text, issues, lineCount)
+    local c = self.config
+    local top = c.point == 2 or c.point == 3 or c.point == 4
+    local group = lineCount > 1
+    local fontSize = NumberSetting(c, "readyCheckSize")
+    local clearance = (issues and 160 or 0) + READY_NOTE_GAP + lineCount * math.max(24, fontSize + 4)
+    if group then clearance = clearance + 48 end
+    if not top or c.y <= -clearance or c.followCursor or (c.anchorTarget and c.anchorTarget ~= "") then
+        R.PlaceNote(text, ReadyNoteAnchor(self), self.config, false, READY_NOTE_GAP)
+        return
+    end
+    text:ClearAllPoints()
+    -- Leave the top-center quest cards alone on wide screens. On smaller
+    -- screens the ready dialog occupies the center, with raid frames beside it.
+    local width = UIParent:GetWidth()
+    if (issues or group) and Public(width) and type(width) == "number" and width >= 2048 then
+        text:SetPoint("TOPRIGHT", UIParent, "TOP", -208, -172)
+    elseif group then
+        local height, used = UIParent:GetHeight(), text:GetStringHeight()
+        if Public(height) and Public(used) and type(height) == "number" and type(used) == "number"
+            and used + 76 + 56 <= height / 2 then
+            text:SetPoint("BOTTOM", UIParent, "CENTER", 0, 76)
+        else
+            text:SetPoint("TOP", UIParent, "TOP", 0, -56)
+        end
+    else
+        text:SetPoint("TOP", UIParent, "TOP", 0, -244)
+    end
+end
+
+function R.ReadyCheck(self, manaOnly)
     R.HideReadyCheck(self)
     if NS.IsCombatLocked() then return end
-    local percent, limit = LowMana(self)
+    local message, critical, lineCount = ManaNote(self)
     local issues, route
-    if self.config.readyCheckIssues then
+    if not manaOnly and self.config.readyCheckIssues then
         issues, route = S.ReadyCheckPreparation()
     end
-    if not percent and not issues then return end
+    if not message and not issues then return end
     local readyCheck = self.readyCheck
     local text = readyCheck.label
     if not text then
         text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
         readyCheck.label = text
     end
-    -- Near the top edge there is no space above the icons for the
-    -- preparation list and its action. Keep attached and cursor rows local.
-    local c = self.config
-    local fontSize = NumberSetting(c, "readyCheckSize")
-    local clearance = issues and 160 or READY_NOTE_GAP + math.max(24, fontSize)
-    if (c.point == 2 or c.point == 3 or c.point == 4) and c.y > -clearance
-        and not c.followCursor and (not c.anchorTarget or c.anchorTarget == "") then
-        text:ClearAllPoints()
-        -- On wide screens place the 300-unit list beside the 398-unit quest
-        -- cards. With less space the raid column uses that area.
-        local width = issues and UIParent:GetWidth()
-        if issues and Public(width) and type(width) == "number" and width >= 2048 then
-            text:SetPoint("TOPRIGHT", UIParent, "TOP", -208, -172)
-        else
-            text:SetPoint("TOP", UIParent, "TOP", 0, -244)
-        end
-    else
-        R.PlaceNote(text, ReadyNoteAnchor(self), self.config, false, READY_NOTE_GAP)
-    end
     R.StyleNote(text, GameFontNormalLarge, NumberSetting(self.config, "readyCheckSize"))
-    local message = percent and S.Text("Mana at the ready check: %d%%"):format(math.floor(percent + .5))
-    local wrap = issues ~= nil
+    local wrap = issues ~= nil or (lineCount or 0) > 1
     if readyCheck.wrapped ~= wrap then
         if wrap or readyCheck.wrapped then
             text:SetWidth(wrap and 300 or 0)
@@ -256,7 +330,8 @@ function R.ReadyCheck(self)
         message = message and message .. "\n" .. details or details
     end
     text:SetText(message)
-    if percent and percent < limit / 2 then
+    PlaceReadyNote(self, text, issues, lineCount or 0)
+    if critical then
         text:SetTextColor(1, .3, .25)
     else
         text:SetTextColor(1, .82, 0)

@@ -226,6 +226,8 @@ B.Section(id, "recommended", "Recommended consumables", {
     String("oilChoice", "Weapon oil to use first (item ID)", "", 10),
 }, { requires = "modernEquipment" })
 B.Section(id, "foreverConsumables", "Consumables", {
+    Bool("foreverRaidFlask", "Raid flask", true),
+    Bool("foreverRaidElixirs", "Raid elixirs by talent build", true),
     Bool("foreverMagicalAwareness", "Magical Awareness in dungeons", false),
     Bool("foreverWeaponItems", "Weapon stones and oils", false),
     Bool("foreverWeaponImbues", "Rogue poisons and Warlock stones", false),
@@ -266,7 +268,8 @@ B.Section(id, "visibility", "All reminders", {
 B.Section(id, "readycheck", "Ready check", {
     Bool("readyCheckIssues", "Ready checks: show missing preparation", false),
     Bool("readyCheckRaidBuffNames", "Ready checks: show who is missing raid buffs", false),
-    Bool("readyCheckMana", "Ready checks: show my healer mana when it is low", false),
+    B.Tooltip(Bool("readyCheckMana", "Healer mana", false),
+        "At a ready check before combat, show which healers are low on mana, including you."),
     Number("readyCheckManaPercent", "Low mana below (%)", 70, 1, 100),
     Number("readyCheckDuration", "Show the mana note for (seconds)", 8, 3, 30),
     -- Size 0 keeps Blizzard's own font object, which is today's look.
