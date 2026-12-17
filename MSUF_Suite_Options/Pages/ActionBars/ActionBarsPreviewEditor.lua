@@ -133,6 +133,8 @@ function Adapter.OnScope(scope)
         ui.shell.reset:SetShown(barTab)
         Adapter.PaintReset(ui.shell.reset)
     end
+    -- The two bar-only actions change the room left for Layout and the tab selector.
+    if ui.shell and ui.shell.fitHeader then ui.shell.fitHeader() end
 end
 
 ------------------------------------------------------------------ paint and motion

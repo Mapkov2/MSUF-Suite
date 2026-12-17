@@ -237,7 +237,13 @@ Finding(not ui.reset:IsShown() and not ui.copy:IsShown(), "Reset and Copy show o
 MenuWorld.FireScript(ui.reset, "OnClick", "LeftButton")
 Finding(not asked, "Reset on All bars asks to reset a bar")
 P.Confirm = confirm
+if ui.fitHeader then ui.fitHeader() end
 mod.adapter.SetScope("bar1")
+if ui.layoutButton and ui.fitHeader then
+    local _, _, _, x, y = ui.layoutButton:GetPoint(1)
+    local _, _, _, left, top = ui.reset:GetPoint(1)
+    Check(y ~= top or x < left - ui.reset:GetWidth(), "Layout overlaps bar actions after leaving All bars")
+end
 Finding(ui.reset:IsShown() and ui.copy:IsShown(), "Reset and Copy stay hidden on a bar tab")
 -- The exact fields of the whole bar come back on the next bar tab after All bars.
 Click(tab)
