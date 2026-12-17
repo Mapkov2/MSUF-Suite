@@ -21,6 +21,7 @@ LayoutSafety.lua
 BagCaption.lua
 BagWindow.lua
 BankItemLevel.lua
+GridHold.lua
 InventoryModel.lua
 Preview.lua
 InventoryIndex.lua
@@ -53,6 +54,7 @@ EquippedBags.lua
 WindowMotion.lua
 WindowResize.lua
 TabSelection.lua
+ItemActions.lua
 InventoryControls.lua
 InventoryRendering.lua
 InventoryView.lua

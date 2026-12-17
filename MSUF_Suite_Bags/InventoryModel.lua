@@ -689,6 +689,9 @@ function Model.Build(model, items, config, state, context)
     end
     local selected = context and context.selected
     local mode = config.inventoryView
+    local hold = config.holdGrid and not config.listView and not (context and (context.query or context.searching or context.physicalSlots))
+    if not hold or model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= config.sortMode then model.hold = nil end
+    model.keepPositions, model.holdMode, model.holdSelection, model.holdSort = hold, mode, selected, config.sortMode
     local categories = mode == CATEGORIES
     model.flat = mode == VIEW.SINGLE
     local showSets = categories and config.groupEquipmentSets and config.category_equipment ~= false
@@ -762,6 +765,7 @@ function Model.Layout(model, columns, compact)
         end
     end
     model.lineCount = line + bandHeight
+    if model.keepPositions then P.HoldGrid(model, columns, compact) end
     return layout
 end
 
@@ -775,6 +779,7 @@ function Model.BankConfig(target, source)
     target.groupReagentTypes = source.bankGroupReagentTypes
     target.hideEmptySlots = source.bankHideEmptySlots
     target.showRecent = false
+    target.listView = source.bankListView
     if P.BagPresentation.IsPanel(source) then target.compactGroups = false end
 end
 

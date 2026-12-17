@@ -43,7 +43,7 @@ P.BagsHomesData = {
             parts = { "freeSlots", "sessionGold" }, sections = { "+Gold this session" } },
         -- The currency strip is the finance part's element: a click on it opens this home with its picker.
         { key = "gold", label = "Gold history", sub = "All characters", tab = "bags", switch = "finance",
-            parts = { "finance" }, sections = { "+Currencies" } },
+            parts = { "finance" }, sections = { "+Currencies", "Warband bank" } },
         { key = "reagent", label = "Reagent bag", sub = "In the bag or its own window", tab = "bags",
             parts = { "reagentWindow" }, sections = { "+Reagent bag" } },
         -- The inventory tools are groups of the same part (owner D4); a tool whose addon is off has no rows.
@@ -69,7 +69,7 @@ P.BagsHomesData = {
         border = { ["Border"] = "backpackBorderStyle backpackBorderWidth backpackBorderOpacity backpackBorderColor" },
         buttons = { ["Clean up button"] = "sortDirection" },
         anchor = { ["Size"] = "keepResizeCorner" },
-        groups = { ["Groups"] = "compactGroups hideEmptyCategories groupEquipmentSets groupEquipmentSlots groupExpansions"
+        groups = { ["Groups"] = "compactGroups holdGrid bagTools useSyndicator hideEmptyCategories groupEquipmentSets groupEquipmentSlots groupExpansions"
             .. " groupReagentTypes" },
         list = { ["List view"] = "listView listShowTrack listShowBinding listShowValue listShowType" },
         sidebar = {
@@ -78,7 +78,7 @@ P.BagsHomesData = {
                 .. " category_collectibles category_containers",
             ["Sidebar"] = "collapseCategorySidebar",
         },
-        pinned = { ["Pinned items"] = "showPinnedHint" },
+        pinned = { ["Pinned items"] = "showPinnedHint personalPins" },
         recent = { ["Recent items"] = "recentHours showRecentGains recentNewTypesOnly showRecentHint" },
         items = {
             ["Borders"] = "slotBorderWidth emptySlotBorderWidth",
@@ -91,7 +91,7 @@ P.BagsHomesData = {
         itemLevel = { ["Item level"] = "qualityColor" },
         transmog = { ["Missing transmog"] = "showTransmogBadges" },
         sessionGold = { ["Gold this session"] = "showSessionGold goldPeriod" },
-        finance = { ["Currencies"] = "currencyIDs" },
+        finance = { ["Currencies"] = "currencyIDs", ["Warband bank"] = "balanceGold keepGold" },
         tools = {
             ["Show the buttons"] = "bagBarVisibility",
             ["Hide them when"] = "bagBarHideMounted bagBarHideInVehicle bagBarHideResting bagBarHideNoTarget"

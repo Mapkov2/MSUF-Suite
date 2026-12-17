@@ -638,7 +638,7 @@ end
 local SLOT_KEYS = { "backgroundColor", "accentColor", "slotBorderWidth", "emptySlotBorderWidth" }
 local WINDOW_KEYS = { "look", "backgroundOpacity", "windowPresentation",
     "backpackBorderStyle", "backpackBorderColor", "backpackBorderWidth", "backpackBorderOpacity" }
-local LEVEL_KEYS = { "showItemLevel", "showBindBadge", "showBankItemLevel" }
+local LEVEL_KEYS = { "balanceGold", "showItemLevel", "showBindBadge", "showBankItemLevel" }
 local GOLD_KEYS = { "showSessionGold", "goldPeriod" }
 local LABEL_KEYS, VISUAL_KEYS = {}, {}
 do

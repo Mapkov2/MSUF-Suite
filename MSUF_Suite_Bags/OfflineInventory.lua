@@ -26,8 +26,17 @@ local function Archive()
     return nil
 end
 
+-- Syndicator stays optional. No copies in SavedVariables, background scans
+-- or callbacks. Every selection takes a fresh, read-only snapshot.
+local function External()
+    if not M.config.useSyndicator or NS.Client.isForever then return end
+    local addon = _G.Syndicator
+    local api = addon and addon.API
+    if api and api.GetAllCharacters and api.GetByCharacterFullName and api.IsReady then return api end
+end
+
 function Offline.Available()
-    return Archive() ~= nil
+    return Archive() ~= nil or External() ~= nil
 end
 
 function Offline.Active()
@@ -37,6 +46,7 @@ end
 -- By bag has no bags offline: All items stands in. Empty slots are not recorded.
 Offline.config = setmetatable({}, { __index = function(_, key)
     local config = M.config
+    if key == "inventoryView" and Offline.current and Offline.current.external then return VIEW.SINGLE end
     if key == "inventoryView" and config.inventoryView == VIEW.BY_BAG then return VIEW.ALL end
     if key == "mergeStacks" then return false end
     return config[key]
@@ -54,7 +64,7 @@ end
 local function Apply(record)
     local id = record.itemID
     local name, _, quality, level, _, className, subclassName, maxStack, equipLoc, icon, sellPrice, classID,
-        subclassID, bindType, expansion = C_Item.GetItemInfo(id)
+        subclassID, bindType, expansion = C_Item.GetItemInfo(record.link or id)
     if not S.Public(name) or type(name) ~= "string" then
         record.loaded, record.name = false, S.Text("Item %d"):format(id)
         record.search, record.icon = record.name:lower(), record.icon or Icon(id)
@@ -62,6 +72,7 @@ local function Apply(record)
         return
     end
     record.name, record.search, record.loaded = name, name:lower(), true
+    if record.location then record.name = record.location .. "  " .. name end
     record.quality = S.Finite(quality) and quality or nil
     record.itemLevel = S.Finite(level) and level or nil
     record.className, record.subclassName = S.PublicText(className), S.PublicText(subclassName)
@@ -113,6 +124,7 @@ end
 function Offline.Items()
     local current = Offline.current
     if not current then return nil end
+    if current.external then return Offline.items end
     local archive = Archive()
     local at = archive and archive:RecordedAt(current.guid, current.scope)
     if not at then
@@ -133,6 +145,11 @@ function Offline.ItemDataReceived(itemID, success)
     Offline.pending[itemID] = nil
     Loads.Received(Offline.loads, itemID, S.Public(success) and success == true)
     local record = Offline.records[itemID]
+    if Offline.current and Offline.current.external then
+        for _, item in ipairs(Offline.items) do
+            if item.itemID == itemID and not item.loaded then Apply(item) end
+        end
+    end
     if record and not record.loaded then Apply(record) end
     return Offline.current ~= nil
 end
@@ -153,6 +170,7 @@ end
 function Offline.Status()
     local current = Offline.current
     if not current or not current.at then return nil end
+    if current.external then return "Syndicator  ·  " .. current.address .. "  ·  " .. S.Text(SCOPES[current.scope]) end
     local owner = current.scope == "warband" and S.Text("Warband") or current.address
     return S.Text("%s - %s - recorded %s (view only)"):format(owner, S.Text(SCOPES[current.scope]),
         date("%Y-%m-%d %H:%M", current.at))
@@ -162,6 +180,7 @@ end
 function Offline.Note()
     local current = Offline.current
     if not current or not current.at then return nil end
+    if current.external then return "Syndicator" end
     return S.Text("Recorded %s"):format(date("%Y-%m-%d %H:%M", current.at))
 end
 
@@ -228,12 +247,81 @@ end
 
 -- The recorded inventories the bag window can show. Returns whether it added
 -- anything.
+local function ExternalSlot(item, bag, slot)
+    if not S.Public(item) or type(item) ~= "table" then return end
+    local link = S.PublicText(item.itemLink)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if not id then return end
+    local record = { offline = true, itemID = id, bag = bag, slot = slot, key = bag * 1000 + slot, link = link,
+        count = S.Finite(item.itemCount) and math.max(1, item.itemCount) or 1,
+        location = ("%02d / %02d"):format(bag, slot) }
+    Apply(record)
+    return record
+end
+
+local function ShowExternal(key, scope)
+    local api, view = External(), P.InventoryView
+    if not api or NS.InCombat() or not view.active or not S.Dispatch(api.IsReady) then return end
+    local warband = scope == "warband"
+    local data = S.Dispatch(warband and api.GetWarband or api.GetByCharacterFullName, key)
+    if type(data) ~= "table" then return end
+    local containers = scope == "bags" and data.bags or scope == "bank" and data.bankTabs or warband and data.bank
+    if type(containers) ~= "table" then return end
+    local records = {}
+    -- Tabs and bag positions may be sparse. Keep each variant's link and
+    -- its native position even when a preceding slot is missing.
+    for bag, container in pairs(containers) do
+        if #records >= MAX_RECORDS then break end
+        if S.Finite(bag) and bag >= 1 and bag <= 100 and S.Public(container) and type(container) == "table" then
+            local slots = container.slots or container
+            if S.Public(slots) and type(slots) == "table" then
+                for slot, item in pairs(slots) do
+                    if #records >= MAX_RECORDS then break end
+                    if S.Finite(slot) and slot > 0 and slot <= 999 then
+                        local record = ExternalSlot(item, scope == "bags" and bag - 1 or bag, slot)
+                        if record then records[#records + 1] = record end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(records, function(a, b) return a.key < b.key end)
+    Offline.items, Offline.key = records, nil
+    Offline.current = { external = true, scope = scope, address = warband and S.Text("Warband") or key, at = true }
+    P.EquippedBags.Close()
+    Reset(view)
+end
+
+local function ExternalMenu(menu)
+    local api = External()
+    if not api or not S.Dispatch(api.IsReady) then return false end
+    local names = S.Dispatch(api.GetAllCharacters)
+    if type(names) ~= "table" then return false end
+    menu:CreateTitle("Syndicator  ·  " .. S.Text("Recorded inventories (view only)"))
+    if api.GetWarband then menu:CreateButton(S.Text("Warband bank"), function() ShowExternal(1, "warband") end) end
+    for i = 1, math.min(#names, MAX_CHARACTERS) do
+        local name = S.PublicText(names[i])
+        local data = name and S.Dispatch(api.GetByCharacterFullName, name)
+        local d = data and data.details
+        if d and not (d.show and d.show.inventory == false) then
+            if data.bags then menu:CreateButton(name .. "  ·  " .. S.Text("Bags"), function() ShowExternal(name, "bags") end) end
+            if data.bankTabs then menu:CreateButton(name .. "  ·  " .. S.Text("Bank"), function() ShowExternal(name, "bank") end) end
+        end
+    end
+    return true
+end
+
 function Offline.AddMenu(menu)
     local archive = Archive()
-    if not archive or NS.InCombat() then return false end
+    if NS.InCombat() then return false end
+    local external = ExternalMenu(menu)
+    if not archive then
+        if Offline.current then menu:CreateButton(S.Text("Back to live items"), function() Offline.Leave() end) end
+        return external
+    end
     local characters, warband = archive:RecordedCharacters()
     if NS.Client.isForever then warband = nil end
-    if #characters == 0 and not warband and not Offline.current then return false end
+    if #characters == 0 and not warband and not Offline.current then return external end
     menu:CreateTitle(S.Text("Recorded inventories (view only)"))
     if Offline.current then menu:CreateButton(S.Text("Back to live items"), function() Offline.Leave() end) end
     local shown = 0
@@ -249,7 +337,7 @@ function Offline.AddMenu(menu)
 end
 
 local function ChooseInventory(button)
-    if NS.InCombat() or not Archive() then return end
+    if NS.InCombat() or not Offline.Available() then return end
     P.BagFilterMenu.Show(button, function(_, menu)
         if not Offline.AddMenu(menu) then
             menu:CreateButton(S.Text("Inventory archive"), function()
@@ -262,7 +350,7 @@ end
 
 function Offline.ToolbarButton(view)
     local button = view.archiveButton
-    if not Archive() then
+    if not Offline.Available() then
         if button then button:Hide() end
         return
     end

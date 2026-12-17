@@ -55,6 +55,7 @@ local function InactiveQuest(item)
 end
 Rendering.InactiveQuest = InactiveQuest
 
+local itemAction
 local function PaintSlot(item, x, y, row, count, font)
     local button = item.button
     PlaceSlot(button, x, y, row)
@@ -64,6 +65,7 @@ local function PaintSlot(item, x, y, row, count, font)
         or config.desaturateInactiveQuestItems and InactiveQuest(item)
     SetItemButtonDesaturated(button, gray or false)
     P.InventoryDetails.Paint(button, item, font)
+    if itemAction then itemAction(item) end
 end
 
 local function PaintCell(cell, top, sidebar, columns, font)
@@ -321,6 +323,7 @@ function Rendering.Suite(visualPass)
     TOP = g.top
     local columns, visibleRows = P.BagWindowMotion.Viewport(g)
     local sidebar = g.sidebar
+    itemAction = (M.config.bagTools or M.itemToolsActive) and P.ItemActions.Begin(InventoryView)
     ClearVisible()
     local font = Grid.FontPath()
     InventoryView.countSize = M.config.itemCountSize + (M.readableValues and 2 or 0)
@@ -351,6 +354,8 @@ end
 -- last moment before combat lockdown, so nothing is out of reach while the
 -- layout cannot change.
 function Rendering.Combat()
+    itemAction = nil
+    if M.itemToolsActive then P.ItemActions.Clear(true) end
     P.BagHover.Clear()
     InventoryView = P.InventoryView
     if InventoryView.reagentHints then P.InventoryDetails.HideReagentOrigins() end

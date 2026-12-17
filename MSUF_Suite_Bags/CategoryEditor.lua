@@ -43,7 +43,7 @@ local function Store()
     if Editor.editPins then
         local state = S.ModuleState("bags")
         if not state then return false end
-        state.pinned = Editor.categories[1] and Editor.categories[1].items or {}
+        P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned = Editor.categories[1] and Editor.categories[1].items or {}
         P.InventoryView.Request()
         return true
     end
@@ -69,7 +69,7 @@ Refresh = function()
     if Editor.editPins then
         local state = S.ModuleState("bags")
         local items = {}
-        for id, enabled in pairs(state.pinned or {}) do items[id] = enabled end
+        for id, enabled in pairs(P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned or {}) do items[id] = enabled end
         Editor.categories = { { name = S.Text("Pinned items"), enabled = true, items = items } }
         Editor.selected = 1
     else

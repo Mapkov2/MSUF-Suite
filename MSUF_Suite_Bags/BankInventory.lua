@@ -429,7 +429,7 @@ Flush = function()
     M:HideBankLevels()
     local moduleState = S.ModuleState("bags")
     if not moduleState then return end
-    local state = Index.State(moduleState, BankInventory.view, "bankCollapsed")
+    local state = Index.State(moduleState, BankInventory.view, "bankCollapsed", M.config.personalPins)
     Bank.Read(BankInventory.index, M.config.bankView)
     P.InventoryDetails.Index(BankInventory.index, BankInventory.smartQuery)
     FreeSlots.Read(BankInventory.freeSlots, BankInventory.index, false)
@@ -481,6 +481,7 @@ local function Event(_, event, value, success)
             PauseBankLoads()
             WatchBank(false)
         end
+        BankInventory.model.hold = nil
         BankInventory.active, M.organizedBankActive = false, false
         if BankInventory.frame and not NS.IsCombatLocked() then BankInventory.frame:Hide() end
         return

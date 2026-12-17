@@ -177,14 +177,27 @@ end
 -- The view state: pinned items and the collapsed groups (under collapsedKey)
 -- from the profile's module state, recent items of this character. Older
 -- builds kept recent items in the profile.
-function Index.State(state, view, collapsedKey)
+function Index.PinOwner(state, personal)
+    if not personal then return state end
+    local guid = S.PublicText(UnitGUID("player"))
+    if not guid then return { pinned = {} } end
+    if type(state.personalPins) ~= "table" then state.personalPins = {} end
+    local owner = state.personalPins[guid]
+    if type(owner) ~= "table" or type(owner.pinned) ~= "table" then
+        owner = { pinned = {} }
+        state.personalPins[guid] = owner
+    end
+    return owner
+end
+
+function Index.State(state, view, collapsedKey, personal)
     collapsedKey = collapsedKey or "collapsed"
     state.pinned = type(state.pinned) == "table" and state.pinned or {}
     state[collapsedKey] = type(state[collapsedKey]) == "table" and state[collapsedKey] or {}
     state.recent, state.recentOrder, state.dismissedRecent = nil, nil, nil
     view = view or {}
     local recent = Index.Recent()
-    view.pinned, view.recent, view.collapsed = state.pinned, recent.items, state[collapsedKey]
+    view.pinned, view.recent, view.collapsed = Index.PinOwner(state, personal).pinned, recent.items, state[collapsedKey]
     view.recentGains = type(recent.gains) == "table" and recent.gains or nil
     return view
 end

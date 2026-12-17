@@ -32,7 +32,7 @@ local PET_EVENT = "UNIT_PET"
 local function State()
     local state = S.ModuleState("bags")
     if not state then return nil end
-    return Index.State(state, InventoryView.view)
+    return Index.State(state, InventoryView.view, nil, M.config.personalPins)
 end
 
 InventoryView.State = State
@@ -269,6 +269,7 @@ local function OnEvent(_, event, value, success)
         return
     end
     if event == "PLAYER_REGEN_DISABLED" then
+        if M.itemToolsActive then P.ItemActions.Clear(true) end
         M.resizeCorner = nil
         -- This frame may get the combat edge before the Bags context does.
         if M.config.showTransmogStatus then P.BagTransmog.Pause() end
@@ -372,6 +373,8 @@ end
 -- Blizzard lays the bag out again when it opens; until the Suite's own pass
 -- (or while protected) its grid is what shows.
 local function WindowHidden()
+    if M.itemToolsActive then P.ItemActions.Clear(true) end
+    InventoryView.model.hold = nil
     M.resizeCorner = nil
     P.ReagentInventory.Release()
     P.PhysicalSort.Stop()
@@ -524,6 +527,7 @@ end
 -- return at once (neither is protected); the layout follows when combat ends,
 -- also after a module error stopped the view in combat.
 function InventoryView.Release()
+    if M.itemToolsActive then P.ItemActions.Clear(true) end
     if Recent then Recent.Reset() end
     P.ReagentInventory.Release()
     P.PhysicalSort.Stop()

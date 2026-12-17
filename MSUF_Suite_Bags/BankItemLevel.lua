@@ -182,7 +182,28 @@ local function InstallBankHooks(self)
     self.bankHooked = true
 end
 
+-- Never run on a settings refresh. The event fires for an actual bank visit.
+local function BalanceGold(c)
+    if NS.Client.isForever or not c.balanceGold or NS.InCombat() or not S.Finite(c.keepGold) or c.keepGold < 1 then return end
+    local account = Enum.BankType.Account
+    local carried = GetMoney()
+    if not S.Finite(carried) then return end
+    local delta = carried - math.floor(c.keepGold) * 10000
+    if delta == 0 then return end
+    if delta > 0 then
+        local allowed = C_Bank.CanDepositMoney(account)
+        if S.Public(allowed) and allowed == true then C_Bank.DepositMoney(account, delta) end
+    else
+        local allowed = C_Bank.CanWithdrawMoney(account)
+        if not S.Public(allowed) or allowed ~= true then return end
+        local stored = C_Bank.FetchDepositedMoney(account)
+        if S.Finite(stored) and stored > 0 then C_Bank.WithdrawMoney(account, math.min(-delta, stored)) end
+    end
+end
+
 local function BankOpened(self)
+    BalanceGold(self.config)
+    if not self.config.showBankItemLevel then return end
     Loads.Retry(self.bankLoads)
     InstallBankHooks(self)
     self:UpdateBank()
@@ -190,7 +211,11 @@ end
 
 function M:ApplyBankLevels()
     if not self.config.showBankItemLevel then
-        self.context:RemoveEvent("BANKFRAME_OPENED")
+        if self.config.balanceGold and not NS.Client.isForever then
+            self.context:Event("BANKFRAME_OPENED", BankOpened)
+        else
+            self.context:RemoveEvent("BANKFRAME_OPENED")
+        end
         self:HideBankLevels()
         if not next(self.pending) then self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED") end
         return

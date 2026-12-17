@@ -272,7 +272,7 @@ end
 local function RowEnter(row)
     if not row.offlineID then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetItemByID(row.offlineID)
+    if row.offlineLink then GameTooltip:SetHyperlink(row.offlineLink) else GameTooltip:SetItemByID(row.offlineID) end
     if row.offlineNote then GameTooltip:AddLine(row.offlineNote, .8, .8, .8, true) end
     GameTooltip:Show()
 end
@@ -357,6 +357,7 @@ local function PaintIcon(row, item, note)
         row.mouse = offline
     end
     row.offlineID = offline and item.itemID or nil
+    row.offlineLink = offline and item.link or nil
     row.offlineNote = offline and note or nil
     if offline and item.icon then
         if row.iconFile ~= item.icon then

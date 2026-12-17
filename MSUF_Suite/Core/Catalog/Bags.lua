@@ -190,6 +190,9 @@ B.Section("bags", "organisation", "Inventory organisation", {
     B.Bool("stackSplitter", "Stack split presets and automatic splitting", true),
     B.Bool("desaturateJunk", "Desaturate junk items"),
     B.Bool("desaturateInactiveQuestItems", "Gray out inactive quest items", true),
+    B.Bool("holdGrid", "Keep grid positions when removing items", false),
+    B.Bool("bagTools", "Show quick actions and item locks", false),
+    B.Bool("useSyndicator", "Show Syndicator inventories", false),
     B.Bool("groupEquipmentSets", "Group equipment by set", true),
     B.Bool("groupEquipmentSlots", "Group equipment by slot", true),
     B.Bool("groupExpansions", "Group by expansion"),
@@ -233,6 +236,9 @@ B.Section("bags", "categories", "Built-in categories", {
     B.Bool("category_containers", "Containers category"),
 })
 B.Section("bags", "finance", "Gold and currencies", {
+    B.Automation(B.Tooltip(B.Bool("balanceGold", "Balance gold when opening the bank", false),
+        "Deposits excess gold and withdraws missing gold from the Warband bank.")),
+    B.Number("keepGold", "Gold to keep on this character", 10000, 1, 9999999),
     B.Bool("showGoldHistory", "Record gold history and character balances", true),
     B.Choice("goldPeriod", "Gold display period", NS.BagsGoldPeriod.SESSION, { "Since login", "Today", "Since login and today" }),
     B.String("currencyIDs", "Currency IDs (up to 8, separated by commas)", "", 120),
@@ -240,6 +246,7 @@ B.Section("bags", "finance", "Gold and currencies", {
 B.Section("bags", "collections", "Pinned and recent items", {
     B.Bool("showPinned", "Show pinned items", true),
     B.Bool("showRecent", "Show recent items", true),
+    B.Bool("personalPins", "Separate pins per character", false),
     B.Bool("showPinnedHint", "Show pinned item hints", true),
     B.Bool("showRecentHint", "Show recent item hints", true),
     B.Tooltip(B.Bool("recentNewTypesOnly", "Skip stacks I already carry", false),
@@ -247,6 +254,10 @@ B.Section("bags", "collections", "Pinned and recent items", {
     B.Bool("showRecentGains", "Show the amount picked up", false),
     B.Number("recentHours", "Keep recent items for (hours)", 24, 1, 168),
 })
+NS.SuiteCatalog.bags.rules.keepGold.enableKey = "balanceGold"
+if NS.Client.isForever then
+    for _, key in ipairs({ "keepGold", "balanceGold", "useSyndicator" }) do NS.SuiteCatalog.bags.rules[key].hidden = true end
+end
 B.Section("bags", "bank", "Bank organisation", {
     B.Choice("bankView", "Default bank view", 1, { "Bank tabs", "Combined bank", "Combined warbank", "Bank categories" }),
     B.Bool("bankGroupExpansions", "Group bank items by expansion"),

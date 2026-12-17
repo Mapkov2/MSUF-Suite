@@ -218,6 +218,13 @@ local function BagSettings(_, menu)
         local choices = NS.SuiteCatalog.bags.rules.inventoryView.choices
         menu:CreateButton(S.Text(choices[VIEW.REAGENT_SECTION]), function() SelectView(VIEW.REAGENT_SECTION) end)
     end
+    if M.config.holdGrid then
+        menu:CreateButton(S.Text("Close gaps"), function()
+            InventoryView.model.hold = nil
+            Request()
+        end)
+    end
+    if M.config.bagTools then P.ItemActions.Menu(menu) end
     menu:CreateButton(S.Text("Edit categories"), EditCategories)
     if CanClearRecent() then
         menu:CreateButton(S.Text("Clear recent items"), ClearRecent)
@@ -394,6 +401,11 @@ local function SearchRow(frame, left, y)
         Place(archive, frame, "TOPLEFT", left, y, 22, 22)
         left = left + 28
     end
+    local actions = (M.config.bagTools or view.bagToolButton) and P.ItemActions.Tool(view)
+    if actions then
+        Place(actions, frame, "TOPLEFT", left, y, 22, 22)
+        left = left + 28
+    end
     local right = 104
     if view.transferButton and view.transferButton:IsShown() then right = right + 28 end
     if tool then
@@ -512,6 +524,10 @@ function Controls.Layout(g)
     ListToggle(g.panel)
     local quickChanged = P.InventorySearch.UpdateQuickAction(view)
     local mode, collapsed = M.config.inventoryView, M.config.collapseCategorySidebar
+    local tools = M.config.bagTools and not P.BagOffline.Active()
+    if tools ~= view.tools or M.config.useSyndicator ~= view.useSyndicator then
+        view.controlPanel, view.tools, view.useSyndicator = nil, tools, M.config.useSyndicator
+    end
     local geometryChanged = view.controlPanel ~= g.panel or view.controlTop ~= g.top or view.controlRail ~= g.rail
         or view.controlHiddenTabs ~= g.hideTabs
     if not geometryChanged and view.controlMode == mode

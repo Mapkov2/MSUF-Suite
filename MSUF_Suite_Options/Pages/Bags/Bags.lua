@@ -246,7 +246,7 @@ local function TabBar(ctx, head, page)
     if not W.ScopeOverrideBar then return end
     local values = {}
     for index, tab in ipairs(TABS) do values[index] = { value = tab.value, text = Tr(tab.text) } end
-    local function Pick(tab) PickTab(page, tab) end
+    local Pick = P.EditorNav.Tabs(ctx, CurrentTab, function(tab) PickTab(page, tab) end, values)
     page.selector = W.ScopeOverrideBar(ctx, head, { values = values, width = 360, maxRight = 360, label = "",
         labelWidth = 0, startX = 16, getValue = CurrentTab, setValue = Pick })
     if M.BindSegment then M.BindSegment(ctx, page.selector, CurrentTab, Pick, P.Meta(PAGE, ID, "view.tab", "ephemeral")) end
