@@ -26,7 +26,8 @@ local function Text(parent)
 end
 
 local function RowClick(row)
-    if M.active and row.slot and not NS.IsCombatLocked() then SocketInventoryItem(row.slot) end
+    if not M.active or not row.slot or NS.InCombat() then return end
+    SocketInventoryItem(row.slot)
 end
 
 local function RowEnter(row)

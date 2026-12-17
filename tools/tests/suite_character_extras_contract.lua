@@ -156,7 +156,8 @@ S.CreateFontString = S.CreateTexture
 S.Dispatch = function(callback, ...) return callback(...) end
 S.Install = function(id, module) modules[id] = module end
 local combat = false
-local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
+local NS = { Safety = { IsForbidden = function() return false end }, InCombat = function() return combat end,
+    IsCombatLocked = function() return combat end,
     Finish = function(callback, ...) return true, callback(...) end,
     Dispatch = function(callback, ...) return callback(...) end }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterExtras.lua"))("test", { NS = NS, Suite = S })
