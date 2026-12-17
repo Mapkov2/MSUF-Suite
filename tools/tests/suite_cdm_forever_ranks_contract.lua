@@ -55,6 +55,8 @@ local function Load(forever)
     end
     if forever then
         W.NS.Client.isForever = true
+        UnitAffectingCombat = function() return W.combat or false end
+        assert(loadfile(root .. "/MSUF_Suite/Core/ForeverTalents.lua"))("MSUF_Suite", W.NS)
         W.infos[101], W.sets[0] = Info(101, 0, 5001), { 101 }
         for _, file in ipairs(DATA) do
             assert(loadfile(root .. "/MSUF_Suite_CooldownManager/" .. file))("MSUF_Suite_CooldownManager", W.P)
@@ -209,6 +211,36 @@ do
         and next(fireball.auraIDs) == 99133, "an aura outside every family keeps its one ID")
 end
 
+do
+    local expected = {
+        [1482] = { arcane = 12042, fire = 11129, frost = 12472 },
+        [1484] = { balance = 16914, feral = 1322605, guardian = 407995, restoDruid = 408120 },
+        [1485] = { beasts = 19574, marks = 1310687, survival = 1317257 },
+        [1486] = { holyPaladin = 1311606, protPaladin = 20925, ret = 20271 },
+        [1487] = { discipline = 402174, holyPriest = 401859, shadow = 8092 },
+        [1488] = { assassination = 14177, combat = 13750, subtlety = 1316709 },
+        [1489] = { elemental = 16166, enhancement = 17364, restoShaman = 408521 },
+        [1490] = { affliction = 18288, demonology = 18708, destruction = 1293817 },
+        [1491] = { arms = 12294, fury = 23881, protWarrior = 23922 },
+    }
+    for spec, builds in pairs(expected) do
+        for build, first in pairs(builds) do
+            local row = C.Presets.RaidEssentials(spec, build)
+            Check(row and row[1] == first, "missing Forever build: " .. build)
+            Check(Has(C.Presets.RaidEssentials(spec), first), "no fallback for " .. build)
+            local unique = {}
+            for _, spell in ipairs(row) do
+                Check(not unique[spell] and Ranks.Canon(spell) == spell, "duplicate or non-base preset " .. spell)
+                unique[spell] = true
+            end
+        end
+    end
+    Check(Ranks.Canon(1325758) == 1316709 and Ranks.Canon(1329549) == 1329283, "missing rogue ranks")
+    for _, item in ipairs({ 250937, 250943, 250949, 250954 }) do
+        Check(Has(C.FOREVER_PRESETS.combatPotions, item), "missing combat potion " .. item)
+    end
+end
+
 ------------------------------------------------------------------ Forever: Blizzard's records, routing and presets
 W.Views()
 W.classID = 8
@@ -288,6 +320,66 @@ do
     Resolve.SpellsChanged()
     plans = Resolve.Build()
     Check(E.s1757.base == 8621 and E.s1757.spell == 8621, "the build reads the new rank")
+end
+
+-- Exercise the runtime with the native currency rows out of display order.
+do
+    local world = Load(true)
+    local c, client = world.C, world.NS.Client
+    world.Views()
+    local group, tree, class = 1, 1, "MAGE"
+    UnitClass = function() return class, class, world.classID end
+    C_SpecializationInfo.GetActiveSpecGroup = function() return group end
+    C_SpecializationInfo.GetCombatConfigIDForSpecGroup = function(g) return g + 10 end
+    C_Traits = {
+        GetConfigInfo = function(id) assert(id == 10 + group) return { treeIDs = { 201 } } end,
+        GetGroupDisplayInfoByTreeID = function(id)
+            assert(id == 201)
+            return { { groupID = 5 }, { groupID = 7 }, { groupID = 8 } }
+        end,
+        GetGroupCurrencyInfo = function(_, ids)
+            local rows = {}
+            for i = 3, 1, -1 do
+                local points = tree == -1 and world.Secret() or tree == i and 31 or 10
+                rows[#rows + 1] = { traitNodeGroupID = ids[i], currencyInfos = { { spent = points } } }
+            end
+            return rows
+        end,
+    }
+    world.known = { [12042] = true, [2139] = true, [11958] = true, [11129] = true }
+    c.state.specID, c.state.raidEssentials = 1482, true
+    c.Catalog.Rebuild()
+    local plan = c.Resolve.Build()
+    Check(plan.ess.entries[1].key == "s12042" and plan.uti.entries[1].key == "s2139"
+        and plan.def.entries[1].key == "s11958", "raid, interrupt and defense split")
+    Check(c.Presets.preferredPotions[1] == 250937, "caster stock priority")
+    tree = 2
+    c.Resolve.SpellsChanged()
+    Check(c.Resolve.Build().ess.entries[1].key == "s11129", "same group respec")
+    group, tree, c.state.specID = 2, 1, 51482
+    Check(c.Resolve.Build().ess.entries[1].key == "s12042", "secondary group kept the old talent build")
+    c.lists = world.CDM.CleanLists({ specs = { [51482] = { ess = { "s2139" } } }, replace = { [51482] = { ess = true } } })
+    Check(Keys(c.Resolve.Build().ess.entries) == "s2139", "explicit bar lost to preset")
+    c.lists, c.state.raidEssentials = world.CDM.CleanLists(nil), false
+    Check(Keys(c.Resolve.Build().ess.entries) == "b101" and not c.Presets.preferredPotions, "opt-out did not restore Blizzard")
+    tree = 0
+    Check(not client.ForeverBuild(), "tied trees picked a role")
+    tree = -1
+    Check(not client.ForeverBuild(), "secret points picked a role")
+    class, tree = "DRUID", 2
+    Check(client.ForeverBuild() == "feral", "default Feral tree")
+    world.known[1238070] = true
+    Check(client.ForeverBuild() == "guardian", "highest Primal Bite rank must identify a bear")
+    c.state.raidEssentials = true
+    c.Presets.SelectBuild(true)
+    local function Count(item) return (item == 13455 or item == 250943) and 1 or 0 end
+    Check(c.Presets.StockedPotion(c.Presets.preferredPotions, Count) == 13455, "bear prefers Stoneshield")
+    class, tree, c.state.specID = "ROGUE", 2, 1488
+    Check(not Keys(c.Resolve.Build().ext.entries):find("i2455", 1, true), "Rogues cannot spend mana")
+    local function Mixed(item) return (item == 250938 or item == 250949) and 1 or 0 end
+    Check(c.Presets.StockedPotion(c.Presets.preferredPotions, Mixed) == 250938, "lowest Frenzy before Mender's")
+    c.state.raidEssentials = false
+    Check(Keys(c.Resolve.Build().ext.entries):find("i2455", 1, true), "opt-out lost a stock family")
 end
 
 print(("CDM Forever spell ranks: %d checks passed"):format(checks))

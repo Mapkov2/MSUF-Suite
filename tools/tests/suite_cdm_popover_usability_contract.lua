@@ -86,7 +86,7 @@ function tests.F01_bool()
     assert(Page.SpellField(key, "tts") == true, "Reset must inherit shared On")
 end
 -- What the runtime reads for each choice's first entry (the menu's 0).
-local FIRST = { swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
+local FIRST = { readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
     stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, actionGlowUnit = 1,
     actionGlowMode = CDM.ACTION_GLOW.PRESENT, actionAuraDisplay = CDM.ACTION_AURA.GLOW, actionAuraGlow = CDM.ACTION_AURA_GLOW.SHOW,
     stackGlowOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0 }
@@ -417,9 +417,37 @@ function tests.SPLIT()
         "SPLIT: inputs and number boxes must work after the split")
     pop:Hide()
 end
+function tests.RESOURCES()
+    local pop = Fresh()
+    local rows = pop.rows
+    assert(rows.readyMode and rows.readyMode:IsShown(), "per-spell readiness control")
+    Pick(rows.readyMode, CDM.READY_MODE.RESOURCES)
+    Page.PaintPopover()
+    assert(rows.powerAlpha:IsShown() and rows.powerAlpha.label.text == "Opacity with too few resources (%)"
+        and rows.readyAlpha.label.text == "Opacity with enough resources (%)")
+    assert(rows.powerDesat:IsShown() and rows.powerDesat.label.text == "Desaturate with too few resources"
+        and rows.sound.label.text == "Sound with enough resources")
+    assert(not rows.readyResources:IsShown() and rows.readyGlow.label.text == "Glow with enough resources")
+    Fire(rows.powerAlpha.minus, "OnClick")
+    Fire(rows.powerDesat.off, "OnClick")
+    assert(Page.SpellField(key, "powerAlpha") == 99 and Page.SpellField(key, "powerDesat") == false)
+    assert(Page.SpellField(key, "cdAlpha") == nil and Page.SpellField(key, "desat") == nil)
+    Pick(rows.readyMode, CDM.READY_MODE.COOLDOWN)
+    Page.PaintPopover()
+    assert(rows.cdAlpha.label.text == "Opacity on cooldown (%)" and rows.readyResources:IsShown())
+    assert(not rows.powerAlpha:IsShown() and not rows.powerDesat:IsShown())
+    local old = world.P.S.CooldownManagerResourceReady
+    world.P.S.CooldownManagerResourceReady = function(k) return k == key end
+    Pick(rows.readyMode, 0)
+    Page.PaintPopover()
+    assert(rows.powerAlpha:IsShown() and rows.powerDesat:IsShown() and rows.powerAlpha.shownNumber == 99)
+    world.P.S.CooldownManagerResourceReady = old
+    Open("bar", CDM.FAMILY.AURA)
+    assert(not rows.readyMode:IsShown() and rows.sound.label.text == "Sound when gained", "pooled aura labels")
+end
 function tests.SECTIONS()
     local pop = Fresh()
-    local expected = { "Glow", "Appearance", "Buff and stacks", "Action bars", "Text", "Custom timer", "Sounds", "Conditions" }
+    local expected = { "Readiness", "Glow", "Appearance", "Buff and stacks", "Action bars", "Text", "Custom timer", "Sounds", "Conditions" }
     assert(Page.POPOVER_SECTIONS and #Page.POPOVER_SECTIONS == #expected, "SECTIONS: missing section model")
     for i, section in ipairs(Page.POPOVER_SECTIONS) do
         assert(section.label == expected[i])
@@ -444,11 +472,11 @@ function tests.SECTIONS()
     Page.PaintPopover()
     assert(#world.Frames == frames, "SECTIONS: headers must be pooled")
     Open("bar", CDM.FAMILY.AURA)
-    assert(pop.headers[Page.POPOVER_SECTIONS[6]]:IsShown(), "SECTIONS: timer section missing")
+    assert(pop.headers[Page.POPOVER_SECTIONS[7]]:IsShown(), "SECTIONS: timer section missing")
     Open("ess", CDM.FAMILY.COOLDOWN, false)
-    assert(not pop.headers[Page.POPOVER_SECTIONS[6]]:IsShown(), "SECTIONS: empty timer header persists")
+    assert(not pop.headers[Page.POPOVER_SECTIONS[7]]:IsShown(), "SECTIONS: empty timer header persists")
 end
-local order = { "SPLIT", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SPLIT", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

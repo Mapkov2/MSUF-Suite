@@ -431,7 +431,7 @@ BH3("index", function()
     -- The gate list swaps in its own event handler and sweep; without it the
     -- plain ones run as before. Settings marks when a choice needs the pass.
     local events = Source("Events.lua")
-    assert(events:find("    Flush.Gated(gated)\n    Want(\"SPELL_UPDATE_USABLE\", #Index.usable > 0 or gated, gated and OnUsableGated or OnUsable)",
+    assert(events:find("    Flush.Gated(gated)\n    Want(\"SPELL_UPDATE_USABLE\", #Index.usable > 0 or gated, OnUsable)",
         1, true), "the usable event serves the gate list")
     local flush = Source("Flush.lua")
     assert(flush:find("function Flush.Gated(on) usableUnit = on and GatedUsableUnit or UsableUnit end", 1, true)
@@ -439,6 +439,76 @@ BH3("index", function()
         and flush:find("for i = 1, #list do fx.GateUsable(list[i], usableQueries) end", 1, true), "the usable sweep asks the gate list")
     assert(Source("Settings.lua"):find("C.routedChoices, C.lookChoices = Chosen(C.spells, ROUTED), Chosen(C.spells, LOOKS)", 1, true),
         "decoded choices mark the pass and the looks")
+end)
+-- Resource costs matter with or without a cooldown and with charges.
+BH3("resources", function()
+    local modes = assert(CDMNS.READY_MODE, "spell readiness modes")
+    local clean = CDMNS.CleanSpells({ e = { b6 = { readyMode = modes.COOLDOWN } },
+        s = { [62] = { b6 = { readyMode = modes.AUTO } } } })
+    assert(CDMNS.EffectiveSpells(clean, 62).b6.readyMode == modes.AUTO and CDMNS.EffectiveSpells(clean, 63).b6.readyMode == modes.COOLDOWN)
+    assert(not F.readyMode(4) and not F.readyMode(true))
+    C.Ranks = C.Ranks or { on = false }
+    local oldCost = C_Spell.GetSpellPowerCost
+    C_Spell.GetSpellPowerCost = function(id) if id ~= 300 then return { { cost = 15 } } end end
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Index.lua"))("MSUF_Suite_CooldownManager", P)
+    local X = C.Index
+    assert(X.ResourceMode(b6) and X.ResourceMode(b1) and X.ResourceMode(b2) and not X.ResourceMode(b3))
+    assert(X.ResourceMode({family=1,src="s",spell=78}) and X.ResourceMode({family=1,src="s",spell=25286}))
+    assert(not X.ResourceMode({family=2,src="b",spell=600}) and not X.ResourceMode({family=1,src="b",spell=Secret("number")}))
+    assert(not X.ResourceMode(e13, modes.RESOURCES) and not X.ResourceMode(b4, modes.RESOURCES))
+    assert(X.ResourceMode(b3, modes.RESOURCES) and not X.ResourceMode(b6, modes.COOLDOWN))
+    local oldAlerts, gained, used = C.Alerts, 0, 0
+    C.Alerts = { Ready = function() gained = gained + 1 end, Used = function() used = used + 1 end }
+    local entry, icon = b6, b6.icon
+    C.state.preview, C.state.readyGlowCombat = false, false
+    uti.usable, uti.readyResources, uti.hideReady = false, false, false
+    Info(600, false, false)
+    usable[600], noPower[600] = false, true
+    local ov = { readyGlow = true, readyAlpha = 85, powerAlpha = 15, powerDesat = true, cdAlpha = 45, desat = CDMNS.DESAT.NEVER, usedSound = KIT }
+    entry.ov = ov
+    X.Rebuild()
+    assert(entry.resourceMode and X.usableInterval == .1, "resource spells follow usability even without tint")
+    Rebind(entry, ov, uti)
+    assert(icon.last.SetAlpha == .15 and icon.tex.last.SetDesaturation == 1 and not icon.gReady and not entry.cooling)
+    assert(not icon.cd.running and used == 0 and gained == 0, "no fake swipe or alert on login")
+    T.Refresh(entry, "cooldown")
+    assert(icon.last.SetAlpha == .15 and icon.tex.last.SetDesaturation == 1)
+    entry.outOfRange = true
+    usable[600], noPower[600] = false, false
+    E.Usable(entry, nil, true)
+    assert(icon.last.SetAlpha == .85 and icon.tex.last.SetDesaturation == 0 and icon.gReady and gained == 1,
+        "enough power despite other restrictions, even out of range")
+    E.Usable(entry, nil, true)
+    assert(gained == 1, "no duplicate ready alert")
+    entry.outOfRange = nil
+    noPower[600] = true
+    E.Usable(entry, nil, true)
+    E.Usable(entry, {seen={[600]=true}, usable={}, noPower={[600]=Secret("boolean")}}, true)
+    assert(not icon.gReady and gained == 1, "unknown resources are no ready edge")
+    noPower[600] = false
+    E.Usable(entry, nil, true)
+    assert(gained == 1 and icon.gReady, "no false edge after secret data")
+    ov = { hideReady = true, powerAlpha = 0, powerDesat = false, cdAlpha = 55, desat = CDMNS.DESAT.ALWAYS }
+    entry.ov = ov
+    X.Rebuild()
+    Rebind(entry, ov, uti)
+    assert(entry.hidden, "hide with enough resources")
+    noPower[600] = true
+    E.Usable(entry, nil, true)
+    assert(not entry.hidden and icon.last.SetAlpha == 0 and icon.tex.last.SetDesaturation == 0, "show again on shortage")
+    Info(600, true, false)
+    T.Refresh(entry, "cooldown")
+    noPower[600] = false
+    E.Usable(entry, nil, true)
+    assert(not entry.hidden and gained == 1 and used == 0, "an actual cooldown still wins")
+    Info(600, false, false)
+    T.Refresh(entry, "cooldown")
+    assert(entry.hidden)
+    entry.ov = { readyMode = modes.COOLDOWN }
+    X.Rebuild()
+    Rebind(entry, entry.ov, uti)
+    assert(not entry.resourceMode and not entry.hidden and icon.last.SetAlpha == 1, "normal mode restores cooldown presentation")
+    C_Spell.GetSpellPowerCost, C.Alerts = oldCost, oldAlerts
 end)
 print("suite_cdm_perspell_contract: ok")
 end)() end

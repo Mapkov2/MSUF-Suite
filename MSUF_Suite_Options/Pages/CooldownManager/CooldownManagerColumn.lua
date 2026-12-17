@@ -16,7 +16,7 @@ local function Choose(button)
     local ui = Page.ui
     if not P.Combat() then
         P.W.OpenDropdown(button, Choices(), ui.scope, function(slot)
-            if slot == "all" then ui.ShowLooks() else Page.Select(slot) end
+            if slot == "all" then P.HM.Navigate(ui.ShowLooks) else P.HM.Navigate(Page.Select, slot) end
         end)
     end
 end
@@ -26,7 +26,7 @@ function Page.BuildTabs(head, ui, width)
     ui.strip:SetPoint("TOPLEFT", head, "TOPLEFT", 12, -14)
     ui.strip:SetSize(width - 24, 28)
     ui.chips = {}
-    ui.allTab = Page.Button(ui.strip, "All bars", 76, 26, function() ui.ShowLooks() end)
+    ui.allTab = Page.Button(ui.strip, "All bars", 76, 26, function() P.HM.Navigate(ui.ShowLooks) end)
     P.HM.MarkSegmentChoice(ui.allTab)
     for _, info in ipairs(CDM.SLOTS) do
         local chip = Page.NewTab(ui, info.key)
@@ -95,14 +95,14 @@ function Page.PaintTabs(ui, remeasure)
         ui.addChip:ClearAllPoints()
         ui.addChip:SetPoint("TOPLEFT", ui.strip, "TOPLEFT", x, 0)
     end
-    ui.copyAnchor = not all and ui.resetBar or nil
+    -- The sticky header repositions Menu layout again after a resize.
+    ui.copyAnchor = all and ui.more or ui.resetBar
     ui.copy:SetShown(not all)
     ui.resetBar:SetShown(not all)
     if not all then Page.ButtonText(ui.resetBar, Tr("Reset %s"):format(Page.ShortName(Page.selected))) end
     if ui.layoutButton then
         ui.layoutButton:ClearAllPoints()
-        if all then ui.layoutButton:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
-        else ui.layoutButton:SetPoint("RIGHT", ui.resetBar, "LEFT", -6, 0) end
+        ui.layoutButton:SetPoint("RIGHT", ui.copyAnchor, "LEFT", -6, 0)
     end
 end
 
@@ -120,7 +120,7 @@ local function OverviewBar(ui, slot)
     button.label = Page.Label(button, "GameFontHighlightSmall")
     button.label:SetPoint("TOP", button, "TOP", 0, 0)
     button.label:SetJustifyH("CENTER")
-    button:SetScript("OnClick", function() if not P.Combat() then Page.Select(slot) end end)
+    button:SetScript("OnClick", function() if not P.Combat() then P.HM.Navigate(Page.Select, slot) end end)
     P.HM.SkipHistoryCheckpoint(button)
     ui.overview[slot] = button
     return button
@@ -334,7 +334,8 @@ end
 
 function Page.PaintColumn(ui)
     local all = ui.scope == "all"
-    local w = max(180, floor(ui.previewBody:GetWidth() or 0) - 12)
+    ui.previewW, ui.previewH = ui.previewBody:GetWidth(), ui.previewBody:GetHeight()
+    local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
     local narrow = w < 580
     ui.hint:SetWidth(narrow and w or w - 300)
@@ -362,7 +363,7 @@ function Page.PaintColumn(ui)
         end
     end
     if all then
-        Overview(ui, w, max(80, (ui.previewBody:GetHeight() or 0) - bottom - top))
+        Overview(ui, w, max(80, (ui.previewH or 0) - bottom - top))
         ui.simulate:SetEnabled(not Page.ForeignSpec() and S.CooldownManagerSimulate ~= nil and Page.Running())
         ui.simulate:SetActive(Page.simulating == true)
         return true

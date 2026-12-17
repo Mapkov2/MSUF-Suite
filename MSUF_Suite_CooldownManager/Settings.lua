@@ -117,8 +117,7 @@ local OUTLINE = { "OUTLINE", "THICKOUTLINE", "" }
 -- Globals whose change re-registers events (the assisted icon's sources and
 -- the keybind watch); its size and place only repaint it (Refresh does).
 local EVENT_GLOBALS = { "assistIcon", "assistIconKeybind", "assistIconGCD", "assistIconVis", "keybindStable" }
-local PLACE_GLOBALS = { "assistIconSize", "assistIconX", "assistIconY", "assistIconAlpha", "assistIconBorder",
-    "assistIconBorderColor", "assistIconZoom", "assistIconKeySize", "assistIconKeyPos", "assistIconAnchor" }
+local PLACE_GLOBALS = { "assistIconX", "assistIconY", "assistIconAlpha", "assistIconBorderColor", "assistIconKeyPos", "assistIconAnchor" }
 local CHANNEL = { "Master", "SFX", "Dialog" }
 
 -- Per slot: suffixes, their keys and work records as arrays (built-in bars
@@ -178,6 +177,16 @@ local function ReadTextColors(config, state, text)
     return text
 end
 
+local function ReadSizes(config, state)
+    local scale = (config.globalScale or 100) / 100
+    state.pulseSize = config.pulseSize * scale
+    state.globalZoom = config.globalZoom
+    state.assistIconZoom = CDM.IconZoom(config.assistIconZoom, config.globalZoom)
+    state.assistIconSize = config.assistIconSize * scale
+    state.assistIconKeySize = config.assistIconKeySize * scale
+    state.assistIconBorder = config.assistIconBorder * scale
+end
+
 function Settings.ReadGlobals(config, all)
     local state = C.state
     local text = all
@@ -212,8 +221,8 @@ function Settings.ReadGlobals(config, all)
     if all or state.readyGlowCombat ~= glow then state.readyGlowCombat, dirty.effects = glow, true end
     local allGlows = config.allGlowsCombat == true
     state.pressFeedback = config.pressFeedback == true
-    state.pulseCombat, state.pulseSize, state.pulseY, state.pulseHold =
-        config.pulseCombat ~= false, config.pulseSize, config.pulseY, config.pulseHold
+    state.pulseCombat, state.pulseY, state.pulseHold = config.pulseCombat ~= false, config.pulseY, config.pulseHold
+    ReadSizes(config, state)
     for i = 1, #EVENT_GLOBALS do
         local key = EVENT_GLOBALS[i]
         if state[key] ~= config[key] then
@@ -266,7 +275,7 @@ end
 -- leaves both unset, so the readers see the setting.
 local function DefaultWidth(slot)
     local rule = NS.SuiteCatalog[ID].rules[KEYS[slot].barWidth]
-    return rule and rule.default or 200
+    return (rule and rule.default or 200) * C.views[slot].scale
 end
 local function ReadWidth(view)
     if view.barWidth == 0 then
@@ -290,12 +299,38 @@ function Settings.MatchWidth(slot, width)
     Flush.Schedule()
 end
 
+-- Scale dimensions once on the way into the shared live/preview views.
+-- Anchors stay in screen coordinates. A matched width is already measured
+-- in screen units. Zero (auto) and negative spacing retain their meaning.
+local SCALED = { size = true, laterSize = true, spacing = true, gap = true, barWidth = true, barHeight = true,
+    cdSize = true, stackSize = true, keybindSize = true, keybindPadding = true, border = true }
+local function ReadSlot(config, view, i, scale)
+    local suffixes, keys, works = SUFFIX[i], KEY[i], WORKS[i]
+    view.scale = scale
+    for j = 1, #keys do
+        local suffix, value = suffixes[j], config[keys[j]]
+        if suffix == "zoom" then
+            value = CDM.IconZoom(value, config.globalZoom)
+        elseif scale ~= 1 and SCALED[suffix] then
+            value = value * scale
+            if suffix == "border" and value > 0 then value = math.max(1, math.floor(value + .5)) end
+        end
+        if view[suffix] ~= value then
+            view[suffix] = value
+            for key in pairs(works[j]) do hit[key] = true end
+            local color = COLOR[suffix]
+            if color then view[color[1]], view[color[2]], view[color[3]] = S.RGB(value) end
+        end
+    end
+end
+
 -- Views are rebuilt in place. Each changed setting adds its work (WORK) to
 -- the slot's hit set; the set then bumps generations and marks work once.
 -- A position drag or an opacity slider never syncs structure, a behavior
 -- tick rebuilds the routing index only when membership can change.
 function Settings.ReadViews(config, all, text)
     local decor = false
+    local scale = (config.globalScale or 100) / 100
     for i = 1, #SLOTS do
         local def = SLOTS[i]
         local slot = def.key
@@ -306,16 +341,7 @@ function Settings.ReadViews(config, all, text)
                 styleGen = 0, layoutGen = 0, behaviorGen = 0 }
             C.views[slot] = view
         end
-        local suffixes, keys, works = SUFFIX[i], KEY[i], WORKS[i]
-        for j = 1, #keys do
-            local suffix, value = suffixes[j], config[keys[j]]
-            if view[suffix] ~= value then
-                view[suffix] = value
-                for key in pairs(works[j]) do hit[key] = true end
-                local color = COLOR[suffix]
-                if color then view[color[1]], view[color[2]], view[color[3]] = S.RGB(value) end
-            end
-        end
+        ReadSlot(config, view, i, scale)
         if fresh then
             for key in pairs(FRESH) do
                 hit[key] = true
@@ -343,7 +369,12 @@ function Settings.ReadViews(config, all, text)
                 view.layoutGen = view.layoutGen + 1
                 dirty.layout = true
             end
-            if hit.style then view.styleGen = view.styleGen + 1 end
+            if hit.style then
+                -- Resolve once per restyled bar. Live icons and preview copies
+                -- all consume the same inset, including the aura buttons.
+                view.iconCrop = K.IconCrop(view)
+                view.styleGen = view.styleGen + 1
+            end
             -- The settings' look generation of MSUF's decoration (Icons.lua's
             -- StyleDecorated defers only icons decorated since).
             if hit.style and view.decor then view.decor.gen = view.styleGen end

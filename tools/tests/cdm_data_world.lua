@@ -72,6 +72,7 @@ return function(root)
     C_SpecializationInfo = { GetSpecialization = function() return W.specIndex end }
     W.known = {}
     C_Spell = {
+        GetSpellPowerCost = function() return nil end,
         GetSpellName = function(id) Count("GetSpellName"); return "Spell " .. id end,
         GetSpellTexture = function(id) Count("GetSpellTexture"); return 100000 + id end,
         GetBaseSpell = function(id) return id end,

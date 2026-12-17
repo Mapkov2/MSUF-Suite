@@ -42,8 +42,16 @@ end
 local function HiddenBy(placed, cap, hide, live, desc)
     if cap ~= nil and placed >= cap then return "cap" end
     if live ~= nil and live.src == "t" and live.empty == true then return "totem" end
-    if hide and live ~= nil and desc.family == K.FAMILY.COOLDOWN and not live.cooling then return "ready" end
+    if hide and live ~= nil and desc.family == K.FAMILY.COOLDOWN and not live.cooling
+        and (not live.resourceMode or live.resourcesAvailable) then return "ready" end
     if live ~= nil and live.empty == true then return "empty" end
+end
+
+-- The editor may be showing shared choices while the active specialization
+-- overrides them. Report the automatic default independently of either.
+function S.CooldownManagerResourceReady(key)
+    local entry = C.entries[key] or C.Resolve.Describe(key, describe)
+    return entry and C.Index.ResourceMode(entry) or false
 end
 
 -- The bar's keys for the current spec in display order, unlearned ones

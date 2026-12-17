@@ -107,7 +107,7 @@ local function Look(frame, state)
     local border = state.assistIconBorder or 0
     local color = state.assistIconBorderColor or "000000"
     if frame.layBorder ~= border or frame.layBorderColor ~= color then
-        frame.layBorder, frame.layBorderColor = border, color
+        frame.layBorder, frame.layBorderColor, frame.layZoom = border, color, nil
         if border > 0 and not frame.border then
             frame.border = S.CreateTexture(frame, nil, "BACKGROUND")
             frame.border:SetAllPoints(frame)
@@ -123,7 +123,7 @@ local function Look(frame, state)
     local zoom = state.assistIconZoom or 8
     if frame.layZoom ~= zoom then
         frame.layZoom = zoom
-        local crop = zoom / 100
+        local crop = border == 0 and zoom < NS.CDM.DEFAULT_ZOOM and NS.CDM.IconCrop(zoom, false, true) or zoom / 100
         frame.tex:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
     end
     local alpha = state.assistIconAlpha or 100

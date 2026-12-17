@@ -17,7 +17,9 @@ issecretvalue = function(value)
 end
 local function Public(value) return not issecretvalue(value) end
 local answer, power, itemAnswer, itemPower = true, false, false, true
-C_Spell = { IsSpellUsable = function() calls.spell = calls.spell + 1; return answer, power end,
+C_Spell = {
+    GetSpellPowerCost = function() return nil end,
+    IsSpellUsable = function() calls.spell = calls.spell + 1; return answer, power end,
     IsSpellInRange = function() error("unexpected range query") end }
 C_Item = { IsUsableItem = function() calls.item = calls.item + 1; return itemAnswer, itemPower end }
 C_SpellActivationOverlay = { IsSpellOverlayed = function() calls.overlay = calls.overlay + 1; return false end }

@@ -109,6 +109,16 @@ function Icons.PaintReadiness(icon, value, view)
     text:SetShown(value ~= nil)
 end
 
+function Icons.UpdateReadiness(entry, icon, view, empty, cooling)
+    local known = icon.readinessKnown or icon.itemStart ~= nil or icon.itemLock == true
+    if entry.resourceMode and entry.resourceLow == nil then known = false end
+    local bagItem = entry.src == "i" and not entry.equipSlot
+    local counted = entry.hideEmpty or icon.stackOn or (entry.spellCategory and C.state.potionStockIcon)
+    local badge = empty == true and counted and "!" or (not known or bagItem and not counted) and "?"
+        or (cooling or entry.resourceLow) and "-" or "+"
+    Icons.PaintReadiness(icon, badge, view)
+end
+
 local function PlaceText(fontString, icon, pos, inset)
     if not K.POINTS[pos] then pos = 9 end
     local point = K.POINTS[pos]

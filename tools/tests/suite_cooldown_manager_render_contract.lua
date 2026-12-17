@@ -178,6 +178,7 @@ local rangeLog={}
 local cooldownQueries,countQueries=0,0
 local function Info(spell,active,gcd) info[spell]={isActive=active,isOnGCD=gcd,isEnabled=true,startTime=SECRET_START,duration=SECRET_LENGTH,modRate=SECRET_NUM} end
 C_Spell={
+    GetSpellPowerCost = function() return nil end,
     GetSpellCooldown=function(spell) Plain(spell,"GetSpellCooldown");cooldownQueries=cooldownQueries+1;return info[spell] end,
     GetSpellCooldownDuration=function(spell,ignoreGCD) Plain(spell,"duration");Plain(ignoreGCD,"duration");return NextDuration() end,
     GetSpellCharges=function(spell) Plain(spell,"charges");return charges[spell] end,
@@ -1138,6 +1139,29 @@ do
     table.remove(C.plans.uti.entries)
     I.Sync("uti")
     assert(not family.icon and not native.icon)
+end
+-- An unchanged bag may need a new potion when the player switches talents.
+do
+    local category=K.SPELL_CATEGORY.FOREVER_COMBAT_POTION
+    local pot=Entry("i2459","uti",{itemID=2459,texture=538745,hideEmpty=true})
+    Presets.CATEGORY_ITEMS[category],Presets.STOCK[2459]={2459,250937,250949},category
+    table.insert(C.plans.uti.entries,pot)
+    bag[250937],bag[250949]=2,5
+    Presets.preferredPotions={250937}
+    T.BagsChanged()
+    I.Sync("uti")
+    assert(pot.categoryItem==250937 and pot.icon.count.last.SetText==2,"spell potion must not count healing potions")
+    Presets.preferredPotions={250949}
+    T.Refresh(pot,"item")
+    assert(pot.categoryItem==250949 and pot.icon.count.last.SetText==5,"respec without a bag event")
+    local queries=countQueries
+    T.Refresh(pot,"item")
+    assert(queries==countQueries,"stocked combat potion bypassed the bag cache")
+    bag[250937],bag[250949],Presets.preferredPotions=nil,nil,nil
+    Presets.CATEGORY_ITEMS[category],Presets.STOCK[2459]=nil,nil
+    table.remove(C.plans.uti.entries)
+    T.BagsChanged()
+    I.Sync("uti")
 end
 -- Category 0 is no category; OnCooldownDone never re-enters its own refresh.
 do

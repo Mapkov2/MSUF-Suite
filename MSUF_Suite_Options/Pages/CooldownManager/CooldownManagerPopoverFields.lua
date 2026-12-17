@@ -17,6 +17,13 @@ local FROM_BOOL = { [true] = 2, [false] = 3 }
 -- blizzardOnly: Blizzard's entries only (custom auras name their unit).
 local function BuildFields()
     return {
+        { key = "readyMode", label = "Ready when", kind = "choice", cd = true, spellOnly = true,
+          values = { { 0, "Automatic" }, { CDM.READY_MODE.RESOURCES, "Resources" }, { CDM.READY_MODE.COOLDOWN, "Cooldown" } },
+          help = "Automatic checks every spell with a resource cost. The cooldown must also be over." },
+        { key = "powerAlpha", label = "Opacity with too few resources (%)", kind = "number", cd = true,
+          spellOnly = true, resources = true, bar = "cdAlpha", step = 1, max = 100, help = "Shift steps by 5, Ctrl by 10." },
+        { key = "powerDesat", label = "Desaturate with too few resources", kind = "bool", cd = true,
+          spellOnly = true, resources = true, bar = "desat" },
         { key = "procGlow", label = "Spell alert glow", kind = "bool", cd = true, spellOnly = true, bar = "procGlow" },
         { key = "readyGlow", label = "Glow when ready", kind = "bool", cd = true, bar = "readyGlow",
           help = "\"Ready glows only in combat\" in Basics limits it to combat." },
@@ -270,6 +277,25 @@ local function PrepareMenu(field)
     -- Automatic, At least, Aura present, Buff on me).
     field.zero = CDM.SPELL_FIELDS[field.key](0) and 0 or 1
 end
+-- Resource and cooldown readiness share the existing ready actions.
+local RESOURCE_LABELS = {
+    readyGlow = "Glow with enough resources",
+    hideReady = "Hide with enough resources",
+    readyAlpha = "Opacity with enough resources (%)",
+    sound = "Sound with enough resources",
+    tts = "Say the name with enough resources",
+}
+function Page.ResourceMode(key, fields)
+    local mode = fields and fields.readyMode
+    if mode and mode ~= CDM.READY_MODE.AUTO then return mode == CDM.READY_MODE.RESOURCES end
+    local auto = P.S.CooldownManagerResourceReady
+    return auto and auto(key) or false
+end
+
+function Page.SpellRowLabel(field, resources, aura)
+    return aura and field.auraLabel or resources and RESOURCE_LABELS[field.key] or field.label
+end
+
 -- Rows follow their section; a field no section names keeps its row last.
 local function Sort(sections)
     local byKey = {}
@@ -302,6 +328,7 @@ function Page.PreparePopoverFields()
         end
     end
     local sections = {
+        { label = "Readiness", keys = "readyMode powerAlpha powerDesat" },
         { label = "Glow", keys = "procGlow readyGlow readyResources fullChargeGlow auraGlow missingGlow glowStyle glowColor" },
         { label = "Appearance",
           keys = "showGCD chargeSwipe chargeEdge swipe desat hideReady hideAvailableCharges usableOnly procOnly readyAlpha cdAlpha "

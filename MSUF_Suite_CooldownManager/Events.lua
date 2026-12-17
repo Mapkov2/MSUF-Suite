@@ -39,24 +39,12 @@ local AuraTimers = C.AuraTimers
 -- learnedProbe: a spellbook change in combat waits for the catalog unit.
 local staleRoutes, seedLater, learnedProbe = false, false, false
 local events = {}
--- SPELL_UPDATE_USABLE has no spell payload. Bound its visible-icon sweep to
--- five times per second for ordinary tinting, ten for resource-ready glows.
--- The cold index selects the interval. A trailing refresh keeps the final
--- state; range, target and show edges still paint immediately.
--- In combat the ordinary tint window is 0.5 s (owner decision 2026-11-11,
--- an accepted trade: 2026-11-11 raid trace, 7,817 SPELL_UPDATE_USABLE in
--- 300 s, 1,442 sweeps at 4.8/s, 19,604 usable reads, 273 ms inclusive; the
--- worst-case tint latency in a storm goes from 0.2 s to 0.5 s in combat).
--- Resource-ready glows (0.1 s) and "show only when usable" gates keep their
--- window. The length is read when a window opens (C.state.inCombat follows
--- PLAYER_REGEN_DISABLED, before InCombatLockdown turns true).
+-- SPELL_UPDATE_USABLE carries no spell ID. Keep the 100 ms response for
+-- resource feedback separate from ordinary tinting (200 ms, 500 ms in
+-- combat per the 2026-11-11 raid measurement). Windows are event-driven.
 local USABLE_INTERVAL, USABLE_COMBAT_INTERVAL = .2, .5
-local usableNext, usableArmed = 0, false
-local function UsableWindow()
-    local interval = Index.usableInterval or USABLE_INTERVAL
-    if interval >= USABLE_INTERVAL and C.state.inCombat and #Index.gated == 0 then return USABLE_COMBAT_INTERVAL end
-    return interval
-end
+local primary, tint = { deadline = 0 }, { deadline = 0 }
+local waiting = false
 -- BAG_UPDATE_COOLDOWN has no payload either and arrived 19 times a second
 -- in combat (2026-10-11 raid trace: 1,701 events, 1,523 item reads, 0.30
 -- ms/s). The same leading edge and trailing refresh, at most ten item
@@ -251,49 +239,50 @@ local function OnBagContents()
     BagsChanged()
     for i = 1, #itemEntries do MarkItem(itemEntries[i]) end
 end
--- Visibility keeps transparent bars in the plan. Only visible icons need
--- a usability read; Visibility.Paint catches up on the show edge. The
--- trailing refresh of a throttle window is one shared callback behind an
--- armed flag (no timer object per window, C.Wake); a disable does not
--- cancel it, the callback finds the module inactive.
-local function UsableWindowDone()
-    usableArmed = false
-    if not M.active then return end
-    usableNext = GetTime() + UsableWindow()
-    dirty.usable = true
+-- One prebuilt trailing wake per window. If both groups are due in the
+-- same frame, true selects one full pass with shared spell/item answers.
+local function Due(window, now)
+    window.armed, waiting = false, false
+    if not M.active or window == tint and not Index.mixedUsable then return end
+    local batch, interval = true, Index.usableInterval
+    if Index.mixedUsable then
+        batch = window == tint and Index.tintUsable or Index.fastUsable
+        if window == tint then interval = USABLE_INTERVAL end
+    end
+    if interval == USABLE_INTERVAL and C.state.inCombat and (window == tint or #Index.gated == 0) then
+        interval = USABLE_COMBAT_INTERVAL
+    end
+    window.deadline = now + interval
+    dirty.usable = dirty.usable and true or batch
     Schedule()
 end
-local USABLE_WAKE = C.NewWake(UsableWindowDone)
-local function OnUsable()
-    if dirty.usable or usableArmed then return end
-    for i = 1, #usableEntries do
-        if UsableShown(usableEntries[i]) then
-            local now = GetTime()
-            if now >= usableNext then
-                usableNext = now + UsableWindow()
-                dirty.usable = true
-                Schedule()
-            else
-                usableArmed = true
-                C.Wake(USABLE_WAKE, usableNext - now)
-            end
-            return
-        end
+primary.wake = C.NewWake(function() Due(primary, GetTime()) end)
+tint.wake = C.NewWake(function() Due(tint, GetTime()) end)
+
+local function QueueWindow(window, list, gated)
+    if window.armed or dirty.usable == true or dirty.usable == list then return end
+    if not gated then
+        local i = 1
+        while i <= #list and not UsableShown(list[i]) do i = i + 1 end
+        if i > #list then return end
     end
-end
--- While entries are shown only while usable (Index.gated), the sweep runs
--- whatever shows: they are asked hidden too. Registered in place of
--- OnUsable only then (UpdateEvents).
-local function OnUsableGated()
-    if dirty.usable or usableArmed then return end
     local now = GetTime()
-    local wait = usableNext - now
-    if wait > 0 then
-        usableArmed = true
-        return C.Wake(USABLE_WAKE, wait)
+    if now >= window.deadline then return Due(window, now) end
+    window.armed = true
+    C.Wake(window.wake, window.deadline - now)
+end
+-- An event storm usually arrives while both trailing wakes are pending.
+-- Skip even the list checks until one of them fires.
+local function OnUsable()
+    if waiting then return end
+    if Index.mixedUsable then
+        QueueWindow(primary, Index.fastUsable, #Index.gated > 0)
+        QueueWindow(tint, Index.tintUsable)
+        waiting = primary.armed and tint.armed
+    else
+        QueueWindow(primary, usableEntries, #Index.gated > 0)
+        waiting = primary.armed
     end
-    usableNext, dirty.usable = now + UsableWindow(), true
-    Schedule()
 end
 
 -- PLAYER_TOTEM_UPDATE: one handler for both consumers, registered while
@@ -404,6 +393,7 @@ local function Overridden(entry)
         sync[entry.slot] = true
         dirty.alerts, dirty.events = true, true
     end
+    Index.OverrideResources(entry)
     AddSpell(entry, entry.override)
 end
 local function OnOverride(_, _, base, override)
@@ -698,7 +688,7 @@ local function UpdateEvents()
     Want("BAG_UPDATE_DELAYED", #Index.items > 0, OnBagContents)
     local gated = #Index.gated > 0
     Flush.Gated(gated)
-    Want("SPELL_UPDATE_USABLE", #Index.usable > 0 or gated, gated and OnUsableGated or OnUsable)
+    Want("SPELL_UPDATE_USABLE", #Index.usable > 0 or gated, OnUsable)
     Want("ACTION_USABLE_CHANGED", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Changed)
     Want("ACTIONBAR_UPDATE_USABLE", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Queue)
     Want("PLAYER_MOUNT_DISPLAY_CHANGED", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Queue)
@@ -746,7 +736,7 @@ end
 -- end of combat is dropped; parked driver work keeps its combat end.
 function Events.Release(context)
     C.KickMark.Release()
-    usableNext, bagNext = 0, 0
+    primary.deadline, tint.deadline, bagNext = 0, 0, 0
     StopPoll()
     assistMode = nil
     for event in pairs(events) do

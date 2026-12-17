@@ -167,10 +167,152 @@ local RAID_ESSENTIALS = {
     [1473] = { 395152, 403631, 409311, 404977, 370553 },       -- Augmentation Evoker, incl. Tip the Scales
     [1480] = { 1217605, 473728, 1221150, 1246167 },          -- Devourer Demon Hunter: cast, not the 1217607 aura
 }
+-- Forever phase 1, Hyjal Summit. Warcraft Logs / Archon all-boss builds
+-- (2026-12-17) and Wild King 9RBJdkMmXQzLxf12, fight 63. Keep cooldowns,
+-- including common off-tree talents, separate from sustained casts and procs.
+-- The client reports the class specialization even after a talent change.
+local FOREVER = C.FOREVER_PRESETS
+local builds, utility = {}, {}
+if FOREVER then
+    builds = {
+        [1482] = { -- Mage
+            arcane = { 12042, 12043, 1326079, 12051, 2136 },
+            fire = { 11129, 2136, 11113, 12043, 12051 },
+            frost = { 12472, 120, 122, 12043, 12051 },
+        },
+        [1484] = { -- Druid
+            balance = { 16914, 29166, 17116, 740 },
+            feral = { 1322605, 414924, 407995, 29166 },
+            guardian = { 407995, 6795, 5229, 5209, 1322605 },
+            restoDruid = { 408120, 18562, 17116, 29166, 740 },
+        },
+        [1485] = { -- Hunter
+            beasts = { 19574, 1293241, 3045, 2643, 3044 },
+            marks = { 1310687, 19434, 2643, 3045, 1293241 },
+            survival = { 1317257, 2973, 19306, 13813, 3045, 2643 },
+        },
+        [1486] = { -- Paladin
+            holyPaladin = { 1311606, 1310911, 20216, 633, 20271 },
+            protPaladin = { 20925, 26573, 20271, 1310994, 679 },
+            ret = { 20271, 679, 26573, 24275, 1310994, 879 },
+        },
+        [1487] = { -- Priest
+            discipline = { 402174, 10060, 14751, 401859, 17 },
+            holyPriest = { 401859, 14751, 402174, 17 },
+            shadow = { 8092, 1309595, 15286, 14751, 2944 },
+        },
+        [1488] = { -- Rogue
+            assassination = { 14177, 1329283, 13877, 14183 },
+            combat = { 13750, 13877, 1329283, 14251, 14177 },
+            subtlety = { 1316709, 14183, 14185, 14278, 1329283, 14177 },
+        },
+        [1489] = { -- Shaman
+            elemental = { 16166, 421, 8050, 408341, 16188 },
+            enhancement = { 17364, 425336, 8050, 408341, 421 },
+            restoShaman = { 408521, 16188, 16190, 5394 },
+        },
+        [1490] = { -- Warlock
+            affliction = { 18288, 17877, 1122, 603, 18708 },
+            demonology = { 18708, 18788, 17877, 1122, 603 },
+            destruction = { 1293817, 17877, 1225228, 1122, 18708 },
+        },
+        [1491] = { -- Warrior
+            arms = { 12294, 1310222, 12292, 7384, 1719, 2687 },
+            fury = { 23881, 1680, 12328, 1329555, 1719, 2687 },
+            protWarrior = { 23922, 6572, 2565, 355, 2687, 6343 },
+        },
+    }
+    -- Stable class fallback for leveling, tied trees and unobserved groups.
+    RAID_ESSENTIALS = {
+        [1482] = { 12042, 11129, 12472, 12043, 1326079, 2136, 12051 },
+        [1484] = { 408120, 18562, 407995, 1322605, 16914, 29166 },
+        [1485] = { 19574, 1310687, 1317257, 1293241, 19434, 2643, 3045 },
+        [1486] = { 1311606, 20925, 20271, 679, 26573, 20216 },
+        [1487] = { 402174, 401859, 10060, 14751, 8092, 1309595 },
+        [1488] = { 13750, 14177, 1316709, 13877, 14185, 1329283 },
+        [1489] = { 408521, 16166, 17364, 425336, 16188, 16190, 421 },
+        [1490] = { 1293817, 18288, 18708, 17877, 1122 },
+        [1491] = { 12294, 23881, 23922, 12328, 12292, 1680, 1719, 2687 },
+    }
+    utility = {
+        [1482] = { 2139, 1953, 475, 122 },
+        [1484] = { 20484, 16979, 1850, 5211, 2782, 2893 },
+        [1485] = { 19801, 19577, 19503, 1499, 781 },
+        [1486] = { 425609, 853, 4987, 1022, 1044, 6940, 633 },
+        [1487] = { 15487, 527, 552, 8122, 6346 },
+        [1488] = { 1766, 2983, 2094, 408, 1776 },
+        [1489] = { 8042, 8143, 8170, 8166, 370 },
+        [1490] = { 19244, 19505, 5484, 710 },
+        [1491] = { 6552, 72, 100, 20252, 1161, 5246 },
+    }
+    -- Phase 1 additions to the imported snapshot. Keep the generated input intact.
+    local ranks = C.RANK_FAMILIES
+    if ranks then
+        ranks[1316709] = { 1316709, 1325756, 1325757, 1325758 } -- Death Mark
+        ranks[1329283] = { 1329283, 1329549 } -- Shank
+    end
+    FOREVER.defensives[1] = { 871, 12975, 18499, 20230 }
+    FOREVER.defensives[2] = { 642, 498, 1311015 }
+    FOREVER.defensives[4] = { 5277, 1856, 1966 }
+    FOREVER.defensives[5] = { 1277462, 13908, 586, 2651 }
+    FOREVER.defensives[7] = { 8177, 5730 } -- Grounding and Stoneclaw Totems
+    FOREVER.defensives[9] = { 6229, 7812, 6789 }
+    FOREVER.offensive[4][#FOREVER.offensive[4] + 1] = 14278 -- Ghostly Strike
+end
 Presets.RAID_ESSENTIALS = RAID_ESSENTIALS
+Presets.UTILITY = utility
 
-function Presets.RaidEssentials(specID)
-    return RAID_ESSENTIALS[specID]
+function Presets.RaidEssentials(specID, build)
+    local rows = builds[specID]
+    return rows and rows[build] or RAID_ESSENTIALS[specID]
+end
+
+-- Preserve the pool key (2459) and one shared cooldown. The familiar
+-- item changes with the role only while the MSUF defaults are selected.
+local preferences = {}
+if FOREVER then
+    local strength = { 13442, 250943, 5633, 250942, 250941, 250940, 250939, 250938 }
+    local tank = { 13455, 4623, 250943, 250942, 250941, 250940, 250939, 250938 }
+    local melee = { 250943, 250942, 250941, 250940, 250939, 250938 }
+    local healing = { 250949, 250948, 250947, 250946, 250945, 250944 }
+    local spell = { 250937, 250936, 250935, 250934, 250933, 250932 }
+    preferences = {
+        arms = strength, fury = strength, feral = strength,
+        guardian = tank, protWarrior = tank, protPaladin = tank,
+        assassination = melee, combat = melee, subtlety = melee, beasts = melee, survival = melee, marks = melee,
+        enhancement = melee, ret = melee, restoShaman = healing, holyPriest = healing, discipline = healing,
+        restoDruid = healing, holyPaladin = healing, shadow = spell, elemental = spell, balance = spell,
+        arcane = spell, fire = spell, frost = spell, affliction = spell, demonology = spell, destruction = spell,
+    }
+    local items = FOREVER.combatPotions
+    for _, id in ipairs({ 250950, 250951, 250953, 250954, 250955 }) do items[#items + 1] = id end
+    -- When no role potion is available, prefer utility and protection over
+    -- an unrelated stat potion. Explicit item keys still work for every item.
+    for _, list in ipairs({ strength, tank, melee, healing, spell }) do
+        for i = #items, 1, -1 do
+            local item = items[i]
+            if item ~= 13442 and item ~= 5633 then list[#list + 1] = item end
+        end
+    end
+    for id = 250932, 250949 do items[#items + 1] = id end -- Spellblasting, Frenzy and Mender's
+end
+
+function Presets.IncludeConsumable(category, specID, raid)
+    return category ~= SPELL_CATEGORY.MANA_POTION or not raid or (specID ~= 1488 and specID ~= 1491)
+end
+
+function Presets.StockedPotion(preferred, count)
+    for _, item in ipairs(preferred) do
+        if (count(item) or 0) > 0 then return item end
+    end
+end
+
+function Presets.SelectBuild(enabled)
+    local state = C.state
+    if not P.NS.IsCombatLocked() then
+        state.foreverBuild = P.NS.Client.ForeverBuild()
+    end
+    Presets.preferredPotions = enabled and preferences[state.foreverBuild] or nil
 end
 
 -- Active racial abilities, appended to the Potions and racials bar. Retail's
@@ -212,7 +354,6 @@ local RETAIL_RACIALS = {
     20577,   -- Cannibalize
     20554, 26296, -- Berserking
 }
-local FOREVER = C.FOREVER_PRESETS
 Presets.RACIALS = FOREVER and FOREVER.racials or RETAIL_RACIALS
 
 -- Bag consumables on the Potions and racials bar, in this order after

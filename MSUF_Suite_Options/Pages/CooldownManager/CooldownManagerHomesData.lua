@@ -104,6 +104,9 @@ Home("general", "General", "Profiles, global cooldown", "enabled", {
 Home("gameBars", "Blizzard's bars", "Their settings, hidden while off", nil, {
     { "+Game bars", "blizzard nativeCooldownVisibility:enabled" },
 }, true)
+Home("iconZoom", "Icon Zoom", "Global Scaling", nil, {
+    { "+Icon Zoom", "globalScale globalZoom" },
+}, true)
 Home("font", "Text and font", "Font, shadow, colors", nil, {
     { "+Font", "font fontOutline fontRendering" },
     { "Shadow", "fontShadow fontShadowOpacity fontShadowDistance" },

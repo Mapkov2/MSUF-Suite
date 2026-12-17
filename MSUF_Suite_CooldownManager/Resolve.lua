@@ -81,15 +81,8 @@ function Resolve.ConditionsAllow(ov)
     return true
 end
 ------------------------------------------------------------------ presets
--- Preset spell IDs resolve to catalog records (base, override or linked),
--- else plain spell keys. Rebuilt per catalog content, spec and raid setting.
--- presetSpell retains fallback bases: unknown preset spells stay hidden,
--- including previews, before Materialize reads their data.
--- The Potions and racials row starts with the Healthstones: each item key
--- stands in for Blizzard's record of its category while the catalog has no
--- learned one (covered: category -> the learned record with the lowest ID),
--- so the healthstone shows once; standIn maps such a category to its item
--- key, so an unlearned record never previews next to it.
+-- Catalog and spellbook entries share one key per rank family.
+-- covered and standIn pair each learned category with its fallback item.
 local presetKeys, presetGen, presetSpec, presetRaid, presetSeen, spellKey, presetSpell = {}, nil, nil, nil, {}, {}, {}
 local covered, standIn = {}, {}
 -- Appends key to a preset list once.
@@ -101,11 +94,11 @@ local function AddPreset(out, n, key)
     end
     return n
 end
-local function Consumables(out)
+local function Consumables(out, specID, raid)
     local n = 0
     for i = 1, #CONSUMABLES do
         local category = CONSUMABLES[i].category
-        if not covered[category] then
+        if not covered[category] and C.Presets.IncludeConsumable(category, specID, raid) then
             local key = consumableKeys[i]
             standIn[category] = key
             n = AddPreset(out, n, key)
@@ -117,8 +110,8 @@ local function PresetLists()
     local gen = Catalog.content
     local specID = CDM.BaseSpec(C.state.specID)
     local raid = C.state.raidEssentials ~= false
-    if presetGen == gen and presetSpec == specID and presetRaid == raid then return presetKeys end
-    presetGen, presetSpec, presetRaid = gen, specID, raid
+    if presetGen == gen and presetSpec == C.state.specID and presetRaid == raid then return presetKeys end
+    presetGen, presetSpec, presetRaid = gen, C.state.specID, raid
     wipe(spellKey)
     wipe(presetSpell)
     wipe(covered)
@@ -138,15 +131,17 @@ local function PresetLists()
         end
     end
     local Presets = C.Presets
+    if C.FOREVER_PRESETS and Presets.RAID_ESSENTIALS[specID] then Presets.SelectBuild(raid) end
     for i = 1, #SLOTS do
         local def = SLOTS[i]
-        local ids = def.key == "ess" and raid and Presets.RaidEssentials(specID)
+        local ids = def.key == "ess" and raid and Presets.RaidEssentials(specID, C.state.foreverBuild)
+            or def.key == "uti" and raid and Presets.UTILITY[specID]
             or def.preset == "defensives" and Presets.Defensives()
             or def.preset == "racials" and Presets.RACIALS or nil
         if ids then
             local out = presetKeys[def.key] or {}
             wipe(presetSeen)
-            local n = def.preset == "racials" and Consumables(out) or 0
+            local n = def.preset == "racials" and Consumables(out, specID, raid) or 0
             for j = 1, #ids do
                 local id = ids[j]
                 local key = spellKey[id]
@@ -161,10 +156,13 @@ local function PresetLists()
                 end
                 n = AddPreset(out, n, key)
             end
+            if def.key == "uti" then
+                for _, key in ipairs(Catalog.defaultByBar.uti) do n = AddPreset(out, n, key) end
+            end
             for j = #out, n + 1, -1 do out[j] = nil end
             presetKeys[def.key] = out
-        elseif def.key == "ess" then
-            presetKeys.ess = nil
+        elseif def.key == "ess" or def.key == "uti" then
+            presetKeys[def.key] = nil
         end
     end
     return presetKeys
@@ -200,6 +198,7 @@ function Resolve.SpellsChanged()
         conditionsPending, learnedStale = true, true
         return true
     end
+    if C.FOREVER_PRESETS then presetGen = nil end
     wipe(presetKnown)
     wipe(conditionKnown)
     return false
@@ -312,9 +311,7 @@ local function ListOf(i, specLists, presets, defaultsOnly)
     local list = specLists and specLists[def.key]
     if type(list) == "table" and not (defaultsOnly and list.inherit) then return list, true end
     if def.key == "ess" or def.preset == "defensives" then return presets[def.key], false end
-    -- Spec defaults come with the spec's profile row (presets.ess); without
-    -- one (WoW Forever) every built-in bar follows Blizzard's layout.
-    if presets.ess then return Catalog.defaultByBar[def.key], false end
+    if presets.ess then return def.key == "uti" and presets.uti or Catalog.defaultByBar[def.key], false end
 end
 -- Shared rows own native aliases; ordinary spec lists retain independent keys.
 local sharedClaims, hasSharedClaims = {}, false

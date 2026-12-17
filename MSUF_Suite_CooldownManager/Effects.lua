@@ -341,13 +341,13 @@ end
 
 function Effects.Usable(entry, queries, shownOnly)
     -- Check broadcast visibility without repeating the event's eligibility probe.
-    local slot = entry.slot
+    local slot, src = entry.slot, entry.src
     if shownOnly then
         if not entry.icon then return end
         local bar = bars[slot]
         if not bar or bar.hidden == true then return end
     end
-    -- Range tint wins unless the ready glow needs a fresh resource answer.
+    -- Range tint wins, but resource feedback still needs a fresh answer.
     local view = views[slot]
     local rules = entry.cooldownRules
     local needResources = view and (rules or entry.ov or view).readyResources
@@ -359,11 +359,11 @@ function Effects.Usable(entry, queries, shownOnly)
     local code = USABLE.USABLE
     local previousResources = entry.resourcesAvailable
     entry.resourcesAvailable = nil
-    if view and (view.usable or needResources) and entry.src ~= "p" then
+    if view and (view.usable or needResources) and src ~= "p" then
         local usable, noPower, id, reader
-        if entry.src == "i" then
+        if src == "i" then
             id, reader = entry.categoryItem or entry.itemID or entry.id, IsUsableItem
-        elseif not (entry.equipSlot or entry.src == "e") then
+        elseif not (entry.equipSlot or src == "e") then
             local spell, category = entry.spell, entry.spellCategory
             if category and category ~= 0 then spell = entry.catSpell end
             id, reader = spell, IsUsable
@@ -385,15 +385,14 @@ function Effects.Usable(entry, queries, shownOnly)
         end
         if issecret(noPower) then noPower = nil end
         entry.resourcesAvailable = noPower == false or nil
+        if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, shownOnly) end
         if view.usable and not issecret(usable) and usable == false then
             code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE
         end
     end
     entry.usableCode = code
     local icon = entry.icon
-    -- Usability broadcasts usually leave the visible tint unchanged. Avoid
-    -- another Lua function call on that common path, while still repainting
-    -- after a range or behavior change. All compared values are local codes.
+    -- Keep the common unchanged tint path free of extra calls.
     if icon and (icon.tint ~= code
         or icon.tintGen ~= (view and view.behaviorGen or 0)) then Tint(entry) end
     if needResources and (not (queries or shownOnly) or previousResources ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
@@ -515,13 +514,14 @@ end
 -- the proc events; Time's curves seed both (SeedGate). A flip of the
 -- hidden state relayouts the bar like a hideReady edge; unchanged answers
 -- write nothing.
-local function Regate(entry)
+local function Regate(entry, resourcesChanged)
     local ov, icon = entry.ov or EMPTY, entry.icon
     local gated = (ov.usableOnly == true and entry.unusable == true) or (ov.procOnly == true and entry.procOn ~= true)
-    if entry.gated == gated then return end
+    if entry.gated == gated and not resourcesChanged then return end
     entry.gated = gated
-    if not (icon and icon.gate) then return end
-    local hidden = (not C.state.preview and ((icon.hideReady and not entry.cooling) or entry.empty or gated)) and true or false
+    if not (icon and (icon.gate or resourcesChanged)) then return end
+    local ready = not entry.cooling and (not entry.resourceMode or entry.resourcesAvailable)
+    local hidden = (not C.state.preview and ((icon.hideReady and ready) or entry.empty or gated)) and true or false
     if (entry.hidden == true) == hidden then return end
     entry.hidden = hidden
     C.Layout.Request(entry.slot)

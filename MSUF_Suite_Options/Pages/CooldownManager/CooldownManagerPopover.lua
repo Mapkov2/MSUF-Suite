@@ -105,9 +105,12 @@ function Page.CustomLine(key)
         line = false
         if fields then
             local names = {}
+            local resources = Page.ResourceMode(key, fields)
             for i = 1, #FIELDS do
                 local field = FIELDS[i]
-                if fields[field.key] ~= nil or (field.color and fields[field.color] ~= nil) then names[#names + 1] = Tr(field.label) end
+                if fields[field.key] ~= nil or (field.color and fields[field.color] ~= nil) then
+                    names[#names + 1] = Tr(Page.SpellRowLabel(field, resources))
+                end
             end
             if #names > 0 then line = Tr("Own options") .. ": " .. table.concat(names, ", ") end
         end
@@ -468,7 +471,7 @@ local function PaintRow(row, fields)
     local own = Page.OwnSpellFields(pop.key)
     local partner = field.color or field.op
     local custom = own and (own[field.key] ~= nil or (partner and own[partner] ~= nil)) or false
-    SetRaw(row.label, Tr(pop.family == FAMILY.AURA and field.auraLabel or field.label))
+    SetRaw(row.label, Tr(Page.SpellRowLabel(field, pop.resources, pop.family == FAMILY.AURA)))
     local r, g, b
     if custom then r, g, b = Accent() else r, g, b = TextColor() end
     row.label:SetTextColor(r, g, b)
@@ -730,13 +733,15 @@ function Page.PaintPopover()
     local barKind = Page.Kind(pop.slot)
     local bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
     pop.bars, pop.item = bars, kind == "i" or kind == "e"
+    pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
     local hasAura = pop.hasAura or fields and (fields.replaceAura or 0) > 0
     local y, section = 0, nil
     for _, header in pairs(pop.headers) do header:Hide() end
     for i = 1, #FIELDS do
         local field = FIELDS[i]
         local row = pop.rows[field.key]
-        if not field.inline and Applies(field, pop.family, kind, hasAura, barKind, bars, pop.key) then
+        local redundant = pop.resources and field.key == "readyResources" or field.resources and not pop.resources
+        if not field.inline and not redundant and Applies(field, pop.family, kind, hasAura, barKind, bars, pop.key) then
             if section ~= field.section then
                 section = field.section
                 Header(section, y)

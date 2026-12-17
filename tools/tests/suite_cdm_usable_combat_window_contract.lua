@@ -117,6 +117,64 @@ do (function()
     C.Index.Rebuild()
     Fire("PLAYER_REGEN_ENABLED")
     Run(1)
+    -- Resource-aware readiness uses the same event, even when Hide ready
+    -- hid the icon or the bar has disabled its usability tint.
+    do
+        local oldCost, oldOv, state = C_Spell.GetSpellPowerCost, e21.ov, cdState[201]
+        local view, oldAlerts, gained = C.views[e21.slot], C.Alerts, 0
+        local tint = view.usable
+        view.usable, cdState[201] = false, nil
+        C_Spell.GetSpellPowerCost = function(id) if id == 201 then return { {cost=12} } end end
+        C.Alerts = { Ready = function(entry) if entry == e21 then gained = gained + 1 end end }
+        e21.ov = { hideReady=true, powerAlpha=35, powerDesat=true, readyAlpha=95 }
+        C.Index.Rebuild()
+        C.Flush.Mark(e21, "full")
+        Run(1)
+        assert(S.CooldownManagerResourceReady(e21.key) and e21.hidden and not e21.icon.shown and gained == 0)
+        usable.low = 201
+        Fire("SPELL_UPDATE_USABLE")
+        Run(.2)
+        assert(e21.icon.shown and not e21.hidden and e21.icon.alpha == .35 and not e21.cooling, "shortage shows the hidden icon")
+        cdState[201] = { start = now, length = 8 }
+        Fire("SPELL_UPDATE_COOLDOWN", 201)
+        Run(3)
+        assert(e21.cooling and e21.icon.cd.running and e21.icon.alpha ~= .35, "real cooldown appearance wins")
+        cdState[201] = nil
+        Fire("SPELL_UPDATE_COOLDOWN", 201)
+        Run(.2)
+        assert(not e21.cooling and e21.icon.alpha == .35 and gained == 0, "still short at cooldown end")
+        usable.low = nil
+        Fire("SPELL_UPDATE_USABLE")
+        Run(.2)
+        Fire("SPELL_UPDATE_USABLE")
+        Run(.2)
+        assert(e21.hidden and not e21.icon.shown and e21.icon.alpha == .95 and gained == 1, "one ready alert and hide")
+        -- One resource spell must not put every ordinary tint on the 100 ms window.
+        view.usable = true
+        C.Index.Rebuild()
+        Fire("PLAYER_REGEN_DISABLED")
+        Run(1)
+        local before, other = Reads(), usable.calls[202] or 0
+        for i = 1, RATE * SECONDS do
+            if i == RATE * SECONDS then usable.low, usable[202] = 201, false end
+            Fire("SPELL_UPDATE_USABLE")
+            Run(1 / RATE)
+        end
+        Run(.6)
+        local fast, slow = Reads() - before, (usable.calls[202] or 0) - other
+        assert(math.abs(fast - Expected(.1)) <= 1, "resource latency regressed")
+        assert(math.abs(slow - Expected(.5)) <= 1, "ordinary tints sped up with a resource spell: " .. slow)
+        assert(e21.icon.alpha == .35 and e22.icon.tex.vc[1] == .4, "both windows must deliver the last event")
+        Run(2)
+        assert(Reads() == before + fast and usable.calls[202] == other + slow, "a window kept running without events")
+        print("CDM mixed combat sweeps: resource=" .. fast .. " tint=" .. slow)
+        usable.low, usable[202] = nil, nil
+        Fire("PLAYER_REGEN_ENABLED")
+        view.usable, C.Alerts, C_Spell.GetSpellPowerCost, e21.ov, cdState[201] = tint, oldAlerts, oldCost, oldOv, state
+        C.Index.Rebuild()
+        C.Flush.Mark(e21, "full")
+        Run(1)
+    end
     print(("CDM usable combat window: 6 s storm at 26/s swept %d times out of combat, %d in combat (+1 trailing)"):format(
         idle, fought))
 end)() end

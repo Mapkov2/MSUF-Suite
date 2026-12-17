@@ -34,6 +34,8 @@ local function Play(icon)
         frame.layHold = hold
         frame.hold:SetDuration(hold)
     end
+    local crop = NS.CDM.IconCrop(state.globalZoom or NS.CDM.DEFAULT_ZOOM, false, true)
+    frame.icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
     frame.icon:SetTexture(icon)
     playing = true
     frame:Show()
@@ -58,7 +60,6 @@ local function New()
     pulse:EnableMouse(false)
     pulse.icon = S.CreateTexture(pulse, nil, "ARTWORK")
     pulse.icon:SetAllPoints(pulse)
-    pulse.icon:SetTexCoord(.08, .92, .08, .92)
     local group = pulse:CreateAnimationGroup()
     -- Pops in, holds, then grows and fades.
     local pop = group:CreateAnimation("Scale")

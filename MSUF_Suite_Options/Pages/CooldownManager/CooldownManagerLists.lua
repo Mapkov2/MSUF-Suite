@@ -63,7 +63,7 @@ function Page.SharedList(slot)
 end
 -- The Suite's spec defaults (raid essentials, spec Utility and buff rows)
 -- need the profile option and a profile row for the spec, as the runtime
--- resolves them; a spec without a row (WoW Forever) follows Blizzard's
+-- resolves them; a spec without a row follows Blizzard's
 -- layout on every built-in bar. Without the runtime the option decides.
 local function SpecDefaults(spec)
     if P.Get(ID, "raidEssentials") == false then return false end

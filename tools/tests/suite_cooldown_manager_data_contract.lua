@@ -138,6 +138,7 @@ local function AskHarmful(id)
     return answer==true
 end
 C_Spell={
+    GetSpellPowerCost = function() return nil end,
     GetSpellName=function(id) assert(type(id)=="number");return names[id] end,
     GetSpellTexture=function(id) local t=textures[id];if t then return t[1],t[2],t[3] end end,
     GetBaseSpell=function(id) return id end,

@@ -67,6 +67,10 @@ local function Curves(icon, entry, view, queries)
     local ready = ov.readyAlpha or view.readyAlpha or 100
     local cooling = ov.cdAlpha or view.cdAlpha or 100
     icon.readyAlpha, icon.coolAlpha = ready / 100, cooling / 100
+    icon.lowAlpha = (ov.powerAlpha or view.cdAlpha or 100) / 100
+    local gray = ov.powerDesat
+    if gray == nil then gray = view.desat end
+    icon.lowDesat = gray and 1 or 0
     icon.alphaCurve = (ready ~= 100 or cooling ~= 100) and K.StepCurve(ready, cooling) or nil
     icon.chargeAlphaCurve = ov.hideAvailableCharges and K.StepCurve(0, 100) or nil
     local hide = ov.hideReady
@@ -81,12 +85,23 @@ local function Curves(icon, entry, view, queries)
     icon.itemStart = nil
 end
 
--- Desaturation and opacity. With a duration the curves run C-side (the
--- result may be secret and goes straight into the sink); without one the
--- icon shows its ready look through memoized plain writes.
-local function Feedback(icon, duration)
+-- Plain feedback changes neither the cooldown swipe nor the recharge timer.
+local function Plain(icon, gray, alpha)
+    if icon.fbDesat ~= gray then
+        icon.fbDesat = gray
+        icon.tex:SetDesaturation(gray)
+    end
+    if icon.fbAlpha ~= alpha then
+        icon.fbAlpha = alpha
+        icon:SetAlpha(alpha)
+    end
+end
+local function Held(icon) Plain(icon, 1, icon.coolAlpha or 1) end
+
+local function Feedback(icon, duration, low)
     icon.mainDuration = duration
     TrackingBars.Duration(icon, duration)
+    if low then return Plain(icon, icon.lowDesat, icon.lowAlpha) end
     local desat, alpha = icon.desatCurve, icon.alphaCurve
     local tex = icon.tex
     if desat and duration then
@@ -113,20 +128,6 @@ local function Feedback(icon, duration)
         end
     end
 end
--- The look of an item cooldown on hold: desaturated at the cooling opacity,
--- through the same plain memos.
-local function Held(icon)
-    if icon.fbDesat ~= 1 then
-        icon.fbDesat = 1
-        icon.tex:SetDesaturation(1)
-    end
-    local value = icon.alphaCurve and icon.coolAlpha or 1
-    if icon.fbAlpha ~= value then
-        icon.fbAlpha = value
-        icon:SetAlpha(value)
-    end
-end
-
 -- cdReal marks a main swipe whose end is the end of the real cooldown (a
 -- GCD-free spell duration or an item cooldown); Done reads it.
 local function ClearMain(icon)
@@ -224,21 +225,15 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads)
     return cooling
 end
 
--- Returns the entry's cooling state. reason "expired": the main swipe held
--- the GCD-free duration and just ran out, so the real cooldown is over and
--- any isActive now is the GCD; nothing is queried for the main cooldown (a
--- new cooldown re-arms through SPELL_UPDATE_COOLDOWN). reason "recharge"
--- (SPELL_UPDATE_CHARGES, no payload): while the main swipe is clear a
--- charge is available, so only the recharge swipe and the count are read
--- and the main state holds; a main swipe that shows (no charge left, or the
--- GCD) is read in full.
+-- "expired" ends the real swipe. "recharge" updates only the recharge
+-- and count while the main swipe is clear and a charge is available.
 local function SpellState(entry, icon, spell, reason, reads)
     local cooling, exact = false, true
     if reason == "expired" then
         if readable then icon.readinessKnown = true end
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, false) end
         ClearMain(icon)
-        Feedback(icon, nil)
+        Feedback(icon, nil, entry.resourceLow)
     elseif reason == "recharge" and icon.cdSet ~= true then
         cooling, exact = entry.cooling == true, false
     else
@@ -261,20 +256,20 @@ local function SpellState(entry, icon, spell, reason, reads)
             end
             -- Desaturation, opacity and the ready check ignore the GCD.
             if ignoreGCD then
-                Feedback(icon, duration)
                 cooling, exact = Real(info, duration, reason, entry.cooling)
+                Feedback(icon, duration, entry.resourceLow and not cooling)
             elseif reason == "cooldown" and not issecret(info.isOnGCD) and info.isOnGCD == true then
-                Feedback(icon, nil)
+                Feedback(icon, nil, entry.resourceLow)
                 cooling, exact = false, true
             else
                 local base = (icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve or reason ~= "cooldown")
                     and reads.duration(spell, true) or duration
-                Feedback(icon, base)
                 cooling, exact = Real(info, base, reason, entry.cooling)
+                Feedback(icon, base, entry.resourceLow and not cooling)
             end
         else
             ClearMain(icon)
-            Feedback(icon, nil)
+            Feedback(icon, nil, entry.resourceLow)
         end
         if readable then
             icon.readinessKnown = exact and info ~= nil and not issecret(active) and type(active) == "boolean"
@@ -342,29 +337,27 @@ local function ItemCount(item)
     end
     return count
 end
--- The strongest rank of a category the bags hold (the lists run weakest
--- first), for WoW Forever's healthstones and health potions: every rank is
--- an item of its own on one shared cooldown, and only an item the bags hold
--- answers for it. nil when the bags hold none, and for a category of one
--- item (every category on Retail), which costs no bag read. Using a rank
--- takes an item out of the bags, so the answer holds until bag contents
--- change (Fresh); only Retail's healthstone charges need the recount per
--- refresh.
+-- Each Forever family has one shared cooldown. Cache a stocked item until
+-- the bags or build change. Single-item categories cost no bag read.
+local lastPreferred
 local function HeldItem(category)
     local items = C.Presets.CATEGORY_ITEMS[category]
     if #items == 1 then return nil end
     Fresh()
+    local preferred = category == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION and C.Presets.preferredPotions
+    if category == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION and lastPreferred ~= preferred then
+        heldItems[category], lastPreferred = nil, preferred
+    end
     local item = heldItems[category]
     if item == nil then
-        item = false
-        for i = #items, 1, -1 do
-            local count = GetItemCount(items[i], false, true)
-            if not issecret(count) and type(count) == "number" and count > 0 then
-                item = items[i]
-                break
+        if preferred then
+            item = C.Presets.StockedPotion(preferred, ItemCount)
+        else
+            for i = #items, 1, -1 do
+                if (ItemCount(items[i]) or 0) > 0 then item = items[i] break end
             end
         end
-        heldItems[category] = item
+        heldItems[category] = item or false
     end
     return item or nil
 end
@@ -489,18 +482,18 @@ local function ItemState(entry, icon, reason)
     if slot then
         start, length, enable = GetInventoryItemCooldown("player", slot)
     else
-        -- An item family reads the rank the bags hold and counts every rank.
+        -- Healing and mana ranks add up. Different combat potions only share a cooldown.
         stock = STOCK[item]
-        if stock then item = StockItem(entry, stock) end
+        if stock then
+            item = StockItem(entry, stock)
+            if stock == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION then stock = nil end
+        elseif entry.hideEmpty and counts[item] ~= 0 then
+            counts[item] = nil -- Healthstone uses can change during the cooldown.
+        end
         start, length, enable = GetItemCooldown(item)
     end
     local cooling = ItemTiming(entry, icon, reason, start, length, enable, not slot and item or nil)
     ClearCharge(icon)
-    -- Healthstone uses can change while the same combat cooldown stays held.
-    -- None in the bags (a count of 0) has no uses: an item enters the bags
-    -- with BAG_UPDATE_DELAYED (BagsChanged), as every other count here waits
-    -- for (2026-11-11 raid trace: 1,692 reads of an empty stone, 50 us each).
-    if entry.hideEmpty and counts[item] ~= 0 then counts[item] = nil end
     local count = not slot and (icon.stackOn or entry.hideEmpty) and (stock and Total(stock) or ItemCount(item))
     if count and (count ~= 1 or entry.hideEmpty) and icon.stackOn and not (count == 0 and entry.hideEmpty) then
         ShowCount(icon, count)
@@ -620,14 +613,8 @@ local function Untimed(entry, icon)
 end
 
 ------------------------------------------------------------------ edges
-local function Request(slotKey)
-    C.Layout.Request(slotKey)
-end
-
--- Cooling edges drive ready alerts and ready glows; the start time is
--- plain GetTime at the edge, never a cooldown value. A start seen after a
--- known ready state plays "Sound when used" (a new or rebound entry that is
--- already cooling plays nothing).
+-- Only real cooldown edges play "Sound when used". Measure elapsed time
+-- from the observed edge, never from a potentially secret cooldown value.
 local function Edge(entry, cooling, usableQueries)
     local was = entry.cooling
     entry.cooling = cooling
@@ -639,18 +626,25 @@ local function Edge(entry, cooling, usableQueries)
     elseif was then
         local start = entry.coolStart
         entry.coolStart = nil
-        if start and GetTime() - start >= READY_MIN then C.Alerts.Ready(entry) end
+        if start and GetTime() - start >= READY_MIN and (not entry.resourceMode or entry.resourcesAvailable) then C.Alerts.Ready(entry) end
     end
     if was ~= cooling then C.Effects.Update(entry, usableQueries) end
 end
 
-local function PaintReadiness(entry, icon, view, empty, cooling)
-    local known = icon.readinessKnown or icon.itemStart ~= nil or icon.itemLock == true
-    local bagItem = entry.src == "i" and not entry.equipSlot
-    local counted = entry.hideEmpty or icon.stackOn or (entry.spellCategory and C.state.potionStockIcon)
-    local badge = empty == true and counted and "!" or (not known or bagItem and not counted) and "?"
-        or cooling and "-" or "+"
-    C.Icons.PaintReadiness(icon, badge, view)
+-- The existing usability sweep supplies a public shortage flag. Only a
+-- known low -> enough transition during play fires the normal ready alert.
+function Time.Resources(entry, low, notify)
+    local previous, icon = entry.resourceLow, entry.icon
+    entry.resourceLow = low
+    if not icon or icon.sim then return end
+    if not entry.cooling and not (icon.chargeAlphaCurve and entry.charges and not C.state.preview) then
+        Plain(icon, low and icon.lowDesat or 0, low and icon.lowAlpha or icon.readyAlpha)
+    end
+    if readable then C.Icons.UpdateReadiness(entry, icon, C.views[entry.slot], entry.empty, entry.cooling) end
+    if icon.hideReady then C.Effects.Regate(entry, true) end
+    if notify and previous == true and low == false and not entry.cooling and not C.state.preview then
+        C.Alerts.Ready(entry)
+    end
 end
 
 -- reason: "cooldown" (SPELL_UPDATE_COOLDOWN, isOnGCD trustworthy),
@@ -703,11 +697,11 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     end
     -- Healthstones (hideEmpty) leave their bar while the bags hold none;
     -- entry.empty keeps that answer for the options page.
-    if readable then PaintReadiness(entry, icon, view, empty, cooling) end
+    if readable then C.Icons.UpdateReadiness(entry, icon, view, empty, cooling) end
     empty = entry.hideEmpty == true and empty == true
     entry.empty = empty
-    local hidden = (not C.state.preview and ((icon.hideReady and not cooling) or empty or (icon.gate and entry.gated)))
-        and true or false
+    local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
+    local hidden = (not C.state.preview and (hide or empty or (icon.gate and entry.gated))) and true or false
     local changed = (entry.hidden == true) ~= hidden
     entry.hidden = hidden
     local was = entry.cooling
@@ -750,7 +744,7 @@ function Time.Done(icon, cooldown)
     icon.inDone = true
     local changed = Dispatch(Time.Refresh, entry, reason)
     icon.inDone = nil
-    if changed then Request(entry.slot) end
+    if changed then C.Layout.Request(entry.slot) end
 end
 
 -- Preview: a synthetic duration owns the icon until cleared (false: owned

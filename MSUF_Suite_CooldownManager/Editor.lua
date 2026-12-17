@@ -19,16 +19,18 @@ end
 
 -- Metadata only, separate from profile settings and undo. Capture while the
 -- options page asks for data, never from a cooldown or combat event.
-local rememberedProfile, rememberedSpec, rememberedGeneration
+local rememberedProfile, rememberedSpec, rememberedGeneration, rememberedBuild
 function Editor.Remember()
     local root = NS.RootDB
     local spec = C.state.specID
     local profile = NS.Database and NS.Database.GetActiveProfileName()
     if not root or not spec or not profile or NS.InCombat() then return end
     local generation = C.Catalog.generation
-    if rememberedProfile == profile and rememberedSpec == spec and rememberedGeneration == generation then return end
+    if rememberedProfile == profile and rememberedSpec == spec and rememberedGeneration == generation
+        and rememberedBuild == C.state.foreverBuild then return end
     rememberedProfile, rememberedSpec, rememberedGeneration = profile, spec, generation
-    local rows = {}
+    rememberedBuild = C.state.foreverBuild
+    local rows = { foreverBuild = rememberedBuild }
     for i = 1, math.min(#C.Catalog.order, 600) do
         local rec = C.Catalog.records[C.Catalog.order[i]]
         if rec and CDM.ValidEntryKey(rec.key) and C.Catalog.Exists(rec) then
@@ -51,7 +53,9 @@ function Editor.Remember()
         rows.defaults[slot] = copy
     end
     local _, _, classID = UnitClass("player")
-    local presets = { C.Presets.RaidEssentials(CDM.BaseSpec(spec)) or EMPTY, C.Presets.Defensives(classID), C.Presets.RACIALS }
+    local base = CDM.BaseSpec(spec)
+    local presets = { C.Presets.RaidEssentials(base, rememberedBuild) or EMPTY, C.Presets.Defensives(classID),
+        C.Presets.RACIALS, C.Presets.UTILITY[base] or EMPTY }
     for _, ids in ipairs(presets) do
         for i = 1, #ids do rows.knownSpells[ids[i]] = C.EntryFill.Known(ids[i]) == true end
     end
@@ -145,6 +149,7 @@ local function SavedCatalog(context)
         end
     end
     context.observed = #context.order > 0
+    context.foreverBuild = Text(rows.foreverBuild)
     context.knownSpells = type(rows.knownSpells) == "table" and rows.knownSpells or EMPTY
     local defaults = type(rows.defaults) == "table" and rows.defaults or EMPTY
     for slot, list in pairs(defaults) do
@@ -227,7 +232,15 @@ local function Defaults(context)
             if row and row.slot == "buf" then list[#list + 1] = key end
         end
     end
-    Preset(context, context.config.raidEssentials ~= false and C.Presets.RaidEssentials(context.base) or nil, "ess", spellKey)
+    if context.config.raidEssentials ~= false then
+        Preset(context, C.Presets.RaidEssentials(context.base, context.foreverBuild), "ess", spellKey)
+        Preset(context, C.Presets.UTILITY[context.base], "uti", spellKey)
+        local utility = context.presets.uti
+        if utility then
+            for _, key in ipairs(context.defaultByBar.uti or EMPTY) do utility[#utility + 1] = key end
+            context.defaultByBar.uti = utility
+        end
+    end
     Preset(context, C.Presets.Defensives(context.classID), "def", spellKey)
     -- A foreign character's race cannot be inferred from its class.
     Preset(context, C.Presets.RACIALS, "ext", spellKey)
@@ -253,7 +266,9 @@ local function Aliases(context)
         else
             context.stand[item.category] = key
             Add(context, key, "ext", 1)
-            table.insert(extra, 1, key)
+            if C.Presets.IncludeConsumable(item.category, context.base, context.raid ~= false) then
+                table.insert(extra, 1, key)
+            end
         end
     end
     for i = 1, context.catalogCount do

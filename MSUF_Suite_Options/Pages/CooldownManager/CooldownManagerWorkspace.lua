@@ -39,8 +39,10 @@ local function Change(ui, scope, looks)
     if scope ~= "all" then Page.PaintChoices() end
     if ui.looks then
         local changed = ui.looks.active ~= looks
+        ui.cdmChanging = true
         ui.looks:SetActive(looks)
         if not changed and not looks then ui:Paint() end
+        ui.cdmChanging = nil
         Page.PaintTabs(ui)
         if ui.live then ui.PaintPreview() end
     end
@@ -87,7 +89,10 @@ end
 local function Special(env, row, spec)
     local rule = rules[spec.keys[1]]
     local width, y = env.controlWidth, 0
-    if rule.suffix == "iconShape" then y = Page.SkinStatus(env.ctx, row.frame, y, width) end
+    if rule.suffix == "iconShape" then
+        y = Page.SkinStatus(env.ctx, row.frame, y, width)
+        if y < 0 and width < 480 then y = y - 20 end
+    end
     local bottom, entries = Page.SpecialGrid(env.ctx, row.frame, { rule }, y, width, env.sectionId)
     for _, entry in ipairs(entries) do row.widgets[#row.widgets + 1] = entry.widget end
     if rule.suffix == "name" then
@@ -308,12 +313,34 @@ local _, mod = P.EditorShell.Register(ID, {
     homes = function() return data end,
 }, adapter)
 
--- Give the long resource checkbox its own line above the requirement link.
+-- A numeric edit opts this bar in. The switch can also pin the current
+-- global value, or resume inheritance without dragging through zero.
+local function ZoomOverride(env, row, rule, bottom)
+    local key = rule.key
+    local toggle = { id = key, kind = "toggle", label = "Override icon zoom",
+        get = function() return P.Get(ID, key) ~= CDM.INHERIT_ZOOM end,
+        set = function(on) return P.Set(ID, key, on and P.Get(ID, "globalZoom") or CDM.INHERIT_ZOOM) end }
+    local grid = P.W.SettingsRows(env.ctx, row.frame, { x = 16, y = bottom, width = env.controlWidth, columns = 1, rows = { toggle } })
+    local widget = grid.controls[key]
+    row.widgets[#row.widgets + 1] = widget
+    P.GateControls(env.ctx, ID, { { rule = rule, widget = widget } })
+    return grid.bottomY
+end
+
 local catalogRow = mod.rows.CatalogRow
 function mod.rows.CatalogRow(env, row, spec)
     local bottom = catalogRow(env, row, spec)
     local rule = rules[spec.keys[1]]
-    if not rule or rule.suffix ~= "readyResources" then return bottom end
+    if not rule then return bottom end
+    if rule.suffix == "zoom" or rule.key == "assistIconZoom" then return ZoomOverride(env, row, rule, bottom) end
+    if rule.key == "globalZoom" then
+        local info = Page.ZoomInfo(row.frame)
+        info:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16, bottom)
+        M.TrackRefresh(env.ctx, function() if info:IsVisible() then info:Refresh() end end)
+        return bottom - 22
+    end
+    -- Give the long resource checkbox its own line above the requirement link.
+    if rule.suffix ~= "readyResources" then return bottom end
     row.needsY = math.min(-20, bottom)
     return row.needsY - 18
 end
@@ -359,14 +386,47 @@ function mod.rows.Presence(part, scope)
     return keys, on, mixed
 end
 
-local function Activate(ui)
-    if P.Combat() or not ui.looks or not ui.previewBody:IsVisible() then return end
+-- The wrapper can appear before the preview and resolve its anchors
+-- without another size event. Check once after showing, then back off
+-- only while the attached, visible page has no usable dimensions.
+local Activate
+local function QueueLayoutCheck(ui)
+    if ui.cdmLayoutPending then return end
+    local delay = .05
+    local function Check()
+        if ui.cdmLayoutPending ~= Check then return end
+        if P.Combat() or not ui.body:IsVisible() or not P.EditorShell.PageAttached(ui) then
+            ui.cdmLayoutPending = nil
+            return
+        end
+        local width, height = ui.body:GetWidth(), ui.body:GetHeight()
+        if width >= 200 and height > 0 then
+            if not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight
+                or ui.previewBody:GetWidth() <= 0 then ui:Layout() end
+            if ui.previewBody:IsVisible() then
+                if not ui.live then Activate(ui) end
+                ui.cdmLayoutPending, ui.cdmShownRevision = nil, nil
+                return
+            end
+        end
+        C_Timer.After(delay, Check)
+        delay = math.min(delay * 2, 1)
+    end
+    ui.cdmLayoutPending = Check
+    C_Timer.After(0, Check)
+end
+
+Activate = function(ui)
+    if P.Combat() or not ui.looks or not ui.body:IsVisible() or not P.EditorShell.PageAttached(ui) then return end
+    QueueLayoutCheck(ui)
+    if ui.live or not ui.previewBody:IsVisible() then return end
     Page.ui, ui.live = ui, true
     local state = State()
     if CDM.KEYS[state.tab] then Page.selected = state.tab end
     ui.host:Activate()
     if ui.grid then ui.grid.valid = false end
     Change(ui, Scope(), Scope() == "all" and not state.shared)
+    ui.cdmShownRevision = P.dataRevision
     if Page.pendingFocus and Page.FocusSection(Page.pendingFocus) then Page.pendingFocus = nil end
 end
 
@@ -395,11 +455,20 @@ function Page.BuildWorkspace(ctx)
     ui.previewContentHeight = 360
     BindBarList(ui.elementPanel)
     Page.AttachLooks(ui)
+    ui.body:HookScript("OnShow", function() QueueLayoutCheck(ui) end)
+    ui.body:HookScript("OnHide", function() ui.cdmLayoutPending = nil end)
     ui.previewBody:HookScript("OnShow", function() Activate(ui) end)
     M.TrackRefresh(ctx, function()
-        if P.Combat() or not ui.previewBody:IsVisible() then return end
-        if not ui.live then Activate(ui) end
+        if P.Combat() then return end
+        if not ui.live then return Activate(ui) end
+        if not ui.previewBody:IsVisible() then return end
         Page.FollowBarShape(ui)
+        -- The host runs its entry refreshers just after OnShow. The first
+        -- paint already used these settings. Never skip a subsequent edit.
+        if ui.cdmShownRevision == P.dataRevision then
+            ui.cdmShownRevision = nil
+            return
+        end
         Page.PaintTabs(ui)
         Page.RefreshLooks(ui)
         ui.PaintPreview()
@@ -409,5 +478,7 @@ function Page.BuildWorkspace(ctx)
         Change(ui, "all", true)
         P.Refresh()
     end
+    ui.looks.OpenLooks = ui.ShowLooks
+    P.EditorNav.SetScopeValidator(ctx, function(scope) return scope == "all" or Page.Listed(scope) end)
     if not ctx.hiddenBuild and not ui.live then Activate(ui) end
 end

@@ -10,6 +10,73 @@ local Number, Bool, Choice, String, Color, Texture = B.Number, B.Bool, B.Choice,
 local CDM = {}
 NS.CDM = CDM
 CDM.COUNTDOWN_STEP, CDM.COUNTDOWN_MAX = .1, 10
+CDM.INHERIT_ZOOM, CDM.DEFAULT_ZOOM = -1, 8
+
+function CDM.IconZoom(value, global)
+    if value == nil or value == CDM.INHERIT_ZOOM then return global or CDM.DEFAULT_ZOOM end
+    return value
+end
+
+-- At zero extra zoom, exclude the painted rim of a borderless spell
+-- texture. Keep the original framing at 8% and a distinct crop at each step.
+function CDM.IconCrop(zoom, border, timer)
+    if not zoom or zoom == CDM.INHERIT_ZOOM then zoom = CDM.DEFAULT_ZOOM end
+    if not timer and (border ~= false or zoom >= 20) then return zoom / 200 end
+    local normal = timer and .08 or .07
+    if zoom == CDM.DEFAULT_ZOOM then return normal end
+    if zoom < CDM.DEFAULT_ZOOM then
+        local base = border == false and .0625 or 0
+        return base + (normal - base) * zoom / CDM.DEFAULT_ZOOM
+    end
+    local limit = timer and 30 or 20
+    return normal + (limit / 200 - normal) * (zoom - CDM.DEFAULT_ZOOM) / (limit - CDM.DEFAULT_ZOOM)
+end
+
+-- Older layouts stored a shared zoom on Essential, Utility and Buffs
+-- separately. Keep that value as the starting point for the global slider.
+-- A different value on an individual bar remains an override.
+local function SharedZoom(config, edited)
+    local zoom = config.ess_zoom
+    if zoom == config.uti_zoom and zoom == config.buf_zoom then return zoom end
+    -- One edited bar can sit alongside four untouched copies of a preset.
+    if not edited then return end
+    local count, common = 0
+    for _, key in ipairs({ "ess_zoom", "uti_zoom", "buf_zoom", "def_zoom", "ext_zoom" }) do
+        if not edited[key] then
+            if count > 0 and common ~= config[key] then return end
+            count, common = count + 1, config[key]
+        end
+    end
+    if count == 4 then return common end
+end
+local function AdoptZoom(config, edited)
+    local old = config.globalZoom == nil
+    local common = SharedZoom(config, edited)
+    if type(common) ~= "number" or common < 0 or common > 30 then common = nil end
+    if old then config.globalZoom = common or CDM.DEFAULT_ZOOM end
+    for _, keys in pairs(CDM.KEYS) do
+        local value = config[keys.zoom]
+        if value ~= nil and not (edited and edited[keys.zoom]) and (value == common or old and value == CDM.DEFAULT_ZOOM) then
+            config[keys.zoom] = CDM.INHERIT_ZOOM
+        end
+    end
+    if old and config.assistIconZoom == CDM.DEFAULT_ZOOM and not (edited and edited.assistIconZoom) then
+        config.assistIconZoom = CDM.INHERIT_ZOOM
+    end
+end
+local function PrepareZoom(config)
+    if config.globalZoom == nil then AdoptZoom(config) end
+end
+
+-- A profile saved by the first slider build already has globalZoom.
+-- Repair its duplicated values once, never on a subsequent profile load.
+function NS.MigrateCooldownZoom(modules, db)
+    local config = modules.cooldownManager
+    if type(config) ~= "table" then return end
+    local state = type(db.moduleState) == "table" and db.moduleState.cooldownManager
+    local edited = type(state) == "table" and type(state.edited) == "table" and state.edited
+    AdoptZoom(config, edited)
+end
 
 -- Blizzard's Cooldown Manager API exists on Retail and Forever. The data
 -- strings need MSUF's codec, which older MSUF builds do not export.
@@ -24,7 +91,7 @@ CDM.Available = Available
 B.Module("cooldownManager", {
     title = "Cooldown Manager",
     description = "Blizzard's cooldowns, buffs and buff bars on fast MSUF bars, with custom bars, glows and sounds.",
-    core = true, page = "suite_cooldownManager", available = Available,
+    core = true, page = "suite_cooldownManager", available = Available, prepareConfig = PrepareZoom,
     conflicts = { "CooldownManagerCentered", "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",
         "QUI_CDM", "BetterCooldownManager", "MidnightCooldownManager" },
     cvars = { cooldownViewerEnabled = true },
@@ -129,7 +196,13 @@ CDM.OTHER_ANCHOR = OTHER_ANCHOR
 ------------------------------------------------------------------ module rules
 local SPEC_LAYOUT_TIP = "Each specialization keeps its own bar positions, attachments, rows and sizes."
 local AUTO_TIP, OFF_TIP = "0 = automatic", "0 = off"
+local function ZoomOverride(key, label)
+    return B.Tooltip(Number(key, label, CDM.INHERIT_ZOOM, CDM.INHERIT_ZOOM, 30),
+        "Move the slider all the way left to use the zoom from All bars.")
+end
 B.Section(id, "general", "General", {
+    Number("globalScale", "Global Scaling", 100, 50, 150),
+    Number("globalZoom", "Icon Zoom", CDM.DEFAULT_ZOOM, 0, 30),
     Choice("blizzard", "Blizzard's Cooldown Manager", CDM.BLIZZARD.OFF, { "Turn off (fastest)", "Keep running invisibly" }),
     B.Tooltip(Bool("raidEssentials", "Use MSUF cooldown profiles by specialization", true),
         "Uses MSUF's spell lists per specialization; keeps your changes and does not switch Suite profiles."),
@@ -155,7 +228,7 @@ B.Section(id, "general", "General", {
     Number("assistIconAlpha", "Assisted icon opacity (%)", 100, 0, 100),
     Number("assistIconBorder", "Assisted icon border size", 0, 0, 6),
     Color("assistIconBorderColor", "Assisted icon border color", "000000"),
-    Number("assistIconZoom", "Assisted icon zoom (%)", 8, 0, 30),
+    ZoomOverride("assistIconZoom", "Assisted icon zoom (%)"),
     B.Tooltip(Number("assistIconKeySize", "Assisted icon keybind text size", 0, 0, 40), AUTO_TIP),
     Choice("assistIconKeyPos", "Assisted icon keybind position", 9, POINT_LABELS),
     Choice("assistIconAnchor", "Assisted icon attachment", 1, { "Free", "Essential cooldowns", "Player frame" }),
@@ -318,7 +391,7 @@ local function InitIconProtos()
     Reg("centerFirst", B.Tooltip(Bool("", "Keep first icon centered", false),
         "Needs Center alignment; icons alternate around the first one."))
     Reg("grow", Choice("", "New rows", DOWN, GROW_LABELS))
-    Reg("zoom", Number("", "Icon zoom (%)", 8, 0, 30))
+    Reg("zoom", ZoomOverride("", "Icon zoom (%)"))
     Reg("border", Number("", "Border", 1, 0, 4))
     Reg("borderColor", Color("", "Border color", "000000"))
     Reg("borderClass", Bool("", "Class-colored border", false))
@@ -434,7 +507,7 @@ local COOLDOWN_ORDER = {
 }
 local AURA_ONLY_ORDER = { "showMissing", "keepSlots", "auraGlow" }
 local AURA_SHARED_ORDER = { "pandemic", "pandemicStyle", "pandemicColor", "pandemicSize", "glowLines", "glowThickness", "glowSpeed" }
-local BAR_TEXT_ORDER = { "grow", "cdText", "stackText", "textTop" }
+local BAR_TEXT_ORDER = { "grow", "zoom", "cdText", "stackText", "textTop" }
 local BAR_ORDER = {
     "barWidth", "barHeight", "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide",
     "barName", "barTime", "barFill", "barSpark", "barStacks", "barChargeSegments", "barChargeDim",

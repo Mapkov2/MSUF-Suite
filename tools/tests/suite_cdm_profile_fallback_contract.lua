@@ -1,7 +1,7 @@
 local root = assert(arg[1], "repository root required")
 -- "Use MSUF cooldown profiles by specialization" (raidEssentials) is on by
--- default, but only Retail specializations have a profile row
--- (Presets.RAID_ESSENTIALS); WoW Forever's (1482, 1484-1491) have none.
+-- default. In this Retail fixture a foreign spec ID has no profile row.
+-- suite_cdm_forever_ranks_contract.lua covers the actual Forever client.
 -- Without a row Essential followed Blizzard's layout while Utility and both
 -- buff rows held Blizzard's stock defaults, so a spell the player moved
 -- from Essential to Utility in Blizzard's settings showed on neither bar.
@@ -47,7 +47,7 @@ local function Bars(spec, raid)
     return { ess = Plan("ess"), uti = Plan("uti"), buf = Plan("buf"), bar = Plan("bar") }
 end
 
------------------------------------------------------------------- WoW Forever
+------------------------------------------------------------------ Foreign ID on Retail
 local FOREVER = 1484
 Check(C.Presets.RaidEssentials(FOREVER) == nil, "the fixture needs a specialization without a profile row")
 local on = Bars(FOREVER, nil)

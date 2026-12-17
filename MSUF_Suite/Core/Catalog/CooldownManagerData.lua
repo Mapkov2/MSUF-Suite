@@ -78,6 +78,7 @@ CDM.CHOICE = { BAR = 1, YES = 2, NO = 3 }
 -- desat: 2 never, 3 always. swipe: 1 normal, 2 reversed, 3 hidden.
 -- stackGlowOp: at least, exactly, more than, below or at most the stackGlow count.
 -- actionGlowMode: 1 while the buff is present, 2 the stack comparison.
+CDM.READY_MODE = { AUTO = 1, RESOURCES = 2, COOLDOWN = 3 }
 CDM.DESAT = { NEVER = 2, ALWAYS = 3 }
 CDM.SWIPE = { NORMAL = 1, REVERSED = 2, HIDDEN = 3 }
 CDM.STACK_OP = { AT_LEAST = 1, EXACTLY = 2, MORE_THAN = 3, BELOW = 4, AT_MOST = 5 }
@@ -99,6 +100,7 @@ CDM.ACTION_AURA_GLOW = { SHOW = 1, HIDE = 2 }
 -- stackGlow: glow while the aura has at least N applications (0 = off).
 -- stackColorAt: stack text in stackColor from N applications (0 = off).
 CDM.SPELL_FIELDS = {
+    readyMode = Range(1, 3), powerAlpha = Range(0, 100), powerDesat = Bool01,
     procGlow = Bool01, readyGlow = Bool01, readyResources = Bool01, fullChargeGlow = Bool01,
     chargeSwipe = Bool01, chargeEdge = Bool01, auraGlow = Bool01, pandemic = Bool01, glowStyle = Range(0, 6), glowColor = OwnHex,
     desat = Range(1, 3), hideReady = Bool01, hideAvailableCharges = Bool01, readyAlpha = Range(0, 100), cdAlpha = Range(0, 100),

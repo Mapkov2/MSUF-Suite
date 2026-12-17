@@ -37,6 +37,7 @@ local expected = {
     general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
     -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
     gameBars = "blizzard nativeCooldownVisibility:enabled",
+    iconZoom = "globalScale globalZoom",
     font = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance cdColor stackColor keybindColor"
         .. " thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor",
     animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseY pulseHold",
@@ -158,17 +159,65 @@ S.CooldownManagerRenderPreview = function(parent, slot, width, height)
     return parent.sample
 end
 S.CooldownManagerReleasePreview = function(parent) released[parent] = true end
+-- Restore Buffs on the very first visit. The body gets its anchored size after
+-- the page refresh, without another size event, tab click or manual Layout.
+local tabs = P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_CooldownTabs")
+tabs.tab = "buf"
 assert(M.SelectPage(Page.PAGE))
-F.mw:RunTimers(1000)
 local ui = assert(mod.nav.ui)
 local looks = assert(ui.looks)
+assert(ui.live and ui.scope == "buf" and Page.selected == "buf" and not looks.active)
 ui.body:SetSize(1500, 720)
-ui:Layout()
+F.mw:RunTimers(1000)
+assert(ui.columns and ui.laidWidth == 1500 and ui.laidHeight == 720, "first Buffs visit left the editor empty")
+assert(ui.elementPanel:IsVisible() and ui.elementPanel:GetWidth() == ui.columns.list)
+assert(ui.inspector:IsVisible() and ui.inspector.part and ui.inspector.part.key == "spells" and ui.grid and ui.grid.mSlot == "buf")
+assert(ui.preview.frame:IsVisible() and ui.preview.frame:GetWidth() == ui.columns.preview and shown.buf == ui.stage)
+-- A cached copy has old columns. Switch before its new size settles.
+local fire = F.MenuWorld.FireScript
+fire(ui.previewBody, "OnHide")
+ui.body:SetSize(0, 720)
+fire(ui.body, "OnSizeChanged", 0, 720)
+fire(ui.previewBody, "OnShow")
+Click(ui.chips.uti)
+ui.body:SetSize(1340, 720)
+F.mw:RunTimers(1000)
+assert(ui.laidWidth == 1340 and ui.scope == "uti" and ui.grid.mSlot == "uti", "late layout lost the current bar")
+-- Closing the window before the next frame must leave the preview released.
+fire(ui.previewBody, "OnHide")
+fire(ui.previewBody, "OnShow")
+ui.body:SetSize(1500, 720)
+fire(ui.previewBody, "OnHide")
+F.mw:RunTimers(1000)
+assert(not live and not ui.live and released[ui.stage] and ui.laidWidth == 1340, "hidden editor laid itself out")
+-- A maximized wrapper can still measure zero on the first deferred pass.
+-- No second resize callback is guaranteed after the header has settled.
+ui.body:SetSize(0, 0)
+fire(ui.body, "OnSizeChanged", 0, 0)
+fire(ui.previewBody, "OnShow")
+Click(ui.allTab)
+local frames = 0
+local function LateWidth()
+    frames = frames + 1
+    if frames < 6 then return F.env.C_Timer.After(0, LateWidth) end
+    ui.body:SetSize(1464, 852)
+end
+F.env.C_Timer.After(0, LateWidth)
+F.mw:RunTimers(1000)
+assert(not ui.cdmLayoutPending, "a ready page must stop checking its layout")
+assert(ui.laidWidth == 1464 and ui.laidHeight == 852 and ui.looks.active and ui.preview.frame:GetWidth() > 0,
+    "maximized All bars stayed empty after the first frame reported zero")
+ui.body:SetSize(1500, 720)
+fire(ui.body, "OnSizeChanged", 1500, 720)
 if not looks.built then F.MenuWorld.FireScript(looks.frame, "OnShow") end
 looks.holder.clip:SetSize(690, 690)
 looks:Layout()
 Page.RefreshLooks(ui)
 assert(ui.live and live and looks.active and not ui.inspector:IsShown())
+if ui.layoutButton then
+    fire(ui.head, "OnSizeChanged", ui.head:GetWidth(), ui.head:GetHeight())
+    assert(select(2, ui.layoutButton:GetPoint(1)) == ui.more, "resize placed Menu layout on top of More")
+end
 assert(looks.spec.stone, "cooldown cards lack the preview background")
 assert(looks:Selected() == "cleanModern" and looks.cards[4].selected, "fresh defaults must mark Clean Modern")
 local initialSteps = #M.historyUndo
@@ -199,6 +248,111 @@ Click(looks.cards[3])
 Click(looks.cards[1])
 for key, old in pairs(before) do assert(P.Get(ID, key) == old, "restore " .. key) end
 assert(looks.cards[1].selected and #looks.rows[1].items == 6)
+do
+    local scale, zoom = looks.controls[1], looks.controls[2]
+    local function Position(widget)
+        local _, _, _, x, y = widget:GetPoint(1)
+        return x, y
+    end
+    local left, top = Position(scale)
+    local right, other = Position(zoom)
+    local _, grid = Position(looks.cards[1])
+    assert(right > left and top == other and top - scale:GetHeight() > grid, "both sliders above the cards")
+    looks.holder.clip:SetSize(360, 690)
+    looks:Layout()
+    local x, y = Position(zoom)
+    assert(x == left and y < top and select(2, Position(looks.cards[1])) < y - zoom:GetHeight(), "stack narrow controls")
+    looks.holder.clip:SetSize(690, 690)
+    looks:Layout()
+    local saved, crops, sizes = {}, {}, {}
+    for i, card in ipairs(looks.cards) do
+        local picture = card.picture
+        saved[i] = picture.cells[6].icon.SetTexCoord
+        picture.cells[6].icon.SetTexCoord = function(self, l, ...)
+            crops[i] = l
+            return saved[i](self, l, ...)
+        end
+        sizes[i] = picture.group:GetScale()
+    end
+    local function Slide(control, n)
+        fire(control.slider, "OnValueChanged", n, true)
+        Page.RefreshLooks(ui)
+    end
+    -- Explicit values including zero and the global value are independent.
+    local legacy = { globalZoom = 25, globalScale = 122, assistIconZoom = 11, ess_zoom = 0, uti_zoom = 25 }
+    assert(S.SetMany(ID, legacy))
+    Page.RefreshLooks(ui)
+    Slide(scale, 130)
+    assert(P.Get(ID, "ess_zoom") == 0 and P.Get(ID, "uti_zoom") == 25 and P.Get(ID, "globalZoom") == 25)
+    assert(zoom.info.count == 3)
+    local show, tip = Page.ShowTip
+    Page.ShowTip = function(_, _, _, lines) tip = lines end
+    fire(zoom.info, "OnEnter")
+    Page.ShowTip = show
+    assert(tip:find("Essential  0%%") and tip:find("Utility  25%%") and tip:find("Assisted icon  11%%"))
+    assert(P.SetMany(ID, { c1_kind = CDM.KIND.AURA_ICON, c1_name = "Buffs 1", c1_zoom = 9, c2_name = "Target DoTs", c2_zoom = 18 }))
+    Page.RefreshLooks(ui)
+    Page.ShowTip = function(_, _, _, lines) tip = lines end
+    fire(zoom.info, "OnEnter")
+    Page.ShowTip = show
+    assert(zoom.info.count == 5 and tip:find("Buffs 1  9%%") and tip:find("Target DoTs  18%%"))
+    assert(P.SetMany(ID, { c1_kind = before.c1_kind, c1_name = before.c1_name, c1_zoom = before.c1_zoom,
+        c2_name = before.c2_name, c2_zoom = before.c2_zoom }))
+    local steps = #M.historyUndo
+    fire(zoom.slider, "OnMouseDown", "LeftButton")
+    Slide(zoom, 26)
+    Slide(zoom, 28)
+    -- Release schedules one commit for the next tick. Deliver the final
+    -- value before it, without draining unrelated unit-frame timers.
+    local after, commit = M.MenuTimer.After
+    M.MenuTimer.After = function(delay, fn) assert(delay == 0 and not commit) commit = fn end
+    fire(zoom.slider, "OnMouseUp", "LeftButton")
+    M.MenuTimer.After = after
+    Slide(zoom, 30)
+    assert(commit)()
+    for i, card in ipairs(looks.cards) do
+        assert(crops[i] == .0625, "lost zero override on card " .. i)
+        assert(not card.picture.cells[6].edge:IsShown(), "fake border on card " .. i)
+    end
+    assert(P.Get(ID, "globalZoom") == 30 and P.Get(ID, "uti_zoom") == 25 and P.Get(ID, "assistIconZoom") == 11)
+    assert(#M.historyUndo == steps + 1 and M.Undo(), "global zoom must undo as one setting")
+    for key, value in pairs(legacy) do
+        if key ~= "globalScale" then assert(P.Get(ID, key) == value, "undo failed for " .. key) end
+    end
+    assert(P.Get(ID, "globalScale") == 130)
+    assert(P.SetMany(ID, { ess_zoom = -1, uti_zoom = -1, assistIconZoom = -1 }))
+    Slide(zoom, 0)
+    assert(zoom.info.count == 0)
+    for i = 1, #looks.cards do assert(crops[i] == .0625, "borderless minimum on card " .. i) end
+    assert(P.Set(ID, "ess_zoom", 4))
+    Page.RefreshLooks(ui)
+    local individual = crops[1]
+    assert(P.Get(ID, "globalZoom") == 0 and P.Get(ID, "ess_zoom") == 4 and individual > .0625)
+    Slide(zoom, 30)
+    for i = 1, #looks.cards do assert(crops[i] == individual, "global drag replaced override on card " .. i) end
+    assert(P.SetMany(ID, { ess_zoom = -1, ess_showIconBorder = true }))
+    Page.RefreshLooks(ui)
+    for i, card in ipairs(looks.cards) do assert(crops[i] == .15 and card.picture.cells[6].edge:IsShown()) end
+    assert(P.Set(ID, "ess_showIconBorder", false))
+    assert(P.Set(ID, "ext_zoom", 0))
+    local row = P.RuleRow(Page.PAGE, ID, rules.globalZoom)
+    row.set(27)
+    assert(P.Get(ID, "globalZoom") == 27 and P.Get(ID, "ext_zoom") == 0,
+        "the shared settings page must use the same zoom write as the gallery")
+    assert(P.Set(ID, "ext_zoom", CDM.INHERIT_ZOOM))
+    Slide(zoom, 25)
+    assert(P.Get(ID, "globalScale") == 130 and P.Get(ID, "globalZoom") == 25)
+    assert(P.Get(ID, "ess_zoom") == CDM.INHERIT_ZOOM and P.Get(ID, "ess_size") == before.ess_size)
+    for i, card in ipairs(looks.cards) do
+        assert(crops[i] == .125 and card.picture.group:GetScale() > sizes[i], "slider repaint " .. card.card.key)
+        card.picture.cells[6].icon.SetTexCoord = saved[i]
+    end
+    Click(looks.cards[2])
+    Click(looks.cards[1])
+    assert(P.Get(ID, "globalScale") == 130 and P.Get(ID, "globalZoom") == 25, "palette overwrote dimensions")
+    Slide(scale, 100)
+    Slide(zoom, 8)
+end
 for _, chip in ipairs(looks.rows[1].items) do
     local slot = chip.item.slot
     local on = Page.IsOn(slot)
@@ -411,6 +565,8 @@ Click(ui.allTab)
 assert(looks.active and ui.scope == "all")
 looks.spec.wide.click()
 assert(not looks.active and ui.scope == "all" and ui.inspectedKey == "general", "shared settings")
+assert(Page.OpenHome("iconZoom", "all") and ui.inspectedKey == "iconZoom", "shared icon zoom home")
+assert(Page.OpenHome("general", "all"))
 print("Cooldown cards, chips, preview, tabs and shared settings passed")
 
 local function VisibleHomes(slot)

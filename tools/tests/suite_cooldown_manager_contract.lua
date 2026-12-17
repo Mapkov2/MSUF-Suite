@@ -608,6 +608,7 @@ end
 -- Category item cooldowns by item ID (a field: the main chunk is at Lua's
 -- 200-local limit).
 C_Spell={
+    GetSpellPowerCost = function() return nil end,
     categoryCooldowns={},
     GetItemCooldown=function(item) Plain(item,"GetItemCooldown");return C_Spell.categoryCooldowns[item] end,
     GetSpellName=function(spell) Plain(spell,"GetSpellName");return names[spell] end,
@@ -646,6 +647,7 @@ C_Spell={
     end,
     IsSpellUsable=function(spell)
         usable.calls[spell]=(usable.calls[spell] or 0)+1
+        if usable.low == spell then return false,true end
         if usable[spell]~=nil then return usable[spell],false end
         return true,false
     end,

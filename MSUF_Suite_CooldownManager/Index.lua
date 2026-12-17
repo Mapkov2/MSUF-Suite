@@ -23,11 +23,12 @@ local Ranks, EMPTY = C.Ranks, C.EMPTY
 -- byTotem/totems: totem slot entries, which follow PLAYER_TOTEM_UPDATE only.
 local Index = { bySpell = {}, byBase = {}, byCategory = {}, byItem = {}, byEquip = {}, byTotem = {}, countedSet = {},
     cooldown = {}, gcd = {}, charged = {}, counted = {}, ranged = {}, usable = {}, proc = {}, ready = {},
-    items = {}, bags = {}, aura = {}, overlay = {}, assist = {}, gated = {}, totems = {} }
+    items = {}, bags = {}, aura = {}, overlay = {}, assist = {}, gated = {}, totems = {},
+    fastUsable = {}, tintUsable = {} }
 C.Index = Index
 
 local ARRAYS = { "cooldown", "gcd", "charged", "counted", "ranged", "usable", "proc", "ready", "items", "bags", "aura", "overlay", "assist",
-    "gated", "totems" }
+    "gated", "totems", "fastUsable", "tintUsable" }
 local MAPS = { "bySpell", "byBase", "byCategory", "byItem", "byEquip", "byTotem" }
 local pool = {}
 local indexedGlobalGCD
@@ -60,6 +61,19 @@ local function Add(map, key, entry)
 end
 local function Push(list, entry) list[#list + 1] = entry end
 
+-- Classify from the resolved spell's cost only on binding, including
+-- spells with a cooldown or charges. The live answer comes from the same
+-- IsSpellUsable read as the tint and "Show only when usable".
+local READY_MODE = NS.CDM.READY_MODE
+function Index.ResourceMode(entry, mode)
+    local spell = entry.spell
+    if entry.family ~= COOLDOWN_FAMILY or (entry.src ~= "s" and entry.src ~= "b")
+        or entry.equipSlot or (entry.spellCategory or 0) ~= 0 or issecret(spell) or not spell then return false end
+    if mode and mode ~= READY_MODE.AUTO then return mode == READY_MODE.RESOURCES end
+    local costs = C_Spell.GetSpellPowerCost(spell)
+    return not issecret(costs) and type(costs) == "table" and not issecret(costs[1]) and costs[1] ~= nil
+end
+
 local function PrepareRules(entry, view)
     local rules = entry.cooldownRules
     if not rules or rules.owner ~= entry then rules = { owner = entry } end
@@ -68,7 +82,12 @@ local function PrepareRules(entry, view)
     local showGCD = ov.showGCD
     if showGCD == nil then showGCD = C.state.showGCD end
     entry.indexedShowGCD, entry.indexedGCDChoices = showGCD == true, ov
-    rules.readyResources = view and K.Pick(ov, view, "readyResources")
+    local mode = Index.ResourceMode(entry, ov.readyMode)
+    if mode ~= entry.resourceMode or rules.spell ~= entry.spell then
+        entry.resourceMode, entry.resourceLow, rules.spell = mode, nil, entry.spell
+        entry.resourcesAvailable = nil
+    end
+    rules.readyResources = mode or view and K.Pick(ov, view, "readyResources")
     rules.readyGlow = view and K.Pick(ov, view, "readyGlow")
     rules.fullChargeGlow = view and K.Pick(ov, view, "fullChargeGlow")
     rules.procGlow = view and K.Pick(ov, view, "procGlow")
@@ -113,7 +132,7 @@ local function AddCooldown(entry, view)
     local item = entry.src == "i" or entry.src == "e" or entry.equipSlot ~= nil
     local ov = entry.ov
     local rules = entry.cooldownRules
-    if not rules or rules.owner ~= entry or rules.view ~= view or entry.indexedGCDChoices ~= ov then
+    if not rules or rules.owner ~= entry or rules.view ~= view or entry.indexedGCDChoices ~= ov or rules.spell ~= spell then
         rules = PrepareRules(entry, view)
     end
     if entry.indexedShowGCD then Push(Index.gcd, entry) end
@@ -131,6 +150,8 @@ local function AddCooldown(entry, view)
     if spell and view and (view.usable or rules.readyResources)
         and (entry.src == "i" or not (entry.equipSlot or entry.src == "e")) then
         Push(Index.usable, entry)
+        -- A visibility gate uses the same answer and deadline as its icon.
+        Push((rules.readyResources or ov.usableOnly) and Index.fastUsable or Index.tintUsable, entry)
         if rules.readyResources then Index.usableInterval = .1 end
     end
     if spell and rules.procGlow then Push(Index.proc, entry) end
@@ -264,10 +285,21 @@ function Index.Rebuild()
             end
         end
     end
+    Index.mixedUsable = Index.usableInterval == .1 and #Index.tintUsable > 0
     if C.routedChoices then RouteChoices() end
     -- Aliases and categories can converge on the same current spell. Enable
     -- within-flush snapshots only when the cold routing plan has sharing.
     ComputeSharedFlags()
+end
+
+-- An override can turn a normal cooldown into a resource spell in combat.
+-- Rebuild the consumer lists only when the resource rule actually changes.
+function Index.OverrideResources(entry)
+    local rules = entry.cooldownRules
+    if not rules or rules.spell == entry.spell then return end
+    local previous = entry.resourceMode
+    PrepareRules(entry, C.views[entry.slot])
+    if previous ~= entry.resourceMode then C.Flush.dirty.index = true end
 end
 
 -- An override that arrived in combat routes its new ID without a rebuild.

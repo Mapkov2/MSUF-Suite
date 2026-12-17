@@ -1050,14 +1050,17 @@ do
     buf.styleGen=buf.styleGen+1
     A.Restyle("buf")
     assert(#painted==before,"a hidden skin is not asked again")
-    buf.showIconBorder, buf.zoom = false, 6
+    buf.showIconBorder, buf.zoom = false, 8
     A.Restyle("buf")
     local borderless = R[icon1].points[#R[icon1].points]
     assert(borderless[4] == 0 and borderless[5] == 0 and #containers == count,
         "the buff should fill its button without rebuilding its native container")
     local crop = Args(icon1,"SetTexCoord")
     assert(math.abs(crop[1] - .07) < 1e-9 and math.abs(crop[2] - .93) < 1e-9,
-        "borderless buffs should crop off the artwork rim")
+        "default borderless buffs should crop off the artwork rim")
+    buf.zoom = 6
+    A.Restyle("buf")
+    assert(Args(icon1,"SetTexCoord")[1] < .07 and #containers == count, "lower zoom must reveal more buff art in place")
     buf.showIconBorder, buf.zoom = true, 20
     A.Restyle("buf")
     local bordered = R[icon1].points[#R[icon1].points]

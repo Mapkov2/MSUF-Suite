@@ -46,7 +46,7 @@ function Page.Deactivate(ui)
     local stage = ui and ui.stage
     if ui and ui.overview then Page.ReleaseOverview(ui) end
     if stage and S.CooldownManagerReleasePreview then S.CooldownManagerReleasePreview(stage) end
-    if ui then ui.live = false end
+    if ui then ui.live, ui.cdmLayoutPending, ui.cdmShownRevision = false, nil, nil end
     if ui and Page.ui ~= ui then return end
     Page.RefreshScreenEditor(false)
     if ui then ui.screenEditor = nil end
@@ -98,7 +98,7 @@ local function ChipClick(self, button)
         Page.OpenBarMenu(self, self.slot)
         return
     end
-    Page.Select(self.slot)
+    P.HM.Navigate(Page.Select, self.slot)
     if not self.tab and Page.SlotInfo(self.slot).custom then Page.OpenBarMenu(self, self.slot) end
 end
 local function ChipEnter(self)
@@ -434,6 +434,7 @@ end
 
 local function Paint(ui)
     if not ui.previewBody:IsVisible() or P.Combat() then return end
+    if ui.workspace and not ui.live then return end
     -- The layout on screen keeps the runtime's preview mode on (the module
     -- may have been switched on while the page is open).
     if ui.live then
@@ -472,7 +473,7 @@ local function BuildBody(section, ui)
     body:SetHeight(ui.compactHeight)
     body:SetClipsChildren(true)
     body._cdmUI, ui.previewBody = ui, body
-    ui.host = Kit.NewHost(nil, { frame = body, paint = function() Paint(ui) end, activate = Page.Activate,
+    ui.host = Kit.NewHost(nil, { frame = body, paint = function() Paint(ui) end, activate = not ui.workspace and Page.Activate or nil,
         pools = { hit = function(_, index) return NewHit(ui, index) end },
         deactivate = function()
             DragCancel(ui.drag)
@@ -532,7 +533,8 @@ function Page.BuildColumn(ui, column)
     ui.canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -6, 94)
     Page.BuildShowAs(ui)
     body:HookScript("OnSizeChanged", function()
-        if ui.live and body:IsVisible() and not P.Combat() then Paint(ui) end
+        if not ui.live or ui.cdmChanging or not body:IsVisible() or P.Combat() then return end
+        if body:GetWidth() ~= ui.previewW or body:GetHeight() ~= ui.previewH then Paint(ui) end
     end)
     return { frame = wrapper, canvas = ui.canvas, stage = ui.stage }
 end

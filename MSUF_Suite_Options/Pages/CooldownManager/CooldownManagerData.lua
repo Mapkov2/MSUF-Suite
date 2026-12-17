@@ -152,9 +152,7 @@ function Page.FamilyError(family)
 end
 
 -- A template suffix applies to a bar when that bar's kind declares it.
--- Custom timer bars also keep the icon rules the runtime reads for them
--- (spacing, icon crop and border, text switches and sizes); the
--- built-in Buff bars row has none of these and uses fixed values.
+-- Custom timer bars keep extra icon rules. Built-in Buff bars also expose zoom.
 local KIND3_EXTRA = {}
 for _, suffix in ipairs({ "spacing", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize",
     "stackText", "stackSize", "stackPos", "textTop" }) do

@@ -50,10 +50,9 @@ local function Schedule()
 end
 C.Schedule, Flush.Schedule = Schedule, Schedule
 
--- MSUF follows our Essential bar (MSUF_GetSuiteCooldownAnchor): one
--- notification per frame when that bar appears or goes. MSUF defers its own
--- work in combat.
-local anchorNotify = false
+-- Notify MSUF once for the exported bars appearing, disappearing or
+-- changing scale. MSUF defers its own protected work in combat.
+local anchorNotify, appliedScale = false, nil
 local function FireAnchorChanged()
     anchorNotify = false
     EventRegistry:TriggerEvent("MSUFSuite.CooldownManager.AnchorChanged")
@@ -101,6 +100,7 @@ Flush.Reset, Flush.Pending = ResetDirty, Pending
 function Flush.Forget()
     wipe(seenPlan)
     wipe(seenGen)
+    appliedScale = nil
     scheduled = false
 end
 
@@ -183,12 +183,12 @@ local function EntryUnit(entry, reason)
     if C.Time.Refresh(entry, reason, usableQueries) then C.Layout.Request(entry.slot) end
     C.Effects.Update(entry, usableQueries)
 end
-local function UsableUnit()
+local function UsableUnit(batch)
     usableQueries.used = true
-    local list, fx = C.Index.usable, C.Effects
+    local list, fx, preview = batch or C.Index.usable, C.Effects, C.state.preview
     for i = 1, #list do
         local entry = list[i]
-        if entry.hidden and not C.state.preview then
+        if entry.hidden and not entry.resourceMode and not preview then
             entry.usablePending = true
         else
             fx.Usable(entry, entry.src == "i" and usableItems or usableSpells, true)
@@ -199,8 +199,9 @@ end
 -- asked from the same answers also while hidden. Bound in place of the
 -- plain sweep only while the list holds entries (Flush.Gated, the event
 -- registration), so the plain sweep costs what it did.
-local function GatedUsableUnit()
-    UsableUnit()
+local function GatedUsableUnit(batch)
+    UsableUnit(batch)
+    if batch and batch == C.Index.tintUsable then return end
     local list, fx = C.Index.gated, C.Effects
     for i = 1, #list do fx.GateUsable(list[i], usableQueries) end
 end
@@ -211,7 +212,14 @@ local function EffectsUnit()
     C.ActionGlows.Refresh()
 end
 local function KeybindsUnit() C.Keybinds.Refresh() end
-local function LayoutAllUnit() C.Layout.ApplyAll() end
+local function LayoutAllUnit()
+    C.Layout.ApplyAll()
+    -- A child can move even if its own pixel size rounded to the same value.
+    -- Refresh host anchor snapshots only after the parent chain is laid out.
+    local scale = C.views.ess and C.views.ess.scale
+    if appliedScale and appliedScale ~= scale then C.AnchorChanged() end
+    appliedScale = scale
+end
 local function LayoutUnit(slot) C.Layout.Apply(slot) end
 local function VisibilityAllUnit() C.Visibility.ApplyAll() end
 local function VisibilityUnit(slot) C.Visibility.Apply(slot) end
@@ -307,9 +315,14 @@ local function FlushEntries()
         if entry.icon and entry.slot then Run(marked, entry, reason, EntryUnit, entry, reason) end
     end
     if timeQueries then C.Time.EndQueries() end
-    if dirty.usable then
+    local batch = dirty.usable
+    if batch then
         dirty.usable = false
-        Run(dirty, "usable", true, usableUnit)
+        if batch == true or not C.Index.mixedUsable then
+            Run(dirty, "usable", true, usableUnit)
+        else
+            Run(dirty, "usable", true, usableUnit, batch)
+        end
     end
     if usableQueries.used then
         usableQueries.used = false

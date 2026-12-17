@@ -434,25 +434,22 @@ function K.IconSize(view)
     return w, h
 end
 
--- Texture crop for an iw x ih art area: zoom percent is the total crop,
--- split over both sides; the shorter axis is cropped further so non-square
--- icons keep the art's aspect. Returns left, right, top, bottom.
+function K.IconCrop(view)
+    return CDM.IconCrop(view.zoom, view.showIconBorder and view.border ~= 0,
+        view.cooldownDuration and view.kind == COOLDOWN)
+end
+
+-- Crop the shorter axis further to preserve the art's aspect ratio.
 function K.Crop(view, iw, ih)
-    local crop = (view.zoom or 0) / 200
-    -- Match the Core aura crop so the bevel baked into some icon art is hidden.
-    if view.showIconBorder == false then crop = max(.07, crop) end
-    local span = 1 - 2 * crop
-    local left, right, top, bottom = crop, 1 - crop, crop, 1 - crop
-    if iw > 0 and ih > 0 then
-        if ih < iw then
-            local v = span * ih / iw
-            top, bottom = .5 - v / 2, .5 + v / 2
-        elseif iw < ih then
-            local u = span * iw / ih
-            left, right = .5 - u / 2, .5 + u / 2
-        end
+    local crop = view.iconCrop or K.IconCrop(view)
+    local far = 1 - crop
+    if iw == ih or iw <= 0 or ih <= 0 then return crop, far, crop, far end
+    if ih < iw then
+        local half = (.5 - crop) * ih / iw
+        return crop, far, .5 - half, .5 + half
     end
-    return left, right, top, bottom
+    local half = (.5 - crop) * iw / ih
+    return .5 - half, .5 + half, crop, far
 end
 
 -- The player's class color; nil while the class token is unreadable. The

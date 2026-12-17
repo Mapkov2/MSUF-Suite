@@ -1073,8 +1073,8 @@ picker.set("bar")
 M.RequestRefresh()
 assert(not size.enabled and Control("barWidth").enabled and not Control("desat").enabled and Control("pandemic").enabled,
     "controls must follow the bar type of the selected bar")
-assert(Control("grow").enabled and not Control("spacing").enabled and not Control("zoom").enabled,
-    "the built-in Buff bars row has fixed spacing and icon look")
+assert(Control("grow").enabled and not Control("spacing").enabled and Control("zoom").enabled,
+    "the built-in Buff bars row has fixed spacing but can override icon zoom")
 assert(not Control("name").enabled and not Control("kind").enabled, "built-in bars cannot be renamed or retyped")
 assert(not Control("glowStyle").enabled and not Control("glowTint").enabled,
     "the built-in Buff bars row has no bar-level glow look")
@@ -3247,7 +3247,7 @@ assert(Config().c1_zoom == 20 and Config().c1_border == 3 and Config().c1_size =
     "copying bar settings failed")
 assert(Page.note == "Buffs 1 now uses the settings of Buffs." and Page.undo, "the copy must offer Undo")
 Page.RunUndo()
-assert(Config().c1_zoom == 8 and Config().c1_border == 1 and Config().c1_size == 36 and historyWrites == writes + 2,
+assert(Config().c1_zoom == CDM.INHERIT_ZOOM and Config().c1_border == 1 and Config().c1_size == 36 and historyWrites == writes + 2,
     "Undo did not take the copied settings back")
 Config().buf_zoom, Config().buf_border = 8, 1
 -- Reset, and an Undo refused once the bar changed since.
