@@ -46,14 +46,19 @@ local function CarriedGems()
     return list
 end
 
+local function ShownSocketFrame()
+    local owner = _G.ItemSocketingFrame
+    if owner and not NS.Safety.IsForbidden(owner) and owner:IsShown() then return owner end
+end
+
 -- 12.2 ItemSocketingUI: propose a gem only from the user's click. The
 -- native frame validates compatibility and owns all irreversible decisions.
 local function Ready(row, gem)
     if not M.active or NS.InCombat() or not gem or row.gem ~= gem then return false end
     local panel = M.panel
     if not panel or not panel:IsShown() then return false end
-    local parent = panel:GetParent()
-    return parent and parent == _G.ItemSocketingFrame and parent:IsShown()
+    local frame = ShownSocketFrame()
+    return frame and panel:GetParent() == frame
 end
 
 local function Propose(row, gem, index)
@@ -189,10 +194,8 @@ end
 
 local function Refresh(self)
     if not self.active then return end
-    local owner = _G.ItemSocketingFrame
-    if not owner or NS.Safety.IsForbidden(owner) or not owner:IsShown() then
-        return Closed(self)
-    end
+    local frame = ShownSocketFrame()
+    if not frame then return Closed(self) end
     self.context:Event("BAG_UPDATE_DELAYED", Refresh)
     if NS.IsCombatLocked() then
         if self.panel then self.panel:Hide() end
@@ -205,7 +208,7 @@ local function Refresh(self)
         if self.panel then self.panel:Hide() end
         return
     end
-    if not self.panel or self.panel:GetParent() ~= owner then self.panel = CreatePanel(owner) end
+    if not self.panel or self.panel:GetParent() ~= frame then self.panel = CreatePanel(frame) end
     self.panel.gems = gems
     Paint(self.panel, self.panel.offset or 0)
     if #gems > MAX_ROWS then
