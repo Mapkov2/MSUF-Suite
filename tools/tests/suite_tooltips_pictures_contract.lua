@@ -36,7 +36,9 @@ Check(table.concat(labels, ",", 1, 6) == "Item level,Specialization,Target,Guild
 local function Has(file, fragment)
     Check(Source(file):find(fragment, 1, true), fragment)
 end
-Has("TooltipsLines", "tile.value:SetPoint(\"TOPRIGHT\", tile, \"TOPRIGHT\", -22")
+Has("TooltipsLines", 'tile.value:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -30, -10)')
+Has("TooltipsLines", 'tile.box:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -4, -4)')
+Has("TooltipsLines", "tile.box, tile.checkFill, tile.tick = T.MenuCheck(tile)")
 Has("TooltipsAdapter", "Inspect hovered players for item level")
 Has("TooltipsPreviewHooks", 'Page.ui.inspectedKey = "lines"')
 Has("TooltipsLines", "function mod.adapter.HomeValue")

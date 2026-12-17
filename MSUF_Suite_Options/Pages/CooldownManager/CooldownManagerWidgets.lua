@@ -377,17 +377,12 @@ local function ListTile(tile, width)
     -- The ticked box: on this bar. A click takes the spell off (with its Undo
     -- line); "+ Add" lists it as removed and brings it back.
     local remove = CreateFrame("Button", nil, tile)
-    remove:SetSize(22, 22)
+    remove:SetSize(23, 23)
     remove:SetPoint("RIGHT", tile, "RIGHT", -7, 0)
     HM.SkipHistoryCheckpoint(remove)
-    local box, accent = remove:CreateTexture(nil, "ARTWORK"), T.colors.accent
-    box:SetSize(14, 14)
-    box:SetPoint("CENTER")
-    box:SetColorTexture(accent[1], accent[2], accent[3], 1)
-    local tick = remove:CreateTexture(nil, "OVERLAY")
-    tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    tick:SetSize(16, 16)
-    tick:SetPoint("CENTER", box, "CENTER")
+    local box, fill, tick = T.MenuCheck(remove)
+    box:SetPoint("CENTER", remove, "CENTER")
+    T.PaintMenuCheck(box, fill, tick, true)
     remove:SetScript("OnClick", function()
         if tile.key and not P.Combat() then TileClick(tile, "MiddleButton") end
     end)

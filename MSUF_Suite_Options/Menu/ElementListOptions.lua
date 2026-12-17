@@ -109,19 +109,19 @@ end
 function List.Switch(panel, row, def, tick)
     local texts = panel.texts
     local switch = PixelLayoutLeaf(CreateFrame("Button", nil, row))
-    switch.edge = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
-    switch.edge:SetAllPoints(switch)
-    switch.track = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
-    switch.track:SetPoint("TOPLEFT", switch, "TOPLEFT", 1, -1)
-    switch.track:SetPoint("BOTTOMRIGHT", switch, "BOTTOMRIGHT", -1, 1)
-    switch.knob = PixelLayoutLeaf(switch:CreateTexture(nil, "ARTWORK", nil, 1))
     if tick then
         switch.tick = true
-        switch:SetSize(18, 18)
-        switch:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -6)
-        switch.knob:SetAllPoints(switch)
-        switch.knob:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        switch:SetSize(23, 23)
+        switch:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
+        switch.edge, switch.track, switch.knob = T.MenuCheck(switch)
+        switch.edge:SetPoint("CENTER", switch, "CENTER")
     else
+        switch.edge = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
+        switch.edge:SetAllPoints(switch)
+        switch.track = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
+        switch.track:SetPoint("TOPLEFT", switch, "TOPLEFT", 1, -1)
+        switch.track:SetPoint("BOTTOMRIGHT", switch, "BOTTOMRIGHT", -1, 1)
+        switch.knob = PixelLayoutLeaf(switch:CreateTexture(nil, "ARTWORK", nil, 1))
         local trackTex, knobTex = SwitchMedia()
         switch:SetSize(SWITCH_W, SWITCH_H)
         switch:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
@@ -156,6 +156,8 @@ function List.PaintSwitch(switch, on, enabled, force)
     on, enabled = on == true, enabled ~= false
     if not force and switch.on == on and switch.enabled == enabled then return end
     switch.on, switch.enabled = on, enabled
+    switch:SetEnabled(enabled)
+    if switch.tick then return T.PaintMenuCheck(switch.edge, switch.track, switch.knob, on, false, enabled) end
     local bg, br, kb = SwitchColors(on, enabled)
     local mul = enabled and switch.hovered and 1.10 or 1
     local alpha = enabled and 1 or 0.58
@@ -165,11 +167,6 @@ function List.PaintSwitch(switch, on, enabled, force)
     else
         switch.edge:SetColorTexture(br[1], br[2], br[3], (br[4] or 1) * alpha)
         switch.track:SetColorTexture(bg[1], bg[2], bg[3], (bg[4] or 1) * alpha)
-    end
-    switch:SetEnabled(enabled)
-    if switch.tick then
-        switch.knob:SetAlpha(alpha)
-        return switch.knob:SetShown(on)
     end
     switch.knob:ClearAllPoints()
     switch.knob:SetPoint(on and "RIGHT" or "LEFT", switch, on and "RIGHT" or "LEFT", on and -KNOB_PAD or KNOB_PAD, 0)

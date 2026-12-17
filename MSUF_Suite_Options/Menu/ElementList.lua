@@ -186,7 +186,7 @@ local function Row(panel, def)
     local ui, model, texts, options = panel.ui, panel.model, panel.texts, panel.options
     local label = RowLabel(model, def)
     local row = PixelLayoutRegion(CreateFrame("Button", nil, panel.content))
-    row.baseHeight = T.editorType and 42 or ROW
+    row.baseHeight = T.editorType and (def.quiet and 52 or 42) or ROW
     row:SetHeight(row.baseHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label

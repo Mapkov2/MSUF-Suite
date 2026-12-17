@@ -110,6 +110,9 @@ Looks.Paint(page.cards[3].card, card, Page.CardValues(page, 1))
 Check(blue.sample:GetHeight() * card.chatMini:GetScale() >= card:GetHeight() * .45
     and blue.messageLines[4]:GetText() ~= "" and blue.previewOwner.config.fontSize * card.chatMini:GetScale() >= 9,
     "the four chat messages are too small for the picture")
+local config = blue.previewOwner.config
+Check(blue.sample:GetHeight() >= 4 * (config.fontSize + 4) + 3 * config.messageSpacing,
+    "the first sample line runs through the tab underline")
 local r, g, b = P.Suite.RGB(look.presets[1].panelColor)
 local color = blue.visual.panel.testColor or {}
 Check(color[1] and math.abs(color[1] - r) + math.abs(color[2] - g) + math.abs(color[3] - b) < 0.02,
@@ -180,6 +183,10 @@ local SETTINGS = { "chatClassColors", "shortenChannels", "allTimestamps", "linkU
 Click(page.cards[4])
 Check(P.Get(ID, "look") == 5, "expected Clean Modern before the chip checks")
 for index, chip in ipairs(chips) do
+    local media = M.Theme.media
+    Check(chip.box.texture == media.checkBoxEdge and chip.box:GetWidth() == 23, "chip checkbox edge")
+    Check(chip.checkFill.texture == media.checkBoxFill and chip.checkFill:GetWidth() == 21, "chip checkbox fill")
+    Check(chip.tick.texture == media.checkTickMedium and chip.tick:GetWidth() == 15, "chip tick")
     local module, setting = MODULES[index] or ID, SETTINGS[index]
     local function On() return P.Get(module, setting) == true and P.Get(module, "enabled") ~= false end
     local start, steps = On(), #M.historyUndo

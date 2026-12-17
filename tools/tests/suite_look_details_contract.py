@@ -4,8 +4,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 pages = root / "MSUF_Suite_Options" / "Pages"
 checks = {
-    "../Menu/ElementList": ["PlaceSubtitle(row, space)", "or row.sub and -3"],
-    "../Menu/EditorHomesList": ["kind = def.home.sharedScope", 'return Tr("Shared")'],
+    "../Menu/ElementList": ["PlaceSubtitle(row, space, width)", "or row.sub and -3"],
+    "../Menu/EditorHomesList": ["local wrap = rowWidth >= 190", "font:SetWordWrap(wrap)", "kind = def.home.sharedScope", 'return Tr("Shared")'],
     "ActionBars/ActionBarsHomesData": ['"highlights", sharedScope = "all"', '"usable", sharedScope = "all"'],
     "ActionBars/ActionBarsAdapter": ['cooldownText = "cooldownNumbers", flyouts = "flyoutArrow"',
                                     'return -2 * (TILE_H + TILE_GAP)', 'scope == "all" or part.key ~= "actionBar"'],

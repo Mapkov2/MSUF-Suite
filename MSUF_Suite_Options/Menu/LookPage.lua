@@ -177,7 +177,9 @@ local function SetSelected(frame, selected)
 end
 
 local function Label(parent, template, color)
-    local text = T.Font(parent, template, "", color)
+    -- Keep the explanation lighter than the title beside it.
+    local role = template == "GameFontHighlightSmall" and "caption" or nil
+    local text = T.Font(parent, template, "", color, role)
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
     return text
@@ -252,6 +254,35 @@ local function ChipOn(page, item)
     return Value(page.spec.id, item.key) == ChipValue(item, true)
 end
 
+-- The host checkbox artwork also serves tiles whose whole surface is clickable.
+-- Keep it passive so the existing button owns focus, tooltips and history.
+local CHECK_PATH = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_"
+function T.MenuCheck(parent)
+    local media = T.media or {}
+    local function Layer(texture, size, index, anchor)
+        local art = PixelLayoutRegion(parent:CreateTexture(nil, "ARTWORK", nil, index))
+        art:SetTexture(texture)
+        art:SetSize(size, size)
+        if anchor then art:SetPoint("CENTER", anchor, "CENTER") end
+        return art
+    end
+    local box = Layer(media.checkBoxEdge or CHECK_PATH .. "checkbox_edge.tga", 23, 0)
+    local fill = Layer(media.checkBoxFill or CHECK_PATH .. "checkbox_fill.tga", 21, 1, box)
+    return box, fill, Layer(media.checkTickMedium or media.checkTick or CHECK_PATH .. "check_tick_medium.tga", 15, 2, box)
+end
+
+function T.PaintMenuCheck(box, fill, tick, on, mixed, enabled)
+    local colors, active = T.colors, on or mixed
+    local bg = active and colors.checkActive or colors.checkInactive
+    local edge = active and colors.checkActiveEdge or colors.checkInactiveEdge
+    if enabled == false then bg, edge = colors.disabledSurface, colors.disabledEdge end
+    bg, edge = bg or colors.panel, edge or colors.border
+    fill:SetVertexColor(bg[1], bg[2], bg[3], active and 0.98 or 0.8)
+    box:SetVertexColor(edge[1], edge[2], edge[3], active and 0.88 or 1)
+    tick:SetAlpha(enabled == false and 0.58 or 1)
+    tick:SetShown(on == true)
+end
+
 -- A mixed chip turns on.
 local function Toggle(page, item)
     if P.Combat() or item.blocked and item.blocked() then return end
@@ -266,18 +297,13 @@ end
 local function Chip(page, parent, item)
     local frame = Surface(parent)
     frame.item = item
-    frame.box = frame:CreateTexture(nil, "ARTWORK")
-    if page.spec.boldCards then frame.box:SetSize(16, 16) else frame.box:SetSize(14, 14) end
-    frame.box:SetPoint("LEFT", frame, "LEFT", 10, 0)
-    frame.tick = frame:CreateTexture(nil, "OVERLAY")
-    frame.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    frame.tick:SetSize(16, 16)
-    frame.tick:SetPoint("CENTER", frame.box, "CENTER")
+    frame.box, frame.checkFill, frame.tick = T.MenuCheck(frame)
+    frame.box:SetPoint("LEFT", frame, "LEFT", 7, 0)
     frame.dash = frame:CreateTexture(nil, "OVERLAY")
-    frame.dash:SetSize(8, 2)
+    frame.dash:SetSize(11, 3)
     frame.dash:SetPoint("CENTER", frame.box, "CENTER")
     frame.text = T.Font(frame, "GameFontHighlight", "", T.colors.text)
-    frame.text:SetPoint("LEFT", frame.box, "RIGHT", 8, 0)
+    frame.text:SetPoint("LEFT", frame.box, "RIGHT", 6, 0)
     P.SetTranslatedText(frame.text, Tr(item.name))
     frame:SetScript("OnClick", function() Toggle(page, item) end)
     -- A chip that cannot be used now (item.blocked returns the reason) tells why.
@@ -435,7 +461,7 @@ local function FlowChips(frames, content, top, width, compact, height)
     height = height or CHIP_H
     local x, y = 0, top
     for _, frame in ipairs(frames) do
-        local w = math.ceil((frame.text.GetUnboundedStringWidth or frame.text.GetStringWidth)(frame.text) or 0) + (compact and 36 or 46)
+        local w = math.ceil((frame.text.GetUnboundedStringWidth or frame.text.GetStringWidth)(frame.text) or 0) + (compact and 42 or 46)
         w = math.min(width, w)
         if x > 0 and x + w > width then x, y = 0, y + height + 8 end
         frame:ClearAllPoints()
@@ -607,11 +633,9 @@ local function PaintMarks(page)
                 end
                 frame.reason = frame.item.blocked and frame.item.blocked() or nil
                 frame:SetAlpha(frame.reason and 0.45 or 1)
-                local box = on and T.colors.accent or T.colors.borderSoft
-                frame.box:SetColorTexture(box[1], box[2], box[3], 1)
-                frame.tick:SetShown(on)
+                T.PaintMenuCheck(frame.box, frame.checkFill, frame.tick, on, mixed, not frame.reason)
                 frame.dash:SetShown(mixed)
-                local accent = T.colors.accent
+                local accent = T.colors.title or T.colors.text
                 frame.dash:SetColorTexture(accent[1], accent[2], accent[3], 1)
             end
         end

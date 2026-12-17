@@ -22,7 +22,7 @@ function Places.Selected(ui, bar)
     return 1
 end
 
-local function Cell(parent, width, height)
+local function Cell(parent, width, height, check)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(width, height)
     P.HM.SkipHistoryCheckpoint(button)
@@ -33,7 +33,7 @@ local function Cell(parent, width, height)
     local function Line(template, y)
         local text = T.Font(panel, template, "", T.colors.text)
         text:SetPoint("LEFT", panel, "LEFT", 2, y)
-        text:SetPoint("RIGHT", panel, "RIGHT", -2, y)
+        text:SetPoint("RIGHT", panel, "RIGHT", check and y > 0 and -28 or -2, y)
         text:SetJustifyH("CENTER")
         text:SetWordWrap(false)
         return text
@@ -47,7 +47,7 @@ end
 local function Select(button, on)
     button.selected = on
     P.PreviewInteraction.Outline(button.panel, on, 2)
-    if button.tick then button.tick:SetShown(on) end
+    if button.tick then T.PaintMenuCheck(button.box, button.checkFill, button.tick, on) end
     local color = on and T.colors.text or T.colors.muted
     button.value:SetTextColor(color[1], color[2], color[3])
     button.name:SetTextColor(color[1], color[2], color[3])
@@ -138,18 +138,11 @@ local function SourceTiles(env, row, list, bar, slot, block)
     end
     for i = 1, #quick + 1 do
         local info = quick[i]
-        local tile = Cell(row.frame, width, 57)
+        local tile = Cell(row.frame, width, 57, true)
         tile:SetPoint("TOPLEFT", list.host, "BOTTOMLEFT", ((i - 1) % columns) * (width + 6), -top - math.floor((i - 1) / columns) * 63)
         tile:SetScript("OnClick", Choose)
-        -- The empty box of the picture: the tick below fills it on the place's current data.
-        local box = T.Panel(tile.panel, nil, T.colors.panel, T.colors.borderSoft)
-        box:SetSize(14, 14)
-        box:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -3, -3)
-        box:EnableMouse(false)
-        tile.tick = box:CreateTexture(nil, "OVERLAY")
-        tile.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-        tile.tick:SetSize(16, 16)
-        tile.tick:SetPoint("CENTER", box, "CENTER", 1, 0)
+        tile.box, tile.checkFill, tile.tick = T.MenuCheck(tile.panel)
+        tile.box:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -3, -3)
         if info then
             tile.entry = { key = info[1], index = Suite.DataTextSourceIndex[info[1]] }
             tile.name:SetText(Tr(info[2]))

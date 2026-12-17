@@ -567,7 +567,8 @@ if homes then
     end
     P.ElementList.PaintSelection(panel, first, true, true)
     local tone = first.text.textColor or {}
-    Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == (P.T.editorType and not first.sub and 42 or 24 + (first.sub and 14 or 0))
+    local height = ID == "chat" and 52 or 42
+    Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == (P.T.editorType and not first.sub and height or 24 + (first.sub and 14 or 0))
         and (not P.T.editorType or first.stripe and first.stripe:IsShown() and first.stripe:GetWidth() == 3)
         and tone[1] == P.T.colors.text[1], ID .. ": the selected home row is not 8.0's")
     P.ElementList.Layout(panel)

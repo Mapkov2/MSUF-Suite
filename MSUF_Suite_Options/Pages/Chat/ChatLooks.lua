@@ -12,7 +12,7 @@ P.ChatLooks = Looks
 
 -- Card order of the approved picture; the extra Forever look is available in More.
 local CARDS = { 2, 1, 5, 6, 7, 8, 9, 10, 3 }
-local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 222, 130, 196, 66, 13, -31
+local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 222, 130, 196, 70, 13, -31
 
 local function Look() return P.catalog[ID].look end
 
@@ -71,7 +71,7 @@ local function CardConfig(values)
     for key, value in pairs(values or {}) do config[key] = value end
     -- Frame the same four messages for every palette. Full-size controls and player offsets belong to the live preview.
     config.headerToolbar, config.headerClock, config.copyMessages = false, false, false
-    config.fontSize, config.tabFontSize, config.messageSpacing = 13, 11, 2
+    config.fontSize, config.tabFontSize, config.messageSpacing = 13, 11, 0
     config.tabHeight, config.tabPanelGap, config.padding = 20, 2, 5
     config.inputHeight, config.inputTop, config.inputX, config.inputY = 21, false, 0, 0
     config.inputWidth, config.messageTextX, config.messageTextY = 0, 0, 0
@@ -80,10 +80,10 @@ local function CardConfig(values)
 end
 
 local MESSAGES = table.concat({
-    "|cffff9999[4. Trade] |cff689fffCorvin: |cffff9999LF 2 for Karazhan|r",
+    "|cffff9999[4. Trade] |cff689fffCorvin: |cffff9999LF2M Kara|r",
     "|cff40ff40[Guild] |cff40c7ebJainara: |cff40ff40Guide is up|r",
-    "|cffaaaaff[Party] |cffff80bfSylvia: |cffaaaaffReady when you are|r",
-    "|cffff80ffThrynn whispers: Do you have a spare flask?|r",
+    "|cffaaaaff[Party] |cffff80bfSylvia: |cffaaaaffReady to go|r",
+    "|cffff80ffThrynn whispers: Spare flask?|r",
 }, "\n")
 
 function Looks.Paint(_, frame, values)

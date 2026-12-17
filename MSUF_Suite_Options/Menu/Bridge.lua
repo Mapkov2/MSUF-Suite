@@ -24,13 +24,12 @@ T.controlHeights = { switch = 28, switchList = 16, slider = 24, input = 26, inpu
 function T.EditorRole(role, fallback)
     return theme.editorType and theme.editorType[role] and role or fallback
 end
-local COPY_ROLES = { caption = true, supporting = true }
 local SMALL_TEMPLATES = { GameFontHighlightSmall = true, GameFontDisableSmall = true }
 local function ApplyMenuFont(label, role)
     if label then theme.ApplyMenuFont(label, nil, role) end
 end
 function T.Font(parent, template, text, color, role)
-    if COPY_ROLES[role] or (not role and SMALL_TEMPLATES[template]) then
+    if role == "supporting" or (not role and SMALL_TEMPLATES[template]) then
         role, color = "card", color == theme.colors.muted and theme.colors.text or color
     end
     return theme.Font(parent, template, text, color, role)
