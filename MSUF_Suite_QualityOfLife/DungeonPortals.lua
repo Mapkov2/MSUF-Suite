@@ -302,7 +302,14 @@ local function Create(self)
             if not self.flyout:IsShown() then toggle:SetAttribute("hasRows", Prepare(self) == true) end
         end
     end)
-    toggle:SetAttribute("_onclick", [[local f = self:GetFrameRef("flyout"); if f:IsShown() then f:Hide() elseif self:GetAttribute("hasRows") then f:Show() end]])
+    toggle:SetAttribute("_onclick", [[
+        local f = self:GetFrameRef("flyout")
+        if f:IsShown() then
+            f:Hide()
+        elseif self:GetAttribute("hasRows") then
+            f:Show()
+        end
+    ]])
     toggle:SetScript("OnEnter", function()
         GameTooltip:SetOwner(toggle, "ANCHOR_LEFT")
         GameTooltip:SetText(S.Text("Dungeon portals"))
