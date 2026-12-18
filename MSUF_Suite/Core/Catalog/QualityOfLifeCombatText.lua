@@ -76,6 +76,8 @@ local SCREEN_SIDES = { "Left", "Right" }
 local forever = NS.Client.isForever
 B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
     B.Font("font", "Font"),
+    B.Tooltip(Bool("blizzardDamageFont", "Blizzard's damage numbers use this font", true),
+        "Your hits in a group are Blizzard's numbers. The font changes at your next login: log out to character select and back in."),
     Number("fontSize", "Font size", 28, 10, 48),
     Number("critScale", "Critical text size (%)", 140, 100, 200, 5),
     Number("duration", "Text duration (seconds)", 0.9, 0.4, 2, 0.1),

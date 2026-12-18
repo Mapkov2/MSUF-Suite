@@ -42,7 +42,7 @@ local Suite = {
         AddOnEnabled = function() return true end,
         IsAddOnLoaded = function(name) return name == "MSUF_Suite_Skin" end,
     },
-    Suite = {},
+    Suite = { ApplyDamageTextFont = function() end },
     EquipmentProfiles = { Start = function() end }, UpdateNotice = { MaybeShow = function() end },
     Menu = { Watch = function() end, EndLogin = function() end },
     Installer = { MaybeShow = function() end },

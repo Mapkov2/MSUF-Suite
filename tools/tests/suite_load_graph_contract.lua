@@ -40,6 +40,8 @@ CreateFrame = function()
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:UnregisterEvent(event) self.events[event] = nil end
     function frame:UnregisterAllEvents() self.events = {} end
+    -- FontBridge.lua probes Blizzard's damage font file at load.
+    function frame:CreateFontString() return { SetFont = function() return true end } end
     frames[#frames + 1] = frame
     return frame
 end
@@ -125,7 +127,8 @@ assert(BINDING_HEADER_MSUFSUITE == "MSUF Suite" and BINDING_HEADER_MSUFSUITE_BAR
     "the key binding panel would show raw command names")
 frames[1]:callback("ADDON_LOADED", "MSUF_Suite")
 -- MSUF's options addon is not loaded yet, so one watcher waits for it.
-assert(#frames == 3 and frames[3].events.ADDON_LOADED and optionLoads == 0)
+-- frames[4] is FontBridge.lua's probe of Blizzard's damage font file.
+assert(#frames == 4 and frames[3].events.ADDON_LOADED and optionLoads == 0)
 local owner = assert(MSUFSuite)
 assert((owner.Suite.catalog.objectives.rules.showMythicPlus ~= nil) == (flavor == "Mainline"),
     "Mythic+ HUD setting must be available only on Retail")
@@ -222,9 +225,9 @@ assert(type(owner.ClassicFactoryFramesCompact) == "string"
 assert(owner.Suite.Config("chat").enabled == true
     and owner.Suite.Config("chat").look == 5,
     "chat must start enabled with the client look")
-assert(frames[5].events.PLAYER_LOGOUT and not frames[5].events.PLAYER_REGEN_ENABLED,
+assert(frames[6].events.PLAYER_LOGOUT and not frames[6].events.PLAYER_REGEN_ENABLED,
     "successful startup must retain only its profile save event")
-assert(#frames == 5 and loads == 1 and featureLoads == 1 and hudLoads == 0
+assert(#frames == 6 and loads == 1 and featureLoads == 1 and hudLoads == 0
     and not next(frames[1].events) and not next(frames[2].events))
 -- Quality of Life alone never loads the HUD (not installed here); with it,
 -- the Mythic+ view runs on Retail only.
@@ -263,7 +266,7 @@ assert(not owner.Suite.states.qol.active and not owner.Suite.states.quests.activ
     and not owner.Suite.states.loot.active and not owner.Suite.states.combatLog.active
     and loads == 1 and featureLoads == 1)
 for index, frame in ipairs(frames) do
-    if index ~= 5 then assert(not next(frame.events), "disabled runtime retained an event") end
+    if index ~= 6 then assert(not next(frame.events), "disabled runtime retained an event") end
 end
 assert(MapkoSkin == nil and MapkoSkinDB == nil)
 local legacy = { itemTooltipStyle = "card", tooltipLayout = { x = 17, unitHealth = "show", bogus = true } }

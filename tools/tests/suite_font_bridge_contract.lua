@@ -89,4 +89,36 @@ S.SetStyledFont(fs, "Missing.ttf", 14, "OUTLINE", 1, false)
 assert(setFontCalls == beforeRetry + 1 and fs.p == "Missing.ttf",
     "fallback result was cached and blocked retry once font loaded")
 
+-- Blizzard's own damage numbers (Your hits in a group) take the combat text font at login.
+do
+    local combatText = { enabled = true, blizzardDamageFont = true, font = "" }
+    local refused = {}
+    S.Config = function(id) assert(id == "floatingCombatText"); return combatText end
+    NS.ResolveFont = function(key) if key == "Picked" then return "Picked.ttf" end end
+    NS.FontFileApplied = function() return false end
+    local probes = 0
+    CreateFrame = function()
+        return { CreateFontString = function()
+            probes = probes + 1
+            return { SetFont = function(_, file) return not refused[file] end }
+        end }
+    end
+    path, DAMAGE_TEXT_FONT = "Global.ttf", "Fonts\\FRIZQT__.TTF"
+    S.ApplyDamageTextFont()
+    assert(DAMAGE_TEXT_FONT == "Global.ttf", "the inherited combat text font did not reach Blizzard's numbers")
+    combatText.font = "Picked"
+    S.ApplyDamageTextFont()
+    assert(DAMAGE_TEXT_FONT == "Picked.ttf" and probes == 1, "the chosen combat text font did not reach Blizzard's numbers")
+    refused["Picked.ttf"], DAMAGE_TEXT_FONT = true, "Fonts\\FRIZQT__.TTF"
+    S.ApplyDamageTextFont()
+    assert(DAMAGE_TEXT_FONT == "Fonts\\FRIZQT__.TTF", "a refused font file replaced Blizzard's damage font")
+    refused["Picked.ttf"] = nil
+    for _, key in ipairs({ "blizzardDamageFont", "enabled" }) do
+        combatText[key] = false
+        S.ApplyDamageTextFont()
+        assert(DAMAGE_TEXT_FONT == "Fonts\\FRIZQT__.TTF", key .. " off still changed Blizzard's damage font")
+        combatText[key] = true
+    end
+end
+
 print("suite font bridge contract ok")

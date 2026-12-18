@@ -131,7 +131,8 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
     -- The module states the login retry reads (Core/Suite.lua).
     local order, states, configs, retried = { "bars", "meter", "chat", "loot", "bags", "off" }, {}, {}, {}
     for _, id in ipairs(order) do states[id], configs[id] = { active = false }, { enabled = id ~= "off" } end
-    suite.Suite = { order = order, states = states, Config = function(id) return configs[id] end, Start = function()
+    suite.Suite = { order = order, states = states, Config = function(id) return configs[id] end,
+        ApplyDamageTextFont = Noop, Start = function()
         Check(not dispatching or startBeforeLockdown and dispatching == startEvent,
             "optional runtime loaded before the login/load dispatch finished")
         Check(not locked, "startup ran inside combat lockdown")

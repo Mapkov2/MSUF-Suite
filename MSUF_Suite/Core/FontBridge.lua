@@ -53,6 +53,21 @@ _G.MSUFSuite_ApplyFontsFromMSUF = S.ApplyGlobalFont
 
 -- One always-loaded painter owns runtime and cold preview font behavior.
 S.GlobalFontPath = NS.GlobalFontPath
+
+-- Blizzard's own damage numbers (Your hits in a group) take this global's
+-- font once at login: a change shows after the next login, not on /reload.
+-- Blizzard_Fonts_Shared GameFonts.xml sets the default on live and Forever,
+-- and no Blizzard Lua reads it.
+local damageFontProbe
+function S.ApplyDamageTextFont()
+    local c = S.Config("floatingCombatText")
+    if not (c and c.enabled and c.blizzardDamageFont) then return end
+    local path = NS.ResolveFont(c.font) or NS.GlobalFontPath()
+    damageFontProbe = damageFontProbe or CreateFrame("Frame"):CreateFontString()
+    -- A file the client refuses would leave the numbers without a font.
+    if damageFontProbe:SetFont(path, 12, "") == false and not NS.FontFileApplied(damageFontProbe, path) then return end
+    _G.DAMAGE_TEXT_FONT = path
+end
 -- Blizzard builds its shared font objects at startup on every supported client.
 local nativeFont
 local function NativeFont()

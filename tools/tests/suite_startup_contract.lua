@@ -29,7 +29,9 @@ local lastMessage
 -- PLAYER_ENTERING_WORLD settles the chat colours an off skin left behind.
 local settled = 0
 local function Settle() settled = settled + 1 end
+local fontApplies
 local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDemand, reloading, failing, combatBeforeDeferred, hostPending, staleRegenFlag)
+    fontApplies = 0
     local frame, loginFrame, starts, messages = nil, nil, 0, 0
     local trackerRepairs, nexusBuffRepairs, centeredRepairs, deckRepairs = 0, 0, 0, 0
     local cdmRepairs, dataTextRepairs, reminderRepairs, nexusRepairs = 0, 0, 0, 0
@@ -62,7 +64,11 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         InCombat = function() return combat == true or fighting end,
         -- No catalog modules here (order, states: Core/Suite.lua), so the login retry has nothing to start.
         Suite = { Start = function() starts = starts + 1 end,
-            Normalize = Noop, StyleProfile = Noop, order = {}, states = {} },
+            Normalize = Noop, StyleProfile = Noop, order = {}, states = {},
+            ApplyDamageTextFont = function(...)
+                assert(select("#", ...) == 0 and starts == 0, "Blizzard's damage font was set after the modules started")
+                fontApplies = fontApplies + 1
+            end },
         Print = function(message)
             messages = messages + 1
             lastMessage = message
@@ -179,6 +185,9 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(owner.DB == nil and starts == 0)
     frame:callback("ADDON_LOADED", "MSUF_Suite")
     if not loggedIn and frame.events.PLAYER_LOGIN then frame:callback("PLAYER_LOGIN") end
+    -- The client reads Blizzard's damage font at login: set at load, again once SharedMedia is complete.
+    assert(fontApplies == (loggedIn and 1 or 2) or owner.startupError and fontApplies == 0,
+        "Blizzard's damage font was not set at load and login")
     -- Login listeners finish before the queued module start runs.
     assert(starts == 0, "modules started inside the login/load dispatch")
     local function FlushTimers()

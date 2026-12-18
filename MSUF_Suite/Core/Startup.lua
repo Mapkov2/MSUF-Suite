@@ -285,12 +285,16 @@ events:SetScript("OnEvent", function(self, event, loadedAddon)
         -- Blizzard's first visible frames without a reload.
         if Suite.RootDB.skinEnabled ~= false then Step(Suite.Skin, "EnsureEngine") end
         Step(Suite.Menu, "Watch")
+        -- Before the client reads it at login; PLAYER_LOGIN sets it again
+        -- once every addon's SharedMedia fonts are registered.
+        Step(Suite.Suite, "ApplyDamageTextFont")
         if IsLoggedIn() then
             self:UnregisterEvent("PLAYER_LOGIN")
             QueueStart()
         end
     elseif event == "PLAYER_LOGIN" then
         self:UnregisterEvent(event)
+        Step(Suite.Suite, "ApplyDamageTextFont")
         QueueStart(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if startupFinished then
