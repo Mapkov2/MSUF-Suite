@@ -36,6 +36,19 @@ for _, forever in ipairs({ true, false }) do
         S.Normalize(oldProfile)
         assert(legacyText.showXP, "normalization undid XP re-enabled by the player")
     end
+    -- Retail's old default (every hit on the target) moves to Your hits once;
+    -- a choice the player made in the menu, and any Forever choice, stays.
+    for _, chosen in ipairs({ false, true }) do
+        local text = { hitSource = 3 }
+        local profile = { suite = { revision = S.MigrationRevision - 1, modules = { floatingCombatText = text },
+            moduleState = chosen and { floatingCombatText = { edited = { hitSource = true } } } or nil } }
+        S.Normalize(profile)
+        local expected = (forever or chosen) and 3 or 1
+        assert(text.hitSource == expected, "upgrade moved the wrong hit scope")
+        text.hitSource = 3
+        S.Normalize(profile)
+        assert(text.hitSource == 3, "the hit scope upgrade ran twice")
+    end
 
     local old = Suite.DB.suite.modules.floatingCombatText
     old.enabled, old.font = false, "EXPLICIT_FONT"
@@ -51,8 +64,8 @@ for _, forever in ipairs({ true, false }) do
         assert(config.enabled == (layout ~= "wayfarer") and config.font == "", "wrong combat text default for " .. layout)
         assert(config.showXP == false and config.showLevelUp == true and config.xpSide == 1,
             "wrong XP defaults for " .. layout)
-        local hitMode = (forever or layout == "wayfarer") and 1 or 3
-        assert(config.hitSide == hitMode and config.hitSource == hitMode,
+        local hitSide = (forever or layout == "wayfarer") and 1 or 3
+        assert(config.hitSide == hitSide and config.hitSource == 1,
             "wrong combat text placement or hit scope for " .. layout)
     end
     assert(old.enabled == false and old.font == "EXPLICIT_FONT", "preview changed the current profile")

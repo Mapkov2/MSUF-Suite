@@ -67,9 +67,9 @@ wipe = function(map) for key in pairs(map) do map[key] = nil end return map end
 GetTime = function() clockReads = clockReads + 1; return now end
 UnitName = function() return "Tester" end
 GetRealmName = function() return "Test realm" end
-Enum = { PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 }, Damageclass = { MaskPhysical = 1 },
-    PowerType = { Mana = 0, Rage = 1, ComboPoints = 4 } }
-C_Spell = { IsSpellHarmful = function(spellID) return spellID == 11 end }
+Enum = { PowerType = { Mana = 0, Rage = 1, ComboPoints = 4 } }
+local grouped = false
+IsInGroup = function() return grouped end
 C_CVar = {
     GetCVar = function(key)
         assert(key == CVAR or key == WORLD_SCALE)
@@ -234,36 +234,40 @@ local function Hit(unit, flag)
     Emit("UNIT_COMBAT", unit, "WOUND", flag or "", secret, 1)
     CheckSpacing()
 end
-assert(cvar == "0" and context.frame.events.UNIT_COMBAT == "target")
-Hit("target")
-assert(paints == 0 and clockReads == 0, "An unmatched hit spent work or appeared")
-Emit("PLAYER_SWING", 2, Enum.PlayerSwingType.MainHand)
+-- Your hits (the default): alone, the target's hits are the player's own.
+assert(M.config.hitSource == 1 and cvar == "0" and context.frame.events.UNIT_COMBAT == "target")
+assert(context.frame.events.GROUP_ROSTER_UPDATE and not context.directFrame.events.UNIT_COMBAT)
 Hit("target", "CRITICAL")
 assert(paints == 1 and D.slots[1].text == D.slots[1].critical
     and D.slots[1].text.fontSize == M.config.fontSize * M.config.critScale / 100)
+Hit("nameplate2")
+assert(paints == 1, "Your hits drew a hit on another enemy")
+-- In a group the payload cannot tell the player's hits from the raid's:
+-- the Suite stops listening and Blizzard's own numbers come back.
+grouped = true
+Emit("GROUP_ROSTER_UPDATE")
+assert(cvar == "1" and not context.frame.events.UNIT_COMBAT and not context.frame.events.PLAYER_TARGET_CHANGED,
+    "Your hits kept drawing the group's hits")
 Hit("target")
-assert(paints == 1, "One swing admitted a second hit")
-Emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 99)
-Hit("target")
-assert(paints == 1, "A helpful cast admitted damage")
-Emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 11)
-Hit("target")
-Hit("target")
-assert(paints == 2, "A harmful cast must admit one hit")
-Emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 11)
+assert(paints == 1 and clockReads == 0, "A group hit spent work or appeared")
+Emit("GROUP_ROSTER_UPDATE")
+assert(cvar == "1" and not context.frame.events.UNIT_COMBAT, "A roster update in the group changed the hits")
+grouped = false
+Emit("GROUP_ROSTER_UPDATE")
+assert(cvar == "0" and context.frame.events.UNIT_COMBAT == "target", "Leaving the group did not restore Your hits")
 plates.target = second
 Emit("PLAYER_TARGET_CHANGED")
 Hit("target")
-assert(paints == 2, "A cast was carried over to a new target")
-Emit("PLAYER_SWING", 2, Enum.PlayerSwingType.OffHand)
+assert(paints == 2 and clockReads == 0, "A solo hit on the new target was not drawn")
 now = 3
-Hit("target")
-assert(paints == 2, "An expired swing admitted a hit")
 
 M.config.hitSource = 2
+grouped = true
 M:Refresh()
+-- All hits is the player's explicit choice: a group does not switch it off.
 assert(context.directFrame.events.UNIT_COMBAT and not context.frame.events.UNIT_COMBAT)
-assert(not context.directFrame.events.PLAYER_SWING and not context.frame.events.UNIT_SPELLCAST_SUCCEEDED)
+assert(not context.frame.events.GROUP_ROSTER_UPDATE and cvar == "0")
+grouped = false
 local created, styled, reads, fontResolves = frames, fontWrites, clockReads, styleCalls
 for _ = 1, 32 do Hit("nameplate1") end
 -- Render budget of a warm hit on a full four-line plate lane, which recycles
@@ -623,7 +627,6 @@ assert(cvar == "1" and not next(context.directFrame.events) and not next(context
 -- Retail uses target-only events and screen placement by default, including
 -- when there is no usable nameplate. Its UNIT_COMBAT remains source-less.
 NS.Client.isForever = false
-NS.Client.SupportsEvent = function(event) return event ~= "PLAYER_SWING" end
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLifeCombatText.lua"))("MSUF_Suite", NS)
 S.catalog = NS.SuiteCatalog
@@ -633,15 +636,15 @@ assert(not retail.rules.hideBlizzardWorldText, "Forever-only option appeared on 
 M.config = { hideBlizzardWorldText = true }
 local retailWorldWrites = worldWrites
 for key, rule in pairs(retail.rules) do M.config[key] = rule.default end
-assert(M.config.hitSource == 3 and M.config.hitSide == 3)
-assert(retail.rules.hitSource.choices[1] == "Your spell hits (estimated)")
+assert(M.config.hitSource == 1 and M.config.hitSide == 3)
+assert(retail.rules.hitSource.choices[1] == "Your hits")
 M.context, M.active = S.NewContext(id), true
 context = M.context
 plates.target = nil
 activeUnit = "vehicle"
 M:Enable()
 assert(activeUnit == "vehicle" and unitWrites == 1, "Gain display stole the active unit from Own combat text")
-assert(context.frame.events.UNIT_COMBAT == "target" and not context.directFrame.events.PLAYER_SWING)
+assert(context.frame.events.UNIT_COMBAT == "target" and context.frame.events.GROUP_ROSTER_UPDATE)
 assert(cvar == "1", "Retail must not hide Blizzard numbers by default")
 assert(worldWrites == retailWorldWrites, "A stored Forever setting changed world text on Retail")
 Hit("target", "CRITICAL")

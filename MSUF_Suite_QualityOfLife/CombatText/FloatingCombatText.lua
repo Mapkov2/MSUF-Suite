@@ -2,18 +2,16 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 -- The client's secret test (Platform.lua): UNIT_COMBAT reaches EnemyCombat
 -- for every hit, so its payload checks call it directly (S.Public is its
--- negation behind one more Lua call).
+-- negation behind one more Lua call). UNIT_COMBAT names no attacker
+-- (UnitDocumentation.lua, live 12.1.7 and Forever 1.60.1).
 local IsSecret = NS.IsSecret
 local Feed, Display, Gains = NS.FloatingCombatFeed, P.FloatingTextDisplay, P.FloatingTextGains
 local ID, CAPACITY = "floatingCombatText", 24
-local ESTIMATED, ALL_ENEMIES = 1, 2
+local OWN, ALL_ENEMIES = 1, 2
 local DAMAGE_CVAR = "floatingCombatTextCombatDamage_v2"
 local WORLD_TEXT_CVAR, HIDDEN_WORLD_TEXT_SCALE = Feed.WorldTextScale, 1000
 local WORLD_TEXT_EVENT_KEY = WORLD_TEXT_CVAR:lower()
 local DIRECT = { inCombat = true, direct = true }
-local MELEE_WINDOW, RANGED_WINDOW, CAST_WINDOW = 1.3, 2, 2.5
--- Forever's Enum.PlayerSwingType from SwingTimerDocumentation.lua.
-local OFF_HAND, RANGED = 1, 2
 local M = {}
 
 -- The type is public only on the paths checked below. The amount is opaque
@@ -59,12 +57,7 @@ local function GetPlate(unit)
     if AccessiblePlate(plate) then return plate end
 end
 
-local function ResetClaims(self)
-    self.mainHandUntil, self.offHandUntil, self.castUntil = nil, nil, nil
-end
-
 local function TargetChanged(self)
-    ResetClaims(self)
     self.targetEnemy = self.source and IsEnemy("target")
     self.targetPlate = self.trackPlates and self.targetEnemy and GetPlate("target") or nil
 end
@@ -100,53 +93,11 @@ local function PlateRemoved(self, _, unit)
     local plate = self.plates[unit]
     if not plate then return end
     self.plates[unit] = nil
-    if plate == self.targetPlate then
-        self.targetPlate = nil
-        ResetClaims(self)
-    end
+    if plate == self.targetPlate then self.targetPlate = nil end
     self.display:Clear(plate)
 end
 
--- Swing and cast windows approximate attribution. The frames and event
--- payload do not identify who caused a hit to the target.
-local function Swing(self, _, _, swingType)
-    if not self.targetEnemy or not S.Public(swingType) then return end
-    local now = GetTime()
-    if swingType == OFF_HAND then
-        self.offHandUntil = now + MELEE_WINDOW
-    elseif swingType == RANGED then
-        self.mainHandUntil = now + RANGED_WINDOW
-    else
-        self.mainHandUntil = now + MELEE_WINDOW
-    end
-end
-
-local function Cast(self, _, _, _, spellID)
-    if not self.targetEnemy or not S.Public(spellID) or type(spellID) ~= "number" then return end
-    local harmful = C_Spell.IsSpellHarmful(spellID)
-    if S.Public(harmful) and harmful then self.castUntil = GetTime() + CAST_WINDOW end
-end
-
-local function Claim(self, school)
-    local mainHand, offHand, cast = self.mainHandUntil, self.offHandUntil, self.castUntil
-    if not mainHand and not offHand and not cast then return false end
-    local now = GetTime()
-    if cast and cast >= now and S.Public(school) and school ~= Enum.Damageclass.MaskPhysical then
-        self.castUntil = nil
-    elseif mainHand and mainHand >= now then
-        self.mainHandUntil = nil
-    elseif offHand and offHand >= now then
-        self.offHandUntil = nil
-    elseif cast and cast >= now then
-        self.castUntil = nil
-    else
-        ResetClaims(self)
-        return false
-    end
-    return true
-end
-
-local function EnemyCombat(self, _, unit, action, flag, amount, school)
+local function EnemyCombat(self, _, unit, action, flag, amount)
     if IsSecret(unit) or IsSecret(action) then return end
     local plate
     if unit == "target" then
@@ -166,7 +117,6 @@ local function EnemyCombat(self, _, unit, action, flag, amount, school)
         outcome, damage = Outcomes[flag], false
     end
     if not damage and not outcome then return end
-    if self.source == ESTIMATED and not Claim(self, school) then return end
     local display = self.display
     if damage and display.enabled.hit then
         display:Show("hit", flag == "CRITICAL" or flag == "CRUSHING", "%s", amount, plate)
@@ -175,23 +125,26 @@ local function EnemyCombat(self, _, unit, action, flag, amount, school)
     end
 end
 
+local GroupChanged
 local function Listen(self)
     local c, display, context = self.config, self.display, self.context
     local source = Feed.Enemy() and (c.showHits or c.showAvoidance) and c.hitSource or false
+    if source == OWN then
+        context:Event("GROUP_ROSTER_UPDATE", GroupChanged)
+        -- In a group the target's hits mix everyone's. Blizzard's own numbers
+        -- show only the player's, so the Suite draws none and keeps them on.
+        if IsInGroup() then source = false end
+    else
+        context:RemoveEvent("GROUP_ROSTER_UPDATE")
+    end
     local track = source ~= false and (source == ALL_ENEMIES or display:NeedsPlate()) or false
     if self.source == source and self.trackPlates == track then return end
     self.source, self.trackPlates = source, track
     context:RemoveEvent("UNIT_COMBAT")
-    context:RemoveEvent("PLAYER_SWING")
-    context:RemoveEvent("UNIT_SPELLCAST_SUCCEEDED")
     if source == ALL_ENEMIES then
         context:Event("UNIT_COMBAT", EnemyCombat, DIRECT)
     elseif source then
         context:Event("UNIT_COMBAT", EnemyCombat, nil, "target")
-        if source == ESTIMATED then
-            context:Event("PLAYER_SWING", Swing, DIRECT)
-            context:Event("UNIT_SPELLCAST_SUCCEEDED", Cast, nil, "player")
-        end
     end
     if source then context:Event("PLAYER_TARGET_CHANGED", TargetChanged) else context:RemoveEvent("PLAYER_TARGET_CHANGED") end
     if track then
@@ -247,18 +200,31 @@ local function ApplyWorldText(self)
     end
 end
 
-function M:Refresh()
+-- Blizzard's damage numbers are hidden only while the Suite draws hits.
+local function ApplyBlizzardHits(self)
     local c = self.config
-    ApplyWorldText(self)
-    self.display:Configure(c, S.ResolveFont(c.font) or S.GlobalFontPath())
-    Listen(self)
-    Gains.Refresh(self)
     if self.source and c.showHits and c.hideBlizzard then
         if not self.hidesBlizzard then self.hidesBlizzard = self.context:CVar(DAMAGE_CVAR, 0) end
     elseif self.hidesBlizzard then
         S.RestoreCVar(ID, DAMAGE_CVAR)
         self.hidesBlizzard = nil
     end
+end
+
+-- Only joining or leaving a group changes anything: Listen returns early on
+-- the raid's other roster updates.
+GroupChanged = function(self)
+    Listen(self)
+    ApplyBlizzardHits(self)
+end
+
+function M:Refresh()
+    local c = self.config
+    ApplyWorldText(self)
+    self.display:Configure(c, S.ResolveFont(c.font) or S.GlobalFontPath())
+    Listen(self)
+    Gains.Refresh(self)
+    ApplyBlizzardHits(self)
 end
 
 function M:Enable()
@@ -280,7 +246,6 @@ function M:Disable()
     self.source, self.trackPlates, self.hidesBlizzard = nil, nil, nil
     self.ownsWorldText, self.worldTextHidden = nil, nil
     self.targetEnemy, self.targetPlate = nil, nil
-    ResetClaims(self)
     Gains.Disable(self)
 end
 

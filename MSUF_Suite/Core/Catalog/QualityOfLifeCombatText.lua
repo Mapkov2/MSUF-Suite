@@ -85,10 +85,9 @@ B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
     Number("screenY", "Vertical position", 0, -220, 220, 2),
 })
 B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
-    B.Tooltip(Choice("hitSource", "Hits to display", forever and 1 or 3,
-        { forever and "Your hits (estimated)" or "Your spell hits (estimated)",
-            "All hits on enemies", "All hits on current target" }),
-        "All hits can include other players' damage."),
+    B.Tooltip(Choice("hitSource", "Hits to display", 1,
+        { "Your hits", "All hits on enemies", "All hits on current target" }),
+        "In a group, Blizzard's damage numbers show your hits: the game does not say who hit an enemy. All hits include other players' damage."),
     Bool("showHits", "Show enemy damage", true),
     Choice("hitSide", "Enemy damage placement", forever and 1 or 3, SIDES),
     B.Color("hitColor", "Enemy damage color", "ffd100"),
@@ -98,6 +97,15 @@ B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
     Bool("hideBlizzard", "Hide Blizzard damage numbers", forever),
     Number("offset", "Vertical offset", 5, 0, 60),
 })
+-- Retail's old default drew every hit on the target, so a raid filled the
+-- screen. An untouched choice moves to Your hits once; a chosen one stays.
+function NS.MigrateFloatingOwnHits(modules, db)
+    local combatText = modules.floatingCombatText
+    if forever or type(combatText) ~= "table" or combatText.hitSource ~= 3 then return end
+    local state = type(db.moduleState) == "table" and db.moduleState.floatingCombatText
+    local edited = type(state) == "table" and type(state.edited) == "table" and state.edited
+    if not (edited and edited.hitSource) then combatText.hitSource = 1 end
+end
 -- "Vertical offset" alone matches other settings: search names the enemy hits.
 NS.SuiteCatalog.floatingCombatText.rules.offset.searchSection = "Enemy hits"
 local xpGains = B.Tooltip(Bool("showXP", "XP gains (Suite)", false),

@@ -119,6 +119,7 @@ local MIGRATIONS = {
     { run = NS.MigrateGlowBagBar },
     { run = NS.MigrateNeutralClassResource },
     { run = NS.MigrateCooldownZoom },
+    { run = NS.MigrateFloatingOwnHits },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
