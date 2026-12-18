@@ -2420,6 +2420,54 @@ do
     events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
     assert(label.text == "secret" and label:IsShown(),
         "secret level was compared or hidden instead of passed to SetText")
+    -- "Elite frame around the level": the gold dragon ring for elites, silver for rares, the winged one for world
+    -- bosses, none for an ordinary or restricted classification. The ringed number is centered gold, dark on the gold
+    -- disc of a "??" boss. Classification changes repaint it.
+    local nativeTexture, savedClassification = C_Texture, classification
+    C_Texture = { GetAtlasInfo = function(atlas)
+        return atlas:find("Winged") and { width = 99, height = 81 } or { width = 80, height = 79 }
+    end }
+    local function Near(a, b) return math.abs(a - b) < 1e-6 end
+    unitLevel, classification = 60, "elite"
+    module.config.enemyLevelElite = true
+    module:Refresh()
+    local ring = assert(label._suiteLevelRing, "the elite ring was not created")
+    local size = label.width
+    assert(ring.disc:IsShown() and ring.dragon:IsShown() and ring.dragon.atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold"
+        and ring.disc.width == size and ring.disc.points[1][2] == label and ring.dragon.points[1][2] == ring.disc
+        and Near(ring.dragon.width, 80 * size / 58) and Near(ring.dragon.points[1][4], 15 * size / 58)
+        and Near(ring.dragon.points[1][5], 11 * size / 58) and ring.disc.layer == "ARTWORK" and ring.dragon.sublevel == 7
+        and label.justify == "CENTER" and label.textColor[1] == 1 and label.textColor[2] == 0.82 and label.textColor[3] == 0,
+        "an elite's level is not a centered gold number in the gold dragon ring")
+    classification = "rare"
+    events.UNIT_CLASSIFICATION_CHANGED(module, "UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+    assert(ring.dragon.atlas == "ui-hud-unitframe-target-portraiton-boss-rare-silver" and ring.disc:IsShown(),
+        "a rare did not get the silver ring on its classification change")
+    unitLevel, classification = -1, "worldboss"
+    events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
+    assert(ring.dragon.atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged" and label.text == "??"
+        and Near(ring.dragon.points[1][4], 34 * size / 58) and ring.disc.vertexColor[1] == 0.85
+        and label.textColor[1] == 0.2, "a ?? world boss has no winged ring with a dark number on gold")
+    unitLevel = 60
+    for _, value in ipairs({ "normal", "secret" }) do
+        classification = value
+        events.UNIT_CLASSIFICATION_CHANGED(module, "UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+        assert(not ring.disc:IsShown() and not ring.dragon:IsShown() and label:IsShown() and label.justify == "RIGHT"
+            and label.textColor[1] == 1 and label.textColor[3] == 1, "a " .. value .. " classification kept the ring")
+    end
+    classification = "elite"
+    module.config.enemyLevelElite = false
+    module:Refresh()
+    assert(not ring.disc:IsShown() and label.textColor[3] == 1, "the ring stayed after its setting went off")
+    module.config.enemyLevelElite = true
+    module:Refresh()
+    assert(ring.disc:IsShown() and ring.dragon:IsShown(), "the ring did not come back with its setting")
+    module.config.enemyLevelEnabled = false
+    module:Refresh()
+    assert(not label:IsShown() and not ring.disc:IsShown() and not ring.dragon:IsShown(), "a hidden level kept its ring")
+    module.config.enemyLevelEnabled, module.config.enemyLevelElite = true, false
+    C_Texture, classification = nativeTexture, savedClassification
+    module:Refresh()
     unitLevel = 90
     targetUnit = "nameplate1"
     module.config.enemyTargetLayout, module.config.enemyTargetAnchor = 2, 4

@@ -260,6 +260,8 @@ local function Side(prefix, title, size)
             prefix == "enemy" and NS.Client.isForever),
         B.Tooltip(B.Number(prefix .. "LevelSize", "Level number size", 0, 0, 32), "0 = Blizzard's size."),
         B.Choice(prefix .. "LevelAnchor", "Level number anchor", 1, NS.NameplateStyle.AnchorLabels),
+        B.Tooltip(B.Bool(prefix .. "LevelElite", "Elite frame around the level", false),
+            "Elites and bosses get a gold dragon ring, rares a silver one."),
         B.Tooltip(B.Bool(prefix .. "CustomFont", "Override Blizzard font", true), "An empty font uses the MSUF font."),
         B.Bool(prefix .. "TextShadow", "Text shadow", prefix == "friendly"),
         B.Tooltip(B.Number(prefix .. "NameSize", "Name font size", size, 0, 32), "0 = Blizzard's size."),

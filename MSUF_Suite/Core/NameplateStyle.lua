@@ -635,3 +635,64 @@ function Style.PaintMarker(texture, kind, size, color, variant)
     end
 end
 
+-- "Elite frame around the level": the dragon Blizzard puts around an elite target's portrait (BossPortraitFrameTexture
+-- in Blizzard_UnitFrame/Mainline/TargetFrame.xml, upstream/live and upstream/forever), drawn around a dark disc behind
+-- the level number the way MSUF's unit frames draw it around their portrait. Its art fits Blizzard's 58 px portrait:
+-- the dragon's top right corner sits x px right of and 11 px above the portrait's. Runtime and preview share it.
+local LEVEL_RINGS = {
+    elite = { atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold", x = 15 },
+    rareelite = { atlas = "ui-hud-unitframe-target-portraiton-boss-rare-silver", x = 15 },
+    rare = { atlas = "ui-hud-unitframe-target-portraiton-boss-rare-silver", x = 15 },
+    worldboss = { atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged", x = 34 },
+}
+-- The number inside the ring, unless it is colored by difficulty: Blizzard's gold (NORMAL_FONT_COLOR). An unknown
+-- level ("??", a boss) sits dark on a gold disc instead.
+Style.LevelRingText = { r = 1, g = 0.82, b = 0 }
+Style.LevelRingBossText = { r = 0.2, g = 0.12, b = 0.04 }
+
+-- The ring of a unit classification, or nil: ordinary units, a restricted answer and a missing atlas draw none.
+function Style.LevelRing(classification)
+    local ring = NS.Public(classification) and LEVEL_RINGS[classification]
+    if not ring then return nil end
+    if ring.info == nil then ring.info = C_Texture.GetAtlasInfo(ring.atlas) or false end
+    return ring.info and ring or nil
+end
+
+function Style.LevelRingRegions(owner)
+    local disc = owner:CreateTexture(nil, "ARTWORK", nil, 6)
+    disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    disc:Hide()
+    local dragon = owner:CreateTexture(nil, "ARTWORK", nil, 7)
+    dragon:Hide()
+    return { disc = disc, dragon = dragon }
+end
+
+-- Shows the ring (Style.LevelRing) size px wide, centered on anchor, or hides it for nil; boss: the gold disc of an
+-- unknown level. Lays out on a change only.
+function Style.PaintLevelRing(regions, anchor, ring, size, boss)
+    local disc, dragon = regions.disc, regions.dragon
+    if not ring then
+        disc:Hide()
+        dragon:Hide()
+        return
+    end
+    if regions.ring ~= ring or regions.size ~= size or regions.anchor ~= anchor then
+        local scale = size / 58
+        disc:ClearAllPoints()
+        disc:SetPoint("CENTER", anchor, "CENTER")
+        disc:SetSize(size, size)
+        dragon:SetAtlas(ring.atlas)
+        dragon:ClearAllPoints()
+        dragon:SetPoint("TOPRIGHT", disc, "TOPRIGHT", ring.x * scale, 11 * scale)
+        dragon:SetSize(ring.info.width * scale, ring.info.height * scale)
+        regions.ring, regions.size, regions.anchor = ring, size, anchor
+    end
+    boss = boss == true
+    if regions.boss ~= boss then
+        if boss then disc:SetVertexColor(0.85, 0.68, 0.36, 1) else disc:SetVertexColor(0.08, 0.07, 0.05, 0.9) end
+        regions.boss = boss
+    end
+    disc:Show()
+    dragon:Show()
+end
+

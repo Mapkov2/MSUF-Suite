@@ -40,8 +40,8 @@ NS.NameplateKindData = {
         "enemyNameDuringCast enemyNameCastAlpha enemyMirrorHeader enemyHealthTextOffsetX enemyHealthTextOffsetY " ..
         "enemyHealthTextSize enemyHealthTextSizeOverride enemyHealthTextVisible enemyHealthTextMouseover enemyHealthTextFadeIn " ..
         "enemyHealthTextFadeOut enemyLevelAnchor enemyLevelOffsetX enemyLevelOffsetY enemyLevelColor enemyLevelSize " ..
-        "enemyLevelEnabled enemyCastWidthDelta enemyCastHeight enemyCastOffsetX enemyCastOffsetY enemyCastWidthMode " ..
-        "enemyCastManualWidth enemyCastForeground enemyCastTextOffsetX enemyCastTextOffsetY enemyCastTextEnabled " ..
+        "enemyLevelEnabled enemyLevelElite enemyCastWidthDelta enemyCastHeight enemyCastOffsetX enemyCastOffsetY " ..
+        "enemyCastWidthMode enemyCastManualWidth enemyCastForeground enemyCastTextOffsetX enemyCastTextOffsetY enemyCastTextEnabled " ..
         "enemyCastCustomFont enemyCastTextShadow enemyCastSize enemyCastOutline enemyCastFont enemyCastSizeOverride " ..
         "enemyCastTimeOffsetX enemyCastTimeOffsetY enemyCastTimeFormat enemyCastTimeSize enemyCastTimeEnabled enemyCastIconSize " ..
         "enemyCastIconOffsetX enemyCastIconOffsetY enemyCastIconRelativeAnchor enemyCastIconZoom enemyCastIconBorder " ..
@@ -127,8 +127,8 @@ NS.NameplateKindData = {
         "friendlyNameMaxChars friendlyNameClipSide friendlyNameNoEllipsis friendlyNameDuringCast friendlyNameCastAlpha " ..
         "friendlyHealthTextOffsetX friendlyHealthTextOffsetY friendlyHealthTextSize friendlyHealthTextVisible " ..
         "friendlyHealthTextMouseover friendlyHealthTextFadeIn friendlyHealthTextFadeOut friendlyLevelAnchor " ..
-        "friendlyLevelOffsetX friendlyLevelOffsetY friendlyLevelSize friendlyLevelEnabled friendlyCastWidthDelta " ..
-        "friendlyCastHeight friendlyCastOffsetX friendlyCastOffsetY friendlyCastWidthMode friendlyCastManualWidth " ..
+        "friendlyLevelOffsetX friendlyLevelOffsetY friendlyLevelSize friendlyLevelEnabled friendlyLevelElite " ..
+        "friendlyCastWidthDelta friendlyCastHeight friendlyCastOffsetX friendlyCastOffsetY friendlyCastWidthMode friendlyCastManualWidth " ..
         "friendlyCastForeground friendlyCastTextOffsetX friendlyCastTextOffsetY friendlyCastTextEnabled friendlyCastCustomFont " ..
         "friendlyCastTextShadow friendlyCastSize friendlyCastOutline friendlyCastFont friendlyCastSizeOverride " ..
         "friendlyCastTimeOffsetX friendlyCastTimeOffsetY friendlyCastTimeFormat friendlyCastTimeSize friendlyCastTimeEnabled " ..

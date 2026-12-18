@@ -1,5 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
+local Style = NS.NameplateStyle
 local LOOK_BLIZZARD, LEVEL_BADGE = private.Mode.LOOK_BLIZZARD, private.Mode.LEVEL_BADGE
 local Key, PlateConfig = private.Key, private.PlateConfig
 local LevelBadgeShown = private.Geometry.LevelBadgeShown
@@ -26,7 +27,10 @@ end
 
 function Level.Hide(uf)
     local label = M.levelLabels[uf]
-    if Safe(label) then label:Hide() end
+    if Safe(label) then
+        label:Hide()
+        if label._suiteLevelRing then Style.PaintLevelRing(label._suiteLevelRing) end
+    end
 end
 
 -- uf: the plate the frame belongs to; a write combat holds back applies
@@ -125,20 +129,25 @@ local function ShowsNumber(uf, prefix, unit, config)
     return mode == "number" and (not forever or NativeHidden(uf.PlayerLevelDiffFrame) and NativeHidden(uf.LevelFrame))
 end
 
-local function Label(uf)
-    local label = M.levelLabels[uf]
-    if label then return label end
+-- New regions on a plate wait for the end of combat while its frames are protected (Retail: always in combat).
+local function Creatable(uf)
     local container = uf.HealthBarsContainer
     if not Safe(uf) or NS.IsCombatLocked() and (not NS.Client.isForever or Protected(uf) or Protected(container)) then
         M.pendingPlates[uf] = true
-        return
+        return false
     end
-    if not Safe(container) then return end
+    return Safe(container)
+end
+
+local function Label(uf)
+    local label = M.levelLabels[uf]
+    if label then return label end
+    if not Creatable(uf) then return end
     label = uf:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlateLevel")
-    label:SetPoint("RIGHT", container, "LEFT", -4, 0)
+    label:SetPoint("RIGHT", uf.HealthBarsContainer, "LEFT", -4, 0)
     label:SetWidth(24)
     label:SetJustifyH("RIGHT")
-    label._suiteLevelAnchor = 1
+    label._suiteLevelAnchor, label._suiteLevelJustify = 1, "RIGHT"
     label:SetTextColor(WHITE.r, WHITE.g, WHITE.b)
     label._suiteLevelColor = WHITE
     M.levelLabels[uf] = label
@@ -173,8 +182,21 @@ local function Anchor(uf, label, prefix, config)
     else
         label:SetPoint("RIGHT", uf.HealthBarsContainer, "LEFT", -4, 0)
     end
-    label:SetJustifyH(point and "CENTER" or "RIGHT")
-    label._suiteLevelAnchor = choice
+    label._suiteLevelAnchor, label._suiteLevelCentered = choice, point ~= nil
+end
+
+-- "Elite frame around the level" (Style.LevelRing). The classification is read with the level: on a plate paint,
+-- UNIT_LEVEL and UNIT_CLASSIFICATION_CHANGED (Skin.lua), never on a health update.
+local function PaintRing(uf, label, prefix, unit, config, unknown)
+    local ring = config[Key[prefix].LevelElite] and Style.LevelRing(UnitClassification(unit)) or nil
+    local regions = label._suiteLevelRing
+    if not regions then
+        if not ring or not Creatable(uf) then return nil end
+        regions = Style.LevelRingRegions(uf)
+        label._suiteLevelRing = regions
+    end
+    Style.PaintLevelRing(regions, label, ring, label._suiteLevelWidth or 24, unknown)
+    return ring
 end
 
 local function AtLevelCap(prefix, unit, config)
@@ -214,7 +236,7 @@ function Level.Paint(uf, prefix, unit, config)
         label._suiteLevelWidth = width
         label._suiteLevelHeight = height
     end
-    local value
+    local value, unknown
     if NS.Client.isForever then value = UnitEffectiveLevel(unit) else value = UnitLevel(unit) end
     if S.Public(value) and type(value) == "number" and value <= 0 then
         -- Friendly quest objects and level-zero helpers have no level to display.
@@ -222,17 +244,26 @@ function Level.Paint(uf, prefix, unit, config)
             Level.Hide(uf)
             return
         end
-        value = "??"
+        value, unknown = "??", true
         -- Forever can report an unknown effective level for an ordinary high-level enemy.
         if NS.Client.isForever then
             local rawLevel = UnitLevel(unit)
-            if S.Finite(rawLevel) and rawLevel > 0 then value = rawLevel end
+            if S.Finite(rawLevel) and rawLevel > 0 then value, unknown = rawLevel, false end
         end
     end
     -- SetText accepts secret text in the engine; never compare or format a
     -- secret level in addon Lua.
     label:SetText(value)
-    local color = prefix == "enemy" and config.enemyLevelColor and DifficultyColor(unit) or WHITE
+    local ring = PaintRing(uf, label, prefix, unit, config, unknown)
+    -- The ring sits on the number's middle, so a ringed number is centered like an anchored one.
+    local justify = (ring or label._suiteLevelCentered) and "CENTER" or "RIGHT"
+    if label._suiteLevelJustify ~= justify then
+        label:SetJustifyH(justify)
+        label._suiteLevelJustify = justify
+    end
+    local color = ring and unknown and Style.LevelRingBossText
+        or prefix == "enemy" and config.enemyLevelColor and DifficultyColor(unit)
+        or ring and Style.LevelRingText or WHITE
     if label._suiteLevelColor ~= color then
         label:SetTextColor(color.r, color.g, color.b)
         label._suiteLevelColor = color

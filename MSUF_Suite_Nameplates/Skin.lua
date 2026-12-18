@@ -449,7 +449,7 @@ local function OnUnitChanged(module, event, unit)
         if event == "UNIT_DISPLAYPOWER" and Power.enemyEnabled then Power.EnemyResourceChanged(uf, unit) end
         SetRole(uf, unit)
         AfterClassify(module)
-        if event == "UNIT_LEVEL" then
+        if event ~= "UNIT_DISPLAYPOWER" then -- level or classification: the number and its elite ring
             Level.Paint(uf, Prefix(uf), unit)
             -- The target arrows keep clear of a level badge that came or went.
             if M.targetUF == uf then RefreshTarget(uf) end

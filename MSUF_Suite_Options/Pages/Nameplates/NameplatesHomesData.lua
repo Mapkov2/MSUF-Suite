@@ -212,7 +212,7 @@ rules.healthText = {
     ["Only on mouseover"] = "*HealthTextMouseover *HealthTextFadeIn *HealthTextFadeOut",
 }
 rules.level = {
-    ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelEnabled *NameplateHideMaxLevel",
+    ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelElite *LevelEnabled *NameplateHideMaxLevel",
 }
 rules.cast = {
     ["Look"] = "*CastWidthMode *CastForeground *NativeCastFillTexture *NativeCastBackgroundTexture *CastSeamLine",

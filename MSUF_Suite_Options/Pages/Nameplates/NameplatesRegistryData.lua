@@ -327,6 +327,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
     },
     { "look",
         { "*LevelAppearance", K4, "enemyStyle", client = "forever" },
+        { "*LevelElite", K4, "*Markers", basics = true, searchWords = "elite rare boss dragon ring gold silver" },
     },
     { "colors",
         { "*LevelColor", { "enemy", E, "neutral", N }, "opt_fonts:fonts_name_power_colors", basics = true },

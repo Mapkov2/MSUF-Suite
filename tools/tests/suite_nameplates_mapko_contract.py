@@ -148,7 +148,7 @@ for _, forever in ipairs({ false, true }) do
         end
     end
     for _, side in ipairs({ "enemy", "friendly" }) do
-        newer[side .. "RaidIconSize"], newer[side .. "LevelAnchor"] = 22, 1
+        newer[side .. "RaidIconSize"], newer[side .. "LevelAnchor"], newer[side .. "LevelElite"] = 22, 1, false
         if side == "friendly" then newer.friendlyRaidIcon = true end
         for _, item in ipairs(ns.NameplateStyle.Status) do
             if ns.NameplateStyle.StatusSupported(item, side) then

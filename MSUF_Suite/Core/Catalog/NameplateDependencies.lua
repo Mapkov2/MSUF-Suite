@@ -14,7 +14,7 @@ end
 local SIDE_SWITCHES = {
     { "TextEnabled", "CustomFont", "TextShadow", "NameSize", "TextOutline" },
     { "CustomFont", "NameFont" },
-    { "LevelEnabled", "LevelSize", "LevelAnchor" },
+    { "LevelEnabled", "LevelSize", "LevelAnchor", "LevelElite" },
     { "RaidIcon", "RaidIconSize", "RaidIconOffsetX", "RaidIconOffsetY" },
     { "OuterFrame", "OuterFrameSize", "OuterFrameColor" },
     { "GlowEnabled", "GlowMode", "GlowColor" },
@@ -30,7 +30,7 @@ for _, side in ipairs({ "enemy", "friendly" }) do
         for i = 2, #switch do rules[side .. switch[i]].enableKey = side .. switch[1] end
     end
     if NS.Client.isForever then
-        Requires({ side .. "LevelSize", side .. "LevelAnchor" }, "levelAppearance", { [1] = true })
+        Requires({ side .. "LevelSize", side .. "LevelAnchor", side .. "LevelElite" }, "levelAppearance", { [1] = true })
     end
     -- Hidden castbars show no text or time (CastTime.Paint).
     Requires({ side .. "CastTextEnabled", side .. "CastTimeEnabled" }, "enemyCastEnabled", { [1] = true, [2] = true })

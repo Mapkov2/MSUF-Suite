@@ -29,7 +29,8 @@ function Status.Items(side, identity, target, scope)
     Add(Item("raid", "RaidIcon", "Raid marker", Placement("RaidIcon"), Placement("RaidIconSize"),
         Placement("RaidRelativeAnchor"), Placement("RaidIconOffsetX"), Placement("RaidIconOffsetY")))
     Add(Item("level", "Level", "Level text", Placement("LevelEnabled"), Placement("LevelSize"), Placement("LevelAnchor"),
-        Placement("LevelOffsetX"), Placement("LevelOffsetY"), side == "enemy" and Placement("LevelColor") or nil))
+        Placement("LevelOffsetX"), Placement("LevelOffsetY"), Placement("LevelElite"),
+        side == "enemy" and Placement("LevelColor") or nil))
     Add(Item("elite", "elite", "Boss and rare marker", Placement("EliteMarker"), Placement("EliteMarkerSize"),
         Placement("EliteMarkerAnchor"), Placement("EliteOffsetX"), Placement("EliteOffsetY")))
     Add(Item("quest", "quest", "Quest marker", Placement("QuestMarker"), Placement("QuestMarkerSize"),

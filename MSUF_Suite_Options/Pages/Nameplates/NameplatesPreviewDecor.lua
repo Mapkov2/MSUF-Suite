@@ -307,9 +307,16 @@ function Preview.PaintLevel(editor, s, m, setup, place)
     label:SetShown(not skull)
     label:SetText(sample)
     label:SetTextHeight(size)
-    label:SetJustifyH(number and not anchor and "RIGHT" or "CENTER")
-    local color = prefix == "enemy" and (not number or Get(m, "enemyLevelColor"))
-        and (m.role == 9 and TRIVIAL_DIFFICULTY_COLOR or FAIR_DIFFICULTY_COLOR)
+    -- An active part shows on every sample: the elite ring too (silver on the rare sample, gold on the others).
+    local ring = number and Get(m, prefix .. "LevelElite") and Style.LevelRing(m.role == 3 and "rare" or "elite")
+    if ring or s.levelRing then
+        s.levelRing = s.levelRing or Style.LevelRingRegions(level)
+        Style.PaintLevelRing(s.levelRing, level, ring, level:GetWidth(), sample == "??")
+    end
+    label:SetJustifyH(number and not anchor and not ring and "RIGHT" or "CENTER")
+    local color = ring and sample == "??" and Style.LevelRingBossText
+        or prefix == "enemy" and (not number or Get(m, "enemyLevelColor"))
+        and (m.role == 9 and TRIVIAL_DIFFICULTY_COLOR or FAIR_DIFFICULTY_COLOR) or ring and Style.LevelRingText
     if color then
         label:SetTextColor(color.r, color.g, color.b)
     else
