@@ -47,9 +47,13 @@ local HD_NAV_ICONS = {
     suite_chat = { 0, 4 }, suite_dataTexts = { 1, 4 },
     suite_skin = { 2, 4 }, suite_tooltips = { 4, 0 }, suite_qualityOfLife = { 3, 4 }, suite_macros = { 7, 1 },
 }
+-- Atlas version 3 (MSUF 8.0) has own symbols where these pages shared Chat's, Gameplay's and Miscellaneous'.
+local HD_NAV_ICONS_V3 = { suite_tooltips = { 7, 2 }, suite_macros = { 7, 4 }, suite_devMode = { 0, 5 } }
 local function AddIcons()
+    local v3 = (tonumber(P.T.navIconAtlasVersion) or 0) >= 3
     for _, page in ipairs(P.pages) do
-        P.HM.AddNavIcon(page.key, { icon = page.icon, hdIcon = HD_NAV_ICONS[page.key], accent = page.accent })
+        local hdIcon = v3 and HD_NAV_ICONS_V3[page.key] or HD_NAV_ICONS[page.key]
+        P.HM.AddNavIcon(page.key, { icon = page.icon, hdIcon = hdIcon, accent = page.accent })
     end
 end
 

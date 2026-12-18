@@ -2084,6 +2084,17 @@ assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " ..
     local chosen = T.navIconGrid.suite_bags
     Reattach()
     assert(T.navIconGrid.suite_bags == chosen, "reattaching replaces registered icons")
+    -- Version 3 hosts draw Tooltips, Macros and Dev Mode apart from Chat (4 0), Gameplay (7 1) and Miscellaneous (4 2).
+    T.navIconGrid, T.navIconAtlasVersion = {}, 3
+    Reattach()
+    local v3 = {}
+    for _, page in ipairs(optionsNS.pages) do
+        local cell = assert(T.navIconGrid[page.key], "HD icon missing: " .. page.key)
+        local key = cell[1] .. ":" .. cell[2]
+        assert(not v3[key] and key ~= "4:0" and key ~= "7:1" and key ~= "4:2", "a Suite page shares a navigation symbol: " .. page.key)
+        v3[key] = true
+    end
+    assert(v3["7:2"] and v3["7:4"] and v3["0:5"], "version 3 Suite symbols missing")
     T.navIconGrid, T.navIconAtlasVersion = legacy, nil
 end)()
 -- A host without those groups (Retail MSUF) keeps its own: Skinning joins
