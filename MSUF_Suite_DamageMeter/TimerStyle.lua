@@ -82,6 +82,7 @@ function D.LayoutMenuTimer(win, parent)
         top, bottom = math.min(top, y), math.max(bottom, y + th)
         frame.previewX, frame.previewY = x, y
         frame.text:SetText(D.CombatClock(95, c.timerFormat, c.timerDecimals and 0 or nil))
+        frame.clockSecond = nil
         frame.text:SetTextColor(frame.liveR, frame.liveG, frame.liveB)
         frame:Show()
     elseif frame then frame:Hide() end

@@ -7,7 +7,7 @@ local NS = P.NS
 local D = P.DamageMeter
 local M = D.M
 local Public, Finite = S.Public, S.Finite
-local max, min = math.max, math.min
+local max, min, floor, format = math.max, math.min, math.floor, string.format
 local TIP_WIDTH, TIP_PAD, TIP_ROW = 260, 6, 17
 
 local function StyleTabs(panel, view)
@@ -32,10 +32,11 @@ end
 
 -- The title runs from the back arrow to the Targets tab while the tabs show, else to the panel's
 -- edge: a hidden tab keeps its place, so a title anchored to it gets only the room the tabs leave.
+-- Without the back arrow (My spells) the title starts at the panel's edge.
 local function PlaceTitle(panel)
-    local baseline, tabs = M.style.baseline, panel.targetsTab:IsShown()
+    local baseline, tabs, back = M.style.baseline, panel.targetsTab:IsShown(), panel.back:IsShown()
     panel.title:ClearAllPoints()
-    panel.title:SetPoint("LEFT", panel.back, "RIGHT", 3, baseline)
+    panel.title:SetPoint("LEFT", back and panel.back or panel, back and "RIGHT" or "LEFT", 3, baseline)
     panel.title:SetPoint("RIGHT", tabs and panel.targetsTab or panel, tabs and "LEFT" or "RIGHT", -3, baseline)
 end
 
@@ -79,7 +80,7 @@ function D.EnsurePanel(win)
     panel:EnableMouseWheel(true)
     for script, handler in pairs(D.panelScripts) do panel:SetScript(script, handler) end
     panel.back = S.CreateTexture(panel, nil, "ARTWORK")
-    if not D.Atlas(panel.back, "common-icon-backarrow") then panel.back:Hide() end
+    panel.hasBack = D.Atlas(panel.back, "common-icon-backarrow")
     panel.title = S.CreateFontString(panel, nil, "OVERLAY")
     panel.title:SetJustifyH("LEFT")
     panel.title:SetWordWrap(false)
@@ -112,10 +113,12 @@ end
 function D.ShowPanel(win, blocked)
     local panel = D.EnsurePanel(win)
     local tabs = not blocked and D.targetTypes[win.meterType] == true
+    local bd = win.bd
     panel.targetsTab:SetShown(tabs)
     panel.spellsTab:SetShown(tabs)
+    -- My spells has nothing to go back to.
+    panel.back:SetShown(panel.hasBack and not bd.own)
     if panel.styleGen ~= M.styleGen then StylePanel(win) else PlaceTitle(panel) end
-    local bd = win.bd
     bd.open, bd.blocked, bd.offset = true, blocked, 0
     local name = bd.name
     panel.title:SetText(D.Short(name))
@@ -172,7 +175,7 @@ function D.CloseBreakdown(win, quiet)
     local bd = win.bd
     if not bd.open then return end
     bd.open, bd.source, bd.name, bd.guid, bd.creature, bd.duration = false, nil, nil, nil, nil, nil
-    bd.listSource, bd.view, bd.targetRevision, bd.recap, bd.paintedRecap = nil, nil, nil, nil, nil
+    bd.listSource, bd.view, bd.targetRevision, bd.recap, bd.paintedRecap, bd.own = nil, nil, nil, nil, nil, nil
     if win.bdRows then
         local owner = GameTooltip:GetOwner()
         for _, row in pairs(win.bdRows) do
@@ -185,6 +188,41 @@ function D.CloseBreakdown(win, quiet)
     if win.panel then win.panel:Hide() end
     win.dirty = true
     if not quiet and win.shown then D.Paint(win) end
+end
+
+-- "Show only my spells" (OwnSpells): the window shows the local player's
+-- breakdown for its meter and fight in place of the ranking. Whatever closes
+-- the panel (a meter, fight or combat change, a reset, a damage target), D.Paint
+-- opens it again. win.ownSpells is the setting (Window.lua D.SyncWindow).
+function D.WantsOwnSpells(win)
+    return win.ownSpells == true and win.meterType ~= D.THREAT
+end
+
+-- D.Paint asks first while the setting is on or the view still shows: true
+-- while the window shows My spells. The player's GUID, class and name are read
+-- when the view opens. UnitGUID("player") is plain, so the source getters take
+-- it in combat too.
+function D.ShowOwnSpells(win)
+    local bd = win.bd
+    if not D.WantsOwnSpells(win) then
+        if bd.own then D.CloseBreakdown(win, true) end
+        return false
+    end
+    local grouped = bd.view == "targets" or win.meterType == D.TYPE.EnemyDamageTaken
+    if not bd.own then
+        D.CloseBreakdown(win, true)
+        local guid, class = UnitGUID("player"), UnitClassBase("player")
+        if not Public(guid) or type(guid) ~= "string" or guid == "" then guid = nil end
+        bd.own, bd.guid, bd.creature, bd.view, bd.listSource, bd.targetRevision = true, guid, nil, "spells", nil, nil
+        bd.class = Public(class) and type(class) == "string" and class or ""
+        bd.name = win.damageTarget and win.damageTarget.name or UnitName("player")
+        grouped = true
+        D.ShowPanel(win, guid == nil)
+    end
+    -- Only grouped rows (targets, attackers) divide by the duration, so only
+    -- they read the running fight's length each paint.
+    if grouped then bd.duration = win.sessionID and win.pinDuration or D.Duration(win.sessionType) end
+    return true
 end
 
 -- A panel opened during combat holds a secret-bearing session snapshot. Once
@@ -206,6 +244,106 @@ local function RefreshTargetSession(win)
             bd.listSource, bd.name, bd.duration = source, name, session.durationSeconds
             break
         end
+    end
+end
+
+-- Spell markers: " · Killing blow", " · Avoidable" after the name and the
+-- overkill after the value, from readable flags only. In combat every flag is
+-- secret: the renders skip the markers and take painted ones off once (Unmark);
+-- the late paint after combat brings them back.
+-- A marked text sits on the text D.PaintSpell wrote: row.markName/markValue
+-- hold the marked texts, row.markBase/markPlain the texts under them. While a
+-- text still equals its marked text, PaintSpell did not repaint it, so nothing
+-- is written again. A marked value parks its memo in row.markA (row.mA false),
+-- so any other painter of a pooled row rewrites it; Remember restores the memo
+-- before PaintSpell while the marked value still shows.
+local muted, mutedGen = {}, nil
+-- The name color, dimmed, per class and style generation.
+local function MutedColor(class)
+    if mutedGen ~= M.styleGen then muted, mutedGen = {}, M.styleGen end
+    local color = muted[class]
+    if color then return color end
+    local style, r, g, b = M.style
+    if class ~= "" then r, g, b = S.ClassRGB(class) end
+    if not (style.leftClass and r) then r, g, b = style.leftR, style.leftG, style.leftB end
+    color = format("%02x%02x%02x", floor(r * 150), floor(g * 150), floor(b * 150))
+    muted[class] = color
+    return color
+end
+
+local tags -- 1 Killing blow, 2 Avoidable, 3 both
+local function Tag(spell, meterType)
+    local deadly, avoidable = spell.isDeadly, spell.isAvoidable
+    local kind = Public(deadly) and deadly == true and 1 or 0
+    -- In the avoidable damage meter every row is avoidable.
+    if meterType ~= D.TYPE.AvoidableDamageTaken and Public(avoidable) and avoidable == true then kind = kind + 2 end
+    if kind == 0 then return nil end
+    if not tags then
+        local blow, avoid = S.Text("Killing blow"), S.Text("Avoidable")
+        tags = { blow, avoid, format("%s \194\183 %s", blow, avoid) }
+    end
+    return tags[kind]
+end
+
+local function MarkName(row, tag)
+    local text = row.nameText:GetText()
+    if not Public(text) or type(text) ~= "string" then row.markName = nil return end
+    local color = tag and MutedColor(row.class or "")
+    if text == row.markName then
+        if tag == row.markTag and color == row.markColor then return end
+        text = row.markBase
+    elseif not tag then
+        row.markName = nil
+        return
+    end
+    if tag then
+        row.markBase, row.markTag, row.markColor = text, tag, color
+        text = format("%s |cff%s\194\183 %s|r", text, color, tag)
+    end
+    row.markName = tag and text or nil
+    row.nameText:SetText(text)
+end
+
+local function MarkValue(row, overkill)
+    local text = row.valueText:GetText()
+    if not Public(text) or type(text) ~= "string" then row.markValue = nil return end
+    if text == row.markValue then
+        if overkill == row.markOverkill then row.mA = false return end
+        text = row.markPlain
+    elseif not overkill then
+        row.markValue = nil
+        return
+    else
+        row.markA = row.mA
+    end
+    if overkill then
+        row.markPlain, row.markOverkill = text, overkill
+        text = format(S.Text("%s (%s overkill)"), text, D.Abbreviate(overkill))
+        row.markValue, row.mA = text, false
+    else
+        row.markValue, row.mA = nil, row.markA
+    end
+    row.valueText:SetText(text)
+end
+
+-- Returns whether the row carries a marker.
+local function MarkSpell(row, spell, meterType)
+    local tag, overkill = Tag(spell, meterType), spell.overkillAmount
+    if not Finite(overkill) or overkill <= 0 then overkill = nil end
+    if tag or row.markName then MarkName(row, tag) end
+    if overkill or row.markValue then MarkValue(row, overkill) end
+    return row.markName ~= nil or row.markValue ~= nil
+end
+
+local function Remember(row)
+    local text = row.valueText:GetText()
+    row.mA = Public(text) and text == row.markValue and row.markA or nil
+end
+
+local function Unmark(rows)
+    for _, row in pairs(rows) do
+        if row.markName then MarkName(row, nil) end
+        if row.markValue then MarkValue(row, nil) end
     end
 end
 
@@ -246,6 +384,11 @@ function D.RenderBreakdown(win)
     bd.offset = min(bd.offset, max(0, count - capacity))
     local duration = Finite(bd.duration) and bd.duration or 0
     local rows = win.bdRows
+    local mark = not M.inCombat
+    if not mark and win.marked then
+        win.marked = nil
+        Unmark(rows)
+    end
     for slot = 1, capacity do
         local index, row = bd.offset + slot, rows[slot]
         if index <= count then
@@ -257,7 +400,9 @@ function D.RenderBreakdown(win)
             if groups then
                 D.PaintGroup(row, groups[index], groups[1].amount, sum, duration, win.meterType, targets)
             else
+                if mark and row.markValue then Remember(row) end
                 D.PaintSpell(row, spells[index], source, win.meterType, bd.class, index)
+                if mark then win.marked = MarkSpell(row, spells[index], win.meterType) or win.marked end
             end
             row:Show()
         elseif row then
@@ -343,12 +488,19 @@ local function TipContent(frame, win, source, session)
     if not spellGroups then spellCount = D.Count(spells) end
     local spellShown = min(spellCount, M.config.tooltipRows)
     local duration = Finite(session.durationSeconds) and session.durationSeconds or 0
+    local mark = not M.inCombat
+    if not mark and frame.marked then
+        frame.marked = nil
+        Unmark(frame.rows)
+    end
     for i = 1, spellShown do
         local row = TipRow(frame, i, -(TIP_PAD + 18 + (i - 1) * TIP_ROW))
         if spellGroups then
             D.PaintGroup(row, spellGroups[i], spellGroups[1].amount, spellSum, duration, win.meterType)
         else
+            if mark and row.markValue then Remember(row) end
             D.PaintSpell(row, spells[i], detail, win.meterType, class, i)
+            if mark then frame.marked = MarkSpell(row, spells[i], win.meterType) or frame.marked end
         end
         row:Show()
     end
@@ -465,7 +617,7 @@ function D.BreakdownBack(region, button)
     local win = region.win
     if button == "RightButton" and win.bd.open and not win.bd.blocked and D.targetTypes[win.meterType] then
         D.SetBreakdownView(win, win.bd.view == "targets" and "spells" or "targets")
-    else
+    elseif not win.bd.own then
         D.CloseBreakdown(win)
     end
 end

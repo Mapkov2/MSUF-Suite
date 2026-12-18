@@ -20,7 +20,7 @@ end
 -- by their name after "w1". The rest of a window's keys are excluded on purpose.
 Windows.CATEGORIES = {
     { key = "meter", label = "Meter and fight", suffixes = { "Type", "Session", "HideHeaderTimer", "AutoCurrent", "SyncSession",
-        "MythicSwap", "MythicType", "RoleTank", "RoleHealer", "RoleDamager" } },
+        "MythicSwap", "MythicType", "RoleTank", "RoleHealer", "RoleDamager", "CombatType", "WipeType", "OwnSpells" } },
     { key = "size", label = "Size", suffixes = { "Width", "Height", "RaidRows", "Scale" } },
     { key = "behavior", label = "Window behavior", suffixes = { "Layer", "Locked", "ClickThrough" } },
     { key = "visibility", label = "Visibility", suffixes = { "LoadVisibility", "GroupCondition", "RequireTarget",

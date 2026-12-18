@@ -121,6 +121,9 @@ SlashCmdList={}
 MSUFSuite={}
 MSUF_NS={Client={Family="Mainline",Flavor="Mainline",SupportsEvent=function() return true end}}
 IsInInstance=function() return inside,instanceType end
+-- The instance and difficulty a world entry reports (instanceReset, Navigation.lua).
+local instanceID,difficultyID=1,1
+GetInstanceInfo=function() return "Instance",instanceType,difficultyID,"",5,0,false,instanceID,5 end
 IsInGroup=function() return grouped end
 -- What the window menu's Report entry asks about chat channels (Report.lua);
 -- the report contract brings groups, guild and target of its own.
@@ -330,7 +333,7 @@ Support.Load(root,"MSUF_Suite",Suite,"Core/GlowBorder.lua")
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Normalize(Suite.DB)
-local files={"Data","TargetFilter","CombatDetails","Recap","Navigation","Favorites","Styling","IconLayout","Rows","Window","Breakdown","Menus","PullCompareData","PullCompare","FightSummary","Report","TimerStyle","Timer","Visibility","Preview","Controller"}
+local files={"Data","TargetFilter","CombatDetails","Recap","Navigation","Favorites","Styling","IconLayout","Rows","Window","PinnedRows","Breakdown","Menus","PullCompareData","PullCompare","FightSummary","Report","TimerStyle","Timer","Visibility","Preview","Controller"}
 local private={}
 -- Blizzard builds its shared font objects at startup on every client.
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
@@ -1851,6 +1854,7 @@ if MSUF_DM_FEATURE_TESTS then
         Registered=Registered,Secret=Secret,Row=Row,Region=Region,Pick=Pick,
         SetCombat=function(value) combat=value end,
         SetZone=function(kind) inside=kind~="none";instanceType=kind end,
+        SetInstance=function(id,difficulty) instanceID,difficultyID=id,difficulty end,
         SetGroup=function(value) grouped=value end, SetTime=function(value) now=value end,
         SetRoster=function(value) roster=value;api.roster=value end,
         GetMenu=function() return lastMenu end}

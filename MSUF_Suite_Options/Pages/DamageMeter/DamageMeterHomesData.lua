@@ -13,7 +13,7 @@ local MYTHIC = RETAIL and " *MythicSwap *MythicType" or ""
 P.DamageMeterHomesData = {
     homes = {
         { key = "window", label = "Whole window", sub = "Size, place, font", parts = { "meter", "window", "anchor" },
-            sections = { "+Meter and fight", "Meter by role", "Size", "Attach to another window", "Mouse",
+            sections = { "+Meter and fight", "Meter by role", "Meter in combat", "Size", "Attach to another window", "Mouse",
                 -- On a window tab Font is the meter's one font: it changes every window.
                 -- Threat warning has rows on WoW Forever only (Retail drops it, D2); a section without rows is not shown.
                 "~Same for all windows", "Threat warning", "Font",
@@ -24,10 +24,10 @@ P.DamageMeterHomesData = {
             parts = { "header", "title", "buttons", "headerTimer" },
             sections = { "+Color", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
         { key = "bars", label = "Bars", sub = "Color, texture, height, border", parts = { "bars", "rowBorder", "separators" },
-            sections = { "+Color", "+Texture", "~In the list", "Always show me", "Rank numbers", "Deaths", "Lines between bars",
+            sections = { "+Color", "+Texture", "~In the list", "Always show me", "Group total", "Rank numbers", "Deaths", "Lines between bars",
                 "~How they look", "Border around each bar",
                 "Gradient and gloss", "Empty part of the bar", "Opacity", "Moves smoothly", "Space between bars" },
-            switches = { ["Always show me"] = "showPlayer", ["Rank numbers"] = "rank",
+            switches = { ["Always show me"] = "showPlayer", ["Group total"] = "totalRow", ["Rank numbers"] = "rank",
                 ["Lines between bars"] = "rowSeparators", ["Moves smoothly"] = "smoothFill" },
             styles = { ["Color"] = "tiles" } },
         { key = "icons", label = "Icons", sub = "Size, border", value = "iconStyle", parts = { "icon", "iconBorder" },
@@ -47,13 +47,14 @@ P.DamageMeterHomesData = {
     },
     rules = {
         meter = {
-            ["Meter and fight"] = "*Type *Session *AutoCurrent *SyncSession *HideHeaderTimer" .. MYTHIC,
-            ["Threat warning"] = not RETAIL and "threatWarning threatWarningAt" or nil,
+            ["Meter and fight"] = "*Type *Session *OwnSpells *AutoCurrent *SyncSession *HideHeaderTimer" .. MYTHIC,
             ["Meter by role"] = "*RoleTank *RoleHealer *RoleDamager",
+            ["Meter in combat"] = "*CombatType *WipeType",
+            ["Threat warning"] = not RETAIL and "threatWarning threatWarningAt" or nil,
             ["Font"] = "font outline rendering shadowOpacity shadowDistance textOpacity baseline",
             ["Look and menus"] = "look dropdownStyle",
             ["Windows and updates"] = "enabled windowCount refreshRate toggleHistory",
-            ["Resets"] = "autoCurrent confirmReset" .. (RETAIL and " mythicReset" or ""),
+            ["Resets"] = "autoCurrent confirmReset instanceReset" .. (RETAIL and " mythicReset" or ""),
             ["Chat reports"] = "reportLines",
         },
         window = {
@@ -85,7 +86,7 @@ P.DamageMeterHomesData = {
         bars = {
             ["Color"] = "classColors barColor",
             ["Texture"] = "barTexture",
-            ["Always show me"] = "showPlayer markSelf", ["Deaths"] = "estimateDeaths hideFeign", ["Rank numbers"] = "rank",
+            ["Always show me"] = "showPlayer markSelf", ["Group total"] = "totalRow", ["Deaths"] = "estimateDeaths hideFeign", ["Rank numbers"] = "rank",
             ["Gradient and gloss"] = "glossEnabled glossStrength gradientEnabled gradientStrength gradientColor"
                 .. " gradientDirLeft gradientDirRight gradientDirUp gradientDirDown",
             ["Empty part of the bar"] = "trackColor trackAlpha",

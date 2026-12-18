@@ -83,11 +83,14 @@ local paintedAt
 local screen, screenCounts = { durationSeconds = SAMPLE_SECONDS }, {}
 D.previewSample, D.previewCounts = screen, screenCounts
 
+-- With Show group total the first row is the total and the players follow.
 local function PaintRows(win, elapsed)
     local session = win.sampleFight
     local players = Players(session, win.sampleCount or #CLASS, elapsed or 0, D.countOnly[win.meterType])
+    local top = M.style.totalRow and D.PaintTotal(win, session, #players) or 0
     for i, row in ipairs(win.rows) do
-        if players[i] then D.PaintSource(row, players[i], i, session, win) end
+        local player = i > top and players[i - top]
+        if player then D.PaintSource(row, player, i - top, session, win) end
     end
 end
 local settings = {}
@@ -155,8 +158,9 @@ local function SpellSource(player)
 end
 
 -- "Breakdown open": the breakdown a click on the top player's row opens (Breakdown.lua D.ShowPanel,
--- D.RenderBreakdown): back arrow, name, the tabs where the meter has them, the spell rows. The
--- window's scripts come off its panel, tabs and rows; the tick never repaints it.
+-- D.RenderBreakdown): back arrow, name, the tabs where the meter has them, the spell rows. With Show
+-- only my spells the window always shows it, as the player's own (no back arrow). The window's
+-- scripts come off its panel, tabs and rows; the tick never repaints it.
 local function Details(win, enabled)
     if not enabled then
         D.CloseBreakdown(win, true)
@@ -174,8 +178,10 @@ local function Details(win, enabled)
         end
     end
     local player = D.countOnly[win.meterType] and CountSource(1) or Source(1)
-    local bd = win.bd
+    local bd, own = win.bd, D.WantsOwnSpells(win)
     bd.name, bd.class, bd.view, bd.source = player.name, player.classFilename, "spells", SpellSource(player)
+    bd.own = own
+    if own then bd.name, bd.class = UnitName("player"), UnitClassBase("player") or "" end
     D.ShowPanel(win, false)
     D.RenderBreakdown(win)
 end
@@ -305,13 +311,14 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
             win.sessionID, win.previewDuration = nil, nil
             win.overall = savedSession == D.SESSION.OVERALL
         end
-        win.index, win.meterType = index, c[keys.Type] - 1
+        win.index, win.meterType, win.ownSpells = index, c[keys.Type] - 1, c[keys.OwnSpells] == true
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
         win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS
-        EnsureRows(win, win.sampleCount)
+        local rows = win.sampleCount + D.TotalSlot(win, win.sampleCount)
+        EnsureRows(win, rows)
         D.LayoutMenuTimer(win, parent)
         PreviewFight(win)
         -- Turning smooth fill on shows it: the bars ease in from empty.
@@ -322,11 +329,11 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
         for i, row in ipairs(win.rows) do
             D.AnchorRow(row, win.body, i)
             D.StyleRow(row)
-            row:SetShown(i <= win.capacity and i <= win.sampleCount)
+            row:SetShown(i <= win.capacity and i <= rows)
         end
         PaintRows(win, paintedAt)
-        Details(win, details)
-        HoverTip(win, parent, kind == "hover")
+        Details(win, details or D.WantsOwnSpells(win))
+        HoverTip(win, parent, kind == "hover" and not win.bd.open)
         HoldTip(win, parent)
         win.status:Hide()
         win.frame:Show()
@@ -405,13 +412,17 @@ function S.DamageMeterTickMenuPreview(win, seconds, elapsed, due)
             if due then PaintScreen() else D.UpdateTimers() end
         end
     end
-    local painted = due and not win.detailsSample
+    local painted = due and not win.bd.open
     if painted then PaintRows(win, elapsed) end
     if M.style.headerClock and not win.hideHeaderTimer and not win.overall then D.SetTimerText(win, seconds) end
     local frame, c = win.sampleTimer, M.config
     if frame and win.previewTimerShown and frame.text then
-        local tenths = c.timerDecimals and math.floor((seconds % 1) * 10) or nil
-        frame.text:SetText(D.CombatClock(seconds, c.timerFormat, tenths))
+        -- One write per shown change (D.LayoutMenuTimer clears the memo when it writes).
+        local second, tenths = math.floor(seconds), c.timerDecimals and math.floor((seconds % 1) * 10) or false
+        if second ~= frame.clockSecond or tenths ~= frame.clockTenths or c.timerFormat ~= frame.clockFormat then
+            frame.clockSecond, frame.clockTenths, frame.clockFormat = second, tenths, c.timerFormat
+            D.SetCombatClock(frame.text, second, c.timerFormat, tenths or nil)
+        end
     end
     return painted, due
 end

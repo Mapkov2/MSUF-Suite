@@ -19,6 +19,7 @@ Styling.lua
 IconLayout.lua
 Rows.lua
 Window.lua
+PinnedRows.lua
 Breakdown.lua
 Menus.lua
 PullCompareData.lua

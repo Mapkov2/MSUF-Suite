@@ -37,7 +37,8 @@ D.ROW_BORDER, D.TEXT_STYLE, D.VALUE_FORMAT = NS.DamageMeterRowBorder, NS.DamageM
 local suffixes = { "Type", "Session", "Width", "Height", "X", "Y", "Locked", "LoadVisibility", "GroupCondition", "RequireTarget",
     "HideDungeon", "HideDelve", "HideRaid",
     "HidePvP", "HideWorld", "HideHeaderTimer", "AutoCurrent", "SyncSession", "MythicSwap", "MythicType", "Scale", "ClickThrough",
-    "RoleTank", "RoleHealer", "RoleDamager", "RaidRows", "AnchorWindow", "AnchorSide", "AnchorGap" }
+    "RoleTank", "RoleHealer", "RoleDamager", "RaidRows", "AnchorWindow", "AnchorSide", "AnchorGap", "CombatType", "WipeType",
+    "OwnSpells" }
 for i = 1, D.MAX do
     local keys = {}
     for _, suffix in ipairs(suffixes) do keys[suffix] = "w" .. i .. suffix end
@@ -63,6 +64,14 @@ end
 function D.EncounterActive()
     local active = C_InstanceEncounter.IsEncounterInProgress()
     return Public(active) and active == true
+end
+
+-- D.Short for a name its caller already found secret (D.PaintSource): the
+-- same Ambiguate, without a second secret test.
+function D.ShortSecret(name)
+    local config = M.config
+    if config and config.showRealm then return name end
+    return Ambiguate(name, "short")
 end
 
 -- Ambiguate accepts secret names; its result goes directly to text sinks.

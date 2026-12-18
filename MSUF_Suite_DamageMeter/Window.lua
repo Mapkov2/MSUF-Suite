@@ -6,9 +6,7 @@ local NS, S = P.NS, P.Suite
 -- BOTTOMRIGHT, the same format MSUF Edit Mode writes.
 local D = P.DamageMeter
 local M = D.M
-local Public, Finite = S.Public, S.Finite
--- The client's secret test (Platform.lua) for the list paint.
-local IsSecret = NS.IsSecret
+local Public, Finite, IsSecret = S.Public, S.Finite, NS.IsSecret
 local floor, max, min, format = math.floor, math.max, math.min, string.format
 local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
 local ORDER = { "settings", "reset", "session", "type", "target" }
@@ -162,18 +160,19 @@ function D.ApplySession(win, value, sessionID, duration)
     D.SyncWatch()
 end
 
--- Settings are the authority; runtime picks survive a Refresh while the
--- saved value is unchanged.
+-- Settings are the authority; runtime picks and overlays survive a Refresh
+-- while the saved value is unchanged.
 function D.SyncWindow(win)
     local c, keys = M.config, D.KEYS[win.index]
     local meterType = c[keys.Type] - 1
     if meterType ~= win.cfgType then
         D.ClearTarget(win)
-        win.cfgType, win.meterType = meterType, meterType
+        win.cfgType, win.meterType, win.overlay = meterType, meterType, nil
         D.SyncWatch()
         D.CloseBreakdown(win, true)
         win.offset, win.dirty = 0, true
     end
+    win.ownSpells = c[keys.OwnSpells] == true -- read per paint (D.Paint, Breakdown.lua D.ShowOwnSpells)
     local value = c[keys.Session]
     if value ~= win.cfgSession then
         D.ApplySession(win, value, nil, nil)
@@ -401,7 +400,8 @@ end
 
 function D.UpdateTitle(win)
     local text = D.TypeName(win.meterType)
-    if win.damageTarget then text = format("%s: %s", text, win.damageTarget.name) end
+    local filter = D.WantsOwnSpells(win) and S.Text("My spells") or win.damageTarget and win.damageTarget.name
+    if filter then text = format("%s: %s", text, filter) end
     if win.meterType == D.THREAT then
         -- Threat reads the watched enemy, never a fight session.
         local enemy = D.ThreatEnemyName()
@@ -468,21 +468,6 @@ function D.SetShown(win, show)
     end
 end
 
-function D.LocalIndex(sources, count)
-    for i = 1, count do
-        local flag = sources[i].isLocalPlayer
-        if not IsSecret(flag) and flag == true then return i end
-    end
-    return 0
-end
-
--- showPlayer can pin the own row into the first or last slot; one extra
--- scroll step keeps the list end reachable while that pin is active.
-function D.MaxOffset(win, count)
-    local extra = (M.style.showPlayer and count > win.capacity and win.capacity > 1) and 1 or 0
-    return max(0, count - win.capacity + extra)
-end
-
 local function Separator(row, edge)
     local line = row.separator
     if not line then
@@ -546,13 +531,17 @@ function D.Render(win)
     local session = win.session
     local sources = session and session.combatSources
     local count = D.Count(sources)
-    local capacity = win.capacity
+    local top = M.style.totalRow and D.PaintTotal(win, session, count) or 0 -- the group total's slot (PinnedRows.lua)
+    local capacity = win.capacity - top
     win.count = count
     local offset = min(win.offset, D.MaxOffset(win, count))
     win.offset = offset
     local pinSlot, pinIndex = 0, 0
+    -- One secret test of the shared bar maximum per paint (D.PaintSource).
+    local secretMax = session and IsSecret(session.maxAmount)
     if M.style.showPlayer and count > capacity and capacity > 0 then
-        local own = D.LocalIndex(sources, count)
+        local own = D.LocalIndex(sources, count, win.ownIndex)
+        win.ownIndex = own
         if own > 0 and own <= offset then
             pinSlot, pinIndex = 1, own
         elseif own > offset + capacity then
@@ -567,9 +556,9 @@ function D.Render(win)
     for slot = 1, shown do
         local index = offset + slot
         if slot == pinSlot then index = pinIndex elseif pinSlot == 1 then index = offset + slot - 1 end
-        local row = rows[slot] or CreateListRow(win, slot)
+        local row = rows[slot + top] or CreateListRow(win, slot + top)
         row.index = index
-        D.PaintSource(row, sources[index], index, session, win)
+        D.PaintSource(row, sources[index], index, session, win, secretMax)
         if slot == pinSlot then
             local edge = slot == 1 and "BOTTOM" or "TOP"
             if not row.sepShown or row.separatorEdge ~= edge then
@@ -580,14 +569,14 @@ function D.Render(win)
             row.sepShown = nil
             row.separator:Hide()
         end
-        if slot > previousShown then row:Show() end
+        if slot + top > previousShown then row:Show() end
     end
-    for slot = shown + 1, win.paintedRows do
+    for slot = shown + top + 1, win.paintedRows do
         local row = rows[slot]
         row.index = nil
         row:Hide()
     end
-    win.paintedRows = shown
+    win.paintedRows = shown + top
     D.UpdateStatus(win, count)
 end
 
@@ -596,7 +585,7 @@ function D.Paint(win, session, reuseSession)
     -- a threat window never hears them.
     if M.sessionMuted and win.meterType ~= D.THREAT then D.ResumeSessionUpdates() end
     win.dirty = false
-    if win.bd.open then
+    if (win.ownSpells or win.bd.own) and D.ShowOwnSpells(win) or win.bd.open then
         D.RefreshBreakdown(win)
         return
     end

@@ -27,6 +27,7 @@ local function Choices(win)
     data = { current = { win = win, value = D.SESSION.CURRENT }, overall = { win = win, value = D.SESSION.OVERALL },
         keys = {} }
     data.keys.Locked = { win = win, suffix = "Locked" }
+    data.keys.OwnSpells = { win = win, suffix = "OwnSpells" }
     for _, suffix in ipairs(HIDES) do data.keys[suffix] = { win = win, suffix = suffix } end
     win.menuData = data
     return data
@@ -64,18 +65,36 @@ local function Changed(win)
     win.offset, win.timerSecond, win.dirty = 0, false, true
     D.UpdateTitle(win)
 end
-function D.SetWindowType(win, meterType, writes)
-    if win.meterType == meterType then return end
+-- The meter a window shows, at once and unsaved: a pick below or an overlay
+-- (Navigation.lua). A batch (role, Mythic+ or overlay picks) restyles its
+-- headers and syncs watch and events once on commit. Returns true on a change.
+function D.ShowMeter(win, meterType, batched)
+    if win.meterType == meterType then return false end
     D.ClearTarget(win)
-    win.meterType, win.cfgType = meterType, meterType
+    win.meterType = meterType
     if M.style.numberFormat == D.VALUE_FORMAT.COLUMNS then
         for _, row in pairs(win.rows) do row.styleGen = nil end
     end
-    if not writes and win.styleGen == M.styleGen then D.StyleHeader(win) end
-    D.SyncWatch()
-    -- Threat listens only while a shown window shows it.
-    D.UpdateEvents()
+    if not batched then
+        if win.styleGen == M.styleGen then D.StyleHeader(win) end
+        D.SyncWatch()
+        -- Threat listens only while a shown window shows it.
+        D.UpdateEvents()
+    end
     Changed(win)
+    return true
+end
+
+-- A role or Mythic+ pick (writes) under an overlay changes only the saved
+-- meter, which shows when the overlay ends. A pick by hand ends the overlay.
+function D.SetWindowType(win, meterType, writes)
+    if writes and win.overlay then
+        if win.cfgType ~= meterType then win.cfgType, writes[D.KEYS[win.index].Type] = meterType, meterType + 1 end
+        return
+    end
+    if win.meterType == meterType and not win.overlay then return end
+    win.overlay, win.cfgType = nil, meterType
+    D.ShowMeter(win, meterType, writes ~= nil)
     if writes then
         writes[D.KEYS[win.index].Type] = meterType + 1
     elseif not D.Persist(D.KEYS[win.index].Type, meterType + 1) and win.shown and not win.faded then
@@ -484,6 +503,10 @@ local function SettingsMenu(_, root, win)
     local item = root:CreateCheckbox(S.BlizzardText("DAMAGE_METER_LOCK_WINDOW", rules[keys.Locked].label), KeyChecked, KeyToggled,
         data.keys.Locked)
     if locked then CombatLocked(item) end
+    if win.meterType ~= D.THREAT then
+        item = root:CreateCheckbox(S.Text(rules[keys.OwnSpells].label), KeyChecked, KeyToggled, data.keys.OwnSpells)
+        if locked then CombatLocked(item) end
+    end
     root:CreateDivider()
     for _, suffix in ipairs(HIDES) do
         item = root:CreateCheckbox(S.Text(rules[keys[suffix]].label), KeyChecked, KeyToggled, data.keys[suffix])

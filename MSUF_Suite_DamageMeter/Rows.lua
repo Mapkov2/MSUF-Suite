@@ -16,7 +16,7 @@ local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VAL
 local RATE_ONLY, PRIMARY_ONLY = VALUE_FORMAT.RATE, VALUE_FORMAT.PRIMARY
 local COLUMNS, CUSTOM = VALUE_FORMAT.COLUMNS, VALUE_FORMAT.CUSTOM
 local NEGATIVE_INFINITY = -HUGE
-local THREAT, DEATHS, Short = D.THREAT, TYPE.Deaths, D.Short
+local THREAT, DEATHS, Short, ShortSecret = D.THREAT, TYPE.Deaths, D.Short, D.ShortSecret
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -420,14 +420,15 @@ local function RankFill(rank)
 end
 
 -- tagged: the caller's secrets carry the Quantity tag (threat values), which 12.2 bars accept.
-local function SetPlainBar(row, maxValue, value, tagged, rank)
+-- secretMax/secretValue: the caller's IsSecret of maxValue/value, or nil to test here.
+local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secretValue)
     local bar = row.bar
     row.full = nil
-    local secretMax = IsSecret(maxValue)
+    if secretMax == nil then secretMax = IsSecret(maxValue) end
     if not secretMax and not (type(maxValue) == "number" and maxValue == maxValue and maxValue > -HUGE and maxValue < HUGE) then
         maxValue = 0
     end
-    local secretValue = IsSecret(value)
+    if secretValue == nil then secretValue = IsSecret(value) end
     if not secretValue and not (type(value) == "number" and value == value and value > -HUGE and value < HUGE) then
         value = 0
     end
@@ -559,10 +560,10 @@ end
 -- Value formats: per second only, primary only, "a (b)", "a | b", or the
 -- custom layout. The primary value is the rate for Dps/Hps; interrupts and
 -- dispels show counts.
-function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent)
+function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent, secretTotal)
     local style = M.style
     local fmt = style.numberFormat
-    local secretTotal = IsSecret(total)
+    if secretTotal == nil then secretTotal = IsSecret(total) end
     if not secretTotal and not (type(total) == "number" and total > NEGATIVE_INFINITY and total < HUGE) then
         total = 0
     end
@@ -639,7 +640,7 @@ end
 
 -- Keep the hot list painter's fixed lookups local. Threat.lua owns its ranks.
 local SetValueText = D.SetValueText
-function D.PaintSource(row, source, index, session, win)
+function D.PaintSource(row, source, index, session, win, secretMax)
     local meter = M
     if row.styleGen ~= meter.styleGen then D.StyleRow(row) end
     local style, meterType = meter.style, win.meterType
@@ -647,7 +648,7 @@ function D.PaintSource(row, source, index, session, win)
         local name = source.name
         if IsSecret(name) then
             row.rawName = nil
-            row.nameText:SetText(Short(name))
+            row.nameText:SetText(ShortSecret(name))
         elseif name ~= row.rawName then
             row.rawName = name
             row.nameText:SetText(Short(name))
@@ -705,10 +706,9 @@ function D.PaintSource(row, source, index, session, win)
         return
     end
     row.mDeath = nil
-    D.SetBar(row, session.maxAmount, source.totalAmount, false, index)
-    if style.showValues then
-        SetValueText(row, meterType, source.totalAmount, source.amountPerSecond, session.totalAmount, false)
-    end
+    local total, secretTotal = source.totalAmount, IsSecret(source.totalAmount)
+    D.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
+    if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal) end
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.

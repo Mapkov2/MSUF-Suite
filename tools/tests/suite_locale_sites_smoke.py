@@ -83,9 +83,9 @@ OPTION_KEYS = {
     ("Pages/Chat/ChatHomesData.lua", "field:switches", "'bubbleOwn' .. key"),
     # Meter and reset setting lists vary by client.
     ("Pages/DamageMeter/DamageMeterHomesData.lua", "field:rules",
-     "'*Type *Session *AutoCurrent *SyncSession *HideHeaderTimer' .. MYTHIC"),
+     "'*Type *Session *OwnSpells *AutoCurrent *SyncSession *HideHeaderTimer' .. MYTHIC"),
     ("Pages/DamageMeter/DamageMeterHomesData.lua", "field:rules",
-     "'autoCurrent confirmReset' .. ( RETAIL and ' mythicReset' or '' )"),
+     "'autoCurrent confirmReset instanceReset' .. ( RETAIL and ' mythicReset' or '' )"),
     # Window count tile ID. The name holds the formatted caption.
     ("Pages/DamageMeter/DamageMeterLooks.lua", "field:items", "'count' .. count"),
     # Slot part ID used to group settings.

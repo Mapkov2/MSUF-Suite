@@ -74,7 +74,7 @@ function D.BuildStyle()
     style.rank, style.numberFormat, style.valueOrder, style.valueSeparator, style.percent, style.showPlayer =
         c.rank, c.numberFormat, c.valueOrder, c.valueSeparator, c.percent, c.showPlayer
     style.emphasis = c.markSelf or c.valueHeat
-    style.markSelf, style.valueHeat = c.markSelf, c.valueHeat
+    style.markSelf, style.valueHeat, style.totalRow = c.markSelf, c.valueHeat, c.totalRow
     D.BuildValuePlan(style)
     style.smoothFill = c.smoothFill == NS.DamageMeterSmoothFill.ON
     D.UseBarFill(style.smoothFill)
@@ -373,6 +373,7 @@ local function CombatStart(self)
         local win = D.windows[i]
         if win and win.damageTarget then D.ClearTarget(win) D.CloseBreakdown(win, true) D.UpdateTitle(win) end
     end
+    if M.overlays then D.CombatMeters(true) end
     D.HideTip()
     D.EvaluateVisibility()
     D.MarkAll()
@@ -404,6 +405,7 @@ local function CombatEnd()
     D.StopClock()
     D.CancelPaint()
     M.nextPaint = nil
+    if M.overlays then D.CombatMeters(false) end
     CloseBlocked()
     -- Saved picks made in combat refresh the whole module; otherwise paint once.
     if not D.FlushWrites() then
@@ -413,13 +415,14 @@ local function CombatEnd()
     end
     D.lateJob:Request()
 end
-local function Encounter(self, event)
+local function Encounter(self, event, _, _, _, _, success)
     D.InvalidateTargets()
     if event == "ENCOUNTER_START" then
         M.inEncounter = true
         D.ClearPins()
     elseif event == "ENCOUNTER_END" then
         M.inEncounter, M.nextPaint = false, nil
+        if M.overlays then D.EncounterEnded(success) end
         if not M.anyShown then D.UpdateEvents() end
         if not M.inCombat and D.lateJob then D.lateJob:Request() end
     end
@@ -434,7 +437,8 @@ local function ApplyLoginRole()
 end
 
 -- isInitialLogin: the first world entry of a session, when the role meters apply.
-local function World(self, _, isInitialLogin)
+local function World(self, event, isInitialLogin, isReloadingUi)
+    D.EnteredWorld(event, isInitialLogin, isReloadingUi)
     CloseAnalyses()
     D.ClearIdentities()
     D.InvalidateTargets()
@@ -485,10 +489,6 @@ local function SpecChanged(_, _, unit)
     else
         D.RemoteSpecChanged(unit)
     end
-end
-local function KeyStart(self)
-    if self.config.mythicReset then C_DamageMeter.ResetAllCombatSessions() end
-    D.MythicStart()
 end
 -- Fires after a restriction lifted: session data is readable again.
 local function Restriction(_, _, _, state)
@@ -555,10 +555,10 @@ function D.UpdateEvents()
     local remoteSpecs = D.TrackRemoteSpecs(M.available and c.iconStyle == D.ICON.SPEC and M.preview ~= true
         and (shown or (M.load.combat and not M.sessionHidden)))
     WantThreat(threat)
-    Want("PLAYER_REGEN_DISABLED", clock or M.compareOpen, CombatStart)
+    Want("PLAYER_REGEN_DISABLED", D.Overlays(possible) or clock or M.compareOpen, CombatStart)
     Want("PLAYER_REGEN_ENABLED", clock or M.inCombat, CombatEnd)
     local roles = D.WantsRoleMeters()
-    Want("PLAYER_ENTERING_WORLD", clock or roles or M.compareOpen, World)
+    Want("PLAYER_ENTERING_WORLD", clock or roles or M.compareOpen or D.WantsInstanceReset(), World)
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
     Want("INSPECT_READY", remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)
@@ -567,13 +567,13 @@ function D.UpdateEvents()
     Want("GROUP_ROSTER_UPDATE", (possible and M.load.group) or (shown and D.WantsGroupDetails())
         or threat or M.autoInspectSpecs or M.remoteSpecs or possible and WantsRaidRows(c), Roster)
     local mythic = D.WantsMythicEvents()
-    Want("CHALLENGE_MODE_START", mythic, KeyStart)
+    Want("CHALLENGE_MODE_START", mythic, D.MythicStart)
     Want("CHALLENGE_MODE_COMPLETED", mythic, D.MythicEnd)
     Want("DAMAGE_METER_COMBAT_SESSION_UPDATED", data, SessionUpdated)
     Want("DAMAGE_METER_CURRENT_SESSION_UPDATED", shown, CurrentUpdated)
     Want("DAMAGE_METER_RESET", shown or M.compareOpen, Reset)
     Want("ENCOUNTER_START", shown, Encounter)
-    Want("ENCOUNTER_END", shown or M.inEncounter, Encounter)
+    Want("ENCOUNTER_END", shown or M.inEncounter or M.overlays, Encounter)
     Want("ADDON_RESTRICTION_STATE_CHANGED", shown, Restriction)
 end
 
@@ -713,7 +713,7 @@ function M:Disable()
             D.CloseBreakdown(win, true)
             win.targetCache = nil
             D.ClearTarget(win)
-            win.shown, win.hover, win.previewed = false, false, false
+            win.shown, win.hover, win.previewed, win.cfgType = false, false, false, nil
             D.StopEntrance(win)
             win.frame:Hide()
         end

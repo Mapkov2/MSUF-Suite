@@ -111,6 +111,8 @@ B.Section(id, "general", "Windows and data", {
     Choice("windowEntrance", "Window animations", 1, { "None", "Fade in", "Slide up", "Slide down" }),
     Bool("autoCurrent", "Back to the current fight when combat starts", true),
     Bool("mythicReset", "Reset data when a Mythic+ keystone starts", true),
+    B.Tooltip(Bool("instanceReset", "Reset data when you enter another instance", false),
+        "Not on login, reload or when you walk back into the same instance."),
     Bool("toggleTimer", "Meter hotkey also toggles combat timer", true),
     Bool("toggleHistory", "Meter hotkey also toggles spell history", false),
     Bool("confirmReset", "Ask before resetting data", true),
@@ -155,6 +157,7 @@ B.Section(id, "bars", "Bars", {
     B.Bool("estimateDeaths", "Estimate hidden death times", false),
     B.Bool("hideFeign", "Hide confirmed feign deaths", true),
     Bool("showPlayer", "Keep your own bar visible", true),
+    B.Tooltip(Bool("totalRow", "Show group total", false), "One extra row at the top with the whole group's amount."),
     Bool("glossEnabled", "Glossy bars", false),
     B.Tooltip(Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5), "0 = off."),
     Bool("gradientEnabled", "Bar gradient", false),
@@ -367,7 +370,7 @@ B.Section(id, "timerDock", "Timer placement", {
 do
     local Derive = B.Derive
     local defaultTypes = { 1, 3, 8, 6, 10 }
-    -- A choice of any meter, or none: the Mythic+ start and each role.
+    -- A choice of any meter, or none: the Mythic+ start, each role, combat and a boss wipe.
     local meterOrKeep = { "Keep selected meter", unpack(NS.DamageMeterTypeLabels) }
     local windowVisibility = { "Same as All windows", "Always", "In combat", "Out of combat", "Mouseover", "Never" }
     local ROLE_TIP = "Applies at login and when you change specialization."
@@ -410,6 +413,10 @@ do
         RoleTank = B.Tooltip(Choice("", "Meter as tank", 1, meterOrKeep), ROLE_TIP),
         RoleHealer = B.Tooltip(Choice("", "Meter as healer", 1, meterOrKeep), ROLE_TIP),
         RoleDamager = B.Tooltip(Choice("", "Meter as damage dealer", 1, meterOrKeep), ROLE_TIP),
+        CombatType = B.Tooltip(Choice("", "Meter in combat", 1, meterOrKeep), "The window returns to its own meter when combat ends."),
+        WipeType = B.Tooltip(Choice("", "Meter after a boss wipe", 1, meterOrKeep),
+            "Shown after a failed boss attempt until the next fight starts."),
+        OwnSpells = B.Tooltip(Bool("", "Show only my spells", false), "Lists your own spells for this meter instead of the group."),
         LoadVisibility = Choice("", "When to show", 1, windowVisibility),
         GroupCondition = Choice("", "Group condition", NS.DamageMeterGroupCondition.ANY, { "Any group status", "Solo", "In a group" }),
         RequireTarget = Bool("", "Require a target", false),
@@ -449,6 +456,9 @@ do
             Derive(WIN_PROTOS.RoleTank, p .. "RoleTank"),
             Derive(WIN_PROTOS.RoleHealer, p .. "RoleHealer"),
             Derive(WIN_PROTOS.RoleDamager, p .. "RoleDamager"),
+            Derive(WIN_PROTOS.CombatType, p .. "CombatType"),
+            Derive(WIN_PROTOS.WipeType, p .. "WipeType"),
+            Derive(WIN_PROTOS.OwnSpells, p .. "OwnSpells"),
         }, { window = i })
         B.Section(id, p, title, {
             Derive(WIN_PROTOS.LoadVisibility, p .. "LoadVisibility"),
