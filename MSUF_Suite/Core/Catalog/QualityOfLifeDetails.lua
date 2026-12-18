@@ -25,33 +25,8 @@ B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     Number("fadeOut", "Fade out (seconds)", 0, 0, 2, .05),
 })
 
-B.Module("threatMeter", {
-    title = "Threat meter (Forever)", description = "Your group's threat on the enemy you watch, with an optional second window for your focus.",
-    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-    available = function()
-        if not NS.Client.isForever then return false, "Threat meter is available in WoW Forever" end
-        return true
-    end,
-    editElement = "main",
-    -- Omen's own threat list covers the same data.
-    conflicts = { "Omen" },
-})
-B.Section("threatMeter", "threat_meter", "Threat meter", {
-    Choice("windows", "Watched enemies", 1, { "Target", "Focus", "Target and focus" }),
-    Bool("includePets", "List group pets"),
-    Choice("numberMode", "Shown value", 1, { "Threat points", "Share of the tank's threat", "Share of your pull threshold" }),
-    Bool("showThreshold", "Mark where you would pull aggro", true),
-    B.Tooltip(Number("pullAlert", "Pull warning sound at (%)", 0, 0, 100, 5),
-        "Plays a sound when your threat reaches this share of your pull threshold; 0 = off."),
-    Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width", 260, 140, 600),
-    Number("rowHeight", "Row height", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
-    Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Number("mainX", "Main window X", 350, -4000, 4000), Number("mainY", "Main window Y", -150, -3000, 3000),
-    Number("focusX", "Focus window X", 350, -4000, 4000), Number("focusY", "Focus window Y", 100, -3000, 3000),
-})
-NS.AddQoLTextStyle("threatMeter", "threat_meter", "Threat meter", 80)
--- MSUF Edit Mode's popup sets each window's X and Y; the rules stay for the movers, profile import and undo.
-for _, key in ipairs({ "mainX", "mainY", "focusX", "focusY" }) do NS.SuiteCatalog.threatMeter.rules[key].hidden = true end
+-- The threat meter (threatMeter) retired 2026-12-18 by owner order: the Damage Meter's threat windows (WoW Forever)
+-- list the same threat, also on bosses, and carry its pull warning sound. Saved threatMeter settings stay untouched.
 B.Module("flightTimer", {
     title = "Flight Route Timer (Forever)", description = "Learn flight-master route times, show the route and request landing at the next stop.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",

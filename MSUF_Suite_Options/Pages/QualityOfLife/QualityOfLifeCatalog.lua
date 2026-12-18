@@ -148,8 +148,6 @@ local GROUPS = {
         sections = { "filtered_loot" } },
     { id = "skyriding", title = "Skyriding HUD (Retail)", switch = "enabled",
         sections = { "flight_hud", "flight_typography", "flight_colors" } },
-    { id = "threatMeter", title = "Threat meter (Forever)", switch = "enabled", sections = { "threat_meter" },
-        aliases = { "aggro meter", "threat list", "bedrohungsliste" } },
     { id = "glimmer", title = "Glimmer (Forever)", switch = "enabled",
         sections = { "glimmer_objects", "glimmer_appearance" },
         aliases = { "glimmer", "glimmern", "questhelp", "quest help", "questhelper", "quest helper", "questhilfe",
@@ -232,7 +230,7 @@ end
 local function GameplayGroups()
 return {
     Subgroup("combatInformation", "Combat information",
-        "actionTracker selfCombatText floatingCombatText combatStatsHUD targetDistance threatMeter targetDotEstimate castEnhancements"),
+        "actionTracker selfCombatText floatingCombatText combatStatsHUD targetDistance targetDotEstimate castEnhancements"),
     Subgroup("combatCues", "Combat cues", "burningRushCue combatMovementCue combatPetStatus cursorEffects procAlerts"),
     Subgroup("groupCombat", "Group combat", "battleRes groupBloodlust groupDeathAlert innervateCue enemyCastStack"),
 }

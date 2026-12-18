@@ -347,7 +347,6 @@ local featureAliases = {
     { "enemyCastStack", { "enemy casts", "cast list" } },
     { "xpBar", { "exp bar", "erfahrungsleiste" } },
     { "targetDistance", { "range finder", "zielreichweite" } },
-    { "threatMeter", { "aggro meter", "threat list", "bedrohungsliste" } },
     { "flightTimer", { "taxi timer", "flight path timer" } },
     { "chatProfileLinks", { "raider io", "raiderio", "warcraft logs", "warcraftlogs", "wcl",
         "applicant profiles", "group finder profile links", "right click raider io", "right click warcraft logs",

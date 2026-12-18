@@ -79,11 +79,10 @@ local function AlertCatalog()
     for _, name in ipairs({ "MikScrollingBattleText", "Parrot", "xCT+" }) do
         Check(Has(catalog.selfCombatText.conflicts, name), "own combat text does not yield to " .. name)
     end
-    Check(Has(catalog.threatMeter.conflicts, "Omen"), "the threat meter does not yield to Omen")
 end
 
 -- Today's text of each surface: outlined and smooth, with the shadow it drew.
-local TEXT_STYLES = { actionTracker = false, enemyCastStack = 70, threatMeter = 80 }
+local TEXT_STYLES = { actionTracker = false, enemyCastStack = 70 }
 local function TextStyleCatalog()
     for id, opacity in pairs(TEXT_STYLES) do
         local rules = catalog[id].rules

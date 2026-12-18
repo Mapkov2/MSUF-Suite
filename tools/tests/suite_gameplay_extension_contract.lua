@@ -211,8 +211,8 @@ for id in pairs(features) do
     moved = moved + 1
     Check(P.GameplayPage.Relocated(id), "module not relocated: " .. id)
 end
--- 16 combat helpers plus the target DoT estimate and castbar enhancements (Combat information).
-Check(moved == 18, "wrong Gameplay inventory")
+-- 15 combat helpers plus the target DoT estimate and castbar enhancements (Combat information).
+Check(moved == 17, "wrong Gameplay inventory")
 local rows = {}
 for _, row in ipairs(P.SearchRows()) do
     local id = row.suiteModuleId

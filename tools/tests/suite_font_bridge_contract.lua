@@ -6,10 +6,10 @@ local blizzardApplies = 0
 MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { enabled = true, typography = {
     enabled = true, followMSUF = true,
 } }, Typography = { ApplyConfigured = function() blizzardApplies = blizzardApplies + 1 end } }
--- threatMeter has no font setting of its own and draws with the MSUF font.
-local S = { started = true, order = { "actionbars", "bags", "minimap", "chat", "threatMeter" }, states = {
+-- helper stands for a module without a font setting of its own: it draws with the MSUF font.
+local S = { started = true, order = { "actionbars", "bags", "minimap", "chat", "helper" }, states = {
     actionbars = { active = true }, bags = { active = true },
-    minimap = { active = false }, chat = { active = true }, threatMeter = { active = true },
+    minimap = { active = false }, chat = { active = true }, helper = { active = true },
 } }
 function S.Apply(id) applied[#applied + 1] = id end
 local NS = { Suite = S, Skin = { enabled = true }, GlobalFontPath = function() return path end,
@@ -18,7 +18,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", NS)
 assert(MSUFSuite_ApplyFontsFromMSUF == S.ApplyGlobalFont)
 MSUFSuite_ApplyFontsFromMSUF()
 assert(#applied == 4 and applied[1] == "actionbars" and applied[2] == "bags" and applied[3] == "chat"
-    and applied[4] == "threatMeter", "font changes should refresh every active Suite module, and only those")
+    and applied[4] == "helper", "font changes should refresh every active Suite module, and only those")
 assert(blizzardApplies == 1, "MSUF font did not reach the embedded Blizzard typography engine")
 MSUFSuite_ApplyFontsFromMSUF()
 assert(#applied == 4 and blizzardApplies == 1,

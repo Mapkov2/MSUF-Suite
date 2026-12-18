@@ -50,7 +50,6 @@ def reached(english, rel):
 # ------------------------------------------------------------ shown text keeps its sink
 CORE, OPTIONS = "MSUF_Suite/Core/", "MSUF_Suite_Options/Pages/"
 SINKS = [
-    ("Threat meter is available in WoW Forever", CORE + "Catalog/QualityOfLifeDetails.lua"),
     ("Flight Route Timer is available in WoW Forever", CORE + "Catalog/QualityOfLifeDetails.lua"),
     ("Installation failed", CORE + "Installer.lua"),
     ("not loaded", CORE + "Menu.lua"),

@@ -4350,7 +4350,7 @@ local qolFeaturesByCategory = {
         "castEnhancements_cast_extras", "targetDotEstimate_target_dot_estimate",
         "floatingCombatText_floating_combat_text", "procAlerts_proc_alerts",
         "actionTracker_action_tracker", "selfCombatText_self_combat_text", "combatStatsHUD_secondary_stats",
-        "targetDistance_target_distance", "threatMeter_threat_meter", "burningRushCue_burning_rush_cue",
+        "targetDistance_target_distance", "burningRushCue_burning_rush_cue",
         "combatMovementCue_movement_cue", "combatPetStatus_pet_status", "cursorEffects_cursor_effects",
         "battleRes_battle_res", "groupBloodlust_bloodlust_lockout", "groupDeathAlert_group_death_alert",
         "innervateCue_innervate_cue", "enemyCastStack_dungeon_casts",

@@ -75,7 +75,6 @@ SIZE_FIELDS = {
     QOL + 'Skyriding.lua:"flight"': ("width", "barHeight", "scale"),
     QOL + 'TargetDistance.lua:"distance"': ("width", "scale"),
     QOL + 'TargetDistance.lua:"attached"': ("width", "scale"),
-    QOL + 'ThreatMeter.lua:key': ("width", "rowHeight", "scale"),
     'MSUF_Suite_Tooltips/TooltipDetails.lua:"tooltip"': (),
 }
 # Specs (or their size controls) built outside the call: builder file, start marker, end marker (None: file end).

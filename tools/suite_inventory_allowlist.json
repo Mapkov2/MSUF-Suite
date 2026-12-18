@@ -22127,38 +22127,6 @@
     },
     {
       "category": "rule_metadata",
-      "item": "[\"number\",false,-4000,4000,1,\"\"]",
-      "replacement": "[\"number\",true,-4000,4000,1,\"\"]",
-      "owners": [
-        "forever:threatMeter.mainX",
-        "retail:threatMeter.mainX"
-      ],
-      "movers": [
-        "MSUFSuite.threatMeter:main"
-      ],
-      "basis": "moved",
-      "evidence": "MSUF_Suite_QualityOfLife/ThreatMeter.lua registers MSUFSuite.threatMeter:main for this coordinate.",
-      "reason": "Edit Mode owns the position. The numeric range, step and setting key are unchanged.",
-      "date": "2026-12-15"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"number\",false,-4000,4000,1,\"\"]",
-      "replacement": "[\"number\",true,-4000,4000,1,\"\"]",
-      "owners": [
-        "forever:threatMeter.focusX",
-        "retail:threatMeter.focusX"
-      ],
-      "movers": [
-        "MSUFSuite.threatMeter:focus"
-      ],
-      "basis": "moved",
-      "evidence": "MSUF_Suite_QualityOfLife/ThreatMeter.lua registers MSUFSuite.threatMeter:focus for this coordinate.",
-      "reason": "Edit Mode owns the position. The numeric range, step and setting key are unchanged.",
-      "date": "2026-12-15"
-    },
-    {
-      "category": "rule_metadata",
       "item": "[\"number\",false,-3000,3000,1,\"\"]",
       "replacement": "[\"number\",true,-3000,3000,1,\"\"]",
       "owners": [
@@ -22202,38 +22170,6 @@
       ],
       "basis": "moved",
       "evidence": "MSUF_Suite_QualityOfLife/Group/GroupRaidShortcuts.lua registers MSUFSuite.groupRaidShortcuts:tools for this coordinate.",
-      "reason": "Edit Mode owns the position. The numeric range, step and setting key are unchanged.",
-      "date": "2026-12-15"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"number\",false,-3000,3000,1,\"\"]",
-      "replacement": "[\"number\",true,-3000,3000,1,\"\"]",
-      "owners": [
-        "forever:threatMeter.mainY",
-        "retail:threatMeter.mainY"
-      ],
-      "movers": [
-        "MSUFSuite.threatMeter:main"
-      ],
-      "basis": "moved",
-      "evidence": "MSUF_Suite_QualityOfLife/ThreatMeter.lua registers MSUFSuite.threatMeter:main for this coordinate.",
-      "reason": "Edit Mode owns the position. The numeric range, step and setting key are unchanged.",
-      "date": "2026-12-15"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"number\",false,-3000,3000,1,\"\"]",
-      "replacement": "[\"number\",true,-3000,3000,1,\"\"]",
-      "owners": [
-        "forever:threatMeter.focusY",
-        "retail:threatMeter.focusY"
-      ],
-      "movers": [
-        "MSUFSuite.threatMeter:focus"
-      ],
-      "basis": "moved",
-      "evidence": "MSUF_Suite_QualityOfLife/ThreatMeter.lua registers MSUFSuite.threatMeter:focus for this coordinate.",
       "reason": "Edit Mode owns the position. The numeric range, step and setting key are unchanged.",
       "date": "2026-12-15"
     },
@@ -24671,6 +24607,230 @@
       "evidence": "MSUF_Suite/Core/Catalog/BuffReminders.lua keeps readyCheckMana. tools/tests/suite_buff_reminders_contract.lua checks personal, party and raid warnings.",
       "reason": "The ready check now includes other healers alongside the player.",
       "date": "2026-12-17"
+    },
+    {
+      "category": "modules",
+      "item": "[\"*:threatMeter\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "module_metadata",
+      "item": "[\"*:threatMeter\",*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"*:threatMeter\",*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:threatMeter.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:threatMeter.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "choices",
+      "item": "[\"*:threatMeter.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:threatMeter*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:threatMeter.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:threatMeter.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "movers",
+      "item": "MSUFSuite.threatMeter:main",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "movers",
+      "item": "MSUFSuite.threatMeter:focus",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "%.1f%% of pull",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "%.1f%% of tank",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Focus threat",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Focus window X",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Focus window Y",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "List group pets",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Main window X",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Main window Y",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Mark where you would pull aggro",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Rows shown",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Share of the tank's threat",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Share of your pull threshold",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Shown value",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Threat meter",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Threat meter (Forever)",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Threat points",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "locale",
+      "item": "Watched enemies",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
+      "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
+      "date": "2026-12-18"
     }
   ]
 }

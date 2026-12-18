@@ -79,7 +79,6 @@ local HELP = {
     loot_window = "Gamepad mode, master loot and protected loot use Blizzard's window.",
     battle_res = "Shows the shared charges in Mythic+ and raid encounters.",
     flight_hud = "Shows while Skyriding is available; unknown charges show as dashes.",
-    threat_meter = "The red mark shows where you would pull aggro, not where you match the tank.",
     flight_route = "Route times are learned from completed flights and kept in this profile.",
     player_auras = "Blizzard still owns the auras; place the rows here or in MSUF Edit Mode.",
     player_aura_skins = "While Player aura layout is on, it paints the buttons itself.",

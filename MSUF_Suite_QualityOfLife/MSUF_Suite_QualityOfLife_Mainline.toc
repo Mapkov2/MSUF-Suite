@@ -155,7 +155,6 @@ InnervateCue.lua
 DurabilityAlert.lua
 BattleRes.lua
 Skyriding.lua
-ThreatMeter.lua
 Forever\ForeverFlightTimes.lua
 Forever\ForeverFlightDistances.lua
 Navigation\FlightTimerData.lua

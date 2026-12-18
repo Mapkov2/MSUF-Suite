@@ -1,5 +1,5 @@
--- Per-event budgets of the coalesced QoL and Modules paths: ThreatMeter,
--- CombatStatsHUD, GroupBloodlust and the observed Mythic+ pull. Each module
+-- Per-event budgets of the coalesced QoL and Modules paths: CombatStatsHUD,
+-- GroupBloodlust and the observed Mythic+ pull. Each module
 -- runs on the shipped Runtime.lua context (and its timers) against the
 -- client's frame clock (Support.Clock). Events reach the routing frame the
 -- way the client delivers them. Only instructions of shipped Suite code are
@@ -21,7 +21,6 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 -- paints) 540 -> 441. The readability holds for the restriction epoch and an
 -- unchanged Ready writes nothing.
 local BASELINE = {
-    threatMeter = { steady = 58, burst = 1314, burstKB = .198 },
     combatStatsHUD = { steady = 20, burst = 606, burstKB = .250 },
     groupBloodlust = { steady = 25, burst = 441, burstKB = .156 },
     observedPull = { steady = 28, burst = 532, burstKB = .156 },
@@ -249,36 +248,6 @@ end
 
 local function Settle()
     clock.Advance(1)
-end
-
------------------------------------------------------------------- ThreatMeter
-do
-    local threats = { player = { false, 1, 90, 99, 9000 }, party1 = { true, 3, 100, 100, 10000 } }
-    UnitExists = function(unit) return unit == "player" or unit == "party1" or unit == "target"
-        or unit == "targettarget" end
-    UnitCanAssist = function() return false end
-    UnitCanAttack = function(_, unit) return unit == "target" or unit == "targettarget" end
-    UnitDetailedThreatSituation = function(unit) return unpack(threats[unit] or {}) end
-    UnitName = function(unit) return unit end
-    UnitClass = function() return "Warrior", "WARRIOR" end
-    UnitIsUnit = function(a, b) return a == b end
-    IsInRaid = function() return false end
-    GetNumGroupMembers = function() return 2 end
-    RAID_CLASS_COLORS = { WARRIOR = { r = .7, g = .5, b = .3 } }
-    SOUNDKIT = { RAID_WARNING = 1 }
-    PlaySound = Noop
-    local config = Defaults("threatMeter", "QualityOfLifeDetails")
-    config.enabled = true
-    local m = Start("threatMeter", "ThreatMeter.lua", nil, config)
-    Settle()
-    local function Event() Fire("UNIT_THREAT_LIST_UPDATE", "target") end
-    Budget("threatMeter", "steady", Event, function() Settle(); Event() end)
-    Budget("threatMeter", "burst", function()
-        for _ = 1, 10 do Event() end
-        Settle()
-    end, Settle)
-    assert(m.active and #reported == 0, "threat meter raised: " .. tostring(reported[1]))
-    Stop(m)
 end
 
 ------------------------------------------------------------------ CombatStatsHUD

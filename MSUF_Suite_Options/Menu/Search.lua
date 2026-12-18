@@ -417,7 +417,7 @@ end
 -- only returns the current state. Writes still use the normal undo path.
 local searchSwitches = {
     battleRes = true, groupBloodlust = true, groupDeathAlert = true, actionTracker = true,
-    targetDistance = true, threatMeter = true, cursorEffects = true, enemyCastStack = true,
+    targetDistance = true, cursorEffects = true, enemyCastStack = true,
 }
 local function FeatureSwitch(row, value)
     local id = row.suiteModuleId

@@ -77,6 +77,8 @@ local retiredRoutes = { enabled = true, radar = true }
 Suite.DB.suite.modules.gatheringRoutes = retiredRoutes
 local retiredSummary = { enabled = true, showMythicPlus = true, keepRuns = 30 }
 Suite.DB.suite.modules.runSummary = retiredSummary
+local retiredThreat = { enabled = true, windows = 3, pullAlert = 90 }
+Suite.DB.suite.modules.threatMeter = retiredThreat
 Suite.Suite.Normalize(Suite.DB)
 assert(Suite.DB.suite.modules.partyEffects == retiredCelebrations, "normalization changed legacy profile data")
 -- Native spellbook enums/namespaces exist even while the new opt-in helper is off.
@@ -132,6 +134,11 @@ assert(Suite.DB.suite.modules.runSummary == retiredSummary and retiredSummary.ke
     and not Suite.SuiteCatalog.runSummary and not Suite.Suite.instances.runSummary
     and not SlashCmdList.MSUFSUITERUNS and not Suite.Suite.Set("runSummary", "enabled", true),
     "the retired run summary registered from a legacy profile or rewrote its settings")
+-- The Quality of Life threat meter retired into the Damage Meter's threat windows (2026-12-18).
+assert(Suite.DB.suite.modules.threatMeter == retiredThreat and retiredThreat.pullAlert == 90
+    and not Suite.SuiteCatalog.threatMeter and not Suite.Suite.instances.threatMeter
+    and not Suite.Suite.Set("threatMeter", "enabled", true),
+    "the retired threat meter registered from a legacy profile or rewrote its settings")
 local count = 0
 for id in pairs(Suite.Suite.instances) do
     assert(Suite.Suite.catalog[id], "unknown module registration")
@@ -139,7 +146,7 @@ for id in pairs(Suite.Suite.instances) do
 end
 -- The shared notice owner and supported QoL tools are available on Forever.
 -- Craft shopping and mail templates remain Retail-only.
-assert(count == 105 and Suite.Suite.instances.auctionPriceTooltip
+assert(count == 104 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.bnetToast and Suite.Suite.instances.cheapestItem
     and Suite.Suite.instances.lootRolls and Suite.Suite.instances.navigation and Suite.Suite.instances.foreverWorldMap and Suite.Suite.instances.gatheringTooltips
     and Suite.Suite.instances.groupFinderLocations
@@ -167,7 +174,7 @@ assert(count == 105 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.characterUpgradeWindow and Suite.Suite.instances.lootToastFilter
     and Suite.Suite.instances.combatMovementCue and Suite.Suite.instances.professionAppearance
     and Suite.Suite.instances.trustedPartyInvites and Suite.Suite.instances.burningRushCue
-    and Suite.Suite.instances.threatMeter and Suite.Suite.instances.flightTimer and Suite.Suite.instances.characterExtras
+    and Suite.Suite.instances.flightTimer and Suite.Suite.instances.characterExtras
     and Suite.Suite.instances.merchantList and Suite.Suite.instances.tooltipDetails
     and Suite.Suite.instances.popupAttention and Suite.Suite.instances.notificationHistory
     and Suite.Suite.instances.inventoryArchive and Suite.Suite.instances.inventoryProtection

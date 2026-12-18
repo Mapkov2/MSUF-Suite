@@ -15,7 +15,6 @@ local POSITION = {
     innervateCue = { hidden = { "x", "y" }, kept = { "point", "width", "height", "scale" } },
     durabilityAlert = { hidden = { "x", "y" }, kept = { "point", "width", "height", "scale" } },
     groupRaidShortcuts = { hidden = { "panelX", "panelY" }, kept = { "panelPoint", "panelScale" } },
-    threatMeter = { hidden = { "mainX", "mainY", "focusX", "focusY" }, kept = { "width", "rowHeight", "scale" } },
     selfCombatText = { hidden = { "x", "y" }, kept = { "point", "width", "fontSize", "distance" } },
 }
 for id, keys in pairs(POSITION) do
