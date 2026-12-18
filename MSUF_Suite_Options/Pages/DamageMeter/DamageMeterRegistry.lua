@@ -112,6 +112,9 @@ local function DroppedTable() return {
         "mythicReset w1MythicSwap w2MythicSwap w3MythicSwap w4MythicSwap w5MythicSwap w1MythicType",
         "w2MythicType w3MythicType w4MythicType w5MythicType",
     },
+    { "D2", "Only WoW Forever has a threat meter, so this setting has nothing to act on here.", client = "retail",
+        "threatWarning threatWarningAt",
+    },
 } end
 -- Conditions and notes a setting row shows (its hint field holds the code).
 local function HintTable() return {
@@ -119,6 +122,7 @@ local function HintTable() return {
     H2 = { kind = "requires", text = "Works for damage meters in 5-player dungeons only." },
     H3 = { kind = "override", text = "Hidden windows keep their settings." },
     H4 = { kind = "override", text = "Moves and sizes with the names." },
+    H5 = { kind = "requires", text = "Plays while a threat window is visible." },
 } end
 -- END REGISTRY TABLES
 

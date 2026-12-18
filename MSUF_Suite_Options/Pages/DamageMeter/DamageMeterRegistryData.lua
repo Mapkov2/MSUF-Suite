@@ -45,6 +45,10 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY, ONE)
             { "confirmReset", ONE, "general", basics = true },
             { "reportLines", ONE, "general" },
             { "favoriteMeters", ONE, false, hidden = true, noControl = true, keep = true },
+            -- Shared, not meter-wide: a window tab that shows threat lists its warning too.
+            { "threatWarning", SH, "general", client = "forever", hint = "H5",
+                searchWords = "threat meter aggro meter threat list omen" },
+            { "threatWarningAt", SH, "general", client = "forever" },
         },
         { "meter",
             { "*Type", WIN, "windows", basics = true },

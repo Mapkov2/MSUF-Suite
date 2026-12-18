@@ -117,6 +117,13 @@ B.Section(id, "general", "Windows and data", {
     Choice("reportLines", "Lines in chat reports", 2, { "3 lines", "5 lines", "10 lines" }),
     B.String("favoriteMeters", "Favorite meters", "0,2,5,9", 128),
 })
+-- WoW Forever's threat windows can warn before you pull aggro (Threat.lua Warn);
+-- Retail has no threat meter, so the rules are hidden there (below).
+B.Section(id, "general", "Windows and data", {
+    Bool("threatWarning", "Warning sound before you pull aggro", false),
+    B.Tooltip(Number("threatWarningAt", "Warn at (% of your pull threshold)", 90, 5, 95, 5),
+        "Bosses hide threat numbers: there it plays once you pass the tank."),
+})
 B.Section(id, "bars", "Bars", {
     Texture("barTexture", "Bar texture"),
     Number("barHeight", "Bar height", 18, 8, 40),
@@ -472,6 +479,9 @@ rules.favoriteMeters.hidden = true
 -- WoW Forever has no Mythic+ keystones: like the window's Mythic+ choices
 -- above, the reset has nothing to act on (D.WantsMythicEvents).
 rules.mythicReset.hidden = NS.Client.isForever or nil
+rules.threatWarning.hidden = not NS.Client.isForever or nil
+rules.threatWarningAt.hidden = rules.threatWarning.hidden
+rules.threatWarningAt.enableKey = "threatWarning"
 rules.leftColor.disabledBy = "leftClassColor"
 rules.rightColor.disabledBy = "rightClassColor"
 rules.barColor.disabledBy = "classColors"

@@ -2,7 +2,8 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 -- Threat mode (WoW Forever): a meter window lists the group's threat on the
 -- enemy you watch, like Omen did: highest first, each member's share of the
--- tank's threat, and a red "Pull aggro" row where you would take aggro. The
+-- tank's threat, a red "Pull aggro" row where you would take aggro and, when
+-- switched on, a warning sound before you reach it (Warn below). The
 -- rows, styles, scrolling and own-row pin are the meter's own: the snapshot
 -- below has the shape of a C_DamageMeter session (combatSources, maxAmount).
 --
@@ -152,6 +153,25 @@ local function ByThreat(a, b)
     return a.order < b.order
 end
 
+-- The pull warning (Omen's): one sound each time your share of the pull
+-- threshold climbs to the set level. It re-arms below that level, while you
+-- tank and on a new enemy. A restricted enemy hides the numbers but not the
+-- state (SecretWhenUnitThreatStateRestricted spares player-to-enemy queries):
+-- there it is the moment you pass the tank (status 1: not tanking, above the tank).
+local function Warn(share, restricted)
+    local config, reached = M.config, false
+    if config.threatWarning then
+        if share then
+            reached = share >= config.threatWarningAt
+        elseif restricted then
+            local status = UnitThreatSituation("player", T.enemy)
+            reached = Public(status) and status == 1
+        end
+    end
+    if reached and not T.warned then PlaySound(SOUNDKIT.RAID_WARNING, "Master") end
+    T.warned = reached
+end
+
 -- The snapshot of the watched enemy's threat list. Plain values sort highest
 -- first, number the members and add the pull row. A player who is not tanking
 -- holds scaledPercentage of the pull threshold and rawPercentage of the tank's
@@ -159,7 +179,7 @@ end
 -- own numbers, whether or not the tank is in the group.
 function D.ThreatSession()
     if T.stale then D.ThreatRoster() end
-    local n, top, threshold, pullShare, restricted = 0, 0, nil, nil, false
+    local n, top, threshold, pullShare, restricted, share = 0, 0, nil, nil, false, nil
     local enemy = T.enemy
     for i = 1, enemy and T.count or 0 do
         local tanking, _, scaled, raw, threat = UnitDetailedThreatSituation(T.units[i], enemy)
@@ -177,11 +197,12 @@ function D.ThreatSession()
             else
                 if threat > top then top = threat end
                 if T.own[i] and not tank and Finite(scaled) and scaled > 0 then
-                    threshold, pullShare = threat * 100 / scaled, raw * 100 / scaled
+                    threshold, pullShare, share = threat * 100 / scaled, raw * 100 / scaled, scaled
                 end
             end
         end
     end
+    Warn(share, restricted)
     for i = #list, n + 1, -1 do list[i] = nil end
     if restricted then
         -- Unsorted, so unnumbered: every bar takes its member's share of the tank as it is.
@@ -287,6 +308,7 @@ end
 
 -- PLAYER_TARGET_CHANGED.
 function D.ThreatTargetChanged()
+    T.warned = false
     if D.ThreatTarget() then D.UpdateEvents() end
     UpdateTitles()
     Changed()

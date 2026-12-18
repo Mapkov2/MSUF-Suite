@@ -15,7 +15,8 @@ P.DamageMeterHomesData = {
         { key = "window", label = "Whole window", sub = "Size, place, font", parts = { "meter", "window", "anchor" },
             sections = { "+Meter and fight", "Meter by role", "Size", "Attach to another window", "Mouse",
                 -- On a window tab Font is the meter's one font: it changes every window.
-                "~Same for all windows", "Font",
+                -- Threat warning has rows on WoW Forever only (Retail drops it, D2); a section without rows is not shown.
+                "~Same for all windows", "Threat warning", "Font",
                 "Look and menus", "Windows and updates", "Resets", "Chat reports" } },
         { key = "shown", label = "When shown", sub = "Combat, group, animation", value = "*LoadVisibility", parts = { "windowShown" },
             sections = { "+When it shows", "Hide in", "Animation" } },
@@ -47,6 +48,7 @@ P.DamageMeterHomesData = {
     rules = {
         meter = {
             ["Meter and fight"] = "*Type *Session *AutoCurrent *SyncSession *HideHeaderTimer" .. MYTHIC,
+            ["Threat warning"] = not RETAIL and "threatWarning threatWarningAt" or nil,
             ["Meter by role"] = "*RoleTank *RoleHealer *RoleDamager",
             ["Font"] = "font outline rendering shadowOpacity shadowDistance textOpacity baseline",
             ["Look and menus"] = "look dropdownStyle",

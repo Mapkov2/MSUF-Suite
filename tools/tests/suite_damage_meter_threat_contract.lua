@@ -424,6 +424,65 @@ for _, unreadable in ipairs({false,true}) do
 end
 UnitIsUnit=originalIsUnit
 
+------------------------------------------------------------------ pull warning sound
+-- One sound each time the player's share of the pull threshold climbs to the set level; it re-arms below it,
+-- while tanking and on a new target. A restricted enemy uses the threat state instead (1: above the tank).
+SOUNDKIT={RAID_WARNING=8959}
+local sounds,status={},0
+PlaySound=function(kit,channel) sounds[#sounds+1]=kit..":"..channel end
+UnitThreatSituation=function(unit,enemy)
+    assert(unit=="player" and enemy=="target","the threat state was read for "..tostring(unit).." on "..tostring(enemy))
+    return status
+end
+units.targettarget,friendlyTarget,hostile=nil,false,{target=true}
+Event("PLAYER_TARGET_CHANGED")
+local function PaintAt(scaled)
+    threats={player={false,1,scaled,scaled,scaled*100},party1={true,3,100,100,20000}}
+    Event("UNIT_THREAT_LIST_UPDATE","target")
+    RunThreatPaint()
+end
+PaintAt(95)
+assert(#sounds==0,"the pull warning played while switched off")
+PaintAt(50)
+assert(S.Set("damageMeter","threatWarning",true) and c.threatWarningAt==90,"the pull warning did not switch on at 90%")
+PaintAt(85)
+assert(#sounds==0,"the pull warning played below its level")
+PaintAt(90)
+assert(#sounds==1 and sounds[1]=="8959:Master","the pull warning did not play the raid warning on Master at its level")
+PaintAt(97)
+assert(#sounds==1,"the pull warning repeated while the player stayed above its level")
+PaintAt(60)
+PaintAt(92)
+assert(#sounds==2,"the pull warning did not re-arm below its level")
+threats.player={true,3,100,100,30000}
+Event("UNIT_THREAT_LIST_UPDATE","target")
+RunThreatPaint()
+PaintAt(95)
+assert(#sounds==3,"the pull warning did not re-arm while the player tanked")
+Event("PLAYER_TARGET_CHANGED")
+PaintAt(95)
+assert(#sounds==4,"a new enemy did not re-arm the pull warning")
+-- Restricted: the numbers are secret, the state is not.
+threats={player={Secret(),Secret(),Secret(),Secret(),Secret()},party1={Secret(),Secret(),Secret(),Secret(),Secret()}}
+status=0
+Event("UNIT_THREAT_LIST_UPDATE","target")
+RunThreatPaint()
+assert(#sounds==4,"a restricted enemy warned below the tank")
+for _,state in ipairs({1,1}) do
+    status=state
+    Event("UNIT_THREAT_LIST_UPDATE","target")
+    RunThreatPaint()
+end
+assert(#sounds==5,"a restricted enemy did not warn once when the player passed the tank")
+status=Secret()
+Event("UNIT_THREAT_LIST_UPDATE","target")
+RunThreatPaint()
+assert(#sounds==5,"a secret threat state played the pull warning")
+assert(S.Set("damageMeter","threatWarning",false))
+PaintAt(60)
+PaintAt(99)
+assert(#sounds==5,"the pull warning played after it was switched off")
+
 ------------------------------------------------------------------ leaving threat releases everything
 D.SetWindowType(win,0)
 assert(not Registered("UNIT_THREAT_LIST_UPDATE") and not Registered("PLAYER_TARGET_CHANGED") and not Registered("UNIT_TARGET")
@@ -431,4 +490,4 @@ assert(not Registered("UNIT_THREAT_LIST_UPDATE") and not Registered("PLAYER_TARG
 -- WoW Forever's sample players keep the bare name (owner 2026-12-11; Retail's carry the realm, Data.lua D.SampleName).
 local samplePlayer=D.ThreatSample().combatSources[2]
 assert(samplePlayer.name=="WARRIOR" and D.SampleName("Player 1")=="Player 1","a WoW Forever sample player carries a realm")
-print("suite_damage_meter_threat_contract: OK (picker tile, Omen rows, pull row, restricted sinks, C filter, coalesced paints)")
+print("suite_damage_meter_threat_contract: OK (picker tile, Omen rows, pull row, pull warning, restricted sinks, C filter, coalesced paints)")
