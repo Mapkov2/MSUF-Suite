@@ -123,11 +123,17 @@ local PVP_CATEGORY_BUTTON = {
     role = "navigation", radius = 8, inset = 2, pillHeight = 60,
     regions = { "Background", "Ring" },
 }
-local PVP_ACTIVITY = {
-    role = "card", activeRole = "navigationActive", radius = 6,
-    inset = 1, pillHeight = 54, listItem = true,
-    regions = { "NormalTexture", "Bg" },
-}
+local function PVPActivitySpec(regions)
+    return {
+        role = "card", activeRole = "navigationActive", radius = 6,
+        inset = 1, pillHeight = 54, listItem = true, regions = regions,
+    }
+end
+
+-- HonorFrameBonusFrame_Update sets NormalTexture alpha for BGs and Brawls
+-- but never for Skirmish. Keep Blizzard's enabled/disabled art on all five.
+local PVP_QUICK_MATCH = PVPActivitySpec({ "Bg" })
+local PVP_ACTIVITY = PVPActivitySpec({ "NormalTexture", "Bg" })
 local GROUP_FINDER_NAVIGATION = {
     role = "navigation", activeRole = "navigationActive",
     radius = 6, inset = 2, pillHeight = 64,
@@ -460,7 +466,7 @@ local function SkinPVPContent(root, state)
     Attach(state, bonus, PANEL)
     Fade(state, Field(bonus, "WorldBattlesTexture"))
     for index = 1, #PVP_BONUS_BUTTONS do
-        SkinPVPActivity(state, Field(bonus, PVP_BONUS_BUTTONS[index]))
+        SkinControl(state, Field(bonus, PVP_BONUS_BUTTONS[index]), PVP_QUICK_MATCH)
     end
 
     Fade(state, Field(conquest, "RatedBGTexture"))

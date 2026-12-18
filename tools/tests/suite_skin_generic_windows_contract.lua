@@ -3173,6 +3173,16 @@ Section("major windows pvp categories", function()
     for index = 1, 5 do queue["CategoryButton" .. index] = Frame("CategoryButton" .. index) end
     _G.PVPQueueFrame = queue
     _G.HonorFrame = Frame("HonorFrame")
+    local bonus = Frame("BonusFrame")
+    _G.HonorFrame.BonusFrame = bonus
+    local bonusKeys = { "RandomBGButton", "RandomEpicBGButton", "Arena1Button", "BrawlButton", "BrawlButton2" }
+    for _, key in ipairs(bonusKeys) do
+        local button = Frame(key)
+        bonus[key] = button
+        button.NormalTexture = { alpha = key == "BrawlButton2" and 0.5 or 1 }
+        function button.NormalTexture:GetAlpha() return self.alpha end
+        function button.NormalTexture:SetAlpha(value) self.alpha = value end
+    end
     _G.LFGListPVPStub = Frame("LFGListPVPStub")
     _G.TrainingGroundsFrame = Frame("TrainingGroundsFrame")
     -- 12.1.5 and Forever name the first Training Grounds button
@@ -3183,9 +3193,27 @@ Section("major windows pvp categories", function()
     _G.TrainingGroundsFrame.BonusTrainingGroundList = trainingList
     local paintedPvP = {}
     local pvpApplyButton = NS.ControlSkin.ApplyButton
-    NS.ControlSkin.ApplyButton = function(button) paintedPvP[button] = true; return {} end
+    -- Exercise the real fade path. HonorFrameBonusFrame_Update restores the BG
+    -- and Brawl alphas, but only updates the title and reward for Arena1Button.
+    local surface = { kind = "button" }
+    local controls = setmetatable({
+        Registry = { GetSurface = function() return surface end },
+        Surface = { SkinOwnedButton = function() return surface end, EnsureOwnedButtonHighlightLayer = function() end },
+    }, { __index = NS })
+    assert(loadfile(skin .. "Rendering/ControlSkin.lua"))("MSUF_Suite_Skin", controls)
+    NS.ControlSkin.ApplyButton = function(button, owner, spec)
+        paintedPvP[button] = true
+        if button.NormalTexture then return controls.ControlSkin.ApplyButton(button, owner, spec) end
+        return {}
+    end
     NS.MajorWindows.Apply("major")
     NS.ControlSkin.ApplyButton = pvpApplyButton
+    for _, key in ipairs(bonusKeys) do
+        local button = bonus[key]
+        Expect(controls.ControlSkin.IsApplied(button), "Quick Match lost its button skin on " .. key)
+        Expect(button.NormalTexture.alpha == (key == "BrawlButton2" and 0.5 or 1),
+            "Quick Match hid the native enabled or disabled texture on " .. key)
+    end
     Expect(paintedPvP[trainingList.RandomTrainingGroundBGButton]
         and paintedPvP[trainingList.RandomTrainingGroundArenaButton],
         "the 12.1.5 and Forever Training Grounds battleground button stayed unskinned (P2-2)")
