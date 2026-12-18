@@ -4,6 +4,7 @@ local Macros = NS.Macros
 local Consumables = {}
 Macros.Consumables = Consumables
 local Data = Macros.ConsumableData
+local CONSUMABLE_CLASS, MISCELLANEOUS_CLASS, HOLIDAY_SUBCLASS = 0, 15, 3
 
 local function Known(value)
     return not NS.IsSecret(value)
@@ -46,9 +47,18 @@ end
 local function Item(id, count, health, mana, bag, slot)
     local name, _, quality, level, required, _, _, _, _, icon, _, class, subclass = C_Item.GetItemInfo(id)
     if not NS.PublicText(name) then return nil, "pending" end
-    if not Known(class) or class ~= 0 then return nil end
-    if not Known(subclass) or not Usable(id) then return nil end
-    local definition = Data.Get(id)
+    if not Known(class) or not Known(subclass) then return nil end
+    -- Forever's Green Garden Tea is a Holiday item, not a Consumable.
+    local holiday = NS.Client.isForever and class == MISCELLANEOUS_CLASS and subclass == HOLIDAY_SUBCLASS
+    if class ~= CONSUMABLE_CLASS and not holiday then return nil end
+    if not Usable(id) then return nil end
+    local definition
+    if holiday then
+        definition = Data.forever[id]
+        if not definition or definition.kind ~= "drink" then return nil end
+    else
+        definition = Data.Get(id)
+    end
     local buffFood = BuffFood(id, subclass)
     local kind = Kind(subclass, definition, buffFood)
     if not NS.Finite(level) then level = 0 end

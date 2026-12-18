@@ -318,6 +318,28 @@ local function Run(flavor)
     Check(Store.Preview(drink) == nil, "unknown solid food was used as a drink")
     drink.consumable.includeFood = true
     Check(Store.Preview(drink) == nil, "unknown food was automatically accepted")
+    if flavor == "Forever" then
+        items[17405] = { name = "Green Garden Tea", class = 15, subclass = 3 }
+        items[17407] = { name = "Graccu's Homemade Meat Pie", subclass = 5 }
+        items[999998] = { name = "Unknown holiday item", class = 15, subclass = 3 }
+        bag = { 999998 }
+        Check(Store.Preview(drink) == nil, "unknown holiday item was accepted as a consumable")
+        local fallback = NS.Macros.ConsumableData.items
+        fallback[999998] = { kind = "drink", power = 9999 }
+        Check(Store.Preview(drink) == nil, "fallback-only holiday item was accepted as a Forever drink")
+        fallback[999998] = nil
+        bag = { 17405 }
+        drink.consumable.includeFood = false
+        body = Store.Preview(drink)
+        Check(body and body:find("/use [nocombat] item:17405", 1, true), "Forever holiday tea was not used as a drink")
+        bag = { 17405, 17407, 999998 }
+        drink.consumable.includeFood = true
+        body = assert(Store.Preview(drink))
+        Check(body:find("item:17405", 1, true) and body:find("item:17407", 1, true), "holiday drink and pie were not combined")
+        Check(not body:find("item:999998", 1, true), "unknown holiday item entered the recovery macro")
+        local recovery = NS.Macros.Consumables.Scan()
+        Check(recovery[1].score == 1679 and recovery[2].score == 1054, "Forever Winter Veil recovery scores are stale")
+    end
     local buffFoodID = flavor == "Forever" and 6290 or 888888
     items[buffFoodID] = { name = "Verified buff food", level = 80, subclass = 5 }
     bag = { buffFoodID }
