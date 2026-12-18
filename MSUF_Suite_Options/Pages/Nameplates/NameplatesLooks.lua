@@ -2,11 +2,12 @@ local _, P = ...
 -- The All nameplates tab (NameplatesWorkspace): "Pick a look for all nameplates" on the generic look page
 -- (Menu/LookPage.lua) beside every plate type at once (NameplatesMultiPreview).
 --   Cards: Current look, MSUF Default (look 4), Modern Dark (the setup preset), Candies (look 1), MSUF Blizzard (the
---   setup preset), Blizzard (look 2). A card writes, for every plate type, its look setting and the appearance
---   settings that look governs (Looks.Appearance: colors, textures, fonts, borders, bar shapes); positions, sizes,
---   parts on or off, names-only, visibility, distance, stacking, aura filters and lists stay. Current look restores
---   the same set. The two setup presets come through the preset reader once per session (cold path);
---   a client without one does not show its card.
+--   setup preset), Blizzard (look 2) and, on Forever, Classic (gold-rimmed, the level in an elite ring). A card
+--   writes, for every plate type, its look setting and the appearance settings that look governs (Looks.Appearance:
+--   colors, textures, fonts, borders, bar shapes); positions, sizes, parts on or off, names-only, visibility,
+--   distance, stacking, aura filters and lists stay, except Classic's centered names and ringed level numbers for
+--   enemies and neutrals. Current look restores the same set. The two setup presets come through the preset reader
+--   once per session (cold path); a client without one does not show its card.
 --   "Friendly players and NPCs": four bundles of the existing friendly name settings, one undo step each.
 --   "For all nameplates": the Whole nameplate part (size, font, distance, stacking) of the plate type shown last.
 -- Cold path only: built on the tab's first show, pictures repaint after a write while the tab shows.
@@ -14,6 +15,7 @@ local Looks = {}
 P.NameplatesLooks = Looks
 local ID = "nameplates"
 local KINDS = { "enemy", "neutral", "friendly", "friendlyNpc" }
+local CLASSIC = "foreverClassic"
 local CARDS = {
     { key = 4, name = "MSUF Default" },
     { key = "modernDark", name = "Modern Dark" },
@@ -21,6 +23,8 @@ local CARDS = {
     { key = "blizzard", name = "MSUF Blizzard" },
     { key = 2, name = "Blizzard", note = "The game's own" },
 }
+if P.Suite.Client.isForever then CARDS[#CARDS + 1] = { key = CLASSIC, name = "Classic" } end
+
 -- The two plates of a card picture: the target enemy with its cast, and a neutral. The scene is just their size
 -- (side auras included), so they fill the card at any width.
 local CARD_SAMPLES = {
@@ -41,15 +45,24 @@ local FRIENDLY = {
 local keys, layoutValues = nil, {}
 
 -- Appearance only: colors, textures, fonts and their outline or shadow, borders, frames, glow, bar shapes and the
--- color rules. Never a position, size, width, height, anchor, a part switched on or off, visibility, timing or
--- behavior: those stay what the player set (a look changes how the plates look, not what they show or where).
+-- color rules. The Classic card also owns its centered names and ringed levels so Current look can undo them.
+-- Other positions, dimensions, part switches, visibility, timing and behavior stay what the player set.
 local LOOK_SECTIONS = { barGradients = true, nativeTextures = true, enemyColors = true, roleColors = true,
     frameOutline = true }
 local LOOK_NAMES = { "Look$", "Colors?$", "Texture$", "Font$", "CustomFont$", "Outline$", "OutlineMode$", "Shadow$",
     "ShadowEnabled$", "Style$", "ColorEnabled$", "Backdrop%u%l+$", "Border%u?%l*$", "OuterFrame%u?%l*$",
-    "Glow%u?%l*$", "RoundedHealth$", "SlantedHealth$", "SlantedDirection$", "HighlightBorderSize$" }
+    "Glow%u?%l*$", "RoundedHealth$", "SlantedHealth$", "SlantedDirection$", "HighlightBorderSize$",
+    "LevelAppearance$", "BaseFillEnabled$" }
 local NOT_LOOK = { "Offset[XY]$", "%l[XY]$", "Saved$", "Anchor$", "Point$", "Width", "Height", "Delta$" }
+local CLASSIC_PLACEMENT = { enemyCenterName = true, neutralCenterName = true,
+    enemyLevelEnabled = true, neutralLevelEnabled = true, enemyLevelAnchor = true, neutralLevelAnchor = true,
+    enemyLevelOffsetX = true, neutralLevelOffsetX = true, enemyLevelOffsetY = true, neutralLevelOffsetY = true }
+for _, kind in ipairs(KINDS) do CLASSIC_PLACEMENT[kind .. "LevelElite"] = true end
+local function ClassicExtra(key)
+    return CLASSIC_PLACEMENT[key] or key:match("LevelAppearance$") or key:match("BaseFillEnabled$") or key:match("BaseFillColor$")
+end
 function Looks.Appearance(key, rule)
+    if CLASSIC_PLACEMENT[key] then return P.Suite.Client.isForever == true end
     for _, pattern in ipairs(NOT_LOOK) do
         if key:find(pattern) then return false end
     end
@@ -67,9 +80,9 @@ function Looks.Keys()
     local look, Kinds = P.catalog[ID].look, P.Suite.NameplateKinds
     local owners, seen = {}, { classStyle = true }
     keys = { "classStyle" }
-    local function Add(key)
+    local function Add(key, explicit)
         local rule = P.catalog[ID].rules[key]
-        if not seen[key] and rule and owners[look.keyFor(key) or ""] and Looks.Appearance(key, rule) then
+        if not seen[key] and rule and (explicit or owners[look.keyFor(key) or ""]) and Looks.Appearance(key, rule) then
             seen[key] = true
             keys[#keys + 1] = key
         end
@@ -79,6 +92,13 @@ function Looks.Keys()
     for key in pairs(look.visualKeys) do Add(key) end
     for _, preset in pairs(look.presets or {}) do
         for key in pairs(preset) do Add(key) end
+    end
+    if P.Suite.Client.isForever then
+        for _, kind in ipairs({ "enemy", "neutral" }) do
+            Add(Kinds.Key(kind, "enemyBaseFillEnabled"))
+            Add(Kinds.Key(kind, "enemyBaseFillColor"))
+        end
+        for key in pairs(CLASSIC_PLACEMENT) do Add(key, true) end
     end
     table.sort(keys)
     return keys
@@ -92,7 +112,7 @@ local function PresetValues(choice)
     local values = {}
     for _, key in ipairs(Looks.Keys()) do
         if look.keyFor(key) == key then values[key] = choice
-        elseif preset[key] ~= nil then values[key] = preset[key] end
+        elseif not ClassicExtra(key) and preset[key] ~= nil then values[key] = preset[key] end
     end
     return values
 end
@@ -111,15 +131,39 @@ local function LayoutValues(layout)
         for _, key in ipairs(Looks.Keys()) do
             local value = plates[key]
             if value == nil then value = rules[key].default end
-            values[key] = value
+            if not ClassicExtra(key) then values[key] = value end
         end
     end
     layoutValues[layout] = values
     return values or nil
 end
 
+-- The Forever reference: rounded bars with gold edges, blue enemy and neutral health, steel-teal casts, centered names
+-- and the level in a gold elite ring right of the bar. Keep dimensions, filters and other indicators. (Rounded casts
+-- follow MSUF's shared castbar style.)
+local CLASSIC_TRIM = { OutlineMode = 3, BorderEnabled = true, BorderSize = 1, BorderColor = "bd9958",
+    BackdropEnabled = true, BackdropColor = "203851", BackdropAlpha = 100, RoundedHealth = true,
+    NativeCastFillColor = "83b0b5", LevelAppearance = 1, LevelElite = true }
+-- Enemies and neutrals. Level anchor 7 = Right (NameplateStyle.AnchorLabels); X moves the default 24 px ring just
+-- outside the bar's end.
+local CLASSIC_PLATE = { CenterName = true, LevelEnabled = true, LevelAnchor = 7, LevelOffsetX = 13, LevelOffsetY = 0,
+    BaseFillEnabled = true, BaseFillColor = "3f9be2" }
+local function ClassicValues()
+    if not P.Suite.Client.isForever then return nil end
+    local values = PresetValues(4)
+    for _, kind in ipairs(KINDS) do
+        values[kind .. "Look"] = 3
+        for suffix, value in pairs(CLASSIC_TRIM) do values[kind .. suffix] = value end
+    end
+    for _, kind in ipairs({ "enemy", "neutral" }) do
+        for suffix, value in pairs(CLASSIC_PLATE) do values[kind .. suffix] = value end
+    end
+    return values
+end
+
 function Looks.Values(key)
     if type(key) == "number" then return PresetValues(key) end
+    if key == CLASSIC then return ClassicValues() end
     return LayoutValues(key)
 end
 
@@ -197,7 +241,7 @@ end
 -- Each setup card reads a complete profile. Prepare at most one per frame, including unavailable layouts.
 local function PrepareLayout()
     for _, card in ipairs(CARDS) do
-        if type(card.key) == "string" and layoutValues[card.key] == nil then
+        if type(card.key) == "string" and card.key ~= CLASSIC and layoutValues[card.key] == nil then
             LayoutValues(card.key)
             return false
         end
@@ -205,7 +249,47 @@ local function PrepareLayout()
     return true
 end
 
+-- A different named look must not inherit Classic's exclusive colors and placement. Restore only values that
+-- Classic changed and the player has not edited since. Other looks keep their previous setting scope.
+-- Returns the writer and Leaving(values, key): what a pick of that card writes, so its picture shows the same.
+local function ClassicWriter()
+    local profile, before, previous, recipe
+    local function Sync()
+        local active = P.Suite.Database.GetActiveProfileName()
+        if profile ~= active then profile, before, previous = active, nil, nil end
+    end
+    local function Leaving(values, key)
+        Sync()
+        if not (before and values and key and key ~= CLASSIC and key ~= P.LookPage.CURRENT
+            and (previous == CLASSIC or P.LookPage.Matches(ID, recipe))) then return values end
+        local merged = {}
+        for setting, value in pairs(values) do merged[setting] = value end
+        for setting, value in pairs(before) do
+            if P.Get(ID, setting) == recipe[setting] then merged[setting] = value end
+        end
+        return merged
+    end
+    local function Write(label, values, key)
+        Sync()
+        local captured
+        if key == CLASSIC and previous ~= CLASSIC then
+            recipe = recipe or ClassicValues()
+            captured = {}
+            for setting in pairs(recipe) do
+                if ClassicExtra(setting) then captured[setting] = P.Get(ID, setting) end
+            end
+        end
+        values = Leaving(values, key)
+        local ok = P.SetMany(ID, values, label)
+        if ok and key then previous, before = key, captured or before end
+        return ok
+    end
+    return Write, Leaving
+end
+
 local function Spec(ui)
+    local write, leaving
+    if P.Suite.Client.isForever then write, leaving = ClassicWriter() end
     local tiles = {}
     for index, item in ipairs(FRIENDLY) do
         tiles[index] = { key = item.key, name = item.name, values = item.values, available = Available(item) }
@@ -213,7 +297,11 @@ local function Spec(ui)
     return { id = ID, page = "suite_nameplates", scope = "All nameplates", columns = 2, stone = true, firstPaintBatch = 1,
         title = "Pick a look for all nameplates", caption = "Enemy and neutral plates match. Friendly ones you choose below.",
         looks = CARDS, keys = Looks.Keys, values = Looks.Values, prepare = PrepareLayout,
-        paint = function(_, picture, values) PaintCard(ui, picture, values) end,
+        get = P.Suite.Client.isForever and function(key) return P.Get(ID, key) end or nil,
+        write = write,
+        paint = function(card, picture, values)
+            PaintCard(ui, picture, leaving and leaving(values, card.key) or values)
+        end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",
             columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile } },
         wide = { title = "For all nameplates", caption = "size, font, distance, stacking",

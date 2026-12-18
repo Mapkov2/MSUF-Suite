@@ -372,8 +372,31 @@ end
 -- 2. the cards and what they write.
 local names = {}
 for _, frame in ipairs(page.cards) do names[#names + 1] = frame.card.name end
-Check(table.concat(names, ", ") == "Current look, MSUF Default, Modern Dark, Candies, MSUF Blizzard, Blizzard",
-    "the cards are " .. table.concat(names, ", "))
+local classic = flavor == "Forever"
+local titles = "Current look, MSUF Default, Modern Dark, Candies, MSUF Blizzard, Blizzard"
+Check(table.concat(names, ", ") == titles .. (classic and ", Classic" or ""), "the cards are " .. table.concat(names, ", "))
+local screenshotLook = Looks.Values("foreverClassic")
+Check((screenshotLook ~= nil) == classic, "the Forever Classic look leaked to Retail or is missing")
+if screenshotLook then
+    for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        Check(screenshotLook[kind .. "Look"] == 3 and screenshotLook[kind .. "BorderColor"] == "bd9958"
+            and screenshotLook[kind .. "OutlineMode"] == 3 and screenshotLook[kind .. "RoundedHealth"]
+            and screenshotLook[kind .. "LevelAppearance"] == 1 and screenshotLook[kind .. "LevelElite"]
+            and screenshotLook[kind .. "NativeCastFillColor"] == "83b0b5",
+            "Classic did not apply the rounded gold outline and the ringed level number for " .. kind)
+    end
+    -- The reference: the name centered above, the ringed level just right of the bar's end (anchor 7 = Right).
+    for _, kind in ipairs({ "enemy", "neutral" }) do
+        Check(screenshotLook[kind .. "BaseFillEnabled"] and screenshotLook[kind .. "BaseFillColor"] == "3f9be2"
+            and screenshotLook[kind .. "CenterName"] and screenshotLook[kind .. "LevelEnabled"]
+            and P.Suite.NameplateStyle.Anchors[screenshotLook[kind .. "LevelAnchor"]] == "RIGHT"
+            and screenshotLook[kind .. "LevelOffsetX"] == 13 and screenshotLook[kind .. "LevelOffsetY"] == 0,
+            "Classic loses the centered name or the ringed level right of the bar for " .. kind)
+    end
+    Check(screenshotLook.nativeStyle == nil and screenshotLook.enemyHealthWidthDelta == nil
+        and screenshotLook.enemyRaidIcon == nil, "Classic changes layout or visibility")
+    Check(Looks.Values(4).enemyBaseFillEnabled == nil, "an older look must not overwrite a custom base fill")
+end
 -- Card pictures: the enemy with its cast and the neutral, drawn by the preview painters with the card's values.
 -- (The world's securecallfunction calls straight through: a painter error fails this contract.)
 page:Refresh(true)
@@ -388,6 +411,43 @@ for _, frame in ipairs(page.cards) do
     Check(not plates[1].editor:LayerOn("enemyPower") and not plates[1].editor:LayerOn("auras")
         and not plates[1].editor:LayerOn("castTarget"), "extra rows crowd the card")
     Check(plates[1].sample.cell:GetScale() > plates[2].sample.cell:GetScale(), "the target should dominate the card")
+end
+if classic then
+    for _, plate in ipairs(page.cards[#page.cards].picture.scene.plates) do
+        local sample = plate.sample
+        Check(sample.healthFillColor == "3f9be2" and sample.plainBorderColor == "bd9958",
+            "the Classic card preview lost its blue fill or gold rim")
+        Check(sample.name:GetPoint() == "BOTTOM" and sample.level._npLevelMode == "number",
+            ("Classic %s needs a centered name and the Suite level number (got %s and %s)"):format(
+                plate.editor.scope, tostring(sample.name:GetPoint()), tostring(sample.level._npLevelMode)))
+        local ring, point, _, relative = sample.levelRing, sample.level:GetPoint()
+        Check(ring and ring.disc:IsShown() and ring.dragon:IsShown() and ring.disc:GetWidth() == sample.level:GetWidth()
+            and ring.ring.atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold" and point == "CENTER" and relative == "RIGHT",
+            "Classic " .. plate.editor.scope .. " has no gold elite ring right of the bar")
+        -- The boss sample's "??" sits dark on the gold disc, a known level gold on the dark one.
+        local Style, r, g, b = P.Suite.NameplateStyle, sample.levelText:GetTextColor()
+        local want = sample.levelText:GetText() == "??" and Style.LevelRingBossText or Style.LevelRingText
+        Check(sample.levelText:GetJustifyH() == "CENTER" and ring.boss == (want == Style.LevelRingBossText)
+            and math.abs(r - want.r) + math.abs(g - want.g) + math.abs(b - want.b) < .01,
+            "the ringed level number of the Classic " .. plate.editor.scope .. " is not centered in its colors")
+    end
+end
+-- "Elite frame around the level" on both clients. MSUF Default leaves the level to the saved settings (Current look
+-- paints the snapshot taken when the page opened): off, the number keeps its old place and color; on, the ring shows.
+do
+    local config = P.S.Config(ID)
+    local saved = { config.enemyLevelEnabled, config.enemyLevelElite, config.enemyLevelAnchor }
+    config.enemyLevelEnabled, config.enemyLevelElite, config.enemyLevelAnchor = true, false, 1
+    page:Refresh(true)
+    local sample = page.cards[2].picture.scene.plates[1].sample
+    Check(sample.level._npLevelMode == "number" and sample.levelText:GetJustifyH() == "RIGHT"
+        and not (sample.levelRing and sample.levelRing.disc:IsShown()), "the elite ring stays without its setting")
+    config.enemyLevelElite = true
+    page:Refresh(true)
+    Check(sample.levelRing and sample.levelRing.dragon:IsShown() and sample.levelText:GetJustifyH() == "CENTER",
+        "the elite ring does not follow its setting")
+    config.enemyLevelEnabled, config.enemyLevelElite, config.enemyLevelAnchor = unpack(saved, 1, 3)
+    page:Refresh(true)
 end
 Check(page.spec.stone, "missing card background")
 Check(page.cards[3].picture.scene.plates[1].sample.castIcon:GetPoint() == "LEFT", "Modern Dark icon is not on the right")
@@ -424,15 +484,25 @@ local KEEP = { plateContext = true, plateInteraction = true, plateOpacity = true
 local owners = {}
 for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do owners[Kinds.Key(kind, "look")] = kind end
 local KEYS = Looks.Keys()
+-- Classic's own placement: centered names and the ringed level right of the bar (NameplatesLooks CLASSIC_PLACEMENT).
+local CLASSIC_OWN = {}
+for _, kind in ipairs({ "enemy", "neutral" }) do
+    for _, suffix in ipairs({ "CenterName", "LevelEnabled", "LevelAnchor", "LevelOffsetX", "LevelOffsetY" }) do
+        CLASSIC_OWN[kind .. suffix] = true
+    end
+end
+for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do CLASSIC_OWN[kind .. "LevelElite"] = true end
 for _, key in ipairs(KEYS) do
     local section = rules[key].section or ""
     -- Class Style belongs to no plate type: the whole module's colors follow it.
-    Check((key == "classStyle" or owners[look.keyFor(key)]) and not KEEP[section] and not section:match("Filter") and not key:match("Range")
+    local own = classic and CLASSIC_OWN[key]
+    Check((key == "classStyle" or owners[look.keyFor(key)] or own) and (not KEEP[section] or own)
+        and not section:match("Filter") and not key:match("Range")
         and not key:match("Clickbox") and not key:match("NamesOnly") and key ~= "friendlyNPCs",
         "a look writes " .. key .. " (" .. section .. ")")
     -- Appearance only: no position, size, part switch, visibility or timing.
     local size = key:match("Size$") and not key:match("BorderSize$") and not key:match("FrameSize$")
-    Check(not (size or key:match("Offset") or key:match("%l[XY]$") or key:match("Width") or key:match("Height")
+    Check(own or not (size or key:match("Offset") or key:match("%l[XY]$") or key:match("Width") or key:match("Height")
         or key:match("Delta") or key:match("Anchor") or key:match("Scale") or key:match("Visible") or key:match("Marker$")
         or key:match("RaidIcon$") or key:match("TextEnabled$") or key:match("TimeEnabled$") or key:match("LevelEnabled$")
         or key:match("Status%u%l+$") or key:match("Fade") or key:match("Mouseover$") or key:match("Zoom")),
@@ -472,6 +542,24 @@ Click(page.cards[4])
 Click(page.cards[1])
 Check(Same(before) and page.cards[1].selected, "Current look did not bring back the first values")
 Check(P.Get(ID, "classStyle") == true, "Current look did not bring back Class Style")
+if classic then
+    local kept = { enemyBaseFillEnabled = true, enemyBaseFillColor = "aa4422", neutralCenterName = false,
+        enemyLevelAnchor = 3, enemyLevelOffsetX = -6, enemyLevelElite = false, enemyLevelAppearance = 2,
+        enemyLevelEnabled = true }
+    Check(P.SetMany(ID, kept), "custom base fill not accepted")
+    Click(page.cards[2])
+    Check(Same(kept), "an existing named look reset unrelated custom base fill")
+    Click(page.cards[#page.cards])
+    Check(P.Get(ID, "enemyBaseFillColor") == "3f9be2" and P.Get(ID, "enemyLevelElite") and P.Get(ID, "enemyLevelOffsetX") == 13,
+        "Classic did not paint its base color and ringed level")
+    -- The other cards draw what a pick writes: Classic's ring goes back to the player's own setting.
+    page:Refresh(true)
+    local ring = page.cards[2].picture.scene.plates[1].sample.levelRing
+    Check(not (ring and ring.disc:IsShown()), "after Classic the MSUF Default card still shows the elite ring")
+    Click(page.cards[2])
+    Check(Same(kept), "leaving Classic did not restore the previous base fill, centering and level")
+    Click(page.cards[1])
+end
 -- The review's case: Candies kept the cast text X, the health width and a raid marker the player turned off.
 do
     local kept = { enemyCastTextOffsetX = 18, enemyHealthWidthDelta = 17, enemyRaidIcon = false }
