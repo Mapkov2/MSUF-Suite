@@ -12,7 +12,8 @@ local holder, catcher
 local zoomOutOverlay, zoomOutGlyph, zoomOutTarget
 local inputMap, originalWheel, clickArea
 local hoverHooked = setmetatable({}, weak)
-local leaveJob
+local keptHover = setmetatable({}, weak)
+local leaveJob, hoveredKept
 local zoomShown, zoomHooked = setmetatable({}, weak), setmetatable({}, weak)
 local extents = {}
 local HOVER_GRACE = 0.15
@@ -217,19 +218,30 @@ local function Inside()
     if S.Public(over) and over then return true end
     local panel = MM.panel
     over = panel and panel:IsVisible() and panel:IsMouseOver()
+    if S.Public(over) and over then return true end
+    -- A late kept button can receive OnEnter before the catcher sends OnLeave.
+    local icon = hoveredKept
+    if not icon or not NS.Safety.CanAccessFrame(icon) then return false end
+    local parent, shown = icon:GetParent(), icon:IsVisible()
+    if not S.Public(parent) or parent ~= inputMap or not S.Public(shown) or not shown then return false end
+    over = icon:IsMouseOver()
     return S.Public(over) and over == true
 end
 local function LeaveCheck()
     if M.active and not Inside() then SetHovered(false) end
 end
-function MM.HoverEnter()
+function MM.HoverEnter(frame)
     if leaveJob then leaveJob:Cancel() end
-    if M.active and catcher and catcher:IsShown() then SetHovered(true) end
+    if M.active and catcher and catcher:IsShown() then
+        if keptHover[frame] then hoveredKept = frame end
+        SetHovered(true)
+    end
 end
 
 -- A short grace bridges the gap between the map and its rows or drawer: the
 -- first leave starts it (a ctx:Coalesce job), later leaves ride along.
-function MM.HoverLeave()
+function MM.HoverLeave(frame)
+    if frame == hoveredKept then hoveredKept = nil end
     if not MM.hovered then return end
     leaveJob = leaveJob or M.context:Coalesce(HOVER_GRACE, LeaveCheck)
     leaveJob:Request()
@@ -237,8 +249,14 @@ end
 
 -- Native buttons stay above the passive hover area. Observe their own motion
 -- so moving from the map into a Blizzard button keeps mouseover controls open.
-function MM.HookHover(frame)
-    if not NS.Safety.CanAccessFrame(frame) or hoverHooked[frame] then return end
+function MM.HookHover(frame, kept)
+    if not NS.Safety.CanAccessFrame(frame) then return end
+    if kept and not keptHover[frame] then
+        local enter, leave = frame:GetScript("OnEnter"), frame:GetScript("OnLeave")
+        if not S.Public(enter) or not S.Public(leave) or not enter or not leave then return end
+        keptHover[frame] = true
+    end
+    if hoverHooked[frame] then return end
     local enter, leave = frame:HasScript("OnEnter"), frame:HasScript("OnLeave")
     if not S.Public(enter) or not S.Public(leave) or not enter or not leave then return end
     hoverHooked[frame] = true
@@ -606,7 +624,7 @@ function MM.ReleaseInput()
     if north then north:Hide() end
     M.context:Cancel(ResetZoom)
     if leaveJob then leaveJob:Cancel() end
-    MM.hovered = false
+    MM.hovered, hoveredKept = false, nil
     MM.CloseMicroMenu()
     PlaceZoomOutGlyph(nil)
     for button in pairs(zoomShown) do

@@ -399,3 +399,58 @@ do
 end
 
 print("Minimap pack: collectors, conflicts, group finder offsets, difficulty colour/width/box, kept buttons and preview passed")
+
+-- A late icon kept at its original minimap position must keep the map open
+-- even when its hit rect extends beyond the map hover catcher.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
+    H.Enable(W, { captured = true })
+    W.Step()
+    local map, S, MM = W.map, W.S, W.MM
+    local name, blankName = "LibDBIcon10_LateKept", "LibDBIcon10_LateWithoutHandlers"
+    local kept = W.Suite.MinimapKeptButtons
+    assert(S.Set("minimap", "drawerKeep", kept.With(kept.With("", name), blankName)))
+    local icon = W.Button(name, map, 31, 31)
+    icon:SetPoint("CENTER", map, "CENTER", 100, 10)
+    icon:SetScript("OnEnter", function() end)
+    icon:SetScript("OnLeave", function() end)
+    local blank = W.Button(blankName, map, 31, 31)
+    W.Event("ADDON_LOADED", "LateKept")
+    W.Advance(.4)
+    W.Step()
+    check(icon:GetParent() == map, "a late kept icon was collected")
+
+    assert(S.Set("minimap", "visibility", 4))
+    W.Step()
+    local catcher = MM.catcher
+    catcher.mouseOver = true
+    W.Fire(catcher, "OnEnter")
+    W.Step()
+    check(MM.host:IsShown() and icon:IsVisible(), "map hover did not show a late kept icon")
+
+    catcher.mouseOver, icon.mouseOver = false, true
+    W.Fire(catcher, "OnLeave")
+    W.Fire(icon, "OnEnter")
+    W.Advance(.4)
+    W.Step()
+    check(MM.host:IsShown() and icon:IsVisible(), "a late kept icon lost map hover on " .. client)
+
+    icon.mouseOver = false
+    W.Fire(icon, "OnLeave")
+    W.Advance(.4)
+    W.Step()
+    check(not MM.host:IsShown() and not icon:IsVisible(), "leaving a late kept icon did not hide the map")
+
+    catcher.mouseOver = true
+    W.Fire(catcher, "OnEnter")
+    W.Step()
+    catcher.mouseOver, icon.mouseOver = false, true
+    W.Fire(icon, "OnEnter")
+    W.Fire(catcher, "OnLeave")
+    W.Advance(.4)
+    W.Step()
+    check(MM.host:IsShown() and icon:IsVisible(), "reversed hover event order hid a late kept icon on " .. client)
+    check(not blank.hookedScripts.OnEnter and not blank.hookedScripts.OnLeave,
+        "an empty foreign hover handler was hooked")
+end
+print("Minimap late kept icon hover: Mainline and Forever passed")

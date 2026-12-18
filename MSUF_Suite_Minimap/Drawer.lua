@@ -75,15 +75,14 @@ local PANEL_ANCHORS = {
     { "BOTTOMLEFT", "BOTTOMRIGHT", GAP, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 0, -GAP },
 }
 
-local function Candidate(frame, kept)
-    if not MM.Usable(frame) or collected[frame] then return false end
+local function CandidateName(frame)
+    if not MM.Usable(frame) or collected[frame] then return end
     local name = frame:GetName()
-    if not S.Public(name) or type(name) ~= "string" or name == "" or frame:IsProtected() then return false end
-    if kept[name] then return false end
-    if name:find("^LibDBIcon10_") then return true end
-    if BLOCKED[name] or name:find("^MSUFSuite") or name:find("%d$") then return false end
-    for i = 1, #PINS do if name:find(PINS[i]) then return false end end
-    return frame:GetObjectType() == "Button"
+    if not S.Public(name) or type(name) ~= "string" or name == "" or frame:IsProtected() then return end
+    if name:find("^LibDBIcon10_") then return name end
+    if BLOCKED[name] or name:find("^MSUFSuite") or name:find("%d$") then return end
+    for i = 1, #PINS do if name:find(PINS[i]) then return end end
+    if frame:GetObjectType() == "Button" then return name end
 end
 local function ByLabel(a, b) return labels[a] < labels[b] end
 local function OwnerChanged(frame)
@@ -112,9 +111,13 @@ local function Scan()
     local children, added = { map:GetChildren() }, false
     for i = 1, #children do
         local frame = children[i]
-        if Candidate(frame, kept) then
+        local name = CandidateName(frame)
+        if name and kept[name] then
+            -- Late kept icons never go through the normal placement hover hooks.
+            MM.HookHover(frame, true)
+        elseif name then
             collected[frame], added = true, true
-            labels[frame] = Kept.Label(frame:GetName()):lower()
+            labels[frame] = Kept.Label(name):lower()
             list[#list + 1] = frame
             if not hooked[frame] then
                 hooked[frame] = true
