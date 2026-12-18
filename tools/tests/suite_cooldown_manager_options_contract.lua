@@ -3805,8 +3805,51 @@ do
     end
     assert(offered.b2 == true and offered.b3 == false and offered.b40 == nil,
         "the Forever picker must offer only usable spells and keep listed ones")
-    Suite.Client.isForever = false
-    Page.RebuildPicker()
+    local function CheckKnownGroupSpells()
+        -- Group-derived learned spells without a native catalog row must be
+        -- independently searchable; clicking one may never apply the group.
+        local groupKeys, ranks = S.CooldownManagerGroupKeys, S.CooldownManagerSpellRanks
+        local hammer = { 853, 5588 }
+        SPELLS[853], SPELLS[5588], SPELLS[2878] = { "Hammer of Justice", 135963 }, { "Hammer of Justice", 135963 }, { "Turn Undead", 135983 }
+        S.CooldownManagerGroupKeys = function()
+            return { crowdcontrol = { "s853", "s2878" }, dispels = { "s5588", "s122" } }
+        end
+        S.CooldownManagerSpellRanks = function(spell)
+            if spell == 853 or spell == 5588 then return 853, hammer end
+            return spell
+        end
+        Config().listsData = assert(CDM.Codec.EncodeLists({ v = 1, specs = { [62] = { ess = {}, uti = { "s2878" } } } }))
+        Page.RebuildPicker()
+        local function SearchSpell(query)
+            pick.search:SetText(query)
+            Fire(pick.search, "OnTextChanged", true)
+            return VisibleRows()
+        end
+        local found = SearchSpell("Hammer of Justice")
+        assert(#found == 2 and found[2].kind == "entry" and found[2].key == "s853",
+            "a learned Forever group spell missing from the catalog must be one individual result, not a bulk action")
+        found = SearchSpell("5588")
+        assert(#found == 2 and found[2].key == "s853", "another rank must find the same single spell")
+        found = SearchSpell("122")
+        assert(#found == 2 and found[2].key == "b4", "an existing native spell must not gain a duplicate fallback")
+        found = SearchSpell("crowd control")
+        assert(#found == 2 and found[2].kind == "group" and #found[2].keys == 2, "the explicit bulk picker still works")
+        SearchSpell("hammer")
+        Click(pick.rows[2], "LeftButton")
+        assert(Keys("ess") == "b1,b2,b3,s853" and Keys("uti") == "s2878,b4,b5,b6", "clicking Hammer must not move Turn Undead")
+        Page.targetSpec = 50062
+        Page.RebuildPicker()
+        assert(#SearchSpell("hammer") == 0, "active talent-group spells must not leak into an inactive group")
+        Page.targetSpec = nil
+        Suite.Client.isForever = false
+        Page.RebuildPicker()
+        assert(#SearchSpell("hammer") == 0, "Forever fallbacks must not leak into Retail")
+        SearchSpell("")
+        S.CooldownManagerGroupKeys, S.CooldownManagerSpellRanks = groupKeys, ranks
+        SPELLS[853], SPELLS[5588], SPELLS[2878] = nil, nil, nil
+        Page.RebuildPicker()
+    end
+    CheckKnownGroupSpells()
     local retail = false
     for i = 1, pick.count do
         local item = pick.items[i]

@@ -99,7 +99,6 @@ local function SlotItem(n, slot, row)
     local home = row and Plain(row.slot) or Page.WhereIs(key)
     Item(n, "entry", label, key, texture, true, home, 1)
 end
--- Spell IDs of a catalog row, when the runtime provides them.
 local function RowSpell(value)
     value = Plain(value)
     if type(value) == "number" and value > 0 then return value end
@@ -146,7 +145,6 @@ local function PickerRowLeave(self)
     self.hover:Hide()
     HideTip(self)
 end
--- Choose mode (Stock.Choose): the pick fills a field; a returned note keeps the picker open.
 local function Chosen(id)
     local note = picker.choose.Pick(id)
     if note then SetRaw(picker.note, Tr(note)) else picker:Hide() end
@@ -490,11 +488,7 @@ local GROUPS = {
     },
 }
 
--- The group rows go first; a group the character knows no spell of has none.
--- n is the last row so far, the result the new last row.
-local function AddGroups(n, slot, family)
-    local keys = P.S.CooldownManagerGroupKeys
-    local groups = keys and keys(Page.SharedList(slot), family, not Page.ForeignSpec())
+local function AddGroups(n, slot, family, groups)
     if not groups then return n end
     local on, shown = {}, Page.Entries(slot) or EMPTY
     for i = 1, #shown do on[EntryKey(shown[i]) or ""] = true end
@@ -521,9 +515,32 @@ local function AddGroups(n, slot, family)
     return n
 end
 
--- Totem slots, after the catalog: one row adds every slot at once, then one
--- row per slot (an occupied slot names its totem). An entry shows whatever
--- totem, statue or summon the game puts in its slot, of any spell or rank.
+-- Group members omitted from the native catalog remain single-spell picks.
+local function AddKnownSpells(n, groups, bySpell)
+    if not groups or not P.Suite.Client.isForever or Page.ForeignSpec() then return n end
+    local seen = {}
+    for _, group in ipairs(GROUPS[FAMILY.COOLDOWN]) do
+        for _, key in ipairs(groups[group[1]] or EMPTY) do
+            local base = CDM.EntryKind(key) == "s" and SpellRanks(CDM.EntryID(key))
+            if base and not bySpell[base] and not seen[base] then
+                local id, name, texture = ResolveSpell(tostring(base))
+                if not id then id, name, texture = ResolveSpell(tostring(CDM.EntryID(key))) end
+                if id then
+                    if not next(seen) then
+                        n = n + 1
+                        Item(n, "header", Tr("Spellbook"))
+                    end
+                    local spellKey = "s" .. base
+                    n = n + 1
+                    local item = Item(n, "entry", name, spellKey, texture, true, Page.WhereIs(spellKey), FAMILY.COOLDOWN, base)
+                    BySpell(seen, base, item)
+                end
+            end
+        end
+    end
+    return n
+end
+
 local TOTEM_ICON = 136099
 local function AddTotems(n, slot)
     local count = Plain(GetNumTotemSlots())
@@ -552,11 +569,7 @@ local function AddTotems(n, slot)
     return n
 end
 
--- Equipment slots, after the totems: both trinkets, then every other slot
--- whose item has a use (its use spell, or a "Use:" line such as an
--- engineering tinker) or that a bar lists. Item data not cached yet is
--- requested; its load rebuilds the picker. The answer is kept per slot and
--- item while the picker stays open (picker.useItem, picker.useAnswer).
+-- List trinkets and equipped items with a use; cache the result while open.
 local EQUIP_ORDER = { 13, 14, 1, 2, 3, 15, 5, 4, 19, 9, 10, 6, 7, 8, 11, 12, 16, 17, 18 }
 local function UseLine(slot)
     local prefix = ITEM_SPELL_TRIGGER_ONUSE
@@ -602,11 +615,13 @@ function Page.RebuildPicker()
     local family = Page.Family(slot)
     SetRaw(picker.title, format(Tr("Add to %s"), Page.BarName(slot)))
     local sorted, bySpell, equip = CollectCatalog(slot, family)
-    local n, stockRows = 0
+    local n, stockRows, groups = 0
     if family == FAMILY.COOLDOWN then n, stockRows = Stock.Add(n, picker, Item, RequestItemData, sorted) end
     if family == FAMILY.COOLDOWN or Page.ShowsShamanSetup() and not Page.ForeignSpec() then
-        n = AddGroups(n, slot, family)
+        local keys = P.S.CooldownManagerGroupKeys
+        groups = keys and keys(Page.SharedList(slot), family, not Page.ForeignSpec())
     end
+    n = AddGroups(n, slot, family, groups)
     n = n + 1
     Item(n, "header", Tr(family == FAMILY.COOLDOWN and "Blizzard cooldowns" or "Blizzard buffs"))
     for i = 1, #sorted do
@@ -621,7 +636,7 @@ function Page.RebuildPicker()
         BySpell(bySpell, record.override, item)
     end
     if family == FAMILY.AURA then n = AddPotions(AddReceivedBuffs(AddExternalDefensives(n))) end
-    if family == FAMILY.COOLDOWN then n = AddEquipment(AddTotems(n, slot), equip) end
+    if family == FAMILY.COOLDOWN then n = AddEquipment(AddTotems(AddKnownSpells(n, groups, bySpell), slot), equip) end
     picker.count = n
     picker.family = family
     Stock.PlaceControls(picker, family == FAMILY.COOLDOWN and P.S.CooldownManagerConsumableCatalog ~= nil)
