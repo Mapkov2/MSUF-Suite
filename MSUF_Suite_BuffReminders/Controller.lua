@@ -5,8 +5,6 @@ local IN_COMBAT = { inCombat = true }
 -- The secure row hides in combat and releases all but its resume and compile listeners.
 local M = R.NewState({})
 local Public = S.Public
--- Keep resume and compile inputs subscribed across combat. Only the display
--- listeners need to be removed and re-registered on each combat transition.
 local RETAINED_EVENTS = {
     "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
     "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
@@ -28,9 +26,6 @@ local OWED = {
     PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_UP = "compile",
     BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster",
 }
--- A bag update ends the bag reads a compile may keep (R.BagsChanged, Entries.lua).
--- It is heard in combat too, where it only takes note; a world entry covers bag
--- changes no event reported on the way in.
 local BAG_EVENTS = { BAG_UPDATE_DELAYED = true, PLAYER_ENTERING_WORLD = true }
 -- Subzone steps matter only to the map potion: listened to while it has maps,
 -- and they compile only when the player crossed onto or off such a map.
@@ -57,12 +52,12 @@ local MEMBER_EVENTS = { "UNIT_AURA", "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_PHAS
 local MEMBER_EVENT = { UNIT_AURA = true, UNIT_CONNECTION = true, UNIT_FLAGS = true, UNIT_PHASE = true }
 local ItemCount, Texture, AuraPresent, AuraChangeAffects = R.ItemCount, R.Texture, R.AuraPresent, R.AuraChangeAffects
 local FoodDelta, FoodPresent, EnchantPresent = R.FoodDelta, R.FoodPresent, R.EnchantPresent
+local ReadAura = AuraPresent
 local ReadPoisonState, BuildPoisonWarnings = R.ReadPoisonState, R.BuildPoisonWarnings
 local BuildEntries, SameEntries, StockChanged = R.BuildEntries, R.SameEntries, R.StockChanged
 
 local ReadInstance = R.ReadEnvironment
 
--- The compile inputs that changed while suspended (OWED), made on first use.
 local function Owed(self)
     local owed = self.listen.owed
     if not owed then
@@ -72,8 +67,6 @@ local function Owed(self)
     return owed
 end
 
--- Nothing is owed any more: a compile read every input again, or combat end
--- read what changed.
 local function Settle(self)
     local owed = self.listen.owed
     if owed then owed.compile, owed.bags, owed.roster = nil, nil, nil end
@@ -98,7 +91,6 @@ local function Allowed(self, readyMana)
     return true
 end
 
--- The next advance warning (list.thresholdAt) is one context wait.
 local function ThresholdReached(self)
     self.list.thresholdAt = nil
     if not NS.IsCombatLocked() then self:Update("visual") end
@@ -145,7 +137,6 @@ local function Tooltip(button)
     GameTooltip:Show()
 end
 
--- OnLeave hides the shared tooltip only while this frame still owns it.
 local function HideTooltip(button)
     if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
 end
@@ -160,8 +151,11 @@ local function MakeButton(self, index)
     R.CreateIcon(button, self.view.borderInset)
     button:SetScript("OnEnter", Tooltip)
     button:SetScript("OnLeave", HideTooltip)
-    button:SetScript("PreClick", function(_, mouseButton, down) R.PrepareGroupBuffClick(self, button, mouseButton, down) end)
+    button:SetScript("PreClick", function(_, mouseButton, down)
+        if not R.PrepareTargetedAuraClick(self, button, mouseButton, down) then R.PrepareGroupBuffClick(self, button, mouseButton, down) end
+    end)
     button:SetScript("PostClick", function(_, mouseButton)
+        R.FinishTargetedAuraClick(button, mouseButton)
         R.FinishGroupBuffClick(button, mouseButton)
         R.DismissClick(self, button, mouseButton)
     end)
@@ -252,7 +246,7 @@ local function IndexEntries(self, entries)
             hasWeapon = true
         elseif entry.kind == "food" then
             hasFood = true
-        elseif entry.tracking ~= "treasure" then
+        elseif entry.tracking ~= "treasure" and not entry.auraUnit then
             hasAura = true
             if entry.poison then
                 local state = poisonStates[entry.poison]
@@ -268,11 +262,10 @@ local function IndexEntries(self, entries)
     SyncUnitEvents(self)
 end
 
--- A notice has no click action; the food notice shows the Well Fed spell.
 local function BindButton(button, entry)
     local action = (entry.kind == "spell" or entry.notice == "food") and "spell" or "item"
     local click = not entry.restock and not entry.notice
-    button:SetAttribute("type1", click and not entry.castBuff and action or nil)
+    button:SetAttribute("type1", click and not entry.castBuff and not entry.auraUnit and action or nil)
     button:SetAttribute("spell1", click and action == "spell" and (entry.spellName or entry.id) or nil)
     button:SetAttribute("item1", click and action == "item" and ("item:" .. entry.id) or nil)
     button:SetAttribute("target-slot", entry.slot)
@@ -283,9 +276,6 @@ local function BindButton(button, entry)
     entry.actionID = entry.id
 end
 
--- What one compile changed: the reminder list (entries), the host anchor,
--- the geometry (size, spacing, columns), the border color and the count
--- text. Reused, so an unchanged compile allocates nothing.
 local changed = { entries = false, anchor = false, geometry = false, color = false, text = false, skin = false }
 
 -- Compares the layout settings with the ones applied last.
@@ -384,7 +374,10 @@ function M:Compile()
         view.layout = RememberLayout(view.layout or {}, c)
         if changed.geometry then view.mask = nil end
     end
-    if changed.entries then IndexEntries(self, entries) end
+    if changed.entries then
+        ReadAura = R.SyncTargetedAura(self, entries) or AuraPresent
+        IndexEntries(self, entries)
+    end
     if changed.anchor then R.PlaceAnchor(self) end
     LayoutButtons(self, entries)
     if self.raid.rows then R.LayoutRaidOverview(self) end
@@ -413,7 +406,7 @@ local function RefreshAuraEntry(self, index, entry, fullRefresh, updateInfo, foo
     elseif fullRefresh or AuraChangeAffects(entry, updateInfo) then
         local activeAura
         entry.present, entry.auraInstanceID, entry.expiresAt,
-            entry.instanceIDs, entry.totalDuration, activeAura = AuraPresent(entry)
+            entry.instanceIDs, entry.totalDuration, activeAura = ReadAura(entry)
         if entry.missingOnly then entry.expiresAt = nil end
         if entry.remember then
             if activeAura and R.RememberClassAura(entry, activeAura) then BindButton(self.view.buttons[index], entry) end
@@ -427,7 +420,10 @@ local function Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
     local mask, nextDue = 0, nil
     local fullRefresh = list.needsFullRefresh or mode == "all"
     local auraDirty = fullRefresh or mode == "aura"
-    if fullRefresh then R.RefreshGroup(self) end
+    if fullRefresh then
+        R.RefreshGroup(self)
+        R.RefreshTargetedAura(self)
+    end
     local weaponDirty = fullRefresh or mode == "weapon"
     for _, state in pairs(list.poisonStates) do
         if auraDirty and (fullRefresh or AuraChangeAffects(state, updateInfo)) then ReadPoisonState(state) end
@@ -612,6 +608,7 @@ end
 -- the compile inputs (OWED) only take note.
 local function Suspend(self)
     self.listen.suspended = true
+    R.StopTargetedAura(self)
     R.WatchTaxi(self, nil)
     R.StopCursor(self)
     CancelThreshold(self)
@@ -633,6 +630,7 @@ end
 -- once more (consumables used in combat).
 local function Resume(self)
     self.listen.suspended, self.listen.dead = false, nil
+    R.ResumeTargetedAura(self)
     self.list.countsDirty = true
     RegisterEvents(self)
     SyncUnitEvents(self)
@@ -686,7 +684,7 @@ OnEvent = function(self, event, unit, updateInfo)
     if NS.IsCombatLocked() then return end
     if event == "ITEM_DATA_LOAD_RESULT" then return R.FoodItemLoaded(self, unit, updateInfo) end
     if event == "PET_BAR_UPDATE" or event == "PET_UI_UPDATE" or event == "UNIT_PET" then
-        if event ~= "UNIT_PET" or unit == "player" then return R.PetChanged(self) end
+        if event ~= "UNIT_PET" or Public(unit) and unit == "player" then return R.PetChanged(self, event ~= "UNIT_PET") end
         return
     end
     if event == "GROUP_ROSTER_UPDATE" then
@@ -770,6 +768,8 @@ function M:Disable()
     R.StopReminderAlerts(self)
     local listen, view = self.listen, self.view
     listen.suspended = true
+    ReadAura = AuraPresent
+    R.SyncTargetedAura(self)
     R.WatchTaxi(self, nil)
     SyncUnitEvents(self)
     R.SyncPreparationEvents(self, OnEvent)

@@ -1515,6 +1515,12 @@
   },
   {
    "file": "MSUF_Suite_BuffReminders/Special.lua",
+   "kind": "client",
+   "reason": "Forever pet happiness requires C_PetInfo.GetPetHappiness, absent on Retail 12.1.0 and 12.1.5. The opt-in Hunter reader checks the API before calling.",
+   "symbol": "C_PetInfo.GetPetHappiness"
+  },
+  {
+   "file": "MSUF_Suite_BuffReminders/Special.lua",
    "kind": "state",
    "reason": "the addon's own SavedVariables table of learned demon looks: nil until the first look is learned (saved variables arrive after the files ran); suite_buff_reminders_restored_contract covers the empty start",
    "symbol": "looks (= MSUFSuiteDemonLooks)"

@@ -132,8 +132,13 @@ function P.ReminderEditor.ChooseButton(ctx, input, kind, enabled, pick)
 end
 -- Every spell the client knows has its own texture number (the world answers one icon for all), so a tile's icon names
 -- the spell it was asked for.
-local SPELL_ICON = 500000
-env.C_Spell = setmetatable({ GetSpellTexture = function(id) return SPELL_ICON + id end }, { __index = env.C_Spell })
+local SPELL_ICON, ITEM_ICON = 500000, 900000
+env.C_Spell = setmetatable({ GetSpellTexture = function(id)
+    if flavor == "Forever" and id == 17538 then return 134400 end
+    if flavor == "Forever" and id == 12178 then return nil end
+    return SPELL_ICON + id
+end }, { __index = env.C_Spell })
+env.C_Item = setmetatable({ GetItemIconByID = function(id) return ITEM_ICON + id end }, { __index = env.C_Item })
 local started = os.clock()
 assert(M.SelectPage(PAGE))
 mw:RunTimers(1000)
@@ -258,6 +263,32 @@ for _, def in ipairs(P.Suite.BuffReminderClassReminders or {}) do
 end
 Check(classTiles > 0, "no class reminder tile to check the icons of")
 Check(unknown == 0, unknown .. " class reminder tiles show the question mark icon")
+if flavor == "Forever" then
+    for key, icon in pairs({
+        foreverIntellect = SPELL_ICON + 11396, foreverStrength = SPELL_ICON + 11405,
+        foreverAgility = ITEM_ICON + 13452, foreverStamina = ITEM_ICON + 10307,
+        foreverSpirit = SPELL_ICON + 12177, foreverHealth = SPELL_ICON + 3593,
+        foreverArmor = SPELL_ICON + 11348, foreverWeaponItems = ITEM_ICON + 20749,
+        foreverSleepingBag = ITEM_ICON + 211527, foreverMagicalAwareness = SPELL_ICON + 1297774,
+        classDemonicSacrifice = SPELL_ICON + 18788,
+    }) do
+        Check(tiles[key] and tiles[key].icon.texture == icon, "incorrect Forever texture for " .. key)
+    end
+    Check(not tiles.beaconOnAlly and P.catalog[ID].rules.beaconOnAlly.hidden,
+        "Forever must not show the Retail Beacon option")
+else
+    Check(tiles.beaconOnAlly and tiles.beaconOnAlly.tick and tiles.beaconOnAlly.icon.texture == SPELL_ICON + 53563,
+        "Retail Beacon must retain its toggle and spell icon")
+end
+for key, spell in pairs({ classSoulLink = 19028, classFearWard = 6346, foreverPetHappiness = 6991 }) do
+    local expectedTile = flavor == "Forever"
+    Check((tiles[key] ~= nil) == expectedTile, "wrong client for " .. key)
+    if expectedTile then
+        local rule = P.catalog[ID].rules[key]
+        Check(rule.default == false and not rule.enableKey and tiles[key].icon.texture == SPELL_ICON + spell,
+            key .. " should be opt-in, independent and show its own spell icon")
+    end
+end
 
 ------------------------------------------------------------------ other tabs
 Adapter.page.showTab("icons")

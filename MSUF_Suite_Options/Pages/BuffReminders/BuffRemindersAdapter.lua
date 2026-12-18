@@ -186,6 +186,7 @@ A.Words = {
     otherClassBuffs = "raid overview coverage buffs from other classes",
     autoFood = "food well fed eat", autoFlask = "flask phial", autoRune = "augment rune", autoWeapon = "oil weapon stone",
     autoRoguePoisons = "poison deadly instant", petPassiveWarning = "pet passive hunter warlock",
+    foreverPetHappiness = "hunter unhappy happiness feed pet",
     demonChoiceWarning = "warlock demon imp voidwalker felhunter felguard", mapPotion = "potion map dungeon raid",
     ownReminders = "own spell item custom composer add", readyCheckIssues = "ready check preparation",
     icons = "icon size shape border skin spacing columns", count = "count stack number font",

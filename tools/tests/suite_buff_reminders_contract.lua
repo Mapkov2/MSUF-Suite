@@ -211,7 +211,7 @@ local NS = { IsCombatLocked=function() return combat end, InCombat=function() re
 -- Data, readers, entry selection and the controller load in TOC order into
 -- one private table (Bootstrap only fills it from _G.MSUFSuite).
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
-local BR_FILES = { "Bootstrap.lua", "Data.lua", "State.lua", "Readers.lua", "Forever.lua", "Group.lua", "Entries.lua", "Preparation.lua", "Alerts.lua", "Visuals.lua", "RaidOverview.lua", "Preview.lua", "Special.lua", "Cursor.lua", "Anchors.lua", "Controller.lua" }
+local BR_FILES = { "Bootstrap.lua", "Data.lua", "State.lua", "Readers.lua", "TargetedAura.lua", "Forever.lua", "Group.lua", "Entries.lua", "Preparation.lua", "Alerts.lua", "Visuals.lua", "RaidOverview.lua", "Preview.lua", "Special.lua", "Cursor.lua", "Anchors.lua", "Controller.lua" }
 local tocFiles = Support.TocFiles(root, "MSUF_Suite_BuffReminders")
 assert(#tocFiles == #BR_FILES, "the BuffReminders TOC must list " .. #BR_FILES .. " files")
 for i = 1, #BR_FILES do
@@ -1202,6 +1202,32 @@ local function Owner(fields)
     owners[#owners + 1] = owner
     return owner
 end
+do
+    local originalForever, originalClass, originalKnown = NS.Client.isForever, UnitClass, knownSpell
+    local class = "WARLOCK"
+    local owner = Owner({ config = { classReminders = false, spellIDs = "", items = "", classSoulLink = true, classFearWard = true } })
+    local function Targeted()
+        for _, entry in ipairs(BR.BuildEntries(owner)) do
+            if entry.auraUnit then return entry end
+        end
+    end
+    UnitClass = function() return class, class end
+    knownSpell = function(id) return id == 19028 or id == 6346 end
+    NS.Client.isForever = true
+    local soul = assert(Targeted(), "Forever Warlock's opt-in Soul Link did not compile")
+    assert(soul.id == 19028 and soul.aura == 25228 and soul.auraUnit == "pet" and soul.unit == "player",
+        "Soul Link observes the pet aura but must cast on the owner")
+    owner.config.classSoulLink = false
+    assert(not Targeted(), "the Soul Link opt-out or pooled target reset failed")
+    class = "PRIEST"
+    local ward = assert(Targeted(), "Forever Priest's opt-in Fear Ward did not compile")
+    assert(ward.id == 6346 and ward.aura == 6346 and ward.auraUnit == "focus" and ward.unit == "focus",
+        "Fear Ward must observe and cast on the designated focus")
+    NS.Client.isForever = false
+    assert(not Targeted(), "an imported Forever reminder must not compile on Retail")
+    NS.Client.isForever, UnitClass, knownSpell = originalForever, originalClass, originalKnown
+end
+
 local alertOwner = Owner({ config={ reminderSound=2, reminderSoundChannel=3, reminderGlow=3,
     reminderGlowColor="ff0000" } })
 local alertButton = { border=Widget() }
@@ -1520,6 +1546,12 @@ do
     assert(not owner.notices.beaconMissing,"unavailable Beacon must not warn")
 
     NS.Client.isForever=true
+    local beforeForeverReads=knownReads
+    knownSpell=function() knownReads=knownReads+1;return true end
+    assert(not BR.WantsGroup(owner) and not BR.WantsMemberAuras(owner), "copied Beacon config must not subscribe on Forever")
+    BR.RefreshGroup(owner)
+    assert(not owner.notices.beaconMissing and knownReads==beforeForeverReads, "Forever must not evaluate Beacon")
+
     owner.config={soulstoneOnAlly=true,healthstoneFromWarlock=true}
     owner.group.unitList={"player", "party1"}
     knownSpell=function(id) return id==20757 end

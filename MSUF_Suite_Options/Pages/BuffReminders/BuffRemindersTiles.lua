@@ -20,12 +20,19 @@ local ICONS = {
     classReminders = { spell = 465 }, autoFood = { spell = 433 }, autoFlask = { item = 171276 },
     autoRune = { item = 190384 }, autoWeapon = { item = 171285 }, autoRoguePoisons = { spell = 2823 },
     restockNotice = { item = 5512 }, petPassiveWarning = { spell = 883 }, demonChoiceWarning = { spell = 688 },
+    foreverPetHappiness = { spell = 6991, item = 117 },
     healthstoneFromWarlock = { item = 5512 }, soulstoneOnAlly = { spell = 20707 }, beaconOnAlly = { spell = 53563 },
     campfireBuff = { spell = 818 }, mapPotion = { item = 171270 }, ownReminders = { spell = 1459 },
     readyCheckIssues = { spell = 59752 }, readyCheckRaidBuffNames = { spell = 6673 }, readyCheckMana = { spell = 5405 },
     foreverRaidFlask = { item = 13512 }, foreverRaidElixirs = { item = 13452 },
-    foreverWellFed = { spell = 433 }, foreverSleepingBag = { spell = 8690 }, foreverMagicalAwareness = { spell = 1459 },
-    foreverWeaponItems = { item = 171285 }, foreverWeaponImbues = { spell = 2823 },
+    foreverWellFed = { spell = 433 }, foreverSleepingBag = { item = 211527 },
+    foreverMagicalAwareness = { spell = 1297774, item = 275730 },
+    foreverWeaponItems = { item = 20749 }, foreverWeaponImbues = { spell = 2823 },
+    -- Representative aura/item pairs from the Forever consumable rules.
+    foreverIntellect = { spell = 11396, item = 9179 }, foreverStrength = { spell = 11405, item = 9206 },
+    foreverAgility = { spell = 17538, item = 13452 }, foreverStamina = { spell = 12178, item = 10307 },
+    foreverSpirit = { spell = 12177, item = 10306 }, foreverHealth = { spell = 3593, item = 3825 },
+    foreverArmor = { spell = 11348, item = 13445 }, classDemonicSacrifice = { spell = 18788 },
     foreverGatherTracking = { spell = 2383 }, foreverFindTreasure = { spell = 2481 },
 }
 
@@ -58,16 +65,16 @@ function Tiles.ClassReminderOf(spell)
     return byCast[spell]
 end
 
+local function RealIcon(texture)
+    return P.Suite.Public(texture) and type(texture) == "number" and texture > 0 and texture ~= UNKNOWN and texture
+end
+
 local function Icon(part, def)
     local entry = ICONS[part.key]
-    local texture
-    if entry and entry.spell then texture = C_Spell.GetSpellTexture(entry.spell)
-    elseif entry and entry.item then texture = C_Item.GetItemIconByID(entry.item)
-    elseif def and def.key == part.key then
-        local spell = PlanSpell(def)
-        texture = spell and C_Spell.GetSpellTexture(spell)
-    end
-    return P.Suite.Public(texture) and type(texture) == "number" and texture or UNKNOWN
+    local spell = entry and entry.spell or def and def.key == part.key and PlanSpell(def)
+    local texture = spell and RealIcon(C_Spell.GetSpellTexture(spell))
+    if not texture and entry and entry.item then texture = RealIcon(C_Item.GetItemIconByID(entry.item)) end
+    return texture or UNKNOWN
 end
 
 -- Whether the reminder is one of another class than the player's (the rule's own class gate).

@@ -224,7 +224,11 @@ do
         eq(foreverRules[def.key].hidden, def.forever == nil or nil, def.key .. " Forever visibility")
         if def.forever then shown = shown + 1 end
     end
-    eq(shown, 13, "Forever class preset count")
+    eq(shown, 15, "Forever class preset count")
+    for _, key in ipairs({ "classSoulLink", "classFearWard", "foreverPetHappiness" }) do
+        assert(rules[key].hidden and not foreverRules[key].hidden and foreverRules[key].default == false,
+            key .. " must be an opt-in Forever reminder")
+    end
     eq(rules.classThorns.default, false, "Thorns has no Retail default")
     eq(foreverRules.classThorns.default, true, "Forever Thorns must default on")
     eq(foreverRules.classThorns.enableKey, nil, "Thorns still depends on the class master")

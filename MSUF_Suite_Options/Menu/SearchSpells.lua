@@ -136,11 +136,12 @@ end
 
 local function AppendClassReminderRows(rows, page, spec, checkpoint)
     local isForever = Suite.Client.isForever == true
-    local classTitle = Tr("Class reminders")
+    local classTitle, trackingTitle = Tr("Class reminders"), Tr("General reminders")
     for _, item in ipairs(Suite.BuffReminderClassReminders) do
         if checkpoint then checkpoint() end
         local plan = isForever and item.forever or (not isForever and item.retail or nil)
         if plan and spec.rules[item.key] then
+            local sectionId = "suite_buffReminders_" .. (item.standalone and "tracking" or "classReminders")
             local ids, idSeen = {}, {}
             CollectPlanSpellIDs(plan, ids, idSeen)
             local addedNames = {}
@@ -157,10 +158,10 @@ local function AppendClassReminderRows(rows, page, spec, checkpoint)
                     AddBoth(kw, seen, "Class reminders")
                     rows[#rows + 1] = {
                         pageKey = page.key, kind = "button", label = live,
-                        section = classTitle, sectionId = "suite_buffReminders_classReminders",
+                        section = item.standalone and trackingTitle or classTitle, sectionId = sectionId,
                         suiteModuleId = "buffReminders", suiteRuleKey = item.key,
                         prepareKind = "suiteSpellTarget",
-                        prepareValue = "buffReminders:" .. item.key .. ":suite_buffReminders_classReminders",
+                        prepareValue = "buffReminders:" .. item.key .. ":" .. sectionId,
                         keywords = kw,
                     }
                 end

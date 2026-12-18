@@ -17,7 +17,7 @@ local RANGE_EVENT = "UNIT_IN_RANGE_UPDATE"
 function R.WantsGroup(self)
     local c = self.config
     return c.groupBuff == true or c.otherClassBuffs == true or c.healthstoneFromWarlock == true
-        or c.soulstoneOnAlly == true or c.beaconOnAlly == true or R.WantsAllies(self) or c.raidBuffOverview == true
+        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self) or c.raidBuffOverview == true
 end
 
 -- The group options that read the members' auras (R.RefreshGroup), the ally
@@ -26,7 +26,7 @@ end
 -- alone.
 function R.WantsMemberAuras(self)
     local c = self.config
-    return c.groupBuff == true or c.soulstoneOnAlly == true or c.beaconOnAlly == true or R.WantsAllies(self)
+    return c.groupBuff == true or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self)
         or c.raidBuffOverview == true and self.group.unitList and #self.group.unitList > 1
 end
 
@@ -366,19 +366,20 @@ local SOULSTONE, LIGHT, FAITH = { R.SOULSTONE_AURA }, { R.BEACON_OF_LIGHT }, { R
 local function RefreshOwnBuffs(self, changedUnit)
     local c, group, notices = self.config, self.group, self.notices
     notices.soulstoneMissing, notices.beaconMissing = nil, nil
-    if not (c.soulstoneOnAlly or c.beaconOnAlly) then
+    local beacon = c.beaconOnAlly and not NS.Client.isForever
+    if not (c.soulstoneOnAlly or beacon) then
         group.soulstoneKnown, group.beaconLightKnown, group.beaconFaithKnown = nil, nil, nil
         return
     end
     if not changedUnit then
         group.soulstoneKnown = c.soulstoneOnAlly and SoulstoneKnown() or false
-        group.beaconLightKnown = c.beaconOnAlly and R.Known(R.BEACON_OF_LIGHT) or false
-        group.beaconFaithKnown = c.beaconOnAlly and R.Known(R.BEACON_OF_FAITH) or false
+        group.beaconLightKnown = beacon and R.Known(R.BEACON_OF_LIGHT) or false
+        group.beaconFaithKnown = beacon and R.Known(R.BEACON_OF_FAITH) or false
     end
     if c.soulstoneOnAlly and group.soulstoneKnown then
         notices.soulstoneMissing = OwnMissing(self, "soulstonePresence", SOULSTONE, changedUnit)
     end
-    if not c.beaconOnAlly then return end
+    if not beacon then return end
     if group.beaconLightKnown and OwnMissing(self, "beaconLightPresence", LIGHT, changedUnit) then
         notices.beaconMissing = true
     end

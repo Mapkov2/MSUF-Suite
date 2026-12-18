@@ -13,6 +13,7 @@ Bootstrap.lua
 Data.lua
 State.lua
 Readers.lua
+TargetedAura.lua
 Forever.lua
 Group.lua
 Entries.lua

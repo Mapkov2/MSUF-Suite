@@ -94,6 +94,9 @@ NS.BuffReminderClassReminders = {
     -- Forever SpellName 1.60.1.70009: the six player ranks of Thorns, highest first.
     { key = "classThorns", label = "Druid: Thorns (Forever)", class = "DRUID", default = NS.Client.isForever == true, standalone = true,
         forever = { kind = "aura", ranked = true, casts = { 9910, 9756, 8914, 1075, 782, 467 }, auras = { 467 } } },
+    { key = "classFearWard", label = "Fear Ward (Focus)", class = "PRIEST", default = false, standalone = true,
+        help = "Remind me when my friendly focus is missing Fear Ward.",
+        forever = { kind = "aura", casts = { 6346 }, auras = { 6346 }, auraUnit = "focus", unit = "focus", missingOnly = true } },
     { key = "classShadowform", label = "Priest: Shadowform", class = "PRIEST",
         retail = { kind = "aura", casts = { 232698 }, auras = { 232698, 194249 } },
         forever = { kind = "aura", casts = { 15473 }, auras = { 15473 } } },
@@ -114,6 +117,10 @@ NS.BuffReminderClassReminders = {
             auras = { 20217, 19740, 19742, 25898, 25782, 25894 } } },
     { key = "classRighteousFury", label = "Paladin: Righteous Fury", class = "PALADIN", default = false,
         forever = { kind = "aura", casts = { 25780 }, auras = { 25780 } } },
+    -- Soul Link's cast is a server-side dummy; the actual pet aura is 25228 in Forever.
+    { key = "classSoulLink", label = "Warlock: Soul Link", class = "WARLOCK", default = false, standalone = true,
+        help = "Remind me when my living demon is missing Soul Link.",
+        forever = { kind = "aura", casts = { 19028 }, auras = { 25228 }, auraUnit = "pet", unit = "player", missingOnly = true } },
     { key = "classDemonArmor", label = "Warlock: Demon Skin or Demon Armor", class = "WARLOCK",
         forever = { kind = "aura", ranked = true, casts = { 11735, 11734, 11733, 1086, 706, 696, 687 },
             auras = { 706, 687 } } },
@@ -176,6 +183,7 @@ B.Section(id, "tracking", "General reminders", {
     B.Tooltip(Bool("raidBuffOverview", "Show raid buff coverage", false),
         "Shows buffed and total players per raid buff, with a mark for players it cannot read."),
     Bool("petPassiveWarning", "Tell me when my pet is set to passive", false),
+    B.Tooltip(Bool("foreverPetHappiness", "Pet happiness", false), "Tell me when my pet is unhappy"),
     Bool("healthstoneFromWarlock", "Healthstone check: none in my bags while a Warlock is grouped with me", false),
     Bool("soulstoneOnAlly", "Tell me while my Soulstone is on nobody in the group", false),
     Bool("beaconOnAlly", "Tell me while one of my Beacons is on nobody in the group", false),
@@ -197,6 +205,7 @@ B.Section(id, "tracking", "General reminders", {
 local classRules = { Bool("classReminders", "Remind me of my class and specialization buffs", false) }
 for _, def in ipairs(NS.BuffReminderClassReminders) do
     local rule = Bool(def.key, def.label, def.default ~= false)
+    if def.help then B.Tooltip(rule, def.help) end
     if def.standalone then B.Add(id, rule, "tracking") else classRules[#classRules + 1] = rule end
 end
 classRules[#classRules + 1] = Bool("classDemonicSacrifice", "Warlock: Demonic Sacrifice", false)
@@ -344,7 +353,10 @@ rules.mapPotionMaps.placeholder = "2339, 2248"
 rules.items.placeholder = "12345:67890, 23456:78901"
 rules.keystoneCover.hidden = NS.Client.isForever or nil
 rules.keystoneMinutes.hidden = NS.Client.isForever or nil
+rules.beaconOnAlly.hidden = NS.Client.isForever or nil
 rules.foreverSleepingBag.hidden = not NS.Client.isForever or nil
+rules.foreverPetHappiness.hidden = rules.foreverSleepingBag.hidden
+rules.foreverPetHappiness.foreverClass = "HUNTER"
 rules.foreverWellFed.hidden = rules.foreverSleepingBag.hidden
 rules.foreverGatherTracking.hidden = rules.foreverSleepingBag.hidden
 rules.foreverFindTreasure.hidden = rules.foreverSleepingBag.hidden

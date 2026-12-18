@@ -153,7 +153,7 @@ local function Append(kind, id)
     entry.ranked, entry.spellName, entry.ownAura = nil, nil, nil
     entry.remember, entry.memory, entry.rememberedAura, entry.missingOnly = nil, nil, nil, nil
     entry.ally, entry.allyMissing, entry.dismissed = nil, nil, nil
-    entry.requiredStacks, entry.tracking, entry.unit, entry.enchantLayer = nil, nil, nil, nil
+    entry.requiredStacks, entry.tracking, entry.unit, entry.auraUnit, entry.enchantLayer = nil, nil, nil, nil, nil
     entry.blockingAuras, entry.suppressAura, entry.groupTarget, entry.boundUnit, entry.manaOnly = nil, nil, nil, nil, nil
     entry.bit, entry.present, entry.expiresAt, entry.totalDuration = nil, nil, nil, nil
     entry.auraInstanceID, entry.instanceIDs, entry.actionID, entry.count = nil, nil, nil, nil
@@ -227,7 +227,7 @@ function R.SameEntries(left, right)
         end
         if forever and (a.raidOption ~= b.raidOption or a.ownAura ~= b.ownAura or a.tracking ~= b.tracking or a.unit ~= b.unit
             or a.enchantLayer ~= b.enchantLayer or a.blockingAuras ~= b.blockingAuras or a.suppressAura ~= b.suppressAura
-            or a.groupTarget ~= b.groupTarget or a.manaOnly ~= b.manaOnly) then
+            or a.groupTarget ~= b.groupTarget or a.manaOnly ~= b.manaOnly or a.auraUnit ~= b.auraUnit) then
             return false
         end
         if a.candidates or b.candidates then
@@ -331,6 +331,7 @@ local function AddClassSpell(def, plan, specID, preview)
     end
     if entry then
         entry.remember, entry.memory, entry.missingOnly = plan.remember and plan, memory, plan.missingOnly
+        if plan.auraUnit then entry.auraUnit, entry.unit = plan.auraUnit, plan.unit end
     end
     if entry and plan.kind == "ally" then entry.ally, entry.group = def, true end
 end

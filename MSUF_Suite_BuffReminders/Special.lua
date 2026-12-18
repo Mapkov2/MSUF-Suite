@@ -112,7 +112,7 @@ function R.ReleaseSpecialControls(self)
     self.view.buffKeyEnabled = false
 end
 
-local EVENTS = { "PET_BAR_UPDATE", "PET_UI_UPDATE", "UNIT_PET" }
+local PET_BAR_EVENTS = { "PET_BAR_UPDATE", "PET_UI_UPDATE" }
 -- A demon's other looks report their own creature family. The family a look
 -- has is learned when a new pet appears within SUMMON_SECONDS after the
 -- player started a summon spell of a known demon, and it is kept in the
@@ -158,6 +158,50 @@ local function SummonSent(self, _, _, _, _, spellID)
     notices.summonDemon, notices.summonAt, notices.summonPet = demon, GetTime(), PetGUID()
 end
 
+local function LivingPet()
+    local exists = UnitExists("pet")
+    if not Public(exists) or exists ~= true then return false end
+    local dead = UnitIsDeadOrGhost("pet")
+    return Public(dead) and dead == false
+end
+
+-- Forever's PetHappinessIndicatorMixin treats 1/2 as Mad/Neutral and 3
+-- as Happy. Its HasPetUI check excludes anything but the Hunter's real pet.
+local function PetIsUnhappy()
+    local _, hunterPet = HasPetUI()
+    if not Public(hunterPet) or hunterPet ~= true then return end
+    if not C_PetInfo.GetPetHappiness then return end -- Forever only; older Retail clients lack this method.
+    local happiness = C_PetInfo.GetPetHappiness()
+    if Public(happiness) and (happiness == 1 or happiness == 2) then return true end
+end
+
+local function PetHappinessChanged(self, _, unit)
+    if not self.active or not self.listen.petHappiness or NS.IsCombatLocked()
+        or not Public(unit) or (unit ~= "pet" and unit ~= "player") then return end
+    local alive = LivingPet()
+    self.listen.petAlive = alive
+    local unhappy = alive and PetIsUnhappy() or nil
+    if unhappy == self.notices.petUnhappy then return end
+    self.notices.petUnhappy = unhappy
+    self:Update("visual")
+end
+
+-- A death need not change happiness or the pet token. UNIT_HEALTH belongs
+-- only to this feature, and an ordinary health change never reads happiness.
+local function PetHealthChanged(self, _, unit)
+    if not self.active or not self.listen.petHappiness or NS.IsCombatLocked()
+        or not Public(unit) or unit ~= "pet" then return end
+    local health = UnitHealth(unit)
+    if not Public(health) or type(health) ~= "number" then return end
+    local alive = health > 0
+    if alive == self.listen.petAlive then return end
+    if alive then return PetHappinessChanged(self, nil, unit) end
+    self.listen.petAlive = false
+    if not self.notices.petUnhappy then return end
+    self.notices.petUnhappy = nil
+    self:Update("visual")
+end
+
 function R.SyncSpecialEvents(self, callback)
     local c = self.config
     local suspended = self.listen.suspended
@@ -169,7 +213,23 @@ function R.SyncSpecialEvents(self, callback)
             self.context:RemoveEvent("MINIMAP_UPDATE_TRACKING")
         end
     end
-    for _, event in ipairs(EVENTS) do
+    local happiness = not suspended and NS.Client.isForever and c.foreverPetHappiness == true
+        and R.PlayerClass() == "HUNTER"
+    self.listen.petHappiness = happiness or nil
+    if happiness then
+        R.Listen(self, "UNIT_HAPPINESS", PetHappinessChanged)
+        R.Listen(self, "UNIT_HEALTH", PetHealthChanged, "pet")
+    else
+        self.notices.petUnhappy, self.listen.petAlive = nil, nil
+        self.context:RemoveEvent("UNIT_HAPPINESS")
+        self.context:RemoveEvent("UNIT_HEALTH")
+    end
+    if wanted or happiness then
+        R.Listen(self, "UNIT_PET", callback, "player")
+    else
+        self.context:RemoveEvent("UNIT_PET")
+    end
+    for _, event in ipairs(PET_BAR_EVENTS) do
         if wanted then
             R.Listen(self, event, callback)
         else
@@ -233,13 +293,17 @@ end
 
 -- Blizzard's pet bar names the stance actions by token (PetActionBar.lua);
 -- the passive stance is active when its token reports active.
-function R.ReadPet(self)
+function R.ReadPet(self, skipHappiness)
     local notices = self.notices
     notices.petPassive, notices.wrongDemon = nil, nil
     local c = self.config
-    if not (c.petPassiveWarning or c.demonChoiceWarning) or NS.IsCombatLocked() then return end
-    local exists, dead = UnitExists("pet"), UnitIsDeadOrGhost("pet")
-    if not Public(exists) or exists ~= true or not Public(dead) or dead ~= false then return end
+    local happiness = not skipHappiness and self.listen.petHappiness
+    if happiness then notices.petUnhappy = nil end
+    if not (happiness or c.petPassiveWarning or c.demonChoiceWarning) or NS.IsCombatLocked() then return end
+    local alive = LivingPet()
+    if happiness then self.listen.petAlive = alive end
+    if not alive then return end
+    if happiness then notices.petUnhappy = PetIsUnhappy() end
     ReadDemon(self)
     if not c.petPassiveWarning then return end
     for i = 1, NUM_PET_ACTION_SLOTS do
@@ -252,11 +316,11 @@ function R.ReadPet(self)
     end
 end
 
-function R.PetChanged(self)
+function R.PetChanged(self, skipHappiness)
     if self.stock.sacrifice ~= nil and R.SacrificeChanged(self) then
         self:Compile()
     else
-        R.ReadPet(self)
+        R.ReadPet(self, skipHappiness)
     end
     self:Update("visual")
 end
@@ -279,14 +343,16 @@ function R.ReadHealthstone(self)
     if not unknown then notices.healthstoneMissing = true end
 end
 
--- One line per active notice, in this order; field is the notice's state
--- field (State.lua, notices).
+-- Stable flags encode the notices without searching a table on each aura
+-- update; the ordered text is rebuilt only when a flag changes.
+local PASSIVE, UNHAPPY, STONE, SOULSTONE, BEACON, DEMON = 1, 2, 4, 8, 16, 32
 local NOTICES = {
-    { field = "petPassive", text = "Pet is set to passive." },
-    { field = "healthstoneMissing", text = "No Healthstone in your bags, and a Warlock is here." },
-    { field = "soulstoneMissing", text = "Your Soulstone is on nobody in the group.", ally = true },
-    { field = "beaconMissing", text = "One of your Beacons is on nobody in the group.", ally = true },
-    { field = "wrongDemon", text = "This demon is not one you chose; summon another." },
+    { bit = PASSIVE, text = "Pet is set to passive." },
+    { bit = UNHAPPY, text = "Your pet is not happy. Feed it." },
+    { bit = STONE, text = "No Healthstone in your bags, and a Warlock is here." },
+    { bit = SOULSTONE, text = "Your Soulstone is on nobody in the group." },
+    { bit = BEACON, text = "One of your Beacons is on nobody in the group." },
+    { bit = DEMON, text = "This demon is not one you chose; summon another." },
 }
 
 local NOTICE_GAP = 6
@@ -307,15 +373,21 @@ function R.SpecialText(self, allowed)
     local notices = self.notices
     local mask = 0
     if allowed then
-        for i, notice in ipairs(NOTICES) do
-            if notices[notice.field] and (not notice.ally or R.CanRemindAlly(self)) then mask = mask + 2 ^ (i - 1) end
+        if notices.petPassive then mask = PASSIVE end
+        if notices.petUnhappy then mask = mask + UNHAPPY end
+        if notices.healthstoneMissing then mask = mask + STONE end
+        if notices.wrongDemon then mask = mask + DEMON end
+        if (notices.soulstoneMissing or notices.beaconMissing) and R.CanRemindAlly(self) then
+            if notices.soulstoneMissing then mask = mask + SOULSTONE end
+            if notices.beaconMissing then mask = mask + BEACON end
         end
     end
     if notices.mask == mask then return end
     notices.mask = mask
     local text = ""
-    for i, notice in ipairs(NOTICES) do
-        if mask % 2 ^ i >= 2 ^ (i - 1) then
+    for _, notice in ipairs(NOTICES) do
+        local bit = notice.bit
+        if mask % (2 * bit) >= bit then
             text = text == "" and S.Text(notice.text) or text .. "\n" .. S.Text(notice.text)
         end
     end

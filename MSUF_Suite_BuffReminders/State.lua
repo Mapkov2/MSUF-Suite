@@ -10,7 +10,7 @@ R.STATE = {
     -- UNIT_AURA registration ("group", "player" or false); weapon: the weapon
     -- events are registered; owed: what the combat end owes ("compile",
     -- "bags", "roster" set to true), emptied by every compile.
-    listen = { "suspended", "dead", "aura", "weapon", "owed", "watchTaxi" },
+    listen = { "suspended", "dead", "aura", "weapon", "owed", "watchTaxi", "petHappiness", "petAlive" },
     -- The reminder list and its evaluation (Controller, Entries). entries:
     -- the compiled list; poisonStates: one record per Rogue poison group;
     -- hasAura, hasFood and hasWeapon: the event groups the list needs;
@@ -32,6 +32,8 @@ R.STATE = {
     cursor = { "driver", "displaced" },
     -- Named anchor following (Anchors): probes watch geometry outside combat.
     anchor = { "target", "probes", "driver", "changed", "placing" },
+    -- The optional single-unit aura watcher (TargetedAura).
+    targeting = { "entry", "frame" },
     -- The known food auras (Readers): ids holds one snapshot per aura
     -- instance; known is nil until a rescan, false while unreadable;
     -- scanKeys is the rescan's reused key list.
@@ -63,7 +65,7 @@ R.STATE = {
     -- The notice lines below the buttons (Special, Group): one field per
     -- notice (Special's NOTICES), the shown set (mask), its text and label, the
     -- summon that may teach a demon look (summonDemon, summonAt, summonPet).
-    notices = { "petPassive", "healthstoneMissing", "soulstoneMissing", "beaconMissing", "wrongDemon",
+    notices = { "petPassive", "petUnhappy", "healthstoneMissing", "soulstoneMissing", "beaconMissing", "wrongDemon",
         "mask", "text", "label", "summonDemon", "summonAt", "summonPet" },
     -- Where the player is (Preparation): the instance type (false while
     -- unreadable), the content setting key, whether a keystone has not
