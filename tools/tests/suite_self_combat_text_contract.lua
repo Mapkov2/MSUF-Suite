@@ -7,7 +7,7 @@ local stops, alphas, dispatches = 0, 0, 0
 -- Font writes the paint path must not make: SetFontHeight and S.SetFont.
 local fontHeights, fontSets = 0, 0
 local duringEvent, vehicle, validEvent, locked = false, false, true, false
-local activeUnit, cvar = "target", "1"
+local activeUnit, cvar, spellAlerts = "target", "1", false
 local secret = setmetatable({}, {
     __tostring = function() error("secret stringified in Lua") end,
     __concat = function() error("secret concatenated") end,
@@ -101,6 +101,10 @@ C_CombatText = {
     end,
 }
 C_CVar = {
+    GetCVarBool = function(key)
+        assert(key == "floatingCombatTextReactives_v2" and duringEvent)
+        return spellAlerts
+    end,
     GetCVar = function(key) assert(key == "enableFloatingCombatText"); return cvar end,
     SetCVar = function(key, value)
         assert(key == "enableFloatingCombatText")
@@ -296,6 +300,35 @@ do
             and shown.b == (heal and M.healB or M.damageB), "slot " .. i .. " shows the wrong colour")
     end
     M.config.maxMessages = 3
+end
+-- Spell Alerts are an independent Blizzard option. Changing it mid-combat
+-- must affect the very next event, even with both number categories off.
+do
+    M.config.showDamage, M.config.showHealing = false, false
+    local cursor, count = M.cursor, reads
+    firstPayload, secondPayload = "Execute", nil
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ACTIVE")
+    assert(M.cursor == cursor and reads == count, "disabled spell alert consumed a slot or payload")
+    spellAlerts = true
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ACTIVE")
+    assert(reads == count + 1 and M.cursor ~= cursor, "enabled spell alert was dropped")
+    local alert = M.slots[M.cursor]
+    assert(alert.animation.playing and alert.text == alert.crit and alert.text.value == "Execute")
+    assert(alert.text.format == "<%s>" and alert.text.r == 1 and alert.text.g == .82 and alert.text.b == 0)
+    firstPayload = nil
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ACTIVE")
+    assert(M.slots[M.cursor] == alert, "missing spell name consumed a slot")
+    firstPayload = secret
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ACTIVE")
+    assert(rawequal(M.slots[M.cursor].text.value, secret), "secret spell name must reach the native sink")
+    M.config.showDamage, M.config.showHealing = true, true
+    for i = 1, M.config.maxMessages do Event("COMBAT_TEXT_UPDATE", "SPELL_DAMAGE_CRIT") end
+    assert(alert.text.format == "-%s" and alert.text.g == M.damageG, "next crit kept the spell alert style")
+    spellAlerts = false
+    count = reads
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ACTIVE")
+    assert(reads == count, "spell alerts remained enabled")
+    secondPayload = healSecret
 end
 vehicle = true
 Event("UNIT_ENTERED_VEHICLE", "player")

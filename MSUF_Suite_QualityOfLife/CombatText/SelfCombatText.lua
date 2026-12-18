@@ -9,14 +9,15 @@ local IN_COMBAT = { inCombat = true }
 -- with a Dispatch before.
 local DIRECT = { inCombat = true, direct = true }
 local M = {}
-local ABSORB = 6
+local SPELL_ALERT, ABSORB = 0, 6
 local StringUtil = C_StringUtil or {}
 local TruncateWhenZero, WrapString = StringUtil.TruncateWhenZero, StringUtil.WrapString
 
 -- Blizzard_CombatText/Shared/CombatText.lua on live and forever reads this
 -- synchronous event immediately. Its payload is a public message type;
--- GetCurrentEventInfo's numbers may be secret and reach only the C text sink.
+-- GetCurrentEventInfo's values may be secret and reach only the C text sink.
 local KINDS = {
+    SPELL_ACTIVE = SPELL_ALERT,
     DAMAGE = 1, SPELL_DAMAGE = 1, DAMAGE_SHIELD = 1, SPLIT_DAMAGE = 1,
     DAMAGE_CRIT = 2, SPELL_DAMAGE_CRIT = 2,
     BLOCK = 5, SPELL_BLOCK = 5, RESIST = 5, SPELL_RESIST = 5, ABSORB = ABSORB, SPELL_ABSORB = ABSORB,
@@ -116,32 +117,32 @@ local function Layout(self)
     host:Show()
 end
 
--- slot.normalKind and slot.critKind: the colour (1 damage, 3 heal) each
--- string has; nil after Layout.
-local function Paint(self, slot, kind, amount, format)
-    local heal, crit = kind >= 3, kind == 2 or kind == 4
+-- Each font size caches its own last kind. Alerts share the crit string.
+local function Paint(self, slot, kind, value, format)
+    local heal, crit = kind >= 3, kind == 2 or kind == 4 or kind == SPELL_ALERT
     local text = crit and slot.crit or slot.normal
     if slot.text ~= text then
         slot.text:Hide()
         text:Show()
         slot.text = text
     end
-    local color = heal and 3 or 1
     local colorKey = crit and "critKind" or "normalKind"
-    if slot[colorKey] ~= color then
-        if heal then
+    if slot[colorKey] ~= kind then
+        if kind == SPELL_ALERT then
+            text:SetTextColor(1, .82, 0)
+        elseif heal then
             text:SetTextColor(self.healR, self.healG, self.healB)
         else
             text:SetTextColor(self.damageR, self.damageG, self.damageB)
         end
-        slot[colorKey] = color
+        slot[colorKey] = kind
     end
     -- No comparisons, concatenation, tonumber, arithmetic or Lua formatting
-    -- on amount. SetFormattedText accepts secret arguments even when tainted.
+    -- on value. SetFormattedText accepts secret arguments even when tainted.
     -- The frame's own alpha is never anything but 1: the fade is an Alpha
     -- animation (no final alpha kept), which leaves it when the animation
     -- stops or finishes.
-    text:SetFormattedText(format or (heal and "+%s" or "-%s"), amount)
+    text:SetFormattedText(format or (heal and "+%s" or "-%s"), value)
     slot.frame:Show()
 end
 
@@ -150,11 +151,20 @@ local function CombatText(self, _, messageType)
     local kind = KINDS[messageType]
     if not kind then return end
     local heal = kind == 3 or kind == 4
-    if (heal and not self.config.showHealing) or (not heal and not self.config.showDamage) then return end
+    if kind == SPELL_ALERT then
+        -- Blizzard's Spell Alerts option is independent of damage and healing.
+        local enabled = C_CVar.GetCVarBool("floatingCombatTextReactives_v2")
+        if not S.Public(enabled) or not enabled then return end
+    elseif (heal and not self.config.showHealing) or (not heal and not self.config.showDamage) then
+        return
+    end
     -- This getter is meaningful only inside COMBAT_TEXT_UPDATE: never defer it.
     local first, second = self.api.GetCurrentEventInfo()
     local format
-    if kind >= 5 then
+    if kind == SPELL_ALERT then
+        if S.Public(first) and (type(first) ~= "string" or first == "") then return end
+        format = "<%s>"
+    elseif kind >= 5 then
         if S.Public(second) and second == nil then return end
         -- Blizzard's absorb event also requires positive damage. With a
         -- secret amount, the native formatters omit both the zero and sign.
