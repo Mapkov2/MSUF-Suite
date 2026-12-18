@@ -20,6 +20,7 @@ ObjectivesArrangement.lua
 ObjectivesContent.lua
 ObjectivesDetails.lua
 ObjectivesActions.lua
+ObjectivesAuctionator.lua
 ObjectivesContentActions.lua
 ObjectivesRows.lua
 ObjectivesVoice.lua

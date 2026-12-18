@@ -295,6 +295,7 @@ C_ChallengeMode = { IsChallengeModeActive = function() return false end }
 GameTooltip = { shown = false }
 function GameTooltip:SetOwner(owner) self.owner, self.link, self.achievement, self.item, self.text = owner end
 function GameTooltip:GetOwner() return self.owner end
+function GameTooltip:IsOwned(owner) return self.owner == owner end
 function GameTooltip:SetHyperlink(link) self.link = link end
 function GameTooltip:SetAchievementByID(id) self.achievement = id end
 function GameTooltip:SetQuestLogSpecialItem(index) self.item = index end
@@ -319,7 +320,10 @@ local SUITE_FONT = "Interface\\AddOns\\Test\\SuiteFont.ttf"
 local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     MSUFMedia = { font = SUITE_FONT },
     Suite = { instances = {}, editMode = false },
-    Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return false end,
+    Safety = { IsForbidden = function() return false end,
+        CanAccessFrame = function(frame) return type(frame) == "table" and not frame.inaccessible end,
+        Field = function(owner, key) return type(owner) == "table" and owner[key] or nil end },
+    IsCombatLocked = function() return false end,
     -- The HUD text style reader (catalog HUD.lua); this contract draws no real fonts.
     HUDTextArgs = function() end }
 local S = suite.Suite
@@ -467,7 +471,7 @@ Enum.CraftingReagentType = { Basic = 0, Modifying = 1, Finishing = 2 }
 -- Dialogs.lua and MicroMenu.lua: S.ContextMenu, S.GamepadUI and S.CanOpenNativeWindow.
 for _, file in ipairs({ "Dialogs", "MicroMenu", "MythicPlusPull", "MythicPlus", "RaidRecords", "Raid", "QuestObjectiveLabel", "ObjectivesData",
     "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails", "ObjectivesActions",
-    "ObjectivesContentActions", "ObjectivesRows",
+    "ObjectivesAuctionator", "ObjectivesContentActions", "ObjectivesRows",
     "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems", "ObjectivesTracker", "Objectives", "Announcements" }) do
     assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
@@ -2651,6 +2655,82 @@ if flavor == "Mainline" then
     assert(recipe.recipeID == 42 and recipe.isRecraft == false and recipe.mouse and material.mouse
         and not recipe.questID and not material.questID and recraft.isRecraft == true
         and material.text.text == "0/5 Glimmering Gemdust", "recipe action identity or reagent count is incorrect")
+    do
+        local oldAuctionator, oldAuctionHouse = Auctionator, AuctionHouseFrame
+        local searches, startRecipeReads, craftingInfo = 0, recipeReads, true
+        local compact = tracker.config.compactQuestRows
+        tracker.config.compactQuestRows = true
+        tracker:Refresh()
+        local recipeSection = assert(tracker.rows["section:recipes"])
+        local title = recipeSection.text.text
+        AuctionHouseFrame = Widget(UIParent)
+        AuctionHouseFrame:Hide()
+        Auctionator = nil
+        RecipeEvent("AUCTION_HOUSE_SHOW")
+        assert(not recipeSection.recipeSearch or not recipeSection.recipeSearch.shown)
+        AuctionHouseFrame:Show()
+        Auctionator = {
+            CraftingInfo = { DoTrackedRecipesSearch = function() searches = searches + 1 end },
+            Config = { Get = function(key) assert(key == "crafting"); return craftingInfo end,
+                Options = { CRAFTING_INFO_SHOW = "crafting" } },
+        }
+        RecipeEvent("ADDON_LOADED", "UnrelatedAddon")
+        assert(not recipeSection.recipeSearch or not recipeSection.recipeSearch.shown)
+        RecipeEvent("ADDON_LOADED", "Auctionator")
+        local search = assert(recipeSection.recipeSearch, "Auctionator search is missing on the tracker")
+        local text = recipeSection.text
+        assert(search.shown and text.text == title and search.height <= recipeSection.height)
+        assert(search.point[4] < recipeSection.collapse.point[4] - recipeSection.collapse.width)
+        assert(text.point[4] + text.width < recipeSection.width + search.point[4] - search.width)
+        local oldHide = search.Hide
+        function search:Hide()
+            local shown = self.shown
+            oldHide(self)
+            if shown then self.OnHide(self) end -- The harness frame does not emit OnHide.
+        end
+        search.OnEnter(search)
+        assert(GameTooltip:GetOwner() == search and GameTooltip.shown)
+        search.OnClick(search)
+        assert(searches == 1, "search did not delegate to Auctionator")
+        combatLocked = true
+        search.OnClick(search)
+        combatLocked = false
+        assert(searches == 1, "search ran during combat")
+        craftingInfo = false
+        search.OnClick(search)
+        RecipeEvent("AUCTION_HOUSE_SHOW")
+        assert(searches == 1 and not search.shown, "Auctionator's crafting-info opt-out was ignored")
+        craftingInfo, AuctionHouseFrame.inaccessible = true, true
+        RecipeEvent("AUCTION_HOUSE_SHOW")
+        assert(not search.shown, "an inaccessible native auction frame exposed a search")
+        AuctionHouseFrame.inaccessible = nil
+        RecipeEvent("AUCTION_HOUSE_SHOW")
+        search.OnEnter(search)
+        AuctionHouseFrame:Hide()
+        RecipeEvent("AUCTION_HOUSE_CLOSED")
+        assert(not search.shown and not GameTooltip.shown,
+            "closing the auction house left the search button or its tooltip visible")
+        search.OnClick(search)
+        assert(searches == 1, "a stale click ran after the auction house closed")
+        AuctionHouseFrame:Show()
+        RecipeEvent("AUCTION_HOUSE_SHOW")
+        assert(search.shown, "reopening the auction house failed to restore the search")
+        search.OnEnter(search)
+        trackedRecipes[1], trackedRecrafts[1] = nil, nil
+        RecipeEvent("TRACKED_RECIPE_UPDATE", 42, false)
+        assert(not search.shown and not GameTooltip.shown and not tracker.rows["section:recipes"],
+            "a released recipe heading kept its button or tooltip")
+        trackedRecipes[1], trackedRecrafts[1] = 42, 42
+        RecipeEvent("TRACKED_RECIPE_UPDATE", 42, true)
+        assert(tracker.rows["section:recipes"].recipeSearch == search and search.shown)
+        assert(recipeReads == startRecipeReads + 4, "auction and addon events unnecessarily rescanned recipes")
+        Auctionator, AuctionHouseFrame = oldAuctionator, oldAuctionHouse
+        RecipeEvent("AUCTION_HOUSE_CLOSED")
+        tracker.config.compactQuestRows = compact
+        tracker:Refresh()
+        recipe, recraft = tracker.rows["entry:recipes:42"], tracker.rows["entry:recipes:-42"]
+        material = tracker.rows["line:recipes:42:1"]
+    end
     local collected, positions, questReads = tracker.sources.recipes[1], setPoints, questUpdates
     local reads, queued = recipeReads, #scheduled
     for _ = 1, 5 do tracker.context.events.BAG_UPDATE_DELAYED(tracker, "BAG_UPDATE_DELAYED") end

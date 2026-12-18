@@ -556,6 +556,7 @@ local function PaintRowWidgets(self, row, item, color, size)
     else
         row.collapse:Hide()
     end
+    if item.recipeSearch or row.recipeSearch then rightInset = O.PaintRecipeSearch(row, item, rightInset) end
     return O.PaintPin(self, row, item, rightInset)
 end
 
@@ -640,6 +641,7 @@ local function ReleaseUnusedRows(self, used)
             row.timerEnd = nil
             if row.itemButton then row.itemButton:Hide() end
             if row.findGroupButton then row.findGroupButton:Hide() end
+            if row.recipeSearch then row.recipeSearch:Hide() end
             if row.timer then row.timer:Hide() end
             row.collapse:Hide()
             O.ReleaseQuestVoice(row)

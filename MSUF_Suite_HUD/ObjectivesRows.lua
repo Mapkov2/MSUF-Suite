@@ -20,7 +20,7 @@ local function FlatSlot(flat, index, kind)
     item.scenarioHeaderSetID = nil
     item.timerEnd, item.hasLines, item.collapseKey = nil, nil, nil
     item.questID, item.achievementID, item.scenarioID = nil, nil, nil
-    item.recipeID, item.isRecraft = nil, nil
+    item.recipeID, item.isRecraft, item.recipeSearch = nil, nil, nil
     item.contentID, item.contentType = nil, nil
     item.done, item.percent = nil, nil
     return item
@@ -55,6 +55,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     section.collapseKey, section.collapsed = groupKey, collapsedGroups[groupKey] == true
     if focusPinned then section.collapsed = zone.compact end
     section.text = zone and zone.title or groups[group][1]
+    if group == "recipes" then section.recipeSearch = O.RecipeSearchAction() ~= nil end
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
     if c.illustratedGroupHeadings then section.height = math.max(26, section.height) end
@@ -119,7 +120,7 @@ end
 local function SameItem(a, b, ignoreDeadline)
     if not b or a.key ~= b.key or a.kind ~= b.kind or a.group ~= b.group
         or a.text ~= b.text or a.height ~= b.height then return false end
-    if a.kind == "section" then return a.collapsed == b.collapsed end
+    if a.kind == "section" then return a.collapsed == b.collapsed and a.recipeSearch == b.recipeSearch end
     if a.tracked ~= b.tracked or a.menuTitle ~= b.menuTitle
         or a.questID ~= b.questID or a.achievementID ~= b.achievementID
         or a.recipeID ~= b.recipeID or a.isRecraft ~= b.isRecraft

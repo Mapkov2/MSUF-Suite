@@ -232,6 +232,10 @@ local function ScaleChanged(self)
 end
 
 local function Event(self, event, ...)
+    if event == "AUCTION_HOUSE_SHOW" or event == "AUCTION_HOUSE_CLOSED" then
+        self.flushJob:Request()
+        return
+    end
     O.QuestFocusEvent(self, event, ...)
     O.NoteTravel(self, event, ...)
     if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
@@ -439,7 +443,8 @@ local PIN_EVENTS = { "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }
 local MPLUS_SCENARIO_EVENTS = { "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_POI_UPDATE" }
 local ACHIEVEMENT_EVENTS = { "TRACKED_ACHIEVEMENT_UPDATE", "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED" }
 local RECIPE_EVENTS = not NS.Client.isForever
-    and { "TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "ITEM_DATA_LOAD_RESULT" } or nil
+    and { "TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "ITEM_DATA_LOAD_RESULT",
+        "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" } or nil
 local LIST_EVENTS = {
     "QUEST_WATCH_UPDATE", "QUEST_WATCH_LIST_CHANGED",
     "QUEST_ACCEPTED", "QUEST_AUTOCOMPLETE", "SUPER_TRACKING_CHANGED", "ZONE_CHANGED",
@@ -602,6 +607,7 @@ end
 local function NativeAddonLoaded(module, _, name)
     if not Public(name) or type(name) ~= "string" then return end
     if name == "Blizzard_ObjectiveTracker" then module:SuppressNative() end
+    if name == "Auctionator" and module.eventState.recipes then module.flushJob:Request() end
     if name == "ShortestPathForever" then O.SyncJourney(module, not module.eventState.list) end
     if name:match("^Spoken") then
         module.retheme = true

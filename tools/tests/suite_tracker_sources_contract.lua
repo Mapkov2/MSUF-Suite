@@ -327,7 +327,7 @@ local TimerContext = Support.ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "QuestObjectiveLabel", "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
-    "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems",
+    "ObjectivesActions", "ObjectivesAuctionator", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems",
     "ObjectivesTracker", "Objectives" }) do
     assert(loadfile(dofile(sourceRoot .. "/tools/tests/runtime_files.lua")(sourceRoot, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
