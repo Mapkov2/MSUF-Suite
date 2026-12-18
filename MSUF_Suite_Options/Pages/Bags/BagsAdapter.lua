@@ -272,6 +272,12 @@ function A.Focus(_, part)
     if preview then preview:View(part) end
 end
 
+-- A part row under the pointer outlines its element in the preview (BagsPreviewPane Hover).
+function A.Hover(_, partKey, entering)
+    local preview = A.preview
+    if preview then preview:Hover(partKey, entering) end
+end
+
 function A.ReasonText(reason)
     if type(reason) == "table" and reason.unavailable then return Tr(reason.unavailable) end
     local rule = type(reason) == "string" and P.catalog[ID].rules[reason]

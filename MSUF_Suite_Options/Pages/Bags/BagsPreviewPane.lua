@@ -67,8 +67,8 @@ local function FirstShown(list, field, first, last)
 end
 
 -- The drawn frame of a preview handle (BagsPreviewMeta.handles[id].frame), or
--- nil; a text size's handle is the proxy over that text.
-local function HandleFrame(view, id)
+-- nil; a text size's handle is the proxy over that text (hover: the text itself, the proxy stays the selection's).
+local function HandleFrame(view, id, hover)
     local handle, preview = P.BagsPreviewMeta.handles[id], view.preview
     if not handle or not preview then return nil end
     local path = handle.frame
@@ -76,6 +76,7 @@ local function HandleFrame(view, id)
     if field then
         local slot, region = DetailSlot(preview, field)
         if slot and handle.resize and handle.resize.size and handle.resize.size.text then
+            if hover then return region end
             return P.BagsPreviewFields.TextProxy(view, region, handle)
         end
         return slot
@@ -104,16 +105,26 @@ end
 
 -- The first drawn handle of a part in the current sample (the bank sample's
 -- window is the Bank part's handle in every bank view).
-local function PartFrame(view, partKey, key)
+local function PartFrame(view, partKey, key, hover)
     if partKey == "bank" and view.selected == "bank" and view.preview then return view.preview.window end
     local part = Module().registry.Part(partKey)
     local preferred = part and Preferred(view, part.handles, key)
-    local frame = preferred and HandleFrame(view, preferred)
+    local frame = preferred and HandleFrame(view, preferred, hover)
     if frame then return frame end
     for _, id in ipairs(part and part.handles or {}) do
-        local frame = HandleFrame(view, id)
+        local frame = HandleFrame(view, id, hover)
         if frame then return frame end
     end
+end
+
+-- A part row under the pointer (BagsAdapter.Hover): the sample's own hover outline (BagsPreview.lua RefreshGuide)
+-- on the part's drawn element; leaving clears it and the guide goes back to the selection.
+local function Hover(view, partKey, entering)
+    local preview = view.preview
+    local frame = entering == true and view.frame:IsVisible() and PartFrame(view, partKey, nil, true) or nil
+    if entering == true and not (frame and frame:IsVisible()) or preview.hovered == frame then return end
+    preview.hovered = frame
+    preview.RefreshGuide(preview)
 end
 
 local function Outline(view, frame)
@@ -293,6 +304,7 @@ function Pane.New(shell, parent, tabs)
         selected = "bags", tabs = tabs }
     function view:Focus(partKey) Focus(self, partKey) end
     function view:Select(partKey, key) return Select(self, partKey, key) end
+    function view:Hover(partKey, entering) Hover(self, partKey, entering) end
     -- A home highlights its handle within the whole sample, even for a single item mark.
     function view:View()
         if self.zoom.hand and self.frame:IsVisible() and not P.Combat() then self.zoom.Reset() end

@@ -252,6 +252,32 @@ local function SelectInPreview(tab)
     end
 end
 
+-- A part row under the pointer marks the part's hit targets with the preview's own hover outline (HUDPreviewGeometry
+-- Enter, HUDFeaturePreview tip); leaving clears it. The selected element keeps its selection outline.
+local function MarkGeometry(geo, visible, partKey, on)
+    if not geo or on and not visible then return end
+    for id, button in pairs(geo.buttons) do
+        if button.entry and button.entry.part == partKey and id ~= geo.selected and (button:IsShown() or not on) then
+            P.PreviewInteraction.Outline(button, on, 1)
+        end
+    end
+end
+
+local function Hover(tab)
+    return function(_, partKey, entering)
+        local ui, on = P.HUDMenu.ui, entering == true
+        local shared = ui and ui.hudPreviews and ui.hudPreviews[tab.registry]
+        local indicator = ui and ui.indicatorPreviews and ui.indicatorPreviews[tab.registry]
+        local feature = ui and ui.featurePreviews and ui.featurePreviews[tab.registry]
+        if shared then return MarkGeometry(shared.preview.geo, shared.preview.host:IsVisible(), partKey, on) end
+        if indicator then return MarkGeometry(indicator.geo, indicator.stage:IsVisible(), partKey, on) end
+        local target = feature and feature.targets[partKey]
+        if target and target ~= feature.handles:Selected() and (target:IsVisible() or not on) then
+            P.PreviewInteraction.Outline(target, on)
+        end
+    end
+end
+
 -- The Character Panel's rows of other stores: the skin engine's character rows (AppearanceKit) and the
 -- reputation bar's catalog rules, built with their own identity.
 local EDITORS = {}
@@ -351,7 +377,7 @@ end
 -- Every hook reads the HUD page copy on screen (P.HUDMenu.ui): Maximize builds a second copy of the page.
 function Adapter.For(tab)
     local search = PageSearch(tab)
-    local adapter = { tabLabel = tab.label, SelectInPreview = SelectInPreview(tab),
+    local adapter = { tabLabel = tab.label, SelectInPreview = SelectInPreview(tab), Hover = Hover(tab),
         SearchApi = function() return search end }
     function adapter.Select(_, part, show)
         if show and part then adapter.SelectInPreview(part.key) end

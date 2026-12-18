@@ -8,6 +8,8 @@ P.CharacterPreviewHandles = Handles
 local ID, OWN = "characterPanel", "own"
 local FIELD, TAB = "field", "tab"
 local DRAG_RAISE = 8
+-- The editor host (CharacterPanelEditor.Build) -> its preview's handles, for the list's hover (Handles.Of).
+local BY_HOST = setmetatable({}, { __mode = "k" })
 
 local function TabKind(handles)
     return handles.ui.mode == OWN and TAB or "inspectTab"
@@ -253,7 +255,12 @@ function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
         select = onSelection,
     })
     for _, field in ipairs(Header.Fields) do Bind(handles, view.header.buttons[field.id], FIELD, field) end
+    if ui.host then BY_HOST[ui.host] = handles end
     return handles
+end
+
+function Handles.Of(host)
+    return host and BY_HOST[host]
 end
 
 function Handles:Refresh(order, positionMode)
@@ -383,3 +390,57 @@ function Handles.MarkRegion(ui, region)
 end
 
 Handles.ReputationTrack = ReputationTrack
+
+-- A part's element as Focus (CharacterPanelEditor.lua) selects it, without switching the shown page: a header field
+-- or tab button, else a region (the window, its border, header, tab bar or the shown reputation bars).
+local function PartElement(handles, part)
+    local ui, view = handles.ui, handles.view
+    if part == "panel" then return nil, view.frame end
+    if part == "outline" then
+        return nil, view.roundedOutline and view.roundedOutline:IsVisible() and view.roundedOutline or view.outline
+    end
+    if part == "header" then return nil, view.header.frame end
+    if part == "tabs" then return nil, view.tabBar end
+    if part == "reputationBars" then return nil, ReputationTrack(view) end
+    if part == "customTab" then
+        local first = ui.customDefinitions and ui.customDefinitions[1]
+        part = ui.customSelected or first and first.id
+    end
+    local button = part and (view.header.buttons[part] or handles.tabs[part])
+    return button and CanUse(handles, button) and button or nil
+end
+
+local function Unhover(handles)
+    local button, marker = handles.hovered, handles.hoverMarker
+    handles.hovered = nil
+    if button then
+        button.previewHover = false
+        Outline(handles, button)
+    end
+    if marker then Interaction.HoverOutline(marker, false) end
+end
+
+-- A part row under the pointer (CharacterPanelEditors adapter.Hover): a field or tab takes the preview's own hover
+-- outline (previewHover), a region a thin marker over it (built on first use); leaving clears it.
+function Handles:Hover(part, entering)
+    if entering ~= true then return Unhover(self) end
+    local frame = self.view.frame
+    if not frame:IsVisible() then return end
+    local button, region = PartElement(self, part)
+    if not (button or region and region:IsVisible()) then return end
+    Unhover(self)
+    if button then
+        self.hovered, button.previewHover = button, true
+        return Outline(self, button)
+    end
+    local marker = self.hoverMarker
+    if not marker then
+        marker = CreateFrame("Frame", nil, frame)
+        marker:EnableMouse(false)
+        marker:SetFrameLevel(frame:GetFrameLevel() + 94)
+        self.hoverMarker = marker
+    end
+    marker:ClearAllPoints()
+    marker:SetAllPoints(region)
+    Interaction.HoverOutline(marker, true)
+end

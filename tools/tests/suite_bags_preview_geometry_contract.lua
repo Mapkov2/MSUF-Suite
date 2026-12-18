@@ -17,7 +17,8 @@
 -- (e) a text size's grip sits on a frame over the drawn text and writes the
 --     size within its limits; a click on a slot's text selects its part; the
 --     keystone's two texts each take the grip of their own size;
--- (f) a tool whose addon is off has no group and is not searched.
+-- (f) a tool whose addon is off has no group and is not searched;
+-- (g) a part row under the pointer outlines its element with the sample's own hover guide, leaving clears it.
 local shared = ...
 if type(shared) ~= "table" then
     -- Run directly: the inspector contract owns the world and calls back here.
@@ -153,6 +154,10 @@ view.zoom:Scale(.9)
 Check(Nav.SelectPart("itemLevel", { view = true }) and view.preview.clicked == proxy
     and not view.zoom.partScale and view.zoom.x == 0 and view.zoom.y == 0,
     "selecting a drawn item mark zoomed into one slot")
+-- A text part's hover outlines the text itself; the grip frame over it stays the selection's.
+P.BagsAdapter.Hover(ui, "itemLevel", true)
+Check(view.preview.hovered == slot.level and view.textProxy == proxy, "hovering a text part did not outline the text")
+P.BagsAdapter.Hover(ui, "itemLevel", false)
 view.preview.slots[999] = nil
 spec = Fields.GripSpec(view, proxy)
 if Check(spec and spec.mode == "uniform", "the item level text has no size grip") then
@@ -203,3 +208,18 @@ Check(Registry.PartOf("restockPlanner:merchantPreview") ~= nil, "a tool whose ad
 P.Available = available
 mod.index, mod.searchState.index = nil, nil
 Check(Registry.PartOf("inventoryArchive:tooltips") ~= nil, "the archive group stays hidden with its addon on")
+
+------------------------------------------------------------------ (g) hover
+-- A part row under the pointer gives its element the sample's own hover outline; leaving clears it.
+config.inventoryView = Suite.BagsView.CATEGORIES
+P.Refresh()
+view.refreshPreview()
+P.BagsAdapter.SelectInPreview("window", "windowX")
+local sample = view.preview
+P.BagsAdapter.Hover(ui, "search", true)
+Check(sample.search:IsVisible() and sample.hovered == sample.search and sample.guideTarget == sample.search
+    and sample.guide:IsShown(), "hovering the Search bar part did not outline its element")
+P.BagsAdapter.Hover(ui, "search", false)
+Check(sample.hovered == nil and sample.guideTarget == sample.window, "the hover outline stayed after leaving the part")
+P.BagsAdapter.Hover(ui, "noSuchPart", true)
+Check(sample.hovered == nil and sample.guideTarget == sample.window, "an unknown part marked an element")

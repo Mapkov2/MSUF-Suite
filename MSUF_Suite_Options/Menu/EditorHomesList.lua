@@ -213,14 +213,25 @@ local function Bound(mod, base, model)
         if def.quiet and not def.base then return nil end
         return not def.dim and "switch" or nil
     end
-    local presenceLabel, hover = base.PresenceLabel or function() end, base.Hover or function() end
+    local presenceLabel = base.PresenceLabel or function() end
     function model.PresenceLabel(ui, def)
         if SharedLink(mod, def.home) then return Tr("Shared") end
         if def.base then return presenceLabel(ui, def.base) end
         return CountText(mod, def.home)
     end
+    -- A home without a switch part shows the part a click on it opens (FocusPart), as the page's own list entry of that
+    -- part where it has one; leaving clears what entering showed.
+    local baseDefs = BaseDefs(base)
     function model.Hover(ui, def, entering)
-        if def.base then hover(ui, def.base, entering) end
+        local target = def.base
+        if not target and entering and def.home and not def.dim and not SharedLink(mod, def.home) then
+            local part = FocusPart(mod, ui, def.home)
+            target = part and (baseDefs[part.key] or part)
+        end
+        if entering then ui._suiteHomeHover = target
+        else target, ui._suiteHomeHover = ui._suiteHomeHover or target, nil end
+        local hover = target and base.Hover
+        if hover then hover(ui, target, entering) end
     end
 end
 

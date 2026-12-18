@@ -242,6 +242,14 @@ local function BindSelection(mod, model)
     function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show, view = show }) end
 end
 
+-- From the inspector the preview's marks are hidden; a list row is not the inspector (as a list pick, EditorNav).
+local function ShowPreviewMarks(ui)
+    local inspector = ui.inspector
+    if ui.previewColumn and inspector and not (inspector:IsVisible() and inspector:IsMouseOver()) then
+        P.PreviewInteraction.SetHighlightSuppressed(ui.previewColumn, false)
+    end
+end
+
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
         SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
@@ -292,7 +300,9 @@ local function Model(mod)
     function model.SelectGlobal() return mod.nav.SelectPart(Global(mod).key, { view = true }) end
     function model.Hover(ui, def, entering)
         local hover = mod.adapter.Hover
-        if hover then hover(ui, def.key, entering) end
+        if not hover then return end
+        if entering then ShowPreviewMarks(ui) end
+        hover(ui, def.key, entering)
     end
     BindMove(mod, model)
     function model.Enter(ui) mod.inspector.Focus(ui) end

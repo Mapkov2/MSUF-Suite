@@ -107,6 +107,17 @@ function Adapter.SelectInPreview(partKey, key)
     return true
 end
 
+-- A part row under the pointer marks the element a click on it selects (the shared thin hover outline:
+-- the preview has no hover look of its own); leaving clears the marked region, even if it hid since.
+function Adapter.Hover(_, partKey, entering)
+    local ui = PreviewUi()
+    if not ui then return end
+    if ui.hoverRegion then P.PreviewInteraction.HoverOutline(ui.hoverRegion, false) end
+    local part = entering == true and ui.host:IsVisible() and Module().registry.Part(partKey)
+    ui.hoverRegion = part and Preview.Region(ui, Adapter.HandleOf(part.key)) or nil
+    if ui.hoverRegion then P.PreviewInteraction.HoverOutline(ui.hoverRegion, true) end
+end
+
 -- A tab switch (EditorShell SetScope): the preview draws the new bar (All
 -- bars keeps the last one), and the grips, drags and exact fields bind the
 -- keys of the new tab; the top bar's buttons follow.

@@ -261,6 +261,40 @@ local function SyncCheck(t, sync)
                 end
             end
         end
+        -- (b3) a list row's hover lifts the marks the inspector hid (EditorShell model.Hover), as a list pick does:
+        -- an outline drawn while they were hidden shows once the row is entered.
+        local column, surface, shell = ui.previewColumn, ui.preview and ui.preview.frame, model.parts or model
+        if column and surface and mod.adapter.Hover and shell.Hover then
+            local Interaction = P.PreviewInteraction
+            Interaction.SetHighlightSuppressed(column, true)
+            Interaction.Outline(surface, true)
+            local edges = surface._suitePreviewSelectionEdges
+            local hidden = edges ~= nil and edges.shown == false
+            shell.Hover(ui, { key = "noSuchPart" }, true)
+            shell.Hover(ui, { key = "noSuchPart" }, false)
+            Check(hidden and edges.shown == true, ("(o) %s: a list row's hover left the preview's marks hidden"):format(scope))
+            Interaction.Outline(surface, false)
+        end
+        -- (b2) the pointer over a home row with no switch part shows the part a click on it focuses, and leaving clears
+        -- that part (EditorHomesList model.Hover passes it to the page's own list model, model.parts).
+        local base, seen = model.parts, {}
+        local hover = base and base.Hover
+        if base then
+            base.Hover = function(_, def, entering) seen[#seen + 1] = tostring(def.key) .. (entering and "+" or "-") end
+        end
+        for _, row in ipairs(base and homes and ui.elementPanel.rows or {}) do
+            local def = row.def
+            local home = row:IsShown() and not def.base and not def.dim and def.home
+            local part = home and not home.sharedScope and P.EditorHomesList.FocusPart(mod, ui, home)
+            if part then
+                for i = #seen, 1, -1 do seen[i] = nil end
+                model.Hover(ui, def, true)
+                model.Hover(ui, def, false)
+                Check(seen[1] == part.key .. "+" and seen[2] == part.key .. "-" and seen[3] == nil,
+                    ("(o) %s: the pointer over %s showed %s"):format(scope, home.key, table.concat(seen, " ")))
+            end
+        end
+        if base then base.Hover = hover end
         for _, part in ipairs(homes and {} or Registry.PartsFor(scope)) do
             local row = part ~= t.global and t.RowOf(part.key)
             if row and row:IsShown() then

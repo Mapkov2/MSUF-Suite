@@ -149,6 +149,22 @@ local function Run(isForever)
         function(field) opened = field.id end, Paint, function() marked = marked + 1 end)
     Paint()
     local name, first, second, third = header.buttons.name, unpack(view.tabButtons, 1, 3)
+    -- A part row under the pointer marks its element (a field or tab with its own hover outline, a region with a
+    -- thin marker); leaving clears it; an unknown part marks nothing.
+    for _, button in ipairs({ name, first }) do
+        local part = button == name and "name" or button.spec.id
+        handles:Hover(part, true)
+        assert(button.previewHover and button._suitePreviewSelectionEdges.shown, "hovering " .. part .. " did not mark it")
+        handles:Hover(part, false)
+        assert(not button.previewHover and not button._suitePreviewSelectionEdges.shown, "the mark of " .. part .. " stayed")
+    end
+    handles:Hover("noSuchPart", true)
+    assert(not handles.hovered and not handles.hoverMarker, "an unknown part marked an element")
+    handles:Hover("panel", true)
+    local hoverEdges = handles.hoverMarker and handles.hoverMarker._suitePreviewHoverEdges
+    assert(hoverEdges and hoverEdges[1]:IsShown(), "hovering the whole window did not mark it")
+    handles:Hover("panel", false)
+    assert(not hoverEdges[1]:IsShown(), "the window's hover mark stayed")
     local idle = first.scripts.OnMouseDown
     Paint()
     assert(first.scripts.OnMouseDown == idle and not first.scripts.OnUpdate, "warm preview rebound its buttons")

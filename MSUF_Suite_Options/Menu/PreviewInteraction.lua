@@ -91,7 +91,7 @@ local function ApplySuppressed(state, hidden)
     end
 end
 
-local function EnsureEdges(handle)
+local function EnsureEdges(handle, field, size)
     local edges = {}
     for index = 1, 4 do
         local edge = PixelLayoutRegion(handle:CreateTexture(nil, "OVERLAY"))
@@ -100,17 +100,32 @@ local function EnsureEdges(handle)
             local point = index == 1 and "TOP" or "BOTTOM"
             edge:SetPoint(point .. "LEFT", handle, point .. "LEFT")
             edge:SetPoint(point .. "RIGHT", handle, point .. "RIGHT")
-            edge:SetHeight(2)
+            edge:SetHeight(size)
         else
             local point = index == 3 and "LEFT" or "RIGHT"
             edge:SetPoint("TOP" .. point, handle, "TOP" .. point)
             edge:SetPoint("BOTTOM" .. point, handle, "BOTTOM" .. point)
-            edge:SetWidth(2)
+            edge:SetWidth(size)
         end
         edges[index] = edge
     end
-    handle._suitePreviewSelectionEdges = edges
+    handle[field] = edges
     return edges
+end
+
+-- A list row's hover shows its element in the preview: a thin outline, apart from the selection's edges.
+function Interaction.HoverOutline(handle, on)
+    if not (handle and handle.CreateTexture) then return end
+    local edges = handle._suitePreviewHoverEdges
+    if not edges and not on then return end
+    edges = edges or EnsureEdges(handle, "_suitePreviewHoverEdges", 1)
+    local selection = handle._suitePreviewSelectionEdges
+    local show = on == true and not (selection and selection.shown)
+    local color = T.colors.accent or T.colors.coreGlow or T.colors.text
+    for index = 1, 4 do
+        edges[index]:SetColorTexture(color[1], color[2], color[3], 0.75)
+        edges[index]:SetShown(show)
+    end
 end
 
 function Interaction.Outline(handle, selected, thickness)
@@ -118,7 +133,7 @@ function Interaction.Outline(handle, selected, thickness)
     thickness = thickness or 2
     local edges = handle._suitePreviewSelectionEdges
     if not edges and not selected then return end
-    edges = edges or EnsureEdges(handle)
+    edges = edges or EnsureEdges(handle, "_suitePreviewSelectionEdges", 2)
     local state = ResolveHost(handle)
     if state and selected then
         state.handles[handle] = true

@@ -179,6 +179,7 @@ local function Descends(frame, ancestor)
     return false
 end
 local function Click(button) button:GetScript("OnClick")(button) end
+local hoverTabs = 0
 
 -- One tab: list rows, homes open whole, every placed setting revealed, tiles write their values.
 local function CheckTab(id)
@@ -237,6 +238,37 @@ local function CheckTab(id)
             P.ResetRules = saved
             Check(keys and table.concat(keys, ",") == "width,height", "size reset touches other settings")
         end
+    end
+    -- A part row under the pointer marks its element with the preview's own hover outline; leaving clears it.
+    local hud = P.HUDMenu.ui
+    local shared, indicator = hud.hudPreviews and hud.hudPreviews[id], hud.indicatorPreviews and hud.indicatorPreviews[id]
+    local feature = hud.featurePreviews and hud.featurePreviews[id]
+    local geo = shared and shared.preview.geo or indicator and indicator.geo
+    local targets = geo and geo.buttons or feature and feature.targets or {}
+    local selected = geo and geo.buttons[geo.selected or ""] or feature and feature.handles:Selected()
+    local hovered, hoveredPart
+    for key, button in pairs(targets) do
+        local part = geo and button.entry and button.entry.part or not geo and key
+        if not hovered and button ~= selected and button:IsVisible() and part and Registry.Part(part) then
+            hovered, hoveredPart = button, part
+        end
+    end
+    local function Marked()
+        for _, button in pairs(targets) do
+            local edges = button ~= selected and button._suitePreviewSelectionEdges
+            if edges and edges.shown then return button end
+        end
+    end
+    -- This world draws no Skyriding, Flight timer or Loot notice sample (their runtime is not loaded): no target.
+    if id ~= "characterPanel" and next(targets) and Check(hovered, id .. ": no preview element to hover") then
+        hoverTabs = hoverTabs + 1
+        mod.adapter.Hover(ui, hoveredPart, true)
+        local edges = hovered._suitePreviewSelectionEdges
+        Check(edges and edges.shown, id .. ": hovering " .. hoveredPart .. " did not mark its element")
+        mod.adapter.Hover(ui, hoveredPart, false)
+        Check(Marked() == nil, id .. ": the hover mark stayed after leaving " .. hoveredPart)
+        mod.adapter.Hover(ui, "noSuchPart", true)
+        Check(Marked() == nil, id .. ": an unknown part marked an element")
     end
     local scope = Registry.Scopes()[1]
     P.ElementList.BuildRest(panel)
@@ -366,6 +398,8 @@ for _, id in ipairs(IDS) do
     local revealed, clicked, rows = CheckTab(id)
     summary[#summary + 1] = ("%s %d/%d/%d"):format(id, rows, revealed, clicked)
 end
+-- Every preview kind: the HUD samples, the experience bar and the feature canvases.
+Check(hoverTabs >= 6, "the list row hover was checked on only " .. hoverTabs .. " tabs")
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
     print(("%d failures"):format(#failures))

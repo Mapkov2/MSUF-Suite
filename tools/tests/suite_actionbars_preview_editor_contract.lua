@@ -105,6 +105,17 @@ assert(ui.selectedHandle == "key" and ui.fields.visibleFields[1].id == "bar3Keyb
 SwitchBar("bar1")
 assert(ui.fields.visibleFields[1].id == "bar1KeybindX", "switching back did not rebind the fields to bar 1")
 
+------------------------------------------------------------------ list row hover
+-- A part row under the pointer marks its element with the shared thin outline; leaving clears it.
+local hovered = assert(NS.ActionBarPreview.Region(ui, Adapter.HandleOf("buttons")), "the button tile is not drawn")
+Adapter.Hover(nil, "buttons", true)
+local hoverEdges = hovered._suitePreviewHoverEdges
+assert(hoverEdges and hoverEdges[1]:IsShown(), "hovering the Buttons part did not mark its element")
+Adapter.Hover(nil, "buttons", false)
+assert(not hoverEdges[1]:IsShown() and ui.hoverRegion == nil, "the hover mark stayed after leaving the row")
+Adapter.Hover(nil, "noSuchPart", true)
+assert(ui.hoverRegion == nil and not hoverEdges[1]:IsShown(), "an unknown part marked an element")
+
 ------------------------------------------------------------------ old search rows
 -- MSUF's bar switch rows (Menu/SearchActions.lua quick.barN) land on that bar's visibility switch.
 local quick = NS.Meta("suite_actionbars", "actionbars", "quick.bar12", "action", "suite_actionbars_actionbars_module")

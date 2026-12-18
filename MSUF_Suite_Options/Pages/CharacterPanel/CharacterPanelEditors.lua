@@ -8,7 +8,8 @@ local _, P = ...
 -- content, Tab actions), so hiddenTabs and customTabs have no row of their own (one control per setting).
 --   P.CharacterPanelEditors.For(mod) -> { [editor id] = builder(env, row, spec) } (adapter.Editors)
 --   P.CharacterPanelEditors.Presence(adapter) adds PresenceKey / Presence / WritePresence for the screen
---     reputation bar (its catalog module) and the skin engine's character details and stats.
+--     reputation bar (its catalog module) and the skin engine's character details and stats, and Hover (a list
+--     row under the pointer marks its element in the preview, CharacterPreviewHandles:Hover).
 -- Performance: rows build once per inspector panel; values are read on the page's refresh.
 local Editors = {}
 P.CharacterPanelEditors = Editors
@@ -124,6 +125,13 @@ function Editors.Presence(adapter)
         if P.Combat() then return false end
         set(on == true)
         return true
+    end
+    -- A list row under the pointer marks its part's element in the shown HUD page's preview (the tab's own
+    -- answer: set here, after the HUD adapter's shared Hover).
+    adapter.Hover = function(_, partKey, entering)
+        local menu = P.HUDMenu.ui
+        local handles = menu and P.CharacterPreviewHandles.Of(menu.characterPreview)
+        if handles then handles:Hover(partKey, entering) end
     end
 end
 

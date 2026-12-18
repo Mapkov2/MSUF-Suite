@@ -133,6 +133,19 @@ Check(adapter.SelectInPreview("input", "inputX"), "inputX did not select the inp
 Check(Selected() == chat.targets.input and Part() == "input", "inputX selected another element")
 chat.canvas:GetScript("OnMouseUp")(chat.canvas, "LeftButton")
 Check(Selected() == nil and Part() == "chat", "empty canvas did not select Whole chat")
+-- A part row under the pointer marks its element with the preview's own hover outline; leaving clears it.
+local function Marked()
+    for _, handle in ipairs(chat.handles) do
+        local edges = handle._suitePreviewSelectionEdges
+        if edges and edges.shown then return handle end
+    end
+end
+adapter.Hover(ui, "input", true)
+Check(Marked() == chat.targets.input, "hovering the Input part did not mark its element")
+adapter.Hover(ui, "input", false)
+Check(Marked() == nil, "the hover mark stayed after leaving the row")
+adapter.Hover(ui, "noSuchPart", true)
+Check(Marked() == nil, "an unknown part marked an element")
 
 ------------------------------------------------------------------ (c) grips
 local function SpecOf(handle) return chat.grips.opts.spec(handle) end
