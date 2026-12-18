@@ -89,7 +89,7 @@ end
 -- Build once per precision. The 12.2 formatter rejects a zero breakpoint
 -- even before the first row is painted. Keep zero only for legacy options.
 local useFormatter = NS.Client.requiresQuantityTag
-local englishAbbreviation, localizedAbbreviation
+local localizedAbbreviation
 local englishConfigs = {}
 local function AbbreviationOptions(points, locale)
     points[#points + 1] = { breakpoint = useFormatter and 1 or 0, abbreviation = "",
@@ -102,8 +102,8 @@ local function AbbreviationOptions(points, locale)
     formatter:SetBreakpoints(points)
     return formatter
 end
-local function ConfigureLocalizedAbbreviation()
-    if localizedAbbreviation then return end
+local function LocalizedAbbreviation()
+    if localizedAbbreviation then return localizedAbbreviation end
     if C_StringUtil and C_StringUtil.GetDefaultAbbreviationBreakpoints then
         local points = {}
         for _, point in ipairs(C_StringUtil.GetDefaultAbbreviationBreakpoints()) do
@@ -114,13 +114,12 @@ local function ConfigureLocalizedAbbreviation()
         end
         if #points > 0 or not useFormatter then localizedAbbreviation = AbbreviationOptions(points) end
     end
+    return localizedAbbreviation
 end
-function D.ConfigureAbbreviation()
-    if not M.config.englishNumbers then ConfigureLocalizedAbbreviation() return end
+local function EnglishAbbreviation()
     local decimals, kDecimals = M.config.englishDecimals or -1, M.config.englishKDecimals or -1
     local key = decimals * 10 + kDecimals
-    englishAbbreviation = englishConfigs[key]
-    if englishAbbreviation then return end
+    if englishConfigs[key] then return englishConfigs[key] end
     local points = {}
     for _, unit in ipairs({ { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }) do
         local precision = unit[2] == "K" and kDecimals >= 0 and kDecimals or decimals
@@ -135,34 +134,53 @@ function D.ConfigureAbbreviation()
                 significandDivisor = unit[1] / fraction, fractionDivisor = fraction, abbreviationIsGlobal = false }
         end
     end
-    englishAbbreviation = AbbreviationOptions(points, "enUS")
-    englishConfigs[key] = englishAbbreviation
+    englishConfigs[key] = AbbreviationOptions(points, "enUS")
+    return englishConfigs[key]
 end
--- FormatNumber accepts public numbers and Quantity secrets. Meter rates
--- and totals can also be untagged, so keep Blizzard's native abbreviation
--- path for those. NumberAbbrevOptions has no formatter field.
+
+-- Pick the two row formatters on a style change. A localized integer
+-- never needs a custom breakpoint. Older clients take cached raw options.
 local quantity = Enum.SecretTag and Enum.SecretTag.Quantity
-local hasTag = hassecrettag
+local hasTag = quantity and hassecrettag
 local englishLocale = { locale = "enUS" }
-function D.Abbreviate(value)
-    local english = M.config.englishNumbers
-    local options = localizedAbbreviation
-    if english then options = englishAbbreviation end
-    if not useFormatter then return AbbreviateNumbers(value, options) end
-    if options then
-        if not IsSecret(value) then
-            -- The first breakpoint is one. Truncate smaller public rates too.
-            if value > 0 and value < 1 then value = 0 end
-            return options:FormatNumber(value)
-        end
-        if quantity and hasTag and hasTag(value, quantity) then return options:FormatNumber(value) end
-    end
-    return AbbreviateNumbers(value, english and englishLocale or nil)
-end
--- Localized integer totals and counts need no custom rounding.
-function D.AbbreviateInteger(value)
-    if M.config.englishNumbers then return D.Abbreviate(value) end
+local formatter, options
+local function DefaultNumber(value)
     return AbbreviateNumbers(value)
+end
+local function WithOptions(value)
+    return AbbreviateNumbers(value, options)
+end
+-- Rows already classified each amount. Standalone callers such as recap
+-- and threat supply just the number, which still needs its own check.
+local function QuantityNumber(value, secret)
+    if secret == nil then secret = IsSecret(value) end
+    if secret then
+        if not hasTag or not hasTag(value, quantity) then return AbbreviateNumbers(value, options) end
+    elseif value > 0 and value < 1 then
+        value = 0
+    end
+    return formatter:FormatNumber(value)
+end
+
+D.AbbreviateRate, D.AbbreviateInteger = DefaultNumber, DefaultNumber
+function D.ConfigureAbbreviation()
+    local english = M.config.englishNumbers
+    local config
+    if english then config = EnglishAbbreviation() else config = LocalizedAbbreviation() end
+    if useFormatter then
+        formatter = config
+        options = english and englishLocale or nil
+    else
+        options = config
+    end
+    local rate = formatter and QuantityNumber or options and WithOptions or DefaultNumber
+    D.AbbreviateRate = rate
+    D.AbbreviateInteger = english and rate or DefaultNumber
+end
+
+-- Other files capture this function at load time, before the first style.
+function D.Abbreviate(value)
+    return D.AbbreviateRate(value)
 end
 
 function D.Clock(seconds)

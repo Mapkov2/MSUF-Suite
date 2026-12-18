@@ -10,10 +10,12 @@ local Public, Finite, Num = S.Public, S.Finite, D.Num
 -- The client's secret test (Platform.lua) for the row paint.
 local IsSecret = P.NS.IsSecret
 local Client = P.NS.Client
--- The one native formatter of every amount, plain or secret (Data.lua).
-local Abbreviate, AbbreviateInteger = D.Abbreviate, D.AbbreviateInteger
+local countOnly, perSecondType = D.countOnly, D.perSecond
 local HUGE = math.huge
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
+local RATE_ONLY, PRIMARY_ONLY = VALUE_FORMAT.RATE, VALUE_FORMAT.PRIMARY
+local COLUMNS, CUSTOM = VALUE_FORMAT.COLUMNS, VALUE_FORMAT.CUSTOM
+local NEGATIVE_INFINITY = -HUGE
 local THREAT, DEATHS, Short = D.THREAT, TYPE.Deaths, D.Short
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
@@ -89,7 +91,7 @@ end
 local function StyleValueColumns(row, vx, vy, size)
     local style, c, win = M.style, M.config, row.win
     local meterType = win and win.meterType
-    local enabled = row.kind == "list" and win and VALUE_FORMAT.COLUMNS and style.numberFormat == VALUE_FORMAT.COLUMNS
+    local enabled = row.kind == "list" and win and COLUMNS and style.numberFormat == COLUMNS
         and meterType ~= THREAT and meterType ~= DEATHS
     local total = row.valueText
     row.columns = enabled
@@ -108,7 +110,7 @@ local function StyleValueColumns(row, vx, vy, size)
     end
     local rate, percent = row.rateText, row.percentText
     local totalWidth = c.totalColumnWidth or 48
-    local rateWidth = not D.countOnly[meterType] and (c.rateColumnWidth or 44) or 0
+    local rateWidth = not countOnly[meterType] and (c.rateColumnWidth or 44) or 0
     local percentWidth = style.percent and (c.percentColumnWidth or 34) or 0
     local width = win.frame:GetWidth()
     local scale = Finite(width) and math.min(1, math.max(1, width - 64) / (totalWidth + rateWidth + percentWidth)) or 1
@@ -487,28 +489,25 @@ function D.UseBarFill(smooth)
 end
 D.SetBar = SetPlainBar
 
--- The rounded share of denominator while percent is shown; nil unless both
--- values are plain (a secret is never used in arithmetic). Callers pass the
--- style they already hold, so a row update reads M.style once.
-local function Percent(total, denominator, shown)
-    if not shown then return nil end
-    denominator = Num(denominator)
-    if not IsSecret(total) and not IsSecret(denominator) and denominator > 0 then
+-- Only plain amounts can participate in a percentage. The caller has
+-- already classified the total and checked whether a share is visible.
+local function Percent(total, denominator, secretTotal)
+    if secretTotal or IsSecret(denominator) then return end
+    if type(denominator) == "number" and denominator > 0 and denominator < HUGE then
         return floor(total / denominator * 100 + .5)
     end
 end
 
-local function PaintValueColumns(row, meterType, total, rate, denominator)
-    local showRate = not D.countOnly[meterType]
-    local percent = Percent(total, denominator, M.style.percent)
-    local plainTotal, plainRate = not IsSecret(total), not IsSecret(rate)
-    if not plainTotal or row.mA ~= total then
-        row.valueText:SetText(AbbreviateInteger(total))
-        row.mA = plainTotal and total or nil
+local function PaintValueColumns(row, meterType, total, rate, denominator, secretTotal, secretRate, showPercent)
+    local percent
+    if showPercent then percent = Percent(total, denominator, secretTotal) end
+    if secretTotal or row.mA ~= total then
+        row.valueText:SetText(D.AbbreviateInteger(total, secretTotal))
+        row.mA = not secretTotal and total or nil
     end
-    if showRate and (not plainRate or row.mB ~= rate) then
-        row.rateText:SetText(Abbreviate(rate))
-        row.mB = plainRate and rate or nil
+    if not countOnly[meterType] and (secretRate or row.mB ~= rate) then
+        row.rateText:SetText(D.AbbreviateRate(rate, secretRate))
+        row.mB = not secretRate and rate or nil
     end
     if not row.percentPainted or row.mP ~= percent then
         row.percentText:SetText(percent and percents[percent] or "")
@@ -521,7 +520,7 @@ end
 function D.BuildValuePlan(style)
     style.showNames, style.showValues = M.config.showNames ~= false, M.config.showValues ~= false
     style.customValues = nil
-    if style.numberFormat ~= VALUE_FORMAT.CUSTOM then return end
+    if style.numberFormat ~= CUSTOM then return end
     local order = customOrders[style.valueOrder] or customOrders[1]
     local patterns = customPatterns[style.valueSeparator] or customPatterns[2]
     local plans = {}
@@ -538,24 +537,21 @@ function D.BuildValuePlan(style)
     style.customValues = plans
 end
 
--- A secret value is only passed through AbbreviateNumbers and SetFormattedText.
-local function SetCustomValueText(row, meterType, total, perSecond, denominator, alwaysPercent)
-    local style = M.style
-    local countOnly = D.countOnly[meterType]
-    local rate
-    if not countOnly then rate = perSecond end
-    local percent = Percent(total, denominator, alwaysPercent or style.percent)
-    local plan = style.customValues[(countOnly and 1 or 3) + (percent and 1 or 0)]
-    local allPlain = not IsSecret(total) and (countOnly or not IsSecret(rate))
-    if allPlain and total == row.mA and rate == row.mB and percent == row.mP and row.mF == plan then return end
-    if allPlain then
+local function SetCustomValueText(row, meterType, total, rate, denominator, style, alwaysPercent, secretTotal, secretRate)
+    local counts = countOnly[meterType]
+    if counts then rate = nil end
+    local percent
+    if alwaysPercent or style.percent then percent = Percent(total, denominator, secretTotal) end
+    local plan = style.customValues[(counts and 1 or 3) + (percent and 1 or 0)]
+    if not secretTotal and (counts or not secretRate) then
+        if total == row.mA and rate == row.mB and percent == row.mP and row.mF == plan then return end
         row.mA, row.mB, row.mP, row.mF = total, rate, percent, plan
     else
         row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     end
-    local totalText = AbbreviateInteger(total)
+    local totalText = D.AbbreviateInteger(total, secretTotal)
     local rateText
-    if not countOnly then rateText = Abbreviate(rate) end
+    if not counts then rateText = D.AbbreviateRate(rate, secretRate) end
     local percentText = percent and percents[percent]
     row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
 end
@@ -567,55 +563,55 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     local style = M.style
     local fmt = style.numberFormat
     local secretTotal = IsSecret(total)
-    if not secretTotal and not (type(total) == "number" and total == total and total > -HUGE and total < HUGE) then
+    if not secretTotal and not (type(total) == "number" and total > NEGATIVE_INFINITY and total < HUGE) then
         total = 0
     end
     local secretRate = IsSecret(perSecond)
-    if not secretRate and not (type(perSecond) == "number" and perSecond == perSecond and perSecond > -HUGE and perSecond < HUGE) then
+    if not secretRate and not (type(perSecond) == "number" and perSecond > NEGATIVE_INFINITY and perSecond < HUGE) then
         perSecond = 0
     end
-    if fmt == VALUE_FORMAT.COLUMNS then
-        if row.columns then return PaintValueColumns(row, meterType, total, perSecond, denominator) end
-        fmt = VALUE_FORMAT.PARENTHESES
-    end
-    if fmt == VALUE_FORMAT.CUSTOM then
-        return SetCustomValueText(row, meterType, total, perSecond, denominator, alwaysPercent)
-    end
-    local a, b, two, secretA, secretB, fmtA, fmtB
-    if D.countOnly[meterType] then
-        a, secretA, fmtA = total, secretTotal, AbbreviateInteger
-    else
-        local main, second = total, perSecond
-        local sMain, sSecond, fMain, fSecond = secretTotal, secretRate, AbbreviateInteger, Abbreviate
-        if D.perSecond[meterType] then
-            main, second = perSecond, total
-            sMain, sSecond, fMain, fSecond = secretRate, secretTotal, Abbreviate, AbbreviateInteger
+    if fmt == COLUMNS then
+        if row.columns then
+            return PaintValueColumns(row, meterType, total, perSecond, denominator, secretTotal, secretRate, style.percent)
         end
-        if fmt == VALUE_FORMAT.RATE then a, secretA, fmtA = perSecond, secretRate, Abbreviate
-        elseif fmt == VALUE_FORMAT.PRIMARY then a, secretA, fmtA = main, sMain, fMain
-        else a, b, two, secretA, secretB, fmtA, fmtB = main, second, true, sMain, sSecond, fMain, fSecond end
+        fmt = VALUE_FORMAT.PARENTHESES
+    elseif fmt == CUSTOM then
+        return SetCustomValueText(row, meterType, total, perSecond, denominator, style, alwaysPercent, secretTotal, secretRate)
     end
-    local text = row.valueText
-    if not secretA and (not two or not secretB) then
-        local percent = Percent(total, denominator, alwaysPercent or style.percent)
+    -- Keep each value with its own secret flag and formatter when swapping DPS/HPS.
+    local a, secretA, fmtA = total, secretTotal, D.AbbreviateInteger
+    local b, secretB, fmtB
+    if not countOnly[meterType] then
+        if fmt == RATE_ONLY or perSecondType[meterType] then
+            if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then
+                b, secretB, fmtB = a, secretA, fmtA
+            end
+            a = perSecond
+            secretA = secretRate
+            fmtA = D.AbbreviateRate
+        elseif fmt ~= PRIMARY_ONLY then
+            b = perSecond
+            secretB = secretRate
+            fmtB = D.AbbreviateRate
+        end
+    end
+    local percent
+    if secretA or secretB then
+        row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
+    else
+        if alwaysPercent or style.percent then percent = Percent(total, denominator, secretTotal) end
         if a == row.mA and b == row.mB and percent == row.mP and fmt == row.mF then return end
         row.mA, row.mB, row.mP, row.mF = a, b, percent, fmt
-        local value = fmtA(a)
-        if two and percent then
-            text:SetFormattedText(separatorsPct[fmt], value, fmtB(b), percent)
-        elseif two then
-            text:SetFormattedText(separators[fmt], value, fmtB(b))
-        elseif percent then
-            text:SetFormattedText("%s %d%%", value, percent)
-        else
-            text:SetText(value)
-        end
-        return
     end
-    row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
-    local first = fmtA(a)
-    if two then
-        text:SetFormattedText(separators[fmt], first, fmtB(b))
+    local text, first = row.valueText, fmtA(a, secretA)
+    if percent then
+        if fmtB then
+            text:SetFormattedText(separatorsPct[fmt], first, fmtB(b, secretB), percent)
+        else
+            text:SetFormattedText("%s %d%%", first, percent)
+        end
+    elseif fmtB then
+        text:SetFormattedText(separators[fmt], first, fmtB(b, secretB))
     else
         text:SetText(first)
     end
@@ -796,8 +792,10 @@ function D.PaintGroup(row, entry, maxAmount, total, duration, meterType, targetA
     D.SetBar(row, maxAmount, entry.amount)
     if targetAmount then
         -- Target hover always shows damage, even when the meter displays only DPS.
-        local percent = Percent(entry.amount, total, true)
-        local amount = Abbreviate(entry.amount)
+        local value = entry.amount
+        local secret = IsSecret(value)
+        local percent = Percent(value, total, secret)
+        local amount = D.AbbreviateRate(value, secret)
         if percent then
             row.valueText:SetFormattedText("%s %d%%", amount, percent)
         else

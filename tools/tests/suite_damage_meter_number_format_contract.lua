@@ -76,7 +76,7 @@ Enum = { DamageMeterType = { DamageDone = 0, Dps = 1, HealingDone = 2, Hps = 3, 
 C_DamageMeter = {}
 local NS = { Client = {}, IsSecret = IsSecret, DamageMeterVisibility = {}, DamageMeterSession = {}, DamageMeterIconStyle = {},
     DamageMeterRowBorder = {}, DamageMeterTextStyle = {},
-    DamageMeterValueFormat = { RATE = 1, PRIMARY = 2, PARENTHESES = 3, BAR = 4, CUSTOM = 5 } }
+    DamageMeterValueFormat = { RATE = 1, PRIMARY = 2, PARENTHESES = 3, BAR = 4, CUSTOM = 5, COLUMNS = 6 } }
 local S = { Public = function(value) return not IsSecret(value) end,
     Finite = function(value) return not IsSecret(value) and type(value) == "number" and value == value end }
 local function NewMeter()
@@ -273,7 +273,9 @@ local function Quantity(value)
     quantities[secret] = true
     return secret
 end
+local tagChecks = 0
 hassecrettag = function(value, tag)
+    tagChecks = tagChecks + 1
     assert(IsSecret(value) and tag == Enum.SecretTag.Quantity)
     return quantities[value] == true
 end
@@ -375,6 +377,77 @@ fallback.M.config.englishNumbers = true
 fallback.ConfigureAbbreviation()
 assert(Reveal(fallback.AbbreviateInteger(Secret(52))) == "enUS52")
 C_StringUtil.CreateAbbreviatedNumberFormatter = factory
+
+-- Count only work done by the two production chunks. The Lua substitutes for
+-- the native calls have arbitrary costs, so count those calls separately.
+local function CheckRowBudget()
+    local checks, instructions = 0, 0
+    local function Trace()
+        local path = debug.getinfo(2, "S").source
+        if path:match("/MSUF_Suite_DamageMeter/Rows.lua$") or path:match("/MSUF_Suite_DamageMeter/Data.lua$") then
+            instructions = instructions + 1
+        end
+    end
+    NS.IsSecret = function(value)
+        checks = checks + 1
+        return IsSecret(value)
+    end
+    local dm = NewMeter()
+    NS.IsSecret = IsSecret
+    local captured = dm.Abbreviate
+    local total, rate = Secret(12345), Secret(1250)
+    for _, english in ipairs({ false, true, false }) do
+        dm.M.config = { englishNumbers=english }
+        dm.ConfigureAbbreviation()
+        local currentBuilds = builds
+        local prefix = english and "enUS" or "default"
+        assert(Reveal(captured(rate)) == prefix .. "1250", "stale formatter captured before a settings change")
+        for _, fmt in ipairs({ FORMAT.PARENTHESES, FORMAT.BAR, FORMAT.CUSTOM, FORMAT.COLUMNS }) do
+            dm.M.style = { numberFormat=fmt }
+            dm.BuildValuePlan(dm.M.style)
+            local sample = Row()
+            sample.columns = fmt == FORMAT.COLUMNS
+            sample.rateText, sample.percentText = Row().valueText, Row().valueText
+            local before, tags = formats + defaults, tagChecks
+            checks, instructions = 0, 0
+            debug.sethook(Trace, "", 1)
+            dm.SetValueText(sample, TYPE.DamageDone, total, rate, SHARE, false)
+            debug.sethook()
+            assert(checks == 2, "repeated a secret test for total or rate: " .. checks)
+            assert(tagChecks - tags == (english and 2 or 1), "unexpected Quantity checks")
+            assert(formats + defaults == before + 2 and builds == currentBuilds, "row rebuilt or repeated formatting")
+            if fmt == FORMAT.PARENTHESES then
+                assert(sample.valueText.shown == prefix .. "12345 (" .. prefix .. "1250)")
+                -- 105 / 136 instructions before style selection and flag reuse.
+                assert(instructions > 0 and instructions <= (english and 92 or 82), "row cost " .. instructions)
+            end
+        end
+    end
+    dm.M.config.englishNumbers = true
+    dm.ConfigureAbbreviation()
+    dm.M.style = { numberFormat=FORMAT.PARENTHESES }
+    local sample = Row()
+    dm.SetValueText(sample, TYPE.Dps, total, Quantity(1250), SHARE, false)
+    assert(sample.valueText.shown == "1.2K (enUS12345)")
+    dm.SetValueText(sample, TYPE.Hps, Quantity(12345), rate, SHARE, false)
+    assert(sample.valueText.shown == "enUS1250 (12K)")
+    dm.SetValueText(sample, TYPE.DamageDone, 12345, 1250, SHARE, false)
+    assert(sample.valueText.shown == "12K (1.2K)")
+    local before = formats + defaults
+    instructions = 0
+    debug.sethook(Trace, "", 1)
+    dm.SetValueText(sample, TYPE.DamageDone, 12345, 1250, SHARE, false)
+    debug.sethook()
+    assert(instructions > 0 and instructions <= 75 and formats + defaults == before, "unchanged row cost " .. instructions)
+
+    -- The target tooltip prints the amount and share even in DPS mode.
+    dm.UnitIcon, dm.SetBar = function() end, function() end
+    sample.styleGen = dm.M.styleGen
+    checks = 0
+    dm.PaintGroup(sample, { amount=1250 }, 2500, 2500, 10, TYPE.Dps, true)
+    assert(sample.valueText.shown == "1.2K 50%" and checks == 2, "hover rechecked an amount or lost its share")
+end
+CheckRowBudget()
 
 meter.M.inCombat, meter.M.available = true, true
 local win = { sessionType=meter.CURRENT, meterType=TYPE.Deaths }
