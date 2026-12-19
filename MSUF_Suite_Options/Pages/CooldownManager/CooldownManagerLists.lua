@@ -42,8 +42,20 @@ function Page.EffectiveSpells()
     end
     return effectiveChoices
 end
+-- The shared choices over the Suite's own for this specialization
+-- (CDM.SPEC_SPELLS): what the shared scope edits and shows.
+local sharedData, sharedSpec, sharedChoices
+local function SharedSpells()
+    local data, spec = Page.SpellOverrides(), Page.Spec()
+    if not spec then return data.e end
+    if sharedData ~= data or sharedSpec ~= spec then
+        sharedData, sharedSpec = data, spec
+        sharedChoices = CDM.EffectiveSpells({ e = data.e }, spec)
+    end
+    return sharedChoices
+end
 function Page.SpellFields(key, currentSpec)
-    if not (currentSpec or Page.spellSpecScope) then return Page.SpellOverrides().e[key] end
+    if not (currentSpec or Page.spellSpecScope) then return SharedSpells()[key] end
     return Page.EffectiveSpells()[key]
 end
 local function SpellEditMap(data, create)
@@ -669,6 +681,13 @@ function Page.CopyListToSpecs(slot)
     return true, added, specs, skipped
 end
 
+-- Off (0) is stored where a cleared field would fall back to an on value: in
+-- a specialization's choices and over a Suite choice (CDM.SPEC_SPELLS).
+function Page.StoresOff(key, field)
+    if Page.spellSpecScope then return true end
+    local suite = CDM.SPEC_SPELLS[CDM.BaseSpec(Page.Spec())]
+    return suite ~= nil and suite[key] ~= nil and suite[key][field] ~= nil
+end
 function Page.SetSpellField(key, field, value)
     if P.Combat() then return false, COMBAT end
     local valid = CDM.SPELL_FIELDS[field]

@@ -120,6 +120,24 @@ Type("a|cffff0000b")
 assert(Page.SpellField("b1", "barText") == "Big hit" and edit.dirty, "an escape sequence is refused and stays for correction")
 Type("")
 assert(Page.SpellField("b1", "barText") == nil, "empty: the spell's name")
+-- A Suite choice (CDM.SPEC_SPELLS) shows as the value, not as an own one;
+-- Off stores 0 over it and Reset returns to it.
+do
+    local base = CDM.BaseSpec(Page.Spec())
+    local saved = CDM.SPEC_SPELLS[base]
+    CDM.SPEC_SPELLS[base] = { a1126 = { stackGlow = 1 } }
+    config.spellsData = ""
+    Page.spellSpecScope = false
+    pop = Open("a1126", "bar", CDM.FAMILY.AURA, true)
+    local glow = pop.rows.stackGlow
+    assert(Page.SpellField("a1126", "stackGlow") == 1 and not glow.reset:IsShown(), "the Suite's value, not an own one")
+    Fire(glow.minus, "OnClick")
+    assert(Page.SpellField("a1126", "stackGlow") == 0 and Page.OwnSpellFields("a1126").stackGlow == 0
+        and Effective("a1126").stackGlow == 0, "Off stores 0 over it")
+    Fire(glow.reset, "OnClick")
+    assert(Page.SpellField("a1126", "stackGlow") == 1 and Page.OwnSpellFields("a1126") == nil, "Reset returns to it")
+    CDM.SPEC_SPELLS[base] = saved
+end
 config.ess_cooldownDuration = false
 config.spellsData = ""
 pop:Hide()

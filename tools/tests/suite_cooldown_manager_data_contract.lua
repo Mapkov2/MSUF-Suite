@@ -320,6 +320,22 @@ do
     assert(CDM.EffectiveSpells(data,62).b101.readyGlow==true,"clearing a spec field must restore inheritance")
     assert(CDM.Codec.EncodeSpells({s={[62]={b101={showGCD=false}}}})~="","spec-only choices must survive encoding")
 end
+-- The Suite's own choices (CDM.SPEC_SPELLS) sit under the user's: Subtlety's
+-- Unseen Blade shows icon 5927656 from 4 stacks; every own field wins, 0 too.
+do
+    local sub=CDM.EffectiveSpells(CDM.Codec.DecodeSpells(""),261).b37083
+    assert(sub and sub.stackIcon==4 and sub.stackIconFile==5927656 and sub.stackIconOp==nil,"Subtlety's Unseen Blade swap")
+    assert(CDM.EffectiveSpells(CDM.Codec.DecodeSpells(""),260).b37083==nil,"only Subtlety")
+    assert(CDM.EffectiveSpells({e={}},261+CDM.SECONDARY_SPEC).b37083.stackIcon==4,"both talent groups")
+    local text=assert(CDM.Codec.EncodeSpells({e={b37083={stackGlow=4,stackIcon=0}},s={[261]={b37083={auraGlow=false}}}}))
+    local data=CDM.Codec.DecodeSpells(text)
+    local own=CDM.EffectiveSpells(data,261).b37083
+    assert(own.stackGlow==4 and own.stackIcon==0 and own.stackIconFile==5927656 and own.auraGlow==false,
+        "own fields win, a stored 0 (off) included")
+    assert(data.e.b37083.stackIconFile==nil and CDM.SPEC_SPELLS[261].b37083.stackIcon==4,"merging mutates neither")
+    local plain={e={b1={readyGlow=true}}}
+    assert(CDM.EffectiveSpells(plain,62)==plain.e,"other specs reuse the base table")
+end
 
 ------------------------------------------------------------------ readiness gate
 -- Loading the runtime creates no frame (the options page loads it with the

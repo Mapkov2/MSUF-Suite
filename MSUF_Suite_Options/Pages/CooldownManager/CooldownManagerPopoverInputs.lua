@@ -34,8 +34,9 @@ local function InputValue(edit, text)
         local value = tonumber(text)
         if not value or value ~= value then return false, "Invalid value." end
         value = Page.BoundPopoverNumber(field, value)
-        -- 0 turns an "Off" field off: cleared, or stored by a specialization.
-        if field.off and value == 0 and not Page.spellSpecScope then return true, nil end
+        -- 0 turns an "Off" field off: cleared, or stored where a clear would
+        -- fall back to an on value (Page.StoresOff).
+        if field.off and value == 0 and not Page.StoresOff(Page.popover.key, field.key) then return true, nil end
         return true, value
     end
     if text == "" then return true, nil end

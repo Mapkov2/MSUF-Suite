@@ -189,7 +189,7 @@ local function StepClick(self)
     if current == nil then current = field.off and 0 or tonumber(BarValue(field)) or 0 end
     local multiplier = IsControlKeyDown() and 10 or IsShiftKeyDown() and 5 or 1
     local value = Page.BoundPopoverNumber(field, current + self.delta * field.step * multiplier)
-    SetField(field, not (field.off and value == 0 and not Page.spellSpecScope) and value or nil)
+    SetField(field, not (field.off and value == 0 and not Page.StoresOff(pop.key, field.key)) and value or nil)
 end
 -- The chosen color clicked again follows the bar: cleared, or, in a
 -- specialization, stored as "" (the bar's color over a shared color).

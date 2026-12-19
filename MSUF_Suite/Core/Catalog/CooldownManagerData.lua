@@ -278,20 +278,36 @@ function CDM.CleanSpells(data)
     return out
 end
 
+-- The Suite's own choices per specialization, under the user's: every field
+-- the user stores wins (0 = off included, Page.StoresOff), a reset returns
+-- to it. Keys name Blizzard's records (b + cooldownID).
+CDM.SPEC_SPELLS = {
+    -- Subtlety Rogue: Unseen Blade (Trickster) shows icon 5927656 from 4
+    -- stacks, when Coup de Grace is ready.
+    [261] = { b37083 = { stackIcon = 4, stackIconFile = 5927656 } },
+}
+-- out[key]: under's fields with over's on top, for every key of `keys`.
+local function Merge(out, keys, under, over)
+    for key in pairs(keys) do
+        local merged = {}
+        for field, value in pairs(under[key] or {}) do merged[field] = value end
+        for field, value in pairs(over[key] or {}) do merged[field] = value end
+        out[key] = merged
+    end
+end
 -- Called on a settings/spec change, never from cooldown events. Unmodified
--- entries reuse the base table; only entries with spec choices need a merge.
+-- entries reuse the base table; only entries with spec or Suite choices need
+-- a merge.
 function CDM.EffectiveSpells(data, spec)
     local base = type(data) == "table" and type(data.e) == "table" and data.e or {}
     local selected = type(data) == "table" and type(data.s) == "table" and data.s[spec]
-    if type(selected) ~= "table" or not next(selected) then return base end
+    local suite = CDM.SPEC_SPELLS[CDM.BaseSpec(spec)]
+    if type(selected) ~= "table" or not next(selected) then selected = nil end
+    if not selected and not suite then return base end
     local out = {}
     for key, fields in pairs(base) do out[key] = fields end
-    for key, fields in pairs(selected) do
-        local merged = {}
-        for field, value in pairs(base[key] or {}) do merged[field] = value end
-        for field, value in pairs(fields) do merged[field] = value end
-        out[key] = merged
-    end
+    if suite then Merge(out, suite, suite, base) end
+    if selected then Merge(out, selected, out, selected) end
     return out
 end
 
