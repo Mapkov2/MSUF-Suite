@@ -2,10 +2,10 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local C = P.CDM
 -- Glows inside Blizzard's aura buttons: the glow while an aura is active,
--- the stack glow that an application bar Blizzard fills places (no Lua
--- reads a count), the pandemic window that Blizzard shows and animates,
--- and the native combat gate behind "All glows only in combat". The aura
--- buttons (AuraButtons.lua), their stack sensors
+-- the stack glow and icon swap that an application bar Blizzard fills
+-- places (no Lua reads a count), the pandemic window that Blizzard shows
+-- and animates, and the native combat gate behind "All glows only in
+-- combat". The aura buttons (AuraButtons.lua), their stack sensors
 -- (StackColors.lua) and the action-bar bridge (ActionGlows.lua) build and
 -- style them through this file; the loops run in C and are styled by
 -- widget writes only.
@@ -269,17 +269,20 @@ local function GlowSpec(rec, ov)
     return K.GlowSpec(ov, rec.gStyle, rec.gTint, rec.gR, rec.gG, rec.gB)
 end
 
--- Stack glow, built in initializeFrame. A gate that clips its children,
--- as large as the widest glow around the button; an invisible StatusBar
--- that Blizzard fills with the aura's applications (SetApplicationBar,
--- maximum N); and the glow host centered on the fill's right edge. The bar
--- is N travels long and ends at the gate's center, so from N applications
--- on the fill edge sits on the center and the glow on the button, and each
--- missing application moves it one travel (more than the gate is wide) to
--- the left, out of the gate. The count stays in C: no Lua compares it.
-local function NewStack(button, level, lines)
+-- Stack glow and icon swap, built in initializeFrame. One invisible
+-- StatusBar that Blizzard fills with the aura's applications
+-- (SetApplicationBar, maximum cap: a native button has one such binding)
+-- starts at the button's center and is cap travels long, so its fill edge
+-- sits min(count, cap) travels right of the center. Each rule is a window
+-- riding that edge (PlaceStack): the glow's gate clips the glow fixed on the
+-- button, the swap's mask clips a second icon texture. The count stays in
+-- C: no Lua compares it.
+-- icon: the icon the swap covers (the button's own; a stack-filled bar's
+-- sensor gets its primary's), nil without a swap in the region set. The
+-- swap sits on the button just above its icon (ARTWORK 1): under the swipe,
+-- the edges, the glows and the texts.
+local function NewStack(button, level, lines, icon)
     local gate = Child("Frame", button)
-    gate:SetPoint("CENTER", button, "CENTER", 0, 0)
     gate:SetFrameLevel(level)
     gate:SetClipsChildren(true)
     gate:Hide()
@@ -288,51 +291,63 @@ local function NewStack(button, level, lines)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
     bar:SetAlpha(0)
+    bar:SetPoint("LEFT", button, "CENTER", 0, 0)
     local host = Child("Frame", gate)
-    host:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
+    host:SetPoint("CENTER", button, "CENTER", 0, 0)
     local glow = NewGlow(button, host, level, nil, nil, lines)
     glow.frame:Show()
-    return { gate = gate, bar = bar, host = host, glow = glow, owner = button }
+    local s = { gate = gate, bar = bar, host = host, glow = glow, owner = button, on = false, swapOn = false }
+    if icon then
+        local swap = button:CreateTexture(nil, "ARTWORK", nil, 1)
+        swap:SetAllPoints(icon)
+        local mask = button:CreateMaskTexture()
+        mask:SetTexture(STACK_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        swap:AddMaskTexture(mask)
+        swap:Hide()
+        s.swap, s.mask = swap, mask
+    end
+    return s
 end
 
--- Gate, bar and host for threshold n and the button's size. The bar's
--- range is Blizzard's: every apply sets it to 0..maxApplications.
-local function Placed(s, n, lk, cap, lower)
-    return s.n == n and s.cap == cap and s.lower == lower and s.w == lk.w and s.h == lk.h and s.px == lk.px
+-- A rule as the counts it accepts, lo..hi (hi nil: no upper end), and the
+-- bar maximum it needs (one past a closed range, so the count above it
+-- still moves the edge); nil when off. Shared with the previews.
+local function StackRange(n, op)
+    if type(n) ~= "number" or n < 1 then return nil end
+    n = floor(n)
+    if op == STACK_OP.EXACTLY then return n, n, n + 1 end
+    if op == STACK_OP.MORE_THAN then return n + 1, nil, n + 1 end
+    if op == STACK_OP.BELOW then return 0, n - 1, n end
+    if op == STACK_OP.AT_MOST then return 0, n, n + 1 end
+    return n, nil, n
 end
-local function PlaceStack(s, n, lk, cap, lower)
-    if Placed(s, n, lk, cap, lower) then return end
-    local w, h, px = lk.w, lk.h, lk.px
-    local wasLower = s.lower
-    s.n, s.cap, s.lower, s.w, s.h, s.px = n, cap, lower, w, h, px
+AuraGlows.StackRange = StackRange
+
+-- The bar's range is Blizzard's: every apply sets it to 0..maxApplications.
+-- A window over lo..hi rides the fill edge (lo + hi) / 2 travels behind it,
+-- the travels between them wider than what it shows: inside the range it
+-- covers the button, one application outside it lies a travel away, more
+-- than the glow reaches. An open range ends at the cap, where the fill stops.
+local function Window(region, bar, travel, lo, hi, w, h)
+    region:SetSize(w + travel * (hi - lo), h)
+    region:ClearAllPoints()
+    region:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", -travel * (lo + hi) / 2, 0)
+end
+local function Placed(s, want, lk)
+    return s.cap == want.cap and s.lo == want.lo and s.hi == want.hi and s.ilo == want.ilo and s.ihi == want.ihi
+        and s.w == lk.w and s.h == lk.h and s.px == lk.px
+end
+local function PlaceStack(s, want, lk)
+    if Placed(s, want, lk) then return end
+    local cap, lo, ilo, w, h, px = want.cap, want.lo, want.ilo, lk.w, lk.h, lk.px
+    s.cap, s.lo, s.hi, s.ilo, s.ihi, s.w, s.h, s.px = cap, lo, want.hi, ilo, want.ihi, w, h, px
     local grow = (REACH - 1) * min(w, h) + 2 * px
     local gw, gh = w + grow, h + grow
     local travel = max(gw, gh) + 2 * px
-    local gate, host, bar = s.gate, s.host, s.bar
-    host:SetSize(w, h)
-    bar:SetSize(travel * cap, px)
-    bar:ClearAllPoints()
-    if lower then
-        -- The fixed glow fits inside this moving window for every count
-        -- 0..n. At n+1 its left clip edge is one travel past the glow.
-        gate:SetSize(gw + travel * n, gh)
-        gate:ClearAllPoints()
-        gate:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", -travel * n / 2, 0)
-        if not wasLower then
-            host:ClearAllPoints()
-            host:SetPoint("CENTER", s.owner, "CENTER", 0, 0)
-        end
-        bar:SetPoint("LEFT", s.owner, "CENTER", 0, 0)
-    else
-        gate:SetSize(gw, gh)
-        if wasLower then
-            gate:ClearAllPoints()
-            gate:SetPoint("CENTER", s.owner, "CENTER", 0, 0)
-            host:ClearAllPoints()
-            host:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
-        end
-        bar:SetPoint("LEFT", gate, "CENTER", -travel * n, 0)
-    end
+    s.host:SetSize(w, h)
+    s.bar:SetSize(travel * cap, px)
+    if lo then Window(s.gate, s.bar, travel, lo, want.hi or cap, gw, gh) end
+    if ilo then Window(s.mask, s.bar, travel, ilo, want.ihi or cap, w + 2 * px, h + 2 * px) end
 end
 
 -- One glow of a part painted and shown (on) or hidden; part[flag] says
@@ -380,51 +395,85 @@ local function ApplyPandemic(rec, part, ov, dry)
     return false
 end
 
--- One rule shared with the preview; lower comparisons accept 0..n.
-function AuraGlows.StackRule(ov)
-    local n = ov.stackGlow
-    if type(n) ~= "number" or n < 1 then return 0, 1, false end
-    n = floor(n)
-    local op = ov.stackGlowOp
-    if op == STACK_OP.MORE_THAN then n = n + 1 end
-    if op == STACK_OP.BELOW then n = n - 1 end
-    local lower = op == STACK_OP.BELOW or op == STACK_OP.AT_MOST
-    local cap = (lower or op == STACK_OP.EXACTLY) and n + 1 or n
-    return n, cap, lower
+-- An entry asks for the icon swap: a rule and an icon file ID (Needs, the
+-- sensors).
+function AuraGlows.Swaps(ov)
+    return StackRange(ov.stackIcon, ov.stackIconOp) ~= nil and type(ov.stackIconFile) == "number"
+end
+-- The icon a sample with `count` applications shows instead of its own:
+-- the swap's while its rule holds (plain sample counts only), else nil.
+function AuraGlows.SwapIcon(ov, count)
+    local lo, hi = StackRange(ov.stackIcon, ov.stackIconOp)
+    if not lo or count < lo or hi and count > hi or type(ov.stackIconFile) ~= "number" then return nil end
+    return ov.stackIconFile
 end
 
--- Stack glow: gate shown, native bar and glow placed for the selected rule.
--- A bound bar is rebound when N changes (a setter replaces its element).
+-- What an entry asks of its stack record: each rule's window (the swap's
+-- only with its icon file ID) and the bar maximum both need.
+local want = {}
+local function Wanted(s, ov)
+    local lo, hi, cap = StackRange(ov.stackGlow, ov.stackGlowOp)
+    want.lo, want.hi, want.ilo, want.ihi, want.tex = lo, hi, nil, nil, nil
+    if s.swap then
+        local ilo, ihi, icap = StackRange(ov.stackIcon, ov.stackIconOp)
+        local tex = ov.stackIconFile
+        if ilo and type(tex) == "number" then
+            want.ilo, want.ihi, want.tex = ilo, ihi, tex
+            if not cap or icap > cap then cap = icap end
+        end
+    end
+    want.cap = cap
+    return want
+end
+-- The swap's picture and the icon's crop (symmetric: K.Crop).
+local function PaintSwap(s, tex, lk)
+    if s.tex ~= tex then
+        s.tex = tex
+        s.swap:SetTexture(tex)
+    end
+    if s.l ~= lk.l or s.t ~= lk.t then
+        s.l, s.t = lk.l, lk.t
+        s.swap:SetTexCoord(lk.l, lk.r, lk.t, lk.b)
+    end
+end
+
+-- Stack glow and icon swap: windows placed on the one bar for their rules,
+-- the glow painted and its gate shown, the swap painted and shown where the
+-- icon shows (a buff bar can hide it). A bound bar is rebound when the
+-- maximum changes (a setter replaces its element).
 local function ApplyStack(rec, part, ov, dry)
-    local s = part.stack
-    local n, cap, lower = AuraGlows.StackRule(ov)
-    if n == 0 and not lower then
-        if not s.on then return false end
-        if dry then return true end
-        s.on = false
-        s.gate:Hide()
-        return false
-    end
-    local lk = rec.lk
-    local style, r, gg, b = GlowSpec(rec, ov)
-    if s.on and Placed(s, n, lk, cap, lower) and Painted(s.glow, style, r, gg, b, lk) and (s.bound == cap or not part.bound) then return false end
+    local s, lk = part.stack, rec.lk
+    local rule = Wanted(s, ov)
+    local glow, swap = rule.lo ~= nil, rule.tex ~= nil and (rec.role ~= "bar" or lk.icon == true)
+    local style, r, gg, b
+    if glow then style, r, gg, b = GlowSpec(rec, ov) end
+    if s.on == glow and s.swapOn == swap and (not rule.cap or Placed(s, rule, lk) and (s.bound == rule.cap or not part.bound))
+        and (not glow or Painted(s.glow, style, r, gg, b, lk))
+        and (not swap or s.tex == rule.tex and s.l == lk.l and s.t == lk.t) then return false end
     if dry then return true end
-    PlaceStack(s, n, lk, cap, lower)
-    PaintGlow(s.glow, style, r, gg, b, lk)
-    if part.bound and s.bound ~= cap then
-        s.bound = cap
-        barOpts.maxApplications = cap
-        part.button:SetApplicationBar(s.bar, barOpts)
+    if rule.cap then
+        PlaceStack(s, rule, lk)
+        if part.bound and s.bound ~= rule.cap then
+            s.bound = rule.cap
+            barOpts.maxApplications = rule.cap
+            part.button:SetApplicationBar(s.bar, barOpts)
+        end
     end
-    if not s.on then
-        s.on = true
-        s.gate:Show()
+    if glow then PaintGlow(s.glow, style, r, gg, b, lk) end
+    if swap then PaintSwap(s, rule.tex, lk) end
+    if s.on ~= glow then
+        s.on = glow
+        s.gate:SetShown(glow)
+    end
+    if s.swapOn ~= swap then
+        s.swapOn = swap
+        s.swap:SetShown(swap)
     end
     return false
 end
 
--- A stack glow's application bar on its button, at the glow's threshold
--- range (PlaceStack; the native button has one application-bar binding).
+-- The stack record's application bar on its button, at the maximum its
+-- rules need (PlaceStack; the native button has one application-bar binding).
 local function BindStack(button, stack)
     stack.bound = stack.cap or 1
     barOpts.maxApplications = stack.bound
@@ -439,9 +488,13 @@ local function Overlay(button, target)
     button:SetMouseClickEnabled(false)
     button:SetMouseMotionEnabled(false)
 end
--- A bridge button's stack glow: regions placed for ov, bound, then gated.
-local function BridgeStack(rec, part, ov, level)
-    part.stack = NewStack(part.button, level)
+-- A bridge button's stack glow and swap: regions placed for ov, bound, then
+-- gated. icon: a stack-filled bar's primary icon. Its shape is the
+-- container's (a shape builds its own containers), so the swap takes it once.
+local function BridgeStack(rec, part, ov, level, icon)
+    part.stack = NewStack(part.button, level, nil, icon)
+    local shape = icon and rec.lk.shape
+    if shape and shape ~= K.SQUARE then NS.HostBridge.ApplyIconShape(part.button, shape, icon, nil, part.stack.swap) end
     ApplyStack(rec, part, ov, false)
     BindStack(part.button, part.stack)
     ApplyCombatGate(part.stack.glow, part.stack.on, false)

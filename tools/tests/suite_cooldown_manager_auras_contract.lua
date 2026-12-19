@@ -220,7 +220,14 @@ function Methods:SetParent(parent)
     end
 end
 function Methods:GetEffectiveScale() return 1 end
-function Methods:CreateTexture() return New("Texture",self) end
+function Methods:CreateTexture(_,layer,_,sub) local t=New("Texture",self);R[t].layer,R[t].sub=layer,sub;return t end
+function Methods:CreateMaskTexture() return New("MaskTexture",self) end
+function Methods:AddMaskTexture(mask)
+    assert(R[mask] and R[mask].kind=="MaskTexture","AddMaskTexture takes a mask texture")
+    local s=R[self]
+    s.masks=s.masks or {}
+    s.masks[mask]=true
+end
 function Methods:CreateFontString() return New("FontString",self) end
 -- Every font file here is loaded: it measures at FontBridge.lua's first look.
 function Methods:GetStringWidth() return 80 end
@@ -1492,6 +1499,42 @@ do
     A.Sync("bar")
     local bare=Acquired(Live("bar","player"),"g1")
     assert(not ChildSensor(bare,"stack") and not ChildSensor(bare,"color"),"ordinary stack bars have no secondary sensors")
+end
+-- A stack-filled bar's icon swap rides its stack sensor's own bar and
+-- covers the primary's icon (whose button keeps the fill's binding), in
+-- the primary icon's shape.
+do
+    local HB=NS.HostBridge
+    local apply=HB.ApplyIconShape
+    local shaped={}
+    HB.ApplyIconShape=function(owner,shape,anchor,_,...)
+        for i=1,select("#",...) do
+            local region=select(i,...)
+            if region then shaped[region]={owner=owner,shape=shape,anchor=anchor} end
+        end
+        return shape
+    end
+    barView.shape,barView.styleGen="CIRCLE",barView.styleGen+1
+    k1.ov={stackIcon=6,stackIconFile=135001}
+    A.Sync("bar")
+    RunTimers()
+    local pb=Acquired(Live("bar","player"),"g1")
+    local sensor=ChildSensor(pb,"stack")
+    local sb=sensor and Acquired(sensor,"stack")
+    local swap
+    for obj,s in pairs(R) do if sb and s.parent==sb and s.masks then swap=obj end end
+    assert(swap and R[swap].allPoints==R[pb].bind.icon and R[swap].shown==true and Args(swap,"SetTexture")[1]==135001,
+        "the sensor's swap covers the primary's icon")
+    assert(R[sb].bind.appOpts.maxApplications==6 and R[pb].bind.appOpts.maxApplications==8,
+        "the swap's maximum on the sensor's bar; the fill keeps its own")
+    local shape=shaped[swap]
+    assert(shape and shape.owner==sb and shape.anchor==R[pb].bind.icon and shape.shape=="CIRCLE",
+        "the swap takes the primary icon's shape")
+    k1.ov=C.EMPTY
+    barView.shape,barView.styleGen=nil,barView.styleGen+1
+    A.Sync("bar")
+    RunTimers()
+    HB.ApplyIconShape=apply
 end
 -- The stack maximum and the marker list are looks: a "Maximum stacks" drag
 -- or a marker edit restyles the live buttons in place (the fill's
@@ -2776,6 +2819,11 @@ do
     r,g,b=S.RGB("3366ff")
     color=Args(sample.part.count,"SetTextColor")
     assert(color[1]==r and color[2]==g and color[3]==b,"sample stack color: the entry's own color")
+    -- An entry's icon swap where its rule takes the sample's stacks, else its own icon.
+    sample=C.AuraButtons.Sample(CreateFrame("Frame"),nil,View("bar",3),{stackIcon=1,stackIconFile=135002},1001,"Sample")
+    assert(Args(sample.part.icon,"SetTexture")[1]==135002,"a sample whose stacks meet the rule shows the swap's icon")
+    sample=C.AuraButtons.Sample(CreateFrame("Frame"),nil,View("bar",3),{stackIcon=99,stackIconFile=135002},1001,"Sample")
+    assert(Args(sample.part.icon,"SetTexture")[1]==1001,"a sample below the rule keeps its own icon")
 end
 -- live changes rebind in place while buttons are accessible; an equal
 -- signature is no change
@@ -2812,10 +2860,11 @@ for _,file in ipairs({"AuraButtons.lua","Icons.lua"}) do
 end
 
 ------------------------------------------------------------------ stack glow: clip gate and application bar
--- stackGlow N: a gate that clips its children, an invisible StatusBar
--- Blizzard fills with the applications (maximum N) and the glow host
--- centered on the fill's right edge. Below N the glow lies wholly outside
--- the gate; from N on it sits on the icon. No Lua reads the count.
+-- stackGlow N: an invisible StatusBar Blizzard fills with the applications
+-- (maximum N) from the icon's center, and the glow fixed on the icon inside
+-- a gate that clips its children and rides the fill's right edge. Below N
+-- the gate lies wholly beside the glow; from N on it holds it. No Lua reads
+-- the count.
 local sg=Aura("c4","a4201","a","player",Set(4201),{ov={stackGlow=3,glowStyle=2,glowColor="3399ff"}})
 Plan("c4",2,{t1,t2,t3,t4,t5,t6,sg})
 A.Sync("c4")
@@ -2832,40 +2881,47 @@ local gate=gates[1]
 assert(R[gate].parent==gb and R[gate].shown==true,"gate shown for N > 0")
 local plainGate=Find(Acquired(sc2,"g1"),function(_,s) return s.calls.SetClipsChildren~=nil end)[1]
 assert(R[plainGate].shown==false)
-local gp=R[gate].points[1]
-assert(#R[gate].points==1 and gp[1]=="CENTER" and gp[2]==gb and gp[3]=="CENTER" and gp[4]==0 and gp[5]==0,"gate on the icon")
 local sbar=bind.appBar
 assert(R[sbar].parent==gb and Args(sbar,"SetAlpha")[1]==0,"invisible application bar")
+local bp=R[sbar].points
+assert(#bp==1 and bp[1][1]=="LEFT" and bp[1][2]==gb and bp[1][3]=="CENTER" and bp[1][4]==0 and bp[1][5]==0,
+    "the bar starts at the icon's center")
 local fill=R[sbar].fill
-local hosts=Find(gate,function(_,s) return s.kind=="Frame" and s.points[1]~=nil and s.points[1][2]==fill end)
+local gp=R[gate].points[1]
+assert(#R[gate].points==1 and gp[1]=="CENTER" and gp[2]==fill and gp[3]=="RIGHT" and gp[5]==0,"gate on the fill's right edge")
+local hosts=Find(gate,function(_,s) return s.kind=="Frame" and s.points[1]~=nil and s.points[1][2]==gb end)
 assert(#hosts==1 and R[hosts[1]].parent==gate,"glow host inside the gate")
 local host=hosts[1]
 local hp=R[host].points[1]
-assert(hp[1]=="CENTER" and hp[3]=="RIGHT" and hp[4]==0 and hp[5]==0,"host centered on the fill's right edge")
+assert(hp[1]=="CENTER" and hp[3]=="CENTER" and hp[4]==0 and hp[5]==0,"host fixed on the icon")
 local w,h=Args(gb,"SetSize")[1],Args(gb,"SetSize")[2]
 local gw,gh=Args(gate,"SetSize")[1],Args(gate,"SetSize")[2]
 assert(Args(host,"SetSize")[1]==w and Args(host,"SetSize")[2]==h,"host is the icon's size")
-local function Geometry(n)
-    local bw=Args(sbar,"SetSize")[1]
-    local bp=R[sbar].points
-    assert(#bp==1 and bp[1][1]=="LEFT" and bp[1][2]==gate and bp[1][3]=="CENTER" and bp[1][5]==0,"bar left of the gate center")
-    assert(Near(bp[1][4],-bw),"the bar ends at the gate's center")
-    local travel=bw/n
-    assert(travel>gw and travel>gh,"one application moves the glow further than the gate is wide")
-    return bp[1][4],bw
+-- Where a window (the glow's gate, the swap's mask) stands at `apps`
+-- applications: Blizzard's fill is value / max of the bar's width, and
+-- applications above the maximum fill the bar. Holds: what it shows (half
+-- wide around the icon's center) lies wholly inside; Clears: wholly outside.
+local function Span(region,apps,owner)
+    local ob=R[owner or gb].bind
+    local bar,cap=ob.appBar,ob.appOpts.maxApplications
+    local p=R[region].points[1]
+    assert(#R[region].points==1 and p[1]=="CENTER" and p[2]==R[bar].fill and p[3]=="RIGHT","a window rides the fill's right edge")
+    local center=Args(bar,"SetSize")[1]*math.min(apps,cap)/cap+p[4]
+    local half=Args(region,"SetSize")[1]/2
+    return center-half,center+half
 end
-local left,bw=Geometry(3)
+local function Holds(region,apps,half,owner) local lo,hi=Span(region,apps,owner) return lo<=-half and hi>=half end
+local function Clears(region,apps,half,owner) local lo,hi=Span(region,apps,owner) return hi< -half or lo>half end
+local travel=Args(sbar,"SetSize")[1]/3
+assert(travel>gw and travel>gh,"one application moves the gate further than it is wide")
 local flip=Find(host,function(obj,s) return IsFlip(obj,s) end)[1]
 assert(Args(flip,"SetAtlas")[1]=="rotationhelper_ants_flipbook","per-spell glow style 2")
 assert(Args(flip,"SetDesaturated")[1]==true and Near(Args(flip,"SetVertexColor")[1],.2) and Near(Args(flip,"SetVertexColor")[2],.6)
     and Near(Args(flip,"SetVertexColor")[3],1),"per-spell glow color")
 local fw,fh=Args(flip,"SetSize")[1],Args(flip,"SetSize")[2]
 assert(fw<=gw and fh<=gh and fw>w,"the gate holds the whole glow")
--- Blizzard's fill: value / max of the bar's width; the host follows its
--- right edge. Applications above the maximum fill the bar.
-local function HostX(apps,n) return left+bw*math.min(apps,n)/n end
-for apps=0,2 do assert(HostX(apps,3)+fw/2<-gw/2,"below N the glow is clipped ("..apps..")") end
-for _,apps in ipairs({3,4,99}) do assert(Near(HostX(apps,3),0),"from N on the glow is on the icon") end
+for apps=0,2 do assert(Clears(gate,apps,fw/2),"below N the glow is clipped ("..apps..")") end
+for _,apps in ipairs({3,4,99}) do assert(Holds(gate,apps,fw/2),"from N on the glow is on the icon") end
 assert(bind.shownAnims==2,"12.1.5: the glow loops play with the button")
 do
     C.state.allGlowsCombat=true
@@ -2955,9 +3011,8 @@ assert(Calls(gate,"SetSize")==sizes and bind.appBinds==1,"unchanged: no call")
 sg.ov={stackGlow=5,glowStyle=2,glowColor="3399ff"}
 A.Sync("c4")
 assert(Live("c4","player")==sc2 and bind.appBinds==2 and bind.appOpts.maxApplications==5,"new N rebinds the same bar")
-left,bw=Geometry(5)
-for apps=0,4 do assert(HostX(apps,5)+fw/2<-gw/2,"below the new N: clipped") end
-assert(Near(HostX(5,5),0))
+for apps=0,4 do assert(Clears(gate,apps,fw/2),"below the new N: clipped") end
+assert(Holds(gate,5,fw/2) and Holds(gate,99,fw/2))
 -- another stack glow on the bar keeps the binding set
 t5.ov={stackGlow=9}
 sg.ov={stackGlow=0,glowStyle=2}
@@ -2972,14 +3027,11 @@ assert(R[ring].shown==true and R[flip].shown==false,"per-spell style 4 on the st
 sg.ov={stackGlow=3,stackGlowOp=2,glowStyle=4}
 A.Sync("c4")
 assert(bind.appOpts.maxApplications==4,"equality leaves one extra native range step")
-local eqWidth=Args(sbar,"SetSize")[1]
-local eqLeft=R[sbar].points[1][4]
-local function EqualX(apps) return eqLeft + eqWidth * math.min(apps,4) / 4 end
-assert(Near(EqualX(3),0) and EqualX(2)+fw/2<-gw/2 and EqualX(4)-fw/2>gw/2,
+assert(Holds(gate,3,fw/2) and Clears(gate,2,fw/2) and Clears(gate,4,fw/2) and Clears(gate,99,fw/2),
     "exact stacks clips both below and above without reading applications")
 sg.ov={stackGlow=3,stackGlowOp=3,glowStyle=4}
 A.Sync("c4")
-assert(bind.appOpts.maxApplications==4 and Near(R[sbar].points[1][4]+Args(sbar,"SetSize")[1],0),
+assert(bind.appOpts.maxApplications==4 and Clears(gate,3,fw/2) and Holds(gate,4,fw/2) and Holds(gate,99,fw/2),
     "strict greater uses the next integer threshold and clamps there")
 -- Lower comparisons move a clipping window around a fixed glow. Native
 -- values never enter addon Lua; this verifies anchors and clamp geometry.
@@ -3017,8 +3069,8 @@ do
     -- Same range, different geometry: AT_MOST 3 and EXACTLY 3 both cap4.
     CheckLow(5,3)
     sg.ov={stackGlow=3,stackGlowOp=2,glowStyle=4}; A.Sync("c4")
-    assert(R[gate].points[1][2]==gb and R[sbar].points[1][2]==gate,
-        "switching back to equality retained the lower-comparison anchors")
+    assert(Holds(gate,3,fw/2) and Clears(gate,2,fw/2) and Clears(gate,4,fw/2) and R[sbar].points[1][2]==gb,
+        "every comparison is one window on the bar: equality after a lower one")
 end
 sg.ov={stackGlow=3,glowStyle=4}; A.Sync("c4")
 -- Blizzard writes secret counts into every bound region; restyles and
@@ -3038,6 +3090,72 @@ assert(bind.appOpts.maxApplications==2 and Live("c4","player")==sc2,"secret coun
 -- (Bare batch buttons carry a wake sensor, OnShow only: no kit sensor.)
 assert(#Find(C.bars.c4.auraHost,function(_,s) return s.scripts~=nil and s.scripts.OnHide~=nil end)==0,
     "no kit value: no sensor, no watcher")
+-- Icon swap at stacks (stackIcon N with an icon file ID): a second icon
+-- texture just above the aura's icon on the button, shown through a mask that
+-- rides the same bar's fill edge as the glow's gate. One bar serves both rules
+-- at the larger maximum.
+do
+    sg.ov={stackGlow=3,glowStyle=4,stackIcon=5,stackIconFile=135000}
+    A.Sync("c4")
+    local sw=Live("c4","player")
+    assert(sw~=sc2 and sw~=sc,"an icon swap is a new binding set")
+    local b=Acquired(sw,"g6")
+    local bb=R[b].bind
+    assert(bb.appBinds==1 and bb.appOpts.maxApplications==5,"one bar serves the glow and the swap at the larger maximum")
+    local masks=Find(b,function(_,s) return s.kind=="MaskTexture" end)
+    assert(#masks==1 and R[masks[1]].parent==b,"one mask on the button")
+    local mask=masks[1]
+    assert(Args(mask,"SetTexture")[2]=="CLAMPTOBLACKADDITIVE" and Args(mask,"SetTexture")[3]=="CLAMPTOBLACKADDITIVE",
+        "nothing shows outside the mask")
+    local swaps=Find(b,function(_,s) return s.masks~=nil and s.masks[mask] end)
+    assert(#swaps==1,"one masked swap texture")
+    local swap=swaps[1]
+    local ss,icon=R[swaps[1]],bb.icon
+    assert(ss.kind=="Texture" and ss.parent==b and ss.layer=="ARTWORK" and ss.sub==1 and ss.allPoints==icon
+        and R[icon].layer=="ARTWORK" and (R[icon].sub or 0)<1,"the swap covers the icon just above it, under every frame")
+    assert(ss.shown==true and Args(swap,"SetTexture")[1]==135000,"the chosen icon file")
+    local function Crop() return Args(swap,"SetTexCoord")[1]==Args(icon,"SetTexCoord")[1]
+        and Args(swap,"SetTexCoord")[3]==Args(icon,"SetTexCoord")[3] end
+    assert(Crop(),"the icon's crop")
+    local gate2=Find(b,function(_,s) return s.calls.SetClipsChildren~=nil end)[1]
+    for apps=0,2 do assert(Clears(gate2,apps,fw/2,b) and Clears(mask,apps,w/2,b),"below both rules ("..apps..")") end
+    for apps=3,4 do assert(Holds(gate2,apps,fw/2,b) and Clears(mask,apps,w/2,b),"the glow from 3, the own icon below 5") end
+    for _,apps in ipairs({5,6,99}) do assert(Holds(gate2,apps,fw/2,b) and Holds(mask,apps,w/2,b),"the swap from 5 ("..apps..")") end
+    -- At most 2 under a glow from 6: the glow's maximum, rebound in place.
+    sg.ov={stackGlow=6,glowStyle=4,stackIcon=2,stackIconOp=5,stackIconFile=135000}
+    A.Sync("c4")
+    assert(Live("c4","player")==sw and bb.appOpts.maxApplications==6 and bb.appBinds==2,"the larger maximum, rebound in place")
+    for apps=0,2 do assert(Holds(mask,apps,w/2,b) and Clears(gate2,apps,fw/2,b),"at most 2 ("..apps..")") end
+    for _,apps in ipairs({3,5}) do assert(Clears(mask,apps,w/2,b) and Clears(gate2,apps,fw/2,b),"neither ("..apps..")") end
+    for _,apps in ipairs({6,99}) do assert(Clears(mask,apps,w/2,b) and Holds(gate2,apps,fw/2,b),"the glow alone ("..apps..")") end
+    -- The swap alone: the gate hides and the bar keeps serving the swap.
+    sg.ov={stackIcon=4,stackIconOp=2,stackIconFile=135000}
+    A.Sync("c4")
+    assert(Live("c4","player")==sw and R[gate2].shown==false and ss.shown==true and bb.appOpts.maxApplications==5,
+        "the swap alone keeps its bar")
+    assert(Holds(mask,4,w/2,b) and Clears(mask,3,w/2,b) and Clears(mask,5,w/2,b) and Clears(mask,99,w/2,b),"exactly 4")
+    local writes=tally.writes
+    A.Sync("c4")
+    assert(tally.writes==writes,"an unchanged swap writes nothing")
+    -- A new icon file repaints the swap in place.
+    sg.ov={stackIcon=4,stackIconFile=135009}
+    A.Sync("c4")
+    assert(Live("c4","player")==sw and ss.shown==true and Args(swap,"SetTexture")[1]==135009,"a new icon file, in place")
+    -- Secret counts in the bound regions: a restyle and a new rule read none,
+    -- and the swap follows the icon's new crop.
+    R[bb.appBar].value=Secret()
+    R[bb.count].text=Secret()
+    sv.zoom=12;sv.styleGen=sv.styleGen+1
+    A.Restyle("c4")
+    sg.ov={stackIcon=3,stackIconFile=135000}
+    A.Sync("c4")
+    assert(ss.shown==true and Holds(mask,3,w/2,b) and Clears(mask,2,w/2,b) and Crop(),"secret counts: restyled and placed without a read")
+    sv.zoom=16;sv.styleGen=sv.styleGen+1
+    A.Restyle("c4")
+    sg.ov={stackGlow=2,glowStyle=1}
+    A.Sync("c4")
+    assert(Live("c4","player")==sc2,"no swap: the glow's binding set from the pool")
+end
 -- the bar's last stack glow gone: the pooled pair without gates returns
 t5.ov,sg.ov=C.EMPTY,C.EMPTY
 A.Sync("c4")

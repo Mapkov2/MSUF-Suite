@@ -412,12 +412,12 @@ local function PaintSkin(rec, part, lk, b, icon)
     part.skinned = NS.HostBridge.PaintIconSkin(b, skin, w, h, anchor, part.clip) or nil
 end
 
--- MSUF's icon shape (lk.shape): one mask over the icon and the swipe, made
--- with the button (its container is built per shape: RegionSet), and an
--- icon's border as rings of the shape. A square button never calls MSUF.
+-- MSUF's icon shape (lk.shape): one mask over the icon, its swap and the
+-- swipe, made with the button (containers are built per shape: RegionSet),
+-- and an icon's border as rings of the shape. Square buttons never call MSUF.
 local function PaintShape(rec, part, lk, b, icon)
     if part.cd and not part.cooldowns then part.cooldowns = { part.cd } end
-    local drawn = NS.HostBridge.ApplyIconShape(b, lk.shape, icon, part.cooldowns, icon)
+    local drawn = NS.HostBridge.ApplyIconShape(b, lk.shape, icon, part.cooldowns, icon, part.stack and part.stack.swap)
     part.shaped = drawn ~= K.SQUARE or nil
     if rec.role ~= "bar" and (part.shaped or part.rings) then
         part.rings = part.rings or {}
@@ -592,7 +592,7 @@ local function NewPart(rec, button, k)
     local level = base + LEVEL.glow
     if rec.pandemic then part.pan = NewPandemic(button, level, part.icon, rec.panLines) end
     if rec.glow then part.glow = NewGlow(button, button, level, part.icon, nil, rec.glowLines) end
-    if rec.stack then part.stack = NewStack(button, level, rec.glowLines) end
+    if rec.stack then part.stack = NewStack(button, level, rec.glowLines, rec.swap and part.icon) end
     -- Stacks and countdown (with the name) on two frames above the glows,
     -- stacks on top until the entry's Text on top says otherwise.
     local stacks = Child("Frame", button)

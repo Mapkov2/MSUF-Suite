@@ -3,9 +3,10 @@ local NS, S = P.NS, P.Suite
 local C = P.CDM
 -- The two optional sensors of a stack-filled buff bar's buttons: the
 -- threshold colour ("Change bar color from stacks") and the stack glow
--- ("Glow at stacks"). Each is a child aura container inside the primary
--- button with one slot on the entry's IDs; Blizzard fills their application
--- bars, so no Lua reads a stack count. Built and restyled by AuraButtons'
+-- with the icon swap ("Glow at stacks", "Change icon at stacks"). Each is a
+-- child aura container inside the primary button with one slot on the
+-- entry's IDs; Blizzard fills their application bars, so no Lua reads a
+-- stack count. Built and restyled by AuraButtons'
 -- ApplyEntry through the same sealed-button rules.
 local StackColors = {}
 C.StackColors = StackColors
@@ -103,13 +104,13 @@ local function Held(rec)
 end
 
 -- A stack-filled primary keeps its application sink. The optional glow
--- owns another child slot, so its threshold/operator cannot replace that
+-- and icon swap own another child slot, so its threshold/operator cannot replace that
 -- sink or the independently configured color threshold.
 local function ApplyStack(rec, part, entry, dry)
     if not rec.stackExtra then return false end
     local sensor = part.stackSensor
     local ov = entry.ov or C.EMPTY
-    local enabled = type(ov.stackGlow) == "number" and ov.stackGlow > 0
+    local enabled = type(ov.stackGlow) == "number" and ov.stackGlow > 0 or Glows.Swaps(ov)
     if not enabled then
         if not sensor or not sensor.enabled then return false end
         if dry then return true end
@@ -133,7 +134,7 @@ local function ApplyStack(rec, part, entry, dry)
             local p = { button = button }
             sensor.part = p
             -- At the primary button's glow level (K.AURA_LEVEL).
-            draw.BridgeStack(rec, p, ov, part.button:GetFrameLevel() + K.AURA_LEVEL.glow)
+            draw.BridgeStack(rec, p, ov, part.button:GetFrameLevel() + K.AURA_LEVEL.glow, rec.swap and part.icon)
         end)
         return false
     end

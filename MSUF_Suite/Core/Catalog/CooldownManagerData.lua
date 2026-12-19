@@ -76,7 +76,8 @@ local function Label(value) return type(value) == "string" and #value <= 40 and 
 -- 3 countdown on top (K.Choice reads 2 as yes and 3 as no).
 CDM.CHOICE = { BAR = 1, YES = 2, NO = 3 }
 -- desat: 2 never, 3 always. swipe: 1 normal, 2 reversed, 3 hidden.
--- stackGlowOp: at least, exactly, more than, below or at most the stackGlow count.
+-- stackGlowOp: at least, exactly, more than, below or at most the stackGlow count
+-- (stackIconOp the same for stackIcon).
 -- actionGlowMode: 1 while the buff is present, 2 the stack comparison.
 CDM.READY_MODE = { AUTO = 1, RESOURCES = 2, COOLDOWN = 3 }
 CDM.DESAT = { NEVER = 2, ALWAYS = 3 }
@@ -98,6 +99,7 @@ CDM.ACTION_AURA_GLOW = { SHOW = 1, HIDE = 2 }
 -- or stackColor "" for the bar's (default) color explicitly, so it does not
 -- inherit the shared choice. Older builds drop these and inherit.
 -- stackGlow: glow while the aura has at least N applications (0 = off).
+-- stackIcon: the aura shows the texture stackIconFile from N applications (0 = off).
 -- stackColorAt: stack text in stackColor from N applications (0 = off).
 CDM.SPELL_FIELDS = {
     readyMode = Range(1, 3), powerAlpha = Range(0, 100), powerDesat = Bool01,
@@ -109,6 +111,7 @@ CDM.SPELL_FIELDS = {
     icon = Range(1, 2147483647), showMissing = Bool01, totemCoverage = Bool01,
     totemPulse = Bool01,
     stackGlow = Range(0, 99), stackGlowOp = Range(1, 5), stackColorAt = Range(0, 99), stackColor = OwnHex,
+    stackIcon = Range(0, 99), stackIconOp = Range(1, 5), stackIconFile = Range(1, 2147483647),
     -- Where a buff-bar aura is looked for: 1 automatic (audited native aura
     -- identities, then cast polarity), 2 the player, 3 the target, 4 both.
     auraUnit = Range(1, 5),

@@ -123,10 +123,20 @@ local function MaxCharges(entry)
     return maximum
 end
 
--- The count a stack glow waits for, its comparison included; nil without one.
-local function StackGoal(ov)
-    if type(ov.stackGlow) ~= "number" or ov.stackGlow < 1 then return nil end
-    return C.AuraGlows.StackRule(ov)
+-- The count a stack rule waits for (one it accepts); nil while it is off.
+local function StackGoal(n, op)
+    local lo, hi = C.AuraGlows.StackRange(n, op)
+    return hi or lo
+end
+-- A simulated buff at its sample count shows its icon swap's icon while
+-- that rule holds; the icon it covers returns when the buff ends (Ready,
+-- Unsim) and follows a repaint meanwhile (simBase).
+local function Swap(icon, ov, count)
+    local tex = count and C.AuraGlows.SwapIcon(ov, count) or nil
+    if tex == icon.simSwap then return end
+    if not icon.simSwap then icon.simBase = icon.lastTex end
+    icon.simSwap = tex
+    C.Icons.SetTexture(icon, tex or icon.simBase)
 end
 
 -- The glows of a simulated icon: its sample state through its choices.
@@ -136,7 +146,7 @@ function Preview.Glows(entry)
     if not view then return end
     local ov, fx = entry.ov or EMPTY, C.Effects
     if K.AURA_KINDS[view.kind] then
-        fx.SetGlow(icon, "aura", icon.simActive == true and (K.Pick(ov, view, "auraGlow") or StackGoal(ov) ~= nil))
+        fx.SetGlow(icon, "aura", icon.simActive == true and (K.Pick(ov, view, "auraGlow") or StackGoal(ov.stackGlow, ov.stackGlowOp) ~= nil))
         return
     end
     fx.SetGlow(icon, "proc", icon.simProc == true and K.Pick(ov, view, "procGlow"))
@@ -172,7 +182,11 @@ local function Cast(entry, aura, ago)
     if aura then
         icon.simActive = true
         C.Time.Simulate(entry, d)
-        C.Time.SimulateCount(entry, StackGoal(entry.ov or EMPTY))
+        -- The swap's count when it has one: the glow shows at any count.
+        local ov = entry.ov or EMPTY
+        local count = StackGoal(ov.stackIcon, ov.stackIconOp) or StackGoal(ov.stackGlow, ov.stackGlowOp)
+        C.Time.SimulateCount(entry, count)
+        Swap(icon, ov, count)
     else
         local maximum = MaxCharges(entry)
         icon.simMax = maximum
@@ -194,6 +208,7 @@ local function Ready(entry, aura)
     if aura then
         icon.simActive = false
         C.Time.SimulateCount(entry, nil)
+        Swap(icon, EMPTY, nil)
     elseif icon.simMax then
         icon.simFull = true
         C.Time.SimulateCharges(entry, icon.simMax, icon.simMax, nil)
@@ -219,6 +234,7 @@ local function Unsim(entry)
     fx.SetGlow(icon, "proc", false)
     fx.SetGlow(icon, "ready", false)
     fx.SetGlow(icon, "aura", false)
+    Swap(icon, EMPTY, nil)
     C.Time.Simulate(entry, nil)
     if entry.src ~= "p" then
         fx.Update(entry)
@@ -582,7 +598,7 @@ local function Icons(holder, view, count, slot)
             -- A simulated icon draws its own charges (Unsim restores the sample).
             if not icon.simFx then C.TrackingBars.Charges(icon, SAMPLE_CHARGES) end
         end
-        C.Icons.SetTexture(icon, textures[i])
+        if icon.simSwap then icon.simBase = textures[i] else C.Icons.SetTexture(icon, textures[i]) end
         if not holder.reflowing then
             Place(icon, holder, out[2 * i - 1], out[2 * i])
             Shown(icon, true)

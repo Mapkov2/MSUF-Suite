@@ -2877,6 +2877,24 @@ do
     module:Refresh();Run()
     S.CooldownManagerRenderPreview(buffStage,"buf",400,100)
     assert(not buffs.reflowing and buff.layShown and survivor.layShown,"fixed-slot auras stay in place during simulation")
+    -- Change icon at stacks: the sample that casts at the start counts its
+    -- rule's stacks and shows the chosen icon file until the buff ends; a
+    -- repaint keeps it meanwhile.
+    local key,base=buffs.keys[1],buff.lastTex
+    choices=Codec.DecodeSpells(config.spellsData)
+    choices.e[key]={stackIcon=2,stackIconFile=1103}
+    config.spellsData=assert(Codec.EncodeSpells(choices))
+    module:Refresh();Run()
+    assert(not S.CooldownManagerSimulate(false))
+    S.CooldownManagerRenderPreview(buffStage,"buf",400,100)
+    assert(not buff.simActive and buff.lastTex==base,"no swap while the sample rests")
+    assert(S.CooldownManagerSimulate(true))
+    assert(buff.simActive and buff.lastTex==1103,"an active sample at its rule's stacks shows the swap's icon")
+    S.CooldownManagerRenderPreview(buffStage,"buf",400,100)
+    assert(buff.lastTex==1103,"a repaint keeps the swap while the buff lasts")
+    local _,swapTicker=LiveTickers()
+    for _=1,6 do now=now+1;swapTicker.fn() end
+    assert(not buff.simActive and buff.lastTex==base,"the buff's own icon returns when it ends")
     config[buffKeys.keepSlots],config.spellsData=oldKeep,oldSpells
     config[Suite.CDM.KEYS.buf.auraGlow]=false
     module:Refresh();Run()

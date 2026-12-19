@@ -89,7 +89,7 @@ end
 local FIRST = { readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
     stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, actionGlowUnit = 1,
     actionGlowMode = CDM.ACTION_GLOW.PRESENT, actionAuraDisplay = CDM.ACTION_AURA.GLOW, actionAuraGlow = CDM.ACTION_AURA_GLOW.SHOW,
-    stackGlowOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0 }
+    stackGlowOp = CDM.STACK_OP.AT_LEAST, stackIconOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0 }
 function tests.F01_choice()
     local pop, row = SpecField("swipe", 2)
     Pick(row, 0)
@@ -102,7 +102,8 @@ function tests.F01_choice()
         if field.kind == "choice" then
             assert(FIRST[field.key], "F01: say what the runtime reads for the first choice of " .. field.key)
             pop, row = SpecField(field.key, field.menu[#field.menu].value)
-            local button = field.inline and pop.rows.stackGlow.op or row.choice
+            -- An inline comparison sits in front of its threshold's row (stackGlowOp: stackGlow).
+            local button = field.inline and pop.rows[(field.key:gsub("Op$", ""))].op or row.choice
             local shared = config.spellsData
             config.spellsData = ""
             Page.PaintPopover()

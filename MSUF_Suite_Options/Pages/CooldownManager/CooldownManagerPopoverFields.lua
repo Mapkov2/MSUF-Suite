@@ -60,11 +60,12 @@ local function BuildFields()
           values = { { 0, "Automatic" }, { 2, "Me" }, { 3, "Target" }, { 4, "Both" }, { 5, "Group" } },
           help = "Automatic includes Blizzard's group buffs; debuffs stay on your target." },
         { key = "stackGlow", label = "Glow at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
-          op = "stackGlowOp", help = "0 = off" },
+          op = "stackGlowOp", offRule = "The stack glow is off.", help = "0 = off" },
         { key = "hideAvailableCharges", label = "Hide while a charge is available", kind = "bool", cd = true, spellOnly = true,
           help = "Fades the spell while a charge is usable; its space stays reserved." },
-        -- inline: no row of its own; its choice sits in front of the stackGlow
-        -- threshold and shows the mark (third value). rule: the glow in words.
+        -- inline: no row of its own; its choice sits in front of its threshold
+        -- (stackGlow, stackIcon: op) and shows the mark (third value). rule:
+        -- the threshold's effect in words; offRule: the threshold off.
         { key = "stackGlowOp", label = "Stack comparison", kind = "choice", stack = true, inline = true,
           values = { { 0, "At least", ">=", "Glows from %d stacks." }, { 2, "Exactly", "=", "Glows at exactly %d stacks." },
               { 3, "More than", ">", "Glows above %d stacks." }, { 4, "Fewer than", "<", "Glows below %d stacks." },
@@ -175,6 +176,14 @@ local function MoreFields()
         { key = "usedSound", label = "Sound when used", kind = "sound", cd = true,
           help = "A charge spell plays it when its last charge is used." },
         { key = "chargeSound", label = "Sound when a charge returns", kind = "sound", cd = true, spellOnly = true },
+        { key = "stackIcon", label = "Change icon at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
+          op = "stackIconOp", offRule = "The icon change is off.", help = "0 = off. Shows the icon file ID below instead." },
+        { key = "stackIconFile", label = "Icon file ID at stacks (Enter)", kind = "icon", stack = true,
+          help = "A texture file ID; it replaces the buff's icon while the stack rule holds." },
+        { key = "stackIconOp", label = "Stack comparison", kind = "choice", stack = true, inline = true,
+          values = { { 0, "At least", ">=", "Changes from %d stacks." }, { 2, "Exactly", "=", "Changes at exactly %d stacks." },
+              { 3, "More than", ">", "Changes above %d stacks." }, { 4, "Fewer than", "<", "Changes below %d stacks." },
+              { 5, "At most", "<=", "Changes at %d stacks or fewer." } } },
     }
 end
 function Page.CompleteFields()
@@ -334,7 +343,8 @@ function Page.PreparePopoverFields()
           keys = "showGCD chargeSwipe chargeEdge swipe desat hideReady hideAvailableCharges usableOnly procOnly readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
         { label = "Buff and stacks",
-          keys = "showAura replaceAura itemAura auraUnit stackGlow stackGlowOp stackColorAt pandemic activeBorder totemCoverage totemPulse" },
+          keys = "showAura replaceAura itemAura auraUnit stackGlow stackGlowOp stackIcon stackIconOp stackIconFile stackColorAt pandemic "
+              .. "activeBorder totemCoverage totemPulse" },
         { label = "Action bars",
           keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell actionAuraDisplay "
               .. "actionAuraGlow" },

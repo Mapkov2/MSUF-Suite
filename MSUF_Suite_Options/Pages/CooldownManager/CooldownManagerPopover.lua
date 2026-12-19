@@ -268,7 +268,7 @@ end
 local function StackRule(row)
     local fields = Page.SpellFields(pop.key)
     local count = fields and fields[row.field.key]
-    if not count or count == 0 then return Tr("The stack glow is off.") end
+    if not count or count == 0 then return Tr(row.field.offRule) end
     return format(Tr(OpMenuItem(row.op.field, fields[row.field.op]).rule), count)
 end
 local function OpEnter(self)

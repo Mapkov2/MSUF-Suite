@@ -158,12 +158,12 @@ end
 
 -- What a bar's entries ask of its buttons (need, read by Ensure): countdown
 -- regions (the bar shows the countdown or a spell asks for it), a glow while
--- active, a stack glow, the pandemic window (aura bars and overlays), a
--- sensor for kit sounds (aura bars only), Pixel or Autocast lines (a
--- spell's own glow style).
+-- active, a stack glow or icon swap (both on the stack bar), the pandemic
+-- window (aura bars and overlays), a sensor for kit sounds (aura bars only),
+-- Pixel or Autocast lines (a spell's own glow style).
 local LINE_STYLES = K.LINE_STYLES
 local function Needs(entries, aura, view)
-    need.glow, need.stack, need.kit, need.pandemic, need.lines = false, false, false, false, false
+    need.glow, need.stack, need.swap, need.kit, need.pandemic, need.lines = false, false, false, false, false, false
     need.text = K.BarTime(view)
     need.timers = ""
     local isKit = C.Alerts.IsKit
@@ -179,6 +179,7 @@ local function Needs(entries, aura, view)
             if ov.timeText == YES then need.text = true end
             local n = ov.stackGlow
             if type(n) == "number" and n >= 1 then need.stack = true end
+            if C.AuraGlows.Swaps(ov) then need.stack, need.swap = true, true end
             if ov.pandemic == true then need.pandemic = true end
             if LINE_STYLES[ov.glowStyle] then need.lines = true end
             -- A bar's own name needs its string (a region set: need.timers).

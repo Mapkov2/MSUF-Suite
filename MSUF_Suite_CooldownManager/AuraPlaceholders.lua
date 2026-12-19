@@ -54,7 +54,8 @@ function AuraButtons.Sample(parent, row, view, ov, texture, name)
     if rec.stackFill and (view.barStackColorAt or 0) > 0 and amount >= view.barStackColorAt then
         part.bar:SetStatusBarColor(K.HexRGB(view.barStackColor or "ff6633"))
     end
-    part.icon:SetTexture(texture or QUESTION)
+    -- The entry's icon swap where its rule takes the sample's stacks.
+    part.icon:SetTexture(C.AuraGlows.SwapIcon(ov, amount) or texture or QUESTION)
     part.name:SetText(name or "")
     part.name:SetShown(view.barName ~= false)
     -- The sample's 8 seconds in the countdown's stages (K.Countdown).

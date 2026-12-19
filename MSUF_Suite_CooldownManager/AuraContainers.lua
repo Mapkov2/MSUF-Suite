@@ -398,8 +398,8 @@ end
 -- The region set the bar's entries ask of one container, as the signature
 -- that swaps containers when it changes: Blizzard's buttons get their
 -- regions when they are made, so a change of mode, countdown text, name,
--- pandemic, glow, stack glow, kit sensor, bar direction or Pixel and
--- Autocast lines (a glow style of the bar or a spell, the pandemic
+-- pandemic, glow, stack glow, icon swap, kit sensor, bar direction or Pixel
+-- and Autocast lines (a glow style of the bar or a spell, the pandemic
 -- window's) needs a new container (`need` says what the entries ask for).
 -- Region sets only: the stack maximum and markers are looks (Look), and the
 -- lines' count, thickness and speed restyle in place too (Look's relook), so
@@ -416,7 +416,7 @@ local function RegionSet(fam, role, fixed, view)
     -- CheckPandemicTimeDisplay).
     local pan = view.pandemic == true or need.pandemic == true
     local glow = aura and (view.auraGlow == true or need.glow == true)
-    local stack, kit = need.stack == true, aura and need.kit == true
+    local stack, swap, kit = need.stack == true, need.swap == true, aura and need.kit == true
     local stackFill = role == "bar" and view.barStacks == true
     local stackExtra = stackFill and stack
     if stackFill then stack = false end -- The native button has one application-bar binding.
@@ -425,11 +425,11 @@ local function RegionSet(fam, role, fixed, view)
     local glowLines = (glow or stack) and (need.lines or LINE_STYLES[view.glowStyle]) and "G" or ""
     local panLines = pan and LINE_STYLES[view.pandemicStyle] and "P" or ""
     want.text, want.name, want.fill, want.pandemic, want.glow = text, name, fill, pan, glow
-    want.stack, want.kit, want.stackFill, want.stackExtra, want.color = stack, kit, stackFill, stackExtra, color
+    want.stack, want.swap, want.kit, want.stackFill, want.stackExtra, want.color = stack, swap, kit, stackFill, stackExtra, color
     want.glowLines, want.panLines = glowLines ~= "", panLines ~= ""
     return (fixed and "s" or "g") .. role .. (text and 1 or 0) .. (name and 1 or 0) .. (pan and 1 or 0) .. (glow and 1 or 0)
         .. (stack and 1 or 0) .. (kit and 1 or 0) .. fill .. (stackFill and 1 or 0) .. (color and 1 or 0) .. (stackExtra and 1 or 0)
-        .. (need.timers or "") .. (view.shape and view.shape ~= K.SQUARE and view.shape or "") .. glowLines .. panLines
+        .. (swap and 1 or 0) .. (need.timers or "") .. (view.shape and view.shape ~= K.SQUARE and view.shape or "") .. glowLines .. panLines
 end
 
 -- A new container for one bar, family and unit with the region set in `want`.
@@ -445,7 +445,7 @@ local function NewContainer(bar, slot, fam, unit, role, fixed, bind, eager)
     if fixed then container:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0) end
     local rec = { frame = container, slot = slot, fam = fam, role = role, fixed = fixed, bind = bind, prefix = fixed and "s" or "g",
         eager = eager == true,
-        text = want.text, name = want.name, pandemic = want.pandemic, glow = want.glow, stack = want.stack, kit = want.kit,
+        text = want.text, name = want.name, pandemic = want.pandemic, glow = want.glow, stack = want.stack, swap = want.swap, kit = want.kit,
         glowLines = want.glowLines, panLines = want.panLines, label = need.label,
         fill = want.fill, geo = 0, stackFill = want.stackFill, stackExtra = want.stackExtra, color = want.color,
         keys = {}, on = {}, act = {}, shut = {}, filter = {}, ids = {}, entry = {}, anchors = {}, byAnchor = {}, li = {}, lg = {},
