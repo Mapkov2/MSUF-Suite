@@ -1,6 +1,7 @@
 {
  "about": "Findings of suite_structure_gate.py that stay, each with its reason. kind: client (a version or client guard; the reason names the client), addon (another addon's export), lod (an export of a load-on-demand Suite addon), state (saved variables or runtime state), review (in another pass's files, not yet confirmed by its owner).",
  "size_exempt": {
+  "MSUF_Suite_Options/Menu/SearchWords.lua": "data: players' search words per Suite result (generated from tools/search_words by tools/search_words/build_search_words.py)",
   "MSUF_Suite/Locales/deDE.lua": "data: one T(english, translation) line per Suite string (generated and checked by tools/suite_locale_tool.py)",
   "MSUF_Suite/Locales/esES.lua": "data: one T(english, translation) line per Suite string (generated and checked by tools/suite_locale_tool.py)",
   "MSUF_Suite/Locales/esMX.lua": "data: one T(english, translation) line per Suite string (generated and checked by tools/suite_locale_tool.py)",
@@ -3024,6 +3025,12 @@
    "kind": "addon",
    "reason": "MSUF Menu2 export: Main and Classic MSUF both register search providers; an older MSUF menu without the hook gets no Suite rows and no error.",
    "symbol": "M.RegisterSearchProvider"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/SearchActions.lua",
+   "kind": "addon",
+   "reason": "P.M is the public MSUF Menu2 export. Only the 8.0 search ranks by word share (Search.Rank); on an older host the Suite's player words would outrank feature names, so rows keep their own keywords only. suite_search_findability_contract covers both hosts.",
+   "symbol": "P.M.Search"
   },
   {
    "file": "MSUF_Suite_Options/Menu/SearchProvider.lua",

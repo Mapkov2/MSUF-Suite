@@ -3,7 +3,8 @@
 Usage: python tools/run_suite_tests.py [name-filter]
 Exit code 0 only when every selected test passes. After the contracts it runs the
 quality ratchet (tools/quality_ratchet.py --check) and prints its one summary line;
-a filter selects it with "ratchet".
+a filter selects it with "ratchet". The search words check (tools/search_words/build_search_words.py
+--check) runs the same way ("search_words").
 """
 
 import os
@@ -229,6 +230,10 @@ EXTRA = {
     "suite_options_pages_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_quest_progress_menu_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_search_provider_contract.lua": [[], ["Forever"], ["Mainline", str(MSUF_LEGACY)]],
+    # Every reachable Suite setting has a menu search result (8.0 host, both clients).
+    "suite_search_complete_contract.lua": [[flavor, "enUS", str(MSUF_80)] for flavor in FLAVORS],
+    # Suite search results stay current while the menu is open and cost nothing in combat (8.0 host).
+    "suite_search_alive_contract.lua": [[flavor, str(MSUF_80)] for flavor in FLAVORS],
     # Every kick-glow lifecycle/strict case runs in the routine gate.
     "suite_cdm_kick_glow_contract.lua": [[str(MSUF_70), mode]
                                          for mode in ("normal", "cold", "stale", "effects", "provider")],
@@ -349,6 +354,17 @@ def main():
     if ratchet:
         total += 1
         run_ratchet(failed)
+    words = ROOT / "tools" / "search_words" / "build_search_words.py"
+    if words.is_file() and wanted in "build_search_words.py --check":
+        # The committed Menu/SearchWords.lua must be what tools/search_words builds.
+        total += 1
+        label = "build_search_words.py --check"
+        run = subprocess.run([sys.executable, str(words), "--check"],
+                             cwd=ROOT, capture_output=True, text=True, errors="replace")
+        print(("ok   " if run.returncode == 0 else "FAIL ") + label)
+        if run.returncode:
+            failed.append(label)
+            print((run.stdout + run.stderr).strip())
     if wanted in "suite_inventory_diff.py":
         total += 1
         label = "suite_inventory_diff.py"
