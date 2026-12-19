@@ -87,12 +87,14 @@ local function Paint(uf)
     end
     CastTime.Paint(cast, prefix, unit, uf, config, scope)
     if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config) end
-    Threat.Apply(uf, config, unit, health, onlyName)
-    FilterFriendlyName(uf, prefix)
+    if Threat.inUse ~= false then Threat.Apply(uf, config, unit, health, onlyName) end
+    if prefix == "friendly" and M.config.friendlyNamesOnly == Mode.GROUP_NAMES_ONLY or M.friendlyNames[uf.name] ~= nil then
+        FilterFriendlyName(uf, prefix)
+    end
     if Status.Paint then Status.Paint(uf, prefix, unit) end
     if onlyName then Level.Hide(uf) else Level.Paint(uf, prefix, unit, config) end
     Layout.Apply(uf, prefix, scope)
-    if Power.enemyEnabled then Power.ApplyEnemy(uf, health, prefix, unit) end
+    if Power.enemyEnabled then Power.ApplyEnemy(uf, health, prefix, unit, nil, scope) end
     local styled = prefix and config.look ~= LOOK_BLIZZARD and config[prefix] == true
     local outline, borderSize, borderColor
     if not styled or onlyName then
@@ -119,7 +121,7 @@ local function Paint(uf)
     if Decor.inUse and not onlyName then Decor.Paint(uf, health, cast, scope, unit) elseif onlyName then Decor.Restore(health) end
     -- DoT colors are applied after the role tint.
     if AuraColors.inUse ~= false then AuraColors.Apply(uf, unit, prefix == "enemy" and not onlyName, scope) end
-    if NameText.inUse then NameText.Apply(uf, prefix, unit, kind) end
+    if NameText.inUse then NameText.Apply(uf, prefix, unit, kind, scope) end
     if M.extras then private.EasyFeatures.Paint(uf, health, cast, prefix, unit, styled and not onlyName, M.roles[health]) end
     if AuraDisplay.inUse ~= false then
         if onlyName then AuraDisplay.Restore(uf) else AuraDisplay.Apply(uf, unit, prefix == "enemy", scope) end
@@ -149,7 +151,7 @@ local function RestorePlate(uf, keepUnit, recycled)
     if AuraDisplay.inUse ~= false then AuraDisplay.Restore(uf) end
     if Extensions.inUse then Extensions.Restore(uf, true) end
     if AuraColors.inUse ~= false then AuraColors.Restore(uf) end
-    Threat.Restore(uf)
+    if Threat.inUse ~= false then Threat.Restore(uf) end
     Mouseover.Restore(uf)
     if uf.name and M.friendlyNames[uf.name] ~= nil then RestoreFriendlyName(uf.name, uf) end
     Level.PaintNative(uf, nil)
@@ -196,6 +198,7 @@ end
 
 local function EachPlate(callback)
     local plates = C_NamePlate.GetNamePlates()
+    if not S.Public(plates) or not plates then return end
     for i = 1, #plates do callback(plates[i]) end
 end
 
@@ -312,19 +315,15 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
     end
     local scope, styled = PlateStyling(uf)
     local visual = health and M.visuals[health]
-    if not Safe(health) or not styled or not visual then
-        Paint(uf)
-        return
-    end
+    if not Safe(health) or not styled then return end
+    if not visual then Paint(uf) return end
     PaintTarget(uf, health, visual, scope)
     if Decor.inUse then
         Decor.Paint(uf, health, uf.CastBarsContainer and uf.CastBarsContainer.castBar, scope, M.units[health])
     end
 end
 
-local function CancelQuestRefresh(module)
-    module.questJob:Cancel()
-end
+local function CancelQuestRefresh(module) module.questJob:Cancel() end
 
 -- A quest log change can only change quest facts: each visible plate that
 -- asks for them re-reads its quest state, and only a changed plate repaints
@@ -345,13 +344,8 @@ local function RefreshQuests(module)
     end
 end
 
--- Quest logs can emit several updates together: one pass a second after
--- the first (module.questJob) is enough, and no persistent ticker or plate
--- work runs while idle.
 local QUEST_DELAY = 1
-local function QuestPass(module)
-    if not Roles.inInstance then RefreshQuests(module) end
-end
+local function QuestPass(module) if not Roles.inInstance then RefreshQuests(module) end end
 
 local function OnQuestLogChanged(module)
     if Extensions.usesQuestText then Extensions.OnQuestMetadata() end
@@ -362,7 +356,7 @@ end
 
 local function OnTargetChanged(self)
     if self.extras then private.EasyFeatures.Selection("target") end
-    Extensions.OnSelection()
+    Extensions.OnSelection("target")
     local previous = self.nameOnlyTargetUF or self.targetUF
     local plate = C_NamePlate.GetNamePlateForUnit("target")
     local current = Safe(plate) and plate.UnitFrame
@@ -395,7 +389,6 @@ end
 -- refresh facts, flags refresh the base role, and threat checks only threat rules.
 local FACT_EVENTS = { UNIT_LEVEL = true, UNIT_CLASSIFICATION_CHANGED = true, UNIT_DISPLAYPOWER = true }
 
--- The skin and extensions both need a mapping in activeUnits.
 local function OnUnitChanged(module, event, unit)
     if IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = module.activeUnits[unit]
@@ -455,64 +448,78 @@ local function OnUnitChanged(module, event, unit)
 end
 
 local function OnScopedUnitChanged(module, event, unit)
-    if not IsSecret(unit) and type(unit) == "string" then
-        local uf = module.activeUnits[unit]
-        if Safe(uf) then
-            if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
-                local kind = UnitKind(uf, unit)
-                if kind ~= UnitKinds[uf] then
-                    SetRole(uf, unit, kind)
-                    Paint(uf)
-                    return uf
-                end
-            end
-            -- Only a kind change or a Refresh moves a suppressed plate to another scope; combat promotes an engaged neutral.
-            local kind = UnitKinds[uf]
-            if suppressed[uf] and kind and kind ~= "neutralNpc" and not module.pendingPlates[uf] then return end
-            if not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
-            if suppressed[uf] then
-                SetRole(uf, unit)
-                Paint(uf)
-                return uf
-            end
-        end
+    if IsSecret(unit) or type(unit) ~= "string" then return end
+    local uf = module.activeUnits[unit]
+    if not Safe(uf) then return end
+    if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
+        local kind = UnitKind(uf, unit)
+        if kind ~= UnitKinds[uf] then SetRole(uf, unit, kind) Paint(uf) return uf end
     end
+    local kind = UnitKinds[uf]
+    if suppressed[uf] then
+        if kind and kind ~= "neutralNpc" and not module.pendingPlates[uf] then return end
+        if not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
+        SetRole(uf, unit)
+        Paint(uf)
+        return uf
+    end
+    if (not kind or kind == "neutralNpc") and not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
     return OnUnitChanged(module, event, unit)
 end
 
-local function RepaintAuraColors(module)
+local function RepaintAuraColors(module, onlyDisplay)
     for unit, uf in pairs(module.activeUnits) do
-        if not (suppressed[uf] or plain[uf]) and not (Names.nameOnlyEnabled and Names.IsNameOnly(uf)) then
-            local enemy = Prefix(uf) == "enemy"
-            AuraColors.Apply(uf, unit, enemy)
-            AuraDisplay.Apply(uf, unit, enemy)
+        if (not onlyDisplay or onlyDisplay[uf]) and not (suppressed[uf] or plain[uf])
+            and not (Names.nameOnlyEnabled and Names.IsNameOnly(uf)) then
+            local scope = PlateScope(uf)
+            local enemy = scope and Side[scope] == "enemy"
+            if not onlyDisplay then AuraColors.Apply(uf, unit, enemy, scope) end
+            AuraDisplay.Apply(uf, unit, enemy, scope)
         end
     end
 end
 
--- World/area/level changes can reset native level badges and geometry. Keep
--- their full pass; subzone steps take it only when the role context changed.
+local function RefreshRosterInInstance(module)
+    local checkTanks = Roles.otherTanks ~= nil
+    local checkNames = module.config.friendlyNamesOnly == Mode.GROUP_NAMES_ONLY or next(module.friendlyNames) ~= nil
+    if not checkTanks and not checkNames then return end
+    for unit, uf in pairs(module.activeUnits) do
+        if Safe(uf) and not suppressed[uf] then
+            if checkNames then FilterFriendlyName(uf, Prefix(uf)) end
+            if checkTanks and not plain[uf] then
+                local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+                local facts = Safe(health) and module.facts[health]
+                if facts and facts.colored then
+                    local role = Roles.Get(facts, unit, uf)
+                    if module.roles[health] ~= role then module.roles[health] = role RefreshRole(uf) end
+                end
+            end
+        end
+    end
+end
+
 local FULL_CONTEXT = { PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_UP = true, ZONE_CHANGED = true }
 local function OnContextChanged(module, event)
     if event == "PLAYER_SPECIALIZATION_CHANGED" then
         AuraColors.Configure(module.config, true)
         AuraDisplay.Configure(module.config, true)
     end
-    local changed = Roles.RefreshContext()
+    local changed = Roles.RefreshContext(event)
     Extensions.OnContext(changed, event)
     if event == "ZONE_CHANGED" and not changed then return end
+    if not changed and Roles.inInstance and (event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED") then
+        return RefreshRosterInInstance(module)
+    end
     CancelQuestRefresh(module)
     NameText.OnRestrictionChanged()
     Roles.ClearQuest()
     RefreshActive(module, not FULL_CONTEXT[event], event == "PLAYER_SPECIALIZATION_CHANGED")
-    -- A specialization brings other interrupt spells: casts that already run
-    -- take the kick-ready look again (KickReady.Paint).
     if event == "PLAYER_SPECIALIZATION_CHANGED" then CastTime.Repaint() end
 end
 
 local function OnFocusChanged(module)
     if module.extras then private.EasyFeatures.Selection("focus") end
-    Extensions.OnSelection()
+    Extensions.OnSelection("focus")
     local plate = C_NamePlate.GetNamePlateForUnit("focus")
     local current = Safe(plate) and plate.UnitFrame or nil
     if not Safe(current) then current = nil end
@@ -558,11 +565,13 @@ end
 local due = {}
 local function ApplyPending(pending)
     local plates, count = C_NamePlate.GetNamePlates(), 0
-    for i = 1, #plates do
-        local plate = plates[i]
-        if Safe(plate) and pending[plate.UnitFrame] then
-            count = count + 1
-            due[count] = plate
+    if S.Public(plates) and plates then
+        for i = 1, #plates do
+            local plate = plates[i]
+            if Safe(plate) and S.Public(plate.UnitFrame) and pending[plate.UnitFrame] then
+                count = count + 1
+                due[count] = plate
+            end
         end
     end
     for uf in pairs(pending) do pending[uf] = nil end
@@ -606,20 +615,10 @@ local UNIT_EVENTS = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
     "UNIT_FACTION", "UNIT_FLAGS", "UNIT_CLASSIFICATION_CHANGED", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
 local CONTEXT_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
     "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED" }
--- Every plate listener also runs in combat (the context's allowCombat, kept
--- explicit should the module ever move frames itself): restyling a native
--- plate is not protected, and each handler checks combat where it matters.
-local function Listen(self, event, callback)
-    self.context:Event(event, callback, IN_COMBAT)
-end
-
-function M:OnAggroTargetChanged(unit)
-    if self.active and Selection.aggroEnabled then Listeners.RefreshAggro(self, unit) end
-end
-
+local function Listen(self, event, callback) self.context:Event(event, callback, IN_COMBAT) end
+function M:OnAggroTargetChanged(unit) if self.active and Selection.aggroEnabled then Listeners.RefreshAggro(self, unit) end end
 M.AggroHighlightSettingChanged = Selection.SharedAggroChanged
 
--- True while any plate type shows DoT colors or custom aura displays.
 local function AuraListeners()
     for _, scope in ipairs(Kinds.List) do
         local view = Views[scope]
@@ -630,17 +629,19 @@ end
 
 local function ConfigureUnitEvents(module)
     local handler = scopedSkins and OnScopedUnitChanged or OnUnitChanged
-    local neutral, aggro = Extensions.NeutralHandler(module.config), Selection.aggroEnabled
-    if handler == module.unitEvents and neutral == module.neutralHandler and aggro == module.aggroEvents then return end
+    local neutral, aggro, prevAggro = Extensions.NeutralHandler(module.config), Selection.aggroEnabled, module.aggroEvents
+    if handler == module.unitEvents and neutral == module.neutralHandler and aggro == prevAggro then return end
+    local aggroFlipped = prevAggro ~= nil and aggro ~= prevAggro
     module.unitEvents, module.neutralHandler, module.aggroEvents = handler, neutral, aggro
     for _, event in ipairs(UNIT_EVENTS) do
-        local callback = handler
+        local callback, isAggro = handler, false
         if event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS" then
-            callback = aggro and Listeners.OnHighlightThreat or neutral or handler
+            callback, isAggro = aggro and Listeners.OnHighlightThreat or neutral or handler, true
         elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
-            callback = aggro and Listeners.OnHighlightThreat or handler
+            callback, isAggro = aggro and Listeners.OnHighlightThreat or handler, true
         end
-        module.context:Event(event, callback, IN_COMBAT, Listeners.EventUnits(event))
+        if aggroFlipped and isAggro then module.context:RemoveEvent(event) end
+        module.context:Event(event, callback, IN_COMBAT, Listeners.EventUnits(event, aggro))
     end
 end
 
@@ -745,11 +746,7 @@ function M:Refresh()
     AfterClassify(self)
 end
 
-function M:ResetCVarBaseline()
-    self.rarityBefore = nil
-    self.infoTextApplied = nil
-    self.flagsBefore = nil
-end
+function M:ResetCVarBaseline() self.rarityBefore, self.infoTextApplied, self.flagsBefore = nil, nil, nil end
 
 function M:Disable()
     CancelQuestRefresh(self)
@@ -779,9 +776,7 @@ function M:Disable()
         RestorePlate(uf)
         self.activeUnits[unit] = nil
     end
-    for _, visual in pairs(self.visuals) do
-        HideVisual(visual)
-    end
+    for _, visual in pairs(self.visuals) do HideVisual(visual) end
     Status.Disable()
     Level.RestoreNative()
     Auras.Restore()

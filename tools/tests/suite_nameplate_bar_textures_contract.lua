@@ -46,6 +46,7 @@ local private = {
             checks = checks + 1
             return region.forbidden
         end },
+        Client = {},
         AnchorPoints = {},
         HostBridge = { CurrentFrameProfile = function() end, Namespace = function()
             return { Public = { ResolveCastbarColors = function() return unpack(sharedColors) end } }

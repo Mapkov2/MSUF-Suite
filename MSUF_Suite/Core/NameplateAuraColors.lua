@@ -22,6 +22,25 @@ function A.Spec()
     return A.ID(id), Public(name) and name or nil
 end
 
+local function DecodeBody(body)
+    local rows, seen = {}, {}
+    for record in body:gmatch("[^;]+") do
+        local id, enabled, color, cooldown, aliases, source =
+            record:match("^(%d+),([01]),(%x%x%x%x%x%x),(%d+),([%d%.]*),?([CM]?)$")
+        id = A.ID(tonumber(id))
+        if id and not seen[id] and #rows < A.LIMIT then
+            local row = { id = id, enabled = enabled == "1", color = A.Hex(color),
+                cooldown = A.ID(tonumber(cooldown)), ids = { id }, curated = source == "C" }
+            for alias in aliases:gmatch("%d+") do
+                alias = A.ID(tonumber(alias))
+                if alias and alias ~= id and #row.ids < A.LIMIT then row.ids[#row.ids + 1] = alias end
+            end
+            rows[#rows + 1], seen[id] = row, true
+        end
+    end
+    return rows
+end
+
 function A.Decode(text)
     local out = {}
     if type(text) ~= "string" or #text > 60000 or text:sub(1, 2) ~= "1|" then return out end
@@ -31,26 +50,39 @@ function A.Decode(text)
         if count > 40 then break end
         local key, body = part:match("^(%d+)=(.*)$")
         local spec = A.ID(tonumber(key))
-        if spec then
-            local rows, seen = {}, {}
-            for record in body:gmatch("[^;]+") do
-                local id, enabled, color, cooldown, aliases, source =
-                    record:match("^(%d+),([01]),(%x%x%x%x%x%x),(%d+),([%d%.]*),?([CM]?)$")
-                id = A.ID(tonumber(id))
-                if id and not seen[id] and #rows < A.LIMIT then
-                    local row = { id = id, enabled = enabled == "1", color = A.Hex(color),
-                        cooldown = A.ID(tonumber(cooldown)), ids = { id }, curated = source == "C" }
-                    for alias in aliases:gmatch("%d+") do
-                        alias = A.ID(tonumber(alias))
-                        if alias and alias ~= id and #row.ids < A.LIMIT then row.ids[#row.ids + 1] = alias end
-                    end
-                    rows[#rows + 1], seen[id] = row, true
-                end
-            end
-            out[spec] = rows
-        end
+        if spec then out[spec] = DecodeBody(body) end
     end
     return out
+end
+
+function A.DecodeSpec(text, wantedSpec)
+    if not wantedSpec or type(text) ~= "string" or #text > 60000 or text:sub(1, 2) ~= "1|" then return nil end
+    local count = 0
+    for part in text:sub(3):gmatch("[^|]+") do
+        count = count + 1
+        if count > 40 then break end
+        local key, body = part:match("^(%d+)=(.*)$")
+        if A.ID(tonumber(key)) == wantedSpec then return DecodeBody(body) end
+    end
+    return nil
+end
+
+function A.SelectUnchanged(decoded, previous)
+    local index = 0
+    if decoded then
+        for i = 1, #decoded do
+            local row = decoded[i]
+            if row.enabled ~= false and not A.Paused(row) then
+                index = index + 1
+                local prev = previous[index]
+                if not prev or prev.id ~= row.id or prev.color ~= row.color or #prev.ids ~= #row.ids then return false end
+                for k = 1, #row.ids do
+                    if prev.ids[k] ~= row.ids[k] then return false end
+                end
+            end
+        end
+    end
+    return index == #previous
 end
 
 function A.Encode(data)

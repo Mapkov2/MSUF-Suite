@@ -98,7 +98,11 @@ local function ModeChoice(key)
         return mode == 0 and 5 or mode + 1
     end
     if key == "nativeStyle" then return math.max(2, math.min(8, (Number("nameplateStyle") or 0) + 2)) end
-    if key == "nativeSize" then return math.max(2, math.min(6, (Number("nameplateSize") or 2) + 1)) end
+    if key == "nativeSize" or key:match("PlateSize$") then
+        local base = key ~= "nativeSize" and P.Get(ID, "nativeSize") or 1
+        if base and base > 1 then return base end
+        return math.max(2, math.min(6, (Number("nameplateSize") or 2) + 1))
+    end
     if key:match("SelectionBorder$") or key:match("SelectionDim$") then return 4 end
     if key == "plateFadeDistance" then
         local opacity = Number("nameplateMinAlpha") or 0.6

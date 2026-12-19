@@ -5,7 +5,7 @@ local _, NS = ...
 -- Steps.NameplatePerType (SuiteMigrations.lua) moved existing profiles over; a new split setting needs a new step.
 NS.NameplateKindData = {
     { 15,
-        "barGeometry selectionDim selectionDimPercent barsOverride barsOverrideSaved nativeHealthFillTexture " ..
+        "barGeometry plateSize selectionDim selectionDimPercent barsOverride barsOverrideSaved nativeHealthFillTexture " ..
         "nativeFocusHealthFillTexture nativeHealthBackgroundTexture healthGradientEnabled healthGradientStrength " ..
         "healthGradientColor healthGradientDirLeft healthGradientDirRight healthGradientDirUp healthGradientDirDown " ..
         "healthGlossEnabled healthGlossStrength roundedHealth nameplateAbsorbMode nameplateHealAbsorbMode " ..

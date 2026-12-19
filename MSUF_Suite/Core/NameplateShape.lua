@@ -82,5 +82,5 @@ function Style.SetShapeSample(owner, visual, enabled, fill, pattern, direction, 
     if enabled then Art.FitFillMask(visual, owner, fill) end
     if not toggled then return end
     visual.paintSlantedRim = enabled and Style.PaintSlantedRim or nil
-    visual.borderColor, visual.borderSize = nil, nil
+    visual.borderColor, visual.borderSize, visual.slantShown = nil, nil, nil
 end

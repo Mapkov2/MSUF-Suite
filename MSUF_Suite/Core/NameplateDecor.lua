@@ -91,40 +91,38 @@ end
 
 local RINGS = { "shadow", "shadowSoft", "glow", "glowSoft", "double", "outer" }
 local function Effects(state, p, last, target, focus, visible)
+    if not visible then
+        if state.fxVisible == false then return end
+        state.fxVisible = false
+        for i = 1, #RINGS do
+            local ring = state[RINGS[i]]
+            if ring then Shown(ring.host, false) end
+        end
+        return
+    end
     local glow = p.glow == 2 or p.glow == 3 and target or p.glow == 4 and focus
     -- Same plan, edge and glow: only a cast show or hide can have moved the visibility.
     if state.fxPlan == p and state.fxLast == last and state.fxGlow == glow then
-        if state.fxVisible == visible then return end
-        state.fxVisible = visible
+        if state.fxVisible == true then return end
+        state.fxVisible = true
         local on = state.fxOn
         for i = 1, #RINGS do
             local ring = on[i] and state[RINGS[i]]
-            if ring then Shown(ring.host, visible) end
+            if ring then Shown(ring.host, true) end
         end
         return
     end
     local size = p.effectSize
-    if p.shadow then
-        Ring(state, "shadow")
-        Ring(state, "shadowSoft")
-    end
-    if p.outer then Ring(state, "outer") end
-    if p.border then Ring(state, "double") end
-    if p.glow ~= 1 then
-        Ring(state, "glow")
-        Ring(state, "glowSoft")
-    end
-    PaintRing(state, "shadow", state.health, last, size, 2, "000000", SHADOW_ALPHA, p.shadow and visible)
-    PaintRing(state, "shadowSoft", state.health, last, size + 2, 2, "000000", SHADOW_SOFT_ALPHA, p.shadow and visible)
-    PaintRing(state, "glow", state.health, last, 1, size, p.glowColor, GLOW_ALPHA, glow and visible)
-    PaintRing(state, "glowSoft", state.health, last, size + 1, 2, p.glowColor, GLOW_SOFT_ALPHA, glow and visible)
+    PaintRing(state, "shadow", state.health, last, size, 2, "000000", SHADOW_ALPHA, p.shadow)
+    PaintRing(state, "shadowSoft", state.health, last, size + 2, 2, "000000", SHADOW_SOFT_ALPHA, p.shadow)
+    PaintRing(state, "glow", state.health, last, 1, size, p.glowColor, GLOW_ALPHA, glow)
+    PaintRing(state, "glowSoft", state.health, last, size + 1, 2, p.glowColor, GLOW_SOFT_ALPHA, glow)
     PaintRing(state, "double", state.health, state.health, p.borderSize + 2, 1,
-        p.borderColor, 1, p.border and p.borderSize > 0 and visible)
-    PaintRing(state, "outer", state.health, last, 1, p.outerSize, p.outerColor, 1, p.outer and visible)
+        p.borderColor, 1, p.border and p.borderSize > 0)
+    PaintRing(state, "outer", state.health, last, 1, p.outerSize, p.outerColor, 1, p.outer)
     local on = state.fxOn or {}
     on[1], on[2], on[3], on[4], on[5], on[6] = p.shadow, p.shadow, glow, glow, p.border and p.borderSize > 0, p.outer
-    -- A hidden paint skips the rings' anchors, size and color, so only a visible one can be reused.
-    state.fxOn, state.fxPlan, state.fxLast, state.fxGlow, state.fxVisible = on, visible and p or nil, last, glow, visible
+    state.fxOn, state.fxPlan, state.fxLast, state.fxGlow, state.fxVisible = on, p, last, glow, true
 end
 
 local function Threshold(state, p)
@@ -190,7 +188,7 @@ local function FocusMarker(state, p, focus)
     Shown(marker, focus)
 end
 
-function Decor.Paint(state, p, target, focus, castShown)
+local function PaintEnclosures(state, p, target, focus, castShown)
     if not state.single then
         state.single = { parent = state.parent, health = state.health }
         state.combined = { parent = state.parent, health = state.health }
@@ -209,13 +207,21 @@ function Decor.Paint(state, p, target, focus, castShown)
     else
         Decor.Hide(state.castOnly)
     end
+end
+
+function Decor.PaintCast(state, p, target, focus, castShown)
+    PaintEnclosures(state, p, target, focus, castShown)
+end
+
+function Decor.Paint(state, p, target, focus, castShown)
+    PaintEnclosures(state, p, target, focus, castShown)
     Threshold(state, p)
     FocusMarker(state, p, focus)
 end
 
 function Decor.Hide(state)
     if not state then return end
-    state.fxPlan = nil
+    state.fxPlan, state.fxVisible = nil, false
     if state.single then Decor.Hide(state.single) end
     if state.combined then Decor.Hide(state.combined) end
     if state.castOnly then Decor.Hide(state.castOnly) end

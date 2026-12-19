@@ -7,15 +7,10 @@ local owner, watcher, current, currentUF, power, read, maximum, config, revision
 local rows = setmetatable({}, { __mode = "k" })
 local frameRow, frameActive
 local setPlate, anchor, attached, attachedHealth, attachedSettings, attachedRevision
-local events = { "PLAYER_SPECIALIZATION_CHANGED", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM",
-    "UNIT_DISPLAYPOWER", "UNIT_MAXPOWER", "PLAYER_ENTERING_WORLD" }
+local events = { "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_ENTERING_WORLD" }
+local playerEvents = { "PLAYER_SPECIALIZATION_CHANGED", "UNIT_DISPLAYPOWER", "UNIT_MAXPOWER" }
 
-local function Accessible(region)
-    if NS.Safety.IsForbidden(region) then return false end
-    if not region.CanBeAccessedInContext then return true end
-    local access = region:CanBeAccessedInContext()
-    return NS.Public(access) and access == true
-end
+local Accessible = private.CanAccessContext
 
 local function Mutable(uf, health)
     if not NS.Public(uf) or not uf or not NS.Public(health) or not health
@@ -42,6 +37,9 @@ end
 
 local function UpdateRow(row, value)
     if not row or not Accessible(row) then return end
+    local finite = NS.Finite(value)
+    if finite and row.lastValue == value then return end
+    row.lastValue = finite and value or nil
     local sinks = row.sinks or row.bars
     for index = 1, row.count do sinks[index]:SetValue(value) end
 end
@@ -187,7 +185,7 @@ local function Layout(row, health, count, settings)
         end
         local size = (width - (count - 1) * 2) / count
         local colors = PowerBarColor[powerToken] or PowerBarColor.COMBO_POINTS or { r = 1, g = .8, b = 0 }
-        row.revision, row.count, row.power, row.dotStyle, row.settings = revision, count, power, dots, settings
+        row.revision, row.count, row.power, row.dotStyle, row.settings, row.lastValue = revision, count, power, dots, settings, nil
         if dots then return LayoutDots(row, count, width, height, colors) end
         if row.dots then
             for index = 1, #row.dots do row.dots[index]:Hide() end
@@ -307,7 +305,7 @@ local function AttachShared(uf, health, styled)
     anchor:SetAlpha(1)
 end
 
-function Resource.Attach(uf, health, styled)
+function Resource.Attach(uf, health, styled, skipUpdate)
     if setPlate then
         if Resource.plateEnabled then AttachShared(uf, health, styled) end
         return
@@ -337,7 +335,7 @@ function Resource.Attach(uf, health, styled)
     Layout(row, health, count, settings)
     row:SetAlpha(1)
     row:Show()
-    Update()
+    if not skipUpdate then Update() end
 end
 
 -- The skin has already resolved the plate token and checked the health
@@ -383,21 +381,29 @@ local function SharedSelection()
     AttachShared(uf, health, settings and settings[Kinds.Side[scope]] == true)
 end
 
-function Resource.Selection()
-    if setPlate then return SharedSelection() end
-    Hide()
-    RefreshFrameRow()
-    Update()
-    Resource.targetUF = nil
-    if not Resource.plateEnabled then return end
-    local plate = C_NamePlate.GetNamePlateForUnit("target")
-    if not NS.Public(plate) or not plate or NS.Safety.IsForbidden(plate) then return end
-    local uf = plate.UnitFrame
-    if not NS.Public(uf) or not uf or NS.Safety.IsForbidden(uf) then return end
-    Resource.targetUF = uf
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if not health or not private.SkinAllowed(uf) then return end
-    Resource.Attach(uf, health, true)
+function Resource.Selection(added)
+    if setPlate then
+        if added and (not Resource.plateEnabled or Resource.targetUF ~= nil) then return end
+        return SharedSelection()
+    end
+    if added then
+        if not Resource.plateEnabled or Resource.targetUF ~= nil then return end
+    else
+        Hide()
+        RefreshFrameRow()
+        Resource.targetUF = nil
+    end
+    if Resource.plateEnabled then
+        local plate = C_NamePlate.GetNamePlateForUnit("target")
+        local uf = Accessible(plate) and plate.UnitFrame or nil
+        if Accessible(uf) then
+            Resource.targetUF = uf
+            local bars = uf.HealthBarsContainer
+            local health = NS.Public(bars) and bars and bars.healthBar
+            if NS.Public(health) and health and private.SkinAllowed(uf) then Resource.Attach(uf, health, true, not added) end
+        end
+    end
+    if not added then Update() end
 end
 
 local function OnEvent(_, event, unit, token)
@@ -465,6 +471,7 @@ function Resource.Configure(module)
     end
     if NS.Client.isForever then watcher:RegisterEvent("COMBO_TARGET_CHANGED") end
     for _, event in ipairs(events) do watcher:RegisterEvent(event) end
+    for _, event in ipairs(playerEvents) do watcher:RegisterUnitEvent(event, "player") end
 end
 
 function Resource.Restore(uf, removed)

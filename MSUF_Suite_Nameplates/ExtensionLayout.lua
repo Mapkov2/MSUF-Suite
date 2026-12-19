@@ -50,11 +50,17 @@ local function LayoutMutable(state)
             and PartMutable(state, cast.Icon) and PartMutable(state, cast.Text))
 end
 
+local healthCurves, healthCurveCount = {}, 0
+
 local function HealthCurve(alpha)
+    local cached = healthCurves[alpha]
+    if cached then return cached end
     local curve = C_CurveUtil.CreateCurve()
     curve:SetType(Enum.LuaCurveType.Step)
     curve:AddPoint(0, alpha)
     curve:AddPoint(1, 0)
+    if healthCurveCount >= 32 then healthCurves, healthCurveCount = {}, 0 end
+    healthCurves[alpha], healthCurveCount = curve, healthCurveCount + 1
     return curve
 end
 
@@ -71,10 +77,13 @@ local function InjuredAlpha(state, alpha, inRange, outMultiplier)
         end
         local outOfRange = UnitHealthPercent(state.unit, false, state.healthRangeCurve)
         state.uf:SetAlphaFromBoolean(inRange, injured, outOfRange)
+        state.alpha = nil
+    elseif not NS.IsSecret(injured) then
+        if state.alpha ~= injured then state.uf:SetAlpha(injured) state.alpha = injured end
     else
         state.uf:SetAlpha(injured)
+        state.alpha = nil
     end
-    state.alpha = nil
 end
 
 -- Alpha and scale are captured only when first changed. Blizzard's native
@@ -110,8 +119,10 @@ local function Layer(records, region, alpha)
     if not Safe(region) then return end
     local record = records[region]
     if not record and alpha == 1 then return end
-    if region.CanBeAccessedInContext then
-        local accessible = region:CanBeAccessedInContext()
+    local check = region.CanBeAccessedInContext
+    if not NS.Public(check) then return end
+    if check then
+        local accessible = check(region)
         if not NS.Public(accessible) or accessible ~= true then return end
     end
     if not record then
@@ -212,14 +223,14 @@ function L.Scale(state, scale)
     if scale == 1 then state.baseScale, state.scale = nil, nil end
 end
 
-function L.Name(state)
+function L.Name(state, force)
     local uf, side = state.uf, state.plan[state.scope]
     if not side then return end
     local alpha = state.casting == true and (side.nameCast == 3 and 0 or side.nameCast == 2 and side.nameAlpha) or 1
     local fade = state.layerFade
     if fade then
         L.RestoreName(state)
-        P.Mouseover.SetOpacity(state.uf, state.health, state.prefix, fade.text, fade.powerText, alpha)
+        P.Mouseover.SetOpacity(state.uf, state.health, state.prefix, fade.text, fade.powerText, alpha, force)
         return
     end
     if alpha == 1 then
@@ -246,6 +257,7 @@ function L.RestoreName(state)
 end
 
 local function Foreground(state, enabled)
+    if not enabled and state.baseCastLevel == nil then return end
     local cast = state.cast
     if not L.Mutable(state, cast) then return end
     if enabled then
@@ -343,7 +355,8 @@ local function Icon(state, choice)
     end
     local cast, setup = state.cast, NamePlateSetupOptions
     if not Safe(cast) or not Safe(cast.Icon) then return end
-    if NS.IsSecret(setup.useClassicCastBar) or NS.IsSecret(setup.spellNameInsideCastBar) then return end
+    if NS.IsSecret(setup.useClassicCastBar) or NS.IsSecret(setup.spellNameInsideCastBar)
+        or NS.IsSecret(setup.useClassicHealthBar) then return end
     local c, prefix = views[state.scope], state.prefix
     if not c then return end
     local x, y = c[prefix .. "CastIconOffsetX"] or 0, c[prefix .. "CastIconOffsetY"] or 0
@@ -354,7 +367,14 @@ local function Icon(state, choice)
         local cx, cy = c[prefix .. "CastOffsetX"] or 0, c[prefix .. "CastOffsetY"] or 0
         local half = P.Layout.CastWidthDelta(state.uf, c, prefix) / 2
         local height = c[prefix .. "CastIconSize"] or 0
-        if height <= 0 then height = setup.castIconHeight end
+        if height <= 0 then
+            local style = NS.NameplateStyle
+            height = setup.castIconHeight
+            if c.plateSize and c.plateSize > 1 and style.HasPlateSize(c) and S.Finite(setup.verticalScale) and setup.verticalScale > 0 then
+                local _, targetV = style.PlateScale(c, setup.useClassicHealthBar == true, setup.horizontalScale, setup.verticalScale)
+                height = height * targetV / setup.verticalScale
+            end
+        end
         cast:ClearAllPoints()
         Point(cast, "BOTTOMLEFT", state.uf.CastBarsContainer, "BOTTOMLEFT", cx - half, cy + height)
         Point(cast, "BOTTOMRIGHT", state.uf.CastBarsContainer, "BOTTOMRIGHT", cx + half, cy + height)
@@ -441,20 +461,29 @@ function L.Restore(state, releasing)
     L.Alpha(state, 1)
     state.healthAlphaValue, state.healthAlphaCurve, state.healthRangeCurve = nil, nil, nil
     L.RestoreName(state)
-    if not LayoutMutable(state) then return false end
-    L.Scale(state, 1)
-    Foreground(state, false)
-    if state.iconMoved and not NativeIcon(state) then return false end
-    if state.raidMoved and not NativeRaid(state) then return false end
-    if (state.iconMoved or state.raidMoved) and not releasing then
-        if state.owner.active then
-            P.Layout.Reapply(state.uf, state.prefix)
-        else
-            P.Layout.Restore(state.uf)
+    if state.baseScale ~= nil or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then
+        if not LayoutMutable(state) then return false end
+        L.Scale(state, 1)
+        Foreground(state, false)
+        if state.iconMoved and not NativeIcon(state) then return false end
+        if state.raidMoved and not NativeRaid(state) then return false end
+        if (state.iconMoved or state.raidMoved) and not releasing then
+            if state.owner.active then
+                P.Layout.Reapply(state.uf, state.prefix)
+            else
+                P.Layout.Restore(state.uf)
+            end
         end
+        state.iconMoved, state.raidMoved = nil, nil
+    elseif state.labels or state.executeVisual or state.interruptVisual or state.focusLabel
+        or state.rangeLabel or state.classIcon or state.factionIcon or state.unitMarker then
+        if not L.Mutable(state, state.uf) then return false end
+    elseif not Safe(state.uf) then
+        return false
     end
-    state.iconMoved, state.raidMoved, state.layoutPlan = nil, nil, nil
+    state.layoutPlan = nil
     if state.hitOriginal then
+        if not Safe(state.plate) then return false end
         local allowed = state.plate:CanChangeHitTestPoints()
         if NS.IsSecret(allowed) or allowed ~= true then return false end
         state.plate:SetHitTestPoints(state.hitOriginal)

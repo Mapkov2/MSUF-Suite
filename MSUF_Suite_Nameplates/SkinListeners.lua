@@ -48,16 +48,14 @@ end
 local AURA_CONFIG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
     "COOLDOWN_VIEWER_DATA_LOADED", "COOLDOWN_VIEWER_TABLE_HOTFIXED", "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" }
 
-local function Safe(frame)
-    return frame and not IsForbidden(frame)
-end
+local Safe = private.CanAccess
 
 local function OnAuraSpellsChanged(owner)
     if Extensions.usesRange then Extensions.RangeSpellChanged() end
     if not owner.auraSpellsListening then return end
-    AuraColors.Configure(owner.config, true)
-    AuraDisplay.Configure(owner.config, true)
-    repaint(owner)
+    local colorsChanged = AuraColors.Configure(owner.config, true)
+    local displayChanged = AuraDisplay.Configure(owner.config, true)
+    if colorsChanged ~= false or displayChanged ~= false then repaint(owner) end
 end
 
 -- Blizzard's Edit Mode feeds aura containers sample auras: on 12.1.0 the DoT
@@ -141,17 +139,27 @@ function Listeners.OnHighlightThreat(owner, event, unit)
 end
 
 -- Unit events reach Lua for the plate tokens only (Status.lua and CastTime.lua do the same): raid, party, boss
--- and mouseover deliveries never do. The aggro route also reads the player (own threat) and target/focus.
+-- and mouseover deliveries never do. The aggro route also reads player (own threat on SITUATION) and target/focus.
 local AGGRO_EVENTS = { UNIT_THREAT_SITUATION_UPDATE = true, UNIT_THREAT_LIST_UPDATE = true, UNIT_FLAGS = true }
-local aggroUnits
-function Listeners.EventUnits(event)
+local aggroSitUnits, aggroTargetUnits
+function Listeners.EventUnits(event, aggro)
     local units = S.NameplateUnits
-    if not AGGRO_EVENTS[event] then return units end
-    if not aggroUnits then
-        aggroUnits = { unpack(units) }
-        for _, unit in ipairs({ "player", "target", "focus" }) do aggroUnits[#aggroUnits + 1] = unit end
+    if not aggro or not AGGRO_EVENTS[event] then return units end
+    if event == "UNIT_THREAT_SITUATION_UPDATE" then
+        if not aggroSitUnits then
+            aggroSitUnits = { unpack(units) }
+            aggroSitUnits[#aggroSitUnits + 1] = "player"
+            aggroSitUnits[#aggroSitUnits + 1] = "target"
+            aggroSitUnits[#aggroSitUnits + 1] = "focus"
+        end
+        return aggroSitUnits
     end
-    return aggroUnits
+    if not aggroTargetUnits then
+        aggroTargetUnits = { unpack(units) }
+        aggroTargetUnits[#aggroTargetUnits + 1] = "target"
+        aggroTargetUnits[#aggroTargetUnits + 1] = "focus"
+    end
+    return aggroTargetUnits
 end
 
 -- owner: the nameplate module; on(owner, event, callback) listens in combat

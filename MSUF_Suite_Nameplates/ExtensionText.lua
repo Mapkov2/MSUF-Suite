@@ -107,7 +107,7 @@ end
 -- line 2 is secret text there). The title still goes to its label, unread:
 -- FontString:SetText takes secret text. Quests need public text, and PvP
 -- instances are not read.
-local function Tooltip(state, values, sources)
+local function Tooltip(state, values, sources, fresh)
     local quest, title = sources[SOURCES.quest], sources[SOURCES.title] and NPC(state.kind)
     if state.visible == false and (quest or title) then
         if not state.tooltipSuspended then T.Unwatch(state, true) end
@@ -126,7 +126,8 @@ local function Tooltip(state, values, sources)
         WatchTooltip(state, false)
         return
     end
-    local info = C_TooltipInfo.GetUnit(state.unit)
+    local info = not fresh and roles.TakeTooltip(state.unit) or nil
+    if info == nil then info = C_TooltipInfo.GetUnit(state.unit) end
     local public = PublicTable(info)
     local id = public and info.dataInstanceID
     local lines = public and info.lines
@@ -254,7 +255,7 @@ local function Read(state, event)
     local sources, values = state.interaction.sources, state.textValues
     local changed = EVENT_SOURCES[event] or sources
     if event == "TOOLTIP_DATA_UPDATE" then
-        Tooltip(state, values, sources)
+        Tooltip(state, values, sources, true)
     elseif not state.metadataReady then
         Metadata(state)
     end
@@ -270,27 +271,44 @@ local FORMATS = { [6] = "%.0f%%", [7] = "%+.0f", [9] = "%.0f", [10] = "+%.2f%%" 
 local KEYS = {}
 for key, source in pairs(SOURCES) do KEYS[source] = key end
 
-local function Write(label, slot, values)
+local function Write(label, slot, values, state)
     local source = slot.source
     local value = values[KEYS[source]]
+    local caches = state.textCache
+    if not caches then caches = {} state.textCache = caches end
+    local cache = caches[source]
+    if not cache then cache = {} caches[source] = cache end
     if source == 8 then
         local maximum = values.maximum
-        if NS.IsSecret(value) or NS.IsSecret(maximum) or S.Finite(value) and S.Finite(maximum) then
+        if NS.IsSecret(value) or NS.IsSecret(maximum) then
             label:SetFormattedText("%s / %s", value, maximum)
-            label:Show()
+            if cache.shown ~= true then label:Show() cache.shown = true end
+            cache.value, cache.maximum = nil, nil
+            return
+        elseif S.Finite(value) and S.Finite(maximum) then
+            if cache.shown == true and cache.value == value and cache.maximum == maximum then return end
+            label:SetFormattedText("%s / %s", value, maximum)
+            if cache.shown ~= true then label:Show() cache.shown = true end
+            cache.value, cache.maximum = value, maximum
             return
         end
     elseif NS.IsSecret(value) then
         if FORMATS[source] then label:SetFormattedText(FORMATS[source], value) else label:SetText(value) end
-        label:Show()
+        if cache.shown ~= true then label:Show() cache.shown = true end
+        cache.value = nil
         return
     elseif PublicText(value) or S.Finite(value) then
+        if cache.shown == true and cache.value == value then return end
         if FORMATS[source] then label:SetFormattedText(FORMATS[source], value) else label:SetText(value) end
-        label:Show()
+        if cache.shown ~= true then label:Show() cache.shown = true end
+        cache.value = value
         return
     end
-    label:SetText(slot.unknown and "?" or "")
-    label:SetShown(slot.unknown)
+    local showUnknown = slot.unknown == true
+    if cache.shown == showUnknown and cache.value == false then return end
+    label:SetText(showUnknown and "?" or "")
+    label:SetShown(showUnknown)
+    cache.shown, cache.value, cache.maximum = showUnknown, false, nil
 end
 
 local function Place(label, slot, state, anchor)
@@ -325,7 +343,7 @@ local function PaintNameOnlyText(state, slot, changed, anchor)
         changed = true
     end
     if changed then Place(label, slot, state, anchor) end
-    Write(label, slot, state.textValues)
+    Write(label, slot, state.textValues, state)
 end
 
 local function ApplyNameOnly(state, quest, title, event)
@@ -334,13 +352,13 @@ local function ApplyNameOnly(state, quest, title, event)
     if not changed and state.metadataReady and event ~= "TOOLTIP_DATA_UPDATE" then return end
     state.textValues, state.labels = state.textValues or {}, state.labels or {}
     if changed then T.Hide(state) end
-    Tooltip(state, state.textValues, sources)
+    Tooltip(state, state.textValues, sources, event == "TOOLTIP_DATA_UPDATE")
     if quest then PaintNameOnlyText(state, quest, changed) end
     if title then PaintNameOnlyText(state, title, changed, X.NPCSubtitlePoint) end
     state.metadataReady, state.textPlan, state.questSlot, state.titleSlot = true, sources, quest, title
 end
 
-function T.Apply(state, event)
+function T.Apply(state, event, powerToken)
     local scope = state.interaction
     local names = P.FriendlyNames
     local wasNameOnly = state.questSlot or state.titleSlot
@@ -365,6 +383,10 @@ function T.Apply(state, event)
     if event and not changed and (state.metadataReady or event == "UNIT_NAME_UPDATE") then
         slots = scope.textRoutes[event]
         if not slots then return end
+        if event == "UNIT_POWER_UPDATE" and PublicText(powerToken) then
+            local _, unitToken = UnitPowerType(state.unit)
+            if PublicText(unitToken) and unitToken ~= powerToken then return end
+        end
     else
         event = nil
     end
@@ -378,7 +400,7 @@ function T.Apply(state, event)
                 if S.Finite(level) then state.threatTextFrame:SetFrameLevel(level + slot.layer) end
             end
         end
-        Write(label, slot, state.textValues)
+        Write(label, slot, state.textValues, state)
     end
     state.textPlan = scope
 end
@@ -397,10 +419,16 @@ end
 function T.Hide(state)
     T.Unwatch(state)
     if state.labels then for _, label in pairs(state.labels) do label:Hide() end end
+    if state.textCache then
+        for _, cache in pairs(state.textCache) do cache.shown = false end
+    end
 end
 
 function T.Invalidate(state)
     T.Unwatch(state)
     state.metadataReady, state.textPlan, state.questSlot, state.titleSlot = nil, nil, nil, nil
     if state.textValues then for key in pairs(state.textValues) do state.textValues[key] = nil end end
+    if state.textCache then
+        for _, cache in pairs(state.textCache) do cache.shown, cache.value, cache.maximum = nil, nil, nil end
+    end
 end

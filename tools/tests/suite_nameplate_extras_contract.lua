@@ -95,7 +95,15 @@ function UnitAffectingCombat() return fighting end
 ns.HostBridge = { ClassPowerPlate = function() return nil end, NameplateResource = function()
     return power, function() reads = reads + 1 return value end, function() return maximum end, "COMBO_POINTS"
 end }
-local p = { NS = ns, PlateConfig = function(uf) return ns.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end, Mouseover = { IsHovered = function(f) return hover == f end },
+local function CanAccessContext(f)
+    if not Public(f) or not f or ns.Safety.IsForbidden(f) then return false end
+    local check = f.CanBeAccessedInContext
+    if not Public(check) then return false end
+    if not check then return true end
+    local ok = check(f)
+    return Public(ok) and ok == true
+end
+local p = { NS = ns, UnitKinds = {}, CanAccess = CanAccessContext, CanAccessContext = CanAccessContext, PlateConfig = function(uf) return ns.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end, Mouseover = { IsHovered = function(f) return hover == f end },
     FriendlyNames = { IsNameOnly = function(frame) return frame.nameOnly == true end },
     SkinAllowed = function() return true end, RoleKey = { ThreatLost = { color = "enemyThreatLostColor", enabled = "enemyThreatLostEnabled" } } }
 local owner = { active = true, config = config, barSettings = {}, pendingPlates = {} }

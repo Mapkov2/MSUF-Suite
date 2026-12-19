@@ -69,6 +69,12 @@ Module("MSUF_Suite/Core/NameplateExtensions.lua", NS)
 Module("MSUF_Suite/Core/Catalog/NameplateKindData.lua", NS)
 Module("MSUF_Suite/Core/NameplateKinds.lua", NS)
 private.PlateScope = function(frame) return frame.scope or "enemy" end
+private.CanAccess = function(frame) return NS.Public(frame) and frame and not NS.Safety.IsForbidden(frame) end
+private.CanAccessContext = function(frame)
+    if not NS.Public(frame) or not frame or NS.Safety.IsForbidden(frame) then return false end
+    local check = frame.CanBeAccessedInContext
+    return NS.Public(check) and (not check or check(frame) == true)
+end
 Module("MSUF_Suite_Nameplates/UnitMarkers.lua", private)
 local marks = private.UnitMarkers
 local function MarkerPlan(settings)

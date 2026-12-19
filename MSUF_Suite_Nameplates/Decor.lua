@@ -38,7 +38,7 @@ local function CastVisibility(cast)
         module.pendingPlates[state.parent] = true
         return
     end
-    Draw.Paint(state, p, state.target, state.focus, CastShown(cast))
+    Draw.PaintCast(state, p, state.target, state.focus, CastShown(cast))
 end
 
 function Decor.Configure(owner)
@@ -87,14 +87,14 @@ function Decor.TargetChanged(uf)
     local old = targetState
     local health = Safe(uf) and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local current = health and states[health]
-    targetState = current
+    targetState = current and current.plan and current.plan.glow == 3 and current or nil
     if old and old ~= current and old.plan and Safe(old.health) then
         if Blocked(old.parent, old.health) then
             module.pendingPlates[old.parent] = true
             return
         end
         old.target = false
-        Draw.Paint(old, old.plan, false, old.focus, CastShown(old.cast))
+        Draw.PaintCast(old, old.plan, false, old.focus, CastShown(old.cast))
     end
 end
 

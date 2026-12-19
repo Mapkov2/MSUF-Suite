@@ -72,12 +72,18 @@ local function PaintHealth(uf, health, visual, scope)
     PaintFill(uf, health, visual, c, prefix)
     local facts = M.facts[health]
     local marker, quest = facts and facts.marker, facts and facts.quest
-    PaintMarker(visual.elite, health, "elite", c[keys.EliteMarker] and marker,
-        c[keys.EliteMarkerSize] or 14, c[keys.EliteOffsetX] or -13,
-        c[keys.EliteOffsetY] or 0, c.enemyMinibossColor, c[keys.EliteMarkerAnchor], marker)
-    PaintMarker(visual.quest, health, "quest", c[keys.QuestMarker] and quest,
-        c[keys.QuestMarkerSize] or 15, c[keys.QuestOffsetX] or 0,
-        c[keys.QuestOffsetY] or 17, c.enemyQuestColor, c[keys.QuestMarkerAnchor])
+    local showElite = c[keys.EliteMarker] and marker
+    if visual.elite and (showElite or visual.elite._msufShown) then
+        PaintMarker(visual.elite, health, "elite", showElite,
+            c[keys.EliteMarkerSize] or 14, c[keys.EliteOffsetX] or -13,
+            c[keys.EliteOffsetY] or 0, c.enemyMinibossColor, c[keys.EliteMarkerAnchor], marker)
+    end
+    local showQuest = c[keys.QuestMarker] and quest
+    if visual.quest and (showQuest or visual.quest._msufShown) then
+        PaintMarker(visual.quest, health, "quest", showQuest,
+            c[keys.QuestMarkerSize] or 15, c[keys.QuestOffsetX] or 0,
+            c[keys.QuestOffsetY] or 17, c.enemyQuestColor, c[keys.QuestMarkerAnchor])
+    end
     return borderSize, borderColor
 end
 
@@ -103,11 +109,12 @@ end
 
 local function PaintTarget(uf, health, visual, scope)
     local c, prefix = Views[scope], Side[scope]
+    local wantMarker = c.enemyTargetMarker and (prefix == "enemy" or c.enemyTargetHideFriendly == false)
+    if not M.paintTargetResource and not wantMarker and M.targetUF ~= uf and not visual.targetShown then return end
     local unit = M.units[health]
     local target = unit and UnitIsUnit(unit, "target")
     if M.paintTargetResource then M.paintTargetResource(uf, health, target) end
-    local visible = c.enemyTargetMarker and (prefix == "enemy" or c.enemyTargetHideFriendly == false)
-        and S.Public(target) and target == true
+    local visible = wantMarker and S.Public(target) and target == true
     if visible then M.targetUF = uf elseif M.targetUF == uf then M.targetUF = nil end
     local rightGap, leftGap
     if visible then rightGap, leftGap = TargetGaps(uf, unit, c, prefix) end

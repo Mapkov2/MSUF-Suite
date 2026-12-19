@@ -38,6 +38,7 @@ end
 -- which is what a button's binding is compared by. Style and the show flags
 -- are constants; every colour key has its asset key.
 local function SameDispel(left, right)
+    if not left or not right then return left == right end
     local assets, colors = left.customDispelAssetMap, left.customDispelColorMap
     local otherAssets, otherColors = right.customDispelAssetMap, right.customDispelColorMap
     for key, color in pairs(colors) do
@@ -49,8 +50,9 @@ local function SameDispel(left, right)
     return true
 end
 
--- The dispel options of a look: the held table while the highlights, assets and colours are the same.
+-- The dispel options of a look: false when no highlight is on, or the held table while identical.
 function Filter.DispelOptions(look, held)
+    if not look.auraDispelHighlight and not look.auraEnrageHighlight then return false end
     local options = DispelOptions(look)
     return held and SameDispel(held, options) and held or options
 end
@@ -108,11 +110,7 @@ function Filter.ConfigureGroups(record, c, group, clearGroups, empty)
     end
 end
 
-local function Accessible(frame)
-    if not NS.Public(frame) or not frame or NS.Safety.IsForbidden(frame) then return false end
-    local allowed = frame:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
-end
+local Accessible = private.CanAccessContext
 
 function Filter.SpellArt(configured, id, refresh)
     local texture = not refresh and configured.spellArt[id]
@@ -132,13 +130,22 @@ function Filter.MissingArt(slot, texture)
 end
 
 function Filter.SeedArt(prepared, previous)
-    previous = previous or prepared.spellArt
-    prepared.spellArt, prepared.staleArt = {}, {}
+    local inplace = previous == nil and prepared.spellArt ~= nil
+    local oldArt = previous or prepared.spellArt
+    if not inplace then
+        prepared.spellArt, prepared.staleArt = {}, {}
+    end
+    local changed = false
     for id in pairs(prepared.artIDs) do
-        if not Filter.SpellArt(prepared, id) and previous and previous[id] then
-            prepared.spellArt[id], prepared.staleArt[id] = previous[id], true
+        local prev = oldArt and oldArt[id]
+        local texture = Filter.SpellArt(prepared, id, inplace)
+        if texture then
+            if texture ~= prev then changed = true end
+        elseif prev then
+            prepared.spellArt[id], prepared.staleArt[id] = prev, true
         end
     end
+    return changed
 end
 
 function Filter.RepaintArt(plan, states, id)
@@ -149,7 +156,7 @@ function Filter.RepaintArt(plan, states, id)
                     for index = 1, #record.c.rows do
                         local slot = record.slots[index]
                         local texture = slot.artID and plan.spellArt[slot.artID]
-                        if texture and (not id or id == slot.artID) and Accessible(slot.texture) then
+                        if texture and (not id or id == slot.artID) and slot.art ~= texture and Accessible(slot.texture) then
                             Filter.MissingArt(slot, texture)
                         end
                     end
@@ -176,19 +183,25 @@ end
 
 -- Blizzard exposes frames, not their assignments. Only claim IDs when the
 -- public candidates fit and the exact number of replacements is visible.
-local function ConfirmedIDs(record, key, filter, candidate, visible)
+local function ConfirmedIDs(state, record, key, filter, candidate, visible)
     local result = record.dedup[key]
     if result ~= nil then return result end
     record.dedup[key] = false
     if visible == 0 then return false end
-    local auras = record.auras[filter]
+    local cache = state.dedupAuras
+    if not cache then cache = {} state.dedupAuras = cache end
+    local auras = cache[filter]
     if auras == nil then
         local fetched = C_UnitAuras.GetUnitAuras(record.unit, filter)
         auras = PublicTable(fetched) and fetched or false
-        record.auras[filter] = auras
+        cache[filter] = auras
     end
     if not auras then return false end
-    local ids, count = {}, 0
+    local pool = record.dedupTables
+    if not pool then pool = {} record.dedupTables = pool end
+    local ids = pool[key]
+    if ids then wipe(ids) else ids = {} pool[key] = ids end
+    local count = 0
     for _, aura in ipairs(auras) do
         if not PublicTable(aura) then return false end
         local id = aura.spellId
@@ -209,52 +222,58 @@ local function ConfirmedIDs(record, key, filter, candidate, visible)
     return ids
 end
 
-local function Fixed(record, id, lane)
+local function Fixed(state, record, id, lane)
     if not Accessible(record.frame) or type(record.frame.GetAuraSlotFrame) ~= "function" then return false end
     for index, row in ipairs(record.c.rows) do
         local ids = row.candidate.includeSpellIDs
         if ids[id] and not (record.excluded and record.excluded[id]) and CanMatchSource(row.filter, lane) then
             if not Visible(record.frame:GetAuraSlotFrame(record.slots[index].key)) then return false end
             if next(ids) == id and not next(ids, id) then return true end
-            local confirmed = ConfirmedIDs(record, index, row.filter, row.candidate, 1)
+            local confirmed = ConfirmedIDs(state, record, index, row.filter, row.candidate, 1)
             return confirmed and confirmed[id]
         end
     end
     return false
 end
 
-local function PackedIDs(record, group, filter, candidate)
+local function PackedIDs(state, record, group, filter, candidate)
     local result = record.dedup[group]
     if result ~= nil then return result end
     local frame = record.frame
-    if not Accessible(frame) or type(frame.GetAuraGroupFrameCount) ~= "function" then return false end
+    if not Accessible(frame) or type(frame.GetAuraGroupFrameCount) ~= "function" then
+        record.dedup[group] = false
+        return false
+    end
     local owned = frame:GetAuraGroupFrameCount(group)
-    if not NS.Finite(owned) or owned == 0 then return false end
+    if not NS.Finite(owned) or owned == 0 then
+        record.dedup[group] = false
+        return false
+    end
     local visible = 0
     for index = 1, owned do
         if Visible(frame:GetAuraGroupFrame(group, index)) then visible = visible + 1 end
     end
-    return ConfirmedIDs(record, group, filter, candidate, visible)
+    return ConfirmedIDs(state, record, group, filter, candidate, visible)
 end
 
-local function Packed(record, id, lane)
+local function Packed(state, record, id, lane)
     local c = record.c
     if c.emphasisGroups then
         for _, packet in ipairs(c.emphasisGroups) do
             local ids = packet.candidate.includeSpellIDs
             if ids and ids[id] and CanMatchSource(packet.filter, lane) then
-                local shown = PackedIDs(record, packet.name, packet.filter, packet.candidate)
+                local shown = PackedIDs(state, record, packet.name, packet.filter, packet.candidate)
                 if shown and shown[id] then return true end
             end
         end
         return false
     end
     if c.groupCount > 0 and c.candidate.includeSpellIDs[id] and CanMatchSource(c.filter, lane) then
-        local ids = PackedIDs(record, "auras", c.filter, c.candidate)
+        local ids = PackedIDs(state, record, "auras", c.filter, c.candidate)
         return ids and ids[id]
     end
     if c.anyCount > 0 and c.anyCandidate.includeSpellIDs[id] then
-        local ids = PackedIDs(record, "any", c.anyFilter, c.anyCandidate)
+        local ids = PackedIDs(state, record, "any", c.anyFilter, c.anyCandidate)
         return ids and ids[id]
     end
 end
@@ -268,8 +287,8 @@ function Filter.Match(state, helpful, id, lane)
         local c = record.c
         if record.shown and c.hideDuplicates and c.helpful == helpful and c.alpha > 0 then
             if c.fixed then
-                if Fixed(record, id, lane) then return true end
-            elseif not c.filtersOnly and Packed(record, id, lane) then
+                if Fixed(state, record, id, lane) then return true end
+            elseif not c.filtersOnly and Packed(state, record, id, lane) then
                 return true
             end
         end
@@ -278,10 +297,8 @@ function Filter.Match(state, helpful, id, lane)
 end
 
 function Filter.End(state)
+    if state.dedupAuras then wipe(state.dedupAuras) end
     for _, record in pairs(state.sides[state.side].records) do
-        if record.dedup then
-            wipe(record.dedup)
-            wipe(record.auras)
-        end
+        if record.dedup then wipe(record.dedup) end
     end
 end

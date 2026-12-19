@@ -1,7 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
-local IsForbidden, Finite = NS.Safety.IsForbidden, S.Finite
+local Finite = S.Finite
 local HasSecret = hasanysecretvalues
 local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local originals = setmetatable({}, { __mode = "k" })
@@ -21,14 +21,18 @@ function Text.Bind(module) Text.module = module end
 --   fontSet, fontScale: the font this lease wrote and the scale it ran.
 --   A value the Suite never wrote is still Blizzard's and is not written back
 --   (2026-11-16 trace: 150 restore font/shadow pairs and 125 tints per 25 plates).
+local Accessible = private.CanAccess
+
 function Text.Invalidate(region)
+    if IsSecret(region) or not region then return end
     local original = originals[region]
-    if original then original.appliedShadow, original.appliedColor = nil, false end
+    if original then original.appliedShadow, original.appliedColor, original.reqFace = nil, false, false end
 end
 
 function Text.Restore(region)
+    if not Accessible(region) then return end
     local original = originals[region]
-    if not original or original.restored or IsForbidden(region) then return end
+    if not original or original.restored then return end
     if original.fontSet then
         local scale = original.fontScale
         if scale then
@@ -45,7 +49,7 @@ function Text.Restore(region)
     if original.colorState == 2 then region:SetTextColor(original[10], original[11], original[12], original[13]) end
     original.shadowState, original.offsetState, original.colorState = false, false, false
     -- No applied font: the next Apply is a new lease and reads its natives.
-    original.appliedColor, original.appliedPath, original.restored = false, false, true
+    original.appliedColor, original.appliedPath, original.reqFace, original.restored = false, false, false, true
 end
 
 -- Text.Apply, snapshot: one snapshot path for a new record, a recycled lease
@@ -107,12 +111,37 @@ local function ApplyShadowOffset(region, original, style, fontChanged, Finite)
     end
 end
 
-function Text.Apply(region, style, size, tint)
-    if not region or IsForbidden(region) then return end
-    if not style.enabled then
-        Text.Restore(region)
-        return true
+local function ApplyShadow(region, original, style, shadowRead, sr, sg, sb, sa, shadowKey, fontChanged)
+    if style.keepShadow then
+        if original.shadowState == 2 then
+            region:SetShadowColor(original[4], original[5], original[6], original[7])
+            original.shadowState = 1
+        end
+        if original.offsetState == 2 then
+            region:SetShadowOffset(original[8], original[9])
+            original.offsetState = 1
+        end
+        original.appliedShadow = shadowKey
+        return
     end
+    local alpha = style.shadow and (style.shadowAlpha or 1) or 0
+    if not shadowRead or sr ~= 0 or sg ~= 0 or sb ~= 0 or sa ~= alpha then
+        region:SetShadowColor(0, 0, 0, alpha)
+        if original.shadowState then original.shadowState = 2 end
+    end
+    if style.shadow or original.offsetState then ApplyShadowOffset(region, original, style, fontChanged, Finite) end
+    original.appliedShadow = shadowKey
+end
+
+function Text.Apply(region, style, size, tint)
+    if not style.enabled then
+        if not IsSecret(region) and region then
+            Text.Restore(region)
+            return true
+        end
+        return
+    end
+    if not Accessible(region) then return end
     local path, nativeSize, flags = region:GetFont()
     if HasSecret then
         if HasSecret(path, nativeSize, flags) then return end
@@ -130,7 +159,7 @@ function Text.Apply(region, style, size, tint)
             original = { false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 restored = true, fontSet = false, fontScale = false, shadowState = false, offsetState = false,
                 colorState = false, appliedColor = false, appliedPath = false, appliedSize = false,
-                appliedFlags = false, appliedShadow = false }
+                appliedFlags = false, appliedShadow = false, reqFace = false, reqHeight = false, reqFlags = false }
             originals[region] = original
         end
         fontChanged = true
@@ -139,7 +168,7 @@ function Text.Apply(region, style, size, tint)
     if fontChanged then
         original[1], original[2], original[3] = path, nativeSize, flags or ""
         original.appliedPath, original.appliedSize, original.appliedFlags = path, nativeSize, flags
-        original.appliedShadow, original.restored = nil, false
+        original.appliedShadow, original.reqFace, original.restored = nil, false, false
         sr, sg, sb, sa = region:GetShadowColor()
         if Finite(sr) and Finite(sg) and Finite(sb) and Finite(sa) then
             shadowRead = true
@@ -148,34 +177,30 @@ function Text.Apply(region, style, size, tint)
         end
     end
     if tint then ApplyTint(region, original, style.color, Finite) end
-    local face, height, styleFlags = style.font or original[1], size > 0 and size or original[2], style.flags
+    local face, height, styleFlags = style.font or original[1], size > 0 and size or original[2], style.flags or original[3]
     local shadowKey = style.shadowKey or style.shadow
-    if path ~= face or nativeSize ~= height or flags ~= styleFlags then
+    if (fontChanged or original.reqFace ~= face or original.reqHeight ~= height or original.reqFlags ~= styleFlags)
+        and (path ~= face or nativeSize ~= height or flags ~= styleFlags) then
         original.fontSet = true
         local scale = style.fontScale
         if scale then
             scale(region, styleFlags)
             original.fontScale = scale
         end
-        S.SetFont(region, face, height, styleFlags)
-        -- ApplyFrameOptions gives the name, health and cast texts a text height (SetTextHeight) that sets their
-        -- drawn size; a new font alone leaves that height in place.
+        local ok = S.SetFont(region, face, height, styleFlags)
         region:SetTextHeight(height)
-        -- 2026-10-26 M+ trace: only a font write can change the values just read.
         local appliedPath, appliedSize, appliedFlags = region:GetFont()
+        original.reqFace = false
         if not IsSecret(appliedPath) and Finite(appliedSize) and not IsSecret(appliedFlags) then
             original.appliedPath, original.appliedSize, original.appliedFlags = appliedPath, appliedSize, appliedFlags
+            if ok ~= false and appliedPath == face and math.abs(appliedSize - height) < 0.05 then
+                original.reqFace, original.reqHeight, original.reqFlags = face, height, styleFlags
+            end
         end
     elseif original.appliedShadow == shadowKey then
         return true
     end
-    local alpha = style.shadow and (style.shadowAlpha or 1) or 0
-    if not shadowRead or sr ~= 0 or sg ~= 0 or sb ~= 0 or sa ~= alpha then
-        region:SetShadowColor(0, 0, 0, alpha)
-        if original.shadowState then original.shadowState = 2 end
-    end
-    if style.shadow or original.offsetState then ApplyShadowOffset(region, original, style, fontChanged, Finite) end
-    original.appliedShadow = shadowKey
+    ApplyShadow(region, original, style, shadowRead, sr, sg, sb, sa, shadowKey, fontChanged)
     return true
 end
 
@@ -191,8 +216,9 @@ local function PaintHealthFonts(health, style)
 end
 
 local function OnHealthShown(health)
+    if IsSecret(health) or not health then return end
     local style = hiddenHealthFonts[health]
-    if not style or NS.Safety.IsForbidden(health) then return end
+    if not style or not Accessible(health) then return end
     if PaintHealthFonts(health, style) then hiddenHealthFonts[health] = nil end
 end
 
@@ -216,7 +242,9 @@ function Text.CancelHealth(health)
 end
 
 function Text.RestoreHealth(health)
+    if IsSecret(health) or not health then return end
     hiddenHealthFonts[health] = nil
+    if not Accessible(health) then return end
     Text.Restore(health.Text)
     Text.Restore(health.LeftText)
     Text.Restore(health.RightText)
@@ -228,8 +256,9 @@ local castFonts = setmetatable({}, { __mode = "k" })
 local watchedCasts = setmetatable({}, { __mode = "k" })
 
 local function PaintCastFonts(cast)
+    if IsSecret(cast) or not cast then return end
     local style = castFonts[cast]
-    if not style or NS.Safety.IsForbidden(cast) then return end
+    if not style or not Accessible(cast) then return end
     Text.Apply(cast.Text, style.spell or style, style.size, true)
     Text.Apply(cast.CastTargetNameText, style, style.size, true)
 end
@@ -237,13 +266,13 @@ end
 function Text.RestoreCast(cast)
     if not S.Public(cast) or not cast or not watchedCasts[cast] then return end
     castFonts[cast] = nil
-    if NS.Safety.IsForbidden(cast) then return end
+    if not Accessible(cast) then return end
     Text.Restore(cast.Text)
     Text.Restore(cast.CastTargetNameText)
 end
 
 function Text.ApplyCast(cast, style)
-    if not S.Public(cast) or not cast or NS.Safety.IsForbidden(cast) then return end
+    if not Accessible(cast) then return end
     if not style.enabled then
         Text.RestoreCast(cast)
         return
@@ -261,7 +290,7 @@ end
 local function CastStyles(view, side, shared, castStyle)
     local prefix = side .. "Cast"
     local style = NS.NameplateText.FontStyle(view, prefix, shared)
-    if style.enabled and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
+    if style.enabled and not style.keepShadow and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
         local spell = {}
         for key, value in pairs(style) do spell[key] = value end
         spell.color = { r = castStyle.textR, g = castStyle.textG, b = castStyle.textB, a = castStyle.textA }
@@ -275,7 +304,7 @@ local function CastStyles(view, side, shared, castStyle)
         else
             timeStyle.enabled, timeStyle.flags = true, "OUTLINE"
         end
-        timeStyle.size = size
+        timeStyle.size = Style.ScaleFontSize(size, view, Style.ClassicNativePlate(view.nativeStyle), 10)
         style.time = timeStyle
     else
         style.time = style

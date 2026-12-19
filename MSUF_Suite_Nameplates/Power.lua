@@ -7,9 +7,7 @@ local Power = {}
 private.Power = Power
 
 local owner
-local function Accessible(bar)
-    return bar and not NS.Safety.IsForbidden(bar)
-end
+local Accessible = private.CanAccess
 
 function Power.Enable(module)
     owner = module
@@ -32,12 +30,31 @@ local function WritePowerText(bar, unit, value)
     local label = bar.enemyPowerText
     local max, percent, format = Enemy.TextValue(bar.enemyPowerTextMode)
     if percent then
-        label:SetFormattedText(format, UnitPowerPercent(unit, bar.enemyPowerType, false, CurveConstants.ScaleTo100))
+        local pct = UnitPowerPercent(unit, bar.enemyPowerType, false, CurveConstants.ScaleTo100)
+        if NS.Finite(pct) then
+            if bar.enemyPowerTextValue == pct then return end
+            bar.enemyPowerTextValue = pct
+        else
+            bar.enemyPowerTextValue = nil
+        end
+        label:SetFormattedText(format, pct)
     elseif max then
         local maximum = bar.enemyPowerMaximum
         if maximum == nil then maximum = UnitPowerMax(unit, bar.enemyPowerType) end
+        if NS.Finite(value) and NS.Finite(maximum) then
+            if bar.enemyPowerTextValue == value and bar.enemyPowerTextMax == maximum then return end
+            bar.enemyPowerTextValue, bar.enemyPowerTextMax = value, maximum
+        else
+            bar.enemyPowerTextValue, bar.enemyPowerTextMax = nil, nil
+        end
         label:SetFormattedText(format, value, maximum)
     else
+        if NS.Finite(value) then
+            if bar.enemyPowerTextValue == value then return end
+            bar.enemyPowerTextValue = value
+        else
+            bar.enemyPowerTextValue = nil
+        end
         label:SetFormattedText(format, value)
     end
 end
@@ -89,7 +106,7 @@ local function ReleaseEnemyBar(bar)
     if not bar or not bar.enemyPowerUnit then return end
     StopEnemyUpdates(bar)
     bar.enemyPowerUnit, bar.enemyPowerMaximum = nil, nil
-    bar.enemyPowerValue = nil
+    bar.enemyPowerValue, bar.enemyPowerTextValue, bar.enemyPowerTextMax = nil, nil, nil
     if bar.enemyPowerLoss then Enemy.StopLoss(bar) end
     if bar.powerGradient then Style.Gradient.SetAlpha(bar.powerGradient, 1) end
     -- An alpha write can retire the owned row even if the anchor later
@@ -185,15 +202,16 @@ local function RefreshEnemyResource(state, health, unit, source)
     return bar, maxPower
 end
 
-function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource)
+function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
     local state = enemyBars[uf]
     local names = private.FriendlyNames
-    local plan = enemyPlans[PlateScope(uf)]
+    scope = scope or PlateScope(uf)
+    local plan = enemyPlans[scope]
     if prefix ~= "enemy" or not unit or not plan or names and names.nameOnlyEnabled and names.IsNameOnly(uf) then
         if state and state.unit then Power.RestoreEnemy(uf) end
         return
     end
-    local c = PlateConfig(uf)
+    local c = scope and Kinds.Views[scope] or PlateConfig(uf)
     if state and state.unit == unit and state.plan == plan and state.textRevision == enemyTextRevision and not refreshResource then return end
     local bottom = uf.CastBarsContainer
     local bar = state and state.bar
@@ -241,6 +259,7 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource)
         local font = c.enemyPowerTextVisible and NS.GlobalFontPath()
         local label = Enemy.PaintText(bar, c, font)
         bar.enemyPowerTextMode = label and (c.enemyPowerTextMode or 1) or nil
+        bar.enemyPowerTextValue, bar.enemyPowerTextMax = nil, nil
     end
     if not bar.enemyPowerUnit then
         bar.enemyPowerUnit = unit

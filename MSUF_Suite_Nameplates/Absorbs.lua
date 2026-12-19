@@ -162,14 +162,15 @@ local function Unprotected(frame)
     return Public(protected) and protected == false
 end
 
-function Absorbs.Apply(uf, health, styled, writable)
+function Absorbs.Apply(uf, health, styled, writable, scope)
     local state = states[uf]
-    local scope = styled and PlateScope(uf)
+    if not Absorbs.inUse and not state then return true end
+    scope = styled and (scope or PlateScope(uf))
     local pos, neg = scope and shields[scope] or nil, scope and healAbsorbs[scope] or nil
     if not state and not (pos or neg) then return true end
     if state and state.current and state.positive.applied == pos and state.negative.applied == neg then return true end
     if not writable(health) then return not state and Public(health) and not health end
-    if NS.InCombat() and not (Unprotected(uf) and Unprotected(health)) then return false end
+    if NS.InCombat() and not (writable(uf) and Unprotected(uf) and Unprotected(health)) then return false end
     if not state then
         state = { positive = {}, negative = {} }
         states[uf] = state

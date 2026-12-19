@@ -837,6 +837,7 @@ do
     GameFontHighlightSmall = { GetFont = function() return "fallback.ttf", 10, "" end }
     NS.GlobalFontPath = function() return "fallback.ttf" end
     assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("Suite", NS)
+    private.CanAccess = function(f) return f and not NS.Safety.IsForbidden(f) end
     assert(loadfile(source .. "/Text.lua"))("Nameplates", private)
     local Text = private.Text
 

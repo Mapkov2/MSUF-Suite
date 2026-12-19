@@ -126,7 +126,7 @@ function Templates.Open(ui, anchor)
             local row = menu:CreateButton(Tr(item.label), function() Confirm(ui, scopeKey, scope, item) end)
             local description = scopeKey == "enemy" and item.enemyDescription
                 or not scope.auras and item.npcDescription or item.description
-            if row and row.SetTooltip then row:SetTooltip(function(tip) tip:SetText(Tr(description)) end) end
+            if row and row.SetTooltip then row:SetTooltip(function(tip) if not P.Combat() then tip:SetText(Tr(description)) end end) end
         end
         if scope.side == "enemy" then Add(candies) end
         for _, template in ipairs(scope.auras and ALL_TEMPLATES or NPC_TEMPLATES) do Add(template) end

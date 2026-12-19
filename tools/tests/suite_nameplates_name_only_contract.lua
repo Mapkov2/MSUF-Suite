@@ -4,7 +4,7 @@ local secret = {}
 local function Public(value) return value ~= secret end
 local function Finite(value) return type(value) == "number" end
 
-local NS = { AnchorPoints = {}, AnchorLabels = {}, IsSecret = function(value) return value == secret end,
+local NS = { AnchorPoints = {}, AnchorLabels = {}, IsSecret = function(value) return value == secret end, Client = {},
     InCombat = function() return combat end, Safety = { IsForbidden = function() return false end },
     RGB = function(hex)
         paletteReads = paletteReads + 1

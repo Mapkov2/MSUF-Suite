@@ -18,6 +18,7 @@ local threatCalls = {}
 local isTank, grouped, onThreatList = false, false, false
 PlayerUtil = { IsPlayerEffectivelyTank = function() return isTank end }
 UnitInParty = function() return grouped end
+GetTime = function() return 0 end
 -- The threat list: the player's detailed threat status on the unit
 -- (onThreatList "secret": threat values restricted). Blizzard's own rule
 -- (CompactUnitFrame.lua:565-572) compares that status: from addon code a
@@ -1473,10 +1474,11 @@ do
 end
 do
     local oldCreate, oldGetTime = CreateFrame, GetTime
-    local listener, label
+    local listener, label, statusFrames = nil, nil, {}
     CreateFrame = function(kind, name, parent)
         local frame = oldCreate(kind, name, parent)
         if not parent then
+            statusFrames[#statusFrames + 1] = frame
             listener = frame
         elseif parent == uf then
             local make = frame.CreateFontString
@@ -1545,18 +1547,21 @@ do
     ConfigureStatus()
     assert(not label.parent:IsShown() and not next(listener.events), "disabled status kept event subscriptions")
     assert(not private.Status.Paint and not private.Status.Restore, "disabled status kept its paint or restore path")
-    -- The Dead badge follows UNIT_HEALTH: only the nameplate tokens, four to a frame, never every unit.
-    local made = {}
+    -- The Dead badge follows UNIT_HEALTH: only the nameplate tokens, four to a frame, never every unit,
+    -- reusing the shared plate-unit event frame pool instead of allocating a second pool.
+    local extraMade = 0
     CreateFrame = function(...)
+        extraMade = extraMade + 1
         local frame = oldCreate(...)
-        made[#made + 1] = frame
+        statusFrames[#statusFrames + 1] = frame
         return frame
     end
     c.enemyStatusDead, c.enemyStatusDeadSize, c.enemyStatusDeadLayer = true, 11, 5
     ConfigureStatus()
+    assert(extraMade == 0, "the Dead badge allocated a duplicate frame pool (" .. extraMade .. " frames)")
     assert(not listener.events.UNIT_HEALTH, "the Dead badge listened to UNIT_HEALTH of every unit")
     local tokens = {}
-    for _, frame in ipairs(made) do
+    for _, frame in ipairs(statusFrames) do
         assert(not (frame.events and frame.events.UNIT_HEALTH), "a frame listened to UNIT_HEALTH of every unit")
         for _, token in ipairs(frame.unitEvents and frame.unitEvents.UNIT_HEALTH or {}) do tokens[token] = true end
         assert(#(frame.unitEvents and frame.unitEvents.UNIT_HEALTH or {}) <= 4, "a frame took more than four unit tokens")
@@ -1564,7 +1569,7 @@ do
     for _, token in ipairs(S.NameplateUnits) do assert(tokens[token], token .. " lost its UNIT_HEALTH event") end
     c.enemyStatusDead = false
     ConfigureStatus()
-    for _, frame in ipairs(made) do assert(not frame.unitEvents, "a disabled Dead badge kept UNIT_HEALTH registered") end
+    for _, frame in ipairs(statusFrames) do assert(not frame.unitEvents, "a disabled Dead badge kept UNIT_HEALTH registered") end
     CreateFrame, GetTime, context.Ticker = oldCreate, oldGetTime, nil
 end
 module.config.enemyTextMode, module.config.enemyRarityIcon = 1, 3
@@ -3310,7 +3315,7 @@ do
 
     -- Quests to read again with a plate held back: every plate as well.
     combat = true
-    layoutHook(uf)
+    module.pendingPlates[uf] = true
     combat = false
     private.Roles.pendingQuests.nameplate1 = true
     assert(CombatEnd() == 1 and applied.first == 1 and applied.second == 1 and not Deferred(),

@@ -36,6 +36,11 @@ local duplicateStates = setmetatable({}, { __mode = "k" })
 -- of a frame field read and two checks.
 local lastLanes = setmetatable({}, { __mode = "k" })
 local hidden = setmetatable({}, { __mode = "k" })
+local hiddenAlpha = setmetatable({}, { __mode = "k" })
+local hiddenMotion = setmetatable({}, { __mode = "k" })
+local hiddenClick = setmetatable({}, { __mode = "k" })
+local hiddenCounts = setmetatable({}, { __mode = "k" })
+local hiddenTotal = 0
 local pending = {}
 local refreshQueue, refreshPending = {}, false
 local restoreFrame, secrecyFrame, watchingSecrecy
@@ -68,6 +73,9 @@ function Auras.Configure(config)
         policies[scope.key] = policy
         anyPolicy = anyPolicy or policy ~= false
     end
+    if not anyPolicy then
+        for pool in pairs(peaks) do peaks[pool] = nil end
+    end
 end
 
 -- The plate type's policy; false for a plate whose type is not known yet.
@@ -97,50 +105,53 @@ local function OnCombatEnd(frame)
     Auras.RestoreClicks()
 end
 
+local CanAccess = private.CanAccessContext
 local function Writable(button, unprotectedOnly)
-    if not Safe(button) then return false end
-    local allowed = button:CanBeAccessedInContext()
-    return S.Public(allowed) and allowed == true and CanChange(button, unprotectedOnly)
+    return CanAccess(button) and CanChange(button, unprotectedOnly)
 end
 
-local function ButtonPolicy(button, auras, policy)
+local function ButtonPolicy(button, policy, buff, debuff, control)
     local lane = button:GetParent()
     if not S.Public(lane) or not lane then return end
-    local buff, debuff, control = auras.BuffListFrame, auras.DebuffListFrame, auras.CrowdControlListFrame
     if S.Public(buff) and lane == buff then return policy.buff end
     if S.Public(debuff) and lane == debuff then return policy.debuff end
     if S.Public(control) and lane == control then return policy.control end
 end
 
-local function RestoreIcon(button, saved)
+local function RestoreIcon(button, auras)
     if not Writable(button) then return false end
     local alpha = button:GetAlpha()
     if not S.Finite(alpha) then return false end
-    if alpha == 0 then button:SetAlpha(saved[2]) end
-    button:SetMouseMotionEnabled(saved[3])
-    local auras = saved[1]
+    if alpha == 0 then button:SetAlpha(hiddenAlpha[button]) end
+    button:SetMouseMotionEnabled(hiddenMotion[button])
+    local click = hiddenClick[button]
     local policy = M.active and SkinAllowed(auras) and Policy(auras)
-    if policy and policy ~= true then policy = ButtonPolicy(button, auras, policy) end
+    if policy and policy ~= true then
+        policy = ButtonPolicy(button, policy, auras.BuffListFrame, auras.DebuffListFrame, auras.CrowdControlListFrame)
+    end
     if policy then
-        if saved[4] then M.auraButtons[button], clickOwners[button], clickFrames[auras] = true, auras, true end
+        if click then M.auraButtons[button], clickOwners[button], clickFrames[auras] = true, auras, true end
     else
-        button:SetMouseClickEnabled(M.auraButtons[button] or saved[4])
+        button:SetMouseClickEnabled(M.auraButtons[button] or click)
         M.auraButtons[button], clickOwners[button] = nil, nil
     end
-    hidden[button], pending[button] = nil, nil
+    hidden[button], hiddenAlpha[button], hiddenMotion[button], hiddenClick[button], pending[button] = nil, nil, nil, nil, nil
+    local left = (hiddenCounts[auras] or 1) - 1
+    hiddenCounts[auras] = left > 0 and left or nil
+    if hiddenTotal > 0 then hiddenTotal = hiddenTotal - 1 end
     return true
 end
 
 local function RetryIcons(frame)
     for button in pairs(pending) do
-        local saved = hidden[button]
-        if saved then RestoreIcon(button, saved) else pending[button] = nil end
+        local auras = hidden[button]
+        if auras then RestoreIcon(button, auras) else pending[button] = nil end
     end
     if not next(pending) then frame:UnregisterAllEvents() end
 end
 
-local function RestoreOrDefer(button, saved)
-    if RestoreIcon(button, saved) then return end
+local function RestoreOrDefer(button, auras)
+    if RestoreIcon(button, auras) then return end
     pending[button] = true
     if not restoreFrame then
         restoreFrame = CreateFrame("Frame")
@@ -157,15 +168,29 @@ local function HideIcon(button, auras)
     end
     local alpha, motion, click = button:GetAlpha(), button:IsMouseMotionEnabled(), button:IsMouseClickEnabled()
     if not S.Finite(alpha) or alpha == 0 or not S.Public(motion) or not S.Public(click) then return end
-    hidden[button] = { auras, alpha, motion, click }
+    hidden[button], hiddenAlpha[button], hiddenMotion[button], hiddenClick[button] = auras, alpha, motion, click
+    hiddenCounts[auras] = (hiddenCounts[auras] or 0) + 1
+    hiddenTotal = hiddenTotal + 1
     button:SetAlpha(0)
     button:SetMouseMotionEnabled(false)
     button:SetMouseClickEnabled(false)
 end
 
 local function RestoreIcons(auras)
-    for button, saved in pairs(hidden) do
-        if not auras or saved[1] == auras then RestoreOrDefer(button, saved) end
+    if auras then
+        if not hiddenCounts[auras] then return end
+    elseif hiddenTotal == 0 and not next(hidden) then
+        return
+    end
+    local seen = 0
+    for button, owner in pairs(hidden) do
+        if not auras or owner == auras then
+            seen = seen + 1
+            RestoreOrDefer(button, owner)
+        end
+    end
+    if seen == 0 then
+        if auras then hiddenCounts[auras] = nil else hiddenTotal = 0 end
     end
 end
 
@@ -180,39 +205,50 @@ local function AuraDataReadable()
     return S.Public(restricted) and restricted == false
 end
 
-local function Duplicate(auras, button, state)
+local function Duplicate(button, state, buffs, debuffs)
+    if not state or not Safe(button) or not canaccesstable(button) then return false, false end
+    local id = button.spellID
+    if not S.Finite(id) then return false, false end
+    local dBuffs, dDebuffs = state.duplicateBuffs, state.duplicateDebuffs
+    if not (dBuffs and dBuffs[id] or dDebuffs and dDebuffs[id]) then return false, false end
     -- The pooled button must remain restorable when combat lockdown starts.
-    if not state or not Writable(button, true) then return false end
-    local id, lane = button.spellID, button:GetParent()
-    if not S.Finite(id) or not S.Public(lane) or not Safe(lane) then return false end
-    local buffs, debuffs = auras.BuffListFrame, auras.DebuffListFrame
-    if not S.Public(buffs) or not S.Public(debuffs) or (lane ~= buffs and lane ~= debuffs) then return false end
-    local ids = lane == buffs and state.duplicateBuffs or lane == debuffs and state.duplicateDebuffs
-    return ids and ids[id] and private.AuraFilter.Match(state, lane == buffs, id, lane)
+    if not Writable(button, true) then return false, false end
+    local lane = button:GetParent()
+    if not S.Public(lane) or not Safe(lane) or (lane ~= buffs and lane ~= debuffs) then return false, false end
+    local helpful = lane == buffs
+    local ids = helpful and dBuffs or dDebuffs
+    if not (ids and ids[id]) then return false, false end
+    return private.AuraFilter.Match(state, helpful, id, lane), true
 end
 
 local function UpdateDuplicates(auras, state)
     if not AuraDataReadable() then
-        if next(hidden) then RestoreIcons(auras) end
+        if hiddenCounts[auras] then RestoreIcons(auras) end
         return
     end
     local pool = auras.auraItemFramePool
     if IsSecret(pool) or not pool then return end
     if not private.AuraFilter.Visible(state) then
-        if next(hidden) then RestoreIcons(auras) end
+        if hiddenCounts[auras] then RestoreIcons(auras) end
         return
     end
+    local buffs, debuffs = auras.BuffListFrame, auras.DebuffListFrame
+    local validLanes = S.Public(buffs) and S.Public(debuffs)
+    local matched = false
     local button = pool:GetNextActive()
     while S.Public(button) and button do
-        local saved = hidden[button]
-        if Duplicate(auras, button, state) then
+        local owner = hidden[button]
+        local dup, queried = false, false
+        if validLanes then dup, queried = Duplicate(button, state, buffs, debuffs) end
+        if queried then matched = true end
+        if dup then
             HideIcon(button, auras)
-        elseif saved then
-            RestoreOrDefer(button, saved)
+        elseif owner then
+            RestoreOrDefer(button, owner)
         end
         button = pool:GetNextActive(button)
     end
-    private.AuraFilter.End(state)
+    if matched then private.AuraFilter.End(state) end
     if not S.Public(button) then RestoreIcons(auras) end
 end
 
@@ -234,7 +270,10 @@ local function QueueDuplicateRefresh(auras)
 end
 
 local function OnAuraAccessChanged(_, event)
-    if event == "PLAYER_REGEN_DISABLED" or not AuraDataReadable() then RestoreIcons() end
+    if event == "PLAYER_REGEN_DISABLED" or not AuraDataReadable() then
+        RestoreIcons()
+        return
+    end
     for auras in pairs(duplicateStates) do QueueDuplicateRefresh(auras) end
 end
 
@@ -332,10 +371,11 @@ local function ApplyButtonPolicy(button, auras, enabled)
 end
 
 local function ApplyMixedPool(pool, auras, policy)
+    local buff, debuff, control = auras.BuffListFrame, auras.DebuffListFrame, auras.CrowdControlListFrame
     local button = pool:GetNextActive()
     while S.Public(button) and button do
         if Safe(button) then
-            local enabled = ButtonPolicy(button, auras, policy)
+            local enabled = ButtonPolicy(button, policy, buff, debuff, control)
             if enabled ~= nil then ApplyButtonPolicy(button, auras, enabled) end
         end
         button = pool:GetNextActive(button)
@@ -388,13 +428,16 @@ local function AfterList(auras, lane)
             -- The native and tracked containers receive UNIT_AURA independently.
             -- Reconcile after both processed it, regardless of their event order.
             QueueDuplicateRefresh(auras)
-        elseif next(hidden) then
+        elseif hiddenCounts[auras] then
             RestoreIcons(auras)
         end
     end
-    if SkinAllowed(auras) then
-        -- Observe installed this hook for a known frame. Read its current type once after the last lane.
-        ApplyPool(auras.auraItemFramePool, auras, policies[PlateScope(M.auraHooks[auras])])
+    if anyPolicy or clickFrames[auras] then
+        local uf = M.auraHooks[auras]
+        local suppressed = private.IsSkinSuppressed
+        if not suppressed or not suppressed(uf) then
+            ApplyPool(auras.auraItemFramePool, auras, policies[PlateScope(uf)])
+        end
     end
 end
 

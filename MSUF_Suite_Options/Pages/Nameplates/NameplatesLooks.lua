@@ -53,7 +53,7 @@ local LOOK_NAMES = { "Look$", "Colors?$", "Texture$", "Font$", "CustomFont$", "O
     "ShadowEnabled$", "Style$", "ColorEnabled$", "Backdrop%u%l+$", "Border%u?%l*$", "OuterFrame%u?%l*$",
     "Glow%u?%l*$", "RoundedHealth$", "SlantedHealth$", "SlantedDirection$", "HighlightBorderSize$",
     "LevelAppearance$", "BaseFillEnabled$" }
-local NOT_LOOK = { "Offset[XY]$", "%l[XY]$", "Saved$", "Anchor$", "Point$", "Width", "Height", "Delta$" }
+local NOT_LOOK = { "Offset[XY]$", "%l[XY]$", "Saved$", "Anchor$", "Point$", "Width", "Height", "Delta$", "PlateSize$" }
 local CLASSIC_PLACEMENT = { enemyCenterName = true, neutralCenterName = true,
     enemyLevelEnabled = true, neutralLevelEnabled = true, enemyLevelAnchor = true, neutralLevelAnchor = true,
     enemyLevelOffsetX = true, neutralLevelOffsetX = true, enemyLevelOffsetY = true, neutralLevelOffsetY = true }

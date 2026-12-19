@@ -1,47 +1,40 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local GROUP_NAMES_ONLY = private.Mode.GROUP_NAMES_ONLY
--- "Names only: party / raid" (Friendly player display): the names of friendly
--- players outside the group fade out. The module's friendlyNames table holds
--- each faded name's alpha from before; group and role changes filter again
--- (Skin.lua RefreshActive).
 local Names = { repairKinds = {} }
 private.FriendlyNames = Names
-local M
+local M, restorePlate, barNameKinds = nil, nil, {}
 local X, Kinds = NS.NameplateExtensions, NS.NameplateKinds
-local onlyNames = setmetatable({}, { __mode = "k" })
-local labelOwners = setmetatable({}, { __mode = "k" })
-local barOwners = setmetatable({}, { __mode = "k" })
-local targetBars = setmetatable({}, { __mode = "k" })
-local barNameKinds = {}
+local onlyNames, labelOwners = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local barOwners, targetBars = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 local npcHealthBars = private.ForcedNPCHealth or setmetatable({}, { __mode = "k" })
 Names.npcHealthBars = npcHealthBars
-local nameHooked, colorRevision = nil, 0
-local friendlyR, friendlyG, friendlyB, friendlyOverride
+local nameHooked, colorRevision, friendlyR, friendlyG, friendlyB, friendlyOverride = nil, 0
 local visualFields = { "HealthBarsContainer", "CastBarsContainer", "AurasFrame", "RaidTargetFrame", "ClassificationFrame",
     "PlayerLevelDiffFrame", "WidgetContainer" }
-
-local restorePlate
 function Names.Bind(module, restore) M, restorePlate = module, restore end
-
-local IsForbidden = NS.Safety.IsForbidden
-local Public = S.Public
-local InCombat = NS.InCombat
-
-local function Safe(frame)
-    return frame and not IsForbidden(frame)
-end
-
-local function Writable(uf, region)
+local IsForbidden, Public, InCombat = NS.Safety.IsForbidden, S.Public, NS.InCombat
+local function SafeBase(frame) return frame and not IsForbidden(frame) end
+local function Safe122(frame) return Public(frame) and frame and not IsForbidden(frame) end
+local Safe = NS.Client.requiresQuantityTag and Safe122 or SafeBase
+local function Readable(uf, region)
     if not Safe(region) then return false end
-    if region.CanBeAccessedInContext then
-        local accessible = region:CanBeAccessedInContext()
+    local check = region.CanBeAccessedInContext
+    if not Public(check) then return false end
+    if check then
+        local accessible = check(region)
         if not Public(accessible) or accessible ~= true then
             if InCombat() then M.pendingPlates[uf] = true end
             return false
         end
     end
-    if InCombat() then
+    return true
+end
+
+local function Writable(uf, region, inCombat)
+    if not Readable(uf, region) then return false end
+    if inCombat == nil then inCombat = InCombat() end
+    if inCombat then
         local protected = region:IsProtected()
         if not Public(protected) or protected ~= false then
             M.pendingPlates[uf] = true
@@ -170,28 +163,25 @@ end
 
 function Names.RepairMissing(uf, unit, targetChanged)
     if not M.active or not Names.managedNames or not S.Public(unit) or type(unit) ~= "string"
-        or M.activeUnits[unit] ~= uf or not Writable(uf, uf) or not S.Public(uf.unit) or uf.unit ~= unit then return end
+        or M.activeUnits[unit] ~= uf or not Safe(uf) or not S.Public(uf.unit) or uf.unit ~= unit then return end
     local state = onlyNames[uf]
     local kind = private.UnitKinds[uf]
     local nameOnly = state and state.scope or Names.friendlyPlayerNames and kind == "friendlyPlayer"
     if not nameOnly and not barNameKinds[kind] then return end
     if private.SkinScopes.suppressed[uf] or uf.UpdateNameOverride or not uf.optionTable or not uf.ShouldShowName then return end
     local name = uf.name
-    if not Writable(uf, name) then return end
+    if not Readable(uf, name) then return end
     local missing
     if not nameOnly then
-        -- A populated full bar already belongs to Blizzard. It needs no
-        -- visibility, target or unit-name queries, including for opaque text.
         local text = name:GetText()
         if not S.Public(text) or text ~= nil and text ~= "" then return end
         missing = true
     end
-    if nameOnly and S.Public(uf.isSimplified) and uf.isSimplified == true then
-        local bar = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-        if bar and not simplifiedBars[bar] and Writable(uf, bar) then
-            simplifiedBars[bar] = uf
-            hooksecurefunc(bar, "SetIsTarget", SimplifiedTargetChanged)
-        end
+    local simplified = nameOnly and S.Public(uf.isSimplified) and uf.isSimplified == true
+    local bar = simplified and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar or nil
+    if bar and not simplifiedBars[bar] and Writable(uf, bar) then
+        simplifiedBars[bar] = uf
+        hooksecurefunc(bar, "SetIsTarget", SimplifiedTargetChanged)
     end
     local shown = name:IsShown()
     if not S.Public(shown) then return end
@@ -200,13 +190,11 @@ function Names.RepairMissing(uf, unit, targetChanged)
         missing = S.Public(text) and (text == nil or text == "")
         if not missing and not targetChanged then return end
     elseif not shown and not nameOnly then
-        -- A full bar keeps Blizzard's visibility. The cache can resolve
-        -- its shown but empty name either before or after frame assignment.
         return
     end
-    -- Only ask the native renderer to repair a missing name or a stale
-    -- selection. It also applies realm, class, spectator and visibility rules.
     if not S.Public(uf.widgetsOnlyMode) or uf.widgetsOnlyMode == true then return end
+    local inCombat = InCombat()
+    if not Writable(uf, uf, inCombat) or not Writable(uf, name, inCombat) then return end
     -- An accessible region can still belong to a secret unit. Blizzard's
     -- Lua updater branches on identity, target and mouseover comparisons.
     -- In restricted contexts leave visibility to the driver and only forward
@@ -341,11 +329,21 @@ function Names.RestoreNameOnly(uf)
     local restored = RestoreNameColor(uf, state)
     if not restored then state.deferredLabel = state.label end
     if hadColor then private.NameText.ColorOwnerChanged(uf, false) end
+    local inCombat
     for region, alpha in pairs(state.alphas) do
-        if Writable(uf, region) then
+        if Readable(uf, region) then
             local current = region:GetAlpha()
-            if S.Finite(current) and current == 0 then region:SetAlpha(alpha) end
-            state.alphas[region] = nil
+            if not S.Finite(current) or current ~= 0 then
+                state.alphas[region] = nil
+            else
+                if inCombat == nil then inCombat = InCombat() end
+                if Writable(uf, region, inCombat) then
+                    region:SetAlpha(alpha)
+                    state.alphas[region] = nil
+                else
+                    restored = false
+                end
+            end
         else
             restored = false
         end
@@ -353,13 +351,13 @@ function Names.RestoreNameOnly(uf)
     if restored then onlyNames[uf] = nil end
 end
 
-local function HideRegion(uf, state, region)
-    if not Writable(uf, region) then return end
+local function HideRegion(uf, state, region, inCombat)
+    if not Readable(uf, region) then return end
     local alpha = region:GetAlpha()
-    if S.Finite(alpha) and alpha ~= 0 then
-        state.alphas[region] = alpha
-        region:SetAlpha(0)
-    end
+    if not S.Finite(alpha) or alpha == 0 then return end
+    if not Writable(uf, region, inCombat) then return end
+    state.alphas[region] = alpha
+    region:SetAlpha(0)
 end
 
 local function ResolveDisplay(kind, unit, uf)
@@ -572,9 +570,12 @@ function ApplyNameColor(uf, state, nativeChange, channel, r, g, b, a)
     local label = uf.name
     if nativeChange then state.nativeTintDirty = true end
     if state.label and (state.label ~= label or state.deferredLabel) and not RestoreNameColor(uf, state) then return end
-    if not Writable(uf, label) then return end
+    if not Readable(uf, label) then return end
     local npc = state.player == false
-    if npc then ClaimLabel(uf, label) end
+    if npc and labelOwners[label] ~= uf then
+        if not Writable(uf, label) then return end
+        ClaimLabel(uf, label)
+    end
     local vr, vg, vb
     if channel == "vertex" then
         vr, vg, vb = r, g, b
@@ -588,18 +589,18 @@ function ApplyNameColor(uf, state, nativeChange, channel, r, g, b, a)
     local fresh = label ~= state.label
     local cr, cg, cb = state.colorR, state.colorG, state.colorB
     local ar, ag, ab = state.appliedR, state.appliedG, state.appliedB
-    -- Keep the native baselines across a palette change on the same label.
-    -- An external color becomes the new baseline when we paint over it.
     if r and (channel == "fontObject" or fresh or not SameRGB(r, g, b, ar, ag, ab)) then
         state.beforeR, state.beforeG, state.beforeB = r, g, b
     end
     if npc and vr and (fresh or not SameRGB(vr, vg, vb, ar, ag, ab)) then
         state.vertexR, state.vertexG, state.vertexB = vr, vg, vb
     end
+    local needWrite = state.nativeTintDirty or npc and (fresh or vr and not SameRGB(vr, vg, vb, cr, cg, cb))
+        or r and not SameRGB(r, g, b, cr, cg, cb)
+    if needWrite and not Writable(uf, label) then return end
     state.label, state.tintsVertex = label, npc or nil
     state.appliedR, state.appliedG, state.appliedB = cr, cg, cb
-    if state.nativeTintDirty or npc and (fresh or vr and not SameRGB(vr, vg, vb, cr, cg, cb))
-        or r and not SameRGB(r, g, b, cr, cg, cb) then
+    if needWrite then
         state.writingColor = true
         if npc then label:SetVertexColor(cr, cg, cb) end
         label:SetTextColor(cr, cg, cb)
@@ -651,19 +652,15 @@ function Names.ApplyNameOnly(uf, unit, role, barHex, kind)
     elseif player == false and state.retryColor and Writable(uf, uf.name) then
         ClaimLabel(uf, uf.name) -- an unreadable reaction resolves at the next native repaint
     end
-    local bar = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if player == false and bar and bar ~= state.targetBar and Safe(bar) and bar.SetIsTarget then
-        local access = true
-        if bar.CanBeAccessedInContext then access = bar:CanBeAccessedInContext() end
-        if S.Public(access) and access == true then
-            if not targetBars[bar] then hooksecurefunc(bar, "SetIsTarget", OnBarTarget) end
-            targetBars[bar], state.targetBar = uf, bar
-        elseif NS.InCombat() then
-            M.pendingPlates[uf] = true
-        end
+    local bars = uf.HealthBarsContainer
+    local bar = Public(bars) and bars and bars.healthBar
+    if player == false and bar and bar ~= state.targetBar and Readable(uf, bar) and bar.SetIsTarget then
+        if not targetBars[bar] then hooksecurefunc(bar, "SetIsTarget", OnBarTarget) end
+        targetBars[bar], state.targetBar = uf, bar
     end
     if not colorOnly then
-        for _, field in ipairs(visualFields) do HideRegion(uf, state, uf[field]) end
+        local inCombat = InCombat()
+        for _, field in ipairs(visualFields) do HideRegion(uf, state, uf[field], inCombat) end
     end
     if not state.colorR then RestoreNameColor(uf, state) end
     return not colorOnly, player

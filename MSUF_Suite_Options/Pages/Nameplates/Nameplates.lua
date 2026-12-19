@@ -46,7 +46,7 @@ local function BaseSections()
     return {
         { key = "native", area = "general", title = "Nameplate styling",
           keys = { "enemyLook", "neutralLook", "friendlyLook", "friendlyNpcLook", "nativeStyle", "nativeSize", "targetScaleEnabled", "targetScalePercent", "enemyBarGeometry",
-                "classColors", "playerTitles", "enemyLevelAppearance" } },
+                "enemyPlateSize", "classColors", "playerTitles", "enemyLevelAppearance" } },
         { key = "distance", area = "general", catalog = "distance" },
         ENEMY,
         { key = "castbar", area = "casts", catalog = "castbar", positions = "castbar" },

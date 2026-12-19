@@ -24,7 +24,9 @@ do
             CreateBorder = function() return {} end, PaintBorder = function() end }
         UnitClass = function() return "Mage", "MAGE" end
         load(up .. "/MSUF_Suite/Core/SuiteCatalog.lua", "MSUF_Suite", NS)
-        NS.NameplateAuraColors = { Decode = function() return { [62] = { { id = 589, ids = { 589, 34914 } }, { id = 172, ids = { 172 }, enabled = false } } } end,
+        local function DecodeStub() return { [62] = { { id = 589, ids = { 589, 34914 } }, { id = 172, ids = { 172 }, enabled = false } } } end
+        NS.NameplateAuraColors = { Decode = DecodeStub, DecodeSpec = function(_, spec) return DecodeStub()[spec] end,
+            SelectUnchanged = function() return false end,
             Spec = function() return 62 end, Selected = function(rows) local o = {} for _, r in ipairs(rows or {}) do if r.enabled ~= false then o[#o + 1] = r end end return o end }
         NS.CatalogBuild.ForAddon("MSUF_Suite_Nameplates").Module("nameplates", { title = "Nameplates", look = { key = "look", visualKeys = {}, presets = { {}, {} } } })
         local B = NS.CatalogBuild
@@ -369,6 +371,14 @@ do
     local S = { SetFont = function() end, ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end }
     NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end
     local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 },
+        CanAccessContext = function(f)
+            if not NS.Public(f) or not f or NS.Safety.IsForbidden(f) then return false end
+            local check = f.CanBeAccessedInContext
+            if not NS.Public(check) then return false end
+            if not check then return true end
+            local ok = check(f)
+            return NS.Public(ok) and ok == true
+        end,
         PlateScope = function(uf) return rawget(uf, "scope") or (uf.isFriend and "friendly" or "enemy") end }
     S.Public, S.Finite = NS.Public, NS.Finite
     NamePlateConstants = { AURA_ITEM_HEIGHT = 25 }
@@ -755,7 +765,7 @@ do
             assert(rawget(frame, "shown") == false, "the spell glow ring shows without a spell that asks for it")
         end
     end
-    assert(frameCount == 5 and textureCount == 7 and glows == 1,
+    assert(frameCount == 3 and textureCount == 2 and glows == 0,
         "frames " .. frameCount .. ", textures " .. textureCount .. ", glow rings " .. glows)
     local want = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }
     for _, b in ipairs(buttons) do
@@ -769,31 +779,6 @@ do
         local points = rawget(texture, "points")
         assert(points and #points == 2 and Anchor(points[1], "TOPLEFT", b, "TOPLEFT", -2, 2)
             and Anchor(points[2], "BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2), "the ring is not 2 pixels beyond the button")
-        -- the pandemic highlight: its four edges keep Border's anchors and width
-        local pandemic, style
-        for index = first, #frames do
-            local frame = frames[index]
-            if frame.kind == "Frame" and rawget(frame, "parent") == b and frame.level == 4 then pandemic = frame end
-        end
-        assert(pandemic, "no pandemic frame")
-        for index = first, #frames do
-            local frame = frames[index]
-            if frame.kind == "Frame" and rawget(frame, "parent") == pandemic and frame.level == 4 then style = frame end
-        end
-        assert(style, "no pandemic style frame")
-        local edges = {}
-        for index = first, #frames do
-            local frame = frames[index]
-            if frame.kind == "Texture" and rawget(frame, "parent") == style then edges[#edges + 1] = frame end
-        end
-        assert(#edges == 4, #edges .. " pandemic edges")
-        for i, edge in ipairs(edges) do
-            local edgePoints = rawget(edge, "points")
-            assert(edgePoints and #edgePoints == 2 and Anchor(edgePoints[1], want[i][1], style, want[i][1])
-                and Anchor(edgePoints[2], want[i][2], style, want[i][2]), "pandemic edge " .. i .. " anchors")
-            local side = i <= 2 and "height" or "width"
-            assert((i <= 2 and edge.SetHeightArgs or edge.SetWidthArgs)[1] == 2, "pandemic edge " .. i .. " " .. side)
-        end
     end
     -- A restyle rebinds a button only when its binding changes. Blizzard keeps the bound texture and its copied
     -- options until ClearDispelTypeTextures. 2026-11-16, Lua 5.1, protected dispel calls per bound button for a
@@ -860,6 +845,36 @@ do
     -- off: no texture is bound; the enrage entries leave the map when enrages are off
     local _, offButtons = Dispel(true, false)
     for _, b in ipairs(offButtons) do assert(Calls(b) == 0, "a button with the dispel highlight off got " .. Calls(b) .. " calls") end
+    -- pandemic on: builds its four edges with Border's anchors and width on demand
+    config.auraPandemicHighlight = true
+    local _, panButtons, panFirst = Dispel(true, true)
+    for _, b in ipairs(panButtons) do
+        local pandemic, style
+        for index = panFirst, #frames do
+            local frame = frames[index]
+            if frame.kind == "Frame" and rawget(frame, "parent") == b and frame.level == 4 then pandemic = frame end
+        end
+        assert(pandemic, "no pandemic frame")
+        for index = panFirst, #frames do
+            local frame = frames[index]
+            if frame.kind == "Frame" and rawget(frame, "parent") == pandemic and frame.level == 4 then style = frame end
+        end
+        assert(style, "no pandemic style frame")
+        local edges = {}
+        for index = panFirst, #frames do
+            local frame = frames[index]
+            if frame.kind == "Texture" and rawget(frame, "parent") == style then edges[#edges + 1] = frame end
+        end
+        assert(#edges == 4, #edges .. " pandemic edges")
+        for i, edge in ipairs(edges) do
+            local edgePoints = rawget(edge, "points")
+            assert(edgePoints and #edgePoints == 2 and Anchor(edgePoints[1], want[i][1], style, want[i][1])
+                and Anchor(edgePoints[2], want[i][2], style, want[i][2]), "pandemic edge " .. i .. " anchors")
+            local side = i <= 2 and "height" or "width"
+            assert((i <= 2 and edge.SetHeightArgs or edge.SetWidthArgs)[1] == 2, "pandemic edge " .. i .. " " .. side)
+        end
+    end
+    config.auraPandemicHighlight = nil
     local _, enrageOff = Dispel(false, true)
     assert(Names(Options(enrageOff[1]).customDispelColorMap) == "Bleed|Curse|Disease|Magic|Poison", "enrage off still colours enrages")
     config.auraDispelHighlight, config.auraEnrageHighlight, config.auraHighlightSize = nil, nil, nil

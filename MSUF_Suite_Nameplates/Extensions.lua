@@ -5,7 +5,7 @@ local Side = NS.NameplateKinds.Side
 local Markers = P.UnitMarkers
 local Extensions = { inUse = false }
 P.Extensions = Extensions
-local M, plan, context, hasFocus, targetState, hideEnemies, opacityCombat
+local M, plan, context, hasFocus, targetState, focusState, hideEnemies, opacityCombat
 local states, restores = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 local castStates = setmetatable({}, { __mode = "k" })
 local subscribed = {}
@@ -15,18 +15,10 @@ local restoreFrame, hooked, metadataJob, allMetadata
 local IN_COMBAT, RANGE_OWNER = { inCombat = true }, "MSUF_Suite_NameplateExtensions"
 local ExpireInterrupts
 
-local function Safe(region)
-    return not NS.IsSecret(region) and region and not NS.Safety.IsForbidden(region)
-end
-
-local function PublicUnit(unit)
-    return not NS.IsSecret(unit) and type(unit) == "string"
-end
-
-local function Same(unit, other)
-    local same = UnitIsUnit(unit, other)
-    return not NS.IsSecret(same) and same == true
-end
+local function Safe(region) return not NS.IsSecret(region) and region and not NS.Safety.IsForbidden(region) end
+local function PublicUnit(unit) return not NS.IsSecret(unit) and type(unit) == "string" end
+local function Same(unit, other) local same = UnitIsUnit(unit, other) return not NS.IsSecret(same) and same == true end
+local function Is(value, expected) return not NS.IsSecret(value) and value == expected end
 
 local function FocusPresent()
     local exists = UnitExists("focus")
@@ -35,10 +27,6 @@ local function FocusPresent()
     local hostile = UnitCanAttack("player", "focus")
     if NS.IsSecret(hostile) then return nil end
     return hostile == true
-end
-
-local function Is(value, expected)
-    return not NS.IsSecret(value) and value == expected
 end
 
 local function EnemyHidden(load, event)
@@ -52,12 +40,9 @@ local function EnemyHidden(load, event)
         if load.enemyHideInGroup and Is(grouped, true) or load.enemyHideSolo and Is(grouped, false) then return true end
     end
     if load.enemyHideInInstance and Is(IsInInstance(), true) then return true end
-    if load.enemyHideInVehicle and (Is(UnitHasVehicleUI("player"), true) or Is(UnitInVehicle("player"), true)) then
-        return true
-    end
-    if load.enemyHideMounted and Is(IsMounted(), true) then return true end
-    if load.enemyHideResting and Is(IsResting(), true) then return true end
-    if load.enemyHideStealthed and Is(IsStealthed(), true) then return true end
+    if load.enemyHideInVehicle and (Is(UnitHasVehicleUI("player"), true) or Is(UnitInVehicle("player"), true)) then return true end
+    if load.enemyHideMounted and Is(IsMounted(), true) or load.enemyHideResting and Is(IsResting(), true)
+        or load.enemyHideStealthed and Is(IsStealthed(), true) then return true end
     return load.enemyHideInHousing == true and C_Housing and C_Housing.IsInsideHouseOrPlot
         and Is(C_Housing.IsInsideHouseOrPlot(), true) or false
 end
@@ -202,52 +187,35 @@ ExpireInterrupts = function()
     local now = GetTime()
     for _, state in pairs(states) do
         if state.interruptUntil and state.interruptUntil <= now then
-            if L.Mutable(state, state.uf) then
-                E.EndInterrupt(state)
-            else
-                state.interruptUntil, state.interruptExpired = nil, true
-            end
+            if L.Mutable(state, state.uf) then E.EndInterrupt(state) else state.interruptUntil, state.interruptExpired = nil, true end
         end
     end
     ArmInterrupts()
 end
 
 local function Retire(state, releasing)
-    if not L.Restore(state, releasing) then
-        T.Unwatch(state)
-        return false
-    end
+    if not L.Restore(state, releasing) then T.Unwatch(state) return false end
     T.Hide(state)
     T.Invalidate(state)
     E.Hide(state)
     if state.unitMarker then Markers.Release(state) end
     state.unit, state.plan, state.casting, state.castID, state.interruptExpired = nil, nil, nil, nil, nil
-    state.watchesCast = nil
+    state.watchesCast, state.castPresentation = nil, nil
     state.focus, state.relevant, state.range, state.rangeValue, state.visible = nil, nil, nil, nil, nil
     state.rangeSeed, state.rangeSpell, state.interaction = nil, nil, nil
     state.opacity, state.injured, state.loadHidden = nil, nil, nil
-    if targetState == state then
-        targetState = nil
-        RangeSubscription()
-    end
+    if targetState == state then targetState = nil RangeSubscription() end
+    if focusState == state then focusState = nil end
     return true
 end
-
 local function FlushRestores()
     for state in pairs(restores) do if Retire(state) then restores[state] = nil end end
     if restoreFrame and not next(restores) then restoreFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     Extensions.inUse = plan and plan.enabled or next(restores) ~= nil
 end
-
-local function RestoreEvent()
-    NS.Dispatch(FlushRestores)
-end
-
+local function RestoreEvent() NS.Dispatch(FlushRestores) end
 local function ArmRestores()
-    if not restoreFrame then
-        restoreFrame = S.CreateFrame("Frame")
-        restoreFrame:SetScript("OnEvent", RestoreEvent)
-    end
+    if not restoreFrame then restoreFrame = S.CreateFrame("Frame") restoreFrame:SetScript("OnEvent", RestoreEvent) end
     restoreFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     Extensions.inUse = true
 end
@@ -255,10 +223,8 @@ end
 function Extensions.Restore(uf, releasing)
     local state = states[uf]
     if not state or not state.unit then return end
-    if targetState == state then
-        targetState = nil
-        RangeSubscription()
-    end
+    if targetState == state then targetState = nil RangeSubscription() end
+    if focusState == state then focusState = nil end
     if Retire(state, releasing) then
         restores[state] = nil
     else
@@ -268,13 +234,8 @@ function Extensions.Restore(uf, releasing)
     end
 end
 
-function Extensions.BeforeNameFilter(uf)
-    local state = states[uf]
-    if state then L.RestoreName(state) end
-end
+function Extensions.BeforeNameFilter(uf) local state = states[uf] if state then L.RestoreName(state) end end
 
--- A roster update can release the group filter while the same cast is
--- running. Resume its opacity without repainting the rest of the plate.
 function Extensions.ResumeName(uf)
     local state = states[uf]
     if state and state.unit and M.activeUnits[state.unit] == uf and not restores[state] then L.Name(state) end
@@ -289,10 +250,9 @@ local function CastPresent(unit)
     return duration ~= nil
 end
 
--- A cast event that already presented the cast state leaves the native show or hide nothing to do.
 local function NativeCastShown(cast)
     local state = castStates[cast]
-    if not state or not state.watchesCast or state.cast ~= cast or restores[state]
+    if not state or not state.castPresentation or state.cast ~= cast or restores[state]
         or not state.unit or not M.active or not Extensions.usesCasts or not Safe(state.uf) then return end
     local casting = CastPresent(state.unit)
     if casting ~= state.casting then state.casting = casting Presentation(state) end
@@ -300,7 +260,7 @@ end
 
 local function NativeCastHidden(cast)
     local state = castStates[cast]
-    if not state or state.casting == false or not state.watchesCast or state.cast ~= cast or restores[state]
+    if not state or state.casting == false or not state.castPresentation or state.cast ~= cast or restores[state]
         or not state.unit or not M.active or not Extensions.usesCasts or not Safe(state.uf) then return end
     state.casting = false
     Presentation(state)
@@ -309,14 +269,19 @@ end
 local function ObserveCast(state, changedBar)
     local kind, side = state.kind, plan[state.scope]
     local rule = plan.kinds[kind]
-    local watch = Extensions.usesCasts and (side.nameCast > 1 or side.interrupt or side.castScale ~= 1
+    local pres = Extensions.usesCasts and (side.nameCast > 1 or side.castScale ~= 1
         or plan.focusReminder and kind == "enemyNpc" or plan.contextEnabled and rule and rule.castVisibility > 1)
-    if not watch then
-        state.watchesCast, state.casting, state.castID = nil, nil, nil
+    if not pres and not (Extensions.usesCasts and side.interrupt) then
+        state.watchesCast, state.castPresentation, state.casting, state.castID = nil, nil, nil, nil
         return
     end
-    if not state.watchesCast or changedBar then state.casting = CastPresent(state.unit) end
     state.watchesCast = true
+    if not pres then
+        state.castPresentation, state.casting = nil, nil
+        return
+    end
+    if not state.castPresentation or changedBar then state.casting = CastPresent(state.unit) end
+    state.castPresentation = true
     local cast = state.cast
     if not cast then return end
     local previous = castStates[cast]
@@ -324,6 +289,10 @@ local function ObserveCast(state, changedBar)
     if previous then return end
     cast:HookScript("OnShow", NativeCastShown)
     cast:HookScript("OnHide", NativeCastHidden)
+end
+
+local function PresentIfLive(state)
+    if state and state.unit and not restores[state] and Safe(state.uf) then Presentation(state) end
 end
 
 local function SetInteraction(state)
@@ -347,41 +316,45 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
         Extensions.Restore(uf)
         if restores[state] then return end
     end
-    if not state then
-        state = { uf = uf, health = health, owner = M }
-        states[uf] = state
-    end
+    if not state then state = { uf = uf, health = health, owner = M } states[uf] = state end
     local mutable = L.Mutable(state, uf)
-    local fresh = state.unit == nil
-    if fresh then
-        state.plate = C_NamePlate.GetNamePlateForUnit(unit)
-        state.unit = unit
-    end
+    if state.unit == nil then state.plate, state.unit = C_NamePlate.GetNamePlateForUnit(unit), unit end
     if state.plan ~= plan or state.prefix ~= prefix then T.Invalidate(state) state.layoutPlan = nil end
     local previousCast = state.cast
     state.health, state.cast, state.prefix, state.plan = health, Safe(cast) and cast or nil, prefix, plan
     P.Layout.Observe(uf)
-    if state.interruptExpired then E.EndInterrupt(state) state.interruptExpired = nil end
+    if state.interruptExpired or state.interruptVisual and state.interruptVisual.active and not state.interruptUntil then
+        E.EndInterrupt(state) state.interruptExpired = nil
+    end
     state.kind = plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
     state.scope = X.OpacityScope(state.kind) or prefix
     ObserveCast(state, state.cast ~= previousCast)
-    state.focus = (plan[state.scope].focusScale ~= 1 or plan.focusReminder) and Same(unit, "focus") or false
+    state.focus = plan[state.scope].focusScale ~= 1 and Same(unit, "focus") or false
+    if state.focus then
+        local prev = focusState
+        focusState = state
+        if prev and prev ~= state then prev.focus = false PresentIfLive(prev) end
+    elseif focusState == state then
+        focusState = nil
+    end
     SetInteraction(state)
-    if plan.range and Same(unit, "target") then targetState = state end
+    if plan.range and Same(unit, "target") then
+        local prev = targetState
+        targetState = state
+        if prev and prev ~= state then if prev.unit and not restores[prev] then SeedRange(prev) end PresentIfLive(prev) end
+    elseif targetState == state then
+        targetState = nil
+    end
     state.relevant = Relevant(state)
     if plan.range then SeedRange(state) end
-    L.Anchors(state)
+    if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
     PlateLayers(state, true)
     Presentation(state)
     if mutable then
         if P.FriendlyNames.nameOnlyEnabled and P.FriendlyNames.IsNameOnly(uf) then
-            T.Apply(state)
-            E.Hide(state)
+            T.Apply(state) E.Hide(state)
         else
-            E.Resume(state)
-            T.Apply(state)
-            E.Execute(state)
-            E.Identity(state)
+            E.Resume(state) T.Apply(state) E.Execute(state) E.Identity(state)
         end
     end
 end
@@ -391,7 +364,7 @@ function Extensions.RepaintLayers(uf)
     if not state or not state.unit or restores[state] or not plan.opacity then return end
     if not Safe(uf) or not Safe(state.health) then return end
     PlateLayers(state, true)
-    L.Name(state)
+    L.Name(state, true)
 end
 
 local function UpdateKind(uf, unit)
@@ -403,7 +376,7 @@ local function UpdateKind(uf, unit)
     ObserveCast(state)
     SetInteraction(state)
     if state == targetState then SeedRange(state) end
-    L.Anchors(state)
+    if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
     PlateLayers(state)
     Presentation(state)
     if L.Mutable(state, uf) then T.Apply(state) end
@@ -422,12 +395,10 @@ end
 
 function Extensions.NeutralHandler()
     local features = P.EasyFeatures
-    if plan.promotes or features and features.splitEnemyPatterns then
-        return NeutralEvent
-    end
+    if plan.promotes or features and features.splitEnemyPatterns then return NeutralEvent end
 end
 
-local function DataEvent(_, event, unit)
+local function DataEvent(_, event, unit, powerToken)
     if not M.active or not plan.enabled or not PublicUnit(unit) then return end
     local uf = M.activeUnits[unit]
     local state = uf and states[uf]
@@ -438,16 +409,19 @@ local function DataEvent(_, event, unit)
             and L.Mutable(state, uf) then E.Execute(state) end
         return
     end
-    if event ~= "UNIT_NAME_UPDATE" and state.metadataReady and state.textPlan == state.interaction
-        and not (state.interaction and state.interaction.textRoutes[event]) then return end
+    local scope = state.interaction
+    if event ~= "UNIT_NAME_UPDATE" and not (scope and scope.textRoutes[event]) then
+        if state.metadataReady and state.textPlan == scope
+            or not plan.neutralQuestText and (not scope or #scope.slots == 0 and not scope.titleSlot) then return end
+    end
     if not L.Mutable(state, uf) then return end
     if event == "UNIT_NAME_UPDATE" then state.metadataReady = nil E.Identity(state) end
-    T.Apply(state, event)
+    T.Apply(state, event, powerToken)
 end
 
 local function TargetEvent(module, event, unit)
     module:OnAggroTargetChanged(unit)
-    DataEvent(module, event, unit)
+    if Extensions.unitEvents and Extensions.unitEvents[event] then DataEvent(module, event, unit) end
 end
 
 local needsNameData, nameEventUnits
@@ -474,37 +448,24 @@ local function RefreshMarkers(module, event, unit)
     Markers.Refresh(plan.markers, event, BoundUnit(module, unit), states, module.activeUnits, restores, Presentation)
 end
 
-function Extensions.OnUnit(_, event, unit)
-    DataEvent(M, event, unit)
+function Extensions.OnUnit(_, event, unit, powerToken)
+    if event == "UNIT_NAME_UPDATE" or Extensions.unitEvents and Extensions.unitEvents[event] then DataEvent(M, event, unit, powerToken) end
 end
 
 local function MetadataPass()
     if not M.active then return end
     local full = allMetadata
-    if full then
-        for _, state in pairs(states) do T.pendingMetadata[state] = true end
-        allMetadata = nil
-    end
+    if full then for _, state in pairs(states) do T.pendingMetadata[state] = true end allMetadata = nil end
     for state in pairs(T.pendingMetadata) do
         T.pendingMetadata[state] = nil
         if state.unit and M.activeUnits[state.unit] == state.uf and not restores[state] and L.Mutable(state, state.uf) then
-            if full then
-                state.metadataReady = nil
-                T.Apply(state)
-            else
-                T.Apply(state, "TOOLTIP_DATA_UPDATE")
-            end
+            if full then state.metadataReady = nil T.Apply(state) else T.Apply(state, "TOOLTIP_DATA_UPDATE") end
         end
     end
 end
 
-function Extensions.OnMetadata()
-    if metadataJob then allMetadata = true metadataJob:Request() end
-end
-
-function Extensions.OnQuestMetadata()
-    if metadataJob and T.QueueQuests() then metadataJob:Request() end
-end
+function Extensions.OnMetadata() if metadataJob then allMetadata = true metadataJob:Request() end end
+function Extensions.OnQuestMetadata() if metadataJob and T.QueueQuests() then metadataJob:Request() end end
 
 local function TooltipChanged(_, event, id)
     if not metadataJob then return end
@@ -543,11 +504,14 @@ function Extensions.OnCast(_, event, unit, _, _, fourth, fifth, sixth)
     local uf = M.activeUnits[unit]
     local state = uf and states[uf]
     if not state or not state.watchesCast or restores[state] or state.unit ~= unit or not Safe(uf) then return end
-    local interrupt = plan[state.scope].interrupt
+    local interrupt, wasCasting = plan[state.scope].interrupt, state.casting
     if START[event] then
-        state.casting = true
+        if state.castPresentation then state.casting = true end
         state.castID = not NS.IsSecret(fourth) and fourth or nil
-        if interrupt then E.EndInterrupt(state) end
+        if interrupt and (state.interruptUntil or state.interruptExpired or state.interruptVisual and state.interruptVisual.active) then
+            E.EndInterrupt(state)
+            state.interruptExpired = nil
+        end
     else
         local castID, interrupter = fourth, nil
         if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
@@ -556,31 +520,61 @@ function Extensions.OnCast(_, event, unit, _, _, fourth, fifth, sixth)
             castID, interrupter = sixth, fifth
         end
         if not NS.IsSecret(castID) and castID ~= nil and state.castID ~= nil and castID ~= state.castID then return end
-        state.casting = false
+        if state.castPresentation then state.casting = false end
         local interrupted = interrupt and (event == "UNIT_SPELLCAST_INTERRUPTED"
             or not NS.IsSecret(interrupter) and type(interrupter) == "string" and interrupter ~= ""
             or event == "UNIT_SPELLCAST_EMPOWER_STOP" and not NS.IsSecret(fourth) and fourth == false)
         if interrupted and L.Mutable(state, uf) then E.Interrupt(state, interrupter) ArmInterrupts() end
     end
-    Presentation(state)
+    if state.castPresentation and state.casting ~= wasCasting then Presentation(state) end
 end
 
-function Extensions.OnSelection()
+local function PlateState(token)
+    local plate = C_NamePlate.GetNamePlateForUnit(token)
+    local uf = Safe(plate) and plate.UnitFrame
+    local state = Safe(uf) and states[uf]
+    if state and state.unit and not restores[state] then return state end
+end
+
+function Extensions.OnSelection(kind)
     if not plan or not plan.enabled or not M.active then return end
-    if plan.enemyLoad then ReadEnemyLoad() end
-    if plan.focusReminder then hasFocus = FocusPresent() else hasFocus = nil end
-    local previous = targetState
-    targetState = nil
-    for _, state in pairs(states) do
-        if state.unit and not restores[state] and Safe(state.uf) then
-            state.focus = (plan[state.scope].focusScale ~= 1 or plan.focusReminder) and Same(state.unit, "focus") or false
-            if plan.range and Same(state.unit, "target") then
-                targetState = state
-                SeedRange(state)
-            elseif state == previous then
-                SeedRange(state)
+    local loadChanged = plan.enemyLoad ~= nil and ReadEnemyLoad()
+    local oldFocus = hasFocus
+    hasFocus = plan.focusReminder and FocusPresent() or nil
+    local reminderChanged = plan.focusReminder and hasFocus ~= oldFocus
+    local prevTarget, newTarget, prevFocus, newFocus = targetState, targetState, focusState, focusState
+    if plan.range and kind ~= "focus" then
+        newTarget = PlateState("target")
+        if newTarget ~= prevTarget then
+            targetState = newTarget
+            if prevTarget and prevTarget.unit and not restores[prevTarget] then SeedRange(prevTarget) end
+            if newTarget then SeedRange(newTarget) end
+        end
+    end
+    if plan.focusScaled and kind ~= "target" then
+        newFocus = PlateState("focus")
+        if newFocus and plan[newFocus.scope].focusScale == 1 then newFocus = nil end
+        if newFocus ~= prevFocus then
+            focusState = newFocus
+            if prevFocus then prevFocus.focus = false end
+            if newFocus then newFocus.focus = true end
+        end
+    end
+    local tChanged, fChanged = prevTarget ~= newTarget, prevFocus ~= newFocus
+    if loadChanged or reminderChanged then
+        for _, state in pairs(states) do
+            if state.unit and not restores[state] and Safe(state.uf)
+                and (tChanged and (state == prevTarget or state == newTarget)
+                    or fChanged and (state == prevFocus or state == newFocus)
+                    or loadChanged and X.IsEnemy(state.kind) or reminderChanged and state.kind == "enemyNpc") then
+                Presentation(state)
             end
-            Presentation(state)
+        end
+    else
+        if tChanged then PresentIfLive(prevTarget) PresentIfLive(newTarget) end
+        if fChanged then
+            if prevFocus ~= prevTarget and prevFocus ~= newTarget then PresentIfLive(prevFocus) end
+            if newFocus ~= prevTarget and newFocus ~= newTarget then PresentIfLive(newFocus) end
         end
     end
     if plan.range then RangeSubscription() end
@@ -615,17 +609,33 @@ function Extensions.RangeSpellChanged()
     if targetState and Safe(targetState.uf) then Presentation(targetState) end
 end
 
+local function RefreshCombatLoad(loadChanged, combatChanged)
+    if not loadChanged and not combatChanged then return end
+    for _, state in pairs(states) do
+        if state.unit and not restores[state] and Safe(state.uf) then
+            if loadChanged and X.IsEnemy(state.kind) then
+                Presentation(state)
+            elseif combatChanged and state.layerFade then
+                ApplyAlpha(state)
+            end
+        end
+    end
+end
+
 function Extensions.OnCombatEnded()
     FlushRestores()
-    if plan and plan.enabled then
-        Extensions.OnContext(nil, "PLAYER_REGEN_ENABLED")
-        if plan.neutralQuestText then Extensions.OnQuestMetadata() end
-    end
+    if not plan or not plan.enabled or not M.active then return end
+    local loadChanged = plan.enemyLoad ~= nil and ReadEnemyLoad("PLAYER_REGEN_ENABLED")
+    local combatChanged = plan.opacityCombat and opacityCombat == true
+    if combatChanged then opacityCombat = false end
+    RefreshCombatLoad(loadChanged, combatChanged)
+    if plan.neutralQuestText then Extensions.OnQuestMetadata() end
 end
 
 local function NativeAnchors(uf)
     local state = states[uf]
     if not state or restores[state] or not state.unit or not M.active or not plan.enabled then return end
+    if not plan.castLayout and not state.raidMoved and not state.iconMoved and state.baseCastLevel == nil then return end
     state.raidMoved, state.iconMoved, state.layoutPlan = nil, nil, nil
     L.Anchors(state, true)
 end
@@ -652,22 +662,11 @@ end
 
 local function EnemyLoadEvent(_, event, unit)
     if not M.active then return end
-    if event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
-        if not PublicUnit(unit) or unit ~= "player" then return end
-    end
+    if (event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE") and (not PublicUnit(unit) or unit ~= "player") then return end
     local changed = ReadEnemyLoad(event)
     local combatChanged = event == "PLAYER_REGEN_DISABLED" and plan.opacityCombat and not opacityCombat
     if combatChanged then opacityCombat = true end
-    if not changed and not combatChanged then return end
-    for _, state in pairs(states) do
-        if state.unit and not restores[state] and Safe(state.uf) then
-            if changed and X.IsEnemy(state.kind) then
-                Presentation(state)
-            elseif combatChanged and state.layerFade then
-                ApplyAlpha(state)
-            end
-        end
-    end
+    RefreshCombatLoad(changed, combatChanged)
 end
 
 local LOAD_EVENTS = {
@@ -790,6 +789,7 @@ function Extensions.Configure(module)
         Extensions.inUse = next(restores) ~= nil
     end
     if not plan.range then targetState = nil end
+    if not plan.focusScaled then focusState = nil end
     RangeSubscription()
 end
 
@@ -799,7 +799,7 @@ function Extensions.Disable()
     Extensions.usesRange, Extensions.usesCasts, Extensions.unitEvents = nil, nil, nil
     Subscriptions()
     for uf in pairs(states) do Extensions.Restore(uf) end
-    targetState = nil
+    targetState, focusState = nil, nil
     RangeSubscription()
     M.context:Cancel(ExpireInterrupts)
     if metadataJob then metadataJob:Cancel() metadataJob = nil end

@@ -7,9 +7,7 @@ local Views, Side, LOOK_BLIZZARD = Kinds.Views, Kinds.Side, private.Mode.LOOK_BL
 local PlateScope, UnitKinds, UnitKind = private.PlateScope, private.UnitKinds, NS.NameplateExtensions.UnitKind
 local M
 
-local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
-end
+local Safe = private.CanAccess
 
 local RestorePlateFonts = private.HealthAppearance.RestoreFonts
 
@@ -67,14 +65,14 @@ local function Facts(health)
     return facts
 end
 
-local function ReadFacts(uf, unit, facts)
-    local scope = PlateScope(uf)
+local function ReadFacts(uf, unit, facts, scope)
     local prefix, config = scope and Side[scope], scope and Views[scope]
     local typeOnName = Names.typeColorInUse and prefix == "enemy"
     if not prefix or (config.look == LOOK_BLIZZARD or not config[prefix]) and not typeOnName then return end
     if not S.Public(unit) or type(unit) ~= "string" then return end
     local focus = UnitIsUnit(unit, "focus")
-    if S.Public(focus) and focus == true then M.focusUF = uf end
+    local isFocus = S.Public(focus) and focus == true
+    if isFocus then M.focusUF = uf end
     local kind = UnitKinds[uf]
     if kind ~= "enemyNpc" and kind ~= "neutralNpc" and kind ~= "friendlyNpc" then return end
     local color = prefix == "enemy" and config.look ~= LOOK_BLIZZARD and config.enemyRoleColors and Roles.allowedFor[scope]
@@ -83,13 +81,14 @@ local function ReadFacts(uf, unit, facts)
     if not color and not elite and not quest and not typeOnName then return end
     local classification = UnitClassification(unit)
     if not S.Public(classification) then classification = false end
-    if elite then facts.marker = Roles.Marker(unit, classification) end
+    local marker, level
+    if elite then marker, level = Roles.Marker(unit, classification) facts.marker = marker end
     facts.wantsQuest = quest or color and config.enemyQuestColors and config.enemyQuestEnabled ~= false
     if facts.wantsQuest then facts.quest = Roles.Quest(unit) end
-    if (color or typeOnName) and M.active then facts.kind = Roles.Classify(unit, classification) end
+    if (color or typeOnName) and M.active then facts.kind = Roles.Classify(unit, classification, level) end
     if color and M.active then
         facts.colored = true
-        Roles.Base(facts, unit, uf, kind)
+        Roles.Base(facts, unit, uf, kind, scope, isFocus)
     end
 end
 
@@ -99,8 +98,9 @@ local function SetRole(uf, unit, kind)
     if not Safe(health) then return end
     UnitKinds[uf] = kind or UnitKind(uf, unit)
     M.units[health] = unit
+    local scope = PlateScope(uf)
     local facts = Facts(health)
-    ReadFacts(uf, unit, facts)
+    ReadFacts(uf, unit, facts, scope)
     M.roles[health] = facts.colored and Roles.Get(facts, unit, uf) or nil
 end
 

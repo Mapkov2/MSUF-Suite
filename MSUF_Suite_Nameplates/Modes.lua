@@ -81,8 +81,25 @@ local suppressed = scopes.suppressed
 local hidden = setmetatable({}, { __mode = "k" })
 
 local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
+    return S.Public(frame) and frame and not NS.Safety.IsForbidden(frame)
 end
+
+-- Public, non-forbidden and permitted by the client's current access restriction
+-- context (12.2 DenyTaintedAccess* flags). Shared across Nameplates modules.
+local Safety = NS.Safety
+local function CanAccessBase(frame)
+    return frame and not Safety.IsForbidden(frame)
+end
+local function CanAccessContext(frame)
+    if not Public(frame) or not frame or Safety.IsForbidden(frame) then return false end
+    local check = frame.CanBeAccessedInContext
+    if not Public(check) then return false end
+    if not check then return true end
+    local allowed = check(frame)
+    return Public(allowed) and allowed == true
+end
+private.CanAccessContext = CanAccessContext
+private.CanAccess = NS.Client.requiresQuantityTag and CanAccessContext or CanAccessBase
 
 function scopes.Allowed(uf, unit)
     if not active or not Safe(uf) then return true end
@@ -95,16 +112,10 @@ function scopes.Allowed(uf, unit)
 end
 private.SkinAllowed = scopes.Allowed
 
-local function Accessible(uf)
-    if not uf.CanBeAccessedInContext then return true end
-    local accessible = uf:CanBeAccessedInContext()
-    return S.Public(accessible) and accessible == true
-end
-
 local function HideHostile(uf, state)
     local L = private.ExtensionLayout
-    if not Accessible(uf) then
-        module.pendingPlates[uf] = true
+    if not CanAccessContext(uf) then
+        if Public(uf) and uf then module.pendingPlates[uf] = true end
         return
     end
     if L.HitTest(state, true) then L.Alpha(state, 0) end
@@ -130,7 +141,7 @@ function scopes.RestoreVisibility(uf)
         -- The UnitFrame alpha and the outer plate's hit-test area have
         -- different access rules. Release each when its owner permits it.
         if state.baseAlpha ~= nil then
-            if Accessible(uf) then
+            if CanAccessContext(uf) then
                 L.Alpha(state, 1)
             else
                 module.pendingPlates[uf] = true
@@ -153,7 +164,8 @@ local function Suppress(uf)
         if not state then
             local unit = uf.unit
             if not S.Public(unit) or type(unit) ~= "string" then return end
-            state = { uf = uf, owner = module, plate = C_NamePlate.GetNamePlateForUnit(unit) }
+            local plate = C_NamePlate.GetNamePlateForUnit(unit)
+            state = { uf = uf, owner = module, plate = S.Public(plate) and plate or nil }
             hidden[uf] = state
         end
         HideHostile(uf, state)

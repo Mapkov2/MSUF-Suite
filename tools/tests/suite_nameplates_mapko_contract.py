@@ -183,7 +183,7 @@ for _, forever in ipairs({ false, true }) do
     newer.enemyFocusMarkerX, newer.enemyFocusMarkerY = -56, 0
     -- Nameplate looks: the mouseover highlight, the level color, the threshold
     -- line width and the friendly cast sizes start on today's look.
-    local looks = { friendlyCastHeight = 0, friendlyCastIconSize = 0, friendlyCastTimeFormat = 1,
+    local looks = { plateSize = 1, friendlyCastHeight = 0, friendlyCastIconSize = 0, friendlyCastTimeFormat = 1,
         mouseoverHighlight = false, mouseoverHighlightColor = "ffffff", enemyLevelColor = false, enemyThresholdWidth = 1,
         enemyOutlineMode = 1, friendlyOutlineMode = 1, highlightTarget = false, highlightFocus = false,
         highlightAggro = false, highlightAggroOverride = false, highlightMouseover = false, highlightBorderSize = 2,

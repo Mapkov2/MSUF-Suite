@@ -291,14 +291,20 @@ function Hover.SyncPointer(uf)
     if pointerNames[uf] then StopTrackingName(uf) end
 end
 
-function Hover.SetOpacity(uf, health, prefix, text, power, cast)
+function Hover.SetOpacity(uf, health, prefix, text, power, cast, force)
     if not Safe(uf) or not Safe(health) then return end
     local current = opacity[uf]
     local name = text and text * cast
     if not text or text == 1 and power == 1 and name == 1 then
-        if not current then return end
+        if not current then
+            if force then Hover.Apply(uf, health, prefix, true) end
+            return
+        end
         opacity[uf] = nil
-    elseif not current or current.text ~= text or current.power ~= power or current.name ~= name then
+    elseif current then
+        if current.text == text and current.power == power and current.name == name and not force then return end
+        current.text, current.power, current.name = text, power, name
+    else
         opacity[uf] = { text = text, power = power, name = name }
     end
     Hover.Apply(uf, health, prefix, true)

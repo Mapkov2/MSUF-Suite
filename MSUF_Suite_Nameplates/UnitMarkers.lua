@@ -32,6 +32,7 @@ local function Compile(config)
     }
 end
 
+local formatCache = {}
 function Markers.Context(plan)
     local _, kind = IsInInstance()
     local arena, battle = NS.Public(kind) and kind == "arena", NS.Public(kind) and kind == "pvp"
@@ -47,7 +48,7 @@ function Markers.Context(plan)
                 local _, name = GetSpecializationInfoByID(id)
                 name = Text(name)
                 if name then
-                    local abbreviation = NS.NameplatePortableText.Format({}, name, "CUT", 4, false, "RIGHT")
+                    local abbreviation = NS.NameplatePortableText.Format(formatCache, name, "CUT", 4, false, "RIGHT")
                     text = text and (text .. " " .. abbreviation) or abbreviation
                 end
             end
@@ -93,15 +94,28 @@ end
 
 local function GroupPointer(state, marker, show, size)
     if not show then
-        if marker.labels.group then marker.labels.group:Hide() end
+        if marker.groupShown and marker.labels.group then
+            marker.labels.group:Hide()
+            marker.groupShown = false
+        end
         return
     end
     local label = Glyph(marker, "group", 0, size)
     local _, token = UnitClass(state.unit)
-    local color = Text(token) and RAID_CLASS_COLORS[token]
-    if color then label:SetTextColor(color.r, color.g, color.b) else label:SetTextColor(1, 1, 1) end
-    label:SetText("▼")
-    label:Show()
+    local key = Text(token) or ""
+    if marker.groupClass ~= key then
+        local color = key ~= "" and RAID_CLASS_COLORS[key]
+        if color then label:SetTextColor(color.r, color.g, color.b) else label:SetTextColor(1, 1, 1) end
+        marker.groupClass = key
+    end
+    if not marker.groupText then
+        label:SetText("▼")
+        marker.groupText = true
+    end
+    if not marker.groupShown then
+        label:Show()
+        marker.groupShown = true
+    end
 end
 
 local function ArenaLabels(state, marker, plan, show, size)
@@ -120,12 +134,14 @@ local function ArenaLabels(state, marker, plan, show, size)
     end
 end
 
+local Safe = private.CanAccess
+
 local function ObjectiveAtlas(state, plan, own)
     if not own.objectives or not plan.inBattle then return end
     local classification = UnitPvpClassification(state.unit)
     if not S.Finite(classification) then return end
     local native = state.uf.ClassificationFrame
-    if native and not NS.Safety.IsForbidden(native) then
+    if Safe(native) then
         local shown = native:IsShown()
         if not NS.Public(shown) or shown then return end
     end
@@ -142,10 +158,9 @@ end
 -- plan: the markers plan of the nameplates plan (Markers.Extend), own: the rules of the plate's type in it.
 function Markers.Paint(state, plan)
     local own = plan and plan.types[PlateScope(state.uf)]
-    if not Layout.Mutable(state, state.uf) then return end
     local player = state.kind == "friendlyPlayer" or state.kind == "enemyPlayer"
     if not own or state.visible == false or not player then
-        Markers.Release(state)
+        if state.unitMarker and Layout.Mutable(state, state.uf) then Markers.Release(state) end
         return
     end
     local group = state.prefix == "friendly" and plan.group and GroupMember(state.unit)
@@ -153,15 +168,19 @@ function Markers.Paint(state, plan)
     local atlas = ObjectiveAtlas(state, plan, own)
     local marker = state.unitMarker
     if not group and not arena and not atlas then
-        if marker then marker.frame:Hide() end
+        if marker and marker.frameShown ~= false and Layout.Mutable(state, state.uf) then
+            marker.frame:Hide()
+            marker.frameShown = false
+        end
         return
     end
+    if not Layout.Mutable(state, state.uf) then return end
     marker = marker or NewMarker(state.uf)
     state.unitMarker = marker
     if marker.y ~= own.y then
         marker.frame:ClearAllPoints()
         local label = state.uf.name
-        local anchor = NS.Public(label) and label and not NS.Safety.IsForbidden(label) and label or state.uf
+        local anchor = Safe(label) and label or state.uf
         marker.frame:SetPoint("BOTTOM", anchor, "TOP", 0, own.y)
         marker.y = own.y
     end
@@ -170,13 +189,26 @@ function Markers.Paint(state, plan)
     marker.arena = arena
     if atlas then
         local indicator = Image(marker, "objective", 20)
-        indicator:SetSize(own.size, own.size)
-        indicator:SetAtlas(atlas)
-        indicator:Show()
-    elseif marker.objective then
+        if marker.objectiveSize ~= own.size then
+            indicator:SetSize(own.size, own.size)
+            marker.objectiveSize = own.size
+        end
+        if marker.objectiveAtlas ~= atlas then
+            indicator:SetAtlas(atlas)
+            marker.objectiveAtlas = atlas
+        end
+        if not marker.objectiveShown then
+            indicator:Show()
+            marker.objectiveShown = true
+        end
+    elseif marker.objective and marker.objectiveShown then
         marker.objective:Hide()
+        marker.objectiveShown = false
     end
-    marker.frame:Show()
+    if not marker.frameShown then
+        marker.frame:Show()
+        marker.frameShown = true
+    end
 end
 
 -- Every plate type has its own marker rules (types, by plate type); the arena labels and the group pointer are
@@ -202,13 +234,21 @@ end
 function Markers.Refresh(plan, event, unit, states, activeUnits, restores, paint)
     if not plan then return end
     if event == "UNIT_CLASSIFICATION_CHANGED" then
+        if not plan.inBattle then return end
         local state = unit and states[activeUnits[unit]]
-        if state and not restores[state] and not NS.Safety.IsForbidden(state.uf) then paint(state) end
+        if state and (state.kind == "friendlyPlayer" or state.kind == "enemyPlayer")
+            and not restores[state] and Safe(state.uf) then
+            Markers.Paint(state, plan)
+        end
         return
     end
     Markers.Context(plan)
+    local wantedKind = event == "GROUP_ROSTER_UPDATE" and "friendlyPlayer" or "enemyPlayer"
     for _, state in pairs(states) do
-        if state.unit and not restores[state] and not NS.Safety.IsForbidden(state.uf) then paint(state) end
+        if state.unit and state.kind == wantedKind and not restores[state]
+            and Safe(state.uf) then
+            Markers.Paint(state, plan)
+        end
     end
 end
 
@@ -220,5 +260,8 @@ function Markers.Events(subscribe, refresh, plan, units)
 end
 
 function Markers.Release(state)
-    if state.unitMarker then state.unitMarker.frame:Hide() end
+    if state.unitMarker then
+        state.unitMarker.frame:Hide()
+        state.unitMarker.frameShown = false
+    end
 end

@@ -101,7 +101,7 @@ local FIELD_SECTIONS = { plateStatus = true, castbar = true, castPresentation = 
 -- The look goes with the copy, else writing its sizes and colors turns the target's look to Custom.
 -- *SkinEnabled stays: it turns the type on or off, and on friendly types it is Blizzard's visibility (Bindings.lua).
 local GENERAL_FIELDS = { Look = "style", LevelAppearance = "style", BarGeometry = "dimensions",
-    AuraClickthrough = "auras" }
+    PlateSize = "dimensions", AuraClickthrough = "auras" }
 -- Sections of icons beside the plate: their X and Y are positions, the rest status icons.
 local ICON_SECTIONS = { plateExtraText = true, plateIdentity = true, platePvpMarkers = true }
 
@@ -333,6 +333,7 @@ P.Gates[ID] = function(rule, key)
     if rule.section == "plateNameOnly" then skin = SIDES[key:match("^(%l%a*)CenterName$")] end
     if rule.section == "highlightBorders" then skin = true end
     if rule.section == "frameOutline" then skin = side end
+    if key:match("PlateSize$") then skin = side end
     if scope then
         local reason, needKey, isOff = OwnReason(key, rule, scope, side)
         if reason then return false, reason, needKey, isOff end

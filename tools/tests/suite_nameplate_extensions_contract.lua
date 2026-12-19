@@ -190,6 +190,7 @@ local S = { NameplateUnits = { "nameplate1", "nameplate2", "nameplate3" },
 NS.NameplateStyle = {
     CreateBorder = function() return {} end,
     PaintBorder = function(border, _, size, color) border.size, border.color = size, color end,
+    HasPlateSize = function() return false end,
 }
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 NS.GroupActionsRestricted = function() return false end
@@ -200,7 +201,7 @@ local P = {
     Selection = {}, FriendlyNames = { IsNameOnly = function() return false end, KeepsQuestText = function() return false end }, Power = { SetExtraTextEvents = function() end },
     Geometry = { Point = function(region, ...) region:SetPoint(...) end },
     Text = { styles = { enemy = {}, friendly = {} } },
-    Roles = { Quest = function() return true end, Classify = function() return "Caster" end,
+    Roles = { Quest = function() return true end, Classify = function() return "Caster" end, TakeTooltip = function() end,
         QuestObjectiveIncomplete = function(text) return text == "2/8 enemies defeated" end },
     Layout = { Reapply = function() end, Restore = function() end, Observe = function() end,
         CastWidthDelta = function(_, c, side) return c[side .. "CastWidthDelta"] or 0 end },
@@ -251,7 +252,7 @@ assert(created == beforeCreated and CountReads() == beforeReads and next(ctx.cal
 local plates = {}
 P.UnitKinds = {}
 UnitIsPlayer = function(unit) return plates[unit] and plates[unit].UnitFrame.isPlayer == true end
-C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit == "target" and target or unit] end }
+C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit == "target" and target or unit == "focus" and focus or unit] end }
 local function Plate(unit, friend)
     local plate, uf = NewFrame(UIParent), NewFrame(UIParent)
     plate.UnitFrame, plate.unitToken = uf, unit

@@ -19,7 +19,9 @@ local function Pulse(region)
 end
 
 function E.Configure(plan)
-    if not plan.enabled or not plan.execute then return end
+    if not plan.enabled then return end
+    if plan.focusReminder then plan.focusR, plan.focusG, plan.focusB = S.RGB(plan.focusColor) end
+    if not plan.execute and not plan.interrupt then return end
     for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
         local side = plan[scope]
         if side.execute then
@@ -31,6 +33,7 @@ function E.Configure(plan)
             curve:AddPoint(1, 0)
             side.executeCurve = curve
         end
+        if side.interrupt then side.interruptR, side.interruptG, side.interruptB = S.RGB(side.interruptColor) end
     end
 end
 
@@ -51,7 +54,10 @@ end
 function E.Execute(state)
     local side, visual = state.plan[state.scope], state.executeVisual
     if not side.executeCurve or state.visible == false or NameOnly(state) then
-        if visual then visual.animation:Stop() visual.gate:Hide() end
+        if visual then
+            if visual.playing ~= false then visual.animation:Stop() visual.playing = false end
+            if visual.shown ~= false then visual.gate:Hide() visual.shown = false end
+        end
         return
     end
     visual = visual or ExecuteVisual(state)
@@ -62,12 +68,17 @@ function E.Execute(state)
     -- Restricted health is transformed and consumed entirely in native code.
     -- Lua never tests restricted alpha or runs a health-driven update script.
     local alpha = UnitHealthPercent(state.unit, false, side.executeCurve)
-    visual.gate:SetAlpha(alpha)
-    visual.gate:Show()
-    if S.Finite(alpha) and alpha <= 0 then
-        visual.animation:Stop()
-    elseif not visual.animation:IsPlaying() then
+    local finite = S.Finite(alpha)
+    if not finite or visual.alpha ~= alpha then
+        visual.gate:SetAlpha(alpha)
+        visual.alpha = finite and alpha or nil
+    end
+    if visual.shown ~= true then visual.gate:Show() visual.shown = true end
+    if finite and alpha <= 0 then
+        if visual.playing ~= false then visual.animation:Stop() visual.playing = false end
+    elseif visual.playing ~= true then
         visual.animation:Play()
+        visual.playing = true
     end
 end
 
@@ -99,6 +110,8 @@ function E.Interrupt(state, guid)
     if not visual then return end
     if shared and shared.interruptR ~= nil then
         visual.fill:SetColorTexture(shared.interruptR, shared.interruptG, shared.interruptB)
+    elseif side.interruptR ~= nil then
+        visual.fill:SetColorTexture(side.interruptR, side.interruptG, side.interruptB)
     else
         visual.fill:SetColorTexture(S.RGB(side.interruptColor))
     end
@@ -114,17 +127,20 @@ function E.Interrupt(state, guid)
     if side.interruptFlash then visual.animation:Play() else visual.animation:Stop() end
     visual.frame:SetAlpha(1)
     visual.frame:Show()
+    visual.active = true
     P.CastAppearance.ShakeFeedback(state.cast, visual.frame)
     state.interruptUntil = GetTime() + duration
 end
 
 function E.EndInterrupt(state)
-    P.CastAppearance.StopFeedback(state.cast)
     local visual = state.interruptVisual
+    if not state.interruptUntil and (not visual or not visual.active) then return end
+    P.CastAppearance.StopFeedback(state.cast)
     if visual then
         visual.animation:Stop()
         if P.ExtensionLayout.Mutable(state, visual.frame) then
             visual.frame:Hide()
+            visual.active = false
         else
             visual.frame:SetAlpha(0)
         end
@@ -133,52 +149,76 @@ function E.EndInterrupt(state)
 end
 
 function E.Reminder(state, wanted)
+    local show = wanted and not NameOnly(state) or false
     local label = state.focusLabel
-    if wanted and not NameOnly(state) then
+    if show then
         if not label then
             label = state.uf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             label:SetPoint("BOTTOM", state.uf.name, "TOP", 0, 14)
             label:SetText(NS.Text("Set a hostile focus"))
             state.focusLabel = label
         end
-        label:SetTextColor(S.RGB(state.plan.focusColor))
-        label:Show()
-    elseif label then
+        local color = state.plan.focusColor
+        if state.focusColor ~= color then
+            if state.plan.focusR ~= nil then
+                label:SetTextColor(state.plan.focusR, state.plan.focusG, state.plan.focusB)
+            else
+                label:SetTextColor(S.RGB(color))
+            end
+            state.focusColor = color
+        end
+        if state.focusShown ~= true then label:Show() state.focusShown = true end
+    elseif label and state.focusShown ~= false then
         label:Hide()
+        state.focusShown = false
     end
 end
 
 function E.Range(state, target)
+    local show = target and state.interaction and state.interaction.range and state.interaction.rangeText
+        and not NameOnly(state) or false
     local label = state.rangeLabel
-    if target and state.interaction and state.interaction.range and state.interaction.rangeText and not NameOnly(state) then
+    if show then
         if not label then
             label = state.uf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             label:SetPoint("TOP", state.health, "BOTTOM", 0, -14)
             state.rangeLabel = label
         end
-        label:SetText(NS.Text(NS.NameplateExtensions.RangeLabels[state.range or 3]))
-        label:Show()
-    elseif label then
+        local key = state.range or 3
+        if state.rangeTextKey ~= key then
+            label:SetText(NS.Text(NS.NameplateExtensions.RangeLabels[key]))
+            state.rangeTextKey = key
+        end
+        if state.rangeShown ~= true then label:Show() state.rangeShown = true end
+    elseif label and state.rangeShown ~= false then
         label:Hide()
+        state.rangeShown = false
     end
 end
+
+local FACTION_RETAIL = { Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon", Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon" }
+local FACTION_FOREVER = { Horde = "UI-HUD-UnitFrame-SmallCircle-Horde", Alliance = "UI-HUD-UnitFrame-SmallCircle-Alliance" }
 
 local function IdentityIcon(state, key, atlas, index)
     local icon = state[key]
     if not atlas then
-        if icon then icon:Hide() end
+        if icon and icon.shown ~= false then icon.region:Hide() icon.shown = false end
         return
     end
     if not icon then
-        icon = state.uf:CreateTexture(nil, "OVERLAY")
+        icon = { region = state.uf:CreateTexture(nil, "OVERLAY") }
         state[key] = icon
     end
     local side = state.plan[state.scope]
-    icon:SetAtlas(atlas)
-    icon:SetSize(side.identitySize, side.identitySize)
-    icon:ClearAllPoints()
-    icon:SetPoint("RIGHT", state.uf.name, "LEFT", side.identityX - index * (side.identitySize + 2), side.identityY)
-    icon:Show()
+    local region, size, x, y = icon.region, side.identitySize, side.identityX, side.identityY
+    if icon.atlas ~= atlas then region:SetAtlas(atlas) icon.atlas = atlas end
+    if icon.size ~= size then region:SetSize(size, size) icon.size = size end
+    if icon.x ~= x or icon.y ~= y or icon.index ~= index or icon.sizePos ~= size then
+        region:ClearAllPoints()
+        region:SetPoint("RIGHT", state.uf.name, "LEFT", x - index * (size + 2), y)
+        icon.x, icon.y, icon.index, icon.sizePos = x, y, index, size
+    end
+    if icon.shown ~= true then region:Show() icon.shown = true end
 end
 
 function E.Identity(state)
@@ -194,10 +234,8 @@ function E.Identity(state)
             end
             if mode == 3 or mode == 4 then
                 local faction = UnitFactionGroup(state.unit)
-                if not NS.IsSecret(faction) and (faction == "Horde" or faction == "Alliance") then
-                    -- Both are taken from the loaded client's native PvP indicator style.
-                    factionAtlas = NS.Client.isForever and "UI-HUD-UnitFrame-SmallCircle-" .. faction
-                        or "UI-HUD-UnitFrame-Player-PVP-" .. faction .. "Icon"
+                if not NS.IsSecret(faction) then
+                    factionAtlas = (NS.Client.isForever and FACTION_FOREVER or FACTION_RETAIL)[faction]
                 end
             end
         end
@@ -209,19 +247,19 @@ end
 function E.Hide(state)
     E.EndInterrupt(state)
     local visual = state.executeVisual
-    if visual then visual.animation:Stop() visual.gate:Hide() end
-    if state.focusLabel then state.focusLabel:Hide() end
-    if state.rangeLabel then state.rangeLabel:Hide() end
-    if state.classIcon then state.classIcon:Hide() end
-    if state.factionIcon then state.factionIcon:Hide() end
+    if visual then visual.animation:Stop() visual.gate:Hide() visual.playing, visual.shown = false, false end
+    if state.focusLabel then state.focusLabel:Hide() state.focusShown = false end
+    if state.rangeLabel then state.rangeLabel:Hide() state.rangeShown = false end
+    if state.classIcon then state.classIcon.region:Hide() state.classIcon.shown = false end
+    if state.factionIcon then state.factionIcon.region:Hide() state.factionIcon.shown = false end
 end
 
 local function OwnedAlpha(state, alpha)
     if state.labels then for _, label in pairs(state.labels) do label:SetAlpha(alpha) end end
     if state.focusLabel then state.focusLabel:SetAlpha(alpha) end
     if state.rangeLabel then state.rangeLabel:SetAlpha(alpha) end
-    if state.classIcon then state.classIcon:SetAlpha(alpha) end
-    if state.factionIcon then state.factionIcon:SetAlpha(alpha) end
+    if state.classIcon then state.classIcon.region:SetAlpha(alpha) end
+    if state.factionIcon then state.factionIcon.region:SetAlpha(alpha) end
 end
 
 function E.Suspend(state)
@@ -229,12 +267,16 @@ function E.Suspend(state)
     state.suspended = true
     OwnedAlpha(state, 0)
     if state.interruptVisual then state.interruptVisual.frame:SetAlpha(0) state.interruptVisual.animation:Stop() end
-    if state.executeVisual then state.executeVisual.gate:SetAlpha(0) state.executeVisual.animation:Stop() end
+    if state.executeVisual then
+        state.executeVisual.gate:SetAlpha(0)
+        state.executeVisual.animation:Stop()
+        state.executeVisual.alpha, state.executeVisual.playing = 0, false
+    end
 end
 
 function E.Resume(state)
     if not state.suspended then return end
     state.suspended = nil
     OwnedAlpha(state, 1)
-    if state.interruptVisual then state.interruptVisual.frame:SetAlpha(1) end
+    if state.interruptVisual and state.interruptUntil then state.interruptVisual.frame:SetAlpha(1) end
 end

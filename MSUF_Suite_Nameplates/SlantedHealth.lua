@@ -235,7 +235,7 @@ end
 function Slant.OnLayout(uf)
     if not Slant.enabled then return end
     local bars = uf.HealthBarsContainer
-    local health = bars and bars.healthBar
+    local health = NS.Public(bars) and bars and bars.healthBar
     if not NS.Public(health) or not health then return end
     local state = states[health]
     if state and state.observer and state.observer.shape then FitWidth(state, uf, health) end

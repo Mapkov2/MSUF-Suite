@@ -15,12 +15,7 @@ local function HidesIncomingHeals()
     return Kinds.Skinned.friendly and Kinds.Views.friendly.nameplateHideIncomingHeals == true
 end
 
-local function Available(region)
-    if not NS.Public(region) or not region or NS.Safety.IsForbidden(region) then return false end
-    if not region.CanBeAccessedInContext then return true end
-    local canAccess = region:CanBeAccessedInContext()
-    return NS.Public(canAccess) and canAccess == true
-end
+local Available = private.CanAccessContext
 
 local function RestoreBar(saved)
     if not saved or not Available(saved.bar) then return end
@@ -83,6 +78,8 @@ end
 local function CreateAuras(parent)
     local frame = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
     frame:SetEnabled(false)
+    frame:SetMouseClickEnabled(false)
+    frame:SetMouseMotionEnabled(false)
     NS.Client.RealAurasOnly(frame)
     frame:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
     -- Retail names the flow directions LeftToRight/BottomToTop, WoW Forever Right/Up.
@@ -108,7 +105,7 @@ end
 local function Auras(record, config)
     local mode = config and config.nameplatePersonalAuras or 1
     if mode == 1 then
-        if record.auras then record.auras.frame:SetEnabled(false) end
+        if record.auras and Available(record.auras.frame) then record.auras.frame:SetEnabled(false) end
         return
     end
     if NS.Client.AuraBuildBlocked() then
@@ -118,6 +115,7 @@ local function Auras(record, config)
     local count, size = config.nameplatePersonalAuraCount or 6, config.nameplatePersonalAuraSize or 20
     local auras = record.auras or CreateAuras(record.frame)
     record.auras = auras
+    if not Available(auras.frame) then return end
     if mode ~= auras.mode or count ~= auras.count or size ~= auras.size then
         local frame = auras.frame
         frame:SetEnabled(false)
@@ -164,7 +162,7 @@ function Personal.Refresh()
     eventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local frame = config and PersonalResourceDisplayFrame or nil
     if current and current.frame ~= frame then
-        if current.auras then current.auras.frame:SetEnabled(false) end
+        if current.auras and Available(current.auras.frame) then current.auras.frame:SetEnabled(false) end
         if Available(current.frame) then Apply(current, nil) end
         current = nil
     end

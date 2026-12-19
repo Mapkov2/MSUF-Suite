@@ -1,5 +1,6 @@
 local root = assert(arg[1])
 local override = os.getenv("SUITE_NAMEPLATES_SKIN_OVERRIDE")
+GetTime = function() return 0 end
 local secret = setmetatable({}, { __tostring = function() error("secret text") end })
 local counts, events, plates, units, members = {}, {}, {}, {}, {}
 local module
@@ -343,8 +344,8 @@ for _, forever in ipairs({ false, true }) do
         "cold specialization fallback skipped presentation or applied aura colors twice")
     module.visuals[plates[3].UnitFrame.HealthBarsContainer.healthBar] = nil
     Event("PLAYER_SPECIALIZATION_CHANGED")
-    assert(counts.Paint == 1 and counts.PlateParty == 2 and counts.PlateRaid == 2,
-        "cold friendly fallback added membership queries beyond the two classification passes")
+    assert(counts.Paint == 1 and counts.PlateParty == 1 and counts.PlateRaid == 1,
+        "cold friendly fallback added membership queries beyond the single classification pass")
     for _, region in ipairs({ plates[1].UnitFrame, plates[1].UnitFrame.HealthBarsContainer.healthBar }) do
         region.forbidden = true
         Event("PLAYER_SPECIALIZATION_CHANGED")
@@ -359,6 +360,10 @@ for _, forever in ipairs({ false, true }) do
     Replay("GROUP_ROSTER_UPDATE")
     assert(module.facts[plates[1].UnitFrame.HealthBarsContainer.healthBar].kind == "Boss"
         and module.facts[plates[4].UnitFrame.HealthBarsContainer.healthBar].kind == "Boss", "lieutenant reclassification was lost")
+    local prevRef = reference
+    reference = 84
+    Replay("PLAYER_ROLES_ASSIGNED")
+    reference = prevRef
     instance, units.nameplate1.quest = "none", true
     Event("ZONE_CHANGED_NEW_AREA")
     -- Friendly NPC Name only switches between plates and world names here.

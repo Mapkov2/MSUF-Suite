@@ -11,8 +11,6 @@ local AURA_SAMPLES = {
         "Interface\\Icons\\Spell_Holy_Renew" },
     control = { "Interface\\Icons\\Spell_Frost_FrostNova" },
 }
-local SIZE_SCALE = { [2] = { 0.75, 0.8 }, [3] = { 1, 1 },
-    [4] = { 1.25, 1.25 }, [5] = { 1.4, 1.4 }, [6] = { 1.6, 1.6 } }
 local Markers = P.NameplatesEditorMarkers
 local State = P.NameplatesPreviewState
 local function Extras() return P.NameplatesPreviewExtras end
@@ -62,7 +60,6 @@ local function Fill(owner, layer)
     texture:SetTexture(WHITE)
     return texture
 end
-
 local function Tint(texture, hex, alpha)
     local r, g, b = P.RGB(hex)
     texture:SetVertexColor(1, 1, 1, 1)
@@ -319,18 +316,12 @@ end
 local function Metrics(editor, s, m)
     local prefix, X = s.prefix, P.Suite.NameplateExtensions
     local scope = State.SampleScope(editor, prefix)
-    m.scope = scope
+    m.scope, m.view = scope, State.View(scope)
     m.skinDisabled = Get(m, "enabled") == false or not X.SkinEnabled(P.S.Config(ID), scope)
     local selectedStyle = Get(m, "nativeStyle")
     m.style = Style.NativeStyleValue(selectedStyle)
     m.classic = Style.ClassicNativePlate(selectedStyle)
     m.forever = P.Suite.Client.isForever
-    local sizeScale = SIZE_SCALE[Get(m, "nativeSize")] or SIZE_SCALE[3]
-    if m.classic and Get(m, "nativeSize") == 2 then sizeScale = { 0.8, 0.8 } end
-    m.horizontal = SetupNumber("horizontalScale", sizeScale[1])
-    m.vertical = SetupNumber("verticalScale", sizeScale[2])
-    m.classificationScale = SetupNumber("classificationScale", m.horizontal)
-    local inset = SetupNumber("insetWidth", 12 * m.horizontal)
     m.friendlyNPC = scope == "friendlyNpc"
     m.npcWorldName = m.friendlyNPC and Get(m, "friendlyNPCs") == 4
     local friendlyDisplay = Get(m, "friendlyNamesOnly")
@@ -340,15 +331,24 @@ local function Metrics(editor, s, m)
     m.namesOnly = m.npcWorldName or m.nameOnlyScope ~= nil or prefix == "friendly" and not m.friendlyNPC and not editor.editFullPlate
         and (friendlyDisplay == 2 or friendlyDisplay == 3 or friendlyDisplay == 1
             and Style.NativeToggle("nameplateShowOnlyNameForFriendlyPlayerUnits", false))
+    local nativeScale = Style.PlateScaleData(Style.NativeSizeChoice(m.view), m.classic) or Style.PlateScaleData(3, m.classic)
+    local nativeH, nativeV = SetupNumber("horizontalScale", nativeScale[1]), SetupNumber("verticalScale", nativeScale[2])
+    local ownScale = not (m.skinDisabled or m.npcWorldName) and Get(m, "look") ~= 2 and Get(m, prefix)
+        and Style.PlateScaleData(Get(m, "plateSize"), m.classic) or nil
+    m.horizontal, m.vertical, m.customPlateSize = ownScale and ownScale[1] or nativeH, ownScale and ownScale[2] or nativeV, ownScale ~= nil
+    local barH, barV = m.namesOnly and nativeH or m.horizontal, m.namesOnly and nativeV or m.vertical
+    m.plateAuraRatio, m.classificationScale = ownScale and ownScale[4] / nativeScale[4] or 1, SetupNumber("classificationScale", barH)
+    local ratioV = nativeV > 0 and barV / nativeV or 1
+    local inset = (m.customPlateSize and not m.namesOnly) and 12 * barH or SetupNumber("insetWidth", 12 * barH)
     m.nativeLevel = m.forever and not m.namesOnly
     m.levelMode = P.NameplatesPreviewDecor.LevelMode(editor, prefix, m.classic, m.namesOnly)
     m.nativeLevelWidth = m.nativeLevel and SetupNumber("playerLevelDiffWidth", 28 * m.classificationScale) or 0
     m.reserve = m.nativeLevel and m.nativeLevelWidth + 5 or 0
-    local contentWidth = (m.classic and 152 or m.forever and 190 or 230) * m.horizontal - 2 * inset
+    local contentWidth = (m.classic and 152 or m.forever and 190 or 230) * barH - 2 * inset
     local geometry = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix) and Get(m, "barGeometry") or 1
-    local totalWidth, uniformHealth, uniformCast, uniformIcon = Style.BarDimensions(geometry, selectedStyle, m.horizontal, m.vertical)
+    local totalWidth, uniformHealth, uniformCast, uniformIcon = Style.BarDimensions(geometry, selectedStyle, barH, barV)
     if totalWidth then contentWidth, m.reserve = totalWidth - 2 * inset, 0 end
-    m.classicInset = m.classic and 24.25 * m.horizontal or 0
+    m.classicInset = m.classic and 24.25 * (m.namesOnly and barH or nativeH) or 0
     m.widthDelta = not m.skinDisabled and Get(m, prefix .. "HealthWidthDelta") or 0
     m.heightDelta = not m.skinDisabled and Get(m, prefix .. "HealthHeightDelta") or 0
     m.barWidth = contentWidth - m.reserve - m.classicInset + m.widthDelta
@@ -357,15 +357,15 @@ local function Metrics(editor, s, m)
     m.castWidth = Style.CastWidth(m.castBaseWidth, m.barWidth, castEnabled and Get(m, prefix .. "CastWidthMode"),
         Get(m, prefix .. "CastManualWidth") or 160, castEnabled and Get(m, prefix .. "CastWidthDelta") or 0)
     m.castWidthDelta = m.castWidth - m.castBaseWidth
-    m.healthX = -m.reserve / 2 - (m.classic and 8.625 * m.horizontal or 0) - m.widthDelta / 2
-    m.castX = m.classic and 8.625 * m.horizontal or 0
+    m.healthX = -m.reserve / 2 - (m.classic and 8.625 * barH or 0) - m.widthDelta / 2
+    m.castX = m.classic and 8.625 * barH or 0
     local style = m.style
     local healthHeight = m.classic and 10 or (style == 0 or style == 2 or style == 3) and 20 or m.forever and 13 or 10
-    m.nativeBarHeight = uniformHealth or SetupNumber("healthBarHeight", healthHeight * m.vertical)
+    m.nativeBarHeight = uniformHealth or SetupNumber("healthBarHeight", healthHeight * nativeV) * ratioV
     local nativeCastHeight = (style == 2 or style == 4) and 16 or m.classic and 10 or m.forever and 6 or 10
-    local castBaseHeight = uniformCast or SetupNumber("castBarHeight", nativeCastHeight * m.vertical)
-    local iconHeight = uniformIcon or SetupNumber("castIconHeight", (m.classic and 14 or 12) * m.vertical)
-    local iconWidth = uniformIcon or SetupNumber("castIconWidth", iconHeight)
+    local castBaseHeight = uniformCast or SetupNumber("castBarHeight", nativeCastHeight * nativeV) * ratioV
+    local iconHeight = uniformIcon or SetupNumber("castIconHeight", (m.classic and 14 or 12) * nativeV) * ratioV
+    local iconWidth = uniformIcon or SetupNumber("castIconWidth", iconHeight / ratioV) * ratioV
     m.castHeight, m.iconWidth, m.iconHeight = Style.CastDimensions(
         castEnabled and Get(m, prefix .. "CastHeight"), castEnabled and Get(m, prefix .. "CastIconSize"),
         castBaseHeight, iconWidth, iconHeight)
@@ -373,8 +373,8 @@ local function Metrics(editor, s, m)
     m.castInside = SetupToggle("spellNameInsideCastBar", style == 2 or style == 4)
     local fallbackAnchor = m.classic and 3 or (style == 0 or style == 2) and 1 or 2
     m.nameAnchor = SetupNumber("unitNameAnchorStyle", fallbackAnchor)
-    m.nameSpacing = SetupNumber("healthBarToNameAboveSpacing", (m.classic and 4 or 2) * m.vertical)
-    m.castSpacing = SetupNumber("castBarToHealthBarSpacing", (m.classic and 4 or 2) * m.vertical)
+    m.nameSpacing = SetupNumber("healthBarToNameAboveSpacing", (m.classic and 4 or 2) * barV)
+    m.castSpacing = SetupNumber("castBarToHealthBarSpacing", (m.classic and 4 or 2) * barV)
     return m
 end
 
@@ -437,7 +437,7 @@ local function RenderVisibility(editor, s, m)
     local styled = not m.skinDisabled and view.look ~= 2 and view[prefix]
     for index, frame in ipairs({ s.buffs, s.auras, s.control }) do
         local key = model.Prefix(scope, model.NativeRows[index])
-        frame:SetScale(auraScale * (styled and view[key .. "Scale"] or 100) / 100)
+        frame:SetScale(auraScale * (m.plateAuraRatio or 1) * (styled and view[key .. "Scale"] or 100) / 100)
         frame:SetAlpha((styled and view[key .. "Alpha"] or 100) / 100)
         frame:SetFrameLevel(s.cell:GetFrameLevel() + (styled and view[key .. "Layer"] or 0) + 1)
     end
@@ -544,8 +544,9 @@ end
 
 local function RenderFonts(s, m)
     local prefix = s.prefix
-    local nativeNameSize = SetupNumber("healthBarFontHeight", (m.classic and 10 or m.forever and 14 or 12) * m.vertical)
-    local nativeCastSize = SetupNumber("castBarFontHeight", 10 * m.vertical)
+    local baseFont = (m.classic and 10 or m.forever and 14 or 12) * m.vertical
+    local nativeNameSize = m.customPlateSize and baseFont or SetupNumber("healthBarFontHeight", baseFont)
+    local nativeCastSize = m.customPlateSize and 10 * m.vertical or SetupNumber("castBarFontHeight", 10 * m.vertical)
     local view = m.view
     PreviewFont(s.nameText, view, prefix, nativeNameSize, m.npcWorldName or m.skinDisabled)
     local castSize = PreviewFont(s.castText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
@@ -641,7 +642,7 @@ local function RenderCastDetails(editor, s, m)
     local cast = s.cast
     s.castIcon:SetSize(m.iconWidth, m.iconHeight)
     if m.classicCast then
-        local border = SetupNumber("castBarBorderWidth", 128 * m.horizontal) + m.castWidthDelta
+        local border = (m.customPlateSize and 128 * m.horizontal or SetupNumber("castBarBorderWidth", 128 * m.horizontal)) + m.castWidthDelta
         Place(s, s.castIcon, "CENTER", cast, "LEFT", (m.castWidth - border) / 2 + 2.875 * m.horizontal,
             -.5 * m.vertical, "CastIcon")
         s.shield:SetSize(0, 0)

@@ -227,7 +227,15 @@ assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("MSUF_Suite", NS)
 local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
 plateSupport.NameplateKinds(root, NS)
-local private = { NS = NS, PlateScope = function(frame) return frame.scope or "enemy" end, Mode = { LOOK_BLIZZARD = 2 } }
+local private = { NS = NS, PlateScope = function(frame) return frame.scope or "enemy" end, Mode = { LOOK_BLIZZARD = 2 },
+    CanAccessContext = function(f)
+        if not NS.Public(f) or not f or NS.Safety.IsForbidden(f) then return false end
+        local check = f.CanBeAccessedInContext
+        if not NS.Public(check) then return false end
+        if not check then return true end
+        local ok = check(f)
+        return NS.Public(ok) and ok == true
+    end }
 assert(loadfile(arg[3] or root .. "/MSUF_Suite_Nameplates/AuraColors.lua"))("MSUF_Suite_Nameplates", private)
 local C = private.AuraColors
 local module = {}
@@ -250,7 +258,7 @@ private.SlantedHealth = { FillMask = function(bar)
     return movingMask
 end }
 C.Apply(uf, "nameplate1", true)
-assert(creations == 2 and #textures == 3 * A.LIMIT and #containers == 1)
+assert(creations == 2 and #textures == A.LIMIT + 1 and #containers == 1)
 assert(shapeReads == 1, "new DoT layers did not resolve their slanted mask once")
 for _, texture in ipairs(textures) do assert(texture.mask and texture.slantMask == movingMask) end
 C.SetSlantMask(uf, nil)
@@ -280,7 +288,7 @@ end
 -- Cold trade: prepare all mask variants/public tail markers so growth never
 -- names a sealed marker. Native count and individual predicates remain
 -- demand-built, preserving filtering budgets (maximum16) and warm no-ops.
-assert(SlotCount(container) == 2 and markersMade == A.LIMIT,
+assert(SlotCount(container) == 2 and markersMade == 3,
     "the prepared chain exceeded its cold native predicate/marker budget")
 assert(container.editPreview == false, "12.1.5/Forever: the DoT container kept Edit Mode's sample auras")
 -- Explicit priority: individual colors and none have their own level, above
@@ -298,7 +306,7 @@ for _, texture in ipairs(textures) do
         or texture.layer == "OVERLAY" and texture.sublevel < 0 and texture.sublevel >= -8,
         "a DoT colour left the band between the role tint and the native text")
 end
-assert(levels[allKey] == A.LIMIT and levels[noneKey] == A.LIMIT, "mask variants exceeded the fixed count chain")
+assert(levels[allKey] == A.LIMIT and levels[noneKey] == 1, "mask variants exceeded the fixed count chain")
 local wrapper = container.parent
 assert(wrapper.parent == WorldFrame and wrapper.ignoreChildrenForBounds,
     "oversized aura slots entered native nameplate bounds")
@@ -610,8 +618,8 @@ local grownTextures, grownMarkers = #textures, markersMade
 C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate3", true)
 assert(SlotCount(container) == 2 * A.LIMIT, "the maximal selection exceeded the native predicate bound")
-assert(#textures == grownTextures and markersMade == grownMarkers + A.LIMIT - 2,
-    "growing the selected count rebuilt masks or exceeded the demand-built individual marker budget")
+assert(#textures == grownTextures + A.LIMIT - 2 and markersMade == grownMarkers + 2 * A.LIMIT - 5,
+    "growing the selected count rebuilt masks or exceeded the demand-built individual/tail marker budget")
 for subset = 0, 2 ^ A.LIMIT - 1 do
     local present, first, count = {}, nil, 0
     for i, row in ipairs(many) do

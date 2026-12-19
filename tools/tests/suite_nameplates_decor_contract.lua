@@ -88,7 +88,7 @@ local p = Draw.Plan(config, "enemy")
 local uf, health, cast = Plate()
 local s = { parent = uf, health = health, cast = cast }
 Draw.Paint(s, p, true, true, true)
-assert(s.combined.outer.host:IsVisible() and not s.single.outer.host:IsVisible())
+assert(s.combined.outer.host:IsVisible() and not (s.single.outer and s.single.outer.host:IsVisible()))
 assert(s.thresholdBar.value == .2 and s.threshold.points[1][3] == "TOPRIGHT")
 assert(s.focusMarker.points[1][3] == "LEFT" and s.focusMarker.points[1][4] == -56)
 assert(not s.finish and not p.texture, "a legacy setting revived the retired texture overlay")
@@ -97,7 +97,7 @@ for _ = 1, 100 do Draw.Paint(s, p, true, true, true) end
 assert(#created == count and calls == before, "warm paint created objects or rewrote unchanged native properties")
 Draw.Paint(s, p, false, false, false)
 assert(s.single.outer.host:IsVisible() and not s.combined.outer.host:IsVisible())
-assert(not s.focusMarker:IsShown() and not s.single.glow.host:IsShown())
+assert(not s.focusMarker:IsShown() and not (s.single.glow and s.single.glow.host:IsShown()))
 Draw.Paint(s, p, true, true, true)
 assert(s.combined.shadow.host:IsShown())
 -- A cast show or hide only toggles painted rings; a hide forgets them, and a hidden plan change paints at the next show.

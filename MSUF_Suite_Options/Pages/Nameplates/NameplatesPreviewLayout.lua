@@ -6,22 +6,20 @@ local Get = P.NameplatesPreviewState.Value
 local Layout = {}
 P.NameplatesPreviewLayout = Layout
 
-local TOOL_HEIGHT, TOOL_GAP = 20, 6
--- The editor's columns, by PAGE width (the menu's nav rail stays): parts list |
--- preview | inspector, 16 px page padding, 12 px gaps, the widths those of every
--- editor page (EditorShell.Columns); the list is always docked. The inspector shows at every width.
-local PAGE_PAD, COLUMN_GAP = 16, 12
--- Initial and minimum heights before Layout.FitHeight sees the settled page.
-local EXPANDED_HEIGHT, MIN_HEIGHT, BODY_TOP, BODY_BOTTOM = 600, 420, 12, 12
-local LABEL_INSET = 8
+local TOOL_HEIGHT, TOOL_GAP, PAGE_PAD, COLUMN_GAP = 20, 6, 16, 12
+local EXPANDED_HEIGHT, MIN_HEIGHT, BODY_TOP, BODY_BOTTOM, LABEL_INSET = 600, 420, 12, 12, 8
 local ZOOM_STEPS = { 0.35, 0.50, 0.75, 1, 1.25, 1.50, 2, 3, 4 }
-local FIT_PADDING, FIT_MAX = 20, 3
-local CENTERED_NAME_WIDTH = 170
+local FIT_PADDING, FIT_MAX, CENTERED_NAME_WIDTH = 20, 3, 170
 
+local function CenteredWidth(m)
+    return m.namesOnly and m.customPlateSize and m.horizontal > 1 and math.floor(CENTERED_NAME_WIDTH * m.horizontal + 0.5)
+        or CENTERED_NAME_WIDTH
+end
 local function ManualNamePlacement(m, anchor)
     if m.namesOnly and not m.nameOnlyScope then
-        if m.nameAnchor == 1 then return "CENTER", "CENTER", 0, 0, CENTERED_NAME_WIDTH, "CENTER" end
-        return "BOTTOM", "TOP", 0, 2, CENTERED_NAME_WIDTH, "CENTER"
+        local width = CenteredWidth(m)
+        if m.nameAnchor == 1 then return "CENTER", "CENTER", 0, 0, width, "CENTER" end
+        return "BOTTOM", "TOP", 0, 2, width, "CENTER"
     elseif anchor then
         local justify = anchor:find("LEFT", 1, true) and "LEFT" or anchor:find("RIGHT", 1, true) and "RIGHT" or "CENTER"
         return anchor, anchor, 0, 0, m.availableNameWidth, justify
@@ -36,7 +34,7 @@ local function ManualNamePlacement(m, anchor)
 end
 
 local function NameTextWidth(m, width)
-    if m.centerName or m.namesOnly and not m.nameOnlyScope then return CENTERED_NAME_WIDTH end
+    if m.centerName or m.namesOnly and not m.nameOnlyScope then return CenteredWidth(m) end
     if m.nameAnchor == 3 then return width end
     return m.availableNameWidth
 end
@@ -44,18 +42,19 @@ end
 function Layout.RenderName(s, m, SetupNumber, Place)
     local prefix, name, bar = s.prefix, s.name, s.bar
     name:EnableMouse(not m.npcWorldName and not s.static)
-    local Text, view = P.Suite.NameplateText, m.view
+    local Text, view, baseFont = P.Suite.NameplateText, m.view, m.classic and 10 or m.forever and 14 or 12
     m.centerName = not (m.npcWorldName or m.skinDisabled) and Get(m, "look") ~= 2
         and Get(m, prefix) and Get(m, m.scope .. "CenterName")
     local shared = not (m.npcWorldName or m.skinDisabled) and Text.Shared(view)
-    local size = Text.ResolveSize(view, prefix .. "NameSize", shared)
+    local textOn = shared or Get(m, prefix .. "TextEnabled")
+    local rawSize = textOn and Text.ResolveSize(view, prefix .. "NameSize", shared) or 0
+    local size = m.customPlateSize and P.Suite.NameplateStyle.ScaleFontSize(rawSize, view, m.classic, baseFont) or rawSize
     local anchor = not (m.centerName or m.namesOnly or m.skinDisabled) and Get(m, "look") ~= 2 and Text.NameAnchor(view, prefix)
-    name:SetHeight(not (m.npcWorldName or m.skinDisabled) and (shared or Get(m, prefix .. "TextEnabled")) and size > 0 and size
-        or SetupNumber("healthBarFontHeight", (m.classic and 10 or m.forever and 14 or 12) * m.vertical))
+    name:SetHeight(not (m.npcWorldName or m.skinDisabled) and (textOn or m.customPlateSize) and size > 0 and size
+        or (m.customPlateSize and baseFont * m.vertical or SetupNumber("healthBarFontHeight", baseFont * m.vertical)))
     name:ClearAllPoints()
     name.previewCenterNameKey, name.previewCenteredNameSample, name.previewCenteredNameMetrics = nil, nil, nil
-    local width = CENTERED_NAME_WIDTH
-    local justify = m.nameAnchor == 3 and "CENTER" or "LEFT"
+    local width, justify = CenteredWidth(m), m.nameAnchor == 3 and "CENTER" or "LEFT"
     if m.npcWorldName then
         name:SetPoint("CENTER", s.cell, "CENTER", 0, 0)
         if m.namesOnly and not m.nameOnlyScope then justify = "CENTER" end
@@ -97,7 +96,7 @@ function Layout.ManualNameOffsets(name, x, y)
         and Public(nameHeight) and Public(stringWidth) and cellX and cellY and barX and barY and barWidth and barHeight
         and nameHeight and stringWidth) then return end
     local point, relative, baseX, baseY, width, justify = ManualNamePlacement(m)
-    local textWidth = m.namesOnly and not m.nameOnlyScope and CENTERED_NAME_WIDTH
+    local textWidth = m.namesOnly and not m.nameOnlyScope and CenteredWidth(m)
         or m.nameAnchor == 3 and width or m.availableNameWidth
     local textCenter = (textWidth - math.min(stringWidth, textWidth)) * AxisAnchor(justify, "LEFT", "RIGHT")
         + (textWidth - width) / 2

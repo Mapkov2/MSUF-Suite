@@ -8,7 +8,8 @@ local PlateScope = private.PlateScope
 local patterns, patternEvents = {}, {}
 -- By plate type: the highlight order, the cast tint colors and the size of the threat frame.
 local orders, colors, frameSizes = {}, {}, {}
-local sharedPatterns
+local sharedPatterns, threatNamesActive
+local threatRgbCache = {}
 local states = setmetatable({}, { __mode = "k" })
 local casts = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
@@ -104,12 +105,25 @@ local function Pattern(state)
     texture:Show()
 end
 
+local function ThreatRGB(hex)
+    local rgb = threatRgbCache[hex]
+    if not rgb then
+        local r, g, b = NS.RGB(hex)
+        rgb = { r, g, b }
+        threatRgbCache[hex] = rgb
+    end
+    return rgb[1], rgb[2], rgb[3]
+end
+
 local function PaintName(state, hex)
     if state.view.threatNameColor and hex and Writable(state.uf.name) then
         if not state.nameColor then
             CaptureName(state)
         end
-        if state.nameColor and state.nameTint ~= hex then state.uf.name:SetTextColor(NS.RGB(hex)) state.nameTint = hex end
+        if state.nameColor and state.nameTint ~= hex then
+            state.uf.name:SetTextColor(ThreatRGB(hex))
+            state.nameTint = hex
+        end
     else
         RestoreName(state)
     end
@@ -269,7 +283,8 @@ end
 
 local function PatternPlan(uf, unit, prefix)
     if sharedPatterns then return patterns.enemy end
-    local scope = StyleScopes.OpacityScope(StyleScopes.PlateKind(uf, unit))
+    local cached = private.UnitKinds[uf]
+    local scope = StyleScopes.OpacityScope(StyleScopes.PlateKind(uf, unit, cached))
     return patterns[scope or prefix]
 end
 
@@ -285,6 +300,7 @@ end
 -- Each plate type reads its own settings view. Returns whether any type uses a feature besides the patterns.
 local function CompileTypes()
     local used = false
+    threatNamesActive = false
     for _, scope in ipairs(Kinds.List) do
         local view = Kinds.Views[scope]
         orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
@@ -294,6 +310,7 @@ local function CompileTypes()
         -- The frame is as thick as the highlight border of the type's bar look (MSUF's shared look unless the type has its own).
         frameSizes[scope] = view.threatFrameColor and Style.BarSettings(view,
             not view.barsOverride and Style.SharedBars()).highlightBorderSize or 2
+        threatNamesActive = threatNamesActive or view.threatNameColor == true
         used = used or view.castHealthColors or view.threatNameColor or view.threatFrameColor
             or view.castIconCombinedHeight or view.castSeamLine
     end
@@ -309,12 +326,12 @@ function Features.Configure(module)
     Features.inUse = module.active and Kinds.Skinned.any and (next(patternEvents) or used)
     private.TargetResource.Configure(module)
     if not Features.inUse then
-        Features.splitEnemyPatterns, Features.hoverPatterns = false, false
+        Features.splitEnemyPatterns, Features.hoverPatterns, threatNamesActive = false, false, false
         for uf, state in pairs(states) do if state.enabled then Features.Restore(uf) end end
     end
     Publish()
-    Features.Selection("target")
-    Features.Selection("focus")
+    Features.Selection("target", true)
+    Features.Selection("focus", true)
 end
 
 function Features.Paint(uf, health, cast, prefix, unit, styled, role)
@@ -366,21 +383,26 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
     private.TargetResource.Attach(uf, health, styled)
 end
 
-function Features.Selection(kind)
+function Features.Selection(kind, force)
     local old = selected[kind]
     local plate = Features.inUse and C_NamePlate.GetNamePlateForUnit(kind)
     local uf = Writable(plate) and plate.UnitFrame
     if not Writable(uf) then uf = nil end
     selected[kind] = uf
-    if states[old] and states[old].enabled and Mutable(states[old]) then Pattern(states[old]) end
-    if uf ~= old and states[uf] and states[uf].enabled and Mutable(states[uf]) then Pattern(states[uf]) end
+    if uf ~= old or force then
+        if states[old] and states[old].enabled and Mutable(states[old]) then Pattern(states[old]) end
+        if uf ~= old and states[uf] and states[uf].enabled and Mutable(states[uf]) then Pattern(states[uf]) end
+    end
     if kind == "target" and private.TargetResource.enabled then private.TargetResource.Selection() end
 end
 
 function Features.Added()
-    if patternEvents.target then Features.Selection("target") end
-    if patternEvents.focus then Features.Selection("focus") end
-    if not patternEvents.target and private.TargetResource.enabled then private.TargetResource.Selection() end
+    local boundTarget = patternEvents.target and selected.target == nil
+    if boundTarget then Features.Selection("target") end
+    if patternEvents.focus and selected.focus == nil then Features.Selection("focus") end
+    if not boundTarget and private.TargetResource.plateEnabled and private.TargetResource.targetUF == nil then
+        private.TargetResource.Selection(true)
+    end
 end
 
 function Features.Hover(uf)
@@ -394,15 +416,24 @@ function Features.Role(uf, role)
 end
 
 function Features.NativeName(uf)
-    if not Features.inUse then return end
+    if not threatNamesActive or not Features.inUse then return end
     local state = states[uf]
     if not state or not state.enabled or not state.view.threatNameColor or not state.threatHex
-        or uf.UpdateNameOverride or not Mutable(state) or not Writable(uf.name) then return end
-    local shown = uf.name:IsShown()
+        or uf.UpdateNameOverride or not Mutable(state) then return end
+    local name = uf.name
+    if not Writable(name) then return end
+    local shown = name:IsShown()
     if not NS.Public(shown) or shown ~= true then return end
-    if not CaptureName(state) then return end
-    state.nameTint = nil
-    PaintName(state, state.threatHex)
+    local r, g, b, a = name:GetTextColor()
+    if not NS.Finite(r) or not NS.Finite(g) or not NS.Finite(b) or not NS.Finite(a) then return end
+    local tr, tg, tb = ThreatRGB(state.threatHex)
+    if state.nameColor and state.nameTint == state.threatHex
+        and math.abs(r - tr) < .004 and math.abs(g - tg) < .004 and math.abs(b - tb) < .004 then return end
+    local saved = state.nameOriginal or {}
+    saved[1], saved[2], saved[3], saved[4] = r, g, b, a
+    state.nameOriginal, state.nameColor = saved, saved
+    name:SetTextColor(tr, tg, tb)
+    state.nameTint = state.threatHex
 end
 
 function Features.Restore(uf, removed)

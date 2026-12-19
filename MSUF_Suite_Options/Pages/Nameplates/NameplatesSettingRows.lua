@@ -44,6 +44,7 @@ function A.SuiteFont() return not P.NameplateFonts.UsesSharedFont() end
 function A.Proxy(proxy, rule)
     if P.NameplateFonts.TurnsOnItself(rule.key) then proxy.enableKey = false end
     if rule.short then proxy.label = rule.short end
+    if rule.key == "nativeSize" then proxy.label = "Blizzard base size" end
     if rule.key:match("MinibossColor$") then proxy.label = "Miniboss" end
 end
 

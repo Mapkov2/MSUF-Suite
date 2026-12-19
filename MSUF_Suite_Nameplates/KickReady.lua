@@ -22,9 +22,13 @@ local OWNER = "MSUF_Suite_Nameplates"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- The cast events that report interruptibility themselves, with their value.
 local INTERRUPTIBLE_EVENTS = { UNIT_SPELLCAST_INTERRUPTIBLE = false, UNIT_SPELLCAST_NOT_INTERRUPTIBLE = true }
+local STOP_EVENTS = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true,
+    UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
+local CHANNEL_START_EVENTS = { UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_CHANNEL_UPDATE = true,
+    UNIT_SPELLCAST_EMPOWER_START = true, UNIT_SPELLCAST_EMPOWER_UPDATE = true }
 -- MSUF's box anchors (ApplyBoxLayout): the box's side that meets the castbar.
 local BOX_SIDE = { RIGHT = "LEFT", LEFT = "RIGHT", TOP = "BOTTOM", BOTTOM = "TOP" }
-local showingCount = 0
+local showingCount, showingCasts = 0, {}
 -- registered: the engine knows this module; shown: MSUF's nameplate switch.
 local registered, shown = false, false
 local projectionColor
@@ -42,16 +46,15 @@ local function SetShown(enabled)
     shown, Kick.castEvents = enabled, enabled
 end
 
-local function Safe(region)
-    return region and not NS.Safety.IsForbidden(region)
-end
+local Safe = private.CanAccess
 
 -- The running cast of `unit` into state: kind ("cast", "channel", "empower"
 -- or nil), its duration (nil when restricted) and notInterruptible (plain,
 -- restricted, or nil). A duration getter returns nothing without that kind
 -- of cast and may return a restricted object (UnitDocumentation).
-local function ReadCast(state, unit)
-    local duration = UnitCastingDuration(unit)
+local function ReadCast(state, unit, event)
+    local duration
+    if not (event and CHANNEL_START_EVENTS[event]) then duration = UnitCastingDuration(unit) end
     if not Public(duration) or duration ~= nil then
         state.kind = "cast"
         state.raw = select(8, UnitCastingInfo(unit))
@@ -84,21 +87,25 @@ end
 
 local function HideBorder(state)
     local border = state.border
-    if border then Style.PaintBorder(border, nil, 0) end
+    if border and state.borderShown ~= false then
+        Style.PaintBorder(border, nil, 0)
+        state.borderShown = false
+    end
 end
 
 local function HideVisuals(state)
-    if state.fill then state.fill:Hide() end
-    if state.box then state.box:Hide() end
+    if state.fill and state.fillShown ~= false then state.fill:Hide() state.fillShown = false end
+    if state.box and state.boxShown ~= false then state.box:Hide() state.boxShown = false end
     HideBorder(state)
     local list = state.projections
     if list then for i = 1, #list do HideProjection(list[i]) end end
 end
 
 -- The engine keeps its cooldown event and wakes armed while a plate shows.
-local function SetShowing(state, showing)
+local function SetShowing(cast, state, showing)
     if state.showing == showing then return end
     state.showing = showing
+    showingCasts[cast] = showing and state or nil
     showingCount = showingCount + (showing and 1 or -1)
     if registered then NS.HostBridge.KickReady().SetActive(OWNER, showingCount > 0) end
 end
@@ -132,7 +139,7 @@ local function PaintFill(cast, state, engine, look, notInterruptible)
     local active = castColor
     if engine.SlotCount() > 0 then active = engine.SelectColor(castColor, unavailableColor) end
     fill:SetVertexColorFromBoolean(notInterruptible, nonColor, active)
-    fill:Show()
+    if state.fillShown ~= true then fill:Show() state.fillShown = true end
 end
 
 -- MSUF's castbar border: white edges as wide as MSUF's castbar outline,
@@ -150,6 +157,7 @@ local function PaintBorder(cast, state, engine, look, raw)
     Style.PaintBorder(border, cast, width, "ffffff")
     local r, g, b, a = engine.RGBA(raw)
     for i = 1, 4 do border.edges[i]:SetVertexColor(r, g, b, a) end
+    state.borderShown = true
 end
 
 -- MSUF's color box (ApplyBoxLayout): the castbar's height or its own size,
@@ -177,7 +185,7 @@ local function PaintBox(cast, state, engine, look, raw, rawSecret)
     box:SetVertexColor(engine.RGBA(raw))
     -- A restricted uninterruptible cast hides the box natively.
     if rawSecret then box:SetAlphaFromBoolean(raw, 0, 1) else box:SetAlpha(1) end
-    box:Show()
+    if state.boxShown ~= true then box:Show() state.boxShown = true end
 end
 
 -- An invisible native bar spans the cast; its fill edge is where the
@@ -304,7 +312,7 @@ local function Apply(cast, state, engine, look)
     local rawSecret = not Public(raw)
     local casting = state.kind ~= nil
     local showing = casting and engine.SlotCount() > 0 and (rawSecret or raw ~= true)
-    SetShowing(state, showing)
+    SetShowing(cast, state, showing)
     -- Interruptibility as the boolean the native sinks take.
     local notInterruptible = false
     if rawSecret then
@@ -315,8 +323,9 @@ local function Apply(cast, state, engine, look)
     local style = look.style
     if casting and style == "fill" then
         PaintFill(cast, state, engine, look, notInterruptible)
-    elseif state.fill then
+    elseif state.fill and state.fillShown ~= false then
         state.fill:Hide()
+        state.fillShown = false
     end
     if showing and style == "border" and look.outline > 0 then
         PaintBorder(cast, state, engine, look, raw)
@@ -325,17 +334,19 @@ local function Apply(cast, state, engine, look)
     end
     if showing and style == "box" then
         PaintBox(cast, state, engine, look, raw, rawSecret)
-    elseif state.box then
+    elseif state.box and state.boxShown ~= false then
         state.box:Hide()
+        state.boxShown = false
     end
     PaintProjections(cast, state, engine, look, showing, notInterruptible, rawSecret)
 end
 
 function Kick.Restore(cast)
-    local state = cast and M.kicks[cast]
+    if not Public(cast) or not cast then return end
+    local state = M.kicks[cast]
     if not state then return end
     state.unit, state.kind, state.duration, state.raw = nil, nil, nil, nil
-    SetShowing(state, false)
+    SetShowing(cast, state, false)
     HideVisuals(state)
 end
 
@@ -370,7 +381,8 @@ end
 function Kick.OnCast(cast, unit, event)
     local state = shown and M.kicks[cast]
     if not state or state.unit ~= unit then return end
-    ReadCast(state, unit)
+    if STOP_EVENTS[event] and state.kind == nil then return end
+    ReadCast(state, unit, event)
     local raw = INTERRUPTIBLE_EVENTS[event]
     if raw ~= nil and state.kind then state.raw = raw end
     local engine = NS.HostBridge.KickReady()
@@ -392,9 +404,23 @@ local function OnEngineChange(reason)
         if shown then RepaintCasts() else RestoreAll() end
         return
     end
-    if reason == "projection" and not (look.marker or look.segment) then return end
-    for cast, state in pairs(M.kicks) do
-        if state.showing then Apply(cast, state, engine, look) end
+    if reason == "projection" then
+        if not (look.marker or look.segment) then return end
+        for cast, state in pairs(showingCasts) do
+            local raw = state.raw
+            local rawSecret = not Public(raw)
+            local notInterruptible = false
+            if rawSecret then
+                notInterruptible = raw
+            elseif raw == true then
+                notInterruptible = true
+            end
+            PaintProjections(cast, state, engine, look, true, notInterruptible, rawSecret)
+        end
+        return
+    end
+    for cast, state in pairs(showingCasts) do
+        Apply(cast, state, engine, look)
     end
 end
 

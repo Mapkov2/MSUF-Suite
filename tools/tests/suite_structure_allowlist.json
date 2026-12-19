@@ -875,12 +875,6 @@
   {
    "file": "MSUF_Suite/Core/Platform.lua",
    "kind": "addon",
-   "reason": "Only region implementations exposing an anchoring restriction can be checked before placement.",
-   "symbol": "region.IsAnchoringRestricted"
-  },
-  {
-   "file": "MSUF_Suite/Core/Platform.lua",
-   "kind": "addon",
    "reason": "A geometry target can be a region or frame. Query protection only on objects publishing that method.",
    "symbol": "region.IsProtected"
   },
@@ -2419,12 +2413,6 @@
    "kind": "addon",
    "reason": "Blizzard_NamePlates owns the optional native name-only callback. Only native nameplate layouts exporting this callback can be observed.",
    "symbol": "NamePlateUnitFrameMixin.UpdateShowOnlyName"
-  },
-  {
-   "file": "MSUF_Suite_Nameplates/FriendlyNames.lua",
-   "kind": "addon",
-   "reason": "Some native nameplate bars provide context-specific protected access checks. Other bar templates have no such operation.",
-   "symbol": "bar.CanBeAccessedInContext"
   },
   {
    "file": "MSUF_Suite_Nameplates/FriendlyNames.lua",

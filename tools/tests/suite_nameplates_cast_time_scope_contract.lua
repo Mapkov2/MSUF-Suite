@@ -13,7 +13,7 @@ for scope, prefix in pairs(side) do
     styles[scope .. "Cast"] = { time = { size = 10 } }
 end
 local private = {
-    NS = { NameplateKinds = { OfUnit = ofUnit, Side = side, Views = views }, Public = public,
+    NS = { NameplateKinds = { OfUnit = ofUnit, Side = side, Views = views }, Public = public, Client = {},
         Safety = { IsForbidden = function(frame) return frame.forbidden end }, IsCombatLocked = function() return false end,
         Dispatch = function(fn, ...) return fn(...) end },
     Suite = { Public = public }, Text = { styles = styles }, FriendlyNames = { plain = {} },

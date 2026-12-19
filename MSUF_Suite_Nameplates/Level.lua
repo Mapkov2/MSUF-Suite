@@ -13,9 +13,7 @@ local WHITE = { r = 1, g = 1, b = 1 }
 
 function Level.Bind(module) M = module end
 
-local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
-end
+local Safe = private.CanAccess
 
 local function Protected(frame)
     if not frame then return false end
@@ -27,8 +25,9 @@ end
 
 function Level.Hide(uf)
     local label = M.levelLabels[uf]
-    if Safe(label) then
+    if Safe(label) and label._suiteLevelShown ~= false then
         label:Hide()
+        label._suiteLevelShown = false
         if label._suiteLevelRing then Style.PaintLevelRing(label._suiteLevelRing) end
     end
 end
@@ -59,8 +58,8 @@ local function NativeAlpha(uf, frame, hide, locked)
     end
 end
 
-function Level.PaintNative(uf, prefix, maximum)
-    local config = prefix and PlateConfig(uf)
+function Level.PaintNative(uf, prefix, maximum, config)
+    config = config or (prefix and PlateConfig(uf))
     local styled = config and config.look ~= LOOK_BLIZZARD and config[prefix]
     local badge, legacy = uf.PlayerLevelDiffFrame, uf.LevelFrame
     local forever = NS.Client.isForever
@@ -149,7 +148,7 @@ local function Label(uf)
     label:SetJustifyH("RIGHT")
     label._suiteLevelAnchor, label._suiteLevelJustify = 1, "RIGHT"
     label:SetTextColor(WHITE.r, WHITE.g, WHITE.b)
-    label._suiteLevelColor = WHITE
+    label._suiteLevelColor, label._suiteLevelShown = WHITE, true
     M.levelLabels[uf] = label
     return label
 end
@@ -214,7 +213,7 @@ end
 function Level.Paint(uf, prefix, unit, config)
     config = config or (prefix and PlateConfig(uf))
     local maximum = config and config.nameplateHideMaxLevel and AtLevelCap(prefix, unit, config)
-    Level.PaintNative(uf, prefix, maximum)
+    Level.PaintNative(uf, prefix, maximum, config)
     if maximum or not ShowsNumber(uf, prefix, unit, config) then
         Level.Hide(uf)
         return
@@ -227,8 +226,10 @@ function Level.Paint(uf, prefix, unit, config)
     end
     Anchor(uf, label, prefix, config)
     local customHeight = config[Key[prefix].LevelSize]
-    local height = S.Finite(customHeight) and customHeight > 0 and customHeight
-        or NamePlateSetupOptions.levelFontHeight or 10
+    local baseHeight = S.Finite(customHeight) and customHeight > 0 and customHeight or 0
+    local classic = S.Public(NamePlateSetupOptions.useClassicHealthBar) and NamePlateSetupOptions.useClassicHealthBar == true
+    local height = Style.ScaleFontSize(baseHeight, config, classic, 10)
+    if not S.Finite(height) or height <= 0 then height = NamePlateSetupOptions.levelFontHeight or 10 end
     if S.Finite(height) and label._suiteLevelHeight ~= height then
         label:SetTextHeight(height)
         local width = math.max(24, height * 2)
@@ -253,7 +254,15 @@ function Level.Paint(uf, prefix, unit, config)
     end
     -- SetText accepts secret text in the engine; never compare or format a
     -- secret level in addon Lua.
-    label:SetText(value)
+    if S.Public(value) then
+        if label._suiteLevelText ~= value then
+            label:SetText(value)
+            label._suiteLevelText = value
+        end
+    else
+        label:SetText(value)
+        label._suiteLevelText = nil
+    end
     local ring = PaintRing(uf, label, prefix, unit, config, unknown)
     -- The ring sits on the number's middle, so a ringed number is centered like an anchored one.
     local justify = (ring or label._suiteLevelCentered) and "CENTER" or "RIGHT"
@@ -268,5 +277,8 @@ function Level.Paint(uf, prefix, unit, config)
         label:SetTextColor(color.r, color.g, color.b)
         label._suiteLevelColor = color
     end
-    label:Show()
+    if label._suiteLevelShown ~= true then
+        label:Show()
+        label._suiteLevelShown = true
+    end
 end

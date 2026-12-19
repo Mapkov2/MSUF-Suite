@@ -59,8 +59,10 @@ local function NameLimit(config, look, side)
     local shared = look.shared
     local max = look.max
     if not NS.Finite(max) or max <= 0 then return end
-    local size = Text.FontStyle(config, side, shared).size
-    local healthSize = Text.ResolveSize(config, side .. "HealthTextSize", shared)
+    local style = Text.FontStyle(config, side, shared)
+    local size = style.size
+    local healthSize = NS.Finite(style.healthSize) and style.healthSize > 0 and style.healthSize
+        or Text.ResolveSize(config, side .. "HealthTextSize", shared)
     -- A proportional font has no fixed character width. Use an average
     -- glyph advance and the configured size, with the native size as fallback.
     return { pixels = max * (NS.Finite(size) and size > 0 and size or 10) * 0.6,
@@ -69,12 +71,25 @@ end
 
 -- The plate Button and its FontString can lose access while still tracked.
 local function ReadLabel(uf)
+    if IsSecret(uf) or not uf then return end
     local forbidden = uf:IsForbidden()
     if IsSecret(forbidden) or forbidden then return end
+    local check = uf.CanBeAccessedInContext
+    if IsSecret(check) then return end
+    if check then
+        local allowed = check(uf)
+        if IsSecret(allowed) or allowed ~= true then return end
+    end
     local label = uf.name
-    if not label then return end
+    if IsSecret(label) or not label then return end
     forbidden = label:IsForbidden()
     if IsSecret(forbidden) or forbidden then return end
+    check = label.CanBeAccessedInContext
+    if IsSecret(check) then return end
+    if check then
+        local allowed = check(label)
+        if IsSecret(allowed) or allowed ~= true then return end
+    end
     return label
 end
 
@@ -256,7 +271,8 @@ end
 local function Defer(uf, state, label)
     secretEpochs[uf] = nil
     M.pendingPlates[uf], state.look, state.tintRevision = true, nil, nil
-    if not uf.UpdateNameOverride then
+    local override = uf.UpdateNameOverride
+    if not IsSecret(override) and not override then
         local shown = label:IsShown()
         if not IsSecret(shown) and shown then state.nativeDirty = true end
     end
@@ -268,7 +284,12 @@ end
 -- order: a secret name in a raid ends here without painting, so the hook
 -- runs as one Lua frame (2026-11-15 raid trace: 10,213 of 24,848 hook runs
 -- passed the mapping test, 10,153 read a secret name).
+local client = rawget(NS, "Client")
+local is1202 = client and client.requiresQuantityTag == true
+local CanAccess = private.CanAccessContext
+
 local function OnNativeName(uf)
+    if IsSecret(uf) then return end
     local state = states[uf]
     if not state then return end
     local module = M
@@ -276,57 +297,58 @@ local function OnNativeName(uf)
     -- looks holds owning plate types only; this test stands in for Names.inUse.
     local look = looks[state.scope]
     if not look or not module.config[look.visualSide] then return end
-    local locked, epoch
-    if restrictionEpoch > 0 then
-        locked = IsCombatLocked()
-        epoch = restrictionEpoch * 2 + (locked and 1 or 0)
+    local locked, epoch = IsCombatLocked(), restrictionEpoch
+    if epoch > 0 then
+        epoch = epoch * 2 + (locked and 1 or 0)
         if secretEpochs[uf] == epoch then return end
     end
-    local flag = uf:IsForbidden()
-    if IsSecret(flag) or flag then
-        state.look = nil
-        return
-    end
     local label = uf.name
-    if not label then
+    if IsSecret(label) or not label then
         state.look = nil
         return
     end
-    flag = label:IsForbidden()
-    if IsSecret(flag) or flag then
+    local forbidden = uf:IsForbidden()
+    if IsSecret(forbidden) or forbidden then
         state.look = nil
         return
     end
-    if locked == nil then locked = IsCombatLocked() end
+    local labelForbidden = label:IsForbidden()
+    if IsSecret(labelForbidden) or labelForbidden then
+        state.look = nil
+        return
+    end
     if locked then
-        flag = uf:IsProtected()
-        if IsSecret(flag) or flag then return Defer(uf, state, label) end
-        flag = label:IsProtected()
-        if IsSecret(flag) or flag then return Defer(uf, state, label) end
+        local protected = uf:IsProtected()
+        if IsSecret(protected) or protected then return Defer(uf, state, label) end
+        local labelProtected = label:IsProtected()
+        if IsSecret(labelProtected) or labelProtected then return Defer(uf, state, label) end
     end
     if uf.UpdateNameOverride then return end
     -- A matching look without a captured name has already seen a secret
     -- FontString. A still-secret name needs no visibility read or state
     -- update. A public name keeps the shown guard.
-    local settled = state.look == look and not state.captured and not state.nativeDirty
-    local raw
-    if settled then
-        raw = label:GetText()
+    if state.look == look and not state.captured and not state.nativeDirty then
+        local raw = label:GetText()
         if IsSecret(raw) then
-            if epoch then
+            if epoch > 0 then
                 local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
                 if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
             end
             return
         end
+        local shown = label:IsShown()
+        if IsSecret(shown) or not shown then return end
+        Capture(state, label, raw, look)
+        Paint(uf, state, label, look, true)
+        return
     end
-    flag = label:IsShown()
-    if IsSecret(flag) or not flag then return end
-    if not settled then raw = label:GetText() end
+    local shown = label:IsShown()
+    if IsSecret(shown) or not shown then return end
+    local raw = label:GetText()
     if IsSecret(raw) then
         if state.captured then ForgetPlain(state) end
         state.look, state.nativeDirty = look, nil
-        if epoch then
+        if epoch > 0 then
             local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
             if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
         end
@@ -334,6 +356,15 @@ local function OnNativeName(uf)
     end
     Capture(state, label, raw, look)
     Paint(uf, state, label, look, true)
+end
+
+local function OnNativeName122(uf)
+    if not CanAccess(uf) then return end
+    local label = uf.name
+    if IsSecret(label) or label and not CanAccess(label) then return end
+    local override = uf.UpdateNameOverride
+    if IsSecret(override) or override then return end
+    return OnNativeName(uf)
 end
 
 local function RestoreInactive()
@@ -405,7 +436,7 @@ function Names.Configure()
     end
     if Names.inUse and not hooked then
         hooked = true
-        hooksecurefunc("CompactUnitFrame_UpdateName", OnNativeName)
+        hooksecurefunc("CompactUnitFrame_UpdateName", is1202 and OnNativeName122 or OnNativeName)
     end
     if Names.threatNames and not threatHooked then
         threatHooked = true
@@ -414,14 +445,14 @@ function Names.Configure()
     SyncRestriction()
 end
 
-function Names.Apply(uf, prefix, unit)
+function Names.Apply(uf, prefix, unit, _, scope)
     local state = states[uf]
-    local scope = PlateScope(uf)
+    scope = scope or PlateScope(uf)
     local look = scope and looks and looks[scope]
     local enabled = Names.inUse and look and unit and M.config[prefix]
-    secretEpochs[uf] = nil
     -- Other skin events do no native text/color work on an unchanged look.
     if enabled and state and state.unit == unit and state.look == look then return end
+    secretEpochs[uf] = nil
     if not enabled and (not state or not state.formatted and not state.tinted) then
         if state and state.scope ~= scope then state.unit, state.scope, state.look = nil, nil, nil end
         return
@@ -440,7 +471,8 @@ function Names.Apply(uf, prefix, unit)
     if not state then state = {} states[uf] = state end
     if state.unit ~= unit then Clear(state) end
     state.unit, state.scope = unit, scope
-    if uf.UpdateNameOverride then return end
+    local override = uf.UpdateNameOverride
+    if IsSecret(override) or override then return end
     local shown = label:IsShown()
     if IsSecret(shown) or not shown then return end
     local current = label:GetText()

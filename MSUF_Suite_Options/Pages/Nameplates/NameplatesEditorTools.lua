@@ -336,6 +336,7 @@ end
 local function RaidTip(row, title, text)
     if row and row.SetTooltip then
         row:SetTooltip(function(tooltip)
+            if P.Combat() then return end
             tooltip:SetText(title)
             tooltip:AddLine(text, 1, 1, 1, true)
         end)

@@ -104,9 +104,7 @@ local SIGNALS = {
 
 local Restore
 
-local function Safe(region)
-    return region and not NS.Safety.IsForbidden(region)
-end
+local Safe = P.CanAccess
 
 local function Mutable(uf, region)
     if not Safe(uf) or not Safe(region) then return false end
@@ -129,7 +127,11 @@ function Status.Raid(uf, prefix)
     local frame = uf.RaidTargetFrame
     if not Safe(frame) then return end
     local icon = frame.RaidTargetIcon
-    if not Safe(icon) or not Mutable(uf, frame) then return end
+    if not Safe(icon) then return end
+    local needAlpha = hidden and not raidAlphas[icon] or not hidden and raidAlphas[icon] ~= nil
+    local needSize = size ~= 22 and raidSizes[frame] ~= size or size == 22 and raidSizes[frame] ~= nil
+    if not needAlpha and not needSize then return end
+    if not Mutable(uf, frame) then return end
     if hidden and not raidAlphas[icon] then
         local alpha = icon:GetAlpha()
         if S.Finite(alpha) then raidAlphas[icon] = alpha icon:SetAlpha(0) end
@@ -262,7 +264,9 @@ local function UpdateEvent(uf, unit, event)
     for key in pairs(enabled) do
         local item = plate.active[key]
         if item and Safe(item.frame) then
-            if item.plan.spec.player and player == nil then player = Flag(UnitIsPlayer, unit) == true end
+            if item.plan.spec.player and player == nil then
+                if item.player ~= nil then player = item.player == true else player = Flag(UnitIsPlayer, unit) == true end
+            end
             if not item.plan.spec.player or player then
                 PaintValue(item, unit)
             else
@@ -279,7 +283,18 @@ local function ByToken(event, unit)
         return
     end
     if event ~= "PLAYER_FLAGS_CHANGED" and event ~= "INCOMING_RESURRECT_CHANGED" and event ~= "UNIT_CONNECTION" then return end
-    -- An alias only needs comparing with plates that consume this event.
+    local base = C_NamePlate.GetNamePlateForUnit(unit)
+    if S.Public(base) and Safe(base) then
+        local frame = base.UnitFrame
+        if S.Public(frame) and Safe(frame) then
+            local plate = plates[frame]
+            if plate and plate.unit and plate.events and plate.events[event] then
+                UpdateEvent(frame, plate.unit, event)
+            end
+            return
+        end
+    end
+    -- Fallback when a raid/party alias is not resolved by GetNamePlateForUnit.
     for frame, plate in pairs(plates) do
         local token = plate.unit
         if token and plate.events[event] then
@@ -329,68 +344,47 @@ local function OnEvent(_, event, unit)
 end
 
 -- Nameplate-only unit events reach every raid member if registered globally:
--- register them for the nameplate tokens only, four to a frame (client limit).
+-- register them for the nameplate tokens only, four to a frame (client limit),
+-- sharing one pool across UNIT_HEALTH and the flag/faction/name events.
 local UNITS_PER_FRAME = 4
-local PLATE_FLAG_EVENTS = { "UNIT_FLAGS", "UNIT_FACTION", "UNIT_NAME_UPDATE" }
+local PLATE_UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_FLAGS", "UNIT_FACTION", "UNIT_NAME_UPDATE" }
 local PLATE_UNIT_EVENT_SET = { UNIT_HEALTH = true, UNIT_FLAGS = true, UNIT_FACTION = true, UNIT_NAME_UPDATE = true }
-local healthFrames, healthOn = {}, false
-local flagFrames, flagMask = {}, 0
+local unitFrames, unitMask = {}, 0
 
-local function OnHealth(_, event, unit)
+local function OnPlateUnitEvent(_, event, unit)
     if not S.Public(unit) then return end
     local uf = owner.activeUnits[unit]
     if uf then UpdateEvent(uf, unit, event) end
 end
 
-local function SyncHealth(on)
-    on = on == true
-    if on == healthOn then return end
-    healthOn = on
-    local units = S.NameplateUnits
-    for first = 1, #units, UNITS_PER_FRAME do
-        local index = (first - 1) / UNITS_PER_FRAME + 1
-        local frame = healthFrames[index]
-        if not on then
-            if frame then frame:UnregisterAllEvents() end
-        else
-            if not frame then
-                frame = CreateFrame("Frame")
-                frame:SetScript("OnEvent", OnHealth)
-                healthFrames[index] = frame
-            end
-            frame:RegisterUnitEvent("UNIT_HEALTH", unpack(units, first, math.min(#units, first + UNITS_PER_FRAME - 1)))
-        end
-    end
-end
-
-local function SyncFlagEvents(active)
+local function SyncUnitEvents(active)
     local mask = 0
     if active then
-        for i = 1, #PLATE_FLAG_EVENTS do
-            local ev = PLATE_FLAG_EVENTS[i]
+        for i = 1, #PLATE_UNIT_EVENTS do
+            local ev = PLATE_UNIT_EVENTS[i]
             if wanted[ev] and NS.Client.SupportsEvent(ev) then mask = mask + (2 ^ (i - 1)) end
         end
     end
-    if mask == flagMask then return end
-    flagMask = mask
+    if mask == unitMask then return end
+    unitMask = mask
     if mask == 0 then
-        for i = 1, #flagFrames do flagFrames[i]:UnregisterAllEvents() end
+        for i = 1, #unitFrames do unitFrames[i]:UnregisterAllEvents() end
         return
     end
     local units = S.NameplateUnits
     for first = 1, #units, UNITS_PER_FRAME do
         local index = (first - 1) / UNITS_PER_FRAME + 1
-        local frame = flagFrames[index]
+        local frame = unitFrames[index]
         if not frame then
             frame = CreateFrame("Frame")
-            frame:SetScript("OnEvent", OnEvent)
-            flagFrames[index] = frame
+            frame:SetScript("OnEvent", OnPlateUnitEvent)
+            unitFrames[index] = frame
         else
             frame:UnregisterAllEvents()
         end
         local last = math.min(#units, first + UNITS_PER_FRAME - 1)
-        for i = 1, #PLATE_FLAG_EVENTS do
-            local ev = PLATE_FLAG_EVENTS[i]
+        for i = 1, #PLATE_UNIT_EVENTS do
+            local ev = PLATE_UNIT_EVENTS[i]
             if wanted[ev] and NS.Client.SupportsEvent(ev) then
                 frame:RegisterUnitEvent(ev, unpack(units, first, last))
             end
@@ -446,7 +440,7 @@ function Status.Configure(module)
         Status.inUse = Status.inUse or next(plans[scope].items) ~= nil
     end
     Status.EndRefresh()
-    SyncFlagEvents(Status.inUse)
+    SyncUnitEvents(Status.inUse)
     if Status.inUse and not events then
         events = CreateFrame("Frame")
         events:SetScript("OnEvent", OnEvent)
@@ -457,7 +451,6 @@ function Status.Configure(module)
             if not PLATE_UNIT_EVENT_SET[event] and NS.Client.SupportsEvent(event) then events:RegisterEvent(event) end
         end
     end
-    SyncHealth(Status.inUse and wanted.UNIT_HEALTH == true and NS.Client.SupportsEvent("UNIT_HEALTH"))
     if not Status.inUse then
         for uf in pairs(plates) do Status.Release(uf) end
     end
@@ -475,8 +468,7 @@ end
 
 function Status.Disable()
     if events then events:UnregisterAllEvents() end
-    SyncHealth(false)
-    SyncFlagEvents(false)
+    SyncUnitEvents(false)
     Status.inUse, Status.Paint, Status.Restore, raidEnabled = false, nil, nil, nil
     if next(pending) and NS.IsCombatLocked() then
         if not events then

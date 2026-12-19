@@ -9,7 +9,8 @@ private.AuraDisplay = Display
 local states = setmetatable({}, { __mode = "k" })
 local pending = setmetatable({}, { __mode = "k" })
 local owner, repaint, listen, plan, revision, waitFrame, stackOptions, targetUF
-local artListening = false
+local artListening, waitListening = false, false
+local barDirElapsed, barDirRemaining
 local active, editMode = false, false
 local EMPTY = { includeSpellIDs = {} }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -112,14 +113,11 @@ RampStep = function()
     end
 end
 
-local function Accessible(frame)
-    if not frame or NS.Safety.IsForbidden(frame) then return false end
-    local allowed = frame:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
-end
+local Accessible = private.CanAccessContext
 
 local function Wait(uf)
     pending[uf] = true
+    if waitListening then return end
     if not waitFrame then
         waitFrame = CreateFrame("Frame")
         waitFrame:SetScript("OnEvent", function() Display.Resume() end)
@@ -127,10 +125,11 @@ local function Wait(uf)
     waitFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     waitFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     waitFrame:RegisterEvent("AURA_DATA_PROVIDER_SWITCH")
+    waitListening = true
 end
 
 local function Unwait()
-    if waitFrame and not next(pending) then waitFrame:UnregisterAllEvents() end
+    if waitListening and not next(pending) then waitFrame:UnregisterAllEvents() waitListening = false end
 end
 
 function Display.Restore(uf)
@@ -156,9 +155,8 @@ function Display.Restore(uf)
 end
 
 local function Edges(parent)
-    local edges = {}
-    for i = 1, 4 do edges[i] = parent:CreateTexture(nil, "OVERLAY") end
-    return edges
+    return { parent:CreateTexture(nil, "OVERLAY"), parent:CreateTexture(nil, "OVERLAY"),
+        parent:CreateTexture(nil, "OVERLAY"), parent:CreateTexture(nil, "OVERLAY") }
 end
 
 local function Border(edges, parent, width)
@@ -193,21 +191,28 @@ local function Font(part, c, field)
     part[field .. "Host"]:SetAlpha(values["aura" .. field .. "Text"] and c[TEXT_SWITCH[field]] and 1 or 0)
 end
 
--- An aura from every player (Sunder Armor) shows its count from one: the
--- slot's current row, or the second flow group.
-local function Any(part)
-    if part.slot then return part.slot.any == true end
-    return part.anyGroup
-end
+local function Any(part) return part.slot and part.slot.any == true or part.anyGroup end
 
 -- Blizzard keeps a button's dispel textures and their copied options until
 -- ClearDispelTypeTextures (CustomAuraButton.lua: set in OnLoad_Intrinsic and
 -- there only), through SetUnit and every aura update. part.dispelBound is the
 -- options table the button holds, false for none, nil while unknown.
+local function Ring(texture, button, width)
+    texture:ClearAllPoints()
+    texture:SetPoint("TOPLEFT", button, "TOPLEFT", -width, width)
+    texture:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", width, -width)
+end
+
 local function BindDispel(record, part)
     local want = record.c.dispel and record.c.look.dispel or false
     part.dispelBound = nil
-    if want then part.button:AddDispelTypeTexture(part.dispel, want) end
+    if want then
+        if not part.dispel then
+            part.dispel = part.button:CreateTexture(nil, "BACKGROUND")
+            Ring(part.dispel, part.button, record.c.look.auraHighlightSize)
+        end
+        part.button:AddDispelTypeTexture(part.dispel, want)
+    end
     part.dispelBound = want
 end
 
@@ -221,22 +226,13 @@ local function RebindDispel(record, part)
     BindDispel(record, part)
 end
 
--- One texture behind the icon, a highlight's width larger on every side: the
--- icon covers its middle, so it shows as a ring. Every bound dispel texture
--- costs a protected call with the full options (2026-11-10 combat trace:
--- four edges, 0.83 ms a button), so there is only this one.
-local function Ring(texture, button, width)
-    texture:ClearAllPoints()
-    texture:SetPoint("TOPLEFT", button, "TOPLEFT", -width, width)
-    texture:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", width, -width)
-end
-
 local function DurationBar(part, c)
     local button, bar = part.button, part.durationBar
     if not c.durationBar then
         if bar then
             button:ClearDurationBar()
             bar:Hide()
+            part.durationBarDir = nil
         end
         return
     end
@@ -254,8 +250,15 @@ local function DurationBar(part, c)
     bar:SetHeight(c.durationBarHeight)
     bar:SetStatusBarColor(NS.RGB(c.durationBarColor))
     bar:Show()
-    local direction = Enum.StatusBarTimerDirection
-    button:SetDurationBar(bar, { direction = c.durationBarElapsed and direction.ElapsedTime or direction.RemainingTime })
+    local elapsed = c.durationBarElapsed == true
+    if part.durationBarDir ~= elapsed then
+        if not barDirElapsed then
+            local dir = Enum.StatusBarTimerDirection
+            barDirElapsed, barDirRemaining = { direction = dir.ElapsedTime }, { direction = dir.RemainingTime }
+        end
+        button:SetDurationBar(bar, elapsed and barDirElapsed or barDirRemaining)
+        part.durationBarDir = elapsed
+    end
 end
 
 -- The native binding formats protected durations. One immutable formatter
@@ -282,19 +285,35 @@ local function DurationText(part, decimals)
     part.timeDecimals = decimals
 end
 
+local function StylePandemic(part, button, values, c, emphasis)
+    if (emphasis and emphasis.spellPandemic or values.auraPandemicHighlight and c.pandemic) == true then
+        if not part.pandemic then
+            local level = button:GetFrameLevel()
+            part.pandemic = Child(button, level + 3)
+            part.pandemicStyle = Child(part.pandemic, level + 3)
+            part.pandemicEdges = Edges(part.pandemicStyle)
+            if part.bound then button:AddPandemicRegion(part.pandemic) end
+        end
+        Border(part.pandemicEdges, part.pandemicStyle, values.auraHighlightSize)
+        local r, g, b = NS.RGB(values.auraPandemicColor)
+        for _, texture in ipairs(part.pandemicEdges) do texture:SetColorTexture(r, g, b) end
+        part.pandemicStyle:Show()
+    elseif part.pandemicStyle then
+        part.pandemicStyle:Hide()
+    end
+end
+
 local function StylePart(record, part)
     local c, button = record.c, part.button
     local values = c.look
     local emphasis = part.slot and part.slot.appearance or record.groupAppearance and record.groupAppearance[part.group]
-    local width, height = c.width, c.height
-    if emphasis then width, height = emphasis.width, emphasis.height end
+    local width, height = emphasis and emphasis.width or c.width, emphasis and emphasis.height or c.height
     local mouse = c.tooltip and not c.clickthrough
     button:SetSize(width, height)
     button:SetAlpha(c.alpha)
     button:SetMouseClickEnabled(mouse)
     button:SetMouseMotionEnabled(mouse)
     part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
-    -- STYLE > Shapes: one mask over the icon and the swipe; a square icon never calls MSUF.
     if (part.shape or SQUARE) ~= plan.iconShape then
         part.shape, part.cooldowns = plan.iconShape, part.cooldowns or { part.cooldown }
         NS.HostBridge.ApplyIconShape(button, part.shape, part.icon, part.cooldowns, part.icon)
@@ -309,21 +328,28 @@ local function StylePart(record, part)
     part.icon:SetAlpha(c.barOnly and 0 or 1)
     part.cooldown:SetReverse(c.swipeReverse)
     part.cooldown:SetAlpha(not c.barOnly and values.auraSwipe and c.swipe and values.auraSwipeAlpha / 100 or 0)
-    Ring(part.dispel, button, values.auraHighlightSize)
-    Border(part.pandemicEdges, part.pandemicStyle, values.auraHighlightSize)
-    for _, texture in ipairs(part.pandemicEdges) do texture:SetColorTexture(NS.RGB(values.auraPandemicColor)) end
-    part.pandemicStyle:SetShown(emphasis and emphasis.spellPandemic or values.auraPandemicHighlight and c.pandemic)
+    if part.dispel then Ring(part.dispel, button, values.auraHighlightSize) end
+    StylePandemic(part, button, values, c, emphasis)
     if emphasis and emphasis.spellGlow then
+        if not part.spellGlow then
+            part.spellGlow = button:CreateTexture(nil, "OVERLAY")
+            part.spellGlow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+            part.spellGlow:SetBlendMode("ADD")
+        end
         Ring(part.spellGlow, button, 2)
         part.spellGlow:Show()
-    elseif part.glowShown then
+    elseif part.glowShown and part.spellGlow then
         part.spellGlow:Hide()
     end
     part.glowShown = emphasis and emphasis.spellGlow
     if part.bound then
         DurationText(part, c.timeDecimals)
         RebindDispel(record, part)
-        button:SetApplicationCount(part.Stack, Any(part) and stackOptions or nil)
+        local wantStack = Any(part) and stackOptions or false
+        if part.stackBound ~= wantStack then
+            button:SetApplicationCount(part.Stack, wantStack or nil)
+            part.stackBound = wantStack
+        end
     end
 end
 
@@ -338,19 +364,11 @@ local function Initialize(record, button, slot, anyGroup, group)
     local part = { button = button, slot = slot, anyGroup = anyGroup == true, group = group }
     part.icon = button:CreateTexture(nil, "ARTWORK")
     part.icon:SetAllPoints(button)
-    part.dispel = button:CreateTexture(nil, "BACKGROUND")
-    part.spellGlow = button:CreateTexture(nil, "OVERLAY")
-    part.spellGlow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    part.spellGlow:SetBlendMode("ADD")
-    part.spellGlow:Hide()
     part.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     part.cooldown:SetAllPoints(button)
     part.cooldown:SetDrawBling(false)
     part.cooldown:SetHideCountdownNumbers(true)
     part.cooldown:SetFrameLevel(level + 1)
-    part.pandemic = Child(button, level + 3)
-    part.pandemicStyle = Child(part.pandemic, level + 3)
-    part.pandemicEdges = Edges(part.pandemicStyle)
     part.TimeHost, part.StackHost = Child(button, level + 4), Child(button, level + 5)
     part.Time = part.TimeHost:CreateFontString(nil, "OVERLAY")
     part.Stack = part.StackHost:CreateFontString(nil, "OVERLAY")
@@ -362,9 +380,11 @@ local function Initialize(record, button, slot, anyGroup, group)
     button:SetIcon(part.icon)
     button:SetDurationCooldown(part.cooldown)
     DurationText(part, record.c.timeDecimals)
-    button:SetApplicationCount(part.Stack, Any(part) and stackOptions or nil)
+    local wantStack = Any(part) and stackOptions or false
+    button:SetApplicationCount(part.Stack, wantStack or nil)
+    part.stackBound = wantStack
     BindDispel(record, part)
-    button:AddPandemicRegion(part.pandemic)
+    if part.pandemic then button:AddPandemicRegion(part.pandemic) end
     part.bound = true
     record.parts[#record.parts + 1] = part
     if not slot then Advance(record, group) end
@@ -489,7 +509,7 @@ end
 local function Configure(state, record, c, excluded)
     local styled = #record.parts
     record.c = c
-    if c.hideDuplicates and not record.dedup then record.dedup, record.auras = {}, {} end
+    if c.hideDuplicates and not record.dedup then record.dedup = {} end
     if c.enabled then
         Place(state, record, c)
         if c.fixed then
@@ -685,7 +705,8 @@ function Display.TargetChanged(current)
 end
 
 function Display.SpellDataLoaded(_, _, id, success)
-    if not active or not NS.Public(success) or success ~= true or not NS.Public(id) or type(id) ~= "number" then return end
+    if not active or not plan or not NS.Public(success) or success ~= true
+        or not NS.Public(id) or type(id) ~= "number" then return end
     if not plan.artIDs[id] or (plan.spellArt[id] and not plan.staleArt[id]) then return end
     if Filter.SpellArt(plan, id, true) then Filter.RepaintArt(plan, states, id) end
 end
@@ -703,13 +724,20 @@ local function SyncArtEvent()
 end
 
 function Display.Configure(config, spellDataChanged)
+    local wasActive = active
     active = config and Model.Active(config) or false
     Display.inUse = active
     if not active then
         Display.Release()
-        return
+        return wasActive == true
     end
-    local nextPlan = Model.Plan(config)
+    if spellDataChanged and plan and not Model.SpellInputsChanged(config, plan) then
+        if next(plan.artIDs) and Filter.SeedArt(plan) then
+            Filter.RepaintArt(plan, states)
+        end
+        return false
+    end
+    local nextPlan = Model.Plan(config, nil, true)
     local bridge = NS.HostBridge
     nextPlan.iconShape = NS.ShapeArt.Follow("nameplates") or SQUARE
     if bridge and nextPlan.iconSkin then
@@ -720,11 +748,10 @@ function Display.Configure(config, spellDataChanged)
     end
     if plan and nextPlan.signature == plan.signature and nextPlan.iconLook == plan.iconLook
         and nextPlan.iconShape == plan.iconShape then
-        if spellDataChanged and next(plan.artIDs) then
-            Filter.SeedArt(plan)
+        if spellDataChanged and next(plan.artIDs) and Filter.SeedArt(plan) then
             Filter.RepaintArt(plan, states)
         end
-        return
+        return false
     end
     Filter.PrepareDisplay(nextPlan)
     Filter.SeedArt(nextPlan, plan and plan.spellArt)
@@ -739,21 +766,17 @@ function Display.Configure(config, spellDataChanged)
     end
     plan, revision = nextPlan, (revision or 0) + 1
     SyncArtEvent()
+    return true
 end
 
 function Display.Resume()
     if not next(pending) then return end
-    if active and repaint then repaint(owner) end
+    if active and repaint then repaint(owner, pending) end
     Unwait()
 end
 
-function Display.SetEditMode(enabled)
-    editMode = enabled == true
-end
-
-function Display.Bind(module, refresh, listenEvent)
-    owner, repaint, listen = module, refresh, listenEvent
-end
+function Display.SetEditMode(enabled) editMode = enabled == true end
+function Display.Bind(module, refresh, listenEvent) owner, repaint, listen = module, refresh, listenEvent end
 
 function Display.Release()
     active, Display.inUse, targetUF = false, false, nil

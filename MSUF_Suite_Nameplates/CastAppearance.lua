@@ -16,6 +16,7 @@ local UNREADABLE = {}
 local function Writable(region)
     if IsSecret(region) or not region or IsForbidden(region) then return false end
     local canAccess = region.CanBeAccessedInContext
+    if IsSecret(canAccess) then return false end
     if not canAccess then return true end
     local allowed = canAccess(region)
     return not IsSecret(allowed) and allowed == true
@@ -603,6 +604,7 @@ local function StopShake(state)
 end
 
 local function RunShake(cast, target, feedback)
+    if not Public(cast) or not cast then return end
     local state = states[cast]
     local settings = state and state.settings
     if not settings or settings.interruptShake ~= true or not feedback and state.feedbackActive then return end
@@ -649,6 +651,7 @@ function CastAppearance.StopFeedback(cast)
 end
 
 local function InterruptStopped(cast)
+    if not Public(cast) or not cast then return end
     local state = states[cast]
     if not state or not (state.originalHold or state.shaking or state.interrupt and (state.seen or not state.interruptPending)) then return end
     -- No shake to stop and the hold already at the style's duration: nothing to write, so no access check.
@@ -663,7 +666,9 @@ local function InterruptStopped(cast)
 end
 
 local function HoldFinished(group)
-    if Writable(group) then InterruptStopped(group:GetParent()) end
+    if not Writable(group) then return end
+    local cast = group:GetParent()
+    if Public(cast) and cast then InterruptStopped(cast) end
 end
 
 PaintInterrupt = function(cast, state)

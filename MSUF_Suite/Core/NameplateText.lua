@@ -188,6 +188,17 @@ function Text.FontStyle(config, prefix, shared)
         style.shadowKey = tostring(shared.fontShadow) .. ":" .. shared.fontShadowAlpha
             .. ":" .. shared.fontShadowX .. ":" .. shared.fontShadowY
     end
+    local side = cast and prefix:sub(1, -5) or prefix
+    if Style.HasPlateSize(config) and config[side] ~= false then
+        local classic = Style.ClassicNativePlate(config.nativeStyle)
+        local nativeName = classic and 10 or NS.Client.isForever and 14 or 12
+        if not style.enabled then
+            style.enabled, style.font, style.flags, style.keepShadow = true, nil, nil, true
+            style.shadowKey, style.size, style.healthSize = "keep", 0, 0
+        end
+        style.size = Style.ScaleFontSize(style.size, config, classic, cast and 10 or nativeName)
+        style.healthSize = Style.ScaleFontSize(style.healthSize, config, classic, nativeName)
+    end
     return style
 end
 

@@ -173,14 +173,14 @@ Data.ownSymbols = { ["nameplates.threat"] = { { false, 3, 8, 0, 2, RED }, { fals
 local rules = {}
 Data.rules = rules
 rules.plate = {
-    ["Size"] = "*BarGeometry nativeSize",
+    ["Size"] = "*BarGeometry *PlateSize",
     ["Look"] = "*Look uiShape nativeStyle *PlateNameOnly neutralNameOnlyMode friendlyNamesOnly friendlyNPCs *SkinEnabled",
     ["targetFocus/Dim the others"] = "*SelectionDim *SelectionDimPercent",
     ["Guild and title"] = "playerGuildNames playerTitles",
     ["Font"] = "nameplates.fontOverride nameplates.fontKey nameplates.noOutline nameplates.boldText nameplates.fontColorR nameplates.fontColorG"
         .. " nameplates.fontColorB nameplates.fontMonochrome nameplates.fontSlug nameplates.textBackdrop nameplates.fontShadowOpacity"
         .. " nameplates.fontShadowDistance nameplates.fontShadowStrength nameplates.fontTextAlpha nameplates.fontBaselineOffset",
-    ["Stacking and distance"] = "plateStackEnemy plateStackFriendly plateMaxDistanceMode plateMaxDistance plateOccludedMode plateOccludedPercent"
+    ["Stacking and distance"] = "nativeSize plateStackEnemy plateStackFriendly plateMaxDistanceMode plateMaxDistance plateOccludedMode plateOccludedPercent"
         .. " plateFadeDistance plateShrinkDistance plateSpacingMode plateOverlapV plateOverlapH plateMotionSpeed plateInsetMode plateTopInset"
         .. " plateBottomInset plateClampTarget",
     ["Personal resource display"] = "nameplatePersonalEnabled nameplatePersonalStyle nameplatePersonalTexture"

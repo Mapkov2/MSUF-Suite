@@ -558,7 +558,7 @@ do
     local textNS = { NameplateStyle = {}, Safety = { IsForbidden = function() return false end } }
     local textS = { Finite = NS.Finite, Public = NS.Public,
         SetFont = function(region, path, size, flags) region:SetFont(path, size, flags) end }
-    local textPrivate = { NS = textNS, Suite = textS }
+    local textPrivate = { NS = textNS, Suite = textS, CanAccess = function(f) return f and not textNS.Safety.IsForbidden(f) end }
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("MSUF_Suite_Nameplates", textPrivate)
     local Text = textPrivate.Text
     local region = { font = { "native", 12, "" }, shadow = { 0, 0, 0, .6 }, offset = { 1, -1 } }

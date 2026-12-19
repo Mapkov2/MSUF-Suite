@@ -150,6 +150,68 @@ function Style.LevelMode(forever, classic, styled, enabled, appearance, badgeSho
     return "number"
 end
 
+-- Blizzard's NamePlateConstants.NAME_PLATE_SCALES / NAME_PLATE_SCALES_CLASSIC_STYLE
+-- (Gethe/wow-ui-source live 1b7e7107d1f4 and forever d3c9f5a2632e), indexed by choice 2..6 (Small..Huge).
+local PLATE_SCALES = {
+    [2] = { 0.75, 0.8, 0.8, 0.75 },
+    [3] = { 1, 1, 1, 1 },
+    [4] = { 1.25, 1.25, 1.25, 1.25 },
+    [5] = { 1.4, 1.4, 1.4, 1.4 },
+    [6] = { 1.6, 1.6, 1.6, 1.6 },
+}
+local CLASSIC_SMALL_SCALE = { 0.8, 0.8, 0.8, 0.8 }
+
+function Style.PlateScaleData(choice, classic)
+    if choice == 2 and classic then return CLASSIC_SMALL_SCALE end
+    return PLATE_SCALES[choice]
+end
+
+function Style.HasPlateSize(config)
+    local choice = config and config.look ~= 2 and config.plateSize
+    return type(choice) == "number" and PLATE_SCALES[choice] ~= nil
+end
+
+function Style.PlateScale(config, classic, nativeH, nativeV)
+    local choice = config.plateSize
+    if choice and choice > 1 and config.look ~= 2 then
+        local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+        if data then return data[1], data[2], true end
+    end
+    return nativeH, nativeV, false
+end
+
+function Style.NativeSizeChoice(config)
+    local choice = config and config.nativeSize
+    if type(choice) == "number" and PLATE_SCALES[choice] then return choice end
+    local value = C_CVar.GetCVar("nameplateSize")
+    local number = NS.Public(value) and tonumber(value)
+    if number and PLATE_SCALES[number + 1] then return number + 1 end
+    return 3
+end
+
+function Style.PlateAuraRatio(config)
+    local choice = config and config.plateSize
+    if not choice or choice <= 1 or config.look == 2 then return 1 end
+    local classic = Style.ClassicNativePlate(config.nativeStyle)
+    local target = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+    if not target then return 1 end
+    local native = Style.PlateScaleData(Style.NativeSizeChoice(config), classic) or PLATE_SCALES[3]
+    return native[4] > 0 and target[4] / native[4] or 1
+end
+
+function Style.ScaleFontSize(baseSize, config, classic, nativeFallback)
+    local choice = config and config.plateSize
+    if not choice or choice <= 1 or config.look == 2 then return baseSize end
+    local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+    if not data then return baseSize end
+    if type(baseSize) == "number" and baseSize > 0 then
+        local native = Style.PlateScaleData(Style.NativeSizeChoice(config), classic) or PLATE_SCALES[3]
+        local scale = native[2] > 0 and data[2] / native[2] or data[2]
+        return math.max(6, math.min(64, math.floor(baseSize * scale + 0.5)))
+    end
+    return math.max(6, math.min(64, math.floor((nativeFallback or 12) * data[2] + 0.5)))
+end
+
 -- Stable Retail geometry for portable profiles. The native clients use
 -- different constants (upstream/live vs upstream/forever Camelot); offsets
 -- alone cannot carry a plate's dimensions between them. Preview and runtime
@@ -166,6 +228,52 @@ function Style.BarDimensions(mode, choice, horizontal, vertical)
     local cast = not classic and (style == 2 or style == 4) and 16 or 10
     return Style.BarWidth(classic, horizontal), health * vertical,
         cast * vertical, (classic and 14 or 12) * vertical
+end
+
+-- Target container inset and bar heights for one plate type (uniform barGeometry and/or per-type plateSize).
+-- Returns nil inset when the plate matches Blizzard's current setup dimensions.
+function Style.PlateGeometry(config, setup, nativeWidth, ignorePlateSize)
+    local h, choice = setup.horizontalScale, not ignorePlateSize and config.plateSize or nil
+    local custom = choice and choice > 1 and config.look ~= 2
+    if not custom then
+        local totalWidth, healthHeight, castHeight, iconHeight = Style.BarDimensions(2, config.nativeStyle, h, setup.verticalScale)
+        return setup.insetWidth + (nativeWidth * h - totalWidth) / 2, healthHeight, castHeight, iconHeight, iconHeight, true
+    end
+    local classic, v = setup.useClassicHealthBar == true, setup.verticalScale
+    local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+    local targetH, targetV = data and data[1] or h, data and data[2] or v
+    local borderDelta, borderHDelta
+    if setup.useClassicCastBar then
+        if h > 0 and targetH ~= h and NS.Finite(setup.castBarBorderWidth) then
+            borderDelta = setup.castBarBorderWidth * (targetH / h - 1)
+        end
+        if v > 0 and targetV ~= v and NS.Finite(setup.castBarBorderHeight) then
+            borderHDelta = setup.castBarBorderHeight * (targetV / v - 1)
+        end
+    end
+    if config.barGeometry == 2 then
+        local totalWidth, healthHeight, castHeight, iconHeight = Style.BarDimensions(2, config.nativeStyle, targetH, targetV)
+        return (nativeWidth * h - (totalWidth - 24 * targetH)) / 2, healthHeight, castHeight, iconHeight, iconHeight, true, borderDelta, borderHDelta
+    end
+    if targetH ~= h or targetV ~= v then
+        local ratioV = v > 0 and targetV / v or 1
+        local baseInset = h > 0 and setup.insetWidth / h or 12
+        return (nativeWidth * h - (nativeWidth - 2 * baseInset) * targetH) / 2,
+            setup.healthBarHeight * ratioV, setup.castBarHeight * ratioV,
+            setup.castIconWidth * ratioV, setup.castIconHeight * ratioV, false, borderDelta, borderHDelta
+    end
+    return nil, setup.healthBarHeight, setup.castBarHeight, setup.castIconWidth, setup.castIconHeight, false
+end
+
+function Style.NameOnlyExtraWidth(config, setup, nativeWidth)
+    local h, choice = setup.horizontalScale, config.plateSize
+    if not choice or choice <= 1 or config.look == 2 or not NS.Finite(h) or not NS.Finite(nativeWidth)
+        or not NS.Public(setup.useClassicHealthBar) then return 0 end
+    local classic = setup.useClassicHealthBar == true
+    local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+    if not data or data[1] <= h then return 0 end
+    local base = config.barGeometry == 2 and Style.BarWidth(classic, 1) or nativeWidth
+    return (base - 24) * (data[1] - h) / 2
 end
 
 function Style.CastWidth(base, health, mode, manual, delta)
@@ -373,7 +481,8 @@ end
 -- fields; no Blizzard frame state or MSUF profile is modified.
 function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, leftLevelGap)
     if not visible then
-        if visual.targetHost then visual.targetHost:Hide() end
+        if visual.targetShown ~= false and visual.targetHost then visual.targetHost:Hide() end
+        visual.targetShown = false
         return
     end
     -- MSUF's boss target renderer; Platform.lua asserts the MSUF namespace.
@@ -386,7 +495,7 @@ function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, l
         host:EnableMouse(false)
         visual.targetHost, visual.targetBorder = host, Style.CreateBorder(host)
     end
-    host:Show()
+    if visual.targetShown ~= true then host:Show() visual.targetShown = true end
     local previous = visual.targetConfig
     if previous == cfg then
         local marker = indicator.HasMarker(cfg) and host._msufBossTargetIndicator or nil

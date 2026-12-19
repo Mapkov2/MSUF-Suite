@@ -275,11 +275,11 @@ end
 -- saved specialization without reading the live one.
 local function ColorRows(values, preview)
     local colors = NS.NameplateAuraColors
-    local stored = colors.Decode(values.auraColorsData)
     if not preview then
         local spec = colors.Spec()
-        return spec and colors.Selected(stored[spec]) or {}
+        return spec and colors.Selected(colors.DecodeSpec(values.auraColorsData, spec)) or {}
     end
+    local stored = colors.Decode(values.auraColorsData)
     local spec = preview.specID
     if not spec then
         for id in pairs(stored) do if not spec or id < spec then spec = id end end
@@ -387,8 +387,13 @@ local function Tracking(c, values, prefix, rows)
     c.candidate, c.anyCandidate = Candidate(include, limit), Candidate(any, limit)
 end
 
-local function Compile(config, values, scope, container, preview)
-    local prefix, parts = Display.Prefix(scope, container), {}
+local function Compile(config, values, scope, container, preview, activeOnly)
+    local prefix = Display.Prefix(scope, container)
+    if activeOnly and Read(config, prefix .. "Visible") ~= true then
+        return { key = container.key, kind = container.kind, prefix = prefix, scope = scope.key,
+            label = container.label, element = container.element, look = values, enabled = false, sig = "off" }
+    end
+    local parts = {}
     local function V(field)
         local key = prefix .. field
         if values[key] == nil then values[key] = Read(config, key) end
@@ -403,9 +408,10 @@ local function Compile(config, values, scope, container, preview)
     parts[#parts + 1] = tostring(values[listKey])
     local c = { key = container.key, kind = container.kind, prefix = prefix, scope = scope.key, label = container.label,
         element = container.element, look = values }
-    local size = V("Size")
-    c.width, c.height = size, max(1, floor(size * V("HeightPercent") / 100 + .5))
-    c.gap, c.perRow, c.growth, c.max, c.layer = V("Gap"), V("PerRow"), V("Growth"), V("Max"), V("Layer")
+    local size = values[prefix .. "Size"]
+    c.width, c.height = size, max(1, floor(size * values[prefix .. "HeightPercent"] / 100 + .5))
+    c.gap, c.perRow, c.growth, c.max, c.layer = values[prefix .. "Gap"], values[prefix .. "PerRow"],
+        values[prefix .. "Growth"], values[prefix .. "Max"], values[prefix .. "Layer"]
     local rows = Display.Rows(values, scope, container, preview)
     for _, row in ipairs(rows) do
         local ids = {}
@@ -415,26 +421,28 @@ local function Compile(config, values, scope, container, preview)
     end
     c.filtersOnly = container.kind == "custom" and values[prefix .. "Display"] == 2 and values[listKey] == ""
     Tracking(c, values, prefix, rows)
-    c.enabled = V("Visible") == true and (c.filtersOnly or #rows > 0)
-    c.hideDuplicates = V("HideDuplicates")
+    c.enabled = values[prefix .. "Visible"] == true and (c.filtersOnly or #rows > 0)
+    c.hideDuplicates = values[prefix .. "HideDuplicates"]
     parts[#parts + 1] = tostring(c.enabled)
-    c.iconSkin, c.padding = V("IconSkin") == true, V("Padding")
+    c.iconSkin, c.padding = values[prefix .. "IconSkin"] == true, values[prefix .. "Padding"]
     Geometry(c)
-    local anchor = NS.AnchorPoints[V("Anchor")]
+    local anchor = NS.AnchorPoints[values[prefix .. "Anchor"]]
     c.point, c.relative, c.x, c.y = ATTACH[anchor][1], anchor, V("OffsetX"), V("OffsetY")
-    c.sort, c.reverse = V("Sort"), V("Order") == 2
-    c.missing, c.missingAlpha = c.fixed and V("Missing"), V("MissingAlpha")
-    c.crop = .07 + (1 - 100 / V("Zoom")) * .43
-    c.alpha, c.tooltip, c.dispel, c.pandemic, c.swipe = V("Alpha") / 100, V("Tooltip"), V("Dispel"), V("Pandemic"), V("Swipe")
-    c.clickthrough = Display.Clickthrough(V("Clickthrough"), values.auraClickthrough)
-    c.swipeReverse = V("SwipeDirection") ~= 2
-    c.durationBar = V("DurationBar")
-    c.barOnly = c.durationBar and V("DurationBarDisplay") == 2
-    c.durationBarHeight = min(c.height, V("DurationBarHeight"))
-    c.durationBarTop = V("DurationBarPosition") == 2
-    c.durationBarElapsed = V("DurationBarDirection") == 2
-    c.durationBarColor = V("DurationBarColor")
-    c.timeText, c.stackText, c.timeDecimals = V("TimeText"), V("StackText"), V("TimeDecimals")
+    c.sort, c.reverse = values[prefix .. "Sort"], values[prefix .. "Order"] == 2
+    c.missing, c.missingAlpha = c.fixed and values[prefix .. "Missing"], values[prefix .. "MissingAlpha"]
+    c.crop = .07 + (1 - 100 / values[prefix .. "Zoom"]) * .43
+    c.alpha, c.tooltip, c.dispel, c.pandemic, c.swipe = values[prefix .. "Alpha"] / 100, values[prefix .. "Tooltip"],
+        values[prefix .. "Dispel"], values[prefix .. "Pandemic"], values[prefix .. "Swipe"]
+    c.clickthrough = Display.Clickthrough(values[prefix .. "Clickthrough"], values.auraClickthrough)
+    c.swipeReverse = values[prefix .. "SwipeDirection"] ~= 2
+    c.durationBar = values[prefix .. "DurationBar"]
+    c.barOnly = c.durationBar and values[prefix .. "DurationBarDisplay"] == 2
+    c.durationBarHeight = min(c.height, values[prefix .. "DurationBarHeight"])
+    c.durationBarTop = values[prefix .. "DurationBarPosition"] == 2
+    c.durationBarElapsed = values[prefix .. "DurationBarDirection"] == 2
+    c.durationBarColor = values[prefix .. "DurationBarColor"]
+    c.timeText, c.stackText, c.timeDecimals = values[prefix .. "TimeText"], values[prefix .. "StackText"],
+        values[prefix .. "TimeDecimals"]
     c.text = { Time = Display.Text(values, prefix, "Time"), Stack = Display.Text(values, prefix, "Stack") }
     c.sig = table.concat(parts, "|")
     return c
@@ -614,7 +622,7 @@ end
 -- The immutable plan of every plate type. signature: any change; values: the settings every type shares; looks: the
 -- look of each type; scopes: each type's containers (a container's sig: its own settings, so the runtime touches only
 -- the containers an edit changed, and its look is c.look); used: the type has an enabled tracked container.
-function Display.Plan(config, preview)
+function Display.Plan(config, preview, activeOnly)
     local values, shared, signature = {}, {}, {}
     for _, key in ipairs(Display.SharedKeys) do
         values[key] = Read(config, key)
@@ -622,6 +630,8 @@ function Display.Plan(config, preview)
     end
     local plan = { values = values, looks = {}, scopes = {}, used = {}, targetOnly = {}, always = {}, exclusions = {} }
     plan.iconSkin = false
+    local colors, liveDots = NS.NameplateAuraColors, nil
+    local liveSpec = not preview and activeOnly and colors.Spec() or nil
     for _, scope in ipairs(Display.Scopes) do
         local look = Look(config, scope, shared)
         local emphasis, emphasisSig = NS.NameplateAuraEmphasis.Compile(config, Display, scope)
@@ -629,9 +639,16 @@ function Display.Plan(config, preview)
         plan.looks[scope.key], signature[#signature + 1] = look, look.style
         local list = {}
         for _, container in ipairs(Display.Containers) do
-            local c = Compile(config, look, scope, container, preview)
-            if emphasisSig then c.sig = c.sig .. "#" .. emphasisSig end
+            local c = Compile(config, look, scope, container, preview, activeOnly)
+            if emphasisSig and c.sig ~= "off" then c.sig = c.sig .. "#" .. emphasisSig end
             list[#list + 1], signature[#signature + 1] = c, c.sig
+            if activeOnly and container.kind == "dots" and not scope.helpful and c.sig ~= "off"
+                and look[c.prefix .. "Source"] == 1 then
+                local decoded = colors.DecodeSpec(look.auraColorsData, liveSpec)
+                local selected = colors.Selected(decoded)
+                liveDots = liveDots or {}
+                liveDots[#liveDots + 1] = { data = look.auraColorsData, decoded = decoded, selected = selected }
+            end
             if c.enabled and look.look ~= 2 and values[scope.side] then
                 plan.used[scope.key] = true
                 if c.kind == "dots" then
@@ -648,6 +665,22 @@ function Display.Plan(config, preview)
             plan.exclusions[scope.key] = exclusions
         end
     end
+    plan.liveSpec, plan.liveDots = liveSpec, liveDots
     plan.signature = table.concat(signature, "#")
     return plan
+end
+
+-- True when live spell/talent/rank inputs that Model.Plan reads may have changed since `plan` was built.
+function Display.SpellInputsChanged(config, plan)
+    if not plan then return true end
+    if NS.Client.isForever then return true end
+    local liveDots = plan.liveDots
+    if not liveDots then return false end
+    local colors = NS.NameplateAuraColors
+    if colors.Spec() ~= plan.liveSpec then return true end
+    for i = 1, #liveDots do
+        local entry = liveDots[i]
+        if not colors.SelectUnchanged(entry.decoded, entry.selected) then return true end
+    end
+    return false
 end

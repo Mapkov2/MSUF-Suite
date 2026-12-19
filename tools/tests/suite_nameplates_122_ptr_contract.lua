@@ -1,0 +1,752 @@
+-- WoW Retail 12.2.0 PTR2 (build 71569, Gethe/wow-ui-source ptr2 c774b447) Nameplates contract.
+-- Verifies every 12.2 compatibility requirement:
+--   1. Platform.lua: Safety.IsForbidden and Safety.CanAnchor survive 12.2 secret objects
+--      and 12.2.0 (71569) build detection sets requiresQuantityTag / restrictsCooldownViewerItems.
+--   2. PersonalDisplay.lua: 12.2 PersonalResourceDisplayFrame (SecureUnitButtonTemplate)
+--      AuraContainer disables mouse clicks/motion and guards CanBeAccessedInContext().
+--   3. CastAppearance.lua: HoldFinished / InterruptStopped / RunShake survive secret GetParent().
+--   4. Layout.lua (NameLinkPoint) & Geometry.lua (NameWidthWithinPlate, icon helpers):
+--      survive secret uf.showOnlyName (even when forcedNPCHealth masks namesOnly) and secret cast/icon.
+--   5. AuraColors.lua (Root) & AuraDisplay.lua (synchronous 12.2 SPELL_DATA_LOAD_RESULT):
+--      Root stops cleanly at secret/access-denied parents; SpellDataLoaded survives nil plan.
+--   6. DenyTaintedAccess* (CanBeAccessedInContext() == false) & secret objects across Nameplates
+--      modules (NameText, PlateVisualState, Textures, SkinListeners, TargetResource, KickReady,
+--      Threat, Status, Power, Level, CastTime, UnitMarkers, Modes, Text, FriendlyNames,
+--      SlantedHealth, Absorbs, PlateTextureRegions) + 12.2 SecretTag.Quantity enforcement.
+--   7. Options 12.2 FrameAPITooltip:SetText (IsProtectedFunction = true) combat guard.
+local root = assert(arg[1], "repository root required"):gsub("\\", "/")
+local Secrets = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
+Secrets.Install()
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+
+local SECRET = Secrets.New("table")
+local SECRET_BOOL = Secrets.New("boolean")
+local SECRET_NUM = Secrets.New("number")
+
+local function IsSecret(v) return issecretvalue(v) end
+local function Public(v) return not issecretvalue(v) end
+local function Finite(v) return not issecretvalue(v) and type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local function RGB(hex)
+    hex = type(hex) == "string" and hex:gsub("^#", "") or "ffffff"
+    return (tonumber(hex:sub(1, 2), 16) or 255) / 255, (tonumber(hex:sub(3, 4), 16) or 255) / 255,
+        (tonumber(hex:sub(5, 6), 16) or 255) / 255
+end
+
+local function CanAccess122(frame)
+    if not Public(frame) or not frame or frame:IsForbidden() == true then return false end
+    local check = frame.CanBeAccessedInContext
+    if not Public(check) then return false end
+    if not check then return true end
+    local allowed = check(frame)
+    return Public(allowed) and allowed == true
+end
+
+local function BaseRegion(parent)
+    local r = {
+        parent = parent, shown = true, alpha = 1, width = 120, height = 16,
+        forbidden = false, protected = false, access = true,
+        points = {}, scripts = {},
+    }
+    function r:IsForbidden() return self.forbidden end
+    function r:IsProtected() return self.protected, self.explicitProtected or false end
+    function r:CanBeAccessedInContext() return self.access end
+    function r:IsAnchoringRestricted() return false end
+    function r:GetParent() return self.parent end
+    function r:SetParent(p) self.parent = p end
+    function r:Show() self.shown = true end
+    function r:Hide() self.shown = false end
+    function r:SetShown(v) self.shown = v and true or false end
+    function r:IsShown() return self.shown end
+    function r:IsVisible() return self.shown end
+    function r:GetAlpha() return self.alpha end
+    function r:SetAlpha(a) self.alpha = a end
+    function r:SetAlphaFromBoolean() end
+    function r:GetWidth() return self.width end
+    function r:GetHeight() return self.height end
+    function r:SetWidth(w) self.width = w end
+    function r:SetHeight(h) self.height = h end
+    function r:SetSize(w, h) self.width, self.height = w, h end
+    function r:GetScale() return 1 end
+    function r:GetEffectiveScale() return 1 end
+    function r:SetScale() end
+    function r:ClearAllPoints() self.points = {} end
+    function r:SetPoint(...) self.points[#self.points + 1] = { ... } end
+    function r:SetAllPoints(target) self.allPoints = target end
+    function r:SetPointsOffset(x, y) self.offsetX, self.offsetY = x, y end
+    function r:SetFrameLevel(l) self.level = l end
+    function r:GetFrameLevel() return self.level or 1 end
+    function r:SetIgnoringChildrenForBounds() end
+    function r:EnableMouse(v) self.mouse = v end
+    function r:SetMouseClickEnabled(v) self.mouseClick = v end
+    function r:SetMouseMotionEnabled(v) self.mouseMotion = v end
+    function r:SetTexture(t) self.texture = t return true end
+    function r:GetTexture() return self.texture end
+    function r:SetAtlas(a) self.atlas = a end
+    function r:GetAtlas() return self.atlas end
+    function r:ClearTextureSlice() end
+    function r:SetColorTexture(cr, cg, cb, ca) self.color = { cr, cg, cb, ca } end
+    function r:SetVertexColor(cr, cg, cb, ca) self.vertex = { cr, cg, cb, ca } end
+    function r:SetVertexColorFromBoolean() end
+    function r:SetTexCoord(...) self.texCoord = { ... } end
+    function r:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
+    function r:SetDesaturated(v) self.desat = v end
+    function r:SetFont(p, s, f) self.font = { p, s, f } return true end
+    function r:GetFont() return "Fonts\\FRIZQT__.TTF", 12, "" end
+    function r:SetTextHeight(h) self.textHeight = h end
+    function r:SetText(t) self.text = t end
+    function r:GetText() return self.text or "Unit" end
+    function r:SetFormattedText(fmt, ...) self.text = fmt end
+    function r:SetTextColor(cr, cg, cb, ca) self.textColor = { cr, cg, cb, ca } end
+    function r:GetTextColor() return 1, 1, 1, 1 end
+    function r:SetShadowColor() end
+    function r:GetShadowColor() return 0, 0, 0, 1 end
+    function r:SetShadowOffset() end
+    function r:GetShadowOffset() return 1, -1 end
+    function r:SetJustifyH() end
+    function r:GetJustifyH() return "LEFT" end
+    function r:SetDrawLayer() end
+    function r:SetBlendMode() end
+    function r:AddMaskTexture() end
+    function r:RemoveMaskTexture() end
+    function r:SetStatusBarTexture(t) self.barTex = self.barTex or BaseRegion(self) self.barTex:SetTexture(t) end
+    function r:GetStatusBarTexture() self.barTex = self.barTex or BaseRegion(self) return self.barTex end
+    function r:SetStatusBarColor(...) self.barColor = { ... } end
+    function r:SetMinMaxValues(lo, hi) self.minVal, self.maxVal = lo, hi end
+    function r:SetValue(v) self.val = v end
+    function r:SetReverseFill(v) self.reverse = v end
+    function r:GetReverseFill() return self.reverse or false end
+    function r:SetEnabled(v)
+        if not self.access then error("SetEnabled on access-denied AuraContainer") end
+        self.enabled = v
+    end
+    function r:SetUnit(u) self.unit = u end
+    function r:SetEditModePreviewEnabled() end
+    function r:SetFlowLayoutAnchorPoint() end
+    function r:SetFlowLayoutGrowthDirection() end
+    function r:SetFlowLayoutMaximumLineSize() end
+    function r:AddAuraGroup() end
+    function r:SetAuraGroupMaxFrameCount() end
+    function r:SetAuraGroupLayout() end
+    function r:AddAuraSlot() end
+    function r:SetAuraSlotCandidateFilters() end
+    function r:RegisterEvent() end
+    function r:RegisterUnitEvent() end
+    function r:UnregisterEvent() end
+    function r:UnregisterAllEvents() end
+    function r:SetScript(name, fn) self.scripts[name] = fn end
+    function r:HookScript(name, fn)
+        local prev = self.scripts[name]
+        self.scripts[name] = prev and function(...) prev(...) fn(...) end or fn
+    end
+    function r:CreateTexture() return BaseRegion(self) end
+    function r:CreateMaskTexture() return BaseRegion(self) end
+    function r:CreateFontString() return BaseRegion(self) end
+    function r:CreateAnimationGroup()
+        local g = BaseRegion(self)
+        g.anims = {}
+        function g:CreateAnimation()
+            local a = BaseRegion(self)
+            function a:SetOrder() end
+            function a:SetDuration() end
+            function a:SetFromAlpha() end
+            function a:SetToAlpha() end
+            function a:SetOffset() end
+            function a:GetOrder() return 1 end
+            function a:GetDuration() return 0.5 end
+            self.anims[#self.anims + 1] = a
+            return a
+        end
+        function g:GetAnimations() return unpack(self.anims) end
+        function g:IsPlaying() return self.playing == true end
+        function g:Play() self.playing = true end
+        function g:Stop() self.playing = false end
+        function g:SetLooping() end
+        return g
+    end
+    return r
+end
+
+local createdFrames = {}
+CreateFrame = function(kind, name, parent, template)
+    local f = BaseRegion(parent)
+    f.kind, f.name, f.template = kind, name, template
+    createdFrames[#createdFrames + 1] = f
+    return f
+end
+PixelUtil = { SetPoint = function(r, ...) r:SetPoint(...) end, GetNearestPixelSize = function(v) return v end }
+AnchorUtil = { FlowDirection = { LeftToRight = 1, BottomToTop = 2 } }
+PowerBarColor = { COMBO_POINTS = { r = 1, g = 0.8, b = 0 }, MANA = { r = 0, g = 0, b = 1 } }
+Enum = Enum or {}
+Enum.StatusBarInterpolation = { Immediate = 0 }
+Enum.PowerType = { Mana = 0, ComboPoints = 4, Runes = 5 }
+Enum.SecretTag = { Quantity = 0 }
+CurveConstants = { ScaleTo100 = 1 }
+hooksecurefunc = function(tbl, method, cb)
+    if type(tbl) == "table" and type(method) == "string" then
+        local orig = tbl[method]
+        tbl[method] = function(...)
+            if orig then orig(...) end
+            cb(...)
+        end
+    end
+end
+wipe = function(t) for k in pairs(t) do t[k] = nil end end
+canaccesstable = function(t) return type(t) == "table" and not issecretvalue(t) end
+GetTime = function() return 100 end
+
+------------------------------------------------------------------
+-- 1. Platform.lua: 12.2.0.71569 build flags & secret frame safety
+------------------------------------------------------------------
+do
+    local Suite = {}
+    MSUF_NS = { L = {} }
+    WOW_PROJECT_ID, WOW_PROJECT_MAINLINE = 1, 1
+    GameEvent = nil
+    GetBuildInfo = function() return "12.2.0", "71569", "2026-12-18", 120200 end
+    C_EventUtils = { IsEventValid = function() return true end }
+    C_AddOns = { DoesAddOnExist = function() return false end, LoadAddOn = function() return false, "MISSING" end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", Suite)
+    assert(Suite.Client.requiresQuantityTag == true, "12.2.0.71569 must set requiresQuantityTag")
+    assert(Suite.Client.restrictsCooldownViewerItems == true, "12.2.0.71569 must set restrictsCooldownViewerItems")
+    assert(Suite.Safety.IsForbidden(SECRET) == true, "12.2 Safety.IsForbidden must treat a secret object as forbidden")
+    local secretFn = Secrets.New("function")
+    assert(Suite.Safety.IsForbidden({ IsForbidden = secretFn }) == true,
+        "12.2 Safety.IsForbidden must reject a secret IsForbidden method")
+    assert(Suite.Safety.CanAnchor(SECRET) == false, "12.2 Safety.CanAnchor must reject a secret object")
+    assert(Suite.Safety.CanAnchor({ IsForbidden = function() return false end, IsAnchoringRestricted = secretFn }) == false,
+        "12.2 Safety.CanAnchor must reject a secret IsAnchoringRestricted method")
+end
+
+------------------------------------------------------------------
+-- 2. PersonalDisplay.lua: 12.2 SecureUnitButton PersonalResourceDisplayFrame
+------------------------------------------------------------------
+do
+    createdFrames = {}
+    local combat = false
+    local prd = BaseRegion()
+    prd.protected, prd.explicitProtected = true, true
+    prd.HealthBarsContainer = BaseRegion(prd)
+    prd.HealthBarsContainer.healthBar = BaseRegion(prd.HealthBarsContainer)
+    prd.PowerBar = BaseRegion(prd)
+    PersonalResourceDisplayFrame = prd
+
+    local NS = {
+        Public = Public, Finite = Finite, InCombat = function() return combat end,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false, AuraBuildBlocked = function() return false end,
+            RealAurasOnly = function() end, AfterAuraBuild = function() end },
+        NameplateKinds = { Skinned = { friendly = false }, Views = { friendly = {} } },
+    }
+    local S = { ResolveTexture = function() return "tex" end, Finite = Finite, Public = Public }
+    local P = { NS = NS, Suite = S, CanAccessContext = CanAccess122, ExtensionLayout = { IncomingHeals = function() end } }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/PersonalDisplay.lua"))("Plates", P)
+    local mod = { active = true, config = { nameplatePersonalEnabled = true, nameplatePersonalAuras = 2,
+        nameplatePersonalAuraCount = 4, nameplatePersonalAuraSize = 20 } }
+    P.PersonalDisplay.Configure(mod)
+    local container
+    for _, f in ipairs(createdFrames) do
+        if f.kind == "AuraContainer" then container = f end
+    end
+    assert(container, "PersonalDisplay did not create its AuraContainer")
+    assert(container.mouseClick == false and container.mouseMotion == false,
+        "12.2 PersonalDisplay AuraContainer must disable mouse clicks and motion over SecureUnitButton PRD")
+    -- If 12.2 denies context access on the AuraContainer, Disable/Refresh must not call SetEnabled on it.
+    container.access = false
+    P.PersonalDisplay.Disable()
+    container.access = true
+    -- In combat lockdown, Refresh must defer without touching PRD children.
+    combat = true
+    prd.PowerBar.height = 13
+    mod.config.nameplatePersonalStyle = 3
+    P.PersonalDisplay.Configure(mod)
+    assert(prd.PowerBar.height == 13, "12.2 PersonalDisplay mutated SecureUnitButton PRD child during combat")
+    PersonalResourceDisplayFrame = nil
+end
+
+------------------------------------------------------------------
+-- 3. CastAppearance.lua: secret group:GetParent() in HoldFinished
+------------------------------------------------------------------
+do
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
+        IsCombatLocked = function() return false end,
+        InCombat = function() return false end,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false },
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        CanAccess = CanAccess122,
+        CastOutline = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+        CastTextStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+        CastGlowStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastAppearance.lua"))("Plates", P)
+    local cast = BaseRegion()
+    cast.HoldFadeOutAnim = cast:CreateAnimationGroup()
+    cast.HoldFadeOutAnim:CreateAnimation()
+    cast.HoldFadeOutAnim:CreateAnimation()
+    cast.PlayInterruptAnims = function() end
+    cast.StopInterruptAnims = function() end
+    cast.Spark = BaseRegion(cast)
+    cast.Icon = BaseRegion(cast)
+    cast.BorderShield = BaseRegion(cast)
+    P.CastAppearance.Apply(cast, { interruptDuration = 0.7, interruptShake = true, shakeStrength = 6 })
+    assert(cast.HoldFadeOutAnim.scripts.OnFinished, "HoldFadeOutAnim OnFinished hook missing")
+    cast.HoldFadeOutAnim.parent = SECRET
+    -- Must not throw "table index is secret" when GetParent() returns a secret frame in 12.2.
+    cast.HoldFadeOutAnim.scripts.OnFinished(cast.HoldFadeOutAnim)
+    cast:PlayInterruptAnims()
+    cast:StopInterruptAnims()
+    local secretAccess = BaseRegion()
+    secretAccess.CanBeAccessedInContext = Secrets.New("function")
+    assert(P.CastAppearance.Accessible(secretAccess) == false,
+        "CastAppearance.Accessible must reject a secret CanBeAccessedInContext method")
+end
+
+------------------------------------------------------------------
+-- 4. Layout.lua (NameLinkPoint) & Geometry.lua (NameWidthWithinPlate & icon helpers)
+------------------------------------------------------------------
+do
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
+        InCombat = function() return true end,
+        IsCombatLocked = function() return true end,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false, isMainline = true },
+        NameplateStyle = {
+            PlateScale = function(_, _, h, v) return h, v end,
+            PlateAuraRatio = function() return 1 end,
+            HasPlateSize = function() return false end,
+            MirrorHeader = function() return false end,
+            ClassicNativePlate = function() return false end,
+            NameOnlyExtraWidth = function() return 0 end,
+            Elements = { { key = "HealthText", section = "health" }, { key = "Name", section = "health" },
+                { key = "Level", section = "health" }, { key = "Cast", section = "castbar" },
+                { key = "CastIcon", section = "castbar" }, { key = "ControlAura", section = "auras" } },
+        },
+        NameplateText = { Shared = function() return nil end, NameAnchor = function() return nil end,
+            NameLengthLimit = function() return nil end },
+        NameplateAuraDisplay = { NativeRows = {}, Scope = function() return {} end },
+        NameplateExtensions = { CustomNameOnly = function() return false end },
+        NameplateKinds = {
+            List = { "enemy", "neutral", "friendly", "friendlyNpc" },
+            Side = { enemy = "enemy", neutral = "enemy", friendly = "friendly", friendlyNpc = "friendly" },
+            Views = { enemy = {}, neutral = {}, friendly = {}, friendlyNpc = {} },
+            Skinned = {},
+        },
+    }
+    local S = { Public = Public, Finite = Finite }
+    local forcedNPCHealth = {}
+    local enemyKey = { CenterName = "enemyCenterName", HealthWidthDelta = "enemyHealthWidthDelta",
+        HealthHeightDelta = "enemyHealthHeightDelta", CastWidthDelta = "enemyCastWidthDelta",
+        CastHeight = "enemyCastHeight", CastIconSize = "enemyCastIconSize" }
+    local friendlyKey = { CenterName = "friendlyCenterName", HealthWidthDelta = "friendlyHealthWidthDelta",
+        HealthHeightDelta = "friendlyHealthHeightDelta", CastWidthDelta = "friendlyCastWidthDelta",
+        CastHeight = "friendlyCastHeight", CastIconSize = "friendlyCastIconSize" }
+    local P = {
+        NS = NS, Suite = S, CanAccessContext = CanAccess122,
+        Mode = { SAME_GEOMETRY = 2, LOOK_BLIZZARD = 2, HIDE = 3, LEVEL_BADGE = 2, NPC_NAMES_ONLY = 3 },
+        Key = { enemy = enemyKey, neutral = enemyKey, friendly = friendlyKey, friendlyNpc = friendlyKey },
+        HealthNameOnly = function(uf) return not forcedNPCHealth[uf] and uf.showOnlyName end,
+        PlateScope = function() return "enemy" end,
+        FriendlyNames = { IsNameOnly = function() return false end },
+        Textures = { OnLayout = function() end },
+        Extensions = { inUse = false },
+    }
+    NamePlateConstants = { NAME_PLATE_WIDTH = 230, CLASSIC_NAME_PLATE_WIDTH = 152, DEBUFF_PADDING_CVAR = "nameplateDebuffPadding" }
+    NamePlateSetupOptions = {
+        unitNameAnchorStyle = 1, horizontalScale = 1, verticalScale = 1, insetWidth = 12,
+        useClassicHealthBar = false, healthBarHeight = 20, castBarHeight = 10,
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Geometry.lua"))("Plates", P)
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Layout.lua"))("Plates", P)
+    local uf = BaseRegion()
+    uf.showOnlyName = SECRET
+    forcedNPCHealth[uf] = true
+    uf.HealthBarsContainer = BaseRegion(uf)
+    uf.HealthBarsContainer.healthBar = BaseRegion(uf.HealthBarsContainer)
+    uf.HealthBarsContainer.healthBar.LeftText = BaseRegion(uf.HealthBarsContainer.healthBar)
+    uf.HealthBarsContainer.healthBar.Text = BaseRegion(uf.HealthBarsContainer.healthBar)
+    uf.name = BaseRegion(uf)
+    uf.CastBarsContainer = BaseRegion(uf)
+    uf.CastBarsContainer.castBar = BaseRegion(uf.CastBarsContainer)
+    uf.unit = "nameplate1"
+    -- NameWidthWithinPlate must return nil safely on secret uf.showOnlyName.
+    assert(P.Geometry.NameWidthWithinPlate(120, uf, NamePlateSetupOptions, { enemyTextMode = 2 }, false, 0, 12) == nil,
+        "Geometry.NameWidthWithinPlate did not bail safely on secret uf.showOnlyName")
+    -- Geometry icon helpers must reject secret cast/icon cleanly.
+    assert(P.Geometry.CastIconZoom({}, SECRET, 120) == false, "CastIconZoom failed on secret cast")
+    assert(P.Geometry.RestoreIconZoom({ iconZoom = { icon = SECRET, coords = { 0, 0, 0, 1, 1, 0, 1, 1 } } }) == false,
+        "RestoreIconZoom failed on secret icon")
+    -- SyncCastIconBorder must survive border.icon == nil without crashing.
+    NS.NameplateStyle.CreateBorder = function() return {} end
+    NS.NameplateStyle.PaintBorder = function() end
+    local castForBorder = BaseRegion()
+    castForBorder.Icon = BaseRegion(castForBorder)
+    castForBorder.UpdateIconShown = function() end
+    local ufBorder = BaseRegion()
+    ufBorder.CastBarsContainer = { castBar = castForBorder }
+    local iconState = {}
+    assert(P.Geometry.CastIconStyle(iconState, ufBorder, { iconBorder = 1, iconBorderColor = "000000", castIconStyle = true }))
+    iconState.castIconBorder.icon = nil
+    castForBorder:UpdateIconShown()
+    assert(iconState.castIconBorder.host.shown == false, "SyncCastIconBorder did not hide host when icon became nil")
+    -- Layout.Apply in combat with HealthText offset + forcedNPCHealth + secret uf.showOnlyName
+    -- hits ApplyCombatHealthText -> NameLinkPoint: must not throw comparing uf.showOnlyName == true.
+    local mod = {
+        active = true, pendingPlates = {}, activeUnits = { nameplate1 = uf },
+        levelLabels = {}, config = { look = 1, enemy = true, enemyHealthTextOffsetX = 4, enemyHealthTextOffsetY = 2 },
+    }
+    NS.NameplateKinds.Views.enemy = mod.config
+    P.Layout.Bind(mod)
+    P.Layout.Configure(mod)
+    P.Layout.Apply(uf, "enemy", "enemy")
+    -- Layout.Apply in combat with a name limit + NameOnlyExtraWidth > 0 + secret uf.showOnlyName
+    -- hits NativeNameLayout -> PlaceNativeName: must not throw comparing uf.showOnlyName == true.
+    NS.NameplateStyle.NameOnlyExtraWidth = function() return 24 end
+    P.NameText = { limits = { enemy = { pixels = 100 } } }
+    P.Layout.NameLimits()
+    mod.config = { look = 1, enemy = true }
+    NS.NameplateKinds.Views.enemy = mod.config
+    P.Layout.Configure(mod)
+    P.Layout.Apply(uf, "enemy", "enemy")
+end
+
+------------------------------------------------------------------
+-- 5. AuraColors.lua (Root) & AuraDisplay.lua (synchronous SPELL_DATA_LOAD_RESULT)
+------------------------------------------------------------------
+do
+    local NS = {
+        Public = Public, Finite = Finite, RGB = RGB,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false, AuraBuildBlocked = function() return false end,
+            RealAurasOnly = function() return true end, AfterAuraBuild = function() end },
+        NameplateStyle = { ReplaceSlantedMask = function() end },
+        NameplateKinds = {
+            ENEMY = "enemy", NEUTRAL = "neutral", List = { "enemy", "neutral" },
+            Skinned = { enemy = true, neutral = false },
+            Key = function(scope, suffix) return scope .. suffix end,
+            Views = {
+                enemy = { enemy = true, enemyDotColorsEnabled = true, enemyDotAllColor = "00ff00", enemyDotNoneColor = "ff0000",
+                    enemyDotWarnColor = "ffff00", enemyDotColorsData = "0:1:ff0000" },
+                neutral = {},
+            },
+        },
+        NameplateAuraColors = {
+            LIMIT = 8,
+            CurrentSpec = function() return 0 end,
+            DecodeSpec = function() return { { id = 1, color = "ff0000", filter = { includeSpellIDs = { [1] = true } } } } end,
+            Select = function(rows) return rows end,
+            SelectUnchanged = function() return false end,
+        },
+    }
+    local P = { NS = NS, Suite = { Public = Public, Finite = Finite }, CanAccessContext = CanAccess122, PlateScope = function() return "enemy" end }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/AuraColors.lua"))("Plates", P)
+    -- Health bar whose parent chain ends in a secret parent in 12.2: Root() must stop cleanly.
+    local mid = BaseRegion(SECRET)
+    local health = BaseRegion(mid)
+    local uf = BaseRegion()
+    uf.HealthBarsContainer = { healthBar = health }
+    P.AuraColors.Bind({ active = true, config = NS.NameplateKinds.Views.enemy }, function() end)
+    P.AuraColors.Configure(NS.NameplateKinds.Views.enemy)
+    P.AuraColors.Apply(uf, "nameplate1", true, nil, "enemy")
+    -- Secret HealthBarsContainer and access-denied health bar must bail cleanly.
+    local ufSecretBars = BaseRegion()
+    ufSecretBars.HealthBarsContainer = SECRET
+    P.AuraColors.Apply(ufSecretBars, "nameplate3", true, nil, "enemy")
+    local ufDeniedHealth = BaseRegion()
+    local deniedHealth = BaseRegion()
+    deniedHealth.access = false
+    ufDeniedHealth.HealthBarsContainer = { healthBar = deniedHealth }
+    P.AuraColors.Apply(ufDeniedHealth, "nameplate4", true, nil, "enemy")
+    -- Also test parent with CanBeAccessedInContext() == false.
+    local deniedParent = BaseRegion()
+    deniedParent.access = false
+    local uf2 = BaseRegion()
+    uf2.HealthBarsContainer = { healthBar = BaseRegion(deniedParent) }
+    P.AuraColors.Apply(uf2, "nameplate2", true, nil, "enemy")
+end
+
+do
+    -- AuraDisplay.SpellDataLoaded firing synchronously before plan is assigned must not crash.
+    local NS = {
+        Public = Public, Finite = Finite, RGB = RGB,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false, AuraBuildBlocked = function() return false end, RealAurasOnly = function() end },
+        NameplateKinds = { List = { "enemy" }, Views = { enemy = {} } },
+        NameplateAuraDisplay = { Active = function() return true end, Plan = function() return nil end },
+        ShapeArt = { Follow = function() return 1 end },
+    }
+    local P = { NS = NS, Suite = { Public = Public, Finite = Finite }, CanAccessContext = CanAccess122, PlateScope = function() return "enemy" end,
+        AuraFilter = { SpellArt = function() error("must not run while plan is nil") end } }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/AuraDisplay.lua"))("Plates", P)
+    -- Call SpellDataLoaded directly while plan is nil (e.g. synchronous 12.2 SPELL_DATA_LOAD_RESULT during boot).
+    P.AuraDisplay.SpellDataLoaded(nil, "SPELL_DATA_LOAD_RESULT", 12345, true)
+end
+
+------------------------------------------------------------------
+-- 6. 12.2 DenyTaintedAccess* (CanBeAccessedInContext == false) & secret frames across Nameplates
+------------------------------------------------------------------
+do
+    -- KickReady: requiresQuantityTag = true disables projections, Safe rejects access-denied & secret cast.
+    local projectionWrites = 0
+    local engine = {
+        Register = function() end, Unregister = function() end, SetActive = function() end,
+        Look = function() return { show = true, style = "fill", texture = "tex", marker = true, segment = true,
+            readyR = 0, readyG = 1, readyB = 0, readyA = 1, outline = 2 } end,
+        SlotCount = function() return 1 end,
+        FillColors = function() return {}, {}, {} end,
+        SelectColor = function(a) return a end,
+        Cooldown = function() return { GetEndTime = function() projectionWrites = projectionWrites + 1 return SECRET_NUM end } end,
+    }
+    UnitCastingDuration = function() return { GetStartTime = function() return SECRET_NUM end, GetEndTime = function() return SECRET_NUM end } end
+    UnitCastingInfo = function() return "Cast", nil, nil, nil, nil, nil, nil, SECRET_BOOL end
+    local NS = {
+        Public = Public, Finite = Finite,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { requiresQuantityTag = true },
+        NameplateStyle = { PaintBorder = function() end },
+        HostBridge = { KickReady = function() return engine end },
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        CanAccess = CanAccess122,
+        Mode = { LOOK_BLIZZARD = 2, HIDE = 3 },
+        Textures = { CastFill = function() return nil end, RefreshCastColors = function() end },
+        CastTime = { SyncEvents = function() end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/KickReady.lua"))("Plates", P)
+    local M = { active = true, kicks = {} }
+    P.KickReady.Bind(M, function() end)
+    P.KickReady.Configure()
+    local deniedCast = BaseRegion()
+    deniedCast.access = false
+    P.KickReady.Paint(deniedCast, "enemy", "nameplate1", { look = 1, enemy = true })
+    assert(M.kicks[deniedCast] == nil, "KickReady painted an access-denied 12.2 castbar")
+    P.KickReady.Restore(SECRET)
+    local liveCast = BaseRegion()
+    P.KickReady.Paint(liveCast, "enemy", "nameplate2", { look = 1, enemy = true })
+    assert(projectionWrites == 0 and M.kicks[liveCast] and M.kicks[liveCast].fillShown == true,
+        "12.2 KickReady must keep fill active while disabling untagged-timestamp projections")
+end
+
+do
+    -- Text.lua: secret region and access-denied region must not call GetFont/SetFont.
+    local fontReads = 0
+    local denied = BaseRegion()
+    denied.access = false
+    function denied:GetFont() fontReads = fontReads + 1 return "Fonts\\FRIZQT__.TTF", 12, "" end
+    local NS = {
+        IsSecret = IsSecret,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        NameplateStyle = {}, NameplateKinds = { List = {} },
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        CanAccess = CanAccess122,
+        CastOutline = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+        CastTextStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+        CastGlowStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("Plates", P)
+    P.Text.Apply(SECRET, { enabled = true }, 12, false)
+    P.Text.Restore(SECRET)
+    P.Text.Invalidate(SECRET)
+    P.Text.RestoreHealth(SECRET)
+    P.Text.ApplyCast(SECRET, { enabled = true })
+    P.Text.Apply(denied, { enabled = true }, 12, false)
+    assert(fontReads == 0, "Text.Apply read GetFont on an access-denied 12.2 region")
+end
+
+do
+    -- PlateVisualState.lua: Safe rejects secret frames and access-denied frames.
+    local NS = {
+        Public = Public, Finite = Finite,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        NameplateStyle = { Gradient = {} },
+        NameplateKinds = { Views = {}, Side = {} },
+        NameplateExtensions = { UnitKind = function() return "enemyNpc" end },
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        CanAccess = CanAccess122,
+        Mode = { LOOK_BLIZZARD = 2 }, Key = {}, Roles = {}, FriendlyNames = {}, Textures = {},
+        PlateScope = function() return "enemy" end, UnitKinds = {},
+        HealthAppearance = { RestoreFonts = function() end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateVisualState.lua"))("Plates", P)
+    local Safe = P.BindPlateVisualState({ visuals = {}, roles = {}, facts = {}, units = {}, activeUnits = {} })
+    assert(Safe(SECRET) == false, "PlateVisualState Safe did not reject secret frame")
+    local denied = BaseRegion()
+    denied.access = false
+    assert(Safe(denied) == false, "PlateVisualState Safe did not reject access-denied 12.2 frame")
+end
+
+do
+    -- TargetResource.lua: Selection() rejects access-denied plate/uf and secret HealthBarsContainer.
+    local attached = 0
+    local deniedPlate = BaseRegion()
+    deniedPlate.access = false
+    deniedPlate.UnitFrame = BaseRegion(deniedPlate)
+    C_NamePlate = { GetNamePlateForUnit = function() return deniedPlate end }
+    local NS = {
+        Public = Public, Finite = Finite, InCombat = function() return false end,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false },
+        NameplateKinds = {
+            List = { "enemy" }, Skinned = { enemy = true }, Side = { enemy = "enemy" },
+            Views = { enemy = { targetClassResource = true, targetClassResourceWidth = 80,
+                targetClassResourceHeight = 8, targetClassResourceY = -4 } },
+        },
+        HostBridge = {
+            ClassPowerPlate = function() return nil end,
+            TargetResourceFrame = function() return nil end,
+            NameplateResource = function() return 4, function() attached = attached + 1 return 3 end, function() return 5 end, "COMBO_POINTS" end,
+        },
+    }
+    local P = {
+        NS = NS, CanAccessContext = CanAccess122, PlateScope = function() return "enemy" end,
+        PlateConfig = function() return NS.NameplateKinds.Views.enemy end,
+        SkinAllowed = function() return true end,
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/TargetResource.lua"))("Plates", P)
+    P.TargetResource.Configure({ active = true, pendingPlates = {}, config = { targetClassResource = true } })
+    P.TargetResource.Selection()
+    assert(P.TargetResource.targetUF == nil, "TargetResource.Selection bound an access-denied 12.2 plate")
+    -- NameText.lua: ReadLabel and OnNativeName survive secret uf, secret uf.name, and access-denied frame.
+    local onNativeName
+    local prevHook = hooksecurefunc
+    hooksecurefunc = function(name, fn) if name == "CompactUnitFrame_UpdateName" then onNativeName = fn end end
+    local textGets = 0
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
+        IsCombatLocked = function() return false end,
+        Client = { requiresQuantityTag = true },
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        NameplateText = {
+            Compile = function() return { enabled = true, displayName = true } end,
+            CustomNameColor = function() return nil end,
+            FontStyle = function() return { size = 12 } end,
+            ResolveSize = function() return 12 end,
+            Format = function(_, v) return v end,
+            PaintColor = function() return true end,
+        },
+        NameplateKinds = {
+            List = { "enemy" }, Side = { enemy = "enemy" },
+            Views = { enemy = { look = 1, enemy = true } }, Skinned = { enemy = true },
+        },
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        CanAccessContext = CanAccess122,
+        Mode = { LOOK_BLIZZARD = 2 }, PlateScope = function() return "enemy" end,
+        Layout = { NameLimits = function() end },
+        FriendlyNames = { OwnsColor = function() return false end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/NameText.lua"))("Plates", P)
+    local stopNameTextWatch = Secrets.Watch(root .. "/MSUF_Suite_Nameplates/NameText.lua", { strict = true })
+    local deniedUF = BaseRegion()
+    deniedUF.name = BaseRegion(deniedUF)
+    deniedUF.name.GetText = function() textGets = textGets + 1 return "Mob" end
+    deniedUF.access = false
+    P.NameText.Bind({ active = true, activeUnits = { nameplate1 = deniedUF }, pendingPlates = {}, config = { enemy = true } })
+    P.NameText.Configure({ enemy = true })
+    hooksecurefunc = prevHook
+    P.NameText.Apply(deniedUF, "nameplate1", "enemy", "enemy")
+    assert(textGets == 0, "NameText.Apply read GetText on an access-denied 12.2 plate")
+    -- Secret uf, access-denied uf, secret uf.name, and secret UpdateNameOverride in hook must not throw or read GetText.
+    assert(onNativeName, "NameText did not hook CompactUnitFrame_UpdateName")
+    onNativeName(SECRET)
+    onNativeName(deniedUF)
+    assert(textGets == 0, "NameText 12.2 hook read GetText on an access-denied plate")
+    local secretNameUF = BaseRegion()
+    secretNameUF.name = SECRET
+    P.NameText.Bind({ active = true, activeUnits = { nameplate2 = secretNameUF }, pendingPlates = {}, config = { enemy = true } })
+    P.NameText.Apply(secretNameUF, "nameplate2", "enemy", "enemy")
+    onNativeName(secretNameUF)
+    local secretOverrideUF = BaseRegion()
+    secretOverrideUF.name = BaseRegion(secretOverrideUF)
+    secretOverrideUF.UpdateNameOverride = SECRET
+    P.NameText.Bind({ active = true, activeUnits = { nameplate3 = secretOverrideUF }, pendingPlates = {}, config = { enemy = true } })
+    P.NameText.Apply(secretOverrideUF, "nameplate3", "enemy", "enemy")
+    onNativeName(secretOverrideUF)
+    stopNameTextWatch()
+end
+
+------------------------------------------------------------------
+-- 7. Options 12.2 FrameAPITooltip:SetText (IsProtectedFunction = true) combat guard
+------------------------------------------------------------------
+do
+    local combat, tipWrites = true, 0
+    local capturedTips = {}
+    local function MakeMenu()
+        local m = {}
+        function m:CreateTitle() end
+        function m:CreateButton(label, cb)
+            local row = {}
+            function row:SetTooltip(fn) capturedTips[#capturedTips + 1] = fn end
+            function row:CreateRadio(l, g, s)
+                local sub = {}
+                function sub:SetTooltip(fn) capturedTips[#capturedTips + 1] = fn end
+                return sub
+            end
+            return row
+        end
+        function m:CreateCheckbox(l, g, s) return self:CreateButton(l, s) end
+        return m
+    end
+    local P = {
+        Combat = function() return combat end,
+        Tr = function(s) return s end,
+        Get = function() return true end,
+        Available = function() return true end,
+        AnchoredContextMenu = function(_, build) build(nil, MakeMenu()) end,
+        NameplatesEditorLayers = { NPCWorldNames = function() return false end },
+        NameplatesPreviewState = { Setting = function() return 1 end },
+        NameplatesWorkspace = { Kind = function() return "enemy" end },
+        Suite = { Client = { isForever = false }, NameplateExtensions = { SkinKeys = { enemy = "enemySkinEnabled" } } },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesLayoutTemplates.lua"))("Opts", P)
+    -- Open out of combat, then enter combat before hovering tooltip.
+    combat = false
+    P.NameplatesLayoutTemplates.Open({ scope = "enemy" }, BaseRegion())
+    assert(#capturedTips > 0, "NameplatesLayoutTemplates did not register menu tooltips")
+    combat = true
+    local tip = { SetText = function() tipWrites = tipWrites + 1 end, AddLine = function() tipWrites = tipWrites + 1 end }
+    for _, fn in ipairs(capturedTips) do fn(tip) end
+    assert(tipWrites == 0, "12.2 NameplatesLayoutTemplates called protected tooltip:SetText during combat")
+    combat = false
+    capturedTips[1](tip)
+    assert(tipWrites == 1, "NameplatesLayoutTemplates skipped tooltip:SetText outside combat")
+end
+
+------------------------------------------------------------------
+-- 8. Real Modes.lua CanAccess under 12.2 (requiresQuantityTag = true)
+------------------------------------------------------------------
+do
+    local NS = {
+        Public = Public, Finite = Finite,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { requiresQuantityTag = true },
+        NameplateKinds = { OfUnit = { enemyNpc = "enemy" }, Views = { enemy = {} }, Side = { enemy = "enemy" } },
+        NameplateExtensions = {},
+    }
+    local P = { NS = NS, Suite = { Public = Public, Finite = Finite } }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Plates", P)
+    local live, denied, forbidden = BaseRegion(), BaseRegion(), BaseRegion()
+    denied.access, forbidden.forbidden = false, true
+    local secretCheck = BaseRegion()
+    secretCheck.CanBeAccessedInContext = Secrets.New("function")
+    local secretResult = BaseRegion()
+    function secretResult:CanBeAccessedInContext() return SECRET_BOOL end
+    assert(P.CanAccess(live) == true, "Modes.CanAccess rejected a live 12.2 frame")
+    assert(P.CanAccess(nil) == false, "Modes.CanAccess accepted nil")
+    assert(P.CanAccess(SECRET) == false, "Modes.CanAccess accepted a secret frame")
+    assert(P.CanAccess(denied) == false, "Modes.CanAccess accepted a 12.2 access-denied frame")
+    assert(P.CanAccess(forbidden) == false, "Modes.CanAccess accepted a forbidden frame")
+    assert(P.CanAccess(secretCheck) == false, "Modes.CanAccess accepted a secret CanBeAccessedInContext method")
+    assert(P.CanAccess(secretResult) == false, "Modes.CanAccess accepted a secret CanBeAccessedInContext return value")
+end
+
+print("Nameplates 12.2.0 PTR2 contract passed")

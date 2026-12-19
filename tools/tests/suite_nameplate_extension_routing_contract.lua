@@ -8,6 +8,7 @@ local secretUnit = "secret"
 local NS = {
     Public = function(value) return type(value) ~= "table" and value ~= secretUnit end,
     Dispatch = function(callback, ...) return callback(...) end,
+    Client = {},
     Safety = { IsForbidden = function() return false end },
     NameplateStyle = { BarSettings = function(view) return view end, SharedBars = function() end, EnemyPower = { Plan = function(config) return { enabled = config.power == true } end } },
 }
@@ -15,6 +16,7 @@ local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
 plateSupport.NameplateKinds(root, NS)
 local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local P = { NS = NS, Suite = { NameplateUnits = units }, Mode = { LOOK_BLIZZARD = 2 },
+    CanAccess = function(f) return f and not NS.Safety.IsForbidden(f) end,
     Extensions = { OnUnit = function(_, event, unit)
         assert(event == "UNIT_MAXPOWER" and unit == "nameplate1")
         textCalls = textCalls + 1
@@ -56,7 +58,10 @@ assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Plates", P)
 P.Extensions.OnAnchors = function() order[#order + 1] = "extensions" end
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Layout.lua"))("Plates", P)
 P.Layout.Bind(owner)
-P.Layout.Reapply = function() order[#order + 1] = "layout" end
+P.Layout.Reapply = function(uf)
+    order[#order + 1] = "layout"
+    if combat then owner.pendingPlates[uf] = true end
+end
 local uf = { unit = "nameplate1", isFriend = false, UpdateAnchors = function() order[#order + 1] = "native" end }
 owner.activeUnits[uf.unit] = uf
 P.Layout.Observe(uf)

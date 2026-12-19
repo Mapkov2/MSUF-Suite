@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, A = private.NS, private.NS.NameplateAuraColors
 local Style, Kinds, PlateScope = NS.NameplateStyle, NS.NameplateKinds, private.PlateScope
+local CanAccess = private.CanAccessContext
 local Colors = {}
 private.AuraColors = Colors
 local states = setmetatable({}, { __mode = "k" })
@@ -92,7 +93,9 @@ end
 -- unmasked over the whole bar.
 local function Root(frame)
     local parent = frame:GetParent()
-    while parent do frame, parent = parent, parent:GetParent() end
+    while CanAccess(parent) do
+        frame, parent = parent, parent:GetParent()
+    end
     return frame
 end
 
@@ -122,18 +125,19 @@ local function Slot(state, key, marker, anchor, relative, offset, filter)
 end
 
 local function CountLayers(state, health)
-    -- All count variants follow the same head. Unbound tail markers sit at
-    -- the container's top until a selected DoT needs its native slot.
-    for i = 1, A.LIMIT do state.slots[i] = Marker(state) end
+    -- All count variants follow the same head. Tail markers are added on demand
+    -- as selected DoTs grow, keeping every newly created tail marker public.
+    state.slots[1] = Marker(state)
     for i = 1, A.LIMIT do
-        state.allCounts[i], state.noneCounts[i] = Layer(state, health, A.LIMIT), Layer(state, health, A.LIMIT + 1)
+        state.allCounts[i] = Layer(state, health, A.LIMIT)
         Anchor(state.allCounts[i], health, state.slots[1], -SPAN * i - SPAN / 2)
-        Anchor(state.noneCounts[i], health, state.slots[1], -SPAN / 2)
     end
+    state.none = Layer(state, health, A.LIMIT + 1)
+    Anchor(state.none, health, state.slots[1], -SPAN / 2)
 end
 
 local function New(health)
-    local state = { slots = {}, countSlots = {}, singles = {}, layers = {}, allCounts = {}, noneCounts = {} }
+    local state = { slots = {}, countSlots = {}, singles = {}, layers = {}, allCounts = {} }
     local slanted = private.SlantedHealth
     if slanted then state.slantMask = slanted.FillMask(health) end
     -- Keep the large predicate slots out of Blizzard's pooled nameplate
@@ -148,17 +152,20 @@ local function New(health)
     state.container:SetEnabled(false)
     state.container:SetSize(1, 1)
     state.container:SetPoint("TOP", health, "BOTTOM", 0, 0)
-    -- Priority by draw level (DrawLevel): row 1 above row 2 and so on.
-    for i = 1, A.LIMIT do state.layers[i] = Layer(state, health, A.LIMIT - i) end
     CountLayers(state, health)
     return state
 end
 
 local function Individual(state, health, index, filter)
     if not state.singles[index] then
+        local layer = state.layers[index]
+        if not layer then
+            layer = Layer(state, health, A.LIMIT - index)
+            state.layers[index] = layer
+        end
         local marker = Marker(state)
         -- Prepare this independent mask before its slot can seal the marker.
-        Anchor(state.layers[index], health, marker, -SPAN / 2)
+        Anchor(layer, health, marker, -SPAN / 2)
         Slot(state, "single" .. index, marker, health, "BOTTOM", -SPAN, filter)
         state.singles[index] = marker
     else
@@ -189,18 +196,16 @@ end
 local function PaintOpacity(state, alpha)
     if state.all then state.all.texture:SetAlpha(alpha) end
     if state.none then state.none.texture:SetAlpha(alpha) end
-    for _, layer in ipairs(state.layers) do layer.texture:SetAlpha(alpha) end
+    for _, layer in pairs(state.layers) do layer.texture:SetAlpha(alpha) end
 end
 
 function Colors.SetSlantMask(uf, mask)
     local state = states[uf]
     if not state or state.slantMask == mask then return end
     local previous = state.slantMask
-    for _, layers in ipairs({ state.layers, state.allCounts, state.noneCounts }) do
-        for _, layer in ipairs(layers) do
-            Style.ReplaceSlantedMask(layer.texture, previous, mask)
-        end
-    end
+    for _, layer in pairs(state.layers) do Style.ReplaceSlantedMask(layer.texture, previous, mask) end
+    for _, layer in ipairs(state.allCounts) do Style.ReplaceSlantedMask(layer.texture, previous, mask) end
+    if state.none then Style.ReplaceSlantedMask(state.none.texture, previous, mask) end
     state.slantMask = mask
 end
 
@@ -212,7 +217,16 @@ local function ConfigureState(state, set, health, path)
     for i, row in ipairs(rows) do
         local filter = row.filter
         if not state.countSlots[i] then
-            local anchor = state.slots[i + 1] or state.container
+            local anchor
+            if i < A.LIMIT then
+                anchor = state.slots[i + 1]
+                if not anchor then
+                    anchor = Marker(state)
+                    state.slots[i + 1] = anchor
+                end
+            else
+                anchor = state.container
+            end
             Slot(state, "all" .. i, state.slots[i], anchor, i < A.LIMIT and "BOTTOM" or "TOP", 0, filter)
             state.countSlots[i] = true
         else
@@ -233,11 +247,9 @@ local function ConfigureState(state, set, health, path)
     end
     -- Keep visible health well inside the opaque mask, away from sampled
     -- edges. Missing/present slots shift it by a full span in native layout.
-    if state.all then
-        state.all.texture:Hide()
-        state.none.texture:Hide()
-    end
-    state.all, state.none = state.allCounts[#rows], state.noneCounts[#rows]
+    if state.all then state.all.texture:Hide() end
+    state.none.texture:Hide()
+    state.all = state.allCounts[#rows]
     PaintLayer(state.all, fill, set.all, path)
     PaintLayer(state.none, fill, set.none, path)
     if state.opacity then PaintOpacity(state, state.opacity) end
@@ -246,11 +258,11 @@ end
 
 local function Hide(state)
     if not state.active and not state.unit then return end
-    state.container:SetEnabled(false)
-    state.wrapper:Hide()
-    state.all.texture:Hide()
-    state.none.texture:Hide()
-    for _, layer in ipairs(state.layers) do layer.texture:Hide() end
+    if CanAccess(state.container) then state.container:SetEnabled(false) end
+    if CanAccess(state.wrapper) then state.wrapper:Hide() end
+    if state.all then state.all.texture:Hide() end
+    if state.none then state.none.texture:Hide() end
+    for _, layer in pairs(state.layers) do layer.texture:Hide() end
     state.unit = nil
     state.active = false
 end
@@ -291,20 +303,26 @@ end
 -- equal read leaves them as they are.
 local function ConfigureSet(set, c, kind, force)
     local Key = Kinds.Key
+    local wasEnabled = set.enabled
     local data, all, none = c[Key(kind, "auraColorsData")], c[Key(kind, "auraColorsAll")], c[Key(kind, "auraColorsNone")]
     local warn, individual = c[Key(kind, "auraColorsNoneEnabled")], c[Key(kind, "auraColorsIndividual")]
     set.enabled, set.data, set.all, set.none, set.warn, set.individual =
         Kinds.Skinned[kind] and c[Key(kind, "auraColorsEnabled")], data, all, none, warn, individual
     if not set.enabled then
-        set.rows, set.plan = {}, nil
-        return
+        set.rows, set.plan, set.decodedData, set.decodedSpec, set.decodedRows = {}, nil, nil, nil, nil
+        return wasEnabled == true
     end
     local spec, plan = A.Spec(), set.plan
     local textures = private.Textures
     local texture = textures and textures.healthFill
-    if not force and plan and plan.spec == spec and plan.data == data and plan.all == all and plan.none == none
-        and plan.warn == warn and plan.individual == individual and plan.texture == texture then return end
-    local selected = A.Selected(A.Decode(data)[spec])
+    local sameStyle = plan and plan.spec == spec and plan.data == data and plan.all == all and plan.none == none
+        and plan.warn == warn and plan.individual == individual and plan.texture == texture
+    if not force and sameStyle then return false end
+    if set.decodedData ~= data or set.decodedSpec ~= spec then
+        set.decodedData, set.decodedSpec, set.decodedRows = data, spec, A.DecodeSpec(data, spec)
+    end
+    if sameStyle and A.SelectUnchanged(set.decodedRows, set.rows) then return false end
+    local selected = A.Selected(set.decodedRows)
     local rulesChanged = not SameRows(set.rows, selected)
     local changed = not plan or plan.all ~= all or plan.none ~= none or plan.warn ~= warn
         or plan.individual ~= individual or plan.texture ~= texture or rulesChanged
@@ -322,16 +340,18 @@ local function ConfigureSet(set, c, kind, force)
     plan.warn, plan.individual, plan.texture = warn, individual, texture
     set.plan = plan
     if changed then set.revision = set.revision + 1 end
+    return changed
 end
 
 function Colors.Configure(c, force)
     config = c
-    local any = false
+    local any, changed = false, false
     for kind, set in pairs(sets) do
-        ConfigureSet(set, c, kind, force)
+        if ConfigureSet(set, c, kind, force) then changed = true end
         if set.enabled and #set.rows > 0 then any = true end
     end
     Colors.inUse = any or next(states) ~= nil
+    return changed
 end
 
 function Colors.Apply(uf, unit, enemy, scope)
@@ -343,8 +363,9 @@ function Colors.Apply(uf, unit, enemy, scope)
         if state then Hide(state) end
         return
     end
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if not health or NS.Safety.IsForbidden(health) then return end
+    local bars = uf.HealthBarsContainer
+    local health = NS.Public(bars) and bars and bars.healthBar
+    if not CanAccess(health) then return end
     local fill = health:GetStatusBarTexture()
     local stale = not state or state.revision ~= set.revision or state.set ~= set
     -- An open Forever gamepad panel blocks new native slots, but existing
@@ -371,6 +392,7 @@ function Colors.Apply(uf, unit, enemy, scope)
         if state.path ~= path then RepaintTextures(state, set, path) end
         if state.active and state.unit == unit then return end
     end
+    if not CanAccess(state.container) or not CanAccess(state.wrapper) then return end
     if state.unit ~= unit then
         state.container:SetUnit(unit)
         state.unit = unit
@@ -380,7 +402,7 @@ function Colors.Apply(uf, unit, enemy, scope)
     -- A lone DoT takes the all color as well (A.Preview).
     state.all.texture:Show()
     state.none.texture:SetShown(set.warn)
-    for i, layer in ipairs(state.layers) do layer.texture:SetShown(set.individual and i <= #set.rows) end
+    for i, layer in pairs(state.layers) do layer.texture:SetShown(set.individual and i <= #set.rows) end
     state.active = true
 end
 

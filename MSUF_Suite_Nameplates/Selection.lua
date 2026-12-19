@@ -105,6 +105,10 @@ local function HiddenAlpha(texture, originalAlpha, hide)
 end
 
 local function PaintBorder(owner, state, colorOnly, badge)
+    if colorOnly and state.mode == CUSTOM and not state.highlightSelection then
+        local target, focus = owner.isTarget, owner.isFocus
+        if not IsSecret(target) and target ~= true and not IsSecret(focus) and focus ~= true then return true end
+    end
     local frame = owner.selectedBorder
     if not Writable(frame) then return NS.Public(frame) and frame == nil end
     local applied

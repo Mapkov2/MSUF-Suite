@@ -273,7 +273,8 @@ function Preview.PaintLevel(editor, s, m, setup, place)
     local badge, classic, number = mode == "badge", mode == "classic", mode == "number"
     local nativeHeight = (m.style == 0 or m.style == 2) and 23 or 16
     local custom = number and Get(m, prefix .. "LevelSize") or 0
-    local size = custom > 0 and custom or setup("levelFontHeight", 10 * m.vertical)
+    local size = number and (m.customPlateSize and Style.ScaleFontSize(custom, m.view, m.classic, 10) or custom) or 0
+    if size <= 0 then size = setup("levelFontHeight", 10 * m.vertical) end
     local offset = Styled(prefix, m.scope) and "Level"
     local anchor = number and offset and Style.Anchors[Get(m, prefix .. "LevelAnchor")]
     if anchor then
@@ -662,6 +663,7 @@ function Preview.CastTimeSize(sample, inherited)
     local m = sample.metrics
     local size = not m.skinDisabled and Styled(sample.prefix, m.scope) and Get(m, sample.prefix .. "CastTimeSize") or 0
     if size == 0 then return inherited end
+    size = m.customPlateSize and Style.ScaleFontSize(size, m.view, m.classic, 10) or size
     local text = sample.castTimeText
     local font, _, flags = text:GetFont()
     text:SetFont(font, size, flags)

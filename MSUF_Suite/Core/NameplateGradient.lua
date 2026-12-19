@@ -108,8 +108,10 @@ end
 
 local function CanAttach(uf, health, fill, combat)
     if not fill then return false end
-    if fill.CanBeAccessedInContext then
-        local accessible = fill:CanBeAccessedInContext()
+    local check = fill.CanBeAccessedInContext
+    if not NS.Public(check) then return false end
+    if check then
+        local accessible = check(fill)
         if not NS.Public(accessible) or not accessible then return false end
     end
     if not combat then return true end

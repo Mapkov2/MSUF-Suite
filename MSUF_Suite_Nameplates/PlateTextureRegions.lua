@@ -11,8 +11,8 @@ local CLASSIC_CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
 -- a write during play. Progress events and OnUpdate stay with Blizzard.
 local function Accessible(region)
     local check = region.CanBeAccessedInContext
-    if not check then return true end
-    local allowed = check(region)
+    if not Public(check) then return false end
+    local allowed = not check or check(region)
     return Public(allowed) and allowed == true
 end
 

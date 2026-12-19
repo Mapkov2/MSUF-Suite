@@ -64,7 +64,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         SetFont = function(label, ...) label:SetFont(...) end,
     }
     local NS = { Suite = S, RGB = S.RGB, Finite = S.Finite, Client = { isForever = flavor == "Forever" }, NameplateStyle = { Font = function(key) return key end,
-            FontFlags = function(value) return value == 2 and "THICKOUTLINE" or "OUTLINE" end },
+            FontFlags = function(value) return value == 2 and "THICKOUTLINE" or "OUTLINE" end, HasPlateSize = function() return false end },
         HostBridge = { NameFormatter = function() return provider end },
         Safety = { IsForbidden = function(f) checks = checks + 1 return f.forbidden == true end },
         IsSecret = function(v) return rawequal(v, secret) end,

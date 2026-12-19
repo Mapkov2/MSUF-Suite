@@ -22,9 +22,7 @@ local CAST_GROUPS = { CAST_EVENTS, CAST_UPDATES }
 local plain
 function CastTime.Bind(module) M, plain = module, private.FriendlyNames.plain end
 
-local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
-end
+local Safe = private.CanAccess
 
 -- The previous seconds format is the fallback if the optional rule format
 -- cannot be configured on this client.

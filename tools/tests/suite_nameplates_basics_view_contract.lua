@@ -111,12 +111,15 @@ local function Rows(panel)
     return count
 end
 
--- The part's settings the preview edits (X/Y, size, layer) on a plate kind.
+-- The part's settings the preview alone edits (X/Y, size, layer, without a column slider) on a plate kind.
 local function PreviewKeys(part, kind)
     local keys = {}
     for _, group in ipairs(Registry.GroupsFor(part, kind)) do
         for _, key in ipairs(Registry.SettingsFor(part, group, kind)) do
-            if Registry.PreviewEdited(Registry.Setting(key)) and not Registry.Dropped(key) then keys[#keys + 1] = key end
+            local record = Registry.Setting(key)
+            if Registry.PreviewEdited(record) and not record.slider and not Registry.Dropped(key) then
+                keys[#keys + 1] = key
+            end
         end
     end
     return keys

@@ -518,9 +518,11 @@ function Suite.FontFileApplied(fontString, path)
 end
 
 function Suite.Safety.IsForbidden(frame)
+    if IsSecret(frame) then return true end
     if not frame then return false end
     local check = frame.IsForbidden
     if type(check) ~= "function" then return false end
+    if IsSecret(check) then return true end
     local forbidden = check(frame)
     return IsSecret(forbidden) or forbidden == true
 end
@@ -547,8 +549,10 @@ end
 -- 12.x geometry getters can return secret anchors that stay writable. A region whose anchoring
 -- the client restricts (IsAnchoringRestricted) must not be re-anchored from addon code.
 function Suite.Safety.CanAnchor(region)
-    if not region or Suite.Safety.IsForbidden(region) then return false end
-    local restricted = region.IsAnchoringRestricted and region:IsAnchoringRestricted()
+    if Suite.Safety.IsForbidden(region) or not region then return false end
+    local check = region.IsAnchoringRestricted
+    if not PublicFunction(check) then return Public(check) end
+    local restricted = check(region)
     return not IsSecret(restricted) and not restricted
 end
 

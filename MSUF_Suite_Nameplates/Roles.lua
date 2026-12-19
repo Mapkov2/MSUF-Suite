@@ -60,28 +60,29 @@ end
 -- The other tanks of the player's group (unit tokens), read on group and role
 -- events only. Threat events then ask at most these units per plate. Returns
 -- a key that changes whenever the list does.
-local otherTanks = {}
+local otherTanks, RAID_UNITS, PARTY_UNITS = {}, {}, {}
+for i = 1, 40 do RAID_UNITS[i] = "raid" .. i end
+for i = 1, 4 do PARTY_UNITS[i] = "party" .. i end
+
 local function ReadOtherTanks()
     for i = #otherTanks, 1, -1 do otherTanks[i] = nil end
     local raid = Read(IsInRaid) == true
-    local prefix, count = raid and "raid" or "party", raid and 40 or 4
-    local key = ""
-    for i = 1, count do
-        local unit = prefix .. i
+    local units = raid and RAID_UNITS or PARTY_UNITS
+    for i = 1, #units do
+        local unit = units[i]
         -- partyN never names the player; raidN can.
         if Read(UnitExists, unit) == true and (not raid or Read(UnitIsUnit, unit, "player") ~= true)
             and Read(UnitGroupRolesAssigned, unit) == "TANK" then
             otherTanks[#otherTanks + 1] = unit
-            key = key .. unit
         end
     end
-    return key
+    return table.concat(otherTanks)
 end
 
 -- World/group changes are infrequent. Never rediscover this context per plate
 -- health update. LFG scaling uses the same reference level as EQoL. Returns
 -- true when a fact the plate colors depend on changed.
-function Roles.RefreshContext()
+function Roles.RefreshContext(event)
     local known, wasInside = Roles.contextKnown, Roles.inInstance
     local wasAllowed, wasInstanced, wasTank, wasGrouped, wasReference, wasTanks =
         Roles.allowed, Roles.instanced, Roles.tank, Roles.grouped, Roles.reference, Roles.otherTanks
@@ -121,8 +122,13 @@ function Roles.RefreshContext()
             if S.Finite(maximum) then Roles.reference = maximum end
         end
     end
-    for level in pairs(Roles.lieutenants) do Roles.lieutenants[level] = nil end
-    Roles.learnedLieutenant = false
+    local keepLieutenants = known and (event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED"
+        or event == "PLAYER_SPECIALIZATION_CHANGED")
+        and wasInside == Roles.inInstance and wasInstanced == Roles.instanced and wasReference == Roles.reference
+    if not keepLieutenants then
+        for level in pairs(Roles.lieutenants) do Roles.lieutenants[level] = nil end
+        Roles.learnedLieutenant = false
+    end
     Roles.contextKnown = true
     -- Friendly NPC Name only uses world names inside instances (CVars.lua).
     if known and wasInside ~= Roles.inInstance then private.CVars.InstanceChanged() end
@@ -132,11 +138,24 @@ function Roles.RefreshContext()
         or wasTanks ~= Roles.otherTanks
 end
 
+local lastTipTime, lastTipUnit, lastTipInfo
+
 function Roles.ClearQuest(unit)
-    if unit then Roles.quests[unit], Roles.pendingQuests[unit] = nil, nil
+    if unit then
+        Roles.quests[unit], Roles.pendingQuests[unit] = nil, nil
+        if lastTipUnit == unit then lastTipTime, lastTipUnit, lastTipInfo = nil, nil, nil end
     else
         for key in pairs(Roles.quests) do Roles.quests[key] = nil end
         for key in pairs(Roles.pendingQuests) do Roles.pendingQuests[key] = nil end
+        lastTipTime, lastTipUnit, lastTipInfo = nil, nil, nil
+    end
+end
+
+function Roles.TakeTooltip(unit)
+    if lastTipUnit == unit and lastTipInfo ~= nil and lastTipTime == GetTime() then
+        local info = lastTipInfo
+        lastTipTime, lastTipUnit, lastTipInfo = nil, nil, nil
+        return info
     end
 end
 
@@ -193,7 +212,9 @@ function Roles.Quest(unit)
         Roles.quests[unit] = false
         return false
     end
-    local info = Read(C_TooltipInfo.GetUnit, unit)
+    local raw = C_TooltipInfo.GetUnit(unit)
+    local info = not IsSecret(raw) and raw or nil
+    lastTipTime, lastTipUnit, lastTipInfo = GetTime(), unit, info
     if type(info) ~= "table" or not S.Public(info.lines) or type(info.lines) ~= "table" then
         if type(related) == "boolean" then
             Roles.quests[unit] = related
@@ -257,10 +278,10 @@ end
 -- An elite one level above a lieutenant seen in this context is a boss; a
 -- newly seen lieutenant level sets learnedLieutenant, so the plates
 -- classified before it are classified again.
-function Roles.Classify(unit, classification)
+function Roles.Classify(unit, classification, cachedLevel)
     if Read(UnitIsBossMob, unit) == true or classification == "worldboss" then return "Boss" end
     if classification == "elite" or classification == "rare" or classification == "rareelite" then
-        local level, reference = Level(unit), Roles.reference
+        local level, reference = cachedLevel or Level(unit), Roles.reference
         if Read(UnitIsLieutenant, unit) == true or (level and reference and level == reference + 1) then
             if level and not Roles.lieutenants[level] then
                 Roles.lieutenants[level] = true
@@ -297,10 +318,10 @@ end
 -- (the reaction rule, whose threat-list part stays live) and rest (the role
 -- below the threat rules: Tapped, Quest or the type role; false for none).
 -- Read on plate setup and on flag, level, classification and quest changes.
-function Roles.Base(facts, unit, uf, kind)
+function Roles.Base(facts, unit, uf, kind, scope, isFocus)
     facts.eligible, facts.focus, facts.neutral, facts.rest = false, false, false, false
-    facts.questNeutral = nil
-    local scope = PlateScope(uf)
+    facts.questNeutral, facts.npcHex = nil, nil
+    scope = scope or PlateScope(uf)
     local c = scope and views[scope]
     if not allowedFor[scope] or not c.enemyRoleColors then return end
     kind = kind or private.NS.NameplateExtensions.UnitKind(uf, unit)
@@ -309,23 +330,26 @@ function Roles.Base(facts, unit, uf, kind)
     if not IsSecret(controlled) and controlled == true then return end
     if Read(UnitIsDead, unit) == true or Read(UnitIsConnected, unit) == false then return end
     facts.eligible = true
-    -- The type roles' fill when the plates share the unit frames' NPC colors.
-    if Roles.npcColoring and c.enemyUnitFrameColors == true then
-        local npcKind = private.NS.HostBridge.UnitNPCKind(unit)
-        facts.npcHex = npcKind and private.NS.HostBridge.NPCKindHex(npcKind) or nil
-    end
-    if c.enemyFocusEnabled ~= false and Read(UnitIsUnit, unit, "focus") == true then
+    if c.enemyFocusEnabled ~= false and (isFocus == true or isFocus == nil and Read(UnitIsUnit, unit, "focus") == true) then
         facts.focus = true
-    elseif Read(UnitIsTapDenied, unit) == true then
+        return
+    end
+    if Read(UnitIsTapDenied, unit) == true then
         facts.rest = c.enemyTappedEnabled ~= false and "Tapped"
     elseif c.enemyQuestColors and c.enemyQuestEnabled ~= false and facts.quest == true then
         facts.rest = "Quest"
         if c.questReactionColors then facts.questNeutral = kind == "neutralNpc" end
+        return
     elseif kind == "neutralNpc" then
         facts.neutral = true
     elseif Read(UnitCanAttack, "player", unit) ~= false then
         local role = facts.kind
         facts.rest = role and c[RoleKey[role].enabled] ~= false and role
+    end
+    -- The type roles' fill when the plates share the unit frames' NPC colors.
+    if Roles.npcColoring and c.enemyUnitFrameColors == true and (facts.neutral or facts.rest) then
+        local npcKind = private.NS.HostBridge.UnitNPCKind(unit)
+        facts.npcHex = npcKind and private.NS.HostBridge.NPCKindHex(npcKind) or nil
     end
 end
 
@@ -361,6 +385,6 @@ function Roles.Marker(unit, classification)
     if classification == "rare" then return "rare" end
     if classification ~= "elite" and classification ~= "rareelite" then return nil end
     local level = Level(unit)
-    if level == -1 or (level and Roles.reference and level == Roles.reference + 2) then return "boss" end
-    return "elite"
+    if level == -1 or (level and Roles.reference and level == Roles.reference + 2) then return "boss", level end
+    return "elite", level
 end

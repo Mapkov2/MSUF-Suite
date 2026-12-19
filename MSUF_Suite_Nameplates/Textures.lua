@@ -565,9 +565,9 @@ end
 
 local function FindFocus()
     local plate = C_NamePlate.GetNamePlateForUnit("focus")
-    local current = plate and not NS.Safety.IsForbidden(plate) and plate.UnitFrame
-    if current and NS.Safety.IsForbidden(current) then current = nil end
-    Textures.SetFocus(current or nil)
+    local current = Writable(plate) and plate.UnitFrame or nil
+    if not Writable(current) then current = nil end
+    Textures.SetFocus(current)
     local exists = not current and UnitExists("focus")
     findFocus = NS.Public(exists) and exists == true
 end
@@ -577,9 +577,10 @@ function Textures.PrepareFocus()
 end
 
 local function RefreshFocus(module, uf, setRole, paint)
-    if not uf or NS.Safety.IsForbidden(uf) then return end
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    local unit = health and module.units[health]
+    if not Writable(uf) then return end
+    local bars = uf.HealthBarsContainer
+    local health = NS.Public(bars) and bars and bars.healthBar
+    local unit = NS.Public(health) and health and module.units[health]
     if unit then
         setRole(uf, unit)
         paint(uf)
@@ -622,8 +623,9 @@ end
 
 -- look: the plate type's look, or nil to give the plate back to Blizzard.
 local function Apply(uf, reset, look, background, deferSpark)
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
+    local hBars, cBars = uf.HealthBarsContainer, uf.CastBarsContainer
+    local health = NS.Public(hBars) and hBars and hBars.healthBar or nil
+    local cast = NS.Public(cBars) and cBars and cBars.castBar or nil
     local absorbDone = not Absorbs or Absorbs.Apply(uf, health, look ~= nil, Writable)
     local fill = FillOf(uf, look)
     if fill then
@@ -731,9 +733,10 @@ end
 -- The cold-layout handoff (Layout.lua Settle): the plate's geometry is final
 -- after a layout pass of the Suite. The styled castbar samples its height once.
 function Textures.OnLayout(uf, finishSpark)
-    if not painted[uf] then return end
+    if not NS.Public(uf) or not uf or not painted[uf] then return end
     if Slant then Slant.OnLayout(uf) end
-    local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
+    local cBars = uf.CastBarsContainer
+    local cast = NS.Public(cBars) and cBars and cBars.castBar
     local state = NS.Public(cast) and cast and castStates[cast]
     local appearance = private.CastAppearance
     if not state or not state.style or not appearance then return end
@@ -744,6 +747,7 @@ function Textures.OnLayout(uf, finishSpark)
 end
 
 function Textures.Restore(uf, recycled)
+    if not NS.Public(uf) or not uf then return end
     if uf == Textures.focusUF then
         Textures.SetFocus(nil)
         findFocus = Textures.focusFill
@@ -765,15 +769,21 @@ function Textures.OnAnchors(uf)
     if painted[uf] then Textures.Apply(uf, true) end
 end
 
+local roleRgbCache = {}
 function Textures.TintRole(visual, hex, path)
     local fill = visual.fill
-    local r, g, b = private.Suite.RGB(hex)
+    local rgb = roleRgbCache[hex]
+    if not rgb then
+        local r, g, b = private.Suite.RGB(hex)
+        rgb = { r, g, b }
+        roleRgbCache[hex] = rgb
+    end
     if path then
-        fill:SetTexture(path)
-        fill:SetVertexColor(r, g, b, 1)
+        if visual.fillPath ~= path then fill:SetTexture(path) end
+        fill:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
     else
-        fill:SetVertexColor(1, 1, 1, 1)
-        fill:SetColorTexture(r, g, b, 1)
+        if visual.fillPath ~= nil then fill:SetVertexColor(1, 1, 1, 1) end
+        fill:SetColorTexture(rgb[1], rgb[2], rgb[3], 1)
     end
     visual.fillColor, visual.fillPath = hex, path
 end

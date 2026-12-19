@@ -135,7 +135,7 @@ local function IsColor(record, key)
 end
 local function Expected(record, key)
     if record.noControl or record.previewOnly or record.color or IsColor(record, key) then return false end
-    if Registry.PreviewEdited(record) or Registry.IsSwitch(record, key) then return false end
+    if Registry.PreviewEdited(record) and not record.slider or Registry.IsSwitch(record, key) then return false end
     if (record.hidden == true or record.hidden == client) and not record.editor then return false end
     if record.font == "shared" then return not suiteFont end
     if record.font == "suite" then return suiteFont end
@@ -181,14 +181,14 @@ for _, kind in ipairs(Registry.KINDS) do
                         switchKeys[#switchKeys + 1] = { key = key, kind = kind, part = part }
                     elseif IsColor(record, key) and not Registry.Dropped(key) then
                         colorKeys[#colorKeys + 1] = { key = key, kind = kind, part = part }
-                    elseif Registry.PreviewEdited(record) and not Registry.Dropped(key) then
+                    elseif Registry.PreviewEdited(record) and not record.slider and not Registry.Dropped(key) then
                         previewKeys[#previewKeys + 1] = { key = key, kind = kind, part = part }
                     end
                     Check(want == (shown[key] ~= nil), ("%s %s %s: row %s, expected %s"):format(kind, part.key, key,
                         tostring(shown[key] ~= nil), tostring(want)))
                     if want and shown[key] then
                         for _, widget in ipairs(shown[key].widgets) do
-                            Check(not (record.number and widget._msuf2ControlKind == "slider"),
+                            Check(not (record.number and not record.slider and widget._msuf2ControlKind == "slider"),
                                 ("%s %s %s: a slider for a number setting"):format(kind, part.key, key))
                         end
                     end
