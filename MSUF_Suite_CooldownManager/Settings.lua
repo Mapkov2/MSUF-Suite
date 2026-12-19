@@ -236,11 +236,8 @@ function Settings.ReadGlobals(config, all)
     end
     local stocked = config.potionStockIcon == true
     if all or state.potionStockIcon ~= stocked then state.potionStockIcon, dirty.cooldowns = stocked, true end
-    local animate = config.animateNewIcons == true
-    if state.animateNewIcons ~= animate then
-        state.animateNewIcons = animate
-        for i = 1, #SLOTS do sync[SLOTS[i].key] = true end
-    end
+    -- Read by the layout on each icon edge: no sync.
+    state.animateNewIcons = config.animateNewIcons == true
     if all or state.allGlowsCombat ~= allGlows then
         state.allGlowsCombat, dirty.effects = allGlows, true
         for i = 1, #SLOTS do sync[SLOTS[i].key] = true end

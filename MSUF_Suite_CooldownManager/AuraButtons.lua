@@ -553,10 +553,9 @@ end
 
 -- Every region of a new button, as its descendants, in our own part record.
 local function NewPart(rec, button, k)
+    -- No fade-in here ("Animate icons"): Blizzard replays shown animations on
+    -- every rebind (a replaced aura, a full rebuild), so the icon would blink.
     local part = { button = button, pos = k, rec = rec }
-    if rec.animation and button.AddAuraShownAnimation then
-        button:AddAuraShownAnimation(C.Icons.NewIconFade(button, 0, 1))
-    end
     part.edges = Edges(button)
     part.icon = button:CreateTexture(nil, "ARTWORK")
     -- Every layer at its own level above the button. Bars (K.AURA_LEVEL):

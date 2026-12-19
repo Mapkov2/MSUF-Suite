@@ -3054,7 +3054,11 @@ local g4=Aura("c5","a5104","a","player",Set(5104),{ov={auraGlow=true,glowStyle=4
 local g5=Aura("c5","a5105","a","player",Set(5105),{ov={auraGlow=true}})
 local g6=Aura("c5","a5106","a","player",Set(5106))
 Plan("c5",2,{g1,g2,g3,g4,g5,g6})
+-- "Animate icons" binds no fade to a buff button: Blizzard replays shown
+-- animations on every rebind, so the icon would blink (the count below).
+C.state.animateNewIcons=true
 A.Sync("c5")
+C.state.animateNewIcons=nil
 local gc=Live("c5","player")
 local function GlowOf(key) return AuraGlow(Acquired(gc,key)) end
 local gw1=GlowOf("g1")
