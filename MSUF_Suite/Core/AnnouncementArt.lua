@@ -77,7 +77,8 @@ function Art.Create(parent, createTexture, createFontString)
     background:SetPoint("BOTTOMRIGHT", -PANEL_INSET, PANEL_BOTTOM)
     return { parent = parent, createTexture = createTexture, background = background, accents = {}, inset = 14, cleanLevel = false,
         border = {}, frameCount = 0, revision = 0,
-        title = Text(parent, createFontString), subtitle = Text(parent, createFontString) }
+        title = Text(parent, createFontString), subtitle = Text(parent, createFontString),
+        biome = NS.AnnouncementBiomes and Text(parent, createFontString) or nil }
 end
 
 function Art.PaintBackground(art, r, g, b, opacity)
@@ -261,7 +262,8 @@ end
 
 ------------------------------------------------------------------ text
 -- The offset settings of each text row: x moves right, y moves up.
-local OFFSET_KEYS = { title = { "titleOffsetX", "titleOffsetY" }, subtitle = { "subtitleOffsetX", "subtitleOffsetY" } }
+local OFFSET_KEYS = { title = { "titleOffsetX", "titleOffsetY" }, subtitle = { "subtitleOffsetX", "subtitleOffsetY" },
+    biome = { "biomeOffsetX", "biomeOffsetY" } }
 Art.OFFSET_KEYS = OFFSET_KEYS
 
 function Art.TextOffset(config, key)
@@ -269,12 +271,15 @@ function Art.TextOffset(config, key)
     return config[keys[1]] or 0, config[keys[2]] or 0
 end
 
--- A text row ("title" or "subtitle") inside the artwork's insets, moved by
--- x and y. The menu preview draws a dragged row here before it is saved.
+-- A text row ("title", "subtitle" or Forever's "biome") inside the artwork's
+-- insets, moved by x and y. The menu preview draws a dragged row here before
+-- it is saved. The biome row sits under the subtitle wherever that was moved.
 function Art.PlaceText(art, key, x, y)
-    local text, pad = art[key], art.inset + (key == "subtitle" and SUBTITLE_PAD or 0)
+    local text, pad = art[key], art.inset + (key == "title" and 0 or SUBTITLE_PAD)
     local top
-    if art.cleanLevel then
+    if key == "biome" then
+        top = art.biomeTop
+    elseif art.cleanLevel then
         top = key == "subtitle" and -80 or -15
     else
         top = key == "subtitle" and SUBTITLE_TOP or TITLE_TOP
@@ -288,12 +293,15 @@ end
 local function PlaceTexts(art, config)
     local tx, ty = Art.TextOffset(config, "title")
     local sx, sy = Art.TextOffset(config, "subtitle")
+    local bx, by = Art.TextOffset(config, "biome")
+    local biomeTop = SUBTITLE_TOP + sy - (config.subtitleSize or 16) - 1
     local placed = art.placed
     if placed and placed[1] == art.inset and placed[2] == tx and placed[3] == ty and placed[4] == sx
-        and placed[5] == sy then return end
-    art.placed = { art.inset, tx, ty, sx, sy }
+        and placed[5] == sy and placed[6] == bx and placed[7] == by and placed[8] == biomeTop then return end
+    art.placed, art.biomeTop = { art.inset, tx, ty, sx, sy, bx, by, biomeTop }, biomeTop
     Art.PlaceText(art, "title", tx, ty)
     Art.PlaceText(art, "subtitle", sx, sy)
+    if art.biome then Art.PlaceText(art, "biome", bx, by) end
     art.revision = art.revision + 1
 end
 
@@ -307,7 +315,7 @@ function Art.PrepareTheme(config, skin)
     local dark = not skin or not skin.GetLook or skin:GetLook() == "midnightDark"
     local theme = {
         font = NS.ResolveFont(config.font) or NS.GlobalFontPath(),
-        titleSize = config.titleSize or 31, subtitleSize = config.subtitleSize or 16,
+        titleSize = config.titleSize or 31, subtitleSize = config.subtitleSize or 16, biomeSize = config.biomeSize or 12,
         titleArgs = { NS.HUDTextArgs(config, "banner") }, subtitleArgs = { NS.HUDTextArgs(config, "subtitle") },
         opacity = (config.backgroundOpacity or (dark and 57 or 50)) / 100,
         colors = KIND_COLORS,
@@ -334,6 +342,11 @@ function Art.Theme(art, config, skin, level, prepared)
     local setFont = NS.Suite.SetStyledFont
     setFont(art.title, theme.font, theme.titleSize + (clean and 6 or 0), unpack(theme.titleArgs, 1, 5))
     setFont(art.subtitle, theme.font, theme.subtitleSize, unpack(theme.subtitleArgs, 1, 5))
+    -- The biome names carry their own colors; the dots between them take the subtitle's.
+    if art.biome then
+        setFont(art.biome, theme.font, theme.biomeSize, unpack(theme.subtitleArgs, 1, 5))
+        art.biome:SetTextColor(unpack(theme.subtitle))
+    end
     Art.Layout(art, clean and CLEAN_LEVEL or config)
     local r, g, b = unpack(theme.background)
     Art.PaintBackground(art, r, g, b, clean and 0 or theme.opacity)
@@ -350,9 +363,29 @@ function Art.KindColor(config, kind, clean)
     return color[1], color[2], color[3]
 end
 
+-- WoW Forever's biome kinds by key (Catalog/HUD.lua) and the line of a
+-- place's keys ("forest wasteland haunted"): each name in its color, joined
+-- by middle dots; nil when no key is known. The samples show this place.
+local BIOMES = {}
+for _, kind in ipairs(NS.AnnouncementBiomes or {}) do BIOMES[kind[1]] = kind end
+Art.SAMPLE_BIOMES = "forest wasteland haunted"
+
+function Art.BiomeLine(config, keys)
+    local line
+    for key in keys:gmatch("%S+") do
+        local kind = BIOMES[key]
+        if kind then
+            local name = "|cff" .. (config[kind[2]] or kind[4]) .. NS.Text(kind[3]) .. "|r"
+            line = line and line .. " \194\183 " .. name or name
+        end
+    end
+    return line
+end
+
 -- One banner: its texts, the headline in its kind's color, which also tints
--- the plain accents and a headline-colored frame.
-function Art.Show(art, config, kind, title, subtitle)
+-- the plain accents and a headline-colored frame. biomes: the place's biome
+-- keys, shown under a zone banner while the biome line is on (Forever).
+function Art.Show(art, config, kind, title, subtitle, biomes)
     local r, g, b
     local theme = art.theme
     if not theme then
@@ -367,6 +400,11 @@ function Art.Show(art, config, kind, title, subtitle)
     art.subtitle:SetText(subtitle or "")
     art.title:Show()
     art.subtitle:SetShown(subtitle ~= nil and subtitle ~= "")
+    if art.biome then
+        local line = kind == "zone" and biomes and config.showBiome ~= false and Art.BiomeLine(config, biomes) or nil
+        art.biome:SetText(line or "")
+        art.biome:SetShown(line ~= nil)
+    end
     Art.Tint(art, r, g, b)
 end
 
@@ -423,4 +461,5 @@ function Art.Clear(art)
     art.background:Hide()
     art.title:Hide()
     art.subtitle:Hide()
+    if art.biome then art.biome:Hide() end
 end

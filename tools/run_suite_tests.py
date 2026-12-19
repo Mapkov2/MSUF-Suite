@@ -209,6 +209,7 @@ EXTRA = {
     "suite_forever_character_contract.lua": [[], ["secret"]],
     "suite_character_combat_skin_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_hud_contract.lua": [[], ["Forever"]],
+    "suite_announcement_biome_contract.lua": [[], ["Forever"]],
     "suite_tracker_sources_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_macros_menu_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_options_menu_contract.lua": [[], ["Forever"]],

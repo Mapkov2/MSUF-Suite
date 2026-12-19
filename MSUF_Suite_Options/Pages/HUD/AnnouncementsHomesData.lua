@@ -52,3 +52,12 @@ P.AnnouncementsHomesData = {
         },
     },
 }
+
+-- Only WoW Forever has biomes: the line's home follows the second line's.
+if P.Suite.Client.isForever then
+    local data = P.AnnouncementsHomesData
+    table.insert(data.homes, 6, { key = "biome", label = "Biome line", switch = "biome", parts = { "biome" },
+        sections = { "+Biome line" } })
+    data.rules.biome = { ["Biome line"] = "biomeForestColor biomeMarshColor biomeWastelandColor biomeDesertColor biomeSnowyColor "
+        .. "biomeMountainousColor biomeHauntedColor biomeCavernousColor biomeCityColor" }
+end

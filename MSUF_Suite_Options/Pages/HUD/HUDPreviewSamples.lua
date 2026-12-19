@@ -274,7 +274,7 @@ local function Announcement(ui, mode)
         subtitle = Tr(sample.subtitle)
     end
     Art.Theme(art, ui.config, V.Skin(), level)
-    Art.Show(art, ui.config, kind, title, subtitle)
+    Art.Show(art, ui.config, kind, title, subtitle, Art.SAMPLE_BIOMES)
     ui.levelDetails = level and subtitle or nil
     return Art.WIDTH, art.cleanLevel and Art.LEVEL_HEIGHT or Art.HEIGHT
 end

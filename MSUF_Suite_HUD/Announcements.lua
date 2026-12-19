@@ -2,6 +2,8 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local ID = "announcements"
 local Art = NS.AnnouncementArt
+-- The place's biome keys (AnnouncementBiomes.lua); nil off WoW Forever.
+local Biomes = P.AnnouncementBiomes
 local IN_COMBAT = { inCombat = true }
 
 -- Cinematic banners for zones and events. Blizzard's own banners, toasts and
@@ -89,7 +91,7 @@ local function Paint(self, item)
     if item.kind == "zone" and not subtitle then
         if not self.config.hideNewAreaSubtitle or not CanHideNewAreaSubtitle() then subtitle = Tr("NEW AREA") end
     end
-    Art.Show(self.art, self.config, item.kind, item.title, subtitle)
+    Art.Show(self.art, self.config, item.kind, item.title, subtitle, item.biomes)
 end
 
 local function OnRestriction(self)
@@ -175,14 +177,15 @@ local function ReserveQueue(self, kind)
     return false
 end
 
-local function Enqueue(self, kind, title, subtitle, key, levelGains)
+local function Enqueue(self, kind, title, subtitle, key, levelGains, biomes)
     if not self.active or not Text(title) then return false end
     if key and (kind == "quest" or kind == "achievement") and HasQueuedKey(self, key) then return true end
     local now = GetTime()
     if kind ~= "achievement" and key and self.lastKey == key and now - (self.lastTime or 0) < 2 then return true end
     if not ReserveQueue(self, kind) then return false end
     self.lastKey, self.lastTime = key, now
-    self.queue[#self.queue + 1] = { kind = kind, title = title, subtitle = subtitle, key = key, levelGains = levelGains }
+    self.queue[#self.queue + 1] = { kind = kind, title = title, subtitle = subtitle, key = key, levelGains = levelGains,
+        biomes = biomes }
     self:Next()
     return true
 end
@@ -214,7 +217,8 @@ local function Zone(self)
     -- Retail and WoW Forever both have C_ChallengeMode (Forever runs no keystones).
     local active = C_ChallengeMode.IsChallengeModeActive()
     if S.Public(active) and active == true then return end
-    Enqueue(self, "zone", subzone or zone, subzone and zone, "zone:" .. key)
+    local biomes = Biomes and self.config.showBiome ~= false and Biomes() or nil
+    Enqueue(self, "zone", subzone or zone, subzone and zone, "zone:" .. key, nil, biomes)
 end
 
 -- Zone texts settle after the change events; read them on the next frame.
@@ -520,7 +524,8 @@ function M:Refresh()
         self.leave:Stop()
         if not self.previewing then self.context:Cancel(Dismiss) end
         self.previewing = true
-        Paint(self, { kind = "zone", title = Tr("ANNOUNCEMENTS"), subtitle = Tr("Zone and event preview") })
+        Paint(self, { kind = "zone", title = Tr("ANNOUNCEMENTS"), subtitle = Tr("Zone and event preview"),
+            biomes = Art.SAMPLE_BIOMES })
         self.host:SetAlpha(1)
         self.host:Show()
     else

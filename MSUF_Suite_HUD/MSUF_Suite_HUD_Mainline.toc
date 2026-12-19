@@ -29,6 +29,7 @@ ObjectivesTravel.lua
 ObjectivesItems.lua
 ObjectivesTracker.lua
 Objectives.lua
+AnnouncementBiomes.lua
 Announcements.lua
 QuestProgressData.lua
 QuestProgress.lua

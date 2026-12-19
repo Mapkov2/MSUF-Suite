@@ -32,7 +32,7 @@ local SAMPLE = {
         mythicForcesBar = "mythic", observedPull = "mythic", mythicBosses = "mythic", raid = "raid",
         questItems = { "quests", "world", "focused", "campaign", "important", "bonus" } },
     announcements = { zoneType = "zone", questType = "quest", achievementType = "achievement", levelType = "level",
-        scenarioType = "scenario", eventType = "notice" },
+        scenarioType = "scenario", eventType = "notice", biome = "zone" },
     questProgress = { completedNotice = "complete", readyNotice = "complete" },
 }
 local QUEST_GROUPS = { "quests", "world", "scenario", "achievements", "collectibles", "zone", "travelersLog",

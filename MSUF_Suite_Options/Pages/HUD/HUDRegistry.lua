@@ -51,6 +51,7 @@ local function AnnouncementsLegacy() return {
     ["opt_colors:colors_suite_announcements"] = "banner look",
     ["artwork"] = "artwork look",
     ["basics"] = "banner shown",
+    ["biome"] = "biome shown",
     ["content"] = "banner shown",
     ["frame"] = "frame look",
     ["layout"] = "banner size",

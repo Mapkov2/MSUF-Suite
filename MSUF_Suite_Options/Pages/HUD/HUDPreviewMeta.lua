@@ -66,6 +66,8 @@ local function Announcements() return {
         font = true, grow = "CENTER", limits = "catalog (WriteOffset, HUDPreview.lua)" },
     subtitle = { part = "subtitle", move = { x = "subtitleOffsetX", y = "subtitleOffsetY" },
         resize = { size = "subtitleSize" }, font = true, grow = "CENTER", limits = "catalog (WriteOffset, HUDPreview.lua)" },
+    biome = { part = "biome", move = { x = "biomeOffsetX", y = "biomeOffsetY" }, resize = { size = "biomeSize" }, font = true,
+        grow = "CENTER", limits = "catalog (WriteOffset, HUDPreview.lua)", note = "WoW Forever only (the banner draws no line elsewhere)" },
     artwork = { part = "artwork", note = "one target per drawn accent (ArtworkHandle); the picked one is the handle" },
     frame = { part = "frame", note = "the frame's outline mark (FrameHandles); frameThickness stays a number field" },
 } end

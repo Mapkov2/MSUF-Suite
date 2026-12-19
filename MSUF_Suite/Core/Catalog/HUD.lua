@@ -293,6 +293,29 @@ B.Section("announcements", "moreEventColors", "More headline colors", {
     B.Color("scenarioColor", "Scenarios", "b094f5"),
     B.Color("noticeColor", "Other events", "a8d6fa"),
 })
+-- WoW Forever's biomes (some items work only in one) under a zone banner, in
+-- the order the line lists them: key, color setting, name, default color.
+-- The places are MSUF_Suite_HUD/AnnouncementBiomes.lua; the line is drawn by
+-- MSUF_Suite/Core/AnnouncementArt.lua. Volcanic has no known place yet.
+if NS.Client.isForever then
+    NS.AnnouncementBiomes = {
+        { "forest", "biomeForestColor", "Forest", "7dd35f" }, { "marsh", "biomeMarshColor", "Marsh", "4fb8a0" },
+        { "wasteland", "biomeWastelandColor", "Wasteland", "a39e93" }, { "desert", "biomeDesertColor", "Desert", "e8c172" },
+        { "snowy", "biomeSnowyColor", "Snowy", "c4e6f7" }, { "mountainous", "biomeMountainousColor", "Mountainous", "b48d65" },
+        { "haunted", "biomeHauntedColor", "Haunted", "a57fe6" }, { "cavernous", "biomeCavernousColor", "Cavernous", "d9874a" },
+        { "city", "biomeCityColor", "City", "e07a6a" },
+    }
+    local biome = {
+        B.Tooltip(B.Bool("showBiome", "Show biome", true),
+            "Shows the biomes of the zone, dungeon or raid under its name, when they are known."),
+        B.Number("biomeSize", "Biome size", 12, 8, 20),
+        B.Number("biomeOffsetX", "Biome X", 0, -250, 250, 1),
+        B.Number("biomeOffsetY", "Biome Y", 0, -60, 60, 1),
+    }
+    for _, kind in ipairs(NS.AnnouncementBiomes) do biome[#biome + 1] = B.Color(kind[2], kind[3], kind[4]) end
+    B.Section("announcements", "biome", "Biome line", biome)
+    for _, rule in ipairs(biome) do rule.enableKey = rule.key == "showBiome" and "zone" or "showBiome" end
+end
 
 -- Editing any HUD color switches the color source to Custom colors.
 for _, hud in ipairs({ "objectives", "announcements" }) do
@@ -305,6 +328,8 @@ end
 -- The frame color has its own source: editing it chooses Custom color for
 -- the frame alone (MSUF_Suite_Options/Menu/Bridge.lua, P.Set).
 NS.SuiteCatalog.announcements.look.visualKeys.frameColor = nil
+-- The biome colors are always the line's own, whatever the color source.
+for _, kind in ipairs(NS.AnnouncementBiomes or {}) do NS.SuiteCatalog.announcements.look.visualKeys[kind[2]] = nil end
 
 B.Module("questProgress", {
     title = "Quest Progress Notices", page = "suite_hud", defaultEnabled = false, optIn = true,

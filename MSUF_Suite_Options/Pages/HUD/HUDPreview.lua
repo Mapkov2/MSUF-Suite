@@ -442,6 +442,7 @@ BannerEditor = function(ui)
     Preview.Tools.SnapDrag(ui.handles, ui.canvas)
     TextHandle(ui, "title")
     TextHandle(ui, "subtitle")
+    if ui.bannerArt.biome then TextHandle(ui, "biome") end
     FrameHandles(ui)
 end
 

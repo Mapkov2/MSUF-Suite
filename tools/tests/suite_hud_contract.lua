@@ -442,6 +442,14 @@ end
 suite.Dispatch = S.Dispatch
 TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
+-- WoW Forever's biome line: the catalog's biome kinds for the painter and a counted place lookup
+-- (MSUF_Suite_HUD/AnnouncementBiomes.lua has its own contract) for the zone banner.
+local biomeReads = 0
+if flavor == "Forever" then
+    local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "announcements", "HUD", suite.Client)
+    suite.AnnouncementBiomes, suite.Text = assert(catalog.AnnouncementBiomes), S.Text
+    private.AnnouncementBiomes = function() biomeReads = biomeReads + 1 return "forest city" end
+end
 assert(loadfile(root .. "/MSUF_Suite/Core/AnnouncementArt.lua"))("MSUF_Suite", suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", suite)
 -- Native recipe tracking remains separate from watched quest identities.
@@ -1302,6 +1310,8 @@ banner:Refresh()
 S.editMode = true
 banner:Refresh()
 assert(banner.host.shown and banner.title.text == "ANNOUNCEMENTS")
+assert(flavor ~= "Forever" or banner.art.biome.shown and banner.art.biome.text:find("Haunted", 1, true),
+    "the Edit Mode sample hides the biome line")
 banner.config.showBoxArt = false
 banner:Refresh()
 assert(banner.art.background.shown and not banner.art.accents[1].shown and not banner.art.accents[2].shown
@@ -1361,6 +1371,25 @@ assert(banner.current.title == "Broken Throne" and banner.subtitle.text == "Zul'
 GetZoneText, GetSubZoneText = zoneBeforeEdit, subzoneBeforeEdit
 banner.queue, banner.current, banner.showing = {}, nil, false
 banner.host:Hide()
+-- The biome line: asked once per new area while it is on, never while it is off; Retail has no line.
+if flavor == "Forever" then
+    local reads = biomeReads
+    for index, shown in ipairs({ true, false }) do
+        banner.config.showBiome = shown
+        GetSubZoneText = function() return "Biome area " .. index end
+        banner.context.events.ZONE_CHANGED(banner, "ZONE_CHANGED")
+        Drain()
+        assert(banner.current.title == "Biome area " .. index and biomeReads == reads + 1
+            and banner.art.biome.shown == shown, "the biome line did not follow its switch")
+    end
+    assert(banner.art.biome.text == "", "a switched-off biome line kept its text")
+    banner.config.showBiome = nil
+    GetSubZoneText = subzoneBeforeEdit
+    banner.queue, banner.current, banner.showing = {}, nil, false
+    banner.host:Hide()
+else
+    assert(banner.art.biome == nil and biomeReads == 0, "Retail drew or looked up a biome line")
+end
 banner.config.scenario = true
 EventToastManagerFrame:DisplayToast({ eventType = Enum.EventToastEventType.Scenario,
     eventToastID = 91, title = "Wave 2", subtitle = "New Stage" })
