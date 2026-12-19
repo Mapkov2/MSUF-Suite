@@ -8,6 +8,8 @@ local states = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 
 local function Utf8Prefix(name, count)
+    -- A name of at most count bytes has at most count characters.
+    if #name <= count then return name end
     for index in name:gmatch("()[^\128-\191]") do
         if count == 0 then return name:sub(1, index - 1) .. "..." end
         count = count - 1

@@ -158,6 +158,10 @@ inactive.overlay.blocked = true
 assert(Glow.Restore(inactive) == false, "temporary access failure was not passed to the caller")
 inactive.overlay.blocked = false
 assert(Glow.Restore(inactive) and not inactive.overlay.shown, "deferred restore did not clean up")
+inactive.overlay.blocked = true
+assert(Glow.Apply(inactive, enabled) == false and not inactive.overlay.shown, "an inaccessible overlay was started")
+inactive.overlay.blocked = false
+assert(Glow.Apply(inactive, enabled) and inactive.overlay.shown, "an overlay access retry did not start the glow")
 
 local protected = NewCast()
 combat, protected.protected = true, true

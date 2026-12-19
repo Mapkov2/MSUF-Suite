@@ -1,8 +1,8 @@
 local _, private = ...
 -- The nameplate skin's listeners that need no plate internals (Skin.lua binds
--- them): spell and talent changes that reconfigure the aura colors, the aura
--- display and the range checks, Blizzard Edit Mode, and the aggro highlight's
--- threat routing.
+-- them): the plate hook registry, spell and talent changes that reconfigure
+-- the aura colors, the aura display and the range checks, Blizzard Edit Mode,
+-- and the aggro highlight's threat routing.
 local NS, S = private.NS, private.Suite
 local IsForbidden, Public, type = NS.Safety.IsForbidden, S.Public, type
 local AuraColors, AuraDisplay = private.AuraColors, private.AuraDisplay
@@ -10,7 +10,40 @@ local Extensions, Selection = private.Extensions, private.Selection
 local suppressed = private.SkinScopes.suppressed
 local Listeners = {}
 private.SkinListeners = Listeners
-local module, listen, repaint
+local module, listen, repaint, plain
+
+------------------------------------------------------------------ plate hooks
+-- Blizzard copies NamePlateUnitFrameMixin's methods into each unit frame it
+-- creates (BaseNamePlateUnitFrameTemplate, mixin="NamePlateUnitFrameMixin")
+-- and NamePlateDriverFrame pools those frames for the session. A hook on the
+-- mixin reaches the frames created after it; a frame that still holds the
+-- unhooked method gets a hook of its own when the Suite meets it (CoverPlate).
+local plateHooks = {}
+local coveredHooks, ownMethods = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+Listeners.plateHooks, Listeners.coveredHooks = plateHooks, coveredHooks
+
+-- Skin.lua calls it when coveredHooks[uf] ~= #plateHooks.
+function Listeners.CoverPlate(uf)
+    local count = #plateHooks
+    local own = ownMethods[uf] or {}
+    ownMethods[uf] = own
+    for i = (coveredHooks[uf] or 0) + 1, count do
+        local hook = plateHooks[i]
+        -- Hooked once, a frame holds its own wrapper, not the mixin's: later hooks of that method go on it too.
+        if own[hook.method] or uf[hook.method] == hook.original then
+            own[hook.method] = true
+            hooksecurefunc(uf, hook.method, hook.callback)
+        end
+    end
+    coveredHooks[uf] = count
+end
+
+-- Once per method and session (a secure hook cannot be removed). The shown
+-- plates are covered by the plate pass (Skin.lua ApplyPlate) that follows every hook.
+function private.HookPlates(method, callback)
+    plateHooks[#plateHooks + 1] = { method = method, original = NamePlateUnitFrameMixin[method], callback = callback }
+    hooksecurefunc(NamePlateUnitFrameMixin, method, callback)
+end
 
 local AURA_CONFIG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
     "COOLDOWN_VIEWER_DATA_LOADED", "COOLDOWN_VIEWER_TABLE_HOTFIXED", "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" }
@@ -80,7 +113,7 @@ function Listeners.RefreshAggro(owner, unit, uf, health)
             return
         end
     end
-    if suppressed[uf] then return end
+    if suppressed[uf] or plain[uf] then return end -- a names-only player shows no highlight (Names.PaintPlain)
     if not health then
         health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         if not Safe(health) then return end
@@ -107,8 +140,22 @@ function Listeners.OnHighlightThreat(owner, event, unit)
     RefreshAggro(owner, unit, uf, health)
 end
 
+-- Unit events reach Lua for the plate tokens only (Status.lua and CastTime.lua do the same): raid, party, boss
+-- and mouseover deliveries never do. The aggro route also reads the player (own threat) and target/focus.
+local AGGRO_EVENTS = { UNIT_THREAT_SITUATION_UPDATE = true, UNIT_THREAT_LIST_UPDATE = true, UNIT_FLAGS = true }
+local aggroUnits
+function Listeners.EventUnits(event)
+    local units = S.NameplateUnits
+    if not AGGRO_EVENTS[event] then return units end
+    if not aggroUnits then
+        aggroUnits = { unpack(units) }
+        for _, unit in ipairs({ "player", "target", "focus" }) do aggroUnits[#aggroUnits + 1] = unit end
+    end
+    return aggroUnits
+end
+
 -- owner: the nameplate module; on(owner, event, callback) listens in combat
 -- too; repaintColors(owner) repaints the aura colors of the shown plates.
 function Listeners.Bind(owner, on, repaintColors)
-    module, listen, repaint = owner, on, repaintColors
+    module, listen, repaint, plain = owner, on, repaintColors, private.FriendlyNames.plain
 end

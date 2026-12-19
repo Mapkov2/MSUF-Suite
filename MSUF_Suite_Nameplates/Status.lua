@@ -37,8 +37,10 @@ local function RaidGroup(unit)
     if S.Finite(group) and group >= 1 then return group end
 end
 
-local function Dead(unit)
-    if Flag(UnitIsPlayer, unit) and Flag(UnitIsConnected, unit) == false then return NS.Text("Offline") end
+local function Dead(unit, item)
+    local player = item.player
+    if player == nil then player = Flag(UnitIsPlayer, unit) end
+    if player and Flag(UnitIsConnected, unit) == false then return NS.Text("Offline") end
     if Flag(UnitIsDead, unit) then return NS.Text("Dead") end
 end
 
@@ -148,21 +150,21 @@ end
 
 local function PaintValue(item, unit)
     local value = READ[item.plan.spec.key](unit, item)
-    if value ~= item.value then
-        item.value = value
-        if value ~= nil then
-            if item.plan.spec.sample then
-                item.content:SetText(value)
-            elseif item.plan.spec.key == "StatusPvP" then
-                item.content:SetTexture(value)
-            end
+    -- The frame is shown exactly while item.value is set (Region, Hide).
+    if value == item.value then return end
+    item.value = value
+    if value ~= nil then
+        if item.plan.spec.sample then
+            item.content:SetText(value)
+        elseif item.plan.spec.key == "StatusPvP" then
+            item.content:SetTexture(value)
         end
     end
     item.frame:SetShown(value ~= nil)
 end
 
 local function Hide(item)
-    item.since = nil
+    item.since, item.value, item.player = nil, nil, nil
     if Safe(item.frame) then item.frame:Hide() end
 end
 
@@ -178,6 +180,7 @@ end
 
 local function Region(uf, plate, spec)
     local frame = CreateFrame("Frame", nil, uf)
+    frame:Hide()
     local content
     if spec.sample then
         content = frame:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlateLevel")
@@ -230,7 +233,9 @@ function Status.Apply(uf, prefix, unit)
     end
     local items = plan.items
     plate.unit, plate.events = unit, plan.events
-    local player = plan.player and Flag(UnitIsPlayer, unit)
+    -- A plate token keeps its unit until it is released: Dead reads this, not the API, per health event.
+    local isPlayer = Flag(UnitIsPlayer, unit)
+    local player = plan.player and isPlayer
     for key, item in pairs(plate.active) do
         local entry = items[key]
         if not entry or entry.spec.player and player ~= true then
@@ -242,6 +247,7 @@ function Status.Apply(uf, prefix, unit)
         if not value.spec.player or player == true then
             local item = plate.items[key] or Region(uf, plate, value.spec)
             plate.active[key] = item
+            item.player = isPlayer
             Place(item, uf, value)
             PaintValue(item, unit)
         end
@@ -311,7 +317,7 @@ local function OnEvent(_, event, unit)
                 local styled = active and (not P.IsSkinSuppressed or not P.IsSkinSuppressed(uf))
                 local prefix = styled and P.PlatePrefix(uf)
                 Status.Raid(uf, prefix)
-                if active and Status.inUse then Status.Apply(uf, prefix, token) end
+                if active and Status.inUse and not P.FriendlyNames.plain[uf] then Status.Apply(uf, prefix, token) end
             end
         end
         Status.EndRefresh()
@@ -330,6 +336,12 @@ local PLATE_UNIT_EVENT_SET = { UNIT_HEALTH = true, UNIT_FLAGS = true, UNIT_FACTI
 local healthFrames, healthOn = {}, false
 local flagFrames, flagMask = {}, 0
 
+local function OnHealth(_, event, unit)
+    if not S.Public(unit) then return end
+    local uf = owner.activeUnits[unit]
+    if uf then UpdateEvent(uf, unit, event) end
+end
+
 local function SyncHealth(on)
     on = on == true
     if on == healthOn then return end
@@ -343,7 +355,7 @@ local function SyncHealth(on)
         else
             if not frame then
                 frame = CreateFrame("Frame")
-                frame:SetScript("OnEvent", OnEvent)
+                frame:SetScript("OnEvent", OnHealth)
                 healthFrames[index] = frame
             end
             frame:RegisterUnitEvent("UNIT_HEALTH", unpack(units, first, math.min(#units, first + UNITS_PER_FRAME - 1)))

@@ -333,6 +333,12 @@ assert(next(timers) == nil, "finished feedback has no timer")
 X.OnCast(M, "UNIT_SPELLCAST_START", "nameplate1", secret, secret, 44)
 cast.hookOnHide(cast)
 assert(uf.name.alpha == 1, "native cast hiding resets the name when a stop event is unavailable")
+casts.nameplate1 = true
+cast.hookOnShow(cast)
+assert(uf.name.alpha == .25, "a native cast show without a start event left the name undimmed")
+casts.nameplate1 = nil
+cast.hookOnHide(cast)
+assert(uf.name.alpha == 1, "a native cast hide after a native show left the name dimmed")
 X.OnCast(M, "UNIT_SPELLCAST_CHANNEL_START", "nameplate1", secret, secret, 45)
 X.OnCast(M, "UNIT_SPELLCAST_CHANNEL_STOP", "nameplate1", secret, secret, "Interrupter", 45)
 assert(uf.name.alpha == 1 and reads.interrupter == 2, "channel stop uses fifth-argument cast ID and fourth-argument interrupter")
@@ -496,6 +502,16 @@ for _, shown in ipairs({ true, false }) do
     assert(restored[2] == (shown and badge or uf.HealthBarsContainer) and restored[3] == "LEFT", "wrong Retail marker edge")
 end
 NS.Client.isForever = true
+-- A released plate (Skin RestorePlate) gets its base layout back right after: no layout pass of its own runs first.
+local reapply, layoutPasses = P.Layout.Reapply, 0
+P.Layout.Reapply = function() layoutPasses = layoutPasses + 1 end
+Refresh()
+X.Restore(uf, true)
+assert(layoutPasses == 0 and uf.RaidTargetFrame.points[1][2] ~= uf.name, "a released plate ran a layout pass of its own")
+Refresh()
+X.Restore(uf)
+assert(layoutPasses == 1, "a restored plate that stays shown lost its layout pass")
+P.Layout.Reapply = reapply
 
 local protectedFrame = NewFrame()
 function protectedFrame:IsProtected() return secret end

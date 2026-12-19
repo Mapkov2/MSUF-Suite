@@ -422,6 +422,8 @@ end
 do
     local prefix = "enemy"
     Load("Modes")
+    -- Blizzard_SharedXMLBase's PixelUtil exists before any addon loads; Geometry binds its SetPoint at load.
+    PixelUtil = { SetPoint = function(region, ...) region:SetPoint(...) end }
     Load("Geometry")
     p.PlatePrefix, p.PlateScope = function() return prefix end, function() return prefix end
     ns.IsCombatLocked = ns.InCombat

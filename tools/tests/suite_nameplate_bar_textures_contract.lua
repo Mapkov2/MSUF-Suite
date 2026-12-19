@@ -3,8 +3,10 @@ local function Hook(owner, key, callback)
     if type(owner) == "string" then owner, key, callback = _G, owner, key end
     local original = owner[key]
     owner[key] = function(self, ...)
-        original(self, ...)
+        -- Like the real hooksecurefunc, the hooked call keeps the original's results.
+        local results = { original(self, ...) }
         callback(self, ...)
+        return unpack(results)
     end
 end
 hooksecurefunc = Hook
@@ -171,9 +173,8 @@ function cast:SetStatusBarTexture(asset)
 end
 function cast:SetColorFill(...) self.colorFill = { ... } end
 function cast:PlayInterruptAnims() end
-function cast:PlayFinishAnim()
-    if self.resetOnFinish then fill:SetVertexColor(1, 1, 1, 1) end
-end
+-- Nameplate castbars carry no playCastFX: Blizzard's PlayFinishAnim returns at once in both clients.
+function cast:PlayFinishAnim() end
 function cast:RenderProgress()
     -- Model progress and fade draws using the widget's stored color.
     fill:SetVertexColor(unpack(self.color))
@@ -225,6 +226,9 @@ cast:UpdateBarFillTexture(false)
 assert(fill.tint[1] == .8 and fill.tint[2] == .3, "a channel already running when the plate appears lost its lock color")
 cast.channelLocked = false
 cast:UpdateBarFillTexture(false)
+local startWrites = fill.writes
+cast:OnEvent("UNIT_SPELLCAST_CHANNEL_START")
+assert(fill.writes == startWrites, "the start event painted the fill its UpdateBarFillTexture had just painted")
 cast:SetStatusBarTexture(cast.nativeAtlas)
 cast.noSetterResult = true
 cast.swapFill = true
@@ -271,9 +275,14 @@ cast.notInterruptible, cast.channelLocked = nil, false
 cast.fullAtlas = CastingBarTypeInfo.standard.full
 cast:UpdateBarFillTexture(true)
 assert(fill.tint[1] == .8 and fill.tint[2] == .3, "completion read interruptibility after the cast ended")
-cast.resetOnFinish = true
+local finishWrites = fill.writes
 cast:PlayFinishAnim()
-assert(fill.tint[1] == .8 and fill.tint[2] == .3, "finish setup left the completed bar white")
+assert(fill.writes == finishWrites and fill.tint[1] == .8 and fill.tint[2] == .3,
+    "the finish painted the fill its completion had just painted")
+cast:SetStatusBarTexture(cast.fullAtlas)
+cast:PlayFinishAnim()
+assert(cast.statusBarAsset == "cast" and fill.tint[1] == .8 and fill.tint[2] == .3,
+    "a fill write between the completion and the finish was not repainted")
 cast:RenderProgress()
 assert(fill.tint[1] == .8 and fill.tint[2] == .3, "the native fade still has a white status bar color")
 cast.barType, cast.notInterruptible = "secret", secretInterruptible
@@ -307,7 +316,6 @@ assert(cast.statusBarAsset == cast.fullAtlas and cast.color[1] == 1 and cast.col
 config.nativeCastFillTexture = "cast"
 ConfigureTextures(config)
 T.Apply(uf)
-cast.resetOnFinish = false
 for _, kind in ipairs({ "standard", "channel", "uninterruptable", "interrupted" }) do
     cast.barType = kind
     cast.fullAtlas = CastingBarTypeInfo[kind].full

@@ -940,6 +940,71 @@ do
     assert(threat <= THREAT_BUDGET, "a threat update cost " .. threat .. " instructions (budget " .. THREAT_BUDGET .. ")")
     assert(threatKB < 1, "100 threat updates allocated " .. threatKB .. " KB")
 end
+-- A friendly player in Blizzard's names-only mode (uf.showOnlyName) shows its name only (FriendlyNames.PaintPlain):
+-- no level, bar, status or highlight work, and its unit events end at once. Names only hides the realm unless
+-- the realm is set to Show. 2026-12-18: re-add 988 instructions, UNIT_FACTION 137 (the full paint: about 2160 and 1110).
+do
+    local saved = { UnitReaction, UnitCanAttack, UnitIsFriend, uf.showOnlyName, uf.isFriend, uf.isPlayer,
+        module.config.friendly, module.config.friendlyNamesOnly, module.config.friendlyRealm }
+    local savedPlayer, savedScans = badgeUnit.player, scans
+    UnitReaction, UnitCanAttack, UnitIsFriend = function() return 5 end, function() return false end, function() return true end
+    badgeUnit.player, uf.showOnlyName, uf.isFriend, uf.isPlayer = true, true, true, true
+    module.config.friendly, module.config.friendlyNamesOnly, module.config.friendlyRealm = true, 2, 1
+    NS.NameplateKinds.Resolve(module.config)
+    module:Refresh()
+    assert(cvars.nameplateShowFriendlyRealmName == "0", "names only kept the realm name on Keep")
+    events.NAME_PLATE_UNIT_REMOVED(module, "NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    for plate in pairs(module.pendingPlates) do module.pendingPlates[plate] = nil end
+    local function Readd()
+        events.NAME_PLATE_UNIT_REMOVED(module, "NAME_PLATE_UNIT_REMOVED", "nameplate1")
+        events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
+    end
+    Readd()
+    local plain, visual, label = private.FriendlyNames.plain, module.visuals[bar], module.levelLabels[uf]
+    assert(plain[uf] and private.UnitKinds[uf] == "friendlyPlayer" and module.roles[bar] == nil
+        and not (label and label:IsShown()) and not (visual and visual.fill and visual.fill:IsShown()),
+        "a names-only friendly player was painted beyond its name")
+    local count = 0
+    local function Instructions(fn)
+        count = 0
+        debug.sethook(function() count = count + 1 end, "", 1)
+        fn()
+        debug.sethook()
+        return count
+    end
+    local added = Instructions(Readd)
+    local faction = Instructions(function() events.UNIT_FACTION(module, "UNIT_FACTION", "nameplate1") end)
+    print(("names-only friendly player: add %d, UNIT_FACTION %d instructions"):format(added, faction))
+    assert(added <= 1050 and faction <= 150, "a names-only friendly player cost " .. added .. " / " .. faction .. " instructions")
+    module.config.friendlyRealm = 2
+    module:Refresh()
+    assert(cvars.nameplateShowFriendlyRealmName == "1", "names only overruled the realm's Show choice")
+    -- Layout settings move only the name of a names-only plate (Layout.Lay): Blizzard hides its auras and castbar.
+    -- The bar's return lays out the whole plate, also when no native UpdateAnchors comes first.
+    local debuffs = Region()
+    aura.DebuffListFrame = debuffs
+    module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = 3, 6, -4
+    module:Refresh()
+    Readd()
+    local nameY = name.offsetY
+    assert(plain[uf] and nameY and nameY ~= 0 and #debuffs.points == 1 and cast.offsetY ~= -4,
+        "a names-only plate laid out the auras or castbar Blizzard hides, or lost its name offset")
+    uf.showOnlyName = false
+    fontHook(uf)
+    assert(not plain[uf] and name.offsetY == nameY and debuffs.points[2] and debuffs.points[2][2] == uf.HealthBarsContainer
+        and cast.offsetY == -4, "a friendly player shown with its bar again kept the names-only layout")
+    module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = nil, nil, nil
+    aura.DebuffListFrame = nil
+    module:Refresh()
+    assert(not plain[uf], "a friendly player shown with its bar again kept the names-only paint")
+    UnitReaction, UnitCanAttack, UnitIsFriend, uf.showOnlyName, uf.isFriend, uf.isPlayer,
+        module.config.friendly, module.config.friendlyNamesOnly, module.config.friendlyRealm = unpack(saved, 1, 9)
+    badgeUnit.player = savedPlayer
+    NS.NameplateKinds.Resolve(module.config)
+    module:Refresh()
+    Readd()
+    scans = savedScans
+end
 -- The plate's secure UnitFrame can deny access in combat while the native
 -- health bar and the addon's own anchor are both usable. Use the same target
 -- as the skin, even if the target arrow itself is disabled.
@@ -3989,4 +4054,19 @@ do
     Text.Apply, Effects.Execute, Effects.Identity = apply, execute, identity
     UnitClassification = nativeClassification
     module.activeUnits.nameplate1 = mapped
+end
+-- A removal restores the plate once (Skin RestorePlate): a moved raid marker goes back without a layout pass first.
+do
+    local reapply, passes, marker = private.Layout.Reapply, 0, uf.RaidTargetFrame
+    local savedAnchor, savedOffset = module.config.enemyRaidRelativeAnchor, module.config.enemyHealthOffsetY
+    module.config.enemyRaidRelativeAnchor, module.config.enemyHealthOffsetY = 2, 4
+    module:Refresh()
+    assert(marker.points[1][2] == name, "the relative raid marker fixture did not apply")
+    private.Layout.Reapply = function(...) passes = passes + 1 return reapply(...) end
+    events.NAME_PLATE_UNIT_REMOVED(module, "NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    private.Layout.Reapply = reapply
+    assert(passes == 0 and marker.points[1][2] ~= name, "a removed plate ran a layout pass before its restore")
+    module.config.enemyRaidRelativeAnchor, module.config.enemyHealthOffsetY = savedAnchor, savedOffset
+    module:Refresh()
+    events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 end

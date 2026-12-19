@@ -2438,6 +2438,18 @@
    "symbol": "bar.CanBeAccessedInContext"
   },
   {
+   "file": "MSUF_Suite_Nameplates/FriendlyNames.lua",
+   "kind": "state",
+   "reason": "Nameplates Status publishes Paint only while a status plan or the raid marker setting is in use. A names-only player plate skips the raid marker call otherwise.",
+   "symbol": "private.Status.Paint"
+  },
+  {
+   "file": "MSUF_Suite_Nameplates/FriendlyNames.lua",
+   "kind": "state",
+   "reason": "Nameplates Status publishes Restore only while a status plan has outstanding visuals.",
+   "symbol": "private.Status.Restore"
+  },
+  {
    "file": "MSUF_Suite_Nameplates/KickReady.lua",
    "kind": "addon",
    "reason": "The native cast region can be a status bar or an alternate cast container. The fill-direction reader only applies to status bars.",

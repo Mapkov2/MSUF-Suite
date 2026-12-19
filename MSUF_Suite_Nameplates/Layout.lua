@@ -1,5 +1,6 @@
 local _, private = ...
 local NS = private.NS
+local Public, Finite, Safety = NS.Public, NS.Finite, NS.Safety
 local Mode, Key = private.Mode, private.Key
 local Layout = {}
 private.Layout = Layout
@@ -9,9 +10,11 @@ local CastOffsets, Writable = Geometry.CastOffsets, Geometry.Writable
 local states = setmetatable({}, { __mode = "k" })
 local spareStates = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
+local healthRecords = setmetatable({}, { __mode = "k" }) -- a pooled plate keeps its health size record (HealthSize)
 -- The layout plan and the name width limit of each plate type, by type (enemy, neutral, friendly, friendlyNpc).
 local plans, generation, module = {}, 0
 local nameLimits = {}
+local plainPlates = {} -- names-only friendly players (FriendlyNames.plain, bound by Skin): Blizzard hides their auras and castbar
 local elements, X = NS.NameplateStyle.Elements, NS.NameplateExtensions
 local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
 
@@ -70,7 +73,7 @@ local function HealthSize(state, uf, setup, width, height, force, baseHeight)
     if not previous and width == 0 and height == 0 then return end
     local container, cast = uf.HealthBarsContainer, uf.CastBarsContainer
     local spacing, nativeHeight = setup.castBarToHealthBarSpacing, baseHeight or setup.healthBarHeight
-    if not Accessible(container) or not cast or not NS.Finite(spacing) or not NS.Finite(nativeHeight) then
+    if not Accessible(container) or not cast or not Finite(spacing) or not Finite(nativeHeight) then
         Defer(uf)
         return
     end
@@ -78,7 +81,9 @@ local function HealthSize(state, uf, setup, width, height, force, baseHeight)
         and previous[3] == spacing and previous[4] == nativeHeight then return end
     Point(container, "BOTTOMLEFT", cast, "TOPLEFT", -width, spacing)
     container:SetHeight(nativeHeight + height)
-    state.healthSize = (width ~= 0 or height ~= 0) and { width, height, spacing, nativeHeight } or nil
+    local size = (width ~= 0 or height ~= 0) and (previous or healthRecords[uf] or {}) or nil
+    if size then size[1], size[2], size[3], size[4], healthRecords[uf] = width, height, spacing, nativeHeight, size end
+    state.healthSize = size
 end
 
 local function RestoreHealthSize(state, uf)
@@ -88,7 +93,7 @@ local function RestoreHealthSize(state, uf)
     local setup = NamePlateSetupOptions
     local spacing = setup.castBarToHealthBarSpacing or previous[3]
     local height = setup.healthBarHeight or previous[4]
-    if not Accessible(container) or not cast or not NS.Finite(spacing) or not NS.Finite(height) then
+    if not Accessible(container) or not cast or not Finite(spacing) or not Finite(height) then
         Defer(uf)
         return
     end
@@ -141,14 +146,14 @@ local function MirrorHeader(state, uf, prefix, plan, setup, config, nameWidth)
     local value = health and health.Text
     local spacing = setup.healthBarToNameAboveSpacing
     if not Accessible(container) or not Accessible(health) or not Accessible(name)
-        or not Accessible(value) or not NS.Finite(spacing) then
+        or not Accessible(value) or not Finite(spacing) then
         Defer(uf)
         return nil
     end
     local forever, inside, justify, badge = NS.Client.isForever, false, "LEFT", false
     if forever then
         inside, justify = setup.healthTextInsideBarWhenNameAboveHealthBar, setup.nameJustificationWhenAboveHealthBar
-        if not NS.Public(inside) or not NS.Public(justify) or type(inside) ~= "boolean"
+        if not Public(inside) or not Public(justify) or type(inside) ~= "boolean"
             or type(justify) ~= "string" then
             Defer(uf)
             return nil
@@ -229,7 +234,7 @@ local function Restore(uf, recycled)
     local state = states[uf]
     if not state then return end
     if recycled then state.nameWidthGeneration = nil end
-    if NS.IsCombatLocked() or NS.Safety.IsForbidden(uf) then
+    if NS.IsCombatLocked() or Safety.IsForbidden(uf) then
         Defer(uf)
         return
     end
@@ -275,14 +280,14 @@ local function OnAnchors(uf)
     local textures = private.Textures
     if textures and textures.inUse then textures.OnAnchors(uf) end
     local state = states[uf]
-    local forbidden = NS.Safety.IsForbidden(uf)
+    local forbidden = Safety.IsForbidden(uf)
     local locked = forbidden or NS.IsCombatLocked()
     local spare = not state and spareStates[uf]
     if spare and spare.recycled and not locked and module.active then
         -- A completed native release has no layout to invalidate. SetUnit
         -- can rebuild the same frame three times before the next binding.
         local unit = uf.unit
-        if NS.Public(unit) and type(unit) == "string" and module.activeUnits[unit] ~= uf then
+        if Public(unit) and type(unit) == "string" and module.activeUnits[unit] ~= uf then
             if not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf) then private.Extensions.OnAnchors(uf) end
             return
         end
@@ -308,7 +313,11 @@ local function OnAnchors(uf)
                 link[1], link[3], links.spare = links.spare, nil, link
             end
         end
-        for index = retained + 1, #links do links[index] = nil end
+        for index = retained + 1, #links do
+            local link = links[index]
+            links[index] = nil
+            if not locked then link[1], link[3], links.spare = links.spare, nil, link end -- only now: a write above can re-enter
+        end
         Geometry.NativeAnchorsReset(state, uf) -- Blizzard rebuilt the anchors and justification.
         state.nameWidthGeneration = nil
         state.healthTextApplied, state.generation = nil, nil
@@ -328,7 +337,7 @@ local function OnAnchors(uf)
             -- Blizzard can rebuild a recycled frame several times during SetUnit.
             -- OnAdded paints the settled frame once, after native setup.
             local unit = uf.unit
-            if NS.Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf then
+            if Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf then
                 Layout.Reapply(uf, prefix)
             end
         elseif not locked then
@@ -349,9 +358,9 @@ end
 -- aura reservation below depend on it too.
 local function LevelOffsets(state, uf, prefix, plan, setup, config, force)
     local level = plan.Level
-    local classic = NS.Public(setup.useClassicHealthBar) and setup.useClassicHealthBar == true
+    local classic = Public(setup.useClassicHealthBar) and setup.useClassicHealthBar == true
     local namesOnly = private.HealthNameOnly(uf)
-    namesOnly = NS.Public(namesOnly) and namesOnly == true
+    namesOnly = Public(namesOnly) and namesOnly == true
     local badgeShown = Geometry.LevelBadgeShown(uf, uf.unit)
     local mode = NS.NameplateStyle.LevelMode(NS.Client.isForever, classic, true,
         config[Key[prefix].LevelEnabled], config.levelAppearance, badgeShown, namesOnly)
@@ -372,7 +381,7 @@ local function NameLinkPoint(uf, setup, badgeShown)
     if uf.showOnlyName == true or (anchor ~= INSIDE_BAR and anchor ~= ABOVE_BAR) then return end
     local inside = anchor == INSIDE_BAR
     local point, relative = inside and "RIGHT" or "BOTTOMRIGHT", inside and "LEFT" or "BOTTOMLEFT"
-    if anchor == ABOVE_BAR and NS.Public(setup.nameJustificationWhenAboveHealthBar)
+    if anchor == ABOVE_BAR and Public(setup.nameJustificationWhenAboveHealthBar)
         and setup.nameJustificationWhenAboveHealthBar ~= nil then
         -- Camelot can anchor the name to its level frame before that
         -- frame becomes visible. Its endpoint is Blizzard-owned.
@@ -398,12 +407,12 @@ local CombatWritable = Geometry.CombatWritable
 local function ConfiguredNameWidth(uf, limit, setup, config, badge, delta)
     if not limit then return end
     local override = uf.UpdateNameOverride
-    if not NS.Public(override) or override then return end
+    if not Public(override) or override then return end
     return Geometry.NameWidthWithinPlate(limit.pixels, uf, setup, config, badge, delta, limit.healthSize)
 end
 
 local function NativeNameLayout(state, uf, plan, config, castApplied, limit, locked)
-    if not NS.Public(uf.unit) or not uf.unit or module.activeUnits[uf.unit] ~= uf then return state end
+    if not Public(uf.unit) or not uf.unit or module.activeUnits[uf.unit] ~= uf then return state end
     local anchor = state and state.nameAnchor
     local center = plan.centerName
     local nameOnly = plan.fitName and private.FriendlyNames.IsNameOnly(uf)
@@ -416,7 +425,7 @@ local function NativeNameLayout(state, uf, plan, config, castApplied, limit, loc
     if not wanted and not (anchor and anchor.native) then return state end
     if state and state.header and limit then return state end
     local writable = locked and CombatWritable or Writable
-    if not NS.Public(uf.showOnlyName) or not NS.Public(setup.unitNameAnchorStyle)
+    if not Public(uf.showOnlyName) or not Public(setup.unitNameAnchorStyle)
         or not writable(uf) or not writable(uf.name) then
         Defer(uf)
         return state
@@ -451,7 +460,7 @@ local function ApplyCombatHealthText(state, uf, prefix, plan, config)
     if x == 0 and y == 0 or state and (state.healthTextApplied or state.header) then return end
     if not CombatWritable(uf) then return end
     local namesOnly, setup = private.HealthNameOnly(uf), NamePlateSetupOptions
-    if not NS.Public(namesOnly) or namesOnly ~= false or not NS.Public(setup.unitNameAnchorStyle) then return end
+    if not Public(namesOnly) or namesOnly ~= false or not Public(setup.unitNameAnchorStyle) then return end
     if prefix == "enemy" and NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader,
         config.enemyTextMode, setup.unitNameAnchorStyle, namesOnly) then return end
 
@@ -460,7 +469,7 @@ local function ApplyCombatHealthText(state, uf, prefix, plan, config)
     local health = container.healthBar
     if not CombatWritable(health) then return end
     local label = health.LeftText
-    if not NS.Public(label) then return end
+    if not Public(label) then return end
     label = label or health.Text
     if not CombatWritable(label) then return end
 
@@ -470,7 +479,7 @@ local function ApplyCombatHealthText(state, uf, prefix, plan, config)
         local name = uf.name
         -- PixelUtil snaps the compensating name anchor using this scale.
         if not CombatWritable(name) or not CombatWritable(health.Text)
-            or not NS.Finite(name:GetEffectiveScale()) then return end
+            or not Finite(name:GetEffectiveScale()) then return end
     end
     state = state or AcquireState(uf)
     states[uf] = state
@@ -491,7 +500,7 @@ local function ControlAuraAnchors(state, uf, plan, setup, config, badgeShown)
             baseX = nil
         elseif badgeShown then
             local width = setup.playerLevelDiffWidth
-            baseX = NS.Finite(width) and baseX + width + 5 or nil
+            baseX = Finite(width) and baseX + width + 5 or nil
         end
     end
     if not baseX then
@@ -526,7 +535,7 @@ local function DebuffPaddingAnchor(state, uf, plan, setup)
     local debuffY = auras[2] - (anchor ~= 1 and name[2] or 0)
     if not debuffs or (debuffX == 0 and debuffY == 0) then return end
     local padding = GetCVarNumberOrDefault(NamePlateConstants.DEBUFF_PADDING_CVAR)
-    if NS.Finite(padding) then
+    if Finite(padding) then
         local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         AuraAnchor(state, uf, debuffs, "BOTTOM", anchor == 1 and health or uf.name, "TOP", 0, padding,
             debuffX, debuffY)
@@ -585,9 +594,9 @@ end
 local function ApplyCombatCast(state, uf, prefix, plan, config)
     if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.scope and not state.nativeReset) then return end
     local unit, setup = uf.unit, NamePlateSetupOptions
-    if not NS.Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return end
-    if not NS.Public(setup.useClassicCastBar) or not NS.Public(setup.useClassicHealthBar)
-        or not NS.Public(setup.spellNameInsideCastBar) then return end
+    if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return end
+    if not Public(setup.useClassicCastBar) or not Public(setup.useClassicHealthBar)
+        or not Public(setup.spellNameInsideCastBar) then return end
     local cast = Geometry.CombatCast(uf)
     if not cast then return end
     local castTime = module.castTimes[cast]
@@ -596,7 +605,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     local badge
     if NS.Client.isForever and config.barGeometry == Mode.SAME_GEOMETRY then
         badge = Geometry.LevelBadgeShown(uf, unit)
-        if badge == nil or badge and (not NS.Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
+        if badge == nil or badge and (not Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
     local width, height, delta = BarDimensions(uf, setup, config, plan)
     if delta == nil then return end
@@ -622,7 +631,7 @@ local function ApplyCombatLayout(state, uf, prefix, plan, config, limit)
     local anchor = state and state.nameAnchor
     local widthChanged = limit and (not state or state.nameWidthGeneration ~= generation)
     if (plan.centerName or plan.fitName or widthChanged or anchor and anchor.native and (not anchor.width or castApplied or not limit))
-        and not NS.Safety.IsForbidden(uf) then
+        and not Safety.IsForbidden(uf) then
         state = NativeNameLayout(state, uf, plan, config, castApplied, limit, true)
     end
     ApplyCombatHealthText(state, uf, prefix, plan, config)
@@ -650,16 +659,10 @@ local function Lay(uf, prefix, force, scope)
     local plan, state, config = plans[scope], states[uf], scope and Kinds.Views[scope]
     local limit = nameLimits[scope]
     local enabled = plan and (plan.active or limit) and config.look ~= Mode.LOOK_BLIZZARD and config[prefix]
-    if not enabled then
-        if state then return Restore(uf) end
-        return
-    end
-    local locked, forbidden = NS.IsCombatLocked(), NS.Safety.IsForbidden(uf)
+    if not enabled then return state and Restore(uf) end
+    local locked, forbidden = NS.IsCombatLocked(), Safety.IsForbidden(uf)
     if not plan.active then
-        if forbidden then
-            Defer(uf)
-            return
-        end
+        if forbidden then return Defer(uf) end
         if force and state then state.nameWidthGeneration = nil end
         return LimitNameOnly(state, uf, plan, config, limit, locked)
     end
@@ -668,13 +671,15 @@ local function Lay(uf, prefix, force, scope)
         if locked then return ApplyCombatLayout(state, uf, prefix, plan, config, limit) end
         return
     end
-    if state and state.generation == generation and state.scope == scope and not force then
+    local lean = plainPlates[uf]
+    if state and state.generation == generation and state.scope == scope and not force and state.lean == lean then
         if state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
         return
     end
     local setup = NamePlateSetupOptions
-    if not NS.Public(setup.useClassicCastBar) or not NS.Public(setup.spellNameInsideCastBar)
-        or not NS.Public(setup.unitNameAnchorStyle) or not NS.Public(uf.showOnlyName) then return end
+    if not Public(setup.useClassicCastBar) or not Public(setup.spellNameInsideCastBar)
+        or not Public(setup.unitNameAnchorStyle) or not Public(uf.showOnlyName) then return end
+    lean = lean and uf.showOnlyName == true or nil -- a names-only friendly player: Blizzard hides its auras and castbar
     state = state or AcquireState(uf)
     states[uf] = state
     state.nameLimitOnly = nil
@@ -685,10 +690,7 @@ local function Lay(uf, prefix, force, scope)
     local wasUniform = state.geometry ~= nil and state.geometry.inset ~= nil
     local geometryChanged = (config.barGeometry == Mode.SAME_GEOMETRY) ~= wasUniform
     local width, height, delta = BarDimensions(uf, setup, config, plan)
-    if delta == nil then
-        Defer(uf)
-        return
-    end
+    if delta == nil then return Defer(uf) end
     state.castWidth = delta
     local baseHeight = Geometry.Apply(state, uf, setup, config, force, prefix, delta)
     if not baseHeight then
@@ -696,22 +698,25 @@ local function Lay(uf, prefix, force, scope)
         return true
     end
     HealthSize(state, uf, setup, width, height, force or geometryChanged, baseHeight)
-    local badgeShown = LevelOffsets(state, uf, prefix, plan, setup, config, force)
+    local badgeShown = lean and Geometry.LevelBadgeShown(uf, uf.unit) -- the level frames cannot move a names-only name
+    if not lean then badgeShown = LevelOffsets(state, uf, prefix, plan, setup, config, force) end
     local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, badgeShown, width)
     local placed, namePending = PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, baseHeight,
         badgeShown, plan.centerName, nameWidth, force)
     if not placed then return true end
     state.nameWidthGeneration = generation
-    AuraAnchors(state, uf, plan)
-    ControlAuraAnchors(state, uf, plan, setup, config, badgeShown)
-    DebuffPaddingAnchor(state, uf, plan, setup)
-    if plan.auraStyles or state.auraStyles or state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
-    if not CastOffsets(state, uf, plan, setup, force, delta, module.castTimes)
-        or (plan.castIconStyle or state.castIconStyle) and not Geometry.CastIconStyle(state, uf, plan) then
-        Defer(uf)
-        return true
+    if not lean then
+        AuraAnchors(state, uf, plan)
+        ControlAuraAnchors(state, uf, plan, setup, config, badgeShown)
+        DebuffPaddingAnchor(state, uf, plan, setup)
+        if plan.auraStyles or state.auraStyles or state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
+        if not CastOffsets(state, uf, plan, setup, force, delta, module.castTimes)
+            or (plan.castIconStyle or state.castIconStyle) and not Geometry.CastIconStyle(state, uf, plan) then
+            Defer(uf)
+            return true
+        end
     end
-    state.generation, state.scope = not namePending and generation or nil, scope
+    state.generation, state.scope, state.lean = not namePending and generation or nil, scope, lean
     state.nativeReset, state.combatCastApplied = nil, nil
     Layout.Observe(uf)
     return true
@@ -722,8 +727,7 @@ function Layout.Apply(uf, prefix, scope)
     if Lay(uf, prefix, false, scope) then Settle(uf) end
 end
 
--- Lays the plate out again although its generation is current: Blizzard
--- rebuilt its anchors (UpdateAnchors).
+-- Lays the plate out again although its generation is current: Blizzard rebuilt its anchors (UpdateAnchors).
 function Layout.Reapply(uf, prefix)
     if Lay(uf, prefix, true) then Settle(uf) end
 end
@@ -743,7 +747,7 @@ function Layout.CastWidthDelta(uf, config, prefix)
     return state and state.castWidth or config[prefix .. "CastWidthDelta"] or 0
 end
 
-function Layout.Bind(owner) module = owner end
+function Layout.Bind(owner, plain) module, plainPlates = owner, plain or plainPlates end
 
 function Layout.RestoreAll()
     for uf in pairs(states) do Layout.Restore(uf) end

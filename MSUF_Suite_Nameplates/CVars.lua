@@ -251,15 +251,18 @@ end
 local function Names(module, c)
     -- Names only for party / raid (group members keep their bar) uses the same CVar.
     local namesOnly = c.friendlyNamesOnly or KEEP
+    local playerNames = namesOnly == Mode.ALL_NAMES_ONLY or namesOnly == Mode.GROUP_NAMES_ONLY
     if namesOnly == KEEP then
         Restore("nameplateShowOnlyNameForFriendlyPlayerUnits")
     else
-        module.context:CVar("nameplateShowOnlyNameForFriendlyPlayerUnits",
-            (namesOnly == Mode.ALL_NAMES_ONLY or namesOnly == Mode.GROUP_NAMES_ONLY) and "1" or "0")
+        module.context:CVar("nameplateShowOnlyNameForFriendlyPlayerUnits", playerNames and "1" or "0")
     end
     for i = 1, #CHOICES do
         local choice = CHOICES[i]
-        Toggle(module, c[choice[1]] or KEEP, choice[2])
+        local mode = c[choice[1]] or KEEP
+        -- Names only shows the bare name: its realm too only on an explicit Show.
+        if playerNames and mode == KEEP and choice[1] == "friendlyRealm" then mode = HIDE end
+        Toggle(module, mode, choice[2])
     end
     PetDisplay(module, c.plateEnemyPets, "nameplateShowEnemyPets", "UnitNameEnemyPetName")
     PetDisplay(module, c.plateFriendlyPets, "nameplateShowFriendlyPlayerPets", "UnitNameFriendlyPetName")

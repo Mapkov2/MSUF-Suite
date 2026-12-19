@@ -16,7 +16,7 @@ local private = {
     NS = { NameplateKinds = { OfUnit = ofUnit, Side = side, Views = views }, Public = public,
         Safety = { IsForbidden = function(frame) return frame.forbidden end }, IsCombatLocked = function() return false end,
         Dispatch = function(fn, ...) return fn(...) end },
-    Suite = { Public = public }, Text = { styles = styles },
+    Suite = { Public = public }, Text = { styles = styles }, FriendlyNames = { plain = {} },
 }
 loadModule("MSUF_Suite_Nameplates/Modes.lua", private)
 loadModule("MSUF_Suite_Nameplates/CastTime.lua", private)

@@ -551,6 +551,15 @@ assert(appearance.Apply(native, custom))
 appearance.ShakeFeedback(native, overlay)
 assert(feedbackShake.plays == 1, "zero shake strength still animated the feedback")
 
+-- The next cast start stops a running shake also while the hold keeps the style's duration.
+local restarted = Cast()
+local restartedHold = select(2, restarted.HoldFadeOutAnim:GetAnimations())
+assert(appearance.Apply(restarted, { interruptDuration = .5, interruptShake = true, shakeStrength = 11 }))
+restarted:PlayInterruptAnims()
+assert(restarted.shake:IsPlaying() and restartedHold.duration == .5)
+restarted:HandleCastStart(false)
+assert(not restarted.shake:IsPlaying() and restartedHold.duration == .5, "a running shake outlived the next cast start")
+
 local protectedInterrupt = Cast()
 SetVisible(protectedInterrupt, false)
 protectedInterrupt.protected = true
@@ -1537,7 +1546,7 @@ do
         return meter.guards - guards, meter.reads - reads, meter.writes - writes
     end
     -- Blizzard's own cost of the three native calls, then the hooked calls:
-    -- they may add the three state lookups and nothing else.
+    -- they may add their state lookups and nothing else, not even a secret guard.
     local function Quiet(frame, native)
         local paints = frame.sparkPaints or 0
         local guards, reads, writes = Work(function()
@@ -1551,7 +1560,7 @@ do
             frame:SetStatusBarTexture(Region())
         end)
         local sizeGuards, sizeReads, sizeWrites = Work(frame.hooks.OnSizeChanged, frame, frame.width, frame.height)
-        return hookedGuards == guards + 3 and hookedReads == reads and hookedWrites == writes
+        return hookedGuards == guards and hookedReads == reads and hookedWrites == writes
             and sizeGuards == 0 and sizeReads == 0 and sizeWrites == 0 and (frame.sparkPaints or 0) == paints
     end
     -- The edges that repair a paint denied at the castbar: Blizzard's next
@@ -1646,11 +1655,11 @@ do
     assert(appearance.Apply(toggled, { showSpark = false, reverseFill = true }) and toggled.Spark.alpha == 0)
     assert(toggled.reverse and Quiet(toggled, toggledNative))
 
-    -- A sized spark uses the same hooks at full strength, and they serve the
-    -- height owed when the spark is switched off behind a withheld native height.
+    -- A complete sized spark in normal direction stays quiet on native changes; the
+    -- hooks still serve the height owed when the spark is switched off behind a withheld native height.
     assert(appearance.Apply(toggled, { showSpark = true, reverseFill = false }))
     assert(Full(toggled, toggledNative) and toggled.Spark.height == 9 * 2.1 and toggled.Spark.alpha == .81)
-    assert(not Quiet(toggled, toggledNative), "a sized spark ignored a native change")
+    assert(Quiet(toggled, toggledNative), "a complete sized spark repainted on a native change")
     toggled.Spark.veiled = true
     local off = { showSpark = false }
     assert(not appearance.Apply(toggled, off))
@@ -1663,6 +1672,16 @@ do
     assert(appearance.Apply(toggled, off, true))
     assert(toggled.Spark.height == 12 and toggled.Spark.alpha == 0, "the height owed at the toggle was not returned")
     assert(appearance.Restore(toggled) and toggled.Spark.alpha == .81 and toggled.Spark.height == 12)
+
+    -- A first show the castbar denied leaves the sized spark stale: the next native change repairs it.
+    local shownLate = Fresh()
+    SetVisible(shownLate, false)
+    assert(appearance.Apply(shownLate, { showSpark = true, reverseFill = false }))
+    shownLate.height, shownLate.locked = 10, true
+    SetVisible(shownLate, true)
+    shownLate.locked = false
+    shownLate:ShowSpark()
+    assert(shownLate.Spark.height == 10 * 2.1, "a stale sized spark ignored the native change after a denied first show")
 
     -- An incomplete paint keeps the repeats it always had.
     local denied, deniedNative = Fresh()
@@ -1712,8 +1731,8 @@ do
         framed:ShowSpark()
         framed:SetStatusBarTexture(Region())
     end)
-    -- Three state lookups and Blizzard's own three writes.
-    assert(framedGuards == 3 and framedReads == 0 and framedWrites == 3,
+    -- Three state lookups without a guard, and Blizzard's own three writes.
+    assert(framedGuards == 0 and framedReads == 0 and framedWrites == 3,
         "a completed spark under artwork did work on a native change")
     framed.width, framed.height = 170, 14
     framed.hooks.OnSizeChanged(framed, 170, 14)

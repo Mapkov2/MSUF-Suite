@@ -42,7 +42,7 @@ function Preview.ExtraText(editor, sample, metrics)
         local selected = editor.statusSample == item.element
         local title = source == X.NPCTitleSource
         local subtitle = title and metrics.nameOnlyScope
-        local layer = subtitle and "name" or not metrics.nameOnlyScope and "status"
+        local layer = subtitle and "name" or not metrics.namesOnly and "status"
         local visual = labels and labels[source]
         local placed = shown and (not title or npc) and layer and editor:LayerOn(layer) and editor:LayerOn(item.element)
         local on = placed and (selected or (editor.showAll or not editor.statusSample) and Get(metrics, key))
@@ -439,7 +439,7 @@ end
 
 function Preview.PaintStatus(editor, s, m)
     if m.skinDisabled or not editor:LayerOn("status") or s.prefix ~= editor.sampleKind or not Styled(s.prefix, m.scope)
-        or m.npcWorldName or m.nameOnlyScope then
+        or m.namesOnly then -- a names-only plate shows its name only (FriendlyNames.PaintPlain)
         for _, visual in pairs(s.statusSamples or {}) do visual.frame:Hide() end
         for _, icon in ipairs(s.identitySamples or {}) do icon:Hide() end
         if s.identityHandle then s.identityHandle:Hide() end

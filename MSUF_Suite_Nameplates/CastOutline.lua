@@ -100,8 +100,9 @@ local function PaintEdges(cast, state, targeted, known)
     end
 end
 
+-- Blizzard calls it as self:SetIsHighlightedCastTarget(), so the castbar is never a secret.
 local function OnTargetChanged(cast, targeted)
-    local state = Public(cast) and states[cast]
+    local state = states[cast]
     if not state or not state.targetActive then return end
     local known = Public(targeted)
     if known and state.lastTarget == (targeted == true) then return end

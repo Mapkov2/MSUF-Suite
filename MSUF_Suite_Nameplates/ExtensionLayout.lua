@@ -435,7 +435,8 @@ function L.NativeHitTest(state)
     state.hitOriginal, state.hitMode, state.hitPlan = nil, nil, nil
 end
 
-function L.Restore(state)
+-- releasing: Skin RestorePlate restores the plate's base layout right after, so no layout pass of its own runs here.
+function L.Restore(state, releasing)
     L.Layers(state)
     L.Alpha(state, 1)
     state.healthAlphaValue, state.healthAlphaCurve, state.healthRangeCurve = nil, nil, nil
@@ -445,7 +446,7 @@ function L.Restore(state)
     Foreground(state, false)
     if state.iconMoved and not NativeIcon(state) then return false end
     if state.raidMoved and not NativeRaid(state) then return false end
-    if state.iconMoved or state.raidMoved then
+    if (state.iconMoved or state.raidMoved) and not releasing then
         if state.owner.active then
             P.Layout.Reapply(state.uf, state.prefix)
         else

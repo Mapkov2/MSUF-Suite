@@ -332,8 +332,9 @@ local Reobserve, PaintInterrupt
 
 -- Blizzard's HandleCastStart: every styled spark returns Blizzard's cursor to
 -- an empowered cast, and the style to the cast after it.
+-- Hooks get the castbar itself (both clients call these as self:Method()), never a secret: no Public guard.
 local function SyncSpark(cast)
-    local state = Public(cast) and states[cast]
+    local state = states[cast]
     if not state then return end
     if state.motion then
         state.sparkFit = nil
@@ -346,16 +347,19 @@ end
 -- without a dimension (fit of false) has no use for either and stops here.
 -- An open, owed or denied one has no such fit and keeps every repeat.
 local function OnNativeSparkChanged(cast)
-    local state = Public(cast) and states[cast]
+    local state = states[cast]
     if not state or not state.motion then return end
     if state.sparkFit == false and not state.sizing then return end
-    state.sparkFit = nil
-    Repaint(cast, state)
+    -- In normal direction Blizzard's spark uses neither the fill nor ShowSpark, so a complete paint stays valid.
+    if state.sparkFit == nil or state.stale or state.settings.reverseFill == true then
+        state.sparkFit = nil
+        Repaint(cast, state)
+    end
     if state.observeOwed then Reobserve(cast, state) end
 end
 
 local function OnNativeSparkHidden(cast)
-    local state = Public(cast) and states[cast]
+    local state = states[cast]
     if not state or not state.motion then return end
     if state.sparkFit == false and not state.sizing then return end
     HideSpark(state)
@@ -373,7 +377,7 @@ local function HasNamePanel(settings)
 end
 
 local function SyncArtwork(cast)
-    local state = NS.Public(cast) and states[cast]
+    local state = states[cast]
     local settings = state and state.settings
     if not HasNamePanel(settings) then return end
     state.artFit = nil
@@ -515,7 +519,7 @@ Reobserve = function(cast, state)
 end
 
 local function OnCastShown(cast)
-    local state = Public(cast) and states[cast]
+    local state = states[cast]
     if not state or not state.settings then return end
     local panel = HasNamePanel(state.settings)
     if not (panel or state.sizing or state.interrupt) then return end
@@ -527,8 +531,8 @@ local function OnCastShown(cast)
 end
 
 local function OnCastHidden(cast)
-    local state = Public(cast) and states[cast]
-    if not state or not (state.sizing or state.interrupt or HasNamePanel(state.settings)) then return end
+    local state = states[cast]
+    if not state or not state.settings or not (state.sizing or state.interrupt or HasNamePanel(state.settings)) then return end
     Settle(cast, state, false)
     if state.observing or state.observeOwed then Observe(cast, state) end
 end
@@ -599,7 +603,7 @@ local function StopShake(state)
 end
 
 local function RunShake(cast, target, feedback)
-    local state = NS.Public(cast) and states[cast]
+    local state = states[cast]
     local settings = state and state.settings
     if not settings or settings.interruptShake ~= true or not feedback and state.feedbackActive then return end
     if not Mutable(cast) or not Mutable(target) then return end
@@ -645,8 +649,14 @@ function CastAppearance.StopFeedback(cast)
 end
 
 local function InterruptStopped(cast)
-    local state = NS.Public(cast) and states[cast]
+    local state = states[cast]
     if not state or not (state.originalHold or state.shaking or state.interrupt and (state.seen or not state.interruptPending)) then return end
+    -- No shake to stop and the hold already at the style's duration: nothing to write, so no access check.
+    local setting = not state.shaking and state.settings and state.settings.interruptDuration
+    if setting and state.appliedHold == setting then
+        local empowered = cast.reverseChanneling
+        if NS.Public(empowered) and empowered ~= true then return end
+    end
     if not Mutable(cast) then return end
     if not state.feedbackActive then StopShake(state) end
     SetInterruptHold(cast, state)

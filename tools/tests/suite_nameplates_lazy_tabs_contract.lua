@@ -895,6 +895,13 @@ do
     assert(preview.kit.entries["enemy.quest"].region):Click("LeftButton")
     assert(P.NameplatesWorkspace.Kind() == "neutral" and select(2, P.NameplatesNav.Current()) == "questMarker",
         "clicking the Neutral sample did not open Neutral's quest settings")
+    -- A names-only friendly player shows its name only (FriendlyNames.PaintPlain): its arrows show while edited.
+    assert(P.NameplatesWorkspace.Open("friendly") and P.Get("nameplates", "friendlyNamesOnly") == 2)
+    preview:FocusStatusOffset(nil, "targetRight", "target")
+    local arrows = preview.kit.entries["friendly.targetRight"].region
+    assert(arrows:IsVisible(), "editing the names-only friendly arrows hid them")
+    preview:Edit("text", "Name")
+    assert(not arrows:IsVisible(), "the names-only friendly preview showed target arrows the plate does not show")
     assert(P.SetMany("nameplates", { enemyIdentityIcons = 1, friendlyTargetHideFriendly = true }))
 end
 

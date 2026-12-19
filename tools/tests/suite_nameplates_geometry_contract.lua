@@ -303,8 +303,29 @@ for _, forever in ipairs({ false, true }) do
                     :format(forever and "Forever" or "Retail", styleReads, writes, growth, instructions))
                 assert(writes == (forever and 1700 or 1500), "unexpected combat geometry writes")
                 assert(styleReads == 100, "combat rebuild queried the native style again for the horizontal width")
-                assert(growth < 12, "combat anchor snapshots allocated on every rebuild")
-                assert(instructions <= (forever and 3145 or 2600), "cast rebuild exceeded the Lua instruction budget")
+                assert(growth < 1, "combat anchor snapshots allocated on every rebuild")
+                assert(instructions <= (forever and 2960 or 2440), "cast rebuild exceeded the Lua instruction budget")
+                -- Out of combat a native rebuild and a release plus add reuse the anchor, offset and size records.
+                combat = false
+                local function Garbage(fn)
+                    collectgarbage("collect")
+                    collectgarbage("stop")
+                    local before = collectgarbage("count")
+                    for _ = 1, 100 do fn() end
+                    local kb = collectgarbage("count") - before
+                    collectgarbage("restart")
+                    return kb
+                end
+                local rebuildKB = Garbage(function() uf.hook(uf) end)
+                local cycleKB = Garbage(function()
+                    module.activeUnits[uf.unit] = nil
+                    private.Layout.Restore(uf, true)
+                    module.activeUnits[uf.unit] = uf
+                    private.Layout.Apply(uf, "enemy", config)
+                end)
+                combat = true
+                print(("100 out-of-combat rebuilds: %.2f KB, 100 release plus add cycles: %.2f KB"):format(rebuildKB, cycleKB))
+                assert(rebuildKB < 1 and cycleKB < 1, "an out-of-combat layout allocated new anchor, offset or size records")
                 assert(cast.points.LEFT[3] == 10.5 and cast.points.RIGHT[3] == -10.5)
                 assert(cast.CastTargetNameText.points.LEFT[2] == "RIGHT" and cast.CastTargetNameText.points.LEFT[4] == -13)
                 -- The previous pooled unit can lose its cast target between native rebuilds.

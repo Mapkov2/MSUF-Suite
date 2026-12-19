@@ -89,8 +89,20 @@ local function PaintRing(state, key, first, last, inset, size, color, alpha, on)
     Shown(ring.host, on)
 end
 
+local RINGS = { "shadow", "shadowSoft", "glow", "glowSoft", "double", "outer" }
 local function Effects(state, p, last, target, focus, visible)
     local glow = p.glow == 2 or p.glow == 3 and target or p.glow == 4 and focus
+    -- Same plan, edge and glow: only a cast show or hide can have moved the visibility.
+    if state.fxPlan == p and state.fxLast == last and state.fxGlow == glow then
+        if state.fxVisible == visible then return end
+        state.fxVisible = visible
+        local on = state.fxOn
+        for i = 1, #RINGS do
+            local ring = on[i] and state[RINGS[i]]
+            if ring then Shown(ring.host, visible) end
+        end
+        return
+    end
     local size = p.effectSize
     if p.shadow then
         Ring(state, "shadow")
@@ -109,6 +121,10 @@ local function Effects(state, p, last, target, focus, visible)
     PaintRing(state, "double", state.health, state.health, p.borderSize + 2, 1,
         p.borderColor, 1, p.border and p.borderSize > 0 and visible)
     PaintRing(state, "outer", state.health, last, 1, p.outerSize, p.outerColor, 1, p.outer and visible)
+    local on = state.fxOn or {}
+    on[1], on[2], on[3], on[4], on[5], on[6] = p.shadow, p.shadow, glow, glow, p.border and p.borderSize > 0, p.outer
+    -- A hidden paint skips the rings' anchors, size and color, so only a visible one can be reused.
+    state.fxOn, state.fxPlan, state.fxLast, state.fxGlow, state.fxVisible = on, visible and p or nil, last, glow, visible
 end
 
 local function Threshold(state, p)
@@ -197,9 +213,9 @@ function Decor.Paint(state, p, target, focus, castShown)
     FocusMarker(state, p, focus)
 end
 
-local RINGS = { "shadow", "shadowSoft", "glow", "glowSoft", "double", "outer" }
 function Decor.Hide(state)
     if not state then return end
+    state.fxPlan = nil
     if state.single then Decor.Hide(state.single) end
     if state.combined then Decor.Hide(state.combined) end
     if state.castOnly then Decor.Hide(state.castOnly) end

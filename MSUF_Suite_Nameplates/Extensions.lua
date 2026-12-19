@@ -212,8 +212,8 @@ ExpireInterrupts = function()
     ArmInterrupts()
 end
 
-local function Retire(state)
-    if not L.Restore(state) then
+local function Retire(state, releasing)
+    if not L.Restore(state, releasing) then
         T.Unwatch(state)
         return false
     end
@@ -252,14 +252,14 @@ local function ArmRestores()
     Extensions.inUse = true
 end
 
-function Extensions.Restore(uf)
+function Extensions.Restore(uf, releasing)
     local state = states[uf]
     if not state or not state.unit then return end
     if targetState == state then
         targetState = nil
         RangeSubscription()
     end
-    if Retire(state) then
+    if Retire(state, releasing) then
         restores[state] = nil
     else
         if Safe(uf) then E.Suspend(state) end
@@ -289,17 +289,18 @@ local function CastPresent(unit)
     return duration ~= nil
 end
 
+-- A cast event that already presented the cast state leaves the native show or hide nothing to do.
 local function NativeCastShown(cast)
     local state = castStates[cast]
     if not state or not state.watchesCast or state.cast ~= cast or restores[state]
         or not state.unit or not M.active or not Extensions.usesCasts or not Safe(state.uf) then return end
-    state.casting = CastPresent(state.unit)
-    Presentation(state)
+    local casting = CastPresent(state.unit)
+    if casting ~= state.casting then state.casting = casting Presentation(state) end
 end
 
 local function NativeCastHidden(cast)
     local state = castStates[cast]
-    if not state or not state.watchesCast or state.cast ~= cast or restores[state]
+    if not state or state.casting == false or not state.watchesCast or state.cast ~= cast or restores[state]
         or not state.unit or not M.active or not Extensions.usesCasts or not Safe(state.uf) then return end
     state.casting = false
     Presentation(state)
@@ -433,7 +434,8 @@ local function DataEvent(_, event, unit)
     if not state or restores[state] or state.unit ~= unit or not Safe(uf) then return end
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         if state.injured and state.visible then ApplyAlpha(state) end
-        if plan.execute and event == "UNIT_HEALTH" and L.Mutable(state, uf) then E.Execute(state) end
+        if plan.execute and event == "UNIT_HEALTH" and (state.executeVisual or state.plan[state.scope].executeCurve)
+            and L.Mutable(state, uf) then E.Execute(state) end
         return
     end
     if event ~= "UNIT_NAME_UPDATE" and state.metadataReady and state.textPlan == state.interaction

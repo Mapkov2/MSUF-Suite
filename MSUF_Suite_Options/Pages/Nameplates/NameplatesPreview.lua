@@ -514,7 +514,7 @@ local function RenderTarget(editor, s, m)
         or m.levelMode == "badge" and not m.forever and level:GetWidth() + 4) or 0
     local status, all = editor.statusSample, editor.showAll
     -- "~= false": the composite draws the arrows until the Sample menu takes the target away.
-    local targeted = not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("target") and (all or not status or status == "target")
+    local targeted = not m.namesOnly and editor:LayerOn("target") and (all or not status or status == "target")
         and (State.Shown(editor, "target") or status == "target" or editor.allStatusSamples)
     Markers.PaintTarget(s, not m.skinDisabled and targeted, rightGap, leftGap, editor.statusOffsetSample, m.barSettings)
 end
@@ -532,7 +532,7 @@ local function RenderMarkers(editor, s, m)
                 Get(m, prefix .. (marker.kind == "elite" and "EliteMarkerAnchor" or "QuestMarkerAnchor")))
             Style.PaintMarker(marker.icon, marker.kind, size, Get(m, marker.color), m.role == 4 and "boss" or "elite")
         end
-        marker.handle:SetShown(own and not (m.skinDisabled or m.npcWorldName or m.nameOnlyScope)
+        marker.handle:SetShown(own and not (m.skinDisabled or m.namesOnly)
             and editor:LayerOn(marker.kind .. "Marker") and Get(m, "look") ~= 2
             and (Get(m, marker.enabledKey) or editor.statusOffsetSample == marker.kind)
             and (editor.showAll or not status or status == marker.kind) and (status == marker.kind or editor.showAll

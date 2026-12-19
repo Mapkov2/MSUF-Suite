@@ -14,10 +14,12 @@ local Level, CastTime, CVars, Auras, Status = private.Level, private.CastTime, p
 local KickReady, Selection, AuraColors = private.KickReady, private.Selection, private.AuraColors
 local Decor, Mouseover, Names = private.Decor, private.Mouseover, private.FriendlyNames
 local FilterFriendlyName, RestoreFriendlyName = Names.Filter, Names.Restore
+local PaintPlain, RestorePlain, plain = Names.PaintPlain, Names.RestorePlain, Names.plain
 local NameText = private.NameText
 local AuraDisplay, Extensions = private.AuraDisplay, private.Extensions
 local Textures = private.Textures
 local Listeners = private.SkinListeners
+local CoverPlate, coveredHooks, plateHooks = Listeners.CoverPlate, Listeners.coveredHooks, Listeners.plateHooks
 local IN_COMBAT = { inCombat = true }
 local NO_SETTINGS = {}
 local M = {
@@ -62,6 +64,8 @@ end
 
 local function Paint(uf)
     if not M.active or not Safe(uf) then return end
+    if UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf) then return end
+    plain[uf] = nil
     local healthBars, castBars = uf.HealthBarsContainer, uf.CastBarsContainer
     local health = healthBars and healthBars.healthBar
     if not Safe(health) then return end
@@ -126,12 +130,15 @@ end
 
 local PaintPlate = Paint
 local function PaintTexturedPlate(uf)
-    Textures.Paint(uf, PaintPlate)
+    if not (UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf)) then Textures.Paint(uf, PaintPlate) end
 end
-local function PaintFocusAdded(uf) Textures.PaintAdded(uf, PaintPlate) end
+local function PaintFocusAdded(uf)
+    if not (UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf)) then Textures.PaintAdded(uf, PaintPlate) end
+end
 local PaintAdded = PaintPlate
 
 local function RestorePlate(uf, keepUnit, recycled)
+    if plain[uf] then return RestorePlain(uf, keepUnit, recycled) end
     if Names.npcHealthBars[uf] then Names.SyncNPCHealth(uf) end
     if not keepUnit then UnitKinds[uf] = nil end
     Names.RestoreNameOnly(uf)
@@ -140,7 +147,7 @@ local function RestorePlate(uf, keepUnit, recycled)
     if Power.enemyEnabled then Power.RestoreEnemy(uf) end
     if keepUnit then NameText.Suspend(uf) else NameText.Release(uf) end
     if AuraDisplay.inUse ~= false then AuraDisplay.Restore(uf) end
-    if Extensions.inUse then Extensions.Restore(uf) end
+    if Extensions.inUse then Extensions.Restore(uf, true) end
     if AuraColors.inUse ~= false then AuraColors.Restore(uf) end
     Threat.Restore(uf)
     Mouseover.Restore(uf)
@@ -161,44 +168,15 @@ local function RestorePlate(uf, keepUnit, recycled)
     HideVisual(M.visuals[health])
     Selection.Restore(health)
     RestorePlateFonts(uf, health, cast)
+    plain[uf] = not M.pendingPlates[uf] or nil -- a held-back write is retried by the next restore
 end
 
 local SuppressSkin = scopes.Bind(M, RestorePlate)
 
------------------------------------------------------------------- plate hooks
--- Blizzard copies NamePlateUnitFrameMixin's methods into each unit frame it
--- creates (BaseNamePlateUnitFrameTemplate, mixin="NamePlateUnitFrameMixin")
--- and NamePlateDriverFrame pools those frames for the session. A hook on the
--- mixin reaches the frames created after it; a frame that still holds the
--- unhooked method gets a hook of its own when the Suite meets it.
-local plateHooks = {}
-local coveredHooks, ownMethods = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
-
-local function CoverPlate(uf, count)
-    local own = ownMethods[uf] or {}
-    ownMethods[uf] = own
-    for i = (coveredHooks[uf] or 0) + 1, count do
-        local hook = plateHooks[i]
-        -- Hooked once, a frame holds its own wrapper, not the mixin's: later hooks of that method go on it too.
-        if own[hook.method] or uf[hook.method] == hook.original then
-            own[hook.method] = true
-            hooksecurefunc(uf, hook.method, hook.callback)
-        end
-    end
-    coveredHooks[uf] = count
-end
-
--- Once per method and session (a secure hook cannot be removed). The shown
--- plates are covered by the plate pass (ApplyPlate) that follows every hook.
-function private.HookPlates(method, callback)
-    plateHooks[#plateHooks + 1] = { method = method, original = NamePlateUnitFrameMixin[method], callback = callback }
-    hooksecurefunc(NamePlateUnitFrameMixin, method, callback)
-end
-
 local function ApplyPlate(plate)
     if not Safe(plate) or not Safe(plate.UnitFrame) then return end
     local uf, unit = plate.UnitFrame, plate.unitToken
-    if coveredHooks[uf] ~= #plateHooks then CoverPlate(uf, #plateHooks) end
+    if coveredHooks[uf] ~= #plateHooks then CoverPlate(uf) end
     if not M.active then
         RestorePlate(uf)
         return
@@ -213,7 +191,7 @@ local function ApplyPlate(plate)
     end
     Paint(uf)
     if uf.optionTable and Names.repairKinds[UnitKinds[uf]] then Names.RepairMissing(uf, unit) end
-    ApplyAuras(uf)
+    if not plain[uf] then ApplyAuras(uf) end
 end
 
 local function EachPlate(callback)
@@ -232,7 +210,10 @@ local function RefreshActive(self, contextOnly, auraColors)
                 local scope, styled = PlateStyling(uf)
                 local prefix = scope and Side[scope]
                 local visual = health and self.visuals[health]
-                if Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then Paint(uf)
+                if plain[uf] then
+                    Names.Filter(uf, prefix) -- a names-only player: only the group filter can change
+                elseif Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then
+                    Paint(uf)
                 else
                     FilterFriendlyName(uf, prefix)
                     if styled then PaintHealth(uf, health, visual, scope) end
@@ -264,14 +245,14 @@ local function OnAdded(self, _, unit)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     local uf = Safe(plate) and plate.UnitFrame
     if not Safe(uf) then return end
-    if coveredHooks[uf] ~= #plateHooks then CoverPlate(uf, #plateHooks) end
+    if coveredHooks[uf] ~= #plateHooks then CoverPlate(uf) end
     self.activeUnits[unit] = uf
     BeginName(uf)
     SetRole(uf, unit)
     if self.extras then private.EasyFeatures.Added() end
     PaintAdded(uf)
     if uf.optionTable and Names.repairKinds[UnitKinds[uf]] then Names.RepairMissing(uf, unit) end
-    ApplyAuras(uf)
+    if not plain[uf] then ApplyAuras(uf) end
     if Roles.learnedLieutenant then AfterClassify(self) end
 end
 
@@ -297,7 +278,7 @@ local function RefreshRole(uf)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local scope, styled = PlateStyling(uf)
     local visual = health and M.visuals[health]
-    if not Safe(health) or not styled or scopedSkins and suppressed[uf] then
+    if plain[uf] or not Safe(health) or not styled or scopedSkins and suppressed[uf] then
         Paint(uf)
         return
     end
@@ -324,7 +305,7 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
             return Names.IsNameOnly(uf)
         end
     end
-    if scopedSkins and suppressed[uf] then return end
+    if plain[uf] or scopedSkins and suppressed[uf] then return end
     if Names.nameOnlyEnabled and Names.IsNameOnly(uf) then
         Names.PaintNameOnly(uf, selectionChanged)
         return true
@@ -423,6 +404,13 @@ local function OnUnitChanged(module, event, unit)
     if not Safe(uf) then return end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     if not Safe(health) then return end
+    if plain[uf] then -- a names-only player (Names.PaintPlain): like Blizzard, only a faction change (a duel) repaints it
+        if event == "UNIT_FACTION" then
+            local kind = UnitKind(uf, unit)
+            if kind ~= UnitKinds[uf] then SetRole(uf, unit, kind) Paint(uf) end
+        end
+        return uf, health
+    end
     local facts = module.facts[health]
     if facts and (event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_THREAT_LIST_UPDATE" and not Names.neutralSplit) then
         if facts.colored then
@@ -444,7 +432,7 @@ local function OnUnitChanged(module, event, unit)
         Paint(uf)
         return uf, health
     end
-    local role, marker, quest = module.roles[health], facts.marker, facts.quest
+    local role, marker, quest, typeRole = module.roles[health], facts.marker, facts.quest, facts.kind
     if FACT_EVENTS[event] then
         if event == "UNIT_DISPLAYPOWER" and Power.enemyEnabled then Power.EnemyResourceChanged(uf, unit) end
         SetRole(uf, unit)
@@ -458,8 +446,9 @@ local function OnUnitChanged(module, event, unit)
         if event == "UNIT_FLAGS" then Roles.Base(facts, unit, uf, kind) end
         module.roles[health] = Roles.Get(facts, unit, uf)
     end
-    if not module.visuals[health] or role ~= module.roles[health]
-        or marker ~= facts.marker or quest ~= facts.quest then
+    -- An unstyled plate never gets a visual: only a styled one without it needs its first paint.
+    if role ~= module.roles[health] or marker ~= facts.marker or quest ~= facts.quest
+        or not module.visuals[health] and (typeRole ~= facts.kind or select(2, PlateStyling(uf))) then
         RefreshRole(uf)
     end
     return uf, health
@@ -477,6 +466,9 @@ local function OnScopedUnitChanged(module, event, unit)
                     return uf
                 end
             end
+            -- Only a kind change or a Refresh moves a suppressed plate to another scope; combat promotes an engaged neutral.
+            local kind = UnitKinds[uf]
+            if suppressed[uf] and kind and kind ~= "neutralNpc" and not module.pendingPlates[uf] then return end
             if not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
             if suppressed[uf] then
                 SetRole(uf, unit)
@@ -490,7 +482,7 @@ end
 
 local function RepaintAuraColors(module)
     for unit, uf in pairs(module.activeUnits) do
-        if not suppressed[uf] and not (Names.nameOnlyEnabled and Names.IsNameOnly(uf)) then
+        if not (suppressed[uf] or plain[uf]) and not (Names.nameOnlyEnabled and Names.IsNameOnly(uf)) then
             local enemy = Prefix(uf) == "enemy"
             AuraColors.Apply(uf, unit, enemy)
             AuraDisplay.Apply(uf, unit, enemy)
@@ -550,6 +542,12 @@ local function OnNativeShowOnlyName(uf)
     if not M.active or suppressed[uf] or not Safe(uf) then return end
     if Mouseover.textInUse then Mouseover.SyncPointer(uf) end
     local kind, unit = UnitKinds[uf], uf.unit
+    if kind == "friendlyPlayer" then -- names-only came or went: the plain paint or the full one (Names.PaintPlain)
+        local only = uf.showOnlyName
+        if S.Public(only) and (only == true) ~= (plain[uf] == true) and S.Public(unit) and unit
+            and M.activeUnits[unit] == uf then Paint(uf) end
+        return
+    end
     if not (kind == "neutralNpc" or kind == "friendlyNpc" or Names.npcHealthBars[uf]) then return end
     if S.Public(unit) and unit and M.activeUnits[unit] == uf then Names.SyncNPCHealth(uf, kind, Names.IsNameOnly(uf)) end
 end
@@ -642,7 +640,7 @@ local function ConfigureUnitEvents(module)
         elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
             callback = aggro and Listeners.OnHighlightThreat or handler
         end
-        Listen(module, event, callback)
+        module.context:Event(event, callback, IN_COMBAT, Listeners.EventUnits(event))
     end
 end
 
@@ -792,7 +790,7 @@ function M:Disable()
     Selection.RestoreAll()
 end
 
-Layout.Bind(M)
+Layout.Bind(M, plain)
 Textures.Bind(M.visuals)
 Text.Bind(M)
 NameText.Bind(M)
@@ -801,7 +799,7 @@ CastTime.Bind(M)
 KickReady.Bind(M, CastTime.Repaint)
 Selection.Bind(M)
 Mouseover.Bind(M)
-Names.Bind(M)
+Names.Bind(M, RestorePlate)
 Auras.Bind(M)
 AuraColors.Bind(M, RepaintAuraColors)
 AuraDisplay.Bind(M, RepaintAuraColors, Listen)

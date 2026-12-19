@@ -201,10 +201,16 @@ local function AfterCastFill(cast, full)
     local uf = state.owner
     if not painted[uf] then return end
     if CastAsset(state) then
-        if not Writable(cast) or not PaintCastFill(cast, state) then Defer(uf, false) end
+        if not Writable(cast) or not PaintCastFill(cast, state) then Defer(uf, false) else state.fresh = true end
     elseif not RefreshCastShape(cast, state) then
         Defer(uf, false)
     end
+end
+
+-- Any later fill write, Blizzard's or another addon's, makes the painted fill stale again.
+local function AfterTextureSet(cast)
+    local state = castStates[cast]
+    if state then state.fresh = nil end
 end
 
 local function AfterCastColorFill(cast)
@@ -216,7 +222,8 @@ end
 
 local function AfterCastEvent(cast, event)
     local state = castStates[cast]
-    if not state or not CastAsset(state) or not painted[state.owner] then return end
+    -- The fill this event's UpdateBarFillTexture painted is still the bar's: no second paint.
+    if not state or state.fresh or not CastAsset(state) or not painted[state.owner] then return end
     if not NS.Public(event) or (event ~= "UNIT_SPELLCAST_START" and event ~= "UNIT_SPELLCAST_CHANNEL_START") then return end
     -- Reassert the asset after Blizzard's event handler finishes the cast setup.
     if not Writable(cast) then return end
@@ -243,7 +250,8 @@ end
 
 local function AfterFinish(cast)
     local state = castStates[cast]
-    if not state or not state.full or not CastAsset(state) or not painted[state.owner] then return end
+    -- Nameplate bars have no playCastFX, so the finish leaves the fill the completion just painted as it is.
+    if not state or state.fresh or not state.full or not CastAsset(state) or not painted[state.owner] then return end
     -- Keep the selected texture and cast color after the native finish setup.
     if not Writable(cast) or not PaintCastFill(cast, state) then Defer(state.owner, false) end
 end
@@ -323,8 +331,9 @@ local function ApplyCastBackground(cast, state)
     return true
 end
 
+-- The client passes the castbar itself to its OnShow script, never a secret.
 local function OnCastBackgroundShown(cast)
-    local state = NS.Public(cast) and castStates[cast]
+    local state = castStates[cast]
     local uf = state and state.owner
     if not uf or not state.backPending or not painted[uf] then return end
     if Writable(cast) then
@@ -386,6 +395,7 @@ local function ApplyCast(uf, cast, reset, look, deferSpark)
         hooksecurefunc(cast, "PlayInterruptAnims", AfterInterrupt)
         hooksecurefunc(cast, "PlayFinishAnim", AfterFinish)
         cast:HookScript("OnEvent", AfterCastEvent)
+        hooksecurefunc(cast, "SetStatusBarTexture", AfterTextureSet)
         castHooks[cast] = true
     end
     state.owner = uf

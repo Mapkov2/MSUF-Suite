@@ -100,6 +100,28 @@ assert(s.single.outer.host:IsVisible() and not s.combined.outer.host:IsVisible()
 assert(not s.focusMarker:IsShown() and not s.single.glow.host:IsShown())
 Draw.Paint(s, p, true, true, true)
 assert(s.combined.shadow.host:IsShown())
+-- A cast show or hide only toggles painted rings; a hide forgets them, and a hidden plan change paints at the next show.
+Draw.Hide(s)
+Draw.Paint(s, p, true, true, true)
+assert(s.combined.shadow.host:IsShown() and s.combined.outer.host:IsShown(), "a paint after a hide left the rings hidden")
+local outerSize = config.enemyOuterFrameSize
+config.enemyOuterFrameSize = 3
+local resized = Draw.Plan(config, "enemy")
+Draw.Paint(s, resized, true, true, false)
+Draw.Paint(s, resized, true, true, true)
+assert(s.combined.outer.host:IsShown() and s.combined.outer.size == 3, "a cast show reused rings painted for an older plan")
+config.enemyOuterFrameSize = outerSize
+p = Draw.Plan(config, "enemy")
+Draw.Paint(s, p, false, false, false)
+Draw.Paint(s, p, false, false, true)
+Draw.Paint(s, p, false, false, false)
+assert(s.single.outer.host:IsShown() and not s.single.glow.host:IsShown(), "a cast hide showed the glow of an untargeted plate")
+Draw.Paint(s, p, true, true, true)
+s.cast = Frame("StatusBar", uf)
+Draw.Paint(s, p, true, true, true)
+assert(s.combined.outer.last == s.cast, "a new castbar kept the rings anchored to the old one")
+s.cast = cast
+Draw.Paint(s, p, true, true, true)
 config.enemyOuterFrame = false
 p = Draw.Plan(config, "enemy")
 Draw.Paint(s, p, true, true, true)

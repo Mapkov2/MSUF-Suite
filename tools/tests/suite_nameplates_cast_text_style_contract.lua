@@ -126,4 +126,13 @@ cast.casting, label.value = nil, "Interrupted"
 cast:HandleCastDelayed()
 assert(Style.Apply(cast, { shortenName = true, nameMax = 2 }) and label.value == "Interrupted")
 assert(Style.Restore(cast) and label.value == "Interrupted")
+-- The cap counts characters: one byte over it shortens, a multibyte name at it stays whole.
+cast.casting = true
+assert(Style.Apply(cast, { shortenName = true, nameMax = 6, nameReserve = 0 }))
+for name, shown in pairs({ Shadow = "Shadow", Shadows = "Shadow...", ["Éclair"] = "Éclair", ["Éclairs"] = "Éclair..." }) do
+    scenario.name, scenario.delay = name, 0
+    cast:HandleCastStart("cast")
+    assert(label.value == shown, "the character cap shortened " .. name .. " wrongly")
+end
+assert(Style.Restore(cast))
 print("Native cast text: shared shortening, reserved width, pushback, restricted labels and release passed")

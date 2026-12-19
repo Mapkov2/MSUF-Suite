@@ -20,10 +20,10 @@ local function Mutable(cast)
     return NS.Public(protected) and protected == false
 end
 
-local function Stop(state)
+local function Stop(state, checked)
     if not state.shown then return true end
     local overlay = state.overlay
-    if not Accessible(overlay) then return false end
+    if not checked and not Accessible(overlay) then return false end
     if state.playing then
         state.animation:Stop()
         state.playing = nil
@@ -65,8 +65,8 @@ local function Build(cast, state)
     end
 end
 
-local function Anchor(state, fill, reset)
-    if not Accessible(fill) or not Accessible(state.overlay) then return false end
+local function Anchor(state, fill, reset, checked)
+    if not checked and (not Accessible(fill) or not Accessible(state.overlay)) then return false end
     if reset or state.fill ~= fill then
         state.overlay:ClearAllPoints()
         state.overlay:SetAllPoints(fill)
@@ -84,7 +84,10 @@ local function Refresh(cast, state)
         return false
     end
     if not state.overlay then Build(cast, state) end
-    if not Stop(state) or not Anchor(state, fill) then return false end
+    -- The fill is checked above; the overlay once, for the stop and the anchor alike.
+    if not Accessible(state.overlay) then return false end
+    Stop(state, true)
+    Anchor(state, fill, nil, true)
     -- Four native linear steps approximate the core's squared ramp.
     local progress = 1 - remaining / total
     local duration = remaining / SEGMENTS
@@ -103,19 +106,20 @@ local function Refresh(cast, state)
     return true
 end
 
+-- Hooks get the castbar itself (both clients call these as self:Method()), never a secret: no Public guard.
 local function OnTimingChanged(cast)
-    local state = NS.Public(cast) and cast and states[cast]
+    local state = states[cast]
     if not state or not state.enabled then return end
     if Mutable(cast) then Refresh(cast, state) else Stop(state) end
 end
 
 local function OnNativeEnd(cast)
-    local state = NS.Public(cast) and cast and states[cast]
+    local state = states[cast]
     if state and state.shown then Stop(state) end
 end
 
 local function OnTextureChanged(cast)
-    local state = NS.Public(cast) and cast and states[cast]
+    local state = states[cast]
     if state and state.playing and (not Mutable(cast) or not Anchor(state, cast:GetStatusBarTexture())) then
         Stop(state)
     end

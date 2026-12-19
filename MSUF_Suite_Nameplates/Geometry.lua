@@ -5,16 +5,13 @@ local Key = private.Key
 local Safety, Public, Finite = NS.Safety, NS.Public, NS.Finite
 local G = {}
 private.Geometry = G
--- Blizzard reuses the plate after the active layout has been restored.
-local geometryRecords = setmetatable({}, { __mode = "k" })
+-- Blizzard reuses the plate and its regions after the active layout has been restored.
+local geometryRecords, offsetRecords = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 
 -- Every anchor the Suite writes on a plate snaps to physical pixels
 -- (PixelUtil, Blizzard_SharedXMLBase on Retail and Forever).
-function G.Point(region, point, owner, relative, x, y)
-    PixelUtil.SetPoint(region, point, owner, relative, x, y)
-end
-
-local Point = G.Point
+local Point = PixelUtil.SetPoint
+G.Point = Point
 
 local function Accessible(region)
     return region and not Safety.IsForbidden(region)
@@ -32,8 +29,8 @@ local function Offset(state, region, x, y, force)
     if x == 0 and y == 0 then
         state.offsets[region] = nil
     else
-        old = old or {}
-        old[1], old[2] = x, y
+        old = old or offsetRecords[region] or {}
+        old[1], old[2], offsetRecords[region] = x, y, old
         state.offsets[region] = old
     end
 end
@@ -75,18 +72,18 @@ G.Accessible, G.Offset, G.Link = Accessible, Offset, Link
 function G.LevelBadgeShown(uf, unit)
     local badge = uf.PlayerLevelDiffFrame
     if not badge then return false end
-    if NS.Safety.IsForbidden(badge) then return nil end
+    if Safety.IsForbidden(badge) then return nil end
     if not NS.Client.isForever then
         local shown = badge:IsShown()
-        if NS.Public(shown) then return shown end
+        if Public(shown) then return shown end
         return nil
     end
     if not unit then return false end
     local object = UnitIsGameObject(unit)
-    if not NS.Public(object) then return nil end
+    if not Public(object) then return nil end
     if object then return false end
     local friend, player = UnitIsFriend("player", unit), UnitIsPlayer(unit)
-    if not NS.Public(friend) or not NS.Public(player) then return nil end
+    if not Public(friend) or not Public(player) then return nil end
     if friend and player then
         return not C_CVar.GetCVarBool("nameplateShowOnlyNameForFriendlyPlayerUnits")
     end
@@ -100,7 +97,7 @@ function G.LevelReserve(uf, setup)
     local shown = G.LevelBadgeShown(uf, uf.unit)
     if shown == nil then return nil end
     if not shown then return 0 end
-    if NS.Finite(setup.playerLevelDiffWidth) then return setup.playerLevelDiffWidth + 5 end
+    if Finite(setup.playerLevelDiffWidth) then return setup.playerLevelDiffWidth + 5 end
 end
 
 local function Writable(frame)
@@ -157,7 +154,7 @@ local function AuraProperty(frame, saved, field, applied, value, get, set, relat
     end
     if not original then
         original = get(frame)
-        if not NS.Finite(original) then return false end
+        if not Finite(original) then return false end
         saved[field] = original
     end
     local result = relative and original + value or original * value
@@ -227,7 +224,7 @@ end
 local function NameAnchorWritable(label)
     if not Writable(label) then return false end
     local restricted = label:IsAnchoringRestricted()
-    return NS.Public(restricted) and restricted == false
+    return Public(restricted) and restricted == false
 end
 
 -- A plate can keep one empty restore record between native bindings. The
@@ -289,13 +286,13 @@ function G.ApplyNameAnchor(state, uf, plan, width)
     local anchor, label, owner = plan.nameAnchor, uf.name, uf.HealthBarsContainer.healthBar
     if not anchor or private.HealthNameOnly(uf) or not NameAnchorWritable(label) or not Accessible(owner) then return end
     local points, justify = {}, label:GetJustifyH()
-    if not NS.Public(justify) then return end
+    if not Public(justify) then return end
     local count = label:GetNumPoints()
-    if not NS.Finite(count) then return end
+    if not Finite(count) then return end
     for index = 1, count do
         local point, relative, relativePoint, x, y = label:GetPoint(index)
-        if not NS.Public(point) or not NS.Public(relative) or not NS.Public(relativePoint)
-            or not NS.Finite(x) or not NS.Finite(y) then return end
+        if not Public(point) or not Public(relative) or not Public(relativePoint)
+            or not Finite(x) or not Finite(y) then return end
         points[index] = { point, relative, relativePoint, x, y }
     end
     state.nameAnchor = { points = points, justify = justify }
@@ -455,7 +452,7 @@ function G.FitNameOnly(uf, setup, x, y, badgeShown, manual, width)
     local label, bar = uf.name, uf.HealthBarsContainer
     local original = label:GetJustifyH()
     local style = setup.unitNameAnchorStyle
-    if not NS.Public(original) or not NS.Public(style) or not NS.Finite(setup.healthBarToNameAboveSpacing) then return end
+    if not Public(original) or not Public(style) or not Finite(setup.healthBarToNameAboveSpacing) then return end
     if original ~= "LEFT" and original ~= "CENTER" and original ~= "RIGHT" then return end
     local points = NativeNamePoints(uf, setup, badgeShown)
     if not points then return end
@@ -502,20 +499,20 @@ end
 
 function G.NameWidthWithinPlate(width, uf, setup, config, badgeShown, delta, healthFontSize)
     local scale, inset, classic = setup.horizontalScale, setup.insetWidth, setup.useClassicHealthBar
-    if not NS.Finite(scale) or not NS.Finite(inset) or not NS.Public(classic) then return end
+    if not Finite(scale) or not Finite(inset) or not Public(classic) then return end
     local size
-    if NS.Finite(setup.verticalScale) then
+    if Finite(setup.verticalScale) then
         size = UniformWidth(config, scale)
     end
     if not size then
         local native = NativeWidth(classic)
-        if not NS.Finite(native) then return end
+        if not Finite(native) then return end
         size = native * scale
     end
     local available = size - 2 * inset - 8 + delta
     if badgeShown ~= false and NS.Client.isForever then
         local badgeWidth = setup.playerLevelDiffWidth
-        if not NS.Finite(badgeWidth) then return end
+        if not Finite(badgeWidth) then return end
         available = available - badgeWidth - 5
     end
     local style, mode = setup.unitNameAnchorStyle, config.enemyTextMode
@@ -560,8 +557,7 @@ end
 local castIconBorders = setmetatable({}, { __mode = "k" })
 local function SyncCastIconBorder(cast)
     local border = castIconBorders[cast]
-    if not border or NS.Safety.IsForbidden(cast) or NS.Safety.IsForbidden(border.icon) then return end
-    if not border.enabled then return end
+    if not border or not border.enabled or NS.Safety.IsForbidden(cast) or NS.Safety.IsForbidden(border.icon) then return end
     local accessible = border.icon:CanBeAccessedInContext()
     if not NS.Public(accessible) or not accessible then
         border.host:Hide()
@@ -638,6 +634,13 @@ function G.CastIconStyle(state, uf, plan)
     return true
 end
 
+-- Link without the region checks: CastOffsets has checked the container, the cast and its icon.
+local function CastLink(state, region, point, owner, relative, x, y, dx, dy)
+    if dx == 0 and dy == 0 then return end
+    SaveLink(state.links, region, point, owner, relative, x, y)
+    Point(region, point, owner, relative, x - dx, y - dy)
+end
+
 -- Rebuild the native castbar edges with the configured width and position.
 -- Its parent anchors the health bar and keeps its own size.
 local function CastWidth(state, cast, container, setup, plan, delta)
@@ -645,17 +648,17 @@ local function CastWidth(state, cast, container, setup, plan, delta)
     local x, y = plan.Cast[1], plan.Cast[2]
     if setup.useClassicCastBar then
         local h, baseY = setup.horizontalScale, .5 * setup.verticalScale
-        Link(state, cast, "TOPLEFT", container, "TOPLEFT", 20.75 * h, baseY, half - x, -y)
-        Link(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", -3.5 * h, baseY, -half - x, -y)
+        CastLink(state, cast, "TOPLEFT", container, "TOPLEFT", 20.75 * h, baseY, half - x, -y)
+        CastLink(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", -3.5 * h, baseY, -half - x, -y)
     elseif setup.spellNameInsideCastBar then
-        Link(state, cast, "TOPLEFT", container, "TOPLEFT", 0, 0, half - x, -y)
-        Link(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
+        CastLink(state, cast, "TOPLEFT", container, "TOPLEFT", 0, 0, half - x, -y)
+        CastLink(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
     else
         local iconX, iconY = plan.CastIcon[1], plan.CastIcon[2]
-        Link(state, cast, "LEFT", container, "BOTTOMLEFT", 0, 0, half - x, -y)
-        Link(state, cast, "RIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
-        Link(state, cast.Icon, "BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0, half - iconX, -iconY)
-        Link(state, cast, "BOTTOM", cast.Icon, "TOP", 0, 0, iconX - half - x, iconY - y)
+        CastLink(state, cast, "LEFT", container, "BOTTOMLEFT", 0, 0, half - x, -y)
+        CastLink(state, cast, "RIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
+        CastLink(state, cast.Icon, "BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0, half - iconX, -iconY)
+        CastLink(state, cast, "BOTTOM", cast.Icon, "TOP", 0, 0, iconX - half - x, iconY - y)
     end
 end
 
@@ -696,16 +699,14 @@ function G.CastOffsets(state, uf, plan, setup, force, delta, castTimes)
     return true
 end
 
-local SETUP_NUMBERS = { "insetWidth", "castBarToHealthBarSpacing", "healthBarHeight",
-    "castBarHeight", "castIconWidth", "castIconHeight", "horizontalScale", "verticalScale" }
 local function Ready(uf, setup)
     local container, health = uf.CastBarsContainer, uf.HealthBarsContainer
     if not container or not health or Safety.IsForbidden(container) or Safety.IsForbidden(health) then return end
     local cast = container.castBar
     if not cast or Safety.IsForbidden(cast) or not cast.Icon or Safety.IsForbidden(cast.Icon) then return end
-    for _, key in ipairs(SETUP_NUMBERS) do
-        if not Finite(setup[key]) then return end
-    end
+    if not (Finite(setup.insetWidth) and Finite(setup.castBarToHealthBarSpacing) and Finite(setup.healthBarHeight)
+        and Finite(setup.castBarHeight) and Finite(setup.castIconWidth) and Finite(setup.castIconHeight)
+        and Finite(setup.horizontalScale) and Finite(setup.verticalScale)) then return end
     return container, health, cast
 end
 
