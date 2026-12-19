@@ -289,6 +289,26 @@ local function HasSavedRestrictions(saved)
     return false
 end
 
+function Dev.HasActiveState()
+    if SavedCVars() ~= nil then return true end
+    if Animation and Animation.IsRunning and Animation.IsRunning() then return true end
+    local monitor = Dev.GetStutterMonitor()
+    return monitor ~= nil and monitor.IsRunning() == true
+end
+
+function Dev.IsShownInMenu()
+    return type(Suite.RootDB) == "table" and Suite.RootDB.showDevModeInMenu == true
+end
+
+function Dev.SetShownInMenu(on)
+    if type(Suite.RootDB) ~= "table" then return false end
+    Suite.RootDB.showDevModeInMenu = on == true and true or nil
+    if Suite.HostBridge and Suite.HostBridge.RefreshNavAvailability then
+        Suite.HostBridge.RefreshNavAvailability()
+    end
+    return true
+end
+
 function Dev.RestoreLogging()
     local saved = SavedCVars()
     if not saved then return end
@@ -347,6 +367,13 @@ local function Command(message)
     if Suite.IsSecret(message) or type(message) ~= "string" then return end
     local command, value = message:lower():match("^%s*(%S*)%s*(%S*)%s*$")
     if command == "" and Suite.Menu.Open("suite_devMode") then return end
+    if (command == "show" or command == "hide") and value == "" then
+        Dev.SetShownInMenu(command == "show")
+        Suite.Print(Suite.Text(command == "show"
+            and "Dev Mode is now shown in the menu."
+            or "Dev Mode is now hidden from the menu. Use /msufdev to open it."))
+        return
+    end
     if command == "stutter" and StutterCommand(value) ~= false then return end
     if command == "quest" then
         if Suite.Client.isForever then Suite.DevQuestTurnIn.Command(value)
@@ -376,6 +403,7 @@ local function Command(message)
         return
     end
     Suite.Print(Suite.Text("Use /msufdev to open Dev Mode, /msufdev on or off, or /msufdev taint 0, 1 or 2."))
+    Suite.Print("/msufdev show | hide (" .. Suite.Text("Show Dev Mode in menu") .. ")")
     Suite.Print("/msufdev log (" .. Suite.Text("Taint logging") .. ")")
     Suite.Print("/msufdev stutter start | stop | report (" .. Suite.Text("Stutter monitor, the same as /msuf stutter") .. ")")
     if Suite.Client.isForever then Suite.Print("/msufdev quest on | off | capture | report | latest") end

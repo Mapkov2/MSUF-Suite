@@ -226,4 +226,13 @@ Run("taint 99")
 Run(secret)
 assert(not Dev.Set("scriptErrors", "1") and #writes == before, "unlisted diagnostic action wrote a CVar")
 assert(Suite.RootDB.devModeCVars == nil, "rejected changes persisted")
+-- Sidebar visibility: hidden by default, shown when pinned, active, or currently open.
+assert(not Dev.HasActiveState() and not Dev.IsShownInMenu(), "fresh Dev Mode must stay hidden in the sidebar")
+Run("show")
+assert(Dev.IsShownInMenu(), "/msufdev show did not pin Dev Mode in the menu")
+Run("hide")
+assert(not Dev.IsShownInMenu(), "/msufdev hide did not unpin Dev Mode from the menu")
+Suite.RootDB.devModeCVars = { taintLog = "1" }
+assert(Dev.HasActiveState(), "saved diagnostic state did not surface Dev Mode in the menu")
+Suite.RootDB.devModeCVars = nil
 print("Suite Dev Mode cold load, reload, indicator, CVar validation and combat recovery passed")

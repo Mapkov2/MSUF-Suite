@@ -17,6 +17,7 @@ Suite.HostBridge = HostBridge
 local function LoadedMenu() return _G.MSUF2 end
 
 HostBridge.LoadedMenu = LoadedMenu
+function HostBridge.RefreshNavAvailability() local m = LoadedMenu() if m and m.RefreshNavAvailability then m.RefreshNavAvailability() end end
 -- The styled wheel and thumb share the host's cached range. A layout can precede OnScrollRangeChanged.
 function HostBridge.SyncScrollRange(clip, limit)
     if clip._msuf2RefreshScrollBar and clip._msuf2MaxScroll ~= limit then clip:_msuf2RefreshScrollBar() end

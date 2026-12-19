@@ -89,6 +89,11 @@ local function PageAddOnEnabled(key)
 end
 local function PageEnabled(key)
     if not PageAddOnEnabled(key) then return false, P.Tr(ADDON_NOTICE) end
+    if key == "suite_devMode" then
+        local dev = Suite.DevMode
+        if M.activeKey == key or dev and (dev.IsShownInMenu() or dev.HasActiveState()) then return true end
+        return false, P.Tr("Hidden"), true
+    end
     if key == "suite_skin" and P.SkinningEnabled() then return true end
     local modules = PAGE_MODULES[key]
     if not modules and key ~= "suite_skin" then return true end

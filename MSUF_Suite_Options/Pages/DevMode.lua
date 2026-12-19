@@ -166,9 +166,21 @@ local function BuildBarAnimation(ctx, builder)
     P.FinishBody(builder, body, y - 36)
 end
 
+local function BuildMenuVisibility(ctx, builder)
+    local body = builder:Section(Tr("Menu"), 76)
+    local width = math.max(208, (P.HM.GetSectionWidth(body) or builder.width or 720) - 64)
+    local toggle = M.BindSwitchAt(ctx, body, Tr("Show Dev Mode in menu"), 16, TOP, width,
+        Dev.IsShownInMenu,
+        function(value) Dev.SetShownInMenu(value) end,
+        P.Meta(PAGE, "devMode", "showInMenu", "ephemeral", PAGE .. "_menu"))
+    Note(toggle, "Show Dev Mode in menu", "Keeps Dev Mode pinned in the sidebar even while no diagnostic is active.")
+    P.FinishBody(builder, body, TOP - 36)
+end
+
 local function Build(ctx)
     if ctx.searchRows then return end
     local builder = P.W.PageBuilder(ctx)
+    BuildMenuVisibility(ctx, builder)
     BuildLogging(ctx, builder)
     BuildRestrictions(ctx, builder)
     BuildStutter(ctx, builder)
