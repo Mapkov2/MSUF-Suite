@@ -98,11 +98,12 @@ function C.PaintTabFill(visual, c, selected)
     C.ShapeOutline(visual.tabEdges, visual.tabFill, geometry, size > 0 and c.borderAlpha > 0, r, g, b, c.borderAlpha / 100)
 end
 
--- The input line's background and edges, in the control shape while one is set.
+-- The input line's background and edges, in its own shape (inputShape) or the chat's control shape.
 function C.PaintInput(visual, input, c)
     local shown = c.inputPanel and c.inputAlpha > 0
     local bordered = shown and c.borderSize > 0
-    local geometry = shown and C.ControlShape(c.inputHeight > 0 and c.inputHeight or input:GetHeight(), c) or nil
+    local geometry = shown and C.ControlShape(c.inputHeight > 0 and c.inputHeight or input:GetHeight(), c, c.inputShape)
+        or nil
     local alpha = math.min(60, c.borderAlpha)
     C.ShapeFill(visual.input, geometry)
     C.Tint(visual.input, c.inputColor, c.inputAlpha)

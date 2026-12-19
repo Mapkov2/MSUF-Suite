@@ -268,6 +268,7 @@ B.Section(id, "input", "Input line", {
     B.Bool("inputPanel", "Show input background", initial.inputPanel),
     B.Color("inputColor", "Input background color", initial.inputColor),
     B.Number("inputAlpha", "Input opacity (%)", initial.inputAlpha, 0, 100, 5),
+    B.Choice("inputShape", "Input shape", 1, { "Follow chat", "Square", "Rounded", "Slanted" }),
     B.Tooltip(B.Bool("saveInputHistory", "Remember typed lines between sessions", false),
         "The Up arrow recalls them; /script, /run and /dump lines are never saved."),
 })

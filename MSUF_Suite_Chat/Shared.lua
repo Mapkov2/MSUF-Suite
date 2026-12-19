@@ -139,6 +139,8 @@ function C.ShapeFill(texture, geometry, edge)
     return true
 end
 
+local INPUT_SHAPES = { [2] = "square", [3] = "rounded", [4] = "slanted" }
+
 -- The chat's family in the chat settings `c`: its own Shape, else square while the Skin round panel (panelRound, a
 -- legacy key of the chat target) is on, so its users keep today's square controls, else the global family.
 local function Family(c)
@@ -148,7 +150,7 @@ local function Family(c)
 end
 
 -- The chat's family (settings `c`, live or the menu sample's) as a Skin window shape (most: corners at most that
--- many px) or control shape; nil while square.
+-- many px) or control shape; nil while square. `override` (inputShape choice index) overrides the control's family.
 function C.PanelShape(most, c)
     local Shape = NS.Shape
     local family = Family(c)
@@ -156,8 +158,8 @@ function C.PanelShape(most, c)
     return NS.Skin.GetWindowShape(family, Shape.Size("chat"), Shape.Lean("chat"), most)
 end
 
-function C.ControlShape(height, c)
-    local family = Family(c)
+function C.ControlShape(height, c, override)
+    local family = INPUT_SHAPES[override] or Family(c)
     if family == "square" or not S.Finite(height) or height <= 0 then return nil end
     return NS.Skin.GetOwnedControlGeometry(height, family, NS.Shape.Lean("chat"))
 end

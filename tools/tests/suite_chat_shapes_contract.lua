@@ -42,8 +42,8 @@ local NS = {
         IsExplicit = function() return state.own ~= nil end,
     },
     Skin = {
-        GetWindowShape = function(family, size)
-            if family ~= "square" then return Geometry("window " .. family .. size) end
+        GetWindowShape = function(family, size, _, most)
+            if family ~= "square" then return Geometry("window " .. family .. (most or size)) end
         end,
         GetOwnedControlGeometry = function(height, family) return Geometry("control " .. height .. family) end,
         ShapeOwnedTexture = function(texture, geometry)
@@ -100,13 +100,13 @@ assert(calls == before, "an unchanged rounded chat painted a shape again")
 
 c.panelRound = true
 assert(Paint() == nil and not visual.shapeMask.active, "the Skin round panel lost the window to the Shapes mask")
-assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil and C.PanelShape(1, c) == nil,
+assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil and C.PanelShape(8, c) == nil,
     "a round panel chat that is Like everything lost today's square controls or sidebar")
 
 state.own = "rounded"
 assert(Paint() == nil, "an own Shape took the window from the Skin round panel")
 assert(visual.tabFill.shapeGeometry == Geometry("control 24rounded") and visual.input.shapeGeometry
-    == Geometry("control 22rounded") and C.PanelShape(1, c) == Geometry("window rounded1"),
+    == Geometry("control 22rounded") and C.PanelShape(8, c) == Geometry("window rounded8"),
     "an own Rounded did not shape the round panel chat's controls and sidebar")
 
 state.family, state.own, c.panelRound = "square", nil, false
@@ -116,4 +116,35 @@ assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil
 before = calls
 Paint()
 assert(calls == before, "an unchanged square chat painted a shape")
+
+-- Input shape overrides the input line independently of the chat window (1 Follow chat, 2 Square, 3 Rounded, 4 Slanted).
+state.family, state.own, c.panelRound = "rounded", nil, false
+c.inputShape = 2
+window = Paint()
+assert(window == Geometry("window rounded2") and visual.tabFill.shapeGeometry == Geometry("control 24rounded")
+    and visual.input.shapeGeometry == nil and visual.inputEdges[1].shown and not visual.inputEdges.ring.shown,
+    "Square inputShape did not keep the input square while the chat window stayed rounded")
+before = calls
+Paint()
+assert(calls == before, "an unchanged square inputShape painted a shape again")
+
+c.inputShape = 4
+window = Paint()
+assert(window == Geometry("window rounded2") and visual.input.shapeGeometry == Geometry("control 22slanted")
+    and visual.inputEdges.ring.shown and not visual.inputEdges[1].shown,
+    "Slanted inputShape did not slant the input independently of a rounded chat window")
+before = calls
+Paint()
+assert(calls == before, "an unchanged slanted inputShape painted a shape again")
+
+state.family, c.inputShape = "square", 3
+window = Paint()
+assert(window == nil and visual.tabFill.shapeGeometry == nil
+    and visual.input.shapeGeometry == Geometry("control 22rounded") and visual.inputEdges.ring.shown,
+    "Rounded inputShape did not round the input independently of a square chat window")
+
+c.inputShape = 1
+Paint()
+assert(visual.input.shapeGeometry == nil and visual.inputEdges[1].shown and not visual.inputEdges.ring.shown,
+    "Follow chat did not return the input line to the chat window's shape")
 print("suite_chat_shapes_contract: ok")

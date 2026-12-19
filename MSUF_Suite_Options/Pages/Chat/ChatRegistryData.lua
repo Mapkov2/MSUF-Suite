@@ -232,6 +232,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "inputPanel", ALL, "input", basics = true, editor = "numberOff", control = "inputBackground", off = 0,
             label = "Input background (%, 0 = off)" },
         { "inputAlpha", ALL, "input", editor = "numberOff", control = "inputBackground" },
+        { "inputShape", ALL, "input", basics = true },
     },
     { "colors",
         { "inputColor", ALL, "input", basics = true },

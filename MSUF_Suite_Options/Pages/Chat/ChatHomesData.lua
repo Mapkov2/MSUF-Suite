@@ -135,7 +135,7 @@ local Data = {
         tabAccent = { ["Colors"] = "accentColor", ["Underline"] = "accentAlpha" },
         input = {
             ["Place"] = "inputTop",
-            ["Background"] = "inputPanel inputAlpha inputColor",
+            ["Background"] = "inputPanel inputAlpha inputColor inputShape",
             ["Typing"] = "inputKeepLinksClear saveInputHistory",
             ["Animation"] = "animateInput inputPushMessages inputAnimationDuration",
         },
