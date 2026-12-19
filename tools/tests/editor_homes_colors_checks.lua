@@ -70,6 +70,17 @@ if ID == "dataTexts" then
     end
 elseif ID == "chat" then
     BehindDots("skin:color.blizzardYellow", "all", "skin:theme.nativeSystemChatColor")
+elseif ID == "announcements" then
+    local headline
+    for _, home in ipairs(homes.List()) do
+        if home.key == "headline" then headline = home break end
+    end
+    local group = headline and homes.GroupOf(headline.panel, "colorStyle", "all", false, Registry.Part("headline"))
+    local keys = {}
+    for _, key in ipairs(group and group.dotColors and group.dotColors.keys or {}) do keys[key] = true end
+    for _, key in ipairs({ "zoneColor", "questColor", "achievementColor", "levelColor", "scenarioColor", "noticeColor" }) do
+        Check(keys[key], "announcements headline/Colors is missing " .. key .. " behind its dots")
+    end
 elseif ID == "nameplates" then
     BehindDots("colors.npc.color.friendly", "friendlyNpc")
     local entry = mod.search.EntryFor("nameplates.nameColorR")
