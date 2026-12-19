@@ -99,9 +99,11 @@ local function PaintCount(mod, group)
 end
 
 local function PaintHeader(mod, group)
-    local fold = group.style == STYLE_FOLD
-    group.count:SetShown(fold)
-    if fold then PaintCount(mod, group) end
+    local fold, headed = group.style == STYLE_FOLD, group.registry.headed == true
+    group.count:SetShown(fold or headed)
+    if fold then PaintCount(mod, group)
+    elseif headed then P.EditorHomesList.PaintHeader(mod, group)
+    elseif group.header.homeSwitch then group.header.homeSwitch:Hide() end
     if group.registry.section then P.EditorHomesList.PaintColors(mod, group) end
 end
 
@@ -453,8 +455,9 @@ function Impl.Layout(mod, ui, panel)
         local plan = registryGroup.plan or plans[registryGroup.id] or mod.rows.Plan(panel.part, registryGroup, panel.kind, suiteFont)
         plans[registryGroup.id] = plan
         local visible, rows = Counted(plan, mod.adapter.RowShown, panel.kind)
-        -- A homes section with colors and no rows is its heading and ::: alone.
-        local titled = registryGroup.caption or registryGroup.dotColors and registryGroup ~= groups.headerColors
+        -- A homes section with colors and no rows is its heading and ::: alone; one with its part's switch, heading and switch.
+        local titled = registryGroup.caption or registryGroup.headed
+            or registryGroup.dotColors and registryGroup ~= groups.headerColors
         if visible or titled then
             index = index + 1
             local group = panel.groups[registryGroup.id] or NewGroup(panel, registryGroup)

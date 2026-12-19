@@ -593,12 +593,11 @@ function Impl.SwitchOnly(mod, record, key)
 end
 
 -- The All settings row a setting gets on this client and variant (nil: none):
--- one per overlay, one per shared control, else the key itself. A setting the
--- preview alone edits (X/Y, size, layer) has none: its element in the preview
--- and the selection bar's exact fields are its one entry (owner, 2026-12-01).
+-- one per overlay, one per shared control, else the key itself. Preview-only settings (X/Y, size, layer)
+-- have none unless flagged slider (the nameplate class resource's width and height).
 function Impl.RowId(mod, record, key, variant)
     -- A host color (flag color) has no row either: the ::: is its entry, as for a catalog color.
-    if record.noControl or record.previewOnly or record.color or Impl.PreviewEdited(mod, record) then return nil end
+    if record.noControl or record.previewOnly or record.color or (Impl.PreviewEdited(mod, record) and not record.slider) then return nil end
     -- A part's own two-state switch has none: the parts list's switch is its entry (an item's: the checklist).
     if not Shows(mod, record, variant) or Impl.IsSwitch(mod, record, key) then return nil end
     -- A catalog color has no row: MSUF's color shortcut (:::) in the inspector

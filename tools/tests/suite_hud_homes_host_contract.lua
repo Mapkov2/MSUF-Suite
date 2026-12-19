@@ -335,6 +335,9 @@ local function CheckTab(id)
                         local shown = other == key and current.groups[group.id]
                         if shown then row = { frame = shown.header.colorDots } end
                     end
+                    -- A part's switch its section's heading carries has no row: the heading's switch is its place.
+                    local headed = not row and current and group.switchKey == key and current.groups[group.id]
+                    if headed and headed.header.homeSwitch then row = { frame = headed.header.homeSwitch } end
                     Check(current and current.part.home == home, ("%s %s: revealed in %s, placed in %s"):format(id, key,
                         tostring(current and current.part.home and current.part.home.key), home.key))
                     if Check(row and row.frame:IsVisible() and Descends(row.frame, inspector.allHolder), id .. " " .. key .. ": no visible row") then

@@ -514,8 +514,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     },
     { "classResource", "Class resource", "icons", ALL, handles = "classResource" },
     { "size",
-        { "*TargetClassResourceWidth", K4, "classResources", size = true },
-        { "*TargetClassResourceHeight", K4, "classResources", size = true },
+        -- Also sliders in the column (owner 2026-12-19); X/Y stay with the handle in the preview.
+        { "*TargetClassResourceWidth", K4, "classResources", size = true, slider = true },
+        { "*TargetClassResourceHeight", K4, "classResources", size = true, slider = true },
         { "*TargetClassResourceY", K4, "classResources", position = true },
     },
     { "shown",

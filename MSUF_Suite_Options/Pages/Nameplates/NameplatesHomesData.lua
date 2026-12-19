@@ -110,6 +110,11 @@ Data.homes = {
     { key = "power", label = "Power bar", switch = "enemyPower", parts = { "enemyPower" },
         sections = { "+Where it sits", "+Color", "~How it looks", "Texture and fill", "Border", "Gradient and gloss" },
         switches = { ["Gradient and gloss"] = "*PowerGradientEnabled" } },
+    -- Its own row under the Power bar (owner 2026-12-19): the list switch, and in the column the same switch on
+    -- its section's heading; width, height and Y stay with its handle in the preview.
+    { key = "classResource", label = "Class resource", listSwitch = "classResource", parts = { "classResource" },
+        sections = { "Class resource" }, styles = { ["Class resource"] = "open" },
+        switches = { ["Class resource"] = "*TargetClassResource" } },
     { key = "threat", label = "Threat", switch = "aggroBorder", sub = "Tank colors, border, flash",
         parts = { "aggroBorder", "threatFlash", "threatHighlight", "ExtraTextThreat", "ExtraTextTankThreat" },
         sections = { "+Health bar", "Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
@@ -139,13 +144,12 @@ Data.homes = {
         sections = { "+Which buffs", "+How they look", "Mouse" } },
     { key = "targetFocus", label = "Target and focus", sub = "Arrows, border, bigger, dim others",
         parts = { "target", "targetBorder", "focusBorder", "mouseoverBorder", "highlightBorders", "targetScale",
-            "classResource", "focusMarker", "softTarget" },
+            "focusMarker", "softTarget" },
         sections = { "Target arrows", "Target border", "Focus border", "Mouseover border", "Border thickness and order",
-            "Bigger plates", "Dim the others", "Focus diamond", "Class resource", "Soft target icon" },
+            "Bigger plates", "Dim the others", "Focus diamond", "Soft target icon" },
         switches = { ["Target arrows"] = "*TargetMarker", ["Target border"] = "*HighlightTarget",
             ["Focus border"] = "*HighlightFocus", ["Mouseover border"] = "*HighlightMouseover",
-            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus diamond"] = "*FocusMarker",
-            ["Class resource"] = "*TargetClassResource" } },
+            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus diamond"] = "*FocusMarker" } },
     { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
         parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
             "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
@@ -159,7 +163,8 @@ Data.homes = {
             ["Glow"] = "*GlowEnabled" } },
 }
 -- Each home's symbol in the parts list (EditorHomesList): a key of MSUF 8.0's part symbols, or one of the page's own.
-Data.symbols = { plate = "Whole frame", health = "Health bar", power = "Power bar", threat = "nameplates.threat", name = "Name",
+Data.symbols = { plate = "Whole frame", health = "Health bar", power = "Power bar", classResource = "Class resource",
+    threat = "nameplates.threat", name = "Name",
     healthText = "Health text", powerText = "Power text", cast = "Castbar", auras = "Debuffs", buffs = "Buffs",
     targetFocus = "Member targets", icons = "Status icons", frame = "Border and shape" }
 -- Threat: a red "!" of two plain pieces (PartSymbols' piece format).
@@ -349,7 +354,7 @@ rules.target = {
     ["Target arrows"] = "*TargetAnchor *TargetStyle *TargetLayout *TargetDirection *TargetColor *TargetMarker *TargetHideFriendly",
 }
 rules.classResource = {
-    ["Class resource"] = "*TargetClassResource",
+    ["Class resource"] = "*TargetClassResource *TargetClassResourceWidth *TargetClassResourceHeight",
 }
 rules.focusMarker = {
     ["Focus diamond"] = "*FocusMarkerColor *FocusMarker focusReminderEnabled focusReminderColor",

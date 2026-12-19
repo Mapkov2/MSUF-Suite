@@ -127,7 +127,7 @@ function HomesList.Shows(mod, home, scope, variant)
         return true
     end
     for _, group in ipairs(mod.homes.Sections(home.panel, scope, variant)) do
-        if group.id ~= "picker" and (#group.plan > 0 or group.dotColors) then return true end
+        if group.id ~= "picker" and (#group.plan > 0 or group.dotColors or group.headed) then return true end
     end
     return false
 end
@@ -601,6 +601,14 @@ function HomesList.FlashColor(group, key, quiet)
         end
     end
     return false
+end
+
+-- A jump to a part's switch that its section's heading carries (it has no row, EditorHomes Group): it pulses.
+function HomesList.FlashSwitch(group, key, quiet)
+    local switch = group.header.homeSwitch
+    if key ~= group.registry.switchKey or not (switch and switch:IsShown()) then return false end
+    if not quiet then P.EditorChips.FlashWidget(switch, "warning") end
+    return true
 end
 
 function HomesList.Bind(mod, homes)

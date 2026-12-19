@@ -100,8 +100,8 @@ local function StartState(scope, part, panel, fresh)
     Check(next(Saved(part)) == nil, label .. ": showing the full list saved a fold")
     for index, group in ipairs(panel.order) do
         local count, section = SettingRows(scope, group), homes and group.registry
-        -- A homes section with colors and no rows is its heading and ::: alone.
-        local titled = section and (section.caption or section.dotColors)
+        -- A homes section with colors and no rows is its heading and ::: alone; one with its part's switch, heading and switch.
+        local titled = section and (section.caption or section.headed or section.dotColors)
         local style = count >= 1 and (section and section.style or "fold") or titled and "title" or "none"
         if count == 1 then seen.single = seen.single + 1 end
         Check(group.style == style, ("%s %s: %s heading for %d rows"):format(label, group.registry.id, group.style, count))

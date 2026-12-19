@@ -327,21 +327,24 @@ end
 
 -- A section's group: its rows' plan, its colors behind the heading's ::: (dotColors = { specs, keys }: one picker,
 -- EditorHomesList.PaintColors; a page whose colors are its content, data.palette, keeps them as rows) and all its
--- keys (the inspector's Reset reads them).
+-- keys (the inspector's Reset reads them). headed: the heading carries a part's switch (the section shows without rows).
 local function Group(section, plan, switchKey, palette)
-    local keys, rows, colors = {}, {}, nil
+    local keys, rows, colors, headed = {}, {}, nil, nil
     for _, spec in ipairs(plan) do
         if spec.editor == "homeColor" and not palette then
             colors = colors or { specs = {}, keys = {} }
             colors.specs[#colors.specs + 1] = spec
             for _, key in ipairs(spec.keys) do colors.keys[#colors.keys + 1] = key end
+        elseif spec.editor == "homeSwitch" and spec.keys[1] == switchKey then
+            -- A part's switch that the heading carries shows once, in the heading (owner 2026-12-19).
+            headed = true
         else
             rows[#rows + 1] = spec
         end
         for _, key in ipairs(spec.note and NONE or spec.keys) do keys[#keys + 1] = key end
     end
     return { id = section.id, title = section.title, style = section.style, closed = section.closed, section = section,
-        caption = section.caption, plan = rows, dotColors = colors, switchKey = switchKey, keys = keys }
+        caption = section.caption, plan = rows, dotColors = colors, switchKey = switchKey, headed = headed, keys = keys }
 end
 
 -- The groups the settings column shows for a home on a scope (EditorAllSettings takes them as a part's groups):
@@ -382,7 +385,7 @@ end
 -- The section group of a home on a scope that holds `key` (nil: none there): its own row's (or its :::) before a tiles
 -- row that also writes it (a tile writes a combination) or a hint's note. The second result marks a tile-only target.
 function Impl.GroupOf(mod, panelPart, key, scope, variant, focus)
-    local tiled, note
+    local tiled, note, headed
     for _, group in ipairs(Impl.Sections(mod, panelPart, scope, variant, focus)) do
         for _, candidate in ipairs(group.dotColors and group.dotColors.keys or NONE) do
             if candidate == key then return group end
@@ -396,8 +399,10 @@ function Impl.GroupOf(mod, panelPart, key, scope, variant, focus)
                 end
             end
         end
+        -- A part's switch its heading carries has no row there (Group): the heading holds it.
+        if group.headed and group.switchKey == key then headed = headed or group end
     end
-    return tiled or note, tiled ~= nil
+    return tiled or note or headed, tiled ~= nil
 end
 
 -- The section group that holds a legacy group of a part (its first setting's), for RevealGroup.

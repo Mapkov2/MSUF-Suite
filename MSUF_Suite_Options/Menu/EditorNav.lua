@@ -220,8 +220,11 @@ function Impl.Reveal(mod, key, opts, visited, sourcePart)
     if record and record.noControl and not switchRow then return record.hidden ~= true end
     local row, group = mod.allSettings.Reveal(ui, key, opts)
     if row and row.spec.overlay then return mod.overlay.Reveal(ui, key, Scope(mod), opts) ~= nil end
-    -- A homes section's color has no row: its heading's ::: pulses (the section scrolled into view).
-    if not row and group then return P.EditorHomesList.FlashColor(group, key, opts.quiet and not opts.beacon) end
+    -- A homes section's color or heading switch has no row: its heading's ::: or switch pulses (the section scrolled into view).
+    if not row and group then
+        local quiet = opts.quiet and not opts.beacon
+        return P.EditorHomesList.FlashColor(group, key, quiet) or P.EditorHomesList.FlashSwitch(group, key, quiet)
+    end
     return row ~= nil
 end
 

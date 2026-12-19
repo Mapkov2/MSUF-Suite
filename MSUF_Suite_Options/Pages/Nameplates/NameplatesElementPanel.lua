@@ -220,6 +220,14 @@ local Model = {
     Layer = Layers.Def, OpenLayer = OpenLayer, Register = Layers.Register,
 }
 Panel.Model = Model
+local byKey = {}
+for _, def in ipairs(Elements.LIST) do byKey[def.key] = def end
+P.PreviewGroup.List(Model, function(ui, partKey)
+    local def = byKey[partKey]
+    local entry = def and (def.handle or def.status)
+    local handle = entry and ui.kit and ui.kit.entries[ui.sampleKind .. "." .. entry]
+    return ui.kit, handle and handle.region or nil
+end)
 
 function Panel.Build(ui)
     -- The search field under the heading: the registry's search (NameplatesSearch.lua loads after this file).

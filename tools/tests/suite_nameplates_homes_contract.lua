@@ -181,8 +181,8 @@ local function Shown(scope)
     for _, row in ipairs(panel.order) do list[#list + 1] = row end
     return list
 end
-local ENEMY = { "Whole nameplate", "Health bar", "Power bar", "Threat", "Name", "Health text", "Power text", "Castbar",
-    "Debuffs", "Buffs", "Target and focus", "Icons and texts", "Border and shadow" }
+local ENEMY = { "Whole nameplate", "Health bar", "Power bar", "Class resource", "Threat", "Name", "Health text", "Power text",
+    "Castbar", "Debuffs", "Buffs", "Target and focus", "Icons and texts", "Border and shadow" }
 local function ByHome(list, key)
     for _, row in ipairs(list) do if row.def.home.key == key then return row end end
     error("missing list row: " .. key)
@@ -400,7 +400,7 @@ Check(not (panel.headers.homes and panel.headers.homes:IsShown()), "the homes li
 for _, row in ipairs(rows) do
     local home = row.def.home
     Check((home.sub == nil) == (row.sub == nil and row.detail == nil), "sub-line missing on " .. row.label)
-    if home.switch == nil then
+    if home.switch == nil and home.def.listSwitch == nil then
         Check((row.status:GetText() or ""):find("on$") ~= nil, "no count on " .. row.label .. ": " .. tostring(row.status:GetText()))
     end
 end
@@ -428,7 +428,7 @@ for _, scope in ipairs({ "enemy", "neutral" }) do
     local barKey, textKey, extraKey = scope .. "PowerEnabled", scope .. "PowerTextVisible", scope .. "ExtraTextResource"
     local saved = { [barKey] = P.Get(ID, barKey), [textKey] = P.Get(ID, textKey) }
     local extra = P.Get(ID, extraKey)
-    Check(list[3] == power and list[7] == text and power.switch:IsShown() and text.switch:IsShown()
+    Check(list[3] == power and list[8] == text and power.switch:IsShown() and text.switch:IsShown()
         and model.Presence(ui, power.def) == barKey and model.Presence(ui, text.def) == textKey, scope .. " bar/text controls")
     P.Set(ID, barKey, true)
     Check(model.SetPresence(ui, text.def, not saved[textKey]) and P.Get(ID, textKey) ~= saved[textKey]
@@ -455,6 +455,30 @@ for _, scope in ipairs({ "enemy", "neutral" }) do
         scope .. " hiding the bar lost the saved text preference")
     P.SetMany(ID, saved)
 end
+-- Class resource is its own row right under the Power bar (owner 2026-12-19): its switch writes the plate type's own
+-- key, its column shows that switch on its section's heading, the pips in the preview open it, Target and focus no
+-- longer holds it.
+for _, scope in ipairs({ "enemy", "neutral" }) do
+    local list = Shown(scope)
+    local row, key = ByHome(list, "classResource"), scope .. "TargetClassResource"
+    local saved = P.Get(ID, key) == true
+    Check(list[3].def.home.key == "power" and list[4] == row and row.switch:IsShown() and model.Presence(ui, row.def) == key,
+        scope .. " class resource is not its own switch row under the Power bar")
+    Check(model.SetPresence(ui, row.def, not saved) and P.Get(ID, key) == not saved, scope .. " class resource switch did not write")
+    model.Inspect(ui, row.def, true)
+    local section = Current().groups["Class resource"]
+    Check(Current().part.home.key == "classResource" and section and section.open and section.header.homeSwitch:IsShown()
+        and section.header.homeKey == key, scope .. " the class resource column lost its switch")
+    P.Set(ID, key, saved)
+    local picked = P.NameplatesElements.ForHandle({ _key = "enemy.classResource" })
+    Check(picked and homes.HomeOf(Registry.Part(picked.key)) == row.def.home, scope .. " the pips do not open Class resource")
+end
+for _, scope in ipairs(Registry.KINDS) do
+    Check(ByHome(Shown(scope), "classResource"), scope .. " has no Class resource row")
+    for _, part in ipairs(homes.PartsOn(homes.Index().byKey.targetFocus, scope)) do
+        Check(part.key ~= "classResource", scope .. " Target and focus still holds the class resource")
+    end
+end
 -- Search the actual list. An exact label opens its own editor, without changing scope.
 do
     local find = panel.find
@@ -474,7 +498,9 @@ do
         if scope == "enemy" or scope == "neutral" then
             Open("Power bar", "enemyPower", "power", scope)
             Open("Power text", "powerText", "powerText", scope)
-            Open("Class resource", "classResource", "targetFocus", scope)
+            Open("Class resource", "classResource", "classResource", scope)
+            Open("Combo points", "classResource", "classResource", scope)
+            Open("Holy power", "classResource", "classResource", scope)
         else
             Open("Power text", "ExtraTextResource", "powerText", scope)
         end
@@ -606,8 +632,10 @@ for _, scope in ipairs(Registry.KINDS) do
                         local shown = current and current.groups[group.id]
                         -- The castbar's fill palette is pinned beside Layer. Other colors use their section heading.
                         local pinned = home.key == "cast" and group.id == "Color" and dotted[key]
+                        -- A part's switch its section's heading carries has no row: the heading's switch is its place.
                         local row = pinned and inspector.chips.colors or dotted[key] and shown and shown.header.colorDots
                             or current and current.rowByKey[key]
+                            or shown and shown.registry.switchKey == key and shown.header.homeSwitch
                         row = row and (row.frame or row)
                         Check(current and current.part.home == home, ("%s %s: revealed in %s, placed in %s"):format(scope, key,
                             current and current.part.home.key or "nothing", home.key))
@@ -622,6 +650,26 @@ for _, scope in ipairs(Registry.KINDS) do
     end
 end
 Check(revealed > 900, "only " .. revealed .. " settings were revealed")
+-- One switch per part: a heading's switch has no second switch row under it; the class resource's width and height
+-- are sliders in its section as well (owner 2026-12-19).
+for _, scope in ipairs(Registry.KINDS) do
+    for _, home in ipairs(homes.List()) do
+        for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont())) do
+            for _, spec in ipairs(group.plan) do
+                Check(not (spec.editor == "homeSwitch" and spec.keys[1] == group.switchKey),
+                    ("%s %s: the heading's switch has a second row"):format(scope, group.id))
+            end
+        end
+    end
+end
+do
+    local rows = {}
+    for _, group in ipairs(homes.Sections(homes.HomeOf(Registry.Part("classResource")).panel, "neutral", mod.rows.SuiteFont())) do
+        for _, spec in ipairs(group.plan) do rows[#rows + 1] = group.id .. ":" .. spec.keys[1] end
+    end
+    Check(table.concat(rows, ",") == "Class resource:neutralTargetClassResourceWidth,Class resource:neutralTargetClassResourceHeight",
+        "class resource rows: " .. table.concat(rows, ","))
+end
 
 ------------------------------------------------------------------ a write while a home shows (MergedRows.Watch pages)
 do

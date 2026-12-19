@@ -929,6 +929,13 @@ local function Reveal(scope, part, target)
             if key == target.key then row = { frame = group.header.colorDots, height = group.header.baseHeight, dotsTop = group.top } end
         end
     end
+    -- A part's switch its section's heading carries has no row: the heading's switch (EditorHomesList.FlashSwitch).
+    for _, group in ipairs(not row and homes and current and current.order or {}) do
+        local switch = group.header.homeSwitch
+        if group.registry.switchKey == target.key and switch and switch:IsShown() then
+            row = { frame = switch, height = group.header.baseHeight, dotsTop = group.top }
+        end
+    end
     local holder = inspector.allHolder
     local top = row and (row.dotsTop or AllSettings.Offset(ui, row))
     local overlay = row and row.spec and row.spec.overlay
@@ -1413,11 +1420,17 @@ if ID == "actionbars" or ID == "buffReminders" or ID == "cooldownManager" or ID 
     end
     Resize(660)
     M.RelayoutPageHeaderHost()
-    if ui.enableSwitch then
+    -- The meter test stands on a window tab here: its hidden switch keeps a stale anchor until All shows it.
+    if ui.enableSwitch and (ID ~= "damageMeter" or ui.enableSwitch:IsShown()) then
         local _, owner, edge, x = ui.enableSwitch:GetPoint()
-        Check(owner == ui.head and edge == "TOPRIGHT" and x <= 0 and
-            ui.head:GetWidth() + x >= ui.enableSwitch:GetWidth() + ui.enableSwitch.text:GetWidth() + 8,
-            ID .. " enable control leaves header")
+        -- The Damage Meter flows its head actions from TOPLEFT; the other pages pin the switch TOPRIGHT.
+        local right = edge == "TOPLEFT" and x or ui.head:GetWidth() + x
+        -- One corner only: a second one (the host's own TOPLEFT) stretched the module switch across the row.
+        Check(owner == ui.head and (edge == "TOPRIGHT" or edge == "TOPLEFT") and right <= ui.head:GetWidth() and
+            ui.enableSwitch:GetPoint(2) == nil and
+            right >= ui.enableSwitch:GetWidth() + ui.enableSwitch.text:GetWidth() + 8,
+            ("%s enable control leaves header or is stretched: %s %s %s, right %s of %s"):format(ID, tostring(owner == ui.head),
+                tostring(edge), tostring(ui.enableSwitch:GetPoint(2)), tostring(right), tostring(ui.head:GetWidth())))
     end
     Check(ui.head:GetWidth() <= 660 - ui.builder.x, ID .. " header leaves viewport")
     Check(ui.columns.stacked and ui.columns.preview >= 320 and select(5, ui.previewColumn:GetPoint()) < 0,
