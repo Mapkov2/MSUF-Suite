@@ -1,0 +1,266 @@
+-- Consumable macros (Quality of Life): Create macro makes a character macro, the same
+-- button then picks it up, and the runtime keeps its item line current outside combat.
+local root = assert(arg[1], "repository root required")
+local checks = 0
+local function Check(value, message)
+    checks = checks + 1
+    assert(value, message)
+end
+
+local function CatalogMacros(NS)
+    local handle = assert(io.open(root .. "/MSUF_Suite/Core/Catalog/QualityOfLifeComfort.lua", "rb"))
+    local block = assert(handle:read("*a"):match("NS%.ConsumableMacros = %b{}"), "consumable macro list missing")
+    handle:close()
+    local chunk = assert(loadstring(block))
+    setfenv(chunk, { NS = NS })
+    chunk()
+end
+
+local function Run(flavor)
+    local combat, cursor, printed = false, nil, 0
+    local macros, items, bag, timers, frames, cooldowns = {}, {}, {}, {}, {}, {}
+    local creates, edits, scans, pickups = 0, 0, 0, 0
+    local accountLimit, characterLimit = 120, 30
+    local NS = { Client = { isForever = flavor == "Forever", SupportsEvent = function() return true end } }
+    local secret = {}
+    NS.IsSecret = function(value) return value == secret end
+    NS.Finite = function(value)
+        return value ~= secret and type(value) == "number" and value == value and math.abs(value) < math.huge
+    end
+    NS.PublicText = function(value) return value ~= secret and type(value) == "string" and value ~= "" and value end
+    NS.InCombat = function() return combat end
+    NS.Finish = function(callback, ...) return true, callback(...) end
+    NS.Dispatch = function(callback, ...) return callback(...) end
+    NS.Print = function() printed = printed + 1 end
+    UnitHealthMax = function() return 200000 end
+    UnitPowerMax = function() return 100000 end
+    Constants = { MacroConsts = { MAX_ACCOUNT_MACROS = accountLimit, MAX_CHARACTER_MACROS = characterLimit } }
+    GetNumMacros = function()
+        local account, character = 0, 0
+        for index in pairs(macros) do
+            if index <= accountLimit then account = account + 1 else character = character + 1 end
+        end
+        return account, character
+    end
+    GetMacroIndexByName = function(name)
+        for index, row in pairs(macros) do if row.name == name then return index end end
+        return 0
+    end
+    GetMacroInfo = function(index)
+        local row = macros[index]
+        if row then return row.name, row.icon, row.body end
+    end
+    CreateMacro = function(name, icon, body, perCharacter)
+        Check(not combat, "CreateMacro ran in combat")
+        Check(perCharacter == true, "consumable macros must be character macros")
+        local _, character = GetNumMacros()
+        local index = accountLimit + character + 1
+        macros[index] = { name = name, icon = icon, body = body }
+        creates = creates + 1
+        return index
+    end
+    EditMacro = function(index, name, icon, body)
+        Check(not combat, "EditMacro ran in combat")
+        local row = macros[index]
+        Check(row ~= nil, "EditMacro wrote an unknown slot")
+        -- Blizzard keeps the name and the icon when they are nil.
+        macros[index] = { name = name or row.name, icon = icon or row.icon, body = body }
+        edits = edits + 1
+        return index
+    end
+    GetCursorInfo = function() return cursor end
+    PickupMacro = function() pickups = pickups + 1 end
+    C_Container = {
+        GetContainerNumSlots = function(id) scans = scans + 1 return id == 0 and #bag or 0 end,
+        GetContainerItemInfo = function(_, slot)
+            local id = bag[slot]
+            return id and { itemID = id, stackCount = 3 }
+        end,
+        GetContainerItemCooldown = function(_, slot) return 1, cooldowns[bag[slot]] or 0, 1 end,
+    }
+    C_Item = {
+        GetItemInfo = function(id)
+            local item = items[id]
+            if not item then return nil end
+            return item.name, "item:" .. id, 1, item.level or 1, item.required or 1,
+                "Consumable", "", 20, "", 134400, 1, item.class or 0, item.subclass or 1
+        end,
+        IsUsableItem = function(id) return items[id] ~= nil end,
+        GetItemSpell = function(id) if id == 888888 then return "Refreshment", 1232481 end end,
+        RequestLoadItemDataByID = function() end,
+    }
+    GetTime = function() return 1 end
+    C_Timer = { NewTimer = function(_, callback)
+        local timer = { callback = callback }
+        function timer:Cancel() self.cancelled = true end
+        timers[#timers + 1] = timer
+        return timer
+    end }
+    local function Tick()
+        local pending = timers
+        timers = {}
+        for _, timer in ipairs(pending) do if not timer.cancelled then timer.callback() end end
+    end
+    local function Frame()
+        local frame = { events = {}, scripts = {} }
+        function frame:RegisterEvent(event) self.events[event] = true end
+        function frame:UnregisterAllEvents() self.events = {} end
+        function frame:SetScript(name, callback) self.scripts[name] = callback end
+        frames[#frames + 1] = frame
+        return frame
+    end
+    local function Event(event)
+        for _, frame in ipairs(frames) do
+            if frame.events[event] then frame.scripts.OnEvent(frame, event) end
+        end
+    end
+    local S = { CreateFrame = Frame, Text = function(text) return text end }
+    local module
+    S.Install = function(id, instance) Check(id == "macroBuilder", "module id changed") module = instance end
+    CatalogMacros(NS)
+    -- The Forever cooked food list belongs to the core (action bar flyouts share it).
+    assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/ActionBarFlyouts.lua"))("MSUF_Suite", NS)
+    local P = { NS = NS, Suite = S }
+    for _, file in ipairs({ "MacroConsumableData", "MacroConsumables", "MacroBuilder" }) do
+        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("QoL", P)
+    end
+    Check(scans == 0 and #frames == 0, "load time scanned bags or allocated a frame")
+    local Build = P.MacroConsumables.Build
+    local defaults = { healthResetCombat = true, drinkIncludeFood = true, preferConjured = true, flaskStat = 1 }
+    module.config, module.active = defaults, true
+
+    items[5512] = { name = "Healthstone", level = 1 }
+    items[118] = { name = "Potion", level = 1 }
+    items[858] = { name = "Better potion", level = 2 }
+    items[159] = { name = "Water", level = 1, subclass = 5 }
+    items[113509] = { name = "Mage food", level = 1, subclass = 5 }
+    items[1251] = { name = "Bandage", level = 1, subclass = 7 }
+    items[241325] = { name = "Haste flask", level = 1, subclass = 3 }
+    items[241322] = { name = "Mastery flask", level = 1, subclass = 3 }
+    bag = { 5512, 118, 858, 159, 113509, 1251, 241325, 241322 }
+
+    -- Item choice per kind and option.
+    Check(Build("health", defaults) == "#showtooltip\n/castsequence reset=combat item:5512,item:858",
+        "health is not Healthstone, then the best potion")
+    cooldowns[858] = 30
+    Check(Build("health", defaults):find("item:5512,item:118", 1, true), "a potion on cooldown displaced a ready one")
+    cooldowns[858] = nil
+    local options = { healthStopCasting = true, healthResetCombat = false }
+    Check(Build("health", options) == "#showtooltip\n/stopcasting\n/castsequence item:5512,item:858",
+        "health options were ignored")
+    local body = Build("drink", defaults)
+    Check(body:find("item:113509", 1, true) and not body:find("item:159", 1, true), "conjured food preference failed")
+    Check(not Build("drink", defaults):find("[combat]", 1, true), "mana potion line was written while off")
+    Check(Build("bandage", defaults) == "#showtooltip\n/use [nochanneling] item:1251", "bandage channel guard missing")
+    Check(Build("flask", { flaskStat = 4 }):find("item:241322", 1, true), "flask stat Mastery was ignored")
+    Check(Build("flask", { flaskStat = 2 }):find("item:241325", 1, true), "flask stat Haste was ignored")
+    items[999999] = { name = "Unclassified solid food", level = 100, subclass = 5 }
+    bag = { 999999 }
+    Check(Build("drink", defaults) == nil, "unknown solid food was used as a drink")
+    if flavor == "Forever" then
+        items[17405] = { name = "Green Garden Tea", class = 15, subclass = 3 }
+        items[17407] = { name = "Graccu's Homemade Meat Pie", subclass = 5 }
+        items[999998] = { name = "Unknown holiday item", class = 15, subclass = 3 }
+        bag = { 17405, 17407, 999998 }
+        body = assert(Build("drink", defaults))
+        Check(body:find("item:17405", 1, true) and body:find("item:17407", 1, true), "holiday drink and pie were not combined")
+        Check(not body:find("item:999998", 1, true), "unknown holiday item entered the recovery macro")
+        -- "Prefer conjured food" must not pick a weak conjured potion over a strong one.
+        items[13446] = { name = "Major Healing Potion", level = 1 }
+        items[268881] = { name = "Conjured potion", level = 1 }
+        bag = { 5512, 13446, 268881 }
+        Check(Build("health", defaults) == "#showtooltip\n/castsequence reset=combat item:5512,item:13446",
+            "the conjured preference reached healing potions")
+    end
+    local buffFoodID = flavor == "Forever" and 6290 or 888888
+    items[buffFoodID] = { name = "Verified buff food", level = 80, subclass = 5 }
+    items[1113] = { name = "Conjured bread", level = 1, subclass = 5 }
+    bag = { 1113, buffFoodID }
+    body = assert(Build("food", defaults))
+    Check(body:find("item:" .. buffFoodID, 1, true) and not body:find("item:1113", 1, true), "buff food chose ordinary bread")
+    bag = { 1113, 159, buffFoodID }
+    body = assert(Build("drink", defaults))
+    Check(body:find("item:1113", 1, true) and not body:find("item:" .. buffFoodID, 1, true),
+        "recovery consumed stat food instead of ordinary food")
+
+    -- Create macro, then Pick up, never in combat.
+    bag = { 5512, 118 }
+    local function Only(event)
+        local frame, count = frames[1], 0
+        for _ in pairs(frame.events) do count = count + 1 end
+        return count == 1 and frame.events[event] == true
+    end
+    module:Enable()
+    Check(#frames == 1 and Only("UPDATE_MACROS"), "bag events ran with no Suite macro made")
+    -- The macro list can load after the module starts; deleting the macro stops the bag events.
+    macros[accountLimit + 1] = { name = "Suite Health", icon = 134400, body = "#showtooltip" }
+    Event("UPDATE_MACROS")
+    Check(frames[1].events.BAG_UPDATE_DELAYED, "a macro list loaded late did not start the bag events")
+    Tick()
+    Check(macros[accountLimit + 1].body == "#showtooltip\n/castsequence reset=combat item:5512,item:118",
+        "a macro list loaded late was not refreshed")
+    macros[accountLimit + 1] = nil
+    Event("UPDATE_MACROS")
+    Check(Only("UPDATE_MACROS") and #timers == 0, "a deleted macro kept the bag events")
+    combat = true
+    Check(not module:Use("health") and creates == 0, "a macro was created in combat")
+    combat = false
+    Check(module:Use("health") and creates == 1, "Create macro did not make the macro")
+    local index = GetMacroIndexByName("Suite Health")
+    Check(index > accountLimit and macros[index].body == "#showtooltip\n/castsequence reset=combat item:5512,item:118",
+        "the health macro is not a character macro with the current items")
+    Check(#frames == 1 and frames[1].events.BAG_UPDATE_DELAYED, "a made macro did not start the bag events")
+    Check(module:Use("health") and creates == 1 and pickups == 1, "the second click did not pick the macro up")
+    cursor = "item"
+    Check(not module:Use("health") and pickups == 1, "an occupied cursor was overwritten")
+    cursor = nil
+    bag = {}
+    Check(module:Use("flask") and macros[GetMacroIndexByName("Suite Flask")].body == "#showtooltip",
+        "a macro with no item in the bags was not created")
+    for slot = accountLimit + 3, accountLimit + characterLimit do macros[slot] = { name = "Own" .. slot, body = "" } end
+    Check(not module:Use("bandage") and printed == 1 and GetMacroIndexByName("Suite Bandage") == 0,
+        "a full character macro list was not refused")
+
+    -- Bag changes rewrite only the item line; the player's icon stays; combat suspends.
+    macros[index].icon = 135915
+    bag = { 5512, 858 }
+    Tick()
+    Event("BAG_UPDATE_DELAYED")
+    Event("BAG_UPDATE_DELAYED")
+    Check(#timers == 1, "bag events were not coalesced")
+    Tick()
+    Check(macros[index].body:find("item:5512,item:858", 1, true) and macros[index].icon == 135915
+        and macros[index].name == "Suite Health", "the refresh did not keep name and icon or missed the new potion")
+    local before = edits
+    Event("BAG_UPDATE_DELAYED")
+    Tick()
+    Check(edits == before, "an unchanged macro was rewritten")
+    bag = {}
+    Event("BAG_UPDATE_DELAYED")
+    Tick()
+    Check(macros[index].body:find("item:858", 1, true), "an empty bag cleared the last item")
+    combat = true
+    Event("PLAYER_REGEN_DISABLED")
+    local registered = 0
+    for event in pairs(frames[1].events) do
+        registered = registered + 1
+        Check(event == "PLAYER_REGEN_ENABLED", "combat kept a bag event")
+    end
+    Check(registered == 1 and #timers == 0, "combat did not suspend to the resume event")
+    combat = false
+    bag = { 5512, 118 }
+    Event("PLAYER_REGEN_ENABLED")
+    Tick()
+    Check(macros[index].body:find("item:5512,item:118", 1, true), "combat exit did not refresh the macro")
+    module.config = { healthStopCasting = true, healthResetCombat = true }
+    module:Refresh()
+    Tick()
+    Check(macros[index].body:find("/stopcasting", 1, true), "a settings edit did not rewrite the macro")
+    module.active = false
+    module:Disable()
+    Check(next(frames[1].events) == nil and GetMacroIndexByName("Suite Health") == index, "disable kept work or removed the macro")
+end
+
+Run("Mainline")
+Run("Forever")
+print("suite_consumable_macros_contract: " .. checks .. " checks passed")

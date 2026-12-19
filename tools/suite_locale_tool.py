@@ -985,7 +985,6 @@ SCHEMA_DYNAMIC_FIELDS = {
     "Menu/SearchSpells.lua": {"prepareValue"},
     "Nameplates/NameplatesSize.lua": {"size"},
     "Core/Catalog/Tooltips.lua": {"mode", "direction", "side"},
-    "Core/Macros/Native.lua": {"button"},
     "Core/NameplateAuraDisplay.lua": {"prefix", "all", "anyFilter", "filter"},
     "Menu/EditorOverlay.lua": {"current"},
     "Menu/EditorRegistry.lua": {"page", "plan"},

@@ -95,7 +95,6 @@ function Menu.PrintHelp()
         { "MSUFSUITE", "/msuite", "Open MSUF" },
         { "MSUFSUITEINSTALL", "/msuite setup (/msufsuite)", "Suite Setup" },
         { "MSUFSUITEQUICKACTIONS", "/msufactions", "Quick actions" },
-        { "MSUFSUITEMACROBUILDER", "/msufmacro", "Macros" },
         { "MSUFLOOT", "/msufloot settings | test | last", "Loot roll window" },
         { "MSUFPLANNER", "/msufplan (/plan)", "Adventure Planner" },
         { "MSUFSUITERAID", "/msufraid", "Raid shortcuts" },
@@ -123,9 +122,6 @@ function Menu.Command(message)
     if command == "setup" then return SlashCmdList.MSUFSUITEINSTALL("") end
     Menu.PrintHelp()
 end
-
-SLASH_MSUFSUITEMACROBUILDER1 = "/msufmacro"
-SlashCmdList.MSUFSUITEMACROBUILDER = function() Menu.Open("suite_macros") end
 
 SLASH_MSUFLOOT1 = "/msufloot"
 SlashCmdList.MSUFLOOT = function(message)

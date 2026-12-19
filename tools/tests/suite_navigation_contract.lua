@@ -303,12 +303,14 @@ end
 assert(not NavShape():find("suite_planningTools", 1, true) and M.pages.suite_planningTools == nil
     and M.ALIASES.suite_planningTools == "suite_hud",
     "Adventure planner must resolve to HUD without its own navigation row")
-assert(NavShape():find("#general gameplay@general suite_qualityOfLife@general suite_macros@general"
+assert(NavShape():find("#general gameplay@general suite_qualityOfLife@general"
     .. " suite_devMode@general opt_misc@general", 1, true),
-    "Quality of Life / Macros order differs in General: " .. NavShape())
+    "Quality of Life order differs in General: " .. NavShape())
+-- The Macros page was cut (owner, 2026-12-19); consumable macros live in Quality of Life.
+assert(not NavShape():find("suite_macros", 1, true) and M.pages.suite_macros == nil,
+    "the removed Macros page is still reachable")
 local rows = {}
 for _, item in ipairs(M.navItems) do if item.key then rows[item.key] = item end end
-assert(rows.suite_macros.availability() == true, "macro workspace must stay available while automatic updates are off")
 assert(rows.suite_modules == nil and M.pages.suite_modules == nil and M.ALIASES.suite_modules == nil,
     "the removed Suite Modules page is still reachable")
 assert(M.PageHasReset("suite_bags") == true and M.PageHasReset("suite_skin") == true,
@@ -692,7 +694,7 @@ do
     local help = table.concat(chat, "\n")
     assert(chat[1] == "MSUF Suite: " .. Suite.Text("Commands:") and help:find("\nMSUF Suite: /msuite – ", 1, true)
         and help:find("\nMSUF Suite: /msuite setup (/msufsuite) – ", 1, true) and help:find("/msufplan (/plan) – ", 1, true)
-        and help:find("/msufloot settings | test | last – ", 1, true) and help:find("/msufmacro – ", 1, true),
+        and help:find("/msufloot settings | test | last – ", 1, true) and not help:find("/msufmacro", 1, true),
         "/msuite help does not list the Suite commands:\n" .. help)
     assert(not help:find("/msufraid", 1, true), "the command of a module that is off was listed")
     local lines = #chat

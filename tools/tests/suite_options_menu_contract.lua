@@ -174,6 +174,8 @@ GameTooltip = neutralTooltip
 local lockedEditMode = { CanEnterEditMode = function() return false end }
 EditModeManagerFrame = lockedEditMode
 UnitName = function() return "Preview Player" end
+-- No macro exists yet: the Consumable macros rows offer Create macro.
+GetMacroIndexByName = function() return 0 end
 GetInventoryItemTexture = function() return 134400 end
 -- The AFK preview follows the character sheet's slot list (catalog HUD.lua);
 -- this sheet has no ranged slot.
@@ -1970,7 +1972,7 @@ end
 local expected = {
     "suite_actionbars", "suite_minimap", "suite_damageMeter", "suite_bags", "suite_dataTexts",
     "suite_qualityOfLife", "suite_hud", "suite_buffReminders", "suite_chat", "suite_nameplates", "suite_cooldownManager",
-    "suite_skin", "suite_tooltips", "suite_macros", "suite_devMode",
+    "suite_skin", "suite_tooltips", "suite_devMode",
 }
 local function NavShape(items)
     local out = {}
@@ -1984,7 +1986,7 @@ local INTERFACE_ROWS = "#interface suite_actionbars@interface suite_minimap@inte
     .. " suite_bags@interface suite_chat@interface suite_dataTexts@interface suite_hud@interface"
 local hostShape = "home@nil #frames uf_player@frames " .. COMBAT_ROWS .. " " .. INTERFACE_ROWS
     .. " #style opt_colors@style suite_skin@style suite_tooltips@style"
-    .. " #general gameplay@general suite_qualityOfLife@general suite_macros@general"
+    .. " #general gameplay@general suite_qualityOfLife@general"
     .. " suite_devMode@general opt_misc@general profiles@general"
 assert(NavShape(M.navItems) == hostShape, "suite navigation: " .. NavShape(M.navItems))
 assert(not M.pages.suite_characterPanel and M.ALIASES.suite_characterPanel == "suite_hud",
@@ -2074,8 +2076,7 @@ assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " ..
     local cells, count = {}, 0
     for _, page in ipairs(optionsNS.pages) do
         local cell = assert(T.navIconGrid[page.key], "HD icon missing: " .. page.key)
-        local hostIcon = page.key == "suite_macros" and cell[1] == 7 and cell[2] == 1
-            or page.key == "suite_devMode" and cell[1] == 4 and cell[2] == 2
+        local hostIcon = page.key == "suite_devMode" and cell[1] == 4 and cell[2] == 2
             or page.key == "suite_tooltips" and cell[1] == 4 and cell[2] == 0
         assert(cell[1] >= 0 and cell[1] < 8 and (cell[2] == 3 or cell[2] == 4 or hostIcon), "invalid HD atlas cell")
         local key = cell[1] .. ":" .. cell[2]
@@ -2086,7 +2087,7 @@ assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " ..
     local chosen = T.navIconGrid.suite_bags
     Reattach()
     assert(T.navIconGrid.suite_bags == chosen, "reattaching replaces registered icons")
-    -- Version 3 hosts draw Tooltips, Macros and Dev Mode apart from Chat (4 0), Gameplay (7 1) and Miscellaneous (4 2).
+    -- Version 3 hosts draw Tooltips and Dev Mode apart from Chat (4 0) and Miscellaneous (4 2).
     T.navIconGrid, T.navIconAtlasVersion = {}, 3
     Reattach()
     local v3 = {}
@@ -2096,7 +2097,7 @@ assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " ..
         assert(not v3[key] and key ~= "4:0" and key ~= "7:1" and key ~= "4:2", "a Suite page shares a navigation symbol: " .. page.key)
         v3[key] = true
     end
-    assert(v3["7:2"] and v3["7:4"] and v3["0:5"], "version 3 Suite symbols missing")
+    assert(v3["7:2"] and v3["0:5"], "version 3 Suite symbols missing")
     T.navIconGrid, T.navIconAtlasVersion = legacy, nil
 end)()
 -- A host without those groups (Retail MSUF) keeps its own: Skinning joins
@@ -2116,7 +2117,7 @@ Reattach()
 local legacyShape = "home@nil #frames uf_player@frames"
     .. " #appearance opt_bars@appearance opt_misc@appearance suite_skin@appearance suite_tooltips@appearance "
     .. COMBAT_ROWS .. " " .. INTERFACE_ROWS
-    .. " #features classpower@features gameplay@features suite_qualityOfLife@features suite_macros@features"
+    .. " #features classpower@features gameplay@features suite_qualityOfLife@features"
     .. " suite_devMode@features profiles@features"
 assert(NavShape(M.navItems) == legacyShape, "suite navigation on a legacy host: " .. NavShape(M.navItems))
 M.navItems = hostItems
@@ -2408,7 +2409,6 @@ for _, key in ipairs(expected) do
     local ctx = { key = key, width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
     ctx.entry = { sections = {} }
     current = ctx
-    if key == "suite_macros" then optionsNS.MacroPage.PrepareSearch("consumable") end
     M.pages[key].build(ctx)
     -- This inventory visits category rows without opening their detail editors.
     -- The dedicated navigation contract covers the cold, selected-category build.
@@ -4308,7 +4308,7 @@ end
 do
 local qolFeaturesByCategory = {
     character = {
-        "chatProfileLinks_profile_links",  "loadoutReminder_loadout_reminder",
+        "chatProfileLinks_profile_links",  "loadoutReminder_loadout_reminder", "macroBuilder_macro_builder",
         "characterExtras_character_extras", "collectionNewMarkers_collection_markers",
         "playerAuras_player_auras", "playerAuraSkins_player_aura_skins",
         "characterUpgradeWindow_upgrade_equipment", "socketGemSuggestions_socket_gems", "durabilityAlert_durability_warning",
@@ -4362,8 +4362,7 @@ local qolRows = assert(qolPage.qualityOfLifeFeatureRows
     or (qolPage.entry and qolPage.entry.qualityOfLifeFeatureRows),
     "Quality of Life feature rows were not exposed to direct navigation")
 assert(qolRows.suite_qualityOfLife_partyEffects_party_effects == nil, "Celebrations row is still visible")
-assert(qolRows.suite_qualityOfLife_macroBuilder_macro_builder == nil,
-    "Macro builder still has a duplicate QoL row instead of its dedicated workspace")
+assert(qolRows.suite_qualityOfLife_macroBuilder_macro_builder ~= nil, "Consumable macros has no Quality of Life row")
 local graphics
 local qolView = qolPage.entry and qolPage.entry.qualityOfLifeView
 if qolView then qolView:SelectCategory("interface") end
@@ -4391,10 +4390,7 @@ for category, features in pairs(qolFeaturesByCategory) do
         local oldSectionId = "suite_qualityOfLife_" .. name
         local row = assert(qolRows[oldSectionId], "missing Quality of Life feature row: " .. name)
         expectedQolFeatureCount = expectedQolFeatureCount + 1
-        local movedMacro = name == "macroBuilder_macro_builder"
-        local targetSection = oldSectionId
-        if movedMacro then targetSection = nil end
-        local targetPage = movedMacro and "suite_macros" or "suite_qualityOfLife"
+        local targetSection, targetPage = oldSectionId, "suite_qualityOfLife"
         assert(row.category == category and row.toggle and row.toggle.meta
             and row.toggle.meta.sectionId == targetSection,
             "Quality of Life feature has wrong category or no independent switch: " .. name)

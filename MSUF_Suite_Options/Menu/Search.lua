@@ -28,12 +28,10 @@ local PAGE_WORDS = {
     suite_tooltips = "tooltips|item tooltip|hover tooltip|compare tooltip|unit tooltip",
     suite_qualityOfLife = "quality of life|qualityoflife|quality_of_life|qol|comfort|helpers",
     suite_hud = "hud",
-    suite_macros = "macro|macros|makro|makros|sequence|castsequence|consumables|food|drink|healthstone|bandage|raid marker|mouseover",
 }
 -- Words players use for a page in their own language: each English word is
 -- searchable in English and, through the locale packs, as its translation.
 local PAGE_TRANSLATED_WORDS = {
-    suite_macros = { "Raid marker" },
     suite_cooldownManager = { "received buffs" },
     suite_damageMeter = { "damage meter" },
     suite_dataTexts = { "data text", "data texts", "info bar", "info bars" },
@@ -125,7 +123,7 @@ end
 
 -- Page rows and FAQ answers: some module of the page can run here.
 local function PageAvailable(pageKey)
-    if pageKey == "suite_macros" or pageKey == "suite_devMode" then return true end
+    if pageKey == "suite_devMode" then return true end
     if pageKey == "suite_skin" and SkinAvailable() then return true end
     for _, id in ipairs(P.order) do
         if (P.QoLOwners.PageFor(id) or P.catalog[id].page) == pageKey and ModuleAvailable(id) then return true end
@@ -217,7 +215,6 @@ end
 -- numbered controls (DataTexts bars and slots) have their own real widgets.
 local function RuleTarget(page, spec, rule)
     if spec.id == "nativeCooldownVisibility" then return page.key .. "_cooldownManager_module" end
-    if spec.id == "macroBuilder" then return nil end
     local section = rule.section
     if page.key == "suite_tooltips" and P.TooltipLayoutOwnsRule(spec.id, rule.key) then
         return P.TooltipLayoutSection, "Layout", true
@@ -292,8 +289,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
     local settingKey = "msufsuite." .. spec.id .. "." .. rule.key
     local exact = targetExact == true or kind ~= "color" and targetExact ~= false
     local controlId
-    if exact and not template and (P.OwnedTools[spec.id]
-        or spec.id == "planningTools" or spec.id == "macroBuilder") then
+    if exact and not template and (P.OwnedTools[spec.id] or spec.id == "planningTools") then
         controlId = P.Meta(page.key, spec.id, rule.key, "setting", sectionId).controlId
     end
     return {
@@ -302,11 +298,8 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
         suiteModuleId = spec.id, suiteFeatureSwitch = feature and feature.switch or nil, suiteRuleKey = rule.key,
         section = section, keywords = keywords, choiceLabels = P.SearchChoiceLabels(rule.choices), help = rule.help and Tr(rule.help) or nil,
         settingKey = exact and settingKey or nil,
-        sectionId = spec.id ~= "macroBuilder" and
-            (sectionId == P.TooltipLayoutSection and sectionId
-                or feature and ("suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]) or sectionId) or nil,
-        prepareKind = spec.id == "macroBuilder" and "suiteMacroTab" or nil,
-        prepareValue = spec.id == "macroBuilder" and "consumable" or nil,
+        sectionId = sectionId == P.TooltipLayoutSection and sectionId
+            or feature and ("suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]) or sectionId,
         anchorText = kind == "color" and (feature and P.QoLView.FeatureTitle(feature) or section) or nil,
     }
 end
@@ -673,7 +666,6 @@ function P.SearchRowAvailable(pageKey, settingKey, record)
     if owner == "skin" and pageKey ~= "suite_tooltips" then pageKey = "suite_skin"
     elseif owner and P.catalog[owner] then pageKey = P.QoLOwners.PageFor(owner) or P.catalog[owner].page or pageKey end
     if pageKey:sub(1, 6) ~= "suite_" then return true end
-    if pageKey == "suite_macros" and not owner then return true end
     if record.kind == "page" or row.kind == "page" or record.kind == "faq" or row.kind == "faq" then
         return PageAvailable(pageKey)
     end

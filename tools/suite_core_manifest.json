@@ -149,13 +149,7 @@
     "Core/DevMode.lua",
     "Core/DevBarAnimation.lua",
     "Core/DevBarAnimationText.lua",
-    "Core/DevQuestTurnIn.lua",
-    "Core/Macros/Model.lua",
-    "Core/Macros/MacroRankCommands.lua",
-    "Core/Macros/Compile.lua",
-    "Core/Macros/Templates.lua",
-    "Core/Macros/Native.lua",
-    "Core/Macros/Store.lua"
+    "Core/DevQuestTurnIn.lua"
    ]
   },
   "shared": {

@@ -155,12 +155,6 @@ Core\InstallerPreviewModel.lua
 Core\InstallerPreview.lua
 Core\Installer.lua
 Core\UpdateNotice.lua
-Core\Macros\Model.lua
-Core\Macros\MacroRankCommands.lua
-Core\Macros\Compile.lua
-Core\Macros\Templates.lua
-Core\Macros\Native.lua
-Core\Macros\Store.lua
 Core\Menu.lua
 Core\DevBarAnimationText.lua
 Core\DevBarAnimation.lua

@@ -1,9 +1,8 @@
 local _, P = ...
 local NS = P.NS
-local Macros = NS.Macros
 local Consumables = {}
-Macros.Consumables = Consumables
-local Data = Macros.ConsumableData
+P.MacroConsumables = Consumables
+local Data = P.MacroConsumableData
 local CONSUMABLE_CLASS, MISCELLANEOUS_CLASS, HOLIDAY_SUBCLASS = 0, 15, 3
 
 local function Known(value)
@@ -44,8 +43,8 @@ local function Kind(subclass, definition, buffFood)
     return Data.subclasses[subclass] or "other"
 end
 
-local function Item(id, count, health, mana, bag, slot)
-    local name, _, quality, level, required, _, _, _, _, icon, _, class, subclass = C_Item.GetItemInfo(id)
+local function Item(id, health, mana, bag, slot)
+    local name, _, quality, level, required, _, _, _, _, _, _, class, subclass = C_Item.GetItemInfo(id)
     if not NS.PublicText(name) then return nil, "pending" end
     if not Known(class) or not Known(subclass) then return nil end
     -- Forever's Green Garden Tea is a Holiday item, not a Consumable.
@@ -65,8 +64,7 @@ local function Item(id, count, health, mana, bag, slot)
     if not NS.Finite(required) then required = 0 end
     if not NS.Finite(quality) then quality = 0 end
     local rank = required * 100000 + level * 100 + (definition and definition.rank or quality)
-    return { id = id, name = name, icon = Known(icon) and icon or 134400, kind = kind, count = count,
-        score = Strength(definition, kind, health, mana, rank),
+    return { id = id, kind = kind, score = Strength(definition, kind, health, mana, rank),
         stat = definition and definition.stat, conjured = definition and definition.conjured == true,
         recovery = definition and definition.recovery == true, buffFood = buffFood, cooldown = Remaining(bag, slot) }
 end
@@ -78,16 +76,13 @@ local function AddBag(result, seen, bag, health, mana)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         if Known(info) and type(info) == "table" then
             local id, count = info.itemID, info.stackCount
-            if NS.Finite(id) and id > 0 and NS.Finite(count) and count > 0 then
-                if seen[id] then
-                    seen[id].count = seen[id].count + count
-                else
-                    local entry, reason = Item(id, count, health, mana, bag, slot)
-                    if entry then
-                        result[#result + 1], seen[id] = entry, entry
-                    elseif reason == "pending" then
-                        C_Item.RequestLoadItemDataByID(id)
-                    end
+            if NS.Finite(id) and id > 0 and NS.Finite(count) and count > 0 and not seen[id] then
+                seen[id] = true
+                local entry, reason = Item(id, health, mana, bag, slot)
+                if entry then
+                    result[#result + 1] = entry
+                elseif reason == "pending" then
+                    C_Item.RequestLoadItemDataByID(id)
                 end
             end
         end
@@ -101,7 +96,7 @@ local function Sort(a, b)
 end
 
 function Consumables.Scan()
-    if NS.InCombat() then return {}, "Macro changes are unavailable in combat" end
+    if NS.InCombat() then return {} end
     local result, seen = {}, {}
     local health = UnitHealthMax("player")
     local mana = UnitPowerMax("player", 0)
@@ -113,39 +108,28 @@ function Consumables.Scan()
     return result
 end
 
-local function FindByID(entries, id)
-    id = tonumber(id)
-    for _, entry in ipairs(entries) do if entry.id == id then return entry end end
-end
-
-local function Pool(options, entries)
-    if not options.items or #options.items == 0 then return entries end
-    local pool = {}
-    for _, id in ipairs(options.items) do
-        local item = FindByID(entries, id)
-        if item then pool[#pool + 1] = item end
-    end
-    return pool
-end
+local STATS = { "any", "haste", "criticalStrike", "mastery", "versatility" }
 
 local function Accepts(entry, kind, options)
     if kind == "bufffood" then return entry.buffFood end
     if kind == "recoveryfood" then return not entry.buffFood and (entry.kind == "food" or entry.recovery) end
     if kind == "drink" and entry.buffFood then return false end
     if entry.kind ~= kind then return false end
-    if kind == "flask" and options.stat and options.stat ~= "any" and entry.stat ~= options.stat then return false end
+    local stat = STATS[options.flaskStat] or "any"
+    if kind == "flask" and stat ~= "any" and entry.stat ~= stat then return false end
     return true
 end
 
+-- "Prefer conjured food" is about food and drink; potions always rank by strength.
+local CONJURED_KINDS = { drink = true, recoveryfood = true, bufffood = true }
+
 local function Best(entries, kind, options)
+    local conjured = options.preferConjured and CONJURED_KINDS[kind]
     local best
-    local preferred = options.items and #options.items > 0
     for _, entry in ipairs(entries) do
         if Accepts(entry, kind, options) then
-            if preferred and entry.cooldown == 0 then return entry end
             if not best or entry.cooldown < best.cooldown
-                or not preferred and options.preferConjured and entry.conjured and not best.conjured
-                    and entry.cooldown == best.cooldown then
+                or conjured and entry.conjured and not best.conjured and entry.cooldown == best.cooldown then
                 best = entry
             end
         end
@@ -154,62 +138,26 @@ local function Best(entries, kind, options)
 end
 
 local function Token(item)
-    return item and "item:" .. item.id
+    return "item:" .. item.id
 end
 
-local function Spell(id)
-    local identifier = tonumber(id) or id
-    local info = C_Spell.GetSpellInfo(identifier)
-    if not Known(info) or type(info) ~= "table" then return nil end
-    local spellID = info.spellID
-    if not NS.Finite(spellID) then return nil end
-    local known = C_SpellBook.IsSpellInSpellBook(spellID)
-    if not Known(known) or not known then return nil end
-    local name = NS.PublicText(info.name)
-    if name and not name:find("[\r\n;,%%[%]]") then return name end
-end
-
-local function Reset(options)
-    local reset, values = options.reset or {}, {}
-    if reset.target then values[#values + 1] = "target" end
-    if reset.combat then values[#values + 1] = "combat" end
-    if reset.mod == "shift" or reset.mod == "ctrl" or reset.mod == "alt" then values[#values + 1] = reset.mod end
-    if NS.Finite(reset.seconds) and reset.seconds >= 1 and reset.seconds <= 600 then
-        values[#values + 1] = tostring(math.floor(reset.seconds))
-    end
-    return #values > 0 and "reset=" .. table.concat(values, "/") .. " " or ""
-end
-
+-- Health is fixed: Healthstone first, then the best healing potion.
 local function Health(options, entries, lines)
-    local sequence, seen = {}, {}
-    local priorities = options.priorities or { "stone", "potion", "spell" }
-    for _, kind in ipairs(priorities) do
-        if kind == "spell" then
-            for _, id in ipairs(options.spells or {}) do
-                local name = Spell(id)
-                if name and not seen[name] then sequence[#sequence + 1], seen[name] = name, true end
-            end
-        else
-            local item = Best(entries, kind, options)
-            local token = Token(item)
-            if token and not seen[token] then sequence[#sequence + 1], seen[token] = token, true end
-        end
-    end
-    if #sequence == 0 and options.items and #options.items > 0 then
-        for _, item in ipairs(entries) do sequence[#sequence + 1] = Token(item) end
+    local sequence = {}
+    for _, kind in ipairs({ "stone", "potion" }) do
+        local item = Best(entries, kind, options)
+        if item then sequence[#sequence + 1] = Token(item) end
     end
     if #sequence == 0 then return false end
-    if options.stopCasting then lines[#lines + 1] = "/stopcasting" end
-    lines[#lines + 1] = "/castsequence " .. Reset(options) .. table.concat(sequence, ",")
+    if options.healthStopCasting then lines[#lines + 1] = "/stopcasting" end
+    lines[#lines + 1] = "/castsequence " .. (options.healthResetCombat and "reset=combat " or "") .. table.concat(sequence, ",")
     return true
 end
 
 local function Recovery(options, entries, lines)
     local drink = Best(entries, "drink", options)
-    local food
-    if options.includeFood then food = Best(entries, "recoveryfood", options) end
-    if not drink and not food and options.items and #options.items > 0 then drink = entries[1] end
-    if options.combatMana then
+    local food = options.drinkIncludeFood and Best(entries, "recoveryfood", options) or nil
+    if options.drinkCombatMana then
         local mana = Best(entries, "mana", options)
         if mana then lines[#lines + 1] = "/use [combat] " .. Token(mana) end
     end
@@ -219,26 +167,25 @@ local function Recovery(options, entries, lines)
     return drink ~= nil or food ~= nil
 end
 
-function Consumables.Build(document)
-    if NS.InCombat() then return nil, "Macro changes are unavailable in combat" end
-    local options = document.consumable or {}
-    local entries = Pool(options, Consumables.Scan())
-    local lines = document.showTooltip == false and {} or { "#showtooltip" }
+-- kind: health, drink, food (buff food), flask or bandage; options: the module's settings;
+-- entries: an earlier Scan() of this pass, if any. Returns the macro text, or nil in combat
+-- and when no matching item is in the bags.
+function Consumables.Build(kind, options, entries)
+    if NS.InCombat() then return nil end
+    entries = entries or Consumables.Scan()
+    local lines = { "#showtooltip" }
     local available
-    if options.kind == "health" then
+    if kind == "health" then
         available = Health(options, entries, lines)
-    elseif options.kind == "drink" then
+    elseif kind == "drink" then
         available = Recovery(options, entries, lines)
     else
-        local kind = options.kind == "food" and "bufffood" or options.kind
-        local item = Best(entries, kind, options)
-        if not item and options.items and #options.items > 0 then item = entries[1] end
+        local item = Best(entries, kind == "food" and "bufffood" or kind, options)
         if item then
-            local condition = options.kind == "bandage" and "[nochanneling] " or "[nocombat] "
+            local condition = kind == "bandage" and "[nochanneling] " or "[nocombat] "
             lines[#lines + 1] = "/use " .. condition .. Token(item)
             available = true
         end
     end
-    if not available then return nil, "No matching consumables are available in your bags" end
-    return table.concat(lines, "\n")
+    if available then return table.concat(lines, "\n") end
 end

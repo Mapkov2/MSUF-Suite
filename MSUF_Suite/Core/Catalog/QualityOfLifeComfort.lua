@@ -2,6 +2,7 @@ local _, NS = ...
 local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Forever = NS.CatalogBuild.Forever
+local Bool, Choice = B.Bool, B.Choice
 local function Retail()
     if not NS.Client.isForever then return true end
     return false, "Available only in Retail"
@@ -91,3 +92,29 @@ NS.SuiteCatalog.fishingComfort.rules.lure.hidden = true
 NS.SuiteCatalog.groupFinderTools.rules.activities.hidden = true
 NS.AddQoLVisualStyle("mailRecipients", "mail_recipients", "Mail recipients")
 NS.AddQoLVisualStyle("groupFinderTools", "group_finder_tools", "Search filters")
+B.Module("macroBuilder", {
+    title = "Consumable macros",
+    description = "Create macros that use the best healthstone, potion, food, flask or bandage in your bags.",
+    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
+})
+B.Section("macroBuilder", "consumable_health", "Health", {
+    Bool("healthStopCasting", "Stop casting first"),
+    Bool("healthResetCombat", "Reset when combat ends", true),
+})
+B.Section("macroBuilder", "consumable_drink", "Food and drink", {
+    Bool("drinkIncludeFood", "Include food", true),
+    Bool("drinkCombatMana", "Mana potion in combat"),
+    Bool("preferConjured", "Prefer conjured food", true),
+})
+B.Section("macroBuilder", "consumable_flask", "Flask", {
+    Choice("flaskStat", "Preferred stat", 1, { "Automatic", "Haste", "Critical strike", "Mastery", "Versatility" }),
+})
+-- The character macros the menu's Create macro buttons make. The runtime finds
+-- them again by name, so the names stay English in every client language.
+NS.ConsumableMacros = {
+    { kind = "health", name = "Suite Health", label = "Health", icon = "Interface\\Icons\\INV_Stone_04" },
+    { kind = "drink", name = "Suite Drink", label = "Food and drink", icon = "Interface\\Icons\\INV_Drink_07" },
+    { kind = "food", name = "Suite Buff Food", label = "Buff food", icon = "Interface\\Icons\\INV_Misc_Food_15" },
+    { kind = "flask", name = "Suite Flask", label = "Flask", icon = "Interface\\Icons\\INV_Potion_62" },
+    { kind = "bandage", name = "Suite Bandage", label = "Bandage", icon = "Interface\\Icons\\INV_Misc_Bandage_15" },
+}

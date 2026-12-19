@@ -85,7 +85,10 @@ local GROUPS = {
     { id = "tooltipSpellCopy", title = "Copy spell ID (Retail)", switch = "enabled", sections = { "copy_spell_id" } },
     { id = "tooltipMPlusScore", title = "Mythic+ score in tooltips (Retail)", switch = "enabled", sections = { "mplus_score" } },
     { id = "tooltipClassColors", title = "Class-colored player names (Retail)", switch = "enabled", sections = { "class_colors" } },
-    { id = "macroBuilder", title = "Macro builder", switch = "enabled", sections = { "macro_builder" } },
+    { id = "macroBuilder", title = "Consumable macros", switch = "enabled",
+        sections = { "macro_builder", "consumable_health", "consumable_drink", "consumable_flask" },
+        aliases = { "macro", "macros", "makro", "makros", "healthstone", "healing potion", "food", "drink",
+            "flask", "phial", "bandage", "heiltrank", "essen", "trinken", "fläschchen", "flaeschchen", "verband" } },
     { id = "chatProfileLinks", title = "Character profile links (Retail)", switch = "enabled", sections = { "profile_links" },
         aliases = { "raider io", "raiderio", "warcraft logs", "warcraftlogs", "wcl", "applicant profiles",
             "group finder profile links", "lfg profile links", "right click profiles", "bewerber profile",
@@ -196,7 +199,7 @@ local function Definitions()
 return {
     { id = "character", title = "Character", subgroups = {
         Subgroup("character", "Character",
-            "chatProfileLinks xpBar loadoutReminder characterExtras collectionNewMarkers autoUprank playerAuras playerAuraSkins"),
+            "chatProfileLinks xpBar loadoutReminder characterExtras collectionNewMarkers autoUprank macroBuilder playerAuras playerAuraSkins"),
         Subgroup("gear", "Gear", "characterUpgradeWindow socketGemSuggestions durabilityAlert"),
     } },
     { id = "lootMerchants", title = "Loot and merchants", subgroups = {
@@ -280,8 +283,6 @@ local function Initialize()
     end
     V.GameplayCategory.subgroups = GameplayGroups()
     Resolve(V.GameplayCategory, byKey)
-    local macro = byKey.macroBuilder
-    macro.category, macro.categoryTitle, macro.pageKey = "macros", "Macros", "suite_macros"
     for _, group in ipairs(GROUPS) do assert(group.category, "Uncategorized Quality of Life feature: " .. group.title) end
     initialized = true
 end
@@ -294,7 +295,6 @@ function V.FindFeature(id, switch)
 end
 
 function V.GetFeaturePage(group)
-    if group.id == "macroBuilder" then return "suite_macros" end
     if P.GameplayPage.Relocated(group.id) then return "gameplay" end
     if P.PlayerAurasPage.Relocated(group.id) then return P.PlayerAurasPage.page end
     return P.QoLOwners.PageFor(group.id) or "suite_qualityOfLife"

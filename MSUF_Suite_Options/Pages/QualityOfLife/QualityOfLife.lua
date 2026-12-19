@@ -162,10 +162,6 @@ function P.Suite.Menu.FocusQualityOfLifeModule(id)
     -- Multi-feature modules such as loot/merchant helpers open the overview.
     if not group then return true end
     local page = V.GetFeaturePage(group)
-    if page == "suite_macros" then
-        P.MacroPage.PrepareSearch("consumable")
-        return P.Suite.Menu.Open(page)
-    end
     if page ~= PAGE and not P.Suite.Menu.Open(page) then return false end
     local switch = group.switch
     if switch then
@@ -407,18 +403,11 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
 end
 
 local function FeatureSwitchMeta(group, sectionId)
-    if group.id == "macroBuilder" then
-        return P.Meta("suite_macros", group.id, group.switch, "setting")
-    end
     return P.Meta(V.GetFeaturePage(group), group.id, group.switch, "setting", sectionId)
 end
 
 local function PrepareFeatureSwitch(group)
     return function()
-        if group.id == "macroBuilder" then
-            P.MacroPage.PrepareSearch("consumable")
-            return P.Suite.Menu.Open("suite_macros")
-        end
         return group.reveal(true) ~= nil
     end
 end
@@ -457,7 +446,7 @@ V.FeatureSectionId, V.FeatureRules = FeatureSectionId, FeatureRules
 V.BindFeatureSwitch, V.BuildFeatureDetails = BindFeatureSwitch, BuildFeatureDetails
 function V.HasDetails(group, rules)
     return #rules > 0 or group.id == "mailTemplates" or group.id == "mailReceipts"
-        or group.id == "bonusRollConfirm" or group.id == "macroBuilder" or group.id == "manualRolls"
+        or group.id == "bonusRollConfirm" or group.id == "manualRolls"
         or EDIT_ELEMENTS[group.id] ~= nil or group.id == "xpBar"
         or group.id == "innervateCue" or group.id == "loadoutReminder" or group.id == "worldQuestTab"
 end

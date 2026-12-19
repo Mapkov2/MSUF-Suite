@@ -446,7 +446,7 @@ end
 -- Signposts: every feature another page owns now keeps exactly one link row in its QoL category, made from the
 -- ownership data. The link and a page-search hit take the sidebar search's route to the owning page and section;
 -- the page search finds the signpost and no setting row of a moved feature. The Gameplay category moves whole and
--- the Macro builder has no QoL category: neither has signposts.
+-- has no signposts.
 do
     -- Unknown globals are stub handles in this world; the Chat page's crafting window row counts the chat windows.
     env.Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
@@ -454,7 +454,7 @@ do
     local expected, keys, rows = {}, {}, {}
     for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do
         local page = V.GetFeaturePage(feature)
-        if page ~= QOL and feature.category ~= "macros" and feature.category ~= "gameplay" then
+        if page ~= QOL and feature.category ~= "gameplay" then
             expected[feature.id .. "." .. feature.switch] = { page = page, category = feature.category }
         end
     end

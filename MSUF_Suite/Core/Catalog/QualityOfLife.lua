@@ -290,12 +290,6 @@ Tooltips.Module("tooltipClassColors", {
     end,
 }).rules.enabled.label = "Class-colored player names"
 
-B.Module("macroBuilder", {
-    title = "Macro builder",
-    description = "Create macros with rules, sequences and consumables.",
-    optIn = true, defaultEnabled = false, page = "suite_macros",
-})
-
 B.Module("chatProfileLinks", {
     title = "Character profile links",
     description = "Copy Raider.IO or Warcraft Logs profile URLs from native character context menus.",

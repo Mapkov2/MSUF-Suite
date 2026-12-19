@@ -93,11 +93,6 @@ OPTION_KEYS = {
     # Selected bar scope and inspected slot part ID.
     ("Pages/DataTexts/DataTextsLooks.lua", "P.DataTextsShell.ui.mod.adapter.SetScope#0", "'bar' .. button . bar"),
     ("Pages/DataTexts/DataTextsShell.lua", "field:inspectedKey", "'place' .. slot"),
-    # Unit tokens for macro commands. Each row has a separate translated text field.
-    ("Pages/Macros/MacrosRules.lua", "field:units", "'party' .. i"),
-    ("Pages/Macros/MacrosRules.lua", "field:units", "'raid' .. i"),
-    ("Pages/Macros/MacrosRules.lua", "field:units", "'boss' .. i"),
-    ("Pages/Macros/MacrosRules.lua", "field:units", "'arena' .. i"),
     # Chip key derived from the part ID. The name comes from the entry.
     ("Pages/Minimap/MinimapLooks.lua", "field:items", "'chip.' .. partKey"),
 }
@@ -109,10 +104,10 @@ def is_option_key(path, sink, expression):
 
 # A key exception must not hide a caption in the same table or the same expression elsewhere.
 for site, expected in (
-    (("Pages/Macros/MacrosRules.lua", "field:units", "'party' .. i"), True),
-    (("Pages/Macros/MacrosRules.lua", "field:units", "'Party member ' .. i"), False),
-    (("Pages/Macros/MacrosRules.lua", "field:text", "'party' .. i"), False),
-    (("Pages/Other.lua", "field:units", "'party' .. i"), False),
+    (("Pages/DataTexts/DataTextsHomesData.lua", "field:parts", "'place' .. slot"), True),
+    (("Pages/DataTexts/DataTextsHomesData.lua", "field:parts", "'Place ' .. slot"), False),
+    (("Pages/DataTexts/DataTextsHomesData.lua", "field:text", "'place' .. slot"), False),
+    (("Pages/Other.lua", "field:parts", "'place' .. slot"), False),
 ):
     if is_option_key("MSUF_Suite_Options/" + site[0], *site[1:]) != expected:
         failures.append("wrong dynamic key classification: " + repr(site))

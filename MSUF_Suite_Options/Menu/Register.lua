@@ -45,10 +45,10 @@ local HD_NAV_ICONS = {
     suite_actionbars = { 4, 3 }, suite_minimap = { 5, 3 },
     suite_damageMeter = { 6, 3 }, suite_bags = { 7, 3 },
     suite_chat = { 0, 4 }, suite_dataTexts = { 1, 4 },
-    suite_skin = { 2, 4 }, suite_tooltips = { 4, 0 }, suite_qualityOfLife = { 3, 4 }, suite_macros = { 7, 1 },
+    suite_skin = { 2, 4 }, suite_tooltips = { 4, 0 }, suite_qualityOfLife = { 3, 4 },
 }
 -- Atlas version 3 (MSUF 8.0) has own symbols where these pages shared Chat's, Gameplay's and Miscellaneous'.
-local HD_NAV_ICONS_V3 = { suite_tooltips = { 7, 2 }, suite_macros = { 7, 4 }, suite_devMode = { 0, 5 } }
+local HD_NAV_ICONS_V3 = { suite_tooltips = { 7, 2 }, suite_devMode = { 0, 5 } }
 local function AddIcons()
     local v3 = (tonumber(P.T.navIconAtlasVersion) or 0) >= 3
     for _, page in ipairs(P.pages) do
@@ -73,7 +73,6 @@ for _, id in ipairs(Suite.SuiteOrder) do
     end
 end
 local function PageAddOnEnabled(key)
-    if key == "suite_macros" then return true end
     -- Skinning also shows Suite modules (QualityOfLifeOwners.lua: the
     -- Battle.net toast; they stay on Quality of Life when the skin AddOn
     -- is off at load). A skin AddOn turned off later leaves the page to them.
@@ -87,7 +86,6 @@ local function PageAddOnEnabled(key)
     return false
 end
 local function PageEnabled(key)
-    if key == "suite_macros" then return true end
     if not PageAddOnEnabled(key) then return false, P.Tr(ADDON_NOTICE) end
     if key == "suite_skin" and P.SkinningEnabled() then return true end
     local modules = PAGE_MODULES[key]

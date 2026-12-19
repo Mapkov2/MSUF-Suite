@@ -1,7 +1,6 @@
 local _, P = ...
-local Macros = P.NS.Macros
 local Data = { subclasses = { [3] = "flask", [7] = "bandage" } }
-Macros.ConsumableData = Data
+P.MacroConsumableData = Data
 
 local KIND = { d = "drink", m = "mana", s = "stone", p = "potion", f = "food", b = "bandage" }
 local floor, tonumber = math.floor, tonumber

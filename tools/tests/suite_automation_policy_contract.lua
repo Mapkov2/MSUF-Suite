@@ -202,8 +202,8 @@ local CONFIRMED = {
         "the player's Send or Enter submits the visible whisper after its recipient and chat restrictions are rechecked",
     ["MSUF_Suite_QualityOfLife/TrainerLearnAll.lua BuyTrainerService"] = "learns after the cost confirmation",
     ["MSUF_Suite_QualityOfLife/Loot/LootVendorRules.lua UseContainerItem"] = "sells after the sale confirmation",
-    ["MSUF_Suite/Core/Macros/Native.lua CreateMacro"] =
-        "the explicit Create button; managed refresh requires an existing fingerprint and only replaces that macro",
+    ["MSUF_Suite_QualityOfLife/Macros/MacroBuilder.lua CreateMacro"] =
+        "the explicit Create macro button; bag events only rewrite the Suite's own named macros, suite_consumable_macros_contract",
     ["MSUF_Suite_QualityOfLife/Navigation/FlightTimer.lua TaxiRequestEarlyLanding"] = "the explicit Land button",
     ["MSUF_Suite_Minimap/Specialization.lua SetLootSpecialization"] = "the explicit menu choice",
     ["MSUF_Suite_QualityOfLife/Merchant/MerchantList.lua BuyMerchantItem"] =

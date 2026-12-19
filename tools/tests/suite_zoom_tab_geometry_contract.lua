@@ -96,11 +96,6 @@ local function Audit(page, width)
     end
     local count, compact = 0, 0
     if page == "suite_actionbars" then overflow = P.EditorRegistry.Module("actionbars").nav.ui.selector.more end
-    local focus
-    if page == "suite_macros" then
-        focus = assert(P.MacroPage.ui.pools.edit.name)
-        focus:SetFocus()
-    end
     for _, input in ipairs({ { .68, 1.18 }, { .92, 1.24 }, { .80, 1 } }) do
         SetZoom(input[1], input[2])
         local before = count
@@ -140,7 +135,6 @@ local function Audit(page, width)
             assert(P.CDMPage.ui.chips.c1:IsVisible() ~= extra:IsVisible(), "missing or duplicate CDM selector")
         end
         assert(count > before, "no visible selectors at this zoom on " .. page)
-        if focus then assert(focus.fixtureFocus, "zoom cleared the macro editor's input focus") end
     end
     assert(count >= 9, "fixture did not visit the selectors on " .. page)
     if page == "suite_cooldownManager" then
@@ -152,7 +146,7 @@ local function Audit(page, width)
     M.SelectPage("home")
 end
 
-for _, page in ipairs({ "suite_nameplates", "suite_qualityOfLife", "suite_cooldownManager", "suite_macros",
+for _, page in ipairs({ "suite_nameplates", "suite_qualityOfLife", "suite_cooldownManager",
     "suite_actionbars", "suite_hud", "suite_buffReminders" }) do
     Audit(page, page == "suite_actionbars" and 720 or page == "suite_hud" and 950 or page == "suite_cooldownManager" and 1100 or 680)
     if page == "suite_cooldownManager" or page == "suite_actionbars" then

@@ -51,9 +51,6 @@ P.DeclarePage({ key = "suite_dataTexts", label = "Data Bars", title = "Data Bars
     nav = "interface", navOrder = 6,
     aliases = { "datatext", "datatexts", "data bars", "info bar", "system info" } })
 
-P.DeclarePage({ key = "suite_macros", label = "Macros", title = "Macros", build = Action("suite_macros", "build"),
-    icon = { 7, 1 }, nav = "general", navOrder = 2, aliases = { "macro", "macros", "sequence", "consumables", "makros" } })
-
 P.DeclarePage({ key = "suite_devMode", label = "Dev Mode", title = "Dev Mode", build = Action("suite_devMode", "build"), reset = false,
     icon = { 4, 2 }, nav = "general", navOrder = 4,
     aliases = { "dev mode", "developer mode", "taint", "taintlog", "secret values", "entwicklermodus" } })

@@ -389,19 +389,14 @@ do
         "Chat styling must disappear while independent keyword tools retain the page")
     disabled.MSUF_Suite_Chat = nil
     P.ForgetAvailability()
-    -- The editor is core-owned; only its optional consumable updater needs QoL.
+    -- The Macros page is gone (2026-12-19); consumable macros are a Quality of Life feature.
     disabled.MSUF_Suite_QualityOfLife = true
     P.ForgetAvailability()
-    Check(P.SearchRowAvailable("suite_macros", nil, { kind = "page" })
-        and P.SearchRowAvailable("suite_macros", nil, { kind = "button", prepareKind = "suiteMacroTab" }),
-        "the core macro workspace disappeared with its optional updater AddOn disabled")
-    Check(not P.SearchRowAvailable("suite_macros", "msufsuite.macroBuilder.enabled", { kind = "toggle" }),
-        "the unavailable consumable updater was incorrectly marked usable")
-    local macroPage
+    Check(not P.SearchRowAvailable("suite_qualityOfLife", "msufsuite.macroBuilder.enabled", { kind = "toggle" }),
+        "the consumable macros switch stayed usable with Quality of Life disabled")
     for _, row in ipairs(P.SearchRows()) do
-        if row.pageKey == "suite_macros" and row.kind == "page" then macroPage = row end
+        Check(row.pageKey ~= "suite_macros", "cold search still offers the removed Macros page")
     end
-    Check(macroPage, "cold search omitted the core macro workspace with QoL disabled")
     disabled.MSUF_Suite_QualityOfLife = nil
     P.ForgetAvailability()
 end
@@ -846,7 +841,7 @@ for _, feature in ipairs(Check(P.QualityOfLifeSearchFeatures,
     local sectionId = "suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]
     Check(not expectedQolRows[sectionId] and not (P.Available(feature.id) and expectedQolRows[sectionId] == false),
         "duplicate Quality of Life feature inventory: " .. sectionId)
-    if P.Available(feature.id) and feature.id ~= "macroBuilder" then
+    if P.Available(feature.id) then
         expectedQolRows[sectionId] = "msufsuite." .. feature.id .. "." .. feature.switch
         expectedQolPages[sectionId] = P.QoLView.GetFeaturePage(feature)
         expectedQolCount = expectedQolCount + 1
@@ -855,14 +850,8 @@ for _, feature in ipairs(Check(P.QualityOfLifeSearchFeatures,
         end
     end
 end
-local macroSwitch
-for _, row in ipairs(rows) do
-    if row.pageKey == "suite_macros" and row.settingKey == "msufsuite.macroBuilder.enabled" then
-        macroSwitch = row
-    end
-end
-Check(macroSwitch and macroSwitch.sectionId == nil and macroSwitch.prepareKind == "suiteMacroTab"
-    and macroSwitch.prepareValue == "consumable", "relocated macro updater lost its direct workspace target")
+Check(expectedQolRows.suite_qualityOfLife_macroBuilder_macro_builder == "msufsuite.macroBuilder.enabled",
+    "consumable macros are missing from the Quality of Life search inventory")
 local directQolRows, directQolCount, categoryRows = {}, 0, {}
 for _, row in ipairs(rows) do
     if row.qolFeatureId then
@@ -1923,11 +1912,9 @@ do
     disabled.MSUF_Suite_Skin = true
     local addonOffRows = P.SearchRows()
     Check(MaintenanceRows(addonOffRows) == 4, "AddOn-off search lost its maintenance actions")
-    local coreMacroRows = 0
     local developmentPage, nativeAuraSection
     for _, row in ipairs(addonOffRows) do
-        if row.pageKey == "suite_macros" and not row.settingKey then coreMacroRows = coreMacroRows + 1
-        elseif row.pageKey == "suite_devMode" and row.kind == "page" then developmentPage = true
+        if row.pageKey == "suite_devMode" and row.kind == "page" then developmentPage = true
         elseif row.pageKey == "auras3_styling" then
             Check(not nativeAuraSection and row.kind == "section" and not row.settingKey
                 and row.sectionId == "aura_style_blizzardPlayer_blizzard_aura_frames",
@@ -1935,7 +1922,6 @@ do
             nativeAuraSection = row
         else Check(row.suiteAlways, "disabled AddOn still provided a module row") end
     end
-    Check(coreMacroRows > 0, "AddOn-off search lost the core macro workspace")
     Check(developmentPage, "AddOn-off search lost the core Dev Mode page")
     Check((nativeAuraSection ~= nil) == P.PlayerAurasPage.registered,
         "AddOn-off search lost the host's Blizzard player aura visibility section")
@@ -1945,10 +1931,8 @@ do
         for _, row in ipairs(api.GetSearchRecords()) do
             local always = row.providerRow and row.providerRow.suiteAlways
             if always then maintenance = maintenance + 1 end
-            local coreMacro = row.key == "suite_macros" and not (row.settingKey
-                or row.exactTarget and row.exactTarget.settingKey)
             local coreDevelopment = row.key == "suite_devMode" and row.kind == "page"
-            Check(not row.key:match("^suite_") or always or coreMacro or coreDevelopment,
+            Check(not row.key:match("^suite_") or always or coreDevelopment,
                 "AddOn-off cache retained " .. row.kind .. " on " .. row.key)
         end
         Check(maintenance == 4, "search does not find maintenance and graphics actions without their module AddOns")

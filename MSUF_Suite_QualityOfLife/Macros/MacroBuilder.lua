@@ -1,9 +1,40 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
-local Store = NS.Macros.Store
+local Consumables = P.MacroConsumables
+local MACROS = NS.ConsumableMacros
 local Module = {}
-local PREPARE_EVENTS = { "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "SPELLS_CHANGED",
-    "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "ITEM_DATA_LOAD_RESULT" }
+local QUESTION_MARK_ICON = 134400
+local PREPARE_EVENTS = { "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_LEVEL_UP",
+    "SKILL_LINES_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "ITEM_DATA_LOAD_RESULT" }
+
+local function Find(macro)
+    local index = GetMacroIndexByName(macro.name)
+    if NS.Finite(index) and index > 0 then return index end
+end
+
+local function Kind(kind)
+    for _, macro in ipairs(MACROS) do
+        if macro.kind == kind then return macro end
+    end
+end
+
+local function AnyMade()
+    for _, macro in ipairs(MACROS) do
+        if Find(macro) then return true end
+    end
+    return false
+end
+
+-- Rewrites only the macro text; the name and the icon the player chose stay.
+-- With no matching item in the bags the macro keeps its last item.
+local function Update(macro, index, entries)
+    local body = Consumables.Build(macro.kind, Module.config, entries)
+    if not body then return end
+    local _, _, current = GetMacroInfo(index)
+    if NS.IsSecret(current) or type(current) ~= "string" or current:gsub("\r\n", "\n") == body then return end
+    -- nil name and icon keep both, as Blizzard's macro window saves a macro.
+    NS.Dispatch(NS.Finish, EditMacro, index, nil, nil, body)
+end
 
 local function Cancel()
     if Module.pending then
@@ -14,7 +45,15 @@ end
 
 local function Flush()
     Module.pending = nil
-    if Module.active and not Module.suspended and not NS.InCombat() then Store.RefreshManaged() end
+    if not Module.active or Module.suspended or NS.InCombat() then return end
+    local entries
+    for _, macro in ipairs(MACROS) do
+        local index = Find(macro)
+        if index then
+            entries = entries or Consumables.Scan()
+            Update(macro, index, entries)
+        end
+    end
 end
 
 local function Queue()
@@ -30,48 +69,57 @@ local function Suspend()
     Module.frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
-local function RegisterPreparation()
-    Module.frame:UnregisterAllEvents()
-    Module.suspended = false
-    for _, event in ipairs(PREPARE_EVENTS) do
-        if NS.Client.SupportsEvent(event) then Module.frame:RegisterEvent(event) end
-    end
-    Module.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
-end
-
 local function OnEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         Suspend()
-    elseif event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "PLAYER_REGEN_ENABLED" or event == "UPDATE_MACROS" then
         Module:Refresh()
     else
         Queue()
     end
 end
 
-function Module:Open()
-    if NS.InCombat() then return false end
-    return NS.Menu.Open("suite_macros")
+-- The menu's row button: creates the character macro, or picks it up once it exists.
+function Module:Use(kind)
+    local macro = Kind(kind)
+    if not self.active or not macro or NS.InCombat() then return false end
+    local index = Find(macro)
+    if index then
+        if GetCursorInfo() ~= nil then return false end
+        PickupMacro(index)
+        return true
+    end
+    local _, characterCount = GetNumMacros()
+    local limit = Constants.MacroConsts.MAX_CHARACTER_MACROS
+    if not NS.Finite(characterCount) or not NS.Finite(limit) or characterCount >= limit then
+        NS.Print(S.Text("Your character macros are full."))
+        return false
+    end
+    local body = Consumables.Build(kind, self.config) or "#showtooltip"
+    NS.Dispatch(NS.Finish, CreateMacro, macro.name, QUESTION_MARK_ICON, body, true)
+    self:Refresh()
+    return Find(macro) ~= nil
 end
 
+-- Settings edits and macro list changes land here: the bag events run only while a Suite macro exists.
 function Module:Refresh()
     Cancel()
     if not self.active then return end
-    if not Store.HasManaged() then
-        if self.frame then self.frame:UnregisterAllEvents() end
-        self.suspended = false
-        return
-    end
     if not self.frame then
         self.frame = S.CreateFrame("Frame")
         self.frame:SetScript("OnEvent", OnEvent)
     end
-    if NS.InCombat() then
-        Suspend()
-    else
-        RegisterPreparation()
-        Queue()
+    if NS.InCombat() then return Suspend() end
+    self.frame:UnregisterAllEvents()
+    self.suspended = false
+    -- The macro list can arrive after login, and players delete or rename macros.
+    self.frame:RegisterEvent("UPDATE_MACROS")
+    if not AnyMade() then return end
+    for _, event in ipairs(PREPARE_EVENTS) do
+        if NS.Client.SupportsEvent(event) then self.frame:RegisterEvent(event) end
     end
+    self.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    Queue()
 end
 
 function Module:Enable()
@@ -82,10 +130,6 @@ function Module:Disable()
     Cancel()
     if self.frame then self.frame:UnregisterAllEvents() end
     self.suspended = false
-end
-
-Store.OnChange = function()
-    if Module.active then Module:Refresh() end
 end
 
 S.Install("macroBuilder", Module)

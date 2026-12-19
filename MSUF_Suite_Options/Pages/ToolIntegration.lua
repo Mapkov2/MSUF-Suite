@@ -112,6 +112,35 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
     return y - 74
 end
 
+-- One row per consumable macro (MSUF_Suite/Core/Catalog/QualityOfLifeComfort.lua): Create macro
+-- makes the character macro, then the same button picks it up for an action bar.
+local function ConsumableMacroRows(ctx, details, id, section, y, width)
+    local NS, page = P.Suite, P.QoLOwners.PageFor(id) or "suite_qualityOfLife"
+    local function Runtime()
+        local runtime = S.instances[id]
+        return runtime and runtime.active and runtime or nil
+    end
+    for _, macro in ipairs(NS.ConsumableMacros) do
+        local icon = details:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(26, 26)
+        icon:SetPoint("TOPLEFT", 16, y - 2)
+        icon:SetTexture(macro.icon)
+        P.Text(details, macro.label, 52, y - 7, 150)
+        local status = P.Text(details, "", 210, y - 7, width - 352, P.T.colors.muted)
+        local button = P.Button(ctx, details, "Create macro", width - 124, y, 140,
+            function() local runtime = Runtime() if runtime then runtime:Use(macro.kind) end end,
+            function() return Runtime() ~= nil end, P.Meta(page, id, "action.macro." .. macro.kind, "action", section))
+        P.M.TrackRefresh(ctx, function()
+            local index = GetMacroIndexByName(macro.name)
+            local made = NS.Finite(index) and index > 0
+            P.SetTranslatedText(status, made and macro.name or P.Tr("Not created"))
+            P.SetButtonText(button, P.Tr(made and "Pick up" or "Create macro"))
+        end)
+        y = y - 38
+    end
+    return y
+end
+
 function P.BuildNewToolActions(ctx, details, id, section, y, width)
     if id == "navigationHUD" then return NavigationHUDActions(ctx, details, id, section, y, width) end
     if id == "manualRolls" then
@@ -132,12 +161,7 @@ function P.BuildNewToolActions(ctx, details, id, section, y, width)
             P.Meta(page, id, "action.updateRanks", "action", section))
         return y - 38
     end
-    if id == "macroBuilder" then
-        P.Button(ctx, details, "Open macro workshop", 16, y, width,
-            function() P.Suite.Menu.Open("suite_macros") end, nil,
-            P.Meta("suite_qualityOfLife", id, "action.open", "action", section))
-        return y - 38
-    end
+    if id == "macroBuilder" then return ConsumableMacroRows(ctx, details, id, section, y, width) end
     y = P.BuildQoLComfortActions(ctx, details, id, section, y, width)
     y = P.BuildInventoryToolActions(ctx, details, id, section, y, width)
     y = P.BuildPlanningToolsActions(ctx, details, id, section, y, width)

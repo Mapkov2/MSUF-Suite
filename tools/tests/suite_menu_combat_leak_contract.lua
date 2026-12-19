@@ -96,8 +96,8 @@ if widgets.Methods then
 end
 Suite.Suite.Start()
 
--- Open the pages that host skinning, tooltip preview, damage meter preview editor, and macros.
-local targets = { "suite_skin", "suite_tooltips", "suite_damageMeter", "suite_macros", "suite_minimap" }
+-- Open the pages that host skinning, tooltip preview and the damage meter preview editor.
+local targets = { "suite_skin", "suite_tooltips", "suite_damageMeter", "suite_minimap" }
 for _, key in ipairs(targets) do
     Check(M.pages and M.pages[key], "missing target page: " .. key)
     local before = SnapshotVisibility()

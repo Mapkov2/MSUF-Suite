@@ -675,18 +675,6 @@
    "reason": "Blizzard_ColorPickerFrame/Mainline/ColorPickerFrame.lua publishes this method on Retail (Gethe live 297d7aaa) and Forever (3d8abb1d). The frame colors contract covers picker callbacks."
   },
   {
-   "file": "MSUF_Suite/Core/Macros/Store.lua",
-   "symbol": "Macros.Consumables",
-   "kind": "lod",
-   "reason": "The resolver is exported by the load-on-demand MSUF_Suite_QualityOfLife/Macros/MacroConsumables.lua and is absent before that addon loads or when disabled. Core rules and raw drafts remain usable; consumable compilation returns its not-ready error. Covered by suite_macros_runtime_contract."
-  },
-  {
-   "file": "MSUF_Suite/Core/Macros/Store.lua",
-   "symbol": "Store.OnChange",
-   "kind": "lod",
-   "reason": "The change subscriber is installed only by the load-on-demand MSUF_Suite_QualityOfLife/Macros/MacroBuilder.lua runtime. Core draft writes are valid before it loads and need no subscriber. Covered by suite_macros_runtime_contract."
-  },
-  {
    "file": "MSUF_Suite/Core/Menu.lua",
    "kind": "addon",
    "reason": "The external MSUF menu may not have a dedicated cooldown-bar focus operation.",
@@ -3919,12 +3907,6 @@
    "kind": "state",
    "reason": "The toolbar is constructed before the HUD preview finishes wiring its layout method.",
    "symbol": "ui.Layout"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Macros/Macros.lua",
-   "kind": "addon",
-   "reason": "The 7.0 MSUF theme provides tab width measurement and layout tracking. The 6.5 and frozen 6.22 hosts use the existing fixed-width layout.",
-   "symbol": "P.T.TrackTabLayout"
   },
   {
    "file": "MSUF_Suite_Options/Pages/MenuSamples.lua",

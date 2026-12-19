@@ -13,8 +13,7 @@ local function EnsureLegacyTargets()
         settings[id] = true
         RememberLegacyAction(id, "action.open", "action.open", P.catalog[id].page .. "_" .. id .. "_module")
     end
-    settings.planningTools, settings.macroBuilder = true, true
-    RememberLegacyAction("macroBuilder", "action.open", "action.open", nil)
+    settings.planningTools = true
     RememberLegacyAction("planningTools", "action.openPlanner", "action.open.characters", P.PlannerSectionID("characters"))
 end
 
@@ -44,18 +43,12 @@ end
 
 -- Saved search targets are immutable records. Only the opening target is relocated.
 function P.ResolveToolSearchTarget(page, target)
+    -- The Macros page is gone (2026-12-19); its saved targets open Consumable macros.
+    if page == "suite_macros" then
+        return LEGACY_PAGE, RelocatedTarget(target or {}, LEGACY_PAGE, nil, "suite_qualityOfLife_macroBuilder_macro_builder")
+    end
     if not target then return end
     if page == LEGACY_PLANNER then return RelocatePlannerTarget(target) end
-    if page == "suite_macros" then
-        local tab = target.prepareKind == "suiteMacroTab" and target.prepareValue
-        if not tab and target.sectionId == "suite_macros_macroBuilder_module" then
-            tab = target.settingKey == "msufsuite.macroBuilder.enabled" and "consumable" or "rules"
-        end
-        if tab then
-            P.MacroPage.PrepareSearch(tab)
-            return page, RelocatedTarget(target, page, target.controlId, nil)
-        end
-    end
     if target.prepareKind == "suiteCDMBar" then return P.ResolveCDMInspectionTarget(page, target) end
     if page == LEGACY_PAGE or page == "gameplay" then
         local id, key = (target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
@@ -69,19 +62,13 @@ function P.ResolveToolSearchTarget(page, target)
     EnsureLegacyTargets()
     local action = actions[target.controlId]
     if action then
-        if action.id == "macroBuilder" then P.MacroPage.PrepareSearch("rules") end
         local meta = P.Meta(action.page, action.id, action.key, "action", action.section)
-        local control = action.id ~= "macroBuilder" and meta.controlId or nil
-        return action.page, RelocatedTarget(target, action.page, control, action.section)
+        return action.page, RelocatedTarget(target, action.page, meta.controlId, action.section)
     end
     local id, key = (target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
     local spec = id and settings[id] and P.catalog[id]
     if spec and spec.rules[key] then
         local section = id == "planningTools" and P.PlanningRuleTarget(key) or spec.page .. "_" .. id .. "_module"
-        if id == "macroBuilder" then
-            section = nil
-            P.MacroPage.PrepareSearch("consumable")
-        end
         local meta = P.Meta(spec.page, id, key, "setting", section)
         return spec.page, RelocatedTarget(target, spec.page, meta.controlId, section)
     end
@@ -89,7 +76,6 @@ function P.ResolveToolSearchTarget(page, target)
         if target.sectionId and target.sectionId:find("^suite_qualityOfLife_" .. owner .. "_") then
             local ownerPage = P.catalog[owner].page
             local section = ownerPage .. "_" .. owner .. "_module"
-            if owner == "macroBuilder" then section = nil P.MacroPage.PrepareSearch("rules") end
             return ownerPage, RelocatedTarget(target, ownerPage, nil, section)
         end
     end

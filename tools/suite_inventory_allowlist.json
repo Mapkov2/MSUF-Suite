@@ -4681,22 +4681,6 @@
       "date": "2026-10-30"
     },
     {
-      "category": "module_metadata",
-      "item": "[\"forever:macroBuilder\",\"suite_qualityOfLife\",\"MSUF_Suite_QualityOfLife\"]",
-      "basis": "moved",
-      "evidence": "Owner-requested General > Macros workshop; MSUF_Suite/Core/Macros/{Model,Compile,Templates,Store}.lua and MSUF_Suite_Options/Pages/Macros*.lua preserve native creation, target rules and /msufmacro on Retail and Forever. Dedicated compiler, runtime and menu contracts cover replacements.",
-      "reason": "Legacy standalone macro dialog moved into the rule/sequence/consumable workshop; old instructions/status labels replaced by matching controls and native-storage checks.",
-      "date": "2026-10-31"
-    },
-    {
-      "category": "module_metadata",
-      "item": "[\"retail:macroBuilder\",\"suite_qualityOfLife\",\"MSUF_Suite_QualityOfLife\"]",
-      "basis": "moved",
-      "evidence": "Owner-requested General > Macros workshop; MSUF_Suite/Core/Macros/{Model,Compile,Templates,Store}.lua and MSUF_Suite_Options/Pages/Macros*.lua preserve native creation, target rules and /msufmacro on Retail and Forever. Dedicated compiler, runtime and menu contracts cover replacements.",
-      "reason": "Legacy standalone macro dialog moved into the rule/sequence/consumable workshop; old instructions/status labels replaced by matching controls and native-storage checks.",
-      "date": "2026-10-31"
-    },
-    {
       "category": "module_traits",
       "item": "[\"forever:macroBuilder\",\"description\",\"Preview a mouseover or focus spell macro and create it on your character with /msufmacro.\"]",
       "basis": "moved",
@@ -24855,6 +24839,70 @@
       "evidence": "Owner order 2026-12-18 (method A): a size picked in Blizzard's chat tab menu Font Size becomes the Suite chat font size (MSUF_Suite_Chat/Window.lua C.SyncStoredFontSizes). That menu offers CHAT_FONT_HEIGHTS up to 27 (Gethe live f5e304d2 and forever d3c9f5a2, Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua). suite_chat_contract checks adopting a menu size.",
       "reason": "Extend the maximum chat font size from 24 to 27 so every size of Blizzard's chat tab menu can be adopted; all previous values stay valid.",
       "date": "2026-12-18"
+    },
+    {
+      "category": "labels",
+      "item": "[\"forever:macroBuilder\",\"Macro builder\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "labels",
+      "item": "[\"retail:macroBuilder\",\"Macro builder\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Choose a template",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Enter a macro name of up to 16 characters",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Macro builder",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "That macro name already exists",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "The macro exceeds the 255-character limit",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "slash",
+      "item": "/msufmacro",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
+      "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
     }
   ]
 }

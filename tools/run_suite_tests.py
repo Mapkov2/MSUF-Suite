@@ -212,7 +212,6 @@ EXTRA = {
     "suite_hud_contract.lua": [[], ["Forever"]],
     "suite_announcement_biome_contract.lua": [[], ["Forever"]],
     "suite_tracker_sources_contract.lua": [[flavor] for flavor in FLAVORS],
-    "suite_macros_menu_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_options_menu_contract.lua": [[], ["Forever"]],
     "suite_options_menu_preview_fit_contract.lua": [[], ["Forever"]],
     "suite_navigation_contract.lua": [[host, flavor] for host in ("-", str(MSUF_70)) for flavor in FLAVORS],

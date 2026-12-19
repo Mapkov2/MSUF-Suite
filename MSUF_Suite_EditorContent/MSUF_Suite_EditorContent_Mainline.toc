@@ -160,12 +160,6 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\GraphicsPerformance.lua
 ..\MSUF_Suite_Options\Pages\GraphicsPerformance.lua
 ..\MSUF_Suite_Options\Pages\InventoryTools.lua
-..\MSUF_Suite_Options\Pages\Macros\MacrosWidgets.lua
-..\MSUF_Suite_Options\Pages\Macros\MacrosPicker.lua
-..\MSUF_Suite_Options\Pages\Macros\MacrosRules.lua
-..\MSUF_Suite_Options\Pages\Macros\MacrosConsumables.lua
-..\MSUF_Suite_Options\Pages\Macros\MacrosLibrary.lua
-..\MSUF_Suite_Options\Pages\Macros\Macros.lua
 ..\MSUF_Suite_Options\Pages\PlanningTools.lua
 ..\MSUF_Suite_Options\Pages\DevMode.lua
 ..\MSUF_Suite_Options\Pages\EverydayTools.lua

@@ -226,7 +226,7 @@ end
 local PAGE_TITLES = {
     suite_actionbars = "Action Bars", suite_bags = "Bags", suite_buffReminders = "Buff Reminders", suite_chat = "Chat",
     suite_cooldownManager = "Cooldown Manager", suite_damageMeter = "Damage Meter", suite_dataTexts = "Data Bars",
-    suite_devMode = "Dev Mode", suite_hud = "HUD", suite_macros = "Macros", suite_minimap = "Minimap",
+    suite_devMode = "Dev Mode", suite_hud = "HUD", suite_minimap = "Minimap",
     suite_nameplates = "Nameplates", suite_qualityOfLife = "Quality of Life", suite_skin = "Skinning", suite_tooltips = "Tooltips",
 }
 
