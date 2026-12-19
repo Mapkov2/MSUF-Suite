@@ -458,3 +458,66 @@ function Codec.EncodePositions(data)
     local clean = CDM.CleanPositions(data)
     return Encode(clean, clean.spec == nil and next(clean.specs) == nil)
 end
+
+------------------------------------------------------------------ sound kit files
+-- Retail SoundKitEntry.db2, build 12.1.0.69933: the FileDataID behind each
+-- kit offered by Blizzard's Cooldown Viewer. Forever 1.60.1.70009 has the
+-- same files: 67 mappings match its SoundKitEntry.db2, and the remaining 26
+-- Short sound files are present in its CASC although their kits are absent
+-- from that table. Each mapped kit has one file.
+-- Files can be played by the same runtime path as SharedMedia and registered
+-- with C_UnitAuras.AddAuraSound; unknown kits play through
+-- C_Sound.PlaySoundWithOptions, as Blizzard's viewer plays them. The CDM's
+-- alerts (Alerts.lua) and the QoL warning sounds (QoL Bootstrap.lua) share it.
+-- Data: https://wago.tools/db2/SoundKitEntry/csv?build=12.1.0.69933
+-- PATCH CHECK: After Retail or Forever patches, compare Blizzard's
+-- CooldownViewerSoundAlertData.lua with SoundKitEntry.db2 in both clients;
+-- also check that the Forever Short files remain in CASC. Update this map
+-- when kits or FileDataIDs change, then test cooldown-ready and aura gain/loss
+-- playback in each game client. These IDs are client assets, not user files.
+CDM.SoundKitFiles = {
+    [316401] = 7466002, [316406] = 7466004, [316407] = 7466006, [316409] = 7466010,
+    [316411] = 7466012, [316412] = 7466014, [316413] = 7466016, [316414] = 7466018,
+    [316415] = 7466020, [316419] = 7466026, [316425] = 7466036, [316430] = 7466046,
+    [316433] = 7466048, [316434] = 7466050, [316436] = 7466054, [316442] = 7466062,
+    [316446] = 7466070, [316447] = 7466072, [316453] = 7466082, [316460] = 7466092,
+    [316476] = 7466096, [316477] = 7466098, [316482] = 7466108, [316484] = 7466112,
+    [316486] = 7466116, [316492] = 7466124, [316493] = 7466126, [316501] = 7466138,
+    [316509] = 7466148, [316528] = 7466899, [316531] = 7466901, [316532] = 7466903,
+    [316535] = 7466911, [316536] = 7466913, [316540] = 7466915, [316712] = 7466945,
+    [316713] = 7466947, [316715] = 7466951, [316717] = 7466955, [316718] = 7466957,
+    [316719] = 7466959, [316722] = 7466965, [316723] = 7466967, [316731] = 7467017,
+    [316733] = 7467021, [316735] = 7467023, [316736] = 7467025, [316737] = 7467027,
+    [316738] = 7467029, [316739] = 7467031, [316740] = 7467033, [316745] = 7464792,
+    [316746] = 7464794, [316748] = 7464798, [316749] = 7464800, [316765] = 7467074,
+    [316766] = 7467076, [316768] = 7467080, [316769] = 7467082, [316770] = 7467072,
+    [316771] = 7467084, [316773] = 7467088, [316774] = 7467090, [316775] = 7467092,
+    [316776] = 7467094, [316778] = 7467098, [316779] = 7467100, [353387] = 7962208,
+    [353388] = 7962210, [353389] = 7962212, [353392] = 7962218, [353393] = 7962222,
+    [353395] = 7962224, [353397] = 7962228, [353399] = 7962230, [353400] = 7962232,
+    [353402] = 7962234, [353404] = 7962236, [353405] = 7962238, [353406] = 7962240,
+    [353407] = 7962242, [353408] = 7962244, [353410] = 7962246, [353417] = 7962256,
+    [353419] = 7962258, [353420] = 7962260, [353421] = 7962262, [353423] = 7962266,
+    [353424] = 7962220, [353425] = 7962248, [353426] = 7962268, [353427] = 7962270,
+    [353428] = 7962272,
+}
+
+------------------------------------------------------------------ movement spells
+-- Movement spells per classID, Retail 12.1 IDs: the Cooldown Manager picker's
+-- Movement group (Presets.lua; Forever has its own) and the Movement ability
+-- cue's class choices (Options Pages/QualityOfLife/QualityOfLife.lua).
+CDM.MovementSpells = {
+    [1] = { 100, 6544, 3411, 385952 }, -- Charge, Heroic Leap, Intervene, Shield Charge
+    [2] = { 1044, 190784 },            -- Blessing of Freedom, Divine Steed
+    [3] = { 781, 186257 },             -- Disengage, Aspect of the Cheetah
+    [4] = { 2983, 36554, 195457 },     -- Sprint, Shadowstep, Grappling Hook
+    [5] = { 73325, 121536 },           -- Leap of Faith, Angelic Feather
+    [6] = { 212552, 48265 },           -- Wraith Walk, Death's Advance
+    [7] = { 192063, 79206, 2645, 192077 }, -- Gust of Wind, Spiritwalker's Grace, Ghost Wolf, Wind Rush Totem
+    [8] = { 1953, 212653 },            -- Blink, Shimmer
+    [9] = { 48020, 111400 },           -- Demonic Circle: Teleport, Burning Rush
+    [10] = { 109132, 115008, 119996, 116841 }, -- Roll, Chi Torpedo, Transcendence: Transfer, Tiger's Lust
+    [11] = { 1850, 106898, 77761, 77764, 102401, 252216 }, -- Dash, Stampeding Roar (three), Wild Charge, Tiger Dash
+    [12] = { 195072, 198793 },         -- Fel Rush, Vengeful Retreat
+    [13] = { 358267 },                 -- Hover
+}

@@ -277,6 +277,46 @@ local function FeatureColors(ctx, details, group, sectionId, rules)
     return shortcut
 end
 
+-- Movement ability cue: the player's class's movement spells (core CDM.MovementSpells, the Cooldown Manager's
+-- Movement group) as switches, two a row, that add or drop their ID in "Movement spell IDs".
+local MOVEMENT = "combatMovementCue"
+local function HasMovementSpell(spell)
+    for token in (P.Get(MOVEMENT, "spellIDs") or ""):gmatch("%d+") do
+        if tonumber(token) == spell then return true end
+    end
+    return false
+end
+
+local function ToggleMovementSpell(spell)
+    local kept, found = {}, false
+    for token in (P.Get(MOVEMENT, "spellIDs") or ""):gmatch("%d+") do
+        if tonumber(token) == spell then found = true else kept[#kept + 1] = token end
+    end
+    if not found then kept[#kept + 1] = tostring(spell) end
+    P.Set(MOVEMENT, "spellIDs", table.concat(kept, ", "))
+end
+
+local function AddMovementChoices(ctx, details, y, width)
+    local _, _, classID = UnitClass("player")
+    local spells = P.Suite.CDM.MovementSpells[classID]
+    if not spells then return y end
+    local title = P.Text(details, "Your class's movement spells", 16, y, width)
+    y = y - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 8
+    local half, column = math.floor((width - 8) / 2), 0
+    for _, spell in ipairs(spells) do
+        local name, icon = S.PublicText(C_Spell.GetSpellName(spell)), C_Spell.GetSpellTexture(spell)
+        if name then
+            local label = S.Public(icon) and icon and ("|T" .. icon .. ":16:16|t " .. name) or name
+            local button = P.Button(ctx, details, label, 16 + column * (half + 8), y, half,
+                function() ToggleMovementSpell(spell) end)
+            P.M.TrackRefresh(ctx, function() button:SetActive(HasMovementSpell(spell)) end)
+            column = 1 - column
+            if column == 0 then y = y - BUTTON_STEP end
+        end
+    end
+    return column == 1 and y - BUTTON_STEP or y
+end
+
 -- The settings rows of a feature: its tool actions, the rule grids of its sections, the
 -- Edit Mode entry and the feature's own extra buttons. Returns the next y. preview: the feature's preview,
 -- whose fields replace the rows of preview.inFields (QoLPreviewFields.lua).
@@ -307,6 +347,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
         end
         y = y - 12
     end
+    if group.id == MOVEMENT then y = AddMovementChoices(ctx, details, y, width - 32) - 4 end
     local element = EDIT_ELEMENTS[group.id]
     if element then y = AddEditModeAction(ctx, details, group.id, sectionId, y, width - 32, element) end
     if group.id == "xpBar" then

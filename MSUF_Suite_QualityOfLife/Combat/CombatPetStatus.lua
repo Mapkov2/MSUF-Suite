@@ -24,29 +24,42 @@ end
 
 local CARD = { width = 200, height = 34, fill = { .08, .07, .08, .91 }, stripe = 3 }
 
-local function Create(self)
-    if self.host then return end
-    local host, bg, stripe = S.QoLCard(CARD)
+-- The card of `view`: the module itself, or the menu sample on `parent`.
+local function Build(view, parent)
+    local host, bg, stripe = S.QoLCard(CARD, parent)
     local label = S.CreateFontString(host, nil, "OVERLAY")
     label:SetPoint("CENTER")
     S.SetFont(label, nil, 14, "OUTLINE")
     host:Hide()
-    self.host, self.bg, self.stripe, self.label = host, bg, stripe, label
+    view.host, view.bg, view.stripe, view.label = host, bg, stripe, label
+end
+
+local function Create(self)
+    if not self.host then Build(self) end
+end
+
+local function Paint(view, c)
+    S.SetFont(view.label, nil, 14, "OUTLINE")
+    S.PaintQoLCard(ID, c, view.bg)
+    S.QoLShapeCard("combat", view.host, view.bg, view.stripe)
+    S.QoLPulse(view.host, c.pulse)
 end
 
 local function Place(self)
-    local c = self.config
-    S.PaintQoLCard(ID, c, self.bg)
-    S.QoLShapeCard("combat", self.host, self.bg, self.stripe)
-    S.PlaceHost(self.host, c)
+    Paint(self, self.config)
+    S.PlaceHost(self.host, self.config)
+end
+
+local function Missing(view)
+    view.label:SetText(S.Text("Pet missing"))
+    view.label:SetTextColor(1, .8, .43)
+    view.stripe:SetColorTexture(1, .68, .3)
 end
 
 local function Update(self, event)
     if not self.active or not self.host then return end
     if S.editMode then
-        self.label:SetText(S.Text("Pet missing"))
-        self.label:SetTextColor(1, .8, .43)
-        self.stripe:SetColorTexture(1, .68, .3)
+        Missing(self)
         self.host:Show()
         return
     end
@@ -73,12 +86,10 @@ local function Update(self, event)
             self.host:Hide()
             return
         end
-        self.label:SetText(S.Text("Pet missing"))
-        self.label:SetTextColor(1, .8, .43)
-        self.stripe:SetColorTexture(1, .68, .3)
+        Missing(self)
     end
     -- The sound marks the warning appearing, not a repaint of the shown one.
-    if self.config.sound and not self.host:IsShown() then S.QoLWarningSound() end
+    if self.config.sound and not self.host:IsShown() then S.QoLWarningSound(self.config.soundChoice) end
     self.host:Show()
 end
 
@@ -134,7 +145,6 @@ end
 -- warning is on, so a respec made with it off left petClass stale.
 function M:Refresh()
     self.petClass = ExpectsPet(self.classFile)
-    S.SetFont(self.label, nil, 14, "OUTLINE")
     Place(self)
     SyncEvents(self)
     Update(self)
@@ -142,6 +152,16 @@ end
 
 function M:Disable()
     if self.host then self.host:Hide() end
+end
+
+-- Menu sample (Pages/QualityOfLife/QualityOfLifePreview.lua): the missing-pet warning in the current look.
+local function PaintSample(view, config)
+    Paint(view, config)
+    Missing(view)
+end
+
+function S.DrawPetStatusPreview(parent, config, _, viewport)
+    return S.QoLCardSample(parent, "suitePetStatusPreview", CARD, Build, PaintSample, config, viewport)
 end
 
 function M:RegisterMovers()

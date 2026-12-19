@@ -135,6 +135,7 @@ function Support.QoLStyleFixture(root, suite, palettes)
         [1] = { background = "0a1220", border = "41627a", accent = "57c7df",
             text = "f4f7fb", muted = "aab5c2" },
     }, Finish = function(callback, ...) return true, callback(...) end, AnchorPoints = Support.AnchorPoints(root),
+        CDM = { SoundKitFiles = { [316401] = 7466002 } },
         RGB = suite.RGB }
     Support.SquareShape(root, _G.MSUFSuite)
     -- The core's QoL card palette, which Bootstrap.lua publishes on the Suite table.

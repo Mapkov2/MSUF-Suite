@@ -216,11 +216,11 @@ local function EnsureSounds()
     end
     return sounds
 end
-local function BuildCooldownSounds(current)
+local function BuildCooldownSounds(current, noneLabel)
     current = type(current) == "string" and current or ""
     local kits = Page.BlizzardSounds()
     local n = 1
-    SoundItem(n, "", Tr("None"))
+    SoundItem(n, "", noneLabel or Tr("None"))
     local unavailable = current:find("^lsm:") and Page.SoundLabel(current) ~= current:sub(5)
     if current ~= "" and (unavailable or not current:find("^lsm:") and not KitListed(current, kits)) then
         n = n + 1
@@ -229,7 +229,9 @@ local function BuildCooldownSounds(current)
     return AddMediaSounds(AddKitSounds(n, kits)), current
 end
 
-local function OpenPicker(anchor, current, onPick, choices, onPlay)
+-- noneLabel: the list for a Suite setting outside the Cooldown Manager (P.BindSoundPicker): its
+-- empty value reads noneLabel, and the CDM's popover parent and mute note stay out.
+local function OpenPicker(anchor, current, onPick, choices, onPlay, noneLabel)
     if P.Combat() then return false end
     if sounds and sounds:IsShown() and sounds.anchor == anchor then
         sounds:Hide()
@@ -243,18 +245,19 @@ local function OpenPicker(anchor, current, onPick, choices, onPlay)
             SoundItem(index, index, Tr(label)).playable = index > 1
         end
     else
-        count, current = BuildCooldownSounds(current)
+        count, current = BuildCooldownSounds(current, noneLabel)
     end
-    local parent = not choices and Page.popover or nil
+    local own = noneLabel ~= nil
+    local parent = not choices and not own and Page.popover or nil
     Page.ClosePopups(parent)
     sounds.count, sounds.current, sounds.onPick, sounds.onPlay = count, current, onPick, onPlay
-    sounds.fixedChoices = choices ~= nil
+    sounds.fixedChoices = choices ~= nil or own
     sounds:SetHeight(choices and 50 + count * 22 or SOUND_H)
     Page.PlacePopup(sounds, anchor)
     sounds:SetFrameLevel(parent and parent:GetFrameLevel() + 20 or anchor:GetFrameLevel() + 20)
     sounds.search:SetShown(not choices)
     sounds.search:SetText("")
-    local muted = not choices and P.Get(Page.ID, "muteSounds") == true
+    local muted = not choices and not own and P.Get(Page.ID, "muteSounds") == true
     sounds.muteNote:SetShown(muted)
     sounds.scroll:SetPoint("TOPLEFT", sounds, "TOPLEFT", 12, choices and -38 or -66)
     sounds.scroll:SetPoint("BOTTOMRIGHT", sounds, "BOTTOMRIGHT", -26, muted and 32 or 12)
@@ -276,4 +279,37 @@ end
 
 function P.CloseSoundChoicePicker(anchor)
     if sounds and sounds.anchor == anchor then sounds:Hide() end
+end
+
+-- Settings with rule.soundPicker (the QoL warnings' "Sound"): the Cooldown Manager's sound list,
+-- where the empty value is the raid warning those warnings always played.
+local RAID_WARNING = "Raid warning"
+function P.SoundChoiceLabel(value)
+    if type(value) ~= "string" or value == "" then return Tr(RAID_WARNING) end
+    return Page.SoundLabel(value)
+end
+
+local function PlayWarning(value)
+    if P.PreviewCanvas.Runtime("MSUF_Suite_QualityOfLife", "QoLWarningSound") then P.S.QoLWarningSound(value) end
+end
+
+-- The rule row (P.RuleRow): a dropdown that shows the pick; P.BindSoundPicker makes its click open the list.
+function P.SoundPickerRow(row, id, Key)
+    row.kind = "dropdown"
+    row.values = function()
+        local value = P.Get(id, Key())
+        return { { value = value, text = P.SoundChoiceLabel(value) } }
+    end
+    row.get = function() return P.Get(id, Key()) end
+    row.set = function(value) P.Set(id, Key(), value or "") end
+end
+
+function P.BindSoundPicker(widget, id, rule, key)
+    widget:SetScript("OnClick", function(anchor)
+        if not P.RuleEnabled(id, rule) then return end
+        OpenPicker(anchor, P.Get(id, key), function(value)
+            if P.RuleEnabled(id, rule) then P.Set(id, key, value) end
+        end, nil, PlayWarning, Tr(RAID_WARNING))
+    end)
+    widget:HookScript("OnHide", P.CloseSoundChoicePicker)
 end

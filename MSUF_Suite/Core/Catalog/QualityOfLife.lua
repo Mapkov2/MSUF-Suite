@@ -481,26 +481,27 @@ B.Section("mapLandingShortcuts", "expansion_shortcuts", "Expansion shortcuts", {
     Bool("showMap", "Include world map", true),
 })
 
+-- The rules both warning cards end with: pulse, sound and placement (y: the default height).
+local function WarningCard(rules, y)
+    for _, rule in ipairs({ Bool("pulse", "Pulse while shown"), Bool("sound", "Play a warning sound"),
+        String("soundChoice", "Sound", "", 128), Number("scale", "Scale (%)", 100, 50, 200, 5),
+        Choice("point", "Anchor on screen", 5, NS.AnchorLabels), Number("x", "Horizontal position", 0, -4000, 4000),
+        Number("y", "Vertical position", y, -3000, 3000) }) do rules[#rules + 1] = rule end
+    return rules
+end
+
 B.Module("combatPetStatus", {
     title = "Pet status warning",
     description = "Show a movable warning when your pet is missing or dead.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "warning",
 })
-B.Section("combatPetStatus", "pet_status", "Pet status warning", {
+B.Section("combatPetStatus", "pet_status", "Pet status warning", WarningCard({
     Bool("showMissing", "Warn when pet is missing", true),
     Bool("showDead", "Warn when pet is dead", true),
     Bool("combatOnly", "Show only in combat"),
     Bool("anyClass", "Warn on classes without a permanent pet"),
-    Bool("sound", "Play a warning sound"),
-    Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
-    Number("x", "Horizontal position", 0, -4000, 4000),
-    Number("y", "Vertical position", 0, -3000, 3000),
-})
-for _, key in ipairs({ "point", "x", "y" }) do
-    NS.SuiteCatalog.combatPetStatus.rules[key].hidden = true
-end
+}, 0))
 
 B.Module("combatMovementCue", {
     title = "Movement ability cue",
@@ -515,18 +516,16 @@ B.Module("combatMovementCue", {
 local movementIDs = B.Tooltip(String("spellIDs", "Movement spell IDs", "", 128),
     "Spell IDs separated by commas, such as 1953 (Blink); Tooltip IDs shows a spell's ID on its tooltip.")
 movementIDs.ids = true
-B.Section("combatMovementCue", "movement_cue", "Movement ability cue", {
+B.Section("combatMovementCue", "movement_cue", "Movement ability cue", WarningCard({
     movementIDs,
+    Choice("layout", "Show", 1, { "Icon and text", "Text only", "Icon only" }),
     Bool("combatOnly", "Show only in combat", true),
     Number("duration", "Display duration (seconds)", 2.5, 1, 10, .5),
-    Bool("sound", "Play a warning sound"),
-    Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
-    Number("x", "Horizontal position", 0, -4000, 4000),
-    Number("y", "Vertical position", -120, -3000, 3000),
-})
-for _, key in ipairs({ "point", "x", "y" }) do
-    NS.SuiteCatalog.combatMovementCue.rules[key].hidden = true
+}, -120))
+for _, id in ipairs({ "combatPetStatus", "combatMovementCue" }) do
+    local rules = NS.SuiteCatalog[id].rules
+    for _, key in ipairs({ "point", "x", "y" }) do rules[key].hidden = true end
+    rules.soundChoice.soundPicker, rules.soundChoice.enableKey = true, "sound"
 end
 
 B.Module("burningRushCue", {

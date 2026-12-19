@@ -10,9 +10,54 @@ local Palette = suite.QoLCardPalette
 S.QoLStyle, S.QoLPalette, S.QoLColor, S.PaintQoLCard = Palette.Style, Palette.ByIndex, Palette.Color, Palette.Paint
 
 -- The warning sound of the alerts that offer one ("Play a warning sound",
--- config.sound).
-function S.QoLWarningSound()
+-- config.sound). choice: a pick from the Cooldown Manager's sound list
+-- (config.soundChoice, Options CooldownManagerSounds.lua): "kit:<id>",
+-- "file:<id>" or "lsm:<name>"; "" or a missing shared sound plays the raid warning.
+-- A Cooldown Viewer kit plays its file (suite.CDM.SoundKitFiles), as the CDM
+-- does: Forever has every file but lacks 26 of those kits.
+function S.QoLWarningSound(choice)
+    local kind, arg
+    if type(choice) == "string" then kind, arg = choice:match("^(%l+):(.+)$") end
+    local id = tonumber(arg)
+    if kind == "kit" and id then
+        local file = suite.CDM.SoundKitFiles[id]
+        if file then return PlaySoundFile(file, "Master") end
+        return PlaySound(id, "Master")
+    end
+    if kind == "file" and id then return PlaySoundFile(id, "Master") end
+    if kind == "lsm" then
+        local media = S.SharedMedia()
+        local path = media and media:Fetch("sound", arg, true)
+        if path then return PlaySoundFile(path, "Master") end
+    end
     PlaySound(SOUNDKIT.RAID_WARNING, "Master")
+end
+
+-- "Pulse while shown" on a card `host`: a slow alpha beat while it shows. The
+-- animation is built on the first refresh that turns it on and runs only while
+-- the card is visible; modules call this from their refresh, never per value.
+local pulses = setmetatable({}, { __mode = "k" })
+function S.QoLPulse(host, on)
+    local group = pulses[host]
+    if on and not group then
+        group = host:CreateAnimationGroup()
+        group:SetLooping("BOUNCE")
+        local fade = group:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(.45)
+        fade:SetDuration(.6)
+        fade:SetSmoothing("IN_OUT")
+        host:HookScript("OnShow", function() if group.on then group:Play() end end)
+        host:HookScript("OnHide", function() group:Stop() end)
+        pulses[host] = group
+    end
+    if not group then return end
+    group.on = on == true
+    if group.on and host:IsVisible() then
+        if not group:IsPlaying() then group:Play() end
+    else
+        group:Stop()
+    end
 end
 
 -- The text style choices of a surface (NS.AddQoLTextStyle: outline, rendering
@@ -29,8 +74,9 @@ end
 -- by spec.height when given. Its BACKGROUND fill covers it; its BORDER lines
 -- are four, a frame spec.edge pixels wide, or one down its left side,
 -- spec.stripe pixels wide. spec.fill and spec.line ({ r, g, b, a }) color
--- them until the module paints its palette (S.PaintQoLCard). Returns the
--- host, the fill and the lines (the four, or the stripe).
+-- them until the module paints its palette (S.PaintQoLCard). parent: a menu
+-- sample's stage (S.QoLCardSample) in place of UIParent. Returns the host,
+-- the fill and the lines (the four, or the stripe).
 local function FrameLines(host, spec)
     local lines = {}
     for i = 1, 4 do lines[i] = S.CreateTexture(host, nil, "BORDER") end
@@ -48,16 +94,35 @@ local function Stripe(host, spec)
     return stripe
 end
 
-function S.QoLCard(spec)
-    local host = S.CreateFrame(spec.kind or "Frame", nil, UIParent)
+function S.QoLCard(spec, parent)
+    local host = S.CreateFrame(spec.kind or "Frame", nil, parent or UIParent)
     if spec.width then host:SetSize(spec.width, spec.height) end
-    host:SetFrameStrata("HIGH")
+    host:SetFrameStrata(parent and parent:GetFrameStrata() or "HIGH")
+    if parent then host:SetFrameLevel(parent:GetFrameLevel() + 2) end
     host:EnableMouse(spec.mouse == true)
     local fill = S.CreateTexture(host, nil, "BACKGROUND")
     fill:SetAllPoints(host)
     fill:SetColorTexture(unpack(spec.fill))
     local lines = spec.edge and FrameLines(host, spec) or Stripe(host, spec)
     return host, fill, lines
+end
+
+-- A module card's menu sample (Pages/QualityOfLife/QualityOfLifePreview.lua):
+-- build(view, parent) makes it once under parent[field], paint(view, config)
+-- repaints it, and it fits the viewport. Returns its host.
+function S.QoLCardSample(parent, field, spec, build, paint, config, viewport)
+    local view = parent[field]
+    if not view then
+        view = {}
+        build(view, parent)
+        parent[field] = view
+    end
+    paint(view, config)
+    if viewport then
+        view.host:SetScale(math.min(viewport.scale, viewport.width / spec.width, viewport.height / spec.height))
+    end
+    view.host:Show()
+    return view.host
 end
 
 -- Places a Suite-owned surface on UIParent from its settings: the same

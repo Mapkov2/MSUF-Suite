@@ -22,8 +22,15 @@ local function Region()
     function region:SetTextColor() end
     function region:SetWidth() end
     function region:SetJustifyH() end
+    function region:SetFrameLevel() end
+    function region:GetFrameStrata() return "DIALOG" end
+    function region:GetFrameLevel() return 1 end
     function region:SetTexture(value) self.texture = value end
-    function region:SetText(value) self.text = value end
+    function region:SetText(value)
+        assert(self.font, "SetText before the font was set (the client refuses it)")
+        self.text = value
+    end
+    function region:SetShown(value) self.shown = value == true end
     function region:Show() self.shown = true end
     function region:Hide() self.shown = false end
     function region:IsShown() return self.shown end
@@ -75,7 +82,7 @@ for key, value in pairs({
         module.active, module.context, module.config = true, context, config
     end,
     CreateFrame = Region, CreateTexture = Region, CreateFontString = Region,
-    SetFont = function() end, Text = function(value) return value end,
+    SetFont = function(fontString) fontString.font = true end, Text = function(value) return value end,
     Public = function(value) return value ~= "secret" end,
     PublicText = function(value)
         return type(value) == "string" and value ~= "secret" and value or nil
@@ -166,4 +173,17 @@ assert(clock.Queued() == 0 and cue.host:IsShown() and cue.label.text == "Movemen
 suite.editMode = false
 cue:Disable()
 assert(not cue.host:IsShown(), "disable hides placement sample")
+local stage = Region()
+local sample = suite.DrawMovementCuePreview(stage, config, nil, { scale = 1, width = 400, height = 80 })
+assert(sample ~= cue.host and sample:IsShown()
+    and stage.suiteMovementCuePreview.label.text == "Spell 1953 ready for movement"
+    and stage.suiteMovementCuePreview.icon.texture == 2953, "menu sample shows Blink's cue")
+assert(suite.DrawMovementCuePreview(stage, config) == sample, "the menu sample is built once")
+config.layout = 2
+cue:Refresh()
+assert(cue.label:IsShown() and not cue.icon:IsShown() and not cue.bg:IsShown(), "Text only drops the icon and the card")
+config.layout = 3
+cue:Refresh()
+assert(cue.icon:IsShown() and not cue.label:IsShown() and cue.bg:IsShown(), "Icon only keeps the card")
+config.layout = nil
 print("Suite contextual movement cue lifecycle passed")

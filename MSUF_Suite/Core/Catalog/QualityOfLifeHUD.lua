@@ -49,6 +49,7 @@ B.Module("procAlerts", {
     end,
 })
 B.Section("procAlerts", "proc_alerts", "Proc alerts", {
+    Choice("style", "Style", 1, { "Card", "Icon", "Slim", "Banner", "Large icon", "Text" }),
     Choice("mode", "Spells to show", 1, { "All spell glows", "Selected spell IDs" }),
     B.String("spells", "Spell IDs separated by commas", "", 480),
     B.Color("color", "Proc alert color", "f5bf67"),
@@ -58,6 +59,7 @@ B.Section("procAlerts", "proc_alerts", "Proc alerts", {
     Number("minimumStacks", "Minimum stacks when count is readable", 0, 0, 40),
     B.String("auraOverrides", "Spell-to-buff IDs (spell:buff, separated by commas)", "", 720),
     Bool("sound", "Play a sound when a proc appears", false),
+    B.String("soundChoice", "Sound", "", 128),
     Number("scale", "Scale (%)", 100, 60, 175, 5),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 170, -3000, 3000),
@@ -67,6 +69,7 @@ do
     rules.spells.spells = true
     rules.pulseSpeed.enableKey = "pulse"
     rules.minimumStacks.enableKey, rules.auraOverrides.enableKey = "auraDetails", "auraDetails"
+    rules.soundChoice.soundPicker, rules.soundChoice.enableKey = true, "sound"
     rules.x.hidden, rules.y.hidden = true, true
 end
 

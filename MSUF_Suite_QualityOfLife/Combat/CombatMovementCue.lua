@@ -5,6 +5,7 @@ local M = {}
 local ID = "combatMovementCue"
 local MAX_IDS, THROTTLE, CHECK_INTERVAL = 8, 20, 1
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local SAMPLE_SPELL = 1953 -- Blink, the menu sample
 
 local function ParseIDs(raw)
     local ids, seen = {}, {}
@@ -22,30 +23,57 @@ local function ParseIDs(raw)
 end
 
 local CARD = { width = 230, height = 38, fill = { .07, .09, .12, .92 }, stripe = 3, line = { .86, .7, .38 } }
+-- "Show": icon and text on the card, the text alone without the card, or the icon alone on a square card.
+local LAYOUTS = {
+    { width = CARD.width, icon = true, text = true, card = true },
+    { width = CARD.width, text = true },
+    { width = CARD.height, icon = true, card = true },
+}
 
-local function Create(self)
-    if self.host then return end
-    local host, bg, stripe = S.QoLCard(CARD)
+-- The card of `view`: the module itself, or the menu sample on `parent`.
+local function Build(view, parent)
+    local host, bg, stripe = S.QoLCard(CARD, parent)
     local icon = S.CreateTexture(host, nil, "ARTWORK")
     icon:SetSize(27, 27)
-    icon:SetPoint("LEFT", 8, 0)
     local label = S.CreateFontString(host, nil, "OVERLAY")
-    label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-    label:SetPoint("RIGHT", host, "RIGHT", -8, 0)
-    label:SetJustifyH("LEFT")
-    S.SetFont(label, nil, 13, "OUTLINE")
+    S.SetFont(label, nil, 13, "OUTLINE") -- before any SetText: the menu sample writes its text right away
     host:Hide()
-    self.host, self.bg, self.stripe, self.icon, self.label = host, bg, stripe, icon, label
+    view.host, view.bg, view.stripe, view.icon, view.label = host, bg, stripe, icon, label
+end
+
+local function Create(self)
+    if not self.host then Build(self) end
+end
+
+local function Layout(view, layout)
+    local icon, label = view.icon, view.label
+    view.host:SetSize(layout.width, CARD.height)
+    icon:SetShown(layout.icon == true)
+    label:SetShown(layout.text == true)
+    view.bg:SetShown(layout.card == true)
+    view.stripe:SetShown(layout.card == true)
+    icon:ClearAllPoints()
+    icon:SetPoint(layout.text and "LEFT" or "CENTER", layout.text and 8 or 0, 0)
+    label:ClearAllPoints()
+    if layout.icon then label:SetPoint("LEFT", icon, "RIGHT", 8, 0) else label:SetPoint("LEFT", view.host, "LEFT", 8, 0) end
+    label:SetPoint("RIGHT", view.host, "RIGHT", -8, 0)
+    label:SetJustifyH(layout.icon and "LEFT" or "CENTER")
+end
+
+local function Paint(view, c)
+    Layout(view, LAYOUTS[c.layout] or LAYOUTS[1])
+    S.SetFont(view.label, nil, 13, "OUTLINE")
+    local style = S.PaintQoLCard(ID, c, view.bg)
+    S.QoLShapeCard("combat", view.host, view.bg, view.stripe)
+    S.QoLShapeIcon("combat", view.host, view.icon)
+    S.QoLColor(view.stripe, style.accent)
+    view.label:SetTextColor(S.RGB(style.text))
+    S.QoLPulse(view.host, c.pulse)
 end
 
 local function Place(self)
-    local c = self.config
-    local style = S.PaintQoLCard(ID, c, self.bg)
-    S.QoLShapeCard("combat", self.host, self.bg, self.stripe)
-    S.QoLShapeIcon("combat", self.host, self.icon)
-    S.QoLColor(self.stripe, style.accent)
-    self.label:SetTextColor(S.RGB(style.text))
-    S.PlaceHost(self.host, c)
+    Paint(self, self.config)
+    S.PlaceHost(self.host, self.config)
 end
 
 -- A spell that waits only for the global cooldown counts as ready. isActive
@@ -91,7 +119,7 @@ local function Show(self, name, icon, now)
     self.icon:SetTexture(icon or QUESTION)
     self.label:SetText(string.format(S.Text("%s ready for movement"), name))
     self.host:Show()
-    if self.config.sound then S.QoLWarningSound() end
+    if self.config.sound then S.QoLWarningSound(self.config.soundChoice) end
     self.context:After(self.config.duration, HideCue)
 end
 
@@ -133,7 +161,6 @@ function M:Refresh()
     self.lastChecked = nil
     SyncEvent(self)
     Place(self)
-    S.SetFont(self.label, nil, 13, "OUTLINE")
     self.context:Cancel(HideCue)
     if S.editMode then
         self.icon:SetTexture(QUESTION)
@@ -148,6 +175,18 @@ end
 function M:Disable()
     self.lastChecked = nil
     if self.host then self.host:Hide() end
+end
+
+-- Menu sample (Pages/QualityOfLife/QualityOfLifePreview.lua): Blink's cue in the current look.
+local function BuildSample(view, parent)
+    Build(view, parent)
+    local name, icon = S.PublicText(C_Spell.GetSpellName(SAMPLE_SPELL)), C_Spell.GetSpellTexture(SAMPLE_SPELL)
+    view.icon:SetTexture(S.Public(icon) and icon or QUESTION)
+    view.label:SetText(name and string.format(S.Text("%s ready for movement"), name) or S.Text("Movement ability ready"))
+end
+
+function S.DrawMovementCuePreview(parent, config, _, viewport)
+    return S.QoLCardSample(parent, "suiteMovementCuePreview", CARD, BuildSample, Paint, config, viewport)
 end
 
 function M:RegisterMovers()

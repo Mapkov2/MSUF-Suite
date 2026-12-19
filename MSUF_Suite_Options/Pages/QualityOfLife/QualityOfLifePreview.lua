@@ -6,12 +6,16 @@ local EXPORTS = {
     lootRolls = "DrawLootRollPreview", actionTracker = "DrawActionTrackerPreview",
     battleRes = "DrawBattleResPreview", enemyCastStack = "DrawEnemyCastStackPreview",
     lootWindow = "DrawLootWindowPreview", cursorEffects = "DrawCursorPreview",
+    procAlerts = "DrawProcAlertsPreview", combatPetStatus = "DrawPetStatusPreview",
+    combatMovementCue = "DrawMovementCuePreview",
 }
 -- Previews with a layer editor (Pages/QoLLayerEditor.lua), by their P field.
 local EDITORS = { battleRes = "BattleResEditor", lootWindow = "LootWindowEditor" }
 local LOOT_TEST_START = "Test loot rolls"
 local LOOT_TEST_STOP = "End loot roll test"
-local RETAIL = { cursorEffects = true, skyriding = true, battleRes = true, enemyCastStack = true }
+local RETAIL = { cursorEffects = true, skyriding = true, battleRes = true, enemyCastStack = true, combatMovementCue = true }
+-- The combat cues' small samples.
+local SMALL = { procAlerts = true, combatPetStatus = true, combatMovementCue = true }
 local function GlossGate(rule)
     if rule.key == "glossEnabled" or rule.key == "glossStrength" then
         return P.Suite.GlossMaterial.Available(), "This look requires MSUF 7.0."
@@ -31,6 +35,9 @@ local TARGETS = {
     battleRes = { key = "scale" },
     enemyCastStack = { key = "rowHeight" },
     lootWindow = { key = "width" },
+    procAlerts = { key = "style" },
+    combatPetStatus = { key = "look" },
+    combatMovementCue = { key = "look" },
 }
 
 local function OpenTarget(ui, key)
@@ -316,7 +323,7 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     local editor = EDITORS[id] and P[EDITORS[id]] or nil
     local room = width - 32
 
-    local height = stageHeight or id == "xpBar" and 160 or (editor or id == "glimmer") and 190 or 230
+    local height = stageHeight or SMALL[id] and 80 or id == "xpBar" and 160 or (editor or id == "glimmer") and 190 or 230
     local stage = CreateFrame("Frame", nil, parent, editor and "BackdropTemplate" or nil)
     stage:SetSize(room, height)
     stage:SetClipsChildren(true)

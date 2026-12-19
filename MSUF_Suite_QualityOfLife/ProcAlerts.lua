@@ -8,6 +8,21 @@ local SHOW_EVENTS = { GLOW_SHOW, GLOW_HIDE, "PLAYER_ENTERING_WORLD", "PLAYER_DEA
 local SHOW_ALL, FILTER_LIST = 1, 2
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CUE_WIDTH, CUE_HEIGHT, GAP = 128, 44, 6
+-- The style choice: static anchors set once per refresh, so every style costs the same per proc.
+-- icon: its size ("fill": inset in the frame, the line behind it as a border; nil: none). font: the
+-- name's size (nil: no name); textY puts the name under the icon. line: bottom, left or border.
+-- card: the dark fill. tint: the name takes the proc colour.
+local CARD = 1
+local STYLES = {
+    { width = CUE_WIDTH, height = CUE_HEIGHT, icon = 27, iconAt = "LEFT", iconX = 7, iconY = 1, font = 12, card = true },
+    { width = CUE_HEIGHT, height = CUE_HEIGHT, icon = "fill", line = "border" },
+    { width = 150, height = 24, icon = 18, iconAt = "LEFT", iconX = 6, iconY = 0, font = 11, line = "left", card = true },
+    { width = 240, height = 34, icon = 24, iconAt = "LEFT", iconX = 8, iconY = 0, font = 15, justify = "CENTER", card = true },
+    { width = 84, height = 80, icon = 50, iconAt = "TOP", iconX = 0, iconY = -6, font = 11, textY = -60,
+        justify = "CENTER", card = true },
+    { width = 200, height = 24, font = 16, justify = "CENTER", tint = true },
+}
+local SAMPLES = { "Interface\\Icons\\Spell_Nature_Lightning", "Interface\\Icons\\Spell_Holy_InnerFire" }
 local MAX_GLOWS = 40
 local Module = { cues = {}, activeBySpell = {}, spellFilter = {}, auraIDs = {}, glows = {}, glowOrder = {}, shown = 0 }
 
@@ -26,15 +41,10 @@ local function CreateCue(host)
     line:SetPoint("BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", 0, 0)
     line:SetHeight(2)
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("LEFT", 7, 1)
-    icon:SetSize(27, 27)
+    local icon = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     icon:SetTexCoord(.08, .92, .08, .92)
     local text = frame:CreateFontString(nil, "OVERLAY")
-    S.SetFont(text, nil, 12, "OUTLINE")
-    text:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    text:SetPoint("RIGHT", -5, 0)
-    text:SetJustifyH("LEFT")
+    S.SetFont(text, nil, 12, "OUTLINE") -- the Icon style hides the name but still writes it
     text:SetWordWrap(false)
     local cooldown = S.CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
     cooldown:SetAllPoints(icon)
@@ -57,6 +67,66 @@ local function CreateCue(host)
         fade = fade, cooldown = cooldown, cooldowns = { cooldown }, stacks = stacks }
 end
 
+local function StyleOf(config)
+    return STYLES[config.style] and config.style or CARD
+end
+
+local function ApplyStyle(cue, style)
+    if cue.style == style then return end
+    cue.style = style
+    local spec, frame, icon, line, text = STYLES[style], cue.frame, cue.icon, cue.line, cue.text
+    frame:SetSize(spec.width, spec.height)
+    icon:ClearAllPoints()
+    line:ClearAllPoints()
+    text:ClearAllPoints()
+    cue.background:SetShown(spec.card == true)
+    icon:SetShown(spec.icon ~= nil)
+    text:SetShown(spec.font ~= nil)
+    cue.tint = spec.tint
+    if spec.icon == "fill" then
+        icon:SetPoint("TOPLEFT", 2, -2)
+        icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    elseif spec.icon then
+        icon:SetPoint(spec.iconAt, spec.iconX, spec.iconY)
+        icon:SetSize(spec.icon, spec.icon)
+    end
+    if spec.line == "border" then
+        line:SetAllPoints(frame)
+    elseif spec.line == "left" then
+        line:SetPoint("TOPLEFT", 0, 0)
+        line:SetPoint("BOTTOMLEFT", 0, 0)
+        line:SetWidth(3)
+    else
+        line:SetPoint("BOTTOMLEFT", 0, 0)
+        line:SetPoint("BOTTOMRIGHT", 0, 0)
+        line:SetHeight(2)
+    end
+    if not spec.font then return end
+    S.SetFont(text, nil, spec.font, "OUTLINE")
+    text:SetJustifyH(spec.justify or "LEFT")
+    if not spec.tint then text:SetTextColor(1, 1, 1) end
+    if spec.textY then
+        text:SetPoint("TOPLEFT", 4, spec.textY)
+        text:SetPoint("TOPRIGHT", -4, spec.textY)
+    elseif spec.icon then
+        text:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        text:SetPoint("RIGHT", -5, 0)
+    else
+        text:SetPoint("LEFT", 4, 0)
+        text:SetPoint("RIGHT", -4, 0)
+    end
+end
+
+local function Lay(host, cues, n, style)
+    local spec = STYLES[style]
+    host:SetSize(n * spec.width + (n - 1) * GAP, spec.height)
+    for index = 1, n do
+        local frame = cues[index].frame
+        frame:ClearAllPoints()
+        frame:SetPoint("LEFT", host, "LEFT", (index - 1) * (spec.width + GAP), 0)
+    end
+end
+
 local function Prepare(self)
     if self.host then return end
     local host = S.CreateFrame("Frame", nil, UIParent)
@@ -73,6 +143,7 @@ local function Paint(cue, config, texture, name)
     cue.text:SetText(name)
     local r, g, b = S.RGB(config.color)
     cue.line:SetColorTexture(r, g, b, 1)
+    if cue.tint then cue.text:SetTextColor(r, g, b) end
     cue.frame:Show()
     if config.pulse and not cue.pulse:IsPlaying() then
         cue.fade:SetDuration(config.pulseSpeed / 1000)
@@ -103,13 +174,7 @@ local function Arrange(self)
         self.host:Hide()
         return
     end
-    local width = n * CUE_WIDTH + (n - 1) * GAP
-    self.host:SetWidth(width)
-    for index = 1, n do
-        local frame = self.cues[index].frame
-        frame:ClearAllPoints()
-        frame:SetPoint("LEFT", self.host, "LEFT", (index - 1) * (CUE_WIDTH + GAP), 0)
-    end
+    Lay(self.host, self.cues, n, self.style)
     self.host:SetAlpha(HUD and not self.preview and HUD.Factor(ID) or 1)
     self.host:Show()
 end
@@ -147,7 +212,7 @@ local function Add(self, spell, silent)
         local now = GetTime()
         if now >= (self.soundAt or 0) then
             self.soundAt = now + .35
-            PlaySound(SOUNDKIT.RAID_WARNING, "Master")
+            S.QoLWarningSound(self.config.soundChoice)
         end
     end
     return cue
@@ -204,7 +269,8 @@ local function RefreshCues(self, silent)
                 local cue = position and self.cues[position] or Add(self, spell, silent)
                 if cue then
                     if not position then moved = true end
-                    if self.config.auraDetails then DisplayAura(cue, count, start, duration) end
+                    -- The timer and stacks sit on the icon: the Text style has none.
+                    if self.config.auraDetails and STYLES[self.style].icon then DisplayAura(cue, count, start, duration) end
                 end
             end
         end
@@ -268,8 +334,10 @@ end
 
 function Module:Refresh()
     Prepare(self)
+    self.style = StyleOf(self.config)
     -- STYLE > Shapes: each cue card clipped to the combat helpers' shape, once per refresh.
     for _, cue in ipairs(self.cues) do
+        ApplyStyle(cue, self.style)
         S.QoLShapePanel("combat", cue.frame, cue.background, cue.line)
         S.QoLShapeIcon("combat", cue.frame, cue.icon, cue.cooldowns)
     end
@@ -300,6 +368,33 @@ function Module:Disable()
     wipe(self.glows)
     wipe(self.glowOrder)
     if self.host then Clear(self) end
+end
+
+-- Menu sample (Pages/QualityOfLife/QualityOfLifePreview.lua): two cues in the chosen style, the second with stacks.
+function S.DrawProcAlertsPreview(parent, config, _, viewport)
+    local view = parent.suiteProcAlertsPreview
+    if not view then
+        view = { host = S.CreateFrame("Frame", nil, parent), cues = {} }
+        view.host:EnableMouse(false)
+        for index = 1, #SAMPLES do view.cues[index] = CreateCue(view.host) end
+        parent.suiteProcAlertsPreview = view
+    end
+    local style = StyleOf(config)
+    for index, cue in ipairs(view.cues) do
+        ApplyStyle(cue, style)
+        S.QoLShapePanel("combat", cue.frame, cue.background, cue.line)
+        S.QoLShapeIcon("combat", cue.frame, cue.icon, cue.cooldowns)
+        WipeCue(cue)
+        Paint(cue, config, SAMPLES[index], S.Text("Proc alert"))
+        if index == 2 and config.auraDetails and STYLES[style].icon then DisplayAura(cue, 3) end
+    end
+    Lay(view.host, view.cues, #view.cues, style)
+    if viewport then
+        local width, height = view.host:GetSize()
+        view.host:SetScale(math.min(viewport.scale, viewport.width / width, viewport.height / height))
+    end
+    view.host:Show()
+    return view.host
 end
 
 function Module:RegisterMovers()

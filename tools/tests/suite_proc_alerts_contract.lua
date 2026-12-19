@@ -7,7 +7,10 @@ local function NewWidget()
     function w:IsShown() return self.visible end
     function w:SetCooldown(start, duration) self.timer = { start, duration } end
     function w:Clear() self.timer = nil end
-    function w:SetText(value) self.text = value end
+    function w:SetText(value)
+        assert(self.font, "SetText before the font was set (the client refuses it)")
+        self.text = value
+    end
     function w:Play() self.playing = true end
     function w:Stop() self.playing = false end
     function w:IsPlaying() return self.playing end
@@ -18,7 +21,7 @@ local function NewWidget()
 end
 
 local secret = {}
-local stacks, restricted, sounds = 0, false, 0
+local stacks, restricted, sounds, soundChoice = 0, false, 0, nil
 local function Public(value) return value ~= secret end
 local function Finite(value) return type(value) == "number" and math.abs(value) < math.huge end
 local function Once()
@@ -37,10 +40,11 @@ C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
 end }
 local module
 local S = {
-    CreateFrame = NewWidget, SetFont = Once(), PlaceHost = Once(), RGB = function() return 1, .5, .3 end,
+    CreateFrame = NewWidget, SetFont = function(fontString) fontString.font = true end, PlaceHost = Once(), RGB = function() return 1, .5, .3 end,
     Install = function(_, value) module = value end, Public = Public, Finite = Finite,
     PublicText = function(value) return Public(value) and type(value) == "string" and value or nil end,
     Text = function(value) return value end,
+    QoLWarningSound = function(choice) sounds, soundChoice = sounds + 1, choice end,
 }
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ProcAlerts.lua"))("QoL", { Suite = S, NS = {} })
@@ -50,7 +54,7 @@ module.context = {
     RemoveEvent = function(_, event) handlers[event] = nil end,
 }
 module.config = { mode = 2, spells = "11", auraOverrides = "11:99", auraDetails = true,
-    minimumStacks = 2, color = "ffffff", pulse = true, pulseSpeed = 440, sound = true }
+    minimumStacks = 2, color = "ffffff", pulse = true, pulseSpeed = 440, sound = true, soundChoice = "kit:316401" }
 local function Fire(event, value)
     local handler = handlers[event]
     if handler then handler(module, event, value) end
@@ -63,7 +67,7 @@ Fire(show, 11)
 assert(handlers.UNIT_AURA and module.shown == 0, "readable stacks below the threshold must be hidden")
 stacks = 2
 Fire("UNIT_AURA", "player")
-assert(module.shown == 1 and sounds == 1)
+assert(module.shown == 1 and sounds == 1 and soundChoice == "kit:316401", "the chosen sound plays")
 assert(module.cues[1].cooldown.timer[2] == 10 and module.cues[1].stacks.text == 2)
 Fire(show, 11)
 assert(module.shown == 1 and sounds == 1, "duplicate native glow")
@@ -83,6 +87,26 @@ assert(module.shown == 1, "native events cannot hide the edit sample")
 S.editMode = false
 module:Refresh()
 assert(module.shown == 0)
+assert(module.cues[1].text.visible and module.cues[1].background.visible, "Card is the default style")
+module.config.style = 2
+module:Refresh()
+assert(not module.cues[1].text.visible and not module.cues[1].background.visible, "Icon style drops the text and card")
+module.config.style = 3
+module:Refresh()
+assert(module.cues[1].text.visible, "Slim style keeps the name")
+module.config.style = 6
+module:Refresh()
+assert(module.cues[1].text.visible and not module.cues[1].icon.visible and not module.cues[1].background.visible,
+    "Text style shows only the name")
+module.config.style = 99
+module:Refresh()
+assert(module.style == 1, "an unknown style falls back to Card")
+module.config.style = 3
+local stage = NewWidget()
+local sample = S.DrawProcAlertsPreview(stage, module.config)
+local cues = stage.suiteProcAlertsPreview.cues
+assert(sample.visible and #cues == 2 and cues[1].frame.visible and cues[2].stacks.text == 3, "menu sample")
+assert(S.DrawProcAlertsPreview(stage, module.config) == sample, "the sample is built once")
 module:Disable()
 assert(not module.host.visible)
 print("Proc alerts validated")

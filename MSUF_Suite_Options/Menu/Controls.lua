@@ -229,6 +229,8 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         end
         row.get = function() return P.Get(id, Key()) end
         row.set = function(value) P.Set(id, Key(), value or "") end
+    elseif rule.soundPicker and P.SoundPickerRow then -- CooldownManagerSounds.lua
+        P.SoundPickerRow(row, id, Key)
     elseif rule.choices then
         row.kind, row.values = "dropdown", ChoiceValues(rule)
         local gates = P.ChoiceGates[id]
@@ -366,6 +368,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             entries[#entries + 1] = { rule = rule, widget = widget, row = id == "nameplates" and data or nil,
                 stateLabel = stateful and widget and (HM.GetControlLabel(widget) or HM.GetControlTitle(widget)), stateRow = stateful and data }
             if rule.tooltip and widget then M.AddTooltip(widget, Tr(rule.label), Tr(rule.tooltip), { hook = true }) end
+            if rule.soundPicker and widget and P.BindSoundPicker then P.BindSoundPicker(widget, id, rule, keyFn and keyFn(rule.key) or rule.key) end
         end
         y = grid.bottomY
     end

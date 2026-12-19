@@ -209,6 +209,14 @@ local function Widget()
     function methods:AddMessage(...) self.messages[#self.messages + 1] = { ... } end
     function methods:Clear() self.messages = {} end
     function methods:SetFading(value) self.fading = value end
+    function methods:IsVisible() return self.shown end
+    function methods:GetFrameLevel() return 1 end
+    function methods:HookScript(name, callback) self.hooks = self.hooks or {} self.hooks[name] = callback end
+    function methods:Play() self.playing = true end
+    function methods:Stop() self.playing = false end
+    function methods:IsPlaying() return self.playing == true end
+    function methods:CreateAnimation() return Widget() end
+    function methods:CreateAnimationGroup() self.animation = Widget() return self.animation end
     return setmetatable(widget, { __index = function(_, key)
         if methods[key] then return methods[key] end
         if type(key) == "string" and key:match("^%u") then return function() end end
@@ -466,6 +474,42 @@ local function Cue(duration, sound)
     return module
 end
 
+-- The chosen sound, the pulse while shown and the menu sample of the pet warning.
+local function PetLooks()
+    local w = World()
+    UnitClassBase = function() return "HUNTER" end
+    UnitExists = function() return false end
+    C_SpellBook = { IsSpellKnown = function(id) return id == 883 end }
+    local config = Defaults("combatPetStatus")
+    config.sound, config.pulse, config.soundChoice = true, true, "kit:7"
+    local module = w:Start("combatPetStatus", "CombatPetStatus", config)
+    local playSound, played = PlaySound, nil
+    PlaySound = function(id) played = id end
+    PlaySoundFile = function(file) played = "file " .. file end
+    module:Enable()
+    Check(played == 7, "the pet warning ignored its chosen sound")
+    config.soundChoice = "kit:316401"
+    module.host:Hide()
+    module:Refresh()
+    PlaySound, PlaySoundFile, config.sound = playSound, nil, false
+    Check(played == "file 7466002", "a Cooldown Viewer kit did not play its file (Forever lacks some kits)")
+    local pulse = module.host.animation
+    Check(pulse and module.host.shown and not pulse.playing, "the pulse started before the warning showed")
+    module.host.hooks.OnShow()
+    Check(pulse.playing, "the shown pet warning does not pulse")
+    module.host:Hide()
+    module.host.hooks.OnHide()
+    Check(not pulse.playing, "the hidden pet warning kept pulsing")
+    config.pulse = false
+    module:Refresh()
+    Check(not pulse.playing and module.host.animation == pulse, "the pulse was not turned off or was built again")
+    local stage = Widget()
+    local sample = w.S.DrawPetStatusPreview(stage, config, nil, { scale = 1, width = 400, height = 80 })
+    Check(sample.shown and sample ~= module.host and stage.suitePetStatusPreview.label.text == "Pet missing",
+        "no pet warning sample in the menu")
+    Check(w.S.DrawPetStatusPreview(stage, config) == sample, "the pet sample was built again")
+end
+
 local function MovementCue()
     local cue = Cue(2.5, true)
     Check(Heard(function() cue.events.PLAYER_STARTED_MOVING(cue) end) == 1 and cue.host.shown, "the movement cue is not heard")
@@ -598,6 +642,7 @@ StatsText()
 TextStyleHelper()
 DurabilitySound()
 PetSound()
+PetLooks()
 MovementCue()
 ReminderSound()
 SoundProfiles()

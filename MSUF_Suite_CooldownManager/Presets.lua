@@ -479,21 +479,7 @@ local CATEGORY_CLASS = {
         [12] = { 179057, 217832, 211881, 202138, 207684 }, -- Chaos Nova, Imprison, Fel Eruption, Sigil of Chains, Sigil of Misery
         [13] = { 360806, 358385, 372048 }, -- Sleep Walk, Landslide, Oppressing Roar
     },
-    movement = {
-        [1] = { 100, 6544, 3411, 385952 }, -- Charge, Heroic Leap, Intervene, Shield Charge
-        [2] = { 1044, 190784 },            -- Blessing of Freedom, Divine Steed
-        [3] = { 781, 186257 },             -- Disengage, Aspect of the Cheetah
-        [4] = { 2983, 36554, 195457 },     -- Sprint, Shadowstep, Grappling Hook
-        [5] = { 73325, 121536 },           -- Leap of Faith, Angelic Feather
-        [6] = { 212552, 48265 },           -- Wraith Walk, Death's Advance
-        [7] = { 192063, 79206, 2645, 192077 }, -- Gust of Wind, Spiritwalker's Grace, Ghost Wolf, Wind Rush Totem
-        [8] = { 1953, 212653 },            -- Blink, Shimmer
-        [9] = { 48020, 111400 },           -- Demonic Circle: Teleport, Burning Rush
-        [10] = { 109132, 115008, 119996, 116841 }, -- Roll, Chi Torpedo, Transcendence: Transfer, Tiger's Lust
-        [11] = { 1850, 106898, 77761, 77764, 102401, 252216 }, -- Dash, Stampeding Roar (three), Wild Charge, Tiger Dash
-        [12] = { 195072, 198793 },         -- Fel Rush, Vengeful Retreat
-        [13] = { 358267 },                 -- Hover
-    },
+    movement = P.NS.CDM.MovementSpells, -- core Catalog/CooldownManagerData.lua
     battlerez = {
         [2] = { 391054 },                  -- Intercession
         [6] = { 61999 },                   -- Raise Ally
