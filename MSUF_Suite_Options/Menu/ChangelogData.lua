@@ -13,6 +13,7 @@ local groups = {
         sections[#sections + 1] = { title = "Character Panel, Skinning and Tooltips", bullets = {
             "Character Panel adds gear swapping, currency tracking into Bags from the currency context menu, look presets, a Basic skin preview, and keeps Blizzard's native Character window unskinned when the Character Panel module is off.",
             "Skinning adds the ModernUI2010 look preset (sharp square panels, 1 px black borders, matte charcoal surfaces and classic blue focus), flat Blizzard activity buttons (enabled by default) and refined generic/major window skinning.",
+            "Skinning now covers the whole Achievement window: frame, summary, cards, categories, criteria, filters and search.",
             "Thank you ElvUI for being a great addon. All love, Mapko.",
             "Tooltips now allow hovered player inspects in combat, guard mount aura reads against secret auras instead of combat lockdown, and add multi-select group hints to the tooltip preview.",
         } }
@@ -21,6 +22,7 @@ local groups = {
             "Added a Show Dev Mode in menu toggle and `/msufdev show` / `/msufdev hide` slash commands so Dev Mode can stay pinned in the sidebar even while no diagnostic is active.",
             "Refined DataTexts geometry and previews, Chat window primary-frame styling, Installer review step ordering and duplicate-label handling, Quality of Life accordion row dividers and hover highlights, and Overview module counting.",
             "Adjusted Action Bars selection behavior, Bags look card height and preview scaling, Minimap drawer label placement, Shapes caption phrasing and HUD Adventure planner naming.",
+            "Page search results now lay out at the popup's final width, and every Announcements banner color now sits behind the Headline color dots.",
             "Updated translations for ModernUI2010, Dev Mode, Blizzard base size and Flat Blizzard activity buttons across all ten Suite locale packs.",
         } }
         entries[#entries + 1] = { version = "0.91 Beta", date = "2026-12-19", sections = {} }
@@ -807,7 +809,7 @@ function P.CreateChangelog()
     local entries = {}
     for _, append in ipairs(groups) do append(entries) end
     return {
-        sourceSha256 = "C1EF0424C63F2C803EBB1880359CBC2BB36DF075661A043519C2192F71002818",
+        sourceSha256 = "D0EA2F56371644C9EDEC16FDF5F758D5CF0AB9C8D55ACAA9F19AF0F9B514465A",
         currentVersion = "0.92 Beta",
         entries = entries,
     }
