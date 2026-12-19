@@ -248,7 +248,7 @@ do
     local open, active, park = P.S.OpenEditMode, M.IsMSUFEditModeActive, M.ParkMenuForEditMode
     local selected, parked
     M.IsMSUFEditModeActive = function() return selected ~= nil end
-    M.ParkMenuForEditMode = function(focus) parked = focus end
+    M.ParkMenuForEditMode = function() parked = true end
     P.S.OpenEditMode = function(id, key, strict, popup)
         assert(id == ID and strict and popup, "toolbar must open only the requested mover")
         selected = key

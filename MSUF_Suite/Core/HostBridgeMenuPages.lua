@@ -38,7 +38,7 @@ local function WatchMoveToolbar(menu, toolbar)
                 Suite.Dispatch(target.click)
                 enteringMove = nil
                 if menu.IsMSUFEditModeActive(true) then
-                    menu.ParkMenuForEditMode(true)
+                    menu.ParkMenuForEditMode()
                     return
                 end
             end
