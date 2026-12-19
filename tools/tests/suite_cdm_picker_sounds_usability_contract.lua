@@ -218,7 +218,8 @@ end
 local function SpellSearch()
     local resolver
     Page.spellSearchRegistered = nil
-    P.M.RegisterSearchTargetResolver = function(_, fn) resolver = fn; return true end
+    -- The page registers a resolver per target kind (spell options, specialization); this test drives the spell one.
+    P.M.RegisterSearchTargetResolver = function(name, fn) if name == "MSUF_Suite.CDMSpell" then resolver = fn end; return true end
     P.AppendToolSearchActions, P.AppendGraphicsSearchRows = function() end, function() end
     P.QualityOfLifeSearchFeatures = {}
     assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewProperties.lua"))("test", P)

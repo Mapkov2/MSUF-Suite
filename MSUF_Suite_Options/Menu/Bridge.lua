@@ -300,7 +300,7 @@ function P.Refresh()
     P.dataRevision = (P.dataRevision or 0) + 1
     if rawget(P, "RefreshMinimapPreview") then P.RefreshMinimapPreview() end
     P.ForgetAvailability()
-    P.InvalidateSearch()
+    if rawget(P, "SearchValuesWritten") then P.SearchValuesWritten() else P.InvalidateSearch() end
     if rawget(P, "RefreshSkinPageShape") then P.RefreshSkinPageShape() end
     if rawget(P, "RefreshDataTextPageShape") then P.RefreshDataTextPageShape() end
     if M.RequestRefresh then M.RequestRefresh(nil, "suite") end

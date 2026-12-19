@@ -452,7 +452,7 @@ local function BindFeatureSwitch(ctx, group, sectionId, onChanged, toggle, body)
     return FeatureKeywords(group), toggle
 end
 
-V.GroupEnabled = GroupEnabled
+V.GroupEnabled, V.SetGroupEnabled = GroupEnabled, SetGroupEnabled
 V.FeatureSectionId, V.FeatureRules = FeatureSectionId, FeatureRules
 V.BindFeatureSwitch, V.BuildFeatureDetails = BindFeatureSwitch, BuildFeatureDetails
 function V.HasDetails(group, rules)

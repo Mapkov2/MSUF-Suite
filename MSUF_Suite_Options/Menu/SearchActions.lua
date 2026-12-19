@@ -76,7 +76,8 @@ local function PrepareQoLActions()
     return {
         xpBar = { { "resetSession", "Reset session" } },
         innervateCue = { { "target", "Use current player target" } },
-        loadoutReminder = { { "saveCurrent", "Save current build and loot spec" }, { "clearSaved", "Clear saved selection" } },
+        loadoutReminder = { { "test", "Show the reminder now" }, { "saveCurrent", "Save current build and loot spec" },
+            { "clearSaved", "Clear saved selection" }, { "dungeonAbilities", "Set required abilities for this dungeon" } },
         dungeonPortals = { { "portals", "Choose dungeon portals" } },
     }
 end
@@ -118,6 +119,20 @@ local function DataTextTerms(id, key, keywords)
     end
 end
 
+-- Opens the picker once the page is shown (the resolver runs before the host builds the page).
+local function ResolveCDMSpecialization(pageKey, target)
+    local page = P.CDMPage
+    if type(target) ~= "table" or target.prepareKind ~= "suiteCDMSpec" or pageKey ~= page.PAGE then return end
+    if P.Combat() then return false end
+    C_Timer.After(0, function()
+        local ui = page.ui
+        if ui and ui.openSpecialization and not P.Combat() and not (ui.targets and ui.targets:IsShown()) then
+            ui.openSpecialization()
+        end
+    end)
+    return pageKey, { sectionId = page.PREVIEW_SECTION, label = target.label }
+end
+
 -- A spell's own options (Pages/CooldownManagerPopover.lua, P.CDMPage.FIELDS) open
 -- by clicking the spell in the Spells list, so their rows lead to that list.
 -- Options that follow a bar setting are found by that bar setting already.
@@ -130,6 +145,7 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
     if not page.spellSearchRegistered then
         page.spellSearchRegistered = P.Suite.HostBridge.RegisterSearchTargetResolver(P.M,
             "MSUF_Suite.CDMSpell", P.ResolveCDMSpellSearchTarget)
+        P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.CDMSpecialization", ResolveCDMSpecialization)
     end
     local shown = {}
     for _, row in ipairs(rows) do
@@ -154,6 +170,15 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
         if not field.bar then Row(field.label, SPELL_OPTION_KINDS[field.kind] or "button", field.auraLabel, field.key) end
     end
     for i, label in ipairs(SPELL_ACTIONS) do Row(label, "button", nil, i) end
+    -- The class/specialization picker opens from the header's More menu (F06): its result opens it.
+    local words = {}
+    for _, word in ipairs({ "Specialization", "Edit specialization", "Edit class", "Characters in this profile" }) do
+        words[#words + 1], words[#words + 2] = word, Tr(word)
+    end
+    rows[#rows + 1] = {
+        pageKey = spec.page, kind = "button", label = Tr("Specialization"), sectionId = page.PREVIEW_SECTION,
+        suiteModuleId = "cooldownManager", section = Tr(spec.title), keywords = words, prepareKind = "suiteCDMSpec",
+    }
 end
 
 -- Add(id, key, label, sectionId, classification, kind, feature, extra) below.
@@ -387,7 +412,8 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
             pageKey = pageKey, kind = kind or "button", label = Tr(label),
             sectionId = sectionId, controlId = meta.controlId, settingKey = meta.settingKey,
             suiteModuleId = id, suiteFeatureSwitch = feature and feature.id == id and feature.switch or nil,
-            section = extra and extra.section or feature and Tr(feature.title) or Tr(spec.title), keywords = keywords,
+            -- The page's own title: no client tag (F15).
+            section = extra and extra.section or feature and P.QoLView.FeatureTitle(feature) or Tr(spec.title), keywords = keywords,
         }
     end
 
@@ -414,4 +440,72 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     AddQualityOfLifeRows(Add, checkpoint)
     AddSpellOptionRows(rows, pagesByKey, checkpoint)
     P.AppendGraphicsSearchRows(rows)
+end
+
+local function ModuleAvailable(id)
+    return P.catalog[id] ~= nil and P.Available(id) == true
+end
+
+-- Which data bars exist and the values their rows' text comes from (bar names, place sources).
+function P.SearchDataBarsSignature()
+    if not ModuleAvailable("dataTexts") then return "" end
+    local Suite, config, parts = P.Suite, P.S.Config("dataTexts"), {}
+    for _, bar in ipairs(Suite.DataTextBarIDs(config)) do
+        parts[#parts + 1] = bar .. "=" .. Suite.DataTextBarName(config, bar)
+        for slot = 1, Suite.DataTextSlotLimit do parts[#parts + 1] = tostring(config["bar" .. bar .. "Slot" .. slot]) end
+    end
+    return table.concat(parts, "\031")
+end
+
+-- The host shows a separate On/Off action on every switch result. A read only returns the current state
+-- (nil hides the action); a write goes the page's own way, with its undo step.
+function P.SearchFeatureSwitch(row, value)
+    local feature = row.suiteQoLFeature
+    if P.Combat() or not ModuleAvailable(feature.id) then return end
+    local current = P.QoLView.GroupEnabled(feature)
+    if type(value) ~= "boolean" or value == current then return current end
+    P.QoLView.SetGroupEnabled(feature, value)
+    return P.QoLView.GroupEnabled(feature)
+end
+-- Any other switch: the page's own row for the rule (P.RuleRow and its page decorators), made on first use.
+local function RuleSwitch(row, value)
+    local id, data = row.suiteSwitchModule, row.suiteSwitchRow
+    local rule = P.catalog[id].rules[row.suiteSwitchKey]
+    if not ModuleAvailable(id) or not P.RuleEnabled(id, rule) then return end
+    if not data then
+        data = P.RuleRow(row.pageKey, id, rule, nil, row.sectionId)
+        if not (data and data.kind == "toggle") then return end
+        row.suiteSwitchRow = data
+    end
+    local current = data.get() == true
+    if type(value) ~= "boolean" or value == current then return current end
+    data.set(value)
+    return data.get() == true
+end
+local function AddRuleSwitch(row)
+    if row.kind ~= "toggle" or row.searchSwitch or not row.settingKey then return end
+    local id, key = row.settingKey:match("^msufsuite%.([^.]+)%.(.+)$")
+    local spec = id and P.catalog[id]
+    local rule = spec and spec.rules[key]
+    if rule and type(rule.default) == "boolean" and not rule.choices then
+        row.searchSwitch, row.suiteSwitchModule, row.suiteSwitchKey = RuleSwitch, id, key
+    end
+end
+
+-- Players' own words for a result (Menu/SearchWords.lua), indexed with its search words.
+local function AddPlayerWords(row)
+    -- Only a host that ranks words below names (8.0's Search.Rank); 7.0 would rank them above feature aliases.
+    -- Without the generated SearchWords.lua the rows keep their own keywords.
+    if not (P.SearchWordsFor and P.M.Search and P.M.Search.Rank) then return end
+    local words = P.SearchWordsFor(row)
+    if not words then return end
+    local list = row.keywords
+    if type(list) == "table" then list[#list + 1] = words
+    else row.keywords = list and { list, words } or { words } end
+end
+
+-- Last step of every kept result: its switch action and its players' words.
+function P.FinishSearchRow(row)
+    AddRuleSwitch(row)
+    AddPlayerWords(row)
 end

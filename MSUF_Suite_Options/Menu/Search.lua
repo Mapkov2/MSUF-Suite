@@ -280,7 +280,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
     local sectionId, targetTitle, targetExact = RuleTarget(page, spec, rule)
     if spec.id == "chat" and rule.key:match("[XY]$") then sectionId = page.key .. "_preview" end
     local section = sectionId == P.TooltipLayoutSection and Tr("Layout")
-        or feature and category and (Tr(category.title) .. " > " .. Tr(feature.title))
+        or feature and category and (Tr(category.title) .. " > " .. P.QoLView.FeatureTitle(feature))
         or targetTitle and Tr(targetTitle)
         or not template and (rule.sectionTitle and Tr(rule.sectionTitle)
         or (spec.title ~= page.title and Tr(spec.title))) or nil
@@ -307,7 +307,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
                 or feature and ("suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]) or sectionId) or nil,
         prepareKind = spec.id == "macroBuilder" and "suiteMacroTab" or nil,
         prepareValue = spec.id == "macroBuilder" and "consumable" or nil,
-        anchorText = kind == "color" and (feature and Tr(feature.title) or section) or nil,
+        anchorText = kind == "color" and (feature and P.QoLView.FeatureTitle(feature) or section) or nil,
     }
 end
 
@@ -413,21 +413,6 @@ local function FeatureKeywords(feature, category, spec, particles)
     return keywords, queries, concepts
 end
 
--- The host shows a separate action on these single-switch helpers. A read
--- only returns the current state. Writes still use the normal undo path.
-local searchSwitches = {
-    battleRes = true, groupBloodlust = true, groupDeathAlert = true, actionTracker = true,
-    targetDistance = true, cursorEffects = true, enemyCastStack = true,
-}
-local function FeatureSwitch(row, value)
-    local id = row.suiteModuleId
-    if not searchSwitches[id] or row.suiteFeatureSwitch ~= "enabled" or P.Combat() or not ModuleAvailable(id) then return end
-    local current = P.Get(id, "enabled") == true
-    if type(value) ~= "boolean" or value == current then return current end
-    P.Set(id, "enabled", value)
-    return P.Get(id, "enabled") == true
-end
-
 local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
     local categories, features = P.QualityOfLifeCategories, P.QualityOfLifeSearchFeatures
     if type(categories) ~= "table" or type(features) ~= "table" then return false end
@@ -458,10 +443,9 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                     if rule.key ~= feature.switch and not rule.hidden and not seen[rule.key] then
                         seen[rule.key] = true
                         if rule.color then AddWords(keywords, rule.label) end
-                        if not rule.color then
-                            local row = RuleRow(featurePage, spec, rule, nil, feature, visibleCategory)
-                            if row then ruleRows[#ruleRows + 1] = row end
-                        end
+                        -- A color's row leads to the feature, whose ::: holds the picker.
+                        local row = RuleRow(featurePage, spec, rule, nil, feature, visibleCategory)
+                        if row then ruleRows[#ruleRows + 1] = row end
                     end
                 end
             end
@@ -470,7 +454,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 label = feature.id == "glimmer" and (Tr("Sparkles") .. " - " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
                 qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
-                searchSwitch = searchSwitches[spec.id] and feature.switch == "enabled" and FeatureSwitch or nil,
+                searchSwitch = P.SearchFeatureSwitch, suiteQoLFeature = feature,
                 -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
                 queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "sammelobjekte", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,
@@ -552,16 +536,29 @@ function P.SearchRows(checkpoint, appendEditorRows)
     P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     P.PlayerAurasPage.AppendSearchRows(rows, RuleRow, checkpoint)
     P.AppendSpellSearchRows(rows, pagesByKey, checkpoint)
+    -- One result per setting and page: an editor shows the setting's real place, so its row wins over
+    -- an older feature or tool row of the same setting (sections keep their own routes).
+    local owners = {}
+    for index, row in ipairs(rows) do
+        local id = row.settingKey and row.kind ~= "section" and (row.pageKey .. "\031" .. row.settingKey)
+        local held = id and owners[id]
+        if not held or row.suiteEditorRow and not rows[held].suiteEditorRow then
+            if id then owners[id] = index end
+        end
+    end
     local write = 0
     for read, row in ipairs(rows) do
         if checkpoint then checkpoint() end
-        local available, inactive = P.SearchRowAvailable(row.pageKey, row.settingKey, row)
+        local id = row.settingKey and row.kind ~= "section" and (row.pageKey .. "\031" .. row.settingKey)
+        local available, inactive = false, nil
+        if not id or owners[id] == read then available, inactive = P.SearchRowAvailable(row.pageKey, row.settingKey, row) end
         if available then
             if inactive then
                 row.inactive = true
                 row.section = Tr("Off") .. (row.section and (" > " .. row.section) or "")
                 if row.hint then row.hint = row.hint .. " > " .. Tr("Off") end
             end
+            P.FinishSearchRow(row)
             write = write + 1
             if write ~= read then rows[write] = row end
         end
@@ -575,8 +572,8 @@ end
 
 -- Classic MSUF asks before each search whether the provider's context
 -- changed. Blizzard's AddOn list can switch a Suite addon off while the menu
--- is open, so availability is read again; settings changes also invalidate
--- through P.Refresh.
+-- is open, so availability is read again; a settings change rebuilds through
+-- P.Refresh only when it changes what exists.
 -- QoL sorts its feature list by translated title on first use. Compare
 -- switches by module and setting so a display reorder cannot restart a build.
 local lastContext, spareContext, lastCount, lastSkin
@@ -604,11 +601,21 @@ local function SearchContextChanged()
     current.minimapReload = P.ReloadRequired("minimap")
     if previous and previous.minimapReload ~= current.minimapReload then changed = true end
     if P.SpellSearchContextChanged() then changed = true end
+    -- Data bars: which exist and their names and place sources (row labels, paths and folds show them).
+    current.dataBars = P.SearchDataBarsSignature()
+    if previous and previous.dataBars ~= current.dataBars then changed = true end
     if previous then wipe(previous) end
     lastContext, spareContext, lastCount, lastSkin = current, previous, count, skin
     return changed, appendEditorRows
 end
 P.RegisterSuiteSearch(SearchContextChanged)
+-- A write that changes only values keeps the rows (the host reads switch states when it paints the list);
+-- only a change of what exists rebuilds them. Before the host's first ask there is nothing to rebuild. In
+-- combat or with the menu closed nothing is read: the host only marks the rows for its next build.
+function P.SearchValuesWritten()
+    if P.Combat() or not (M.frame and M.frame:IsShown()) then P.InvalidateSearch()
+    elseif lastContext and SearchContextChanged() then P.InvalidateSearch() end
+end
 
 -- Search records from visited pages and the cold provider share this gate.
 -- Supported details remain discoverable while a module is off. Unavailable

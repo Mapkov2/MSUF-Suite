@@ -788,12 +788,27 @@ end
 ------------------------------------------------------------------ installed modules only
 local rows = P.SearchRows()
 do
-    local battle
+    -- Every switch result switches from the list (owner, search rebuild 2026-12-18), never another kind.
+    local battle, switches, other = nil, 0, nil
     for _, row in ipairs(rows) do
         if row.searchSwitch then
-            Check(row.kind == "toggle" and row.suiteFeatureSwitch == "enabled", "non-feature result exposed a write")
-            if row.suiteModuleId == "battleRes" then battle = row end
+            Check(row.kind == "toggle", "non-switch result exposed a write")
+            switches = switches + 1
+            if row.suiteModuleId == "battleRes" and row.suiteQoLFeature then battle = row end
+            if not other and row.suiteSwitchModule and row:searchSwitch() ~= nil then other = row end
+        elseif row.kind == "toggle" and row.settingKey and row.settingKey:match("^msufsuite%.") then
+            local id, key = row.settingKey:match("^msufsuite%.([^.]+)%.(.+)$")
+            local rule = P.catalog[id] and P.catalog[id].rules[key]
+            Check(not (rule and type(rule.default) == "boolean" and not rule.choices), "switch result without On/Off: " .. row.settingKey)
         end
+    end
+    Check(switches > 500, "too few switch results switch from the list: " .. switches)
+    Check(other, "no editor switch result reads its state")
+    if other then
+        local id, key = other.suiteSwitchModule, other.suiteSwitchKey
+        local was = other:searchSwitch()
+        Check(other:searchSwitch(not was) == not was and (P.Get(id, key) == true) ~= was, "rule switch did not write " .. key)
+        Check(other:searchSwitch(was) == was, "rule switch did not restore " .. key)
     end
     if flavor == "Forever" then
         Check(not battle, "Retail combat res switch exposed on Forever")
@@ -1706,7 +1721,8 @@ do
         end
         if row.controlId then seen[row.controlId]=row end
         if row.settingKey=="msufsuite.tooltipDetails.unitMount" then
-            Check(row.label==german["Currently ridden mount in unit tooltips (out of combat)"], "mount label did not use shipped translation")
+            -- One result per setting: the Tooltips editor's row, named as its Lines list shows it.
+            Check(row.label==german["Mount"], "mount label did not use shipped translation")
             local english=false
             for _,word in ipairs(row.keywords) do if word=="Currently ridden mount in unit tooltips (out of combat)" then english=true end end
             Check(english,"translated mount row lost the English query words")
