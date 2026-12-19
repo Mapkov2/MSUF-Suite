@@ -359,8 +359,8 @@ local function PaintList(preview, skin, stage)
     local list = preview[stage]
     local look = stage == "addonLook" and skin.AddonSkins.GetLook(preview.addonId)
     preview.nativeAddonFont = look and look.nativeFont == true
-    local r, g, b = skin.Theme.GetColor("surface")
-    list.fill:SetColorTexture(r, g, b, look and look.softerWindow and .65 or 1)
+    local r, g, b, a = skin.Theme.GetColor("surface")
+    list.fill:SetColorTexture(r, g, b, a * (look and look.softerWindow and .65 or 1))
     list.edge:SetColorTexture(skin.Theme.GetColor("accent"))
     P.SetTranslatedText(list.title, Tr(preview.subject))
     if stage == "addonLook" then

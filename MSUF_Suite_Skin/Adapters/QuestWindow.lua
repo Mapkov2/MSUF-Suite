@@ -119,8 +119,10 @@ local function PaintPage(page, controls)
         bands[page] = backing
     end
     if backing then
-        local r, g, b = NS.Theme.GetColor("background")
-        backing:SetColorTexture(r, g, b, NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel")))
+        local r, g, b, a = NS.Theme.GetColor("background")
+        -- As a surface fill: the color's own opacity too, unless backgrounds are solid.
+        if NS.DB.theme.solidSurfaces == true then a = 1 end
+        backing:SetColorTexture(r, g, b, a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel")))
         backing:Show()
     end
     local scroll = Safety.Field(_G, controls[1])

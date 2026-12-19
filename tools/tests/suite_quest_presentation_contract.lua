@@ -161,7 +161,9 @@ NS.ControlSkin.DisableOwner, NS.ScrollBarSkin.DisableOwner, NS.IconSkin.DisableO
 NS.QuestRewardSelection = { Enable=function() end, Disable=function() end }
 NS.Theme.GetMaterial = function(role) return {opacity=role} end
 NS.Theme.GetMaterialOpacity = function(mat) return mat.opacity=="panel" and 0.88 or 1 end
-NS.DB = { enabled=true, blizzardWindowsEnabled=true, skins={blizzardWindows=true}, skinCategories={quest=true} }
+local themeColor = NS.Theme.GetColor
+NS.Theme.GetColor = function(role) if role=="background" then return 1,1,1,0.5 end return themeColor(role) end
+NS.DB = { enabled=true, blizzardWindowsEnabled=true, skins={blizzardWindows=true}, skinCategories={quest=true}, theme={} }
 NS.GenericWindows.ApplyFrame, NS.GenericWindows.ApplyEntry = function() error("used generic traversal") end, function() error("used generic catalog") end
 NS.BlizzardCatalog.FindByFrame = function() return nil end
 local stagedCosmetics = arg[2] and io.open(arg[2] .. "/Cosmetics.lua","rb")
@@ -253,10 +255,10 @@ Expect(controls[close] and controls[scroll.ScrollBar], "completion footer or scr
 Expect(not surfaces[reward], "oversized native reward page grew a second shell")
 local boundedBacking
 for _,part in ipairs(reward.created) do
-    if part.layer=="ARTWORK" and part.rgba and part.rgba[4]==0.88 and part:IsVisible()
+    if part.layer=="ARTWORK" and part.rgba and part.rgba[4]==0.44 and part:IsVisible()
         and part.points[1] and part.points[1][2]==q and part.points[2] and part.points[2][2]==q then boundedBacking=part end
 end
-Expect(boundedBacking,"native reward page has no backing bounded to quest root and profile opacity")
+Expect(boundedBacking,"native reward page has no backing bounded to quest root at color alpha x profile opacity")
 Expect(HasPaint(q,"ARTWORK") or HasPaint(q,"BACKGROUND") or HasPaint(q,"BORDER"),
     "normal NPC owner produced no visible header, body or footer decoration")
 Expect(a.NameFrame.alpha==0 and b.NameFrame.alpha==0 and HasPaint(a,"BACKGROUND") and HasPaint(b,"BACKGROUND"),
