@@ -232,6 +232,25 @@ local function HelpQuadrant(position, container, bar, settings)
     return Quadrant(_G.MicroMenuPositionEnum and bar or container, settings)
 end
 
+local function AnchorQueue(root, position, horizontal)
+    -- Retail's MicroMenu anchors the queue eye itself; Forever has no such method.
+    if position == nil or type(root.UpdateQueueStatusAnchors) ~= "function" then return end
+    Call(_G.QueueStatusButton, "UpdatePosition", position, horizontal)
+    Call(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
+end
+
+local function ContainerAndPosition()
+    local container = _G.MicroMenuContainer
+    local position = ContainerPosition(container)
+    if not Public(position) then position = nil end
+    return container, position
+end
+
+function Layout.AnchorQueueStatus(root, horizontal)
+    local _, position = ContainerAndPosition()
+    AnchorQueue(root, position, horizontal)
+end
+
 -- MicroMenuMixin:Layout re-anchors the queue eye and the framerate text around
 -- Blizzard's Edit Mode container using MicroMenu's orientation. Their own
 -- UpdatePosition APIs take the orientation, so pass the owned one. Queue and
@@ -239,15 +258,9 @@ end
 -- the owned bar (earlier Retail) or the container quadrant, as the
 -- native Layout used to place it.
 function Layout.AnchorCompanions(root, settings, horizontal, bar)
-    local container = _G.MicroMenuContainer
-    local position = ContainerPosition(container)
-    if not Public(position) then position = nil end
+    local container, position = ContainerAndPosition()
     if position ~= nil then
-        -- Retail's MicroMenu anchors the queue eye itself; Forever has no such method.
-        if type(root.UpdateQueueStatusAnchors) == "function" then
-            Call(_G.QueueStatusButton, "UpdatePosition", position, horizontal)
-            Call(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
-        end
+        AnchorQueue(root, position, horizontal)
         local defaultPosition = EditModeSystemMixin.IsInDefaultPosition(container)
         Call(_G.FramerateFrame, "UpdatePosition", position, horizontal, defaultPosition)
     end

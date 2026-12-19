@@ -52,6 +52,7 @@ local ReadNumber = Layout.ReadNumber
 local PerLine = Layout.PerLine
 local LayoutButtons = Layout.LayoutButtons
 local AnchorCompanions = Layout.AnchorCompanions
+local AnchorQueueStatus = Layout.AnchorQueueStatus
 local PlaceNativeGrid = Layout.PlaceNativeGrid
 local IsOwnedMode = Layout.IsOwnedMode
 
@@ -468,13 +469,30 @@ local function OnNativeCompanionsHook(root)
     if overrideCompanions then Dispatch(CorrectNativeCompanions, root) end
 end
 
--- Forever and Retail 12.2 position FPS and help against the same native container
--- as the owned bar. Native placement already matches unless the two grids have
--- different orientations. Only a profile using that override needs this hook.
+local function CorrectNativeQueue(root)
+    if not desired or OwnedMicroBar.suspended or root ~= activeRoot
+        or not ParentIs(root, bar) then return end
+    if NS.IsCombatLocked() then ScheduleReapply() return end
+    local settings = Settings()
+    if IsOwnedMode(settings) then AnchorQueueStatus(root, settings.orientation ~= "vertical") end
+end
+
+local function OnNativeQueueHook(root)
+    if overrideCompanions then Dispatch(CorrectNativeQueue, root) end
+end
+
+-- Native placement anchors queue, FPS and help around MicroMenuContainer using
+-- MicroMenu.isHorizontal. That already matches unless the two grids have
+-- different orientations. Only a profile using that override needs these hooks.
 SyncCompanionHook = function(root, settings)
     local horizontal = Field(root, "isHorizontal")
     overrideCompanions = not Public(horizontal) or (horizontal == true) ~= (settings.orientation ~= "vertical")
-    if overrideCompanions then HookRootMethod(root, "UpdateHelpTicketButtonAnchor", OnNativeCompanionsHook) end
+    if overrideCompanions then
+        HookRootMethod(root, "UpdateHelpTicketButtonAnchor", OnNativeCompanionsHook)
+        if HasMethod(root, "UpdateQueueStatusAnchors") then
+            HookRootMethod(root, "UpdateQueueStatusAnchors", OnNativeQueueHook)
+        end
+    end
 end
 
 -- Put the owned grid back in the same frame as the native placement.
@@ -537,13 +555,10 @@ end
 local function EnsureHooks(root)
     HookRootMethod(root, "ResetMicroMenuPosition", OnNativeResetHook)
     HookRootMethod(root, "OverrideMicroMenuPosition", OnNativeOverrideHook)
-    -- Retail 12.2 shares Forever's quadrant layout. Earlier Retail menus
-    -- also position the queue in Layout and still need the outer hook.
-    local quadrantLayout = NS.Client.isForever or (FrameUtilQuadrantEnum and FrameUtil.GetScreenQuadrant
-        and not HasMethod(root, "UpdateQueueStatusAnchors"))
-    if quadrantLayout and HasMethod(root, "CacheLayoutSettings") and HasMethod(root, "UpdateHelpTicketButtonAnchor") then
+    if HasMethod(root, "CacheLayoutSettings") and HasMethod(root, "UpdateHelpTicketButtonAnchor") then
         -- GridLayoutFrameMixin calls this only after replacing the anchors and
-        -- size. Its outer Layout can run every frame on a dirty cache hit.
+        -- size. Its outer Layout can run every frame on a dirty cache hit
+        -- (Blizzard_SharedXML/LayoutFrame.lua:548-552, Retail 12.1.7 71586).
         HookRootMethod(root, "CacheLayoutSettings", OnNativeLayoutHook)
     else
         HookRootMethod(root, "Layout", OnNativeLayoutHook)

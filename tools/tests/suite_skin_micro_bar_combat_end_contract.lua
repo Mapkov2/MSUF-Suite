@@ -170,10 +170,22 @@ end
 function menu:UpdateScale() self:SetScale(self.normalScale) end
 function menu:AnchorToMenuContainer() end
 local gridUnchanged = false
+local queueUpdates, queueHorizontal = 0, nil
+if not forever then
+    QueueStatusButton = Widget("QueueStatusButton")
+    function QueueStatusButton:UpdatePosition(_, horizontal)
+        queueUpdates = queueUpdates + 1
+        queueHorizontal = horizontal
+    end
+    QueueStatusFrame = Widget("QueueStatusFrame")
+    function QueueStatusFrame:UpdatePosition() end
+    function menu:UpdateQueueStatusAnchors() Count("nativeQueue") end
+end
 function menu:CacheLayoutSettings() end
 function menu:UpdateHelpTicketButtonAnchor() Count("nativeCompanions") end
 function menu:Layout()
     if not gridUnchanged then self:CacheLayoutSettings() end
+    if self.UpdateQueueStatusAnchors then self:UpdateQueueStatusAnchors() end
     self:UpdateHelpTicketButtonAnchor()
 end
 function menu:ResetMicroMenuPosition() self:SetParent(MicroMenuContainer) end
@@ -381,9 +393,10 @@ if next(nativeNormal) then
     return
 end
 
-if forever then
-    -- Blizzard's grid returns before MarkClean on a cache hit. After a native
-    -- dirty notification the outer Layout can therefore run every frame.
+-- Blizzard's grid returns before MarkClean on a cache hit (Retail 12.1.7 71586
+-- Blizzard_SharedXML/LayoutFrame.lua:548-552 and Forever). After a native dirty
+-- notification the outer Layout can therefore run every frame on both clients.
+do
     gridUnchanged = true
     Reset()
     local ownedEntries = 0
@@ -395,7 +408,7 @@ if forever then
     for i = 1, 120 do menu:Layout() end
     debug.sethook()
     Check(ownedEntries == 0 and counts.nativeCompanions == 120 and not counts.grid and menu.points == 0,
-        "a cached Forever native layout woke the owned micro bar")
+        "a cached native layout woke the owned micro bar")
     gridUnchanged = false
     menu:Layout()
     Check(counts.grid == 1, "a genuinely recomputed native grid did not restore the owned layout")
@@ -407,12 +420,19 @@ if forever then
     menu:Layout()
     Check(not counts.grid and menu.points == 0 and HelpOpenWebTicketButton.points > previous,
         "a cached native layout lost the different owned companion orientation or placed the grid")
+    if not forever then
+        queueUpdates, queueHorizontal = 0, nil
+        menu:UpdateQueueStatusAnchors()
+        Check(queueUpdates == 1 and queueHorizontal == false and not counts.grid,
+            "SetQueueStatusScale-style queue anchor update lost the owned vertical orientation")
+    end
     settings.orientation = "horizontal"
     Owned.Relayout(menu)
     Reset()
     previous = HelpOpenWebTicketButton.points
+    queueUpdates = 0
     menu:Layout()
-    Check(not counts.grid and menu.points == 0 and HelpOpenWebTicketButton.points == previous,
+    Check(not counts.grid and menu.points == 0 and HelpOpenWebTicketButton.points == previous and queueUpdates == 0,
         "switching back to native orientation still re-anchored companions")
     gridUnchanged = false
 end
