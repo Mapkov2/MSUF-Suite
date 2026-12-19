@@ -305,6 +305,7 @@ function List.PaintSelection(panel, row, selected, active)
         row.text:SetTextColor(cr, cg, cb, 1)
     end
     if row._txtA ~= alpha then row._txtA = alpha row.text:SetAlpha(alpha) end
+    if row.symbol and row._symbolOn ~= active then row._symbolOn = active row.symbol:SetAlpha(active and 1 or 0.45) end
     List.FocusRing(panel, row, selected)
 end
 

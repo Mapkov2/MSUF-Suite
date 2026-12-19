@@ -158,6 +158,13 @@ Data.homes = {
         switches = { ["Backdrop"] = "*BackdropEnabled", ["Outer frame"] = "*OuterFrame", ["Shadow"] = "*ShadowEnabled",
             ["Glow"] = "*GlowEnabled" } },
 }
+-- Each home's symbol in the parts list (EditorHomesList): a key of MSUF 8.0's part symbols, or one of the page's own.
+Data.symbols = { plate = "Whole frame", health = "Health bar", power = "Power bar", threat = "nameplates.threat", name = "Name",
+    healthText = "Health text", powerText = "Power text", cast = "Castbar", auras = "Debuffs", buffs = "Buffs",
+    targetFocus = "Member targets", icons = "Status icons", frame = "Border and shape" }
+-- Threat: a red "!" of two plain pieces (PartSymbols' piece format).
+local RED = { .85, .27, .27 }
+Data.ownSymbols = { ["nameplates.threat"] = { { false, 3, 8, 0, 2, RED }, { false, 3, 3, 0, -5, RED } } }
 local rules = {}
 Data.rules = rules
 rules.plate = {

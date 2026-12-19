@@ -192,6 +192,36 @@ for home, key in pairs({ threat = "enemyHighlightAggro", frame = "enemyOutlineMo
     local row = ByHome(rows, home)
     Check(row.switch and row.switch:IsShown() and model.Presence(ui, row.def) == key, row.label .. " needs its own switch")
 end
+-- The symbols (EditorHomesList, MSUF 8.0's PartSymbols): every row the one of its own home, its name after it, muted while
+-- the row is off. A search result reuses a row with its own symbol and names the part after it; the pooled result rows
+-- carry none. MSUF 7.0 has no PartSymbols: the same rows without a symbol, their names in place.
+do
+    local symbols, ofHome = M.PartSymbols, spec.homes().symbols
+    for _, row in ipairs(rows) do
+        local key, shown = symbols and ofHome[row.def.home.key], row.symbol and row.symbol._msuf2Symbol
+        Check(not symbols or key, row.label .. " has no symbol")
+        -- A home named like one of MSUF's parts (Health bar, Debuffs, Buffs...) shows that part's symbol.
+        Check(not (symbols and symbols.byKey[row.def.home.label]) or key == row.def.home.label, row.label .. " shows " .. tostring(key))
+        Check(shown == key and row.labelLeft == P.ElementList.ROW_LEFT + (key and 30 or 0),
+            ("%s shows symbol %s, its name at %d"):format(row.label, tostring(shown), row.labelLeft))
+    end
+    -- Switched twice: off and on in either order, the part's state as it was.
+    local power = ByHome(rows, "power")
+    for _ = 1, 2 do
+        Check(P.ElementList.TogglePresence(panel, power.def), "the Power bar switch did not toggle")
+        P.ElementList.Layout(panel)
+        local on = model.On(ui, power.def) == true
+        Check(not symbols or power.symbol and power.symbol:GetAlpha() == (on and 1 or 0.45), "the Power bar symbol is not muted with its row")
+    end
+    local find, health = panel.find, ByHome(rows, "health")
+    find.box:SetText("Health bar")
+    find.box:GetScript("OnTextChanged")(find.box, true)
+    Check(health.heading and health.heading:IsShown() and select(4, health.heading:GetPoint(1)) == health.labelLeft
+        and (health.symbol and health.symbol._msuf2Symbol) == (symbols and "Health bar"), "the Health bar result lost its symbol")
+    for _, row in ipairs(find.pool.part) do Check(row.symbol == nil, "a pooled result row carries a symbol") end
+    find.box:GetScript("OnEscapePressed")(find.box)
+    find.box:GetScript("OnTextChanged")(find.box, false)
+end
 do
     local groups = AllSettings.Current(ui).groups
     for _, id in ipairs({ "Size", "Look" }) do

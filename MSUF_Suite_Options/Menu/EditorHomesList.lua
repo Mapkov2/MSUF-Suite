@@ -40,7 +40,20 @@ function HomesList.PlaceSubtitle(row, width, rowWidth)
     P.SetTranslatedText(font, best)
 end
 
+-- A home's symbol (Defs) before its name, as MSUF 8.0's parts lists draw it (PartSymbols; an older core has none: no symbol),
+-- on a frame of its own on the name's line, which the row mutes (ElementList PaintSelection). The name moves right by its room.
+local SYMBOL_ROOM, SYMBOL_X = 30, -18
+local function Symbol(row, key)
+    local symbols = key and M.PartSymbols
+    if not (symbols and symbols.byKey[key]) then return end
+    row.symbol = P.Suite.PixelLayoutRegion(CreateFrame("Frame", nil, row))
+    row.symbol:SetAllPoints(row.text)
+    symbols.Paint(row.symbol, key, SYMBOL_X)
+    row.labelLeft, row.labelInset = row.labelLeft + SYMBOL_ROOM, row.labelInset + SYMBOL_ROOM
+end
+
 function List.RowDetail(row, def, base, extra)
+    Symbol(row, def.symbol)
     if def.sub and T.editorType and def.sub ~= "All plates" then
         row.detail = Tr(def.sub)
     elseif def.sub then
@@ -166,15 +179,19 @@ local function BaseDefs(base)
 end
 
 local function Defs(mod, base)
-    local list, byKey = {}, BaseDefs(base)
+    local list, byKey, data = {}, BaseDefs(base), mod.homes.Data()
+    local symbols, ofHome = M.PartSymbols, data.symbols or {}
+    -- The page's own symbols join MSUF 8.0's under names no MSUF page uses: a core symbol is never replaced.
+    for key, pieces in pairs(symbols and data.ownSymbols or {}) do symbols.byKey[key] = symbols.byKey[key] or pieces end
     for _, home in ipairs(mod.homes.List()) do
         -- A list shortcut toggles one part without disabling independent sections in the same home.
         local switch = home.switch or home.def.listSwitch
         local own = switch and byKey[switch]
         local key = own and switch or "home:" .. home.key
-        list[#list + 1] = { key = key, group = MAIN, home = home, quiet = mod.adapter.simpleParts, base = own, label = home.label, sub = home.sub }
+        list[#list + 1] = { key = key, group = MAIN, home = home, quiet = mod.adapter.simpleParts, base = own, label = home.label, sub = home.sub,
+            symbol = ofHome[home.key] }
         if mod.adapter.HomesDimmed then
-            list[#list + 1] = { key = key .. ":dim", group = DIM, home = home, dim = true, label = home.label }
+            list[#list + 1] = { key = key .. ":dim", group = DIM, home = home, dim = true, label = home.label, symbol = ofHome[home.key] }
         end
     end
     return list

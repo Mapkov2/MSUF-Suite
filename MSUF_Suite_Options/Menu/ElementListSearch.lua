@@ -219,7 +219,8 @@ local function Heading(row, limit, side)
     local heading = row.heading
     if heading then return heading end
     heading = T.Font(row, "GameFontNormalSmall", "", T.colors.text, "accordion")
-    heading:SetPoint("LEFT", row, "LEFT", List.ROW_LEFT, 0)
+    -- A row's symbol (EditorHomesList) stays before its name.
+    heading:SetPoint("LEFT", row, "LEFT", row.symbol and row.labelLeft or List.ROW_LEFT, 0)
     heading:SetPoint("RIGHT", limit, side, -4, 0)
     heading:SetJustifyH("LEFT")
     heading:SetWordWrap(false)
