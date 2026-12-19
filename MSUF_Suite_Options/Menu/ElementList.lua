@@ -713,6 +713,10 @@ local function BuildFrame(panel)
     P.BasicsPanel.Surface(panel)
     panel.title = T.Font(panel, "GameFontNormal", texts.title or "Elements", T.colors.text, T.EditorRole("editorTitle", "card"))
     panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2, -8)
+    -- A long tab name (a homes page's title) ends at the column's edge, not over the inspector.
+    panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -8)
+    panel.title:SetJustifyH("LEFT")
+    panel.title:SetWordWrap(false)
     panel.summary = T.Font(panel, "GameFontDisableSmall", "", T.colors.muted)
     panel.summary:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -10)
     local titleHeight = T.editorType and 42 or TITLE
