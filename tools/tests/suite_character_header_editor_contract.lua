@@ -359,35 +359,35 @@ local function Test(initialPreview)
 
     for _, tab in ipairs(Suite.CharacterHeader.Tabs) do assert(toggles[tab.label], tab.id) end
     assert(not toggles.Stats and toggles.Statistics, "Stats preview tab was not removed independently of Statistics")
-    local reputation, equipment, overview = toggles.Reputation, toggles.Equipment, toggles.Overview
+    local reputation, skills, overview = toggles.Reputation, toggles.Skills, toggles.Overview
     config.headerZoneVisible = true
     refresh()
     assert(buttons[7]:IsShown() and not toggles.Compare:IsShown())
     toggles.Inspect:Fire("OnClick")
     assert(named.text.value == "Alyra" and named.text.font == "Alt.ttf" and not buttons[7]:IsShown())
-    assert(toggles.Compare:IsShown() and overview:IsShown() and equipment:IsShown() and not reputation:IsShown(),
+    assert(toggles.Compare:IsShown() and overview:IsShown() and not reputation:IsShown(),
         "Inspect preview did not show its own tab set")
     Press(overview)
     TabTravel(overview, toggles.Compare)
     Release(overview)
-    assert(config.inspectTabOrder == "gear,compare,overview" and config.tabOrder == "",
+    assert(config.inspectTabOrder == "compare,overview" and config.tabOrder == "",
         "Inspect tab drag did not maintain an independent order")
     toggles["Own character"]:Fire("OnClick")
     assert(named.text.value == "Mapko" and buttons[7]:IsShown() and reputation:IsShown() and not toggles.Compare:IsShown())
-    local startX = Position(reputation)
-    Press(reputation)
-    TabTravel(reputation, equipment)
-    assert(Position(reputation) ~= startX and config.tabOrder == "", "tab did not visibly follow pointer before commit")
-    Release(reputation)
-    assert(config.tabOrder:match("^overview,reputation,gear"), "tab drop did not move the selected tab")
-    reputation:Fire("OnClick")
+    local startX = Position(skills)
+    Press(skills)
+    TabTravel(skills, reputation)
+    assert(Position(skills) ~= startX and config.tabOrder == "", "tab did not visibly follow pointer before commit")
+    Release(skills)
+    assert(config.tabOrder:match("^overview,skills,reputation"), "tab drop did not move the selected tab")
+    skills:Fire("OnClick")
     toggles[">"]:Fire("OnClick")
-    assert(config.tabOrder:match("^overview,gear,reputation"), "arrow did not reorder the selected tab")
+    assert(config.tabOrder:match("^overview,reputation,skills"), "arrow did not reorder the selected tab")
     local before = #writes
-    Press(reputation)
-    TabTravel(reputation, equipment)
+    Press(skills)
+    TabTravel(skills, reputation)
     profile = {}
-    Release(reputation)
+    Release(skills)
     assert(#writes == before, "stale drag wrote into another profile")
 
     -- True preview (pattern v2): no preview-only layer chips; a field shows exactly while its Show
@@ -464,8 +464,8 @@ local function Test(initialPreview)
     combat = false
 
     local wide = height
-    pane.width = 270
-    host:Fire("OnSizeChanged", 238)
+    pane.width = 230
+    host:Fire("OnSizeChanged", 198)
     assert(height > wide and toggles.Statistics.anchor[5] < reputation.anchor[5], "narrow preview clipped its tab rail")
     -- The Character Panel colors are the tab's Colors chip (editor shell contract); the HUD top bar's
     -- Actions menu keeps the order reset (Pages/HUD/HUD.lua).
@@ -481,19 +481,19 @@ local function Test(initialPreview)
     local id = config.customTabs and Suite.CharacterTabs.Get(config)[1].id
     assert(customSelection == id and custom:IsShown(), "new custom tab was not selected immediately")
     Press(custom)
-    TabTravel(custom, equipment)
+    TabTravel(custom, reputation)
     Release(custom)
-    assert(config.tabOrder:match("^overview," .. id .. ",gear"), "custom tab did not reorder with native tabs")
+    assert(config.tabOrder:match("^overview," .. id .. ",reputation"), "custom tab did not reorder with native tabs")
     local customTabs = Suite.CharacterTabs.Copy(config)
     customTabs[1].name = "Renamed Raid Tab"
     P.Set("characterPanel", "customTabs", Suite.CharacterTabs.Encode(customTabs))
     assert(custom.label.value == "Renamed Raid Tab" and customSelection == id, "renaming lost selection or tab order")
     toggles.Inspect:Fire("OnClick")
-    assert(not toggles["+"]:IsShown() and not custom:IsShown() and not customSelection, "own tabs leaked into Inspect")
+    assert(not custom:IsShown() and not customSelection, "own tabs leaked into Inspect")
     toggles["Own character"]:Fire("OnClick")
     assert(custom:IsShown() and customSelection == id)
-    Press(equipment)
-    Release(equipment)
+    Press(reputation)
+    Release(reputation)
     assert(not customSelection, "clicking a native tab did not leave custom content")
     Press(custom)
     Release(custom)
@@ -549,59 +549,65 @@ local function Test(initialPreview)
     assert(customCancels == beforeResize + 1 and paintedTab == customSelection,
         "resize reused a direct-content drag or lost its selected tab")
     assert(not toggles.Name and directField == nil, "a preview-only layer chip selected a header grip")
-    chooseTab("gear")
-    assert(paintedTab == "gear" and not toggles["Add content"]:IsShown())
+    chooseTab("reputation")
+    assert(paintedTab == "reputation" and not toggles["Add content"]:IsShown())
     toggles.Inspect:Fire("OnClick")
     chooseTab("compare")
     assert(paintedMode == "inspect" and paintedTab == "compare" and not directXY)
-    assert(not toggles["+"]:IsShown() and not toggles["Add content"]:IsShown(),
+    assert(not toggles["Add content"]:IsShown(),
         "custom editing controls leaked into Inspect")
     toggles["Own character"]:Fire("OnClick")
-    assert(paintedMode == "own" and paintedTab == "gear" and not hidden,
+    assert(paintedMode == "own" and paintedTab == "reputation" and not hidden,
         "mode switch lost the selected Own tab")
     local framesBefore = #host.children
     toggles["Tab actions"]:Fire("OnClick")
     local staleHide = assert(menuItems["Hide tab"], "built-in tab had no hide action")
     profile = {}
     staleHide()
-    assert(Suite.CharacterHeader.TabVisible(config, "tab", "gear"), "old profile menu hid a tab")
+    assert(Suite.CharacterHeader.TabVisible(config, "tab", "reputation"), "old profile menu hid a tab")
     toggles["Tab actions"]:Fire("OnClick")
     assert(menuItems["Key bindings"])()
-    assert(bindingTab == "gear", "tab actions did not open bindings for the selected tab")
+    assert(bindingTab == "reputation", "tab actions did not open bindings for the selected tab")
+    chooseTab("pvp")
+    toggles["Tab actions"]:Fire("OnClick")
     assert(menuItems["Search"])()
-    assert(Suite.CharacterHeader.TabSearchEnabled(config, "gear") and not Suite.CharacterHeader.TabSearchEnabled(config, "skills"))
+    assert(Suite.CharacterHeader.TabSearchEnabled(config, "pvp") and not Suite.CharacterHeader.TabSearchEnabled(config, "skills"))
     toggles["Tab actions"]:Fire("OnClick")
     assert(menuItems["Use as character start tab"])()
-    assert(config.homeTab == "gear", "the selected built-in tab could not become C home")
+    assert(config.homeTab == "pvp", "the selected built-in tab could not become C home")
     toggles["Tab actions"]:Fire("OnClick")
     assert(menuItems["Character start tab"], "current C home was not labeled")
     assert(menuItems["Hide tab"])()
     assert(config.homeTab == "overview" and paintedTab == "overview"
-        and not Suite.CharacterHeader.TabVisible(config, "tab", "gear"),
+        and not Suite.CharacterHeader.TabVisible(config, "tab", "pvp"),
         "hiding the selected C home did not fall back to a visible tab")
 
     restoring = true
     toggles["+"]:Fire("OnClick")
-    assert(offeredStock[1].id == "gear", "the Add menu did not offer the hidden built-in tab")
+    local offeredIds = {}
+    for _, item in ipairs(offeredStock) do offeredIds[item.id] = true end
+    assert(offeredIds.pvp and offeredIds.gear, "the Add menu did not offer the hidden built-in tabs")
     local staleRestore = restoreStock
     toggles.Inspect:Fire("OnClick")
-    staleRestore("gear")
-    assert(not Suite.CharacterHeader.TabVisible(config, "tab", "gear"), "an old menu restored into a different window")
+    staleRestore("pvp")
+    assert(not Suite.CharacterHeader.TabVisible(config, "tab", "pvp"), "an old menu restored into a different window")
     toggles["Tab actions"]:Fire("OnClick")
     assert(not menuItems["Use as character start tab"] and not menuItems["Key bindings"] and not menuItems["Search"] and menuItems["Hide tab"],
         "Inspect offered player tab binding actions")
     assert(menuItems["Hide tab"])()
     assert(paintedTab == "overview" and toggles["+"]:IsShown(), "Inspect could not hide and restore a built-in tab")
     toggles["+"]:Fire("OnClick")
-    assert(offeredStock[1].id == "compare")
+    local inspectOffered = {}
+    for _, item in ipairs(offeredStock) do inspectOffered[item.id] = true end
+    assert(inspectOffered.compare)
     restoreStock("compare")
-    assert(paintedTab == "compare" and not toggles["+"]:IsShown(), "restoring Inspect Compare changed the wrong window")
+    assert(paintedTab == "compare", "restoring Inspect Compare changed the wrong window")
 
     toggles["Own character"]:Fire("OnClick")
     toggles["+"]:Fire("OnClick")
-    restoreStock("gear")
-    assert(paintedTab == "gear" and config.homeTab == "overview"
-        and Suite.CharacterHeader.TabVisible(config, "tab", "gear")
+    restoreStock("pvp")
+    assert(paintedTab == "pvp" and config.homeTab == "overview"
+        and Suite.CharacterHeader.TabVisible(config, "tab", "pvp")
         and #host.children == framesBefore, "restoring a built-in recreated controls or changed C home")
     host:Hide()
     assert(hidden, "closing the editor left the runtime preview active")

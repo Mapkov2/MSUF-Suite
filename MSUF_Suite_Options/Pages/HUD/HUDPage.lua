@@ -205,6 +205,7 @@ local function Shell(ui, tab)
     local preview = tab.preview and P.HUDPagePreview.For(ui, tab) or nil
     shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, previewPage = ui, title = tab.label, preview = preview,
         adapter = P.HUDPageAdapter.For(tab) or nil })
+    if tab.registry == "characterPanel" and P.CharacterPanelLooks then P.CharacterPanelLooks.Attach(ui.ctx, shell) end
     if mod.adapter.RowShown then P.MergedRows.Watch(ui.ctx, tab.registry) end
     shell.hudTab = tab
     ui.shells[tab.id] = shell
@@ -314,6 +315,7 @@ local function TabHeaderRoom(tab, width)
     local buttons = {}
     for _, action in ipairs(direct) do buttons[#buttons + 1] = { label = action[1] } end
     if tab.registry == "characterPanel" then
+        buttons[#buttons + 1] = { label = "Presets" }
         buttons[#buttons + 1] = { label = "Own character" }
         buttons[#buttons + 1] = { label = "Inspect" }
     end

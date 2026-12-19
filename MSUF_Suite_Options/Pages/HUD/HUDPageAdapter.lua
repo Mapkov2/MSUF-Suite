@@ -380,6 +380,33 @@ local function StateHooks(adapter, id)
     end
 end
 
+local function AttachCharacterPanelAdapter(adapter)
+    adapter.GroupHandle = function(_, partKey)
+        local ui = P.HUDMenu.ui
+        local handles = ui and P.CharacterPreviewHandles.Of(ui.characterPreview)
+        if handles then return handles:GroupHandle(partKey) end
+    end
+    adapter.shortGlobalLabel = "Whole window"
+    P.CharacterPanelFlagRows(P.EditorRegistry.Get("characterPanel"))
+    adapter.Overlays, adapter.Editors = { keyBindings = P.CharacterPanelBindings.Overlay }, Editors()
+    for id, build in pairs(P.CharacterPanelEditors.For(P.EditorRegistry.Modules().characterPanel)) do
+        adapter.Editors[id] = build
+    end
+    P.CharacterPanelEditors.Presence(adapter)
+    adapter.OnScope = function(scope)
+        local ui = P.HUDMenu.ui
+        if ui.characterPreview and ui.characterPreview.ChooseMode then ui.characterPreview:ChooseMode(scope) end
+        if ui.scopeBar then ui.scopeBar:Refresh() end
+    end
+    adapter.Select = function(shell, part, show)
+        if P.CharacterPanelLooks and P.CharacterPanelLooks.IsActive(shell) then
+            P.CharacterPanelLooks.SetActive(shell, false)
+        end
+        if show and part then adapter.SelectInPreview(part.key) end
+        return false
+    end
+end
+
 -- Every hook reads the HUD page copy on screen (P.HUDMenu.ui): Maximize builds a second copy of the page.
 function Adapter.For(tab)
     local search = PageSearch(tab)
@@ -427,28 +454,7 @@ function Adapter.For(tab)
             if part.key == "visibility" and P.Get("xpBar", "track") ~= 1 then return "track" end
         end
     end
-    if tab.registry == "characterPanel" then
-        adapter.GroupHandle = function(_, partKey)
-            local ui = P.HUDMenu.ui
-            local handles = ui and P.CharacterPreviewHandles.Of(ui.characterPreview)
-            if handles then return handles:GroupHandle(partKey) end
-        end
-        adapter.shortGlobalLabel = "Whole window"
-        P.CharacterPanelFlagRows(P.EditorRegistry.Get("characterPanel"))
-        adapter.Overlays, adapter.Editors = { keyBindings = P.CharacterPanelBindings.Overlay }, Editors()
-        -- Main tab, tab search and the tracked faction as real rows; the screen reputation bar and the skin's
-        -- character details and stats get their list switch (CharacterPanelEditors.lua).
-        for id, build in pairs(P.CharacterPanelEditors.For(P.EditorRegistry.Modules().characterPanel)) do
-            adapter.Editors[id] = build
-        end
-        P.CharacterPanelEditors.Presence(adapter)
-        -- One scope: the top-bar segment, a search or an old id that switches it also switches the preview's mode.
-        adapter.OnScope = function(scope)
-            local ui = P.HUDMenu.ui
-            if ui.characterPreview and ui.characterPreview.ChooseMode then ui.characterPreview:ChooseMode(scope) end
-            if ui.scopeBar then ui.scopeBar:Refresh() end
-        end
-    end
+    if tab.registry == "characterPanel" then AttachCharacterPanelAdapter(adapter) end
     return adapter
 end
 
@@ -473,6 +479,16 @@ function Scope.Build(ui, head, anchor)
         end)
         bar.buttons[scope], previous = button, button
     end
+    local presets = P.T.Button(head, "Presets", 42, 22)
+    P.PreviewCanvas.FitToolbarButton(presets)
+    presets:SetPoint("TOPRIGHT", previous, "TOPLEFT", -8, 0)
+    P.HM.SkipHistoryCheckpoint(presets)
+    presets:SetScript("OnClick", function()
+        if P.Combat() or not P.CharacterPanelLooks then return end
+        local shell = ui.shells and ui.shells.characterPanel
+        if shell then P.CharacterPanelLooks.SetActive(shell, not P.CharacterPanelLooks.IsActive(shell)) end
+    end)
+    bar.presets = presets
     function bar:Refresh()
         local shown = ui.selected == "characterPanel"
         local current = P.EditorRegistry.Scope(mod) or "own"
@@ -481,6 +497,11 @@ function Scope.Build(ui, head, anchor)
             if button.SetSelected then button:SetSelected(scope == current) end
             button:SetAlpha(scope == current and 1 or .7)
         end
+        local shell = ui.shells and ui.shells.characterPanel
+        local looksOn = P.CharacterPanelLooks and P.CharacterPanelLooks.IsActive(shell) or false
+        self.presets:SetShown(shown)
+        if self.presets.SetSelected then self.presets:SetSelected(looksOn) end
+        self.presets:SetAlpha(looksOn and 1 or .7)
     end
     bar:Refresh()
     return bar

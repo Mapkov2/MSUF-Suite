@@ -3,8 +3,8 @@ local Suite, Bindings = NS.Suite, NS.Host.CharacterBindings
 local Routing = {}
 NS.Routing = Routing
 
-local root, paperDoll, onVisibility, onSize, nativeGearSidebar
-local gearClick, gearOwner, clickRequest, requestedGear, requestedShortcut
+local root, paperDoll, onVisibility, onSize, nativeGearSidebar, nativeBypass
+local gearClick, gearOwner, clickRequest, requestedGear, requestedShortcut, requestedRail
 local shortcutTabs = { gear = true, reputation = true, currency = true }
 local gearTabs = { overview = true, gear = true }
 local nativeBindings = { overview = "character", reputation = "reputation", currency = "currency" }
@@ -125,7 +125,7 @@ function Routing.PaperDollShown()
 end
 
 function Routing.Shown()
-    if not root or nativeGearSidebar or not root:IsVisible() then return end
+    if not root or nativeGearSidebar or nativeBypass or not root:IsVisible() then return end
     local name = NS.String(root.activeSubframe)
     if not name and Routing.PaperDollShown() then return root, tabs.PaperDollFrame end
     local tab = name and tabs[name]
@@ -135,9 +135,9 @@ end
 
 function Routing.TakeTabRequest()
     local shown, tab = Routing.Shown()
-    local requested = requestedShortcut or (tab == "overview" and requestedGear or nil)
-    requestedGear, requestedShortcut = nil, nil
-    return shown, tab, requested
+    local requested, rail = requestedShortcut or (tab == "overview" and requestedGear or nil), requestedRail
+    requestedGear, requestedShortcut, requestedRail = nil, nil, nil
+    return shown, tab, requested, rail
 end
 
 local function TabVisible(tab)
@@ -157,8 +157,16 @@ local function OpenTab(tab)
 end
 
 function Suite.OpenCharacterPanelTab(tab)
-    if not NS.Public(tab) or not shortcutTabs[tab] or not onVisibility or not NS.CanReplace() or not TabVisible(tab) then return false end
-    return OpenTab(tab)
+    if not NS.Public(tab) or not shortcutTabs[tab] or not onVisibility or not NS.CanReplace() then return false end
+    if TabVisible(tab) then return OpenTab(tab) end
+    local hidden = Suite.Config("characterPanel").hiddenTabs
+    local explicitlyHidden = type(hidden) == "string" and ("," .. hidden .. ","):find("," .. tab .. ",", 1, true) ~= nil
+    if tab == "gear" and not explicitlyHidden and TabVisible("overview") then
+        requestedRail = "equipment"
+        if OpenTab("overview") then return true end
+        requestedRail = nil
+    end
+    return false
 end
 
 function Suite.OpenBoundCharacterTab(command)
@@ -237,7 +245,7 @@ end
 
 local function Hidden()
     Routing.ReleaseGearClick()
-    requestedGear, requestedShortcut, nativeGearSidebar = nil, nil, nil
+    requestedGear, requestedShortcut, requestedRail, nativeGearSidebar, nativeBypass = nil, nil, nil, nil, nil
     if onVisibility then onVisibility(nil) end
 end
 
@@ -245,7 +253,8 @@ local function Switched()
     -- Retail stores activeSubframe after showing the child; observe the
     -- complete switch, not the outgoing paper doll's intermediate OnHide.
     if not onVisibility or not root:IsVisible() then return end
-    requestedGear, requestedShortcut, nativeGearSidebar = nil, nil, nil
+    if nativeBypass and NS.String(root.activeSubframe) == nativeBypass then return end
+    requestedGear, requestedShortcut, requestedRail, nativeGearSidebar, nativeBypass = nil, nil, nil, nil, nil
     Routing.ReleaseGearClick()
     Shown()
 end
@@ -282,7 +291,7 @@ end
 function Routing.Sync(visibility, size)
     onVisibility, onSize = visibility, size
     if not visibility then
-        requestedGear, requestedShortcut, nativeGearSidebar = nil, nil, nil
+        requestedGear, requestedShortcut, nativeGearSidebar, nativeBypass = nil, nil, nil, nil
         return Routing.ReleaseGearClick()
     end
     if not root then
@@ -302,4 +311,89 @@ function Routing.Sync(visibility, size)
         hooksecurefunc("PaperDollFrame_SetSidebar", NativeSidebar)
     end
     Shown()
+end
+
+local function CanOpenWindow()
+    if NS.Host.InCombat() or Suite.GamepadUI() then return false end
+    return not Suite.CanOpenNativeWindow or Suite.CanOpenNativeWindow()
+end
+
+local function TryOpenTradeSkill(skillLine)
+    if not NS.Number(skillLine) or skillLine <= 0 then return false end
+    if not C_TradeSkillUI or not C_TradeSkillUI.OpenTradeSkill then return false end
+    local ok, opened = Suite.Dispatch(Suite.Finish, C_TradeSkillUI.OpenTradeSkill, skillLine)
+    return ok and NS.Public(opened) and opened == true
+end
+
+local function MatchProfessionLine(name, tried)
+    if not name or not GetProfessions or not GetProfessionInfo then return end
+    local p1, p2, s1, s2, s3 = GetProfessions()
+    for _, index in ipairs({ p1 or false, p2 or false, s1 or false, s2 or false, s3 or false }) do
+        if index then
+            local profName, _, _, _, _, _, line = GetProfessionInfo(index)
+            line = NS.Number(line)
+            if NS.String(profName) == name and line and line > 0 and line ~= tried then return line end
+        end
+    end
+end
+
+local function OpenProfessionsBook()
+    if not ToggleProfessionsBook then return false end
+    local book = ProfessionsBookFrame
+    if book and NS.Public(book) and book.IsShown then
+        local shown = book:IsShown()
+        if NS.Public(shown) and shown == true then return true end
+    end
+    local frame = ProfessionsFrame
+    local bookPage = frame and NS.Public(frame) and frame.BookPage
+    if bookPage and NS.Public(bookPage) and frame.IsShown and bookPage.IsShown then
+        local fShown, bShown = frame:IsShown(), bookPage:IsShown()
+        if NS.Public(fShown) and fShown == true and NS.Public(bShown) and bShown == true then return true end
+    end
+    Suite.Dispatch(Suite.Finish, ToggleProfessionsBook)
+    return true
+end
+
+local function OpenProfession(action)
+    if TryOpenTradeSkill(action.skillLine) then return true end
+    local matched = MatchProfessionLine(action.name, action.skillLine)
+    if matched and TryOpenTradeSkill(matched) then return true end
+    return OpenProfessionsBook()
+end
+
+function Routing.ShowNativePane(subframe)
+    if not CanOpenWindow() or not onVisibility or not root or not root:IsVisible()
+        or not ToggleCharacter or not NS.String(subframe) then return false end
+    nativeBypass, requestedGear, requestedShortcut, requestedRail = subframe, nil, nil, nil
+    if NS.String(root.activeSubframe) ~= subframe then
+        Suite.Dispatch(Suite.Finish, ToggleCharacter, subframe, true)
+    end
+    onVisibility(nil)
+    return true
+end
+
+local function OpenPvP()
+    if PVEFrame_ShowFrame then
+        Suite.Dispatch(Suite.Finish, PVEFrame_ShowFrame, "PVPUIFrame")
+        return true
+    end
+    if TogglePVPUI then
+        Suite.Dispatch(Suite.Finish, TogglePVPUI)
+        return true
+    end
+    if TogglePVPFrame then
+        Suite.Dispatch(Suite.Finish, TogglePVPFrame)
+        return true
+    end
+    if NS.Host.Client.isForever then return Routing.ShowNativePane("PVPRankFrame") end
+    return false
+end
+
+function Routing.OpenAction(action)
+    if not action or not action.openKind then return false end
+    if not CanOpenWindow() then return true end
+    if action.openKind == "profession" then return OpenProfession(action) end
+    if action.openKind == "professionsBook" then return OpenProfessionsBook() end
+    if action.openKind == "pvp" then return OpenPvP() end
+    return false
 end

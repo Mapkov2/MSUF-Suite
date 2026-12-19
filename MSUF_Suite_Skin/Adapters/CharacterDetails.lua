@@ -35,6 +35,7 @@ end
 
 local OPTION_KEYS = {
     enabled = true, expanded = true, styleEQoL = true, inlineGear = true, wideLayout = true,
+    showItemLevel = true, showEnchants = true, showGems = true, showUpgradeTrack = true, showDurability = true,
 }
 local VIEWS = { modern = true, list = true, classic = true }
 
@@ -60,26 +61,34 @@ end
 
 function Details.IsModern()
     return NS.Client.modernEquipment
-        and (NS.SuiteOwnership.Owned("characterDossier") or (Config().view or "modern") == "modern")
+        and (NS.SuiteOwnership.Owned("characterDossier") or (Config().view or "modern") ~= "list")
+end
+
+local function HasSlotDetails(config)
+    return config.inlineGear ~= false and (config.showItemLevel ~= false or config.showEnchants ~= false
+        or config.showGems ~= false or config.showUpgradeTrack ~= false or config.showDurability ~= false)
 end
 
 -- Whether this view shows item data (and needs events and reads).
 local function NeedsData(v)
     local config = Config()
     if v.kind == "character" and config.view then
-        if v.forever and config.view == "modern" then return config.inlineGear ~= false end
-        return config.view ~= "classic"
+        if config.view == "classic" then return config.enabled ~= false and HasSlotDetails(config) end
+        if v.forever and config.view == "modern" then return HasSlotDetails(config) end
+        return true
     end
-    return config.expanded or (v.kind == "inspect" and config.inlineGear ~= false)
+    return config.expanded or (v.kind == "inspect" and HasSlotDetails(config))
         or (v.kind == "character" and config.inlineGear == true)
 end
 
 local function Enabled(v)
     if not Details.IsAvailable() then return false end
     local config = Config()
+    local viewActive = v.kind == "character" and config.view
+        and (config.view ~= "classic" or (config.enabled ~= false and HasSlotDetails(config)))
     return v.active and NS.DB and NS.DB.enabled and NS.DB.skins.blizzardWindows ~= false
         and NS.GenericWindows.IsCategoryEnabled("character")
-        and ((v.kind == "character" and config.view and config.view ~= "classic") or config.enabled)
+        and not NS.SuiteOwnership.Owned("characterWindow") and (viewActive or config.enabled)
 end
 
 -- Owned frames inherit native protection: recheck each callback's targets.
@@ -336,6 +345,7 @@ local function RefreshDurability(v)
         local value = Durability(v, row)
         if value then lowest = math.min(lowest or 1, value) end
         waiting = waiting or (row.audit and row.audit.pending)
+        NS.GearAnnotations.UpdateDurability(v, row)
     end
     v.footer:SetText(FooterText(waiting, lowest, v.forever))
     NS.GearAnnotations.UpdateSummary(v)
@@ -710,6 +720,7 @@ local function Create(root, parent, kind, owner)
 end
 
 function Details.Apply(root, kind, owner)
+    if NS.SuiteOwnership.Owns("characterWindow") then return Details.Disable(root, owner) end
     Details.StyleChrome(root, owner)
     if not Details.IsAvailable() then return end
     if kind == "character" and NS.SuiteOwnership.Owns("characterDossier") then return Details.Disable(root, owner, true) end
@@ -721,7 +732,7 @@ function Details.Apply(root, kind, owner)
     if v and v.owner ~= owner and v.active then return end
     if not v then
         local config = Config()
-        if kind == "character" and config.view == "classic" then return end
+        if kind == "character" and config.view == "classic" and not (config.enabled ~= false and HasSlotDetails(config)) then return end
         if not config.enabled and not (config.view and config.view ~= "classic") then return end
         v = Create(root, parent, kind, owner)
         Details.views[root] = v

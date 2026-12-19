@@ -75,6 +75,7 @@ local ns = {
     end },
     IconSkin = { Apply = function() return {} end },
     Registry = { AddListener = noop, GetSurface = function() return nil end },
+    SuiteOwnership = { Owns = function() return false end, Owned = function() return false end },
     CombatGate = { RunOrDefer = function(_, callback) callback(); return true end, Cancel = noop },
     GenericWindows = { IsCategoryEnabled = function() return true end },
     CharacterDetails = { Apply = noop, Disable = noop },

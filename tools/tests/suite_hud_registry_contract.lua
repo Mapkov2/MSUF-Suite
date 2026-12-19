@@ -24,8 +24,9 @@ end
 local MODULES = { "objectives", "announcements", "questProgress", "afkScreen", "planningTools",
     "hudVisibility", "skyriding", "flightTimer", "lootToastFilter", "characterPanel", "reputationBar", "xpBar" }
 local SKIN = { "character.view", "characterDetails.enabled", "characterDetails.expanded", "characterDetails.styleEQoL",
-    "characterDetails.inlineGear", "characterDetails.wideLayout", "characterStats.enabled",
-    "characterStats.diminishingReturns" }
+    "characterDetails.inlineGear", "characterDetails.showItemLevel", "characterDetails.showEnchants",
+    "characterDetails.showGems", "characterDetails.showUpgradeTrack", "characterDetails.showDurability",
+    "characterDetails.wideLayout", "characterStats.enabled", "characterStats.diminishingReturns" }
 local client = flavor == "forever" and "forever" or "retail"
 local failures, notes = {}, {}
 local function Fail(fmt, ...) failures[#failures + 1] = string.format(fmt, ...) end
@@ -38,8 +39,8 @@ for _, id in ipairs(MODULES) do
     end
 end
 -- The Retail-only skin rows (AppearanceKit.lua: Blizzard's stats pane and the wide layout exist on Retail only).
-local SKIN_RETAIL = { ["characterDetails.wideLayout"] = true, ["characterStats.enabled"] = true,
-    ["characterStats.diminishingReturns"] = true }
+local SKIN_RETAIL = { ["characterDetails.wideLayout"] = true, ["characterDetails.showUpgradeTrack"] = true,
+    ["characterStats.enabled"] = true, ["characterStats.diminishingReturns"] = true }
 for _, path in ipairs(SKIN) do
     if client == "retail" or not SKIN_RETAIL[path] then rules["skin:" .. path] = { key = path, skin = true } end
 end

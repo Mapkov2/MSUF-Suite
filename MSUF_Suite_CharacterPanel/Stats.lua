@@ -83,6 +83,41 @@ local function AttributeBenefits(tip, id, effective)
             if dodge then AddValue(tip, STAT_DODGE, Percent(dodge * 100)) end
             AddValue(tip, STAT_ARMOR, effective * FOREVER_ARMOR_PER_AGILITY)
         end
+    elseif not Forever then
+        if id == LE_UNIT_STAT_STRENGTH or id == LE_UNIT_STAT_AGILITY then
+            local attackPower = Read(GetAttackPowerForStat, id, effective)
+            if attackPower and attackPower > 0 then AddValue(tip, STAT_ATTACK_POWER, attackPower) end
+        elseif id == LE_UNIT_STAT_INTELLECT then
+            local bonus = Read(GetSpellBonusDamage, 2)
+            if bonus and bonus > 0 then AddValue(tip, STAT_SPELLPOWER, bonus) end
+        end
+    end
+end
+
+function Stats.HealthTooltip(tip)
+    local desc = NS.String(STAT_HEALTH_TOOLTIP)
+    if desc then tip:AddLine(desc, 1, .82, 0, true) end
+end
+
+local RESOURCE_TOOLTIPS = {
+    MANA = STAT_MANA_TOOLTIP or MANA_TOOLTIP,
+    RAGE = STAT_RAGE_TOOLTIP or RAGE_TOOLTIP,
+    FOCUS = STAT_FOCUS_TOOLTIP or FOCUS_TOOLTIP,
+    ENERGY = STAT_ENERGY_TOOLTIP or ENERGY_TOOLTIP,
+    RUNIC_POWER = STAT_RUNIC_POWER_TOOLTIP or RUNIC_POWER_TOOLTIP,
+    FURY = STAT_FURY_TOOLTIP or FURY_TOOLTIP,
+    PAIN = STAT_PAIN_TOOLTIP or PAIN_TOOLTIP,
+    INSANITY = STAT_INSANITY_TOOLTIP or INSANITY_TOOLTIP,
+    MAELSTROM = STAT_MAELSTROM_TOOLTIP or MAELSTROM_TOOLTIP,
+    LUNAR_POWER = STAT_LUNAR_POWER_TOOLTIP or LUNAR_POWER_TOOLTIP,
+}
+
+function Stats.ResourceTooltip(tip, token)
+    local desc = token and NS.String(RESOURCE_TOOLTIPS[token])
+    if desc then tip:AddLine(desc, 1, .82, 0, true) end
+    if token == "MANA" then
+        local base = Read(GetManaRegen)
+        if base then AddFormat(tip, MANA_REGEN_TOOLTIP, tostring(math.floor(base * 5))) end
     end
 end
 

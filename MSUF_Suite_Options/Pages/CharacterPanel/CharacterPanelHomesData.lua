@@ -42,7 +42,7 @@ P.CharacterPanelHomesData = {
         guild = Field("Guild"), zone = Field("Zone"), itemLevel = Field("ItemLevel"),
         tabs = { ["Start tab"] = "homeTab", ["Search boxes"] = "searchTabs" },
         overview = { ["Shown tabs"] = "tabVisible.overview", ["Overview"] = "showFullStats showEquipmentSetsInOverview" },
-        gear = { ["Shown tabs"] = "tabVisible.gear" },
+        gear = { ["Shown tabs"] = "showEquipmentTab" },
         attributes = { ["Shown tabs"] = "showAttributesTab" },
         skills = { ["Shown tabs"] = "tabVisible.skills" },
         pvp = { ["Shown tabs"] = "tabVisible.pvp" },
@@ -56,7 +56,9 @@ P.CharacterPanelHomesData = {
         },
         reputationBar = { ["Reputation bar"] = "reputationBar:manualPosition reputationBar:factionID" },
         characterDetails = { ["Character details"] = "skin:characterDetails.expanded skin:characterDetails.styleEQoL "
-            .. "skin:characterDetails.inlineGear skin:characterDetails.wideLayout" },
+            .. "skin:characterDetails.inlineGear skin:characterDetails.showItemLevel skin:characterDetails.showEnchants "
+            .. "skin:characterDetails.showGems skin:characterDetails.showUpgradeTrack skin:characterDetails.showDurability "
+            .. "skin:characterDetails.wideLayout" },
         characterStats = { ["Character stats"] = "skin:characterStats.diminishingReturns" },
     },
     -- Catalog choices (Catalog/CharacterPanel.lua mode): Basic (Blizzard's windows with the Basic skin), Suite.

@@ -526,6 +526,9 @@ local function BuildFullPreview(ui)
 end
 
 local function PaintFullPreview(ui, config, width, resize)
+    if P.CharacterBasicPreview and P.CharacterBasicPreview.Sync(ui, config, width, ShowEditor, UpdateHeight, SelectPart) then
+        return true
+    end
     if not ui.preview and Canvas.Runtime("MSUF_Suite_CharacterPanel", "CharacterPanelPreview") then BuildFullPreview(ui) end
     local preview = ui.preview
     ShowEditor(ui, not preview, width)
@@ -711,41 +714,8 @@ local function CreateToolbar(ui)
     ui.toolbar = { ui.ownButton, ui.inspectButton, ui.addTab, ui.positionButton, ui.addContent, ui.tabActions }
 end
 
--- The element of a part in the full preview ("Select in preview", a search hit on its geometry key): a
--- header field selects its handle (grips and exact values follow), a tab shows and selects that tab.
 local function Focus(ui, part, key)
-    local direct = ui.direct
-    if not (direct and part) or P.Combat() then return false end
-    if ui.partMarker then ui.partMarker:Hide() end
-    direct.kit:Select(nil)
-    local view = ui.preview.view
-    if part == "panel" then return P.CharacterPreviewHandles.MarkRegion(ui, view.frame) end
-    if part == "outline" then
-        local region = view.roundedOutline and view.roundedOutline:IsVisible() and view.roundedOutline or view.outline
-        return P.CharacterPreviewHandles.MarkRegion(ui, region)
-    end
-    if part == "header" then return P.CharacterPreviewHandles.MarkRegion(ui, view.header.frame) end
-    if part == "tabs" then return P.CharacterPreviewHandles.MarkRegion(ui, view.tabBar) end
-    if part == "reputationBars" then
-        SelectPreviewTab(ui, "reputation")
-        return P.CharacterPreviewHandles.MarkRegion(ui, P.CharacterPreviewHandles.ReputationTrack(view))
-    end
-    for _, field in ipairs(Header.Fields) do
-        if field.id == part then
-            direct:SelectField(part)
-            if key and ui.grips then ui.grips.geo.values:FocusField(key) end
-            return direct:Selected() ~= nil
-        end
-    end
-    if part == "customTab" then
-        part = ui.customSelected or (ui.customDefinitions[1] and ui.customDefinitions[1].id)
-    end
-    if part and Header.TabVisible(S.Config(ID), TabKind(ui), part) then
-        SelectPreviewTab(ui, part)
-        direct:SelectTab(part)
-        return direct:Selected() ~= nil
-    end
-    return false
+    return P.CharacterPreviewHandles.Focus(ui, part, key, SelectPreviewTab, TabKind)
 end
 
 -- The HUD owns the scope switch and supplies its opening width before native frame events.
@@ -793,15 +763,17 @@ function Editor.Build(ctx, parent, heightChanged, opts)
             ui.custom:DetachPreview()
             ui.preview:Hide()
         end
+        if P.CharacterBasicPreview then P.CharacterBasicPreview.Hide(ui) end
     end)
     host:SetScript("OnSizeChanged", function(_, width)
         width = math.floor(width)
         if not host:IsVisible() or width < 24 or ui.width == width then return end
-        if not ui.preview then return Repaint(ui) end
+        local cfg = S.Config(ID)
+        if (P.CharacterBasicPreview and P.CharacterBasicPreview.IsBasic(cfg)) or not ui.preview then return Repaint(ui) end
         ui.width = width
         ui.custom:Cancel()
         ui.direct:Cancel()
-        PaintFullPreview(ui, S.Config(ID), width, true)
+        PaintFullPreview(ui, cfg, width, true)
     end)
     M.TrackRefresh(ctx, function() Repaint(ui) end)
     host.ChooseMode = function(_, mode) ChooseMode(ui, mode) end

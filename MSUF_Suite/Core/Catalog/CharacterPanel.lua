@@ -4,7 +4,7 @@ local CustomTabs, Bindings = NS.CharacterTabs, NS.CharacterBindings
 
 local ID = "characterPanel"
 local PLAYER, INSPECT, FIELD = "tab", "inspectTab", "field"
-local OVERVIEW, ATTRIBUTES = "overview", "attributes"
+local OVERVIEW, EQUIPMENT, ATTRIBUTES = "overview", "gear", "attributes"
 local HIDDEN_LIMIT = 128
 local MODE = { BASIC = 1, SUITE = 2 }
 NS.CharacterPanelMode = MODE
@@ -26,17 +26,22 @@ Header.Fields = {
 
 Header.Tabs = {
     { id = OVERVIEW, label = NS.Text("Overview") },
-    { id = "gear", label = NS.Text("Equipment") },
     { id = "reputation", label = NS.Text("Reputation") },
     { id = "skills", label = NS.Text("Skills") },
     { id = "pvp", label = NS.Text("PvP") },
     { id = "currency", label = NS.Text("Currency") },
     { id = "statistics", label = NS.Text("Statistics") },
 }
-Header.InspectTabs = { Header.Tabs[1], Header.Tabs[2], { id = "compare", label = NS.Text("Compare") } }
+Header.InspectTabs = { Header.Tabs[1], { id = "compare", label = NS.Text("Compare") } }
+local equipmentTab = { id = EQUIPMENT, label = NS.Text("Equipment") }
 local attributesTab = { id = ATTRIBUTES, label = NS.Text("Attributes") }
+local tabsWithEquipment = { unpack(Header.Tabs) }
+table.insert(tabsWithEquipment, 2, equipmentTab)
 local tabsWithAttributes = { unpack(Header.Tabs) }
-table.insert(tabsWithAttributes, 4, attributesTab)
+table.insert(tabsWithAttributes, 3, attributesTab)
+local tabsWithBoth = { unpack(tabsWithEquipment) }
+table.insert(tabsWithBoth, 4, attributesTab)
+local inspectTabsWithEquipment = { Header.Tabs[1], equipmentTab, Header.InspectTabs[2] }
 
 local function OrderSpec(items, key)
     local index = {}
@@ -49,7 +54,20 @@ local orders = {
     field = OrderSpec(Header.Fields, "headerOrder"),
 }
 
+local equipmentOrder = OrderSpec(tabsWithEquipment, "tabOrder")
 local attributesOrder = OrderSpec(tabsWithAttributes, "tabOrder")
+local bothOrder = OrderSpec(tabsWithBoth, "tabOrder")
+local inspectEquipmentOrder = OrderSpec(inspectTabsWithEquipment, "inspectTabOrder")
+
+local function InsertAfter(ordered, anchorId, tab)
+    for i = 1, #ordered do
+        if ordered[i].id == anchorId then
+            table.insert(ordered, i + 1, tab)
+            return
+        end
+    end
+    ordered[#ordered + 1] = tab
+end
 
 local function ReadOrder(config, kind, spec)
     local value = config[spec.key]
@@ -80,16 +98,10 @@ local function ReadOrder(config, kind, spec)
     end
     for i = 1, #spec.items do
         local item = spec.items[i]
-        if not seen[item.id] and item ~= attributesTab then ordered[#ordered + 1] = item end
+        if not seen[item.id] and item ~= attributesTab and item ~= equipmentTab then ordered[#ordered + 1] = item end
     end
-    if spec == attributesOrder and not seen.attributes then
-        for i = 1, #ordered do
-            if ordered[i].id == "reputation" then
-                table.insert(ordered, i + 1, attributesTab)
-                break
-            end
-        end
-    end
+    if spec.index[EQUIPMENT] and not seen[EQUIPMENT] then InsertAfter(ordered, OVERVIEW, equipmentTab) end
+    if spec.index[ATTRIBUTES] and not seen[ATTRIBUTES] then InsertAfter(ordered, "reputation", attributesTab) end
     for i = 1, #customItems do
         local item = customItems[i]
         if not seen[item.id] then ordered[#ordered + 1] = item end
@@ -99,22 +111,32 @@ local function ReadOrder(config, kind, spec)
 end
 
 local visibilitySpecs = {
-    [PLAYER] = { key = "hiddenTabs", stock = attributesOrder },
-    [INSPECT] = { key = "hiddenInspectTabs", stock = orders.inspectTab },
+    [PLAYER] = { key = "hiddenTabs", stock = bothOrder },
+    [INSPECT] = { key = "hiddenInspectTabs", stock = inspectEquipmentOrder },
 }
 local fallbackTabs = { Header.Tabs[1] }
 
-local function RawOrder(config, kind, includeHiddenAttributes)
-    local spec = kind == PLAYER and (config.showAttributesTab == true or includeHiddenAttributes)
-        and attributesOrder or orders[kind]
-    return ReadOrder(config, kind, spec)
+local function RawOrder(config, kind, includeAttributes, includeEquipment)
+    if kind == PLAYER then
+        local attrs = config.showAttributesTab == true or includeAttributes == true
+        local gear = config.showEquipmentTab == true or includeEquipment == true
+        local spec = attrs and gear and bothOrder or attrs and attributesOrder or gear and equipmentOrder or orders.tab
+        return ReadOrder(config, kind, spec)
+    end
+    if kind == INSPECT then
+        local gear = config.showEquipmentTab == true or includeEquipment == true
+        return ReadOrder(config, kind, gear and inspectEquipmentOrder or orders.inspectTab)
+    end
+    return ReadOrder(config, kind, orders[kind])
 end
 
 local function SavedOrder(config, kind)
-    -- Keep the position of Attributes when it was previously reordered.
-    local value = config.tabOrder
-    local savedAttributes = kind == PLAYER and type(value) == "string" and ("," .. value .. ","):find(",%s*attributes%s*,")
-    return RawOrder(config, kind, savedAttributes)
+    -- Keep the position of optional tabs when they were previously reordered.
+    local value = kind == INSPECT and config.inspectTabOrder or config.tabOrder
+    local padded = type(value) == "string" and ("," .. value .. ",") or nil
+    local savedAttributes = kind == PLAYER and padded and padded:find(",%s*attributes%s*,") ~= nil
+    local savedEquipment = kind ~= FIELD and padded and padded:find(",%s*gear%s*,") ~= nil
+    return RawOrder(config, kind, savedAttributes, savedEquipment)
 end
 
 local function ReadVisibility(config, kind)
@@ -130,7 +152,7 @@ local function ReadVisibility(config, kind)
         local omitted = {}
         for id in hidden:gmatch("[^,]+") do
             id = id:match("^%s*(.-)%s*$")
-            if id ~= ATTRIBUTES and spec.stock.index[id] then omitted[id] = true end
+            if id ~= ATTRIBUTES and id ~= EQUIPMENT and spec.stock.index[id] then omitted[id] = true end
         end
         visible = {}
         for i = 1, #ordered do
@@ -183,7 +205,7 @@ local function HiddenSetting(spec, state, changed, visible)
     local hidden, stock = {}, spec.stock.items
     for i = 1, #stock do
         local id = stock[i].id
-        if id ~= ATTRIBUTES then
+        if id ~= ATTRIBUTES and id ~= EQUIPMENT then
             local shown = state.ids[id]
             if id == changed then shown = visible end
             if not shown then hidden[#hidden + 1] = id end
@@ -200,6 +222,7 @@ function Header.SetTabVisible(config, kind, id, visible)
     if (state.ids[id] == true) == visible or (not visible and #state.visible == 1) then return end
     local patch = {}
     if id == ATTRIBUTES then patch.showAttributesTab = visible
+    elseif id == EQUIPMENT then patch.showEquipmentTab = visible
     else patch[spec.key] = HiddenSetting(spec, state, id, visible) end
     if kind == PLAYER and not visible and ChooseHome(state, config.homeTab) == id then
         patch.homeTab = ChooseHome(state, config.homeTab, id)
@@ -228,7 +251,7 @@ function Header.SearchTabs(config, changed, enabled, custom)
             result[#result + 1] = id
         end
     end
-    for _, tab in ipairs(tabsWithAttributes) do Include(tab) end
+    for _, tab in ipairs(tabsWithBoth) do Include(tab) end
     for _, tab in ipairs(custom or CustomTabs.Get(config)) do Include(tab) end
     return table.concat(result, ",")
 end
@@ -320,6 +343,7 @@ Build.Section(ID, "appearance", "Appearance", {
     Build.Color("windowOutlineColor", "Outline color", "000000"),
     Build.Bool("showFullStats", "Show all stats in Overview", true),
     Build.Bool("showEquipmentSetsInOverview", "Show equipment sets in Overview", true),
+    Build.Bool("showEquipmentTab", "Show Equipment tab", false),
     Build.Bool("showAttributesTab", "Show Attributes tab", false),
     tabOrder, inspectTabOrder, headerOrder, customTabs, searchTabs, hiddenTabs, hiddenInspectTabs, homeTab,
 })

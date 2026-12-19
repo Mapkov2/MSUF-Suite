@@ -11,6 +11,7 @@
 Bootstrap.lua
 Equipment.lua
 GearActions.lua
+GearSwap.lua
 Stats.lua
 Reputation.lua
 ReputationList.lua

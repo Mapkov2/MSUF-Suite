@@ -438,10 +438,10 @@ local SURFACE_MODULES = {
 }
 local SURFACE_OWNERS = {}
 for surface, id in pairs(SURFACE_MODULES) do SURFACE_OWNERS[id] = surface end
--- True while the owning module is set to run: enabled in the active profile,
--- available on this client and not failed. It answers before S.Start too, so
--- the skin's first pass already leaves the surface alone.
+-- True while the owning module is set to run (or while Character Panel is off,
+-- keeping Blizzard's native window unskinned). Answers before S.Start too.
 function S.OwnsBlizzardSurface(surface)
+    if surface == "characterWindow" then return ActiveSuite() ~= nil and S.Config("characterPanel").enabled ~= true end
     if surface == "bagBar" then
         return S.OwnsBlizzardSurface("bagWindows") and S.states.bags.active == true
             and S.Config("bags").bagBarVisibility == NS.BagsBarVisibility.NEVER
@@ -499,7 +499,7 @@ local function ApplyOne(id)
     -- after the module stopped, so neither side records the other's change as
     -- Blizzard's original.
     local surface = SURFACE_OWNERS[id]
-    local dependent = id == "bags" and "bagBar" or nil
+    local dependent = id == "bags" and "bagBar" or id == "characterPanel" and "characterWindow" or nil
     if surface then Dispatch(NS.Skin.SurfacesChanged, "before", surface, dependent) end
     if not Dispatch(Finish, ApplyModule, id) then Fail(id) end
     if surface then Dispatch(NS.Skin.SurfacesChanged, "after", surface, dependent) end

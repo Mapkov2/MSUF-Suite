@@ -53,10 +53,15 @@ local function FillGear(preview)
     if preview.slot then Gear.Details(details, model, preview.slot, preview.mode ~= OWN) end
     if #details == 0 then
         if preview.mode == OWN then
-            if preview.tab == OVERVIEW then Pages.Overview(groups, preview.fullStats, preview.combat) end
-            Pages.EquipmentSummary(groups, model)
-            if preview.tab == OVERVIEW and preview.showSets and not preview.combat then
-                Pages.EquipmentSets(groups, nil, math.min(2, #groups + 1), true)
+            if preview.tab == OVERVIEW and preview.railMode == "equipment" and not preview.combat then
+                Pages.EquipmentSets(groups, nil, 1, true)
+                Pages.EquipmentSummary(groups, model)
+            else
+                if preview.tab == OVERVIEW then Pages.Overview(groups, preview.fullStats, preview.combat) end
+                Pages.EquipmentSummary(groups, model)
+                if preview.tab == OVERVIEW and preview.showSets and not preview.combat then
+                    Pages.EquipmentSets(groups, nil, math.min(2, #groups + 1), true)
+                end
             end
         else
             local sample = preview.samples[preview.mode]
@@ -65,6 +70,7 @@ local function FillGear(preview)
             groups[1] = group
         end
     end
+    view.previewEquipment = preview.mode == OWN and preview.tab == OVERVIEW and preview.railMode == "equipment"
     view:ShowGear(model.left, model.right, model.weapons, groups, preview.slot, details,
         preview.tab == OVERVIEW, preview.combat)
 end
@@ -117,8 +123,13 @@ function Preview.New(parent, samples, selectTab)
         preview.slot = slot
         PaintBody(preview)
     end
+    local function RailMode(mode)
+        if Host.InCombat() or preview.mode ~= OWN or preview.railMode == mode then return end
+        preview.railMode = mode
+        PaintBody(preview)
+    end
     preview.view = NS.View.New({
-        tab = selectTab, slot = Slot, field = Noop, enter = Noop, leave = Noop, drag = Noop, drop = Noop, group = Noop,
+        tab = selectTab, slot = Slot, railMode = RailMode, field = Noop, enter = Noop, leave = Noop, drag = Noop, drop = Noop, group = Noop,
     }, parent)
     preview.view.report.preview = preview
     preview.view.frame:ClearAllPoints()

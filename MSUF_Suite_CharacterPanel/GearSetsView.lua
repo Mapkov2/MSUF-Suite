@@ -4,6 +4,7 @@ local SetView = {}
 NS.GearSetsView = SetView
 
 local INSET, GAP, BUTTON, START = 8, 5, 27, 64
+local RAIL_TAB_H, RAIL_BTN_H = 30, 24
 local ICON_TILE, ICON_GAP = 28, 5
 local ROW, STEP, ICON = 33, 36, 24
 local UNKNOWN_ICON = 134400
@@ -299,6 +300,39 @@ local function SetButtons(pane, available)
     style.Place(pane.manage, INSET + editWidth + GAP, last, available - editWidth - GAP, BUTTON)
 end
 
+local function LayoutPane(pane, topOffset, style)
+    topOffset = topOffset or 0
+    if pane.topOffset == topOffset then return end
+    pane.topOffset = topOffset
+    local height = style.height - topOffset
+    pane:SetSize(style.width, height)
+    pane:ClearAllPoints()
+    pane:SetPoint("TOPRIGHT", 0, -topOffset)
+    local available = style.width - 2 * INSET
+    local showTitle = topOffset == 0
+    style.Visible(pane.title, showTitle)
+    local startY = showTitle and START or 38
+    local topButtonsY = showTitle and 29 or 6
+    local listHeight = math.max(40, height - startY - 3 * BUTTON - 3 * GAP - INSET)
+    pane.list.height = listHeight
+    pane.list.scroll:ClearAllPoints()
+    pane.list.scroll:SetPoint("TOPLEFT", INSET, -startY)
+    pane.list.scroll:SetSize(available, listHeight)
+    pane.blank:ClearAllPoints()
+    pane.blank:SetPoint("TOPLEFT", INSET, -topButtonsY)
+    pane.blank:SetPoint("RIGHT", -INSET, 0)
+    local half = (available - GAP) / 2
+    style.Place(pane.equip, INSET, topButtonsY, half, BUTTON)
+    style.Place(pane.save, INSET + half + GAP, topButtonsY, half, BUTTON)
+    local last = height - INSET - BUTTON
+    style.Place(pane.slots, INSET, last - BUTTON - GAP, available, BUTTON)
+    local editWidth = 70
+    style.Place(pane.edit, INSET, last, editWidth, BUTTON)
+    style.Place(pane.manage, INSET + editWidth + GAP, last, available - editWidth - GAP, BUTTON)
+    pane.startY = startY
+    pane.revision = nil
+end
+
 local function NewPane(view, parent, style)
     local pane = style.Panel(view, parent)
     pane:SetPoint("TOPRIGHT")
@@ -309,6 +343,7 @@ local function NewPane(view, parent, style)
     title:SetPoint("TOPLEFT", INSET, -INSET)
     title:SetPoint("RIGHT", -INSET, 0)
     style.Text(title, NS.Text("Equipment sets"))
+    pane.title = title
 
     local main = NS.Window.CreateChild(view, "Frame", pane)
     main:SetAllPoints()
@@ -334,6 +369,7 @@ local function NewPane(view, parent, style)
     style.Visible(new, true)
     style.Tint(view, label, style.title, true)
     SetButtons(pane, available)
+    pane.startY = START
     return pane
 end
 
@@ -347,7 +383,8 @@ local function PaintPane(pane, session, style)
     local content = math.max(1, count * STEP - GAP)
     PaintRows(list, Layout.UpdateScroll(list, content, reset))
     style.Visible(pane.blank, count == 0)
-    local y = count == 0 and 56 or START + math.min(content, list.height) + GAP
+    local startY = pane.startY or START
+    local y = count == 0 and (startY - 8) or startY + math.min(content, list.height) + GAP
     style.Place(pane.new, INSET, y, style.width - 2 * INSET, BUTTON)
     Enabled(pane.new, session.canCreate)
     PaintControls(pane)
@@ -381,9 +418,9 @@ function SetView.ShowList(list, fixed, groups, reset, combat, style)
     if pane.parent ~= list.parent then
         pane.parent = list.parent
         pane:SetParent(list.parent)
-        pane:ClearAllPoints()
-        pane:SetPoint("TOPRIGHT")
+        pane.topOffset = nil
     end
+    LayoutPane(pane, rail and view.railTabsShown and RAIL_TAB_H or 0, style)
     if not rail then
         if not split then
             split = Layout.NewList(view, list.parent, view.bodyWidth - style.width - style.gap, list.height, list.columns, list.paint)
@@ -394,4 +431,61 @@ function SetView.ShowList(list, fixed, groups, reset, combat, style)
     PaintPane(pane, session, style)
     show(pane, true)
     return fixed
+end
+
+local function RailTabButton(view, bar, style, label, mode, x, width)
+    local button, text = style.Button(view, bar, label, function()
+        if view.callbacks.railMode then view.callbacks.railMode(mode) end
+    end)
+    button.label = text
+    button.underline = style.Fill(view, button, "OVERLAY", style.accent, 0)
+    button.underline:ClearAllPoints()
+    button.underline:SetPoint("BOTTOMLEFT", 4, 1)
+    button.underline:SetPoint("BOTTOMRIGHT", -4, 1)
+    button.underline:SetHeight(2)
+    style.Place(button, x, 0, width, RAIL_BTN_H)
+    return button
+end
+
+function SetView.AttachRailTabs(view, rail, style)
+    local bar = NS.Window.CreateChild(view, "Frame", rail)
+    bar:SetPoint("TOPLEFT")
+    bar:SetSize(style.width, RAIL_TAB_H)
+    local half = math.floor((style.width - 4) / 2)
+    bar.attributes = RailTabButton(view, bar, style, NS.Text("Attributes"), "attributes", 0, half)
+    bar.equipment = RailTabButton(view, bar, style, NS.Text("Equipment"), "equipment", half + 4, style.width - half - 4)
+    style.Visible(bar, false)
+    view.railTabs = bar
+    return bar
+end
+
+local function PaintRailTab(view, button, active, style)
+    if button.railActive == active then return end
+    button.railActive = active
+    style.Tint(view, button.label, active and style.title or style.muted, true)
+    style.Visible(button.underline, active)
+    if view.skin and view.surfaces[button] and view.surfaces[button].themed then
+        view.skin:SetActive(button, active)
+    end
+end
+
+function SetView.UpdateRailTabs(view, shown, equipmentActive, style)
+    local bar = view.railTabs
+    if not bar then return end
+    shown = shown == true
+    view.railTabsShown = shown
+    style.Visible(bar, shown)
+    local top = shown and RAIL_TAB_H or 0
+    if view.railTopOffset ~= top then
+        view.railTopOffset = top
+        local height = style.height - top - 32
+        view.rail.height = height
+        view.rail.scroll:ClearAllPoints()
+        view.rail.scroll:SetPoint("TOPLEFT", 0, -top)
+        view.rail.scroll:SetSize(style.width, height)
+    end
+    if shown then
+        PaintRailTab(view, bar.attributes, not equipmentActive, style)
+        PaintRailTab(view, bar.equipment, equipmentActive == true, style)
+    end
 end

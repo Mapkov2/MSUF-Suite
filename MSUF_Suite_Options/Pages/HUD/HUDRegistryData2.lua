@@ -280,7 +280,7 @@ rowsAfkScreen[#rowsAfkScreen + 1] = function(_, ALL) ALL = ALL or 1 return {
 local rowsPlanningTools = Data.planningTools or {}
 Data.planningTools = rowsPlanningTools
 rowsPlanningTools[#rowsPlanningTools + 1] = function(_, ALL) ALL = ALL or 1 return {
-    { "planner", "Whole planner", "global", ALL, checklistTitle = "Planner tabs", presence = "enabled" },
+    { "planner", "Adventure planner", "global", ALL, checklistTitle = "Planner tabs", presence = "enabled" },
     { "shown",
         { "enabled", ALL, "suite_hud_planningTools_module", presence = true },
     },

@@ -464,3 +464,38 @@ function Handles:Hover(part, entering)
     marker:SetAllPoints(region)
     Interaction.HoverOutline(marker, true)
 end
+
+function Handles.Focus(ui, part, key, selectTab, tabKind)
+    local direct = ui.direct
+    if not (direct and part) or P.Combat() then return false end
+    if ui.partMarker then ui.partMarker:Hide() end
+    direct.kit:Select(nil)
+    local view = ui.preview.view
+    if part == "panel" then return Handles.MarkRegion(ui, view.frame) end
+    if part == "outline" then
+        local region = view.roundedOutline and view.roundedOutline:IsVisible() and view.roundedOutline or view.outline
+        return Handles.MarkRegion(ui, region)
+    end
+    if part == "header" then return Handles.MarkRegion(ui, view.header.frame) end
+    if part == "tabs" then return Handles.MarkRegion(ui, view.tabBar) end
+    if part == "reputationBars" then
+        selectTab(ui, "reputation")
+        return Handles.MarkRegion(ui, Handles.ReputationTrack(view))
+    end
+    for _, field in ipairs(Header.Fields) do
+        if field.id == part then
+            direct:SelectField(part)
+            if key and ui.grips then ui.grips.geo.values:FocusField(key) end
+            return direct:Selected() ~= nil
+        end
+    end
+    if part == "customTab" then
+        part = ui.customSelected or (ui.customDefinitions[1] and ui.customDefinitions[1].id)
+    end
+    if part and Header.TabVisible(S.Config(ID), tabKind(ui), part) then
+        selectTab(ui, part)
+        direct:SelectTab(part)
+        return direct:Selected() ~= nil
+    end
+    return false
+end

@@ -82,9 +82,57 @@ local function ToggleFavorite(entry)
     if #encoded <= 512 then Suite.Set(ID, "currencyFavorites", encoded) end
 end
 
+local BAG_CURRENCY_LIMIT = 8
+
+local function BagsEnabled()
+    local config = Suite.Config and Suite.Config("bags")
+    if not config or config.enabled ~= true then return false end
+    if Suite.Availability and not Suite.Availability("bags") then return false end
+    return true
+end
+
+local function BagCurrencies(id)
+    local config = Suite.Config and Suite.Config("bags")
+    local list, seen, found = {}, {}, false
+    for value in (config and config.currencyIDs or ""):gmatch("%d+") do
+        local num = tonumber(value)
+        if num and num > 0 and num < 2147483647 and not seen[num] and #list < BAG_CURRENCY_LIMIT then
+            seen[num] = true
+            list[#list + 1] = num
+            if num == id then found = true end
+        end
+    end
+    return list, found
+end
+
+local function BagCurrencyChecked(entry)
+    local _, tracked = BagCurrencies(entry.id)
+    return tracked
+end
+
+local function ToggleBagCurrency(entry)
+    if not Current(entry.state) or not BagsEnabled() then return end
+    local list, tracked = BagCurrencies(entry.id)
+    if tracked then
+        for i = #list, 1, -1 do
+            if list[i] == entry.id then table.remove(list, i) break end
+        end
+    elseif #list < BAG_CURRENCY_LIMIT then
+        list[#list + 1] = entry.id
+    else
+        return
+    end
+    Suite.Set("bags", "currencyIDs", table.concat(list, ","))
+end
+
 local function RowChoices(_, menu, entry)
     local _, pinned = Favorites(entry.state.module.config, entry.id)
     menu:CreateButton(Text(pinned and "Remove from favorites" or "Add to favorites"), ToggleFavorite, entry)
+    if BagsEnabled() then
+        local list, tracked = BagCurrencies(entry.id)
+        local option = menu:CreateCheckbox(Text("Track this currency in bag"), BagCurrencyChecked, ToggleBagCurrency, entry)
+        if option and option.SetEnabled then option:SetEnabled(tracked or #list < BAG_CURRENCY_LIMIT) end
+    end
 end
 
 function Controls.RowMenu(state, entry, button)

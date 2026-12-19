@@ -38,7 +38,9 @@ end
 local function Enabled(v)
     if not NS.Client.modernEquipment then return false end
     return v.active and NS.DB.enabled and NS.DB.skins.blizzardWindows ~= false
-        and NS.GenericWindows.IsCategoryEnabled("character") and Config().enabled and Modern()
+        and NS.GenericWindows.IsCategoryEnabled("character")
+        and not NS.SuiteOwnership.Owned("characterWindow")
+        and Config().enabled and Modern()
 end
 
 local function Visible(frame)
@@ -624,6 +626,7 @@ function Stats.Refresh(v)
 end
 
 function Stats.Apply(pane, owner)
+    if NS.SuiteOwnership.Owns("characterWindow") then return Stats.Disable(pane, owner) end
     if not CanStyle(pane) or not pane.ItemLevelCategory or not pane.ItemLevelCategory.Title
         or not NS.Safety.CanCreateRegions(pane, not NS.IsCombatLocked()) then
         return

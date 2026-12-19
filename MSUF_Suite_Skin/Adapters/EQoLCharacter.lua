@@ -27,6 +27,7 @@ local definitions = {
 local function Enabled()
     return Compat.active and NS.DB.enabled and NS.DB.skins.blizzardWindows ~= false
         and NS.DB.characterDetails.styleEQoL ~= false and NS.GenericWindows.IsCategoryEnabled("character")
+        and not NS.SuiteOwnership.Owned("characterWindow")
 end
 
 local function Visible()
@@ -248,7 +249,7 @@ function Compat.Apply(owner)
     local paperDoll = PaperDollFrame
     if NS.IsCombatLocked() or not NS.Safety.CanCreateRegions(paperDoll, true) then return end
     Compat.owner = owner
-    if NS.DB.characterDetails.styleEQoL == false or NS.CharacterDetails.GetView() == "classic" then
+    if NS.DB.characterDetails.styleEQoL == false then
         Compat.Disable(owner)
         return
     end

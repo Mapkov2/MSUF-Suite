@@ -10,8 +10,8 @@ local Number = NS.Number
 -- The Suite core's caption painter (MSUF_Suite/Core/WindowCaption.lua).
 local function Caption() return NS.Suite.WindowCaption end
 -- Windows caption cells (close, maximize/restore, minimize), flush in the
--- header's top right corner under its accent rule.
-local CELL_W, CELL_H = 30, 24
+-- header's top right corner under its accent rule, matching Blizzard windows' 22x22 cells.
+local CELL_W, CELL_H = 22, 22
 Window.CaptionCell = { width = CELL_W, height = CELL_H }
 
 local function ScreenFit(state)
@@ -121,7 +121,7 @@ function Window.SyncGlass(view, force)
 end
 
 local function HasTranslucentShell(skin)
-    if not NS.Host.Client.isForever or not skin then return false end
+    if not skin then return false end
     if skin.HasTranslucentShell then return skin:HasTranslucentShell() end
     return skin.GetLook and skin:GetLook() == "foreverGlass" or false
 end
@@ -324,13 +324,16 @@ function Window.ApplyNativeGearMode(view, rows, withModel, click, enter, leave)
             mask.view = view
             mask:SetFrameLevel(Window.NativeLevel(view, plan.slotLevel + 1))
             mask:EnableMouse(true)
-            mask:RegisterForClicks("LeftButtonUp")
+            mask:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            if view.callbacks.drag then mask:RegisterForDrag("LeftButton") end
             masks[i] = mask
         end
         mask.slot = rows[i].slot
         mask:SetScript("OnClick", not withModel and click or nil)
         mask:SetScript("OnEnter", not withModel and enter or nil)
         mask:SetScript("OnLeave", not withModel and leave or nil)
+        mask:SetScript("OnDragStart", not withModel and view.callbacks.drag and function(b) view.callbacks.drag(b.slot) end or nil)
+        mask:SetScript("OnReceiveDrag", not withModel and view.callbacks.drop and function(b) view.callbacks.drop(b.slot) end or nil)
         local x = withModel and entry.alternateX or entry.alternateX + entry.size
         mask:ClearAllPoints()
         mask:SetPoint("TOPLEFT", view.frame, "TOPLEFT", x, -entry.y)

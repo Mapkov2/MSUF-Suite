@@ -120,6 +120,8 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPreviewHandles.lua
 ..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPanelGrips.lua
 ..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPanelEditors.lua
+..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterBasicPreview.lua
+..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPanelLooks.lua
 ..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPanelEditor.lua
 ..\MSUF_Suite_Options\Pages\CharacterPanel\CharacterPanelBindings.lua
 ..\MSUF_Suite_Options\Pages\DataTexts\DataTextsWorkspace.lua

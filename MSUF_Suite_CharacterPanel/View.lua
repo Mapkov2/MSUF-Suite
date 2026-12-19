@@ -130,8 +130,13 @@ function View:RefreshAppearance(skin, headerConfig)
         self.skin = skin
         -- Authored window: share Basic's opening fade without discovering its children.
         if not self.embedded and skin and skin.RegisterMenu then skin:RegisterMenu(self.frame, true) end
-        for frame, record in pairs(self.surfaces) do ApplySurface(self, frame, record) end
+        -- Skin the window shell first so nested panels see its filled glass ancestor.
+        ApplySurface(self, self.frame, shell)
+        for frame, record in pairs(self.surfaces) do
+            if frame ~= self.frame then ApplySurface(self, frame, record) end
+        end
     elseif skin then
+        if not shell.themed then ApplySurface(self, self.frame, shell) end
         if not skin.IsCurrent or not skin:IsCurrent() then skin:RefreshAll() end
         for frame, record in pairs(self.surfaces) do
             if not record.themed then ApplySurface(self, frame, record) end
@@ -242,16 +247,14 @@ local function NewSlot(view)
     local native = view.nativeLayout ~= nil
     local button, fill = Surface(view, view.plate, SLOT, "Button", CONTROL)
     button.view, button.fill = view, fill
-    if native then
-        button:RegisterForClicks("LeftButtonUp")
-        button:SetHitRectInsets(5 + ICON, 0, 0, 0)
-    else button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    if not native and view.callbacks.drag then button:RegisterForDrag("LeftButton") end
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if native then button:SetHitRectInsets(5 + ICON, 0, 0, 0) end
+    if view.callbacks.drag then button:RegisterForDrag("LeftButton") end
     button:SetScript("OnClick", GearClick)
     button:SetScript("OnEnter", GearEnter)
     button:SetScript("OnLeave", GearLeave)
-    button:SetScript("OnDragStart", not native and view.callbacks.drag and GearDrag or nil)
-    button:SetScript("OnReceiveDrag", not native and view.callbacks.drop and GearDrop or nil)
+    button:SetScript("OnDragStart", view.callbacks.drag and GearDrag or nil)
+    button:SetScript("OnReceiveDrag", view.callbacks.drop and GearDrop or nil)
     local rim = CreateTexture(button, nil, "ARTWORK")
     rim:SetPoint("LEFT", 5, 0)
     rim:SetSize(ICON, ICON)
@@ -329,9 +332,9 @@ local function PaintSlots(view, buttons, items, startX, startY, width, stepX, st
     for i = #items + 1, #buttons do Visible(buttons[i], false) end
 end
 
-local function GroupClick(button)
+local function GroupClick(button, mouse)
     if button.factionID then return NS.OpenReputationMenu(button) end
-    if button.action then button.view.callbacks.group(button.action, button) end
+    if button.action then button.view.callbacks.group(button.action, button, mouse) end
 end
 
 local function NewCard(list)
@@ -343,6 +346,7 @@ local function NewCard(list)
     title:SetHeight(GROUP_HEADER - 1)
     title:EnableMouse(false)
     title:SetScript("OnClick", GroupClick)
+    Fill(list.view, title, "HIGHLIGHT", HOVER, 1)
     title.label = Font(list.view, title, 12, GOLD)
     GroupLayout.Wrap(title.label)
     title.label:SetMaxLines(2)
@@ -356,6 +360,7 @@ local function NewValueRow(list, card)
     local row = Window.CreateChild(list.view, "Button", card)
     row.view = list.view
     row:EnableMouse(false)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", GroupClick)
     Stats.BindTooltip(row)
     Fill(list.view, row, "HIGHLIGHT", HOVER, 1)
@@ -420,7 +425,8 @@ local function PaintCard(list, card, index, offset)
         title.label:SetPoint("RIGHT", -19, 0)
     end
     Text(title.label, group.title)
-    Text(title.sign, group.action and (group.collapsed and "+" or "-") or "")
+    local collapsible = group.action ~= nil and (type(group.action) ~= "table" or group.action.group ~= nil)
+    Text(title.sign, collapsible and (group.collapsed and "+" or "-") or "")
 
     local top = offset - card.panelY
     local position = group.layout
@@ -576,6 +582,7 @@ local function GearBody(view)
     rail:SetPoint("TOPRIGHT")
     rail:SetSize(RAIL_W, BODY_H)
     view.rail = NewList(view, rail, RAIL_W, BODY_H - 32, 1)
+    NS.GearSetsView.AttachRailTabs(view, rail, SET_STYLE)
     view.dismiss = ClickLabel(view, rail, NS.Text("Close"), CloseDetails)
     view.dismiss.view = view
     view.dismiss:SetPoint("BOTTOMLEFT")
@@ -606,6 +613,8 @@ function View:ShowGear(left, right, weapons, groups, selectedSlot, detailGroups,
     PaintSlots(self, self.weapons, weapons, INSET, WEAPON_Y, weaponWidth, weaponWidth + GROUP_GAP, 0, selectedSlot)
     Visible(self.plate, not classic)
     local detailsShown = selectedSlot ~= nil and detailGroups ~= nil and #detailGroups > 0
+    local railTabs = self.callbacks.railMode ~= nil and withModel == true and not detailsShown and not combat
+    NS.GearSetsView.UpdateRailTabs(self, railTabs, self.setManager ~= nil or self.previewEquipment == true, SET_STYLE)
     local railGroups = detailsShown and detailGroups or groups or GROUP_EMPTY
     self:ShowRailGroups(railGroups, reset, combat)
     Visible(self.dismiss, detailsShown)

@@ -102,7 +102,7 @@ end
 
 function Editors.Presence(adapter)
     local function TabMember(part)
-        if part.key == "attributes" then return part.key end
+        if part.key == "attributes" or part.key == "gear" then return part.key end
         return type(part.presenceKey) == "table" and part.presenceKey.member or nil
     end
     local function Kind(scope) return scope == "inspect" and "inspectTab" or PLAYER end

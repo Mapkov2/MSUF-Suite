@@ -338,29 +338,32 @@ local function SkinForeverPanes(state, root)
     if not NS.Client.isForever then return end
     local left = Field(root, "LeftPaneHost")
     local right = Field(root, "RightPaneHost")
-    if Attach(state, left, PANE_SPEC) then
+    if Attach(state, left, PANE_SPEC, true) then
         NS.AdapterKit.FadeAtlas(state, left, "UI-Character-Info-General-BG")
     end
-    if Attach(state, right, PANE_SPEC) then
+    if Attach(state, right, PANE_SPEC, true) then
         NS.AdapterKit.FadeAtlas(state, right, "UI-Character-Info-Stat-BG")
-        Fade(state, Field(right, "StoneBg"))
+        Chrome.Conceal(state, Field(right, "StoneBg"))
         local divider = Safety.Read(right, "GetChildren")
         NS.AdapterKit.FadeAtlas(state, divider, "common-framedivider")
     end
     local strip = Field(_G.PaperDollFrame, "TopBackgroundStripHost")
-    Fade(state, Field(strip, "TopBackgroundStrip"))
-    Fade(state, Field(strip, "TopBackgroundStripBottomEdge"))
+    Chrome.Conceal(state, Field(strip, "TopBackgroundStrip"))
+    Chrome.Conceal(state, Field(strip, "TopBackgroundStripBottomEdge"))
 end
 
 local function SkinWindowArt(state, root)
-    -- Forever's PortraitFrameBaseTemplate gives the native metal frame and
-    -- portrait dedicated art hosts. Suppress the hosts so a refreshed native
-    -- piece cannot show above the Suite shell. The title and controls are siblings.
-    local forever = NS.Client.isForever
-    if not forever or not Fade(state, Field(root, "NineSlice")) then Chrome.FadeNineSlice(state, root) end
-    if not forever or not Fade(state, Field(root, "PortraitContainer")) then
-        Chrome.FadePortraits(state, root, _G.CharacterFramePortrait)
-    end
+    -- PortraitFrameBaseTemplate (both Retail and Forever) gives the native
+    -- metal frame and portrait dedicated art hosts; conceal both the texture
+    -- pieces (FadeDecoration) and hosts so native refreshes cannot bleed back.
+    Chrome.FadeNineSlice(state, root)
+    Chrome.FadePortraits(state, root, _G.CharacterFramePortrait)
+    Chrome.Conceal(state, Field(root, "Bg"))
+    Chrome.Conceal(state, Field(root, "TopTileStreaks"))
+    Chrome.Conceal(state, Field(root, "Background"))
+    Chrome.SkinInset(state, Field(root, "Inset"))
+    Chrome.SkinInset(state, Field(root, "InsetRight") or _G.CharacterFrameInsetRight)
+    SkinForeverPanes(state, root)
 end
 
 local function SkinModeTabs(state, root)
@@ -372,24 +375,25 @@ local function SkinModeTabs(state, root)
     local container = Field(root, "ModeTabs")
     local tabs = Field(container, "Tabs")
     if type(tabs) ~= "table" then return end
-    Attach(state, container, PANE_SPEC, true)
     local tabRow = PositionForeverTabs(state, root)
     local selectedTab = Field(root, "selectedTab")
     if not Public(selectedTab) then selectedTab = nil end
     for index = 1, #tabs do
         local tab = tabs[index]
         if tab then
-            local attached
+            local attached, surface
             if tabRow then
                 attached = Safety.CanCreateRegions(tab, not NS.IsCombatLocked())
                     and NS.Surface.Ensure(tab, FOREVER_TAB_SPEC) ~= nil
                 if attached then Track(state, tab) end
             else
-                attached = Attach(state, tab, NAVIGATION_TAB_SPEC, true)
+                attached, surface = Attach(state, tab, NAVIGATION_TAB_SPEC, true)
+                if attached then NS.AdapterKit.FitSideTab(tab, surface) end
             end
             if attached then
                 Fade(state, Field(tab, "Background"))
                 Fade(state, Field(tab, "SelectedTexture"))
+                if not tabRow then Fade(state, Field(tab, "HighlightTexture")) end
                 NS.Surface.SetActive(tab, selectedTab == index)
             end
         end
@@ -543,22 +547,27 @@ local function SkinModel(state)
     return Attach(state, CharacterModelScene, MODEL_SPEC)
 end
 
+local function FadeForeverSidebarArt(state, tab)
+    if not NS.Client.isForever then return end
+    NS.AdapterKit.FadeAtlas(state, tab, "UI-Character-Info-StatTab")
+    Fade(state, Safety.Read(tab, "GetCheckedTexture"))
+end
+
 local function SkinSidebarTab(state, tab)
     if NS.Safety.CanControl(tab, not NS.IsCombatLocked())
         and NS.ControlSkin.ApplyButton(tab, state.owner, sidebarControlSpecs[Chrome.SidebarActive(tab)]) then
-        if NS.Client.isForever then
-            NS.AdapterKit.FadeAtlas(state, tab, "UI-Character-Info-StatTab")
-            Fade(state, Safety.Read(tab, "GetCheckedTexture"))
-        end
+        FadeForeverSidebarArt(state, tab)
         Track(state, tab)
         return true
     end
     Fade(state, Field(tab, "TabBg"))
     Fade(state, Field(tab, "Hider"))
     Fade(state, Field(tab, "Highlight"))
+    FadeForeverSidebarArt(state, tab)
     return Attach(state, tab, SIDEBAR_TAB_SPEC, true)
 end
 
+local function CharacterRoot() return _G.CharacterFrame end
 local function SidebarCount() local sidebars = _G.PAPERDOLL_SIDEBARS return sidebars and #sidebars or 3 end
 local function SidebarTab(index) return _G["PaperDollSidebarTab" .. index] end
 local function SidebarKey() return Chrome.SidebarKey(SidebarCount(), SidebarTab) end
@@ -568,10 +577,7 @@ local function SkinSidebar(state)
     local container = _G.PaperDollSidebarTabs
     Fade(state, Field(container, "DecorLeft"))
     Fade(state, Field(container, "DecorRight"))
-    local pane = Field(PaperDollFrame, "EquipmentManagerPane")
-    Chrome.Action(state, Field(pane, "EquipSet"))
-    Chrome.Action(state, Field(pane, "SaveSet"))
-    Chrome.Action(state, Field(pane, "NewSet"))
+    SkinTabViews.SkinSidebarPanes(state, CharacterRoot())
     local applied = false
     for index = 1, SidebarCount() do
         local tab = SidebarTab(index)
@@ -580,10 +586,14 @@ local function SkinSidebar(state)
     return applied
 end
 
-local function CharacterRoot() return _G.CharacterFrame end
 local function StatsPane() return _G.CharacterStatsPane end
 local function CharacterView() return NS.CharacterDetails.views[CharacterRoot()] end
-local function SkinTabsAndViews(state) SkinModeTabs(state, CharacterRoot()) SkinTabViews.Apply(state, CharacterRoot()) end
+local function SkinTabsAndViews(state)
+    local root = CharacterRoot()
+    SkinWindowArt(state, root)
+    SkinModeTabs(state, root)
+    SkinTabViews.Apply(state, root)
+end
 local function RepositionForeverTabs(state) SkinModeTabs(state, CharacterRoot()) end
 local function RefreshForeverLook(state)
     local root = CharacterRoot()
@@ -617,6 +627,7 @@ local function ApplyNow(state)
     local root = CharacterRoot()
     if not root or not state.active then return false, "missing" end
     if Safety.IsForbidden(root) then return false, "forbidden" end
+    NS.SuiteOwnership.Owns("characterDossier")
     InstallHooks()
     if NS.AdapterKit.DeferHidden(root, state, ApplyNow, state) then
         -- The native root exists at login. Its shell and header have no
@@ -635,11 +646,7 @@ local function ApplyNow(state)
     end
     Chrome.Window(state, root)
     SkinWindowArt(state, root)
-    Fade(state, Field(root, "Background"))
     Chrome.Action(state, Field(root, "RightPaneToggleButton"))
-    Chrome.SkinInset(state, Field(root, "Inset"))
-    Chrome.SkinInset(state, Field(root, "InsetRight") or _G.CharacterFrameInsetRight)
-    SkinForeverPanes(state, root)
 
     SkinModeTabs(state, root)
     SkinTabViews.Apply(state, root, true)

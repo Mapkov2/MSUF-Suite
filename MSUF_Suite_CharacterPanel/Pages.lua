@@ -152,13 +152,13 @@ local function Resource()
     local _, token = UnitPowerType("player")
     token = String(token)
     local label = token and String(_G[token])
-    if label then return Number(UnitPowerMax("player")), label end
+    if label then return Number(UnitPowerMax("player")), label, token end
 end
 
-local function Vitals(group)
-    Row(group, HEALTH, Health())
-    local value, label = Resource()
-    if label then Row(group, label, value) end
+local function Vitals(group, combat)
+    Row(group, HEALTH, Health(), nil, not combat and Stats.HealthTooltip or nil)
+    local value, label, token = Resource()
+    if label then Row(group, label, value, nil, not combat and Stats.ResourceTooltip or nil, token) end
 end
 
 local function Armor()
@@ -242,7 +242,7 @@ end
 function Pages.Overview(groups, fullStats, combat)
     local buffer = Buffer(groups)
     if combat then
-        Vitals(Group(buffer, Text("Attributes")))
+        Vitals(Group(buffer, Text("Attributes")), true)
         Group(buffer, Text("Full stats after combat"))
     elseif fullStats then
         ReadStats(buffer)
@@ -673,8 +673,20 @@ local function ReadReputation(buffer, config, catalog)
     end
 end
 
-local DEFENSE_SKILL = 95
-local CLASS_SKILL_CATEGORY = 7
+local DEFENSE_SKILL, RIDING_SKILL, CLASS_SKILL_CATEGORY = 95, 762, 7
+local PROFESSION_CATEGORIES = { [9] = true, [11] = true }
+local OPEN_PVP, OPEN_PROFESSIONS_BOOK = { openKind = "pvp" }, { openKind = "professionsBook" }
+local professionActions, OPEN_FORMAT = {}, Text("Open %s")
+
+local function ProfessionAction(skillLine, name)
+    local key = tostring(skillLine or 0) .. ":" .. (name or "")
+    local action = professionActions[key] or { openKind = "profession", skillLine = skillLine, name = name }
+    professionActions[key] = action
+    return action
+end
+
+local function OpenTooltip(tip, label) if label then tip:AddLine(OPEN_FORMAT:format(label), .7, .7, .7) end end
+
 local function ReadSkills(buffer)
     if not skills then return end
     local group
@@ -682,19 +694,20 @@ local function ReadSkills(buffer)
         local info = skills.GetSkillLineInfo(index)
         local name = IsTable(info) and String(info.name)
         local header = name and Flag(info.isHeader)
-        local categoryKey = header and "skillID" or "skillLineCategoryID"
-        local category = name and Number(info[categoryKey])
+        local category = name and Number(info[header and "skillID" or "skillLineCategoryID"])
         if name and Number(info.parentSkillLineID) == 0 and category ~= CLASS_SKILL_CATEGORY then
             if header then
                 group = Group(buffer, name, index, Flag(info.isCollapsed))
             else
                 group = group or Group(buffer, Text("Skills"))
-                local rank, maximum = Number(info.rank), Number(info.maxRank)
-                local modifier = Number(info.skillID) == DEFENSE_SKILL and defenseSkill and Number(select(2, defenseSkill("player")))
+                local skillID, rank, maximum = Number(info.skillID), Number(info.rank), Number(info.maxRank)
+                local modifier = skillID == DEFENSE_SKILL and defenseSkill and Number(select(2, defenseSkill("player")))
                     or Number(info.modifier)
                 local value = Progress(rank, maximum)
                 if rank and modifier and modifier ~= 0 then value = string.format("%s (%+d)", value, modifier) end
-                Row(group, name, value)
+                local profession = category and PROFESSION_CATEGORIES[category] and skillID ~= RIDING_SKILL
+                local row = Row(group, name, value, nil, profession and OpenTooltip or nil, profession and name or nil)
+                if profession then row.action = ProfessionAction(skillID, name) end
             end
         end
     end
@@ -703,14 +716,16 @@ end
 local function Profession(group, index)
     index = Number(index)
     if not index then return end
-    local name, _, rank, maximum = GetProfessionInfo(index)
+    local name, _, rank, maximum, _, _, skillLine = GetProfessionInfo(index)
     name = String(name)
-    if name then Row(group, name, Progress(Number(rank), Number(maximum))) end
+    if name then
+        Row(group, name, Progress(Number(rank), Number(maximum)), nil, OpenTooltip, name).action = ProfessionAction(Number(skillLine), name)
+    end
 end
 
 local function ReadProfessions(buffer)
     local first, second, archaeology, fishing, cooking = GetProfessions()
-    local group = Group(buffer, TRADE_SKILLS)
+    local group = Group(buffer, TRADE_SKILLS, OPEN_PROFESSIONS_BOOK)
     Profession(group, first)
     Profession(group, second)
     Profession(group, cooking)
@@ -719,26 +734,26 @@ local function ReadProfessions(buffer)
 end
 
 local PVP_RANK_FACTION = 2800
+local function PvPRow(group, label, value)
+    Row(group, label, value, nil, OpenTooltip, Text("PvP")).action = OPEN_PVP
+end
+
 local function ReadPvP(buffer)
-    if not Forever then return end
-    local progression = C_MajorFactions.GetMajorFactionProgressionInfo
-    if not progression then return end
-    local info = progression(PVP_RANK_FACTION)
+    local progression = Forever and C_MajorFactions.GetMajorFactionProgressionInfo
+    local info = progression and progression(PVP_RANK_FACTION)
     if not IsTable(info) then return end
-    local group = Group(buffer, Text("PvP"))
-    local rank = Number(info.renownLevel)
-    local season = Number(GetCurrentArenaSeason())
-    if season and season > 0 then Row(group, Text("Current season"), season) end
-    Row(group, Text("Rank"), rank == 0 and PVP_RANK_0_NAME or rank)
-    Row(group, Text("Rank progress"), Progress(Number(info.renownReputationEarned), Number(info.renownLevelThreshold)))
-    local maximum = Number(info.maxLevel)
-    if maximum and maximum > 0 then Row(group, Text("Maximum rank"), maximum) end
+    local group = Group(buffer, Text("PvP"), OPEN_PVP)
+    local rank, season, maximum = Number(info.renownLevel), Number(GetCurrentArenaSeason()), Number(info.maxLevel)
+    if season and season > 0 then PvPRow(group, Text("Current season"), season) end
+    PvPRow(group, Text("Rank"), rank == 0 and PVP_RANK_0_NAME or rank)
+    PvPRow(group, Text("Rank progress"), Progress(Number(info.renownReputationEarned), Number(info.renownLevelThreshold)))
+    if maximum and maximum > 0 then PvPRow(group, Text("Maximum rank"), maximum) end
 end
 
 local function ReadHonor(buffer)
-    local group = Group(buffer, Text("PvP"))
-    Row(group, Text("Honor level"), Number(UnitHonorLevel("player")))
-    Row(group, Text("Honor progress"), Progress(Number(UnitHonor("player")), Number(UnitHonorMax("player"))))
+    local group = Group(buffer, Text("PvP"), OPEN_PVP)
+    PvPRow(group, Text("Honor level"), Number(UnitHonorLevel("player")))
+    PvPRow(group, Text("Honor progress"), Progress(Number(UnitHonor("player")), Number(UnitHonorMax("player"))))
 end
 
 -- Statistics.lua reads and caches the Statistics page; Pages.Read hands it the buffer helpers.

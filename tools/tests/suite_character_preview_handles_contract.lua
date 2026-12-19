@@ -217,7 +217,7 @@ local function Run(isForever)
     Move(first, 100, 0)
     assert(second._suitePreviewSelectionEdges.selected and writes == 1, "tab drop target was not highlighted")
     Release(first)
-    assert(config.tabOrder:match("^gear,overview,") and writes == 2 and not selected,
+    assert(config.tabOrder:match("^reputation,overview,") and writes == 2 and not selected,
         "own tab drag did not reorder or also selected a tab")
     assert(handles:Selected() == second and second.spec.id == "overview", "reorder lost the dragged tab selection")
 
@@ -255,11 +255,11 @@ local function Run(isForever)
     ui.mode = "inspect"
     Paint()
     Press(first)
-    Move(first, 200, 0)
+    Move(first, 100, 0)
     held = false
     first:Fire("OnUpdate")
-    assert(not first.scripts.OnUpdate and config.inspectTabOrder == "gear,compare,overview"
-        and config.tabOrder == ownOrder and writes == 3 and handles:Selected() == third,
+    assert(not first.scripts.OnUpdate and config.inspectTabOrder == "compare,overview"
+        and config.tabOrder == ownOrder and writes == 3 and handles:Selected() == second,
         "Inspect reorder or mouse-up outside did not finish independently")
 
     handles:Release()

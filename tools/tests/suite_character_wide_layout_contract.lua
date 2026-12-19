@@ -44,6 +44,7 @@ local NS = {
     Theme = { RefreshDynamicLook = Noop },
     Registry = { AddListener = Noop, QueueJob = Noop, NotifyListeners = Noop },
     GenericWindows = { IsCategoryEnabled = function() return true end },
+    SuiteOwnership = { Owns = function() return false end, Owned = function() return false end },
     Surface = { SetVisible = function(frame, visible) frame.surfaceVisible = visible end },
     WindowControls = windowControls,
     ContentMotion = { SetOpeningCover = function(frame, cover) openingCovers[frame] = cover end },
@@ -646,11 +647,15 @@ do
     Check(#hops == 1 and CharacterFrame.alpha == 0, "the old callback ended a new opening cover a frame too early")
     Hop()
     Check(#hops == 0 and CharacterFrame.alpha == .9, "the new opening cover did not restore normally")
-    -- Combat, the Gamepad UI, a non-Glass look and Retail keep the native fade.
-    for _, case in ipairs({ "locked", "gamepad", "look", "retail" }) do
-        locked, gamepad, glassLook, NS.Client.isForever = case == "locked", case == "gamepad", case ~= "look", case ~= "retail"
+    -- Combat, the Gamepad UI and a non-Glass look keep the native fade; Retail Glass uses the cover too.
+    for _, case in ipairs({ "locked", "gamepad", "look" }) do
+        locked, gamepad, glassLook, NS.Client.isForever = case == "locked", case == "gamepad", case ~= "look", true
         Check(not cover(CharacterFrame) and CharacterFrame.alpha == .9 and #hops == 0, "the cover engaged: " .. case)
     end
+    locked, gamepad, glassLook, NS.Client.isForever = false, false, true, false
+    Check(cover(CharacterFrame) and CharacterFrame.alpha == 0, "Retail Glass did not engage the opening cover")
+    geometry.SetGlass(CharacterFrame, surface, false, false)
+    hops = {}
     locked, gamepad, glassLook, NS.Client.isForever = false, false, true, true
     -- A deliberate disable with the view open (classic view, Gamepad UI, look)
     -- ends the cover until the view shows Glass again.

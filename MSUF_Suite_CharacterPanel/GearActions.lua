@@ -359,7 +359,7 @@ end
 
 function Actions.Sync(state)
     local tab, custom = state.tab, state.custom
-    local wantsSets = tab == "gear" or tab == "overview" and state.showSets or custom and custom.sets
+    local wantsSets = tab == "gear" or tab == "overview" and (state.showSets or state.wantsSetManager) or custom and custom.sets
     if not wantsSets then
         state.wantsSetManager = nil
         Actions.CloseManager(state)

@@ -100,7 +100,9 @@ function Chrome.Window(state, root, prepare)
         return
     end
     if not header then
-        header = { fill = Band(root, "BACKGROUND", 25, -2), rule = Band(root, "ARTWORK", 1, -27) }
+        local forever = NS.Client.isForever and root == Field(_G, "CharacterFrame")
+        header = { fill = Band(root, "BACKGROUND", forever and 19 or 25, -2),
+            rule = Band(root, "ARTWORK", 1, forever and -20 or -27) }
         headers[root] = header
     end
     header.owner, state.headerRoot = state, root
@@ -113,7 +115,7 @@ function Chrome.Window(state, root, prepare)
     end
 end
 
-function Chrome.PaintBadge(badge, info)
+function Chrome.PaintBadge(badge, info, durability)
     local path = Kit.FontPath()
     if path ~= badge.path then
         if badge.text:SetFont(path, 11, "") == false then
@@ -123,6 +125,7 @@ function Chrome.PaintBadge(badge, info)
                 badge.text:SetFont(fallback, 11, "")
             end
         end
+        if badge.durText then badge.durText:SetFont(path, 9, "") end
         badge.path = path
     end
     local color = info and info.quality and ITEM_QUALITY_COLORS[info.quality]
@@ -133,34 +136,67 @@ function Chrome.PaintBadge(badge, info)
     end
     local r, g, b = NS.Theme.GetColor("ink")
     badge.fill:SetColorTexture(r, g, b, .88)
+    if badge.durFill then badge.durFill:SetColorTexture(r, g, b, .88) end
+    if badge.durText and durability then
+        badge.durText:SetTextColor(NS.Theme.GetColor(durability < .25 and "danger" or durability < .6 and "warning" or "success"))
+    end
 end
 
-function Chrome.UpdateBadge(row, slot, info)
+local function NewBadgeFrame(slot, width, height, point, x, y)
+    local frame = NS.Safety.CreateChildFrame("Frame", slot)
+    frame:SetSize(width, height)
+    frame:SetPoint(point, slot, point, x, y)
+    frame:SetFrameLevel(slot:GetFrameLevel() + 2)
+    frame:EnableMouse(false)
+    local fill = frame:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("CENTER")
+    return frame, fill, text
+end
+
+function Chrome.UpdateBadge(row, slot, info, config, durability)
     local badge = row.levelBadge
-    if not info or not info.itemLevel then
-        if badge and Safety.CanDecorate(badge.frame, not NS.IsCombatLocked()) then badge.frame:Hide() end
+    local showLevel = info and info.itemLevel and (not config or config.showItemLevel ~= false)
+    local showDur = info and durability ~= nil and (not config or config.showDurability ~= false)
+    if not showLevel and not showDur then
+        if badge and Safety.CanDecorate(badge.frame, not NS.IsCombatLocked()) then
+            badge.frame:Hide()
+            if badge.durFrame then badge.durFrame:Hide() end
+        end
         return
     end
     if not badge then
-        local frame = NS.Safety.CreateChildFrame("Frame", slot)
-        frame:SetSize(27, 13)
-        frame:SetPoint("TOPRIGHT", slot, "TOPRIGHT", -1, -1)
-        frame:SetFrameLevel(slot:GetFrameLevel() + 2)
-        frame:EnableMouse(false)
-        local fill = frame:CreateTexture(nil, "BACKGROUND")
-        fill:SetAllPoints()
-        local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        text:SetPoint("CENTER")
-        badge = { frame = frame, fill = fill, text = text }
+        local frame, fill, text = NewBadgeFrame(slot, 27, 13, "TOPRIGHT", -1, -1)
+        badge = { frame = frame, slot = slot, fill = fill, text = text }
         row.levelBadge = badge
     end
     if not Safety.CanDecorate(badge.frame, not NS.IsCombatLocked()) then return end
-    Chrome.PaintBadge(badge, info)
-    if badge.level ~= info.itemLevel then
-        badge.text:SetText(string.format("%d", info.itemLevel))
-        badge.level = info.itemLevel
+    if showDur and not badge.durFrame then
+        badge.durFrame, badge.durFill, badge.durText = NewBadgeFrame(slot, 27, 11, "BOTTOMLEFT", 1, 1)
     end
-    badge.frame:Show()
+    Chrome.PaintBadge(badge, info, durability)
+    if showLevel then
+        if badge.level ~= info.itemLevel then
+            badge.text:SetText(string.format("%d", info.itemLevel))
+            badge.level = info.itemLevel
+        end
+        badge.frame:Show()
+    else
+        badge.frame:Hide()
+    end
+    if badge.durFrame then
+        if showDur then
+            local pct = math.floor(durability * 100 + .5)
+            if badge.durPct ~= pct then
+                badge.durText:SetText(string.format("%d%%", pct))
+                badge.durPct = pct
+            end
+            badge.durFrame:Show()
+        else
+            badge.durFrame:Hide()
+        end
+    end
 end
 
 function Chrome.Action(state, button)
@@ -180,9 +216,12 @@ end
 -- kit's gated primitives serve it directly.
 Chrome.Track = Kit.Track
 Chrome.Fade = Kit.Fade
+Chrome.Conceal = Kit.ConcealDecoration
 
 function Chrome.FadeNineSlice(state, target)
-    return Kit.FadeNineSlice(state, Field(target, "NineSlice"))
+    local nine = Field(target, "NineSlice")
+    if NS.Client.isForever and Chrome.Fade(state, nine) then return true end
+    return Kit.ConcealNineSlice(state, nine)
 end
 
 -- ensure: the caller is a native update hook (slot or stats update), so a
@@ -195,19 +234,23 @@ end
 function Chrome.SkinInset(state, inset)
     if not inset then return false end
     Chrome.FadeNineSlice(state, inset)
-    Chrome.Fade(state, Field(inset, "Bg"))
-    Chrome.Fade(state, Field(inset, "Background"))
-    return Chrome.Attach(state, inset, INSET_SPEC)
+    Chrome.Conceal(state, Field(inset, "Bg"))
+    Chrome.Conceal(state, Field(inset, "Background"))
+    return Chrome.Attach(state, inset, INSET_SPEC, true)
 end
 
 -- The window portrait lives under several names across clients.
 function Chrome.FadePortraits(state, root, globalPortrait)
-    Chrome.Fade(state, globalPortrait)
-    Chrome.Fade(state, Field(root, "Portrait"))
-    Chrome.Fade(state, Field(root, "portrait"))
     local container = Field(root, "PortraitContainer")
-    Chrome.Fade(state, Field(container, "Portrait"))
-    Chrome.Fade(state, Field(container, "portrait"))
+    if NS.Client.isForever and Chrome.Fade(state, container) then return end
+    Chrome.Conceal(state, globalPortrait)
+    Chrome.Conceal(state, Field(root, "Portrait"))
+    Chrome.Conceal(state, Field(root, "portrait"))
+    if container then
+        Chrome.Conceal(state, Field(container, "Portrait"))
+        Chrome.Conceal(state, Field(container, "portrait"))
+        Kit.ConcealRegions(state, container)
+    end
 end
 
 -- Pass keys (Chrome:RepeatedPass) hold only readable values; nil means an
@@ -246,7 +289,9 @@ function Chrome.SidebarKey(count, tabAt)
             + (Read(tab, "IsShown") == true and 2 or 0) + (Read(tab, "IsEnabled") == true and 4 or 0)
     end
     local pane = Field(PaperDollFrame, "EquipmentManagerPane")
-    return key * 4 + (Read(pane, "IsShown") == true and 1 or 0) + (NS.IsCombatLocked() and 2 or 0)
+    local titles = Field(PaperDollFrame, "TitleManagerPane")
+    return key * 8 + (Read(pane, "IsShown") == true and 1 or 0)
+        + (Read(titles, "IsShown") == true and 2 or 0) + (NS.IsCombatLocked() and 4 or 0)
 end
 
 -- config: prefix (deferral keys), addon, rootName, slotNames, applyNow(state),
@@ -314,24 +359,59 @@ local function SuiteOwnsSlots(self)
     return self.rootName == "CharacterFrame" and NS.GearGeometry.Owns(Root(self))
 end
 
-function Chrome:SkinSlot(state, slot)
+local BOTTOM_SLOTS = {
+    CharacterMainHandSlot = true, CharacterSecondaryHandSlot = true, CharacterRangedSlot = true,
+}
+
+local function FadeWeaponOrnament(region, state, surface, icon)
+    if region == icon or (surface and (region == surface.fill or region == surface.edge or region == surface.depth
+        or region == surface.highlight or region == surface.pushed or region == surface.disabled)) then return end
+    if Kit.ObjectType(region) == "Texture" and Read(region, "GetDrawLayer") == "BACKGROUND" then
+        Chrome.Conceal(state, region)
+    end
+end
+
+local function FadeAmmoChild(child, state)
+    if Safety.CanAccessFrame(child) then Kit.FadeAtlas(state, child, "UI-Character-Info-GearSlot-Arrow") end
+end
+
+local function FadeSlotChrome(self, state, slot, name, icon)
+    if name then Chrome.Conceal(state, Field(_G, name .. "Frame")) end
+    local normal = Read(slot, "GetNormalTexture") or (name and Field(_G, name .. "NormalTexture"))
+    if normal and normal ~= icon then Chrome.Conceal(state, normal) end
+    local background = Field(slot, "Background")
+    if background and background ~= icon then Chrome.Conceal(state, background) end
+    if self.rootName ~= "CharacterFrame" then return end
+    if NS.Client.isForever then
+        if not Chrome.Fade(state, Field(slot, "BorderFrame")) then
+            Kit.ConcealRegions(state, Field(slot, "BorderFrame"))
+        end
+        if name == "CharacterAmmoSlot" then
+            Kit.FadeAtlas(state, slot, "UI-Character-Info-GearSlotSmall")
+            Safety.ReduceArgs(FadeAmmoChild, state, nil, nil, nil, nil, Safety.Call(slot, "GetChildren"))
+        end
+    elseif name and BOTTOM_SLOTS[name] then
+        Kit.ForEachRegion(slot, FadeWeaponOrnament, state, NS.Registry.GetSurface(slot), icon)
+    end
+end
+
+function Chrome:SkinSlot(state, slot, name)
     if not state.active or not slot or not self.exactSlots[slot] or SuiteOwnsSlots(self) or not VisibleRoot(self) then return false end
     local combat = NS.IsCombatLocked()
     if combat and not self.safeCombatApply or not Safety.CanCreateRegions(slot, not combat) then
         if combat then self:RunOrDefer(state, "slots", self.skinAllSlots) end
         return false
     end
+    name = name or self.slotNamesByFrame and self.slotNamesByFrame[slot]
     local icon = Field(slot, "Icon") or Field(slot, "icon")
-        or (self.slotIcon and self.slotIcon(slot))
+        or (self.slotIcon and self.slotIcon(slot)) or (name and Field(_G, name .. "IconTexture"))
     local border = Field(slot, "IconBorder") or Field(slot, "iconBorder")
     if icon and not Safety.CanDecorate(icon, not combat) or border and not Safety.CanDecorate(border, not combat) then
         if combat then self:RunOrDefer(state, "slots", self.skinAllSlots) end
         return false
     end
     Chrome.Attach(state, slot, SLOT_SPEC, true)
-    if self.rootName == "CharacterFrame" and NS.Client.isForever then
-        Chrome.Fade(state, Field(slot, "BorderFrame"))
-    end
+    FadeSlotChrome(self, state, slot, name, icon)
     if icon and border then
         -- The kit's scratch spec: slot updates allocate no table.
         Kit.SkinItemIcon(slot, state.owner, icon, border, not combat)
@@ -342,13 +422,14 @@ end
 function Chrome:SkinAllSlots(state)
     if not state.active or not VisibleRoot(self) or NS.IsCombatLocked() and not self.safeCombatApply then return false end
     local applied = false
+    self.slotNamesByFrame = self.slotNamesByFrame or Kit.WeakSet()
     for index = 1, #self.slotNames do
         local name = self.slotNames[index]
         local slot = _G[name]
         if slot then
             self.exactSlots[slot] = true
-            Chrome.Fade(state, _G[name .. "Frame"])
-            applied = self:SkinSlot(state, slot) or applied
+            self.slotNamesByFrame[slot] = name
+            applied = self:SkinSlot(state, slot, name) or applied
         end
     end
     return applied
@@ -381,6 +462,7 @@ end
 
 local function CategoryEnabled()
     return NS.GenericWindows.IsCategoryEnabled("character")
+        and not NS.SuiteOwnership.Owns("characterWindow")
 end
 
 function Chrome:Activate(owner)

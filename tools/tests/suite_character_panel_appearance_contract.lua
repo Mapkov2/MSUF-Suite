@@ -474,8 +474,10 @@ do
     view:SetHeader("Mapko", nil, "19", "player", "guid", data)
 end
 
-local order = suite.CharacterHeader.Order({ tabOrder = "bad,pvp,stats,gear,pvp" }, "tab")
+local order = suite.CharacterHeader.Order({ tabOrder = "bad,pvp,stats,gear,pvp", showEquipmentTab = true }, "tab")
 assert(#order == 7 and order[1].id == "pvp" and order[2].id == "gear" and order[3].id == "overview")
+local merged = suite.CharacterHeader.Order({ tabOrder = "bad,pvp,stats,pvp" }, "tab")
+assert(#merged == 6 and merged[1].id == "pvp" and merged[2].id == "overview")
 
 local header = suite.CharacterHeader
 local layout = { headerGuildVisible = true, headerZoneVisible = true }
@@ -1058,7 +1060,7 @@ do
     assert(nativeHand.x == 496 and nativeHand.alternateX == 372
         and not layout.slots[1].alternateX and not layout.slots[4].alternateX,
         "the two original layouts changed the wrong native slot hit areas")
-    assert(layout.close.x == 912 and layout.close.y == 2 and layout.close.size == 24,
+    assert(layout.close.x == 917 and layout.close.y == 2 and layout.close.size == 22,
         "the native close moved away from the original Suite caption")
     ns.Host.Client.isForever = true
     local foreverLayout = ns.View.NativeLayout(gear)
@@ -1093,11 +1095,11 @@ do
     -- close art covers Blizzard's X (opaque, no mouse) and that X keeps the click.
     local close = full.closeArt
     assert(close.point[1] == "TOPRIGHT" and close.point[4] == 0 and close.point[5] == -1
-        and close.width == 30 and close.height == layout.close.size and close.caption.base
+        and close.width == 22 and close.height == layout.close.size and close.caption.base
         and close:GetFrameLevel() == nativeLevel + layout.closeLevel + 1
         and not close.mouseEnabled and not close.scripts.OnClick, "the original Close art intercepted native input")
     local window = full.window
-    assert(window.maximize.point[4] == -30 and window.minimize.point[4] == -60 and not window.dockLeft
+    assert(window.maximize.point[4] == -22 and window.minimize.point[4] == -44 and not window.dockLeft
         and window.maximize.caption.kind == "maximize" and window.minimize.caption.kind == "minimize"
         and close.caption.kind == "close" and window.nativeGrip.point[1] == "BOTTOMRIGHT",
         "the original titlebar or scale-grip art moved")
@@ -1128,10 +1130,10 @@ do
     local card = full.left[1]
     assert(card.texture == head.icon and card.name.text == head.name and card.level.text == head.level,
         "the full native panel lost the original card icon, name, or item level")
-    assert(#card.registeredClicks == 1 and card.registeredClicks[1] == "LeftButtonUp"
+    assert(#card.registeredClicks == 2 and card.registeredClicks[1] == "LeftButtonUp" and card.registeredClicks[2] == "RightButtonUp"
         and card.insets[1] == 5 + layout.slots[1].size and card.insets[2] == 0
-        and not card.scripts.OnReceiveDrag and not card.scripts.OnDragStart,
-        "the Suite card covered the native icon or replaced its equipment interaction")
+        and card.scripts.OnReceiveDrag and card.scripts.OnDragStart,
+        "the Suite card covered the native icon or lost its bag drag-and-drop equip interaction")
     card.scripts.OnClick(card, "LeftButton")
     assert(clicked == head.slot, "the original gear card no longer opens item details")
     head.audit = {

@@ -575,12 +575,14 @@ local function Run(forever)
     }
     C_UnitAuras = {
         GetAuraSlots = function(unit, filter)
+            assert(not restricted, "GetAuraSlots(): Auras cannot be accessed when secret while tainted by 'MSUF_Suite'")
             TargetOnly(unit)
             assert(filter == "HELPFUL")
             auraReads = auraReads + 1
             if currentAura then return nil, 1 end
         end,
         GetAuraDataBySlot = function(unit)
+            assert(not restricted, "GetAuraDataBySlot(): Auras cannot be accessed when secret while tainted by 'MSUF_Suite'")
             TargetOnly(unit)
             return currentAura
         end,
@@ -863,6 +865,7 @@ local function Run(forever)
     CheckInspectItems(ns)
     for key, fn in pairs(gearFixture) do ns.Gear[key] = fn end
     Load("GearActions", ns)
+    Load("GearSwap", ns)
     Load("Stats", ns)
     Load("Reputation", ns)
     Load("ReputationList", ns)
@@ -992,19 +995,20 @@ local function Run(forever)
     assert(usedSlot == 13 and not runtime.slot, "original right-click did not reach equipped trinket")
     usedSlot = nil
     assert(tabSounds == beforeTabSounds, "opening or refreshing Character played the tab sound")
-    actions.tab("gear")
-    assert(tabSounds == beforeTabSounds + 1, "switching to Equipment did not play Blizzard's character tab sound")
-    actions.group(1)
-    assert(runtime.slot == 1 and lastRail[1].title == "Helm" and not lastWithModel,
-        "wide gear lost its read-only details or distinct renderer")
+    actions.railMode("equipment")
+    assert(runtime.setManager and lastWithModel, "Overview Equipment rail switcher lost the 3D model or set manager")
     assert(not callbacks[statEvent] and not callbacks.UNIT_STATS, "hidden stats kept event subscriptions")
     Event(runtime, statEvent)
     Flush()
-    assert(armorReads == 2, "hidden Overview stats were read behind an equipment detail")
+    assert(armorReads == 2, "hidden Overview stats were read behind the Equipment rail")
+    actions.railMode("attributes")
+    assert(not runtime.setManager and callbacks[statEvent] and armorReads == 3 and FindRow("Armor") == 55,
+        "returning to Attributes rail did not refresh stats")
+    actions.tab("reputation")
+    assert(tabSounds == beforeTabSounds + 1, "switching to Reputation did not play Blizzard's character tab sound")
     actions.tab("overview")
     assert(tabSounds == beforeTabSounds + 2, "switching back to Overview did not play the character tab sound")
-    assert(callbacks[statEvent] and armorReads == 3 and FindRow("Armor") == 55,
-        "returning from equipment details did not refresh stats")
+    armorReads = 3
     local beforeStatsToggle = gearReads
     runtime.config.showFullStats = false
     runtime:Refresh()
@@ -1020,10 +1024,10 @@ local function Run(forever)
     assert(openSounds == beforeSounds + 1, "new player window missed the native open sound")
     assert(zoneReads == 0 and guildReads == 0 and not callbacks.ZONE_CHANGED, "hidden header info performed work")
     runtime.config.headerGuildVisible, runtime.config.headerZoneVisible = true, true
-    runtime.config.tabOrder = "pvp,gear,stats"
+    runtime.config.tabOrder = "pvp,reputation,stats"
     runtime:Refresh()
     Flush()
-    assert(lastTabs[1].id == "pvp" and lastTabs[2].id == "gear" and lastTabs[3].id == "overview"
+    assert(lastTabs[1].id == "pvp" and lastTabs[2].id == "reputation" and lastTabs[3].id == "overview"
         and lastHeader.zone == "Stormwind" and lastHeader.guild == nil,
         "live header settings, order or secret fallback not applied")
     Event(runtime, "ZONE_CHANGED")
@@ -1213,9 +1217,9 @@ local function Run(forever)
         "Overview did not show the equipped set by default")
     setMenu = nil
     actions.group("equipmentSets", {})
-    assert(runtime.tab == "gear" and runtime.view.setManager and not setMenu,
-        "Overview routed the equipment sets link to a popup instead of the Equipment tab")
-    actions.tab("overview")
+    assert(runtime.tab == "overview" and runtime.view.setManager and not setMenu,
+        "Overview did not open the equipment sets manager in place")
+    actions.railMode("attributes")
     runtime.config.showEquipmentSetsInOverview = false
     runtime:Refresh()
     Flush()
@@ -1244,8 +1248,8 @@ local function Run(forever)
         "changing a single slot did not invalidate the active set independently of the gear model")
     currentSet = 0
     actions.group("equipmentSets", {})
-    assert(runtime.tab == "gear" and runtime.view.setManager and not setMenu, "custom row did not route to the same set pane")
-    runtime.config.customTabs, runtime.config.showEquipmentSetsInOverview = initialCustom, nil
+    assert(runtime.view.setManager and not setMenu, "custom row did not open the inline set pane")
+    runtime.config.customTabs, runtime.config.showEquipmentSetsInOverview, runtime.config.showEquipmentTab = initialCustom, nil, true
     runtime:Refresh()
     Flush()
 
@@ -2102,7 +2106,7 @@ local function Run(forever)
     Flush()
     assert(lastTab == "overview", "an explicit native PaperDoll link did not open available Overview")
     actions.tab("reputation")
-    config.hiddenTabs = "gear,reputation"
+    config.hiddenTabs, config.showEquipmentTab = "gear,reputation", false
     runtime:Refresh()
     Flush()
     assert(lastTab == "overview" and not callbacks.UPDATE_FACTION, "hiding the active home left its report running")
@@ -2161,7 +2165,7 @@ local function Run(forever)
     Flush()
     assert(lastTab == "currency" and lastGroup == "currency", "profile replacement kept a hidden active tab")
     runtime.config = config
-    config.hiddenTabs = ""
+    config.hiddenTabs, config.showEquipmentTab = "", true
     runtime:Refresh()
     Flush()
     actions.tab("gear")

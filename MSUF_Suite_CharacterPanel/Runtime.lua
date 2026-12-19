@@ -1,6 +1,6 @@
 local _, NS = ...
 local Suite, Host, Text = NS.Suite, NS.Host, NS.Text
-local Gear, GearActions, Pages, Routing = NS.Gear, NS.GearActions, NS.Pages, NS.Routing
+local Gear, GearActions, GearSwap, Pages, Routing = NS.Gear, NS.GearActions, NS.GearSwap, NS.Pages, NS.Routing
 local Travel, Mode, Inspect = NS.Travel, Host.CharacterPanelMode, NS.Inspect
 local CharacterHeader, CharacterTabs = Suite.CharacterHeader, Host.CharacterTabs
 local Module = { groups = {}, details = {}, subscriptions = {}, pageEvents = {}, inspectItems = {}, header = {} }
@@ -121,6 +121,7 @@ local function Paint(event)
     if gearTab then
         wipe(details)
         Gear.Details(details, model, Module.slot, Module.kind == INSPECT)
+        GearSwap.AppendForPlayer(details, model, Module.slot, Module.kind == PLAYER, combat)
     end
     local travelGUID = Module.kind == INSPECT and tab == OVERVIEW and #details == 0 and not combat and Identity(Module.unit)
     if travelGUID then
@@ -129,7 +130,7 @@ local function Paint(event)
         Travel.Stop()
     end
     if Module.kind == PLAYER and (tab == OVERVIEW or tab == ATTRIBUTES) then
-        SyncStatsEvents(tab == ATTRIBUTES or not listView and #details == 0, combat)
+        SyncStatsEvents(tab == ATTRIBUTES or not listView and not Module.setManager and #details == 0, combat)
     end
     Pages.SyncCustomEvents(Module.custom, combat, SetEvents)
     if listView then
@@ -138,7 +139,7 @@ local function Paint(event)
         view:ShowGroups(report, combat)
     elseif gearTab then
         if #details == 0 then
-            if tab == OVERVIEW and Module.kind == PLAYER then Pages.Overview(groups, Module.fullStats, combat) else wipe(groups) end
+            if tab == OVERVIEW and Module.kind == PLAYER and not Module.setManager then Pages.Overview(groups, Module.fullStats, combat) else wipe(groups) end
             if Module.kind == INSPECT then
                 groups[#groups + 1] = Travel.Summary(Module.class, Module.level)
             else
@@ -280,7 +281,7 @@ function Dirty(_, event, first, success)
     elseif event == "UNIT_MODEL_CHANGED" then
         Module.dirtyModel = true
     elseif event == "EQUIPMENT_SETS_CHANGED" or event == "EQUIPMENT_SWAP_FINISHED" or event == "BAG_UPDATE_DELAYED" then
-        Module.dirtySets = true
+        Module.dirtySets, Module.dirtyPage = true, Module.dirtyPage or (event == "BAG_UPDATE_DELAYED" and Module.slot ~= nil) or nil
     end
     if Module.pageEvents[event] then
         if Module.tab == REPUTATION and Module.reputations and not NS.ReputationList.Update(Module.reputations, event, first) then return end
@@ -383,39 +384,40 @@ local function OnMinimized(minimized, tab)
     SelectTab(tab or Module.tab, true)
 end
 
-local function ClickSlot(slot, _, mouse)
+local function ClickSlot(slot, button, mouse)
     if not Module.kind then return end
-    local combat = Host.InCombat()
-    if Module.kind == PLAYER and mouse == "RightButton" then return end
-    local row = Module.gear.bySlot[slot]
-    if not combat and row and row.link and (IsModifiedClick("CHATLINK") or IsModifiedClick("DRESSUP")) then
-        HandleModifiedItemClick(row.link)
-        return
-    end
-    if Module.slot == slot then slot = nil end
-    Module.slot = slot
+    local combat, player = Host.InCombat(), Module.kind == PLAYER
+    if GearSwap.HandleClick(player, slot, button, mouse, Module.gear.bySlot[slot], combat) then return end
+    Module.slot = Module.slot ~= slot and slot or nil
+    if player and not combat then SetEvents(GearActions.BagEvents, Module.slot ~= nil or Module.wantsSetManager) end
     Paint()
 end
 
+local function DragSlot(slot) if Module.kind == PLAYER then GearSwap.PickupSlot(slot) end end
+local function DropSlot(slot) if Module.kind == PLAYER then GearSwap.EquipCursor(slot) end end
+
 local function ToggleSetManager()
-    if Module.setManager then
-        GearActions.CloseManager(Module)
+    if Module.setManager then GearActions.CloseManager(Module)
     elseif not GearActions.OpenManager(Module) then return end
     Module.wantsSetManager = Module.setManager ~= nil
-    SetEvents(GearActions.BagEvents, Module.wantsSetManager)
+    SetEvents(GearActions.BagEvents, Module.wantsSetManager or Module.slot ~= nil)
     PaintContextAction()
     Paint()
 end
 
-local function GroupClick(index, button)
+local function RailMode(mode)
+    if Module.kind == PLAYER and not Host.InCombat() and (mode == "equipment") ~= (Module.setManager ~= nil) then
+        ToggleSetManager()
+    end
+end
+
+local function GroupClick(index, button, mouse)
     if Module.kind ~= PLAYER then return end
     if Module.tab == REPUTATION then return NS.ReputationList.Toggle(Module, index) end
-    if Module.tab == CURRENCY then return NS.Currency.Click(Module.currencies, index, button) end
-    if index == "equipmentSets" then
-        if Host.InCombat() or Module.setManager then return end
-        if Module.tab ~= EQUIPMENT and CharacterHeader.TabVisible(Module.config, "tab", EQUIPMENT) then return SelectTab(EQUIPMENT) end
-        return ToggleSetManager()
-    end
+    if Module.tab == CURRENCY then return NS.Currency.Click(Module.currencies, index, button, mouse) end
+    if mouse == "RightButton" then return end
+    if type(index) == "table" and (GearSwap.HandleAction(index) or Routing.OpenAction(index)) then return end
+    if index == "equipmentSets" then return not Host.InCombat() and not Module.setManager and ToggleSetManager() end
     if Module.tab == OVERVIEW or Module.tab == EQUIPMENT then
         local model = Module.gear
         if type(index) == "string" then
@@ -465,9 +467,8 @@ local function ClickTab(tab)
 end
 
 local CALLBACKS = {
-    frameName = FRAME_NAME, tab = ClickTab, slot = ClickSlot, close = Close, group = GroupClick,
-    enter = OnEnter, leave = OnLeave,
-    minimized = OnMinimized,
+    frameName = FRAME_NAME, tab = ClickTab, slot = ClickSlot, drag = DragSlot, drop = DropSlot, railMode = RailMode,
+    close = Close, group = GroupClick, enter = OnEnter, leave = OnLeave, minimized = OnMinimized,
     contextAction = ContextAction, windowAction = WindowAction,
 }
 
@@ -589,16 +590,19 @@ local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     if kind == INSPECT then view:RefreshModel() end
 end
 local function OpenNativeCharacter()
-    local root, tab, requested = Routing.TakeTabRequest()
+    local root, tab, requested, rail = Routing.TakeTabRequest()
     if not Module.running or not root or not NS.CanOpenCharacter() then return end
-    if Module.kind == PLAYER and Module.nativeTab == tab and (not requested or Module.tab == requested) then return end
+    if Module.kind == PLAYER and Module.nativeTab == tab and (not requested or Module.tab == requested) and not rail then return end
     local destination = requested or (tab == OVERVIEW and CharacterHeader.HomeTab(Module.config, "tab") or tab)
     if Module.kind == PLAYER then
         Module.nativeTab = tab
-        return SelectTab(destination)
+        SelectTab(destination)
+        if rail then RailMode(rail) end
+        return
     end
     PrepareNativeLayout(root)
     Open(PLAYER, "player", Identity("player") or "player", destination, root, tab)
+    if rail then RailMode(rail) end
 end
 local function NativeVisibilityChanged(root, requestedTab)
     if requestedTab and Module.tab ~= requestedTab then Module.nativeTab = nil end
