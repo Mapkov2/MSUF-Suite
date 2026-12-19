@@ -58,6 +58,7 @@ NS.Shape = { Family = function() return family end, Size = function() return 2 e
     Revision = function() return family end, IsExplicit = function() return false end }
 local iconShapes = {}
 NS.HostBridge = { HasBarShapeMedia = function() return true end, ApplyBarShapeSlice = function() Count("slice") end,
+    FrameShapes = function() return { version = 2 } end,
     IconSkins = function() return { SHAPES = { "RECTANGLE", "ROUNDED" } } end,
     IconShapeArt = function(shape) return "ring:" .. shape end,
     ApplyIconShape = function(owner, shape) Count("ApplyIconShape") iconShapes[owner] = shape return shape end }

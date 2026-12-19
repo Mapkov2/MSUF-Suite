@@ -315,7 +315,7 @@ do
     Check(P.SearchRowAvailable("suite_chat", "msufsuite.chat.fontSize", { kind = "slider" }),
         "a disabled module lost its detail settings")
     -- Shapes never turns on (settings only): its settings are found without "Off".
-    local found, inactive = P.SearchRowAvailable("suite_shapes", "msufsuite.shapes.size", { kind = "button" })
+    local found, inactive = P.SearchRowAvailable("suite_shapes", "msufsuite.shapes.roundness", { kind = "slider" })
     Check(found and not inactive, "a Shapes setting is marked Off")
     P.ForgetAvailability()
     local page, switch, detail

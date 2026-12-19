@@ -2,9 +2,10 @@ local _, NS = ...
 
 -- Bar and icon shapes for every Suite addon: Nameplates (runtime and menu
 -- preview) and the modules the Shapes page shapes. A bar material is a core
--- slant direction (RIGHT_DOWN ...), another string for the Suite's own slant,
--- or an interned rounded table { mask, edge }. Materials never change, so
--- painters compare them by identity.
+-- slant direction (RIGHT_DOWN ...), one of its Slant strength steps
+-- (RIGHT_DOWN_S1 ...), another string for the Suite's own slant, or an
+-- interned rounded table { mask, edge }. Materials never change, so painters
+-- compare them by identity.
 local Art = {}
 NS.ShapeArt = Art
 
@@ -21,9 +22,24 @@ end
 -- The side a one-sided slant keeps on the fill's leading edge; BOTH slants span the fill.
 local LEAD = { LEFT_DOWN = "LEFT", LEFT_UP = "LEFT", BOTH_DOWN = false, BOTH_UP = false }
 local TOP, BOTTOM = { LEFT = "TOPLEFT", RIGHT = "TOPRIGHT" }, { LEFT = "BOTTOMLEFT", RIGHT = "BOTTOMRIGHT" }
--- Shapes page lean 1 cuts like the core's default slant.
-local SLANT_LEAN = { "RIGHT_DOWN", "RIGHT_UP" }
-local ICON_SHAPES = { rounded = { "ROUNDED", "ROUNDED" }, slanted = { "SLANTED", "SLANTED_MIRROR" } }
+-- Shapes page lean 1 cuts like the core's default slant. Slant strength 3 is the plain direction (today's cut, the
+-- string nameplates hold); the other steps are the core's _s<step> masks (a version 2 core's, MSUF_FrameShapes.lua).
+local SLANT_BARS, SLANT_ICONS, ROUNDED_ICONS = {}, {}, {}
+for step = 1, 5 do
+    SLANT_BARS[step], SLANT_ICONS[step] = {}, {}
+    for lean, direction in ipairs({ "RIGHT_DOWN", "RIGHT_UP" }) do
+        local material = step == 3 and direction or direction .. "_S" .. step
+        local suffix = SUFFIX[direction] .. (step == 3 and "" or "_s" .. step)
+        SLANT_MASKS[material] = CORE_MASKS .. "slanted_bar_mask" .. suffix .. ".png"
+        SLANT_EDGES[material] = CORE_MASKS .. "slanted_bar_edge" .. suffix .. ".png"
+        SLANT_BARS[step][lean] = material
+        SLANT_ICONS[step][lean] = (lean == 1 and "SLANTED" or "SLANTED_MIRROR") .. (step == 3 and "" or "_S" .. step)
+    end
+    -- Rounded icon ids follow the core's corner strength steps (D-S2 = yes); step 3 stays ROUNDED.
+    local roundedId = step == 3 and "ROUNDED" or "ROUNDED_S" .. step
+    ROUNDED_ICONS[step] = { roundedId, roundedId }
+end
+local ICON_SHAPES = { rounded = ROUNDED_ICONS, slanted = SLANT_ICONS }
 
 function Art.IsCoreSlant(direction)
     return SUFFIX[direction] ~= nil
@@ -39,38 +55,50 @@ function Art.RoundedMaterial(mask, edge)
     return material
 end
 
--- Shapes page size (1-3) -> the core's rounded corner strength 2, 3 and 5.
+-- Shapes page Roundness (1-5) -> the core's rounded corner strength, one to one.
 local ROUNDED_BARS = {}
-for size, strength in ipairs({ 2, 3, 5 }) do
-    ROUNDED_BARS[size] = Art.RoundedMaterial(CORE_MASKS .. "rounded_clean_mask_s" .. strength .. ".png",
+for strength = 1, 5 do
+    ROUNDED_BARS[strength] = Art.RoundedMaterial(CORE_MASKS .. "rounded_clean_mask_s" .. strength .. ".png",
         CORE_MASKS .. "rounded_clean_edge_s" .. strength .. ".png")
 end
 
--- A Shapes page family as a bar material; nil draws square. Without the
--- core's masks rounded bars and the second lean stay square.
+-- A Shapes page family at its strength `size` (1-5) as a bar material; nil
+-- draws square. Without the core's masks rounded bars and the second lean
+-- stay square; a core before frame shapes version 2 has only today's slant.
 function Art.BarMaterial(family, size, lean)
     if family ~= "slanted" and family ~= "rounded" then return nil end
     local bridge = NS.HostBridge
     local core = bridge and bridge.HasBarShapeMedia()
     if family == "slanted" then
-        if core then return SLANT_LEAN[lean == 2 and 2 or 1] end
-        return lean ~= 2 and "DEFAULT" or nil
+        if not core then return lean ~= 2 and "DEFAULT" or nil end
+        local frames = bridge.FrameShapes()
+        local steps = frames and (tonumber(frames.version) or 1) >= 2 and SLANT_BARS[size] or SLANT_BARS[3]
+        return steps[lean == 2 and 2 or 1]
     end
-    return family == "rounded" and core and ROUNDED_BARS[size] or nil
+    return core and ROUNDED_BARS[size] or nil
 end
 
--- The host icon shape of a family (HostBridge.ApplyIconShape); nil for square
--- and on a host that does not draw it.
-function Art.IconShape(family, lean)
+local function Listed(shapes, id)
+    for index = 1, #shapes do
+        if shapes[index] == id then return true end
+    end
+    return false
+end
+
+-- The host icon shape of a family at its strength `size` (1-5)
+-- (HostBridge.ApplyIconShape); a step the host does not list draws step 3's,
+-- nil for square and on a host that draws neither.
+function Art.IconShape(family, lean, size)
     local ids = ICON_SHAPES[family]
     local bridge = ids and NS.HostBridge
     local skins = bridge and bridge.IconSkins()
     local shapes = skins and skins.SHAPES
     if not shapes then return nil end
-    local id = ids[lean == 2 and 2 or 1]
-    for index = 1, #shapes do
-        if shapes[index] == id then return id end
-    end
+    local side = lean == 2 and 2 or 1
+    local id = (ids[size] or ids[3])[side]
+    if Listed(shapes, id) then return id end
+    id = ids[3][side]
+    if Listed(shapes, id) then return id end
 end
 
 -- What the target `id` draws, resolved again only after a shape setting changed (Shape.Revision): a warm read costs
@@ -96,7 +124,7 @@ end
 function Art.Follow(id)
     local follow = Followed(id)
     if follow.art ~= follow.revision then
-        follow.art, follow.icon = follow.revision, Art.IconShape(follow.family, follow.lean)
+        follow.art, follow.icon = follow.revision, Art.IconShape(follow.family, follow.lean, follow.size)
         follow.bar = Art.BarMaterial(follow.family, follow.size, follow.lean)
     end
     return follow.icon, follow.bar
@@ -104,18 +132,21 @@ end
 
 -- The window of a window-type module with its own target (Bags, Character panel, Group finder; lead decision D-W1)
 -- as a Skin geometry, nil for square (the caller paints today's square art). An explicit own choice wins; Like
--- everything keeps the Skin's Round all windows (Skin.GetRoundedWindowGeometry, as before Shapes), else the global
--- family (Skin.GetWindowShape, nil without the Skin or with Skin Suite windows off).
+-- everything keeps the Skin's Round all windows (Skin.GetRoundedWindowGeometry, as before Shapes) unless Windows
+-- and menus has an own shape (Shape.RoundsAllWindows), else the global family (Skin.GetWindowShape, nil without the
+-- Skin or with Skin Suite windows off).
 function Art.WindowFor(id)
     local follow, skin = Followed(id), NS.Skin
     if not follow.explicit and NS.Shape.RoundsAllWindows() then return skin.GetRoundedWindowGeometry() end
     return skin.GetWindowShape(follow.family, follow.size, follow.lean)
 end
 
--- Its controls `height` px tall (Skin.GetOwnedControlGeometry): Square keeps the Skin's own control shape (today's
--- look), Rounded a pill, Slanted slanted caps of the lean. Round all windows never shaped controls.
+-- Its controls `height` px tall (Skin.GetOwnedControlGeometry): a Square it follows keeps the Skin's own control
+-- shape (today's look), an own Square is nil (plain square art), Rounded a pill, Slanted slanted caps of the lean.
+-- Round all windows never shaped controls.
 function Art.ControlFor(id, height)
     local follow = Followed(id)
+    if follow.explicit and follow.family == "square" then return nil end
     return NS.Skin.GetOwnedControlGeometry(height, follow.family, follow.lean)
 end
 
@@ -251,7 +282,8 @@ function Art.ShapeBar(bar, material, fill, ...)
     end
     local state = bars[bar]
     if state and state.shapeMaterial == material then return end
-    local observe = type(material) == "string" and LEAD[material] ~= false and not (state and state.observer)
+    local needObserve = type(material) == "string" and LEAD[material] ~= false
+    local observe = needObserve and not (state and state.observer)
     if not state or observe then
         if not state and material == nil then return end
         local primitives = NS.AppearancePrimitives
@@ -268,9 +300,12 @@ function Art.ShapeBar(bar, material, fill, ...)
         if observe then
             local observer = CreateFrame("Frame", nil, bar)
             observer:SetAllPoints(bar)
-            observer:SetScript("OnSizeChanged", Refit)
             state.observer, observedBars[observer] = observer, bar
         end
+    end
+    if state.observer and state.observing ~= needObserve then
+        state.observer:SetScript("OnSizeChanged", needObserve and Refit or nil)
+        state.observing = needObserve
     end
     -- A size change refits the fill shaped last (a client may replace a StatusBar's fill texture).
     state.shapeMaterial, state.shapeFill = material, fill

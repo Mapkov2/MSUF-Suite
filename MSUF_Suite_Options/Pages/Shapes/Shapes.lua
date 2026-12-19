@@ -1,7 +1,8 @@
 local _, P = ...
 -- STYLE > Shapes: one shape for the whole UI (Core/Shape.lua, Catalog/Shapes.lua). The look column
--- (Menu/LookPage.lua) holds the three family tiles, each a small scene in its family, Corner size and Slant lean,
--- and "Where it shows": every target with the shape it follows, or its own as an orange chip that a click resets.
+-- (Menu/LookPage.lua) holds the three family tiles, each a small scene in its family, the family's settings (the
+-- Roundness or Slant strength slider, Menu/LookSlider.lua, and the Direction tiles) and "Where it shows": every
+-- target with a dropdown of its module's Shape row (its own shape orange) and a › to it.
 -- The preview beside it draws the sample UI (ShapesPreview.lua) in the shapes the targets draw. The shapes module
 -- never runs: its settings are edited as they are. Built once per open; a refresh repaints only what changed.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
@@ -15,8 +16,8 @@ local ShapesPage = {}
 P.ShapesPage = ShapesPage
 
 -- The tiles are the controls of the shapes settings (the host's search and the menu's coverage find them).
-local function Register(frame, key, label)
-    M.RegisterControlMetadata(frame, P.Meta(PAGE, ID, key), label, "button")
+local function Register(frame, key, label, kind)
+    M.RegisterControlMetadata(frame, P.Meta(PAGE, ID, key), label, kind or "button")
 end
 
 local function Caption(parent, text)
@@ -58,71 +59,162 @@ function familyRow.mark(tile, on)
     tile.note:SetTextColor(color[1], color[2], color[3], 1)
 end
 
--- The tile's scene in its family with the page's corner size and lean (LookPage paints after a write or resize).
+-- The tile's scene in its family with that family's strength and the page's lean (LookPage paints after a write or
+-- resize).
 function familyRow.paint(item, picture)
     local scene = picture.scene or Scene.New(picture, Scene.MINI)
     picture.scene = scene
     Scene.Fit(scene, picture:GetWidth(), picture:GetHeight())
-    local _, size, lean = Shape.Global()
-    Scene.Paint(scene, FAMILIES[item.values.family], size, lean)
+    local _, _, lean = Shape.Global()
+    local family = FAMILIES[item.values.family]
+    Scene.Paint(scene, family, Shape.Strength(family), lean)
 end
 
------------------------------------------------------------------- corner size and slant lean
--- Two groups side by side, each a heading over its picture tiles; Slant lean is grey unless the shape is Slanted.
-local choiceRow = { kind = "choices", columns = 2, minWidth = 200, height = 96, items = {
-    { title = "Corner size", key = "size", names = { "Small", "Medium", "Large" } },
-    { title = "Slant lean", caption = "only for Slanted", key = "lean", slanted = true,
-        names = { "Cut top left and bottom right", "Cut top right and bottom left" } },
-} }
+------------------------------------------------------------------ the family's settings
+-- One row, its three groups built once: Square (nothing to set), Rounded (Roundness slider and scope note) and
+-- Slanted (Slant strength and the two Direction buttons for the lean). The live preview beside the column shows the
+-- actual look, so the settings row keeps controls only. The page's family shows its group; Rounded or Slanted also
+-- while a part draws it (that part takes its strength), the two side by side, Direction under Slant strength then.
+local BOX_H, DIR_H, HEADING_H, CAPTION_H = 64, 36, 20, 18
+local ONE_H, TWO_H = BOX_H + CAPTION_H + 6, BOX_H + 8 + HEADING_H + DIR_H + 4
+local GROUPS = {
+    { family = "square", title = "Square", note = "Plain corners. Nothing to set.",
+        caption = "windows, bars and icons stay exactly square" },
+    { family = "rounded", key = "roundness", caption = "windows · bars · icons · minimap · MSUF frames" },
+    { family = "slanted", key = "slant", heading = "Direction" },
+}
+local LEANS = { "Leans right", "Leans left" }
+local settingsRow = { kind = "settings", columns = 1, height = ONE_H, items = { {} } }
+-- The families whose groups show, in their order, and a count of their changes.
+local shown, shownRevision = {}, 0
 
-function choiceRow.make(page, parent, item)
-    local group = CreateFrame("Frame", nil, parent)
-    group.item, group.picture, group.tiles = item, group, {}
-    local title = T.Font(group, "GameFontNormal", "", T.colors.title)
-    title:SetPoint("TOPLEFT", group, "TOPLEFT", 0, -4)
-    P.SetTranslatedText(title, Tr(item.title))
-    if item.caption then Caption(group, item.caption):SetPoint("LEFT", title, "RIGHT", 8, 0) end
-    local row = { title = item.title }
-    for value, name in ipairs(item.names) do
-        local tile = Page.Surface(group)
-        tile.values = { [item.key] = value }
-        tile.swatch = Scene.Swatch(tile)
-        tile.swatch:SetSize(40, 22)
-        -- Lean tiles show only their picture; the name is the undo step's.
-        tile.swatch:SetPoint("CENTER", tile, "CENTER", 0, item.slanted and 0 or 9)
-        if not item.slanted then
-            local label = T.Font(tile, "GameFontHighlight", "", T.colors.text)
-            label:SetPoint("BOTTOM", tile, "BOTTOM", 0, 7)
-            P.SetTranslatedText(label, Tr(name))
+-- Notes the groups that show (a part draws their family: Shape.Draws) and fits the row's height to them (the page
+-- lays out again when it changed).
+local function FitSettings(page)
+    local family, count, changed, hasSlanted = Shape.Global(), 0, false, false
+    for _, spec in ipairs(GROUPS) do
+        if spec.family == family or spec.family ~= "square" and Shape.Draws(spec.family) then
+            count = count + 1
+            changed = changed or shown[count] ~= spec.family
+            shown[count] = spec.family
+            if spec.family == "slanted" then hasSlanted = true end
         end
-        tile:SetScript("OnClick", function() Page.ApplyTile(page, row, { name = name, values = tile.values }) end)
-        group.tiles[value] = tile
     end
-    Register(group, item.key, item.title)
+    for index = #shown, count + 1, -1 do shown[index], changed = nil, true end
+    if not changed then return end
+    shownRevision = shownRevision + 1
+    local height = (count > 1 and hasSlanted) and TWO_H or ONE_H
+    if settingsRow.height == height then return end
+    settingsRow.height = height
+    if page then page:Layout() end
+end
+
+-- The left part: the slider box (Rounded, Slanted) or Square's name and note.
+local function GroupLeft(group, spec)
+    if spec.key then
+        local box = Page.Slider(ShapesPage.ui.ctx, group, { id = ID, key = spec.key, page = PAGE, ticks = true,
+            scope = false })
+        Register(box.slider, spec.key, P.catalog[ID].rules[spec.key].label, "slider")
+        group.box = box
+        return box
+    end
+    local left = CreateFrame("Frame", nil, group)
+    local title = T.Font(left, "GameFontNormal", "", T.colors.title)
+    title:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -4)
+    P.SetTranslatedText(title, Tr(spec.title))
+    local note = Caption(left, spec.note)
+    note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    group.note = note
+    return left
+end
+
+local function Group(page, parent, spec)
+    local group = CreateFrame("Frame", nil, parent)
+    group.spec, group.pictures = spec, {}
+    group.left = GroupLeft(group, spec)
+    if spec.heading then
+        group.heading = T.Font(group, "GameFontNormal", "", T.colors.title)
+        P.SetTranslatedText(group.heading, Tr(spec.heading))
+    end
+    if spec.caption then group.caption = Caption(group, spec.caption) end
+    if spec.family ~= "slanted" then return group end
+    local row = { title = spec.heading }
+    for lean, name in ipairs(LEANS) do
+        local tile = Page.Surface(group)
+        tile.values, tile.choice = { lean = lean }, true
+        local label = T.Font(tile, "GameFontHighlight", "", T.colors.text)
+        label:SetPoint("CENTER", tile, "CENTER", 0, 0)
+        P.SetTranslatedText(label, Tr(name))
+        tile:SetScript("OnClick", function() Page.ApplyTile(page, row, { name = name, values = tile.values }) end)
+        group.pictures[lean] = tile
+    end
+    Register(group, "lean", spec.heading)
     return group
 end
 
-function choiceRow.mark(group)
-    local enabled = not group.item.slanted or P.Get(ID, "family") == 3
-    group:SetAlpha(enabled and 1 or .45)
-    for _, tile in ipairs(group.tiles) do
-        tile:SetEnabled(enabled)
-        Page.SetSelected(tile, enabled and Page.Matches(ID, tile.values))
+function settingsRow.make(page, parent, item)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame.item, frame.picture, frame.groups = item, frame, {}
+    for _, spec in ipairs(GROUPS) do frame.groups[spec.family] = Group(page, frame, spec) end
+    return frame
+end
+
+-- A group `width` wide: Square and Rounded span the width (caption below); Slanted puts Direction beside its slider
+-- when alone, or under it when two groups share the row.
+local function PlaceGroup(group, width, alone)
+    local count = #group.pictures
+    local half = math.floor(width / 2)
+    local split = alone and count > 0
+    group.left:ClearAllPoints()
+    group.left:SetPoint("TOPLEFT", group, "TOPLEFT", 0, 0)
+    group.left:SetSize(split and half - 6 or width, BOX_H)
+    if count > 0 then
+        local x, y = split and half + 6 or 0, split and 4 or BOX_H + 8
+        if group.heading then
+            group.heading:ClearAllPoints()
+            group.heading:SetPoint("TOPLEFT", group, "TOPLEFT", x, -y)
+            y = y + HEADING_H
+        end
+        local w = math.floor((width - x - (count - 1) * TILE_GAP) / count)
+        for index, picture in ipairs(group.pictures) do
+            picture:ClearAllPoints()
+            picture:SetPoint("TOPLEFT", group, "TOPLEFT", x + (index - 1) * (w + TILE_GAP), -y)
+            picture:SetSize(w, DIR_H)
+        end
+    end
+    if group.caption then
+        group.caption:ClearAllPoints()
+        if group.note then
+            group.caption:SetPoint("TOPLEFT", group.note, "BOTTOMLEFT", 0, -4)
+        else
+            group.caption:SetPoint("TOPLEFT", group, "TOPLEFT", 0, -(BOX_H + 6))
+        end
     end
 end
 
--- Corner sizes draw in the page's family (Rounded while it is Square), the leans as slanted windows.
-function choiceRow.paint(item, group)
-    local width = math.floor((group:GetWidth() - 2 * TILE_GAP) / 3)
-    local family, size, lean = Shape.Global()
-    if family == "square" then family = "rounded" end
-    for value, tile in ipairs(group.tiles) do
-        tile:ClearAllPoints()
-        tile:SetPoint("TOPLEFT", group, "TOPLEFT", (value - 1) * (width + TILE_GAP), -30)
-        tile:SetSize(width, 62)
-        if item.slanted then Scene.PaintSwatch(tile.swatch, "slanted", size, value)
-        else Scene.PaintSwatch(tile.swatch, family, value, lean) end
+-- Shows the groups that show side by side; again only when they or the row's width changed.
+local function PlaceGroups(frame)
+    local width = math.floor(frame:GetWidth() or 0)
+    if frame.width == width and frame.revision == shownRevision then return end
+    frame.width, frame.revision = width, shownRevision
+    local each = math.floor((width - (#shown - 1) * GAP) / #shown)
+    for _, group in pairs(frame.groups) do group:Hide() end
+    for index, family in ipairs(shown) do
+        local group = frame.groups[family]
+        group:ClearAllPoints()
+        group:SetPoint("TOPLEFT", frame, "TOPLEFT", (index - 1) * (each + GAP), 0)
+        group:SetSize(each, frame:GetHeight())
+        PlaceGroup(group, each, #shown == 1)
+        group:Show()
     end
+end
+
+function settingsRow.mark(frame)
+    PlaceGroups(frame)
+    for _, group in pairs(frame.groups) do
+        if group.box then group.box:Refresh() end
+    end
+    for _, tile in ipairs(frame.groups.slanted.pictures) do Page.SetSelected(tile, Page.Matches(ID, tile.values)) end
 end
 
 ------------------------------------------------------------------ where it shows
@@ -138,57 +230,104 @@ local function NavIcon(parent, key)
     return icon
 end
 
--- Like everything again, in one undo step over every addon the target's settings live in. A window target kept
--- rounded by Skinning's Round all windows opens Skinning instead: that switch is the Skin's, for every window.
-local function Follow(page, target)
+-- A row: the target's name, an orange dot after it while it keeps a shape of its own, a dropdown with its Shape row's
+-- choices (ShapeRow.lua; MSUF's frames: the four, through the host's frame shapes) and › to its Shape setting (none
+-- while the target cannot open it: MSUF's aura icons on a host without their opener, CanOpen).
+local FIELD_W, LINK_W, LIKE = 190, 28, 1
+local SKIN_TIP = "Skinning's Round all windows keeps it rounded."
+-- A target whose shape another module's setting keeps (a pick cannot change it): why, on its field.
+local KEPT = { combat = "A battle res card you sized keeps its square art." }
+
+-- MSUF's frames and aura icons in one undo step over every addon. The frames: every part in the picked family with
+-- the page's values for it (Shape.CoreArgs), or back to the page's shape (Like everything). The aura icons: their
+-- choice, written also when it holds already (MSUF's own menu may have changed the icons since).
+local HOST = { frames = true, auras = true }
+local function PickHost(target, item)
     if P.Combat() then return end
-    if Shape.RoundedBySkin(target.id) then return M.SelectPage("suite_skin") end
-    P.WithHistory(Tr("%s: %s"):format(Tr(target.label), Tr("Like everything")), "suite:shapes.follow",
-        function() return target:Reset() end)
+    P.WithHistory(Tr("%s: %s"):format(Tr(target.label), Tr(item.name)), "suite:shapes." .. target.id, function()
+        if target.id == "auras" then return target:Choose(item.value) end
+        if not item.shape then return target:Reset() end
+        return Suite.HostBridge.FrameShapes().Set(nil, Shape.CoreArgs(item.shape))
+    end)
     P.Refresh()
-    page:Refresh(true)
+end
+
+local function Pick(row, index)
+    local target, item = row.target, row.choices[index]
+    if HOST[target.id] then PickHost(target, item) else P.ShapePick(target, item) end
+    row.page:Refresh(true)
+end
+
+-- KEPT's reason while the target shows another shape than its choice; nil else.
+local function Kept(row)
+    local target = row.target
+    local reason = KEPT[target.id]
+    local chosen = reason and row.choices[P.Get(target.owner, target.key)]
+    return chosen and P.ShapeShown(target, row.choices) ~= chosen and Tr(reason) or nil
+end
+
+-- The › : the target's page (a Quality of Life feature's own section, wherever it lives now), then the landing a
+-- search hit on its Shape setting has there: the row scrolled into view and flashed. Skinning's two rows live in its
+-- Looks, built on their first show; without the Skin's engine the page has no Looks and shows its notice only.
+-- MSUF's rows open their own settings through the host (All frames > Frame shape, > Aura icons > Icon shape).
+local function Land(target)
+    if P.Combat() or not target:Open() or HOST[target.id] then return end
+    if target.page == "suite_skin" then
+        local nav = P.EditorRegistry.Module("skinning").nav
+        if not (nav and nav.ui) then return end
+        P.SkinningLooks.Choose(nav.ui, "looks")
+    end
+    local section = target.section and "suite_qualityOfLife_" .. target.owner .. "_" .. target.section
+    P.PreviewInteraction.RevealDetail(M.activeKey, target.owner, target.key, section)
+end
+
+-- The dropdown's list (P.ShapeValues, the target's Shape row's choices) and what Like everything and Square do. An own
+-- Square of Skinning's windows and buttons is squarer than before Shapes: it wins over the Skin's rounding.
+local function Values(row)
+    local target, entries = row.target, {}
+    row.values, row.entries = P.ShapeValues(target, {}, entries), entries
+    entries[LIKE].tooltip = function()
+        if Shape.RoundedBySkin(target.id) then return Tr(SKIN_TIP) end
+        return Tr("Now %s, the shape above."):format(Tr(NAMES[(Shape.Global())]))
+    end
+    entries[LIKE + 1].tooltip = target.page == "suite_skin" and Tr("Square corners, even where the Skin rounds them.")
+        or Tr("Plain square, as before Shapes.")
 end
 
 local function ListRow(page, parent, item)
-    local row = CreateFrame("Button", nil, parent)
-    row.page, row.item, row.target = page, item, item.target
-    HM.SkipHistoryCheckpoint(row)
+    local row, target = CreateFrame("Frame", nil, parent), item.target
+    row.page, row.item, row.target, row.choices = page, item, target, P.ShapeChoices(target)
     local line, soft = row:CreateTexture(nil, "BACKGROUND"), T.colors.borderSoft
     line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, -5)
-    line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, -5)
+    line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, -4)
+    line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, -4)
     line:SetColorTexture(soft[1], soft[2], soft[3], .6)
-    NavIcon(row, row.target.page or "uf_player")
+    NavIcon(row, target.page or "uf_player")
     row.label = T.Font(row, "GameFontHighlight", "", T.colors.text)
     row.label:SetPoint("LEFT", row, "LEFT", 26, 0)
-    P.SetTranslatedText(row.label, Tr(row.target.label))
-    local arrow = T.Font(row, "GameFontNormalLarge", "›", T.colors.text)
-    arrow:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    row.picture = row:CreateTexture(nil, "ARTWORK")
-    row.picture:SetSize(22, 10)
-    row.picture:SetPoint("RIGHT", arrow, "LEFT", -10, 0)
-    row.state = Caption(row, "Like everything")
-    row.state:SetPoint("RIGHT", row.picture, "LEFT", -8, 0)
-    row:SetScript("OnClick", function() if not P.Combat() then row.target:Open() end end)
+    P.SetTranslatedText(row.label, Tr(target.label))
+    row.dot = P.ShapeOwnDot(row, 7)
+    row.dot:SetPoint("LEFT", row.label, "RIGHT", 6, 0)
+    row.dot:Hide()
+    local link = T.Button(row, "›", LINK_W, T.controlHeights.input)
+    link:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    link:SetScript("OnClick", function() Land(target) end)
+    HM.SkipHistoryCheckpoint(link)
+    row.link = link
+    Values(row)
+    local field = P.W.Dropdown(row, "", row.values, FIELD_W)
+    local title = HM.GetControlTitle(field)
+    if title then title:Hide() end
+    field:ClearAllPoints()
+    field:SetPoint("RIGHT", link, "LEFT", -6, 0)
+    field:SetOnValueChanged(function(index) Pick(row, index) end)
+    M.AddTooltip(field, Tr(target.label), function() return Kept(row) end,
+        { hook = true, enabled = function() return Kept(row) ~= nil end })
+    -- The field edits the target's own Shape setting (MSUF's frames: theirs, an action of this page).
+    local meta = target.key and P.Meta(PAGE, target.owner, target.key) or P.Meta(PAGE, ID, "action.frames", "action")
+    M.RegisterControlMetadata(field, meta, target.label, "dropdown")
+    row.field = field
     return row
-end
-
--- The orange chip of a row whose target keeps its own shape, made the first time it does.
-local SKIN_TIP = "Skinning's Round all windows keeps it rounded. Click to open Skinning."
-local function OwnChip(row)
-    local chip, color = Page.Surface(row), P.ShapeOwnColor()
-    chip:SetHeight(20)
-    chip:SetPoint("RIGHT", row.picture, "LEFT", -8, 0)
-    chip.markColor = color
-    Page.SetSelected(chip, true)
-    chip.text = T.Font(chip, "GameFontHighlightSmall", "", color)
-    chip.text:SetPoint("CENTER", chip, "CENTER")
-    chip:SetScript("OnClick", function() Follow(row.page, row.target) end)
-    M.AddTooltip(chip, Tr("Own shape"), function()
-        return Tr(Shape.RoundedBySkin(row.target.id) and SKIN_TIP or "Click to follow this page again.")
-    end, { hook = true })
-    row.own = chip
-    return chip
 end
 
 -- Whether a setting or MSUF's frame shapes changed since `holder` last painted; notes the new state.
@@ -200,30 +339,29 @@ local function Stale(holder)
     return true
 end
 
+-- The list again (an own shape the module can draw now), then the field shows the choice the target shows or "Own:
+-- <shape>" (P.ShapeValue); orange and with the dot while the target keeps a shape of its own. Like everything's
+-- picture is the page's family.
 local function PaintListRow(row)
     if not Stale(row) then return end
-    local target = row.target
-    local own = target:IsOwn()
-    row.state:SetShown(not own)
-    if own then
-        local chip = row.own or OwnChip(row)
-        chip:Show()
-        P.SetTranslatedText(chip.text, Tr("Own: %s"):format(Tr(target:OwnLabel())))
-        chip:SetWidth(math.ceil(chip.text:GetStringWidth()) + 20)
-    elseif row.own then
-        row.own:Hide()
+    local target, field = row.target, row.field
+    row.link:SetShown(not target.CanOpen or target:CanOpen())
+    P.ShapeValues(target, row.values, row.entries)
+    local own, family = target:IsOwn(), Shape.Global()
+    for _, choice in ipairs(row.choices) do
+        if choice.shape == family then row.entries[LIKE].icon = choice.picture end
     end
-    local _, _, lean = Shape.Global()
-    P.ShapePicture(row, target.id == "frames" and (Shape.Global()) or Shape.Family(target.id), lean)
-    local color = own and P.ShapeOwnColor() or T.colors.accent
-    row.picture:SetVertexColor(color[1], color[2], color[3], 1)
+    field:SetValue(P.ShapeValue(target))
+    row.dot:SetShown(own)
+    local label, color = HM.GetControlLabel(field), own and P.ShapeOwnColor() or T.colors.text
+    if label then label:SetTextColor(color[1], color[2], color[3], 1) end
 end
 
 local function ListSpec(targets)
     local items = {}
     for index, target in ipairs(targets) do items[index] = { target = target } end
     return { kind = "list", title = "Where it shows", caption = "Every part follows this page, or keeps its own shape",
-        columns = 1, height = 24, make = ListRow, mark = PaintListRow, items = items }
+        columns = 1, height = 30, make = ListRow, mark = PaintListRow, items = items }
 end
 
 ------------------------------------------------------------------ the preview
@@ -264,19 +402,22 @@ local function Place(ui)
     Scene.Fit(panel.scene, width - looks - GAP - 30, height - 76)
 end
 
--- The look column refreshes itself; the preview repaints after a setting or MSUF's frame shapes changed.
+-- After a setting or MSUF's frame shapes changed the family's settings show the groups in use and the preview
+-- repaints; the look column refreshes itself.
 local function Refresh(ui)
     if not ui.body:IsVisible() then return end
-    ui.looks:Refresh()
     local panel = ui.preview
-    if not Stale(panel) then return end
-    local family, size, lean = Shape.Global()
+    local stale = Stale(panel)
+    if stale then FitSettings(ui.looks) end
+    ui.looks:Refresh()
+    if not stale then return end
+    local family, _, lean = Shape.Global()
     if panel.family ~= family then
         panel.family = family
         P.SetTranslatedText(panel.text, Tr("Your UI with %s"):format(Tr(NAMES[family])))
         panel.title:SetWidth(math.ceil(panel.text:GetStringWidth()) + 24)
     end
-    Scene.Paint(panel.scene, nil, size, lean)
+    Scene.Paint(panel.scene, nil, nil, lean)
 end
 
 local function Build(ctx)
@@ -296,9 +437,10 @@ local function Build(ctx)
     body:SetPoint("BOTTOMRIGHT", section, "BOTTOMRIGHT", -12, 8)
     ui.body = body
     P.EditorShell.FillPage(ctx, ui, builder, section, PAGE)
+    FitSettings()
     ui.looks = Page.New(body, { id = ID, page = PAGE, scope = "Shapes, Whole UI", title = "One shape for your whole UI",
         caption = "Windows, buttons, bars and icons of every module. Square is the look you have today.",
-        rows = { familyRow, choiceRow, ListSpec(Shape.Targets()) } })
+        rows = { familyRow, settingsRow, ListSpec(Shape.Targets()) } })
     ui.preview = Preview(body)
     Place(ui)
     ui.looks.frame:Show()

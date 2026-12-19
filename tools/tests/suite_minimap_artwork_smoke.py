@@ -24,6 +24,20 @@ for shape in ('Square', 'Circle', 'Wide'):
         assert 84 <= sum(alpha(64, y) > 127 for y in range(height)) <= 86
 print('Minimap mask geometry and TGA format passed')
 
+for name in ('Rounded6', 'Rounded8', 'Rounded16', 'Rounded20', 'Rounded24',
+             'Slant1_8', 'Slant1_12', 'Slant1_16', 'Slant1_20', 'Slant1_24',
+             'Slant2_8', 'Slant2_12', 'Slant2_16', 'Slant2_20', 'Slant2_24'):
+    data = (root / (name + '.tga')).read_bytes()
+    width, height = struct.unpack_from('<HH', data, 12)
+    assert data[:3] == bytes((0, 0, 2)), name
+    assert (width, height, data[16], data[17]) == (128, 128, 32, 0x28), name
+    assert len(data) == 18 + width * height * 4, name
+    def alpha(x, y):
+        return data[18 + (y * width + x) * 4 + 3]
+    assert alpha(64, 64) == 255, name
+    assert alpha(0, 0) < 128 or alpha(127, 0) < 128, name
+print('Minimap rounded/slanted step masks TGA format passed')
+
 for name in ('ArcaneRing', 'EmberRing', 'AstralRing', 'SteelFrame', 'Halo'):
     data = (root / (name + '.tga')).read_bytes()
     width, height = struct.unpack_from('<HH', data, 12)

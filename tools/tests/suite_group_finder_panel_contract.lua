@@ -785,8 +785,8 @@ local work = used.ShapeOwnedTexture + used.MaskOwnedWindow
 panel.scripts.OnHide(panel); panel.scripts.OnShow(panel); e:Flush(); m:Refresh(); e:Flush()
 Check(used.ShapeOwnedTexture + used.MaskOwnedWindow == work and Framed("continuous_r8", 9.5, looks[1]),
     "an unchanged shape was applied again")
--- The group finder's own Shape (target "groupFinder"): Square draws the frame square and keeps the Skin's
--- control shape, Rounded takes the Shapes window shape and pills, Like everything the shell again.
+-- The group finder's own Shape (target "groupFinder"): Square draws the frame and its controls square, with no
+-- Skin corner, Rounded takes the Shapes window shape and pills, Like everything the shell again.
 local shapes, own, revision = NS.Shape, nil, 0
 local follows = { shapes.Family, shapes.IsExplicit, shapes.Revision }
 shapes.Family = function() return own or "square" end
@@ -797,8 +797,8 @@ local function Own(family)
     m:Refresh(); e:Flush()
 end
 Own("square")
-Check(m.edges[1].shown and not m.mask.active and not m.outline.shown and Controls("round_r4", R4),
-    "its own Square kept the shell or lost the Skin's control shape")
+Check(m.edges[1].shown and not m.mask.active and not m.outline.shown and Square(looks[1]),
+    "its own Square kept the shell or a Skin control corner")
 Own("rounded")
 Check(Framed("continuous_r16", 19.5, looks[1]) and Controls("pill_h20", PILL), "its own Rounded did not shape the panel")
 -- A Suite ring for a thicker border takes the Skin's 2 px edge of the same shape.

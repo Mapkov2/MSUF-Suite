@@ -11,16 +11,22 @@ corners at 45 degrees (cut = radius), slant2 the top-right and bottom-left.
 slantcap1/2 are the matching control caps, as wide and tall as the pills
 (2h x h) with parallelogram ends h/2 wide.
 
+square_r0 is the Shapes page's own Square: a 20 px box without a corner,
+sliced like the 4-8 px assets, so a window or control has no rounding at all.
+
 The minimap masks (MSUF_Suite_Modules/Media/Minimap, MSUF_Suite/Core/MinimapStyle.lua)
 are one 128 px square each that stretches over the whole map: rounded in the
-Skin's default continuous family or slanted, corners of the window radii
-8/16/24 at the default 190 px map, written as the minimap's other TGA masks.
+Skin's default continuous family or slanted, corners of the Skin's window
+radii per strength step at the default 190 px map, named by that radius and
+written as the minimap's other TGA masks.
 
 Usage:
   python tools/generate-shape-corners.py              write the window radii
   python tools/generate-shape-corners.py --radius 16  write one radius
   python tools/generate-shape-corners.py --slanted    write every slanted asset
   python tools/generate-shape-corners.py --minimap    write the minimap masks
+  python tools/generate-shape-corners.py --square     write the own Square assets
+  python tools/generate-shape-corners.py --focus 6    write one radius' focus cutouts from its fills
   python tools/generate-shape-corners.py --check      check the shape and focus assets
 """
 
@@ -44,12 +50,13 @@ SUPERSAMPLE = 16
 # The 4-12 px radii are the original factory assets.
 FACTORY_RADII = (4, 6, 8, 12)
 WINDOW_RADII = (16, 20, 24)
-FOCUS_RADII = (8, 12) + WINDOW_RADII
+FOCUS_RADII = (6, 8, 12) + WINDOW_RADII
 # Geometry.lua NS.ShapeRadii and the pill heights.
 SLANTED_RADII = FACTORY_RADII + WINDOW_RADII
 CAP_HEIGHTS = (20, 24, 28, 32)
-# Shapes page sizes Small/Medium/Large: the window radii.
-MINIMAP_RADII, MINIMAP_SIZE, MINIMAP_DEFAULT_MAP = (8, 16, 24), 128, 190
+# The Skin's window corners per strength step (Geometry.lua SUITE_WINDOW_RADII).
+MINIMAP_RADII = {"rounded": (6, 8, 16, 20, 24), "slanted": (8, 12, 16, 20, 24)}
+MINIMAP_SIZE, MINIMAP_DEFAULT_MAP = 128, 190
 # Mean and worst alpha difference a regenerated factory asset may show.
 CHECK_MEAN_LIMIT = 1.0
 CHECK_PEAK_LIMIT = 12
@@ -207,14 +214,21 @@ def slanted_assets(radii, caps):
                 yield name, family, height * 2, height, height // 2, border
 
 
+def square_assets():
+    """(name, image) of the own Square fill and rims."""
+    for border in (0,) + BORDERS:
+        yield asset_name("square", 0, border), render(texture_size(0), 0, FAMILIES["round"], border)
+
+
 def minimap_assets():
-    """(name, image) of each minimap mask: Rounded<size>, Slant1_<size>, Slant2_<size> for the Shapes sizes 1-3."""
-    for size, radius in enumerate(MINIMAP_RADII, 1):
-        extent = radius * MINIMAP_SIZE / MINIMAP_DEFAULT_MAP
-        yield "Rounded%d.tga" % size, render(MINIMAP_SIZE, extent, FAMILIES["continuous"], 0)
+    """(name, image) of each minimap mask: Rounded<radius>, Slant1_<radius>, Slant2_<radius>."""
+    scale = MINIMAP_SIZE / MINIMAP_DEFAULT_MAP
+    for radius in MINIMAP_RADII["rounded"]:
+        yield "Rounded%d.tga" % radius, render(MINIMAP_SIZE, radius * scale, FAMILIES["continuous"], 0)
+    for radius in MINIMAP_RADII["slanted"]:
         for family in SLANTED:
-            image = render_slanted(family, MINIMAP_SIZE, MINIMAP_SIZE, extent, 0)
-            yield "%s_%d.tga" % (family.capitalize(), size), image
+            image = render_slanted(family, MINIMAP_SIZE, MINIMAP_SIZE, radius * scale, 0)
+            yield "%s_%d.tga" % (family.capitalize(), radius), image
 
 
 def write_tga(path, image):
@@ -280,6 +294,8 @@ def check():
         passed = matches(asset_name(family, radius, border), render(size, radius, exponent, border)) and passed
     for name, family, width, height, cut, border in slanted_assets(SLANTED_RADII, True):
         passed = matches(name, render_slanted(family, width, height, cut, border)) and passed
+    for name, image in square_assets():
+        passed = matches(name, image) and passed
     for name, image in minimap_assets():
         passed = matches(name, image, MINIMAP) and passed
     return focus_cutouts(FOCUS_RADII, verify=True) and passed
@@ -292,6 +308,9 @@ def main():
     parser.add_argument("--slanted", action="store_true",
                         help="write only the slanted assets and their focus cutouts")
     parser.add_argument("--minimap", action="store_true", help="write only the minimap masks")
+    parser.add_argument("--square", action="store_true", help="write only the own Square assets")
+    parser.add_argument("--focus", type=int, action="append",
+                        help="write only this radius' focus cutouts from its checked-in fills (repeatable)")
     parser.add_argument("--check", action="store_true",
                         help="compare regenerated shape and focus assets with the checked-in files")
     args = parser.parse_args()
@@ -301,6 +320,14 @@ def main():
         for name, image in minimap_assets():
             write_tga(MINIMAP / name, image)
             print("wrote", (MINIMAP / name).relative_to(ROOT))
+        return 0
+    if args.focus:
+        focus_cutouts(tuple(args.focus))
+        return 0
+    if args.square:
+        for name, image in square_assets():
+            image.save(SHAPES / name, optimize=True)
+            print("wrote", (SHAPES / name).relative_to(ROOT))
         return 0
     if args.slanted:
         write_slanted(SLANTED_RADII, True)

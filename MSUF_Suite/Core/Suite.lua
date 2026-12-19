@@ -120,6 +120,7 @@ local MIGRATIONS = {
     { run = NS.MigrateNeutralClassResource },
     { run = NS.MigrateCooldownZoom },
     { run = NS.MigrateFloatingOwnHits },
+    { run = NS.MigrateShapeStrengths },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

@@ -134,7 +134,7 @@ local function BuildShapeStyle(style)
     style.shapeRevision, style.shapeFamily, style.shapeLean = Shape.Revision(), family, lean
     style.windowShape = NS.Skin.GetWindowShape(family, size, lean)
     style.barShape = ShapeArt.BarMaterial(family, size, lean)
-    style.iconShape = ShapeArt.IconShape(family, lean)
+    style.iconShape = ShapeArt.IconShape(family, lean, size)
 end
 
 function D.BuildDecorationStyle(style, c)

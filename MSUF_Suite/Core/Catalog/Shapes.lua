@@ -1,8 +1,8 @@
 local _, NS = ...
--- One shape for the whole UI (STYLE > Shapes): the global family, corner size and slant lean, and the Suite's
--- shape targets; a target whose page shows the Shape row has its own "Shape" setting (uiShape) on the module that
--- owns it. NS.Shape (Core/Shape.lua) resolves them. Saved profiles store the choice indexes, so these orders never
--- change.
+-- One shape for the whole UI (STYLE > Shapes): the global family, the strength of each family (Roundness, Slant
+-- strength: five steps each) and the slant lean, and the Suite's shape targets; a target whose page shows the Shape
+-- row has its own "Shape" setting (uiShape) on the module that owns it. NS.Shape (Core/Shape.lua) resolves them.
+-- Saved profiles store the choice indexes, so these orders never change.
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite")
 local ID = "shapes"
 local OWN = { "Like everything", "Square", "Rounded", "Slanted" }
@@ -17,12 +17,31 @@ spec.rules.enabled.hidden = true
 -- The module never turns on, so its settings are edited while it is off (STYLE > Shapes, Skinning's Shape rows).
 B.Section(ID, "shapes", "Shapes", {
     B.Choice("family", "Shape", 1, { "Square", "Rounded", "Slanted" }),
-    B.Choice("size", "Corner size", 2, { "Small", "Medium", "Large" }),
+    B.Choice("roundness", "Roundness", 3, { "Subtle", "Light", "Medium", "Bold", "Strong" }),
+    B.Choice("slant", "Slant strength", 3, { "Gentle", "Light", "Medium", "Bold", "Steep" }),
     B.Choice("lean", "Slant lean", 1, { "Cut top left and bottom right", "Cut top right and bottom left" }),
     B.Choice("windowsShape", "Windows and menus", 1, OWN),
     B.Choice("controlsShape", "Buttons and switches", 1, OWN),
+    -- MSUF's aura icons (Core/Shape.lua's aura row): their shape lives in MSUF; this choice steers it.
+    B.Choice("aurasShape", "Aura icons (MSUF)", 1, OWN),
 }, { editWhileOff = true })
-spec.rules.lean.requiresChoice = { key = "family", values = { [3] = true } }
+spec.rules.roundness.requiresChoice = { key = "family", values = { [2] = true } }
+spec.rules.slant.requiresChoice = { key = "family", values = { [3] = true } }
+spec.rules.lean.requiresChoice = spec.rules.slant.requiresChoice
+
+-- The old Corner size (Small, Medium, Large) as the two strengths, the same look: Rounded 8/16/24 px windows and
+-- bar strength 2/3/5 are Roundness 2/3/5; Slanted keeps its window cut (8/16/24 px is Slant strength 1/3/5), its bars
+-- and icons take that step (lead decision D-S1).
+local ROUNDNESS, SLANT = { 2, 3, 5 }, { 1, 3, 5 }
+function NS.MigrateShapeStrengths(modules, db)
+    local config = modules.shapes
+    local size = type(config) == "table" and config.size
+    if not ROUNDNESS[size] then return end
+    config.roundness, config.slant, config.size = ROUNDNESS[size], SLANT[size], nil
+    local state = type(db.moduleState) == "table" and db.moduleState.shapes
+    local edited = type(state) == "table" and type(state.edited) == "table" and state.edited
+    if edited and edited.size then edited.roundness, edited.slant, edited.size = true, true, nil end
+end
 
 -- The targets in the Shapes page's order. owner: the module whose `key` holds the target's own choice (a target
 -- without key follows the global shape); row: the owner's page shows the Shape row (Options Menu/ShapeRow.lua), so
@@ -59,7 +78,7 @@ NS.ShapeTargets = {
     { id = "dataTexts", label = "Data bars", owner = "dataTexts", consumers = { "dataTexts" }, legacy = {}, row = true },
     { id = "bags", label = "Bags", owner = "bags", consumers = { "bags" }, legacy = {}, row = true, window = true },
     { id = "chat", label = "Chat", owner = "chat", consumers = { "chat", "chatMessenger" },
-        legacy = { { "^panelRound$", on = "Rounded" } }, row = true },
+        legacy = { { "^panelRound$", on = "Rounded" } }, row = true, extra = "inputShape" },
     { id = "minimap", label = "Minimap", owner = "minimap", consumers = { "minimap" }, legacy = { { "^shape$" } },
         row = true },
     { id = "tooltips", label = "Tooltips", owner = "tooltipAppearance", consumers = { "tooltipAppearance" },

@@ -48,8 +48,9 @@ local materialRoles = {
     navigationActive = true, status = true,
 }
 
+-- square: no corner, also on a window under the Suite's Shapes (Geometry.lua WindowCorner).
 local shapes = {
-    pill = true, round = true, continuous = true, squircle = true,
+    pill = true, round = true, continuous = true, squircle = true, square = true,
 }
 
 local function WeakSet()

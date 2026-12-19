@@ -65,7 +65,7 @@ end
 local function Sidebar(parts, c)
     local sidebar = parts.sidebar
     C.PlaceSidebar(parts.previewOwner, sidebar, parts.sample)
-    C.ShapeFill(parts.sidebarFill, C.PanelShape(1, c))
+    C.ShapeFill(parts.sidebarFill, C.PanelShape(8, c))
     C.Tint(parts.sidebarFill, c.sidebarColor, c.sidebarAlpha)
     local shown = c.sidebarPanel and c.panelAlpha > 0
     sidebar:SetShown(shown)

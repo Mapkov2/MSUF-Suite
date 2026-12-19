@@ -234,8 +234,8 @@ function Panel.Ring(owner)
 end
 
 -- Gives every control its control shape for its height (ShapeArt.ControlFor
--- of the target "groupFinder": Square keeps the Skin's control shape), or its
--- square look back, and repaints the ones that changed. Show and refresh call
+-- of the target "groupFinder": a Square it follows keeps the Skin's control
+-- shape, its own Square none), or its square look back, and repaints the ones that changed. Show and refresh call
 -- it; a redraw only paints. The difficulty list takes a button's shape: a pill
 -- as tall as the list would be a capsule.
 function Panel.Shape(skin, style)

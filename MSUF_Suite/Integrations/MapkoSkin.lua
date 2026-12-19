@@ -113,13 +113,12 @@ function Skin.LoadLegacyDatabase()
     return type(_G.MapkoSkinDB) == "table"
 end
 
--- The Shapes page's families for the Skin's own windows and menus and for its
--- buttons, switches and inputs ("square" | "rounded" | "slanted"), corner
--- size 1-3 and slant lean 1-2. Square keeps today's look; the Skin's Round all
--- windows still wins. A change sends one settings signal: each surface
--- repaints at its next show (Surface.Ensure), none all at once. Values set
--- before the engine loads wait for it (PrepareSkinDatabase).
-local suiteWindow, suiteControl, suiteSize, suiteLean, suiteUnpushed
+-- The Shapes page's families for the Skin's own windows and menus and for its buttons, switches and inputs (nil
+-- keeps today's look, "square" drops the corner) and whether each is the target's own choice, which wins over the
+-- Skin's Round all windows and its control shape; the windows' strength step 1-5 and slant lean 1-2. One settings
+-- signal: each surface repaints at its next show (Surface.Ensure), none all at once. Values set before the engine
+-- loads wait for it (PrepareSkinDatabase).
+local suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls, suiteUnpushed
 local function NotifySuiteShapes() LoadedEngine().Registry.NotifyListeners("geometry", "suiteShapes") end
 
 -- The shapes are plain data and land at once, so a module that applies next
@@ -129,16 +128,18 @@ local function QueueSuiteShapes()
     local engine = suiteUnpushed and LoadedEngine()
     if not engine then return end
     suiteUnpushed = nil
-    if engine.Geometry.SetSuiteShapes(suiteWindow, suiteControl, suiteSize, suiteLean) then
+    if engine.Geometry.SetSuiteShapes(suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls) then
         Suite.AppearancePrimitives.CombatGate.RunOrDefer("suiteShapes", NotifySuiteShapes)
     end
 end
 
-function Skin.ApplySuiteShapes(windowFamily, controlFamily, size, lean)
-    if suiteWindow == windowFamily and suiteControl == controlFamily and suiteSize == size and suiteLean == lean then
+function Skin.ApplySuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls)
+    if suiteWindow == windowFamily and suiteControl == controlFamily and suiteSize == size and suiteLean == lean
+        and suiteOwnWindows == ownWindows and suiteOwnControls == ownControls then
         return false
     end
     suiteWindow, suiteControl, suiteSize, suiteLean, suiteUnpushed = windowFamily, controlFamily, size, lean, true
+    suiteOwnWindows, suiteOwnControls = ownWindows, ownControls
     QueueSuiteShapes()
     return true
 end
@@ -226,21 +227,21 @@ function Skin.GetOwnedWindowGeometry()
     return OwnedShape(OWNED_WINDOW)
 end
 
--- A window or panel the Suite paints in a Shapes family (size 1-3: corners
--- 8/16/24, lean 1-2), with the inverse mask the window focus cuts out, also
--- while Blizzard windows are unskinned; nil for square, with Skin Suite
--- windows off or without the Skin addon: the caller
--- paints today's square art. Rounded takes the Skin's corner family.
-local WINDOW_RADII, SLANT_SHAPES = { 8, 16, 24 }, { "slant1", "slant2" }
-local windowSpecs = {}
-function Skin.GetWindowShape(family, size, lean)
-    if family ~= "rounded" and family ~= "slanted" then return nil end
-    size, lean = WINDOW_RADII[size] and size or 2, lean == 2 and 2 or 1
-    local key = (family == "slanted" and lean * 4 or 0) + size
+-- A window or panel the Suite paints in a Shapes family at its strength step `size` (Geometry.SuiteWindowRadius;
+-- `most`: corners at most that many px), lean 1-2, with the inverse mask the window focus cuts out, also while
+-- Blizzard windows are unskinned; nil for square, with Skin Suite windows off or without the Skin addon: the caller
+-- paints today's square art. Rounded takes the Skin's corner family. One spec per family, lean and corner px.
+local SLANT_SHAPES, windowSpecs = { "slant1", "slant2" }, {}
+function Skin.GetWindowShape(family, size, lean, most)
+    local engine = LoadedEngine()
+    local radius = engine and engine.Geometry and engine.Geometry.SuiteWindowRadius(family, size, most)
+    if not radius then return nil end
+    lean = lean == 2 and 2 or 1
+    local slanted = family == "slanted"
+    local key = (slanted and lean * 32 or 0) + radius
     local spec = windowSpecs[key]
     if not spec then
-        spec = { role = "panel", shape = family == "slanted" and SLANT_SHAPES[lean] or nil, radius = WINDOW_RADII[size],
-            border = 0, outside = true }
+        spec = { role = "panel", shape = slanted and SLANT_SHAPES[lean] or nil, radius = radius, border = 0, outside = true }
         windowSpecs[key] = spec
     end
     return OwnedShape(spec, true)

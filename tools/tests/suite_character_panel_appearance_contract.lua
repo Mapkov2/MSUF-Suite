@@ -220,7 +220,8 @@ end
 local ns = { Text = function(value) return value end, Number = Number, Suite = suite, Client = {},
     String = PublicText, IsSecret = Strict.IsSecret,
     Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end },
-    Host = { Client = {}, InCombat = function() return liveCombat end, Shape = { Family = function() return "square" end } } }
+    Host = { Client = {}, InCombat = function() return liveCombat end, Shape = { Family = function() return "square" end,
+        IsExplicit = function() return false end } } }
 -- The Character target while Like everything (ShapeArt.WindowFor): the Skin's Round all windows, as before Shapes.
 local function LikeEverything() return ns.Host.Skin.GetRoundedWindowGeometry and ns.Host.Skin.GetRoundedWindowGeometry() end
 ns.Host.ShapeArt = { WindowFor = LikeEverything }
@@ -381,6 +382,22 @@ view:RefreshAppearance(skin)
 assert(name.fontPath == fontPath and view.rail.cards[1].rows[1].right.fontPath == fontPath, "global font stale")
 assert(skinRefreshes == 1 and name.color[1] == .49, "live style did not refresh")
 assert(openingWatches == 1, "an appearance change duplicated the opening watch")
+-- STYLE > Shapes: the Character panel's own Square themes its shell square, past the Skin's window corners.
+local painter, shellStyles = skin.SkinFrame, {}
+skin.SkinFrame = function(self, frame, style)
+    if frame == view.frame then shellStyles[#shellStyles + 1] = style end
+    return painter(self, frame, style)
+end
+ns.Host.Shape.IsExplicit = function(id) return id == "character" end
+view:RefreshAppearance(skin)
+view:RefreshAppearance(skin)
+assert(#shellStyles == 1 and shellStyles[1].shape == "square" and shellStyles[1].role == "shell",
+    "the own Square kept the Skin's window corner, or themed the shell twice")
+ns.Host.Shape.IsExplicit = function() return false end
+view:RefreshAppearance(skin)
+assert(#shellStyles == 2 and shellStyles[2].shape == nil and view.frame.skinRole == "shell",
+    "a Square the panel follows did not keep today's shell")
+skin.SkinFrame = painter
 local beforeFrames, beforeWrites = frames, writes
 for i = 1, 50 do view:ShowGear(item, empty, empty, groups, nil, empty, true) end
 assert(frames == beforeFrames and writes == beforeWrites, "unchanged gear paint allocated or wrote widget state")

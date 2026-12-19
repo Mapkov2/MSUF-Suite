@@ -219,9 +219,8 @@ end
 
 ------------------------------------------------------------------ STYLE > Shapes
 -- A data bar's strip and its place blocks are panels of the Shapes family (target "dataTexts"), live and in the menu
--- preview, with the largest corner size whose two corners fit the bar's thickness (8 / 16 / 24 px); square keeps
--- today's art. Each holder keeps what it painted, so a repeat with the same shape and border makes no client call.
-local CORNERS = { 8, 16, 24 }
+-- preview, at the page's strength or the largest step below it whose two corners fit the bar's thickness; square
+-- keeps today's art. Each holder keeps what it painted, so a repeat with the same shape and border makes no client call.
 
 -- Clips owner's fill regions `...` to `shape` (nil: square again); true while they are clipped. A refused mask
 -- stays square until the next paint tries again.
@@ -242,9 +241,8 @@ end
 -- caller hides its straight border edges.
 function NS.ShapeDataTextStrip(holder, owner, thickness, style, ...)
     local Shape = NS.Shape
-    local size = Shape.Size("dataTexts")
-    while size > 1 and CORNERS[size] * 2 > thickness do size = size - 1 end
-    local shape = NS.Skin.GetWindowShape(Shape.Family("dataTexts"), size, Shape.Lean("dataTexts"))
+    local shape = NS.Skin.GetWindowShape(Shape.Family("dataTexts"), Shape.Size("dataTexts"), Shape.Lean("dataTexts"),
+        thickness / 2)
     holder.barShape = shape
     local shaped = Clip(holder, owner, shape, ...)
     local color = shaped and style.borderEnabled and style.borderColor or nil

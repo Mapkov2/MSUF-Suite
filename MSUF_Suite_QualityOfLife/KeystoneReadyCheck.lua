@@ -127,15 +127,16 @@ local function Create(self)
 end
 
 -- STYLE > Shapes through the Skin: Rounded or Slanted windows make the panel a shell, the surface role the Skin
--- gives the Suite's window shape; Rounded or Slanted buttons take the Suite's control shape. Square passes no
--- options: today's look.
+-- gives the Suite's window shape; Rounded or Slanted buttons take the Suite's control shape, and so does an own
+-- Square (no corner). A Square they follow passes no options: today's look.
 local SHELL, CONTROL = { role = "shell" }, { useControlShape = true }
+local function Shaped(Shape, id) return Shape.Family(id) ~= "square" or Shape.IsExplicit(id) end
 local function Style(self)
     local skin = self.context:Skin()
     if skin then
         local Shape = NS.Shape
-        local control = Shape.Family("controls") ~= "square" and CONTROL or nil
-        skin:SkinFrame(self.panel, Shape.Family("windows") ~= "square" and SHELL or nil)
+        local control = Shaped(Shape, "controls") and CONTROL or nil
+        skin:SkinFrame(self.panel, Shaped(Shape, "windows") and SHELL or nil)
         skin:SkinButton(self.ready, control)
         skin:SkinButton(self.pull, control)
     end

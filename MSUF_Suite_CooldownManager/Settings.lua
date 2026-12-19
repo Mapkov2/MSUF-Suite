@@ -263,6 +263,8 @@ local function ReadSkin(view)
         for key in pairs(WORK.iconShape) do hit[key] = true end
     end
     view.shape, view.barMaterial = shape, material
+    -- The material's key in the bars' region-set signature (AuraContainers.lua), read on every aura sync.
+    view.barMaterialKey = type(material) == "table" and material.mask or material or ""
     -- Masque draws the icons it skins instead of MSUF's skin.
     local skin
     if view.showIconBorder ~= false and not (view.masque and C.Masque.Active(view)) then

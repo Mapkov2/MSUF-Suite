@@ -232,12 +232,11 @@ function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level,
         local ring = art.rings[index]
         if not ring then
             ring = art:CreateTexture(nil, "OVERLAY")
+            local inset = index - 1
+            ring:SetPoint("TOPLEFT", art, "TOPLEFT", inset, -inset)
+            ring:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -inset, inset)
             art.rings[index] = ring
         end
-        local inset = index - 1
-        ring:ClearAllPoints()
-        ring:SetPoint("TOPLEFT", art, "TOPLEFT", inset, -inset)
-        ring:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -inset, inset)
         NS.Geometry.ConfigureShape(ring, geometry.edge, geometry)
         ring:SetVertexColor(r, g, b, a)
         ring:Show()

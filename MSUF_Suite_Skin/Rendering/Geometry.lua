@@ -11,7 +11,7 @@ local pillHeightSet = { [20] = 20, [24] = 24, [28] = 28, [32] = 32 }
 -- Pills and slanted caps take the control's height; every other shape a corner radius.
 local capShapes = { pill = true, slantcap1 = true, slantcap2 = true }
 local validShapes = { pill = true, round = true, continuous = true, squircle = true,
-    slant1 = true, slant2 = true, slantcap1 = true, slantcap2 = true }
+    slant1 = true, slant2 = true, slantcap1 = true, slantcap2 = true, square = true }
 local assets = {}
 local STRETCHED = Enum.UITextureSliceMode.Stretched
 local abs, tonumber, tostring = math.abs, tonumber, tostring
@@ -19,10 +19,14 @@ local borderSetSource, borderSet = nil, nil
 local radiusSetSource, radiusSet = nil, nil
 
 -- The Suite's Shapes page (MapkoSkin.lua Skin.ApplySuiteShapes): the family
--- of windows and of controls. nil keeps today's look.
-local SUITE_WINDOW_RADII = { 8, 16, 24 }
+-- of windows and of controls and whether it is their own choice. nil keeps
+-- today's look; "square" (always own, Shape.lua PushSkin) draws the square_r0
+-- assets, no corner at all. An own choice wins over the Skin's shape settings.
+-- Corner px per strength step (Roundness, Slant strength): 16 px is step 3.
+local SUITE_WINDOW_RADII = { rounded = { 6, 8, 16, 20, 24 }, slanted = { 8, 12, 16, 20, 24 } }
 local SLANT_SHAPES, CAP_SHAPES = { "slant1", "slant2" }, { "slantcap1", "slantcap2" }
 local suiteWindowRadius, suiteWindowShape, suiteControlShape
+local suiteWindowOwn, suiteControlOwn = false, false
 local suiteRevision = 0
 
 local function BuildExactSet(values)
@@ -147,13 +151,13 @@ function Geometry.LookControlShape()
 end
 
 -- skinControlShape: the Skin's own control shape, never the Suite's. A
--- control shape the Skin user changed from the look's also wins over the
--- Suite's (Shapes keeps a changed legacy setting).
+-- control shape the Skin user changed from the look's wins over a Suite
+-- family the controls only follow; their own choice wins over it.
 local function ShapeFor(spec, geometry)
     local shape = spec.shape
     if spec.useControlShape then
         shape = geometry.controlShape
-        if suiteControlShape and not spec.skinControlShape and shape == Geometry.LookControlShape() then
+        if suiteControlShape and not spec.skinControlShape and (suiteControlOwn or shape == Geometry.LookControlShape()) then
             shape = suiteControlShape
         end
     end
@@ -162,13 +166,22 @@ local function ShapeFor(spec, geometry)
     return shape
 end
 
--- Windows and menus: the Skin's Round all windows wins, then the Suite's
--- Shapes (slanted replaces the corner family), then Forever's global radius.
--- Square chrome (radius 0) keeps its corners.
+-- Windows take shaped corners: the Skin's Round all windows or the Suite's Shapes, never under an own Square.
+local function Shaped(geometry)
+    return suiteWindowShape ~= "square" and (geometry.roundWindows == true or suiteWindowRadius ~= nil)
+end
+
+-- Windows and menus: the Suite's own Square drops the corner, then the
+-- Skin's Round all windows wins over a family the windows only follow (an
+-- own one wins over it; the Skin's switch stays as set), then the Suite's
+-- Shapes (slanted replaces the corner family, the page's strength), then
+-- Forever's global radius. Square chrome (radius 0) keeps its corners; a
+-- window that asks for square (a Suite window's own Square) keeps that.
 local function WindowCorner(spec, geometry, shape)
     local role = spec.role
-    if role ~= "shell" and role ~= "popup" then return shape, nil end
-    if geometry.roundWindows == true and spec.radius ~= 0 then return shape, geometry.windowRadius end
+    if role ~= "shell" and role ~= "popup" or spec.shape == "square" then return shape, nil end
+    if suiteWindowShape == "square" and not capShapes[shape] then return "square", nil end
+    if geometry.roundWindows == true and spec.radius ~= 0 and not suiteWindowOwn then return shape, geometry.windowRadius end
     if suiteWindowRadius and spec.radius ~= 0 then
         return not capShapes[shape] and suiteWindowShape or shape, suiteWindowRadius
     end
@@ -197,6 +210,8 @@ function Geometry.Resolve(spec)
     if cap then
         local requested = spec.pillHeight or 24
         extent = pillHeightSet[requested] or ClosestValue(pillHeights, requested)
+    elseif shape == "square" then
+        extent = 0
     else
         local radiusSource = NS.ShapeRadii
         if radiusSetSource ~= radiusSource then
@@ -207,8 +222,10 @@ function Geometry.Resolve(spec)
         extent = radiusSet[radius] or ClosestValue(radiusSource, radius)
     end
     local slice = spec.slice ~= false
-    local shaped = geometry.roundWindows == true or suiteWindowRadius ~= nil
-    local wantOutside = (shaped and windowRadius ~= nil or spec.outside == true) and spec.radius ~= 0 and not cap and slice
+    local shaped = Shaped(geometry)
+    -- A square window has nothing outside its rectangle for the focus to cut.
+    local wantOutside = (shaped and windowRadius ~= nil or spec.outside == true) and spec.radius ~= 0 and extent ~= 0
+        and not cap and slice
     return Build(shape, extent, border, slice, shaped, wantOutside)
 end
 
@@ -217,17 +234,32 @@ function Geometry.WithBorder(geometry, border)
     return Build(geometry.shape, geometry.extent, border, geometry.slice, geometry.roundWindows, false)
 end
 
--- Returns whether the shapes changed; size 1-3 (window radius 8/16/24), lean 1-2.
-function Geometry.SetSuiteShapes(windowFamily, controlFamily, size, lean)
+-- The corner px of a Suite window in `family` ("rounded", "slanted") at strength `step` (1-5, else 3); with `most`,
+-- of the largest step at most `step` whose corner is at most `most` px (else step 1). nil for any other family.
+function Geometry.SuiteWindowRadius(family, step, most)
+    local radii = SUITE_WINDOW_RADII[family]
+    if not radii then return nil end
+    step = radii[step] and step or 3
+    while most and step > 1 and radii[step] > most do step = step - 1 end
+    return radii[step]
+end
+
+-- Returns whether the shapes changed; size: the windows' strength step (SuiteWindowRadius), lean 1-2;
+-- ownWindows, ownControls: the family is the target's own choice.
+function Geometry.SetSuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls)
     local slant = lean == 2 and 2 or 1
-    local shaped = windowFamily == "rounded" or windowFamily == "slanted"
-    local radius = shaped and (SUITE_WINDOW_RADII[size] or SUITE_WINDOW_RADII[2]) or nil
-    local windowShape = windowFamily == "slanted" and SLANT_SHAPES[slant] or nil
-    local controlShape = controlFamily == "rounded" and "pill" or controlFamily == "slanted" and CAP_SHAPES[slant] or nil
-    if radius == suiteWindowRadius and windowShape == suiteWindowShape and controlShape == suiteControlShape then
+    local radius = Geometry.SuiteWindowRadius(windowFamily, size)
+    local windowShape = windowFamily == "slanted" and SLANT_SHAPES[slant] or windowFamily == "square" and "square" or nil
+    local controlShape = controlFamily == "rounded" and "pill" or controlFamily == "slanted" and CAP_SHAPES[slant]
+        or controlFamily == "square" and "square" or nil
+    local windowOwn = (radius or windowShape) ~= nil and ownWindows == true
+    local controlOwn = controlShape ~= nil and ownControls == true
+    if radius == suiteWindowRadius and windowShape == suiteWindowShape and controlShape == suiteControlShape
+        and windowOwn == suiteWindowOwn and controlOwn == suiteControlOwn then
         return false
     end
     suiteWindowRadius, suiteWindowShape, suiteControlShape = radius, windowShape, controlShape
+    suiteWindowOwn, suiteControlOwn = windowOwn, controlOwn
     suiteRevision = suiteRevision + 1
     return true
 end
@@ -240,7 +272,7 @@ end
 -- Whether windows and menus take shaped corners instead of their adapter's.
 function Geometry.ShapedWindows()
     local db = NS.DB
-    return (db and db.geometry or NS.Defaults.geometry).roundWindows == true or suiteWindowRadius ~= nil
+    return Shaped(db and db.geometry or NS.Defaults.geometry)
 end
 
 function Geometry.ConfigureShape(texture, asset, geometry, alwaysApply)

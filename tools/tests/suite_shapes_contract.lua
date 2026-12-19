@@ -28,33 +28,55 @@ engine = { DB = { geometry = { roundWindows = false, controlShape = "round" } },
     Theme = { SetWindowRounding = function(key, value) engine.DB.geometry[key] = value == true return true end,
         SetGeometry = function(key, value) engine.DB.geometry[key] = value return true end } }
 local loaded, windowsOn = engine, true
--- Like MapkoSkin.lua's, ApplySuiteShapes ignores a repeat; the window and control getters name what they hand out.
+-- Like MapkoSkin.lua's, ApplySuiteShapes ignores a repeat (an own family is marked !); the window and control getters
+-- name what they hand out.
 NS.Skin = { LoadedEngine = function() return loaded end, WindowsEnabled = function() return windowsOn end,
     GetRoundedWindowGeometry = function() return "round all windows" end,
     GetWindowShape = function(family, size, lean)
         return family ~= "square" and table.concat({ family, size, lean }, " ") or nil
     end,
     GetOwnedControlGeometry = function(height, family, lean) return table.concat({ height, family, lean }, " ") end }
-function NS.Skin.ApplySuiteShapes(windows, controls, size, lean)
-    local shapes = table.concat({ windows, controls, size, lean }, " ")
+function NS.Skin.ApplySuiteShapes(windows, controls, size, lean, ownWindows, ownControls)
+    local shapes = table.concat({ tostring(windows) .. (ownWindows and "!" or ""),
+        tostring(controls) .. (ownControls and "!" or ""), size, lean }, " ")
     if shapes == skinHas then return end
     skinHas = shapes
     pushes[#pushes + 1] = shapes
 end
 local opened
 NS.Menu = { Open = function(page) opened = page return true end }
-local parts = { unitFrames = { "rounded", 2 }, castbars = { "square" } }
+local parts = { unitFrames = { "rounded", 2, nil, 3 }, castbars = { "square" } }
+local aurasState = { "square", nil, nil, nil }
+local hostAuras, hostVersion, openedPart = true, 2, nil
 local sets = {}
 local frames = {
+    version = 2,
     Parts = function() return { "unitFrames", "castbars" } end,
-    Get = function(part) return parts[part][1], parts[part][2], parts[part][3] end,
-    Set = function(part, family, size, lean)
-        sets[#sets + 1] = table.concat({ tostring(part), family, tostring(size), tostring(lean) }, " ")
+    Label = function(part)
+        if part == "unitFrames" then return "Unit frames" end
+        if part == "castbars" then return "Castbars" end
+        if part == "auras" and hostAuras then return "Aura icons" end
+    end,
+    Get = function(part)
+        if part == "auras" then return aurasState[1], aurasState[2], aurasState[3], aurasState[4] end
+        return parts[part][1], parts[part][2], parts[part][3], parts[part][4]
+    end,
+    Set = function(part, family, size, lean, strength)
+        sets[#sets + 1] = table.concat({ tostring(part), family, tostring(size), tostring(lean),
+            tostring(strength) }, " ")
+        if part == "auras" then
+            aurasState = { family, nil, lean, strength }
+        end
+        return true
+    end,
+    Open = function(part)
+        openedPart = part
         return true
     end,
 }
 local host = frames
-NS.HostBridge = { FrameShapes = function() return host end }
+NS.HostBridge = { FrameShapes = function() return host end,
+    OpenFrameShapeSettings = function() openedPart = "frames" return true end }
 NS.MinimizedWindows = { Refresh = function() end }
 
 -- Every apply in order while recording; the real apply runs (not started: no module runtime loads).
@@ -76,7 +98,8 @@ local function Set(id, key, value) assert(S.Set(id, key, value), id .. "." .. ke
 S.ApplyAll()
 assert(select("#", Shape.Global()) == 3, "Global returns family, size and lean")
 local family, size, lean = Shape.Global()
-assert(family == "square" and size == 2 and lean == 1, "Square, Medium, lean 1 are the defaults (today's look)")
+assert(family == "square" and size == 3 and lean == 1, "Square, Medium, lean 1 are the defaults (today's look)")
+assert(Shape.Strength("rounded") == 3 and Shape.Strength("slanted") == 3, "strength defaults are 3")
 assert(Shape.Family("damageMeter") == "square" and Shape.Family("windows") == "square", "everything starts square")
 local before = Shape.Revision()
 Set("shapes", "family", 2)
@@ -84,13 +107,17 @@ assert(Shape.Revision() == before + 1, "one settings change bumps the generation
 assert(Shape.Family("damageMeter") == "rounded" and Shape.Family("chat") == "rounded", "Like everything follows")
 Set("damageMeter", "uiShape", 4)
 assert(Shape.Family("damageMeter") == "slanted" and Shape.Family("bags") == "rounded", "an own choice wins for its target only")
-assert(Shape.Size("damageMeter") == 2 and Shape.Lean("damageMeter") == 1, "size and lean are the page's")
+assert(Shape.Size("damageMeter") == 3 and Shape.Lean("damageMeter") == 1, "strength and lean are the page's")
+Set("shapes", "slant", 5)
+assert(Shape.Size("damageMeter") == 5 and Shape.Size("bags") == 3, "own slanted takes slant strength, rounded keeps roundness")
+Set("shapes", "slant", 3)
+assert(Shape.Draws("rounded") and Shape.Draws("slanted") and not Shape.Draws("square"), "Draws reflects drawn families")
 before = Shape.Revision()
 Set("chat", "panelRound", true)
 assert(Shape.Revision() == before, "a module without a shape choice leaves the generation")
 local config, reads = S.Config, 0
 S.Config = function(id) reads = reads + 1 return config(id) end
-for _ = 1, 50 do Shape.Family("damageMeter") Shape.Global() Shape.Size("chat") end
+for _ = 1, 50 do Shape.Family("damageMeter") Shape.Global() Shape.Size("chat") Shape.Draws("slanted") end
 S.Config = config
 assert(reads == 0, "a warm read reads no settings: " .. reads)
 
@@ -161,6 +188,28 @@ engine.DB.geometry.controlShape = "continuous"
 assert(Target("controls"):IsOwn() and Target("controls"):OwnLabel() == "Rounded", "a control shape off the look's is own")
 assert(Target("controls"):Reset() and engine.DB.geometry.controlShape == "pill", "Reset brings the look's control shape back")
 lookControl, engine.DB.geometry.controlShape = "round", "round"
+-- A pick (a Shape row chip, the Shapes page's dropdown) writes the choice and the owner's old shape settings that keep
+-- a shape back at their defaults: Slanted over an old Rounded health bar turns it off; a cut direction only steers and
+-- stays. The Skin's settings and another module's stay: an explicit choice wins over them.
+local plates = Target("nameplates")
+local roundedKey, directionKey = plates.legacy[1].keys[1], plates.legacy[3].keys[1]
+Set("nameplates", roundedKey, true)
+Set("nameplates", directionKey, 3)
+local pick, count = plates:Pick(4), 0
+for _ in pairs(pick) do count = count + 1 end
+assert(count == 2 and pick.uiShape == 4 and pick[roundedKey] == false, "Slanted does not turn the old Rounded off")
+assert(Target("minimap"):Pick(3).shape == nil, "a pick writes an old setting already at its default")
+Set("minimap", "shape", 2)
+assert(Target("minimap"):Pick(3).shape == 1, "a family does not set the map Square again")
+Set("battleRes", "borderThickness", 3)
+assert(combat:Pick(3).borderThickness == nil, "a pick reset another module's setting (a battle res card)")
+engine.DB.geometry.roundWindows = true
+local windowsPick = Target("windows"):Pick(2)
+assert(windowsPick.windowsShape == 2 and windowsPick.roundWindows == nil, "a pick wrote the Skin's Round all windows")
+Set("shapes", "windowsShape", 2)
+assert(Target("windows"):OwnLabel() == "Square", "an own Square shows Square while Round all windows is on")
+for _, id in ipairs({ "nameplates", "minimap", "combat", "windows" }) do assert(Target(id):Reset(), id .. " reset") end
+assert(not engine.DB.geometry.roundWindows and S.Config("battleRes").borderThickness ~= 3, "the resets left a shape")
 
 ------------------------------------------------------------------ window-type targets (lead decision D-W1)
 local Art, bags = NS.ShapeArt, Target("bags")
@@ -170,7 +219,7 @@ engine.DB.geometry.roundWindows = true
 assert(Art.WindowFor("bags") == "round all windows" and bags:IsOwn() and bags:OwnLabel() == "Rounded",
     "Like everything keeps the Skin's Round all windows, shown as the bags' own")
 assert(Art.ControlFor("bags", 20) == "20 square 1", "Round all windows never shapes controls")
--- The Shapes page's Own chip opens Skinning for it (Shapes.lua Follow); Reset refuses and the Skin's switch stays.
+-- The Shapes page's Like everything says so (Shapes.lua); Reset refuses and the Skin's switch stays.
 assert(Shape.RoundedBySkin("bags") and not Shape.RoundedBySkin("frames"), "the bags are rounded by the Skin")
 assert(not bags:Reset() and opened == nil and engine.DB.geometry.roundWindows, "Reset refused, the Skin's global "
     .. "switch stays")
@@ -178,7 +227,7 @@ windowsOn = false
 assert(Art.WindowFor("bags") == nil and not bags:IsOwn(), "Skin Suite windows off: no Round all windows")
 windowsOn = true
 Set("bags", "uiShape", 4)
-assert(Art.WindowFor("bags") == "slanted 2 1" and Art.ControlFor("bags", 20) == "20 slanted 1"
+assert(Art.WindowFor("bags") == "slanted 3 1" and Art.ControlFor("bags", 20) == "20 slanted 1"
     and bags:OwnLabel() == "Slanted", "an own shape wins over Round all windows")
 reads = 0
 S.Config = function(id) reads = reads + 1 return config(id) end
@@ -190,49 +239,90 @@ assert(bags:Reset() and bags:IsOwn() and Art.WindowFor("bags") == "round all win
 engine.DB.geometry.roundWindows = false
 assert(not bags:IsOwn() and Art.WindowFor("bags") == nil, "Round all windows off: the bags follow the page")
 Set("shapes", "family", 2)
-assert(Art.WindowFor("bags") == "rounded 2 1" and Art.ControlFor("bags", 20) == "20 rounded 1", "and its family")
+assert(Art.WindowFor("bags") == "rounded 3 1" and Art.ControlFor("bags", 20) == "20 rounded 1", "and its family")
+-- An own Square under a rounded page: plain square art for the bags; "square" for the skin, no corner. A Square
+-- the windows and controls only follow stays nil, today's look.
+Set("bags", "uiShape", 2)
+assert(Art.WindowFor("bags") == nil and Art.ControlFor("bags", 20) == nil, "the bags' own Square kept a Skin corner")
+Set("bags", "uiShape", 1)
+Set("shapes", "windowsShape", 2)
+Set("shapes", "controlsShape", 2)
+assert(skinHas == "square! square! 3 1", "an own Square under a rounded page did not reach the skin: " .. skinHas)
+Set("shapes", "windowsShape", 1)
+Set("shapes", "controlsShape", 1)
+Set("shapes", "family", 1)
+assert(skinHas == "nil nil 3 1", "a Square the windows follow is not today's look: " .. skinHas)
+Set("shapes", "family", 2)
+-- The windows' own Square wins over the Skin's Round all windows (its switch stays): the bags follow the page then.
+engine.DB.geometry.roundWindows = true
+Set("shapes", "windowsShape", 2)
+assert(not Shape.RoundsAllWindows() and not Shape.RoundedBySkin("bags") and Art.WindowFor("bags") == "rounded 3 1"
+    and engine.DB.geometry.roundWindows, "Round all windows won over the windows' own Square")
+Set("shapes", "windowsShape", 4)
+assert(not Shape.RoundsAllWindows() and Art.WindowFor("bags") == "rounded 3 1", "Round all windows won over the "
+    .. "windows' own Slanted")
+Set("shapes", "windowsShape", 1)
+assert(Shape.RoundsAllWindows() and Art.WindowFor("bags") == "round all windows", "Like everything lost Round all windows")
+engine.DB.geometry.roundWindows = false
 
 ------------------------------------------------------------------ routing
 for _, id in ipairs({ "damageMeter", "chat", "chatMessenger", "minimap" }) do S.states[id].active = true end
 S.states.bags.active = false
 Set("damageMeter", "uiShape", 3)
-assert(Shape.MovesCore({ family = true }) and not Shape.MovesCore({ windowsShape = true }), "only a family, size or "
-    .. "lean write moves MSUF's frames (the menu's undo step over every addon)")
+assert(Shape.MovesCore({ family = true }) and Shape.MovesCore({ roundness = true })
+    and Shape.MovesCore({ aurasShape = true }) and not Shape.MovesCore({ windowsShape = true }),
+    "only a family, strength, lean or auras write moves MSUF's frames or aura icons")
 local reached = Record(function() Set("shapes", "family", 3) end)
 assert(reached == "chat chatMessenger minimap shapes", "a global change reaches the active followers only: " .. reached)
-assert(#pushes == 1 and pushes[1] == "slanted slanted 2 1", "the skin takes the new shape once: " .. table.concat(pushes, ", "))
-assert(#sets == 1 and sets[1] == "unitFrames slanted 2 1", "MSUF's parts that drew the old shape follow: " .. table.concat(sets, ", "))
+assert(#pushes == 1 and pushes[1] == "slanted slanted 3 1", "the skin takes the new shape once: " .. table.concat(pushes, ", "))
+assert(#sets == 2 and sets[1] == "unitFrames slanted nil 1 3" and sets[2] == "auras slanted nil 1 3",
+    "MSUF's parts and auras that drew the old shape follow: " .. table.concat(sets, ", "))
 reached = Record(function() Set("damageMeter", "uiShape", 1) end)
 assert(reached == "damageMeter" and #pushes == 0 and #sets == 0, "an own choice refreshes its module only: " .. reached)
 reached = Record(function() Set("shapes", "windowsShape", 2) end)
-assert(reached == "chat shapes" and pushes[1] == "square slanted 2 1", "the windows' own shape reaches the skin and the "
+assert(reached == "chat shapes" and pushes[1] == "square! slanted 3 1", "the windows' own shape reaches the skin and the "
     .. "active window painters: " .. reached)
+aurasState = { "own" }
 assert(not Shape.MovesCore({ family = true }), "no MSUF part draws the page's shape: a write moves none")
-parts.unitFrames, parts.castbars = { "slanted", nil, 1 }, { "slanted", nil, 1 }
-assert(Shape.MovesCore({ lean = true }), "a part that draws the page's shape moves with a lean write")
+parts.unitFrames, parts.castbars = { "slanted", nil, 1, 3 }, { "slanted", nil, 1, 3 }
+assert(Shape.MovesCore({ lean = true }) and Shape.MovesCore({ slant = true }), "a part that draws the page's shape moves with lean/slant")
 Record(function() Set("shapes", "lean", 2) end)
-assert(#sets == 1 and sets[1] == "nil slanted 2 2", "every part drew the old shape: one core Set for all: "
+assert(#sets == 1 and sets[1] == "nil slanted nil 2 3", "every part drew the old shape: one core Set for all: "
     .. table.concat(sets, ", "))
 Set("shapes", "lean", 1)
-parts.unitFrames, parts.castbars = { "rounded", 2 }, { "square" }
+parts.unitFrames, parts.castbars = { "rounded", 2, nil, 3 }, { "square" }
+aurasState = { "square" }
 S.Config("shapes").family = 1
 Record(function() S.ApplyAll() end)
 assert(#sets == 0 and Shape.Family("damageMeter") == "square", "a pass routes nothing to MSUF and reads fresh")
-assert(#pushes == 1 and pushes[1] == "square square 2 1", "a pass hands the skin the shapes it restored")
-assert(Record(function() Set("shapes", "size", 3) end) == "shapes", "size alone reaches no square target")
+assert(#pushes == 1 and pushes[1] == "square! nil 3 1", "a pass hands the skin the shapes it restored")
+assert(Record(function() Set("shapes", "roundness", 5) end) == "shapes", "roundness alone reaches no square target")
 Set("damageMeter", "uiShape", 3)
-reached = Record(function() Set("shapes", "size", 1) end)
-assert(reached == "damageMeter shapes", "a size change reaches an own Rounded target under a square page: " .. reached)
+reached = Record(function() Set("shapes", "roundness", 1) end)
+assert(reached == "damageMeter shapes", "a roundness change reaches an own Rounded target under a square page: " .. reached)
 Set("damageMeter", "uiShape", 1)
 Set("shapes", "family", 3)
-reached = Record(function() Set("shapes", "size", 3) end)
-assert(reached == "chat chatMessenger damageMeter minimap shapes", "a size change reaches every slanted target: " .. reached)
+reached = Record(function() Set("shapes", "roundness", 4) end)
+assert(reached == "shapes", "a roundness change leaves slanted targets: " .. reached)
+reached = Record(function() Set("shapes", "slant", 5) end)
+assert(reached == "chat chatMessenger damageMeter minimap shapes", "a slant change reaches every slanted target: " .. reached)
 reached = Record(function() Set("shapes", "lean", 2) end)
 assert(reached == "chat chatMessenger damageMeter minimap shapes", "a lean change reaches every slanted target: " .. reached)
 Set("damageMeter", "uiShape", 2)
 reached = Record(function() Set("shapes", "lean", 1) end)
 assert(reached == "chat chatMessenger minimap shapes", "a lean change leaves a square target: " .. reached)
 Set("damageMeter", "uiShape", 1)
+Set("shapes", "family", 2)
+Set("chat", "inputShape", 4)
+assert(Shape.Draws("slanted"), "a slanted chat inputShape does not report Draws('slanted')")
+reached = Record(function() Set("shapes", "lean", 2) end)
+assert(reached == "chat chatMessenger shapes", "a lean change does not reach a slanted chat inputShape: " .. reached)
+Set("chat", "inputShape", 1)
+assert(not Shape.Draws("slanted"), "Follow chat kept Draws('slanted') active")
+Set("shapes", "lean", 1)
+Set("shapes", "family", 3)
+Set("shapes", "roundness", 3)
+Set("shapes", "slant", 3)
 
 ------------------------------------------------------------------ the generation as a change token, passes
 before = Shape.Revision()
@@ -267,9 +357,26 @@ assert(reached == "actionbars chat groupFinderTools keystoneReadyCheck shapes",
     "a windows choice applies each window painter once: " .. reached)
 reached = Record(function() Set("shapes", "controlsShape", 4) end)
 assert(reached == "keystoneReadyCheck shapes", "a controls choice applies each control painter once: " .. reached)
-Set("shapes", "windowsShape", 1)
+assert(skinHas == "rounded! slanted! 3 1", "own Rounded windows and Slanted controls did not reach the skin as own: "
+    .. skinHas)
+-- Under Round all windows an own windows shape coming or going also reaches the window-type modules that follow the
+-- page (Shape.RoundsAllWindows); one own shape for another does not.
+engine.DB.geometry.roundWindows = true
+local windowPainters = "actionbars chat groupFinderTools keystoneReadyCheck shapes"
+reached = Record(function() Set("shapes", "windowsShape", 2) end)
+assert(reached == windowPainters, "one own windows shape for another reached the window modules: " .. reached)
+reached = Record(function() Set("shapes", "windowsShape", 1) end)
+assert(reached == "actionbars bags characterPanel chat groupFinderTools keystoneReadyCheck shapes" and Shape.RoundsAllWindows(),
+    "Like everything again did not reach the window modules: " .. reached)
+reached = Record(function() Set("shapes", "windowsShape", 3) end)
+assert(reached == "actionbars bags characterPanel chat groupFinderTools keystoneReadyCheck shapes"
+    and not Shape.RoundsAllWindows(), "an own windows shape did not reach the window modules: " .. reached)
+engine.DB.geometry.roundWindows = false
+reached = Record(function() Set("shapes", "windowsShape", 1) end)
+assert(reached == windowPainters, "without Round all windows the window modules were applied: " .. reached)
 Set("shapes", "controlsShape", 1)
-Set("shapes", "size", 2)
+Set("shapes", "roundness", 3)
+Set("shapes", "slant", 3)
 -- Each module that applies finds the skin holding the shapes it paints with.
 local held, inner = {}, S.Apply
 S.Apply = function(id, catalogPass)
@@ -282,34 +389,80 @@ local function SkinFirst(fn, want, what)
     assert(#held > 0 and skinHas == want, what .. " left the skin at " .. tostring(skinHas))
     for _, shapes in ipairs(held) do assert(shapes == want, what .. ": a module applied while the skin had " .. shapes) end
 end
-SkinFirst(function() Set("shapes", "family", 2) end, "rounded rounded 2 1", "an edit")
+SkinFirst(function() Set("shapes", "family", 2) end, "rounded rounded 3 1", "an edit")
 SkinFirst(function()
     S.Config("shapes").family = 3
     S.ApplyAll()
-end, "slanted slanted 2 1", "an undo")
+end, "slanted slanted 3 1", "an undo")
 SkinFirst(function()
     NS.DB.suite.modules = {}
     S.ApplyAll()
-end, "square square 2 1", "a profile switch")
+end, "nil nil 3 1", "a profile switch")
 NS.DB.suite.modules = profile
 S.Apply = inner
 S.ApplyAll()
 Set("shapes", "family", 1)
 for _, id in ipairs(painters) do S.states[id].active = false end
 
------------------------------------------------------------------- MSUF's row, old and new hosts
+------------------------------------------------------------------ MSUF's rows, old and new hosts
 local list = Shape.Targets()
-assert(list[3].id == "frames" and #list == #NS.ShapeTargets + 1, "MSUF's row follows Buttons and switches")
+assert(list[3].id == "frames" and list[4].id == "auras" and #list == #NS.ShapeTargets + 2,
+    "MSUF's rows follow Buttons and switches")
 parts.unitFrames = { "square" }
 assert(not list[3]:IsOwn() and list[3]:OwnLabel() == "Square", "MSUF's frames follow the page")
-parts.castbars = { "slanted", nil, 2 }
+parts.castbars = { "slanted", nil, 2, 3 }
 assert(list[3]:IsOwn() and list[3]:OwnLabel() == "Mixed", "a part with its own shape makes MSUF's row own")
 sets = {}
 InCombatLockdown = function() return true end
-assert(not S.Set("shapes", "family", 2) and not list[3]:Reset() and #sets == 0, "nothing sets MSUF's parts in combat")
+assert(not S.Set("shapes", "family", 2) and not list[3]:Reset() and not list[4]:Choose(3) and #sets == 0,
+    "nothing sets MSUF's parts or auras in combat")
 InCombatLockdown = function() return false end
-assert(list[3]:Reset() and sets[1] == "nil square 2 1", "Reset sets every part to the page's shape")
+assert(list[3]:Reset() and sets[1] == "nil square nil nil nil", "Reset sets every part to the page's shape")
+local coreF, coreS, coreL, coreT = Shape.CoreArgs("rounded")
+assert(coreF == "rounded" and coreS == 2 and coreL == nil and coreT == 3, "CoreArgs rounded step 3")
+-- Auras row: shown, own, mixed, Choose = one write (also re-sets when unchanged), follows page, keeps own, CanOpen/Open.
+local aurasRow = list[4]
+aurasState = { "square" }
+assert(not aurasRow:IsOwn() and aurasRow:OwnLabel() == "Square", "auras starts square following page")
+aurasState = { "own" }
+assert(aurasRow:IsOwn() and aurasRow:OwnLabel() == "Other", "MSUF own aura shape shows Other")
+aurasState = { "mixed" }
+assert(aurasRow:IsOwn() and aurasRow:OwnLabel() == "Mixed", "mixed aura shapes show Mixed")
+sets = {}
+assert(aurasRow:Choose(3) and #sets == 1 and sets[1] == "auras rounded nil nil 3", "Choose writes auras once")
+aurasState = { "own" }
+sets = {}
+assert(aurasRow:Choose(3) and #sets == 1 and sets[1] == "auras rounded nil nil 3",
+    "Choose re-sets icons even when choice is unchanged")
+sets = {}
+Record(function() Set("shapes", "family", 3) end)
+assert(#sets == 0 or not sets[1]:find("^auras "), "page change did not overwrite an own aura shape")
+assert(aurasRow:Choose(1) and aurasState[1] == "slanted", "Reset/Like everything follows the page")
+aurasState = { "slanted", nil, 1, 3 }
+Record(function() Set("shapes", "slant", 5) end)
+assert(aurasState[4] == 5, "auras followed page slant strength change")
+assert(aurasRow:CanOpen() and aurasRow:Open() and openedPart == "auras", "auras Open works on v2 host")
+frames.version = 1
+assert(not aurasRow:CanOpen() and not aurasRow:Open(), "auras CanOpen/Open false on v1 host")
+frames.version = 2
+hostAuras = false
+list = Shape.Targets()
+assert(#list == #NS.ShapeTargets + 1 and list[3].id == "frames" and list[4].id ~= "auras",
+    "without Label(auras), no auras row is listed")
+hostAuras = true
 host = nil
 list = Shape.Targets()
 assert(#list == #NS.ShapeTargets and list[3].id ~= "frames", "an older host lists no MSUF row")
-print(("shapes: %d targets, resolver, own and reset, routing ok"):format(#NS.ShapeTargets))
+
+------------------------------------------------------------------ migration (old size -> roundness / slant)
+local oldDB = { suite = { revision = S.MigrationRevision - 1, schema = 1,
+    modules = { shapes = { family = 3, size = 1 } },
+    moduleState = { shapes = { edited = { size = true } } } } }
+S.Normalize(oldDB)
+local migrated = oldDB.suite.modules.shapes
+assert(migrated.roundness == 2 and migrated.slant == 1 and migrated.size == nil,
+    "migration mapped size 1 to roundness 2, slant 1 and cleared size")
+local edited = oldDB.suite.moduleState.shapes.edited
+assert(edited.roundness == true and edited.slant == true and edited.size == nil,
+    "migration moved edited.size to roundness and slant")
+print(("shapes: %d targets, resolver, own and reset, routing, auras, migration ok"):format(#NS.ShapeTargets))

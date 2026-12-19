@@ -30,8 +30,10 @@ local function Geometry(key)
     return geometries[key]
 end
 Skin.ApplySuiteShapes = function() end
-Skin.GetWindowShape = function(family, size, lean)
-    if family == "rounded" or family == "slanted" then return Geometry("window " .. family .. size .. lean) end
+Skin.GetWindowShape = function(family, size, lean, most)
+    if family == "rounded" or family == "slanted" then
+        return Geometry("window " .. family .. size .. lean .. (most and ("@" .. most) or ""))
+    end
 end
 Skin.GetOwnedControlGeometry = function(height, family, lean)
     return Geometry("control " .. height .. family .. lean)
@@ -101,7 +103,7 @@ Quiet("a square redraw")
 
 Family(2)
 Draw()
-local window, bar = Geometry("window rounded21"), Geometry("bar rounded2")
+local window, bar = Geometry("window rounded31"), Geometry("bar rounded3")
 assert(win.shape == window and win.bodyMask.active and win.bodyMask.regions[1] == win.bg
     and win.bodyMask.regions[2] == win.headerBg, "the rounded window body or inside header lost its mask")
 assert(win.outline.outlineShape == window and win.outline:IsShown() and not win.edges[1]:IsShown(),
@@ -127,7 +129,7 @@ c.headerOutside = false
 
 Family(1, 4)
 Draw()
-assert(win.shape == Geometry("window slanted21") and iconHost.drawnIconShape == "ICON slanted",
+assert(win.shape == Geometry("window slanted31") and iconHost.drawnIconShape == "ICON slanted",
     "the meter's own Shape lost to the global square")
 
 Family(1)
@@ -168,7 +170,7 @@ Family(2)
 local strip, owner = {}, CreateFrame("Frame", nil, UIParent)
 local fill, block = owner:CreateTexture(), CreateFrame("Frame", nil, owner)
 local style = { borderEnabled = true, borderColor = "ffffff", borderSize = 1 }
-assert(NS.ShapeDataTextStrip(strip, owner, 20, style, fill) and strip.barShape == Geometry("window rounded11")
+assert(NS.ShapeDataTextStrip(strip, owner, 20, style, fill) and strip.barShape == Geometry("window rounded31@10")
     and strip.shapeMask.regions[1] == fill and strip.shapeOutline.outlineShape == strip.barShape,
     "a 20 px data bar did not take the corners that fit it with an outline")
 NS.ShapeDataTextBlock(block, strip.barShape, block:CreateTexture())

@@ -23,6 +23,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\BasicsView.lua
 ..\MSUF_Suite_Options\Menu\BasicsPanel.lua
 ..\MSUF_Suite_Options\Menu\LookPage.lua
+..\MSUF_Suite_Options\Menu\LookSlider.lua
 ..\MSUF_Suite_Options\Menu\ShapeRow.lua
 ..\MSUF_Suite_Options\Menu\ElementList.lua
 ..\MSUF_Suite_Options\Menu\ElementListOptions.lua

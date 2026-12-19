@@ -30,6 +30,8 @@ local TOKENS = {
     [GOLD] = "accentBright", [GOLD_LINE] = "accent", [GOLD_LOW] = "active", [HOVER] = "hover",
 }
 local SHELL = { role = "shell", ownedArt = true }
+-- STYLE > Shapes: the Character panel's own Square keeps the Skin's window corners off its shell.
+local SQUARE_SHELL = { role = "shell", ownedArt = true, shape = "square" }
 local PANEL_STYLE = { role = "panel", ownedArt = true, keepGlassFill = false }
 local CARD = { role = "card", ownedArt = true, keepGlassFill = false }
 local CONTROL = { role = "button", activeRole = "navigationActive", useControlShape = true, ownedArt = true }
@@ -116,6 +118,10 @@ end
 
 function View:RefreshAppearance(skin, headerConfig)
     if skin and not skin:IsEnabled() then skin = nil end
+    local Shape, shell = NS.Host.Shape, self.surfaces[self.frame]
+    local style = Shape.IsExplicit("character") and Shape.Family("character") == "square" and SQUARE_SHELL or SHELL
+    -- A changed shell style is themed again below, like a surface the skin has not themed yet.
+    if shell.style ~= style then shell.style, shell.themed = style, false end
     Window.RefreshGlass(self, skin)
     RefreshPalette(self, skin)
     Window.PaintCaption(self.window)

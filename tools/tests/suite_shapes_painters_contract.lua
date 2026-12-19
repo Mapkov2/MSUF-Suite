@@ -1,6 +1,7 @@
 -- Shapes painters: the Skin's Geometry resolves the Suite's slanted windows
 -- and controls for both leans from finite assets and keeps its token cache;
--- square is today's table; a Skin control shape changed from the look's wins,
+-- a Square they follow (nil) is today's table, an own Square draws no corner;
+-- a Skin control shape changed from the look's wins,
 -- the look's own follows the Suite's. ShapeArt shapes
 -- a bar once with the real Safety: the same material again makes no client
 -- call, the fill mask refits only on a width change, square removes the masks,
@@ -71,8 +72,8 @@ local function Exists(path)
 end
 for lean = 1, 2 do
     local revision = Geometry.SuiteRevision()
-    Check(Geometry.SetSuiteShapes("slanted", "slanted", 2, lean) and Geometry.SuiteRevision() == revision + 1
-        and not Geometry.SetSuiteShapes("slanted", "slanted", 2, lean) and Geometry.SuiteRevision() == revision + 1,
+    Check(Geometry.SetSuiteShapes("slanted", "slanted", 3, lean) and Geometry.SuiteRevision() == revision + 1
+        and not Geometry.SetSuiteShapes("slanted", "slanted", 3, lean) and Geometry.SuiteRevision() == revision + 1,
         "an unchanged Suite shape bumped the generation again")
     local window, control = Geometry.Resolve(shell), Geometry.Resolve(button)
     Check(window.shape == "slant" .. lean and window.radius == 16 and window.margins[1] == 19.5
@@ -87,15 +88,48 @@ for lean = 1, 2 do
     Geometry.ConfigureShape(texture, window.fill, window)
     Check(calls == 0, "a cut window lost its token cache")
 end
+-- Ten distinct window geometries (two families x five steps), r6 outside cutout exists, no spec key collision.
+local seenGeom, seenSpecs = {}, {}
+for _, fam in ipairs({ "rounded", "slanted" }) do
+    for step = 1, 5 do
+        Geometry.SetSuiteShapes(fam, fam, step, 1)
+        local g = Geometry.Resolve(shell)
+        local id = g.shape .. ":" .. g.radius
+        Check(not seenGeom[id], "duplicate window geometry: " .. id)
+        seenGeom[id] = true
+        Check(g.outside and Exists(g.outside), "missing outside cutout for " .. id)
+    end
+end
+Check(Geometry.SuiteWindowRadius("rounded", 1) == 6 and Geometry.SuiteWindowRadius("rounded", 2) == 8
+    and Geometry.SuiteWindowRadius("rounded", 3) == 16 and Geometry.SuiteWindowRadius("rounded", 4) == 20
+    and Geometry.SuiteWindowRadius("rounded", 5) == 24, "rounded radii steps")
+Check(Geometry.SuiteWindowRadius("slanted", 1) == 8 and Geometry.SuiteWindowRadius("slanted", 2) == 12
+    and Geometry.SuiteWindowRadius("slanted", 3) == 16 and Geometry.SuiteWindowRadius("slanted", 4) == 20
+    and Geometry.SuiteWindowRadius("slanted", 5) == 24, "slanted radii steps")
+Check(Geometry.SuiteWindowRadius("rounded", 5, 8) == 8 and Geometry.SuiteWindowRadius("slanted", 5, 8) == 8,
+    "most cap clamped radius")
+Geometry.SetSuiteShapes("slanted", "slanted", 3, 2)
 -- Shapes art follows Skin Suite windows, not the Blizzard windows switch.
 local suiteCore = {}
 assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", suiteCore)
 MapkoSkin = { addonName = "MSUF_Suite_Skin", Geometry = Geometry, DB = { enabled = false, geometry = skin.Defaults.geometry } }
 suiteCore.Skin.enabled = true
-local cut = suiteCore.Skin.GetWindowShape("slanted", 2, 2)
+local cut = suiteCore.Skin.GetWindowShape("slanted", 3, 2)
 Check(cut and cut.shape == "slant2" and not suiteCore.Skin.GetOwnedWindowGeometry(), "Shapes art followed the Blizzard switch")
+for _, fam in ipairs({ "rounded", "slanted" }) do
+    for lean = 1, 2 do
+        for step = 1, 5 do
+            local g = suiteCore.Skin.GetWindowShape(fam, step, lean)
+            if fam == "slanted" then
+                local key = g.shape .. ":" .. g.radius
+                Check(not seenSpecs[key], "GetWindowShape collision: " .. key)
+                seenSpecs[key] = true
+            end
+        end
+    end
+end
 suiteCore.Skin.enabled = false
-Check(not suiteCore.Skin.GetWindowShape("slanted", 2, 2), "Shapes art ignored Skin Suite windows off")
+Check(not suiteCore.Skin.GetWindowShape("slanted", 3, 2), "Shapes art ignored Skin Suite windows off")
 MapkoSkin = nil
 skin.DB = { geometry = setmetatable({ controlShape = "continuous" }, { __index = skin.Defaults.geometry }) }
 Check(Geometry.Resolve(button).shape == "continuous" and Geometry.Resolve(shell).shape == "slant2",
@@ -118,6 +152,45 @@ skin.DB = nil
 Geometry.SetSuiteShapes(nil, nil, 2, 1)
 Check(Geometry.Resolve(shell) == square and Geometry.Resolve(button) == squareButton
     and not Geometry.ShapedWindows(), "square Suite shapes changed today's geometry")
+-- An own Square (Shape.lua PushSkin hands "square"): windows, popups and controls without a corner, no focus cut,
+-- no shaped windows; a window asking for square (the Character panel's own) keeps it under a rounded page.
+Check(Geometry.SetSuiteShapes("square", "square", 2, 1), "an own Square did not change the Suite shapes")
+local plain, plainButton = Geometry.Resolve(shell), Geometry.Resolve(button)
+local popup = Geometry.Resolve({ role = "popup", outside = true })
+Check(plain.shape == "square" and plain.extent == 0 and plain.margins[1] == 9.5 and not plain.outside
+    and popup.shape == "square" and not popup.outside and not Geometry.ShapedWindows()
+    and Exists(plain.fill) and Exists(plain.edge) and Exists(plain.hoverEdge), "an own Square window kept a corner")
+Check(plainButton.shape == "square" and plainButton.extent == 0 and Exists(plainButton.fill)
+    and Exists(plainButton.hoverEdge), "an own Square control kept the Skin's control shape")
+skin.DB = { geometry = setmetatable({ roundWindows = true }, { __index = skin.Defaults.geometry }) }
+Check(Geometry.Resolve(shell).shape == "square" and not Geometry.ShapedWindows(), "Round all windows won over an own Square")
+skin.DB = nil
+Geometry.SetSuiteShapes("rounded", nil, 3, 1)
+local asked = Geometry.Resolve({ role = "shell", shape = "square" })
+Check(Geometry.Resolve(shell).radius == 16 and asked.shape == "square" and asked.extent == 0 and not asked.outside,
+    "a window asking for square took the rounded page's corner")
+-- Every own choice wins over the Skin's own shape settings; a family they only follow gives way to them: Round all
+-- windows (16 px) against own Slanted and own Rounded at the page's corner size, a hand-picked squircle control
+-- against own Square, Rounded and Slanted controls.
+skin.DB = { geometry = setmetatable({ roundWindows = true, controlShape = "squircle" },
+    { __index = skin.Defaults.geometry }) }
+Geometry.SetSuiteShapes("slanted", "slanted", 5, 2, true, true)
+local ownCut, ownCap = Geometry.Resolve(shell), Geometry.Resolve(button)
+Check(ownCut.shape == "slant2" and ownCut.radius == 24 and ownCut.outside and Exists(ownCut.outside)
+    and ownCap.shape == "slantcap2", "Round all windows or a squircle control won over an own Slanted")
+Geometry.SetSuiteShapes("rounded", "rounded", 5, 2, true, true)
+Check(Geometry.Resolve(shell).radius == 24 and Geometry.Resolve(button).shape == "pill",
+    "Round all windows or a squircle control won over an own Rounded")
+Geometry.SetSuiteShapes("rounded", "square", 2, 1, true, true)
+Check(Geometry.Resolve(shell).radius == 8 and Geometry.Resolve(button).shape == "square",
+    "an own Rounded lost the page's corner size, or a squircle control won over an own Square")
+Geometry.SetSuiteShapes("slanted", "rounded", 5, 2)
+local followed = Geometry.Resolve(shell)
+Check(followed.radius == 16 and followed.shape ~= "slant2" and Geometry.Resolve(button).shape == "squircle",
+    "a family the windows and controls only follow won over Round all windows or a hand-picked control shape")
+skin.DB = nil
+Geometry.SetSuiteShapes(nil, nil, 2, 1)
+Check(Geometry.Resolve(shell) == square and Geometry.Resolve(button) == squareButton, "an own Square left today's look changed")
 
 -- ShapeArt: materials and the bar cold path.
 local hostMedia, sliced = true, {}
@@ -128,6 +201,7 @@ local NS = {
     AppearancePrimitives = { IsCombatLocked = function() return combat end },
     HostBridge = {
         HasBarShapeMedia = function() return hostMedia end,
+        FrameShapes = function() return { version = 2 } end,
         ApplyBarShapeSlice = function(region, path) sliced[region] = path end,
         IconSkins = function() return { SHAPES = skinsShapes } end,
     },
@@ -137,18 +211,18 @@ assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", 
 assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", NS)
 local Art = NS.ShapeArt
-local rounded = Art.BarMaterial("rounded", 2, 1)
-Check(Art.BarMaterial("slanted", 1, 1) == "RIGHT_DOWN" and Art.BarMaterial("slanted", 1, 2) == "RIGHT_UP"
-    and rounded.mask:find("rounded_clean_mask_s3.png", 1, true) and Art.BarMaterial("rounded", 2, 2) == rounded
-    and Art.BarMaterial("square", 2, 1) == nil, "a family mapped to the wrong core bar material")
+local rounded = Art.BarMaterial("rounded", 3, 1)
+Check(Art.BarMaterial("slanted", 3, 1) == "RIGHT_DOWN" and Art.BarMaterial("slanted", 3, 2) == "RIGHT_UP"
+    and rounded.mask:find("rounded_clean_mask_s3.png", 1, true) and Art.BarMaterial("rounded", 3, 2) == rounded
+    and Art.BarMaterial("square", 3, 1) == nil, "a family mapped to the wrong core bar material")
 hostMedia = false
-Check(Art.BarMaterial("slanted", 1, 1) == "DEFAULT" and Art.BarMaterial("slanted", 1, 2) == nil
-    and Art.BarMaterial("rounded", 1, 1) == nil, "a host without bar masks drew a shape it cannot")
+Check(Art.BarMaterial("slanted", 3, 1) == "DEFAULT" and Art.BarMaterial("slanted", 3, 2) == nil
+    and Art.BarMaterial("rounded", 3, 1) == nil, "a host without bar masks drew a shape it cannot")
 hostMedia = true
-Check(Art.IconShape("rounded", 1) == "ROUNDED" and Art.IconShape("slanted", 1) == nil
-    and Art.IconShape("square", 1) == nil, "an icon shape the host lacks was not square")
+Check(Art.IconShape("rounded", 1, 3) == "ROUNDED" and Art.IconShape("slanted", 1, 3) == nil
+    and Art.IconShape("square", 1, 3) == nil, "an icon shape the host lacks was not square")
 skinsShapes[#skinsShapes + 1], skinsShapes[#skinsShapes + 2] = "SLANTED", "SLANTED_MIRROR"
-Check(Art.IconShape("slanted", 1) == "SLANTED" and Art.IconShape("slanted", 2) == "SLANTED_MIRROR",
+Check(Art.IconShape("slanted", 1, 3) == "SLANTED" and Art.IconShape("slanted", 2, 3) == "SLANTED_MIRROR",
     "slanted icons missed the host's slanted shapes")
 
 local bar, fill, back = Object("bar"), Object("texture"), Object("texture")
@@ -171,10 +245,15 @@ bar.width = 200
 observer.scripts.OnSizeChanged(observer)
 Check(fillMask.widths == widths + 1 and fillMask.width == 200, "a new width did not refit the fill mask")
 Art.ShapeBar(bar, rounded, fill, back)
-Check(fill.masks[fillMask] and fillMask.anchor == bar and sliced[fillMask] == rounded.mask,
-    "a rounded bar did not anchor its fill mask to the bar")
+Check(fill.masks[fillMask] and fillMask.anchor == bar and sliced[fillMask] == rounded.mask
+    and observer.scripts.OnSizeChanged == nil,
+    "a rounded bar did not anchor its fill mask to the bar or kept its size observer active")
 Art.ShapeBar(bar, nil, fill, back)
-Check(next(fill.masks) == nil and next(back.masks) == nil and not rim.shown, "square left a mask on the bar")
+Check(next(fill.masks) == nil and next(back.masks) == nil and not rim.shown
+    and observer.scripts.OnSizeChanged == nil, "square left a mask or size observer on the bar")
+Art.ShapeBar(bar, "RIGHT_DOWN", fill, back)
+Check(type(observer.scripts.OnSizeChanged) == "function", "returning to a one-sided slant did not reattach the size observer")
+Art.ShapeBar(bar, nil, fill, back)
 -- Only a one-sided slant tracks the bar's width: rounded and both-sided masks span the bar.
 local spanned, spannedFill = Object("bar"), Object("texture")
 spanned.width = 90

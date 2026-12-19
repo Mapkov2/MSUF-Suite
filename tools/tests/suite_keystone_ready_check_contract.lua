@@ -46,7 +46,7 @@ end
 
 local function Setup(forever, absent)
     local state = { now = 100, group = true, leader = true, assistant = false, countdowns = {}, ready = 0,
-        events = {}, skins = {}, frames = {}, messages = {}, restricted = false, combat = false, success = true }
+        events = {}, skins = {}, options = {}, frames = {}, messages = {}, restricted = false, combat = false, success = true }
     local secret = setmetatable({}, { __tostring = function() error("secret formatted") end })
     state.secret = secret
     local function Public(value) return not rawequal(value, secret) end
@@ -72,8 +72,8 @@ local function Setup(forever, absent)
         DoReadyCheck = function() state.ready = state.ready + 1 end,
     }
     local skin = {
-        SkinFrame = function(_, frame) state.skins[frame] = "frame" end,
-        SkinButton = function(_, frame) state.skins[frame] = "button" end,
+        SkinFrame = function(_, frame, options) state.skins[frame], state.options[frame] = "frame", options or false end,
+        SkinButton = function(_, frame, options) state.skins[frame], state.options[frame] = "button", options or false end,
     }
     local S = {
         Public = Public, Finite = Finite, Text = function(text) return text end,
@@ -99,6 +99,7 @@ local function Setup(forever, absent)
         RestrictedNotice = function() return "restricted" end,
         Shape = Support.SquareShape(),
     }
+    state.shape = NS.Shape
     assert(loadfile(runtimePath))("qol", { NS = NS, Suite = S })
     if forever then return state end
     local module = assert(state.module)
@@ -134,6 +135,17 @@ Check(state.id == "keystoneReadyCheck" and module.panel.parent == state.native, 
 Check(module.panel.point[1] == "TOP" and module.panel.point[3] == "BOTTOM", "controls stay clear of native Start button")
 Check(state.skins[module.panel] == "frame" and state.skins[module.ready] == "button"
     and state.skins[module.pull] == "button", "all controls use Suite skin")
+-- STYLE > Shapes: a Square the panel follows passes no options (today's look); an own Square of the windows and
+-- controls hands it the Skin's shell and control shape, which draw no corner then.
+Check(state.options[module.panel] == false and state.options[module.ready] == false, "a followed Square passed options")
+state.shape.IsExplicit = function() return true end
+state:Visible(false)
+state:Visible(true)
+Check(state.options[module.panel].role == "shell" and state.options[module.ready].useControlShape
+    and state.options[module.pull].useControlShape, "an own Square kept the Skin's default corners")
+state.shape.IsExplicit = function() return false end
+state:Visible(false)
+state:Visible(true)
 Check(module.panel.scripts.OnUpdate == nil, "no idle polling")
 state:Click("ready")
 Check(state.ready == 1, "ready click uses native ready check")

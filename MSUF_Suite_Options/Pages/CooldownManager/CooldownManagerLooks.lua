@@ -70,73 +70,10 @@ end
 
 -- These two controls edit the same catalog settings as the shared home.
 -- Leave them outside Keys: picking or restoring a palette keeps both values.
+local function Percent(value) return value .. "%" end
 local function Slider(ctx, parent, key)
-    local rule = P.catalog[ID].rules[key]
-    local box = PixelLayoutRegion(CreateFrame("Frame", nil, parent, "BackdropTemplate"))
-    T.ApplyBackdrop(box, T.colors.panel, T.colors.borderSoft)
-    local title = T.Font(box, "GameFontNormal", "", T.colors.title)
-    local value = T.Font(box, "GameFontNormal", "", T.colors.accent)
-    value:SetPoint("TOPRIGHT", box, "TOPRIGHT", -12, -8)
-    title:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -8)
-    if key == "globalZoom" then
-        box.info = Page.ZoomInfo(box)
-        box.info:SetPoint("RIGHT", value, "LEFT", -8, 0)
-    end
-    title:SetPoint("RIGHT", box.info or value, "LEFT", -6, 0)
-    title:SetJustifyH("LEFT")
-    title:SetWordWrap(false)
-    P.SetTranslatedText(title, Tr(rule.label))
-    local slider = PixelLayoutRegion(CreateFrame("Slider", nil, box))
-    slider:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 12, 4)
-    slider:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -12, 4)
-    slider:SetHeight(20)
-    slider:SetOrientation("HORIZONTAL")
-    slider:SetMinMaxValues(rule.min, rule.max)
-    slider:SetValueStep(rule.step or 1)
-    slider:SetObeyStepOnDrag(true)
-    slider:EnableMouse(true)
-    local track = slider:CreateTexture(nil, "BACKGROUND")
-    track:SetColorTexture(unpack(T.colors.border))
-    track:SetPoint("LEFT", slider, "LEFT")
-    track:SetPoint("RIGHT", slider, "RIGHT")
-    track:SetHeight(4)
-    local thumb = slider:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(10, 12)
-    thumb:SetColorTexture(1, 1, 1, 1)
-    slider:SetThumbTexture(thumb)
-    local fill = slider:CreateTexture(nil, "ARTWORK")
-    fill:SetColorTexture(unpack(T.colors.accent))
-    fill:SetPoint("LEFT", track, "LEFT")
-    fill:SetPoint("RIGHT", thumb, "CENTER")
-    fill:SetHeight(4)
-    box.slider = slider
-    function box:Refresh()
-        local current = P.Get(ID, key)
-        self.syncing = true
-        slider:SetValue(current)
-        self.syncing = nil
-        value:SetText(current .. "%")
-        if self.info then self.info:Refresh() end
-    end
-    local function Set(number)
-        if box.syncing or not Page.Public(number) or type(number) ~= "number" then return end
-        if P.Combat() then return box:Refresh() end
-        number = math.floor(number + .5)
-        if number ~= P.Get(ID, key) then P.Set(ID, key, number) end
-        box:Refresh()
-    end
-    P.HM.SkipHistoryCheckpoint(slider)
-    -- One undo transaction for the entire drag.
-    local bind = Suite.HostBridge.MenuAction(P.M, "BindSlider")
-    if bind then
-        local meta = P.Meta(Page.PAGE, ID, key, "setting")
-        meta.historyScope, meta.historySource = "provider:MSUF_Suite", "suite:" .. ID .. "." .. key
-        function slider:GetText() return title:GetText() end
-        bind(ctx, slider, function() return P.Get(ID, key) end, Set, meta)
-    else
-        slider:SetScript("OnValueChanged", function(_, number) Set(number) end)
-    end
-    return box
+    return P.LookPage.Slider(ctx, parent, { id = ID, key = key, page = Page.PAGE, text = Percent,
+        info = key == "globalZoom" and Page.ZoomInfo or nil })
 end
 
 -- Use the selected character's icons. While the catalog is cold the same

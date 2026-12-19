@@ -147,13 +147,13 @@ local function Family(c)
     return Shape.Family("chat")
 end
 
--- The chat's family (settings `c`, live or the menu sample's) as a Skin window shape (size: its corner size) or
--- control shape; nil while square.
-function C.PanelShape(size, c)
+-- The chat's family (settings `c`, live or the menu sample's) as a Skin window shape (most: corners at most that
+-- many px) or control shape; nil while square.
+function C.PanelShape(most, c)
     local Shape = NS.Shape
     local family = Family(c)
     if family == "square" then return nil end
-    return NS.Skin.GetWindowShape(family, size or Shape.Size("chat"), Shape.Lean("chat"))
+    return NS.Skin.GetWindowShape(family, Shape.Size("chat"), Shape.Lean("chat"), most)
 end
 
 function C.ControlShape(height, c)

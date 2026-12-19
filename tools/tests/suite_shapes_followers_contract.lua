@@ -18,12 +18,17 @@ NS.Shape = {
     Lean = function() return lean end,
     IsExplicit = function() return false end,
 }
--- A core 8.0 host: rounded and slanted icon shapes and the bar masks.
-local hostAsks, shapes = 0, { "RECTANGLE", "ROUNDED", "SLANTED", "SLANTED_MIRROR" }
+-- A core 8.0 host: rounded and slanted icon shapes (steps 1-5) and the bar masks.
+local hostAsks, shapes = 0, { "RECTANGLE", "ROUNDED", "SLANTED", "SLANTED_MIRROR",
+    "ROUNDED_S1", "ROUNDED_S2", "ROUNDED_S4", "ROUNDED_S5",
+    "SLANTED_S1", "SLANTED_MIRROR_S1", "SLANTED_S2", "SLANTED_MIRROR_S2",
+    "SLANTED_S4", "SLANTED_MIRROR_S4", "SLANTED_S5", "SLANTED_MIRROR_S5" }
+local hostVersion = 2
 NS.HostBridge = {
     IconSkins = function() hostAsks = hostAsks + 1 return { SHAPES = shapes } end,
     HasBarShapeMedia = function() hostAsks = hostAsks + 1 return true end,
     SharedSlantedBars = function() return nil, "RIGHT_DOWN", true, true end,
+    FrameShapes = function() return { version = hostVersion } end,
 }
 local function Set(newFamily, newSize, newLean)
     family, size, lean, revision = newFamily, newSize or size, newLean or lean, revision + 1
@@ -40,22 +45,46 @@ reads = 0
 for _ = 1, 50 do Art.Follow("cooldownManager") end
 Check(reads == 0, "warm reads resolve nothing")
 
+Set("rounded", 5)
+icon, bar = Art.Follow("cooldownManager")
+Check(icon == "ROUNDED_S5" and type(bar) == "table" and bar.mask:find("rounded_clean_mask_s5", 1, true),
+    "rounded follows the host's rounded step icon and the size's rounded bar")
+Check(select(2, Art.Follow("cooldownManager")) == bar, "the same material table again (painters compare identity)")
+Set("rounded", 1)
+icon, bar = Art.Follow("cooldownManager")
+Check(icon == "ROUNDED_S1" and bar.mask:find("rounded_clean_mask_s1", 1, true),
+    "rounded step 1 follows ROUNDED_S1 and s1 mask")
 Set("rounded", 3)
 icon, bar = Art.Follow("cooldownManager")
-Check(icon == "ROUNDED" and type(bar) == "table" and bar.mask:find("rounded_clean_mask_s5", 1, true),
-    "rounded follows the host's rounded icon and the size's rounded bar")
-Check(select(2, Art.Follow("cooldownManager")) == bar, "the same material table again (painters compare identity)")
-Set("slanted", 2, 2)
+Check(icon == "ROUNDED" and bar.mask:find("rounded_clean_mask_s3", 1, true),
+    "rounded step 3 keeps ROUNDED and s3 mask")
+Set("slanted", 3, 2)
 icon, bar = Art.Follow("cooldownManager")
-Check(icon == "SLANTED_MIRROR" and bar == "RIGHT_UP", "slanted lean 2 is the mirrored icon and the second slant")
+Check(icon == "SLANTED_MIRROR" and bar == "RIGHT_UP", "slanted lean 2 step 3 is the mirrored icon and G3 slant")
+Set("slanted", 5, 1)
+icon, bar = Art.Follow("cooldownManager")
+Check(icon == "SLANTED_S5" and bar == "RIGHT_DOWN_S5", "slanted step 5 uses _S5 on a v2 host")
+hostVersion = 1
+Set("slanted", 5, 2)
+icon, bar = Art.Follow("cooldownManager")
+Check(bar == "RIGHT_UP", "a v1 host falls back to G3 slanted bar mask")
+hostVersion = 2
 -- Each target keeps its own cache.
 reads = 0
 Art.Follow("buffReminders")
 Check(reads == 1, "a new target resolves once")
 
--- A host without the slanted icon shapes keeps the icons square.
+-- A host without the slanted step icon shapes falls back to G3; without slanted icons at all, keeps icons square.
+shapes = { "RECTANGLE", "ROUNDED", "SLANTED", "SLANTED_MIRROR" }
+Set("slanted", 5, 1)
+icon, bar = Art.Follow("actionbars")
+Check(icon == "SLANTED" and bar == "RIGHT_DOWN_S5", "slanted icon falls back to step 3 on a host without step ids")
+Set("rounded", 5, 1)
+icon, bar = Art.Follow("actionbars")
+Check(icon == "ROUNDED" and bar.mask:find("rounded_clean_mask_s5", 1, true),
+    "rounded icon falls back to ROUNDED on a host without step ids")
 shapes = { "RECTANGLE", "ROUNDED" }
-Set("slanted", 2, 1)
+Set("slanted", 3, 1)
 icon, bar = Art.Follow("actionbars")
 Check(icon == nil and bar == "RIGHT_DOWN", "slanted icons stay square on a host without them")
 shapes = { "RECTANGLE", "ROUNDED", "SLANTED", "SLANTED_MIRROR" }

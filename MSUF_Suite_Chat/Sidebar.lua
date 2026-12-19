@@ -537,8 +537,8 @@ function C.ApplySidebar(self, visual, frame)
         visual.sidebar = Fill(sidebar, "BACKGROUND")
         visual.sidebar:SetAllPoints(sidebar)
     end
-    -- A narrow strip: small corners whatever the corner size.
-    C.ShapeFill(visual.sidebar, C.PanelShape(1, c))
+    -- A narrow strip: corners of at most 8 px whatever the strength.
+    C.ShapeFill(visual.sidebar, C.PanelShape(8, c))
     Tint(visual.sidebar, c.sidebarColor or c.panelColor, c.sidebarAlpha or math.min(100, c.panelAlpha + 8))
     visual.sidebar:Show()
     PlaceSidebar(self, sidebar, DockSelection() or frame)

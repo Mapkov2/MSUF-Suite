@@ -390,14 +390,15 @@ end
 
 ------------------------------------------------------------------ shapes
 -- The minimap target of the Shapes page (Core/Shape.lua). A Square map takes its family's corners from one mask that
--- stretches over the map (tools/generate-shape-corners.py --minimap: 8/16/24 px at the default size); Circle and
--- Wide keep their own shape. The map's own plates (drawer, flyout, quick strip, text boxes) take the family's panel
--- and control shapes from the skin's painters (Integrations/MapkoSkin.lua). Read on paint, never per frame.
+-- stretches over the map, named by its corner px at the default size per strength step (the Skin's window corners,
+-- tools/generate-shape-corners.py --minimap); Circle and Wide keep their own shape. The map's own plates (drawer,
+-- flyout, quick strip, text boxes) take the family's panel and control shapes from the skin's painters
+-- (Integrations/MapkoSkin.lua). Read on paint, never per frame.
 local TARGET = "minimap"
 local MAP_ART = { rounded = {}, slanted = { {}, {} } }
-for size = 1, 3 do
-    MAP_ART.rounded[size] = MEDIA .. "Rounded" .. size .. ".tga"
-    for lean = 1, 2 do MAP_ART.slanted[lean][size] = MEDIA .. "Slant" .. lean .. "_" .. size .. ".tga" end
+for step, radius in ipairs({ 6, 8, 16, 20, 24 }) do MAP_ART.rounded[step] = MEDIA .. "Rounded" .. radius .. ".tga" end
+for step, radius in ipairs({ 8, 12, 16, 20, 24 }) do
+    for lean = 1, 2 do MAP_ART.slanted[lean][step] = MEDIA .. "Slant" .. lean .. "_" .. radius .. ".tga" end
 end
 
 -- The map's art: Circle's disc, the family's shaped square, or nil for a plain rectangle.
@@ -537,15 +538,22 @@ end
 local Renderer = {}
 Renderer.__index = Renderer
 
-local function IconLook(c)
+-- The skin's look for a `width` x `height` map. A Square map that MapArt cuts in a Shapes family takes the skin's
+-- art for that icon shape, or no look when the skin has none: then the map's own border draws a ring of the shape.
+local function IconLook(c, width, height)
     if not c.iconSkin or c.iconSkin == "CUSTOM" then return nil end
+    local family = (tonumber(c.shape) or SHAPE.SQUARE) == SHAPE.SQUARE and width == height and NS.Shape.Family(TARGET)
+    if family and family ~= "square" then
+        local shape = NS.ShapeArt.IconShape(family, NS.Shape.Lean(TARGET), NS.Shape.Size(TARGET))
+        return shape and NS.HostBridge.IconSkinLook(c.iconSkin, shape, nil, true) or nil
+    end
     local round = c.shape == SHAPE.CIRCLE
     return NS.HostBridge.IconSkinLook(c.iconSkin, round and "CIRCLE" or "RECTANGLE", nil, round)
 end
 
 -- Unscaled bounds about the map centre, including the farther edge of offset art.
 function Style.PreviewBounds(c, width, height)
-    local look = IconLook(c)
+    local look = IconLook(c, width, height)
     local x, y = NS.HostBridge.IconSkinOutset(look, width, height)
     local pad = c.styleBackdrop and (c.styleBackdropAlpha or 0) > 0 and c.styleBackdropPadding or 0
     local glow = c.styleGlow and (c.styleGlowAlpha or 0) > 0 and (c.styleGlowScale or RULES.styleGlowScale.default) / 100 or 1
@@ -563,14 +571,14 @@ function Style.PreviewBounds(c, width, height)
 end
 
 function Renderer:IconSkinChanged(c)
-    return self.iconLook ~= IconLook(c)
+    return self.iconLook ~= IconLook(c, self.lookWidth, self.lookHeight)
 end
 
 -- Only the cold style/geometry path paints the shared host material. The map
 -- keeps its native terrain, mask, player arrow and interactive children.
 function Renderer:PaintIconSkin(c, width, height, anchor, shown)
-    local look = IconLook(c)
-    self.iconLook = look
+    local look = IconLook(c, width, height)
+    self.iconLook, self.lookWidth, self.lookHeight = look, width, height
     local paint = shown and look or nil
     if paint and not self.iconSurface then
         self.iconSurface = Surface(self.parent, self.over:GetFrameLevel() - 1)

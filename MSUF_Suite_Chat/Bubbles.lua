@@ -331,8 +331,8 @@ function C.BubblesRefresh(self)
         return
     end
     PrepareLooks(c)
-    -- Bubbles are small: small corners whatever the corner size.
-    M.bubbleShape = C.PanelShape(1, c)
+    -- Bubbles are small: corners of at most 8 px whatever the strength.
+    M.bubbleShape = C.PanelShape(8, c)
     -- Changed settings reach the bubbles already styled.
     for _, view in pairs(views) do
         local keys = view.source

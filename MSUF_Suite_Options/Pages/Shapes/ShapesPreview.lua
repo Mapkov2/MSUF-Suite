@@ -66,8 +66,8 @@ local function Fill(texture, geometry, color, alpha)
     texture:SetVertexColor(color[1], color[2], color[3], alpha or 1)
 end
 
-local function PaintBox(box, geometry, fill)
-    Fill(box.edge, geometry, T.colors.border)
+local function PaintBox(box, geometry, fill, edge)
+    Fill(box.edge, geometry, edge or T.colors.border)
     Fill(box.fill, geometry, fill or T.colors.panel, .96)
 end
 
@@ -77,13 +77,19 @@ function PAINT.window(piece, family, size, lean)
 end
 PAINT.panel = PAINT.window
 
-function PAINT.button(piece, family, _, lean)
-    PaintBox(piece, Skin.GetOwnedControlGeometry(piece.size, family, lean), T.colors.header)
+-- target: the preview's (nil in a family tile). Its own Square draws plain, as in the game (ShapeArt.ControlFor).
+local function Control(height, family, lean, target)
+    if target and family == "square" and Shape.IsExplicit(target) then return nil end
+    return Skin.GetOwnedControlGeometry(height, family, lean)
 end
 
-function PAINT.toggle(piece, family, _, lean)
-    PaintBox(piece, Skin.GetOwnedControlGeometry(piece.size, family, lean), T.colors.accent)
-    PaintBox(piece.knob, Skin.GetOwnedControlGeometry(piece.size - 4, family, lean), T.colors.title)
+function PAINT.button(piece, family, _, lean, target)
+    PaintBox(piece, Control(piece.size, family, lean, target), T.colors.header)
+end
+
+function PAINT.toggle(piece, family, _, lean, target)
+    PaintBox(piece, Control(piece.size, family, lean, target), T.colors.accent)
+    PaintBox(piece.knob, Control(piece.size - 4, family, lean, target), T.colors.title)
 end
 
 function PAINT.bar(piece, family, size, lean)
@@ -98,8 +104,8 @@ function PAINT.bar(piece, family, size, lean)
     end
 end
 
-function PAINT.icon(piece, family, _, lean)
-    local shape = Art.IconShape(family, lean)
+function PAINT.icon(piece, family, size, lean)
+    local shape = Art.IconShape(family, lean, size)
     if piece.shape == shape then return end
     piece.shape = shape
     Bridge.ApplyIconShape(piece, shape or "RECTANGLE", piece.art, nil, piece.art)
@@ -236,8 +242,9 @@ local function Drawn(id)
     return own and FAMILY[entry:OwnLabel()] or Shape.Family(id), own
 end
 
--- family: every piece in it (a family tile), or nil: each piece in what its target draws and the dots of the
--- targets with their own shape (the preview). A bar of MSUF's frames reads its part on a host that hands them out.
+-- family: every piece in it with `size` (a family tile), or nil: each piece in what its target draws with that
+-- family's strength and the dots of the targets with their own shape (the preview). A bar of MSUF's frames reads its
+-- part on a host that hands them out (its strength from a version 2 host, else the page's).
 function Scene.Paint(scene, family, size, lean)
     if family then
         for _, piece in ipairs(scene.pieces) do PAINT[piece.kind](piece, family, size, lean) end
@@ -250,20 +257,11 @@ function Scene.Paint(scene, family, size, lean)
         dot:SetShown(own)
     end
     for _, piece in ipairs(scene.pieces) do
-        local f, s, l = drawn[piece.target], size, lean
+        local f, l, s = drawn[piece.target], lean
         if piece.part and frames then
-            local part, partSize, partLean = frames.Get(piece.part)
-            if part ~= "mixed" then f, s, l = part, partSize or size, partLean or lean end
+            local part, _, partLean, strength = frames.Get(piece.part)
+            if part ~= "mixed" then f, l, s = part, partLean or lean, strength end
         end
-        PAINT[piece.kind](piece, f, s, l)
+        PAINT[piece.kind](piece, f, s or Shape.Strength(f), l, piece.target)
     end
-end
-
--- A small window swatch for the Corner size and Slant lean tiles.
-function Scene.Swatch(parent)
-    return Box(parent)
-end
-
-function Scene.PaintSwatch(swatch, family, size, lean)
-    PaintBox(swatch, Skin.GetWindowShape(family, size, lean))
 end
