@@ -72,6 +72,62 @@ local inspect = options.TooltipsKeys.Rule("tooltipDetails:inspectHovered")
 local row = options.RuleRow("suite_tooltips", "tooltipAppearance", mod.rows.Proxy(inspect))
 Check(row.label == "Inspect hovered players for item level", "inspect row")
 local details = fixture.S.Config("tooltipDetails")
+-- Turning the costly inspect on asks first: Cancel leaves it off, Turn on writes it, turning it off never asks.
+do
+    local asked
+    local confirm = options.Confirm
+    options.Confirm = function(_, text, accept, yes) asked = { text = text, accept = accept, yes = yes } end
+    details.itemLevel, details.inspectHovered = true, false
+    row.set(true)
+    Check(asked and asked.text:find("This costs performance", 1, true) and asked.yes == "Turn on"
+        and details.inspectHovered == false, "turning inspect on did not ask first")
+    if asked then asked.accept() end
+    Check(details.inspectHovered == true, "Turn on did not turn inspect on")
+    asked = nil
+    row.set(false)
+    Check(not asked and details.inspectHovered == false, "turning inspect off asked or stayed on")
+    options.Confirm = confirm
+end
+-- The Show me samples tell the truth: item level and spec are yours always, another player's only through the
+-- confirmed inspect and never under combat restrictions; the zone is yours and your group's only.
+do
+    local function Font()
+        local font = { text = "" }
+        function font:SetText(value) self.text = value end
+        function font:SetTextColor() end
+        return font
+    end
+    local stub = { rows = {}, nativeUnit = true }
+    for i = 1, 24 do stub.rows[i] = { Font(), Font() } end
+    local samples = {}
+    for _, choice in ipairs(options.TooltipPreview.UnitChoices) do samples[choice[1]] = options.TooltipPreview.SAMPLES[choice[2]] end
+    local function Shows(name)
+        local shown = {}
+        options.PaintTooltipPreviewBody(stub, samples[name])
+        for _, line in ipairs(stub.rows) do shown[line[1].text] = line[2].text end
+        return shown
+    end
+    details.enabled, details.itemLevel, details.spec, details.unitLocation = true, true, true, true
+    details.inspectHovered, stub.restricted = false, false
+    local you, group, other = Shows("Player"), Shows("Group member"), Shows("Other player")
+    Check(you["Item level"] == "642" and you.Specialization and you.Zone, "your own sample lost item level, spec or zone")
+    Check(not group["Item level"] and not group.Specialization and group.Zone == "Dornogal",
+        "the group member showed inspect data without inspect, or lost its zone")
+    Check(not other["Item level"] and not other.Specialization and not other.Zone,
+        "another player showed inspect data without inspect, or a zone")
+    details.inspectHovered = true
+    group, other = Shows("Group member"), Shows("Other player")
+    Check(group["Item level"] == "638" and group.Specialization == "Restoration" and group.Zone,
+        "the group member missed the inspected item level or spec")
+    Check(other["Item level"] == "638" and other.Specialization == "Restoration" and not other.Zone,
+        "another player missed the inspected item level or spec, or showed a zone")
+    stub.restricted = true
+    Check(not Shows("Other player")["Item level"] and Shows("Player")["Item level"] == "642",
+        "combat restrictions kept another player's inspect data or dropped yours")
+    details.inspectHovered, stub.restricted = false, false
+    Check(options.TooltipPreview.SAMPLES[options.TooltipPreview.UnitChoices[3][2]].name() == "Kaelith",
+        "the Other player sample is not the third Show me chip")
+end
 local function Count() return tonumber(mod.adapter.HomeValue(homes[5], "unit"):match("%d+")) end
 details.target = true
 local on = Count()
@@ -80,7 +136,7 @@ Check(Count() == on - 1, "line count did not follow Target")
 local parent = fixture.Widget("Frame")
 local sample = { stage = parent, root = parent, selected = 3, kit = { Selected = function() end } }
 options.TooltipPreviewTools.Build(sample)
-Check(#sample.chips == 5 and sample.hint:GetText() == "Click a part to change it", "unit controls")
+Check(#sample.chips == 6 and sample.hint:GetText() == "Click a part to change it", "unit controls")
 local snap = options.PreviewSnap.Enabled()
 sample.snap:GetScript("OnClick")(sample.snap)
 Check(options.PreviewSnap.Enabled() ~= snap, "snap click")

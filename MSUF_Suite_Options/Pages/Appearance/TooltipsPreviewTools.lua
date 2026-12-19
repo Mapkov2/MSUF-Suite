@@ -11,7 +11,7 @@ P.TooltipPreviewTools = Tools
 local function VariantChoices(preview, menu)
     local Preview = P.TooltipPreview
     local kind = Preview.KindOf(Preview.SAMPLES[preview.selected])
-    local list = P.Suite.Client.modernEquipment and Preview.VARIANTS[kind]
+    local list = Preview.VARIANTS[kind]
     if not list then return false end
     for _, index in ipairs(list) do
         menu:CreateRadio(Tr(Preview.SAMPLES[index].label), function(value) return preview.selected == value end,
@@ -54,7 +54,7 @@ local function UnitTools(preview)
     local previous = preview.showMe
     preview.chips = {}
     for i, choice in ipairs(P.TooltipPreview.UnitChoices) do
-        local button = T.Button(stage, choice[1], i == 2 and 112 or i == 1 and 64 or 52, 26)
+        local button = T.Button(stage, choice[1], choice[3], 26)
         P.HM.SkipHistoryCheckpoint(button)
         button:SetPoint("LEFT", previous, "RIGHT", 6, 0)
         button:SetScript("OnClick", function()

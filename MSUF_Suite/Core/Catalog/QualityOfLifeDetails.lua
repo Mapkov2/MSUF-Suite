@@ -235,17 +235,19 @@ do
     -- mover, profile import and undo.
     rules.fixedX.hidden, rules.fixedY.hidden = true, true
     rules.inspectHovered.enableKey = "itemLevel"
+    -- Menu switches ask this before turning it on (Controls.lua P.RuleRow); imports and presets never ask.
+    rules.inspectHovered.costly = "Inspect hovered players?\n\nEach time you hover another player, the Suite asks the server"
+        .. " for their gear. Their tooltip then shows item level and specialization like yours.\n\nThis costs performance"
+        .. " and can delay inspects of other addons. It works out of combat and near the player only; Blizzard shows the"
+        .. " zone for your group only."
     rules.spec.enableKey = "itemLevel"
     rules.selfTarget.enableKey = "target"
     rules.cursorX.requiresChoice = { key = "anchor", values = { [2] = true } }
     rules.cursorY.requiresChoice = { key = "anchor", values = { [2] = true } }
     rules.growth.requiresChoice = { key = "anchor", values = { [3] = true } }
-    if NS.Client.isForever then
-        for _, key in ipairs({ "titles", "ownedMount", "unitMount", "unitMountOwned", "mythicForces", "hideHealth",
-            "maxStack", "iconID", "borderColor", "hideFaction", "hidePvP", "hideRealm", "hideGuild" }) do
-            rules[key].hidden = true
-        end
-    end
+    -- WoW Forever loads no Mythic+ (Blizzard_ChallengesUI: standard, mists); every other detail
+    -- uses APIs and tooltip data Forever shares with Retail (Gethe forever d3c9f5a2).
+    if NS.Client.isForever then rules.mythicForces.hidden = true end
 end
 
 local sourceRows = {}

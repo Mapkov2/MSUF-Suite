@@ -100,6 +100,7 @@ local function HintTable() return {
     T2 = { kind = "requires", text = "Works only while \"Tooltip details and anchor\" is on." },
     T3 = { kind = "requires", text = "Works only while \"Tooltip visibility\" is on." },
     T4 = { kind = "requires", text = "Works only while \"Tooltip details and anchor\" is off." },
+    T5 = { kind = "cost", text = "Asks the server for each hovered player's gear; out of combat and nearby only." },
 } end
 -- END REGISTRY TABLES
 

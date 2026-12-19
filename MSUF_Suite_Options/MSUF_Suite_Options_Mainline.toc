@@ -14,6 +14,7 @@ Menu\ChangelogArchive.lua
 Menu\Changelog.lua
 Menu\EditorContent.lua
 Menu\Controls.lua
+Menu\CostlySettings.lua
 Menu\StepLabels.lua
 Menu\PreviewLayerMenu.lua
 Pages\Gameplay.lua

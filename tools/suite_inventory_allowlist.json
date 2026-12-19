@@ -8657,14 +8657,6 @@
       "date": "2026-11-22"
     },
     {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipIDs.showAccountCurrency\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "The key remains stored. TooltipIDs.lua omits the account currency listener on Forever; suite_tooltip_enchant_contract checks this alongside the native Currency ID.",
-      "reason": "Only show the account currency preference where it applies.",
-      "date": "2026-11-22"
-    },
-    {
       "category": "locale",
       "item": "Show your owned item count, including bank and Warband bank, on item tooltips.",
       "basis": "owner",
@@ -9006,62 +8998,6 @@
       "basis": "owner",
       "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). Catalog/Minimap.lua:599 gives zoom/drawer offsets step 0.5 (same range -600..600).",
       "reason": "Finer step; every old value stays valid.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.hideHealth\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.iconID\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.maxStack\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.ownedMount\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.titles\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.unitMount\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
-      "date": "2026-12-01"
-    },
-    {
-      "category": "rule_metadata",
-      "item": "[\"forever:tooltipDetails.unitMountOwned\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
-      "basis": "owner",
-      "evidence": "Committed before the rebuild in main; masked because the gate could not run since 9cd2eac4 (2026-11-24, NS.CopyValue in Catalog/NameplateExtensions.lua). b5e0b44a (2026-11-24): Catalog/QualityOfLifeDetails.lua:260-265 hides these Retail-only details on Forever (before: every non-anchor rule was hidden there); e7a4f6d3 removed the matching \"available only in Retail\" notes.",
-      "reason": "Retail-only tooltip details are not offered on Forever.",
       "date": "2026-12-01"
     },
     {
@@ -24902,6 +24838,38 @@
       "basis": "owner",
       "evidence": "Owner order 2026-12-19 to cut the Macro workshop (feature-creep concern) and keep only consumable macros as a Quality of Life helper (mockup consumable-macros-20261219 approved; own item/spell lists dropped; character macros). MSUF_Suite/Core/Macros/*.lua and MSUF_Suite_Options/Pages/Macros/*.lua deleted, the suite_macros page, its search, routing and /msufmacro removed; macroBuilder is back on suite_qualityOfLife as \"Consumable macros\" with Create macro buttons. suite_consumable_macros_contract pins the runtime; navigation, search and menu contracts pin the page's absence.",
       "reason": "Explicitly requested removal of the Macro workshop and its exclusive surface; macros already in the WoW macro list and the legacy macroWorkshop data stay untouched.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Class-colored player names (Retail)",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19: offer every tooltip option on Retail 12.1, 12.2 and WoW Forever where it works. Gethe forever d3c9f5a2 (1.60.1 71542) loads the same Mainline GameTooltip, TooltipDataHandler, RAID_CLASS_COLORS and spell tooltip data as live 1b7e7107, so tooltipClassColors and tooltipSpellCopy lost their Forever 'available' refusal in Catalog/QualityOfLife.lua and their '(Retail)' titles in Pages/QualityOfLife/QualityOfLifeCatalog.lua (now the existing titles 'Class-colored player names' and 'Copy spell ID'). The four strings have no other source use.",
+      "reason": "The module now works on both clients, so the Retail-only title and refusal are gone.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Class-colored player names are available only in Retail",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19: offer every tooltip option on Retail 12.1, 12.2 and WoW Forever where it works. Gethe forever d3c9f5a2 (1.60.1 71542) loads the same Mainline GameTooltip, TooltipDataHandler, RAID_CLASS_COLORS and spell tooltip data as live 1b7e7107, so tooltipClassColors and tooltipSpellCopy lost their Forever 'available' refusal in Catalog/QualityOfLife.lua and their '(Retail)' titles in Pages/QualityOfLife/QualityOfLifeCatalog.lua (now the existing titles 'Class-colored player names' and 'Copy spell ID'). The four strings have no other source use.",
+      "reason": "The module now works on both clients, so the Retail-only title and refusal are gone.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Copy spell ID (Retail)",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19: offer every tooltip option on Retail 12.1, 12.2 and WoW Forever where it works. Gethe forever d3c9f5a2 (1.60.1 71542) loads the same Mainline GameTooltip, TooltipDataHandler, RAID_CLASS_COLORS and spell tooltip data as live 1b7e7107, so tooltipClassColors and tooltipSpellCopy lost their Forever 'available' refusal in Catalog/QualityOfLife.lua and their '(Retail)' titles in Pages/QualityOfLife/QualityOfLifeCatalog.lua (now the existing titles 'Class-colored player names' and 'Copy spell ID'). The four strings have no other source use.",
+      "reason": "The module now works on both clients, so the Retail-only title and refusal are gone.",
+      "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Spell ID copying is available only in Retail",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-19: offer every tooltip option on Retail 12.1, 12.2 and WoW Forever where it works. Gethe forever d3c9f5a2 (1.60.1 71542) loads the same Mainline GameTooltip, TooltipDataHandler, RAID_CLASS_COLORS and spell tooltip data as live 1b7e7107, so tooltipClassColors and tooltipSpellCopy lost their Forever 'available' refusal in Catalog/QualityOfLife.lua and their '(Retail)' titles in Pages/QualityOfLife/QualityOfLifeCatalog.lua (now the existing titles 'Class-colored player names' and 'Copy spell ID'). The four strings have no other source use.",
+      "reason": "The module now works on both clients, so the Retail-only title and refusal are gone.",
       "date": "2026-12-19"
     }
   ]

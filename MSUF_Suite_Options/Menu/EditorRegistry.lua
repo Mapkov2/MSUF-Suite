@@ -52,7 +52,7 @@ Registry.GROUP_ORDER = { "size", "look", "colors", "text", "shown" }
 -- the catalog rule's tooltip (one short sentence) or nothing.
 -- "tag" is the muted scope line of a setting every instance shares (all nameplates, Blizzard): it shows on every row
 -- that carries it, where the other kinds show once per group.
-Registry.HINT_KINDS = { WARNING = "warning", OVERRIDE = "override", REQUIRES = "requires", TAG = "tag" }
+Registry.HINT_KINDS = { WARNING = "warning", OVERRIDE = "override", REQUIRES = "requires", TAG = "tag", COST = "cost" }
 local INLINE_KINDS = {}
 for _, kind in pairs(Registry.HINT_KINDS) do INLINE_KINDS[kind] = true end
 local CHECKLIST = "checklist"

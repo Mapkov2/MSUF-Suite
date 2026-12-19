@@ -56,14 +56,11 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     return BaseRuleRow(pageKey, id, rule, keyFn, sectionId)
 end
 
--- Settings other parts share stay editable while their own module is off (the ID key also
--- reveals the item level).
-local EDIT_WHILE_OFF = { ["tooltipIDs:idModifier"] = true }
 local HOST_ANCHOR = { ["general.unitTooltipAnchor"] = true }
 local BaseRuleEnabled = P.RuleEnabled
 function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule._tooltipModule then
-        return BaseRuleEnabled(rule._tooltipModule, rule, nil, explain, editWhileOff or EDIT_WHILE_OFF[rule._tooltipKey])
+        return BaseRuleEnabled(rule._tooltipModule, rule, nil, explain, editWhileOff)
     end
     if rule._tooltipCard or rule._tooltipHost then
         if P.Combat() then return false, explain and Tr("Finish combat before editing the suite") or nil end
@@ -183,7 +180,7 @@ function rows.CatalogRow(env, row, spec)
     end
     -- Line options link to their module's tile on a separate line below the checkbox.
     local switch = registry.Setting(module .. ":enabled")
-    if switch and switch.editor == "lines" and rule.key ~= "enabled" and not EDIT_WHILE_OFF[key] then
+    if switch and switch.editor == "lines" and rule.key ~= "enabled" then
         row.needsY, row.needsKey = y, module .. ":enabled"
         return y - 18
     end

@@ -1,7 +1,9 @@
 local _, Suite = ...
 local HostBridge = Suite.HostBridge
 
-local pendingTooltipPanel, tooltipPositioner, legacyTooltipHook, tooltipObserver
+local pendingTooltipPanel, tooltipPositioner, legacyTooltipHook
+-- Each observer of the panel (tooltip lines, vitals bars) under its own key.
+local tooltipObservers = {}
 local modifierDown = { ALT = IsAltKeyDown, SHIFT = IsShiftKeyDown, CTRL = IsControlKeyDown }
 
 function HostBridge.UnitFrameTooltipOwner(tooltip)
@@ -15,7 +17,7 @@ function HostBridge.OwnsUnitFrameTooltip(tooltip)
 end
 
 local function ObserveShownUnit(panel, unit, opts)
-    if not tooltipObserver or not Suite.PublicText(unit) or panel._msufEditPreviewActive == true then return end
+    if not next(tooltipObservers) or not Suite.PublicText(unit) or panel._msufEditPreviewActive == true then return end
     local shown = panel:IsShown()
     if not Suite.Public(shown) or shown ~= true then return end
     local api = HostBridge.UnitFrameTooltipAPI()
@@ -38,11 +40,11 @@ local function ObserveShownUnit(panel, unit, opts)
             if not down or not down() then return end
         end
     end
-    Suite.Dispatch(tooltipObserver, panel, unit)
+    for _, observer in pairs(tooltipObservers) do Suite.Dispatch(observer, panel, unit) end
 end
 
 local function OfferTooltipPanel(owner, unit, opts)
-    if not pendingTooltipPanel and not tooltipPositioner and not tooltipObserver then return end
+    if not pendingTooltipPanel and not tooltipPositioner and not next(tooltipObservers) then return end
     local panel = _G.MSUF_PlayerInfoFrame
     if not panel then return end
     if pendingTooltipPanel then
@@ -67,10 +69,11 @@ local function ObserveUnitTooltip()
     return true
 end
 
-function HostBridge.SetUnitFrameTooltipPanelObserver(observer)
-    if observer == tooltipObserver then return true end
+function HostBridge.SetUnitFrameTooltipPanelObserver(observer, key)
+    key = key or "vitals"
+    if observer == tooltipObservers[key] then return true end
     if observer and not ObserveUnitTooltip() then return false end
-    tooltipObserver = observer
+    tooltipObservers[key] = observer
     return true
 end
 

@@ -309,6 +309,17 @@ for key, own in pairs(owner) do
     if own.record.number then numbers = numbers + 1 end
     if own.record.editor then overlays[own.record.editor] = true end
 end
+-- WoW Forever shares Retail's tooltip data and APIs and loads no Mythic+ (Gethe forever d3c9f5a2):
+-- every other tooltip option is on both clients, and the catalog of each client agrees (above).
+for _, key in ipairs({ "tooltipDetails:titles", "tooltipDetails:unitMount", "tooltipDetails:unitMountOwned",
+    "tooltipDetails:ownedMount", "tooltipDetails:maxStack", "tooltipDetails:iconID", "tooltipDetails:borderColor",
+    "tooltipDetails:hideHealth", "tooltipDetails:hideFaction", "tooltipDetails:hidePvP", "tooltipDetails:hideRealm",
+    "tooltipDetails:hideGuild", "tooltipClassColors:enabled", "tooltipSpellCopy:enabled", "tooltipIDs:showAccountCurrency" }) do
+    if not owner[key] or owner[key].record.client ~= nil then Fail("%s is not offered on both clients", key) end
+end
+for _, key in ipairs({ "tooltipDetails:mythicForces", "tooltipMPlusScore:enabled" }) do
+    if not owner[key] or owner[key].record.client ~= "retail" then Fail("%s is not Retail-only", key) end
+end
 local owned = 0
 for _ in pairs(owner) do owned = owned + 1 end
 print(string.format("[%s] catalog rules %d (mapped %d, dropped %d) + card fields %d + host 4 = %d keys owned; parts %d",

@@ -22,7 +22,7 @@ local function ShowDetails(preview)
 end
 
 local function ShowsNativePlayerDetails(preview, sample)
-    return P.Suite.Client.modernEquipment and sample.id == "unit" and not sample.enemy and not sample.nonPlayer and not preview.restricted
+    return sample.id == "unit" and not sample.enemy and not sample.nonPlayer and not preview.restricted
         and not P.TooltipPreviewUsesPanel(preview) and ShowDetails(preview)
 end
 P.TooltipShowsNativePlayer = ShowsNativePlayerDetails
@@ -55,14 +55,21 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
     else
         if not P.Get("tooltipDetails", "hideFaction") then Add("unitFaction", "Faction", Tr("Alliance")) end
         if not P.Get("tooltipDetails", "hideGuild") then Add("guildRank", "Guild rank", Tr("Officer") .. " (3)") end
-        Add("itemLevel", "Item level", "642")
-        if P.Get("tooltipDetails", "itemLevel") then
-            local spec = Tr("Balance")
-            if P.Suite.Client.isForever then spec = spec .. " (40/11/0)" end
-            Add("spec", "Specialization", spec)
+        -- Item level and spec: yours always; another player's only through the confirmed inspect, out of combat.
+        if sample.own then
+            Add("itemLevel", "Item level", "642")
+            if P.Get("tooltipDetails", "itemLevel") then
+                Add("spec", "Specialization", Tr("Balance") .. (P.Suite.Client.isForever and " (40/11/0)" or ""))
+            end
+        elseif P.Get("tooltipDetails", "inspectHovered") and not preview.restricted then
+            Add("itemLevel", "Item level", "638")
+            if P.Get("tooltipDetails", "itemLevel") then Add("spec", "Specialization", Tr("Restoration")) end
         end
-        Add("unitLocation", "Zone", Tr("Dornogal"))
-        Add("unitLocation", "Subzone", Tr("The Forgegrounds"))
+        -- Blizzard gives the zone of your group only.
+        if sample.own or sample.group then
+            Add("unitLocation", "Zone", Tr("Dornogal"))
+            Add("unitLocation", "Subzone", Tr("The Forgegrounds"))
+        end
         if nativePlayer then
             Add("unitMount", "Mount", Tr("Swift Cat"))
             Add("unitMountOwned", "Mount collection", Tr("Collected"))
@@ -114,7 +121,7 @@ local function PaintModuleLines(preview, sample, Append)
         Append("tooltipIDs", id[1], id[2], true)
         -- The spell's icon file ID (TooltipIDs.lua Spell); Tooltip details' Icon ID draws the same line.
         if kind == "spell" and P.Get("tooltipIDs", "showSpellIcon") and sample.icon
-            and not (P.Suite.Client.modernEquipment and ShowDetails(preview) and P.Get("tooltipDetails", "iconID")) then
+            and not (ShowDetails(preview) and P.Get("tooltipDetails", "iconID")) then
             Append("tooltipIDs", "Spell icon ID", tostring(sample.icon), true)
         end
     end
@@ -128,7 +135,7 @@ local function PaintModuleLines(preview, sample, Append)
         end
         if On("auctionPriceTooltip") then Append("auctionPriceTooltip", "AH buyout price", "12g 50s", true) end
     elseif kind == "unit" and On("tooltipMPlusScore") then
-        Append("tooltipMPlusScore", "Mythic+ score", "2,814", true)
+        Append("tooltipMPlusScore", "Mythic+ score", sample.own and "2,814" or "2,503", true)
     elseif kind == "quest" and On("gatheringTooltips") and P.Get("gatheringTooltips", "worldTooltips") then
         -- A gathering node's skill line (GatheringTooltips.lua): what it needs and what you have.
         Append("gatheringTooltips", "Herbalism", Tr("Required: %d - Current: %d"):format(1, 75), true)
@@ -141,7 +148,7 @@ end
 local function PaintIDExtras(kind, Append)
     if P.Available("tooltipIDs") ~= true or not P.Get("tooltipIDs", "enabled") then return end
     if kind == "item" and P.Get("tooltipIDs", "showTempEnchant") then Append("tooltipIDs", "Enchant ID", "6188", true) end
-    if kind == "quest" and P.Get("tooltipIDs", "showAccountCurrency") and not P.Suite.Client.isForever then
+    if kind == "quest" and P.Get("tooltipIDs", "showAccountCurrency") then
         Append("tooltipIDs", "Known across characters", "1250", true)
     end
 end
@@ -182,10 +189,10 @@ function P.PaintTooltipPreviewBody(preview, sample)
     if details then
         if sample.id == "unit" then
             PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Append)
-        elseif P.Suite.Client.modernEquipment and sample.id == "item" and not preview.restricted then
+        elseif sample.id == "item" and not preview.restricted then
             Add("maxStack", "Maximum stack", sample.stack or "20")
             Add("iconID", "Item icon ID", tostring(sample.icon))
-        elseif P.Suite.Client.modernEquipment and sample.id == "spell" and not preview.restricted then
+        elseif sample.id == "spell" and not preview.restricted then
             Add("ownedMount", "Mount collection", Tr("Collected"))
             if not sample.mount then Add("iconID", "Spell icon ID", tostring(sample.icon)) end
         end

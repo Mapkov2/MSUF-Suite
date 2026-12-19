@@ -640,7 +640,7 @@ local function Hint(mod, env, row, y)
     end
     local applies = mod.registry.AppliesTo(row.keys[1], env.scope)
     if text then
-        row.hint, y = Line(env, row, text, y)
+        row.hint, y = Line(env, row, text, kind == "cost" and P.Costly.Tag(row, y) or y)
         if link then y = HintLink(mod, env, row, link, where, y) end
     end
     if applies then row.applies, y = Line(env, row, applies, y) end

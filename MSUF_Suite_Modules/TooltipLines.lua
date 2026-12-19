@@ -62,9 +62,146 @@ function Lines.SetPositioner(callback, kind)
     positionedList = callback and CallbackList(kind or "AllTypes") or nil
 end
 
+------------------------------------------------------------------ MSUF unit panel
+-- MSUF's own unit tooltip (unit frame provider "MSUF") is a plain panel with
+-- five FontStrings that no post-call reaches (MSUF_UnitTooltips.lua). The
+-- host bridge reports each unit it shows there, and the Unit callbacks write
+-- to a view that continues those lines and grows the panel. Its data carries
+-- the panel's public line texts in the layout of Blizzard's unit data.
+local PANEL_LINES = { "name", "line2", "line3", "line4", "line5" }
+local PanelView, panelView, panelWatched = {}, nil, false
+-- The host writes the plain name there (with <AFK> or <DND>), never a title or realm.
+PanelView.plainNameLine = true
+
+function PanelView:NumLines() return #PANEL_LINES + self.used end
+function PanelView:IsTooltipType(kind) return kind == Enum.TooltipDataType.Unit end
+function PanelView:GetPrimaryTooltipData() return self.data end
+
+local function PanelRow(view, index)
+    local row = index > #PANEL_LINES and index - #PANEL_LINES <= view.used and view.rows[index - #PANEL_LINES]
+    return row or nil
+end
+
+function PanelView:GetLeftLine(index)
+    if index <= #PANEL_LINES then return self.panel[PANEL_LINES[index]] end
+    local row = PanelRow(self, index)
+    return row and row.left
+end
+
+function PanelView:GetRightLine(index)
+    local row = PanelRow(self, index)
+    return row and row.right
+end
+
+function PanelView:AddDoubleLine(leftText, rightText, lr, lg, lb, rr, rg, rb)
+    local index = self.used + 1
+    local row = self.rows[index]
+    if not row then
+        local above = index == 1 and self.panel.line5 or self.rows[index - 1].left
+        row = { left = self:CreateFontString(nil, "OVERLAY", "GameTooltipTextSmall"),
+            right = self:CreateFontString(nil, "OVERLAY", "GameTooltipTextSmall") }
+        row.left:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
+        row.right:SetPoint("TOPRIGHT", row.left, "TOPLEFT", self.width, 0)
+        row.left:SetWordWrap(false)
+        row.right:SetWordWrap(false)
+        row.right:SetJustifyH("RIGHT")
+        self.rows[index] = row
+    end
+    row.left:SetText(leftText)
+    row.left:SetTextColor(lr or 1, lg or 1, lb or 1)
+    row.right:SetText(rightText)
+    row.right:SetTextColor(rr or 1, rg or 1, rb or 1)
+    -- The value gets the room its label leaves: a long one is cut, the panel keeps its width.
+    local label = row.left:GetStringWidth()
+    row.right:SetWidth(math.max(24, self.width - (S.Finite(label) and label or 0) - 8))
+    row.left:Show()
+    row.right:Show()
+    self.used = index
+    self.panel:SetHeight(self.base + index * self.step)
+end
+
+-- Rows, height and the name color return to what the host drew. Like the
+-- item card's panel paint, it never writes to a panel that combat protects:
+-- then it answers false and the rows stay counted for a later clear.
+local function ClearPanel(view)
+    for i = 1, view.used do
+        local row = view.rows[i]
+        row.left:SetText("")
+        row.right:SetText("")
+        row.left:Hide()
+        row.right:Hide()
+    end
+    if not NS.AppearancePrimitives.Safety.CanCreateRegions(view.panel, not NS.IsCombatLocked()) then return false end
+    if view.used > 0 then view.panel:SetHeight(view.base) end
+    view.used = 0
+    local color = view.nameColor
+    if color[1] then
+        view.panel.name:SetTextColor(color[1], color[2], color[3], color[4])
+        color[1] = nil
+    end
+    return true
+end
+
+local function CreatePanelView(panel)
+    if not panel.name or not panel.line5 or not NS.Safety.CanAccessFrame(panel) then return end
+    local view = CreateFrame("Frame", nil, panel)
+    view:SetAllPoints(panel)
+    for name, method in pairs(PanelView) do view[name] = method end
+    local _, size = panel.line5:GetFont()
+    local width = panel:GetWidth()
+    view.panel, view.rows, view.used, view.nameColor = panel, {}, 0, {}
+    view.step = (S.Finite(size) and size or 12) + 2
+    view.width = (S.Finite(width) and width or 260) - 16
+    panel:HookScript("OnHide", function()
+        ClearPanel(view)
+        view:Hide()
+    end)
+    return view
+end
+
+local function PanelData(panel, unit)
+    local lines = {}
+    for i = 1, #PANEL_LINES do
+        lines[i] = { lineIndex = i, leftText = S.PublicText(panel[PANEL_LINES[i]]:GetText()) }
+    end
+    lines[1].type, lines[1].unitToken = Enum.TooltipDataLineType.UnitName, unit
+    return { type = Enum.TooltipDataType.Unit, guid = S.PublicText(UnitGUID(unit)), lines = lines }
+end
+
+local function ObservePanel(panel, unit)
+    local list = callbacks.Unit
+    if not list then return end
+    if not panelView or panelView.panel ~= panel then panelView = CreatePanelView(panel) end
+    local view = panelView
+    if not view then return end
+    if not ClearPanel(view) then
+        view:Hide()
+        return
+    end
+    local height = panel:GetHeight()
+    if not S.Finite(height) then return end
+    view.base = height
+    local color = view.nameColor
+    color[1], color[2], color[3], color[4] = NS.AppearancePrimitives.Safety.ReadColor(panel.name, "GetTextColor")
+    view.data = PanelData(panel, unit)
+    view:Show()
+    for i = 1, #list do
+        local entry = list[i]
+        if entry.module.active then S.Dispatch(entry.callback, view, view.data) end
+    end
+end
+
+-- The MSUF unit panel view while one exists, for lines added to an open panel (Lines.Open).
+function Lines.UnitPanel() return panelView end
+
 -- callback(tooltip, data) runs for one Enum.TooltipDataType name while module
 -- is active. Post-calls cannot be removed, so each is registered once.
+-- Unit callbacks also run for the MSUF unit panel.
 function Lines.Add(module, kind, callback, comparisons)
+    local host = NS.HostBridge
+    if kind == "Unit" and not panelWatched and host and host.SetUnitFrameTooltipPanelObserver then
+        panelWatched = host.SetUnitFrameTooltipPanelObserver(ObservePanel, "lines") == true
+    end
     local list = CallbackList(kind)
     for i = 1, #list do
         if list[i].module == module and list[i].callback == callback then return end

@@ -209,15 +209,14 @@ Tooltips.Module("tooltipIDs", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
 }).rules.enabled.label = "Tooltip IDs"
 B.Section("tooltipIDs", "tooltip_ids", "Tooltip IDs", {
-    B.Tooltip(Choice("idModifier", "Key for tooltip IDs and player details", 1, { "Alt", "Shift", "Ctrl", "Always" }),
-        "Show enabled tooltip IDs and request enabled player details with this key."),
+    B.Tooltip(Choice("idModifier", "Key for tooltip IDs", 1, { "Alt", "Shift", "Ctrl", "Always" }),
+        "Show enabled tooltip IDs with this key."),
     Bool("showQuestCurrency", "Show quest and currency IDs", true),
     Bool("showSpellIcon", "Show spell icon ID"),
     Bool("showTempEnchant", "Show temporary weapon enchant ID", true),
     Bool("showAccountCurrency", "Show currency on other characters"),
 })
 NS.SuiteCatalog.tooltipIDs.rules.idModifier.hidden = true -- drawn in Tooltips > Basics
-NS.SuiteCatalog.tooltipIDs.rules.showAccountCurrency.hidden = NS.Client.isForever or nil
 
 Tooltips.Module("tooltipVisibility", {
     title = "Tooltip visibility",
@@ -264,10 +263,6 @@ Tooltips.Module("tooltipSpellCopy", {
     title = "Copy spell ID",
     description = "Select the last public spell tooltip ID for copying with /msufcopyspell.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-    available = function()
-        if NS.Client.isForever then return false, "Spell ID copying is available only in Retail" end
-        return true
-    end,
 }).rules.enabled.label = "Copy spell ID"
 
 Tooltips.Module("tooltipMPlusScore", {
@@ -284,10 +279,6 @@ Tooltips.Module("tooltipClassColors", {
     title = "Class-colored player names",
     description = "Color player names by class on the main tooltip.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-    available = function()
-        if NS.Client.isForever then return false, "Class-colored player names are available only in Retail" end
-        return true
-    end,
 }).rules.enabled.label = "Class-colored player names"
 
 B.Module("chatProfileLinks", {

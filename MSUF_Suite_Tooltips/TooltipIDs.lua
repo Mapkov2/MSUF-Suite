@@ -19,18 +19,18 @@ local function AddID(tooltip, label, id)
     Line(tooltip, label, tostring(math.floor(id)))
 end
 
-function P.TooltipDetailKeyHeld(mode)
+local function KeyHeld(mode)
     if mode == ALWAYS then return true end
     local held = (READ_KEY[mode] or IsAltKeyDown)()
     return S.Public(held) and held == true
 end
 
-function P.TooltipDetailKeyPressed(mode, key, down)
+local function KeyPressed(mode, key, down)
     return down == 1 and KEY_MODE[key] == (mode or 1)
 end
 
 local function IDsWanted()
-    return P.TooltipDetailKeyHeld(M.config.idModifier)
+    return KeyHeld(M.config.idModifier)
 end
 
 -- Blizzard's temporary weapon enchant buttons carry auraType "TempEnchant"
@@ -106,7 +106,7 @@ local function AccountCurrency(tooltip, id)
 end
 
 local function AccountLines(tooltip, data)
-    if M.config.showAccountCurrency and not NS.Client.isForever and S.Finite(data.id) and AccountCurrency(tooltip, data.id) then
+    if M.config.showAccountCurrency and S.Finite(data.id) and AccountCurrency(tooltip, data.id) then
         accountFor = data
     end
 end
@@ -134,10 +134,12 @@ end
 ------------------------------------------------------------------ open tooltips
 -- A press over a tooltip that was built without IDs appends them.
 local function ModifierPressed(_, _, key, down)
-    if not P.TooltipDetailKeyPressed(M.config.idModifier, key, down) then return end
+    if not KeyPressed(M.config.idModifier, key, down) then return end
     local lines = S.TooltipLines
     local native, tooltip, data = lines.NativeUnitTooltip()
     if native then tooltip, data = lines.Open(native) end
+    local panel = not data and lines.UnitPanel()
+    if panel then tooltip, data = lines.Open(panel) end
     if not data then tooltip, data = lines.Open() end
     local handler = data and S.Finite(data.type) and handlers[data.type]
     if not handler or data == idsFor then return end
@@ -162,7 +164,7 @@ local function Listen(self)
     else
         self.context:Event("MODIFIER_STATE_CHANGED", ModifierPressed)
     end
-    if self.config.showAccountCurrency and not NS.Client.isForever then
+    if self.config.showAccountCurrency then
         self.context:Event("ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED", AccountArrived)
     else
         self.context:RemoveEvent("ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED")

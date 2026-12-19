@@ -54,10 +54,6 @@ end
 local inspectCache, inspectOrder = {}, {}
 local INSPECT_QUIET, INSPECT_TIMEOUT, CACHE_SECONDS, CACHE_SIZE = 5, 10, 60, 16
 
-local function DetailKeyMode()
-    return S.Config("tooltipIDs").idModifier
-end
-
 local function Now()
     local value = GetTime()
     if S.Finite(value) then return value end
@@ -133,10 +129,6 @@ local HoverLevel
 RetryInspect = function(self)
     local unit, guid = self.retryUnit, self.retryGUID
     if not self.config.inspectHovered or NS.IsCombatLocked() or not StillHovered(unit, guid) then return end
-    if not P.TooltipDetailKeyHeld(DetailKeyMode()) then
-        self.inspectRetryAttempted = nil
-        return
-    end
     HoverLevel(unit)
 end
 
@@ -191,12 +183,8 @@ HoverLevel = function(unit)
 end
 
 local function LevelLines(t, value, spec)
-    local hasLevel = S.Finite(value) and value > 0
-    if not hasLevel and not spec then return end
-    if hasLevel then Detail(t, "Item level", math.floor(value)) end
+    if S.Finite(value) and value > 0 then Detail(t, "Item level", math.floor(value)) end
     if spec then Detail(t, "Specialization", spec) end
-    M.inspectLinesAdded = true
-    return true
 end
 
 local function InspectReady(_, _, guid)
@@ -230,24 +218,6 @@ local function InspectWindowLevel(unit)
     if S.Public(matches) and matches and Identity(unit) == M.inspectGUID then return ReadInspect(unit) end
 end
 
-local function InspectModifier(_, _, key, down)
-    local unit = M.inspectTooltipUnit
-    if not unit or M.inspectLinesAdded or not P.TooltipDetailKeyPressed(DetailKeyMode(), key, down) then return end
-    local tooltip, data = Lines.Open(M.inspectTooltip)
-    if not data or not S.Public(data.type) or data.type ~= Enum.TooltipDataType.Unit
-        or (Lines.UnitName(data) or UnitDetails.Token(tooltip, data)) ~= unit then return end
-    local value, spec = HoverLevel(unit)
-    if LevelLines(tooltip, value, spec) then Lines.Grow(tooltip) end
-end
-
-local function ListenForInspectKey(self)
-    local want = self.active == true and self.inspectTooltipUnit ~= nil and self.config.itemLevel
-        and self.config.inspectHovered and DetailKeyMode() ~= 4
-    if want == (self.inspectKeyListening == true) then return end
-    self.inspectKeyListening = want or nil
-    if want then self.context:Event("MODIFIER_STATE_CHANGED", InspectModifier) else self.context:RemoveEvent("MODIFIER_STATE_CHANGED") end
-end
-
 local function UnitLevel(t, unit)
     if M.inspectTooltip ~= t then ClearHoverInspect() end
     M.inspectTooltip, M.inspectTooltipUnit = t, nil
@@ -259,12 +229,12 @@ local function UnitLevel(t, unit)
         elseif _G.InspectFrame and S.PublicText(InspectFrame.unit) then
             value, spec = InspectWindowLevel(unit)
         elseif M.config.inspectHovered then
+            -- The player confirmed the cost when turning it on: every hover asks, like the own tooltip shows it.
             M.inspectTooltipUnit = unit
-            if P.TooltipDetailKeyHeld(DetailKeyMode()) then value, spec = HoverLevel(unit) end
+            value, spec = HoverLevel(unit)
         end
         LevelLines(t, value, spec)
     end
-    ListenForInspectKey(M)
 end
 
 ------------------------------------------------------------------ unit lines
@@ -343,18 +313,16 @@ local function Unit(t, data)
     unit = unit or UnitDetails.Token(t, data)
     if not unit then return end
     local c = M.config
-    if NS.Client.modernEquipment then
-        Border.Unit(t, unit, c.borderColor)
-        if not c.titles then
-            PlainName(unit, nameText, c.hideRealm)
-        elseif c.hideRealm and nameRow then
-            HiddenLines.Realm(unit, nameText, nameRow)
-        end
-        HiddenLines.Lines(t, data, unit, c)
-        UnitMount(t, unit)
-        if c.mythicForces then Forces(t, unit, data.lines) end
-        if c.hideHealth then HideHealth(t) end
+    Border.Unit(t, unit, c.borderColor)
+    if not c.titles then
+        if not t.plainNameLine then PlainName(unit, nameText, c.hideRealm) end
+    elseif c.hideRealm and nameRow then
+        HiddenLines.Realm(unit, nameText, nameRow)
     end
+    HiddenLines.Lines(t, data, unit, c)
+    UnitMount(t, unit)
+    if c.mythicForces then Forces(t, unit, data.lines) end
+    if c.hideHealth then HideHealth(t) end
     local order = M.unitOrder
     if M.creatureOrder then
         local player = UnitIsPlayer(unit)
@@ -711,10 +679,7 @@ local function ReleaseLegacyHealth() Restore(M) end
 
 local function Cleared(tooltip)
     DetailText.Clear(tooltip)
-    if M.inspectTooltip == tooltip then
-        M.inspectTooltipUnit, M.inspectLinesAdded = nil, nil
-        ListenForInspectKey(M)
-    end
+    if M.inspectTooltip == tooltip then M.inspectTooltipUnit = nil end
     Border.Restore(tooltip)
     Restore(M, tooltip)
 end
@@ -733,15 +698,15 @@ local hookedTooltips = setmetatable({}, { __mode = "k" })
 HookUnitTooltip = function(tooltip)
     if hookedTooltips[tooltip] then return end
     tooltip:HookScript("OnHide", Hidden)
-    tooltip:HookScript("OnTooltipCleared", Cleared)
+    -- The MSUF unit panel view (TooltipLines.lua) is a plain frame without it.
+    if tooltip:HasScript("OnTooltipCleared") then tooltip:HookScript("OnTooltipCleared", Cleared) end
     hookedTooltips[tooltip] = true
 end
 
 local function Reset(self)
     DetailText.Clear()
     ClearHoverInspect()
-    self.inspectTooltip, self.inspectTooltipUnit, self.inspectLinesAdded = nil, nil, nil
-    ListenForInspectKey(self)
+    self.inspectTooltip, self.inspectTooltipUnit = nil, nil
     self.inspectGUID, self.pendingInspect = nil, nil
     self.mountGUID, self.mountName, self.mountCollected = nil, nil, nil
     self.forcesGUID, self.forcesPercent = nil, nil
@@ -754,11 +719,9 @@ end
 -- Hooks cannot be removed; they do nothing while the module is off.
 local function InstallDetails(self)
     Lines.Add(self, "Unit", Unit)
-    if NS.Client.modernEquipment then
-        Lines.Add(self, "Item", Item)
-        Lines.Add(self, "Spell", Spell)
-        Lines.Add(self, "Mount", Mount)
-    end
+    Lines.Add(self, "Item", Item)
+    Lines.Add(self, "Spell", Spell)
+    Lines.Add(self, "Mount", Mount)
     HookUnitTooltip(GameTooltip)
     hooksecurefunc("NotifyInspect", ObserveInspect)
     hooksecurefunc("ClearInspectPlayer", function() ObserveInspect() end)
@@ -782,8 +745,8 @@ end
 
 function M:Enable()
     ReadOrder(self)
-    if NS.Client.modernEquipment and NS.HostBridge then NS.HostBridge.ReleaseLegacyTooltipHealth = ReleaseLegacyHealth end
-    self.lastInspect, self.inspectKeyListening = Now(), nil
+    if NS.HostBridge then NS.HostBridge.ReleaseLegacyTooltipHealth = ReleaseLegacyHealth end
+    self.lastInspect = Now()
     self.context:Event("INSPECT_READY", InspectReady)
     Install(self)
     RefreshAnchor()

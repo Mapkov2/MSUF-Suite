@@ -60,15 +60,8 @@ tooltips.Run(Item, tooltip, { id = 123 })
 assert(#tooltip.lines == 0, "IDs appeared without Alt")
 alt = true
 module.config.showQuestCurrency, module.config.showAccountCurrency, module.config.showSpellIcon = true, true, true
-if forever then
-    module:Refresh()
-    tooltips.Run(Currency, tooltip, { id = 222 })
-    assert(#tooltip.lines == 1 and tooltip.lines[1][1] == "Currency ID"
-        and not context.events.ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED,
-        "Forever touched account currency or failed to display a public ID")
-    print("Suite Forever tooltip IDs passed")
-    return
-end
+-- WoW Forever runs the same account currency path: its own currency frame asks for the same data
+-- (Gethe forever d3c9f5a2, Blizzard_TokenUI/Camelot/Blizzard_TokenUI.lua).
 C_CurrencyInfo = {
     IsAccountCharacterCurrencyDataReady = function() return true end,
     FetchCurrencyDataFromAccountCharacters = function(id)

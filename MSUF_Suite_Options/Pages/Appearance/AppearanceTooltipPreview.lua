@@ -19,7 +19,7 @@ local SAMPLES = {
         icon = 135846, kind = function() return Tr("Spell") end,
         rows = { { "Cast time", "2.0 s" }, { "Range", function() return Tr("40 yd") end },
             { "School", function() return Tr("Frost") end } } },
-    [UNIT] = { id = "unit", label = "Units", name = function() return Tr("Thrynn") end,
+    [UNIT] = { id = "unit", label = "Units", own = true, name = function() return Tr("Thrynn") end,
         color = { r = 1, g = .49, b = .04 }, rows = PLAYER_ROWS },
     [QUEST] = { id = "quest", label = "Quests", name = function() return Tr("Quest objective progress") end,
         color = { r = 1, g = .82, b = .2 },
@@ -32,24 +32,27 @@ local SAMPLES = {
         icon = 538745, rows = { { "Consumables", "" }, { "", "" }, { "", "" } } },
     [MOUNT] = { id = "spell", mount = true, label = "Mount", name = function() return Tr("Mount") end,
         icon = 132261, rows = { { "Mount", "" }, { "", "" }, { "", "" } } },
-    [RIDER] = { id = "unit", mounted = true, label = "Mounted", name = function() return Tr("Thrynn") end,
+    [RIDER] = { id = "unit", mounted = true, own = true, label = "Mounted", name = function() return Tr("Thrynn") end,
         color = { r = 1, g = .49, b = .04 }, rows = PLAYER_ROWS },
 }
-local UNIT_CHOICES = { { "Player", UNIT } }
+-- Show me chips: { label, sample, chip width }. own: you, whose data the game reads directly; group: a group
+-- member, whose zone Blizzard gives; any other player shows item level and spec only through the confirmed inspect.
+local UNIT_CHOICES, STRANGER = { { "Player", UNIT, 64 } }, nil
 for _, data in ipairs({
-    { "Group member", "Elara", "Night Elf Druid" }, { "NPC", "Innkeeper", "Humanoid" },
-    { "Pet", "Swift Cat", "Beast" }, { "Dead", "Thrynn", "Dead" },
+    { "Group member", "Elara", "Night Elf Druid", 112, group = true }, { "Other player", "Kaelith", "Draenei Shaman", 100 },
+    { "NPC", "Innkeeper", "Humanoid", 52, npc = true }, { "Pet", "Swift Cat", "Beast", 52, npc = true },
+    { "Dead", "Thrynn", "Dead", 52, own = true },
 }) do
-    local player = data[1] == "Group member" or data[1] == "Dead"
     local index = #SAMPLES + 1
-    SAMPLES[index] = { id = "unit", label = data[1], nonPlayer = not player, dead = data[1] == "Dead",
-        name = function() return Tr(data[2]) end, color = SAMPLES[UNIT].color,
-        rows = { { data[3], "" }, { player and "Alliance" or "", "" }, { "", "" } } }
-    UNIT_CHOICES[#UNIT_CHOICES + 1] = { data[1], index }
+    SAMPLES[index] = { id = "unit", label = data[1], nonPlayer = data.npc, dead = data[1] == "Dead", own = data.own,
+        group = data.group, name = function() return Tr(data[2]) end, color = SAMPLES[UNIT].color,
+        rows = { { data[3], "" }, { data.npc and "" or "Alliance", "" }, { "", "" } } }
+    UNIT_CHOICES[#UNIT_CHOICES + 1] = { data[1], index, data[4] }
+    if not (data.npc or data.own or data.group) then STRANGER = index end
 end
 Preview.UnitChoices = UNIT_CHOICES
 local DETAIL_SAMPLES = {
-    titles = UNIT, itemLevel = UNIT, inspectHovered = UNIT, spec = UNIT, guildRank = UNIT,
+    titles = UNIT, itemLevel = UNIT, inspectHovered = STRANGER, spec = UNIT, guildRank = UNIT,
     target = UNIT, unitCombatStatus = UNIT, unitIdentityIcons = UNIT, unitFaction = UNIT, unitLocation = UNIT,
     unitTargeters = UNIT, hideHealth = UNIT, hideFaction = UNIT, hidePvP = UNIT, hideRealm = UNIT, hideGuild = UNIT,
     selfTarget = ENEMY, unitClassification = ENEMY, unitThreatStatus = ENEMY, unitThreatPercent = ENEMY, mythicForces = ENEMY,

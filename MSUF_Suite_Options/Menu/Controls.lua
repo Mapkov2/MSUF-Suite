@@ -248,7 +248,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     elseif type(rule.default) == "boolean" then
         row.kind = "toggle"
         row.get = function() return P.Get(id, Key()) == true end
-        row.set = function(value) P.Set(id, Key(), value == true) end
+        row.set = rule.costly and P.Costly.Setter(id, rule, Key) or function(value) P.Set(id, Key(), value == true) end
     elseif type(rule.default) == "number" then
         row.kind = "slider"
         row.min, row.max, row.default = rule.min, rule.max, rule.default
@@ -275,7 +275,7 @@ end
 
 function P.PaintSettingState(label, data)
     local value = data.get()
-    local color = value and value ~= data.offStep and T.colors.text or T.colors.muted
+    local color = data.stateColor and data.stateColor() or value and value ~= data.offStep and T.colors.text or T.colors.muted
     label:SetTextColor(color[1], color[2], color[3], 1)
 end
 function P.GateControls(ctx, id, entries, keyFn, editWhileOff)
@@ -361,7 +361,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             local widget = grid.controls[rule.key]
             local data = rows[index]
             if data.offStep then P.MergedRows.FormatOffStep(widget, data.offStep) end
-            local stateful = (data.kind == "toggle" or data.offStep) and pageKey:match("^suite_")
+            local stateful = data.stateColor or (data.kind == "toggle" or data.offStep) and pageKey:match("^suite_")
                 and pageKey ~= "suite_cooldownManager" and pageKey ~= "suite_buffReminders"
             entries[#entries + 1] = { rule = rule, widget = widget, row = id == "nameplates" and data or nil,
                 stateLabel = stateful and widget and (HM.GetControlLabel(widget) or HM.GetControlTitle(widget)), stateRow = stateful and data }

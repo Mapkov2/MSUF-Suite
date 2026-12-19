@@ -310,6 +310,11 @@ do
         local link = border.needsLink
         assert(border.hint and (not link or not link:IsShown() or link:GetWidth() >= link.text:GetUnboundedStringWidth()),
             "a clipped second requirement covers the border caption")
+        -- The costly inspect says so on its row: the "Costs performance" tag above its one-line reason.
+        assert(Nav.Reveal("tooltipDetails:inspectHovered", { quiet = true }))
+        local inspect = assert(mod.allSettings.Current(ui).rowByKey["tooltipDetails:inspectHovered"])
+        assert(inspect.costTag and inspect.costTag:GetText() == "Costs performance" and inspect.hint
+            and inspect.hint:GetText():find("hovered player's gear", 1, true), "the costly inspect row does not say what it costs")
         ui.body:SetSize(1500, 700)
         ui:Layout()
         Kind("item")
@@ -1042,8 +1047,8 @@ do
             end
         end
     end
-    assert(P.catalog.tooltipIDs.rules.idModifier.label == "Key for tooltip IDs and player details",
-        "E6: the detail key does not say what it reveals")
+    assert(P.catalog.tooltipIDs.rules.idModifier.label == "Key for tooltip IDs",
+        "E6: the ID key does not say what it reveals")
     -- E13: the Resource bar's switch is the parts list's switch only (no second "Resource bar" row in Basics).
     local power = Registry.Setting("skin:theme.tooltipLayout.unitPower")
     assert(power and power.noControl and not power.basics, "E13: the Resource bar is still a row of its own part")

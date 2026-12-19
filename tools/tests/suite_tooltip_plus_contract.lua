@@ -105,6 +105,7 @@ end
 function tooltip:Clear()
     if self.scripts.OnTooltipCleared then self.scripts.OnTooltipCleared(self) end
 end
+function tooltip:HasScript() return true end
 function tooltip:HookScript(name, callback)
     local old = self.scripts[name]
     self.scripts[name] = function(...) if old then old(...) end; callback(...) end

@@ -3,8 +3,8 @@ SUITE_OPTIONS_FIXTURE = true
 local fixture = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local options, suite = fixture.optionsNS, fixture.S
 
--- The shared detail key is a setting of the whole tooltip (pattern v2 registry): its old identity
--- lands on the editor's section, its row writes tooltipIDs and stays editable while IDs are off.
+-- The ID key is a setting of the whole tooltip (pattern v2 registry): its old identity lands on the
+-- editor's section, its row writes tooltipIDs and, since it reveals only IDs, follows the IDs switch.
 local registry = options.EditorRegistry.Get("tooltipAppearance")
 local key = "msufsuite.tooltipIDs.idModifier"
 local setting = assert(options.ResolveTooltipMenuTarget("suite_tooltips", { settingKey = key }))
@@ -14,10 +14,14 @@ assert(part.key == "tooltip" and setting.settingKey == key and setting.sectionId
 local rule = options.TooltipsKeys.Rule("tooltipIDs:idModifier")
 local control = assert(options.RuleRow("suite_tooltips", "tooltipAppearance", rule))
 assert(control.settingKey == key, "the shared detail key lost its saved setting identity")
-assert(not suite.Config("tooltipIDs").enabled and options.RuleEnabled("tooltipAppearance", rule) ~= false,
-    "turning IDs off also locked the shared key")
+local ids = suite.Config("tooltipIDs")
+assert(not ids.enabled and options.RuleEnabled("tooltipAppearance", rule) == false,
+    "the ID key stayed editable while IDs are off")
+ids.enabled = true
+assert(options.RuleEnabled("tooltipAppearance", rule) ~= false, "the ID key is locked while IDs are on")
 control.set(2)
-assert(suite.Config("tooltipIDs").idModifier == 2, "changing the detail key wrote another module")
+ids.enabled = false
+assert(ids.idModifier == 2, "changing the ID key wrote another module")
 assert(suite.Availability("tooltipIDs") and suite.Availability("itemCounts"), "the client's tooltip details are unavailable")
 assert(options.catalog.tooltipVisibility.rules.inCombat.hidden and options.catalog.tooltipVisibility.rules.inInstances.hidden,
     "the Tooltip page offered a separate combat or instance switch")

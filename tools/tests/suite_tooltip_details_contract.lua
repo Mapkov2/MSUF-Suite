@@ -40,8 +40,10 @@ local modules = {}
 S.Install = function(id, m) modules[id] = m end
 local combat = false
 local panelPositioner
+local panelObservers = {}
 local bridge = {
     SetUnitFrameTooltipPanelPositioner = function(positioner) panelPositioner = positioner end,
+    SetUnitFrameTooltipPanelObserver = function(observer, key) panelObservers[key or "vitals"] = observer return true end,
     OwnsUnitFrameTooltip = function(tip) return tip._msufUnitTooltipOwner ~= nil end,
 }
 local NS = { Client = { modernEquipment = true }, HostBridge = bridge,
@@ -82,6 +84,7 @@ function tooltip:Hide()
     self.shown = false
     if was and self.scripts.OnHide then self.scripts.OnHide(self) end
 end
+function tooltip:HasScript() return true end
 function tooltip:HookScript(name, callback)
     local old = self.scripts[name]
     self.scripts[name] = function(...) if old then old(...) end; callback(...) end
@@ -184,10 +187,6 @@ C_Spell = { GetSpellTexture = function() return 4321 end }
 
 local tooltips = Support.TooltipFixture(root, S, NS)
 Support.LoadTooltipPositions(root, NS)
-local keyMode = { idModifier = 4 }
-S.Config = function(id) assert(id == "tooltipIDs"); return keyMode end
-local alt = false
-IsAltKeyDown = function() return alt end
 local mountReaderPath = root .. "/MSUF_Suite/Core/UnitMount.lua"
 assert(loadfile(mountReaderPath))("test", NS)
 local private = {}
@@ -282,18 +281,14 @@ combat = false
 Leave()
 InspectFrame.shown, InspectFrame.unit = false, nil
 
--- Hovered players' item levels are a separate opt-in that sends requests.
+-- Hovered players' item levels are a separate, confirmed opt-in that sends a
+-- request on every hover, without a key.
 m.config.inspectHovered = true
 m:Refresh()
 now = 1010
-keyMode.idModifier = 1
 Build("party2")
-Check(inspectRequests == 0, "a hover without the detail key requested inspection")
-m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LSHIFT", 1)
-Check(inspectRequests == 0, "a different key requested inspection")
-alt = true
-m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LALT", 1)
 Check(inspectRequests == 1 and m.pendingInspect.guid == "GUID-party2", "an eligible hover did not request once")
+Check(not m.events.MODIFIER_STATE_CHANGED, "hovered inspect still listens for a key")
 tooltips.Run(Enum.TooltipDataType.Unit, tooltip, Data("party2"))
 Check(inspectRequests == 1, "a rebuild duplicated the request")
 m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-other")
@@ -302,10 +297,6 @@ local shows = tooltip.shows
 m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-party2")
 Check(LineValue("Item level") == "180" and not m.pendingInspect and tooltip.shows == shows + 1,
     "the hover completion did not paint and size its level")
-shows = tooltip.shows
-m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LALT", 1)
-Check(tooltip.shows == shows and inspectRequests == 1, "pressing the key again appended duplicate details")
-keyMode.idModifier = 4
 Build("party2")
 Check(inspectRequests == 1 and LineValue("Item level") == "180", "the completed hover was not cached")
 Leave()
@@ -328,7 +319,6 @@ Check(not LineValue("Item level") or LineValue("Item level") ~= "180", "a stale 
 Leave()
 -- Quiet period after any request: one delayed attempt, cancelled by others.
 now = 1022
-keyMode.idModifier, alt = 1, true
 Build("delayed")
 -- The module's waits are context timers (ctx:After keeps one handle per
 -- function); the retry is the one After handle.
@@ -350,13 +340,8 @@ Check(retry and retry:Pending() and retry.due == now + 3 and inspectRequests == 
 Build("delayed")
 Check(retry.due == 1025, "the same hover scheduled a second retry")
 now = 1025
-alt = false
 RunDue()
-Check(inspectRequests == 2 and not m.pendingInspect, "a released detail key still sent a delayed inspect request")
-alt = true
-m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LALT", 1)
 Check(inspectRequests == 3 and m.pendingInspect.guid == "GUID-delayed", "the delayed attempt did not request")
-keyMode.idModifier = 4
 Foreign("external")
 Check(not m.pendingInspect, "a foreign request did not take over the inspect buffer")
 Leave()
@@ -900,6 +885,11 @@ do
     Check(rawequal(paints[1].alphaSecret, pvpFlag), "a secret PvP flag did not reach the faction icon")
     Leave()
     combat = false
+    -- Forever shares Retail's tooltip data (Gethe forever d3c9f5a2): its name and health bar details run too.
+    m.config = { anchor = 1, growth = 1, titles = false, hideHealth = true }
+    Build("party2")
+    Check(nameText.text == "Elemental" and health.alpha == 0, "Forever skipped the plain name or the hidden health bar")
+    Leave()
     m.config = settings
     NS.Client.modernEquipment, NS.Client.isForever = true, false
 end
@@ -944,20 +934,89 @@ do
 
     m.config.itemLevel, m.config.inspectHovered = true, true
     m:Refresh()
-    keyMode.idModifier, alt, now = 1, false, now + 30
+    now = now + 30
     owned.primary, owned.lines, owned.tooltipType = Data("ownedParty"), {}, Enum.TooltipDataType.Unit
+    local requests, sharedShows = inspectRequests, tooltip.shows
     tooltips.Run(Enum.TooltipDataType.Unit, owned, owned.primary)
     owned:Show()
-    local requests, sharedShows = inspectRequests, tooltip.shows
-    alt = true
-    m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LALT", 1)
     Check(inspectRequests == requests + 1 and m.pendingInspect.guid == "GUID-ownedParty",
-        "the inspect modifier missed the owned tooltip")
+        "the hover inspect missed the owned tooltip")
     m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-ownedParty")
     local found
     for _, line in ipairs(owned.lines) do if line[1] == "Item level" then found = line[2] end end
     Check(found == tostring(inspectLevel) and tooltip.shows == sharedShows, "inspect result reached the wrong tooltip")
     owned:Hide()
+end
+-- MSUF's own unit panel (unit frame provider "MSUF") gets the same details:
+-- the shared lines hand Tooltip details a plain frame view of the panel.
+do
+    local function Text()
+        local text = { color = { 1, 1, 1, 1 }, points = {} }
+        function text:SetText(value) self.text = value end
+        function text:GetText() return self.text end
+        function text:SetTextColor(r, g, b, a) self.color = { r, g, b, a or 1 } end
+        function text:GetTextColor() return unpack(self.color) end
+        function text:GetFont() return "font", 10, "" end
+        function text:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        function text:Show() self.shown = true end
+        function text:Hide() self.shown = false end
+        function text:GetStringWidth() return 50 end
+        text.SetWordWrap, text.SetJustifyH, text.SetWidth = function() end, function() end, function() end
+        return text
+    end
+    local function PlainFrame()
+        local frame = { shown = true, scripts = {}, texts = {} }
+        -- A plain frame has no tooltip scripts; the client refuses to hook one.
+        function frame:HasScript(name) return name == "OnShow" or name == "OnHide" end
+        function frame:HookScript(name, callback)
+            assert(self:HasScript(name), "Frame doesn't have a " .. name .. " script")
+            local old = self.scripts[name]
+            self.scripts[name] = function(...) if old then old(...) end callback(...) end
+        end
+        function frame:CreateFontString()
+            local text = Text()
+            self.texts[#self.texts + 1] = text
+            return text
+        end
+        function frame:Show() self.shown = true end
+        function frame:IsShown() return self.shown end
+        function frame:Hide()
+            local was = self.shown
+            self.shown = false
+            if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+        end
+        function frame:SetHeight(value) self.height = value end
+        function frame:GetHeight() return self.height end
+        function frame:GetWidth() return 260 end
+        frame.SetAllPoints = function() end
+        return frame
+    end
+    local panel = PlainFrame()
+    panel.height = 90
+    for _, key in ipairs({ "name", "line2", "line3", "line4", "line5" }) do panel[key] = Text() end
+    panel.name:SetText("Plain name <AFK>")
+    local view
+    CreateFrame = function() view = PlainFrame() return view end
+    local settings = m.config
+    m.config = { guildRank = true, target = true, selfTarget = true, anchor = 1, growth = 1, titles = true }
+    local errors = #reported
+    Check(panelObservers.lines, "the shared tooltip lines do not watch the MSUF unit panel")
+    panelObservers.lines(panel, "party1")
+    local rows = {}
+    for i = 1, #view.texts, 2 do
+        if view.texts[i].shown then rows[view.texts[i].text] = view.texts[i + 1].text end
+    end
+    Check(#reported == errors, "Tooltip details raised on the MSUF unit panel: " .. tostring(reported[#reported]))
+    Check(rows["Guild rank"] == "Officer" and rows.Target ~= nil and panel.height == 90 + 2 * 12,
+        "Tooltip details did not reach the MSUF unit panel")
+    panel:Hide()
+    Check(panel.height == 90 and not view.texts[1].shown, "the hidden MSUF unit panel kept its details")
+    -- Without titles Tooltip details writes the plain name; the host's line already is one.
+    m.config.titles = false
+    panel:Show()
+    panelObservers.lines(panel, "party2")
+    Check(panel.name.text == "Plain name <AFK>", "Tooltip details overwrote the MSUF panel's name line")
+    m.config = settings
 end
 m.active = false
 m:Disable()
