@@ -778,7 +778,7 @@ function Time.Simulate(entry, duration)
         Time.Refresh(entry, "full")
     else
         ClearCharge(icon)
-        CountOff(icon)
+        Time.SimulateCount(entry, nil)
     end
 end
 
@@ -805,5 +805,6 @@ end
 function Time.SimulateCount(entry, count)
     local icon = entry.icon
     if not icon then return end
+    count = count or entry.sampleCount
     if count and icon.stackOn then ShowCount(icon, count) else CountOff(icon) end
 end

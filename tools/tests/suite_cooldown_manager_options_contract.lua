@@ -3891,6 +3891,7 @@ do
         SetKeybind = function(entry, text) entry.keyText = text end,
     }
     C.TrackingBars = { Charges = function(icon, charges) icon.sampleCharges = charges end }
+    C.Time = { SimulateCount = function(entry, count) entry.icon.sampleCount = count or entry.sampleCount end }
     C.AuraButtons = { Sample = function(parent, row, view, ov, texture, name)
         row = row or Widget("Frame", parent)
         row.ov, row.texture, row.label = ov, texture, name
@@ -3931,8 +3932,9 @@ do
         and holder.keys[1] == "s1" and holder.keys[2] == "s2" and holder.keys[3] == "s3"
         and holder.dim[1] == false and holder.dim[2] == true, "the canvas must publish its items, keys and dim flags")
     assert(holder.fakes[1].applied and holder.fakes[1].ov == C.spells.e.s1
-        and holder.fakes[1].keyText == "1" and holder.icons[1].sampleCharges.maxCharges == 3,
-        "preview must pass spell choices, keybind and charge samples through the shared painters")
+        and holder.fakes[1].keyText == "1" and holder.icons[1].sampleCharges.maxCharges == 3
+        and holder.icons[1].sampleCount == 3,
+        "preview must pass spell choices, keybind, charge and stack samples through the shared painters")
     assert(C.Preview.Render(stage, "bar", 400, 100) == holder and holder.kind == 3 and holder.items == holder.rows
         and holder.count == 1 and holder.keys[1] == "a1" and holder.keys[2] == nil and holder.dim[2] == nil,
         "buff bars publish their rows, and stale keys are cleared")

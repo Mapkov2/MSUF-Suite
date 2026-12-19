@@ -2461,6 +2461,7 @@ do
     C.Icons.Apply=function() end
     C.Icons.SetKeybind=function() end
     C.TrackingBars={Charges=function() end}
+    C.Time={SimulateCount=function() end}
     C.Icons.CreateStandalone=function(parent) return CreateFrame("Frame",nil,parent) end
     C.Icons.StyleIcon=function(icon,view) icon.styleGen,icon.styleView=view.styleGen,view;icon:SetSize(1,1) end
     C.Icons.SetTexture=function(icon,texture) if icon.lastTex~=texture then icon.lastTex=texture;icon:SetTexture(texture) end end

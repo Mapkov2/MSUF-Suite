@@ -250,7 +250,10 @@ local function StylePlain(icon, view, width, height)
             Icons.PaintReadiness(icon)
         end
     end
-    PlaceText(icon.count, icon, view.stackPos or 9, K.Pixels(1) + border, view.stackX, view.stackY)
+    -- Live buff icons (AuraButtons Style) place the count from the art inside the border; buff-bar
+    -- views reach this path only as menu samples, which must show the live position.
+    local countInset = K.Pixels(1) + (K.AURA_KINDS[view.kind] and 2 or 1) * border
+    PlaceText(icon.count, icon, view.stackPos or 9, countInset, view.stackX, view.stackY)
     PlaceCountLevel(icon, view)
     StyleKey(icon, view)
     if icon.chargeCd then C.TrackingBars.StyleChargeText(icon, view) end

@@ -98,6 +98,9 @@ local canvases = {}  -- canvas holders by parent
 local tick = 0
 -- Timer-bar charge segments of a canvas icon at rest.
 local SAMPLE_CHARGES = { maxCharges = 3, currentCharges = 2, isActive = false }
+-- The stack count a canvas icon draws when nothing else sets one (Time.SimulateCount),
+-- so the Stacks part always has a number to drag.
+local SAMPLE_STACKS = 3
 
 local function Duration(icon)
     local d = durations[icon]
@@ -552,7 +555,7 @@ local function Icons(holder, view, count, slot)
             icon = C.Icons.CreateStandalone(holder)
             icons[i] = icon
             -- A plain sample entry lets the glow and time layers find the bar.
-            fakes[i] = { key = "preview", src = "p", id = i, family = 1, ov = EMPTY, icon = icon, canvas = true }
+            fakes[i] = { key = "preview", src = "p", id = i, family = 1, ov = EMPTY, icon = icon, canvas = true, sampleCount = SAMPLE_STACKS }
             icon.entry = fakes[i]
         end
         local fake = fakes[i]
@@ -571,6 +574,7 @@ local function Icons(holder, view, count, slot)
             C.Icons.StyleIcon(icon, view)
         end
         C.Icons.Apply(fake)
+        if icon.countOff ~= false then C.Time.SimulateCount(fake, nil) end
         local keyText = entry and entry.keyText
         C.Icons.SetKeybind(fake, keyText and keyText ~= "" and keyText or tostring(i))
         if icon.pvChargeView ~= view or icon.pvChargeStyle ~= view.styleGen then
