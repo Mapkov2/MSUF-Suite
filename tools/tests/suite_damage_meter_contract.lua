@@ -97,6 +97,8 @@ function Region:SetColorTexture(r,g,b,a) self.color={r,g,b,a} end
 function Region:SetDrawLayer(layer,level) self.drawLayer={layer,level} end
 function Region:SetAtlas(atlas) self.atlas=atlas end
 function Region:SetFont(path,size,flags) self.font={path,size,flags};return true end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function Region:GetStringWidth() return 80 end
 MSUF_ApplyFontScaleAnimationMode=function(region,flags) region.scaleModeFlags=flags end
 function Region:SetTextColor(r,g,b) self.textColor={r,g,b} end
 local strictFontText=false

@@ -52,6 +52,19 @@ assert(blizzardApplies == 4, "disabled Suite skin repainted Blizzard fonts")
 -- SetStyledFont caching: repeat calls skip redundant SetFont, external direct
 -- mutations invalidate via readback, and fallback fonts are never cached.
 GameFontHighlightSmall = { GetFont = function() return "Native.ttf", 12, "" end }
+-- The client's side of a font file: a file it has not loaded yet (cold) measures nothing.
+local cold, timers = {}, {}
+C_Timer = { After = function(delay, callback) timers[#timers + 1] = { delay, callback } end }
+local menuChanges = 0
+function S.MenuChanged() menuChanges = menuChanges + 1 end
+NS.FontFileApplied = function(text, file) return text.file == file end
+CreateFrame = function()
+    return { CreateFontString = function()
+        return { Hide = function() end, SetText = function() end,
+            SetFont = function(self, file) self.file = file end,
+            GetStringWidth = function(self) return cold[self.file] and 0 or 80 end }
+    end }
+end
 local setFontCalls, allowCustom = 0, true
 local fs = {
     SetFont = function(self, p, sz, fl)
@@ -88,6 +101,40 @@ local beforeRetry = setFontCalls
 S.SetStyledFont(fs, "Missing.ttf", 14, "OUTLINE", 1, false)
 assert(setFontCalls == beforeRetry + 1 and fs.p == "Missing.ttf",
     "fallback result was cached and blocked retry once font loaded")
+
+-- A module's own font the client has not loaded yet: the bridge looks again and, once the file measures,
+-- draws every active module anew. MSUF settles its global font itself.
+do
+    local function Fire() return table.remove(timers, 1)[2]() end
+    local before, revision = #applied, S.FontRevision
+    cold["Cold.ttf"], cold[path] = true, true
+    S.SetStyledFont(fs, "Cold.ttf", 12, "OUTLINE", 1, false)
+    S.SetStyledFont(fs, path, 12, "OUTLINE", 1, false)
+    assert(#timers == 1 and timers[1][1] == 0.3, "a cold font is looked at again, MSUF's own is not")
+    Fire()
+    assert(#applied == before and #timers == 1, "a font that is still cold redrew the modules")
+    cold["Cold.ttf"] = nil
+    Fire()
+    assert(#applied == before + 4 and S.FontRevision == revision + 1 and #timers == 0 and menuChanges == 1,
+        "a loaded font did not redraw the active modules and the menu once")
+    S.SetStyledFont(fs, "Cold.ttf", 12, "OUTLINE", 1, false)
+    assert(#timers == 0, "a settled font was watched again")
+    -- A full font apply that already drew the loaded file leaves nothing to redraw.
+    cold["Late.ttf"] = true
+    S.SetStyledFont(fs, "Late.ttf", 12, "OUTLINE", 1, false)
+    cold["Late.ttf"] = nil
+    S.ApplyGlobalFont(true)
+    before = #applied
+    Fire()
+    assert(#applied == before and #timers == 0, "a font drawn by a full apply was drawn again")
+    -- A file that never loads is given up after the last look.
+    cold["Never.ttf"] = true
+    S.SetStyledFont(fs, "Never.ttf", 12, "OUTLINE", 1, false)
+    for _ = 1, 6 do Fire() end
+    assert(#timers == 0 and #applied == before, "a font that never loads kept its timer")
+    S.SetStyledFont(fs, "Never.ttf", 12, "OUTLINE", 1, false)
+    assert(#timers == 0, "a given-up font was watched again")
+end
 
 -- Blizzard's own damage numbers (Your hits in a group) take the combat text font at login.
 do

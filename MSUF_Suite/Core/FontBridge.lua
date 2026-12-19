@@ -36,6 +36,13 @@ local function ApplyBlizzardFont()
         typography.ApplyConfigured()
     end
 end
+local function ApplyModules()
+    local order = S.order
+    for i = 1, #order do
+        local id = order[i]
+        if S.states[id].active then S.Apply(id) end
+    end
+end
 function S.ApplyGlobalFont(force)
     if not S.started then return end
     local path, epoch = NS.GlobalFontPath(), _G.MSUF_FontApplyEpoch
@@ -43,11 +50,7 @@ function S.ApplyGlobalFont(force)
     lastPath, lastEpoch = path, epoch
     S.FontRevision = S.FontRevision + 1
     ApplyBlizzardFont()
-    local order = S.order
-    for i = 1, #order do
-        local id = order[i]
-        if S.states[id].active then S.Apply(id) end
-    end
+    ApplyModules()
 end
 _G.MSUFSuite_ApplyFontsFromMSUF = S.ApplyGlobalFont
 
@@ -81,9 +84,64 @@ S.NativeFontPath = NativeFont
 -- font never leaves a string without any font.
 local styledFontState = setmetatable({}, { __mode = "k" })
 
+-- The client loads a font file at its first use in a session. Until then it may refuse the file, or
+-- accept it and draw no glyphs. MSUF settles its global font (the cold-start font coordinator in its
+-- Runtime/MSUF_FontRuntime.lua) and applies the Suite again. A font a module chose for itself gets the
+-- same second look here: a hidden string measures the file a few moments later, and once it measures,
+-- every active module draws again.
+local settledFonts, coldFonts = {}, {} -- path -> true; path -> S.FontRevision at its last cold use
+local SETTLE_DELAYS = { 0.3, 0.7, 1, 2, 4, 8 }
+local fontProbe, settleAttempt
+local function FontMeasures(path)
+    if not fontProbe then
+        fontProbe = CreateFrame("Frame"):CreateFontString()
+        fontProbe:Hide()
+    end
+    if fontProbe:SetFont(path, 14, "") == false and not NS.FontFileApplied(fontProbe, path) then return false end
+    fontProbe:SetText("ABCabcgjpqy0123")
+    return fontProbe:GetStringWidth() > 0
+end
+
+local function SettleFonts()
+    local redraw
+    for path, revision in pairs(coldFonts) do
+        if FontMeasures(path) then
+            settledFonts[path], coldFonts[path] = true, nil
+            -- A full font apply after the last cold use has already drawn the loaded file.
+            redraw = redraw or revision == S.FontRevision
+        end
+    end
+    if redraw then
+        S.FontRevision = S.FontRevision + 1
+        ApplyModules()
+        S.MenuChanged()
+    end
+    settleAttempt = next(coldFonts) and settleAttempt + 1 or nil
+    if SETTLE_DELAYS[settleAttempt] then
+        C_Timer.After(SETTLE_DELAYS[settleAttempt], SettleFonts)
+        return
+    end
+    -- A file that never loads keeps its fallback and is not measured again this session.
+    for path in pairs(coldFonts) do settledFonts[path], coldFonts[path] = true, nil end
+    settleAttempt = nil
+end
+
+local function WatchFont(path)
+    local revision = S.FontRevision
+    if coldFonts[path] == revision then return end
+    if path == S.GlobalFontPath() or FontMeasures(path) then
+        settledFonts[path], coldFonts[path] = true, nil
+        return
+    end
+    coldFonts[path] = revision
+    if not settleAttempt then C_Timer.After(SETTLE_DELAYS[1], SettleFonts) end
+    settleAttempt = 1
+end
+
 local function ApplyFont(fontString, path, size, flags)
     path = path or S.GlobalFontPath()
     flags = flags or ""
+    if not settledFonts[path] then WatchFont(path) end
     -- MSUF's setter answers the client's own result on Retail and Forever
     -- (Kernel/MSUF_Libs.lua of the Classic host): false is a refused font,
     -- unless the string shows the requested file anyway (Platform.lua).

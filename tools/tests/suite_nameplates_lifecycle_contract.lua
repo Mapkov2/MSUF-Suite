@@ -22,6 +22,11 @@ hooksecurefunc = function(owner, method, callback)
 end
 function CreateFrame()
     local frame = {}
+    -- FontBridge.lua measures a font file on a hidden string: every file here is loaded.
+    function frame:CreateFontString()
+        return { Hide = function() end, SetFont = function() end, SetText = function() end,
+            GetStringWidth = function() return 80 end }
+    end
     function frame:SetScript(_, fn) self.event = fn end
     function frame:RegisterEvent(name) events[name] = self end
     function frame:UnregisterEvent(name) events[name] = nil end
@@ -830,6 +835,7 @@ end
 do
     NS.Suite = NS
     GameFontHighlightSmall = { GetFont = function() return "fallback.ttf", 10, "" end }
+    NS.GlobalFontPath = function() return "fallback.ttf" end
     assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("Suite", NS)
     assert(loadfile(source .. "/Text.lua"))("Nameplates", private)
     local Text = private.Text
