@@ -509,6 +509,15 @@ do
     config.bar1FullScreen, config.bar1Layer, config.bar2Enabled = false, -1, false
     S.Apply("dataTexts")
 end
+do
+    -- A hidden place leaves the bar and keeps its data; showing it again brings the same data back.
+    local slots, choice = M.bars[1].slots, M.config.bar1Slot2
+    assert(S.Set("dataTexts", "bar1Slot2Hidden", true))
+    assert(not slots[2]:IsShown() and slots[2].source == nil and M.config.bar1Slot2 == choice
+        and slots[1]:IsShown() and slots[3]:IsShown(), "hiding a place did not take only that place off the bar")
+    assert(S.Set("dataTexts", "bar1Slot2Hidden", false))
+    assert(slots[2]:IsShown() and slots[2].source == "durability", "showing a hidden place did not bring its data back")
+end
 money = W.secret
 W.Event("PLAYER_MONEY")
 assert(M.bars[1].slots[1].text == "Gold: —", "secret gold was formatted")

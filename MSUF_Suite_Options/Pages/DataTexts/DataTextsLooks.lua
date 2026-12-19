@@ -136,7 +136,7 @@ local function Strip(parent, config, bar, sources)
     local count, prefix = 0, bar and "bar" .. bar .. "Slot"
     for i = 1, sources and #sources or Suite.DataTextSlotLimit do
         local block = prefix and prefix .. i or ""
-        local source = sources and sources[i] or Suite.DataTextSourceKeys[config[block]]
+        local source = sources and sources[i] or not config[block .. "Hidden"] and Suite.DataTextSourceKeys[config[block]]
         if source then
             count = count + 1
             local text = strip.labels[count] or parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

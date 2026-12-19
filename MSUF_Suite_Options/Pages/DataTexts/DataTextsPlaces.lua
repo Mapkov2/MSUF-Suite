@@ -58,6 +58,24 @@ local function SelectSlot(button)
     P.DataTextsShell.SelectPlace(button.slot)
 end
 
+-- The check on a place: off hides the place on the bar and keeps its data.
+local function ShownCheck(button)
+    local check = CreateFrame("Button", nil, button)
+    check:SetSize(18, 18)
+    check:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
+    check.box, check.fill, check.tick = T.MenuCheck(check)
+    check.box:SetPoint("CENTER", check, "CENTER")
+    check.box:SetSize(15, 15)
+    check.fill:SetSize(13, 13)
+    check.tick:SetSize(10, 10)
+    check:SetScript("OnClick", function()
+        local key = button.dataKey .. "Hidden"
+        if not P.Combat() then P.Set(ID, key, not P.Get(ID, key)) end
+    end)
+    M.AddTooltip(check, Tr("Show on the bar"))
+    button.showCheck = check
+end
+
 -- Reuse the preview's guarded slot drag, including the drop marker and profile check.
 local function SlotList(env, row, bar, slot)
     local host = CreateFrame("Frame", nil, row.frame)
@@ -75,6 +93,7 @@ local function SlotList(env, row, bar, slot)
         button.slot, button.dataKey = i, "bar" .. bar .. "Slot" .. i
         button.value:SetText(tostring(i))
         button:SetScript("OnClick", SelectSlot)
+        ShownCheck(button)
         Preview.BindSlotDrag(list, button)
         list.slots[i] = button
     end
@@ -103,6 +122,10 @@ local function SlotList(env, row, bar, slot)
                 local name = Suite.DataTextSources[Suite.DataTextSourceIndex[source]]
                 button.name:SetText(Tr(short[source] or name))
                 Select(button, i == slot)
+                local hidden = list.config[button.dataKey .. "Hidden"] == true
+                T.PaintMenuCheck(button.showCheck.box, button.showCheck.fill, button.showCheck.tick, not hidden)
+                button.value:SetAlpha(hidden and 0.45 or 1)
+                button.name:SetAlpha(hidden and 0.45 or 1)
             end
         end
         for i = #list.entries, count + 1, -1 do list.entries[i] = nil end

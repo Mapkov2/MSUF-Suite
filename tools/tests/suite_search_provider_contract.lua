@@ -263,7 +263,7 @@ do
         for place = 7, Suite.DataTextSlotLimit do
             local slot = "bar" .. bar .. "Slot" .. place
             for _, field in ipairs(Suite.DataTextSlotSuffixes) do
-                if field ~= "MenuLabel" then
+                if field ~= "MenuLabel" and field ~= "Hidden" then
                     Check(dataRows[slot .. field], "search lost a generated data-text control: " .. slot .. field)
                 end
             end

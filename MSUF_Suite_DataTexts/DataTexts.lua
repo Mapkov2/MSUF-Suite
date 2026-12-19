@@ -472,7 +472,8 @@ end
 -- source), its scale, wheel and background.
 local function RefreshSlot(button, c, index, slot, style, font)
     local block = "bar" .. index .. "Slot" .. slot
-    local choice = c[block]
+    -- A hidden place runs as an empty one; its data stays saved.
+    local choice = c[block .. "Hidden"] and NS.DataTextSourceIndex.none or c[block]
     local key = NS.DataTextSourceKeys[choice]
     if key ~= "compass" and button.dataCompass then Compass.ClearSlot(button) end
     button.extra = nil

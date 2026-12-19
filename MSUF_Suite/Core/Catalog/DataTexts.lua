@@ -262,7 +262,7 @@ local templates, templateMeta, templateOrder, legacy = {}, {}, {}, {}
 local dynamic, dynamicCtx, dynamicOrder, dynamicCursor = {}, {}, {}, 1
 NS.DataTextSlotSuffixes = { "", "Broker", "Currency", "MaxWidth", "Placement", "Weight", "Padding",
     "Background", "Alpha", "IconColor", "TextColorMode", "LabelColor", "ValueColor",
-    "Scale", "Stat", "MenuLabel", "MenuSound" }
+    "Scale", "Stat", "MenuLabel", "MenuSound", "Hidden" }
 
 local function MakeBarCtx(id)
     local p, barTitle = "bar" .. id, BAR_TITLE:format(id)
@@ -347,7 +347,9 @@ local function InitBarTemplates()
         MenuLabel = { B.String("", "Button label", "", 64), "Blocks", nil, MICRO_VALUES },
         MenuSound = { Bool("", "Sound effects", true), "Blocks", nil, MICRO_VALUES },
         Stat = { Choice("", "", NS.DataTextStat.CRIT, NS.DataTextStatLabels), "Blocks", NS.Text("Place %d stat"), STAT_VALUES },
+        Hidden = { Bool("", "", false), "Blocks", NS.Text("Hide place %d") },
     }
+    slotProtos.Hidden[1].hidden = true -- the place cell's check is its control; no search row (16-bar search budget)
     RegisterSlotTemplates(prefix, slotProtos, 1, 6, NS.DataTextSlotSuffixes, true)
     for _, cond in ipairs(NS.DataTextLoadConditions) do
         BindTemplate("LoadCond" .. cond[1], Bool(prefix .. "LoadCond" .. cond[1], cond[2], false), "Load", "Enabled", nil, nil, true)

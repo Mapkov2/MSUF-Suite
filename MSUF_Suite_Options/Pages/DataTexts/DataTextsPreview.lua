@@ -258,7 +258,7 @@ local function Entries(ui, config, style)
         local block = prefix .. slot
         local choice = config[block]
         button.dataKey, button.dataChoice = block, choice
-        local source = choice and Suite.DataTextSourceKeys[choice]
+        local source = choice and not config[block .. "Hidden"] and Suite.DataTextSourceKeys[choice]
         local compass = source == "compass"
         -- Only Compass.LayoutSlot stores this field; widget stand-ins answer any key.
         if not compass and rawget(button, "dataCompass") then Compass.ClearSlot(button) end
