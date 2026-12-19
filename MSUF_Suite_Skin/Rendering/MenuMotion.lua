@@ -28,6 +28,9 @@ end
 
 local function TrackChecked(frame, owner, kind)
     if kind ~= "ScrollFrame" and NoMotionBinding(frame) then return false, false end
+    -- A map canvas (MapCanvasScrollControllerMixin) eases its own pan and zoom, and a zoom
+    -- jumps its offset: a leaf without scroll motion, its pooled pins are no menu content.
+    if kind == "ScrollFrame" and Safety.HasMethod(frame, "SetNormalizedVerticalScroll") then return true, false end
     if NS.Client.isForever and NS.ForeverGroupFinder.IsActivityList(frame) then return false, false end
     local collection = NS.CollapseCollections.Track(frame, owner)
     if Safety.HasMethod(frame, "GetDataProvider") and Safety.HasMethod(frame, "RegisterCallback") then

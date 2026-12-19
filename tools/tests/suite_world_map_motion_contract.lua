@@ -69,17 +69,25 @@ local function Run(flavor)
     end
     local map = Frame(UIParent, true)
     local canvasScroll, canvas = Scroll(map)
-    -- The canvas template has no scroll scripts; the map pans through SetVerticalScroll.
-    -- Its setter lives on the widget metatable, as on a real frame.
-    canvasScroll.scripts.OnVerticalScroll, canvasScroll.scripts.OnScrollRangeChanged = nil, nil
-    local pan = canvasScroll.SetVerticalScroll
-    canvasScroll.SetVerticalScroll = nil
-    setmetatable(canvasScroll, { __index = { SetVerticalScroll = pan,
-        GetVerticalScrollRange = function(self) return self.range or 300 end } })
+    -- A template without scroll scripts scrolls through SetVerticalScroll.
+    -- The setter lives on the widget metatable, as on a real frame.
+    local function SetterOnly(scroll)
+        scroll.scripts.OnVerticalScroll, scroll.scripts.OnScrollRangeChanged = nil, nil
+        local setter = scroll.SetVerticalScroll
+        scroll.SetVerticalScroll = nil
+        setmetatable(scroll, { __index = { SetVerticalScroll = setter,
+            GetVerticalScrollRange = function(self) return self.range or 300 end } })
+        return setter
+    end
+    local pan = SetterOnly(canvasScroll)
+    -- MapCanvasScrollControllerMixin: the canvas eases its own pan and zoom.
+    canvasScroll.SetNormalizedVerticalScroll = Noop
     local quest = Frame(map, true)
     local questScroll = Scroll(quest)
+    local plainScroll = Scroll(quest)
+    SetterOnly(plainScroll)
     map.ScrollContainer, map.QuestLog = canvasScroll, quest
-    map.children, quest.children = { canvasScroll, quest }, { questScroll }
+    map.children, quest.children = { canvasScroll, quest }, { questScroll, plainScroll }
     if forever then
         -- Native Forever XML adds these even in keyboard/mouse mode.
         canvas.smartNavigationIgnored = true
@@ -101,32 +109,40 @@ local function Run(flavor)
     Check(Legacy.states[questScroll] ~= nil, flavor .. ": quest list lost its scroll motion")
     Check(Content.HasOpeningFade(quest) == forever, flavor .. ": quest opening scope changed")
     Check(Content.HasOpeningFade(map) == not forever, flavor .. ": map root has an unexpected opening fade")
-    Check((Legacy.states[canvasScroll] ~= nil) == not forever,
-        flavor .. ": native map canvas was adopted as a legacy list")
+    Check(Legacy.states[canvasScroll] == nil, flavor .. ": native map canvas was adopted as a legacy list")
+    -- Pooled pins stay canvas children: walking them spends the discovery budget.
+    for _, state in pairs(Menus.states) do
+        for index = 1, state.length or 0 do
+            Check(state.records[index].frame ~= canvas, flavor .. ": motion discovery entered native map content")
+        end
+    end
     Check(not painted[canvas] and not painted[exploration] and not painted[details],
         flavor .. ": semantic map content was skinned")
 
     map:Fire("OnShow")
+    -- A zoom jumps the canvas offset with its scale; a translation there slides the map.
     canvasScroll:SetVerticalScroll(64)
     -- A script hook here would become the canvas's own OnVerticalScroll handler.
     Check(not canvasScroll.hooks.OnVerticalScroll and not canvasScroll.hooks.OnScrollRangeChanged,
         flavor .. ": map canvas was given a scroll script")
+    Check(Legacy.states[canvasScroll] == nil and canvasScroll.SetVerticalScroll == pan,
+        flavor .. ": native map movement received a render translation")
+    plainScroll:SetVerticalScroll(64)
+    Check(not plainScroll.hooks.OnVerticalScroll and not plainScroll.hooks.OnScrollRangeChanged,
+        flavor .. ": script-less list was given a scroll script")
     questScroll.scrollOffset = 32
     questScroll:Fire("OnVerticalScroll", 32)
     Flush()
-    local travel = Legacy.states[canvasScroll] and Legacy.states[canvasScroll].current
-    Check((travel ~= nil and travel.group:IsPlaying()) == not forever,
-        flavor .. ": native map movement received an unexpected render translation")
+    local travel = Legacy.states[plainScroll].current
+    Check(travel ~= nil and travel.group:IsPlaying(), flavor .. ": setter-followed list lost its scroll motion")
     Check(Legacy.states[questScroll].current.group:IsPlaying(), flavor .. ": quest motion stopped working")
-    if not forever then
-        -- A zoom resizes the canvas: the next pan must snap as the range event would.
-        canvasScroll.range = 900
-        canvasScroll:SetVerticalScroll(200)
-        Check(not travel.group:IsPlaying() and Legacy.states[canvasScroll].offset == 200,
-            flavor .. ": a canvas pan after a zoom eased across the old range")
-    end
+    -- A resized list: the next setter call must snap as the range event would.
+    plainScroll.range = 900
+    plainScroll:SetVerticalScroll(200)
+    Check(not travel.group:IsPlaying() and Legacy.states[plainScroll].offset == 200,
+        flavor .. ": a setter scroll after a resize eased across the old range")
     if forever then
-        Check(not Content.records[map] and not canvasScroll.hooks.OnVerticalScroll and canvasScroll.SetVerticalScroll == pan,
+        Check(not Content.records[map],
             flavor .. ": cold open installed a canvas animation hook")
         Check(not Menus.observers[canvas] and (not map.OverscrollBG or not Content.HasOpeningFade(map.OverscrollBG)),
             flavor .. ": motion discovery entered native map content")
