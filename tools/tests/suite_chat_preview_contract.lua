@@ -307,9 +307,11 @@ do
         local owner = row.settingKey and row.settingKey:match("^msufsuite%.([^.]+)%.enabled$")
         if captions[owner] then
             Check(row.label == captions[owner], "Chat search switch caption: " .. owner)
-            if row.sectionId == "suite_chat_" .. sections[owner] then
+            -- One switch result: the inspector's row, or a Quality of Life feature's own result (Menu/Search.lua;
+            -- the editor then adds none), which must open the same inspector part (checked below).
+            if row.sectionId == "suite_chat_" .. sections[owner] or row.suiteFeatureSwitch then
                 Check(not found[owner], "duplicate Chat inspector switch: " .. owner)
-                found[owner] = true
+                found[owner] = row
             end
         end
         local legacy = row.settingKey and row.settingKey:match("^msufsuite%.dailyComfort%.(.+)$")
@@ -327,7 +329,13 @@ do
         end
     end
     for id in pairs(captions) do
-        Check((found[id] == true) == P.Available(id), "Chat search switch availability: " .. id)
+        Check((found[id] ~= nil) == P.Available(id), "Chat search switch availability: " .. id)
+        local row = found[id]
+        if row and row.suiteFeatureSwitch then
+            local called, opened = bridge.OpenSearchTarget(row.pageKey, "", nil, nil, {}, row)
+            mw:RunTimers()
+            Check(called and opened and PartNow() == sections[id]:match("^[^_]+"), "Chat search switch missed its part: " .. id)
+        end
     end
     for _, key in ipairs(keys) do
         Check(seen[key], "Chat behavior setting absent from search: " .. key)

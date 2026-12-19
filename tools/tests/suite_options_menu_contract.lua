@@ -191,6 +191,8 @@ C_Texture = { GetAtlasInfo = function() return nil end }
 local actionPreview = { actions = {}, bindings = {}, page = 1, reads = 0, forms = {}, pet = {} }
 GetActionBarPage = function() return actionPreview.page end
 GetBindingKey = function(command) return actionPreview.bindings[command] end
+-- The search opens the Character panel's shortcut rows, which read the binding context.
+C_KeyBindings = { GetBindingContextForAction = function() return 0 end }
 GetBindingText = function(key) return key end
 GetNumShapeshiftForms = function() return #actionPreview.forms end
 GetShapeshiftFormInfo = function(index) return actionPreview.forms[index] end

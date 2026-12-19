@@ -133,6 +133,8 @@ local function CheckSource(source, name)
             for _, group in ipairs(source.GroupsFor(part, kind)) do
                 for _, key in ipairs(source.SettingsFor(part, group, kind)) do
                     local entry, reason = Search.EntryFor(key), Excluded(key)
+                    -- A hidden rule with an inspector row is found by the menu search only (globalOnly).
+                    if entry and entry.globalOnly then entry = nil end
                     if entry then
                         checked = checked + 1
                         local home, homeGroup = P.NameplatesRegistry.HomeOf(key)

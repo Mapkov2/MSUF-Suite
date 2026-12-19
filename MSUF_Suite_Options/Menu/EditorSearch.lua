@@ -77,22 +77,15 @@ end
 local function SearchableRule(mod, spec, key)
     local rule = spec.rules[key]
     if not rule or not rule.label then return nil end
-    -- A catalog-hidden rule (no generic grid row) is found when the module gives it a home.
+    -- A catalog-hidden rule is found when the module gives it a home; with an inspector row, by the menu search only.
     local hidden = mod.adapter.SearchHidden
-    if rule.hidden and not (hidden and hidden(rule, key)) then return nil end
+    local globalOnly = rule.hidden and not (hidden and hidden(rule, key))
+    if globalOnly and not P.EditorSearchHost.HasRow(mod, key) then return nil end
     local searchable = mod.adapter.Searchable
     if searchable and searchable(rule, key) == false then return nil end
     if spec.controlAvailable and not spec.controlAvailable(rule) then return nil end
     if rule.requires and P.Requires[rule.requires] and not P.Requires[rule.requires]() then return nil end
-    return rule
-end
-
-local function HostAvailable(mod, key)
-    local labels = mod.adapter.HostLabels
-    if not (labels and labels[key]) then return false end
-    local hook = mod.adapter.HostAvailable
-    if hook then return hook(key) == true end
-    return true
+    return rule, globalOnly
 end
 
 local function AddKind(record, kind)
@@ -166,10 +159,13 @@ end
 -- (a color's R, G and B) share one entry. A preview-edited setting (X/Y,
 -- size, layer; a catalog rule or a host key) has no control row of its own:
 -- its hit selects the element (position).
-local function AddEntry(mod, state, info, groupInfo, key, rule)
+-- A globalOnly entry (the menu search's, not this page's search) shares only with its own kind.
+local function AddEntry(mod, state, info, groupInfo, key, rule, globalOnly)
     local labels = mod.adapter.HostLabels or {}
-    local english = rule and rule.label or labels[key]
-    local shared = not rule and groupInfo.labels[english]
+    local english = rule and rule.label or labels[key] or (P.EditorSearchHost.OwnerRule(key) or {}).label
+    local byLabel = globalOnly and (groupInfo.globalLabels or {}) or groupInfo.labels
+    if globalOnly then groupInfo.globalLabels = byLabel end
+    local shared = not rule and byLabel[english]
     if shared then
         shared.keys[#shared.keys + 1] = key
         state.byKey[key] = shared
@@ -180,8 +176,9 @@ local function AddEntry(mod, state, info, groupInfo, key, rule)
     local entry = { key = key, keys = { key }, rule = rule, host = rule == nil, label = Tr(visible), english = english, visible = visible,
         partKey = info.key, groupId = groupInfo.id, sectionId = groupInfo.sectionId, info = info, groupInfo = groupInfo,
         kinds = {}, kindList = {}, order = #state.entries + 1, extraWords = record and record.searchWords,
-        controlWords = ControlWords(state, record), position = mod.registry.PreviewEdited(record), record = record }
-    if not rule then groupInfo.labels[english] = entry end
+        controlWords = ControlWords(state, record), position = mod.registry.PreviewEdited(record), record = record,
+        globalOnly = globalOnly or nil }
+    if not rule then byLabel[english] = entry end
     state.entries[#state.entries + 1], state.byKey[key] = entry, entry
     return entry
 end
@@ -196,9 +193,11 @@ local function Visit(mod, state, spec, part, group, kind, checkpoint)
         -- An item's switch is indexed with its parent's checklist, not with the item.
         local entry = not (part.checklist and mod.registry.ItemOf(key)) and state.byKey[key]
         if entry == nil and not state.skipped[key] then
-            local rule = not key:find(".", 1, true) and SearchableRule(mod, spec, key)
-            if rule or not spec.rules[key] and HostAvailable(mod, key) then
-                entry = AddEntry(mod, state, info, groupInfo, key, rule or nil)
+            local rule, globalOnly
+            if not key:find(".", 1, true) then rule, globalOnly = SearchableRule(mod, spec, key) end
+            local host = not rule and not spec.rules[key] and P.EditorSearchHost.HostAvailable(mod, key)
+            if rule or host then
+                entry = AddEntry(mod, state, info, groupInfo, key, rule, globalOnly or host == "owner")
             else
                 state.skipped[key] = true
             end
@@ -258,7 +257,10 @@ local function Finish(mod, state)
         kindWords[kind] = label and Term(Both(label)) or ""
     end
     local pageWords = Term(Both(P.EditorRegistry.Catalog(mod).title or mod.id))
-    for _, entry in ipairs(state.entries) do
+    local pageEntries = {}
+    for _, entry in ipairs(state.entries) do if not entry.globalOnly then pageEntries[#pageEntries + 1] = entry end end
+    state.pageEntries = pageEntries
+    for _, entry in ipairs(pageEntries) do
         entry.fold, entry.foldEnglish, entry.foldVisible = Term(entry.label), Term(entry.english), Term(entry.visible)
         entry.words = " " .. entry.fold .. " " .. Term(Both(entry.english)) .. " "
         local words = { entry.words, entry.info.hay, entry.groupInfo.fold, pageWords }
@@ -322,8 +324,10 @@ local function Index(mod, checkpoint)
     return state
 end
 
--- Every setting the menu search indexes, in part and group order.
-function Impl.Entries(mod, checkpoint) return Index(mod, checkpoint).entries end
+-- The settings this page's search finds, in part and group order; AllEntries adds the ones only the menu
+-- search finds (globalOnly: a hidden rule with an inspector row, another module's setting shown here).
+function Impl.Entries(mod, checkpoint) return Index(mod, checkpoint).pageEntries end
+function Impl.AllEntries(mod, checkpoint) return Index(mod, checkpoint).entries end
 
 -- The entry of a setting key (shared by host keys of one control), or nil
 -- when the key has no control (hidden, retired, not on this client).
@@ -585,7 +589,7 @@ local function Matches(mod, state, query, raw)
         end
         groups[group] = eligible
     end
-    for _, entry in ipairs(state.entries) do
+    for _, entry in ipairs(state.pageEntries) do
         local tier = entry == target and 1 or CaptionTier(entry, query, words) or groups[entry.groupInfo] and WordMatch(entry, words)
         if tier then
             matches.entries[#matches.entries + 1] = entry

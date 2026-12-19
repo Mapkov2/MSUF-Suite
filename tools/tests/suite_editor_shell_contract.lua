@@ -1195,17 +1195,38 @@ do
     local rows, parts = {}, {}
     local spec = P.catalog[ID] or STORES[ID] and STORES[ID].spec
     Check(P.EditorSearchHost.AppendRows(rows, { key = mod.page }, spec) == true, "MSUF's search took no rows from the editor")
-    for _, entry in ipairs(entries) do parts[entry.partKey] = true end
+    -- MSUF's search also has the settings only it finds here (AllEntries: hidden rules with a row, other
+    -- modules' settings this page shows); the page search above keeps to the page's own (Entries).
+    local all = Search.AllEntries()
+    for _, entry in ipairs(all) do parts[entry.partKey] = true end
     local partCount = 0
     for _ in pairs(parts) do partCount = partCount + 1 end
     -- adapter.SearchRows adds module action rows (flag editorAction; DataTexts: each bar's actions).
     local actionRows = 0
     for _, row in ipairs(rows) do if row.editorAction then actionRows = actionRows + 1 end end
+    -- A Quality of Life feature's switch has its own result (Menu/Search.lua), so the editor adds no row
+    -- for it (EditorSearchHost.SettingOwner: a "<module>:<key>" setting with a rule is that module's).
+    local switches = {}
+    for _, feature in ipairs(P.QualityOfLifeSearchFeatures or {}) do switches[feature.id .. "." .. feature.switch] = true end
+    local function FeatureSwitch(entry)
+        local id = spec.id .. "." .. entry.key
+        if entry.rule then return switches[id] and id end
+        local owner, key = entry.key:match("^([^:]+):(.+)$")
+        if not (owner and P.catalog[owner] and P.catalog[owner].rules[key]) then return nil end
+        id = owner .. "." .. key
+        return switches[id] and id or nil
+    end
     local sidebar = 0
-    for _, entry in ipairs(entries) do
+    for _, entry in ipairs(all) do
         if not mod.adapter.SidebarSearchable or mod.adapter.SidebarSearchable(entry.key) ~= false then
-            sidebar = sidebar + 1
-        else
+            local switch = FeatureSwitch(entry)
+            if not switch then sidebar = sidebar + 1 else
+                -- The feature's own result carries the switch's setting key: it opens this row.
+                mod.searchHost.ResolveTarget(mod.page, { settingKey = "msufsuite." .. switch })
+                Check(mod.hostState.pending == entry.key, "the feature result for " .. entry.key .. " does not open its row")
+                mod.hostState.pending, mod.hostState.pendingScope = nil, nil
+            end
+        elseif not entry.globalOnly then
             local found = false
             for _, item in ipairs(Search.Query(entry.label, entry.kindList[1]).settings) do
                 if item.key == entry.key then found = true end
@@ -1214,7 +1235,7 @@ do
         end
     end
     Check(#rows - actionRows == sidebar + partCount,
-        ("MSUF's search has %d rows for %d settings and %d parts"):format(#rows - actionRows, #entries, partCount))
+        ("MSUF's search has %d rows for %d settings and %d parts"):format(#rows - actionRows, #all, partCount))
 end
 -- Action bars: Keybind Mode lives in the top bar's "..." menu; MSUF's search finds it and lands on that
 -- button (Menu/SearchActions.lua view.more) through MSUF's own exact-target route.

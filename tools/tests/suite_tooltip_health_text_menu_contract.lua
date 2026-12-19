@@ -34,9 +34,10 @@ assert(sourceRows[options.Tr("Anchor")], "missing position part in search")
 for _, id in ipairs({ "worldUnit", "worldObject", "unitFrame", "uiElement" }) do
     local part, group = registry.PartOf("tooltipDetails:" .. id .. "Anchor")
     local found = false
+    -- The setting is Tooltip details' own: its row names that module and its exact setting.
     for _, row in ipairs(rows) do
-        if row.suiteModuleId == "tooltipAppearance" and row.sectionId == registry.SectionId(part, group)
-            and row.label == options.Tr("Position") then found = true break end
+        if row.suiteModuleId == "tooltipDetails" and row.settingKey == "msufsuite.tooltipDetails." .. id .. "Anchor"
+            and row.sectionId == registry.SectionId(part, group) and row.label == options.Tr("Position") then found = true break end
     end
     assert(part.key == "position" and group.id == id and found, "missing source position search entry " .. id)
 end

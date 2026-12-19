@@ -417,4 +417,6 @@ P.SkinningEditor.Register({
     actions = ActionTable,
     labels = LabelTable,
     identity = Identity,
+    -- The per-addon skin parts repeat the same look settings: one menu search result each (EditorSearchHost).
+    searchFoldPart = function(partKey) return partKey:match("^addon%u") and partKey ~= "addons" and "addonSkin" or nil end,
 })

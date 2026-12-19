@@ -435,7 +435,7 @@ function Editor.AppendSearchRows(rows, checkpoint)
     local first = #rows + 1
     mod.searchHost.AppendRows(rows, { key = mod.page }, { id = ID, title = "Skinning" }, checkpoint)
     local keys = {}
-    for _, entry in ipairs(mod.search.Entries()) do keys[entry.sectionId .. "" .. entry.label] = entry.key end
+    for _, entry in ipairs(mod.search.AllEntries()) do keys[entry.sectionId .. "" .. entry.label] = entry.key end
     for index = first, #rows do
         local row = rows[index]
         local key = row.kind ~= "section" and keys[(row.sectionId or "") .. "" .. (row.label or "")]

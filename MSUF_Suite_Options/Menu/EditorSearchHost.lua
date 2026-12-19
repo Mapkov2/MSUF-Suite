@@ -23,6 +23,34 @@ local EditorSearchHost = {}
 P.EditorSearchHost = EditorSearchHost
 local Impl = {}
 
+-- Editor index helpers (P.EditorSearch builds its index with them).
+-- Whether the inspector builds a row for the key (an overlay, a shared control or its own). A noControl
+-- record (a data bar's "Hide place N") is found through its part's row instead.
+function EditorSearchHost.HasRow(mod, key)
+    local record = mod.registry.Setting(key)
+    return record ~= nil and not record.noControl
+        and (mod.registry.RowId(record, key) or mod.registry.RowId(record, key, true)) ~= nil
+end
+
+-- The catalog rule of another module's setting the page shows ("<module>:<key>"), or nil.
+function EditorSearchHost.OwnerRule(key)
+    local owner, field = key:match("^([^:]+):(.+)$")
+    local spec = owner and P.catalog[owner]
+    return spec and spec.rules[field] or nil
+end
+
+function EditorSearchHost.HostAvailable(mod, key)
+    local labels = mod.adapter.HostLabels
+    if not (labels and labels[key]) then
+        -- Another module's setting with its own row here is named by its rule ("owner": menu search only).
+        local rule = EditorSearchHost.OwnerRule(key)
+        return rule ~= nil and rule.label ~= nil and EditorSearchHost.HasRow(mod, key) and "owner"
+    end
+    local hook = mod.adapter.HostAvailable
+    if hook then return hook(key) == true end
+    return true
+end
+
 ------------------------------------------------------------------ rows
 local function RowKind(rule)
     if rule.color then return "color" end
@@ -31,28 +59,60 @@ local function RowKind(rule)
     return default == "boolean" and "toggle" or default == "number" and "slider" or default == "string" and "textinput" or nil
 end
 
+-- While AppendRows runs: translations, part names, the scope count, each scope's name and each kind
+-- list's text, asked once.
+local memo
+local function Translate(text)
+    if not memo then return Tr(text) end
+    local translated = memo.tr[text]
+    if translated == nil then
+        translated = Tr(text)
+        memo.tr[text] = translated
+    end
+    return translated
+end
+
 -- English words stay searchable next to their translation.
 local function Add(list, text)
     if type(text) ~= "string" or text == "" then return end
     list[#list + 1] = text
-    local translated = Tr(text)
+    local translated = Translate(text)
     if translated ~= text then list[#list + 1] = translated end
+end
+
+local function KindLabel(mod, kind)
+    local label = memo and memo.labels[kind]
+    if label == nil then
+        label = mod.search.KindLabel(kind) or false
+        if memo then memo.labels[kind] = label end
+    end
+    return label or nil
 end
 
 -- The scopes a setting has when it is not on all of them.
 local function KindsText(mod, kindList)
-    if #kindList >= #mod.registry.Scopes() then return nil end
-    local names = {}
-    for _, kind in ipairs(kindList) do
-        local label = mod.search.KindLabel(kind)
-        if label then names[#names + 1] = Tr(label) end
+    local text = memo and memo.kinds[kindList]
+    if text ~= nil then return text or nil end
+    if #kindList < (memo and memo.scopes or #mod.registry.Scopes()) then
+        local names = {}
+        for i = 1, #kindList do
+            local label = KindLabel(mod, kindList[i])
+            if label then names[#names + 1] = Translate(label) end
+        end
+        text = #names > 0 and table.concat(names, ", ") or nil
     end
-    return #names > 0 and table.concat(names, ", ") or nil
+    if memo then memo.kinds[kindList] = text or false end
+    return text
 end
 
 -- The part's name on the scope a hit opens (registry.Label: adapter.PartLabel).
 local function PartLabel(mod, info)
-    return Tr(mod.registry.Label(info.part, mod.search.KindFor(info, P.EditorRegistry.Scope(mod))) or info.english)
+    local label = memo and memo.parts[info]
+    if not label then
+        label = Translate(mod.registry.Label(info.part, mod.search.KindFor(info, P.EditorRegistry.Scope(mod))) or info.english)
+        if memo then memo.parts[info] = label end
+    end
+    return label
 end
 
 local function Breadcrumb(mod, kindList, ...)
@@ -73,7 +133,7 @@ local function Keywords(mod, spec, entry, info, rule)
     if entry then Add(list, entry.english) end
     Add(list, info.english)
     if entry then Add(list, entry.groupInfo.group.title or entry.groupId) end
-    for _, kind in ipairs((entry or info).kindList) do Add(list, mod.search.KindLabel(kind)) end
+    for _, kind in ipairs((entry or info).kindList) do Add(list, KindLabel(mod, kind)) end
     local words = Words(mod, info.key)
     if words then list[#list + 1] = words end
     if entry then
@@ -95,12 +155,9 @@ end
 local function SettingOwner(mod, spec, entry)
     if entry.rule then return spec, entry.key, entry.rule end
     local owner, key = entry.key:match("^([^:]+):(.+)$")
-    if owner then
-        for _, id in ipairs(mod.spec.feeds or {}) do
-            local feed = id == owner and P.catalog[id]
-            if feed and feed.rules[key] then return feed, key, feed.rules[key] end
-        end
-    end
+    -- A fed module's setting, or another module's setting this page shows.
+    local feed = owner and P.catalog[owner]
+    if feed and feed.rules[key] then return feed, key, feed.rules[key] end
     return spec, entry.key, nil
 end
 
@@ -120,10 +177,10 @@ local function SettingRow(mod, page, spec, entry)
     end
     return {
         pageKey = page.key, kind = kind, label = label, section = section,
-        keywords = Keywords(mod, owner, entry, entry.info, rule), help = rule and rule.help and Tr(rule.help) or nil,
+        keywords = Keywords(mod, owner, entry, entry.info, rule), help = rule and rule.help and Translate(rule.help) or nil,
         choiceLabels = rule and P.SearchChoiceLabels(rule.choices),
         suiteModuleId = owner.id, suiteRuleKey = rule and key or nil, settingKey = rule and meta.settingKey or nil,
-        sectionId = meta.sectionId, anchorText = kind == "color" and section or nil,
+        sectionId = meta.sectionId, anchorText = kind == "color" and section or nil, suiteEditorRow = true,
     }
 end
 
@@ -133,19 +190,95 @@ local function PartRow(mod, page, spec, info)
         keywords = Keywords(mod, spec, nil, info), suiteModuleId = mod.id, sectionId = mod.prefix .. info.key }
 end
 
+-- Copies of one setting (the same name in the same part and group on another scope: a
+-- nameplate type, an action bar, a window; or in a sibling part spec.searchFoldPart names,
+-- the addon skins) become one menu result: each copy keeps its own row and target, and
+-- the host folds rows of one foldKey, listing their foldName. A name twice on one scope stays two results.
+local function FoldName(mod, entry, family)
+    if family then return PartLabel(mod, entry.info) end
+    return KindsText(mod, entry.kindList)
+end
+
+-- A copy for one scope may carry the scope in its name ("Enemy: Debuffs layer"); without it the
+-- copies of all scopes are one setting. Returns the English rest, or nil.
+local function ScopeFree(mod, entry)
+    local kind = #entry.kindList == 1 and KindLabel(mod, entry.kindList[1])
+    if not kind then return nil end
+    local english = entry.english
+    if type(english) == "string" and #english > #kind + 2 and english:sub(1, #kind + 2) == kind .. ": " then return english:sub(#kind + 3), kind end
+end
+
+local function Folds(mod, entries)
+    local foldPart, byId, families = mod.spec.searchFoldPart, {}, {}
+    for _, entry in ipairs(entries) do
+        local family = foldPart and foldPart(entry.partKey)
+        local rest, kind = ScopeFree(mod, entry)
+        if rest then memo.scopeFree[entry] = Translate(kind) .. ": " end
+        local id = mod.id .. "\031" .. (family and ("*" .. family) or entry.partKey) .. "\031" .. (entry.groupId or "")
+            .. "\031" .. (rest or entry.english or "")
+        local list = byId[id]
+        if not list then list = { id = id, part = family ~= nil } byId[id] = list end
+        list[#list + 1] = entry
+        families[entry] = family
+    end
+    -- Names only for copies (most settings have one place).
+    local folds = {}
+    for _, list in pairs(byId) do
+        if #list > 1 then
+            local seen, clash = {}, false
+            for _, entry in ipairs(list) do
+                local name = FoldName(mod, entry, families[entry])
+                if not name or seen[name] then clash = true break end
+                seen[name] = true
+                folds[entry] = { list.id, name, part = list.part }
+            end
+            if clash then for _, entry in ipairs(list) do folds[entry] = nil end end
+        end
+    end
+    return folds
+end
+
+-- The switch of a Quality of Life feature has its own result (Menu/Search.lua: its words,
+-- its on/off button and its route), so the editor adds no second row for it.
+local function FeatureSwitches()
+    local switches = {}
+    for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do
+        switches["msufsuite." .. feature.id .. "." .. feature.switch] = true
+    end
+    return switches
+end
+
 -- The menu search asks for each module of a page; true when the rows are ours.
 function Impl.AppendRows(mod, rows, page, spec, checkpoint)
     if spec.id ~= mod.id then return false end
-    local parts, include = {}, mod.adapter.SidebarSearchable
-    for _, entry in ipairs(mod.search.Entries(checkpoint)) do
+    local parts, include, switches = {}, mod.adapter.SidebarSearchable, FeatureSwitches()
+    local entries = mod.search.AllEntries(checkpoint)
+    memo = { scopes = #mod.registry.Scopes(), labels = {}, kinds = {}, scopeFree = {}, tr = {}, parts = {} }
+    local folds = Folds(mod, entries)
+    for _, entry in ipairs(entries) do
         if checkpoint then checkpoint() end
         if not parts[entry.partKey] then
             parts[entry.partKey] = true
             rows[#rows + 1] = PartRow(mod, page, spec, entry.info)
         end
         -- The global sidebar may use one representative for an instance family. In-page search keeps all its keys.
-        if not include or include(entry.key) ~= false then rows[#rows + 1] = SettingRow(mod, page, spec, entry) end
+        if not include or include(entry.key) ~= false then
+            local row = SettingRow(mod, page, spec, entry)
+            if row and row.settingKey and switches[row.settingKey] then row = nil end
+            local fold = row and folds[entry]
+            if fold then
+                -- The folded result lists the foldNames, so its path leaves them out.
+                row.foldKey, row.foldName = fold[1], fold[2]
+                row.foldSection = fold.part and Breadcrumb(mod, entry.kindList, entry.groupInfo.title)
+                    or Breadcrumb(mod, {}, PartLabel(mod, entry.info), entry.groupInfo.title)
+                -- The fold names the scopes, so a scope-named copy shows the shared name.
+                local prefix = memo.scopeFree[entry]
+                if prefix and row.label:sub(1, #prefix) == prefix then row.label = row.label:sub(#prefix + 1) end
+            end
+            rows[#rows + 1] = row
+        end
     end
+    memo = nil
     return true
 end
 
@@ -195,7 +328,7 @@ end
 -- The first setting of a group on that scope, any scope if none has it.
 local function FirstEntry(mod, info, group, kind)
     local fallback
-    for _, entry in ipairs(mod.search.Entries()) do
+    for _, entry in ipairs(mod.search.AllEntries()) do
         if entry.partKey == info.key and entry.groupInfo == group then
             if entry.kinds[kind] then return entry end
             fallback = fallback or entry
