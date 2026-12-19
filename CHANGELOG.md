@@ -1,5 +1,29 @@
 # MSUF Suite Changelog
 
+## 0.92 Beta - 2026-12-19
+
+Changes since 0.91 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Nameplates and compatibility
+
+- Added per-type Nameplate size scaling (Keep Blizzard setting, Small, Medium, Large, Extra large, Huge) with continuous font and aura scaling without modifying Blizzard's global nameplateSize CVar.
+- Added Retail 12.2.0 PTR2 secret-object and access guards across Platform and Nameplates (IsForbidden, CanAnchor, Personal Resource Display auras, casts, layout, aura colors and text updates).
+- Reduced redundant Nameplate update and target-host work during live refreshes.
+
+### Character Panel, Skinning and Tooltips
+
+- Character Panel adds gear swapping, currency tracking into Bags from the currency context menu, look presets, a Basic skin preview, and keeps Blizzard's native Character window unskinned when the Character Panel module is off.
+- Skinning adds the ModernUI2010 look preset (sharp square panels, 1 px black borders, matte charcoal surfaces and classic blue focus), flat Blizzard activity buttons (enabled by default) and refined generic/major window skinning.
+- Thank you ElvUI for being a great addon. All love, Mapko.
+- Tooltips now allow hovered player inspects in combat, guard mount aura reads against secret auras instead of combat lockdown, and add multi-select group hints to the tooltip preview.
+
+### Dev Mode, previews, fixes and translations
+
+- Added a Show Dev Mode in menu toggle and `/msufdev show` / `/msufdev hide` slash commands so Dev Mode can stay pinned in the sidebar even while no diagnostic is active.
+- Refined DataTexts geometry and previews, Chat window primary-frame styling, Installer review step ordering and duplicate-label handling, Quality of Life accordion row dividers and hover highlights, and Overview module counting.
+- Adjusted Action Bars selection behavior, Bags look card height and preview scaling, Minimap drawer label placement, Shapes caption phrasing and HUD Adventure planner naming.
+- Updated translations for ModernUI2010, Dev Mode, Blizzard base size and Flat Blizzard activity buttons across all ten Suite locale packs.
+
 ## 0.91 Beta - 2026-12-19
 
 Changes since 0.90 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
