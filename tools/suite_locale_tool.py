@@ -1250,6 +1250,10 @@ class Extractor:
         if text is None:
             text = f.tokens[k].value
         text = DISPLAY_ENUM_LABELS.get((f.rel, sink), {}).get(text, text)
+        # A homes page's section names carry a style mark (+ title, ~ caption) that EditorHomes.Parse drops before
+        # translating the name.
+        if sink == "field:sections" and re.match(r"[+~]\S", text):
+            text = text[1:]
         if not is_translatable(text):
             return
         # A plain lowercase word from a list that goes straight into a
