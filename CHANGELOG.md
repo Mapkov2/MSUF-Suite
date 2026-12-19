@@ -1,5 +1,36 @@
 # MSUF Suite Changelog
 
+## 0.91 Beta - 2026-12-19
+
+Changes since 0.90 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later. Restart WoW after updating to load the new artwork.
+
+### Shapes, search and editing
+
+- Choose one Square, Rounded or Slanted shape for Suite elements under STYLE > Shapes, with roundness and slant strength sliders, an aura icons row, square overrides and a separate shape for the chat input line.
+- Search now finds reachable settings using everyday words, folds repeated per-bar and per-scope copies and lets you toggle settings right from the result list without combat cost.
+- Added module on/off switches and off cards across Suite pages, plus Shift multi-select and right-drag pan across Suite previews.
+- Hovering a row lights up its preview element. Tooltips, Macros and Dev Mode now have their own navigation icons, and editor layout sizing, choice marks, font dropdown previews and long parts-list titles are fixed.
+
+### Nameplates, Cooldown Manager and Combat Text
+
+- Nameplates gained the Forever Classic look card, an elite frame around the level number, Blizzard absorb stripes for the Blizzard Absorb texture and part symbols in the parts list. Class resource moved under Power bar with width and height sliders.
+- Cooldown Manager can swap a buff's icon to a chosen icon file at a stack count (Subtlety's Unseen Blade shows Coup de Grace at 4 stacks by default). Move stacks and countdown texts by X/Y with layer controls on MSUF's scale, view sample stacks in previews and pick learned talent-group spells in WoW Forever.
+- Combat Text now shows only your own hits by default (leaving group hits to Blizzard's numbers), applies the combat text font to Blizzard's damage numbers and shows Blizzard's spell alerts in self combat text.
+
+### Damage Meter, reminders, skinning and quality of life
+
+- Damage Meter adds instance reset, group total, own-spells view, combat and wipe meters, and an aggro-pull sound warning for WoW Forever threat windows. The old Quality of Life threat meter has been retired into the Damage Meter.
+- Buff Reminders add Fear Ward on focus, Soul Link and pet happiness reminders for WoW Forever. Combat cues and proc alerts gain alert styles, pulse, a sound picker and menu previews.
+- Skinning unifies Colors with per-color class color toggles, hover previews and Micro Bar never gating, and moves background and border colors to Glass and surfaces (Colors is now Text colors).
+- Replaced the macro workshop with Create macro buttons for consumable macros (existing macros remain intact). Added Auctionator tracked-recipe search from objectives and a biome line in WoW Forever zone announcements.
+
+### Data bars, tooltips, other modules and fixes
+
+- Data Texts add per-place show checks, per-place label toggles, separator height and class-colored bar parts, and let you pick every Data Bars color without the hidden own-colors switch.
+- Tooltips enable details, IDs, spell copy and class colors on WoW Forever with an inspect cost warning, and keep unit cards inside the fixed corner while widening narrow cards away from it.
+- Fixed Nameplates Copy To missing plate-type settings and auras, nameplate text sizing, Reset bar button width, buff icon blinking with Animate icons, spell alert glows in previews, micro bar queue eye orientation, quest backing and preview list opacity, PvP Quick Match button states, native map canvas scrolling, battle resurrection moving while attached to chat, chat tab font sizes, bag search hint visibility, minimap drawer closing on late icons, All bars overview fit and Move & resize from Suite pages.
+- Cached setup preset layouts and decoded modules, redrew modules once newly loaded font files measure, reduced per-row Damage Meter and nameplate work, and updated translations across Suite settings, Skinning and Tooltips.
+
 ## 0.90 Beta - 2026-12-17
 
 Changes since 0.89 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
