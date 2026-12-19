@@ -21,6 +21,7 @@ local COPY_CATEGORIES = {
     { key = "status", label = "Status icons" }, { key = "positions", label = "Position" },
     { key = "visibility", label = "Visibility" }, { key = "opacity", label = "Opacity" },
     { key = "range", label = "Range check" }, { key = "clicks", label = "Click area" },
+    { key = "auras", label = "Auras" },
 }
 local current = "enemy"
 -- The tab shown: ALL (All nameplates: looks and every plate type at once, NameplatesLooks.lua) or the plate type.
@@ -93,24 +94,36 @@ function Workspace.Label(kind) return LABELS[kind] or LABELS[current] end
 -- Sections whose settings the Style category copies as a whole, and the ones whose field names pick the category.
 local STYLE_SECTIONS = { plateNameOnly = true, plateHighlightPatterns = true, barGradients = true, nativeTextures = true,
     barAbsorbs = true, highlightBorders = true, signals = true, roleColors = true, enemyColors = true, threatDetail = true,
-    combatExtensions = true, plateHealthDisplay = true }
+    combatExtensions = true, plateHealthDisplay = true, aggroHealth = true }
 local FIELD_SECTIONS = { plateStatus = true, castbar = true, castPresentation = true, castExtensions = true,
-    plateTextDisplay = true, nameText = true, frameOutline = true, enemyPower = true }
+    plateTextDisplay = true, nameText = true, frameOutline = true, enemyPower = true, plateExtras = true }
+-- The plate type's own settings in General; its other settings there are shared or Blizzard's.
+-- The look goes with the copy, else writing its sizes and colors turns the target's look to Custom.
+-- *SkinEnabled stays: it turns the type on or off, and on friendly types it is Blizzard's visibility (Bindings.lua).
+local GENERAL_FIELDS = { Look = "style", LevelAppearance = "style", BarGeometry = "dimensions",
+    AuraClickthrough = "auras" }
+-- Sections of icons beside the plate: their X and Y are positions, the rest status icons.
+local ICON_SECTIONS = { plateExtraText = true, plateIdentity = true, platePvpMarkers = true }
 
 -- The copy category of a setting; field is its name without the plate type ("BorderSize"). Every plate type has
 -- its own settings, so a category copies between any two types.
-local function CopyCategory(rule, field, scope)
+local function CopyCategory(rule, field)
     local section = rule.section or ""
+    -- Aura rows (auraEnemyDots, auraNeutralCustom1 ...), their display, colors, spell lists and unit flags.
+    if section == "auras" or section:match("^aura%u") then return "auras" end
     if STYLE_SECTIONS[section] then return "style" end
+    if section == "general" then return GENERAL_FIELDS[field] end
     if section == "plateOpacity" then return "opacity" end
+    if section == "plateNameDisplay" then return "text" end
     if section == "plateInteraction" or section == "plateExtras" then
         if field:match("^Range") then return "range" end
         if field:match("^Clickbox") or field == "PlateClickThrough" then return "clicks" end
-        return
+        if section == "plateInteraction" then return end
     end
-    if section == "plateExtraText" then return field:match("[XY]$") and "positions" or "status" end
+    if ICON_SECTIONS[section] then return field:match("[XY]$") and "positions" or "status" end
     if field:match("^Health[WH].*Delta$") then return "dimensions" end
-    if FIELD_SECTIONS[section] or section == SIDES[scope] then
+    -- The side sections hold settings of both types of the side (friendly target arrows sit in "enemy").
+    if FIELD_SECTIONS[section] or section == "enemy" or section == "friendly" then
         if field:match("Offset[XY]$") then return "positions" end
         if field:match("^Cast") then return "cast" end
         if section == "plateStatus" or field:match("^Raid") then return "status" end
@@ -128,17 +141,19 @@ local function CopyRule(values, from, to)
     if not (source and target) or source.cvar or target.cvar or source.previewOnly or target.previewOnly
         or not spec.controlAvailable(source) or not spec.controlAvailable(target) then return end
     local value = P.Get(ID, from)
-    if type(value) ~= type(target.default) then return end
-    if type(value) ~= "boolean" and (source.choices or target.choices) then
+    if type(value) == "number" and (source.choices or target.choices) then
         local choice = source.choices and source.choices[value]
-        if not choice or not target.choices then return end
-        for index, label in ipairs(target.choices) do
-            if choice == label then values[to] = index return true end
+        value = nil
+        for index, label in ipairs(choice and target.choices or {}) do
+            if choice == label then value = index break end
         end
-    elseif type(value) ~= "number" or (not target.min or value >= target.min) and (not target.max or value <= target.max) then
-        values[to] = value
-        return true
     end
+    -- The store's own check (type, text, range clamp): one value it refuses would refuse the whole copy.
+    if value == nil then return end
+    value = P.S.CheckProfileValue(target, value)
+    if value == nil then return end
+    values[to] = value
+    return true
 end
 
 local function CopyContext(values, source, target, selected)
@@ -152,11 +167,21 @@ local function CopyContext(values, source, target, selected)
     if selected.visibility then CopyRule(values, X.ContextKeys[source], X.ContextKeys[target]) end
 end
 
--- A key's name without its plate type (friendlyNpc keys are not friendly keys).
-local function FieldOf(key, scope)
-    local field = key:match("^" .. scope .. "(%u.*)$")
-    if field and scope == "friendly" and field:find("^Npc%u") then return nil end
-    return field
+-- A source key's name without its plate type and the same setting's key on the target type; aura rows carry the
+-- type after "aura" (auraNeutralDotsScale: "AuraDotsScale", auraEnemyDotsScale). The target key must belong to the
+-- target type: friendly + "NpcScale" is a Friendly NPC key.
+local Kinds = P.Suite.NameplateKinds
+local function Twin(key, source, target)
+    if Kinds.KindOf(key) ~= source then return end
+    local field, twin
+    if key:sub(1, #source) == source then
+        field = key:sub(#source + 1)
+        twin = target .. field
+    else
+        field = key:sub(5 + #Kinds.AuraToken[source])
+        twin, field = "aura" .. Kinds.AuraToken[target] .. field, "Aura" .. field
+    end
+    if Kinds.KindOf(twin) == target then return field, twin end
 end
 
 function Workspace.CopyValues(source, target, selected)
@@ -164,11 +189,11 @@ function Workspace.CopyValues(source, target, selected)
     if not SIDES[source] or not SIDES[target] or source == target then return values, available end
     local rules = P.catalog[ID].rules
     for key, rule in pairs(rules) do
-        local field = FieldOf(key, source)
-        local category = field and CopyCategory(rule, field, source)
-        local candidate = category and rules[target .. field]
-        if selected[category] and candidate and CopyCategory(candidate, field, target) == category
-            and CopyRule(values, key, candidate.key) then
+        local field, twin = Twin(key, source, target)
+        local category = field and CopyCategory(rule, field)
+        local candidate = category and rules[twin]
+        if selected[category] and candidate and CopyCategory(candidate, field) == category
+            and CopyRule(values, key, twin) then
             available[category] = true
         end
     end
@@ -179,16 +204,19 @@ function Workspace.CopyValues(source, target, selected)
     return values, available
 end
 
+local function Refuse(text)
+    if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(Tr(text), "warning", 2) end
+    return false
+end
+
 local function ApplyCopy(source, target, selected)
-    if source ~= current or P.Combat() then return false end
+    if P.Combat() then return Refuse("Not available in combat.") end
+    if source ~= current then return false end
     local values = Workspace.CopyValues(source, target, selected)
     for key, value in pairs(values) do
         if P.Get(ID, key) == value then values[key] = nil end
     end
-    if not next(values) then
-        if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(Tr("Nothing was copied."), "warning", 2) end
-        return false
-    end
+    if not next(values) then return Refuse("Nothing was copied.") end
     return P.SetMany(ID, values)
 end
 
@@ -205,7 +233,7 @@ local function AttachCopy(ctx, head, button)
     if not (shared and shared.MakeScopeCopyPopup) then
         button:SetScript("OnClick", function(anchor)
             local from = current
-            if P.Combat() then return end
+            if P.Combat() then return Refuse("Not available in combat.") end
             P.ContextMenu(anchor, function(_, menu)
                 for _, scope in ipairs(ORDER) do
                     if scope ~= from then
@@ -236,7 +264,7 @@ local function AttachCopy(ctx, head, button)
         end,
     })
     button:SetScript("OnClick", function(anchor)
-        if P.Combat() then return end
+        if P.Combat() then return Refuse("Not available in combat.") end
         source = current
         if not target or target == source then
             for _, scope in ipairs(ORDER) do if scope ~= source then target = scope break end end

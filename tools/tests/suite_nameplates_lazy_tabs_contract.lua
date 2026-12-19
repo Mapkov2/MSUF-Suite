@@ -1061,6 +1061,39 @@ do
             end
             config[sourceKey] = original
         end
+        -- Neutral to Enemy takes the look, the per-type settings outside the plate sections (bar geometry, health
+        -- colors and shapes) and, under Auras, the aura rows and their display; the copied look does not turn to Custom.
+        local before = P.Suite.CopyValue(config)
+        config.neutralLook, config.enemyLook = 4, 1
+        config.neutralRoundedHealth = not P.Get("nameplates", "enemyRoundedHealth")
+        config.neutralAggroFillEnabled = not P.Get("nameplates", "enemyAggroFillEnabled")
+        config.auraNeutralDotsAlpha, config.neutralAuraStackSize = 45, 17
+        assert(P.NameplatesWorkspace.Open("neutral"))
+        ui.copy:Click()
+        local copyPopup = assert(ui.copyPopup.GetPopup())
+        copyPopup._targetBtns.enemy:Click()
+        assert(copyPopup._checks[#copyPopup._checks]:IsEnabled(), "Copy To did not offer the Auras category")
+        copyPopup._runBtn:Click()
+        for _, field in ipairs({ "Look", "BarGeometry", "RoundedHealth", "AggroFillEnabled", "CastSeamLine", "AuraStackSize" }) do
+            assert(P.Get("nameplates", "enemy" .. field) == P.Get("nameplates", "neutral" .. field), "Copy To skipped " .. field)
+        end
+        assert(config.auraEnemyDotsAlpha == 45, "Copy To skipped the aura rows")
+        for key in pairs(config) do config[key] = nil end
+        for key, value in pairs(before) do config[key] = value end
+        -- Every copied key belongs to the target type (enemy + "NpcBuffs" is no Friendly key), the type's on/off switch
+        -- (Blizzard's visibility on friendly types) never goes with it, and Auras off leaves the aura rows alone.
+        local all = { auras = true, style = true, text = true, cast = true, status = true, positions = true,
+            dimensions = true, visibility = true, opacity = true, range = true, clicks = true }
+        for _, pair in ipairs({ { "enemy", "friendly" }, { "friendlyNpc", "friendly" }, { "neutral", "friendlyNpc" } }) do
+            local copied = P.NameplatesWorkspace.CopyValues(pair[1], pair[2], all)
+            for key in pairs(copied) do
+                assert(P.Suite.NameplateKinds.KindOf(key) == pair[2], pair[1] .. " copy wrote another type's " .. key)
+            end
+            assert(copied[pair[2] .. "SkinEnabled"] == nil, "Copy To turned a plate type on or off")
+        end
+        all.auras = nil
+        assert(P.NameplatesWorkspace.CopyValues("neutral", "enemy", all).auraEnemyDotsAlpha == nil,
+            "Copy To copied aura rows with Auras off")
         local saved = { friendlyNpcRangeAlpha = config.friendlyNpcRangeAlpha, friendlyNpcContextEnabled = config.friendlyNpcContextEnabled,
             neutralRangeAlpha = config.neutralRangeAlpha, neutralContextEnabled = config.neutralContextEnabled, look = config.enemyLook }
         config.friendlyNpcRangeAlpha, config.friendlyNpcContextEnabled = 63, true
