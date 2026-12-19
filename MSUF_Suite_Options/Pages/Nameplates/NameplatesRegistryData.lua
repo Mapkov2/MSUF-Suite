@@ -51,7 +51,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "nameplates.fontBaselineOffset", ALL, "opt_fonts:fonts_text_style", editor = "overlay:textStyle", font = "shared", number = true, hint = "TM" },
     },
     { "shown",
-        { "enabled", ALL, false, noControl = true },
+        { "enabled", ALL, false, noControl = true, control = "topBarSwitch" },
         { "enemy", E + N, false, noControl = true },
         { "friendly", F + FN, false, noControl = true },
         { "*SkinEnabled", K4, "*Basics", presence = true, hint = "C4" },

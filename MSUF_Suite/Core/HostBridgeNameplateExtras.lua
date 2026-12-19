@@ -51,11 +51,18 @@ function Bridge.TargetResourceFrame()
     return frames and frames.target or _G.MSUF_target
 end
 
+-- MSUF's unit frames are off (their module switch, also while it waits for the reload): the Suite then draws the
+-- class resource under its target plate itself and keeps Blizzard player auras on Quality of Life.
+function Bridge.UnitFramesOff()
+    local api = Bridge.CoreAPI()
+    return api ~= nil and api.UnitFramesOff ~= nil and api.UnitFramesOff() == true
+end
+
 -- Hosts with a shared ClassPower controller own the value and every renderer.
--- Earlier hosts keep the numeric-pip adapter below.
+-- Earlier hosts, and hosts whose unit frames (and so that controller) are off, keep the numeric-pip adapter below.
 function Bridge.ClassPowerPlate()
     local api = Bridge.CoreAPI()
-    return api and api.SetClassPowerPlate
+    return api and not Bridge.UnitFramesOff() and api.SetClassPowerPlate or nil
 end
 
 function Bridge.ClassPowerSample()

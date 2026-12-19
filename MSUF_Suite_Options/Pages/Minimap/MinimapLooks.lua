@@ -286,6 +286,7 @@ local function Show(ui, tab)
     if ui.minimapTabs then ui.minimapTabs:SetValue(tab) end
     ui.minimapPreview.SetLooks(tab == LOOKS)
     if ui.topActions then ui.topActions.resetMap:SetShown(tab == EDITOR) end
+    if ui.refreshActions then ui.refreshActions() end
 end
 Looks.Show = Show
 

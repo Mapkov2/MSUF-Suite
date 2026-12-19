@@ -107,6 +107,7 @@ local function More(menu)
     end
 end
 
+local CurrentTab -- the shown tab (below); the module switch stands on Looks
 local function TopActions()
     local buttons = {}
     for index, action in ipairs(ACTIONS) do
@@ -119,7 +120,9 @@ local function TopActions()
         click = function() M.ShowPageResetConfirm(PAGE) end,
         enabled = function() return M.ShowPageResetConfirm and M.PageHasReset(PAGE) end,
         meta = P.Meta(PAGE, ID, "action.resetBags", "action", PAGE .. "_window_shown") }
-    return { page = PAGE, module = ID, buttons = buttons, more = More, searchMore = true }
+    return { page = PAGE, module = ID, buttons = buttons, more = More, searchMore = true, flow = true,
+        switch = { page = PAGE, shown = function() return CurrentTab() == "looks" end,
+            meta = P.Meta(PAGE, ID, "enabled", "setting", PAGE .. "_window_shown") } }
 end
 
 local MARK_LABELS = { qualityColor = "Color by quality", showBankItemLevel = "Also in the bank",
@@ -205,7 +208,7 @@ P.BagsAdapter.ForeignValues(P.EditorRegistry.Module(ID).rows)
 local TABS = { { value = "looks", text = "Looks" }, { value = "bags", text = "Bags" }, { value = "bank", text = "Bank" } }
 
 local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_BagsTabs") end
-local function CurrentTab()
+function CurrentTab()
     local tab = TabState().tab
     return (tab == "bags" or tab == "bank") and tab or "looks"
 end
@@ -217,6 +220,7 @@ local function ShowTab(page, tab, building)
     local view = page.ui.preview
     local actions = page.ui.topActions
     actions.resetBags:SetShown(tab == "bags")
+    if page.ui.refreshActions then page.ui.refreshActions() end
     if page.ui.layoutButton then
         page.ui.layoutButton:ClearAllPoints()
         page.ui.layoutButton:SetPoint("RIGHT", tab == "bags" and actions.resetBags or actions.more, "LEFT", -6, 0)
@@ -272,7 +276,9 @@ local function Build(ctx)
             TabBar(ctx, head, page)
             P.EditorTopBar.Actions(ctx, head, shell, TopActions())
         end,
-        room = function(width) return P.EditorTopBar.Room(width, { more = More, buttons = { { label = "Reset Bags" } } }) end,
+        room = function(width)
+            return P.EditorTopBar.Room(width, { more = More, buttons = { { label = "Reset Bags" } }, switch = { page = PAGE } })
+        end,
         preview = function(shell, parent)
             local view = P.BagsPreviewPane.New(shell, parent, true)
             -- On Bags or Bank, a preview jump to the other sample (a bank part) opens its tab.

@@ -20,6 +20,10 @@ api.SetClassPowerPlate = function() end
 host.MSUF2 = { ClassPowerPreview = { PaintOutput = function() end } }
 assert(b.ClassPowerPlate() == api.SetClassPowerPlate and b.ClassPowerSample() == host.MSUF2.ClassPowerPreview.PaintOutput,
     "late host resource outputs were not discovered")
+api.UnitFramesOff = function() return true end
+assert(b.UnitFramesOff() and b.ClassPowerPlate() == nil, "unit frames off: the Suite must draw its own target plate resource")
+api.UnitFramesOff = function() return false end
+assert(not b.UnitFramesOff() and b.ClassPowerPlate() == api.SetClassPowerPlate, "unit frames on: the host keeps the plate")
 local p,r,m,token=b.NameplateResource()
 assert(p==4 and r==read and m==max and token=="COMBO_POINTS", "client combo provider was bypassed")
 power=11

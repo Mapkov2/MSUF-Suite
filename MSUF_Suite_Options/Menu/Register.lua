@@ -244,6 +244,10 @@ local function PageBuilder(page)
             ctx:SetContentHeight(height)
             return
         end
+        -- A module page its switch turned off shows only the switch (Menu/ModuleSwitch.lua).
+        local switch = P.ModuleSwitch
+        switch.Built(page.key)
+        if switch.Has(page.key) and not switch.On(page.key) then return switch.OffCard(ctx, page.key) end
         return page.build(ctx, ...)
     end
 end

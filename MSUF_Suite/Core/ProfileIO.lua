@@ -548,9 +548,9 @@ function IO.PrepareTable(profile, shared, keep)
     if type(data.globalLook) == "string" and Suite.SuiteLooks.indexes[data.globalLook] then
         result.suite.globalLook = data.globalLook
     end
-    -- Which looks the modules' appearance already answered (SuiteCatalog.lua):
-    -- known modules and looks only.
+    -- The looks the modules already answered (SuiteCatalog.lua) and the module switch's off lists: known ids only.
     result.suite.moduleLooks = Suite.SuiteLooks.CleanRecords(data.moduleLooks)
+    result.suite.pagesOff = Suite.Database.CleanPagesOff(data.pagesOff)
     CopyMigrationState(data, result.suite)
     Suite.Suite.Migrate(result.suite)
     for _, id in ipairs(Suite.SuiteOrder) do

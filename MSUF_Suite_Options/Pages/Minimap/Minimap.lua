@@ -69,9 +69,13 @@ P.ChoiceGates[ID] = { infoClockTooltip = TooltipChoice, infoFPSTooltip = Tooltip
 
 ------------------------------------------------------------------ page
 -- Compass and arrows already opens navigation settings.
-local function TopSpec()
+-- ui: the built page (nil while only the row's width is asked); the module switch stands on the Looks tab.
+local function TopSpec(ui)
     local section = PAGE .. "_minimap_shown"
-    return { page = PAGE, module = ID, buttons = {
+    return { page = PAGE, module = ID, flow = true,
+        switch = { page = PAGE, shown = ui and function() return P.MinimapLooks.Tab(ui) == "looks" end,
+            meta = P.Meta(PAGE, ID, "enabled", "setting", section) },
+        buttons = {
         { id = "resetMap", label = "Reset Minimap", role = "destructive", click = function()
             if P.Combat() then return end
             P.Confirm("minimap-reset", Tr("Reset the minimap settings to their defaults?"), function()
@@ -93,7 +97,7 @@ local function Build(ctx)
     local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Minimap", height = 640,
         actions = function(head, shell)
             P.MinimapLooks.Tabs(ctx, head, shell)
-            P.EditorTopBar.Actions(ctx, head, shell, TopSpec())
+            P.EditorTopBar.Actions(ctx, head, shell, TopSpec(shell))
         end,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(shell, parent) return P.BuildMinimapPreview(ctx, parent, shell) end })

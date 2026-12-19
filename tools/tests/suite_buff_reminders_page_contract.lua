@@ -291,6 +291,11 @@ for key, spell in pairs({ classSoulLink = 19028, classFearWard = 6346, foreverPe
 end
 
 ------------------------------------------------------------------ other tabs
+Check(ui.enableSwitch and ui.enableSwitch:IsShown(), "the module switch is missing on Reminders")
+Adapter.page.showTab("icons")
+mw:RunTimers(100)
+Check(not ui.enableSwitch:IsShown(), "the module switch stays on Icons and place: it stands on Reminders only")
+Check(Nav.Reveal("enabled") and ui.enableSwitch:IsShown(), "a hit from Icons and place missed the module switch")
 Adapter.page.showTab("icons")
 mw:RunTimers(100)
 Check(mod.adapter.HomesTab(ui) == "icons" and ui.elementPanel:IsShown(), "the tab Icons and place does not list its homes")

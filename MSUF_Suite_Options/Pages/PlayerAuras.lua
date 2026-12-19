@@ -2,7 +2,8 @@ local _, P = ...
 local PAGE = "auras3_styling"
 local Bridge = P.Suite.HostBridge
 local function Unsupported() return false end
-if not Bridge.HasPlayerAuraMenu(P.M) then
+-- While MSUF's unit frames are off its aura pages show their off card: the modules stay on Quality of Life.
+if not Bridge.HasPlayerAuraMenu(P.M) or Bridge.UnitFramesOff() then
     P.PlayerAurasPage = {
         registered = false, Open = Unsupported,
         FilterQualityOfLife = Unsupported, AppendSearchRows = Unsupported, Relocated = Unsupported,

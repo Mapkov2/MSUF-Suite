@@ -363,8 +363,13 @@ end
 
 ------------------------------------------------------------------ 6. gates
 -- A turned-off module: the keybind anchor's "Default" chip refuses and says why.
+-- Hosted on a page without a module switch so turning off actionbars/buffReminders tests the
+-- AnchorGrid gate directly while those pages themselves swap to their OffCard.
 do
-    local holder = assert(AnchorHolder())
+    local ctx, frame = Scratch("suite_qualityOfLife", 600)
+    local _, entries = P.RuleGrid(ctx, frame, "suite_actionbars", "actionbars",
+        { P.catalog.actionbars.rules.bar1KeybindPoint }, -10, 600, nil, "suite_actionbars_keybind", 2)
+    local holder = assert(entries[1].widget)
     local chip = holder.chips[1]
     P.Set("actionbars", "bar1KeybindPoint", 10)
     P.S.Set("actionbars", "enabled", false)
@@ -391,8 +396,10 @@ do
     Check(P.Get("actionbars", "bar1KeybindPoint") == 1 and chip._msuf2Active, "an enabled chip did not select Default")
 end
 do
-    OpenReminders()
-    local holder = assert(Holder("msufsuite.buffReminders.point"))
+    local ctx, frame = Scratch("suite_qualityOfLife", 600)
+    local _, entries = P.RuleGrid(ctx, frame, "suite_buffReminders", "buffReminders",
+        { P.catalog.buffReminders.rules.point }, -10, 600, nil, "suite_buffReminders_position", 2)
+    local holder = assert(entries[1].widget)
     local saved = P.Get("buffReminders", "point")
     P.S.Set("buffReminders", "enabled", false)
     P.Refresh()
@@ -420,11 +427,11 @@ do
     -- One unavailable choice greys out its own cell only.
     local gates = P.ChoiceGates.buffReminders
     P.ChoiceGates.buffReminders = { relativePoint = function(value) return value ~= 5 end }
-    local ctx, frame = Scratch("suite_buffReminders", 600)
-    local _, entries = P.RuleGrid(ctx, frame, "suite_buffReminders", "buffReminders",
+    local gCtx, gFrame = Scratch("suite_buffReminders", 600)
+    local _, gatedEntries = P.RuleGrid(gCtx, gFrame, "suite_buffReminders", "buffReminders",
         { P.catalog.buffReminders.rules.relativePoint }, -10, 600, nil, "suite_buffReminders_position", 2)
     P.ChoiceGates.buffReminders = gates
-    local gated = assert(entries[1].widget.cells)
+    local gated = assert(gatedEntries[1].widget.cells)
     for index, cell in ipairs(gated) do
         Check((index == 5) == (cell.state:find("^disabled") ~= nil) and cell:IsEnabled() == (index ~= 5),
             "only the unavailable choice's cell may be grey")

@@ -187,6 +187,26 @@ function L.EditorSelectionBar(bar, box)
     end
 end
 
+-- The module switch's label stands left of its track (SwitchAt "LEFT", 8 px): its click area and hover cover the
+-- label, the gap and the track, where the host's own bounds reach right of the track.
+local function LeftLabelBounds(switch)
+    local width, height = switch.text:GetWidth() + 8 + switch:GetWidth() + 8, switch:GetHeight() + 4
+    for _, region in ipairs({ switch._msuf2LabelHit, switch._msuf2ToggleRowHover }) do
+        region:ClearAllPoints()
+        region:SetPoint("RIGHT", switch, "RIGHT", 4, 0)
+        region:SetSize(width, height)
+    end
+end
+-- A host switch at another size (the module switch, Options Menu/ModuleSwitch.lua): the host paints its knob and
+-- the knob's travel from these fields.
+function L.SizeSwitch(switch, width, height, knob, pad)
+    switch:SetSize(width, height)
+    switch._msuf2SwitchKnobSize, switch._msuf2SwitchKnobPad = knob, pad
+    switch._msuf2UpdateToggleProxyBounds = LeftLabelBounds
+    LeftLabelBounds(switch)
+    switch:SetChecked(switch:GetChecked())
+end
+
 -- The HD atlas (version 2) has a cell per Suite page; older atlases keep
 -- the page's own cell. A key MSUF already styles keeps its icon and color.
 local function LegacyNavIcon(T, pageKey, spec)
@@ -259,7 +279,7 @@ local function Build(M)
     end
     local adapter = { mode = "host", EditorShell = M.EditorShell, SetFixedPreviewCompactHeight = L.SetFixedPreviewCompactHeight,
         IsWindowLayoutAnimating = L.IsWindowLayoutAnimating,
-        TrackControlInteraction = L.TrackControlInteraction, EditorSelectionBar = L.EditorSelectionBar,
+        TrackControlInteraction = L.TrackControlInteraction, EditorSelectionBar = L.EditorSelectionBar, SizeSwitch = L.SizeSwitch,
         MarkSegmentChoice = markSegmentChoice, HookToggleHover = HookToggleHover,
         StyleDropdownField = DropdownFieldStyler(M), ExcludeFromSearch = SearchExclusion(M) }
     for index = 1, #NAMES do adapter[NAMES[index]] = M[NAMES[index]] end

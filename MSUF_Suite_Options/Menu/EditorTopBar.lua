@@ -15,16 +15,19 @@ local _, P = ...
 --     buttons = { { id, label, click(), press(button) (instead of click), enabled() -> bool, role =
 --     "success" | "destructive", meta (the button's P.Meta), shown() -> bool, after(button) } },
 --     more = function(menu) (its entries),
---     switch = { label, get(), set(value), meta }. TopBar.Room(width, spec) is the px the row needs
---     (opts.room of the header).
+--     switch = { page, shown() -> bool (the page's All tab; always when absent), meta }: the page's big module
+--     switch (Menu/ModuleSwitch.lua), nil where the page has none; flow = true keeps the shown controls
+--     right-aligned (a page whose row depends on the tab and has no header fit): its tab change calls
+--     shell.refreshActions().
+--     TopBar.Room(width, spec) is the px the row needs (opts.room of the header).
 local M, T, Tr, HM, W = P.M, P.T, P.Tr, P.HM, P.W
 local TopBar = {}
 local shared = HM.EditorShell
 P.EditorTopBar = TopBar
 -- The action row: the head's edge, the gap between controls, a button's height and its text room, and the
--- module switch's pill and the gap to its label.
+-- module switch's top (its 26 px track centred on the buttons).
 local EDGE, ACTION_GAP, ACTION_H, ACTION_TOP, BUTTON_PAD, BUTTON_MIN = 12, 6, 24, -14, 22, 60
-local SWITCH_W, SWITCH_TOP, SWITCH_LABEL_GAP = 36, -16, 8
+local SWITCH_TOP = -13
 local MORE_LABEL = "More"
 
 ------------------------------------------------------------------ action buttons
@@ -82,8 +85,8 @@ function TopBar.Room(width, spec)
         if not P.MoveToolbar(item.label) then total = total + ButtonWidth(item.label) + ACTION_GAP end
     end
     if spec.more then total = total + ButtonWidth(MORE_LABEL) + ACTION_GAP end
-    if spec.switch then
-        total = total + SWITCH_W + SWITCH_LABEL_GAP + TopBar.TextWidth(Tr(spec.switch.label)) + ACTION_GAP
+    if spec.switch and P.ModuleSwitch.Has(spec.switch.page) then
+        total = total + P.ModuleSwitch.Width(spec.switch.page) + ACTION_GAP
     end
     return math.min(total, math.floor(width * 0.7))
 end
@@ -139,19 +142,25 @@ local function PlaceMore(head, shell, spec, x)
     return x + more:GetWidth() + ACTION_GAP
 end
 
--- The module switch: the pill at the edge with its label left of it; the label is as wide as its text,
--- so the controls left of the row never lie under it.
+-- The module switch: the big pill at the edge with its label left of it, shown on the page's All tab only. The
+-- label is as wide as its text, so the controls left of the row never lie under it; a tab change that shows or
+-- hides it fits the row again.
 local function PlaceSwitch(ctx, head, shell, switch, x)
-    local control = W.SwitchAt(head, Tr(switch.label), 0, 0, nil, "LEFT")
+    local control = P.ModuleSwitch.Bind(ctx, head, switch.page, switch.meta)
     control:ClearAllPoints()
     control:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, SWITCH_TOP)
-    local labelWidth = TopBar.TextWidth(Tr(switch.label)) + 2
-    control.text:SetWidth(labelWidth)
-    M.BindBoolWidget(ctx, control, function() return switch.get() == true end,
-        function(value) if not P.Combat() then switch.set(value == true) end end, switch.meta)
-    M.TrackRefresh(ctx, function() W.SetControlEnabled(control, not P.Combat()) end)
     shell.enableSwitch, shell.topActions.switch = control, control
-    return x + SWITCH_W + SWITCH_LABEL_GAP + labelWidth + ACTION_GAP
+    local shown = switch.shown
+    if shown then
+        W.SetControlShown(control, shown() == true)
+        M.TrackRefresh(ctx, function()
+            if control:IsShown() == (shown() == true) then return end
+            W.SetControlShown(control, shown() == true)
+            if shell.fitHeader then shell.fitHeader() end
+        end)
+    end
+    if not control:IsShown() then return x end
+    return x + P.ModuleSwitch.Width(switch.page) + ACTION_GAP
 end
 
 -- Use the shared toolbar. Resolve the current tab at click time, and let the
@@ -171,15 +180,42 @@ local function BindSelection(head, spec)
     end)
 end
 
+-- spec.flow: the shown controls from the edge in their order, so a control a tab hides leaves no gap.
+local function FlowRow(head, shell, spec)
+    local actions, x = shell.topActions, EDGE
+    local switch = spec.switch
+    if switch and switch.shown and actions.switch then W.SetControlShown(actions.switch, switch.shown() == true) end
+    local function Place(control, width, top)
+        if not (control and control:IsShown()) then return end
+        control:ClearAllPoints()
+        control:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, top)
+        x = x + width + ACTION_GAP
+    end
+    if switch then Place(actions.switch, P.ModuleSwitch.Width(switch.page), SWITCH_TOP) end
+    if actions.more then Place(actions.more, actions.more:GetWidth(), ACTION_TOP) end
+    local buttons = spec.buttons or {}
+    for index = #buttons, 1, -1 do
+        local button = not P.MoveToolbar(buttons[index].label) and actions[buttons[index].id]
+        if button then Place(button, button:GetWidth(), ACTION_TOP) end
+    end
+end
+
 function TopBar.Actions(ctx, head, shell, spec)
     BindSelection(head, spec)
     shell.topActions = {}
+    if spec.switch and not P.ModuleSwitch.Has(spec.switch.page) then spec.switch = nil end
     shell.actionSpec = spec
     local x = EDGE
     if spec.switch then x = PlaceSwitch(ctx, head, shell, spec.switch, x) end
     if spec.more then x = PlaceMore(head, shell, spec, x) end
     local buttons = spec.buttons or {}
     for index = #buttons, 1, -1 do x = PlaceButton(ctx, head, shell, spec.page, buttons[index], x) end
+    if spec.flow then
+        local function Flow() FlowRow(head, shell, spec) end
+        shell.refreshActions = Flow
+        Flow()
+        M.TrackRefresh(ctx, Flow)
+    end
 end
 
 -- How many tabs stand before the More button, and its width: its label's or the widest tab it may hold, so naming
@@ -232,6 +268,8 @@ local function LayoutTabs(bar)
         more:SetPoint("LEFT", bar, "LEFT", x, 0)
     end
     bar:SetValue(selected)
+    -- The host's own squeeze layout snapped the selection fill to its tab spots; follow the tabs placed here.
+    if W.RefreshSelectionMotion then W.RefreshSelectionMotion(bar, true) end
 end
 
 function TopBar.OneRow(ctx, head, opts, width, remaining)
@@ -362,7 +400,10 @@ local function FitActions(ui, head)
             right = right + size + ACTION_GAP
         end
         local switch = actions.switch
-        if switch then Place(switch, SWITCH_LABEL_GAP + switch.text:GetWidth()) end
+        if switch then
+            if spec.switch.shown then W.SetControlShown(switch, spec.switch.shown() == true) end
+            Place(switch, P.ModuleSwitch.LABEL_GAP + switch.text:GetWidth())
+        end
         Place(actions.more)
         local buttons = spec.buttons or {}
         for i = #buttons, 1, -1 do Place(actions[buttons[i].id]) end

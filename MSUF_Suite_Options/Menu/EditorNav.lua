@@ -147,9 +147,12 @@ local function Outside(mod, ui, part, key, record, opts)
         or record.control == "topBarSwitch" and ui.enableSwitch)
     if topWidget then
         if opts.quiet and not opts.beacon then return true end
-        if record.control == "topBarSwitch" and ui.revealMore and not topWidget:IsShown() then
-            topWidget = ui.revealMore(key)
-            if not topWidget then return false end
+        -- The module switch stands on the page's All tab only (Menu/ModuleSwitch.lua). Its setting's scope opens that
+        -- tab; a page with tabs that are no scopes (Buff Reminders) opens it through the switch spec's reveal.
+        if topWidget == ui.enableSwitch and not topWidget:IsShown() then
+            local switch = ui.actionSpec and ui.actionSpec.switch
+            if switch and switch.reveal then switch.reveal() end
+            if not topWidget:IsShown() then return false end
         end
         P.EditorChips.FlashWidget(topWidget, "warning")
         return true

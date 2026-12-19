@@ -139,7 +139,7 @@ end
 -- The settings the player changed in the options, per module in the profile's module state (never
 -- exported): the editors' "changed" marks and their Reset count only these, so a profile that was
 -- never edited, however it was filled (defaults, installer, import), shows nothing changed.
-local function MarkEdited(id, values)
+function P.MarkEdited(id, values)
     local state = S.ModuleState(id)
     if not state then return end
     local edited = state.edited
@@ -165,7 +165,7 @@ local function Write(id, label, source, write, marks)
     local ok, reason
     P.WithHistory(label, source, function()
         ok, reason = write()
-        if ok then MarkEdited(id, marks) end
+        if ok then P.MarkEdited(id, marks) end
         return ok
     end, (id ~= "shapes" or not Suite.Shape.MovesCore(marks)) and "provider:MSUF_Suite" or nil)
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
@@ -295,14 +295,14 @@ end
 function P.InvalidateSearch() end
 
 -- Repaints the visible suite page; controller changes queued in combat reach
--- the menu through Suite.Options.RefreshAll (set in Register.lua).
+-- the menu through Suite.Options.RefreshAll (set in Register.lua). Pages whose shape follows a setting rebuild first.
+local SHAPES = { "RefreshSkinPageShape", "RefreshDataTextPageShape", "RefreshModulePageShape" }
 function P.Refresh()
     P.dataRevision = (P.dataRevision or 0) + 1
     if rawget(P, "RefreshMinimapPreview") then P.RefreshMinimapPreview() end
     P.ForgetAvailability()
     if rawget(P, "SearchValuesWritten") then P.SearchValuesWritten() else P.InvalidateSearch() end
-    if rawget(P, "RefreshSkinPageShape") then P.RefreshSkinPageShape() end
-    if rawget(P, "RefreshDataTextPageShape") then P.RefreshDataTextPageShape() end
+    for _, shape in ipairs(SHAPES) do if rawget(P, shape) then P[shape]() end end
     if M.RequestRefresh then M.RequestRefresh(nil, "suite") end
 end
 

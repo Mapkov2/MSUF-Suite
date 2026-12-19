@@ -180,6 +180,7 @@ local function ShowTab(page, tab, follow)
         P.ChatEditorPreview.SetShowMeShown(chat, tab == "chat", tab == "looks")
     end
     page.ui.topActions.resetChat:SetShown(tab == "chat")
+    if page.ui.refreshActions then page.ui.refreshActions() end
     if page.selector then page.selector:Refresh() end
     if tab ~= "looks" and not (follow and FollowTab(page, tab)) then page.ui:Paint() end
 end
@@ -213,7 +214,7 @@ local function Build(ctx)
         { id = "resetChat", label = "Reset Chat", role = "destructive",
             shown = function() return CurrentTab() == "chat" end,
             click = function() P.M.ShowPageResetConfirm(PAGE) end },
-    } }
+    }, switch = { page = PAGE, shown = function() return CurrentTab() == "looks" end }, flow = true }
     local page = {}
     actions.more = function(menu)
         for _, item in ipairs(tabs) do

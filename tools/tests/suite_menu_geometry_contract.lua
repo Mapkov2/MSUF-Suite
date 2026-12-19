@@ -151,17 +151,20 @@ local function CheckHeader(entry)
         end
     end
     if workspace and not workspace.flat then Check(choices==#workspace.spec.tabs,"a workspace area has no visible tab") end
-    -- The + button follows the last tab. The module switch and removal live in More.
+    -- The + button follows the last tab. The module switch (All bars) stands at the edge, More left of its label;
+    -- removal lives in More.
     local ui = entry.context.dataTextShell
     if ui then
         local actions = assert(ui.topActions)
         local toggle, add, more = actions.switch, actions.addBar, actions.more
         local head = add and add:GetParent()
-        Check(head and ui.selector and toggle and more and not toggle:IsShown() and add:IsVisible() and more:IsVisible(),
-            "the DataTexts header lost its tabs, Add bar or More, or duplicated the module switch")
-        local point, parent, relative, x = more:GetPoint()
-        Check(point == "TOPRIGHT" and relative == "TOPRIGHT" and parent == head and x <= 0, "More escaped the DataTexts header")
-        local room = head:GetWidth() + x - more:GetWidth()
+        Check(head and ui.selector and toggle and more and toggle:IsVisible() and add:IsVisible() and more:IsVisible(),
+            "the DataTexts header lost its tabs, Add bar, More or the module switch")
+        local point, parent, relative, x = toggle:GetPoint()
+        Check(point == "TOPRIGHT" and relative == "TOPRIGHT" and parent == head and x <= 0, "the switch escaped the DataTexts header")
+        local _, label, _, gap = more:GetPoint()
+        Check(label == toggle.text and gap < 0, "More does not stand left of the switch's label")
+        local room = head:GetWidth() + x - P.ModuleSwitch.Width("suite_dataTexts") + gap - more:GetWidth()
         local anchor, last, edge, gap = add:GetPoint()
         Check(anchor == "LEFT" and edge == "RIGHT" and gap >= 0 and last == ui.selector.buttons[#ui.selector.buttons]
             and last:IsVisible(), "Add bar must follow the last bar tab")
@@ -174,8 +177,8 @@ local function CheckHeader(entry)
         options.AnchoredContextMenu = function(button, populate)
             Check(button == more, "DataTexts menu has the wrong anchor")
             local menu = {}
-            function menu:CreateCheckbox(label, read, write)
-                if label == P.Tr("Enable Data Bars") then enabled = type(read) == "function" and type(write) == "function" end
+            function menu:CreateCheckbox(label)
+                if label == P.Tr("Enable Data Bars") then enabled = true end
             end
             function menu:CreateButton(label, click)
                 if label == P.Tr("Delete bars") then remove = click end
@@ -185,7 +188,7 @@ local function CheckHeader(entry)
         end
         MenuWorld.FireScript(more, "OnClick", "LeftButton")
         options.AnchoredContextMenu = previous
-        Check(enabled and type(remove) == "function", "DataTexts More lost the module switch or Delete bars")
+        Check(not enabled and type(remove) == "function", "DataTexts More kept the old enable entry or lost Delete bars")
     end
 end
 if arg[4] == "fixture" then

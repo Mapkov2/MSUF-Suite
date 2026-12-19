@@ -5,7 +5,7 @@ local _, P = ...
 -- hooks and the editors that host the page's own builders, BuffRemindersTiles.lua draws the tiles. This file keeps
 -- the gates, the tab bar, the top bar and the layout of the tab "Reminders": its tiles and settings take the room
 -- of the parts list and the settings column (the list is not needed there), the preview keeps its width.
-local M, W, Tr = P.M, P.W, P.Tr
+local M, Tr = P.M, P.Tr
 local PAGE, ID = "suite_buffReminders", "buffReminders"
 -- The recommended consumables use Retail's items and equipment rules.
 P.Requires.modernEquipment = function() return P.Suite.Client.modernEquipment == true end
@@ -31,20 +31,19 @@ P.Gates[ID] = function(rule)
 end
 
 ------------------------------------------------------------------ top bar
+local CurrentTab -- the shown tab (below); the module switch stands on "Reminders"
 local function TopSpec()
     local action = P.PlannerAction("preparation")
     local section = PAGE .. "_buffReminders_module"
     return { page = PAGE, module = ID,
         searchMore = true,
         more = function(menu)
-            menu:CreateCheckbox(Tr("Enable Buff Reminders"), function() return P.Get(ID, "enabled") end, function()
-                if not P.Combat() then P.Set(ID, "enabled", not P.Get(ID, "enabled")) end
-            end)
             local planner = menu:CreateButton(Tr(action[1]), action[2])
             planner:SetEnabled(action[3]())
         end,
-        switch = { label = "Enable Buff Reminders", get = function() return P.Get(ID, "enabled") end,
-            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
+        switch = { page = PAGE, shown = function() return CurrentTab() == "reminders" end,
+            meta = P.Meta(PAGE, ID, "enabled", "setting", section),
+            reveal = function() P.BuffRemindersAdapter.page.showTab("reminders") end } }
 end
 
 ------------------------------------------------------------------ tabs
@@ -55,7 +54,7 @@ local FIRST = { icons = "icons", shown = "hide" }
 local DEFAULT_TILE = "classBuff"
 
 local function TabState() return P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_BuffRemindersTabs") end
-local function CurrentTab()
+function CurrentTab()
     local tab = TabState().tab
     return (tab == "icons" or tab == "shown") and tab or "reminders"
 end
@@ -108,6 +107,7 @@ local function ShowTab(page, tab, keep)
         ui.preview:Select(ui.inspectedKey) -- the preview's frame follows the new pick
     end
     ui.homeShown = nil
+    if ui.fitHeader then ui.fitHeader() end -- the module switch stands on Reminders only
     ui:Layout()
 end
 
@@ -146,15 +146,8 @@ local function Build(ctx)
             shell.tabBar = page.selector
             page.ui = shell
             P.EditorTopBar.Actions(ctx, head, shell, TopSpec())
-            W.SetControlShown(shell.enableSwitch, false)
-            shell.topActions.more:ClearAllPoints()
-            shell.topActions.more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
         end,
-        room = function(width)
-            local spec = TopSpec()
-            spec.switch = nil
-            return P.EditorTopBar.Room(width, spec)
-        end,
+        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(shell, parent) return P.BuffRemindersPreview.New(shell, parent) end })
     Adapter.page = page
     page.showTab = function(tab) ShowTab(page, tab) end

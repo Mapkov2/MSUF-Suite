@@ -6,7 +6,7 @@ local _, P = ...
 -- tooltips. The look every kind shares (the card, the bars, the colors) and the
 -- detail switches (one key for every kind) are never written.
 local M, HM, Tr, Kit = P.M, P.HM, P.Tr, P.SkinPageKit
-local DETAILS, ALL_SCOPE = "tooltipDetails", "all"
+local DETAILS, ALL_SCOPE, PAGE = "tooltipDetails", "all", "suite_tooltips"
 local Copy = {}
 P.TooltipKinds = Copy
 
@@ -211,8 +211,15 @@ end
 function Copy.Actions(ctx, head, source, shell)
     local copy = P.EditorTopBar.CopyButton(head, Labels())
     local reset = P.Button(ctx, head, Tr("Reset Units"), 0, 0, 112, ResetUnits, nil, nil, { role = "danger" })
-    shell.actionSpec = { buttons = { { id = "reset" }, { id = "copy" } } }
+    local spec = { buttons = { { id = "reset" }, { id = "copy" } } }
     shell.topActions = { reset = reset, copy = copy }
+    -- The page's module switch (Menu/ModuleSwitch.lua) on All tooltips; the header fit puts it at the edge.
+    if P.ModuleSwitch.Has(PAGE) then
+        local switch = P.ModuleSwitch.Bind(ctx, head, PAGE)
+        spec.switch = { page = PAGE, shown = function() return Copy.Current() == ALL_SCOPE end }
+        shell.topActions.switch, shell.enableSwitch = switch, switch
+    end
+    shell.actionSpec = spec
     local popup = BuildPopup(ctx, head, copy, source)
     local function Activate()
         Copy.shell, Copy.button, Copy.reset, Copy.popup = shell, copy, reset, popup

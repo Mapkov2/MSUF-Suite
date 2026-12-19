@@ -17,7 +17,7 @@ checks = {
     "CooldownManager/CooldownManagerLooks": ['"Bars on my screen", compact = true'],
     "CooldownManager/CooldownManagerPreview": ["line:SetShown(Page.note"],
     "CooldownManager/CooldownManagerColumn": ["ui.status:Hide()", "ui.snap:GetWidth()"],
-    "BuffReminders/BuffReminders": ['menu:CreateCheckbox(Tr("Enable Buff Reminders")', "ui.preview:Select(ui.inspectedKey)\n        ui:Layout()",
+    "BuffReminders/BuffReminders": ['switch = { page = PAGE, shown = function() return CurrentTab() == "reminders" end', "ui.preview:Select(ui.inspectedKey)\n        ui:Layout()",
                                     "menu:CreateButton(Tr(action[1])"],
     "BuffReminders/BuffRemindersPreview": ["view.snap = P.PreviewSnap.Button", "view.zoom:Scale(", "viewport:SetClipsChildren(false)",
                                            "label:SetText(P.ReminderEditor.Identity("],

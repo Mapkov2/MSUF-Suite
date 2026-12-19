@@ -337,11 +337,9 @@ end
 
 local function ResolveMovedAction(page, target)
     if type(target) ~= "table" or type(page) ~= "string" then return end
-    if page == "suite_dataTexts" and (target.settingKey == "msufsuite.dataTexts.enabled"
-            or target.controlId and target.controlId == P.Meta(page, "dataTexts", "enabled", "setting").controlId) then
-        return page, P.Meta(page, "dataTexts", "view.more", "ephemeral", page .. "_more_enabled")
-    end
-    if page == "suite_cooldownManager" and target.sectionId == page .. "_nativeCooldownVisibility_module"
+    -- (Data Bars' own switch is the page's module switch now, Menu/ModuleSwitch.lua: its hit needs no route.)
+    -- While Cooldown Manager is off its page is the off card, which keeps this switch in its own section.
+    if page == "suite_cooldownManager" and P.ModuleSwitch.On(page) and target.sectionId == page .. "_nativeCooldownVisibility_module"
             and target.settingKey == "msufsuite.nativeCooldownVisibility.enabled" then
         return page, P.Meta(page, "nativeCooldownVisibility", "enabled", "setting", page .. "_cooldownManager_module")
     end

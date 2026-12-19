@@ -2,7 +2,8 @@ local _, P = ...
 -- The Nameplates page's top bar (plan D7), right of the tabs (NameplatesWorkspace.Header, the shared
 -- Menu/EditorTopBar.lua header), as drawn: Layout, "Reset Enemy" and "Copy…" on a plate type's tab, Layout alone
 -- on All nameplates. "Reset Enemy" opens a menu: the plate type's reset, the bar and castbar texture resets and
--- Layout templates (they were in More). Compare plate types is the All nameplates tab now.
+-- Layout templates (they were in More). Compare plate types is the All nameplates tab now. All nameplates has the
+-- big module switch at the edge instead (Menu/ModuleSwitch.lua), with Layout left of it.
 -- The page search is the field under "Parts" (Menu/ElementListSearch.lua).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PAGE, ID = "suite_nameplates", "nameplates"
@@ -41,15 +42,20 @@ end
 
 function TopBar.CopyWidth() return math.max(MIN_WIDTH, TextWidth(Tr(COPY_LABEL)) + PADDING) end
 
--- The two buttons and their gaps (the tabs end left of them and of Layout).
+-- The two buttons or the module switch, and their gaps (the tabs end left of them and of Layout).
 function TopBar.Room()
-    local copy = TopBar.CopyWidth()
-    return EDGE + copy + GAP + TopBar.ResetWidth() + GAP, copy
+    local copy, switch = TopBar.CopyWidth(), P.ModuleSwitch
+    local buttons = copy + GAP + TopBar.ResetWidth()
+    if switch.Has(PAGE) then buttons = math.max(buttons, switch.Width(PAGE)) end
+    return EDGE + buttons + GAP, copy
 end
 
--- The tab shown: the buttons of a plate type, or none on All nameplates (Layout moves to the edge).
+-- The tab shown: the buttons of a plate type, the module switch on All nameplates, none on Personal (Layout moves
+-- to the edge).
 function TopBar.RefreshTab(ui)
     local kind = Workspace().Tab() == Workspace().Kind()
+    local switch = ui.enableSwitch
+    if switch then P.W.SetControlShown(switch, Workspace().Tab() == Workspace().ALL) end
     if ui.copy then ui.copy:SetShown(kind) end
     if ui.reset then
         ui.reset:SetShown(kind)
@@ -59,6 +65,7 @@ function TopBar.RefreshTab(ui)
     if anchor then
         anchor:ClearAllPoints()
         if kind and ui.reset then anchor:SetPoint("RIGHT", ui.reset, "LEFT", 0, 0)
+        elseif switch and switch:IsShown() then anchor:SetPoint("RIGHT", switch.text, "LEFT", 0, 0)
         else anchor:SetPoint("TOPRIGHT", ui.copyAnchor:GetParent(), "TOPRIGHT", -EDGE + GAP + 1, TOP) end
     end
 end
@@ -156,10 +163,16 @@ local function BuildCopy(ui, head, width)
 end
 
 -- Builds the right side of the bar in `head` (the page's sticky header); ui.copyAnchor places Layout.
-function TopBar.Build(_, head, ui)
+function TopBar.Build(ctx, head, ui)
     local _, copy = TopBar.Room()
     BuildCopy(ui, head, copy)
     BuildReset(ui, head)
+    if P.ModuleSwitch.Has(PAGE) then
+        local switch = P.ModuleSwitch.Bind(ctx, head, PAGE, P.Meta(PAGE, ID, "enabled", "setting", PAGE .. "_module"))
+        switch:SetPoint("TOPRIGHT", head, "TOPRIGHT", -EDGE, TOP + 1)
+        ui.enableSwitch = switch
+        ui.actionSpec = { switch = { reveal = function() Workspace().Select(ui, Workspace().ALL) end } }
+    end
     local anchor = CreateFrame("Frame", nil, head)
     anchor:SetSize(1, HEIGHT)
     ui.copyAnchor = anchor

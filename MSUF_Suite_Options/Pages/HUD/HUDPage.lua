@@ -278,8 +278,10 @@ ShowActions = function(ui, tab)
             buttons[#buttons + 1] = { id = action.key, label = action[1], click = action[2], enabled = action[3],
                 meta = P.Meta(PAGE, tab.registry, "action." .. action.key, "action", PAGE .. "_" .. tab.registry .. "_module") }
         end
+        -- All HUD carries the page's module switch (Menu/ModuleSwitch.lua).
         P.EditorTopBar.Actions(ui.ctx, holder, holder, { page = PAGE, module = tab.registry, buttons = buttons,
-            more = #overflow > 0 and function(menu) AddOverflow(menu, overflow) end or nil })
+            more = #overflow > 0 and function(menu) AddOverflow(menu, overflow) end or nil,
+            switch = tab.overview and { page = PAGE } or nil })
         if tab.registry == "characterPanel" then
             ui.scopeBar = P.HUDPageScope.Build(ui, holder, holder.topActions.resetOrder)
         end
@@ -315,7 +317,8 @@ local function TabHeaderRoom(tab, width)
         buttons[#buttons + 1] = { label = "Own character" }
         buttons[#buttons + 1] = { label = "Inspect" }
     end
-    return P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0 })
+    return P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0,
+        switch = tab.overview and { page = PAGE } or nil })
 end
 
 local function Header(ctx, builder, ui)

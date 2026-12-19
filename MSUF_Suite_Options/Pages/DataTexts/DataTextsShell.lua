@@ -571,9 +571,6 @@ local function TopSpec(ui)
     return { page = PAGE, module = ID,
         searchMore = true,
         more = function(menu, action)
-            menu:CreateCheckbox(Tr("Enable Data Bars"), function() return P.Get(ID, "enabled") end, function()
-                if not P.Combat() then P.Set(ID, "enabled", not P.Get(ID, "enabled")) end
-            end)
             if action == "deleteBars" or not CountBelow(1) then
                 local item = menu:CreateButton(Tr("Delete bars"), function()
                     if not P.Combat() and not CountBelow(1) then Page.OpenBarRemoval(ui.topActions.more, Registry.Bar()) end
@@ -590,8 +587,8 @@ local function TopSpec(ui)
               enabled = function() return CountBelow(Registry.MAX_BARS) end,
               meta = P.Meta(PAGE, ID, "action.addBar", "action", PAGE .. "_bar_look") },
         },
-        switch = { label = "Enable Data Bars", get = function() return P.Get(ID, "enabled") end,
-            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
+        switch = { page = PAGE, shown = function() return Registry.Bar() == nil end,
+            meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
 ------------------------------------------------------------------ build
@@ -722,7 +719,7 @@ local function BuildEditor(ctx)
     Adapter.OnScope(mod.scope)
     local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data Bars", height = 660, compactScopesAbove = 8,
         preview = function(shell, parent) return Preview(ctx, shell, parent) end,
-        room = function(width)
+        room = function(width) -- the module switch (All bars) takes the room of a bar's Reset and Copy
             local spec = TopSpec()
             spec.switch = nil
             return P.EditorTopBar.Room(width, spec)

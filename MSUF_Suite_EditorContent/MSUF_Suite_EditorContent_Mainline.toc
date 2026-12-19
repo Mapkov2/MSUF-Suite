@@ -43,6 +43,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\PageSearch.lua
 ..\MSUF_Suite_Options\Menu\EditorSearchHost.lua
 ..\MSUF_Suite_Options\Menu\EditorTopBar.lua
+..\MSUF_Suite_Options\Menu\ModuleSwitch.lua
 ..\MSUF_Suite_Options\Menu\EditorShell.lua
 ..\MSUF_Suite_Options\Menu\PreviewClasses.lua
 ..\MSUF_Suite_Options\Menu\PreviewCanvas.lua

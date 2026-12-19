@@ -470,7 +470,12 @@ function Looks.DetailButtons(ui)
     end
     actions.copyBar:ClearAllPoints()
     actions.copyBar:SetPoint("RIGHT", actions.more, "LEFT", -6, 0)
-    P.W.SetControlShown(ui.enableSwitch, false)
+    -- The module switch stands at the edge on All bars, More left of it; a bar's tab has More at the edge.
+    local switch = ui.enableSwitch
+    if switch then P.W.SetControlShown(switch, bar == nil) end
+    actions.more:ClearAllPoints()
+    if switch and bar == nil then actions.more:SetPoint("RIGHT", switch.text, "LEFT", -6, 0)
+    else actions.more:SetPoint("TOPRIGHT", ui.head, "TOPRIGHT", -12, -14) end
     local wide = (ui.head:GetWidth() or 0) >= 800
     actions.resetBar:SetShown(wide and bar ~= nil)
     actions.copyBar:SetShown(wide and bar ~= nil)

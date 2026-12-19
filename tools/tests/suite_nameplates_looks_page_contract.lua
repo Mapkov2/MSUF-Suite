@@ -1,7 +1,8 @@
 -- The All nameplates tab (NameplatesLooks.lua, NameplatesWorkspace.lua, NameplatesMultiPreview.lua,
 -- NameplatesTopBar.lua) on the real host:
 --   1. the first visit opens Enemy, then All nameplates: tabs All, Enemy, Neutral, Friendly, Friendly NPC; the look column and
---      every plate type at once, no parts list or settings; Layout at the edge, Reset and Copy only on a plate type;
+--      every plate type at once, no parts list or settings; the module switch at the edge with Layout left of it,
+--      Reset and Copy only on a plate type;
 --   2. the cards: Current look, MSUF Default, Modern Dark, Candies, MSUF Blizzard, Blizzard (setup presets read through
 --      the preset reader; a layout the client lacks gives no card); a look writes appearance only;
 --   3. every card applies as one undo step "All nameplates, Look: <card>", is marked, and undoes; Current look
@@ -278,8 +279,20 @@ do
 end
 Check(page.frame:IsShown() and not preview.elementPanel:IsShown() and not preview.inspector:IsShown(),
     "All nameplates shows the parts list or the settings")
-Check(not ui.copy:IsShown() and not ui.reset:IsShown() and select(2, ui.copyAnchor:GetPoint(1)) == ui.copyAnchor:GetParent(),
-    "All nameplates shows Reset or Copy, or Layout is not at the edge")
+-- The module switch (Menu/ModuleSwitch.lua) stands at the edge on All nameplates; Layout follows its label.
+Check(not ui.copy:IsShown() and not ui.reset:IsShown() and ui.enableSwitch:IsShown()
+    and select(2, ui.copyAnchor:GetPoint(1)) == ui.enableSwitch.text,
+    "All nameplates shows Reset or Copy, or Layout does not follow the module switch")
+-- One corner at the edge: the host's own TOPLEFT left in place stretched the switch across the row.
+Check(select(3, ui.enableSwitch:GetPoint(1)) == "TOPRIGHT" and ui.enableSwitch:GetPoint(2) == nil
+    and ui.enableSwitch:GetWidth() == 64, "the module switch is stretched or off the edge")
+-- Its click area covers the label at its left and the track, not the empty room right of the track.
+do
+    local hit, switch = ui.enableSwitch._msuf2LabelHit, ui.enableSwitch
+    local point, owner, relative = hit:GetPoint(1)
+    Check(point == "RIGHT" and owner == switch and relative == "RIGHT"
+        and hit:GetWidth() >= switch.text:GetWidth() + 8 + switch:GetWidth(), "the module switch's label is not clickable")
+end
 Check(X(page.frame) + page.frame:GetWidth() <= X(preview.canvas), "the looks and the preview overlap")
 -- The zoom tools under the preview of every plate type: Fit, 100%, - and +; no Snap (nothing moves here).
 do

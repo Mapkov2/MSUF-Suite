@@ -96,11 +96,13 @@ Home("time", "Time", nil, "barTime", {})
 Home("icon", "Icon", nil, "barIcon", {
     { "+Icon", "barIconSide" },
 })
-Home("general", "General", "Profiles, global cooldown", "enabled", {
-    { "+General", "raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable" },
+-- The module's own switch is the page's big switch on All bars (Menu/ModuleSwitch.lua): General keeps the setting
+-- without a row of its own (Record: noControl).
+Home("general", "General", "Profiles, global cooldown", nil, {
+    { "+General", "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable" },
     { "Sounds", "soundChannel muteSounds" },
 }, true)
--- Its own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
+-- Its own home: hiding Blizzard's bars matters while the module is off (the off page keeps that switch, ModuleSwitch.lua).
 Home("gameBars", "Blizzard's bars", "Their settings, hidden while off", nil, {
     { "+Game bars", "blizzard nativeCooldownVisibility:enabled" },
 }, true)
@@ -156,7 +158,8 @@ local function Record(home, key, bits, bars, families)
     local scope = suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
     local item = { key, scope, home.key, editor = editors[name], geometry = geometry[name] }
     if name == home.toggle then item.presence = true end
-    if name == "spellsData" then item.noControl = true end
+    if key == "enabled" then item.noControl, item.control = true, "topBarSwitch"
+    elseif name == "spellsData" then item.noControl = true end
     if name == "assistIconX" or name == "assistIconY" then item.control = "assistPosition" end
     return item
 end

@@ -126,8 +126,9 @@ local function Resize(width)
     Check(headerX + ui.head:GetWidth() <= width and ui.builder.x + ui.body:GetParent():GetWidth() <= width,
         "the retained editor exceeds the resized viewport")
     local rows = {}
+    local switchHit = ui.enableSwitch and ui.enableSwitch._msuf2LabelHit
     for _, button in ipairs({ ui.head:GetChildren() }) do
-        if button:IsShown() and button:GetObjectType() == "Button" and button ~= ui.layoutButton then
+        if button:IsShown() and button:GetObjectType() == "Button" and button ~= ui.layoutButton and button ~= switchHit then
             local point, parent, anchor, x, y = button:GetPoint()
             Check(parent == ui.head and anchor == "TOPLEFT", "header control does not follow the visible area")
             local left = point == "RIGHT" and x - button:GetWidth() or x
@@ -343,7 +344,8 @@ assert(P.SetMany(ID, { leftClassColor = false, rightClassColor = false }))
 -- 3. How many windows: one step each, the hidden window keeps its settings; More offers 4 and 5.
 local tiles = page.rows[1].items
 for _, tile in ipairs(tiles) do page.rows[1].row.paint(tile.item, tile.picture) end
-Check(tiles[2].selected and tiles[2].mark and tiles[2].mark:IsShown() and not tiles[1].mark:IsShown(), "window count lacks a visible mark")
+local function Marked(tile) return tile.choiceTint ~= nil and tile.choiceTint:IsShown() end
+Check(tiles[2].selected and Marked(tiles[2]) and not Marked(tiles[1]), "window count lacks a visible mark")
 Check(tiles[1].picture.glyphs[1]:GetHeight() >= 36, "window glyph too small")
 assert(P.SetMany(ID, { w2Type = 3, w2Width = 333 }))
 Click(tiles[1])
@@ -352,7 +354,7 @@ Check(P.Get(ID, "windowCount") == 1 and P.Get(ID, "w2Type") == 3 and P.Get(ID, "
 local step = M.historyUndo[#M.historyUndo]
 Check(step and step.label == P.Tr("%s: %s"):format(P.Tr("How many windows"), P.Tr("1 window")), "the count tile's undo label")
 M.Refresh(ui.ctx)
-Check(tiles[1].mark and tiles[2].mark and tiles[1].mark:IsShown() and not tiles[2].mark:IsShown(), "selection mark stayed on two windows")
+Check(Marked(tiles[1]) and not Marked(tiles[2]), "selection mark stayed on two windows")
 Check(not board.slots[2]:IsShown(), "one window left the second sample visible")
 assert(M.Undo())
 M.Refresh(ui.ctx)

@@ -152,29 +152,76 @@ S.CooldownManagerSimulate = function(on) playing = on return on end
 S.CooldownManagerSpec = function() return 71, "Arms" end
 local entries = { { key = "s133", texture = 123, family = CDM.FAMILY.COOLDOWN, name = "Fireball" } }
 S.CooldownManagerBarEntries = function(slot) return slot == "ess" and entries or {} end
+local renderW, renderH = 0, 0
 S.CooldownManagerRenderPreview = function(parent, slot, width, height)
     parent.fitHeight = height
+    renderW, renderH = width, height
     shown[slot], released[parent] = parent, nil
-    parent.sample = parent.sample or F.env.CreateFrame("Frame", nil, parent)
+    if not parent.sample then
+        parent.sample = F.env.CreateFrame("Frame", nil, parent)
+        parent.sample:SetSize(200, 48)
+    end
     return parent.sample
 end
 S.CooldownManagerReleasePreview = function(parent) released[parent] = true end
 -- Restore Buffs on the very first visit. The body gets its anchored size after
 -- the page refresh, without another size event, tab click or manual Layout.
 local tabs = P.Suite.HostBridge.GetPersistentMenuState(M, "MSUF_Suite_CooldownTabs")
+-- Cold first open for Defensives and Potions with delayed opposing-anchor settlement (body and canvas start 0x0).
+local fire = F.MenuWorld.FireScript
+for _, slot in ipairs({ "def", "ext" }) do
+    M.activeKey = nil
+    M.InvalidatePage(Page.PAGE)
+    tabs.tab, tabs.shared = slot, false
+    renderW, renderH = 0, 0
+    assert(M.SelectPage(Page.PAGE))
+    local cold = assert(mod.nav.ui)
+    cold.elementPanel.clip:SetSize(0, 0)
+    cold.inspector.allHolder.clip:SetSize(0, 0)
+    cold.previewBody:SetSize(0, 0)
+    cold.canvas:SetSize(0, 0)
+    cold.body:SetSize(1500, 720)
+    F.mw:RunTimers(1000)
+    assert(not cold.cdmLayoutPending and cold.columns, slot .. " cold first open did not settle")
+    assert((cold.elementPanel.contentHeight or 0) > 0 and #cold.elementPanel.order > 0, slot .. " parts list stayed empty")
+    assert(cold.inspector.part and cold.inspector.part.key == "spells" and cold.grid and cold.grid.mSlot == slot,
+        slot .. " inspector stayed empty")
+    assert(cold.inspector.allHolder.content:GetWidth() >= 200, slot .. " inspector content stayed 1px wide")
+    assert(cold.previewW == cold.columns.preview and renderW > 200 and renderH > 200 and cold.zoom.current > 0.1,
+        slot .. " preview stayed empty or collapsed")
+    fire(cold.previewBody, "OnHide")
+end
+M.activeKey = nil
+M.InvalidatePage(Page.PAGE)
 tabs.tab = "buf"
 assert(M.SelectPage(Page.PAGE))
 local ui = assert(mod.nav.ui)
 local looks = assert(ui.looks)
 assert(ui.live and ui.scope == "buf" and Page.selected == "buf" and not looks.active)
+ui.elementPanel.clip:SetSize(0, 0)
+ui.inspector.allHolder.clip:SetSize(0, 0)
+ui.previewBody:SetSize(0, 0)
+ui.canvas:SetSize(0, 0)
 ui.body:SetSize(1500, 720)
 F.mw:RunTimers(1000)
 assert(ui.columns and ui.laidWidth == 1500 and ui.laidHeight == 720, "first Buffs visit left the editor empty")
 assert(ui.elementPanel:IsVisible() and ui.elementPanel:GetWidth() == ui.columns.list)
+assert((ui.elementPanel.contentHeight or 0) > 0 and #ui.elementPanel.order > 0, "first visit left the parts list empty")
 assert(ui.inspector:IsVisible() and ui.inspector.part and ui.inspector.part.key == "spells" and ui.grid and ui.grid.mSlot == "buf")
+assert(ui.inspector.allHolder.content:GetWidth() >= 200, "first visit collapsed inspector scroll content to 1px")
 assert(ui.preview.frame:IsVisible() and ui.preview.frame:GetWidth() == ui.columns.preview and shown.buf == ui.stage)
+assert(ui.previewW == ui.columns.preview and ui.previewH == 720, "first visit never repainted the preview at its settled size")
+assert(renderW > 200 and renderH > 200 and ui.zoom.current > 0.1, "unsettled canvas collapsed the preview to 1% scale")
+assert(not ui.cdmLayoutPending, "settled first Buffs visit kept polling")
+ui.canvas:SetSize(640, 480)
+fire(ui.canvas, "OnSizeChanged", 640, 480)
+assert(ui.canvasW == 640 and ui.canvasH == 480, "late canvas size change did not repaint the preview")
+ui.elementPanel.laidClipWidth, ui.elementPanel.contentHeight = nil, nil
+ui.elementPanel.clip:SetSize(ui.columns.list - 2, 600)
+fire(ui.elementPanel.clip, "OnSizeChanged", ui.columns.list - 2, 600)
+assert((ui.elementPanel.contentHeight or 0) > 0 and ui.elementPanel.laidClipWidth == ui.columns.list - 2,
+    "late parts clip size change did not lay out rows")
 -- A cached copy has old columns. Switch before its new size settles.
-local fire = F.MenuWorld.FireScript
 fire(ui.previewBody, "OnHide")
 ui.body:SetSize(0, 720)
 fire(ui.body, "OnSizeChanged", 0, 720)
@@ -195,7 +242,11 @@ assert(not live and not ui.live and released[ui.stage] and ui.laidWidth == 1340,
 ui.body:SetSize(0, 0)
 fire(ui.body, "OnSizeChanged", 0, 0)
 fire(ui.previewBody, "OnShow")
+looks.frame:SetSize(0, 0)
+looks.holder.clip:SetSize(0, 0)
 Click(ui.allTab)
+if not looks.built then fire(looks.frame, "OnShow") end
+assert(looks.built and not looks.cardWidth and looks.paintPending, "zero-width All bars should start pending layout")
 local frames = 0
 local function LateWidth()
     frames = frames + 1
@@ -207,6 +258,10 @@ F.mw:RunTimers(1000)
 assert(not ui.cdmLayoutPending, "a ready page must stop checking its layout")
 assert(ui.laidWidth == 1464 and ui.laidHeight == 852 and ui.looks.active and ui.preview.frame:GetWidth() > 0,
     "maximized All bars stayed empty after the first frame reported zero")
+assert(looks.cardWidth and looks.cardWidth > 0 and not looks.paintPending,
+    "maximized All bars looks stayed un-laid-out after body settled")
+assert(ui.previewW == ui.columns.preview and ui.previewH == 852,
+    "maximized All bars overview never repainted at its settled size")
 ui.body:SetSize(1500, 720)
 fire(ui.body, "OnSizeChanged", 1500, 720)
 if not looks.built then F.MenuWorld.FireScript(looks.frame, "OnShow") end
@@ -696,4 +751,11 @@ assert(hits >= 254)
 print("Exact setting reveals", hits)
 F.MenuWorld.FireScript(ui.previewBody, "OnHide")
 assert(not live and not ui.live and released[ui.stage])
+-- Stacked layout must refuse zero height instead of placing the preview above the body.
+ui.stackPreview = true
+local prevLaidW, prevLaidH = ui.laidWidth, ui.laidHeight
+ui.body:SetSize(760, 0)
+ui:Layout()
+assert(ui.laidWidth == prevLaidW and ui.laidHeight == prevLaidH, "stacked layout ran with zero body height")
+ui.stackPreview = false
 print("Bar switching, add, rename, delete, release passed")

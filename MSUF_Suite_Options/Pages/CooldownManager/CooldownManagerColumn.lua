@@ -45,6 +45,12 @@ function Page.BuildTabs(head, ui, width)
         end)
     end)
     ui.more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
+    -- The module switch (Menu/ModuleSwitch.lua) stands at the edge on All bars, More left of it (PaintTabs).
+    if P.ModuleSwitch.Has(Page.PAGE) then
+        ui.enableSwitch = P.ModuleSwitch.Bind(ui.ctx, head, Page.PAGE,
+            P.Meta(Page.PAGE, ID, "enabled", "setting", Page.PREVIEW_SECTION))
+        ui.enableSwitch:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -13)
+    end
     ui.copy:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
     ui.resetBar = Page.Button(head, "", 130, 26, function()
         if not P.Combat() then Page.AskResetBar(Page.selected) end
@@ -77,7 +83,17 @@ function Page.PaintTabs(ui, remeasure)
         resetWidth = min(RESET_MAX, max(RESET_MIN, P.EditorTopBar.TextWidth(caption) + 24))
         ui.resetBar:SetWidth(resetWidth)
     end
-    local width = max(120, (ui.head:GetWidth() or 0) - (all and 208 or 304 + resetWidth))
+    local switch = ui.enableSwitch
+    if switch then
+        P.W.SetControlShown(switch, all)
+        ui.more:ClearAllPoints()
+        if all then ui.more:SetPoint("RIGHT", switch.text, "LEFT", -6, 0)
+        else ui.more:SetPoint("TOPRIGHT", ui.head, "TOPRIGHT", -12, -14) end
+    end
+    local headW = ui.head:GetWidth() or 0
+    ui.tabsHeadWidth = headW
+    local room = all and 208 + (switch and P.ModuleSwitch.Width(Page.PAGE) + 6 or 0) or 304 + resetWidth
+    local width = max(120, headW - room)
     local x = Page.PlaceTab(ui, ui.allTab, Tr("All bars"), 0, 0, 9999, remeasure)
     ui.allTab:SetActive(all)
     for _, info in ipairs(CDM.SLOTS) do

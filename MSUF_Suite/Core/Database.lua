@@ -13,7 +13,24 @@ local historyKeys = { "suiteChat", "suiteRuns", "suiteRecovery" }
 -- CVars, the per-profile moduleState), which undo history never copies or
 -- restores (MSUF_Suite_Options/Menu/Bridge.lua).
 Database.ROOT_SETTINGS = { "activeProfile", "skinEnabled" }
-Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "modules", "resetPreset" }
+Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "modules", "resetPreset", "pagesOff" }
+-- The module switch's off lists (Options Menu/ModuleSwitch.lua: page -> the
+-- module ids its switch turned off) as saved data: known module ids only.
+function Database.CleanPagesOff(source)
+    if type(source) ~= "table" then return nil end
+    local out
+    for page, ids in pairs(source) do
+        if type(page) == "string" and type(ids) == "table" then
+            local list = {}
+            for _, id in ipairs(ids) do
+                if type(id) == "string" and Suite.SuiteCatalog[id] then list[#list + 1] = id end
+            end
+            out = out or {}
+            out[page] = list
+        end
+    end
+    return out
+end
 -- Module state that is layout the player arranges in MSUF Edit Mode (the
 -- detached minimap addon buttons): undo and Edit Mode Cancel restore it
 -- with the settings. Other module state is runtime data and never rides.

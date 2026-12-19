@@ -304,8 +304,7 @@ local function TopSpec(head, shell)
               enabled = function() return S.OpenQuickKeybind ~= nil end,
               meta = P.Meta(PAGE, ID, "action.keybindMode", "action", section) },
         },
-        switch = { label = "Enable Action Bars", get = function() return P.Get(ID, "enabled") end,
-            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
+        switch = { page = PAGE, shown = Adapter.AllBars, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
 ------------------------------------------------------------------ gates

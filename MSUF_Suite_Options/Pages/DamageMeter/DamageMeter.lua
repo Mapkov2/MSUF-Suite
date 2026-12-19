@@ -81,11 +81,13 @@ local function FitEditor(shell, actions)
     if not shell.body or not shell.body:IsVisible() or P.Combat() then return end
     local head, width = shell.head, shell.head:GetWidth()
     -- Work from the visible right edge. The host anchors Layout to the left of Add window.
+    if shell.enableSwitch then P.W.SetControlShown(shell.enableSwitch, WindowTabIndex(shell) == nil) end
     local limit, y = width - 12, -28
     for _, button in ipairs(actions) do
         if button:IsShown() then
             local room = button:GetWidth()
             if button == shell.addWindow and shell.layoutButton then room = room + shell.layoutButton:GetWidth() + 6 end
+            if button == shell.enableSwitch then room = room + P.ModuleSwitch.LABEL_GAP + button.text:GetWidth() end
             if limit - room < 12 then limit, y = width - 12, y - 32 end
             button:ClearAllPoints()
             button:SetPoint("RIGHT", head, "TOPLEFT", limit, y)
@@ -123,25 +125,22 @@ local function ResetWindow(shell)
     end, Tr("Reset"))
 end
 local function Actions(ctx, head, shell)
-    P.EditorTopBar.Actions(ctx, head, shell, {
-        page = PAGE, module = ID,
-        searchMore = true,
-        more = function(menu, action)
-            local count, enabled = P.Get(ID, "windowCount"), P.Get(ID, "enabled")
-            if action == "remove_window" and enabled and count > 1 and not RemovableWindow(shell) then
-                shell.mod.adapter.SetScope("w" .. math.max(2, Window.Selected()))
-            end
-            local function Entry(key, title, available, run)
-                if not available and action ~= key then return end
-                local item = menu:CreateButton(Tr(title), function()
-                    if available and not P.Combat() then run(shell) end
-                end)
-                if not available then item:SetEnabled(false) end
-            end
-            Entry("add_window", "Add window", count < Suite.DamageMeterMaxWindows, AddWindow)
-            Entry("remove_window", "Remove window", RemovableWindow(shell), RemoveWindow)
-            Entry("reset_data", "Clear combat data", S.DamageMeterReset and enabled, ClearCombatData)
-        end,
+    local function MoreMenu(menu, action)
+        local count, enabled = P.Get(ID, "windowCount"), P.Get(ID, "enabled")
+        if action == "remove_window" and enabled and count > 1 and not RemovableWindow(shell) then
+            shell.mod.adapter.SetScope("w" .. math.max(2, Window.Selected()))
+        end
+        local function Entry(key, title, available, run)
+            if not available and action ~= key then return end
+            local item = menu:CreateButton(Tr(title), function() if available and not P.Combat() then run(shell) end end)
+            if not available then item:SetEnabled(false) end
+        end
+        Entry("add_window", "Add window", count < Suite.DamageMeterMaxWindows, AddWindow)
+        Entry("remove_window", "Remove window", RemovableWindow(shell), RemoveWindow)
+        Entry("reset_data", "Clear combat data", S.DamageMeterReset and enabled, ClearCombatData)
+    end
+    local function ShowSwitch() return WindowTabIndex(shell) == nil end
+    P.EditorTopBar.Actions(ctx, head, shell, { page = PAGE, module = ID, searchMore = true, more = MoreMenu,
         buttons = {
             { id = "resetWindow", label = "Reset Window 1", role = "destructive", click = function() ResetWindow(shell) end,
                 meta = P.Meta(PAGE, ID, "action.reset_window", "action", ACTIONS_SECTION) },
@@ -149,20 +148,22 @@ local function Actions(ctx, head, shell)
                 enabled = function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat() end,
                 meta = P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION) },
         },
+        switch = { page = PAGE, shown = ShowSwitch,
+            reveal = function() if shell.enableSwitch then P.W.SetControlShown(shell.enableSwitch, ShowSwitch()) end end,
+            meta = P.Meta(PAGE, ID, "enabled", "setting", ACTIONS_SECTION) },
     })
     local clear = shell.topActions and shell.topActions.clearData
-    local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select,
-        own = Window.OwnTab })
+    local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select, own = Window.OwnTab })
     local remove = P.Button(ctx, head, "Remove window", 0, 0, 60, function() RemoveWindow(shell) end,
         function() return RemovableWindow(shell) end,
         P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive", height = 24 })
     local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, 60, function() AddWindow(shell) end,
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
         P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success", height = 24 })
-    -- Keep the original action targets for search and saved links.
     local reset, more = shell.topActions.resetWindow, shell.topActions.more
     shell.addWindow, shell.topActions.copy = more, copy
     local actions = { copy, reset, more }
+    if shell.enableSwitch then table.insert(actions, 1, shell.enableSwitch) end
     for _, action in ipairs({ add, remove, clear }) do
         action:ClearAllPoints()
         action:SetPoint("RIGHT", head, "TOPLEFT", 12, -28)
@@ -176,10 +177,8 @@ local function Actions(ctx, head, shell)
     UpdateReset()
     local function LayoutRightActions() FitEditor(shell, actions) end
     copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
-    -- The sticky header takes its initial height before the body is available to FitEditor.
     head:SetHeight(56)
     shell.fitMeter, shell.fitHeader = LayoutRightActions, LayoutRightActions
-    -- The host measures the tabs again on show and zoom, replacing their anchors.
     local selector = shell.selector
     selector:HookScript("OnShow", LayoutRightActions)
     if selector._msuf2TabLayoutRefresh then hooksecurefunc(selector, "_msuf2TabLayoutRefresh", LayoutRightActions) end
