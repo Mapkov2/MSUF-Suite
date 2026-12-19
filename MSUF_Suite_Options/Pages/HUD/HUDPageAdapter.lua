@@ -352,6 +352,12 @@ local function StateHooks(adapter, id)
         adapter.Proxy = function(proxy, rule) proxy.label = labels[rule.key] or proxy.label end
     elseif id == "announcements" then
         adapter.tileHeading = "Artwork"
+        adapter.GroupHandle = function(_, partKey)
+            local ui = P.HUDMenu.ui
+            local shared = ui and ui.hudPreviews and ui.hudPreviews.announcements
+            local preview = shared and shared.preview
+            if preview and preview.handles and preview.texts then return preview.handles, preview.texts[partKey] end
+        end
         adapter.Proxy = function(proxy, rule)
             if rule.key == "bannerGleam" then proxy.label = "Moving light beam"
             elseif rule.key == "artOpacity" then proxy.label = "Opacity" end
@@ -399,6 +405,11 @@ function Adapter.For(tab)
     StyleHooks(adapter, tab.registry)
     StateHooks(adapter, tab.registry)
     if tab.registry == "xpBar" then
+        adapter.GroupHandle = function(_, partKey)
+            local ui = P.HUDMenu.ui
+            local preview = ui and ui.indicatorPreviews and ui.indicatorPreviews.xpBar
+            if preview and preview.xpEditor then return preview.xpEditor.kit, preview.targets[partKey] end
+        end
         -- The inspector's Layer chip selects the bar, then opens MSUF's layer overview for it (owner rule 6).
         adapter.LayerOptions = function()
             local ui = P.HUDMenu.ui
@@ -417,6 +428,11 @@ function Adapter.For(tab)
         end
     end
     if tab.registry == "characterPanel" then
+        adapter.GroupHandle = function(_, partKey)
+            local ui = P.HUDMenu.ui
+            local handles = ui and P.CharacterPreviewHandles.Of(ui.characterPreview)
+            if handles then return handles:GroupHandle(partKey) end
+        end
         adapter.shortGlobalLabel = "Whole window"
         P.CharacterPanelFlagRows(P.EditorRegistry.Get("characterPanel"))
         adapter.Overlays, adapter.Editors = { keyBindings = P.CharacterPanelBindings.Overlay }, Editors()

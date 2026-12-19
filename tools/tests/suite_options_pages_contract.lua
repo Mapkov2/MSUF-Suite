@@ -673,6 +673,9 @@ do
     Swap("%s Colors", "Colors of %s")
     Swap("Cooldowns %d", "No. %d cooldowns")
     local fonts, textures = NS.FontValues("Gone"), NS.TextureValues("Gone")
+    -- A font choice keeps what the host draws its own face from; the default shows MSUF's font.
+    assert(fonts[1].fontPath == S.GlobalFontPath() and fonts[2].fontPath and fonts[2].fontKey,
+        "a font choice lost its preview face")
     assert(fonts[#fonts].text == "Gone - font missing", "the unavailable font reads " .. fonts[#fonts].text)
     assert(textures[#textures].text == "Gone - texture missing", "the unavailable texture reads " .. textures[#textures].text)
     assert(S.Set("actionbars", "bar3Visibility", 6))

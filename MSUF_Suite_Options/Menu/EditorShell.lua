@@ -706,7 +706,7 @@ local function StackLayout(ui, page)
         end
         if not body:IsVisible() or P.Combat() then return end
         local width, height = body:GetWidth(), body:GetHeight()
-        if width < 200 then return end
+        if width < 200 or not height or height <= 0 then return end
         self.laidWidth, self.laidHeight = width, height
         Shell.ResetLayoutMotion(self)
         local c = Shell.StackedColumns(body, width, math.max(self.compactHeight or 300, self.previewContentHeight or 0))

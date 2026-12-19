@@ -186,6 +186,12 @@ Check(P.Get(ID, BOOL) == not start and #M.historyUndo == steps + 1
     and M.historyUndo[#M.historyUndo].label == Tr("%s: %s"):format(Tr("Friendly"), Tr(target.item.name)),
     "a tile is not one named undo step")
 Check(target.selected and not (start and tiles[1] or tiles[2]).selected, "the tile that matches is not marked")
+-- The tile draws that mark itself: a skinned menu drops the backdrop's border color.
+local function Marked(tile)
+    local edges = tile._suitePreviewSelectionEdges
+    return tile.choiceTint ~= nil and tile.choiceTint:IsShown() and edges ~= nil and edges[1]:IsShown()
+end
+Check(Marked(target) and not Marked(start and tiles[1] or tiles[2]), "the chosen tile has no mark of its own")
 Check(M.Undo() and P.Get(ID, BOOL) == start, "a tile did not undo")
 
 -- 5. chips and switch cards.

@@ -80,7 +80,7 @@ local function Remember(row, entries)
 end
 
 -- The tool's own action under its switch (the old tool card's "Open ..." with
--- the same action id, P.BuildOwnedTool): usable while the tool runs.
+-- the same action id): usable while the tool runs.
 local function ToolAction(env, row, module, rule, y)
     local label = rule.key == "enabled" and (P.OwnedTools[module] or module == "inventoryProtection" and "Manage never sell items")
     if not label then return y end

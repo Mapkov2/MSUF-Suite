@@ -366,7 +366,11 @@ end
 
 function Page.PaintColumn(ui)
     local all = ui.scope == "all"
-    ui.previewW, ui.previewH = ui.previewBody:GetWidth(), ui.previewBody:GetHeight()
+    local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
+    local frame = ui.preview and ui.preview.frame
+    local fw, fh = frame and frame:GetWidth() or 0, frame and frame:GetHeight() or 0
+    ui.previewW, ui.previewH = bw > 0 and bw or fw, bh > 0 and bh or fh
+    ui.canvasW, ui.canvasH = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
     local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
     local narrow = w < 580
@@ -379,6 +383,7 @@ function Page.PaintColumn(ui)
     local footer = all and 0 or Geometry(ui, w)
     local bottom = 40 + footer
     local top = (narrow and 42 or 14) + ui.zoomBar:Layout(w)
+    ui.canvasTop, ui.canvasBottom = top, bottom
     ui.canvas:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, -top)
     ui.canvas:SetPoint("BOTTOMRIGHT", ui.previewBody, "BOTTOMRIGHT", -6, bottom)
     ui.status:SetWidth(w)
@@ -404,7 +409,8 @@ function Page.PaintColumn(ui)
     -- Measure wrapped rows before the runtime fits the spells.
     ui.bottomInset = 8 + ui.simulate:GetHeight()
     if Page.Kind(Page.selected) == CDM.KIND.COOLDOWN then
-        local room = max(1, floor(ui.canvas:GetWidth()) - 16)
+        local canvasW = ui.canvas:GetWidth() or 0
+        local room = max(1, floor((canvasW > 0 and canvasW or w) - 16))
         if ui.showAs.room ~= room then LayShowAs(ui, room) end
         ui.bottomInset = max(ui.bottomInset, ui.showAs.inset)
     end

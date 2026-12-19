@@ -191,18 +191,9 @@ end
 ------------------------------------------------------------------ how many windows
 -- Small window glyphs side by side (the picture's icons), "4 - 5" for More.
 local function PaintCount(item, frame)
-    if frame.glyphs then
-        local tile = frame:GetParent()
-        tile.mark:SetShown(tile.selected)
-        return
-    end
+    if frame.glyphs then return end
     frame.glyphs = {}
     local accent = T.colors.accent or T.colors.text
-    local tile = frame:GetParent()
-    tile.mark = tile:CreateTexture(nil, "BACKGROUND", nil, 1)
-    tile.mark:SetAllPoints()
-    tile.mark:SetColorTexture(accent[1], accent[2], accent[3], .22)
-    tile.mark:SetShown(tile.selected)
     if item.more then
         local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
         text:SetPoint("CENTER")
@@ -523,11 +514,6 @@ local function Refresh()
         end
     end
     page:Refresh()
-    if page.active and page.built then
-        for _, tile in ipairs(page.rows[1].items) do
-            if tile.mark then tile.mark:SetShown(tile.selected) end
-        end
-    end
     if state.board:IsVisible() and state.revision ~= P.dataRevision then
         state.revision = P.dataRevision
         PaintBoard(state.board, state.shell)

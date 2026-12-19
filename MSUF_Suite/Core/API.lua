@@ -105,8 +105,7 @@ function API.GetSetupFramePresetKeys()
     local hasCodec = Suite.PublicFunction(MSUF_TryDecodeCompactString) and Suite.PublicFunction(MSUF_EncodeCompactTable)
     local model = Suite.InstallerPreviewModel
     local view = not hasCodec and model and model.Viewport and model.Viewport() or nil
-    local nexusScale = not hasCodec and view and Suite.InstallerLayout and Suite.InstallerLayout.NexusScale
-        and Suite.InstallerLayout.NexusScale(view) or 1
+    local nexusScale = not hasCodec and view and Suite.InstallerLayout.NexusScale(view) or 1
     for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
         local id = entry[1]
         local source = SetupPresetSource(id)

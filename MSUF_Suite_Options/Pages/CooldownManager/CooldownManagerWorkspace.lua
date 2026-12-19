@@ -205,11 +205,11 @@ local function Spells(env, row)
     Page.Chevron(actions)
     M.RegisterControlMetadata(actions, P.Meta(PAGE, ID, "spells.actions", "action", env.sectionId), "List actions", "button")
     local grid = Page.CreateTileGrid(env.ctx, content, 0, 0, width - 18, true)
-    grid.ui, grid.scroll = ui, scroll
+    grid.ui, grid.scroll, ui.grid = ui, scroll, grid
     Page.ForwardWheel(grid.plus, scroll)
     SpellLinks(grid, frame, width)
     M.RegisterControlMetadata(grid.plus, P.Meta(PAGE, ID, "spells.add", "action", env.sectionId), "Add spells", "button")
-    M.TrackRefresh(env.ctx, function()
+    local function RefreshSpells()
         if P.Combat() then return end
         ui.grid = grid
         if grid.mSlot ~= Page.selected then
@@ -220,7 +220,9 @@ local function Spells(env, row)
         grid:Pick(grid:Tile(grid.picked) or grid.count > 0 and grid.tiles[1] or nil)
         actions:SetEnabled(not Page.EditorBlocked())
         Page.RevealPendingSpellEntry()
-    end)
+    end
+    M.TrackRefresh(env.ctx, RefreshSpells)
+    if not env.ctx.hiddenBuild and not grid.mSlot then RefreshSpells() end
     return -562
 end
 
@@ -390,6 +392,32 @@ end
 -- without another size event. Check once after showing, then back off
 -- only while the attached, visible page has no usable dimensions.
 local Activate
+local function PreviewSize(ui)
+    local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
+    local frame = ui.preview and ui.preview.frame
+    local fw, fh = frame and frame:GetWidth() or 0, frame and frame:GetHeight() or 0
+    return bw > 0 and bw or fw, bh > 0 and bh or fh
+end
+local function Ready(ui)
+    if not ui.columns or not ui.live or not ui.looks then return false end
+    if ui.looks.active then return not ui.looks.built or (ui.looks.cardWidth ~= nil and not ui.looks.paintPending) end
+    return ui.elementPanel.contentHeight ~= nil and ui.inspector.part ~= nil
+end
+local function SyncVisible(ui, needsLayout)
+    if ui.looks and ui.looks.active and (not ui.looks.cardWidth or ui.looks.paintPending) then
+        Page.RefreshLooks(ui)
+        ui.looks:Layout()
+    elseif ui.elementPanel:IsVisible() and not ui.elementPanel.contentHeight then
+        P.ElementList.Layout(ui.elementPanel)
+    end
+    if ui.inspector:IsVisible() and not ui.inspector.part then ui.mod.inspector.Refresh(ui) end
+    local pw, ph = PreviewSize(ui)
+    local cw, ch = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
+    if needsLayout or (ui.head:GetWidth() or 0) ~= ui.tabsHeadWidth then Page.PaintTabs(ui) end
+    if needsLayout or pw ~= ui.previewW or ph ~= ui.previewH or cw ~= ui.canvasW or ch ~= ui.canvasH then
+        ui.PaintPreview()
+    end
+end
 local function QueueLayoutCheck(ui)
     if ui.cdmLayoutPending then return end
     local delay = .05
@@ -399,14 +427,18 @@ local function QueueLayoutCheck(ui)
             ui.cdmLayoutPending = nil
             return
         end
+        if ui.fitPage then ui.fitPage() end
         local width, height = ui.body:GetWidth(), ui.body:GetHeight()
         if width >= 200 and height > 0 then
-            if not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight
-                or ui.previewBody:GetWidth() <= 0 then ui:Layout() end
+            local pw = PreviewSize(ui)
+            local needsLayout = not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight or pw <= 0
+            if needsLayout then ui:Layout() end
             if ui.previewBody:IsVisible() then
-                if not ui.live then Activate(ui) end
-                ui.cdmLayoutPending, ui.cdmShownRevision = nil, nil
-                return
+                if not ui.live then Activate(ui) else SyncVisible(ui, needsLayout) end
+                if Ready(ui) then
+                    ui.cdmLayoutPending, ui.cdmShownRevision = nil, nil
+                    return
+                end
             end
         end
         C_Timer.After(delay, Check)
@@ -426,7 +458,7 @@ Activate = function(ui)
     ui.host:Activate()
     if ui.grid then ui.grid.valid = false end
     Change(ui, Scope(), Scope() == "all" and not state.shared)
-    ui.cdmShownRevision = P.dataRevision
+    if ui.columns then ui.cdmShownRevision = P.dataRevision end
     if Page.pendingFocus and Page.FocusSection(Page.pendingFocus) then Page.pendingFocus = nil end
 end
 

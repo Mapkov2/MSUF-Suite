@@ -203,7 +203,7 @@ do
     calendar:GetScript("OnClick")(calendar, "LeftButton")
     env.IsShiftKeyDown = shift
     Refresh()
-    assert(preview.group and tracking._selA > 0 and calendar._selA > 0 and Part() == "calendar", "group highlight")
+    assert(preview.kit.group and tracking._selA > 0 and calendar._selA > 0 and Part() == "calendar", "group highlight")
     -- Only Core 8 hosts offer the shared preview contrast controls.
     if M.PreviewHelpers and M.PreviewHelpers.SmartPreview then
         local cursor, held = env.GetCursorPosition, env.IsMouseButtonDown
@@ -291,7 +291,7 @@ do
     end
     calendar:GetScript("OnClick")(calendar, "LeftButton")
     Refresh()
-    assert(not preview.group and tracking._selA == 0 and calendar._selA > 0, "return to one button")
+    assert(not preview.kit.group and tracking._selA == 0 and calendar._selA > 0, "return to one button")
     config.showCalendar, config.infoCalendarDay = old, day
     preview.ClearSelection()
 end

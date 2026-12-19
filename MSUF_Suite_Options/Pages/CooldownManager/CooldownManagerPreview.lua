@@ -383,17 +383,24 @@ local function Render(ui)
         ui.stageScale = scale
         ui.stage:SetScale(scale)
     end
-    local w = (tonumber(canvas:GetWidth()) or ui.width) / scale
+    local cw, ch = tonumber(canvas:GetWidth()) or 0, tonumber(canvas:GetHeight()) or 0
+    if ui.workspace and (cw < 40 or ch < 40) then
+        local pw, ph = ui.previewW or 0, ui.previewH or 0
+        if cw < 40 and pw > 12 then cw = pw - 12 end
+        if ch < 40 and ph > 0 then ch = ph - (ui.canvasTop or 68) - (ui.canvasBottom or 94) end
+    end
+    local w = (cw > 0 and cw or ui.width) / scale
     local inset = ui.bottomInset or 0
-    local h = ((tonumber(canvas:GetHeight()) or 80) - inset) / scale
+    local h = ((ch > 0 and ch or 80) - inset) / scale
     -- Room for the + tile right of the drawing; both stay centered.
     local room = (PLUS + PLUS_GAP) / scale
-    local frame = render(ui.stage, Page.selected, max(40, w - 12 - room), max(20, h - 8), Page.TargetContext())
+    local availW, availH = max(40, w - 12 - room), max(20, h - 8)
+    local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext())
     if frame then
         local own = frame:GetScale()
         if ui.zoom then
             -- Fit can be smaller than the renderer's minimum scale.
-            local fit = min(own, (w - 12 - room) / max(1, frame:GetWidth()), (h - 8) / max(1, frame:GetHeight()))
+            local fit = min(own, availW / max(1, frame:GetWidth()), availH / max(1, frame:GetHeight()))
             local factor = scale * ui.zoom:Scale(fit) / own
             if factor ~= ui.stageScale then
                 ui.stageScale = factor
@@ -532,10 +539,17 @@ function Page.BuildColumn(ui, column)
     ui.canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -68)
     ui.canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -6, 94)
     Page.BuildShowAs(ui)
-    body:HookScript("OnSizeChanged", function()
+    local function Resize()
         if not ui.live or ui.cdmChanging or not body:IsVisible() or P.Combat() then return end
-        if body:GetWidth() ~= ui.previewW or body:GetHeight() ~= ui.previewH then Paint(ui) end
-    end)
+        local bw, bh = body:GetWidth() or 0, body:GetHeight() or 0
+        local fw, fh = wrapper:GetWidth() or 0, wrapper:GetHeight() or 0
+        local pw, ph = bw > 0 and bw or fw, bh > 0 and bh or fh
+        local cw, ch = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
+        if pw ~= ui.previewW or ph ~= ui.previewH or cw ~= ui.canvasW or ch ~= ui.canvasH then Paint(ui) end
+    end
+    wrapper:HookScript("OnSizeChanged", Resize)
+    body:HookScript("OnSizeChanged", Resize)
+    ui.canvas:HookScript("OnSizeChanged", Resize)
     return { frame = wrapper, canvas = ui.canvas, stage = ui.stage }
 end
 

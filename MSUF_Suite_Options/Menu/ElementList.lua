@@ -666,8 +666,10 @@ end
 
 -- Lays the rows out for the sample shown (or search results while panel.query holds text).
 function List.Layout(panel)
-    local width = panel.clip:GetWidth()
-    if not width or width < 1 then return end
+    local width = panel.clip:GetWidth() or 0
+    if width < 1 then width = (panel:GetWidth() or 0) - 2 end
+    if width < 1 then return end
+    panel.laidClipWidth = width
     ClearOrder(panel)
     local off, onCount = panel.offRows, 0
     for index = #off, 1, -1 do off[index] = nil end
@@ -706,6 +708,9 @@ function List.BuildClip(panel, top)
     P.BasicsPanel.AttachScroll(panel)
     panel.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -top)
     panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, List.BOTTOM)
+    panel.clip:HookScript("OnSizeChanged", function(clip)
+        if panel:IsVisible() and (clip:GetWidth() or 0) >= 1 and panel.laidClipWidth ~= clip:GetWidth() then List.Layout(panel) end
+    end)
 end
 
 -- The panel's frame: chrome, heading, count and the clipped, scrolling area.

@@ -2,12 +2,14 @@ local _, P = ...
 local M, Tr = P.M, P.Tr
 -- Cold menu choices; runtime painters resolve selected media only on a style change.
 function P.FontValues(selected, defaultLabel)
-    local values = { { value = "", text = Tr(defaultLabel or "MSUF global font (default)") } }
+    -- The host draws a choice in its own face from fontKey/fontPath (its Menu2 Dropdowns).
+    local values = { { value = "", text = Tr(defaultLabel or "MSUF global font (default)"),
+        fontPath = P.Suite.GlobalFontPath() } }
     local seen = { [""] = true }
     local source = M.GlobalPage and M.GlobalPage.FontValues and M.GlobalPage.FontValues(false) or {}
     for _, entry in ipairs(source) do
         if entry.value ~= nil and not seen[entry.value] then
-            values[#values + 1] = { value = entry.value, text = entry.text }
+            values[#values + 1] = entry
             seen[entry.value] = true
         end
     end

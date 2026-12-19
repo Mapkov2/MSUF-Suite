@@ -424,7 +424,10 @@ M.UnitSectionsShared = { MakeScopeCopyPopup = function(button, opts)
 end }
 M.navPrimaryForKey = { home = "home", profiles = "profiles" }
 M.ALIASES = { meter = "opt_bars" }
-M.GlobalPage = { FontValues = function() return { { value = "Expressway", text = "Expressway" } } end }
+-- A font choice as both hosts list it: fontKey and fontPath are what a dropdown row draws its face from.
+M.GlobalPage = { FontValues = function()
+    return { { value = "Expressway", text = "Expressway", fontKey = "EXPRESSWAY", fontPath = "Expressway" } }
+end }
 M.StatusBarTextureItems = function(follow) return { { value = "", text = follow }, { value = "Flat", text = "Flat" } } end
 M.RegisterPage = function(key, spec) M.pages[key] = spec end
 M.ControlMeta = function(page, domain, path, classification, exact)

@@ -156,10 +156,11 @@ end
 
 ------------------------------------------------------------------ widgets
 local function Paint(frame, selected, hover)
-    local colors = T.colors
-    -- A mixed chip (frame.mixed) gets the accent outline without the selected fill; frame.markColor replaces the accent.
-    local border = (selected or frame.mixed) and (frame.markColor or colors.accent) or hover and colors.border or colors.borderSoft
-    T.ApplyBackdrop(frame, selected and colors.header or colors.panel, border)
+    local colors, mark = T.colors, (selected or frame.mixed) and (frame.markColor or T.colors.accent) or nil
+    -- frame.mixed: the outline without the selected fill; frame.markColor replaces the accent. A choice (frame.choice:
+    -- tiles, the Shape row) draws outline and tint itself, as the menu skin drops the backdrop's border color.
+    if frame.choice then P.PreviewInteraction.ChoiceMark(frame, mark) selected, mark = false, nil end
+    T.ApplyBackdrop(frame, selected and colors.header or colors.panel, mark or hover and colors.border or colors.borderSoft)
 end
 
 local function Surface(parent)
@@ -219,7 +220,7 @@ end
 
 local function Tile(page, parent, row, item)
     local frame = Surface(parent)
-    frame.item = item
+    frame.item, frame.choice = item, true
     frame.picture = PixelLayoutRegion(CreateFrame("Frame", nil, frame))
     frame.picture:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
     frame.picture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 26)
@@ -502,7 +503,8 @@ end
 
 function Page.Layout(page)
     if not page.built then return end
-    local width = math.floor((page.holder.clip:GetWidth() or 0) - 2 * PAD)
+    local clipW = page.holder.clip:GetWidth() or 0
+    local width = math.floor((clipW > 0 and clipW or math.max(0, (page.frame:GetWidth() or 0) - 2)) - 2 * PAD)
     if width < 40 then return end
     local spec = page.spec
     local columns = Fit(width, spec.minCardWidth or MIN_CARD, spec.columns or 2)
@@ -540,10 +542,7 @@ function Page.Layout(page)
     if page.paintPending or resized then page:Refresh(true) end
 end
 
--- Where the look column and the preview stand for the editor's columns (P.EditorShell.Columns: list, inspector,
--- preview, gap, listX, inspectorX, previewX): the looks take the room of the parts list and the settings, the
--- preview keeps its width; the preview stands first when the chosen order puts it before both (Layout button).
--- Returns looksX, looksWidth, previewX.
+-- Places the look column across the list and inspector slots; returns looksX, looksWidth, previewX.
 function Page.Place(page, columns, top, bottom)
     -- The Suite's fallback columns (older hosts) carry no gap or listX: parts list first, then the preview.
     local gap = columns.gap or (columns.previewX - columns.list)
@@ -557,6 +556,8 @@ function Page.Place(page, columns, top, bottom)
     frame:SetPoint("TOPLEFT", parent, "TOPLEFT", looksX, -(top or 0))
     frame:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", looksX, bottom or 0)
     frame:SetWidth(looksWidth)
+    if page.built and frame:IsVisible() and (not page.cardWidth or page.paintPending
+        or (page.holder.clip:GetWidth() or 0) < 1 and page.laidWidth ~= math.floor(looksWidth - 2 - 2 * PAD)) then page:Layout() end
     return looksX, looksWidth, previewX
 end
 
@@ -735,8 +736,7 @@ function Page.New(parent, spec)
 end
 
 ------------------------------------------------------------------ editor shell pages
--- For a page on the shared editor shell (P.EditorShell.Attach's ui): the look column stands in for the parts list
--- and the settings while page:SetActive(true), the shell's preview column moves beside it, every layout follows.
+-- Look column for shared editor shell pages: replaces the parts list and settings while active.
 -- The columns a Layout order change is heading to (8.0 host: ui.orderMotion slides the columns without a layout;
 -- its channels' targets are the parts list, settings and preview left edges), else the laid out ones.
 function Page.OrderTarget(ui)

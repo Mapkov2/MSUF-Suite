@@ -128,7 +128,8 @@ function Interaction.HoverOutline(handle, on)
     end
 end
 
-function Interaction.Outline(handle, selected, thickness)
+-- `color`: the accent unless given (a look page choice's own orange).
+function Interaction.Outline(handle, selected, thickness, color)
     if not handle then return end
     thickness = thickness or 2
     local edges = handle._suitePreviewSelectionEdges
@@ -140,7 +141,7 @@ function Interaction.Outline(handle, selected, thickness)
         if state.suppressed and OverPreview(state) then ApplySuppressed(state, false) end
     end
     local show = selected == true and not (state and state.suppressed)
-    local color = T.colors.accent or T.colors.coreGlow or T.colors.text
+    color = color or T.colors.accent or T.colors.coreGlow or T.colors.text
     if edges.selected == selected and edges.shown == show and edges.r == color[1] and edges.g == color[2]
         and edges.b == color[3] and edges.thickness == thickness then
         return
@@ -152,6 +153,17 @@ function Interaction.Outline(handle, selected, thickness)
         edge:SetColorTexture(color[1], color[2], color[3], 1)
         edge:SetShown(show)
     end
+end
+
+-- A look page choice (Menu/LookPage.lua: tiles, the Shape row) marks itself with an outline and a tint in `color`,
+-- none without one: the menu skin paints its backdrop and drops the border color. The tint sits over the skin's fill.
+function Interaction.ChoiceMark(frame, color)
+    Interaction.Outline(frame, color ~= nil, 1, color)
+    if not (frame.choiceTint or color) then return end
+    frame.choiceTint = frame.choiceTint or frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    frame.choiceTint:SetAllPoints()
+    if color then frame.choiceTint:SetColorTexture(color[1], color[2], color[3], 0.22) end
+    frame.choiceTint:SetShown(color ~= nil)
 end
 
 function Interaction.RegisterResizeGrips(layer, grips)

@@ -5,6 +5,7 @@ local _, P = ...
 -- before the page opens. The preview (MinimapPreview.lua) is the page's
 -- right column; its handles are the registry parts' `handles`.
 --   SelectInPreview / Select / CurrentPart / Hover  the preview selection (Select: and the view onto the part)
+--   GroupHandle / IsMarked                          the parts list's Shift-click into the group (Menu/PreviewGroup.lua)
 --   LayerOptions, OpenLayer                         the Layer chip's layer (MSUF's overview; the Suite's menu on an older host)
 --   Blocker / ReasonText                            what keeps a part off
 --   PartLabel                                       "· Suite" on the part the Suite adds
@@ -114,27 +115,20 @@ function Adapter.Actions(part)
 end
 
 -- Keep the map's position fields active while choosing its screen anchor.
-function Adapter.ToggleSelection(ui, def)
+function Adapter.GroupHandle(ui, partKey)
     local preview = Preview(ui)
-    local handle = preview and Adapter.HandleFor(preview, def.key)
-    return handle and P.MinimapPreviewTools.Toggle(preview, handle)
+    if preview then return preview.kit, Adapter.HandleFor(preview, partKey) end
 end
 
+-- A part with several elements (the zoom buttons) is marked while any of them is in the group.
 function Adapter.IsMarked(ui, def)
     local preview = Preview(ui)
-    if not preview or not preview.group then return false end
-    for handle in pairs(preview.group) do
+    local group = preview and preview.kit.group
+    if not group then return false end
+    for handle in pairs(group) do
         if PartOfHandle(handle.previewKey) == def.key then return true end
     end
     return false
-end
-
-function Adapter.SelectionHelp(ui, def)
-    local preview = Preview(ui)
-    local handle = preview and Adapter.HandleFor(preview, def.key)
-    if handle and P.MinimapPreviewTools.CanGroup(preview, handle) then
-        return Tr("Shift-click to select multiple elements, then drag them together.")
-    end
 end
 
 local DRAWN_BY = { shadow = "border", anchor = "map" }
@@ -145,7 +139,7 @@ local DRAWN_BY = { shadow = "border", anchor = "map" }
 function Adapter.Select(ui, part)
     local preview = Preview(ui)
     if not preview or preview.syncing then return nil end
-    if preview.group then P.MinimapPreviewTools.ClearGroup(preview) end
+    preview.kit:Ungroup()
     local own = part.key ~= Module().spec.global
     local handle = own and Adapter.HandleFor(preview, part.key)
     local host = own and not handle and DRAWN_BY[part.key]
