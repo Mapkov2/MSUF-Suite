@@ -68,6 +68,7 @@ for _, query in ipairs({ "cr", "cry", "crys", "cryst", "crysta", "crystal", "yst
     Search(view, query)
     Expect(view, "30,40", "substring matches after editing " .. query)
 end
+assert(not view.smartSearch.Instructions:IsShown(), "the search hint stays over typed text")
 Search(view, "crystall")
 Expect(view, "40", "a narrowed fragment excludes its parent-only match")
 Search(view, "crystal")
@@ -107,6 +108,7 @@ W.BagChanged(0)
 W.Settle()
 Expect(view, "30,70", "counts refresh while indexed names stay the same")
 Search(view, "")
+assert(view.smartSearch.Instructions:IsShown(), "an empty search box lost its hint")
 
 
 W.S.InventoryArchive = {

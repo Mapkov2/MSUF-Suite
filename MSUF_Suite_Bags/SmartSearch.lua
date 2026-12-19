@@ -218,6 +218,9 @@ function Search.Create(view, request, parent, place)
     -- can filter immediately; protected/bank layouts retain the query for later.
     edit:SetScript("OnTextChanged", function(self)
         local query = self:GetText()
+        -- This replaces the template's InputBoxInstructions_OnTextChanged
+        -- (Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua), which hid the hint.
+        self.Instructions:SetShown(query == "")
         local compiled = NS.InventoryRules.Compile(query)
         self:SetTextColor(1, compiled and 1 or .4, compiled and 1 or .3)
         view.model.typedQuery, view.model.typedRule = query, compiled
