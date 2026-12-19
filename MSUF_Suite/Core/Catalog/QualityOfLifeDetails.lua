@@ -238,8 +238,8 @@ do
     -- Menu switches ask this before turning it on (Controls.lua P.RuleRow); imports and presets never ask.
     rules.inspectHovered.costly = "Inspect hovered players?\n\nEach time you hover another player, the Suite asks the server"
         .. " for their gear. Their tooltip then shows item level and specialization like yours.\n\nThis costs performance"
-        .. " and can delay inspects of other addons. It works out of combat and near the player only; Blizzard shows the"
-        .. " zone for your group only."
+        .. " and can delay inspects of other addons. It works in and out of combat, for players near you only; Blizzard"
+        .. " shows the zone for your group only."
     rules.spec.enableKey = "itemLevel"
     rules.selfTarget.enableKey = "target"
     rules.cursorX.requiresChoice = { key = "anchor", values = { [2] = true } }

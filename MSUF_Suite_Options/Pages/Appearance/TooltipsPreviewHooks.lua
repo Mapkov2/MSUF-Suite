@@ -102,6 +102,13 @@ end
 
 function adapter.Select(ui, part) return SelectPart(ui, part) end
 
+function adapter.GroupHandle(_, partKey)
+    local preview = Page.preview
+    local part = partKey and registry.Part(partKey)
+    if not (preview and preview.root:IsVisible() and part) then return nil end
+    return preview.kit, PartHandle(preview, part)
+end
+
 -- The scale grip can disappear while the inspector panel stays cached.
 function adapter.BindPreviewLink(ui, button)
     local preview = ui.preview.preview

@@ -133,19 +133,34 @@ UnitGUID = function(unit) return guids[unit] or ("GUID-" .. unit) end
 C_Secrets = {
     ShouldUnitIdentityBeSecret = function() return secretIdentity end,
     ShouldAurasBeSecret = function() return secretAuras end,
-    ShouldUnitAuraSlotBeSecret = function() return secretSlot end,
+    -- secretSlot: true or a secret for every slot, or a set of the secret slots.
+    ShouldUnitAuraSlotBeSecret = function(_, slot)
+        if type(secretSlot) == "table" and not Strict.IsSecret(secretSlot) then return secretSlot[slot] == true end
+        return secretSlot
+    end,
 }
 canaccesstable = function(value) return not (type(value) == "table" and value.blocked) end
-local auras, auraReads = {}, 0
+local auras, auraReads, slotQueries = {}, 0, 0
+local function RequireAuraAccess(api)
+    if Strict.IsSecret(secretAuras) or secretAuras ~= false then
+        error(api .. "(): Auras cannot be accessed when secret while tainted by 'MSUF_Suite'")
+    end
+end
 C_UnitAuras = {
     GetAuraSlots = function(_, filter, batch, continuation)
+        slotQueries = slotQueries + 1
+        RequireAuraAccess("GetAuraSlots")
         assert(filter == "HELPFUL" and batch == 32, "mount scan used another filter or page size")
         local first, slots = (continuation or 0) + 1, {}
         for index = first, math.min(#auras, first + batch - 1) do slots[#slots + 1] = index end
         local last = first + #slots - 1
         return last < #auras and last or nil, unpack(slots)
     end,
-    GetAuraDataBySlot = function(_, slot) auraReads = auraReads + 1 return auras[slot] end,
+    GetAuraDataBySlot = function(_, slot)
+        RequireAuraAccess("GetAuraDataBySlot")
+        auraReads = auraReads + 1
+        return auras[slot]
+    end,
 }
 local mountName, collectedValue = "Hovered mount", false
 C_MountJournal = {
@@ -276,7 +291,7 @@ Check(not LineValue("Item level"), "a new inspect request kept the old readiness
 m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-party1")
 combat = true
 Leave(); Build("party1")
-Check(not LineValue("Item level"), "combat displayed an inspected level")
+Check(LineValue("Item level") == "180", "combat hid the Inspect window's level")
 combat = false
 Leave()
 InspectFrame.shown, InspectFrame.unit = false, nil
@@ -352,7 +367,7 @@ Check(retry:Pending(), "the quiet hover did not wait")
 ClearInspectPlayer()
 Check(not retry:Pending(), "a foreign clear did not cancel the delayed hover")
 Leave()
--- Native or foreign inspect activity, combat and restrictions suppress requests.
+-- Native or foreign inspect activity and restrictions suppress requests; combat does not.
 now = 1100
 InspectFrame.shown = true
 Build("native")
@@ -366,20 +381,24 @@ PlayerSpellsFrame = nil
 Leave()
 combat = true
 Build("fighter")
-Check(inspectRequests == 3, "combat issued an inspect request")
+Check(inspectRequests == 4 and m.pendingInspect and m.pendingInspect.guid == "GUID-fighter",
+    "combat did not inspect a hovered player")
+m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-fighter")
+Check(LineValue("Item level") == "180", "combat dropped a completed hover inspect")
 combat = false
 Leave()
 inspectable = false
 Build("far")
-Check(inspectRequests == 3, "an uninspectable unit was inspected")
+Check(inspectRequests == 4, "an uninspectable unit was inspected")
 inspectable = true
 Leave()
 secretIdentity = true
 Build("hidden")
-Check(inspectRequests == 3, "a restricted identity was inspected")
+Check(inspectRequests == 4, "a restricted identity was inspected")
 secretIdentity = false
 Leave()
 -- Restricted values, timeouts and the bounded cache.
+now = 1110
 Build("restricted")
 inspectLevel = "secret"
 m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-restricted")
@@ -444,7 +463,7 @@ UnitName = function(unit) return unit == "party1target" and "My player" or "Plai
 Leave()
 m.config.titles = true
 
--- Mounts: read once per hovered identity, out of combat, without UNIT_AURA.
+-- Mounts: read once per hovered identity, in combat too, without UNIT_AURA.
 m.config.guildRank, m.config.target, m.config.itemLevel = false, false, false
 m.config.unitMount, m.config.unitMountOwned = true, true
 auras = { { spellId = 21 }, { spellId = 321 }, { spellId = 999 } }
@@ -484,23 +503,38 @@ m.config.unitMount = true
 before = auraReads
 combat = true
 Build("mouseover")
-Check(auraReads == before and #tooltip.lines == 0, "combat scanned or displayed a hovered mount")
+Check(auraReads == before + 1 and LineValue("Mount") == "Hovered mount", "combat hid a readable hovered mount")
 combat = false
 Leave()
+before = auraReads
 secretIdentity = true
 Build("mouseover")
 Check(auraReads == before and #tooltip.lines == 0, "a restricted identity reached the aura scan")
 secretIdentity = false
 Leave()
-secretAuras = true
+-- When auras are secret (combat, encounter, M+, PvP), GetAuraSlots raises (RequiresUnitAuraAccess).
+-- Neither UnitMount nor UnitMount.Read may call GetAuraSlots, and the restricted hover must not poison the cache.
+local queriesBefore, errorsBefore = slotQueries, #reported
+secretAuras, combat, auras = true, true, { { spellId = 321 } }
 Build("mouseover")
-Check(auraReads == before and #tooltip.lines == 0, "the aura secrecy predicate did not stop the scan")
-secretAuras = false
+Check(slotQueries == queriesBefore and #reported == errorsBefore and #tooltip.lines == 0,
+    "secret auras called GetAuraSlots or displayed a mount")
+-- Once auras become public again on the same hovered identity, the mount is read and shown.
+secretAuras, combat = false, false
+Build("mouseover")
+Check(slotQueries == queriesBefore + 1 and LineValue("Mount") == "Hovered mount",
+    "a restricted hover poisoned the mount cache after auras became public")
 Leave()
-secretSlot = true
+-- While general auras are public, an individual always-secret slot is skipped unread and a later public mount still counts.
+before = auraReads
+secretSlot, auras = { [1] = true, [2] = true }, { { spellId = 21 }, { spellId = 21 }, { spellId = 321 } }
 Build("mouseover")
-Check(auraReads == before and #tooltip.lines == 0, "slot secrecy did not stop the scan")
-secretSlot = false
+Check(auraReads == before + 1 and LineValue("Mount") == "Hovered mount", "a secret slot hid a later public mount")
+Leave()
+before, secretSlot = auraReads, true
+Build("mouseover")
+Check(auraReads == before and #tooltip.lines == 0, "a secret slot was read")
+secretAuras, secretSlot, auras = false, false, { { spellId = 321 } }
 Leave()
 auras = { { spellId = "secret" } }
 Build("mouseover")
@@ -569,9 +603,14 @@ do
     })
     Check(NS.UnitMount.FromAura(inaccessibleAura) == nil and NS.UnitMount.FromAura(Strict.New("table")) == nil,
         "incremental mount matching accessed restricted aura data")
+    secretAuras = true
+    Check(NS.UnitMount.Read("target") == nil, "UnitMount.Read called GetAuraSlots while auras were secret")
     secretAuras = Strict.New("boolean")
-    Check(NS.UnitMount.Read("target") == nil, "a secret restriction predicate allowed a full scan")
+    Check(NS.UnitMount.Read("target") == nil, "a secret aura restriction predicate allowed GetAuraSlots")
     secretAuras = false
+    secretSlot = Strict.New("boolean")
+    Check(NS.UnitMount.Read("target") == nil, "a secret slot predicate let its slot be read")
+    secretSlot = false
     C_UnitAuras.GetAuraSlots = function() return Strict.New("number"), 1 end
     Check(NS.UnitMount.Read("target") == nil, "a secret continuation token allowed a full scan")
     C_UnitAuras.GetAuraSlots = slots

@@ -33,22 +33,26 @@ function Mount.FromAura(aura)
 end
 
 -- Return the mount, a stop marker on restricted data, or the next page.
+-- Any individual slot Blizzard marks secret is skipped unread.
 local function ScanSlots(unit, continuation, ...)
     if not Public(continuation) or continuation ~= nil and not Finite(continuation) then return "stop" end
     for index = 1, select("#", ...) do
         local slot = select(index, ...)
-        if not Finite(slot) or Restricted(C_Secrets.ShouldUnitAuraSlotBeSecret, unit, slot) then return "stop" end
-        local aura = C_UnitAuras.GetAuraDataBySlot(unit, slot)
-        if not Public(aura) then return "stop" end
-        if aura ~= nil then
-            if type(aura) ~= "table" or not canaccesstable(aura) then return "stop" end
-            local name, collected, instanceID = ReadAura(aura)
-            if name then return "found", name, collected, instanceID end
+        if not Finite(slot) then return "stop" end
+        if not Restricted(C_Secrets.ShouldUnitAuraSlotBeSecret, unit, slot) then
+            local aura = C_UnitAuras.GetAuraDataBySlot(unit, slot)
+            if not Public(aura) then return "stop" end
+            if aura ~= nil then
+                if type(aura) ~= "table" or not canaccesstable(aura) then return "stop" end
+                local name, collected, instanceID = ReadAura(aura)
+                if name then return "found", name, collected, instanceID end
+            end
         end
     end
     return continuation
 end
 
+-- C_UnitAuras.GetAuraSlots requires unit aura access (FailureMode = "Error" when auras are secret).
 function Mount.Read(unit)
     if Restricted(C_Secrets.ShouldAurasBeSecret) then return end
     local continuation, seen

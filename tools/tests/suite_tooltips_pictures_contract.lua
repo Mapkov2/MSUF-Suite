@@ -89,7 +89,7 @@ do
     options.Confirm = confirm
 end
 -- The Show me samples tell the truth: item level and spec are yours always, another player's only through the
--- confirmed inspect and never under combat restrictions; the zone is yours and your group's only.
+-- confirmed inspect (which works in combat too); the zone is yours and your group's only.
 do
     local function Font()
         local font = { text = "" }
@@ -122,8 +122,8 @@ do
     Check(other["Item level"] == "638" and other.Specialization == "Restoration" and not other.Zone,
         "another player missed the inspected item level or spec, or showed a zone")
     stub.restricted = true
-    Check(not Shows("Other player")["Item level"] and Shows("Player")["Item level"] == "642",
-        "combat restrictions kept another player's inspect data or dropped yours")
+    Check(Shows("Other player")["Item level"] == "638" and Shows("Player")["Item level"] == "642",
+        "combat restrictions dropped the inspected or your own item level")
     details.inspectHovered, stub.restricted = false, false
     Check(options.TooltipPreview.SAMPLES[options.TooltipPreview.UnitChoices[3][2]].name() == "Kaelith",
         "the Other player sample is not the third Show me chip")

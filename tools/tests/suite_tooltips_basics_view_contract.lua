@@ -1076,6 +1076,93 @@ do
     end
     assert(named, "E16: no Items part says its settings reach Spells too")
 end
+-- Player / Unit Tooltip Shift-click multi-select: grouping health + power + title,
+-- rider protection for healthText on health, outlines preserved, parts-list GroupHandle,
+-- arrow-key nudge, single undo step, and non-2D handles excluded.
+do
+    Kind("unit")
+    assert(P.TooltipsKeys.SetCard("unitStyle", "custom") ~= false)
+    assert(P.TooltipsKeys.SetCard("unitHealth", "show") ~= false)
+    assert(P.TooltipsKeys.SetCard("unitPower", true) ~= false)
+    assert(P.TooltipsKeys.SetCard("unitHealthTextFormat", "value") ~= false)
+    assert(P.TooltipsKeys.SetCard("unitHealthX", 0) ~= false and P.TooltipsKeys.SetCard("unitHealthY", 0) ~= false)
+    assert(P.TooltipsKeys.SetCard("unitPowerX", 0) ~= false and P.TooltipsKeys.SetCard("unitPowerY", 0) ~= false)
+    assert(P.TooltipsKeys.SetCard("unitHealthTextX", 2) ~= false and P.TooltipsKeys.SetCard("unitHealthTextY", 1) ~= false)
+    assert(preview.card.SetOffsets(0, 0, "unit") ~= false)
+    Refresh()
+    local hHealth = assert(preview.handles.health)
+    local hPower = assert(preview.handles.power)
+    local hText = assert(preview.handles.healthText)
+    local hTitle = assert(preview.handles.title)
+    local hHeader = assert(preview.handles.header)
+    assert(hHealth:IsVisible() and hPower:IsVisible() and hText:IsVisible() and hTitle:IsVisible(),
+        "player tooltip multi-select: expected health, power, healthText and title handles visible")
+    assert(preview.groupHint and preview.groupHint:IsShown(), "player tooltip multi-select: missing multi-select hint")
+
+    -- Parts list Shift-click hook resolves all four 2D movable handles.
+    for partKey, expectedHandle in pairs({ health = hHealth, power = hPower, healthText = hText, title = hTitle }) do
+        local k, h = adapter.GroupHandle(ui, partKey)
+        assert(k == preview.kit and h == expectedHandle, "player tooltip multi-select: GroupHandle mismatch for " .. partKey)
+    end
+
+    -- Health + Power: both outlined, nudge moves both in one undo step.
+    preview.kit:Select(hHealth)
+    assert(preview.kit:Toggle(hPower), "player tooltip multi-select: failed to group health + power")
+    assert(preview.kit:Grouped(hHealth) and preview.kit:Grouped(hPower), "player tooltip multi-select: health + power not grouped")
+    assert(hHealth._suitePreviewSelectionEdges and hHealth._suitePreviewSelectionEdges.shown
+        and hPower._suitePreviewSelectionEdges and hPower._suitePreviewSelectionEdges.shown,
+        "player tooltip multi-select: outline dropped on grouped member")
+    assert(M.SyncExternalHistoryState())
+    assert(preview.kit:Nudge(6, -4), "player tooltip multi-select: nudge refused for health + power")
+    Refresh()
+    assert(preview.card.Setting("unitHealthX") == 6 and preview.card.Setting("unitHealthY") == -4
+        and preview.card.Setting("unitPowerX") == 6 and preview.card.Setting("unitPowerY") == -4,
+        "player tooltip multi-select: nudge did not move both health and power")
+
+    -- Health + Health text: healthText rides on health and must NOT double-move.
+    preview.kit:Ungroup()
+    preview.kit:Select(hHealth)
+    assert(preview.kit:Toggle(hText), "player tooltip multi-select: failed to group health + healthText")
+    assert(preview.kit:Nudge(5, -3), "player tooltip multi-select: nudge refused for health + healthText")
+    Refresh()
+    assert(preview.card.Setting("unitHealthX") == 11 and preview.card.Setting("unitHealthY") == -7,
+        "player tooltip multi-select: health did not move with rider")
+    assert(preview.card.Setting("unitHealthTextX") == 2 and preview.card.Setting("unitHealthTextY") == 1,
+        "player tooltip multi-select: healthText double-moved while riding on health")
+
+    -- Title + Health + Power: all three move together via live drag; scalar header stays excluded.
+    preview.kit:Ungroup()
+    preview.kit:Select(hTitle)
+    assert(preview.kit:Toggle(hHealth) and preview.kit:Toggle(hPower),
+        "player tooltip multi-select: failed to group title + health + power")
+    assert(not preview.kit:Toggle(hHeader), "player tooltip multi-select: scalar header handle should not join group")
+    local startTitleX, startTitleY = preview.card.Setting("x"), preview.card.Setting("y")
+    local origCursor, origDown, origSnap = env.GetCursorPosition, env.IsMouseButtonDown, P.PreviewSnap.Enabled()
+    P.PreviewSnap.SetEnabled(false)
+    local cx, cy, held = 200, 200, true
+    env.GetCursorPosition = function() return cx, cy end
+    env.IsMouseButtonDown = function() return held end
+    local scale = hTitle:GetEffectiveScale()
+    local _, _, _, titleStartX, titleStartY = preview.header.title:GetPoint(1)
+    hTitle:GetScript("OnMouseDown")(hTitle, "LeftButton")
+    cx, cy = 200 + 8 * scale, 200 + 4 * scale
+    local upd = hTitle:GetScript("OnUpdate")
+    if upd then upd(hTitle, 0.016) end
+    local _, _, _, titleLiveX, titleLiveY = preview.header.title:GetPoint(1)
+    assert(titleLiveX == (titleStartX or 0) + 8 and titleLiveY == (titleStartY or 0) + 4,
+        "player tooltip multi-select: live drag did not move title target")
+    held = false
+    hTitle:GetScript("OnMouseUp")(hTitle, "LeftButton")
+    env.GetCursorPosition, env.IsMouseButtonDown = origCursor, origDown
+    P.PreviewSnap.SetEnabled(origSnap)
+    Refresh()
+    assert(preview.card.Setting("x") == startTitleX + 8 and preview.card.Setting("y") == startTitleY + 4
+        and preview.card.Setting("unitHealthX") == 19 and preview.card.Setting("unitHealthY") == -3
+        and preview.card.Setting("unitPowerX") == 14 and preview.card.Setting("unitPowerY") == 0,
+        "player tooltip multi-select: drag did not commit title + health + power together")
+    assert(preview.dragSize == nil, "player tooltip multi-select: drag state leaked")
+    preview.kit:Ungroup()
+end
 -- Undo also schedules unrelated host refreshes, so exercise its history after the preview timers.
 do
     assert(P.RestoreHistoryState(inherited))

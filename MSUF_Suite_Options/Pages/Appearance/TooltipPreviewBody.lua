@@ -55,13 +55,13 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
     else
         if not P.Get("tooltipDetails", "hideFaction") then Add("unitFaction", "Faction", Tr("Alliance")) end
         if not P.Get("tooltipDetails", "hideGuild") then Add("guildRank", "Guild rank", Tr("Officer") .. " (3)") end
-        -- Item level and spec: yours always; another player's only through the confirmed inspect, out of combat.
+        -- Item level and spec: yours always; another player's only through the confirmed inspect (in combat too).
         if sample.own then
             Add("itemLevel", "Item level", "642")
             if P.Get("tooltipDetails", "itemLevel") then
                 Add("spec", "Specialization", Tr("Balance") .. (P.Suite.Client.isForever and " (40/11/0)" or ""))
             end
-        elseif P.Get("tooltipDetails", "inspectHovered") and not preview.restricted then
+        elseif P.Get("tooltipDetails", "inspectHovered") then
             Add("itemLevel", "Item level", "638")
             if P.Get("tooltipDetails", "itemLevel") then Add("spec", "Specialization", Tr("Restoration")) end
         end

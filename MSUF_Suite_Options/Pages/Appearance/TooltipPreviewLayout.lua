@@ -54,9 +54,11 @@ function Layout.Place(preview)
     end
     local baseHeight = (preview.anchorMode and 205 or 152) + (preview.insetHeight or 0) + (preview.bodyExtra or 0)
     local stageHeight = math.max(baseHeight, preview.frame:GetHeight() * scale + 32)
-    local units = P.TooltipKinds.Current() == "unit"
+    local kind = P.TooltipKinds.Current()
+    local units = kind == "unit"
     if preview.chips then
         preview.hint:SetShown(units)
+        if preview.groupHint then preview.groupHint:SetShown(units or kind == "creature") end
         preview.snap:SetShown(units)
         for _, chip in ipairs(preview.chips) do chip:SetShown(units) end
         preview.showMe:SetShown(units)

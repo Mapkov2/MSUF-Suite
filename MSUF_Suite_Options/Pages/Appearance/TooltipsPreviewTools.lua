@@ -49,6 +49,11 @@ local function UnitTools(preview)
     local stage, T = preview.stage, P.T
     preview.hint = T.Font(stage, "GameFontNormalLarge", "Click a part to change it", T.colors.title, T.EditorRole("editorSection"))
     preview.hint:SetPoint("TOPLEFT", stage, "TOPLEFT", 16, -16)
+    preview.groupHint = P.PreviewGroup.Hint(stage)
+    preview.groupHint:ClearAllPoints()
+    preview.groupHint:SetPoint("TOPLEFT", preview.hint, "BOTTOMLEFT", 0, -2)
+    preview.groupHint:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -16, -38)
+    preview.groupHint:SetJustifyH("LEFT")
     preview.showMe = T.Font(stage, "GameFontHighlightSmall", "Show me", T.colors.text)
     preview.showMe:SetPoint("BOTTOMLEFT", stage, "BOTTOMLEFT", 12, 16)
     local previous = preview.showMe

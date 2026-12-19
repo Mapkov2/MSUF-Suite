@@ -33,10 +33,10 @@ local function Identity(unit)
 end
 
 ------------------------------------------------------------------ mounts
--- Read once per hovered identity, outside combat.
+-- Read once per hovered identity while unit auras are accessible (GetAuraSlots errors when auras are secret).
 local function UnitMount(t, unit)
     local c = M.config
-    if not c.unitMount and not c.unitMountOwned or NS.IsCombatLocked() then return end
+    if not c.unitMount and not c.unitMountOwned or Restricted(C_Secrets.ShouldAurasBeSecret) then return end
     local guid = Identity(unit)
     if not guid then return end
     if M.mountGUID ~= guid then
@@ -128,7 +128,7 @@ end
 local HoverLevel
 RetryInspect = function(self)
     local unit, guid = self.retryUnit, self.retryGUID
-    if not self.config.inspectHovered or NS.IsCombatLocked() or not StillHovered(unit, guid) then return end
+    if not self.config.inspectHovered or not StillHovered(unit, guid) then return end
     HoverLevel(unit)
 end
 
@@ -147,13 +147,9 @@ local function Inspectable(unit)
     return S.Public(dead) and dead == false
 end
 
--- Inspect once per continuous hover and only while the shared inspect buffer is idle.
+-- Inspect once per continuous hover and only while the shared inspect buffer is idle; in combat too
+-- (NotifyInspect and GetInspectItemLevel have no combat restriction).
 HoverLevel = function(unit)
-    local locked = NS.IsCombatLocked()
-    if locked then
-        M.pendingInspect = nil
-        if #inspectOrder == 0 then return end
-    end
     local guid = Identity(unit)
     if not guid then return end
     local now = Now()
@@ -164,7 +160,6 @@ HoverLevel = function(unit)
     end
     local entry = inspectCache[guid]
     if entry and now - entry.time < CACHE_SECONDS then return entry.value, entry.spec end
-    if locked then return end
     local pending = M.pendingInspect
     if pending and now - pending.time >= INSPECT_TIMEOUT then M.pendingInspect = nil end
     if M.inspectAttempted or NativeInspectBusy() or not Inspectable(unit) then return end
@@ -189,7 +184,7 @@ end
 
 local function InspectReady(_, _, guid)
     M.inspectGUID = nil
-    if not M.config.itemLevel or NS.IsCombatLocked() or not S.PublicText(guid) then
+    if not M.config.itemLevel or not S.PublicText(guid) then
         M.pendingInspect = nil
         return
     end
@@ -213,7 +208,7 @@ end
 
 local function InspectWindowLevel(unit)
     local window = _G.InspectFrame and S.PublicText(InspectFrame.unit)
-    if not window or not M.inspectGUID or NS.IsCombatLocked() then return end
+    if not window or not M.inspectGUID then return end
     local matches = UnitIsUnit(unit, window)
     if S.Public(matches) and matches and Identity(unit) == M.inspectGUID then return ReadInspect(unit) end
 end

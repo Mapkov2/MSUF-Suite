@@ -295,7 +295,7 @@ local function Highlight(preview, handle)
     end
     local open
     if handle then open = handle.open end
-    Interaction.Select(preview.bar, handle, handle and handle.spec[2], open)
+    Interaction.Select(preview.bar, handle, handle and handle.spec[2], open, 0)
     local refresh = preview.ui.Refresh
     if refresh then refresh(preview) end
 end
@@ -446,6 +446,53 @@ local function BindBarDrag(preview, handle)
     return Read, Write, Follow
 end
 
+local function GroupMember(preview, handle)
+    if not (handle and Movable(preview, handle)) then return nil end
+    if BarPrefix(handle) or (handle.spec and handle.spec[4] == "offset") then return handle end
+end
+
+local function GroupLimits(preview, handle)
+    local card, prefix = preview.card, BarPrefix(handle)
+    if prefix then
+        local ax, bx = card.Range(prefix .. "X")
+        local ay, by = card.Range(prefix .. "Y")
+        return { min = ax, max = bx }, { min = ay, max = by }
+    end
+    local minX, maxX = card.Range("x")
+    local minY, maxY = card.Range("y")
+    return { min = minX, max = maxX }, { min = minY, max = maxY }
+end
+
+local function GroupTarget(preview, handle)
+    local key = handle and handle.spec and handle.spec[1]
+    local targets = key and LayerTargets(preview)
+    return targets and targets[key] or handle
+end
+
+local function TooltipGroup(preview)
+    return P.PreviewGroup.Options("tooltipAppearance", {
+        member = function(handle) return GroupMember(preview, handle) end,
+        limits = function(handle) return GroupLimits(preview, handle) end,
+        target = function(handle) return GroupTarget(preview, handle) end,
+        rides = function(handle, set)
+            return handle == preview.handles.healthText and set[preview.handles.health] == true or false
+        end,
+        guard = function()
+            local db, profile = preview.skin and preview.skin.DB, P.ProfileGuard()
+            return function() return profile() and preview.skin and preview.skin.DB == db and preview.root:IsVisible() end
+        end,
+        batch = function(fn)
+            if P.Combat() or not preview.skin then return false end
+            local prev = Kit.batch
+            Kit.batch = true
+            local ok = P.WithHistory(Tr("Tooltip builder"), "suite:skin." .. LAYOUT .. "multiple", fn)
+            Kit.batch = prev
+            if not Kit.batch then P.Refresh() end
+            return ok
+        end,
+    })
+end
+
 local function BuildHandles(preview)
     local stage = preview.stage
     local snapper = P.PreviewSnap.New({ layer = stage,
@@ -456,6 +503,8 @@ local function BuildHandles(preview)
             return dx, dy
         end,
         owner = stage, manualDrag = true, escape = function() preview.kit:Release() end,
+        group = TooltipGroup(preview),
+        mark = function(handle, selected) Interaction.Outline(handle, selected) end,
         overlap = {
             label = function(handle) return handle.spec[2] end,
             select = function(handle)
@@ -469,7 +518,9 @@ local function BuildHandles(preview)
         end,
         select = function(handle) Highlight(preview, handle) end,
         tip = function(handle, entered)
-            if preview.kit:Selected() ~= handle then Interaction.Outline(handle, entered, 1) end
+            if preview.kit:Selected() ~= handle and not preview.kit:Grouped(handle) then
+                Interaction.Outline(handle, entered, 1)
+            end
         end,
         drag = function(handle, phase)
             if phase == "start" and not preview.anchorMode and P.TooltipKinds.Current() == "unit" then
@@ -623,6 +674,7 @@ Paint = function(preview)
     if preview.selection and preview.selection:IsShown() then M.PreviewSelectionBar.Refresh(preview.stage) end
     -- The commit or the end of a drag paints once more: the list and the inspector follow then, not per frame.
     if preview.kit.drag then return end
+    preview.kit:CheckGroup()
     local refresh = preview.ui.Refresh
     if refresh then refresh(preview) end
 end
