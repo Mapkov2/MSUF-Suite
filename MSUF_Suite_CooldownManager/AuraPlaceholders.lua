@@ -70,10 +70,11 @@ function AuraButtons.Sample(parent, row, view, ov, texture, name)
         local hex = ov.stackColor
         part.count:SetTextColor(K.HexRGB(hex ~= nil and hex ~= "" and hex or STACK_COLOR))
     end
-    local level = row:GetFrameLevel()
-    local top = K.Choice(ov.textTop, K.BarStacksTop(view))
-    part.stackFrame:SetFrameLevel(level + (top and 3 or 2))
-    part.timeFrame:SetFrameLevel(level + (top and 2 or 3))
+    -- A text on its own MSUF layer takes that level; the menu's rows (parent.menuSample) count it from the row.
+    local level, menu = row:GetFrameLevel(), parent.menuSample == true
+    local top, TextLevel, D = K.Choice(ov.textTop, K.BarStacksTop(view)), C.IconFrames.TextLevel, C.IconFrames.TEXT_DETAIL
+    part.stackFrame:SetFrameLevel(TextLevel(row, menu, view, view.stackLayer, D.stacks) or level + (top and 3 or 2))
+    part.timeFrame:SetFrameLevel(TextLevel(row, menu, view, view.cdLayer, top and D.under or D.over) or level + (top and 2 or 3))
     return row
 end
 

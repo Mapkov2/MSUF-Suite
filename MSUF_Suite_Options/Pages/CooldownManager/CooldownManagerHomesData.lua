@@ -69,10 +69,10 @@ Home("charges", "Charges", "Number, swipe", nil, {
     { "+Charges", "charges chargeSwipe chargeEdge barChargeSegments barChargeDim" },
 })
 Home("number", "Cooldown number", nil, "cdText", {
-    { "+Countdown", "cdSize textTop" },
+    { "+Countdown", "cdSize cdX cdY cdLayer textTop" },
 })
 Home("stacks", "Stacks", nil, "stackText", {
-    { "+Stacks", "stackSize stackPos" },
+    { "+Stacks", "stackSize stackPos stackX stackY stackLayer" },
 })
 Home("keybind", "Keybind", nil, "keybind", {
     { "+Keybind", "keybindSize keybindPos keybindBadge" },
@@ -142,7 +142,7 @@ local function Family(bits, suffix, families)
     return members
 end
 
-local geometry = { size = "size", x = "x", y = "y" }
+local geometry = { size = "size", x = "x", y = "y", stackX = "x", stackY = "y", cdX = "x", cdY = "y" }
 local editors = {
     listsData = "spells", ["nativeCooldownVisibility:enabled"] = "native", assistIconX = "position", assistIconY = "position",
     on = "toggle", name = "special", kind = "special", anchor = "special", anchorFrame = "special", grow = "special",

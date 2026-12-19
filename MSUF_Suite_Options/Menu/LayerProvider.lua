@@ -49,12 +49,17 @@ local function AddNumber(sink, spec)
     if info then Add(sink, spec, info) end
 end
 
+-- A bar, and its countdown and stacks texts: on Auto a text shows the bar's rank (it draws with the bar).
 local function CooldownRows(sink)
     local cooldown = S.Config("cooldownManager")
     for _, slot in ipairs(Suite.CDM.SLOTS) do
         local keys = Suite.CDM.KEYS[slot.key]
-        AddNumber(sink, { module = "cooldownManager", key = keys.layer, scope = slot.title, label = "Whole bar",
-            enabled = cooldown.enabled and cooldown[keys.on] })
+        local on, bar = cooldown.enabled and cooldown[keys.on], tonumber(cooldown[keys.layer]) or -1
+        AddNumber(sink, { module = "cooldownManager", key = keys.layer, scope = slot.title, label = "Whole bar", enabled = on })
+        AddNumber(sink, { module = "cooldownManager", key = keys.cdLayer, scope = slot.title, label = "Countdown",
+            autoRank = math.max(0, bar), enabled = on and cooldown[keys.cdText] })
+        AddNumber(sink, { module = "cooldownManager", key = keys.stackLayer, scope = slot.title, label = "Charges and stacks",
+            autoRank = math.max(0, bar), enabled = on and cooldown[keys.stackText] })
     end
 end
 

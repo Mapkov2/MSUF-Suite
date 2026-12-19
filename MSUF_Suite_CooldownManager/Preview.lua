@@ -343,6 +343,7 @@ local function Holder(parent)
         holder.keys, holder.dim, holder.textures, holder.names = {}, {}, {}, {}
         holder.items = holder.icons
         holder.count, holder.shown = 0, false
+        holder.menuSample = true -- its buff rows are not on MSUF's layer scale (AuraButtons.Sample)
         canvases[parent] = holder
     end
     return holder

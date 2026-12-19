@@ -453,6 +453,17 @@ function Page.BuildWorkspace(ctx)
     local ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, title = "Cooldown Manager", height = 640,
         room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
     ui.previewContentHeight = 360
+    -- A part pick repaints the inspector only: picking Stacks or Cooldown number (or leaving it) also swaps the
+    -- preview's fields.
+    local paint, TEXT_PARTS = ui.Paint, { stacks = true, number = true }
+    function ui:Paint()
+        paint(self)
+        local part = TEXT_PARTS[self.inspectedKey] and self.inspectedKey or false
+        if self.live and not P.Combat() and part ~= (self.fieldPart or false) then
+            self.fieldPart = part
+            self.PaintPreview()
+        end
+    end
     BindBarList(ui.elementPanel)
     Page.AttachLooks(ui)
     ui.body:HookScript("OnShow", function() QueueLayoutCheck(ui) end)

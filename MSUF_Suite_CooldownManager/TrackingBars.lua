@@ -52,20 +52,22 @@ function TrackingBars.StyleChargeText(icon, view)
     cd:SetCountdownFormatter(icon.lastFmt)
 end
 
-function TrackingBars.PlaceCountdown(icon, cooldown)
+-- Countdown X and Y (view.cdX/cdY) move it from its place on the icon or the timer bar.
+function TrackingBars.PlaceCountdown(icon, cooldown, view)
     local text = cooldown:GetCountdownFontString()
     if not text then return end
+    local x, y = view.cdX or 0, view.cdY or 0
     text:ClearAllPoints()
     if icon.durationBar then
-        text:SetPoint("RIGHT", icon.timerBar, "RIGHT", -4, 0)
+        text:SetPoint("RIGHT", icon.timerBar, "RIGHT", x - 4, y)
     else
-        text:SetPoint("CENTER", cooldown, "CENTER", 0, 0)
+        text:SetPoint("CENTER", cooldown, "CENTER", x, y)
     end
 end
 
-local function PlaceCountdowns(icon)
-    TrackingBars.PlaceCountdown(icon, icon.cd)
-    if icon.chargeCd then TrackingBars.PlaceCountdown(icon, icon.chargeCd) end
+local function PlaceCountdowns(icon, view)
+    TrackingBars.PlaceCountdown(icon, icon.cd, view)
+    if icon.chargeCd then TrackingBars.PlaceCountdown(icon, icon.chargeCd, view) end
 end
 
 -- Presentation of the existing cooldown entry; the native duration, event
@@ -82,11 +84,17 @@ function TrackingBars.Style(icon, view)
         icon.timerBar = bar
     end
     icon.durationBar = wanted
-    if not bar then return end
+    if not bar then
+        -- A plain icon keeps the native countdown until it has an X or Y, and gets the centre back after.
+        local moved = (view.cdX or 0) ~= 0 or (view.cdY or 0) ~= 0
+        if moved or icon.cdMoved then PlaceCountdowns(icon, view) end
+        icon.cdMoved = moved or nil
+        return
+    end
     bar:SetShown(wanted)
     bar.name:SetShown(wanted and view.barName ~= false)
     if not wanted then
-        PlaceCountdowns(icon)
+        PlaceCountdowns(icon, view)
         return
     end
     local inset, h = icon.border or 0, icon.h
@@ -123,7 +131,7 @@ function TrackingBars.Style(icon, view)
     label:SetWordWrap(false)
     label:SetJustifyH("LEFT")
     label:SetText(K.EntryLabel(icon.entry))
-    PlaceCountdowns(icon)
+    PlaceCountdowns(icon, view)
 end
 
 -- Per-spell parts of a bar row (Icons.Apply, on a new entry or choice):

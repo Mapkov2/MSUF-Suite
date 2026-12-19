@@ -196,6 +196,9 @@ CDM.OTHER_ANCHOR = OTHER_ANCHOR
 ------------------------------------------------------------------ module rules
 local SPEC_LAYOUT_TIP = "Each specialization keeps its own bar positions, attachments, rows and sizes."
 local AUTO_TIP, OFF_TIP = "0 = automatic", "0 = off"
+local TEXT_LAYER_TIP = "Auto keeps the text with its bar. A number puts it on MSUF's 0-30 layer scale."
+local COUNTDOWN_LAYER_TIP =
+    "Auto keeps the text with its bar. A number puts it on MSUF's 0-30 layer scale, with the swipe that draws it."
 local function ZoomOverride(key, label)
     return B.Tooltip(Number(key, label, CDM.INHERIT_ZOOM, CDM.INHERIT_ZOOM, 30),
         "Move the slider all the way left to use the zoom from All bars.")
@@ -399,8 +402,14 @@ local function InitIconProtos()
     Reg("stackText", Bool("", "Show charges and stacks", true))
     Reg("textTop", Choice("", "Text on top", CDM.TEXT_TOP.STACKS, TEXT_TOP_LABELS))
     Reg("cdSize", B.Tooltip(Number("", "Countdown size", 0, 0, 40), AUTO_TIP))
+    Reg("cdX", Number("", "Countdown X", 0, -40, 40))
+    Reg("cdY", Number("", "Countdown Y", 0, -40, 40))
+    Reg("cdLayer", B.Tooltip(Number("", "Countdown layer (-1 = Auto)", -1, -1, 30), COUNTDOWN_LAYER_TIP))
     Reg("stackSize", B.Tooltip(Number("", "Charges and stacks size", 0, 0, 40), AUTO_TIP))
     Reg("stackPos", Choice("", "Charges and stacks position", 9, POINT_LABELS))
+    Reg("stackX", Number("", "Charges and stacks X", 0, -40, 40))
+    Reg("stackY", Number("", "Charges and stacks Y", 0, -40, 40))
+    Reg("stackLayer", B.Tooltip(Number("", "Charges and stacks layer (-1 = Auto)", -1, -1, 30), TEXT_LAYER_TIP))
     Reg("swipeAlpha", Number("", "Swipe opacity (%)", 70, 0, 100, 5))
     Reg("swipeColor", Color("", "Swipe color", "000000"))
     Reg("swipeClass", Bool("", "Class-colored swipe", false))
@@ -495,7 +504,8 @@ local COMMON_ORDER = {
 }
 local ICON_ORDER = {
     "size", "height", "spacing", "perRow", "maxIcons", "vertical", "align", "centerFirst", "grow", "zoom",
-    "border", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "stackSize", "stackPos",
+    "border", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "cdX", "cdY", "cdLayer",
+    "stackSize", "stackPos", "stackX", "stackY", "stackLayer",
     "swipeAlpha", "swipeColor", "swipeClass", "edge",
 }
 local COOLDOWN_ORDER = {
@@ -538,7 +548,8 @@ for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
 
 local BUILTIN_HIDDEN = { name = true, kind = true }
 local ENABLE_SUFFIX = {
-    cdSize = "cdText", barTime = "cdText", stackSize = "stackText", stackPos = "stackText", textTop = "stackText",
+    cdSize = "cdText", cdX = "cdText", cdY = "cdText", cdLayer = "cdText", barTime = "cdText", stackSize = "stackText",
+    stackPos = "stackText", stackX = "stackText", stackY = "stackText", stackLayer = "stackText", textTop = "stackText",
     keybindSize = "keybind", keybindPos = "keybind", keybindBadge = "keybind",
     keybindBackground = "keybindBadge", keybindBorder = "keybindBadge", keybindPadding = "keybindBadge",
     rangeColor = "range", auraSwipeColor = "showAura",

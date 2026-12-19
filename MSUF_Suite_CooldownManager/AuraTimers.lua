@@ -406,7 +406,9 @@ local function Style(row, entry, view)
     local level = C.bars[row.slot].frame:GetFrameLevel() + 5
     row.frame:SetFrameLevel(level)
     row.frame.part.bar:SetFrameLevel(level + K.AURA_LEVEL.fill)
-    row.frame.part.timeFrame:SetFrameLevel(level + (K.Choice(ov.textTop, K.BarStacksTop(view)) and K.AURA_LEVEL.text or K.AURA_LEVEL.stacks))
+    local top = K.Choice(ov.textTop, K.BarStacksTop(view))
+    row.frame.part.timeFrame:SetFrameLevel(C.IconFrames.TextLevel(row.frame, false, view, view.cdLayer,
+        top and C.IconFrames.TEXT_DETAIL.under or C.IconFrames.TEXT_DETAIL.over) or level + (top and K.AURA_LEVEL.text or K.AURA_LEVEL.stacks))
     row.time = K.Choice(ov.timeText, K.BarTime(view))
     row.frame.part.dur:SetShown(row.time)
     row.frame.part.dur:SetTextColor(C.state.cdR or 1, C.state.cdG or 1, C.state.cdB or 1)

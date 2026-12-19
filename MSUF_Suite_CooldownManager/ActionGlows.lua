@@ -265,14 +265,14 @@ local function StyleDisplay(rec, part)
     if time then
         Font(time, K.TextSize(view.cdSize, font.countdown, lk.h), state.cdR, state.cdG, state.cdB)
         time:ClearAllPoints()
-        time:SetPoint("CENTER", d.target, "CENTER", 0, 0)
+        time:SetPoint("CENTER", d.target, "CENTER", view.cdX or 0, view.cdY or 0)
     end
     if count then
         local pos = K.POINTS[view.stackPos] and view.stackPos or 9
         local point, inset = K.POINTS[pos], 2 * lk.px
         Font(count, K.TextSize(view.stackSize, font.stacks, lk.h), state.stackR, state.stackG, state.stackB)
         count:ClearAllPoints()
-        count:SetPoint(point, d.target, point, K.POINT_X[pos] * inset, K.POINT_Y[pos] * inset)
+        count:SetPoint(point, d.target, point, K.POINT_X[pos] * inset + (view.stackX or 0), K.POINT_Y[pos] * inset + (view.stackY or 0))
         count:SetJustifyH(K.JUSTIFY[pos])
     end
 end

@@ -343,7 +343,8 @@ local function StyleBar(rec, part, lk, b, icon)
     if dur then
         Text(dur, lk.cs, lk.cr, lk.cg, lk.cb, lk)
         dur:ClearAllPoints()
-        dur:SetPoint("RIGHT", bar, "RIGHT", -4 * px, 0)
+        local view = rec.view or EMPTY
+        dur:SetPoint("RIGHT", bar, "RIGHT", (view.cdX or 0) - 4 * px, view.cdY or 0)
         dur:SetJustifyH("RIGHT")
     end
     -- The spell's name, and the entry's own name in its place (AuraLooks).
@@ -381,7 +382,7 @@ local function StyleIcon(rec, part, lk, b, icon)
     if dur then
         Text(dur, lk.cs, lk.cr, lk.cg, lk.cb, lk)
         dur:ClearAllPoints()
-        dur:SetPoint("CENTER", icon, "CENTER", 0, 0)
+        dur:SetPoint("CENTER", icon, "CENTER", view.cdX or 0, view.cdY or 0)
     end
 end
 
@@ -425,6 +426,16 @@ local function PaintShape(rec, part, lk, b, icon)
     end
 end
 
+-- Text on top: the two text frames trade levels (both stay above the glows). A text on its own MSUF layer
+-- (stackLayer, cdLayer: a relook) takes that level (IconFrames.TextLevel); a bar's name follows its countdown.
+-- Rows built by AuraButtons.Sample place their texts there.
+local function Layer(part, top)
+    local b, view, D = part.button, part.rec.view or EMPTY, C.IconFrames.TEXT_DETAIL
+    local low, TextLevel = b:GetFrameLevel() + (part.rec.role == "bar" and BAR_LEVEL or ICON_LEVEL).text, C.IconFrames.TextLevel
+    part.stackFrame:SetFrameLevel(TextLevel(b, false, view, view.stackLayer, D.stacks) or top and low + 1 or low)
+    part.timeFrame:SetFrameLevel(TextLevel(b, false, view, view.cdLayer, top and D.under or D.over) or top and low or low + 1)
+end
+
 -- Every region of one button from rec.lk; idempotent (init and restyle).
 local function Style(rec, part)
     local lk, b = rec.lk, part.button
@@ -444,10 +455,14 @@ local function Style(rec, part)
     icon:SetTexCoord(lk.l, lk.r, lk.t, lk.b)
     local count, pos = part.count, lk.sp
     local point, inset = K.POINTS[pos], px + bw
+    -- Stack and countdown X, Y and layers are relooks (Settings.lua): read from the view, they add nothing to an
+    -- unchanged sync.
+    local view = rec.view or EMPTY
     Text(count, lk.ss, lk.sr, lk.sg, lk.sb, lk)
     count:ClearAllPoints()
-    count:SetPoint(point, icon, point, K.POINT_X[pos] * inset, K.POINT_Y[pos] * inset)
+    count:SetPoint(point, icon, point, K.POINT_X[pos] * inset + (view.stackX or 0), K.POINT_Y[pos] * inset + (view.stackY or 0))
     count:SetJustifyH(K.JUSTIFY[pos])
+    if not part.sample then Layer(part, part.top) end
     -- A new size repaints the pandemic glow, the bar's look the per-spell
     -- border and fill (ApplyEntry follows).
     part.pGen = nil
@@ -456,20 +471,6 @@ local function Style(rec, part)
     if rec.skinLook or part.skinned then PaintSkin(rec, part, lk, b, icon) end
     if lk.shape ~= K.SQUARE or part.shaped then PaintShape(rec, part, lk, b, icon) end
     Glows.Reshape(part, lk.shape, rec.view)
-end
-
--- Text on top: the two text frames trade levels (both stay above the glows).
-local function Layer(part, top)
-    local stacks, texts = part.stackFrame, part.timeFrame
-    local a, b = stacks:GetFrameLevel(), texts:GetFrameLevel()
-    if a > b then a, b = b, a end
-    if top then
-        stacks:SetFrameLevel(b)
-        texts:SetFrameLevel(a)
-    else
-        stacks:SetFrameLevel(a)
-        texts:SetFrameLevel(b)
-    end
 end
 
 -- Per-spell choices on one button: swipe mode, glows, pandemic window,

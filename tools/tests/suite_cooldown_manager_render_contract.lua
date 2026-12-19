@@ -2174,4 +2174,37 @@ do
     I.Release("ess")
     C.plans.ess,C.entries.t1=plan,nil
 end
+-- Countdown X/Y and the text layers, in the style pass only: a layer puts the countdown (with its swipe and the
+-- recharge) and the stacks (on their own frame) on MSUF's scale; Auto gives back the icon's order; a menu sample
+-- counts the same order from itself.
+do
+    local setPoint=Widget.SetPoint
+    Record("SetPoint",function(self,a,b,c,d,e) self.pt={a,b,c,d,e} end)
+    S.OwnedElementLevel=function(layer,detail) return 100+layer*32+detail end
+    local view=setmetatable({cdX=5,cdY=-3,cdLayer=4,stackLayer=6,stackX=2},{__index=ess})
+    local icon=C.IconFrames.Create(CreateFrame("Frame"))
+    I.ChargeCooldown(icon)
+    I.StyleIcon(icon,view)
+    local text=icon.cd:GetCountdownFontString()
+    assert(text.pt[1]=="CENTER" and text.pt[4]==5 and text.pt[5]==-3,"the countdown takes its X and Y")
+    assert(icon.cd.level==100+4*32+20 and icon.chargeCd.level==100+4*32+19,"the countdown layer places the swipe and the recharge")
+    assert(icon.count.parent==icon.countHost and icon.countHost.level==100+6*32+21,"the stacks layer gets the count its own frame")
+    view.cdLayer,view.stackLayer=-1,-1
+    I.StyleIcon(icon,view)
+    local base=icon:GetFrameLevel()
+    assert(icon.cd.level==base+K.LEVEL.countdown and icon.chargeCd.level==base+K.LEVEL.charge
+        and icon.countHost.level==icon.over.level,"Auto restores the icon's own order")
+    local plain=C.IconFrames.Create(CreateFrame("Frame"))
+    view.cdX,view.cdY=0,0
+    I.StyleIcon(plain,view)
+    assert(not plain.countHost and Calls(plain.cd:GetCountdownFontString(),"SetPoint")==0,
+        "an icon without text offsets or layers keeps the native countdown and makes no stacks frame")
+    I.StyleIcon(icon,view)
+    assert(text.pt[4]==0 and text.pt[5]==0,"a countdown back at 0 returns to the centre")
+    local sample=I.CreateStandalone(CreateFrame("Frame"))
+    view.cdLayer,view.layer=2,3
+    I.StyleIcon(sample,view)
+    assert(sample.cd.level==math.max(0,sample:GetFrameLevel()-32+20),"a menu sample counts the layer from the bar's own")
+    Widget.SetPoint,S.OwnedElementLevel=setPoint,nil
+end
 print("Cooldown manager render: totem slots, constants, 10:9 defaults, pooled icons, memoized styling, tooltips, hidden-bar mouse, threshold formatter, keybinds, secret sinks, isolation, ready edges, ready inside a GCD, charges, hideReady, category counts, cached bag totals, memoized items, empty healthstones, held item cooldowns, item families, simulation, zero allocation, hot-path budgets, tint, range references, glow union and repaint memo, assist and release passed")

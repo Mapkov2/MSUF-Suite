@@ -187,27 +187,34 @@ local function Overview(ui, width, height)
     end
 end
 
+-- The fields follow the selected part: the Stacks and Cooldown number parts edit their text's X and Y (label: the
+-- field bar's name), every other part the bar's.
+local BAR_FIELDS = { "size", "x", "y" }
+local TEXT_FIELDS = { stacks = { "stackX", "stackY", label = "Stacks" }, number = { "cdX", "cdY", label = "Countdown" } }
+local function FieldSuffixes(ui) return TEXT_FIELDS[ui.inspectedKey] or BAR_FIELDS end
+-- Size and the text offsets are always editable; the bar's X and Y only while it moves freely.
+local function FieldOn(slot, suffix) return suffix ~= "x" and suffix ~= "y" or Page.Movable(slot) end
 local function Geometry(ui, width)
     local bar, slot = ui.geometry, Page.selected
-    local kind = Page.Kind(slot)
-    if ui.fieldSlot == slot and ui.fieldWidth == width and ui.fieldKind == kind then return ui.fieldHeight end
+    local kind, suffixes = Page.Kind(slot), FieldSuffixes(ui)
+    if ui.fieldSlot == slot and ui.fieldWidth == width and ui.fieldKind == kind and ui.fieldSuffixes == suffixes then return ui.fieldHeight end
     local keys = CDM.KEYS[slot]
     local ids = {}
-    for _, suffix in ipairs({ "size", "x", "y" }) do
+    for _, suffix in ipairs(suffixes) do
         local key = keys[suffix]
         if key and Page.Relevant(slot, suffix) then
             ids[#ids + 1] = key
             if not bar.fields[key] then
                 bar:Field(key, P.PreviewFields.Rule(ID, key, {
-                    label = Tr(suffix == "size" and "Size" or suffix:upper()),
+                    label = Tr(suffix == "size" and "Size" or suffix:sub(-1):upper()),
                     enabled = function()
-                        return Page.selected == slot and (suffix == "size" or Page.Movable(slot)) and P.RuleEnabled(ID, P.catalog[ID].rules[key])
+                        return Page.selected == slot and FieldOn(slot, suffix) and P.RuleEnabled(ID, P.catalog[ID].rules[key])
                     end,
                 }))
             end
         end
     end
-    ui.fieldSlot, ui.fieldWidth, ui.fieldKind = slot, width, kind
+    ui.fieldSlot, ui.fieldWidth, ui.fieldKind, ui.fieldSuffixes = slot, width, kind, suffixes
     local wide = width >= 650
     ui.resetFields:SetShown(wide)
     ui.fieldLabel:SetShown(wide)
@@ -219,8 +226,8 @@ end
 local function ResetFields()
     if P.Combat() then return end
     local keys = {}
-    for _, suffix in ipairs({ "size", "x", "y" }) do
-        if Page.Relevant(Page.selected, suffix) and (suffix == "size" or Page.Movable(Page.selected)) then
+    for _, suffix in ipairs(FieldSuffixes(Page.ui)) do
+        if Page.Relevant(Page.selected, suffix) and FieldOn(Page.selected, suffix) then
             local key = Page.Key(suffix)
             if P.RuleEnabled(ID, P.catalog[ID].rules[key]) then keys[#keys + 1] = key end
         end
@@ -351,7 +358,8 @@ function Page.PaintColumn(ui)
     ui.zoomBar:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, narrow and -36 or -6)
     Page.SetRaw(ui.hint, Tr(all and "Click a bar to change only that one" or "Click a part to change it"))
     ui.geometry:SetShown(not all)
-    if not all then Page.SetRaw(ui.fieldLabel, Page.ShortName(Page.selected)) end
+    local label = FieldSuffixes(ui).label
+    if not all then Page.SetRaw(ui.fieldLabel, label and Tr(label) or Page.ShortName(Page.selected)) end
     local footer = all and 0 or Geometry(ui, w)
     local bottom = 40 + footer
     local top = (narrow and 42 or 14) + ui.zoomBar:Layout(w)

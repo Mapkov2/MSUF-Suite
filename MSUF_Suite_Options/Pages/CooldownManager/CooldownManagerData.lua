@@ -154,8 +154,8 @@ end
 -- A template suffix applies to a bar when that bar's kind declares it.
 -- Custom timer bars keep extra icon rules. Built-in Buff bars also expose zoom.
 local KIND3_EXTRA = {}
-for _, suffix in ipairs({ "spacing", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize",
-    "stackText", "stackSize", "stackPos", "textTop" }) do
+for _, suffix in ipairs({ "spacing", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize", "cdX", "cdY", "cdLayer",
+    "stackText", "stackSize", "stackPos", "stackX", "stackY", "stackLayer", "textTop" }) do
     if KEYS.c1[suffix] then KIND3_EXTRA[suffix] = true end
 end
 Page.KIND3_EXTRA = KIND3_EXTRA
@@ -234,8 +234,8 @@ end
 
 -- Some choices have two parents or depend on the kind of the selected bar.
 -- Never use the custom-bar template's saved values for these decisions.
-local COUNTDOWN = { cdSize = true, textTop = true }
-local STACKS = { stackSize = true, stackPos = true, textTop = true }
+local COUNTDOWN = { cdSize = true, cdX = true, cdY = true, cdLayer = true, textTop = true }
+local STACKS = { stackSize = true, stackPos = true, stackX = true, stackY = true, stackLayer = true, textTop = true }
 local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }
 local function BarDependency(slot, suffix)
     local keys = KEYS[slot]

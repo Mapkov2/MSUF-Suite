@@ -20,6 +20,7 @@ local SWIPE_ALPHA = K.SWIPE_ALPHA
 local issecret, GetTotemInfo = NS.IsSecret, GetTotemInfo
 
 local CreateIcon, NewCooldown, PingTarget = C.IconFrames.Create, C.IconFrames.Cooldown, C.IconFrames.PingTarget
+local TextLevel, PlaceCountLevel, DETAIL = C.IconFrames.TextLevel, C.IconFrames.PlaceCountLevel, C.IconFrames.TEXT_DETAIL
 -- MSUF's icon shape (icon.shape, nil when square): one mask over the icon
 -- art, the swipes and the press flash, set by the decoration, which makes the
 -- flash and the charge swipe of a shaped icon first (so none is made later in
@@ -64,11 +65,13 @@ function Icons.ChargeCooldown(icon)
     cooldown:SetDrawSwipe(false)
     cooldown:SetDrawEdge(true)
     cooldown:SetDrawBling(false)
-    cooldown:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.charge)
+    local view = icon.styleView or (icon.entry and C.views[icon.entry.slot]) or EMPTY
+    cooldown:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge)
+        or icon:GetFrameLevel() + K.LEVEL.charge)
     icon.chargeCd, icon.chargeTime = cooldown, nil
     Icons.StyleCharge(icon)
-    C.TrackingBars.StyleChargeText(icon, icon.styleView or (icon.entry and C.views[icon.entry.slot]) or EMPTY)
-    C.TrackingBars.PlaceCountdown(icon, cooldown)
+    C.TrackingBars.StyleChargeText(icon, view)
+    C.TrackingBars.PlaceCountdown(icon, cooldown, view)
     C.TrackingBars.UpdateChargeText(icon)
     return cooldown
 end
@@ -119,11 +122,11 @@ function Icons.UpdateReadiness(entry, icon, view, empty, cooling)
     Icons.PaintReadiness(icon, badge, view)
 end
 
-local function PlaceText(fontString, icon, pos, inset)
+local function PlaceText(fontString, icon, pos, inset, x, y)
     if not K.POINTS[pos] then pos = 9 end
     local point = K.POINTS[pos]
     fontString:ClearAllPoints()
-    fontString:SetPoint(point, icon, point, K.POINT_X[pos] * inset, K.POINT_Y[pos] * inset)
+    fontString:SetPoint(point, icon, point, K.POINT_X[pos] * inset + (x or 0), K.POINT_Y[pos] * inset + (y or 0))
     fontString:SetJustifyH(K.JUSTIFY[pos])
 end
 
@@ -188,7 +191,8 @@ local function Texts(icon, view, ov)
     local base = icon:GetFrameLevel()
     if icon.lastTop ~= top or icon.textBaseLevel ~= base then
         icon.lastTop, icon.textBaseLevel = top, base
-        icon.cd:SetFrameLevel(base + (top and K.LEVEL.countdown or K.LEVEL.top))
+        icon.cd:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, top and DETAIL.under or DETAIL.over)
+            or base + (top and K.LEVEL.countdown or K.LEVEL.top))
     end
 end
 
@@ -200,7 +204,9 @@ local function StylePlain(icon, view, width, height)
     icon.w, icon.h = w, h
     icon:SetSize(w, h)
     local level = icon:GetFrameLevel()
-    if icon.chargeCd then icon.chargeCd:SetFrameLevel(level + K.LEVEL.charge) end
+    if icon.chargeCd then
+        icon.chargeCd:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge) or level + K.LEVEL.charge)
+    end
     if icon.glow then icon.glow:SetFrameLevel(level + K.LEVEL.glow) end
     if icon.glow and icon.glow.lines then C.GlowLines.Level(icon.glow.lines, level + K.LEVEL.glow) end
     if icon.ants then icon.ants:SetFrameLevel(level + K.LEVEL.assist) end
@@ -234,6 +240,7 @@ local function StylePlain(icon, view, width, height)
     if text then Font(text, TextSize(view.cdSize, FONT.countdown, h) + extra, state.cdR, state.cdG, state.cdB) end
     Font(icon.count, TextSize(view.stackSize, FONT.stacks, h) + extra, state.stackR, state.stackG, state.stackB)
     local entry = icon.entry
+    icon.textBaseLevel = nil -- a new countdown layer places the swipe again
     Texts(icon, view, entry and entry.ov or EMPTY)
     if icon.readinessText then
         if state.readableValues then
@@ -243,7 +250,8 @@ local function StylePlain(icon, view, width, height)
             Icons.PaintReadiness(icon)
         end
     end
-    PlaceText(icon.count, icon, view.stackPos or 9, K.Pixels(1) + border)
+    PlaceText(icon.count, icon, view.stackPos or 9, K.Pixels(1) + border, view.stackX, view.stackY)
+    PlaceCountLevel(icon, view)
     StyleKey(icon, view)
     if icon.chargeCd then C.TrackingBars.StyleChargeText(icon, view) end
     C.TrackingBars.Style(icon, view)
@@ -766,4 +774,9 @@ function Icons.FadeLayoutIcon(icon)
     exit:Play()
 end
 
-function Icons.CreateStandalone(parent) return CreateIcon(parent) end
+-- Menu samples (Preview.lua) sit in the menu, not on MSUF's layer scale (TextLevel).
+function Icons.CreateStandalone(parent)
+    local icon = CreateIcon(parent)
+    icon.sample = true
+    return icon
+end

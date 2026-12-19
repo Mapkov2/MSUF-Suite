@@ -22,9 +22,9 @@ local expected = {
     range = "range usable rangeColor",
     aura = "showAura auraSwipeColor",
     charges = "charges chargeSwipe chargeEdge barChargeSegments barChargeDim",
-    number = "cdText cdSize textTop",
+    number = "cdText cdSize cdX cdY cdLayer textTop",
     -- Bar stacks sit under the bar: the icon stack switch must not lock them.
-    stacks = "stackText stackSize stackPos",
+    stacks = "stackText stackSize stackPos stackX stackY stackLayer",
     keybind = "keybind keybindSize keybindPos keybindBadge keybindBackground keybindBorder keybindPadding",
     next = "assist kickMark",
     buffs = "showMissing keepSlots",

@@ -711,6 +711,8 @@ LoadRuntime("GlowLines.lua")
 LoadRuntime("AuraGlows.lua")
 LoadRuntime("AuraLooks.lua")
 LoadRuntime("StackColors.lua")
+-- The text levels (TextLevel) the buttons share with the cooldown icons.
+LoadRuntime("IconFrames.lua")
 LoadRuntime("AuraButtons.lua")
 LoadRuntime("AuraPlaceholders.lua")
 LoadRuntime("AuraTimers.lua")

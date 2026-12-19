@@ -104,4 +104,30 @@ local function CreateIcon(parent, pingable)
     return icon
 end
 
-C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PingTarget = PingTarget }
+-- A text on its own MSUF layer (0-30) as a frame level on the shared scale, nil on Auto (the icon's order).
+-- Ties in a layer: charge timer, then countdown and stacks by Text on top. Menu samples keep that order from
+-- the sample (behind it while the bar's layer is higher). Style passes only, never a hot path.
+local DETAIL = { charge = 19, under = 20, stacks = 21, over = 22 }
+local function TextLevel(frame, sample, view, layer, detail)
+    if type(layer) ~= "number" or layer < 0 then return nil end
+    if not sample then return S.OwnedElementLevel(layer, detail) end
+    local bar = type(view.layer) == "number" and view.layer > 0 and view.layer or 0
+    return math.max(0, frame:GetFrameLevel() + (layer - bar) * 32 + detail)
+end
+
+-- Stacks on their own layer get a frame of their own (made on the first such style pass, kept); Auto puts it
+-- back at the text frame's level.
+local function PlaceCountLevel(icon, view)
+    local level, host = TextLevel(icon, icon.sample, view, view.stackLayer, DETAIL.stacks), icon.countHost
+    if not (level or host) then return end
+    if not host then
+        host = S.CreateFrame("Frame", nil, icon)
+        host:SetAllPoints(icon)
+        icon.countHost = host
+        icon.count:SetParent(host)
+    end
+    host:SetFrameLevel(level or icon.over:GetFrameLevel())
+end
+
+C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PingTarget = PingTarget,
+    TextLevel = TextLevel, PlaceCountLevel = PlaceCountLevel, TEXT_DETAIL = DETAIL }

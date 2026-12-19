@@ -55,10 +55,11 @@ Work({ "laterPerRow", "laterSize" }, { layout = true, style = true })
 Work({ "size", "height", "barWidth", "barHeight" }, { layout = true, flow = true, style = true })
 Work({ "on" }, { layout = true, resolve = true, visible = true })
 Work({ "kind" }, { layout = true, flow = true, resolve = true, style = true, behavior = true, bar = true })
-Work({ "zoom", "border", "borderColor", "borderClass", "swipeAlpha", "edge", "cdText", "cdSize", "stackSize", "stackPos",
-    "keybindSize", "keybindPos", "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding", "textTop",
+Work({ "zoom", "border", "borderColor", "borderClass", "swipeAlpha", "edge", "cdText", "cdSize", "stackSize", "stackPos", "stackX", "stackY",
+    "cdX", "cdY", "cdLayer", "stackLayer", "keybindSize", "keybindPos", "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding", "textTop",
     "swipeColor", "swipeClass" }, { style = true })
-Work({ "swipeColor", "swipeClass", "auraSwipeColor", "barSpark", "glowLines", "glowThickness", "glowSpeed" }, { relook = true })
+Work({ "swipeColor", "swipeClass", "auraSwipeColor", "barSpark", "glowLines", "glowThickness", "glowSpeed", "stackX", "stackY",
+    "cdX", "cdY", "cdLayer", "stackLayer" }, { relook = true })
 -- Counts: the icon's text switch (style), the count read back when shown
 -- again (behavior) and use-count routing (index).
 Work({ "stackText" }, { style = true, behavior = true, index = true })
@@ -300,7 +301,7 @@ end
 -- Anchors stay in screen coordinates. A matched width is already measured
 -- in screen units. Zero (auto) and negative spacing retain their meaning.
 local SCALED = { size = true, laterSize = true, spacing = true, gap = true, barWidth = true, barHeight = true,
-    cdSize = true, stackSize = true, keybindSize = true, keybindPadding = true, border = true }
+    cdSize = true, cdX = true, cdY = true, stackSize = true, stackX = true, stackY = true, keybindSize = true, keybindPadding = true, border = true }
 local function ReadSlot(config, view, i, scale)
     local suffixes, keys, works = SUFFIX[i], KEY[i], WORKS[i]
     view.scale = scale

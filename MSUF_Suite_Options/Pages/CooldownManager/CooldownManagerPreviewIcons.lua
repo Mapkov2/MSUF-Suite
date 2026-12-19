@@ -73,6 +73,12 @@ local function DragCancel(drag)
     drag.host:SetScript("OnUpdate", nil)
     local hit, active = drag.hit, drag.active
     if hit then hit.dim:SetShown(hit.dimmed == true) end
+    local count, origin = drag.count, drag.origin
+    if count and origin and active then
+        count:ClearAllPoints()
+        count:SetPoint(origin[1], origin[2], origin[3], origin[4], origin[5])
+    end
+    drag.count, drag.origin, drag.xKey, drag.yKey, drag.sx, drag.sy = nil, nil, nil, nil, nil, nil
     drag.hit, drag.active, drag.key, drag.family, drag.name = nil, nil, nil, nil, nil
     drag.dropHit, drag.dropAfter, drag.dropSlot, drag.chip, drag.markTarget = nil, nil, nil, nil, nil
     drag.dropUi, drag.flowUi = nil, nil
@@ -188,7 +194,51 @@ local function DragTarget(drag, x, y)
     drag.dropHit, drag.dropAfter = target, after
     Mark(drag, target, after)
 end
+-- With the Stacks or Cooldown number part picked, a press on that drawn text drags the bar's X and Y of it
+-- (every icon shares them): the pressed text follows the cursor, one write on release. The countdown is a
+-- cooldown icon's own swipe text or a buff row's duration.
+local TEXT_DRAG = {
+    stacks = { "stackX", "stackY", function(part) return part.count end },
+    number = { "cdX", "cdY", function(part) return part.dur or part.cd and part.cd:GetCountdownFontString() end },
+}
+local function TextPress(drag, hit)
+    local page, icon = Page.ui, hit.region
+    local part, spec = icon and (icon.part or icon), page and TEXT_DRAG[page.inspectedKey]
+    local text = spec and part and spec[3](part)
+    if hit.ui.slot or not text or not P.PreviewInteraction.UnderGlyph(text) then return end
+    local slot = Page.selected
+    local keys = P.Suite.CDM.KEYS[slot]
+    local xKey, yKey = keys[spec[1]], keys[spec[2]]
+    if not (xKey and Page.Relevant(slot, spec[1]) and P.RuleEnabled(ID, P.catalog[ID].rules[xKey])) then return end
+    local origin = { text:GetPoint(1) }
+    if not (Page.Public(origin[4]) and Page.Public(origin[5]) and type(origin[4]) == "number" and type(origin[5]) == "number") then return end
+    drag.count, drag.origin, drag.xKey, drag.yKey = text, origin, xKey, yKey
+    drag.x0, drag.y0 = tonumber(P.Get(ID, xKey)) or 0, tonumber(P.Get(ID, yKey)) or 0
+end
+local function Offset(key, value)
+    local rule = P.catalog[ID].rules[key]
+    return max(rule.min, min(rule.max, floor(value + 0.5)))
+end
+local function TextMove(drag, x, y)
+    local count, origin = drag.count, drag.origin
+    local scale = Page.Scale(count)
+    -- Global scaling multiplies the offsets (CDM Settings SCALED): a drawn unit is that many setting units.
+    local unit = (tonumber(P.Get(ID, "globalScale")) or 100) / 100
+    drag.sx = Offset(drag.xKey, drag.x0 + (x - drag.x) / scale / unit)
+    drag.sy = Offset(drag.yKey, drag.y0 + (y - drag.y) / scale / unit)
+    count:ClearAllPoints()
+    count:SetPoint(origin[1], origin[2], origin[3], origin[4] + (drag.sx - drag.x0) * unit, origin[5] + (drag.sy - drag.y0) * unit)
+end
+local function TextDrop(drag)
+    local xKey, yKey, sx, sy = drag.xKey, drag.yKey, drag.sx, drag.sy
+    local changed = sx ~= nil and not P.Combat() and (sx ~= drag.x0 or sy ~= drag.y0)
+    -- A written offset places the text again (the runtime restyles): it stays where it was dropped.
+    if changed then drag.origin = nil end
+    DragCancel(drag)
+    if changed then P.SetMany(ID, { [xKey] = sx, [yKey] = sy }) end
+end
 local function DragDrop(drag)
+    if drag.count then return TextDrop(drag) end
     local ui = drag.hit.ui
     local key, family, name, slot = drag.key, drag.family, drag.name, drag.dropSlot
     local target, after, into = drag.dropHit, drag.dropAfter, drag.dropUi or ui
@@ -219,8 +269,15 @@ local function DragUpdate(host)
         local scale = Page.Scale(host)
         local dx, dy = (x - drag.x) / scale, (y - drag.y) / scale
         if dx * dx + dy * dy < 9 then return end
-        DragStart(drag)
+        if not drag.count then
+            DragStart(drag)
+        else
+            drag.active, Page.previewDragging = true, true
+            Page.ClosePopups()
+            Page.HideTip(drag.hit)
+        end
     end
+    if drag.count then return TextMove(drag, x, y) end
     Page.MoveGhost(x, y)
     DragTarget(drag, x, y)
 end
@@ -233,6 +290,7 @@ local function HitDown(self, button)
     local drag = self.ui.drag
     DragCancel(drag)
     drag.hit, drag.x, drag.y = self, x, y
+    TextPress(drag, self)
     drag.host:SetScript("OnUpdate", DragUpdate)
 end
 local function HitUp(self, button)
