@@ -11,8 +11,9 @@ local _, NS = ...
 --     TradeFrame.lua}
 --   Blizzard_AchievementUI/Mainline/Blizzard_AchievementUI.xml
 --
--- Retail AchievementUI also builds category rows and summary cards on demand.
--- Verified its Mainline XML and Lua at live 7e9910727304619bf239e9ef67f8099200880a78.
+-- Two files, in TOC order: LegacyWindows.lua (calendar, merchant, trade and
+-- the shared group lifecycle) and LegacyWindowsAchievements.lua (the full
+-- Achievement window chrome, cards, categories, criteria, filters and search).
 local LegacyWindows = {
     waiting = {},
     surfaceTargets = setmetatable({}, { __mode = "k" }),
@@ -85,29 +86,6 @@ local tradeChrome = {
     "TradeRecipientLeftBorder",
     "TradeRecipientBG",
 }
-
-local achievementChrome = {
-    "AchievementFrameMetalBorderLeft",
-    "AchievementFrameMetalBorderRight",
-    "AchievementFrameMetalBorderBottom",
-    "AchievementFrameMetalBorderTop",
-    "AchievementFrameMetalBorderTopLeft",
-    "AchievementFrameMetalBorderTopRight",
-    "AchievementFrameMetalBorderBottomLeft",
-    "AchievementFrameMetalBorderBottomRight",
-    "AchievementFrameWoodBorderTopLeft",
-    "AchievementFrameWoodBorderTopRight",
-    "AchievementFrameWoodBorderBottomLeft",
-    "AchievementFrameWoodBorderBottomRight",
-    "AchievementFrameCategoriesBG",
-}
-
-local achievementBackdropChrome = {
-    "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
-    "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
-}
-
-local achievementHeaderChrome = { "Left", "Right" }
 
 local function CategoryEnabled(category)
     return NS.GenericWindows.IsCategoryEnabled(category)
@@ -261,247 +239,21 @@ local function SkinTrade(_, group)
     return StaticResult(found, 14)
 end
 
-local summaryHooked
-local STAT_HEADER_ART = { "Left", "Middle", "Right", "Left2", "Middle2", "Right2" }
-local STAT_HEADER = Kit.SurfaceSpec("card", 3, 1, false, true)
-local ACHIEVEMENT_TAB = {
-    role = "navigation", activeRole = "navigationActive", activeEdge = true,
-    useControlShape = true, pillHeight = 28, inset = 1,
-}
-
-local function SkinSummaryBar(group, name)
-    if not Attach(group, Global(name)) then return end
-    FadeGlobal(group, name .. "Left")
-    FadeGlobal(group, name .. "Middle")
-    FadeGlobal(group, name .. "Right")
-    FadeGlobal(group, name .. "FillBar")
-    NS.Checkmarks.TrackTexture(Global(name .. "Bar"), group.owner, "accentBright")
-end
-
-local function RestoreSummaryHeading(group)
-    local saved = group.emptyHeading
-    if not saved then return end
-    if Read(saved.title, "GetText") == saved.message then saved.title:SetText(saved.original) end
-    NS.Cosmetics.Restore(saved.empty, group.owner)
-    group.emptyHeading = nil
-end
-
-local function UpdateSummaryHeading(group, hasVisibleCard)
-    local empty = Global("AchievementFrameSummaryAchievementsEmptyText")
-    if not hasVisibleCard or Read(empty, "IsShown") ~= true then
-        RestoreSummaryHeading(group)
-        return
-    end
-    if group.emptyHeading then return end
-    local title = Global("AchievementFrameSummaryAchievementsHeaderTitle")
-    local original, message = Read(title, "GetText"), Read(empty, "GetText")
-    if type(original) == "string" and type(message) == "string" and Kit.CanPaint(title) and Fade(group, empty) then
-        group.emptyHeading = { title = title, original = original, empty = empty, message = message }
-        title:SetText(message)
-    end
-end
-
-local function FitSummaryDescription(group, card, description)
-    if not description or group.descriptionLayouts[description] or not Kit.CanPaint(description)
-        or Read(description, "GetNumPoints") ~= 1 then return end
-    local point, parent, relative, x, y = Kit.ReadValues(description.GetPoint, description, 1)
-    local height = Read(description, "GetHeight")
-    if point ~= "TOP" or parent ~= card or relative ~= "TOP" or type(x) ~= "number"
-        or type(y) ~= "number" or type(height) ~= "number" then return end
-    -- The 50px summary template leaves two lines between the title and bottom rim.
-    group.descriptionLayouts[description] = { card = card, x = x, y = y, height = height }
-    description:SetPoint("TOP", card, "TOP", x, -24)
-    description:SetHeight(24)
-end
-
-local function SkinSummaryCards(group)
-    local cards = Field(Global("AchievementFrameSummaryAchievements"), "buttons")
-    local hasVisibleCard = false
-    if not cards then
-        RestoreSummaryHeading(group)
-        return
-    end
-    for index = 1, #cards do
-        local card = cards[index]
-        if group.surfaces[card] or Attach(group, card) then
-            Fade(group, Field(card, "Background"))
-            Fade(group, Field(card, "Glow"))
-            -- Blizzard rewrites the title plate alpha when the guild tab changes.
-            NS.Cosmetics.HideDecoration(Field(card, "TitleBar"), group.owner)
-            local description = Field(card, "Description")
-            hasVisibleCard = hasVisibleCard or Read(card, "IsShown") == true
-            FitSummaryDescription(group, card, description)
-            if Field(card, "saturatedStyle") then
-                Kit.SetTextColor(group.textColors, description, "text", true)
-            elseif description then
-                -- Blizzard has restored the incomplete card's light text.
-                Kit.ForgetTextColor(group.textColors, description)
-            end
-        end
-    end
-    UpdateSummaryHeading(group, hasVisibleCard)
-end
-
-local function SkinCategoryButton(group, row)
-    local button = Field(row, "Button")
-    if button and (group.surfaces[button] or Attach(group, button)) then
-        Fade(group, Field(button, "Background"))
-        NS.Checkmarks.TrackTexture(Read(button, "GetHighlightTexture"), group.owner, "accent")
-    end
-end
-
-local function SkinStatRow(group, row)
-    local header = Field(row, "isHeader")
-    if not NS.Safety.Public(header) then return end
-    if group.surfaces[row] and OwnsSurface(row) then
-        NS.Surface.SetVisible(row, header == true)
-    end
-    if header == true and (group.surfaces[row] or Attach(group, row, STAT_HEADER)) then
-        Kit.FadeFields(group, row, STAT_HEADER_ART)
-    end
-end
-
-local function RefreshAchievementRows(state)
-    local group = state.groups["achievement-chrome"]
-    if not group or not CategoryEnabled("journal") then return end
-    for box, paint in pairs(group.lists) do Kit.ForEachRow(box, paint) end
-    SkinSummaryCards(group)
-end
-
-local function WatchAchievementList(group, box, skin)
-    if not NS.Safety.HasMethod(box, "RegisterCallback") or group.lists[box] then return end
-    local function Paint(row) skin(group, row) end
-    group.lists[box] = Paint
-    -- The catalog owns motion. Listen only for native row (re)initialization.
-    box:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, function(_, row)
-        if not group.state.active or not CategoryEnabled("journal") then return end
-        if NS.IsCombatLocked() then
-            Owners.RunOrDefer(group.state, "achievement-rows", RefreshAchievementRows)
-        else
-            Paint(row)
-        end
-    end, group)
-end
-
-local function SummaryUpdated()
-    for _, state in pairs(Owners.owners) do
-        local group = state.active and state.groups["achievement-chrome"]
-        if group and group.textColors and CategoryEnabled("journal") then
-            if NS.IsCombatLocked() then
-                Owners.RunOrDefer(state, "achievement-rows", RefreshAchievementRows)
-            else
-                SkinSummaryCards(group)
-            end
-        end
-    end
-end
-
-local function FadeGoldBorders(group, ...)
-    local gold = Global("ACHIEVEMENT_GOLD_BORDER_COLOR")
-    for index = 1, select("#", ...) do
-        local child = select(index, ...)
-        local color = NS.Safety.Public(child) and not NS.Safety.IsForbidden(child) and Field(child, "backdropBorderColor")
-        if NS.Safety.Public(color) and color and color == gold then
-            Kit.FadeFields(group, child, achievementBackdropChrome)
-        end
-    end
-end
-
-local function FadePaneBorder(group, pane)
-    if Kit.CanPaint(pane) and NS.Safety.HasMethod(pane, "GetChildren") then
-        FadeGoldBorders(group, pane:GetChildren())
-    end
-end
-
-local function SkinRetailSummary(root, group, state)
-    local stats, comparison = Global("AchievementFrameStats"), Global("AchievementFrameComparison")
-    Fade(group, Field(root, "Background"))
-    Fade(group, Field(root, "Center"))
-    FadeGlobal(group, "AchievementFrameWaterMark")
-    Kit.FadeFields(group, Field(root, "Categories"), achievementBackdropChrome)
-    FadePaneBorder(group, Global("AchievementFrameSummary"))
-    FadePaneBorder(group, Global("AchievementFrameAchievements"))
-    FadePaneBorder(group, stats)
-    FadePaneBorder(group, comparison)
-    NS.Checkmarks.TrackTexture(Kit.Path(root, "Header", "PointBorder"), group.owner, "rim")
-    FadeGlobal(group, "AchievementFrameSummaryAchievementsHeaderHeader")
-    FadeGlobal(group, "AchievementFrameSummaryCategoriesHeaderTexture")
-    SkinSummaryBar(group, "AchievementFrameSummaryCategoriesStatusBar")
-    for index = 1, 12 do
-        SkinSummaryBar(group, "AchievementFrameSummaryCategoriesCategory" .. index)
-    end
-    if not group.textColors then
-        group.state = state
-        group.textColors = Kit.NewTextColors()
-        group.descriptionLayouts = Kit.WeakSet()
-        group.lists = {}
-    end
-    -- The three XML tabs already exist while the first catalog pass waits for OnShow.
-    for index = 1, 3 do
-        local tab = Field(root, "Tab" .. index)
-        if tab and not NS.ControlSkin.IsApplied(tab) then
-            Kit.SkinControl(group, tab, ACHIEVEMENT_TAB, "ApplyPanelTab")
-        end
-    end
-    WatchAchievementList(group, Kit.Path(root, "Categories", "ScrollBox"), SkinCategoryButton)
-    WatchAchievementList(group, Field(stats, "ScrollBox"), SkinStatRow)
-    WatchAchievementList(group, Kit.Path(comparison, "StatContainer", "ScrollBox"), SkinStatRow)
-    if not summaryHooked then
-        summaryHooked = Kit.HookGlobal("AchievementFrameSummary_UpdateAchievements", SummaryUpdated)
-    end
-    RefreshAchievementRows(state)
-end
-
-local function SkinAchievements(root, group, state)
-    local found = 0
-    for index = 1, #achievementChrome do
-        if FadeGlobal(group, achievementChrome[index]) then
-            found = found + 1
-        end
-    end
-
-    Kit.FadeFields(group, Field(root, "Header") or _G.AchievementFrameHeader, achievementHeaderChrome)
-    Kit.FadeFields(group, root, achievementBackdropChrome)
-    Fade(group, Kit.Path(root, "HeaderDetails", "TopTileStreaks"))
-
-    -- These exact frames contain only their structural material textures as
-    -- direct Texture regions. FontStrings and every child card/control remain
-    -- untouched; the generic catalog continues to own the root Glass shell.
-    Kit.FadeTextures(group, _G.AchievementFrameAchievements)
-    Fade(group, Field(_G.AchievementFrameSummary, "Background"))
-    Kit.FadeTextures(group, _G.AchievementFrameStatsBG)
-    FadeGlobal(group, "AchievementFrameComparisonBackground")
-    Fade(group, Field(_G.AchievementFrameComparison, "Dark"))
-    Kit.FadeTextures(group, Field(root, "SearchResults"))
-
-    if not NS.Client.isForever then SkinRetailSummary(root, group, state) end
-    return StaticResult(found, #achievementChrome)
-end
-
 local groupSkinners = {
     ["calendar-days"] = SkinCalendar,
     ["merchant-rows"] = SkinMerchant,
     ["trade-rows"] = SkinTrade,
-    ["achievement-chrome"] = SkinAchievements,
 }
+
+local groupCleaners = {}
 
 local function DisableGroup(state, spec)
     local group = state and state.groups[spec.id]
     if not group then return true end
     if NS.IsCombatLocked() then return false, "combat" end
     if spec.id == "merchant-rows" then NS.WindowActionSkin.DisableOwner(group.owner) end
-    if group.textColors then
-        RestoreSummaryHeading(group)
-        for description, saved in pairs(group.descriptionLayouts) do
-            description:SetPoint("TOP", saved.card, "TOP", saved.x, saved.y)
-            description:SetHeight(saved.height)
-        end
-        for box in pairs(group.lists) do
-            Kit.UnregisterRowCallback(box, ScrollBoxListMixin.Event.OnInitializedFrame, group)
-        end
-        NS.ControlSkin.DisableOwner(group.owner)
-        Kit.RestoreTextColors(group.textColors)
-    end
+    local cleaner = groupCleaners[spec.id]
+    if cleaner then cleaner(group) end
 
     for target in pairs(group.surfaces) do
         if OwnsSurface(target) then
@@ -615,5 +367,19 @@ function LegacyWindows.Disable(owner)
     if not state then return true end
     return Owners.DisableOrDefer(state, DisableNow)
 end
+
+-- Private bridge for LegacyWindowsAchievements.lua (loaded next in TOC order,
+-- which clears NS.LegacyWindowsShared immediately).
+NS.LegacyWindowsShared = {
+    Owners = Owners,
+    CategoryEnabled = CategoryEnabled,
+    Global = Global,
+    FadeGlobal = FadeGlobal,
+    OwnsSurface = OwnsSurface,
+    Attach = Attach,
+    StaticResult = StaticResult,
+    groupSkinners = groupSkinners,
+    groupCleaners = groupCleaners,
+}
 
 return LegacyWindows

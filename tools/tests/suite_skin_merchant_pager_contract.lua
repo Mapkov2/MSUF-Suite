@@ -13,6 +13,7 @@ assert(loadfile(ColdSource("Rendering/WindowActionSkin.lua")))("MSUF_Suite_Skin"
 assert(loadfile(ColdSource("Rendering/WindowActionSettings.lua")))("MSUF_Suite_Skin",NS)
 assert(loadfile(ColdSource("Rendering/ControlSkin.lua")))("MSUF_Suite_Skin",NS)
 assert(loadfile(ColdSource("Adapters/LegacyWindows.lua")))("MSUF_Suite_Skin",NS)
+assert(loadfile(ColdSource("Adapters/LegacyWindowsAchievements.lua")))("MSUF_Suite_Skin",NS)
 local roles={muted={0.50,0.57,0.64,1}, accent={0.12,0.70,0.91,1},accentBright={0.25,0.77,1,1}, text={0.92,0.95,0.98,1}}
 NS.Theme.GetColor=function(role) return unpack(roles[role] or {0.1,0.1,0.1,1}) end
 NS.DB={enabled=true,blizzardWindowsEnabled=true,skinCategories={npc=true,calendar=false,journal=false},

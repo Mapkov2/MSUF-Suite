@@ -246,7 +246,16 @@ NS = {
     },
     Cosmetics = {
         Fade = function() return true end,
+        FadeDecoration = function() return true end,
+        HideDecoration = function() return true end,
         FadeNineSlice = function() end,
+        VisitNineSlice = function(nineSlice, visit, owner)
+            if type(nineSlice) ~= "table" then return end
+            for _, key in ipairs({ "TopLeftCorner", "TopRightCorner", "BottomLeftCorner",
+                "BottomRightCorner", "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center" }) do
+                if nineSlice[key] then visit(nineSlice[key], owner) end
+            end
+        end,
         FadeDialogHeader = function() end,
         Restore = function() end,
         RestoreOwner = function() end,
@@ -260,7 +269,11 @@ NS = {
         Refresh = function() return true end,
         IsApplied = function() return false end,
     },
-    IconSkin = { DisableOwner = function() end, GetOwner = function() return nil end },
+    IconSkin = {
+        Apply = function() return {} end,
+        DisableOwner = function() end,
+        GetOwner = function() return nil end,
+    },
     ScrollBarSkin = { DisableOwner = function() end },
     Registry = {
         AddListener = function(owner, callback)
@@ -1704,6 +1717,7 @@ end)
 
 Section("legacy windows", function()
     Load("LegacyWindows.lua")
+    Load("LegacyWindowsAchievements.lua")
     _G.CalendarFrame = Frame("CalendarFrame")
     local day = Frame("CalendarDayButton1")
     function day:GetNormalTexture() error("contract: calendar day raised") end
@@ -1765,21 +1779,34 @@ Section("Retail achievement summary and recycled category rows", function()
     local getSurface = NS.Registry.GetSurface
     NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
     local box = RowBox()
-    local row = { Button = Frame("Category") }
+    local row = { Button = Frame("Category"), selected = true }
     row.Button.Background, row.Button.Highlight = {}, {}
+    function row:GetElementData() return { selected = self.selected } end
+    function row:UpdateSelectionState(selected) self.selected = selected end
     function row.Button:GetHighlightTexture() return self.Highlight end
     box.rows[1] = row
-    AchievementFrame = { Background = {}, Header = { PointBorder = {}, Shield = {} }, Categories = { ScrollBox = box } }
+    local catNineSlice = { TopEdge = {}, BottomEdge = {} }
+    AchievementFrame = {
+        Background = {},
+        Header = { PointBorder = {}, Shield = {} },
+        Categories = Frame("AchievementFrameCategories"),
+    }
+    AchievementFrame.Categories.ScrollBox = box
+    AchievementFrame.Categories.NineSlice = catNineSlice
     ACHIEVEMENT_GOLD_BORDER_COLOR = {}
-    local border = { backdropBorderColor = ACHIEVEMENT_GOLD_BORDER_COLOR, TopEdge = {} }
+    local borderNineSlice = { TopEdge = {}, LeftEdge = {} }
+    local border = { backdropBorderColor = ACHIEVEMENT_GOLD_BORDER_COLOR, TopEdge = {}, NineSlice = borderNineSlice }
     local other = { TopEdge = {} }
     AchievementFrameSummary = Frame("AchievementFrameSummary", { border, other })
     AchievementFrameMetalBorderLeft = {}
     local barName = "AchievementFrameSummaryCategoriesCategory12"
     local bar = Frame(barName)
+    local barButton = Frame(barName .. "Button")
     _G[barName], _G[barName .. "Middle"], _G[barName .. "Bar"] = bar, {}, {}
+    _G[barName .. "Button"], _G[barName .. "ButtonHighlight"] = barButton, {}
     local card = Frame("AchievementFrameSummaryAchievement1")
     card.Description, card.Background, card.Icon, card.Shield = Text(0, 0, 0), {}, {}, {}
+    card.NineSlice, card.Highlight = { TopEdge = {} }, {}
     AchievementFrameSummaryAchievements = {}
     function AchievementFrameSummary_UpdateAchievements(incomplete)
         AchievementFrameSummaryAchievements.buttons = { card }
@@ -1792,26 +1819,46 @@ Section("Retail achievement summary and recycled category rows", function()
         end
     end
     local faded, fade = {}, NS.Cosmetics.Fade
-    local hide = NS.Cosmetics.HideDecoration
+    local hide, fadeDeco = NS.Cosmetics.HideDecoration, NS.Cosmetics.FadeDecoration
+    local applyButton, applyTab = NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplyPanelTab
     card.TitleBar = {}
-    NS.Cosmetics.HideDecoration = function(region) faded[region] = true end
+    NS.ControlSkin.ApplyButton = function(button, _, spec) button.surfaceSpec = spec; return {} end
+    NS.ControlSkin.ApplyPanelTab = function(tab, _, spec) tab.surfaceSpec = spec; return {} end
+    NS.Cosmetics.HideDecoration = function(region) if region then faded[region] = true end; return true end
+    NS.Cosmetics.FadeDecoration = function(region) if region then faded[region] = true end; return true end
     local tinted, track = {}, NS.Checkmarks.TrackTexture
     NS.Checkmarks.TrackTexture = function(region, _, role) if region then tinted[region] = role end end
     NS.Cosmetics.Fade = function(region) faded[region] = true; return true end
     NS.LegacyWindows.Apply("achievement-test")
     Check(faded[AchievementFrame.Background], "Retail rock background survived")
-    Check(faded[border.TopEdge] and not faded[other.TopEdge], "incorrect summary border targeted")
+    Check(faded[border.TopEdge] and faded[borderNineSlice] and faded[borderNineSlice.TopEdge]
+        and faded[catNineSlice] and faded[catNineSlice.TopEdge] and not faded[other.TopEdge],
+        "gold NineSlice border survived or targeted unrelated child")
+    Check(AchievementFrame.Categories.surfaceSpec and AchievementFrame.Categories.surfaceSpec.role == "panel"
+        and AchievementFrame.Categories.surfaceSpec.fillVisible == false
+        and AchievementFrame.Categories.surfaceSpec.forceEdge == true
+        and AchievementFrameSummary.surfaceSpec and AchievementFrameSummary.surfaceSpec.role == "panel"
+        and AchievementFrameSummary.surfaceSpec.fillVisible == false
+        and AchievementFrameSummary.surfaceSpec.forceEdge == true,
+        "categories or summary pane missed its border-only glassy panel spec")
     Check(tinted[AchievementFrame.Header.PointBorder] == "rim" and not tinted[AchievementFrame.Header.Shield], "incorrect points badge tinted")
-    Check(tinted[_G[barName .. "Bar"]] == "accentBright" and tinted[row.Button.Highlight] == "accent", "progress or selection missed the accent")
-    Check(bar.surfaceSpec and faded[_G[barName .. "Middle"]] and not faded[_G[barName .. "Bar"]], "progress bar lost its fill or kept its frame")
-    Check(faded[row.Button.Background] and row.Button.surfaceSpec and not faded[row.Button.Highlight], "existing category missed its skin")
+    Check(tinted[_G[barName .. "Bar"]] == "accentBright", "progress bar fill missed the accent")
+    Check(bar.surfaceSpec and bar.surfaceSpec.role == "input" and bar.surfaceSpec.listItem == false
+        and faded[_G[barName .. "Middle"]] and faded[_G[barName .. "ButtonHighlight"]]
+        and barButton.surfaceSpec and not faded[_G[barName .. "Bar"]],
+        "progress bar lost its dark track, kept yellow highlight or lost its fill")
+    Check(faded[row.Button.Background] and row.Button.surfaceSpec and row.Button.surfaceSpec.role == "navigation"
+        and row.Button.surfaceActive == true, "existing category missed its navigation skin or selection")
+    row:UpdateSelectionState(false)
+    Check(row.Button.surfaceActive == false, "category selection did not clear on UpdateSelectionState(false)")
     local recycled = { Button = Frame("NewCategory") }
     recycled.Button.Background = {}
     box:Initialize(recycled)
     Check(recycled.Button.surfaceSpec and faded[recycled.Button.Background], "late category missed its skin")
     AchievementFrameSummary_UpdateAchievements()
-    Check(card.surfaceSpec and faded[card.Background] and faded[card.TitleBar] and not faded[card.Icon] and not faded[card.Shield],
-        "late summary card lost its content or skin")
+    Check(card.surfaceSpec and card.surfaceSpec.listItem ~= true and faded[card.Background] and faded[card.TitleBar]
+        and faded[card.NineSlice] and faded[card.Highlight] and not faded[card.Icon] and not faded[card.Shield],
+        "late summary card lost its content or kept Blizzard borders/highlight")
     Check(card.Description:GetTextColor() == 1, "completed description stayed black on the dark surface")
     local originalDefer, replay = NS.CombatGate.RunOrDefer, nil
     NS.CombatGate.RunOrDefer = function(_, callback) replay = callback end
@@ -1862,38 +1909,290 @@ Section("Retail achievement summary and recycled category rows", function()
     Check(desc.height == 13 and desc.y == -27 and heading.text == "Recent achievements", "disable failed to restore localized summary geometry or heading")
     AchievementFrameSummaryAchievementsEmptyText, AchievementFrameSummaryAchievementsHeaderTitle = nil, nil
     Check(card.Description:GetTextColor() == 1, "disable restored a completed card's black text on an incomplete card")
-    NS.Cosmetics.Fade, NS.Cosmetics.HideDecoration = fade, hide
+    NS.Cosmetics.Fade, NS.Cosmetics.HideDecoration, NS.Cosmetics.FadeDecoration = fade, hide, fadeDeco
+    NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplyPanelTab = applyButton, applyTab
     NS.Checkmarks.TrackTexture = track
     NS.Registry.GetSurface = getSurface
     AchievementFrameSummary, ACHIEVEMENT_GOLD_BORDER_COLOR = nil, nil
     AchievementFrame, AchievementFrameMetalBorderLeft, AchievementFrameSummaryAchievements, AchievementFrameSummary_UpdateAchievements = nil, nil, nil, nil
-    _G[barName], _G[barName .. "Middle"], _G[barName .. "Bar"] = nil, nil, nil
+    _G[barName], _G[barName .. "Middle"], _G[barName .. "Bar"], _G[barName .. "Button"], _G[barName .. "ButtonHighlight"] = nil, nil, nil, nil, nil
+end)
+
+Section("Retail achievement list cards, objectives, filter, search and comparison", function()
+    local getSurface = NS.Registry.GetSurface
+    NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
+    local fade, fadeDeco, hideDeco = NS.Cosmetics.Fade, NS.Cosmetics.FadeDecoration, NS.Cosmetics.HideDecoration
+    local applyBtn, applySearch, applyTab = NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.ApplyPanelTab
+    local iconApply, iconDisable = NS.IconSkin.Apply, NS.IconSkin.DisableOwner
+    local trackTex, trackBtn, untrackOwner = NS.Checkmarks.TrackTexture, NS.Checkmarks.TrackButton, NS.Checkmarks.UntrackOwner
+    local getColor = NS.Theme.GetColor
+    local roles = {
+        title = { 1, 1, 1, 1 }, text = { 0.92, 0.92, 0.92, 1 }, muted = { 0.68, 0.68, 0.68, 1 },
+        success = { 0.22, 0.78, 0.38, 1 }, accentBright = { 0.16, 0.60, 0.90, 1 },
+        blizzardArrow = { 0.90, 0.92, 0.95, 1 }, disabled = { 0.36, 0.36, 0.36, 1 },
+    }
+    NS.Theme.GetColor = function(role) local c = roles[role] or roles.text; return c[1], c[2], c[3], c[4] end
+    local faded, concealed, icons, tinted, trackedBtns, iconsDisabled, untracked = {}, {}, {}, {}, {}, 0, 0
+    NS.ControlSkin.ApplyButton = function(button, _, spec) button.surfaceSpec = spec; return {} end
+    NS.ControlSkin.ApplySearchBox = function(box, _, spec) box.surfaceSpec = spec; return {} end
+    NS.ControlSkin.ApplyPanelTab = function(tab, _, spec) tab.surfaceSpec = spec; return {} end
+    NS.Cosmetics.Fade = function(region) if region then faded[region] = true end; return true end
+    NS.Cosmetics.FadeDecoration = function(region) if region then concealed[region] = true end; return true end
+    NS.Cosmetics.HideDecoration = function(region) if region then concealed[region] = true end; return true end
+    NS.IconSkin.Apply = function(holder, _, spec) icons[holder] = spec.icon; return {} end
+    NS.IconSkin.DisableOwner = function() iconsDisabled = iconsDisabled + 1 end
+    NS.Checkmarks.TrackTexture = function(region, _, role) if region then tinted[region] = role end end
+    NS.Checkmarks.TrackButton = function(button) if button then trackedBtns[button] = true end end
+    NS.Checkmarks.UntrackOwner = function() untracked = untracked + 1 end
+
+    local function ShadowText(r, g, b, sx, sy)
+        local t = Text(r, g, b)
+        t.sx, t.sy = sx or 0, sy or 0
+        function t:GetShadowOffset() return self.sx, self.sy end
+        function t:SetShadowOffset(x, y) self.sx, self.sy = x, y end
+        return t
+    end
+    local function ArrowTexture()
+        local tex = { shown = false }
+        function tex:SetTexture(path) self.texture = path end
+        function tex:SetSize(w, h) self.w, self.h = w, h end
+        function tex:SetPoint(...) self.point = { ... } end
+        function tex:SetRotation(rot) self.rotation = rot end
+        function tex:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
+        function tex:Show() self.shown = true end
+        function tex:Hide() self.shown = false end
+        return tex
+    end
+
+    local achBox, compBox, searchBoxList = RowBox(), RowBox(), RowBox()
+    local filter = Frame("FilterDropdown")
+    filter.Background = {}
+    local filterArrowTex = ArrowTexture()
+    function filter:CreateTexture() return filterArrowTex end
+    function filter:IsEnabled() return true end
+    local searchInput = Frame("SearchBox")
+    searchInput.Left, searchInput.Middle, searchInput.Right = {}, {}, {}
+    searchInput.Instructions = ShadowText(0.35, 0.35, 0.35)
+    local preview = Frame("SearchPreviewContainer")
+    preview.Background, preview.TopBorder = {}, {}
+    preview.SearchPreview1 = Frame("Preview1")
+    preview.SearchPreview1.SelectedTexture, preview.SearchPreview1.Icon, preview.SearchPreview1.IconFrame = {}, {}, {}
+    preview.SearchPreview1.Name = ShadowText(0.9, 0.8, 0.5)
+    preview.ShowAllSearchResults = Frame("ShowAll")
+    preview.ShowAllSearchResults.SelectedTexture, preview.ShowAllSearchResults.Text = {}, ShadowText(0.9, 0.8, 0.5)
+    searchInput.SearchPreviewContainer = preview
+    local searchResults = Frame("SearchResults")
+    searchResults.ScrollBox = searchBoxList
+
+    local achRow = Frame("AchievementRow1")
+    achRow.saturatedStyle = "normal"
+    achRow.selected = false
+    achRow.NineSlice = { TopEdge = {}, BottomEdge = {} }
+    achRow.Highlight, achRow.Background, achRow.Glow = {}, {}, {}
+    achRow.TitleBar, achRow.RewardBackground, achRow.TopTsunami1, achRow.BottomTsunami1 = {}, {}, {}, {}
+    achRow.BottomLeftTsunami, achRow.GuildCornerL, achRow.PlusMinus = {}, {}, {}
+    achRow.Icon = Frame("AchIcon")
+    achRow.Icon.texture, achRow.Icon.frame, achRow.Icon.bling = {}, {}, {}
+    achRow.Label = ShadowText(1, 1, 1, 1, -1)
+    achRow.Description = ShadowText(0, 0, 0, 0, 0)
+    achRow.HiddenDescription = ShadowText(0.18, 0.12, 0.06, 0, 0)
+    achRow.Reward = ShadowText(1, 0.82, 0, 1, -1)
+    achRow.Tracked = Frame("AchTracked")
+    achRow.Tracked.norm, achRow.Tracked.push = {}, {}
+    function achRow.Tracked:GetNormalTexture() return self.norm end
+    function achRow.Tracked:GetPushedTexture() return self.push end
+    function achRow:IsSelected() return self.selected end
+    function achRow:Saturate()
+        self.saturatedStyle = "normal"
+        self.Description:SetTextColor(0, 0, 0, 1)
+        self.Description:SetShadowOffset(0, 0)
+    end
+    function achRow:Desaturate()
+        self.saturatedStyle = nil
+        self.Description:SetTextColor(1, 1, 1, 1)
+        self.Description:SetShadowOffset(1, -1)
+    end
+    function achRow:Expand() self.selected = true end
+    function achRow:Collapse() self.selected = false end
+    function achRow:SetSelected(v) self.selected = v end
+    achBox.rows[1] = achRow
+
+    local compRow = { Player = Frame("CompPlayer"), Friend = Frame("CompFriend") }
+    compRow.Player.NineSlice, compRow.Player.Background, compRow.Player.Glow, compRow.Player.TitleBar = { TopEdge = {} }, {}, {}, {}
+    compRow.Player.Icon = Frame("CompPlayerIcon")
+    compRow.Player.Icon.texture, compRow.Player.Icon.frame, compRow.Player.Icon.bling = {}, {}, {}
+    compRow.Player.Description = ShadowText(0, 0, 0, 0, 0)
+    compRow.Player.saturatedStyle = "normal"
+    function compRow.Player:Saturate() self.saturatedStyle = "normal"; self.Description:SetTextColor(0, 0, 0, 1) end
+    function compRow.Player:Desaturate() self.saturatedStyle = nil; self.Description:SetTextColor(1, 1, 1, 1) end
+    compRow.Friend.NineSlice, compRow.Friend.Background, compRow.Friend.Glow, compRow.Friend.TitleBar = { TopEdge = {} }, {}, {}, {}
+    compBox.rows[1] = compRow
+
+    local searchResultRow = Frame("SearchResult1")
+    searchResultRow.Icon, searchResultRow.IconFrame = {}, {}
+    searchResultRow.Name, searchResultRow.Path, searchResultRow.ResultType = ShadowText(1, 1, 0), ShadowText(0.5, 0.4, 0.3), ShadowText(0.5, 0.4, 0.3)
+    searchBoxList.rows[1] = searchResultRow
+
+    local critCompleted = { Check = { IsShown = function() return true end }, Name = ShadowText(0, 0, 0, 0, 0) }
+    local critOpen = { Check = { IsShown = function() return false end }, Name = ShadowText(0.6, 0.6, 0.6, 1, -1) }
+    local metaCompleted = Frame("Meta1")
+    metaCompleted.Icon, metaCompleted.Border = {}, {}
+    metaCompleted.Check = { IsShown = function() return true end }
+    metaCompleted.Label = ShadowText(0, 0, 0, 0, 0)
+    local objBar = Frame("AchievementFrameProgressBar1")
+    local objBarTex = {}
+    function objBar:GetStatusBarTexture() return objBarTex end
+    _G.AchievementFrameProgressBar1BorderLeft, _G.AchievementFrameProgressBar1BG = {}, {}
+    local mini = Frame("Mini1")
+    mini.Icon, mini.Border = {}, {}
+    local objectives = {
+        completed = true,
+        criterias = { critCompleted, critOpen },
+        metas = { metaCompleted },
+        progressBars = { objBar },
+        mini = { mini },
+    }
+    AchievementFrameAchievementsObjectives = objectives
+    function AchievementObjectives_DisplayCriteria(frame)
+        frame.criterias[1].Name:SetTextColor(0, 0, 0, 1)
+        frame.criterias[1].Name:SetShadowOffset(0, 0)
+        frame.metas[1].Label:SetTextColor(0, 0, 0, 1)
+        frame.metas[1].Label:SetShadowOffset(0, 0)
+    end
+    function AchievementObjectives_DisplayProgressiveAchievement() end
+
+    ACHIEVEMENT_GOLD_BORDER_COLOR = {}
+    local achGold = { backdropBorderColor = ACHIEVEMENT_GOLD_BORDER_COLOR, NineSlice = { RightEdge = {} } }
+    AchievementFrame = {
+        HeaderDetails = { Filters = { FilterDropdown = filter, SearchBox = searchInput } },
+        SearchResults = searchResults,
+    }
+    AchievementFrameAchievements = Frame("AchievementFrameAchievements", { achGold })
+    AchievementFrameAchievements.ScrollBox = achBox
+    AchievementFrameComparison = Frame("AchievementFrameComparison")
+    AchievementFrameComparison.AchievementContainer = { ScrollBox = compBox }
+    AchievementFrameMetalBorderLeft = {}
+
+    NS.LegacyWindows.Apply("achievement-overhaul")
+    Check(faded[achGold.NineSlice] and concealed[achGold.NineSlice.RightEdge], "achievements gold NineSlice survived")
+    Check(achRow.surfaceSpec and achRow.surfaceSpec.role == "card" and achRow.surfaceSpec.listItem ~= true,
+        "achievement card missed its elevated card surface")
+    Check(faded[achRow.NineSlice] and concealed[achRow.NineSlice.TopEdge] and faded[achRow.Highlight]
+        and faded[achRow.Background] and concealed[achRow.Glow] and concealed[achRow.TitleBar]
+        and concealed[achRow.RewardBackground] and concealed[achRow.TopTsunami1] and concealed[achRow.BottomTsunami1],
+        "achievement card kept Blizzard parchment, glow, tsunami, title bar, reward bar or yellow highlight")
+    Check(icons[achRow.Icon] == achRow.Icon.texture and concealed[achRow.Icon.frame] and concealed[achRow.Icon.bling],
+        "achievement icon missed IconSkin framing or SetVertexColor-safe frame/bling concealment")
+    Check(tinted[achRow.PlusMinus] == "blizzardExpand" and achRow.Tracked.surfaceSpec and trackedBtns[achRow.Tracked],
+        "achievement PlusMinus or Tracked checkbox missed its skin")
+    local dr = achRow.Description:GetTextColor()
+    local hr = achRow.HiddenDescription:GetTextColor()
+    Check(dr > 0.9 and achRow.Description.sx == 1 and achRow.Description.sy == -1
+        and hr > 0.9 and achRow.HiddenDescription.sx == 1 and achRow.HiddenDescription.sy == -1,
+        "completed achievement description or hidden description stayed black/unshadowed")
+    achRow:Desaturate()
+    Check(achRow.Description:GetTextColor() == 1 and achRow.HiddenDescription:GetTextColor() > 0.6,
+        "incomplete achievement lost readable description or hidden description")
+    achRow:Saturate()
+    Check(achRow.Description:GetTextColor() > 0.9 and achRow.Description.sx == 1,
+        "Saturate hook failed to keep completed description readable")
+    achRow:Expand()
+    Check(achRow.surfaceActive == true, "expanded achievement card did not mark active")
+    achRow:Collapse()
+    Check(achRow.surfaceActive == false, "collapsed achievement card stayed active")
+
+    AchievementObjectives_DisplayCriteria(objectives)
+    local cr, cg = critCompleted.Name:GetTextColor()
+    local mr, mg = metaCompleted.Label:GetTextColor()
+    Check(cg > 0.7 and critCompleted.Name.sx == 1 and mg > 0.7 and metaCompleted.Label.sx == 1,
+        "completed criteria or meta-criteria text stayed black")
+    Check(critOpen.Name:GetTextColor() == 0.6, "incomplete criteria text was altered unexpectedly")
+    Check(icons[metaCompleted] == metaCompleted.Icon and concealed[metaCompleted.Border] and icons[mini] == mini.Icon,
+        "meta or progressive mini icon missed IconSkin")
+    Check(objBar.surfaceSpec and objBar.surfaceSpec.role == "input" and objBar.surfaceSpec.listItem == false
+        and faded[_G.AchievementFrameProgressBar1BorderLeft] and faded[_G.AchievementFrameProgressBar1BG]
+        and tinted[objBarTex] == "accentBright", "objective progress bar missed track or border fade")
+
+    Check(filter.surfaceSpec and concealed[filter.Background] and filterArrowTex.shown
+        and filterArrowTex.rotation < 0 and filterArrowTex.color and filterArrowTex.color[1] > 0.8,
+        "FilterDropdown missed its skin, Background concealment or owned arrow")
+    Check(searchInput.surfaceSpec and concealed[searchInput.Left] and concealed[searchInput.Middle] and concealed[searchInput.Right]
+        and preview.surfaceSpec and searchResults.surfaceSpec and searchResultRow.surfaceSpec,
+        "SearchBox, preview container or search results missed their skin")
+    Check(compRow.Player.surfaceSpec and faded[compRow.Player.NineSlice] and compRow.Player.Description:GetTextColor() > 0.9
+        and compRow.Friend.surfaceSpec and faded[compRow.Friend.NineSlice],
+        "comparison player or friend card missed its skin or readability")
+
+    roles.blizzardArrow = { 0.3, 0.6, 0.9, 1 }
+    for _, cb in pairs(listeners) do cb(nil, "color") end
+    Check(filterArrowTex.color[1] == 0.3, "theme color update did not repaint FilterDropdown arrow")
+
+    NS.LegacyWindows.Disable("achievement-overhaul")
+    Check(not next(achBox.callbacks) and not next(compBox.callbacks) and not next(searchBoxList.callbacks)
+        and not filterArrowTex.shown and iconsDisabled > 0 and untracked > 0
+        and achRow.Description.sx == 0 and achRow.Description:GetTextColor() == 0,
+        "disable did not cleanly restore achievement list, shadows, icons, arrows and callbacks")
+
+    NS.Cosmetics.Fade, NS.Cosmetics.FadeDecoration, NS.Cosmetics.HideDecoration = fade, fadeDeco, hideDeco
+    NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.ApplyPanelTab = applyBtn, applySearch, applyTab
+    NS.IconSkin.Apply, NS.IconSkin.DisableOwner = iconApply, iconDisable
+    NS.Checkmarks.TrackTexture, NS.Checkmarks.TrackButton, NS.Checkmarks.UntrackOwner = trackTex, trackBtn, untrackOwner
+    NS.Theme.GetColor, NS.Registry.GetSurface = getColor, getSurface
+    AchievementFrame, AchievementFrameAchievements, AchievementFrameComparison = nil, nil, nil
+    AchievementFrameAchievementsObjectives, AchievementFrameMetalBorderLeft, ACHIEVEMENT_GOLD_BORDER_COLOR = nil, nil, nil
+    AchievementObjectives_DisplayCriteria, AchievementObjectives_DisplayProgressiveAchievement = nil, nil
+    _G.AchievementFrameProgressBar1BorderLeft, _G.AchievementFrameProgressBar1BG = nil, nil
 end)
 
 Section("Retail first open tabs and recycled statistics headers", function()
     Load("LegacyWindows.lua")
+    Load("LegacyWindowsAchievements.lua")
     local loaded, events = NS.Client.IsAddOnLoaded, EventUtil
-    local applyTab, fade = NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade
+    local applyTab, fade, fadeDeco = NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade, NS.Cosmetics.FadeDecoration
     local getSurface = NS.Registry.GetSurface
     NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
     local ready, painted, faded = nil, {}, {}
     NS.Client.IsAddOnLoaded = function(addon) return addon ~= "Blizzard_AchievementUI" or AchievementFrame ~= nil end
     EventUtil = { ContinueOnAddOnLoaded = function(_, callback) ready = callback end }
     NS.ControlSkin.ApplyPanelTab = function(tab) painted[tab] = true; return {} end
-    NS.Cosmetics.Fade = function(region) faded[region] = true; return true end
+    NS.Cosmetics.Fade = function(region) if region then faded[region] = true end; return true end
+    NS.Cosmetics.FadeDecoration = function(region) if region then faded[region] = true end; return true end
+    AchievementStatTemplateMixin = { Init = function(self, data) self.isHeader = data and data.header == true end }
+    AchievementFrameStats_UpdateDataProvider = function() end
     NS.LegacyWindows.Apply("cold-achievement")
     Check(ready, "missing achievement addon continuation")
     AchievementFrame = Frame("AchievementFrame")
     for i = 1, 3 do AchievementFrame["Tab" .. i] = Frame("AchievementFrameTab" .. i) end
     local stats, comparison = RowBox(), RowBox()
-    AchievementFrameStats = { ScrollBox = stats }
-    AchievementFrameComparison = { StatContainer = { ScrollBox = comparison } }
+    AchievementFrameStats = Frame("AchievementFrameStats")
+    AchievementFrameStats.ScrollBox = stats
+    AchievementFrameComparison = Frame("AchievementFrameComparison")
+    AchievementFrameComparison.StatContainer = { ScrollBox = comparison }
     local header = Frame("Character")
     header.isHeader, header.Left, header.Middle, header.Right, header.Title, header.Value = true, {}, {}, {}, {}, {}
-    stats.rows[1] = header
+    local subHeader = Frame("DastardlyDuos")
+    local extraTex = { GetObjectType = function() return "Texture" end }
+    subHeader.isHeader, subHeader.Left, subHeader.Middle, subHeader.Right, subHeader.Background = false, {}, {}, {}, {}
+    subHeader.Title = Text(1, 0.82, 0)
+    function subHeader:GetRegions() return self.Left, self.Middle, self.Right, self.Background, extraTex end
+    stats.rows[1], stats.rows[2] = header, subHeader
     ready()
     Check(painted[AchievementFrame.Tab1] and painted[AchievementFrame.Tab2] and painted[AchievementFrame.Tab3], "cold open missed a bottom tab")
+    Check(AchievementFrameStats.surfaceSpec and AchievementFrameStats.surfaceSpec.fillVisible == false,
+        "stats pane painted an opaque fill over the glassy shell")
     Check(header.surfaceSpec and faded[header.Left] and faded[header.Middle] and faded[header.Right], "first Character header kept its plate")
+    Check(faded[subHeader.Left] and faded[subHeader.Middle] and faded[subHeader.Right]
+        and faded[subHeader.Background] and faded[extraTex],
+        "value row skipped concealing reusable header plates or native textures")
+    -- Recycling a value row into a subcategory header via Init or UpdateDataProvider keeps plates concealed.
+    faded[subHeader.Left], faded[subHeader.Middle], faded[subHeader.Right] = nil, nil, nil
+    AchievementStatTemplateMixin.Init(subHeader, { header = true })
+    Check(faded[subHeader.Left] and faded[subHeader.Middle] and faded[subHeader.Right]
+        and subHeader.Title:GetTextColor() == 1,
+        "recycled subcategory header (Dastardly Duos / Legion Remix) kept its Blizzard header plate")
+    faded[subHeader.Left] = nil
+    AchievementFrameStats_UpdateDataProvider()
+    Check(faded[subHeader.Left], "UpdateDataProvider hook missed refreshing visible stat rows")
     header.isHeader = false
     stats:Initialize(header)
     Check(header.surfaceVisible == false and not faded[header.Value] and not faded[header.Title], "value row kept its header surface or lost text")
@@ -1912,9 +2211,10 @@ Section("Retail first open tabs and recycled statistics headers", function()
     Check(not next(stats.callbacks) and not next(comparison.callbacks) and not header.surfaceVisible, "statistics callback survived disable")
     Check(compare.surfaceVisible, "disable hid a surface owned by GenericWindows")
     NS.Registry.GetSurface = getSurface
-    NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade = applyTab, fade
+    NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade, NS.Cosmetics.FadeDecoration = applyTab, fade, fadeDeco
     NS.Client.IsAddOnLoaded, EventUtil = loaded, events
     AchievementFrame, AchievementFrameStats, AchievementFrameComparison = nil, nil, nil
+    AchievementStatTemplateMixin, AchievementFrameStats_UpdateDataProvider = nil, nil
 end)
 
 -- Native pagers can receive secret Booleans. Paint their glyphs using the

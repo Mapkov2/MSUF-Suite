@@ -7,6 +7,7 @@ local stop=assert(source:find("local rowChild = Frame(nil)",1,true))
 local body=[======[
 assert(loadfile(ColdSource("../MSUF_Suite/Appearance/Cosmetics.lua")))("MSUF_Suite_Skin",NS)
 assert(loadfile(ColdSource("Adapters/LegacyWindows.lua")))("MSUF_Suite_Skin",NS)
+assert(loadfile(ColdSource("Adapters/LegacyWindowsAchievements.lua")))("MSUF_Suite_Skin",NS)
 assert(loadfile(ColdSource("Adapters/DeepWindows.lua")))("MSUF_Suite_Skin",NS)
 assert(loadfile(ColdSource("Adapters/CommonMenus.lua")))("MSUF_Suite_Skin",NS)
 NS.DB={enabled=true,skins={blizzardWindows=true},blizzardWindowsEnabled=true,

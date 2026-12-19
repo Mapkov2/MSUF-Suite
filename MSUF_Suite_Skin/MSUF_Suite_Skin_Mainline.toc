@@ -102,6 +102,7 @@ Adapters\CharacterPanel.lua
 Adapters\InspectPanel.lua
 Adapters\SocialUI.lua
 Adapters\LegacyWindows.lua
+Adapters\LegacyWindowsAchievements.lua
 Adapters\CommonMenus.lua
 Adapters\CommonArt.lua
 Adapters\ForeverGroupFinderBrowse.lua
