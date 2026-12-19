@@ -81,14 +81,6 @@ Data[#Data + 1] = function(B, ALL)
         },
         { "colors",
             { "skin:color.windowOutline", S, "shape", when = "outlineColor", hint = "outlineColor", color = true },
-            { "skin:color.background", S, "basic", color = true },
-            { "skin:color.ink", S, "basic", color = true },
-            { "skin:color.surface", S, "basic", color = true },
-            { "skin:color.raised", S, "basic", color = true },
-            { "skin:color.rim", S, "basic", color = true },
-            { "skin:color.border", S, "basic", color = true },
-            { "skin:color.borderSoft", S, "basic", color = true },
-            { "skin:color.card", S, "basic", color = true },
         },
     }
 end
@@ -110,6 +102,17 @@ Data[#Data + 1] = function(B)
             { "skin:theme.gradient", S, "material", basics = true },
             { "skin:theme.gradientDirection", S, "material", basics = true, requires = "skin:theme.gradient=true" },
             { "skin:theme.gradientStrength", S, "material", basics = true, requires = "skin:theme.gradient=true" },
+        },
+        -- Glass is these colors at the opacities above.
+        { "colors",
+            { "skin:color.background", S, "basic", color = true },
+            { "skin:color.ink", S, "basic", color = true },
+            { "skin:color.surface", S, "basic", color = true },
+            { "skin:color.raised", S, "basic", color = true },
+            { "skin:color.rim", S, "basic", color = true },
+            { "skin:color.border", S, "basic", color = true },
+            { "skin:color.borderSoft", S, "basic", color = true },
+            { "skin:color.card", S, "basic", color = true },
         },
     }
 end

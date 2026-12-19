@@ -14,13 +14,13 @@ local data = { homes = {
             "+Corners",
             "Outline",
             "Opening and focus",
-            "Background colors",
-            "Border colors",
         } },
-    { key = "material", label = "Glass and surfaces", sub = "Opacity, shading",
+    { key = "material", label = "Glass and surfaces", sub = "Colors, opacity, shading",
         parts = { "material" }, sections = {
             "+Opacity",
             "Shading",
+            "Background colors",
+            "Border colors",
         } },
     { key = "titleButtons", label = "Title", sub = "Window buttons, symbols",
         parts = { "titleButtons" }, sections = {
@@ -51,7 +51,7 @@ local data = { homes = {
         parts = { "lists" }, sections = {
             "+Scrolling",
         } },
-    { key = "text", label = "Colors", sub = "Text, titles, values",
+    { key = "text", label = "Text colors", sub = "Text, titles, values",
         parts = { "text" }, sections = {
             "+Text and values",
         } },
@@ -123,13 +123,13 @@ local data = { homes = {
         ["Outline"] = "skin:geometry.border skin:theme.windowOutline skin:theme.windowOutlineMatchTooltip"
             .. " skin:color.windowOutline",
         ["Opening and focus"] = "skin:theme.windowAnimations skin:theme.windowFocusDimming",
-        ["Background colors"] = "skin:color.background skin:color.ink skin:color.surface skin:color.raised skin:color.card",
-        ["Border colors"] = "skin:color.rim skin:color.border skin:color.borderSoft",
     },
     material = {
         ["Opacity"] = "skin:theme.solidSurfaces skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity"
             .. " skin:theme.borderOpacity",
         ["Shading"] = "skin:theme.materialDepth skin:theme.gradient skin:theme.gradientDirection skin:theme.gradientStrength",
+        ["Background colors"] = "skin:color.background skin:color.ink skin:color.surface skin:color.raised skin:color.card",
+        ["Border colors"] = "skin:color.rim skin:color.border skin:color.borderSoft",
     },
     titleButtons = {
         ["Window buttons"] = "skin:icons.windowActions.style skin:icons.windowActions.closeStyle skin:icons.windowActions.glyphMode"
