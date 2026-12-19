@@ -8,7 +8,7 @@ local FILL = "Interface\\Buttons\\WHITE8X8"
 local NATIVE_FILL = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
 local UNIT = Enum.TooltipDataType.Unit
 local UNIT_NAME = Enum.TooltipDataLineType.UnitName
-local nativeViews, pendingCardBounds = {}, {}
+local nativeViews, pendingCardBounds, depths = {}, {}, {}
 local panelView
 local active
 local config = {}
@@ -195,6 +195,16 @@ local function Paint(view, health, power, native, nativeHeight, draft, hideHealt
     return math.max(hpDepth, powerDepth)
 end
 
+-- The live bars hang below their frame. A corner-held card lifts the frame by this much.
+local function SetDepth(view, depth)
+    depth = math.max(0, depth)
+    if depths[view.parent] == depth then return end
+    depths[view.parent] = depth
+    Card.ReachChanged(view.parent)
+end
+
+function Vitals.Depth(frame) return depths[frame] or 0 end
+
 -- The bar and FontString are the only consumers of restricted numbers.
 local function SetValues(bar, text, value, maximum, showText)
     bar:SetMinMaxValues(0, maximum)
@@ -289,6 +299,7 @@ local function Stop(view)
     view.pending, view.unitShown, view.healthOn, view.powerOn = nil, nil, nil, nil
     HideBar(view.healthShape)
     HideBar(view.powerShape)
+    SetDepth(view, 0)
 end
 
 -- The native health bar uses a public 0-1 range. Show percentages when its
@@ -408,7 +419,7 @@ local function Update(view, event)
     if view.native and not health and (hideNative or view.faded) then FadeNative(view, hideNative) end
     if not event or health ~= view.healthOn or power ~= view.powerOn then
         view.healthOn, view.powerOn = health, power
-        Paint(view, health, power, false, power and view.native and not health and NativeHeight(view.parent))
+        SetDepth(view, Paint(view, health, power, false, power and view.native and not health and NativeHeight(view.parent)))
     end
 end
 

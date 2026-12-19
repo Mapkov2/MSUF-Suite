@@ -57,6 +57,7 @@ local function Hide(view)
         view.header.icon:SetTexture(nil)
         view.header.secretIcon, view.kind = false, nil
     end
+    Card.ReachChanged(view.tip)
 end
 
 local EMPTY = {}
@@ -237,14 +238,66 @@ local function HasComparison(tip)
         or Safety.Public(secondary) and Safety.Read(secondary, "IsShown") == true
 end
 
+-- A narrow card widens away from the tooltip's anchored edge, so a right
+-- corner keeps its corner. The screen edges still clamp it.
 local function HeaderInsets(tip, width, ratio)
     local extra = MIN_CARD_WIDTH - width
     local right, screenRight = Safety.Read(tip, "GetRight"), Safety.Read(UIParent, "GetRight")
-    if not (right and screenRight) then return 0, 0 end
-    local room = math.max(0, screenRight / ratio - right)
-    if room >= extra then return 0, extra end
     local left, screenLeft = Safety.Read(tip, "GetLeft"), Safety.Read(UIParent, "GetLeft")
-    return left and screenLeft and -math.min(extra - room, math.max(0, left - screenLeft / ratio)) or 0, room
+    if not (right and screenRight and left and screenLeft) then return 0, 0 end
+    local roomRight, roomLeft = math.max(0, screenRight / ratio - right), math.max(0, left - screenLeft / ratio)
+    local point = Safety.Read(tip, "GetPoint", 1)
+    if type(point) == "string" and point:find("RIGHT", 1, true) then
+        local grow = math.min(extra, roomLeft)
+        return -grow, math.min(extra - grow, roomRight)
+    end
+    local grow = math.min(extra, roomRight)
+    return -math.min(extra - grow, roomLeft), grow
+end
+
+-- A corner-held tooltip keeps the whole card in its corner: the header can
+-- reach above the native tooltip and the unit bars below it.
+local corners = {}
+
+local function Reach(tip)
+    local view, top = views[tip], 0
+    local header = view and view.header
+    if header and header.offset and header.frame:IsShown() then top = math.max(0, header.offset + (header.height or 0)) end
+    return top, Vitals.Depth(tip)
+end
+
+local function PlaceCorner(tip, corner, nativeAnchor)
+    local top, bottom = Reach(tip)
+    corner.placedY = corner.y + (corner.top and -top or bottom)
+    corner.place(tip, corner.point, corner.point, corner.x, corner.placedY, nativeAnchor)
+end
+
+-- place(tip, point, relativePoint, x, y, nativeAnchor) anchors to UIParent.
+function Card.HoldCorner(tip, point, x, y, nativeAnchor, place)
+    local corner = corners[tip] or {}
+    corners[tip] = corner
+    corner.point, corner.x, corner.y, corner.place = point, x, y, place
+    corner.top = point == "TOPLEFT" or point == "TOPRIGHT"
+    PlaceCorner(tip, corner, nativeAnchor)
+end
+
+local function Holds(tip, corner)
+    local point, relative, _, x, y = Safety.Call(tip, "GetPoint", 1)
+    return Safety.Public(point) and point == corner.point and Safety.Public(relative) and relative == UIParent
+        and Safety.Public(x) and Safety.Public(y) and type(x) == "number" and type(y) == "number"
+        and math.abs(x - corner.x) < .01 and math.abs(y - corner.placedY) < .01
+end
+
+-- The header and bars settle after the anchor. Follow them only while the corner still holds the tooltip.
+function Card.ReachChanged(tip)
+    local corner = corners[tip]
+    if not corner then return end
+    if not Holds(tip, corner) then
+        corners[tip] = nil
+        return
+    end
+    if NS.IsCombatLocked() and Safety.Read(tip, "IsProtected") ~= false then return end
+    PlaceCorner(tip, corner)
 end
 
 local function Present(view, title, width, offset, changed, ratio)
@@ -291,6 +344,7 @@ local function Present(view, title, width, offset, changed, ratio)
     if view.vitalsBounds or fitAnchor or left ~= 0 or right ~= 0 then
         SetVitalsBounds(view, width, left, right, fitAnchor)
     end
+    Card.ReachChanged(tip)
 end
 
 local function Paint(view, allowHidden, settled, data)

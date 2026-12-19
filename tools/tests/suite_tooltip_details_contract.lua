@@ -195,6 +195,12 @@ local comparisonMoves = 0
 private.TooltipComparisonLayout = { OwnerMoved = function(frame)
     if frame == tooltip then comparisonMoves = comparisonMoves + 1 end
 end }
+-- The card owns the corner hold (it knows the header and bar reach); here it adds none.
+local heldCorners = 0
+private.ItemTooltipCard = { HoldCorner = function(frame, point, x, y, nativeAnchor, place)
+    heldCorners = heldCorners + 1
+    place(frame, point, point, x, y, nativeAnchor)
+end }
 NS.Suite = S
 NS.AppearancePrimitives = { CombatGate = { Initialize = function() return {} end } }
 NS.TooltipAppearance = { defaults = {} }
@@ -620,6 +626,7 @@ local point = tooltip.points[1]
 Check(tooltip.ownerCalls == 1 and tooltip.anchor == "ANCHOR_NONE" and #tooltip.points == 1,
     "the fixed corner set the owner again")
 Check(point[1] == "TOPRIGHT" and point[4] == -24 and point[5] == -24, "a top corner placed the tooltip off screen")
+Check(heldCorners == 1, "the fixed corner bypassed the card's corner hold")
 m.config.growth = 2
 GameTooltip_SetDefaultAnchor(tooltip, UIParent)
 point = tooltip.points[1]

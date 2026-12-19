@@ -868,6 +868,31 @@ do
     Build(3, { type = 3 })
     assert(backing:IsShown() and card.anchor[4] == 66 and left == 0 and right == 66,
         "the widened unit card did not publish its visible edges")
+    GameTooltip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -24, 16)
+    GameTooltip.scripts.OnSizeChanged(GameTooltip, 94)
+    assert(card.anchor[4] == 0 and left == -66 and right == 0,
+        "a narrow card held at its right edge grew past that corner")
+    -- The corner holds the whole card: bars below a bottom corner, the header above a top one.
+    local depth = 27
+    vitals.Depth = function(tip) return tip == GameTooltip and depth or 0 end
+    local function Place(tip, point, relativePoint, x, y) tip:SetPoint(point, UIParent, relativePoint, x, y) end
+    API.HoldCorner(GameTooltip, "BOTTOMRIGHT", -24, 16, nil, Place)
+    assert(GameTooltip.anchor[1] == "BOTTOMRIGHT" and GameTooltip.anchor[4] == -24 and GameTooltip.anchor[5] == 43,
+        "the unit bars hung below the fixed corner")
+    depth = 15
+    API.ReachChanged(GameTooltip)
+    assert(GameTooltip.anchor[5] == 31, "the corner did not follow bars that settled after the anchor")
+    local headerReach = card.height - 28
+    API.HoldCorner(GameTooltip, "TOPRIGHT", -24, -24, nil, Place)
+    assert(headerReach > 0 and GameTooltip.anchor[5] == -24 - headerReach, "the card header reached above a top corner")
+    GameTooltip:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 5, 5)
+    depth = 40
+    API.ReachChanged(GameTooltip)
+    assert(GameTooltip.anchor[1] == "BOTTOMLEFT" and GameTooltip.anchor[5] == 5,
+        "a tooltip placed elsewhere was pulled back into the corner")
+    GameTooltip.anchor = nil
+    GameTooltip.scripts.OnSizeChanged(GameTooltip, 94)
+    assert(left == 0 and right == 66, "an unanchored card stopped widening toward open space")
     rightEdge = 990
     GameTooltip.scripts.OnSizeChanged(GameTooltip, 94)
     assert(card.anchor[4] == 10 and left == -56 and right == 10,

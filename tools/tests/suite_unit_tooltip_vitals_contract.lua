@@ -8,7 +8,7 @@ local config = { unitHealthHeight = 14, unitPowerHeight = 10, unitHealthWidth = 
     unitHealthTextFont = "", unitHealthTextX = 0, unitHealthTextY = 0 }
 local media = { ["Suite fill"] = "Fill.tga", ["Suite background"] = "Track.tga" }
 local resolves, mediaRefreshes = 0, 0
-local secrets, frames = {}, {}
+local secrets, frames, reached = {}, {}, {}
 local function Secret()
     local value = setmetatable({}, { __lt = function() error("secret comparison") end,
         __tostring = function() error("secret formatting in Lua") end })
@@ -146,6 +146,7 @@ local NS = {
             return config[key]
         end,
         UnitBarColor = function(key) return key == "unitHealthColor" and .4 or .2, .6, .8, 1 end,
+        ReachChanged = function(frame) reached[#reached + 1] = frame end,
     },
     Safety = {
         Public = function(value) return not secrets[value] end,
@@ -201,6 +202,8 @@ assert(GameTooltip.StatusBar.alpha == 1)
 mode, power, text = "show", true, true
 assert(vitals.Refresh() and observer and HostBridge.TooltipOwnsHealth)
 assert(unitBar.shown and powerBar.shown and unitBar.height == 14 and powerBar.height == 10)
+assert(vitals.Depth(GameTooltip) == 27 and reached[#reached] == GameTooltip,
+    "a corner-held card was not told how far the live bars hang below the tooltip")
 assert(unitBar.points[1][4] == -18 and powerBar.points[1][4] == -18,
     "the first bars missed card edges published while creation was deferred")
 vitals.NativeResized(GameTooltip, 244, 0, 0)
@@ -311,6 +314,7 @@ GameTooltip:Hide()
 combat = true
 vitals.Native(GameTooltip, unitData)
 assert(not unitBar.shown and not next(event.events), "the hidden tooltip started watching a unit")
+assert(vitals.Depth(GameTooltip) == 0, "hidden bars kept lifting a corner-held card")
 GameTooltip:Show()
 assert(label:IsShown() and label.raw == secretPercent and unitBar.value == secretPercent
     and label.font[2] == 18 and label.points[1][4] == 13 and event.events.UNIT_HEALTH == "target",

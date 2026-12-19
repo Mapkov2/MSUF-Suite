@@ -6,7 +6,7 @@ local M = { health = {} }
 local Lines, Border, HiddenLines = S.TooltipLines, S.TooltipBorder, S.TooltipHiddenLines
 local Positions = NS.TooltipPositions
 local UnitDetails, DetailText = P.TooltipUnitDetails, P.TooltipDetailText
-local ComparisonLayout = P.TooltipComparisonLayout
+local ComparisonLayout, Card = P.TooltipComparisonLayout, P.ItemTooltipCard
 
 local function Detail(t, label, value, selfTarget)
     if value == nil then return end
@@ -471,7 +471,7 @@ local function AnchorCorner(frame, nativeAnchor, source)
         point, x, y = Corner(config.growth, config.fixedX, config.fixedY)
     end
     local ratio = root / scale
-    FixedPoint(frame, point, point, x * ratio, y * ratio, nativeAnchor)
+    Card.HoldCorner(frame, point, x * ratio, y * ratio, nativeAnchor, FixedPoint)
 end
 
 local function SharedAnchor()
