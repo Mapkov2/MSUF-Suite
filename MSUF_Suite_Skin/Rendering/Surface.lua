@@ -805,5 +805,6 @@ function Surface.TintEdge(target, r, g, b)
     return true
 end
 
--- Every settings notification can change how a surface paints.
+-- Every settings notification, and a paint with another profile (Invalidate), can change how a surface paints.
 NS.Registry.AddListener(Surface, NextPaintGeneration)
+Surface.Invalidate = NextPaintGeneration

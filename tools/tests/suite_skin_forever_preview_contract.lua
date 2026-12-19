@@ -428,4 +428,53 @@ preview.section:Hide()
 assert(not skin.Registry.listeners[preview], "a hidden preview retained its settings listener")
 preview.section:Show()
 assert(skin.Registry.listeners[preview], "the preview stopped listening after reopening")
+-- The Style list (SkinningEditors.PreviewStyles): a focused row paints the sample in its style after the host's delay
+-- and saves nothing; cached surface paints end before and after it, and the list closing shows the saved style.
+P.T.controlHeights, P.T.spacing = { input = 26 }, { sm = 8 }
+core.CopyValue = skin.CopyValue
+local dispatched, due
+function core.Dispatch(fn, ...) dispatched = fn return fn(...) end
+P.MenuTimer = { After = function(_, fn) due = fn return { Cancel = function() due = nil end } end }
+function P.HM.SetDropdownFocus(widget, focus) widget.focus = focus return widget end
+local function Due()
+    local fn = assert(due, "the focused row scheduled no paint")
+    due = nil
+    fn()
+end
+assert(loadfile(install .. "/MSUF_Suite_Options/Pages/Appearance/SkinningEditors.lua"))("MSUF_Suite_Options", P)
+local liveDB, liveLook = skin.DB, skin.DB.theme.look
+local function Painted()
+    local list = {}
+    for _, row in ipairs(preview.labels) do list[#list + 1] = table.concat(row.region.color or {}, ",") end
+    for _, frame in ipairs(preview.surfaces) do list[#list + 1] = table.concat(skin.Registry.GetSurface(frame).edge.color, ",") end
+    return table.concat(list, ";")
+end
+local hovered
+for _, name in ipairs(skin.LookOrder) do
+    local probe = { theme = skin.CopyValue(liveDB.theme), geometry = skin.CopyValue(liveDB.geometry) }
+    if not hovered and name ~= liveLook and skin.Theme.StyleProfile(probe, name)
+        and table.concat(probe.theme.colors.accent, ",") ~= table.concat(liveDB.theme.colors.accent, ",") then hovered = name end
+end
+local live, styles = Painted(), {}
+P.SkinningEditors.PreviewStyles(styles, skin, { skinPreview = preview })
+styles.focus({ value = hovered })
+assert(hovered and due and Painted() == live, "the hovered style painted before the host's delay")
+local invalidate, invalidated = skin.Surface.Invalidate, {}
+function skin.Surface.Invalidate()
+    invalidated[#invalidated + 1] = skin.DB == liveDB and "live" or skin.DB.theme.look
+    return invalidate()
+end
+Due()
+skin.Surface.Invalidate = invalidate
+assert(dispatched == preview.Paint and Painted() ~= live, "the hovered style did not reach the sample through the error boundary")
+assert(skin.DB == liveDB and liveDB.theme.look == liveLook, "hovering a style saved it")
+assert(table.concat(invalidated, ",") == hovered .. ",live", "a cached paint outlived the hovered style: " .. table.concat(invalidated, ","))
+styles.focus(nil, true)
+styles.focus({ value = "custom" })
+Due()
+assert(Painted() == live, "a row without a style kept the hovered one")
+styles.focus({ value = hovered })
+Due()
+styles.focus(nil)
+assert(not due and Painted() == live and skin.DB == liveDB, "closing the list kept the hovered style")
 print("Forever skin preview: true preview, handles, samples, grip drag, artwork, materials, exact settings, dimming and captions passed")

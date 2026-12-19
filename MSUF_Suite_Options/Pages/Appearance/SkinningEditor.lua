@@ -164,6 +164,23 @@ local function HostColor(key)
     return skin and row and row.kind == "color" and P.SkinColorTarget(skin, row, row.id) or nil
 end
 
+-- The switch beside a skin color: the player's class color, read once per login (skin Theme.ApplyClassColors). A plain
+-- on/off: no menu edit (reset mark), off brings the color back. It sits at the row's right edge on the swatch's line,
+-- however long the color's name wraps.
+local CLASS_SWITCH_W = 130
+local function ClassColorSwitch(env, row, color)
+    local skin, role = Store.Loaded(), color.id
+    if not (skin and skin.Theme.SetClassColor and skin.Defaults.theme.colors[role]) then return end
+    local switch = P.M.BindToggleAt(env.ctx, row.frame, Tr("Class color"), 16 + env.controlWidth - CLASS_SWITCH_W, 0,
+        CLASS_SWITCH_W - 36, function() return skin.Theme.IsClassColor(role) end, function(on)
+            return P.SkinPageKit.Change(skin, "Class color", "classColor." .. role,
+                function() return skin.Theme.SetClassColor(role, on == true) end)
+        end)
+    P.StyleMenuControl(switch)
+    P.M.AddTooltip(switch, Tr("Class color"), Tr("Uses your character's class color, checked once when you log in."))
+    row.widgets[#row.widgets + 1] = switch
+end
+
 ------------------------------------------------------------------ preview
 -- The part's element in the preview: its first handle there.
 local function HandleOf(part, preview)
@@ -377,7 +394,9 @@ local function Install(mod)
     rows.PlainRows = function(env, row, data, keys)
         local own = row.spec.editor == "homeColor" and row.spec.record.color and Store.Row(keys[1])
         if own then data[1] = Store.Placed(own, env.sectionId) end
-        return plain(env, row, data, keys)
+        local bottom = plain(env, row, data, keys)
+        if own then ClassColorSwitch(env, row, own) end
+        return bottom
     end
     rows.HostRow = function(env, row, spec) return Editors.SkinRow(mod, env, row, spec) end
     rows.CatalogRow = function(env, row, spec) return Editors.ToastRow(mod, env, row, spec) end

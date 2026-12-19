@@ -209,6 +209,33 @@ local microNamedPalettes = {
     modern = "midnight", midnightDark = "midnightDark", forever = "foreverGlass",
 }
 
+local function CopyChannels(source, target)
+    target[1], target[2], target[3], target[4] = source[1], source[2], source[3], source[4]
+end
+
+-- Colors set to the class color take the player's class color (alpha kept). Runs on palette installs, at login and
+-- on profile changes only: color reads stay plain table reads. A new palette (capture) also becomes the color the
+-- switch returns to when it is turned off (theme.classColorBase).
+local function ApplyClassColors(profile, capture)
+    local theme = profile.theme
+    local flags, colors = theme.classColors, theme.colors
+    if type(flags) ~= "table" or type(colors) ~= "table" then return end
+    local r, g, b
+    for key, on in pairs(flags) do
+        local color = on == true and colors[key]
+        if color then
+            if capture then
+                theme.classColorBase = theme.classColorBase or {}
+                theme.classColorBase[key] = theme.classColorBase[key] or {}
+                CopyChannels(color, theme.classColorBase[key])
+            end
+            if not r then r, g, b = ResolvePlayerClassColor(false) end
+            color[1], color[2], color[3] = r, g, b
+        end
+    end
+end
+Theme.ApplyClassColors = ApplyClassColors
+
 -- Replaces a profile's palette with the base colors plus these overrides.
 -- Micro Bar colors are first-class editable tokens, but a complete palette
 -- or look change should still produce a coherent result: tokens the palette
@@ -224,6 +251,8 @@ local function InstallPalette(profile, overrides)
         end
     end
     profile.theme.colors = colors
+    if profile == NS.DB then microBeforePreset, microBeforeProfile = nil, nil end
+    ApplyClassColors(profile, true)
 end
 
 local function InstallLookValues(profile, look)
@@ -366,9 +395,13 @@ function Theme.SetColor(key, r, g, b, a)
         return false
     end
     WriteColor(key, r, g, b, a)
+    -- A picked color replaces the class color.
+    local flags = NS.DB.theme.classColors
+    if flags and flags[key] then flags[key] = false end
     if key == "windowOutline" then return NS.Registry.NotifyListeners("color", key) end
-    if NS.MicroColorSources[key] and NS.DB.icons and NS.DB.icons.microMenu then
+    if microColorSources[key] and NS.DB.icons and NS.DB.icons.microMenu then
         NS.DB.icons.microMenu.preset = "custom"
+        microBeforePreset, microBeforeProfile = nil, nil
     end
     NS.DB.theme.preset = "custom"
     DetachLook()
@@ -377,13 +410,60 @@ function Theme.SetColor(key, r, g, b, a)
     return true
 end
 
+function Theme.IsClassColor(key)
+    local flags = NS.DB and NS.DB.theme.classColors
+    return flags and flags[key] == true or false
+end
+
+-- A plain on/off over the color: on keeps the color underneath (classColorBase) and paints the class color, off
+-- brings that color back. Neither is a hand edit: the look stays (a picked color, SetColor, ends the class color).
+local microBeforePreset, microBeforeProfile
+local function AnyMicroClassColor(flags)
+    if type(flags) ~= "table" then return false end
+    for key, on in pairs(flags) do
+        if on == true and microColorSources[key] then return true end
+    end
+    return false
+end
+
+function Theme.SetClassColor(key, on)
+    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
+    local theme, micro = NS.DB.theme, NS.DB.icons and NS.DB.icons.microMenu
+    theme.classColors, theme.classColorBase = theme.classColors or {}, theme.classColorBase or {}
+    local color, base = theme.colors[key], theme.classColorBase[key] or {}
+    if (theme.classColors[key] == true) == (on == true) then return true end
+    if on == true then
+        CopyChannels(color, base)
+        theme.classColorBase[key], theme.classColors[key] = base, true
+        color[1], color[2], color[3] = ResolvePlayerClassColor(false)
+        -- A named Micro Bar style paints its own colors (GetColorTable): the class color needs the custom one.
+        if micro and microColorSources[key] and micro.preset ~= "custom" then
+            microBeforePreset, microBeforeProfile, micro.preset = micro.preset, NS.DB, "custom"
+        end
+    else
+        theme.classColors[key] = false
+        if base[1] then CopyChannels(base, color) end
+        if micro and microColorSources[key] and microBeforePreset and microBeforeProfile == NS.DB
+            and micro.preset == "custom" and not AnyMicroClassColor(theme.classColors) then
+            micro.preset, microBeforePreset, microBeforeProfile = microBeforePreset, nil, nil
+        end
+    end
+    if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
+    NS.Registry.NotifyListeners("color", key)
+    return true
+end
+
 -- Undoes a cancelled color edit: the color and the palette and look names
 -- that SetColor replaced return together, announced once.
-function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset)
+function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then
         return false
     end
     WriteColor(key, r, g, b, a)
+    if classColor ~= nil then
+        NS.DB.theme.classColors = NS.DB.theme.classColors or {}
+        NS.DB.theme.classColors[key] = classColor == true
+    end
     NS.DB.theme.preset = preset or NS.DB.theme.preset
     NS.DB.theme.look = look or NS.DB.theme.look
     if microPreset and NS.DB.icons and NS.DB.icons.microMenu then NS.DB.icons.microMenu.preset = microPreset end
@@ -661,8 +741,7 @@ function Theme.ApplyLook(lookName)
     return true
 end
 
-function Theme.RefreshDynamicLook()
-    if not NS.DB then return false end
+local function RefreshDynamicPalette()
     local look = NS.LookPresets[NS.DB.theme.look]
     if NS.DB.theme.preset == "classColor" and (not look or not look.dynamicPalette) then
         InstallPalette(NS.DB, ResolvePaletteOverrides("classColor", true))
@@ -677,11 +756,21 @@ function Theme.RefreshDynamicLook()
     return true
 end
 
+-- Login and profile changes: a dynamic palette is rebuilt (it applies the class colors itself); otherwise the
+-- colors set to the class color read the class once here.
+function Theme.RefreshDynamicLook()
+    if not NS.DB then return false end
+    if RefreshDynamicPalette() then return true end
+    ApplyClassColors(NS.DB)
+    return false
+end
+
 function Theme.ResetColors()
     if NS.IsCombatLocked() then
         return false
     end
     DetachLook()
+    microBeforePreset, microBeforeProfile = nil, nil
     NS.Database.ResetColors()
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("theme", "colors")

@@ -4,10 +4,25 @@ local data = { homes = {
     { key = "skin", label = "Whole style", sub = "Style, palette, motion",
         parts = { "skin" }, switch = "skin", sections = {
             "+Style",
-            "Accent colors",
-            "Status colors",
             "+Blizzard windows",
             "+Addon windows",
+        } },
+    -- Every Style color in one list by kind (owner 2026-12-19); the other homes keep their switches and sliders.
+    { key = "colors", label = "Colors", sub = "Every style color by kind",
+        parts = { "controls" }, sections = {
+            "+Accent",
+            "+Status",
+            "+Text",
+            "+Window and borders",
+            "+Glass and surfaces",
+            "+Buttons and tabs",
+            "+Fields and arrows",
+            "+Window buttons",
+            "+Menus",
+            "+Item icons",
+            "+Micro menu",
+            "+Micro menu buttons",
+            "+Micro menu icons",
         } },
     { key = "window", label = "Window", sub = "Corners, outline, focus",
         parts = { "window" }, sections = {
@@ -15,35 +30,25 @@ local data = { homes = {
             "Outline",
             "Opening and focus",
         } },
-    { key = "material", label = "Glass and surfaces", sub = "Colors, opacity, shading",
+    { key = "material", label = "Glass and surfaces", sub = "Opacity, shading",
         parts = { "material" }, sections = {
             "+Opacity",
             "Shading",
-            "Background colors",
-            "Border colors",
         } },
     { key = "titleButtons", label = "Title", sub = "Window buttons, symbols",
         parts = { "titleButtons" }, sections = {
             "+Window buttons",
             "Button surface",
-            "Close button colors",
         } },
     { key = "buttons", label = "Buttons and tabs", sub = "Shape, hover, selection",
         parts = { "buttons" }, sections = {
             "+Shape and hover",
-            "Button colors",
-            "Hover and selection",
-        } },
-    { key = "controls", label = "Fields and arrows", sub = "Inputs, checkmarks, arrows",
-        parts = { "controls" }, sections = {
-            "+Fields",
-            "Arrows",
         } },
     { key = "grip", label = "Resize grip", sub = "Grip style",
         parts = { "grip" }, sections = {
             "+Style",
         } },
-    { key = "menus", label = "Menus and dropdowns", sub = "Opening, dimming, color",
+    { key = "menus", label = "Menus and dropdowns", sub = "Opening, dimming",
         parts = { "menus" }, sections = {
             "+Menus",
         } },
@@ -51,7 +56,7 @@ local data = { homes = {
         parts = { "lists" }, sections = {
             "+Scrolling",
         } },
-    { key = "text", label = "Text colors", sub = "Text, titles, values",
+    { key = "text", label = "Text and values", sub = "Readable values",
         parts = { "text" }, sections = {
             "+Text and values",
         } },
@@ -69,19 +74,16 @@ local data = { homes = {
             "+Style",
             "Layout",
             "Anchors",
-            "Bar colors",
             "Visibility",
         } },
     { key = "microButtons", label = "Micro menu buttons", sub = "Background, hover",
         parts = { "microButtons" }, sections = {
             "+Buttons",
-            "Colors",
         } },
     { key = "microIcons", label = "Micro menu icons", sub = "Artwork, tint, opacity",
         parts = { "microIcons" }, sections = {
             "+Icons",
             "Opacity",
-            "Colors",
         } },
     { key = "categories", label = "Window categories", sub = "Character, bags, merchants",
         parts = { "categories" }, sections = {
@@ -113,54 +115,56 @@ local data = { homes = {
 }, rules = {
     skin = {
         ["Style"] = "skin:theme.look skin:theme.preset skin:suiteEnabled skin:theme.reduceMotion",
-        ["Accent colors"] = "skin:color.blue skin:color.accent skin:color.accentBright skin:color.accentAlt",
-        ["Status colors"] = "skin:color.success skin:color.warning skin:color.danger",
+        ["colors/Accent"] = "skin:color.blue skin:color.accent skin:color.accentBright skin:color.accentAlt",
+        ["colors/Status"] = "skin:color.success skin:color.warning skin:color.danger",
         ["Blizzard windows"] = "skin:enabled.windows skin:skins.blizzardWindows skin:windowControls.enabled",
         ["Addon windows"] = "skin:addonSkins.registered skin:addonSkins.enabled skin:addonSkins.discovered",
     },
     window = {
         ["Corners"] = "skin:geometry.family skin:geometry.radius skin:geometry.roundWindows skin:geometry.windowRadius",
-        ["Outline"] = "skin:geometry.border skin:theme.windowOutline skin:theme.windowOutlineMatchTooltip"
-            .. " skin:color.windowOutline",
+        ["Outline"] = "skin:geometry.border skin:theme.windowOutline skin:theme.windowOutlineMatchTooltip",
+        ["colors/Window and borders"] = "skin:color.windowOutline",
         ["Opening and focus"] = "skin:theme.windowAnimations skin:theme.windowFocusDimming",
     },
     material = {
         ["Opacity"] = "skin:theme.solidSurfaces skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity"
             .. " skin:theme.borderOpacity",
         ["Shading"] = "skin:theme.materialDepth skin:theme.gradient skin:theme.gradientDirection skin:theme.gradientStrength",
-        ["Background colors"] = "skin:color.background skin:color.ink skin:color.surface skin:color.raised skin:color.card",
-        ["Border colors"] = "skin:color.rim skin:color.border skin:color.borderSoft",
+        ["colors/Glass and surfaces"] = "skin:color.background skin:color.ink skin:color.surface skin:color.raised"
+            .. " skin:color.card",
+        ["colors/Window and borders"] = "skin:color.rim skin:color.border skin:color.borderSoft",
     },
     titleButtons = {
         ["Window buttons"] = "skin:icons.windowActions.style skin:icons.windowActions.closeStyle skin:icons.windowActions.glyphMode"
             .. " skin:icons.windowActions.weight skin:icons.windowActions.opacity",
         ["Button surface"] = "skin:icons.windowActions.surfaceShape skin:icons.windowActions.surfaceRadius"
             .. " skin:icons.windowActions.surfaceInset",
-        ["Close button colors"] = "skin:color.blizzardClose skin:color.blizzardClosePressed skin:color.blizzardCloseHover"
+        ["colors/Window buttons"] = "skin:color.blizzardClose skin:color.blizzardClosePressed skin:color.blizzardCloseHover"
             .. " skin:color.blizzardCloseDisabled",
     },
     buttons = {
         ["Shape and hover"] = "skin:geometry.controlShape skin:theme.hoverStyle skin:theme.hoverIntensity",
-        ["Button colors"] = "skin:color.buttonFill skin:color.buttonFillAlt skin:color.buttonBorder",
-        ["Hover and selection"] = "skin:color.hover skin:color.pressed skin:color.active",
+        ["colors/Buttons and tabs"] = "skin:color.buttonFill skin:color.buttonFillAlt skin:color.buttonBorder"
+            .. " skin:color.hover skin:color.pressed skin:color.active",
     },
     controls = {
-        ["Fields"] = "skin:color.input skin:color.checkmark",
-        ["Arrows"] = "skin:color.blizzardArrow skin:color.blizzardExpand skin:color.blizzardExpandPressed"
-            .. " skin:color.blizzardExpandHover",
+        ["colors/Fields and arrows"] = "skin:color.input skin:color.checkmark skin:color.blizzardArrow"
+            .. " skin:color.blizzardExpand skin:color.blizzardExpandPressed skin:color.blizzardExpandHover",
     },
     grip = {
         ["Style"] = "skin:windowControls.gripStyle",
     },
     menus = {
-        ["Menus"] = "skin:theme.menuAnimations skin:theme.dropdownDimming skin:color.popup",
+        ["Menus"] = "skin:theme.menuAnimations skin:theme.dropdownDimming",
+        ["colors/Menus"] = "skin:color.popup",
     },
     lists = {
         ["Scrolling"] = "skin:theme.smoothScrolling skin:theme.scrollEdgeBounce",
     },
     text = {
-        ["Text and values"] = "skin:theme.readableValues skin:color.text skin:color.title skin:color.muted skin:color.dim"
-            .. " skin:color.disabled skin:color.blizzardYellow",
+        ["Text and values"] = "skin:theme.readableValues",
+        ["colors/Text"] = "skin:color.text skin:color.title skin:color.muted skin:color.dim skin:color.disabled"
+            .. " skin:color.blizzardYellow",
     },
     fonts = {
         ["Font"] = "skin:font.enabled skin:font.face skin:font.path",
@@ -168,7 +172,8 @@ local data = { homes = {
     },
     itemIcons = {
         ["Border"] = "skin:theme.iconBorderStyle skin:theme.iconBorderThickness skin:theme.iconBorderPadding"
-            .. " skin:theme.iconBorderOpacity skin:color.iconBorder",
+            .. " skin:theme.iconBorderOpacity",
+        ["colors/Item icons"] = "skin:color.iconBorder",
     },
     microBar = {
         ["Style"] = "skin:icons.microMenu.preset skin:icons.microMenu.barFrame skin:icons.microMenu.barMaterial"
@@ -177,7 +182,7 @@ local data = { homes = {
         ["Layout"] = "skin:icons.microMenu.layoutMode skin:icons.microMenu.orientation skin:icons.microMenu.buttonsPerLine"
             .. " skin:icons.microMenu.growth skin:icons.microMenu.spacing skin:icons.microMenu.padding",
         ["Anchors"] = "skin:icons.microMenu.layoutPoint skin:icons.microMenu.layoutRelativePoint",
-        ["Bar colors"] = "skin:color.microBarFill skin:color.microBarFillAlt skin:color.microBarBorder",
+        ["colors/Micro menu"] = "skin:color.microBarFill skin:color.microBarFillAlt skin:color.microBarBorder",
         ["Visibility"] = "skin:icons.microMenu.visibility skin:icons.microMenu.loadHideInHousing"
             .. " skin:icons.microMenu.loadHideInCombat skin:icons.microMenu.loadHideInGroup"
             .. " skin:icons.microMenu.loadHideInInstance skin:icons.microMenu.loadHideInVehicle"
@@ -188,13 +193,13 @@ local data = { homes = {
     },
     microButtons = {
         ["Buttons"] = "skin:icons.microMenu.buttonBackground skin:icons.microMenu.buttonBorder skin:icons.microMenu.hoverStyle",
-        ["Colors"] = "skin:color.microButtonFill skin:color.microButtonFillAlt skin:color.microButtonBorder",
+        ["colors/Micro menu buttons"] = "skin:color.microButtonFill skin:color.microButtonFillAlt skin:color.microButtonBorder",
     },
     microIcons = {
         ["Icons"] = "skin:icons.microMenu.iconStyle skin:icons.microMenu.tint",
         ["Opacity"] = "skin:icons.microMenu.normalOpacity skin:icons.microMenu.hoverOpacity skin:icons.microMenu.pressedOpacity"
             .. " skin:icons.microMenu.disabledOpacity",
-        ["Colors"] = "skin:color.microIcon skin:color.microIconHover skin:color.microIconPressed skin:color.microIconDisabled",
+        ["colors/Micro menu icons"] = "skin:color.microIcon skin:color.microIconHover skin:color.microIconPressed skin:color.microIconDisabled",
     },
     categories = {
         ["Categories"] = "skin:coverage.character skin:coverage.inventory skin:coverage.npc skin:coverage.quest"

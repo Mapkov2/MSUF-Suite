@@ -2,15 +2,20 @@ local P, mod, skin, M, mw, flavor = ...
 local registry, ui = mod.registry, mod.nav.ui
 local data = assert(mod.spec.homes, "Skinning has no homes")()
 local function Inventory()
-    local homes, rules = {}, {}
+    local homes, rules, sectionsOf = {}, {}, {}
     for _, home in ipairs(data.homes) do
         local sections = {}
         for _, name in ipairs(home.sections) do sections[name:gsub("^%+", "")] = true end
+        sectionsOf[home.key] = sections
+    end
+    for _, home in ipairs(data.homes) do
         for _, part in ipairs(home.parts) do
             assert(not homes[part] and registry.Part(part), "unknown or duplicate part " .. part)
             homes[part] = home
             for section, keys in pairs(data.rules[part]) do
-                assert(sections[section], "unknown section " .. section)
+                -- "<home>/<section>" places the keys in another home (the Colors list).
+                local into, name = section:match("^([^/]+)/(.+)$")
+                assert((sectionsOf[into or home.key] or {})[name or section], "unknown section " .. section)
                 for key in keys:gmatch("%S+") do
                     assert(registry.PartOf(key) == registry.Part(part) and not rules[key], "wrong or duplicate setting " .. key)
                     rules[key] = section
@@ -250,8 +255,25 @@ for target, key in pairs({ windows = "windowsShape", controls = "controlsShape" 
     Click(rounded)
     assert(P.Get("shapes", key) == 3 and #M.historyUndo == count + 1 and rounded.selected,
         "the " .. target .. " row did not write Rounded in one undo step")
+    -- The chip draws its mark itself: a skinned menu drops the backdrop's border color.
+    local function Marked(chip) return chip.choiceTint ~= nil and chip.choiceTint:IsShown() end
+    assert(Marked(rounded) and not Marked(row.items[1]), "the " .. target .. " row's choice has no mark of its own")
     assert(M.Undo() and P.Get("shapes", key) == 1, "the " .. target .. " shape did not undo")
+    -- The Shapes page's › lands here: the search's preparation of the row's control scrolls the column to it.
+    local prepare = P.HM.GetSearchTargetPrepare(row.items[1])
+    assert(prepare and prepare(row.items[1]) == true and page.holder.offset, "a landing does not reveal the " .. target .. " row")
 end
+-- Round all windows shows as the windows' Rounded; a picked Square wins over it and leaves the Skin's switch on.
+local roundWindows, windowsRow = skin.DB.geometry.roundWindows, shapeRows.windows
+skin.DB.geometry.roundWindows = true
+page:Refresh()
+assert(windowsRow.items[3].selected, "Round all windows does not show as the windows' Rounded")
+Click(windowsRow.items[2])
+assert(P.Get("shapes", "windowsShape") == 2 and skin.DB.geometry.roundWindows == true and windowsRow.items[2].selected,
+    "a picked Square did not win over Round all windows, or turned it off")
+assert(M.Undo() and P.Get("shapes", "windowsShape") == 1, "the picked Square did not undo")
+skin.DB.geometry.roundWindows = roundWindows
+page:Refresh()
 -- Reduced motion stops the fades: "Fade in windows" shows off then.
 local motion = skin.DB.theme.reduceMotion
 skin.DB.theme.reduceMotion = true

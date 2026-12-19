@@ -64,6 +64,45 @@ function Editors.ToastAnchor(mod, env, row, spec)
     return mod.rows.PlainRows(env, row, { data }, spec.keys)
 end
 
+------------------------------------------------------------------ Style list preview
+-- The profile a style makes: the live one with that look installed. Theme.StyleProfile writes the theme, the
+-- geometry and the Micro Bar's look, so only those are copies. Nil for no style (Custom).
+local function StyleProbe(skin, name)
+    local db, copy = skin.DB, P.Suite.CopyValue
+    local icons = setmetatable({ microMenu = copy(db.icons.microMenu) }, { __index = db.icons })
+    local probe = setmetatable({ theme = copy(db.theme), geometry = copy(db.geometry), icons = icons }, { __index = db })
+    return skin.Theme.StyleProfile(probe, name) and probe or nil
+end
+
+-- The preview painted in a style without saving it: the engine reads the probe for this one paint, every surface
+-- repaints past its cached paint before and after, and an error in the paint still brings the live profile back.
+function Editors.PaintStyle(skin, preview, name)
+    local probe = name and StyleProbe(skin, name)
+    if not probe then return preview.Paint() end
+    local live = skin.DB
+    skin.DB = probe
+    skin.Surface.Invalidate()
+    P.Suite.Dispatch(preview.Paint)
+    skin.DB = live
+    skin.Surface.Invalidate()
+end
+
+-- The Style list: the row under the pointer or the keyboard shows its style in the preview, after the host's 40 ms
+-- so a sweep over the rows paints once; the list closing (a pick too) shows the saved style again.
+function Editors.PreviewStyles(widget, skin, ui)
+    local task, pending
+    local function Paint()
+        task = nil
+        local preview = ui.skinPreview
+        if preview then Editors.PaintStyle(skin, preview, pending) end
+    end
+    P.HM.SetDropdownFocus(widget, function(item, leaving)
+        if task then task:Cancel() end
+        pending = item and item.value
+        if item or leaving then task = P.MenuTimer.After(0.04, Paint) else Paint() end
+    end)
+end
+
 ------------------------------------------------------------------ skin rows
 -- HostRow of the Skinning editor: a skin key's own row (nil engine or a key
 -- this client has no row for: nothing).
@@ -78,6 +117,7 @@ function Editors.SkinRow(mod, env, row, spec)
     local y = mod.rows.PlainRows(env, row, { Store.Placed(data, env.sectionId) }, spec.keys)
     local widget = row.widgets[#row.widgets]
     Decorate(env.ctx, widget, data)
+    if widget and env.ui and spec.keys[1] == "skin:theme.look" then Editors.PreviewStyles(widget, Store.Loaded(), env.ui) end
     -- A checklist row (a window, a category, an addon) names the window the sample shows.
     if env.part and env.part.row.checklist and widget and widget.HookScript then
         widget:HookScript("OnClick", function()

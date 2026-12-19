@@ -346,6 +346,14 @@ NS.Defaults = {
     },
 }
 
+-- Per color: true paints it in the player's class color (read once per login, Theme.ApplyClassColors); the base is
+-- the color underneath, which turning the switch off brings back.
+NS.Defaults.theme.classColors, NS.Defaults.theme.classColorBase = {}, {}
+for key, color in pairs(darkColors) do
+    NS.Defaults.theme.classColors[key] = false
+    NS.Defaults.theme.classColorBase[key] = { color[1], color[2], color[3], color[4] }
+end
+
 NS.ColorOrder = {
     { "background", "COLOR_BACKGROUND" },
     { "ink", "COLOR_INK" },

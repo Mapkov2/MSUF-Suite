@@ -242,6 +242,8 @@ do
             "an adopted control is not a titled dropdown")
         HM.SetChoiceHandler(widget, handler)
         Check(widget._msuf2OnValueChanged == handler, "the choice handler is not where Menu2 calls it")
+        Check(HM.SetDropdownFocus(widget, handler) == widget and widget._msuf2DropdownFocus == handler,
+            "the list focus callback is not where Menu2 calls it")
     end
     Check(newHM.mode == "host" and HostBridge.Menu2(newM) == newHM, "the choice steps changed the host adapter")
 end

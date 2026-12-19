@@ -85,6 +85,7 @@ local function OpenBlizzardColorPicker(colorKey)
     local profile, epoch = NS.DB, NS.Database.GetHistoryEpoch()
     local micro = profile.icons and profile.icons.microMenu
     local originalMicro = micro and micro.preset
+    local originalClassColor = NS.Theme.IsClassColor(colorKey)
     local historyLabel = ColorHistoryLabel(colorKey)
     local historyCaptured = false
     local changed = false
@@ -113,7 +114,7 @@ local function OpenBlizzardColorPicker(colorKey)
         end
         if NS.DB ~= profile or NS.Database.GetHistoryEpoch() ~= epoch or not CanChange() or not changed then return end
         NS.Theme.RestoreColor(colorKey, original[1], original[2], original[3], original[4],
-            originalPreset, originalLook, originalMicro)
+            originalPreset, originalLook, originalMicro, originalClassColor)
         if historyCaptured then O.DiscardLastChange(historyLabel) end
         O.RefreshAll()
     end

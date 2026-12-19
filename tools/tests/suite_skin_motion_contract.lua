@@ -1089,8 +1089,6 @@ Check(type(compatibilitySuite.SuiteProfiles.CaptureWorkbenchSkin) == "function"
     and not compatibilitySuite.ProfileWorkbenchBridge.HistoryOwned(), "actual absent-host history bridge did not load")
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Gameplay.lua"))("MSUF_Suite_Options", compatibilityOptions)
 -- This Skin-only fixture has no native tooltip page or search router.
--- The real contrast bridge handles this legacy menu without UpdateNav.
-compatibilitySuite.HostBridge.InstallNavigationContrast = suite.HostBridge.InstallNavigationContrast
 compatibilitySuite.HostBridge.RegisterPageTail = function() return false end
 compatibilitySuite.HostBridge.RegisterSearchTargetResolver = function() return false end
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeOwners.lua"))("MSUF_Suite_Options", compatibilityOptions)

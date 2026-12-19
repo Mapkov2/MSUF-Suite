@@ -299,6 +299,8 @@ end
 
 function Database.ResetColors()
     NS.DB.theme.colors = NS.CopyValue(NS.Defaults.theme.colors)
+    NS.DB.theme.classColors = NS.CopyValue(NS.Defaults.theme.classColors)
+    NS.DB.theme.classColorBase = NS.CopyValue(NS.Defaults.theme.classColorBase)
     NS.DB.theme.preset = NS.Defaults.theme.preset
 end
 

@@ -560,7 +560,9 @@ if ui then
             Check(mod.nav.Reveal(key, { quiet = true }), "a color hit did not open its section: " .. key)
             local panel = mod.allSettings.Current(ui)
             local built = panel and panel.rowByKey[key]
-            Check(built and built.frame:IsVisible() and #built.widgets == 1, "a color has no single visible row: " .. key)
+            -- A palette color also has its Class color switch beside it.
+            local widgets = skin.Defaults.theme.colors[key:match("^skin:color%.(.+)$") or ""] and 2 or 1
+            Check(built and built.frame:IsVisible() and #built.widgets == widgets, "a color has no single visible row: " .. key)
         elseif row then
             Check(not Registry.Setting(key).color, "a setting that is no color has the color flag: " .. key)
         end
@@ -629,6 +631,23 @@ do
         return true
     end)
     assert(#M.historyUndo == steps and skin.DB.menuEdits == nil and M.Redo(), "first Chat color Cancel changed history")
+end
+-- Show Micro Bar "Never": every other Micro Bar row is inert, the visibility row and the presence switch stay usable.
+do
+    local micro = skin.DB.icons.microMenu
+    local saved = micro.visibility
+    micro.visibility = "never"
+    for _, key in ipairs({ "layoutPoint", "layoutX", "orientation", "loadHideInCombat", "buttonSize" }) do
+        local row = Store.Row("skin:icons.microMenu." .. key)
+        Check(row and row.unavailable and row.unavailable() ~= nil, key .. " stays usable while Show Micro Bar is Never")
+    end
+    for _, key in ipairs({ "skin:icons.microMenu.visibility", "skin:skins.microMenu" }) do
+        local row = Store.Row(key)
+        Check(row and not (row.unavailable and row.unavailable()), key .. " is locked while Show Micro Bar is Never")
+    end
+    micro.visibility = "always"
+    Check(Store.Row("skin:icons.microMenu.layoutX").unavailable() == nil, "layoutX stays locked after Never")
+    micro.visibility = saved
 end
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

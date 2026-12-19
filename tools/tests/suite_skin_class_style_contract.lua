@@ -215,6 +215,60 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     token = "ROGUE"
     assert(not theme.RefreshDynamicLook() and ns.DB.theme.colors == modernColors,
         "a static look was replaced by the current class")
+
+    -- Class color per color: set once, kept through palettes, read once per login; a picked color or Reset ends it.
+    token = "MAGE"
+    theme.GetPlayerClassColor(true)
+    assert(theme.ApplyLook("midnight"))
+    local own = ns.CopyValue(theme.GetColorTable("accent"))
+    assert(theme.SetClassColor("accent", true) and theme.IsClassColor("accent") and ns.DB.theme.look == "midnight",
+        "Class color did not turn on or detached the look")
+    SameColor(theme.GetColorTable("accent"), classes.MAGE, "Class color did not paint the color")
+    assert(theme.SetClassColor("accent", false) and ns.DB.theme.look == "midnight")
+    SameColor(theme.GetColorTable("accent"), own, "turning Class color off did not bring the color back")
+    assert(theme.SetClassColor("accent", true) and theme.ApplyPreset("midnightDark"))
+    SameColor(theme.GetColorTable("accent"), classes.MAGE, "a palette change dropped the class color")
+    local paletteAccent = ns.PresetOverrides.midnightDark.accent or ns.BaseColors.accent
+    assert(theme.SetClassColor("accent", false))
+    SameColor(theme.GetColorTable("accent"), paletteAccent, "off after a palette change did not show the palette color")
+    assert(theme.SetClassColor("accent", true))
+    -- SanitizeProfile keeps only keys the defaults name.
+    assert(ns.Defaults.theme.classColors.accent == false, "profile copies would drop the class color")
+    token = "DRUID"
+    theme.GetPlayerClassColor(true)
+    local reads = classReads
+    theme.RefreshDynamicLook()
+    SameColor(theme.GetColorTable("accent"), classes.DRUID, "login did not paint the current class")
+    assert(classReads == reads and not theme.IsClassColor("border"), "login read the class again or flagged others")
+    assert(theme.SetColor("accent", 0.1, 0.2, 0.3) and not theme.IsClassColor("accent"),
+        "a picked color kept the class color")
+    assert(theme.SetClassColor("border", true) and theme.ResetColors() and not theme.IsClassColor("border"),
+        "Reset colors kept a class color")
+    assert(theme.SetClassColor("text", true) and theme.SetClassColor("text", false) and not theme.IsClassColor("text"))
+
+    -- Cancelling the color picker on a class-colored token restores its Class color flag.
+    assert(theme.ApplyLook("midnight"))
+    assert(theme.SetClassColor("accent", true) and theme.IsClassColor("accent"))
+    local savedAccent = ns.CopyValue(theme.GetColorTable("accent"))
+    local savedPreset, savedLook, savedMicro = ns.DB.theme.preset, ns.DB.theme.look, ns.DB.icons.microMenu.preset
+    assert(theme.SetColor("accent", 0.2, 0.4, 0.6, 1) and not theme.IsClassColor("accent"))
+    assert(theme.RestoreColor("accent", savedAccent[1], savedAccent[2], savedAccent[3], savedAccent[4],
+        savedPreset, savedLook, savedMicro, true))
+    assert(theme.IsClassColor("accent"), "RestoreColor dropped Class color on color picker Cancel")
+    assert(theme.SetClassColor("accent", false))
+
+    -- Two Micro Bar class colors toggled off FIFO keep micro.preset custom until the last one turns off.
+    assert(theme.ApplyLook("midnight") and ns.DB.icons.microMenu.preset == "modern")
+    assert(theme.SetClassColor("microBarFill", true) and ns.DB.icons.microMenu.preset == "custom")
+    assert(theme.SetClassColor("microIcon", true) and ns.DB.icons.microMenu.preset == "custom")
+    assert(theme.SetClassColor("microBarFill", false))
+    assert(ns.DB.icons.microMenu.preset == "custom",
+        "turning off one Micro Bar class color restored micro.preset while another stayed class-colored")
+    SameColor(theme.GetColorTable("microIcon"), classes.DRUID,
+        "turning off microBarFill broke the remaining microIcon class color")
+    assert(theme.SetClassColor("microIcon", false))
+    assert(ns.DB.icons.microMenu.preset == "modern",
+        "turning off the last Micro Bar class color did not restore micro.preset")
 end
 
 print("Class Style: login, profile/installer, 13 classes, Micro Bar switches and cached reads passed")

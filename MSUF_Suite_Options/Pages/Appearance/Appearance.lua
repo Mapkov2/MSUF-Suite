@@ -38,9 +38,21 @@ local function MicroOption(skin, label, key)
     end
 end
 
+-- "Never" turns the bar off: every other Micro Bar row stays visible but inert until it shows again.
+local MICRO_OFF = "Show Micro Bar is set to Never, so the Micro Bar is off."
+local function MicroOff(skin)
+    if skin.DB.icons.microMenu.visibility == "never" then return MICRO_OFF end
+end
+
+local function GateMicroRows(skin, rows, first)
+    local off = function() return MicroOff(skin) end
+    for index = first, #rows do rows[index].unavailable = off end
+    return rows
+end
+
 local function MicroRows(skin)
     local settings = function() return skin.DB.icons.microMenu end
-    return {
+    return GateMicroRows(skin, {
         Row("toggle", "Style the Micro Bar", "skins.microMenu", "micro",
             function() return skin.DB.skins.microMenu end,
             function(value)
@@ -60,7 +72,7 @@ local function MicroRows(skin)
         Row("slider", "Scale", "icons.microMenu.scale", "micro",
             function() return settings().scale end,
             MicroOption(skin, "Micro Bar scale", "scale"), nil, 0.5, 1.5, 0.05),
-    }
+    }, 2)
 end
 
 local function MicroLoadRows(skin)
@@ -75,10 +87,11 @@ local function MicroLoadRows(skin)
             function() return skin.DB.icons.microMenu[key] end,
             MicroOption(skin, format(Tr("Micro Bar %s"), Tr(label)), key))
     end
-    return rows
+    return GateMicroRows(skin, rows, 2)
 end
 
 local function MicroHint(settings)
+    if settings.visibility == "never" then return Tr(MICRO_OFF) end
     local preset = settings.preset
     local label = MICRO_PRESET_LABELS[preset] or preset == "custom" and "Custom" or "Other style"
     if settings.layoutMode == "owned" and settings.visibility == "mouseover" then
@@ -101,7 +114,10 @@ function Kit.MicroPresetExtra(ctx, skin)
                     Change(skin, format(Tr("Micro Bar %s"), Tr(MICRO_PRESET_LABELS[style])), "micro.preset",
                         function() return skin.MicroMenuSkin.ApplyPreset(style) end)
                 end, nil, P.Meta(PAGE, "skin", "micro.preset." .. style, "action", "suite_skin_micro"))
-            if button then HM.SetSearchTargetPrepare(button, prepare) end
+            if button then
+                HM.SetSearchTargetPrepare(button, prepare)
+                M.TrackRefresh(ctx, function() W.SetControlEnabled(button, MicroOff(skin) == nil) end)
+            end
         end
         local description = P.Text(body, "", 16, y - 72, width)
         local function RefreshMicroHint()
@@ -181,7 +197,7 @@ local function MicroDetailRows(skin)
         if anchor then row.anchorGrid = anchorMap end
         details[#details + 1] = row
     end
-    return details
+    return GateMicroRows(skin, details, 1)
 end
 
 -- The Micro Bar's rows for the editor's store; Reset is a header chip.

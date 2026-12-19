@@ -90,12 +90,14 @@ function P.SkinColorTarget(skin, row, colorKey)
         target.captureState = function()
             local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
             return { color = { Get() }, preset = theme.preset, look = theme.look, micro = micro and micro.preset,
+                classColor = theme.classColors and theme.classColors[colorKey] == true or false,
                 hadEdits = profile.menuEdits ~= nil, edited = profile.menuEdits and profile.menuEdits[path] }
         end
         target.restoreState = function(saved)
             if not Current() then return end
             local c = saved.color
-            if not skin.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4], saved.preset, saved.look, saved.micro) then return end
+            if not skin.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4], saved.preset, saved.look, saved.micro,
+                saved.classColor) then return end
             if profile.menuEdits then
                 profile.menuEdits[path] = saved.edited
                 if not saved.hadEdits and not next(profile.menuEdits) then profile.menuEdits = nil end
