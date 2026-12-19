@@ -396,7 +396,7 @@ local function BuildShape(ctx, b, skin)
         function(value) Change(skin, "Readable values and status symbols", "theme.readableValues",
             function()
                 if not skin.Theme.SetAppearance("readableValues", value) then return false end
-                Suite.RefreshReadableValues()
+                P.S.RefreshReadableValues()
                 return true
             end) end)
     shape[#shape + 1] = Row("toggle", "Reduced motion", "theme.reduceMotion", "shape",
