@@ -689,4 +689,18 @@ do
     Click(button.title)
     assert(P.DataTextsRegistry.Bar() == 2 and not view.overviewShade:IsShown(), "caption opened the wrong bar")
 end
+-- A color is always pickable: it shows the look's until picked, and the first pick keeps the look's others.
+do
+    local palette = P.Suite.DataTextLooks[5]
+    assert(P.S.SetMany(ID, { look = 5, customColors = false, borderColor = "123456", bar2Look = 5, bar2CustomColors = false }))
+    assert(Get("borderColor") == palette.border and Get("bar2AccentColor") == palette.accent, "color ignored its look")
+    local steps = #M.historyUndo
+    assert(P.Set(ID, "borderColor", "ff0000") and #M.historyUndo == steps + 1, "a first color is not one step")
+    assert(Get("customColors") and Get("borderColor") == "ff0000" and Get("backgroundColor") == palette.background,
+        "first color lost the look's other colors")
+    assert(P.Edited(ID, "borderColor") and not P.Edited(ID, "backgroundColor"), "a kept look color counts as changed")
+    assert(P.Set(ID, "bar2AccentColor", "00ff00") and Get("bar2CustomColors") and not Get("bar1CustomColors")
+        and Get("bar2LabelColor") == palette.label, "own style color")
+    assert(M.Undo() and M.Undo() and not Get("customColors") and Get("borderColor") == palette.border, "undo")
+end
 print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])

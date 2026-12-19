@@ -39,7 +39,10 @@ function P.BindColorState(target, id, key, enableKey, current)
         if lookKey then values[lookKey] = P.Get(id, lookKey) end
         if spec.rules.classStyle then values.classStyle = P.Get(id, "classStyle") end
         -- P.Set also selects the custom background when editing an active minimap text box.
+        -- A first Data Bars color turns on its style's own colors (P.Set).
+        local ownColors = id == "dataTexts" and P.DataTextColorKeys(key)
         local modeKey = enableKey or id == "minimap" and key:match("^(info%a+Box)Color$")
+            or ownColors and ownColors("customColors")
         if modeKey then values[modeKey] = P.Get(id, modeKey) end
         local state = P.S.ModuleState(id, false)
         local edited, marks = state and state.edited, {}

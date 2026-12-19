@@ -112,7 +112,25 @@ function P.ApplyForeverStyle()
     end)
 end
 
+-- A Data Bars palette color ("borderColor", "bar3BorderColor"): a function that names the sibling setting of the
+-- same style (K("customColors") -> "bar3CustomColors"), and the shared key; nil for any other key.
+function P.DataTextColorKeys(key)
+    if not key:find("Color", -5, true) then return nil end
+    local bar, name = key:match("^(bar%d+)(%u%l+Color)$")
+    local shared = bar and name:sub(1, 1):lower() .. name:sub(2) or key
+    if not Suite.DataTextPaletteColors[shared] then return nil end
+    return function(other) return bar and bar .. other:sub(1, 1):upper() .. other:sub(2) or other end, shared
+end
+
 function P.Get(id, key)
+    local K, shared
+    if id == "dataTexts" then K, shared = P.DataTextColorKeys(key) end
+    -- Until the player picks colors, a Data Bars color is its look's (DataTextEffectiveStyle).
+    if K and not P.Get(id, K("customColors")) then
+        local looks = Suite.DataTextLooks
+        local palette = looks[P.Get(id, K("look"))] or looks[P.catalog[id].rules.look.default]
+        return palette[Suite.DataTextPaletteColors[shared]]
+    end
     local value = S.Config(id)[key]
     if value == nil then value = P.catalog[id].rules[key].default end
     return value
@@ -206,6 +224,17 @@ function P.Set(id, key, value)
     -- for the frame in the same undoable write (Catalog/HUD.lua).
     if id == "announcements" and key == "frameColor" and P.Get(id, "frameColorSource") ~= 3 then
         return P.SetMany(id, { frameColor = value, frameColorSource = 3 })
+    end
+    -- The first Data Bars color picked turns on own colors and keeps the look's others; only the picked
+    -- color counts as changed (its siblings' Reset would give the catalog default, not the look).
+    local K = id == "dataTexts" and P.DataTextColorKeys(key)
+    if K and not P.Get(id, K("customColors")) then
+        local values = { [K("customColors")] = true }
+        for color in pairs(Suite.DataTextPaletteColors) do values[K(color)] = P.Get(id, K(color)) end
+        values[key] = value
+        return Write(id, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label,
+            "suite:" .. id .. ".multiple", function() return S.SetMany(id, values) end,
+            { [key] = true, [K("customColors")] = true })
     end
     if id == "dataTexts" and value == Suite.DataTextDock.FREE then
         local prefix = key:match("^(bar%d+)Dock$")

@@ -178,10 +178,11 @@ local dependencies = {
     backgroundFadeColor = "backgroundGradient", borderSize = "borderEnabled",
     accentPosition = "accentEnabled", separatorSize = "separatorEnabled",
     bagBadgeSize = "bagBadge",
-    backgroundColor = "customColors", borderColor = "customColors", accentColor = "customColors",
-    separatorColor = "customColors", labelColor = "customColors", valueColor = "customColors",
-    warningColor = "customColors",
 }
+-- The look's palette field of each color the player can pick at any time; the first pick turns on
+-- customColors and keeps the look's other colors (Options Menu/Bridge.lua).
+NS.DataTextPaletteColors = { backgroundColor = "background", borderColor = "border", accentColor = "accent",
+    separatorColor = "separator", labelColor = "label", valueColor = "value", warningColor = "warning" }
 NS.DataTextStyleKeys = {}
 for _, group in ipairs({ barStyle, textStyle }) do
     for _, rule in ipairs(group) do
