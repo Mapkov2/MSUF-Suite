@@ -77,6 +77,10 @@ for kit in pairs(redButtonArtKits) do
     acceptedAtlases[kit .. "-disabled"] = close and "blizzardCloseDisabled" or "disabled"
     acceptedAtlases[kit .. "-highlight"] = close and "blizzardCloseHover" or "blizzardExpandHover"
 end
+for k, r in pairs({ [""] = "blizzardArrow", ["-hover"] = "blizzardExpandHover", ["-open"] = "blizzardExpandHover",
+    ["-pressed"] = "blizzardExpandPressed", ["-pressedhover"] = "blizzardExpandPressed", ["-disabled"] = "disabled" }) do
+    acceptedAtlases["common-dropdown-a-button" .. k], acceptedAtlases["common-dropdown-a-button" .. k .. "-shadowless"] = r, r
+end
 
 -- The sixth getter is the highlight: it takes the hover role of its button.
 -- TrackButton reads the third, the normal texture, once before the loop.
@@ -85,7 +89,7 @@ local GETTER_SLOTS = 6
 local buttonArtSlots = {
     "GetCheckedTexture", "GetDisabledCheckedTexture", "GetNormalTexture",
     "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture",
-    "CheckedTexture", "DisabledCheckedTexture", "leftTexture2", "Icon",
+    "CheckedTexture", "DisabledCheckedTexture", "leftTexture2", "Icon", "Arrow",
 }
 
 local acceptedPaths = {
@@ -796,11 +800,8 @@ NS.Registry.AddListener(Checkmarks, Checkmarks.OnThemeChanged)
 -- Private to CheckmarksMenus.lua, which loads next (TOC order) and takes it
 -- off NS again.
 NS.CheckmarksShared = {
-    Field = Field,
-    Getter = Getter,
-    CanTrack = CanTrack,
-    OwnerSet = OwnerSet,
-    WalkControlTree = WalkControlTree,
+    Field = Field, Getter = Getter, CanTrack = CanTrack, OwnerSet = OwnerSet,
+    WalkControlTree = WalkControlTree, ApplyTexture = ApplyTexture, RestoreOwnedTexture = RestoreOwnedTexture,
 }
 
 return Checkmarks

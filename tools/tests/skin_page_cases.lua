@@ -57,6 +57,7 @@ if not page.built then page.frame:GetScript("OnShow")(page.frame) end
 page.frame.clip:SetWidth(670)
 page:Layout()
 page:Refresh(true)
+mw:RunTimers()
 assert(page.cards[1].selected and page.cards[1].picture.window, "Current look did not paint")
 assert(page.cardHeight == 158, "Skinning cards must match the two-column Looks pages")
 local picture = mw.env.CreateFrame("Frame", nil, page.cards[1])
@@ -127,7 +128,7 @@ local bags = P.S.Config("bags")
 local prevEnabled, prevColor, prevGlobal = bags.enabled, bags.backgroundColor, db.globalLook
 bags.enabled, bags.backgroundColor = true, "345678"
 assert(M.SyncExternalHistoryState(), "missing history baseline")
-local order = { "current", "midnightDark", "midnight", "cleanModern", "classColor", "foreverGlass" }
+local order = { "current", "midnightDark", "midnight", "cleanModern", "classColor", "foreverGlass", "modernUI2010" }
 assert(#page.cards == #order)
 local offered = {}
 for _, entry in ipairs(P.SkinningStore.Row("skin:theme.look").values) do offered[entry.value] = true end
@@ -156,6 +157,11 @@ for index = 2, #order do
     assert(button.card.key == order[index] and button.picture.window, "missing card " .. order[index])
     Click(button)
     assert(calls == index - 1 and skin.DB.theme.look == order[index], "did not apply " .. order[index])
+    if order[index] == "modernUI2010" then
+        assert(skin.DB.geometry.family == "square" and skin.DB.geometry.controlShape == "square"
+            and skin.DB.geometry.border == 1 and skin.DB.theme.gradient == false,
+            "ModernUI2010 card did not apply square flat 1px style")
+    end
     assert(button.selected, "missing selection " .. order[index])
     assert(#M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label == "Skinning, Look: " .. button.card.name,
         "expected one undo step for " .. order[index])

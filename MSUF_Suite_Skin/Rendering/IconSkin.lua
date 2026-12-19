@@ -69,9 +69,11 @@ local function Paint(state, theme)
     local visible = state.enabled ~= false and style ~= "off" and IsShown(state.icon) ~= false
     local r, g, b, a
     -- The faded native border still carries Blizzard's live quality color,
-    -- unless the adapter said its native border carries no quality.
+    -- unless the adapter said its native border carries no quality. Its alpha
+    -- is suppressed to zero by Cosmetics.Fade, so read only RGB here.
     if visible and style == "quality" and state.nativeQuality and IsShown(state.nativeBorder) == true then
-        r, g, b, a = NS.Safety.ReadColor(state.nativeBorder, "GetVertexColor")
+        r, g, b = NS.Safety.ReadColor(state.nativeBorder, "GetVertexColor")
+        if r then a = 1 end
     end
     if not r then
         r, g, b, a = NS.Theme.GetColor("iconBorder")

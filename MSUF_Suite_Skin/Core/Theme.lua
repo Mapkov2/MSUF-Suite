@@ -297,8 +297,8 @@ function Theme.GetColorTable(key)
         local micro = db and db.icons and db.icons.microMenu
         local paletteName = micro and microNamedPalettes[micro.preset]
         if micro and micro.preset == "modern" then
-            if db.theme.look == "cleanModern" then
-                paletteName = "cleanModern"
+            if db.theme.look == "cleanModern" or db.theme.look == "modernUI2010" then
+                paletteName = db.theme.look
             elseif db.theme.look == "classColor" then
                 -- The look installed these tokens at login or style/profile
                 -- changes. Color reads reuse them without class API calls or
@@ -364,7 +364,7 @@ end
 
 -- Looks whose own palette colours the Micro Bar's modern style (instead of
 -- the named Midnight palette, see GetColorTable).
-local lookMicroColors = { cleanModern = true, classColor = true }
+local lookMicroColors = { cleanModern = true, classColor = true, modernUI2010 = true }
 
 -- A hand edit (a colour, palette, opacity or geometry) turns the look into a
 -- custom one. A modern Micro Bar that showed the look's own colours keeps
@@ -498,8 +498,8 @@ end
 local requiredLookAppearance = {
     "gradient", "gradientStrength", "materialDepth", "gradientDirection",
     "shellOpacity", "panelOpacity", "controlOpacity", "borderOpacity",
-    "hoverStyle", "hoverIntensity", "iconBorderStyle", "iconBorderThickness",
-    "iconBorderPadding", "iconBorderOpacity",
+    "hoverStyle", "hoverIntensity", "flatBlizzardButtons", "iconBorderStyle",
+    "iconBorderThickness", "iconBorderPadding", "iconBorderOpacity",
 }
 local requiredLookGeometry = { "family", "radius", "border", "controlShape" }
 
@@ -531,7 +531,9 @@ local function HasExactKeys(values, required, allowed)
 end
 
 local function ValidAppearanceValues(appearance)
-    if type(appearance.gradient) ~= "boolean" then return false end
+    if type(appearance.gradient) ~= "boolean" or type(appearance.flatBlizzardButtons) ~= "boolean" then
+        return false
+    end
     for key, listName in pairs(appearanceChoices) do
         if not IsListed(NS[listName], appearance[key]) then return false end
     end
@@ -630,7 +632,7 @@ function Theme.SetAppearance(key, value)
         NS.DB.theme[key] = value
         return NS.Registry.NotifyListeners("tooltipStyle", key)
     end
-    if key == "solidSurfaces" then
+    if key == "solidSurfaces" or key == "flatBlizzardButtons" then
         if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end
         if NS.DB.theme[key] == value then return true end
         NS.DB.theme[key] = value

@@ -143,7 +143,8 @@ local data = { homes = {
             .. " skin:color.blizzardCloseDisabled",
     },
     buttons = {
-        ["Shape and hover"] = "skin:geometry.controlShape skin:theme.hoverStyle skin:theme.hoverIntensity",
+        ["Shape and hover"] = "skin:geometry.controlShape skin:theme.hoverStyle skin:theme.hoverIntensity"
+            .. " skin:theme.flatBlizzardButtons",
         ["colors/Buttons and tabs"] = "skin:color.buttonFill skin:color.buttonFillAlt skin:color.buttonBorder"
             .. " skin:color.hover skin:color.pressed skin:color.active",
     },

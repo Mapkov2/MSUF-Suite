@@ -110,6 +110,7 @@ local function LayoutEnabled(v, config, mode)
         and (config.view ~= nil or (config.enabled and config.inlineGear))
         and (mode == "list" or config.wideLayout ~= false)
         and NS.DB.skins.blizzardWindows ~= false and NS.GenericWindows.IsCategoryEnabled("character")
+        and not NS.SuiteOwnership.Owns("characterWindow")
         and v.host:IsVisible() and v.root.activeSubframe == "PaperDollFrame"
         and type(v.root.UpdateSize) == "function" and v.root.InsetRight and _G.CharacterModelScene
 end
@@ -165,8 +166,8 @@ local function ApplyWideLayout(v)
                 side == 1 and 18 or 645, -90 - (index - 1) * 50)
         end
     end
-    Place(v, _G.CharacterShirtSlot, "TOPLEFT", v.root, "TOPLEFT", 306, -478)
-    Place(v, _G.CharacterTabardSlot, "TOPLEFT", v.root, "TOPLEFT", 356, -478)
+    Place(v, _G.CharacterShirtSlot, "TOPLEFT", v.root, "TOPLEFT", 310, -468)
+    Place(v, _G.CharacterTabardSlot, "TOPLEFT", v.root, "TOPLEFT", 357, -468)
 end
 
 function Gear.ApplyLayout(v)
@@ -444,7 +445,15 @@ local function Create(v, row, slot)
     a.level = Font(levelHost, a.inspect and 14 or 12)
     a.level:SetPoint("TOPRIGHT", slot, "TOPRIGHT", -2, -1)
     a.level:SetJustifyH("RIGHT")
-    a.fonts = { a.name, a.enchant, a.track, a.level, a.enchantMark, a.upgradeMark }
+    a.durabilityBack = levelHost:CreateTexture(nil, "BACKGROUND")
+    a.durabilityBack:SetSize(28, 12)
+    a.durabilityBack:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 1, 1)
+    a.durability = Font(levelHost, 9)
+    a.durability:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 2, 2)
+    a.durability:SetJustifyH("LEFT")
+    a.durabilityBack:Hide()
+    a.durability:Hide()
+    a.fonts = { a.name, a.enchant, a.track, a.level, a.durability, a.enchantMark, a.upgradeMark }
     for index = 1, MAX_PROVIDER_GEMS do
         local gem = NS.Safety.CreateChildFrame("Button", host)
         a.gems[index] = gem
@@ -475,7 +484,13 @@ function Gear.Paint(v, row)
     a.track:SetTextColor(NS.Theme.GetColor(a.wide and a.upgradeToken
         or (info.upgradeCurrent == info.upgradeMax and "dim" or "muted")))
     local r, g, b, alpha = NS.Theme.GetColor("ink")
-    a.levelBack:SetColorTexture(r, g, b, alpha * NS.Theme.GetMaterialOpacity(NS.Materials.input))
+    local inkAlpha = alpha * NS.Theme.GetMaterialOpacity(NS.Materials.input)
+    a.levelBack:SetColorTexture(r, g, b, inkAlpha)
+    if a.durabilityBack then a.durabilityBack:SetColorTexture(r, g, b, inkAlpha) end
+    if a.durability then
+        local d = row.durability
+        a.durability:SetTextColor(NS.Theme.GetColor(d and (d < .25 and "danger" or d < .6 and "warning" or "success") or "text"))
+    end
     local color = info.quality and ITEM_QUALITY_COLORS[info.quality]
     if color then
         a.level:SetTextColor(color.r, color.g, color.b, 1)
@@ -596,6 +611,46 @@ local function UpdateGems(a, info, element)
     end
 end
 
+local function PaintDurability(v, row, a, config)
+    local show = v.kind == "character" and config.showDurability ~= false and row.durability ~= nil
+    if a.durability then
+        if show then
+            SetText(a.durability, string.format("%d%%", row.durability * 100 + .5))
+            local d = row.durability
+            a.durability:SetTextColor(NS.Theme.GetColor(d < .25 and "danger" or d < .6 and "warning" or "success"))
+        end
+        a.durability:SetShown(show)
+        a.durabilityBack:SetShown(show)
+    end
+end
+
+function Gear.UpdateDurability(v, row)
+    if not CanLayout(v.host) or not v.host:IsVisible() then return end
+    local config = NS.DB.characterDetails
+    if v.forever then
+        local badge = row.levelBadge
+        if badge and CanLayout(badge.frame) then
+            NS.PaperDollChrome.UpdateBadge(row, badge.slot, row.audit, config, row.durability)
+        end
+        return
+    end
+    local a = row.annotation
+    if a and CanLayout(a.host) then PaintDurability(v, row, a, config) end
+end
+
+local function ApplyWideToggles(a, showEnchants, showUpgrade)
+    if not showEnchants then
+        a.enchantMark:Hide()
+        a.enchantCheck:Hide()
+    end
+    if not showUpgrade then
+        a.upgradeMark:Hide()
+        a.upgradeCheck:Hide()
+        a.upgradeBack:Hide()
+        a.upgradeFill:Hide()
+    end
+end
+
 function Gear.Update(v, row, slotName)
     if not CanLayout(v.host) or not v.host:IsVisible() then return end
     -- Inspect owns a separate set of native slots. Use the same read-only
@@ -603,12 +658,10 @@ function Gear.Update(v, row, slotName)
     local prefix = v.kind == "inspect" and "Inspect" or "Character"
     local slot = _G[prefix .. slotName]
     local config = NS.DB.characterDetails
-    local inline
-    if v.kind == "inspect" then inline = config.inlineGear ~= false
-    else inline = config.inlineGear ~= false and (config.view == "modern" or not config.view) end
+    local inline = config.inlineGear ~= false and (v.kind == "inspect" or config.view ~= "list")
     local canDraw = inline and NS.Safety.CanCreateRegions(slot, not NS.IsCombatLocked())
     if v.forever then
-        NS.PaperDollChrome.UpdateBadge(row, slot, canDraw and row.audit or nil)
+        NS.PaperDollChrome.UpdateBadge(row, slot, canDraw and row.audit or nil, config, row.durability)
         return
     end
     if not canDraw then
@@ -630,6 +683,10 @@ function Gear.Update(v, row, slotName)
     local wide = v.wide == true
     local legacy = not wide and (externalEnchant or externalTrack) or false
     Layout(a, row, legacy, wide)
+    local showLevel = config.showItemLevel ~= false and not ProviderText(element, "ilvl")
+    local showEnchants = config.showEnchants ~= false and not externalEnchant
+    local showUpgrade = config.showUpgradeTrack ~= false and not externalTrack
+    local showGems = config.showGems ~= false
     local status, token = CompactStatus(info)
     a.statusToken = token
     local progress = info.upgradeText
@@ -637,25 +694,23 @@ function Gear.Update(v, row, slotName)
     if wide then
         WideState(a, info)
         status = WideStatus(a, info)
-        if a.upgradeState == "unknown" then
-            progress = NS.L.GEAR_UPGRADE_UNKNOWN
-        elseif info.upgradeTrack and progress ~= "" then
-            progress = info.upgradeTrack .. "  " .. progress
-        end
+        if a.upgradeState == "unknown" then progress = NS.L.GEAR_UPGRADE_UNKNOWN
+        elseif info.upgradeTrack and progress ~= "" then progress = info.upgradeTrack .. "  " .. progress end
         SetText(a.name, info.name or NS.L.DOSSIER_LOADING)
+        ApplyWideToggles(a, showEnchants, showUpgrade)
     end
     SetText(a.enchant, status)
     SetText(a.track, progress)
     SetText(a.level, info.itemLevel and string.format("%d", info.itemLevel) or "--")
-    a.enchant:SetShown(not externalEnchant)
-    a.track:SetShown(not externalTrack)
-    a.status:SetShown(wide or (not externalEnchant and status ~= "")
-        or (not externalTrack and info.upgradeText ~= nil))
+    a.enchant:SetShown(showEnchants)
+    a.track:SetShown(showUpgrade)
+    a.status:SetShown(wide or (showEnchants and status ~= "") or (showUpgrade and info.upgradeText ~= nil))
     if not a.status:IsShown() then Leave(a.status) end
-    local showLevel = not ProviderText(element, "ilvl")
     a.level:SetShown(showLevel)
     a.levelBack:SetShown(showLevel)
-    UpdateGems(a, info, element)
+    PaintDurability(v, row, a, config)
+    if showGems then UpdateGems(a, info, element)
+    else for _, gem in ipairs(a.gems) do gem:Hide() Leave(gem) end end
     Gear.Paint(v, row)
     a.host:Show()
 end
@@ -664,7 +719,10 @@ function Gear.Hide(v)
     for _, row in ipairs(v.rows) do
         HideAnnotation(row.annotation)
         local badge = row.levelBadge
-        if badge and CanLayout(badge.frame) then badge.frame:Hide() end
+        if badge and CanLayout(badge.frame) then
+            badge.frame:Hide()
+            if badge.durFrame then badge.durFrame:Hide() end
+        end
     end
 end
 

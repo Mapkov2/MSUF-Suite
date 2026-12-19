@@ -658,6 +658,7 @@ NS.RegisterLocale("enUS", {
     ["Circular"] = "Circular",
     ["Continuous n=4"] = "Continuous n=4",
     ["Squircle n=6"] = "Squircle n=6",
+    ["Square"] = "Square",
     ["Pill"] = "Pill",
     ["choices"] = "choices",
     ["choice"] = "choice",
@@ -695,6 +696,9 @@ NS.RegisterLocale("enUS", {
     ["MSUF Forever Glass"] = "MSUF Forever Glass",
     ["Gallery"] = "Gallery",
     ["Glass"] = "Glass",
+    ["ModernUI2010"] = "ModernUI2010",
+    ["Sharp square panels, 1 px black borders, matte charcoal surfaces and classic blue focus."] =
+        "Sharp square panels, 1 px black borders, matte charcoal surfaces and classic blue focus.",
     ["Classic Grid"] = "Classic Grid",
     ["Ink & Sand"] = "Ink & Sand",
     ["Lilac"] = "Lilac",
@@ -775,4 +779,5 @@ NS.RegisterLocale("enUS", {
     ["Loading recipes…"] = "Loading recipes…",
     ["No matching recipes"] = "No matching recipes",
     ["Profitable recipes"] = "Profitable recipes",
+    ["Flat Blizzard activity buttons"] = "Flat Blizzard activity buttons",
 })

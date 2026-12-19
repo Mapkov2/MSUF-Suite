@@ -626,6 +626,84 @@ Shared.SkinIconButtonBase = SkinIconButtonBase
 Shared.SkinInput = SkinInput
 Shared.SkinScrollBar = SkinScrollBar
 Shared.SkinNode = SkinNode
+local panelButtonSlices = { "Left", "Middle", "Right" }
+local friendsListButtons = { "FriendsFrameAddFriendButton", "FriendsFrameSendMessageButton" }
+local whoFrameButtons = { "WhoFrameWhoButton", "WhoFrameAddFriendButton", "WhoFrameGroupInviteButton" }
+local friendsButtonSpec = {
+    role = "button", activeRole = "buttonPrimary",
+    useControlShape = true, pillHeight = 22, inset = 1, allowImplicitProtected = true,
+}
+
+local function ConcealPanelButtonSlices(button, owner)
+    for index = 1, #panelButtonSlices do
+        local slice = Field(button, panelButtonSlices[index])
+        if Safety.Public(slice) and Kit.ParentIs(slice, button) then
+            NS.Cosmetics.HideDecoration(slice, owner)
+        end
+    end
+end
+
+local function FinishFriendsButton(parent, button, owner, metrics)
+    if not Safety.Public(button) or not Kit.ParentIs(button, parent) or not CanSkin(button, true) then return end
+    local currentOwner = NS.ControlSkin.GetOwner(button)
+    if not currentOwner then
+        if not NS.ControlSkin.ApplyButton(button, owner, friendsButtonSpec) then return end
+        CountControl(owner, button, metrics)
+    elseif currentOwner ~= owner and currentOwner ~= "uipanel-buttons" then
+        return
+    end
+    ConcealPanelButtonSlices(button, owner)
+end
+
+local function FinishFriendsFrame(frame, owner, metrics)
+    local friendsList = Field(_G, "FriendsListFrame")
+    if Safety.Public(friendsList) and Kit.ParentIs(friendsList, frame) then
+        for index = 1, #friendsListButtons do
+            FinishFriendsButton(friendsList, Field(_G, friendsListButtons[index]), owner, metrics)
+        end
+    end
+    local ignoreList = Field(frame, "IgnoreListWindow")
+    if Safety.Public(ignoreList) and Kit.ParentIs(ignoreList, frame) then
+        FinishFriendsButton(ignoreList, Field(ignoreList, "UnignorePlayerButton"), owner, metrics)
+    end
+    local whoFrame = Field(_G, "WhoFrame")
+    if not Safety.Public(whoFrame) or not Kit.ParentIs(whoFrame, frame) then return end
+    for index = 1, #whoFrameButtons do
+        FinishFriendsButton(whoFrame, Field(_G, whoFrameButtons[index]), owner, metrics)
+    end
+    local whoInset = Field(_G, "WhoFrameListInset")
+    if Safety.Public(whoInset) and Kit.ParentIs(whoInset, whoFrame) and CanSkin(whoInset, true) then
+        AttachChildSurface(owner, whoInset, childPanelSpecs.panel, metrics)
+        FadeChrome(whoInset, owner)
+        Shared.ConcealPanelArt(whoInset, owner, metrics.rootChromeTargets)
+    end
+    local whoEdit = Field(_G, "WhoFrameEditBox")
+    if Safety.Public(whoEdit) and Kit.ParentIs(whoEdit, whoFrame) and CanSkin(whoEdit, true) then
+        SkinInput(whoEdit, owner, metrics, "WhoFrameEditBox")
+    end
+    local whoBar = Field(whoFrame, "ScrollBar")
+    if Safety.Public(whoBar) and Kit.ParentIs(whoBar, whoFrame) then
+        SkinScrollBar(whoBar, owner, metrics)
+    end
+end
+
+local function FinishGossipFooter(frame, owner, metrics)
+    local page = Field(frame, "GreetingPanel")
+    if not Safety.Public(page) or not Kit.ParentIs(page, frame) then return end
+    local button = Field(page, "GoodbyeButton")
+    if not Safety.Public(button) or not Kit.ParentIs(button, page) or not metrics.controlTargets[button] then return end
+    ConcealPanelButtonSlices(button, owner)
+end
+
+function Shared.FinishWindowControls(frame, owner, metrics)
+    if metrics.accentOnly then return end
+    if frame == Field(_G, "GossipFrame") then
+        FinishGossipFooter(frame, owner, metrics)
+    elseif frame == Field(_G, "FriendsFrame") then
+        FinishFriendsFrame(frame, owner, metrics)
+    end
+end
+
 -- TrackNode adopts direct child buttons, too. A dedicated native list paints
 -- its own actions and rows while the generic adapter owns only its shell.
 function Shared.SkinNativeListRoot(frame, owner, metrics)

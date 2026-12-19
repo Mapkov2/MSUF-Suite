@@ -202,6 +202,7 @@ local STRETCH_BUTTON_SPEC = {
     },
 }
 local CHECKBOX_SPEC = { role = "input", shape = "continuous", radius = 4, inset = 2 }
+local ROLE_CHECKBOX_SPEC = { role = "button", useControlShape = true, radius = 3, inset = 6 }
 
 local QUEUE_ROLES = { "RoleButtonTank", "RoleButtonHealer", "RoleButtonDPS", "RoleButtonLeader" }
 local APPLICATION_ROLES = { "TankButton", "HealerButton", "DamagerButton" }
@@ -236,6 +237,7 @@ local NAVIGATION_SPEC = {
 local CATEGORY_CARD_SPEC = {
     role = "card",
     activeRole = "navigationActive",
+    activeEdge = true,
     useControlShape = true,
     pillHeight = 46,
     radius = 6,
@@ -410,8 +412,10 @@ end
 
 local function SkinIconButton(state, button, spec)
     local normal = NS.Safety.Call(button, "GetNormalTexture")
+    local pushed = NS.Safety.Call(button, "GetPushedTexture")
     if not SkinControl(state, button, spec) then return false end
     Fade(state, normal)
+    Fade(state, pushed)
     return true
 end
 
@@ -434,8 +438,8 @@ local function SkinQueueControls(state)
         local dungeon, raid = Resolve("LFDQueueFrame" .. name), Resolve("RaidFinderQueueFrame" .. name)
         Fade(state, Field(dungeon, "background"))
         Fade(state, Field(raid, "background"))
-        SkinIconButton(state, Field(dungeon, "checkButton"), CHECKBOX_SPEC)
-        SkinIconButton(state, Field(raid, "checkButton"), CHECKBOX_SPEC)
+        SkinIconButton(state, Field(dungeon, "checkButton"), ROLE_CHECKBOX_SPEC)
+        SkinIconButton(state, Field(raid, "checkButton"), ROLE_CHECKBOX_SPEC)
     end
     Kit.FadeAtlas(state, Field(LFDQueueFrame, "Follower"), "spec-dividerline")
 end

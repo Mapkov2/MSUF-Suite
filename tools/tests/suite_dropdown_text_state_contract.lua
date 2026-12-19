@@ -133,6 +133,47 @@ Check(reported == 1, "state callback escaped its native boundary")
 NS.BlizzardYellow.TrackDropdown = repaint
 NS.Checkmarks.UntrackDropdown(button)
 NS.Checkmarks.UntrackDropdown(other)
+-- WowStyle1DropdownTemplate.Arrow atlas tinting across normal, hover, disabled and release.
+do
+    local roleColors = {
+        blizzardArrow = { 0.92, 0.92, 0.92, 1 },
+        blizzardExpandHover = { 0.16, 0.60, 0.90, 1 },
+        disabled = { 0.36, 0.36, 0.36, 0.82 },
+    }
+    local prevGetColor = NS.Theme.GetColor
+    NS.Theme.GetColor = function(role)
+        local c = roleColors[role] or desired
+        return c[1], c[2], c[3], c[4]
+    end
+    local style1 = Dropdown()
+    local arrow = { atlas = "common-dropdown-a-button", color = { 1, 1, 1, 1 }, desat = false }
+    function arrow:GetAtlas() return self.atlas end
+    function arrow:IsForbidden() return false end
+    function arrow:IsProtected() return false, false end
+    function arrow:GetVertexColor() return unpack(self.color) end
+    function arrow:SetVertexColor(r, g, b, a) self.color = { r, g, b, a or 1 } end
+    function arrow:IsDesaturated() return self.desat end
+    function arrow:SetDesaturated(v) self.desat = v == true end
+    style1.Arrow = arrow
+    function style1:OnButtonStateChanged()
+        if not self.enabled then arrow.atlas = "common-dropdown-a-button-disabled"
+        elseif self.over then arrow.atlas = "common-dropdown-a-button-hover"
+        else arrow.atlas = "common-dropdown-a-button" end
+        return "native state"
+    end
+    Check(NS.Checkmarks.TrackDropdown(style1, "pvp-dropdown"), "WowStyle1 dropdown was not tracked")
+    Check(arrow.desat and arrow.color[1] == 0.92, "WowStyle1 Arrow was not tinted with blizzardArrow")
+    style1.over = true
+    State(style1)
+    Check(arrow.desat and arrow.color[1] == 0.16, "WowStyle1 Arrow did not update to hover color")
+    style1.over, style1.enabled = false, false
+    State(style1)
+    Check(arrow.desat and arrow.color[1] == 0.36, "WowStyle1 Arrow did not update to disabled color")
+    Check(NS.Checkmarks.UntrackDropdown(style1), "WowStyle1 dropdown release failed")
+    Check(not arrow.desat and arrow.color[1] == 1 and arrow.color[2] == 1 and arrow.color[3] == 1,
+        "releasing WowStyle1 dropdown did not restore native Arrow tint")
+    NS.Theme.GetColor = prevGetColor
+end
 NS.BlizzardYellow.Restore()
 Check(NORMAL_FONT_COLOR.r == 1 and NORMAL_FONT_COLOR.g == 0.82 and NORMAL_FONT_COLOR.b == 0,
     "native color constant changed")

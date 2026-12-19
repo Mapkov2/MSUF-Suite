@@ -156,6 +156,17 @@ itemIcon.IconBorder.color = { 1, 1, 1, 1 }
 Check(ShowsColor(assert(IconSkin.Apply(itemIcon, "items", {})), 1, 1, 1),
     "an item border no longer reads its native quality colour")
 
+-- Live WoW shares texture region alpha and vertex alpha: Cosmetics.Fade
+-- sets nativeBorder alpha to 0, so GetVertexColor() returns alpha 0 while
+-- preserving the quality RGB. IconSkin must still paint visible lines.
+local fadedButton = Button()
+fadedButton.IconBorder.color = { 0.64, 0.21, 0.93, 0 }
+theme.iconBorderOpacity = 0.8
+local fadedState = assert(IconSkin.Apply(fadedButton, "character", {}))
+Check(ShowsColor(fadedState, 0.64, 0.21, 0.93) and math.abs(Lines(fadedState)[1].color[4] - 0.8) < 1e-6,
+    "IconSkin multiplied quality lines by the faded nativeBorder alpha (0)")
+theme.iconBorderOpacity = 1
+
 -- Disable hides the lines; enabling again shows them.
 IconSkin.DisableOwner("bags")
 Check(not Lines(state)[1].shown, "disable left an item border shown")

@@ -143,7 +143,9 @@ local function ApplyNow(state)
 
     Chrome.Window(state, root)
     Chrome.FadeNineSlice(state, root)
-    Fade(state, Field(root, "Bg"))
+    Chrome.Conceal(state, Field(root, "Bg"))
+    Chrome.Conceal(state, Field(root, "TopTileStreaks"))
+    Chrome.Conceal(state, Field(root, "Background"))
     Chrome.FadePortraits(state, root, _G.InspectFramePortrait)
 
     Chrome.SkinInset(state, _G.InspectFrameInset or Field(root, "Inset"))

@@ -456,6 +456,39 @@ function AdapterKit.FadeNineSlice(context, nineSlice)
     return true
 end
 
+-- Hides and alpha-fades fixed native decorative textures outside combat so
+-- Blizzard's theme, layout and vertex-color repaints cannot reveal them again.
+-- In combat falls back to plain alpha fade on safe targets; the post-combat
+-- pass upgrades the ledger cleanly to FadeDecoration.
+function AdapterKit.ConcealDecoration(context, region)
+    if not CanPaint(region) then return false end
+    if not NS.IsCombatLocked() and NS.Cosmetics.FadeDecoration(region, context.owner) == true then
+        return true
+    end
+    return NS.Cosmetics.Fade(region, context.owner) == true
+end
+
+local function ConcealPiece(region, context)
+    AdapterKit.ConcealDecoration(context, region)
+end
+
+local function ConcealTextureRegion(region, context)
+    if AdapterKit.ObjectType(region) == "Texture" then AdapterKit.ConcealDecoration(context, region) end
+end
+
+function AdapterKit.ConcealNineSlice(context, nineSlice)
+    if not CanPaint(nineSlice) then return false end
+    NS.Cosmetics.VisitNineSlice(nineSlice, ConcealPiece, context)
+    AdapterKit.ForEachRegion(nineSlice, ConcealTextureRegion, context)
+    return NS.Cosmetics.Fade(nineSlice, context.owner) == true
+end
+
+function AdapterKit.ConcealRegions(context, frame)
+    if not CanPaint(frame) then return false end
+    AdapterKit.ForEachRegion(frame, ConcealTextureRegion, context)
+    return NS.Cosmetics.Fade(frame, context.owner) == true
+end
+
 -- Zero vertex alpha survives Blizzard's own region-alpha animations.
 function AdapterKit.SuppressVertexAlpha(context, region)
     return CanPaint(region) and NS.Cosmetics.SuppressVertexAlpha(region, context.owner) == true

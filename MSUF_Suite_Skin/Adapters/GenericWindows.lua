@@ -427,6 +427,7 @@ NS.GenericWindowsShared = {
     HasChrome = HasChrome,
     FadeDialogBorderChrome = FadeDialogBorderChrome,
     FadeChrome = FadeChrome,
+    ConcealPanelArt = ConcealPanelArt,
     ConcealPortraitChrome = ConcealPortraitChrome,
     FadeAtlasRegions = FadeAtlasRegions,
     EnsureThemeListener = EnsureThemeListener,

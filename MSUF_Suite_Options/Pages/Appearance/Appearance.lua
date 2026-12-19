@@ -387,6 +387,10 @@ local function BuildShape(ctx, b, skin)
         nil, nil, nil, skin.Theme.SetAppearance)
     ConfigRow(skin, shape, "shape", "Hover strength", "theme", "hoverIntensity", "slider", nil,
         0, 1, 0.05, skin.Theme.SetAppearance)
+    ConfigRow(skin, shape, "shape", "Flat Blizzard activity buttons", "theme", "flatBlizzardButtons", "toggle", nil,
+        nil, nil, nil, skin.Theme.SetAppearance)
+    shape[#shape].tooltip = Tr(
+        "Replaces Blizzard's illustrated activity buttons (such as PvP queues) with flat themed buttons.")
     shape[#shape + 1] = Row("toggle", "Menu animations", "theme.menuAnimations", "shape",
         function() return skin.DB.theme.menuAnimations ~= false end,
         function(value) Change(skin, "Menu animations", "theme.menuAnimations",

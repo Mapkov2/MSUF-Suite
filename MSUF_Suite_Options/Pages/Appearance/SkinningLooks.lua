@@ -4,7 +4,7 @@ local _, P = ...
 local Suite, Store, Tr = P.Suite, P.SkinningStore, P.Tr
 local Looks = {}
 P.SkinningLooks = Looks
-local ORDER = { "midnightDark", "midnight", "cleanModern", "classColor", "foreverGlass" }
+local ORDER = { "midnightDark", "midnight", "cleanModern", "classColor", "foreverGlass", "modernUI2010" }
 local CURRENT = P.LookPage.CURRENT
 local memory
 
@@ -95,7 +95,8 @@ end
 -- Only a difference from both the palette and those defaults calls for a fresh application.
 local function AlreadyApplied(skin, key)
     local db, looks = Suite.DB.suite, Suite.SuiteLooks
-    if key ~= db.globalLook or key ~= skin.DB.theme.look then return false end
+    local shared = looks.indexes[key]
+    if key ~= skin.DB.theme.look or (shared and key ~= db.globalLook) then return false end
     local probe = { theme = {}, geometry = {}, icons = { microMenu = {} } }
     if not skin.Theme.StyleProfile(probe, key) then return false end
     if not Matches(skin.DB, probe) then
@@ -103,6 +104,7 @@ local function AlreadyApplied(skin, key)
         local micro = setmetatable(probe.icons.microMenu, { __index = skin.DB.icons.microMenu })
         if not skin.AlignRetailPanelMicroBar(micro) or not Matches(skin.DB, probe) then return false end
     end
+    if not shared then return true end
     local defaults
     for _, id in ipairs(Suite.SuiteOrder) do
         local config = db.modules[id]
@@ -143,8 +145,9 @@ local function Selected(skin, state)
         end
     end
     local name, modules = skin.DB.theme.look, Suite.DB.suite.modules
+    local shared = Suite.SuiteLooks.indexes[name]
     local wear = state.named[name]
-    if not (wear and Suite.DB.suite.globalLook == name and Wears(skin, wear)) then return end
+    if not (wear and (not shared or Suite.DB.suite.globalLook == name) and Wears(skin, wear)) then return end
     -- A module edited after the pick (a bag color) unmarks the card, so a click applies the look again.
     for id, values in pairs(wear.modules) do
         if not Matches(modules[id] or {}, values) then return end
@@ -167,7 +170,7 @@ end
 -- keeps its normal history label, including when a legacy style has no Suite look.
 function Looks.Apply(skin, key)
     local shared = Suite.SuiteLooks.indexes[key]
-    if shared and AlreadyApplied(skin, key) then
+    if AlreadyApplied(skin, key) then
         if memory then
             local state = Memory(skin)
             state.preferred, state.checked = key, P.dataRevision
@@ -177,9 +180,9 @@ function Looks.Apply(skin, key)
     local state = Memory(skin)
     if shared then RememberModules(state, key) end
     local ok = skin.Theme.ApplyLook(key)
-    if shared and ok then
+    if ok then
         local wear = Capture(skin)
-        wear.modules = ModuleWear(state)
+        wear.modules = shared and ModuleWear(state) or {}
         state.named[key], state.preferred, state.checked = wear, key, nil
     end
     return ok
@@ -284,6 +287,9 @@ local function Picture(frame, profile)
     panel:SetPoint("CENTER")
     Plate(panel, 0, 0, 220, 138, colors.background, colors.border, geometry, theme.shellOpacity)
     Box(panel, 1, 27, 218, 1, colors.border)
+    local accent = colors.accent
+    local bright = accent and (0.2126 * accent[1] + 0.7152 * accent[2] + 0.0722 * accent[3]) >= 0.12
+    Box(panel, 0, 0, 220, 3, bright and accent or colors.rim or colors.border)
     Caption(panel, "Character", 8, 8, 204, colors.title)
     Caption(panel, "x", 200, 8, 14, colors.accent)
     for index = 1, 4 do

@@ -281,7 +281,7 @@ local function SurfaceTokens(state)
         if isButton then
             AddToken(tokens, "hover")
             AddToken(tokens, "pressed")
-            AddToken(tokens, "disabled")
+            AddToken(tokens, "ink")
         elseif hasHover then
             AddToken(tokens, "hover")
         end
@@ -333,8 +333,8 @@ local function RefreshButtonState(state, geometry)
     state.highlight:SetVertexColor(hover[1], hover[2], hover[3], hover[4] * hoverScale)
     local pressed = getColor("pressed")
     state.pushed:SetVertexColor(pressed[1], pressed[2], pressed[3], pressed[4] * visibleScale)
-    local disabled = getColor("disabled")
-    state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (0.45 * visibleScale))
+    local disabled = getColor("ink")
+    state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (0.62 * visibleScale))
     state.btnPaintGen, state.btnPaintVis, state.btnPaintGeo = paintGeneration, visible, geometry
 end
 

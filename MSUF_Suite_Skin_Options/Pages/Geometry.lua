@@ -93,6 +93,11 @@ local function BuildControls(page)
     end, function(value)
         NS.Theme.SetAppearance("hoverIntensity", value)
     end, 520, O.Percent))
+    Add(O.CreateToggle(list, L["Flat Blizzard activity buttons"], function()
+        return NS.DB.theme.flatBlizzardButtons == true
+    end, function(value)
+        NS.Theme.SetAppearance("flatBlizzardButtons", value)
+    end, 520))
     Add(O.CreateToggle(list, L["Two-color material gradients"], function()
         return NS.DB.theme.gradient
     end, function(value)

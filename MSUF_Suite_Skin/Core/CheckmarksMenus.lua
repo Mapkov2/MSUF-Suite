@@ -16,6 +16,9 @@ local Getter = Shared.Getter
 local CanTrack = Shared.CanTrack
 local OwnerSet = Shared.OwnerSet
 local WalkControlTree = Shared.WalkControlTree
+local Noop = function() end
+local ApplyTexture = Shared.ApplyTexture or Noop
+local RestoreOwnedTexture = Shared.RestoreOwnedTexture or Noop
 local FocusOpen, FocusClose, FocusRelease = function() end, function() end, function() end
 local focusSerial = 0
 function Checkmarks.SetMenuFocusProvider(open, close, release)
@@ -54,6 +57,7 @@ local function OnMenuOpen(state, dropdown)
     if not NS.DB or not NS.DB.enabled then return end
     dropdown = dropdown or state.button
     BlizzardYellow.TrackDropdown(dropdown)
+    ApplyTexture(Field(dropdown, "Arrow"), state.owner)
     local menu = Field(dropdown, "menu")
     focusSerial = focusSerial + 1
     FocusOpen(state, dropdown, menu)
@@ -79,6 +83,7 @@ function Checkmarks.UntrackDropdown(button)
     if not state then return false end
     NS.NativeMenuRows.Close(button, true)
     FocusRelease(state)
+    RestoreOwnedTexture(Field(button, "Arrow"), state.owner)
     if type(button.UnregisterCallback) == "function" then
         button:UnregisterCallback(state.event, state)
         button:UnregisterCallback(state.closeEvent, state)
@@ -96,9 +101,10 @@ end
 -- Keep one post-hook per adopted control; released owners leave it inert.
 local dropdownStateHooks = setmetatable({}, { __mode = "k" })
 local function OnDropdownStateChanged(button)
-    if not CanTrack(button) or not Checkmarks.dropdowns[button]
-        or not NS.DB or not NS.DB.enabled then return end
+    local state = Checkmarks.dropdowns[button]
+    if not state or not CanTrack(button) or not NS.DB or not NS.DB.enabled then return end
     BlizzardYellow.TrackDropdown(button)
+    ApplyTexture(Field(button, "Arrow"), state.owner)
 end
 
 local function TrackDropdownState(button)
@@ -115,6 +121,7 @@ function Checkmarks.TrackDropdown(button, owner)
     local event = DropdownButtonMixin.Event.OnMenuOpen
     local closeEvent = DropdownButtonMixin.Event.OnMenuClose
     BlizzardYellow.TrackDropdown(button)
+    ApplyTexture(Field(button, "Arrow"), owner)
     TrackDropdownState(button)
     local existing = Checkmarks.dropdowns[button]
     if existing and existing.owner == owner and existing.event == event then

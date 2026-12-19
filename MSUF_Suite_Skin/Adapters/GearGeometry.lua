@@ -399,14 +399,33 @@ local function ApplyModel(v, model, plan, ratio, controls)
     if controls then Layer(v, controls, "LOW") end
     FadeTextures(v, Safety.Field(model, "BackgroundTopLeft"), Safety.Field(model, "BackgroundTopRight"),
         Safety.Field(model, "BackgroundBotLeft"), Safety.Field(model, "BackgroundBotRight"),
+        CharacterModelFrameBackgroundTopLeft, CharacterModelFrameBackgroundTopRight,
+        CharacterModelFrameBackgroundBotLeft, CharacterModelFrameBackgroundBotRight,
         PaperDollInnerBorderTopLeft, PaperDollInnerBorderTopRight, PaperDollInnerBorderBottomLeft,
         PaperDollInnerBorderBottomRight, PaperDollInnerBorderLeft, PaperDollInnerBorderRight,
         PaperDollInnerBorderTop, PaperDollInnerBorderBottom, PaperDollInnerBorderBottom2)
-    -- Blizzard sets the overlay alpha on every native PaperDoll show.
-    NS.Cosmetics.SuppressVertexAlpha(Safety.Field(model, "BackgroundOverlay"), v)
+    -- Blizzard sets the overlay alpha on every native PaperDoll show (parentKey on Forever, global on Retail).
+    local fieldOverlay = Safety.Field(model, "BackgroundOverlay")
+    local globalOverlay = CharacterModelFrameBackgroundOverlay
+    NS.Cosmetics.SuppressVertexAlpha(fieldOverlay, v)
+    if globalOverlay and globalOverlay ~= fieldOverlay then
+        NS.Cosmetics.SuppressVertexAlpha(globalOverlay, v)
+        FadeTextures(v, globalOverlay)
+    end
+    FadeTextures(v, fieldOverlay)
 end
 
 local CoverOpening
+local flyoutHooked
+
+local function RaiseFlyout()
+    local v = layout
+    if not v or v.releasing or NS.IsCombatLocked() then return end
+    local flyout = Safety.Field(_G, "EquipmentFlyoutFrame")
+    if not flyout or not CanLayout(flyout) or not Read(flyout, "GetFrameStrata")
+        or not Read(flyout, "GetFrameLevel") then return end
+    Layer(v, flyout, v.plan.strata, v.plan.closeLevel + 20)
+end
 
 function CharacterGeometry.Apply(root, plan)
     if NS.IsCombatLocked() or root ~= CharacterFrame or not CanLayout(root) then return false end
@@ -428,6 +447,14 @@ function CharacterGeometry.Apply(root, plan)
     if closeScale then Scale(v, close, closeScale) end
     Place(v, close, "TOPLEFT", root, "TOPLEFT", plan.close.x / closeRatio, -plan.close.y / closeRatio)
     Layer(v, close, plan.strata, plan.closeLevel)
+    local flyout = Safety.Field(_G, "EquipmentFlyoutFrame")
+    if flyout and CanLayout(flyout) and Read(flyout, "GetFrameStrata") and Read(flyout, "GetFrameLevel") then
+        Layer(v, flyout, plan.strata, plan.closeLevel + 20)
+        if not flyoutHooked then
+            flyoutHooked = true
+            Safety.HookScript(flyout, "OnShow", RaiseFlyout)
+        end
+    end
     if v.presentation then PaintCharacterChrome(v) end
     v.applying = nil
     NS.ContentMotion.SetOpeningCover(root, CoverOpening)
@@ -523,7 +550,7 @@ end
 -- opening frame hides it already (ContentMotion.SetOpeningCover) instead of
 -- fading the whole CharacterFrame tree, and SetGlass adopts this early glass.
 -- An open the Suite does not take over gets the native window back two frames
--- later. The cover never starts in combat, under the Gamepad UI, on Retail,
+-- later. The cover never starts in combat, under the Gamepad UI,
 -- outside Glass or before the view has shown Glass once (coverSurface).
 local function SettleCover(glass, tick)
     local v = layout
@@ -540,7 +567,7 @@ end
 
 CoverOpening = function(root)
     local v = layout
-    if not NS.Client.isForever or not v or v.root ~= root or v.glass or not v.coverSurface or NS.IsCombatLocked()
+    if not v or v.root ~= root or v.glass or not v.coverSurface or NS.IsCombatLocked()
         or NS.Client.IsGamepadUI() or not NS.Surface.UsesGlassCompositing() then return false end
     -- No refresh: model and slots follow the root (alpha 0) until SetGlass.
     StartGlass(v, v.coverSurface)
@@ -561,7 +588,7 @@ end
 
 function CharacterGeometry.SetGlass(root, surface, enabled, modelVisible, gearVisible, refresh)
     local v = layout
-    if not NS.Client.isForever or not v or v.root ~= root then return false end
+    if not v or v.root ~= root then return false end
     local glass = v.glass
     -- A deliberate disable (look, Gamepad UI, classic view, unthemed) with the
     -- view open ends the opening cover; a close (view hidden) keeps it.

@@ -35,7 +35,7 @@ local regionSets = {
         "LeftHighlight", "MiddleHighlight", "RightHighlight",
     },
     searchBox = {
-        "Left", "Middle", "Right", "Background",
+        "Left", "Middle", "Right", "Background", "Backdrop",
         "LeftTex", "MiddleTex", "RightTex",
     },
 }

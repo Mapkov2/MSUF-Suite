@@ -1080,13 +1080,66 @@ end
 assert(namespace.Defaults.theme.look == defaultLook
     and namespace.Defaults.theme.preset == namespace.LookPresets[defaultLook].palette,
     "fresh skin profile did not start with the client's look")
-assert(#namespace.LookOrder == 5
+assert(#namespace.LookOrder == 6
     and namespace.LookOrder[1] == "cleanModern"
     and namespace.LookOrder[2] == "midnight"
     and namespace.LookOrder[3] == "foreverGlass"
     and namespace.LookOrder[4] == "midnightDark"
-    and namespace.LookOrder[5] == "classColor",
-    "Skinning menu must expose Clean Modern, Blue, Forever, Dark and Class Style")
+    and namespace.LookOrder[5] == "classColor"
+    and namespace.LookOrder[6] == "modernUI2010",
+    "Skinning menu must expose Clean Modern, Blue, Forever, Dark, Class Style and ModernUI2010")
+do
+    local elv = namespace.LookPresets.modernUI2010
+    assert(elv and elv.label == "ModernUI2010" and elv.palette == "modernUI2010"
+        and elv.geometry.family == "square" and elv.geometry.controlShape == "square"
+        and elv.geometry.border == 1 and elv.appearance.gradient == false
+        and elv.appearance.materialDepth == 0 and elv.appearance.hoverStyle == "outline",
+        "ModernUI2010 look preset lost its flat square 1px border definition")
+    assert(namespace.Theme.ValidateLook("modernUI2010"), "ModernUI2010 look preset failed ValidateLook")
+    local colors = namespace.PresetOverrides.modernUI2010
+    assert(colors and colors.background[4] == 0.820 and colors.border[1] == 0 and colors.border[2] == 0
+        and colors.border[3] == 0 and colors.accent[1] == 0.090 and colors.accent[2] == 0.520
+        and colors.accent[3] == 0.820 and colors.hover[1] == 0.090 and colors.hover[2] == 0.520
+        and colors.hover[3] == 0.820 and colors.blizzardYellow[1] == 0.920
+        and colors.blizzardYellow[2] == 0.920 and colors.blizzardYellow[3] == 0.920
+        and colors.active[1] == 0.155 and colors.active[2] == 0.155 and colors.active[3] == 0.155
+        and colors.checkmark[1] == 0.090 and colors.checkmark[2] == 0.520 and colors.checkmark[3] == 0.820,
+        "ModernUI2010 Dark palette lost its charcoal active surface, white text, black border or blue focus colors")
+    assert(namespace.Defaults.theme.flatBlizzardButtons == true,
+        "flatBlizzardButtons must default on so Blizzard activity cards match Premade Groups")
+    for lookName, preset in pairs(namespace.LookPresets) do
+        if lookName ~= "custom" then
+            assert(preset.appearance and preset.appearance.flatBlizzardButtons == true,
+                "skin look preset " .. lookName .. " must default flatBlizzardButtons on")
+            assert(namespace.Theme.ValidateLook(lookName), "skin look preset failed ValidateLook: " .. lookName)
+        end
+    end
+    local previousFlat = namespace.DB.theme.flatBlizzardButtons
+    local previousLook = namespace.DB.theme.look
+    assert(namespace.Theme.SetAppearance("flatBlizzardButtons", false)
+        and namespace.DB.theme.flatBlizzardButtons == false
+        and namespace.DB.theme.look == previousLook,
+        "toggling flatBlizzardButtons must persist without detaching the active look")
+    assert(namespace.Theme.ApplyLook("modernUI2010") and namespace.DB.theme.flatBlizzardButtons == true,
+        "applying a skin look preset must restore flatBlizzardButtons=true")
+    assert(namespace.Theme.ApplyLook(previousLook)
+        and namespace.Theme.SetAppearance("flatBlizzardButtons", previousFlat),
+        "restoring previous look and flatBlizzardButtons must succeed")
+    -- Profiles saved on revision 54 before flatBlizzardButtons defaulted on
+    -- upgrade cleanly to true; an explicit opt-out at revision 55 stays false.
+    local rev54 = namespace.CopyValue(namespace.Defaults)
+    rev54.revision = 54
+    rev54.theme.flatBlizzardButtons = false
+    namespace.Database.Normalize(rev54)
+    assert(rev54.revision == namespace.Defaults.revision and rev54.theme.flatBlizzardButtons == true,
+        "revision 54 profile kept stale flatBlizzardButtons=false instead of upgrading")
+    local rev55 = namespace.CopyValue(namespace.Defaults)
+    rev55.revision = 55
+    rev55.theme.flatBlizzardButtons = false
+    namespace.Database.Normalize(rev55)
+    assert(rev55.theme.flatBlizzardButtons == false,
+        "explicit revision 55 opt-out of flatBlizzardButtons was overwritten")
+end
 do
     local saved = namespace.CopyValue(namespace.Defaults)
     saved.revision = 33
@@ -2036,7 +2089,7 @@ if simulateForever then
         "Forever profession background did not restore after disabling")
     _G.ProfessionsFrame = nil
 end
-assert(looks == 5 and palettes >= 5,
+assert(looks == 6 and palettes >= 6,
     "Client look catalog or palette collection changed")
 
 local private = {}
@@ -2126,7 +2179,7 @@ do
     local retail = { Client = { flavor = "Mainline", isMainline = true, isForever = false } }
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", retail)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", retail)
-    assert(retail.Defaults.theme.look == "cleanModern" and #retail.LookOrder == 5,
+    assert(retail.Defaults.theme.look == "cleanModern" and #retail.LookOrder == 6,
         "the Retail skin client did not start with Clean Modern")
 end
 do

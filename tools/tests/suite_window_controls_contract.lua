@@ -1575,12 +1575,20 @@ NS.Registry = NS.Registry or { AddListener = function() end }
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterTextColors.lua"))("MSUF_Suite_Skin", NS)
 NS.GenericWindows = { IsCategoryEnabled = function() return true end }
+NS.SuiteOwnership.Owns = function() return false end
+NS.SuiteOwnership.Owned = function() return false end
 NS.Surface = {
     Attach = function() return true end,
     Ensure = function() return true end,
     SetVisible = function() end,
 }
-NS.Cosmetics = { FadeNineSlice = function() end, RestoreOwner = function() end }
+NS.Cosmetics = {
+    Fade = function() return true end,
+    FadeDecoration = function() return true end,
+    FadeNineSlice = function() end,
+    VisitNineSlice = function() end,
+    RestoreOwner = function() end,
+}
 NS.CharacterDetails = { Apply = function() end, Disable = function() end }
 local inspectMotion
 NS.MenuMotion = {

@@ -10,13 +10,8 @@ local EPSILON = 0.000001
 local Clamp = NS.Clamp
 local IsListed = NS.IsListed
 
-local function Round(value)
-    return math.floor(value + 0.5)
-end
-
-local function IsForever()
-    return NS.Client.isForever
-end
+local function Round(value) return math.floor(value + 0.5) end
+local function IsForever() return NS.Client.isForever end
 
 local function MergeDefaults(target, defaults)
     for key, value in pairs(defaults) do
@@ -94,7 +89,8 @@ local function ReplaceFactoryRGB(current, old, desired)
     end
 end
 
-local CHARACTER_DETAIL_TOGGLES = { "enabled", "expanded", "styleEQoL", "inlineGear", "wideLayout" }
+local CHARACTER_DETAIL_TOGGLES = { "enabled", "expanded", "styleEQoL", "inlineGear", "wideLayout",
+    "showItemLevel", "showEnchants", "showGems", "showUpgradeTrack", "showDurability" }
 local CHARACTER_STAT_TOGGLES = { "enabled", "diminishingReturns" }
 local CHARACTER_VIEWS = { modern = true, list = true, classic = true }
 
@@ -281,7 +277,7 @@ end
 local function NormalizeTheme(theme, revision)
     local defaults = NS.Defaults.theme
     theme.gradient = theme.gradient ~= false
-    theme.solidSurfaces = theme.solidSurfaces == true
+    theme.solidSurfaces, theme.flatBlizzardButtons = theme.solidSurfaces == true, theme.flatBlizzardButtons ~= false or (revision > 0 and revision < 55)
     ClampRanges(theme, NS.AppearanceRanges)
     theme.windowOutlineMatchTooltip = theme.windowOutlineMatchTooltip == true
     if theme.itemTooltipStyle ~= "card" then theme.itemTooltipStyle = "compact" end

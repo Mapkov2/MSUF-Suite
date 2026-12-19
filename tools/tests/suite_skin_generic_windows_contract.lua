@@ -3193,12 +3193,18 @@ Section("major windows pvp categories", function()
     _G.TrainingGroundsFrame.BonusTrainingGroundList = trainingList
     local paintedPvP = {}
     local pvpApplyButton = NS.ControlSkin.ApplyButton
+    local pvpDisable = NS.ControlSkin.Disable
+    local pvpIsApplied = NS.ControlSkin.IsApplied
     -- Exercise the real fade path. HonorFrameBonusFrame_Update restores the BG
     -- and Brawl alphas, but only updates the title and reward for Arena1Button.
     local surface = { kind = "button" }
     local controls = setmetatable({
         Registry = { GetSurface = function() return surface end },
-        Surface = { SkinOwnedButton = function() return surface end, EnsureOwnedButtonHighlightLayer = function() end },
+        Surface = {
+            SkinOwnedButton = function() return surface end,
+            EnsureOwnedButtonHighlightLayer = function() end,
+            SetVisible = function() end,
+        },
     }, { __index = NS })
     assert(loadfile(skin .. "Rendering/ControlSkin.lua"))("MSUF_Suite_Skin", controls)
     NS.ControlSkin.ApplyButton = function(button, owner, spec)
@@ -3206,17 +3212,30 @@ Section("major windows pvp categories", function()
         if button.NormalTexture then return controls.ControlSkin.ApplyButton(button, owner, spec) end
         return {}
     end
+    NS.ControlSkin.IsApplied = controls.ControlSkin.IsApplied
+    NS.ControlSkin.Disable = controls.ControlSkin.Disable
+    local prevFadeDec = NS.Cosmetics.FadeDecoration
+    NS.Cosmetics.FadeDecoration = function() return false end
+    local prevDBNative = NS.DB
+    NS.DB = { theme = { flatBlizzardButtons = false } }
     NS.MajorWindows.Apply("major")
-    NS.ControlSkin.ApplyButton = pvpApplyButton
     for _, key in ipairs(bonusKeys) do
         local button = bonus[key]
-        Expect(controls.ControlSkin.IsApplied(button), "Quick Match lost its button skin on " .. key)
+        Expect(not controls.ControlSkin.IsApplied(button),
+            "native PvP mode painted a conflicting button skin over rounded art on " .. key)
         Expect(button.NormalTexture.alpha == (key == "BrawlButton2" and 0.5 or 1),
-            "Quick Match hid the native enabled or disabled texture on " .. key)
+            "native Quick Match hid the enabled or disabled texture on " .. key)
     end
+    NS.DB = { theme = { flatBlizzardButtons = true } }
+    NS.MajorWindows.RefreshPVPButtons()
     Expect(paintedPvP[trainingList.RandomTrainingGroundBGButton]
         and paintedPvP[trainingList.RandomTrainingGroundArenaButton],
         "the 12.1.5 and Forever Training Grounds battleground button stayed unskinned (P2-2)")
+    NS.Cosmetics.FadeDecoration = prevFadeDec
+    NS.ControlSkin.ApplyButton = pvpApplyButton
+    NS.ControlSkin.IsApplied = pvpIsApplied
+    NS.ControlSkin.Disable = pvpDisable
+    NS.DB = prevDBNative
     local indicators = NS.MajorWindows.indicators
     Expect(indicators[queue.CategoryButton1] ~= nil and indicators[queue.CategoryButton3] ~= nil
         and indicators[queue.CategoryButton4] ~= nil,
@@ -3224,6 +3243,147 @@ Section("major windows pvp categories", function()
     NS.MajorWindows.Disable("major")
     _G.PVPUIFrame, _G.PVPQueueFrame, _G.HonorFrame = nil, nil, nil
     _G.LFGListPVPStub, _G.TrainingGroundsFrame = nil, nil
+
+    -- Flat Blizzard activity buttons (default on): conceals native NormalTexture
+    -- and SelectedTexture even after native SetAlpha/Show resets, fades
+    -- ShadowOverlay, syncs active surface state across Bonus, Training Grounds
+    -- and Specific Battlegrounds rows, styles PvP role checks with button inset 6,
+    -- and restores native art without colliding button skins when turned off.
+    local prevCosmetics, prevSetActive = NS.Cosmetics, NS.Surface.SetActive
+    local prevControlApply, prevControlApplied, prevControlDisable =
+        NS.ControlSkin.ApplyButton, NS.ControlSkin.IsApplied, NS.ControlSkin.Disable
+    assert(loadfile(skin .. "../MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite_Skin", NS)
+    local activeStates, controlApplied = {}, {}
+    NS.Surface.SetActive = function(target, active) activeStates[target] = active == true; return true end
+    NS.ControlSkin.ApplyButton = function(button, _, spec)
+        controlApplied[button] = spec
+        return {}
+    end
+    NS.ControlSkin.IsApplied = function(button) return controlApplied[button] ~= nil end
+    NS.ControlSkin.Disable = function(button) controlApplied[button] = nil; return true end
+    local function Tex(parent, alpha, shown)
+        local t = { alpha = alpha or 1, shown = shown ~= false }
+        function t:GetParent() return parent end
+        function t:GetObjectType() return "Texture" end
+        function t:GetAlpha() return self.alpha end
+        function t:SetAlpha(v) self.alpha = v end
+        function t:SetVertexColor(_, _, _, a) if a then self.alpha = a end end
+        function t:IsShown() return self.shown end
+        function t:Show() self.shown = true end
+        function t:Hide() self.shown = false end
+        function t:SetShown(v) self.shown = v == true end
+        return t
+    end
+    _G.PVPUIFrame = Frame("PVPUIFrame")
+    _G.PVPQueueFrame = Frame("PVPQueueFrame")
+    _G.HonorFrame = Frame("HonorFrame")
+    _G.HonorFrame.BonusFrame = Frame("BonusFrame")
+    local bonusShadow = Tex(_G.HonorFrame.BonusFrame, 1, true)
+    _G.HonorFrame.BonusFrame.ShadowOverlay = bonusShadow
+    local randBG = Frame("RandomBGButton")
+    randBG.NormalTexture = Tex(randBG, 1, true)
+    randBG.SelectedTexture = Tex(randBG, 1, true)
+    _G.HonorFrame.BonusFrame.RandomBGButton = randBG
+    _G.HonorFrame.BonusFrame.selectedButton = randBG
+    local skirmish = Frame("Arena1Button")
+    skirmish.NormalTexture = Tex(skirmish, 1, true)
+    skirmish.SelectedTexture = Tex(skirmish, 1, false)
+    _G.HonorFrame.BonusFrame.Arena1Button = skirmish
+    local roleList = Frame("RoleList")
+    local dpsIcon = Frame("DPSIcon")
+    local dpsCheck = Frame("DPSCheck")
+    dpsCheck.pushed = Tex(dpsCheck, 1, true)
+    function dpsCheck:GetPushedTexture() return self.pushed end
+    dpsIcon.checkButton = dpsCheck
+    roleList.DPSIcon = dpsIcon
+    _G.HonorFrame.RoleList = roleList
+    local specRow = Frame("SpecificBGRow")
+    specRow.bgID = 7
+    specRow.SelectedTexture = Tex(specRow, 1, true)
+    local specBox = Frame("SpecificScrollBox")
+    specBox.selectionID = 7
+    function specBox:RegisterCallback(event, cb, owner) self.cb, self.cbEvent, self.cbOwner = cb, event, owner end
+    function specBox:UnregisterCallback(event, owner)
+        if self.cbEvent == event and self.cbOwner == owner then self.cb, self.cbEvent, self.cbOwner = nil, nil, nil end
+    end
+    function specBox:HasView() return true end
+    function specBox:ForEachFrame(fn) fn(specRow) end
+    _G.HonorFrame.SpecificScrollBox = specBox
+    _G.TrainingGroundsFrame = Frame("TrainingGroundsFrame")
+    local tgList = Frame("BonusTrainingGroundList")
+    local tgShadow = Tex(tgList, 1, true)
+    tgList.ShadowOverlay = tgShadow
+    local tgBG = Frame("RandomTrainingGroundBGButton")
+    tgBG.NormalTexture = Tex(tgBG, 1, true)
+    tgBG.SelectedTexture = Tex(tgBG, 1, true)
+    tgBG.queueOption = "RandomTrainingGroundBG"
+    function tgBG:IsSelected() return tgList.selectedQueueOption == self.queueOption end
+    function tgBG:RefreshSelectedHighlight() self.SelectedTexture:SetShown(self:IsSelected()) end
+    function tgBG:SetButtonState(enabled) self.NormalTexture:SetAlpha(enabled and 1 or 0.5) end
+    function tgList:SetSelectedQueueOption(opt) self.selectedQueueOption = opt; tgBG:RefreshSelectedHighlight() end
+    function tgList:Refresh() tgBG:RefreshSelectedHighlight() end
+    tgList.selectedQueueOption = "RandomTrainingGroundBG"
+    tgList.RandomTrainingGroundBGButton = tgBG
+    _G.TrainingGroundsFrame.BonusTrainingGroundList = tgList
+    local prevScrollMixin = _G.ScrollBoxListMixin
+    _G.ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame" } }
+    _G.HonorFrameBonusFrame_Update = function()
+        _G.HonorFrame.BonusFrame.selectedButton = skirmish
+        skirmish.SelectedTexture:Show()
+    end
+    _G.HonorFrameBonusFrame_SelectButton = function(button)
+        _G.HonorFrame.BonusFrame.selectedButton = button
+        button.SelectedTexture:Show()
+    end
+    _G.HonorFrameBonusFrame_SetButtonState = function(button, enabled)
+        button.NormalTexture:SetAlpha(enabled and 1 or 0.5)
+    end
+    _G.HonorFrameSpecificBattlegroundButton_OnClick = function(row)
+        specBox.selectionID = row.bgID
+        row.SelectedTexture:Show()
+    end
+    local prevDB = NS.DB
+    NS.DB = { theme = { flatBlizzardButtons = true } }
+    NS.MajorWindows.Apply("flat-pvp")
+    -- Native Blizzard updates must not expose NormalTexture or yellow SelectedTexture.
+    _G.HonorFrameBonusFrame_SetButtonState(randBG, true)
+    _G.HonorFrameBonusFrame_Update()
+    tgBG:SetButtonState(true)
+    tgList:SetSelectedQueueOption("RandomTrainingGroundBG")
+    _G.HonorFrameSpecificBattlegroundButton_OnClick(specRow)
+    Expect(randBG.NormalTexture.alpha == 0 and not randBG.NormalTexture.shown
+        and not skirmish.SelectedTexture.shown and tgBG.NormalTexture.alpha == 0
+        and not tgBG.SelectedTexture.shown and not specRow.SelectedTexture.shown,
+        "flat PvP activity buttons or Specific BG rows leaked native NormalTexture or SelectedTexture")
+    Expect(bonusShadow.alpha == 0 and tgShadow.alpha == 0,
+        "PvP ShadowOverlay was not faded cleanly")
+    Expect(activeStates[skirmish] == true and activeStates[randBG] == false
+        and activeStates[tgBG] == true and activeStates[specRow] == true,
+        "flat PvP activity buttons or Specific BG rows did not sync active selection state")
+    Expect(controlApplied[randBG] and controlApplied[randBG].inset == 2,
+        "flat PvP activity buttons did not match Premade Groups inset 2")
+    Expect(dpsCheck.surfaceSpec and dpsCheck.surfaceSpec.role == "button"
+        and dpsCheck.surfaceSpec.inset == 6 and dpsCheck.surfaceSpec.useControlShape == true
+        and dpsCheck.pushed.alpha == 0,
+        "PvP role checkbox did not receive inset-6 button surface and pushed fade")
+    -- Turning the option off restores native Blizzard art cleanly and disables flat button skins.
+    NS.DB.theme.flatBlizzardButtons = false
+    NS.MajorWindows.RefreshPVPButtons()
+    Expect(randBG.NormalTexture.alpha == 1 and randBG.NormalTexture.shown
+        and skirmish.SelectedTexture.shown and tgBG.NormalTexture.alpha == 1
+        and tgBG.SelectedTexture.shown and specRow.SelectedTexture.shown
+        and not controlApplied[randBG] and not controlApplied[tgBG] and not controlApplied[specRow]
+        and not specBox.cb,
+        "disabling flatBlizzardButtons did not restore native PvP art and release flat control skins")
+    NS.MajorWindows.Disable("flat-pvp")
+    NS.DB = prevDB
+    _G.ScrollBoxListMixin = prevScrollMixin
+    NS.Cosmetics, NS.Surface.SetActive = prevCosmetics, prevSetActive
+    NS.ControlSkin.ApplyButton, NS.ControlSkin.IsApplied, NS.ControlSkin.Disable =
+        prevControlApply, prevControlApplied, prevControlDisable
+    _G.PVPUIFrame, _G.PVPQueueFrame, _G.HonorFrame, _G.TrainingGroundsFrame = nil, nil, nil, nil
+    _G.HonorFrameBonusFrame_Update, _G.HonorFrameBonusFrame_SelectButton,
+        _G.HonorFrameBonusFrame_SetButtonState, _G.HonorFrameSpecificBattlegroundButton_OnClick = nil, nil, nil, nil
 
     _G.PVPUIFrame = setmetatable({}, { __index = function() error("contract: pvp window raised") end })
     local vault = Frame("WeeklyRewardsFrame")
@@ -3234,6 +3394,95 @@ Section("major windows pvp categories", function()
         "a raising major window group stopped the other groups or was not reported")
     NS.MajorWindows.Disable("isolated")
     _G.PVPUIFrame, _G.WeeklyRewardsFrame = nil, nil
+end)
+
+Section("friends and who footer buttons and chrome", function()
+    local prevCosmetics, prevApplyButton, prevApplySearch, prevGetOwner =
+        NS.Cosmetics, NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.GetOwner
+    assert(loadfile(skin .. "../MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite_Skin", NS)
+    local surface = { kind = "button" }
+    local controls = setmetatable({
+        Registry = { GetSurface = function() return surface end },
+        Surface = {
+            SkinOwnedButton = function() return surface end,
+            EnsureOwnedButtonHighlightLayer = function() end,
+            Attach = function() return surface end,
+        },
+    }, { __index = NS })
+    assert(loadfile(skin .. "Rendering/ControlSkin.lua"))("MSUF_Suite_Skin", controls)
+    NS.ControlSkin.ApplyButton = controls.ControlSkin.ApplyButton
+    NS.ControlSkin.ApplySearchBox = controls.ControlSkin.ApplySearchBox
+    NS.ControlSkin.GetOwner = controls.ControlSkin.GetOwner
+
+    local function Tex(parent)
+        local t = { alpha = 1, shown = true }
+        function t:GetParent() return parent end
+        function t:GetObjectType() return "Texture" end
+        function t:GetAlpha() return self.alpha end
+        function t:SetAlpha(v) self.alpha = v end
+        function t:SetVertexColor(_, _, _, a) if a then self.alpha = a end end
+        function t:IsShown() return self.shown end
+        function t:Show() self.shown = true end
+        function t:Hide() self.shown = false end
+        function t:SetShown(v) self.shown = v == true end
+        return t
+    end
+    local function Child(name, parent, kind)
+        local frame = Frame(name)
+        frame.parent = parent
+        function frame:GetParent() return self.parent end
+        if kind then function frame:GetObjectType() return kind end end
+        return frame
+    end
+    local function PanelButton(name, parent)
+        local btn = Child(name, parent, "Button")
+        btn.Left, btn.Middle, btn.Right = Tex(btn), Tex(btn), Tex(btn)
+        return btn
+    end
+
+    local friends = Child("FriendsFrame", nil)
+    local list = Child("FriendsListFrame", friends)
+    local addFriend = PanelButton("FriendsFrameAddFriendButton", list)
+    local sendMsg = PanelButton("FriendsFrameSendMessageButton", list)
+    local ignore = Child("IgnoreListWindow", friends)
+    local unignore = PanelButton("UnignorePlayerButton", ignore)
+    ignore.UnignorePlayerButton = unignore
+    friends.IgnoreListWindow = ignore
+    local who = Child("WhoFrame", friends)
+    local whoRefresh = PanelButton("WhoFrameWhoButton", who)
+    local whoAdd = PanelButton("WhoFrameAddFriendButton", who)
+    local whoInvite = PanelButton("WhoFrameGroupInviteButton", who)
+    local whoInset = Child("WhoFrameListInset", who)
+    whoInset.Bg = Tex(whoInset)
+    whoInset.NineSlice = Child("NineSlice", whoInset)
+    whoInset.NineSlice.BottomEdge = Tex(whoInset.NineSlice)
+    local whoEdit = Child("WhoFrameEditBox", who, "EditBox")
+    whoEdit.Left, whoEdit.Middle, whoEdit.Right, whoEdit.Backdrop = Tex(whoEdit), Tex(whoEdit), Tex(whoEdit), Tex(whoEdit)
+    _G.FriendsFrame, _G.FriendsListFrame, _G.WhoFrame = friends, list, who
+    _G.FriendsFrameAddFriendButton, _G.FriendsFrameSendMessageButton = addFriend, sendMsg
+    _G.WhoFrameWhoButton, _G.WhoFrameAddFriendButton, _G.WhoFrameGroupInviteButton = whoRefresh, whoAdd, whoInvite
+    _G.WhoFrameListInset, _G.WhoFrameEditBox = whoInset, whoEdit
+
+    local ok = NS.GenericWindows.ApplyFrame(friends, "friends-owner", { allowImplicitProtected = true })
+    Expect(ok, "FriendsFrame pass failed")
+    for _, btn in ipairs({ addFriend, sendMsg, unignore, whoRefresh, whoAdd, whoInvite }) do
+        btn.Left:Show()
+        Expect(controls.ControlSkin.IsApplied(btn) and not btn.Left.shown and not btn.Middle.shown and not btn.Right.shown,
+            "FriendsFrame/WhoFrame button exposed native slices: " .. tostring(btn.name))
+    end
+    Expect(whoEdit.Backdrop.alpha == 0, "WhoFrameEditBox Backdrop was not faded by ApplySearchBox")
+    whoInset.NineSlice.BottomEdge:SetAlpha(1)
+    whoInset.NineSlice.BottomEdge:Show()
+    Expect(whoInset.NineSlice.BottomEdge.alpha == 0 and not whoInset.NineSlice.BottomEdge.shown,
+        "WhoFrameListInset NineSlice was not concealed")
+
+    NS.GenericWindows.Disable("friends-owner")
+    NS.Cosmetics, NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.GetOwner =
+        prevCosmetics, prevApplyButton, prevApplySearch, prevGetOwner
+    _G.FriendsFrame, _G.FriendsListFrame, _G.WhoFrame = nil, nil, nil
+    _G.FriendsFrameAddFriendButton, _G.FriendsFrameSendMessageButton = nil, nil
+    _G.WhoFrameWhoButton, _G.WhoFrameAddFriendButton, _G.WhoFrameGroupInviteButton = nil, nil, nil
+    _G.WhoFrameListInset, _G.WhoFrameEditBox = nil, nil
 end)
 
 Section("catalog shop and customer support chrome", function()

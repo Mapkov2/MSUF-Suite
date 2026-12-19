@@ -124,6 +124,8 @@ Data[#Data + 1] = function(B)
             { "skin:geometry.controlShape", S, "shape", basics = true },
             { "skin:theme.hoverStyle", S, "shape", basics = true },
             { "skin:theme.hoverIntensity", S, "shape", basics = true, when = "hoverOn", hint = "hoverOn" },
+            { "skin:theme.flatBlizzardButtons", S, "shape", basics = true,
+                searchWords = "pvp activity quick match rated training grounds blizzard buttons" },
         },
         { "colors",
             { "skin:color.buttonFill", S, "basic", color = true },

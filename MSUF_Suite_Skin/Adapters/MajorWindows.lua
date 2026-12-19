@@ -465,20 +465,25 @@ local function SkinPVPContent(root, state)
     local bonus = Field(honor, "BonusFrame")
     Attach(state, bonus, PANEL)
     Fade(state, Field(bonus, "WorldBattlesTexture"))
-    for index = 1, #PVP_BONUS_BUTTONS do
-        SkinControl(state, Field(bonus, PVP_BONUS_BUTTONS[index]), PVP_QUICK_MATCH)
-    end
-
+    Fade(state, Field(bonus, "ShadowOverlay"))
     Fade(state, Field(conquest, "RatedBGTexture"))
-    for index = 1, #PVP_RATED_BUTTONS do
-        SkinPVPActivity(state, Field(conquest, PVP_RATED_BUTTONS[index]))
-    end
-
+    Fade(state, Field(conquest, "ShadowOverlay"))
     local trainingBonus = Field(training, "BonusTrainingGroundList")
     Attach(state, trainingBonus, PANEL)
     Fade(state, Field(trainingBonus, "WorldBattlesTexture"))
-    for index = 1, #PVP_TRAINING_BUTTONS do
-        SkinPVPActivity(state, Field(trainingBonus, PVP_TRAINING_BUTTONS[index]))
+    Fade(state, Field(trainingBonus, "ShadowOverlay"))
+    if MajorWindows.SkinPVPButtons then
+        MajorWindows.SkinPVPButtons(state, honor, conquest, training)
+    else
+        for index = 1, #PVP_BONUS_BUTTONS do
+            SkinControl(state, Field(bonus, PVP_BONUS_BUTTONS[index]), PVP_QUICK_MATCH)
+        end
+        for index = 1, #PVP_RATED_BUTTONS do
+            SkinPVPActivity(state, Field(conquest, PVP_RATED_BUTTONS[index]))
+        end
+        for index = 1, #PVP_TRAINING_BUTTONS do
+            SkinPVPActivity(state, Field(trainingBonus, PVP_TRAINING_BUTTONS[index]))
+        end
     end
 
     Fade(state, Field(plunder, "Background"))
@@ -617,6 +622,12 @@ NS.MajorWindowsShared = {
     CARD_ROW = CARD_ROW,
     POPUP = POPUP,
     BACKGROUND_AND_BORDER = BACKGROUND_AND_BORDER,
+    PVP_QUICK_MATCH = PVP_QUICK_MATCH,
+    PVP_ACTIVITY = PVP_ACTIVITY,
+    PVP_BONUS_BUTTONS = PVP_BONUS_BUTTONS,
+    PVP_RATED_BUTTONS = PVP_RATED_BUTTONS,
+    PVP_TRAINING_BUTTONS = PVP_TRAINING_BUTTONS,
+    CategoryEnabled = CategoryEnabled,
 }
 
 local ApplyGroupForOwners
@@ -708,8 +719,15 @@ local function RefreshOwnerTextColors()
 end
 
 -- Once per frame of settings writes.
-function MajorWindows.OnThemeChanged(_, domain)
+function MajorWindows.OnThemeChanged(_, domain, key)
+    if domain == "appearance" and key == "flatBlizzardButtons" then
+        if MajorWindows.RefreshPVPButtons then NS.Registry.QueueJob(MajorWindows.RefreshPVPButtons) end
+        return
+    end
     if domain ~= "theme" and domain ~= "profile" and domain ~= "color" then return end
+    if (domain == "profile" or (domain == "theme" and key == "look")) and MajorWindows.RefreshPVPButtons then
+        NS.Registry.QueueJob(MajorWindows.RefreshPVPButtons)
+    end
     NS.Registry.QueueJob(RefreshOwnerTextColors)
 end
 
@@ -751,6 +769,7 @@ function MajorWindows.Disable(owner)
     local state = MajorWindows.owners[owner]
     if not state then return true end
     if NS.IsCombatLocked() then return false, "combat" end
+    if MajorWindows.DisablePVPButtons then MajorWindows.DisablePVPButtons(state) end
     Owners.Release(state)
     Kit.HideIndicators(MajorWindows.indicators)
     Kit.RestoreTextColors(state.textColors)
@@ -760,6 +779,7 @@ function MajorWindows.Disable(owner)
         NS.Registry.RemoveListener(MajorWindows)
         NS.CombatGate.Cancel("major-windows:housing-rewards")
         NS.CombatGate.Cancel("major-windows:scouting-map")
+        NS.CombatGate.Cancel("major-windows:pvp-buttons")
         for index = 1, #groups do
             Kit.CancelHidden(groups[index])
             NS.CombatGate.Cancel("major-windows:load:" .. groups[index].id)

@@ -181,9 +181,11 @@ local function WindowCorner(spec, geometry, shape)
     local role = spec.role
     if role ~= "shell" and role ~= "popup" or spec.shape == "square" then return shape, nil end
     if suiteWindowShape == "square" and not capShapes[shape] then return "square", nil end
-    if geometry.roundWindows == true and spec.radius ~= 0 and not suiteWindowOwn then return shape, geometry.windowRadius end
+    if geometry.roundWindows == true and spec.radius ~= 0 and not suiteWindowOwn then
+        return shape == "square" and "round" or shape, geometry.windowRadius
+    end
     if suiteWindowRadius and spec.radius ~= 0 then
-        return not capShapes[shape] and suiteWindowShape or shape, suiteWindowRadius
+        return not capShapes[shape] and (suiteWindowShape or shape == "square" and "round") or shape, suiteWindowRadius
     end
     if forever then return shape, geometry.radius end
     return shape, nil

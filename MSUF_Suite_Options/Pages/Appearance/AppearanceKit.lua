@@ -421,6 +421,11 @@ local CHARACTER_TOGGLES = {
     { "Expanded details", "characterDetails", "expanded", "CharacterDetails" },
     { "Character quality of life style", "characterDetails", "styleEQoL", "CharacterDetails" },
     { "Inline gear", "characterDetails", "inlineGear", "CharacterDetails" },
+    { "Item level", "characterDetails", "showItemLevel", "CharacterDetails" },
+    { "Enchants", "characterDetails", "showEnchants", "CharacterDetails" },
+    { "Gems and sockets", "characterDetails", "showGems", "CharacterDetails" },
+    { "Upgrade track", "characterDetails", "showUpgradeTrack", "CharacterDetails" },
+    { "Durability", "characterDetails", "showDurability", "CharacterDetails" },
     { "Wide layout", "characterDetails", "wideLayout", "CharacterDetails" },
     { "Character stats", "characterStats", "enabled", "CharacterStats" },
     { "Diminishing returns", "characterStats", "diminishingReturns", "CharacterStats" },
@@ -475,7 +480,8 @@ local function CharacterRows()
                 local skin = Engine()
                 Change(skin, label, group .. "." .. key, function() return skin[api].SetOption(key, value) end)
             end)
-        row.unavailable = not retail and (key == "wideLayout" or api == "CharacterStats") and RetailCharacterOption or Available
+        row.unavailable = not retail and (key == "wideLayout" or key == "showUpgradeTrack" or api == "CharacterStats")
+            and RetailCharacterOption or Available
         character[#character + 1] = row
     end
     return character, help

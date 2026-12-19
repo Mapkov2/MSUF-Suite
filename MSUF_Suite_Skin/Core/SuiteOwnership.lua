@@ -18,12 +18,15 @@ local ADAPTERS = {
     cooldownViewers = "blizzardWindows",
     bagBar = "blizzardWindows",
     staticPopups = "blizzardWindows",
+    -- Disabled Character Panel keeps Blizzard's unskinned Character & Inspect windows.
+    characterWindow = "blizzardWindows",
     -- The Battle.net toast with a Suite look (Adapters/SharedChrome.lua).
     battleNetToast = "blizzardWindows",
 }
 
 -- Catalog entries whose frames are exactly one owned surface.
 local ENTRIES = {
+    ["character"] = "characterWindow",
     ["hud-cooldown-viewers"] = "cooldownViewers",
     ["hud-bag-bar"] = "bagBar",
     ["static-popups"] = "staticPopups",
@@ -137,7 +140,7 @@ function SuiteOwnership.Refresh(phase, surface, dependent)
     if not rebuild then return end
     if rebuild.characterDossier then
         rebuild.characterDossier = nil
-        RefreshCharacterDossier(claiming)
+        if not rebuild.blizzardWindows then RefreshCharacterDossier(claiming) end
     end
     for id in pairs(rebuild) do NS.Adapters.Refresh(id) end
 end

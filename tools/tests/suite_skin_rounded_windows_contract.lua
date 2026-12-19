@@ -92,16 +92,28 @@ local function PngSize(path)
 end
 local shapes = root .. "/MSUF_Suite_Skin/Media/Shapes/"
 for _, family in ipairs(NS.GeometryFamilies) do
-    for _, radius in ipairs(NS.ShapeRadii) do
-        local resolved = Geometry.Resolve({ role = "card", shape = family, radius = radius, border = 2 })
-        Check(resolved.radius == radius, "radius did not resolve to its own asset: " .. family .. " " .. radius)
+    if family == "square" then
+        local resolved = Geometry.Resolve({ role = "card", shape = family, radius = 4, border = 2 })
+        Check(resolved.radius == 0 and resolved.extent == 0, "square did not resolve to extent 0")
         for _, suffix in ipairs({ "fill", "edge1", "edge2" }) do
-            local width, height = PngSize(shapes .. family .. "_r" .. radius .. "_" .. suffix .. ".png")
-            Check(width == height, "corner asset is not square: " .. family .. " " .. radius)
+            local width, height = PngSize(shapes .. "square_r0_" .. suffix .. ".png")
+            Check(width == height, "square corner asset is not square")
             Check(resolved.margins[1] == (width - 1) / 2 and resolved.margins[2] == (width - 1) / 2,
-                "slice margin does not split the asset: " .. family .. " " .. radius)
+                "slice margin does not split the square asset")
         end
-        Check(resolved.fill == "Media\\Shapes\\" .. family .. "_r" .. radius .. "_fill.png", "fill asset path changed")
+        Check(resolved.fill == "Media\\Shapes\\square_r0_fill.png", "square fill asset path changed")
+    else
+        for _, radius in ipairs(NS.ShapeRadii) do
+            local resolved = Geometry.Resolve({ role = "card", shape = family, radius = radius, border = 2 })
+            Check(resolved.radius == radius, "radius did not resolve to its own asset: " .. family .. " " .. radius)
+            for _, suffix in ipairs({ "fill", "edge1", "edge2" }) do
+                local width, height = PngSize(shapes .. family .. "_r" .. radius .. "_" .. suffix .. ".png")
+                Check(width == height, "corner asset is not square: " .. family .. " " .. radius)
+                Check(resolved.margins[1] == (width - 1) / 2 and resolved.margins[2] == (width - 1) / 2,
+                    "slice margin does not split the asset: " .. family .. " " .. radius)
+            end
+            Check(resolved.fill == "Media\\Shapes\\" .. family .. "_r" .. radius .. "_fill.png", "fill asset path changed")
+        end
     end
 end
 
@@ -127,13 +139,24 @@ local large = Geometry.Resolve(window)
 Check(large.fill:find("_r24_fill.png", 1, true) and large.margins[1] == 27.5 and large.roundWindows == true,
     "the largest window radius did not use its own sliced asset")
 for _, family in ipairs(NS.GeometryFamilies) do
-    for _, radius in ipairs(NS.WindowRadii) do
-        geometry.windowRadius = radius
-        local cutout = Geometry.Resolve({ role = "shell", shape = family }).outside
-        Check(cutout ~= nil, "rounded shell has no inverse mask")
-        local expected = radius <= 8 and 20 or 2 * radius + 8
-        local width, height = PngSize(shapes .. cutout:match("[^\\]+$"))
-        Check(width == expected and height == expected, "inverse mask does not match the visible shell dimensions")
+    if family == "square" then
+        Check(Geometry.Resolve({ role = "shell", shape = family }).outside == nil,
+            "explicit square shell advertised an inverse mask")
+        local saved = geometry.family
+        geometry.family = "square"
+        local rounded = Geometry.Resolve({ role = "shell" })
+        Check(rounded.shape == "round" and rounded.outside ~= nil,
+            "Round all windows did not round a square family shell")
+        geometry.family = saved
+    else
+        for _, radius in ipairs(NS.WindowRadii) do
+            geometry.windowRadius = radius
+            local cutout = Geometry.Resolve({ role = "shell", shape = family }).outside
+            Check(cutout ~= nil, "rounded shell has no inverse mask")
+            local expected = radius <= 8 and 20 or 2 * radius + 8
+            local width, height = PngSize(shapes .. cutout:match("[^\\]+$"))
+            Check(width == expected and height == expected, "inverse mask does not match the visible shell dimensions")
+        end
     end
 end
 Check(Geometry.Resolve(titleBand).outside == nil and Geometry.Resolve(card).outside == nil,

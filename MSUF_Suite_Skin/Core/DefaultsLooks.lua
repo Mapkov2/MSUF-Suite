@@ -279,6 +279,31 @@ local PALETTE_BUILDERS = {
     end,
     foreverGlass = BuildForeverGlass,
     midnightDark = BuildMidnightDark,
+    modernUI2010 = function()
+        return {
+            background = Color(0.060, 0.060, 0.060, 0.820), ink = Color(0.045, 0.045, 0.045, 0.900),
+            surface = Color(0.100, 0.100, 0.100, 0.960), raised = Color(0.125, 0.125, 0.125, 1.000),
+            rim = Color(0.000, 0.000, 0.000, 1.000), blue = Color(0.115, 0.115, 0.115, 1.000),
+            accent = Color(0.090, 0.520, 0.820, 1.000), accentBright = Color(0.160, 0.600, 0.900, 1.000),
+            text = Color(0.920, 0.920, 0.920, 1.000), title = Color(1.000, 1.000, 1.000, 1.000),
+            muted = Color(0.680, 0.680, 0.680, 0.960), dim = Color(0.480, 0.480, 0.480, 0.920),
+            disabled = Color(0.360, 0.360, 0.360, 0.820), border = Color(0.000, 0.000, 0.000, 1.000),
+            borderSoft = Color(0.000, 0.000, 0.000, 0.900), card = Color(0.100, 0.100, 0.100, 0.960),
+            popup = Color(0.060, 0.060, 0.060, 0.940), input = Color(0.050, 0.050, 0.050, 0.960),
+            buttonFill = Color(0.125, 0.125, 0.125, 1.000), buttonFillAlt = Color(0.095, 0.095, 0.095, 1.000),
+            buttonBorder = Color(0.000, 0.000, 0.000, 1.000), iconBorder = Color(0.000, 0.000, 0.000, 1.000),
+            hover = Color(0.090, 0.520, 0.820, 1.000), pressed = Color(0.065, 0.360, 0.580, 1.000),
+            active = Color(0.155, 0.155, 0.155, 0.980), success = Color(0.220, 0.780, 0.380, 1.000),
+            warning = Color(0.950, 0.750, 0.180, 1.000), blizzardYellow = Color(0.920, 0.920, 0.920, 1.000),
+            blizzardArrow = Color(0.920, 0.920, 0.920, 1.000), blizzardExpand = Color(0.920, 0.920, 0.920, 1.000),
+            blizzardExpandPressed = Color(0.055, 0.340, 0.560, 1.000),
+            blizzardExpandHover = Color(0.160, 0.600, 0.900, 1.000), checkmark = Color(0.090, 0.520, 0.820, 1.000),
+            blizzardClose = Color(0.920, 0.920, 0.920, 1.000), blizzardClosePressed = Color(0.055, 0.340, 0.560, 1.000),
+            blizzardCloseHover = Color(0.160, 0.600, 0.900, 1.000),
+            blizzardCloseDisabled = Color(0.360, 0.360, 0.360, 0.820),
+            danger = Color(0.860, 0.220, 0.220, 1.000), accentAlt = Color(0.680, 0.680, 0.680, 1.000),
+        }
+    end,
     rose = function()
         return {
             blue = Color(0.635, 0.180, 0.388, 1.000), accent = Color(0.925, 0.306, 0.557, 1.000),
@@ -316,7 +341,7 @@ NS.PresetOverrides = setmetatable({
 })
 
 NS.PaletteOrder = {
-    "dark", "midnight", "midnightDark", "classColor", "grid", "cleanStudio", "cleanModern", "glass", "foreverGlass", "studio",
+    "dark", "midnight", "midnightDark", "classColor", "modernUI2010", "grid", "cleanStudio", "cleanModern", "glass", "foreverGlass", "studio",
     "monochrome", "frost", "violet", "emerald", "ember", "rose", "bronze",
     "carbon", "blueprint", "patina", "moss", "dune", "workshop", "signal",
     "merlot", "lilac", "gallery", "deepSea", "titanium", "citron", "inkSand",
@@ -324,7 +349,7 @@ NS.PaletteOrder = {
 
 NS.PaletteLabels = {
     dark = "Dark", midnight = "Midnight Blue", midnightDark = "Midnight Dark", classColor = "Class Color",
-    grid = "Classic Grid", cleanStudio = "Clean Studio", cleanModern = "Clean Modern", glass = "Glass",
+    modernUI2010 = "ModernUI2010", grid = "Classic Grid", cleanStudio = "Clean Studio", cleanModern = "Clean Modern", glass = "Glass",
     foreverGlass = "MSUF Forever Glass",
     studio = "Studio", monochrome = "Monochrome", frost = "Frost",
     violet = "Violet", emerald = "Emerald", ember = "Ember", rose = "Rose",
@@ -336,8 +361,8 @@ NS.PaletteLabels = {
 }
 
 -- Keep older authored looks loadable for saved profiles and imports. The
--- visible catalog has the same five choices on every supported client.
-NS.LookOrder = { "cleanModern", "midnight", "foreverGlass", "midnightDark", "classColor" }
+-- visible catalog has the same six choices on every supported client.
+NS.LookOrder = { "cleanModern", "midnight", "foreverGlass", "midnightDark", "classColor", "modernUI2010" }
 NS.LookPresets = {
     custom = {
         label = "Custom",
@@ -376,6 +401,14 @@ NS.LookPresets = {
         appearance = { gradient = true, gradientStrength = 0.78, materialDepth = 0.18, gradientDirection = "VERTICAL", shellOpacity = 1,
             panelOpacity = 0.96, controlOpacity = 1, borderOpacity = 1, hoverStyle = "outline", hoverIntensity = 1 },
         geometry = { family = "continuous", radius = 8, border = 1, controlShape = "pill" },
+    },
+    modernUI2010 = {
+        label = "ModernUI2010",
+        description = "Sharp square panels, 1 px black borders, matte charcoal surfaces and classic blue focus.",
+        palette = "modernUI2010",
+        appearance = { gradient = false, gradientStrength = 0, materialDepth = 0, gradientDirection = "VERTICAL", shellOpacity = 1,
+            panelOpacity = 1, controlOpacity = 1, borderOpacity = 1, hoverStyle = "outline", hoverIntensity = 1 },
+        geometry = { family = "square", radius = 4, border = 1, controlShape = "square" },
     },
     gridClassic = {
         label = "Classic Grid",
@@ -590,6 +623,7 @@ for _, look in pairs(NS.LookPresets) do
         look.appearance.iconBorderThickness = look.appearance.iconBorderThickness or 1
         look.appearance.iconBorderPadding = look.appearance.iconBorderPadding or 0
         look.appearance.iconBorderOpacity = look.appearance.iconBorderOpacity or 1
+        if look.appearance.flatBlizzardButtons == nil then look.appearance.flatBlizzardButtons = true end
     end
 end
 

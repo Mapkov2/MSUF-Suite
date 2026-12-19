@@ -170,10 +170,13 @@ NS.BaseColors = midnightColors
 NS.MicroMenuMaxButtonsPerLine = NS.Client.isForever and 14 or 13
 
 NS.Defaults = {
-    revision = 54,
+    revision = 55,
     enabled = true,
     blizzardWindowsEnabled = true,
-    characterDetails = { view = "modern", enabled = true, expanded = true, styleEQoL = true, inlineGear = true, wideLayout = true },
+    characterDetails = {
+        view = "modern", enabled = true, expanded = true, styleEQoL = true, inlineGear = true, wideLayout = true,
+        showItemLevel = true, showEnchants = true, showGems = true, showUpgradeTrack = true, showDurability = true,
+    },
     characterStats = { enabled = true, diminishingReturns = true },
     windowControls = { enabled = true, gripStyle = "automatic", scales = {}, positions = {} },
     questLog = { layout = "blizzard" },
@@ -196,6 +199,7 @@ NS.Defaults = {
         tooltipLayout = {},
         hoverStyle = "outline",
         hoverIntensity = 1,
+        flatBlizzardButtons = true,
         iconBorderStyle = "quality",
         iconBorderThickness = 1,
         iconBorderPadding = 0,
@@ -406,13 +410,13 @@ NS.ColorOrder = {
     { "accentAlt", "COLOR_ACCENT_ALT" },
 }
 
-NS.GeometryFamilies = { "round", "continuous", "squircle" }
+NS.GeometryFamilies = { "round", "continuous", "squircle", "square" }
 NS.GeometryRadii = { 4, 6, 8, 12 }
 NS.WindowRadii = { 8, 12, 16, 20, 24 }
 -- Every radius with corner assets in Media\Shapes (see tools/generate-shape-corners.py).
 NS.ShapeRadii = { 4, 6, 8, 12, 16, 20, 24 }
 NS.GeometryBorders = { 0, 1, 2 }
-NS.ControlShapes = { "pill", "round", "continuous", "squircle" }
+NS.ControlShapes = { "pill", "round", "continuous", "squircle", "square" }
 NS.GradientDirections = { "VERTICAL", "HORIZONTAL" }
 NS.HoverStyles = { "outline", "softFill", "solidFill", "off" }
 NS.WindowAnimationModes = { "off", "subtle", "extended" }

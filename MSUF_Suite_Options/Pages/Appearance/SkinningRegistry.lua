@@ -176,6 +176,7 @@ local function Labels1() return {
     ["skin:geometry.controlShape"] = "Button corners",
     ["skin:theme.hoverStyle"] = "Hover highlight",
     ["skin:theme.hoverIntensity"] = "Hover strength",
+    ["skin:theme.flatBlizzardButtons"] = "Flat Blizzard activity buttons",
     ["skin:color.buttonFill"] = "Button fill",
     ["skin:color.buttonFillAlt"] = "Button gradient color",
     ["skin:color.buttonBorder"] = "Button border",

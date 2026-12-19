@@ -161,7 +161,7 @@ function Editors.MicroPresets(mod, env, row)
     local question = Tr("Reset the Micro Bar? Its style, size, position and when it shows go back to this client's default.")
     local reset = P.Button(env.ctx, row.frame, "Reset Micro Bar", 16, y, env.controlWidth, AskReset("micro", question, function()
         Kit.Change(skin, "Reset Micro Bar", "micro.reset", skin.MicroMenuSkin.ResetRecommended)
-    end), nil, P.Meta(mod.page, "skin", "micro.reset", "action", env.sectionId))
+    end), nil, P.Meta(mod.page, "skin", "micro.reset", "action", env.sectionId), { role = "danger" })
     row.widgets[#row.widgets + 1] = reset
     return y - 40
 end
@@ -200,14 +200,14 @@ local function Actions(partKey, scope, skin, preview)
         return { { "Replay opening", "replay." .. (partKey == "window" and "window" or "menu"), function() replay() end } }
     elseif partKey == "skin" and scope == "style" then
         local label, run = Restore(skin)
-        return { { label, "look.default", run },
-            { "Save setup as…", "maintenance.saveSetup", function() return P.SaveSetupAs() end, true },
+        return { { "Save setup as…", "maintenance.saveSetup", function() return P.SaveSetupAs() end, true },
             { "Restore chat colors", "maintenance.restoreChatColors", function() return P.RestoreChatColors() end, true },
             { "Refresh Blizzard skins", "maintenance.refresh", function()
                 skin.Adapters.ApplyAll()
                 skin.Typography.ApplyConfigured()
                 skin.Registry.RefreshAll()
-            end } }
+            end },
+            { label, "look.default", run, nil, "danger" } }
     elseif partKey == "skin" and scope == "windows" then
         local label = "Reset Blizzard window positions and sizes"
         return { { "Character Panel", "characterPanel.open", function()
@@ -215,12 +215,12 @@ local function Actions(partKey, scope, skin, preview)
         end, true }, { label, "windowControls.layout", AskReset("windows",
             Tr("Reset every Blizzard window you moved or resized? They go back to Blizzard's place and size."), function()
             Kit.Change(skin, label, "windowControls.layout", skin.WindowControls.ResetLayout)
-        end) } }
+        end), nil, "danger" } }
     elseif partKey == "titleButtons" then
         return { { "Reset window buttons", "icons.windowActions.reset", AskReset("buttons",
             Tr("Reset the window buttons? Their styles, glyph sizes and the resize grip go back to the default."), function()
             Kit.Change(skin, "Reset window buttons", "icons.windowActions.reset", function() return Kit.ResetWindowButtons(skin) end)
-        end) } }
+        end), nil, "danger" } }
     end
 end
 
@@ -249,11 +249,12 @@ function Editors.Links(mod, ui, panel, part, scope, y, width)
     local actions = skin and Actions(part.key, scope, skin, ui.skinPreview)
     if not actions then return y end
     local section = Editors.LinkSection(mod, part, scope)
-    for _, action in ipairs(actions) do
+    for index, action in ipairs(actions) do
+        if action[5] == "danger" and index > 1 then y = y - 6 end
         local meta = P.Meta(PAGE, "skin", action[2], "action", section)
         meta.suiteAlways = action[4]
         P.Button(ui.ctx, panel, action[1], 16, y - 6, math.min(width, 300), action[3],
-            function() return not P.Combat() end, meta)
+            function() return not P.Combat() end, meta, action[5] and { role = action[5] } or nil)
         y = y - 32
     end
     return y - 4

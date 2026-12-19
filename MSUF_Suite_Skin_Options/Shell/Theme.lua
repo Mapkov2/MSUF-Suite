@@ -68,6 +68,7 @@ O.HumanizeShape = O.Labeler({
     round = L["Circular"],
     continuous = L["Continuous n=4"],
     squircle = L["Squircle n=6"],
+    square = L["Square"],
     pill = L["Pill"],
 })
 
