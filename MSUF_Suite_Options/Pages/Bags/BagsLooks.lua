@@ -178,7 +178,7 @@ end
 
 -- The LookPage spec of the tab (LOOKS-SEAM.md).
 function Looks.Spec()
-    return { id = ID, page = "suite_bags", scope = "Bags", columns = 2, cardHeight = 204,
+    return { id = ID, page = "suite_bags", scope = "Bags", columns = 2, cardHeight = 148,
         title = "Pick a look for your bags", caption = "Colors of the bag and bank window. Your items stay where they are.",
         looks = Looks.Cards(), keys = Looks.Keys, values = Looks.Values, paint = Looks.Paint, rows = { Looks.SortTiles(), P.ShapeRow(ID) } }
 end

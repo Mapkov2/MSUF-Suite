@@ -325,7 +325,7 @@ local function Geometry(preview, c, bank, native)
     local maxHeight = preview.maxHeight or (g.panel and 350 or 304)
     -- A separate reagent bag window stands left of the bag window (BagsPreviewReagent.lua).
     local reagentWidth, reagentHeight = P.BagsPreviewReagent.Size(c, bank)
-    local scale = math.min(1, preview.width / (outerWidth + reagentWidth), maxHeight / math.max(outerHeight, reagentHeight))
+    local scale = math.min(1, math.max(1, preview.width - 24) / (outerWidth + reagentWidth), maxHeight / math.max(outerHeight, reagentHeight))
     if preview.zoom then scale = preview.zoom:Scale(scale) end
     preview.content:SetScale(scale)
     preview.content:ClearAllPoints()

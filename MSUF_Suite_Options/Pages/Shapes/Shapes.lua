@@ -79,7 +79,7 @@ local BOX_H, DIR_H, HEADING_H, CAPTION_H = 64, 36, 20, 18
 local ONE_H, TWO_H = BOX_H + CAPTION_H + 6, BOX_H + 8 + HEADING_H + DIR_H + 4
 local GROUPS = {
     { family = "square", title = "Square", note = "Plain corners. Nothing to set.",
-        caption = "windows, bars and icons stay exactly square" },
+        caption = "Windows, bars and icons stay exactly square." },
     { family = "rounded", key = "roundness", caption = "windows · bars · icons · minimap · MSUF frames" },
     { family = "slanted", key = "slant", heading = "Direction" },
 }

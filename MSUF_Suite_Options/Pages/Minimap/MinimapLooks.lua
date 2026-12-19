@@ -198,7 +198,8 @@ local TAGS = {
     infoClock = { "Clock", "BOTTOM", "TOP", 0, 8 },
     infoLocation = { "Zone name", "TOP", "BOTTOM", 0, -8 },
     infoDifficulty = { "Difficulty", "LEFT", "RIGHT", 8, 0 }, difficulty = { "Difficulty", "LEFT", "RIGHT", 8, 0 },
-    tracking = { "Tracking" }, calendar = { "Calendar" }, mail = { "Mail" }, drawer = { "Addon buttons" },
+    tracking = { "Tracking" }, calendar = { "Calendar" }, mail = { "Mail" },
+    drawer = { "Addon buttons", "TOPRIGHT", "BOTTOMLEFT", -8, -6 },
 }
 
 function Looks.DrawerGrid(item, looks)

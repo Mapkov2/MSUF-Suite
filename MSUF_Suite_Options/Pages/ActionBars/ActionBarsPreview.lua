@@ -67,7 +67,7 @@ function Preview.Select(ui, handle, region, open)
     local function Open()
         if ui.onSelect then return ui.onSelect(handle, region) end
     end
-    if region then P.PreviewInteraction.Select(ui.selection, region, nil, Open) end
+    if region then P.PreviewInteraction.Select(ui.selection, region, nil, Open, ui.drag and ui.drag.entries and ui.drag.entries[region] and 0 or nil) end
     if open then Open() end
 end
 local function Target(ui, button, handle, key)

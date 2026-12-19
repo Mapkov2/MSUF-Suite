@@ -245,7 +245,7 @@ do
     local function Need(ok, what) if not ok then errors[#errors + 1] = what end end
     local v = ui.preview
     Tab("looks")
-    Need(looks.cardHeight >= 195, "small cards")
+    Need(looks.cardHeight >= 145, "small cards")
     Need(ui.topActions.more and not ui.topActions.open:IsShown() and not ui.topActions.categories:IsShown(), "More actions")
     local entries = {}
     if ui.actionSpec.more then
