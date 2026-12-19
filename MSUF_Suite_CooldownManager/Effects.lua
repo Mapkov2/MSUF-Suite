@@ -470,11 +470,6 @@ function Effects.ReadRange(entry)
 end
 
 ------------------------------------------------------------------ reasons
--- Entry keys that showed a real spell alert this session: the options
--- simulation plays the alert glow only on spells that raise one.
-local procced = {}
-function Effects.Procced(key) return procced[key] == true end
-
 local function ProcWanted(entry, view)
     if not entry.procOn then return false end
     local rules = entry.cooldownRules
@@ -566,7 +561,6 @@ function Effects.SeedGate(entry, queries)
     if ov.procOnly and spell then
         local shown = IsOverlayed(spell)
         entry.procOn = (Public(shown) and shown) and true or false
-        if entry.procOn then procced[entry.key] = true end
     end
     if ov.usableOnly then return Effects.GateUsable(entry, queries) end
     Regate(entry)
@@ -575,7 +569,6 @@ end
 -- A simulated icon (icon.simFx, Preview.lua) keeps the simulation's glows.
 function Effects.Proc(entry, on)
     entry.procOn = on and true or false
-    if on then procced[entry.key] = true end
     if entry.ov.procOnly then Regate(entry) end
     local icon = entry.icon
     if not icon or icon.simFx then return end
@@ -599,7 +592,6 @@ local function Bind(entry, icon, view, queries)
     if spell then
         local shown = IsOverlayed(spell)
         entry.procOn = (Public(shown) and shown) and true or false
-        if entry.procOn then procced[entry.key] = true end
     end
     -- Entries bound after the last suggestion change still match it.
     local assist = assistSpell

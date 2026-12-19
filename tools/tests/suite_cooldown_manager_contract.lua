@@ -2817,14 +2817,15 @@ do
         "a charge spell spends one of its two charges, recharges and stays ready")
     PlayTo((Cast("b11")+6)%10)
     assert(icon.count.text==2 and not icon.chargeCd.running and icon.simFull and icon.gReady,"every charge comes back")
-    -- b12 raised a real spell alert above (SPELL_ACTIVATION_OVERLAY_GLOW_SHOW 102); b14 never did.
+    -- Every icon with Spell alert glow on plays it: b12 raised a real alert above, b14 never did.
     PlayTo((Cast("b12")+7)%10)
-    assert(b12.icon.gProc and b12.icon.glow.shown,"a spell that raised a spell alert plays it before its cast")
+    assert(b12.icon.gProc and b12.icon.glow.shown,"a spell plays its spell alert before its cast")
     PlayTo(Cast("b12"))
     assert(not b12.icon.gProc and b12.icon.simCooling,"the cast spends the spell alert")
+    PlayTo((Cast("b14")+7)%10)
+    assert(b14.icon.gProc and b14.icon.glow.shown,"a spell that never raised a real alert plays it too")
     for _=1,10 do
         Play()
-        assert(not b14.icon.gProc,"a spell that never raised a spell alert plays none")
         for _,entry in ipairs(places) do assert(not entry.icon.gAura,"a cooldown icon got a buff glow") end
     end
     config[KEYS.readyGlow]=false

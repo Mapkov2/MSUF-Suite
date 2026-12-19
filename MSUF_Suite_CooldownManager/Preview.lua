@@ -89,7 +89,7 @@ end
 
 ------------------------------------------------------------------ simulation
 -- Simulated casts follow each spell's cooldown, recharge, text and glow
--- settings. Proc alerts use the spell's setting or an observed real alert.
+-- settings. Every icon whose Spell alert glow is on plays the alert.
 -- Compact aura samples show only active buffs and keep the remaining icons
 -- together as effects expire. All simulated effects are silent.
 local durations = setmetatable({}, { __mode = "k" })
@@ -118,13 +118,6 @@ local function MaxCharges(entry)
     local maximum = info and info.maxCharges
     if NS.IsSecret(maximum) or type(maximum) ~= "number" or maximum < 2 then return nil end
     return maximum
-end
-
-local function Procs(entry, ov, view)
-    if not K.Pick(ov, view, "procGlow") then return false end
-    if ov.procGlow == true then return true end
-    local real = entry.real or (entry.src ~= "p" and entry)
-    return real and C.Effects.Procced(real.key) or false
 end
 
 -- The count a stack glow waits for, its comparison included; nil without one.
@@ -239,11 +232,9 @@ local function Visit(entry, n, aura)
     elseif phase == SIM_LENGTH then
         Ready(entry, aura)
     elseif phase == SIM_LOOP - PROC_LEAD and not aura then
-        local view = C.views[entry.slot]
-        if view and Procs(entry, entry.ov or EMPTY, view) then
-            entry.icon.simProc = true
-            Preview.Glows(entry)
-        end
+        -- Glows lights it only where the Spell alert glow is on.
+        entry.icon.simProc = true
+        Preview.Glows(entry)
     end
 end
 
