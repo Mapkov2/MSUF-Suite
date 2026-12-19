@@ -99,6 +99,20 @@ assert(Apply(true) and overlay.color[4] == 0 and pos.path == "lsm:ShieldTexture"
 config.look = 2
 assert(absorbs.Configure(Views(config)) and not absorbs.inUse and Apply(true))
 assert(pos.path == "shield" and overlay.color[4] == .9)
+-- MSUF's "Blizzard Absorb" is Blizzard's own Shield-Fill: its native stripes stay over it.
+config.look = 3
+profile.general.absorbBarTexture = "Blizzard Absorb"
+local resolve = NS.ResolveTexture
+NS.ResolveTexture = function(key, fallback)
+    if key == "Blizzard Absorb" then return "Interface\\RaidFrame\\Shield-Fill" end
+    return resolve(key, fallback)
+end
+assert(absorbs.Configure(Views(config)) and Apply(true))
+assert(pos.path == "Interface\\RaidFrame\\Shield-Fill" and Near(overlay.color[4], .9 * .55),
+    "keep Blizzard's stripes over its own shield fill")
+NS.ResolveTexture, profile.general.absorbBarTexture = resolve, "ShieldTexture"
+config.look = 2
+assert(absorbs.Configure(Views(config)) and Apply(true) and overlay.color[4] == .9)
 profile = nil
 config.look = 3
 assert(not absorbs.Configure(Views(config)) and not absorbs.inUse, "on a host with no shared settings use native art")

@@ -6,6 +6,7 @@ local Absorbs = {}
 private.Absorbs = Absorbs
 
 local SHARED, OFF = 2, 3
+local SHIELD_FILL = "Interface\\RaidFrame\\Shield-Fill"
 local hidden = { a = 0 }
 local positive = { "totalAbsorb", "totalAbsorbOverlay", "overAbsorbGlow" }
 local negative = { "myHealAbsorb", "myHealAbsorbOverlay", "myHealAbsorbLeftShadow",
@@ -142,7 +143,8 @@ local function PaintGroup(group, health, keys, style, writable)
             if index == 1 then texture = nil end
         else
             local alpha = style and style.a or 1
-            if keys == positive and index == 2 and texture then alpha = 0 end
+            -- MSUF's "Blizzard Absorb" is Blizzard's own Shield-Fill: keep its native stripes over it.
+            if keys == positive and index == 2 and texture and texture ~= SHIELD_FILL then alpha = 0 end
             if not PaintRegion(group, index, region, style, alpha, index == 1 and texture or nil, writable) then
                 done = false
                 -- Retain the native overlay if replacing its base texture failed.
