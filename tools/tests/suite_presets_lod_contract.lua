@@ -106,5 +106,69 @@ do
     assert(Suite.HostBridge.LayoutFrameCompact("suite") == Suite.HostBridge.FactoryFrameCompact(false),
         "the standard layout needs no presets")
     assert(Suite.Presets.Load() == false and Loads() == 1, "a missing presets addon is asked for once per session")
+    local keys = Suite.API.GetSetupFramePresetKeys()
+    assert(type(keys) == "table" and #keys == #Suite.InstallerProfiles.Layouts, "missing presets lost key list")
+    for _, entry in ipairs(keys) do assert(entry.available == false, entry.key .. " reported available without presets") end
+    local missing = Suite.API.GetSetupFramePreset("yulu")
+    assert(missing and missing.compact == nil, "missing presets returned a compact string for yulu")
+end
+
+-- Lazy preset discovery (GetSetupFramePresetKeys / GetSetupFramePreset) and per-layout
+-- viewport caching in API.lua: checking availability never decompresses or transforms
+-- frame factories, repeated reads reuse the cached transform, and viewport or codec
+-- changes invalidate the slot cleanly.
+do
+    local Suite = Boot({ root = root, forever = false })
+    local transforms = 0
+    local origTransform = Suite.HostBridge.TransformFrameFactory
+    Suite.HostBridge.TransformFrameFactory = function(compact, fn, options)
+        transforms = transforms + 1
+        return "MSUF3:xf:" .. tostring(transforms) .. ":" .. tostring(options and options.width or "")
+    end
+    local origEncode, origDecode = _G.MSUF_EncodeCompactTable, _G.MSUF_TryDecodeCompactString
+    _G.MSUF_EncodeCompactTable = function() return "MSUF3:enc1" end
+    _G.MSUF_TryDecodeCompactString = function() return { kind = "all", payload = {} } end
+    local expectedLayouts = #Suite.InstallerProfiles.Layouts
+    local expectedTransforms = 0
+    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+        local id = entry[1]
+        if id == "nexus" then
+            if Suite.InstallerLayout.NexusScale(Suite.InstallerPreviewModel.Viewport()) ~= 1 then expectedTransforms = expectedTransforms + 1 end
+        elseif Suite.InstallerLayout.FrameFit(id, nil) ~= nil then
+            expectedTransforms = expectedTransforms + 1
+        end
+    end
+    local keys = Suite.API.GetSetupFramePresetKeys()
+    assert(type(keys) == "table" and #keys == expectedLayouts, "GetSetupFramePresetKeys returned wrong count")
+    assert(transforms == 0, "GetSetupFramePresetKeys ran " .. transforms .. " transforms")
+    for _, entry in ipairs(keys) do assert(entry.available == true, entry.key .. " should be available") end
+    local yulu1 = Suite.API.GetSetupFramePreset("yulu")
+    assert(yulu1 and yulu1.key == "yulu" and yulu1.compact:match("^MSUF3:xf:1:"), "GetSetupFramePreset(yulu) did not transform yulu")
+    assert(transforms == 1, "GetSetupFramePreset(yulu) ran " .. transforms .. " transforms, expected 1")
+    local yulu2 = Suite.API.GetSetupFramePreset("yulu")
+    assert(yulu2 and yulu2.compact == yulu1.compact and transforms == 1, "repeated GetSetupFramePreset(yulu) missed the cache")
+    local full1 = Suite.API.GetSetupFramePresets()
+    local afterFull1 = transforms
+    assert(#full1 == expectedLayouts and afterFull1 == expectedTransforms,
+        ("GetSetupFramePresets ran %d transforms, expected %d"):format(afterFull1, expectedTransforms))
+    local full2 = Suite.API.GetSetupFramePresets()
+    assert(transforms == afterFull1, "repeated GetSetupFramePresets missed the per-layout cache")
+    assert(full2[1].compact == full1[1].compact, "cached GetSetupFramePresets changed output")
+    UIParent:SetSize(UIParent:GetWidth() + 120, UIParent:GetHeight())
+    local yuluResized = Suite.API.GetSetupFramePreset("yulu")
+    assert(transforms == afterFull1 + 1 and yuluResized.compact ~= yulu1.compact, "viewport resize kept stale cached preset")
+    _G.MSUF_EncodeCompactTable = function() return "MSUF3:enc2" end
+    local yuluNewEnc = Suite.API.GetSetupFramePreset("yulu")
+    assert(transforms == afterFull1 + 2 and yuluNewEnc.compact ~= yuluResized.compact, "codec swap kept stale cached preset")
+    assert(Suite.API.GetSetupFramePreset("unknown_layout") == nil, "unknown layout returned a preset")
+    -- Without a codec on Forever (where Nexus always transforms), nexus must not advertise as available.
+    local SuiteForever = Boot({ root = root, forever = true })
+    _G.MSUF_EncodeCompactTable, _G.MSUF_TryDecodeCompactString = nil, nil
+    local foreverKeys = SuiteForever.API.GetSetupFramePresetKeys()
+    local nexusEntry
+    for _, entry in ipairs(foreverKeys) do if entry.key == "nexus" then nexusEntry = entry end end
+    assert(nexusEntry and nexusEntry.available == false, "nexus advertised available on Forever without codec")
+    Suite.HostBridge.TransformFrameFactory = origTransform
+    _G.MSUF_EncodeCompactTable, _G.MSUF_TryDecodeCompactString = origEncode, origDecode
 end
 print("suite_presets_lod_contract: ok")

@@ -77,8 +77,7 @@ local blizzard
 local function BlizzardValues()
     if blizzard ~= nil then return blizzard or nil end
     local compact = Suite.Presets.Layout(BLIZZARD, "Module")
-    local profile = compact and Suite.ProfileIO.PrepareProfile(compact, false)
-    local source = profile and profile.suite and profile.suite.modules[ID]
+    local source = compact and Suite.ProfileIO.RawModule(compact, ID)
     if not source then return nil end
     local modules = { [ID] = Suite.CopyValue(source) }
     Suite.Presets.ApplyLayout(modules, { layout = BLIZZARD })

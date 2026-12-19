@@ -25,10 +25,10 @@ local ID, PAGE = "minimap", "suite_minimap"
 
 -- The setup presets do not decode here (no native codec): the reader gets the Blizzard look's module table.
 local BLIZZARD = { shape = 2, borderSize = 0, borderColor = "c5ad6a", borderAlpha = 95, styleTexture = 8, stylePreset = 1 }
-local layout, prepare = Suite.Presets.Layout, Suite.ProfileIO.PrepareProfile
+local layout, rawModule = Suite.Presets.Layout, Suite.ProfileIO.RawModule
 Suite.Presets.Layout = function(name, part) return name == "blizzard" and part == "Module" and "fixture" or nil end
-Suite.ProfileIO.PrepareProfile = function(text)
-    if text == "fixture" then return { suite = { modules = { minimap = BLIZZARD } } } end
+Suite.ProfileIO.RawModule = function(text, id)
+    if text == "fixture" and id == ID then return BLIZZARD end
 end
 Check(M.SelectPage(PAGE), "could not open Minimap settings")
 mw:RunTimers(1000)
@@ -518,6 +518,6 @@ Check(preview.state.part == "map" and preview.art.scale == focused, "a sample ch
 preview.Focus(nil)
 Check(map:GetHeight() <= canvas:GetHeight(), "leaving part focus ignored the new sample or canvas size")
 
-Suite.Presets.Layout, Suite.ProfileIO.PrepareProfile, Suite.Menu.Open = layout, prepare, open
+Suite.Presets.Layout, Suite.ProfileIO.RawModule, Suite.Menu.Open = layout, rawModule, open
 P.CreateMinimapPreviewArt = create
 print(("Minimap looks %s: %d checks passed"):format(flavor, checks))

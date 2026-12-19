@@ -792,3 +792,19 @@ function IO.PrepareLegacyProfile(text)
     end
     return IO.PrepareTable(envelope.payload, true)
 end
+
+-- Cached preset module reader; returns a fresh copy so callers cannot mutate the cache.
+local rawModuleCache = {}
+function IO.RawModule(text, id)
+    if type(text) ~= "string" or type(id) ~= "string" or text:sub(1, #IO.prefix) ~= IO.prefix then return nil end
+    local modules = rawModuleCache[text]
+    if not modules then
+        local _, decode = IO.StorageCodec()
+        local envelope = decode and decode(text:sub(#IO.prefix + 1))
+        local suite = type(envelope) == "table" and type(envelope.profile) == "table" and envelope.profile.suite
+        modules = type(suite) == "table" and type(suite.modules) == "table" and suite.modules or nil
+        if modules then rawModuleCache[text] = modules end
+    end
+    local raw = modules and modules[id]
+    return type(raw) == "table" and Suite.CopyValue(raw) or nil
+end

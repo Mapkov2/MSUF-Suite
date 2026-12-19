@@ -41,13 +41,12 @@ local function BlizzardValues()
     if blizzard ~= nil then return blizzard or nil end
     local Presets, IO = Suite.Presets, Suite.ProfileIO
     local text = Presets and Presets.Layout("blizzard", "Module")
-    local _, decode = IO.StorageCodec()
-    if type(text) ~= "string" or not decode then return nil end
-    blizzard = false
-    local envelope = decode(text:sub(#IO.prefix + 1))
-    local suite = type(envelope) == "table" and type(envelope.profile) == "table" and envelope.profile.suite
-    local raw = type(suite) == "table" and type(suite.modules) == "table" and suite.modules[ID]
-    if type(raw) ~= "table" then return nil end
+    if type(text) ~= "string" then return nil end
+    local raw = IO.RawModule(text, ID)
+    if type(raw) ~= "table" then
+        if select(2, IO.StorageCodec()) then blizzard = false end
+        return nil
+    end
     local modules = { [ID] = Suite.CopyValue(raw) }
     Presets.SetupDefaults(modules, "blizzard")
     local meter, rules, values = modules[ID], P.catalog[ID].rules, { look = LOOK.CUSTOM }

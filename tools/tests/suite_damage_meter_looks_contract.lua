@@ -285,11 +285,43 @@ Check(blizzard, "the MSUF Blizzard card is missing")
 local values = P.LookPage.CardValues(page, "blizzard")
 Check(values and values.borderColor == "ad8542" and values.barColor == "ffd15d", "the Blizzard card is not MSUF Blizzard's meter")
 -- The card reads only the meter's table; it holds what the installer's full path (Installer.lua FactoryProfile) installs.
-local profile = assert(Suite.ProfileIO.PrepareProfile(Suite.Presets.Layout("blizzard", "Module"), false))
+local blizzardText = Suite.Presets.Layout("blizzard", "Module")
+local profile = assert(Suite.ProfileIO.PrepareProfile(blizzardText, false))
 local installed = Suite.Presets.SetupProfile(profile, "blizzard").suite.modules[ID]
 for key in pairs(P.catalog[ID].look.visualKeys) do
     Check(values and values[key] == installed[key], ("the Blizzard card's %s is %s, MSUF Blizzard installs %s"):format(key,
         tostring(values and values[key]), tostring(installed[key])))
+end
+-- Shared raw module cache: reading Minimap from the same Blizzard setup preset reuses the
+-- decoded envelope (zero extra codec calls) and matches PrepareProfile + ApplyLayout on every look key.
+do
+    local storageCodec, codecCalls = Suite.ProfileIO.StorageCodec, 0
+    Suite.ProfileIO.StorageCodec = function(...)
+        codecCalls = codecCalls + 1
+        return storageCodec(...)
+    end
+    local rawMinimap = assert(Suite.ProfileIO.RawModule, "missing shared ProfileIO.RawModule")(blizzardText, "minimap")
+    Suite.ProfileIO.StorageCodec = storageCodec
+    Check(type(rawMinimap) == "table" and codecCalls == 0,
+        "RawModule re-decoded the Blizzard preset (" .. codecCalls .. " codec calls)")
+    local origShape = rawMinimap.shape
+    rawMinimap.shape = -999
+    local rawMinimap2 = Suite.ProfileIO.RawModule(blizzardText, "minimap")
+    Check(rawMinimap2.shape == origShape, "mutating a RawModule result corrupted the cache")
+    local rawModules = { minimap = rawMinimap2 }
+    local fullModules = { minimap = Suite.CopyValue(profile.suite.modules.minimap) }
+    Suite.Presets.ApplyLayout(rawModules, { layout = "blizzard" })
+    Suite.Presets.ApplyLayout(fullModules, { layout = "blizzard" })
+    local mapLook, mapRules = P.catalog.minimap.look, P.catalog.minimap.rules
+    for key in pairs(mapLook.visualKeys) do
+        local rawVal = rawModules.minimap[key]
+        local effective = rawVal == nil and mapRules[key].default or rawVal
+        Check(effective == fullModules.minimap[key],
+            ("raw minimap Blizzard %s=%s differed from PrepareProfile %s"):format(key,
+                tostring(rawVal), tostring(fullModules.minimap[key])))
+    end
+    Check(rawModules.minimap[mapLook.key] == fullModules.minimap[mapLook.key],
+        "raw minimap Blizzard stylePreset differed from PrepareProfile")
 end
 -- Current look brings back what was set before the first pick.
 Click(page.cards[1])

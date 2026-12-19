@@ -19,6 +19,8 @@ local _, Suite = ...
 --   OpenAfterUnitFrameSetup(onBack, presetKey) -> opened   Suite Setup after MSUF's own unit frame setup
 --   GetSetupFramePresets() -> { { key, name, compact, recommended }, ... }   presetKey is an entry's key
 --                                             (presetKey added 2026-12-12, version 1; nil or unknown: the default)
+--   GetSetupFramePresetKeys() -> { { key, name, available, recommended }, ... }   availability without decoding
+--   GetSetupFramePreset(key) -> { key, name, compact, recommended } | nil         one cached layout on demand
 --   MaybeShowInstaller(reason)                after MSUF's own first run
 --   IsInstallerPending() -> bool              setup not finished yet
 --   IsInstallerOpen() -> bool
@@ -61,18 +63,85 @@ function API.OpenInstaller(presetKey)
     return Suite.Installer.Open()
 end
 function API.OpenAfterUnitFrameSetup(onBack, presetKey) return Suite.Installer.Open(onBack, nil, presetKey) end
-function API.GetSetupFramePresets()
+local setupPresetCache = {}
+local function SetupPresetSource(id)
+    local presets = Suite.Presets
+    if id == "modernDark" then return presets.Get("ModernDarkUnitFramesCompact") end
+    if presets.IsLayout(id) then return presets.Layout(id, "Frames") end
+    return Suite.HostBridge.FactoryFrameCompact(id == "forever")
+end
+local function SetupPresetCompact(id)
+    local source = SetupPresetSource(id)
+    if type(source) ~= "string" or source == "" then return nil end
+    local model = Suite.InstallerPreviewModel
+    local view = model and model.Viewport and model.Viewport()
+    local w, h = view and view.width, view and view.height
+    local pw, ph, scale = view and view.physicalWidth, view and view.physicalHeight, view and view.scale
+    local forever = Suite.Client.isForever == true
+    local encode, decode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
+    local slot = setupPresetCache[id]
+    if slot and slot.source == source and slot.forever == forever and slot.encode == encode and slot.decode == decode
+        and slot.w == w and slot.h == h and slot.pw == pw and slot.ph == ph and slot.scale == scale then
+        return slot.compact
+    end
     local host, presets = Suite.HostBridge, Suite.Presets
+    local compact = id == "modernDark" and source or host.LayoutFrameCompact(id)
+    if compact and forever and (id == "blizzard" or id == "modernDark"
+        or id == "preMidnight" or id == "wayfarer") then
+        compact = host.TransformFrameFactory(compact, presets.CopyCombatText, id) or compact
+    end
+    if type(compact) == "string" and compact ~= "" then
+        setupPresetCache[id] = {
+            source = source, forever = forever, encode = encode, decode = decode,
+            w = w, h = h, pw = pw, ph = ph, scale = scale, compact = compact,
+        }
+    end
+    return compact
+end
+function API.GetSetupFramePresetKeys()
     local profiles = {}
+    local forever = Suite.Client.isForever == true
+    local defaultLayout = forever and Suite.InstallerProfiles.DefaultLayout or nil
+    local hasCodec = Suite.PublicFunction(MSUF_TryDecodeCompactString) and Suite.PublicFunction(MSUF_EncodeCompactTable)
+    local model = Suite.InstallerPreviewModel
+    local view = not hasCodec and model and model.Viewport and model.Viewport() or nil
+    local nexusScale = not hasCodec and view and Suite.InstallerLayout and Suite.InstallerLayout.NexusScale
+        and Suite.InstallerLayout.NexusScale(view) or 1
     for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
         local id = entry[1]
-        local compact = id == "modernDark" and presets.Get("ModernDarkUnitFramesCompact") or host.LayoutFrameCompact(id)
-        if compact and Suite.Client.isForever and (id == "blizzard" or id == "modernDark"
-            or id == "preMidnight" or id == "wayfarer") then
-            compact = host.TransformFrameFactory(compact, presets.CopyCombatText, id) or compact
+        local source = SetupPresetSource(id)
+        local available = type(source) == "string" and source ~= ""
+        if available and id == "nexus" and not hasCodec and (forever or nexusScale ~= 1) then
+            available = false
         end
         profiles[#profiles + 1] = {
-            key = id, name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == Suite.InstallerProfiles.DefaultLayout,
+            key = id, name = entry[2], available = available,
+            recommended = id == defaultLayout,
+        }
+    end
+    return profiles
+end
+function API.GetSetupFramePreset(key)
+    if type(key) ~= "string" then return nil end
+    local defaultLayout = Suite.Client.isForever and Suite.InstallerProfiles.DefaultLayout or nil
+    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+        if entry[1] == key then
+            return {
+                key = key, name = entry[2], compact = SetupPresetCompact(key),
+                recommended = key == defaultLayout,
+            }
+        end
+    end
+    return nil
+end
+function API.GetSetupFramePresets()
+    local profiles = {}
+    local defaultLayout = Suite.Client.isForever and Suite.InstallerProfiles.DefaultLayout or nil
+    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+        local id = entry[1]
+        profiles[#profiles + 1] = {
+            key = id, name = entry[2], compact = SetupPresetCompact(id),
+            recommended = id == defaultLayout,
         }
     end
     return profiles
