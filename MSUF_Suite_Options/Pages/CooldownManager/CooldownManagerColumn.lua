@@ -2,6 +2,7 @@ local _, P = ...
 local Page, S, M, Tr = P.CDMPage, P.S, P.M, P.Tr
 local CDM, ID = P.Suite.CDM, Page.ID
 local floor, max, min = math.floor, math.max, math.min
+local RESET_MIN, RESET_MAX = 130, 280
 
 -- Keep the existing bar chips: besides changing the selection these are
 -- drop targets for both the live bars and the spell list.
@@ -50,6 +51,7 @@ function Page.BuildTabs(head, ui, width)
     end)
     ui.resetBar:SetPoint("RIGHT", ui.copy, "LEFT", -6, 0)
     P.T.SkinDangerButton(ui.resetBar)
+    P.PreviewCanvas.FitToolbarButton(ui.resetBar)
     M.RegisterControlMetadata(ui.choose, P.Meta(Page.PAGE, ID, "editor.selected", "ephemeral", Page.PREVIEW_SECTION), "Bar to edit", "dropdown")
     M.RegisterControlMetadata(ui.copy, P.Meta(Page.PAGE, ID, "editor.actions", "action", Page.PREVIEW_SECTION), "Bar actions", "button")
     M.RegisterControlMetadata(ui.resetBar, P.Meta(Page.PAGE, ID, "editor.reset", "action", Page.PREVIEW_SECTION), "Reset this bar", "button")
@@ -67,7 +69,15 @@ function Page.PaintTabs(ui, remeasure)
         Page.SetRaw(panel.title, title)
         if panel.find then Page.SetRaw(panel.find.hint, Tr("Find in %s"):format(all and title or Page.ShortName(Page.selected))) end
     end
-    local width = max(120, (ui.head:GetWidth() or 0) - (all and 208 or 434))
+    -- "Reset <bar>" fits its caption (a long name truncates at RESET_MAX); the tabs' room shrinks by what it grew.
+    local resetWidth = RESET_MIN
+    if not all then
+        local caption = Tr("Reset %s"):format(Page.ShortName(Page.selected))
+        Page.ButtonText(ui.resetBar, caption)
+        resetWidth = min(RESET_MAX, max(RESET_MIN, P.EditorTopBar.TextWidth(caption) + 24))
+        ui.resetBar:SetWidth(resetWidth)
+    end
+    local width = max(120, (ui.head:GetWidth() or 0) - (all and 208 or 304 + resetWidth))
     local x = Page.PlaceTab(ui, ui.allTab, Tr("All bars"), 0, 0, 9999, remeasure)
     ui.allTab:SetActive(all)
     for _, info in ipairs(CDM.SLOTS) do
@@ -99,7 +109,6 @@ function Page.PaintTabs(ui, remeasure)
     ui.copyAnchor = all and ui.more or ui.resetBar
     ui.copy:SetShown(not all)
     ui.resetBar:SetShown(not all)
-    if not all then Page.ButtonText(ui.resetBar, Tr("Reset %s"):format(Page.ShortName(Page.selected))) end
     if ui.layoutButton then
         ui.layoutButton:ClearAllPoints()
         ui.layoutButton:SetPoint("RIGHT", ui.copyAnchor, "LEFT", -6, 0)
