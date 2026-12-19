@@ -37,10 +37,11 @@ local rules = {
             .. " bar*LoadCondHideInVehicle bar*LoadCondHideMounted bar*LoadCondHideNoTarget bar*LoadCondHideOutOfCombat"
             .. " bar*LoadCondHideOutOfCombatNoTarget bar*LoadCondHideResting bar*LoadCondHideSolo bar*LoadCondHideStealthed",
     },
-    background = { ["Texture and color"] = "backgroundTexture backgroundColor backgroundOpacity", Fade = "backgroundGradient backgroundFadeColor" },
-    border = { ["Color and thickness"] = "borderColor borderSize" },
-    accent = { ["Color and position"] = "accentColor accentPosition" },
-    separators = { ["Color and thickness"] = "separatorColor separatorSize" },
+    background = { ["Texture and color"] = "backgroundTexture backgroundClassColor backgroundColor backgroundOpacity",
+        Fade = "backgroundGradient backgroundFadeColor" },
+    border = { ["Color and thickness"] = "borderClassColor borderColor borderSize" },
+    accent = { ["Color and position"] = "accentClassColor accentColor accentPosition" },
+    separators = { ["Color and thickness"] = "separatorClassColor separatorColor separatorSize separatorLength" },
     text = { Font = "font textOutline fontRendering textAlign", Shadow = "fontShadow fontShadowDistance fontShadowOpacity",
         Colors = "valueColor valueClassColor warningColor colorMemoryUnit memoryUnitColor" },
     labels = { ["Names and units"] = "labelColon clockLabel labelColor fpsAccent performanceLabels bagsPercent" },
@@ -66,7 +67,7 @@ for slot = 1, P.Suite.DataTextSlotLimit do
     places[#places + 1] = part
     local function Keys(suffixes) return (suffixes:gsub("%w+", key .. "%0")) end
     rules[part] = {
-        Data = key .. " " .. Keys("Broker Currency Stat MenuLabel MenuSound"),
+        Data = key .. " " .. Keys("LabelMode Broker Currency Stat MenuLabel MenuSound"),
         ["Size and place"] = Keys("MaxWidth Placement Padding"),
         Colors = Keys("TextColorMode LabelColor ValueColor Alpha Background IconColor"),
     }

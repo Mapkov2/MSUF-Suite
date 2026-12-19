@@ -90,6 +90,7 @@ assert(List().slots[1].name:GetText() == P.Tr("Clock") and List().slots[1].value
 assert(panel.rowByKey["home:places"] and not panel.filterOn and not panel.globalRow, "expected flat homes")
 do
     local add = List().add
+    assert(add._msuf2Role == "success", "the Add data tile is not green")
     local popup, create = nil, P.MenuPopupPanel
     P.MenuPopupPanel = function(...)
         popup = create(...)

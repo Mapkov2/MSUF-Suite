@@ -117,7 +117,7 @@ local function PlaceDivider(bar, index, x, height)
     divider:ClearAllPoints()
     local pixel = bar.pixelUnit or 1
     local offset = Snap(x + Snap(style.gap, pixel) / 2, pixel)
-    local length = Snap(math.max(6, height - 2 * Snap(style.padding, pixel)), pixel)
+    local length = math.max(pixel, Snap(math.max(6, height - 2 * Snap(style.padding, pixel)) * style.separatorLength / 100, pixel))
     if bar.vertical then
         divider:SetPoint("CENTER", bar.frame, "TOP", 0, -offset)
         divider:SetSize(length, style.separatorSize * pixel)

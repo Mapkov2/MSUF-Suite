@@ -54,6 +54,28 @@ function Editors.OwnStyleRow(bar, sectionId)
     return row
 end
 
+-- A place's data name ("FPS", "Time") as one switch. It shows what the place shows now; a click
+-- stores Show or Hide for this place alone, whatever the bar's Labels say.
+local function PlaceName(env, row, spec)
+    local key = spec.keys[1]
+    local rule = Rules()[key]
+    local _, bar = Registry.TemplateOf(key)
+    local block = key:match("^(bar%d+Slot%d+)")
+    local entry = rule and bar and block and P.RuleRow(PAGE, ID, rule, nil, env.sectionId)
+    if not entry then return 0 end
+    local Suite, modes = P.Suite, P.Suite.DataTextPlaceLabelMode
+    entry.kind, entry.values, entry.anchorGrid, entry.label = "toggle", nil, nil, Tr("Show data name")
+    entry.get = function()
+        local config = P.S.Config(ID)
+        return Suite.DataTextPlaceShowsName(Suite.DataTextEffectiveStyle(config, bar), config, block,
+            Suite.DataTextSourceKeys[config[block]])
+    end
+    entry.set = function(value) P.Set(ID, key, value and modes.SHOW or modes.HIDE) end
+    local grid = W.SettingsRows(env.ctx, row.frame, { x = 16, y = 0, width = Width(env), columns = 1, rows = { entry } })
+    for _, widget in ipairs(grid.list) do row.widgets[#row.widgets + 1] = widget end
+    return grid.bottomY - 6
+end
+
 local function OwnStyle(env, row, spec)
     local _, bar = Registry.TemplateOf(spec.keys[1])
     local own = bar and Editors.OwnStyleRow(bar, env.sectionId)
@@ -195,7 +217,7 @@ end
 Editors.EDITORS = {
     ownStyle = OwnStyle, position = Position, sourcePicker = P.DataTextsPlaces.Build, brokerPicker = SourceDetails, currencyPicker = SourceDetails,
     crestCurrencyMenu = CrestCurrencies, seasonStagesMenu = SeasonStages, suppliesPicker = Supplies, hideWhen = HideWhen,
-    goldRow = Gold,
+    goldRow = Gold, placeName = PlaceName,
 }
 -- The rows of several settings in one control (choice: Text shadow, Bar length; the Basics tab uses the same editor).
 for id, build in pairs(P.MergedRows.Editors) do Editors.EDITORS[id] = build end

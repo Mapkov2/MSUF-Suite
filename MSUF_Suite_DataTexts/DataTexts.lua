@@ -462,7 +462,11 @@ local function BarStyle(c, index, vertical)
     local style = NS.DataTextEffectiveStyle(c, index)
     local _, class = UnitClass("player")
     style.classHex = S.Public(class) and S.ClassHex(class) or nil
-    if style.valueClassColor and style.classHex then style.valueColor = style.classHex end
+    if style.classHex then
+        for switch, key in pairs(NS.DataTextClassColors) do
+            if style[switch] then style[key] = style.classHex end
+        end
+    end
     style.display = (style.sourceIcons or style.fpsAccent) and NS.DecoratedDataText or NS.FormatDataText
     if vertical then style.bagBadge = false end
     return style

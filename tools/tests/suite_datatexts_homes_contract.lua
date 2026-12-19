@@ -98,7 +98,7 @@ do
         local function Entry(_, title) entries[title] = true end
         build(nil, { CreateButton = Entry, CreateCheckbox = Entry })
     end
-    for _, case in ipairs({ { "action.deleteBars", "action", "Delete bars" }, { "enabled", "setting", "Enable Data Bars" } }) do
+    for _, case in ipairs({ { "action.deleteBars", "action", "Delete bars" } }) do
         SetScope("allBars")
         entries, opened = {}, 0
         local link = P.Meta(mod.page, ID, case[1], case[2], mod.page .. "_dataTexts_module")
@@ -107,9 +107,18 @@ do
         assert(enabled == Get("enabled") and ids == config.barIds, "navigation changed Data Bars")
         assert(opened == 1 and entries[case[3]] and UI().dataTextLooks.active, "search did not reveal " .. case[3] .. " on the overview")
     end
+    -- The module's switch is the big switch on All bars (Menu/ModuleSwitch.lua): the search shows it, More stays shut.
+    SetScope("allBars")
     entries, opened = {}, 0
+    M.SearchBridge.OpenSearchTarget(mod.page, "Enable Data Bars", nil, nil, nil,
+        P.Meta(mod.page, ID, "enabled", "setting", mod.page .. "_dataTexts_module"))
+    mw:RunTimers(200)
+    assert(enabled == Get("enabled") and opened == 0 and UI().enableSwitch:IsVisible(), "search missed the module switch")
     assert(mod.nav.Reveal("enabled", { quiet = true }) and opened == 0, "quiet section navigation opened More")
-    assert(mod.nav.Reveal("enabled") and opened == 1 and entries["Enable Data Bars"], "editor search missed the enable entry")
+    assert(mod.nav.Reveal("enabled") and opened == 0, "editor search missed the module switch")
+    -- From a bar's tab the hit opens All bars first: no other tab shows the switch.
+    SetScope("bar1")
+    assert(mod.nav.Reveal("enabled") and opened == 0 and UI().enableSwitch:IsVisible(), "a hit from a bar tab missed the module switch")
     P.AnchoredContextMenu = open
     SetScope("bar1")
     SetScope("allBars")
@@ -123,9 +132,9 @@ do
     local issues = {}
     local function Check(ok, why) if not ok then issues[#issues + 1] = why end end
     Check(anchor == tabs[#tabs] and edge == "RIGHT" and plus:GetWidth() <= 34, "plus placement")
-    Check(ui.topActions.more and not ui.enableSwitch:IsShown() and ui.topActions.deleteBars == nil, "extra header actions")
-    Check(not ui.enableSwitch.text:IsShown() and not ui.enableSwitch._msuf2LabelHit:IsShown(),
-        "the hidden enable switch still covers More")
+    Check(ui.topActions.more and ui.enableSwitch:IsShown() and ui.topActions.deleteBars == nil, "extra header actions")
+    Check(ui.enableSwitch.text:IsShown() and select(2, ui.topActions.more:GetPoint()) == ui.enableSwitch.text,
+        "More stands left of the module switch's label")
     local open, entries = P.AnchoredContextMenu, {}
     P.AnchoredContextMenu = function(_, build)
         build(nil, { CreateButton = function(_, name, click) entries[name] = click end,
@@ -133,7 +142,7 @@ do
     end
     if ui.topActions.more then Click(ui.topActions.more) end
     P.AnchoredContextMenu = open
-    Check(entries["Enable Data Bars"] and entries["Delete bars"], "More lost an action")
+    Check(not entries["Enable Data Bars"] and entries["Delete bars"], "More keeps the old enable entry or lost Delete bars")
     Check(page.cards[1].name._msuf2FontRole == "card", "regular data caption")
     Check(ui.preview.toolbar.actions.help and ui.preview.toolbar.actions.help:IsShown()
         and not ui.preview.toolbar.actions.zoomOne:IsShown(), "overview toolbar")

@@ -98,6 +98,7 @@ local function SlotList(env, row, bar, slot)
         list.slots[i] = button
     end
     local add = T.Button(host, "+", width, 44)
+    T.SkinSuccessButton(add) -- green, as the "+" that adds a bar
     add:SetScript("OnClick", function(self) P.DataTextsShell.AddData(self) end)
     P.HM.SkipHistoryCheckpoint(add)
     M.AddTooltip(add, Tr("Add data"), function() return add.hint end)

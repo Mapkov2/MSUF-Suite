@@ -167,8 +167,6 @@ local function HoldsSource(key, sources)
     return type(source) == "string" and (" " .. sources .. " "):find(" " .. source .. " ", 1, true) ~= nil
 end
 
--- The "Hide when" boxes a bar's Visibility already decides: Out of combat hides the bar in combat, In combat
--- out of combat; a box that repeats or contradicts that is greyed.
 local VISIBILITY = P.Suite.DataTextVisibility
 local DECIDED = {
     [VISIBILITY.OUT_OF_COMBAT] = { HideInCombat = true, HideOutOfCombat = true },
@@ -179,18 +177,20 @@ function Shell.Decided(key)
     local decided = prefix and DECIDED[P.Get(ID, prefix .. "Visibility")]
     return decided ~= nil and decided[suffix] == true
 end
-
 P.Gates[ID] = function(_, key)
     if Shell.Decided(key) then
-        local prefix = key:match("^(bar%d+)")
-        return false, Tr("Set in \"%s\""):format(Tr("Visibility")), prefix .. "Visibility", "choice"
+        return false, Tr("Set in \"%s\""):format(Tr("Visibility")), key:match("^(bar%d+)") .. "Visibility", "choice"
+    end
+    if key:find("^bar%d+Slot%d+LabelMode$") then
+        local _, bar, slot = Registry.TemplateOf(key)
+        local source = bar and slot and Registry.PlaceSource(bar, slot)
+        if not source or source == "progressBar" or source == "microMenu" then return false, Tr("Unavailable with the current settings.") end
     end
     local record = key:find("^bar%d+Slot%d+%u") and Mod().registry.Setting(key)
     local sources = record and record.sources
     if type(sources) ~= "string" or HoldsSource(key, sources) then return true end
     return false, (Mod().registry.Hint(record.hint))
 end
-
 local function SelectedSlot(ui)
     local key = ui and ui.inspectedKey
     return type(key) == "string" and tonumber(key:match("^place(%d+)$")) or nil
@@ -244,6 +244,8 @@ end
 -- The menu search sees the bars configured now, and each bar's actions (the Whole data bar's
 -- chips; a hit opens that bar).
 function Adapter.PrepareSearch() Registry.Sync() end
+-- A place's name switch lives in its Data panel only; the sixteen-bar search budget has no room for it.
+function Adapter.Searchable(_, key) return not key:match("^bar%d+Slot%d+LabelMode$") end
 
 -- A bar is deleted from the top bar's "Delete bars" only (its search row: Menu/SearchActions.lua). The page has no
 -- Move button: saved links to it open the page or the bar. Each configured bar keeps its own search identity and scope.

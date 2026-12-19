@@ -362,6 +362,15 @@ assert(bar.background.texture == "Interface\\AddOns\\Test\\Media\\bar.tga"
     and bar.slots[1].label.justify == "LEFT"
     and bar.slots[1].label.text:find("|cffabcdefGold: |r|cfffedcba10G|r", 1, true),
     "custom texture, colors, outline, alignment or dividers were not applied")
+-- Divider height is a share of its full length; a class-color switch replaces only its own color.
+local fullDivider = bar.dividers[1].height
+assert(S.SetMany("dataTexts", { separatorLength = 50, separatorClassColor = true, borderEnabled = true, borderClassColor = true }))
+local mageR = tonumber(assert(bar.style.classHex, "no class color in the test world"):sub(1, 2), 16) / 255
+assert(bar.dividers[1].height < fullDivider and math.abs(bar.dividers[1].color[1] - mageR) < .01
+    and math.abs(bar.border[1].color[1] - mageR) < .01 and bar.background.vertex[1] == 0x12 / 255,
+    "divider height or class colors were not applied")
+assert(S.SetMany("dataTexts", { separatorLength = 100, separatorClassColor = false, borderEnabled = false, borderClassColor = false }))
+assert(bar.dividers[1].height == fullDivider, "divider height did not return to the full length")
 assert(S.SetMany("dataTexts", { fontRendering = 2, fontShadow = true,
     fontShadowOpacity = 65, fontShadowDistance = 2 }))
 assert(bar.slots[1].label.font[3] == "THICKOUTLINE,MONOCHROME"
@@ -661,7 +670,7 @@ do
     local config = S.Config("dataTexts")
     local layout = config.bar1Layout
     local bar = { prefix = "bar1", widthKey = "bar1Width", heightKey = "bar1Height", layoutKey = "bar1Layout",
-        style = { gap = 6, padding = 8, separatorEnabled = true, separatorSize = 2 },
+        style = { gap = 6, padding = 8, separatorEnabled = true, separatorSize = 2, separatorLength = 100 },
         frame = { GetWidth = function() return config.bar1Width end, SetWidth = Quiet },
         slots = {}, dividers = {} }
     for slot = 1, 6 do
@@ -932,6 +941,19 @@ do
     assert(text:find("60%", 1, true), "bag preview replaced its sample with the missing-value mark")
     local plain = W.Suite.FormatDataText("Bags", "unknown", nil, style, "bags")
     assert(plain == "\226\128\148", "unknown bag values lost the existing missing-value mark")
+    -- Each place decides its own data name, whatever the bar's Labels and the clock's "Time" say.
+    local SHOW, HIDE = W.Suite.DataTextPlaceLabelMode.SHOW, W.Suite.DataTextPlaceLabelMode.HIDE
+    local Text = preview.DataTextsPreviewData.Text
+    style.showLabels, style.clockLabel = true, false
+    assert(Text("fps", style, {}, "bar1Slot1"):find("FPS", 1, true), "bar names stopped showing by default")
+    assert(not Text("fps", style, { bar1Slot1LabelMode = HIDE }, "bar1Slot1"):find("FPS", 1, true), "Hide kept the name")
+    assert(Text("clock", style, { bar1Slot1LabelMode = SHOW }, "bar1Slot1"):find("Time", 1, true), "Show lost the clock's name")
+    style.showLabels = false
+    assert(Text("fps", style, { bar1Slot1LabelMode = SHOW }, "bar1Slot1"):find("FPS", 1, true), "Show lost to the bar's Labels")
+    assert(W.Suite.DataTextPlaceShowsName(style, { bar1Slot1LabelMode = SHOW }, "bar1Slot1", "fps")
+        and not W.Suite.DataTextPlaceShowsName(style, {}, "bar1Slot1", "fps"), "the switch shows the wrong state")
+    assert(W.Suite.DataTextSlotStyle(style, { bar1Slot1LabelMode = HIDE }, "bar1Slot1").textColorMode == nil,
+        "a name choice switched the place off the bar colors")
 end
 -- An unlocked Forever reload builds the saved bars and samples once. The
 -- same bars bind their live sources at combat end without a second layout.

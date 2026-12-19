@@ -54,6 +54,7 @@ NS.DataTextClockSource = { REALM = 1, LOCAL = 2 }
 NS.DataTextStat = { CRIT = 1, HASTE = 2, MASTERY = 3, VERSATILITY = 4, LEECH = 5 }
 NS.DataTextStatLabels = { "Critical strike", "Haste", "Mastery", "Versatility", "Leech" }
 NS.DataTextPlaceColorMode = { BAR_DEFAULT = 1, CUSTOM = 2, CLASS = 3, DYNAMIC = 4 }
+NS.DataTextPlaceLabelMode = { BAR_DEFAULT = 1, SHOW = 2, HIDE = 3 }
 NS.DataTextPlaceColorLabels = { "Bar default", "Custom color", "Class color", "By rating / difficulty" }
 
 function NS.CenterDefaultDataTexts(modules)
@@ -129,60 +130,48 @@ NS.SuiteCatalog.dataTexts.look = {
 
 local barStyle = {
     Choice("look", "MSUF style", initialLook, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
-    Bool("backgroundEnabled", "Show background", true),
-    Texture("backgroundTexture", "Background texture"),
+    Bool("backgroundEnabled", "Show background", true), Texture("backgroundTexture", "Background texture"),
     Number("backgroundOpacity", "Background opacity (%)", NS.Client.isForever and 94 or 82, 0, 100, 5),
-    Bool("backgroundGradient", "Fade background vertically", false),
-    Color("backgroundFadeColor", "Background fade color", "10283a"),
-    Bool("borderEnabled", "Show border", true),
-    Number("borderSize", "Border thickness", 1, 1, 4),
-    Bool("accentEnabled", "Show accent line", true),
-    Choice("accentPosition", "Accent position", 1, { "Bottom", "Top" }),
-    Bool("separatorEnabled", "Separate places", false),
-    Number("separatorSize", "Separator thickness", 1, 1, 3),
-    Number("padding", "Space around text", 5, 0, 20),
-    Number("gap", "Space between places", 0, 0, 20),
-    Bool("bagBadge", "Show bag medallion", false),
-    Number("bagBadgeSize", "Bag medallion size", 68, 36, 96),
+    Bool("backgroundGradient", "Fade background vertically", false), Color("backgroundFadeColor", "Background fade color", "10283a"),
+    Bool("borderEnabled", "Show border", true), Number("borderSize", "Border thickness", 1, 1, 4),
+    Bool("accentEnabled", "Show accent line", true), Choice("accentPosition", "Accent position", 1, { "Bottom", "Top" }),
+    Bool("separatorEnabled", "Separate places", false), Number("separatorSize", "Separator thickness", 1, 1, 3),
+    Number("separatorLength", "Separator height (%)", 100, 10, 100, 5),
+    Number("padding", "Space around text", 5, 0, 20), Number("gap", "Space between places", 0, 0, 20),
+    Bool("bagBadge", "Show bag medallion", false), Number("bagBadgeSize", "Bag medallion size", 68, 36, 96),
     Bool("customColors", "Custom colors", false),
-    Color("backgroundColor", "Background color", initial.background),
-    Color("borderColor", "Border color", initial.border),
-    Color("accentColor", "Accent color", initial.accent),
-    Color("separatorColor", "Separator color", initial.separator),
+    Color("backgroundColor", "Background color", initial.background), Color("borderColor", "Border color", initial.border),
+    Color("accentColor", "Accent color", initial.accent), Color("separatorColor", "Separator color", initial.separator),
+    Bool("backgroundClassColor", "Class-colored background", false), Bool("borderClassColor", "Class-colored border", false),
+    Bool("accentClassColor", "Class-colored accent line", false), Bool("separatorClassColor", "Class-colored separators", false),
 }
 local textStyle = {
-    Font("font", "Font"),
-    Number("fontSize", "Text size", NS.Client.isForever and 11 or 12, 9, 22),
+    Font("font", "Font"), Number("fontSize", "Text size", NS.Client.isForever and 11 or 12, 9, 22),
     Choice("textOutline", "Text outline", 1, { "Outline", "Thick outline", "None", "Monochrome outline" }),
     Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
-    Bool("fontShadow", "Text shadow"),
-    Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
-    Choice("textAlign", "Text alignment", 2, { "Left", "Center", "Right" }),
-    Bool("showLabels", "Show data names", true),
-    Bool("sourceIcons", "Show data icons", false),
-    Bool("fpsAccent", "Show FPS with unit and accent color", false),
-    Bool("performanceLabels", "Separate FPS and latency labels", false),
-    Bool("colorMemoryUnit", "Use a separate memory unit color", false),
-    Color("memoryUnitColor", "Memory unit color", "28a6a1"),
-    Bool("labelColon", "Colon after data names", true),
-    Bool("clockLabel", "Show \"Time\" before the clock", true),
+    Bool("fontShadow", "Text shadow"), Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
+    Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }), Choice("textAlign", "Text alignment", 2, { "Left", "Center", "Right" }),
+    Bool("showLabels", "Show data names", true), Bool("sourceIcons", "Show data icons", false),
+    Bool("fpsAccent", "Show FPS with unit and accent color", false), Bool("performanceLabels", "Separate FPS and latency labels", false),
+    Bool("colorMemoryUnit", "Use a separate memory unit color", false), Color("memoryUnitColor", "Memory unit color", "28a6a1"),
+    Bool("labelColon", "Colon after data names", true), Bool("clockLabel", "Show \"Time\" before the clock", true),
     Bool("bagsPercent", "Show used bag space as percent", false),
-    Color("labelColor", "Label color", initial.label),
-    Color("valueColor", "Value color", initial.value),
-    Bool("valueClassColor", "Use class color for values", false),
-    Color("warningColor", "Warning color", initial.warning),
+    Color("labelColor", "Label color", initial.label), Color("valueColor", "Value color", initial.value),
+    Bool("valueClassColor", "Use class color for values", false), Color("warningColor", "Warning color", initial.warning),
 }
 local dependencies = {
     backgroundTexture = "backgroundEnabled", backgroundOpacity = "backgroundEnabled",
     backgroundFadeColor = "backgroundGradient", borderSize = "borderEnabled",
-    accentPosition = "accentEnabled", separatorSize = "separatorEnabled",
+    accentPosition = "accentEnabled", separatorSize = "separatorEnabled", separatorLength = "separatorEnabled",
     bagBadgeSize = "bagBadge",
 }
 -- The look's palette field of each color the player can pick at any time; the first pick turns on
 -- customColors and keeps the look's other colors (Options Menu/Bridge.lua).
 NS.DataTextPaletteColors = { backgroundColor = "background", borderColor = "border", accentColor = "accent",
     separatorColor = "separator", labelColor = "label", valueColor = "value", warningColor = "warning" }
+-- Each class-color switch and the color it replaces with the player's class color (runtime BarStyle, preview).
+NS.DataTextClassColors = { valueClassColor = "valueColor", backgroundClassColor = "backgroundColor",
+    borderClassColor = "borderColor", accentClassColor = "accentColor", separatorClassColor = "separatorColor" }
 NS.DataTextStyleKeys = {}
 for _, group in ipairs({ barStyle, textStyle }) do
     for _, rule in ipairs(group) do
@@ -262,7 +251,7 @@ local templates, templateMeta, templateOrder, legacy = {}, {}, {}, {}
 local dynamic, dynamicCtx, dynamicOrder, dynamicCursor = {}, {}, {}, 1
 NS.DataTextSlotSuffixes = { "", "Broker", "Currency", "MaxWidth", "Placement", "Weight", "Padding",
     "Background", "Alpha", "IconColor", "TextColorMode", "LabelColor", "ValueColor",
-    "Scale", "Stat", "MenuLabel", "MenuSound", "Hidden" }
+    "Scale", "Stat", "MenuLabel", "MenuSound", "Hidden", "LabelMode" }
 
 local function MakeBarCtx(id)
     local p, barTitle = "bar" .. id, BAR_TITLE:format(id)
@@ -348,6 +337,7 @@ local function InitBarTemplates()
         MenuSound = { Bool("", "Sound effects", true), "Blocks", nil, MICRO_VALUES },
         Stat = { Choice("", "", NS.DataTextStat.CRIT, NS.DataTextStatLabels), "Blocks", NS.Text("Place %d stat"), STAT_VALUES },
         Hidden = { Bool("", "", false), "Blocks", NS.Text("Hide place %d") },
+        LabelMode = { Choice("", "", 1, { "Bar default", "Show", "Hide" }), "Blocks", NS.Text("Place %d data name") },
     }
     slotProtos.Hidden[1].hidden = true -- the place cell's check is its control; no search row (16-bar search budget)
     RegisterSlotTemplates(prefix, slotProtos, 1, 6, NS.DataTextSlotSuffixes, true)
@@ -788,6 +778,7 @@ function NS.DataTextEffectiveStyle(config, bar)
         accentEnabled = Value("accentEnabled"), accentPosition = Value("accentPosition"),
         accentColor = ColorValue("accent"),
         separatorEnabled = Value("separatorEnabled"), separatorSize = Value("separatorSize"),
+        separatorLength = Value("separatorLength"),
         separatorColor = ColorValue("separator"), padding = Value("padding"), gap = Value("gap"),
         bagBadge = Value("bagBadge"), bagBadgeSize = Value("bagBadgeSize"),
         font = Value("font"), fontSize = Value("fontSize"), textOutline = Value("textOutline"),
@@ -797,7 +788,9 @@ function NS.DataTextEffectiveStyle(config, bar)
         sourceIcons = Value("sourceIcons"), fpsAccent = Value("fpsAccent"),
         labelColon = Value("labelColon"), clockLabel = Value("clockLabel"), bagsPercent = Value("bagsPercent"),
         labelColor = ColorValue("label"), valueColor = ColorValue("value"), warningColor = ColorValue("warning"),
-        valueClassColor = Value("valueClassColor"),
+        valueClassColor = Value("valueClassColor"), backgroundClassColor = Value("backgroundClassColor"),
+        borderClassColor = Value("borderClassColor"), accentClassColor = Value("accentClassColor"),
+        separatorClassColor = Value("separatorClassColor"),
         performanceLabels = Value("performanceLabels"), colorMemoryUnit = Value("colorMemoryUnit"),
         memoryUnitColor = Value("memoryUnitColor"),
     }

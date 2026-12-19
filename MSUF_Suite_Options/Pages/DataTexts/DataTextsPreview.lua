@@ -322,7 +322,7 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
     divider:SetShown(style.separatorEnabled and ordinal < count)
     divider:ClearAllPoints()
     local offset = Data.Snap(right + style.gap / 2, pixel)
-    local length = math.max(6, (vertical and width or height) - 2 * style.padding)
+    local length = math.max(pixel, math.max(6, (vertical and width or height) - 2 * style.padding) * style.separatorLength / 100)
     if vertical then
         divider:SetPoint("CENTER", ui.sample, "TOP", 0, -offset)
         divider:SetSize(length, style.separatorSize * pixel)
@@ -333,30 +333,24 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
     local sr, sg, sb = P.RGB(style.separatorColor)
     divider:SetColorTexture(sr, sg, sb, .8)
 end
-
 local function ValueColor(style)
-    if style.valueClassColor then style.valueColor = Data.PlayerClassHex() or style.valueColor end
+    local classHex = Data.PlayerClassHex()
+    if not classHex then return end
+    for switch, key in pairs(Suite.DataTextClassColors) do if style[switch] then style[key] = classHex end end
 end
-
--- The selected element: a place is outlined; a bar-wide part (the whole bar, its background,
--- border, accent line, separators, medallion or text) outlines the bar. The selection bar names it.
+-- The selected element: a place is outlined; a bar-wide part outlines the bar.
 local PART_NAMES = { bar = "Whole data bar", background = "Background", border = "Border", accent = "Accent line",
     separators = "Separators", bagBadge = "Bag medallion", text = "Text", places = "Places" }
 local function RefreshSelection(ui)
     if ui.overviewActive then ui.selection:Hide() return end
     local target = ui.slots[Selection(ui)]
     if target and target:IsShown() and ui.options.onSelect then
-        local thickness = 2 * ui.pixel / math.max(.01, ui.fit * (target.slotScale or 1))
-        P.PreviewInteraction.Select(ui.selection, target, "Data texts", ui.openSelected, thickness)
+        P.PreviewInteraction.Select(ui.selection, target, "Data texts", ui.openSelected, 2 * ui.pixel / math.max(.01, ui.fit * (target.slotScale or 1)))
         return
     end
     local part = ui.options.selectedPart and ui.options.selectedPart()
     local name = PART_NAMES[part]
-    if name and ui.sample:IsShown() then
-        P.PreviewInteraction.Select(ui.selection, ui.sample, name, nil, 2 * ui.pixel / math.max(.01, ui.fit))
-    else
-        P.PreviewInteraction.Select(ui.selection, nil)
-    end
+    P.PreviewInteraction.Select(ui.selection, name and ui.sample:IsShown() and ui.sample or nil, name, nil, 2 * ui.pixel / math.max(.01, ui.fit))
 end
 
 -- The part under the cursor on the bar (not on a place): the bag medallion, the accent line, a

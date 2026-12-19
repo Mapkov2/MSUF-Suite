@@ -80,11 +80,12 @@ function Data.PlayerClassHex()
 end
 
 function Data.Text(source, style, config, block, shortLabel)
-    local name, value = Data.Sample(source, style, config, block)
-    if shortLabel and name ~= "" then name = shortLabel end
     local mode = config and block and config[block .. "TextColorMode"]
     local classHex = mode == Suite.DataTextPlaceColorMode.CLASS and Data.PlayerClassHex() or nil
     local slotStyle = Suite.DataTextSlotStyle(style, config, block, classHex)
+    -- The place's own name choice decides the sample's name too.
+    local name, value = Data.Sample(source, slotStyle, config, block)
+    if shortLabel and name ~= "" then name = shortLabel end
     local format = (slotStyle.sourceIcons or slotStyle.fpsAccent) and Suite.DecoratedDataText or Suite.FormatDataText
     local _, display = format(name, value, nil, slotStyle, source, value)
     return display

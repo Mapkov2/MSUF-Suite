@@ -167,12 +167,25 @@ function NS.DataTextDynamicHex(key, value, severity)
     return nil
 end
 
+-- True when a place shows its data name ("FPS", "Time") in front of the value.
+function NS.DataTextPlaceShowsName(baseStyle, config, block, key)
+    local style = NS.DataTextSlotStyle(baseStyle, config, block)
+    return style.showLabels == true and key ~= "progressBar" and key ~= "microMenu" and (key ~= "clock" or style.clockLabel == true)
+end
+
 function NS.DataTextSlotStyle(baseStyle, config, block, classHex, target)
     local mode = config and block and config[block .. "TextColorMode"] or NS.DataTextPlaceColorMode.BAR_DEFAULT
-    if mode == NS.DataTextPlaceColorMode.BAR_DEFAULT then return baseStyle end
+    -- A place's own name choice (LabelMode 2 show, 3 hide) wins over the bar's names and the clock's "Time".
+    local labelMode = config and block and config[block .. "LabelMode"] or NS.DataTextPlaceLabelMode.BAR_DEFAULT
+    local barColors = mode == NS.DataTextPlaceColorMode.BAR_DEFAULT
+    if barColors and labelMode == NS.DataTextPlaceLabelMode.BAR_DEFAULT then return baseStyle end
     local style = target or {}
     for k, v in pairs(baseStyle) do style[k] = v end
-    style.textColorMode = mode
+    if labelMode ~= NS.DataTextPlaceLabelMode.BAR_DEFAULT then
+        local show = labelMode == NS.DataTextPlaceLabelMode.SHOW
+        style.showLabels, style.clockLabel = show, show
+    end
+    style.textColorMode = not barColors and mode or nil
     style.dynamicColor = mode == NS.DataTextPlaceColorMode.DYNAMIC or nil
     if mode == NS.DataTextPlaceColorMode.CUSTOM then
         style.labelColor = config[block .. "LabelColor"] or baseStyle.labelColor
