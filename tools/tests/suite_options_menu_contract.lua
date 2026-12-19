@@ -4982,8 +4982,9 @@ do
         and skin.DB.theme.materialDepth == 0.7 and not skin.DB.skins.settings,
         "a Skinning editor setting did not reach its own nested value")
     local palette = {}
-    for _, entry in ipairs(skin.ColorOrder) do
-        local key = "skin:color." .. entry[1]
+    -- Every skin color's part (windowOutline is no palette color but has a part of its own).
+    for name in pairs(skin.Defaults.theme.colors) do
+        local key = "skin:color." .. name
         local part = assert(registry.PartOf(key), "palette color has no editor part: " .. key)
         local ownerScope = registry.HasScope(part.applies, "style") and "style" or "windows"
         local _, _, targets = optionsNS.EditorChips.DefaultColors(mod, part, ownerScope)
