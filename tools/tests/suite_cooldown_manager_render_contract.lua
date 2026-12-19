@@ -95,6 +95,8 @@ function Widget:GetParent() return self.parent end
 Record("SetParent",function(self,parent) self.parent=parent end)
 function Widget:CreateTexture() return New("Texture",self) end
 function Widget:CreateFontString() return New("FontString",self) end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function Widget:GetStringWidth() return 80 end
 function Widget:CreateAnimationGroup() return New("AnimationGroup",self) end
 function Widget:CreateAnimation(kind) return New(kind,self) end
 function Widget:GetCountdownFontString()

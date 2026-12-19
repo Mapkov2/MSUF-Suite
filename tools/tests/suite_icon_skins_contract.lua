@@ -96,6 +96,8 @@ function Widget:CreateTexture(_, layer, _, sublevel)
     texture.layer, texture.sublevel = layer, sublevel
     return texture
 end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function Widget:GetStringWidth() return 80 end
 function Widget:CreateFontString(_, layer)
     writes = writes + 1
     local text = New("FontString", self)

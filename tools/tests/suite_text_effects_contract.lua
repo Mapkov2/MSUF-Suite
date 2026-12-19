@@ -7,6 +7,13 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", MSUFSuit
 -- The "Font rendering" values (NS.FontRendering) come from the core catalog.
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", MSUFSuite)
 GameFontHighlightSmall = { GetFont = function() return "Native.ttf", 12, "" end }
+-- FontBridge.lua measures a font file on a hidden string: every file here is loaded.
+CreateFrame = function()
+    return { CreateFontString = function()
+        return { Hide = function() end, SetFont = function() end, SetText = function() end,
+            GetStringWidth = function() return 80 end }
+    end }
+end
 local scaleFlags
 MSUF_ApplyFontScaleAnimationMode = function(_, flags) scaleFlags = flags end
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSuite)

@@ -68,6 +68,8 @@ function Region:SetMinMaxValues(low,high) self.min,self.max=low,high end
 function Region:SetValue(value) self.value=value end
 function Region:SetColorTexture(r,g,b,a) self.color={r,g,b,a} end
 function Region:SetFont(path,size,flags) self.font={path,size,flags};return true end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function Region:GetStringWidth() return 80 end
 function Region:SetTextColor(r,g,b) self.textColor={r,g,b} end
 function Region:SetText(text) self.text=text end
 function Region:SetFormattedText(format,...)

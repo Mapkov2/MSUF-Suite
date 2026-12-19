@@ -222,6 +222,8 @@ end
 function Methods:GetEffectiveScale() return 1 end
 function Methods:CreateTexture() return New("Texture",self) end
 function Methods:CreateFontString() return New("FontString",self) end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function Methods:GetStringWidth() return 80 end
 function Methods:SetFont(path,size,flags)
     assert(type(path)=="string" and type(size)=="number" and size>0,"font")
     R[self].font={path,size,flags}

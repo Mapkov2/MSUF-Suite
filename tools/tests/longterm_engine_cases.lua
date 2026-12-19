@@ -251,6 +251,13 @@ MSUFSuite = {
 }
 MSUF2 = { Widgets = {}, Theme = {} }
 local P = {}
+-- FontBridge.lua measures a font file on a hidden string: every file here is loaded.
+CreateFrame = function()
+    return { CreateFontString = function()
+        return { Hide = function() end, SetFont = function() end, SetText = function() end,
+            GetStringWidth = function() return 80 end }
+    end }
+end
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSuite)
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Bridge.lua"))("MSUF_Suite_Options", P)
 local nativeCalls = 0
@@ -339,6 +346,8 @@ end
 function methods:CreateTexture() return Region() end
 function methods:CreateFontString() return Region() end
 function methods:GetStringHeight() return 14 end
+-- Every font file here is loaded: it measures at FontBridge.lua's first look.
+function methods:GetStringWidth() return 80 end
 function methods:GetHeight() return 304 end
 function methods:GetFrameLevel() return 1 end
 function methods:SetFont(path,size,flags)
