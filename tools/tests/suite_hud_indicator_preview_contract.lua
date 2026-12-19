@@ -161,6 +161,7 @@ P.ContextMenu = function(owner, generator)
     menus[#menus + 1] = menu
 end
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("MSUF_Suite_Options", P)
 P.PreviewInteraction.Outline = function(region, on) region.outlined = on end
 P.AnchoredContextMenu = P.ContextMenu
 P.PreviewCanvas = { Runtime = function() return true end }

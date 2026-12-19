@@ -420,11 +420,11 @@ function Layout.Apply(self, geometryOnly)
     self.inspector:SetShown(editing and not overlayOpen)
     canvas:ClearAllPoints()
     local left = editing and columns.previewX or looksPreviewX or 0
-    self.canvasTop = self.previewTop + PlaceToolbar(self, left, previewWidth)
+    self.canvasTop = self.previewTop + PlaceToolbar(self, left, previewWidth) + (editing and P.PreviewGroup.ROW or 0)
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -self.canvasTop)
     self.tools:SetShown(editing or looks ~= nil)
-    -- The overview changes the shared preference without enabling plate dragging.
     self.snapButton:SetShown(editing)
+    if self.groupHint then self.groupHint:SetShown(editing) end
     if SB then SB.SetShown(body, editing) end
     if not editing then
         self.elementPanel:Hide()

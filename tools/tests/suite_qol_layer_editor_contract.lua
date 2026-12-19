@@ -58,6 +58,8 @@ end
 function Widget:GetHeight() return self.height or 20 end
 function Widget:SetBackdrop() end
 function Widget:SetBackdropColor() end
+function Widget:SetJustifyH() end
+function Widget:SetWordWrap() end
 function Widget:SetBackdropBorderColor() end
 function Widget:GetEffectiveScale() return self.scale end
 function Widget:GetScale() return self.scale end
@@ -86,6 +88,7 @@ local combat, profileEpoch = false, 0
 local P = { catalog = catalog, T = { colors = { border = { 0, 0, 0, 1 }, text = { 1, 1, 1 } } }, HM = {}, M = {} }
 -- Menu/Bridge.lua's scale and indent step (PreviewFields reads them).
 P.T.spacing, P.T.indent = { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16 }, 16
+P.T.Font = function(parent) return New(parent) end
 P.EditorTargets = {}
 P.Tr = function(text) return text end
 P.W = { SwitchAt = function(panel, name) return New(panel) end }
@@ -238,6 +241,7 @@ P.RuleRows = function(page, id, rules)
     end
     return built
 end
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("MSUF_Suite_Options", P)
 for _, file in ipairs({ "QoLPreviewColumns", "QoLPreviewFields", "QoLLayerEditor", "BattleResEditor", "LootWindowFeedPreview", "LootWindowEditor" }) do
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end

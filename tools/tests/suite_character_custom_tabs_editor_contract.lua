@@ -263,6 +263,7 @@ local function Run(forever, styled)
     P.Confirm = function(_, _, callback) confirm = callback end
 
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
+    Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPreviewContent.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterSourcePicker.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterCustomTabs.lua", P)

@@ -396,12 +396,12 @@ local function SharedToolbar(ui, width, showAdd, showPosition, custom)
         } })
         ui.sharedToolbar:SetPoint("TOPLEFT")
         ui.fullCanvas:ClearAllPoints()
-        ui.fullCanvas:SetPoint("TOPLEFT", ui.sharedToolbar, "BOTTOMLEFT", 0, -P.PreviewToolbar.BELOW)
-        ui.fullCanvas:SetPoint("TOPRIGHT", ui.sharedToolbar, "BOTTOMRIGHT", 0, -P.PreviewToolbar.BELOW)
+        ui.fullCanvas:SetPoint("TOPLEFT", ui.sharedToolbar, "BOTTOMLEFT", 0, -P.PreviewToolbar.BELOW - P.PreviewGroup.ROW)
+        ui.fullCanvas:SetPoint("TOPRIGHT", ui.sharedToolbar, "BOTTOMRIGHT", 0, -P.PreviewToolbar.BELOW - P.PreviewGroup.ROW)
     end
     ui.sharedToolbar:Refresh()
     if ui.sharedToolbar.rowWidth ~= width then ui.sharedToolbar:Layout(width) end
-    return ui.sharedToolbar.rowHeight + P.PreviewToolbar.BELOW
+    return ui.sharedToolbar.rowHeight + P.PreviewToolbar.BELOW + P.PreviewGroup.ROW
 end
 
 local function LayoutFullToolbar(ui, width, own, custom)
@@ -429,7 +429,7 @@ local function LayoutFullToolbar(ui, width, own, custom)
             slot = slot + 1
         end
     end
-    ui.toolbarHeight = math.ceil(count / columns) * MODE_HEIGHT
+    ui.toolbarHeight = math.ceil(count / columns) * MODE_HEIGHT + P.PreviewGroup.ROW
     ui.fullCanvas:ClearAllPoints()
     ui.fullCanvas:SetPoint("TOPLEFT", 0, -ui.toolbarHeight)
     ui.fullCanvas:SetPoint("TOPRIGHT", 0, -ui.toolbarHeight)

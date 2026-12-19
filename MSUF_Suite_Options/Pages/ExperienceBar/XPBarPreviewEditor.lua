@@ -61,7 +61,9 @@ local function Selected(editor, handle)
     if editor.selected ~= handle then editor.inputEpoch = editor.inputEpoch + 1 end
     editor.selected = handle
     if handle then editor.properties:Select(handle.spec.id) end
-    for _, target in ipairs(editor.kit.list) do P.PreviewInteraction.Outline(target, target == handle and target:IsVisible()) end
+    for _, target in ipairs(editor.kit.list) do
+        P.PreviewInteraction.Outline(target, (target == handle or editor.kit:Grouped(target)) and target:IsVisible())
+    end
     if editor.selection then M.PreviewSelectionBar.Refresh(editor.ui.stage) end
     if editor.ui.picked then editor.ui.picked(handle) end
 end
@@ -207,11 +209,21 @@ local function Controller(editor)
                 Open(editor, handle)
             end,
             hover = function(handle, entering)
-                local active = ui.geo and ui.geo.selected == handle.id or editor.selected == handle
+                local active = ui.geo and ui.geo.selected == handle.id or editor.selected == handle or editor.kit:Grouped(handle)
                 P.PreviewInteraction.Outline(handle, (entering or active) and handle:IsVisible())
             end,
         },
-        tip = function(handle, entering) P.PreviewInteraction.Outline(handle, entering or editor.selected == handle) end,
+        group = P.PreviewGroup.Options(ID, {
+            member = function(handle) return handle.spec and handle or nil end,
+            limits = function(handle)
+                local prefix, rules = handle.spec.prefix, P.catalog[ID].rules
+                return rules[prefix .. "X"], rules[prefix .. "Y"]
+            end,
+            target = function(handle) return handle.region end,
+        }),
+        tip = function(handle, entering)
+            P.PreviewInteraction.Outline(handle, entering or editor.selected == handle or editor.kit:Grouped(handle))
+        end,
         select = function(handle) Selected(editor, handle) end,
         click = function(handle, _, moved) if not moved then Open(editor, handle) end end,
         drag = function(handle, phase) Drag(editor, handle, phase) end,
@@ -231,8 +243,8 @@ local function Controller(editor)
         editor.kit.opts.keydown = function(frame, key)
             local consumed
             if key == "TAB" then consumed = editor.kit.opts.tab(IsShiftKeyDown())
-            elseif key == "ESCAPE" and editor.selected then
-                editor.kit:Release()
+            elseif key == "ESCAPE" and (editor.kit.group or editor.selected) then
+                if editor.kit.group then editor.kit:Ungroup() else editor.kit:Release() end
                 consumed = true
             else return keydown(frame, key) end
             frame:SetPropagateKeyboardInput(not consumed)
@@ -247,6 +259,7 @@ local NO_PROPERTIES = { Select = function() end }
 function Editor.Build(ui, parent, y, width, opts)
     local editor = { ui = ui, parent = parent, inputEpoch = 0, config = S.Config(ID) }
     ui.xpEditor = editor
+    editor.groupHint = P.PreviewGroup.Hint(ui.stage, true)
     Controller(editor)
     if opts and opts.hud then
         editor.properties = NO_PROPERTIES

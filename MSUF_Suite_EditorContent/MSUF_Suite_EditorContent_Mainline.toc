@@ -14,6 +14,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\AnchorGridWidget.lua
 ..\MSUF_Suite_Options\Menu\Colors.lua
 ..\MSUF_Suite_Options\Menu\PreviewInteraction.lua
+..\MSUF_Suite_Options\Menu\PreviewGroup.lua
 ..\MSUF_Suite_Options\Menu\PreviewSnap.lua
 ..\MSUF_Suite_Options\Menu\PreviewResize.lua
 ..\MSUF_Suite_Options\Menu\PreviewMotion.lua

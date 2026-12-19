@@ -133,6 +133,7 @@ end
 
 local function BuildRail(editor, ui, parent, y, width)
     local id = editor.id
+    if editor.multiSelect then ui.groupHint = P.PreviewGroup.Hint(ui.stage, true) end
     ui.stage:SetBackdrop(CANVAS)
     ui.stage:SetBackdropColor(.05, .07, .10, .8)
     ui.stage:SetBackdropBorderColor(unpack(P.T.colors.border))
@@ -198,6 +199,16 @@ local function BuildProperties(editor, ui, parent, y, width, page, section, regi
     return y - height - 8
 end
 
+local function LayerGroup(editor)
+    if not editor.multiSelect then return nil end
+    local id, rules = editor.id, P.catalog[editor.id].rules
+    return P.PreviewGroup.Options(id, {
+        member = function(handle) return handle.movable and handle or nil end,
+        limits = function(handle) return rules[handle.layer .. "X"], rules[handle.layer .. "Y"] end,
+        target = function(handle) return handle.region or handle end,
+    })
+end
+
 local function NewController(editor, ui)
     local controller = Interaction.Handles({ frame = ui.stage, Paint = ui.Paint }, {
         owner = ui.stage, keys = false, keep = true, manualDrag = true, pointerHeld = IsMouseButtonDown and function()
@@ -205,6 +216,7 @@ local function NewController(editor, ui)
         end,
         rekey = true,
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
+        group = LayerGroup(editor),
         select = function(handle)
             if handle then Select(editor, ui, handle.layer) end
             if ui.offsetBar then P.M.PreviewSelectionBar.Refresh(ui.stage) end
@@ -248,6 +260,7 @@ local function AddTarget(editor, ui, host, view, layer, priority)
         editor.spec.move(view, key, x + dx, y + dy)
     end
     local movable = layer.fixed ~= true
+    target.movable = movable
     ui.moves:Add(key, target, Read, movable and Write or nil, {
         follow = movable and Follow or nil, scale = function() return host:GetEffectiveScale() end,
     })
@@ -323,7 +336,9 @@ end
 -- editor.BuildRail(ui, ...), editor.BuildProperties(ui, ...),
 -- editor.Bind(ui, host, ui.stage[editor.view], config) and editor.Release(ui).
 function P.QoLLayerEditor(id, spec)
-    local editor = { id = id, spec = spec, view = spec.view, layers = P.catalog[id].layers }
+    local layers, movable = P.catalog[id].layers, 0
+    for _, layer in ipairs(layers) do if layer.fixed ~= true then movable = movable + 1 end end
+    local editor = { id = id, spec = spec, view = spec.view, layers = layers, multiSelect = movable >= 2 }
     if spec.fields then editor.inFields = FieldKeys(editor) end
     editor.BuildRail = function(...) return BuildRail(editor, ...) end
     editor.BuildProperties = function(...) return BuildProperties(editor, ...) end

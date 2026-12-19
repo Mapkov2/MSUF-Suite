@@ -1,6 +1,6 @@
 -- The preview kit (MSUF_Suite/Core/PreviewKit.lua): host lifecycle, pools, the
 -- coalesced repaint, the one ticker, and the handle controller's selection,
--- drag, cancel, nudge and commit. A small frame model stands in for the client.
+-- drag, cancel, nudge, commit and group. A small frame model stands in for the client.
 local root = assert(arg[1], "Suite root required")
 
 local timers = { after = {}, tickers = 0, created = 0 }
@@ -468,6 +468,7 @@ do
         return function() return generation == epoch and not P.Combat() end
     end
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("options", P)
     local choices, selected, opened = {}, nil, nil
     local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
     function P.AnchoredContextMenu(owner, build)
@@ -533,7 +534,133 @@ do
     assert(opened == "button", "covered action button did not open its inspector")
 end
 
+-- group: Shift-click joins a region (the selection is the first member); a drag on any member or an arrow moves
+-- every member by one delta inside every member's limits, in one batch (one history step).
+do
+    local stores, batches, marked = {}, 0, {}
+    local grouped
+    grouped = Controller({
+        escape = function() grouped:Release() end,
+        mark = function(r, on) marked[r] = on end,
+        group = { member = function(r) return r.joins and r or nil end,
+            limits = function() return { min = -20, max = 20 }, false end,
+            batch = function(fn) batches = batches + 1; return fn() end },
+    }, true)
+    local function Member(key, joins, x)
+        local r = Frame(grouped.owner)
+        r.joins, stores[r] = joins, { x = x, y = 0 }
+        r.points = { { "CENTER", grouped.owner, "CENTER", 0, 0 } }
+        -- A native move leaves the points until the cursor moves.
+        function r:StartMoving() self.moving = true end
+        grouped:Add(key, r, function() return stores[r].x, stores[r].y end,
+            function(nx, ny) stores[r].x, stores[r].y = nx, ny; return true end)
+        return r
+    end
+    local a, b, c = Member("a", true, 0), Member("b", true, 5), Member("c", false, 0)
+    local function Click(r, shift)
+        keys.shift = shift
+        cursorX, cursorY = 100, 100
+        r.scripts.OnMouseDown(r, "LeftButton")
+        r.scripts.OnMouseUp(r, "LeftButton")
+        r.scripts.OnClick(r, "LeftButton")
+        keys.shift = false
+    end
+    Click(a)
+    Click(b, true)
+    assert(grouped:Grouped(a) and grouped:Grouped(b) and grouped:Selected() == b and marked[a] and marked[b],
+        "Shift-click adds a region; the selection is the first member, the last click the lead")
+    cursorX, cursorY = 100, 100
+    a.scripts.OnMouseDown(a, "LeftButton")
+    cursorX, cursorY = 110, 130
+    a.scripts.OnUpdate(a)
+    assert(b.points[1][4] == 10 and b.points[1][5] == 0 and stores[b].x == 5, "a member drag draws every member, writes on release")
+    a.scripts.OnMouseUp(a, "LeftButton")
+    assert(batches == 1 and stores[a].x == 10 and stores[b].x == 15 and stores[a].y == 0 and b.points[1][4] == 0,
+        "the release writes every member in one batch; an axis without movement stays")
+    assert(grouped:Nudge(15, 0) and batches == 2 and stores[a].x == 15 and stores[b].x == 20,
+        "an arrow moves every member; a member's limit stops all of them")
+    combat = true
+    assert(not grouped:Nudge(-1, 0) and not grouped:Toggle(c) and stores[a].x == 15, "combat refuses the group")
+    combat = false
+    Click(c, true)
+    assert(not grouped.group and grouped:Selected() == c and not marked[a], "a region that cannot join is a plain pick")
+    Click(a)
+    Click(b, true)
+    Click(a, true)
+    assert(not grouped.group and grouped:Selected() == b, "Shift-click takes a member out; one left is no group")
+    Click(b, true)
+    assert(grouped:Selected() == nil, "taking the last member out clears the selection")
+    Click(a)
+    Click(b, true)
+    Click(a)
+    assert(not grouped.group and grouped:Selected() == a and not marked[b], "a plain click ends the group")
+    Click(b, true)
+    b:Hide()
+    assert(not grouped.group and marked[a] == false, "a member hiding ends the group")
+    b:Show()
+    Click(a)
+    Click(b, true)
+    grouped.owner.scripts.OnKeyDown(grouped.owner, "ESCAPE")
+    assert(not grouped.group and grouped:Selected() == nil, "Escape clears the group")
+    grouped:Clear()
+
+    -- S1/S2/S3: out-of-range clamp never jumps, mixed-scale members move equal screen distance,
+    -- anchored children and partial-axis riders do not double-move.
+    local ms, sm = {}, nil
+    sm = Controller({
+        escape = function() sm:Release() end,
+        group = {
+            member = function(r) return r end,
+            limits = function() return { min = -100, max = 100 }, { min = -100, max = 100 } end,
+            rides = function(r, set) return r.yRider and set[r.yRider] and "y" or false end,
+        },
+    }, true)
+    local function AddScaled(key, sc, x, y, anchorTo)
+        local r = Frame(sm.owner)
+        r.scale, ms[r] = sc, { x = x, y = y }
+        r.points = { { "CENTER", anchorTo or sm.owner, "CENTER", 0, 0 } }
+        function r:StartMoving() self.moving = true end
+        sm:Add(key, r, function() return ms[r].x, ms[r].y end,
+            function(nx, ny) ms[r].x, ms[r].y = nx, ny; return true end,
+            { scale = function() return sc end })
+        return r
+    end
+    local parentM = AddScaled("p", 1, 0, 0)
+    local scaledM = AddScaled("s", 0.5, 0, 0)
+    local childM = AddScaled("ch", 1, 5, 5, parentM)
+    local yRideM = AddScaled("yr", 1, 0, 0)
+    yRideM.yRider = parentM
+    -- Mixed-scale drag (parentM scale=1, scaledM scale=0.5): 20 screen px => parentM +20, scaledM +40.
+    Click(parentM)
+    Click(scaledM, true)
+    Click(childM, true)
+    Click(yRideM, true)
+    cursorX, cursorY = 100, 100
+    parentM.scripts.OnMouseDown(parentM, "LeftButton")
+    cursorX, cursorY = 120, 110
+    parentM.scripts.OnUpdate(parentM)
+    assert(scaledM.points[1][4] == 40 and childM.points[1][4] == 0 and yRideM.points[1][4] == 20 and yRideM.points[1][5] == 0,
+        "mixed-scale visual delta, child rider, and y-axis rider must align during drag")
+    parentM.scripts.OnMouseUp(parentM, "LeftButton")
+    assert(ms[parentM].x == 20 and ms[parentM].y == 10, "lead moved by 20,10")
+    assert(ms[scaledM].x == 40 and ms[scaledM].y == 20, "half-scale member moved by 40,20 (same screen distance)")
+    assert(ms[childM].x == 5 and ms[childM].y == 5, "anchored child did not double-move")
+    assert(ms[yRideM].x == 20 and ms[yRideM].y == 0, "y-axis rider moved X only")
+    -- Reverse lead order (scaledM lead, drag 20 screen px left): parentM -20, scaledM -40.
+    cursorX, cursorY = 120, 110
+    scaledM.scripts.OnMouseDown(scaledM, "LeftButton")
+    cursorX, cursorY = 100, 100
+    scaledM.scripts.OnUpdate(scaledM)
+    scaledM.scripts.OnMouseUp(scaledM, "LeftButton")
+    assert(ms[parentM].x == 0 and ms[scaledM].x == 0 and ms[childM].x == 5, "reverse lead order must be symmetric")
+    -- Out-of-range member must never cause a non-zero jump at dx=0.
+    ms[parentM].x = 120
+    assert(not sm:Nudge(10, 0) and ms[parentM].x == 120 and ms[scaledM].x == 0,
+        "out-of-range member cannot go further past limit and must not jump back")
+    sm:Clear()
+end
+
 -- The host closing ends everything the handles hold.
 main:Deactivate()
 assert(timers.tickers == 0, "no timer outlives the host")
-print("preview kit: lifecycle, pools, coalesced repaint, ticker, selection, drag, cancel, nudge and commit checks passed")
+print("preview kit: lifecycle, pools, coalesced repaint, ticker, selection, drag, cancel, nudge, commit and group checks passed")

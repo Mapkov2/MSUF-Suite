@@ -175,11 +175,20 @@ Handles.__index = Handles
 --   snap(region, dx, dy, scale) -> dx, dy: adjusts a followed drag's offset
 --   (region units; scale = screen pixels per unit) before it is drawn and
 --   again for its commit, so the stored value is the position shown.
+--   press(region, button)   another mouse button than the left one went down on a region.
+--   group: Shift-click several regions, then one drag or arrow press moves them all (see the group section):
+--     member(region) -> the region that joins for it, nil when it cannot join (no offsets now);
+--     limits(region) -> the rules ({ min, max }) of its x and y; nil: no limit, false: the axis never moves;
+--     target(region) -> what a group drag moves by its points (default the region);
+--     write(move, dx, dy) -> stores every member (move[i] = { region, x, y }) moved by dx, dy in one write
+--       (default: each member's own write inside batch(fn), one history step);
+--     guard() -> a check that turns false once the group no longer applies (another profile);
+--     select(region) -> selects the lead and keeps the group, nil clears (default: the kit's pick).
 function Kit.Handles(host, opts)
     opts = opts or EMPTY
     local owner = opts.owner or host.frame
     local controller = setmetatable({ host = host, opts = opts, owner = owner, list = {}, entries = {},
-        field = opts.field or "_selectedHandle", threshold = opts.threshold or 3 }, Handles)
+        field = opts.field or "_selectedHandle", threshold = opts.threshold or 3, selects = 0 }, Handles)
     host.handles = controller
     if owner and opts.keys ~= false then
         owner:EnableKeyboard(true)
@@ -220,6 +229,148 @@ local function Movable(entry)
     return entry.write ~= nil and (not entry.can or entry.can(entry.region) ~= false)
 end
 
+------------------------------------------------------------------ group
+-- opts.group: a Shift-click adds a region to the group (the selection is its first member) or takes it out again; a
+-- drag or an arrow press on a member moves every member by one delta, written once. The delta stays inside every
+-- member's limits, so the distances between them stay equal at a limit. Nothing runs until a member moves.
+local function Always() return true end
+local function Run(fn) return fn() end
+
+-- The group while it applies (out of combat, under its guard); a stale one is dropped.
+local function LiveGroup(controller)
+    local set = controller.group
+    if set and (controller:Blocked() or not controller.groupGuard()) then controller.group, set = nil, nil end
+    return set
+end
+
+local function Member(controller, region)
+    local group = controller.opts.group
+    local member = region and group and group.member(region)
+    return member and controller.entries[member] and member or nil
+end
+
+local function RidesOn(frame, target, depth)
+    if depth > 8 or not frame or not frame.GetNumPoints then return false end
+    local count = frame:GetNumPoints()
+    if not Readable(count) then return false end
+    for index = 1, count do
+        local _, relative = frame:GetPoint(index)
+        if IsSecret(relative) then return false end
+        if relative == target or (relative and RidesOn(relative, target, depth + 1)) then return true end
+    end
+    return false
+end
+
+local function EntryScale(entry)
+    local scale = entry.scale and entry.scale() or entry.region:GetEffectiveScale()
+    return Readable(scale) and scale > 0 and scale or 1
+end
+
+local function FinalizeCapture(move, group, set)
+    for i = 1, #move do
+        local item = move[i]
+        local ride = group.rides and group.rides(item.region, set) or false
+        if not ride then
+            for j = 1, #move do
+                if j ~= i and RidesOn(item.target, move[j].target, 1) then ride = true break end
+            end
+        end
+        if ride == true then item.mx, item.my = 0, 0
+        elseif ride == "x" then item.mx = 0
+        elseif ride == "y" then item.my = 0 end
+        if item.mx ~= 0 and item.xr then
+            move.left = math.max(move.left, (item.xr.min - item.x) / item.ratio)
+            move.right = math.min(move.right, (item.xr.max - item.x) / item.ratio)
+        end
+        if item.my ~= 0 and item.yr then
+            move.bottom = math.max(move.bottom, (item.yr.min - item.y) / item.ratio)
+            move.top = math.min(move.top, (item.yr.max - item.y) / item.ratio)
+        end
+    end
+    move.left, move.right = math.min(move.left, 0), math.max(move.right, 0)
+    move.bottom, move.top = math.min(move.bottom, 0), math.max(move.top, 0)
+    return move
+end
+
+-- Every member's stored x, y and, for a drag, its drawn points: once per gesture, never per frame.
+local function Capture(controller, entry, drawn)
+    local set, lead = LiveGroup(controller), Member(controller, entry.region)
+    if not (set and lead and set[lead]) then return nil end
+    local group, leadScale = controller.opts.group, EntryScale(entry)
+    local move = { set = set, left = -math.huge, right = math.huge, bottom = -math.huge, top = math.huge }
+    for region in pairs(set) do
+        local member = controller.entries[region]
+        local x, y = member.read()
+        if not (Readable(x) and Readable(y)) then return nil end
+        local xr, yr = group.limits(region)
+        local target = group.target and group.target(region) or region
+        local item = { entry = member, region = region, target = target, x = x, y = y,
+            ratio = leadScale / EntryScale(member), xr = xr, yr = yr,
+            mx = xr == false and 0 or 1, my = yr == false and 0 or 1 }
+        if drawn then
+            local targetScale = target:GetEffectiveScale()
+            item.per = Readable(targetScale) and targetScale > 0 and leadScale / targetScale or 1
+            item.points = {}
+            for index = 1, target:GetNumPoints() do item.points[index] = { target:GetPoint(index) } end
+            if target ~= region then target._suitePreviewController = controller end
+        end
+        move[#move + 1] = item
+    end
+    return FinalizeCapture(move, group, set)
+end
+
+local function Delta(move, dx, dy)
+    return math.max(move.left, math.min(move.right, math.floor(dx + .5))),
+        math.max(move.bottom, math.min(move.top, math.floor(dy + .5)))
+end
+
+-- Draws every member moved by dx, dy (lead stored units) from its captured points.
+local function Place(controller, move, dx, dy)
+    local place = controller.opts.group and controller.opts.group.place
+    if place then return place(move, dx, dy) end
+    for _, item in ipairs(move) do
+        if item.mx ~= 0 or item.my ~= 0 then
+            local target, ox, oy = item.target, dx * item.per * item.mx, dy * item.per * item.my
+            target:ClearAllPoints()
+            for _, p in ipairs(item.points) do target:SetPoint(p[1], p[2], p[3], (p[4] or 0) + ox, (p[5] or 0) + oy) end
+        end
+    end
+end
+
+local function WriteEach(move, dx, dy)
+    local stored = false
+    for _, item in ipairs(move) do
+        if item.mx ~= 0 or item.my ~= 0 then
+            local ix, iy = math.floor(dx * item.ratio + .5) * item.mx, math.floor(dy * item.ratio + .5) * item.my
+            if item.entry.write(item.x + ix, item.y + iy) ~= false then stored = true end
+        end
+    end
+    return stored
+end
+
+-- Whether a region is a member of the group (its mark shows like the selection's).
+function Handles:Grouped(region)
+    return self.group ~= nil and self.group[region] == true
+end
+
+-- Writes the captured group moved by dx, dy at once; refused when a member moved or hid, or the group changed.
+function Handles:MoveGroup(move, dx, dy)
+    dx, dy = Delta(move, dx, dy)
+    if (dx == 0 and dy == 0) or LiveGroup(self) ~= move.set then return false end
+    for _, item in ipairs(move) do
+        local x, y = item.entry.read()
+        if x ~= item.x or y ~= item.y or not item.region:IsShown() then return false end
+    end
+    local group, ok = self.opts.group, nil
+    if group.write then
+        ok = group.write(move, dx, dy) ~= false
+    else
+        ok = (group.batch or Run)(function() return WriteEach(move, dx, dy) end) ~= false
+    end
+    if not self.opts.ownsCommitPaint then self.host:Paint("commit") end
+    return ok
+end
+
 -- The selected region. The owner's field is the truth where there is an owner:
 -- the host's selection bar and the page read it, and a page may clear it.
 function Handles:Selected()
@@ -233,6 +384,10 @@ end
 function Handles:Select(target)
     local entry = target and self.entries[target] or nil
     local region, opts, owner, previous = entry and entry.region, self.opts, self.owner, self:Selected()
+    -- Anything but a member ends the group.
+    local set = LiveGroup(self)
+    if set and not set[Member(self, region)] then self.group = nil end
+    self.selects = self.selects + 1
     if previous and previous ~= region then previous:EnableKeyboard(false) end
     if region ~= self.pickedDrag then self.pickedDrag = nil end
     self.selected = region
@@ -243,7 +398,7 @@ function Handles:Select(target)
     if region then region:EnableKeyboard(active) end
     if opts.focus then opts.focus(owner, region, active) end
     if opts.mark then
-        for _, each in ipairs(self.list) do opts.mark(each, each == region) end
+        for _, each in ipairs(self.list) do opts.mark(each, each == region or self:Grouped(each)) end
     end
     if opts.select then opts.select(region, previous) end
 end
@@ -252,6 +407,8 @@ end
 function Handles:Nudge(dx, dy)
     local entry = self.entries[self:Selected()]
     if not entry or not Movable(entry) or not entry.region:IsShown() or self:Blocked() then return false end
+    local move = Capture(self, entry)
+    if move then return self:MoveGroup(move, dx, dy) end
     local x, y = entry.read()
     if not (Readable(x) and Readable(y)) then return false end
     return self:Commit(entry, x + dx, y + dy)
@@ -334,6 +491,7 @@ end
 -- repaint every ended drag asks for.
 local function Restore(drag)
     local entry = drag.entry
+    if drag.group then return Place(entry.controller, drag.group, 0, 0) end
     if entry.follow and not drag.blocked then entry.follow(entry.region, 0, 0) end
 end
 
@@ -343,6 +501,50 @@ local function PickRegion(controller, region)
     local navigate = controller.opts.navigate
     if navigate then return navigate(controller.Select, controller, region) end
     return controller:Select(region)
+end
+
+-- Shift-click: the region joins the group or leaves it. False leaves the click to a plain pick (it cannot join).
+function Handles:Toggle(region)
+    local group = self.opts.group
+    local member, current = Member(self, region), Member(self, self:Selected())
+    if not (member and current) or self:Blocked() then return false end
+    local set, lead = LiveGroup(self) or { [current] = true }, member
+    if set[member] then
+        set[member] = nil
+        local first = next(set)
+        lead = set[current] and current or first
+        if not first or not next(set, first) then set = nil end
+    else
+        set[member] = true
+    end
+    if set and set ~= self.group then self.groupGuard = group.guard and group.guard() or Always end
+    self.group = set
+    if group.select then group.select(lead) else PickRegion(self, lead) end
+    return true
+end
+
+-- Drops the group. Quiet (a hidden preview, a selection that follows): only the members' marks change.
+function Handles:Ungroup(quiet)
+    local set, mark, selected = self.group, self.opts.mark, self:Selected()
+    if not set then return end
+    self.group = nil
+    if not quiet then return self:Select(selected) end
+    if mark then
+        for region in pairs(set) do mark(region, region == selected) end
+    end
+end
+
+-- After a repaint: a group that no longer applies (combat, another profile) or lost a member shows as gone.
+function Handles:CheckGroup()
+    local set = self.group
+    if not set then return end
+    local live = LiveGroup(self)
+    for region in pairs(set) do
+        if not region:IsShown() then live = nil end
+    end
+    if live then return end
+    self.group = nil
+    self:Select(self:Selected())
 end
 
 -- How far the cursor went since the press, in the unit the threshold counts.
@@ -372,18 +574,25 @@ local function Follow(entry)
         if not drag.native and controller.opts.drag then controller.opts.drag(entry.region, "start") end
     end
     if controller.opts.snap then dx, dy = controller.opts.snap(entry.region, dx, dy, scale) end
-    if not drag.native then entry.follow(entry.region, dx, dy) end
+    if drag.group then
+        Place(controller, drag.group, Delta(drag.group, dx, dy))
+    elseif not drag.native then
+        entry.follow(entry.region, dx, dy)
+    end
     if controller.opts.smart then controller.opts.smart.Update(controller, dx * scale, dy * scale, drag.native) end
 end
 
 local function Down(entry, button)
     local controller, region = entry.controller, entry.region
+    if button and button ~= "LeftButton" and controller.opts.press then controller.opts.press(region, button) end
     if (button and button ~= "LeftButton") or controller.drag or controller:Blocked() then return end
     entry.moved, entry.skipClick = false, nil
     -- Delay the inspector change until the user resolves a stack or starts dragging.
     local probe, source = controller.opts.pick, entry
     local pending, preferred
     if probe then pending, preferred = probe(region, button, true) end
+    -- A Shift press may still be a group pick: its click decides, like a stack's.
+    if controller.opts.group and IsShiftKeyDown() then pending = true end
     if not preferred then controller.pickedDrag = nil end
     local choice = preferred and controller.entries[preferred]
     -- A read-only or temporarily locked choice also owns the press. The
@@ -401,7 +610,9 @@ local function Down(entry, button)
         blocked = blocked }
     controller.drag = drag
     if drag.blocked then return end
-    if entry.follow then
+    drag.group = Capture(controller, entry, true)
+    if drag.group then drag.native = false end
+    if not drag.native then
         region:SetScript("OnUpdate", function() Follow(entry) end)
         return
     end
@@ -435,11 +646,14 @@ Up = function(entry, button)
         return
     end
     -- The commit takes the snapped offset the last frame drew.
-    if moved and x and entry.follow and controller.opts.snap then
+    if moved and x and not drag.native and controller.opts.snap then
         dx, dy = controller.opts.snap(entry.region, dx, dy, scale)
     end
     if controller.opts.drag then controller.opts.drag(entry.region, "stop", moved) end
-    local ok = moved and not drag.blocked and controller:Commit(entry, drag.ox + dx, drag.oy + dy, true)
+    -- Members go back to their points first; the write's repaint then draws them where they were stored.
+    if drag.group then Restore(drag) end
+    local ok = moved and not drag.blocked and (drag.group and controller:MoveGroup(drag.group, dx, dy)
+        or not drag.group and controller:Commit(entry, drag.ox + dx, drag.oy + dy, true))
     if not ok then Restore(drag) end
     if ok and controller.opts.moved then controller.opts.moved(entry.region) end
     if not ok then controller.host:Paint("drag") end
@@ -459,28 +673,43 @@ end
 
 -- Drops a drag and the selection (combat, closing the preview).
 function Handles:Release()
-    self.pickedDrag = nil
+    self.pickedDrag, self.group = nil, nil
     self:Cancel()
     if self:Selected() then self:Select(nil) end
 end
 
 ------------------------------------------------------------------ regions
+local function Remark(controller, count)
+    if count and count == controller.selects then controller:Select(controller:Selected()) end
+end
+
 local function Click(entry, button)
     local controller = entry.controller
     if entry.skipClick or controller.drag and controller.drag.source == entry then
         entry.skipClick = nil
         return
     end
-    if not entry.moved and controller.opts.pick and controller.opts.pick(entry.region, button) then return end
+    local plain = not entry.moved and (not button or button == "LeftButton") and controller.opts.group ~= nil
+    if plain and IsShiftKeyDown() and controller:Toggle(entry.region) then return end
+    -- A plain click ends the group; the marks repaint once, unless the pick below already did.
+    local ungrouped = plain and controller.group ~= nil and controller.selects
+    if ungrouped then controller.group = nil end
+    if not entry.moved and controller.opts.pick and controller.opts.pick(entry.region, button) then
+        return Remark(controller, ungrouped)
+    end
     if entry.select then PickRegion(controller, entry.region) end
     if controller.opts.click then controller.opts.click(entry.region, button, entry.moved) end
     entry.moved = false
+    Remark(controller, ungrouped)
 end
 
 local function Hide(entry)
     local controller = entry.controller
     if controller.pickedDrag == entry.region then controller.pickedDrag = nil end
     if controller.drag and (controller.drag.entry == entry or controller.drag.source == entry) then controller:Cancel() end
+    -- A hidden member ends the group; a closing preview needs no marks.
+    local owner = controller.owner
+    if controller:Grouped(entry.region) then controller:Ungroup(owner ~= nil and not owner:IsVisible()) end
     if controller:Selected() == entry.region and not controller.opts.keep then controller:Select(nil) end
 end
 
@@ -495,7 +724,7 @@ function Handles:Add(key, region, read, write, info)
     local entry = { key = key, region = region, read = read, write = write, controller = self,
         select = info.select ~= false, can = info.can, follow = info.follow, scale = info.scale }
     self.entries[region], self.entries[key] = entry, entry
-    if opts.smart then region._suitePreviewController = self end
+    if opts.smart or opts.group then region._suitePreviewController = self end
     self.list[#self.list + 1] = region
     region:EnableMouse(true)
     region:RegisterForClicks(unpack(info.clicks or CLICKS))

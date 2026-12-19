@@ -16,6 +16,7 @@ local _, P = ...
 --       element that edits `key` is selected and its field lights (X / Y in the selection bar,
 --       size / layer under it); w<N> keys switch to window N first
 --   A.Hover(ui, partKey, entering)  a list row outlines its element
+--   A.GroupHandle(ui, partKey)      the parts list's Shift-click into the preview's group
 -- Empty canvas selects nothing: the inspector shows the whole meter.
 local Nav = {}
 P.DamageMeterPreviewNav = Nav
@@ -101,6 +102,12 @@ function A.CurrentPart()
     if picked and picked.handle == handle and OnTab(picked.part) then return picked.part, handle end
     local meta = HANDLES()[handle.metaId or ""]
     return meta and PartOf(meta), handle
+end
+
+-- The parts list's Shift-click into the group (Menu/PreviewGroup.lua): the part's shown element.
+function A.GroupHandle(_, partKey)
+    local preview, part = Nav.preview, Mod().registry.Part(partKey)
+    if preview and part then return preview.kit, HandleFor(preview, part, false) end
 end
 
 function A.Select(ui, part, show)
@@ -225,9 +232,10 @@ local function LayerIconState(preview)
     return true
 end
 
--- The toolbar's height moves the sample down (the viewport hangs VIEWPORT_TOP under center).
+-- The toolbar's height and the group hint's row (MeterPreviewEditor) move the sample down (the viewport hangs
+-- VIEWPORT_TOP under center).
 local function PlaceUnderToolbar(preview, height)
-    local top = height > 0 and height + P.PreviewToolbar.BELOW or 0
+    local top = (height > 0 and height + P.PreviewToolbar.BELOW or 0) + P.PreviewGroup.ROW
     preview.toolbarTop = top
     preview.center:ClearAllPoints()
     preview.center:SetPoint("TOPLEFT", preview.ui.header, "TOPLEFT", 0, VIEWPORT_TOP - top)

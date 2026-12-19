@@ -209,9 +209,15 @@ function A.Hover(_, partKey, entering)
     local chat = current
     local part = chat and Mod().registry.Part(partKey)
     local handle = part and chat.targets[PartHandle(part) or ""]
-    if Shown(handle) and handle:IsVisible() and handle ~= chat.viewport._selectedHandle then
+    if Shown(handle) and handle:IsVisible() and handle ~= chat.viewport._selectedHandle and not chat.kit:Grouped(handle) then
         P.PreviewInteraction.Outline(handle, entering == true)
     end
+end
+
+function A.GroupHandle(_, partKey)
+    local chat = current
+    local part = chat and Mod().registry.Part(partKey)
+    if chat and chat.kit and part then return chat.kit, chat.targets[PartHandle(part) or ""] end
 end
 
 ------------------------------------------------------------------ grips
@@ -374,7 +380,7 @@ local COLUMN_PAD = 8
 -- short for it scrolls the column (EditorShell.PreviewHeight) instead of clipping it.
 local function ReportHeight(chat)
     local toolbar = chat.previewToolbar and chat.previewToolbar.rowHeight or 0
-    local top = COLUMN_PAD + (toolbar > 0 and toolbar + P.PreviewToolbar.BELOW or 0)
+    local top = COLUMN_PAD + (toolbar > 0 and toolbar + P.PreviewToolbar.BELOW or 0) + P.PreviewGroup.ROW
     local bar = chat.selection
     local selection = bar and bar:IsShown() and bar:GetHeight() or 0
     local fields = chat.fieldsHeight or 0
@@ -520,7 +526,7 @@ local function BindCanvasPan(ui, chat)
         panDrag = nil
     end
     local function UpdatePan()
-        if not panDrag or P.Combat() or not IsMouseButtonDown("LeftButton") then return StopPan() end
+        if not panDrag or P.Combat() or not IsMouseButtonDown(panDrag.button) then return StopPan() end
         local cx, cy = GetCursorPosition()
         local scale = chat.canvas:GetEffectiveScale()
         if not (cx and cy and scale and scale > 0) then return end
@@ -530,10 +536,10 @@ local function BindCanvasPan(ui, chat)
         chat.zoom.Pan(panDrag.ox + dx, panDrag.oy + dy)
     end
     chat.canvas:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" or P.Combat() then return end
+        if (button ~= "LeftButton" and button ~= "RightButton") or P.Combat() then return end
         local cx, cy = GetCursorPosition()
         if not (cx and cy) then return end
-        panDrag = { cx = cx, cy = cy, ox = chat.zoom.x or 0, oy = chat.zoom.y or 0, moved = false }
+        panDrag = { button = button, cx = cx, cy = cy, ox = chat.zoom.x or 0, oy = chat.zoom.y or 0, moved = false }
         chat.canvas:SetScript("OnUpdate", UpdatePan)
     end)
     chat.canvas:SetScript("OnMouseUp", function(_, button)

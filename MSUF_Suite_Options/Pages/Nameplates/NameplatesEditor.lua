@@ -148,11 +148,12 @@ function Editor:RefreshSelection(inPaint)
     local selected = self.body._selectedHandle
     local def = Elements.Current(self)
     local prevOutlined = self._outlinedHandle
-    if inPaint or not self._outlinesReady then
+    local grouped = self.kit.group ~= nil
+    if inPaint or not self._outlinesReady or grouped or self._hadGroup then
         self._outlinesReady = true
         for _, handle in ipairs(self.handles) do
             handle.outline(0, "4ebaff")
-            P.PreviewInteraction.Outline(handle, handle == selected)
+            P.PreviewInteraction.Outline(handle, handle == selected or self.kit:Grouped(handle))
         end
     elseif prevOutlined ~= selected then
         if prevOutlined and prevOutlined.outline then
@@ -164,7 +165,7 @@ function Editor:RefreshSelection(inPaint)
             P.PreviewInteraction.Outline(selected, true)
         end
     end
-    self._outlinedHandle = selected
+    self._outlinedHandle, self._hadGroup = selected, grouped
     -- The whole plate has no handle: the strip names it (the canvas hint says to click a part), never "No element selected".
     local part = not selected and SB and SB.NamePart and self.mod.inspector.Part(self)
     if SB and SB.NamePart then SB.NamePart(self.body, part and part.key == self.mod.spec.global and part.label or nil) end
@@ -654,6 +655,16 @@ local function BuildKit(ui)
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = body, bindings = ui.bindings, pixels = true, manualDrag = true, ownsCommitPaint = true,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
+        group = P.PreviewGroup.Options(ID, {
+            member = function(handle)
+                return handle and CanEdit(handle) and (handle.keyX or handle.keyY)
+                    and handle.keyX ~= "enemyThresholdPercent" and handle or nil
+            end,
+            limits = function(handle)
+                local rules = P.catalog[ID].rules
+                return handle.keyX and rules[handle.keyX] or false, handle.keyY and rules[handle.keyY] or false
+            end,
+        }),
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = function(handle) return handle._key or handle end,
@@ -776,6 +787,7 @@ function Editor.Create(ctx, builder, sections)
     canvas:EnableMouse(true)
     ui.canvas = canvas
     Editor.StyleCanvas(canvas)
+    ui.groupHint = P.PreviewGroup.Hint(canvas, true)
     local stage = PixelLayoutRegion(CreateFrame("Frame", nil, canvas))
     stage:SetSize(1, 1)
     stage:SetPoint("CENTER", canvas, "CENTER")

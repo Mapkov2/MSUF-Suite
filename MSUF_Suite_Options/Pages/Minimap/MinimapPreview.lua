@@ -11,7 +11,7 @@ local LAYER_TIP = "Front-to-back order of the selected element."
 local SAMPLE_VIEWS = { { id = "default", label = "Default" }, { id = "mouseover", label = "Mouseover" },
     { id = "queued", label = "Queued" } }
 local Data = P.MinimapPreviewData
-local Native, ZOOM_LAYOUT = Suite.MinimapElements, Suite.MinimapZoomLayout
+local Native = Suite.MinimapElements
 local TEXTS, ICONS
 local ORNAMENT_EDGES = Data.ORNAMENT_EDGES
 local Clamp, Tint, SetIcon = Data.Clamp, Data.Tint, Data.SetIcon
@@ -33,28 +33,9 @@ local function ReadOffsets(key)
     if not xKey then return 0, 0 end
     return P.Get(ID, xKey), P.Get(ID, yKey)
 end
-local function RoundOffset(value, rule)
-    local step = rule.step or 1
-    return Clamp(math.floor((tonumber(value) or 0) / step + 0.5) * step, rule.min, rule.max)
-end
 local function WriteOffsets(key, x, y)
-    if P.Combat() then return false end
-    local xKey, yKey = OffsetKeys(key)
-    if not xKey then return false end
-    local rules = Suite.SuiteCatalog[ID].rules
-    local xRule, yRule = rules[xKey], rules[yKey]
-    if not xRule or not yRule then return false end
-    local values = {}
-    if IndividualZoom(key) then
-        local c = S.Config(ID)
-        if c.zoomLayout and c.zoomLayout ~= ZOOM_LAYOUT.FREE then
-            -- Materialize the aligned pair before editing only one button.
-            values.zoomInX, values.zoomInY, values.zoomOutX, values.zoomOutY = Native.ZoomOffsets(c, Native.ZoomButtons())
-            values.zoomLayout = ZOOM_LAYOUT.FREE
-        end
-    end
-    values[xKey], values[yKey] = RoundOffset(x, xRule), RoundOffset(y, yRule)
-    return P.SetMany(ID, values) ~= false
+    local values = not P.Combat() and Tools.OffsetValues({}, key, x, y)
+    return values and P.SetMany(ID, values) ~= false or false
 end
 
 ------------------------------------------------------------------ selection and focus
@@ -80,7 +61,7 @@ end
 -- Selects a part of the sample (a handle), or an element without one (the
 -- style rim, a ring); fromShell: the editor selected it, so it is not told back.
 local function SelectElement(ui, handle, key, fromShell, keepGroup)
-    if not keepGroup then Tools.ClearGroup(ui) end
+    if not keepGroup then ui.kit:Ungroup(true) end
     key = handle and handle.previewKey or key
     ui.state.selected = key and { key = key } or nil
     ui.suspendedSelection = nil
@@ -93,7 +74,6 @@ end
 -- Escape and the empty canvas: back to the whole minimap.
 local function ClearSelection(ui)
     ui.kit:Cancel()
-    Tools.ClearGroup(ui)
     ui.suspendedSelection, ui.state.selected = nil, nil
     P.NamePreviewPart(ui.body, P.EditorRegistry.Module(ID), nil)
     ui.kit:Select(nil)
@@ -137,12 +117,7 @@ end
 -- A movable element is a region of the kit: its offsets are read and written
 -- through the minimap settings, and a drag counts in preview units.
 local function AddHandle(ui, button, key, follow)
-    ui.kit:Add(key, button, function() return ReadOffsets(key) end,
-        function(x, y)
-            local written = Tools.WriteGroup(ui, button, x, y)
-            if written ~= nil then return written end
-            return WriteOffsets(key, x, y)
-        end,
+    ui.kit:Add(key, button, function() return ReadOffsets(key) end, function(x, y) return WriteOffsets(key, x, y) end,
         { select = false, clicks = { "LeftButtonUp" },
             follow = follow or key == "zoomGroup" and function(_, dx, dy) Data.MoveZoomGroup(ui, dx, dy) end or nil,
             scale = function() return button:GetEffectiveScale() * (ui.art.scale or 1) end })
@@ -191,18 +166,21 @@ local function SetZoom(ui, zoom, byHand)
     state.zoom, state.part, state.hand = Clamp(zoom or state.zoom, MIN_ZOOM, limit), nil, byHand
     -- FocusPart sets its part key only after Set has painted the requested zoom.
     state.autoFit = zoom == nil
-    if not byHand then ui.art:Pan(0, 0) end
+    if not byHand then state.Pan(0, 0) end
     ui.Paint()
 end
 
--- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart: the stage pans (MinimapPreviewArt Art:Pan).
+-- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart and StartPan: the stage pans (MinimapPreviewArt Art:Pan).
 local function NewState(ui)
-    local state = { selected = nil, zoom = 1, autoFit = true, canvas = ui.canvas }
+    local state = { selected = nil, zoom = 1, autoFit = true, canvas = ui.canvas, x = 0, y = 0 }
     function state.Fit() return FitZoom(ui, S.Config(ID)) end
     function state.Current() return state.zoom end
     function state.Set(zoom) SetZoom(ui, zoom) end
     function ui.Fit() MeasureCanvas(ui) SetZoom(ui) end
-    function state.Pan(x, y) ui.art:Pan(x, y) end
+    function state.Pan(x, y)
+        state.x, state.y = x, y
+        ui.art:Pan(x, y)
+    end
     return state
 end
 
@@ -237,6 +215,10 @@ local function BuildCanvas(ui, parent)
     canvas:SetScript("OnMouseUp", function(_, mouse)
         if mouse == "LeftButton" and not P.Combat() then ClearSelection(ui) end
     end)
+    -- The right button held pans the view, on the empty canvas as on an element (the kit's press).
+    canvas:SetScript("OnMouseDown", function(_, mouse)
+        if mouse == "RightButton" then P.PreviewToolbar.StartPan(ui.state) end
+    end)
     ui.canvas = canvas
     ui.art = P.CreateMinimapPreviewArt(canvas)
     ui.map = ui.art.map
@@ -269,7 +251,7 @@ end
 local function BindKeyboardVisibility(ui, body, chrome)
     body:SetScript("OnHide", function(self)
         ui.kit:Cancel()
-        Tools.ClearGroup(ui)
+        ui.kit:Ungroup(true)
         SetArrowBindings(ui, false)
         if chrome and chrome.ReleaseKeyboardCapture then
             chrome.ReleaseKeyboardCapture(self)
@@ -303,19 +285,23 @@ local function BuildKeyboard(ui)
         onClick = function(_, dx, dy) return ui.kit:Arrow(dx, dy) end,
     }
     local function Pick(handle)
-        if IsShiftKeyDown() and Tools.Toggle(ui, handle) then return end
+        if IsShiftKeyDown() and ui.kit:Toggle(handle) then return end
         SelectElement(ui, handle)
     end
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = body, threshold = 2, keep = true, rekey = true, bindings = ui.arrowBindings,
         escape = function() ClearSelection(ui) end,
+        group = Tools.Group(ui),
+        press = function(_, mouse)
+            if mouse == "RightButton" then P.PreviewToolbar.StartPan(ui.state) end
+        end,
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = OverlapGroup,
             select = Pick,
             hover = function(handle, entering)
                 if entering then HandleEnter(handle) else HandleLeave(handle) end
-                P.PreviewInteraction.Outline(handle, (entering or body._selectedHandle == handle or ui.group and ui.group[handle]) and handle:IsShown())
+                P.PreviewInteraction.Outline(handle, (entering or body._selectedHandle == handle or ui.kit:Grouped(handle)) and handle:IsShown())
             end,
         },
         tip = function(handle, entering)
@@ -325,25 +311,18 @@ local function BuildKeyboard(ui)
             if not moved then Pick(handle) end
         end,
         drag = function(handle, phase, moved, pending)
-            if phase == "press" then Tools.BeginGroup(ui, handle) end
             if phase == "start" then ShowGuides(ui, true) elseif phase ~= "press" then ShowGuides(ui, false) end
             -- The map is drawn at the stage's center (the canvas center, panned by a part's zoom) whatever its stored position.
             if handle == ui.map and (phase == "done" or phase == "cancel") then
                 handle:ClearAllPoints()
                 handle:SetPoint("CENTER", handle:GetParent(), "CENTER", 0, 0)
             end
-            -- After the write and the moved note: the cue it shows reads that note.
-            if phase == "done" or phase == "cancel" then Tools.EndGroup(ui) end
-            if phase == "done" and (moved or not pending and not IsShiftKeyDown()) then
-                local member = moved and ui.group and Tools.CanGroup(ui, handle)
-                SelectElement(ui, handle, nil, false, member and ui.group[member])
-            end
+            -- After the write and the moved note: the cue it shows reads that note. A moved member keeps the group.
+            if phase == "done" and (moved or not pending and not IsShiftKeyDown()) then SelectElement(ui, handle, nil, false, moved) end
         end,
+        mark = P.PreviewInteraction.Outline,
         select = function(handle)
             if handle then ui.suspendedSelection = nil end
-            for _, target in ipairs(ui.handles) do
-                P.PreviewInteraction.Outline(target, target == handle or ui.group and ui.group[target] or false)
-            end
             if M.PreviewSelectionBar and M.PreviewSelectionBar.Refresh then M.PreviewSelectionBar.Refresh(body) end
         end,
     })
@@ -547,11 +526,7 @@ local function BuildSelectionBar(ui)
         end,
         UpdateHint = function() end,
     })
-    ui.groupHelp = T.Font(body, "GameFontHighlightSmall",
-        Tr("Shift-click to select multiple elements, then drag them together."), T.colors.text)
-    ui.groupHelp:SetPoint("TOPLEFT", body, "TOPLEFT", 5, 0)
-    ui.groupHelp:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, 0)
-    ui.groupHelp:SetJustifyH("CENTER")
+    ui.groupHelp = P.PreviewGroup.Hint(body)
     P.PreviewInteraction.DropOpenSettings(ui.selection, body, "Reset position")
     M.PreviewSelectionBar.SetShown(body, true)
 end
@@ -670,7 +645,7 @@ local function Paint(ui)
     local config = S.Config(ID)
     if ui.state.autoFit then ui.state.zoom = FitZoom(ui, config) end
     PaintSample(ui, config)
-    Tools.CheckGroup(ui)
+    ui.kit:CheckGroup()
     KeepSelection(ui)
     M.PreviewSelectionBar.Refresh(ui.body)
     if ui.tools then ui.tools:Refresh() end

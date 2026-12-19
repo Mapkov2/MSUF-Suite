@@ -116,7 +116,7 @@ local function Selected(preview, handle)
     local group = preview.buttonGroup
     if group and group.restLevel then group:SetFrameLevel(group.restLevel + (handle == group and GROUP_RISE or 0)) end
     for _, target in ipairs(preview.handles) do
-        P.PreviewInteraction.Outline(target, target == handle and target:IsVisible())
+        P.PreviewInteraction.Outline(target, (target == handle or preview.kit:Grouped(target)) and target:IsVisible())
     end
     local previousSelectionHeight = preview.selectionHeight
     if M.PreviewSelectionBar then M.PreviewSelectionBar.Refresh(owner) end
@@ -241,6 +241,28 @@ local function SelectionBar(preview)
     preview.selection:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -8)
 end
 
+local function MeterMember(preview, handle)
+    local xKey, yKey = handle and handle.canMove and handle:IsVisible() and Keys(preview, handle)
+    if not xKey then return nil end
+    for _, each in ipairs(preview.handles or {}) do
+        if each.canMove and each:IsVisible() then
+            local ex, ey = Keys(preview, each)
+            if ex == xKey and ey == yKey then return each end
+        end
+    end
+    return handle
+end
+
+local function MeterGroup(preview)
+    return P.PreviewGroup.Options(ID, {
+        member = function(handle) return MeterMember(preview, handle) end,
+        limits = function(handle)
+            local xKey, yKey = Keys(preview, handle)
+            return P.catalog[ID].rules[xKey], P.catalog[ID].rules[yKey]
+        end,
+    })
+end
+
 function E.Build(preview)
     local owner = preview.viewport
     owner.meterPreview = preview
@@ -253,16 +275,19 @@ function E.Build(preview)
         snap = function(_, dx, dy, scale) return preview.snapper:Apply(dx, dy, scale) end,
         owner = owner, threshold = DRAG_THRESHOLD, pixels = true, rekey = true, bindings = preview.arrowBindings,
         combat = function() return preview.inCombat or P.Combat() end,
+        -- Every element placed by its own X and Y joins a Shift-click group (Menu/PreviewGroup.lua).
+        group = MeterGroup(preview),
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = function(handle) return handle.metaId or handle end,
             select = function(handle) E.Select(preview, handle, true) end,
             hover = function(handle, entering)
-                P.PreviewInteraction.Outline(handle, (entering or owner._selectedHandle == handle) and handle:IsVisible())
+                local marked = entering or owner._selectedHandle == handle or preview.kit:Grouped(handle)
+                P.PreviewInteraction.Outline(handle, marked and handle:IsVisible())
             end,
         },
         tip = function(handle, entering)
-            P.PreviewInteraction.Outline(handle, entering or owner._selectedHandle == handle)
+            P.PreviewInteraction.Outline(handle, entering or owner._selectedHandle == handle or preview.kit:Grouped(handle))
             -- Mouseover-only header buttons show while the pointer is anywhere over the sample.
             local frame = preview.win and preview.win.frame
             P.MeterPreviewLayers.Hover(preview, entering or frame ~= nil and frame.IsMouseOver ~= nil and frame:IsMouseOver())
@@ -283,6 +308,7 @@ function E.Build(preview)
         select = function(handle) Selected(preview, handle) end,
     })
     preview.handles = preview.kit.list
+    P.PreviewGroup.Hint(owner, true)
     owner:SetScript("OnHide", function()
         owner:UnregisterAllEvents()
         E.Suspend(preview)

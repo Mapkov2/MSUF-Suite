@@ -149,4 +149,12 @@ assert(drawn and drawn[1] == 90 and drawn[2] == 0, "the kit drew an unsnapped of
 region.scripts.OnMouseUp(region, "LeftButton")
 assert(stored and stored[1] == 95 and stored[2] == 7, "the commit must store the drawn, snapped offset")
 assert(not kitSnapper.guides[1]:IsShown(), "the guides must hide when the drag ends")
+
+-- Snap.Targets must exclude fellow Shift-group members (and their drawn targets).
+local fellow = Frame(plate, 100, 10, 40, 20, 2)
+region._suitePreviewController = { drag = { group = { { region = region, target = region }, { region = fellow, target = fellow } } } }
+local filtered = Snap.Targets(region, { region, fellow, other }, plate)
+assert(#filtered == 1 and filtered[1] == other, "Snap.Targets must skip fellow Shift-group members")
+region._suitePreviewController = nil
+
 print("preview snap contract ok")

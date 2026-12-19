@@ -26,14 +26,15 @@ local CHIPS = {
     { "mail", "Mail" }, { "tracking", "Tracking" }, { "drawer", "Addon buttons" }, { "difficulty", "Difficulty" },
     { "queueStatus", "Queue" }, { "zoom", "Zoom buttons" },
 }
--- The map shapes of its own after the Shape row's four (ShapeRow.lua own); a family chip sets the map Square again.
--- Like the Map shape setting, they show only while the Suite can shape the map (Minimap.lua).
+-- The map shapes of its own after the Shape row's four (ShapeRow.lua; the Shapes page's dropdown too); a family sets
+-- the map Square again. Like the Map shape setting, they show only while the Suite can shape the map (Minimap.lua).
 local function CanShape() return not P.S.CanShapeMinimap or P.S.CanShapeMinimap() end
-local MAP_SHAPES = { key = "shape", base = Suite.MinimapShape.SQUARE,
+local MAP_SHAPES = { key = "shape",
     { name = "Circle", value = Suite.MinimapShape.CIRCLE, available = CanShape, width = 10, height = 10,
         picture = "Interface\\AddOns\\MSUF_Suite\\Media\\PressRound.tga" },
     { name = "Wide", value = Suite.MinimapShape.WIDE, available = CanShape, width = 16, height = 7,
         picture = "Interface\\Buttons\\WHITE8X8" } }
+P.ShapeOwnShapes(ID, MAP_SHAPES)
 -- The map's share of a card picture's height (room for a ring, a glow and the shadow around it).
 local MAP_SHARE = 0.6
 
@@ -189,7 +190,7 @@ function Looks.Spec()
     return { id = ID, page = PAGE, scope = "Minimap", title = "Pick a look for the minimap",
         caption = "Shape, frame and colors. What it shows you choose below.", columns = 3, stone = true, minCardWidth = 160, cardHeight = 124,
         looks = CARDS, keys = Keys, values = Values, paint = Paint,
-        rows = { { kind = "chips", title = "Show on the minimap", items = chips }, P.ShapeRow(ID, MAP_SHAPES) } }
+        rows = { { kind = "chips", title = "Show on the minimap", items = chips }, P.ShapeRow(ID) } }
 end
 
 ------------------------------------------------------------------ tabs
@@ -257,7 +258,6 @@ function Looks.BuildPreview(ui)
         if on then
             ui.sample = "default"
             ui.kit:Release()
-            P.MinimapPreviewTools.ClearGroup(ui)
             ui.suspendedSelection, ui.state.selected = nil, nil
         else
             ui.suspendedSelection = ui.shell.inspectedKey

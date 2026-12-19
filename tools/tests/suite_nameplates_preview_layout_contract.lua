@@ -639,6 +639,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("Options", P)
         CheckCastClock(P.NameplatesPreviewLayout)
         assert(loadfile(arg[4] or root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("Options", P)
+        IsShiftKeyDown = IsShiftKeyDown or function() return false end
+        assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("Options", P)
         assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewSnap.lua"))("Options", P)
         for _, file in ipairs({ "PreviewResize", "PreviewLayerMenu", "PreviewMotion" }) do
             assert(loadfile(root .. "/MSUF_Suite_Options/Menu/" .. file .. ".lua"))("Options", P)

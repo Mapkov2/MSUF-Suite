@@ -118,6 +118,13 @@ function Adapter.Hover(_, partKey, entering)
     if ui.hoverRegion then P.PreviewInteraction.HoverOutline(ui.hoverRegion, true) end
 end
 
+function Adapter.GroupHandle(_, partKey)
+    local ui = PreviewUi()
+    if not (ui and ui.handleKit) then return nil end
+    local handle = Adapter.HandleOf(partKey)
+    return ui.handleKit, Preview.Region(ui, handle == "canvas" and "button" or handle)
+end
+
 -- A tab switch (EditorShell SetScope): the preview draws the new bar (All
 -- bars keeps the last one), and the grips, drags and exact fields bind the
 -- keys of the new tab; the top bar's buttons follow.
@@ -190,7 +197,7 @@ local function Fit(ui, column)
     end
     local fields = ui.fieldsHeight > 0 and ui.fieldsHeight + PAD or 0
     ui.zoomBar:Layout(ui.width)
-    local top = PAD + ui.zoomBar.rowHeight + P.PreviewToolbar.BELOW
+    local top = PAD + ui.zoomBar.rowHeight + P.PreviewToolbar.BELOW + P.PreviewGroup.ROW
     local scenes = ui.showAs:Layout(math.max(1, ui.width - 86 - ui.snap:GetWidth())) + PAD
     ui.showAs:ClearAllPoints()
     ui.showAs:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", PAD + 76, PAD + fields)
@@ -254,6 +261,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
         Module().nav.SelectPart(part, { show = true, kind = Adapter.ScopeFor(part) })
     end
     Drag.Attach(ui)
+    ui.groupHint = P.PreviewGroup.Hint(ui.host, true)
     P.PreviewToolbar.EscapeFits(ui.handleKit.opts, ui.zoom)
     Motion.Attach(ui)
     Freeze(ui)

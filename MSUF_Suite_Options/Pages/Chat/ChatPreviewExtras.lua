@@ -250,7 +250,8 @@ end
 -- The canvas sits under the toolbar while it shows.
 local function PlaceViewport(ui, height)
     ui.viewport:ClearAllPoints()
-    ui.viewport:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 8, height > 0 and -8 - height - P.PreviewToolbar.BELOW or -8)
+    local top = (height > 0 and -8 - height - P.PreviewToolbar.BELOW or -8) - P.PreviewGroup.ROW
+    ui.viewport:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 8, top)
 end
 
 local function PaintToolbar(ui)

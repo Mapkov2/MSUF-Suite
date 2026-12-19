@@ -135,12 +135,50 @@ local function PlaceLanes(editor)
     end
 end
 
+local function GroupSpec(editor)
+    local rules = P.catalog[ID].rules
+    local leftRule = { min = -rules.sideOffset.max, max = -rules.sideOffset.min }
+    local rightRule = { min = rules.sideOffset.min, max = rules.sideOffset.max }
+    local plateRule = { min = -rules.offset.max, max = -rules.offset.min }
+    local function At(value, name) return (Fields.Clamp(value, rules[name])) end
+    return P.PreviewGroup.Options(ID, {
+        member = function(handle)
+            if handle == editor.plate then return handle end
+            local group = editor.moves and editor.moves.group
+            if group then
+                if group[editor.lanes[-1]] then return editor.lanes[-1] end
+                if group[editor.lanes[1]] then return editor.lanes[1] end
+            end
+            return handle
+        end,
+        limits = function(handle)
+            if handle == editor.plate then return false, plateRule end
+            return handle == editor.lanes[1] and rightRule or leftRule, rules.screenY
+        end,
+        place = function(move, dx, dy)
+            local sideOffset, screenY, offset = P.Get(ID, "sideOffset"), P.Get(ID, "screenY"), P.Get(ID, "offset")
+            for _, item in ipairs(move) do
+                if item.region == editor.plate then
+                    offset = At(-(item.y + dy * item.my), "offset")
+                else
+                    local side = item.region == editor.lanes[1] and 1 or -1
+                    sideOffset = At(side * (item.x + dx * item.mx), "sideOffset")
+                    screenY = At(item.y + dy * item.my, "screenY")
+                end
+            end
+            editor.preview.Move(sideOffset, screenY, offset)
+        end,
+    })
+end
+
 -- A drag on a lane moves both (they mirror); a drag on the nameplate sets the enemy hits' offset.
 local function BuildPreviewEditor(view, body, y, preview)
     local editor = { preview = preview, lanes = {} }
-    editor.moves = Fields.Drag(preview.stage, function() end, { select = function(handle)
-        Fields.Show(editor, handle and handle.set or "lanes")
-    end })
+    editor.groupHint = P.PreviewGroup.Hint(preview.stage)
+    editor.moves = Fields.Drag(preview.stage, function() end, {
+        group = GroupSpec(editor),
+        select = function(handle) Fields.Show(editor, handle and handle.set or "lanes") end,
+    })
     for side in pairs(LANE_SIDES) do
         editor.lanes[side] = AddHandle(editor, side < 0 and "left" or "right", preview.content, 20,
             function() return side * P.Get(ID, "sideOffset"), P.Get(ID, "screenY") end,

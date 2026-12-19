@@ -97,7 +97,9 @@ local function NewView(ui)
     end
     function view.Pan(x, y)
         view.x, view.y = x, y
-        ui.Paint(ui)
+        local scale = ui.scale or 1
+        ui.canvas:ClearAllPoints()
+        ui.canvas:SetPoint("CENTER", ui.host, "CENTER", x / scale, (y + (ui.chipRoom or 0) / 2) / scale)
     end
     return view
 end

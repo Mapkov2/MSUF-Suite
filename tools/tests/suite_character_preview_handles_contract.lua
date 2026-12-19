@@ -113,6 +113,15 @@ local function Run(isForever)
     end
     P.Set = function(id, key, value) return P.SetMany(id, { [key] = value }) end
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
+    IsShiftKeyDown = IsShiftKeyDown or function() return false end
+    P.T = P.T or {}
+    P.T.colors = P.T.colors or { text = { 1, 1, 1 } }
+    P.T.Font = P.T.Font or function(parent)
+        local font = Frame("FontString", nil, parent)
+        font.SetJustifyH, font.SetWordWrap = Noop, Noop
+        return font
+    end
+    Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPreviewHandles.lua", P)
 
     local parent = Frame("Frame")

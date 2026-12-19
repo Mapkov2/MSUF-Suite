@@ -258,6 +258,7 @@ local function Test(initialPreview)
     end }
     P.PreviewCanvas = { Runtime = function(_, key) return P.S[key] ~= nil end }
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
+    Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     P.SkinPageKit = { BuildCharacter = function() end } -- skin controls have a separate contract
     P.MenuWorkspace = { TrackZoomLayout = function() end, TabWidth = function(_, minimum) return minimum end }
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelGrips.lua", P)

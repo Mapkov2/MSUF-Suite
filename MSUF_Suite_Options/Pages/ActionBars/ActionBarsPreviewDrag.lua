@@ -140,6 +140,16 @@ local function HandleLabel(ui, region)
     return part and part.label or nil
 end
 
+local function Canonical(ui, region)
+    local move = region and region.abMove
+    -- canvas moves the whole bar on screen; grouping it with bar-local subparts double-moves them.
+    if not (move and move ~= "canvas" and Drag.MoveKeys(move)) then return nil end
+    for _, each in ipairs(ui.handleKit.list) do
+        if each.abMove == move and each:IsVisible() then return each end
+    end
+    return region
+end
+
 function Drag.Attach(ui)
     ui.dragRegions = {}
     local kit
@@ -148,13 +158,27 @@ function Drag.Attach(ui)
         onClick = function(_, dx, dy) return kit:Arrow(dx, dy) end }
     kit = P.PreviewInteraction.Handles(ui.kit, { owner = ui.host, threshold = 3, pixels = true, keep = true, rekey = true,
         steps = STEPS, bindings = ui.arrowBindings,
+        group = P.PreviewGroup.Options(ID, {
+            member = function(region) return Canonical(ui, region) end,
+            limits = function(region)
+                local xKey, yKey = Drag.MoveKeys(region.abMove)
+                return Rule(xKey), Rule(yKey)
+            end,
+            target = function(region) return Target(ui, region) end,
+            select = function(region)
+                if region then P.ActionBarPreview.Select(ui, HandleId(ui, region), region, true) end
+            end,
+        }),
+        mark = function(region, selected)
+            if region:IsVisible() then P.PreviewInteraction.Outline(region, selected) end
+        end,
         overlap = {
             label = function(region) return HandleLabel(ui, region) end,
             groupKey = function(region) return HandleId(ui, region) or region end,
             select = function(region) P.ActionBarPreview.Select(ui, HandleId(ui, region), region, true) end,
             hover = function(region, entering)
                 local selected = (ui.selection and ui.selection._suitePreviewTarget) or kit:Selected()
-                P.PreviewInteraction.Outline(region, (entering or region == selected) and region:IsVisible())
+                P.PreviewInteraction.Outline(region, (entering or region == selected or kit:Grouped(region)) and region:IsVisible())
             end,
         },
         click = function(region, button, moved)

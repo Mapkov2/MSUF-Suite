@@ -240,6 +240,7 @@ local function Paint(ui)
     -- lower zoom levels. Keep its hit targets readable while fitting stacks.
     local zoom = ui.id == "questProgress" and 1.35 or 1
     local room = Preview.Tools.Chips(ui)
+    ui.chipRoom = room
     -- Tall tracker samples use the column's scroll range instead of shrinking every line; a banner column sizes
     -- its canvas in Layout from the column's height.
     local canvasHeight = math.max(310, math.min(540, math.ceil(height + room + 4)))
@@ -262,13 +263,15 @@ local function Paint(ui)
     if resized then ui.toolbar:Refresh() end
 end
 
--- Outlines the banner part that is hovered; the selected one is outlined by the geometry (HUDPreviewGeometry).
+-- Outlines the banner part that is hovered or in a Shift group; the selected one is outlined by the geometry.
 local function MarkBanner(ui, hovered)
     local geo = ui.geo
     local selected = geo and geo.selected and geo.buttons[geo.selected]
     for _, region in ipairs(ui.marks) do
         if region ~= selected then
-            P.PreviewInteraction.Outline(region, region:IsShown() and hovered ~= nil and region.target == hovered, 1)
+            local grouped = ui.handles and ui.handles:Grouped(region)
+            local lit = region:IsShown() and (grouped or hovered ~= nil and region.target == hovered)
+            P.PreviewInteraction.Outline(region, lit, grouped and nil or 1)
         end
     end
 end
@@ -291,6 +294,7 @@ local function Select(ui, id)
     local announcements = id == "announcements"
     Preview.QuestProgress.SetShown(ui, id == "questProgress")
     if announcements and not ui.bannerArt then BannerEditor(ui) end
+    if ui.groupHint then ui.groupHint:SetShown(announcements) end
     for _, target in ipairs(ui.bannerTargets or {}) do target:SetShown(announcements) end
     if not id then
         ui.host:Hide()
@@ -436,6 +440,7 @@ end
 
 BannerEditor = function(ui)
     ui.bannerArt, ui.bannerTargets, ui.texts, ui.artwork, ui.marks = Art.Create(ui.canvas), {}, {}, {}, {}
+    ui.groupHint = P.PreviewGroup.Hint(ui.host, true)
     ui.handles = P.PreviewInteraction.Handles(ui.kit, {
         owner = ui.host, threshold = 2,
         overlap = {
@@ -444,10 +449,24 @@ BannerEditor = function(ui)
             end,
             groupKey = function(region) return region.textKey or region.target end,
         },
+        group = P.PreviewGroup.Options("announcements", {
+            member = function(region) return region.textKey and region or nil end,
+            limits = function(region)
+                local keys, rules = Art.OFFSET_KEYS[region.textKey], P.catalog.announcements.rules
+                return rules[keys[1]], rules[keys[2]]
+            end,
+            target = function(region) return ui.bannerArt[region.textKey] end,
+            -- Forever places the biome row relative to subtitleOffsetY; only its X moves when both are grouped.
+            rides = function(region, set) return region.textKey == "biome" and set[ui.texts.subtitle] and "y" or false end,
+        }),
         tip = function(region, entering) MarkBanner(ui, entering and region.target or nil) end,
-        select = function(region) if region then PickBanner(ui, region, true) end end,
+        select = function(region) if region then PickBanner(ui, region, true) else MarkBanner(ui) end end,
         click = function(region, _, moved) if not moved then PickBanner(ui, region) end end,
-        drag = function(region, phase, moved) if phase == "done" and moved then PickBanner(ui, region) end end,
+        drag = function(region, phase, moved)
+            if phase == "cancel" or phase == "stop" then ui.bannerArt.placed = nil end
+            if phase == "done" and moved then PickBanner(ui, region) end
+        end,
+        press = function(_, button) if button == "RightButton" then P.PreviewToolbar.StartPan(ui.view) end end,
         escape = function() ui.handles:Release() end,
     })
     Preview.Tools.SnapDrag(ui.handles, ui.canvas)
@@ -481,7 +500,7 @@ local function Layout(ui, width)
         P.PreviewInteraction.SizeBar(ui.selection, width)
         if ui.geo then ui.geo:SetValuesWidth(width) end
     end
-    local top = TOOLBAR_TOP + (ui.toolbar.rowHeight or 0) + BAR_GAP
+    local top = TOOLBAR_TOP + (ui.toolbar.rowHeight or 0) + BAR_GAP + (ui.id == "announcements" and P.PreviewGroup.ROW or 0)
     if ui.bannerColumn then
         local room = math.floor(ui.bannerColumn:GetHeight()) - top - 2 * BAR_GAP - 24 - (ui.fieldsHeight or 0)
         local height = math.max(CANVAS_HEIGHT, room)
@@ -532,6 +551,12 @@ function Preview.Build(ctx, parent, width, id, onHeight)
     local ui = { ctx = ctx, host = host, canvas = canvas, width = width, canvasHeight = canvasHeight, labels = {}, fills = {},
         icons = {}, bounds = {}, rectangles = {}, geometries = {}, parent = parent, onHeight = onHeight }
     canvas:SetScript("OnClick", function() ClickCanvas(ui) end)
+    local function PanPress(_, button)
+        if button == "RightButton" then P.PreviewToolbar.StartPan(ui.view) end
+    end
+    host:EnableMouse(true)
+    host:SetScript("OnMouseDown", PanPress)
+    canvas:SetScript("OnMouseDown", PanPress)
     ui.Select, ui.Paint = Select, Paint
     -- The kit host opens with the preview; the AFK events repaint once a frame.
     ui.kit = Suite.PreviewKit.NewHost(nil, { frame = host, paint = function() Paint(ui) end,

@@ -74,7 +74,7 @@ end
 local function Outline(handles, button)
     if not button then return end
     Interaction.Outline(button, CanUse(handles, button)
-        and (button.previewHover == true or handles.kit:Selected() == button or handles.drop == button))
+        and (button.previewHover == true or handles.kit:Selected() == button or handles.kit:Grouped(button) or handles.drop == button))
 end
 
 local function SetDrop(handles, target)
@@ -230,6 +230,19 @@ local function Bind(handles, button, group, spec)
     P.HM.SkipHistoryCheckpoint(button)
 end
 
+local function GroupOptions(handles)
+    return P.PreviewGroup.Options(ID, {
+        member = function(button)
+            if button and CanUse(handles, button) and (button.group == FIELD or PositionsTab(handles, button)) then return button end
+        end,
+        limits = function(button)
+            local rules = button.group == FIELD and P.catalog and P.catalog[ID] and P.catalog[ID].rules
+            if rules then return rules[button.xKey], rules[button.yKey] end
+            return nil, nil
+        end,
+    })
+end
+
 function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
     local view = preview.view
     local handles = setmetatable({ ui = ui, view = view, tabs = {} }, Handles)
@@ -239,6 +252,7 @@ function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
     })
     handles.kit = Interaction.Handles(host, {
         overlap = { prepare = function(button) button.previewCancelled = nil end, interactive = function(button) return CanUse(handles, button) end },
+        group = GroupOptions(handles),
         pixels = true, threshold = 4, manualDrag = true,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         click = function(button, mouse, moved)
@@ -255,6 +269,7 @@ function Handles.Create(ui, preview, selectTab, openField, refresh, onSelection)
         select = onSelection,
     })
     for _, field in ipairs(Header.Fields) do Bind(handles, view.header.buttons[field.id], FIELD, field) end
+    handles.groupHint = P.PreviewGroup.Hint(ui.fullCanvas or view.frame, ui.fullCanvas ~= nil)
     if ui.host then BY_HOST[ui.host] = handles end
     return handles
 end
@@ -422,6 +437,11 @@ end
 
 -- A part row under the pointer (CharacterPanelEditors adapter.Hover): a field or tab takes the preview's own hover
 -- outline (previewHover), a region a thin marker over it (built on first use); leaving clears it.
+function Handles:GroupHandle(part)
+    local button = PartElement(self, part)
+    return self.kit, button
+end
+
 function Handles:Hover(part, entering)
     if entering ~= true then return Unhover(self) end
     local frame = self.view.frame

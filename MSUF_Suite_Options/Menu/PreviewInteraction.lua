@@ -237,8 +237,7 @@ end
 
 local function Describe(controller, other, active)
     if other.hitVisible == false then return end
-    local ui = active.previewUI
-    if ui and type(ui.group) == "table" and ui.group[active] and ui.group[other] then return end
+    if controller.group and controller.group[active] and controller.group[other] then return end
     if active._npScope and other._npScope ~= active._npScope then return end
     if active.abMove == "canvas" then return end
     local region, selected = Drawing(other), Drawing(active)

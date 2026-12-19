@@ -21,6 +21,8 @@ function Frame:SetFrameLevel(level) self.level = level end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetSize(width, height) self.width, self.height = width, height end
 function Frame:SetAllPoints(region) self.all = region end
+function Frame:SetJustifyH() end
+function Frame:SetWordWrap() end
 CreateFrame = function(_, _, parent) return New(parent) end
 
 local SECTION_NAMES = { "floating_combat_text", "floating_combat_text_hits", "floating_combat_text_gains" }
@@ -45,7 +47,7 @@ local function Run(forever)
 
     local actions, batches, controls, sizes, sampleTabs, sets = {}, {}, {}, {}, {}, {}
     local combat, choose, picker, tabs = false
-    local P = { catalog = ns.SuiteCatalog, Tr = ns.Text, M = {} }
+    local P = { catalog = ns.SuiteCatalog, Tr = ns.Text, M = {}, T = { colors = { text = { 1, 1, 1 } }, Font = function(p) return New(p) end } }
     P.Combat = function() return combat end
     P.Get = function(_, key) return values[key] end
     P.RuleEnabled = function(_, _, _, _, editWhileOff) return not combat and editWhileOff end
@@ -98,6 +100,7 @@ local function Run(forever)
         handles[#handles + 1] = controller
         return controller
     end }
+    Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     Load("MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewFields.lua", P)
     P.QoLPreviewFields.Build = function(owner, spec)
         built, owner.sizeViews = { owner = owner, spec = spec }, {}
@@ -226,6 +229,7 @@ do
     end
     Load("MSUF_Suite_Options/Menu/Workspace.lua", P)
     P.MenuWorkspace.WrappingTabs = function(state, _, select) return New(state.header), select end
+    Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     Load("MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewFields.lua", P)
     Load("MSUF_Suite_Options/Pages/FloatingCombatTextSettings.lua", P)
     P.BuildFloatingCombatTextSettings({}, New(), -330, 540, "gameplay", "fct",

@@ -327,6 +327,7 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     ui.Paint = function() Paint(ui) end
     ui.OpenTarget = function(key) return OpenTarget(ui, key) end
     if id == "lootRolls" then y = AddLootTestButton(ui, parent, y) end
+    if id == "xpBar" or (editor and editor.multiSelect) then y = y - P.PreviewGroup.ROW end
     stage:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
     y = y - height - 8
     y = PreviewControls(ui, parent, y)

@@ -168,7 +168,7 @@ do
     ui.kit:Nudge(10000, 0)
     assert(config.infoLocationX - config.infoClockX == delta and config.infoLocationX > lx + dx + 2, "group clamping")
     Script(cr, "OnClick", "LeftButton")
-    assert(not ui.group, "plain list click clears the group")
+    assert(not ui.kit.group, "plain list click clears the group")
     P.SetMany = previous
     previous("minimap", { infoClockX = tx, infoClockY = ty, infoLocationX = lx, infoLocationY = ly })
     ui.ClearSelection()
@@ -199,7 +199,7 @@ do
     Script(tracking, "OnKeyDown", "ESCAPE")
     assert(tracking.propagateKeyboard, "selected tracking button swallowed Escape")
     Script(ui.body, "OnKeyDown", "ESCAPE")
-    assert(not ui.group)
+    assert(not ui.kit.group)
     tracking.GetPoint, calendar.GetPoint = nil, nil
     config.showTracking, config.showCalendar, config.infoCalendarDay = oldT, oldC, oldD
     config.buttonTrackingX, config.buttonCalendarX = tx, ax
@@ -218,12 +218,48 @@ do
     Script(icon, "OnClick", "LeftButton")
     shift = false
     Press(icon, 8, 0)
-    assert(ui.group and config.infoWeatherX ~= wx and config.infoWeatherX - wx == config.infoClockX - cx0,
+    assert(ui.kit.group and config.infoWeatherX ~= wx and config.infoWeatherX - wx == config.infoClockX - cx0,
         "weather icon broke the group")
     ui.ClearSelection()
     config.infoWeather, config.infoWeatherDisplay = old, display
     config.infoWeatherX, config.infoClockX = wx, cx0
     ui.Paint()
+end
+-- The right button held pans the view, on the empty canvas or on an element; its release ends the pan, Fit centres.
+do
+    local held, saved = true, IsMouseButtonDown
+    IsMouseButtonDown = function(button) return held and button == "RightButton" end
+    local function Offset()
+        local point = ui.art.stage.points[1]
+        return point[4], point[5]
+    end
+    local scale, sx, sy = ui.canvas:GetEffectiveScale(), Offset()
+    cx, cy = 100, 100
+    Script(ui.canvas, "OnMouseDown", "RightButton")
+    cx = 101
+    Script(ui.canvas, "OnUpdate", .016)
+    assert(Offset() == sx, "a right click without travel moves nothing")
+    cx, cy = 140, 70
+    Script(ui.canvas, "OnUpdate", .016)
+    local px, py = Offset()
+    assert(math.abs(px - sx - 40 / scale) < .001 and math.abs(py - sy + 30 / scale) < .001, "a right drag pans the view")
+    held = false
+    Script(ui.canvas, "OnUpdate", .016)
+    assert(not ui.canvas:GetScript("OnUpdate"), "the release ends the pan")
+    held, cx, cy = true, 100, 100
+    Script(location, "OnMouseDown", "RightButton")
+    cx = 120
+    Script(ui.canvas, "OnUpdate", .016)
+    assert(math.abs(Offset() - px - 20 / scale) < .001 and not ui.kit.drag, "a right drag on an element pans the view")
+    held = false
+    Script(ui.canvas, "OnUpdate", .016)
+    combat, held = true, true
+    Script(ui.canvas, "OnMouseDown", "RightButton")
+    assert(not ui.canvas:GetScript("OnUpdate"), "combat refuses the pan")
+    combat, held = false, false
+    ui.Fit()
+    assert(Offset() == 0 and ui.state.x == 0, "Fit centres the view again")
+    IsMouseButtonDown = saved
 end
 ------------------------------------------------------------------ drag
 assert(location:GetScript("OnKeyDown") and location:GetScript("OnMouseDown") and location:GetScript("OnMouseUp")

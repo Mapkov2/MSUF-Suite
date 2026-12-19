@@ -240,6 +240,9 @@ local function BindSelection(mod, model)
     model.IsMarked = mod.adapter.IsMarked
     model.SelectionHelp = mod.adapter.SelectionHelp
     function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show, view = show }) end
+    -- A preview with a group: the list's Shift-click joins its element (Menu/PreviewGroup.lua).
+    local groupHandle = mod.adapter.GroupHandle
+    if groupHandle then P.PreviewGroup.List(model, groupHandle) end
 end
 
 -- From the inspector the preview's marks are hidden; a list row is not the inspector (as a list pick, EditorNav).

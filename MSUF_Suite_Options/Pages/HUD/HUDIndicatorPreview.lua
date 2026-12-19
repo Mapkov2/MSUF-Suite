@@ -289,7 +289,9 @@ local function ShowView(ui, id)
 end
 
 local function ReportHeight(ui)
-    local height = TOOL + ui.toolbar.rowHeight + P.PreviewToolbar.BELOW + ui.height + GAP + ROW + (ui.fieldsHeight or 0) + GAP
+    local hintRow = ui.id == "xpBar" and P.PreviewGroup.ROW or 0
+    local height = TOOL + ui.toolbar.rowHeight + P.PreviewToolbar.BELOW + hintRow + ui.height + GAP + ROW
+        + (ui.fieldsHeight or 0) + GAP
     height = height + (ui.chipHeight or 0)
     if ui.onHeight and height ~= ui.contentHeight then
         ui.contentHeight = height
@@ -340,7 +342,8 @@ end
 ------------------------------------------------------------------ build
 local function Stage(ui, parent, width, height)
     local stage = CreateFrame("Button", nil, parent)
-    stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", SIDE - TOOL, -P.PreviewToolbar.BELOW)
+    local hintRow = ui.id == "xpBar" and P.PreviewGroup.ROW or 0
+    stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", SIDE - TOOL, -P.PreviewToolbar.BELOW - hintRow)
     stage:SetSize(width, height)
     stage:SetClipsChildren(true)
     HM.SkipHistoryCheckpoint(stage)

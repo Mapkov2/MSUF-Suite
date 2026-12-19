@@ -62,7 +62,8 @@ local function Highlight(ui, selected)
     end
     local highlighted = hovered or selected
     for _, target in ipairs(ui.handles) do
-        P.PreviewInteraction.Outline(target, target == highlighted and target:IsVisible() and target.hitVisible ~= false)
+        local lit = (target == highlighted or (ui.kit and ui.kit:Grouped(target))) and target:IsVisible() and target.hitVisible ~= false
+        P.PreviewInteraction.Outline(target, lit)
     end
 end
 
@@ -242,6 +243,24 @@ local function Interactions(ui)
     ui.addHandle, ui.dragHandle = Add, Drag
 end
 
+local function ChatGroup(ui)
+    return P.PreviewGroup.Options(ID, {
+        member = function(handle)
+            local spec = handle and handle.spec
+            -- window moves the whole chat frame; grouping it with window-internal children double-moves them.
+            if not (handle and handle.canMove and spec.prefix ~= "window" and R.Allowed(spec)) then return nil end
+            if spec.prefix == "messageText" then return ui.targets.messageText end
+            if spec.prefix == "tab" then return ui.targets.tab end
+            return handle
+        end,
+        limits = function(handle)
+            local prefix, rules = handle.spec.prefix, P.catalog[ID].rules
+            return rules[prefix .. "X"], rules[prefix .. "Y"]
+        end,
+        target = function(handle) return handle.followRegion end,
+    })
+end
+
 local function BindInteractions(ui)
     ui.host = P.Suite.PreviewKit.NewHost(nil, { frame = ui.viewport })
     local bindings = { ownerName = "MSUF_SuiteChatPreview_NudgeOwner", activeName = "MSUF_SuiteChatPreview_ActiveNudgeBox",
@@ -250,6 +269,7 @@ local function BindInteractions(ui)
         snap = function(_, dx, dy, scale) return ui.snapper:Apply(dx, dy, scale) end,
         owner = ui.viewport, pixels = true, threshold = 4, manualDrag = true, rekey = true, bindings = bindings,
         combat = function() return ui.inCombat or P.Combat() end,
+        group = ChatGroup(ui),
         overlap = {
             label = function(handle) return handle._label or handle.spec and handle.spec.label end,
             groupKey = function(handle)
@@ -264,8 +284,8 @@ local function BindInteractions(ui)
                 E.Select(ui, handle)
             end,
             hover = function(handle, entering)
-                local selected = ui.viewport._selectedHandle
-                P.PreviewInteraction.Outline(handle, (entering or selected == handle) and handle:IsVisible() and handle.hitVisible ~= false)
+                local lit = (entering or ui.viewport._selectedHandle == handle or ui.kit:Grouped(handle)) and handle:IsVisible()
+                P.PreviewInteraction.Outline(handle, lit and handle.hitVisible ~= false)
             end,
         },
         tip = function(handle, entering)
@@ -275,7 +295,7 @@ local function BindInteractions(ui)
                 elseif ui.hoveredMessage == handle then ui.hoveredMessage = nil end
                 Highlight(ui, selected)
             else
-                P.PreviewInteraction.Outline(handle, not ui.hoveredMessage and (entering or selected == handle))
+                P.PreviewInteraction.Outline(handle, not ui.hoveredMessage and (entering or selected == handle or ui.kit:Grouped(handle)))
             end
             if handle.spec.icon and handle.region.entry then
                 handle.region.hovered = entering == true
@@ -306,10 +326,8 @@ local function BindInteractions(ui)
             end
         end
     end
-    -- The sidebar body selects its part (select only; its width is the
-    -- preview's resize, ChatPreviewMeta). It is drawn only while it is on.
-    ui.addHandle(ui, ui.parts.sidebar,
-        { id = "sidebar", control = "sidebarPanel", section = "sidebar", label = "Button sidebar" }, 1)
+    -- The sidebar body selects its part (select only; its width is the preview's resize, ChatPreviewMeta).
+    ui.addHandle(ui, ui.parts.sidebar, { id = "sidebar", control = "sidebarPanel", section = "sidebar", label = "Button sidebar" }, 1)
     P.ChatPreviewLinks.Refresh(ui)
     SelectionBar(ui)
 end
@@ -388,8 +406,9 @@ function E.Build(ctx, host)
     ctx.chatPreviewUI = ui
     ui.fitSample = P.ChatPreviewPaint.Fit
     ui.viewport = CreateFrame("Frame", nil, header)
-    ui.viewport:SetPoint("TOPLEFT", header, "TOPLEFT", 8, -8)
+    ui.viewport:SetPoint("TOPLEFT", header, "TOPLEFT", 8, -8 - P.PreviewGroup.ROW)
     ui.viewport:SetSize(ui.width, 216)
+    ui.groupHint = P.PreviewGroup.Hint(ui.viewport, true)
     ui.canvas = CreateFrame("Frame", nil, ui.viewport)
     ui.canvas:SetAllPoints(ui.viewport)
     ui.canvas:SetClipsChildren(true)

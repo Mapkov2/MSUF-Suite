@@ -715,6 +715,24 @@ function Toolbar.FocusPart(view, key, handles)
     view.part = key
 end
 
+-- The right mouse button held on the canvas or an element and moved pans the view (view.x, view.y; view.Pan) until
+-- it is released, also outside the canvas; a pan is a view set by hand (a picked part then leaves it), Fit centres
+-- again. The canvas' OnUpdate runs only while the button is held, never in combat.
+local PAN_TRAVEL = 3
+function Toolbar.StartPan(view)
+    local canvas = view.canvas
+    if P.Combat() then return end
+    local cx, cy = GetCursorPosition()
+    local x0, y0, moved = view.x or 0, view.y or 0, false
+    canvas:SetScript("OnUpdate", function()
+        if P.Combat() or not IsMouseButtonDown("RightButton") then return canvas:SetScript("OnUpdate", nil) end
+        local scale, x, y = canvas:GetEffectiveScale(), GetCursorPosition()
+        if not moved and math.abs(x - cx) + math.abs(y - cy) < PAN_TRAVEL * scale then return end
+        moved, view.hand = true, true
+        view.Pan(x0 + (x - cx) / scale, y0 + (y - cy) / scale)
+    end)
+end
+
 function Toolbar.New(parent, spec)
     local bar = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     for name, method in pairs(Methods) do bar[name] = method end

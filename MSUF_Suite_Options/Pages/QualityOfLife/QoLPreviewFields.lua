@@ -118,7 +118,7 @@ end
 
 function Fields.Drag(stage, paint, on)
     return P.PreviewInteraction.Handles({ frame = stage, Paint = paint }, {
-        owner = stage, keys = false, keep = true, manualDrag = true, click = on.click, select = on.select,
+        owner = stage, keys = false, keep = true, manualDrag = true, click = on.click, select = on.select, group = on.group,
         pointerHeld = IsMouseButtonDown and function() return IsMouseButtonDown("LeftButton") end,
         combat = function() return P.Combat() or not stage:IsVisible() end,
         mark = function(handle, selected) P.PreviewInteraction.Outline(handle, selected) end,

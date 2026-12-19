@@ -93,13 +93,31 @@ local function Follow(editor, target, dx, dy)
     end
 end
 
--- Outlines: the hovered target and the selected element in every row (the
--- rows: the whole window).
+-- One canonical shown target per element id so multi-row targets do not duplicate inside a Shift group.
+local function ElementMember(editor, target)
+    local element = target and target.element
+    if not element then return nil end
+    for _, each in ipairs(editor.byElement[element.id] or {}) do
+        if each:IsShown() then return each end
+    end
+    return target
+end
+
+local function ElementGrouped(editor, element)
+    if not (element and editor.kit and editor.kit.group) then return false end
+    for member in pairs(editor.kit.group) do
+        if member.element == element then return true end
+    end
+    return false
+end
+
+-- Outlines: the hovered target, every row of the selected element, and every row of a Shift group member.
 function Move.Light(editor)
     local selected = editor.kit and editor.kit:Selected()
     local group = selected and (selected.element or selected.layer)
     for _, target in ipairs(editor.targets) do
         local lit = target == editor.hovered or (group ~= nil and (target.element or target.layer) == group)
+            or ElementGrouped(editor, target.element)
         Interaction.Outline(target, lit and target:IsShown())
     end
 end
@@ -162,8 +180,8 @@ local function KeyDown(editor, arrows, frame, key)
     local consumed = false
     if key == "TAB" then
         consumed = Cycle(editor, IsShiftKeyDown())
-    elseif editor.kit:Selected() then
-        editor.kit:Release()
+    elseif editor.kit.group or editor.kit:Selected() then
+        if editor.kit.group then editor.kit:Ungroup() else editor.kit:Release() end
         consumed = true
     end
     frame:SetPropagateKeyboardInput(not consumed)
@@ -189,6 +207,14 @@ local function Controller(editor)
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
         overlap = { groupKey = function(target) return target.element and target.element.id or "rows" end },
+        group = P.PreviewGroup.Options(ID, {
+            member = function(target) return ElementMember(editor, target) end,
+            limits = function(target)
+                local rules = P.catalog[ID].rules
+                return rules[target.element.xKey], rules[target.element.yKey]
+            end,
+            target = function(target) return target.source or target end,
+        }),
         tip = function(target, entering) Tip(editor, target, entering) end,
         select = function() Selected(editor) end,
         drag = function(target, phase) Drag(editor, target, phase) end,
@@ -287,6 +313,7 @@ end
 function Move.Build(editor, parent, y, width)
     local stage = editor.ui.stage
     editor.movables, editor.config = {}, S.Config(ID)
+    editor.groupHint = P.PreviewGroup.Hint(stage)
     y = Bar(editor, parent, y, width)
     stage:HookScript("OnShow", function() stage:RegisterEvent("PLAYER_REGEN_DISABLED") end)
     stage:HookScript("OnHide", function() Move.Suspend(editor) end)

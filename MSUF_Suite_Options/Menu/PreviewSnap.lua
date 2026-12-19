@@ -55,20 +55,19 @@ local function ScreenRect(region)
 end
 Snap.ScreenRect = ScreenRect
 
--- True when frame moves with region: it is region, lies inside it or is
--- anchored to it, directly or through other regions below root. cache keeps
--- one drag's answers; a frame under test counts as fixed, which ends cycles.
-local function MovesWith(frame, region, root, cache)
+-- True when frame moves with any moving region: it is in moving, lies inside
+-- one or is anchored to one, directly or through other regions below root.
+local function MovesWith(frame, moving, root, cache)
     if not frame or frame == root then return false end
-    if frame == region then return true end
+    if moving[frame] then return true end
     local known = cache[frame]
     if known ~= nil then return known end
     cache[frame] = false
-    local result = MovesWith(frame:GetParent(), region, root, cache)
+    local result = MovesWith(frame:GetParent(), moving, root, cache)
     for index = 1, frame:GetNumPoints() do
         if result then break end
         local _, relative = frame:GetPoint(index)
-        result = MovesWith(relative, region, root, cache)
+        result = MovesWith(relative, moving, root, cache)
     end
     cache[frame] = result
     return result
@@ -87,12 +86,20 @@ local function Inside(frame, root)
 end
 
 -- The candidates a drag of region can meet: shown, inside root and not
--- carried along by the drag.
+-- carried along by the drag (including fellow Shift-group members).
 function Snap.Targets(region, candidates, root)
+    local moving = { [region] = true }
+    local controller = region._suitePreviewController
+    local group = controller and controller.drag and controller.drag.group
+    if group then
+        for _, item in ipairs(group) do
+            moving[item.region], moving[item.target] = true, true
+        end
+    end
     local targets, cache = {}, {}
     for _, candidate in ipairs(candidates) do
-        if candidate ~= region and Inside(candidate, root) and ScreenRect(candidate)
-            and not MovesWith(candidate, region, root, cache) then
+        if not moving[candidate] and Inside(candidate, root) and ScreenRect(candidate)
+            and not MovesWith(candidate, moving, root, cache) then
             targets[#targets + 1] = candidate
         end
     end
