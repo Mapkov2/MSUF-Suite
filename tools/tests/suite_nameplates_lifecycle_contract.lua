@@ -849,6 +849,7 @@ do
             self.path, self.size, self.flags = path, size, flags
             return true
         end
+        function label:SetTextHeight(height) Writable(self); self.textHeight = height end
         function label:GetShadowColor()
             self.reads = self.reads + 1
             if self.noShadow then return end

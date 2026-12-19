@@ -563,6 +563,7 @@ do
     local region = { font = { "native", 12, "" }, shadow = { 0, 0, 0, .6 }, offset = { 1, -1 } }
     function region:GetFont() return self.font[1], self.font[2], self.font[3] end
     function region:SetFont(path, size, flags) self.font = { path, size, flags } end
+    function region:SetTextHeight(height) self.textHeight = height end
     function region:GetShadowColor() return unpack(self.shadow) end
     function region:SetShadowColor(r, g, b, a) self.shadow = { r, g, b, a } end
     function region:GetShadowOffset() return unpack(self.offset) end

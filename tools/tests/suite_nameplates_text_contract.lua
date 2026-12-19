@@ -14,6 +14,7 @@ function region:SetFont(path, size, flags)
     if self.reject then return false end
     self.path, self.size, self.flags = path, size, flags or ""
 end
+function region:SetTextHeight(height) self.textHeight = height end
 function region:GetShadowColor() return unpack(self.shadow) end
 function region:GetShadowOffset() return unpack(self.offset) end
 function region:SetShadowColor(...) self.shadow = { ... } end
@@ -28,6 +29,7 @@ end
 Apply(0, 1, 0)
 Apply(0, 1, 0)
 Apply(12, 2, 1)
+assert(region.textHeight == 12, "a new size left Blizzard's text height drawn")
 Apply(12, 1, 0)
 -- Blizzard resets a pooled region: capture its latest font and shadow.
 region.path, region.size, region.flags, region.shadow = "locale", 11, "SLUG", { .1, .2, .3, .8 }
@@ -35,8 +37,8 @@ Apply(12, 2, 1)
 assert(Text.originals[region][1] == "locale" and Text.originals[region][2] == 11 and Text.originals[region][3] == "SLUG")
 Apply(12, 1, 0)
 Text.Restore(region)
-assert(region.path == "locale" and region.size == 11 and region.flags == "SLUG" and region.shadow[4] == .8,
-    "restore lost Blizzard's recaptured font/shadow")
+assert(region.path == "locale" and region.size == 11 and region.flags == "SLUG" and region.shadow[4] == .8
+    and region.textHeight == 11, "restore lost Blizzard's recaptured font/shadow or text height")
 region.path, region.size, region.flags = "pooled", 9, ""
 Apply(0, 1, 0)
 assert(Text.originals[region][1] == "pooled" and not Text.originals[region].restored, "pool reuse skipped recapture")

@@ -37,6 +37,7 @@ function Text.Restore(region)
             original.fontScale = false
         end
         region:SetFont(original[1], original[2], original[3])
+        region:SetTextHeight(original[2])
         original.fontSet = false
     end
     if original.shadowState == 2 then region:SetShadowColor(original[4], original[5], original[6], original[7]) end
@@ -157,6 +158,9 @@ function Text.Apply(region, style, size, tint)
             original.fontScale = scale
         end
         S.SetFont(region, face, height, styleFlags)
+        -- ApplyFrameOptions gives the name, health and cast texts a text height (SetTextHeight) that sets their
+        -- drawn size; a new font alone leaves that height in place.
+        region:SetTextHeight(height)
         -- 2026-10-26 M+ trace: only a font write can change the values just read.
         local appliedPath, appliedSize, appliedFlags = region:GetFont()
         if not IsSecret(appliedPath) and Finite(appliedSize) and not IsSecret(appliedFlags) then

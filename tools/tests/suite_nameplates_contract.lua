@@ -964,6 +964,13 @@ do
     assert(plain[uf] and private.UnitKinds[uf] == "friendlyPlayer" and module.roles[bar] == nil
         and not (label and label:IsShown()) and not (visual and visual.fill and visual.fill:IsShown()),
         "a names-only friendly player was painted beyond its name")
+    -- The name size reaches a names-only plate and follows a change of the setting.
+    assert(name.fontSize == 14, "a names-only friendly player ignored the name size")
+    module.config.friendlyNameSize = 20
+    module:Refresh()
+    assert(plain[uf] and name.fontSize == 20, "a names-only friendly player kept its old name size")
+    module.config.friendlyNameSize = 14
+    module:Refresh()
     local count = 0
     local function Instructions(fn)
         count = 0

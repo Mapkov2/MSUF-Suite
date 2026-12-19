@@ -33,6 +33,7 @@ local function Region()
     function r:SetAlpha(value) self.alpha = value end
     function r:GetFont() Count("GetFont"); return self.path, self.size, self.flags end
     function r:SetFont(path, size, flags) self.path, self.size, self.flags = path, size, flags end
+    function r:SetTextHeight(height) self.textHeight = height end
     function r:GetShadowColor() return 0, 0, 0, .6 end
     function r:GetShadowOffset() return 1, -1 end
     function r:SetShadowColor(_, _, _, alpha) self.shadow = alpha end
