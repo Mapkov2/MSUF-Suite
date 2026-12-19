@@ -212,10 +212,10 @@ local function OverviewBar(o, index)
     return bar
 end
 
--- A bar at its screen place (anchor point and offset on the screen, scaled by s), its buttons as the bar lays them out
+-- A bar's screen box (anchor point and offset on the screen, scaled by s) and its buttons as the bar lays them out
 -- (square action buttons at their height percent, as the bar preview draws them).
 local ENUM = Suite.ActionBarEnum
-local function PaintBar(bar, c, look, s)
+local function Measure(bar, c, s)
     local p, index = "bar" .. bar.index, bar.index
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
@@ -224,16 +224,19 @@ local function PaintBar(bar, c, look, s)
     local size, gap = math.max(4, c[p .. "Size"] * s), c[p .. "Spacing"] * s
     local height = math.max(2, size * percent / 100)
     local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)
-    bar:SetSize(width, tall)
-    Motion.OverviewRule(bar, c, p)
-    PlaceOutline(bar.rest, width, tall)
-    bar.description = bar.name .. " · " .. bar.rule
-    bar.demoLabel = bar.name .. " · " .. Tr("Mouseover")
     local box = bar.screenBox or {}
     bar.screenBox = box
     box.point = Suite.AnchorPoints[c[p .. "Point"]] or "BOTTOM"
     box.x, box.y = c[p .. "X"] * s, c[p .. "Y"] * s
     box.w, box.h, box.on = width, tall, true
+    return p, n, vertical, columns, rows, r, size, gap, height
+end
+
+local function PaintBar(bar, c, look, s)
+    local p, n, vertical, columns, rows, r, size, gap, height = Measure(bar, c, s)
+    local index, width, tall = bar.index, bar.screenBox.w, bar.screenBox.h
+    bar:SetSize(width, tall)
+    PlaceOutline(bar.rest, width, tall)
     for i = 1, math.max(n, #bar.cells) do
         local cell = bar.cells[i] or NewCell(bar.icons)
         bar.cells[i] = cell
@@ -245,29 +248,118 @@ local function PaintBar(bar, c, look, s)
             ShowCell(cell, false)
         end
     end
-    bar.tag:ClearAllPoints()
-    if columns >= rows then bar.tag:SetPoint("RIGHT", bar, "LEFT", -6, 0) else bar.tag:SetPoint("BOTTOM", bar, "TOP", 0, 4) end
 end
 
+-- A name tag beside its bar: left, right, above or below (a column tries above and below first).
+local SIDES = { { "RIGHT", "LEFT", -6, 0 }, { "LEFT", "RIGHT", 6, 0 }, { "BOTTOM", "TOP", 0, 4 }, { "TOP", "BOTTOM", 0, -4 } }
+local ROW_SIDES, COLUMN_SIDES = { 1, 2, 3, 4 }, { 3, 4, 1, 2 }
+local function TagSpot(box, side, w, h)
+    if side == 1 then return box.left - 6 - w, box.bottom + (box.h - h) / 2 end
+    if side == 2 then return box.left + box.w + 6, box.bottom + (box.h - h) / 2 end
+    if side == 3 then return box.left + (box.w - w) / 2, box.bottom + box.h + 4 end
+    return box.left + (box.w - w) / 2, box.bottom - 4 - h
+end
+
+local function Free(rects, n, l, b, r, t)
+    for i = 1, n do
+        local q = rects[i]
+        if l < q[3] and q[1] < r and b < q[4] and q[2] < t then return false end
+    end
+    return true
+end
+
+-- Each tag takes the first side that stays in view and covers no bar and no earlier tag, with the full description
+-- before the bar's name alone; a bar with no free side keeps its name on its first side. The view is in screen units.
+local function PlaceTags(o, viewL, viewB, viewR, viewT)
+    local rects, n = o.rects, 0
+    local function Add(l, b, r, t)
+        n = n + 1
+        local q = rects[n] or {}
+        rects[n], q[1], q[2], q[3], q[4] = q, l, b, r, t
+    end
+    for index = 1, COUNT do
+        local box = o.bars[index] and o.bars[index].screenBox
+        if box and box.on then Add(box.left, box.bottom, box.left + box.w, box.bottom + box.h) end
+    end
+    for index = 1, COUNT do
+        local bar = o.bars[index]
+        local box = bar and bar.screenBox
+        if box and box.on then
+            local tag, sides, side = bar.tag, box.w >= box.h and ROW_SIDES or COLUMN_SIDES, nil
+            for pass = 1, 2 do
+                P.SetTranslatedText(tag, pass == 1 and bar.description or bar.name)
+                local w, h = tag:GetStringWidth(), tag:GetStringHeight()
+                for _, candidate in ipairs(sides) do
+                    local l, b = TagSpot(box, candidate, w, h)
+                    if l >= viewL and b >= viewB and l + w <= viewR and b + h <= viewT and Free(rects, n, l, b, l + w, b + h) then
+                        side = candidate
+                        Add(l, b, l + w, b + h)
+                        break
+                    end
+                end
+                if side then break end
+            end
+            local spot = SIDES[side or sides[1]]
+            tag:ClearAllPoints()
+            tag:SetPoint(spot[1], bar, spot[2], spot[3], spot[4])
+        end
+    end
+end
+
+-- Fit frames the bars that show and their name tags, at most at their real size; with no bar it shows the whole
+-- screen. The screen frame keeps the bars' screen places, its part around them in view.
 local function PaintOverview(o)
     if not o:IsVisible() or P.Combat() then return end
     local c, look = S.Config(ID), Resolve(nil)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
-    local s = math.min((o:GetWidth() - 32) / screenWidth, (o:GetHeight() - 72) / screenHeight)
-    if not (s > 0) then return end
-    s = o.zoom:Scale(s)
-    o.zoomBar:Refresh()
-    local room = math.max(1, o:GetWidth() - 24)
-    o.zoomBar:Layout(room)
-    o.hint:ClearAllPoints()
-    o.hint:SetPoint("TOPLEFT", o, "TOPLEFT", 16, room < 490 and -44 or -16)
-    o.screen:SetSize(screenWidth * s, screenHeight * s)
+    local width, height = o:GetWidth(), o:GetHeight()
+    local tagW, tagH, any = 0, 0, false
     for index = 1, COUNT do
         local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index)
         local bar = (shown or o.bars[index]) and OverviewBar(o, index)
         if bar then bar:SetShown(shown) end
-        if shown then PaintBar(bar, c, look, s)
+        if shown then
+            Measure(bar, c, 1)
+            Motion.OverviewRule(bar, c, "bar" .. index)
+            bar.description = bar.name .. " · " .. bar.rule
+            bar.demoLabel = bar.name .. " · " .. Tr("Mouseover")
+            P.SetTranslatedText(bar.tag, bar.description)
+            tagW, tagH, any = math.max(tagW, bar.tag:GetStringWidth() + 6), math.max(tagH, bar.tag:GetStringHeight() + 4), true
         elseif bar and bar.screenBox then bar.screenBox.on = false end
+    end
+    local left, right, bottom, top = 0, screenWidth, 0, screenHeight
+    if any then
+        Suite.FitActionBars(o.bars, screenWidth, screenHeight, 5)
+        left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
+        for index = 1, COUNT do
+            local box = o.bars[index] and o.bars[index].screenBox
+            if box and box.on then
+                left, right = math.min(left, box.left), math.max(right, box.left + box.w)
+                bottom, top = math.min(bottom, box.bottom), math.max(top, box.bottom + box.h)
+            end
+        end
+    end
+    local roomX = math.max(width - 32 - 2 * tagW, (width - 32) / 2)
+    local roomY = math.max(height - 72 - 2 * tagH, (height - 72) / 2)
+    local s = math.min(roomX / math.max(1, right - left), roomY / math.max(1, top - bottom))
+    if any then s = math.min(1, s) end
+    if not (s > 0) then return end
+    s = o.zoom:Scale(s)
+    o.zoomBar:Refresh()
+    local room = math.max(1, width - 24)
+    o.zoomBar:Layout(room)
+    o.hint:ClearAllPoints()
+    o.hint:SetPoint("TOPLEFT", o, "TOPLEFT", 16, room < 490 and -44 or -16)
+    o.screen:SetSize(screenWidth * s, screenHeight * s)
+    -- A screen larger than the view never shows past its edge: bars at the screen's bottom sit at the view's bottom.
+    local x, y = width / 2 - (left + right) / 2 * s, height / 2 - 12 - (bottom + top) / 2 * s
+    if screenWidth * s > width - 32 then x = math.max(width - 16 - screenWidth * s, math.min(16, x)) end
+    if screenHeight * s > height - 72 then y = math.max(height - 48 - screenHeight * s, math.min(24, y)) end
+    o.screen:ClearAllPoints()
+    o.screen:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", x, y)
+    for index = 1, COUNT do
+        local bar = o.bars[index]
+        if bar and bar.screenBox and bar.screenBox.on then PaintBar(bar, c, look, s) end
     end
     Suite.FitActionBars(o.bars, screenWidth * s, screenHeight * s, 5 * s)
     for index = 1, COUNT do
@@ -276,15 +368,9 @@ local function PaintOverview(o)
         if box and box.on then
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", o.screen, "TOPLEFT", box.left, box.bottom + box.h - screenHeight * s)
-            local tag = bar.tag
-            P.SetTranslatedText(tag, bar.description)
-            if box.w < box.h or tag:GetStringWidth() + 8 > box.left then P.SetTranslatedText(tag, bar.name) end
-            if box.w >= box.h and tag:GetStringWidth() + 6 > box.left then
-                tag:ClearAllPoints()
-                tag:SetPoint("LEFT", bar, "RIGHT", 6, 0)
-            end
         end
     end
+    PlaceTags(o, 12 - x, 24 - y, width - 12 - x, height - 48 - y)
     Motion.Overview(o, c)
 end
 
@@ -295,7 +381,7 @@ local function NewOverview(column)
     o:EnableMouse(true)
     o:SetClipsChildren(true)
     P.LookPage.Stone(o)
-    o.bars = {}
+    o.bars, o.rects = {}, {}
     o.status = T.Font(o, "GameFontHighlightSmall", "", T.colors.muted)
     o.status:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", 12, 8)
     o:SetScript("OnHide", function(self) self.pointer = nil end)
@@ -305,7 +391,6 @@ local function NewOverview(column)
     o.zoomBar = P.PreviewToolbar.New(o, { actions = o.zoom.actions })
     o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
     o.screen = CreateFrame("Frame", nil, o)
-    o.screen:SetPoint("CENTER", o, "CENTER", 0, -12)
     o:SetScript("OnSizeChanged", PaintOverview)
     o:SetScript("OnShow", PaintOverview)
     o:Hide()

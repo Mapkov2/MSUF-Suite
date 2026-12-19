@@ -445,6 +445,24 @@ MenuWorld.FireScript(overview, "OnSizeChanged")
 local _, _, _, _, y1 = overview.bars[1]:GetPoint()
 local _, _, _, _, y2 = overview.bars[2]:GetPoint()
 Finding(y2 >= y1 + overview.bars[2]:GetHeight(), "offscreen bars overlap")
+-- Fit frames the bars, not the whole screen: two small bars side by side at the bottom (a preset's 2x2 block) draw
+-- larger than a whole-screen fit, and the right bar's tag takes its free right side instead of covering the left bar.
+do
+    local others = {}
+    for index = 3, P.Suite.ActionBarCount do
+        if Adapter.Available(index) and not Adapter.BarOff(index) then
+            others[#others + 1] = index
+            Adapter.SetBarOn(index, false)
+        end
+    end
+    P.SetMany(ID, { bar1Point = 8, bar1X = -138, bar1Y = 25, bar1Size = 22, bar2Point = 8, bar2X = 138, bar2Y = 25, bar2Size = 22 })
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    local screenFit = (overview:GetWidth() - 32) / F.env.UIParent:GetWidth()
+    Finding(overview.zoom.current > 1.5 * screenFit, "the overview's Fit shows the whole screen, not the bars")
+    local point, _, relative = overview.bars[2].tag:GetPoint()
+    Finding(point == "LEFT" and relative == "RIGHT", "bar 2's name tag covers bar 1")
+    for _, index in ipairs(others) do Adapter.SetBarOn(index, true) end
+end
 Finding(page.spec.stone, "missing card background")
 Finding(not Adapter.preview.showAs:IsShown(), "the bar sample chooser leaked onto Looks")
 local pic = page.cards[2].picture
