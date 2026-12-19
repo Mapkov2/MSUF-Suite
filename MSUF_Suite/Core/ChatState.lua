@@ -20,7 +20,8 @@ local _, Suite = ...
 --   windows(owner)             the next frame after UPDATE_CHAT_WINDOWS,
 --     UPDATE_FLOATING_CHAT_WINDOWS, UPDATE_CHAT_COLOR, Edit Mode exit, a scale
 --     change, or once the set of open windows changed (temporary whisper
---     windows, a window closed from its tab menu).
+--     windows, a window closed from its tab menu) or a permanent window's
+--     stored text size (its tab menu's Font Size).
 --   selection(owner)           SELECTED_CHAT_FRAME or the dock's selection.
 --   layout(owner)              Blizzard finished laying out the dock tabs.
 --   moved(owner, frame)        a dragged chat window was let go.
@@ -73,6 +74,7 @@ local HasSecret = hasanysecretvalues
 local geometryWanted, geometryDue, geometryArmed, sinceGeometry = false, false, false, 0
 local follower, events, probe, windowsDue, layoutDue, checkDue, editMode
 local lastSelected, lastChat, lastDocked, lastFrames, lastMoving, lastWindows = false, false, -1, -1, nil, nil
+local lastSizes
 local armedUntil, geometryArmedUntil, sinceCheck, sinceSize = 0, 0, 0, 0
 
 local signals = { "box", "key", "windows", "selection", "layout", "moved", "resized", "geometry", "settled", "hover" }
@@ -177,12 +179,24 @@ local function WindowSignature()
     return signature * 64 + math.min(count, 63), topologyChanged
 end
 
+-- The permanent windows' stored text sizes: Blizzard's tab menu writes them
+-- (SetChatWindowSize) without an event.
+local function SizeSignature()
+    local signature = 0
+    for index = 1, MaxWindows() do
+        local _, size = G.GetChatWindowInfo(index)
+        if not IsSecret(size) and type(size) == "number" then signature = (signature * 37 + size) % 2147483629 end
+    end
+    return signature
+end
+
 local function CheckWindows()
     checkDue, sinceCheck = false, 0
     local signature, topologyChanged = WindowSignature()
-    if signature ~= lastWindows or topologyChanged then
+    local sizes = SizeSignature()
+    if signature ~= lastWindows or topologyChanged or sizes ~= lastSizes then
         if lastWindows ~= nil then QueueWindows() end
-        lastWindows = signature
+        lastWindows, lastSizes = signature, sizes
     end
 end
 

@@ -137,6 +137,8 @@ local now = 10
 GetTime = function() return now end
 IsMouseButtonDown = function() return false end
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
+local prevWindowInfo = GetChatWindowInfo
+GetChatWindowInfo = function() return "General", 14 end
 CreateFrame = function()
     local f = { shown = true, events = {} }
     function f:Show() self.shown = true end
@@ -185,5 +187,6 @@ chatEnv.ChatState.Unwatch(watchOwner)
 
 CreateFrame, EventRegistry, GetTime, IsMouseButtonDown, Constants, CHAT_FRAMES, GENERAL_CHAT_DOCK, ChatFrame1, ChatFrame1EditBox =
     prevCreate, prevReg, prevTime, prevMouse, prevConst, prevChatFrames, prevDock, prevCF1, prevEB1
+GetChatWindowInfo = prevWindowInfo
 
 print(string.format("Suite combat menu leak contract (%s): %d checks passed", flavor, checks))

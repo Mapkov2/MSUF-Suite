@@ -73,6 +73,9 @@ function registry:RegisterCallback(event, callback, owner)
 end
 EventRegistry = registry
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
+-- Blizzard's per-character window store, written by the tab menu's Font Size.
+local storedSizes = {}
+GetChatWindowInfo = function(index) return "General", storedSizes[index] or 14 end
 local buttonDown = false
 IsMouseButtonDown = function(button) return button == "LeftButton" and buttonDown end
 
@@ -225,6 +228,12 @@ whisper.inUse, whisper.shown = false, false
 Tick(0.6)
 RunNextFrame()
 Check(Count("windows") == windows + 3, "a closed window was not reported")
+-- The tab menu's Font Size stores a size without an event: a click, then the check.
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+storedSizes[2] = 18
+Tick(0.6)
+RunNextFrame()
+Check(Count("windows") == windows + 4, "a stored chat text size change was not reported")
 for _ = 1, 40 do Tick() end
 
 -------------------------------------------------------------- boxes and keys

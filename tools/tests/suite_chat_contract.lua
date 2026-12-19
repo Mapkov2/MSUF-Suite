@@ -307,6 +307,10 @@ CHAT_FRAMES = { "ChatFrame1" }
 -- One built-in window, so later windows arrive through CHAT_FRAMES like
 -- Blizzard's temporary windows. NUM_CHAT_WINDOWS is only a deprecation alias.
 Constants = { ChatFrameConstants = { MaxChatWindows = 1 } }
+-- Blizzard's per-character window store, written by the tab menu's Font Size.
+local storedSizes = {}
+function GetChatWindowInfo(id) return "General", storedSizes[id] or 14 end
+function SetChatWindowSize(id, size) storedSizes[id] = size end
 -- Blizzard_GameTooltip builds GameTooltip at startup on both clients.
 GameTooltip = Frame("GameTooltip")
 GameTooltip.shown = false
@@ -1156,7 +1160,39 @@ module:Refresh()
 assert(ChatFrame1.font[2] == 20, "an explicit chat font size did not apply")
 module.config.fontSize = 0
 module:Refresh()
-assert(ChatFrame1.font[2] == 16, "font size 0 did not return to Blizzard's chat font size")
+assert(ChatFrame1.font[2] == 16 and storedSizes[1] == 16, "font size 0 did not return to Blizzard's chat font size")
+-- A Suite size is kept in Blizzard's store, so it survives a reload; size 0
+-- hands the restored size back to it. The tab menu's Font Size (SetFont plus
+-- the store, no event) becomes the Suite size; Blizzard reloading its store
+-- does not.
+local setSize = S.Set
+S.Set = function(id, key, value)
+    assert(id == "chat" and key == "fontSize", "adopting a menu size wrote another setting")
+    module.config[key] = value
+    module:Refresh()
+    return true
+end
+module.config.fontSize = 15
+module:Refresh()
+assert(storedSizes[1] == 15 and ChatFrame1.font[2] == 15, "the Suite chat size was not kept in Blizzard's store")
+ChatFrame1:SetFont(ChatFrame1.font[1], 18, ChatFrame1.font[3])
+storedSizes[1] = 18
+Report("windows")
+assert(module.config.fontSize == 18 and ChatFrame1.font[2] == 18 and storedSizes[1] == 18,
+    "a size picked in Blizzard's chat tab menu was not kept")
+storedSizes[1] = 12
+ChatFrame1:SetFont(ChatFrame1.font[1], 12, ChatFrame1.font[3])
+ctx.callbacks.UPDATE_CHAT_WINDOWS(module, "UPDATE_CHAT_WINDOWS")
+Report("windows")
+assert(module.config.fontSize == 18 and ChatFrame1.font[2] == 18 and storedSizes[1] == 18,
+    "Blizzard reloading its chat window store replaced the Suite size")
+module.config.fontSize = 0
+module:Refresh()
+assert(ChatFrame1.font[2] == 12 and storedSizes[1] == 12,
+    "releasing the Suite size left Blizzard's store apart from the restored size")
+S.Set = setSize
+ChatFrame1:SetFont(ChatFrame1.font[1], 16, ChatFrame1.font[3])
+module:Refresh()
 module.config.fontRendering = 3
 module:Refresh()
 assert(ChatFrame1.font[3] == "OUTLINE,SLUG" and ChatFrame1.shadowColor[4] == 0

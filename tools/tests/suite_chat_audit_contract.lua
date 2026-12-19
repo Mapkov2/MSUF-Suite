@@ -148,6 +148,7 @@ chat.ApplyClockSettings, chat.RefreshClocks, chat.DisableClock = function() end,
 chat.DockGeometry, chat.UpdateWindowMoverBounds, chat.DockSelection = function() end, function() end, function() end
 chat.MessagesRefresh, chat.BubblesRefresh = function() end, function() end
 chat.SuspendMessages = function() end
+chat.SyncStoredFontSizes, chat.ReleaseStoredFontSizes = function() return false end, function() end
 -- As in Runtime.lua S.Install, the active module is the controller's instance (Edit Mode asks it for movers).
 function suite.Install(id, module) eq(id, "chat"); eq(module, chat.M, "installed module"); suite.instances[id] = module end
 hooksecurefunc = function() end

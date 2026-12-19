@@ -118,6 +118,8 @@ local function ApplyAll(self, nativeRefresh)
         C.StopToolbarGesture(false, true)
     end
     self.toolbarRefreshPending, self.toolbarRefreshContext, self.nativeDragRefreshPending = nil, nil, nil
+    -- An adopted tab menu size applied every window through its setting.
+    if C.SyncStoredFontSizes(self, true) then return end
     if nativeRefresh then C.NoteNativeWindowPosition() end
     C.ApplyClockSettings()
     ForEachChatFrame(nativeRefresh and S.editMode and ApplyNativeWindow or ApplyWindow, self)
@@ -133,6 +135,8 @@ local function ApplyAll(self, nativeRefresh)
 end
 
 local function NativeWindowsUpdated(self)
+    -- Blizzard (re)loaded its window store: its sizes are no menu choice.
+    C.SyncStoredFontSizes(self, false)
     ApplyAll(self, true)
     if S.editMode and not NS.InCombat() then S.RefreshOwnedMovers("chat") end
 end
@@ -349,6 +353,8 @@ function M:Disable()
     C.FadeDisable()
     C.BubblesDisable()
     C.HistoryDisable()
+    -- Before the context restores the fonts it owns.
+    C.ReleaseStoredFontSizes(self)
     for _, visual in pairs(self.visuals) do ReleaseWindow(self, visual) end
     ReleaseNativeControls(self)
     HideCopyDialog(self.copyDialog)

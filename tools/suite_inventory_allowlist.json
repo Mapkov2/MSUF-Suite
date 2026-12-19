@@ -24839,6 +24839,22 @@
       "evidence": "Owner order 2026-12-18: the Quality of Life threat meter duplicated the Damage Meter's WoW Forever threat windows (right-click > Threat; MSUF_Suite_DamageMeter/Threat.lua) and showed nothing on bosses, whose threat values are secret. Its pull warning sound moved to the Damage Meter (threatWarning, threatWarningAt); threatMeter retired from Core/Catalog/QualityOfLifeDetails.lua, MSUF_Suite_QualityOfLife/ThreatMeter.lua deleted.",
       "reason": "Explicitly requested removal of the duplicate threat meter and its exclusive surface; its pull warning lives on in the Damage Meter and legacy profile data stays untouched.",
       "date": "2026-12-18"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:chat.fontSize\",\"number\",false,0,24,1,\"\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18 (method A): a size picked in Blizzard's chat tab menu Font Size becomes the Suite chat font size (MSUF_Suite_Chat/Window.lua C.SyncStoredFontSizes). That menu offers CHAT_FONT_HEIGHTS up to 27 (Gethe live f5e304d2 and forever d3c9f5a2, Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua). suite_chat_contract checks adopting a menu size.",
+      "reason": "Extend the maximum chat font size from 24 to 27 so every size of Blizzard's chat tab menu can be adopted; all previous values stay valid.",
+      "date": "2026-12-18"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:chat.fontSize\",\"number\",false,0,24,1,\"\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-18 (method A): a size picked in Blizzard's chat tab menu Font Size becomes the Suite chat font size (MSUF_Suite_Chat/Window.lua C.SyncStoredFontSizes). That menu offers CHAT_FONT_HEIGHTS up to 27 (Gethe live f5e304d2 and forever d3c9f5a2, Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua). suite_chat_contract checks adopting a menu size.",
+      "reason": "Extend the maximum chat font size from 24 to 27 so every size of Blizzard's chat tab menu can be adopted; all previous values stay valid.",
+      "date": "2026-12-18"
     }
   ]
 }

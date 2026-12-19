@@ -286,7 +286,7 @@ B.Section(id, "text", "Message text", {
     B.Bool("messageFading", "Fade individual messages", false),
     B.Number("messageTimeVisible", "Message visibility (seconds)", 20, 5, 120),
     B.Number("messageFadeDuration", "Message fade duration (seconds)", 3, 0.1, 10, 0.1),
-    B.Number("fontSize", "Font size", 0, 0, 24),
+    B.Number("fontSize", "Font size", 0, 0, 27),
     B.Tooltip(B.Number("messageSpacing", "Message spacing", 0, 0, 12),
         "0 keeps Blizzard's spacing."),
     B.Font("font", "Font"),
