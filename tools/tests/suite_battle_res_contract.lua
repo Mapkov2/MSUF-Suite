@@ -523,10 +523,31 @@ ChatFrame1Tab = Widget()
 c.anchorTarget, c.scale = 2, 150
 M:Refresh()
 AssertPoint(M.host, "BOTTOMLEFT", ChatFrame1Tab, "TOPLEFT", 0, 2 * 100 / 150)
-assert(not installed.mover.isEnabled(), "the docked display can be dragged off the General tab")
+-- Edit Mode moves the docked display too: the drag starts where it shows, and its release anchors it to the screen.
+local mover = installed.mover
+assert(not mover.isEnabled and mover.moveValues.anchorTarget == 1 and mover.resetKeys[1] == "anchorTarget"
+    and table.concat(mover.historyKeys, ","):find("anchorTarget", 1, true),
+    "the docked display cannot be moved in Edit Mode, or a move, undo or reset keeps it docked")
+M.host.GetScaledRect = function() return 30, 300, 129, 24 end
+M.host.GetEffectiveScale = function() return 1.5 end
+UIParent.GetScaledRect = function() return 0, 0, 1920, 1080 end
+-- Bottom left, top right, center: point index, then the offsets of that point.
+for _, case in ipairs({ { 7, 20, 200 }, { 3, -1174, -504 }, { 5, -577, -152 } }) do
+    local origin = { x = 9, y = 9 }
+    c.point = case[1]
+    mover.capture(origin)
+    assert(origin.x == case[2] and origin.y == case[3], "a drag of the docked display does not start where it shows")
+end
+assert(mover.move(nil, nil, { deltaX = 0, deltaY = 0, phase = "preview" }) == true and M.host.point[2] == ChatFrame1Tab,
+    "a click without movement took the display off the General tab")
+assert(mover.move(nil, nil, { deltaX = 4, deltaY = 0, phase = "preview" }) == nil, "a drag of the docked display is refused")
 ChatFrame1Tab.forbidden = true
 M:Refresh()
-assert(M.host.point[2] == UIParent and installed.mover.isEnabled(), "an unavailable tab lost the screen fallback")
+local saved = { x = 9, y = 9 }
+mover.capture(saved)
+assert(M.host.point[2] == UIParent and saved.x == 9 and saved.y == 9
+    and mover.move(nil, nil, { deltaX = 0, deltaY = 0, phase = "preview" }) == nil,
+    "an unavailable tab lost the screen fallback")
 ChatFrame1Tab = nil
 c.anchorTarget, c.scale = 1, 100
 c.backgroundShown, c.borderOpacity, c.titleShown, c.iconShown, c.maximumShown, c.timerShown = false, 0, false, false, false, false

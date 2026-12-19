@@ -3,7 +3,7 @@ local NS, S = P.NS, P.Suite
 local ID, SPELL_ID = "battleRes", 20484 -- Rebirth exposes the shared combat-resurrection pool.
 local POINTS = NS.AnchorPoints
 local LABEL_FORMAT, ALWAYS_VISIBLE, DIVIDER_GAP = 2, 2, 3
-local CHAT_ANCHOR, CHAT_GAP = 2, 2
+local SCREEN_ANCHOR, CHAT_ANCHOR, CHAT_GAP = 1, 2, 2
 local IN_COMBAT = { inCombat = true }
 local M = {}
 -- CHALLENGE_MODE_START may precede the API's active-state transition; the
@@ -526,14 +526,41 @@ function M:Disable()
     end
 end
 
+-- A drag of the docked display starts where it shows: its place as offsets of
+-- the screen anchor point, in the display's own scale.
+local function CaptureDocked(self, origin)
+    if not ChatAnchor(self) then return end
+    local left, bottom, width, height = self.host:GetScaledRect()
+    local rootLeft, rootBottom, rootWidth, rootHeight = UIParent:GetScaledRect()
+    local scale = self.host:GetEffectiveScale()
+    local Finite = S.Finite
+    if not (Finite(left) and Finite(bottom) and Finite(width) and Finite(height)
+        and Finite(rootLeft) and Finite(rootBottom) and Finite(rootWidth) and Finite(rootHeight)
+        and Finite(scale) and scale > 0) then return end
+    -- POINTS runs left to right, top to bottom.
+    local index = (POINTS[self.config.point] and self.config.point or 5) - 1
+    local column, row = index % 3 / 2, 1 - math.floor(index / 3) / 2
+    origin.x = (left - rootLeft + column * (width - rootWidth)) / scale
+    origin.y = (bottom - rootBottom + row * (height - rootHeight)) / scale
+end
+
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "charges", {
         label = "Battle resurrection", order = 636,
         getFrame = function() return self.host end,
-        isEnabled = function() return not ChatAnchor(self) end,
         xKey = "x", yKey = "y", pointKey = "point",
         point = function() return POINTS[self.config.point] or "CENTER" end,
-        quickPosition = true, historyKeys = { "width", "height", "scale" },
+        -- Moving the docked display takes it off the General tab and anchors it to the screen.
+        capture = function(origin) CaptureDocked(self, origin) end,
+        move = function(_, _, request)
+            -- A click without movement leaves it on the tab.
+            if (request.deltaX or 0) == 0 and (request.deltaY or 0) == 0 and ChatAnchor(self) then
+                Place(self)
+                return true
+            end
+        end,
+        moveValues = { anchorTarget = SCREEN_ANCHOR }, resetKeys = { "anchorTarget" },
+        quickPosition = true, historyKeys = { "width", "height", "scale", "anchorTarget" },
         sizeKeys = { "width", "height", "scale" },
     })
 end
