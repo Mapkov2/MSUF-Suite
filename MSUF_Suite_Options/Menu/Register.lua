@@ -275,13 +275,10 @@ local function PreferredEditorWidth(frame)
 end
 
 local function RegisterPages()
-    local contrastPages = {}
     for _, page in ipairs(P.pages) do
         M.RegisterPage(page.key, { title = page.title, build = PageBuilder(page), version = 1,
             preferredContentWidth = EDITOR_PAGES[page.key] and PreferredEditorWidth or nil })
-        contrastPages[page.key] = true
     end
-    Suite.HostBridge.InstallNavigationContrast(M, contrastPages)
 end
 
 -- Menu2 owns the toolbar and confirmation UI. Suite pages take part in its

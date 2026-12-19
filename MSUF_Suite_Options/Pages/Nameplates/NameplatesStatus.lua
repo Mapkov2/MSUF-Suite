@@ -108,14 +108,11 @@ end
 function Status.Configure(spec, side, identity, target, tab, signals, threshold)
     spec.statusItems = Status.Items(side, identity, target, spec.plateScope)
     AddSignals(spec.statusItems, spec.plateScope, side, signals, threshold)
-    spec.statusSettings, spec.statusOffsets = {}, {}
+    spec.statusOffsets = {}
     local keys, byItem = {}, {}
     for _, item in ipairs(spec.statusItems) do
         byItem[item.key] = item
-        if item.toggle then
-            keys[#keys + 1] = item.toggle
-            spec.statusSettings[item.toggle] = item.key
-        end
+        if item.toggle then keys[#keys + 1] = item.toggle end
         for _, key in ipairs(item.keys) do
             if Status.IsOffset(key) then
                 item.positionable = true
@@ -125,16 +122,11 @@ function Status.Configure(spec, side, identity, target, tab, signals, threshold)
             else
                 keys[#keys + 1] = key
             end
-            spec.statusSettings[key] = item.key
         end
     end
     spec.currentStatus = function()
         local item = byItem[spec.statusSelection or "raid"]
         return InScope(item) and item or byItem.raid
-    end
-    spec.revealStatus = function(setting)
-        local item = byItem[spec.statusSettings[setting]]
-        if item and not InScope(item) then P.NameplatesWorkspace.Open(side) end
     end
     spec.tabs = { { id = "basic", label = "Basic", keys = keys }, tab }
     return spec

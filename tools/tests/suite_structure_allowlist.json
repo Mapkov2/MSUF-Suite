@@ -5115,18 +5115,6 @@
    "symbol": "original.GetRGBA"
   },
   {
-   "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua",
-   "kind": "client",
-   "reason": "MicroMenuMixin:Layout uses this helper on 12.1.7, 12.2 and Forever. On 12.1.0 and 12.1.5 it is absent and the owned bar must hook the outer Layout to keep queue anchors aligned.",
-   "symbol": "FrameUtil.GetScreenQuadrant"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua",
-   "kind": "client",
-   "reason": "Blizzard_SharedXMLBase/FrameUtil.lua defines the quadrant enum on 12.1.7, 12.2 and Forever only. Require the complete quadrant API and no native queue anchor method before choosing the cached layout hook.",
-   "symbol": "FrameUtilQuadrantEnum"
-  },
-  {
    "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBarEditMode.lua",
    "kind": "addon",
    "reason": "MSUF Edit Mode export: MSUF_EditModeAPI and MSUF_EM2 differ between the Main and Classic MSUF builds",
@@ -5161,12 +5149,6 @@
    "kind": "client",
    "reason": "WoW Forever lacks MicroMenuPositionEnum",
    "symbol": "MicroMenuPositionEnum"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBarLayout.lua",
-   "kind": "client",
-   "reason": "Retail (12.1.0, 12.1.5) lacks FrameUtil.GetScreenQuadrant and WoW Forever lacks MicroMenuContainer:GetPosition (see OwnedMicroBarLayout.lua)",
-   "symbol": "container (= MicroMenuContainer)"
   },
   {
    "file": "MSUF_Suite_Skin/Adapters/OwnedMicroBarLayout.lua",

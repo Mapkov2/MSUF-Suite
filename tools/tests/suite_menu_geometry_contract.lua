@@ -472,21 +472,20 @@ end
 -- the switches or a page loses its editor checks, not when a part gains or loses a setting.
 Check(hovered>=150,"the Nameplates editor built only "..hovered.." switches with hover artwork")
 Check(checks>1000,"missing real menu geometry coverage: "..checks.." checks")
--- Rebuild the actual rail after mounting Suite, as on a fresh game load. Core reuses one
--- animated selection driver as the user goes between Suite, ordinary Core and protected entries.
+-- Rebuild the actual rail after mounting Suite, as on a fresh game load. Suite pages light the rail
+-- at full strength, like Core pages; the shared selection driver never carries a dimmed fill along.
 do
     local rail = env.CreateFrame("Frame", nil, env.UIParent)
     rail:SetSize(240, 800)
     M.BuildNavRail(rail)
     M.UpdateNav("suite_nameplates")
     local driver = assert(M.navButtons.suite_nameplates._msuf2SelectionMotion.driver)
-    Check(math.abs(driver:GetAlpha() - 0.18) < 0.001, "native Suite selection fill washed out its text")
+    Check(math.abs(driver:GetAlpha() - 1) < 0.001, "a Suite page dimmed its rail selection")
     -- A native page next to the Suite pages: an 8.0 host has no Bars page, its Colors page stands in.
     for _, key in ipairs({ "suite_chat", M.navButtons.opt_bars and "opt_bars" or "opt_colors", "suite_nameplates", "suite_cooldownManager", "suite_buffReminders" }) do
         assert(M.navButtons[key], key)
         M.UpdateNav(key)
-        local expected = key:match("^suite_") and 0.18 or 1
-        Check(math.abs(driver:GetAlpha() - expected) < 0.001, key .. " inherited another page's selection fill")
+        Check(math.abs(driver:GetAlpha() - 1) < 0.001, key .. " inherited another page's selection fill")
     end
 end
 print("PASS menu geometry/idle-toggle lifecycle "..flavor.." "..checks.." checks")

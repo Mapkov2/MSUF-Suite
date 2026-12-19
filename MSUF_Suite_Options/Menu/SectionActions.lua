@@ -177,14 +177,7 @@ function P.AttachSectionReset(ctx, body, title, reset, copy, extend, resetLabel)
     more:SetScript("OnClick", function() ToggleSectionPopup(state) end)
     state.getPopup = function() return state.popup end
     HM.SetSectionPopupGetter(more, state.getPopup)
-    -- The Suite's own handles on the popup (the DataTexts bar actions).
-    more._msufSuiteEnsureSectionPopup = function()
-        if not state.popup then
-            BuildSectionPopup(state, body._msufSuiteSectionCopy)
-            state.popup:Hide()
-        end
-        return state.popup
-    end
+    -- The Suite's own handle that opens the popup (the Quality of Life accordions).
     more._msufSuiteOpenSectionPopup = function()
         if not entry.open then W.FocusCollapsibleSection(body, { scroll = false, flash = false }) end
         if not state.popup or not state.popup:IsShown() then ToggleSectionPopup(state) end

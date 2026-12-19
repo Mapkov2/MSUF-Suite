@@ -575,19 +575,8 @@ function Editor:FocusStatusOffset(key, element, sample)
     return self.selection
 end
 
-local CAST_PICKER = {
-    { "Cast", "Castbar" }, { "CastIcon", "Blizzard spell icon" }, { "CastText", "Spell name" },
-    { "CastTime", "Cast time" }, { "CastTarget", "Spell target" }, { "CastShield", "Blizzard interrupt shield" },
-}
-
-local function AuraPicker(ui, menu, add, includeNative)
-    local model = P.Suite.NameplateAuraDisplay
-    if includeNative then
-        for _, row in ipairs(model.NativeRows) do
-            if ui.scope ~= "friendlyNpc" or row.key == "debuff" then add(menu, row.label, "auras", row.element) end
-        end
-    end
-    for _, row in ipairs(model.Containers) do
+local function AuraPicker(menu, add)
+    for _, row in ipairs(P.Suite.NameplateAuraDisplay.Containers) do
         local group = menu:CreateButton(Tr(row.label))
         add(group, "Position", "auras", row.element)
         add(group, "Cooldown text", "auras", row.element .. "Time")
@@ -613,25 +602,9 @@ function Editor:OpenElementPositions(button, group)
     if P.Combat() or not self:CanPickElement() then return end
     if group == "power" then return self:Edit("text", "PowerText") end
     P.AnchoredContextMenu(button, function(_, menu)
-        if group == "auras" then AuraPicker(self, menu, MenuSelection(self))
+        if group == "auras" then AuraPicker(menu, MenuSelection(self))
         else StatusPicker(self, menu) end
     end)
-end
-
-function Editor:BuildElementMenu(menu)
-    local Add = MenuSelection(self)
-    Add(menu, "Health bar", "anchor", "Health")
-    local text = menu:CreateButton(Tr("Text"))
-    Add(text, "Name", "text", "Name")
-    Add(text, "Health text", "text", "HealthText")
-    if self.sampleKind == "enemy" then
-        Add(menu, "Resource bar", "power", "Power")
-        Add(text, "Power text", "text", "PowerText")
-    end
-    local cast = menu:CreateButton(Tr("Castbar"))
-    for _, entry in ipairs(CAST_PICKER) do Add(cast, entry[2], "cast", entry[1]) end
-    AuraPicker(self, menu:CreateButton(Tr("Auras")), Add, true)
-    StatusPicker(self, menu:CreateButton(Tr("Status icons")))
 end
 
 function Editor:CanPickElement()

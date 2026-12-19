@@ -85,9 +85,7 @@ function Workspace.ApplyView(ui)
     if not (ui.view and ui.finished) then return end
     local View, strip = P.BasicsView, ui.viewStrip
     local all = View.ShowsAll(ui)
-    ui.viewAll = all
     local available = ui.view.available == nil or ui.view.available(ui)
-    ui.viewAvailable = available
     local selector = ui.tabs or ui.selector
     if selector then selector:SetShown(all) end
     local divider = ui.toolbar and rawget(ui.toolbar, "divider")
@@ -102,15 +100,6 @@ function Workspace.ApplyView(ui)
     if all then flow[#flow + 1] = ui.bodyEntry end
     P.Suite.HostBridge.SetMenuFlowEntries(ui.builder, flow)
     if ui.spec.basicsView.refresh then ui.spec.basicsView.refresh(ui, all) end
-end
-
--- A page refresh: the view changes only when what decides it did. A saved All
--- choice keeps ShowsAll true while the page's available(ui) changes (a module
--- switched off or on), and the line follows available(ui).
-function Workspace.RefreshView(ui)
-    if not (ui.view and ui.finished) then return end
-    local available = ui.view.available == nil or ui.view.available(ui)
-    if ui.viewAll ~= P.BasicsView.ShowsAll(ui) or ui.viewAvailable ~= available then Workspace.ApplyView(ui) end
 end
 
 -- Every section for this visit: a jump or a search hit lands in a hidden one.

@@ -186,7 +186,6 @@ function L.EditorSelectionBar(bar, box)
         return setEnabled(self, enabled and not (handle and movable(box, handle) == false))
     end
 end
-
 -- The module switch's label stands left of its track (SwitchAt "LEFT", 8 px): its click area and hover cover the
 -- label, the gap and the track, where the host's own bounds reach right of the track.
 local function LeftLabelBounds(switch)
@@ -563,28 +562,6 @@ function HostBridge.MenuNavIcon(button, key, cell)
     HostBridge.Menu2(menu).AddNavIcon(key, { hdIcon = cell })
     attach(button, key, false, true)
     return true
-end
-
--- The host's selected rail fill is a shared animated frame. Its foreground remains at full
--- opacity. Keep ordinary host pages at the driver's original opacity when leaving the Suite.
-function HostBridge.InstallNavigationContrast(menu, pages)
-    if not AppearanceAction(menu, "UpdateNav") then return end
-    local previous, originalAlpha
-    local function Refresh(key)
-        local navKey = menu.navPrimaryForKey and menu.navPrimaryForKey[key] or key
-        local button = pages[navKey] and menu.navButtons and menu.navButtons[navKey]
-        local motion = button and button._msuf2SelectionMotion
-        local driver = motion and motion.selected == button and motion.driver or nil
-        if driver == previous then return end
-        if previous then previous:SetAlpha(originalAlpha) end
-        previous = driver
-        if driver then
-            originalAlpha = driver:GetAlpha()
-            driver:SetAlpha(originalAlpha * 0.18)
-        end
-    end
-    hooksecurefunc(menu, "UpdateNav", Refresh)
-    if menu.activeKey then Refresh(menu.activeKey) end
 end
 
 -- Menu2's caret texture; kind "nav" paints a rail group title, otherwise a
