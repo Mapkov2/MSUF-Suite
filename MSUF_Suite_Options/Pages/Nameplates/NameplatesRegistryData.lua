@@ -14,6 +14,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     },
     { "look",
         { "*Look", K4, "*Style", basics = true, searchWords = "Candies Jundies Jundis Plater" },
+        { "uiShape", ALL, "enemyStyle" },
         { "nativeStyle", ALL, "enemyStyle", hint = "C9" },
         { "*PlateNameOnly", { "enemy", E, "neutral", N }, "*Basics", basics = true },
         { "neutralNameOnlyMode", N, "neutralBasics", hidden = true },

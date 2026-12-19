@@ -42,6 +42,7 @@ local S = {
     PublicText = function(value) return Public(value) and type(value) == "string" and value or nil end,
     Text = function(value) return value end,
 }
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ProcAlerts.lua"))("QoL", { Suite = S, NS = {} })
 local handlers = {}
 module.context = {

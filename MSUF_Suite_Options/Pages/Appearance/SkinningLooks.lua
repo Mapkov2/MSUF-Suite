@@ -462,9 +462,12 @@ local function Spec(skin, ui)
             { kind = "chips", title = "What gets this look?", items = {
                 Chip("Blizzard's windows", "enabled.windows"), Chip("My addons", "addonSkins.enabled"), TOOLTIPS,
                 Chip("Micro menu", "skins.microMenu"), Chip("Damage meter", "skins.damageMeter") } },
-            { kind = "chips", title = "Shape", items = {
+            -- The link to STYLE > Shapes paints its family through the row's mark (Pages/Shapes/Shapes.lua).
+            { kind = "chips", title = "Shape", mark = P.ShapesLinkMark, items = {
                 Chip("Round all windows", "geometry.roundWindows"), Chip("Fade in windows", "theme.windowAnimations", "subtle", "off"),
-                Chip("Quality color on item icons", "theme.iconBorderStyle", "quality", "theme") } },
+                Chip("Quality color on item icons", "theme.iconBorderStyle", "quality", "theme"), P.ShapesLink } },
+            -- Own shapes for the Suite's windows and its buttons (STYLE > Shapes lists both and sends them here).
+            P.ShapeRow("windows"), P.ShapeRow("controls"),
         },
         wide = { fixed = true, title = "Change the style myself", caption = "colors, corners, buttons, fonts, icons",
             click = function() Looks.Choose(ui, "style") end } }

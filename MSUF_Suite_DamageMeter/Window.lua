@@ -350,7 +350,7 @@ function D.StyleBorder(win)
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", top, "TOPLEFT", -spec.size - spec.gap, spec.size + spec.gap)
     box:SetPoint("BOTTOMRIGHT", win.border, "BOTTOMRIGHT", spec.size + spec.gap, -spec.size - spec.gap)
-    D.PaintBorder(win.border, win.edges, box, spec)
+    if not D.ShapeBorder(win, spec) then D.PaintBorder(win.border, win.edges, box, spec) end
     NS.PaintGlowBorder(win, win.border, box, spec.size > 0)
 end
 
@@ -371,6 +371,7 @@ function D.StyleWindowLayout(win)
     win.bg:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     win.bg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
     D.PaintSurface(win.bg, M.style.bgTexture, c.bgColor, c.bgAlpha)
+    D.ShapeWindow(win)
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 1, -1)
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)

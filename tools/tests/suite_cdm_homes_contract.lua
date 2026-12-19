@@ -37,7 +37,7 @@ local expected = {
     general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
     -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
     gameBars = "blizzard nativeCooldownVisibility:enabled",
-    iconZoom = "globalScale globalZoom",
+    iconZoom = "globalScale globalZoom uiShape",
     font = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance cdColor stackColor keybindColor"
         .. " thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor",
     animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseY pulseHold",

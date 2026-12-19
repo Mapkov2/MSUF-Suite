@@ -29,6 +29,7 @@ Data[#Data + 1] = function(BITS, ALL) local BAR, SHARED = BITS.bar, BITS.allBars
     },
     { "look",
         { "look", SHARED, "appearance", basics = true, style = true },
+        { "uiShape", SHARED, "appearance" },
         { "bar*StyleOverride", BAR, "bar*_appearance", basics = true, hidden = true, editor = "ownStyle", hint = "H3" },
         { "bar*Name", BAR, "bar*", basics = true },
     },

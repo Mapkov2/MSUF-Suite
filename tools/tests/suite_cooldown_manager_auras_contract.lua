@@ -590,6 +590,7 @@ local NS={}
 for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua","Core/HostBridge.lua"}) do
     assert(loadfile(root.."/MSUF_Suite/"..file))("MSUF_Suite",NS)
 end
+dofile(root.."/tools/tests/suite_test_support.lua").SquareShape(root,NS)
 -- moduleAddons gains the module only at integration: register it locally.
 local B=NS.CatalogBuild
 local module=B.Module

@@ -279,6 +279,7 @@ function Page.AttachLooks(ui)
                 Every("Cooldown numbers", "cdText"), Every("Stacks", "stackText"), Every("Keybinds", "keybind"),
                 Every("Glow when ready", "readyGlow"), Every("Gray on cooldown", "desat"),
             } },
+            P.ShapeRow(ID),
         },
         wide = { title = "For all cooldown bars", caption = "font, global cooldown, animation, Blizzard's bars",
             click = function() Page.OpenHome("general", "all") end },

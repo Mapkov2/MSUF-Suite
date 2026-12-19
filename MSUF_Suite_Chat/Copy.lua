@@ -10,6 +10,7 @@ local ROWS, WIDTH, INSET = 10, 500, 16
 local ALL_BUTTON_WIDTH, ACTION_HEIGHT = 130, 27
 local CHOOSER = { rows = ROWS, height = 457 }
 local SEARCH_ROW_TOP, ROW_STEP = -112, 26
+local COPY_HEIGHT = 19
 -- InputScrollFrameTemplate keeps native scrolling and selection. Only the
 -- inherited background pieces are replaced, on our own scroll frame.
 local INPUT_ART = {
@@ -436,7 +437,7 @@ local function CopyButtonEnter(button) ShowTooltip(button, TEXT.copyTooltip) end
 local function CreateCopyButton(frame)
     local button = S.CreateFrame("Button", nil, frame)
     button.chatFrame = frame
-    button:SetSize(46, 19)
+    button:SetSize(46, COPY_HEIGHT)
     button:SetFrameStrata("MEDIUM")
     local fill = Fill(button, "BACKGROUND")
     fill:SetAllPoints(button)
@@ -467,6 +468,7 @@ function C.ApplyCopyButton(self, visual, frame, top)
     button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4 + (self.config.copyButtonX or 0),
         math.max(21, top) - 3 + (self.config.copyButtonY or 0))
     button:SetFrameLevel(frame:GetFrameLevel() + 4)
+    C.ShapeFill(button.fill, C.ControlShape(COPY_HEIGHT, self.config))
     Tint(button.fill, self.config.panelColor, 95)
     button:Show()
 end

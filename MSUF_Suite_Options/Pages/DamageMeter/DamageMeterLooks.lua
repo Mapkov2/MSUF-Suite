@@ -512,7 +512,7 @@ local function Spec()
         title = "Pick a look for the damage meter", caption = "Colors of window and title. The bars keep the class colors.",
         looks = CARDS, keys = Keys, values = Values, paint = PaintMini,
         rows = { { kind = "tiles", title = "How many windows", caption = "damage and healing next to each other, for example",
-            columns = 4, height = 84, items = CountItems(), paint = PaintCount } },
+            columns = 4, height = 84, items = CountItems(), paint = PaintCount }, P.ShapeRow(ID) },
         wide = { title = "For all windows", caption = "font, updates, resets, chat reports", click = ForAllWindows } }
 end
 

@@ -206,7 +206,8 @@ local function NewSlot(ui, index)
     return button
 end
 
-local function PaintBackdrop(ui, style, inset)
+-- thickness: the bar's height, which its shape's corners must fit (STYLE > Shapes).
+local function PaintBackdrop(ui, style, inset, thickness)
     local fade = style.backgroundEnabled and style.backgroundGradient
     ui.fill:SetTexture(Suite.ResolveTexture(style.backgroundTexture) or WHITE)
     local r, g, b = P.RGB(style.backgroundColor)
@@ -218,7 +219,8 @@ local function PaintBackdrop(ui, style, inset)
         local opacity = style.backgroundOpacity / 100
         ui.gradient:SetGradient("VERTICAL", CreateColor(fr, fg, fb, opacity), CreateColor(r, g, b, opacity))
     end
-    Border(ui.edges, style.borderColor, style.borderSize * ui.pixel, style.borderEnabled, .85)
+    local shaped = Suite.ShapeDataTextStrip(ui, ui.sample, thickness, style, ui.fill, ui.gradient, ui.accent)
+    Border(ui.edges, style.borderColor, style.borderSize * ui.pixel, style.borderEnabled and not shaped, .85)
     ui.accent:SetShown(style.accentEnabled)
     ui.accent:ClearAllPoints()
     local top = style.accentPosition == Suite.DataTextAccentPosition.TOP
@@ -314,6 +316,7 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
     end
     local r, g, b = P.RGB(config[block .. "Background"] or "101010")
     button.fill:SetColorTexture(r, g, b, (config[block .. "Alpha"] or 0) / 100)
+    Suite.ShapeDataTextBlock(button, ui.barShape, button.fill)
     Highlight(ui, button)
     local divider = button.divider
     divider:SetShown(style.separatorEnabled and ordinal < count)
@@ -573,7 +576,7 @@ local function Paint(ui)
         PlaceSample(ui, config, prefix)
     end
     ui.sample:Show()
-    PaintBackdrop(ui, style, inset)
+    PaintBackdrop(ui, style, inset, config[prefix .. "Height"])
     for i, entry in ipairs(entries) do PaintSlot(ui, entry, config, style, i, #entries, vertical, width, height) end
     RefreshSelection(ui)
 end

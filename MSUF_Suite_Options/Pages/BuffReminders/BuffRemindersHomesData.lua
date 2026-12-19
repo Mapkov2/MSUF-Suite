@@ -77,7 +77,7 @@ local function Data()
         mapPotion = { ["Potion and maps"] = "mapPotionItem mapPotionMaps" },
         ownReminders = { ["My spells and items"] = "spellIDs items" },
         readyCheckMana = { ["Mana note"] = "readyCheckManaPercent readyCheckDuration readyCheckSize" },
-        icons = { ["Shape and spacing"] = "iconShape spacing columns", ["Border"] = "borderColor",
+        icons = { ["Shape and spacing"] = "uiShape iconShape spacing columns", ["Border"] = "borderColor",
             ["Icon skin"] = "iconSkin", ["Notice text"] = "noticeSize" },
         count = { ["Count text"] = "countFont", ["Count place"] = "countPosition" },
         alerts = { ["Border effect"] = "reminderGlow reminderGlowColor", ["Sound"] = "reminderSound reminderSoundChannel" },

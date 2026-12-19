@@ -4,6 +4,7 @@
 -- "How many windows" writes the count in one step and keeps the hidden windows' settings, More offers the counts above
 -- three; "For all windows" shows the settings of the All windows tab and the tab brings the looks back; a window in the
 -- preview opens its tab; a jump to a setting leaves the looks; Show me drives the sample; combat refuses every click.
+-- A global Shapes edit and the parts of MSUF's frames it moves are one undo step.
 -- usage: lua suite_damage_meter_looks_contract.lua <root> <flavor> <host>
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
@@ -647,6 +648,50 @@ do
     assert(P.Set(ID, "windowCount", Suite.DamageMeterMaxWindows))
     Search("add_window", "Add window", false)
     P.AnchoredContextMenu = open
+end
+-- 9. STYLE > Shapes: a global edit and the parts of MSUF's frames it moves are one undo step. The core's Set
+-- (MSUF_FrameShapes.lua) writes in its own RunWithHistory, which nests in the Suite's unscoped step; a write that
+-- moves no part keeps the Suite's scoped step.
+do
+    local calls = 0
+    -- An open menu holds a history session (scoped steps diff only their addon there).
+    M.StartHistorySession("menu")
+    M.RunWithHistory("Shape probe", "test:shape-probe", function()
+        env.MSUF_DB.bars.suiteShapeProbe = { unitFrames = "square", castbars = "square", power = "slanted" }
+        return true
+    end)
+    local frames = {
+        Parts = function() return { "unitFrames", "castbars", "power" } end,
+        Get = function(part) return env.MSUF_DB.bars.suiteShapeProbe[part], 2, nil end,
+        Set = function(part, family)
+            calls = calls + 1
+            return M.RunWithHistory("Frame shapes", "hostapi:frame-shapes", function()
+                env.MSUF_DB.bars.suiteShapeProbe[part] = family
+                return true
+            end) == true
+        end,
+    }
+    local bridge = Suite.HostBridge.FrameShapes
+    Suite.HostBridge.FrameShapes = function() return frames end
+    -- The login pass (S.ApplyAll) takes the Shapes values in the game; this world never starts the Suite.
+    P.S.ApplyAll()
+    local steps = #M.historyUndo
+    assert(P.Set("shapes", "family", 2))
+    local probe = env.MSUF_DB.bars.suiteShapeProbe
+    Check(calls == 2 and probe.unitFrames == "rounded" and probe.castbars == "rounded" and probe.power == "slanted",
+        "a global shape edit did not move the square MSUF parts only: " .. calls)
+    Check(#M.historyUndo == steps + 1, "a global shape edit and MSUF's parts took more than one undo step")
+    Check(M.Undo() and P.Get("shapes", "family") == 1 and env.MSUF_DB.bars.suiteShapeProbe.unitFrames == "square"
+        and env.MSUF_DB.bars.suiteShapeProbe.castbars == "square", "one Undo did not bring back the Suite's and MSUF's shapes")
+    -- A windows choice moves none of MSUF's parts: its step keeps the Suite's own scope (the cheaper diff).
+    steps = #M.historyUndo
+    assert(P.Set("shapes", "windowsShape", 3))
+    Check(calls == 2 and #M.historyUndo == steps + 1, "a windows choice moved MSUF's parts or took more than one step")
+    Check(M.Undo() and P.Get("shapes", "windowsShape") == 1, "one Undo did not bring the windows choice back")
+    world.widgets:ClearTimers()
+    Suite.HostBridge.FrameShapes = bridge
+    assert(M.Undo() and env.MSUF_DB.bars.suiteShapeProbe == nil)
+    world.widgets:ClearTimers()
 end
 if #failures > 0 then
     for index = 1, math.min(#failures, 40) do print("FAIL " .. failures[index]) end

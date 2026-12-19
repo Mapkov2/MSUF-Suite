@@ -109,12 +109,26 @@ function Slots.Native(module, button, record, empty, activating)
     record.strokeStyle, record.strokeEmpty, record.strokeQuality = module.slotStyle, empty, quality
 end
 
+-- The bags' item shape (Appearance.lua shapes.slot, MSUF's icon shapes; nil: square) over the whole slot: the icon,
+-- the plate and the stroke share one mask, and the item cooldown (Blizzard's parentKey Cooldown, where the button
+-- has one) swipes in the shape. Called when the slot's shape changed; a protected button in combat waits for the
+-- next paint (the mask is a new region).
+function Slots.Shape(record, button, shape)
+    if P.NS.IsCombatLocked() and not P.BagLayout.Frame(button) then return end
+    local edges, cooldown = record.slotEdges or {}, button.Cooldown
+    P.NS.HostBridge.ApplyIconShape(button, shape or P.NS.IconShapeIds[1], button, cooldown and { cooldown } or nil,
+        button.icon, record.slotOuter, record.slotInner, edges[1], edges[2], edges[3], edges[4])
+    record.iconShape = shape
+end
+
 function S.BagsPaintPreviewSlot(slot, c, item)
     if not slot.slotOuter then
         slot.slotOuter, slot.slotInner = slot.border, slot:CreateTexture(nil, "BACKGROUND")
     end
     local function Texture(frame, layer, sublevel) return frame:CreateTexture(nil, layer, nil, sublevel) end
     Slots.Paint(slot, slot, c, not item.itemID, item.quality, Texture)
+    local shape = P.BagAppearance.shapes.slot
+    if slot.iconShape ~= shape then Slots.Shape(slot, slot, shape) end
     slot.icon:SetAllPoints(slot)
     slot.icon:SetShown(item.itemID ~= nil)
     if not item.itemID then slot.slotOuter:Show() end

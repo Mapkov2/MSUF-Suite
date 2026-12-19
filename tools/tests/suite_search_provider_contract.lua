@@ -314,6 +314,9 @@ do
         "a disabled module's enable switch disappeared from visited-page search")
     Check(P.SearchRowAvailable("suite_chat", "msufsuite.chat.fontSize", { kind = "slider" }),
         "a disabled module lost its detail settings")
+    -- Shapes never turns on (settings only): its settings are found without "Off".
+    local found, inactive = P.SearchRowAvailable("suite_shapes", "msufsuite.shapes.size", { kind = "button" })
+    Check(found and not inactive, "a Shapes setting is marked Off")
     P.ForgetAvailability()
     local page, switch, detail
     for _, row in ipairs(P.SearchRows()) do
@@ -1912,9 +1915,11 @@ do
     disabled.MSUF_Suite_Skin = true
     local addonOffRows = P.SearchRows()
     Check(MaintenanceRows(addonOffRows) == 4, "AddOn-off search lost its maintenance actions")
-    local developmentPage, nativeAuraSection
+    local developmentPage, shapesPage, nativeAuraSection
     for _, row in ipairs(addonOffRows) do
         if row.pageKey == "suite_devMode" and row.kind == "page" then developmentPage = true
+        -- STYLE > Shapes needs no module AddOn: its settings live in the core and shape MSUF's frames too.
+        elseif row.pageKey == "suite_shapes" and row.kind == "page" then shapesPage = true
         elseif row.pageKey == "auras3_styling" then
             Check(not nativeAuraSection and row.kind == "section" and not row.settingKey
                 and row.sectionId == "aura_style_blizzardPlayer_blizzard_aura_frames",
@@ -1923,6 +1928,7 @@ do
         else Check(row.suiteAlways, "disabled AddOn still provided a module row") end
     end
     Check(developmentPage, "AddOn-off search lost the core Dev Mode page")
+    Check(shapesPage, "AddOn-off search lost the Shapes page")
     Check((nativeAuraSection ~= nil) == P.PlayerAurasPage.registered,
         "AddOn-off search lost the host's Blizzard player aura visibility section")
     if M.RegisterSearchAvailability then
@@ -1931,8 +1937,8 @@ do
         for _, row in ipairs(api.GetSearchRecords()) do
             local always = row.providerRow and row.providerRow.suiteAlways
             if always then maintenance = maintenance + 1 end
-            local coreDevelopment = row.key == "suite_devMode" and row.kind == "page"
-            Check(not row.key:match("^suite_") or always or coreDevelopment,
+            local core = row.kind == "page" and (row.key == "suite_devMode" or row.key == "suite_shapes")
+            Check(not row.key:match("^suite_") or always or core,
                 "AddOn-off cache retained " .. row.kind .. " on " .. row.key)
         end
         Check(maintenance == 4, "search does not find maintenance and graphics actions without their module AddOns")

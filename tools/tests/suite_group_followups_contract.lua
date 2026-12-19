@@ -121,6 +121,7 @@ C_PartyInfo = {
 DoReadyCheck = function() error("deprecated DoReadyCheck shim used") end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
+support.QoLSquareShapes(suite)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupRaidShortcuts.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local raidTools = assert(installed.groupRaidShortcuts)

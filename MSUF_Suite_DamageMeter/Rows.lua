@@ -248,7 +248,7 @@ local function StyleRowBorder(row, hasIcon)
     local c, bar = M.config, row.bar
     local mode = c.rowBorderMode
     local spec = M.style.rowBorder
-    if mode ~= ROW_BORDER.NONE then
+    if mode ~= ROW_BORDER.NONE and not row.rimBorder then
         local holder = RowEdges(row, "fillBorder", bar)
         local level = bar:GetFrameLevel() + 2
         if holder:GetFrameLevel() ~= level then holder:SetFrameLevel(level) end
@@ -330,11 +330,11 @@ function D.StyleRow(row)
     bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
     local texture = not list and style.breakdownTexture or style.texture
     bar:SetStatusBarTexture(texture)
-    D.StyleRowSurfaces(row)
-    StyleGradient(bar, style)
     if style.glossEnabled or row.glossActive then
         row.glossActive = P.NS.GlossMaterial.Bar(bar, style.glossEnabled, style.glossStrength, style.barAlpha)
     end
+    D.StyleRowSurfaces(row)
+    StyleGradient(bar, style)
     StyleRowBorder(row, hasIcon)
     D.StyleIconSkin(row, hasIcon, size)
     D.StyleRowSeparators(row, hasIcon)

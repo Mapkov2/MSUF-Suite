@@ -160,14 +160,14 @@ end
 -- last refusal per module is shown in that module's status line.
 P.feedback, P.dataRevision = {}, 0
 
--- One undoable write. Its edited marks are written inside its step: Undo takes them back with the values.
+-- One undoable write with its edited marks. A Shapes write that moves MSUF's frames too gets a step over every addon.
 local function Write(id, label, source, write, marks)
     local ok, reason
     P.WithHistory(label, source, function()
         ok, reason = write()
         if ok then MarkEdited(id, marks) end
         return ok
-    end, "provider:MSUF_Suite")
+    end, (id ~= "shapes" or not Suite.Shape.MovesCore(marks)) and "provider:MSUF_Suite" or nil)
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
     P.feedback[id] = not ok and reason or nil
     P.Refresh()
@@ -472,7 +472,7 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule.key == "enabled" then return true end
     local available, why = P.Available(id)
     if not available then return false, explain and (why and Tr(why) or P.StatusLine("client")) or nil end
-    if not editWhileOff and not P.Get(id, "enabled") then
+    if not (editWhileOff or rule.editWhileOff) and not P.Get(id, "enabled") then
         return Blocked(explain, "Turn on \"%s\" to change this.", explain and Tr(P.catalog[id].title), "enabled", false)
     end
     local seen, current = 0, rule

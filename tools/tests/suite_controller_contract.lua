@@ -65,6 +65,8 @@ Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/MinimizedWindows.lua")
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
+-- Every core file loads before the login pass (Shape.Pass offers MSUF the Shapes line through it).
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeShapes.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", Suite)
 for _, id in ipairs({ "cursorEffects",
     "combatStatsHUD", "combatPetStatus", "combatMovementCue", "burningRushCue",
@@ -229,7 +231,7 @@ for _, id in ipairs(Suite.SuiteOrder) do
         and id ~= "inventoryProtection" and id ~= "bankTransfer" and id ~= "mailTemplates" and id ~= "planningTools"
         and id ~= "keyAudit" and id ~= "currencyGoals" and id ~= "keywordAlerts" and id ~= "waypointLists"
         and id ~= "soundProfiles" and id ~= "notificationHistory" and id ~= "worldQuestTab"
-        and id ~= "navigationHUD" and id ~= "chatMessenger" and id ~= "nativeCooldownVisibility"
+        and id ~= "navigationHUD" and id ~= "chatMessenger" and id ~= "nativeCooldownVisibility" and id ~= "shapes"
         and id ~= "hudVisibility" and id ~= "procAlerts" and id ~= "targetDotEstimate" and id ~= "castEnhancements"),
         id .. " factory enable state is wrong")
 end

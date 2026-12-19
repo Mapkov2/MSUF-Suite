@@ -71,6 +71,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
     CreateFontString = function(parent) return Widget(nil, nil, parent) end,
     SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
     Config = function() return module.config end }
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local NS = { Client = {}, InCombat = function() return combat end,
     DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 },
     Dispatch = function(callback, ...) return callback(...) end }

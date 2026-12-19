@@ -257,7 +257,12 @@ end
 -- (HostBridge.IconSkinLook keeps one table per look), so a new look restyles
 -- the bar like any style setting. nil: no skin.
 local function ReadSkin(view)
-    view.shape = K.ShapeOf(view)
+    local shape, material = K.ShapeOf(view), select(2, NS.ShapeArt.Follow(ID))
+    -- A new icon shape or timer bar shape with no new bar setting (STYLE > Shapes) does Icon shape's work.
+    if view.shape ~= nil and (view.shape ~= shape or view.barMaterial ~= material) then
+        for key in pairs(WORK.iconShape) do hit[key] = true end
+    end
+    view.shape, view.barMaterial = shape, material
     -- Masque draws the icons it skins instead of MSUF's skin.
     local skin
     if view.showIconBorder ~= false and not (view.masque and C.Masque.Active(view)) then

@@ -106,6 +106,7 @@ end
 -- The shared anchor list comes from the core catalog builders.
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", suite)
 MSUFSuite = suite
+dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, suite)
 local private = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "Bootstrap", "Skyriding" }) do

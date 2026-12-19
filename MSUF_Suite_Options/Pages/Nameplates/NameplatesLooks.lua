@@ -303,7 +303,7 @@ local function Spec(ui)
             PaintCard(ui, picture, leaving and leaving(values, card.key) or values)
         end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",
-            columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile } },
+            columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile }, P.ShapeRow(ID) },
         wide = { title = "For all nameplates", caption = "size, font, distance, stacking",
             click = function() P.NameplatesNav.SelectPart(nil, { view = true }) end } }
 end

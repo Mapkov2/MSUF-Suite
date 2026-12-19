@@ -85,7 +85,7 @@ local Data = {
     },
     rules = {
         chat = {
-            ["Style"] = "look minimalChrome enabled",
+            ["Style"] = "look minimalChrome uiShape enabled",
             ["buttons/Default buttons"] = "hideNativeButtons",
         },
         window = {

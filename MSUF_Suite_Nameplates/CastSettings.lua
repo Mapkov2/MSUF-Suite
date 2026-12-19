@@ -16,7 +16,7 @@ function Settings.Read(config)
         local _, direction = Style.SlantedSettings(config)
         style.slantedDirection = direction
     elseif current then
-        local material = Style.RoundedCastMaterial()
+        local material = Style.RoundedCastMaterial() or Style.FollowedMaterial(config)
         if material then style.slanted, style.slantedDirection = true, material end
     end
     return style

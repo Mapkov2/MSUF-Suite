@@ -190,7 +190,9 @@ end
 local outlineLayout
 -- With rounded windows the outline follows the window's corners. Each ring is
 -- the window shape's 2 px edge, one UI unit further in than the one before,
--- so a thicker outline leaves no gap along the curves.
+-- so a thicker outline leaves no gap along the curves. shape: a window the
+-- Suite paints in its own shape (MapkoSkin.lua GetWindowShape); nil follows
+-- the skinned windows.
 local ROUND_RING_SPECS = { { role = "shell", border = 1 }, { role = "shell", border = 2 } }
 local MAX_ROUND_RINGS = 9
 
@@ -212,7 +214,7 @@ local function MatchWindowScale(art, frame)
     end
 end
 
-function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth)
+function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth, shape)
     if not art then
         art = attachToWindow and Safety.CreateChildFrame("Frame", frame) or CreateFrame("Frame", nil, UIParent)
         art:EnableMouse(false)
@@ -223,7 +225,8 @@ function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level,
     local units = logicalWidth and pixels or OutlineUnits(art, pixels)
     local thin = units < 1.5
     local count = thin and 1 or math.min(MAX_ROUND_RINGS, math.floor(units + 0.5) - 1)
-    local geometry = NS.Geometry.Resolve(ROUND_RING_SPECS[thin and 1 or 2], art.geometry)
+    local geometry = shape and NS.Geometry.WithBorder(shape, thin and 1 or 2)
+        or NS.Geometry.Resolve(ROUND_RING_SPECS[thin and 1 or 2])
     art.geometry = geometry
     for index = 1, count do
         local ring = art.rings[index]

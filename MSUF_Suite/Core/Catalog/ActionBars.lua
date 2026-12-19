@@ -55,6 +55,26 @@ local ENUM = {
 }
 NS.ActionBarEnum = ENUM
 
+-- The shapes the bars take from STYLE > Shapes, in the core so the options preview resolves them like the bars
+-- (Decorations.lua AB.ButtonShape, Bars.lua AB.LayoutBar). The Button shape choice as MSUF's shape id: Square
+-- takes the icon shape.
+function NS.ActionBarButtonShape(choice)
+    return choice == ENUM.BUTTON_SHAPE.SQUARE and NS.ShapeArt.Follow("actionbars") or ENUM.BUTTON_SHAPE_IDS[choice]
+        or "RECTANGLE"
+end
+-- The panel geometry (Skin.GetWindowShape); nil: square.
+function NS.ActionBarPanelShape()
+    local Shape, id = NS.Shape, "actionbars"
+    return NS.Skin.GetWindowShape(Shape.Family(id), Shape.Size(id), Shape.Lean(id))
+end
+-- A bar background's shape for Skin.PaintBarFill (1 is square): a border keeps it square, a Square background
+-- without one takes the panel.
+function NS.ActionBarBackgroundShape(border, shape)
+    if border ~= 0 then return 1 end
+    if (shape or 1) ~= 1 then return shape end
+    return NS.ActionBarPanelShape() or 1
+end
+
 -- The bar layout, in the core so the options preview draws it without the
 -- action bar addon (MSUF_Suite_ActionBars/Bars.lua AB.Grid and AB.Cell are
 -- the runtime's copy). n buttons, R = clamp(rows). Rows first: perRow =

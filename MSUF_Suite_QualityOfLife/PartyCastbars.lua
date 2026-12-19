@@ -37,7 +37,7 @@ local function NewRow()
     fade:SetToAlpha(1)
     fade:SetDuration(.16)
     fade:SetSmoothing("OUT")
-    row.label, row.icon, row.motion = name, icon, motion
+    row.label, row.icon, row.motion, row.back = name, icon, motion, bg
     row:Hide()
     return row
 end
@@ -62,6 +62,7 @@ local function Place(row, anchor, config)
     row:SetHeight(config.partyHeight)
     row.icon:SetSize(config.partyHeight, config.partyHeight)
     row:SetStatusBarColor(S.RGB(config.partyColor))
+    S.QoLShapeBar("combat", row, row:GetStatusBarTexture(), row.back, row.icon)
     row.anchor = anchor
 end
 

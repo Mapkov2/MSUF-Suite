@@ -450,10 +450,8 @@ local function ApplyLook(self)
     local textR, textG, textB = RGB(text)
     local mutedR, mutedG, mutedB = RGB(muted)
     Text.Color(self, textR, textG, textB, mutedR, mutedG, mutedB)
-    self.appliedLook = index
-    self.appliedClassRevision = classRevision
-    self.appliedCustom = customKey
-    self.dividerColor = text
+    self.appliedLook, self.appliedClassRevision, self.appliedCustom = index, classRevision, customKey
+    self.dividerColor, self.borderColor = text, border
 end
 
 -- Geometry and style: settings, scale and Edit Mode changes only.
@@ -514,6 +512,7 @@ local function Layout(self)
         Paint(divider, self.dividerColor, .34)
         divider:SetShown(segmented or c.showSegments == true)
     end
+    P.ShapeExperienceBar(self, framed)
 end
 
 local function HideProgress(self, levelText, percentText, detailsText)

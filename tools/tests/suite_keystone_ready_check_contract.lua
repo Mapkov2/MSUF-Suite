@@ -97,6 +97,7 @@ local function Setup(forever, absent)
         InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or state.combat end,
         GroupActionsRestricted = function() return state.restricted end,
         RestrictedNotice = function() return "restricted" end,
+        Shape = Support.SquareShape(),
     }
     assert(loadfile(runtimePath))("qol", { NS = NS, Suite = S })
     if forever then return state end

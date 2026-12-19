@@ -46,11 +46,14 @@ local function Create(self)
     host:Hide()
     self.host, self.background, self.edges, self.cooldown, self.title, self.status =
         host, background, edges, cooldown, title, status
+    self.icon, self.cooldowns = icon, { cooldown }
 end
 
 local function Place(self)
     local c = self.config
     local style = S.PaintQoLCard(ID, c, self.background, self.edges)
+    S.QoLShapeCard("combat", self.host, self.background, nil, self.edges, style.border, .95)
+    S.QoLShapeIcon("combat", self.host, self.icon, self.cooldowns)
     self.title:SetTextColor(S.RGB(style.muted))
     self.host:SetSize(c.width, c.height)
     S.PlaceHost(self.host, c)

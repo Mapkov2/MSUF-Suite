@@ -22,6 +22,7 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY, ONE)
         { "look",
             { "look", ONE, "look", basics = true },
             { "dropdownStyle", ONE, "look" },
+            { "uiShape", ONE, "look" },
         },
         { "text",
             { "font", SH, "text", basics = true },

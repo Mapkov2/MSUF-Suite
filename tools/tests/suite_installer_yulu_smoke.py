@@ -25,6 +25,8 @@ assert(not skin.PaintPanelFill(panel,true,nil,0,0,0,.56) and panel.solid[4]==.56
 MapkoSkin = {addonName="MSUF_Suite_Skin",DB={geometry={radius=6}},Geometry={
     Resolve=function() return {fill="rounded",slice=true} end,
     ConfigureShape=function(texture,asset,geometry) texture.slice=asset end,
+    SuiteRevision=function() return 0 end,
+    LookControlShape=function() return "round" end,
 }}
 skin.enabled=true
 local rounded = skin.PaintPanelFill(panel,true,false,0,0,0,.61)

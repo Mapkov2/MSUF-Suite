@@ -59,6 +59,7 @@ for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars",
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
+dofile(root.."/tools/tests/suite_test_support.lua").SquareShape(root,Suite)
 assert(Suite.Database.Initialize(nil));Suite.Suite.Normalize(Suite.DB)
 local private={}
 assert(loadfile(root.."/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite",MSUFSuite)

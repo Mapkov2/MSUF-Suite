@@ -35,6 +35,7 @@ Data[#Data + 1] = function(_, ALL) return {
     { "look",
         { "look", ALL, "look", basics = true, searchWords = "immersive compact midnight forever clean modern class style preset" },
         { "minimalChrome", ALL, "window", basics = true },
+        { "uiShape", ALL, "look" },
     },
     { "shown",
         { "enabled", ALL, "chat_module", presence = true },

@@ -431,6 +431,8 @@ do
     ns.HostBridge.GlossTexture = function() return not ns.Client.isForever and "gloss" or nil end
     assert(loadfile(root .. "/MSUF_Suite/Core/GlossMaterial.lua"))("MSUF_Suite", ns)
     assert(loadfile(root .. "/MSUF_Suite/Core/NameplateGradient.lua"))("MSUF_Suite", ns)
+    assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", ns)
+    plateSupport.SquareShape(root, ns)
     assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("MSUF_Suite", ns)
     if arg[3] then assert(loadfile(arg[3]))("MSUF_Suite_Nameplates", p) else Load("SlantedHealth") end
     local shape, gradient = p.SlantedHealth, ns.NameplateStyle.Gradient
@@ -715,7 +717,7 @@ do
     ns.HostBridge.SharedRoundedBars = function()
         if rounded then return "rounded_mask_" .. strength, "rounded_edge_" .. strength, true, true, true end
     end
-    ns.HostBridge.ApplyNameplateShapeSlice = function(texture, path)
+    ns.HostBridge.ApplyBarShapeSlice = function(texture, path)
         texture.slice = path:find("rounded_", 1, true) and path or nil
     end
     prefix, config.roundedHealth = "friendly", true

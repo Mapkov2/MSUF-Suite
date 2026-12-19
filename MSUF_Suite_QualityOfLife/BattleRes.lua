@@ -237,6 +237,16 @@ local function PlaceLayer(self, key, x, y)
 end
 
 local LAYERS = { "background", "border", "icon", "title", "count", "maximum", "timer" }
+-- A background or border the user sized, moved, textured or thickened draws its own geometry: the card then keeps
+-- today's square art instead of the combat helpers' shape.
+local OWN_GEOMETRY = { "backgroundWidth", "backgroundHeight", "backgroundX", "backgroundY", "borderWidth",
+    "borderHeight", "borderX", "borderY" }
+local function OwnGeometry(c)
+    for _, key in ipairs(OWN_GEOMETRY) do
+        if (c[key] or 0) ~= 0 then return true end
+    end
+    return (c.borderThickness or 1) ~= 1 or (c.borderTexture or "") ~= ""
+end
 
 local function PaintCard(self, width, height, style)
     local c, compact = self.config, self.config.textOnly == true
@@ -351,7 +361,10 @@ local function Place(self)
         end
     end
     PaintCard(self, width, height, style)
+    S.QoLShapeCard(not OwnGeometry(c) and "combat", self.host, self.panel, nil, self.edges, style.border,
+        (c.borderOpacity or 95) / 100)
     PaintElements(self, style)
+    S.QoLShapeIcon("combat", self.host, self.icon)
     self.hasLayers = self.countShown or self.maximumShown or self.timerShown or self.title:IsShown()
         or self.icon:IsShown() or self.panel:IsShown() or self.borderBounds:IsShown()
     for _, key in ipairs(LAYERS) do PlaceLayer(self, key, c[key .. "X"] or 0, c[key .. "Y"] or 0) end

@@ -151,7 +151,7 @@ local PaintWindow = Private.BagAppearance.Window
 local function SetContour(frame, textures, shown)
     local skin = NS.Skin
     if skin and skin.SetOwnedWindowContour then
-        skin.SetOwnedWindowContour(frame, shown and textures.rounded and (textures.combined and 1 or 0) or nil)
+        skin.SetOwnedWindowContour(frame, shown and textures.rounded and (textures.combined and 1 or 0) or nil, textures.contour)
     end
 end
 

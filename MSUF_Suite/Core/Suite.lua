@@ -504,6 +504,7 @@ local function ApplyOne(id)
     if surface then Dispatch(NS.Skin.SurfacesChanged, "after", surface, dependent) end
 end
 function S.Apply(id, catalogPass)
+    Dispatch(NS.Shape.Applying, id, catalogPass)
     ApplyOne(id)
     if id == "dataTexts" then NS.MinimizedWindows.Refresh() end
     if catalogPass then return end
@@ -535,8 +536,8 @@ function S.Followers(id)
 end
 
 function S.ApplyAll()
-    -- The catalog puts each follower after its leader. Each already has a
-    -- turn in this pass, so the leader does not apply it again.
+    -- Followers come after their leader in the catalog and have their own turn; shapes read the profile applied.
+    Dispatch(NS.Shape.Pass)
     for i = 1, #S.order do S.Apply(S.order[i], true) end
 end
 

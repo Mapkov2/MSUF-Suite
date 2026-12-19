@@ -6,29 +6,50 @@ squircle (n=6). A fill is the solid shape; an edgeN asset is the N-pixel rim
 between the shape and its parallel curve N pixels further in. Shapes are
 drawn at SUPERSAMPLE times the size and reduced with Lanczos.
 
+The slanted families are polygons: slant1 cuts the top-left and bottom-right
+corners at 45 degrees (cut = radius), slant2 the top-right and bottom-left.
+slantcap1/2 are the matching control caps, as wide and tall as the pills
+(2h x h) with parallelogram ends h/2 wide.
+
+The minimap masks (MSUF_Suite_Modules/Media/Minimap, MSUF_Suite/Core/MinimapStyle.lua)
+are one 128 px square each that stretches over the whole map: rounded in the
+Skin's default continuous family or slanted, corners of the window radii
+8/16/24 at the default 190 px map, written as the minimap's other TGA masks.
+
 Usage:
   python tools/generate-shape-corners.py              write the window radii
   python tools/generate-shape-corners.py --radius 16  write one radius
+  python tools/generate-shape-corners.py --slanted    write every slanted asset
+  python tools/generate-shape-corners.py --minimap    write the minimap masks
   python tools/generate-shape-corners.py --check      check the shape and focus assets
 """
 
 import argparse
 import bisect
 import math
+import struct
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 SHAPES = ROOT / "MSUF_Suite_Skin" / "Media" / "Shapes"
+MINIMAP = ROOT / "MSUF_Suite_Modules" / "Media" / "Minimap"
 FAMILIES = {"round": 2.0, "continuous": 4.0, "squircle": 6.0}
+SLANTED = ("slant1", "slant2")
+CAPS = ("slantcap1", "slantcap2")
 BORDERS = (1, 2)
 SUPERSAMPLE = 16
 # The 4-12 px radii are the original factory assets.
 FACTORY_RADII = (4, 6, 8, 12)
 WINDOW_RADII = (16, 20, 24)
 FOCUS_RADII = (8, 12) + WINDOW_RADII
+# Geometry.lua NS.ShapeRadii and the pill heights.
+SLANTED_RADII = FACTORY_RADII + WINDOW_RADII
+CAP_HEIGHTS = (20, 24, 28, 32)
+# Shapes page sizes Small/Medium/Large: the window radii.
+MINIMAP_RADII, MINIMAP_SIZE, MINIMAP_DEFAULT_MAP = (8, 16, 24), 128, 190
 # Mean and worst alpha difference a regenerated factory asset may show.
 CHECK_MEAN_LIMIT = 1.0
 CHECK_PEAK_LIMIT = 12
@@ -130,6 +151,78 @@ def assets(radii):
                 yield family, exponent, radius, border
 
 
+def slant_outline(family, width, height, cut):
+    """Corners of a slanted shape, clockwise on screen (y grows down); the 2 families mirror the 1s."""
+    if family in CAPS:
+        points = [(cut, 0), (width, 0), (width - cut, height), (0, height)]
+    else:
+        points = [(cut, 0), (width, 0), (width, height - cut), (width - cut, height), (0, height), (0, cut)]
+    if family.endswith("2"):
+        points = [(width - x, y) for x, y in reversed(points)]
+    return points
+
+
+def inset(points, border):
+    """The convex polygon `border` pixels further in: each side moves inward along its normal."""
+    lines = []
+    for index, (x0, y0) in enumerate(points):
+        x1, y1 = points[(index + 1) % len(points)]
+        dx, dy = x1 - x0, y1 - y0
+        length = math.hypot(dx, dy)
+        # Clockwise with y down: (-dy, dx) points inside.
+        lines.append((x0 - dy / length * border, y0 + dx / length * border, dx, dy))
+    corners = []
+    for index, (bx, by, bdx, bdy) in enumerate(lines):
+        ax, ay, adx, ady = lines[index - 1]
+        t = ((bx - ax) * bdy - (by - ay) * bdx) / (adx * bdy - ady * bdx)
+        corners.append((ax + adx * t, ay + ady * t))
+    return corners
+
+
+def render_slanted(family, width, height, cut, border):
+    """Render one slanted fill (border 0) or rim asset as an RGBA image."""
+    scale = SUPERSAMPLE
+    mask = Image.new("L", (width * scale, height * scale), 0)
+    draw = ImageDraw.Draw(mask)
+    outline = slant_outline(family, width, height, cut)
+    draw.polygon([(x * scale, y * scale) for x, y in outline], fill=255)
+    if border:
+        draw.polygon([(x * scale, y * scale) for x, y in inset(outline, border)], fill=0)
+    image = Image.new("RGBA", (width, height), (255, 255, 255, 0))
+    image.putalpha(mask.resize((width, height), Image.LANCZOS))
+    return image
+
+
+def slanted_assets(radii, caps):
+    """(name, family, width, height, cut, border) of each slanted asset; boxes size like the round ones."""
+    for family in SLANTED:
+        for radius in radii:
+            size = texture_size(radius)
+            for border in (0,) + BORDERS:
+                yield asset_name(family, radius, border), family, size, size, radius, border
+    for family in CAPS if caps else ():
+        for height in CAP_HEIGHTS:
+            for border in (0,) + BORDERS:
+                name = "%s_h%d_%s.png" % (family, height, "fill" if border == 0 else "edge%d" % border)
+                yield name, family, height * 2, height, height // 2, border
+
+
+def minimap_assets():
+    """(name, image) of each minimap mask: Rounded<size>, Slant1_<size>, Slant2_<size> for the Shapes sizes 1-3."""
+    for size, radius in enumerate(MINIMAP_RADII, 1):
+        extent = radius * MINIMAP_SIZE / MINIMAP_DEFAULT_MAP
+        yield "Rounded%d.tga" % size, render(MINIMAP_SIZE, extent, FAMILIES["continuous"], 0)
+        for family in SLANTED:
+            image = render_slanted(family, MINIMAP_SIZE, MINIMAP_SIZE, extent, 0)
+            yield "%s_%d.tga" % (family.capitalize(), size), image
+
+
+def write_tga(path, image):
+    """Uncompressed top-left BGRA without a footer, as tools/tests/suite_minimap_artwork_smoke.py checks the masks."""
+    header = bytes((0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0)) + struct.pack("<HHBB", image.width, image.height, 32, 0x28)
+    path.write_bytes(header + image.tobytes("raw", "BGRA"))
+
+
 def write(radii):
     for family, exponent, radius, border in assets(radii):
         path = SHAPES / asset_name(family, radius, border)
@@ -138,9 +231,15 @@ def write(radii):
         print("wrote", path.relative_to(ROOT))
 
 
-def focus_cutouts(radii, verify=False):
+def write_slanted(radii, caps):
+    for name, family, width, height, cut, border in slanted_assets(radii, caps):
+        render_slanted(family, width, height, cut, border).save(SHAPES / name, optimize=True)
+        print("wrote", (SHAPES / name).relative_to(ROOT))
+
+
+def focus_cutouts(radii, verify=False, families=tuple(FAMILIES) + SLANTED):
     passed = True
-    for family in FAMILIES:
+    for family in families:
         for radius in radii:
             fill = SHAPES / asset_name(family, radius, 0)
             path = SHAPES / ("%s_r%d_outside.png" % (family, radius))
@@ -161,34 +260,52 @@ def focus_cutouts(radii, verify=False):
     return passed
 
 
+def matches(name, made, folder=SHAPES):
+    """Whether the checked-in asset `name` is the regenerated image within the factory tolerance."""
+    tracked = Image.open(folder / name).convert("RGBA").getchannel("A")
+    if tracked.size != made.size:
+        print("FAIL", name, "size", tracked.size, "expected", made.size)
+        return False
+    diffs = [abs(a - b) for a, b in zip(tracked.tobytes(), made.getchannel("A").tobytes())]
+    mean, peak = sum(diffs) / len(diffs), max(diffs)
+    verdict = "ok" if mean <= CHECK_MEAN_LIMIT and peak <= CHECK_PEAK_LIMIT else "FAIL"
+    print("%-4s %-28s mean %.2f peak %d" % (verdict, name, mean, peak))
+    return verdict == "ok"
+
+
 def check():
-    failed = False
+    passed = True
     for family, exponent, radius, border in assets(FACTORY_RADII + WINDOW_RADII):
-        name = asset_name(family, radius, border)
-        tracked = Image.open(SHAPES / name).convert("RGBA").getchannel("A")
         size = texture_size(radius)
-        if tracked.size != (size, size):
-            print("FAIL", name, "size", tracked.size, "expected", size)
-            failed = True
-            continue
-        made = render(size, radius, exponent, border).getchannel("A")
-        diffs = [abs(a - b) for a, b in zip(tracked.tobytes(), made.tobytes())]
-        mean, peak = sum(diffs) / len(diffs), max(diffs)
-        verdict = "ok" if mean <= CHECK_MEAN_LIMIT and peak <= CHECK_PEAK_LIMIT else "FAIL"
-        failed = failed or verdict == "FAIL"
-        print("%-4s %-28s mean %.2f peak %d" % (verdict, name, mean, peak))
-    return focus_cutouts(FOCUS_RADII, verify=True) and not failed
+        passed = matches(asset_name(family, radius, border), render(size, radius, exponent, border)) and passed
+    for name, family, width, height, cut, border in slanted_assets(SLANTED_RADII, True):
+        passed = matches(name, render_slanted(family, width, height, cut, border)) and passed
+    for name, image in minimap_assets():
+        passed = matches(name, image, MINIMAP) and passed
+    return focus_cutouts(FOCUS_RADII, verify=True) and passed
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--radius", type=int, action="append",
                         help="radius to write (repeatable); default: the window radii")
+    parser.add_argument("--slanted", action="store_true",
+                        help="write only the slanted assets and their focus cutouts")
+    parser.add_argument("--minimap", action="store_true", help="write only the minimap masks")
     parser.add_argument("--check", action="store_true",
                         help="compare regenerated shape and focus assets with the checked-in files")
     args = parser.parse_args()
     if args.check:
         return 0 if check() else 1
+    if args.minimap:
+        for name, image in minimap_assets():
+            write_tga(MINIMAP / name, image)
+            print("wrote", (MINIMAP / name).relative_to(ROOT))
+        return 0
+    if args.slanted:
+        write_slanted(SLANTED_RADII, True)
+        focus_cutouts(FOCUS_RADII, families=SLANTED)
+        return 0
     write(tuple(args.radius) if args.radius else WINDOW_RADII)
     focus_cutouts(tuple(radius for radius in args.radius if radius in FOCUS_RADII) if args.radius else FOCUS_RADII)
     return 0

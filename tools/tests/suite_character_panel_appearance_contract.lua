@@ -220,7 +220,10 @@ end
 local ns = { Text = function(value) return value end, Number = Number, Suite = suite, Client = {},
     String = PublicText, IsSecret = Strict.IsSecret,
     Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end },
-    Host = { Client = {}, InCombat = function() return liveCombat end } }
+    Host = { Client = {}, InCombat = function() return liveCombat end, Shape = { Family = function() return "square" end } } }
+-- The Character target while Like everything (ShapeArt.WindowFor): the Skin's Round all windows, as before Shapes.
+local function LikeEverything() return ns.Host.Skin.GetRoundedWindowGeometry and ns.Host.Skin.GetRoundedWindowGeometry() end
+ns.Host.ShapeArt = { WindowFor = LikeEverything }
 ns.Finite = function(value) return type(value) == "number" and value == value and math.abs(value) < math.huge end
 -- The Suite core's own pixel helper (Platform.lua); the window outline must not need the Modules runtime.
 ns.PixelLayoutRegion = function(region) return region end
@@ -1405,10 +1408,17 @@ do
         state.active = geometry ~= nil
         return state
     end
-    ns.Host.Skin.PaintRoundedWindowOutline = function(frame, art, pixels, r, g, b, a, strata, level, attached, logical)
-        assert(frame == full.frame and pixels == 2 and attached and not logical,
-            "rounded character outline should follow the hosted window and use pixel width")
+    local outlineShape, edgeShape, edgePixels
+    ns.Host.Skin.PaintRoundedWindowOutline = function(frame, art, pixels, r, g, b, a, strata, level, attached, logical, shape)
+        assert(frame == full.frame and attached, "rounded character outline should follow the hosted window")
         art = art or Create("Frame", nil, frame)
+        -- logical: the plain shell's own border (one logical pixel), else the outline setting in screen pixels.
+        if logical then
+            edgeShape, edgePixels = shape, pixels
+            return art
+        end
+        assert(pixels == 2, "rounded character outline should use pixel width")
+        outlineShape = shape
         art:Show()
         return art
     end
@@ -1428,8 +1438,22 @@ do
     full:RefreshAppearance(transparent, outlineConfig)
     assert(full.roundedMask == roundedMask and roundedMask.regions[full.headerFill] == windowShape,
         "radius or family change did not reuse and update the mask")
+    assert(outlineShape == nil, "Round all windows lost its own outline rings")
+    -- The Character row's own shape (STYLE > Shapes) cuts the window and draws the outline in that geometry.
+    local own = { fill = "slant1_r16_fill.png" }
+    ns.Host.ShapeArt.WindowFor = function(id) return id == "character" and own or nil end
+    full:RefreshAppearance(transparent, outlineConfig)
+    assert(roundedMask.regions[full.headerFill] == own and outlineShape == own,
+        "the Character panel's own shape did not reach its window and outline")
+    -- Blizzard-window skinning off: the plain Suite shell takes the same shape, its border as rings of it.
     full:RefreshAppearance(nil, outlineConfig)
-    assert(not roundedMask.active and not full.roundedOutline:IsShown() and full.outline:IsShown(),
+    local shell = full.surfaces[full.frame]
+    assert(roundedMask.active and roundedMask.regions[shell.border] == own and roundedMask.regions[shell.fill] == own
+        and edgeShape == own and edgePixels == 1, "the plain Character panel shell stayed square under its own shape")
+    ns.Host.ShapeArt.WindowFor = LikeEverything
+    windowShape = nil -- the Skin off: no Round all windows
+    full:RefreshAppearance(nil, outlineConfig)
+    assert(not roundedMask.active and edgePixels == 0 and not full.roundedOutline:IsShown() and full.outline:IsShown(),
         "disabling the skin did not restore the character window's ordinary chrome")
     full:RefreshAppearance(nil, {})
     ns.Host.Skin = previousSkin

@@ -107,6 +107,12 @@ function Gloss.Bar(bar, enabled, strength, opacity)
     return true
 end
 
+-- A bar's reflections (Gloss.Bar), shown or not; nil before its first gloss. A shaped bar masks them like its fill.
+function Gloss.BarRegions(bar)
+    local state = bars[bar]
+    if state then return state.upper, state.lower end
+end
+
 local function HideIcon(owner, state)
     if state and state.painted then
         Bridge.PaintIconSkin(owner, nil)

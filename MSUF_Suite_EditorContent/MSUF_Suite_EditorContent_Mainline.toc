@@ -23,6 +23,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\BasicsView.lua
 ..\MSUF_Suite_Options\Menu\BasicsPanel.lua
 ..\MSUF_Suite_Options\Menu\LookPage.lua
+..\MSUF_Suite_Options\Menu\ShapeRow.lua
 ..\MSUF_Suite_Options\Menu\ElementList.lua
 ..\MSUF_Suite_Options\Menu\ElementListOptions.lua
 ..\MSUF_Suite_Options\Menu\ElementListSearch.lua
@@ -297,6 +298,8 @@ NameplateEditorBindings.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerColumn.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerWorkspace.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManager.lua
+..\MSUF_Suite_Options\Pages\Shapes\ShapesPreview.lua
+..\MSUF_Suite_Options\Pages\Shapes\Shapes.lua
 ..\MSUF_Suite_Options\Pages\Appearance\AppearanceKit.lua
 ..\MSUF_Suite_Options\Pages\Appearance\AppearanceAddons.lua
 ..\MSUF_Suite_Options\Pages\Appearance\AppearancePreview.lua

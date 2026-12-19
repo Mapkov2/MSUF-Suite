@@ -65,6 +65,7 @@ end
 local function Sidebar(parts, c)
     local sidebar = parts.sidebar
     C.PlaceSidebar(parts.previewOwner, sidebar, parts.sample)
+    C.ShapeFill(parts.sidebarFill, C.PanelShape(1, c))
     C.Tint(parts.sidebarFill, c.sidebarColor, c.sidebarAlpha)
     local shown = c.sidebarPanel and c.panelAlpha > 0
     sidebar:SetShown(shown)
@@ -75,6 +76,7 @@ local function Sidebar(parts, c)
             icon.glyph = entry.glyph
         end
         C.PlaceSidebarButton(icon, c, index, sidebar, parts.sample, index == 5)
+        C.ShapeFill(icon.entry.highlight, C.ControlShape(24, c))
         C.RefreshSidebarButton(parts.previewOwner, icon.entry)
         icon:SetShown(shown and C.SidebarButtonAvailable(index, c))
     end
@@ -152,6 +154,7 @@ function S.ChatPaintMenuPreview(parts, c)
     parts.strip:SetPoint("BOTTOMRIGHT", parts.sample, "TOPRIGHT", c.padding + (c.tabX or 0), c.tabY or 0)
     C.PaintDockGradient(parts.strip, c)
     parts.strip:SetShown(C.DockLift(c) == 0 and c.tabPanel and c.panelAlpha > 0)
+    C.ShapeStrip(parts, parts.tabGroup, parts.strip, visual.panel, visual.shapeGeometry)
     Tabs(parts, c, top)
     Sidebar(parts, c)
     Input(parts)
@@ -165,6 +168,7 @@ function S.ChatPaintMenuPreview(parts, c)
     end
     parts.copy:ClearAllPoints()
     parts.copy:SetPoint("TOPRIGHT", parts.sample, "TOPRIGHT", -4 + c.copyButtonX, math.max(21, top) - 3 + c.copyButtonY)
+    C.ShapeFill(parts.copyFill, C.ControlShape(parts.copy:GetHeight(), c))
     C.Tint(parts.copyFill, c.panelColor, 95)
     parts.copy:SetShown(c.copyMessages and not c.headerToolbar)
     if c.headerToolbar then

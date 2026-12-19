@@ -49,6 +49,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "backgroundColor", ALL, "appearance" },
         { "backgroundOpacity", ALL, "appearance", basics = true },
         { "accentColor", ALL, "appearance" },
+        { "uiShape", ALL, "appearance" },
         { "windowPresentation", ALL, "window", basics = true, editor = "choice", control = "presentation",
             label = "Bag presentation", choices = { { "Compact window", 1 }, { "Side panel", 2, false }, { "Side panel, full height", 2, true } } },
         { "panelFullHeight", ALL, "window", editor = "choice", control = "presentation" },

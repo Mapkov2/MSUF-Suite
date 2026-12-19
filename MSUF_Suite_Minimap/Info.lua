@@ -597,7 +597,7 @@ local function Style(entry, key, c, classColor, boxR, boxG, boxB)
         PlaceBox(box, entry.button, entry.justify)
         box:SetHeight(height + 4)
         if boxMode == BOX.CUSTOM then boxR, boxG, boxB = Color(c[prefix .. "BoxColor"]) end
-        box:SetColorTexture(boxR, boxG, boxB, 1)
+        MinimapStyle.PaintPlate(box, MinimapStyle.PlateShape(height + 4), boxR, boxG, boxB, 1)
         box:Show()
     elseif entry.box then
         entry.box:Hide()
@@ -708,7 +708,7 @@ local function ApplyDifficultyBox(c, label, justify)
     box:SetHeight(c.infoDifficultySize + 4)
     local r, g, b = MM.BorderRGB()
     if mode == BOX.CUSTOM then r, g, b = Color(c.infoDifficultyBoxColor) end
-    box:SetColorTexture(r, g, b, 1)
+    MinimapStyle.PaintPlate(box, MinimapStyle.PlateShape(c.infoDifficultySize + 4), r, g, b, 1)
     M.difficultyBoxSize = c.infoDifficultySize
 end
 

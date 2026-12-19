@@ -45,6 +45,7 @@ local function Widget(kind)
     function w:Show() self.shown = true end
     function w:Hide() self.shown = false end
     function w:SetStatusBarColor(...) Count("SetStatusBarColor"); self.color = { ... } end
+    function w:GetStatusBarTexture() self.bar = self.bar or Widget("Texture") return self.bar end
     -- Client contract: the duration sinks take secret arguments only from
     -- untainted code (SecretArguments = "AllowedWhenUntainted").
     function w:SetTimerDuration(value, interpolation, direction)
@@ -165,6 +166,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
         tonumber(hex:sub(5, 6), 16) / 255 end }
 -- The Suite's one nameplate token list (MSUF_Suite_Modules/Runtime.lua).
 S.NameplateUnits, S.NameplateUnit = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateUnits(root)
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local NS = { Client = { requiresQuantityTag = requiresQuantityTag }, Dispatch = function(callback, ...) return callback(...) end,
     InCombat = function() return false end }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/EnemyCastStack.lua"))("test", { NS = NS, Suite = S })

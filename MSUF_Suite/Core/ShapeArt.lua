@@ -1,0 +1,292 @@
+local _, NS = ...
+
+-- Bar and icon shapes for every Suite addon: Nameplates (runtime and menu
+-- preview) and the modules the Shapes page shapes. A bar material is a core
+-- slant direction (RIGHT_DOWN ...), another string for the Suite's own slant,
+-- or an interned rounded table { mask, edge }. Materials never change, so
+-- painters compare them by identity.
+local Art = {}
+NS.ShapeArt = Art
+
+local SLANT_MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\SlantedHealth"
+local CORE_MASKS = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Masks\\"
+local SUITE_MASK, SUITE_EDGE = SLANT_MEDIA .. "Mask.tga", SLANT_MEDIA .. "Edge.tga"
+local SUFFIX = { RIGHT_DOWN = "", RIGHT_UP = "_right_up", LEFT_DOWN = "_left_down", LEFT_UP = "_left_up",
+    BOTH_DOWN = "_both_down", BOTH_UP = "_both_up" }
+local SLANT_MASKS, SLANT_EDGES = {}, {}
+for direction, suffix in pairs(SUFFIX) do
+    SLANT_MASKS[direction] = CORE_MASKS .. "slanted_bar_mask" .. suffix .. ".png"
+    SLANT_EDGES[direction] = CORE_MASKS .. "slanted_bar_edge" .. suffix .. ".png"
+end
+-- The side a one-sided slant keeps on the fill's leading edge; BOTH slants span the fill.
+local LEAD = { LEFT_DOWN = "LEFT", LEFT_UP = "LEFT", BOTH_DOWN = false, BOTH_UP = false }
+local TOP, BOTTOM = { LEFT = "TOPLEFT", RIGHT = "TOPRIGHT" }, { LEFT = "BOTTOMLEFT", RIGHT = "BOTTOMRIGHT" }
+-- Shapes page lean 1 cuts like the core's default slant.
+local SLANT_LEAN = { "RIGHT_DOWN", "RIGHT_UP" }
+local ICON_SHAPES = { rounded = { "ROUNDED", "ROUNDED" }, slanted = { "SLANTED", "SLANTED_MIRROR" } }
+
+function Art.IsCoreSlant(direction)
+    return SUFFIX[direction] ~= nil
+end
+
+local roundedMaterials = {}
+function Art.RoundedMaterial(mask, edge)
+    local material = roundedMaterials[mask]
+    if not material then
+        material = { mask = mask, edge = edge }
+        roundedMaterials[mask] = material
+    end
+    return material
+end
+
+-- Shapes page size (1-3) -> the core's rounded corner strength 2, 3 and 5.
+local ROUNDED_BARS = {}
+for size, strength in ipairs({ 2, 3, 5 }) do
+    ROUNDED_BARS[size] = Art.RoundedMaterial(CORE_MASKS .. "rounded_clean_mask_s" .. strength .. ".png",
+        CORE_MASKS .. "rounded_clean_edge_s" .. strength .. ".png")
+end
+
+-- A Shapes page family as a bar material; nil draws square. Without the
+-- core's masks rounded bars and the second lean stay square.
+function Art.BarMaterial(family, size, lean)
+    if family ~= "slanted" and family ~= "rounded" then return nil end
+    local bridge = NS.HostBridge
+    local core = bridge and bridge.HasBarShapeMedia()
+    if family == "slanted" then
+        if core then return SLANT_LEAN[lean == 2 and 2 or 1] end
+        return lean ~= 2 and "DEFAULT" or nil
+    end
+    return family == "rounded" and core and ROUNDED_BARS[size] or nil
+end
+
+-- The host icon shape of a family (HostBridge.ApplyIconShape); nil for square
+-- and on a host that does not draw it.
+function Art.IconShape(family, lean)
+    local ids = ICON_SHAPES[family]
+    local bridge = ids and NS.HostBridge
+    local skins = bridge and bridge.IconSkins()
+    local shapes = skins and skins.SHAPES
+    if not shapes then return nil end
+    local id = ids[lean == 2 and 2 or 1]
+    for index = 1, #shapes do
+        if shapes[index] == id then return id end
+    end
+end
+
+-- What the target `id` draws, resolved again only after a shape setting changed (Shape.Revision): a warm read costs
+-- one compare.
+local follows = {}
+local function Followed(id)
+    local Shape = NS.Shape
+    local follow = follows[id]
+    if not follow then
+        follow = {}
+        follows[id] = follow
+    end
+    local revision = Shape.Revision()
+    if follow.revision ~= revision then
+        follow.revision, follow.family, follow.size, follow.lean = revision, Shape.Family(id), Shape.Size(id), Shape.Lean(id)
+        follow.explicit = Shape.IsExplicit(id)
+    end
+    return follow
+end
+
+-- The icon shape (IconShape) and bar material (BarMaterial) the target `id` follows. nil, nil: square. Resolved
+-- apart from the window getters, which ask MSUF's media nothing.
+function Art.Follow(id)
+    local follow = Followed(id)
+    if follow.art ~= follow.revision then
+        follow.art, follow.icon = follow.revision, Art.IconShape(follow.family, follow.lean)
+        follow.bar = Art.BarMaterial(follow.family, follow.size, follow.lean)
+    end
+    return follow.icon, follow.bar
+end
+
+-- The window of a window-type module with its own target (Bags, Character panel, Group finder; lead decision D-W1)
+-- as a Skin geometry, nil for square (the caller paints today's square art). An explicit own choice wins; Like
+-- everything keeps the Skin's Round all windows (Skin.GetRoundedWindowGeometry, as before Shapes), else the global
+-- family (Skin.GetWindowShape, nil without the Skin or with Skin Suite windows off).
+function Art.WindowFor(id)
+    local follow, skin = Followed(id), NS.Skin
+    if not follow.explicit and NS.Shape.RoundsAllWindows() then return skin.GetRoundedWindowGeometry() end
+    return skin.GetWindowShape(follow.family, follow.size, follow.lean)
+end
+
+-- Its controls `height` px tall (Skin.GetOwnedControlGeometry): Square keeps the Skin's own control shape (today's
+-- look), Rounded a pill, Slanted slanted caps of the lean. Round all windows never shaped controls.
+function Art.ControlFor(id, height)
+    local follow = Followed(id)
+    return NS.Skin.GetOwnedControlGeometry(height, follow.family, follow.lean)
+end
+
+local sliced = setmetatable({}, { __mode = "k" })
+local function ApplySlice(region, path, rounded)
+    if not rounded and not sliced[region] then return end
+    local bridge = NS.HostBridge
+    if bridge then bridge.ApplyBarShapeSlice(region, path) end
+    sliced[region] = rounded or nil
+end
+
+function Art.SetMaskMedia(mask, material)
+    local rounded = type(material) == "table"
+    local texture = rounded and material.mask or SLANT_MASKS[material] or SUITE_MASK
+    mask:SetTexture(texture, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    ApplySlice(mask, texture, rounded)
+end
+
+function Art.CreateMask(owner, material)
+    local mask = owner:CreateMaskTexture()
+    Art.SetMaskMedia(mask, material)
+    mask:SetAllPoints(owner)
+    return mask
+end
+
+function Art.SetRimMedia(rim, material)
+    local rounded = type(material) == "table"
+    local path = rounded and material.edge or SLANT_EDGES[material] or SUITE_EDGE
+    rim:SetTexture(path)
+    ApplySlice(rim, path, rounded)
+end
+
+function Art.CreateRim(owner, layer, sublevel, material)
+    local rim = owner:CreateTexture(nil, layer, nil, sublevel)
+    Art.SetRimMedia(rim, material)
+    rim:SetAllPoints(owner)
+    rim:Hide()
+    return rim
+end
+
+-- Rounded corners stay on the outer bar. One-sided slants keep their
+-- full-width taper and track the corresponding edge of the filled region.
+function Art.FitFillMask(state, owner, fill)
+    local direction = state.direction
+    if type(direction) == "table" then
+        if state.fillAnchor ~= owner then
+            state.fillMask:ClearAllPoints()
+            state.fillMask:SetAllPoints(owner)
+            state.fillAnchor, state.fillEdge, state.fillWidth = owner, nil, nil
+        end
+        return
+    end
+    local edge = LEAD[direction]
+    local width = edge ~= false and owner:GetWidth()
+    if not NS.Finite(width) or width <= 0 then width = nil end
+    edge = edge or "RIGHT"
+    local mask = state.fillMask
+    if state.fillAnchor ~= fill or state.fillEdge ~= edge or (width == nil) ~= (state.fillWidth == nil) then
+        mask:ClearAllPoints()
+        if width then
+            mask:SetPoint(TOP[edge], fill, TOP[edge])
+            mask:SetPoint(BOTTOM[edge], fill, BOTTOM[edge])
+        else
+            mask:SetAllPoints(fill)
+        end
+        state.fillAnchor, state.fillEdge = fill, edge
+    end
+    if width and state.fillWidth ~= width then mask:SetWidth(width) end
+    state.fillWidth = width
+end
+
+local function Mask(texture, mask, enabled)
+    if not texture then return end
+    if enabled then texture:AddMaskTexture(mask) else texture:RemoveMaskTexture(mask) end
+end
+
+-- Masks `fill` and `pattern` to the moving fill and `...` to the whole bar,
+-- creating the masks and rim on `owner` once. Returns true when the shape
+-- turned on or off; the caller fits the fill mask (FitFillMask).
+function Art.ApplyBar(owner, state, enabled, fill, pattern, material, ...)
+    if enabled then
+        if not state.mask then
+            state.mask = Art.CreateMask(owner, material)
+            state.fillMask = Art.CreateMask(owner, material)
+            state.slantRim = Art.CreateRim(owner, "OVERLAY", 7, material)
+        elseif state.direction ~= material then
+            Art.SetMaskMedia(state.mask, material)
+            Art.SetMaskMedia(state.fillMask, material)
+            Art.SetRimMedia(state.slantRim, material)
+        end
+        state.direction = material
+    end
+    if enabled == (state.slanted == true) then return false end
+    Mask(fill, state.fillMask, enabled)
+    Mask(pattern, state.fillMask, enabled)
+    for index = 1, select("#", ...) do
+        Mask(select(index, ...), state.mask, enabled)
+    end
+    state.slanted = enabled
+    if not enabled then state.slantRim:Hide() end
+    return true
+end
+
+local bars = setmetatable({}, { __mode = "k" })
+local observedBars = setmetatable({}, { __mode = "k" })
+
+local function Refit(observer)
+    local bar = observedBars[observer]
+    local state = bars[bar]
+    if state.slanted then Art.FitFillMask(state, bar, state.shapeFill) end
+end
+
+-- A bar whose regions combat refused: its latest request (fill and extras stay
+-- the same for a bar), run by the one gate entry it queued once combat ends.
+local pendingBars = setmetatable({}, { __mode = "k" })
+local function ShapeAfterCombat(bar)
+    local job = pendingBars[bar]
+    pendingBars[bar] = nil
+    if job then Art.ShapeBar(bar, unpack(job, 1, job.n)) end
+end
+
+-- Shapes a Suite bar with a BarMaterial (nil: square). `fill` is the moving
+-- texture (a StatusBar's texture or a plain one) and `...` the textures that
+-- span the bar; both stay the same for a bar. The same material again costs
+-- one compare, and the fill mask of a one-sided slant refits when the bar's
+-- size changes (rounded and both-sided masks span the bar: no observer). A
+-- bar combat refused takes the latest request after combat by itself.
+function Art.ShapeBar(bar, material, fill, ...)
+    local job = pendingBars[bar]
+    if job then
+        job[1], job[2] = material, fill
+        return
+    end
+    local state = bars[bar]
+    if state and state.shapeMaterial == material then return end
+    local observe = type(material) == "string" and LEAD[material] ~= false and not (state and state.observer)
+    if not state or observe then
+        if not state and material == nil then return end
+        local primitives = NS.AppearancePrimitives
+        local combat = primitives.IsCombatLocked()
+        if not primitives.Safety.CanCreateRegions(bar, not combat) then
+            if combat then
+                pendingBars[bar] = { n = select("#", ...) + 2, material, fill, ... }
+                primitives.CombatGate.Initialize().RunOrDefer(bar, function() ShapeAfterCombat(bar) end)
+            end
+            return
+        end
+        state = state or { shapeFill = fill }
+        bars[bar] = state
+        if observe then
+            local observer = CreateFrame("Frame", nil, bar)
+            observer:SetAllPoints(bar)
+            observer:SetScript("OnSizeChanged", Refit)
+            state.observer, observedBars[observer] = observer, bar
+        end
+    end
+    -- A size change refits the fill shaped last (a client may replace a StatusBar's fill texture).
+    state.shapeMaterial, state.shapeFill = material, fill
+    Art.ApplyBar(bar, state, material ~= nil, fill, nil, material, ...)
+    if material ~= nil then Art.FitFillMask(state, bar, fill) end
+end
+
+-- The rim a shaped bar draws its border with (hidden until the caller shows it).
+function Art.BarRim(bar)
+    local state = bars[bar]
+    return state and state.slantRim
+end
+
+-- The mask of a shaped bar's moving fill, nil while the bar is square: an overlay drawn over the fill (a gloss)
+-- adds it to keep the fill's shape.
+function Art.BarFillMask(bar)
+    local state = bars[bar]
+    return state and state.slanted and state.fillMask or nil
+end

@@ -198,11 +198,23 @@ bags = P.S.Config("bags")
 bags.enabled, bags.backgroundColor = prevEnabled, prevColor
 skin.DB.geometry.roundWindows = previous
 local chips, names = 0, {}
+-- The Shape row's link opens STYLE > Shapes and holds no skin setting (Pages/Shapes/Shapes.lua); the Windows and
+-- menus and Buttons and switches rows are Shape rows over the shapes module (Menu/ShapeRow.lua).
+local link, shapeRows = nil, {}
+local function Chips(row)
+    local list = {}
+    for _, button in ipairs(row.items) do
+        if button.item == P.ShapesLink then link = button
+        elseif button.item.target then shapeRows[button.item.target] = row
+        else list[#list + 1] = button end
+    end
+    return list
+end
 -- Tooltips take the look through their module's own switch, not a skin row.
 local tooltipRow = { get = function() return P.Get("tooltipAppearance", "enabled") end }
 assert(P.Available("tooltipAppearance") == true, "the test world has no Tooltips module")
 for _, row in ipairs(page.rows) do
-    for _, button in ipairs(row.items) do
+    for _, button in ipairs(Chips(row)) do
         local item, count = button.item, #M.historyUndo
         names[#names + 1] = item.name
         local was = item.get()
@@ -229,6 +241,17 @@ end
 local want = "Blizzard's windows|My addons|Tooltips|Micro menu|" .. (P.S.OwnsBlizzardSurface("damageMeter") and "" or "Damage meter|")
     .. "Round all windows|Fade in windows|Quality color on item icons"
 assert(table.concat(names, "|") == want, "wrong chips " .. table.concat(names, "|"))
+assert(link and link.text:GetText():find(P.Tr("Shapes"), 1, true), "the Shape row has no link to STYLE > Shapes")
+-- The Suite's windows and buttons take an own shape here: one undo step each in the shapes module, never turned on.
+for target, key in pairs({ windows = "windowsShape", controls = "controlsShape" }) do
+    local row = assert(shapeRows[target], "Skinning has no Shape row for " .. target)
+    local rounded, count = row.items[3], #M.historyUndo
+    assert(row.row.title == P.Suite.Shape.Target(target).label, "the " .. target .. " Shape row is not titled by its label")
+    Click(rounded)
+    assert(P.Get("shapes", key) == 3 and #M.historyUndo == count + 1 and rounded.selected,
+        "the " .. target .. " row did not write Rounded in one undo step")
+    assert(M.Undo() and P.Get("shapes", key) == 1, "the " .. target .. " shape did not undo")
+end
 -- Reduced motion stops the fades: "Fade in windows" shows off then.
 local motion = skin.DB.theme.reduceMotion
 skin.DB.theme.reduceMotion = true

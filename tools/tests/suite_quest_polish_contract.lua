@@ -161,7 +161,8 @@ local function Preview(forever)
         return { SetJustifyH = Noop }
     end, Fill = function() return { SetDrawLayer = Noop } end,
         Color = function(c, key, fallback) return unpack(c[key] or fallback) end,
-        Tag = Noop, Area = Noop, Icon = Noop } -- the hit-target tags and icons of HUDPreview.lua draw nothing
+        -- the hit-target tags and icons of HUDPreview.lua draw nothing; a Square panel stays the plain fill
+        Tag = Noop, Area = Noop, Icon = Noop, ShapePanel = function(fill) return fill end }
     local P = { HUDPreview = V, Tr = function(text) return text end,
         Suite = { Client = { isForever = forever } } }
     Load("MSUF_Suite_Options/Pages/HUD/HUDPreviewSamples.lua", P)

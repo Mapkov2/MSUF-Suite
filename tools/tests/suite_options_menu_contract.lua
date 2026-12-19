@@ -387,7 +387,7 @@ M.pages, M.bound = {}, {}
 M.Tr = function(text) return L[text] end
 T.colors = { muted = {}, text = {}, dim = {}, panel = { .08, .09, .1, 1 },
     panel2 = { .1, .11, .12, 1 }, pillHover = { .13, .14, .15, 1 },
-    accent = { .23, .51, .96, 1 }, border = { .1, .17, .26, .86 } }
+    accent = { .23, .51, .96, 1 }, border = { .1, .17, .26, .86 }, borderSoft = { .09, .15, .23, .72 } }
 T.navIconGrid = { home = { 0, 0 }, gameplay = { 7, 1 } }
 T.navIconColors = { home = { 1 }, gameplay = { 2 }, profiles = { 3 } }
 T.Font = function(parent, template, text) local fs = Widget("FontString"); fs.text = text; return fs end
@@ -1972,7 +1972,7 @@ end
 local expected = {
     "suite_actionbars", "suite_minimap", "suite_damageMeter", "suite_bags", "suite_dataTexts",
     "suite_qualityOfLife", "suite_hud", "suite_buffReminders", "suite_chat", "suite_nameplates", "suite_cooldownManager",
-    "suite_skin", "suite_tooltips", "suite_devMode",
+    "suite_shapes", "suite_skin", "suite_tooltips", "suite_devMode",
 }
 local function NavShape(items)
     local out = {}
@@ -1985,7 +1985,7 @@ local COMBAT_ROWS = "#combat suite_nameplates@combat suite_cooldownManager@comba
 local INTERFACE_ROWS = "#interface suite_actionbars@interface suite_minimap@interface suite_damageMeter@interface"
     .. " suite_bags@interface suite_chat@interface suite_dataTexts@interface suite_hud@interface"
 local hostShape = "home@nil #frames uf_player@frames " .. COMBAT_ROWS .. " " .. INTERFACE_ROWS
-    .. " #style opt_colors@style suite_skin@style suite_tooltips@style"
+    .. " #style opt_colors@style suite_shapes@style suite_skin@style suite_tooltips@style"
     .. " #general gameplay@general suite_qualityOfLife@general"
     .. " suite_devMode@general opt_misc@general profiles@general"
 assert(NavShape(M.navItems) == hostShape, "suite navigation: " .. NavShape(M.navItems))
@@ -2078,6 +2078,7 @@ assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " ..
         local cell = assert(T.navIconGrid[page.key], "HD icon missing: " .. page.key)
         local hostIcon = page.key == "suite_devMode" and cell[1] == 4 and cell[2] == 2
             or page.key == "suite_tooltips" and cell[1] == 4 and cell[2] == 0
+            or page.key == "suite_shapes" and cell[1] == 5 and cell[2] == 1
         assert(cell[1] >= 0 and cell[1] < 8 and (cell[2] == 3 or cell[2] == 4 or hostIcon), "invalid HD atlas cell")
         local key = cell[1] .. ":" .. cell[2]
         assert(not cells[key], "unrelated Suite pages share a navigation symbol")
@@ -2115,7 +2116,8 @@ M.navItems = {
 }
 Reattach()
 local legacyShape = "home@nil #frames uf_player@frames"
-    .. " #appearance opt_bars@appearance opt_misc@appearance suite_skin@appearance suite_tooltips@appearance "
+    .. " #appearance opt_bars@appearance opt_misc@appearance suite_shapes@appearance suite_skin@appearance"
+    .. " suite_tooltips@appearance "
     .. COMBAT_ROWS .. " " .. INTERFACE_ROWS
     .. " #features classpower@features gameplay@features suite_qualityOfLife@features"
     .. " suite_devMode@features profiles@features"
@@ -2410,6 +2412,13 @@ for _, key in ipairs(expected) do
     ctx.entry = { sections = {} }
     current = ctx
     M.pages[key].build(ctx)
+    -- A look column builds its rows when it first shows (these stubs run no OnShow): its tiles are the controls
+    -- of the shapes settings.
+    if key == "suite_shapes" then
+        local looks = optionsNS.ShapesPage.ui.looks
+        looks.frame.clip:SetWidth(700)
+        looks.frame.scripts.OnShow()
+    end
     -- This inventory visits category rows without opening their detail editors.
     -- The dedicated navigation contract covers the cold, selected-category build.
     if ctx.entry and ctx.entry.qualityOfLifeView then
@@ -4593,6 +4602,7 @@ do
     local previousRenderer = S.DrawSkyridingPreview
     local previewSuite = setmetatable({ Install = function() end, Text = Suite.Text,
         Public = Suite.Public, Finite = Suite.Finite }, { __index = S })
+    dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(previewSuite)
     assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Skyriding.lua"))("MSUF_Suite_QualityOfLife", { NS = Suite, Suite = previewSuite })
     S.DrawSkyridingPreview = assert(previewSuite.DrawSkyridingPreview)
     local shell = Toggle("skyriding", true)
@@ -4763,6 +4773,7 @@ local skinColor = { 0.4, 0.5, 0.6, 0.7 }
 MapkoSkin = {
     GetAPI = function() return nil end,
     addonName = "MSUF_Suite_Skin", DB = {}, ColorOrder = { { "accent", "ACCENT" } }, L = { ACCENT = "Accent" },
+    Geometry = { SetSuiteShapes = function() return false end },
     SourceText = function(key) return key == "ACCENT" and "Accent" or key end,
     Theme = {
         GetColorTable = function() return skinColor end,
@@ -4793,6 +4804,11 @@ assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin"
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", skin)
 assert(skin.Defaults.theme.look == "cleanModern" and skin.Defaults.theme.preset == "cleanModern")
 skin.DB = skin.CopyValue(skin.Defaults)
+-- The Shapes page reads the look's control shape (Shape.lua Legacy) and pushes its shapes to the engine; the
+-- look cards draw their plates through Resolve and ConfigureShape.
+skin.Geometry = { SetSuiteShapes = function() return false end,
+    LookControlShape = function() return skin.Defaults.geometry.controlShape end,
+    Resolve = function(spec) return spec end, ConfigureShape = function() end }
 local previewSurfaces = {}
 skin.Surface = { Attach = function(frame, spec) previewSurfaces[#previewSurfaces + 1] = spec.role; return frame end }
 skin.Surface.SkinOwnedButton = skin.Surface.Attach
@@ -4886,6 +4902,13 @@ local skinContext = { key = "suite_skin", width = 720, refreshers = {}, widgets 
 current = skinContext
 M.pages.suite_skin.build(skinContext)
 for _, fn in ipairs(skinContext.refreshers) do fn() end
+-- Skinning's look column builds its rows when it first shows: its Windows and menus and Buttons and switches Shape
+-- rows are the controls of shapes.windowsShape and shapes.controlsShape.
+do
+    local looks = optionsNS.EditorRegistry.Module("skinning").nav.ui.skinLooks
+    looks.frame.clip:SetWidth(700)
+    looks.frame.scripts.OnShow()
+end
 for _, widget in ipairs(skinContext.widgets) do
     assert(widget.rowKind ~= "color", "Skinning still renders an inline color box")
 end

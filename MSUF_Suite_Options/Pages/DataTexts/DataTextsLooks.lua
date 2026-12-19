@@ -130,7 +130,7 @@ local function Strip(parent, config, bar, sources)
     P.DataTextsPreview.ValueColor(style)
     style.bagBadge = bar and style.bagBadge and not config["bar" .. bar .. "Vertical"] or false
     if style.bagBadge then style.bagBadgeSize = math.min(style.bagBadgeSize, parent:GetHeight()) end
-    P.DataTextsPreview.PaintBackdrop(strip, style, style.borderEnabled and style.borderSize or 0)
+    P.DataTextsPreview.PaintBackdrop(strip, style, style.borderEnabled and style.borderSize or 0, parent:GetHeight())
     local font = sources and parent.menuFont or Suite.ResolveFont(style.font) or Suite.GlobalFontPath()
     strip.accent:SetHeight(sources and 3 or 2)
     local count, prefix = 0, bar and "bar" .. bar .. "Slot"
@@ -330,7 +330,7 @@ local function Spec(keys, values)
         end,
         looks = cards, keys = function() return keys end, values = values, paint = PaintCard,
         rows = { { kind = "tiles", title = "Add a ready-made bar", caption = "one click adds it to your screen",
-            columns = 3, minWidth = MINI_WIDTH + 12, height = 124, items = Presets(), paint = PaintPreset } },
+            columns = 3, minWidth = MINI_WIDTH + 12, height = 124, items = Presets(), paint = PaintPreset }, P.ShapeRow(ID) },
         wide = { title = "For all data bars", caption = "font, size, gold of all characters", click = OpenShared } }
 end
 

@@ -388,6 +388,76 @@ local function Visible(layerOn, key)
     return not layerOn or layerOn(key)
 end
 
+------------------------------------------------------------------ shapes
+-- The minimap target of the Shapes page (Core/Shape.lua). A Square map takes its family's corners from one mask that
+-- stretches over the map (tools/generate-shape-corners.py --minimap: 8/16/24 px at the default size); Circle and
+-- Wide keep their own shape. The map's own plates (drawer, flyout, quick strip, text boxes) take the family's panel
+-- and control shapes from the skin's painters (Integrations/MapkoSkin.lua). Read on paint, never per frame.
+local TARGET = "minimap"
+local MAP_ART = { rounded = {}, slanted = { {}, {} } }
+for size = 1, 3 do
+    MAP_ART.rounded[size] = MEDIA .. "Rounded" .. size .. ".tga"
+    for lean = 1, 2 do MAP_ART.slanted[lean][size] = MEDIA .. "Slant" .. lean .. "_" .. size .. ".tga" end
+end
+
+-- The map's art: Circle's disc, the family's shaped square, or nil for a plain rectangle.
+function Style.MapArt(c)
+    local shape = tonumber(c.shape) or SHAPE.SQUARE
+    if shape == SHAPE.CIRCLE then return CIRCLE end
+    if shape ~= SHAPE.SQUARE then return nil end
+    local Shape = NS.Shape
+    local family = Shape.Family(TARGET)
+    local art = family == "slanted" and MAP_ART.slanted[Shape.Lean(TARGET)] or MAP_ART[family]
+    return art and art[Shape.Size(TARGET)]
+end
+
+-- A plate's geometry: a control `height` tall (a pill or slanted caps), else a panel; nil while square.
+function Style.PlateShape(height)
+    local Shape, skin = NS.Shape, NS.Skin
+    local family, lean = Shape.Family(TARGET), Shape.Lean(TARGET)
+    if family == "square" then return nil end
+    if height then return skin.GetOwnedControlGeometry(height, family, lean) end
+    return skin.GetWindowShape(family, Shape.Size(TARGET), lean)
+end
+
+local painted = setmetatable({}, { __mode = "k" })
+-- True when `texture` needs a paint for this shape and colour (a repeat paints nothing), and the shape it had.
+local function Due(texture, shape, r, g, b, a)
+    local last = painted[texture]
+    if not last then
+        last = {}
+        painted[texture] = last
+    elseif last.shape == shape and last.r == r and last.g == g and last.b == b and last.a == a then
+        return false
+    end
+    local before = last.shape
+    last.shape, last.r, last.g, last.b, last.a = shape, r, g, b, a
+    return true, before
+end
+
+-- A plate texture in its geometry (PlateShape), or in the plain colour plates always had.
+function Style.PaintPlate(texture, shape, r, g, b, a)
+    local due, before = Due(texture, shape, r, g, b, a)
+    if due then NS.Skin.PaintPanelFill(texture, shape or false, before ~= nil, r, g, b, a) end
+end
+
+-- A shaped plate's one-pixel edge, made on `frame` on first use; hidden while square (the plate's four edges draw
+-- it). Returns the ring.
+function Style.PaintRing(frame, ring, shape, r, g, b)
+    if shape then
+        if not ring then
+            ring = frame:CreateTexture(nil, "BORDER")
+            ring:SetAllPoints(frame)
+        end
+        if Due(ring, shape, r, g, b, 1) then
+            NS.Skin.ShapeOwnedTexture(ring, shape, true)
+            ring:SetVertexColor(r, g, b, 1)
+        end
+    end
+    if ring then ring:SetShown(shape ~= nil) end
+    return ring
+end
+
 ------------------------------------------------------------------ paint steps
 local function PaintBackdrop(self, c, scale, width, height, layerOn)
     local alpha = (tonumber(c.styleBackdropAlpha) or 0) / 100
@@ -395,8 +465,9 @@ local function PaintBackdrop(self, c, scale, width, height, layerOn)
     if plate then
         local pad = (tonumber(c.styleBackdropPadding) or 0) * scale
         local r, g, b = RGB(c.styleBackdropColor)
-        if c.shape == SHAPE.CIRCLE then
-            Assign(self.backdrop, CIRCLE)
+        local art = width == height and Style.MapArt(c)
+        if art then
+            Assign(self.backdrop, art)
             self.backdrop:SetVertexColor(r, g, b, alpha)
         else
             self.backdrop._msufStyleTexture = nil

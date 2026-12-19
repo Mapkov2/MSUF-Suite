@@ -174,6 +174,9 @@ end
 -- The shipped context timers on each module's stub context.
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, suite, NS)
 local InCombatOption = dofile(root .. "/tools/tests/suite_test_support.lua").InCombatOption
+-- STYLE > Shapes stays square here: the painters paint the colors the screen always had.
+NS.Shape = { Revision = function() return 0 end, Family = function() return "square" end, Lean = function() return 1 end }
+NS.Skin = { PaintPanelFill = function(texture, _, _, r, g, b, a) texture:SetColorTexture(r, g, b, a) return false end }
 local private = { NS = NS, Suite = suite }
 assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local module = assert(installed)

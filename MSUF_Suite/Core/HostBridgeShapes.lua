@@ -1,0 +1,16 @@
+local _, Suite = ...
+local HostBridge = Suite.HostBridge
+-- MSUF's frame shapes: the interface MSUF_HostAPI.GetFrameShapes() hands out (HOST_API_SPEC.md, frame shapes
+-- addendum of 2026-12-19): Parts(), Label(part), Get(part) -> family, size, lean, Set(part, family, size, lean)
+-- -> changed (false in combat), Revision(). nil on hosts without it: STYLE > Shapes then lists no MSUF row and
+-- a global change leaves MSUF's frames as they are. Resolved at the first use that finds it, like the core API.
+local frameShapes
+function HostBridge.FrameShapes()
+    if not frameShapes then
+        local api = HostBridge.CoreAPI()
+        local get = api and api.GetFrameShapes
+        local shapes = type(get) == "function" and get() or nil
+        frameShapes = type(shapes) == "table" and shapes or nil
+    end
+    return frameShapes
+end

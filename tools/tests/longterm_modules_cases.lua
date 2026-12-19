@@ -364,6 +364,7 @@ local root, replacement = assert(arg[1]), arg[2] or "mask"
 local S = { Finite = function(v) return type(v) == "number" end, Public = function() return true end,
     Dispatch = function(fn, ...) return fn(...) end }
 local NS = { Safety = { IsForbidden = function() return false end },
+    MinimapStyle = { MapArt = function() end },
     MinimapShape = { SQUARE = 1, CIRCLE = 2, WIDE = 3 },
     MinimapVisibility = { ALWAYS = 1, IN_COMBAT = 2, OUT_OF_COMBAT = 3, MOUSEOVER = 4, NEVER = 5 }, MinimapAnchorPoints = {} }
 local P = { NS = NS, Suite = S }

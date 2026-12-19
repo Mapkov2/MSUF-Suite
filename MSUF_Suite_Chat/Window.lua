@@ -125,21 +125,7 @@ function C.ColorTab(self, visual, selected)
     end
     visual.tabLine:SetShown(C.HasTabStyle(c)
         and c.tabAccent and c.accentAlpha > 0 and selected)
-    if visual.tabFill then
-        local panels = c.tabIndividualPanels and c.tabPanel and c.panelAlpha > 0
-        local fill = selected and (c.tabActiveBackground or c.panelColor) or (c.tabInactiveBackground or c.panelColor)
-        Tint(visual.tabFill, fill, selected and (c.tabActiveAlpha or c.panelAlpha) or (c.tabInactiveAlpha or c.panelAlpha))
-        visual.tabFill:SetShown(panels == true)
-        local border = selected and (c.tabActiveBorder or c.borderColor) or (c.tabInactiveBorder or c.borderColor)
-        for i, edge in ipairs(visual.tabEdges) do
-            ApplyEdge(edge, visual.tabFill, i, panels and (c.tabBorderSize or 0) or 0, 0, 0, border, c.borderAlpha)
-            if c.borderTexture and c.borderTexture ~= "" then
-                edge:SetTexture(S.ResolveTexture(c.borderTexture) or c.borderTexture)
-                local r, g, b = RGB(selected and c.tabActiveBorder or c.tabInactiveBorder)
-                edge:SetVertexColor(r, g, b, c.borderAlpha / 100)
-            end
-        end
-    end
+    if visual.tabFill then C.PaintTabFill(visual, c, selected) end
 end
 local ColorTab = C.ColorTab
 
@@ -387,10 +373,11 @@ local function ApplyPanel(self, visual, frame, top)
     end
     visual.panel:SetShown(c.panelAlpha > 0)
     C.PaintGradient(visual, visual.panel, c)
+    local shaped = C.ShapeWindow(self, visual, frame, top)
     if frame == _G.ChatFrame1 then
-        local strip = M.dockStrip
+        local strip, dock = M.dockStrip, _G.GENERAL_CHAT_DOCK
         if not strip then
-            strip = Fill(_G.GENERAL_CHAT_DOCK, "BACKGROUND")
+            strip = Fill(dock, "BACKGROUND")
             M.dockStrip = strip
         end
         -- Blizzard anchors the dock three pixels above its primary chat frame.
@@ -401,6 +388,7 @@ local function ApplyPanel(self, visual, frame, top)
         strip:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", c.padding + (c.tabX or 0), c.tabY or 0)
         C.PaintDockGradient(strip, c)
         strip:SetShown(header == 0 and c.tabPanel and c.panelAlpha > 0)
+        C.ShapeStrip(M, dock, strip, visual.panel, shaped)
     end
     visual.headerRule:ClearAllPoints()
     local inset, y = header > 0 and 4 or 0, header > 0 and 5 or 0
@@ -424,7 +412,7 @@ local function ApplyPanel(self, visual, frame, top)
     end
     for side = 1, 4 do
         local edge = visual.edges[side]
-        ApplyEdge(edge, frame, side, c.borderSize, c.padding, top, c.borderColor, c.borderAlpha)
+        ApplyEdge(edge, frame, side, shaped and 0 or c.borderSize, c.padding, top, c.borderColor, c.borderAlpha)
         if c.borderTexture and c.borderTexture ~= "" then
             edge:SetTexture(S.ResolveTexture(c.borderTexture) or c.borderTexture)
             local r, g, b = RGB(c.borderColor)
@@ -476,13 +464,7 @@ local function ApplyInput(self, visual, frame, input)
         visual.inputEdges = {}
         for i = 1, 4 do visual.inputEdges[i] = Fill(input, "BORDER") end
     end
-    Tint(visual.input, c.inputColor, c.inputAlpha)
-    visual.input:SetShown(c.inputPanel and c.inputAlpha > 0)
-    for i = 1, 4 do
-        local edge = visual.inputEdges[i]
-        ApplyEdge(edge, visual.input, i, math.max(1, c.borderSize), 0, 0, c.borderColor, math.min(60, c.borderAlpha))
-        edge:SetShown(c.inputPanel and c.inputAlpha > 0 and c.borderSize > 0)
-    end
+    C.PaintInput(visual, input, c)
 end
 
 -- Suite.ChatState layout and window callbacks (a window's size follows
@@ -679,6 +661,7 @@ local function HideVisual(visual)
     C.ClearUnread(visual)
     C.ReleaseMessageFade(visual)
     visual.panel:Hide()
+    if visual.shapeBox then visual.shapeBox:Hide() end
     if visual.frame == _G.ChatFrame1 and M.dockStrip then M.dockStrip:Hide() end
     visual.headerRule:Hide()
     C.SeparatePanel(visual)
@@ -823,5 +806,5 @@ function C.DockGeometry()
 end
 
 -- The menu paints owned sample regions with the runtime surface painters.
-C.PreviewPanel, C.PreviewEdge = ApplyPanel, ApplyEdge
+C.PreviewPanel, C.ApplyEdge = ApplyPanel, ApplyEdge
 C.PreviewInput = ApplyInput

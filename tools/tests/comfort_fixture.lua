@@ -60,6 +60,10 @@ function F.New(root, forever)
     S.CreateFrame, S.CreateTexture, S.CreateFontString = Frame, Frame, Frame
     S.QoLStyle = function() return { background = "111111" } end
     S.QoLColor = function() end
+    -- STYLE > Shapes left Square, the profile default.
+    local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    Support.QoLSquareShapes(S)
+    Support.SquareShape(root, NS)
     local P = { NS = NS, Suite = S }
     function F.Load(name) return assert(loadfile(root .. "/" .. name))("test", P) end
     local E = { S = S, NS = NS, P = P, modules = modules, frames = frames, secret = secret, Frame = Frame }

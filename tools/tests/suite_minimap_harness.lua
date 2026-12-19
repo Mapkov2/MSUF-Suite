@@ -892,6 +892,7 @@ function H.New(root, client, options)
         if file == "Core/MinimizedWindows.lua" then break end
     end
     Load("MSUF_Suite/Core/HostBridge.lua", "MSUF_Suite", W.Suite)
+    Load("MSUF_Suite/Core/HostBridgeShapes.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/GlowBorder.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeRuntime.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeMenu.lua", "MSUF_Suite", W.Suite)

@@ -188,7 +188,15 @@ function HostBridge.SharedRoundedBars(target)
     return mask, edge, bars.roundedPowerBars ~= false, bars.roundedMouseover ~= false, cast
 end
 
-function HostBridge.ApplyNameplateShapeSlice(region, path)
+-- The core's bar masks (Media\Masks: rounded_clean_* and slanted_bar_*) and
+-- the 9-slice its rounded ones need (ShapeArt.lua).
+function HostBridge.HasBarShapeMedia()
+    local host = HostBridge.Namespace()
+    local surface = host and host.RoundedSurface
+    return surface ~= nil and surface.ApplyMediaSlice ~= nil
+end
+
+function HostBridge.ApplyBarShapeSlice(region, path)
     local host = HostBridge.Namespace()
     local surface = host and host.RoundedSurface
     if surface and surface.ApplyMediaSlice then surface.ApplyMediaSlice(region, path) end

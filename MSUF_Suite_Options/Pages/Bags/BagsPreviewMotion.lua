@@ -114,9 +114,7 @@ local function TabTravel(view)
         return
     end
     local record = Selection(view)
-    local r, g, b = Accent()
-    record.fill:SetColorTexture(r, g, b, .154)
-    for _, edge in ipairs(record.edges) do edge:SetColorTexture(r, g, b, .7) end
+    P.S.BagsPaintPreviewSelection(record, target:GetHeight(), Accent())
     record.frame:Show()
     record.group:Stop()
     local from, mode = record.at, Mode()
@@ -213,7 +211,7 @@ end
 local function PaintTabs(view)
     local r, g, b = Accent()
     for _, button in ipairs(view.preview.viewButtons or {}) do
-        button.surface:SetColorTexture(r, g, b, .065)
+        P.S.BagsPaintPreviewControl(button.surface, button:GetHeight(), r, g, b, .065)
         button.rule:SetColorTexture(r, g, b, .13)
     end
 end

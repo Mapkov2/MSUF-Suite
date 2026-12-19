@@ -96,6 +96,7 @@ Widget = function(parent, kind)
     function w:RegisterEvent() end
     function w:UnregisterAllEvents() end
     function w:UnregisterEvent() end
+    function w:GetStatusBarTexture() self.barFill = self.barFill or Widget(self, "Texture") return self.barFill end
     for _, name in ipairs({ "SetValue", "SetTexCoord", "SetColorTexture", "SetTexture", "SetAtlas", "SetAlpha",
         "SetJustifyH", "SetWordWrap", "SetTextColor", "SetStatusBarColor", "SetStatusBarTexture", "SetMinMaxValues",
         "SetOrientation" }) do
@@ -178,6 +179,7 @@ local Suite = {
     LootRollElements = catalog.LootRollElements,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/PreviewKit.lua"))("MSUF_Suite", Suite)
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(Suite)
 local qol = { NS = { AnchorPoints = { "CENTER" }, AnchorLabels = {} }, Suite = Suite, LootRollData = {} }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollList.lua"))("MSUF_Suite_QualityOfLife", qol)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollView.lua"))("MSUF_Suite_QualityOfLife", qol)

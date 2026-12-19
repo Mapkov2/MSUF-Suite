@@ -206,6 +206,7 @@ Data[#Data + 1] = function(BITS, ALL)
             { "*HeightPercent", B10, "bar_layout", geometry = "height" },
         },
         { "look",
+            { "uiShape", SH, "appearance" },
             { "buttonShape", SH, "appearance", basics = true },
             { "*RoundButtons", B12, "bar_layout", basics = true },
             { "borderArt", SH, "appearance", basics = true },

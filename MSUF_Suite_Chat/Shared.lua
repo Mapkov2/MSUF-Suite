@@ -118,9 +118,48 @@ function C.Fill(owner, layer)
     return texture
 end
 
+-- Suite fills a Shapes geometry slices (C.ShapeFill) take colour on their vertices, so the shape stays.
+local sliced = setmetatable({}, { __mode = "k" })
+function C.Color(texture, r, g, b, alpha)
+    if sliced[texture] then texture:SetVertexColor(r, g, b, alpha) else texture:SetColorTexture(r, g, b, alpha) end
+end
+
 function C.Tint(texture, hex, alpha)
     local r, g, b = RGB(hex)
-    texture:SetColorTexture(r, g, b, alpha / 100)
+    C.Color(texture, r, g, b, alpha / 100)
+end
+
+-- Slices a Suite fill to a Skin geometry (C.PanelShape, C.ControlShape; edge: its 1 px outline) once per geometry,
+-- nil gives it back square. A change leaves it clear for the caller's next colour; true when it changed.
+function C.ShapeFill(texture, geometry, edge)
+    if sliced[texture] == geometry then return false end
+    sliced[texture] = geometry
+    NS.Skin.ShapeOwnedTexture(texture, geometry, edge)
+    if geometry then texture:SetVertexColor(0, 0, 0, 0) else texture:SetColorTexture(0, 0, 0, 0) end
+    return true
+end
+
+-- The chat's family in the chat settings `c`: its own Shape, else square while the Skin round panel (panelRound, a
+-- legacy key of the chat target) is on, so its users keep today's square controls, else the global family.
+local function Family(c)
+    local Shape = NS.Shape
+    if c.panelRound and not Shape.IsExplicit("chat") then return "square" end
+    return Shape.Family("chat")
+end
+
+-- The chat's family (settings `c`, live or the menu sample's) as a Skin window shape (size: its corner size) or
+-- control shape; nil while square.
+function C.PanelShape(size, c)
+    local Shape = NS.Shape
+    local family = Family(c)
+    if family == "square" then return nil end
+    return NS.Skin.GetWindowShape(family, size or Shape.Size("chat"), Shape.Lean("chat"))
+end
+
+function C.ControlShape(height, c)
+    local family = Family(c)
+    if family == "square" or not S.Finite(height) or height <= 0 then return nil end
+    return NS.Skin.GetOwnedControlGeometry(height, family, NS.Shape.Lean("chat"))
 end
 
 -- A class token's color as "rrggbb", or nil while the token or its color is

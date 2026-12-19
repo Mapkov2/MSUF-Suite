@@ -95,6 +95,7 @@ S.SetFont = function(fontString) fontString.font = true end
 S.QoLStyleText = function(fontString) fontString.font = true end
 local module, mover
 S.Install = function(id, value) assert(id == "actionTracker"); module = value end
+Support.QoLSquareShapes(S)
 S.RegisterOwnedMover = function(id, element, spec)
     assert(id == "actionTracker" and element == "actions")
     mover = spec

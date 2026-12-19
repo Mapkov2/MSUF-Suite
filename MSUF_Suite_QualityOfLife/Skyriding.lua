@@ -219,7 +219,10 @@ local function Style(self)
     self.title:SetShown(framed)
     self.state:SetShown(framed)
     for _, edge in ipairs(self.edges) do edge:SetShown(framed) end
-    for _, edge in ipairs(self.edges) do Paint(edge, c.borderColor, c.borderSize > 0 and 1 or 0) end
+    -- The edges' colour carries their alpha: their region alpha is S.QoLSwapLines' (a shaped ring stands in).
+    local br, bg, bb = RGB(c.borderColor)
+    local borderAlpha = c.borderSize > 0 and 1 or 0
+    for _, edge in ipairs(self.edges) do edge:SetColorTexture(br, bg, bb, borderAlpha) end
     Paint(self.divider, c.borderColor, c.borderSize > 0 and 0.6 or 0)
     Paint(self.surgeTrack, c.trackColor, c.trackOpacity / 100)
     self.title:SetTextColor(RGB(c.accentColor))
@@ -241,11 +244,16 @@ local function Style(self)
             pip:SetStatusBarColor(r, g, b)
             StyleGloss(pip, c, index <= count and (row == self.wind and c.showSecondWind
                 or row == self.vigor and c.showVigor and c.vigorDisplay ~= 2))
+            S.QoLShapeBar("hud", pip, pip:GetStatusBarTexture(), pip.track)
         end
     end
     self.speed:SetStatusBarTexture(texture)
     StyleGloss(self.speed, c, c.showSpeed)
     Paint(self.speed.track, c.trackColor, c.trackOpacity / 100)
+    S.QoLShapeBar("hud", self.speed, self.speed:GetStatusBarTexture(), self.speed.track)
+    -- STYLE > Shapes: the panel clipped to the HUD's shape, a shaped ring for its frame lines.
+    local geometry = S.QoLShapePanel("hud", self.host, self.panel)
+    S.QoLSwapLines(self.edges, S.QoLRing(self.host, geometry, self.edges, c.borderSize), br, bg, bb, borderAlpha)
     -- The speed bar switches between these two colors while flying.
     self.accentR, self.accentG, self.accentB = RGB(c.accentColor)
     self.thrillR, self.thrillG, self.thrillB = RGB(c.thrillColor)

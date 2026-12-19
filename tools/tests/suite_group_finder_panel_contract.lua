@@ -162,6 +162,8 @@ GameRulesUtil = { IsPlayerAtEffectiveMaxLevel = function() return true end }
 local engine = { addonName = "MSUF_Suite_Skin", path = "", Client = { isForever = false } }
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", engine)
 engine.DB = engine.CopyValue(engine.Defaults)
+-- No look: the look's control shape (Geometry.LookControlShape) is the Skin default.
+engine.LookPresets = {}
 for _, file in ipairs({ "Rendering/Geometry.lua", "../tools/fixtures/appearance_safety.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", engine)
 end
@@ -169,6 +171,8 @@ local appearance = { OnAppearanceChanged = function() end }
 function engine.GetAPI() return appearance end
 NS.Client.IsAddOnLoaded = function() return false end
 assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", NS)
+-- STYLE > Shapes: the real ShapeArt getters (WindowFor, ControlFor) over the resolver kept square.
+Support.SquareShape(root, NS)
 local Skin, used = NS.Skin, {}
 for name, fn in pairs(Skin) do
     if type(fn) == "function" then
@@ -781,6 +785,30 @@ local work = used.ShapeOwnedTexture + used.MaskOwnedWindow
 panel.scripts.OnHide(panel); panel.scripts.OnShow(panel); e:Flush(); m:Refresh(); e:Flush()
 Check(used.ShapeOwnedTexture + used.MaskOwnedWindow == work and Framed("continuous_r8", 9.5, looks[1]),
     "an unchanged shape was applied again")
+-- The group finder's own Shape (target "groupFinder"): Square draws the frame square and keeps the Skin's
+-- control shape, Rounded takes the Shapes window shape and pills, Like everything the shell again.
+local shapes, own, revision = NS.Shape, nil, 0
+local follows = { shapes.Family, shapes.IsExplicit, shapes.Revision }
+shapes.Family = function() return own or "square" end
+shapes.IsExplicit = function() return own ~= nil end
+shapes.Revision = function() return revision end
+local function Own(family)
+    own, revision = family, revision + 1
+    m:Refresh(); e:Flush()
+end
+Own("square")
+Check(m.edges[1].shown and not m.mask.active and not m.outline.shown and Controls("round_r4", R4),
+    "its own Square kept the shell or lost the Skin's control shape")
+Own("rounded")
+Check(Framed("continuous_r16", 19.5, looks[1]) and Controls("pill_h20", PILL), "its own Rounded did not shape the panel")
+-- A Suite ring for a thicker border takes the Skin's 2 px edge of the same shape.
+Skin.ShapeOwnedTexture(m.outline, m.shape, 2)
+Check(Shaped(m.outline, "continuous_r16_edge2.png", { 19.5, 19.5, 19.5, 19.5 }) and OnDisk("continuous_r16_edge2.png"),
+    "a 2 px ring did not take the Skin's 2 px edge")
+Skin.ShapeOwnedTexture(m.outline, m.shape, true)
+Own(nil)
+Check(Framed("continuous_r8", 9.5, looks[1]) and Controls("round_r4", R4), "Like everything did not bring the shell back")
+shapes.Family, shapes.IsExplicit, shapes.Revision = follows[1], follows[2], follows[3]
 -- A setting reaches the open panel only through the bridge's appearance hook
 -- (it applies the module, so Refresh runs): never by polling or a redraw.
 local applied, geometry = 0, engine.DB.geometry

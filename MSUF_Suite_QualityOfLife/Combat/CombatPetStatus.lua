@@ -37,6 +37,7 @@ end
 local function Place(self)
     local c = self.config
     S.PaintQoLCard(ID, c, self.bg)
+    S.QoLShapeCard("combat", self.host, self.bg, self.stripe)
     S.PlaceHost(self.host, c)
 end
 

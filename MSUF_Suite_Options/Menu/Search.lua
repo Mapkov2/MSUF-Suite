@@ -123,7 +123,7 @@ end
 
 -- Page rows and FAQ answers: some module of the page can run here.
 local function PageAvailable(pageKey)
-    if pageKey == "suite_devMode" then return true end
+    if pageKey == "suite_devMode" or pageKey == "suite_shapes" then return true end
     if pageKey == "suite_skin" and SkinAvailable() then return true end
     for _, id in ipairs(P.order) do
         if (P.QoLOwners.PageFor(id) or P.catalog[id].page) == pageKey and ModuleAvailable(id) then return true end
@@ -720,6 +720,8 @@ function P.SearchRowAvailable(pageKey, settingKey, record)
         local rule = spec.rules[controlKey]
         if not rule or not spec.controlAvailable(rule, config) then return false end
     end
+    -- A settings-only module (Shapes) never turns on: its settings are no "Off" results.
+    if spec.settingsOnly then return true end
     return true, config.enabled ~= true or (featureSwitch and config[featureSwitch] ~= true)
 end
 

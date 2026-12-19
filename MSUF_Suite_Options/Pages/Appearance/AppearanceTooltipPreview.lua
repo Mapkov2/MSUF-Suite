@@ -607,7 +607,7 @@ Paint = function(preview)
         if r then -- the border color above
         elseif rich then r, g, b = header.r, header.g, header.b
         else r, g, b = preview.compact:GetTextColor() end
-        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b)
+        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape)
     else outline.frame:Hide() end
     PaintBorderHandle(preview, loot, outlined)
     handles.background:Show()

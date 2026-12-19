@@ -76,6 +76,27 @@ local function NewCell(parent, spellIDs)
     return { frame = frame, container = container, name = name }
 end
 
+-- STYLE > Shapes: the Cooldown manager's shape clips the fill and a shaped edge replaces the square one; painted
+-- again only after a shape setting changed. Square keeps the plain backdrop.
+local function PaintShape(view)
+    local Shape, Skin, id, frame = NS.Shape, NS.Skin, "cooldownManager", view.frame
+    if view.shapeRevision == Shape.Revision() then return end
+    view.shapeRevision = Shape.Revision()
+    local geometry = Skin.GetWindowShape(Shape.Family(id), Shape.Size(id), Shape.Lean(id))
+    if geometry or view.mask then view.mask = Skin.MaskOwnedWindow(frame, view.mask, geometry, frame.Center) end
+    local shaped = view.mask and view.mask.active == true or nil
+    if shaped then
+        view.edge = view.edge or frame:CreateTexture(nil, "BORDER")
+        view.edge:SetAllPoints(frame)
+        Skin.ShapeOwnedTexture(view.edge, geometry, true)
+        view.edge:SetVertexColor(.29, .34, .41, 1)
+    end
+    if view.shaped == shaped then return end
+    view.shaped = shaped
+    if view.edge then view.edge:SetShown(shaped == true) end
+    frame:SetBackdropBorderColor(.29, .34, .41, shaped and 0 or 1)
+end
+
 local function RosterMatches(view, units)
     if not view or view.count ~= #units then return false end
     for i = 1, #units do
@@ -141,6 +162,7 @@ function Display.Show(icon, label, spellIDs, units, haveTotem)
     if shownView == view and shownIcon == icon then return true end
     Display.Hide()
     local frame = view.frame
+    PaintShape(view)
     -- Match the visible totem icon when the slot itself is secret.
     if S.Public(haveTotem) then frame:SetAlpha(1) else frame:SetAlphaFromBoolean(haveTotem, 1, 0) end
     -- Only our outer Frame is repositioned. All AuraContainer configuration

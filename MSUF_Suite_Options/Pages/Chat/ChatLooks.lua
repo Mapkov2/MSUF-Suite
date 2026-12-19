@@ -136,5 +136,5 @@ function Looks.Spec()
     return { id = ID, page = "suite_chat", scope = "Chat", columns = 3, extraKey = "allTimestamps",
         stone = true, boldCards = true, before = "Before", moreCards = true, primaryCards = 9, minCardWidth = 176, cardHeight = 146,
         title = "Pick a look for the chat", caption = "Window, tabs and colors. Channels, tabs and size stay.",
-        looks = Looks.Cards(), keys = Looks.Keys, values = Looks.Values, paint = Looks.Paint, rows = { Looks.Extras() } }
+        looks = Looks.Cards(), keys = Looks.Keys, values = Looks.Values, paint = Looks.Paint, rows = { Looks.Extras(), P.ShapeRow(ID) } }
 end

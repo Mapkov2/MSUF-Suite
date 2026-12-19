@@ -258,6 +258,8 @@ function H.FakeSkin(profiles, active)
             PrepareProfile = function() return { enabled = true, icons = {} } end,
         },
         Theme = { StyleProfile = function() return true end },
+        -- STYLE > Shapes hands every loaded engine its window and control shapes (Square: unchanged).
+        Geometry = { SetSuiteShapes = function() return false end },
     }
     return H.skin
 end

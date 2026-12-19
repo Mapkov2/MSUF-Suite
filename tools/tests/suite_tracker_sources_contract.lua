@@ -252,7 +252,7 @@ local suite = { Client = { isMainline = true, isForever = forever }, Suite = { i
     Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,
-    HUDTextArgs = function() end }
+    HUDTextArgs = function() end, Shape = { Family = function() return "square" end } }
 local S = suite.Suite
 S.Public = function(value) return value ~= secret end
 S.Number = function(value) return S.Public(value) and type(value) == "number" and value == value end

@@ -106,6 +106,7 @@ function M:SetDungeonAbilities(text, expectedZone, expectedGuid, expectedConfig)
 end
 
 local function Place(self)
+    S.QoLShapeCard("hud", self.host, self.background, self.border)
     S.PlaceHost(self.host, self.config)
 end
 

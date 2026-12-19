@@ -43,12 +43,13 @@ local function New(view)
     return record
 end
 
-local function Paint(record, config)
-    if record.accent == config.accentColor then return end
-    record.accent = config.accentColor
-    local r, g, b = S.RGB(record.accent)
-    record.fill:SetColorTexture(r, g, b, .154)
-    for i = 1, 4 do record.edges[i]:SetColorTexture(r, g, b, .7) end
+-- target: the chosen tab; the box takes its control shape (Appearance.lua PaintSelection).
+local function Paint(record, config, target)
+    local look = P.BagAppearance
+    local height, epoch = look.ControlHeight(target), look.shapes.epoch
+    if record.accent == config.accentColor and record.epoch == epoch and record.height == height then return end
+    record.accent, record.epoch, record.height = config.accentColor, epoch, height
+    look.PaintSelection(record, height, S.RGB(record.accent))
 end
 
 -- Top-relative units survive content-fit height changes between views.
@@ -103,9 +104,9 @@ end
 function Selection.Refresh(view, config, geometryChanged)
     local record = view.tabSelection
     if not record or record.chrome ~= view.chrome then record = New(view) end
-    Paint(record, config)
     local target = view.tabs[config.inventoryView]
     if target and not target:IsShown() then target = nil end
+    Paint(record, config, target)
     local reset = geometryChanged or record.needsSnap or record.mode ~= config.animationMode
     record.mode = config.animationMode
     if record.selected == target and not reset then return end

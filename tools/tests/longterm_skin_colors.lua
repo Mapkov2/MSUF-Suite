@@ -20,7 +20,7 @@ Suite.InCombat=function() return false end
 MSUFSuite=Suite
 local skin={addonName='MSUF_Suite_Skin',DB=a,RootDB={activeProfile='A',profiles={A=a,B=b}},Database={},
     Client={isForever=false},IsCombatLocked=function() return false end,
-    Materials={},Defaults=Profile(.4),MicroColorSources={},LookPresets={},AppearanceRanges={},
+    Materials={},Geometry={LookControlShape=function() return 'round' end},Defaults=Profile(.4),MicroColorSources={},LookPresets={},AppearanceRanges={},
     ColorOrder={{'text','Text'}},SourceText=function(v) return v end,
     Registry={QueueRefresh=function() changes=changes+1 end,RefreshAll=function() end,NotifyListeners=function() end},
     Typography={Restore=function() end,ApplyConfigured=function() end},Adapters={ApplyAll=function() end},

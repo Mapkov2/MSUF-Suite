@@ -54,6 +54,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "look",
         { "shape", ALL, "shape", basics = true, previewShortcut = "size", shortcutLabel = "Minimap size" },
+        { "uiShape", ALL, "shape" },
         { "mapOpacity", ALL, "visibility", basics = true },
     },
     { "mouseZoom",

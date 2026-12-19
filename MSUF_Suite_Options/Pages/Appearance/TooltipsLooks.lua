@@ -293,7 +293,7 @@ local function Spec(openShared)
             { key = "minimal", name = "Minimal" }, { key = "dense", name = "Dense" },
             { key = "blizzard", name = "Blizzard", note = "The game's own" } },
         keys = Fields, values = Values, get = Get, write = Write, inheritedLook = InheritedLook,
-        paint = PaintCard, rows = { PlaceRow() },
+        paint = PaintCard, rows = { PlaceRow(), P.ShapeRow("tooltips") },
         wide = { title = "For all tooltips", caption = "font, colors, size, when hidden", click = openShared } }
 end
 

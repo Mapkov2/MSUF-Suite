@@ -230,9 +230,10 @@ local NS = {
     HostBridge = { SharedNameplateBars = function() return nil end, KickReady = function() return nil end },
 }
 for _, file in ipairs({ "Database", "SuiteCatalog", "HostBridge", "HostBridgeRuntime", "HostBridgeBars", "NameplateHostSettings",
-    "NameplateStyle", "NameplateShape", "NameplateGradient", "GlossMaterial", "NameplateDecor", "NameplateAuraDisplay", "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds", "Catalog/Nameplates", "Catalog/NameplateDependencies", "Catalog/NameplateExtensions", "Catalog/NameplateKinds" }) do
+    "NameplateStyle", "ShapeArt", "NameplateShape", "NameplateGradient", "GlossMaterial", "NameplateDecor", "NameplateAuraDisplay", "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds", "Catalog/Nameplates", "Catalog/NameplateDependencies", "Catalog/NameplateExtensions", "Catalog/NameplateKinds" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
+support.SquareShape(root, NS)
 local spec, Style = NS.SuiteCatalog.nameplates, NS.NameplateStyle
 local function Defaults()
     local config = {}

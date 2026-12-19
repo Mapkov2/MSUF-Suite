@@ -228,6 +228,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 local private = { NS=NS, Suite=S }
+Support.SquareShape(root, NS)
 Support.Load(root, "MSUF_Suite_BuffReminders", private, nil, { ["Bootstrap.lua"] = true })
 local module = assert(testModule)
 assert(private.BuffReminders and private.BuffReminders.FLASKS and private.BuffReminders.BuildEntries,

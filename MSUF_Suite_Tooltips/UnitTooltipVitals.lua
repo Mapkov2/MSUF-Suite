@@ -127,8 +127,8 @@ local function Create(parent, native)
 end
 
 local function ApplyMaterial(shape, style)
-    if shape.style == style then return end
-    shape.style = style
+    if shape.style == style and shape.material == config.barShape then return end
+    shape.style, shape.material = style, config.barShape
     if shape.fill ~= style.fill then
         FillTexture(shape.bar, style.fill)
         shape.fill = style.fill
@@ -137,6 +137,11 @@ local function ApplyMaterial(shape, style)
     if style.background == FILL then shape.bg:SetColorTexture(1, 1, 1, 1)
     else shape.bg:SetTexture(style.background) end
     shape.bg:SetVertexColor(unpack(style.tint))
+    -- A bar that never had a shape skips the painter while square.
+    if shape.material or shape.shaped then
+        shape.shaped = shape.material ~= nil
+        NS.SuiteCore().ShapeArt.ShapeBar(shape.bar, shape.material, shape.bar:GetStatusBarTexture(), shape.bg)
+    end
 end
 
 local function HideBar(shape)
@@ -557,6 +562,10 @@ local function ReadConfig(suite)
     config.health = ReadStyle("unitHealth", resolve)
     config.resource = ReadStyle("unitPower", resolve)
     config.healthText = ReadHealthText(suite, config.text)
+    -- The bars' Shapes material (STYLE > Shapes, Tooltips), read once per refresh.
+    local Shape = suite and suite.Shape
+    config.barShape = Shape and suite.ShapeArt.BarMaterial(Shape.Family("tooltips"), Shape.Size("tooltips"),
+        Shape.Lean("tooltips"))
     return mode, power
 end
 

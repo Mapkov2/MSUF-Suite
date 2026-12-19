@@ -16,15 +16,41 @@ function D.NewTimer(parent)
     return frame
 end
 
+-- STYLE > Shapes: the timer box takes the control shape of its height (a pill or slanted caps; nil while square),
+-- its border the shape's edge. Reshapes only when the geometry changed; returns it.
+local function ShapeTimer(frame, height)
+    local style, skin = M.style, P.NS.Skin
+    local shape = style.windowShape and skin.GetOwnedControlGeometry(height, style.shapeFamily, style.shapeLean) or nil
+    if frame.shape ~= shape then
+        skin.ShapeOwnedTexture(frame.background, shape)
+        if shape then
+            frame.ring = frame.ring or S.CreateTexture(frame, nil, "BORDER")
+            frame.ring:SetAllPoints(frame)
+            skin.ShapeOwnedTexture(frame.ring, shape, true)
+        end
+        frame.shape = shape
+    end
+    return shape
+end
+
 function D.PaintTimerStyle(frame)
     local c = M.config
     local width = c.timerDecimals and 5.5 or 4
     if c.timerFormat and c.timerFormat ~= D.TIMER_FORMAT.PLAIN then width = width + 1 end
     frame:SetSize(c.timerSize * width, c.timerSize + 8)
     local r, g, b = S.RGB(c.timerBackground)
-    frame.background:SetColorTexture(r, g, b, c.timerBackgroundAlpha / 100)
+    local shaped = ShapeTimer(frame, c.timerSize + 8) ~= nil
+    if shaped then
+        frame.background:SetVertexColor(r, g, b, c.timerBackgroundAlpha / 100)
+    else
+        frame.background:SetColorTexture(r, g, b, c.timerBackgroundAlpha / 100)
+    end
     r, g, b = S.RGB(c.timerBorderColor)
-    S.PlaceEdges(frame.edges, frame, c.timerBorderSize, r, g, b, 1)
+    S.PlaceEdges(frame.edges, frame, shaped and 0 or c.timerBorderSize, r, g, b, 1)
+    if frame.ring then
+        frame.ring:SetVertexColor(r, g, b, 1)
+        frame.ring:SetShown(shaped and c.timerBorderSize > 0)
+    end
     r, g, b = S.RGB(c.timerTextColor)
     frame.liveR, frame.liveG, frame.liveB = r, g, b
     frame.dim = c.timerDesaturate and r * .299 + g * .587 + b * .114 or nil

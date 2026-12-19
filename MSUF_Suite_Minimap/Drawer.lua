@@ -371,9 +371,17 @@ end
 local function StyleDrawer(c, size)
     toggle:SetSize(size, size)
     NS.MinimapStyle.PaintDrawerToggle(toggle.icon, c, toggle.highlight)
-    local r, g, b = MM.BorderRGB()
-    -- An opaque one-pixel outline inside the panel, in the border color.
-    S.PlaceEdges(panel.edges, panel, 1, r, g, b, 1)
+    MM.PaintPanel(panel, MM.BorderRGB())
+end
+
+-- A dark panel with an opaque one-pixel outline inside it in the border color: four edges, or the edge of its
+-- Shapes plate (MinimapStyle.PlateShape).
+function MM.PaintPanel(frame, r, g, b)
+    local style = NS.MinimapStyle
+    local shape = style.PlateShape()
+    style.PaintPlate(frame.back, shape, 0.05, 0.05, 0.05, 0.92)
+    frame.ring = style.PaintRing(frame, frame.ring, shape, r, g, b)
+    S.PlaceEdges(frame.edges, frame, shape and 0 or 1, r, g, b, 1)
 end
 local function ToggleShown(c)
     return not c.drawerMouseover or MM.Revealed() or panel:IsShown()

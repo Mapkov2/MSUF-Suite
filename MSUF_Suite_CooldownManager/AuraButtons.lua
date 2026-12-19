@@ -325,6 +325,8 @@ local function StyleBar(rec, part, lk, b, icon)
     bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", left and -bw or -lead, bw)
     bar:SetStatusBarTexture(lk.tex)
     bar:SetStatusBarColor(lk.fr, lk.fg, lk.fb, 1)
+    -- STYLE > Shapes: one compare once shaped (the container is made per shape: Ensure).
+    NS.ShapeArt.ShapeBar(bar, (rec.view or EMPTY).barMaterial, bar:GetStatusBarTexture(), bg)
     if rec.stackFill or part.markers then PlaceMarkers(rec, part, lk, bar) end
     -- The spark rides the fill's edge, under the texts (not while an owned
     -- timer draws the bar instead: part.external).

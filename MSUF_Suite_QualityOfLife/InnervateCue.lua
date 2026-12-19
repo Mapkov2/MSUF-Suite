@@ -35,7 +35,7 @@ local function Create(self)
     S.SetFont(subtitle, nil, 11, "OUTLINE")
     subtitle:SetTextColor(.68, .82, .92)
     host:Hide()
-    self.host, self.panel, self.edges, self.title, self.subtitle = host, panel, edges, title, subtitle
+    self.host, self.panel, self.edges, self.title, self.subtitle, self.icon = host, panel, edges, title, subtitle, icon
 
     -- This inert Suite-owned overlay never changes the protected unit frame.
     local glow = S.CreateFrame("Frame", nil, UIParent)
@@ -52,6 +52,8 @@ local function Place(self)
     local c = self.config
     local style = S.PaintQoLCard(ID, c, self.panel)
     for _, edge in ipairs(self.edges) do S.QoLColor(edge, style.accent) end
+    S.QoLShapeCard("combat", self.host, self.panel, nil, self.edges, style.accent, 1)
+    S.QoLShapeIcon("combat", self.host, self.icon)
     for _, edge in ipairs(self.glowEdges) do S.QoLColor(edge, style.accent) end
     self.title:SetTextColor(S.RGB(style.text))
     self.subtitle:SetTextColor(S.RGB(style.muted))

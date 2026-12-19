@@ -66,7 +66,7 @@ local function UpdateOutline(state)
         HideOutline(state)
         return
     end
-    local round = not matchTooltip and db.geometry.roundWindows == true
+    local round = not matchTooltip and NS.Geometry.ShapedWindows()
     if state.outline and (matchTooltip or round) then state.outline:Hide() end
     if state.roundOutline and not round then state.roundOutline:Hide() end
     if matchTooltip then

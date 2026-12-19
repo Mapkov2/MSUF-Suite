@@ -153,14 +153,18 @@ function Suite.GetOverview()
         local version = C_AddOns.GetAddOnMetadata("MSUF_Suite", "Version")
         displayVersion = type(version) == "string" and version or ""
     end
-    local order, enabled = S.order, 0
+    -- Settings only (Shapes) are no module.
+    local order, enabled, total = S.order, 0, 0
     for i = 1, #order do
-        if S.Config(order[i]).enabled == true then enabled = enabled + 1 end
+        if not S.catalog[order[i]].settingsOnly then
+            total = total + 1
+            if S.Config(order[i]).enabled == true then enabled = enabled + 1 end
+        end
     end
     local installation = Suite.Database.GetCharacterInstallationStatus()
     return {
         version = displayVersion,
-        total = #order,
+        total = total,
         enabled = enabled,
         needsSetup = installation ~= "complete" and installation ~= "skipped" and not Suite.SuiteProfiles.NewCharacterDefault(),
     }

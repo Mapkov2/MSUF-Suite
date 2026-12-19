@@ -86,6 +86,8 @@ function Widget:GetFrameLevel() return self.level end
 function Widget:GetWidth() return self.w end
 function Widget:GetHeight() return self.h end
 function Widget:GetFont() return self.font, 12, "" end
+-- A tracking bar hands its fill to STYLE > Shapes (ShapeArt.ShapeBar); square never touches it.
+function Widget:GetStatusBarTexture() return self end
 function Widget:GetCountdownFontString()
     self.countdown = self.countdown or New("FontString", self)
     return self.countdown
@@ -138,6 +140,7 @@ local NS = {}
 for _, file in ipairs({ "Core/Platform.lua", "Core/Database.lua", "Core/SuiteCatalog.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite/" .. file))("MSUF_Suite", NS)
 end
+dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, NS)
 do
     local B = NS.CatalogBuild
     local original = B.Module

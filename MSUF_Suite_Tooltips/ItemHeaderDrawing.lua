@@ -45,6 +45,13 @@ function Card.CreateBacking(parent, level)
     if NS.Surface.Attach(frame, BACKING) then return frame end
 end
 
+-- The unified card's Shapes panel (STYLE > Shapes, Tooltips); nil while square or without the Skin addon.
+function Card.Shape()
+    local suite = NS.SuiteCore()
+    local Shape = suite.Shape
+    return suite.Skin.GetWindowShape(Shape.Family("tooltips"), Shape.Size("tooltips"), Shape.Lean("tooltips"))
+end
+
 function Card.SetUnifiedHeader(target, unified)
     if (target.unified == true) == unified then return end
     NS.Surface.SetVisible(target.frame, not unified)
@@ -118,7 +125,8 @@ function Card.CreateOutline(parent, detached)
     return { frame = frame, edges = edges }
 end
 
-function Card.PaintOutline(target, top, bottom, r, g, b)
+-- shape: the card's Shapes panel (Card.Shape): rings of that shape (the Skin's window outline) instead of the edges.
+function Card.PaintOutline(target, top, bottom, r, g, b, shape)
     local mode = Setting("borderMode")
     if mode == "native" then
         if target.frame:IsShown() then target.frame:Hide() end
@@ -131,8 +139,18 @@ function Card.PaintOutline(target, top, bottom, r, g, b)
     for index, edge in ipairs(target.edges) do
         if index <= 2 then edge:SetHeight(width) else edge:SetWidth(width) end
         edge:SetColorTexture(r, g, b, a)
+        edge:SetShown(not shape)
     end
-    local frame = target.frame
+    local frame, paint, level = target.frame, target.ringPaint, target.frame:GetFrameLevel()
+    -- The ring is several textures: a new tooltip repaints it only when its shape, width, colour or level changed.
+    if (shape or target.ring) and (not paint or paint.shape ~= shape or paint.width ~= width or paint.r ~= r
+        or paint.g ~= g or paint.b ~= b or paint.a ~= a or paint.level ~= level) then
+        target.ring = NS.SuiteCore().Skin.PaintRoundedWindowOutline(frame, target.ring, shape and width or 0, r, g, b,
+            a, nil, level, true, true, shape)
+        paint = paint or {}
+        target.ringPaint = paint
+        paint.shape, paint.width, paint.level, paint.r, paint.g, paint.b, paint.a = shape, width, level, r, g, b, a
+    end
     if target.top ~= top or target.bottom ~= bottom then
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", top, "TOPLEFT")

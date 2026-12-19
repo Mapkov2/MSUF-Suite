@@ -788,6 +788,8 @@ function Database.SanitizeProfile(profile)
         local rule = NS.SuiteCore().SuiteCatalog.tooltipAppearance.rules.tooltipLayout
         safe.theme.tooltipLayout = rule.copy(layout)
     end
+    local lookShape = type(profile.theme) == "table" and profile.theme.lookControlShape
+    if IsListed(NS.ControlShapes, lookShape) then safe.theme.lookControlShape = lookShape end
     MigrateWindowSwitch(profile, safe)
     CopyMotionOptions(profile.theme, safe.theme)
     CopyAdapterSwitches(profile.skins, safe.skins)

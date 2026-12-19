@@ -102,6 +102,8 @@ local function SpellButton(self, parent)
     button.cooldown = S.CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     button.cooldown:SetAllPoints()
     button.cooldown:SetDrawEdge(false)
+    button.cooldowns = { button.cooldown }
+    S.QoLShapeIcon("hud", button, button.icon, button.cooldowns)
     button:SetScript("OnEnter", Tooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return button
@@ -468,6 +470,14 @@ function M:Disable()
     self.running, self.shown, self.spells = nil, nil, nil
 end
 
+-- STYLE > Shapes: the spell icons and swipes take the HUD's shape; a new button takes it when it is made, and
+-- the guard makes a repeat free. The flyout and the popup stay square: the Skin refuses masks on secure frames.
+local function Shape(self)
+    for _, button in ipairs(self.buttons) do S.QoLShapeIcon("hud", button, button.icon, button.cooldowns) end
+    local popup = self.popup
+    if popup then S.QoLShapeIcon("hud", popup.cast, popup.cast.icon, popup.cast.cooldowns) end
+end
+
 -- Lays out the listed portals (Shown) in the flyout.
 local function Layout(self, shown)
     self.shown = shown
@@ -497,6 +507,7 @@ local function Layout(self, shown)
     ShowButton(self)
     if self.popup and not self.config.joinPopup then self.popup:Hide() end
     WatchCooldowns(self)
+    Shape(self)
 end
 
 function M:Rescan()

@@ -92,6 +92,8 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     provider.ShapeRadii = { 4, 6, 8, 12, 16, 20, 24 }
     provider.DB.enabled = true
     provider.DB.geometry = { family = "continuous", radius = 8, windowRadius = 24, roundWindows = false }
+    -- No look: the look's control shape (Geometry.LookControlShape) is the Skin default.
+    provider.LookPresets, provider.Defaults = {}, { geometry = { controlShape = "round" } }
     provider.Safety = {
         CanCreateRegions = function() return true end,
         HasMethod = function(target, key) return type(target[key]) == "function" end,
@@ -104,6 +106,10 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     W.S.SetMany("bags", { look = 3, windowPresentation = W.NS.BagsPresentation.PANEL,
         backpackBorderStyle = W.NS.BagsBorderStyle.CUSTOM, backpackBorderColor = "ff0000",
         backpackBorderWidth = 4, backpackBorderOpacity = 45 })
+    -- The resolver's rule (Core/Shape.lua RoundsAllWindows): the bags are Like everything, so Round all windows wins.
+    W.NS.Shape.RoundsAllWindows = function()
+        return provider.DB.geometry.roundWindows == true and W.NS.Skin.WindowsEnabled() == true
+    end
     provider.DB.geometry.roundWindows = true
     api:OnAppearanceChanged("geometry", "roundWindows")
     local mask = assert(style[2].shellMask, "enabling rounded windows did not repaint the custom-border backpack")

@@ -95,6 +95,7 @@ local function Build()
     back:SetAllPoints(frame)
     back:SetColorTexture(.04, .05, .07, .96)
     M.back = back
+    S.QoLShapePanel("windows", frame, back)
     local title = S.CreateFontString(frame, nil, "OVERLAY")
     title:SetPoint("TOPLEFT", 8, -8)
     S.SetFont(title, nil, 12, "")
@@ -235,6 +236,8 @@ function M:Enable()
 end
 function M:Refresh()
     self.offset = 0
+    -- STYLE > Shapes: the panel beside the mail window takes the windows' shape (made in Build, changed here).
+    if self.frame then S.QoLShapePanel("windows", self.frame, self.back) end
     self.job:Request()
 end
 function M:Disable()

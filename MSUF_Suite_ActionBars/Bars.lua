@@ -452,9 +452,9 @@ function AB.LayoutBar(bar)
         background:ClearAllPoints()
         background:SetPoint("TOPLEFT", header, "TOPLEFT", x - px, y + py)
         background:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", x + px, y - py)
-        local shape = config[keys.BackgroundBorder] == 0 and (config[keys.BackgroundShape] or 1) or 1
+        local shape = NS.ActionBarBackgroundShape(config[keys.BackgroundBorder], config[keys.BackgroundShape])
         local alpha = config[keys.BackgroundAlpha] / 100
-        if shape > 1 or bar.roundedPanel then
+        if shape ~= 1 or bar.roundedPanel then
             bar.roundedPanel = NS.Skin.PaintBarFill(background, shape, bar.roundedPanel, red, green, blue, alpha)
         else
             background:SetColorTexture(red, green, blue, alpha)

@@ -16,9 +16,11 @@ local function Color(texture, hex, alpha)
 end
 Appearance.Color = Color
 
-function Appearance.Paint(bar)
+-- thickness: the bar's configured height, which its shape's corners must fit (STYLE > Shapes).
+function Appearance.Paint(bar, thickness)
     local style, background = bar.style, bar.background
     local pixel = bar.pixelUnit or 1
+    local shaped = P.NS.ShapeDataTextStrip(bar, bar.visual, thickness, style, background, bar.gradient, bar.accent)
     local fade = style.backgroundEnabled and style.backgroundGradient
     background:SetShown(style.backgroundEnabled == true and not fade)
     bar.gradient:SetShown(fade == true)
@@ -39,7 +41,7 @@ function Appearance.Paint(bar)
     end
     for i = 1, 4 do
         local edge = bar.border[i]
-        edge:SetShown(style.borderEnabled == true)
+        edge:SetShown(style.borderEnabled == true and not shaped)
         if style.borderEnabled then
             Color(edge, style.borderColor, .85)
             if i <= 2 then edge:SetHeight(style.borderSize * pixel) else edge:SetWidth(style.borderSize * pixel) end

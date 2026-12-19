@@ -37,7 +37,7 @@ local STYLES = {
 -- frameStyle: Full box, Top and bottom lines, Corner brackets;
 -- frameColorSource: Classic gold, Headline color, Custom color
 -- (MSUF_Suite/Core/Catalog/HUD.lua).
-local FRAME_LINES, FRAME_CORNERS = 2, 3
+local FRAME_BOX, FRAME_LINES, FRAME_CORNERS = 1, 2, 3
 local FRAME_HEADLINE, FRAME_CUSTOM = 2, 3
 local GOLD_R, GOLD_G, GOLD_B = .96, .81, .44
 local CORNER_LENGTH = 24
@@ -76,14 +76,26 @@ function Art.Create(parent, createTexture, createFontString)
     background:SetPoint("TOPLEFT", PANEL_INSET, -PANEL_TOP)
     background:SetPoint("BOTTOMRIGHT", -PANEL_INSET, PANEL_BOTTOM)
     return { parent = parent, createTexture = createTexture, background = background, accents = {}, inset = 14, cleanLevel = false,
-        border = {}, frameCount = 0, revision = 0,
+        border = {}, frameCount = 0, rings = {}, ringCount = 0, revision = 0,
         title = Text(parent, createFontString), subtitle = Text(parent, createFontString),
         biome = NS.AnnouncementBiomes and Text(parent, createFontString) or nil }
 end
 
+-- STYLE > Shapes (HUD): the panel's geometry, read on Art.Theme; nil while square.
+local function PanelShape()
+    local Shape = NS.Shape
+    local family = Shape.Family("hud")
+    return family ~= "square" and NS.Skin.GetWindowShape(family, Shape.Size("hud"), Shape.Lean("hud")) or nil
+end
+
 function Art.PaintBackground(art, r, g, b, opacity)
     art.backgroundOpacity = opacity
-    art.background:SetColorTexture(r, g, b, opacity)
+    if art.shape or art.backgroundShaped then
+        art.backgroundShaped = NS.Skin.PaintPanelFill(art.background, art.shape or false, art.backgroundShaped, r, g, b,
+            opacity)
+    else
+        art.background:SetColorTexture(r, g, b, opacity)
+    end
     art.background:SetShown(opacity > 0)
 end
 
@@ -118,13 +130,35 @@ local function FrameColor(art)
 end
 
 local function PaintFrame(art)
-    if art.frameCount == 0 then return end
+    if art.frameCount == 0 and art.ringCount == 0 then return end
     local r, g, b = FrameColor(art)
     for index = 1, art.frameCount do art.border[index]:SetColorTexture(r, g, b, art.frameAlpha) end
+    for index = 1, art.ringCount do art.rings[index]:SetVertexColor(r, g, b, art.frameAlpha) end
+end
+
+-- A shaped Full box: one ring of the panel's shape per pixel of thickness, inwards like the box's edges.
+local function PlaceRings(art, count)
+    for index = 1, count do
+        local ring = art.rings[index]
+        if not ring then
+            ring = art.createTexture(art.parent, nil, "BORDER")
+            art.rings[index] = ring
+        end
+        local inset = index - 1
+        ring:ClearAllPoints()
+        ring:SetPoint("TOPLEFT", PANEL_INSET + inset, -PANEL_TOP - inset)
+        ring:SetSize(PANEL_WIDTH - 2 * inset, PANEL_HEIGHT - 2 * inset)
+        NS.Skin.ShapeOwnedTexture(ring, art.shape, true)
+        ring:Show()
+    end
+    for index = count + 1, #art.rings do art.rings[index]:Hide() end
+    art.ringCount = count
 end
 
 local function PlaceFrame(art, shape, thickness)
-    local parts = shape == 0 and {} or FrameParts(shape, thickness)
+    local rings = shape == FRAME_BOX and art.shape and thickness or 0
+    PlaceRings(art, rings)
+    local parts = (shape == 0 or rings > 0) and {} or FrameParts(shape, thickness)
     for index, part in ipairs(parts) do
         local edge = art.border[index]
         if not edge then
@@ -151,8 +185,8 @@ local function LayoutFrame(art, config)
     local thickness, alpha = config.frameThickness or 1, (config.frameOpacity or 48) / 100
     local source = config.frameColorSource or 1
     local custom = source == FRAME_CUSTOM and config.frameColor or nil
-    if art.frameShape ~= shape or art.frameThickness ~= thickness then
-        art.frameShape, art.frameThickness = shape, thickness
+    if art.frameShape ~= shape or art.frameThickness ~= thickness or art.frameGeometry ~= art.shape then
+        art.frameShape, art.frameThickness, art.frameGeometry = shape, thickness, art.shape
         PlaceFrame(art, shape, thickness)
         art.revision = art.revision + 1
     end
@@ -335,6 +369,7 @@ end
 function Art.Theme(art, config, skin, level, prepared)
     local theme = prepared or Art.PrepareTheme(config, skin)
     local clean = Art.UseCleanLevel(config, level)
+    art.shape = PanelShape()
     if art.cleanLevel ~= clean then
         art.cleanLevel, art.placed = clean, nil
         art.subtitle:SetWordWrap(clean)

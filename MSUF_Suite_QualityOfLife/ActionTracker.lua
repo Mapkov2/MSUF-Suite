@@ -165,6 +165,8 @@ local function Style(self)
         row.panel:SetShown(not iconsOnly)
         row.stripe:SetShown(not iconsOnly)
         row.rule:SetShown(not iconsOnly)
+        S.QoLShapePanel("combat", row.frame, row.panel, row.stripe, row.rule)
+        S.QoLShapeIcon("combat", row.frame, row.icon)
         row.marker:SetShown(not iconsOnly and c.showChevron)
         row.name:SetShown(not iconsOnly and c.showNames)
         if c.glossEnabled or row.glossIconActive then

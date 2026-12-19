@@ -243,6 +243,7 @@ end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Test", namespace)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Test", namespace)
+assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("Test", namespace)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("Test", namespace)
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, namespace)
 local private = { NS = namespace }

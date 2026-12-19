@@ -17,6 +17,7 @@ local function Texture()
     function texture:SetWidth() end
     function texture:Show() self.shown = true end
     function texture:Hide() self.shown = false end
+    function texture:SetShown(shown) self.shown = shown == true end
     return texture
 end
 local fills = 0
@@ -105,11 +106,15 @@ local C = { M = M, Fill = function() fills = fills + 1; return Texture() end, Ti
     texture.hex, texture.tint = hex, alpha
 end }
 local NS = { Safety = { IsForbidden = function(frame) return frame.forbidden == true end },
-    IsCombatLocked = function() return true end, ChatBubbleSources = catalogNS.ChatBubbleSources }
+    IsCombatLocked = function() return true end, ChatBubbleSources = catalogNS.ChatBubbleSources,
+    -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: bubbles keep today's square paint.
+    Shape = { Family = function() return "square" end } }
 -- The production listener helper (Shared.lua) registers the bubble events.
 local shared = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", shared)
 C.ListenInCombat = shared.Chat.ListenInCombat
+C.Color, C.ShapeFill, C.PanelShape = shared.Chat.Color, shared.Chat.ShapeFill, shared.Chat.PanelShape
+C.ShapeOutline = function(edges) assert(not edges.ring, "square bubbles drew a shaped outline") end
 assert(loadfile(root .. "/MSUF_Suite_Chat/Bubbles.lua"))("MSUF_Suite_Chat", { NS = NS, Suite = S, Chat = C })
 -- The OnUpdate scanner runs while it is shown; each frame advances time.
 local function Frames(seconds, step)

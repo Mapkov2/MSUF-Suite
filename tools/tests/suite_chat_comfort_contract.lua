@@ -195,7 +195,9 @@ end
 local chatLocked = false
 local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return false end,
     ChatSoundChannels = catalogNS.ChatSoundChannels, ChatLineLimits = catalogNS.ChatLineLimits,
-    ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock() }
+    ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock(),
+    -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: the copy button keeps its square fill.
+    Shape = { Family = function() return "square" end } }
 -- A temporary whisper box (its window's isTemporary) is never a permanent box.
 NS.ChatState.IsPermanentBox = function(box) return box.temporary ~= true end
 local themed, repaint, skin, tone

@@ -72,7 +72,10 @@ local secret = newproxy()
 local NS = { Suite = S, Text = S.Text, Public = function(value) return not rawequal(value, secret) end,
     String = function(value) if type(value) == "string" then return value end end }
 NS.Host = { Finite = function(value) return type(value) == "number" end, MSUFMedia = {},
-    Safety = { IsForbidden = function() return false end }, InCombat = function() return inCombat end }
+    Safety = { IsForbidden = function() return false end }, InCombat = function() return inCombat end,
+    -- STYLE > Shapes stays square here.
+    Shape = { Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end },
+    ShapeArt = { BarMaterial = function() end, ShapeBar = function() end } }
 function NS.Number(value) if NS.Host.Finite(value) then return value end end
 S.ContextMenu = function(button, generator, ...)
     menu = {

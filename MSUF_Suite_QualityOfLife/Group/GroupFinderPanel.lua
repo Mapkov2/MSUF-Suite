@@ -233,13 +233,15 @@ function Panel.Ring(owner)
     return ring
 end
 
--- Gives every control the Skin's control shape for its height, or its square
--- look back, and repaints the ones that changed. Show and refresh call it; a
--- redraw only paints. The difficulty list takes a button's shape: a pill as
--- tall as the list would be a capsule.
+-- Gives every control its control shape for its height (ShapeArt.ControlFor
+-- of the target "groupFinder": Square keeps the Skin's control shape), or its
+-- square look back, and repaints the ones that changed. Show and refresh call
+-- it; a redraw only paints. The difficulty list takes a button's shape: a pill
+-- as tall as the list would be a capsule.
 function Panel.Shape(skin, style)
+    local ControlFor = NS.ShapeArt.ControlFor
     for _, control in ipairs(Panel.controls) do
-        local shape = skin.GetOwnedControlGeometry(control:GetHeight())
+        local shape = ControlFor("groupFinder", control:GetHeight())
         if shape ~= control.shape then
             control.shape = shape
             skin.ShapeOwnedTexture(control.fill, shape)
@@ -252,7 +254,7 @@ function Panel.Shape(skin, style)
             PaintControl(control, style)
         end
     end
-    local list, shape = Panel.list, skin.GetOwnedControlGeometry(G.button)
+    local list, shape = Panel.list, ControlFor("groupFinder", G.button)
     if shape == list.shape then return end
     list.shape = shape
     skin.ShapeOwnedTexture(list.fill, shape)

@@ -215,8 +215,8 @@ local function Tracker(ui, mode)
     if filterTop then FilterBar(ui, filterTop, id == "complete" or questing and c.groupReadyQuests) end
     local height = math.min(c.height, math.max(70, -y + 10))
     Tag(ui, "tracker")
-    local background = Fill(ui, 0, 0, width, height,
-        { Color(c, "backgroundColor", { .035, .039, .047 }, "surface") }, c.backgroundOpacity / 100)
+    local color, alpha = { Color(c, "backgroundColor", { .035, .039, .047 }, "surface") }, c.backgroundOpacity / 100
+    local background = V.ShapePanel(Fill(ui, 0, 0, width, height, color, alpha), color[1], color[2], color[3], alpha)
     background:SetDrawLayer("BACKGROUND", -1)
     if showGroup and c.floatingQuestItem and c.showQuestItems and ITEM_GROUPS[id] then
         local size = c.questItemSize

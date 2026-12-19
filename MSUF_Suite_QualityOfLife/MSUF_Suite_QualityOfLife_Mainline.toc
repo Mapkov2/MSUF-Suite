@@ -148,6 +148,7 @@ NativeExperienceBar.lua
 Experience\ExperienceTrack.lua
 Experience\ExperienceBarText.lua
 Experience\ExperienceOptimizer.lua
+Experience\ExperienceBarShape.lua
 Experience\ExperienceBar.lua
 Experience\ExperienceBarSlot.lua
 ActionTracker.lua

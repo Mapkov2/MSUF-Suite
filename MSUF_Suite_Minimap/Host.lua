@@ -317,7 +317,6 @@ function MM.EnsureFrames()
     local edges = {}
     for i = 1, 4 do edges[i] = S.CreateTexture(border, nil, "BORDER") end
     local disc = S.CreateTexture(border, nil, "BACKGROUND")
-    disc:SetTexture(MEDIA .. "Circle.tga")
     disc:SetPoint("CENTER", host, "CENTER")
     local clip = S.CreateFrame("Frame", nil, host)
     clip:SetAllPoints(host)
@@ -334,7 +333,6 @@ function MM.EnsureFrames()
     MM.outerEdges = {}
     for i = 1, 4 do MM.outerEdges[i] = S.CreateTexture(border, nil, "BORDER") end
     MM.outerDisc = S.CreateTexture(border, nil, "BACKGROUND", nil, -3)
-    MM.outerDisc:SetTexture(MEDIA .. "Circle.tga")
     MM.outerDisc:SetPoint("CENTER", host, "CENTER")
     MM.host, MM.borderFrame, MM.edges, MM.disc, MM.clip, MM.park = host, border, edges, disc, clip, park
     MM.mapLevel = level + 3
@@ -393,17 +391,21 @@ local function EnsureShadows()
         -- is a template name, so leave it nil before the negative draw level.
         for side = 1, 4 do ring.edges[side] = S.CreateTexture(MM.borderFrame, nil, "BACKGROUND", nil, -8 + step) end
         ring.disc = S.CreateTexture(MM.borderFrame, nil, "BACKGROUND", nil, -8 + step)
-        ring.disc:SetTexture(MEDIA .. "Circle.tga")
         ring.disc:SetPoint("CENTER", MM.host, "CENTER")
         shadows[step] = ring
     end
     MM.shadows = shadows
     return shadows
 end
+-- The map's art while the map is square: Circle's disc or a Shapes family's
+-- square (MinimapStyle.MapArt).
+local function MapArt(c)
+    return MM.width == MM.height and NS.MinimapStyle.MapArt(c) or nil
+end
 -- Four edges of a square ring outside the host, from inner to outer distance
--- (the border is the ring from 0 to its thickness), plus the matching disc
--- behind a round map, whose own mask cuts the ring.
-local function PlaceRing(edges, disc, inner, outer, r, g, b, alpha, shown, round)
+-- (the border is the ring from 0 to its thickness), or the map's art as a
+-- disc behind the map, whose own mask cuts the ring.
+local function PlaceRing(edges, disc, inner, outer, r, g, b, alpha, shown, art)
     local host = MM.host
     local top, bottom, left, right = edges[1], edges[2], edges[3], edges[4]
     local band = outer - inner
@@ -425,15 +427,16 @@ local function PlaceRing(edges, disc, inner, outer, r, g, b, alpha, shown, round
     right:SetWidth(band)
     for i = 1, 4 do
         edges[i]:SetColorTexture(r, g, b, alpha)
-        edges[i]:SetShown(shown and not round)
+        edges[i]:SetShown(shown and not art)
     end
+    if art then disc:SetTexture(art) end
     disc:SetSize(MM.width + outer * 2, MM.height + outer * 2)
     disc:SetVertexColor(r, g, b, alpha)
-    disc:SetShown(shown and round)
+    disc:SetShown(shown and art ~= nil)
 end
 
 -- Three fading rings past the border; created the first time a shadow shows.
-local function ApplyShadows(c, thickness, shadow, round)
+local function ApplyShadows(c, thickness, shadow, art)
     local shadows = shadow > 0 and EnsureShadows() or MM.shadows
     if not shadows then return end
     local r, g, b = S.RGB(c.shadowColor)
@@ -441,7 +444,7 @@ local function ApplyShadows(c, thickness, shadow, round)
         local ring = shadows[step]
         local alpha = c.shadowAlpha / 100 * SHADOW_STRENGTHS[step]
         PlaceRing(ring.edges, ring.disc, thickness + shadow * (step - 1) / 3, thickness + shadow * step / 3,
-            r, g, b, alpha, shadow > 0 and alpha > 0, round)
+            r, g, b, alpha, shadow > 0 and alpha > 0, art)
     end
 end
 
@@ -467,17 +470,23 @@ function MM.ApplyBorder()
     local skinned, outset = MM.style:PaintIconSkin(c, MM.width, MM.height, MM.host, true)
     local thickness = skinned and 0 or MM.BorderWidth()
     local r, g, b = BorderRGB()
-    local round = c.shape == SHAPE.CIRCLE
-    PlaceRing(MM.edges, MM.disc, 0, thickness, r, g, b, c.borderAlpha / 100, thickness > 0, round)
+    local art = MapArt(c)
+    PlaceRing(MM.edges, MM.disc, 0, thickness, r, g, b, c.borderAlpha / 100, thickness > 0, art)
     local outerSize = skinned and 0 or (c.outerBorderSize or 0) * MM.Pixel()
     local inner = thickness + (c.outerBorderGap or 4) * MM.Pixel()
     local or_, og, ob = S.RGB(c.outerBorderColor or "000000")
-    PlaceRing(MM.outerEdges, MM.outerDisc, inner, inner + outerSize, or_, og, ob, 1, outerSize > 0, round)
+    PlaceRing(MM.outerEdges, MM.outerDisc, inner, inner + outerSize, or_, og, ob, 1, outerSize > 0, art)
     local shadow = (skinned or c.shadowShown == false) and 0 or c.shadowSize * MM.Pixel()
-    ApplyShadows(c, thickness, shadow, round)
+    ApplyShadows(c, thickness, shadow, art)
     local outer = ClampOutside(c, math.max(outset, thickness + shadow, outerSize > 0 and inner + outerSize or 0))
     MM.host:SetClampRectInsets(-outer, outer, outer, -outer)
-    NS.PaintGlowBorder(MM, MM.borderFrame, MM.host, not round and thickness > 0)
+    NS.PaintGlowBorder(MM, MM.borderFrame, MM.host, not art and thickness > 0)
+end
+
+-- The map's mask: its art, else the plain square (also while a Wide map shows the mouseover size) or Wide's band.
+local function MapMask(c)
+    return MapArt(c) or c.shape == SHAPE.WIDE and MM.hoverGeometryActive and MASKS[SHAPE.SQUARE] or MASKS[c.shape]
+        or MASKS[SHAPE.CIRCLE]
 end
 
 local function Nudge(map)
@@ -507,9 +516,7 @@ function MM.ApplyHybrid()
         local current = mask:GetTexture()
         MM.hybridTexture = S.Public(current) and current or HYBRID_MASK
     end
-    local shape = M.config.shape
-    local texture = shape == SHAPE.CIRCLE and MM.hybridTexture
-        or shape == SHAPE.WIDE and MM.hoverGeometryActive and MASKS[SHAPE.SQUARE] or MASKS[shape] or MASKS[SHAPE.CIRCLE]
+    local texture = M.config.shape == SHAPE.CIRCLE and MM.hybridTexture or MapMask(M.config)
     mask:SetTexture(texture, WRAP, WRAP)
     MM.hybridShaped = true
 end
@@ -547,8 +554,7 @@ function MM.ApplyMap(nudge)
     Placing("placingMap", WriteMap, map, size)
     map:SetHitRectInsets(xBand, xBand, yBand, yBand)
     clip:SetClipsChildren(c.shape == SHAPE.WIDE or width ~= height)
-    map:SetMaskTexture(c.shape == SHAPE.WIDE and MM.hoverGeometryActive and MASKS[SHAPE.SQUARE]
-        or MASKS[c.shape] or MASKS[SHAPE.CIRCLE])
+    map:SetMaskTexture(MapMask(c))
     BlobScalars(map, c.shape == SHAPE.CIRCLE and 1 or 0)
     MM.ApplyHybrid()
     if nudge then Nudge(map) end

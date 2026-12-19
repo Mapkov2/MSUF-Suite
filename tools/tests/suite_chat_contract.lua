@@ -8,6 +8,8 @@ local NS = {
     IsCombatLocked = function() return lockdown end,
     InCombat = function() return inCombat or lockdown end,
     RestrictedNotice = function() return "Blizzard blocks this right now." end,
+    -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: today's square chrome.
+    Shape = { Family = function() return "square" end },
 }
 local S = {}
 S.SuppressHostElement = function(id, key, claim)

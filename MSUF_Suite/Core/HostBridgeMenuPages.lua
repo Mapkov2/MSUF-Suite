@@ -87,6 +87,14 @@ function HostBridge.OpenUnitFrameTooltipSettings()
         "msufsuite.skin.unitTooltipMode")
 end
 
+-- MSUF's All frames > Frame shape (STYLE > Shapes, the MSUF row's ›) through the host's own Open (Back returns to
+-- Shapes); false in combat or on a host without it (the row is only listed where the host hands out frame shapes).
+function HostBridge.OpenFrameShapeSettings()
+    local frames = HostBridge.FrameShapes()
+    local open = frames and frames.Open
+    return open ~= nil and open() == true
+end
+
 function HostBridge.OpenSharedAggroBorder(menu)
     local search = menu.SearchBridge
     if not (search and search.OpenSearchTarget) then return end

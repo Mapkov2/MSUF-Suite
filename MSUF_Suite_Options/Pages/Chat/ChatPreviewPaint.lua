@@ -156,7 +156,7 @@ function Paint.Refresh(ui)
     if not parts.sample:IsVisible() then return end
     local config = P.S.Config(ID)
     local changed = P.PreviewCanvas.Changed(parts.settings, config, P.catalog[ID].rules)
-    local font = P.Suite.GlobalFontPath()
+    local font, shapes = P.Suite.GlobalFontPath(), P.Suite.Shape.Revision()
     local ready = P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatStylePreviewFonts")
     local painter = P.S.ChatPaintMenuPreview -- Optional until the Chat runtime finishes loading.
     local nativeChanged = ready and P.S.ChatPreviewSnapshot(parts)
@@ -165,11 +165,11 @@ function Paint.Refresh(ui)
     local zs = z and (z.selected or z.partScale) or false
     local zx, zy = z and z.x or 0, z and z.y or 0
     if not changed and not nativeChanged and parts.fontPath == font and parts.fontReady == ready and parts.viewWidth == ui.width
-        and parts.painter == painter and parts.fitHeight == ui.fitHeight
+        and parts.painter == painter and parts.fitHeight == ui.fitHeight and parts.shapes == shapes
         and parts.zoomScale == zs and parts.zoomX == zx and parts.zoomY == zy then
         return
     end
-    parts.fontPath, parts.fontReady, parts.viewWidth = font, ready, ui.width
+    parts.fontPath, parts.fontReady, parts.viewWidth, parts.shapes = font, ready, ui.width, shapes
     parts.painter, parts.fitHeight, parts.zoomScale, parts.zoomX, parts.zoomY = painter, ui.fitHeight, zs, zx, zy
     local width = config.lockWindowSize and config.windowWidth or parts.nativeWidth or 420
     local height = config.lockWindowSize and config.windowHeight or parts.nativeHeight or 180

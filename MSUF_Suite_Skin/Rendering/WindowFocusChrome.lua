@@ -547,7 +547,7 @@ local function UpdateDimmed(state, windows, uiScale, rounding)
 end
 
 function Chrome.UpdateWindows(windows, needsVeil, uiScale)
-    local rounding = needsVeil and NS.DB.geometry.roundWindows == true
+    local rounding = needsVeil and NS.Geometry.ShapedWindows()
     if rounding then
         -- Clear windows may never have needed their native children scanned.
         -- Read their actual shell before checking coverage of other windows.

@@ -101,6 +101,7 @@ local function Release(view)
     view.painted = nil
     view.fill:Hide()
     for i = 1, 4 do view.edges[i]:Hide() end
+    if view.edges.ring then view.edges.ring:Hide() end
     local region = view.region
     if view.appliedPath ~= nil then
         local path, size = region:GetFont()
@@ -186,13 +187,16 @@ local function Paint(view, keys)
     fill:ClearAllPoints()
     fill:SetPoint("TOPLEFT", region, "TOPLEFT", -pad, pad)
     fill:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", pad, -pad)
-    fill:SetColorTexture(look.fillR, look.fillG, look.fillB, look.alpha)
+    local shape = M.bubbleShape
+    C.ShapeFill(fill, shape)
+    C.Color(fill, look.fillR, look.fillG, look.fillB, look.alpha)
     fill:Show()
     for i = 1, 4 do
         local edge = view.edges[i]
         edge:SetColorTexture(look.edgeR, look.edgeG, look.edgeB, 1)
-        edge:Show()
+        edge:SetShown(not shape)
     end
+    C.ShapeOutline(view.edges, fill, shape, true, look.edgeR, look.edgeG, look.edgeB, 1)
     view.painted = keys
 end
 
@@ -327,6 +331,8 @@ function C.BubblesRefresh(self)
         return
     end
     PrepareLooks(c)
+    -- Bubbles are small: small corners whatever the corner size.
+    M.bubbleShape = C.PanelShape(1, c)
     -- Changed settings reach the bubbles already styled.
     for _, view in pairs(views) do
         local keys = view.source

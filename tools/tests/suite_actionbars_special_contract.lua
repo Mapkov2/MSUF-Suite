@@ -153,4 +153,34 @@ do
     choose({ autoAddSpells = 1 })
     assert(values.AutoPushSpellToActionBar == "1", "restore overwrote a later player choice")
 end
+-- STYLE > Shapes: while Button shape Square follows a shape, the extra button's plain border is that shape's ring;
+-- an own Button shape keeps the square border these buttons had before Shapes.
+do
+    local border
+    local function Frame()
+        local frame = { textures = {} }
+        for _, name in ipairs({ "EnableMouse", "SetFrameLevel", "ClearAllPoints", "SetPoint", "SetBackdrop", "Show",
+            "SetAllPoints", "SetTexture", "SetVertexColor" }) do frame[name] = function() end end
+        function frame:SetBackdropBorderColor(_, _, _, a) self.borderAlpha = a end
+        function frame:SetShown(on) self.shown = on end
+        function frame:CreateTexture() local texture = Frame(); self.textures[#self.textures + 1] = texture return texture end
+        return frame
+    end
+    local shapeConfig = { styleSpecialButtons = true, borderSize = 1, buttonShape = 1 }
+    local shapeAB = { M = { active = true, config = shapeConfig, context = { Coalesce = function()
+            return { Request = function() end, Cancel = function() end } end } },
+        ENUM = { BUTTON_SHAPE = { SQUARE = 1, CIRCLE = 2 } }, specialEpoch = 1,
+        style = { br = 1, bg = 1, bb = 1, ring = "rounded ring", texts = {} } }
+    local shapeS = { Finite = S.Finite, CreateFrame = function() border = Frame() return border end }
+    ExtraActionButton1 = { HookScript = function() end, GetFrameLevel = function() return 5 end }
+    ZoneAbilityFrame = nil
+    assert(loadfile(root .. "/MSUF_Suite_ActionBars/ExtraButtons.lua"))("MSUF_Suite_ActionBars",
+        { NS = { InCombat = function() return false end }, Suite = shapeS, ActionBars = shapeAB })
+    shapeAB.SyncSpecialButtons()
+    local ring = border.textures[1]
+    assert(ring and ring.shown == true and border.borderAlpha == 0, "a followed shape draws the extra button's ring")
+    shapeConfig.buttonShape, shapeAB.style.ring, shapeAB.specialEpoch = 2, "circle ring", 2
+    shapeAB.SyncSpecialButtons()
+    assert(ring.shown == false and border.borderAlpha == 1, "an own Button shape keeps the extra button square")
+end
 print("Action bars: special styles, deferred refresh and persisted CVar routing passed")

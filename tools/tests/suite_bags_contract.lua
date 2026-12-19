@@ -350,6 +350,10 @@ state.IsSecret = function() return false end
 state.Safety = { IsForbidden = function() return false end,
     CanAccessFrame = function(frame) return S.Public(frame) and type(frame) == "table" end }
 state.PublicText = function(value) return S.Public(value) and type(value) == "string" and value ~= "" and value or nil end
+-- The shape resolver and the skin's painters (Core/Shape.lua, Integrations/MapkoSkin.lua) answer Square here.
+state.Shape = dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape()
+assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", state)
+state.Skin = { LoadedEngine = function() end, GetWindowShape = function() end }
 -- The host bridge's getters (font epoch) read MSUF's globals at call time.
 dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, state)
 assert(loadfile(root .. "/MSUF_Suite/Core/SessionGold.lua"))("MSUF_Suite", state)

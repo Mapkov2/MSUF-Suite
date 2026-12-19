@@ -27,6 +27,7 @@ local function Level(row, frame, layer, automatic, detail)
 end
 
 function D.StyleRowSurfaces(row)
+    D.ShapeRow(row)
     if row.kind ~= "list" then return end
     local c = M.config
     Level(row, row.bar, c.barsLayer, row:GetFrameLevel() + 1, 0)

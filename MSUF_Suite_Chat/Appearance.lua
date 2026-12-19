@@ -1,7 +1,120 @@
 local _, P = ...
-local S = P.Suite
+local NS, S = P.NS, P.Suite
 local C = P.Chat
 local NATIVE_FADE = { { "GetTimeVisible", "SetTimeVisible" }, { "GetFadeDuration", "SetFadeDuration" } }
+
+------------------------------------------------------------------ shapes
+-- The chat draws its Shapes family (STYLE > Shapes, the Chat page's Shape row): the window box takes the Skin's
+-- window shape, tabs, the input line and buttons its control shape; nil is square, today's paint. Apply paths read
+-- them (C.PanelShape, C.ControlShape in Shared.lua); every painter keeps the geometry it drew and makes no client
+-- call for the same one again.
+
+-- A shaped control's 1 px outline over `fill` in place of its straight `edges` (it keeps the ring), shown while
+-- it has a geometry and `shown`.
+function C.ShapeOutline(edges, fill, geometry, shown, r, g, b, alpha)
+    local ring = edges.ring
+    if geometry and not ring then
+        ring = C.Fill(fill:GetParent(), "BORDER")
+        ring:SetAllPoints(fill)
+        edges.ring = ring
+    end
+    if not ring then return end
+    C.ShapeFill(ring, geometry, true)
+    shown = geometry ~= nil and shown == true
+    if shown then C.Color(ring, r, g, b, alpha) end
+    ring:SetShown(shown)
+end
+
+-- The window's box inside its four edges (the panel, its fade and the header rule) in the window shape: one mask
+-- over the box and a shaped outline as its border. The Skin round panel (its own shape), a border texture or an
+-- inner border keep it square. Returns the geometry drawn; nil: the caller draws the straight edges.
+function C.ShapeWindow(self, visual, frame, top)
+    local c = self.config
+    local geometry = not c.panelRound and not c.insetBorder and (c.borderTexture or "") == ""
+        and C.PanelShape(nil, c) or nil
+    local box = visual.shapeBox
+    if geometry and not box then
+        box = S.CreateFrame("Frame", nil, frame)
+        visual.shapeBox = box
+    end
+    if not box then return nil end
+    if box.padding ~= c.padding or box.top ~= top then
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, top)
+        box:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", c.padding, -c.padding)
+        box.padding, box.top = c.padding, top
+    end
+    box:Show()
+    local mask = NS.Skin.MaskOwnedWindow(box, visual.shapeMask, geometry, visual.panel, visual.headerRule,
+        visual.gradientLeft, visual.gradientRight)
+    visual.shapeMask = mask
+    geometry = mask and mask.active and geometry or nil
+    local width = geometry and c.borderAlpha > 0 and c.borderSize or 0
+    if visual.outlineShape ~= geometry or visual.outlineWidth ~= width or visual.outlineColor ~= c.borderColor
+        or visual.outlineAlpha ~= c.borderAlpha then
+        visual.outlineShape, visual.outlineWidth, visual.outlineColor, visual.outlineAlpha =
+            geometry, width, c.borderColor, c.borderAlpha
+        local r, g, b = S.RGB(c.borderColor)
+        visual.outline = NS.Skin.PaintRoundedWindowOutline(box, visual.outline, width, r, g, b, c.borderAlpha / 100,
+            nil, nil, true, true, geometry)
+    end
+    visual.shapeGeometry = geometry
+    return geometry
+end
+
+-- The dock strip over the tab row is the top of the box: its own mask, from the strip down to the panel's bottom,
+-- gives it the same shape (holder keeps the mask; owner: the strip's frame).
+function C.ShapeStrip(holder, owner, strip, panel, geometry)
+    local box = holder.stripBox
+    if geometry and not box then
+        box = S.CreateFrame("Frame", nil, owner)
+        box:SetPoint("TOPLEFT", strip, "TOPLEFT")
+        box:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT")
+        holder.stripBox = box
+    end
+    if box then holder.stripMask = NS.Skin.MaskOwnedWindow(box, holder.stripMask, geometry, strip) end
+end
+
+-- A tab's own background and edges (Individual tab backgrounds), in the control shape while one is set.
+function C.PaintTabFill(visual, c, selected)
+    local panels = c.tabIndividualPanels and c.tabPanel and c.panelAlpha > 0
+    local textured = c.borderTexture and c.borderTexture ~= ""
+    local geometry = panels and not textured and C.ControlShape(c.tabHeight or 24, c) or nil
+    C.ShapeFill(visual.tabFill, geometry)
+    local fill = selected and (c.tabActiveBackground or c.panelColor) or (c.tabInactiveBackground or c.panelColor)
+    C.Tint(visual.tabFill, fill, selected and (c.tabActiveAlpha or c.panelAlpha) or (c.tabInactiveAlpha or c.panelAlpha))
+    visual.tabFill:SetShown(panels == true)
+    local border = selected and (c.tabActiveBorder or c.borderColor) or (c.tabInactiveBorder or c.borderColor)
+    local size = panels and (c.tabBorderSize or 0) or 0
+    for i, edge in ipairs(visual.tabEdges) do
+        C.ApplyEdge(edge, visual.tabFill, i, geometry and 0 or size, 0, 0, border, c.borderAlpha)
+        if textured then
+            edge:SetTexture(S.ResolveTexture(c.borderTexture) or c.borderTexture)
+            local r, g, b = S.RGB(selected and c.tabActiveBorder or c.tabInactiveBorder)
+            edge:SetVertexColor(r, g, b, c.borderAlpha / 100)
+        end
+    end
+    local r, g, b = S.RGB(border)
+    C.ShapeOutline(visual.tabEdges, visual.tabFill, geometry, size > 0 and c.borderAlpha > 0, r, g, b, c.borderAlpha / 100)
+end
+
+-- The input line's background and edges, in the control shape while one is set.
+function C.PaintInput(visual, input, c)
+    local shown = c.inputPanel and c.inputAlpha > 0
+    local bordered = shown and c.borderSize > 0
+    local geometry = shown and C.ControlShape(c.inputHeight > 0 and c.inputHeight or input:GetHeight(), c) or nil
+    local alpha = math.min(60, c.borderAlpha)
+    C.ShapeFill(visual.input, geometry)
+    C.Tint(visual.input, c.inputColor, c.inputAlpha)
+    visual.input:SetShown(shown)
+    for i = 1, 4 do
+        local edge = visual.inputEdges[i]
+        C.ApplyEdge(edge, visual.input, i, math.max(1, c.borderSize), 0, 0, c.borderColor, alpha)
+        edge:SetShown(bordered and not geometry)
+    end
+    local r, g, b = S.RGB(c.borderColor)
+    C.ShapeOutline(visual.inputEdges, visual.input, geometry, bordered, r, g, b, alpha / 100)
+end
 
 -- Own only textures; native text, clipping and message heights stay native.
 function C.PaintGradient(visual, panel, config)

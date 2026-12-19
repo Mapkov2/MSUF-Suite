@@ -447,4 +447,13 @@ do
     end
 end
 
+-- The HUD Shape row stays editable with the Objectives tracker off: the other HUD modules draw that shape too.
+do
+    local on, rules = P.Get("objectives", "enabled"), P.catalog.objectives.rules
+    P.Set("objectives", "enabled", false)
+    assert(P.RuleEnabled("objectives", rules.uiShape) and not P.RuleEnabled("objectives", rules.backgroundColor),
+        "the HUD Shape row greys out while the Objectives tracker is off")
+    P.Set("objectives", "enabled", on)
+end
+
 print("ok suite_hud_basics_view_contract " .. flavor)

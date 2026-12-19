@@ -194,6 +194,7 @@ local NS = {
 }
 NS.InCombat = Support.InCombat(root, function() return combat end, function() return combat end)
 _G.MSUFSuite = NS
+Support.SquareShape(root, NS)
 do
     local core = { Suite = {} }
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", core)

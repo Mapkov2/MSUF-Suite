@@ -79,7 +79,7 @@ S.Install = function(id, module) S.instances[id] = module end
 local NS = { Safety = { IsForbidden = function() return false end },
     HUDTextArgs = function() end, Dispatch = S.Dispatch, Public = S.Public, Suite = S,
     IsCombatLocked = InCombatLockdown, ResolveFont = S.ResolveFont, GlobalFontPath = S.GlobalFontPath,
-    RGB = S.RGB, Finite = S.Finite, Text = S.Text }
+    RGB = S.RGB, Finite = S.Finite, Text = S.Text, Shape = { Family = function() return "square" end } }
 local Context = Support.ModuleTimers(root, S, NS)
 local active, originalParents, nextProtected = {}, {}, false
 AchievementAlertSystem = { alertFramePool = {} }

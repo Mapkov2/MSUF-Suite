@@ -106,6 +106,8 @@ end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Suite", private.NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("Suite", private.NS)
+plateSupport.SquareShape(root, private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastSettings.lua"))("Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Nameplates", private)

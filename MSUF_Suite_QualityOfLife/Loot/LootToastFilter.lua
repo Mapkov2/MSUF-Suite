@@ -62,6 +62,13 @@ end
 
 local ItemArrived
 
+-- STYLE > Shapes: a toast's fill and accent clipped to the loot shape and its icon shaped, when it is made and
+-- on refresh; a loot only fills it.
+local function Shape(frame)
+    S.QoLShapePanel("loot", frame, frame.bg, frame.accent)
+    S.QoLShapeIcon("loot", frame, frame.icon)
+end
+
 -- An item the client has no data for yet: its toast waits for
 -- GET_ITEM_INFO_RECEIVED of that item and is filtered and shown then, once.
 local function Wait(self, itemLink, quantity)
@@ -142,6 +149,7 @@ local function Slot(self, index)
     local frame = self.toasts[index]
     if not frame then
         frame = MakeToast(self.host, index)
+        Shape(frame)
         frame.expire = function()
             NS.HUDVisibility.Fade(frame, 0, self.config.fadeOut, Dismiss)
         end
@@ -319,6 +327,7 @@ function S.DrawLootToastFilterPreview(parent, config, item)
     if shown then
         local toast = host.toast
         PaintToast(toast, S.QoLStyle(config), config)
+        Shape(toast)
         toast.icon:SetTexture(item.icon or SAMPLE_ICON)
         toast.name:SetText(item.name)
         SetQuantity(toast, item.quantity)
@@ -405,7 +414,10 @@ function M:Refresh()
     SyncGoals(self)
     S.PlaceHost(self.host, self.config)
     local style = S.QoLStyle(self.config)
-    for _, frame in ipairs(self.toasts) do PaintToast(frame, style, self.config) end
+    for _, frame in ipairs(self.toasts) do
+        PaintToast(frame, style, self.config)
+        Shape(frame)
+    end
     HideAll(self)
     StopWaiting(self)
     if S.editMode then ShowSamples(self) end

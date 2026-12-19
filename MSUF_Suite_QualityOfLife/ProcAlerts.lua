@@ -53,8 +53,8 @@ local function CreateCue(host)
     fade:SetDuration(.44)
     fade:SetSmoothing("IN_OUT")
     frame:Hide()
-    return { frame = frame, line = line, icon = icon, text = text, pulse = pulse, fade = fade,
-        cooldown = cooldown, stacks = stacks }
+    return { frame = frame, background = background, line = line, icon = icon, text = text, pulse = pulse,
+        fade = fade, cooldown = cooldown, cooldowns = { cooldown }, stacks = stacks }
 end
 
 local function Prepare(self)
@@ -268,6 +268,11 @@ end
 
 function Module:Refresh()
     Prepare(self)
+    -- STYLE > Shapes: each cue card clipped to the combat helpers' shape, once per refresh.
+    for _, cue in ipairs(self.cues) do
+        S.QoLShapePanel("combat", cue.frame, cue.background, cue.line)
+        S.QoLShapeIcon("combat", cue.frame, cue.icon, cue.cooldowns)
+    end
     Clear(self)
     RefreshFilter(self)
     S.PlaceHost(self.host, self.config)

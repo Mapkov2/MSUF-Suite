@@ -109,6 +109,7 @@ local function CreateBackdrops(panel)
     rightBackdrop:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
     rightBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
     rightBackdrop:SetWidth(540)
+    return { leftBackdrop, rightBackdrop }
 end
 
 -- The character model, its fallback portrait and the equipment slots.
@@ -194,13 +195,14 @@ local function Create(self)
     panel:SetPoint("CENTER", host, "CENTER", 0, 0)
     panel:SetSize(2040, 1120)
     panel:EnableMouse(false)
-    CreateBackdrops(panel)
+    self.backdrops = CreateBackdrops(panel)
     CreateStage(self, panel)
     CreateTexts(self, panel)
     local close = S.CreateFrame("Button", nil, panel)
     close:SetSize(168, 36)
     close:SetPoint("BOTTOM", panel, "BOTTOM", 0, 64)
-    Fill(close, "BACKGROUND", .09, .09, .10, .96):SetAllPoints()
+    self.closeFill = Fill(close, "BACKGROUND", .09, .09, .10, .96)
+    self.closeFill:SetAllPoints()
     local caption = Label(close, 16, GOLD, S.BlizzardText("CLOSE", "Close"))
     caption:SetPoint("CENTER")
     close:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
@@ -407,6 +409,21 @@ local function EnterCombat(self)
     Hide(self)
 end
 
+-- STYLE > Shapes (HUD): the backdrops as panels and Close as a control, painted on a show after a shape change.
+local shaped = {}
+local function PaintShapes(self)
+    local Shape, Skin = NS.Shape, NS.Skin
+    if self.shapeRevision == Shape.Revision() then return end
+    self.shapeRevision = Shape.Revision()
+    local family, lean = Shape.Family("hud"), Shape.Lean("hud")
+    local panel = family ~= "square" and Skin.GetWindowShape(family, Shape.Size("hud"), lean)
+    local button = family ~= "square" and Skin.GetOwnedControlGeometry(36, family, lean) or false
+    for _, backdrop in ipairs(self.backdrops) do
+        shaped[backdrop] = Skin.PaintPanelFill(backdrop, panel or false, shaped[backdrop], .004, .008, .014, .92)
+    end
+    shaped[self.closeFill] = Skin.PaintPanelFill(self.closeFill, button, shaped[self.closeFill], .09, .09, .10, .96)
+end
+
 -- The panel fits the screen at the UIParent visual scale, although the host
 -- lives under WorldFrame.
 local function PanelScale(self)
@@ -416,6 +433,7 @@ end
 
 local function Show(self)
     Create(self)
+    PaintShapes(self)
     self.name:SetText(PlayerDisplayName())
     local class = PublicText((UnitClass("player"))) or ""
     local level = UnitLevel("player")

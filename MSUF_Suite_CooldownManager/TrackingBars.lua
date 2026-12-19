@@ -120,6 +120,7 @@ function TrackingBars.Style(icon, view)
     bar.chargeSegments, bar.chargeDim = view.barChargeSegments == true, view.barChargeDim ~= false
     bar.segmentStyle = nil
     bar.bg:SetColorTexture(0, 0, 0, (view.barBgAlpha or K.BAR_BG_ALPHA) / 100)
+    NS.ShapeArt.ShapeBar(bar, view.barMaterial, bar:GetStatusBarTexture(), bar.bg)
     bar.direction = view.barFill == K.BAR_FILL.FILL and Enum.StatusBarTimerDirection.ElapsedTime
         or Enum.StatusBarTimerDirection.RemainingTime
     local label = bar.name

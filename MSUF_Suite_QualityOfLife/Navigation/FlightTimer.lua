@@ -194,6 +194,7 @@ local function StyleBar(self)
     r, g, b = S.RGB(look.fill or c.barColor)
     bar:SetStatusBarColor(r, g, b, 1)
     bar:SetHeight(c.barHeight)
+    S.QoLShapeBar("hud", bar, bar:GetStatusBarTexture(), bar.track)
     bar.spark:ClearAllPoints()
     bar.spark:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
     bar.spark:SetSize(math.max(8, c.barHeight * 2.5), math.max(10, c.barHeight * 3))
@@ -294,7 +295,10 @@ local function StyleDisplay(self)
         host.background:SetColorTexture(CARD_PANEL[1], CARD_PANEL[2], CARD_PANEL[3], CARD_PANEL[4])
         host.sheen:Hide()
         S.PlaceEdges(host.edges, host, 0)
+        S.QoLSwapLines(host.edges, nil)
     end
+    -- STYLE > Shapes: the panel and sheen clipped to the HUD's shape; FrameBar rings the MSUF Forever frame.
+    self.panelShape = S.QoLShapePanel("hud", host, host.background, host.sheen)
 end
 
 local function Layout(self)
@@ -311,11 +315,16 @@ end
 -- gold trim. Modern draws none.
 local function FrameBar(self)
     local host, look = self.host, self.barLookStyle
-    if not look.border then return S.PlaceEdges(host.edges, host, 0) end
+    if not look.border then
+        S.QoLSwapLines(host.edges, nil)
+        return S.PlaceEdges(host.edges, host, 0)
+    end
     local scale = host:GetEffectiveScale()
     local pixel = S.Finite(scale) and scale > 0 and 1 / scale or 1
     local r, g, b = S.RGB(look.border)
     S.PlaceEdges(host.edges, host, pixel, r, g, b, .86)
+    -- A shaped panel takes a ring in the frame's colour instead (without the gold trim).
+    S.QoLSwapLines(host.edges, S.QoLRing(host, self.panelShape, host.edges), r, g, b, .86)
     r, g, b = S.RGB(look.trim)
     host.edges[1]:SetColorTexture(r, g, b, .88)
 end

@@ -91,6 +91,37 @@ function Support.AnchorPoints(root)
     return assert(loadstring("return " .. list))()
 end
 
+-- STYLE > Shapes with every target Square, the profile default (today's art),
+-- for a harness without the real resolver (MSUF_Suite/Core/Shape.lua needs
+-- every module's catalog): its readers. No target has an own choice and the
+-- Skin's Round all windows never counts; a fixture that needs either loads
+-- the real resolver. Given the namespace `ns`, it becomes ns.Shape (an
+-- existing ns.Shape keeps its other fields) beside the real ShapeArt.lua.
+-- The one square stub of the tests; returns the resolver.
+local SQUARE = {
+    Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end,
+    Revision = function() return 0 end, Global = function() return "square", 2, 1 end,
+    IsExplicit = function() return false end, RoundsAllWindows = function() return false end,
+}
+function Support.SquareShape(root, ns)
+    local shape = ns and ns.Shape or {}
+    for name, read in pairs(SQUARE) do shape[name] = read end
+    if ns then
+        ns.Shape = shape
+        if not ns.ShapeArt then assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", ns) end
+    end
+    return shape
+end
+
+-- On a stub Suite table S (a QoL module loaded without its Bootstrap.lua), the
+-- QoL shape helpers as Square leaves them: no painter call, no outline.
+function Support.QoLSquareShapes(S)
+    local function None() return nil end
+    S.QoLShapeBar, S.QoLShapePanel, S.QoLRing, S.QoLSwapLines = None, None, None, None
+    S.QoLShapeCard, S.QoLShapeIcon = None, None
+    return S
+end
+
 -- Isolated QoL module tests load one file without the addon's Bootstrap.lua.
 -- Install the real palette bridge (with the cards and S.PlaceHost) with a
 -- minimal core namespace that has the Suite's anchor points, and the shared
@@ -105,6 +136,7 @@ function Support.QoLStyleFixture(root, suite, palettes)
             text = "f4f7fb", muted = "aab5c2" },
     }, Finish = function(callback, ...) return true, callback(...) end, AnchorPoints = Support.AnchorPoints(root),
         RGB = suite.RGB }
+    Support.SquareShape(root, _G.MSUFSuite)
     -- The core's QoL card palette, which Bootstrap.lua publishes on the Suite table.
     assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", _G.MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Bootstrap.lua"))(

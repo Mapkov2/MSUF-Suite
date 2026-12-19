@@ -645,7 +645,8 @@ do
     for _, id in ipairs(S.order) do if S.Config(id).enabled then count = count + 1 end end
     Suite.RootDB.installation = nil
     local first = assert(Suite.GetOverview())
-    assert(first.version == "1.0-test" and first.total == #S.order and first.enabled == count
+    -- Shapes holds settings only and counts as no module.
+    assert(first.version == "1.0-test" and first.total == #S.order - 1 and first.enabled == count
         and first.pageKey == nil and first.needsSetup == true, "overview fields")
     combat = true
     local second = assert(Suite.GetOverview(), "overview refused in combat")

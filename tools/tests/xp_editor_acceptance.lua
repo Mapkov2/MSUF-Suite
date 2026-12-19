@@ -43,7 +43,8 @@ return function(mw, P, uiFor, settle)
     end
     S.instances.xpBar = nil
     local private = {}
-    for _, name in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer", "ExperienceBar" }) do
+    for _, name in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
+        "ExperienceBarShape", "ExperienceBar" }) do
         Load(dofile(suiteRoot .. "/tools/tests/addon_file.lua")(suiteRoot, "MSUF_Suite_QualityOfLife", name) .. ".lua", "MSUF_Suite_QualityOfLife", private)
     end
     private.NativeExperienceBar.Sync = function() error("menu editor changed native XP visibility") end

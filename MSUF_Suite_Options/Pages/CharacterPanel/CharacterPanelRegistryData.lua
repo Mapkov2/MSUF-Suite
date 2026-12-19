@@ -21,6 +21,7 @@ rowsCharacter[#rowsCharacter + 1] = function(B) local OWN, INSPECT = Bits(B) loc
     { "look",
         { "mode", BOTH, "suite_hud_characterPanel_appearance", basics = true },
         { "skin:character.view", BOTH, "suite_hud_characterPanel_equipment", requiresAddon = "MSUF_Suite_Skin", basics = true },
+        { "uiShape", BOTH, "suite_hud_characterPanel_appearance" },
     },
     { "shown",
         { "enabled", BOTH, "suite_hud_characterPanel_module", presence = true, basics = true },

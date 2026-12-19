@@ -190,6 +190,7 @@ function C.PaintToolbar(owner, config, live)
             owner.buttons[index] = button
         end
     end
+    for _, button in ipairs(owner.buttons) do C.ShapeFill(button.fill, C.ControlShape(SIZE, config)) end
     if config.separateHeader then return HeaderTools(owner, config, live) end
     if owner.separate then
         owner.separate = nil

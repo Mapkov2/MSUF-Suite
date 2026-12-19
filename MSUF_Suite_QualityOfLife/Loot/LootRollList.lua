@@ -190,6 +190,11 @@ local function Style(panel, config)
     panel.background:SetColorTexture(r, g, b, .98)
     r, g, b = S.RGB(palette.border)
     S.PlaceEdges(panel.edges, panel.frame, 1, r, g, b, 1)
+    -- STYLE > Shapes: the panel clipped to the loot shape with a ring for its frame, item icons shaped.
+    local geometry = S.QoLShapePanel("loot", panel.frame, panel.background)
+    S.QoLSwapLines(panel.edges, S.QoLRing(panel.frame, geometry, panel.edges), r, g, b, 1)
+    for _, button in ipairs(panel.items and panel.items.rows or {}) do S.QoLShapeIcon("loot", button, button.icon) end
+    if panel.players then S.QoLShapeIcon("loot", panel.players.item, panel.players.item.icon) end
     panel.textColor = { S.RGB(palette.text) }
     local font = S.ResolveFont(config.font) or S.GlobalFontPath()
     for _, region in ipairs(panel.texts) do

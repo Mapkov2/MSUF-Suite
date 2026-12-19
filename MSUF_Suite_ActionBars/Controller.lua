@@ -227,8 +227,9 @@ end
 -- setting is never silently ignored.
 -- parkedSetup holds the other WoW version's bars (ProfileClients.lua) and
 -- profileKeybinds is retired: data only.
+-- uiShape works through the shapes it resolves to (Collect compares them).
 local NO_WORK = { enabled = true, imported = true, look = true, pickupModifier = true, autoAddSpells = true,
-    parkedSetup = true, profileKeybinds = true }
+    parkedSetup = true, profileKeybinds = true, uiShape = true }
 local FULL = {
     style = true, curves = true, events = true, native = true, repaint = true, paging = true, alpha = true,
     drag = true, visible = true, panels = true, assist = true, masque = true,
@@ -288,6 +289,19 @@ local function ApplyAutoAdd(config)
     M.context:CVar("AutoPushSpellToActionBar", choice == 2 and "1" or "0")
 end
 
+-- STYLE > Shapes changes no setting of the bars: a new button or background shape restyles or lays them out.
+local function CollectShapes(shape)
+    if applied.__shape ~= shape then
+        applied.__shape = shape
+        work.style = true
+    end
+    local panel = NS.ActionBarPanelShape()
+    if applied.__panel ~= panel then
+        applied.__panel = panel
+        for index = 1, AB.BAR_COUNT do barWork[index].layout = true end
+    end
+end
+
 local function Collect(config)
     local all = rebuild
     for i = 1, #WATCH_KEYS do
@@ -321,11 +335,13 @@ local function Collect(config)
     -- (HostBridge.IconSkinLook keeps one table per look until MSUF reports
     -- a change), so a new look restyles every button; a recompiled look with
     -- the same signature paints the same pixels and restyles nothing.
-    local skin, was = NS.HostBridge.IconSkinLook(config.iconSkin, (AB.ButtonShape(config))), applied.__skin
+    local shape = AB.ButtonShape(config)
+    local skin, was = NS.HostBridge.IconSkinLook(config.iconSkin, shape), applied.__skin
     if was ~= skin then
         applied.__skin = skin
         if (skin and skin.signature) ~= (was and was.signature) then work.style = true end
     end
+    CollectShapes(shape)
     if AB.roundSkinActive then
         local circle = NS.HostBridge.IconSkinLook(config.iconSkin, "CIRCLE")
         if (circle and circle.signature) ~= AB.roundSkinSignature then work.style = true end

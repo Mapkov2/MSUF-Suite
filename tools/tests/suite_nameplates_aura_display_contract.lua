@@ -374,6 +374,7 @@ do
     NamePlateConstants = { AURA_ITEM_HEIGHT = 25 }
     load(out .. "/MSUF_Suite_Nameplates/Auras.lua", "MSUF_Suite_Nameplates", private)
     load(out .. "/MSUF_Suite_Nameplates/AuraFilter.lua", "MSUF_Suite_Nameplates", private)
+    dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, NS)
     load(out .. "/MSUF_Suite_Nameplates/AuraDisplay.lua", "MSUF_Suite_Nameplates", private)
     local D = private.AuraDisplay
     local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
@@ -1260,6 +1261,7 @@ do
         CreateBorder = function() return {} end, PaintBorder = function() end }
     NS.ResolveFont = function() end
     NS.GlobalFontPath = function() return "font" end
+    dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, NS)
 
     local function NewP(bars)
         local config, refreshers, grids, P = { auraDisplayEnabled = true, enabled = true }, {}, {}, nil

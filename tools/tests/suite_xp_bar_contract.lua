@@ -207,13 +207,14 @@ local function Load(kind, forever)
     assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", suite)
     MSUFSuite = suite
+    dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, suite)
     -- The host bridge's getters read MSUF's globals at call time, as in the client.
     dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suite)
     suite.HostBridge.MenuReducedMotion = function() return suite.reduced == true end
     assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
     local private = {}
     for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
-        "ExperienceBar", "ExperienceBarSlot" }) do
+        "ExperienceBarShape", "ExperienceBar", "ExperienceBarSlot" }) do
         assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
     end
     local module = runtime.instances.xpBar
@@ -363,6 +364,9 @@ for _, key in ipairs({ "levelText", "xpText", "percentText", "sessionText", "rat
     local native = region.SetText
     region.SetText = function(self, value) textWrites = textWrites + 1; return native(self, value) end
 end
+-- Shapes are cold: XP events never read the bar's shape (Layout runs from Render).
+local readFamily, shapeReads = suite.Shape.Family, 0
+suite.Shape.Family = function(id) shapeReads = shapeReads + 1 return readFamily(id) end
 debug.sethook(function() vmCount = vmCount + 1 end, "", 1)
 events.PLAYER_XP_UPDATE(module, "PLAYER_XP_UPDATE", "player")
 debug.sethook()
@@ -373,6 +377,7 @@ events.PLAYER_XP_UPDATE(module, "PLAYER_XP_UPDATE", "player")
 debug.sethook()
 assert(vmCount <= 702 and textWrites == 0, "unchanged XP event exceeded text VM/native budget")
 assert(nativeSyncCalls == syncCalls, "an XP update walked Blizzard containers")
+assert(shapeReads == 0, "an XP event read the bar's shape")
 assert(module.session.gained == 150 and savedRoot.suiteXP["Player-test"].gained == 150)
 assert(module.segments[1].anchors == dividerAnchors and savedRoot.suiteXP["Player-test"] == savedRecord,
     "an XP event re-anchored the dividers or replaced the saved session record")

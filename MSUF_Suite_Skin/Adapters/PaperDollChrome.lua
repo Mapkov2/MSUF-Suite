@@ -44,8 +44,7 @@ local function PaintHeader(header)
 end
 
 local function ShowHeader(root, header)
-    local geometry = NS.DB and NS.DB.geometry
-    local round = geometry and geometry.roundWindows == true
+    local round = NS.Geometry.ShapedWindows()
     local shown = not header.prepared
     local suite = (round or header.roundedMask) and NS.SuiteCore()
     local skin = suite and suite.Skin

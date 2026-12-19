@@ -2,8 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local IN_COMBAT = { inCombat = true }
 if NS.Client.isForever then return end
-local ID = "enemyCastStack"
-local Public = S.Public
+local ID, Public = "enemyCastStack", S.Public
 local GAP, ICON_GAP, STRIPE_WIDTH, TIME_WIDTH, FADE, FALLBACK_ICON = 3, 4, 3, 44, .4, 134400
 local DIM, RANGE_TICK = .45, .25
 -- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua).
@@ -201,6 +200,8 @@ local function Style(self, row)
     row:SetSize(c.width - height - ICON_GAP, height)
     row.icon:SetSize(height, height)
     row.stripe:SetColorTexture(self.stripeRGB[1], self.stripeRGB[2], self.stripeRGB[3])
+    S.QoLShapeBar("combat", row, row:GetStatusBarTexture(), row.back, row.stripe)
+    S.QoLShapeIcon("combat", row, row.icon)
     row.marker:SetSize(math.floor(height * .55 + .5), math.floor(height * .55 + .5))
     S.QoLStyleText(row.name, c, font, c.fontSize)
     S.QoLStyleText(row.target, c, font, math.max(8, c.fontSize - 2))

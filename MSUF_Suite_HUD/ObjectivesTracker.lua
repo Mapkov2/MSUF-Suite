@@ -344,6 +344,13 @@ local function RGB(hex)
     return { S.RGB(hex) }
 end
 
+-- STYLE > Shapes (Core/Shape.lua): the panel geometry of the "hud" target's family; nil while square.
+local function PanelShape()
+    local Shape = NS.Shape
+    local family = Shape.Family("hud")
+    return family ~= "square" and NS.Skin.GetWindowShape(family, Shape.Size("hud"), Shape.Lean("hud")) or nil
+end
+
 local function Theme(self)
     local c = self.config
     local skin = self.context and self.context:Skin()
@@ -367,17 +374,24 @@ local function Theme(self)
     end
     local dark = (skin and skin:GetLook() or "midnightDark") == "midnightDark"
     local opacity = (c.backgroundOpacity or 0) / 100
+    local r, g, b
     if custom then
-        local r, g, b = S.RGB(c.backgroundColor)
-        self.background:SetColorTexture(r, g, b, opacity)
+        r, g, b = S.RGB(c.backgroundColor)
     elseif skin then
-        local r, g, b = skin:GetColor("surface")
-        self.background:SetColorTexture(r, g, b, opacity)
+        r, g, b = skin:GetColor("surface")
     else
-        self.background:SetColorTexture(dark and .035 or .025, dark and .039 or .055, dark and .047 or .085, opacity)
+        r, g, b = dark and .035 or .025, dark and .039 or .055, dark and .047 or .085
+    end
+    -- A shaped panel (STYLE > Shapes, HUD) goes without the square glow trim.
+    local shape = PanelShape()
+    if shape or self.backgroundShaped then
+        self.backgroundShaped = NS.Skin.PaintPanelFill(self.background, shape or false, self.backgroundShaped, r, g, b,
+            opacity)
+    else
+        self.background:SetColorTexture(r, g, b, opacity)
     end
     S.SetStyledFont(self.title, self.font, c.titleSize or 18, NS.HUDTextArgs(c))
-    NS.PaintGlowBorder(self, self.host, self.host, opacity > 0)
+    NS.PaintGlowBorder(self, self.host, self.host, opacity > 0 and not shape)
     O.ApplyHeading(self, c)
     self.title:SetText(TITLE.objectives)
     if custom then

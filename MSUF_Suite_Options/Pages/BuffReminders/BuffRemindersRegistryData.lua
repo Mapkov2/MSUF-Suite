@@ -144,7 +144,7 @@ Data[#Data + 1] = function(_, ALL)
         { "shown", { "enabled", ALL, "buffReminders_module", noControl = true, keep = true, control = "topBarSwitch" } },
         { "icons", "Icon look", "icons", ALL, locked = true },
         { "look",
-            Row(ALL, "iconShape"), Geometry("size", "size"), Row(ALL, "spacing"), Row(ALL, "columns"), Row(ALL, "borderColor"),
+            Row(ALL, "uiShape"), Row(ALL, "iconShape"), Geometry("size", "size"), Row(ALL, "spacing"), Row(ALL, "columns"), Row(ALL, "borderColor"),
             Row(ALL, "classStyle", { noControl = true }), Row(ALL, "iconSkin", { editor = "iconSkin" }),
             Row(ALL, "noticeSize") },
         { "count", "Item count", "icons", ALL, locked = true },

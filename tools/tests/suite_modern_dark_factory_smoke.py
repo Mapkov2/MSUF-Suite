@@ -173,7 +173,7 @@ for _, forever in ipairs({ false, true }) do
             local bar = { style = style, frame = H.Widget(), background = H.Widget(), gradient = H.Widget(),
                 accent = H.Widget(), badge = H.Widget(), border = {}, dividers = {} }
             for edge = 1, 4 do bar.border[edge] = H.Widget() end
-            paint.Appearance.Paint(bar)
+            paint.Appearance.Paint(bar, data["bar" .. index .. "Height"])
             assert(bar.background:IsShown() == (index == 1) and not bar.gradient:IsShown() and not bar.accent:IsShown()
                 and bar.border[1]:IsShown() == (index == 1) and not bar.badge:IsShown(), "reference footer background differs")
             assert(style.fontSize == 18 and style.valueColor == (index == 1 and "ff9b00" or index == 2 and "35e65b" or "f3d72d")

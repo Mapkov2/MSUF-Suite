@@ -20,7 +20,7 @@ local spellLabels = {
 local events, installed, active, comparisonHooked
 local views = {}
 local appliedStyle = {}
-local corePanel, panelStyle, unifiedCard, cardBackingMode
+local corePanel, panelStyle, unifiedCard, cardBackingMode, cardShape
 local panelLinked = false
 
 local Setting = Card.Setting
@@ -223,6 +223,7 @@ local function PaintBacking(view, title, level)
         end
     end
     view.nativeTitle = title
+    NS.Surface.Shape(view.backing, cardShape)
     if not view.backing:IsShown() then view.backing:Show() end
     return true
 end
@@ -320,6 +321,7 @@ local function Present(view, title, width, offset, changed, ratio)
         end
         if frame:GetFrameLevel() ~= level + 8 then frame:SetFrameLevel(level + 8) end
         Card.SetUnifiedHeader(header, unified)
+        NS.Surface.Shape(frame, unified and cardShape or nil, header.background)
         if not frame:IsShown() then frame:Show() end
     else
         if frame:IsShown() then frame:Hide() end
@@ -332,7 +334,7 @@ local function Present(view, title, width, offset, changed, ratio)
     if changed or outline.top ~= top or outline.bottom ~= bottom or not outline.frame:IsShown() then
         local r, g, b = header.r, header.g, header.b
         if not width then r, g, b = nil, nil, nil end
-        Card.PaintOutline(outline, top, bottom, r, g, b)
+        Card.PaintOutline(outline, top, bottom, r, g, b, unified and cardShape or nil)
     end
     header.offset = offset
     local fitAnchor
@@ -723,6 +725,8 @@ function Card.Refresh()
     if not db then return end
     unifiedCard = Setting("cardSurface") == "unified"
     cardBackingMode = Setting("borderMode") == "native" and "fill" or "all"
+    -- Only a card the Suite draws whole (its fill and edge) takes a shape; a native border stays square.
+    cardShape = unifiedCard and cardBackingMode == "all" and Card.Shape() or nil
     appliedStyle[ITEM] = Card.TypeStyle("item") == "custom"
     appliedStyle[SPELL] = Card.TypeStyle("spell") == "custom"
     appliedStyle[UNIT] = Card.TypeStyle("unit") == "custom"

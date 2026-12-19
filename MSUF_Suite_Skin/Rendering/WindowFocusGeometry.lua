@@ -9,7 +9,10 @@ local ranks = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5,
     FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 local MAX_SLICES = 32
 local MAX_ROUNDED_SLICES = 96
-local CORNER_EXPONENT = { round = 2, continuous = 4, squircle = 6 }
+-- A cut corner is the superellipse with exponent 1. The slanted families cut
+-- only two opposite corners: slant1 the upper left and lower right.
+local CORNER_EXPONENT = { round = 2, continuous = 4, squircle = 6, slant1 = 1, slant2 = 1 }
+local CUT_UPPER_LEFT = { slant1 = true, slant2 = false }
 
 function Geometry.Read(frame, rect, uiScale, boundsMethod, nativeSample)
     -- GetRect returns the same four local coordinates together on both
@@ -146,6 +149,9 @@ end
 
 local function AppendCorner(state, rect, cut, left, bottom, right, top, upper, rightSide)
     if left >= right or bottom >= top then return true end
+    -- A square corner of a slanted window: the window covers the whole tile.
+    local upperLeft = CUT_UPPER_LEFT[cut.geometry.shape]
+    if upperLeft ~= nil and (upper ~= rightSide) ~= upperLeft then return true end
     if CanUseCutoutMask(rect, cut, left, bottom, right, top) then
         return Append(state, left, bottom, right - left, top - bottom, rect, cut)
     end

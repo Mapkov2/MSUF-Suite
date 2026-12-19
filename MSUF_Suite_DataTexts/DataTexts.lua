@@ -494,6 +494,7 @@ local function RefreshSlot(button, c, index, slot, style, font)
         ApplyColor(button.blockFill, c[block .. "Background"] or "101010", alpha / 100)
         button.blockFill:SetShown(alpha > 0)
     end
+    NS.ShapeDataTextBlock(button, button.bar.barShape, button.blockFill)
     Extra.Paint(button)
     if key == "progressBar" then
         PrepareProgress(button, S.CreateTexture)
@@ -521,7 +522,7 @@ local function RefreshBar(index, mapAnchor)
     PlaceBar(bar, c, mapAnchor)
     bar.style = BarStyle(c, index, bar.vertical)
     bar.display = bar.style.display
-    Appearance.Paint(bar)
+    Appearance.Paint(bar, c[bar.heightKey])
     local style = bar.style
     local font = S.ResolveFont(style.font) or S.GlobalFontPath()
     bar.hasCompass, bar.hasFPS, bar.fpsLayoutDirty = nil, nil, nil

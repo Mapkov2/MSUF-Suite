@@ -27,7 +27,7 @@ local homes = {
 }
 
 local rules = {
-    bar = { ["Size and place"] = "bar*Name bar*Vertical bar*FullScreen", Style = "bar*StyleOverride look customColors" },
+    bar = { ["Size and place"] = "bar*Name bar*Vertical bar*FullScreen", Style = "bar*StyleOverride look customColors uiShape" },
     anchor = { ["Size and place"] = "bar*Point bar*Dock bar*MinimapDock" },
     places = { Layout = "bar*Layout padding gap" },
     bagBadge = { ["Bag medallion"] = "bagBadge" },

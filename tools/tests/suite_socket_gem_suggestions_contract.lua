@@ -71,7 +71,9 @@ local NS = {
     InCombat = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
 }
-local context = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, NS)(
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+Support.QoLSquareShapes(S)
+local context = Support.ModuleTimers(root, S, NS)(
     "socketGemSuggestions", nil, { events = {} })
 -- As Context:Event: a job registers its event function.
 function context:Event(name, fn) self.events[name] = type(fn) == "table" and fn:EventFunction() or fn end

@@ -70,6 +70,7 @@ local function Widget(parent, kind)
     function widget:SetTextColor(...) self.textColor = { ... } Write() end
     function widget:SetStatusBarColor(...) self.barColor = { ... } Write() end
     function widget:SetStatusBarTexture(texture) self.barTexture = texture Write() end
+    function widget:GetStatusBarTexture() self.barFill = self.barFill or Widget(self, "Texture") return self.barFill end
     function widget:SetMinMaxValues(minimum, maximum)
         self.minimum, self.maximum = minimum, maximum
         Write()
@@ -136,6 +137,7 @@ local Suite = {
     end,
 }
 local namespace = { NS = { AnchorPoints = { "CENTER", "TOPLEFT" } }, Suite = Suite }
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(Suite)
 local links, shares = {}, {}
 namespace.LootRollHistory = {
     Link = function(entry) links[#links + 1] = entry end,

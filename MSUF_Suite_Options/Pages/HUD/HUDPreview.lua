@@ -180,9 +180,20 @@ function Preview.Fill(ui, x, y, width, height, color, alpha)
     fill:SetPoint("TOPLEFT", x, y)
     fill:SetSize(width, height)
     fill:SetDrawLayer("BACKGROUND", 0)
+    -- A pooled fill a panel shape cut before (Preview.ShapePanel) is square again.
+    if fill.shaped then fill.shaped = Suite.Skin.PaintPanelFill(fill, false, true, 1, 1, 1, 1) end
     fill:SetColorTexture(color[1], color[2], color[3], alpha or 1)
     fill:Show()
     Union(ui, x, y, width, height)
+    return fill
+end
+
+-- A panel fill in the runtime's Shapes panel (STYLE > Shapes, HUD), as ObjectivesTracker.lua and AFKScreen.lua cut it.
+function Preview.ShapePanel(fill, r, g, b, alpha)
+    local Shape = Suite.Shape
+    local family = Shape.Family("hud")
+    local shape = family ~= "square" and Suite.Skin.GetWindowShape(family, Shape.Size("hud"), Shape.Lean("hud"))
+    if shape then fill.shaped = Suite.Skin.PaintPanelFill(fill, shape, nil, r, g, b, alpha) end
     return fill
 end
 

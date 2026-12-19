@@ -65,7 +65,7 @@ P.ActionBarsHomesData = {
         },
         opacity = { ["Opacity"] = "*Alpha *FadeAlpha *FadeDuration" },
         buttons = {
-            ["Shape"] = "buttonShape *RoundButtons iconZoom",
+            ["Shape"] = "uiShape buttonShape *RoundButtons iconZoom",
             ["Border"] = "borderArt borderSize borderScale borderExpansion mediaBorder mediaBorderSize mediaBorderPadding",
             ["Colors"] = "borderColor borderClassColor slotColor slotAlpha",
             ["Empty slots"] = "*ShowEmpty",

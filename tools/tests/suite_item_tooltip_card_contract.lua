@@ -129,7 +129,9 @@ function corePanel:CreateTexture(_, _, _, subLevel)
     return subLevel and coreFill or coreAccent
 end
 local coreStyler, deferredCoreStyle
-local textAPI = { Text = function(text) return text end, HostBridge = {
+local textAPI = { Text = function(text) return text end, Skin = { GetWindowShape = Noop },
+    Shape = { Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end },
+    HostBridge = {
     UnitFrameNativeTooltip = Noop,
     SetUnitFrameTooltipPanelStyler = function(styler)
         coreStyler = styler
@@ -172,7 +174,7 @@ local NS = {
         NotifyListeners = function(domain) listener(nil, domain) end },
     Theme = { GetColor = function() return 1, 1, 1, 1 end },
     LabelStyle = { Apply = Noop },
-    Surface = { Attach = Noop, MediaPath = Noop, SetMediaTexture = Noop },
+    Surface = { Attach = Noop, MediaPath = Noop, SetMediaTexture = Noop, Shape = Noop },
 }
 local core = { CatalogBuild = { Module = function() return { rules = { enabled = {} } } end, Add = Noop } }
 local readSafety, secretCheck = {}, issecretvalue
@@ -762,6 +764,17 @@ do
     alpha = .4
     surface.PaintFill(texture, nil, {}, nil, surface.PrepareFill(nil, spec))
     assert(texture.from.a == .4 and first.a == 1, "changing a tooltip gradient altered an existing color or lost the update")
+end
+-- A shaped card's ring (several textures) repaints only when its shape, width or colour changed, not per tooltip.
+do
+    local Card, rings, geometry = NS.ItemTooltipCard, 0, {}
+    textAPI.Skin.PaintRoundedWindowOutline = function(_, art) rings = rings + 1 return art or Widget() end
+    local ring, anchor = Card.CreateOutline(Widget()), Widget()
+    for _ = 1, 3 do Card.PaintOutline(ring, anchor, anchor, nil, nil, nil, geometry) end
+    assert(rings == 1, "every new tooltip repainted the same card ring")
+    Card.PaintOutline(ring, anchor, anchor, nil, nil, nil, nil)
+    assert(rings == 2 and ring.edges[1]:IsShown(), "a square card did not take its edges back from the ring")
+    textAPI.Skin.PaintRoundedWindowOutline = nil
 end
 print("item tooltip cards: public quest and object data, palettes, restricted fallback and comparisons passed")
 

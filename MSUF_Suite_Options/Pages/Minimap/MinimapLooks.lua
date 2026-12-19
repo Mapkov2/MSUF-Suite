@@ -26,6 +26,14 @@ local CHIPS = {
     { "mail", "Mail" }, { "tracking", "Tracking" }, { "drawer", "Addon buttons" }, { "difficulty", "Difficulty" },
     { "queueStatus", "Queue" }, { "zoom", "Zoom buttons" },
 }
+-- The map shapes of its own after the Shape row's four (ShapeRow.lua own); a family chip sets the map Square again.
+-- Like the Map shape setting, they show only while the Suite can shape the map (Minimap.lua).
+local function CanShape() return not P.S.CanShapeMinimap or P.S.CanShapeMinimap() end
+local MAP_SHAPES = { key = "shape", base = Suite.MinimapShape.SQUARE,
+    { name = "Circle", value = Suite.MinimapShape.CIRCLE, available = CanShape, width = 10, height = 10,
+        picture = "Interface\\AddOns\\MSUF_Suite\\Media\\PressRound.tga" },
+    { name = "Wide", value = Suite.MinimapShape.WIDE, available = CanShape, width = 16, height = 7,
+        picture = "Interface\\Buttons\\WHITE8X8" } }
 -- The map's share of a card picture's height (room for a ring, a glow and the shadow around it).
 local MAP_SHARE = 0.6
 
@@ -111,7 +119,7 @@ end
 
 -- A card picture: the preview's own map art in the card, painted with the card's values over the saved settings.
 -- It paints again only when what it read changed: its values, the saved settings it read, its size (a clock
--- switch repaints none).
+-- switch repaints none) or the Shapes page changed.
 local function Paint(_, frame, values)
     local art = frame.minimapArt
     if not art then
@@ -127,9 +135,13 @@ local function Paint(_, frame, values)
     local saved = P.S.Config(ID)
     local scale = math.max(0.1, (frame:GetHeight() or 0) * MAP_SHARE / math.max(100, tonumber(saved.size) or 100))
     local last = frame.minimapPainted
-    if last and last.values == values and last.scale == scale and Holds(last.read, saved) then return end
+    local Shape = Suite.Shape
+    local shape = Shape.Family(ID) .. Shape.Size(ID) .. Shape.Lean(ID)
+    if last and last.values == values and last.scale == scale and last.shape == shape and Holds(last.read, saved) then
+        return
+    end
     local read = {}
-    frame.minimapPainted = { values = values, scale = scale, read = read }
+    frame.minimapPainted = { values = values, scale = scale, read = read, shape = shape }
     art:Paint(setmetatable({}, { __index = function(_, key)
         local value = values and values[key]
         if value == nil then
@@ -178,7 +190,7 @@ function Looks.Spec()
     return { id = ID, page = PAGE, scope = "Minimap", title = "Pick a look for the minimap",
         caption = "Shape, frame and colors. What it shows you choose below.", columns = 3, stone = true, minCardWidth = 160, cardHeight = 124,
         looks = CARDS, keys = Keys, values = Values, paint = Paint,
-        rows = { { kind = "chips", title = "Show on the minimap", items = chips } } }
+        rows = { { kind = "chips", title = "Show on the minimap", items = chips }, P.ShapeRow(ID, MAP_SHAPES) } }
 end
 
 ------------------------------------------------------------------ tabs

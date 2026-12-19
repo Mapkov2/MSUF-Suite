@@ -216,3 +216,53 @@ function NS.DecoratedDataText(label, value, severity, style, key, alternate)
     if icon then text = "|TInterface\\AddOns\\MSUF_Suite\\Media\\DataTextIcons\\" .. icon .. ".tga:12:12|t " .. text end
     return plain, text
 end
+
+------------------------------------------------------------------ STYLE > Shapes
+-- A data bar's strip and its place blocks are panels of the Shapes family (target "dataTexts"), live and in the menu
+-- preview, with the largest corner size whose two corners fit the bar's thickness (8 / 16 / 24 px); square keeps
+-- today's art. Each holder keeps what it painted, so a repeat with the same shape and border makes no client call.
+local CORNERS = { 8, 16, 24 }
+
+-- Clips owner's fill regions `...` to `shape` (nil: square again); true while they are clipped. A refused mask
+-- stays square until the next paint tries again.
+local function Clip(holder, owner, shape, ...)
+    if holder.shapeDrawn ~= shape then
+        local skin = NS.Skin
+        holder.shapeMask, holder.shapeDrawn = skin.MaskOwnedWindow(owner, holder.shapeMask, nil), nil
+        if shape then
+            holder.shapeMask = skin.MaskOwnedWindow(owner, holder.shapeMask, shape, ...)
+            if holder.shapeMask and holder.shapeMask.active then holder.shapeDrawn = shape end
+        end
+    end
+    return holder.shapeDrawn ~= nil
+end
+
+-- The strip of `holder` (a bar or its preview): `...` (background, gradient, accent line) take the bar's shape,
+-- kept as holder.barShape for its places, and an enabled border becomes an outline of it. True while shaped: the
+-- caller hides its straight border edges.
+function NS.ShapeDataTextStrip(holder, owner, thickness, style, ...)
+    local Shape = NS.Shape
+    local size = Shape.Size("dataTexts")
+    while size > 1 and CORNERS[size] * 2 > thickness do size = size - 1 end
+    local shape = NS.Skin.GetWindowShape(Shape.Family("dataTexts"), size, Shape.Lean("dataTexts"))
+    holder.barShape = shape
+    local shaped = Clip(holder, owner, shape, ...)
+    local color = shaped and style.borderEnabled and style.borderColor or nil
+    local outline = color and holder.shapeDrawn
+    if holder.outlineShape ~= outline or holder.outlineColor ~= color or holder.outlineSize ~= style.borderSize then
+        holder.outlineShape, holder.outlineColor, holder.outlineSize = outline, color, style.borderSize
+        if outline then
+            local r, g, b = NS.RGB(color)
+            holder.shapeOutline = NS.Skin.PaintRoundedWindowOutline(owner, holder.shapeOutline, style.borderSize,
+                r, g, b, .85, nil, nil, true, nil, outline)
+        elseif holder.shapeOutline then
+            holder.shapeOutline:Hide()
+        end
+    end
+    return shaped
+end
+
+-- A place's block (its background texture `fill`, nil while it has none) takes the bar's shape.
+function NS.ShapeDataTextBlock(button, shape, fill)
+    if fill then Clip(button, button, shape, fill) end
+end

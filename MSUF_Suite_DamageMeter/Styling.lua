@@ -1,7 +1,8 @@
 local _, P = ...
-local D, S = P.DamageMeter, P.Suite
+local NS, D, S = P.NS, P.DamageMeter, P.Suite
 local M = D.M
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local SHAPE_ID, ROW_BORDER = "damageMeter", NS.DamageMeterRowBorder
 -- Optional row accents use only public source fields. Clear recycled rows
 -- when the source changes, or when the meter enters restricted combat.
 function D.Emphasize(row, source, session, kind)
@@ -123,7 +124,21 @@ local function BorderSpec(c, prefix, size, color)
         c[prefix .. "Left"] ~= false, c[prefix .. "Right"] ~= false }
 end
 
+-- STYLE > Shapes (Core/Shape.lua target "damageMeter"): the window, its header and the timer are panels, the rows'
+-- bars and tracks bars, the row icons icons; square (nil materials) keeps today's art. Materials are shared and
+-- immutable: each window, row and timer repaints only when its material changed, so a refresh with the same shape
+-- makes no shape client call and the rows' value updates never come here.
+local function BuildShapeStyle(style)
+    local Shape, ShapeArt = NS.Shape, NS.ShapeArt
+    local family, size, lean = Shape.Family(SHAPE_ID), Shape.Size(SHAPE_ID), Shape.Lean(SHAPE_ID)
+    style.shapeRevision, style.shapeFamily, style.shapeLean = Shape.Revision(), family, lean
+    style.windowShape = NS.Skin.GetWindowShape(family, size, lean)
+    style.barShape = ShapeArt.BarMaterial(family, size, lean)
+    style.iconShape = ShapeArt.IconShape(family, lean)
+end
+
 function D.BuildDecorationStyle(style, c)
+    BuildShapeStyle(style)
     style.headerClock = c.combatTime and c.headerTimer and c.headerVisible ~= false
     style.headerSpace = c.headerVisible ~= false and not c.headerOutside and c.headerHeight or 0
     style.windowBorder = BorderSpec(c, "border", "borderSize", "borderColor")
@@ -208,6 +223,86 @@ function D.PaintBorder(owner, edges, box, spec)
             visible = spec[ADJACENT[corner][1]] and spec[ADJACENT[corner][2]]
         end
         texture:SetShown(visible)
+    end
+end
+
+-- The window's shape: one mask over the body and, with the header inside, the header too; a header above the
+-- window is a strip with the control shape of its height. A refused mask keeps the square look until the next pass.
+function D.ShapeWindow(win)
+    local c, style, skin = M.config, M.style, NS.Skin
+    local shape = style.windowShape
+    local strip = shape and c.headerVisible ~= false and c.headerOutside
+        and skin.GetOwnedControlGeometry(c.headerHeight, style.shapeFamily, style.shapeLean) or nil
+    if win.shape == shape and win.headerShape == strip then return end
+    win.bodyMask = skin.MaskOwnedWindow(win.frame, win.bodyMask, nil)
+    win.headerMask = skin.MaskOwnedWindow(win.header, win.headerMask, nil)
+    if shape then
+        win.bodyMask = skin.MaskOwnedWindow(win.frame, win.bodyMask, shape, win.bg, not strip and win.headerBg or nil)
+    end
+    if strip then win.headerMask = skin.MaskOwnedWindow(win.header, win.headerMask, strip, win.headerBg) end
+    if (not shape or win.bodyMask and win.bodyMask.active) and (not strip or win.headerMask and win.headerMask.active) then
+        win.shape, win.headerShape = shape, strip
+    end
+end
+
+-- A shaped window draws a plain border as an outline of its shape (true) instead of D.PaintBorder's straight
+-- strips; the Blizzard border looks keep their art.
+function D.ShapeBorder(win, spec)
+    local shape = M.style.windowShape
+    if not shape or spec.size <= 0 or FILES[spec.style] then
+        if win.outlined then win.outline:Hide() end
+        win.outlined = nil
+        return false
+    end
+    local o = win.outlined
+    if o and o.shape == shape and o.size == spec.size and o.r == spec.r and o.g == spec.g and o.b == spec.b
+        and o.alpha == spec.alpha then return true end
+    for _, texture in ipairs(win.edges) do texture:Hide() end
+    for _, texture in ipairs(win.border.materialEdges or {}) do texture:Hide() end
+    win.outline = NS.Skin.PaintRoundedWindowOutline(win.frame, win.outline, spec.size, spec.r, spec.g, spec.b, spec.alpha,
+        nil, win.border:GetFrameLevel(), true, true, shape)
+    win.outlined = { shape = shape, size = spec.size, r = spec.r, g = spec.g, b = spec.b, alpha = spec.alpha }
+    return true
+end
+
+-- The gloss reflections (GlossMaterial.Bar, painted before this) lie over the fill: while the bar is shaped they
+-- take its fill mask too, and give it back when it turns square. A row that never showed a gloss skips this.
+local function MaskGloss(row)
+    if not (row.glossActive or row.glossMask) then return end
+    local upper, lower = NS.GlossMaterial.BarRegions(row.bar)
+    local mask, old = upper and NS.ShapeArt.BarFillMask(row.bar) or nil, row.glossMask
+    if mask == old then return end
+    if old then
+        upper:RemoveMaskTexture(old)
+        if lower then lower:RemoveMaskTexture(old) end
+    end
+    if mask then
+        upper:AddMaskTexture(mask)
+        if lower then lower:AddMaskTexture(mask) end
+    end
+    row.glossMask = mask
+end
+
+-- From D.StyleRowSurfaces, before the row border: the bar, its track and gloss take the bar shape and the icon the
+-- icon shape. A shaped bar draws a plain row border with its rim; row.rimBorder tells StyleRowBorder to skip the
+-- strips.
+function D.ShapeRow(row)
+    local style, bar = M.style, row.bar
+    NS.ShapeArt.ShapeBar(bar, style.barShape, bar:GetStatusBarTexture(), row.track)
+    MaskGloss(row)
+    local rim = style.barShape and NS.ShapeArt.BarRim(bar)
+    local spec = style.rowBorder
+    local rimmed = rim and M.config.rowBorderMode ~= ROW_BORDER.NONE and spec.size > 0 and not FILES[spec.style] or nil
+    if rim and row.rimBorder ~= rimmed then rim:SetShown(rimmed == true) end
+    if rimmed and (row.rimR ~= spec.r or row.rimG ~= spec.g or row.rimB ~= spec.b or row.rimA ~= spec.alpha) then
+        rim:SetVertexColor(spec.r, spec.g, spec.b, spec.alpha)
+        row.rimR, row.rimG, row.rimB, row.rimA = spec.r, spec.g, spec.b, spec.alpha
+    end
+    row.rimBorder = rimmed
+    local icon = style.iconShape
+    if row.iconShape ~= icon then
+        NS.HostBridge.ApplyIconShape(row.iconHost or row, icon or NS.IconShapeIds[1], row.icon, nil, row.icon)
+        row.iconShape = icon
     end
 end
 

@@ -644,7 +644,7 @@ local function Paint(ui, preview)
         return
     end
     local c = S.Config("bags")
-    local changed = K.Changed(preview.settings, c, P.catalog.bags.rules) or preview.currencyDirty
+    local changed = K.Changed(preview.settings, c, P.catalog.bags.rules) or preview.currencyDirty or preview.shapes ~= P.Suite.Shape.Revision()
     preview.currencyDirty = nil
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     local border = S.BagsDefaultBorder and S.BagsDefaultBorder(c)
@@ -654,7 +654,7 @@ local function Paint(ui, preview)
         return
     end
     preview.defaultBorder, preview.paintedWidth, preview.paintedHeight = border, preview.width, preview.maxHeight
-    preview.tab, preview.viewportWidth, preview.viewportHeight = ui.selected, width, height
+    preview.tab, preview.viewportWidth, preview.viewportHeight, preview.shapes = ui.selected, width, height, P.Suite.Shape.Revision()
     if ui.showcase or preview.showcase then c = P.BagsLooks.SampleConfig(ui, preview, c) end
     local bank = ui.selected == "bank"
     local native = bank and c.bankView == BANK_VIEW.TABS

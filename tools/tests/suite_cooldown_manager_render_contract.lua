@@ -245,6 +245,7 @@ local NS={}
 for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua"}) do
     assert(loadfile(root.."/MSUF_Suite/"..file))("MSUF_Suite",NS)
 end
+dofile(root.."/tools/tests/suite_test_support.lua").SquareShape(root,NS)
 do
     local B=NS.CatalogBuild
     local original=B.Module

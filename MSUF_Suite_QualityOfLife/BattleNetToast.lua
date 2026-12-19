@@ -166,6 +166,7 @@ local function ShowPanel(panel, shown)
     panel.fill:SetShown(shown)
     for i = 1, 4 do panel.edges[i]:SetShown(shown) end
     panel.stripe:SetShown(shown)
+    if not shown then S.QoLSwapLines(panel.edges, nil) end
 end
 
 local function FadeBackdrop(self, toast, faded)
@@ -195,6 +196,9 @@ local function PaintPanel(panel, palette, config, owner)
     S.PlaceEdges(panel.edges, owner, 1, r, g, b, .95)
     S.QoLColor(panel.stripe, palette.accent, 1)
     panel.stripe:SetShown(config.accent == true)
+    -- STYLE > Shapes: fill and stripe clipped to the loot shape, a shaped ring for the frame.
+    local geometry = S.QoLShapePanel("loot", owner, panel.fill, panel.stripe)
+    S.QoLSwapLines(panel.edges, S.QoLRing(owner, geometry, panel.edges), r, g, b, .95)
 end
 
 local function ApplyLook(self, toast)

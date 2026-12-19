@@ -195,7 +195,7 @@ end
 -- The button shape as the bars resolve it (AB.ResolveShape, Decorations.lua):
 -- MSUF's shape with its ring art, or on an older host the Suite's own circle.
 local function TileShape(c, roundButtons)
-    local shape = roundButtons and "CIRCLE" or Suite.ActionBarEnum.BUTTON_SHAPE_IDS[c.buttonShape] or "RECTANGLE"
+    local shape = roundButtons and "CIRCLE" or Suite.ActionBarButtonShape(c.buttonShape)
     if shape == "RECTANGLE" then return shape, nil, false end
     local ring, fill = Suite.HostBridge.IconShapeArt(shape)
     local legacy = not ring and shape == "CIRCLE"
@@ -372,9 +372,9 @@ local function Background(ui, c, p, width, height, color)
     back:SetPoint("CENTER", ui.canvas, "CENTER", c[p .. "BackgroundX"], c[p .. "BackgroundY"])
     back:SetSize(width + px * 2, height + py * 2)
     local r, g, b = P.RGB(c[p .. "BackgroundColor"])
-    local shape = c[p .. "BackgroundBorder"] == 0 and (c[p .. "BackgroundShape"] or 1) or 1
+    local shape = Suite.ActionBarBackgroundShape(c[p .. "BackgroundBorder"], c[p .. "BackgroundShape"])
     local alpha = c[p .. "BackgroundAlpha"] / 100
-    if shape > 1 or ui.roundedPanel then
+    if shape ~= 1 or ui.roundedPanel then
         ui.roundedPanel = Suite.Skin.PaintBarFill(back.fill, shape, ui.roundedPanel, r, g, b, alpha)
     else
         back.fill:SetColorTexture(r, g, b, alpha)

@@ -282,6 +282,11 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
         preview.surfaceSpec = spec
     end
     preview.skin.Surface.SetVisible(preview.frame, not loot or matching)
+    -- The card the game shapes (ItemTooltipCard.lua cardShape): a unified card with the Suite's own edge.
+    local shape = rich and not loot and customOutline and card.Setting("cardSurface") == "unified" and card.Shape() or nil
+    preview.skin.Surface.Shape(preview.frame, shape)
+    preview.skin.Surface.Shape(header.frame, shape, header.background)
+    preview.cardShape = shape
     preview.lootFill:SetShown(loot and not matching)
     preview.lootEdge:SetShown(loot and (not rich and not matching or card.Setting("borderMode") == "native"))
     preview.lootIcon:SetShown(loot)

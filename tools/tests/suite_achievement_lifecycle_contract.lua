@@ -107,7 +107,8 @@ context.muteHost = Frame:new(UIParent)
 -- The banner's shared painter (Core/AnnouncementArt.lua) reads the core's
 -- font and color helpers and the runtime's styled-font setter.
 local NS = { Safety = { IsForbidden = function() return false end }, HUDTextArgs = function() end, Suite = S,
-    ResolveFont = S.ResolveFont, GlobalFontPath = S.GlobalFontPath, RGB = S.RGB }
+    ResolveFont = S.ResolveFont, GlobalFontPath = S.GlobalFontPath, RGB = S.RGB,
+    Shape = { Family = function() return "square" end } }
 local native = { active = {}, pending = {}, frames = {} }
 AchievementAlertSystem = native
 native.setUpFunction = function(frame, id) frame.id = id; return true end

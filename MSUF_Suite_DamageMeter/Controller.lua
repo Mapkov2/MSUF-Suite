@@ -69,8 +69,8 @@ function D.BuildStyle()
     style.rightR, style.rightG, style.rightB = S.RGB(c.rightColor)
     style.classColors, style.leftClass, style.rightClass = c.classColors, c.leftClassColor, c.rightClassColor
     style.iconStyle, style.zoom = c.iconStyle, c.iconZoom / 100
-    style.iconSkin = NS.HostBridge.IconSkinLook(c.iconSkin)
     D.BuildDecorationStyle(style, c)
+    style.iconSkin = NS.HostBridge.IconSkinLook(c.iconSkin, style.iconShape)
     style.rank, style.numberFormat, style.valueOrder, style.valueSeparator, style.percent, style.showPlayer =
         c.rank, c.numberFormat, c.valueOrder, c.valueSeparator, c.percent, c.showPlayer
     style.emphasis = c.markSelf or c.valueHeat

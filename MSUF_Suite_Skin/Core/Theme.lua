@@ -346,6 +346,8 @@ local function DetachLook()
     if micro and micro.preset == "modern" and lookMicroColors[theme.look] then
         micro.preset = "custom"
     end
+    -- Custom keeps the look's control shape as the one that counts as no hand edit (Geometry.LookControlShape).
+    theme.lookControlShape = NS.Geometry.LookControlShape()
     theme.look = "custom"
 end
 
@@ -610,7 +612,8 @@ function Theme.SetGeometry(key, value)
     if not IsListed(NS[listName], value) then return false end
 
     NS.DB.geometry[key] = value
-    DetachLook()
+    -- The look's own control shape is no hand edit (the Suite's Shapes Reset writes it back).
+    if key ~= "controlShape" or value ~= NS.Geometry.LookControlShape() then DetachLook() end
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("geometry", key)
     return true

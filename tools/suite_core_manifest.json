@@ -65,7 +65,9 @@
     "Core/Catalog/NameplateExtras.lua",
     "Core/Catalog/NameplateProfiles.lua",
     "Core/Catalog/CooldownManager.lua",
-    "Core/Catalog/CooldownManagerData.lua"
+    "Core/Catalog/CooldownManagerData.lua",
+    "Core/Catalog/Shapes.lua",
+    "Core/Shape.lua"
    ]
   },
   "profiles": {
@@ -109,6 +111,7 @@
     "Core/HostBridgeBars.lua",
     "Core/HostBridgeNameplateExtras.lua",
     "Core/HostBridgeRuntime.lua",
+    "Core/HostBridgeShapes.lua",
     "Core/HostBridgeMenu.lua",
     "Core/HostBridgeMenuPages.lua",
     "Core/HostBridgeChoice.lua",
@@ -183,6 +186,7 @@
     "Core/NameplateStyle.lua",
     "Core/NameplateDecor.lua",
     "Core/NameplateCastWarning.lua",
+    "Core/ShapeArt.lua",
     "Core/NameplateShape.lua",
     "Core/NameplateGradient.lua",
     "Core/NameplatePowerStyle.lua",

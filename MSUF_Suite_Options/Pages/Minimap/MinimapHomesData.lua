@@ -39,7 +39,7 @@ P.MinimapHomesData = {
             ["Buttons around the map"] = "elementRow elementSize elementSpacing elementDistance",
         },
         map = {
-            ["Shape"] = "shape mapOpacity",
+            ["Shape"] = "shape uiShape mapOpacity",
             ["Rotation and zoom"] = "rotate showNorth scrollZoom zoomResetSeconds",
             ["Clicks"] = "middleClick rightClick",
             ["Size on mouseover"] = "hoverResize",

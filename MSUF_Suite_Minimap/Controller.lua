@@ -12,7 +12,7 @@ local HOST_ELEMENT = "external:msuf.blizzard:minimap"
 -- that this category also reads. A new setting of a section joins its
 -- categories without another list to maintain.
 local CATEGORIES = {
-    { name = "geometry", sections = { "hover_size" }, extra = { "size", "shape" } },
+    { name = "geometry", sections = { "hover_size" }, extra = { "size", "shape", "uiShape" } },
     { name = "position", extra = { "point", "x", "y" } },
     { name = "opacity", extra = { "mapOpacity" } },
     -- The map's show conditions; Refresh applies visibility every time.
@@ -65,6 +65,13 @@ for _, category in ipairs(CATEGORIES) do
     category.keys = keys
 end
 
+-- The minimap's resolved Shapes values (Core/Shape.lua), read again only after a Shapes change or a full pass.
+local function ShapeKey(applied)
+    local Shape = NS.Shape
+    if applied.__shapeRevision == Shape.Revision() then return applied.__shape end
+    return Shape.Family("minimap") .. Shape.Size("minimap") .. Shape.Lean("minimap")
+end
+
 local function Dirty(self)
     local c, applied, force, dirty = self.config, self.applied, self.force, self.dirty
     for i = 1, #CATEGORIES do
@@ -81,11 +88,14 @@ local function Dirty(self)
     if applied.__fontPath ~= fontPath or applied.__fontEpoch ~= fontEpoch then
         dirty.texts = true
     end
+    -- A new shape re-cuts the map, its rings and every plate.
+    if applied.__shape ~= ShapeKey(applied) then dirty.geometry, dirty.drawer, dirty.texts = true, true, true end
     return dirty
 end
 local function Commit(self)
     for key, value in pairs(self.config) do self.applied[key] = value end
     self.applied.__fontPath, self.applied.__fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
+    self.applied.__shape, self.applied.__shapeRevision = ShapeKey(self.applied), NS.Shape.Revision()
 end
 
 local function AddonLoaded(_, _, name)

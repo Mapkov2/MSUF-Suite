@@ -6,8 +6,10 @@
 --     skips one removed meanwhile.
 --   * A texture an adapter bound to a colour role (Checkmarks.TrackTexture,
 --     e.g. the QuickJoin social button) follows a look, colour or profile change.
+--   * A look's own control shape is no hand edit: writing it back keeps the
+--     look (the Suite's Shapes Reset), another shape turns it into Custom.
 -- Real Defaults, DefaultsLooks, Database, Safety, Registry, CombatGate, Theme,
--- Checkmarks and CheckmarksMenus.
+-- Geometry, Checkmarks and CheckmarksMenus.
 local root = assert(arg[1], "Suite root required")
 local checks = 0
 local function Check(value, label)
@@ -42,7 +44,9 @@ C_ClassColor = { GetClassColor = function() return nil end }
 RAID_CLASS_COLORS = {}
 CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 
+Enum = Enum or { UITextureSliceMode = { Stretched = 1 } }
 local NS = {
+    path = "",
     IsCombatLocked = function() return InCombatLockdown() end,
     Client = { isForever = false, isMainline = true },
     FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" },
@@ -58,8 +62,8 @@ dofile(root .. "/tools/tests/suite_test_support.lua").SecretValues()
     assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
     NS.SuiteCore = function() return core end
 for _, file in ipairs({ "Core/Defaults.lua", "Core/DefaultsLooks.lua", "Core/Database.lua", "../tools/fixtures/appearance_safety.lua",
-    "Core/Registry.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "Core/Theme.lua", "Core/Checkmarks.lua",
-    "Core/CheckmarksMenus.lua" }) do
+    "Core/Registry.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "Core/Theme.lua", "Rendering/Geometry.lua",
+    "Core/Checkmarks.lua", "Core/CheckmarksMenus.lua" }) do
     local override = file == "Core/Checkmarks.lua" and os.getenv("SUITE_CHECKMARKS_SOURCE")
     assert(loadfile(override or root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end
@@ -161,6 +165,27 @@ Check(NS.Theme.ApplyLook("cleanModern"), "the look did not change back")
 NextFrame()
 Check(friends.vertex[1] == 1 and friends.vertex[2] == 1 and friends.vertex[3] == 1,
     "the theme pass painted a released texture")
+
+------------------------------------------------------------------ a look's own control shape
+Check(NS.Theme.ApplyLook("midnight") and NS.Geometry.LookControlShape() == "pill", "the look's control shape is not its own")
+NextFrame()
+NS.DB.geometry.controlShape = "continuous"
+Check(NS.Theme.SetGeometry("controlShape", "pill") and NS.DB.theme.look == "midnight",
+    "writing the look's own control shape back turned the look into Custom")
+Check(NS.Theme.SetGeometry("controlShape", "round") and NS.DB.theme.look == "custom"
+    and NS.Geometry.LookControlShape() == "pill", "another control shape kept the look or dropped its control shape")
+-- Custom after a colour edit keeps the former look's control shape; the Shapes Reset writes it back.
+Check(NS.Theme.ApplyLook("midnight") and NS.Theme.SetColor("blizzardExpand", 0.9, 0.1, 0.1, 1)
+    and NS.DB.theme.look == "custom" and NS.Geometry.LookControlShape() == "pill",
+    "a colour edit dropped the former look's control shape")
+Check(NS.Database.SanitizeProfile(NS.DB).theme.lookControlShape == "pill",
+    "an undo, copy or import (SanitizeProfile) dropped the former look's control shape")
+NS.DB.geometry.controlShape = "continuous"
+Check(NS.Theme.SetGeometry("controlShape", NS.Geometry.LookControlShape()) and NS.DB.geometry.controlShape == "pill",
+    "Reset did not write the former look's control shape back")
+NextFrame()
+Check(NS.Theme.ApplyLook("cleanModern"), "the look did not change back")
+NextFrame()
 ------------------------------------------------------------------ frame walk tracking
 -- GenericWindows TraverseTree passes buttonTracked for every node but its
 -- root: the child pass of that node's parent already ran TrackButton on it.

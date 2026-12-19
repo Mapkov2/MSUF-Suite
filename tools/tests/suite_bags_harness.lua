@@ -1440,6 +1440,10 @@ function H.New(root, options)
         queued = 0 }
     NS.Suite = S
     NS.Skin.GetWindowGripStyle = function() return "automatic" end
+    -- STYLE > Shapes (Core/Shape.lua) at its default: every part square, no Skin engine.
+    NS.Skin.LoadedEngine = function() return nil end
+    NS.Skin.GetWindowShape = function() return nil end
+    Support.SquareShape(root, NS)
     assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", NS)
     _G.MSUFSuite = NS
     assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", NS)

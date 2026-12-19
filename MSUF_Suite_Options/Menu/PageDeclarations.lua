@@ -97,6 +97,10 @@ P.DeclarePage({ key = "suite_cooldownManager", label = "Cooldown Manager", title
 P.DeclarePage({ key = "suite_tooltips", label = "Tooltips", title = "Tooltips", build = Action("suite_tooltips", "build"),
     resetPage = Action("suite_tooltips", "resetPage"), icon = { 4, 0 }, nav = "style", navOrder = 2, aliases = { "suite_tooltips", "tooltipids" } })
 
+P.DeclarePage({ key = "suite_shapes", label = "Shapes", title = "Shapes", build = Action("suite_shapes", "build"), reset = false,
+    icon = { 6, 1 }, nav = "style", navOrder = 0,
+    aliases = { "shapes", "shape", "rounded", "round", "slanted", "slant", "corners", "pill", "angled" } })
+
 P.DeclarePage({ key = "suite_skin", label = "Skinning", title = "Skinning",
     build = Action("suite_skin", "build"), notice = Action("suite_skin", "notice"), icon = { 4, 1 },
     nav = "style", navOrder = 1,

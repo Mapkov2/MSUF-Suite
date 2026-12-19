@@ -41,6 +41,8 @@ end
 local function Place(self)
     local c = self.config
     local style = S.PaintQoLCard(ID, c, self.bg)
+    S.QoLShapeCard("combat", self.host, self.bg, self.stripe)
+    S.QoLShapeIcon("combat", self.host, self.icon)
     S.QoLColor(self.stripe, style.accent)
     self.label:SetTextColor(S.RGB(style.text))
     S.PlaceHost(self.host, c)

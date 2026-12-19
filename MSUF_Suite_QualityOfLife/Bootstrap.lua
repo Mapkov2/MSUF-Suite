@@ -75,6 +75,119 @@ end
 -- S.QoLLabel, S.QoLWindow and the copy dialog live in the shared runtime
 -- (MSUF_Suite_Modules/Dialogs.lua): the Chat addon uses them too.
 
+------------------------------------------------------------------ shapes
+-- STYLE > Shapes on QoL surfaces (MSUF_Suite/Core/Shape.lua; targets in
+-- Core/Catalog/Shapes.lua). Modules call these from their refresh or layout,
+-- never per value. Square is today's art: a surface that never left it never
+-- reaches a painter, and the painters keep what they applied, so a repeat
+-- makes no client call.
+local WEAK = { __mode = "k" }
+local shapedBars, panelMasks = setmetatable({}, WEAK), setmetatable({}, WEAK)
+local rings, swapped = setmetatable({}, WEAK), setmetatable({}, WEAK)
+
+-- The bar `bar` of the target `id` (ShapeArt.ShapeBar): `fill` is its moving
+-- texture, `...` span the whole bar. Returns the material, nil for square.
+-- SetStatusBarTexture with a file keeps the bar's fill texture and its masks;
+-- a fill the client replaced (a texture object set instead) is masked again.
+function S.QoLShapeBar(id, bar, fill, ...)
+    local art, shaped = suite.ShapeArt, shapedBars[bar]
+    local _, material = art.Follow(id)
+    if material == nil and not shaped then return end
+    if shaped and shaped ~= fill then art.ShapeBar(bar, nil, shaped, ...) end
+    shapedBars[bar] = fill
+    art.ShapeBar(bar, material, fill, ...)
+    return material
+end
+
+-- Clips the fill and art `...` of a panel on `host` to the window shape of
+-- the target `id` (Skin.MaskOwnedWindow), false: square. Returns that
+-- geometry; nil for square, without the Skin addon, or while combat refuses
+-- the mask (the next refresh tries again).
+function S.QoLShapePanel(id, host, ...)
+    local Shape, state = suite.Shape, panelMasks[host]
+    local family = id and Shape.Family(id) or "square"
+    local geometry = family ~= "square" and suite.Skin.GetWindowShape(family, Shape.Size(id), Shape.Lean(id)) or nil
+    if not (geometry or state) then return end
+    state = suite.Skin.MaskOwnedWindow(host, state, geometry, ...)
+    panelMasks[host] = state
+    return state and state.active and geometry or nil
+end
+
+-- A ring over `host` in the shape of `geometry` (S.QoLShapePanel), on the
+-- draw layer of the square `lines` it stands in for, `width` px wide (the
+-- module's border size; the Skin draws 1 and 2 px edges); nil for square.
+function S.QoLRing(host, geometry, lines, width)
+    if not geometry then return nil end
+    local edge = (width or 1) >= 2 and 2 or true
+    local ring = rings[host]
+    if not ring then
+        local layer, sublevel = lines[1]:GetDrawLayer()
+        ring = { texture = S.CreateTexture(host, nil, layer, nil, sublevel) }
+        ring.texture:SetAllPoints(host)
+        rings[host] = ring
+    end
+    if ring.geometry ~= geometry or ring.edge ~= edge then
+        ring.geometry, ring.edge = geometry, edge
+        suite.Skin.ShapeOwnedTexture(ring.texture, geometry, edge)
+    end
+    return ring.texture
+end
+
+-- A shaped outline (a ring or a bar's rim) in place of the square `lines`:
+-- they turn clear on every call that gives one (their alpha is this helper's,
+-- so a module's repaint of their colour and visibility stays), and the
+-- outline takes r, g, b, a and shows while lines[1] shows. nil brings the
+-- lines back. Returns the outline.
+function S.QoLSwapLines(lines, outline, r, g, b, a)
+    local previous = swapped[lines]
+    if previous and previous ~= outline then previous:Hide() end
+    if outline or previous then
+        for i = 1, #lines do lines[i]:SetAlpha(outline and 0 or 1) end
+    end
+    swapped[lines] = outline
+    if not outline then return nil end
+    outline:SetVertexColor(r, g, b, a or 1)
+    outline:SetShown(lines[1]:IsShown())
+    return outline
+end
+
+-- A card drawn like S.QoLCard on the target `id` (false: square): its fill
+-- and `stripe` clipped to the shape, its four frame `lines`, when given,
+-- swapped for a ring in the colour `hex` at `alpha`.
+function S.QoLShapeCard(id, host, fill, stripe, lines, hex, alpha)
+    local geometry = S.QoLShapePanel(id, host, fill, stripe)
+    if not (lines and (geometry or swapped[lines])) then return end
+    local r, g, b = suite.RGB(hex)
+    S.QoLSwapLines(lines, S.QoLRing(host, geometry, lines), r, g, b, alpha)
+end
+
+-- MSUF's icon shape for the target `id` (ShapeArt.IconShape: nil while
+-- square or on a host without it) on the texture `icon`, masked by `owner`
+-- (one icon per owner, HostBridge.ApplyIconShape), and on the swipe of
+-- `cooldowns`. The icon's square frame `lines`, when given, give way to the
+-- shape's ring in r, g, b. Returns that ring for the module's own recolours.
+local iconShapes, iconRings = setmetatable({}, WEAK), setmetatable({}, WEAK)
+function S.QoLShapeIcon(id, owner, icon, cooldowns, lines, r, g, b)
+    local bridge, shape = suite.HostBridge, suite.ShapeArt.Follow(id)
+    if shape ~= iconShapes[owner] then
+        iconShapes[owner] = shape
+        bridge.ApplyIconShape(owner, shape or "RECTANGLE", icon, cooldowns, icon)
+    end
+    if not lines then return nil end
+    local art, ring = shape and bridge.IconShapeArt(shape), iconRings[owner]
+    if art and not ring then
+        local layer, sublevel = lines[1]:GetDrawLayer()
+        ring = S.CreateTexture(owner, nil, layer, nil, sublevel)
+        ring:SetAllPoints(icon)
+        iconRings[owner] = ring
+    end
+    if art and ring.art ~= art then
+        ring.art = art
+        ring:SetTexture(art)
+    end
+    return S.QoLSwapLines(lines, art and ring or nil, r, g, b, 1)
+end
+
 -- A restricted client action (using a bag item, cancelling an aura). The
 -- client refuses one with ADDON_ACTION_BLOCKED or ADDON_ACTION_FORBIDDEN
 -- instead of a Lua error; both events fire while the call runs. True when the

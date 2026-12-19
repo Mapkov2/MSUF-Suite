@@ -51,6 +51,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Load("Database", ns)
     Load("DatabaseProfiles", ns)
     Load("Theme", ns)
+    -- A hand edit keeps the look's control shape (Rendering/Geometry.lua LookControlShape).
+    ns.path, Enum = ns.path or "", Enum or { UITextureSliceMode = { Stretched = 1 } }
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/Geometry.lua"))("MSUF_Suite_Skin", ns)
     ns.DB = ns.CopyValue(ns.Defaults)
     local theme = ns.Theme
     assert(ns.LookOrder[5] == "classColor" and ns.LookPresets.classColor.label == "Class Style",

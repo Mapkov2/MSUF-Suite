@@ -55,6 +55,8 @@ EXTRA = {
     "suite_anchor_grid_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The generic look page (LOOKS-SEAM.md) on the real Menu2 of MSUF 7.0 (Suite column fallback) and 8.0 (core columns).
     "suite_look_page_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
+    # STYLE > Shapes on MSUF 7.0 (no frame shapes) and 8.0 (MSUF's frames row).
+    "suite_shapes_page_contract.lua": [["Mainline", str(host)] for host in (MSUF_70, MSUF_80)],
     # The All nameplates tab; the six Layout orders need 8.0's core columns.
     "suite_nameplates_looks_page_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
     "suite_nameplates_friendly_visibility_contract.lua": [[], ["Forever"]],

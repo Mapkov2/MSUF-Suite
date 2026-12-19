@@ -77,11 +77,11 @@ function MM.QuickStrip(c)
     if not strip then
         strip = S.CreateFrame("Frame", nil, MM.host)
         strip:SetSize(4 + #actions * 25, 28)
-        local bg = S.CreateTexture(strip, nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(.04, .05, .07, .94)
+        strip.bg = S.CreateTexture(strip, nil, "BACKGROUND")
+        strip.bg:SetAllPoints()
         for key, action in ipairs(actions) do Cell(key, action) end
     end
+    NS.MinimapStyle.PaintPlate(strip.bg, NS.MinimapStyle.PlateShape(), .04, .05, .07, .94)
     strip:ClearAllPoints()
     strip:SetPoint("TOP", MM.host, "BOTTOM", c.quickX, c.quickY)
     wipe(order)

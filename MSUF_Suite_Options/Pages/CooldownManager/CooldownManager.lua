@@ -488,6 +488,8 @@ local function BuildGeneral(ctx, card, y, width)
     for _, rule in ipairs(P.SectionRules(ID, "general")) do
         if not seen[rule.key] and not ASSIST_KEYS[rule.key] then rules[#rules + 1] = rule end
     end
+    -- STYLE > Shapes gives the module its Shape (uiShape) without a section (Catalog/Shapes.lua): an All bars setting.
+    rules[#rules + 1] = RULES.uiShape
     y = Page.PositionNote(card, RuleGrid(ctx, card, rules, y, width, MODULE_SECTION), width, ASSIST_POSITION)
     local native = "nativeCooldownVisibility"
     local rule = P.catalog[native].rules.enabled
@@ -754,6 +756,7 @@ local function Build(ctx)
             local rules = P.SectionRules(ID, "general")
             rules[#rules + 1] = RULES[KEYS.c1.name]
             rules[#rules + 1] = RULES[KEYS.c1.kind]
+            rules[#rules + 1] = RULES.uiShape
             return P.ResetRules(ID, rules, Page.ResetKeyFn, { "enabled" })
         end,
     })

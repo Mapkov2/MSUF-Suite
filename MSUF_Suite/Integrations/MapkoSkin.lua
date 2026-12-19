@@ -20,8 +20,8 @@ end
 Skin.LoadedEngine = LoadedEngine
 
 local tooltipBorder
-local roundedWindow, roundedWindowEngine, roundedFamily, roundedRadius
 local roundedContours = setmetatable({}, { __mode = "k" })
+local contourShapes = setmetatable({}, { __mode = "k" })
 local WINDOW_SHAPE = { role = "shell", border = 0 }
 
 function Skin.TooltipTheme()
@@ -55,7 +55,8 @@ local function HookOwnedAppearance(api)
     if appearanceHooked or type(api.OnAppearanceChanged) ~= "function" then return end
     hooksecurefunc(api, "OnAppearanceChanged", function(_, domain, key)
         local controller = Suite.Suite
-        if not controller.started then return end
+        -- Shapes routing (Core/Shape.lua) applies the modules that follow a Shapes change after its push.
+        if not controller.started or domain == "geometry" and key == "suiteShapes" then return end
         for _, id in ipairs(SKINNED_HUD) do
             local state = controller.states[id]
             if state and state.active then controller.Apply(id) end
@@ -112,8 +113,39 @@ function Skin.LoadLegacyDatabase()
     return type(_G.MapkoSkinDB) == "table"
 end
 
+-- The Shapes page's families for the Skin's own windows and menus and for its
+-- buttons, switches and inputs ("square" | "rounded" | "slanted"), corner
+-- size 1-3 and slant lean 1-2. Square keeps today's look; the Skin's Round all
+-- windows still wins. A change sends one settings signal: each surface
+-- repaints at its next show (Surface.Ensure), none all at once. Values set
+-- before the engine loads wait for it (PrepareSkinDatabase).
+local suiteWindow, suiteControl, suiteSize, suiteLean, suiteUnpushed
+local function NotifySuiteShapes() LoadedEngine().Registry.NotifyListeners("geometry", "suiteShapes") end
+
+-- The shapes are plain data and land at once, so a module that applies next
+-- reads them, also at a login in combat; only the repaint signal waits for
+-- the combat gate, which has its event frame once the engine (or Tooltips) loaded.
+local function QueueSuiteShapes()
+    local engine = suiteUnpushed and LoadedEngine()
+    if not engine then return end
+    suiteUnpushed = nil
+    if engine.Geometry.SetSuiteShapes(suiteWindow, suiteControl, suiteSize, suiteLean) then
+        Suite.AppearancePrimitives.CombatGate.RunOrDefer("suiteShapes", NotifySuiteShapes)
+    end
+end
+
+function Skin.ApplySuiteShapes(windowFamily, controlFamily, size, lean)
+    if suiteWindow == windowFamily and suiteControl == controlFamily and suiteSize == size and suiteLean == lean then
+        return false
+    end
+    suiteWindow, suiteControl, suiteSize, suiteLean, suiteUnpushed = windowFamily, controlFamily, size, lean, true
+    QueueSuiteShapes()
+    return true
+end
+
 local function PrepareSkinDatabase(provider)
     if type(provider.EnsureDatabaseReady) == "function" then provider.EnsureDatabaseReady() end
+    QueueSuiteShapes()
 end
 
 function Skin.EnsureEngine()
@@ -151,37 +183,24 @@ local function EnsureAppearanceHook(engine)
     end
 end
 
-function Skin.GetRoundedWindowGeometry()
-    local engine = LoadedEngine()
-    if not engine or not Skin.WindowsEnabled() then return end
-    EnsureAppearanceHook(engine)
-    local geometry = engine.DB and engine.DB.geometry
-    if not geometry or not geometry.roundWindows or not engine.Geometry then return end
-    local family, radius = geometry.family, geometry.windowRadius
-    if roundedWindowEngine ~= engine or roundedFamily ~= family or roundedRadius ~= radius then
-        roundedWindowEngine, roundedFamily, roundedRadius = engine, family, radius
-        -- Paint consumers keep the old asset identity to detect a shape change.
-        roundedWindow = engine.Geometry.Resolve(WINDOW_SHAPE)
-    end
-    return roundedWindow
-end
-
 -- Shapes for art the Suite draws itself beside skinned Blizzard windows,
 -- resolved like the Skin's own surfaces. A spec keeps its table until a
 -- setting Resolve reads for it changes (each spec names its border), so a
 -- painter compares identity.
+-- always: Shapes art ignores the Blizzard windows switch, not the Suite one
+-- (with that off the engine loads mid-session, so art stays square).
 local ownedShapes, ownedStamp = {}, {}
-local function OwnedShape(spec)
+local function OwnedShape(spec, always)
     local engine = LoadedEngine()
-    local db = engine and Skin.WindowsEnabled() and engine.Geometry and engine.DB
+    local db = engine and (always and Skin.enabled or Skin.WindowsEnabled()) and engine.Geometry and engine.DB
     local geometry = db and db.geometry
     if not geometry then return end
     EnsureAppearanceHook(engine)
-    local stamp = ownedStamp
+    local stamp, revision, look = ownedStamp, engine.Geometry.SuiteRevision(), engine.Geometry.LookControlShape()
     if stamp[1] ~= engine or stamp[2] ~= geometry.family or stamp[3] ~= geometry.controlShape or stamp[4] ~= geometry.radius
-        or stamp[5] ~= geometry.roundWindows or stamp[6] ~= geometry.windowRadius then
-        stamp[1], stamp[2], stamp[3] = engine, geometry.family, geometry.controlShape
-        stamp[4], stamp[5], stamp[6] = geometry.radius, geometry.roundWindows, geometry.windowRadius
+        or stamp[5] ~= geometry.roundWindows or stamp[6] ~= geometry.windowRadius or stamp[7] ~= revision or stamp[8] ~= look then
+        stamp[1], stamp[2], stamp[3], stamp[8] = engine, geometry.family, geometry.controlShape, look
+        stamp[4], stamp[5], stamp[6], stamp[7] = geometry.radius, geometry.roundWindows, geometry.windowRadius, revision
         ownedShapes = {}
     end
     local shape = ownedShapes[spec]
@@ -192,6 +211,13 @@ local function OwnedShape(spec)
     return shape
 end
 
+-- The skinned windows' shape while they take shaped corners (the Skin's Round
+-- all windows or the Shapes page); nil while they are square.
+function Skin.GetRoundedWindowGeometry()
+    local engine = LoadedEngine()
+    if engine and engine.Geometry and engine.Geometry.ShapedWindows() then return OwnedShape(WINDOW_SHAPE) end
+end
+
 -- Blizzard windows take this shell under the Skin (Adapters/CommonArt.lua
 -- SHELL_SPEC, GenericWindowsFrames.lua RootSpec): 8 px corners of the family,
 -- the window radius while rounded windows are on.
@@ -200,22 +226,55 @@ function Skin.GetOwnedWindowGeometry()
     return OwnedShape(OWNED_WINDOW)
 end
 
--- Controls take the shape of the Skin's buttons in Blizzard windows
--- (CommonArt.lua BUTTON_SPEC: the control shape with 4 px corners), with a
--- pill as tall as the control and a 1 px edge for a selection.
-local ownedControls = {}
-function Skin.GetOwnedControlGeometry(height)
-    local spec = ownedControls[height]
+-- A window or panel the Suite paints in a Shapes family (size 1-3: corners
+-- 8/16/24, lean 1-2), with the inverse mask the window focus cuts out, also
+-- while Blizzard windows are unskinned; nil for square, with Skin Suite
+-- windows off or without the Skin addon: the caller
+-- paints today's square art. Rounded takes the Skin's corner family.
+local WINDOW_RADII, SLANT_SHAPES = { 8, 16, 24 }, { "slant1", "slant2" }
+local windowSpecs = {}
+function Skin.GetWindowShape(family, size, lean)
+    if family ~= "rounded" and family ~= "slanted" then return nil end
+    size, lean = WINDOW_RADII[size] and size or 2, lean == 2 and 2 or 1
+    local key = (family == "slanted" and lean * 4 or 0) + size
+    local spec = windowSpecs[key]
     if not spec then
-        spec = { role = "button", useControlShape = true, radius = 4, border = 1, pillHeight = height }
-        ownedControls[height] = spec
+        spec = { role = "panel", shape = family == "slanted" and SLANT_SHAPES[lean] or nil, radius = WINDOW_RADII[size],
+            border = 0, outside = true }
+        windowSpecs[key] = spec
     end
-    return OwnedShape(spec)
+    return OwnedShape(spec, true)
 end
 
--- Shapes a Suite texture with a geometry from the two getters above, its 1 px
--- edge or its fill: a white asset the caller tints with SetVertexColor.
--- Without a geometry the texture is plain again for the caller's colour.
+-- Controls take the shape of the Skin's buttons in Blizzard windows
+-- (CommonArt.lua BUTTON_SPEC: the control shape with 4 px corners, or the
+-- Shapes page's), with a pill as tall as the control and a 1 px edge for a
+-- selection. family "square" keeps the Skin's own control shape (today's
+-- look), "rounded" a pill, "slanted" slanted caps of that lean (these two
+-- also while Blizzard windows are unskinned).
+local CONTROL_SHAPES = { rounded = { "pill", "pill" }, slanted = { "slantcap1", "slantcap2" } }
+local ownedControls = {}
+function Skin.GetOwnedControlGeometry(height, family, lean)
+    local shapes = CONTROL_SHAPES[family]
+    local shape = shapes and shapes[lean == 2 and 2 or 1]
+    local key = shape or family == "square" and "square" or "follow"
+    local byHeight = ownedControls[key]
+    if not byHeight then
+        byHeight = {}
+        ownedControls[key] = byHeight
+    end
+    local spec = byHeight[height]
+    if not spec then
+        spec = { role = "button", shape = shape, useControlShape = shape == nil, skinControlShape = key == "square",
+            radius = 4, border = 1, pillHeight = height }
+        byHeight[height] = spec
+    end
+    return OwnedShape(spec, shape ~= nil)
+end
+
+-- Shapes a Suite texture with a geometry from the two getters above, its edge
+-- (edge true: 1 px, 2: 2 px) or its fill: a white asset the caller tints with
+-- SetVertexColor. Without a geometry the texture is plain again for the caller's colour.
 function Skin.ShapeOwnedTexture(texture, geometry, edge)
     if not geometry then
         texture:ClearTextureSlice()
@@ -223,14 +282,18 @@ function Skin.ShapeOwnedTexture(texture, geometry, edge)
         return
     end
     local engine = LoadedEngine()
+    if not engine then return end
+    if edge == 2 then geometry = engine.Geometry.WithBorder(geometry, 2) end
     -- Always applied: the caller's square paint replaces the asset in between.
-    if engine then engine.Geometry.ConfigureShape(texture, edge and geometry.hoverEdge or geometry.fill, geometry, true) end
+    engine.Geometry.ConfigureShape(texture, edge and geometry.hoverEdge or geometry.fill, geometry, true)
 end
 
--- HUD fills reuse the Skin's sliced corners. If the skin is disabled or
--- the user returns to a square panel, discard the previous slice and tint.
-function Skin.PaintPanelFill(texture, rounded, previous, r, g, b, alpha)
-    local geometry = rounded and Skin.GetOwnedWindowGeometry()
+-- HUD fills reuse the Skin's sliced corners. shape: true for the owned
+-- window shape, a geometry (GetWindowShape) or false for square. If the skin
+-- is disabled or the panel turns square, discard the previous slice and tint.
+function Skin.PaintPanelFill(texture, shape, previous, r, g, b, alpha)
+    local geometry = shape
+    if shape == true then geometry = Skin.GetOwnedWindowGeometry() end
     if geometry then
         Skin.ShapeOwnedTexture(texture, geometry)
         texture:SetVertexColor(r, g, b, alpha)
@@ -241,26 +304,31 @@ function Skin.PaintPanelFill(texture, rounded, previous, r, g, b, alpha)
     return false
 end
 
--- Both the action bar editor and the HUD use this painter. A straight
--- four-edge border requires a rectangular background. Restore the UVs
--- when a mirrored cap becomes a plain or skinned background again.
+-- Both the action bar editor and the HUD use this painter. shape: 1 square,
+-- 2 the owned window shape, 3 a bar end (4 mirrored), 5 a medallion, or a
+-- geometry (GetWindowShape). A straight four-edge border requires a
+-- rectangular background. Restore the UVs when a mirrored cap becomes a plain
+-- or skinned background again.
 local BAR_END = "Interface\\AddOns\\MSUF_Suite\\Media\\BarEnd.tga"
 local MEDALLION = "Interface\\AddOns\\MSUF_Suite\\Media\\BarMedallion.tga"
 function Skin.PaintBarFill(texture, shape, previous, r, g, b, alpha)
     if previous and previous >= 3 then texture:SetTexCoord(0, 1, 0, 1) end
-    if shape >= 3 then
+    local panel = type(shape) == "table" and shape
+    if not panel and shape >= 3 then
         if previous == 2 then Skin.ShapeOwnedTexture(texture, nil) end
         texture:SetTexture(shape == 5 and MEDALLION or BAR_END)
         if shape == 4 then texture:SetTexCoord(1, 0, 0, 1) end
         texture:SetVertexColor(r, g, b, alpha)
         return shape
     end
-    if Skin.PaintPanelFill(texture, shape == 2, previous, r, g, b, alpha) then return 2 end
+    if Skin.PaintPanelFill(texture, panel or shape == 2, previous, r, g, b, alpha) then return 2 end
 end
 
-function Skin.SetOwnedWindowContour(frame, inset)
-    if roundedContours[frame] == inset then return end
-    roundedContours[frame] = inset
+-- shape: the geometry the window paints with (GetWindowShape); nil follows
+-- the skinned windows.
+function Skin.SetOwnedWindowContour(frame, inset, shape)
+    if roundedContours[frame] == inset and contourShapes[frame] == shape then return end
+    roundedContours[frame], contourShapes[frame] = inset, shape
     local engine = LoadedEngine()
     local focus = engine and engine.WindowFocus
     if focus and focus.OwnedContourChanged then focus.OwnedContourChanged(frame) end
@@ -268,7 +336,7 @@ end
 
 function Skin.GetOwnedWindowContour(frame)
     local inset = roundedContours[frame]
-    if inset ~= nil then return Skin.GetRoundedWindowGeometry(), inset end
+    if inset ~= nil then return contourShapes[frame] or Skin.GetRoundedWindowGeometry(), inset end
 end
 
 local function NewRoundedMask(engine, owner)
@@ -327,14 +395,17 @@ function Skin.PaintRoundedWindowShadow(texture, geometry, opacity, alwaysApply)
     texture:SetVertexColor(0, 0, 0, opacity)
 end
 
-function Skin.PaintRoundedWindowOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth)
+-- shape: the geometry the window paints with (GetWindowShape); nil follows
+-- the skinned windows.
+function Skin.PaintRoundedWindowOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth, shape)
     if pixels <= 0 then
         if art then art:Hide() end
         return art
     end
     local engine = LoadedEngine()
     if engine and engine.WindowFocusVisual then
-        return engine.WindowFocusVisual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth)
+        local visual = engine.WindowFocusVisual
+        return visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth, shape)
     end
     return art
 end

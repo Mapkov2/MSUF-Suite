@@ -508,6 +508,7 @@ local function Spec()
             { kind = "chips", title = "Enabled bars (including mouseover)", items = BarChips() },
             { kind = "chips", title = "On every button", items = { EveryButtonChip("Keybinds", "Keybind"),
                 EveryButtonChip("Macro names", "Macro"), { key = "cooldownNumbers", name = "Cooldown numbers" } } },
+            P.ShapeRow(ID),
         },
         wide = { title = "For all action bars", caption = "font, cooldowns, range colors, extra action button", click = OpenShared } }
 end

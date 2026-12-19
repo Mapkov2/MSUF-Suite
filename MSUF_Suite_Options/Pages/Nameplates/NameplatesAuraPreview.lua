@@ -41,6 +41,11 @@ local function PaintIcon(part, plan, c, index, row, missing)
     local icon = C_Spell.GetSpellTexture(row.id)
     part.icon:SetTexture(P.Suite.Public(icon) and icon or 134400)
     part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
+    -- The plates' aura shape (AuraDisplay.lua StylePart).
+    if (part.shape or "RECTANGLE") ~= plan.iconShape then
+        part.shape = plan.iconShape
+        P.Suite.HostBridge.ApplyIconShape(part.frame, part.shape, part.icon, nil, part.icon, part.swipe)
+    end
     local look = c.iconSkin and plan.iconLook
     if look or part.skinned then
         part.skinned = P.Suite.HostBridge.PaintIconSkin(part.frame, look or nil, c.width, c.height, part.icon, true)
@@ -188,7 +193,8 @@ function UI.Preview(sample, config, facts)
     local on = (Model.Active(config, kind) or editing) and config.look ~= 2 and config[sample.prefix]
     if not on and not state then return end
     local plan = Model.Plan(on and config or {}, facts)
-    if plan.iconSkin then plan.iconLook = P.Suite.HostBridge.IconSkinLook(nil, "RECTANGLE", nil, true) end
+    plan.iconShape = P.Suite.ShapeArt.Follow("nameplates") or "RECTANGLE"
+    if plan.iconSkin then plan.iconLook = P.Suite.HostBridge.IconSkinLook(nil, plan.iconShape, nil, true) end
     plan.font = P.Suite.ResolveFont(plan.looks[kind].auraFont) or P.Suite.GlobalFontPath()
     if not state then
         state = { containers = {} }

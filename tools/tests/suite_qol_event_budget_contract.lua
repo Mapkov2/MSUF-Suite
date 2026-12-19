@@ -113,6 +113,7 @@ NS.InCombat = function(event)
     return event == "PLAYER_REGEN_DISABLED" or (event ~= "PLAYER_REGEN_ENABLED" and InCombatLockdown())
 end
 _G.MSUFSuite = NS
+Support.SquareShape(root, NS)
 -- Surfaces reads the "Font rendering" values (NS.FontRendering) from the core catalog.
 do
     local core = { Suite = {} }

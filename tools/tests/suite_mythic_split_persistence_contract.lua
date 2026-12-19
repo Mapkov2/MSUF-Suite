@@ -34,7 +34,8 @@ local S = {
         return character
     end,
 }
-local NS = { Client = { isForever = false }, HUDTextArgs = Noop }
+local NS = { Client = { isForever = false }, HUDTextArgs = Noop, Shape = { Family = function() return "square" end },
+    ShapeArt = { Follow = Noop } }
 MSUFSuite = { Suite = S, Public = Public, Finite = Finite, GlobalFontPath = FontPath }
 CreateFrame = Widget
 assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua"))("Suite", {})

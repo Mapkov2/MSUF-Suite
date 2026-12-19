@@ -519,11 +519,12 @@ function K.RingArt(shape)
     return art
 end
 
--- MSUF's icon shape of a bar (the iconShape choice): MSUF's id, RECTANGLE
--- when square or on a host without shapes (the bar keeps its square border).
+-- MSUF's icon shape of a bar (the iconShape choice; Square takes STYLE > Shapes'): MSUF's id,
+-- RECTANGLE when square or on a host without shapes (the bar keeps its square border).
 K.SQUARE = "RECTANGLE"
 function K.ShapeOf(view)
-    local shape = NS.IconShapeIds[view.iconShape or 1] or K.SQUARE
+    local choice = view.iconShape or 1
+    local shape = choice == 1 and NS.ShapeArt.Follow("cooldownManager") or NS.IconShapeIds[choice] or K.SQUARE
     if shape ~= K.SQUARE and not K.RingArt(shape) then shape = K.SQUARE end
     return shape
 end

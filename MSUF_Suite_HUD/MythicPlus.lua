@@ -157,6 +157,13 @@ end
 
 local CHEST_GROUPS = { "complete", "scenario", "focused" }
 
+-- A track moves onto its bar only while shaped, so the bar's mask cuts it too; Square keeps today's layering.
+local function ShapeTrack(bar, back, material)
+    if material then back:SetParent(bar) end
+    NS.ShapeArt.ShapeBar(bar, material, bar:GetStatusBarTexture(), back)
+    if not material then back:SetParent(bar:GetParent()) end
+end
+
 local function ThemeBars(owner)
     local view, c = owner.mplus, owner.config
     local barHeight = c.timerBarHeight or 7
@@ -206,6 +213,14 @@ local function ThemeBars(owner)
     view.forcesBar:SetPoint("TOPLEFT", inset, deathY - 69)
     view.forcesBar:SetPoint("TOPRIGHT", -inset, deathY - 69)
     StyleText(view.forces, c, owner.font or S.GlobalFontPath(), c.forcesTextSize or c.objectiveSize or 13)
+    -- STYLE > Shapes (HUD): the timer and forces bars in the family's bar material; bars never shaped skip it while
+    -- square.
+    local _, material = NS.ShapeArt.Follow("hud")
+    if material or view.shaped then
+        view.shaped = material ~= nil
+        ShapeTrack(view.bar, view.barBack, material)
+        ShapeTrack(view.forcesBar, view.forcesBack, material)
+    end
 end
 
 function H.Theme(owner)

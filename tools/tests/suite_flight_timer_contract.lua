@@ -155,6 +155,7 @@ S.CLOCK_SPAN=604800
 local movers={}
 S.RegisterOwnedMover=function(id,element,spec) assert(id=="flightTimer");movers[element]=spec end
 S.Install=function(id,m) assert(id=="flightTimer");S.module=m end
+dofile(root.."/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local qol=(arg[2] or root).."/MSUF_Suite_QualityOfLife/"
 local private={NS={Client={},Safety={IsForbidden=function(frame) return frame.forbidden==true end},
     MSUFMedia={barTexture="msuf-bar.tga"}},Suite=S}

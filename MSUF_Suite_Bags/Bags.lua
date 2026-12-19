@@ -89,6 +89,7 @@ function M:StyleSlot(button)
         Private.BagSlotAppearance.Native(self, button, record, empty, activating)
         record.slotStyle = self.slotStyle
     end
+    if record.iconShape ~= self.slotShape then Private.BagSlotAppearance.Shape(record, button, self.slotShape) end
 end
 
 local function StyleVisibleSlots(self, frame)
@@ -693,7 +694,8 @@ function M:Refresh()
     local slotChanged, windowChanged, labelChanged, levelChanged, goldChanged = VisualChanges(c, last)
     local border, shape = Private.BagAppearance.DefaultBorder(c), Private.BagAppearance.WindowShape()
     windowChanged = windowChanged or self.defaultBorder ~= border or self.windowShape ~= shape
-    self.defaultBorder, self.windowShape = border, shape
+    slotChanged = slotChanged or self.slotShape ~= Private.BagAppearance.shapes.slot
+    self.defaultBorder, self.windowShape, self.slotShape = border, shape, Private.BagAppearance.shapes.slot
     local fontPath, fontEpoch = S.ResolveFont(c.font) or S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     local readable = S.ReadableValues and S.ReadableValues() or false
     if self.fontPath ~= fontPath or self.fontEpoch ~= fontEpoch or self.readableValues ~= readable then
@@ -749,9 +751,10 @@ function M:Disable()
     self.context:RemoveEvent("PLAYER_MONEY")
     NS.GoldLedger.WatchToday(self, nil)
     self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
-    for _, record in pairs(self.overlays) do
+    for button, record in pairs(self.overlays) do
         Hide(record)
         if record.slotOuter then
+            if record.iconShape then Private.BagSlotAppearance.Shape(record, button, nil) end
             record.slotOuter:Hide()
             record.slotInner:Hide()
             if record.slotEdges then

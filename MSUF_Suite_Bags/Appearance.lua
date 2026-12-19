@@ -6,6 +6,7 @@ P.BagAppearance = Appearance
 -- actions. The Bags owner already keeps their exact identities for font refresh.
 S.BagActionButtons = Appearance.buttons
 
+local ID = "bags"
 local FOREVER_LOOK = 3
 local GLASS_SOFT_ALPHA, GLASS_DARK_ALPHA = .88, .94
 local DEFAULT_BORDER = { .063, .063, .063, 1 }
@@ -32,9 +33,24 @@ local function SizeBorder(t, width)
     end
 end
 
+-- The bags' shape (STYLE > Shapes, Core/Shape.lua) as each part paints it, taken again at every refresh and window
+-- paint, never per item, scroll or hover: the window's geometry (ShapeArt.WindowFor: an own Shape, else the Skin's
+-- Round all windows, whose contour nil follows the skinned windows, else the global family), the section plates'
+-- geometry of the family, the controls' family and lean and the item slots' icon shape. Square: nil, today's look.
+-- epoch goes up when the controls' shape changed, so a painted control compares it before it resolves its own.
+local shapes = { epoch = 0 }
+Appearance.shapes = shapes
+
 function Appearance.WindowShape()
-    local skin = P.NS.Skin
-    return skin and skin.GetRoundedWindowGeometry and skin.GetRoundedWindowGeometry()
+    local skin, shape, art = P.NS.Skin, P.NS.Shape, P.NS.ShapeArt
+    local family, lean = shape.Family(ID), shape.Lean(ID)
+    local panel, window = skin.GetWindowShape(family, shape.Size(ID), lean), art.WindowFor(ID)
+    -- The Skin's geometries are new tables after any of its shape settings changed, so panel stands for them all.
+    if shapes.family ~= family or shapes.lean ~= lean or shapes.panel ~= panel then shapes.epoch = shapes.epoch + 1 end
+    shapes.window, shapes.panel, shapes.family, shapes.lean = window, panel, family, lean
+    shapes.contour = window and window ~= skin.GetRoundedWindowGeometry() and window or nil
+    shapes.slot = (art.Follow(ID))
+    return window
 end
 
 local function PaintShadow(t, geometry, opacity)
@@ -57,6 +73,7 @@ local function RoundChrome(t, shadowOpacity)
             t[2], t[3], t[4], t[5], t.feather, t.closeFill, not t.combined and t[6] or nil)
     end
     local rounded = t.roundedMask and t.roundedMask.active == true or nil
+    t.contour = rounded and shapes.contour or nil
     PaintShadow(t, rounded and geometry, shadowOpacity)
     if t.rounded ~= rounded then
         t.rounded = rounded
@@ -68,7 +85,7 @@ end
 
 local function PaintRoundBorder(t, width, r, g, b, a)
     local art = P.NS.Skin.PaintRoundedWindowOutline
-    t.roundedBorder = art(t.shell, t.roundedBorder, width, r, g, b, a, nil, nil, true, true)
+    t.roundedBorder = art(t.shell, t.roundedBorder, width, r, g, b, a, nil, nil, true, true, t.contour)
 end
 
 local function PaintBorder(t, c, ar, ag, ab)
@@ -141,10 +158,58 @@ function Appearance.Window(t, c)
     return deferred
 end
 
+-- The bags' control shape at this height (ShapeArt.ControlFor: a pill or slanted caps), nil while square: the bags'
+-- square controls are today's flat colour, not the Skin's control shape.
+function Appearance.ControlShape(height)
+    local family = shapes.family
+    if not family or family == "square" then return nil end
+    return P.NS.ShapeArt.ControlFor(ID, height)
+end
+
+-- The height `frame`'s control shape is drawn for: its own while the bags are shaped, 0 (no client call) while
+-- square.
+function Appearance.ControlHeight(frame)
+    local family = shapes.family
+    return frame and family and family ~= "square" and frame:GetHeight() or 0
+end
+
+-- A Suite control texture tinted in the control shape for its height, or today's flat colour while square; the
+-- shape is set again only when it changed. edge: the shape's 1 px edge. Returns the shape.
+local controlShapes = setmetatable({}, { __mode = "k" })
+function Appearance.PaintControl(texture, height, r, g, b, a, edge)
+    local shape = Appearance.ControlShape(height)
+    if controlShapes[texture] ~= shape then
+        P.NS.Skin.ShapeOwnedTexture(texture, shape, edge)
+        controlShapes[texture] = shape
+    end
+    if shape then texture:SetVertexColor(r, g, b, a) else texture:SetColorTexture(r, g, b, a) end
+    return shape
+end
+
+-- A selection box (fill and four 1 px edges) in the control shape: a shaped ring replaces the square edges. The
+-- live view tabs and lists (TabSelection.lua) and the menu sample share it.
+function Appearance.PaintSelection(record, height, r, g, b)
+    local shape = Appearance.PaintControl(record.fill, height, r, g, b, .154)
+    for i = 1, 4 do
+        record.edges[i]:SetColorTexture(r, g, b, .7)
+        record.edges[i]:SetShown(not shape)
+    end
+    if shape and not record.ring then
+        record.ring = S.CreateTexture(record.frame, nil, "BORDER")
+        record.ring:SetAllPoints(record.frame)
+    end
+    if record.ring then
+        record.ring:SetShown(shape ~= nil)
+        if shape then Appearance.PaintControl(record.ring, height, r, g, b, .7, true) end
+    end
+end
+
 function Appearance.Button(button, selected)
     local c = P.BagsModule.active and P.BagsModule.config or S.Config("bags")
     local rail = button.bagRail == true
-    if button.bagAccent == c.accentColor and button.bagSelected == selected and button.paintedRail == rail then return end
+    local height = Appearance.ControlHeight(button)
+    if button.bagAccent == c.accentColor and button.bagSelected == selected and button.paintedRail == rail
+        and button.bagEpoch == shapes.epoch and button.bagHeight == height then return end
     if button.paintedRail ~= rail then
         button.rule:ClearAllPoints()
         button.rule:SetPoint(rail and "TOPLEFT" or "BOTTOMLEFT")
@@ -153,11 +218,11 @@ function Appearance.Button(button, selected)
         button.rule:SetHeight(1)
         button.paintedRail = rail
     end
-    button.bagAccent, button.bagSelected = c.accentColor, selected
+    button.bagAccent, button.bagSelected, button.bagEpoch, button.bagHeight = c.accentColor, selected, shapes.epoch, height
     local ar, ag, ab = S.RGB(c.accentColor)
     -- The three view tabs share one moving selection surface.
     local filled = selected and not button.bagNavigation
-    button.surface:SetColorTexture(ar, ag, ab, filled and .22 or .065)
+    Appearance.PaintControl(button.surface, height, ar, ag, ab, filled and .22 or .065)
     button.rule:SetColorTexture(ar, ag, ab, filled and .9 or .13)
 end
 
@@ -266,12 +331,18 @@ function Appearance.PaintSection(plate, anchor, x, y, width, height, config, lab
             plate.edge:SetPoint("TOPRIGHT", 0, -30)
         end
     end
-    local color = c.accentColor
-    if plate.color ~= color then
+    -- A shaped plate drops its square top rule; the side panel's heading rule stays.
+    local color, shape = c.accentColor, not panel and shapes.panel or nil
+    if plate.color ~= color or plate.shape ~= shape then
         local r, g, b = S.RGB(color)
-        plate.fill:SetColorTexture(r, g, b, .045)
+        if shape or plate.shaped then
+            plate.shaped = P.NS.Skin.PaintPanelFill(plate.fill, shape or false, plate.shaped, r, g, b, .045)
+        else
+            plate.fill:SetColorTexture(r, g, b, .045)
+        end
         plate.edge:SetColorTexture(r, g, b, panel and .2 or .18)
-        plate.color = color
+        plate.edge:SetShown(not shape)
+        plate.color, plate.shape = color, shape
     end
     if panel and label then
         local text, path = label:GetText(), label:GetFont()
@@ -289,3 +360,5 @@ S.BagsPaintPreviewTool = Appearance.Tool
 S.BagsPaintPreviewWindow = Appearance.Window
 S.BagsDefaultBorder = Appearance.DefaultBorder
 S.BagsPaintPreviewSection = Appearance.PaintSection
+S.BagsPaintPreviewControl = Appearance.PaintControl
+S.BagsPaintPreviewSelection = Appearance.PaintSelection

@@ -35,7 +35,7 @@ host.Suite = bag.Suite
 function bag.ChildFrame(kind, parent, template)
     assert(template == "UIPanelButtonTemplate")
     local button = Target(kind, parent)
-    button.SetSize, button.SetText = Noop, Noop
+    button.SetSize, button.SetText, button.GetHeight = Noop, Noop, function() return 22 end
     button.SetNormalFontObject, button.SetHighlightFontObject, button.SetDisabledFontObject = Noop, Noop, Noop
     button.Left, button.Middle, button.Right = Texture(), Texture(), Texture()
     return button

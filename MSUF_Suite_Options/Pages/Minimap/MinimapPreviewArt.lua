@@ -1,6 +1,5 @@
 local _, P = ...
 local Suite, S = P.Suite, P.S
-local CIRCLE = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\Circle.tga"
 local SQUARE_MASK = "Interface\\ChatFrame\\ChatFrameBackground"
 local FALLBACK_ART = "Interface\\AddOns\\MidnightSimpleUnitFrames_Options\\Media\\PreviewBackgrounds\\silvermoon.png"
 -- Alpha share of the three shadow rings, inner to outer.
@@ -148,7 +147,7 @@ local function BuildMap(art, stage, canvasLevel)
     art.arrow = arrow
 end
 
--- Square border edges or a round disc, plus three shadow rings of each.
+-- Square border edges or a disc of the map's art, plus three shadow rings of each.
 local function BuildFrame(art, canvas)
     local border = CreateFrame("Frame", nil, canvas)
     border:SetAllPoints(canvas)
@@ -159,16 +158,13 @@ local function BuildFrame(art, canvas)
     art.edges = EdgeSet(canvas, "BORDER", 0)
     art.outerEdges = EdgeSet(canvas, "BORDER", 0)
     art.outerDisc = Texture(canvas, "BACKGROUND", -3)
-    art.outerDisc:SetTexture(CIRCLE)
     art.outerDisc:SetPoint("CENTER", art.map, "CENTER")
     art.disc = Texture(canvas, "BACKGROUND", -2)
-    art.disc:SetTexture(CIRCLE)
     art.disc:SetPoint("CENTER", art.map, "CENTER")
     art.shadows = {}
     for step = 1, 3 do
         local ring = { edges = EdgeSet(canvas, "BACKGROUND", -8 + step) }
         ring.disc = Texture(canvas, "BACKGROUND", -8 + step)
-        ring.disc:SetTexture(CIRCLE)
         ring.disc:SetPoint("CENTER", art.map, "CENTER")
         art.shadows[step] = ring
     end
@@ -210,27 +206,31 @@ local function PaintTerrain(art, width, height)
 end
 
 -- Returns the scaled border width the shadow rings start from.
-local function PaintBorder(art, config, scale, width, height, round, shown)
+local function PaintBorder(art, config, scale, width, height, mapArt, shown)
     local r, g, b = P.RGB(config.borderColor)
     if config.borderClassColor then r, g, b = PlayerClassRGB(r, g, b) end
     local border = (tonumber(config.borderSize) or 0) * scale
     local alpha = (tonumber(config.borderAlpha) or 0) / 100
-    PaintEdges(art.edges, art.map, 0, border, r, g, b, alpha, shown and not round)
+    PaintEdges(art.edges, art.map, 0, border, r, g, b, alpha, shown and not mapArt)
+    if mapArt then
+        art.disc:SetTexture(mapArt)
+        art.outerDisc:SetTexture(mapArt)
+    end
     art.disc:SetSize(width + border * 2, height + border * 2)
     art.disc:SetVertexColor(r, g, b, alpha)
-    art.disc:SetShown(shown and round and border > 0 and alpha > 0)
+    art.disc:SetShown(shown and mapArt ~= nil and border > 0 and alpha > 0)
     local outerSize = (config.outerBorderSize or 0) * scale
     local inner = border + (config.outerBorderGap or 0) * scale
     local outer = inner + outerSize
     local or_, og, ob = P.RGB(config.outerBorderColor or "000000")
-    PaintEdges(art.outerEdges, art.map, inner, outer, or_, og, ob, 1, shown and not round)
+    PaintEdges(art.outerEdges, art.map, inner, outer, or_, og, ob, 1, shown and not mapArt)
     art.outerDisc:SetSize(width + outer * 2, height + outer * 2)
     art.outerDisc:SetVertexColor(or_, og, ob, 1)
-    art.outerDisc:SetShown(shown and round and outerSize > 0)
+    art.outerDisc:SetShown(shown and mapArt ~= nil and outerSize > 0)
     return outerSize > 0 and outer or border
 end
 
-local function PaintShadow(art, config, scale, width, height, round, border, shown)
+local function PaintShadow(art, config, scale, width, height, mapArt, border, shown)
     local r, g, b = P.RGB(config.shadowColor)
     local shadow = (tonumber(config.shadowSize) or 0) * scale
     local baseAlpha = (tonumber(config.shadowAlpha) or 0) / 100
@@ -240,10 +240,11 @@ local function PaintShadow(art, config, scale, width, height, round, border, sho
         local outer = border + shadow * step / 3
         local alpha = baseAlpha * SHADOW_STRENGTH[step]
         local visible = shown and shadow > 0 and alpha > 0
-        PaintEdges(ring.edges, art.map, inner, outer, r, g, b, alpha, visible and not round)
+        PaintEdges(ring.edges, art.map, inner, outer, r, g, b, alpha, visible and not mapArt)
+        if mapArt then ring.disc:SetTexture(mapArt) end
         ring.disc:SetSize(width + outer * 2, height + outer * 2)
         ring.disc:SetVertexColor(r, g, b, alpha)
-        ring.disc:SetShown(visible and round)
+        ring.disc:SetShown(visible and mapArt ~= nil)
     end
 end
 
@@ -334,16 +335,17 @@ function Art:Paint(config, scale, shown, hover)
 
     self.clip:Show()
     self.clip:SetAlpha((config.mapOpacity or 100) / 100)
-    self.mask:SetTexture(round and CIRCLE or SQUARE_MASK)
+    local mapArt = width == height and Suite.MinimapStyle.MapArt(config) or nil
+    self.mask:SetTexture(mapArt or SQUARE_MASK)
     PaintTerrain(self, width, height)
     local arrowSize = math.max(1, 19 * scale)
     self.arrow:SetSize(arrowSize, arrowSize)
     self.arrow:Show()
 
     local skinned = self.style:PaintIconSkin(config, width, height, self.map, true)
-    local border = PaintBorder(self, config, scale, width, height, round, not skinned)
+    local border = PaintBorder(self, config, scale, width, height, mapArt, not skinned)
     local shadowed = not skinned and config.shadowShown ~= false
-    PaintShadow(self, config, scale, width, height, round, border, shadowed)
+    PaintShadow(self, config, scale, width, height, mapArt, border, shadowed)
     -- The artwork turns as in the game while the preview's motion driver lets it (MinimapPreviewTools).
     self.style:Paint(config, scale, nil, self.animate == true, self.hovered and width or nil, self.hovered and height or nil)
     if shown then

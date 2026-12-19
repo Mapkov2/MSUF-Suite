@@ -37,7 +37,8 @@ end
 
 local function Place(self)
     local c = self.config
-    S.PaintQoLCard(ID, c, self.panel, self.edges)
+    local style = S.PaintQoLCard(ID, c, self.panel, self.edges)
+    S.QoLShapeCard("hud", self.host, self.panel, nil, self.edges, style.border, .9)
     self.host:SetSize(c.width, c.height)
     S.PlaceHost(self.host, c)
 end

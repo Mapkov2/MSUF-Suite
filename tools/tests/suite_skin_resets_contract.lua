@@ -81,6 +81,7 @@ skin.DB = skin.CopyValue(skin.Defaults)
 skin.Surface = {
     Attach = function(frame) return frame end,
     SetVisible = function(frame, visible) frame.surfaceVisible = visible end,
+    Shape = function() end,
 }
 skin.Surface.SkinOwnedButton = skin.Surface.Attach
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Theme.lua"))("MSUF_Suite_Skin", skin)
@@ -121,6 +122,7 @@ skin.CharacterDetails = {
 skin.CharacterStats = { SetOption = function(key, value) skin.DB.characterStats[key] = value; return true end,
     RefreshFonts = Noop }
 skin.Registry = { NotifyListeners = Noop, RefreshAll = Noop, QueueRefresh = Noop, AddListener = Noop, RemoveListener = Noop }
+skin.Geometry = { SetSuiteShapes = function() return false end }
 local addonWrites = {}
 skin.AddonSkins = {
     cooperative = {},
@@ -444,7 +446,7 @@ do
             return { frame = frame, edges = { frame:CreateTexture() } }
         end,
         PaintOutline = function(outline) outline.frame:Show() end,
-        Draw = Noop, PlaceContent = Noop, HeaderHeight = function() return 48 end,
+        Draw = Noop, PlaceContent = Noop, HeaderHeight = function() return 48 end, Shape = Noop,
         SetUnifiedHeader = function(view, value) view.unified = value end,
         MatchesLootSurface = function()
             return skin.DB.theme.tooltipLayout.lootSurface == "match" or modes.loot == "custom"

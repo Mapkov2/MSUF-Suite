@@ -36,7 +36,7 @@ P.CharacterPanelHomesData = {
             parts = { "characterStats" }, sections = { "+Character stats" } },
     },
     rules = {
-        panel = { ["Style"] = "mode skin:character.view", ["Key bindings"] = BINDINGS },
+        panel = { ["Style"] = "mode skin:character.view uiShape", ["Key bindings"] = BINDINGS },
         outline = { ["Border"] = "windowOutline windowOutlineColor" },
         name = Field("Name"), level = Field("Level"), class = Field("Class"), specialization = Field("Specialization"),
         guild = Field("Guild"), zone = Field("Zone"), itemLevel = Field("ItemLevel"),

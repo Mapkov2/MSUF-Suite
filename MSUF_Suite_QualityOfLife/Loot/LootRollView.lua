@@ -284,6 +284,12 @@ local function StyleRow(self, row, style)
     row.borderRed, row.borderGreen, row.borderBlue = red, green, blue
     row.background:SetColorTexture(unpack(style.background))
     S.PlaceEdges(row.border, row.frame, 1, red, green, blue, 1)
+    -- STYLE > Shapes: the card clipped to the loot shape with a shaped ring for its frame, the timer shaped.
+    local geometry = S.QoLShapePanel("loot", row.frame, row.background)
+    row.outline = S.QoLSwapLines(row.border, S.QoLRing(row.frame, geometry, row.border), red, green, blue, 1)
+    S.QoLShapeBar("loot", row.timer, row.timer:GetStatusBarTexture())
+    row.iconRing = S.QoLShapeIcon("loot", row.item, row.icon, nil, row.iconBorder, row.qualityRed or 1,
+        row.qualityGreen or 1, row.qualityBlue or 1)
     row.urgent = false
     S.QoLStyleText(row.name, config, font, sizes.name)
     S.QoLStyleText(row.details, config, font, sizes.details)
@@ -418,6 +424,7 @@ local function Urgency(row, urgent)
     local red, green, blue = row.borderRed, row.borderGreen, row.borderBlue
     if urgent then red, green, blue = 1, .16, .12 end
     for _, edge in ipairs(row.border) do edge:SetColorTexture(red, green, blue, 1) end
+    if row.outline then row.outline:SetVertexColor(red, green, blue, 1) end
 end
 
 local function PaintCountdown(self, row, entry, left)
@@ -469,6 +476,7 @@ local function PaintRow(self, row, entry, index)
     if red ~= row.qualityRed or green ~= row.qualityGreen or blue ~= row.qualityBlue then
         row.qualityRed, row.qualityGreen, row.qualityBlue = red, green, blue
         S.PlaceEdges(row.iconBorder, row.item, 1, red, green, blue, 1)
+        if row.iconRing then row.iconRing:SetVertexColor(red, green, blue, 1) end
         row.name:SetTextColor(red, green, blue)
     end
     row.icon:SetTexture(entry.icon or 134400)

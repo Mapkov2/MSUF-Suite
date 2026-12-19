@@ -155,7 +155,7 @@ def validate_preset_media(payload):
         "MSUF_Suite/Core/QoLCardPalette.lua",
         "MSUF_Suite/Core/Catalog/ActionBars.lua",
         "MSUF_Suite_HUD/ObjectivesVoice.lua",
-        "MSUF_Suite/Core/NameplateShape.lua",
+        "MSUF_Suite/Core/ShapeArt.lua",
     )
     addon_path = r"Interface\\\\AddOns\\\\[^\"\r\n]+"
     for path in preset_renderers:

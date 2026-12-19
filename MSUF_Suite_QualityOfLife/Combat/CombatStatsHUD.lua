@@ -179,6 +179,7 @@ local function Layout(self)
     self.bg:SetColorTexture(S.RGB(c.backgroundColor))
     self.bg:SetAlpha(c.opacity / 100)
     self.border:SetColorTexture(S.RGB(c.accentColor))
+    S.QoLShapePanel("hud", host, self.bg, self.border)
     Colors(self)
     local active = {}
     self.activeFields = active

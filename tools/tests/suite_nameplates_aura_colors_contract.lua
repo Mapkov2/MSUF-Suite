@@ -223,6 +223,7 @@ local fill = Region(health)
 function health:GetStatusBarTexture() return fill end
 local uf = { HealthBarsContainer = { healthBar = health } }
 NS.NameplateStyle = NS.NameplateStyle or {}
+assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("MSUF_Suite", NS)
 local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
 plateSupport.NameplateKinds(root, NS)

@@ -34,6 +34,7 @@ Data[#Data + 1] = function(B, ALL)
                 control = "kindStyle" },
             { CARD .. "lootSurface", L, LAYOUT, basics = true },
             { "itemTooltipStyle", SH, MODULE, basics = true, control = "preset", editor = "layoutPreset" },
+            { "uiShape", SH, MODULE },
             { CARD .. "preset", SH, false, noControl = true, control = "preset" },
             { CARD .. "presetBase", SH, false, noControl = true, control = "preset" },
             { CARD .. "palette", SH, BUILDER, basics = true, shared = "title header background" },

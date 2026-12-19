@@ -46,6 +46,8 @@ local HD_NAV_ICONS = {
     suite_damageMeter = { 6, 3 }, suite_bags = { 7, 3 },
     suite_chat = { 0, 4 }, suite_dataTexts = { 1, 4 },
     suite_skin = { 2, 4 }, suite_tooltips = { 4, 0 }, suite_qualityOfLife = { 3, 4 },
+    -- Shapes: the stacked layers until the atlas has a shapes symbol.
+    suite_shapes = { 5, 1 },
 }
 -- Atlas version 3 (MSUF 8.0) has own symbols where these pages shared Chat's, Gameplay's and Miscellaneous'.
 local HD_NAV_ICONS_V3 = { suite_tooltips = { 7, 2 }, suite_devMode = { 0, 5 } }

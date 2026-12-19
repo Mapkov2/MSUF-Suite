@@ -52,7 +52,7 @@ P.TooltipsHomesData = {
     },
     rules = {
         tooltip = {
-            ["Style"] = Card("*Style lootSurface palette") .. " itemTooltipStyle enabled",
+            ["Style"] = Card("*Style lootSurface palette") .. " itemTooltipStyle uiShape enabled",
             ["place/Where they appear"] = "tooltipDetails:enabled",
             ["lines/Line options"] = "tooltipIDs:idModifier",
         },

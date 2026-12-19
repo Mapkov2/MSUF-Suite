@@ -177,6 +177,16 @@ function Surface.Attach(frame, spec)
     return true
 end
 
+-- A fill in a Shapes geometry (Skin.GetWindowShape; nil: square) through a mask on its frame, so its media and
+-- gradient stay; `...` are more textures of that frame the mask cuts. The same geometry again costs one compare; a
+-- mask combat refused is tried again on the next call.
+function Surface.Shape(frame, geometry, ...)
+    local state = fills[frame]
+    if not state or state.shape == geometry then return end
+    state.mask = Suite.Skin.MaskOwnedWindow(frame, state.mask, geometry, state.texture, ...)
+    state.shape = (state.mask or not geometry) and geometry or nil
+end
+
 function Surface.SetVisible(frame, visible)
     local state = fills[frame]
     if state then

@@ -54,7 +54,7 @@ local function Create(self)
     bar:SetScript("OnEnter", Tooltip)
     bar:SetScript("OnLeave", HideTooltip)
     bar:SetScript("OnHide", HideTooltip)
-    self.host, self.nameText, self.percentText = bar, name, percent
+    self.host, self.background, self.nameText, self.percentText = bar, background, name, percent
 end
 
 local function FrameBounds(frame, below, above)
@@ -178,6 +178,13 @@ end
 local function Refresh(self)
     self.colorDirty = Header.UpdateReputationColors(self.palette, S.Config("characterPanel"), Header.PickerColor("accentBright"))
     Layout(self)
+    -- STYLE > Shapes (HUD): the bar in the family's bar material; a bar never shaped skips it while square.
+    local Shape, Art = NS.Host.Shape, NS.Host.ShapeArt
+    local material = Art.BarMaterial(Shape.Family("hud"), Shape.Size("hud"), Shape.Lean("hud"))
+    if material or self.shaped then
+        self.shaped = material ~= nil
+        Art.ShapeBar(self.host, material, self.host:GetStatusBarTexture(), self.background)
+    end
     Paint(self)
     NS.UpdateTrackedReputation(self.config.factionID > 0 and self.config.factionID or nil)
 end

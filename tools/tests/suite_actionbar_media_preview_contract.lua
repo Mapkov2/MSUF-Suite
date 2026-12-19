@@ -26,6 +26,8 @@ suite.ActionBarEnum = { BUTTON_SHAPE_IDS = { "RECTANGLE" }, PROC_GLOW = {}, BORD
 suite.HostBridge = { IconSkinLook = noop }
 suite.AnchorPoints, suite.ResolveFont = {}, noop
 local preview = {}
+-- Catalog/ActionBars.lua's button shape with STYLE > Shapes square (today's look).
+function suite.ActionBarButtonShape(choice) return suite.ActionBarEnum.BUTTON_SHAPE_IDS[choice] or "RECTANGLE" end
 local p = { Suite = suite, ActionBarPreview = preview, RGB = function() return .2, .4, .6 end,
     StylePreviewFont = noop }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua"))("Options", p)

@@ -5,8 +5,9 @@ NS.Registry.AddListener(NS, function(_, domain, key)
     if NS.Client.isForever and (domain == "profile" or domain == "adapter" and key == "master") then
         NS.SpellLearning.SyncTrainerNotice()
     end
-    if domain == "theme" or domain == "profile" or domain == "color" or domain == "typography"
-        or domain == "appearance" or domain == "geometry" or domain == "adapter" and key == "master" then
+    -- A Shapes change applies Tooltips through its own route (Core/Shape.lua) when the tooltip shape follows it.
+    if domain == "theme" or domain == "profile" or domain == "color" or domain == "typography" or domain == "appearance"
+        or domain == "geometry" and key ~= "suiteShapes" or domain == "adapter" and key == "master" then
         local tooltips = NS.SuiteCore().Tooltips
         if tooltips then NS.Safety.Dispatch(tooltips.RefreshTheme) end
     end

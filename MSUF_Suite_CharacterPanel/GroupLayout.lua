@@ -449,6 +449,12 @@ function Layout.PaintReputationBar(row, progress, reaction)
     local shown = row.reputationProgress ~= nil
     row.reputationProgress, row.reputationReaction = progress, reaction
     if not track then track, fill = NewReputationBar(row) end
+    local shape = row.view.reputationShape
+    if track.reputationShape ~= shape then
+        track.reputationShape, fill.reputationR = shape, nil
+        NS.Host.Skin.PaintPanelFill(track, shape or false, true, 0, 0, 0, .4)
+        NS.Host.Skin.ShapeOwnedTexture(fill, shape)
+    end
     local height = row.view.reputationHeight
     if track.reputationHeight ~= height then
         track.reputationHeight = height
@@ -471,7 +477,7 @@ function Layout.PaintReputationBar(row, progress, reaction)
     local r, g, b = unpack(row.view.reputationPalette[reaction or 0])
     if fill.reputationR ~= r or fill.reputationG ~= g or fill.reputationB ~= b then
         fill.reputationR, fill.reputationG, fill.reputationB = r, g, b
-        fill:SetColorTexture(r, g, b, .9)
+        if shape then fill:SetVertexColor(r, g, b, .9) else fill:SetColorTexture(r, g, b, .9) end
     end
 end
 
@@ -483,8 +489,11 @@ function Layout.SetReputationStyle(view, config, accent)
         view.reputationPalette = palette
     end
     local changed = NS.Suite.CharacterHeader.UpdateReputationColors(palette, config, unpack(accent))
-    if view.reputationHeight == height and not changed then return end
-    view.reputationHeight = height
+    -- STYLE > Shapes (Character panel): the bars as controls of the family; nil while square.
+    local shape = NS.Host.Shape.Family("character") ~= "square" and NS.Host.ShapeArt.ControlFor("character", height)
+        or nil
+    if view.reputationHeight == height and view.reputationShape == shape and not changed then return end
+    view.reputationHeight, view.reputationShape = height, shape
 
     local report = view.combatReport and view.combatReport.canvas.panelShown and view.combatReport or view.report
     if not report then return end

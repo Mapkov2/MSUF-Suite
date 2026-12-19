@@ -318,7 +318,8 @@ end
 -- A distinct media path proves the modules read MSUF's shared font constant.
 local SUITE_FONT = "Interface\\AddOns\\Test\\SuiteFont.ttf"
 local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
-    MSUFMedia = { font = SUITE_FONT },
+    MSUFMedia = { font = SUITE_FONT }, Shape = { Family = function() return "square" end },
+    ShapeArt = { Follow = function() end },
     Suite = { instances = {}, editMode = false },
     Safety = { IsForbidden = function() return false end,
         CanAccessFrame = function(frame) return type(frame) == "table" and not frame.inaccessible end,

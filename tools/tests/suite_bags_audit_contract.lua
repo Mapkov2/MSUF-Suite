@@ -264,7 +264,9 @@ do
     function methods:GetHeight() return 304 end
     function methods:GetFrameLevel() return 1 end
     local paint
-    local P = { S = S, Suite = setmetatable({ ResolveFont = function() end }, { __index = catalog }), Tr = function(text) return text end, SetTranslatedText = Noop,
+    local shape = { Revision = function() return 0 end }
+    local P = { S = S, Suite = setmetatable({ ResolveFont = function() end, Shape = shape }, { __index = catalog }), Tr = function(text) return text end,
+        SetTranslatedText = Noop,
         M = { AddTooltip = function(owner, title, description) owner.tooltip = { title, description } end },
         StylePreviewFont = Noop, MenuWorkspace = { FitHeader = Noop },
         PreviewCanvas = { Button = function() return Region() end, Text = function() return Region() end, Jump = function() return Region() end,

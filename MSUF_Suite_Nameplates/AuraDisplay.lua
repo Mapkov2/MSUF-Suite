@@ -13,6 +13,7 @@ local artListening = false
 local active, editMode = false, false
 local EMPTY = { includeSpellIDs = {} }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local SQUARE = "RECTANGLE"
 local SORT = { "Default", "ExpirationOnly", "NameOnly", "AuraInstanceIDOnly", "ImportantOnly" }
 local function SameIDs(left, right)
     if left == right then return true end
@@ -293,6 +294,11 @@ local function StylePart(record, part)
     button:SetMouseClickEnabled(mouse)
     button:SetMouseMotionEnabled(mouse)
     part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
+    -- STYLE > Shapes: one mask over the icon and the swipe; a square icon never calls MSUF.
+    if (part.shape or SQUARE) ~= plan.iconShape then
+        part.shape, part.cooldowns = plan.iconShape, part.cooldowns or { part.cooldown }
+        NS.HostBridge.ApplyIconShape(button, part.shape, part.icon, part.cooldowns, part.icon)
+    end
     local look = c.iconSkin and plan.iconLook
     if look or part.skinned then
         part.skinned = NS.HostBridge.PaintIconSkin(button, look or nil, width, height, part.icon, true)
@@ -495,7 +501,7 @@ local function Configure(state, record, c, excluded)
         end
         for index = 1, styled do StylePart(record, record.parts[index]) end
     end
-    record.sig, record.style, record.iconLook = c.sig, c.look.style, plan.iconLook
+    record.sig, record.style, record.iconLook, record.iconShape = c.sig, c.look.style, plan.iconLook, plan.iconShape
     record.excluded = excluded
 end
 
@@ -524,7 +530,7 @@ local function ConfigureSide(state, kind, target)
             record = NewRecord(state, c)
             side.records[c.key] = record
         end
-        local skinChanged = record and c.iconSkin and record.iconLook ~= plan.iconLook
+        local skinChanged = record and (c.iconSkin and record.iconLook ~= plan.iconLook or record.iconShape ~= plan.iconShape)
         local excluded = exclusions and exclusions[c.key]
         if record and (record.sig ~= c.sig or record.style ~= c.look.style or skinChanged
             or not SameIDs(record.excluded, excluded)) then
@@ -705,13 +711,15 @@ function Display.Configure(config, spellDataChanged)
     end
     local nextPlan = Model.Plan(config)
     local bridge = NS.HostBridge
+    nextPlan.iconShape = NS.ShapeArt.Follow("nameplates") or SQUARE
     if bridge and nextPlan.iconSkin then
-        nextPlan.iconLook = bridge.IconSkinLook(nil, "RECTANGLE", nil, true)
+        nextPlan.iconLook = bridge.IconSkinLook(nil, nextPlan.iconShape, nil, true)
         bridge.WatchIconSkins("nameplates", true)
     elseif bridge and plan and plan.iconSkin then
         bridge.WatchIconSkins("nameplates", false)
     end
-    if plan and nextPlan.signature == plan.signature and nextPlan.iconLook == plan.iconLook then
+    if plan and nextPlan.signature == plan.signature and nextPlan.iconLook == plan.iconLook
+        and nextPlan.iconShape == plan.iconShape then
         if spellDataChanged and next(plan.artIDs) then
             Filter.SeedArt(plan)
             Filter.RepaintArt(plan, states)

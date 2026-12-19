@@ -140,8 +140,9 @@ function List.Build(window, panel, label, navButton, style, toggle, onReset)
     window.moduleGroups, window.moduleTabs = { modules = {}, qol = {} }, {}
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
-        -- The catalog's client requirement: a module this client cannot run is not offered.
-        if not (spec and spec.available and not spec.available()) then
+        -- The catalog's client requirement: a module this client cannot run is not offered; settings only
+        -- (Shapes) are no module to turn on.
+        if not (spec and (spec.settingsOnly or spec.available and not spec.available())) then
             local row = ModuleRow(content, id, panel, label, toggle)
             local title = (spec and spec.title) or id
             row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()

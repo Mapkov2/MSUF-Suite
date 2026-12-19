@@ -117,6 +117,7 @@ S.GamepadUI = function() return S.pad end
 S.Config = function(id) return S.configs[id] or {} end
 S.RegisterOwnedMover = function(id, element, spec) S.movers[element] = spec end
 S.Install = function(id, module) module.id = id S.instances[id] = module end
+Support.QoLSquareShapes(S)
 local NS = { AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER" },
     Safety = { IsForbidden = function(frame) return frame.forbidden == true end } }
 NS.Dispatch = function(fn, ...) return fn(...) end

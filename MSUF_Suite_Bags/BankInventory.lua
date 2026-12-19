@@ -261,6 +261,7 @@ local function PaintButton(item, number, x, y, font)
         button.x, button.y = x, y
     end
     StyleItem(button, item, font)
+    if button.iconShape ~= M.slotShape then P.BagSlotAppearance.Shape(button, button, M.slotShape) end
     P.InventoryDetails.Paint(button, item, font)
     button:Show()
     return number

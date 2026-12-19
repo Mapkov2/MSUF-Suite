@@ -150,9 +150,9 @@ end
 -- AB.style: shape (MSUF's id or RECTANGLE), round (any other shape), ring,
 -- fill, legacyCircle. AB.ButtonShape is the one resolution (the refresh's
 -- skin check asks for the look of that shape too); a square button asks
--- MSUF nothing.
+-- MSUF nothing. Button shape's Square takes STYLE > Shapes' shape.
 function AB.ButtonShape(config)
-    local shape = ENUM.BUTTON_SHAPE_IDS[config.buttonShape] or "RECTANGLE"
+    local shape = NS.ActionBarButtonShape(config.buttonShape)
     if shape == "RECTANGLE" then return shape end
     local ring, fill = NS.HostBridge.IconShapeArt(shape)
     if ring then return shape, ring, fill, false end

@@ -137,7 +137,9 @@ function Window.RefreshGlass(view, skin)
 end
 
 local function RoundedChromeRegions(view)
-    local regions = { view.headerFill, view.headerRule, view.tabFill, view.artMask }
+    local shell = view.surfaces[view.frame]
+    -- The plain shell (border and fill) is the window while the Skin does not theme it.
+    local regions = { shell.border, shell.fill, view.headerFill, view.headerRule, view.tabFill, view.artMask }
     for _, cell in ipairs(view.window.captionCells or {}) do
         regions[#regions + 1] = cell.caption.base
         regions[#regions + 1] = cell.caption.fill
@@ -148,7 +150,9 @@ end
 function Window.RefreshRoundedChrome(view)
     local skin = NS.Host.Skin
     if not skin or not skin.GetRoundedWindowGeometry then return end
-    local geometry = view.surfaces[view.frame].themed and skin.GetRoundedWindowGeometry() or nil
+    -- STYLE > Shapes (Character panel): its own shape, else the Skin's Round all windows, else the global family.
+    -- The Suite draws this chrome, themed or plain, so it follows Shapes even with Blizzard-window skinning off.
+    local geometry = NS.Host.ShapeArt.WindowFor("character")
     if geometry == view.roundedGeometry then
         view.roundedPending = nil
         return
@@ -159,11 +163,28 @@ function Window.RefreshRoundedChrome(view)
     view.roundedPending = geometry and not view.roundedGeometry and NS.Host.InCombat() or nil
 end
 
+-- Round all windows keeps the Skin's own rings (nil); a Shapes family draws rings of its geometry.
+local function Contour(view, skin)
+    return view.roundedGeometry ~= skin.GetRoundedWindowGeometry() and view.roundedGeometry or nil
+end
+
+-- A shaped plain shell loses its border at the cut corners: draw that one-pixel border as rings of the shape.
+local function RefreshShellEdge(view, skin)
+    local shell = view.surfaces[view.frame]
+    local shaped = not shell.themed and view.roundedGeometry ~= nil
+    if not skin or not skin.PaintRoundedWindowOutline or not shaped and not view.shellEdge then return end
+    local tint = view.textureTints[shell.border]
+    local color = view.palette[tint] or tint
+    view.shellEdge = skin.PaintRoundedWindowOutline(view.frame, view.shellEdge, shaped and 1 or 0, color[1], color[2],
+        color[3], color[4] or 1, nil, nil, true, true, Contour(view, skin))
+end
+
 function Window.RefreshOutline(view, config)
     local outline = NS.Suite.WindowOutline
     local pixels = config and config.windowOutline
     pixels = pixels == 3 and 2 or pixels == 2 and 1 or 0
     local skin = NS.Host.Skin
+    RefreshShellEdge(view, skin)
     local round = pixels > 0 and view.roundedGeometry ~= nil and skin.PaintRoundedWindowOutline
     if view.outline and (round or pixels == 0) then view.outline:Hide() end
     if view.roundedOutline and not round then view.roundedOutline:Hide() end
@@ -171,7 +192,8 @@ function Window.RefreshOutline(view, config)
     local r, g, b = NS.Suite.RGB(config.windowOutlineColor or "000000")
     local frame, strata, level = view.frame, view.frame:GetFrameStrata(), view.frame:GetFrameLevel() + 90
     if round then
-        view.roundedOutline = round(frame, view.roundedOutline, pixels, r or 0, g or 0, b or 0, 1, strata, level, true, false)
+        view.roundedOutline = round(frame, view.roundedOutline, pixels, r or 0, g or 0, b or 0, 1, strata, level, true, false,
+            Contour(view, skin))
     else
         view.outline = outline.Paint(frame, view.outline, pixels, r or 0, g or 0, b or 0, 1, strata, level)
     end

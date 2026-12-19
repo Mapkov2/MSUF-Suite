@@ -1,8 +1,9 @@
 local _, P = ...
 -- The look page of a Suite module (the first tab of a page in the approved pattern, LOOKS-SEAM.md): the
 -- column "Pick a look for ..." with its look cards (Current look first, the others from the page), rows of
--- picture tiles and of on/off chips below them, an optional wide "For all ..." button, and the place of the
--- page's own live preview beside it. A look writes the same keys for every card (spec.keys) in one undo step;
+-- picture tiles and of on/off chips below them (or row.make's or item.make's own, marked by row.mark), an
+-- optional wide "For all ..." button, and the place of the page's own live preview beside it. A look writes the
+-- same keys for every card (spec.keys) in one undo step;
 -- "Current look" brings back what those keys held before the first pick of the session. Marks follow the
 -- saved values: a card or tile is marked while every value it writes is the saved one.
 -- Cold path only: built on first show, pictures repaint after a write while the page shows.
@@ -156,8 +157,8 @@ end
 ------------------------------------------------------------------ widgets
 local function Paint(frame, selected, hover)
     local colors = T.colors
-    -- A mixed chip (frame.mixed) gets the accent outline without the selected fill.
-    local border = (selected or frame.mixed) and colors.accent or hover and colors.border or colors.borderSoft
+    -- A mixed chip (frame.mixed) gets the accent outline without the selected fill; frame.markColor replaces the accent.
+    local border = (selected or frame.mixed) and (frame.markColor or colors.accent) or hover and colors.border or colors.borderSoft
     T.ApplyBackdrop(frame, selected and colors.header or colors.panel, border)
 end
 
@@ -175,6 +176,7 @@ local function SetSelected(frame, selected)
     frame.selected = selected == true
     Paint(frame, frame.selected, frame.hover)
 end
+Page.Surface, Page.SetSelected = Surface, SetSelected
 
 local function Label(parent, template, color)
     -- Keep the explanation lighter than the title beside it.
@@ -428,7 +430,7 @@ local function Build(page)
         for _, item in ipairs(row.items) do
             local available = not item.available or item.available()
             if available then
-                local make = row.kind == "chips" and Chip or row.kind == "switches" and SwitchCard
+                local make = item.make or row.make or row.kind == "chips" and Chip or row.kind == "switches" and SwitchCard
                 built.items[#built.items + 1] = make and make(page, content, item) or Tile(page, content, row, item)
             end
         end
@@ -638,13 +640,13 @@ local function PaintMarks(page)
         frame.note:SetTextColor(color[1], color[2], color[3], 1)
     end
     for _, built in ipairs(page.rows) do
-        local kind = built.row.kind
+        local kind, mark = built.row.kind, built.row.mark
         for _, frame in ipairs(built.items) do
             local switched = kind == "chips" or kind == "switches"
             local state = switched and ChipOn(page, frame.item) or not switched and Matches(id, frame.item.values)
             local on, mixed = state == true, state == "mixed"
             frame.mixed = mixed or nil
-            if frame.switch then PaintSwitch(frame, on) else SetSelected(frame, on) end
+            if mark then mark(frame, on) elseif frame.switch then PaintSwitch(frame, on) else SetSelected(frame, on) end
             if frame.box then
                 -- Muted while it cannot be used (item.blocked: the reason, shown as its tooltip).
                 if page.spec.boldCards then

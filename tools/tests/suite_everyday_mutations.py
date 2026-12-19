@@ -20,8 +20,9 @@ mutations = [
     ("WaypointLists.lua", "NS.DB ~= profile or NS.InCombat()", "NS.InCombat()", "stale waypoint confirmation"),
     ("SoundProfiles.lua", "if not M.active or NS.InCombat() then", "if not M.active then", "combat sound deferral"),
 ]
-files = [test, "tools/tests/comfort_fixture.lua", "MSUF_Suite_Modules/SuiteNotices.lua",
-         "MSUF_Suite_QualityOfLife/SharedItems.lua"]
+# The fixture takes STYLE > Shapes from the shared square stub (suite_test_support.lua) and the real ShapeArt.lua.
+files = [test, "tools/tests/comfort_fixture.lua", "tools/tests/suite_test_support.lua", "MSUF_Suite/Core/ShapeArt.lua",
+         "MSUF_Suite_Modules/SuiteNotices.lua", "MSUF_Suite_QualityOfLife/SharedItems.lua"]
 # Quality of Life groups its files in domain folders; copy each from where it lives.
 files += [next((root / "MSUF_Suite_QualityOfLife").rglob(name)).relative_to(root).as_posix()
           for name in sorted({entry[0] for entry in mutations})]

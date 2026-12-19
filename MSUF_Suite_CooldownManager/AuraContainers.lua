@@ -427,9 +427,12 @@ local function RegionSet(fam, role, fixed, view)
     want.text, want.name, want.fill, want.pandemic, want.glow = text, name, fill, pan, glow
     want.stack, want.swap, want.kit, want.stackFill, want.stackExtra, want.color = stack, swap, kit, stackFill, stackExtra, color
     want.glowLines, want.panLines = glowLines ~= "", panLines ~= ""
+    -- A buff bar's shape masks its regions when its buttons are made, so it is part of the region set too.
+    local material = role == "bar" and view.barMaterial
     return (fixed and "s" or "g") .. role .. (text and 1 or 0) .. (name and 1 or 0) .. (pan and 1 or 0) .. (glow and 1 or 0)
         .. (stack and 1 or 0) .. (kit and 1 or 0) .. fill .. (stackFill and 1 or 0) .. (color and 1 or 0) .. (stackExtra and 1 or 0)
         .. (swap and 1 or 0) .. (need.timers or "") .. (view.shape and view.shape ~= K.SQUARE and view.shape or "") .. glowLines .. panLines
+        .. (type(material) == "table" and material.mask or material or "")
 end
 
 -- A new container for one bar, family and unit with the region set in `want`.

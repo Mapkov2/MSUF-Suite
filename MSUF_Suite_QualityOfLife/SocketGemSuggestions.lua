@@ -119,6 +119,7 @@ local function CreatePanel(owner)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0.055, 0.065, 0.08, 0.94)
+    panel.back = bg
     local title = panel:CreateFontString(nil, "OVERLAY")
     title:SetFontObject(GameFontNormalSmall)
     title:SetPoint("TOPLEFT", 9, -9)
@@ -209,6 +210,7 @@ local function Refresh(self)
         return
     end
     if not self.panel or self.panel:GetParent() ~= frame then self.panel = CreatePanel(frame) end
+    S.QoLShapePanel("windows", self.panel, self.panel.back)
     self.panel.gems = gems
     Paint(self.panel, self.panel.offset or 0)
     if #gems > MAX_ROWS then

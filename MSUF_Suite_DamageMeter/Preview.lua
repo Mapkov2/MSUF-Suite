@@ -103,8 +103,10 @@ local function Style()
         if settings[key] ~= c[key] then settings[key], changed = c[key], true end
     end
     if M.style and c.iconSkin ~= "CUSTOM" then
-        changed = changed or M.style.iconSkin ~= P.NS.HostBridge.IconSkinLook(c.iconSkin)
+        changed = changed or M.style.iconSkin ~= P.NS.HostBridge.IconSkinLook(c.iconSkin, M.style.iconShape)
     end
+    -- A Shapes edit changes no meter setting.
+    changed = changed or M.style.shapeRevision ~= NS.Shape.Revision()
     if changed then
         M.config = c
         M.styleGen = M.styleGen + 1

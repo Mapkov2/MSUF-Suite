@@ -24,6 +24,9 @@ local panel, launcher, config
 local stateRef, stateEpoch = nil, 0
 local handlers = {}
 local hiddenForCombat, openAfterCombat = false, false
+-- Every flat button and its height, for a chat shape change (W.Apply).
+local flatButtons = {}
+local FLAT = "1a222b"
 
 -- Messenger.lua's actions: select, close, send, ask, closeAll.
 function W.SetHandlers(actions)
@@ -75,7 +78,9 @@ local function FlatButton(parent, width, height)
     button:SetSize(width, height)
     button.fill = C.Fill(button, "BACKGROUND")
     button.fill:SetAllPoints(button)
-    C.Tint(button.fill, "1a222b", 92)
+    C.ShapeFill(button.fill, C.ControlShape(height, S.Config("chat")))
+    C.Tint(button.fill, FLAT, 92)
+    flatButtons[button] = height
     local hover = S.CreateTexture(button, nil, "HIGHLIGHT")
     hover:SetAllPoints(button)
     hover:SetColorTexture(0.30, 0.58, 0.82, 0.18)
@@ -154,7 +159,7 @@ local function PaintTab(button, tab)
     if tab.unread > 0 then label = label .. " |cffffd100(" .. tab.unread .. ")|r" end
     button.label:SetText(label)
     local selected = tab == D.selected
-    C.Tint(button.fill, selected and "2a3a4a" or "1a222b", 92)
+    C.Tint(button.fill, selected and "2a3a4a" or FLAT, 92)
     if tab.unread > 0 then
         C.Tint(button.marker, "ffd100", 100)
     else
@@ -244,7 +249,7 @@ function W.UpdateLauncher()
             S.RefreshOwnedMovers(MODULE)
         end
     end
-    C.Tint(launcher.fill, unread > 0 and "3a2f12" or "1a222b", 92)
+    C.Tint(launcher.fill, unread > 0 and "3a2f12" or FLAT, 92)
 end
 
 function W.IsShown()
@@ -526,6 +531,10 @@ function W.Apply(settings)
         Place(panel, state, "window", "CENTER", 0, 0)
         panel:SetSize(settings.width, settings.height)
         S.SetFont(panel.text, nil, settings.fontSize, "")
+    end
+    -- The chat's control shape; the refresh below repaints the tabs' and launcher's own colours.
+    for button, height in pairs(flatButtons) do
+        if C.ShapeFill(button.fill, C.ControlShape(height, S.Config("chat"))) then C.Tint(button.fill, FLAT, 92) end
     end
     W.Refresh()
 end

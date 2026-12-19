@@ -37,15 +37,18 @@ local function Paint(style)
     S.QoLColor(M.back, style.background, .96)
     Panel.Paint(style)
 end
--- With the Skin on, the controls take its control shape and the frame the
--- shell of the Blizzard window beside it (the family's corners; the window
--- radius with rounded windows): the fill is clipped to it and a shaped
--- outline replaces the square lines. Runs on show and refresh; the same
--- shape and look return at once.
+-- The frame in the window shape of STYLE > Shapes (target "groupFinder",
+-- ShapeArt.WindowFor: its own choice, else the Skin's Round all windows, else
+-- the global family), the controls in its control shape (Panel.Shape): the
+-- fill is clipped to it and a shaped outline replaces the square lines.
+-- Square while following the page keeps today's look, the shell of the
+-- Blizzard window beside it with the Skin on; its own Square draws square.
+-- Runs on show and refresh; the same shape and look return at once.
 local function Shape()
-    local skin, style = P.NS.Skin, S.QoLStyle(M.config)
+    local skin, style = NS.Skin, S.QoLStyle(M.config)
     Panel.Shape(skin, style)
-    local geometry = skin.GetOwnedWindowGeometry()
+    local geometry = NS.ShapeArt.WindowFor("groupFinder")
+    if not (geometry or NS.Shape.IsExplicit("groupFinder")) then geometry = skin.GetOwnedWindowGeometry() end
     if geometry == M.shape and style == M.edgeStyle then return end
     if geometry or M.mask then M.mask = skin.MaskOwnedWindow(M.frame, M.mask, geometry, M.back) end
     -- A refused mask keeps the square look; the next refresh retries.

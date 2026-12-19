@@ -101,7 +101,7 @@ local S = {
     Install = function(_, module) M = module end,
 }
 local P = { NS = NS, Suite = S, Chat = {
-    Fill = Widget, Tint = Noop,
+    Fill = Widget, Tint = Noop, ShapeFill = Noop, ControlShape = Noop,
     ShowTooltip = function(_, text) tipText = text end, HideTooltip = Noop,
 } }
 for _, name in ipairs({ "MessengerData", "MessengerWindow", "Messenger" }) do
