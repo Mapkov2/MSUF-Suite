@@ -278,9 +278,9 @@ end
 function A.BuildResultCards(window)
     window.review = {
         InfoCard(window, 36, 278, "", ""),
-        InfoCard(window, 36, 211, "", ""),
+        InfoCard(window, 36, 211, Suite.Text("Health bar colors"), ""),
         InfoCard(window, 36, 144, "", ""),
-        InfoCard(window, 36, 77, Suite.Text("Health bar colors"), ""),
+        InfoCard(window, 36, 77, "", ""),
     }
     window.done = {
         InfoCard(window, 36, 176, "", ""),

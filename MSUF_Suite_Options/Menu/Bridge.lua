@@ -21,13 +21,9 @@ T.indent, T.sliderRow = T.spacing.lg, 50
 T.controlHeights = { switch = 28, switchList = 16, slider = 24, input = 26, inputCompact = 20, tab = 24, button = 24,
     buttonCompact = 22, buttonMini = 20, swatch = 18 }
 -- Editor typography applies only to menu controls, never to gameplay samples.
-function T.EditorRole(role, fallback)
-    return theme.editorType and theme.editorType[role] and role or fallback
-end
+function T.EditorRole(role, fallback) return theme.editorType and theme.editorType[role] and role or fallback end
 local SMALL_TEMPLATES = { GameFontHighlightSmall = true, GameFontDisableSmall = true }
-local function ApplyMenuFont(label, role)
-    if label then theme.ApplyMenuFont(label, nil, role) end
-end
+local function ApplyMenuFont(label, role) if label then theme.ApplyMenuFont(label, nil, role) end end
 function T.Font(parent, template, text, color, role)
     if role == "supporting" or (not role and SMALL_TEMPLATES[template]) then
         role, color = "card", color == theme.colors.muted and theme.colors.text or color
@@ -50,18 +46,12 @@ end
 function T.Button(parent, text, width, height, opts)
     return P.StyleMenuControl(theme.Button(parent, text, width, height, opts), "card")
 end
-
-function P.W.Dropdown(parent, label, values, width)
-    return P.StyleMenuControl(widgets.Dropdown(parent, label, values, width))
-end
-
+function P.W.Dropdown(parent, label, values, width) return P.StyleMenuControl(widgets.Dropdown(parent, label, values, width)) end
 function P.W.SettingsRows(ctx, parent, spec)
     spec.colGap = spec.colGap or T.spacing.lg -- the host's own default is 18
     for _, row in ipairs(spec.rows or {}) do if (row.kind or row.type) == "slider" then row.height = row.height or T.sliderRow end end
     local grid = widgets.SettingsRows(ctx, parent, spec)
-    if grid then
-        for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end
-    end
+    if grid then for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end end
     return grid
 end
 
@@ -143,17 +133,12 @@ function P.MarkEdited(id, values)
     local state = S.ModuleState(id)
     if not state then return end
     local edited = state.edited
-    if type(edited) ~= "table" then
-        edited = {}
-        state.edited = edited
-    end
+    if type(edited) ~= "table" then edited = {} state.edited = edited end
     for key in pairs(values) do edited[key] = true end
 end
-
 function P.Edited(id, key)
     local state = S.ModuleState(id)
-    local edited = state and state.edited
-    return type(edited) == "table" and edited[key] == true
+    return state and type(state.edited) == "table" and state.edited[key] == true or false
 end
 
 -- Every write goes through the controller; the page repaints afterwards. The
@@ -275,10 +260,7 @@ end
 -- while the AddOn is off). The first refresher of every Suite page and of the
 -- Colors category (Register.lua, Controls.lua) starts a new pass.
 local availableOk, availableWhy = {}, {}
-function P.ForgetAvailability()
-    for id in pairs(availableOk) do availableOk[id], availableWhy[id] = nil, nil end
-end
-
+function P.ForgetAvailability() for id in pairs(availableOk) do availableOk[id], availableWhy[id] = nil, nil end end
 function P.Available(id)
     local ok = availableOk[id]
     if ok == nil then
@@ -289,9 +271,6 @@ function P.Available(id)
     end
     return ok, availableWhy[id]
 end
-
--- Drops the cached Suite search rows; Search.lua replaces it with the host's
--- way once it registered the provider.
 function P.InvalidateSearch() end
 
 -- Repaints the visible suite page; controller changes queued in combat reach
@@ -433,25 +412,13 @@ function P.ClearCharacterGold()
     return true
 end
 
--- Why a row or part is greyed, in one of the fixed forms: "set" and "turnOn" name where the player changes it and
--- end in the link mark (the caller makes the line a link); "client" and "combat" are plain sentences.
 local STATUS_FORMS = { set = "Set in %s", turnOn = "Turn on %s", client = "Not available on this client.",
     combat = "Not available in combat." }
 function P.StatusLine(form, name)
     if name then return Tr(STATUS_FORMS[form]):format(name) .. " \226\128\186" end
     return Tr(STATUS_FORMS[form])
 end
-
--- Named capability checks used by catalog rules (rule.requires). Pages add
--- entries; unknown names are treated as available.
-P.Requires = {}
--- Per-module extra gates: function(rule, key) -> boolean.
-P.Gates = {}
--- Shared editors may select a compatible instance before search focuses its
--- widget. These callbacks change only the page's current selection.
-P.SearchPreparers = {}
--- Per-module, per-key choice gates: function(choiceIndex) -> boolean.
-P.ChoiceGates = {}
+P.Requires, P.Gates, P.SearchPreparers, P.ChoiceGates = {}, {}, {}, {}
 
 -- Enable is a stored preference; other rules require an available, enabled
 -- module and satisfied presentation dependencies. `resolve` maps a
@@ -754,19 +721,14 @@ local function SecureAttach(button)
     overlay:SetAllPoints(button)
     overlay:Show()
 end
-function P.ReconcileSecure(button)
-    if secure and secure.owner == button then SecureAttach(button) end
-end
-
+function P.ReconcileSecure(button) if secure and secure.owner == button then SecureAttach(button) end end
 function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, meta)
     local button = T.Button(parent, label, width or 180, 26)
     button:SetPoint("TOPLEFT", x, y)
     button.secureMacro = macro
     button.secureReady = function() return not enabled or enabled() and true or false end
     button:HookScript("OnEnter", SecureAttach)
-    button:HookScript("OnHide", function(self)
-        if secure and secure.owner == self then SecureDetach() end
-    end)
+    button:HookScript("OnHide", function(self) if secure and secure.owner == self then SecureDetach() end end)
     if meta and M.RegisterControlMetadata then M.RegisterControlMetadata(button, meta, label, "button") end
     M.TrackRefresh(ctx, function()
         button:SetEnabled(button.secureReady() and not P.Combat())
@@ -774,33 +736,18 @@ function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, me
     end)
     return button
 end
-
--- A pooled menu row supplies its target on hover only. A page button keeps it.
 function P.SecureClick(button, target, hover)
     button.secureClick, button.secureMacro = target, false
     if hover and button.secureReady then SecureAttach(button) return end
     button.secureReady = function() return button:IsEnabled() == true end
     if hover then SecureAttach(button) else button:HookScript("OnEnter", SecureAttach) end
-    button:HookScript("OnHide", function(self)
-        if secure and secure.owner == self then SecureDetach() end
-    end)
+    button:HookScript("OnHide", function(self) if secure and secure.owner == self then SecureDetach() end end)
 end
-
--- Collapsible bodies built with explicit positions report their height here,
--- through the builder's own auto-height path.
 function P.FinishBody(b, body, bottomY, pad)
     HM.SetSectionCursor(body, math.min(bottomY, -39))
     if b.FinishSection then b:FinishSection(body, pad or 12) end
 end
-
--- A disabled module can still need a reload to release a Blizzard surface.
-function P.ReloadRequired(id)
-    local state = S.states[id]
-    return state ~= nil and state.reloadRequired ~= nil
-end
-
--- Module status line: availability, controller status and page feedback.
--- Statuses arrive as English text and are translated here, once.
+function P.ReloadRequired(id) local state = S.states[id] return state ~= nil and state.reloadRequired ~= nil end
 function P.StatusText(id)
     local reason = P.feedback[id]
     if reason then return Suite.StatusText(reason, Tr) end
@@ -808,29 +755,19 @@ function P.StatusText(id)
     if not ok then return Suite.StatusText(why or "Unavailable on this client", Tr) end
     return Suite.StatusText(S.Status(id), Tr)
 end
-
 function P.RegisterPage(spec)
     assert(type(spec.key) == "string" and type(spec.build) == "function", "invalid suite page")
     P.pages[#P.pages + 1] = spec
 end
-
--- S.OpenEditMode is an export of the load-on-demand runtime (EditMode.lua),
--- which loads with the first active module. Edit Mode buttons stay disabled
--- until it exists.
 function P.EditModeReady() return S.OpenEditMode ~= nil end
-
--- Opens MSUF Edit Mode with a module's element selected.
 function P.OpenEditMode(id, element, showPopup)
     if P.Combat() or not S.OpenEditMode then return false end
     return S.OpenEditMode(id, element, showPopup, showPopup)
 end
-
--- Opens MSUF Edit Mode with a module's element selected; closes the menu.
 function P.MoveOnScreen(id, element, showPopup)
     if P.OpenEditMode(id, element, showPopup) and M.frame and M.frame.Hide
         and not Suite.HostBridge.EnteringToolbarMove() then M.frame:Hide() end
 end
-
 function P.SkinningEnabled()
     local skin = Suite.Skin.LoadedEngine()
     if skin and type(skin.DB) == "table" then return skin.DB.enabled == true end

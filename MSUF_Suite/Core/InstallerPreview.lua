@@ -383,7 +383,7 @@ function Preview.Show(window, shown, layout)
     end
     local profile, overrides, options = panel.profile()
     local viewport = Suite.InstallerPreviewModel.Viewport(options)
-    panel.modules:SetShown(not (options and options.modulesStep))
+    panel.modules:SetShown(not (options and (options.modulesStep or options.reviewStep)))
     local frames = options and options.keepFrames and Suite.HostBridge.CurrentFramePreview() or nil
     if not (options and options.keepFrames) then frames = panel.frames(layout) end
     frames = Suite.InstallerFrameColors.Preview(frames)

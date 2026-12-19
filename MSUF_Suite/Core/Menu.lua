@@ -153,10 +153,11 @@ function Suite.GetOverview()
         local version = C_AddOns.GetAddOnMetadata("MSUF_Suite", "Version")
         displayVersion = type(version) == "string" and version or ""
     end
-    -- Settings only (Shapes) are no module.
+    -- Match InstallerModules: count only real modules available on this client.
     local order, enabled, total = S.order, 0, 0
     for i = 1, #order do
-        if not S.catalog[order[i]].settingsOnly then
+        local spec = S.catalog[order[i]]
+        if not (spec and (spec.settingsOnly or spec.available and not spec.available())) then
             total = total + 1
             if S.Config(order[i]).enabled == true then enabled = enabled + 1 end
         end

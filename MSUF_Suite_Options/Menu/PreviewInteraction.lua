@@ -356,7 +356,7 @@ end
 function Interaction.Refresh(bar)
     local target = bar._suitePreviewTarget
     if target and not target:IsShown() then
-        Interaction.Outline(target, false)
+        if bar._suitePreviewThickness ~= 0 then Interaction.Outline(target, false) end
         bar._suitePreviewTarget, bar._suitePreviewOpen, bar._suitePreviewLabel = nil, nil, nil
         target = nil
     end
@@ -367,13 +367,13 @@ function Interaction.Refresh(bar)
     bar.button:SetAlpha(target and 1 or .45)
     bar.button:Hide()
     if not bar.ownVisibility then bar:SetShown(text ~= nil) end
-    -- Thickness 0 names the selection in the bar without outlining it.
-    if target then Interaction.Outline(target, bar._suitePreviewThickness ~= 0, bar._suitePreviewThickness) end
+    -- Thickness 0 names the selection in the bar without touching the outline (PreviewKit owns it).
+    if target and bar._suitePreviewThickness ~= 0 then Interaction.Outline(target, true, bar._suitePreviewThickness) end
 end
 
 function Interaction.Select(bar, handle, label, open, thickness)
     if not bar then return end
-    if bar._suitePreviewTarget ~= handle then Interaction.Outline(bar._suitePreviewTarget, false) end
+    if bar._suitePreviewTarget ~= handle and bar._suitePreviewThickness ~= 0 then Interaction.Outline(bar._suitePreviewTarget, false) end
     bar._suitePreviewTarget, bar._suitePreviewOpen, bar._suitePreviewLabel, bar._suitePreviewThickness = handle, open, label, thickness
     Interaction.Refresh(bar)
 end

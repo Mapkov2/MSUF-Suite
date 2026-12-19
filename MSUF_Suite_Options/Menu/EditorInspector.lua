@@ -340,8 +340,8 @@ local function Reason(mod, inspector, part, offDef, offPart)
         local locked = model.Locked(ui, offDef)
         if locked or not model.SetPresence then return LockedReason(mod, model, ui, offDef, locked, label) end
         local home = offPart == part and mod.homes and mod.homes.Shown(ui, part)
-        if not (home and home.picker) then return P.StatusLine("turnOn", label), nil, offDef end
-        return nil
+        if home and home.picker then return nil end
+        return P.StatusLine("turnOn", home and home.label and Tr(home.label) or label), nil, offDef
     end
     local def = P.EditorChips.PartDef(model, part)
     if not def then return nil end

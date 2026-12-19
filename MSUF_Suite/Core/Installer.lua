@@ -502,7 +502,7 @@ local function Build()
     Suite.InstallerPreview.Build(window, function()
         return FactoryProfile(), moduleOverrides[selected], { keepFrames = keepFrames, useScale = useScale,
             scale = scale, defaultFrames = defaultFrames, frameSourceLabel = FrameSourceLabel(),
-            frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP,
+            frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP, reviewStep = page == REVIEW_STEP,
             plan = page == COLORS_STEP and InstallPlan() or nil }
     end, FramePreview, function(id)
         local target = id == "frames" and COLORS_STEP or MODULES_STEP
@@ -598,7 +598,7 @@ local function PaintWelcome(f)
     end
     SetPageText(f, "Welcome to MSUF Suite",
         backToUnitFrames and "Your MSUF frames stay as you set them up. Choose a Suite preset and the modules you want."
-            or "Preview your setup now. Install applies your choices, then reload the interface.")
+            or "Preview your setup now. Install applies your choices, then reloads the interface.")
     for index, step in ipairs(STEPS) do
         local number = StepNumber(index + 1)
         if number then
@@ -678,21 +678,23 @@ local function PaintReview(f)
     f.title:SetText(Text("Review and install"))
     f.body:SetText(InstallPlan())
     local profile = PreviewProfile(f)
+    local layoutName, sourceName = Text(Picker.LayoutName(selected)), FrameSourceLabel()
+    local styleName = Suite.InstallerProfiles.LookLabel(chosenLook)
     f.review[1].title:SetText(Text("Preset"))
-    f.review[1].detail:SetText(Text("%s · Style: %s · %s", true):format(
-        Text(Picker.LayoutName(selected)),
-        Suite.InstallerProfiles.LookLabel(chosenLook),
-        FrameSourceLabel()))
-    f.review[2].title:SetText(Text("Modules"))
-    f.review[2].detail:SetText(ModuleSummary(profile))
-    f.review[3].title:SetText(Text("UI scaling"))
-    f.review[3].detail:SetText(useScale and (scalePreset == "pixel"
+    f.review[1].detail:SetText(sourceName == layoutName
+        and Text("%s · Style: %s", true):format(layoutName, styleName)
+        or Text("%s · Style: %s · %s", true):format(layoutName, styleName, sourceName))
+    local colors = Suite.InstallerFrameColors
+    f.review[2].title:SetText(Text("Health bar colors"))
+    f.review[2].detail:SetText(backToUnitFrames and Text("Kept from MSUF setup")
+        or Text("Unit frames (%s) · Group frames (%s)", true):format(colors.Label("unit"), colors.Label("group")))
+    f.review[3].title:SetText(Text("Modules"))
+    f.review[3].detail:SetText(ModuleSummary(profile))
+    f.review[4].title:SetText(Text("UI scaling"))
+    f.review[4].detail:SetText(useScale and (scalePreset == "pixel"
         and Text("Pixel perfect · adapts to resolution", true)
         or ("%d%%"):format(scale * 100 + 0.5))
         or Text(backToUnitFrames and "Off" or "Off · Blizzard setting retained", true))
-    local colors = Suite.InstallerFrameColors
-    f.review[4].detail:SetText(backToUnitFrames and Text("Kept from MSUF setup")
-        or Text("Unit frames (%s) · Group frames (%s)", true):format(colors.Label("unit"), colors.Label("group")))
 end
 
 local function PaintComplete(f)

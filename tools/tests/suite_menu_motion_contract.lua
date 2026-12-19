@@ -311,4 +311,34 @@ if P.HM.EditorShell and P.HM.EditorShell.PreviewFirst then
     end
 end
 
+------------------------------------------------------------------ 5. styled scrollbars skip duplicate thumb
+do
+    local Panel, style = P.BasicsPanel, T.StyleScrollFrame
+    local styled = env.CreateFrame("Frame", nil, parent)
+    styled:SetSize(240, 200)
+    local fakeBar = env.CreateFrame("Frame", nil, styled)
+    T.StyleScrollFrame = function() return fakeBar end
+    Panel.AttachScroll(styled)
+    styled.clip:SetSize(240, 200)
+    Panel.Thumb(styled, styled.clip, 600, 0)
+    Check(styled.scrollThumb == nil, "scroll: a styled ScrollFrame got a duplicate scrollThumb")
+    local stale = env.CreateFrame("Frame", nil, styled):CreateTexture()
+    styled.scrollThumb = stale
+    stale:Show()
+    Panel.Thumb(styled, styled.clip, 600, 40)
+    Check(not stale:IsShown(), "scroll: a styled ScrollFrame did not hide an existing scrollThumb")
+    T.StyleScrollFrame = nil
+    local legacy = env.CreateFrame("Frame", nil, parent)
+    legacy:SetSize(240, 200)
+    Panel.AttachScroll(legacy)
+    legacy.clip:SetSize(240, 200)
+    Panel.Thumb(legacy, legacy.clip, 600, 0)
+    Check(legacy.scrollThumb ~= nil and legacy.scrollThumb:IsShown(), "scroll: an older host lost its fallback scrollThumb")
+    local preview = env.CreateFrame("Frame", nil, parent)
+    preview:SetSize(240, 200)
+    Panel.Thumb(preview, preview, 600, 0)
+    Check(preview.scrollThumb ~= nil and preview.scrollThumb:IsShown(), "scroll: a plain preview frame lost its scrollThumb")
+    T.StyleScrollFrame = style
+end
+
 print(("menu motion contract passed (%s, %d checks)"):format(flavor, checks))

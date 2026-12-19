@@ -294,7 +294,7 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -20)
         control.detail:Hide()
         control:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:SetText(Text(name))
             GameTooltip:AddLine(Text(description), .82, .87, .92, true)
             GameTooltip:Show()
@@ -304,9 +304,9 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         cards[index], window[layout] = control, control
     end
     window.layoutCards, window.previewProfile = cards, previewProfile
-    window.colorLabel = label(window, "GameFontNormalSmall", 36, -346, 508, 12)
+    window.colorLabel = label(window, "GameFontNormalSmall", 36, -342, 508, 12)
     window.colorLabel:SetText(Text("Style"))
-    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -349, 508, 28, "muted")
+    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -344, 508, 28, "muted")
     window.colorFixedNote:SetText(Text("This preset uses its own style."))
     window.colorFixedNote:Hide()
     window.colors, window.colorStyle = {}, style
@@ -329,7 +329,7 @@ function Picker.Show(window, shown, layout, look)
     for index, card in ipairs(window.layoutCards) do
         local selected = card.layout == layout
         card:ClearAllPoints()
-        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 335 - (index - 1) * 20)
+        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 343 - (index - 1) * 20)
         card:SetShown(shown)
         window.colorStyle(card, selected)
         card.mark:SetText(selected and Text("Selected") or "")

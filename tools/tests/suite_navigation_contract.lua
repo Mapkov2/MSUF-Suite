@@ -641,12 +641,18 @@ end
 
 ------------------------------------------------------------------ overview API
 do
-    local count = 0
-    for _, id in ipairs(S.order) do if S.Config(id).enabled then count = count + 1 end end
+    local count, total = 0, 0
+    for _, id in ipairs(S.order) do
+        local spec = S.catalog[id]
+        if not (spec and (spec.settingsOnly or spec.available and not spec.available())) then
+            total = total + 1
+            if S.Config(id).enabled then count = count + 1 end
+        end
+    end
     Suite.RootDB.installation = nil
     local first = assert(Suite.GetOverview())
-    -- Shapes holds settings only and counts as no module.
-    assert(first.version == "1.0-test" and first.total == #S.order - 1 and first.enabled == count
+    -- Shapes holds settings only, and unavailable client modules do not count.
+    assert(first.version == "1.0-test" and first.total == total and first.enabled == count
         and first.pageKey == nil and first.needsSetup == true, "overview fields")
     combat = true
     local second = assert(Suite.GetOverview(), "overview refused in combat")

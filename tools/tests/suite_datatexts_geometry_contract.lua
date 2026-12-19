@@ -99,4 +99,57 @@ assert(placements == 1 and slot.w * 1.55 > 600, "a growing Fit slot lost its lay
 c.bar1Slot1Scale = 100
 Layout(bar)
 assert(slot.w == 600 and placements == 2, "a style change did not invalidate the Fit placement")
+-- Odd-thickness dividers (1 px, 3 px) must anchor on a pixel-snapped leading edge
+-- ("LEFT" / "TOP"), never "CENTER": centering a 1-px texture on an integer pixel puts
+-- both edges on .5 boundaries, where SetRoundLayoutToNearestPixel(true) collapses
+-- individual dividers to 0 physical pixels under float32 rounding.
+do
+    local pixel = 768 / (1440 * 0.64)
+    local sepBar = {
+        prefix = "bar1", widthKey = "bar1Width", heightKey = "bar1Height", layoutKey = "bar1Layout",
+        length = math.floor(500 / pixel + 0.5) * pixel, pixelUnit = pixel,
+        visual = G.CreateFrame("Frame"),
+        style = { gap = 0, padding = 5, separatorEnabled = true, separatorSize = 1,
+            separatorLength = 100, separatorColor = "555a56" },
+        slots = {}, dividers = {},
+        frame = { GetWidth = function() return 500 end, SetWidth = function() end, SetHeight = function() end },
+    }
+    for i = 1, 5 do
+        local b = Widget()
+        b.label = Widget()
+        b.slot, b.source = i, "fps"
+        sepBar.slots[i] = b
+    end
+    c.bar1Width, c.bar1Height, c.bar1Layout = 500, 26, 1
+    for _, vertical in ipairs({ false, true }) do
+        sepBar.vertical = vertical
+        for _, gap in ipairs({ 0, 5, 6 }) do
+            for _, size in ipairs({ 1, 2, 3 }) do
+                sepBar.style.gap, sepBar.style.separatorSize = gap, size
+                Layout(sepBar)
+                for i = 1, 4 do
+                    local d = assert(sepBar.dividers[i], "missing divider " .. i)
+                    assert(d:IsShown(), "divider " .. i .. " hidden")
+                    local point, _, relPoint, x, y = d:GetPoint(1)
+                    local w, h = d:GetSize()
+                    if vertical then
+                        assert(point == "TOP" and relPoint == "TOP" and x == 0,
+                            ("vertical divider %d anchored by %s/%s instead of TOP"):format(i, tostring(point), tostring(relPoint)))
+                        local edgePx = -y / pixel
+                        assert(math.abs(edgePx - math.floor(edgePx + 0.5)) < 1e-6,
+                            "vertical divider edge is not on the pixel grid")
+                        assert(math.abs(h / pixel - size) < 1e-6, "vertical divider thickness drifted")
+                    else
+                        assert(point == "LEFT" and relPoint == "LEFT" and y == 0,
+                            ("horizontal divider %d anchored by %s/%s instead of LEFT"):format(i, tostring(point), tostring(relPoint)))
+                        local edgePx = x / pixel
+                        assert(math.abs(edgePx - math.floor(edgePx + 0.5)) < 1e-6,
+                            "horizontal divider edge is not on the pixel grid")
+                        assert(math.abs(w / pixel - size) < 1e-6, "horizontal divider thickness drifted")
+                    end
+                end
+            end
+        end
+    end
+end
 print('datatext geometry PASS')

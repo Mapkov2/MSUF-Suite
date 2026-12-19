@@ -650,7 +650,7 @@ window.next.scripts.OnClick() -- colors
 window.next.scripts.OnClick() -- modules
 window.next.scripts.OnClick() -- scaling
 window.next.scripts.OnClick() -- review
-assert(window.review[2].detail.text:find("Blizzard cooldowns",1,true), "review names the CDM choice")
+assert(window.review[3].detail.text:find("Blizzard cooldowns",1,true), "review names the CDM choice")
 window.next.scripts.OnClick() -- install
 assert(Suite.RootDB.installation.raidEssentials == false
     and Suite.RootDB.profiles.Default.suite.modules.cooldownManager.raidEssentials == false
@@ -775,8 +775,8 @@ do
     assert(GameTooltip.text == "Discussion" and lines[1] == "Description du chat",
         "a module tooltip shows its English catalog title or description")
     Advance(5)
-    assert(window.review[2].detail.text:find("^%d+ sur %d+ activÃƒÆ’Ã‚Â©s"),
-        "the module count is not one translated format: " .. tostring(window.review[2].detail.text))
+    assert(window.review[3].detail.text:find("^%d+ sur %d+ activÃƒÆ’Ã‚Â©s"),
+        "the module count is not one translated format: " .. tostring(window.review[3].detail.text))
     chat.title, chat.description = "chat", nil
 end
 GetLocale, Suite.L = function() return "enUS" end, nil

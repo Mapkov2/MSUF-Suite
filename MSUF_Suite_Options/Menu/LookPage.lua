@@ -1,12 +1,7 @@
 local _, P = ...
--- The look page of a Suite module (the first tab of a page in the approved pattern, LOOKS-SEAM.md): the
--- column "Pick a look for ..." with its look cards (Current look first, the others from the page), rows of
--- picture tiles and of on/off chips below them (or row.make's or item.make's own, marked by row.mark), an
--- optional wide "For all ..." button, and the place of the page's own live preview beside it. A look writes the
--- same keys for every card (spec.keys) in one undo step;
--- "Current look" brings back what those keys held before the first pick of the session. Marks follow the
--- saved values: a card or tile is marked while every value it writes is the saved one.
--- Cold path only: built on first show, pictures repaint after a write while the page shows.
+-- The look page of a Suite module (LOOKS-SEAM.md): look cards, tiles/chips, optional wide button and live preview.
+-- A look writes spec.keys in one undo step; "Current look" restores the first snapshot.
+-- Marks follow saved values. Cold path only: built on first show, pictures repaint after a write while shown.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Page = {}
@@ -355,14 +350,17 @@ local function SwitchCard(page, parent, item)
     return frame
 end
 
+local function Bright(c, m) return c and (0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3]) >= m end
 local function PaintSwitch(frame, on)
-    local colors, switch = T.colors, frame.switch
-    local track = on and colors.accent or colors.borderSoft
+    local c, switch = T.colors, frame.switch
+    local onC = Bright(c.accent, 0.18) and c.accent or Bright(c.checkActiveEdge, 0.18) and c.checkActiveEdge
+    local offC = Bright(c.checkInactive, 0.08) and c.checkInactive or Bright(c.borderSoft, 0.08) and c.borderSoft
+    local track = on and (onC or { 0.231, 0.510, 0.965, 1 }) or (offC or { 0.145, 0.165, 0.205, 1 })
     switch.track:SetColorTexture(track[1], track[2], track[3], 1)
-    switch.knob:SetColorTexture(1, 1, 1, on and 1 or 0.6)
+    switch.knob:SetColorTexture(1, 1, 1, on and 1 or 0.65)
     switch.knob:ClearAllPoints()
     switch.knob:SetPoint(on and "RIGHT" or "LEFT", switch, on and "RIGHT" or "LEFT", on and -3 or 3, 0)
-    local name = on and colors.title or colors.muted
+    local name = on and c.title or c.muted
     frame.name:SetTextColor(name[1], name[2], name[3], 1)
 end
 
@@ -716,7 +714,7 @@ function Page.New(parent, spec)
     page.holder = frame
     P.BasicsPanel.AttachScroll(frame)
     frame.clip:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)
-    frame.clip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, spec.wide and spec.wide.fixed and WIDE_H + PAD or 2)
+    frame.clip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, spec.wide and spec.wide.fixed and WIDE_H + PAD * 2 or 2)
     frame.clip:SetScript("OnMouseWheel", function(_, delta)
         P.BasicsPanel.Scroll(frame, (frame.offset or 0) - delta * WHEEL)
         P.BasicsPanel.Thumb(frame, frame.clip, frame.contentHeight or 0, frame.offset or 0)

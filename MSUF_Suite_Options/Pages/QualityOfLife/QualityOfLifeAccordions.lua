@@ -50,13 +50,29 @@ end
 
 local function BuildSimple(ui, panel, record)
     local row = P.Suite.HostBridge.MenuFlowSection(panel.builder, 32, 8)
-    local label = P.T.Font(row, "GameFontHighlightSmall", V.FeatureTitle(record.group), P.T.colors.text, P.T.EditorRole("editorLabel", "control"))
+    local c = P.T.colors
+    local rule = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    rule:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 24, 0)
+    rule:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -16, 0)
+    rule:SetHeight(1)
+    rule:SetColorTexture((c.borderSoft or c.border)[1], (c.borderSoft or c.border)[2], (c.borderSoft or c.border)[3], 0.35)
+    local hover = row:CreateTexture(nil, "BACKGROUND", nil, 0)
+    hover:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -1)
+    hover:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -12, 1)
+    hover:SetColorTexture((c.text or { 1, 1, 1 })[1], (c.text or { 1, 1, 1 })[2], (c.text or { 1, 1, 1 })[3], 0.05)
+    hover:Hide()
+    row:EnableMouse(true)
+    row:HookScript("OnEnter", function() hover:Show() end)
+    row:HookScript("OnLeave", function() hover:Hide() end)
+    local label = P.T.Font(row, "GameFontHighlightSmall", V.FeatureTitle(record.group), P.T.colors.text, "caption")
     label:SetPoint("LEFT", row, "LEFT", 30, 0)
     label:SetPoint("RIGHT", row, "RIGHT", -88, 0)
     label:SetJustifyH("LEFT")
     local toggle = W.SwitchAt(row, Tr(record.group.title), 0, 0, 0, "HIDDEN")
     toggle:ClearAllPoints()
     toggle:SetPoint("RIGHT", row, "RIGHT", -22, 0)
+    toggle:HookScript("OnEnter", function() hover:Show() end)
+    toggle:HookScript("OnLeave", function() hover:Hide() end)
     record.row, record.toggle = row, toggle
     record.flow = panel.builder.layoutEntries[#panel.builder.layoutEntries]
     record.keywords = V.BindFeatureSwitch(ui.ctx, record.group, record.sectionId,

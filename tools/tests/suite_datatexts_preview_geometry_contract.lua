@@ -185,6 +185,30 @@ end
 for _, key in ipairs({ "borderSize", "separatorSize", "bar2Slot1MaxWidth" }) do
     assert(registry.Setting(key).number, key .. " is not a number field")
 end
+-- Preview dividers anchor on the leading pixel edge ("LEFT" / "TOP"), matching live bars.
+do
+    local prev = {
+        separatorEnabled = config.separatorEnabled, separatorSize = config.separatorSize,
+        bar2Slot2 = config.bar2Slot2, bar2Vertical = config.bar2Vertical,
+    }
+    assert(P.S.SetMany(ID, { separatorEnabled = true, separatorSize = 1,
+        bar2Slot2 = P.Suite.DataTextSourceIndex.fps, bar2Vertical = false }))
+    mw:RunTimers(200)
+    local preview = mod.nav.ui.preview
+    preview:Refresh()
+    local d = assert(preview.slots[1] and preview.slots[1].divider, "missing preview divider")
+    local pt, _, relPt = d:GetPoint(1)
+    assert(d:IsShown() and pt == "LEFT" and relPt == "LEFT",
+        "horizontal preview divider must anchor LEFT/LEFT, got " .. tostring(pt) .. "/" .. tostring(relPt))
+    assert(P.S.Set(ID, "bar2Vertical", true))
+    mw:RunTimers(200)
+    preview:Refresh()
+    pt, _, relPt = d:GetPoint(1)
+    assert(d:IsShown() and pt == "TOP" and relPt == "TOP",
+        "vertical preview divider must anchor TOP/TOP, got " .. tostring(pt) .. "/" .. tostring(relPt))
+    assert(P.S.SetMany(ID, prev))
+    mw:RunTimers(200)
+end
 -- Nothing runs while idle: the grips have no OnUpdate after a write.
 for _, grip in ipairs(ui.dataTextGrips.grips or {}) do
     assert(not grip:GetScript("OnUpdate"), "a resize grip kept an OnUpdate while idle")

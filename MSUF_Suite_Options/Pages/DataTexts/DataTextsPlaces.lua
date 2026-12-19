@@ -79,7 +79,7 @@ end
 -- Reuse the preview's guarded slot drag, including the drop marker and profile check.
 local function SlotList(env, row, bar, slot)
     local host = CreateFrame("Frame", nil, row.frame)
-    local columns = math.max(3, math.min(7, math.floor((env.controlWidth + 4) / 53)))
+    local columns = math.max(3, math.min(6, math.floor((env.controlWidth + 4) / 68)))
     local width = (env.controlWidth + 4) / columns - 4
     local list = { host = host, sample = host, slots = {}, entries = {}, pixel = 1, fit = 1, options = {
         onMove = function(from, to) P.DataTextsShellEditors.MoveSlot(bar, from, to) end } }

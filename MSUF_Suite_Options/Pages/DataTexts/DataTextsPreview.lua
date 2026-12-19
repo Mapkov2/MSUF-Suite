@@ -321,14 +321,15 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
     local divider = button.divider
     divider:SetShown(style.separatorEnabled and ordinal < count)
     divider:ClearAllPoints()
-    local offset = Data.Snap(right + style.gap / 2, pixel)
+    local size = style.separatorSize or 1
+    local edge = (math.floor(right / pixel + .5) + math.floor((math.floor(style.gap / pixel + .5) - size) / 2)) * pixel
     local length = math.max(pixel, math.max(6, (vertical and width or height) - 2 * style.padding) * style.separatorLength / 100)
     if vertical then
-        divider:SetPoint("CENTER", ui.sample, "TOP", 0, -offset)
-        divider:SetSize(length, style.separatorSize * pixel)
+        divider:SetPoint("TOP", ui.sample, "TOP", 0, -edge)
+        divider:SetSize(length, size * pixel)
     else
-        divider:SetPoint("CENTER", ui.sample, "LEFT", offset, 0)
-        divider:SetSize(style.separatorSize * pixel, length)
+        divider:SetPoint("LEFT", ui.sample, "LEFT", edge, 0)
+        divider:SetSize(size * pixel, length)
     end
     local sr, sg, sb = P.RGB(style.separatorColor)
     divider:SetColorTexture(sr, sg, sb, .8)

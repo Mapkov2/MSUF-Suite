@@ -348,6 +348,7 @@ local function ApplyTabVisual(self, visual, tab, selected, chosenFont)
     ColorTab(self, visual, selected)
 end
 
+local function IsPrimary(frame) return frame == _G.ChatFrame1 end
 local function ApplyPanel(self, visual, frame, top)
     local c = self.config
     local header = c.separateHeader and (self.preview or frame == ChatFrame1 or frame.isDocked)
@@ -374,7 +375,7 @@ local function ApplyPanel(self, visual, frame, top)
     visual.panel:SetShown(c.panelAlpha > 0)
     C.PaintGradient(visual, visual.panel, c)
     local shaped = C.ShapeWindow(self, visual, frame, top)
-    if frame == _G.ChatFrame1 then
+    if IsPrimary(frame) then
         local strip, dock = M.dockStrip, _G.GENERAL_CHAT_DOCK
         if not strip then
             strip = Fill(dock, "BACKGROUND")
@@ -605,12 +606,11 @@ local function ApplySizeLock(self, visual, frame, primary)
         visual.sizeLocked = nil
     end
 end
-
 -- Size and position settle before the input reads its followed width. The
 -- same input painter is used by the live window and the options preview.
 function C.ApplyWindowGeometry(self, visual, frame, keepPosition)
     local primary = frame == self.positionFrame
-    if frame == _G.ChatFrame1 then primary = true end
+    if IsPrimary(frame) then primary = true end
     ApplySizeLock(self, visual, frame, primary)
     if not keepPosition then C.ApplyWindowPosition(self, visual, frame, primary) end
     if frame.editBox then C.ApplyInputLayout(self, visual, frame, frame.editBox) end
@@ -620,7 +620,7 @@ end
 -- template: a ChatFrameNTab tab (created with it) and an editBox parent key.
 function C.ApplyWindow(self, frame, keepPosition)
     if not frame or NS.Safety.IsForbidden(frame) then return end
-    local c, primary = self.config, frame == _G.ChatFrame1
+    local c, primary = self.config, IsPrimary(frame)
     local visual = M.visuals[frame] or CreateVisual(frame)
     local top = HeaderTop(c, frame)
     ApplyPanel(self, visual, frame, top)
@@ -662,7 +662,7 @@ local function HideVisual(visual)
     C.ReleaseMessageFade(visual)
     visual.panel:Hide()
     if visual.shapeBox then visual.shapeBox:Hide() end
-    if visual.frame == _G.ChatFrame1 and M.dockStrip then M.dockStrip:Hide() end
+    if IsPrimary(visual.frame) and M.dockStrip then M.dockStrip:Hide() end
     visual.headerRule:Hide()
     C.SeparatePanel(visual)
     for i = 1, 4 do visual.edges[i]:Hide() end

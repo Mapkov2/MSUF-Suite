@@ -125,7 +125,7 @@ for _, forever in ipairs({ false, true }) do
         :format("Modern Raid UI 2", "LunaPTR")
     assert(panel.frameColorHint:GetText() == plan, panel.frameColorHint:GetText())
     for _ = 1, 3 do f.next.scripts.OnClick() end
-    assert(f.body:GetText() == plan and f.review[1].detail:GetText():sub(-#title) == title)
+    assert(f.body:GetText() == plan and f.review[1].detail:GetText():sub(1, #title) == title)
     assert(MSUF_DB == old and suite.Database.GetActiveProfileName() == "Default")
     f.next.scripts.OnClick()
     assert(MSUF_ActiveProfile == "Modern Raid UI 2" and MSUF_GlobalDB.profiles.LunaPTR == old)
@@ -449,7 +449,7 @@ for _, forever in ipairs({ false, true }) do
     ToggleBlizzard(1)
     assert(staged.Label("unit") == "Blizzard's own frames" and staged.Label("group") == "Class colors")
     for _ = 1, 3 do blizzardWindow.next.scripts.OnClick() end -- review
-    local review = blizzardWindow.review[4].detail:GetText()
+    local review = blizzardWindow.review[2].detail:GetText()
     assert(review:find("Unit frames (Blizzard's own frames)", 1, true) and review:find("Group frames (Class colors)", 1, true),
         "review does not name Blizzard's own frames")
     assert(blizzardSuite.Installer.Apply())

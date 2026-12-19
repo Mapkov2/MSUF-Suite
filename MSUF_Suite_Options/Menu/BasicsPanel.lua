@@ -34,10 +34,14 @@ function Panel.AttachHeading(holder, pad, factsTop)
     holder.facts:SetSpacing(3)
 end
 
--- A thin scroll thumb on the right edge of `clip` while its content is taller than the view: the
--- inspector, the All settings and the overlays here, the parts list from EditorShell. `owner` keeps the
--- thumb; `offset` is how far the content is scrolled down (px, 0 or more).
+-- A thin fallback scroll thumb on the right edge of `clip` while its content is taller than the view
+-- (previews, or older hosts without T.StyleScrollFrame). `owner` keeps the thumb; `offset` is how far
+-- the content is scrolled down (px, 0 or more).
 function Panel.Thumb(owner, clip, contentHeight, offset)
+    if clip and clip.styledScroll then
+        if owner.scrollThumb then owner.scrollThumb:Hide() end
+        return
+    end
     local visible = clip:GetHeight() or 0
     local overflow = visible > 0 and contentHeight > visible + 1
     local thumb = owner.scrollThumb
@@ -88,6 +92,7 @@ function Panel.AttachScroll(holder)
     if T.StyleScrollFrame then
         local bar = T.StyleScrollFrame(clip, holder)
         if bar then
+            clip.styledScroll = true
             bar:ClearAllPoints()
             bar:SetPoint("TOPRIGHT", clip, "TOPRIGHT", 0, -2)
             bar:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT", 0, 2)
