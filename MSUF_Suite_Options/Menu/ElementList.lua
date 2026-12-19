@@ -709,7 +709,7 @@ function List.BuildClip(panel, top)
     panel.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -top)
     panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, List.BOTTOM)
     panel.clip:HookScript("OnSizeChanged", function(clip)
-        if panel:IsVisible() and (clip:GetWidth() or 0) >= 1 and panel.laidClipWidth ~= clip:GetWidth() then List.Layout(panel) end
+        if panel:IsVisible() and (clip:GetWidth() or 0) >= 1 and panel.laidClipWidth ~= clip:GetWidth() then (panel.relayout or List.Layout)(panel) end
     end)
 end
 

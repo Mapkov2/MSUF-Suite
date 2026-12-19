@@ -160,20 +160,27 @@ local function Relayout(panel, strip, source)
     if not panel.query then
         -- Closing the menu can cancel the host's pending callback. Retry on the next search.
         if source.index and source.index.pending then source.index = nil end
+        panel.laidClipWidth = nil
         List.LeaveResults(panel)
         panel:Hide()
         return
     end
+    local width = panel.clip:GetWidth()
+    if not width or width < 1 then width = strip:GetWidth() - 2 end
+    panel.laidClipWidth = width >= 1 and width or nil
     Fit(panel, strip)
     -- Docking rebases the strip's children. Within the page's strata the scroll child can
     -- still draw over the popup background, even at a lower frame level.
-    if not panel:IsShown() then
+    local wasShown = panel:IsShown()
+    if not wasShown then
         panel:SetFrameStrata("FULLSCREEN_DIALOG")
         panel:SetFrameLevel(strip:GetFrameLevel() + POPUP_LEVEL)
     end
     panel:Show()
-    local width = panel.clip:GetWidth()
-    if not width or width < 1 then width = strip:GetWidth() - 2 end
+    local settled = panel.clip:GetWidth()
+    if not wasShown and settled and settled >= 1 and settled ~= width and panel.laidClipWidth == settled then return end
+    if settled and settled >= 1 then width = settled end
+    panel.laidClipWidth = width >= 1 and width or nil
     List.LayoutResults(panel, width)
 end
 
