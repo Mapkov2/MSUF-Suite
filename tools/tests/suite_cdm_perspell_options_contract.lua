@@ -58,8 +58,8 @@ Page.PaintPopover()
 assert(pop.rows.activeBorder.dimmed, "the active border waits for \"Show active buff duration\"")
 config.ess_showAura = true
 assert(pop.rows.usableOnly.field.section.label == "Appearance" and pop.rows.procOnly.field.section.label == "Appearance"
-    and pop.rows.activeBorder.field.section.label == "Buff and stacks" and pop.rows.usedSound.field.section.label == "Sounds"
-    and pop.rows.chargeSound.field.section.label == "Sounds", "sections")
+    and pop.rows.activeBorder.field.section.label == "Buff and stacks" and pop.rows.usedSound.field.section.label == "Sound"
+    and pop.rows.chargeSound.field.section.label == "Sound", "sections")
 -- Timer bars draw bars: their color and name apply.
 config.ess_cooldownDuration = true
 Page.PaintPopover()
@@ -86,7 +86,7 @@ assert(Page.SpellField("b1", "usableOnly") == true and row.reset:IsShown(), "On"
 Fire(row.off, "OnClick")
 assert(Page.SpellField("b1", "usableOnly") == nil, "Off clears a shared switch")
 Fire(row.on, "OnClick")
-Fire(pop.scopeButton, "OnClick")
+Fire(pop.spec, "OnClick")
 assert(Page.spellSpecScope, "specialization scope")
 Fire(row.off, "OnClick")
 assert(Page.SpellField("b1", "usableOnly") == false and Effective("b1").usableOnly == false, "explicit Off over shared On")
@@ -99,12 +99,12 @@ Page.PaintPopover()
 row = pop.rows.barColor
 Fire(row.swatches[3], "OnClick")
 assert(Page.SpellField("b1", "barColor") == "ff4d4d", "a shared bar color")
-Fire(pop.scopeButton, "OnClick")
+Fire(pop.spec, "OnClick")
 Fire(row.swatches[3], "OnClick")
 assert(Page.SpellField("b1", "barColor") == "" and Effective("b1").barColor == "", "the bar's color over the shared one")
 Fire(row.reset, "OnClick")
 assert(Page.SpellField("b1", "barColor") == "ff4d4d", "Reset inherits it")
-Fire(pop.scopeButton, "OnClick")
+Fire(pop.all, "OnClick")
 -- The bar name box: plain text up to 40 characters, Enter stores it.
 row = pop.rows.barText
 local edit = assert(row.edit, "the name box")

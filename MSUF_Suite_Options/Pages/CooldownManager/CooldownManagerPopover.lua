@@ -10,7 +10,6 @@ local CDM = Suite.CDM
 local FAMILY = CDM.FAMILY
 local ID = Page.ID
 local SLOTS, KEYS = CDM.SLOTS, CDM.KEYS
-local CROP_MIN, CROP_MAX = Page.CROP_MIN, Page.CROP_MAX
 local max, min, format = math.max, math.min, string.format
 local Public, SetIcon, SetRaw = Page.Public, Page.SetIcon, Page.SetRaw
 local Accent, TextColor = Page.Accent, Page.TextColor
@@ -26,13 +25,13 @@ local ShowTip, HideTip, Light = Page.ShowTip, Page.HideTip, Page.Light
 -- serve buffs and cooldowns that show their buff; "Color stacks from" also
 -- holds the stack color (its swatch opens a color list, reset clears both).
 -- Every row explains itself on its label (help), without allocating.
-local POP_W, POP_MAX = 380, 520
+local POP_W, POP_MAX = 396, 534
 -- Label column and the x where every row's control starts.
 local LABEL_W, POP_X = 150, 154
 Page.POP_X = POP_X
 local FIELDS = Page.FIELDS
 local SWATCHES, COLOR_MENU
-local SWATCH, SWATCH_STEP, STACK_SWATCH = 13, 14, 18
+local SWATCH, SWATCH_STEP, STACK_SWATCH = 16, 17, 18
 local STACK_COLOR = CDM.SPELL_DEFAULTS.stackColor
 local pop
 
@@ -144,20 +143,17 @@ local function ResetClick(self)
     local ok, reason = Page.ClearSpellFields(pop.key, field.clears)
     if not ok then Page.Fail(reason) end
 end
--- Shared choices: three states follow, force on or force off (the active
--- one clicked again follows); a switch is On or nothing. A specialization
--- stores On or Off as clicked, so Off never inherits a shared On.
+-- The countdown is stored as Show/Hide. A spec's explicit Off must win
+-- over a shared On. The reset button is the only way back to inheritance.
 local function BoolClick(self)
     local field = self.row.field
-    if Page.spellSpecScope then
-        SetField(field, self.value)
-        return
-    end
-    if field.switch then
+    if field.key == "timeText" then
+        SetField(field, self.value and CDM.CHOICE.YES or CDM.CHOICE.NO)
+    elseif field.switch and not Page.spellSpecScope then
         SetField(field, self.value == true or nil)
-        return
+    else
+        SetField(field, self.value)
     end
-    if Page.SpellField(pop.key, field.key) == self.value then SetField(field, nil) else SetField(field, self.value) end
 end
 -- self.field: an inline choice (the stack comparison) inside another row.
 -- The first choice clears a shared choice; a specialization stores it
@@ -173,6 +169,7 @@ local function ChoiceClick(self)
     end
     if W.OpenDropdown then
         Page.dropdownOpen = true
+        if field.key == "glowStyle" then return Page.OpenGlowStyles(self, field.menu, current, Pick) end
         W.OpenDropdown(self, field.menu, current, Pick)
         return
     end
@@ -300,8 +297,7 @@ local function NumberControls(row, field, x)
         row.swatch:SetScript("OnEnter", ColorEnter)
         row.swatch:SetScript("OnLeave", HideTip)
     end
-    if not field.off and (not row.swatch or field.colorGlobal) then
-        -- "Bar" (or the field's fallback) marks a value that follows the bar.
+    if field.fallback then
         row.hint = Label(row, "GameFontDisableSmall", "", "muted")
         row.hint:SetPoint("LEFT", row.swatch or row.plus, "RIGHT", 6, 0)
         row.hint:SetWidth(60)
@@ -380,19 +376,19 @@ function Page.NewPopoverEdit(row, kind, width)
     return edit
 end
 local function InputControls(row, kind, x)
-    local edit = Page.NewPopoverEdit(row, kind, kind == "text" and 150 or 80)
+    local edit = Page.NewPopoverEdit(row, kind, kind == "text" and 150 or kind == "spell" and 118 or 80)
     edit:SetPoint("LEFT", row, "LEFT", x + 4, 0)
     if kind == "text" then return end
-    row.preview = row:CreateTexture(nil, "ARTWORK")
+    row.preview = P.Suite.PrepareIconTexture(row:CreateTexture(nil, "ARTWORK"), true)
     row.preview:SetSize(20, 20)
     row.preview:SetPoint("LEFT", edit, "RIGHT", 8, 0)
-    row.preview:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
 end
 local function Row(field)
     local row = pop.rows[field.key]
     if row then return row end
-    row = CreateFrame("Frame", nil, pop.content)
-    row:SetSize(POP_W - 40, 24)
+    local parent = pop.pages[field.section.tab]
+    row = CreateFrame("Frame", nil, parent)
+    row:SetSize(parent:GetWidth(), 24)
     row.field = field
     row.label = Label(row, "GameFontHighlightSmall", "")
     row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
@@ -406,27 +402,25 @@ local function Row(field)
     row.tip.row = row
     row.tip:SetScript("OnEnter", LabelEnter)
     row.tip:SetScript("OnLeave", HideTip)
-    row.reset = Button(row, "Reset", 44, 20, ResetClick)
+    row.reset = Button(row, "Reset", 46, 20, ResetClick)
     row.reset.row = row
     row.reset:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     local x, kind = POP_X, field.kind
     if kind == "bool" then
-        row.on = Button(row, "On", 38, 20, BoolClick)
+        local width = field.section.tab == "quick" and 81 or 73
+        row.on = Button(row, "On", width, 20, BoolClick)
         row.on.row, row.on.value = row, true
         row.on:SetPoint("LEFT", row, "LEFT", x, 0)
-        row.off = Button(row, "Off", 38, 20, BoolClick)
+        row.off = Button(row, "Off", width, 20, BoolClick)
         row.off.row, row.off.value = row, false
         row.off:SetPoint("LEFT", row.on, "RIGHT", 4, 0)
-        row.hint = Label(row, "GameFontDisableSmall", "", "muted")
-        row.hint:SetPoint("LEFT", row.off, "RIGHT", 6, 0)
-        row.hint:SetWidth(60)
     elseif kind == "choice" or kind == "sound" then
-        row.choice = Button(row, "", kind == "sound" and 68 or 108, 20, kind == "sound" and SoundClick or ChoiceClick)
+        row.choice = Button(row, "", kind == "sound" and 106 or 150, 20, kind == "sound" and SoundClick or ChoiceClick)
         row.choice.row = row
         Page.Chevron(row.choice)
         row.choice:SetPoint("LEFT", row, "LEFT", x, 0)
         if kind == "sound" then
-            row.play = Button(row, "Play", 38, 20, PlayClick)
+            row.play = Button(row, "Play", 42, 20, PlayClick)
             row.play.row = row
             row.play:SetPoint("LEFT", row.choice, "RIGHT", 2, 0)
         end
@@ -436,6 +430,7 @@ local function Row(field)
         ColorControls(row, x)
     elseif kind == "icon" or kind == "spell" or kind == "text" then
         InputControls(row, kind, x)
+        if field.section.add then Page.PrepareTalentInput(row) end
     end
     -- Every control of the row (label help included) scrolls the popover.
     for _, child in ipairs({ row:GetChildren() }) do Page.ForwardWheel(child, pop.scroll) end
@@ -453,7 +448,7 @@ local function PaintNumber(row, field, value, companion, custom)
     row.value:SetAlpha(value ~= nil and 1 or 0.6)
     if row.hint then
         local showHint = value == nil and not (row.swatch and custom)
-        SetRaw(row.hint, showHint and Tr(field.fallback or "Bar") or "")
+        SetRaw(row.hint, showHint and Tr(field.fallback) or "")
     end
     local swatch = row.swatch
     if swatch then
@@ -482,16 +477,13 @@ local function PaintRow(row, fields)
     row:SetAlpha(enabled and not row.dimmed and 1 or 0.45)
     local kind = field.kind
     if kind == "bool" then
-        if field.switch then
-            row.on:SetActive(value == true)
-            row.off:SetActive(value ~= true)
-            row.hint:SetText("")
-        else
-            row.on:SetActive(value == true)
-            row.off:SetActive(value == false)
-            local bar = BarValue(field)
-            SetRaw(row.hint, custom and "" or (Tr("Bar") .. ": " .. Tr(bar == true and "On" or "Off")))
+        if field.key == "timeText" then
+            value = Page.CountdownShown(fields, BarValue)
+        elseif value == nil and not field.switch then
+            value = BarValue(field)
         end
+        Page.MarkSpellButton(row.on, value == true)
+        Page.MarkSpellButton(row.off, value ~= true)
     elseif kind == "choice" then
         -- A specialization's stored first choice reads as the first choice.
         local menu, choice = field.menu, value
@@ -499,11 +491,11 @@ local function PaintRow(row, fields)
         -- A row that follows the bar names the bar's current choice.
         local shown = choice
         if shown == nil and field.fromBar then shown = field.fromBar[BarValue(field)] end
+        if shown == nil and field.key == "glowStyle" then shown = BarSetting("glowStyle") or 1 end
+        if shown == nil and field.key == "desat" then shown = BarSetting("desat") and 3 or 2 end
         local text = menu[1].text
         for i = 1, #menu do if menu[i].value == (shown or 0) then text = menu[i].text end end
-        if choice == nil and shown ~= nil then
-            ButtonText(row.choice, Tr("Bar") .. ": " .. Tr(text))
-        elseif choice == nil and field.key == "auraUnit" and (pop.unit == "player" or pop.unit == "target") then
+        if choice == nil and field.key == "auraUnit" and (pop.unit == "player" or pop.unit == "target") then
             -- What Automatic picked, when the runtime says so.
             ButtonText(row.choice, Tr(pop.unit == "target" and "Automatic: target" or "Automatic: you"))
         else
@@ -521,8 +513,13 @@ local function PaintRow(row, fields)
         Page.PaintPopoverInput(row.edit, value or "")
     elseif kind == "icon" or kind == "spell" then
         local name = value and kind == "spell" and C_Spell.GetSpellName(value)
-        Page.PaintPopoverInput(row.edit, value and (name or tostring(value)) or "")
-        if value then row.preview:SetTexture(kind == "spell" and C_Spell.GetSpellTexture(value) or value) else SetIcon(row.preview, pop.texture) end
+        Page.PaintPopoverInput(row.edit, value and (Public(name) and name or tostring(value)) or "")
+        if value and kind == "spell" then
+            SetIcon(row.preview, C_Spell.GetSpellTexture(value))
+        else
+            SetIcon(row.preview, value or pop.texture)
+        end
+        if field.section.add then Page.PaintTalentInput(row, value, custom) end
     end
     if Page.spellSpecScope and not custom and value ~= nil and row.hint then SetRaw(row.hint, Tr("Shared")) end
 end
@@ -560,8 +557,8 @@ local function MoveClick(self)
         if ok then Page.Note(format(Tr("Moved %s to %s."), name, Page.BarName(slot))) else Page.Fail(reason) end
     end)
 end
--- Every option of the spell goes back to its bar's setting: asks first.
 local function ResetSpellClick()
+    if P.Combat() or not Page.FlushPopoverInputs() or not Page.OwnSpellFields(pop.key) then return end
     local key = pop.key
     local name = Public(pop.entryName) and pop.entryName or key
     P.Confirm("suite.cdm.resetSpell", format(Tr("Reset every option of %s?"), name), function()
@@ -584,13 +581,6 @@ local function CopyClick()
         or format(Tr("Copied to %d specializations."), result))
 end
 
--- Typed input is stored in the scope it was typed in; invalid input stays.
-local function ScopeClick()
-    if not Page.FlushPopoverInputs() then return end
-    Page.spellSpecScope = not Page.spellSpecScope
-    Page.PaintPopover()
-end
-
 local function CoverageReportSlot(key)
     local slot = CoverageSlot(key)
     if not slot or not Suite.ReportTotemCoverage then return end
@@ -598,10 +588,18 @@ local function CoverageReportSlot(key)
     if fields and fields.totemCoverage == true then return slot end
 end
 
-local function ReportCoverageClick()
-    if P.Combat() then return end
+local function MoreClick(self)
+    if P.Combat() or not W.OpenDropdown or not Page.FlushPopoverInputs() then return end
+    local items = { { value = 4, text = "Copy to all specs" } }
     local slot = CoverageReportSlot(pop.key)
-    if slot then Suite.ReportTotemCoverage(slot) end
+    if slot then items[#items + 1] = { value = 5, text = "Report totem coverage" } end
+    local key = pop.key
+    Page.dropdownOpen = true
+    W.OpenDropdown(self, items, nil, function(value)
+        if not pop:IsShown() or pop.key ~= key or P.Combat() then return end
+        if value == 4 then CopyClick()
+        elseif value == 5 and slot and CoverageReportSlot(key) == slot then Suite.ReportTotemCoverage(slot) end
+    end)
 end
 
 local function EnsurePopover()
@@ -611,88 +609,62 @@ local function EnsurePopover()
     pop = Page.NewPopup(POP_W, 300)
     Page.popover = pop
     pop.rows, pop.moveValues, pop.headers = {}, {}, {}
-    pop.icon = pop:CreateTexture(nil, "ARTWORK")
-    pop.icon:SetSize(34, 34)
-    pop.icon:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -12)
-    pop.icon:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
+    local fill = pop:CreateTexture(nil, "BORDER")
+    fill:SetPoint("TOPLEFT", pop, "TOPLEFT", 2, -2)
+    fill:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -2, 2)
+    fill:SetColorTexture(0.055, 0.055, 0.06, 1)
+    pop.icon = P.Suite.PrepareIconTexture(pop:CreateTexture(nil, "ARTWORK"), true)
+    pop.icon:SetSize(36, 36)
+    pop.icon:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -10)
     pop.title = Label(pop, "GameFontNormal", "")
-    pop.title:SetPoint("TOPLEFT", pop.icon, "TOPRIGHT", 8, -2)
-    pop.title:SetWidth(POP_W - 90)
+    pop.title:SetPoint("TOPLEFT", pop.icon, "TOPRIGHT", 8, -1)
     pop.sub = Label(pop, "GameFontDisableSmall", "", "muted")
     pop.sub:SetPoint("TOPLEFT", pop.title, "BOTTOMLEFT", 0, -4)
-    pop.sub:SetWidth(POP_W - 90)
-    pop.close = Button(pop, "x", 22, 20, function() pop:Hide() end)
-    pop.close:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -8, -8)
-    -- Header actions fit their captions (longer in other languages) and
-    -- wrap onto a second line when they do not fit side by side.
-    pop.actions = {
-        Button(pop, "Remove from bar", 100, 22, RemoveClick), Button(pop, "Move to bar", 100, 22, MoveClick),
-        Button(pop, "Reset this spell", 102, 22, ResetSpellClick), Button(pop, "Copy to all specs", 140, 22, CopyClick),
-    }
-    pop.scopeButton = Button(pop, "Edit this specialization", 160, 22, ScopeClick)
-    pop.reportCoverage = Button(pop, "Report totem coverage", 180, 22, ReportCoverageClick)
-    local reportWidth = T.MeasureButtonWidth and T.MeasureButtonWidth(pop.reportCoverage, 180, POP_W - 24)
-    if type(reportWidth) == "number" and reportWidth > 0 then pop.reportCoverage:SetWidth(reportWidth) end
-    pop.remove, pop.move, pop.reset, pop.copy = pop.actions[1], pop.actions[2], pop.actions[3], pop.actions[4]
-    for i = 1, #pop.actions do
-        local width = T.MeasureButtonWidth and T.MeasureButtonWidth(pop.actions[i], 60, POP_W - 24)
-        if type(width) == "number" and width > 0 then pop.actions[i]:SetWidth(width) end
+    pop.close = Button(pop, "x", 24, 22, function() pop:Hide() end)
+    pop.close:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -12, -10)
+    pop.reset = Button(pop, "", 24, 22, ResetSpellClick)
+    pop.reset:SetPoint("RIGHT", pop.close, "LEFT", -6, 0)
+    pop.reset.icon = P.ResetIcon(pop.reset, 14)
+    pop.reset.icon:SetPoint("CENTER", pop.reset, "CENTER", 0, 0)
+    pop.reset:HookScript("OnEnter", function(self) ShowTip(self, Tr("Reset this spell")) end)
+    pop.reset:HookScript("OnLeave", HideTip)
+    pop.more = Button(pop, "", 24, 22, MoreClick)
+    pop.more:SetPoint("RIGHT", pop.reset, "LEFT", -6, 0)
+    P.ArrowIcon(pop.more, "down", 10)
+    pop.more:HookScript("OnEnter", function(self) ShowTip(self, Tr("More")) end)
+    pop.more:HookScript("OnLeave", HideTip)
+    local half = (POP_W - 32) / 2
+    pop.move = Button(pop, "Move to bar", half, 24, MoveClick)
+    Page.Chevron(pop.move)
+    pop.move:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -52)
+    pop.remove = Button(pop, "Remove from bar", half, 24, RemoveClick)
+    pop.remove:SetPoint("LEFT", pop.move, "RIGHT", 8, 0)
+    local measured = T.MeasureButtonWidth and T.MeasureButtonWidth(pop.remove, half, half + 32)
+    if measured and measured > half then
+        pop.remove:SetWidth(measured)
+        pop.move:SetWidth(2 * half - measured)
     end
-    pop.scope = Label(pop, "GameFontDisableSmall", "These choices apply to this spell on every bar and specialization.",
-        "muted")
-    pop.scope:SetWidth(POP_W - 24)
-    pop.scope:SetWordWrap(true)
-    pop.scroll, pop.content = Page.ScrollArea(pop, POP_W - 40)
+    pop.actions = { pop.remove, pop.move, pop.reset }
+    Page.BuildSpellScope(pop, POP_W)
+    Page.BuildSpellTabs(pop, POP_W)
     pop.OnClosed = function(self)
+        Page.EndGlowPreview()
         Page.FlushPopoverInputs()
+        self.draft = nil
         Light(self.anchor, false)
     end
     return pop
-end
--- Places the header actions (Copy only for the player's own entries) and
--- returns where the rows start, below the scope text however many lines it
--- wraps to; moves nothing when neither changed.
-local function PlaceActions(copy, report)
-    local scopeHeight = max(14, pop.scope:GetStringHeight() or 14)
-    if pop.placedCopy == copy and pop.placedScope == scopeHeight and pop.placedReport == report then return pop.top end
-    pop.placedCopy, pop.placedScope, pop.placedReport = copy, scopeHeight, report
-    pop.copy:SetShown(copy)
-    pop.reportCoverage:SetShown(report)
-    local x, line = 12, 0
-    for i = 1, copy and 4 or 3 do
-        local button = pop.actions[i]
-        local width = tonumber((button:GetWidth())) or 100
-        if x > 12 and x + width > POP_W - 12 then x, line = 12, line + 1 end
-        button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", pop, "TOPLEFT", x, -54 - line * 26)
-        x = x + width + 4
-    end
-    local y = 54 + (line + 1) * 26
-    pop.scope:ClearAllPoints()
-    pop.scope:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -y)
-    pop.scope:SetHeight(scopeHeight)
-    pop.scopeButton:ClearAllPoints()
-    pop.scopeButton:SetPoint("TOPLEFT", pop.scope, "BOTTOMLEFT", 0, -5)
-    pop.top = y + scopeHeight + 34
-    if report then
-        pop.reportCoverage:ClearAllPoints()
-        pop.reportCoverage:SetPoint("TOPLEFT", pop.scopeButton, "BOTTOMLEFT", 0, -4)
-        pop.top = pop.top + 26
-    end
-    pop.scroll:ClearAllPoints()
-    pop.scroll:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -pop.top)
-    pop.scroll:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -26, 10)
-    return pop.top
 end
 
 -- Section headers: the section's name in the accent color and a thin rule,
 -- one pooled frame per section, shown above the first row it holds.
 local SECTION_H = 20
 local function Header(section, y)
+    local page = pop.pages[section.tab]
     local header = pop.headers[section]
     if not header then
-        header = CreateFrame("Frame", nil, pop.content)
-        header:SetSize(POP_W - 40, SECTION_H)
+        header = CreateFrame("Frame", nil, page)
+        header:SetSize(page:GetWidth(), SECTION_H)
         header.label = Label(header, "GameFontNormalSmall", "")
         header.label:SetPoint("LEFT", header, "LEFT", 0, 0)
         SetRaw(header.label, Tr(section.label))
@@ -706,7 +678,7 @@ local function Header(section, y)
     header.label:SetTextColor(r, g, b)
     header.line:SetColorTexture(r, g, b, 0.25)
     header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", pop.content, "TOPLEFT", 0, -y)
+    header:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
     header:Show()
 end
 -- A label may wrap to two lines; its row grows to fit and keeps the
@@ -717,39 +689,34 @@ local function RowHeight(row)
     row.tip:SetHeight(height)
     return height + 2
 end
-function Page.PaintPopover()
-    if not pop then return end
-    local fields = Page.SpellFields(pop.key)
-    local kind = CDM.EntryKind(pop.key)
-    SetIcon(pop.icon, pop.texture)
-    SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)
-    SetRaw(pop.sub, Page.BarName(pop.slot) .. "  -  " .. Page.Identity(pop.key))
-    pop.reset:SetEnabled(Page.OwnSpellFields(pop.key) ~= nil)
-    SetRaw(pop.scope, Tr(Page.spellSpecScope and "Editing this specialization; reset a choice to use the shared value."
-        or "These choices apply to this spell on every bar and specialization."))
-    pop.scopeButton:SetText(Page.spellSpecScope and "Edit shared choices" or "Edit this specialization")
-    pop.scopeButton:SetEnabled(Page.Spec() ~= nil)
-    local top = PlaceActions(kind ~= "b", CoverageReportSlot(pop.key) ~= nil)
-    local barKind = Page.Kind(pop.slot)
-    local bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.bars, pop.item = bars, kind == "i" or kind == "e"
-    pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
-    local hasAura = pop.hasAura or fields and (fields.replaceAura or 0) > 0
-    local y, section = 0, nil
-    for _, header in pairs(pop.headers) do header:Hide() end
-    for i = 1, #FIELDS do
-        local field = FIELDS[i]
+local function PaintSection(section, fields, kind, barKind, hasAura, search)
+    local page = pop.pages[section.tab]
+    local y, started, nextKey = page.rowsHeight, false, nil
+    if section.add then
+        Header(section, y)
+        y, started = y + SECTION_H, true
+    end
+    for _, field in ipairs(section.fields) do
         local row = pop.rows[field.key]
         local redundant = pop.resources and field.key == "readyResources" or field.resources and not pop.resources
-        if not field.inline and not redundant and Applies(field, pop.family, kind, hasAura, barKind, bars, pop.key) then
-            if section ~= field.section then
-                section = field.section
+        local shown = not field.inline and not redundant
+            and Applies(field, pop.family, kind, hasAura, barKind, pop.bars, pop.key)
+        if shown and section.add and not (fields and fields[field.key]) then
+            if search == field.key then pop.draft = field.key end
+            shown = pop.draft == field.key
+            if not shown then nextKey = nextKey or field.key end
+        end
+        if shown then
+            if not started then
                 Header(section, y)
-                y = y + SECTION_H
+                y, started = y + SECTION_H, true
+            end
+            if search and (search == field.key or search == field.op) and section.tab ~= "quick" then
+                pop.tab = section.tab
             end
             row = Row(field)
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", pop.content, "TOPLEFT", 0, -y)
+            row:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
             PaintRow(row, fields)
             row:Show()
             y = y + RowHeight(row)
@@ -757,9 +724,44 @@ function Page.PaintPopover()
             row:Hide()
         end
     end
-    pop.content:SetHeight(max(1, y))
-    pop:SetHeight(min(POP_MAX, top + y + 12))
-    -- Sound mute note; a searched option scrolls into view and flashes.
+    if section.add then y = Page.TalentControls(pop, section, y, nextKey) end
+    page.rowsHeight = y
+end
+
+local function Subtitle(kind)
+    if kind == "t" or pop.item then return Page.Identity(pop.key) end
+    if pop.family ~= FAMILY.AURA then return Tr("Cooldown") end
+    return Tr(pop.unit == "target" and "Debuff" or "Buff")
+end
+
+function Page.PaintPopover()
+    if not pop then return end
+    local fields = Page.SpellFields(pop.key)
+    local kind = CDM.EntryKind(pop.key)
+    local barKind = Page.Kind(pop.slot)
+    pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
+    pop.item = kind == "i" or kind == "e"
+    pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
+    SetIcon(pop.icon, pop.texture)
+    SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)
+    SetRaw(pop.sub, Page.BarName(pop.slot) .. "  \194\183  " .. Subtitle(kind))
+    local custom = Page.OwnSpellFields(pop.key) ~= nil
+    pop.reset:SetEnabled(custom)
+    pop.reset.icon:SetAlpha(custom and 1 or 0.4)
+    pop.actions[4] = kind ~= "b" and pop.more or nil
+    pop.more:SetShown(pop.actions[4] ~= nil)
+    local titleWidth = POP_W - 130 - (pop.actions[4] and 30 or 0)
+    pop.title:SetWidth(titleWidth)
+    pop.sub:SetWidth(titleWidth)
+    Page.PaintSpellScope(pop)
+    local hasAura = pop.hasAura or fields and (fields.replaceAura or 0) > 0
+    local search = Page.searchSpellSlot == Page.selected and Page.searchSpellOption
+    for _, header in pairs(pop.headers) do header:Hide() end
+    for _, page in pairs(pop.pages) do page.rowsHeight = 0 end
+    pop.pages.talents.rowsHeight = 24
+    for _, section in ipairs(Page.POPOVER_SECTIONS) do PaintSection(section, fields, kind, barKind, hasAura, search) end
+    for _, page in pairs(pop.pages) do page:SetHeight(max(1, page.rowsHeight)) end
+    Page.LayoutSpellTabs(pop, POP_W, POP_MAX)
     Page.PaintSpellOptionFeedback(pop)
 end
 
@@ -776,6 +778,7 @@ function Page.TogglePopover(tile, anchor)
     EnsurePopover()
     -- Typed input belongs to its entry: stored first, emptied for another one.
     Page.FlushPopoverInputs(pop.key ~= tile.key)
+    pop.draft = nil
     Page.ClosePopups(pop)
     if pop:IsShown() and pop.anchor ~= anchor then Light(pop.anchor, false) end
     pop.key, pop.slot, pop.family, pop.hasAura = tile.key, Page.selected, tile.family, tile.aura == true
@@ -784,6 +787,7 @@ function Page.TogglePopover(tile, anchor)
     pop.scroll:SetVerticalScroll(0)
     Page.PaintPopover()
     pop:Show()
+    Page.SpellPointer(pop)
     -- The host already smooths this ScrollFrame: the skin adopts the authored
     -- content only, or it adds a second translation to every scroll update.
     P.Suite.Skin.RegisterMenu(pop, "cdmMenuMotion", true)
@@ -796,10 +800,10 @@ function Page.MovePopover(anchor)
     if not (pop and pop:IsShown()) then return end
     if pop.anchor == anchor then
         -- A live bar that moved or grew keeps its popover beside it.
-        if pop.liveCanvas then Page.PlacePopup(pop, anchor) end
+        if pop.liveCanvas then Page.PositionSpellPopup(pop, anchor) end
         return
     end
     Light(pop.anchor, false)
-    Page.PlacePopup(pop, anchor)
+    Page.PositionSpellPopup(pop, anchor)
     Light(anchor, true)
 end

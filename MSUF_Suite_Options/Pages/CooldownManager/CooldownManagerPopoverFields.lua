@@ -9,7 +9,7 @@ local SWATCHES = { "ffd200", "ffffff", "ff4d4d", "4dff73", "4db8ff", "c78cff", "
 local SWATCH_NAMES = { "Gold", "White", "Red", "Green", "Blue", "Purple", "Cyan", "Orange" }
 -- The stack color of an entry that has none.
 local STACK_COLOR = CDM.SPELL_DEFAULTS.stackColor
-local SHOW_HIDE = { { 0, "Bar setting" }, { 2, "Show" }, { 3, "Hide" } }
+local SHOW_HIDE = { { 0, "Default" }, { 2, "Show" }, { 3, "Hide" } }
 local FROM_BOOL = { [true] = 2, [false] = 3 }
 -- bar: the bar setting a missing value follows. fromBar: that setting's
 -- value as a choice of the row. fallback: the hint when no bar setting
@@ -37,13 +37,13 @@ local function BuildFields()
         { key = "chargeEdge", label = "Show recharge edge", kind = "bool", cd = true, spellOnly = true, bar = "chargeEdge" },
         { key = "auraGlow", label = "Glow while active", kind = "bool", aura = true, bar = "auraGlow" },
         { key = "glowStyle", label = "Glow style", kind = "choice", cd = true, aura = true,
-          values = { { 0, "Bar setting" }, { 1, "Blizzard alert" }, { 2, "Marching ants" }, { 3, "Pulse" }, { 4, "Border" },
+          values = { { 0, "Default" }, { 1, "Blizzard alert" }, { 2, "Marching ants" }, { 3, "Pulse" }, { 4, "Border" },
               { 5, "Pixel" }, { 6, "Autocast" } },
           help = "Applies to all glows of this spell: alert, ready, buff and stacks." },
         { key = "glowColor", label = "Glow color", kind = "color", cd = true, aura = true,
           help = "Click the chosen color again to follow the bar." },
         { key = "desat", label = "Desaturate on cooldown", kind = "choice", cd = true,
-          values = { { 0, "Bar setting" }, { 2, "Never" }, { 3, "Always" } } },
+          values = { { 0, "Default" }, { 2, "Never" }, { 3, "Always" } } },
         { key = "hideReady", label = "Hide when ready", kind = "bool", cd = true, bar = "hideReady" },
         { key = "readyAlpha", label = "Opacity when ready (%)", kind = "number", cd = true, bar = "readyAlpha", step = 1, max = 100,
           help = "Shift steps by 5, Ctrl by 10." },
@@ -100,14 +100,13 @@ local function RemainingFields()
         { key = "swipe", label = "Swipe", kind = "choice", cd = true, aura = true,
           values = { { 0, "Normal" }, { 2, "Reversed" }, { 3, "Hidden" } },
           help = "The dark sweep over the icon while it counts down." },
-        { key = "timeText", label = "Countdown", auraLabel = "Seconds", kind = "choice", cd = true, aura = true,
-          bar = "cdText", fromBar = FROM_BOOL, values = SHOW_HIDE,
-          help = "Shows or hides this spell's countdown numbers; Bar setting follows the Text section." },
+        { key = "timeText", label = "Show countdown", kind = "bool", cd = true, aura = true, bar = "cdText",
+          help = "Show the remaining time on this icon." },
         { key = "stackText", label = "Charges", auraLabel = "Stacks", kind = "choice", cd = true, aura = true,
           bar = "stackText", fromBar = FROM_BOOL, values = SHOW_HIDE,
           help = "Charges, stacks or item count of this spell." },
         { key = "textTop", label = "Text on top", kind = "choice", cd = true, aura = true, bar = "textTop",
-          fromBar = { 2, 3 }, values = { { 0, "Bar setting" }, { 2, "Stacks" }, { 3, "Countdown" } },
+          fromBar = { 2, 3 }, values = { { 0, "Default" }, { 2, "Stacks" }, { 3, "Countdown" } },
           help = "Which number is drawn on top when both show." },
         { key = "threshold", label = "Warning countdown below (seconds)", kind = "number", cd = true, aura = true,
           step = CDM.COUNTDOWN_STEP, max = CDM.COUNTDOWN_MAX, global = "thresholdSeconds", fallback = "All bars",
@@ -137,15 +136,11 @@ local function AppendConditions(fields)
     -- literals in the rows, so the locale extraction sees every one of them.
     local REQUIRE_HELP = "Every required spell must be learned; empty removes this condition."
     local EXCLUDE_HELP = "Hidden while any excluded spell is learned; empty removes this condition."
-    local CONDITIONS = {
-        { key = "requireSpell1", label = "Required talent or spell 1", help = REQUIRE_HELP },
-        { key = "excludeSpell1", label = "Excluded talent or spell 1", help = EXCLUDE_HELP },
-        { key = "requireSpell2", label = "Required talent or spell 2", help = REQUIRE_HELP },
-        { key = "excludeSpell2", label = "Excluded talent or spell 2", help = EXCLUDE_HELP },
-        { key = "requireSpell3", label = "Required talent or spell 3", help = REQUIRE_HELP },
-        { key = "excludeSpell3", label = "Excluded talent or spell 3", help = EXCLUDE_HELP },
-    }
-    for _, row in ipairs(CONDITIONS) do
+    for i = 1, 3 do
+        local row = { key = "requireSpell" .. i, label = "Required talent or spell", help = REQUIRE_HELP }
+        row.kind, row.cd, row.aura = "spell", true, true
+        fields[#fields + 1] = row
+        row = { key = "excludeSpell" .. i, label = "Excluded talent or spell", help = EXCLUDE_HELP }
         row.kind, row.cd, row.aura = "spell", true, true
         fields[#fields + 1] = row
     end
@@ -205,6 +200,9 @@ local function Shown(fields, field, barValue)
     local value = fields and fields[field.key]
     if value == 2 or value == 3 then return value == 2 end
     return barValue(field)
+end
+function Page.CountdownShown(fields, barValue)
+    return Shown(fields, timeField, barValue)
 end
 local function Effective(fields, key, barSetting)
     if fields and fields[key] ~= nil then return fields[key] end
@@ -311,13 +309,21 @@ local function Sort(sections)
     for _, field in ipairs(FIELDS) do byKey[field.key] = field end
     for i = #FIELDS, 1, -1 do FIELDS[i] = nil end
     for _, section in ipairs(sections) do
+        section.fields = {}
         for key in section.keys:gmatch("%S+") do
             local field = byKey[key]
-            if field then field.section, FIELDS[#FIELDS + 1], byKey[key] = section, field, nil end
+            if field then
+                field.section, FIELDS[#FIELDS + 1], byKey[key] = section, field, nil
+                section.fields[#section.fields + 1] = field
+            end
         end
     end
     for _, field in ipairs(ALL_FIELDS) do
-        if byKey[field.key] then field.section, FIELDS[#FIELDS + 1] = sections[#sections], field end
+        if byKey[field.key] then
+            local fallback = sections[2]
+            field.section, FIELDS[#FIELDS + 1] = fallback, field
+            fallback.fields[#fallback.fields + 1] = field
+        end
     end
 end
 function Page.PreparePopoverFields()
@@ -337,22 +343,216 @@ function Page.PreparePopoverFields()
         end
     end
     local sections = {
-        { label = "Readiness", keys = "readyMode powerAlpha powerDesat" },
-        { label = "Glow", keys = "procGlow readyGlow readyResources fullChargeGlow auraGlow missingGlow glowStyle glowColor" },
-        { label = "Appearance",
+        { tab = "quick", label = "Quick settings", keys = "timeText readyGlow auraGlow" },
+        { tab = "display", label = "Appearance",
           keys = "showGCD chargeSwipe chargeEdge swipe desat hideReady hideAvailableCharges usableOnly procOnly readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
-        { label = "Buff and stacks",
-          keys = "showAura replaceAura itemAura auraUnit stackGlow stackGlowOp stackIcon stackIconOp stackIconFile stackColorAt pandemic "
+        { tab = "display", label = "Buff and stacks",
+          keys = "showAura replaceAura itemAura auraUnit stackIcon stackIconOp stackIconFile stackColorAt pandemic "
               .. "activeBorder totemCoverage totemPulse" },
-        { label = "Action bars",
+        { tab = "display", label = "Text", keys = "stackText textTop threshold tenthsSeconds" },
+        { tab = "display", label = "Readiness", keys = "readyMode powerAlpha powerDesat" },
+        { tab = "display", label = "Custom timer", keys = "timerDuration timerSpell" },
+        { tab = "glow", label = "Glow",
+          keys = "glowStyle glowColor procGlow missingGlow readyResources fullChargeGlow stackGlow stackGlowOp" },
+        { tab = "glow", label = "Sound", keys = "sound lossSound usedSound chargeSound tts" },
+        { tab = "glow", label = "Action bars",
           keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell actionAuraDisplay "
               .. "actionAuraGlow" },
-        { label = "Text", keys = "timeText stackText textTop threshold tenthsSeconds" },
-        { label = "Custom timer", keys = "timerDuration timerSpell" },
-        { label = "Sounds", keys = "sound lossSound usedSound chargeSound tts" },
-        { label = "Conditions", keys = "requireSpell1 excludeSpell1 requireSpell2 excludeSpell2 requireSpell3 excludeSpell3" },
+        { tab = "talents", label = "Show only if I know all of these", add = "+ Add requirement",
+          keys = "requireSpell1 requireSpell2 requireSpell3" },
+        { tab = "talents", label = "Hide if I know any of these", add = "+ Add exclusion",
+          keys = "excludeSpell1 excludeSpell2 excludeSpell3" },
     }
     Sort(sections)
     Page.POPOVER_SECTIONS, Page.POPOVER_SWATCHES = sections, SWATCHES
+end
+
+-- The attached editor keeps the scope, quick settings and tabs out of the
+-- scrolling area. Only the current page contributes to the scroll range.
+local Tr = P.Tr
+local TAB_ORDER = { "display", "glow", "talents" }
+local TAB_GAP = 6
+
+-- Give translated captions the full available width even at small menu
+-- scales. The centered host label otherwise has only its measured width.
+local function FitCaption(button)
+    local label = P.HM.GetControlLabel(button)
+    if not label then return end
+    label:ClearAllPoints()
+    label:SetPoint("LEFT", button, "LEFT", 3, 0)
+    label:SetPoint("RIGHT", button, "RIGHT", -3, 0)
+    label:SetJustifyH("CENTER")
+    label:SetWordWrap(false)
+end
+
+function Page.MarkSpellButton(button, selected)
+    button:SetActive(selected)
+    if not button.spellFill then
+        FitCaption(button)
+        local fill = button:CreateTexture(nil, "BORDER")
+        fill:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+        button.spellFill = fill
+    end
+    button.spellFill:SetColorTexture(0.03, 0.48, 0.86, 0.65)
+    button.spellFill:SetShown(selected)
+end
+
+local function SwitchTab(self)
+    local pop = Page.popover
+    if self.tab == pop.tab or P.Combat() or not Page.FlushPopoverInputs() then return end
+    Page.ClosePopups(pop)
+    pop.tab = self.tab
+    pop.scroll:SetVerticalScroll(0)
+    Page.PaintPopover()
+end
+
+local function PageBody(parent, width)
+    local body = CreateFrame("Frame", nil, parent)
+    body:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    body:SetSize(width, 1)
+    return body
+end
+
+function Page.BuildSpellTabs(pop, width)
+    pop.scroll, pop.content = Page.ScrollArea(pop, width - 40)
+    FitCaption(pop.remove)
+    pop.pages = { quick = PageBody(pop, width - 24) }
+    pop.pages.quick:ClearAllPoints()
+    pop.tabs = {
+        display = Page.Button(pop, "Display", 100, 26, SwitchTab),
+        glow = Page.Button(pop, "Glow & Sound", 100, 26, SwitchTab),
+        talents = Page.Button(pop, "Talents", 100, 26, SwitchTab),
+    }
+    pop.tab = "display"
+    pop.pointer = P.ArrowIcon(pop, "up", 16)
+    pop.pointer:ClearAllPoints()
+    pop.pointer:Hide()
+    for _, key in ipairs(TAB_ORDER) do
+        pop.pages[key] = PageBody(pop.content, width - 40)
+        local button = pop.tabs[key]
+        button.tab = key
+        FitCaption(button)
+        local line = button:CreateTexture(nil, "OVERLAY")
+        line:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+        line:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+        line:SetHeight(2)
+        button.underline = line
+    end
+    local hint = Page.Label(pop.pages.talents, "GameFontDisableSmall", "Talent or spell name or ID", "muted")
+    hint:SetPoint("TOPLEFT", pop.pages.talents, "TOPLEFT", 0, -3)
+end
+
+function Page.LayoutSpellTabs(pop, width, limit)
+    local pages = pop.pages
+    local hasGlow = pages.glow.rowsHeight > 0
+    local count = hasGlow and 3 or 2
+    local x, y = 12, pop.quickTop + pages.quick.rowsHeight + 5
+    local w = (width - 24 - (count - 1) * TAB_GAP) / count
+    local active = not hasGlow and pop.tab == "glow" and "display" or pop.tab
+    local r, g, b = Page.Accent()
+    for _, key in ipairs(TAB_ORDER) do
+        local button, selected = pop.tabs[key], key == active
+        button:SetShown(hasGlow or key ~= "glow")
+        if button:IsShown() then
+            button:SetWidth(w)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", pop, "TOPLEFT", x, -y)
+            button:SetActive(selected)
+            button.underline:SetColorTexture(r, g, b, 1)
+            button.underline:SetShown(selected)
+            x = x + w + TAB_GAP
+        end
+        pages[key]:SetShown(selected)
+    end
+    pop.top = y + 32
+    pop.scroll:ClearAllPoints()
+    pop.scroll:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -pop.top)
+    pop.scroll:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -26, 10)
+    local height = pages[active].rowsHeight
+    pop.content:SetHeight(math.max(1, height))
+    pop.fullHeight = math.min(limit, pop.top + height + 12)
+    pop:SetHeight(math.min(pop.fullHeight, pop.spellRoom or limit))
+end
+
+local function ScopeClick(self)
+    local spec = self == Page.popover.spec
+    if spec == (Page.spellSpecScope == true) or P.Combat() or not Page.FlushPopoverInputs() then return end
+    Page.ClosePopups(Page.popover)
+    Page.spellSpecScope = spec
+    Page.popover.draft = nil
+    Page.PaintPopover()
+end
+
+local function ScopeTip(self)
+    if self == Page.popover.spec then
+        Page.ShowTip(self, self.caption, Tr("Only this specialization uses these changes. Reset a setting to use the shared value."))
+    else
+        Page.ShowTip(self, Tr("All specs"), Tr("Changes apply to this spell on every bar. Specialization overrides stay in place."))
+    end
+end
+
+function Page.BuildSpellScope(pop, width)
+    pop.scope = Page.Label(pop, "GameFontHighlightSmall", "")
+    pop.scope:SetWidth(90)
+    pop.scope:SetWordWrap(true)
+    pop.scope:SetMaxLines(2)
+    pop.all = Page.Button(pop, "All specs", 105, 22, ScopeClick)
+    pop.spec = Page.Button(pop, "", width - 233, 22, ScopeClick)
+    for _, button in ipairs({ pop.all, pop.spec }) do
+        button:HookScript("OnEnter", ScopeTip)
+        button:HookScript("OnLeave", Page.HideTip)
+    end
+end
+
+function Page.PaintSpellScope(pop)
+    local id, name = Page.Spec()
+    local personal = Page.spellSpecScope == true
+    Page.SetRaw(pop.scope, Tr("Edit for"))
+    pop.spec.caption = name and string.format(Tr("%s only"), name) or Tr("This spec")
+    Page.ButtonText(pop.spec, pop.spec.caption)
+    pop.spec:SetEnabled(id ~= nil)
+    Page.MarkSpellButton(pop.all, not personal)
+    Page.MarkSpellButton(pop.spec, personal)
+    local height = math.max(22, pop.scope:GetStringHeight() or 14)
+    pop.scope:ClearAllPoints()
+    pop.scope:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -82)
+    pop.scope:SetHeight(height)
+    pop.all:ClearAllPoints()
+    pop.all:SetPoint("LEFT", pop.scope, "RIGHT", 6, 0)
+    pop.spec:ClearAllPoints()
+    pop.spec:SetPoint("LEFT", pop.all, "RIGHT", 8, 0)
+    pop.quickTop = 90 + height
+    pop.pages.quick:ClearAllPoints()
+    pop.pages.quick:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -pop.quickTop)
+end
+
+-- Point to the clicked icon, accounting for the menu scale and for the
+-- screen clamp. A spell-list row has its icon at the left edge.
+function Page.SpellPointer(pop)
+    local anchor = pop.anchor
+    local arrow = pop.pointer
+    local scale = Page.Scale(anchor) / Page.Scale(pop)
+    local x = (anchor.grid and 18 or anchor:GetWidth() / 2) * scale
+    local origin, left = anchor:GetLeft(), pop:GetLeft()
+    if Page.Public(origin) and Page.Public(left) and origin and left then x = x + origin * scale - left end
+    local above = pop.liveCanvas and pop.liveAbove
+    if pop.pointerX == x and pop.pointerAbove == above then return end
+    pop.pointerX, pop.pointerAbove = x, above
+    arrow:ClearAllPoints()
+    arrow:SetPoint("CENTER", pop, above and "BOTTOMLEFT" or "TOPLEFT", math.max(10, math.min(pop:GetWidth() - 10, x)),
+        above and -2 or 2)
+    arrow:SetRotation(above and math.pi * 1.5 or math.pi * 0.5)
+    arrow:SetVertexColor(Page.Accent())
+    arrow:Show()
+end
+
+function Page.PositionSpellPopup(pop, anchor)
+    local oldRoom = pop.spellRoom
+    Page.PlacePopup(pop, anchor)
+    if oldRoom ~= pop.spellRoom then
+        pop:SetHeight(math.min(pop.fullHeight, pop.spellRoom or pop.fullHeight))
+    end
+    Page.SpellPointer(pop)
 end

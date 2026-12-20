@@ -96,14 +96,27 @@ end
 function Page.PlaceLivePopup(popup, anchor)
     local ui = anchor and anchor.ui
     local surface = ui and ui.slot and surfaces[ui.slot]
-    if not surface or surface ~= ui or not surface.shown then return false end
-    local canvas, scale = surface.canvas, Page.Scale(surface.canvas)
+    local canvas
+    if surface and surface == ui and surface.shown then
+        canvas = surface.canvas
+    elseif popup == Page.popover and ui and not ui.slot and ui.plus then
+        -- The preview's + button follows the bounds of the entire icon
+        -- block. Leave every row clickable, including rows below this one.
+        canvas = ui.plus.frame
+    end
+    if not canvas then return false end
+    local scale = Page.Scale(canvas)
     local top, bottom = Edge(canvas:GetTop(), scale), Edge(canvas:GetBottom(), scale)
     local left, from = Edge(anchor:GetLeft(), Page.Scale(anchor)), Edge(canvas:GetLeft(), scale)
     local screen = Edge(UIParent:GetTop(), Page.Scale(UIParent))
     if not (top and bottom and left and from and screen) then return false end
     local above = screen - top > bottom
-    local x = floor((left - from) / Page.Scale(popup) + 0.5)
+    local popupScale = Page.Scale(popup)
+    if popup == Page.popover then
+        local room = above and (screen - top) / popupScale - ABOVE_GAP or bottom / popupScale - BELOW_GAP
+        popup.spellRoom = math.max(300, floor(room) - 3)
+    end
+    local x = floor((left - from) / popupScale + 0.5)
     if popup.liveCanvas == canvas and popup.liveAbove == above and popup.liveX == x then return true end
     popup.liveCanvas, popup.liveAbove, popup.liveX = canvas, above, x
     popup:ClearAllPoints()

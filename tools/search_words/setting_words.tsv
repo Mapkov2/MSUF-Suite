@@ -7330,12 +7330,12 @@ suite_cooldownManager|suite_cooldownManager_spells|Sound when ready	ready chime,
 suite_cooldownManager|suite_cooldownManager_spells|Sound when lost	gone sound, expired sound, ended sound, fade sound, buff ended, off tone
 suite_cooldownManager|suite_cooldownManager_spells|Say the name when ready	speak, voice, tts, text to speech, announce, call out
 suite_cooldownManager|suite_cooldownManager_spells|Icon file ID (Enter)	texture id, image id, art id, graphic id, texture number
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 1	needed talent, prerequisite, must have talent, talent check, requirement, condition one
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 1	blocked, forbidden, hide if talent, exclude, banned, skip spell
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 2	second talent, prerequisite two, talent check two, requirement two, needed talent two, extra requirement
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 2	second exclusion, blocked two, forbidden two, exclude two, banned two, skip two
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 3	third talent, prerequisite three, requirement three, needed talent three, talent check three, extra requirement
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 3	third exclusion, blocked three, forbidden three, exclude three, banned three, skip three
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	required talent or spell 1, needed talent, prerequisite, must have talent, talent check, requirement, condition one
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	excluded talent or spell 1, blocked, forbidden, hide if talent, exclude, banned, skip spell
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	required talent or spell 2, second talent, prerequisite two, talent check two, requirement two, needed talent two, extra requirement
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	excluded talent or spell 2, second exclusion, blocked two, forbidden two, exclude two, banned two, skip two
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	required talent or spell 3, third talent, prerequisite three, requirement three, needed talent three, talent check three, extra requirement
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	excluded talent or spell 3, third exclusion, blocked three, forbidden three, exclude three, banned three, skip three
 suite_cooldownManager|suite_cooldownManager_spells|Replacement buff	substitute, alternative, swap, alt aura, stand-in, equivalent
 suite_cooldownManager|suite_cooldownManager_spells|Show only when usable	hide unusable, available only, ready only, filter, hide when not ready
 suite_cooldownManager|suite_cooldownManager_spells|Show only during a spell alert	proc only, only on proc, glow only, highlight only, proc window

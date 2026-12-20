@@ -10,7 +10,6 @@ local FAMILY, OVERFLOW_OFF = CDM.FAMILY, CDM.OVERFLOW.OFF
 local ID = Page.ID
 local SLOTS, KEYS = CDM.SLOTS, CDM.KEYS
 local TILE, GAP = 36, 6
-local CROP_MIN, CROP_MAX = Page.CROP_MIN, Page.CROP_MAX
 local floor, max, min, format = math.floor, math.max, math.min, string.format
 local Public, Plain, EntryKey, SetIcon = Page.Public, Page.Plain, Page.EntryKey, Page.SetIcon
 local Accent, SetRaw = Page.Accent, Page.SetRaw
@@ -191,7 +190,7 @@ end
 function Page.PlacePopup(popup, anchor)
     popup.anchor = anchor
     if Page.PlaceLivePopup(popup, anchor) then return end
-    popup.liveCanvas = nil
+    popup.liveCanvas, popup.spellRoom = nil, nil
     popup:ClearAllPoints()
     popup:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
 end
@@ -396,10 +395,9 @@ local function NewTile(grid, index, plus)
     tile.grid, tile.index, tile.plus = grid, index, plus
     tile.edge = tile:CreateTexture(nil, "BACKGROUND")
     tile.edge:SetAllPoints(tile)
-    tile.icon = tile:CreateTexture(nil, "ARTWORK")
+    tile.icon = P.Suite.PrepareIconTexture(tile:CreateTexture(nil, "ARTWORK"), true)
     tile.icon:SetPoint("TOPLEFT", tile, "TOPLEFT", 1, -1)
     tile.icon:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -1, 1)
-    tile.icon:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
     local r, g, b = Accent()
     if plus then
         tile.icon:SetColorTexture(0.05, 0.07, 0.11, 1)
@@ -649,9 +647,8 @@ function Page.ShowGhost(texture)
         ghost = CreateFrame("Frame", nil, _G.UIParent)
         ghost:SetFrameStrata("TOOLTIP")
         ghost:SetSize(TILE, TILE)
-        ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
+        ghost.icon = P.Suite.PrepareIconTexture(ghost:CreateTexture(nil, "ARTWORK"), true)
         ghost.icon:SetAllPoints(ghost)
-        ghost.icon:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
         ghost:SetAlpha(0.8)
         Page.ghost = ghost
     end

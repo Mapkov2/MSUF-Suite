@@ -18,7 +18,7 @@ local function StoredText(edit)
     local value = Page.SpellField(Page.popover.key, edit.row.field.key)
     if value == nil then return "" end
     local name = edit.inputKind == "spell" and C_Spell.GetSpellName(value)
-    return name or tostring(value)
+    return Page.Public(name) and name or tostring(value)
 end
 -- A repaint shows the stored value, never over typed text.
 function Page.PaintPopoverInput(edit, text)
@@ -68,6 +68,10 @@ local function Restore(edit)
     edit:ClearFocus()
     edit.committing = nil
     Close(edit)
+    if Page.popover.draft == edit.row.field.key then
+        Page.popover.draft = nil
+        Page.PaintPopover()
+    end
 end
 -- enter: Enter keeps an invalid number open for correction. Returns false
 -- while invalid text stays in the box.
@@ -90,9 +94,12 @@ local function Commit(edit, enter)
     end
     -- A settings write repaints synchronously; mark this transaction first.
     edit.committing, edit.dirty, edit.savedText = true, nil, text
+    local draft = Page.popover.draft == edit.row.field.key
+    if draft then Page.popover.draft = nil end
     local ok, reason = Page.SetSpellField(Page.popover.key, edit.row.field.key, value)
     edit.committing = nil
     if not ok then
+        if draft then Page.popover.draft = edit.row.field.key end
         edit.dirty = true
         Page.Fail(reason)
         return false
@@ -156,4 +163,77 @@ function Page.BeginPopoverNumber(self)
     edit:Show()
     edit:SetFocus()
     edit:HighlightText()
+end
+
+-- A rule is still a normal validated spell field. Only a deliberate Add or
+-- a search reveals an empty slot. The draft itself never enters the profile.
+local function AddTalent(self)
+    local pop = Page.popover
+    if P.Combat() or not Page.FlushPopoverInputs() or not self.nextKey then return end
+    pop.draft = self.nextKey
+    Page.PaintPopover()
+    local row = pop.rows[pop.draft]
+    local _, _, _, _, y = row:GetPoint(1)
+    local height = pop:GetHeight() - pop.top - 10
+    pop.scroll:SetVerticalScroll(max(0, -y + row:GetHeight() + 4 - height))
+    row.edit:SetFocus()
+end
+
+local function RemoveTalent(self)
+    local row = self.row
+    if P.Combat() then return end
+    if Page.popover.draft == row.field.key then
+        Restore(row.edit)
+        return
+    end
+    row.edit.dirty = nil
+    local ok, reason = Page.SetSpellField(Page.popover.key, row.field.key, nil)
+    if not ok then Page.Fail(reason) end
+end
+
+function Page.PrepareTalentInput(row)
+    row.reset:SetScript("OnClick", RemoveTalent)
+    row.edit:SetWidth(234)
+    row.edit:ClearAllPoints()
+    row.edit:SetPoint("LEFT", row, "LEFT", 34, 0)
+    row.preview:ClearAllPoints()
+    row.preview:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.label:ClearAllPoints()
+    row.label:SetPoint("LEFT", row.edit, "RIGHT", 6, 0)
+    row.label:SetWidth(80)
+    row.tip:ClearAllPoints()
+    row.tip:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.tip:SetWidth(26)
+    row.edit:HookScript("OnEnter", function(self)
+        Page.ShowTip(self, P.Tr("Talent or spell name or ID"), P.Tr(self.row.field.help))
+    end)
+    row.edit:HookScript("OnLeave", Page.HideTip)
+end
+
+function Page.PaintTalentInput(row, value, custom)
+    local inherited = value and not custom
+    Page.SetRaw(row.label, inherited and P.Tr("Shared") or "")
+    Page.ButtonText(row.reset, Page.spellSpecScope and custom and P.Tr("Reset") or "x")
+    row.reset:SetShown(custom or not value)
+    row.preview:SetShown(value ~= nil)
+end
+
+function Page.TalentControls(pop, section, y, nextKey)
+    local page = pop.pages.talents
+    local button = section.button
+    if not button then
+        button = Page.Button(page, section.add, 210, 22, AddTalent)
+        Page.ForwardWheel(button, pop.scroll)
+        section.button = button
+    end
+    local draft = pop.draft and pop.rows[pop.draft]
+    if draft and draft.field.section == section then nextKey = nil end
+    button.nextKey = nextKey
+    button:SetShown(nextKey ~= nil)
+    if nextKey then
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
+        y = y + 26
+    end
+    return y + 8
 end

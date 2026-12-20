@@ -81,6 +81,7 @@ function methods:GetWidth() return self.width end
 function methods:SetHeight(v) self.height = v end
 function methods:GetHeight() return self.height end
 function methods:SetSize(a, b) self.width, self.height = a, b end
+function methods:GetPoint(index) return unpack(self.points[index or 1] or {}) end
 function methods:GetLeft() return self.left end
 function methods:GetRight() return self.right end
 function methods:GetTop() return self.top end
@@ -97,6 +98,13 @@ function methods:SetAlpha(v) self.alpha = v end
 function methods:GetAlpha() return self.alpha end
 function methods:SetActive(v) self.active = v and true or false end
 function methods:SetTexture(v) self.texture = v end
+function methods:SetSnapToPixelGrid(enabled)
+    self.snap, self.snapWrites = enabled, (self.snapWrites or 0) + 1
+end
+function methods:SetTexelSnappingBias(value) self.bias = value end
+function methods:SetTexCoord(left, right, top, bottom)
+    self.uvLeft, self.uvRight, self.uvTop, self.uvBottom = left, right, top, bottom
+end
 function methods:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function methods:SetDesaturated(v) self.desaturated = v and true or false end
 function methods:SetPoint(...) self.points[#self.points + 1] = { ... } end
@@ -673,7 +681,7 @@ for key in pairs(_G) do globalsBefore[key] = true end
 -- This focused world loads its complete editor list below.
 local P = { LoadEditors = function() return true end }
 local strict = setmetatable({}, { __index = _G, __newindex = function(_, key) error("options page wrote global " .. tostring(key), 2) end })
-for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
+for _, file in ipairs({ "Menu/Bridge.lua", "Menu/DropdownPreview.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
     "Menu/Workspace.lua",
     "Pages/DataTexts/DataTextsWorkspace.lua",
     "Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua", "Pages/CooldownManager/CooldownManagerTarget.lua",
@@ -1280,6 +1288,11 @@ M.RequestRefresh()
 assert(grid.count == 3, "tile grid lost its entries")
 assert(grid.tiles[2].ruleMark.shown and not grid.tiles[1].ruleMark.shown, "hidden-by-rule entries are not marked")
 assert(grid.tiles[3].icon.desaturated and grid.tiles[3].alpha == 0.55, "unlearned entries must be dimmed")
+do
+    local tex = grid.tiles[3].icon
+    assert(tex.snap == nil and tex.snapWrites == nil and tex.bias == nil, "spell tiles keep client sampling")
+    assert(tex.uvLeft == .08 and tex.uvRight == .92 and tex.uvTop == .08 and tex.uvBottom == .92, "spell tile crop")
+end
 local function Lists() return CDM.Codec.DecodeLists(Config().listsData) end
 
 -- Import copies one Blizzard spec's built-in order, keeps Suite custom bars
@@ -1768,6 +1781,10 @@ do
 end
 local pop = assert(Page.popover)
 assert(pop.shown and pop.key == "b2" and pop.anchor == tile, "popover did not open on the tile")
+assert(pop.pages.display:IsShown() and not pop.pages.glow:IsShown() and pop.tabs.display.underline:IsShown())
+assert(pop.rows.timeText.parent == pop.pages.quick and pop.rows.readyGlow.parent == pop.pages.quick)
+Fire(pop.tabs.glow, "OnClick")
+assert(pop.pages.glow:IsShown() and not pop.pages.display:IsShown() and pop.rows.glowStyle.parent == pop.pages.glow)
 do
     local fallback, received = pop.scroll:GetScript("OnMouseWheel"), {}
     pop.scroll:SetScript("OnMouseWheel", function(frame, delta) received[#received + 1] = frame == pop.scroll and delta end)
@@ -1786,8 +1803,8 @@ end
 assert(pop.rows.readyGlow.shown and not pop.rows.auraGlow and not pop.rows.lossSound, "popover rows must follow the entry family")
 assert(not pop.hasAura and not pop.rows.stackGlow and not pop.rows.stackColorAt and not pop.rows.auraUnit,
     "a cooldown without a buff has no stack options and no Track on")
--- Controls end left of the per-row reset button (the row is 290 wide).
-local resetLeft = pop.rows.readyGlow.reset.parent.width - pop.rows.readyGlow.reset.width
+-- The scrolling tab has less space than the pinned quick settings.
+local resetLeft = pop.rows.glowStyle.reset.parent.width - pop.rows.glowStyle.reset.width
 assert(Page.POP_X + pop.rows.glowStyle.choice.width <= resetLeft
     and Page.POP_X + pop.rows.sound.choice.width + 2 + pop.rows.sound.play.width <= resetLeft, "a control runs under the reset button")
 local lastSwatch = pop.rows.glowColor.swatches[#pop.rows.glowColor.swatches]
@@ -1802,9 +1819,30 @@ Fire(pop.rows.readyGlow.off, "OnClick")
 assert(Page.SpellField("b2", "readyGlow") == false, "explicit off failed")
 Fire(pop.rows.readyGlow.reset, "OnClick")
 assert(Page.SpellField("b2", "readyGlow") == nil and not pop.rows.readyGlow.reset.shown, "row reset failed")
-Fire(pop.rows.glowStyle.choice, "OnClick")
-assert(lastDropdown and lastDropdown.owner == pop.rows.glowStyle.choice, "glow style list did not open")
-lastDropdown.onSelect(2)
+do
+    local stage, key, slot, style
+    S.CooldownManagerPreviewGlow = function(parent, bar, spell, value)
+        stage, slot, key, style = parent, bar, spell, value
+    end
+    local saved, before = Config().spellsData, historyWrites
+    local choice = pop.rows.glowStyle.choice
+    Fire(choice, "OnClick")
+    assert(lastDropdown and lastDropdown.owner == choice, "glow style list did not open")
+    local focus = assert(choice._msuf2DropdownFocus, "the glow dropdown must preview its focused row")
+    for i, item in ipairs(lastDropdown.values) do
+        focus(item)
+        assert(stage == Page.ui.stage and slot == pop.slot and key == pop.key and style == i - 1, "wrong sample or style")
+    end
+    focus(nil, true)
+    assert(style == nil, "leaving the row must restore the preview")
+    focus(lastDropdown.values[4])
+    focus(nil)
+    assert(style == nil and Config().spellsData == saved and historyWrites == before, "browsing committed a spell option")
+    focus(lastDropdown.values[6])
+    lastDropdown.onSelect(2)
+    assert(style == nil and historyWrites == before + 1, "a pick must end the sample and write once")
+    S.CooldownManagerPreviewGlow = nil
+end
 assert(Page.SpellField("b2", "glowStyle") == 2, "glow style failed")
 Fire(pop.rows.readyAlpha.minus, "OnClick")
 assert(Page.SpellField("b2", "readyAlpha") == 99, "stepper must start from the bar value in single steps")
@@ -1899,35 +1937,37 @@ assert(#frames == soundFrames and sounds.items == soundItems and Page.BlizzardSo
 Fire(sounds.close, "OnClick")
 assert(toggledBlizzard == settingsToggles, "the sound picker must never drive Blizzard's settings panel")
 writes = historyWrites
+assert(pop.reset.enabled and pop.actions[3] == pop.reset and pop.reset.icon.texture)
+Fire(pop.reset, "OnEnter")
+assert(tooltip.owner == pop.reset and tooltip.text == "Reset this spell")
+Fire(pop.reset, "OnLeave")
 Fire(pop.reset, "OnClick")
 assert(Page.SpellOverrides().e.b2 == nil and historyWrites == writes + 1, "reset spell failed")
--- The text rows of the shared contract: Countdown, Charges and Text on top,
--- each "Bar setting" by default and naming the bar's current choice; 2 and 3
--- are stored, "Bar setting" clears. One history entry per pick.
+-- Countdown stays pinned. Reset and the Default choices on the other
+-- text rows restore inheritance without changing the stored 2/3 values.
 do
+    Fire(pop.tabs.display, "OnClick")
     local countdown, charges, top = pop.rows.timeText, pop.rows.stackText, pop.rows.textTop
     assert(countdown and countdown.shown and charges.shown and top.shown, "cooldowns offer the text rows")
-    assert(countdown.label.text == "Countdown" and charges.label.text == "Charges" and top.label.text == "Text on top",
+    assert(countdown.label.text == "Show countdown" and charges.label.text == "Charges" and top.label.text == "Text on top",
         "text row labels of a cooldown")
-    assert(countdown.field.section == top.field.section and charges.points[1][5] == countdown.points[1][5] - 26
+    assert(countdown.field.section.tab == "quick" and charges.field.section == top.field.section
         and top.points[1][5] == charges.points[1][5] - 26 and pop.rows.threshold.points[1][5] == top.points[1][5] - 26,
-        "the Text section keeps Countdown, Charges, Text on top and Warn below together")
-    assert(countdown.choice.text == "Bar: Show" and charges.choice.text == "Bar: Show" and top.choice.text == "Bar: Stacks"
+        "Countdown stays fixed above the tab and the other text controls stay together")
+    assert(countdown.on.active and charges.choice.text == "Show" and top.choice.text == "Stacks"
         and not countdown.reset.shown, "text rows follow the bar and say how")
-    for _, row in ipairs({ countdown, charges, top }) do
+    for _, row in ipairs({ charges, top }) do
         assert(Page.POP_X + row.choice.width <= resetLeft, "a text choice runs under the reset button")
         local menu = {}
         for i, item in ipairs(row.field.menu) do menu[i] = item.value .. "=" .. item.text end
-        assert(menu[1] == "0=Bar setting" and #menu == 3, "text rows start with Bar setting: " .. table.concat(menu, ","))
+        assert(menu[1] == "0=Default" and #menu == 3, "text rows start with Default: " .. table.concat(menu, ","))
     end
     writes = historyWrites
     Fire(top.choice, "OnClick")
     lastDropdown.onSelect(3)
     assert(Page.SpellField("b2", "textTop") == 3 and top.choice.text == "Countdown", "Text on top: Countdown failed")
-    Fire(countdown.choice, "OnClick")
-    assert(lastDropdown.owner == countdown.choice and lastDropdown.current == 0, "the Countdown list did not open on Bar setting")
-    lastDropdown.onSelect(3)
-    assert(Page.SpellField("b2", "timeText") == 3 and countdown.choice.text == "Hide" and countdown.reset.shown
+    Fire(countdown.off, "OnClick")
+    assert(Page.SpellField("b2", "timeText") == 3 and countdown.off.active and countdown.reset.shown
         and countdown.label.textColor[1] == 0.2 and historyWrites == writes + 2, "Countdown: Hide failed")
     assert(not top.choice.enabled and top.alpha < 1 and top.reset.shown and not pop.rows.threshold.value.enabled
         and not pop.rows.threshold.swatch.enabled and not pop.rows.tenthsSeconds.plus.enabled and charges.choice.shown ~= false,
@@ -1937,32 +1977,32 @@ do
     assert(Page.SpellField("b2", "stackText") == 2 and charges.choice.text == "Show" and historyWrites == writes + 3,
         "Charges: Show failed")
     lastDropdown.onSelect(0)
-    assert(Page.SpellField("b2", "stackText") == nil and charges.choice.text == "Bar: Show" and not charges.reset.shown,
-        "Bar setting must clear the field")
+    assert(Page.SpellField("b2", "stackText") == nil and charges.choice.text == "Show" and not charges.reset.shown,
+        "Default must clear the field")
     -- The bar's own choice shows through while the spell follows it.
     Config().ess_cdText, Config().ess_textTop = false, 2
     Fire(countdown.reset, "OnClick")
-    assert(Page.SpellField("b2", "timeText") == nil and countdown.choice.text == "Bar: Hide", "the countdown hint must follow the bar")
+    assert(Page.SpellField("b2", "timeText") == nil and countdown.off.active, "the countdown hint must follow the bar")
     Fire(top.reset, "OnClick")
-    assert(top.choice.text == "Bar: Countdown", "Text on top must name the bar's choice")
+    assert(top.choice.text == "Countdown", "Text on top must name the bar's choice")
     Config().ess_cdText, Config().ess_textTop = true, 1
     M.RequestRefresh()
-    assert(countdown.choice.text == "Bar: Show" and Page.SpellOverrides().e.b2 == nil, "text rows did not follow the bar back")
+    assert(countdown.on.active and Page.SpellOverrides().e.b2 == nil, "text rows did not follow the bar back")
     assert(top.choice.enabled and top.alpha == 1 and pop.rows.threshold.swatch.enabled and pop.rows.tenthsSeconds.plus.enabled)
     -- Values outside the contract are refused.
     assert(not Page.SetSpellField("b2", "timeText", 0) and not Page.SetSpellField("b2", "textTop", 4)
         and not Page.SetSpellField("b2", "stackText", 1.5), "a text row stored an invalid value")
     -- Every label explains its row; the hint of rows without a bar setting is right.
     Fire(countdown.tip, "OnEnter")
-    assert(tooltip.shown and tooltip.owner == countdown.tip and tooltip.text == "Countdown"
-        and tooltip.line:find("countdown numbers", 1, true), "the Countdown label does not explain itself")
+    assert(tooltip.shown and tooltip.owner == countdown.tip and tooltip.text == "Show countdown"
+        and tooltip.line:find("remaining time", 1, true), "the Countdown label does not explain itself")
     Fire(countdown.tip, "OnLeave")
     assert(not tooltip.shown, "leaving the label must hide its tooltip")
     -- A label that explains itself has no tooltip line; any other help is one short sentence.
     for _, field in ipairs(Page.FIELDS) do
         assert(field.help == nil or type(field.help) == "string" and field.help ~= "" and #field.help <= 100, "help of " .. field.key)
     end
-    assert(pop.rows.threshold.hint.text == "All bars" and pop.rows.readyAlpha.hint.text == "Bar",
+    assert(pop.rows.threshold.hint.text == "All bars" and not pop.rows.readyAlpha.hint,
         "Warn below follows the module-wide setting, not the bar")
     do
         local warning, decimals = pop.rows.threshold, pop.rows.tenthsSeconds
@@ -2015,20 +2055,20 @@ do
     end
     -- Say the name: On, or nothing (there is no bar setting to follow).
     local tts = pop.rows.tts
-    assert(tts.hint.text == "" and tts.off.active and not tts.on.active, "Say the name starts off, without a bar hint")
+    assert(not tts.hint and tts.off.active and not tts.on.active, "Say the name starts off, without a bar hint")
     Fire(tts.on, "OnClick")
     assert(Page.SpellField("b2", "tts") == true and tts.on.active and tts.reset.shown, "Say the name: On failed")
     Fire(tts.on, "OnClick")
     assert(Page.SpellField("b2", "tts") == true, "a second On keeps it on")
     Fire(tts.off, "OnClick")
     assert(Page.SpellField("b2", "tts") == nil and tts.off.active and not tts.reset.shown, "Off must clear, not store false")
-    -- Header actions fit their captions and wrap; a Blizzard entry has three.
-    assert(not pop.copy.shown and pop.remove.width == 90 and pop.move.points[1][4] == 106
-        and pop.reset.points[1][5] == -54, "the header actions must sit on one line")
-    assert(pop.scope.text:find("every bar and specialization", 1, true), "the popover must say where its choices apply")
+    assert(not pop.reset.enabled and pop.reset.points[1][2] == pop.close and not pop.more.shown,
+        "an unchanged built-in spell has a disabled reset beside Close and no extra menu")
+    assert(pop.move.chevron and pop.move.width == pop.remove.width and pop.remove.points[1][2] == pop.move)
+    assert(pop.scope.text == "Edit for" and pop.all.active and not pop.spec.active and pop.spec.enabled)
     local spec = Page.Spec()
     assert(Page.SetSpellField("b2", "showGCD", true))
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     assert(Page.spellSpecScope and Page.SpellField("b2", "showGCD") == true and not pop.rows.showGCD.reset.shown,
         "this-spec editing must show inherited shared values without pretending they are overrides")
     Fire(pop.rows.showGCD.off, "OnClick")
@@ -2037,7 +2077,7 @@ do
     Fire(pop.rows.showGCD.reset, "OnClick")
     assert(Page.SpellField("b2", "showGCD") == true and Page.OwnSpellFields("b2") == nil,
         "resetting a spec choice must inherit shared again")
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.all, "OnClick")
     assert(not Page.spellSpecScope)
     assert(Page.SetSpellField("b2", "showGCD", nil))
 end
@@ -2057,8 +2097,8 @@ assert(stackGlow and stackGlow.shown and stackColor.shown, "a cooldown that show
 assert(stackGlow.label.text == "Glow at stacks" and stackColor.label.text == "Color stacks from", "stack row labels")
 assert(stackGlow.value.text == "Off" and stackColor.value.text == "Off" and not stackGlow.reset.shown
     and not stackColor.reset.shown and not stackGlow.hint and not stackColor.hint, "stack options start off, with no bar hint")
--- "Track on" (auraUnit): where the entry's buff is looked for. A stack row
--- right before "Glow at stacks"; Automatic (0) stores nothing, Me, Target
+-- "Track on" (auraUnit) chooses where the entry's buff is looked for.
+-- It precedes the stack icon rule. Automatic (0) stores nothing, Me, Target
 -- and Both store the runtime's 2, 3 and 4.
 local trackOn = pop.rows.auraUnit
 assert(trackOn and trackOn.shown and trackOn.label.text == "Track on" and trackOn.choice.text == "Automatic"
@@ -2068,7 +2108,7 @@ assert(replacement and replacement.shown and replacement.label.text == "Replacem
     "cooldown entries offer a replacement buff")
 assert(replacement.points[1][5] < pop.rows.showAura.points[1][5]
     and trackOn.points[1][5] < replacement.points[1][5]
-    and stackGlow.points[1][5] == trackOn.points[1][5] - 26,
+    and pop.rows.stackIcon.points[1][5] == trackOn.points[1][5] - 26 and stackGlow.parent == pop.pages.glow,
     "replacement selection sits before Track on and stack controls")
 assert(Page.POP_X + trackOn.choice.width <= resetLeft, "the Track on choice runs under the reset button")
 do
@@ -2096,7 +2136,7 @@ end
 -- bar's switch; reset follows the bar again.
 do
     local pan, index = pop.rows.pandemic, nil
-    assert(pan and pan.shown and pan.label.text == "Pandemic window" and pan.hint.text == "Bar: On" and not pan.reset.shown,
+    assert(pan and pan.shown and pan.label.text == "Pandemic window" and pan.on.active and not pan.off.active and not pan.reset.shown,
         "a cooldown that shows its buff offers the pandemic window, following the bar")
     for i, field in ipairs(Page.FIELDS) do if field.key == "pandemic" then index = i end end
     local field = Page.FIELDS[index]
@@ -2107,13 +2147,13 @@ do
     assert(Page.SpellField("b1", "pandemic") == false and historyWrites == writes + 1 and pan.reset.shown
         and CDM.Codec.DecodeSpells(Config().spellsData).e.b1.pandemic == false, "a spell's pandemic window off")
     Fire(pan.reset, "OnClick")
-    assert(Page.SpellField("b1", "pandemic") == nil and not pan.reset.shown and pan.hint.text == "Bar: On",
+    assert(Page.SpellField("b1", "pandemic") == nil and not pan.reset.shown and pan.on.active and not pan.off.active,
         "the pandemic row follows the bar again")
 end
 do
     local field, index
     for i, candidate in ipairs(Page.FIELDS) do if candidate.key == "auraUnit" then field, index = candidate, i end end
-    assert(field == trackOn.field and Page.FIELDS[index + 1].key == "stackGlow", "Track on must be the row before Glow at stacks")
+    assert(field == trackOn.field and Page.FIELDS[index + 1].key == "stackIcon", "Track on must precede the stack icon rule")
     assert(field.kind == "choice" and field.stack and not field.cd and not field.aura and not field.auraLabel and not field.bar,
         "Track on is a stack row with one label and no bar value behind it")
     local choices = {}
@@ -2321,7 +2361,7 @@ assert(Page.SpellOverrides().e.b1 == nil and trackOn.choice.text == "Automatic" 
 Fire(pop.close, "OnClick")
 -- Custom entries can be copied to the other specializations.
 Click(grid.tiles[3], "LeftButton")
-assert(pop.key == "i5512" and pop.copy.shown and not pop.rows.procGlow.shown and pop.rows.readyGlow.shown,
+assert(pop.key == "i5512" and pop.actions[4] == pop.more and not pop.rows.procGlow.shown and pop.rows.readyGlow.shown,
     "item entries show item options and the copy action")
 do
     local ready, full = Config().ess_readyGlow, Config().ess_fullChargeGlow
@@ -2330,12 +2370,13 @@ do
     assert(not pop.rows.readyResources.on.enabled, "items cannot use the full-charge glow")
     Config().ess_readyGlow, Config().ess_fullChargeGlow = ready, full
 end
--- Four header actions wrap onto a second line, and the rows move down.
-assert(pop.copy.points[1][4] == 12 and pop.copy.points[1][5] == -80 and pop.scroll.points[1][5] == -(54 + 52 + 48),
-    "the header actions must wrap")
+assert(pop.more.shown and pop.more.points[1][2] == pop.reset and pop.more.text == "")
+Fire(pop.more, "OnClick")
+assert(lastDropdown.values[1].text == "Copy to all specs" and lastDropdown.values[1].value == 4
+    and pop.scroll.points[1][5] == -pop.top, "Copy belongs in More without shifting the editor")
 assert(not pop.hasAura and not pop.rows.stackGlow.shown and not pop.rows.stackColorAt.shown and not pop.rows.auraUnit.shown,
     "items have no stack options and no Track on")
-Fire(pop.copy, "OnClick")
+lastDropdown.onSelect(4)
 assert(Lists().specs[63].ess[1] == "i5512" and Lists().specs[64].ess[1] == "i5512", "copy to specializations failed")
 Fire(pop.close, "OnClick")
 -- Aura entries get the buff options.
@@ -2354,7 +2395,7 @@ local buffTrack = pop.rows.auraUnit
 assert(buffTrack.shown and buffTrack.alpha == 1 and buffTrack.label.text == "Track on" and buffTrack.choice.text == "Automatic",
     "buff entries must offer Track on at full strength, under the same label")
 assert(buffTrack.field.section.label == "Buff and stacks" and buffTrack.points[1][5] < pop.rows.showMissing.points[1][5] - 26
-    and pop.rows.stackGlow.points[1][5] == buffTrack.points[1][5] - 26,
+    and pop.rows.stackGlow.parent == pop.pages.glow and buffTrack.parent == pop.pages.display,
     "buff stack rows have their own section, Track on first")
 Fire(buffTrack.choice, "OnClick")
 lastDropdown.onSelect(4)
@@ -2369,8 +2410,8 @@ Fire(pop.reset, "OnClick")
 assert(Page.SpellOverrides().e.b10 == nil and buffTrack.choice.text == "Automatic", "reset buff options failed")
 assert(pop.rows.icon.shown and pop.rows.icon.label.text == "Icon when missing (Enter)", "buff icon row must say when it applies")
 -- Buffs name their text rows for what they show.
-assert(pop.rows.timeText.shown and pop.rows.timeText.label.text == "Seconds" and pop.rows.stackText.label.text == "Stacks"
-    and pop.rows.textTop.label.text == "Text on top" and pop.rows.timeText.choice.text == "Bar: Show",
+assert(pop.rows.timeText.shown and pop.rows.timeText.label.text == "Show countdown" and pop.rows.stackText.label.text == "Stacks"
+    and pop.rows.textTop.label.text == "Text on top" and pop.rows.timeText.on.active,
     "buff text rows")
 -- What Automatic picked, when the runtime says it.
 runtime.units.b10 = "target"
@@ -2888,6 +2929,22 @@ do
     assert(hits[2].lines[1].shown and historyWrites == writes, "the open icon is outlined; opening writes nothing")
     Click(hits[2], "LeftButton")
     assert(not pop.shown and not hits[2].lines[1].shown, "clicking the icon again must close the popover")
+    -- At small viewport heights the body must scroll before the popup
+    -- starts covering a lower row in a multi-row preview.
+    do
+        local group, anchor = assert(ui.plus.frame), hits[2]
+        local top, y1, y2, x1, x2 = UIParent.top, group.top, group.bottom, group.left, anchor.left
+        UIParent.top, group.top, group.bottom, group.left, anchor.left = 800, 490, 360, 250, 288
+        Click(anchor, "LeftButton")
+        Fire(pop.tabs.display, "OnClick")
+        assert(pop.liveCanvas == group and pop.points[1][3] == "BOTTOMLEFT" and pop:GetHeight() < 360)
+        assert(pop.rows.timeText.parent == pop.pages.quick and pop.content:GetHeight() > pop:GetHeight() - pop.top)
+        group.top, group.bottom = 260, 100
+        Page.MovePopover(anchor)
+        assert(pop.liveAbove and pop.points[1][3] == "TOPLEFT" and pop:GetHeight() > 360)
+        Click(anchor, "LeftButton")
+        UIParent.top, group.top, group.bottom, group.left, anchor.left = top, y1, y2, x1, x2
+    end
     Click(hits[2], "RightButton")
     assert(pop.shown and pop.anchor == hits[2], "a right click opens the popover too")
     Fire(pop.rows.readyGlow.on, "OnClick")

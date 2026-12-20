@@ -24871,6 +24871,105 @@
       "evidence": "Owner order 2026-12-19: offer every tooltip option on Retail 12.1, 12.2 and WoW Forever where it works. Gethe forever d3c9f5a2 (1.60.1 71542) loads the same Mainline GameTooltip, TooltipDataHandler, RAID_CLASS_COLORS and spell tooltip data as live 1b7e7107, so tooltipClassColors and tooltipSpellCopy lost their Forever 'available' refusal in Catalog/QualityOfLife.lua and their '(Retail)' titles in Pages/QualityOfLife/QualityOfLifeCatalog.lua (now the existing titles 'Class-colored player names' and 'Copy spell ID'). The four strings have no other source use.",
       "reason": "The module now works on both clients, so the Retail-only title and refusal are gone.",
       "date": "2026-12-19"
+    },
+    {
+      "category": "locale",
+      "item": "Bar setting",
+      "replacement": "Default",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "The dropdown names the effective value. Default retains the old choice, including per-spec inheritance.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Edit shared choices",
+      "replacement": "All specs",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Two scope buttons and their tooltips replace the scope toggle. Shared and specialization storage still use the same codec.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Edit this specialization",
+      "replacement": "%s only",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Two scope buttons and their tooltips replace the scope toggle. Shared and specialization storage still use the same codec.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "These choices apply to this spell on every bar and specialization.",
+      "replacement": "Changes apply to this spell on every bar. Specialization overrides stay in place.",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Two scope buttons and their tooltips replace the scope toggle. Shared and specialization storage still use the same codec.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Seconds",
+      "replacement": "Show countdown",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Countdown is a pinned On/Off control for both auras and cooldowns. It keeps the timeText values and effective defaults.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Required talent or spell 1",
+      "replacement": "Required talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Required talent or spell 2",
+      "replacement": "Required talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Required talent or spell 3",
+      "replacement": "Required talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Excluded talent or spell 1",
+      "replacement": "Excluded talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Excluded talent or spell 2",
+      "replacement": "Excluded talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
+    },
+    {
+      "category": "locale",
+      "item": "Excluded talent or spell 3",
+      "replacement": "Excluded talent or spell",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+      "reason": "Talents now groups all three slots under one rule. The stored slot keys and the per-slot Add and remove actions are covered by suite_cdm_popover_usability_contract.lua.",
+      "date": "2026-12-20"
     }
   ]
 }

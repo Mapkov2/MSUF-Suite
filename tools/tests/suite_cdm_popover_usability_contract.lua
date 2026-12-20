@@ -70,7 +70,7 @@ end
 local function SpecField(field, shared)
     local pop = Fresh()
     assert(Page.SetSpellField(key, field, shared))
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     assert(Page.spellSpecScope)
     return pop, pop.rows[field]
 end
@@ -178,7 +178,7 @@ function tests.F01_color()
     pop = Fresh()
     row = pop.rows.stackColorAt
     assert(Page.SetSpellField(key, "stackColorAt", 3) and Page.SetSpellField(key, "stackColor", "4dff73"))
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     Fire(row.swatch, "OnClick")
     assert(world.Dropdown().current == "4dff73")
     world.Dropdown().onSelect("")
@@ -199,7 +199,7 @@ function tests.F03()
         config.ess_stackText, config.ess_charges = switches[1], switches[2]
         Page.PaintPopover()
         local shown = K.BarStacks({ stackText = switches[1], charges = switches[2] }, true)
-        assert(pop.rows.stackText.choice.text == (shown and "Bar: Show" or "Bar: Hide"), "F03: combined charges hint")
+        assert(pop.rows.stackText.choice.text == (shown and "Show" or "Hide"), "F03: combined charges hint")
     end
     for _, slot in ipairs({ "bar", "c1" }) do
         config.c1_kind, config.c1_cooldownDuration = CDM.KIND.COOLDOWN, true
@@ -209,13 +209,13 @@ function tests.F03()
             Page.PaintPopover()
             local shown = K.BarTime({ kind = Page.Kind(slot), cooldownDuration = slot == "c1",
                 cdText = switches[1], barTime = switches[2] })
-            assert(pop.rows.timeText.choice.text == (shown and "Bar: Show" or "Bar: Hide"), "F03: combined countdown hint")
+            assert(pop.rows.timeText.on.active == shown and pop.rows.timeText.off.active ~= shown, "F03: combined countdown hint")
         end
     end
     config.c1_kind, config.c1_barTime, config.c1_cdText = CDM.KIND.AURA_ICON, false, true
     Open("c1", CDM.FAMILY.AURA)
     assert(K.BarTime({ kind = Page.Kind("c1"), cooldownDuration = true, cdText = true, barTime = false })
-        and pop.rows.timeText.choice.text == "Bar: Show" and pop.rows.threshold.plus.enabled,
+        and pop.rows.timeText.on.active and pop.rows.threshold.plus.enabled,
         "an old timer choice must not turn off countdowns on a buff icon")
 end
 function tests.U04()
@@ -224,6 +224,15 @@ function tests.U04()
         "requireSpell2", "excludeSpell2", "requireSpell3", "excludeSpell3", "icon" }
     local writes = world.Writes()
     for _, field in ipairs(keys) do
+        if field:find("^requireSpell") or field:find("^excludeSpell") then
+            Fire(pop.tabs.talents, "OnClick")
+            local section = Page.POPOVER_SECTIONS[field:find("^require") and 10 or 11]
+            assert(section.button.nextKey == field, "Add must use the first empty slot")
+            Fire(section.button, "OnClick")
+            assert(pop.rows[field]:IsShown() and world.Writes() < writes + #keys)
+        else
+            Fire(field == "icon" and pop.tabs.display or pop.tabs.glow, "OnClick")
+        end
         local edit = pop.rows[field].edit
         Type(edit, field == "icon" and "12345" or "Fireball")
         edit:ClearFocus()
@@ -258,7 +267,7 @@ function tests.U04()
     Fire(edit, "OnEscapePressed")
     assert(edit:GetText() == "Fireball", "U04: Escape must restore the stored name")
     Type(edit, "Frost Nova")
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     assert(Page.spellSpecScope and Page.SpellOverrides().e[key].timerSpell == 122,
         "U04: scope switch must commit under the old scope")
 end
@@ -314,7 +323,7 @@ function tests.U10()
     assert(Page.SpellField(key, "timerDuration") == 600)
     Open()
     assert(Page.SetSpellField(key, "stackGlow", 5))
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     row = pop.rows.stackGlow
     Fire(row.value, "OnClick")
     Type(row.edit, "0")
@@ -345,7 +354,7 @@ end
 -- Longer translations (here: German-length stand-ins) wrap instead of
 -- running past the 150 px label column and the scope line.
 local LABEL = "Ready glow requires enough resources"
-local SCOPE = "These choices apply to this spell on every bar and specialization."
+local SCOPE = "Edit for"
 function tests.U11()
     local pop = Fresh()
     local row, below = pop.rows.readyResources, pop.rows.fullChargeGlow
@@ -360,7 +369,7 @@ function tests.U11()
     assert(row:GetHeight() == 32, "U11: a label wraps to two lines at most")
     world.L[SCOPE] = "Diese Auswahl gilt fuer diesen Zauber auf jeder Leiste und in jeder Spezialisierung deines Charakters."
     Page.PaintPopover()
-    assert(pop.scope:GetHeight() == 28 and pop.top == top + 14, "U11: scope must wrap and move the rows below it")
+    assert(pop.scope:GetHeight() == 28 and pop.top == top + 6, "U11: scope must wrap and move the rows below it")
     world.L[LABEL], world.L[SCOPE] = nil, nil
     Page.PaintPopover()
     assert(row:GetHeight() == 24 and pop.top == top and below.points[1][5] == before, "U11: rows return to one line")
@@ -380,11 +389,11 @@ function tests.U17()
     assert(Page.SpellField(key, "glowColor") == nil and not swatch:IsShown() and #world.Frames == frames,
         "U17: the imported swatch clicked must follow the bar")
     assert(Page.SetSpellField(key, "glowColor", "12AbEf"))
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.spec, "OnClick")
     Fire(swatch, "OnClick")
     assert(Page.SpellOverrides().e[key].glowColor == "12AbEf" and Page.SpellField(key, "glowColor") == ""
         and not swatch:IsShown(), "U17: a specialization must follow the bar over the imported color")
-    Fire(pop.scopeButton, "OnClick")
+    Fire(pop.all, "OnClick")
     assert(Page.SetSpellField(key, "glowColor", "FF4D4D"))
     assert(not swatch:IsShown() and pop.rows.glowColor.swatches[3].edge.color[1] == 0.2)
     Fire(pop.rows.glowColor.swatches[3], "OnClick")
@@ -448,11 +457,12 @@ function tests.RESOURCES()
 end
 function tests.SECTIONS()
     local pop = Fresh()
-    local expected = { "Readiness", "Glow", "Appearance", "Buff and stacks", "Action bars", "Text", "Custom timer", "Sounds", "Conditions" }
+    local expected = { "Quick settings", "Appearance", "Buff and stacks", "Text", "Readiness", "Custom timer",
+        "Glow", "Sound", "Action bars", "Show only if I know all of these", "Hide if I know any of these" }
     assert(Page.POPOVER_SECTIONS and #Page.POPOVER_SECTIONS == #expected, "SECTIONS: missing section model")
     for i, section in ipairs(Page.POPOVER_SECTIONS) do
         assert(section.label == expected[i])
-        local visible, last = false, nil
+        local visible, last = section.add ~= nil, nil
         for _, field in ipairs(Page.FIELDS) do
             local row = pop.rows[field.key]
             if field.section == section and row and row:IsShown() then
@@ -473,11 +483,78 @@ function tests.SECTIONS()
     Page.PaintPopover()
     assert(#world.Frames == frames, "SECTIONS: headers must be pooled")
     Open("bar", CDM.FAMILY.AURA)
-    assert(pop.headers[Page.POPOVER_SECTIONS[7]]:IsShown(), "SECTIONS: timer section missing")
+    assert(pop.headers[Page.POPOVER_SECTIONS[6]]:IsShown(), "SECTIONS: timer section missing")
     Open("ess", CDM.FAMILY.COOLDOWN, false)
-    assert(not pop.headers[Page.POPOVER_SECTIONS[7]]:IsShown(), "SECTIONS: empty timer header persists")
+    assert(not pop.headers[Page.POPOVER_SECTIONS[6]]:IsShown(), "SECTIONS: empty timer header persists")
 end
-local order = { "SPLIT", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local function CheckTabGaps(pop)
+    local right
+    for _, button in ipairs({ pop.tabs.display, pop.tabs.glow, pop.tabs.talents }) do
+        if button:IsShown() then
+            local x = button.points[1][4]
+            assert(x == (right and right + 6 or 12), "spell tabs need space for both borders")
+            right = x + button:GetWidth()
+        end
+    end
+    assert(right == pop:GetWidth() - 12, "tab spacing changed the outer margin")
+end
+function tests.TABS()
+    local pop = Fresh()
+    CheckTabGaps(pop)
+    local glowHeight = pop.pages.glow.rowsHeight
+    pop.pages.glow.rowsHeight = 0
+    Page.LayoutSpellTabs(pop, pop:GetWidth(), pop:GetHeight())
+    assert(not pop.tabs.glow:IsShown())
+    CheckTabGaps(pop)
+    pop.pages.glow.rowsHeight = glowHeight
+    Page.PaintPopover()
+    local writes = world.Writes()
+    Fire(pop.tabs.glow, "OnClick")
+    assert(pop.tab == "glow" and pop.pages.glow:IsShown() and not pop.pages.display:IsShown())
+    assert(pop.rows.timeText.parent == pop.pages.quick)
+    local second = { key = "b2", texture = 1002, family = CDM.FAMILY.COOLDOWN }
+    assert(Page.TogglePopover(second, anchor))
+    assert(pop.tab == "glow" and pop.key == "b2" and pop.pages.glow:IsShown() and world.Writes() == writes)
+    Fire(pop.tabs.talents, "OnClick")
+    local requireButton, exclude = Page.POPOVER_SECTIONS[10].button, Page.POPOVER_SECTIONS[11].button
+    assert(requireButton:IsShown() and exclude:IsShown())
+    for _, field in ipairs(Page.FIELDS) do
+        if field.section.add then
+            local row = pop.rows[field.key]
+            assert(not row or not row:IsShown(), "an empty slot appeared before Add")
+        end
+    end
+    Fire(exclude, "OnClick")
+    local edit = pop.rows.excludeSpell1.edit
+    assert(not exclude:IsShown() and requireButton:IsShown(), "one blank input at a time in each group")
+    Fire(edit, "OnEscapePressed")
+    assert(not pop.draft and not edit.row:IsShown() and world.Writes() == writes)
+    assert(Page.SetSpellField("b2", "excludeSpell3", 122))
+    assert(pop.rows.excludeSpell3:IsShown() and not pop.rows.excludeSpell1:IsShown() and exclude.nextKey == "excludeSpell1")
+    Fire(exclude, "OnClick")
+    Type(edit, "Fireball")
+    Fire(edit, "OnEnterPressed")
+    assert(Page.SpellField("b2", "excludeSpell3") == 122 and Page.SpellField("b2", "excludeSpell1") == 133)
+    Fire(pop.rows.excludeSpell3.reset, "OnClick")
+    assert(not pop.rows.excludeSpell3:IsShown() and Page.SpellField("b2", "excludeSpell1") == 133)
+    assert(world.Writes() == writes + 3, "navigating the editor must not add history")
+    Fire(pop.spec, "OnClick")
+    assert(pop.rows.excludeSpell1.label.text == "Shared" and not pop.rows.excludeSpell1.reset:IsShown())
+    Type(edit, "Frost Nova")
+    Fire(edit, "OnEnterPressed")
+    assert(Page.SpellField("b2", "excludeSpell1") == 122 and Page.SpellOverrides().e.b2.excludeSpell1 == 133)
+    Fire(pop.rows.excludeSpell1.reset, "OnClick")
+    assert(Page.SpellField("b2", "excludeSpell1") == 133, "clearing a spec override must restore the shared rule")
+    Fire(pop.all, "OnClick")
+    Fire(pop.rows.timeText.off, "OnClick")
+    Fire(pop.spec, "OnClick")
+    assert(pop.rows.timeText.off.active and not pop.rows.timeText.reset:IsShown())
+    Fire(pop.rows.timeText.on, "OnClick")
+    assert(Page.SpellField("b2", "timeText") == 2 and Page.SpellOverrides().e.b2.timeText == 3)
+    Fire(pop.rows.timeText.reset, "OnClick")
+    assert(pop.rows.timeText.off.active and Page.SpellField("b2", "timeText") == 3)
+end
+local order = { "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

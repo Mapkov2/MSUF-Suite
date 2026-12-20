@@ -158,6 +158,10 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
         shown[text] = true
         local keywords = { label, text, spec.title, Tr(spec.title) }
         if alternative then keywords[#keywords + 1], keywords[#keywords + 2] = alternative, Tr(alternative) end
+        if key == "requireSpell1" or key == "excludeSpell1" then
+            keywords[#keywords + 1], keywords[#keywords + 2] = "Talents", Tr("Talents")
+            keywords[#keywords + 1], keywords[#keywords + 2] = "Conditions", Tr("Conditions")
+        end
         rows[#rows + 1] = {
             pageKey = spec.page, kind = kind, label = text, sectionId = spec.page .. "_spells",
             suiteModuleId = "cooldownManager", section = Tr("All spells"), keywords = keywords,
@@ -167,7 +171,11 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
     -- Rows made on the first open or search (CooldownManagerPopoverFields.lua).
     page.CompleteFields()
     for _, field in ipairs(page.FIELDS) do
-        if not field.bar then Row(field.label, SPELL_OPTION_KINDS[field.kind] or "button", field.auraLabel, field.key) end
+        -- Both inline comparisons have the same title. Keep its search
+        -- result on Glow at stacks regardless of which tab is painted first.
+        if not field.bar and field.key ~= "stackIconOp" then
+            Row(field.label, SPELL_OPTION_KINDS[field.kind] or "button", field.auraLabel, field.key)
+        end
     end
     for i, label in ipairs(SPELL_ACTIONS) do Row(label, "button", nil, i) end
     -- The class/specialization picker opens from the header's More menu (F06): its result opens it.

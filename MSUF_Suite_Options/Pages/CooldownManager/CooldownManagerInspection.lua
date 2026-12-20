@@ -94,7 +94,7 @@ function Page.PaintSpellOptionFeedback(pop)
     if not row or not row:IsShown() then return false end
     local scroll, content = pop.scroll, pop.content
     local _, relative, _, _, y = row:GetPoint(1)
-    if relative == content then
+    if relative == pop.pages[pop.tab] then
         -- The viewport starts at pop.top and ends 10 px above the popover's bottom.
         local range = content:GetHeight() - (pop:GetHeight() - pop.top - 10)
         scroll:SetVerticalScroll(math.max(0, math.min(-y, range)))

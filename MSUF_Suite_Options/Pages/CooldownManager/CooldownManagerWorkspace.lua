@@ -184,9 +184,12 @@ local function SpellLinks(grid, frame, width)
         Page.SetRaw(name, Page.Plain(tile.name) or tile.key)
         local ov = Page.EffectiveSpells()[tile.key]
         local style = type(ov) == "table" and ov.glowStyle
-        -- The spell's own glow style names the bar's choices (0 or none: it follows the bar).
         local glows = rules[CDM.KEYS.ess.glowStyle].choices
-        Page.SetRaw(grid.glow.value, Tr(style and glows[style] or "Like the bar"))
+        -- Built-in aura lists have no style setting. Like K.GlowSpec,
+        -- fall back to Blizzard alert unless this spell has its own style.
+        local styleKey = CDM.KEYS[Page.selected].glowStyle
+        if styleKey and (not style or style == 0) then style = P.Get(ID, styleKey) end
+        Page.SetRaw(grid.glow.value, Tr(glows[style] or glows[1]))
         local sound = type(ov) == "table" and ov.sound
         Page.SetRaw(grid.sound.value, type(sound) == "string" and sound ~= "" and sound or Tr("None"))
         Page.SetRaw(grid.move.value, Page.ShortName(Page.selected))

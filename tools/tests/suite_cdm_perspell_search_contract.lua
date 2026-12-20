@@ -8,7 +8,8 @@ local root = assert(arg[1], "repository root required")
 arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
 local wanted = { "Show only when usable", "Show only during a spell alert", "Glow while missing", "Border color while active",
-    "Bar name (Enter)", "Sound when used", "Sound when a charge returns" }
+    "Bar name (Enter)", "Sound when used", "Sound when a charge returns",
+    "Required talent or spell", "Excluded talent or spell" }
 local rows = {}
 for _, row in ipairs(P.SearchRows()) do
     if row.pageKey == "suite_cooldownManager" and row.label then rows[row.label] = row end
@@ -20,11 +21,18 @@ for _, english in ipairs(wanted) do
 end
 for query, english in pairs({ ["only when usable"] = "Show only when usable", ["spell alert"] = "Show only during a spell alert",
     ["glow while missing"] = "Glow while missing", ["charge returns"] = "Sound when a charge returns",
-    ["bar name"] = "Bar name (Enter)" }) do
+    ["bar name"] = "Bar name (Enter)", ["excluded talent"] = "Excluded talent or spell",
+    ["required talent"] = "Required talent or spell" }) do
     local label = P.Tr(english)
     local rank, results = Rank(query, function(rec) return rec.key == "suite_cooldownManager" and rec.label == label end)
     Check(rank ~= nil, string.format("%s: \"%s\" does not find %s (got %s)", flavor, query, english, Got(results)))
 end
+-- Legacy hosts rank only names. The newer search also reads the phrase
+-- index, where a single group must still carry all three slots' aliases.
+local extra = P.SearchWordsFor(rows["Required talent or spell"])
+local exclusion = P.SearchWordsFor(rows["Excluded talent or spell"])
+Check(extra and extra:find("extra requirement", 1, true) and extra:find("prerequisite two", 1, true), "lost requirement aliases")
+Check(exclusion and exclusion:find("third exclusion", 1, true) and exclusion:find("hide if talent", 1, true), "lost exclusion aliases")
 if #failures > 0 then error("suite_cdm_perspell_search_contract failed:\n  " .. table.concat(failures, "\n  ")) end
 print("suite_cdm_perspell_search_contract: ok (" .. flavor .. ")")
 ]=], "------------------------------------------------------------------ every uniquely named Suite row")

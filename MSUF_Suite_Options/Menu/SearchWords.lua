@@ -4502,12 +4502,12 @@ ready chime, ding, beep, alert tone, available sound, tone
 gone sound, expired sound, ended sound, fade sound, buff ended, off tone
 speak, voice, tts, text to speech, announce, call out
 texture id, image id, art id, graphic id, texture number
-needed talent, prerequisite, must have talent, talent check, requirement, condition one
-blocked, forbidden, hide if talent, exclude, banned, skip spell
-second talent, prerequisite two, talent check two, requirement two, needed talent two, extra requirement
-second exclusion, blocked two, forbidden two, exclude two, banned two, skip two
-third talent, prerequisite three, requirement three, needed talent three, talent check three, extra requirement
-third exclusion, blocked three, forbidden three, exclude three, banned three, skip three
+required talent or spell 1, needed talent, prerequisite, must have talent, talent check, requirement, condition one
+excluded talent or spell 1, blocked, forbidden, hide if talent, exclude, banned, skip spell
+required talent or spell 2, second talent, prerequisite two, talent check two, requirement two, needed talent two, extra requirement
+excluded talent or spell 2, second exclusion, blocked two, forbidden two, exclude two, banned two, skip two
+required talent or spell 3, third talent, prerequisite three, requirement three, needed talent three, talent check three, extra requirement
+excluded talent or spell 3, third exclusion, blocked three, forbidden three, exclude three, banned three, skip three
 substitute, alternative, swap, alt aura, stand-in, equivalent
 hide unusable, available only, ready only, filter, hide when not ready
 proc only, only on proc, glow only, highlight only, proc window
@@ -12019,12 +12019,12 @@ suite_cooldownManager|suite_cooldownManager_spells|Sound when ready	4495
 suite_cooldownManager|suite_cooldownManager_spells|Sound when lost	4496
 suite_cooldownManager|suite_cooldownManager_spells|Say the name when ready	4497
 suite_cooldownManager|suite_cooldownManager_spells|Icon file ID (Enter)	4498
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 1	4499
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 1	4500
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 2	4501
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 2	4502
-suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell 3	4503
-suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell 3	4504
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	4499
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	4500
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	4501
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	4502
+suite_cooldownManager|suite_cooldownManager_spells|Required talent or spell	4503
+suite_cooldownManager|suite_cooldownManager_spells|Excluded talent or spell	4504
 suite_cooldownManager|suite_cooldownManager_spells|Replacement buff	4505
 suite_cooldownManager|suite_cooldownManager_spells|Show only when usable	4506
 suite_cooldownManager|suite_cooldownManager_spells|Show only during a spell alert	4507

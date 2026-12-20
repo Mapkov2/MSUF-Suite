@@ -65,8 +65,8 @@ Home("range", "Range and mana", "Red when out of range", nil, {
 Home("aura", "Buff on the icon", "Shows the running buff", "showAura", {
     { "+Buff on the icon", "auraSwipeColor" },
 })
-Home("charges", "Charges", "Number, swipe", nil, {
-    { "+Charges", "charges chargeSwipe chargeEdge barChargeSegments barChargeDim" },
+Home("charges", "Charges", "Number, swipe", "charges", {
+    { "+Charges", "chargeSwipe chargeEdge barChargeSegments barChargeDim" },
 })
 Home("number", "Cooldown number", nil, "cdText", {
     { "+Countdown", "cdSize cdX cdY cdLayer textTop" },

@@ -259,6 +259,7 @@ Run("U18", function()
     local restore = FlashRows()
     assert(Page.TogglePopover({ key = "a1459", family = 2, name = "Buff" }, CreateFrame("Button")))
     local pop, row = Page.popover, Page.popover.rows.lossSound
+    assert(pop.tab == "glow" and pop.pages.glow:IsShown() and not pop.pages.display:IsShown())
     assert(pop.scroll:GetVerticalScroll() > 0 and row.searchFlash:IsShown() and row.searchAnimation.played,
         "U18: next popover open did not scroll to and highlight the matching row")
     assert(pop.scroll:GetVerticalScroll() <= pop.content:GetHeight() - (pop:GetHeight() - pop.top - 10),
@@ -276,6 +277,12 @@ Run("U18", function()
     assert(Page.TogglePopover({ key = "a1459", family = 2, name = "Buff" }, CreateFrame("Button")))
     assert(pop.rows.stackGlow.searchFlash:IsShown() and not Page.searchSpellOption,
         "U18: inline comparison search did not reveal its host row")
+    resolver(Page.PAGE, Find("Excluded talent or spell"))
+    assert(Page.TogglePopover({ key = "a1459", family = 2, name = "Buff" }, CreateFrame("Button")))
+    assert(pop.tab == "talents" and pop.draft == "excludeSpell1" and pop.rows.excludeSpell1.searchFlash:IsShown()
+        and not Page.searchSpellOption, "talent search should reveal the first empty input without adding a rule")
+    Click(pop.rows.excludeSpell1.reset)
+    assert(not pop.rows.excludeSpell1:IsShown() and not pop.draft, "cancel left an empty talent condition")
     restore()
     Page.ClosePopups()
 end)
