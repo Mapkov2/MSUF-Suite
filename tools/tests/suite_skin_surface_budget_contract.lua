@@ -122,6 +122,7 @@ vm, kb, calls = Measure("motion-safety-100", function()
     for _ = 1, 100 do assert(safe(probeState.motion)) end
 end)
 B.Limit(calls, 1100, "single object safety pass")
+B.Limit(vm, 19000, "animated object safety instructions")
 local getProtection, getVisible = probe.IsProtected, probe.IsVisible
 probe.forbidden = true; assert(not safe(probeState.motion))
 probe.forbidden, probe.protected = false, true; assert(not safe(probeState.motion))

@@ -110,8 +110,8 @@ end
 -- A zero-argument getter immediately after a readability check on this
 -- object. Recheck via Read after any write, hook or transfer of control.
 function Safety.ReadableScalar(target, name)
-    local method = target[name]
-    if type(method) ~= "function" then return nil end
+    local method = ReadableMethod(target, name)
+    if not method then return nil end
     local value = method(target)
     if IsSecretValue == nil or not IsSecretValue(value) then return value end
     return nil
@@ -239,9 +239,11 @@ end
 -- read the getter directly instead of asking IsForbidden again through Read.
 -- Nothing survives this call: reparenting, combat and secret answers are
 -- checked afresh on the next pass. Never cache across native writes/hooks.
+-- Animated surfaces take this path every frame. Keep the two checks inline.
 function Safety.ReadUnprotected(target, name)
-    local method = GetMethod(target, name)
-    if not method then return nil end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
+    local method = target[name]
+    if type(method) ~= "function" then return nil end
     local protected, explicit = ReadProtection(target)
     if protected or explicit then return nil end
     local value = method(target)
