@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+local IsSecret = NS.IsSecret
 local IN_COMBAT = { inCombat = true }
 local M = {}
 local ID = "combatMovementCue"
@@ -83,15 +84,15 @@ end
 -- inactive one.
 local function OffCooldown(id)
     local info = C_Spell.GetSpellCooldown(id)
-    if not S.Public(info) or type(info) ~= "table" then return false end
+    if IsSecret(info) or type(info) ~= "table" then return false end
     local active, enabled = info.isActive, info.isEnabled
-    if not S.Public(active) or not S.Public(enabled) or enabled ~= true then return false end
+    if IsSecret(active) or IsSecret(enabled) or enabled ~= true then return false end
     if active == false then return true end
     local real = C_Spell.GetSpellCooldownDuration(id, true)
     if not real then return true end
     if real:HasSecretValues() then return false end
     local running = real:IsActive()
-    return S.Public(running) and running == false
+    return not IsSecret(running) and running == false
 end
 
 -- IsSpellUsable and spell text may still be restricted, so silence is the

@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+local IsSecret = NS.IsSecret
 local IN_COMBAT = { inCombat = true }
 
 -- A highlight that follows the mouse pointer so it is easy to find; MSUF's
@@ -278,12 +279,6 @@ local function SetFollowing(self, shown)
     if shown then Follow(self, 0) end
 end
 
-local function Visible(self)
-    local c = self.config
-    if c.zone == INSIDE and not self.inInstance or c.zone == OUTSIDE and self.inInstance then return false end
-    return not c.combatOnly or self.inCombat == true
-end
-
 -- Each part (pointer, global cooldown, cast) can also keep to combat or to
 -- the time outside it.
 local function When(self, choice)
@@ -297,14 +292,22 @@ local function NeedsCombat(c)
 end
 
 local function UpdateGCD(self)
-    if not self.config.showGCD or not Visible(self) then
+    if not self.canGCD then
         self.gcdActive = false
         return
     end
     local duration = C_Spell.GetSpellCooldownDuration(GCD_SPELL)
+    if IsSecret(duration) or not duration then
+        self.gcdActive = false
+        return
+    end
     local cooldown = C_Spell.GetSpellCooldown(GCD_SPELL)
-    self.gcdActive = S.Public(duration) and duration ~= nil
-        and S.Public(cooldown) and (not cooldown or (S.Public(cooldown.isActive) and cooldown.isActive == true))
+    if IsSecret(cooldown) then
+        self.gcdActive = false
+        return
+    end
+    local active = cooldown and cooldown.isActive
+    self.gcdActive = not cooldown or not IsSecret(active) and active == true
     if self.gcdActive then
         local target = self.config.gcdDetached and self.gcdFree or self.gcd
         target:SetCooldownFromDurationObject(duration, true)
@@ -312,26 +315,28 @@ local function UpdateGCD(self)
 end
 
 local function UpdateCast(self)
-    if not self.config.showCast or not Visible(self) then
+    if not self.canCast then
         self.casting = false
         return
     end
     local duration = UnitCastingDuration("player")
-    if not (S.Public(duration) and duration) then duration = UnitChannelDuration("player") end
-    self.casting = S.Public(duration) and duration ~= nil
+    if not IsSecret(duration) and duration then
+        self.casting = true
+    else
+        duration = UnitChannelDuration("player")
+        self.casting = not IsSecret(duration) and duration ~= nil
+    end
     if self.casting then self.cast:SetCooldownFromDurationObject(duration, true) end
 end
 
 -- The inner swipe yields to a cast. An outer arc can remain visible.
 local function Active(self)
     local c = self.config
-    local visible = Visible(self)
-    local pointer = not self.previewPad and visible and When(self, c.ringWhen) and (not c.cameraHoldOnly or self.cameraHeld == true)
+    local pointer = not self.previewPad and self.canPoint and (not c.cameraHoldOnly or self.cameraHeld == true)
     local ring = pointer and self.hasRing
     local dot = pointer and c.showDot == true
-    local cast = visible and c.showCast and When(self, c.castWhen) and self.casting == true
-    local gcdOn = visible and c.showGCD and When(self, c.gcdWhen) and self.gcdActive == true
-    cast = cast and not self.previewPad
+    local cast = self.casting and not self.previewPad
+    local gcdOn = self.gcdActive
     local gcd = gcdOn and not c.gcdDetached and (not cast or self.outside) and not self.previewPad
     local free = gcdOn and c.gcdDetached == true
     SetTrailShown(self, pointer and c.showTrail == true)
@@ -391,11 +396,18 @@ end
 
 -- PLAYER_REGEN_DISABLED arrives before the combat lockdown starts.
 local function ContextChanged(self, event)
+    -- Refresh, zone changes and combat transitions own these visibility rules.
+    local c = self.config
     self.inCombat = NS.InCombat(event)
-    if self.config.zone ~= 1 then
+    local visible = not c.combatOnly or self.inCombat == true
+    if c.zone ~= 1 then
         local inside = IsInInstance()
-        self.inInstance = S.Public(inside) and inside == true
+        inside = S.Public(inside) and inside == true
+        if c.zone == INSIDE and not inside or c.zone == OUTSIDE and inside then visible = false end
     end
+    self.canPoint = visible and When(self, c.ringWhen)
+    self.canCast = visible and c.showCast and When(self, c.castWhen)
+    self.canGCD = visible and c.showGCD and When(self, c.gcdWhen)
     OnCast(self)
 end
 
@@ -582,7 +594,27 @@ local function PreviewCanvas(stage)
     return view
 end
 
-function S.DrawCursorPreview(stage, config, _, viewport)
+-- The pointer is over the dropdown, outside the pad. Show a short stationary
+-- sample with the same pooled regions until the pointer returns or the trial ends.
+local function TrailSample(view)
+    local x, y = view.width / 2 - view.radius, view.height / 2
+    local length = math.max(0, math.min(72, x - 4))
+    if view.ribbon then
+        local line = view.strokes[1].line
+        line:SetStartPoint("BOTTOMLEFT", view.trailHost, x - length, y - 16)
+        line:SetEndPoint("BOTTOMLEFT", view.trailHost, x, y)
+        line:Show()
+    else
+        for i = 1, TRAIL_COUNT do
+            local dot, t = view.trail[i], i / TRAIL_COUNT
+            dot:ClearAllPoints()
+            dot:SetPoint("CENTER", view.trailHost, "BOTTOMLEFT", x - length * t, y - 16 * t)
+            dot:Show()
+        end
+    end
+end
+
+function S.DrawCursorPreview(stage, config, sample, viewport)
     local view = stage.suiteCursorPreview or PreviewCanvas(stage)
     local scale = math.max(.01, math.min(viewport.scale, viewport.height / 144, viewport.width / (config.gcdDetached and 340 or 240)))
     view.config, view.width, view.height = config, viewport.width / scale, viewport.height / scale
@@ -597,7 +629,8 @@ function S.DrawCursorPreview(stage, config, _, viewport)
     view.dot:SetShown(config.showDot == true)
     SetTrailShown(view, config.showTrail == true)
     Rest(view)
-    if M.previewPad == view.pad then PreviewEnter(view.pad) end
+    if M.previewPad == view.pad then PreviewEnter(view.pad)
+    elseif sample and sample.trialTrail and config.showTrail then TrailSample(view) end
     return view.pad
 end
 

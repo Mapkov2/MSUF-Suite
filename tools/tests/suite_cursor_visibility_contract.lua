@@ -1,8 +1,8 @@
 local root = assert(arg[1], "repository root required")
 local cursor
 local combat, instance, gcdActive = false, false, false
-local gcdDuration, castDuration = { gcd = true }, nil
-local cursorReads = 0
+local gcdDuration, castDuration, channelDuration = { gcd = true }, nil, nil
+local cursorReads, castReads, gcdReads = 0, 0, 0
 hooksecurefunc = function() error("the cursor highlight hooks no Blizzard function") end
 local function Region()
     local r = { scripts = {}, shown = false }
@@ -62,10 +62,10 @@ local underPointer = { WorldFrame }
 GetMouseFoci = function() return underPointer end
 GetCursorPosition = function() cursorReads = cursorReads + 1; return 100, 140 end
 IsInInstance = function() return instance end
-UnitCastingDuration = function() return castDuration end
-UnitChannelDuration = function() return nil end
+UnitCastingDuration = function() castReads = castReads + 1; return castDuration end
+UnitChannelDuration = function() castReads = castReads + 1; return channelDuration end
 C_Spell = {
-    GetSpellCooldownDuration = function(id) assert(id == 61304); return gcdDuration end,
+    GetSpellCooldownDuration = function(id) assert(id == 61304); gcdReads = gcdReads + 1; return gcdDuration end,
     GetSpellCooldown = function() return { isActive = gcdActive } end,
 }
 local movers = {}
@@ -80,7 +80,9 @@ local s = {
         movers.gcd = spec
     end,
 }
-local ns = { IsCombatLocked = function() return combat end, AnchorPoints = { [5] = "CENTER", [8] = "BOTTOM" } }
+local ns = {
+    IsSecret = function(v) return not s.Public(v) end,
+    IsCombatLocked = function() return combat end, AnchorPoints = { [5] = "CENTER", [8] = "BOTTOM" } }
 ns.InCombat = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().InCombat(root,
     function() return combat end)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CursorEffects.lua"))("cursor", { NS = ns, Suite = s })
@@ -108,10 +110,41 @@ gcdActive = true
 cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
 assert(cursor.gcd.shown and cursor.gcd.duration == gcdDuration and cursor.gcd.autoHide,
     "GCD did not use the native duration")
+do
+    local duration, info = gcdDuration, C_Spell.GetSpellCooldown
+    local calls = 0
+    C_Spell.GetSpellCooldown = function(id)
+        calls = calls + 1
+        return info(id)
+    end
+    gcdDuration = "secret"
+    cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+    assert(not cursor.gcd.shown and calls == 0, "secret duration queried the cooldown table")
+    gcdDuration = nil
+    cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+    assert(not cursor.gcd.shown and calls == 0, "absent duration queried the cooldown table")
+    gcdDuration = false
+    cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+    assert(not cursor.gcd.shown and calls == 0, "invalid duration reached the native setter")
+    gcdDuration = duration
+    C_Spell.GetSpellCooldown = function() return { isActive = "secret" } end
+    cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+    assert(not cursor.gcd.shown, "restricted GCD flag kept the swipe visible")
+    C_Spell.GetSpellCooldown = function() return nil end
+    cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+    assert(cursor.gcd.shown and cursor.gcd.duration == duration, "lost a valid duration without metadata")
+    C_Spell.GetSpellCooldown = info
+end
 castDuration = { cast = true }
 cursor.context.events.UNIT_SPELLCAST_START(cursor)
 assert(cursor.cast.shown and not cursor.gcd.shown, "the cast did not take the place of the global cooldown")
-castDuration = nil
+castDuration, channelDuration = "secret", { channel = true }
+cursor.context.events.UNIT_SPELLCAST_CHANNEL_START(cursor)
+assert(cursor.cast.shown and cursor.cast.duration == channelDuration, "a public channel after a restricted cast was lost")
+channelDuration = "secret"
+cursor.context.events.UNIT_SPELLCAST_CHANNEL_STOP(cursor)
+assert(not cursor.cast.shown, "two restricted durations kept the cast visible")
+castDuration, channelDuration = nil, nil
 cursor.context.events.UNIT_SPELLCAST_STOP(cursor)
 assert(not cursor.cast.shown and cursor.gcd.shown, "the global cooldown did not return after the cast")
 gcdActive = false
@@ -277,7 +310,21 @@ cursor.context.events.PLAYER_REGEN_DISABLED(cursor, "PLAYER_REGEN_DISABLED")
 combat = true
 assert(Shown() == 1, "the combat-only ring did not appear on combat entry")
 castDuration = { cast = true }
+castReads, gcdReads = 0, 0
 cursor.context.events.UNIT_SPELLCAST_START(cursor)
+assert(castReads == 0 and gcdReads == 1, "hidden cast queried its duration or skipped the visible GCD")
+cursor.config.gcdWhen = 3
+cursor:Refresh()
+castReads, gcdReads = 0, 0
+cursor.context.events.UNIT_SPELLCAST_START(cursor)
+cursor.context.events.UNIT_SPELLCAST_SUCCEEDED(cursor)
+assert(castReads == 0 and gcdReads == 0 and not cursor.gcd.shown, "hidden fills still requested durations")
+combat = false
+cursor.context.events.PLAYER_REGEN_ENABLED(cursor, "PLAYER_REGEN_ENABLED")
+assert(cursor.cast.shown and cursor.cast.duration == castDuration, "a cast in progress was not restored on combat exit")
+cursor.config.gcdWhen = 1
+cursor.context.events.PLAYER_REGEN_DISABLED(cursor, "PLAYER_REGEN_DISABLED")
+combat = true
 assert(not cursor.cast.shown, "an out-of-combat cast fill showed in combat")
 combat, castDuration, gcdActive = false, nil, false
 cursor.context.events.PLAYER_REGEN_ENABLED(cursor, "PLAYER_REGEN_ENABLED")
@@ -348,6 +395,17 @@ for _, part in ipairs(cursor.strokes) do assert(not part.line.shown) end
 local stage = Region()
 local pad = s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=1})
 assert(not pad.scripts.OnUpdate and cursor.host.shown)
+do
+    local draft = setmetatable({ showTrail = true, trailStyle = 1 }, { __index = c })
+    local preview, size = stage.suiteCursorPreview, { width = 450, height = 168, scale = 1 }
+    s.DrawCursorPreview(stage, draft, { trialTrail = true }, size)
+    assert(preview.trail[1].shown and not pad.scripts.OnUpdate, "hovering Dots did not draw the trail at rest")
+    draft.trailStyle = 2
+    s.DrawCursorPreview(stage, draft, { trialTrail = true }, size)
+    assert(preview.strokes[1].line.shown and not preview.trail[1].shown, "hovering Light streak left a blank trail")
+    s.DrawCursorPreview(stage, c, {}, size)
+    assert(not c.showTrail and not preview.strokes[1].line.shown and cursor.host.shown, "cancel left a trial trail")
+end
 mx,my = 202,124
 pad.scripts.OnEnter(pad)
 assert(pad.scripts.OnUpdate and not cursor.host.shown, "two pointers over preview")

@@ -97,6 +97,7 @@ for key, value in pairs({
 }) do suite[key] = value end
 
 assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixture(root, suite)
+ns.IsSecret = function(v) return not suite.Public(v) end
 local chunk = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Combat/CombatMovementCue.lua"))
 chunk("MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local cue = assert(installed)

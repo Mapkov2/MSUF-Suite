@@ -230,7 +230,9 @@ local function Relevant(updateInfo, tracked, unknown)
             local aura = added[i]
             if IsSecret(aura) or type(aura) ~= "table" then return true end
             local spellID = aura.spellId
-            if not IsSecret(spellID) and (not Finite(spellID) or SPELL_SET[spellID]) then return true end
+            if not IsSecret(spellID) then
+                if type(spellID) ~= "number" or spellID - spellID ~= 0 or SPELL_SET[spellID] then return true end
+            end
         end
     end
     return TouchesLockout(updateInfo.updatedAuraInstanceIDs, tracked, unknown)

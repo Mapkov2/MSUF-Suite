@@ -3,6 +3,7 @@ local NS, S = P.NS, P.Suite
 local IN_COMBAT = { inCombat = true }
 if NS.Client.isForever then return end
 local ID, Public = "enemyCastStack", S.Public
+local IsSecret = NS.IsSecret
 local GAP, ICON_GAP, STRIPE_WIDTH, TIME_WIDTH, FADE, FALLBACK_ICON = 3, 4, 3, 44, .4, 134400
 local DIM, RANGE_TICK = .45, .25
 -- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua).
@@ -122,7 +123,7 @@ local function OnlyGCD(duration)
     if not duration then return true end
     if duration:HasSecretValues() then return false end
     local running = duration:IsActive()
-    return Public(running) and running == false
+    return not IsSecret(running) and running == false
 end
 
 -- A spell that waits only for the global cooldown counts as ready. isActive
@@ -136,7 +137,7 @@ local function SampleReady(self, cooldownEvent)
         local info = C_Spell.GetSpellCooldown(spell)
         local active, gcd = info and info.isActive, cooldownEvent and info and info.isOnGCD
         local wake = self.wakes[index] or Wake(self, index)
-        if Public(active) and active == false or Public(gcd) and gcd == true then
+        if not IsSecret(active) and active == false or not IsSecret(gcd) and gcd == true then
             ready = true
             wake:Clear()
         else

@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+local IsSecret = NS.IsSecret
 local ID, SPELL_ID = "innervateCue", 29166
 local POINTS, GLOW_OWNER = NS.AnchorPoints, "MSUFSuiteInnervateCue"
 local IN_COMBAT = { inCombat = true }
@@ -72,9 +73,9 @@ end
 -- cues that we can establish are too early; it never invents readiness.
 local function Ready(self)
     local info = C_Spell.GetSpellCooldown(SPELL_ID)
-    if S.Public(info) and type(info) == "table" then
+    if not IsSecret(info) and type(info) == "table" then
         local start, duration, enabled = info.startTime, info.duration, info.isEnabled
-        if S.Finite(start) and S.Finite(duration) and S.Public(enabled) then
+        if S.Finite(start) and S.Finite(duration) and not IsSecret(enabled) then
             if enabled == false then return false, nil end
             local remaining = start + duration - GetTime()
             if duration <= 1.5 or remaining <= 0 then return true end

@@ -89,6 +89,7 @@ S.Set = function(_, key, value)
     return true
 end
 local NS = {
+    IsSecret = function(v) return not S.Public(v) end,
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER" },
     IsCombatLocked = function() return locked end, Dispatch = S.Dispatch,
 }

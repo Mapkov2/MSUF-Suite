@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+local IsSecret = NS.IsSecret
 local ID = "castEnhancements"
 local Module = { rows = {}, finished = {} }
 local UNITS = { "party1", "party2", "party3", "party4" }
@@ -66,13 +67,18 @@ local function Place(row, anchor, config)
     row.anchor = anchor
 end
 
+-- A restricted name still means there is a cast. Keep that separate
+-- from the public label so the row can show the unknown spell.
 local function ReadCast(unit)
     local name, _, icon = UnitCastingInfo(unit)
-    if not S.Public(name) or name ~= nil then return name, icon, UnitCastingDuration(unit), false end
+    if IsSecret(name) then return true, nil, icon, UnitCastingDuration(unit), false end
+    if name ~= nil then return true, name, icon, UnitCastingDuration(unit), false end
     local channel, _, texture, _, _, _, _, _, empowered = UnitChannelInfo(unit)
-    if not S.Public(channel) or channel ~= nil then
-        local drains = not S.Public(empowered) or empowered ~= true
-        return channel, texture, UnitChannelDuration(unit), drains
+    local hidden = IsSecret(channel)
+    if hidden or channel ~= nil then
+        local drains = IsSecret(empowered) or empowered ~= true
+        if hidden then channel = nil end
+        return true, channel, texture, UnitChannelDuration(unit), drains
     end
 end
 
@@ -82,15 +88,15 @@ local function Paint(self, unit, row, host)
         row:Hide()
         return
     end
-    local name, icon, duration, channel = ReadCast(unit)
-    if S.Public(name) and name == nil then
+    local present, name, icon, duration, channel = ReadCast(unit)
+    if not present then
         row:Hide()
         return
     end
     local first = not row:IsShown()
-    row.label:SetText(S.PublicText(name) or self.unknown)
-    if S.Public(icon) then row.icon:SetTexture(icon) else row.icon:SetTexture(nil) end
-    if S.Public(duration) and duration and row.SetTimerDuration then
+    row.label:SetText(type(name) == "string" and name ~= "" and name or self.unknown)
+    if not IsSecret(icon) then row.icon:SetTexture(icon) else row.icon:SetTexture(nil) end
+    if not IsSecret(duration) and duration and row.SetTimerDuration then
         local direction = Enum.StatusBarTimerDirection
         row:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate,
             channel and direction.RemainingTime or direction.ElapsedTime)

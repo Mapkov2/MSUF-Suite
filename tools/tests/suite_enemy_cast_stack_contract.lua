@@ -169,7 +169,9 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
 S.NameplateUnits, S.NameplateUnit = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateUnits(root)
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
-local NS = { Client = { requiresQuantityTag = requiresQuantityTag }, Dispatch = function(callback, ...) return callback(...) end,
+local NS = {
+    IsSecret = IsSecret,
+    Client = { requiresQuantityTag = requiresQuantityTag }, Dispatch = function(callback, ...) return callback(...) end,
     InCombat = function() return false end }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/EnemyCastStack.lua"))("test", { NS = NS, Suite = S })
 module.active = true
