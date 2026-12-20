@@ -46,8 +46,16 @@ local function Run(flavor)
         writes = writes + 1
     end, Refit = function() end, PrepareGlow = function() prepared = prepared + 1 end }
     local visits = 0
+    local ordinary, dynamic, independentReads = 0,0,0
     C.ActionGlows = { ButtonSlot = function(button) return button.slot end,
-        SlotSpell = function(slot) return actions[slot] end,
+        SlotSpell = function(slot)
+            if slot==5 then ordinary=ordinary+1 else dynamic=dynamic+1 end
+            return actions[slot],slot==5
+        end,
+        IndependentSpell = function(button)
+            independentReads=independentReads+1
+            return button.independent,not button.macro
+        end,
         Visitor = function()
             if not S.states.actionbars.active then return end
             return function(spell, callback)
@@ -58,7 +66,7 @@ local function Run(flavor)
             end
         end }
     local P = { Suite = S, NS = { Client = { isForever = flavor == "Forever" },
-        IsCombatLocked = function() return locked end }, CDM = C }
+        InCombat = function() return locked end, IsCombatLocked = function() return locked end }, CDM = C }
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/ActionUsableGlows.lua"))("contract", P)
     local U = C.ActionUsableGlows
     U.Refresh()
@@ -81,6 +89,18 @@ local function Run(flavor)
     end
     U.Timing(entry, {}, false, false)
     assert(seen[first].on and seen[second].on, "ready usable actions did not glow")
+    ordinary,dynamic=0,0
+    for i=1,100 do U.Timing(entry,{},false,false) end
+    print(flavor,"normal action reads",ordinary,"dynamic macro reads",dynamic)
+    assert(ordinary==0 and dynamic==100,"unchanged direct route must be cached and macros still rechecked")
+    actions[5]=555
+    U.Follow()
+    Timers()
+    assert(not seen[first].on and seen[second].on,"same-slot reassignment invalidates cached direct action")
+    actions[5]=123
+    U.Follow()
+    Timers()
+    assert(seen[first].on,"restored direct action")
     seen[first].OnSizeChanged(seen[first],48,48)
     assert(seen[first].w==48 and seen[first].h==48,"action-button resize left stale glow dimensions")
     seen[first].OnSizeChanged(seen[first],Secret(),Secret())
@@ -176,6 +196,52 @@ local function Run(flavor)
     S.states.actionbars.active = true
     U.Refresh()
     U.Cooldown(entry, false)
+    local ready,spellReads=true,0
+    C_Spell={IsSpellUsable=function(id) assert(id==123) spellReads=spellReads+1 return ready end}
+    first.slot,first.independent=nil,123
+    U.Refresh()
+    U.Cooldown(entry,false)
+    assert(seen[first].on,"independent bar with a spell attribute")
+    independentReads=0
+    for i=1,100 do U.Cooldown(entry,false) end
+    assert(independentReads==0,"stable independent spell re-read secure attributes")
+    local watch,baseCalls={},0
+    local function Want(event,on,fn) watch[event]=on and fn or nil end
+    P.NS.Client.SupportsEvent=function(event) return event=="ACTION_USABLE_CHANGED" end
+    U.Watch(Want,function() baseCalls=baseCalls+1 end)
+    assert(watch.ACTION_USABLE_CHANGED and not watch.ACTIONBAR_UPDATE_USABLE,"precise events only")
+    q,spellReads=queries,0
+    watch.SPELL_UPDATE_USABLE()
+    assert(C.Flush.dirty.virtual and #timers==0 and baseCalls==1,"one shared flush also serves normal gates")
+    C.Flush.dirty.virtual=false
+    U.Virtual({seen={[123]=true},usable={[123]=false}})
+    assert(not seen[first].on and spellReads==0 and queries==q,"reuse false without a second usability query")
+    U.Virtual({seen={[123]=true},usable={[123]=Secret()}})
+    assert(not seen[first].on and spellReads==0,"shared secret must not enable an effect")
+    P.NS.Client.SupportsEvent=function() return false end
+    U.Watch(Want,nil)
+    assert(not watch.ACTION_USABLE_CHANGED and watch.ACTIONBAR_UPDATE_USABLE,"generic fallback")
+    watch.SPELL_UPDATE_USABLE()
+    assert(C.Flush.dirty.virtual and baseCalls==1,"independent buttons without a gate")
+    C.Flush.dirty.virtual=false
+    U.Virtual({seen={}})
+    assert(seen[first].on and spellReads==1 and queries==q,"only the virtual spell was queried")
+    first.macro=true
+    C.ActionGlows.revision=(C.ActionGlows.revision or 0)+1
+    U.Cooldown(entry,false)
+    first.independent=777
+    U.Cooldown(entry,false)
+    assert(not seen[first].on,"independent macros must resolve on every use")
+    first.independent,first.macro=123,nil
+    locked=true
+    U.Follow()
+    Timers()
+    assert(seen[first].on,"independent spell survives unrelated paging")
+    ready=Secret()
+    U.Queue()
+    Timers()
+    assert(not seen[first].on,"secret independent usability must not enable an effect")
+    locked=false
     C.entries.s123 = nil
     U.Refresh()
     assert(not U.wanted and not seen[first].on, "removed entry retained feedback")

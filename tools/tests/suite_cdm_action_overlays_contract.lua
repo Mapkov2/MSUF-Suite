@@ -583,6 +583,20 @@ do
     assert(R[fullB].enabled, "paged back: the display comes back")
     State(false, true, false)
     bridge.Refresh()
+    -- An independent button has no native slot and stays bound while another bar pages.
+    R[second].attrs={type="spell",spell=123,independentfilled=true}
+    bridge.Refresh()
+    State(true,false,true)
+    bridge.RouteChanged()
+    W.RunTimers()
+    assert(R[fullB].enabled,"independent bar must keep its aura decoration")
+    R[second].attrs.spell=Secret()
+    bridge.RouteChanged()
+    W.RunTimers()
+    assert(not R[fullB].enabled,"secret independent spell has no public match")
+    State(false,true,false)
+    R[second].attrs={action=6}
+    bridge.Refresh()
     -- Out of combat the spell leaves a button: its record is free and taken again.
     onBar[123] = { first }
     bridge.Refresh()

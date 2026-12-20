@@ -44,13 +44,18 @@ local function Work(list, flags)
 end
 Work({ "x", "y", "anchor", "anchorFrame", "side", "gap" }, { layout = true })
 Work({ "align", "spacing", "perRow", "maxIcons", "vertical", "grow" }, { layout = true, flow = true })
+Work({ "followCursor" }, { layout = true, style = true, relook = true, overlay = true, visible = true })
+Work({ "mouseX", "mouseY", "emptyX", "emptyY" }, { layout = true })
+Work({ "digitsOnly" }, { relook = true, style = true, overlay = true, behavior = true, bar = true, index = true, keybind = true })
+Work({ "blackCooldown", "itemCountRest", "itemQuality" }, { style = true, behavior = true, index = true })
+Work({ "barSmooth", "fillAxis" }, { layout = true, flow = true, relook = true, bar = true, style = true, behavior = true, overlay = true })
 Work({ "cooldownFixed" }, { layout = true })
 -- These settings can expose a previously covered cooldown without changing the plan.
 Work({ "cooldownFixed", "maxIcons", "hideReady" }, { overlay = true })
 Work({ "centerFirst" }, { layout = true, flow = true })
 Work({ "overflow", "maxIcons" }, { resolve = true })
 Work({ "shareContents" }, { resolve = true })
-Work({ "cooldownDuration" }, { layout = true, style = true, behavior = true, index = true, overlay = true })
+Work({ "cooldownDuration" }, { layout = true, style = true, behavior = true, index = true, overlay = true, keybind = true })
 Work({ "laterPerRow", "laterSize" }, { layout = true, style = true })
 Work({ "size", "height", "barWidth", "barHeight" }, { layout = true, flow = true, style = true })
 Work({ "on" }, { layout = true, resolve = true, visible = true })
@@ -64,9 +69,10 @@ Work({ "swipeColor", "swipeClass", "auraSwipeColor", "barSpark", "glowLines", "g
 -- again (behavior) and use-count routing (index).
 Work({ "stackText" }, { style = true, behavior = true, index = true })
 Work({ "keybind" }, { style = true, keybind = true })
-Work({ "desat", "cdAlpha", "readyAlpha", "hideReady", "rangeColor", "bling" }, { behavior = true })
--- The pulse is read at the ready edge (ReadyPulse.lua): nothing to redo.
-Work({ "readyPulse" }, {})
+Work({ "desat", "cdAlpha", "readyAlpha", "hideReady", "rangeColor" }, { behavior = true })
+Work({ "bling", "readyPulse" }, { behavior = true, aura = true })
+Work({ "readyTrigger", "flashStyle" }, { behavior = true })
+Work({ "flashTime", "flashColor" }, {})
 Work({ "kickMark" }, { index = true })
 -- The glow look also styles aura glows: aura buttons of aura bars and the
 -- overlays of cooldown bars restyle through their diffed sync.
@@ -97,7 +103,8 @@ Work({ "iconShape" }, { style = true, aura = true, overlay = true })
 Work({ "strata" }, { restyle = true, visible = true })
 Work({ "layer" }, { layout = true, aura = true, restyle = true })
 Work({ "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide", "barName", "barTime", "barFill",
-    "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor", "barChargeSegments",
+    "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
+    "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments",
     "barChargeDim", "barSpark" }, { bar = true, style = true, behavior = true })
 Work({ "barStacks" }, { index = true })
 Work({ "name" }, { named = true })
@@ -111,6 +118,7 @@ for _, work in pairs(WORK) do
     for flag in pairs(work) do EVERYTHING[flag] = true end
 end
 local COLOR = { borderColor = { "borderR", "borderG", "borderB" }, glowColor = { "glowR", "glowG", "glowB" },
+    flashColor = { "flashR", "flashG", "flashB" },
     rangeColor = { "rangeR", "rangeG", "rangeB" }, barColor = { "barR", "barG", "barB" },
     pandemicColor = { "pandemicR", "pandemicG", "pandemicB" }, swipeColor = { "swipeR", "swipeG", "swipeB" },
     auraSwipeColor = { "auraSwipeR", "auraSwipeG", "auraSwipeB" } }
@@ -218,6 +226,8 @@ function Settings.ReadGlobals(config, all)
     local allGlows = config.allGlowsCombat == true
     state.pressFeedback = config.pressFeedback == true
     state.pulseCombat, state.pulseY, state.pulseHold = config.pulseCombat ~= false, config.pulseY, config.pulseHold
+    state.pulseX, state.pulseMotion = config.pulseX, config.pulseMotion
+    state.pulseName, state.pulseCount = config.pulseName, config.pulseCount
     ReadSizes(config, state)
     for i = 1, #EVENT_GLOBALS do
         local key = EVENT_GLOBALS[i]
@@ -252,7 +262,8 @@ end
 -- (HostBridge.IconSkinLook keeps one table per look), so a new look restyles
 -- the bar like any style setting. nil: no skin.
 local function ReadSkin(view, preview)
-    local shape, material = K.ShapeOf(view), select(2, NS.ShapeArt.Follow(ID))
+    view.numbers = view.digitsOnly == true and view.kind ~= KIND.AURA_BAR and not (view.kind == KIND.COOLDOWN and view.cooldownDuration)
+    local shape, material = K.ShapeOf(view)
     -- A new icon shape or timer bar shape with no new bar setting (STYLE > Shapes) does Icon shape's work.
     if not preview and view.shape ~= nil and (view.shape ~= shape or view.barMaterial ~= material) then
         for key in pairs(WORK.iconShape) do hit[key] = true end
@@ -273,20 +284,22 @@ end
 -- The focused list entry affects one preview slot. Leave the live view,
 -- its decoration, the settings work flags and the layout generations alone.
 function Settings.PreviewChoice(source, slot, key, value)
-    for suffix, stored in pairs(KEYS[slot]) do
-        if stored == key and suffix ~= "kind" then
-            local view = {}
-            for field, current in pairs(source) do view[field] = current end
-            view[suffix], view.decor = value, nil
-            view.styleGen = source.styleGen + 1
-            ReadSkin(view, true)
-            K.Decor(view)
-            view.iconCrop = K.IconCrop(view)
-            if view.decor then view.decor.gen = view.styleGen end
-            return view
+    local field = key == "uiShape" and key
+    if not field then
+        for suffix, stored in pairs(KEYS[slot]) do
+            if stored == key and (suffix ~= "kind" or not source.builtin) then field = suffix break end
         end
     end
-    return source
+    if not field then return source end
+    local view = {}
+    for name, current in pairs(source) do view[name] = current end
+    view[field], view.decor = value, nil
+    view.styleGen = source.styleGen + 1
+    ReadSkin(view, true)
+    K.Decor(view)
+    view.iconCrop = K.IconCrop(view)
+    if view.decor then view.decor.gen = view.styleGen end
+    return view
 end
 
 -- "Bar width 0" matches what the bar is attached to (Layout.lua): view.barW is
@@ -343,12 +356,27 @@ local function ReadSlot(config, view, i, scale)
     end
 end
 
+local function ReadyEffects(view, pulsing)
+    if view.on and view.readyPulse then
+        C.state.hasPulse = true
+    elseif pulsing then
+        C.Pulse.Cancel(view.key)
+    end
+    local aura = view.kind ~= KIND.COOLDOWN and view.on
+    local flash = view.bling and not view.numbers
+    if view.auraFlash and not (aura and flash) then C.Pulse.StopBar(view.key) end
+    view.readyVisual = view.readyPulse or flash
+    view.auraFlash = aura and flash
+    view.auraReady = aura and view.readyVisual
+end
+
 -- Views are rebuilt in place. Each changed setting adds its work (WORK) to
 -- the slot's hit set; the set then bumps generations and marks work once.
 -- A position drag or an opacity slider never syncs structure, a behavior
 -- tick rebuilds the routing index only when membership can change.
 function Settings.ReadViews(config, all, text)
     local decor = false
+    C.state.hasPulse = false
     local scale = (config.globalScale or 100) / 100
     for i = 1, #SLOTS do
         local def = SLOTS[i]
@@ -360,6 +388,7 @@ function Settings.ReadViews(config, all, text)
                 styleGen = 0, layoutGen = 0, behaviorGen = 0 }
             C.views[slot] = view
         end
+        local pulsing = view.readyPulse and view.on
         ReadSlot(config, view, i, scale)
         if fresh then
             for key in pairs(FRESH) do
@@ -381,6 +410,7 @@ function Settings.ReadViews(config, all, text)
         end
         -- What MSUF draws on its icons, once the kind is settled (K.Decor).
         K.Decor(view)
+        ReadyEffects(view, pulsing)
         decor = decor or view.decor ~= false
         if next(hit) ~= nil then
             local aura = AURA_KINDS[view.kind] == true
@@ -420,7 +450,7 @@ end
 -- Whether any entry of any specialization uses one of these choices: the
 -- routing index serves ROUTED in a pass of its own (Index.lua
 -- RouteChoices), the aura buttons ask for LOOKS only then (Auras.lua Needs).
-local ROUTED = { "usableOnly", "procOnly", "itemAura" }
+local ROUTED = { "usableOnly", "procOnly", "itemAura", "procSound", "overrideSound" }
 local LOOKS = { "activeBorder", "barColor", "barText" }
 local function Uses(map, names)
     for _, fields in pairs(map) do

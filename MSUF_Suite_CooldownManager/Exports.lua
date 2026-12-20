@@ -263,9 +263,30 @@ end
 function S.CooldownManagerSimulate(on)
     return C.Preview.Simulate(on)
 end
--- The options page's "Show it as": holds a drawn canvas in one sample state.
+function S.CooldownManagerPreviewReady(host, slot, sample)
+    if NS.IsSecret(host) or not host or NS.IsSecret(slot) or NS.IsSecret(sample) then return end
+    local view = C.views[slot]
+    if not view or not view.on or NS.InCombat() or not M.active then sample = nil end
+    C.Pulse.Sample(host, view, C.state, sample)
+end
+
 function S.CooldownManagerPreviewState(parent, state)
     C.Preview.Hold(parent, state)
+end
+-- Only the editor's example icon is painted. No live action button is touched.
+function S.CooldownManagerPreviewAction(icon, slot, fields)
+    if NS.IsSecret(icon) or not icon or NS.IsSecret(slot) or NS.IsSecret(fields) then return end
+    local view = slot and C.views[slot]
+    if not view or not fields or NS.IsCombatLocked() then
+        if icon.gStyle then C.Effects.SampleGlow(icon) end
+        return
+    end
+    icon.entry = icon.entry or {}
+    icon.entry.slot = slot
+    local style, r, g, b = C.Const.GlowSpec(fields, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB)
+    if icon.gStyle ~= style or icon.gR ~= r or icon.gG ~= g or icon.gB ~= b then
+        C.Effects.SampleGlow(icon, style, r, g, b)
+    end
 end
 function S.CooldownManagerPreviewGlow(parent, slot, key, style)
     if NS.IsSecret(parent) or NS.IsSecret(slot) or NS.IsSecret(key) or NS.IsSecret(style) then return end
@@ -321,7 +342,7 @@ local function Extent(view, plan)
         local n, preview = 0, C.state.preview
         for i = 1, #list do
             local entry = list[i]
-            if entry.icon and (preview or not entry.hidden or view.cooldownFixed) then n = n + 1 end
+            if entry.icon and (preview or not entry.hidden or C.Layout.KeepGap(entry, view)) then n = n + 1 end
         end
         return C.Layout.Offsets(view, n, offsetScratch)
     end
@@ -538,6 +559,13 @@ function M:RegisterMovers()
     end
     movers.assist = movers.assist or AssistMover()
     S.RegisterOwnedMover(ID, "assistIcon", movers.assist)
+    if C.state.hasPulse then
+        movers.pulse = movers.pulse or { label = "Ready pulse", order = 731, xKey = "pulseX", yKey = "pulseY",
+            point = function() return "CENTER" end, getFrame = C.Pulse.EditFrame, place = C.Pulse.Place,
+            isEnabled = function() return M.active == true and C.state.hasPulse == true end,
+            historyKeys = { "pulseSize" }, extraControls = { Control("size", "pulseSize") } }
+        S.RegisterOwnedMover(ID, "readyPulse", movers.pulse)
+    end
 end
 
 ------------------------------------------------------------------ MSUF

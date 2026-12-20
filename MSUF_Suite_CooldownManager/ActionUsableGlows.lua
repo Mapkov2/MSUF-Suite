@@ -5,13 +5,23 @@ local C = P.CDM
 -- cooldown answer already read by Time.SpellState. No aura access or polling.
 -- Shared/ActionButton.lua on Retail and Forever uses ACTION_USABLE_CHANGED
 -- (slot, usable, noMana); the payload-less fallback queries selected slots only.
-local U = { wanted = false, pending = false }
+local U = { wanted = false, pending = false, independent = false }
 C.ActionUsableGlows = U
 local Routes, Effects = C.ActionGlows, C.Effects
 local Slot, Spell, Public = Routes.ButtonSlot, Routes.SlotSpell, S.Public
 local pairs, type = pairs, type
 local records, byEntry, bySlot, pool = {}, {}, {}, {}
 local stamp, armed, current = 0, false, nil
+local bySpell = {}
+local function Matches(rec)
+    local slot = rec.slot
+    if slot and Slot(rec.button) ~= slot then return false end
+    if rec.direct and rec.revision == Routes.revision then return true end
+    local spell, direct
+    if slot then spell, direct = Spell(slot) else spell, direct = Routes.IndependentSpell(rec.button) end
+    rec.direct, rec.revision = direct and spell == rec.spell, Routes.revision
+    return spell == rec.spell
+end
 
 local function Wants(entry)
     local view = entry.slot and C.views[entry.slot]
@@ -26,7 +36,7 @@ local function Paint(rec)
     local on = not rec.free and C.M.active and bars and bars.active and not C.state.preview and Wants(entry)
         and C.entries[entry.key] == entry and entry.actionGlowCooling == false and rec.usable == true
         and (not C.state.readyGlowCombat or C.state.inCombat)
-    if on then on = Slot(rec.button) == rec.slot and Spell(rec.slot) == rec.spell end
+    if on then on = Matches(rec) end
     on = on and true or false
     if rec.on == on then return end
     rec.on = on
@@ -88,20 +98,24 @@ end
 local function Visit(button)
     local entry = current
     local slot = Slot(button)
-    local spell = slot and Spell(slot)
-    if not slot or not spell then return end
+    local spell, direct
+    if slot then spell, direct = Spell(slot) else spell, direct = Routes.IndependentSpell(button) end
+    if not Public(spell) or not spell then return end
     local w, h = button:GetSize()
     if not Public(w) or not Public(h) then return end
     if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then return end
     local rec = Take(button, entry)
     rec.entry, rec.key, rec.slot, rec.spell, rec.stamp, rec.free = entry, entry.key, slot, spell, stamp, false
+    rec.direct, rec.revision = direct, Routes.revision
     rec.host.entry = entry
     Resize(rec.host, w, h)
     Effects.PrepareGlow(rec.host)
-    local entries, slots = List(byEntry, entry), List(bySlot, slot)
+    local entries = List(byEntry, entry)
+    local slots = slot and List(bySlot, slot) or List(bySpell, spell)
     entries[#entries + 1] = rec
     if #slots == 0 then
-        local usable = C_ActionBar.IsUsableAction(slot)
+        local usable
+        if slot then usable = C_ActionBar.IsUsableAction(slot) else usable = C_Spell.IsSpellUsable(spell) end
         slots.usable = Public(usable) and usable == true
     end
     slots[#slots + 1] = rec
@@ -135,13 +149,41 @@ local function SetUsable(list, usable)
     end
 end
 
+-- The CDM flush may already have the answer for a visible spell or a gate.
+-- Read other independent spells once, without scanning native action slots.
+local baseUsable
+function U.Virtual(queries)
+    if armed or not U.independent or not C.M.active then return end
+    for spell, list in pairs(bySpell) do
+        local usable
+        if queries and queries.seen[spell] then
+            usable = queries.usable[spell]
+        else
+            usable = C_Spell.IsSpellUsable(spell)
+        end
+        SetUsable(list, usable)
+    end
+end
+local function VirtualUsable()
+    if baseUsable then baseUsable() end
+    if not C.Flush.dirty.virtual and not armed then
+        C.Flush.dirty.virtual = true
+        C.Schedule()
+    end
+end
+function U.Watch(want, usable)
+    baseUsable = usable
+    want("SPELL_UPDATE_USABLE", usable or U.independent, U.independent and VirtualUsable or usable)
+    local precise = U.wanted and NS.Client.SupportsEvent("ACTION_USABLE_CHANGED")
+    want("ACTION_USABLE_CHANGED", precise, U.Changed)
+    want("ACTIONBAR_UPDATE_USABLE", U.wanted and not precise, U.Queue)
+    want("PLAYER_MOUNT_DISPLAY_CHANGED", U.wanted, U.Queue)
+end
 local function Fire()
     armed = false
     if not U.wanted or not C.M.active then return end
-    for slot, list in pairs(bySlot) do
-        local usable = C_ActionBar.IsUsableAction(slot)
-        SetUsable(list, usable)
-    end
+    for slot, list in pairs(bySlot) do SetUsable(list, C_ActionBar.IsUsableAction(slot)) end
+    if U.independent and not C.Flush.dirty.virtual then U.Virtual() end
 end
 
 function U.Queue()
@@ -156,8 +198,14 @@ function U.Changed(_, _, changes)
         local change = changes[i]
         if Public(change) and type(change) == "table" then
             local slot = change.slot
-            local list = Public(slot) and slot ~= nil and bySlot[slot]
-            if list then SetUsable(list, change.usable) end
+            if Public(slot) and type(slot) == "number" then
+                local list = bySlot[slot]
+                if list then SetUsable(list, change.usable) end
+            else
+                U.Queue()
+            end
+        else
+            U.Queue()
         end
     end
 end
@@ -171,7 +219,7 @@ function U.Follow()
     if not U.wanted then return end
     for _, list in pairs(records) do
         for i = 1, #list do
-            list[i].usable = false
+            list[i].usable, list[i].direct = false, false
             Paint(list[i])
         end
     end
@@ -195,13 +243,14 @@ end
 function U.Refresh()
     local visit = C.M.active and Routes.Visitor() or nil
     local wanted = Wanted(visit)
+    if not wanted and not U.wanted then return end
     if U.wanted ~= wanted then
         U.wanted = wanted
         C.Flush.dirty.events = true
         C.Schedule()
     end
     if not wanted then return U.Release() end
-    if NS.IsCombatLocked() then
+    if NS.InCombat() then
         U.pending = true
         U.Follow()
         return
@@ -210,6 +259,7 @@ function U.Refresh()
     stamp = stamp + 1
     ClearMap(byEntry)
     ClearMap(bySlot)
+    ClearMap(bySpell)
     for _, list in pairs(records) do
         for i = 1, #list do
             local rec = list[i]
@@ -226,6 +276,12 @@ function U.Refresh()
         end
     end
     current = nil
+    local independent = next(bySpell) ~= nil
+    if independent ~= U.independent then
+        U.independent = independent
+        C.Flush.dirty.events = true
+        C.Schedule()
+    end
     for _, list in pairs(records) do
         for i = 1, #list do if list[i].stamp ~= stamp then Free(list[i]) end end
     end
@@ -236,5 +292,6 @@ function U.Release()
     for _, list in pairs(records) do for i = 1, #list do Free(list[i]) end end
     ClearMap(byEntry)
     ClearMap(bySlot)
-    U.wanted, U.pending = false, false
+    ClearMap(bySpell)
+    U.wanted, U.pending, U.independent = false, false, false
 end

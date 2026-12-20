@@ -13,7 +13,6 @@ C.Effects = Effects
 local Public = S.Public
 local issecret = _G.issecretvalue
 local EMPTY = C.EMPTY
--- Pixel and Autocast (GlowLines.lua loads first).
 local Lines = C.GlowLines
 local IsUsable = C_Spell.IsSpellUsable
 local InRange = C_Spell.IsSpellInRange
@@ -23,9 +22,8 @@ local IsUsableItem = C_Item.IsUsableItem
 local rangeRefs = {}
 local ranged = {}
 local fxIcons = {}
-local REASONS = { proc = "gProc", ready = "gReady", aura = "gAura" }
+local REASONS = { proc = "gProc", ready = "gReady", aura = "gAura", active = "gActive" }
 local assistSpell
--- The assisted icon (AssistIcon.lua) reads the suggestion.
 function Effects.AssistSpell() return assistSpell end
 -- The press flash fades over the icon. Ordinary icons make it on first press;
 -- shaped icons make it in their decoration so both share the shape mask.
@@ -251,7 +249,7 @@ function Effects.SetGlow(icon, reason, on)
     local field = REASONS[reason]
     if not field or (icon[field] or false) == on then return end
     icon[field] = on
-    local want = (icon.gProc or icon.gReady or icon.gAura) and true or false
+    local want = (icon.gProc or icon.gReady or icon.gAura or icon.gActive) and true or false
     if want == (icon.gStyle ~= nil) then return end
     if want then
         local entry = icon.entry
@@ -322,10 +320,12 @@ function Effects.Tint(entry)
     if not icon then return end
     local view = views[entry.slot]
     local code = entry.outOfRange and USABLE.OUT_OF_RANGE or entry.usableCode or USABLE.USABLE
+    if icon.black then code = -1 end
     local gen = view and view.behaviorGen or 0
     if icon.tint == code and icon.tintGen == gen then return end
     icon.tint, icon.tintGen = code, gen
-    if code == USABLE.OUT_OF_RANGE then
+    if code == -1 then icon.tex:SetVertexColor(0, 0, 0)
+    elseif code == USABLE.OUT_OF_RANGE then
         icon.tex:SetVertexColor(view and view.rangeR or .8, view and view.rangeG or .18, view and view.rangeB or .18)
     else
         local color = USABLE_TINT[code]
@@ -492,6 +492,7 @@ Effects.ReadyRule = ReadyRule
 
 local function ReadyWanted(entry, view)
     if entry.hidden then return false end
+    if entry.mainCooling and entry.ov.coolingGlow then return true end
     local rules = entry.cooldownRules
     local ready, needsResources
     if rules then
@@ -518,12 +519,12 @@ end
 -- write nothing.
 local function Regate(entry, resourcesChanged)
     local ov, icon = entry.ov or EMPTY, entry.icon
-    local gated = (ov.usableOnly == true and entry.unusable == true) or (ov.procOnly == true and entry.procOn ~= true)
+    local gated = entry.formHidden == true or (ov.usableOnly == true and entry.unusable == true) or (ov.procOnly == true and entry.procOn ~= true)
     if entry.gated == gated and not resourcesChanged then return end
     entry.gated = gated
     if not (icon and (icon.gate or resourcesChanged)) then return end
     local ready = not entry.cooling and (not entry.resourceMode or entry.resourcesAvailable)
-    local hidden = (not C.state.preview and ((icon.hideReady and ready) or entry.empty or gated)) and true or false
+    local hidden = (not C.state.preview and ((icon.hideReady and ready) or (icon.hideCooling and entry.mainCooling) or entry.empty or gated)) and true or false
     if (entry.hidden == true) == hidden then return end
     entry.hidden = hidden
     C.Layout.Request(entry.slot)
@@ -603,7 +604,11 @@ local function Bind(entry, icon, view, queries)
     -- Entries bound after the last suggestion change still match it.
     local assist = assistSpell
     entry.assistOn = assist ~= nil and (spell == assist or entry.base == assist or entry.override == assist)
-    Effects.EnableRange(entry, view.range == true)
+    if entry.rangeSpell or view.range then Effects.EnableRange(entry, view.range == true and not view.numbers) end
+    if view.numbers and entry.cooldownRules and not entry.cooldownRules.readyResources then
+        entry.usablePending, entry.usableCode = nil, nil
+        return
+    end
     return SeedUsable(entry, queries)
 end
 
@@ -770,23 +775,20 @@ function Effects.Reshaped(icon, view)
         K.EnsureRings(glow.rings, glow, MAX_RINGS)
     end
 end
-
 -- Stops every visual on a recycled icon; the next Update re-seeds.
 function Effects.ResetIcon(icon)
     if icon.kickGlow then C.KickMark.Recycled(icon) end
     if icon.pressPulse then icon.pressPulse:Stop() end
-    icon.gProc, icon.gReady, icon.gAura, icon.simFx = nil, nil, nil, nil
+    icon.gProc, icon.gReady, icon.gAura, icon.gActive, icon.simFx = nil, nil, nil, nil, nil
     HideGlow(icon)
     Effects.Ants(icon, false)
     icon.fxEntry = nil
 end
-
 -- The entry left every bar: drop its range reference and assist state.
 function Effects.Detach(entry)
     Effects.EnableRange(entry, false)
     entry.assistOn = nil
 end
-
 local function ClearAssist(entry) entry.assistOn = nil end
 
 function Effects.ReleaseAll()
@@ -800,7 +802,6 @@ function Effects.ReleaseAll()
     assistSpell = nil
     Effects.ReleaseRecommendation()
 end
-
 -- Diagnostics: range references currently held.
 function C.Diagnostics.RangeReferences()
     local total = 0

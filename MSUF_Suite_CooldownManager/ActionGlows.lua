@@ -34,7 +34,7 @@ local activeTargets = {}
 local stamp = 0
 -- The entry a pass visits the buttons for, its kind, whether its glow shows
 -- and the stack threshold its glow uses (nil: no stack glow).
-local currentEntry, currentView, currentKind, currentGlow, currentStacks
+local currentEntry, currentView, currentKind, currentGlow, currentStacks, currentPx, currentUnit, currentSecondary, currentGate
 local armed = false
 
 local Draw = C.AuraGlows
@@ -51,7 +51,12 @@ end
 
 local function Wants(entry)
     local ov, ids = entry.ov, entry.auraIDs
-    return ov ~= nil and ov.actionGlowSpell ~= nil and ids ~= nil and next(ids) ~= nil
+    if not ov or not ov.actionGlowSpell then return false end
+    if ov.glowHero and ov.glowHero > 0 and not NS.Client.isForever then
+        local active = C_ClassTalents.GetActiveHeroTalentSpec()
+        if not Public(active) or active ~= ov.glowHero then return false end
+    end
+    return ids ~= nil and next(ids) ~= nil
 end
 
 -- The action slot a button shows now: the field Blizzard's action buttons
@@ -68,7 +73,8 @@ end
 local function SlotSpell(slot)
     local kind, id, sub = GetActionInfo(slot)
     if not (Public(kind) and Public(id) and Public(sub)) then return nil end
-    if kind == "spell" or (kind == "macro" and sub == "spell") then return id end
+    if kind == "spell" then return id, true end
+    if kind == "macro" and sub == "spell" then return id, false end
 end
 
 ------------------------------------------------------------------ kinds
@@ -78,6 +84,21 @@ end
 -- record compares its kind in one step. The glow alone: GLOW_ONLY[mode].
 -- Whether the glow shows (ov.actionAuraGlow) is no part of it: the same
 -- record lights its glow or leaves it dark (Visit: rec.ov).
+-- Suite independent bars own a secure spell attribute instead of an action slot.
+function ActionGlows.IndependentSpell(button)
+    local independent = button:GetAttribute("independentfilled")
+    if not Public(independent) or independent ~= true then return end
+    local kind = button:GetAttribute("type")
+    if not Public(kind) then return end
+    local spell
+    if kind == "spell" then
+        spell = button:GetAttribute("spell")
+    elseif kind == "macro" then
+        local macro = button:GetAttribute("macro")
+        if Public(macro) and type(macro) == "number" then spell = GetMacroSpell(macro) end
+    end
+    if Public(spell) and type(spell) == "number" and spell > 0 then return spell, kind == "spell" end
+end
 local CDM = NS.CDM
 local ACTION_AURA, GLOW_HIDDEN = CDM.ACTION_AURA, CDM.ACTION_AURA_GLOW.HIDE
 -- The display's regions: its icon, the full aura, or only its duration
@@ -251,15 +272,11 @@ end
 -- generation also moves with the Text section), the button's size and the
 -- action icon; the same look makes no call. A square swipe keeps its
 -- template's texture.
-local function Styled(d, rec)
-    local lk, view = rec.lk, rec.view
-    return d.view == view and d.gen == view.styleGen and d.relook == view.relook and d.w == lk.w and d.h == lk.h
-        and d.px == lk.px and d.l == lk.l and d.r == lk.r and d.t == lk.t and d.b == lk.b and d.swipe == lk.swipe
-        and d.mgen == lk.mgen
-end
 local function StyleDisplay(rec, part)
     local d, lk, view = part.display, rec.lk, rec.view
-    if Styled(d, rec) then return end
+    if d.view == view and d.gen == view.styleGen and d.relook == view.relook and d.w == lk.w and d.h == lk.h
+        and d.px == lk.px and d.l == lk.l and d.r == lk.r and d.t == lk.t and d.b == lk.b and d.swipe == lk.swipe
+        and d.mgen == lk.mgen then return end
     d.view, d.gen, d.relook, d.w, d.h, d.px = view, view.styleGen, view.relook, lk.w, lk.h, lk.px
     d.l, d.r, d.t, d.b = lk.l, lk.r, lk.t, lk.b
     if d.icon then
@@ -373,7 +390,9 @@ end
 -- The record of this entry on the button: its own from the last pass,
 -- else one that no entry placed last pass, of the same kind.
 local function Take(list, key, kind, conditional, unit)
-    for i = 1, #list do
+    local first = list[1]
+    if first and first.key == key and first.kind == kind and first.conditional == conditional and first.unit == unit then return first end
+    for i = 2, #list do
         local rec = list[i]
         if rec.key == key and rec.kind == kind and rec.conditional == conditional and rec.unit == unit then return rec end
     end
@@ -401,6 +420,7 @@ end
 local function Switch(rec, on)
     if rec.on == on then return end
     rec.on = on
+    if on and rec.actionGate then C.DisplayRules.Resume(rec) end
     if rec.unit == "target" then activeTargets[rec] = on and true or nil end
     rec.frame:SetEnabled(on)
 end
@@ -417,18 +437,19 @@ local function Visit(button)
         list = {}
         records[button] = list
     end
-    local secondary = ov.actionGlowRequireSpell
+    local secondary, unit = currentSecondary, currentUnit
     local conditional = secondary ~= nil
-    local unit = ov.actionGlowUnit == 2 and "target" or "player"
     local rec = Take(list, entry.key, kind, conditional, unit) or NewRecord(list, button, kind, conditional, unit)
     rec.stamp, rec.free, rec.key, rec.spell = stamp, false, entry.key, ov.actionGlowSpell
-    rec.lk.w, rec.lk.h, rec.lk.px = width, height, K.Px()
+    local lk, target = rec.lk, rec.ov
+    lk.w, lk.h, lk.px = width, height, currentPx
     rec.gStyle, rec.gTint, rec.gR, rec.gG, rec.gB = view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB
-    rec.ov.auraGlow = currentGlow
-    rec.ov.glowStyle, rec.ov.glowColor = ov.glowStyle, ov.glowColor
-    rec.ov.stackGlow, rec.ov.stackGlowOp = currentStacks, ov.stackGlowOp
+    target.auraGlow = currentGlow
+    target.glowStyle, target.glowColor = ov.glowStyle, ov.glowColor
+    target.stackGlow, target.stackGlowOp = currentStacks, ov.stackGlowOp
     if kind.shows then DisplayLook(rec, view, ov) end
-    if rec.bound and not StyleBridge(rec) then
+    local bound = rec.bound
+    if bound and not StyleBridge(rec) then
         ActionGlows.pending = true
         return
     end
@@ -441,7 +462,7 @@ local function Visit(button)
         rec.secondaryIDs[secondary] = true
         rec.secondarySpell = secondary
     end
-    if not rec.bound then
+    if not bound then
         rec.frame:AddAuraSlot("glow", conditional and "HELPFUL" or rec.filter, {
             candidateFilters = { includeSpellIDs = conditional and rec.secondaryIDs or rec.ids },
             initializeFrame = function(auraButton) InitBridge(rec, auraButton) end })
@@ -450,12 +471,17 @@ local function Visit(button)
         if different then (rec.primary or rec.frame):SetAuraSlotCandidateFilters("glow", { includeSpellIDs = rec.ids }) end
         if secondChanged then rec.frame:SetAuraSlotCandidateFilters("glow", { includeSpellIDs = rec.secondaryIDs }) end
     end
+    if rec.actionGate or currentGate then
+        if rec.on == nil then rec.on = false end
+        C.DisplayRules.ConfigureGate(rec, ov)
+    end
     Switch(rec, true)
     rec.frame:Show()
 end
 
 local function Free(rec)
     rec.free = true
+    if rec.actionGate then C.DisplayRules.ConfigureGate(rec, C.EMPTY) end
     Switch(rec, false)
     rec.frame:Hide()
     Draw.ReleaseGlows(rec)
@@ -490,7 +516,8 @@ local function Follow()
             local rec = list[i]
             if not rec.free then
                 local slot = ButtonSlot(rec.button)
-                Switch(rec, slot ~= nil and SlotSpell(slot) == rec.spell)
+                local spell = slot and SlotSpell(slot) or not slot and ActionGlows.IndependentSpell(rec.button)
+                Switch(rec, spell == rec.spell)
             end
         end
     end
@@ -509,9 +536,12 @@ end
 -- sizes in the trailing pass, in combat when it ends. Subscribed only while
 -- an entry asks for a display.
 local STYLE_EVENT = "MSUFSuite.ActionBars.StyleChanged"
+local FIRE_WAKE
 local function Restyled()
     looks = looks + 1
-    ActionGlows.RouteChanged()
+    if armed then return end
+    armed = true
+    C.Wake(FIRE_WAKE, DELAY)
 end
 local function WatchStyle(on)
     if ActionGlows.styled == on then return end
@@ -548,7 +578,7 @@ function ActionGlows.Refresh()
         C.Schedule()
     end
     WatchStyle(styled)
-    if NS.IsCombatLocked() or not AuraButtons.Quiet() then
+    if NS.InCombat() or not AuraButtons.Quiet() then
         ActionGlows.pending = true
         return
     end
@@ -561,6 +591,7 @@ function ActionGlows.Refresh()
     stamp = stamp + 1
     Unwanted()
     if wanted then
+        currentPx = K.Px()
         for _, entry in pairs(C.entries) do
             local kind = kinds[entry.key]
             if kind then
@@ -568,29 +599,34 @@ function ActionGlows.Refresh()
                 currentEntry, currentView, currentKind = entry, C.views[entry.slot], kind
                 currentGlow = ov.actionAuraGlow ~= GLOW_HIDDEN
                 currentStacks = currentGlow and ov.stackGlow or nil
+                currentUnit = ov.actionGlowUnit == 2 and "target" or "player"
+                currentSecondary = not ov.glowWithout and ov.actionGlowRequireSpell or nil
+                currentGate = ov.glowHealth or ov.glowWithout
                 if currentView then visit(ov.actionGlowSpell, Visit) end
             end
         end
     end
     currentEntry, currentView, currentKind = nil, nil, nil
     Sweep()
+    if ActionGlows.gatesChanged then C.DisplayRules.WatchGates() end
 end
 
 local function Fire()
     armed = false
     if not C.M.active then return end
-    if NS.IsCombatLocked() or not AuraButtons.Quiet() then
+    if NS.InCombat() or not AuraButtons.Quiet() then
         Follow()
         ActionGlows.pending = true
         return
     end
     ActionGlows.Refresh()
 end
-local FIRE_WAKE = C.NewWake(Fire)
+FIRE_WAKE = C.NewWake(Fire)
 
 -- A slot, page, form or binding event: one trailing pass for the storm.
 -- always: the action bars started or stopped (what is wanted may change).
 function ActionGlows.RouteChanged(always)
+    if C.ActionUsableGlows.wanted then ActionGlows.revision = (ActionGlows.revision or 0) + 1 end
     if armed or not (ActionGlows.wanted or C.ActionUsableGlows.wanted or always) then return end
     armed = true
     C.Wake(FIRE_WAKE, DELAY)
@@ -601,6 +637,7 @@ function ActionGlows.Release()
     for _, list in pairs(records) do
         for i = 1, #list do Free(list[i]) end
     end
+    if ActionGlows.gatesChanged then C.DisplayRules.WatchGates() end
     WatchStyle(false)
     ActionGlows.wanted, ActionGlows.pending, ActionGlows.targetWanted = false, false, false
 end

@@ -120,6 +120,7 @@ function M:Refresh()
     if all then dirty.catalog, dirty.resolve, dirty.layout, dirty.visibility, dirty.events, dirty.keybinds = true, true, true, true, true, true end
     C.PressBridge()
     ApplyPreview()
+    C.Pulse.Edit()
     C.Effects.RecommendationWatchAnchor()
     C.Effects.RecommendationVisibility()
     C.Effects.Recommendation()
@@ -150,11 +151,16 @@ local function ForgetState()
     ResetDirty()
 end
 
+function M:HideEditPreview()
+    C.Pulse.Edit()
+end
+
 -- The options page's preview request outlives a disable: the page turns it
 -- off when it closes, and a re-enable while it is open applies it again.
 -- Each release step runs isolated (Dispatch), as Context:Release does: one
 -- that raises is reported and every later step still runs.
 function M:Disable()
+    Dispatch(C.DisplayRules.Release)
     Dispatch(C.PressBridge)
     Dispatch(C.Preview.SetMode, nil)
     Dispatch(C.Preview.ReleaseAll)

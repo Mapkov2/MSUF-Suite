@@ -24,7 +24,7 @@ local Ranks, EMPTY = C.Ranks, C.EMPTY
 local Index = { bySpell = {}, byBase = {}, byCategory = {}, byItem = {}, byEquip = {}, byTotem = {}, countedSet = {},
     cooldown = {}, gcd = {}, charged = {}, counted = {}, ranged = {}, usable = {}, proc = {}, ready = {},
     items = {}, bags = {}, aura = {}, overlay = {}, assist = {}, gated = {}, totems = {},
-    fastUsable = {}, tintUsable = {} }
+    fastUsable = {}, tintUsable = {}, overrideSounds = {} }
 C.Index = Index
 
 local ARRAYS = { "cooldown", "gcd", "charged", "counted", "ranged", "usable", "proc", "ready", "items", "bags", "aura", "overlay", "assist",
@@ -144,10 +144,10 @@ local function AddCooldown(entry, view)
         Push(Index.counted, entry)
         Index.countedSet[entry] = true
     end
-    if entry.hasRange and view and view.range then Push(Index.ranged, entry) end
+    if entry.hasRange and view and view.range and not view.numbers then Push(Index.ranged, entry) end
     -- Equipment-slot entries have no usable query or tint state to refresh.
     -- Explicit item entries still use IsUsableItem, even with an equip slot.
-    if spell and view and (view.usable or rules.readyResources)
+    if spell and view and (view.usable and not view.numbers or rules.readyResources)
         and (entry.src == "i" or not (entry.equipSlot or entry.src == "e")) then
         Push(Index.usable, entry)
         -- A visibility gate uses the same answer and deadline as its icon.
@@ -163,7 +163,8 @@ local function AddCooldown(entry, view)
     -- held combat state and remaining uses update without a spell payload.
     if item or category then Push(Index.items, entry) end
     if item or entry.hideEmpty then Push(Index.bags, entry) end
-    if entry.hasAura and entry.auraIDs and view and not view.cooldownDuration and K.Pick(ov, view, "showAura") then Push(Index.overlay, entry) end
+    if entry.hasAura and entry.auraIDs and view and not view.cooldownDuration and not view.numbers
+        and K.Pick(ov, view, "showAura") then Push(Index.overlay, entry) end
     if spell and view and view.assist then Push(Index.assist, entry) end
 end
 
@@ -181,8 +182,22 @@ end
 
 -- Rare per-spell choices route in a pass of their own, only while a choice
 -- of any specialization uses one (C.routedChoices, Settings.DecodeData):
--- "Show only when usable" (the gate list), "Show only during a spell alert"
--- (the alert events) and an item's use buff (its aura overlay).
+-- usability gates, spell alerts, replacement sounds and item aura overlays.
+function Index.SpellEntry(entry)
+    return entry.family == COOLDOWN_FAMILY and entry.base and (entry.src == "b" or entry.src == "s")
+        and not entry.equipSlot and (entry.spellCategory or 0) == 0
+end
+local function RouteSounds(entry, ov)
+    if not (ov.procSound or ov.overrideSound) or not Index.SpellEntry(entry) then return false end
+    -- Bind silently, once per base. An icon-only change may be newer than
+    -- the viewer's record when a settings change rebuilds the index.
+    local base = entry.base
+    if ov.overrideSound and ov.overrideSound ~= "" and not Index.overrideSounds[base] then
+        local id = C_Spell.GetOverrideSpell(base)
+        Index.overrideSounds[base] = not issecret(id) and type(id) == "number" and id > 0 and id or entry.spell
+    end
+    return ov.procSound and ov.procSound ~= ""
+end
 local function RouteChoices()
     local plans, views = C.plans, C.views
     for i = 1, #SLOTS do
@@ -198,9 +213,10 @@ local function RouteChoices()
                         Push(Index.gated, entry)
                     end
                     local rules = entry.cooldownRules
-                    if ov.procOnly and spell and not (rules and rules.procGlow
+                    local listen = spell and RouteSounds(entry, ov)
+                    if (listen or ov.procOnly) and spell and not (rules and rules.procGlow
                         or not rules and K.Pick(ov, view, "procGlow")) then Push(Index.proc, entry) end
-                    if ov.itemAura and entry.hasAura and entry.auraIDs and not view.cooldownDuration
+                    if ov.itemAura and entry.hasAura and entry.auraIDs and not view.cooldownDuration and not view.numbers
                         and not K.Pick(ov, view, "showAura") then Push(Index.overlay, entry) end
                 end
             end
@@ -254,6 +270,7 @@ function Index.Rebuild()
     end
     for entry in pairs(seen) do seen[entry] = nil end
     C.wipe(Index.countedSet)
+    C.wipe(Index.overrideSounds)
     local plans, views = C.plans, C.views
     local byBase = Index.byBase
     for i = 1, #SLOTS do

@@ -12,7 +12,7 @@ local C = P.CDM
 -- screen (C.state.soundQuietUntil, set by the controller).
 local Alerts = { pending = false }
 C.Alerts = Alerts
-local Pulse = C.Pulse
+local Pulse, views = C.Pulse, C.views
 
 local GetTime = GetTime
 local pairs, type, tonumber = pairs, type, tonumber
@@ -101,7 +101,7 @@ end
 
 -- Blizzard's text-to-speech with the player's chosen voice, rate and volume.
 local function Speak(text)
-    if type(text) ~= "string" or text == "" or not Public(text) then return false end
+    if not Public(text) or type(text) ~= "string" or text == "" then return false end
     local tts = C_TTSSettings
     local id = tts.GetVoiceOptionID(Enum.TtsVoiceType.Standard) or 0
     local rate, volume = tts.GetSpeechRate() or 0, tts.GetSpeechVolume() or 100
@@ -122,15 +122,21 @@ end
 -- A cooldown became ready (called by the time layer on the edge). Aura
 -- entries sound through their native registrations instead; a totem slot
 -- that empties is no cooldown coming back (no pulse, sound or speech).
-function Alerts.Ready(entry)
+function Alerts.Ready(entry, resourcesOnly)
     if not entry or entry.family == FAMILY.AURA or entry.src == "t" then return end
-    local view = C.views[entry.slot]
-    if view and view.readyPulse then Pulse.Ready(entry) end
+    local view = views[entry.slot]
+    -- Charge returns have their own visual edges. Recovering energy can
+    -- enable a sound, but is never a second cooldown completion.
+    if view and view.readyVisual and not resourcesOnly and not (entry.icon and entry.icon.pulseSpell) then
+        if entry.icon and entry.icon.customFlash then Pulse.Flash(entry.icon, view) end
+        if view.readyPulse then Pulse.Ready(entry) end
+    end
     local ov = entry.ov
     if not ov then return end
-    local sound, tts = ov.sound, ov.tts == true
+    local sound, tts = ov.sound, ov.tts
     if sound == "" then sound = nil end
-    if not sound and not tts then return end
+    if not sound and tts ~= true then return end
+    if entry.resourceMode and not entry.resourcesAvailable then return end
     local state = C.state
     if state.muteSounds then return end
     local now = GetTime()
@@ -139,7 +145,7 @@ function Alerts.Ready(entry)
     if prev and now - prev < THROTTLE then return end
     last[entry] = now
     if sound then Emit(sound) end
-    if tts then Speak(entry.name) end
+    if tts == true then Speak(entry.name) end
 end
 
 -- "Sound when used" (the cooldown started) and "Sound when a charge
@@ -161,6 +167,53 @@ local function EdgeSound(entry, value, seen)
 end
 function Alerts.Used(entry) return EdgeSound(entry, entry.ov.usedSound, usedAt) end
 function Alerts.Charge(entry) return EdgeSound(entry, entry.ov.chargeSound, chargeAt) end
+
+-- Unlike a cooldown, each glow and replacement has an explicit end. A new
+-- edge can sound immediately. If both events announce the same change in
+-- one frame, play an identical selection just once.
+local lastBase, lastValue, lastTime, lastKind
+local function SpellSound(base, value, kind)
+    if not value or value == "" or C.state.preview then return false end
+    local now = GetTime()
+    if lastTime == now and lastBase == base and lastValue == value and lastKind ~= kind then return true end
+    if not Alerts.Play(value) then return false end
+    lastBase, lastValue, lastTime, lastKind = base, value, now, kind
+    return true
+end
+function Alerts.Proc(entry)
+    return C.Index.SpellEntry(entry) and SpellSound(entry.base, entry.ov.procSound, "proc")
+end
+
+-- One observed ID per base across bars. Keep this independent of the
+-- catalog: an icon update can arrive before the viewer event, or alone.
+function Alerts.Override(base, id)
+    if not Public(base) or not Public(id) then return end
+    local observed = C.Index.overrideSounds
+    local previous = observed[base]
+    if not previous then return end
+    if id == nil or id == 0 then id = base end
+    if type(id) ~= "number" or id < 1 or previous == id then return end
+    observed[base] = id
+    if id == base or C.Ranks.on and C.Ranks.Canon(id) == C.Ranks.Canon(base) then return end
+    local list = C.Index.byBase[base]
+    for i = 1, #list do
+        local entry = list[i]
+        local ov = entry.ov
+        if ov and ov.overrideSound and C.Index.SpellEntry(entry) then
+            local filter = ov.overrideSoundSpell
+            if (not filter or filter == 0 or filter == id) and SpellSound(base, ov.overrideSound, "override") then return end
+        end
+    end
+end
+function Alerts.OverrideIcon(base)
+    if not Public(base) then return end
+    local observed = C.Index.overrideSounds
+    if base == nil then
+        for spell in pairs(observed) do Alerts.Override(spell, C_Spell.GetOverrideSpell(spell)) end
+    elseif observed[base] then
+        Alerts.Override(base, C_Spell.GetOverrideSpell(base))
+    end
+end
 
 ------------------------------------------------------------------ aura kit sounds
 -- "kit:<soundKitID>" values: aura entries play these from a sensor.
@@ -201,8 +254,12 @@ end
 -- screen, the container's hush and a 1 s throttle per entry and direction.
 local function Settle(key, at, loss, gate)
     local entry = C.entries[key]
+    if not entry or entry.family == FAMILY.COOLDOWN then return end
+    if at < (C.state.soundQuietUntil or 0) or Hushed(gate, at) or Hushed(anyGate, at) then return end
+    local view = C.views[entry.slot]
+    if not loss and view and view.auraReady and not C.state.preview then Pulse.Aura(entry, view) end
     local ov = entry and entry.ov
-    if not ov or ov == EMPTY or entry.family == FAMILY.COOLDOWN then return end
+    if not ov or ov == EMPTY or C.state.muteSounds then return end
     local value
     if loss then
         value = ov.lossSound
@@ -210,8 +267,6 @@ local function Settle(key, at, loss, gate)
         value = ov.sound
     end
     if not SensorSound(entry, value) then return end
-    local state = C.state
-    if state.muteSounds or at < (state.soundQuietUntil or 0) or Hushed(gate, at) or Hushed(anyGate, at) then return end
     local now = GetTime()
     local seen = loss and lost or gained
     local prev = seen[key]
@@ -244,17 +299,17 @@ local function FlushAura()
 end
 
 -- A sensor saw an aura entry's button show ("gain") or hide ("loss"). Only
--- entries with a kit value listen (files are native registrations); the
+-- entries with visuals or a kit listen (files are native registrations); the
 -- edge is decided one frame later (FlushAura). No aura data is read: the
 -- sensor only knows it showed. Returns whether the edge was taken.
 function Alerts.PlayAura(key, which, gate)
     local entry = type(key) == "string" and C.entries[key]
-    local ov = entry and entry.ov
-    if not ov or ov == EMPTY or entry.family == FAMILY.COOLDOWN then return false end
-    if not Alerts.AuraSensor(entry) then return false end
+    if not entry or entry.family == FAMILY.COOLDOWN then return false end
     local state = C.state
+    local view = C.views[entry.slot]
+    if not (view and view.auraReady and not state.preview) and (state.muteSounds or not Alerts.AuraSensor(entry)) then return false end
     local now = GetTime()
-    if state.muteSounds or now < (state.soundQuietUntil or 0) then return false end
+    if now < (state.soundQuietUntil or 0) then return false end
     if which == "loss" then
         lossAt[key], lossGate[key] = now, gate
     else
@@ -338,7 +393,7 @@ function Alerts.SyncAuraSounds(keepFailed)
         return
     end
     local restricted = C_Secrets.ShouldAurasBeSecret()
-    if restricted ~= nil and (not Public(restricted) or restricted) then
+    if not Public(restricted) or restricted then
         Alerts.pending = true
         return
     end
@@ -392,6 +447,7 @@ function Alerts.SyncAuraSounds(keepFailed)
 end
 
 function Alerts.ReleaseAll()
+    lastBase, lastValue, lastTime, lastKind = nil, nil, nil, nil
     Pulse.Release()
     local remove = C_UnitAuras.RemoveAuraSound
     for key, reg in pairs(have) do

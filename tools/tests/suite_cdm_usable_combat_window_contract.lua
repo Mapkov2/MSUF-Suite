@@ -121,12 +121,16 @@ do (function()
     -- hid the icon or the bar has disabled its usability tint.
     do
         local oldCost, oldOv, state = C_Spell.GetSpellPowerCost, e21.ov, cdState[201]
-        local view, oldAlerts, gained = C.views[e21.slot], C.Alerts, 0
+        local view, oldPlay, gained = C.views[e21.slot], PlaySoundFile, 0
         local tint = view.usable
         view.usable, cdState[201] = false, nil
         C_Spell.GetSpellPowerCost = function(id) if id == 201 then return { {cost=12} } end end
-        C.Alerts = { Ready = function(entry) if entry == e21 then gained = gained + 1 end end }
-        e21.ov = { hideReady=true, powerAlpha=35, powerDesat=true, readyAlpha=95 }
+        -- Count the sound itself. The visual cooldown edge can arrive while energy is still low.
+        PlaySoundFile = function(id, ...)
+            if id == 9201 then gained = gained + 1 end
+            return oldPlay(id, ...)
+        end
+        e21.ov = { hideReady=true, powerAlpha=35, powerDesat=true, readyAlpha=95, sound="file:9201" }
         C.Index.Rebuild()
         C.Flush.Mark(e21, "full")
         Run(1)
@@ -170,7 +174,7 @@ do (function()
         print("CDM mixed combat sweeps: resource=" .. fast .. " tint=" .. slow)
         usable.low, usable[202] = nil, nil
         Fire("PLAYER_REGEN_ENABLED")
-        view.usable, C.Alerts, C_Spell.GetSpellPowerCost, e21.ov, cdState[201] = tint, oldAlerts, oldCost, oldOv, state
+        view.usable, PlaySoundFile, C_Spell.GetSpellPowerCost, e21.ov, cdState[201] = tint, oldPlay, oldCost, oldOv, state
         C.Index.Rebuild()
         C.Flush.Mark(e21, "full")
         Run(1)
