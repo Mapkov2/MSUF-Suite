@@ -782,6 +782,124 @@ do
     local searchPrefs = {}
     suite.ModuleState = function() return searchPrefs end
     assert(loadfile(path .. "Pages.lua"))("MSUF_Suite_CharacterPanel", ns)
+    -- Exercise the real grouped list, its measurement cache and a cold
+    -- Statistics tab with one category larger than a frame's work.
+    local function CheckStatistics()
+        RETRIEVING_DATA = "Retrieving"
+        local width, widths, reads, notifications = methods.GetUnboundedStringWidthForText, 0, 0, 0
+        methods.GetUnboundedStringWidthForText = function(...)
+            widths = widths + 1
+            return width(...)
+        end
+        -- The generic scratch buffer can get shorter before a scale change,
+        -- for example when a search narrows a mixed report.
+        local short = { { title = "Scale", rows = { { label = "First", value = 1 } } } }
+        local extra = { label = "Second", value = 2 }
+        short[1].rows[2] = extra
+        view:ShowGroups(short)
+        short[1].rows[2] = nil
+        local originalScale = view.frame.scale or 1
+        view.frame:SetScale(originalScale * .77)
+        view:ShowGroups(short)
+        local before = widths
+        short[1].rows[2] = extra
+        view:ShowGroups(short)
+        assert(widths == before + 1, "an omitted row kept the old scale when restored")
+        view.frame:SetScale(originalScale)
+        local watcher = {}
+        function watcher:SetScript(k, v) self[k] = v end
+        watcher.RegisterEvent, watcher.UnregisterAllEvents = Noop, Noop
+        local env = setmetatable({
+            CreateFrame = function() return watcher end,
+            GetStatisticsCategoryList = function() return { 5, 6, 7, 8, 9, 10 } end,
+            GetCategoryInfo = function(id) return "Section " .. id end,
+            GetCategoryNumAchievements = function() return 80 end,
+            GetStatistic = function(c, i) reads = reads + 1 return i, false, c * 100 + i end,
+            GetAchievementInfo = function(id) return id, "Statistic " .. id .. string.rep(" wrapped", 10) end,
+        }, { __index = _G })
+        setfenv(assert(loadfile(path .. "Statistics.lua")), env)("MSUF_Suite_CharacterPanel", ns)
+        local data, observer = {}, { view = view, tab = "statistics" }
+        view:SetTabs({ { id = "statistics", label = "Statistics" } }, "statistics")
+        function observer:StatisticsVisible() return true end
+        local function Show()
+            ns.Pages.Read("statistics", data, {}, nil, observer)
+            view:ShowGroups(data)
+        end
+        function observer:StatisticsReady()
+            notifications = notifications + 1
+            Show()
+            if notifications == 1 then
+                assert(#data == 3 and #data[1].rows == 80 and #data[2].rows == 80 and data[3].title == "Retrieving" and reads < 480,
+                    "the first line must contain complete cards while other sections are pending")
+            end
+        end
+        local function Drain()
+            local count = 0
+            while watcher.OnUpdate do
+                local before = widths
+                watcher.OnUpdate()
+                count = count + 1
+                assert(count < 90 and widths - before <= 32, "unbounded measurement or unfinished statistics")
+            end
+        end
+        Show()
+        assert(reads == 0 and data[1].title == "Retrieving", "statistics read native rows on click")
+        Drain()
+        assert(notifications == 2 and #data == 6 and reads == 480, "missing early cards or completed report")
+        local layout = view.report.rowLayouts[1]
+        assert(layout[1].height > 24, "cached statistic label lost its wrapping")
+        view:ShowGroups(groups)
+        local old = widths
+        Show()
+        assert(widths == old and layout == view.report.rowLayouts[1] and reads == 480, "tab return rebuilt a warm report")
+        local scale = view.frame.scale or 1
+        view.frame:SetScale(scale * .76)
+        Show()
+        assert(widths == old and watcher.OnUpdate, "rescale measured every statistic on click")
+        Drain()
+        assert(view.report.rowLayouts[1] ~= layout and widths - old == 480 and reads == 480,
+            "changed scale kept stale geometry or reread native statistics")
+        local measured = widths
+        view.frame:Show()
+        view.frame:SetScale(scale)
+        ns.GroupLayout.Refresh(view)
+        assert(widths == measured and watcher.OnUpdate, "visible scale change measured the entire report inline")
+        Drain()
+        assert(widths - measured == 480 and reads == 480, "visible reflow lost rows or reread the client")
+        local plan = ns.Pages.CustomPlan({ cards = { { title = "Mixed", rows = {
+            { source = "level", label = "Before" }, { source = "statisticsReport", label = "" },
+            { source = "level", label = "After" },
+        } } } }, true)
+        observer.header, observer.tab = { level = 52 }, "custom1"
+        view:SetTabs({ { id = "custom1", label = "Mixed" } }, "custom1")
+        local mixed = {}
+        local function Mixed(combat)
+            ns.Pages.Custom(mixed, plan, observer, combat)
+            view:ShowGroups(mixed, combat)
+        end
+        Mixed(false)
+        local card, span = mixed[1], mixed[1].statisticBlock
+        local count = #card.rows
+        assert(count == 489 and span and span.last == count - 1 and card.rows[4].value == 1)
+        measured = widths
+        observer.header.level = 53
+        Mixed(true)
+        assert(card.statisticBlock == span and card.rows[1].value == 53 and card.rows[count].value == 53,
+            "a live update failed to reuse the report between the changed rows")
+        assert(widths - measured < 32 and #card.rows == count and reads == 480, "combat measured the offscreen report")
+        measured = widths
+        Mixed(true)
+        assert(widths == measured and reads == 480, "combat rebuilt the cached statistics")
+        Mixed(false)
+        assert(#card.rows == count and view.report.rowLayouts[1][count] and not view.report.rowLayouts[1].limit,
+            "leaving combat truncated the scrollable report")
+        ns.Pages.InvalidateCustom(plan)
+        Mixed(false)
+        assert(card.statisticBlock ~= span and #card.rows == count, "a refreshed report kept its stale layout span")
+        ns.Statistics.Drop()
+        methods.GetUnboundedStringWidthForText = width
+    end
+    CheckStatistics()
     local fullStats, previewCombat
     ns.Pages.Overview = function(data, full, combat)
         data[1], fullStats, previewCombat = groups[1], full, combat

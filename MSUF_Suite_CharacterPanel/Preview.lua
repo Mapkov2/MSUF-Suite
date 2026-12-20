@@ -178,6 +178,7 @@ function Preview:Paint(config, mode, order, tab, overrides, width)
     local combat = mode == OWN and (tab == OVERVIEW or tab == ATTRIBUTES) and Host.InCombat()
     local reputationKey = mode == OWN and Pages.ReputationKey(tab, config, definition and Pages.CustomPlan(definition))
     local switched = self.mode ~= mode or self.tab ~= tab
+    if switched and self.tab == "statistics" then NS.Statistics.Detach(self) end
     if switched then self.slot = nil end
     local showSearch = mode == OWN and Suite.CharacterHeader.TabSearchEnabled(config, tab) and not Host.InCombat()
     local searchChanged = showSearch ~= (view.tabSearch ~= nil) or view.tabSearch and view.tabSearch.config ~= config
@@ -223,6 +224,7 @@ end
 function Preview:Hide()
     if not self.view.frame:IsShown() then return end
     self:ContentChanging()
+    if self.tab == "statistics" then NS.Statistics.Detach(self) end
     self.view.frame:Hide()
     self.view:RefreshAppearance(nil)
     self.reopen = true

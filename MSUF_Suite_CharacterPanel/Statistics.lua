@@ -4,156 +4,299 @@ local Number, String, Public = NS.Number, NS.String, NS.Public
 local Statistics = {}
 NS.Statistics = Statistics
 
--- A category and a statistic each cost at most two native API calls. Large
--- Retail categories must yield inside the category as well as between them.
-local STEPS_PER_FRAME = 16
-local cached, scan, watcher, stale
-local finishedEmpty = setmetatable({}, { __mode = "k" })
+-- At most two native reads per step, including within a single large category.
+-- Measure finished groups alongside the reads, before they reach the scroll list.
+local STEPS, MEASURES = 16, 32
+local QUIET, MAX_WAIT = .35, 5
+local WEAK = { __mode = "k" }
+local viewers = setmetatable({}, WEAK)
+local cached, watcher, scan, stale, reloadNames
+local timer, due, deadline, suspended
 
-local function StopWork()
-    if watcher then
-        watcher:SetScript("OnUpdate", nil)
-        watcher:UnregisterAllEvents()
-    end
-    scan = nil
-end
-
-function Statistics.Drop(observer)
-    if observer and scan then
-        scan.waiting[observer] = nil
-        if next(scan.waiting) then return end
-    end
-    StopWork()
-    cached = nil
-    for observer in pairs(finishedEmpty) do finishedEmpty[observer] = nil end
-end
-
-local function WatchCriteria()
-    watcher:RegisterEvent("CRITERIA_UPDATE")
-    watcher:RegisterEvent("RECEIVED_ACHIEVEMENT_LIST")
-end
-
-local function Begin(job)
-    job.groups = {}
-    job.buffer = job.Buffer(job.groups)
+local function Begin()
     local categories = GetStatisticsCategoryList()
-    local keys = job.buffer.keys
+    local keys = {}
     if Public(categories) and type(categories) == "table" then
         for index, category in pairs(categories) do
             if Number(index) and Number(category) then keys[#keys + 1] = index end
         end
         table.sort(keys)
     end
-    job.categories, job.nextCategory, job.index, job.count = categories, 1, 1, 0
-    stale = nil
+    local job = { categories = categories, keys = keys, nextCategory = 1, index = 1, count = 0,
+        groups = {}, progress = {}, reloadNames = reloadNames }
+    stale, reloadNames = nil, nil
+    return job
 end
 
 local function ReadRow(job)
-    local quantity, skip, statistic = GetStatistic(job.category, job.index)
+    local quantity, skip, id = GetStatistic(job.category, job.index)
     job.index = job.index + 1
-    statistic = Number(statistic)
-    if not statistic or not Public(skip) or skip then return end
-    local name = String(select(2, GetAchievementInfo(statistic)))
+    id = Number(id)
+    if not id or not Public(skip) or skip then return end
+    local rows = job.rows
+    local index = #rows + 1
+    local prior = job.previous and job.previous.rows[index]
+    local same = prior and prior.statistic == id
+    local name = same and not job.reloadNames and prior.label or String(select(2, GetAchievementInfo(id)))
     if not name then return end
-    job.group = job.group or job.Group(job.buffer, job.title)
-    local value = String(quantity)
-    local amount = Number(quantity) or (value and Number(tonumber(value)))
-    job.Row(job.group, name, amount and amount > 0 and amount)
+    local text = String(quantity)
+    local amount = Number(quantity) or (text and Number(tonumber(text)))
+    local value = amount and amount > 0 and amount or "—"
+    if same and prior.label == name and prior.value == value then
+        rows[index] = prior
+    else
+        rows[index] = { label = name, value = value, statistic = id }
+        job.changed = true
+        if not same or prior.label ~= name or type(prior.value) ~= type(value) then job.reflow = true end
+    end
+end
+
+-- Never mutate the report being displayed. Unchanged groups keep their
+-- measured geometry, and a criteria update with identical data needs no paint.
+local function FinishCategory(job)
+    local rows, previous = job.rows, job.previous
+    if not rows or #rows == 0 then return end
+    local groups = job.groups
+    if previous and not job.changed and #rows == #previous.rows then
+        groups[#groups + 1] = previous
+    else
+        -- Numeric values have the same fixed column. New labels, extra
+        -- rows and switches to or from the empty mark need a fresh measure.
+        local reuse = previous and not job.reflow and #rows == #previous.rows
+        groups[#groups + 1] = { title = job.title, rows = rows, category = job.category,
+            statisticLayouts = reuse and previous.statisticLayouts or setmetatable({}, WEAK) }
+        job.different = true
+    end
 end
 
 local function Advance(job)
-    if not job.buffer then Begin(job) end
-    for step = 1, STEPS_PER_FRAME do
+    for step = 1, STEPS do
         if job.index <= job.count then
             ReadRow(job)
         else
-            local key = job.buffer.keys[job.nextCategory]
-            if not key then return true end
+            FinishCategory(job)
+            local key = job.keys[job.nextCategory]
+            if not key then
+                job.done = true
+                return
+            end
             job.nextCategory = job.nextCategory + 1
-            job.category, job.group = job.categories[key], nil
-            job.title = String(GetCategoryInfo(job.category))
-            job.count = Number(GetCategoryNumAchievements(job.category)) or 0
-            job.index = job.title and 1 or job.count + 1
+            local category = job.categories[key]
+            local title = String(GetCategoryInfo(category))
+            local previous = cached and cached[#job.groups + 1]
+            job.previous = previous and previous.category == category and previous.title == title and previous
+            job.category, job.title, job.rows = category, title, {}
+            job.changed, job.reflow = nil, nil
+            job.index, job.count = 1, title and Number(GetCategoryNumAchievements(category)) or 0
         end
     end
+end
+
+-- Show the first complete line of cards while the cold read continues.
+-- Never publish a partial group, replace a warm report or filter incomplete data.
+local function ShowFirstCards(observer, job, progress)
+    local columns = observer.view.report.columns
+    if progress.index <= columns then return end
+    local search = observer.view.tabSearch
+    if search and search.query and search.query ~= "" then return end
+    local first = {}
+    for i = 1, columns do first[i] = job.groups[i] end
+    first[columns + 1] = { title = RETRIEVING_DATA, rows = {} }
+    progress.first = first
+    observer:StatisticsReady()
+end
+
+local function Prepared(job)
+    local ready = true
+    for observer in pairs(viewers) do
+        if observer.tab == "statistics" then
+            local progress = job.progress[observer] or {}
+            job.progress[observer] = progress
+            if job.done or not progress.index or progress.index <= #job.groups then
+                if not NS.GroupLayout.PrepareStatistics(observer.view, job.groups, progress, MEASURES) then ready = false end
+                if not cached and not progress.first and not job.done then ShowFirstCards(observer, job, progress) end
+            end
+        end
+    end
+    return ready
+end
+
+local function Visible()
+    for observer in pairs(viewers) do
+        if not observer:StatisticsVisible() then viewers[observer] = nil end
+    end
+    return next(viewers) ~= nil
+end
+
+local function Stop()
+    if timer then
+        timer:Cancel()
+        timer = nil
+    end
+    if scan then
+        stale, reloadNames = true, reloadNames or scan.reloadNames
+        scan = nil
+    end
+    suspended, deadline = nil, nil
+    if cached then stale, reloadNames = true, true end
+    watcher:SetScript("OnUpdate", nil)
+    watcher:UnregisterAllEvents()
+end
+
+function Statistics.Detach(observer)
+    if not viewers[observer] then return end
+    viewers[observer] = nil
+    -- A valid cache keeps only its one-shot invalidation while hidden.
+    if not next(viewers) and (scan or stale or timer or not cached) then Stop() end
+end
+
+function Statistics.Drop(observer)
+    if observer then
+        Statistics.Detach(observer)
+        if next(viewers) then return end
+    end
+    if watcher then Stop() end
+    for viewer in pairs(viewers) do viewers[viewer] = nil end
+    cached, stale, reloadNames = nil, nil, nil
+end
+
+local function Suspend()
+    Stop()
+    -- No criteria, timer or OnUpdate callbacks in combat. The last complete
+    -- report can still be displayed. Only a visible reader needs a wake-up.
+    stale, reloadNames = true, true
+    -- A custom home tab reads its report before the window is shown.
+    -- Check visibility on wake, not during that first read.
+    if next(viewers) then
+        suspended = true
+        watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+end
+
+local function Watch()
+    watcher:RegisterEvent("CRITERIA_UPDATE")
+    watcher:RegisterEvent("RECEIVED_ACHIEVEMENT_LIST")
+    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+end
+
+local Update
+local function Start()
+    if NS.Host.InCombat() then return Suspend() end
+    Watch()
+    scan = Begin()
+    watcher:SetScript("OnUpdate", Update)
+end
+
+local function Refresh()
+    timer = nil
+    if not Visible() then return Stop() end
+    local delay = due - GetTime()
+    if delay > 0 then
+        timer = C_Timer.NewTimer(delay, Refresh)
+    else
+        deadline = nil
+        Start()
+    end
+end
+
+-- Slide the deadline for a burst without allocating a timer on every event.
+-- A continuous stream still gets one refresh after MAX_WAIT.
+local function Schedule()
+    local now = GetTime()
+    deadline = deadline or now + MAX_WAIT
+    due = math.min(deadline, now + QUIET)
+    if not timer then timer = C_Timer.NewTimer(QUIET, Refresh) end
 end
 
 local function Complete(job)
-    StopWork()
-    if job.buffer.count > 0 then cached = job.Finish(job.buffer, job.groups) end
-    if cached then WatchCriteria() end
+    scan = nil
+    watcher:SetScript("OnUpdate", nil)
+    local changed = not cached or job.different or #cached ~= #job.groups
+    if #job.groups > 0 then
+        cached = job.groups
+    elseif cached then
+        changed = false
+    end
+    if stale then Schedule() end
+    if not cached and not next(viewers) then Stop() end
+    for observer, state in pairs(viewers) do
+        if changed or state == "waiting" then
+            viewers[observer] = cached and "ready" or "empty"
+            observer:StatisticsReady()
+        end
+    end
 end
 
-local function Update()
+function Update()
+    if not Visible() then return Stop() end
+    if NS.Host.InCombat() then return Suspend() end
     local job = scan
-    for observer in pairs(job.waiting) do
-        if not observer:StatisticsVisible() then job.waiting[observer] = nil end
-    end
-    if not next(job.waiting) then
-        StopWork()
-        stale = true -- the cancelled scan did not refresh the cache
-        return
-    end
-    if NS.Host.InCombat() then
-        watcher:SetScript("OnUpdate", nil)
-        watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
-        return
-    end
-    if not Advance(job) then return end
-    Complete(job)
-    for observer in pairs(job.waiting) do
-        -- An empty result is delivered to its waiting paint once. The next
-        -- independent read retries data the client may not have loaded yet.
-        if not cached then finishedEmpty[observer] = true end
-        observer:StatisticsReady()
-    end
+    if not job.done then Advance(job) end
+    if Prepared(job) and job.done then Complete(job) end
 end
 
 local function OnEvent(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then return Suspend() end
     if event == "PLAYER_REGEN_ENABLED" then
-        if scan then
-            watcher:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if not suspended then return end
+        suspended = nil
+        watcher:UnregisterEvent(event)
+        if Visible() then Start() end
+        return
+    end
+    stale = true
+    if event == "RECEIVED_ACHIEVEMENT_LIST" then reloadNames = true end
+    if scan then return end
+    if not next(viewers) or not timer and not Visible() then return Stop() end
+    Schedule()
+end
+
+local function NeedLayout(observer)
+    if not cached or not observer or observer.tab ~= "statistics" then return false end
+    if NS.GroupLayout.StatisticsReady(observer.view, cached) then return false end
+    viewers[observer] = "waiting"
+    if not scan and not timer and not suspended then
+        if NS.Host.InCombat() then
+            Suspend()
+        else
+            scan = { groups = cached, done = true, progress = {} }
             watcher:SetScript("OnUpdate", Update)
         end
-    elseif scan then
-        -- Never restart: criteria fire constantly in raids and Mythic+.
-        -- The next read after this scan starts one follow-up scan.
-        stale = true
-    elseif cached then
-        stale = true
-        watcher:UnregisterAllEvents()
-    else
-        Statistics.Drop()
+    end
+    return true
+end
+
+-- Keep the visible list scrollable while its new text metrics are measured.
+function Statistics.Reflow(view)
+    for observer in pairs(viewers) do
+        if observer.view == view then return (not cached and scan ~= nil) or NeedLayout(observer) end
     end
 end
 
--- Publish only complete groups; a stale cache stays readable while its
--- replacement scans. Multiple paints and preview windows join a single scan
--- without spending another frame's budget.
-function Statistics.Read(groups, Buffer, Group, Row, Finish, observer)
-    if observer and finishedEmpty[observer] then
-        finishedEmpty[observer] = nil
-        if not cached then return nil end
+function Statistics.Read(groups, observer)
+    if observer then
+        local previous = viewers[observer]
+        viewers[observer] = "ready"
+        if previous == "empty" and not cached then return nil end
     end
-    if not scan and (stale or not cached) then
+    if not scan and not timer and not suspended and (stale or not cached) then
         if not watcher then
             watcher = CreateFrame("Frame")
             watcher:SetScript("OnEvent", OnEvent)
         end
-        scan = { Buffer = Buffer, Group = Group, Row = Row, Finish = Finish, waiting = {} }
-        WatchCriteria()
-        if not NS.Host.InCombat() and Advance(scan) then
-            Complete(scan)
-        else
-            watcher:SetScript("OnUpdate", Update)
+        Start()
+        -- A direct read without a window can resolve a small report inline.
+        if not observer and scan then
+            Advance(scan)
+            if scan.done then Complete(scan) end
         end
     end
-    if scan and observer then scan.waiting[observer] = true end
-    if not cached then
-        if scan then return nil, true end
-        return nil
-    end
-    for i = 1, #cached do groups[i] = cached[i] end
-    for i = #groups, #cached + 1, -1 do groups[i] = nil end
+    if NeedLayout(observer) then return nil, true end
+    local progress = observer and scan and scan.progress[observer]
+    local search = observer and observer.view and observer.view.tabSearch
+    local report = cached or progress and (not search or not search.query or search.query == "") and progress.first
+    if not report then return nil, scan ~= nil or timer ~= nil or stale end
+    for i = 1, #report do groups[i] = report[i] end
+    for i = #groups, #report + 1, -1 do groups[i] = nil end
     return groups
 end

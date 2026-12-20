@@ -109,6 +109,7 @@ end
 
 local function OnClose()
     if not Module.kind then return end
+    NS.Statistics.Detach(Module)
     if Module.kind == INSPECT then
         Inspect.Cancel()
         StopRecovery()
@@ -331,7 +332,7 @@ end
 function NS.BindPanelLifecycle(valueModule, valuePlayer, valueInspect)
     Module, PLAYER, INSPECT = valueModule, valuePlayer, valueInspect
     function Module:StatisticsVisible()
-        return self.running and self.kind and self.view.frame:IsVisible()
+        return self.running and self.kind and not self.view:IsMinimized() and self.view.frame:IsVisible()
             and (self.tab == "statistics" or self.custom and self.custom.data.statistics)
     end
     function Module:StatisticsReady()

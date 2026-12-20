@@ -70,43 +70,127 @@ local function WrappedHeight(font, text, width, needed)
     return ceil(Number(font:GetStringHeight()) or 0)
 end
 
-local function MeasureRow(geometry, values, width, metrics, barSpace, force)
-    local label = ReadText(values.label)
-    -- Restricted stats are sent only to the visible row's native formatter.
-    local value = not values.displayFormat and ReadText(values.value) or nil
-    if not force and geometry.label == label and geometry.value == value and geometry.barSpace == barSpace then return end
-    geometry.label, geometry.value, geometry.barSpace = label, value, barSpace
-
+local function MeasureRow(geometry, label, value, width, metrics, barSpace)
     local available = width - 2 * BAR_INSET - TEXT_GAP
     local leftWidth = min(available - 1, floor(width / 2 + 8))
-    local rightNeeded = NeededWidth(metrics.right, value, metrics.padding)
+    local rightNeeded = value and NeededWidth(metrics.right, value, metrics.padding) or 0
     local leftNeeded = NeededWidth(metrics.left, label, metrics.padding)
     if rightNeeded > available - leftWidth then
         local minLabel = min(leftWidth, max(floor(available / 3), leftNeeded))
         leftWidth = max(minLabel, min(leftWidth, available - rightNeeded))
     end
     local leftHeight = WrappedHeight(metrics.left, label, leftWidth, leftNeeded)
-    local rightHeight = WrappedHeight(metrics.right, value, available - leftWidth, rightNeeded)
+    local rightHeight = value and WrappedHeight(metrics.right, value, available - leftWidth, rightNeeded) or 0
     geometry.split = BAR_INSET + leftWidth
     geometry.height = max(GROUP_ROW, max(leftHeight, rightHeight) + 6 + barSpace)
 end
 
-local function LayoutRows(list, rowLayout, rows, metrics)
-    local width, top = list.rowWidth, GROUP_HEADER
-    local force = rowLayout.width ~= width or rowLayout.revision ~= metrics.revision
-    rowLayout.width, rowLayout.revision = width, metrics.revision
-    for i, values in ipairs(rows) do
+local function MeasureRange(list, rowLayout, rows, metrics, force, top, first, last)
+    local width = list.rowWidth
+    for i = first, last do
+        local values = rows[i]
         local geometry = rowLayout[i]
         if not geometry then
             geometry = {}
             rowLayout[i] = geometry
         end
         local barSpace = values.reputationFill ~= nil and (list.view.reputationHeight + BAR_BOTTOM) or 0
-        MeasureRow(geometry, values, width, metrics, barSpace, force)
+        local label = ReadText(values.label)
+        -- Restricted stats are sent only to the visible row's native formatter.
+        local value = not values.displayFormat and ReadText(values.value) or nil
+        if force or geometry.label ~= label or geometry.value ~= value or geometry.barSpace ~= barSpace then
+            geometry.label, geometry.value, geometry.barSpace = label, value, barSpace
+            MeasureRow(geometry, label, value, width, metrics, barSpace)
+        end
         geometry.top = top
         top = top + geometry.height
     end
+    return top
+end
+
+local function LayoutRows(list, layout, group, metrics)
+    local width, rows, block = list.rowWidth, group.rows, group.statisticBlock
+    local force = layout.width ~= width or layout.revision ~= metrics.revision
+    -- Fixed combat canvases never scroll. Even the largest upward offset
+    -- cannot bring later rows into view. The complete report stays intact.
+    local limit = block and not list.scroll and min(#rows, ceil((list.height + VERTICAL_INSET) / GROUP_ROW)) or nil
+    layout.limit = limit
+    local last = limit or #rows
+    if force then
+        layout.width, layout.revision, layout.block = width, metrics.revision, nil
+        -- A filtered or clipped report may grow again at the new scale.
+        for i = #layout, last + 1, -1 do layout[i] = nil end
+    end
+    if not block then
+        layout.block = nil
+        return MeasureRange(list, layout, rows, metrics, force, GROUP_HEADER, 1, last) + 5
+    end
+    local top = MeasureRange(list, layout, rows, metrics, force, GROUP_HEADER, 1, min(last, block.start))
+    if last > block.start then
+        local finish = min(last, block.last)
+        if force or block ~= layout.block or top ~= layout.blockTop or finish ~= layout.blockEnd then
+            layout.block, layout.blockTop, layout.blockEnd = block, top, finish
+            layout.afterBlock = MeasureRange(list, layout, rows, metrics, force, top, block.start + 1, finish)
+        end
+        top = MeasureRange(list, layout, rows, metrics, force, layout.afterBlock, finish + 1, last)
+    end
     return top + 5
+end
+
+-- Statistics groups are immutable once published. Keep their geometry separate
+-- from the scratch rows shared by the other reports, including search results.
+local function StatisticRows(group, metrics, width, budget)
+    local layouts = group.statisticLayouts
+    local layout = layouts[metrics]
+    if not layout or layout.width ~= width or layout.revision ~= metrics.revision then
+        layout = { width = width, revision = metrics.revision, top = GROUP_HEADER }
+        layouts[metrics] = layout
+    end
+    local rows, done = group.rows, #layout
+    local last = min(#rows, done + budget)
+    local top = layout.top
+    for i = done + 1, last do
+        local geometry = { top = top }
+        -- Statistics has already resolved each label to public text.
+        local row = rows[i]
+        MeasureRow(geometry, row.label, ReadText(row.value), width, metrics, 0)
+        layout[i] = geometry
+        top = top + geometry.height
+    end
+    layout.top = top
+    return layout, last - done
+end
+
+-- A second viewer and a rescaled window can share the data, but need their
+-- own line breaks. Never charge the whole cold measure to the opening click.
+function Layout.StatisticsReady(view, groups)
+    local list, metrics = view.report, TextMetrics(view)
+    local width = (list.width - (list.columns - 1) * GROUP_GAP) / list.columns
+    for i = 1, #groups do
+        local group = groups[i]
+        local rows = group.statisticLayouts[metrics]
+        if not rows or rows.width ~= width or rows.revision ~= metrics.revision or #rows ~= #group.rows then return false end
+    end
+    return true
+end
+
+-- The previous page can still own the list, so derive the unshifted
+-- report width without changing any visible rows or the scroll range.
+function Layout.PrepareStatistics(view, groups, progress, budget)
+    local list, metrics = view.report, TextMetrics(view)
+    local width = (list.width - (list.columns - 1) * GROUP_GAP) / list.columns
+    if progress.revision ~= metrics.revision or progress.width ~= width or progress.list ~= list then
+        progress.revision, progress.width, progress.list, progress.index = metrics.revision, width, list, 1
+    end
+    while progress.index <= #groups do
+        local group = groups[progress.index]
+        local rows, measured = StatisticRows(group, metrics, width, budget)
+        if #rows < #group.rows then return false end
+        progress.index = progress.index + 1
+        budget = budget - measured
+        if budget == 0 then break end
+    end
+    return progress.index > #groups
 end
 
 -- Offsets do not reflow the authored grid. Extra reach is reserved only for
@@ -126,12 +210,15 @@ local function Build(list, groups)
     local metrics = groups[1] and TextMetrics(list.view)
     for i = 1, #groups do
         local group = groups[i]
-        local rowLayout = list.rowLayouts[i]
-        if not rowLayout then
-            rowLayout = {}
-            list.rowLayouts[i] = rowLayout
+        local rowLayout, height = list.rowLayouts[i]
+        if group.statisticLayouts then
+            rowLayout = StatisticRows(group, metrics, list.rowWidth, #group.rows)
+            height = rowLayout.top + 5
+        else
+            if not rowLayout or rowLayout.top then rowLayout = {} end
+            height = LayoutRows(list, rowLayout, group, metrics)
         end
-        local height = LayoutRows(list, rowLayout, group.rows, metrics)
+        list.rowLayouts[i] = rowLayout
         local position = group.layout
         if position then
             above = max(above, position.y + position.rowUp)
@@ -580,6 +667,7 @@ end
 
 function Layout.Refresh(view)
     if view.embedded or view:IsMinimized() or not view.frame:IsShown() then return end
+    if view.tab == "statistics" and NS.Statistics.Reflow(view) then return end
     local list, fixed
     if view.gear and view.gear.panelShown then
         list, fixed = view.rail, view.combatRail

@@ -37,7 +37,8 @@ Pages.Events = {
     pvp = Forever and { "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }
         or { "HONOR_XP_UPDATE", "HONOR_LEVEL_UPDATE" },
     currency = { "CURRENCY_DISPLAY_UPDATE" },
-    statistics = { "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST" },
+    -- Statistics owns its invalidation. Only a changed report requests a paint.
+    statistics = {},
 }
 
 local reputationEvents = { unpack(Pages.Events.reputation) }
@@ -83,6 +84,7 @@ local function Group(buffer, title, action, collapsed, depth, layout)
     end
     buffer.count, group.count = index, 0
     group.title, group.action, group.collapsed, group.depth = title, action, collapsed, depth
+    if group.layout ~= layout then group.statisticBlock = nil end
     group.layout = layout
     return group
 end
@@ -580,6 +582,7 @@ local function ReadCustomData(plan, state, combat, config)
                         end
                     else
                         Pages.Read(domain, value, config, nil, state)
+                        if domain == "statistics" then entry.statisticsVersion = (entry.statisticsVersion or 0) + 1 end
                     end
                 end
             end
@@ -605,10 +608,20 @@ local function AppendCustomData(group, row, state)
     local report = data.value
     Row(group, label, state and (#report > 0 and "" or NO_DATA) or REPORT, row)
     if not state then return end
+    -- Mixed cards can repaint for other live values. Reuse this report at its original position.
+    local version, block = data.statisticsVersion, group.statisticBlock
+    if version and block and block.version == version and group.count == block.start then
+        group.count = block.last
+        return
+    end
+    local start = group.count
     for _, section in ipairs(report) do
         if section.title ~= label then Row(group, section.title, "", row) end
-        for _, value in ipairs(section.rows) do CopyCustomValue(group, value, value.label, row) end
+        for _, value in ipairs(section.rows) do
+            if version then Row(group, value.label, value.value, row) else CopyCustomValue(group, value, value.label, row) end
+        end
     end
+    if version then group.statisticBlock = { start = start, last = group.count, version = version } end
 end
 
 local sampleLabels = {}
@@ -756,7 +769,7 @@ local function ReadHonor(buffer)
     PvPRow(group, Text("Honor progress"), Progress(Number(UnitHonor("player")), Number(UnitHonorMax("player"))))
 end
 
--- Statistics.lua reads and caches the Statistics page; Pages.Read hands it the buffer helpers.
+-- Statistics owns its immutable rows. Other pages can keep using the shared scratch buffer.
 local readers = {
     reputation = ReadReputation,
     skills = Forever and ReadSkills or ReadProfessions, pvp = Forever and ReadPvP or ReadHonor,
@@ -765,7 +778,7 @@ local readers = {
 function Pages.Read(tab, groups, config, catalog, observer)
     local loading
     if tab == "statistics" then
-        local ready, pending = NS.Statistics.Read(groups, Buffer, Group, Row, Finish, observer)
+        local ready, pending = NS.Statistics.Read(groups, observer)
         if ready then return groups end
         loading = pending
     end

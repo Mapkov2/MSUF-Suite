@@ -430,9 +430,10 @@ local function PaintCard(list, card, index, offset)
     local top = offset - card.panelY
     local position = group.layout
     local above, below = position and position.rowUp or 0, position and position.rowDown or 0
-    local first = GroupLayout.FirstRow(geometry, #group.rows, top - below)
+    local count = geometry.limit or #group.rows
+    local first = GroupLayout.FirstRow(geometry, count, top - below)
     local bottom, used = top + list.height + above, 0
-    for i = first, #group.rows do
+    for i = first, count do
         local bounds = geometry[i]
         if bounds.top >= bottom then break end
         used = used + 1

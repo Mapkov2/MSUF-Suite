@@ -50,6 +50,7 @@ local function CheckClient(forever)
     env.UnitHonorMax = Native("honorMax", false, function() return 10 end)
     -- Statistics: two categories; the first statistic of the second is skipped.
     local statCalls, emptyList, large, locked = 0, false, false, false
+    local bonus, revision = 0, ""
     ns.Host.InCombat = function() return locked end
     env.RETRIEVING_DATA = "Retrieving data"
     local function Stat(id, fn)
@@ -74,10 +75,27 @@ local function CheckClient(forever)
     env.GetCategoryNumAchievements = Stat("categoryCount", function() return large and 80 or 2 end)
     env.GetStatistic = Stat("statistic", function(category, index)
         if category == 20 and index == 1 then return "--", true, 2001 end
-        return tostring(category * 10 + index), false, category * 100 + index
+        return tostring(category * 10 + index + (category == 1 and index == 1 and bonus or 0)), false, category * 100 + index
     end)
-    env.GetAchievementInfo = Stat("achievement", function(id) return id, "Statistic " .. id end)
-    local watchers = {}
+    env.GetAchievementInfo = Stat("achievement", function(id) return id, "Statistic " .. id .. revision end)
+    local watchers, now, scheduled, created = {}, 0, nil, 0
+    env.GetTime = function() return now end
+    env.C_Timer = { NewTimer = function(delay, callback)
+        assert(not scheduled and not locked, "concurrent or in-combat statistics timer")
+        scheduled = { callback = callback, due = now + delay }
+        created = created + 1
+        function scheduled:Cancel()
+            assert(self == scheduled)
+            scheduled = nil
+        end
+        return scheduled
+    end }
+    local function Fire()
+        local timer = assert(scheduled, "missing statistics refresh")
+        scheduled = nil
+        now = math.max(now, timer.due)
+        timer.callback()
+    end
     env.CreateFrame = function(kind)
         assert(kind == "Frame" and #watchers == 0, "the statistics cache created more than one watcher")
         local frame = { events = {} }
@@ -154,6 +172,7 @@ local function CheckClient(forever)
         StatisticsVisible = function() return visible end,
         StatisticsReady = function() completed = completed + 1 end,
     }
+    assert(#ns.Pages.Events.statistics == 0, "criteria events still repaint the whole report independently of the reader")
     local function Request()
         local start = statCalls
         ns.Pages.Read("statistics", groups, {}, nil, observer)
@@ -197,6 +216,10 @@ local function CheckClient(forever)
     until not watcher.OnUpdate
     assert(calls.categories == before and completed == 1 and frames > 2, "a criteria update restarted the running scan")
     Request()
+    assert(scheduled and calls.categories == before and not watcher.OnUpdate, "paint started an immediate follow-up scan")
+    bonus = 9
+    local old, unchanged, nameReads = groups[1], groups[2], calls.achievement
+    Fire()
     assert(calls.categories == before + 1 and #groups == 26 and groups[1].title == "Category 1",
         "a criteria change hid the finished statistics or skipped its follow-up scan")
     Request()
@@ -209,6 +232,52 @@ local function CheckClient(forever)
         and #groups[1].rows == 80 and #groups[20].rows == 79 and groups[26].title == "Category 26"
         and groups[26].rows[80].label == "Statistic 2680" and groups[26].rows[80].value == 340,
         "staged statistics changed the native rows, display order or warm cache")
+    assert(old.rows[1].value == 11 and groups[1].rows[1].value == 20 and groups[2] == unchanged,
+        "an updated statistic changed the published report in place or rebuilt the other groups")
+    assert(calls.achievement == nameReads, "unchanged statistic IDs reread their names")
+    local timers = created
+    for i = 1, 150 do
+        now = now + .01
+        watcher.OnEvent(watcher, "CRITERIA_UPDATE")
+    end
+    assert(created == timers + 1 and not watcher.OnUpdate, "the event burst scheduled more than one refresh")
+    Fire()
+    assert(scheduled and not watcher.OnUpdate, "an early timer fired during the burst")
+    Fire()
+    repeat Tick() until not watcher.OnUpdate
+    assert(completed == 2 and not scheduled and calls.achievement == nameReads, "identical statistics repainted or reloaded labels")
+
+    watcher.OnEvent(watcher, "CRITERIA_UPDATE")
+    before = statCalls
+    watcher.OnEvent(watcher, "PLAYER_REGEN_DISABLED")
+    locked = true
+    assert(not scheduled and not watcher.OnUpdate and next(watcher.events) == "PLAYER_REGEN_ENABLED"
+        and not next(watcher.events, "PLAYER_REGEN_ENABLED"), "combat retained a timer, frame callback or criteria event")
+    for i = 1, 20 do Request() end
+    assert(not watcher.OnUpdate and statCalls == before and groups[1].rows[1].value == 20, "combat refreshed statistics")
+    locked = false
+    watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+    Tick()
+    watcher.OnEvent(watcher, "PLAYER_REGEN_DISABLED")
+    assert(not scheduled and not watcher.OnUpdate and not watcher.events.CRITERIA_UPDATE
+        and not watcher.events.RECEIVED_ACHIEVEMENT_LIST, "the combat edge failed to disarm a running scan")
+    locked = true
+    Request()
+    ns.Statistics.Detach(observer)
+    assert(not next(watcher.events) and not watcher.OnUpdate, "closing in combat retained deferred work")
+    locked = false
+    Request()
+    repeat Tick() until not watcher.OnUpdate
+    assert(completed == 2, "an identical post-combat scan repainted")
+    revision = " updated"
+    watcher.OnEvent(watcher, "RECEIVED_ACHIEVEMENT_LIST")
+    Fire()
+    repeat Tick() until not watcher.OnUpdate
+    Request()
+    assert(completed == 3 and groups[1].rows[1].label == "Statistic 101 updated", "list refresh kept a stale name")
+    watcher.OnEvent(watcher, "CRITERIA_UPDATE")
+    ns.Statistics.Detach(observer)
+    assert(not scheduled and not watcher.OnUpdate and not next(watcher.events), "hidden report retained its timer")
     ns.Statistics.Drop()
     Request()
     local previewReady = 0
@@ -220,7 +289,22 @@ local function CheckClient(forever)
     ns.Statistics.Drop(observer)
     assert(watcher.OnUpdate, "disabling the character panel cancelled its visible options preview")
     repeat Tick() until not watcher.OnUpdate
-    assert(completed == 2 and previewReady == 1, "completion went to the wrong statistics viewer")
+    assert(completed == 3 and previewReady == 1, "completion went to the wrong statistics viewer")
+    -- A custom home tab reads before Show. The module can paint after combat
+    -- before this watcher's PLAYER_REGEN_ENABLED callback runs.
+    ns.Statistics.Drop()
+    visible, locked, before = false, true, statCalls
+    Request()
+    assert(watcher.events.PLAYER_REGEN_ENABLED and statCalls == before and not watcher.OnUpdate,
+        "an opening window lost its post-combat refresh")
+    visible, locked = true, false
+    before = calls.categories
+    Request()
+    watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+    assert(calls.categories == before + 1 and watcher.OnUpdate, "two scans started on leaving combat")
+    repeat Tick() until not watcher.OnUpdate
+    assert(completed == 4 and not scheduled and not watcher.OnUpdate, "post-combat statistics did not settle")
+    ns.Statistics.Drop()
 end
 
 CheckClient(false)
