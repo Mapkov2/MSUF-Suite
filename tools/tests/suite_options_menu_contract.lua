@@ -4830,6 +4830,7 @@ assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Theme.lua"))("MSUF_Suite_Skin", s
 local ScrollTheme = skin.Theme
 skin.Theme = {
     StyleProfile = ScrollTheme.StyleProfile,
+    IsAllSolidSurfaces = ScrollTheme.IsAllSolidSurfaces,
     GetWindowAnimationMode = ScrollTheme.GetWindowAnimationMode,
     GetScrollBehavior = ScrollTheme.GetScrollBehavior,
     SetScrollBehavior = ScrollTheme.SetScrollBehavior,

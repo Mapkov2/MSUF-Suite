@@ -234,7 +234,7 @@ themeListeners.surfaceGeneration = function() paint.generation = paint.generatio
 local ns = {
     Client = { isForever = true, IsGamepadUI = function() return gamepadUI end },
     DB = { theme = { look = "foreverGlass" } },
-    Theme = { GetColor = function() return 0.7, 0.5, 0.3, 1 end },
+    Theme = { IsSolidScope = function() return false end, GetColor = function() return 0.7, 0.5, 0.3, 1 end },
     Registry = { AddListener = function(owner, callback) themeListeners[owner] = callback end, QueueJob = QueueJob,
         GetSurface = function(target) return target.surface end },
     SuiteOwnership = { Owns = function() return false end, Owned = function() return false end },

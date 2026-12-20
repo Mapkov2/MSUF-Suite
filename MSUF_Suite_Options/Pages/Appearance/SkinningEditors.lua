@@ -1,11 +1,20 @@
 local _, P = ...
 -- Skinning uses the engine's settings and color editors, the catalog's toast controls,
 -- the font path editor, Micro Bar presets and the addon windows overlay.
-local M, W, T, Tr = P.M, P.W, P.T, P.Tr
+local M, W, T, Tr, HM = P.M, P.W, P.T, P.Tr, P.HM
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Kit, Store = P.SkinPageKit, P.SkinningStore
 local Editors = {}
 P.SkinningEditors = Editors
 local PAGE, TOAST = "suite_skin", "bnetToast"
+local GEAR_ICON = "Interface\\Buttons\\UI-OptionsButton"
+local SOLID_SCOPES = {
+    { "windows", "Blizzard windows" },
+    { "options", "Options and Edit Mode" },
+    { "mapQuests", "World Map and Quests" },
+    { "popups", "Popups and menus" },
+    { "addons", "Addon skins" },
+}
 
 ------------------------------------------------------------------ gates
 -- A row with `unavailable() -> reason` stays visible but inert while it
@@ -103,6 +112,101 @@ function Editors.PreviewStyles(widget, skin, ui)
     end)
 end
 
+local function CountSolidScopes(skin)
+    local scopes = skin and skin.DB and skin.DB.theme and skin.DB.theme.solidSurfaceScopes
+    local enabled, total = 0, #SOLID_SCOPES
+    for index = 1, total do
+        if type(scopes) ~= "table" or scopes[SOLID_SCOPES[index][1]] ~= false then
+            enabled = enabled + 1
+        end
+    end
+    return enabled, total
+end
+
+local function OpenSolidScopesMenu(button, skin)
+    if P.Combat() or not skin then return end
+    P.AnchoredContextMenu(button, function(_, menu)
+        menu:CreateTitle(Tr("Solid background areas"))
+        for _, entry in ipairs(SOLID_SCOPES) do
+            local scope, label = entry[1], entry[2]
+            menu:CreateCheckbox(Tr(label), function()
+                local scopes = skin.DB.theme.solidSurfaceScopes
+                return type(scopes) ~= "table" or scopes[scope] ~= false
+            end, function()
+                if P.Combat() then return end
+                local scopes = skin.DB.theme.solidSurfaceScopes
+                local nextOn = type(scopes) == "table" and scopes[scope] == false
+                Kit.Change(skin, label, "theme.solidSurfaces", function()
+                    return skin.Theme.SetSolidSurfaceScope(scope, nextOn)
+                end)
+            end)
+        end
+        menu:CreateDivider()
+        menu:CreateButton(Tr("Select all"), function()
+            if P.Combat() then return end
+            Kit.Change(skin, "Solid backgrounds", "theme.solidSurfaces", function()
+                return skin.Theme.SetSolidSurfaceScope("all", true)
+            end)
+        end)
+        menu:CreateButton(Tr("Clear all"), function()
+            if P.Combat() then return end
+            Kit.Change(skin, "Solid backgrounds", "theme.solidSurfaces", function()
+                return skin.Theme.SetSolidSurfaceScope("all", false)
+            end)
+        end)
+    end, true)
+end
+
+local function AttachSolidScopesGear(env, row)
+    local skin = Store.Loaded()
+    if not (skin and skin.Theme and skin.Theme.SetSolidSurfaceScope) then return end
+    local gear = PixelLayoutRegion(CreateFrame("Button", nil, row.frame))
+    gear:SetSize(20, 20)
+    gear:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -26, -2)
+    local icon = PixelLayoutRegion(gear:CreateTexture(nil, "ARTWORK"))
+    icon:SetSize(14, 14)
+    icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
+    icon:SetTexture(GEAR_ICON)
+    icon:SetDesaturated(true)
+    local hover = gear:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints(gear)
+    hover:SetColorTexture(1, 1, 1, 0.10)
+    HM.SkipHistoryCheckpoint(gear)
+    HM.ExcludeFromSearch(gear, row.frame)
+    local hovered = false
+    local function PaintGear()
+        local enabled, total = CountSolidScopes(skin)
+        local custom = skin.DB and skin.DB.theme and skin.DB.theme.solidSurfaces == true and enabled < total
+        local c = hovered and (T.colors.text or T.colors.accent)
+            or custom and (T.colors.accent or T.colors.text)
+            or (T.colors.muted or T.colors.text)
+        icon:SetVertexColor(c[1], c[2], c[3], hovered and 1 or custom and 0.95 or 0.78)
+    end
+    gear:SetScript("OnEnter", function()
+        hovered = true
+        PaintGear()
+    end)
+    gear:SetScript("OnLeave", function()
+        hovered = false
+        PaintGear()
+    end)
+    gear:SetScript("OnClick", function(self) OpenSolidScopesMenu(self, skin) end)
+    if M.AddTooltip then
+        M.AddTooltip(gear, Tr("Solid background areas"), function()
+            local enabled, total = CountSolidScopes(skin)
+            local base = Tr("Choose which areas use solid backgrounds.")
+            if enabled < total then
+                return base .. "\n" .. string.format(Tr("%d of %d areas selected."), enabled, total)
+            end
+            return base
+        end, { hook = true })
+    end
+    PaintGear()
+    M.TrackRefresh(env.ctx, PaintGear)
+    if row.refreshers then row.refreshers[#row.refreshers + 1] = PaintGear end
+    row.solidScopesGear = gear
+end
+
 ------------------------------------------------------------------ skin rows
 -- HostRow of the Skinning editor: a skin key's own row (nil engine or a key
 -- this client has no row for: nothing).
@@ -117,7 +221,11 @@ function Editors.SkinRow(mod, env, row, spec)
     local y = mod.rows.PlainRows(env, row, { Store.Placed(data, env.sectionId) }, spec.keys)
     local widget = row.widgets[#row.widgets]
     Decorate(env.ctx, widget, data)
-    if widget and env.ui and spec.keys[1] == "skin:theme.look" then Editors.PreviewStyles(widget, Store.Loaded(), env.ui) end
+    if widget and env.ui and spec.keys[1] == "skin:theme.look" then
+        P.SkinningLooks.dropdown = row.frame
+        Editors.PreviewStyles(widget, Store.Loaded(), env.ui)
+    end
+    if spec.keys[1] == "skin:theme.solidSurfaces" then AttachSolidScopesGear(env, row) end
     -- A checklist row (a window, a category, an addon) names the window the sample shows.
     if env.part and env.part.row.checklist and widget and widget.HookScript then
         widget:HookScript("OnClick", function()

@@ -8,7 +8,7 @@ NS.AddonMenus = Menus
 local Safety = NS.Safety
 local roots = { Frame = true, Window = true }
 local paintedRoots = setmetatable({}, { __mode = "k" })
-local mode = { role = "shell", allowImplicitProtected = false, maxDepth = 0, maxNodes = 0, registerDynamicRows = false }
+local mode = { role = "shell", allowImplicitProtected = false, maxDepth = 0, maxNodes = 0, registerDynamicRows = false, solidScope = "addons" }
 
 local function Enabled(state)
     return NS.AddonSkins.IsEnabled("aceGUI")

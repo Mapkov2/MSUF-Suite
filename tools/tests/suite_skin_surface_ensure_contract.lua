@@ -190,8 +190,16 @@ Check(Surface.Ensure(row, spec) ~= nil and paints > 0, "the first Ensure did not
 paints = 0
 for _ = 1, 100 do Surface.Ensure(row, spec) end
 Check(paints == 0, ("a current row surface was painted again %d times by row initialization"):format(paints))
+for _, domain in ipairs({ "chatColor", "readability", "tooltipStyle" }) do
+    NS.Registry.NotifyListeners(domain, "unrelated")
+    Surface.Ensure(row, spec)
+    Check(paints == 0, domain .. " expired an unrelated material")
+end
+NS.Registry.NotifyListeners("color", "buttonFill")
+Surface.Ensure(row, spec)
+Check(paints == 0, "button color expired a card")
 -- A settings change makes the next Ensure paint once.
-NS.Registry.NotifyListeners("color", "accent")
+NS.Registry.NotifyListeners("color", "card")
 Surface.Ensure(row, spec)
 Check(paints > 0, "a row kept its old paint after a settings change")
 paints = 0
@@ -232,7 +240,7 @@ for _ = 1, 50 do Surface.SetActive(selectable, true) end
 Check(paints == 0, ("an unchanged selection was painted again %d times"):format(paints))
 Surface.SetActive(selectable, false)
 Check(paints > 0 and NS.Registry.GetSurface(selectable).active == false, "a new selection state was not painted")
-NS.Registry.NotifyListeners("color", "accent")
+NS.Registry.NotifyListeners("color", "borderSoft")
 paints = 0
 Surface.SetActive(selectable, false)
 Check(paints > 0, "SetActive kept a stale paint after a settings change")

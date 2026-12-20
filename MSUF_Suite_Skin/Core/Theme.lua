@@ -120,20 +120,10 @@ end
 -- raised layers, borders, controls, and finally the exact accent.
 -- { key, amount, alpha }; a missing alpha keeps the base color's alpha.
 local CLASS_TINTS = {
-    { "background", 0.035 },
-    { "ink", 0.045 },
-    { "surface", 0.065 },
-    { "raised", 0.100 },
-    { "card", 0.075 },
-    { "popup", 0.025 },
-    { "input", 0.030 },
-    { "buttonFill", 0.100 },
-    { "buttonFillAlt", 0.065 },
-    { "buttonBorder", 0.480, 0.90 },
-    { "iconBorder", 0.480, 0.92 },
-    { "rim", 0.420, 0.90 },
-    { "border", 0.480, 0.90 },
-    { "borderSoft", 0.280, 0.76 },
+    { "background", 0.035 }, { "ink", 0.045 }, { "surface", 0.065 }, { "raised", 0.100 },
+    { "card", 0.075 }, { "popup", 0.025 }, { "input", 0.030 }, { "buttonFill", 0.100 },
+    { "buttonFillAlt", 0.065 }, { "buttonBorder", 0.480, 0.90 }, { "iconBorder", 0.480, 0.92 },
+    { "rim", 0.420, 0.90 }, { "border", 0.480, 0.90 }, { "borderSoft", 0.280, 0.76 },
 }
 
 function Theme.BuildClassPalette(refresh)
@@ -143,12 +133,7 @@ function Theme.BuildClassPalette(refresh)
     for index = 1, #CLASS_TINTS do
         local key, amount, alpha = CLASS_TINTS[index][1], CLASS_TINTS[index][2], CLASS_TINTS[index][3]
         local source = defaults[key]
-        palette[key] = {
-            Mix(source[1], r, amount),
-            Mix(source[2], g, amount),
-            Mix(source[3], b, amount),
-            alpha or source[4],
-        }
+        palette[key] = { Mix(source[1], r, amount), Mix(source[2], g, amount), Mix(source[3], b, amount), alpha or source[4] }
     end
 
     local dark = defaults.background
@@ -346,10 +331,49 @@ function Theme.GetMaterial(role)
     return materials[role] or defaultPanelMaterial
 end
 
-function Theme.GetMaterialOpacity(material)
+function Theme.IsAllSolidSurfaces()
+    local theme = NS.DB and NS.DB.theme or defaultTheme
+    if theme.solidSurfaces ~= true then return false end
+    local scopes = theme.solidSurfaceScopes
+    if type(scopes) ~= "table" then return true end
+    for index = 1, #NS.SolidSurfaceScopes do
+        if scopes[NS.SolidSurfaceScopes[index]] == false then return false end
+    end
+    return true
+end
+
+function Theme.IsSolidScope(scope)
+    local theme = NS.DB and NS.DB.theme or defaultTheme
+    if theme.solidSurfaces ~= true then return false end
+    if scope == nil then return Theme.IsAllSolidSurfaces() end
+    local scopes = theme.solidSurfaceScopes
+    return type(scopes) ~= "table" or scopes[scope] ~= false
+end
+
+function Theme.SetSolidSurfaceScope(scope, enabled)
+    if NS.IsCombatLocked() or not NS.Safety.Public(enabled) or type(enabled) ~= "boolean" then return false end
+    local theme = NS.DB.theme
+    local scopes = theme.solidSurfaceScopes
+    if type(scopes) ~= "table" then
+        scopes = NS.CopyValue(NS.Defaults.theme.solidSurfaceScopes)
+        theme.solidSurfaceScopes = scopes
+    end
+    if scope == "all" then
+        for index = 1, #NS.SolidSurfaceScopes do scopes[NS.SolidSurfaceScopes[index]] = enabled end
+    elseif IsListed(NS.SolidSurfaceScopes, scope) then
+        scopes[scope] = enabled
+    else
+        return false
+    end
+    NS.Registry.QueueRefresh()
+    NS.Registry.NotifyListeners("appearance", "solidSurfaces")
+    return true
+end
+
+function Theme.GetMaterialOpacity(material, scope)
     local db = NS.DB
     local theme = db and db.theme or defaultTheme
-    if theme.solidSurfaces == true then return 1 end
+    if Theme.IsSolidScope(scope) then return 1 end
     local kind = material and material.opacity or "panel"
     if kind == "shell" then return theme.shellOpacity end
     if kind == "control" then return theme.controlOpacity end

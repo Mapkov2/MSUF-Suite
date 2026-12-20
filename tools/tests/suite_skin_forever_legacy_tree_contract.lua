@@ -79,7 +79,9 @@ local NS = {
             allocations = allocations + 1
         end,
     },
+    ResolveSolidScope = function() return "windows" end,
     Theme = {
+        IsSolidScope = function() return false end,
         GetMaterial = function() return material end,
         GetColorTable = function() return color end,
         GetColor = function() return unpack(color) end,

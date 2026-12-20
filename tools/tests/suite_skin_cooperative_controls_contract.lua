@@ -101,6 +101,7 @@ NS.Surface.SetVisible = function(frame, on)
 end
 NS.Surface.SetNativeStateSync, NS.Surface.Refresh = noop, noop
 NS.SuiteOwnership.IsOptionsSurface = function(target) return target.hostMenu end
+NS.Theme.IsSolidScope = function() return false end
 NS.Theme.GetColor = function(key)
     reads = reads + 1
     return unpack((assert(NS.Defaults.theme.colors[key], tostring(key))))

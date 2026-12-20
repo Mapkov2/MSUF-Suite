@@ -161,6 +161,7 @@ NS.ControlSkin.DisableOwner, NS.ScrollBarSkin.DisableOwner, NS.IconSkin.DisableO
 NS.QuestRewardSelection = { Enable=function() end, Disable=function() end }
 NS.Theme.GetMaterial = function(role) return {opacity=role} end
 NS.Theme.GetMaterialOpacity = function(mat) return mat.opacity=="panel" and 0.88 or 1 end
+NS.Theme.IsSolidScope = function() return false end
 local themeColor = NS.Theme.GetColor
 NS.Theme.GetColor = function(role) if role=="background" then return 1,1,1,0.5 end return themeColor(role) end
 NS.DB = { enabled=true, blizzardWindowsEnabled=true, skins={blizzardWindows=true}, skinCategories={quest=true}, theme={} }

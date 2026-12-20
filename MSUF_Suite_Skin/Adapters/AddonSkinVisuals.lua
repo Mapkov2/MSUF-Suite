@@ -11,13 +11,13 @@ local looks = {}
 local pieces = { "Center", "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
     "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }
 local specs = {
-    shell = { role = "shell", allowImplicitProtected = false },
-    panel = { role = "panel", allowImplicitProtected = false },
-    input = { role = "input", radius = 4, allowImplicitProtected = false },
-    button = { role = "button", radius = 4, interactive = true, allowImplicitProtected = false },
+    shell = { role = "shell", allowImplicitProtected = false, solidScope = "addons" },
+    panel = { role = "panel", allowImplicitProtected = false, solidScope = "addons" },
+    input = { role = "input", radius = 4, allowImplicitProtected = false, solidScope = "addons" },
+    button = { role = "button", radius = 4, interactive = true, allowImplicitProtected = false, solidScope = "addons" },
 }
 local implicitSpecs = {}
-local softerShell = { role = "shell", allowImplicitProtected = false, fillAlphaScale = 0.65 }
+local softerShell = { role = "shell", allowImplicitProtected = false, fillAlphaScale = 0.65, solidScope = "addons" }
 
 function Visuals.UseLook(owner, look)
     looks[owner] = look

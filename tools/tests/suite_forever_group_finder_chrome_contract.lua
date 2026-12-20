@@ -58,7 +58,9 @@ local NS = {
     Client = { isForever = true, HasAddOn = function() return true end },
     DB = { theme = { gradient = false, materialDepth = 0, gradientStrength = 1 } },
     IsCombatLocked = function() return locked end,
+    ResolveSolidScope = function() return "windows" end,
     Theme = {
+        IsSolidScope = False,
         GetMaterial = function() return material end,
         GetColorTable = function(key) return assert(colors[key]) end,
         GetColor = function(key) return unpack(assert(colors[key])) end,

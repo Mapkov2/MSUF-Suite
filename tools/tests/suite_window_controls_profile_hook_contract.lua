@@ -152,7 +152,7 @@ local function NewSession(forever, look)
     local NS = {
         L = setmetatable({}, { __index = function(_, key) return key end }),
         IsCombatLocked = function() return InCombatLockdown() end,
-        Theme = { GetColor = function() return 0.2, 0.3, 0.4, 1 end },
+        Theme = { IsSolidScope = function() return false end, GetColor = function() return 0.2, 0.3, 0.4, 1 end },
         Registry = {
             AddListener = function(owner, callback) listeners[owner] = callback end,
             QueueJob = function(job) jobs[#jobs + 1] = job end,

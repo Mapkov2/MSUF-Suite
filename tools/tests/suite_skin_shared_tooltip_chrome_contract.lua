@@ -151,6 +151,7 @@ local function Test(forever)
             GetSurface = function() end,
         },
         Theme = {
+            IsSolidScope = function() return false end,
             GetMaterial = function(role)
                 Check(role == "popup", "tooltip stopped using popup material")
                 materialReads = materialReads + 1

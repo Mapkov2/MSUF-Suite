@@ -37,15 +37,8 @@ local structuralRoles = { shell = true, panel = true, card = true, popup = true 
 
 local ConfigureShape = NS.Geometry.ConfigureShape
 
--- Settings can change every material. Only glass panels that inherit an
--- enclosing fill also depend on other surfaces or a native reparent.
-local paintGeneration = 0
 local glassFromKey, glassToKey, glassFromTable, glassToTable
 local glassFromAlpha, glassToAlpha, glassOpacity, glassResult = nil, nil, nil, false
-
-local function NextPaintGeneration()
-    paintGeneration = paintGeneration + 1
-end
 
 -- Owned regions are created on the target, so the target must accept them.
 local function CanPaint(target, spec)
@@ -68,19 +61,19 @@ local function SetVertexColor(texture, colorKey, alphaScale)
     texture:SetVertexColor(r, g, b, a * (alphaScale or 1))
 end
 
-local function ResolveFill(material, spec, alphaScale)
+local function ResolveFill(material, spec, alphaScale, solidScope)
     if spec.resolveFill then
         local r, g, b, a, tr, tg, tb, ta, gradient, direction = spec.resolveFill(spec, alphaScale)
         if r ~= nil then return r, g, b, a, tr, tg, tb, ta, gradient, direction end
     end
     local from = Theme.GetColorTable(material.from)
-    local opacity = Theme.GetMaterialOpacity(material)
+    local opacity = Theme.GetMaterialOpacity(material, solidScope)
     local fillScale = spec.fillAlphaScale
     if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
     if alphaScale ~= nil then opacity = opacity * alphaScale end
     local theme = NS.DB.theme
-    local opaque = spec.opaqueFill == true
-    local solid = theme.solidSurfaces == true
+    local solid = Theme.IsSolidScope(solidScope)
+    local opaque = spec.opaqueFill == true or (solid and alphaScale == nil)
     local r, g, b, a = from[1], from[2], from[3], solid and 1 or from[4]
     local fromA = opaque and 1 or a * opacity
     if theme.gradient ~= true then
@@ -96,7 +89,7 @@ local function ResolveFill(material, spec, alphaScale)
 end
 
 function Surface.PrepareFill(material, spec)
-    return { ResolveFill(material, spec) }
+    return { ResolveFill(material, spec, nil, spec and spec.solidScope or "windows") }
 end
 
 local function ApplyFill(texture, material, state, alphaScale, prepared)
@@ -106,7 +99,7 @@ local function ApplyFill(texture, material, state, alphaScale, prepared)
         material = nil
     else
         local spec = state.spec
-        r, g, b, fromA, toR, toG, toB, toA, shaded, direction = ResolveFill(material, spec, alphaScale)
+        r, g, b, fromA, toR, toG, toB, toA, shaded, direction = ResolveFill(material, spec, alphaScale, state.solidScope)
         if spec.resolveFill then material = nil end
     end
     if shaded or state.gradientFrom then
@@ -157,7 +150,7 @@ local function RefreshDepth(state, geometry, material, suppressFill)
         AnchorTexture(state.depth, state.target, (tonumber(state.spec.inset) or 0) + 1)
     end
     ConfigureShape(state.depth, geometry.hoverEdge, geometry)
-    SetVertexColor(state.depth, "background", amount * Theme.GetMaterialOpacity(material))
+    SetVertexColor(state.depth, "background", amount * Theme.GetMaterialOpacity(material, state.solidScope))
     if state.preparedShell then
         state.preparedDepth = state.visible ~= false
         state.depth:Hide()
@@ -168,14 +161,14 @@ local function RefreshDepth(state, geometry, material, suppressFill)
     end
 end
 
-function Surface.UsesGlassCompositing()
+function Surface.UsesGlassCompositing(solidScope)
     -- Looks and color palettes are independently selectable. Resolve the
     -- actual shell material instead of coupling compositing to either name:
     -- a Glass look with another palette and an opaque look with a translucent
     -- palette must both retain the same single-base-fill behavior.
+    if Theme.IsSolidScope(solidScope) then return false end
     local db = NS.DB
     local theme = db and db.theme
-    if theme and theme.solidSurfaces == true then return false end
     if theme and glassFromTable then
         local colors = theme.colors
         local opacity = theme.shellOpacity
@@ -223,7 +216,8 @@ local function HasFilledStructuralSurfaceAncestor(state)
 end
 
 local function IsPaintCurrent(state)
-    return state.paintGeneration == paintGeneration
+    return not state.stale and state.paintGeneration == state.tokens.paint
+        and (not NS.DB.theme.solidSurfaces or state.solidScope == NS.ResolveSolidScope(state.target, state.spec))
         and (state.filledGlassAncestor == nil or state.filledGlassAncestor == HasFilledStructuralSurfaceAncestor(state))
 end
 
@@ -243,7 +237,7 @@ local function AddMaterialTokens(tokens, role)
 end
 
 -- Token sets depend only on static material names and surface flags; share
--- immutable arrays across all surfaces with the same signature.
+-- fixed token lists and one paint generation per material signature.
 local sharedTokensByRole = {}
 
 local function SurfaceTokens(state)
@@ -255,7 +249,7 @@ local function SurfaceTokens(state)
     local hasHover = not isButton and state.hoverOverlay ~= nil
     local hasDepth = SupportsDepth(state)
     local flags = (spec.selectionEdge and 1 or 0) + (isButton and 2 or 0)
-        + (hasHover and 4 or 0) + (hasDepth and 8 or 0)
+        + (hasHover and 4 or 0) + (hasDepth and 8 or 0) + (spec.resolveFill and 16 or 0)
     local byActive = sharedTokensByRole[role]
     if not byActive then
         byActive = {}
@@ -273,7 +267,7 @@ local function SurfaceTokens(state)
     end
     local tokens = byFlags[flags]
     if not tokens then
-        tokens = {}
+        tokens = { customFill = spec.resolveFill ~= nil }
         AddMaterialTokens(tokens, role)
         if appearanceKey then AddToken(tokens, appearanceKey) end
         if activeKey then AddMaterialTokens(tokens, activeKey) end
@@ -317,7 +311,7 @@ local function RefreshButtonState(state, geometry)
     if state.kind ~= "button" then return end
     local forceShape = state.spec.ownedArt ~= true
     local visible = state.visible ~= false
-    if not forceShape and state.btnPaintGen == paintGeneration
+    if not forceShape and state.btnPaintGen == state.tokens.paint
         and state.btnPaintVis == visible and state.btnPaintGeo == geometry then
         return
     end
@@ -334,8 +328,11 @@ local function RefreshButtonState(state, geometry)
     local pressed = getColor("pressed")
     state.pushed:SetVertexColor(pressed[1], pressed[2], pressed[3], pressed[4] * visibleScale)
     local disabled = getColor("ink")
-    state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (0.62 * visibleScale))
-    state.btnPaintGen, state.btnPaintVis, state.btnPaintGeo = paintGeneration, visible, geometry
+    -- PanelTemplates_SelectTab disables the selected button. Its selection
+    -- material already supplies the contrast. A locked tab remains tinted.
+    local dim = state.spec.panelTab and state.active and 0 or 0.62
+    state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (dim * visibleScale))
+    state.btnPaintGen, state.btnPaintVis, state.btnPaintGeo = state.tokens.paint, visible, geometry
 end
 
 local function RefreshInteractiveHover(state, geometry)
@@ -396,6 +393,7 @@ end
 -- the requested state in place; only the isSelected field can clear it.
 local function ReadNativeSelected(target)
     local selected = target.isSelected
+    if not NS.Safety.Public(selected) then return end
     if selected == nil then
         selected = NS.Safety.Read(target, "IsSelected") or nil
     end
@@ -443,6 +441,10 @@ local function RefreshState(state, checked)
         end
     end
     local spec = state.spec
+    -- Buttons and pooled rows need ancestry only when a solid fill can use it.
+    if state.kind == "button" or spec.listItem then
+        state.solidScope = NS.DB.theme.solidSurfaces and NS.ResolveSolidScope(state.target, spec) or spec.solidScope
+    end
     local geometry = Geometry.Resolve(spec)
     state.geometry = geometry
     local role = state.active and spec.activeRole or spec.role or "panel"
@@ -452,7 +454,7 @@ local function RefreshState(state, checked)
     local hideSquareChrome = spec.hideWhenRounded == true and geometry.roundWindows
     local filledGlassAncestor
     local flattens = spec.keepGlassFill == false or (spec.keepGlassFill == nil and role == "panel")
-    if flattens and spec.listItem ~= true and Surface.UsesGlassCompositing() then
+    if flattens and spec.listItem ~= true and Surface.UsesGlassCompositing(state.solidScope) then
         filledGlassAncestor = HasFilledStructuralSurfaceAncestor(state)
     end
     local suppressNestedGlassFill = filledGlassAncestor
@@ -473,8 +475,8 @@ local function RefreshState(state, checked)
         ConfigureShape(state.edge, edgeAsset, geometry)
         local color, opacity = Surface.GetEdgePaint(state, material)
         SetVertexColor(state.edge, color, opacity)
-        if state.preparedShell then state.edge:Hide() else state.edge:Show() end
-    else
+        if state.preparedShell then state.edge:Hide() elseif state.visible ~= false then state.edge:Show() end
+    elseif state.visible ~= false or state.preparedShell then
         state.edge:Hide()
     end
 
@@ -485,7 +487,7 @@ local function RefreshState(state, checked)
     -- nil marks an independent surface; false must notice a structural parent
     -- added later. Publish this alongside the other successful paint stamp.
     state.filledGlassAncestor = filledGlassAncestor
-    state.paintGeneration = paintGeneration
+    state.paintGeneration = state.tokens.paint
     OnPainted(state)
     OnPalettePainted(state, material)
     return true
@@ -502,6 +504,7 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
             state.preparedShell, state.preparedFill, state.preparedEdge, state.preparedDepth = nil, nil, nil, nil
         end
         state.spec = spec or state.spec
+        if not deferRefresh then state.solidScope = NS.ResolveSolidScope(target, state.spec) end
         if state.pendingVisible then
             NS.CombatGate.Cancel(state.pendingVisible)
             state.pendingVisible = nil
@@ -527,14 +530,9 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
     AnchorTexture(edge, target, spec and spec.inset, true)
 
     state = {
-        target = target,
-        spec = spec or {},
-        inset = spec and spec.inset,
-        preparedShell = prepareShell,
-        fill = fill,
-        edge = edge,
-        visible = true,
-        refresh = RefreshState,
+        target = target, spec = spec or {}, inset = spec and spec.inset,
+        solidScope = not deferRefresh and NS.ResolveSolidScope(target, spec) or nil, preparedShell = prepareShell,
+        fill = fill, edge = edge, visible = true, refresh = RefreshState,
     }
     if not deferRefresh then
         EnsureInteractiveHover(target, state)
@@ -566,7 +564,7 @@ end
 -- (scrolling lists, stat and slot updates): a surface that shows this exact
 -- spec, visible and painted for the current generation, is left alone.
 -- Callers that rewrite a spec table in place call Attach instead.
-function Surface.Ensure(target, spec, prepareShell)
+function Surface.Ensure(target, spec, prepareShell, refreshText)
     local state = target and NS.Registry.GetSurface(target)
     if prepareShell then
         -- Never hide an already-adopted surface. Only this root's first cold
@@ -576,7 +574,9 @@ function Surface.Ensure(target, spec, prepareShell)
         return AttachNow(target, spec, false, true)
     end
     if state and state.spec == spec and state.visible ~= false and not state.syncNativeSelected
-        and IsPaintCurrent(state) and (not NS.IsCombatLocked() or CanRefreshState(state)) then
+        and not state.pendingVisible and IsPaintCurrent(state)
+        and (not NS.IsCombatLocked() or CanRefreshState(state)) then
+        if refreshText and not spec.ownedArt then BlizzardYellow.TrackFrame(target) end
         if state.preparedShell then
             if not CanPaint(target, spec) then return end
             state.preparedShell = nil
@@ -590,12 +590,13 @@ function Surface.Ensure(target, spec, prepareShell)
     return Surface.Attach(target, spec)
 end
 
--- Warm independent buttons have no native hierarchy or selection to recheck.
-function Surface.IsWarm(target, spec, active)
+-- A native tab hook has just supplied the live selection. Other callers
+-- cannot bypass a button that still needs a native selection read.
+function Surface.IsWarm(target, spec, active, nativeTab)
     local state = NS.Registry.GetSurface(target)
     return state ~= nil and state.kind == "button" and state.spec == spec and state.visible == true
-        and state.filledGlassAncestor == nil and state.paintGeneration == paintGeneration and (state.active == true) == active
-        and not state.syncNativeSelected and not state.pendingVisible and not state.pendingActive
+        and state.filledGlassAncestor == nil and IsPaintCurrent(state) and (state.active == true) == active
+        and (nativeTab or not state.syncNativeSelected) and not state.pendingVisible and not state.pendingActive
 end
 
 local function AddButtonStateTextures(button, state)
@@ -805,6 +806,5 @@ function Surface.TintEdge(target, r, g, b)
     return true
 end
 
--- Every settings notification, and a paint with another profile (Invalidate), can change how a surface paints.
-NS.Registry.AddListener(Surface, NextPaintGeneration)
-Surface.Invalidate = NextPaintGeneration
+NS.Registry.AddListener(Surface, Registry.InvalidateMaterials)
+Surface.Invalidate = Registry.InvalidateMaterials

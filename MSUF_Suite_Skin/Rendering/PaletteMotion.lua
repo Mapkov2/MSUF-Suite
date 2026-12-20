@@ -21,6 +21,9 @@ local function Paint(record)
     local state = record.state
     state.fill:SetVertexColor(1, 1, 1, 1)
     state.fill:SetGradient(record.direction, record.colorFrom, record.colorTo)
+    -- Record the installed gradient so non-shaded repaints (e.g. solidSurfaces)
+    -- replace the per-corner alpha instead of leaving this gradient behind.
+    state.gradientFrom = record.colorFrom
     state.edge:SetVertexColor(current[9], current[10], current[11], current[12])
 end
 
@@ -35,7 +38,7 @@ local function ReadTarget(record, material)
     local theme = NS.DB.theme
     local getColor = Theme.GetColorTable
     local first = getColor(material.from)
-    local opacity = Theme.GetMaterialOpacity(material)
+    local opacity = Theme.GetMaterialOpacity(material, state.solidScope)
     local fillScale = spec.fillAlphaScale
     if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
     local edgeColor, borderOpacity = NS.Surface.GetEdgePaint(state, material)
@@ -52,7 +55,7 @@ local function ReadTarget(record, material)
     else
         t1, t2, t3, t4 = f1, f2, f3, f4
     end
-    if spec.opaqueFill == true then
+    if spec.opaqueFill == true or Theme.IsSolidScope(state.solidScope) then
         f4, t4 = 1, 1
     else
         f4, t4 = f4 * opacity, t4 * opacity

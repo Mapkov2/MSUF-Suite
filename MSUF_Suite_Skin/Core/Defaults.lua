@@ -166,6 +166,39 @@ NS.IsListed = IsListed
 NS.Clamp = Clamp
 NS.BaseColors = midnightColors
 
+NS.SolidSurfaceScopes = { "windows", "options", "mapQuests", "popups", "addons" }
+NS.SolidSurfaceOptionsRoots = {
+    SettingsPanel = true, AddonList = true, GameMenuFrame = true,
+    EditModeManagerFrame = true, EditModeLayoutDialog = true,
+    EditModeImportLayoutDialog = true, EditModeImportLayoutLinkDialog = true,
+    EditModeUnsavedChangesDialog = true, EditModeSystemSettingsDialog = true,
+}
+NS.SolidSurfaceMapQuestRoots = {
+    WorldMapFrame = true, QuestMapFrame = true, QuestFrame = true,
+    QuestLogPopupDetailFrame = true, GossipFrame = true,
+    FlightMapFrame = true, TaxiFrame = true,
+}
+
+function NS.ResolveSolidScope(target, spec)
+    if spec and spec.solidScope then return spec.solidScope end
+    -- Pooled rows may have a dozen parents. With solid surfaces off no
+    -- material uses their scope. The first solid repaint resolves it.
+    if spec and spec.listItem and NS.DB and NS.DB.theme and not NS.DB.theme.solidSurfaces then return end
+    local safety = NS.Safety
+    local optRoots, mapRoots = NS.SolidSurfaceOptionsRoots, NS.SolidSurfaceMapQuestRoots
+    local current = target
+    for _ = 1, 12 do
+        if not current then break end
+        local name = safety.Read(current, "GetName")
+        if type(name) == "string" then
+            if optRoots[name] then return "options" end
+            if mapRoots[name] then return "mapQuests" end
+        end
+        current = safety.Read(current, "GetParent")
+    end
+    return spec and spec.role == "popup" and "popups" or "windows"
+end
+
 -- Forever's Camelot bar has fourteen Micro Buttons, every other client 13.
 NS.MicroMenuMaxButtonsPerLine = NS.Client.isForever and 14 or 13
 
@@ -188,6 +221,7 @@ NS.Defaults = {
         materialDepth = 0.14,
         gradientDirection = "VERTICAL",
         solidSurfaces = false,
+        solidSurfaceScopes = { windows = true, options = true, mapQuests = true, popups = true, addons = true },
         shellOpacity = 1,
         panelOpacity = 1,
         controlOpacity = 1,

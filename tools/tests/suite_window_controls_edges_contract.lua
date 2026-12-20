@@ -214,7 +214,7 @@ local NS = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     DB = { enabled = true, skins = { blizzardWindows = true }, theme = { look = "midnight" },
         windowControls = { enabled = true, scales = {}, positions = {} } },
-    Theme = { GetColor = function(role) return unpack(palette[role] or { 1, 1, 1, 1 }) end },
+    Theme = { IsSolidScope = function() return false end, GetColor = function(role) return unpack(palette[role] or { 1, 1, 1, 1 }) end },
     Surface = { SkinOwnedButton = function() return true end },
     Registry = {
         AddListener = function(owner, callback) listeners[owner] = callback end,

@@ -166,6 +166,14 @@ function Store.Changed(key)
         local current, original = skin.DB.typography, factory.typography
         if current.face ~= original.face or current.sharedMediaFont ~= original.sharedMediaFont then return true end
     end
+    if key == "skin:theme.solidSurfaces" then
+        local scopes = skin.DB.theme.solidSurfaceScopes
+        if type(scopes) == "table" then
+            for _, scope in ipairs(skin.SolidSurfaceScopes or {}) do
+                if scopes[scope] == false then return true end
+            end
+        end
+    end
     if row.kind == "color" then return not SameColor(row, default) end
     return not Same(row.get(), default)
 end
@@ -229,6 +237,8 @@ function Store.Reset(keys, more)
                 if key == "skin:font.face" then
                     skin.DB.typography.face = factory.typography.face
                     skin.DB.typography.sharedMediaFont = factory.typography.sharedMediaFont
+                elseif key == "skin:theme.solidSurfaces" and skin.Theme.SetSolidSurfaceScope then
+                    skin.Theme.SetSolidSurfaceScope("all", true)
                 end
                 row.set(Suite.CopyValue(default))
             end

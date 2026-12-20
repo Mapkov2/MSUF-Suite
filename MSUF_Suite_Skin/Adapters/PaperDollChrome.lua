@@ -40,7 +40,8 @@ local function PaintHeader(header)
     local r, g, b, alpha = NS.Theme.GetColor("accent")
     header.rule:SetColorTexture(r, g, b, alpha * .36)
     local pr, pg, pb, pa = NS.Theme.GetColor("microBarFill")
-    header.fill:SetColorTexture(pr, pg, pb, pa * .85)
+    local solid = NS.Theme.IsSolidScope("windows")
+    header.fill:SetColorTexture(pr, pg, pb, solid and 1 or pa * .85)
 end
 
 local function ShowHeader(root, header)
@@ -135,8 +136,9 @@ function Chrome.PaintBadge(badge, info, durability)
         badge.text:SetTextColor(NS.Theme.GetColor("text"))
     end
     local r, g, b = NS.Theme.GetColor("ink")
-    badge.fill:SetColorTexture(r, g, b, .88)
-    if badge.durFill then badge.durFill:SetColorTexture(r, g, b, .88) end
+    local badgeAlpha = NS.Theme.IsSolidScope("windows") and 1 or .88
+    badge.fill:SetColorTexture(r, g, b, badgeAlpha)
+    if badge.durFill then badge.durFill:SetColorTexture(r, g, b, badgeAlpha) end
     if badge.durText and durability then
         badge.durText:SetTextColor(NS.Theme.GetColor(durability < .25 and "danger" or durability < .6 and "warning" or "success"))
     end

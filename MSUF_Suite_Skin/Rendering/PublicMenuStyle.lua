@@ -111,7 +111,9 @@ local function PaintSurface(menu)
     fill:SetDrawLayer("BACKGROUND")
     fill:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -1, 1)
-    fill:SetColorTexture(NS.Theme.GetColor("popup"))
+    local pr, pg, pb, pa = NS.Theme.GetColor("popup")
+    if NS.Theme.IsSolidScope("popups") then pa = 1 end
+    fill:SetColorTexture(pr, pg, pb, pa)
     local r, g, b, a = NS.Theme.GetColor("border")
     for _, edge in ipairs(edges) do
         local line = menu:AttachTexture()

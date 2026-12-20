@@ -347,10 +347,17 @@ function SurfaceMotion.Refresh(state)
     local record = state.motion
     if record then
         -- The base surface reapplies static hover color and visibility before us.
+        -- In the client SetVertexColor writes region alpha too: when that repaint
+        -- changed the live alpha away from what we last painted, adopt the fresh
+        -- base alpha while leaving an unchanged mid-reveal alpha untouched.
+        local prevFill, prevEdge, prevDepth = record.paintedFillAlpha, record.paintedEdgeAlpha, record.paintedDepthAlpha
         record.paintedHoverAlpha, record.hoverShown = nil, nil
         record.paintedFillAlpha = Safety.Read(state.fill, "GetAlpha")
         record.paintedEdgeAlpha = Safety.Read(state.edge, "GetAlpha")
         record.paintedDepthAlpha = Safety.Read(state.depth, "GetAlpha")
+        if record.paintedFillAlpha ~= prevFill then record.fillAlpha = tonumber(record.paintedFillAlpha) or 1 end
+        if record.paintedEdgeAlpha ~= prevEdge then record.edgeAlpha = tonumber(record.paintedEdgeAlpha) or 1 end
+        if record.paintedDepthAlpha ~= prevDepth then record.depthAlpha = tonumber(record.paintedDepthAlpha) or 1 end
         if state.kind == "button" then record.paintedHighlightAlpha = Safety.Read(state.highlight, "GetAlpha") end
     end
     if not Motion.Enabled(state.spec) or not Safety.CanCreateRegions(state.target) then

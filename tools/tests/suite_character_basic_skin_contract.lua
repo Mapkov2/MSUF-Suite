@@ -238,7 +238,7 @@ local function BuildPanelEnv(isForever, look)
             IsGamepadUI = function() return false end, IsAddOnLoaded = function() return true end },
         DB = { enabled = true, blizzardWindowsEnabled = true, skins = { blizzardWindows = true },
             theme = { look = look }, characterDetails = { view = "classic" }, characterStats = { enabled = false } },
-        Theme = { GetColor = function() return 0.2, 0.7, 0.9, 1 end },
+        Theme = { IsSolidScope = function() return false end, GetColor = function() return 0.2, 0.7, 0.9, 1 end },
         Geometry = { ShapedWindows = function() return false end },
         Registry = {
             AddListener = function() end, QueueJob = function() end,

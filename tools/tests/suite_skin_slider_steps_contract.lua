@@ -50,7 +50,9 @@ end
 local locked = false
 local colors = { accent = { 0.2, 0.4, 0.6, 1 } }
 local setColors = 0
-local NS = { SuiteCore = function() return { HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end } end,
+local suite = { HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end }
+dofile("tools/tests/suite_test_support.lua").IconSampling(".", suite)
+local NS = { SuiteCore = function() return suite end,
     Database = {GetHistoryEpoch = function() return 0 end},
     path = "",
     IsCombatLocked = function() return locked end,
@@ -68,6 +70,7 @@ local NS = { SuiteCore = function() return { HostBridge = { LoadedMenu = functio
     WindowActionSkin = { Apply = function() end },
 }
 NS.Theme = {
+    IsClassColor = function() return false end,
     GetColor = function() return 1, 1, 1, 1 end,
     GetColorTable = function(key) return colors[key] end,
     -- Like the engine: an edited color turns the look into a custom one.

@@ -137,19 +137,22 @@ end
 local function ApplyMaterial(texture, material, state)
     local from = NS.Theme.GetColorTable(material.from)
     local to = NS.Theme.GetColorTable(material.to)
-    local opacity = NS.Theme.GetMaterialOpacity(material)
+    local opacity = NS.Theme.GetMaterialOpacity(material, "popups")
+    local solid = NS.Theme.IsSolidScope("popups")
+    local fromA = solid and 1 or from[4]
+    local targetA = solid and 1 or to[4]
     local strength = NS.DB.theme.gradientStrength or 1
     local toR = from[1] + (to[1] - from[1]) * strength
     local toG = from[2] + (to[2] - from[2]) * strength
     local toB = from[3] + (to[3] - from[3]) * strength
-    local toA = from[4] + (to[4] - from[4]) * strength
+    local toA = fromA + (targetA - fromA) * strength
     if NS.DB.theme.gradient then
-        state.materialFrom = NS.Theme.ReuseColor(state.materialFrom, from[1], from[2], from[3], from[4] * opacity)
+        state.materialFrom = NS.Theme.ReuseColor(state.materialFrom, from[1], from[2], from[3], fromA * opacity)
         state.materialTo = NS.Theme.ReuseColor(state.materialTo, toR, toG, toB, toA * opacity)
         texture:SetGradient(NS.DB.theme.gradientDirection or "VERTICAL",
             state.materialFrom, state.materialTo)
     else
-        texture:SetVertexColor(from[1], from[2], from[3], from[4] * opacity)
+        texture:SetVertexColor(from[1], from[2], from[3], fromA * opacity)
     end
 end
 

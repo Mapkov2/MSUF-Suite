@@ -484,7 +484,8 @@ function Gear.Paint(v, row)
     a.track:SetTextColor(NS.Theme.GetColor(a.wide and a.upgradeToken
         or (info.upgradeCurrent == info.upgradeMax and "dim" or "muted")))
     local r, g, b, alpha = NS.Theme.GetColor("ink")
-    local inkAlpha = alpha * NS.Theme.GetMaterialOpacity(NS.Materials.input)
+    local solid = NS.Theme.IsSolidScope("windows")
+    local inkAlpha = solid and 1 or alpha * NS.Theme.GetMaterialOpacity(NS.Materials.input, "windows")
     a.levelBack:SetColorTexture(r, g, b, inkAlpha)
     if a.durabilityBack then a.durabilityBack:SetColorTexture(r, g, b, inkAlpha) end
     if a.durability then

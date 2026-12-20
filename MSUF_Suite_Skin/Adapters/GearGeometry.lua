@@ -568,7 +568,7 @@ end
 CoverOpening = function(root)
     local v = layout
     if not v or v.root ~= root or v.glass or not v.coverSurface or NS.IsCombatLocked()
-        or NS.Client.IsGamepadUI() or not NS.Surface.UsesGlassCompositing() then return false end
+        or NS.Client.IsGamepadUI() or not NS.Surface.UsesGlassCompositing("windows") then return false end
     -- No refresh: model and slots follow the root (alpha 0) until SetGlass.
     StartGlass(v, v.coverSurface)
     local glass = v.glass

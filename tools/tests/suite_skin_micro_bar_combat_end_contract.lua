@@ -955,6 +955,7 @@ local VNS = {
         ReuseColor = function(color) return color or {} end,
         GetColorTable = function() return { 1, 1, 1, 1 } end,
         GetMaterialOpacity = function() return 1 end,
+        IsSolidScope = function() return false end,
         GetMaterial = function() return { from = "a", to = "b", border = "c" } end,
         GetBorderOpacity = function() return 1 end,
     },
