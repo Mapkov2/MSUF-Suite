@@ -25,7 +25,7 @@ end
 -- Whether Masque skins this bar's icons: switched on for a bar of cooldown
 -- icons, with Masque loaded.
 function Masque.Active(view)
-    return view.showIconBorder ~= false and view.masque == true
+    return not view.numbers and view.showIconBorder ~= false and view.masque == true
         and view.kind == KIND.COOLDOWN and not view.cooldownDuration and Library() ~= nil
 end
 
@@ -71,7 +71,7 @@ function Masque.Update(slot, pool, view)
     if not active then
         -- Border visibility is reversible. Keep the registered group and
         -- its settings while its buttons are temporarily unskinned.
-        if not (view.masque and view.showIconBorder == false) then
+        if not (view.masque and (view.showIconBorder == false or view.numbers)) then
             group:Delete()
             pool.group = nil
         end

@@ -128,7 +128,7 @@ local function Paint(row, duration)
     row.duration, row.active = duration, true
     row.binding:SetDuration(duration)
     row.binding:SetEnabled(row.time == true)
-    row.frame.part.bar:SetTimerDuration(duration, immediate, row.direction)
+    row.frame.part.bar:SetTimerDuration(duration, row.ease or immediate, row.direction)
     row.gate:SetCooldownFromDurationObject(duration, true)
     Show(row)
 end
@@ -327,7 +327,7 @@ function Timers.SourceBar(item, bind)
             end
             local part = row.frame.part
             part.bar:SetMinMaxValues(minimum, maximum)
-            part.bar:SetValue(value, immediate)
+            part.bar:SetValue(value, row.ease or immediate)
             if row.time then part.dur:SetFormattedText("%.0f", value) end
             row.frame:SetAlphaFromBoolean(active, 1, 0)
             Show(row)
@@ -412,6 +412,7 @@ local function Style(row, entry, view)
     row.time = K.Choice(ov.timeText, K.BarTime(view))
     row.frame.part.dur:SetShown(row.time)
     row.frame.part.dur:SetTextColor(C.state.cdR or 1, C.state.cdG or 1, C.state.cdB or 1)
+    row.ease = row.frame.part.bar.ease
     row.direction = view.barFill == K.BAR_FILL.FILL and direction.ElapsedTime or direction.RemainingTime
     local opts = K.DurationText(ov.threshold, ov.tenthsSeconds, ov.thresholdColor)
     if row.opts ~= opts then
@@ -422,7 +423,7 @@ local function Style(row, entry, view)
     if row.duration then
         row.binding:SetDuration(row.duration)
         row.binding:SetEnabled(row.time)
-        row.frame.part.bar:SetTimerDuration(row.duration, immediate, row.direction)
+        row.frame.part.bar:SetTimerDuration(row.duration, row.ease or immediate, row.direction)
     else
         row.binding:SetEnabled(false)
         row.frame.part.dur:SetText("")

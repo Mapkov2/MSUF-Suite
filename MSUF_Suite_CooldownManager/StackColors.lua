@@ -17,19 +17,34 @@ local ChildFrame = K.Child
 local Glows = C.AuraGlows
 local options = {}
 
+-- Higher thresholds draw above lower thresholds, even if entered out of order.
+local function Choice(rec, rank)
+    local a, x = rec.colorAt, rec.colorHex
+    local v = rec.view
+    local b = v.barStackColorAt2 or 0
+    if b == 0 then return a, x end
+    local c, y, z = v.barStackColorAt3 or 0, v.barStackColor2, v.barStackColor3
+    if b < a then a, b, x, y = b, a, y, x end
+    if c > 0 and c < b then b, c, y, z = c, b, z, y end
+    if b < a then a, b, x, y = b, a, y, x end
+    if rank == 3 then return c, z end
+    if rank == 2 then return b, y end
+    return a, x
+end
 local function Shape(color, part, rec)
-    local lk, n = rec.lk, rec.colorAt
-    local width = lk.w - (lk.icon and lk.h or lk.bw) - lk.bw
-    local height = lk.h - 2 * lk.bw
+    local lk = rec.lk
+    local n, hex = Choice(rec, color.rank)
+    local width = lk.w - (lk.icon and not lk.tall and lk.h or lk.bw) - lk.bw
+    local height = lk.h - (lk.icon and lk.tall and lk.w or lk.bw) - lk.bw
     local travel = width + 2 * lk.px
     color.sensor:SetSize(travel * n, lk.px)
     color.sensor:ClearAllPoints()
     color.sensor:SetPoint("LEFT", part.bar, "LEFT", -travel * n, 0)
     color.host:SetSize(width, height)
     color.texture:SetTexture(lk.tex)
-    local r, g, b = K.HexRGB(rec.colorHex)
+    local r, g, b = K.HexRGB(hex)
     color.texture:SetVertexColor(r, g, b, 1)
-    color.n, color.hex, color.w, color.h, color.px = n, rec.colorHex, lk.w, lk.h, lk.px
+    color.n, color.hex, color.w, color.h, color.px = n, hex, lk.w, lk.h, lk.px
     color.icon, color.bw, color.tex = lk.icon, lk.bw, lk.tex
     options.maxApplications = n
     color.button:SetApplicationBar(color.sensor, options)
@@ -40,7 +55,7 @@ local function Initialize(color, part, rec, button)
     Glows.Overlay(button, part.button)
     -- Over the fill, under the markers, glows and text (K.AURA_LEVEL); the
     -- clip and the colour share that one level.
-    local level = part.button:GetFrameLevel() + K.AURA_LEVEL.color
+    local level = part.button:GetFrameLevel() + K.AURA_LEVEL.color + color.rank - 1
     button:SetFrameLevel(level)
     -- The outer clip follows the primary fill texture entirely on the
     -- native side. Nothing reads its restricted size or the stack count.
@@ -82,9 +97,9 @@ end
 -- primary button and has no anchors to another container. Blizzard's native
 -- OnHide/OnShow unregister/register its events from inherited visibility.
 -- Pooled inactive primary buttons therefore do no secondary aura processing.
-local function Create(part, rec, ids, filter)
-    local color = { ids = CopySet({}, ids) }
-    part.color = color
+local function Create(part, rec, ids, filter, key, rank)
+    local color = { ids = CopySet({}, ids), rank = rank }
+    part[key] = color
     color.unit, color.filter = rec.unit, filter
     color.frame = Child(part.button, rec.unit, "color", filter, color.ids,
         function(button) Initialize(color, part, rec, button) end)
@@ -159,20 +174,20 @@ local function ApplyStack(rec, part, entry, dry)
     return false
 end
 
-function StackColors.Apply(rec, part, entry, dry)
-    if ApplyStack(rec, part, entry, dry) then return true end
-    if not rec.color then return false end
-    local color, lk = part.color, rec.lk
+local KEYS = { "color", "color2", "color3" }
+local function ApplyColor(rec, part, dry, rank)
+    local color, lk = part[KEYS[rank]], rec.lk
+    local n, hex = Choice(rec, rank)
     local ids, filter = rec.ids[part.pos], rec.filter[part.pos]
     if not ids then return false end
-    local shape = not color or color.n ~= rec.colorAt or color.hex ~= rec.colorHex
+    local shape = not color or color.n ~= n or color.hex ~= hex
         or color.w ~= lk.w or color.h ~= lk.h or color.px ~= lk.px or color.icon ~= lk.icon
         or color.bw ~= lk.bw or color.tex ~= lk.tex
     local routing = not color or color.unit ~= rec.unit or color.filter ~= filter or not SameSet(color.ids, ids)
     if not shape and not routing then return false end
     if dry then return true end
     if not color then
-        if not Held(rec) then Create(part, rec, ids, filter) end
+        if not Held(rec) then Create(part, rec, ids, filter, KEYS[rank], rank) end
         return false
     end
     if routing then
@@ -188,19 +203,33 @@ end
 
 -- A retarget of a fixed target bar: the child containers inside its slot
 -- buttons parse the new target. Container-level calls, legal in combat.
+function StackColors.Apply(rec, part, entry, dry)
+    if ApplyStack(rec, part, entry, dry) then return true end
+    if rec.color then
+        for rank = 1, rec.colorCount or 1 do
+            if ApplyColor(rec, part, dry, rank) then return true end
+        end
+    end
+    return false
+end
+
 function StackColors.Retarget(rec)
     local parts = rec.parts
     for i = 1, #parts do
         local part = parts[i]
         local color, sensor = part.color, part.stackSensor
-        if color then color.frame:UpdateAllAuras() end
+        if color then
+            for rank = 1, rec.colorCount or 1 do part[KEYS[rank]].frame:UpdateAllAuras() end
+        end
         if sensor and sensor.enabled then sensor.frame:UpdateAllAuras() end
     end
 end
 
 function StackColors.Open(part)
-    if part.color then
-        local open = part.color.button:CanBeAccessedInContext()
+    for i = 1, 3 do
+        local color = part[KEYS[i]]
+        if not color then break end
+        local open = color.button:CanBeAccessedInContext()
         if not S.Public(open) or open ~= true then return false end
     end
     if part.stackSensor then

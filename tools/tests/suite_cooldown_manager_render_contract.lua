@@ -841,9 +841,18 @@ do
     equip.start=Secret("number")
     T.Refresh(e13,"item")
     assert(not e13.icon.cd.running,"secret item values clear the swipe")
-    equip.start,equip.length=0,0
+    equip.start,equip.length=now,120
     T.Refresh(e13,"item")
-    assert(e13.cooling==false)
+    local beforeHidden=ready.e13 or 0
+    now=now+5
+    equip.enable=SECRET_BOOL
+    T.Refresh(e13,"item")
+    assert(e13.cooling and not e13.icon.cd.running and (ready.e13 or 0)==beforeHidden,
+        "an unreadable trinket state must not generate a ready alert")
+    equip.start,equip.length,equip.enable=0,0,1
+    T.Refresh(e13,"item")
+    assert(e13.cooling==false and ready.e13==beforeHidden+1,"the public trinket end notifies once")
+    now=now-5
 end
 -- Bag items: the count waits for the bag change; a new cooldown (the item
 -- was used) reads the item's own count again.
@@ -903,6 +912,8 @@ do
     bag[first],bag[second]=oldFirst,oldSecond
 
     local healing,otherHealing=Presets.CATEGORY_ITEMS[30][1],Presets.CATEGORY_ITEMS[30][2]
+    assert(healing==288946 and otherHealing==288945 and Presets.CATEGORY_ITEMS[30][3]==271884,
+        "12.2 health potion ranks must precede the previous season")
     local oldHealing,oldOtherHealing=bag[healing],bag[otherHealing]
     p2.spellCategory=30
     C.state.potionStockIcon=true
@@ -943,6 +954,17 @@ do
     assert(T.Refresh(stone,"item")==false and stone.hidden==false and stone.icon.countOff==false
         and stone.icon.count.last.SetText==1,"the final healthstone use stays visible")
     assert(T.Refresh(stoneCat,"item")==false and stoneCat.icon.count.last.SetText==1,"native and item counts agree at one use")
+    itemCd[5512]={SECRET_START,SECRET_LENGTH,SECRET_BOOL}
+    local beforeHidden=stone.cooling
+    bag[5512]=0
+    T.BagsChanged()
+    assert(T.Refresh(stone,"item") and stone.hidden and stone.empty and stone.cooling==beforeHidden,
+        "an unreadable cooldown blocked the last public item use")
+    bag[5512]=1
+    T.BagsChanged()
+    assert(T.Refresh(stone,"item") and not stone.hidden and not stone.empty and stone.cooling==beforeHidden,
+        "a new public stone must show even while the cooldown is unreadable")
+    itemCd[5512]=nil
     -- Counts off: the bags are still read for the hide rule, no count shows.
     -- (A behavior change re-applies the icons' text switches.)
     uti.charges=false
@@ -1932,6 +1954,16 @@ do
     ess.barChargeSegments=true;ess.styleGen=ess.styleGen+1;I.StyleIcon(icon,ess)
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=true},duration)
     local bar=icon.timerBar
+    -- Live timing already verified the limit and active recharge. The bar still
+    -- owns the secret count and must never compare it or retain it as plain.
+    local checked=setmetatable({currentCharges=SECRET_NUM}, {__index=function(_, key)
+        error("already validated charge field read twice: " .. key)
+    end})
+    C.TrackingBars.Charges(icon,checked,duration,3)
+    assert(bar.lastValue==nil and bar.recharge.shown, "verified recharge lost its running segment")
+    C.TrackingBars.Charges(icon,checked,nil,3)
+    assert(not bar.recharge.shown, "finished recharge left a running timer")
+    C.TrackingBars.Charges(icon,checked,duration,3)
     assert(bar.segmentMode and bar.countFill.last.SetValue==SECRET_NUM and bar.recharge.last.SetTimerDuration==duration,
         "charge counts and recharge durations must reach separate native sinks without a Lua comparison")
     assert(#bar.separators==2 and bar.recharge.last.SetStatusBarColor==bar.r*.5)
@@ -1981,6 +2013,24 @@ do
     b1.charges,charges[100]=false,previous
     T.Refresh(b1,"full")
     assert(not b1.fullyCharged and not bar.segmentMode and not bar.countFill.shown)
+    -- Return a segmented spell to the pool, then bind an item without charges.
+    C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=2,isActive=true},duration)
+    assert(bar.segmentMode and bar.recharge.shown)
+    local list=C.plans.ess.entries
+    assert(table.remove(list,1)==b1)
+    I.Sync("ess")
+    local potion=Entry("i9601","ess",{itemID=9601,texture=9601})
+    itemCd[9601]={now,30,true}
+    table.insert(list,1,potion)
+    I.Sync("ess")
+    assert(potion.icon==icon and not bar.segmentMode and not bar.recharge.shown and not bar.countFill.shown
+        and bar.last.SetTimerDuration==icon.itemDur,"an item inherited charge segments instead of its own timer")
+    table.remove(list,1)
+    I.Sync("ess")
+    itemCd[9601],C.entries.i9601=nil,nil
+    table.insert(list,1,b1)
+    I.Sync("ess")
+    assert(b1.icon==icon)
     S.ClassRGB,S.ResolveTexture=classRGB,resolve
     ess.barClass=false;ess.styleGen=ess.styleGen+1
     I.StyleIcon(icon,ess)

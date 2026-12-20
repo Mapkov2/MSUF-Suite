@@ -14,6 +14,73 @@ local targetEligible = false
 
 -- A plain, reusable sample shares the live bar's style. It never binds a
 -- unit, reads aura state, or writes an entry; menu and Edit Mode use it alike.
+local function StackColor(view, amount)
+    local a, b, c = view.barStackColorAt or 0, view.barStackColorAt2 or 0, view.barStackColorAt3 or 0
+    if a <= 0 then return end
+    local best, color = 0
+    if amount >= a then best, color = a, view.barStackColor or "ff6633" end
+    if b > 0 then
+        if amount >= b and b >= best then best, color = b, view.barStackColor2 or "ff6633" end
+        if c > 0 and amount >= c and c >= best then color = view.barStackColor3 or "ff6633" end
+    end
+    return color
+end
+
+-- The editor owns these ordinary sample values. No live aura frame is read.
+function AuraButtons.SampleProgress(row, value, phase)
+    local view, ov, part, lk = row.sampleView, row.sampleOv, row.part, row.rec.lk
+    local stacks = row.rec.stackFill
+    local amount = stacks and value or max(1, floor(lk.smax * .6))
+    local remaining = phase and 10 - phase or 8
+    local fill = view.barFill == K.BAR_FILL.FILL
+    local fraction = fill and .4 or .6
+    if not stacks and value then
+        fraction = value / 100
+        remaining = floor(10 * (fill and 1 - fraction or fraction) + .5)
+    elseif phase then
+        fraction = (fill and phase or remaining) / 10
+    end
+    if row.sampleAmount == amount and row.sampleTime == remaining and row.sampleFraction == fraction then return end
+    row.sampleAmount, row.sampleTime, row.sampleFraction = amount, remaining, fraction
+    part.bar:SetValue(stacks and amount or fraction, part.bar.ease)
+    local hex = stacks and StackColor(view, amount) or part.fillHex
+    if hex then
+        part.bar:SetStatusBarColor(K.HexRGB(hex))
+    else
+        part.bar:SetStatusBarColor(lk.fr, lk.fg, lk.fb, 1)
+    end
+    part.icon:SetTexture(C.AuraGlows.SwapIcon(ov, amount) or row.sampleTexture or QUESTION)
+    local threshold, tenths, r, g, b = K.CountdownSettings(ov)
+    part.dur:SetText(tenths > remaining and remaining .. ".0" or tostring(remaining))
+    local state = C.state
+    if (state.urgent or 0) > remaining then
+        part.dur:SetTextColor(state.urR or 1, state.urG or 1, state.urB or 1)
+    elseif threshold > remaining then
+        part.dur:SetTextColor(r or 1, g or 1, b or 1)
+    else
+        part.dur:SetTextColor(lk.cr, lk.cg, lk.cb)
+    end
+    part.count:SetText(amount > 1 and tostring(amount) or "")
+    if (ov.stackColorAt or 0) > 0 and amount >= ov.stackColorAt then
+        local color = ov.stackColor
+        part.count:SetTextColor(K.HexRGB(color ~= nil and color ~= "" and color or STACK_COLOR))
+    else
+        part.count:SetTextColor(lk.sr, lk.sg, lk.sb)
+    end
+end
+
+function AuraButtons.SampleRows(holder, value, tick)
+    if type(value) ~= "number" then value = nil end
+    for i = 1, holder.count do
+        local row, amount = holder.rows[i], value
+        local phase = tick and (tick + i - 1) % 10 or nil
+        if phase and row.rec.stackFill then
+            amount = 1 + floor((row.rec.lk.smax - 1) * phase / 9)
+        end
+        AuraButtons.SampleProgress(row, amount, phase)
+    end
+end
+
 function AuraButtons.Sample(parent, row, view, ov, texture, name)
     if not row then
         row = S.CreateFrame("Frame", nil, parent)
@@ -47,31 +114,15 @@ function AuraButtons.Sample(parent, row, view, ov, texture, name)
     AuraButtons.Style(rec, part)
     -- The entry's own border and fill, as on its live button.
     C.AuraLooks.Apply(rec, part, ov, false)
-    local stackMax = rec.lk.smax
-    local amount = max(1, floor(stackMax * .6))
-    part.bar:SetMinMaxValues(0, rec.stackFill and stackMax or 1)
-    part.bar:SetValue(rec.stackFill and amount or (view.barFill == K.BAR_FILL.FILL and .4 or .6))
-    if rec.stackFill and (view.barStackColorAt or 0) > 0 and amount >= view.barStackColorAt then
-        part.bar:SetStatusBarColor(K.HexRGB(view.barStackColor or "ff6633"))
-    end
-    -- The entry's icon swap where its rule takes the sample's stacks.
-    part.icon:SetTexture(C.AuraGlows.SwapIcon(ov, amount) or texture or QUESTION)
     part.name:SetText(name or "")
-    part.name:SetShown(view.barName ~= false)
-    -- The sample's 8 seconds in the countdown's stages (K.Countdown).
-    local state = C.state
-    local threshold, tenths, r, g, b = K.CountdownSettings(ov)
-    part.dur:SetText(tenths > 8 and "8.0" or "8")
+    part.name:SetShown(view.barName ~= false and not rec.lk.tall)
     part.dur:SetShown(K.Choice(ov.timeText, K.BarTime(view)))
-    if threshold > 8 then part.dur:SetTextColor(r or 1, g or 1, b or 1) end
-    if (state.urgent or 0) > 8 then part.dur:SetTextColor(state.urR or 1, state.urG or 1, state.urB or 1) end
-    part.count:SetText(amount > 1 and tostring(amount) or "")
     part.count:SetShown(K.Choice(ov.stackText, K.BarStacks(view, false)))
-    if (ov.stackColorAt or 0) > 0 and amount >= ov.stackColorAt then
-        local hex = ov.stackColor
-        part.count:SetTextColor(K.HexRGB(hex ~= nil and hex ~= "" and hex or STACK_COLOR))
-    end
-    -- A text on its own MSUF layer takes that level; the menu's rows (parent.menuSample) count it from the row.
+    part.bar:SetMinMaxValues(0, rec.stackFill and rec.lk.smax or 1)
+    if view.barSmooth then part.bar:SetValue(0, Enum.StatusBarInterpolation.Immediate) end
+    row.sampleAmount = nil
+    AuraButtons.SampleProgress(row)
+
     local level, menu = row:GetFrameLevel(), parent.menuSample == true
     local top, TextLevel, D = K.Choice(ov.textTop, K.BarStacksTop(view)), C.IconFrames.TextLevel, C.IconFrames.TEXT_DETAIL
     part.stackFrame:SetFrameLevel(TextLevel(row, menu, view, view.stackLayer, D.stacks) or level + (top and 3 or 2))
@@ -189,7 +240,7 @@ local function SkinHeld(cell, h, lk, bar, look)
     local skin, w, height = look, lk.w - 2 * inset, lk.h - 2 * inset
     if bar then
         if not lk.icon then skin = nil end
-        w = height
+        if lk.tall then height = w else w = height end
     end
     h.ownLook, h.ownW, h.ownH = skin, w, height
     Settle(cell, h)
@@ -229,13 +280,14 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
     icon:SetTexture(tex)
     icon:SetTexCoord(lk.l, lk.r, lk.t, lk.b)
     icon:SetDesaturated(dim)
-    icon:SetAlpha(dim and .5 or 1)
+    icon:SetAlpha(view.numbers and 0 or dim and .5 or 1)
     icon:ClearAllPoints()
     if barMeta.role == "bar" then
         local left = lk.side == K.BAR_ICON_SIDE.LEFT
-        local point = left and "TOPLEFT" or "TOPRIGHT"
-        icon:SetPoint(point, cell, point, left and bw or -bw, -bw)
-        icon:SetSize(lk.h - 2 * bw, lk.h - 2 * bw)
+        local point = left and "TOPLEFT" or lk.tall and "BOTTOMLEFT" or "TOPRIGHT"
+        local size = (lk.tall and lk.w or lk.h) - 2 * bw
+        icon:SetPoint(point, cell, point, (left or lk.tall) and bw or -bw, lk.tall and not left and bw or -bw)
+        icon:SetSize(size, size)
         icon:SetShown(lk.icon)
         local bg, name = h.bg, h.name
         bg:ClearAllPoints()
@@ -250,7 +302,7 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         name:SetPoint("LEFT", cell, "LEFT", (left and lead or 0) + 4 * lk.px, 0)
         name:SetPoint("RIGHT", cell, "RIGHT", -(left and 0 or lead) - 4 * lk.px, 0)
         name:SetText(C.Const.EntryLabel(entry))
-        name:SetShown(view.barName ~= false)
+        name:SetShown(view.barName ~= false and not lk.tall)
         PlaceEdges(cell, h, lk, dim, false)
     else
         local inset = lk.shape ~= K.SQUARE and bw or 0
@@ -436,7 +488,7 @@ local function Placeholders(slot, view, plan, barMeta, preview)
                 targetWanted, targetHolds[cell] = true, h
                 h.targetBar = barMeta.role == "bar"
                 h.targetIcon = not h.targetBar or barMeta.lk.icon == true
-                h.targetName = view.barName ~= false
+                h.targetName = view.barName ~= false and not barMeta.lk.tall
                 SetTargetContent(h, targetEligible)
             end
             if glow or h.glow then Missing(cell, h, entry, view, glow) end

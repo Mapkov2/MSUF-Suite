@@ -93,9 +93,11 @@ end
 -- Only permanent places can rule out a later overlay. In compact mode
 -- Time and Effects can hide an icon without rebuilding its aura bindings.
 local function ReservesIcon(entry, view)
-    if view.cooldownFixed or entry.src == "p" then return true end
     local ov = entry.ov or EMPTY
-    if entry.hideEmpty or ov.usableOnly or ov.procOnly then return false end
+    if ov.reserve == 2 or entry.src == "p" then return true end
+    if ov.reserve == 3 then return false end
+    if view.cooldownFixed then return true end
+    if entry.hideEmpty or ov.usableOnly or ov.procOnly or ov.hideCooling or (ov.formRule or 0) > 0 then return false end
     local hide = ov.hideReady
     if hide == nil then hide = view.hideReady end
     return hide ~= true
@@ -165,6 +167,7 @@ local LINE_STYLES = K.LINE_STYLES
 local function Needs(entries, aura, view)
     need.glow, need.stack, need.swap, need.kit, need.pandemic, need.lines = false, false, false, false, false, false
     need.text = K.BarTime(view)
+    if aura and view.auraReady then need.kit = true end
     need.timers = ""
     local isKit = C.Alerts.IsKit
     -- Border, fill or name (AuraLooks.lua): asked only while a choice of any
@@ -179,7 +182,7 @@ local function Needs(entries, aura, view)
             if ov.timeText == YES then need.text = true end
             local n = ov.stackGlow
             if type(n) == "number" and n >= 1 then need.stack = true end
-            if C.AuraGlows.Swaps(ov) then need.stack, need.swap = true, true end
+            if not view.numbers and C.AuraGlows.Swaps(ov) then need.stack, need.swap = true, true end
             if ov.pandemic == true then need.pandemic = true end
             if LINE_STYLES[ov.glowStyle] then need.lines = true end
             -- A bar's own name needs its string (a region set: need.timers).
@@ -310,7 +313,7 @@ end
 -- aura, anchored to that icon. Needs the bar's icons (C.Icons.Sync) first.
 function Auras.SyncOverlays(slot, force)
     local view, plan = C.views[slot], C.plans[slot]
-    if not (view and plan and view.on and plan.kind == KIND.COOLDOWN and not view.cooldownDuration) then
+    if not (view and plan and view.on and plan.kind == KIND.COOLDOWN and not view.cooldownDuration and not view.numbers) then
         if live[slot] then
             ReleaseFam(slot, "over")
             RefreshTargets()
@@ -430,7 +433,7 @@ function Auras.OverlayShown(entry, on, icon)
     for _, rec in pairs(byUnit) do
         local k = rec.byAnchor[icon]
         if k then
-            local shut = not (on == true and entry ~= nil and rec.entry[k] == entry)
+            local shut = icon.black == true or not (on == true and entry ~= nil and rec.entry[k] == entry)
             if rec.shut[k] ~= shut then
                 rec.shut[k] = shut
                 Apply(rec, k)

@@ -264,7 +264,7 @@ local function KeyOf(rec, entry, i)
     -- (layShown); the layout reports every change (Auras.OverlayShown).
     if over then
         overIcon[anchor] = slot
-        rec.shut[k] = anchor.layShown ~= true
+        rec.shut[k] = anchor.black == true or anchor.layShown ~= true
     end
     return k
 end
@@ -409,7 +409,7 @@ local LINE_STYLES = K.LINE_STYLES
 local function RegionSet(fam, role, fixed, view)
     local DRAIN, FILL = K.BAR_FILL.DRAIN, K.BAR_FILL.FILL
     local text, name, fill = need.text == true, false, DRAIN
-    if role == "bar" then name, fill = view.barName ~= false, view.barFill == FILL and FILL or DRAIN end
+    if role == "bar" then name, fill = (view.fillAxis or 1) < 3 and view.barName ~= false, view.barFill == FILL and FILL or DRAIN end
     local aura = fam == "aura"
     -- The pandemic window also on cooldown icons' aura overlays, as
     -- Blizzard's Cooldown Manager shows it on its items (CooldownViewer.lua
@@ -421,6 +421,7 @@ local function RegionSet(fam, role, fixed, view)
     local stackExtra = stackFill and stack
     if stackFill then stack = false end -- The native button has one application-bar binding.
     local color = stackFill and (view.barStackColorAt or 0) > 0
+    want.colorCount = color and ((view.barStackColorAt2 or 0) == 0 and 1 or (view.barStackColorAt3 or 0) == 0 and 2 or 3) or 0
     -- G: the glows (while active, the stack glow), P: the pandemic window's.
     local glowLines = (glow or stack) and (need.lines or LINE_STYLES[view.glowStyle]) and "G" or ""
     local panLines = pan and LINE_STYLES[view.pandemicStyle] and "P" or ""
@@ -429,9 +430,9 @@ local function RegionSet(fam, role, fixed, view)
     want.glowLines, want.panLines = glowLines ~= "", panLines ~= ""
     -- A buff bar's shape masks its regions when its buttons are made, so it is part of the region set too.
     return (fixed and "s" or "g") .. role .. (text and 1 or 0) .. (name and 1 or 0) .. (pan and 1 or 0) .. (glow and 1 or 0)
-        .. (stack and 1 or 0) .. (kit and 1 or 0) .. fill .. (stackFill and 1 or 0) .. (color and 1 or 0) .. (stackExtra and 1 or 0)
+        .. (stack and 1 or 0) .. (kit and 1 or 0) .. fill .. (stackFill and 1 or 0) .. want.colorCount .. (stackExtra and 1 or 0)
         .. (swap and 1 or 0) .. (need.timers or "") .. (view.shape and view.shape ~= K.SQUARE and view.shape or "") .. glowLines .. panLines
-        .. (role == "bar" and view.barMaterialKey or "")
+        .. (role == "bar" and view.barMaterialKey or "") .. (role == "bar" and view.barSmooth and "S" or "")
 end
 
 -- A new container for one bar, family and unit with the region set in `want`.
@@ -449,7 +450,7 @@ local function NewContainer(bar, slot, fam, unit, role, fixed, bind, eager)
         eager = eager == true,
         text = want.text, name = want.name, pandemic = want.pandemic, glow = want.glow, stack = want.stack, swap = want.swap, kit = want.kit,
         glowLines = want.glowLines, panLines = want.panLines, label = need.label,
-        fill = want.fill, geo = 0, stackFill = want.stackFill, stackExtra = want.stackExtra, color = want.color,
+        fill = want.fill, geo = 0, stackFill = want.stackFill, stackExtra = want.stackExtra, color = want.color, colorCount = want.colorCount,
         keys = {}, on = {}, act = {}, shut = {}, filter = {}, ids = {}, entry = {}, anchors = {}, byAnchor = {}, li = {}, lg = {},
         mark = {}, parts = {}, lk = {} }
     if want.kit then

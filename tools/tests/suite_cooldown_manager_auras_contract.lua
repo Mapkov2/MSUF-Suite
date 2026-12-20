@@ -152,7 +152,7 @@ for _,name in ipairs({"SetSize","SetWidth","SetHeight","SetAlpha","SetFrameStrat
     "SetColorTexture","SetVertexColor","SetDesaturated","SetBlendMode","SetTextColor","SetText","SetJustifyH",
     "SetJustifyV","SetWordWrap","SetClampedToScreen","EnableMouse","EnableMouseMotion","SetMouseMotionEnabled",
     "SetMouseClickEnabled","SetDrawBling","SetHideCountdownNumbers","SetReverse","SetSwipeColor","SetDrawEdge",
-    "SetDrawSwipe","SetMinMaxValues","SetValue","SetStatusBarTexture","SetStatusBarColor","SetShadowOffset",
+    "SetOrientation","SetReverseFill","SetDrawSwipe","SetMinMaxValues","SetValue","SetStatusBarTexture","SetStatusBarColor","SetShadowOffset",
     "SetShadowColor","SetAtlas","SetClipsChildren","SetLooping","SetFromAlpha","SetToAlpha","SetDuration",
     "SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames","SetFlipBookFrameWidth","SetFlipBookFrameHeight"}) do
     Methods[name]=Record(name)
@@ -723,6 +723,7 @@ LoadRuntime("AuraLooks.lua")
 LoadRuntime("StackColors.lua")
 -- The text levels (TextLevel) the buttons share with the cooldown icons.
 LoadRuntime("IconFrames.lua")
+LoadRuntime("TrackingBars.lua")
 LoadRuntime("AuraButtons.lua")
 LoadRuntime("AuraPlaceholders.lua")
 LoadRuntime("AuraTimers.lua")
@@ -1521,6 +1522,26 @@ do
     assert(A.pending.bar,"sealed native sensor color edits defer during combat")
     COMBAT,ACCESS,AURAS_SECRET=false,true,false
     A.FlushPending()
+    do
+        barView.barStackColorAt2,barView.barStackColorAt3=2,4
+        barView.barStackColor2,barView.barStackColor3="440000","221111"
+        A.Sync("bar")
+        local parent=Acquired(Live("bar","player"),"g1")
+        local seen,count={},0
+        for _,child in ipairs(containers) do
+            if R[child].parent==parent and R[child].slots.color then
+                local n=R[Acquired(child,"color")].bind.appOpts.maxApplications
+                count=count+1
+                seen[count]=n
+            end
+        end
+        assert(count==3 and seen[1]==2 and seen[2]==4 and seen[3]==6,"three native stack sensors sorted by threshold")
+        local allocated=#containers
+        A.Sync("bar")
+        assert(#containers==allocated,"unchanged three-color stack bars reuse the same sensors")
+        barView.barStackColorAt2,barView.barStackColorAt3=0,0
+        A.Sync("bar")
+    end
     barView.barStackColorAt=0
     A.Sync("bar")
     assert(not R[primary].enabled and not R[primary].shown,
@@ -2857,6 +2878,21 @@ A.Sync("c4")
 -- The preview's sample row colors its stacks the same way: "" is the
 -- default color, not a color of its own.
 do
+    local v, parent, row = View("bar",3),CreateFrame("Frame")
+    v.barSmooth,v.barWidth,v.barHeight,v.barStacks,v.barStackMax=true,200,18,true,10
+    v.barStackColorAt,v.barStackColorAt2,v.barStackColorAt3=2,4,6
+    v.barStackColor3="00ff00"
+    for _,axis in ipairs({3,4,2,1}) do
+        v.fillAxis,v.styleGen=axis,v.styleGen+1
+        row=C.AuraButtons.Sample(parent,row,v,{},1001,"Sample")
+        local bar,icon=row.part.bar,row.part.icon
+        assert(Args(bar,"SetOrientation")[1]==(axis>2 and "VERTICAL" or "HORIZONTAL"))
+        assert(Args(bar,"SetReverseFill")[1]==(axis==2 or axis==4))
+        assert(Args(bar,"SetValue")[2]==Enum.StatusBarInterpolation.ExponentialEaseOut)
+        assert(Args(bar,"SetStatusBarColor")[2]==1 and Args(bar,"SetStatusBarColor")[1]==0,"third color threshold")
+        local size=Args(icon,"SetSize")
+        assert(size[1]==size[2] and size[1]<=18,"the icon uses the short side")
+    end
     local sample=C.AuraButtons.Sample(CreateFrame("Frame"),nil,View("bar",3),{stackColorAt=1,stackColor=""},1001,"Sample")
     local r,g,b=S.RGB(CDM.SPELL_DEFAULTS.stackColor)
     local color=Args(sample.part.count,"SetTextColor")
@@ -3742,8 +3778,8 @@ do
     for names in body:gmatch("\n%s*(lk%.[%w_.,%s]-)%s*=") do
         for name in names:gmatch("lk%.(%w+)") do values[name]=1 end
     end
-    local barOnly={tex=true,fr=true,fg=true,fb=true,bgA=true,icon=true,side=true,smax=true,marks=true}
-    local flags={shadow=true,edge=true,tip=true,borders=true,icon=true}
+    local barOnly={tall=true,axis=true,smooth=true,tex=true,fr=true,fg=true,fb=true,bgA=true,icon=true,side=true,smax=true,marks=true}
+    local flags={shadow=true,edge=true,tip=true,borders=true,icon=true,numbers=true,tall=true,smooth=true}
     for key in pairs(flags) do
         assert(values[key], "Look missed "..key)
         values[key]=true
@@ -3756,7 +3792,7 @@ do
         assert((signature(values,false)==icon)==(barOnly[name]==true),"icon signature mishandled "..name)
         values[name]=value
     end
-    assert(seen==42,"Look scan found "..seen.." fields")
+    assert(seen==46,"Look scan found "..seen.." fields")
 end
 OwnAnchors("every container")
 

@@ -50,10 +50,10 @@ function Icons.StyleCharge(icon)
     if not cooldown then return end
     local view = entry and C.views[entry.slot] or EMPTY
     local ov = entry and entry.ov or EMPTY
-    cooldown:SetDrawSwipe(K.Pick(ov, view, "chargeSwipe") == true)
+    cooldown:SetDrawSwipe(not view.numbers and K.Pick(ov, view, "chargeSwipe") == true)
     local edge = ov.chargeEdge
     if edge == nil then edge = view.chargeEdge end
-    cooldown:SetDrawEdge(edge ~= false)
+    cooldown:SetDrawEdge(not view.numbers and edge ~= false)
     local r, g, b = K.SwipeRGB(view)
     cooldown:SetSwipeColor(r, g, b, (view.swipeAlpha or SWIPE_ALPHA) / 100)
 end
@@ -67,6 +67,7 @@ function Icons.ChargeCooldown(icon)
     cooldown:SetDrawSwipe(false)
     cooldown:SetDrawEdge(true)
     cooldown:SetDrawBling(false)
+    icon.lastChargeBling = false
     local view = icon.styleView or (icon.entry and C.views[icon.entry.slot]) or EMPTY
     cooldown:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge)
         or icon:GetFrameLevel() + K.LEVEL.charge)
@@ -96,7 +97,7 @@ end
 
 local function KeyBadge(icon, view)
     local key = icon.keyText
-    local shown = key and view.keybind == true and view.keybindBadge == true and icon.lastKey ~= "" and icon.lastKey ~= nil
+    local shown = key and not view.numbers and view.keybind == true and view.keybindBadge == true and icon.lastKey ~= "" and icon.lastKey ~= nil
     local bg, border = icon.keyBackground, icon.keyBorder
     if shown and not bg then
         border = S.CreateTexture(icon.over, nil, "BACKGROUND", nil, -1)
@@ -125,10 +126,10 @@ local function StyleKey(icon, view)
     local key = icon.keyText
     if not key then return end
     local state = C.state
-    local size = TextSize(view.keybindSize, FONT.keybind, icon.h or 36)
+    local size = TextSize(view.keybindSize, FONT.keybind, icon.durationBar and (view.fillAxis or 1) > 2 and icon.w or icon.h or 36)
     Font(key, size, state.keyR, state.keyG, state.keyB)
     PlaceText(key, icon, view.keybindPos or 3, K.Pixels(1) + (icon.border or 0))
-    key:SetShown(view.keybind == true)
+    key:SetShown(view.keybind == true and not view.numbers)
     KeyBadge(icon, view)
 end
 
@@ -186,7 +187,7 @@ local function StylePlain(icon, view, width, height, framed)
     end
     K.PlaceEdges(icon.edges, icon, border, r, g, b, 1)
     local tex = icon.tex
-    tex:Show()
+    tex:SetShown(not view.numbers)
     if not masqued then
         local inset = framed and border or 0
         tex:ClearAllPoints()
@@ -204,10 +205,11 @@ local function StylePlain(icon, view, width, height, framed)
     local cooldown = icon.cd
     r, g, b = K.SwipeRGB(view)
     cooldown:SetSwipeColor(r, g, b, (view.swipeAlpha or SWIPE_ALPHA) / 100)
-    cooldown:SetDrawEdge(view.edge == true)
+    cooldown:SetDrawEdge(not view.numbers and view.edge == true)
     -- Fonts before Texts: it clears a hidden count, and a new icon's count
     -- may take no text before its first font.
     local text = cooldown:GetCountdownFontString()
+    if icon.durationBar and (view.fillAxis or 1) > 2 then h = w end
     if text then Font(text, TextSize(view.cdSize, FONT.countdown, h), state.cdR, state.cdG, state.cdB) end
     Font(icon.count, TextSize(view.stackSize, FONT.stacks, h), state.stackR, state.stackG, state.stackB)
     local entry = icon.entry
@@ -280,7 +282,9 @@ local function Decorate(icon, view, decor)
     local skin, shape, tex = decor and decor.skin or nil, decor and decor.shape or nil, icon.tex
     if skin or icon.skinned then
         local w, h = K.IconSize(view)
-        if view.kind == KIND.COOLDOWN and view.cooldownDuration then w = h end
+        if view.kind == KIND.COOLDOWN and view.cooldownDuration then
+            if (view.fillAxis or 1) > 2 then h = w else w = h end
+        end
         icon.skinned = NS.HostBridge.PaintIconSkin(icon, skin, w, h, tex) or nil
     end
     if shape then
@@ -371,6 +375,9 @@ function Icons.Decorations(any)
     end
 end
 Icons.StyleIcon = StylePlain
+-- A menu trial can be the only shaped or skinned icon in the entire
+-- module. Its painter must also remove that decoration on cancel.
+Icons.StyleSampleDecoration = StyleDecorated
 
 -- A style pass styles an icon at the size its row takes: later rows of a
 -- cooldown bar may have their own (Layout.Footprint by the icon's place),
@@ -424,11 +431,26 @@ function Icons.Texture(entry)
     Icons.SetTexture(icon, ov.icon or entry.categoryTexture or entry.texture or K.QUESTION_ICON)
 end
 
+-- Just one timer can flash. The live charge limit can change on an
+-- override, and a displayed GCD is not a spell becoming ready.
+function Icons.Bling(icon, charged, gcd)
+    local main = icon.bling and not charged and not gcd
+    if icon.lastBling ~= main then
+        icon.lastBling = main
+        icon.cd:SetDrawBling(main)
+    end
+    local recharge = icon.bling and charged == true
+    if icon.chargeCd and icon.lastChargeBling ~= recharge then
+        icon.lastChargeBling = recharge
+        icon.chargeCd:SetDrawBling(recharge)
+    end
+end
+
 -- Swipe mode, bling, threshold formatter and the texts depend on the
 -- entry's spell choices; memoized per (entry, choices, generations).
-function Icons.Apply(entry)
+function Icons.Apply(entry, sample)
     local icon = entry.icon
-    local view = icon and C.views[entry.slot]
+    local view = sample or icon and C.views[entry.slot]
     if not view then return end
     local ov = entry.ov or EMPTY
     if icon.esEntry == entry and icon.esOv == ov and icon.esStyle == view.styleGen and icon.esBehavior == view.behaviorGen then return end
@@ -436,20 +458,22 @@ function Icons.Apply(entry)
     if entry.src == "t" and TotemCoverage.Sync then TotemCoverage.Sync(icon, entry) end
     if icon.durationBar then C.TrackingBars.Entry(icon, entry, view) end
     Texts(icon, view, ov)
+    if icon.afterCast and icon.afterCast.seconds ~= ov.activeSeconds then C.DisplayRules.Clear(icon) end
+    if view.itemQuality or view.itemCountRest or icon.quality or icon.hideStock then C.DisplayRules.Item(icon, entry, view) end
     Icons.StyleCharge(icon)
     local cooldown = icon.cd
     -- A totem slot counts down its totem like a buff: reversed by default.
-    local swipe = view.cooldownDuration and SWIPE.HIDDEN or ov.swipe or entry.src == "t" and SWIPE.REVERSED or SWIPE.NORMAL
+    local swipe = (view.numbers or view.cooldownDuration) and SWIPE.HIDDEN or ov.swipe or entry.src == "t" and SWIPE.REVERSED or SWIPE.NORMAL
     if icon.lastSwipe ~= swipe then
         icon.lastSwipe = swipe
         cooldown:SetReverse(swipe == SWIPE.REVERSED)
         cooldown:SetDrawSwipe(swipe ~= SWIPE.HIDDEN)
     end
-    local bling = view.bling == true
-    if icon.lastBling ~= bling then
-        icon.lastBling = bling
-        cooldown:SetDrawBling(bling)
-    end
+    local enabled = view.bling == true and not view.numbers
+    icon.bling = enabled and (view.flashStyle or 1) == 1 and (view.readyTrigger or 1) == 1
+    icon.customFlash = enabled and not icon.bling
+    if (icon.readyFlash or icon.readyBling) and not icon.customFlash then C.Pulse.StopFlash(icon) end
+    Icons.Bling(icon, entry.charges)
     local formatter = K.Countdown(ov)
     if icon.lastFmt ~= formatter then
         icon.lastFmt = formatter
@@ -470,11 +494,11 @@ local function ApplyKey(icon, text)
         icon.keyText = key
         -- A FontString needs a font before its first SetText.
         local entry = icon.entry
-        StyleKey(icon, entry and C.views[entry.slot] or icon.styleView or EMPTY)
+        StyleKey(icon, icon.styleView or entry and C.views[entry.slot] or EMPTY)
     end
     key:SetText(text)
     local entry = icon.entry
-    KeyBadge(icon, entry and C.views[entry.slot] or icon.styleView or EMPTY)
+    KeyBadge(icon, icon.styleView or entry and C.views[entry.slot] or EMPTY)
 end
 
 function Icons.SetKeybind(entry, text)
@@ -500,7 +524,7 @@ end
 -- A bar hidden by its visibility rule is only transparent: its icons must
 -- not keep catching the cursor over the frames and the world below.
 local function MouseWanted(view, bar)
-    return view.tooltips == true and not (bar and bar.hidden)
+    return not view.followCursor and view.tooltips == true and not (bar and bar.hidden)
 end
 
 ------------------------------------------------------------------ pools
@@ -527,6 +551,8 @@ end
 
 -- Returns an icon to its bar's pool. Points stay with the layout layer.
 local function Recycle(pool, icon)
+    if icon.readyFlash or icon.readyBling then C.Pulse.StopFlash(icon) end
+    if icon.afterCast or icon.quality or icon.hideStock then C.DisplayRules.Recycle(icon) end
     if icon.totemPulseClock then C.TotemPulse.Release(icon) end
     if icon.entry and icon.entry.src == "t" and TotemCoverage.Retire then TotemCoverage.Retire(icon) end
     local entry = icon.entry
@@ -545,6 +571,7 @@ local function Recycle(pool, icon)
         fx.Detach(entry)
     end
     icon.entry, icon.sim = nil, nil
+    if icon.timerBar then C.TrackingBars.Recycle(icon) end
     -- Time memos (item cooldown, real-swipe flag, totem state) belong to the old entry.
     icon.itemStart, icon.itemLock, icon.cdReal, icon.totemKnown = nil, nil, nil, nil
     if icon.cdSet ~= false then
@@ -616,8 +643,8 @@ function Icons.Sync(slotKey)
                 recount = true
                 time.BagsChanged()
             end
-            time.Refresh(entry, "full")
-            fx.Update(entry)
+            local _, painted = time.Refresh(entry, "full")
+            if not painted then fx.Update(entry) end
         end
     end
     for key, icon in pairs(byKey) do
@@ -656,7 +683,7 @@ function Icons.SetBarMouse(slotKey, on)
         local coverageHover = totem and TotemCoverage.WantsHover and TotemCoverage.WantsHover(icon)
         if totem and not visible and TotemCoverage.Leave then TotemCoverage.Leave(icon) end
         if coverageHover then TotemCoverage.Update(icon) end
-        SetMouse(icon, visible and view.tooltips == true, visible)
+        SetMouse(icon, visible and not view.followCursor and view.tooltips == true, visible)
         SetPing(icon, visible)
     end
 end

@@ -78,7 +78,7 @@ K.LEVEL = { fill = 1, cd = 2, charge = 3, glow = 4, assist = 5, countdown = 6, t
 -- two). Buff icons and overlays have no colour or markers and keep four
 -- levels: swipe, glows, countdown, stacks. An overlay's stacks then reach
 -- no higher than its cooldown icon's countdown on top (K.LEVEL.top).
-K.AURA_LEVEL = { fill = 1, color = 2, marks = 3, glow = 4, text = 5, stacks = 6 }
+K.AURA_LEVEL = { fill = 1, color = 2, marks = 5, glow = 6, text = 7, stacks = 8 }
 K.AURA_ICON_LEVEL = { fill = 1, glow = 2, text = 3, stacks = 4 }
 
 ------------------------------------------------------------------ choices
@@ -425,6 +425,7 @@ function K.Pixels(count) return count * K.Px() end
 -- Icon footprint in UI units, snapped to whole physical pixels.
 function K.IconSize(view)
     if view.kind == COOLDOWN and view.cooldownDuration then
+        if (view.fillAxis or 1) > 2 then return K.Snap(view.barHeight or 18), K.Snap(view.barW or view.barWidth or 200) end
         return K.Snap(view.barW or view.barWidth or 200), K.Snap(view.barHeight or 18)
     end
     local px = K.Px()
@@ -500,7 +501,7 @@ end
 K.PlaceEdges = S.PlaceEdges
 
 function K.BorderWidth(view)
-    if view.showIconBorder == false then return 0 end
+    if view.numbers or view.showIconBorder == false then return 0 end
     return view.border or 0
 end
 
@@ -525,10 +526,12 @@ end
 -- RECTANGLE when square or on a host without shapes (the bar keeps its square border).
 K.SQUARE = "RECTANGLE"
 function K.ShapeOf(view)
+    local followed, material = NS.ShapeArt.Follow("cooldownManager", view.uiShape)
+    if view.numbers then return K.SQUARE, material end
     local choice = view.iconShape or 1
-    local shape = choice == 1 and NS.ShapeArt.Follow("cooldownManager") or NS.IconShapeIds[choice] or K.SQUARE
+    local shape = choice == 1 and followed or NS.IconShapeIds[choice] or K.SQUARE
     if shape ~= K.SQUARE and not K.RingArt(shape) then shape = K.SQUARE end
-    return shape
+    return shape, material
 end
 
 -- A timer bar without its icon ("Display cooldowns as timer bars", icon off)
@@ -623,7 +626,6 @@ function K.CopySet(into, from)
     for id in pairs(from) do into[id] = true end
     return into
 end
-
 -- Hex -> rgb for per-spell glow, keybind and stack colors; a hex in use is
 -- decoded once, and a color picker drag keeps only two generations.
 local hexCache = K.NewCache()
@@ -635,7 +637,6 @@ function K.HexRGB(hex)
     end
     return rgb[1], rgb[2], rgb[3]
 end
-
 -- BEGIN NATIVE PLAYER AURA IDENTITIES
 -- Blizzard DB2 12.1.5.70391; all 40 Retail specs audited.
 -- Complete base/linked identity sets with caster-only aura effects.

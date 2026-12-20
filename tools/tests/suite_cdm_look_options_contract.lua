@@ -18,7 +18,7 @@ end
 assert(Section("look"):find("swipeAlpha,swipeColor,swipeClass,", 1, true), "the swipe's color follows its opacity")
 assert(Section("effects"):find("glowColor,glowLines,glowThickness,glowSpeed,", 1, true), "the lines follow the glow style")
 assert(Section("effects"):find("showAura,auraSwipeColor,", 1, true), "the active buff swipe follows its switch")
-assert(Section("barstyle"):find("barFill,barSpark,", 1, true), "the spark follows the bar direction")
+assert(Section("barstyle"):find("barFill,barSmooth,fillAxis,barSpark,", 1, true), "the spark follows the bar direction")
 for _, key in ipairs({ "tenthsSeconds", "urgentSeconds" }) do
     assert(Control(key).parent == ui.sections.text, "the Text section holds " .. key)
 end

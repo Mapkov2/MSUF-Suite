@@ -18,7 +18,7 @@ function Effects.RecommendationGCD()
         return
     end
     local duration = C_Spell.GetSpellCooldownDuration(K.GCD_SPELL)
-    if duration then frame.cd:SetCooldownFromDurationObject(duration, true) else frame.cd:Clear() end
+    if S.Public(duration) and duration then frame.cd:SetCooldownFromDurationObject(duration, true) else frame.cd:Clear() end
 end
 
 function Effects.RecommendationVisibility()
@@ -167,7 +167,8 @@ function Effects.Recommendation()
     end
     Effects.RecommendationPlace()
     Look(frame, state)
-    local texture = spell and C_Spell.GetSpellTexture(spell) or K.QUESTION_ICON
+    local texture = spell and C_Spell.GetSpellTexture(spell)
+    if not S.Public(texture) or not texture then texture = K.QUESTION_ICON end
     if frame.layTexture ~= texture then
         frame.layTexture = texture
         frame.tex:SetTexture(texture)

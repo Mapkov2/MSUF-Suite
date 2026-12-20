@@ -45,15 +45,13 @@ local TIMER = Enum.StatusBarTimerDirection
 local IMMEDIATE = Enum.StatusBarInterpolation.Immediate
 -- Options by the bar's fill: draining counts the remaining time down, filling
 -- the elapsed time up.
-local BAR_OPTS = { [K.BAR_FILL.DRAIN] = { direction = TIMER.RemainingTime, interpolation = IMMEDIATE },
-    [K.BAR_FILL.FILL] = { direction = TIMER.ElapsedTime, interpolation = IMMEDIATE } }
+local Tracking = C.TrackingBars
 local BAR_LEVEL, ICON_LEVEL = K.AURA_LEVEL, K.AURA_ICON_LEVEL
 local STACK_COLOR = NS.CDM.SPELL_DEFAULTS.stackColor
 local NO_MARKS = {}
 local sig = {}
 local countOpts = K.NewCache() -- stack text options per (N, color)
 local Recall, Remember = K.Recall, K.Remember
-local barOpts = {}   -- SetApplicationBar options (Blizzard copies them)
 local sensed = {}    -- kit sensor frame -> its button record
 -- Batch button -> its sensor, made inside initializeFrame: the client seals
 -- an aura button once initializeFrame returns, and SetScript on it or on a
@@ -112,11 +110,14 @@ local function Signature(lk, bar)
     sig[24], sig[25], sig[26] = lk.sr, lk.sg, lk.sb
     sig[27], sig[28], sig[29] = lk.swipe, lk.edge and 1 or 0, lk.tip and 1 or 0
     sig[30], sig[31], sig[32], sig[33] = lk.borders and 1 or 0, lk.relook, lk.skinSig or 0, lk.shape
-    if not bar then return tconcat(sig, "\031", 1, 33) end
+    sig[34] = lk.numbers and 1 or 0
+    if not bar then return tconcat(sig, "\031", 1, 34) end
     sig[34], sig[35], sig[36], sig[37] = lk.tex or 0, lk.fr, lk.fg, lk.fb
     sig[38], sig[39], sig[40] = lk.bgA, lk.icon and 1 or 0, lk.side
     sig[41], sig[42] = lk.smax, lk.marks
-    return tconcat(sig, "\031", 1, 42)
+    sig[43], sig[44], sig[45] = lk.tall and 1 or 0, lk.axis, lk.smooth and 1 or 0
+    sig[46] = lk.numbers and 1 or 0
+    return tconcat(sig, "\031", 1, 46)
 end
 
 -- Every visual value of a container's buttons in rec.lk; the returned
@@ -137,10 +138,14 @@ local function Look(rec, view)
     -- MSUF's icon skin draws an icon button's border (a bar keeps its own
     -- frame; the skin goes around its icon). The look itself is the record's
     -- (rec.skinLook); its signature is part of the look.
+    lk.numbers = view.numbers == true
+    lk.axis, lk.smooth = view.fillAxis or 1, view.barSmooth == true
+    lk.tall = bar and lk.axis > 2
+    if lk.tall then w, h = h, w end
     local skin = view.skin
     rec.skinLook = skin
     lk.skinSig, lk.shape = skin and skin.signature or false, view.shape or K.SQUARE
-    lk.borders = view.showIconBorder ~= false
+    lk.borders = not view.numbers and view.showIconBorder ~= false
     local bw = lk.borders and (not skin or bar) and floor(view.border or (bar and 1 or 0)) * px or 0
     lk.w, lk.h, lk.px, lk.bw = w, h, px, bw
     local r, g, b
@@ -149,12 +154,13 @@ local function Look(rec, view)
     lk.er, lk.eg, lk.eb = r, g, b
     -- Timer icons are square. Only a shaped icon needs the inner aspect.
     local iw, ih = w, h
-    if bar then iw = h elseif lk.shape ~= K.SQUARE then iw, ih = w - 2 * bw, h - 2 * bw end
+    if lk.tall then ih = w elseif bar then iw = h elseif lk.shape ~= K.SQUARE then iw, ih = w - 2 * bw, h - 2 * bw end
     lk.l, lk.r, lk.t, lk.b = K.Crop(view, iw, ih)
     lk.font, lk.flags = state.font, state.fontFlags
     lk.rendering, lk.shadow, lk.shadowOpacity, lk.shadowDistance =
         state.fontRendering, state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance
     local font = K.FONT
+    if lk.tall then h = w end
     lk.cs = K.TextSize(view.cdSize, bar and font.barText or font.countdown, h)
     lk.ss = K.TextSize(view.stackSize, bar and font.barStacks or font.stacks, h)
     local pos = view.stackPos
@@ -164,7 +170,7 @@ local function Look(rec, view)
     lk.swipe = (view.swipeAlpha or K.SWIPE_ALPHA) / 100
     lk.relook = view.relook or 0
     lk.edge = view.edge == true
-    lk.tip = view.tooltips == true
+    lk.tip = view.tooltips == true and not view.followCursor
     if bar then
         lk.tex = S.ResolveTexture(view.barTexture, BAR_TEXTURE)
         r, g, b = nil, nil, nil
@@ -196,7 +202,7 @@ local function Heard(sensor, which)
     local entry = rec.on[k] and rec.entry[k]
     -- Entries without a sound on the kit bar cost these reads only.
     local ov = entry and entry.ov
-    if not ov or ov == EMPTY or not (ov.sound or ov.lossSound) then return end
+    if not entry or not (rec.view and rec.view.auraReady) and (not ov or ov == EMPTY or not (ov.sound or ov.lossSound)) then return end
     C.Alerts.PlayAura(entry.key, which, rec)
 end
 local function Gained(sensor) Heard(sensor, "gain") end
@@ -289,7 +295,8 @@ local function PlaceMarkers(rec, part, lk, bar)
         part.markers = markers
     end
     local host, px, bw = part.markerHost or bar, lk.px, lk.bw
-    local width = lk.w - (lk.icon and lk.h or bw) - bw
+    local width = lk.w - (lk.icon and not lk.tall and lk.h or bw) - bw
+    local height = lk.h - (lk.icon and lk.tall and lk.w or bw) - bw
     for i = 1, #values do
         local marker = markers[i]
         if not marker then
@@ -297,9 +304,7 @@ local function PlaceMarkers(rec, part, lk, bar)
             marker:SetColorTexture(0, 0, 0, .7)
             markers[i] = marker
         end
-        marker:ClearAllPoints()
-        marker:SetPoint("TOPLEFT", bar, "TOPLEFT", Snap(width * values[i] / lk.smax, px), 0)
-        marker:SetSize(px, lk.h - 2 * bw)
+        Tracking.Mark(marker, bar, width, height, values[i] / lk.smax, px)
         marker:Show()
     end
     for i = #values + 1, #markers do markers[i]:Hide() end
@@ -309,24 +314,7 @@ end
 -- time and name texts.
 local function StyleBar(rec, part, lk, b, icon)
     local bw, px = lk.bw, lk.px
-    local left = lk.side == ICON_LEFT
-    local inner = lk.h - 2 * bw
-    local point = left and "TOPLEFT" or "TOPRIGHT"
-    icon:SetPoint(point, b, point, left and bw or -bw, -bw)
-    icon:SetSize(inner, inner)
-    icon:SetShown(lk.icon)
-    local lead = lk.icon and lk.h or bw
-    local bg, bar = part.bg, part.bar
-    bg:ClearAllPoints()
-    bg:SetPoint("TOPLEFT", b, "TOPLEFT", bw, -bw)
-    bg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -bw, bw)
-    bg:SetTexture(lk.tex)
-    bg:SetVertexColor(lk.fr * .25, lk.fg * .25, lk.fb * .25, lk.bgA)
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", b, "TOPLEFT", left and lead or bw, -bw)
-    bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", left and -bw or -lead, bw)
-    bar:SetStatusBarTexture(lk.tex)
-    bar:SetStatusBarColor(lk.fr, lk.fg, lk.fb, 1)
+    local bar, bg, inner = Tracking.PlaceAura(rec, part, lk, b, icon)
     -- STYLE > Shapes: one compare once shaped (the container is made per shape: Ensure).
     NS.ShapeArt.ShapeBar(bar, (rec.view or EMPTY).barMaterial, bar:GetStatusBarTexture(), bg)
     if rec.stackFill or part.markers then PlaceMarkers(rec, part, lk, bar) end
@@ -334,22 +322,21 @@ local function StyleBar(rec, part, lk, b, icon)
     -- timer draws the bar instead: part.external).
     local spark = (rec.view or EMPTY).barSpark == true
     if spark or part.spark then
-        K.Spark(part, spark and not part.external, part.timeFrame, part.sample, bar:GetStatusBarTexture(), inner, px)
+        Tracking.Spark(part, spark and not part.external, part.timeFrame, part.sample, bar, inner, px)
     end
     -- The fill's range is its application bar's maximum: a bound button
     -- is rebound in place when the maximum changes.
     if rec.stackFill and part.bound and part.appMax ~= lk.smax then
-        part.appMax = lk.smax
-        barOpts.maxApplications = lk.smax
-        b:SetApplicationBar(bar, barOpts)
+        Tracking.BindAura(rec, part)
     end
     local dur = part.dur
     if dur then
         Text(dur, lk.cs, lk.cr, lk.cg, lk.cb, lk)
         dur:ClearAllPoints()
         local view = rec.view or EMPTY
-        dur:SetPoint("RIGHT", bar, "RIGHT", (view.cdX or 0) - 4 * px, view.cdY or 0)
-        dur:SetJustifyH("RIGHT")
+        local align = lk.tall and "CENTER" or "RIGHT"
+        dur:SetPoint(align, bar, align, (view.cdX or 0) - (lk.tall and 0 or 4 * px), view.cdY or 0)
+        dur:SetJustifyH(align)
     end
     -- The spell's name, and the entry's own name in its place (AuraLooks).
     for i = 1, 2 do
@@ -381,7 +368,7 @@ local function StyleIcon(rec, part, lk, b, icon)
     else
         local r, g, sb = K.SwipeRGB(view)
         cd:SetSwipeColor(r, g, sb, lk.swipe)
-        cd:SetDrawEdge(lk.edge)
+        cd:SetDrawEdge(not view.numbers and lk.edge)
     end
     local dur = part.dur
     if dur then
@@ -411,7 +398,7 @@ local function PaintSkin(rec, part, lk, b, icon)
     local skin, w, h, anchor = rec.skinLook, lk.w, lk.h, nil
     if rec.role == "bar" then
         if not lk.icon then skin = nil end
-        w, anchor = lk.h - 2 * lk.bw, icon
+        w, anchor = (lk.tall and lk.w or lk.h) - 2 * lk.bw, icon
         h = w
     end
     part.skinned = NS.HostBridge.PaintIconSkin(b, skin, w, h, anchor, part.clip) or nil
@@ -458,6 +445,7 @@ local function Style(rec, part)
         StyleIcon(rec, part, lk, b, icon)
     end
     icon:SetTexCoord(lk.l, lk.r, lk.t, lk.b)
+    if part.cd then icon:SetAlpha((rec.view or EMPTY).numbers and 0 or 1) end
     local count, pos = part.count, lk.sp
     local point, inset = K.POINTS[pos], px + bw
     -- Stack and countdown X, Y and layers are relooks (Settings.lua): read from the view, they add nothing to an
@@ -494,7 +482,7 @@ local function ApplyEntry(rec, part, entry, dry)
     local ov = entry.ov or EMPTY
     local cd = part.cd
     if cd and rec.role == "icon" then
-        local mode = ov.swipe or NORMAL_SWIPE
+        local mode = rec.view and rec.view.numbers and HIDDEN_SWIPE or ov.swipe or NORMAL_SWIPE
         if part.swipe ~= mode then
             if dry then return true end
             part.swipe = mode
@@ -634,13 +622,7 @@ local function Bind(rec, part, k)
     button:SetIcon(part.icon)
     if part.cd then button:SetDurationCooldown(part.cd) end
     if part.bar then
-        if rec.stackFill then
-            part.appMax = rec.lk.smax
-            barOpts.maxApplications = part.appMax
-            button:SetApplicationBar(part.bar, barOpts)
-        elseif not part.external then
-            button:SetDurationBar(part.bar, BAR_OPTS[rec.fill])
-        end
+        Tracking.BindAura(rec, part)
     end
     if part.dur and part.durOn and not part.external then
         local ov = (rec.entry[k] or NO_ENTRY).ov or EMPTY
