@@ -55,6 +55,31 @@ local ENUM = {
 }
 NS.ActionBarEnum = ENUM
 
+-- SharedMedia backdrops belong to bars. Flyouts use a single stroke or
+-- the shape's own ring, and respect an explicitly disabled border.
+function NS.ActionBarFlyoutBorder(config, style)
+    if style.skin or config.borderSize == 0 then return 0, false end
+    if style.mediaBorder then return 1, style.round end
+    return style.border, style.round or config.borderArt == ENUM.BORDER_ART.BLIZZARD
+end
+
+-- A flat border overlays the full image. Masks and Blizzard frame art
+-- instead surround an inset image. Keep the same aspect in the editor.
+function NS.PlaceActionBarIcon(icon, button, width, height, zoom, border, framed)
+    local inset = framed and border or 0
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
+    icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+    local w, h = math.max(1, width - 2 * inset), math.max(1, height - 2 * inset)
+    local x, y = zoom, zoom
+    if w > h then
+        y = .5 - (.5 - zoom) * h / w
+    elseif h > w then
+        x = .5 - (.5 - zoom) * w / h
+    end
+    icon:SetTexCoord(x, 1 - x, y, 1 - y)
+end
+
 -- The shapes the bars take from STYLE > Shapes, in the core so the options preview resolves them like the bars
 -- (Decorations.lua AB.ButtonShape, Bars.lua AB.LayoutBar). The Button shape choice as MSUF's shape id: Square
 -- takes the icon shape.

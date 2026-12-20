@@ -131,6 +131,8 @@ function Region:SetColorTexture(r,g,b,a) self.color={r,g,b,a};self.texture="colo
 function Region:SetVertexColor(r,g,b,a) assert(not IsSecret(r),"vertex color from a secret");self.vertex={r,g,b,a} end
 function Region:SetDesaturation(value) self.desaturation=value end
 function Region:SetTexCoord(...) self.coords={...} end
+function Region:SetSnapToPixelGrid(snap) self.snap=snap;self.snapWrites=(self.snapWrites or 0)+1 end
+function Region:SetTexelSnappingBias(bias) self.bias=bias;self.biasWrites=(self.biasWrites or 0)+1 end
 function Region:SetAlpha(value) self.alpha=value end
 function Region:GetAlpha() return self.alpha end
 function Region:Show() self.shown=true end
@@ -2192,12 +2194,22 @@ do
     assert(button.width==48 and button.height==32 and Bar(1).header.height==68,
         "flat action button geometry did not reach the owned bar")
     local coords=button.icon.coords
-    assert(coords[1]<coords[3] and math.abs((coords[2]-coords[1])/(coords[4]-coords[3])-46/30)<.001,
+    assert(coords[1]<coords[3] and math.abs((coords[2]-coords[1])/(coords[4]-coords[3])-48/32)<.001,
         "flat icons were stretched instead of cropped")
+    local rec=Button(1,1)
+    assert(button.icon.points[1][4]==0 and button.icon.points[2][4]==0 and rec.borderEdges[1].shown,
+        "a flat border should overlay the full art")
+    assert(button.cooldown.points[1][2]==rec.slotTexture and button.chargeCooldown.points[1][2]==rec.slotTexture
+        and button.lossOfControlCooldown.points[1][2]==rec.slotTexture and rec.slotTexture.points[1][4]==1,
+        "the three swipes should stay inside the border")
+    assert(not rec.borderEdges[1].snapWrites and not rec.borderEdges[1].biasWrites, "keep native edge rounding")
+    assert(not button.icon.snapWrites and not button.icon.biasWrites, "natural icon sampling on owned and native bars")
     assert(button.cooldown:GetCountdownFontString().font[2]==13
         and button.chargeCooldown:GetCountdownFontString().font[2]==13,"flat button countdown escaped its height")
     assert(S.Set("actionbars","bar1RoundButtons",true) and button.height==48)
     assert(Button(1,1).roundLook.shape=="CIRCLE" and not Button(2,1).roundLook and c.buttonShape==1)
+    assert(button.icon.points[1][4]==1 and button.cooldown.points[1][2]==button.icon and not button.icon.snapWrites and not button.icon.biasWrites,
+        "the ring needs its inset, the mask and swipe follow the same art")
     assert(S.Set("actionbars","bar1RoundButtons",false) and button.height==32 and not Button(1,1).roundLook)
     assert(S.Set("actionbars","buttonShape",2) and button.height==48,"circle inherited the flat-button height")
     assert(S.Set("actionbars","buttonShape",1) and button.height==32,"square did not restore the configured height")
@@ -2210,6 +2222,48 @@ do
     assert(S.Set("actionbars","bar1HeightPercent",100) and button.height==48
         and button.icon.coords[1]==button.icon.coords[3],"square action button crop did not recover")
     assert(S.SetMany("actionbars",before))
+    -- PrepareIconTexture: nil-safe, optional .08 crop, and safe without pixel-snap methods.
+    assert(Suite.PrepareIconTexture(nil) == nil, "PrepareIconTexture must accept nil")
+    local bare = {}
+    assert(Suite.PrepareIconTexture(bare) == bare, "PrepareIconTexture must no-op on bare stubs")
+    local probe = {
+        SetSnapToPixelGrid = function(self, v) self.snap = v end,
+        SetTexelSnappingBias = function(self, v) self.bias = v end,
+        SetTexCoord = function(self, ...) self.tc = { ... } end,
+    }
+    Suite.PrepareIconTexture(probe)
+    assert(probe.snap == nil and probe.bias == nil and probe.tc == nil, "PrepareIconTexture without crop leaves UVs alone")
+    Suite.PrepareIconTexture(probe, true)
+    assert(probe.snap == nil and probe.bias == nil and probe.tc and probe.tc[1] == .08 and probe.tc[2] == .92 and probe.tc[3] == .08 and probe.tc[4] == .92,
+        "PrepareIconTexture with crop applies .08 trim")
+    -- Quality star anchor & ActionBarButtonSwipe flat-border inset metadata.
+    local qBefore = { borderSize = c.borderSize, borderArt = c.borderArt, bar1RoundButtons = c.bar1RoundButtons, buttonShape = c.buttonShape }
+    assert(S.SetMany("actionbars", { borderSize = 2, borderArt = 1, bar1RoundButtons = false, buttonShape = 1 }))
+    local qRec = Button(1, 1)
+    AB.SetQuality(qRec, { iconInventory = "Professions-ChatIcon-Quality-Tier3" })
+    assert(qRec.quality and qRec.quality.points[1][2] == qRec.slotTexture,
+        "flat-bordered quality star must anchor inside the border (slotTexture)")
+    local qFill, qInset, qW, qH = S.ActionBarButtonSwipe(qRec.button)
+    assert(qFill == nil and qInset == 2 and qW and qW > 4 and qH and qH > 4,
+        "ActionBarButtonSwipe must report flat-border inset and button dimensions")
+    -- Joining Masque returns early in StyleButton and must still re-anchor quality onto button.icon.
+    qRec.masqued = true
+    AB.StyleButton(qRec)
+    assert(qRec.quality.points[1][2] == qRec.button.icon,
+        "masqued button quality star must re-anchor back to button.icon")
+    local _, masqueInset = S.ActionBarButtonSwipe(qRec.button)
+    assert(masqueInset == nil, "masqued button must not report a flat-border inset")
+    qRec.masqued = false
+    AB.StyleButton(qRec)
+    assert(qRec.quality.points[1][2] == qRec.slotTexture,
+        "leaving Masque must restore flat-bordered quality star anchor")
+    assert(S.Set("actionbars", "borderSize", 0))
+    assert(qRec.quality.points[1][2] == qRec.button.icon,
+        "borderless quality star must re-anchor to button.icon")
+    local _, noInset = S.ActionBarButtonSwipe(qRec.button)
+    assert(noInset == nil, "borderless button must not report a flat-border inset")
+    AB.HideQuality(qRec)
+    assert(S.SetMany("actionbars", qBefore))
 end
 
 -- Feedback modes are compiled by the real refresh owner, including an

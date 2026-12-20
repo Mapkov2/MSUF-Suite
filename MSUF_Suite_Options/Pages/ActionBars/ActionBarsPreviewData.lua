@@ -7,6 +7,25 @@ local ENUM = Suite.ActionBarEnum
 local LAST_ACTION = ENUM.BAR.LAST_ACTION
 local function Number(value) return not IsSecret(value) and type(value) == "number" end
 
+-- Match the live bar's root-pixel steps before fitting the sample to the menu.
+-- Keep the result across paints for cooldowns, charges and action updates.
+function Preview.ButtonMetrics(ui, size, gap, percent)
+    local m = ui.buttonMetrics
+    if m and m.size == size and m.gap == gap and m.percent == percent then
+        return m
+    end
+    m = { size = size, gap = gap, percent = percent, width = size, spacing = gap, height = size * percent / 100 }
+    local factor, scale = PixelUtil.GetPixelToUIUnitFactor(), UIParent:GetEffectiveScale()
+    if Suite.Finite(factor) and factor > 0 and Suite.Finite(scale) and scale > 0 then
+        local pixel = factor / scale
+        m.width = math.floor(size / pixel + .5) * pixel
+        m.spacing = math.floor(gap / pixel + .5) * pixel
+        m.height = math.floor(m.height / pixel + .5) * pixel
+        ui.buttonMetrics = m
+    end
+    return m
+end
+
 local function Slot(bar, ordinal)
     local slot = S.ActionBarPreviewSlot and S.ActionBarPreviewSlot(bar, ordinal)
     if Number(slot) then return slot end

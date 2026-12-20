@@ -31,6 +31,28 @@ pixels(ui.tiles[1].width, 23, "button width")
 pixels(ui.tiles[1].height, 20, "85 percent height")
 pixels(ui.canvas.width, 205, "eight 23-pixel buttons and seven 3-pixel gaps")
 assert(config.bar1Size == 17 and config.bar1HeightPercent == 85 and config.bar1Spacing == 2)
+do
+    local tile = ui.tiles[1]
+    local border, zoom, art = config.borderSize, config.iconZoom, config.borderArt
+    config.borderSize, config.iconZoom, config.borderArt = 2, 8, 1
+    ui.Paint()
+    assert(tile.icon.points[1][4] == 0 and tile.icon.points[2][4] == 0, "flat preview inset the art")
+    local crop = tile.icon.texCoords
+    equal((crop[4] - crop[3]) / (crop[2] - crop[1]), 20 / 23, "preview uses the full artwork aspect")
+    local skin = F.Suite.HostBridge.IconSkinLook
+    F.Suite.HostBridge.IconSkinLook = function() error("border zero should not request a skin") end
+    config.borderSize = 0
+    ui.flyoutSample = true
+    ui.Paint()
+    local entry = ui.flyout.entries[1]
+    assert(entry.edges._shown == false and entry.icon.points[1][4] == 0, "borderless flyout preview")
+    F.Suite.HostBridge.IconSkinLook = skin
+    config.borderSize = 2
+    ui.Paint()
+    assert(entry.edges._size == 2 and entry.icon.points[1][4] == 0, "flat flyout overlay")
+    ui.flyoutSample = false
+    config.borderSize, config.iconZoom, config.borderArt = border, zoom, art
+end
 config.bar1Spacing = 0
 ui.Paint()
 pixels(ui.canvas.width, 184, "zero-gap row")

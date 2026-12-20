@@ -13,7 +13,7 @@ P.ActionBarsHomesData = {
             value = "*Visibility", sections = { "+Show this bar", "+Show all bars", "+Conditions", "+Conditions for all bars", "+Opacity",
                 "Reveal hidden bars" } },
         { key = "buttons", label = "Buttons", sub = "Shape, border, empty slots", parts = { "buttons" },
-            sections = { "+Style", "+Shape", "+Border", "Colors", "+Empty slots", "Clicks and tooltips", "Skins" } },
+            sections = { "+Style", "+Shape", "+Border", "Colors", "+Empty slots", "Clicks and tooltips", "+Skins" } },
         { key = "highlights", sharedScope = "all", label = "Highlights", sub = "Mouseover, glow, next spell",
             parts = { "highlights", "procGlow", "assist" },
             sections = { "+Mouseover and press", "+Spell alert glow", "Casting", "Colors", "Next spell" } },

@@ -94,10 +94,12 @@ local function PaintCell(cell, parent, x, y, size, height, bar, ordinal, look, k
     cell.edge:SetVertexColor(P.RGB(rim and look.accent or look.border))
     cell.icon:ClearAllPoints()
     cell.icon:SetPoint("TOPLEFT", parent, "TOPLEFT", x + inset, -y - inset)
-    cell.icon:SetSize(math.max(1, size - 2 * inset), math.max(1, height - 2 * inset))
+    local w, h = math.max(1, size - 2 * inset), math.max(1, height - 2 * inset)
+    cell.icon:SetSize(w, h)
     if filled then
         cell.icon:SetTexture(texture)
-        cell.icon:SetTexCoord(look.zoom, 1 - look.zoom, look.zoom, 1 - look.zoom)
+        local y = .5 - (.5 - look.zoom) * h / w
+        cell.icon:SetTexCoord(look.zoom, 1 - look.zoom, y, 1 - y)
     else
         local r, g, b = P.RGB(look.slot)
         cell.icon:SetColorTexture(r, g, b, look.slotAlpha)
@@ -220,7 +222,7 @@ local function Measure(bar, c, s)
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
     local percent = index <= ENUM.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
-        and c.buttonShape == ENUM.BUTTON_SHAPE.SQUARE and c[p .. "HeightPercent"] or 100
+        and Suite.ActionBarButtonShape(c.buttonShape) == "RECTANGLE" and c[p .. "HeightPercent"] or 100
     local size, gap = math.max(4, c[p .. "Size"] * s), c[p .. "Spacing"] * s
     local height = math.max(2, size * percent / 100)
     local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)

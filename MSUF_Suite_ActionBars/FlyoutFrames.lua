@@ -135,11 +135,10 @@ return nil,true
 local USED_POST = [[control:Hide()]]
 
 ------------------------------------------------------------------ look
-local function StyleFrame(button, style, size, edge)
+local function StyleFrame(button, style, size, edge, art)
     local config = AB.M.config
-    local art = style.round or config.borderArt == AB.ENUM.BORDER_ART.BLIZZARD
     S.PlaceEdges(button.edges, button, art and 0 or edge, style.br, style.bg, style.bb, 1)
-    if art and not style.skin and config.borderSize > 0 then
+    if art and edge > 0 then
         if not button.frameArt then button.frameArt = S.CreateTexture(button, nil, "OVERLAY", nil, 5) end
         local extent = (size + config.borderExpansion * 2) * config.borderScale / 100
         AB.StyleButtonFrameArt(button.frameArt, button, extent, style, 1)
@@ -151,16 +150,13 @@ end
 
 local function StyleIcon(button, style, size)
     local skin, icon = style.skin, button.icon
-    -- SharedMedia backdrops belong to bars. Keep the flyout's fallback edge.
-    local edge = style.border
-    if not skin and style.mediaBorder then edge = 1 end
-    icon:ClearAllPoints()
-    icon:SetPoint("TOPLEFT", button, "TOPLEFT", edge, -edge)
-    icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -edge, edge)
-    local zoom = style.zoom
-    icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+    local edge, art = NS.ActionBarFlyoutBorder(AB.M.config, style)
+    NS.PlaceActionBarIcon(icon, button, size, size, style.zoom, edge, art)
+    button.slot:ClearAllPoints()
+    button.slot:SetPoint("TOPLEFT", button, "TOPLEFT", edge, -edge)
+    button.slot:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -edge, edge)
     button.slot:SetColorTexture(style.sr, style.sg, style.sb, style.slotAlpha)
-    StyleFrame(button, style, size, edge)
+    StyleFrame(button, style, size, edge, art)
     if style.round or button.shapeRecord then
         if not button.shapeRecord then button.shapeRecord = { button = button, slotTexture = button.slot } end
         AB.StyleButtonShape(button.shapeRecord, style)
@@ -392,7 +388,6 @@ local function NewEntry(box, index)
     button:SetSize(36, 36)
     button.slot = Region(button, "BACKGROUND")
     button.icon = Region(button, "ARTWORK")
-    button.slot:SetAllPoints(button.icon)
     button.edges = { Region(button, "OVERLAY", 1), Region(button, "OVERLAY", 1), Region(button, "OVERLAY", 1),
         Region(button, "OVERLAY", 1) }
     button.hover, button.press = Region(button, "HIGHLIGHT"), Region(button, "ARTWORK", 2)
@@ -401,7 +396,7 @@ local function NewEntry(box, index)
     button:SetHighlightTexture(button.hover)
     button:SetPushedTexture(button.press)
     button.cooldown = S.CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-    button.cooldown:SetAllPoints(button.icon)
+    button.cooldown:SetAllPoints(button.slot)
     -- A cleared cooldown can hide its frame. Keep stack text above the swipe
     -- on an always-visible sibling, like the count on a regular action.
     local labels = S.CreateFrame("Frame", nil, button)

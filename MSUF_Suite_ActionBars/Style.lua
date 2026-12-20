@@ -69,9 +69,10 @@ function AB.BuildStyle()
     style.zoom = config.iconZoom / 100
     AB.ResolveShape(style, config)
     -- MSUF's icon skin for the button shape (a shaped button takes skins of
-    -- its shape over its mask) draws the border in place of the Suite's own.
-    style.skin = NS.HostBridge.IconSkinLook(config.iconSkin, style.shape)
+    -- its shape over its mask) draws the border in place of the Suite's own;
+    -- Button border 0 turns borders off and a SharedMedia border texture wins.
     style.mediaBorder = config.mediaBorder and config.mediaBorder ~= "" and AB.ResolveMediaBorder(config.mediaBorder) or nil
+    style.skin = config.borderSize > 0 and not style.mediaBorder and NS.HostBridge.IconSkinLook(config.iconSkin, style.shape) or nil
     style.border = (style.skin or style.mediaBorder) and 0 or config.borderSize
     local classR, classG, classB = S.ClassRGB(Class())
     if config.borderClassColor and classR then
@@ -252,19 +253,6 @@ end
 
 -- Icon crop, hidden template art and the empty-slot fill behind the icon
 -- (filled slots cover it).
-local function CropIcon(icon, bar, border)
-    local zoom = AB.style.zoom
-    local size = bar.size or M.config[bar.key.Size]
-    local width, height = max(1, size - border * 2), max(1, (bar.height or size) - border * 2)
-    local x, y = zoom, zoom
-    if width > height then
-        y = .5 - (1 - zoom * 2) * height / width / 2
-    elseif height > width then
-        x = .5 - (1 - zoom * 2) * width / height / 2
-    end
-    icon:SetTexCoord(x, 1 - x, y, 1 - y)
-end
-
 local function StyleIcon(rec, border)
     local button, style = rec.button, AB.style
     local icon = button.icon
@@ -273,10 +261,10 @@ local function StyleIcon(rec, border)
             icon:RemoveMaskTexture(button.IconMask)
             rec.unmasked = true
         end
-        icon:ClearAllPoints()
-        icon:SetPoint("TOPLEFT", button, "TOPLEFT", border, -border)
-        icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -border, border)
-        CropIcon(icon, rec.bar, border)
+        local bar = rec.bar
+        local size = bar.size or M.config[bar.key.Size]
+        local framed = rec.roundLook or style.round or M.config.borderArt == AB.ENUM.BORDER_ART.BLIZZARD
+        NS.PlaceActionBarIcon(icon, button, size, bar.height or size, style.zoom, border, framed)
     end
     Hide(button:GetNormalTexture())
     Hide(button.SlotArt)
@@ -381,9 +369,10 @@ local function StyleTexts(rec, size, border, fontScale)
     end
 end
 
-local function StyleCooldowns(rec, size, fontScale)
+local function StyleCooldowns(rec, size, fontScale, border)
     local button, style, config = rec.button, AB.style, M.config
-    local target = button.icon or button
+    -- Reuse the slot's inner rectangle for all three swipes under a flat stroke.
+    local target = border > 0 and not (rec.roundLook or style.round) and rec.slotTexture or button.icon or button
     local cooldown = button.cooldown
     if cooldown then
         cooldown:ClearAllPoints()
@@ -450,9 +439,11 @@ end
 
 -- Reuse the decoration host so the effect never touches the clickable
 -- button, its swipe or its text. Engine animations only, built on style.
+local ROUND_RIPPLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressRound.tga"
 local RIPPLES = {
     RECTANGLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressSquare.tga",
-    ROUNDED = "Interface\\AddOns\\MSUF_Suite\\Media\\PressRound.tga",
+    ROUNDED = ROUND_RIPPLE, ROUNDED_S1 = ROUND_RIPPLE, ROUNDED_S2 = ROUND_RIPPLE,
+    ROUNDED_S4 = ROUND_RIPPLE, ROUNDED_S5 = ROUND_RIPPLE,
     CIRCLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressCircle.tga",
 }
 local function NewRipple(rec)
@@ -501,7 +492,8 @@ local function RoundLook()
     if circleLook.generation ~= AB.styleGen then
         local style = AB.style
         AB.ResolveShape(circleLook, circleConfig)
-        circleLook.skin = NS.HostBridge.IconSkinLook(M.config.iconSkin, circleLook.shape)
+        circleLook.skin = M.config.borderSize > 0 and not style.mediaBorder
+            and NS.HostBridge.IconSkinLook(M.config.iconSkin, circleLook.shape) or nil
         circleLook.border = (circleLook.skin or style.mediaBorder) and 0 or M.config.borderSize
         circleLook.br, circleLook.bg, circleLook.bb = style.br, style.bg, style.bb
         AB.roundSkinActive, AB.roundSkinSignature = true, circleLook.skin and circleLook.skin.signature
@@ -524,7 +516,7 @@ function AB.StyleButton(rec)
         StyleInteractions(rec, size, border)
     end
     StyleTexts(rec, size, border, fontScale)
-    StyleCooldowns(rec, shortSide, fontScale)
+    StyleCooldowns(rec, shortSide, fontScale, border)
     StyleAnimations(rec, shortSide)
     if M.config.pressRipple or rec.pressRipple then StyleRipple(rec, look) end
     if AB.style.mediaBorder or rec.mediaBorderFrame then AB.StyleMediaBorder(rec) end
@@ -533,6 +525,7 @@ function AB.StyleButton(rec)
     -- whole style pass), never by a paint or an event.
     local skin = look.skin
     if masqued then
+        if rec.quality then AB.PlaceQuality(rec) end
         rec.styleGen, rec.barStyleGen = AB.styleGen, bar.styleGen
         AB.RecolorGlow(rec)
         return

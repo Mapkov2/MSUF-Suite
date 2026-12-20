@@ -22,7 +22,8 @@ local function ImportFits(values, index, x, y, width, height)
     if vertical == nil then vertical = config[keys.Vertical] end
     local columns, gridRows = AB.Grid(count, rows, vertical)
     local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(values[keys.Spacing] or config[keys.Spacing])
-    local buttonHeight = index <= BAR.LAST_ACTION and not config[keys.RoundButtons] and config.buttonShape == ENUM.BUTTON_SHAPE.SQUARE
+    local buttonHeight = index <= BAR.LAST_ACTION and not config[keys.RoundButtons]
+        and NS.ActionBarButtonShape(config.buttonShape) == "RECTANGLE"
         and AB.Snap(config[keys.Size] * config[keys.HeightPercent] / 100) or size
     local barWidth, barHeight = columns * size + (columns - 1) * spacing, gridRows * buttonHeight + (gridRows - 1) * spacing
     return math.abs(x) + barWidth / 2 <= width / 2 and math.abs(y) + barHeight / 2 <= height / 2
@@ -292,6 +293,9 @@ end
 -- STYLE > Shapes changes no setting of the bars: a new button or background shape restyles or lays them out.
 local function CollectShapes(shape)
     if applied.__shape ~= shape then
+        if (applied.__shape == "RECTANGLE") ~= (shape == "RECTANGLE") then
+            work.allLayout, work.allGeometry = true, true
+        end
         applied.__shape = shape
         work.style = true
     end
@@ -336,14 +340,16 @@ local function Collect(config)
     -- a change), so a new look restyles every button; a recompiled look with
     -- the same signature paints the same pixels and restyles nothing.
     local shape = AB.ButtonShape(config)
-    local skin, was = NS.HostBridge.IconSkinLook(config.iconSkin, shape), applied.__skin
+    local hasMedia = config.mediaBorder and config.mediaBorder ~= "" and AB.ResolveMediaBorder(config.mediaBorder) ~= nil
+    local skinAllowed = config.borderSize > 0 and not hasMedia
+    local skin, was = skinAllowed and NS.HostBridge.IconSkinLook(config.iconSkin, shape) or nil, applied.__skin
     if was ~= skin then
         applied.__skin = skin
         if (skin and skin.signature) ~= (was and was.signature) then work.style = true end
     end
     CollectShapes(shape)
     if AB.roundSkinActive then
-        local circle = NS.HostBridge.IconSkinLook(config.iconSkin, "CIRCLE")
+        local circle = skinAllowed and NS.HostBridge.IconSkinLook(config.iconSkin, "CIRCLE") or nil
         if (circle and circle.signature) ~= AB.roundSkinSignature then work.style = true end
     end
     -- A new pixel grid moves and restyles every bar.

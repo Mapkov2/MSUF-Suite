@@ -361,7 +361,9 @@ end
 local function Load(forever)
     NewWorld(forever)
     InstallClient()
-    local Suite = { Client = { isForever = forever, SupportsEvent = function() return true end } }
+    local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "actionbars", "ActionBars")
+    local Suite = { Client = { isForever = forever, SupportsEvent = function() return true end },
+        ActionBarFlyoutBorder = catalog.ActionBarFlyoutBorder, PlaceActionBarIcon = catalog.PlaceActionBarIcon }
     function Suite.IsCombatLocked() return World.lockdown end
     function Suite.InCombat() return World.combat end
     function Suite.ActionBarVisibilityMode(config, index) return config["bar" .. index .. "Visibility"] or 1 end
@@ -392,6 +394,7 @@ local function Load(forever)
     end
     S.Confirm = function(_, data) World.confirmDelete = data.callback end
     S.CreateFrame = function(kind, name, parent, template) return NewFrame(kind, name, parent, template) end
+    dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
     S.CreateTexture = function(parent) return Region(parent) end
     S.CreateFontString = function(parent)
         local region = Sink()
@@ -1089,7 +1092,7 @@ local function IconSkinCases(AB, API)
     AB.FlyoutFrames.RefreshStyle()
     assert(button.skinPaints == paints + 1 and not button.skinLook and button.appliedShape == "RECTANGLE",
         "removing an icon skin left its overlay or mask on an open flyout")
-    assert(button.edges.width == 2 and button.icon.lastSetPoint[4] == -2,
+    assert(button.edges.width == 2 and button.icon.lastSetPoint[4] == 0 and button.slot.lastSetPoint[4] == -2,
         "removing an icon skin did not restore the configured border")
 
     style.shape, style.round, style.legacyCircle = "CIRCLE", true, true
@@ -1106,6 +1109,16 @@ local function IconSkinCases(AB, API)
     AB.styleGen = AB.styleGen + 1
     AB.FlyoutFrames.RefreshStyle()
     assert(button.edges.width == 1, "a SharedMedia border removed the flyout's fallback edge")
+    AB.M.config.borderArt = AB.ENUM.BORDER_ART.BLIZZARD
+    AB.styleGen = AB.styleGen + 1
+    AB.FlyoutFrames.RefreshStyle()
+    assert(button.edges.width == 1 and button.icon.lastSetPoint[4] == 0, "media fallback with Blizzard art")
+    AB.M.config.borderArt = nil
+    AB.M.config.borderSize = 0
+    AB.styleGen = AB.styleGen + 1
+    AB.FlyoutFrames.RefreshStyle()
+    assert(button.edges.width == 0 and button.slot.lastSetPoint[4] == 0, "disabled flyout edge")
+    AB.M.config.borderSize = 1
     Click("MSUFSuiteFlyouts", tostring(id))
     style.mediaBorder = nil
     style.skin, style.border = rectangle, 0

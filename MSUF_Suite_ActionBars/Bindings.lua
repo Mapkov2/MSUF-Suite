@@ -57,13 +57,20 @@ function AB.BindingText(rec)
 end
 
 -- Read-only presentation metadata for action-button aura displays. The
--- cooldown owner knows the precise swipe fill even for an atlas mask.
+-- cooldown owner knows the precise swipe fill even for an atlas mask, and the
+-- flat-border inset of a square button whose icon extends beneath its stroke.
 function S.ActionBarButtonSwipe(button)
     if not M.active or not Public(button) then return nil end
     local rec = AB.records[button]
     if not rec or rec.masqued then return nil end
     local style = rec.roundLook or AB.style
-    return style and style.round and style.fill or nil
+    if not style then return nil end
+    if style.round then return style.fill end
+    if style.border > 0 and M.config.borderArt ~= AB.ENUM.BORDER_ART.BLIZZARD then
+        local bar = rec.bar
+        local w = bar and (bar.size or M.config[bar.key.Size])
+        return nil, style.border, w, bar and bar.height or w
+    end
 end
 
 -- Key text of the suite button that presses a spell, for the cooldown

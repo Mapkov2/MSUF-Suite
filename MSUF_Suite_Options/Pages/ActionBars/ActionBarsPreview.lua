@@ -93,16 +93,13 @@ local function TextHit(ui, tile, label, handle, key)
 end
 local function NewCooldown(tile)
     local cooldown = CreateFrame("Cooldown", nil, tile, "CooldownFrameTemplate")
-    cooldown:SetAllPoints(tile.icon)
+    cooldown:SetAllPoints(tile.fill)
     cooldown:SetDrawEdge(false)
     cooldown:SetDrawBling(false)
     cooldown:EnableMouse(false)
     return cooldown
 end
-local function NewTile(ui, ordinal)
-    local tile = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
-    tile.mediaBorder = false
-    tile.ordinal = ordinal
+local function TileArt(tile)
     tile.fill = tile:CreateTexture(nil, "BACKGROUND")
     tile.icon = tile:CreateTexture(nil, "ARTWORK")
     tile.mask = tile:CreateMaskTexture()
@@ -110,6 +107,12 @@ local function NewTile(ui, ordinal)
     tile.mask:SetAllPoints(tile.icon)
     tile.edges = Edges(tile)
     tile.art = tile:CreateTexture(nil, "OVERLAY")
+end
+local function NewTile(ui, ordinal)
+    local tile = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
+    tile.mediaBorder = false
+    tile.ordinal = ordinal
+    TileArt(tile)
     tile.cooldown, tile.chargeCooldown = NewCooldown(tile), NewCooldown(tile)
     tile.cooldowns = { tile.cooldown, tile.chargeCooldown }
     -- Blizzard's recharge draws the moving edge and no swipe (ActionButtonTemplate.xml chargeCooldown).
@@ -216,17 +219,21 @@ local function ShapeTile(tile, shape, legacy)
         Suite.HostBridge.ApplyIconShape(tile, shape, tile.icon, tile.cooldowns, tile.icon, tile.fill)
         tile.shaped = round or nil
     end
-    if not round or legacy then
+    if tile.cooldown and (not round or legacy) then
         tile.cooldown:SetSwipeTexture(circle and CIRCLE or WHITE)
         tile.chargeCooldown:SetSwipeTexture(circle and CIRCLE or WHITE)
     end
 end
 -- The shape, the icon skin and the glow color every tile of one preview pass shows.
 local form = { fonts = { Keybind = {}, Count = {}, Macro = {}, Cooldown = {} } }
-local function TileForm(c, roundButtons)
+local function ArtForm(form, c, roundButtons)
     form.shape, form.ring, form.legacy, form.fill = TileShape(c, roundButtons)
-    form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
     form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
+    form.skin = c.borderSize > 0 and not form.mediaBorder and Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape) or nil
+    form.round, form.border = form.shape ~= "RECTANGLE", c.borderSize
+end
+local function TileForm(c, roundButtons)
+    ArtForm(form, c, roundButtons)
     form.glow = Preview.ClassColor(c.interactionClassColor, c.interactionColor)
     form.swipeR, form.swipeG, form.swipeB = P.RGB(c.swipeColor)
     form.swipeA = c.swipeAlpha / 100
@@ -289,28 +296,23 @@ local function Glow(tile, c, look, size, height)
         tile.glowRing:SetSize(size, size)
     end
 end
-local function StyleTile(tile, c, p, bar, size, height, color, look)
+local function StyleArt(tile, c, size, height, color, look, flyout)
     local shape, ring, legacy = look.shape, look.ring, look.legacy
     local round = shape ~= "RECTANGLE"
     -- MSUF's icon skin as the bars draw it (Style.lua, Decorations.lua), in
     -- place of the border, the frame art and a shaped button's ring.
     local skin = look.skin
     local border, zoom = (skin or look.mediaBorder) and 0 or c.borderSize, c.iconZoom / 100
-    tile.icon:ClearAllPoints()
-    tile.icon:SetPoint("TOPLEFT", border, -border)
-    tile.icon:SetPoint("BOTTOMRIGHT", -border, border)
-    local x, y = zoom, zoom
-    if size > height then y = .5 - (1 - zoom * 2) * math.max(1, height - border * 2) / math.max(1, size - border * 2) / 2 end
-    tile.icon:SetTexCoord(x, 1 - x, y, 1 - y)
-    tile.icon:SetVertexColor(IconTint(tile, c, bar))
-    if tile.pressed or tile.press or tile.pressEdges then Preview.Press(tile, c, bar, look.glow, Edges, Border) end
-    StateHit(tile, "rangeHit", "range", bar <= 10 and c.rangeColoring == true and tile.tint == "rangeColor")
-    tile.fill:SetAllPoints(tile.icon)
+    local fancy = round or (c.borderArt == Suite.ActionBarEnum.BORDER_ART.BLIZZARD and not skin and not look.mediaBorder)
+    if flyout then border, fancy = Suite.ActionBarFlyoutBorder(c, look) end
+    Suite.PlaceActionBarIcon(tile.icon, tile, size, height, zoom, border, fancy)
+    tile.fill:ClearAllPoints()
+    tile.fill:SetPoint("TOPLEFT", border, -border)
+    tile.fill:SetPoint("BOTTOMRIGHT", -border, border)
     tile.fill:SetColorTexture(look.slotR, look.slotG, look.slotB, look.slotA)
     ShapeTile(tile, shape, legacy)
-    local fancy = round or (c.borderArt == Suite.ActionBarEnum.BORDER_ART.BLIZZARD and not skin)
     Border(tile.edges, tile, border, color, not fancy)
-    if look.mediaBorder or tile.mediaBorder then
+    if not flyout and (look.mediaBorder or tile.mediaBorder) then
         tile.mediaBorder = tile.mediaBorder or {}
         Suite.PaintActionBarMediaBorder(tile.mediaBorder, tile, look.mediaBorder, c, P.RGB(color))
     end
@@ -324,6 +326,13 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
         local extent = (size + c.borderExpansion * 2) * c.borderScale / 100
         tile.art:SetSize(extent, extent * height / size)
     end
+    return border
+end
+local function StyleTile(tile, c, p, bar, size, height, color, look)
+    local border = StyleArt(tile, c, size, height, color, look)
+    tile.icon:SetVertexColor(IconTint(tile, c, bar))
+    if tile.pressed or tile.press or tile.pressEdges then Preview.Press(tile, c, bar, look.glow, Edges, Border) end
+    StateHit(tile, "rangeHit", "range", bar <= 10 and c.rangeColoring == true and tile.tint == "rangeColor")
     StyleText(tile, c, p, bar, size, border, look)
     Glow(tile, c, look, size, height)
 end
@@ -411,9 +420,8 @@ local function NewFlyout(ui, canvas)
     for i, asset in ipairs(FLYOUT_ICONS) do
         local entry = CreateFrame("Button", nil, sample)
         Target(ui, entry, "flyout")
-        entry.icon = entry:CreateTexture(nil, "ARTWORK")
+        TileArt(entry)
         entry.icon:SetTexture(asset)
-        entry.edges = Edges(entry)
         entry.count = entry:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         entry.count:SetPoint("BOTTOMRIGHT", -2, 2)
         entry.count:SetText(FLYOUT_COUNTS[i])
@@ -441,6 +449,7 @@ local function FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
     return tile, direction, math.max(16, entrySize)
 end
 
+local flyoutLook = {}
 local function PaintFlyout(ui, tile, direction, size, c, color)
     local sample = ui.flyout
     if not tile then
@@ -459,7 +468,8 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
         Flyouts.PositionArrow(sample.arrow, tile, direction)
     end
     local layout = FLYOUT_POINTS[direction]
-    local edge, zoom = math.max(c.borderSize or 1, 1), c.iconZoom / 100
+    ArtForm(flyoutLook, c, false)
+    flyoutLook.slotR, flyoutLook.slotG, flyoutLook.slotB, flyoutLook.slotA = form.slotR, form.slotG, form.slotB, form.slotA
     local font = c.countFontOverride and c.countFont ~= "" and c.countFont or c.font
     local outline = c.countFontOverride and c.countFontOutline or c.fontOutline
     local fontSize = math.max(8, math.min(18, math.floor(size * .32 + .5)))
@@ -468,10 +478,7 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
         entry:ClearAllPoints()
         entry:SetPoint(layout[1], tile, layout[2], layout[3] * offset, layout[4] * offset)
         entry:SetSize(size, size)
-        entry.icon:SetPoint("TOPLEFT", edge, -edge)
-        entry.icon:SetPoint("BOTTOMRIGHT", -edge, edge)
-        entry.icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
-        Border(entry.edges, entry, edge, color, true)
+        StyleArt(entry, c, size, size, color, flyoutLook, true)
         P.StylePreviewFont(entry.count, Suite.ResolveFont(font), fontSize, OUTLINES[outline] or "",
             c.fontRendering, c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance)
         entry.count:SetTextColor(P.RGB(c.countColor))
@@ -667,25 +674,6 @@ local function ReadTiles(ui, bar, count, c)
     return shown
 end
 
--- Match the live bar's root-pixel steps before fitting the sample to the menu.
--- Keep the result across paints for cooldowns, charges and action updates.
-local function ButtonMetrics(ui, size, gap, percent)
-    local m = ui.buttonMetrics
-    if m and m.size == size and m.gap == gap and m.percent == percent then
-        return m
-    end
-    m = { size = size, gap = gap, percent = percent, width = size, spacing = gap, height = size * percent / 100 }
-    local factor, scale = PixelUtil.GetPixelToUIUnitFactor(), UIParent:GetEffectiveScale()
-    if Suite.Finite(factor) and factor > 0 and Suite.Finite(scale) and scale > 0 then
-        local pixel = factor / scale
-        m.width = math.floor(size / pixel + .5) * pixel
-        m.spacing = math.floor(gap / pixel + .5) * pixel
-        m.height = math.floor(m.height / pixel + .5) * pixel
-        ui.buttonMetrics = m
-    end
-    return m
-end
-
 local function LayoutTiles(ui, m, slots, columns, rows, r, vertical, start)
     if m.slots == slots and m.rowLimit == r and m.vertical == vertical and m.start == start then return end
     m.slots, m.rowLimit, m.vertical, m.start = slots, r, vertical, start
@@ -712,9 +700,9 @@ local function Paint(ui)
     local shown = ReadTiles(ui, bar, count, c)
     local gridCount = bar == Suite.ActionBarEnum.BAR.STANCE and shown or count
     local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
-        and c.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
+        and Suite.ActionBarButtonShape(c.buttonShape) == "RECTANGLE"
         and c[p .. "HeightPercent"] or 100
-    local metrics = ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
+    local metrics = Preview.ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
     local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height
     local columns, rows, r = Suite.ActionBarGrid(gridCount, c[p .. "Rows"], c[p .. "Vertical"])
     local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap

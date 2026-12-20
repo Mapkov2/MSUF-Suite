@@ -1,10 +1,12 @@
 local root = assert(arg[1])
 MSUF_NS = {}
-local suite = {}
+local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "actionbars", "ActionBars")
+local suite = { PlaceActionBarIcon = catalog.PlaceActionBarIcon }
 assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("Suite", suite)
 local function noop() end
 local methods = { SetPoint = function(self, ...) self.points[#self.points + 1] = {...} end,
     ClearAllPoints = function(self) self.points = {} end,
+    SetShown = function(self, shown) self.shown = shown end,
     SetBackdrop = function(self, spec)
         if self.backdrop == spec then return end
         self.backdrop, self.edgeFile, self.edgeSize = spec, spec.edgeFile, spec.edgeSize
@@ -60,7 +62,7 @@ local function check(frame, button)
     assert(frame.points[1][4] == 2 and frame.points[2][4] == -2 and frame.color[2] == .4)
 end
 check(tile.mediaBorder and tile.mediaBorder.mediaBorderFrame, tile)
-assert(tile.icon.points[1][2] == 0 and tile.key.points[1][4] == -1, "media border changed the icon or label inset")
+assert(tile.icon.points[1][2] == tile and tile.icon.points[1][4] == 0 and tile.key.points[1][4] == -1, "media border changed the icon or label inset")
 local ab = { style = { mediaBorder = "test-edge.blp", br = .2, bg = .4, bb = .6 }, M = { config = c } }
 assert(loadfile(root .. "/MSUF_Suite_ActionBars/MediaBorder.lua"))("Runtime", { NS = suite, ActionBars = ab })
 local record = { button = CreateFrame() }
@@ -78,7 +80,8 @@ assert(not record.mediaBorderFrame.shown)
 for _, key in ipairs({"missing", ""}) do
     c.mediaBorder = key
     draw()
-    assert(not tile.mediaBorder.mediaBorderFrame.shown and tile.icon.points[1][2] == 4)
+    assert(not tile.mediaBorder.mediaBorderFrame.shown and tile.icon.points[1][4] == 0
+        and tile.edges[1].shown and tile.fill.points[1][2] == 4, "flat fallback edge must overlay the full art")
 end
 assert(fetches == 3, "blank key queried SharedMedia")
 print("PASS action bar media border: runtime, preview, Masque, padding, old profiles and fallback")

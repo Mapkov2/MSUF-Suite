@@ -412,7 +412,8 @@ function AB.LayoutBar(bar)
     local vertical, start = config[keys.Vertical], config[keys.Start]
     local columns, rows, r = AB.Grid(max(count, 1), config[keys.Rows], vertical)
     local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(config[keys.Spacing])
-    local height = bar.owned and not config[keys.RoundButtons] and config.buttonShape == NS.ActionBarEnum.BUTTON_SHAPE.SQUARE
+    local height = bar.owned and not config[keys.RoundButtons]
+        and NS.ActionBarButtonShape(config.buttonShape) == "RECTANGLE"
         and AB.Snap(config[keys.Size] * (config[keys.HeightPercent] or 100) / 100) or size
     local step = size + spacing
     PlaceBarHeader(bar, columns, rows, size, height, spacing)

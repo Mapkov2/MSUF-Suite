@@ -51,6 +51,7 @@ end
 NS.IsCombatLocked = function() return false end
 local S = { Public = function(value) return not rawequal(value, secret) end, editMode = false,
     Dispatch = function(fn, ...) return fn(...) end }
+Support.IconSampling(root, S)
 local AB = { ENUM = E, BAR_COUNT = NS.ActionBarCount, bars = {}, KEYS = {},
     Painter = { PaintBar = function() end }, M = { active = true, config = c,
         context = { Event = function(_, name, fn) events[name] = fn end,

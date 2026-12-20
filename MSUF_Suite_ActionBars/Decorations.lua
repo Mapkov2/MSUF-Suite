@@ -301,23 +301,35 @@ local function SizeQuality(rec, size)
     rec.quality:SetSize(size, size)
 end
 
+local function QualityAnchor(rec)
+    local style, c = rec.roundLook or AB.style, M.config
+    local flat = not rec.masqued and style and style.border > 0 and not style.round
+        and c.borderArt ~= BORDER_ART.BLIZZARD
+    return flat and rec.slotTexture or rec.button.icon
+end
+
+local function PlaceQuality(rec)
+    local target = QualityAnchor(rec)
+    if rec.qualityIcon == target or not target then return end
+    if rec.qualityIcon then rec.quality:ClearAllPoints() end
+    rec.quality:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
+    rec.qualityIcon = target
+end
+AB.PlaceQuality = PlaceQuality
+
 function AB.SetQuality(rec, info)
     local atlas = S.Public(info) and type(info) == "table" and info.iconInventory
     if not S.Public(atlas) or type(atlas) ~= "string" or atlas == "" then
         AB.HideQuality(rec)
         return
     end
-    local texture, icon = rec.quality, rec.button.icon
+    local texture = rec.quality
     if not texture then
         texture = S.CreateTexture(rec.button, nil, "OVERLAY", nil, 7)
         rec.quality = texture
         SizeQuality(rec, rec.bar.size)
     end
-    if rec.qualityIcon ~= icon then
-        if rec.qualityIcon then texture:ClearAllPoints() end
-        texture:SetPoint("TOPLEFT", icon, "TOPLEFT", 0, 0)
-        rec.qualityIcon = icon
-    end
+    PlaceQuality(rec)
     if rec.qualityAtlas ~= atlas then
         texture:SetAtlas(atlas)
         rec.qualityAtlas = atlas
@@ -354,8 +366,8 @@ function AB.StyleDecoration(rec, size)
     AB.StyleButtonShape(rec, style, true)
     -- An icon skin replaces Blizzard's frame art on square buttons and the
     -- ring of shaped ones (their state art stays: it shows pressed and checked).
-    local skin = style.skin
-    local fancy = round or (c.borderArt == BORDER_ART.BLIZZARD and not skin)
+    local skin, media = style.skin, AB.style.mediaBorder ~= nil
+    local fancy = round or (c.borderArt == BORDER_ART.BLIZZARD and not skin and not media)
     if fancy and not rec.decorFancy and rec.native then
         -- A flat button leaves checked state to Blizzard. Read it once when
         -- a Suite overlay starts displaying it, including after Masque.
@@ -374,7 +386,7 @@ function AB.StyleDecoration(rec, size)
         PlaceArt(rec.stateArt, button, extent, round and style.ring)
         rec.stateArt:SetVertexColor(AB.style.ir, AB.style.ig, AB.style.ib, 1)
         rec.stateArt:SetBlendMode("ADD")
-        rec.borderArt:SetShown(c.borderSize > 0 and not skin)
+        rec.borderArt:SetShown(c.borderSize > 0 and not skin and not media)
         AB.ShowEdges(rec.borderEdges, false)
         rec.pressBorder = false
         AB.ShowEdges(rec.pressEdges, false)
@@ -383,7 +395,10 @@ function AB.StyleDecoration(rec, size)
         rec.borderArt:Hide()
         AB.UpdateDecorState(rec)
     end
-    if rec.quality then SizeQuality(rec, size) end
+    if rec.quality then
+        SizeQuality(rec, size)
+        PlaceQuality(rec)
+    end
 end
 
 -- Current spell and override routes for procs and recommendations. Macros,

@@ -9,6 +9,11 @@ local defaults, NS = Support.CatalogDefaults(root, "actionbars", "ActionBars")
 local ENUM = NS.ActionBarEnum
 local VIS, COND, TARGET, COMBINE = ENUM.VISIBILITY, ENUM.CONDITION, ENUM.TARGET_CONDITION, ENUM.COMBINE
 local rules = NS.SuiteCatalog.actionbars.rules
+local forever = Support.CatalogDefaults(root, "actionbars", "ActionBars", { isForever = true })
+assert(defaults.iconZoom == 6 and forever.iconZoom == 4, "keep the client defaults")
+for key, look in pairs(NS.ActionBarLookPresets) do
+    assert(look.iconZoom == (key == ENUM.LOOK.FOREVER and 4 or 6), "preserve each preset's zoom")
+end
 
 local function Config(values)
     local config = {}
