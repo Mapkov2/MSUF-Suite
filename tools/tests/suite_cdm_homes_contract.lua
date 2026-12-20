@@ -151,7 +151,13 @@ S.CooldownManagerSetPreview = function(on) live = on end
 S.CooldownManagerSimulate = function(on) playing = on return on end
 S.CooldownManagerSpec = function() return 71, "Arms" end
 local entries = { { key = "s133", texture = 123, family = CDM.FAMILY.COOLDOWN, name = "Fireball" } }
-S.CooldownManagerBarEntries = function(slot) return slot == "ess" and entries or {} end
+-- Buffs and Buff bars do not own a glowStyle key. Both need a real
+-- entry on the first paint to exercise the automatically selected tile.
+local auras = { { key = "a1459", texture = 124, family = CDM.FAMILY.AURA, name = "Arcane Intellect" } }
+S.CooldownManagerBarEntries = function(slot)
+    if slot == "buf" or slot == "bar" then return auras end
+    return slot == "ess" and entries or {}
+end
 local renderW, renderH = 0, 0
 S.CooldownManagerRenderPreview = function(parent, slot, width, height)
     parent.fitHeight = height
@@ -174,8 +180,27 @@ for _, slot in ipairs({ "def", "ext" }) do
     M.InvalidatePage(Page.PAGE)
     tabs.tab, tabs.shared = slot, false
     renderW, renderH = 0, 0
+    -- Menu2 can have a visible wrapper and tabs before the editor inside
+    -- reports visibility or dimensions. Neither event has to fire again.
+    local build, scrollWidth = Page.BuildColumn, M.scrollFrame:GetWidth()
+    if slot == "def" then
+        Page.BuildColumn = function(editor, column)
+            local preview = build(editor, column)
+            editor.body.IsVisible = function() return false end
+            return preview
+        end
+    end
     assert(M.SelectPage(Page.PAGE))
+    Page.BuildColumn = build
     local cold = assert(mod.nav.ui)
+    if slot == "def" then
+        fire(cold.body, "OnShow")
+        fire(cold.previewBody, "OnShow")
+        F.env.C_Timer.After(0, function()
+            cold.body.IsVisible = nil
+            M.scrollFrame:SetWidth(1548)
+        end)
+    end
     cold.elementPanel.clip:SetSize(0, 0)
     cold.inspector.allHolder.clip:SetSize(0, 0)
     cold.previewBody:SetSize(0, 0)
@@ -183,13 +208,125 @@ for _, slot in ipairs({ "def", "ext" }) do
     cold.body:SetSize(1500, 720)
     F.mw:RunTimers(1000)
     assert(not cold.cdmLayoutPending and cold.columns, slot .. " cold first open did not settle")
+    if slot == "def" then
+        assert(cold.stackPreview == false and cold.head:GetWidth() == 1548 - 2 * cold.builder.x,
+            "delayed first open skipped fitting the header and columns to the viewport")
+        M.scrollFrame:SetWidth(scrollWidth)
+    end
+    assert(cold.body:GetNumPoints() == 2, "an already positioned editor lost its normal anchors")
     assert((cold.elementPanel.contentHeight or 0) > 0 and #cold.elementPanel.order > 0, slot .. " parts list stayed empty")
     assert(cold.inspector.part and cold.inspector.part.key == "spells" and cold.grid and cold.grid.mSlot == slot,
         slot .. " inspector stayed empty")
     assert(cold.inspector.allHolder.content:GetWidth() >= 200, slot .. " inspector content stayed 1px wide")
     assert(cold.previewW == cold.columns.preview and renderW > 200 and renderH > 200 and cold.zoom.current > 0.1,
         slot .. " preview stayed empty or collapsed")
+    -- A retained, live page can receive only the intermediate resize.
+    cold.body:SetSize(0, 0)
+    fire(cold.body, "OnSizeChanged", 0, 0)
+    cold.body:SetSize(1464, 852)
+    F.mw:RunTimers(1000)
+    assert(cold.laidWidth == 1464 and cold.laidHeight == 852 and cold.previewW == cold.columns.preview
+        and cold.grid.mSlot == slot and not cold.cdmLayoutPending, "resize left the old workspace in place")
+    -- The stacked layout owns the extra preview height. Reapplying the
+    -- host's shorter band from each deferred check starts a resize loop.
+    local fit, fits = cold.fitPage, 0
+    cold.fitPage = function() fits = fits + 1 end
+    cold.stackPreview = true
+    cold.body:SetSize(796, 966)
+    fire(cold.body, "OnSizeChanged", 796, 966)
+    F.mw:RunTimers(1000)
+    assert(fits == 0 and cold.columns.stacked and not cold.cdmLayoutPending, "stacked resize refitted the host band")
+    local section = cold.body:GetParent()
+    local stackedHeight = section:GetHeight()
+    fire(section, "OnShow")
+    assert(section:GetHeight() == stackedHeight and cold.previewContentHeight == cold.columns.visible,
+        "the host and the cooldown editor reserved different heights for the stacked preview")
+    cold.fitPage = fit
     fire(cold.previewBody, "OnHide")
+end
+-- Menu2 mounts a hidden page. Docking the header changes the viewport,
+-- then the preview can receive OnShow before the body and section. A
+-- child must not start a scope layout that resizes its own ancestors.
+for _, viewport in ipairs({ { "buf", 954, 784, 709 }, { "buf", 1511, 1027, 952 }, { "all", 1511, 1027, 952 } }) do
+    local slot, width, full, docked = unpack(viewport)
+    M.activeKey = nil
+    M.InvalidatePage(Page.PAGE)
+    tabs.tab, tabs.shared = slot, false
+    local oldW, oldH = M.scrollFrame:GetSize()
+    M.scrollFrame:SetSize(width, full)
+    local attach, shown = Page.AttachLooks, false
+    Page.AttachLooks = function(editor)
+        attach(editor)
+        local body, wrapper = editor.body, editor.ctx.wrapper
+        local section = body:GetParent()
+        body:SetSize(section:GetWidth() - 24, section:GetHeight() - 16)
+        local show = wrapper.Show
+        function wrapper:Show()
+            show(self)
+            if shown then return end
+            shown = true
+            M.scrollFrame:SetHeight(docked)
+            local before = section:GetHeight()
+            fire(editor.previewBody, "OnShow")
+            assert(section:GetHeight() == before, "preview OnShow resized the editor section before its own OnShow")
+            local builtWidth = section:GetWidth()
+            fire(body, "OnShow")
+            assert(section:GetWidth() == builtWidth, "body OnShow resized its own parent")
+            fire(section, "OnShow")
+            body:SetSize(section:GetWidth() - 24, section:GetHeight() - 16)
+        end
+    end
+    assert(M.SelectPage(Page.PAGE))
+    Page.AttachLooks = attach
+    F.mw:RunTimers(1000)
+    local cold = assert(mod.nav.ui)
+    assert(shown and cold.live and cold.scope == slot and cold.looks.active == (slot == "all"))
+    local body, section = cold.body, cold.body:GetParent()
+    assert(cold.laidHeight == body:GetHeight() and body:GetNumPoints() == 2 and not cold.cdmLayoutPending)
+    -- A size callback can run in the middle of changing a section's width.
+    -- It must not lay out the children and write back the section height.
+    local previous, oldLayout = section:GetHeight(), cold.laidWidth
+    M.scrollFrame:SetHeight(docked + 40)
+    body:SetSize(width - 48, previous - 16)
+    fire(body, "OnSizeChanged", body:GetSize())
+    assert(section:GetHeight() == previous and cold.laidWidth == oldLayout, "nested layout during body resize")
+    local pending = assert(cold.cdmLayoutPending)
+    body:SetSize(width - 48, previous + 24)
+    fire(body, "OnSizeChanged", body:GetSize())
+    assert(cold.cdmLayoutPending == pending, "duplicate resize work")
+    F.mw:RunTimers(1000)
+    assert(section:GetHeight() == previous + 40 and cold.laidWidth == body:GetWidth() and cold.laidHeight == body:GetHeight())
+    assert(not cold.cdmLayoutPending and body:GetNumPoints() == 2)
+    fire(cold.previewBody, "OnHide")
+    M.scrollFrame:SetSize(oldW, oldH)
+end
+-- When the whole page has no rectangle, do not detach the editor or
+-- keep checking forever. A later real resize must still recover it.
+do
+    M.activeKey = nil
+    M.InvalidatePage(Page.PAGE)
+    tabs.tab, tabs.shared = "buf", false
+    assert(M.SelectPage(Page.PAGE))
+    local cold = assert(mod.nav.ui)
+    local body, reads = cold.body, 0
+    local rect = body.GetRect
+    body:SetSize(0, 0)
+    cold.previewBody:SetSize(0, 0)
+    cold.canvas:SetSize(0, 0)
+    function body:GetRect() reads = reads + 1 end
+    F.mw:RunTimers(1000)
+    assert(reads > 0 and reads < 10 and not cold.cdmLayoutPending, "unplaced editor kept polling")
+    assert(body:GetNumPoints() == 2, "an unsettled page lost its native anchors")
+    body.GetRect = rect
+    body:SetSize(905, 644)
+    fire(body, "OnSizeChanged", 905, 644)
+    F.mw:RunTimers(1000)
+    assert(cold.laidWidth == 905 and cold.laidHeight == 644 and not cold.cdmLayoutPending)
+    assert(cold.live and cold.scope == "buf" and cold.grid.mSlot == "buf" and cold.inspector.part.key == "spells")
+    assert(cold.previewW == cold.columns.preview and cold.previewW > 0)
+    fire(cold.previewBody, "OnHide")
+    fire(body, "OnSizeChanged", 905, 644)
+    assert(not cold.cdmLayoutPending, "hidden editor scheduled resize work")
 end
 M.activeKey = nil
 M.InvalidatePage(Page.PAGE)
@@ -552,14 +689,23 @@ local function CheckSwitch(slot, home, suffix)
     end
     error("missing " .. home)
 end
+CheckSwitch("ess", "charges", "charges")
 CheckSwitch("ess", "number", "cdText")
 CheckSwitch("ess", "keybind", "keybind")
 -- A list switch locks its whole home while off: only switches that every setting of the home
 -- waits for are list switches (Spell alert glow does not hold Glow when ready, and so on).
 for _, row in ipairs(ui.elementPanel.rows) do
     local home = row.def.home.key
-    if home == "cooldown" or home == "glow" or home == "range" or home == "charges" or home == "next" or home == "buffs" then
+    if home == "cooldown" or home == "glow" or home == "range" or home == "next" or home == "buffs" then
         assert(ui.elementPanel.model.Presence(ui, row.def) == nil, home .. " has a switch that locks independent settings")
+    end
+end
+do
+    local part = registry.Part("charges")
+    for _, group in ipairs(registry.GroupsFor(part, "ess")) do
+        for _, spec in ipairs(mod.rows.Plan(part, group, "ess", mod.rows.SuiteFont())) do
+            assert(spec.keys[1] ~= CDM.KEYS.ess.charges, "Show charges must not keep a checkbox inside Charges")
+        end
     end
 end
 -- The section reset of Rows and size keeps the bar's name, type and on/off (as Reset <bar> does).
@@ -601,6 +747,46 @@ local tile = assert(ui.grid:Tile("s133"))
 assert(tile.title:GetText() == "Fireball" and ui.grid.plus:IsShown())
 Click(tile)
 assert(Page.popover and Page.popover:IsShown() and Page.popover.key == "s133")
+Click(Page.popover.tabs.glow)
+assert(Page.popover.pages.glow:IsShown() and not Page.popover.pages.display:IsShown())
+-- Exercise real Menu2 rows on both hosts. Supply the client's named-frame
+-- registration and visibility scripts missing from this widget fixture.
+do
+    local env, choice = F.env, Page.popover.rows.glowStyle.choice
+    local hostRoot = arg[3] or root .. "/../MidnightSimpleUnitFrames-7.0"
+    local menuWorld = assert(loadfile(hostRoot .. "/tools/tests/menu_core_world.lua"))()
+    local create, value = env.CreateFrame
+    env.CreateFrame = function(kind, name, ...)
+        local frame = create(kind, name, ...)
+        if name == "MSUF2NativeDropdownList" or name == "MSUF2NativeDropdownScroll" then env[name] = frame end
+        return frame
+    end
+    S.CooldownManagerPreviewGlow = function(parent, slot, key, style)
+        assert(parent == ui.stage and (not style or slot == "ess" and key == "s133"))
+        value = style
+    end
+    Click(choice)
+    env.CreateFrame = create
+    menuWorld.FireVisibilityScripts(env.MSUF2NativeDropdownList)
+    local rows = { env.MSUF2NativeDropdownScroll:GetScrollChild():GetChildren() }
+    local pixel
+    for _, row in ipairs(rows) do
+        if row._msuf2Owner == choice and row._msuf2Value == 5 then pixel = row end
+    end
+    assert(pixel, "Pixel is missing from the spell dropdown")
+    for i = 1, 2 do
+        if i == 2 then Click(choice) end
+        menuWorld.FireScript(pixel, "OnEnter")
+        assert(value == 5, "the native dropdown did not preview Pixel")
+        if i == 1 then
+            menuWorld.FireScript(pixel, "OnLeave")
+            assert(value == nil, "leaving a row kept the glow")
+        end
+        M.Widgets.CloseDropdown({ immediate = true })
+        assert(value == nil, "closing the list without a row leave kept the glow")
+    end
+    S.CooldownManagerPreviewGlow = nil
+end
 Page.ClosePopups()
 for _, link in ipairs({ ui.grid.glow, ui.grid.sound, ui.grid.move }) do
     Click(link)
@@ -684,6 +870,20 @@ for _, slot in ipairs({ "ess", "uti", "def", "ext", "buf", "bar" }) do
     Click(ui.chips[slot])
     VisibleHomes(slot)
     assert(ui.scope == slot and ui.grid.mSlot == slot and shown[slot] == ui.stage, slot)
+    if slot == "buf" or slot == "bar" then
+        assert(ui.grid.picked == "a1459" and ui.grid.glow.value:GetText() == P.Tr("Blizzard alert"),
+            slot .. " must show the default glow without a bar style key")
+        local tile, effective = assert(ui.grid:Tile("a1459")), Page.EffectiveSpells
+        -- Feed two decoded profiles without requiring a native profile writer in the menu fixture.
+        local options = { a1459 = { glowStyle = 5 } }
+        Page.EffectiveSpells = function() return options end
+        ui.grid:Pick(tile)
+        assert(ui.grid.glow.value:GetText() == P.Tr("Pixel"), slot .. " must use the spell override")
+        options.a1459.glowStyle = 0
+        ui.grid:Pick(tile)
+        assert(ui.grid.glow.value:GetText() == P.Tr("Blizzard alert"), slot .. " must handle explicit defaults")
+        Page.EffectiveSpells = effective
+    end
     for _, home in ipairs(data.homes) do
         local part = registry.Part(home.key)
         if mod.adapter.Listed(part, slot) then

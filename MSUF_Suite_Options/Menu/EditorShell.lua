@@ -83,6 +83,7 @@ local _, P = ...
 --       P.EditorShell.PreviewHeight(ui, px) and the column scrolls it,
 --       spec.adapter = { ... } (merged), spec.height (the editor's height before the page has a size, 640:
 --       the editor then fills the page's visible height, at least EDITOR_MIN_HEIGHT),
+--       spec.requestResize(ui) (optional, schedules the page's own width and layout pass),
 --       spec.title (page title), spec.actions(head, ui, width) (top bar buttons),
 --       spec.room(width) (px the top bar's right side needs; default min(360, 40%)).
 --     Attach builds the top bar, the parts list, the inspector and the
@@ -673,14 +674,18 @@ function Shell.FitViewport(ui, minimum, header, inset)
         if changed then ui:Layout() end
         ui.fittingWidth = nil
     end
+    ui.fitViewport = Fit
+    -- An editor with a deferred resize pass fits the width from that pass.
+    -- The entry refresh below can still fit immediately after the wrapper shows.
+    local resize = ui.requestResize or Fit
     local function Shown()
-        fitters[ctx.key .. ".width"] = Fit
-        Fit()
+        fitters[ctx.key .. ".width"] = resize
+        resize()
     end
     body:HookScript("OnShow", Shown)
-    section:HookScript("OnSizeChanged", Fit)
-    head:HookScript("OnSizeChanged", Fit)
-    if ctx.AddResizeCallback then ctx:AddResizeCallback(Fit) end
+    section:HookScript("OnSizeChanged", resize)
+    head:HookScript("OnSizeChanged", resize)
+    if ctx.AddResizeCallback and not ui.requestResize then ctx:AddResizeCallback(Fit) end
     M.TrackRefresh(ctx, Fit)
     WatchScroll()
     Shown()
@@ -754,7 +759,11 @@ function Shell.Attach(ctx, spec)
         skipFirst = false
         if not skip and ui.elementPanel:IsVisible() then P.ElementList.Layout(ui.elementPanel) end
     end)
-    body:SetScript("OnSizeChanged", function()
+    -- A layout may change the height of the section that anchors this body.
+    -- Let pages with their own resize pass coalesce both notifications.
+    local request = spec.requestResize
+    if request then ui.requestResize = function() request(ui) end end
+    body:SetScript("OnSizeChanged", ui.requestResize or function()
         if not Shell.PageAttached(ui) then return end
         if M.frame and M.frame._msuf2WindowLayoutAnim then return end
         -- The size the last Layout used (the build's own): the list stands, the inspector (cleared on show) repaints as Paint would.
@@ -765,7 +774,7 @@ function Shell.Attach(ctx, spec)
         ui:Layout()
     end)
     if ctx.AddResizeCallback then
-        ctx:AddResizeCallback(function()
+        ctx:AddResizeCallback(ui.requestResize or function()
             if not Shell.PageAttached(ui) or (M.frame and M.frame._msuf2WindowLayoutAnim) then return end
             if body:GetWidth() ~= ui.laidWidth or body:GetHeight() ~= ui.laidHeight then ui:Layout() end
         end)

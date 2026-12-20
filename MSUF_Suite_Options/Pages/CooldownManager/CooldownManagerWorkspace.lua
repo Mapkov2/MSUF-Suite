@@ -391,9 +391,8 @@ function mod.rows.Presence(part, scope)
     return keys, on, mixed
 end
 
--- The wrapper can appear before the preview and resolve its anchors
--- without another size event. Check once after showing, then back off
--- only while the attached, visible page has no usable dimensions.
+-- Menu2 can reveal the page before its anchored editor has a visible
+-- rectangle. Keep the pending check tied to that page, including on resize.
 local Activate
 local function PreviewSize(ui)
     local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
@@ -421,20 +420,34 @@ local function SyncVisible(ui, needsLayout)
         ui.PaintPreview()
     end
 end
+local function PageOpen(ui)
+    return not P.Combat() and P.EditorShell.PageAttached(ui) and ui.body:IsShown()
+        and (ui.ctx.wrapper or ui.body):IsVisible()
+end
+local function BodySize(body)
+    local _, _, width, height = body:GetRect()
+    if P.Suite.Finite(width) and P.Suite.Finite(height) then return width, height end
+end
 local function QueueLayoutCheck(ui)
-    if ui.cdmLayoutPending then return end
+    if ui.cdmLayoutPending or not P.EditorShell.PageAttached(ui) then return end
     local delay = .05
     local function Check()
         if ui.cdmLayoutPending ~= Check then return end
-        if P.Combat() or not ui.body:IsVisible() or not P.EditorShell.PageAttached(ui) then
+        if not PageOpen(ui) then
             ui.cdmLayoutPending = nil
             return
         end
-        if ui.fitPage then ui.fitPage() end
-        local width, height = ui.body:GetWidth(), ui.body:GetHeight()
-        if width >= 200 and height > 0 then
-            local pw = PreviewSize(ui)
-            local needsLayout = not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight or pw <= 0
+        local visible = ui.body:IsVisible() and not (M.frame and P.HM.IsWindowLayoutAnimating(M.frame))
+        -- The header changes the viewport during Show. Resolve both axes
+        -- before laying out children, outside the parent's size callbacks.
+        if visible and ui.fitViewport then ui.fitViewport() end
+        -- StackLayout already fits its full preview band.
+        if visible and not ui.stackPreview and ui.fitPage then ui.fitPage() end
+        local width, height
+        if visible then width, height = BodySize(ui.body) end
+        if width and width >= 200 and height > 0 then
+            local pw, ph = PreviewSize(ui)
+            local needsLayout = not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight or pw <= 0 or ph <= 0
             if needsLayout then ui:Layout() end
             if ui.previewBody:IsVisible() then
                 if not ui.live then Activate(ui) else SyncVisible(ui, needsLayout) end
@@ -444,17 +457,27 @@ local function QueueLayoutCheck(ui)
                 end
             end
         end
+        -- A detached or permanently unplaced frame must not poll forever.
+        -- OnShow and the next resize can start a fresh check.
+        if delay > 2 then
+            ui.cdmLayoutPending = nil
+            return
+        end
         C_Timer.After(delay, Check)
-        delay = math.min(delay * 2, 1)
+        delay = delay * 2
     end
     ui.cdmLayoutPending = Check
     C_Timer.After(0, Check)
 end
 
+local function RequestResize(ui)
+    if ui.live and not ui.cdmLayoutPending and PageOpen(ui) then QueueLayoutCheck(ui) end
+end
+
 Activate = function(ui)
-    if P.Combat() or not ui.looks or not ui.body:IsVisible() or not P.EditorShell.PageAttached(ui) then return end
+    if not ui.looks or not PageOpen(ui) then return end
     QueueLayoutCheck(ui)
-    if ui.live or not ui.previewBody:IsVisible() then return end
+    if ui.live or not ui.body:IsVisible() or not ui.previewBody:IsVisible() then return end
     Page.ui, ui.live = ui, true
     local state = State()
     if CDM.KEYS[state.tab] then Page.selected = state.tab end
@@ -486,8 +509,14 @@ function Page.BuildWorkspace(ctx)
     end
     M.TrackRefresh(ctx, function() if not P.Combat() and Scope() ~= "all" then Page.PaintChoices() end end)
     local ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, title = "Cooldown Manager", height = 640,
-        room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
-    ui.previewContentHeight = 360
+        requestResize = RequestResize, room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
+    -- The shared shell reserves previewContentHeight on a stacked page.
+    -- Match the actual preview band before either host computes page height.
+    local layout = ui.Layout
+    function ui:Layout()
+        self.previewContentHeight = self.stackPreview and self.compactHeight or 360
+        return layout(self)
+    end
     -- A part pick repaints the inspector only: picking Stacks or Cooldown number (or leaving it) also swaps the
     -- preview's fields.
     local paint, TEXT_PARTS = ui.Paint, { stacks = true, number = true }
@@ -501,16 +530,17 @@ function Page.BuildWorkspace(ctx)
     end
     BindBarList(ui.elementPanel)
     Page.AttachLooks(ui)
-    ui.body:HookScript("OnShow", function() QueueLayoutCheck(ui) end)
     ui.body:HookScript("OnHide", function() ui.cdmLayoutPending = nil end)
-    ui.previewBody:HookScript("OnShow", function() Activate(ui) end)
+    -- The preview can show before its section, while the header is docking.
+    -- SetActive runs Layout and can resize that section. Let the host refresh
+    -- activate the page after Show returns, or the queued check on a cache hit.
+    ui.previewBody:HookScript("OnShow", function() QueueLayoutCheck(ui) end)
     M.TrackRefresh(ctx, function()
         if P.Combat() then return end
-        if not ui.live then return Activate(ui) end
-        if not ui.previewBody:IsVisible() then return end
+        if not ui.live then Activate(ui) end
+        if not ui.live or not ui.previewBody:IsVisible() then return end
         Page.FollowBarShape(ui)
-        -- The host runs its entry refreshers just after OnShow. The first
-        -- paint already used these settings. Never skip a subsequent edit.
+        -- Activation already painted these settings. Never skip a subsequent edit.
         if ui.cdmShownRevision == P.dataRevision then
             ui.cdmShownRevision = nil
             return

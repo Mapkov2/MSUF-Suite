@@ -1408,8 +1408,16 @@ if ID == "actionbars" or ID == "buffReminders" or ID == "cooldownManager" or ID 
     local function Resize(width)
         M.scrollFrame:SetWidth(width)
         MenuWorld.FireScript(M.scrollFrame, "OnSizeChanged")
+        -- A deferred editor fits the parent once the viewport event has returned.
+        -- The fixture does not propagate the new section width to the anchored body.
+        if ui.requestResize then mw:RunTimers(200) end
         ui.body:SetSize(section:GetWidth() - 24, 600)
-        ui:Layout()
+        if ui.requestResize then
+            MenuWorld.FireScript(ui.body, "OnSizeChanged", ui.body:GetSize())
+            mw:RunTimers(200)
+        else
+            ui:Layout()
+        end
     end
     if ID == "cooldownManager" then
         local key = P.Suite.CDM.KEYS.ess.readyResources
