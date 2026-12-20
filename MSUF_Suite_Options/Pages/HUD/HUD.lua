@@ -38,6 +38,9 @@ end
 
 -- The displays move in MSUF Edit Mode (the menu's own Edit Mode button, top right): no tab lists a mover.
 local ACTIONS = {
+    afkScreen = function()
+        return { { "Test AFK", P.AFKEditor.Test, function() return not P.Combat() end, key = "testAFK" } }
+    end,
     objectives = function() return { P.PlannerAction("raid") } end,
     questProgress = function()
         return { { "Preview quest progress", QuestPreview,

@@ -33,4 +33,7 @@ AnnouncementBiomes.lua
 Announcements.lua
 QuestProgressData.lua
 QuestProgress.lua
+AFKView.lua
+AFKLayouts.lua
+AFKVariants.lua
 AFKScreen.lua

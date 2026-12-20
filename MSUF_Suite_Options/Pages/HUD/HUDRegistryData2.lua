@@ -271,11 +271,18 @@ rowsQuestProgress[#rowsQuestProgress + 1] = function(_, ALL) ALL = ALL or 1 retu
 } end
 local rowsAfkScreen = Data.afkScreen or {}
 Data.afkScreen = rowsAfkScreen
-rowsAfkScreen[#rowsAfkScreen + 1] = function(_, ALL) ALL = ALL or 1 return {
-    { "afk", "Whole AFK screen", "global", ALL, presence = "enabled", newHandles = "afk" },
-    { "shown",
+rowsAfkScreen[#rowsAfkScreen + 1] = function(_, ALL)
+    ALL = ALL or 1
+    local shown = { "shown",
         { "enabled", ALL, "suite_hud_afkScreen_module", presence = true },
-    },
+        { "layout", ALL, "suite_hud_afkScreen_module" },
+    }
+    for _, rule in ipairs(P.catalog.afkScreen.controls) do
+        if rule.hidden then shown[#shown + 1] = { rule.key, ALL, false, hidden = true, noControl = true } end
+    end
+    return {
+    { "afk", "Whole AFK screen", "global", ALL, presence = "enabled", newHandles = "afk" },
+    shown,
 } end
 local rowsPlanningTools = Data.planningTools or {}
 Data.planningTools = rowsPlanningTools

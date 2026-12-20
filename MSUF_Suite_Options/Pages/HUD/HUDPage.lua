@@ -67,11 +67,15 @@ end
 local Choose
 local function Resolve(ui, sectionId)
     if P.Combat() or type(sectionId) ~= "string" then return nil end
+    if sectionId == "suite_hud_afkScreen_afk_shown" then
+        local shell = Choose(ui, "afkScreen")
+        return shell and shell.afkEditor and shell.afkEditor.list
+    end
     local id = sectionId:match("^suite_hud_([%w]+)_module$")
     local owner = id and TabById(id)
     if owner and Available(owner) then
         local shell = Choose(ui, owner.id)
-        return shell and shell.inspector
+        return shell and (shell.afkEditor and shell.afkEditor.contents or shell.inspector)
     end
     for _, tab in ipairs(ui.tabs) do
         local mod = not tab.overview and Module(tab)
@@ -80,6 +84,7 @@ local function Resolve(ui, sectionId)
         if handled then
             local shell = mod.nav.ui
             if not shell then return nil end
+            if shell.afkEditor then return shell.afkEditor.contents end
             if mod.overlay.IsOpen() then return mod.overlay.frame end
             local panel = mod.allSettings.Current(shell)
             local part, group = mod.nav.ParseSection(shownId)
@@ -206,6 +211,7 @@ local function Shell(ui, tab)
     shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, previewPage = ui, title = tab.label, preview = preview,
         adapter = P.HUDPageAdapter.For(tab) or nil })
     if tab.registry == "characterPanel" and P.CharacterPanelLooks then P.CharacterPanelLooks.Attach(ui.ctx, shell) end
+    if tab.registry == "afkScreen" then P.AFKEditor.Attach(ui, shell) end
     if mod.adapter.RowShown then P.MergedRows.Watch(ui.ctx, tab.registry) end
     shell.hudTab = tab
     ui.shells[tab.id] = shell
@@ -283,6 +289,7 @@ ShowActions = function(ui, tab)
         P.EditorTopBar.Actions(ui.ctx, holder, holder, { page = PAGE, module = tab.registry, buttons = buttons,
             more = #overflow > 0 and function(menu) AddOverflow(menu, overflow) end or nil,
             switch = tab.overview and { page = PAGE } or nil })
+        if tab.registry == "afkScreen" then P.AFKEditor.Header(ui.shells[tab.id].afkEditor, holder) end
         if tab.registry == "characterPanel" then
             ui.scopeBar = P.HUDPageScope.Build(ui, holder, holder.topActions.resetOrder)
         end
@@ -319,8 +326,9 @@ local function TabHeaderRoom(tab, width)
         buttons[#buttons + 1] = { label = "Own character" }
         buttons[#buttons + 1] = { label = "Inspect" }
     end
-    return P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0,
+    local room = P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0,
         switch = tab.overview and { page = PAGE } or nil })
+    return room + (tab.registry == "afkScreen" and 152 or 0)
 end
 
 local function Header(ctx, builder, ui)

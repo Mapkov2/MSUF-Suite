@@ -86,6 +86,8 @@ local QuestProgressGroups = { { id = "global" }, { id = "notice", title = "Notic
 local function AfkScreenLegacy() return {
     ["basics"] = "afk shown",
     ["module"] = "afk shown",
+    ["type"] = "afk shown",
+    ["opt_colors:colors_suite_afkScreen"] = "afk shown",
 } end
 -- AFK Screen: hint codes.
 local function AfkScreenHints() return {} end

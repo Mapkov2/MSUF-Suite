@@ -1,10 +1,9 @@
 local root = assert(arg[1], "repository root required")
 local secret = {}
-local afk, portraitFails, checks = false, false, 0
-local combat = false
-InCombatLockdown = function() return combat end
+local afk, portraitFails, combat, checks = false, false, false, 0
 local cameraStarts, cameraStops, sceneSetups = 0, 0, 0
 local actor = { fileID = 0 }
+function actor:ClearModel() self.cleared = (self.cleared or 0) + 1 end
 function actor:GetModelFileID() return self.fileID end
 function actor:SetModelByUnit(unit, sheathe, dress, hideWeapons, native)
     assert(unit == "player" and sheathe and dress and hideWeapons == false and native)
@@ -15,19 +14,21 @@ function actor:SetOnModelLoadedCallback(callback)
     self.onModelLoaded = callback
 end
 local deferred, nextFrame
-local installed
-local formMode
+local installed, formMode
 local formActor = { fileID = 0 }
 for key, value in pairs(actor) do
     if type(value) == "function" then formActor[key] = value end
 end
-function formActor:ClearModel() self.cleared = (self.cleared or 0) + 1 end
 ANIMAL_FORMS = { [1] = { actorTag = "flight" } }
 GetShapeshiftFormID = function() return formMode and 1 or nil end
 
 local function Frame(kind)
     local frame = { kind = kind, shown = true, effectiveScale = 1 }
     if kind == "ModelScene" then
+        function frame:ReleaseAllActors()
+            actor:ClearModel()
+            if formMode then formActor:ClearModel() end
+        end
         function frame:GetPlayerActor(tag)
             if tag == "flight" then return formMode and formActor or nil end
             if formMode == "only" then return nil end
@@ -53,6 +54,10 @@ local function Frame(kind)
     function frame:EnableMouse(value) self.mouse = value end
     function frame:IsMouseMotionFocus() return rawget(self, "motionFocus") end
     function frame:SetScript(name, callback) self[name] = callback end
+    frame.events = {}
+    function frame:RegisterEvent(event) self.events[event] = true end
+    function frame:UnregisterAllEvents() self.events = {} end
+    function frame:SetPropagateKeyboardInput(value) self.propagate = value end
     return setmetatable(frame, { __index = function() return function() end end })
 end
 
@@ -129,7 +134,9 @@ end }
 local events, createdFrames = {}, nil
 -- A distinct media path proves the screen reads MSUF's shared font constant.
 local SUITE_FONT = "Interface\\AddOns\\Test\\SuiteFont.ttf"
+local fontWrites = 0
 local suite = {
+    FontRevision = 0,
     GlobalFontPath = function() return SUITE_FONT end,
     Public = function(value) return value ~= secret end,
     CreateFrame = function(kind, name, parent)
@@ -140,7 +147,11 @@ local suite = {
     end,
     CreateTexture = function(_, ...) return Frame("Texture") end,
     CreateFontString = function(_, ...) return Frame("FontString") end,
-    SetFont = function(label, path) label.fontPath = path or SUITE_FONT; return true end,
+    SetFont = function(label, path)
+        fontWrites = fontWrites + 1
+        label.fontPath = path or SUITE_FONT
+        return true
+    end,
     Install = function(id, module) assert(id == "afkScreen"); installed = module end,
     -- The translation lookup (Platform.lua) and Blizzard's global strings
     -- with that fallback (Surfaces.lua).
@@ -160,14 +171,17 @@ end
 function suite.Number(value)
     return suite.Public(value) and type(value) == "number" and value == value
 end
-local NS = { MSUFMedia = { font = SUITE_FONT }, Client = { isForever = false }, HostBridge = {},
+local NS = { MSUFMedia = { font = SUITE_FONT }, Client = { isForever = false, SupportsEvent = function() return true end }, HostBridge = {},
     Dispatch = function(callback, ...) return callback(...) end }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", NS)
-function NS.IsCombatLocked() return InCombatLockdown() == true end
+function NS.InCombat() return combat end
 -- The slot list and count the screen shares with its menu preview come from
 -- the real catalog file (HUD.lua); its count follows NS.Client.
 do
-    local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "afkScreen", "HUD", NS.Client)
+    local defaults, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "afkScreen", "HUD", NS.Client)
+    suite.Config = function() return defaults end
+    NS.AFKLayouts, NS.AFKFieldOn, NS.AFKClassicInset = catalog.AFKLayouts, catalog.AFKFieldOn, catalog.AFKClassicInset
+    NS.RGB = function() return .88, .69, .42 end
     NS.AFKSlots, NS.AFK_RANGED_ROW, NS.AFK_AMMO_ROW, NS.AFKSlotCount =
         catalog.AFKSlots, catalog.AFK_RANGED_ROW, catalog.AFK_AMMO_ROW, catalog.AFKSlotCount
 end
@@ -190,9 +204,10 @@ module.context = TimerContext("afkScreen", module, { Event = function(_, event, 
 end, RemoveEvent = function(_, event) events[event] = nil end })
 
 module:Enable()
-assert(events.PLAYER_FLAGS_CHANGED and events.UNIT_FLAGS and events.PLAYER_STARTED_MOVING
+assert(not events.PLAYER_STARTED_MOVING, "idle movement must not dispatch to AFK")
+assert(events.PLAYER_FLAGS_CHANGED and events.UNIT_FLAGS
     and events.PLAYER_ENTERING_WORLD and events.PLAYER_LEAVING_WORLD
-    and events.PLAYER_REGEN_DISABLED and events.PLAYER_REGEN_ENABLED)
+    and events.PLAYER_REGEN_DISABLED and not events.PLAYER_REGEN_ENABLED)
 assert(not module.host and checks == 1, "inactive players should allocate no screen")
 assert(not events.GLOBAL_MOUSE_DOWN and not events.GLOBAL_MOUSE_UP)
 assert(eventUnits.UNIT_FLAGS == "player" and eventUnits.PLAYER_FLAGS_CHANGED == nil,
@@ -209,6 +224,13 @@ assert(module.host:IsShown() and module.model and module.fallback.portraitUnit =
         .. tostring(module.fallback.portraitUnit) .. ", "
         .. tostring(module.name.text) .. ", " .. tostring(module.class.text))
 assert(module.name.fontPath == SUITE_FONT, "AFK text must use MSUF's shared font")
+local layoutWrites = fontWrites
+assert(events.PLAYER_STARTED_MOVING and layoutWrites > 0, "movement must dismiss an active screen")
+module:Refresh()
+assert(fontWrites == layoutWrites, "an unchanged font revision repainted the AFK labels")
+suite.FontRevision = suite.FontRevision + 1
+module:Refresh()
+assert(fontWrites == 2 * layoutWrites, "a visible AFK screen missed a font change")
 Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
 NS.Client.isForever, firstName, surname = true, "Torven", "Steinweg"
 events.UNIT_FLAGS(module, "UNIT_FLAGS", "player")
@@ -258,8 +280,30 @@ assert(Minimap:IsShown(), "leaving AFK should restore the minimap")
 events.UNIT_FLAGS(module, "UNIT_FLAGS", "player")
 assert(not module.host:IsShown(), "returning from AFK should dismiss the screen")
 
+-- After the first absence, normal play must not touch the retained layout.
+local hiddenWrites = fontWrites
+do
+    assert(not events.PLAYER_STARTED_MOVING, "movement kept waking the hidden screen")
+    local shown, reads = module.host.IsShown, 0
+    module.host.IsShown = function(self)
+        reads = reads + 1
+        return shown(self)
+    end
+    for _ = 1, 100 do events.UNIT_FLAGS(module, "UNIT_FLAGS", "player") end
+    module.host.IsShown = shown
+    assert(reads == 0, "inactive flags still query the hidden host")
+    local prior = checks
+    for _ = 1, 100 do module:Refresh() end
+    assert(checks == prior, "hidden menu refresh polled AFK")
+    for _ = 1, 3 do
+        suite.FontRevision = suite.FontRevision + 1
+        module:Refresh()
+    end
+    assert(fontWrites == hiddenWrites, "refresh restyled a hidden layout")
+end
 afk = secret
 events.PLAYER_FLAGS_CHANGED(module, "PLAYER_FLAGS_CHANGED", "player")
+assert(events.PLAYER_STARTED_MOVING, "movement must be able to cancel the initial secret check")
 assert(deferred, "a slash-command event with a secret value needs one deferred check")
 afk = true
 actor.fileID = 0
@@ -268,6 +312,7 @@ deferred = nil
 recheck()
 assert(module.host:IsShown() and deferred == nil,
     "deferred check should show AFK when chat lockdown ends")
+assert(fontWrites == hiddenWrites + layoutWrites, "show must apply the latest deferred font revision once")
 assert(module.name.text == "Torven Steinweg", "Forever AFK should show both name parts")
 assert(cameraStarts == 2, "returning to AFK should restart the orbit")
 assert(UIParent.alpha == 0, "returning to AFK should fade the UI again")
@@ -317,14 +362,17 @@ combatModule.context = TimerContext("afkScreen", combatModule, {
 })
 combat, afk = true, true
 local beforeChecks, beforeScenes, beforeStarts = checks, sceneSetups, cameraStarts
+local function OnlyWake(events)
+    assert(events.PLAYER_REGEN_ENABLED)
+    for event in pairs(events) do assert(event == "PLAYER_REGEN_ENABLED", "combat listener left active: " .. event) end
+end
 combatModule:Enable()
+OnlyWake(combatEvents)
+assert(not combatModule.recheckJob and not NS.TestAFKScreen())
 combatModule:Refresh()
 assert(not combatModule.host and checks == beforeChecks
     and sceneSetups == beforeScenes and cameraStarts == beforeStarts,
     "combat during enable and refresh must not query AFK or create a scene")
-assert(not combatEvents.PLAYER_FLAGS_CHANGED and not combatEvents.UNIT_FLAGS
-    and not combatEvents.PLAYER_STARTED_MOVING,
-    "AFK status events should not be registered during combat")
 
 combat = false
 combatEvents.PLAYER_REGEN_ENABLED(combatModule, "PLAYER_REGEN_ENABLED")
@@ -340,19 +388,21 @@ combatEvents.UNIT_FLAGS(combatModule, "UNIT_FLAGS", "player")
 assert(deferred, "secret status should have one pending recheck")
 combat = true
 combatEvents.PLAYER_REGEN_DISABLED(combatModule, "PLAYER_REGEN_DISABLED")
+OnlyWake(combatEvents)
+assert(not combatModule.modelActor and actor.onModelLoaded == nil and actor.cleared)
 assert(not combatModule.host:IsShown() and not combatModule.model:IsShown()
     and UIParent.alpha == .85 and Minimap:IsShown()
     and not combatModule.cameraSpinning,
     "combat start must hide the model, stop the camera and restore the UI/minimap")
-assert(not combatEvents.PLAYER_FLAGS_CHANGED and not combatEvents.UNIT_FLAGS
-    and not combatEvents.PLAYER_STARTED_MOVING,
-    "combat should unregister frequent AFK status events")
-assert(not combatEvents.GLOBAL_MOUSE_DOWN and not combatEvents.GLOBAL_MOUSE_UP)
+
 beforeChecks = checks
 local pending = deferred
 deferred = nil
 pending()
+local combatWrites = fontWrites
+suite.FontRevision = suite.FontRevision + 1
 combatModule:Refresh()
+assert(fontWrites == combatWrites, "combat refreshed a hidden AFK layout")
 assert(checks == beforeChecks and sceneSetups == beforeScenes + 1,
     "pending rechecks and refresh must do no AFK or scene work in combat")
 
@@ -395,6 +445,16 @@ afk = false
 ownerEvents.PLAYER_FLAGS_CHANGED(ownerModule, "PLAYER_FLAGS_CHANGED", "player")
 assert(UIParent.alpha == .35 and Minimap:IsShown(),
     "AFK exit must preserve newer UI or minimap visibility set by another addon")
+-- A failed restore still owns the hidden map until its state becomes readable.
+afk = true
+ownerEvents.UNIT_FLAGS(ownerModule, "UNIT_FLAGS", "player")
+Minimap.shown = secret
+afk = false
+ownerEvents.UNIT_FLAGS(ownerModule, "UNIT_FLAGS", "player")
+assert(ownerModule.minimapWasShown and not ownerEvents.PLAYER_STARTED_MOVING)
+Minimap.shown = false
+ownerEvents.UNIT_FLAGS(ownerModule, "UNIT_FLAGS", "player")
+assert(Minimap:IsShown() and not ownerModule.minimapWasShown, "idle shortcut stranded the minimap")
 ownerModule:Disable()
 UIParent.alpha = .85
 
@@ -568,7 +628,7 @@ afk = false
 exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
 -- A dungeon queue popup or a ready check needs the UI: the AFK screen closes
 -- and stays closed until the player is back from AFK.
-assert(exitEvents.LFG_PROPOSAL_SHOW and exitEvents.READY_CHECK, "the AFK screen ignores queue popups and ready checks")
+assert(not exitEvents.LFG_PROPOSAL_SHOW and not exitEvents.READY_CHECK, "idle AFK listeners should be asleep")
 for _, event in ipairs({ "LFG_PROPOSAL_SHOW", "READY_CHECK" }) do
     afk = true
     exitEvents.UNIT_FLAGS(exitModule, "UNIT_FLAGS", "player")
@@ -578,6 +638,14 @@ for _, event in ipairs({ "LFG_PROPOSAL_SHOW", "READY_CHECK" }) do
         event .. " left the UI faded behind the AFK screen")
     exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
     assert(not exitModule.host:IsShown(), "a status event reopened the AFK screen over " .. event)
+    afk = secret
+    exitEvents.UNIT_FLAGS(exitModule, "UNIT_FLAGS", "player")
+    assert(exitEvents.PLAYER_STARTED_MOVING)
+    local check = assert(deferred)
+    deferred, afk = nil, true
+    check()
+    assert(not exitEvents.PLAYER_STARTED_MOVING and not exitModule.host:IsShown(),
+        "a dismissed AFK period kept its movement listener past the secret check")
     afk = false
     exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
 end
@@ -688,5 +756,83 @@ MSUF2 = nil
 afk = false
 exitEvents.PLAYER_FLAGS_CHANGED(exitModule, "PLAYER_FLAGS_CHANGED", "player")
 exitModule:Disable()
+
+-- The test borrows the real cover and orbit without changing AFK or module state.
+local closed, paints, hides = 0, 0, 0
+local function Closed() closed = closed + 1 end
+local config = { layout = 2 }
+suite.Config = function(id) assert(id == "afkScreen") return config end
+NS.AFKView = {
+    Dim = function(c) assert(c == config) return .75 end,
+    Create = function(panel) return { panel = panel } end,
+    Paint = function(view, c, name, sample)
+        assert(view.panel and c == config and not sample)
+        assert((not not name) == NS.AFKFieldOn(NS.AFKLayouts[c.layout].mask, 2))
+        paints = paints + 1
+    end,
+    Hide = function() hides = hides + 1 end,
+}
+installed = nil
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+local test, priorChecks, priorScenes, priorCamera = installed, checks, sceneSetups, cameraStarts
+assert(NS.TestAFKScreen(Closed) and not NS.TestAFKScreen(Closed))
+local keys = test.testFrame
+assert(not test.active and not test.context and test.host:IsShown() and keys.events.PLAYER_REGEN_DISABLED)
+assert(not test.classic and not test.model and paints == 1 and UIParent.alpha == 0 and not Minimap:IsShown())
+keys:OnKeyDown("W")
+assert(keys.propagate and closed == 0)
+keys:OnKeyDown("ESCAPE")
+assert(not keys.propagate and closed == 1 and hides == 1 and not next(keys.events) and not keys:IsShown())
+assert(UIParent.alpha == .85 and Minimap:IsShown(), "test close did not restore the UI")
+test.closeButton:OnClick("LeftButton")
+assert(closed == 1 and NS.TestAFKScreen(Closed))
+combat = true
+keys:OnEvent("PLAYER_REGEN_DISABLED")
+assert(closed == 2 and hides == 2 and not test.host:IsShown() and not next(keys.events) and not NS.TestAFKScreen())
+combat = false
+assert(checks == priorChecks and sceneSetups == priorScenes and cameraStarts == priorCamera + 2 and cameraStops == cameraStarts)
+config.layout = 1
+config.classicCamera = false
+assert(NS.TestAFKScreen(Closed) and test.classic:IsShown() and test.modelActor)
+assert(cameraStarts == priorCamera + 2 and not test.cameraSpinning)
+test.closeButton:OnClick("LeftButton")
+assert(closed == 3 and not test.modelActor and not test.host:IsShown() and not actor.onModelLoaded)
+test.active = true
+test.context = TimerContext("afkScreen", test, { Event = module.context.Event, RemoveEvent = module.context.RemoveEvent })
+config.layout = 2
+test:Enable()
+assert(NS.TestAFKScreen(Closed))
+priorChecks = checks
+events.UNIT_FLAGS(test, "UNIT_FLAGS", "player")
+assert(checks == priorChecks and closed == 3 and not test.classic:IsShown())
+events.PLAYER_REGEN_DISABLED(test, "PLAYER_REGEN_DISABLED")
+OnlyWake(events)
+assert(closed == 4 and hides == 3 and not next(keys.events) and not test.host:IsShown())
+events.PLAYER_REGEN_ENABLED(test, "PLAYER_REGEN_ENABLED")
+afk = true
+events.UNIT_FLAGS(test, "UNIT_FLAGS", "player")
+assert(paints == 4 and UIParent.alpha == 0 and not NS.TestAFKScreen())
+events.PLAYER_REGEN_DISABLED(test, "PLAYER_REGEN_DISABLED")
+OnlyWake(events)
+assert(hides == 4 and closed == 4 and UIParent.alpha == .85 and Minimap:IsShown() and not test.cameraSpinning)
+assert(cameraStarts == cameraStops)
+afk = false
+events.PLAYER_REGEN_ENABLED(test, "PLAYER_REGEN_ENABLED")
+config.layout, config.classicFields = 1, 0
+priorScenes = sceneSetups
+assert(NS.TestAFKScreen() and sceneSetups == priorScenes and not test.cameraSpinning)
+assert(not test.stage:IsShown() and not test.equipment:IsShown() and not test.name:IsShown())
+assert(not test.class:IsShown() and not test.zone:IsShown() and not test.zoneLabel:IsShown())
+test.closeButton:OnClick("LeftButton")
+for i, def in ipairs(NS.AFKLayouts) do
+    config.layout, config[def[1] .. "Camera"] = i, true
+    priorCamera = cameraStarts
+    assert(NS.TestAFKScreen() and cameraStarts == priorCamera + 1)
+    keys:OnKeyDown("ESCAPE")
+    assert(cameraStarts == cameraStops and not test.cameraSpinning)
+    config[def[1] .. "Camera"] = false
+    assert(NS.TestAFKScreen() and cameraStarts == priorCamera + 1 and not test.cameraSpinning)
+    test.closeButton:OnClick("LeftButton")
+end
 
 print("Suite AFK screen: native/form models, equipment, camera, secrets, fallback and combat quiescence passed")

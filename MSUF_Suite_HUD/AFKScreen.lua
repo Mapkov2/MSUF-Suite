@@ -49,10 +49,10 @@ local function Fill(parent, layer, r, g, b, a)
     return texture
 end
 
-local function Label(parent, size, color, text)
+local function Label(parent, size, color, text, shared)
     local label = S.CreateFontString(parent, nil, "OVERLAY")
     S.SetFont(label, nil, size, "OUTLINE")
-    fontLabels[#fontLabels + 1] = { label, size }
+    if not shared then fontLabels[#fontLabels + 1] = { label, size } end
     label:SetTextColor(color[1], color[2], color[3])
     label:SetText(text)
     label:SetJustifyH("LEFT")
@@ -63,6 +63,7 @@ local function Rule(parent, x, y, width, alpha)
     local line = Fill(parent, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], alpha)
     line:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     line:SetSize(width, 1)
+    return line
 end
 
 local function CreateSlot(parent, index, left)
@@ -92,8 +93,6 @@ end
 -- with Blizzard's SharedXML on Retail and Forever.
 local function CreateModel(stage)
     local model = S.CreateFrame("ModelScene", nil, stage, "NonInteractableModelSceneMixinTemplate")
-    model:SetPoint("TOPLEFT", stage, "TOPLEFT", 575, -34)
-    model:SetSize(900, 1020)
     model:EnableMouse(false)
     return model
 end
@@ -123,6 +122,13 @@ local function CreateStage(self, panel)
     fallback:SetTexture(EMPTY_ICON)
     local fallbackNote = Label(stage, 19, MUTED, Tr("CHARACTER PREVIEW"))
     fallbackNote:SetPoint("CENTER", stage, "CENTER", 0, -115)
+    self.stage, self.fallback, self.fallbackNote = stage, fallback, fallbackNote
+end
+
+local function CreateEquipment(self)
+    local stage = S.CreateFrame("Frame", nil, self.classic)
+    stage:SetAllPoints(self.classic)
+    self.equipment = stage
     local icons, itemNames, captions = {}, {}, {}
     -- RefreshEquipment shows the ammunition slot only while the ranged weapon
     -- uses ammunition (UnitUsesAmmo, which Forever alone has).
@@ -136,8 +142,7 @@ local function CreateStage(self, panel)
         icons[n], itemNames[n], captions[n], slot = CreateSlot(stage, ammo and 10 or (n <= 9 and n or n - 9), left)
         if ammo then self.ammoSlot = slot end
     end
-    self.fallback, self.fallbackNote, self.icons = fallback, fallbackNote, icons
-    self.itemNames, self.captions = itemNames, captions
+    self.icons, self.itemNames, self.captions = icons, itemNames, captions
 end
 
 -- The player's name and class on the left, the AFK title and the location
@@ -153,7 +158,7 @@ local function CreateTexts(self, panel)
     class:SetPoint("TOPLEFT", panel, "TOPLEFT", 68, -152)
     class:SetWidth(415)
     class:SetWordWrap(false)
-    Rule(panel, 68, -203, 414, .72)
+    self.leftRule = Rule(panel, 68, -203, 414, .72)
 
     local afk = Label(panel, 92, WHITE, S.BlizzardText("AFK", "AFK"))
     afk:SetPoint("TOPLEFT", panel, "TOPLEFT", 1532, -48)
@@ -165,11 +170,12 @@ local function CreateTexts(self, panel)
     zone:SetPoint("TOPLEFT", panel, "TOPLEFT", 1538, -245)
     zone:SetWidth(424)
     zone:SetWordWrap(false)
-    Rule(panel, 1540, -314, 418, .72)
+    self.rightRule = Rule(panel, 1540, -314, 418, .72)
 
     local hint = Label(panel, 18, MUTED, Tr("MOVE OR USE /AFK TO RETURN"))
     hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 30)
     self.name, self.class, self.zone = name, class, zone
+    self.brand, self.subtitle, self.zoneLabel = brand, subtitle, zoneLabel
 end
 
 local Attention
@@ -189,25 +195,48 @@ local function Create(self)
     host:SetScript("OnMouseUp", Dismiss)
     local shade = Fill(host, "BACKGROUND", .009, .014, .023, .68)
     shade:SetAllPoints(host)
+    self.shade = shade
 
     local panel = S.CreateFrame("Frame", nil, host)
     panel:SetPoint("CENTER", host, "CENTER", 0, 0)
     panel:SetSize(2040, 1120)
     panel:EnableMouse(false)
-    self.backdrops = CreateBackdrops(panel)
-    CreateStage(self, panel)
-    CreateTexts(self, panel)
     local close = S.CreateFrame("Button", nil, panel)
     close:SetSize(168, 36)
-    close:SetPoint("BOTTOM", panel, "BOTTOM", 0, 64)
+    close:SetFrameLevel(1100)
     self.closeFill = Fill(close, "BACKGROUND", .09, .09, .10, .96)
     self.closeFill:SetAllPoints()
-    local caption = Label(close, 16, GOLD, S.BlizzardText("CLOSE", "Close"))
+    local caption = Label(close, 16, GOLD, S.BlizzardText("CLOSE", "Close"), true)
+    self.closeCaption, self.closeRevision = caption, S.FontRevision
     caption:SetPoint("CENTER")
     close:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
     close:SetScript("OnClick", Dismiss)
     self.host, self.panel, self.closeButton = host, panel, close
     host:Hide()
+end
+
+local function CreateClassic(self)
+    local classic = S.CreateFrame("Frame", nil, self.panel)
+    classic:SetAllPoints(self.panel)
+    classic:EnableMouse(false)
+    self.backdrops = CreateBackdrops(classic)
+    CreateTexts(self, classic)
+    self.classic, self.fontRevision = classic, S.FontRevision
+end
+
+-- FontBridge advances its revision for font changes and cold-font recovery.
+-- Hidden layouts pick up only the latest revision immediately before display.
+local function RefreshFonts(self)
+    if self.closeRevision ~= S.FontRevision then
+        S.SetFont(self.closeCaption, nil, 16, "OUTLINE")
+        self.closeRevision = S.FontRevision
+    end
+    if self.modern or self.fontRevision == S.FontRevision then return end
+    for i = 1, #fontLabels do
+        local entry = fontLabels[i]
+        S.SetFont(entry[1], nil, entry[2], "OUTLINE")
+    end
+    self.fontRevision = S.FontRevision
 end
 
 -- The portrait stays visible until the 3D actor has loaded.
@@ -218,7 +247,7 @@ local function RefreshPortrait(self)
 end
 
 local function CheckModel(self, actor)
-    if not self.host or not self.host:IsShown() or actor ~= self.modelActor then return end
+    if actor ~= self.modelActor or not self.host:IsShown() then return end
     local fileID = actor:GetModelFileID()
     if Number(fileID) and fileID > 0 then
         self.fallback:Hide()
@@ -263,7 +292,8 @@ local function RefreshModel(self)
     if formActor and formActor ~= actor then formActor:ClearModel() end
     self.modelActor = actor
     -- SetUpCharacterSheetScene releases actors, which clears their load callback.
-    actor:SetOnModelLoadedCallback(function(loadedActor) CheckModel(self, loadedActor) end)
+    self.onModelLoaded = self.onModelLoaded or function(loadedActor) CheckModel(self, loadedActor) end
+    actor:SetOnModelLoadedCallback(self.onModelLoaded)
     actor:UseUnitSheatheCategory(true)
     actor:SetModelByUnit("player", true, true, false, true)
     CheckModel(self, actor)
@@ -273,7 +303,10 @@ local function RefreshEquipment(self)
     -- The character sheet shows the ammunition slot while the player's ranged
     -- weapon uses ammunition (PaperDollFrame_OnShow: UnitUsesAmmo, which
     -- Retail 12.1.0 and 12.1.5 lack).
-    if self.ammoSlot then self.ammoSlot:SetShown(UnitUsesAmmo ~= nil and UnitUsesAmmo("player") == true) end
+    if self.ammoSlot then
+        local ammo = UnitUsesAmmo and UnitUsesAmmo("player")
+        self.ammoSlot:SetShown(Public(ammo) and ammo == true)
+    end
     for index = 1, self.slotCount do
         local slot = SLOTS[index]
         -- A texture ID (or nil for an empty slot) goes straight to the sink.
@@ -299,15 +332,16 @@ end
 -- The camera functions are not referenced anywhere in Blizzard's UI source,
 -- so their presence is checked instead of assumed.
 local function StartCamera(self)
-    if self.cameraSpinning or type(MoveViewLeftStart) ~= "function" then return end
+    if self.cameraSpinning or type(MoveViewLeftStart) ~= "function" or type(MoveViewLeftStop) ~= "function" then return end
     MoveViewLeftStart(.035)
-    self.cameraSpinning = true
+    self.cameraSpinning = MoveViewLeftStop
 end
 
 local function StopCamera(self)
-    if not self.cameraSpinning or type(MoveViewLeftStop) ~= "function" then return end
-    MoveViewLeftStop()
-    self.cameraSpinning = false
+    local stop = self.cameraSpinning
+    if not stop then return end
+    self.cameraSpinning = nil
+    stop()
 end
 
 -- Chat tabs and skinned micro buttons normally ignore inherited alpha. Their
@@ -372,39 +406,84 @@ local function CoverMouse(self, event, button)
     end
 end
 
+local function ReleaseLayout(self)
+    if self.view and self.viewVisible then
+        self.viewVisible = nil
+        NS.AFKView.Hide(self.view)
+    end
+    if not self.modern and self.classic then
+        self.classic:Hide()
+        if not self.stage or not self.stage:IsShown() then return end
+        self.model:Hide()
+        local actor = self.modelActor
+        if actor then
+            self.modelActor = nil
+            actor:SetOnModelLoadedCallback(nil)
+        end
+        self.model:ReleaseAllActors()
+    end
+end
+
 local function Hide(self)
-    self.recheckJob:Cancel()
+    if self.watchingMovement then
+        self.context:RemoveEvent("PLAYER_STARTED_MOVING")
+        self.context:RemoveEvent("LFG_PROPOSAL_SHOW")
+        self.context:RemoveEvent("READY_CHECK")
+        self.watchingMovement = nil
+    end
+    if self.recheckJob and self.recheckJob.pending then self.recheckJob:Cancel() end
     StopCamera(self)
-    if self.host and self.host:IsShown() then
+    local shown = self.host and self.host:IsShown()
+    if self.testing then
+        self.testFrame:UnregisterAllEvents()
+        self.testFrame:Hide()
+    elseif shown then
         self.context:RemoveEvent("GLOBAL_MOUSE_DOWN")
         self.context:RemoveEvent("GLOBAL_MOUSE_UP")
         self.context:Cancel(Attention)
         self.coverDown = nil
-        self.model:Hide()
+    end
+    if shown then
         self.host:Hide()
+        NS.Dispatch(ReleaseLayout, self)
     end
     RestoreMinimap(self)
     RestoreUI(self)
+    local closed = self.onClosed
+    self.testing, self.onClosed = nil, nil
+    if closed then NS.Dispatch(closed) end
 end
 
-local CombatActive = NS.IsCombatLocked
+local CombatActive = NS.InCombat
+local OnEvent, Recheck
 
-local OnEvent
-
--- The status events fire often in groups; they are registered only outside
--- combat, and unit flags only for the player.
 local function StartStatusEvents(self)
+    self.recheckJob = self.recheckJob or self.context:Coalesce(.1, Recheck)
+    self.context:Event("PLAYER_ENTERING_WORLD", OnEvent, IN_COMBAT)
+    self.context:Event("PLAYER_LEAVING_WORLD", Hide, IN_COMBAT)
+    self.context:Event("PLAYER_REGEN_DISABLED", OnEvent, IN_COMBAT)
     self.context:Event("PLAYER_FLAGS_CHANGED", OnEvent, IN_COMBAT)
     self.context:Event("UNIT_FLAGS", OnEvent, IN_COMBAT, "player")
-    self.context:Event("PLAYER_STARTED_MOVING", OnEvent, IN_COMBAT)
+end
+
+-- Only a visible cover or a pending secret read needs dismissal events.
+local function WatchMovement(self)
+    if self.watchingMovement then return end
+    self.context:Event("PLAYER_STARTED_MOVING", Hide, IN_COMBAT)
+    self.context:Event("LFG_PROPOSAL_SHOW", Attention, IN_COMBAT)
+    self.context:Event("READY_CHECK", Attention, IN_COMBAT)
+    self.watchingMovement = true
 end
 
 local function EnterCombat(self)
     if self.inCombat then return end
     self.inCombat = true
+    self.context:Event("PLAYER_REGEN_ENABLED", OnEvent, IN_COMBAT)
+    self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
+    self.context:RemoveEvent("PLAYER_LEAVING_WORLD")
+    self.context:RemoveEvent("PLAYER_REGEN_DISABLED")
     self.context:RemoveEvent("PLAYER_FLAGS_CHANGED")
     self.context:RemoveEvent("UNIT_FLAGS")
-    self.context:RemoveEvent("PLAYER_STARTED_MOVING")
     Hide(self)
 end
 
@@ -412,13 +491,16 @@ end
 local shaped = {}
 local function PaintShapes(self)
     local Shape, Skin = NS.Shape, NS.Skin
-    if self.shapeRevision == Shape.Revision() then return end
+    if self.shapeRevision == Shape.Revision() and self.shapedModern == self.modern then return end
+    self.shapedModern = self.modern
     self.shapeRevision = Shape.Revision()
     local family, lean = Shape.Family("hud"), Shape.Lean("hud")
     local panel = family ~= "square" and Skin.GetWindowShape(family, Shape.Size("hud"), lean)
     local button = family ~= "square" and Skin.GetOwnedControlGeometry(36, family, lean) or false
-    for _, backdrop in ipairs(self.backdrops) do
-        shaped[backdrop] = Skin.PaintPanelFill(backdrop, panel or false, shaped[backdrop], .004, .008, .014, .92)
+    if not self.modern then
+        for _, backdrop in ipairs(self.backdrops) do
+            shaped[backdrop] = Skin.PaintPanelFill(backdrop, panel or false, shaped[backdrop], .004, .008, .014, .92)
+        end
     end
     shaped[self.closeFill] = Skin.PaintPanelFill(self.closeFill, button, shaped[self.closeFill], .09, .09, .10, .96)
 end
@@ -430,40 +512,111 @@ local function PanelScale(self)
     return scale * UIParent:GetEffectiveScale() / self.host:GetEffectiveScale()
 end
 
+local function PaintClassicStage(self, config, mask, inset)
+    if NS.AFKFieldOn(mask, 5) then
+        if not self.equipment then CreateEquipment(self) end
+        self.equipment:Show()
+        RefreshEquipment(self)
+    elseif self.equipment then self.equipment:Hide() end
+    if not NS.AFKFieldOn(mask, 1) then
+        if self.stage then self.stage:Hide() end
+        return
+    end
+    if not self.stage then CreateStage(self, self.classic) end
+    self.stage:Show()
+    local factor = (config.classicScale or 100) / 100
+    self.model:ClearAllPoints()
+    self.model:SetPoint("CENTER", self.stage, "CENTER", 5, 16 - inset / 2)
+    self.model:SetSize(900 * factor, (1020 - inset) * factor)
+    RefreshPortrait(self)
+    self.model:Show()
+    RefreshModel(self)
+end
+
+local function PaintClassic(self, config)
+    local mask = config.classicFields or NS.AFKLayouts[1].mask
+    local on = NS.AFKFieldOn
+    self.classic:Show()
+    local r, g, b = NS.RGB(config.classicAccent or NS.AFKLayouts[1][4])
+    self.brand:SetTextColor(r, g, b)
+    self.class:SetTextColor(r, g, b)
+    self.subtitle:SetTextColor(r, g, b)
+    self.leftRule:SetColorTexture(r, g, b, .72)
+    self.rightRule:SetColorTexture(r, g, b, .72)
+    self.name:SetShown(on(mask, 2))
+    if on(mask, 2) then self.name:SetText(PlayerDisplayName()) end
+    self.class:SetShown(on(mask, 3))
+    if on(mask, 3) then
+        local class = PublicText((UnitClass("player"))) or ""
+        local level = UnitLevel("player")
+        if Number(level) and level > 0 then
+            class = Tr("LEVEL %d"):format(level) .. (class ~= "" and "  /  " .. class or "")
+        end
+        self.class:SetText(class)
+    end
+    self.zoneLabel:SetShown(on(mask, 6))
+    self.zone:SetShown(on(mask, 6))
+    if on(mask, 6) then self.zone:SetText(PublicText(GetZoneText()) or "") end
+    local inset = NS.AFKClassicInset(mask)
+    PaintClassicStage(self, config, mask, inset)
+    if inset > 0 then
+        self.view = self.view or NS.AFKView.Create(self.panel)
+        self.viewVisible = true
+        NS.AFKView.Paint(self.view, config, nil, false)
+    end
+end
+
 local function Show(self)
     Create(self)
-    PaintShapes(self)
-    self.name:SetText(PlayerDisplayName())
-    local class = PublicText((UnitClass("player"))) or ""
-    local level = UnitLevel("player")
-    if Number(level) and level > 0 then
-        class = Tr("LEVEL %d"):format(level) .. (class ~= "" and "  /  " .. class or "")
+    local config = S.Config(ID)
+    local layout = config.layout or 1
+    self.modern = layout > 1
+    if self.modern then
+        self.view = self.view or NS.AFKView.Create(self.panel)
+    elseif not self.classic then
+        CreateClassic(self)
     end
-    self.class:SetText(class)
-    self.zone:SetText(PublicText(GetZoneText()) or "")
-    RefreshPortrait(self)
-    RefreshEquipment(self)
+    self.closeButton:ClearAllPoints()
+    if self.modern then
+        self.closeButton:SetPoint("TOP", self.panel, "TOP", 0, -16)
+    else
+        self.closeButton:SetPoint("BOTTOM", self.panel, "BOTTOM", 0, 64)
+    end
+    local dim = self.modern and NS.AFKView.Dim(config) or (config.classicDim or NS.AFKLayouts[1][3]) / 100
+    self.shade:SetColorTexture(.009, .014, .023, dim)
+    RefreshFonts(self)
+    PaintShapes(self)
     self.panel:SetScale(PanelScale(self))
     self.host:Show()
-    self.context:Event("GLOBAL_MOUSE_DOWN", CoverMouse, IN_COMBAT)
-    self.context:Event("GLOBAL_MOUSE_UP", CoverMouse, IN_COMBAT)
-    self.model:Show()
+    if not self.testing then
+        WatchMovement(self)
+        self.context:Event("GLOBAL_MOUSE_DOWN", CoverMouse, IN_COMBAT)
+        self.context:Event("GLOBAL_MOUSE_UP", CoverMouse, IN_COMBAT)
+    end
+    -- Test the same scene and orbit without changing the player's AFK flag.
     FadeUI(self)
     HideMinimap(self)
-    RefreshModel(self)
-    StartCamera(self)
+    if self.modern then
+        self.viewVisible = true
+        local def = NS.AFKLayouts[layout]
+        local name = NS.AFKFieldOn(config[def[1] .. "Fields"] or def.mask, 2) and PlayerDisplayName()
+        NS.AFKView.Paint(self.view, config, name, false)
+    else
+        PaintClassic(self, config)
+    end
+    if config[NS.AFKLayouts[layout][1] .. "Camera"] ~= false then StartCamera(self) end
+    return true
 end
 
 local Update
 
--- The one grace check after a secret AFK read (self.recheckJob); hiding the
--- screen or combat cancels it.
-local RECHECK_DELAY = .1
-local function Recheck(self)
+-- One grace check after a secret AFK read. Hiding or combat cancels it.
+Recheck = function(self)
     if not self.inCombat then Update(self, true) end
 end
 
 local function ScheduleRecheck(self)
+    WatchMovement(self)
     self.recheckJob:Request()
 end
 
@@ -473,6 +626,7 @@ Update = function(self, deferred)
         EnterCombat(self)
         return
     end
+    if self.testing then return end
     local value = UnitIsAFK("player")
     -- Chat lockdown after /afk can make the result secret. Retry once after
     -- the command; if it remains unreadable, close the overlay so it cannot
@@ -482,7 +636,10 @@ Update = function(self, deferred)
         return
     end
     if value then
-        if self.dismissed then return end
+        if self.dismissed then
+            if deferred then Hide(self) end
+            return
+        end
         -- Fading UIParent hides the open editor but leaves its keyboard and
         -- mouse handlers active. Skip this absence even if the menu closes.
         local menu = NS.HostBridge.LoadedMenu()
@@ -492,17 +649,18 @@ Update = function(self, deferred)
             return
         end
         if not self.host or not self.host:IsShown() then Show(self) end
-        StartCamera(self)
     else
         self.dismissed = nil
-        Hide(self)
+        -- A secret minimap state can leave a restore outstanding after Hide.
+        if self.watchingMovement or self.minimapWasShown or self.cameraSpinning or self.uiAlpha ~= nil then Hide(self) end
     end
 end
 
 -- A dungeon queue popup or a ready check needs the player's UI, which the
 -- AFK screen fades out: the screen closes for the rest of this AFK period.
 Attention = function(self)
-    if not (self.host and self.host:IsShown()) and not self.recheckJob.pending then return end
+    if self.testing then return Hide(self) end
+    if not self.watchingMovement then return end
     self.dismissed = true
     Hide(self)
 end
@@ -512,70 +670,84 @@ OnEvent = function(self, event, unit)
         EnterCombat(self)
         return
     end
-    if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_ENTERING_WORLD" then
+    if event == "PLAYER_REGEN_ENABLED" then
         self.inCombat = false
-        -- On /reload Enable can already have shown the screen. Only a
-        -- dismissal releases that fade, even if a flag read is deferred.
-        if not (self.host and self.host:IsShown()) then
-            StopCamera(self)
-            RestoreMinimap(self)
-            RestoreUI(self)
-        end
-        if CombatActive() then
-            EnterCombat(self)
-            return
-        end
+        self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
         StartStatusEvents(self)
-        Update(self)
+    elseif self.inCombat then
         return
-    end
-    if event == "PLAYER_LEAVING_WORLD" then
-        Hide(self)
+    elseif event ~= "PLAYER_ENTERING_WORLD" and Public(unit) and unit ~= nil and unit ~= "player" then
         return
-    end
-    if event == "PLAYER_STARTED_MOVING" then
-        if self.recheckJob.pending or (self.host and self.host:IsShown()) then Hide(self) end
-        return
-    end
-    if self.inCombat then return end
-    if event == "PLAYER_FLAGS_CHANGED" or event == "UNIT_FLAGS" then
-        if not Public(unit) then
-            Update(self)
-            return
-        end
-        if unit ~= nil and unit ~= "player" then return end
     end
     Update(self)
 end
 
 function M:Enable()
-    self.recheckJob = self.context:Coalesce(RECHECK_DELAY, Recheck)
     self.inCombat, self.dismissed = false, nil
-    self.context:Event("LFG_PROPOSAL_SHOW", Attention, IN_COMBAT)
-    self.context:Event("READY_CHECK", Attention, IN_COMBAT)
-    self.context:Event("PLAYER_ENTERING_WORLD", OnEvent, IN_COMBAT)
-    self.context:Event("PLAYER_LEAVING_WORLD", OnEvent, IN_COMBAT)
-    self.context:Event("PLAYER_REGEN_DISABLED", OnEvent, IN_COMBAT)
-    self.context:Event("PLAYER_REGEN_ENABLED", OnEvent, IN_COMBAT)
-    if CombatActive() then
-        EnterCombat(self)
-        return
-    end
+    if CombatActive() then return EnterCombat(self) end
     StartStatusEvents(self)
     Update(self)
 end
 
 function M:Refresh()
-    for i = 1, #fontLabels do
-        local entry = fontLabels[i]
-        S.SetFont(entry[1], nil, entry[2], "OUTLINE")
-    end
+    -- Enable, world and player flag events own AFK detection. A settings
+    -- refresh only has work if a cover or pending status read is still ours.
+    if self.inCombat or not (self.watchingMovement or self.testing or self.minimapWasShown) then return end
     Update(self)
+    if self.closeRevision ~= S.FontRevision and not self.inCombat and self.host and self.host:IsShown() then
+        RefreshFonts(self)
+    end
 end
 
 function M:Disable()
     self.dismissed = nil
     Hide(self)
+end
+
+-- The settings test also works for a disabled module, without enabling it or
+-- borrowing its context. This child listens only during the fullscreen test.
+local function CreateTestFrame(self)
+    local frame = S.CreateFrame("Frame", nil, self.host)
+    frame:Hide()
+    frame:SetAllPoints(self.host)
+    frame:EnableMouse(false)
+    frame:EnableKeyboard(true)
+    frame:SetScript("OnKeyDown", function(owner, key)
+        if not self.testing or CombatActive() then return end
+        local escape = Public(key) and key == "ESCAPE"
+        owner:SetPropagateKeyboardInput(not escape)
+        if escape then Hide(self) end
+    end)
+    frame:SetScript("OnEvent", function(_, event)
+        if not self.testing then return end
+        if event == "PLAYER_REGEN_DISABLED" and self.active then
+            EnterCombat(self)
+        else
+            Hide(self)
+        end
+    end)
+    return frame
+end
+
+function NS.TestAFKScreen(onClosed)
+    if M.testing or M.watchingMovement or CombatActive() or (M.active and M.inCombat) then return false end
+    Create(M)
+    M.testFrame = M.testFrame or CreateTestFrame(M)
+    local frame = M.testFrame
+    frame:SetPropagateKeyboardInput(true)
+    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+    frame:RegisterEvent("PLAYER_STARTED_MOVING")
+    if NS.Client.SupportsEvent("LFG_PROPOSAL_SHOW") then frame:RegisterEvent("LFG_PROPOSAL_SHOW") end
+    frame:RegisterEvent("READY_CHECK")
+    M.testing = true
+    frame:Show()
+    if not NS.Dispatch(Show, M) then
+        Hide(M)
+        return false
+    end
+    M.onClosed = onClosed
+    return true
 end
 
 S.Install(ID, M)

@@ -18,6 +18,7 @@ local Adapter, Preview, Scope = {}, {}, {}
 P.HUDPageAdapter, P.HUDPagePreview, P.HUDPageScope = Adapter, Preview, Scope
 local HUD_FEATURES = { objectives = true, announcements = true, questProgress = true, afkScreen = true }
 local WORDS = {
+    afkScreen = "AFK layout clock character sheet armory panorama travel journal corner window timer dimming guild professions equipment",
     objectives = "objective tracker quests mythic plus m+ raid encounter",
     xpBar = "experience bar exp bar xp bar erfahrungsleiste rested",
     characterPanel = "character panel paperdoll inspect reputation currency",
@@ -49,7 +50,7 @@ local function Hud(ui, tab, holder, onHeight)
     container:SetHeight(262)
     local function Fit(height)
         container:SetHeight(height)
-        onHeight(height)
+        onHeight(height + (id == "afkScreen" and 218 or 0))
     end
     local preview = P.HUDPreview.Build(ui.ctx, container, math.max(1, PreviewWidth(ui) - 32), id, Fit)
     local shared = { container = container, preview = preview }

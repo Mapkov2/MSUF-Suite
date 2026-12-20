@@ -412,12 +412,70 @@ if title then
     }, { hidden = true })
 end
 
--- The AFK screen has only its standard enable switch.
+-- Layout 1 keeps the original character sheet, including existing profiles.
 B.Module("afkScreen", {
     title = "AFK Screen", page = "suite_hud", core = true,
     defaultEnabled = true,
     description = "A cinematic screen of your character while you are AFK.",
 })
+
+-- Each preset owns a compact set of overrides. The editor exposes the active
+-- set, while profile copy, validation, undo and page reset see every layout.
+local afkNames = { "Classic", "Character sheet", "Panorama", "Large clock", "Armory", "Travel journal", "Corner window" }
+local afkFields = {
+    { "actor", "Character model" }, { "name", "Name" }, { "spec", "Level and class" },
+    { "guild", "Guild" }, { "gear", "Equipment" }, { "zone", "Zone" }, { "xp", "Experience" },
+    { "rest", "Rested" }, { "job", "Professions" }, { "timer", "AFK duration" },
+    { "clock", "Clock" }, { "note", "Custom text" },
+}
+local afkLayouts = {
+    { "classic", "actor name spec gear zone", 68, "e0b06b" },
+    { "sheet", "actor name spec guild zone xp rest job timer clock", 38, "ffd18b", "Profile position", { "Left", "Right" } },
+    { "panorama", "actor name spec zone gear clock timer", 15, "7be0ce", "Model position", { "Center", "Left", "Right" } },
+    { "clock", "actor name clock timer note", 53, "afccff", "Clock position", { "Right", "Left" } },
+    { "armory", "actor name spec zone gear timer clock", 41, "c9adff", "Equipment", { "Beside model", "Edges", "Compact" } },
+    { "journal", "zone xp rest job spec timer clock", 29, "ffd18b", "Zone name", { "Classic", "Modern" } },
+    { "corner", "actor name timer note", 10, "7be0ce", "Position", { "Bottom left", "Bottom right", "Top left", "Top right" } },
+}
+NS.AFKLayouts, NS.AFKFields = afkLayouts, afkFields
+B.Add("afkScreen", B.Choice("layout", "AFK layout", 1, afkNames), "module", "AFK Screen")
+for index = 1, #afkLayouts do
+    local def = afkLayouts[index]
+    local prefix, mask = def[1], 0
+    for bit, field in ipairs(afkFields) do
+        if (" " .. def[2] .. " "):find(" " .. field[1] .. " ", 1, true) then mask = mask + 2 ^ (bit - 1) end
+    end
+    def.mask = mask
+    local controls = {
+        B.Number(prefix .. "Fields", "Contents", mask, 0, 4095),
+        B.Number(prefix .. "Dim", "Dimming", def[3], 0, 90),
+        B.Number(prefix .. "Scale", "Model size", 100, 60, 115),
+        B.Color(prefix .. "Accent", "Accent color", def[4]),
+        B.Bool(prefix .. "Camera", "Camera orbit", true),
+        B.String(prefix .. "Message", "Custom text", "", 176),
+    }
+    if def[6] then
+        controls[#controls + 1] = B.Choice(prefix .. "Variant", def[5], 1, def[6])
+        controls[#controls + 1] = B.Number(prefix .. "X", "Horizontal position", -1, -1, 2040)
+        controls[#controls + 1] = B.Number(prefix .. "Y", "Vertical position", -1, -1, 1120)
+    end
+    B.Section("afkScreen", "module", "AFK Screen", controls, { hidden = true })
+end
+
+function NS.AFKFieldOn(mask, index)
+    return mask % (2 ^ index) >= 2 ^ (index - 1)
+end
+
+-- Reserve space above Classic's model only for additional rows.
+function NS.AFKClassicInset(mask)
+    local on = NS.AFKFieldOn
+    local height = (on(mask, 10) or on(mask, 11)) and 64 or 0
+    if on(mask, 4) then height = height + 48 end
+    if on(mask, 7) or on(mask, 8) then height = height + 48 end
+    if on(mask, 9) then height = height + 48 end
+    if on(mask, 12) then height = height + 54 end
+    return height
+end
 
 ------------------------------------------------------------------ shared readers
 -- What the HUD modules (MSUF_Suite_Modules) and their menu previews
