@@ -63,9 +63,13 @@ local function ShapeFields(record, remember)
     local animation, scroll = frame.CreateAnimationGroup, frame.GetScrollChild
     local headers, titles = frame.headerFramePool, frame.titleFramePool
     local buttons, channels = frame.headerButtonPool, frame.communityChannelButtonPool
-    if not remember and HasSecret and not record.bodies and not record.leaf then
+    if not remember and not record.bodies and not record.leaf then
         local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
-        if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels, content, lower, panel, container) then return false end
+        if HasSecret then
+            if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels, content, lower, panel, container) then return false end
+        elseif IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
+            or IsSecret(headers) or IsSecret(titles) or IsSecret(buttons) or IsSecret(channels)
+            or IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
         if content ~= nil or lower ~= nil or panel ~= nil or container ~= nil then return false end
     elseif HasSecret then
         if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels) then return false end
@@ -94,7 +98,6 @@ local function Bodies(record, remember, owner)
     if HasSecret then
         if HasSecret(content, lower, panel, container) then return false end
     elseif IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
-    if not values then return content == nil and lower == nil and panel == nil and container == nil end
     if remember then
         values[1], values[2], values[3], values[4] = content, lower, panel, container
         record.hasBodies = false
@@ -169,18 +172,6 @@ local function SameChildren(record, ...)
         if not Safety.Public(child) or record.children[index] ~= child then return false end
     end
     return true
-end
-
-local function CurrentChildren(record)
-    local frame = record.frame
-    -- Only a public zero proves membership. Nonempty nodes still verify
-    -- each ordered identity, including equal-size swaps.
-    if record.count == 0 then return Safety.Read(frame, "GetNumChildren") == 0 end
-    if not Safety.IsForbidden(frame) then
-        local getter = Safety.ReadableMethod(frame, "GetChildren")
-        if getter then return SameChildren(record, getter(frame)) end
-    end
-    return SameChildren(record)
 end
 
 -- Blizzard exposes these tabs by global name, except IgnoreListWindow
@@ -273,8 +264,20 @@ local function Current(state, first, last)
             if not canCreate(record.frame) then return false end
             if not ShapeFields(record, false) then return false end
             if not record.leaf then
-                if (record.bodies or not HasSecret) and not Bodies(record, false, state.owner) then return false end
-                if not record.terminal and not CurrentChildren(record) then return false end
+                if record.bodies and not Bodies(record, false, state.owner) then return false end
+                -- A dynamic field above can revoke access. Check again at the
+                -- getter, even for an empty node. Counts never prove identity.
+                if not record.terminal then
+                    local frame = record.frame
+                    if record.count == 0 then
+                        if Safety.Read(frame, "GetNumChildren") ~= 0 then return false end
+                    else
+                        local getter = Safety.GetMethod(frame, "GetChildren")
+                        if getter then
+                            if not SameChildren(record, getter(frame)) then return false end
+                        elseif not SameChildren(record) then return false end
+                    end
+                end
             end
         elseif Safe(record.frame) then return false end
     end

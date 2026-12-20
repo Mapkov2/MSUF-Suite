@@ -291,7 +291,8 @@ Check((native.GetObjectType or 0) <= 180 and (native.GetObjectType or 0) < 120 *
     "warm show/re-track re-read the immutable object type of every record")
 Check(native.IsForbidden <= 120 * 56, "warm show/re-track repeated forbidden checks per record")
 Check(scalarChecks - scalarBefore + bulkChecks - bulkBefore < 18000, "show/re-track secrecy-call budget regressed")
-Check(instructions < 1700000, "warm show/re-track instruction budget regressed")
+-- 1,544,300 before collapsing the warm validation helpers.
+Check(instructions < 1525000, "warm show/re-track instruction budget regressed")
 Check(bulkChecks > 0, "warm public field validation never used the native tuple secrecy check")
 
 -- Equal count, different identities: discover the replacement including deeper children.
