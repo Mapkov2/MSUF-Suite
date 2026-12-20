@@ -73,7 +73,9 @@ local function RootShown(root)
     if state and state.active then
         shownStates[state] = true
         -- Combat never delays the snapshot: queued jobs wait for its end.
-        if not state.driven or Motion.combat or NS.IsCombatLocked() then OnLayout(state)
+        -- Both map clients show the quest scroll frame before the last pool
+        -- update. Capture that final layout once, before the next interaction.
+        if (not state.driven and state.model ~= "quest") or Motion.combat or NS.IsCombatLocked() then OnLayout(state)
         -- A native layout after the hide (it resets the snapshot) already took it.
         elseif not state.hadSnapshot and not baselines[state] then
             baselines[state] = true
@@ -85,6 +87,7 @@ end
 local function CollectionScrolled(root)
     local state = AddonListMotion.scrollStates[root]
     if state and state.active then
+        if state.model == "quest" and baselines[state] then return end
         -- A quest log scroll moves the viewport. Its separate pool update invalidates row artwork.
         StopState(state, state.model == "quest")
         OnLayout(state)
@@ -316,8 +319,9 @@ OnLayout = function(state)
         return
     end
     local provider = state.collection and state or Safety.Read(scrollBox, "GetDataProvider")
-    local offset = Safety.Read(scrollBox, "GetDerivedScrollOffset")
-    if state.collection then offset = Safety.Read(scrollBox, "GetVerticalScroll") or 0 end
+    local offset
+    if state.collection then offset = Safety.Read(scrollBox, "GetVerticalScroll") or 0
+    else offset = Safety.Read(scrollBox, "GetDerivedScrollOffset") end
     local width, height = Safety.Read(scrollBox, "GetWidth"), Safety.Read(scrollBox, "GetHeight")
     local scale = Safety.Read(scrollBox, "GetEffectiveScale")
     local stable = provider ~= nil and provider == state.provider and offset == state.offset
@@ -454,13 +458,17 @@ function AddonListMotion.TrackCollection(root, owner, model, enumerate, resolve,
     end
     state.owners[owner], state.active = true, true
     Register(state)
-    if not state.hadSnapshot then OnLayout(state) end
+    if not state.hadSnapshot and not baselines[state] then OnLayout(state) end
     return true
 end
 
 function AddonListMotion.RebuildCollection(root)
     local state = AddonListMotion.scrollStates[root]
     if not state or not state.active then return end
+    -- Hide already invalidated the copies. Opening jobs read the final pool
+    -- directly. Once visible, every later update must still run synchronously.
+    if state.model == "quest" and (baselines[state]
+        or not shownStates[state] and Safety.Read(root, "IsVisible") == false) then return end
     state.ghostGeneration = (state.ghostGeneration or 0) + 1
     -- A native quest refresh repools every row. Its old snapshots stay
     -- available until the completed layout identifies a real collapse.

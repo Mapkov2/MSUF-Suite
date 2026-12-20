@@ -53,6 +53,7 @@ end
 local function Untrack(owner)
     for frame, value in pairs(tracked) do if value == owner then tracked[frame] = nil end end
 end
+local adapterTrack
 local NS = { Client = { isForever = flavor == "Forever" }, Motion = { combat = false }, IsCombatLocked = InCombatLockdown,
     ContentMotion = { Watch = Watch, Play = Noop, UnwatchOwner = UnwatchOwner, watchers = watches },
     Registry = { QueueJob = function(fn) jobs[fn] = true end,
@@ -62,7 +63,7 @@ local NS = { Client = { isForever = flavor == "Forever" }, Motion = { combat = f
     ScrollMotion = { Track = Track, ReleaseOwner = Untrack },
     LegacyScrollMotion = { Track = Track, ReleaseOwner = Untrack },
     AddonListMotion = { DisableOwner = Noop, TrackCollection = Track }, CollapseCollectionRows = {},
-    GenericWindows = { SetMenuMotionProvider = Noop, SetCollapseMotionProvider = Noop },
+    GenericWindows = { SetMenuMotionProvider = function(track) adapterTrack = track end, SetCollapseMotionProvider = Noop },
     Adapters = { SetMenuMotionProvider = Noop }, AdapterKit = { SetMotionProvider = Noop },
     Checkmarks = { SetSettingsMotionProvider = Noop }, PublicAPI = {}, SocialUISkin = { SetMotionProvider = Noop } }
 local function Load(path)
@@ -86,6 +87,7 @@ NS.Safety.Call = function(frame, name, ...)
     if name == "GetChildren" then calls.discovery = (calls.discovery or 0) + 1 end
     return safetyCall(frame, name, ...)
 end
+NS.GenericWindows.IsPrivateMenuBranch = function(frame) return frame.equipmentHost or frame.skinControl end
 Load("Rendering/MenuMotion.lua")
 local Menus = NS.MenuMotion
 local function Frame(kind)
@@ -232,6 +234,9 @@ ColdTreeBudget()
 local owner, panel = {}, Frame()
 for i = 1, 24 do panel.children[i] = Frame() end
 Check(Menus.Track(panel, owner), "initial adoption failed")
+Reset()
+Menus.Release({}) Drain()
+Check(not calls.discovery and not native.GetChildren, "release of unrelated owner rescanned a window")
 local plain, scroll, boundaryList = Frame(), Frame("ScrollFrame"), Frame()
 boundaryList.GetDataProvider, boundaryList.RegisterCallback = Noop, Noop
 Check(select("#", Menus.TrackTarget(plain, owner)) == 0, "plain target return arity changed")
@@ -863,4 +868,152 @@ end
 OwnerProbe()
 collectgarbage("collect")
 Check(ownerProbeWeak[1] == nil, "released owner remained in discovery cache")
+do
+    local host, pane, list, lease = Frame(), Frame(), Frame(), {}
+    host.CraftingPage, host.children, pane.children = pane, { pane }, { list }
+    function pane:GetParent() return host end
+    function pane:GetScript() return Noop end
+    function pane:IsShown() return self.visible end
+    list.GetDataProvider, list.RegisterCallback = Noop, Noop
+    pane.visible = false
+    adapterTrack(host, lease, false, false, { "CraftingPage" })
+    Check(not tracked[list], "hidden profession motion page was scanned")
+    pane.visible = true
+    Signal(pane, "OnShow") Drain()
+    Check(tracked[list], "native tab reveal lost motion bindings")
+    Menus.Release(lease) Drain()
+end
+do
+    local rootFrame, left, right, lease = Frame(), Frame(), Frame(), {}
+    rootFrame.children = { left, right }
+    for i = 1, 260 do
+        left.children[i], right.children[i] = Frame(), Frame()
+        left.children[i].GetNumChildren = function(self) return #self.children end
+    end
+    Menus.Track(rootFrame, lease)
+    Check(not Menus.states[rootFrame].reusable, "partial window trusted as complete")
+    Reset() Resize(rootFrame)
+    print(("oversized-menu: discovery=%d children=%d"):format(calls.discovery or 0, native.GetChildren or 0))
+    Check(not Menus.states[rootFrame].reusable and (calls.discovery or 0) < 225
+        and (native.GetChildren or 0) < 230, ("completed section of oversized menu rediscovered (%s / %s)")
+            :format(tostring(calls.discovery), tostring(native.GetChildren)))
+    local nested = Frame()
+    nested.GetDataProvider, nested.RegisterCallback = Noop, Noop
+    left.children[70].children[1] = nested
+    Resize(rootFrame)
+    Check(tracked[nested], "a previously empty leaf concealed a provider")
+    Menus.Release(lease) Drain()
+end
+do
+    local panel, owned, grip, lease = Frame(), Frame(), Frame(), {}
+    owned.equipmentHost, grip.skinControl = true, true
+    local visits = 0
+    local function CountVisit() visits = visits + 1 end
+    owned.GetChildren, grip.GetChildren = CountVisit, CountVisit
+    panel.children[1], panel.children[2] = owned, grip
+    Menus.Track(panel, lease)
+    Drain() Resize(panel)
+    Check(visits == 0 and Menus.states[panel].length == 1, "discovery entered privately owned widgets")
+    local list = Frame()
+    list.GetDataProvider, list.RegisterCallback = Noop, Noop
+    panel.children[1] = list
+    Resize(panel)
+    Check(tracked[list] and visits == 0, "private child masked a same-count native list replacement")
+    Menus.Release(lease) Drain() Reset()
+end
+-- Named social/group tabs can sit below a second native container. Leave
+-- their descendants cold until a genuine native OnShow can deliver them.
+do
+    local function ExerciseTabs(rootName, hostName, tabName)
+        local oldRoot, oldTab, oldHost = _G[rootName], _G[tabName], _G[hostName]
+        local top, tab, lease, list = Frame(), Frame(), {}, Frame()
+        function top:GetName() return rootName end
+        local host = top
+        if hostName ~= rootName then
+            host = Frame()
+            top.children[1] = host
+            function host:GetParent() return top end
+        end
+        function tab:GetParent() return host end
+        function tab:IsShown() return self.visible end
+        function tab:GetScript() return Noop end
+        list.RegisterCallback, list.GetDataProvider = Noop, Noop
+        host.children[1], tab.children[1], tab.visible = tab, list, false
+        _G[rootName], _G[hostName], _G[tabName] = top, host, tab
+        local oldBrowse, results = LFGBrowseFrame
+        if rootName == "LFGParentFrame" then
+            local browse = Frame()
+            results = Frame()
+            browse.GetParent, browse.GetScript, browse.IsShown = tab.GetParent, tab.GetScript, tab.IsShown
+            browse.visible, browse.children[1], top.children[2] = false, results, browse
+            results.GetDataProvider, results.RegisterCallback = Noop, Noop
+            LFGBrowseFrame = browse
+        end
+        Menus.Track(top, lease)
+        Drain()
+        Check(not results or tracked[results], "Forever Browse lost motion if its native show handler aborts")
+        LFGBrowseFrame = oldBrowse
+        Resize(top)
+        Check(not tracked[list], rootName .. " walked a hidden native tab")
+        Reset()
+        tab.visible = true
+        Signal(tab, "OnShow")
+        Check(tracked[list] and native.GetChildren == 1, rootName .. " missed first visible list or walked siblings")
+        local late = Frame()
+        late.GetDataProvider, late.RegisterCallback = Noop, Noop
+        tab.children[1] = late
+        Signal(tab, "OnShow")
+        Drain()
+        Check(tracked[late], rootName .. " missed a same-count tab swap")
+        Menus.Release(lease) Drain()
+        tab.visible, tab.GetScript = false, nil
+        Menus.Track(top, lease)
+        Check(tracked[late], rootName .. " deferred a tab without a native handler")
+        Menus.Release(lease) Drain()
+        tab.GetScript = function() return Noop end
+        Menus.Track(top, lease)
+        if host ~= top then
+            host.GetParent = function() return Frame() end
+            tab.visible = true
+            Signal(tab, "OnShow")
+            Check(not tracked[late], "detached GroupFinderFrame still activated a hidden list")
+        end
+        Menus.Release(lease) Drain()
+        _G[rootName], _G[hostName], _G[tabName] = oldRoot, oldHost, oldTab
+    end
+    ExerciseTabs("FriendsFrame", "FriendsFrame", "RecruitAFriendFrame")
+    if NS.Client.isForever then ExerciseTabs("LFGParentFrame", "LFGParentFrame", "LFGWhoListFrame")
+    else ExerciseTabs("PVEFrame", "GroupFinderFrame", "RaidFinderFrame") end
+end
+
+-- Forever can expose only the scalar native secret predicate. All twelve
+-- optional slots must still be checked, without a Lua wrapper per slot.
+do
+    local batch, public = hasanysecretvalues, NS.Safety.Public
+    local wrappers = 0
+    NS.Safety.Public = function(value) wrappers = wrappers + 1 return public(value) end
+    hasanysecretvalues = nil
+    Load("Rendering/MenuMotion.lua")
+    hasanysecretvalues = batch
+    local scalarMenus, window, lease = NS.MenuMotion, Frame(), {}
+    for i = 1, 24 do window.children[i] = Frame() end
+    scalarMenus.Track(window, lease)
+    Drain()
+    local before = scalarChecks
+    wrappers = 0
+    Reset() Resize(window)
+    print(("Scalar menu verification: %d wrappers, %d native guards"):format(wrappers, scalarChecks - before))
+    Check(not calls.discovery and scalarChecks - before >= 25 * 12 and wrappers < 60,
+        "scalar verification repeated the Lua public wrapper or skipped guards")
+    for _, key in ipairs({ "GetDataProvider", "communityChannelButtonPool", "PanelContainer" }) do
+        window.children[12][key] = secret
+        Resize(window)
+        Check(not scalarMenus.states[window].reusable, "scalar verification accepted secret " .. key)
+        window.children[12][key] = nil
+        Resize(window)
+        Check(scalarMenus.states[window].reusable, "scalar verification did not recover " .. key)
+    end
+    scalarMenus.Release(lease) Drain()
+    NS.Safety.Public = public
+end
 print(string.format("Menu discovery contract: %d checks (%s)", checks, flavor))

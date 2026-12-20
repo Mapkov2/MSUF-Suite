@@ -33,12 +33,8 @@ local SkinScrollBar = Shared.SkinScrollBar
 local SkinNode = Shared.SkinNode
 local EnsureThemeListener = Shared.EnsureThemeListener
 
-local function ModeValue(mode, key, fallback)
-    if type(mode) == "table" and mode[key] ~= nil then
-        return mode[key]
-    end
-    return fallback
-end
+local ModeValue = Shared.ModeValue
+local NewMetrics, ReleaseWorkingSets = Shared.NewMetrics, Shared.ReleaseWorkingSets
 
 local function PublicNumber(target, method)
     local value = Safety.Read(target, method)
@@ -229,6 +225,16 @@ local function AppendChildren(queue, depths, depth, limit, ...)
     return Safety.ReduceArgs(AppendOneChild, queue, depths, depth, limit, false, ...)
 end
 
+-- Checkmarks already reads this tuple. Share it inside this node visit only.
+local function CollectChild(pass, child)
+    local index = #pass.queue + 1
+    if index > pass.limit then
+        pass.truncated, pass.nodeLimited = true, true
+    elseif type(child) == "table" then
+        pass.queue[index], pass.depths[index] = child, pass.childDepth
+    end
+end
+
 local function IsOwnedEquipmentHost(frame)
     -- Owned equipment UI has its own styling and lifecycle. Do not rescan its
     -- subtree as if it were Blizzard-authored chrome.
@@ -236,13 +242,14 @@ local function IsOwnedEquipmentHost(frame)
         or NS.EQoLCharacter.IsHost(frame)
 end
 
-local walkQueue, walkDepths, walkBusy = setmetatable({}, { __mode = "v" }), {}, false
-local scratchSurfaceTargets, scratchControlTargets = Kit.WeakSet(), Kit.WeakSet()
-local scratchScrollTargets, scratchDynamicScrollBoxes = Kit.WeakSet(), Kit.WeakSet()
-local metricsBusy = false
+function GenericWindows.IsPrivateMenuBranch(frame)
+    return IsOwnedEquipmentHost(frame) or NS.WindowControls.IsPrivateControl(frame)
+end
 
+local walkQueue, walkDepths, walkBusy = setmetatable({}, { __mode = "v" }), {}, false
 local function RunTraversal(queue, depths, root, owner, metrics, maxDepth, maxNodes, rootIsNode)
     queue[1], depths[1] = root, 0
+    metrics.queue, metrics.depths, metrics.limit = queue, depths, maxNodes
     local head = 1
     while head <= #queue and metrics.nodes < maxNodes do
         local current, depth = queue[head], depths[head]
@@ -253,11 +260,14 @@ local function RunTraversal(queue, depths, root, owner, metrics, maxDepth, maxNo
             -- The Shop keeps the complete native close button and artwork.
         elseif not CanSkin(current, metrics.allowImplicitProtected) then
             metrics.protected = metrics.protected + 1
+        elseif depth == 1 and metrics.pages and Shared.DeferPage(root, current, metrics.pages) then
+            -- A hidden page catches up on its native show signal.
         else
             metrics.nodes = metrics.nodes + 1
+            metrics.append, metrics.collected, metrics.childDepth = depth < maxDepth and CollectChild or nil, false, depth + 1
             SkinNode(current, owner, metrics, current == root and not rootIsNode, current ~= root)
             if depth < maxDepth then
-                if AppendChildren(queue, depths, depth + 1, maxNodes, Call(current, "GetChildren")) then
+                if not metrics.collected and AppendChildren(queue, depths, depth + 1, maxNodes, Call(current, "GetChildren")) then
                     metrics.truncated, metrics.nodeLimited = true, true
                 end
             elseif (Safety.Read(current, "GetNumChildren") or 0) > 0 then
@@ -266,6 +276,7 @@ local function RunTraversal(queue, depths, root, owner, metrics, maxDepth, maxNo
         end
     end
     if head <= #queue or #queue >= maxNodes then metrics.truncated, metrics.nodeLimited = true, true end
+    metrics.queue, metrics.depths, metrics.limit, metrics.childDepth, metrics.collected, metrics.append = nil, nil, nil, nil, nil, nil
 end
 
 local function TraverseTree(root, owner, metrics, maxDepth, maxNodes, rootIsNode)
@@ -282,41 +293,6 @@ local function TraversalLimits(mode)
     return math.max(0, math.min(12, math.floor(maxDepth))), math.max(1, math.min(1200, math.floor(maxNodes)))
 end
 
-local function WipeTable(target)
-    for key in pairs(target) do target[key] = nil end
-end
-
-local function ReleaseWorkingSets(metrics)
-    if not metrics._scratch then return end
-    WipeTable(scratchSurfaceTargets)
-    WipeTable(scratchControlTargets)
-    WipeTable(scratchScrollTargets)
-    WipeTable(scratchDynamicScrollBoxes)
-    metrics.surfaceTargets, metrics.controlTargets = nil, nil
-    metrics.scrollTargets, metrics.dynamicScrollBoxes = nil, nil
-    metrics._scratch, metricsBusy = nil, false
-end
-
-local function NewMetrics(mode, allowImplicitProtected)
-    local useScratch = not metricsBusy
-    if useScratch then metricsBusy = true end
-    return {
-        nodes = 0, surfaces = 0, controls = 0, scrollBars = 0, protected = 0, errors = 0,
-        truncated = false, nodeLimited = false, _scratch = useScratch or nil,
-        surfaceTargets = useScratch and scratchSurfaceTargets or {},
-        controlTargets = useScratch and scratchControlTargets or {},
-        scrollTargets = useScratch and scratchScrollTargets or {},
-        dynamicScrollBoxes = useScratch and scratchDynamicScrollBoxes or {},
-        childSurfaceTargets = Kit.WeakSet(), rootChromeTargets = Kit.WeakSet(),
-        allowImplicitProtected = allowImplicitProtected,
-        menuPopup = ModeValue(mode, "menuPopup", false) == true,
-        legacyDropdown = ModeValue(mode, "legacyDropdown", false) == true,
-        preserveRootArt = ModeValue(mode, "preserveRootArt", false) == true,
-        accentOnly = ModeValue(mode, "accentOnly", false) == true,
-        childSurfaces = ModeValue(mode, "childSurfaces", true) ~= false,
-    }
-end
-
 local metricWorkingSets = {
     "surfaceTargets", "childSurfaceTargets", "controlTargets", "scrollTargets",
     "dynamicScrollBoxes", "allowImplicitProtected", "menuPopup", "legacyDropdown",
@@ -325,6 +301,7 @@ local metricWorkingSets = {
 
 local function StoreFrameState(frame, owner, mode, metrics, previousState, rootSurfaceAttached)
     local state = previousState or {}
+    if state.pageRefs or state.pageMode or type(mode) == "table" and mode.pages then Shared.RememberPages(state, frame, owner, mode, metrics) end
     state.owner, state.mode, state.bagPass, state.preparedShell = owner, mode, nil, nil
     state.rootSurfaceAttached, state.active = rootSurfaceAttached, true
     state.childSurfaceTargets, state.rootChromeTargets = metrics.childSurfaceTargets, metrics.rootChromeTargets
@@ -366,6 +343,7 @@ local function RootSpec(mode, allowImplicitProtected)
             fillVisible = ModeValue(mode, "fillVisible", true) ~= false,
             fillAlphaScale = ModeValue(mode, "fillAlphaScale", nil),
             keepGlassFill = ModeValue(mode, "keepGlassFill", nil),
+            solidScope = ModeValue(mode, "solidScope", nil),
             listItem = ModeValue(mode, "listItem", false) == true,
             allowImplicitProtected = allowImplicitProtected,
         }
@@ -473,16 +451,21 @@ local function AttachWindowTitle(frame, nineSlice, owner, metrics)
     local level = math.min(borderLevel, titleLevel, portraitLevel or titleLevel) - 1
     if level < 0 then return end
 
-    local band = windowTitleBands[frame]
-    if not band then
-        band = Safety.CreateChildFrame("Frame", frame)
-        band:EnableMouse(false)
-        windowTitleBands[frame] = band
+    local record = windowTitleBands[frame]
+    if not record then
+        record = { band = Safety.CreateChildFrame("Frame", frame) }
+        record.band:EnableMouse(false)
+        windowTitleBands[frame] = record
     end
-    band:SetFrameLevel(level)
-    band:ClearAllPoints()
-    band:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -1)
-    band:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 22, -2)
+    local band = record.band
+    if PublicNumber(band, "GetFrameLevel") ~= level then band:SetFrameLevel(level) end
+    -- Owned relative anchors follow movement and scale. The title can change.
+    if record.title ~= title then
+        band:ClearAllPoints()
+        band:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -1)
+        band:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 22, -2)
+        record.title = title
+    end
     if not Attach(owner, band, windowTitleSpec, metrics) then return false end
     if CanPaintWindowRegion(portrait) and Kit.ParentIs(portrait, frame) then SkinShopLogo(portrait, band, owner) end
     return true
@@ -518,6 +501,19 @@ local function SkinWindowChrome(frame, owner, metrics, kind)
     if CanPaintWindowRegion(streaks) then NS.Cosmetics.Fade(streaks, owner) end
 end
 
+local function TrackRootMotion(frame, owner, mode, nativeListChrome, wantsRootSurface, metrics)
+    if not nativeListChrome and ModeValue(mode, "listItem", false) ~= true then GenericWindows.TrackCollapseMotion(frame, owner) end
+    if not nativeListChrome and wantsRootSurface and not metrics.accentOnly and not metrics.fullscreenGuarded then
+        local role = RootRole(mode)
+        local pages = frameStates[frame].pageRefs and mode.pages
+        GenericWindows.TrackMenuMotion(frame, owner, role == "shell" or role == "panel", ModeValue(mode, "contentOnlyMotion", false), pages)
+    end
+end
+
+local function EnsureRoot(frame, spec)
+    return NS.Surface.Ensure(frame, spec, nil, true)
+end
+
 local function ApplyFrameNow(frame, owner, mode)
     if not frame then return false, "invalid", nil end
     NS.WindowControls.TrackFocus(frame, owner)
@@ -531,16 +527,18 @@ local function ApplyFrameNow(frame, owner, mode)
     local previousState = frameStates[frame]
     local previous = previousState and previousState.owner == owner and previousState or nil
     local metrics = NewMetrics(mode, allowImplicitProtected)
+    if previous and previous.active and previous.pageRefs and previous.mode == mode then metrics.pages = previous end
     local wantsRootSurface = ModeValue(mode, "rootSurface", true) ~= false
     ResolveRootArt(frame, owner, metrics, wantsRootSurface, previous)
 
     local rootSurfaceAttached = false
     if wantsRootSurface and not metrics.fullscreenGuarded then
-        if not Attach(owner, frame, RootSpec(mode, allowImplicitProtected), metrics, NS.Surface.Ensure) then
+        if not Attach(owner, frame, RootSpec(mode, allowImplicitProtected), metrics, EnsureRoot) then
             ReleaseWorkingSets(metrics)
             return false, "surface", metrics
         end
         rootSurfaceAttached = true
+        metrics.rootTextTracked = true
     elseif previous and previous.rootSurfaceAttached == true then
         NS.Surface.SetVisible(frame, false)
     end
@@ -581,11 +579,7 @@ local function ApplyFrameNow(frame, owner, mode)
     -- LootFrame animates both the window and its pooled rows; even a content
     -- motion scan can reach those rows after the shell-only pass.
     if frame == LootFrame then return true, "applied", metrics end
-    if not nativeListChrome and ModeValue(mode, "listItem", false) ~= true then GenericWindows.TrackCollapseMotion(frame, owner) end
-    if not nativeListChrome and wantsRootSurface and not metrics.accentOnly and not metrics.fullscreenGuarded then
-        local role = RootRole(mode)
-        GenericWindows.TrackMenuMotion(frame, owner, role == "shell" or role == "panel", ModeValue(mode, "contentOnlyMotion", false))
-    end
+    TrackRootMotion(frame, owner, mode, nativeListChrome, wantsRootSurface, metrics)
     metrics.windowControls = NS.WindowControls.Attach(frame, owner) == true
     return true, "applied", metrics
 end
@@ -620,11 +614,10 @@ end
 -- refresh. A recycled row keeps every surface and faded region from its
 -- first pass, so only element-dependent state is refreshed: Blizzard's
 -- yellow text, the selected menu entry and the native check/expand glyphs.
-local function RefreshRowNodes(row, owner, mode, nodes)
+local function RefreshRowText(row, mode, nodes)
     local yellow = NS.BlizzardYellow
     yellow.TrackFrames(nodes, #nodes)
     if mode.menuPopup then yellow.TrackMenuSelection(row) end
-    NS.Checkmarks.TrackFrame(row, owner)
 end
 
 -- Descendant refreshes walk afresh (their pools can add children); the
@@ -634,7 +627,8 @@ local scratchNodes = {}
 local function RefreshTrackedRow(row, owner, mode)
     for index = #scratchNodes, 1, -1 do scratchNodes[index] = nil end
     CollectRowTree(scratchNodes, row, mode, 0, mode.maxNodes - 1)
-    RefreshRowNodes(row, owner, mode, scratchNodes)
+    RefreshRowText(row, mode, scratchNodes)
+    NS.Checkmarks.TrackFrame(row, owner, nil, nil, #scratchNodes == 1)
 end
 
 -- Graphics.xml puts Base and Raid quality controls in the same pooled row,
@@ -650,22 +644,40 @@ local function RowSkinMode(row, mode)
     return mode
 end
 
--- A pooled ScrollBox row keeps its template children, so the frames its walk
--- accepts are recorded once per skin generation and mode. Later refreshes of
--- that row revisit exactly those frames without enumerating children and
--- repeating the eligibility checks. Weak keys: released rows drop the list.
+-- Use the public children already visited for glyphs. Rebuild only this row
+-- on a changed identity, order, owner or generation. Never retain a secret.
 local rowNodes = setmetatable({}, { __mode = "k" })
+local function RecordRowChild(nodes, child)
+    local i = nodes.seen + 1
+    nodes.seen = i
+    if i > 480 then nodes.overflow = true return end
+    if nodes.direct[i] ~= child then nodes.direct[i], nodes.dirty = child, true end
+end
 
 local function RefreshRecycledRow(row, registration)
-    local mode, generation = registration.mode, registration.ownerState.generation
+    local generation = registration.ownerState.generation
     local nodes = rowNodes[row]
-    if not nodes or nodes.generation ~= generation or nodes.mode ~= mode then
-        nodes = { generation = generation, mode = mode }
-        local skinMode = RowSkinMode(row, mode)
-        CollectRowTree(nodes, row, skinMode, 0, skinMode.maxNodes - 1)
+    if not nodes or nodes.generation ~= generation or nodes.registration ~= registration then
+        nodes = { generation = generation, registration = registration, direct = {}, append = RecordRowChild, dirty = true }
         rowNodes[row] = nodes
     end
-    RefreshRowNodes(row, registration.owner, mode, nodes)
+    nodes.seen, nodes.collected = 0, false
+    NS.Checkmarks.TrackFrame(row, registration.owner, nil, nodes, nodes.count == 0)
+    if nodes.dirty or nodes.seen ~= nodes.count then
+        for i = #nodes, 2, -1 do nodes[i] = nil end
+        for i = #nodes.direct, nodes.seen + 1, -1 do nodes.direct[i] = nil end
+        nodes.count, nodes.dirty = nodes.seen, nil
+        local mode = RowSkinMode(row, registration.mode)
+        if nodes.collected and not nodes.overflow then
+            nodes[1] = row
+            CollectRowChildren(nodes, mode, 1, mode.maxNodes - 1, unpack(nodes.direct, 1, nodes.count))
+        else
+            nodes[1] = nil
+            CollectRowTree(nodes, row, mode, 0, mode.maxNodes - 1)
+            if nodes.overflow then rowNodes[row] = nil end
+        end
+    end
+    RefreshRowText(row, registration.mode, nodes)
 end
 
 local RefreshVisibleRows
@@ -744,7 +756,7 @@ function GenericWindows.ApplyDescendant(frame, owner, mode)
     if not Safety.Public(frame) or not frame or Kit.IsHidden(frame) then return false end
     local allowImplicitProtected = ModeValue(mode, "allowImplicitProtected", false) == true
     if not CanSkin(frame, allowImplicitProtected) then return false end
-    local metrics = NewMetrics(mode, allowImplicitProtected)
+    local metrics = Shared.AcquireDescendant(mode, allowImplicitProtected)
     local maxDepth, maxNodes = TraversalLimits(mode)
     TraverseTree(frame, owner, metrics, maxDepth, maxNodes, true)
     OwnerState(owner).active = true
@@ -753,8 +765,9 @@ function GenericWindows.ApplyDescendant(frame, owner, mode)
             RegisterDynamicScrollBox(scrollBox, owner, allowImplicitProtected, metrics.menuPopup)
         end
     end
-    ReleaseWorkingSets(metrics)
-    return true
+    local complete = not metrics.nodeLimited and metrics.protected == 0 and metrics.errors == 0
+    Shared.ReturnDescendant(metrics)
+    return true, complete
 end
 
 -- The same refresh for a pooled frame Blizzard filled again after its node

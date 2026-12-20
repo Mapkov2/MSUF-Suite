@@ -6,8 +6,12 @@ local Menus = { states = setmetatable({}, { __mode = "k" }) }
 NS.MenuMotion = Menus
 local Safety, Content = NS.Safety, NS.ContentMotion
 local HasSecret = hasanysecretvalues
+-- Forever may expose only the scalar native predicate. Keep the same guard
+-- on every slot without bouncing through Platform.Public for every field.
+local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
 local bodyKeys = { "Content", "content", "ContentFrame", "PanelContainer" }
 local emptyChildren = {}
+local PrivateBranch = NS.GenericWindows.IsPrivateMenuBranch
 local walk, children, Schedule, Observe
 
 local function Safe(frame)
@@ -22,7 +26,7 @@ local function NoMotionBinding(frame)
     local provider, quest, channel = frame.GetDataProvider, frame.headerFramePool, frame.headerButtonPool
     if HasSecret then
         if HasSecret(provider, quest, channel) then return false end
-    elseif not (Safety.Public(provider) and Safety.Public(quest) and Safety.Public(channel)) then return false end
+    elseif IsSecret(provider) or IsSecret(quest) or IsSecret(channel) then return false end
     return provider == nil and quest == nil and channel == nil
 end
 
@@ -65,8 +69,8 @@ local function ShapeFields(record, remember)
         if content ~= nil or lower ~= nil or panel ~= nil or container ~= nil then return false end
     elseif HasSecret then
         if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels) then return false end
-    elseif not (Safety.Public(provider) and Safety.Public(callback) and Safety.Public(animation) and Safety.Public(scroll)
-        and Safety.Public(headers) and Safety.Public(titles) and Safety.Public(buttons) and Safety.Public(channels)) then return false end
+    elseif IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
+        or IsSecret(headers) or IsSecret(titles) or IsSecret(buttons) or IsSecret(channels) then return false end
     if remember then
         values[1], values[2], values[3], values[4] = provider, callback, animation, scroll
         values[5], values[6], values[7], values[8] = headers, titles, buttons, channels
@@ -80,7 +84,7 @@ local function NoBodies(frame)
     local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
     if HasSecret then
         if HasSecret(content, lower, panel, container) then return end
-    elseif not (Safety.Public(content) and Safety.Public(lower) and Safety.Public(panel) and Safety.Public(container)) then return false end
+    elseif IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
     return content == nil and lower == nil and panel == nil and container == nil
 end
 
@@ -89,7 +93,7 @@ local function Bodies(record, remember, owner)
     local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
     if HasSecret then
         if HasSecret(content, lower, panel, container) then return false end
-    elseif not (Safety.Public(content) and Safety.Public(lower) and Safety.Public(panel) and Safety.Public(container)) then return false end
+    elseif IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
     if not values then return content == nil and lower == nil and panel == nil and container == nil end
     if remember then
         values[1], values[2], values[3], values[4] = content, lower, panel, container
@@ -169,6 +173,9 @@ end
 
 local function CurrentChildren(record)
     local frame = record.frame
+    -- Only a public zero proves membership. Nonempty nodes still verify
+    -- each ordered identity, including equal-size swaps.
+    if record.count == 0 then return Safety.Read(frame, "GetNumChildren") == 0 end
     if not Safety.IsForbidden(frame) then
         local getter = Safety.ReadableMethod(frame, "GetChildren")
         if getter then return SameChildren(record, getter(frame)) end
@@ -176,22 +183,62 @@ local function CurrentChildren(record)
     return SameChildren(record)
 end
 
+-- Blizzard exposes these tabs by global name, except IgnoreListWindow
+-- which is a parentKey. Only defer a known child with a real show handler.
+-- Retail nests the finder panels one level below PVEFrame.
+local nativeTabs = {
+    FriendsFrame = { "IgnoreListWindow", "WhoFrame", "QuickJoinFrame", "RecruitAFriendFrame" },
+    PVEFrame = { "LFGListPVEStub", "RaidFinderFrame", "ScenarioFinderFrame", "LFDParentFrame" },
+    -- Browse can stop in native activity filtering before its show hook.
+    LFGParentFrame = { "LFGWhoListFrame", "LFGListingFrame" },
+}
+
+local function NativeTabs(state)
+    local name = state.tabRoot
+    if not name then return end
+    local root = Safety.Field(_G, name)
+    if not Safety.Public(root) or root ~= state.root then return end
+    if name == "PVEFrame" then
+        local group = Safety.Field(_G, "GroupFinderFrame")
+        if not Safety.Public(group) or Safety.Read(group, "GetParent") ~= root or not Safe(group) then return end
+        return nativeTabs[name], group
+    end
+    return nativeTabs[name], root
+end
+
+local function PaneAttached(state, pane)
+    local parent = state.paneParent or state.root
+    return Safety.Read(pane, "GetParent") == parent and (parent == state.root
+        or Safety.Read(parent, "GetParent") == state.root and Safe(parent) ~= nil)
+end
+
 -- A named pane can be replaced without changing the native child count.
--- Keep only public, current identities of the authored direct children.
 local function SyncDeferredPanes(state)
     local adapter = NS.CommunitiesSkin
     local active = adapter.activeState
-    if not active or not active.active or active.frame ~= state.root or state.root ~= CommunitiesFrame or not NS.Client.isForever then
+    local pages = state.pageOwner == state.owner and state.pages
+    local tabs, parent
+    if not pages and state.tabRoot then tabs, parent = NativeTabs(state) end
+    if parent ~= state.paneParent then
+        state.paneParent, state.panes, state.paneKeys, state.discover = parent, nil, nil, true
+        state.paneDepth = parent and parent ~= state.root and 2 or nil
+    end
+    if not pages and not tabs and (not active or not active.active or active.frame ~= state.root
+        or state.root ~= CommunitiesFrame or not NS.Client.isForever) then
         if state.panes then state.panes, state.paneKeys, state.discover = nil, nil, true end
         return
     end
-    local keys = adapter.deferredMotionPanes
+    local keys = pages or tabs or adapter.deferredMotionPanes
     local previous = state.paneKeys or {}
     state.paneKeys = previous
     for index = 1, #keys do
-        local pane = Safety.Field(state.root, keys[index])
-        if not Safety.Public(pane) or type(pane) ~= "table"
-            or not adapter.CanDeferMotionPane(active, keys[index], pane) then pane = nil end
+        local key = keys[index]
+        local pane = Safety.Field(tabs and key ~= "IgnoreListWindow" and _G or state.root, key)
+        if not Safety.Public(pane) or type(pane) ~= "table" then pane = nil
+        elseif pages or tabs then
+            if Safety.Read(pane, "GetParent") ~= (parent or state.root)
+                or not NS.AdapterKit.HasShowHandler(pane) then pane = nil end
+        elseif not adapter.CanDeferMotionPane(active, key, pane) then pane = nil end
         if previous[index] ~= pane then
             previous[index], state.discover = pane, true
             state.panes = nil
@@ -213,16 +260,17 @@ local function SyncDeferredPanes(state)
     end
 end
 
-local function Current(state)
-    if not state.reusable or state.cacheOwner ~= state.owner then return false end
-    for index = 1, state.length do
-        local record = state.records[index]
+local function Current(state, first, last)
+    if not (first or state.reusable) or state.cacheOwner ~= state.owner then return false end
+    local records, canCreate = state.records, Safety.CanCreateRegions
+    for index = first or 1, last or state.length do
+        local record = records[index]
         -- Object type and HookScript never change for a live widget, so a
         -- record keeps its kind. Forbidden, protection and compositor answers
         -- are read again on every pass; an unsafe frame that became safe still
         -- forces discovery.
         if record.kind then
-            if not Safety.CanCreateRegions(record.frame) then return false end
+            if not canCreate(record.frame) then return false end
             if not ShapeFields(record, false) then return false end
             if not record.leaf then
                 if (record.bodies or not HasSecret) and not Bodies(record, false, state.owner) then return false end
@@ -260,6 +308,8 @@ local function ScanNow(state)
     state.rootHidden = nil
     SyncDeferredPanes(state)
     if not state.discover and Current(state) then RefreshTargets(state) state.completed = true return end
+    state.replay = not state.discover and state.cacheOwner == state.owner and state.sections
+    state.sections, state.dynamic = nil, 0
     state.discover, state.reusable, state.buildValid, state.length = false, false, true, 0
     state.budget, state.edges, state.content = 480, 0, nil
     if state.panes then
@@ -271,6 +321,7 @@ local function ScanNow(state)
     for frame in pairs(state.observed) do state.observed[frame] = false end
     Observe(state, state.root)
     walk(state, state.root, 0)
+    state.replay = nil
     for index = #state.records, state.length + 1, -1 do state.records[index] = nil end
     state.cacheOwner = state.owner
     state.reusable = state.buildValid
@@ -282,25 +333,25 @@ local function ScanNow(state)
             end
         end
     else
-        wipe(state.records)
+        if not state.sections then wipe(state.records) end
         state.targets = nil
         state.length = 0
     end
     state.completed = true
 end
 
--- The root already counted each unopened direct pane once. Extend its
+-- The root already counted each unopened pane once. Extend its
 -- existing snapshot with just that subtree and charge against its remaining
 -- budget. A later native root/size notification can verify the same records.
 local function AppendPane(state, pane)
     if not state.panes or state.panes[pane] ~= "hidden" then return end
     if not state.reusable or state.cacheOwner ~= state.owner then Schedule(state, true) return end
-    if not Safe(state.root) or Safety.Read(pane, "GetParent") ~= state.root
+    if not Safe(state.root) or not PaneAttached(state, pane)
         or Safety.Read(pane, "IsVisible") ~= true then return end
     state.reusable = false
     local remaining = state.budget
     state.budget = remaining + 1
-    walk(state, pane, 1)
+    walk(state, pane, state.paneDepth or 1)
     state.budget = math.min(remaining, state.budget)
     state.reusable = state.buildValid == true
 end
@@ -339,7 +390,7 @@ local function Scan(state, pane)
         end
     end
     state.scanning = false
-    if not state.completed then state.reusable = false end
+    if not state.completed then state.reusable, state.sections, state.replay = false, nil, nil end
     if state.dropRecords or not next(state.owners) then
         local dropped = state.dropRecords
         wipe(state.records)
@@ -408,6 +459,26 @@ Observe = function(state, frame)
     state.observed[frame] = true
 end
 
+-- Retain only complete, provider-free direct branches. A failed sibling
+-- cannot certify its parent. Charge the same node / edge budgets on replay.
+local function VisitSection(state, child)
+    local first, dynamic, budget, edges = state.length + 1, state.dynamic, state.budget, state.edges
+    local previous = state.records[first]
+    if state.replay and previous and previous.frame == child and previous.finish
+        and previous.nodes <= budget and previous.edges + edges <= 480
+        and Current(state, first, previous.finish) then
+        state.length, state.sections = previous.finish, true
+        state.budget, state.edges = budget - previous.nodes, edges + previous.edges
+        return
+    end
+    walk(state, child, 1)
+    if state.buildValid and dynamic == state.dynamic and state.length > first then
+        local head = state.records[first]
+        head.finish, head.nodes, head.edges = state.length, budget - state.budget, state.edges - edges
+        state.sections = true
+    end
+end
+
 children = function(state, record, depth, ...)
     local count = select("#", ...)
     if record then
@@ -423,14 +494,18 @@ children = function(state, record, depth, ...)
         else
             for index = record.count, count + 1, -1 do record.children[index] = nil end
         end
-        record.count = count
+        record.count = record.children == emptyChildren and not Safety.IsForbidden(record.frame)
+            and Safety.ReadableMethod(record.frame, "GetNumChildren") and 0 or count
     end
     for index = 1, select("#", ...) do
         if state.budget <= 0 or not next(state.owners) then state.buildValid = false return end
         local child = select(index, ...)
         if Safety.Public(child) then
             if record and state.buildValid and record.children ~= emptyChildren then record.children[index] = child end
-            if type(child) == "table" then walk(state, child, depth) end
+            if type(child) == "table" then
+                if depth == 1 and record and state.buildValid and not state.panes then VisitSection(state, child)
+                else walk(state, child, depth) end
+            end
         else
             state.buildValid = false
         end
@@ -450,6 +525,7 @@ local function Record(state, frame, kind)
         record.children = emptyChildren
     end
     record.frame, record.kind, record.leaf = frame, kind, false
+    record.finish = nil
     state.length = index
     return record
 end
@@ -463,7 +539,7 @@ local function PaneShown(pane)
         -- A child's OnShow can precede the parent's hook. AppendPane uses
         -- actual visibility; no root scan or unrelated sibling is required.
         Scan(state, pane)
-    elseif status == "active" and not state.rootHidden and Safety.Read(pane, "GetParent") == state.root then
+    elseif status == "active" and not state.rootHidden and PaneAttached(state, pane) then
         Schedule(state)
     end
 end
@@ -480,10 +556,13 @@ end
 walk = function(state, frame, depth)
     if state.budget <= 0 or not next(state.owners) then state.buildValid = false return end
     if depth > 8 then return end
+    -- Parent membership still includes these identities. The owned branches
+    -- never host native lists and have independent layout and input owners.
+    if depth > 0 and PrivateBranch(frame) then return end
     local kind = Safe(frame)
     if kind then
         state.budget = state.budget - 1
-        if depth == 1 and state.panes and state.panes[frame] and HiddenPane(state, frame) then return end
+        if state.panes and state.panes[frame] and depth == (state.paneDepth or 1) and HiddenPane(state, frame) then return end
     end
     local record = Record(state, frame, kind)
     if record then record.terminal = depth == 8 end
@@ -494,6 +573,7 @@ walk = function(state, frame, depth)
     if record then
         record.leaf = leaf
         if target then
+            state.dynamic = state.dynamic + 1
             state.targets = state.targets or {}
             state.targets[#state.targets + 1] = frame
         end
@@ -513,6 +593,7 @@ walk = function(state, frame, depth)
     if NoBodies(frame) then
         if record then record.bodies, record.bodyKinds, record.bodyMethods, record.watched = nil, nil, nil, nil end
     else
+        state.dynamic = state.dynamic + 1
         if record and not record.bodies then
             record.bodies, record.bodyKinds, record.bodyMethods, record.watched = {}, {}, {}, {}
         end
@@ -542,6 +623,8 @@ local function RegisterRoot(root, owner, window)
     local state = Menus.states[root]
     if not state then
         state = { root = root, owners = {}, observed = {}, records = {} }
+        local name = Safety.Read(root, "GetName")
+        if nativeTabs[name] then state.tabRoot = name end
         state.scan = function()
             state.queued = false
             Scan(state)
@@ -557,12 +640,16 @@ local function RegisterRoot(root, owner, window)
     return state
 end
 
-function Menus.Track(root, owner, contentOnly, window)
+local function Track(root, owner, contentOnly, window, pages)
     if owner == nil or not Safe(root) then return false end
     -- Authored tab bodies already identify the exact content container.
     -- Watch it once; its descendants need neither discovery nor registration.
     if contentOnly then return Content.Watch(root, owner) end
     local state = RegisterRoot(root, owner, window)
+    if pages or state.pageOwner == owner then
+        if state.pages ~= pages then state.panes, state.paneKeys, state.discover = nil, nil, true end
+        state.pageOwner, state.pages = pages and owner, pages
+    end
     Observe(state, root)
     if not state.scanning then
         state.reentryQueued = false
@@ -570,6 +657,10 @@ function Menus.Track(root, owner, contentOnly, window)
     end
     Scan(state)
     return true
+end
+
+function Menus.Track(root, owner, contentOnly, window)
+    return Track(root, owner, contentOnly, window)
 end
 
 local function StateFor(frame)
@@ -597,9 +688,10 @@ end
 
 function Menus.Release(owner, root)
     for target, state in pairs(Menus.states) do
-        if root == nil or root == target then
+        if (root == nil or root == target) and state.owners[owner] then
             if state.owners[owner] == "window" then NS.WindowMotion.Unwatch(target, owner) end
             state.owners[owner] = nil
+            if state.pageOwner == owner then state.pageOwner, state.pages = nil, nil end
             state.owner, state.cacheOwner = next(state.owners), nil
             if not next(state.owners) then
                 ReleaseMotionTarget(state)
@@ -611,7 +703,7 @@ function Menus.Release(owner, root)
                     wipe(state.records)
                     state.targets, state.length = nil, 0
                 end
-                state.paneKeys, state.panes, state.pendingPanes = nil, nil, nil
+                state.paneKeys, state.panes, state.pendingPanes, state.paneParent, state.paneDepth = nil, nil, nil, nil, nil
                 state.buildValid = false
                 state.reusable = false
             else Schedule(state, true) end
@@ -645,9 +737,9 @@ local function Refresh(_, domain)
     for _, state in pairs(Menus.states) do Schedule(state, true) end
 end
 
-local function TrackAdapterRoot(root, owner, contentOnly, candidate)
+local function TrackAdapterRoot(root, owner, contentOnly, candidate, pages)
     local window = candidate and NS.WindowControlPolicy.IsAnimationWindow(root)
-    return Menus.Track(root, owner, contentOnly, window)
+    return Track(root, owner, contentOnly, window, pages)
 end
 
 local function PrepareAdapterWindow(root, owner)

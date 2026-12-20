@@ -29,7 +29,7 @@ hooksecurefunc = function(target, key, callback)
         return unpack(result)
     end
 end
-PanelTemplates_SelectTab, PanelTemplates_DeselectTab = Noop, Noop
+PanelTemplates_SelectTab, PanelTemplates_DeselectTab, PanelTemplates_SetDisabledTabState = Noop, Noop, Noop
 local nativeTracks, nativeReleases = {}, {}
 NS.ScrollMotion = { IsQuestScroll = function() return false end, IsMailScroll = function() return false end,
     Track = function(target, owner) nativeTracks[target] = owner end,
@@ -50,6 +50,7 @@ NS.GenericWindows.SetCollapseMotionProvider = Noop
 NS.SocialUISkin = { SetMotionProvider = Noop }
 Load("Rendering/CollapseCollectionRows.lua")
 Load("Rendering/CollapseCollections.lua")
+NS.GenericWindows.IsPrivateMenuBranch = Noop
 Load("Rendering/MenuMotion.lua")
 local Menus, Content, Legacy = NS.MenuMotion, NS.ContentMotion, NS.LegacyScrollMotion
 

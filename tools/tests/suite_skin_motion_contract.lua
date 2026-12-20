@@ -1056,7 +1056,7 @@ local compatibilitySuite = { SuiteOrder = {}, Menu = {}, Skin = { RegisterMenu =
     Registry = { profiles = 0, AddListener = Noop, RemoveListener = Noop },
     HostBridge = { WatchMenuContent = function(_, callback) pageCallback = callback end,
         RegisterPageResets = function() return "test" end, RegisterPageExtension = function() return false end } }
-local compatibilityOptions = { LoadEditors = function() return true end, Suite = compatibilitySuite, M = { navItems = {} }, S = {}, catalog = {}, pages = {},
+local compatibilityOptions = { LoadEditors = function() return true end, Suite = compatibilitySuite, M = { navItems = {} }, T = {}, S = {}, catalog = {}, pages = {},
     listeners = {}, Refresh = function() end, Get = function() end }
 -- The actual Register file also registers icon-skin areas. Use its real
 -- core catalog metadata while keeping the motion provider boundary isolated.
@@ -1113,6 +1113,7 @@ NS.SocialUISkin = { SetMotionProvider = Noop }
 NS.CollapseCollections = { Track = Noop }
 NS.AddonListMotion = { DisableOwner = Noop }
 NS.Checkmarks.SetSettingsMotionProvider = Noop
+NS.GenericWindows.IsPrivateMenuBranch = Noop
 Load("Rendering/MenuMotion.lua")
 do
     local mailbox = Target("Frame", UIParent)
@@ -1167,6 +1168,104 @@ do
     NS.ControlSkin.Refresh, NS.MenuMotion.SelectionChanged = refresh, selection
     for _, tab in ipairs({ first, second, peer }) do NS.ControlSkin.states[tab] = nil end
     MailFrame, MailFrameTab1, MailFrameTab2 = previousMailbox, previousFirst, previousSecond
+    -- Legacy panel tabs are selected by disabling the button. A locked tab
+    -- instead keeps the inactive slices and receives its own notification.
+    do
+        local tab, clock, writes, paints = Target("Button", UIParent), 1, 0, 0
+        GetTime = function() return clock end
+        local slices = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+            "LeftHighlight", "MiddleHighlight", "RightHighlight" }
+        local function Count(object, method)
+            local call = object[method]
+            object[method] = function(...) writes = writes + 1; return call(...) end
+        end
+        for _, key in ipairs(slices) do
+            tab[key] = Texture()
+            Count(tab[key], "SetAlpha")
+        end
+        local function PrepareSlot(region)
+            function region:GetBlendMode() return "BLEND" end
+            function region:SetDrawLayer(layer, order) self.layer, self.order = layer, order end
+            function region:GetDrawLayer() return self.layer, self.order end
+            Count(region, "SetDrawLayer")
+            Count(region, "SetVertexColor")
+        end
+        function tab:CreateTexture()
+            local region = Texture()
+            PrepareSlot(region)
+            return region
+        end
+        for _, key in ipairs({ "Highlight", "Pushed", "Disabled" }) do Count(tab, "Set" .. key .. "Texture") end
+        local spec = NS.ControlSkin.MarkFixedButtonSpec({ activeEdge = true })
+        local pendingPanel, finishPanel = HoldNextFrame()
+        tab.MiddleActive:Hide()
+        Check(NS.ControlSkin.ApplyTab(tab, "legacy-panel", spec), "first panel paint failed")
+        local surface = assert(NS.Registry.GetSurface(tab))
+        local draw = surface.refresh
+        surface.refresh = function(...) paints = paints + 1; return draw(...) end
+        tab.MiddleActive:Show()
+        selectTab(tab)
+        tab.MiddleActive:SetAlpha(1)
+        tab:SetHighlightTexture(Texture())
+        selectTab(tab)
+        Check(tab.MiddleActive:GetAlpha() == 0 and tab:GetHighlightTexture() == surface.highlight,
+            "same-frame selection left a native panel slice or texture visible")
+        Check(surface.active and surface.disabled.color[4] == 0, "selected tab covered by disabled tint")
+        tab.RightActive:SetAlpha(1)
+        finishPanel()
+        Check(#pendingPanel == 1 and tab.RightActive:GetAlpha() == 0, "first-show late panel reset was lost")
+        paints, writes = 0, 0
+        for i = 1, 10 do clock = clock + 1; selectTab(tab); selectTab(tab) end
+        Check(paints == 0 and writes == 0, "warm native panel selection rewrote stable art")
+        Check(NS.ControlSkin.ApplyTab(tab, "legacy-panel", spec) and paints == 0 and writes == 0,
+            "reapplying a stable native panel tab repainted or rebound it")
+        tab.LeftActive = Texture()
+        selectTab(tab)
+        Check(tab.LeftActive:GetAlpha() == 0, "replacement slice was not faded")
+        tab.MiddleActive:Hide()
+        installedHooks.PanelTemplates_SetDisabledTabState(tab)
+        Check(not surface.active and surface.disabled.color[4] > 0, "disabled tab retained its selection")
+        paints = 0
+        NS.Registry.NotifyListeners("profile", "changed")
+        deselectTab(tab)
+        Check(paints > 0, "tab reused obsolete material after profile change")
+        NS.ControlSkin.DisableOwner("legacy-panel")
+        Check(tab.LeftActive:GetAlpha() == 1, "tab release failed to restore replacement art")
+        selectTab(tab)
+        Check(not surface.visible, "disabled tab owner woke on native selection")
+        local hidden = Target("Button", UIParent)
+        hidden.MiddleActive = Texture()
+        hidden.MiddleActive:Hide()
+        hidden:Hide()
+        local waiting, complete = HoldNextFrame()
+        Check(NS.ControlSkin.ApplyTab(hidden, "hidden-tabs", spec), "hidden panel adoption failed")
+        hidden:Show()
+        hidden.MiddleActive:Show()
+        hidden.MiddleActive:SetAlpha(1)
+        complete()
+        Check(#waiting == 1 and NS.Registry.GetSurface(hidden).active and hidden.MiddleActive:GetAlpha() == 0,
+            "a hidden tab missed the first visible layout")
+        local later, done = HoldNextFrame()
+        hidden:Hide()
+        hidden:Show()
+        done()
+        Check(#later == 0, "a settled tab scheduled work on every show")
+        NS.ControlSkin.DisableOwner("hidden-tabs")
+
+        local interrupted = Target("Button", UIParent)
+        interrupted.MiddleActive = Texture()
+        local _, closeSoon = HoldNextFrame()
+        Check(NS.ControlSkin.ApplyTab(interrupted, "interrupted-tabs", spec), "panel adoption failed")
+        interrupted:Hide()
+        closeSoon()
+        local reopened, settleReopen = HoldNextFrame()
+        interrupted:Show()
+        interrupted.MiddleActive:SetAlpha(1)
+        settleReopen()
+        Check(#reopened == 1 and interrupted.MiddleActive:GetAlpha() == 0,
+            "closing before first layout consumed the only chance to repair native tab art")
+        NS.ControlSkin.DisableOwner("interrupted-tabs")
+    end
     GetTime = previousTime
 end
 local nestedRoot, nestedBody = Target("Frame", UIParent), Target("Frame")

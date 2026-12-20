@@ -734,6 +734,7 @@ do
     Load("Adapters/AdapterKit.lua")
     Load("Rendering/ResultMotion.lua")
     Load("Adapters/Communities.lua")
+    NS.GenericWindows.IsPrivateMenuBranch = Noop
     Load("Rendering/MenuMotion.lua")
     Load("Adapters/DamageMeter.lua")
     for _ = 1, 2 do

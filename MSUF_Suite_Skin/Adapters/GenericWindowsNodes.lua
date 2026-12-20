@@ -292,6 +292,15 @@ local function SkinButton(button, owner, metrics, name)
     for index = 1, #buttonFamilies do
         local family = buttonFamilies[index]
         if family.matches(button, name) then
+            -- The two private specs never change. Native art and selection
+            -- are still reconciled each pass, even for marked templates.
+            if not family.fixed then
+                NS.ControlSkin.MarkFixedButtonSpec(family.specs[false])
+                NS.ControlSkin.MarkFixedButtonSpec(family.specs[true])
+                family.fixed = true
+            end
+            -- An explicit field often also appears in the bounded traversal.
+            if metrics.controlTargets[button] == family and NS.ControlSkin.GetOwner(button) == owner then return true end
             local nativeNormal = family.fadeNativeNormal and Call(button, "GetNormalTexture") or nil
             if not NS.ControlSkin[family.apply](button, owner, family.specs[allowImplicitProtected]) then
                 return false
@@ -302,6 +311,7 @@ local function SkinButton(button, owner, metrics, name)
                 if type(flash) == "table" then NS.Cosmetics.SuppressVertexAlpha(flash, owner) end
             end
             CountControl(owner, button, metrics)
+            metrics.controlTargets[button] = family
             return true
         end
     end
@@ -329,7 +339,7 @@ end
 local function LooksLikeScrollBar(frame, objectType, name)
     if frame.ScrollUpButton ~= nil or frame.ScrollDownButton ~= nil
         or (frame.Back ~= nil and frame.Forward ~= nil)
-        or name:find("ScrollBar", 1, true) ~= nil then
+        or name ~= "" and name:find("ScrollBar", 1, true) ~= nil then
         return true
     end
     return objectType == "Slider" and Safety.Read(frame, "GetOrientation") == "VERTICAL"
@@ -479,7 +489,7 @@ local function AttachChildSurface(owner, target, specs, metrics)
         return
     end
     if metrics.childSurfaces
-        and Attach(owner, target, specs[metrics.allowImplicitProtected], metrics) then
+        and Attach(owner, target, specs[metrics.allowImplicitProtected], metrics, NS.Surface.Ensure) then
         metrics.childSurfaceTargets[target] = true
     end
 end
@@ -497,6 +507,12 @@ local function SkinDialogBorder(frame, owner, metrics)
 end
 
 local function SkinPanel(frame, owner, metrics, name)
+    -- Only two templates can classify an anonymous panel. Check both
+    -- fields live before paying for the complete texture contracts.
+    if name == "" then
+        local layout, bg = frame.layoutType, frame.Bg
+        if Safety.Public(layout) and Safety.Public(bg) and layout ~= "Dialog" and bg == nil then return false end
+    end
     if HasDialogBorderChrome(frame) then
         SkinDialogBorder(frame, owner, metrics)
         return true
@@ -538,10 +554,10 @@ local function SkinUnknownButton(frame, owner, metrics, name, objectType)
     end
 end
 
-local function TrackNode(frame, owner, metrics, buttonTracked)
-    NS.BlizzardYellow.TrackFrame(frame)
+local function TrackNode(frame, owner, metrics, buttonTracked, skipText)
+    if not skipText then NS.BlizzardYellow.TrackFrame(frame) end
     if metrics.menuPopup then NS.BlizzardYellow.TrackMenuSelection(frame) end
-    NS.Checkmarks.TrackFrame(frame, owner, buttonTracked)
+    NS.Checkmarks.TrackFrame(frame, owner, buttonTracked, metrics.append and metrics)
     NS.Checkmarks.TrackDropdown(frame, owner)
 end
 
@@ -570,7 +586,10 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
             and NS.SuiteOwnership.Owns("bagWindows") then return end
     end
     local name = ObjectName(frame)
-    TrackNode(frame, owner, metrics, buttonTracked)
+    -- EnsureRoot and successful button surfaces already repair native gold.
+    -- Popup selection and accent-only routes retain their original ordering.
+    local deferText = objectType == "Button" and not isRoot and not metrics.menuPopup and not metrics.accentOnly
+    TrackNode(frame, owner, metrics, buttonTracked, deferText or isRoot and metrics.rootTextTracked)
     if LooksLikeScrollBox(frame, name) then
         metrics.dynamicScrollBoxes[frame] = true
     end
@@ -595,11 +614,20 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
             and Kit.ParentIs(frame, Field(Field(_G, "ChatConfigFrame"), "ChatTabManager")))
             or (name:find("CombatConfigTab", 1, true) == 1
                 and Kit.ParentIs(frame, Field(_G, "ChatConfigBackgroundFrame"))) then
+            if deferText then NS.BlizzardYellow.TrackFrame(frame) end
             return
         end
     end
     if objectType == "Button" or IsDropdown(frame) then
-        if not SkinButton(frame, owner, metrics, name) then
+        local applied = SkinButton(frame, owner, metrics, name)
+        if deferText then
+            local states = NS.ControlSkin.states
+            local state = applied and states and states[frame]
+            if not state or not state.enabled or state.owner ~= owner or state.windowAction then
+                NS.BlizzardYellow.TrackFrame(frame)
+            end
+        end
+        if not applied then
             SkinUnknownButton(frame, owner, metrics, name, objectType)
         end
         if objectType == "Button" then

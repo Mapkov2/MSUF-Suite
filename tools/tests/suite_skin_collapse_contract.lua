@@ -335,6 +335,32 @@ local function CheckQuestCaptureBudget()
     box:Show()
     box:Fire("OnShow")
     Check(visibleCopy.fonts[1].text == "Reopened title", "quest reopen reused old snapshot artwork")
+    -- M/L show the scroll frame before Blizzard finishes rebuilding its pools.
+    H.HoldJobs()
+    regionReads = 0
+    box:Hide()
+    engine.RebuildCollection(box)
+    box:Show()
+    box:Fire("OnShow")
+    engine.RebuildCollection(box)
+    NS.CollapseCollections.Track(box, "quest-budget")
+    box:Fire("OnVerticalScroll", 0)
+    visible.label.text = "Final quest"
+    engine.RebuildCollection(box)
+    H.DrainJobs()
+    print(("Quest reopen with two repools: %d region walks"):format(regionReads))
+    Check(regionReads == 3 and visibleCopy.fonts[1].text == "Final quest",
+        "quest reopen did not capture exactly one final set of rows")
+    visible.label.text = "Later update"
+    engine.RebuildCollection(box)
+    Check(regionReads == 6 and visibleCopy.fonts[1].text == "Later update",
+        "visible quest update was delayed after reopening")
+    H.HoldJobs()
+    box:Hide()
+    box:Show()
+    box:Fire("OnShow")
+    box:Hide()
+    Check(H.DrainJobs() == 0 and regionReads == 6, "hidden map kept its pending capture")
     NS.AddonListMotion.DisableOwner("quest-budget")
 end
 CheckQuestCaptureBudget()

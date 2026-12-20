@@ -278,12 +278,18 @@ end
 -- "Wrong object type". Its text is colored through SetTextColor(textType).
 local nodeFontStrings = setmetatable({}, { __mode = "k" })
 
-local function TrackNode(frame)
+local function TrackNode(frame, single)
     local regions = frame:GetNumRegions()
     local isSecret = issecretvalue
     local readable = not (isSecret ~= nil and isSecret(regions)) and type(regions) == "number"
     local record = readable and nodeFontStrings[frame]
+    if readable and regions == 0 then
+        if record then nodeFontStrings[frame] = nil end
+        return 0
+    end
     if record and record.regions == regions then
+        if #record == 0 then return 0 end
+        if single then RefreshDesiredColor() end
         local count = 0
         for index = 1, #record do
             if ApplyObject(record[index], BlizzardYellow.directStates) then count = count + 1 end
@@ -291,6 +297,7 @@ local function TrackNode(frame)
         return count
     end
     if Safety.Read(frame, "GetObjectType") == "SimpleHTML" then return 0 end
+    if single then RefreshDesiredColor() end
     if not readable then
         nodeFontStrings[frame] = nil
         return TrackRegions(nil, frame:GetRegions())
@@ -312,8 +319,14 @@ end
 -- reports its region count revisits only its recorded FontStrings (TrackNode).
 function BlizzardYellow.TrackFrame(frame)
     if not CanTrack(frame) or type(frame.GetRegions) ~= "function" then return 0 end
+    -- Most nodes have no text. Resolve the palette only for a new set or
+    -- an existing label. A window toggle must still restore old ownership.
+    if Safety.ReadableMethod(frame, "GetNumRegions") then
+        if nativeWindows == (NS.DB.blizzardWindowsEnabled ~= false) then return TrackNode(frame, true) end
+        RefreshDesiredColor()
+        return TrackNode(frame)
+    end
     RefreshDesiredColor()
-    if Safety.ReadableMethod(frame, "GetNumRegions") then return TrackNode(frame) end
     return TrackRegions(nil, frame:GetRegions())
 end
 

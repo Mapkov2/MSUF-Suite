@@ -264,6 +264,7 @@ NS = {
     },
     ControlSkin = {
         MarkFixedButtonSpec = function(spec) return spec end,
+        GetOwner = function(target) return target.controlOwner end,
         DisableOwner = function() end,
         RefreshOwner = function() end,
         Refresh = function() return true end,
@@ -528,6 +529,34 @@ rowOne.childReads, counters.yellow = 0, 0
 scrollBox:Initialize(rowOne)
 Check(rowOne.childReads == 0 and counters.yellow > 0,
     "a recycled row enumerated its children again instead of revisiting its recorded subtree")
+
+do
+    -- Supply the same immediate child tuple that the glyph pass already reads.
+    local previous, replacement = NS.Checkmarks.TrackFrame, Frame(nil)
+    local testRow = Frame(nil, { rowChild })
+    scrollBox:Initialize(testRow)
+    NS.Checkmarks.TrackFrame = function(frame, owner, tracked, pass)
+        if pass then
+            pass.collected = true
+            for _, child in ipairs(frame.children) do pass.append(pass, child) end
+        end
+        return previous(frame, owner, tracked)
+    end
+    scrollBox:Initialize(testRow)
+    yellowFrames = {}
+    testRow.children[1] = replacement
+    scrollBox:Initialize(testRow)
+    Check(yellowFrames[replacement] and not yellowFrames[rowChild], "same-count row child replacement kept stale text")
+    yellowFrames = {}
+    testRow.children[1] = nil
+    scrollBox:Initialize(testRow)
+    Check(not yellowFrames[replacement] and yellowFrames[testRow], "a row continued visiting its removed child")
+    yellowFrames = {}
+    testRow.children[1] = rowChild
+    scrollBox:Initialize(testRow)
+    Check(yellowFrames[rowChild] and not yellowFrames[replacement], "a previously empty row missed its new label")
+    NS.Checkmarks.TrackFrame, yellowFrames = previous, nil
+end
 
 -- The visible row pays one effective-visibility read to suppress all of its
 -- cosmetic work while hidden. Budget this accepted gate separately.
@@ -4956,6 +4985,44 @@ Section("generic traversal secrets", function()
     GenericWindows.Disable("secrets")
 end)
 
+Section("shared checkmark walk and hidden native pages", function()
+    local real = setmetatable({ Registry = { AddListener = function() end } }, { __index = NS })
+    assert(loadfile(ColdSource("Core/Checkmarks.lua")))("MSUF_Suite_Skin", real)
+    local previous = NS.Checkmarks.TrackFrame
+    local tracked = {}
+    function real.Checkmarks.TrackButton(frame) tracked[frame] = (tracked[frame] or 0) + 1 end
+    NS.Checkmarks.TrackFrame = real.Checkmarks.TrackFrame
+    local old = Frame(nil)
+    local page = Frame(nil, { old })
+    local window = Frame("ContractPageHost", { page })
+    local mode = { maxDepth = 3, maxNodes = 20, pages = { "CraftingPage" } }
+    window.CraftingPage = page
+    function page:GetParent() return window end
+    function page:IsShown() return self.shown == true end
+    function page:GetScript() return function() end end
+    function page:HookScript(event, hook) self[event] = hook end
+    GenericWindows.ApplyFrame(window, "pages", mode)
+    Expect(window.childReads == 1 and page.childReads == 1 and old.childReads == 1 and tracked[old] == 1,
+        "checkmark tracking and traversal queried a child tuple twice")
+    local replacement = Frame(nil)
+    page.children[1] = replacement
+    GenericWindows.ApplyFrame(window, "pages", mode)
+    Expect(page.childReads == 1 and type(page.OnShow) == "function" and not tracked[replacement],
+        "hidden native page was rescanned or did not schedule its reveal")
+    page.shown = true
+    if page.OnShow then page:OnShow() end
+    Expect(page.childReads == 2 and tracked[replacement] == 1 and replacement.childReads == 1,
+        "revealing a cached page missed a same-count replacement")
+    page.shown = false
+    GenericWindows.ApplyFrame(window, "pages", mode)
+    GenericWindows.Disable("pages")
+    local reads = page.childReads
+    page.shown = true
+    if page.OnShow then page:OnShow() end
+    Expect(page.childReads == reads, "disabled page retained a reveal pass")
+    NS.Checkmarks.TrackFrame = previous
+end)
+
 Section("traversal tracks each button once", function()
     -- A parent's Checkmarks child pass tracks every child button, so each
     -- node but the root of a pass skips its own button tracking.
@@ -6031,6 +6098,7 @@ Section("native chat configuration", function()
     NS.DB = { enabled = true }
     local surfaces, jobs = {}, {}
     NS.Surface = {
+        Ensure = function(target, spec) return NS.Surface.Attach(target, spec) end,
         Attach = function(target, spec)
             local surface = { spec = spec, visible = true }
             surfaces[target] = surface

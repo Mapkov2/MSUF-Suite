@@ -11,6 +11,7 @@ local contract = [=[
 -- SharedXML legacy tab functions are present on both supported clients.
 PanelTemplates_SelectTab = function() end
 PanelTemplates_DeselectTab = function() end
+PanelTemplates_SetDisabledTabState = function() end
 -- The skin's Safety reads issecretvalue at load; the secret cases below
 -- assign it later.
 dofile(arg[1] .. "/tools/tests/suite_test_support.lua").SecretValues()
@@ -698,6 +699,28 @@ do
     namespace.ControlSkin.DisableOwner("secret-tab")
     namespace.Checkmarks.UntrackOwner("secret-tree")
     namespace.BlizzardYellow.Restore()
+end
+do
+    local panel = CreateFrame("Frame", nil, UIParent)
+    local tab = CreateFrame("Button", "ContractPanelTab1", panel)
+    for _, key in ipairs({ "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive" }) do
+        tab[key] = tab:CreateTexture(nil, "BACKGROUND")
+    end
+    tab.Text = tab:CreateFontString()
+    function panel:GetChildren() return tab end
+    local original, tabReads, rootReads = namespace.BlizzardYellow.TrackFrame, 0, 0
+    namespace.BlizzardYellow.TrackFrame = function(frame)
+        if frame == tab then tabReads = tabReads + 1 elseif frame == panel then rootReads = rootReads + 1 end
+        return original(frame)
+    end
+    local mode = { role = "shell" }
+    for i = 1, 2 do
+        assert(namespace.GenericWindows.ApplyFrame(panel, "panel-labels", mode))
+        assert(namespace.ControlSkin.GetKind(tab) == "panelTab", "native panel tab not recognized")
+        assert(tabReads == i and rootReads == i, "duplicate or missing label pass on a panel root or its native tab")
+    end
+    namespace.BlizzardYellow.TrackFrame = original
+    namespace.GenericWindows.Disable("panel-labels")
 end
 do
     -- Repeated visits reuse what they learned: atlas names are lowered once,

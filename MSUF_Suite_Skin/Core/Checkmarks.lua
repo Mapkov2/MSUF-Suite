@@ -163,34 +163,32 @@ end
 -- The first result of object:name() for an object already checked to be a
 -- readable table (not forbidden): Safety.Call without its check per call.
 -- TrackButton and AssetRole read several getters of one checked object.
-local function CallMethod(object, fn)
-    if type(fn) ~= "function" then return nil end
-    return (fn(object))
-end
 local function CheckedCall(object, name)
-    return CallMethod(object, object[name])
+    local method = object[name]
+    if type(method) == "function" then return (method(object)) end
+    return nil
 end
 
 -- With an art record, an unrecognized slot supplies the same public values
 -- used for classification. A texture with a known role needs no signature.
-local function ReadMethodString(texture, fn)
-    local v = CallMethod(texture, fn)
-    if Public(v) and type(v) == "string" then return v end
+local function ReadMethodString(texture, name)
+    local v = CheckedCall(texture, name)
+    if type(v) == "string" and Public(v) then return v end
 end
 
 local function AssetRole(texture, art, slot)
     if type(texture) ~= "table" or not Public(texture) then texture = nil end
     local atlas, path, file
     if texture and not IsForbidden(texture) then
-        atlas = ReadMethodString(texture, texture.GetAtlas)
+        atlas = ReadMethodString(texture, "GetAtlas")
         if atlas then
             local role = acceptedAtlases[lowerAtlases.values[atlas] or Remember(lowerAtlases, atlas, atlas:lower())]
             if role then return role end
         end
-        path = ReadMethodString(texture, texture.GetTextureFilePath)
+        path = ReadMethodString(texture, "GetTextureFilePath")
         local role = path and PathRole(path)
         if role then return role end
-        file = ReadMethodString(texture, texture.GetTexture)
+        file = ReadMethodString(texture, "GetTexture")
         role = file and PathRole(file)
         if role then return role end
     end
@@ -434,11 +432,8 @@ local function ReadArt(button, art)
     local Public, IsForbidden = Safety.Public, Safety.IsForbidden
     for slot = 1, ART_SLOTS do
         local value
-        if slot <= GETTER_SLOTS then
-            value = ButtonGetter(button, buttonArtSlots[slot])
-        else
-            value = button[buttonArtSlots[slot]]
-        end
+        if slot <= GETTER_SLOTS then value = CheckedCall(button, buttonArtSlots[slot])
+        else value = button[buttonArtSlots[slot]] end
         local base = slot * 4
         if type(value) ~= "table" then
             -- Absent slots never supply asset strings.
@@ -447,12 +442,9 @@ local function ReadArt(button, art)
             if not Public(value) or art[base] ~= value then return false end
             local atlas, path, file
             if not IsForbidden(value) then
-                atlas = CheckedCall(value, "GetAtlas")
-                path = CheckedCall(value, "GetTextureFilePath")
-                file = CheckedCall(value, "GetTexture")
-                if type(atlas) ~= "string" or not Public(atlas) then atlas = nil end
-                if type(path) ~= "string" or not Public(path) then path = nil end
-                if type(file) ~= "string" or not Public(file) then file = nil end
+                atlas = ReadMethodString(value, "GetAtlas")
+                path = ReadMethodString(value, "GetTextureFilePath")
+                file = ReadMethodString(value, "GetTexture")
             end
             if art[base + 1] ~= atlas or art[base + 2] ~= path or art[base + 3] ~= file then return false end
         end
@@ -609,23 +601,25 @@ local function HasReadableChildren(frame)
     return type(frame) == "table" and not IsForbidden(frame) and Safety.ReadableMethod(frame, "GetChildren") ~= nil
 end
 
-local function TrackOneChildButton(child, owner, _, _, _, changed)
-    if Public(child) then return Checkmarks.TrackButton(child, owner) or changed, false end
+local function TrackOneChildButton(child, owner, traversal, _, _, changed)
+    if Public(child) then
+        if traversal then traversal.append(traversal, child) end
+        return Checkmarks.TrackButton(child, owner) or changed, false
+    end
     return changed, false
 end
 
 -- A secret child (12.1 Hierarchy aspect) is skipped.
-local function TrackChildButtons(owner, changed, ...)
-    return Safety.ReduceArgs(TrackOneChildButton, owner, nil, nil, nil, changed, ...)
-end
-
 -- buttonTracked: a frame walk already ran TrackButton on frame as a child of
 -- its visited parent in this same pass (GenericWindows TraverseTree), so only
 -- its Check textures and its own children remain.
-function Checkmarks.TrackFrame(frame, owner, buttonTracked)
+function Checkmarks.TrackFrame(frame, owner, buttonTracked, traversal, singleNode)
     local changed = TrackSingleFrame(frame, owner, buttonTracked)
+    -- Only a fresh public zero can confirm a cached row has no child buttons.
+    if singleNode and Safety.Read(frame, "GetNumChildren") == 0 then return changed end
     if not HasReadableChildren(frame) then return changed end
-    return TrackChildButtons(owner, changed, frame:GetChildren())
+    if traversal then traversal.collected = true end
+    return Safety.ReduceArgs(TrackOneChildButton, owner, traversal, nil, nil, changed, frame:GetChildren())
 end
 
 local function PushChild(child, queue, depths, visited, depth, maxNodes)

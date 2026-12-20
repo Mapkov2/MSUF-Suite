@@ -312,9 +312,10 @@ do
     local white, grey = FontString(1, 1, 1), FontString(0.5, 0.5, 0.5)
     local nodes = { Node({ Region(), white, Region() }), Node({ grey }), Node({ Region() }), Node({}) }
     Check(Yellow.TrackFrames(nodes, #nodes) == 0 and white.writes == 0 and grey.writes == 0
-        and Enumerations(nodes) == 4, "the first pass over a row did not read each node once")
+        and Enumerations(nodes) == 3 and nodes[4].enumerations == 0,
+        "the first pass should only enumerate the three populated nodes")
     for _ = 1, 3 do Yellow.TrackFrames(nodes, #nodes) end
-    Check(Enumerations(nodes) == 4 and white.writes == 0 and grey.writes == 0,
+    Check(Enumerations(nodes) == 3 and white.writes == 0 and grey.writes == 0,
         "an unchanged recycled row was enumerated again or its text was written")
 
     -- Blizzard turns a label gold for the new element: it is tinted.
@@ -384,6 +385,30 @@ do
     end
     Check(agreed and samples > 0 and samples < 112, "native gold was classified unlike Safety.SameColor")
 
+    do
+        local empty, art = Node({}), Node({ Region() })
+        Yellow.TrackFrame(art)
+        local colorReads, get = 0, NS.Theme.GetColor
+        NS.Theme.GetColor = function(...) colorReads = colorReads + 1; return get(...) end
+        for _ = 1, 10 do Yellow.TrackFrame(empty) Yellow.TrackFrame(art) end
+        NS.Theme.GetColor = get
+        Check(empty.enumerations == 0 and art.enumerations == 1 and colorReads == 0,
+            "empty frames or known art repeated text discovery or palette reads")
+        empty.regions[1] = FontString(1, 0.82, 0)
+        Check(Yellow.TrackFrame(empty) == 1 and ShowsDesired(empty.regions[1]), "new text on an empty frame missed")
+        local row, reads = ArtButton({}), 0
+        row.children = {}
+        function row:GetChildren() reads = reads + 1; return unpack(self.children) end
+        function row:GetNumChildren() return self.hiddenCount and Secret() or #self.children end
+        for _ = 1, 10 do Checkmarks.TrackFrame(row, "rows", nil, nil, true) end
+        Check(reads == 0, "an empty pooled row still enumerated children")
+        row.children[1] = ArtButton({})
+        Checkmarks.TrackFrame(row, "rows", nil, nil, true)
+        row.hiddenCount = true
+        Checkmarks.TrackFrame(row, "rows", nil, nil, true)
+        Check(reads == 2, "a pooled leaf hint hid late children or trusted a secret count")
+    end
+
     -- Single frames (window passes, surfaces) are tracked again on every skin
     -- and show (2026-11-26 trace: 1,184 TrackFrame calls). A frame with a
     -- readable region count revisits its recorded FontStrings only.
@@ -441,6 +466,19 @@ do
     kilobytes = collectgarbage("count") - kilobytes
     collectgarbage("restart")
     Check(kilobytes < 0.5, ("500 recycled row passes allocated %.2f KB"):format(kilobytes))
+end
+
+-- A cold window has many as-yet unclassified native buttons.
+do
+    local buttons, instructions = {}, 0
+    for i = 1, 100 do
+        buttons[i] = ArtButton({ GetNormalTexture = ArtTexture("opaque-open-" .. i) })
+    end
+    debug.sethook(function() instructions = instructions + 100 end, "", 100)
+    for i = 1, #buttons do Checkmarks.TrackButton(buttons[i], "opening") end
+    debug.sethook()
+    print(("Opening 100 buttons: %d instructions"):format(instructions))
+    Check(instructions <= 88000, "opening repeated button texture dispatch")
 end
 
 ------------------------------------------------------------------ capture the classified art once

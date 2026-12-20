@@ -29,8 +29,8 @@ local TrackMenuMotion, ReleaseMenuMotion, PrepareWindowMotion = function() end, 
 function GenericWindows.SetMenuMotionProvider(track, release, prepare)
     TrackMenuMotion, ReleaseMenuMotion, PrepareWindowMotion = track, release, prepare
 end
-function GenericWindows.TrackMenuMotion(target, owner, window, contentOnly)
-    return TrackMenuMotion(target, owner, contentOnly == true, window)
+function GenericWindows.TrackMenuMotion(target, owner, window, contentOnly, pages)
+    return TrackMenuMotion(target, owner, contentOnly == true, window, pages)
 end
 function GenericWindows.PrepareWindowMotion(target, owner) PrepareWindowMotion(target, owner) end
 local TrackContentMotion, ReleaseContentMotion = function() end, function() end
@@ -200,12 +200,10 @@ end
 -- traversal node takes this pass over the separator fields.
 local function FadeFields(owner, object, fields, targets)
     if type(object) ~= "table" then return end
-    local Cosmetics = NS.Cosmetics
-    local combat = NS.IsCombatLocked()
     for index = 1, #fields do
         local region = object[fields[index]]
-        if type(region) == "table" and (not combat or Safety.CanDecorate(region))
-            and Cosmetics.Fade(region, owner) and targets then
+        if type(region) == "table" and Safety.Public(region) and (not NS.IsCombatLocked() or Safety.CanDecorate(region))
+            and NS.Cosmetics.Fade(region, owner) and targets then
             targets[region] = true
         end
     end
@@ -391,8 +389,58 @@ local function DeactivateOwnerState(owner, ownerState)
     for frame in pairs(ownerState.frames) do
         local state = frameStates[frame]
         if state and state.owner == owner then
+            if state.pageMode then Kit.CancelHidden(state) end
             state.active = false
         end
+    end
+end
+
+local function RevealPage(state, root, page)
+    if not state.active or not state.pageMode or frameStates[root] ~= state or not Kit.ParentIs(page, root) then return end
+    local present = false
+    for _, key in ipairs(state.mode.pages) do
+        local child = Safety.Field(root, key)
+        if Safety.Public(child) and child == page then present = true break end
+    end
+    if not present then return end
+    if NS.IsCombatLocked() then
+        GenericWindows.ApplyFrame(root, state.owner, state.mode)
+    else
+        GenericWindows.ApplyDescendant(page, state.owner, state.pageMode)
+    end
+end
+
+-- Only previously painted direct pages with a native show handler qualify.
+-- Unknown child trees and newly adopted roots take the normal bounded pass.
+local function DeferPage(root, page, state)
+    if Safety.Read(page, "IsShown") ~= false or not Kit.ParentIs(page, root) then return false end
+    local keys = state.mode.pages
+    for i = 1, #keys do
+        local child = Safety.Field(root, keys[i])
+        if Safety.Public(child) and child == page and state.pageRefs[i] == page
+            and Kit.HasShowHandler(page) then
+            if not state.pageMode then
+                local mode = {}
+                for key, value in pairs(state.mode) do mode[key] = value end
+                mode.maxDepth, mode.pages = state.mode.maxDepth - 1, nil
+                state.pageMode = mode
+            end
+            return Kit.DeferHidden(page, state, RevealPage, state, root, page)
+        end
+    end
+end
+
+local function RememberPages(state, frame, owner, mode, metrics)
+    metrics.pages = nil
+    if state.pageMode and (state.mode ~= mode or state.owner ~= owner) then Kit.CancelHidden(state) state.pageMode = nil end
+    if type(mode) ~= "table" or not mode.pages or metrics.nodeLimited or metrics.protected > 0 or metrics.errors > 0 then
+        state.pageRefs = nil
+        return
+    end
+    state.pageRefs = state.pageRefs or {}
+    for i = 1, #mode.pages do
+        local child = Safety.Field(frame, mode.pages[i])
+        state.pageRefs[i] = Safety.Public(child) and child or nil
     end
 end
 
@@ -406,10 +454,96 @@ local function DeactivateOwner(owner)
     end
 end
 
+local function ModeValue(mode, key, fallback)
+    if type(mode) == "table" and mode[key] ~= nil then
+        return mode[key]
+    end
+    return fallback
+end
+
+local scratchSurfaceTargets, scratchControlTargets = Kit.WeakSet(), Kit.WeakSet()
+local scratchScrollTargets, scratchDynamicScrollBoxes = Kit.WeakSet(), Kit.WeakSet()
+local metricsBusy = false
+
+local function WipeTable(target)
+    for key in pairs(target) do target[key] = nil end
+end
+
+local function ReleaseWorkingSets(metrics)
+    if not metrics._scratch then return end
+    WipeTable(scratchSurfaceTargets)
+    WipeTable(scratchControlTargets)
+    WipeTable(scratchScrollTargets)
+    WipeTable(scratchDynamicScrollBoxes)
+    metrics.surfaceTargets, metrics.controlTargets = nil, nil
+    metrics.scrollTargets, metrics.dynamicScrollBoxes = nil, nil
+    metrics._scratch, metricsBusy = nil, false
+end
+
+local function NewMetrics(mode, allowImplicitProtected)
+    local useScratch = not metricsBusy
+    if useScratch then metricsBusy = true end
+    return {
+        nodes = 0, surfaces = 0, controls = 0, scrollBars = 0, protected = 0, errors = 0,
+        truncated = false, nodeLimited = false, _scratch = useScratch or nil,
+        surfaceTargets = useScratch and scratchSurfaceTargets or {},
+        controlTargets = useScratch and scratchControlTargets or {},
+        scrollTargets = useScratch and scratchScrollTargets or {},
+        dynamicScrollBoxes = useScratch and scratchDynamicScrollBoxes or {},
+        childSurfaceTargets = Kit.WeakSet(), rootChromeTargets = Kit.WeakSet(),
+        allowImplicitProtected = allowImplicitProtected,
+        menuPopup = ModeValue(mode, "menuPopup", false) == true,
+        legacyDropdown = ModeValue(mode, "legacyDropdown", false) == true,
+        preserveRootArt = ModeValue(mode, "preserveRootArt", false) == true,
+        accentOnly = ModeValue(mode, "accentOnly", false) == true,
+        childSurfaces = ModeValue(mode, "childSurfaces", true) ~= false,
+    }
+end
+
+
+-- Descendant passes never expose their metrics. Lend the complete workspace
+-- to one pass, so an error or a nested callback cannot share its live sets.
+local spare
+local function AcquireDescendant(mode, implicit)
+    local pass = spare
+    spare = nil
+    if not pass then
+        pass = {
+            surfaceTargets = {}, controlTargets = {}, scrollTargets = {}, dynamicScrollBoxes = {},
+            childSurfaceTargets = {}, rootChromeTargets = {},
+        }
+    end
+    pass.nodes, pass.controls, pass.scrollBars, pass.surfaces, pass.protected, pass.errors = 0, 0, 0, 0, 0, 0
+    pass.truncated, pass.nodeLimited, pass.allowImplicitProtected = false, false, implicit
+    pass.menuPopup = ModeValue(mode, "menuPopup", false) == true
+    pass.legacyDropdown = ModeValue(mode, "legacyDropdown", false) == true
+    pass.preserveRootArt = ModeValue(mode, "preserveRootArt", false) == true
+    pass.accentOnly = ModeValue(mode, "accentOnly", false) == true
+    pass.childSurfaces = ModeValue(mode, "childSurfaces", true) ~= false
+    return pass
+end
+
+local function ReturnDescendant(pass)
+    WipeTable(pass.surfaceTargets)
+    WipeTable(pass.controlTargets)
+    WipeTable(pass.scrollTargets)
+    WipeTable(pass.dynamicScrollBoxes)
+    WipeTable(pass.childSurfaceTargets)
+    WipeTable(pass.rootChromeTargets)
+    spare = pass
+end
+
 -- Private to the GenericWindows files that load next (TOC order); the last
 -- of them, GenericWindowsCatalog.lua, takes it off NS again.
 -- GenericWindowsNodes.lua adds the node skinners and the specs they share.
 NS.GenericWindowsShared = {
+    ModeValue = ModeValue,
+    ReleaseWorkingSets = ReleaseWorkingSets,
+    NewMetrics = NewMetrics,
+    AcquireDescendant = AcquireDescendant,
+    ReturnDescendant = ReturnDescendant,
+    DeferPage = DeferPage,
+    RememberPages = RememberPages,
     DEFAULT_OWNER = DEFAULT_OWNER,
     frameStates = frameStates,
     rowModes = rowModes,
