@@ -73,7 +73,16 @@ local function New(path, native)
         for i = 1, #w.records do fn(w.records[i]) end
     end
     function painter.WalkNative(fn) if native and not w.hidden then fn(w.records[1]) end end
-    function painter.SpellRouted(rec) return rec.routed end
+    function painter.ActionCooldowns(filled, pending, skip, count)
+        for _, rec in ipairs(filled) do
+            if rec.paintedPass == skip then
+                pending[rec] = nil
+            else
+                if not rec.routed then pending[rec] = nil; painter.Cooldown(rec) end
+                if count then painter.Count(rec) end
+            end
+        end
+    end
     painter.Cooldown, painter.Usable = Sink("cooldown"), Sink("usable")
     painter.State, painter.Count = Sink("state"), Sink("count")
     painter.Paint, painter.PaintBar = Sink("paint"), Sink("paint")

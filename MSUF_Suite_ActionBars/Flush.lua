@@ -9,12 +9,13 @@ local AB = P.ActionBars
 local M = AB.M
 local Painter, NativeButtons = AB.Painter, AB.NativeButtons
 local Virtual = AB.VirtualPaint
+local INDEPENDENT = Virtual and AB.ENUM.BAR.INDEPENDENT
 local PROC_PIXEL = AB.ENUM.PROC_GLOW.PIXEL
 local slotMap, Visible = Painter.slotMap, Painter.Visible
 local Walk, WalkNative, Paint, Icon, Refill, PaintBar = Painter.Walk, Painter.WalkNative, Painter.Paint, Painter.Icon, Painter.Refill, Painter.PaintBar
 local Cooldown, Usable, State, Count, GlowCheck, AllKeyTexts = Painter.Cooldown, Painter.Usable, Painter.State, Painter.Count, Painter.GlowCheck,
     Painter.AllKeyTexts
-local SpellRouted = Painter.SpellRouted
+local ActionCooldowns = Painter.ActionCooldowns
 local NativeFeedback, NativeState, NativeCount = NativeButtons.Feedback, NativeButtons.State, NativeButtons.Count
 local NativeColor, Retint = NativeButtons.Color, NativeButtons.Retint
 -- tint: re-applies the range color after a color change; keys: binding
@@ -129,52 +130,31 @@ end
 -- same way as the full walk. A button this walk paints is done for the
 -- flush: a spell event that also named it (a charge action) reads nothing
 -- again.
-local function OtherCooldown(rec)
-    if SpellRouted(rec) then return end
-    spellCooldowns[rec] = nil
-    Cooldown(rec)
-end
-local function OtherCooldownAndCount(rec)
-    if SpellRouted(rec) then
-        Count(rec)
-        return
-    end
-    spellCooldowns[rec] = nil
-    CooldownAndCount(rec)
-end
-local function VirtualActionbarCooldown(rec)
-    spellCooldowns[rec] = nil
-    Virtual.Cooldown(rec)
-end
-local function VirtualActionbarCooldownAndCount(rec)
-    spellCooldowns[rec] = nil
-    Virtual.CooldownAndCount(rec)
-end
--- The same two walks in a flush that painted slots: a button painted in it
--- is current (pass, above) and done for the flush like one the walk paints.
-local function UnpaintedCooldown(rec)
-    if rec.paintedPass == pass then
-        spellCooldowns[rec] = nil
-        return
-    end
-    OtherCooldown(rec)
-end
-local function UnpaintedCooldownAndCount(rec)
-    if rec.paintedPass == pass then
-        spellCooldowns[rec] = nil
-        return
-    end
-    OtherCooldownAndCount(rec)
-end
 local function ActionbarCooldownWalk()
-    -- A native call during paint can queue newer data for the next flush.
-    local painted = paintedIn == pass and not scheduled
-    if dirty.count then
-        Walk(painted and UnpaintedCooldownAndCount or OtherCooldownAndCount)
+    -- A new mark during slot paint invalidates reuse. Stamps are numeric
+    -- or absent, so false never matches even a newly filled button.
+    local skipPass = paintedIn == pass and not scheduled and pass
+    local withCount = dirty.count
+    local bars = AB.bars
+    for index = 1, 10 do
+        local bar = bars[index]
+        if bar and not bar.native and Visible(bar) and bar.filled[1] then
+            local filled = bar.filled
+            if index == INDEPENDENT and filled[1].virtual then
+                local paint = withCount and Virtual.CooldownAndCount or Virtual.Cooldown
+                for i = 1, #filled do
+                    local rec = filled[i]
+                    spellCooldowns[rec] = nil
+                    paint(rec)
+                end
+            else
+                ActionCooldowns(filled, spellCooldowns, skipPass, withCount)
+            end
+        end
+    end
+    if withCount then
         if M.config.hideEmptyCharges then WalkNative(NativeCount) end
         dirty.count = false
-    else
-        Walk(painted and UnpaintedCooldown or OtherCooldown)
     end
     if not AB.directDuration then WalkNative(NativeFeedback) end
 end
@@ -447,8 +427,6 @@ end
 if Virtual then
     Virtual.walk = {
         [Cooldown] = Virtual.Cooldown, [CooldownAndCount] = Virtual.CooldownAndCount,
-        [OtherCooldown] = VirtualActionbarCooldown, [OtherCooldownAndCount] = VirtualActionbarCooldownAndCount,
-        [UnpaintedCooldown] = VirtualActionbarCooldown, [UnpaintedCooldownAndCount] = VirtualActionbarCooldownAndCount,
         [Usable] = Virtual.Usable, [UsableIfUnreported] = Virtual.Usable,
         [Count] = Virtual.Count, [State] = Virtual.State, [Icon] = Virtual.Paint,
     }

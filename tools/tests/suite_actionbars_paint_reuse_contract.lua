@@ -58,7 +58,16 @@ local function New()
     local function Other() end
     ab.Painter={slotMap=map,Visible=function(b) return b.visible end,Paint=Paint,PaintBar=PaintBar,Refill=Refill,
         Walk=Walk,WalkNative=function(fn) fn() end,Cooldown=Other,Usable=Other,State=Other,Count=Other,
-        GlowCheck=Other,AllKeyTexts=Other,Icon=Other,SpellRouted=function() return false end}
+        GlowCheck=Other,AllKeyTexts=Other,Icon=Other}
+    function ab.Painter.ActionCooldowns(filled, pending, skip, count)
+        for _,rec in ipairs(filled) do
+            pending[rec]=nil
+            if rec.paintedPass~=skip then
+                ab.Painter.Cooldown(rec)
+                if count then ab.Painter.Count(rec) end
+            end
+        end
+    end
     ab.NativeButtons={Feedback=Native,State=Native,Count=Native,Color=Native,Retint=Other}
     ab.Execute=Other;ab.SNIPPET={GRID="grid"};ab.UpdateRouting=Other
     local env=setmetatable({GetTime=function() return w.now end,
