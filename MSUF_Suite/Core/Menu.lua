@@ -82,7 +82,17 @@ function Menu.Open(page, moduleID)
     return true
 end
 
--- The options page resolves the requested slot after its cold or cached layout is visible.
+-- Menu.Open attaches Suite Options, which registers these focus handlers even before editor content loads.
+function Menu.OpenActionBar(index)
+    if Suite.InCombat() or not Menu.Open("suite_actionbars") then return false end
+    return Menu.FocusActionBar(index) == true
+end
+
+function Menu.OpenMeterWindow(index)
+    if Suite.InCombat() or not Menu.Open("suite_damageMeter") then return false end
+    return Menu.FocusMeterWindow(index) == true
+end
+
 function Menu.OpenCooldownBar(slot)
     if Suite.InCombat() or not Menu.Open("suite_cooldownManager") then return false end
     return Menu.FocusCooldownBar and Menu.FocusCooldownBar(slot) == true or false

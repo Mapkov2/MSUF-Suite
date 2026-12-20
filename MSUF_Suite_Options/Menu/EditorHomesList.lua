@@ -232,7 +232,7 @@ local function Bound(mod, base, model)
     end
     local presenceLabel = base.PresenceLabel or function() end
     function model.PresenceLabel(ui, def)
-        if SharedLink(mod, def.home) then return Tr("Shared") end
+        if SharedLink(mod, def.home) then return Tr(def.home.def.sharedLabel or "Shared") end
         if def.base then return presenceLabel(ui, def.base) end
         return CountText(mod, def.home)
     end

@@ -678,6 +678,7 @@ local function Mover(index)
     local keys = AB.KEYS[index]
     return {
         label = NS.ActionBarTitles[index],
+        openSettings = function() return NS.Menu.OpenActionBar(index) end,
         getFrame = function()
             local bar = AB.bars[index]
             return bar and bar.header

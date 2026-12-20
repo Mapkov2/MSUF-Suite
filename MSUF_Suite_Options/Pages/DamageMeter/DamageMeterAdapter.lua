@@ -42,6 +42,14 @@ end
 
 local function Module() return P.EditorRegistry.Module(ID) end
 
+function P.Suite.Menu.FocusMeterWindow(index)
+    if P.Combat() then return false end
+    local timer = index == "timer"
+    if not timer and (type(index) ~= "number" or index < 1 or index > Count()) then return false end
+    return Module().nav.SelectPart(timer and "floatingTimer" or "window",
+        { kind = timer and Window.ALL or "w" .. index, tab = "all", view = true })
+end
+
 -- Whether a window's tab shows (its own settings are on it), not All windows.
 function Window.OwnTab()
     local scope = P.EditorRegistry.Scope(Module())

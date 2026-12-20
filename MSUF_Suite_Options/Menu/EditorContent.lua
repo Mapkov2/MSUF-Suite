@@ -64,6 +64,8 @@ end
 menu.FocusSection = ColdFocus("FocusSection")
 menu.FocusOwnedTool = ColdFocus("FocusOwnedTool")
 menu.FocusQualityOfLifeModule = ColdFocus("FocusQualityOfLifeModule")
+menu.FocusMeterWindow = ColdFocus("FocusMeterWindow")
+menu.FocusActionBar = ColdFocus("FocusActionBar")
 menu.FocusCooldownBar = ColdFocus("FocusCooldownBar")
 
 local provided, declare = {}, P.RegisterPage
