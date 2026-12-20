@@ -372,6 +372,93 @@ if W.BindDropdownPreview then
     W.CloseDropdown(true)
     mw:RunTimers()
     Check(shown == previous and P.PreviewConfig(id) == saved, "closed list kept the sample corner")
+    local look = P.catalog[id].look
+    local nextLook, changed
+    for index, preset in pairs(look.presets) do
+        if index ~= saved[look.key] then
+            for setting, value in pairs(preset) do
+                if saved[setting] ~= value then nextLook, changed = index, setting break end
+            end
+        end
+        if changed then break end
+    end
+    local before = saved[assert(changed)]
+    local presetRow = P.RuleRow("suite_actionbars", id, P.catalog[id].rules[look.key])
+    local presetGrid = P.W.SettingsRows(ctx, parent, { x = 0, y = 0, width = 300, columns = 1, rows = { presetRow } })
+    local selector = assert(presetGrid.controls[look.key])
+    selector:SetValue(saved[look.key])
+    selector:Click("LeftButton")
+    local entry
+    for _, item in ipairs(world.widgets.frames) do
+        if item._msuf2Owner == selector and item._msuf2Value == nextLook and item:IsVisible() then entry = item break end
+    end
+    MenuWorld.FireScript(assert(entry, "no look choice"), "OnEnter")
+    mw:RunTimers()
+    local draft = P.PreviewConfig(id)
+    Check(draft[look.key] == nextLook and draft[changed] == look.presets[nextLook][changed], "hover did not expand the look")
+    Check(saved[changed] == before and P.Get(id, changed) == before, "preview wrote the preset")
+    W.CloseDropdown()
+    Check(P.PreviewConfig(id) == saved, "preset survived close")
+end
+
+-- Coupled fields must remain private, including centering a free data bar.
+-- Commit through the real dropdown and verify one complete keyboard history step.
+if W.BindDropdownPreview then
+    local M, id = mw.M, "dataTexts"
+    world.widgets.Methods.GetUnboundedStringWidth = world.widgets.Methods.GetStringWidth
+    world.widgets.Methods.SetMotionScriptsWhileDisabled = function() end
+    assert(P.LoadEditors())
+    assert(M.SyncExternalHistoryState())
+    assert(M.SelectPage("suite_dataTexts"))
+    local before = { bar1Dock = 3, bar1MinimapDock = false, bar1Point = 9, bar1X = 61, bar1Y = -47 }
+    local free = { bar1Dock = P.Suite.DataTextDock.FREE, bar1MinimapDock = false, bar1Point = 5, bar1X = 0, bar1Y = 0 }
+    assert(P.SetMany(id, before))
+    assert(M.SyncExternalHistoryState())
+    local registry = P.DataTextsRegistry
+    local bar = registry.Bar
+    registry.Bar = function() return 1 end
+    local row = assert(P.DataTextsShellEditors.BASICS.position()[1])
+    registry.Bar = bar
+    local parent = env.CreateFrame("Frame", nil, env.UIParent)
+    parent:SetSize(500, 500)
+    local grid = P.W.SettingsRows({ key = "suite_dataTexts", refreshers = {} }, parent,
+        { x = 0, y = 0, width = 350, columns = 1, rows = { row } })
+    local field = assert(grid.controls.bar1Dock)
+    local function Match(config, expected)
+        for key, value in pairs(expected) do Check(config[key] == value, "wrong data bar value " .. key) end
+    end
+    local paints = 0
+    P.PreviewChoice(id, parent, function() paints = paints + 1 end)
+    field:SetValue(row.get())
+    field:Click("LeftButton")
+    local entries = {}
+    for _, entry in ipairs(world.widgets.frames) do
+        if entry._msuf2Owner == field and entry:IsVisible() then entries[entry._msuf2Value] = entry end
+    end
+    local target = assert(entries[free.bar1Dock])
+    for _ = 1, 15 do
+        MenuWorld.FireScript(entries[6], "OnEnter")
+        MenuWorld.FireScript(entries[6], "OnLeave")
+        MenuWorld.FireScript(target, "OnEnter")
+    end
+    mw:RunTimers()
+    Match(P.PreviewConfig(id), free)
+    Match(P.S.Config(id), before)
+    Check(paints == 1, "more than one paint in a tick")
+    MenuWorld.FireScript(target, "OnClick")
+    Match(P.S.Config(id), free)
+    Check(P.PreviewConfig(id) == P.S.Config(id), "stale data bar sample")
+    local function Press(key, shift, expected)
+        env.IsControlKeyDown = function() return true end
+        env.IsShiftKeyDown = function() return shift end
+        MenuWorld.FireScript(M.frame, "OnKeyDown", key)
+        MenuWorld.FireScript(M.frame, "OnKeyUp", key)
+        Match(P.S.Config(id), expected)
+    end
+    Press("Z", false, before)
+    Press("Y", false, free)
+    Press("Z", false, before)
+    Press("Z", true, free)
 end
 
 print(("menu motion contract passed (%s, %d checks)"):format(flavor, checks))

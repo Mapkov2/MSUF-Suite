@@ -188,7 +188,7 @@ local function Snapshot(values, scope)
     values[saved] = true
 end
 
-local function SetOverride(scope, enabled, changes)
+local function OverrideValues(scope, enabled, changes)
     local values = { [Kinds.Key(scope, "barsOverride")] = enabled }
     if enabled and not P.Get(ID, Kinds.Key(scope, "barsOverrideSaved")) then
         local lookKey = Kinds.Key(scope, "look")
@@ -196,12 +196,12 @@ local function SetOverride(scope, enabled, changes)
         Snapshot(values, scope)
     end
     for key, value in pairs(changes or {}) do values[key] = value end
-    return P.SetMany(ID, values)
+    return values
 end
 
 -- The old "hide bar borders" flag drew every plate type without an outline. Clearing it keeps that look in each
 -- type's own outline mode.
-local function SetOutlineMode(scope, key, value)
+local function OutlineValues(scope, key, value)
     local lookKey = Kinds.Key(scope, "look")
     local look = P.Get(ID, lookKey)
     if P.Get(ID, "hideHealthBarBorders") then
@@ -214,12 +214,11 @@ local function SetOutlineMode(scope, key, value)
             values[Kinds.Key(kind, Kinds.Side[kind] .. "OutlineMode")] = OUTLINE_OFF
         end
         values[key] = value
-        return P.SetMany(ID, values)
+        return values
     end
-    if look == 2 or not Custom(scope) and Shared() then
-        return SetOverride(scope, true, { [lookKey] = look, [key] = value })
-    end
-    return P.SetMany(ID, { [lookKey] = look, [key] = value })
+    local edits = { [lookKey] = look, [key] = value }
+    if look == 2 or not Custom(scope) and Shared() then return OverrideValues(scope, true, edits) end
+    return edits
 end
 
 -- Enemy and neutral plates can use either shape. Replace an active alternative in the same undo step.
@@ -286,25 +285,34 @@ function Textures.InstallEditorControls()
                 return values
             end
             row.values = Values
-            row.set = function(value) return SetOutlineMode(mode, key, tonumber(value) or rule.default) end
+            P.MapDropdown(row, ID, key, function(value) return OutlineValues(mode, key, tonumber(value) or rule.default) end)
         elseif borderScope[key] then
             row.min = 1
             row.default = math.max(1, row.default)
         end
         if overrideScope[key] then
             local scope = overrideScope[key]
-            row.set = function(value) return SetOverride(scope, value) end
+            row.set = function(value) return P.SetMany(ID, OverrideValues(scope, value)) end
         end
         -- Inspector bar settings (rule.autoOverride) turn "Use custom settings for this
         -- scope" on from the shared values, as that switch does; Bars keeps the switch.
         if rule.autoOverride and entry and not rule.color and not mode then
             local set = row.set
-            row.set = function(value)
+            local function Edits(value)
                 local scope = ScopeOf(entry)
-                if Custom(scope) or not Shared() then return set(value) end
                 if type(rule.default) == "number" then value = tonumber(value) or rule.default
                 elseif type(rule.default) == "string" then value = value or "" end
-                return SetOverride(scope, true, { [key] = value })
+                if Custom(scope) or not Shared() then return { [key] = value }, key end
+                return OverrideValues(scope, true, { [key] = value })
+            end
+            if row.kind == "dropdown" then
+                P.MapDropdown(row, ID, key, Edits)
+            else
+                row.set = function(value)
+                    local edits, single = Edits(value)
+                    if single then return set(value) end
+                    return P.SetMany(ID, edits)
+                end
             end
         end
         if entry and not rule.color then
@@ -482,13 +490,10 @@ local function AggroModeRow(built)
                 if not P.Get(ID, override) then return 1 end
                 return P.Get(ID, key) and 2 or 3
             end
-            row.set = function(value)
-                if value == 1 then
-                    P.Set(ID, override, false)
-                elseif value == 2 or value == 3 then
-                    P.SetMany(ID, { [override] = true, [key] = value == 2 })
-                end
-            end
+            P.MapDropdown(row, ID, key, function(value)
+                if value == 1 then return { [override] = false }, override end
+                if value == 2 or value == 3 then return { [override] = true, [key] = value == 2 } end
+            end)
             values[key] = row.values
         end
     end

@@ -50,6 +50,7 @@ function Rows.Type(skin, spec, values)
                 return card.SetTypeStyle(spec.id, value)
             end)
         end, values)
+    row.previewSample = function(value) P.TooltipPreview.Try(spec.id .. "Style", value) end
     row.sectionId = Rows.typesSection
     return row
 end
@@ -188,6 +189,11 @@ end
 function Rows.Card(skin, field, sectionId)
     if not (skin and skin.ItemTooltipCard) then return nil end
     local row = CardRow(skin, field)
-    if row then row.sectionId = sectionId or row.sectionId end
+    if row then
+        row.sectionId = sectionId or row.sectionId
+        if field == "cardSurface" or field == "lootSurface" or field == "borderMode" then
+            row.previewSample = function(value) P.TooltipPreview.Try(field, value) end
+        end
+    end
     return row
 end

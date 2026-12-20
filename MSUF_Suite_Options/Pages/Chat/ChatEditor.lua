@@ -194,13 +194,10 @@ local function FadeOrTexture(env, row, spec)
         if P.Get(ID, gradient) then return FADE_CHOICE end
         return P.Get(ID, texture)
     end
-    data.set = function(value)
-        if value == FADE_CHOICE then
-            P.Set(ID, gradient, true)
-        else
-            P.SetMany(ID, { [gradient] = false, [texture] = value or "" })
-        end
-    end
+    P.MapDropdown(data, ID, texture, function(value)
+        if value == FADE_CHOICE then return { [gradient] = true }, gradient end
+        return { [gradient] = false, [texture] = value or "" }
+    end)
     local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
         { rows = { data }, pending = { proxy }, strings = {} })
     Remember(row, entries)

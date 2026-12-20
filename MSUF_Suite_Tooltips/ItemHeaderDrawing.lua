@@ -125,8 +125,8 @@ function Card.CreateOutline(parent, detached)
 end
 
 -- shape: the card's Shapes panel (Card.Shape): rings of that shape (the Skin's window outline) instead of the edges.
-function Card.PaintOutline(target, top, bottom, r, g, b, shape)
-    local mode = Setting("borderMode")
+function Card.PaintOutline(target, top, bottom, r, g, b, shape, mode)
+    mode = mode or Setting("borderMode")
     if mode == "native" then
         if target.frame:IsShown() then target.frame:Hide() end
         return

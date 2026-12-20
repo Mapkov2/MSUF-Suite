@@ -321,6 +321,18 @@ local function ListRow(page, parent, item)
     field:ClearAllPoints()
     field:SetPoint("RIGHT", link, "LEFT", -6, 0)
     field:SetOnValueChanged(function(index) Pick(row, index) end)
+    if P.supportsDropdownPreview then
+        P.M.Widgets.BindDropdownPreview(field, function(index)
+            local panel = page.shapePreview
+            if not panel then return end
+            if not panel:IsVisible() or P.Combat() then
+                if index == nil then panel.data = nil end
+                return
+            end
+            local _, _, lean = Shape.Global()
+            Scene.Paint(panel.scene, nil, nil, lean, row.choices[index])
+        end)
+    end
     M.AddTooltip(field, Tr(target.label), function() return Kept(row) end,
         { hook = true, enabled = function() return Kept(row) ~= nil end })
     -- The field edits the target's own Shape setting (MSUF's frames: theirs, an action of this page).
@@ -442,6 +454,7 @@ local function Build(ctx)
         caption = "Windows, buttons, bars and icons of every module. Square is the look you have today.",
         rows = { familyRow, settingsRow, ListSpec(Shape.Targets()) } })
     ui.preview = Preview(body)
+    ui.looks.shapePreview = ui.preview
     Place(ui)
     ui.looks.frame:Show()
     body:SetScript("OnSizeChanged", function() Place(ui) end)

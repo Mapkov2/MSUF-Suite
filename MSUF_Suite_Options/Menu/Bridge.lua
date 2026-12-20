@@ -54,8 +54,9 @@ function P.W.SettingsRows(ctx, parent, spec)
     local grid = widgets.SettingsRows(ctx, parent, spec)
     if grid and grid.controls and P.supportsDropdownPreview then
         for _, row in ipairs(spec.rows or {}) do
-            local widget = row.previewModule and grid.controls[row.id]
-            if widget and row.kind == "dropdown" then P.BindDropdownPreview(widget, row) end
+            local widget = row.kind == "dropdown" and grid.controls[row.id]
+            if widget and row.previewSample then widgets.BindDropdownPreview(widget, row.previewSample)
+            elseif widget and row.previewModule then P.BindDropdownPreview(widget, row) end
         end
     end
     if grid then for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end end
@@ -176,7 +177,11 @@ function P.LookKeyOf(look, key, editing)
 end
 
 -- Choosing a preset writes its own settings. Editing a visual setting selects Custom.
-local function LookEdit(id, key, value)
+function P.ChoiceEdits(id, key, value)
+    if id == "dataTexts" and value == Suite.DataTextDock.FREE then
+        local prefix = key:match("^(bar%d+)Dock$")
+        if prefix and P.Get(id, key) ~= value then return Suite.DataTextFreePositionValues(prefix) end
+    end
     local look = P.catalog[id].look
     local lookKey = look and P.LookKeyOf(look, key, true)
     if not lookKey then return nil end
@@ -224,22 +229,18 @@ function P.Set(id, key, value)
         local values = { [K("customColors")] = true }
         for color in pairs(Suite.DataTextPaletteColors) do values[K(color)] = P.Get(id, K(color)) end
         values[key] = value
-        return Write(id, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label,
+        return Write(id, M.HistoryStepLabel and P.RuleStepLabel(id, key) or P.catalog[id].rules[key].label,
             "suite:" .. id .. ".multiple", function() return S.SetMany(id, values) end,
             { [key] = true, [K("customColors")] = true })
     end
-    if id == "dataTexts" and value == Suite.DataTextDock.FREE then
-        local prefix = key:match("^(bar%d+)Dock$")
-        if prefix and P.Get(id, key) ~= value then return P.SetMany(id, Suite.DataTextFreePositionValues(prefix)) end
-    end
-    local values = LookEdit(id, key, value)
+    local values = P.ChoiceEdits(id, key, value)
     if values then return P.SetMany(id, values) end
-    return P.SetSingle(id, key, value, M.HistoryStepLabel and P.RuleStepLabel(id, key, value) or P.catalog[id].rules[key].label)
+    return P.SetSingle(id, key, value, M.HistoryStepLabel and P.RuleStepLabel(id, key) or P.catalog[id].rules[key].label)
 end
 function P.SetSingle(id, key, value, label)
     return Write(id, label, "suite:" .. id .. "." .. key, function() return S.Set(id, key, value) end, { [key] = true })
 end
-function P.SetMany(id, values, label)
+function P.WithCustomLooks(id, values)
     local look = P.catalog[id].look
     if look and look.custom and look.visualKeys and type(values) == "table" then
         -- Every look whose visual setting is edited (and is not itself chosen in this write) goes to Custom.
@@ -257,6 +258,11 @@ function P.SetMany(id, values, label)
             values = custom
         end
     end
+    return values
+end
+
+function P.SetMany(id, values, label)
+    values = P.WithCustomLooks(id, values)
     -- label: the undo step's name (translated), else "<module> settings".
     return Write(id, label or Tr("%s settings"):format(Tr(P.catalog[id].title)), "suite:" .. id .. ".multiple",
         function() return S.SetMany(id, values) end, values)

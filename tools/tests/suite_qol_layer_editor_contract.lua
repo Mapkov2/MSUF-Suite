@@ -242,6 +242,7 @@ P.RuleRows = function(page, id, rules)
     return built
 end
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("MSUF_Suite_Options", P)
 for _, file in ipairs({ "QoLPreviewColumns", "QoLPreviewFields", "QoLLayerEditor", "BattleResEditor", "LootWindowFeedPreview", "LootWindowEditor" }) do
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end

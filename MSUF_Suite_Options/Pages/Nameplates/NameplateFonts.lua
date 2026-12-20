@@ -155,11 +155,11 @@ function Fonts.InstallEditorControls()
             end
             local switches = rule.autoOverride and fontSwitches[key]
             if switches then
-                row.set = function(value)
+                P.MapDropdown(row, id, key, function(value)
                     local values = { [key] = value or "" }
                     for _, switch in ipairs(switches) do values[switch] = true end
-                    return P.SetMany(id, values)
-                end
+                    return values
+                end)
             end
         end
         return row

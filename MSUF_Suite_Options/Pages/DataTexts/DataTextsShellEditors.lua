@@ -99,18 +99,14 @@ local function PositionData(bar, sectionId)
     values[BELOW_MAP] = { value = BELOW_MAP, text = Tr("Below the minimap") }
     data.label, data.values = Tr("Position"), values
     data.get = function() return P.Get(ID, mapKey) and BELOW_MAP or P.Get(ID, dockKey) end
-    data.set = function(value)
+    P.MapDropdown(data, ID, dockKey, function(value)
         local choice = tonumber(value)
-        if choice == BELOW_MAP then
-            P.Set(ID, mapKey, true)
-        elseif choice then
-            -- A change to Free starts from the screen's center (as Menu/Bridge.lua P.Set does for the Dock).
-            local toFree = choice == P.Suite.DataTextDock.FREE and P.Get(ID, dockKey) ~= choice
-            local written = toFree and P.Suite.DataTextFreePositionValues("bar" .. bar) or { [dockKey] = choice }
-            written[mapKey] = false
-            P.SetMany(ID, written)
-        end
-    end
+        if choice == BELOW_MAP then return { [mapKey] = true }, mapKey end
+        if not choice then return end
+        local written = P.ChoiceEdits(ID, dockKey, choice) or { [dockKey] = choice }
+        written[mapKey] = false
+        return written
+    end)
     return data, rule
 end
 

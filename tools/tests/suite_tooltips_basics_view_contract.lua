@@ -173,9 +173,45 @@ do
     preview.kit:Release()
     Refresh()
     assert(Current() == mod.spec.global, "the empty canvas does not inspect the whole tooltip")
+    local function Try(row, value)
+        local panel = env.CreateFrame("Frame", nil, env.UIParent)
+        panel:SetSize(400, 300)
+        local grid = P.W.SettingsRows({ key = mod.page, refreshers = {} }, panel,
+            { x = 0, y = 0, width = 300, columns = 1, rows = { row } })
+        local widget = assert(grid.controls[row.id])
+        widget:SetValue(row.get())
+        widget:Click("LeftButton")
+        for _, entry in ipairs(world.widgets.frames) do
+            if entry._msuf2Owner == widget and entry._msuf2Value == value and entry:IsVisible() then
+                MenuWorld.FireScript(entry, "OnEnter")
+                mw:RunTimers()
+                return
+            end
+        end
+        error("no tooltip sample choice " .. tostring(value))
+    end
+    if P.supportsDropdownPreview then
+        local style = P.TooltipRows.Card(preview.skin, "itemStyle")
+        local visible = preview.handles.header:IsShown()
+        Try(style, "suite")
+        assert(visible and preview.handles.header:IsShown(), "hover hid the inspector handle")
+        assert(not preview.header.frame:IsShown() and card.TypeStyle("item") == "custom", "item style hover changed the wrong card")
+        M.Widgets.CloseDropdown()
+        assert(preview.header.frame:IsShown(), "item style sample survived close")
+    end
     -- A Position part: its source, the frame as the anchor's handle.
     assert(Nav.Reveal("tooltipDetails:worldUnitAnchor", { kind = "unit", quiet = true }))
     assert(preview.positionSource == "worldUnit" and Current() == "position", "a Position part did not show its source")
+    if P.supportsDropdownPreview then
+        local before, mode, selected = details.worldUnitAnchor, preview.anchorMode, preview.kit:Selected()
+        local value = mode == 2 and 4 or 3
+        Try(P.RuleRow(mod.page, "tooltipDetails", P.catalog.tooltipDetails.rules.worldUnitAnchor), value)
+        assert(preview.anchorMode == value - 1 and details.worldUnitAnchor == before, "source hover wrote or missed the anchor")
+        assert(P.TooltipPositionPreview.Mode(preview) == mode, "the anchor write guard read the trial")
+        assert(not P.TooltipPositionPreview.Write(preview, 13, 14), "the preview enabled editing a different anchor")
+        M.Widgets.CloseDropdown()
+        assert(preview.anchorMode == mode and preview.kit:Selected() == selected, "hover moved the tooltip selection")
+    end
     Kind("item")
     -- A geometry key selects the element and lands on the part's All settings.
     assert(Nav.Reveal("skin:theme.tooltipLayout.x", { quiet = true }) and Current() == "title",

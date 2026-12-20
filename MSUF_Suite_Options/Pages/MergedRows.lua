@@ -12,7 +12,7 @@ local _, P = ...
 --              writes v1 to the row's first key, v2 to its second ...; the first choice whose values all equal
 --              the profile's is shown (fallback = its index, default 1); label names the row
 --              (MR.SHADOW: "Text shadow" Off / 1 px / 2 px over { shadow switch, shadow distance }).
---              readChoice(id, keys) and writeChoice(id, keys, choice) can apply the module's own precedence and resume rules.
+--              readChoice(id, keys) and choiceValues(id, keys, choice) can apply the module's own precedence and resume rules.
 --   numberOff  one number for a switch and its number, keys = { switch, number }: `off` (default 0) is the
 --              number that means off (say it in the label), any other number turns the switch on; label.
 --   pickOrOff  a font or texture dropdown whose first choice (first = "Same as ...") replaces the switch in
@@ -83,14 +83,19 @@ function MR.Selected(id, keys, record)
     return record.fallback or 1
 end
 
--- Writes choice `index` of the row to its keys (one undo step).
-function MR.Choose(id, keys, record, index)
+-- The same expansion drives the private sample and the one undoable write.
+local function ChoiceEdits(id, keys, record, index)
     local choice = record.choices[tonumber(index)]
     if not choice then return end
-    if record.writeChoice then return record.writeChoice(id, keys, choice) end
-    local written = {}
-    for position = 2, #choice do written[keys[position - 1]] = choice[position] end
-    P.SetMany(id, written)
+    if record.choiceValues then return record.choiceValues(id, keys, choice) end
+    local values = {}
+    for position = 2, #choice do values[keys[position - 1]] = choice[position] end
+    return values
+end
+
+function MR.Choose(id, keys, record, index)
+    local values = ChoiceEdits(id, keys, record, index)
+    if values then return P.SetMany(id, values) end
 end
 
 function Editors.choice(env, row, spec)
@@ -102,8 +107,8 @@ function Editors.choice(env, row, spec)
     local values = {}
     for index, choice in ipairs(record.choices) do values[index] = { value = index, text = Tr(choice[1]) } end
     data.kind, data.values = "dropdown", values
+    P.MapDropdown(data, mod.id, keys[1], function(value) return ChoiceEdits(mod.id, keys, record, value) end)
     data.get = function() return MR.Selected(mod.id, keys, record) end
-    data.set = function(value) MR.Choose(mod.id, keys, record, value) end
     return Finish(env, row, spec, proxy, data)
 end
 
@@ -206,13 +211,10 @@ function Editors.pickOrOff(env, row, spec)
         if not P.Get(mod.id, switch) then return OFF_CHOICE end
         return P.Get(mod.id, valueKey)
     end
-    data.set = function(value)
-        if value == OFF_CHOICE then
-            P.Set(mod.id, switch, false)
-        else
-            P.SetMany(mod.id, { [switch] = true, [valueKey] = value or "" })
-        end
-    end
+    P.MapDropdown(data, mod.id, valueKey, function(value)
+        if value == OFF_CHOICE then return { [switch] = false }, switch end
+        return { [switch] = true, [valueKey] = value or "" }
+    end)
     return Finish(env, row, spec, proxy, data)
 end
 
@@ -233,11 +235,13 @@ function Editors.mirror(env, row, spec)
     local proxy = rule and mod.rows.Proxy(rule)
     local data = proxy and Data(env, spec, proxy)
     if not data then return 0 end
-    data.set = function(value)
+    local function Edits(value)
         local written, stored = {}, Stored(rule, value)
         for _, key in ipairs(spec.keys) do written[key] = stored end
-        P.SetMany(mod.id, written)
+        return written
     end
+    if data.kind == "dropdown" then P.MapDropdown(data, mod.id, spec.keys[1], Edits)
+    else data.set = function(value) P.SetMany(mod.id, Edits(value)) end end
     return Finish(env, row, spec, proxy, data)
 end
 
@@ -259,12 +263,12 @@ function Editors.aggregate(env, row, spec)
         if on and off then return MIXED end
         return on and ALL_ON or ALL_OFF
     end
-    data.set = function(value)
+    P.MapDropdown(data, mod.id, keys[1], function(value)
         if value ~= ALL_ON and value ~= ALL_OFF then return end
         local written = {}
         for _, key in ipairs(keys) do written[key] = value == ALL_ON end
-        P.SetMany(mod.id, written)
-    end
+        return written
+    end)
     return Finish(env, row, spec, proxy, data)
 end
 

@@ -18,9 +18,9 @@ local layoutRules = { tooltipDetails = { anchor = true, growth = true }, tooltip
 local Page = {}
 P.TooltipsPage = Page
 
-function P.TooltipAnchorMode()
+function P.TooltipAnchorMode(read)
     if not P.Available("tooltipDetails") or not P.Get("tooltipDetails", "enabled") then return end
-    local mode = P.Get("tooltipDetails", "anchor")
+    local mode = (read or P.Get)("tooltipDetails", "anchor")
     if mode == 2 or mode == 3 then return mode end
 end
 

@@ -169,6 +169,12 @@ function Rows.BarLook(data, overrideRow, overrideKey)
         if Available() and not P.Get(ID, overrideKey) then return FOLLOW end
         return get()
     end
+    local edits = data.previewValues
+    data.previewValues = function(value)
+        if value == FOLLOW then return { [overrideKey] = false } end
+        if edits then return edits(value) end
+        return { [data.id] = value }
+    end
     data.set = function(value)
         if value == FOLLOW then return overrideRow.set(false) end
         return set(value)

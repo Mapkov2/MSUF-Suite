@@ -232,7 +232,7 @@ end
 local RARE, COMMON, HOSTILE = { r = 0, g = .44, b = .87 }, { r = 1, g = 1, b = 1 }, { r = .8, g = .3, b = .22 }
 function P.TooltipPreviewBorderColor(preview, sample)
     if preview.restricted or not P.TooltipDetailsEnabled() then return nil end
-    local mode, color = P.Get("tooltipDetails", "borderColor")
+    local mode, color = P.PreviewValue("tooltipDetails", "borderColor")
     if sample.id == "item" and (mode == 2 or mode == 4) then color = sample.color == 3 and RARE or COMMON end
     if sample.id == "unit" and not preview.usesPanel and (mode == 3 or mode == 4) then
         color = sample.enemy and HOSTILE or DRUID
@@ -248,7 +248,7 @@ function P.TooltipPreviewHidden(preview, sample)
     local rule = HIDES[sample.id]
     if not rule or preview.usesPanel or P.Available("tooltipVisibility") ~= true
         or not P.Get("tooltipVisibility", "enabled") or not P.Get("tooltipVisibility", rule) then return nil end
-    return true, REVEAL_KEYS[P.Get("tooltipVisibility", "revealModifier")]
+    return true, REVEAL_KEYS[P.PreviewValue("tooltipVisibility", "revealModifier")]
 end
 
 local function NameColor(preview, sample)
@@ -257,8 +257,10 @@ local function NameColor(preview, sample)
     return DRUID
 end
 
-function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
+function P.PaintTooltipPreviewSample(preview, sample, rich, matching, sampling)
     local card, loot, header = preview.card, sample.id == "loot", preview.header
+    local unified = P.TooltipPreview.Setting(preview, "cardSurface") == "unified"
+    local native = P.TooltipPreview.Setting(preview, "borderMode") == "native"
     -- The Spell sample represents an action button with a displayable icon.
     local metadata = not preview.restricted or sample.id ~= "item" and sample.id ~= "spell"
     local icon = not loot and (metadata or sample.id == "spell") and sample.icon or nil
@@ -266,7 +268,7 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
     header.frame:SetPoint("TOPLEFT", preview.frame, "TOPLEFT", loot and 44 or 0, loot and -2 or 0)
     header.frame:SetPoint("TOPRIGHT", preview.frame, "TOPRIGHT", loot and -1 or 0, loot and -2 or 0)
     if rich then
-        card.SetUnifiedHeader(header, matching or not loot and card.Setting("cardSurface") == "unified")
+        card.SetUnifiedHeader(header, matching or not loot and unified)
         local kind = (metadata or sample.id == "spell") and sample.kind and sample.kind() or nil
         local level = metadata and sample.level and Tr("Item level %d"):format(sample.level) or nil
         card.Draw(header, name, icon, kind, level, classColor or metadata and sample.color or nil, loot and 42 or nil,
@@ -282,7 +284,7 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
     if classColor then preview.compact:SetTextColor(classColor.r, classColor.g, classColor.b)
     else preview.compact:SetTextColor(preview.palette.Title()) end
     preview.compact:SetShown(not rich)
-    local customOutline = (rich or matching or not loot and preview.palette.IsActive()) and card.Setting("borderMode") ~= "native"
+    local customOutline = (rich or matching or not loot and preview.palette.IsActive()) and not native
     local spec = (loot or customOutline) and preview.paintFill or preview.paintChrome
     if preview.surfaceSpec ~= spec then
         preview.skin.Surface.Attach(preview.frame, spec)
@@ -290,19 +292,19 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching)
     end
     preview.skin.Surface.SetVisible(preview.frame, not loot or matching)
     -- The card the game shapes (ItemTooltipCard.lua cardShape): a unified card with the Suite's own edge.
-    local shape = rich and not loot and customOutline and card.Setting("cardSurface") == "unified" and card.Shape() or nil
+    local shape = rich and not loot and customOutline and unified and card.Shape() or nil
     preview.skin.Surface.Shape(preview.frame, shape)
     preview.skin.Surface.Shape(header.frame, shape, header.background)
     preview.cardShape = shape
     preview.lootFill:SetShown(loot and not matching)
-    preview.lootEdge:SetShown(loot and (not rich and not matching or card.Setting("borderMode") == "native"))
+    preview.lootEdge:SetShown(loot and (not rich and not matching or native))
     preview.lootIcon:SetShown(loot)
     if loot then preview.lootIcon:SetTexture(sample.icon) end
     local height = rich and (preview.dragSize and preview.dragSize.height or card.HeaderHeight()) or 24
     preview.body:SetPoint("TOPLEFT", 14, -height - 10)
     preview.body:SetShown(not loot)
     local extra = P.PaintTooltipPreviewBody(preview, sample)
-    P.TooltipPositionPreview.PaintDetailHandles(preview, not loot)
+    if not sampling then P.TooltipPositionPreview.PaintDetailHandles(preview, not loot) end
     preview.frame:SetHeight(loot and 46 or height + 80 + extra)
     return extra
 end

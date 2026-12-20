@@ -104,11 +104,12 @@ local corners = {
     { "TOPRIGHT", -1, -1 }, { "TOPLEFT", 1, -1 },
 }
 
-function View.Mode(preview)
-    local global = P.TooltipAnchorMode()
+function View.Mode(preview, read)
+    read = read or P.Get
+    local global = P.TooltipAnchorMode(read)
     if not P.Available(ID) or not P.Get(ID, "enabled") then return end
     local source = Positions.byID[preview.positionSource]
-    local mode = source and P.Get(ID, source.mode)
+    local mode = source and read(ID, source.mode)
     if not mode or mode <= 1 then return global end
     if mode > 2 then return mode - 1, source end
 end
@@ -155,7 +156,7 @@ local function Projection(preview)
     local x, y = View.Keys(preview)
     local rules = P.catalog[ID].rules
     local source = preview.anchorSource
-    local corner = preview.anchorMode == 3 and (corners[P.Get(ID, source and source.direction or "growth")] or corners[1])
+    local corner = preview.anchorMode == 3 and (corners[P.PreviewValue(ID, source and source.direction or "growth")] or corners[1])
     local padding = preview.anchorMode == 4 and 44 or 24
     local scale = preview.displayScale or 1
     local roomX = math.max(1, preview.stage:GetWidth() - preview.frame:GetWidth() * scale - padding)
@@ -165,7 +166,7 @@ local function Projection(preview)
 end
 
 local function ParentSide(preview)
-    return Positions.sides[P.Get(ID, preview.anchorSource.side)] or Positions.sides[1]
+    return Positions.sides[P.PreviewValue(ID, preview.anchorSource.side)] or Positions.sides[1]
 end
 
 -- MSUF's own unit-frame tooltip anchor (host setting unitTooltipAnchor), which places unit-frame
@@ -200,10 +201,10 @@ local function PlaceUnanchored(preview, frame, scale, footer)
     PlaceCursor(preview, host == "CURSOR", 0, 0)
     if host and host ~= "CURSOR" then
         -- MSUF's fixed position and Blizzard's default both sit in a screen corner.
-        frame:SetPoint("BOTTOMRIGHT", preview.stage, "BOTTOMRIGHT", -12 / scale, (12 + footer) / scale)
+        P.PreviewCanvas.Anchor(preview.viewZoom, frame, "BOTTOMRIGHT", preview.stage, "BOTTOMRIGHT", -12 / scale, (12 + footer) / scale, scale)
         return
     end
-    frame:SetPoint("CENTER", preview.stage, "CENTER", 0, footer / (2 * scale))
+    P.PreviewCanvas.Anchor(preview.viewZoom, frame, "CENTER", preview.stage, "CENTER", 0, footer / (2 * scale), scale)
 end
 
 function View.Place(preview, x, y)
@@ -217,17 +218,19 @@ function View.Place(preview, x, y)
     if x == nil then x, y = View.Read(preview) end
     PlaceCursor(preview, preview.anchorMode == 2, x * sx, y * sy)
     if corner then
-        frame:SetPoint(corner[1], preview.stage, corner[1], corner[2] * (12 + math.abs(x) * sx) / scale,
-            (corner[3] * (12 + math.abs(y) * sy) + (corner[3] == 1 and footer or 0)) / scale)
+        P.PreviewCanvas.Anchor(preview.viewZoom, frame, corner[1], preview.stage, corner[1],
+            corner[2] * (12 + math.abs(x) * sx) / scale,
+            (corner[3] * (12 + math.abs(y) * sy) + (corner[3] == 1 and footer or 0)) / scale, scale)
     elseif preview.anchorMode == 4 then
         local side = ParentSide(preview)
         marker:ClearAllPoints()
-        marker:SetPoint(side[1], preview.stage, side[1], side[1] == "LEFT" and 20 or side[1] == "RIGHT" and -20 or 0,
+        P.PreviewCanvas.Anchor(preview.viewZoom, marker, side[1], preview.stage, side[1],
+            side[1] == "LEFT" and 20 or side[1] == "RIGHT" and -20 or 0,
             side[1] == "BOTTOM" and 20 + footer or side[1] == "TOP" and -20 or footer / 2)
         local dx, dy = side[1] == "RIGHT" and -x or x, side[1] == "TOP" and -y or y
         frame:SetPoint(side[1], marker, side[2], dx * sx / scale, dy * sy / scale)
     else
-        frame:SetPoint("CENTER", preview.stage, "CENTER", x * sx / scale, (y * sy + footer / 2) / scale)
+        P.PreviewCanvas.Anchor(preview.viewZoom, frame, "CENTER", preview.stage, "CENTER", x * sx / scale, (y * sy + footer / 2) / scale, scale)
     end
 end
 

@@ -107,11 +107,16 @@ end
 -- A pick in one undo step: the target's choice, and its module's old shape settings back at their defaults so the
 -- module draws what was picked (Shape Entry:Pick); one of its own shapes writes its key with the choice Like
 -- everything. A single setting goes through P.Set, which names the step after it.
-function P.ShapePick(target, item)
-    if P.Combat() then return false end
+local function ShapeEdits(target, item)
     local own = item.own
     local values = target:Pick(own and LIKE or item.value)
     if own then values[own.key] = item.value end
+    return values
+end
+
+function P.ShapePick(target, item)
+    if P.Combat() then return false end
+    local values = ShapeEdits(target, item)
     local key, value = next(values)
     if next(values, key) == nil then return P.Set(target.owner, key, value) end
     return P.SetMany(target.owner, values)
@@ -139,6 +144,10 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     local items, list, entries = P.ShapeChoices(target), {}, {}
     row.values = function() return P.ShapeValues(target, list, entries) end
     row.get = function() return P.ShapeValue(target) end
+    row.previewValues = function(value)
+        local item = items[tonumber(value)]
+        if item then return ShapeEdits(target, item) end
+    end
     row.set = function(value)
         local item = items[tonumber(value)]
         if item then return P.ShapePick(target, item) end

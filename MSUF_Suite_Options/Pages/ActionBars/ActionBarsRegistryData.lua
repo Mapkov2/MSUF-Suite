@@ -59,7 +59,7 @@ local function ReadVisibility(id, keys)
     return mode + 1
 end
 
-local function WriteVisibility(id, keys, choice)
+local function VisibilityValues(id, keys, choice)
     local shared, mode = choice[2], choice[3]
     local visibility = P.Suite.ActionBarEnum.VISIBILITY
     local bar = tonumber(keys[2]:match("^bar(%d+)Visibility$"))
@@ -76,7 +76,7 @@ local function WriteVisibility(id, keys, choice)
     else
         values = { [keys[1]] = false, [keys[2]] = mode }
     end
-    if values then return P.SetMany(id, values) end
+    return values
 end
 -- The shared mode's choices, and its write: a pick on All bars applies to every bar, so each bar follows the shared
 -- rules from then on. A bar's own mode stays stored, and a bar set to Never stays off.
@@ -86,14 +86,14 @@ local function SharedVisibilityChoices()
     return list
 end
 
-local function WriteSharedVisibility(id, keys, choice)
+local function SharedVisibilityValues(id, keys, choice)
     local values = { [keys[1]] = choice[2] }
     for index = 1, P.Suite.ActionBarCount do
         if P.Get(id, "bar" .. index .. "Visibility") ~= P.Suite.ActionBarEnum.VISIBILITY.NEVER then
             values["bar" .. index .. "UseGlobalVisibility"] = true
         end
     end
-    return P.SetMany(id, values)
+    return values
 end
 -- Bar 1 in forms (the keys: keep its page in every form, keep it in Moonkin Form): the second switch only
 -- counts while the first is off, as the catalog's disabledBy says.
@@ -124,6 +124,7 @@ Data[#Data + 1] = function(BITS, ALL)
             { "*Buttons", B12, "bar_layout", number = true, basics = true, searchWords = "button count slots" },
             { "*Rows", B12, "bar_layout", basics = true, editor = "arrangement",
                 searchWords = "buttons per row columns rows arrangement" },
+            { "*Size", B12, "bar_layout", number = true, basics = true },
             { "*Spacing", B12, "bar_layout", number = true, basics = true },
             { "*Vertical", B12, "bar_layout", editor = "barTools" },
         },
@@ -142,7 +143,7 @@ Data[#Data + 1] = function(BITS, ALL)
         },
         { "shown",
             { "*UseGlobalVisibility", B12, "bar_visibility", control = "visibility", basics = true, editor = "choice", label = "Show this bar",
-                searchWords = "add enable extra action bar", choices = VisibilityChoices(), readChoice = ReadVisibility, writeChoice = WriteVisibility,
+                searchWords = "add enable extra action bar", choices = VisibilityChoices(), readChoice = ReadVisibility, choiceValues = VisibilityValues,
                 shared = "visibility", sharedFirst = true },
             { "*Visibility", B12, "bar_visibility", presence = true, off = 6, control = "visibility", editor = "choice",
                 shared = "visibility", sharedFirst = true },
@@ -177,7 +178,7 @@ Data[#Data + 1] = function(BITS, ALL)
             { "*HideGamepad", B12, "bar_visibility", client = "forever" },
             { "*GroupOnly", B12, "bar_visibility" },
             { "globalVisibility", SH, "global_visibility", control = "sharedVisibility", editor = "choice",
-                choices = SharedVisibilityChoices(), writeChoice = WriteSharedVisibility },
+                choices = SharedVisibilityChoices(), choiceValues = SharedVisibilityValues },
         },
         Family("shown", SH, "global_visibility", { showWhen = "globalVisibility=7" }, "globalCondCombine", "globalCondCombat",
             "globalCondMounted", "globalCondTarget", "globalCondMouseover", "globalCondFocus", "globalCondFlying", "globalCondGroup"),
@@ -202,7 +203,6 @@ Data[#Data + 1] = function(BITS, ALL)
     return {
         { "buttons", "Buttons", "buttons", ALL, previewLink = "*Size", handles = "button", locked = true },
         { "size",
-            { "*Size", B12, "bar_layout", geometry = "size" },
             { "*HeightPercent", B10, "bar_layout", geometry = "height" },
         },
         { "look",

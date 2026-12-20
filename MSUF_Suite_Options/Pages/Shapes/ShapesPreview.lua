@@ -256,7 +256,7 @@ end
 -- family: every piece in it with `size` (a family tile), or nil: each piece in what its target draws with that
 -- family's strength and the dots of the targets with their own shape (the preview). A bar of MSUF's frames reads its
 -- part on a host that hands them out (its strength from a version 2 host, else the page's).
-function Scene.Paint(scene, family, size, lean)
+function Scene.Paint(scene, family, size, lean, sample)
     if family then
         for _, piece in ipairs(scene.pieces) do PAINT[piece.kind](piece, family, size, lean) end
         return
@@ -264,12 +264,16 @@ function Scene.Paint(scene, family, size, lean)
     local drawn, frames = scene.drawn, Bridge.FrameShapes()
     for id, dot in pairs(scene.dots) do
         local own
-        drawn[id], own = Drawn(id)
+        if sample and sample.target == id and not sample.own then
+            drawn[id], own = sample.shape or Shape.Global(), sample.shape ~= nil
+        else
+            drawn[id], own = Drawn(id)
+        end
         dot:SetShown(own)
     end
     for _, piece in ipairs(scene.pieces) do
         local f, l, s = drawn[piece.target], lean
-        if piece.part and frames then
+        if piece.part and frames and not (sample and sample.target == piece.target) then
             local part, _, partLean, strength = frames.Get(piece.part)
             if part ~= "mixed" then f, l, s = part, partLean or lean, strength end
         end

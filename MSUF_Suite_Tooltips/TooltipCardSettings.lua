@@ -61,8 +61,8 @@ function Card.TypeStyleChoice(kind)
     return "inherit"
 end
 
-function Card.TypeStyle(kind)
-    local choice = Card.TypeStyleChoice(kind)
+function Card.TypeStyle(kind, choice)
+    choice = choice or Card.TypeStyleChoice(kind)
     if choice ~= "inherit" then return choice end
     local base = Setting("presetBase")
     if base and base ~= "" then return PresetTypeStyle(base) end
@@ -72,9 +72,9 @@ function Card.TypeStyle(kind)
     return legacy and "custom" or "suite"
 end
 
-function Card.MatchesLootSurface()
-    local mode = Setting("lootSurface")
-    return mode == "match" or mode == "auto" and Card.TypeStyle("loot") == "custom"
+function Card.MatchesLootSurface(mode, style)
+    mode = mode or Setting("lootSurface")
+    return mode == "match" or mode == "auto" and (style or Card.TypeStyle("loot")) == "custom"
 end
 
 local function LayoutSettings()

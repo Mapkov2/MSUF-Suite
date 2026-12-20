@@ -78,8 +78,15 @@ local VITAL_LAYERS = {
 }
 
 -- True preview: the custom card shows only while the kind's style draws it in the game.
+function Preview.Setting(preview, field)
+    if field == preview.sampleField then return preview.sampleValue end
+    return preview.card.Setting(field)
+end
+
 local function IsDetailed(preview, sample)
-    return preview.card.TypeStyle(sample.id) == "custom"
+    local choice
+    if preview.sampleField == sample.id .. "Style" then choice = preview.sampleValue end
+    return preview.card.TypeStyle(sample.id, choice) == "custom"
 end
 
 local Paint, SelectTitle
@@ -558,15 +565,18 @@ local function BuildHandles(preview)
     end
 end
 
-local function RefreshAnchorMode(preview)
+local function RefreshAnchorMode(preview, sampling)
     local mode, source
     local layout = Preview.AnchorEditing(preview)
-    if layout then mode, source = Position.Mode(preview) end
+    if layout then mode, source = Position.Mode(preview, sampling and P.PreviewValue or nil) end
     if layout == preview.anchorEditor and mode == preview.anchorMode
-        and source == preview.anchorSource and preview.lastSource == preview.positionSource then return end
+        and source == preview.anchorSource and preview.lastSource == preview.positionSource
+        and (sampling or preview.anchorSurface:IsShown() == Position.CanMove(preview)) then return end
     preview.anchorMode, preview.anchorSource, preview.lastSource, preview.anchorEditor = mode, source, preview.positionSource, layout
-    preview.anchorSurface:SetShown(Position.CanMove(preview))
-    if Position.IsAnchor(preview, preview.kit:Selected()) then preview.kit:Release() end
+    if not sampling then
+        preview.anchorSurface:SetShown(Position.CanMove(preview))
+        if Position.IsAnchor(preview, preview.kit:Selected()) then preview.kit:Release() end
+    end
     Layout.Place(preview)
 end
 
@@ -582,7 +592,7 @@ local function FitHealthTextHandle(preview)
     handle:SetSize(math.max(14, math.min(text:GetStringWidth(), text:GetWidth()) + 3), math.max(10, text:GetStringHeight()))
 end
 
-local function PaintVitals(preview, sample)
+local function PaintVitals(preview, sample, sampling)
     if not preview.vitals then return end
     local unit = sample.id == "unit"
     local panel = preview.usesPanel
@@ -595,9 +605,11 @@ local function PaintVitals(preview, sample)
         preview.vitals.health:SetValue(0)
         preview.vitals.healthText:SetText(Tr("Dead"))
     end
-    FitHealthTextHandle(preview)
-    preview.handles.health:SetShown(preview.vitals.health:IsShown())
-    preview.handles.power:SetShown(preview.vitals.power:IsShown())
+    if not sampling then
+        FitHealthTextHandle(preview)
+        preview.handles.health:SetShown(preview.vitals.health:IsShown())
+        preview.handles.power:SetShown(preview.vitals.power:IsShown())
+    end
     if preview.insetHeight ~= height then
         preview.insetHeight = height
         Layout.Place(preview)
@@ -619,9 +631,10 @@ local function PaintBorderHandle(preview, loot, outlined)
     handle:SetShown(outline.frame:IsShown() or loot and lootEdge:IsShown() or kept)
 end
 
-Paint = function(preview)
+Paint = function(preview, sampling)
     if not preview.root:IsVisible() then return end
-    RefreshAnchorMode(preview)
+    sampling = sampling or P.PreviewChoice("tooltipDetails") ~= nil
+    RefreshAnchorMode(preview, sampling)
     for i, chip in ipairs(preview.chips or {}) do chip:SetActive(UNIT_CHOICES[i][2] == preview.selected) end
     local sample, card, header = SAMPLES[preview.selected], preview.card, preview.header
     preview.usesPanel = sample.id == "unit" and P.TooltipPreviewUsesPanel(preview)
@@ -629,19 +642,36 @@ Paint = function(preview)
         and P.Available("tooltipVisibility") == true and P.Get("tooltipVisibility", "enabled") == true)
     if preview.scaleLink then preview.scaleLink:SetShown(preview.scaleButton:IsShown()) end
     local loot, rich = sample.id == "loot", IsDetailed(preview, sample)
-    local matching = loot and card.MatchesLootSurface()
-    local extra = P.PaintTooltipPreviewSample(preview, sample, rich, matching)
+    local matching = loot and card.MatchesLootSurface(Preview.Setting(preview, "lootSurface"), rich and "custom" or "suite")
+    local extra = P.PaintTooltipPreviewSample(preview, sample, rich, matching, sampling)
     if preview.bodyExtra ~= extra then
         preview.bodyExtra = extra
         Layout.Place(preview)
     end
-    PaintVitals(preview, sample)
+    PaintVitals(preview, sample, sampling)
     local scale = preview.usesPanel and 1 or Position.Scale(preview) / 100
     if preview.nativeScale ~= scale then
         preview.nativeScale = scale
         Layout.Place(preview)
     end
     PlaceAnchor(preview)
+    local outline = preview.outline
+    -- Tooltip details' border color (item quality, class, reaction) wins over the title's color.
+    local r, g, b = P.TooltipPreviewBorderColor(preview, sample)
+    local outlined = rich or matching or not loot and preview.palette.IsActive() or r ~= nil
+    if outlined then
+        if r then -- the border color above
+        elseif rich then r, g, b = header.r, header.g, header.b
+        else r, g, b = preview.compact:GetTextColor() end
+        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape, Preview.Setting(preview, "borderMode"))
+    else outline.frame:Hide() end
+    -- Tooltip visibility hides this kind in the game: the sample dims, the bar says why.
+    local hidden, key = P.TooltipPreviewHidden(preview, sample)
+    preview.frame:SetAlpha(hidden and .35 or 1)
+    preview.bar.hint = hidden and (key and Tr("Hidden in the game · hold %s", true):format(Tr(key)) or "Hidden in the game") or nil
+    -- Hiding an editor handle invokes its OnHide and can clear the selection.
+    -- A temporary sample only paints the card, never its editing controls.
+    if sampling then return end
     local handles = preview.handles
     PlaceHit(handles.title, rich and header.title or preview.compact)
     PlaceHit(handles.header, rich and header.frame or preview.compact)
@@ -652,22 +682,8 @@ Paint = function(preview)
     handles.icon:SetShown(loot and preview.lootIcon:IsShown() or header.icon:IsShown())
     handles.rule:SetShown(header.rule:IsShown())
     handles.data:SetShown(not loot or rich)
-    local outline = preview.outline
-    -- Tooltip details' border color (item quality, class, reaction) wins over the title's color.
-    local r, g, b = P.TooltipPreviewBorderColor(preview, sample)
-    local outlined = rich or matching or not loot and preview.palette.IsActive() or r ~= nil
-    if outlined then
-        if r then -- the border color above
-        elseif rich then r, g, b = header.r, header.g, header.b
-        else r, g, b = preview.compact:GetTextColor() end
-        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape)
-    else outline.frame:Hide() end
     PaintBorderHandle(preview, loot, outlined)
     handles.background:Show()
-    -- Tooltip visibility hides this kind in the game: the sample dims, the bar says why.
-    local hidden, key = P.TooltipPreviewHidden(preview, sample)
-    preview.frame:SetAlpha(hidden and .35 or 1)
-    preview.bar.hint = hidden and (key and Tr("Hidden in the game · hold %s", true):format(Tr(key)) or "Hidden in the game") or nil
     if ShowBar(preview, preview.barNamed) then Layout.Place(preview) end
     Interaction.Refresh(preview.bar)
     if preview.selection and preview.selection:IsShown() then M.PreviewSelectionBar.Refresh(preview.stage) end
@@ -696,6 +712,15 @@ function Position.SelectSource(preview, source)
     if handle:IsVisible() and not P.Combat() then preview.kit:Select(handle) end
 end
 
+-- Card settings are owned by the tooltip engine, independently of catalog
+-- settings. Keep the trial on the options card and leave the inspector alone.
+function Preview.Try(field, value)
+    local preview = P.TooltipsPage.preview
+    if not preview then return end
+    preview.sampleField, preview.sampleValue = value ~= nil and field or nil, value
+    if not P.Combat() then Paint(preview, true) end
+end
+
 local function Build(ui, skin)
     local root = CreateFrame("Frame", nil, ui.header)
     root:SetAllPoints(ui.header)
@@ -704,6 +729,8 @@ local function Build(ui, skin)
     local preview = { ui = ui, skin = skin, card = skin.ItemTooltipCard, root = root, stage = stage,
         selected = ITEM, scenario = "normal", positionSource = "default", handles = {}, rowSettings = {}, rowAlias = {},
         palette = skin.TooltipPalette, samples = SAMPLES, center = CreateFrame("Frame", nil, root), movable = Movable }
+    P.PreviewChoice("tooltipDetails", root, Paint, preview, true)
+    P.PreviewChoice("tooltipVisibility", root, Paint, preview, true)
     preview.positionReference = stage:CreateTexture(nil, "ARTWORK")
     preview.positionReference:SetSize(24, 16)
     preview.positionReference:SetColorTexture(.31, .47, .59, 1)

@@ -121,13 +121,12 @@ local function PairData(id, row, pair, switch, rule)
     row.kind, row.values = "dropdown", { { value = 0, text = P.Tr("Off") } }
     for i, label in ipairs(rule.choices) do row.values[#row.values + 1] = { value = i, text = P.Tr(label) } end
     row.get = function() return P.Get(id, switch.key) and P.Get(id, rule.key) or 0 end
-    row.set = function(value)
+    P.MapDropdown(row, id, rule.key, function(value)
         value = tonumber(value)
-        if not value or P.Combat() then return end
-        if value == 0 then P.Set(id, switch.key, false) else
-            P.SetMany(id, { [switch.key] = true, [rule.key] = math.max(rule.min or 1, value) })
-        end
-    end
+        if not value then return end
+        if value == 0 then return { [switch.key] = false }, switch.key end
+        return { [switch.key] = true, [rule.key] = math.max(rule.min or 1, value) }
+    end)
 end
 
 local CURSOR = "cursorEffects"
@@ -139,15 +138,22 @@ local function Placement()
     return P.Get(CURSOR, "gcdOutside") and 2 or 1
 end
 
-function Cursor.Place(value)
+local function PlacementValues(value)
     value = tonumber(value)
-    if not value or value < 1 or value > 3 or P.Combat() then return end
-    P.SetMany(CURSOR, { showGCD = true, gcdDetached = value == 3, gcdOutside = value == 2 })
+    if value and value >= 1 and value <= 3 then
+        return { showGCD = true, gcdDetached = value == 3, gcdOutside = value == 2 }
+    end
+end
+
+function Cursor.Place(value)
+    local values = PlacementValues(value)
+    if values and not P.Combat() then P.SetMany(CURSOR, values) end
 end
 
 local function CursorRow(row, key)
     if key == "gcdDetached" then
-        row.kind, row.get, row.set = "dropdown", Placement, Cursor.Place
+        row.kind, row.get = "dropdown", Placement
+        P.MapDropdown(row, CURSOR, key, PlacementValues)
         row.values = {
             { value = 1, text = P.Tr("Inside") }, { value = 2, text = P.Tr("Outside") },
             { value = 3, text = P.Tr("Free positioning") },
