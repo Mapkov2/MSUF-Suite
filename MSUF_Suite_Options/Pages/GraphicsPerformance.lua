@@ -72,6 +72,7 @@ local function Choices(ctx, body, state, width, y, update)
         state.mode = value
         update()
     end, Meta(PRESET.key))
+    if P.supportsDropdownPreview then P.M.Widgets.BindDropdownPreview(preset, update) end
     P.M.AddTooltip(preset, Tr("Graphics preset"),
         Tr("Balanced changes your general settings; Raid / Dungeon only the separate instance settings."), { hook = true })
     y = y - 62
@@ -106,10 +107,11 @@ local function Content(ctx, builder, body)
     local state = ctx.suiteGraphicsChoices or { mode = "balanced" }
     ctx.suiteGraphicsChoices = state
     local rows, preview, feedback, apply, restore, previewY, bottom
-    local function Update()
+    local function Update(trial)
         if not preview then return end
-        rows = Graphics.Plan(state.mode, state)
-        P.SetTranslatedText(preview, PlanText(rows))
+        local plan = Graphics.Plan(trial or state.mode, state)
+        if not trial then rows = plan end
+        P.SetTranslatedText(preview, PlanText(plan))
         local height = math.max(14, math.ceil(preview:GetStringHeight() or 14))
         preview:SetHeight(height)
         if not apply then return end
