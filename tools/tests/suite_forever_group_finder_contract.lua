@@ -537,11 +537,24 @@ do
     for _, pane in ipairs(panes) do
         function pane:IsVisible() return visible[self] == true end
     end
-    local function Show(pane)
+    local showHooks = {}
+    local function NativeShow() end
+    for _, pane in ipairs({ browse, who }) do
+        function pane:GetScript(event) if event == "OnShow" then return NativeShow end end
+        function pane:HookScript(event, handler)
+            assert(event == "OnShow" and not showHooks[self], "duplicate finder pane hook")
+            showHooks[self] = handler
+        end
+    end
+    local function Reveal(pane, interrupted)
         for id, child in ipairs(panes) do
             visible[child] = child == pane
             if child == pane then LFGParentFrame.selectedTab = id end
         end
+        if not interrupted and showHooks[pane] then showHooks[pane](pane) end
+    end
+    local function Show(pane)
+        Reveal(pane)
         LFGParentFrame:UpdateTabs()
     end
     assert(adapter.Apply() and frames[LFGParentFrame])
@@ -549,7 +562,11 @@ do
         "hidden group finder panes were painted at load")
     for _, pane in ipairs(panes) do assert(fades[pane], "first opening lost its fade") end
     assert(adapter.Apply())
-    Show(LFGBrowseFrame)
+    -- A visible result pane must not depend on a later parent notification.
+    faded[browse.Inset.CustomBG], faded[browse.Bg], buttons[browse.RefreshButton] = nil, nil, nil
+    Reveal(browse)
+    assert(faded[browse.Inset.CustomBG] and faded[browse.Bg] and buttons[browse.RefreshButton],
+        "Browse first show left the native artwork, header and refresh button")
     assert(frames[LFGBrowseFrame] and not frames[LFGListingFrame] and not frames[LFGWhoListFrame],
         "opening Browse painted a sibling or missed its panel")
     for _ = 1, 25 do Show(LFGBrowseFrame) end
@@ -558,7 +575,7 @@ do
     assert(frames[LFGListingFrame] and not frames[LFGWhoListFrame] and activated == LFGListingFrame)
     function LFGWhoListFrame:IsProtected() return true, false end
     inCombat = true
-    Show(LFGWhoListFrame)
+    Reveal(who)
     assert(not frames[LFGWhoListFrame] and next(deferred), "combat protected pane painted or lost its request")
     inCombat = false
     local key, replay = next(deferred)
@@ -569,10 +586,29 @@ do
     adapter.Disable()
     visible = {}
     assert(adapter.Apply())
+    faded[who.BackgroundArt], faded[who.headerBackground], buttons[who.EditBox] = nil, nil, nil
+    Reveal(who)
+    assert(faded[who.BackgroundArt] and faded[who.headerBackground] and buttons[who.EditBox],
+        "Who first show left the native artwork, header and search box")
+    local whoCount = counters[who]
+    -- Native activity filtering can interrupt Browse before its OnShow hook.
+    Reveal(browse, true)
+    LFGParentFrame:UpdateTabs()
+    assert(frames[browse] and counters[browse] == 2, "parent selector missed interrupted Browse show")
+    for _ = 1, 25 do
+        Show(who)
+        Show(browse)
+    end
+    assert(counters[who] == whoCount and counters[browse] == 2, "tab switches repeated static skin work")
     adapter.Disable()
+    visible = {}
+    assert(adapter.Apply())
+    adapter.Disable()
+    Reveal(browse)
+    assert(not frames[browse], "disabled finder still painted a shown pane")
     Show(LFGListingFrame)
     assert(not frames[LFGListingFrame], "disabled pane retained deferred paint")
-    for _, pane in ipairs(panes) do pane.IsVisible = nil end
+    for _, pane in ipairs(panes) do pane.IsVisible, pane.GetScript, pane.HookScript = nil, nil, nil end
     namespace.MenuMotion = motion
     namespace.GenericWindows.TrackMenuMotion = previousTrack
     namespace.GenericWindows.ApplyFrame = original

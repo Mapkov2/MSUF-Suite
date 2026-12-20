@@ -473,9 +473,8 @@ local function SkinWho(who)
     RegisterRows(who.ScrollBox, "who", who.selectionBehavior)
 end
 
--- LFGParentFrame_SetActiveTab calls UpdateTabs after changing all three
--- panes. Observe the selector itself. Either native activity filter can
--- stop its pane's OnShow before a post-hook would be reached.
+-- Browse and Who own their first visible paint. UpdateTabs also runs after
+-- SetShown, covering a native activity filter that interrupts OnShow.
 local observed, pending = setmetatable({}, { __mode = "k" }), {}
 local paneNames = { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" }
 local painters = { SkinListing, SkinBrowse, SkinWho }
@@ -484,21 +483,25 @@ function ForeverGroupFinder.ObservedTabs(parent)
     if ForeverGroupFinder.active and observed[parent] then return paneNames end
 end
 
-local function SelectedPane(parent)
+local function ActivatePane(parent, shownID, shownPane)
     if not ForeverGroupFinder.active or not Safety.Public(parent) or parent ~= Kit.PublicValue(_G.LFGParentFrame)
         or Safety.IsForbidden(parent) then return end
-    local id = parent.selectedTab
+    local id = shownID or parent.selectedTab
     if not Safety.Public(id) then return end
     id = id or 1
     if not painters[id] then return end
-    local pane = select(id, CurrentPanes())
-    if not Safety.Public(pane) or not pane then return end
+    local pane = Kit.PublicValue(Safety.Field(_G, paneNames[id]))
+    if not pane or (shownPane and shownPane ~= pane) then return end
     if pending[id] then
         if not Enabled() or not CanPaintTarget(parent) or not CanPaintTarget(pane) or Kit.IsHidden(pane) then return end
         pending[id] = nil
         painters[id](pane)
     end
     NS.MenuMotion.ActivateDeferredPane(parent, pane)
+end
+
+local function SelectedPane(parent)
+    ActivatePane(parent)
 end
 
 local function ApplyPanes(parent, ...)
@@ -513,6 +516,9 @@ local function ApplyPanes(parent, ...)
                 -- Arm the native first-show fade before its selector runs.
                 NS.GenericWindows.TrackMenuMotion(pane, OWNER, false, true)
                 pending[id] = true
+                if id ~= 1 and Kit.HasShowHandler(pane) then
+                    Kit.DeferHidden(pane, ForeverGroupFinder, ActivatePane, parent, id, pane)
+                end
             else painters[id](pane) end
         end
     end
@@ -609,6 +615,7 @@ function ForeverGroupFinder.Disable()
     eventFrame:UnregisterEvent("ADDON_LOADED")
     NS.CombatGate.Cancel(OWNER .. ":refresh")
     pending[1], pending[2], pending[3] = nil, nil, nil
+    Kit.CancelHidden(ForeverGroupFinder)
     Browse.Disable()
     for scrollBox, registration in pairs(ForeverGroupFinder.scrollBoxes) do
         Kit.UnregisterRowCallback(scrollBox, registration.event, registration)
