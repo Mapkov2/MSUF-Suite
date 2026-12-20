@@ -208,7 +208,7 @@ local function Build(ctx)
         { label = "+ " .. Tr("Create new chat tab"), role = "success", enabled = Windows().CanCreate,
             press = Windows().CreateTab },
         { label = Tr("Rename chat tab"), enabled = Windows().CanEdit, press = Windows().OpenRenameMenu },
-        { label = Tr("Delete chat tabs"), role = "destructive", enabled = Windows().CanEdit, press = Windows().OpenDeleteMenu },
+        { label = Tr("Delete chat tabs"), role = "destructive", enabled = Windows().CanDelete, press = Windows().OpenDeleteMenu },
     }
     local actions = { page = PAGE, module = ID, searchMore = true, buttons = {
         { id = "resetChat", label = "Reset Chat", role = "destructive",
@@ -217,6 +217,12 @@ local function Build(ctx)
     }, switch = { page = PAGE, shown = function() return CurrentTab() == "looks" end }, flow = true }
     local page = {}
     actions.more = function(menu)
+        if P.Get(ID, "hideCombatLogTab") then
+            local restore = menu:CreateButton("|cff45dfab+ " .. Tr("Add Combat Log tab") .. "|r", function()
+                Windows().RestoreLog(CurrentPreview())
+            end)
+            restore:SetEnabled(not P.Combat())
+        end
         for _, item in ipairs(tabs) do
             local label = item.label
             if item.role == "success" then label = "|cff45dfab" .. label .. "|r" end

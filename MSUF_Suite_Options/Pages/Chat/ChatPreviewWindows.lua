@@ -17,13 +17,40 @@ end
 local DELETE_TABS = { title = Tr("Delete chat tabs"), action = Tr("Delete selected tabs"),
     key = "chat-delete-tabs", question = Tr("Delete these chat tabs?") }
 
+local function CanHideLog()
+    if S.ChatCanHideCombatLog and not P.Get("chat", "hideCombatLogTab") then return S.ChatCanHideCombatLog() end
+end
+
+function E.CanDelete()
+    if P.Combat() then return false end
+    return E.CanEdit() or CanHideLog() or false
+end
+
+function E.RestoreLog(ui)
+    if Busy(ui) or not P.Get("chat", "hideCombatLogTab") then return end
+    if P.Set("chat", "hideCombatLogTab", false) then Repaint(ui) end
+end
+
 function E.OpenDeleteMenu(ui, button)
     if Busy(ui) or not button then return end
     local rows = {}
-    if S.ChatDeletableTabs(rows) == 0 then return end
+    S.ChatDeletableTabs(rows)
     for _, item in ipairs(rows) do item.text = item.title .. "  #" .. item.index end
+    if CanHideLog() then rows[#rows + 1] = { hideLog = true, text = Tr("Combat Log (hide only)") } end
+    if #rows == 0 then return end
     P.OpenDeletePicker(button, rows, DELETE_TABS, function(picks)
-        S.ChatDeleteTabs(picks)
+        if Busy(ui) then return end
+        local close, hide = {}, false
+        for _, row in ipairs(picks) do
+            if row.hideLog then hide = true else close[#close + 1] = row end
+        end
+        if #close > 0 then S.ChatDeleteTabs(close) end
+        if hide then
+            local eligible, selected = CanHideLog()
+            if eligible and P.Set("chat", "hideCombatLogTab", true) and selected and P.M.ShowStatusFeedback then
+                P.M.ShowStatusFeedback(Tr("The Combat Log tab will hide when you switch tabs."), "ok", 3)
+            end
+        end
         Repaint(ui)
     end)
 end

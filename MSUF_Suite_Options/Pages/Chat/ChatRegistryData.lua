@@ -270,6 +270,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "look",
         { "hideTabArt", ALL, "tabs", basics = true },
+        { "hideCombatLogTab", ALL, "tabs", basics = true },
     },
     { "colors",
         { "tabActiveColor", ALL, "tabs", basics = true },

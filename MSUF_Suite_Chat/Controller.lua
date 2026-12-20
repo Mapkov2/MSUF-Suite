@@ -355,6 +355,7 @@ function M:Disable()
     C.HistoryDisable()
     -- Before the context restores the fonts it owns.
     C.ReleaseStoredFontSizes(self)
+    C.ReleaseCombatLogTab()
     for _, visual in pairs(self.visuals) do ReleaseWindow(self, visual) end
     ReleaseNativeControls(self)
     HideCopyDialog(self.copyDialog)

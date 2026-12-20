@@ -106,6 +106,32 @@ Check(groupX == dock:GetLeft() - second:GetLeft() and groupY == dock:GetBottom()
 Check(ui.parts.tabs[1].Text:GetText() == tab.Text:GetText() and ui.parts.tabs[2].Text:GetText() == secondTab.Text:GetText(), "native tab labels differ")
 Check(ui.parts.tabs[2].previewTabID == 7 and ui.parts.tabs[2].previewTabGeneration == C.TabGeneration(7),
     "the second displayed tab did not keep its native ID and generation")
+do
+    local log = env.CreateFrame("Frame", "ParityLog", env.UIParent)
+    function log:GetID() return 2 end
+    local logTab = env.CreateFrame("Frame", "ParityLogTab", log)
+    logTab:SetSize(85, 32)
+    logTab.Text = logTab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    logTab.Text:SetText("Combat Log")
+    env.ChatFrame2, env.ParityLogTab = log, logTab
+    dock.DOCKED_CHAT_FRAMES = { frame, log, second }
+    P.ChatPreviewPaint.Refresh(ui)
+    Check(ui.parts.nativeTabCount == 3 and ui.parts.tabs[2].previewTabID == 2, "visible log missing in preview")
+    M.hiddenCombatLogTab = logTab
+    local getText = secondTab.Text.GetText
+    secondTab.Text.GetText = function() return nil end
+    P.ChatPreviewPaint.Refresh(ui)
+    Check(ui.parts.tabs[2].Text:GetText() ~= "Combat Log", "an unreadable tab inherited the old log title")
+    secondTab.Text.GetText = getText
+    P.ChatPreviewPaint.Refresh(ui)
+    Check(ui.parts.nativeTabCount == 2 and ui.parts.tabs[2].previewTabID == 7 and ui.parts.tabs[2].visual.tabLine:IsShown()
+        and not ui.parts.tabs[3]:IsShown(), "hidden log shifted preview selection or left a third tab")
+    M.hiddenCombatLogTab = nil
+    P.ChatPreviewPaint.Refresh(ui)
+    Check(ui.parts.nativeTabCount == 3 and ui.parts.tabs[3].previewTabID == 7, "preview did not restore combat log")
+    dock.DOCKED_CHAT_FRAMES, env.ChatFrame2 = { frame, second }, nil
+    P.ChatPreviewPaint.Refresh(ui)
+end
 c.tabPadding = 1
 C.ApplyTabGeometry(M, { tabLabel = tab.Text }, tab)
 C.ApplyTabGeometry(M, { tabLabel = secondTab.Text }, secondTab)

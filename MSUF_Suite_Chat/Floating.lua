@@ -48,6 +48,63 @@ function C.TabGeneration(index)
     return generations[index] or 0
 end
 
+-- Only the built-in docked log. Never route it through Editable, PopInWindow
+-- or OpenNewWindow. Blizzard uses slot 2 for its filters even when inactive.
+local function CombatLogTab()
+    local frame = ChatFrame2
+    if not S.Public(frame) or not frame or NS.Safety.IsForbidden(frame) then return end
+    local log, docked, static = COMBATLOG, frame.isDocked, frame.isStaticDocked
+    if not S.Public(log) or log ~= frame or not S.Public(docked) or not docked or not S.Public(static) or not static then return end
+    local tab, primary, selected = ChatFrame2Tab, ChatFrame1Tab, GENERAL_CHAT_DOCK.selected
+    if not S.Public(selected) or not selected or not S.Public(tab) or not tab or not NS.Safety.CanAnchor(tab) then return end
+    if S.Public(primary) and primary and not NS.Safety.IsForbidden(primary) then return tab, primary, selected == frame end
+end
+
+function S.ChatCanHideCombatLog()
+    if NS.InCombat() or not M.active then return false end
+    local tab, _, selected = CombatLogTab()
+    return tab ~= nil, selected
+end
+
+function C.ReleaseCombatLogTab()
+    local tab = M.hiddenCombatLogTab
+    if not tab then return end
+    M.hiddenCombatLogTab = nil
+    local context = M.context
+    context:RestorePoints(tab)
+    context:RestoreProperty(tab, "SetScale")
+    context:RestoreProperty(tab, "SetMouseClickEnabled")
+    context:RestoreProperty(tab, "SetMouseMotionEnabled")
+    context:RestoreProperty(tab, "SetShown")
+end
+
+-- Called only by the existing unlocked dock layout. Blizzard's scroll child
+-- follows the right edge of the last static tab even when the button is hidden.
+-- Keep that edge at General, without touching the dock list, selection or input.
+function C.UpdateCombatLogTab()
+    local tab, primary, selected
+    if M.config.hideCombatLogTab then tab, primary, selected = CombatLogTab() end
+    -- Overflow and gamepad navigation can still select this tab. Let the
+    -- player leave it through Blizzard's controls before collapsing it again.
+    if selected or M.hiddenCombatLogTab ~= tab then C.ReleaseCombatLogTab() end
+    if selected or not tab then return end
+    local shown = tab:IsShown()
+    if not S.Public(shown) or not shown and not M.hiddenCombatLogTab then return end
+    local context = M.context
+    if not M.hiddenCombatLogTab then
+        -- FCFDock_UpdateTabs can show the button again during lockdown. Its
+        -- local scale and mouse flags survive that pass. Use the Suite mute
+        -- scale without changing the parent or running any combat handler.
+        M.hiddenCombatLogTab = tab
+        context:Property(tab, "IsMouseClickEnabled", "SetMouseClickEnabled", false)
+        context:Property(tab, "IsMouseMotionEnabled", "SetMouseMotionEnabled", false)
+        context:Property(tab, "GetScale", "SetScale", .001)
+    end
+    if shown then context:Property(tab, "IsShown", "SetShown", false) end
+    context:Anchor(tab, "RIGHT", primary, "RIGHT", 0, 0)
+    return tab
+end
+
 local function Editable(index)
     local frame = _G["ChatFrame" .. index]
     if frame and not NS.Safety.IsForbidden(frame) and not frame.isTemporary

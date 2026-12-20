@@ -123,7 +123,7 @@ local Data = {
                 .. " keywordAlerts:guild keywordAlerts:say keywordAlerts:channels keywordAlerts:cooldown keywordAlerts:sound",
         },
         tabs = {
-            ["Style"] = "hideTabArt",
+            ["Style"] = "hideTabArt hideCombatLogTab",
             ["More"] = "tabPanelGap",
             ["Colors"] = "tabActiveColor tabInactiveColor tabClassColor coloredUnreadTabs",
             ["Place and size"] = "tabPanel tabPadding tabGap tabFont",

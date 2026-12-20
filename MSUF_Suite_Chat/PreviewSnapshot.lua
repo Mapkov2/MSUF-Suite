@@ -80,13 +80,20 @@ local function TabMetrics(info, tab, dock)
 end
 
 local function Tabs(parts, dock, frame)
-    local changed = false
     parts.nativeTabs = parts.nativeTabs or {}
-    local count = #dock.DOCKED_CHAT_FRAMES
-    count = math.min(64, math.max(1, count))
-    changed = Store(parts, "nativeTabCount", count) or changed
+    local docked, skip = dock.DOCKED_CHAT_FRAMES, nil
+    local count = math.min(64, math.max(1, #docked))
+    if C.M.hiddenCombatLogTab and S.Public(ChatFrame2) then
+        for i = 2, count do
+            if S.Public(docked[i]) and docked[i] == ChatFrame2 then
+                skip, count = i, count - 1
+                break
+            end
+        end
+    end
+    local changed = Store(parts, "nativeTabCount", count)
     for index = 1, count do
-        local nativeFrame = dock.DOCKED_CHAT_FRAMES[index]
+        local nativeFrame = docked[skip and index >= skip and index + 1 or index]
         nativeFrame = nativeFrame or index == 1 and frame
         local name = nativeFrame and nativeFrame:GetName()
         local tab = S.PublicText(name) and _G[name .. "Tab"]
@@ -105,7 +112,12 @@ local function Tabs(parts, dock, frame)
                 changed = Font(info, tab.Text, "font") or changed
                 changed = TabMetrics(info, tab, dock) or changed
                 local label = tab.Text:GetText()
-                if S.PublicText(label) then changed = Store(info, "label", label) or changed end
+                if S.PublicText(label) then
+                    changed = Store(info, "label", label) or changed
+                elseif info.tabID ~= tabID then
+                    -- A restricted whisper can move into the old log's slot.
+                    changed = Store(info, "label", "") or changed
+                end
             end
         end
         if info then

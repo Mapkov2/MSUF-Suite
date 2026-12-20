@@ -1111,6 +1111,7 @@ do
         more:GetScript("OnClick")(more)
         P.AnchoredContextMenu = old
         rail.create = assert(items["|cff45dfab+ " .. P.Tr("Create new chat tab") .. "|r"], "missing green create action")
+        rail.restore = items["|cff45dfab+ " .. P.Tr("Add Combat Log tab") .. "|r"]
         rail.rename = assert(items[P.Tr("Rename chat tab")], "missing rename action")
         rail.delete = assert(items["|cffff6868" .. P.Tr("Delete chat tabs") .. "|r"], "missing red delete action")
     end
@@ -1290,6 +1291,55 @@ do
     confirm()
     Check(popped[1] == loot and popped[2] == trade and #Detached() == 0,
         "delete did not use Blizzard's close action for both selected windows")
+    -- Reserved slot 2 uses a profile preference, even when no ordinary tab can be created or removed.
+    local previous, active = P.S.ChatCanHideCombatLog, true
+    P.S.ChatCanHideCombatLog = function() return active end
+    tabSlot = false
+    Refresh()
+    Check(rail.delete.enabled and not rail.rename.enabled and not rail.restore, "log only enabled the wrong tab actions")
+    local function PickLog()
+        OpenDelete()
+        Check(#popup.snapshot == 1 and P.HM.GetControlLabel(first):GetText() == P.Tr("Combat Log (hide only)"),
+            "combat log is missing or presented as a destructive operation")
+        first:GetScript("OnClick")(first)
+        popup.apply:GetScript("OnClick")(popup.apply)
+        return confirm
+    end
+    local stale = PickLog()
+    active = false
+    stale()
+    Check(not P.Get("chat", "hideCombatLogTab"), "stale confirmation hid a detached combat log")
+    active = true
+    local blocked = PickLog()
+    combat = true
+    blocked()
+    combat = false
+    Check(not P.Get("chat", "hideCombatLogTab"), "confirmation hid the log in combat")
+    PickLog()()
+    Refresh()
+    Check(P.Get("chat", "hideCombatLogTab") and #popped == 2 and not rail.delete.enabled and not rail.rename.enabled,
+        "hide did not preserve the native combat log")
+    Check(rail.restore and rail.restore.enabled and not rail.create.enabled, "full chat prevented adding the log back")
+    combat = true
+    rail.restore.click()
+    combat = false
+    Check(P.Get("chat", "hideCombatLogTab"), "combat allowed restoring the log")
+    rail.restore.click()
+    Refresh()
+    Check(not P.Get("chat", "hideCombatLogTab") and not rail.restore and rail.delete.enabled and #popped == 2,
+        "Add did not restore the reserved tab")
+    trade.isDocked = true
+    Refresh()
+    OpenDelete()
+    Check(#popup.snapshot == 2, "mixed picker omitted the log or a user tab")
+    first:GetScript("OnClick")(first)
+    second:GetScript("OnClick")(second)
+    popup.apply:GetScript("OnClick")(popup.apply)
+    confirm()
+    Check(#popped == 3 and popped[3] == trade and P.Get("chat", "hideCombatLogTab"),
+        "mixed selection must delete only the user tab and preserve the log")
+    P.ChatPreviewWindows.RestoreLog(ui)
+    P.S.ChatCanHideCombatLog, tabSlot = previous, true
     P.ContextMenu, P.Confirm, P.OpenDeletePicker = context, confirmDialog, openPicker
 end
 

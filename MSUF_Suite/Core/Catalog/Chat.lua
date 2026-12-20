@@ -226,6 +226,8 @@ B.Section(id, "tabs", "Tabs and accent", {
     B.Color("tabActiveBorder", "Active tab border", initial.accentColor),
     B.Color("tabInactiveBorder", "Inactive tab border", initial.borderColor),
     B.Bool("hideTabArt", "Hide Blizzard tab backgrounds", false),
+    B.Tooltip(B.Bool("hideCombatLogTab", "Hide Combat Log tab", false),
+        "The Combat Log tab stays visible while selected or detached."),
     B.Bool("tabPanel", "Inside the chat window", initial.tabPanel),
     B.Bool("headerClock", "Show clock in chat header", false),
     B.Bool("headerClock24Hour", "Use 24-hour chat clock", false),

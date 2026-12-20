@@ -765,30 +765,28 @@ function C.DockGeometry()
         for tab, visual in pairs(M.tabs) do ApplyTabWidth(M, visual, tab) end
     end
     local context, gap = M.context, M.config.tabGap
-    if gap <= 0 then
-        for tab in pairs(spacedTabs) do
+    local hidden
+    if M.config.hideCombatLogTab or M.hiddenCombatLogTab then hidden = C.UpdateCombatLogTab() end
+    if hidden then spacedTabs[hidden] = nil end
+    for tab in pairs(spacedTabs) do
+        local visual = M.tabs[tab]
+        if gap <= 0 or visual and not visual.frame.isDocked then
             context:RestorePoints(tab)
             spacedTabs[tab] = nil
         end
+    end
+    if gap <= 0 then
         C.PositionTabs(M)
         C.UpdateWhisperArrows(GENERAL_CHAT_DOCK)
         return
     end
-    -- GENERAL_CHAT_DOCK exists from the start on both clients (FloatingChatFrame.xml).
-    local docked = _G.GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES
-    for tab in pairs(spacedTabs) do
-        local visual = M.tabs[tab]
-        if visual and not visual.frame.isDocked then
-            context:RestorePoints(tab)
-            spacedTabs[tab] = nil
-        end
-    end
+    local docked = GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES
     local lastStatic, lastDynamic
     for i = 1, math.min(#docked, 64) do
         local frame = docked[i]
         if not NS.Safety.IsForbidden(frame) then
             local tab = ChatTab(frame)
-            if not NS.Safety.IsForbidden(tab) then
+            if not NS.Safety.IsForbidden(tab) and tab ~= hidden then
                 local last = frame.isStaticDocked and lastStatic or lastDynamic
                 if last then
                     context:Anchor(tab, "LEFT", last, "RIGHT", 1 + gap, 0)

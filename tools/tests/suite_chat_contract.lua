@@ -1401,6 +1401,83 @@ module.config.tabGap = 0
 module:Refresh()
 assert(not ctx.anchors[ChatFrame2Tab], "turning the tab gap off kept the moved tab")
 do
+    local C, dock = private.Chat, GENERAL_CHAT_DOCK
+    local selected, original = dock.selected, ChatFrame2Tab.points
+    dock.selected, COMBATLOG = ChatFrame1, ChatFrame2
+    ChatFrame2Tab:Show()
+    ChatFrame2Tab:ClearAllPoints()
+    ChatFrame2Tab:SetPoint("LEFT", ChatFrame1Tab, "RIGHT", 1, 0)
+    local frames, content = dock.DOCKED_CHAT_FRAMES, ChatFrame2:IsShown()
+    local previousScale = ChatFrame2Tab:GetScale()
+    ChatFrame2Tab:SetScale(.9)
+    local eligible, current = S.ChatCanHideCombatLog()
+    assert(eligible and not current, "a docked combat log is missing in Delete chat tabs")
+    COMBATLOG = nil
+    assert(not S.ChatCanHideCombatLog(), "slot 2 without the Blizzard log was offered for hiding")
+    COMBATLOG = ChatFrame2
+    ChatFrame2.isDocked = "secret"
+    assert(not S.ChatCanHideCombatLog(), "a restricted window was offered for hiding")
+    ChatFrame2.isDocked = 1
+    module.config.hideCombatLogTab = true
+    C.DockGeometry()
+    local function Hidden()
+        local point, parent, edge, x = ChatFrame2Tab:GetPoint(1)
+        assert(not ChatFrame2Tab:IsShown() and point == "RIGHT" and parent == ChatFrame1Tab and edge == "RIGHT" and x == 0,
+            "the hidden combat log left a gap or click target")
+        assert(dock.selected == ChatFrame1 and frames == dock.DOCKED_CHAT_FRAMES and frames[2] == ChatFrame2
+            and ChatFrame2.isDocked == 1 and ChatFrame2:IsShown() == content, "hiding the tab changed the native chat")
+    end
+    Hidden()
+    ChatFrame2Tab:Show()
+    ChatFrame2Tab:ClearAllPoints()
+    ChatFrame2Tab:SetPoint("LEFT", ChatFrame1Tab, "RIGHT", 1, 0)
+    -- Native FCFDock_UpdateTabs shows and repositions every tab. While
+    -- locked there must be no Suite callback needed to keep it collapsed.
+    assert(ChatFrame2Tab:GetScale() <= .001 and not ChatFrame2Tab:IsMouseClickEnabled()
+        and not ChatFrame2Tab:IsMouseMotionEnabled(), "native reflow revived the hidden combat log in combat")
+    module.config.tabGap = 5
+    dockTabsHook(dock)
+    Hidden()
+    dock.selected = ChatFrame2
+    dockTabsHook(dock)
+    assert(select(2, S.ChatCanHideCombatLog()) and ChatFrame2Tab:IsShown() and select(4, ChatFrame2Tab:GetPoint(1)) == 6,
+        "gamepad selection stranded the log")
+    dock.selected = ChatFrame1
+    dockTabsHook(dock)
+    Hidden()
+    local queue, queued = S.Queue, 0
+    S.Queue = function() queued = queued + 1 end
+    local forbidden = NS.Safety.CanAnchor
+    NS.Safety.CanAnchor = function() error("combat touched tab geometry") end
+    inCombat = true
+    module.config.hideCombatLogTab = false
+    assert(not S.ChatCanHideCombatLog())
+    C.DockGeometry()
+    lockdown = true
+    C.DockGeometry()
+    inCombat, lockdown = false, false
+    S.Queue, NS.Safety.CanAnchor = queue, forbidden
+    assert(queued == 2, "combat bypassed the existing layout gate")
+    Hidden()
+    module.config.tabGap = 0
+    C.DockGeometry()
+    assert(ChatFrame2Tab:IsShown() and select(4, ChatFrame2Tab:GetPoint(1)) == 1 and ChatFrame2Tab:GetScale() == .9
+        and ChatFrame2Tab:IsMouseClickEnabled() and ChatFrame2Tab:IsMouseMotionEnabled(), "Add did not restore the original tab")
+    module.config.hideCombatLogTab = true
+    C.DockGeometry()
+    ChatFrame2.isDocked = nil
+    C.DockGeometry()
+    assert(not S.ChatCanHideCombatLog() and ChatFrame2Tab:IsShown(), "an undocked combat log stayed hidden")
+    ChatFrame2.isDocked = 1
+    C.DockGeometry()
+    Hidden()
+    C.ReleaseCombatLogTab()
+    assert(ChatFrame2Tab:IsShown() and not ctx.anchors[ChatFrame2Tab] and ChatFrame2Tab:GetScale() == .9
+        and ChatFrame2Tab:IsMouseMotionEnabled(), "disable left the tab hidden or shifted")
+    ChatFrame2Tab:SetScale(previousScale)
+    module.config.hideCombatLogTab, dock.selected, ChatFrame2Tab.points = false, selected, original
+end
+do
     local dock = GENERAL_CHAT_DOCK
     local previousScrollFrame, previousHeight = dock.scrollFrame, module.config.tabHeight
     local child, scrollFrame = Frame("GeneralDockScrollChild"), Frame("GeneralDockScrollFrame")
