@@ -374,9 +374,7 @@ end
 -- appended later still runs on it.
 local function CopyMigrationState(source, target)
     local revision, flags = Suite.Suite.MigrationState(source)
-    if revision then
-        target.revision = math.min(revision, Suite.Suite.MigrationRevision)
-    end
+    if revision then target.revision = math.min(revision, Suite.Suite.MigrationRevision) end
     if flags then
         for key, value in pairs(flags) do target[key] = value end
     end
@@ -791,18 +789,22 @@ function IO.PrepareLegacyProfile(text)
     return IO.PrepareTable(envelope.payload, true)
 end
 
--- Cached preset module reader; returns a fresh copy so callers cannot mutate the cache.
+-- Preset readers get a private copy. A migrating reader also needs the revision that owns its retired settings.
 local rawModuleCache = {}
-function IO.RawModule(text, id)
+function IO.RawModule(text, id, state)
     if type(text) ~= "string" or type(id) ~= "string" or text:sub(1, #IO.prefix) ~= IO.prefix then return nil end
-    local modules = rawModuleCache[text]
-    if not modules then
+    local data = rawModuleCache[text]
+    if not data then
         local _, decode = IO.StorageCodec()
         local envelope = decode and decode(text:sub(#IO.prefix + 1))
-        local suite = type(envelope) == "table" and type(envelope.profile) == "table" and envelope.profile.suite
-        modules = type(suite) == "table" and type(suite.modules) == "table" and suite.modules or nil
-        if modules then rawModuleCache[text] = modules end
+        if type(envelope) ~= "table" or envelope.addon ~= "MSUF_Suite" or envelope.format ~= 1 then return nil end
+        data = type(envelope.profile) == "table" and envelope.profile.suite
+        if type(data) ~= "table" or data.schema ~= 1 or type(data.modules) ~= "table" then return nil end
+        if not state then rawModuleCache[text] = data end
     end
-    local raw = modules and modules[id]
-    return type(raw) == "table" and Suite.CopyValue(raw) or nil
+    local raw = data.modules[id]
+    if not state then return type(raw) == "table" and Suite.CopyValue(raw) or nil end
+    CopyMigrationState(data, state)
+    local settings = {}
+    if type(raw) == "table" and not CopySettings(Suite.SuiteCatalog[id], raw, settings) then return settings end
 end

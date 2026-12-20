@@ -212,6 +212,12 @@ local function BuildLegacyIndex()
     Kinds.Each(function(legacy, _, stored) legacyOf[stored] = legacy end)
 end
 
+-- The look gallery also needs to distinguish real per-type keys from global CVars with the same prefix.
+function Registry.IsPlateKey(key)
+    if not legacyOf then BuildLegacyIndex() end
+    return legacyOf[key] ~= nil
+end
+
 local function LegacyName(name)
     if Kinds.BitsOf[name] then return name end
     if not legacyOf then BuildLegacyIndex() end

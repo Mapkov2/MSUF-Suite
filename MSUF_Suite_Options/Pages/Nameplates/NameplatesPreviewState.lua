@@ -188,7 +188,7 @@ function State.Resolve()
     local config = P.S.Config(ID)
     -- Dropdown choices already own a private table, valid for this paint only.
     if paintConfig and paintConfig ~= config then resolved = paintConfig return end
-    for key in pairs(snapshot) do snapshot[key] = nil end
+    wipe(snapshot)
     for key, value in pairs(config) do snapshot[key] = value end
     resolved, revision = snapshot, P.dataRevision
 end

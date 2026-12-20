@@ -784,8 +784,12 @@ local function Prepared(preset)
 end
 
 -- The module settings of a setup layout as the installer would set them ("modernDark"), or nil when the client
--- has no such preset. A fresh decode: callers keep it read-only and cache what they need.
-function Presets.LayoutModules(layout)
+-- has no such preset. The two plate cards only need their appearance keys from the bundled layouts.
+function Presets.LayoutModules(layout, plateKeys)
+    if plateKeys and (layout == "modernDark" or layout == "blizzard") then
+        local plates = Suite.NameplateProfiles.PresetLook(layout, plateKeys)
+        if plates then return { nameplates = plates } end
+    end
     local profile = Prepared({ layout = layout })
     return profile and profile.suite.modules or nil
 end

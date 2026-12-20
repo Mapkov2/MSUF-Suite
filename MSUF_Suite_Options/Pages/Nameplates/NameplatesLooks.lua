@@ -42,7 +42,7 @@ local FRIENDLY = {
 }
 
 ------------------------------------------------------------------ what a look writes
-local keys, layoutValues = nil, {}
+local keys, layoutValues, lookKeys = nil, {}, {}
 
 -- Appearance only: colors, textures, fonts and their outline or shadow, borders, frames, glow, bar shapes and the
 -- color rules. The Classic card also owns its centered names and ringed levels so Current look can undo them.
@@ -77,18 +77,23 @@ end
 -- with a color clears it (Suite.lua StoreValues), so Current look must put it back.
 function Looks.Keys()
     if keys then return keys end
-    local look, Kinds = P.catalog[ID].look, P.Suite.NameplateKinds
-    local owners, seen = {}, { classStyle = true }
+    local spec, Kinds = P.catalog[ID], P.Suite.NameplateKinds
+    local look, seen = spec.look, { classStyle = true }
+    local IsPlateKey = P.NameplatesRegistry.IsPlateKey
     keys = { "classStyle" }
     local function Add(key, explicit)
-        local rule = P.catalog[ID].rules[key]
-        if not seen[key] and rule and (explicit or owners[look.keyFor(key) or ""]) and Looks.Appearance(key, rule) then
-            seen[key] = true
-            keys[#keys + 1] = key
-        end
+        if seen[key] then return end
+        local rule = spec.rules[key]
+        if not rule or not (explicit or IsPlateKey(key)) then return end
+        -- A rejected key may also occur in several presets.
+        seen[key] = true
+        if Looks.Appearance(key, rule) then keys[#keys + 1] = key end
     end
-    for _, kind in ipairs(KINDS) do owners[Kinds.Key(kind, "look")] = true end
-    for key in pairs(owners) do Add(key) end
+    for _, kind in ipairs(KINDS) do
+        local key = Kinds.Key(kind, "look")
+        lookKeys[key] = true
+        Add(key)
+    end
     for key in pairs(look.visualKeys) do Add(key) end
     for _, preset in pairs(look.presets or {}) do
         for key in pairs(preset) do Add(key) end
@@ -111,7 +116,7 @@ local function PresetValues(choice)
     if not preset then return nil end
     local values = {}
     for _, key in ipairs(Looks.Keys()) do
-        if look.keyFor(key) == key then values[key] = choice
+        if lookKeys[key] then values[key] = choice
         elseif not ClassicExtra(key) and preset[key] ~= nil then values[key] = preset[key] end
     end
     return values
@@ -122,7 +127,7 @@ end
 local function LayoutValues(layout)
     local cached = layoutValues[layout]
     if cached ~= nil then return cached or nil end
-    local modules = P.Suite.Presets.LayoutModules(layout)
+    local modules = P.Suite.Presets.LayoutModules(layout, Looks.Keys())
     local plates = modules and modules.nameplates
     local values = false
     if type(plates) == "table" then
@@ -237,7 +242,7 @@ local function Available(item)
     end
 end
 
--- Each setup card reads a complete profile. Prepare at most one per frame, including unavailable layouts.
+-- Prepare at most one setup card per frame, including unavailable layouts.
 local function PrepareLayout()
     for _, card in ipairs(CARDS) do
         if type(card.key) == "string" and card.key ~= CLASSIC and layoutValues[card.key] == nil then

@@ -53,6 +53,7 @@ local function BindStatic(_, handle)
     handle:EnableMouseWheel(false)
 end
 
+-- Group samples keep the aura anchors. BuildAurasAndPower skips icons on the permanently hidden rows.
 local function LayerOn(editor, key)
     if key == "guides" or key == "enemyPower" or key == "castTarget" or key == "buffs" or key == "controlAura" then
         return false
@@ -82,7 +83,7 @@ end
 function Multi.Plate(editor, info, x, y)
     local sample = P.NameplatesPreview.Sample(editor, info.side, 0)
     sample.baseHealth, sample.state.health, sample.state.cast = info.health, info.health, info.cast == true
-    sample.castProgress:SetValue(57)
+    if sample.castProgress then sample.castProgress:SetValue(57) end
     sample.cell:ClearAllPoints()
     sample.cell:SetPoint("CENTER", editor.stage, "CENTER", x or 0, y or 0)
     return sample

@@ -5,11 +5,12 @@ local Style, Tr = P.Suite.NameplateStyle, P.Tr
 local function State() return P.NameplatesPreviewState end
 
 function Markers.BindTarget(editor, sample)
+    sample.targetVisual = {}
+    if sample.static then return end
     local prefix, cell = sample.prefix, sample.cell
     local primary = CreateFrame("Button", nil, cell)
     local right = CreateFrame("Button", nil, cell)
     local pair = CreateFrame("Button", nil, cell)
-    sample.targetVisual = {}
     sample.primaryArrow, sample.rightArrow, sample.targetPair = primary, right, pair
     editor:Bind(pair, prefix .. ".targetPair", Tr("Target arrows"), "enemyTargetOffsetX", "enemyTargetOffsetY", "enemyMarkers")
     editor:Bind(primary, prefix .. ".target", Tr("Primary target arrow"),
@@ -42,6 +43,7 @@ function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample
         target.bossTargetLayout = "BOTH_IN"
     end
     local marker = Style.PaintTarget(sample.targetVisual, sample.bar, visible, target, sample.cell, rightGap, leftGap)
+    if sample.static then return end
     local size = target and target.bossTargetSize
     PlaceHandle(sample.primaryArrow, marker, size, visible)
     local right
@@ -53,6 +55,31 @@ function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample
     if positionSample == "targetPair" then
         sample.primaryArrow:Hide()
         sample.rightArrow:Hide()
+    end
+end
+
+function Markers.Render(editor, s, m)
+    local state = State()
+    local Get = state.Value
+    local prefix, status = s.prefix, editor.statusSample
+    for i = 1, #s.markers do
+        local marker = s.markers[i]
+        -- A plate type that has no copy of the marker's settings has no such marker.
+        local own = state.SettingKey(m.scope, marker.enabledKey) ~= nil
+        if own then
+            local size = Get(m, marker.size)
+            marker.handle:SetSize(size, size)
+            Style.PlaceMarker(marker.handle, s.bar, marker.kind, Get(m, marker.x), Get(m, marker.y),
+                Get(m, prefix .. (marker.kind == "elite" and "EliteMarkerAnchor" or "QuestMarkerAnchor")))
+            Style.PaintMarker(marker.icon, marker.kind, size, Get(m, marker.color), m.role == 4 and "boss" or "elite")
+        end
+        marker.handle:SetShown(own and not (m.skinDisabled or m.namesOnly)
+            and editor:LayerOn(marker.kind .. "Marker") and Get(m, "look") ~= 2
+            and (Get(m, marker.enabledKey) or editor.statusOffsetSample == marker.kind)
+            and (editor.showAll or not status or status == marker.kind) and (status == marker.kind or editor.showAll
+                or editor.allStatusSamples == true or prefix == "friendly" and m.friendlyNPC or marker.roles[m.role] == true))
+        marker.handle:EnableMouse(not s.static)
+        marker.back:Hide()
     end
 end
 

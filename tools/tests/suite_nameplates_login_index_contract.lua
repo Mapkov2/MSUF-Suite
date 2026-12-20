@@ -2,7 +2,7 @@
 -- NameplatesRegistry.BuildIndexes): the registry index, the stored-key index and the plate types' view plans.
 -- 1. Join the host's login preload even if it is already loaded. A late attach stays cold until menu open.
 -- 2. Combat skips preloading. A refused editor load builds nothing and a later menu open retries it.
--- 3. The first Nameplates click reuses the tables built at login, a second step keeps them, and they are
+-- 3. Opening Enemy and All reuses the tables built at login, a second step keeps them, and they are
 --    byte-identical to what that click builds without the preload (two worlds, the same page build).
 -- lua suite_nameplates_login_index_contract.lua <repo root> [flavor]
 local root = assert(arg[1]):gsub("\\", "/")
@@ -105,7 +105,18 @@ end
 local function FirstClick(P, menu)
     assert(menu.M.SelectPage("suite_nameplates"), "the Nameplates page did not open")
     menu:RunTimers(1000)
-    assert(P.NameplatesWorkspace.ui, "the Nameplates page built no editor")
+    local preview = assert(P.NameplatesWorkspace.ui, "the Nameplates page built no editor").preview
+    local enemy = Indexes(P)
+    assert(enemy.registry and enemy.legacyOf, "Enemy did not build its own indexes")
+    -- The single sample uses its own snapshot. The overview publishes the runtime views for the first time.
+    assert(P.NameplatesWorkspace.Open("all"), "All nameplates did not open")
+    local page = assert(preview.looksPage)
+    if not page.title then page.frame:GetScript("OnShow")(page.frame) end
+    menu:RunTimers(1000)
+    assert(page.picturesBuilt, "the overview did not finish drawing the samples")
+    local all = Indexes(P)
+    assert(all.registry == enemy.registry and all.legacyOf == enemy.legacyOf, "All rebuilt the Enemy indexes")
+    assert(all.plans and (not enemy.plans or enemy.plans == all.plans), "All did not initialize or reuse the plate plans")
 end
 
 local function World()
@@ -151,7 +162,7 @@ local function CheckMenuOpen()
 end
 CheckMenuOpen()
 
--- Without either preload the first click still builds all three.
+-- Without either preload, the first visits to Enemy and All still build all three.
 local P, menu = World()
 local cold = Indexes(P)
 assert(not (cold.registry or cold.legacyOf or cold.plans), "an index was built before the first Nameplates click")
@@ -163,7 +174,7 @@ cold = Indexes(P)
 assert(not (cold.registry or cold.legacyOf or cold.plans), "a refused editor load still built an index")
 FirstClick(P, menu)
 local today = Indexes(P)
-assert(today.registry and today.legacyOf and today.plans, "the first Nameplates click did not build its indexes")
+assert(today.registry and today.legacyOf and today.plans, "the first overview did not build its indexes")
 today = Dump(today)
 
 -- With the login preload: built before the click, and the click keeps those tables.

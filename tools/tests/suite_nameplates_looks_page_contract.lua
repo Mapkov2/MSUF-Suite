@@ -16,7 +16,15 @@ local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
 local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local Emulator = assert(loadfile(host .. "/tools/tests/encoding_util_emulator.lua"))()
+local function RealEnums(env)
+    if rawget(env.Enum, "CompressionMethod") == Emulator.CompressionMethod then return end
+    env.Enum = setmetatable({ CompressionMethod = Emulator.CompressionMethod, CompressionLevel = Emulator.CompressionLevel },
+        { __index = env.Enum })
+end
 local function InstallLineMethods(world)
+    world.env.C_EncodingUtil = Emulator.New()
+    RealEnums(world.env)
     local methods = world.widgets.Methods
     for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness" }) do
         if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
@@ -24,6 +32,7 @@ local function InstallLineMethods(world)
 end
 local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallLineMethods })
 local env, M, world = mw.env, mw.M, mw.world
+RealEnums(env)
 local methods = world.widgets.Methods
 methods.SetTextHeight = function(self, value) self.textHeight = value end
 methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
@@ -91,20 +100,19 @@ end
 local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
 local function X(frame) return select(4, frame:GetPoint(1)) end
 
--- The setup presets are compact strings this world cannot decode (CBOR and Deflate are the client's): the two
--- layouts come as factory modules with a nameplate look of their own. The decode is the installer's path.
-local layouts = {}
-for _, layout in ipairs({ "modernDark", "blizzard" }) do
-    local modules = Suite.Database.CreateFactoryProfile().suite.modules
-    modules.nameplates = modules.nameplates or {}
-    modules.nameplates.enemyLook, modules.nameplates.neutralLook = 3, 3
-    modules.nameplates.enemyBorderEnabled = layout == "blizzard"
-    layouts[layout] = modules
-end
-local layoutReads = 0
-Suite.Presets.LayoutModules = function(layout)
+-- Count work during each gallery read only. Menu history and the explicit reference below can prepare profiles.
+local layoutReads, preparations = 0, 0
+local readLayout = Suite.Presets.LayoutModules
+Suite.Presets.LayoutModules = function(...)
     layoutReads = layoutReads + 1
-    return layouts[layout]
+    local prepare = Suite.ProfileIO.PrepareTable
+    Suite.ProfileIO.PrepareTable = function(...)
+        preparations = preparations + 1
+        return prepare(...)
+    end
+    local modules = readLayout(...)
+    Suite.ProfileIO.PrepareTable = prepare
+    return modules
 end
 -- Class Style on: a card's color batch clears it (Suite.lua StoreValues), Current look must bring it back.
 assert(P.SetMany(ID, { enemyLook = 4, neutralLook = 4, friendlyLook = 4, friendlyNpcLook = 4, enemy = true, friendly = true,
@@ -252,6 +260,7 @@ if not page.built then
     mw:RunTimers(1000)
 end
 Check(page.built and layoutReads == 2, "visible overview did not finish loading both setup profiles")
+Check(preparations == 0, "gallery prepared entire profiles " .. preparations .. " times")
 page.frame.clip:SetWidth(page.frame:GetWidth())
 page:Layout()
 if not page.picturesBuilt then
@@ -323,6 +332,13 @@ Click(preview.animateButton)
 Check(preview.groupAnimating and preview.groupPreview.samples[1].sample.animateCast, "target cast is still static")
 local target = preview.groupPreview.samples[1].sample
 local overview = preview.groupPreview
+for index, record in ipairs(overview.samples) do
+    local plate = record.sample
+    Check((plate.cast ~= nil) == (index == 1), "wrong fixed cast role for sample " .. index)
+    Check(not plate.targetPair and not plate.primaryArrow and not plate.rightArrow, "display sample built drag handles")
+    Check(#plate.buffs.icons == 0 and #plate.control.icons == 0, "overview built icons for a hidden aura row")
+    Check(#plate.auras.icons == (index <= 4 and 3 or 0), "wrong debuffs on plate " .. index)
+end
 do
     local canvas = preview.canvas
     local w, h = canvas:GetWidth(), canvas:GetHeight()
@@ -421,6 +437,11 @@ end
 for _, frame in ipairs(page.cards) do
     Check(frame.name._msuf2FontRole == "card", frame.card.name .. " needs a bold title")
     local plates = frame.picture.scene.plates
+    Check(plates[1].sample.cast and not plates[2].sample.cast, "wrong castbars in card " .. frame.card.name)
+    for _, entry in ipairs(plates) do
+        local plate = entry.sample
+        Check(#plate.buffs.icons + #plate.control.icons + #plate.auras.icons == 0, "card built hidden aura icons")
+    end
     Check(not plates[1].editor:LayerOn("enemyPower") and not plates[1].editor:LayerOn("auras")
         and not plates[1].editor:LayerOn("castTarget"), "extra rows crowd the card")
     Check(plates[1].sample.cell:GetScale() > plates[2].sample.cell:GetScale(), "the target should dominate the card")
@@ -507,6 +528,22 @@ local KEEP = { plateContext = true, plateInteraction = true, plateOpacity = true
 local owners = {}
 for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do owners[Kinds.Key(kind, "look")] = kind end
 local KEYS = Looks.Keys()
+do
+    for key in pairs(rules) do
+        Check(P.NameplatesRegistry.IsPlateKey(key) == (owners[look.keyFor(key)] ~= nil), "wrong look owner for " .. key)
+    end
+    for _, key in ipairs({ "modernDark", "blizzard" }) do
+        local installed, card = assert(readLayout(key)).nameplates, assert(Looks.Values(key))
+        for _, name in ipairs(KEYS) do
+            local extra = name:match("LevelAppearance$") or name:match("BaseFillEnabled$") or name:match("BaseFillColor$")
+                or name:match("LevelElite$") or name:match("CenterName$") or name:match("LevelEnabled$")
+                or name:match("LevelAnchor$") or name:match("LevelOffset[XY]$")
+            if not extra then
+                Check(card[name] == installed[name], key .. " disagrees with installation for " .. name)
+            end
+        end
+    end
+end
 -- Classic's own placement: centered names and the ringed level right of the bar (NameplatesLooks CLASSIC_PLACEMENT).
 local CLASSIC_OWN = {}
 for _, kind in ipairs({ "enemy", "neutral" }) do

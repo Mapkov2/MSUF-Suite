@@ -81,6 +81,31 @@ function Profiles.FilterShared(shared, selected)
     return result
 end
 
+-- Only for the built-in look gallery. Import, installation and reset still prepare the entire profile.
+-- Both layouts predate the split into plate types. Replay the saved revision on a private module before
+-- reading current keys. Leave class-dependent styles and unsupported data to the full layout reader.
+function Profiles.PresetLook(layout, keys)
+    local text = NS.Presets.Layout(layout, "Module")
+    local state = {}
+    local plates = NS.ProfileIO.RawModule(text, ID, state)
+    if not plates or not state.revision then return end
+    -- RawModule has checked the original settings, keeping the retired keys that migrations still read.
+    state.modules = { nameplates = plates }
+    NS.Suite.Migrate(state)
+    plates = state.modules.nameplates
+    if state.revision ~= NS.Suite.MigrationRevision or plates.classStyle then return end
+    NS.NameplateStyle.RepairGeometry(state.modules)
+    NS.Presets.ApplyLayout(state.modules, { layout = layout })
+    local values, rules = {}, NS.SuiteCatalog[ID].rules
+    for _, key in ipairs(keys) do
+        local rule, value = rules[key], plates[key]
+        if value ~= nil then value = NS.Suite.CheckProfileValue(rule, value) end
+        if value == nil then value = rule.default end
+        values[key] = value
+    end
+    return values
+end
+
 local BUILTINS = {
     { key = "compact", label = "Compact", settings = { enemyHealthWidthDelta = 120, enemyHealthHeightDelta = 12,
         enemyCastHeight = 10, targetScaleEnabled = true, targetScalePercent = 115 } },

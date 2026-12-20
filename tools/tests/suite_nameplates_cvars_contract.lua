@@ -5,6 +5,7 @@
 -- hands every CVar back, the combined minion choices still apply, the target
 -- scale and the dimming of other plates stay their own values, and a control
 -- whose CVar the client lacks has no place on the page.
+function wipe(t) for key in pairs(t) do t[key] = nil end return t end
 local root = assert(arg[1])
 
 ------------------------------------------------------------------ environment
@@ -217,6 +218,7 @@ do
         NameplatesRegistry = { Stored = function(scope, key)
             return NS.NameplateKinds.BitsOf[key] and NS.NameplateKinds.Key(scope, key) or key
         end } }
+    preview.PreviewConfig = preview.S.Config
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", preview)
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewState.lua"))("Options", preview)
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("Options", preview)
