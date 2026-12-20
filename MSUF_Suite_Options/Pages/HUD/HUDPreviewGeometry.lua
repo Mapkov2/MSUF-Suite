@@ -117,6 +117,7 @@ function Geometry:Button(id, level)
     button:SetScript("OnLeave", function() Enter(self, button, false) end)
     button:SetScript("OnHide", function() P.PreviewInteraction.Outline(button, false) end)
     button:Hide()
+    if self.opts.input then self.opts.input:Button(button) end
     self.buttons[id] = button
     return button
 end
@@ -358,7 +359,7 @@ function Geometry:PaintValues()
     if entry then
         local sizeFirst = entry == self.opts.defaultEntry or self.opts.module == "xpBar" and self.selected == "displayStyle"
         for _, kind in ipairs(sizeFirst and SIZE_FIRST or ORDER) do
-            local key = entry.move and entry.move[kind] or entry.resize and entry.resize[kind]
+            local key = entry.move and entry.move[kind] or entry.resize and entry.resize[kind] or entry.fields and entry.fields[kind]
             if kind == "size" and entry == self.opts.defaultEntry and self.opts.module == "announcements" then key = "scale" end
             if key and (kind ~= "docked" or docked) then ids[#ids + 1] = AddField(self, key, kind, entry) end
         end

@@ -97,7 +97,7 @@ local function Extras() return {
     state = { part = "skyriding" },
     speed = { part = "skySpeed", resize = { height = "speedHeight" }, grow = "TOPLEFT", limits = "catalog" },
     speedText = { part = "skySpeed", move = { x = "speedTextX", y = "speedTextY" }, limits = "catalog",
-        note = "exact X / Y in the selection row (no drag yet)" },
+        fields = { size = "fontSize" }, font = true, note = "Speed offsets are local. Font size applies to the whole Skyriding HUD." },
     vigor = { part = "skyVigor", resize = { height = "vigorHeight" }, grow = "TOPLEFT",
         limits = "catalog", note = "bars only (vigorDisplay 1); gemScale stays a control (the gem art's scale)" },
     wind = { part = "skyWind", resize = { height = "windHeight" }, grow = "TOPLEFT", limits = "catalog" },

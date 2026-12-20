@@ -83,7 +83,9 @@ end
 local function Picked(ui, id, button)
     local entry = button and button.entry
     if ui.resetSize then ui.resetSize:SetShown(id == "displayStyle") end
-    P.SetTranslatedText(ui.selectionLabel, id == "displayStyle" and Tr("Bar") or entry and Tr(PartLabel(ui, entry.part)) or "")
+    local label = id == "displayStyle" and Tr("Bar") or entry and Tr(PartLabel(ui, entry.part)) or ""
+    if ui.id == "skyriding" and (id == "speedText" or id == "title") then label = label .. "  ·  " .. Tr("Shared text style") end
+    P.SetTranslatedText(ui.selectionLabel, label)
     -- A bar or row selection releases the experience bar's text handle (one selection at a time).
     if id and ui.xpEditor and not P.Suite.ExperienceBarLayout.ByID[id] and ui.xpEditor.selected and not ui.adopting then
         ui.xpEditor.kit:Select(nil)
@@ -127,7 +129,7 @@ local function BindTargets(ui, host)
     local geo = ui.geo
     ui.host = host
     if ui.id == "xpBar" then
-        local view = ui.stage.suiteXPPreview
+        local view = ui.layer.suiteXPPreview
         geo:Bind("displayStyle", host, 2)
         geo:Bind("panelFrame", view.panel, 3)
         geo:Bind("panel", view.background, 4)
@@ -143,7 +145,7 @@ local function BindTargets(ui, host)
         end
         return
     end
-    local view = ui.stage.suiteFlightPreview
+    local view = ui.layer.suiteFlightPreview
     for _, spec in ipairs(SKY) do
         local region = view and (spec[2] == "host" and host or view[spec[2]])
         if region and geo.opts.meta[spec[1]] then geo:Bind(spec[1], region, spec[3]) end
@@ -161,7 +163,7 @@ local function Live(ui, dt)
     ui.clock = (ui.clock or 0) + dt
     sample.vigor = base.vigor >= 6 and 6 or math.min(6, math.floor(base.vigor) + (ui.clock % RECHARGE) / RECHARGE)
     sample.speed = base.speed > 0 and math.floor(base.speed * (1 + SWAY * math.sin(ui.clock * 1.5)) + .5) or 0
-    S.DrawSkyridingPreview(ui.stage, S.Config(ui.id), sample, ui.viewport)
+    S.DrawSkyridingPreview(ui.layer, S.Config(ui.id), sample, ui.viewport)
     return true
 end
 
@@ -199,9 +201,9 @@ local function Paint(ui)
     local config = P.PreviewConfig(ui.id, ui.stage, Paint, ui)
     local native = UIParent:GetEffectiveScale() / ui.stage:GetEffectiveScale()
     ui.viewport.scale = native * (config.scale or 100) / 100
-    local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.stage, config, ui.sample, ui.viewport)
+    local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.layer, config, ui.sample, ui.viewport)
     host:ClearAllPoints()
-    host:SetPoint("CENTER", ui.stage, "CENTER", dx or 0, dy or 0)
+    host:SetPoint("CENTER", ui.layer, "CENTER", dx or 0, dy or 0)
     host:Show()
     BindTargets(ui, host)
     ui.geo:Refresh()
@@ -342,8 +344,6 @@ end
 ------------------------------------------------------------------ build
 local function Stage(ui, parent, width, height)
     local stage = CreateFrame("Button", nil, parent)
-    local hintRow = ui.id == "xpBar" and P.PreviewGroup.ROW or 0
-    stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", SIDE - TOOL, -P.PreviewToolbar.BELOW - hintRow)
     stage:SetSize(width, height)
     stage:SetClipsChildren(true)
     HM.SkipHistoryCheckpoint(stage)
@@ -433,6 +433,7 @@ local function Layout(ui, width)
     if room < 1 or room == ui.width then return end
     ui.width, ui.viewport.width = room, room
     ui.stage:SetWidth(room)
+    ui.layer:SetWidth(room)
     ui.status:SetWidth(room)
     ui.selectionRow:SetWidth(room)
     ui.toolbar:Layout(room + 2 * (SIDE - TOOL))
@@ -451,18 +452,22 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
     ui.base = {}
     for key, value in pairs(START[id]) do ui.sample[key], ui.base[key] = value, value end
     ui.Paint = function() Paint(ui) end
+    ui.stage = Stage(ui, parent, room, height)
+    ui.layer = CreateFrame("Frame", nil, ui.stage)
+    ui.layer:SetSize(room, height)
     ui.toolbar = P.PreviewToolbar.New(parent, {
         views = SHOW[id], view = function() return ShownView(ui) end, setView = function(view) ShowView(ui, view) end,
         viewShown = function() return ViewsShown(ui) end,
-        actions = Indicator.ActivityActions(ui),
+        actions = K.ZoomStage(ui, ui.stage, ui.layer, Indicator.ActivityActions(ui)),
         sample = { tip = "The example values the preview shows. Nothing is saved.",
             menu = function(menu) SampleMenu(ui, menu) end } })
     ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", TOOL, -TOOL)
     ui.toolbar:Refresh()
     ui.toolbar:Layout(room + 2 * (SIDE - TOOL))
     ui.sampleButton = ui.toolbar.sample
-    ui.stage = Stage(ui, parent, room, height)
-    local geo = P.HUDPreviewGeometry.New({ module = id, meta = Meta(ui), layer = ui.stage, paint = ui.Paint,
+    local hintRow = id == "xpBar" and P.PreviewGroup.ROW or 0
+    ui.stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", SIDE - TOOL, -P.PreviewToolbar.BELOW - hintRow)
+    local geo = P.HUDPreviewGeometry.New({ module = id, meta = Meta(ui), layer = ui.stage, paint = ui.Paint, input = ui.zoom.input,
         drawn = function(key, button) return Drawn(ui, key, button) end,
         picked = function(picked, button) Picked(ui, picked, button) end })
     ui.geo = geo
@@ -481,6 +486,7 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
             ui.selectPart(handle.spec.id)
         end
         P.XPBarPreviewEditor.Build(ui, parent, 0, room, { hud = true })
+        ui.zoom.input:Handles(ui.xpEditor.kit)
     end
     P.M.TrackRefresh(ctx, ui.Paint)
     ui.Focus = function(key, part) return Indicator.Focus(ui, key, part) end

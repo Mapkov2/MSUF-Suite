@@ -20,6 +20,7 @@ local function Base(kind, parent)
     return w
 end
 local Methods = {}
+function Methods:IsObjectType(kind) return self.kind == kind end
 function Methods:SetPoint(...) self.points[#self.points + 1] = { ... } end
 function Methods:ClearAllPoints() self.points = {} end
 function Methods:SetAllPoints(region) self.points = { { "ALL", region } } end
@@ -69,7 +70,7 @@ function Methods:GetStringHeight()
 end
 function Methods:HasFocus() return self.focused == true end
 function Methods:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
-local NOOP = { "SetClipsChildren", "EnableMouse", "RegisterForClicks", "SetColorTexture", "SetJustifyH",
+local NOOP = { "SetClipsChildren", "EnableMouse", "EnableMouseWheel", "RegisterForClicks", "SetColorTexture", "SetJustifyH",
     "SetTextColor", "SetHitRectInsets", "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetDrawLayer", "SetMaxLines",
     "SetNonSpaceWrap" }
 for _, name in ipairs(NOOP) do Methods[name] = function() end end
@@ -165,7 +166,8 @@ assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("MSU
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("MSUF_Suite_Options", P)
 P.PreviewInteraction.Outline = function(region, on) region.outlined = on end
 P.AnchoredContextMenu = P.ContextMenu
-P.PreviewCanvas = { Runtime = function() return true end }
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("Options", P)
+P.PreviewCanvas.Runtime = function() return true end
 P.PreviewLayerMenu = { Open = function(anchor, opts) layerOpens[#layerOpens + 1] = { anchor = anchor, opts = opts } return true end }
 -- The grips' controller is Menu/PreviewResize.lua's; its gesture has its own contract. Here: what it is given.
 P.PreviewResize = { Fraction = function() return 0, 1 end, New = function(opts)
@@ -291,10 +293,21 @@ local xp = P.HUDIndicatorPreview.Build({}, holder, "xpBar", 520)
 Check(xp and draws > 0, "the experience bar preview did not paint")
 local buttons = {}
 for _, widget in ipairs(made) do if widget.kind == "Button" and widget.text then buttons[#buttons + 1] = widget.text end end
--- Sample menu and animation, four sample buttons, the view menu and the size reset.
-Check(#buttons == 8 and xp.resetSize and xp.toolbar.sample and xp.toolbar.actions.animation and xp.toolbar.viewMenu
+-- The sample, animation, four views, view menu, size reset and the five zoom tools.
+Check(#buttons == 13 and xp.resetSize and xp.toolbar.sample and xp.toolbar.actions.animation and xp.toolbar.viewMenu
+    and xp.toolbar.actions.zoomFit and xp.toolbar.actions.zoomOne and xp.toolbar.actions.zoomLevel
     and xp.toolbar.viewFooter and #xp.toolbar.viewFooter.buttons == 4,
-    "missing preview actions or sample footer")
+    "missing preview actions or sample footer, buttons " .. #buttons)
+do
+    local before, writesBefore = draws, #writes
+    local ctrl = IsControlKeyDown
+    IsControlKeyDown = function() return true end
+    xp.stage:GetScript("OnMouseWheel")(xp.stage, 1)
+    Check(xp.layer:GetScale() > 1 and #writes == writesBefore and draws == before, "the XP camera repainted or edited the sample")
+    xp.toolbar.actions.zoomFit:Click()
+    Check(xp.layer:GetScale() == 1, "Fit left XP zoomed")
+    IsControlKeyDown = ctrl
+end
 do
     local before, written = draws, #writes
     Check(xp.toolbar:ChooseView("reputation") and xp.sample.track == 2, "missing Reputation chip")
@@ -463,6 +476,10 @@ Check(selected[#selected] == "skyriding:skyText", "a click on the title did not 
 sky.stage:Click()
 Check(selected[#selected] == "skyriding:skyriding", "empty space did not select the whole display")
 Check(sky.Focus("speedTextX") and sky.geo.selected == "speedText", "Focus did not select the speed text")
+local speedFields = sky.geo.values.visibleFields
+Check(#speedFields == 3 and speedFields[1].id == "speedTextX" and speedFields[2].id == "speedTextY"
+    and speedFields[3].id == "fontSize", "speed text needs X, Y and the shared font size")
+Check(sky.selectionLabel:GetText():find("Shared text style", 1, true), "the speed label hides that font size is shared")
 -- Live sample: one driver on the stage; a tick recharges Vigor and moves the speed, nothing is written.
 Check(#drivers == 1 and drivers[1].parent == sky.stage and drivers[1].refreshes > 0, "the Skyriding sample has no driver")
 local mover = drivers[1] and drivers[1].movers.sample
