@@ -3,6 +3,7 @@ local combat, style, calls = false, 0, 0
 local NS = {
     Client = { isMainline = true, isForever = false },
     Public = function(v) return v ~= "secret" end,
+    IsSecret = function(v) return v == "secret" end,
     Finite = function(v) return type(v) == "number" and v == v end,
     IsCombatLocked = function() return combat end,
     Safety = { IsForbidden = function(r)
@@ -684,7 +685,6 @@ end
 local function CheckNativeNameWidth(forever)
     NS.Client.isForever = forever
     NamePlateConstants = forever and { NAME_PLATE_WIDTH = 190 } or { NAMEPLATE_WIDTH = 230 }
-    NS.IsSecret = function(value) return value == "secret" end
     NamePlateSetupOptions = { horizontalScale = 1, insetWidth = 10, unitNameAnchorStyle = 1,
         useClassicHealthBar = false, useClassicCastBar = false, spellNameInsideCastBar = true,
         healthBarHeight = 10, castBarHeight = 10, castIconHeight = 12, castBarToHealthBarSpacing = 2 }

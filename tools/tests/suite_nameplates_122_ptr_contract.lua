@@ -639,11 +639,13 @@ do
     }
     local P = {
         NS = NS, Suite = { Public = Public, Finite = Finite },
-        CanAccessContext = CanAccess122,
-        Mode = { LOOK_BLIZZARD = 2 }, PlateScope = function() return "enemy" end,
+        Mode = { LOOK_BLIZZARD = 2 },
         Layout = { NameLimits = function() end },
         FriendlyNames = { OwnsColor = function() return false end },
     }
+    NS.NameplateKinds.OfUnit = {}
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Plates", P)
+    P.PlateScope = function() return "enemy" end
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/NameText.lua"))("Plates", P)
     local stopNameTextWatch = Secrets.Watch(root .. "/MSUF_Suite_Nameplates/NameText.lua", { strict = true })
     local deniedUF = BaseRegion()
@@ -653,23 +655,45 @@ do
     P.NameText.Bind({ active = true, activeUnits = { nameplate1 = deniedUF }, pendingPlates = {}, config = { enemy = true } })
     P.NameText.Configure({ enemy = true })
     hooksecurefunc = prevHook
-    P.NameText.Apply(deniedUF, "nameplate1", "enemy", "enemy")
+    P.NameText.Apply(deniedUF, "enemy", "nameplate1")
     assert(textGets == 0, "NameText.Apply read GetText on an access-denied 12.2 plate")
     -- Secret uf, access-denied uf, secret uf.name, and secret UpdateNameOverride in hook must not throw or read GetText.
     assert(onNativeName, "NameText did not hook CompactUnitFrame_UpdateName")
     onNativeName(SECRET)
+    local foreign = setmetatable({}, { __index = function(_, key)
+        error("native name hook queried an unowned frame: " .. key)
+    end })
+    onNativeName(foreign)
     onNativeName(deniedUF)
     assert(textGets == 0, "NameText 12.2 hook read GetText on an access-denied plate")
+    -- Acquire normally. A later loss of access must not expose the label,
+    -- even though the hook can now find this frame in its private map.
+    deniedUF.access = true
+    P.NameText.Apply(deniedUF, "enemy", "nameplate1")
+    assert(textGets > 0 and P.NameText.states[deniedUF].unit == "nameplate1", "failed to acquire nameplate")
+    textGets = 0
+    deniedUF.access = false
+    onNativeName(deniedUF)
+    deniedUF.access, deniedUF.name.access = true, false
+    onNativeName(deniedUF)
+    deniedUF.name.access, deniedUF.UpdateNameOverride = true, SECRET
+    onNativeName(deniedUF)
+    assert(textGets == 0, "mapped name hook bypassed context or override checks")
+    deniedUF.UpdateNameOverride = nil
+    onNativeName(deniedUF)
+    assert(textGets > 0, "mapped hook did not recover when access returned")
     local secretNameUF = BaseRegion()
-    secretNameUF.name = SECRET
+    secretNameUF.name = BaseRegion(secretNameUF)
     P.NameText.Bind({ active = true, activeUnits = { nameplate2 = secretNameUF }, pendingPlates = {}, config = { enemy = true } })
-    P.NameText.Apply(secretNameUF, "nameplate2", "enemy", "enemy")
+    P.NameText.Apply(secretNameUF, "enemy", "nameplate2")
+    secretNameUF.name = SECRET
     onNativeName(secretNameUF)
     local secretOverrideUF = BaseRegion()
     secretOverrideUF.name = BaseRegion(secretOverrideUF)
     secretOverrideUF.UpdateNameOverride = SECRET
     P.NameText.Bind({ active = true, activeUnits = { nameplate3 = secretOverrideUF }, pendingPlates = {}, config = { enemy = true } })
-    P.NameText.Apply(secretOverrideUF, "nameplate3", "enemy", "enemy")
+    P.NameText.Apply(secretOverrideUF, "enemy", "nameplate3")
+    assert(P.NameText.states[secretOverrideUF].unit == "nameplate3")
     onNativeName(secretOverrideUF)
     stopNameTextWatch()
 end
@@ -726,7 +750,7 @@ end
 ------------------------------------------------------------------
 do
     local NS = {
-        Public = Public, Finite = Finite,
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
         Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
         Client = { requiresQuantityTag = true },
         NameplateKinds = { OfUnit = { enemyNpc = "enemy" }, Views = { enemy = {} }, Side = { enemy = "enemy" } },

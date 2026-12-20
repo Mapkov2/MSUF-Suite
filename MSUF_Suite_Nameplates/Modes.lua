@@ -38,10 +38,11 @@ end)
 -- Populated on unit assignment and faction changes. Paints (including
 -- native health/texture hooks) only look up the cached settings side.
 local unitKinds = setmetatable({}, { __mode = "k" })
-local Public = private.NS.Public or private.Suite.Public
-local Kinds = private.NS.NameplateKinds
-local ofUnit, views, sides = Kinds.OfUnit, Kinds.Views, {}
-for unit, scope in pairs(ofUnit) do sides[unit] = Kinds.Side[scope] end
+local NS, S = private.NS, private.Suite
+local Public, IsSecret = NS.Public or S.Public, NS.IsSecret
+local Kinds = NS.NameplateKinds
+local ofUnit, views, sideByScope, sides = Kinds.OfUnit, Kinds.Views, Kinds.Side, {}
+for unit, scope in pairs(ofUnit) do sides[unit] = sideByScope[scope] end
 private.UnitKinds = unitKinds
 local forcedNPCHealth = setmetatable({}, { __mode = "k" })
 private.ForcedNPCHealth = forcedNPCHealth
@@ -72,7 +73,6 @@ function private.PlateConfig(uf)
 end
 
 -- Per-type enable switches share the regular paint path when all are on.
-local NS, S = private.NS, private.Suite
 local X = NS.NameplateExtensions
 local scopes = { suppressed = setmetatable({}, { __mode = "k" }) }
 private.SkinScopes = scopes
@@ -90,14 +90,21 @@ local Safety = NS.Safety
 local function CanAccessBase(frame)
     return frame and not Safety.IsForbidden(frame)
 end
-local function CanAccessContext(frame)
-    if not Public(frame) or not frame or Safety.IsForbidden(frame) then return false end
+-- The native name hook has already checked the frame before using it as
+-- a key. Other callers go through CanAccessContext, including nil inputs.
+local function CanAccessPublic(frame)
+    if Safety.IsForbidden(frame) then return false end
     local check = frame.CanBeAccessedInContext
-    if not Public(check) then return false end
+    if IsSecret(check) then return false end
     if not check then return true end
     local allowed = check(frame)
-    return Public(allowed) and allowed == true
+    return not IsSecret(allowed) and allowed == true
 end
+local function CanAccessContext(frame)
+    if IsSecret(frame) or not frame then return false end
+    return CanAccessPublic(frame)
+end
+private.CanAccessPublic = CanAccessPublic
 private.CanAccessContext = CanAccessContext
 private.CanAccess = NS.Client.requiresQuantityTag and CanAccessContext or CanAccessBase
 

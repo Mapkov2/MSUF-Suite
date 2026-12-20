@@ -41,6 +41,7 @@ do
     local NS = {
         Client = { isMainline = not isForever, isForever = isForever },
         Public = function(v) return v ~= "secret" end,
+        IsSecret = function(v) return v == "secret" end,
         Finite = function(v) return type(v) == "number" and v == v end,
         IsCombatLocked = function() return combat end,
         InCombat = function() return combat end,

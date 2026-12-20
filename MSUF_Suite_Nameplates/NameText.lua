@@ -286,7 +286,7 @@ end
 -- passed the mapping test, 10,153 read a secret name).
 local client = rawget(NS, "Client")
 local is1202 = client and client.requiresQuantityTag == true
-local CanAccess = private.CanAccessContext
+local CanAccess = private.CanAccessPublic
 
 local function OnNativeName(uf)
     if IsSecret(uf) then return end
@@ -359,6 +359,8 @@ local function OnNativeName(uf)
 end
 
 local function OnNativeName122(uf)
+    -- The shared hook also sees frames outside our own nameplate map.
+    if IsSecret(uf) or not states[uf] then return end
     if not CanAccess(uf) then return end
     local label = uf.name
     if IsSecret(label) or label and not CanAccess(label) then return end
