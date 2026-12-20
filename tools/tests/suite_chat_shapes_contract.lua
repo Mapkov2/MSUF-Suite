@@ -37,7 +37,11 @@ local S = {
 }
 local NS = {
     Shape = {
-        Family = function() return state.own or state.family end,
+        Family = function(_, trial)
+            if trial then return ({ state.family, "square", "rounded", "slanted" })[trial] end
+            return state.own or state.family
+        end,
+        Strength = function(family) return family == "slanted" and 4 or 2 end,
         Size = function() return 2 end, Lean = function() return 1 end,
         IsExplicit = function() return state.own ~= nil end,
     },
@@ -98,6 +102,12 @@ local before = calls
 Paint()
 assert(calls == before, "an unchanged rounded chat painted a shape again")
 
+c.uiShape = 4
+assert(Paint() == Geometry("window slanted4") and state.family == "rounded", "chat used the saved family strength")
+c.uiShape = 2
+assert(Paint() == nil and not visual.shapeMask.active, "a second hover kept the first mask")
+c.uiShape = nil
+assert(Paint() == window, "chat shape was not restored")
 c.panelRound = true
 assert(Paint() == nil and not visual.shapeMask.active, "the Skin round panel lost the window to the Shapes mask")
 assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil and C.PanelShape(8, c) == nil,

@@ -109,6 +109,9 @@ function Rows.Timestamp(section)
     row.get = function() return C_CVar.GetCVar("showTimestamps") or "none" end
     row.set = function(value) if type(value) == "string" then C_CVar.SetCVar("showTimestamps", value) end end
     row.settingKey = "showTimestamps"
+    -- The draft carries a sample format, never a native settings write.
+    row.previewModule, row.previewKey = ID, function() return "showTimestamps" end
+    row.previewValues = function(value) return { previewTimestamp = value } end
     return row
 end
 

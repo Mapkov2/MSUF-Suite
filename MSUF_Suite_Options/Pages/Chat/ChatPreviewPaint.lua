@@ -4,7 +4,7 @@ local Paint, ID = {}, "chat"
 P.ChatPreviewPaint = Paint
 
 -- The sample lines as the game draws them (ChatPreviewText.lua).
-local function SampleText() return P.ChatPreviewText.Lines(P.S.Config(ID)) end
+local function SampleText(config) return P.ChatPreviewText.Lines(config or P.PreviewConfig(ID)) end
 
 local function Font(owner, template, text)
     local label = owner:CreateFontString(nil, "OVERLAY", template)
@@ -148,11 +148,18 @@ local function Visible(ui, width, height)
         and math.min(y + h, cy + ch) - math.max(y, cy) >= math.min(h, ch) / 2
 end
 
+local function PaintChoice(ui)
+    Paint.Refresh(ui)
+    if ui.motion then P.ChatPreviewMotion.Refresh(ui) end
+end
+
 function Paint.Refresh(ui)
     local parts = ui.parts
     if not parts.sample:IsVisible() then return end
-    local config = P.PreviewConfig(ID, ui.viewport, Paint.Refresh, ui)
+    local config = P.PreviewConfig(ID, parts.sample, PaintChoice, ui)
     local changed = P.PreviewCanvas.Changed(parts.settings, config, P.catalog[ID].rules)
+        or parts.previewTimestamp ~= config.previewTimestamp
+    parts.previewTimestamp = config.previewTimestamp
     local font, shapes = P.Suite.GlobalFontPath(), P.Suite.Shape.Revision()
     local ready = P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatStylePreviewFonts")
     local painter = P.S.ChatPaintMenuPreview -- Optional until the Chat runtime finishes loading.
@@ -184,7 +191,7 @@ function Paint.Refresh(ui)
     parts.sample:SetSize(width, height)
     for _, line in ipairs(parts.messageLines) do line:SetWidth(width) end
     parts.width = width
-    parts.text = SampleText()
+    parts.text = SampleText(config)
     Paint.EnsureTabs(ui)
     if ready then P.S.ChatStylePreviewFonts(parts, parts.fonts, config) end
     if painter then

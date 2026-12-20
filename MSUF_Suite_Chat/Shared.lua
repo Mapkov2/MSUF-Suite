@@ -145,8 +145,8 @@ local INPUT_SHAPES = { [2] = "square", [3] = "rounded", [4] = "slanted" }
 -- legacy key of the chat target) is on, so its users keep today's square controls, else the global family.
 local function Family(c)
     local Shape = NS.Shape
-    if c.panelRound and not Shape.IsExplicit("chat") then return "square" end
-    return Shape.Family("chat")
+    if c.panelRound and (c.uiShape == 1 or not c.uiShape and not Shape.IsExplicit("chat")) then return "square" end
+    return Shape.Family("chat", c.uiShape)
 end
 
 -- The chat's family (settings `c`, live or the menu sample's) as a Skin window shape (most: corners at most that
@@ -155,7 +155,8 @@ function C.PanelShape(most, c)
     local Shape = NS.Shape
     local family = Family(c)
     if family == "square" then return nil end
-    return NS.Skin.GetWindowShape(family, Shape.Size("chat"), Shape.Lean("chat"), most)
+    local size = c.uiShape and Shape.Strength(family) or Shape.Size("chat")
+    return NS.Skin.GetWindowShape(family, size, Shape.Lean("chat"), most)
 end
 
 function C.ControlShape(height, c, override)

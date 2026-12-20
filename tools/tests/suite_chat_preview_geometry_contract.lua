@@ -292,6 +292,23 @@ Check(mod.nav.SelectPart("bubbles"), "the Speech bubbles part did not open")
 Check(chat.view == "bubbles" and Selected() == chat.targets.bubbleNearby and Part() == "bubbles",
     "selecting the bubbles part did not select its first bubble")
 Check(not chat.stage:IsShown() and chat.views.bubbles.stage:IsShown(), "the bubbles view did not replace the chat window")
+if P.supportsDropdownPreview then
+    local field = env.CreateFrame("Frame", nil, chat.viewport)
+    local label = chat.views.bubbles.bubbles[1].text
+    local saved, original, resolve = P.Get("chat", "bubbleFont"), label:GetFont(), P.Suite.ResolveFont
+    P.Suite.ResolveFont = function(font)
+        if font == "first" or font == "second" then return font end
+        return resolve(font)
+    end
+    P.BindDropdownPreview(field, { previewModule = "chat", previewKey = function() return "bubbleFont" end })
+    for _, font in ipairs({ "first", "second" }) do
+        field._msuf2DropdownPaint(font)
+        Check(label:GetFont() == font and P.Get("chat", "bubbleFont") == saved, "speech bubble missed hover " .. font)
+    end
+    field._msuf2DropdownPaint(nil)
+    P.Suite.ResolveFont = resolve
+    Check(label:GetFont() == original, "closing the font dropdown did not restore the speech bubble")
+end
 local bubble = SpecOf(Selected())
 Check(bubble and bubble.edges and bubble.edges.axes == "x" and bubble.edges.write(360) and P.Get("chat", "bubbleMaxWidth") == 360,
     "a bubble in the shared look did not size the shared width")
@@ -377,6 +394,21 @@ lines = Text.Lines(c)
 Check(not lines:find("|A:", 1, true) and not lines:find("|T", 1, true) and not lines:find("|H", 1, true),
     "tools that are off still decorate the sample")
 Check(lines:find("Lyria|r", 1, true) and lines:find("has come online", 1, true), "no class colored name or system line")
+if P.supportsDropdownPreview then
+    local field = env.CreateFrame("Frame", nil, chat.viewport)
+    local row = P.ChatRows.Timestamp("suite_chat_timestamps_text")
+    local native = row.get()
+    chat.runtimeRefresh()
+    local before = chat.parts.text
+    Check(row.previewModule == "chat", "the native timestamp dropdown has no preview")
+    P.BindDropdownPreview(field, row)
+    for _, format in ipairs({ "[first]", "[second]" }) do
+        field._msuf2DropdownPaint(format)
+        Check(chat.parts.text:find(format, 1, true) and row.get() == native, "timestamp trial did not stay in the preview")
+    end
+    field._msuf2DropdownPaint(nil)
+    Check(chat.parts.text == before and row.get() == native, "native timestamp did not restore")
+end
 Check(Text.Clock(c):match("^%d%d:%d%d$"), "the 24-hour clock is not drawn as the game draws it")
 local marker = Text.Unread(chat.parts, c)
 Check(marker and marker:IsShown() and marker:GetParent() == chat.parts.tabs[2], "no unread marker on the other tab")

@@ -28,7 +28,7 @@ local OWN = { font = "bubbleFont", size = "bubbleSize", text = "bubbleText", fil
 -- MessengerWindow.lua: list width, header, input height, padding, tab height.
 local LIST, HEADER, INPUT, PAD, TAB = 140, 46, 24, 12, 20
 
-local function Get(key) return P.Get(ID, key) end
+local function Get(key) return P.PreviewValue(ID, key) end
 
 function Extras.Sources() return P.Suite.ChatBubbleSources end
 -- A bubble handle covers its text box; its text is this FontString (font grips, size fields).
@@ -135,6 +135,7 @@ local function PaintBubble(bubble, y)
 end
 
 local function PaintBubbles(ui, view)
+    P.PreviewChoice(ID, view.stage, Extras.Refresh, ui)
     view.bubbles = view.bubbles or {}
     local y, wide = GAP, 0
     local sample = ui.bubbleSample and not Extras.Available("bubbles")

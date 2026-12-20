@@ -20,7 +20,7 @@ local Motion, ID = {}, "chat"
 P.ChatPreviewMotion = Motion
 local WAIT, DEMO, HOLD, CLOCK_STEP = 3, .8, 1.5, 1
 
-local function Config() return P.S.Config(ID) end
+local function Config() return P.PreviewConfig(ID) end
 
 -- Which samples run now.
 local function Features(c)

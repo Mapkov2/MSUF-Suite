@@ -64,7 +64,7 @@ function Text.Stamp(c)
         return date(ValidFormat(c.timestampFormat) and c.timestampFormat or DEFAULT_STAMP) .. " "
     end
     if c.hideNativeTimestamps then return "" end
-    local cvar = Plain(C_CVar.GetCVar("showTimestamps"))
+    local cvar = c.previewTimestamp or Plain(C_CVar.GetCVar("showTimestamps"))
     if not cvar or cvar == "none" or cvar == "0" or cvar == "1" or not ValidFormat(cvar) then return "" end
     return Plain(TimeUtil.BetterDate(cvar, time())) or date(cvar)
 end
