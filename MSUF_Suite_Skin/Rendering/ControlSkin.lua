@@ -142,7 +142,7 @@ local function GetState(target, kind, owner)
     return state
 end
 
-local function FadeRegion(state, region)
+local function FadeRegion(state, region, tab, names, index)
     if not Safety.Public(region) or type(region) ~= "table" then return false end
     local faded = state.faded
     if not faded then
@@ -151,6 +151,7 @@ local function FadeRegion(state, region)
     end
     local alpha = Safety.Read(region, "GetAlpha")
     if type(alpha) ~= "number" or type(region.SetAlpha) ~= "function" then return false end
+    if tab and state.tabArt then return state.tabArt.Fade(tab, region, names, index, state, alpha) end
     if faded[region] == nil then faded[region] = alpha end
     if alpha ~= 0 then region:SetAlpha(0) end
     return true
@@ -180,7 +181,7 @@ local function FadeTemplateRegions(target, state, names)
     for i = 1, #names do
         local region = target[names[i]]
         if type(region) == "table" and public(region) and not (faded and faded[region] and read(region, "GetAlpha") == 0) then
-            FadeRegion(state, region)
+            FadeRegion(state, region, target, names, i)
         end
     end
 end
@@ -204,16 +205,16 @@ local function ApplyCosmetics(target, state, kind, spec)
     end
 end
 
-local function RestoreCosmetics(state)
+local function RestoreCosmetics(target, state)
     local faded = state.faded
     if not faded then return end
     for region, alpha in pairs(faded) do
-        -- Leave a cosmetic value installed after ours alone. Zero is the
-        -- exact alpha this module owns and is therefore safe to restore.
-        if AccessibleNumber(region, "GetAlpha") == 0 then
+        -- Drop ownership before restoring so a texture hook cannot reclaim
+        -- our write. Preserve any nonzero value installed by another owner.
+        faded[region] = nil
+        if (not state.tabArt or state.tabArt.Owns(target, region)) and AccessibleNumber(region, "GetAlpha") == 0 then
             region:SetAlpha(alpha)
         end
-        faded[region] = nil
     end
 end
 
@@ -387,8 +388,7 @@ local function SkinButtonSurface(button, state, active, reusePaint, nativeSelect
 end
 
 local function TrackNativeAssets(button, owner)
-    local actionKind = Checkmarks.GetWindowAction(button)
-    Checkmarks.TrackButton(button, owner)
+    local _, actionKind = Checkmarks.TrackButton(button, owner, true)
     Checkmarks.TrackDropdown(button, owner)
     return actionKind
 end
@@ -647,6 +647,8 @@ function ControlSkin.RepairBindings(target, settlePanel)
     if state.kind == "panelTab" then
         FadeTemplateRegions(target, state, regionSets.panelTab)
         if state.cosmeticSpec then ApplyCosmetics(target, state, nil, state.cosmeticSpec) end
+    elseif state.kind == "button" and state.fixedSpec then
+        ApplyCosmetics(target, state, state.kind, state.cosmeticSpec)
     end
     return AssignOwnedButtonStates(target, true)
 end
@@ -709,7 +711,7 @@ local function DisableNow(target, state)
     elseif state.kind ~= "searchBox" then
         RestoreButtonStates(target, state)
     end
-    RestoreCosmetics(state)
+    RestoreCosmetics(target, state)
     NS.Surface.SetNativeStateSync(target, false)
     NS.Surface.SetVisible(target, false)
     state.enabled = false

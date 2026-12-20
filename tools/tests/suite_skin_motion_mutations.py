@@ -9,6 +9,12 @@ ROOT = Path(sys.argv[1]).resolve()
 LUA = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
 CONTRACT = ROOT / "tools/tests/suite_skin_motion_contract.lua"
 CASES = [
+    ("friends-native-tint", "Rendering/TabMotion.lua",
+     'hooksecurefunc(region, "SetVertexColor", NativeTint)', '-- no late tint observer',
+     "late Friends art visible before click: Left"),
+    ("friends-native-opacity", "Rendering/TabMotion.lua",
+     'hooksecurefunc(region, "SetAlpha", NativeOpacity)', '-- no late opacity observer',
+     "late Friends art visible before click: Middle"),
     ("passive-tooltip-hover", "Rendering/SurfaceMotion.lua",
      'if control or Safety.Read(target, "IsMouseMotionEnabled") == true then HookAll(target, hoverHooks) end',
      'HookAll(target, hoverHooks)', "passive tooltip became a mouse target"),

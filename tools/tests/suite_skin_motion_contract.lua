@@ -1266,6 +1266,115 @@ do
             "closing before first layout consumed the only chance to repair native tab art")
         NS.ControlSkin.DisableOwner("interrupted-tabs")
     end
+    -- Contacts uses both anonymous TabSystem buttons and legacy panel tabs.
+    -- A late tint shares the texture alpha in WoW, even after the first layout.
+    do
+        local oldFrame, oldHeader = FriendsFrame, FriendsTabHeader
+        FriendsFrame = Target("Frame", UIParent)
+        FriendsTabHeader = Target("Frame", FriendsFrame)
+        local header = Target("Frame", FriendsTabHeader)
+        FriendsTabHeader.TabSystem = header
+        local owner, spec = "friends-tabs", NS.ControlSkin.MarkFixedButtonSpec({ activeEdge = true })
+        local keys = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+            "LeftHighlight", "MiddleHighlight", "RightHighlight" }
+        local function Slice(tab)
+            local region = Texture()
+            region.parent = tab
+            function region:GetParent() return self.parent end
+            function region:GetObjectType() return "Texture" end
+            function region:SetVertexColor(r, g, b, a)
+                self.color[1], self.color[2], self.color[3] = r, g, b
+                self.alpha = a or 1
+            end
+            return region
+        end
+        local function Tab(parent, active)
+            local tab = Target("Button", parent)
+            for i, key in ipairs(keys) do
+                local region = Slice(tab)
+                tab[key] = region
+                if i <= 6 and (i <= 3) == active then region:Hide() end
+            end
+            if parent == header then
+                function tab:SetTabSelected(value) self.selected = value end
+                function tab:IsSelected() return self.selected end
+                tab.selected = active
+            end
+            Check(NS.ControlSkin.ApplyTab(tab, owner, spec), "friends initial tab skin failed")
+            return tab
+        end
+        local pendingTabs, settle = HoldNextFrame()
+        local friends, recent = Tab(header, true), Tab(header, false)
+        local contacts, raid = Tab(FriendsFrame, true), Tab(FriendsFrame, false)
+        local peer = Tab(UIParent, false)
+        settle()
+        Check(#pendingTabs == 1, "initial tabs used separate jobs")
+        local later, done = HoldNextFrame()
+        for _, tab in ipairs({ friends, recent, contacts, raid }) do
+            local surface = assert(NS.Registry.GetSurface(tab))
+            local active = tab == friends or tab == contacts
+            Check(surface.active == active and NS.ControlSkin.states[tab].panelSettled, "wrong initial tab selection")
+            for i, key in ipairs(keys) do
+                local part = tab[key]
+                local shown = part:IsShown()
+                if i % 2 == 0 then part:SetAlpha(0.7) else part:SetVertexColor(0.2, 0.3, 0.4, 0.6) end
+                Check(part:GetAlpha() == 0 and part:IsShown() == shown, "late Friends art visible before click: " .. key)
+            end
+            Check(tab.Left.color[2] == 0.3 and surface.active == active, "tab repair changed native tint or selection")
+            tab:Hide()
+            tab:Show()
+        end
+        done()
+        Check(#later == 0, "a late tint or warm Friends opening scheduled a new paint")
+        peer.Left:SetAlpha(0.9)
+        Check(peer.Left:GetAlpha() == 0.9, "unrelated tab acquired Friends suppression")
+        contacts.MiddleActive:Hide()
+        raid.MiddleActive:Show()
+        deselectTab(contacts)
+        selectTab(raid)
+        friends:SetTabSelected(false)
+        recent:SetTabSelected(true)
+        Check(not NS.Registry.GetSurface(contacts).active and NS.Registry.GetSurface(raid).active
+            and not NS.Registry.GetSurface(friends).active and NS.Registry.GetSurface(recent).active,
+            "Friends suppression interfered with native tab changes")
+        local detached = raid.MiddleActive
+        raid.MiddleActive = Slice(raid)
+        selectTab(raid)
+        detached:SetAlpha(0.5)
+        raid.MiddleActive:SetAlpha(0.8)
+        Check(detached:GetAlpha() == 0.5 and raid.MiddleActive:GetAlpha() == 0, "replacement tab slice lost ownership")
+        raid.Right.parent = peer
+        raid.Right:SetAlpha(0.4)
+        Check(raid.Right:GetAlpha() == 0.4, "reparented art was still suppressed")
+        selectTab(raid)
+        Check(raid.Right:GetAlpha() == 0.4, "a selection reclaimed reparented Friends art")
+        raid.Right:SetAlpha(0)
+        raid.Left, raid.Middle = raid.Middle, raid.Left
+        selectTab(raid)
+        raid.Left:SetAlpha(0.65)
+        Check(raid.Left:GetAlpha() == 0, "a moved Friends slice escaped suppression")
+        raid.Left:SetAlpha(0)
+        local protected = Slice(raid)
+        function protected:IsProtected() return true, true end
+        raid.LeftHighlight = protected
+        selectTab(raid)
+        Check(protected:GetAlpha() == 1, "a protected replacement slice was faded")
+        recent.Left:SetAlpha(secret)
+        Check(recent.Left:GetAlpha() == secret, "secret opacity was consumed")
+        recent.Left:SetVertexColor(1, 1, 1)
+        Check(recent.Left:GetAlpha() == 0, "an opaque retint escaped suppression")
+        contacts.protected, contacts.explicit = true, true
+        contacts.Left:SetAlpha(0.5)
+        Check(contacts.Left:GetAlpha() == 0.5, "protected tab received an alpha repair")
+        contacts.protected, contacts.explicit = false, false
+        NS.ControlSkin.DisableOwner(owner)
+        Check(friends.Left:GetAlpha() == 0.6 and friends.Middle:GetAlpha() == 0.7 and raid.MiddleActive:GetAlpha() == 0.8
+            and contacts.Left:GetAlpha() == 0.5, "tab release failed to preserve the latest native opacity")
+        Check(raid.Right:GetAlpha() == 0 and raid.Left:GetAlpha() == 0, "release changed a foreign or native zero")
+        friends.Left:SetAlpha(0.85)
+        Check(friends.Left:GetAlpha() == 0.85, "disabled Friends owner still suppressed art")
+        FriendsFrame, FriendsTabHeader = oldFrame, oldHeader
+    end
     GetTime = previousTime
 end
 local nestedRoot, nestedBody = Target("Frame", UIParent), Target("Frame")

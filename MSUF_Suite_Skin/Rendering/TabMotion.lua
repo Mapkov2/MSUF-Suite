@@ -60,6 +60,87 @@ end
 local function Selected(tab) Update(tab, true) end
 local function Deselected(tab) Update(tab, false) end
 
+-- The Contacts window has two fixed tab strips. A late texture tint can
+-- restore the native bevel after the first layout. Keep the shown flags:
+-- the legacy buttons expose their selection through MiddleActive:IsShown().
+local friendSlices = setmetatable({}, { __mode = "k" })
+
+local function IsFriendsTab(tab)
+    local parent = Safety.Read(tab, "GetParent")
+    if not parent then return false end
+    local frame = Safety.Field(_G, "FriendsFrame")
+    if Safety.Public(frame) and parent == frame then return true end
+    local header = Safety.Field(_G, "FriendsTabHeader")
+    if not Safety.Public(header) or not header or Safety.IsForbidden(header) then return false end
+    local system = Safety.Field(header, "TabSystem")
+    return Safety.Public(system) and parent == system
+end
+
+local FriendsArt = {}
+
+local function CanFadeSlice(tab, region)
+    return Safety.CanDecorate(region, true) and Safety.ReadableScalar(region, "GetParent") == tab
+end
+
+function FriendsArt.Owns(tab, region)
+    local key = friendSlices[region]
+    if not key or not CanFadeSlice(tab, region) or not IsFriendsTab(tab) then return false end
+    local current = tab[key]
+    if Safety.Public(current) and current == region then return true end
+    -- A replacement can keep the same parent or move to another slot.
+    for i = 1, #FriendsArt.fields do
+        key = FriendsArt.fields[i]
+        current = tab[key]
+        if Safety.Public(current) and current == region then
+            friendSlices[region] = key
+            return true
+        end
+    end
+    return false
+end
+
+local function Suppress(faded, region, alpha)
+    -- Only while we write, relinquish the claim read by the post-hook.
+    -- A later native write (including zero) becomes the new restore value.
+    if alpha ~= 0 then
+        faded[region] = nil
+        region:SetAlpha(0)
+    end
+    faded[region] = alpha
+end
+
+local function NativeOpacity(region, value)
+    if not Safety.Public(region) or not Safety.Public(value) then return end
+    local tab = Safety.Read(region, "GetParent")
+    local state = tab and NS.ControlSkin.states[tab]
+    if not state or not state.enabled or state.tabArt ~= FriendsArt or not state.faded
+        or state.faded[region] == nil or not Safety.CanDecorate(tab, state.spec.allowImplicitProtected)
+        or not FriendsArt.Owns(tab, region) then return end
+    local alpha = Safety.Read(region, "GetAlpha")
+    if type(alpha) == "number" then Suppress(state.faded, region, alpha) end
+end
+
+local function NativeTint(region, _, _, _, alpha)
+    NativeOpacity(region, alpha)
+end
+
+function FriendsArt.Fade(tab, region, names, index, state, alpha)
+    -- Track verified this tab on initial adoption. Later repairs may see
+    -- a new parent and must recheck it before touching any replacement.
+    if (state.enabled and not IsFriendsTab(tab)) or not CanFadeSlice(tab, region) then return false end
+    local first = not friendSlices[region]
+    if first and Safety.ReadableScalar(region, "GetObjectType") ~= "Texture" then return false end
+    -- Do the initial write before installing hooks on the native texture.
+    Suppress(state.faded, region, alpha)
+    friendSlices[region] = names[index]
+    if first then
+        FriendsArt.fields = names
+        hooksecurefunc(region, "SetAlpha", NativeOpacity)
+        hooksecurefunc(region, "SetVertexColor", NativeTint)
+    end
+    return true
+end
+
 -- The initial generic walk can precede both the selection and native page
 -- layout. One shared follow-up repairs late art without walking the window.
 local pending = {}
@@ -106,6 +187,7 @@ function Tabs.Track(tab, state)
         end
     end
     if state and state.spec.panelTab and state.owner then
+        state.tabArt = IsFriendsTab(tab) and FriendsArt or nil
         state.panelSettled = nil
         if Safety.Read(tab, "IsVisible") == true then
             pending[tab] = state.owner
