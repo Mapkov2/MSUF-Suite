@@ -477,7 +477,8 @@ function P.OpenRuleColors(anchor, title, id, rules, isRelevant, extraTargets, ac
             targets[#targets + 1] = RuleColorTarget(id, rule, nil, isRelevant, nil, activate)
         end
     end
-    return W.OpenContextColors(anchor, { title = Tr(title), maxTargets = #targets }, targets)
+    local open = targets[1] and targets[1].openPicker or W.OpenContextColors
+    return open(anchor, { title = Tr(title), maxTargets = #targets }, targets)
 end
 
 -- Suite accordions use this shortcut as their sole color entry point.

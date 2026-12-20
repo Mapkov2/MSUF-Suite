@@ -12,6 +12,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\MediaValues.lua
 ..\MSUF_Suite_Options\Menu\AnchorGrid.lua
 ..\MSUF_Suite_Options\Menu\AnchorGridWidget.lua
+..\MSUF_Suite_Options\Pages\Appearance\SkinningColorFocus.lua
 ..\MSUF_Suite_Options\Menu\Colors.lua
 ..\MSUF_Suite_Options\Menu\PreviewInteraction.lua
 ..\MSUF_Suite_Options\Menu\PreviewGroup.lua

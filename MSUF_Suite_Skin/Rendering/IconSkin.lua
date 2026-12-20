@@ -75,6 +75,7 @@ local function Paint(state, theme)
         r, g, b = NS.Safety.ReadColor(state.nativeBorder, "GetVertexColor")
         if r then a = 1 end
     end
+    state.usesThemeBorder = r == nil
     if not r then
         r, g, b, a = NS.Theme.GetColor("iconBorder")
     end

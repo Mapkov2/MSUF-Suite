@@ -96,13 +96,16 @@ end
 
 local function VisibleHost(v) return NS.Safety.Read(v.host, "IsVisible") == true end
 
--- Only the private dossier owns these labels and its accent texture.
 local function Tint(region, set, r, g, b, a)
     if region.dossierR == r and region.dossierG == g and region.dossierB == b and region.dossierA == a then return end
     set(region, r, g, b, a)
     region.dossierR, region.dossierG, region.dossierB, region.dossierA = r, g, b, a
 end
-local function Color(region, token) Tint(region, region.SetTextColor, NS.Theme.GetColor(token)) end
+Details.textRoles = setmetatable({}, { __mode = "k" })
+local function Color(region, token)
+    Details.textRoles[region] = token
+    Tint(region, region.SetTextColor, NS.Theme.GetColor(token))
+end
 
 local function SetLabel(font, text)
     if (Accessible(font:GetText()) or "") ~= text then font:SetText(text) end

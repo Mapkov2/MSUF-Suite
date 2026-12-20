@@ -2,12 +2,17 @@ local _, NS = ...
 local AdapterKit, Safety = NS.AdapterKit, NS.Safety
 local CanPaint, Field, ColorMatches, COLOR_OWN = AdapterKit.CanPaint, Safety.Field, Safety.ColorMatches, Safety.COLOR_OWN
 
+-- The editor can inspect the roles already held by active adapters without
+-- enumerating Blizzard frames or retaining a released adapter.
+AdapterKit.textColorSets = AdapterKit.WeakSet()
 function AdapterKit.NewTextColors()
-    return {
+    local colors = {
         originals = AdapterKit.WeakSet(),
         roles = AdapterKit.WeakSet(),
         installed = AdapterKit.WeakSet(),
     }
+    AdapterKit.textColorSets[colors] = true
+    return colors
 end
 
 local function InstallTextColor(colors, fontObject, role)

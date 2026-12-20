@@ -86,6 +86,7 @@ function P.SkinColorTarget(skin, row, colorKey)
         settingKey = row.settingKey, hasOpacity = true,
         getOpacity = function() return select(4, Get()) end }
     if colorKey then
+        target.skinEngine, target.skinRole = skin, colorKey
         local path = "color." .. colorKey
         target.captureState = function()
             local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
@@ -292,7 +293,7 @@ local function SkinColorRow(skin, entry)
     local label = skin.SourceText(entry[2])
     local Kit = P.SkinPageKit
     local row = {
-        id = "skin." .. key,
+        id = "skin." .. key, skinRole = key,
         kind = "color",
         label = Tr(label),
         hasOpacity = true,
@@ -373,6 +374,17 @@ function P.BuildSkinColors(ctx, b, open)
             for _, entry in ipairs(skin.ColorOrder) do rows[#rows + 1] = SkinColorRow(skin, entry) end
             local cols = width >= 560 and 2 or 1
             local grid = W.SettingsRows(ctx, body, { x = 16, y = -16, width = width, columns = cols, rows = rows })
+            for _, row in ipairs(rows) do
+                local key, widget = row.skinRole, grid.controls[row.id]
+                if widget then
+                    P.SkinColorFocus.Bind(widget, skin, key, row.label)
+                    widget:SetScript("OnClick", function(self)
+                        if P.Combat() or not self:IsEnabled() then return end
+                        local target = P.SkinColorTarget(skin, row, key)
+                        P.SkinColorFocus.Open(self, { title = row.label, maxTargets = 1 }, { target })
+                    end)
+                end
+            end
             local y = P.LayoutColorRows(body, grid.controls, rows, -16, width, cols, ctx)
             return AddPreviewLink(ctx, body, "skinning", "colors_suite_skin", y - 4, width)
         end,

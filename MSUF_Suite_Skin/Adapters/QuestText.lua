@@ -525,6 +525,7 @@ local function Paint(region, role, fixed)
         and IsDetailReady() and NS.Client.isForever)
         and IsCurrentReward(region) then currentA = 1 end
     if Safety.Invoke(region, "SetTextColor", r, g, b, currentA) then
+        record.role = role
         local applied = record.applied
         applied[1], applied[2], applied[3], applied[4] = r, g, b, 1
     end

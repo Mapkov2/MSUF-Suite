@@ -490,7 +490,8 @@ local function HostColor(mod, env, row, spec)
         row.widgets[1]:SetScript("OnClick", function(self)
             if P.Combat() or not self:IsEnabled() then return end
             local target = Target()
-            if target then P.W.OpenContextColors(self, { title = data.label, maxTargets = 1 }, { target }) end
+            local open = target and target.openPicker or P.W.OpenContextColors
+            if target then open(self, { title = data.label, maxTargets = 1 }, { target }) end
         end)
     end
     return bottom

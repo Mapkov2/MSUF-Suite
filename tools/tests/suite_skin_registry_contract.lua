@@ -298,6 +298,10 @@ if flavor == "Forever" then P.S.Config("damageMeter").enabled = false end
 do
     local key = Suite.DB.suite.globalLook
     assert(key == "cleanModern" and skin.DB.theme.look == key)
+    -- For the no-op test use a profile that actually wears the palette on
+    -- every module. Factory XP and plate colors can differ from its name.
+    local saved = assert(P.CaptureHistoryState())
+    assert(Suite.SuiteLooks.StyleProfile(Suite.DB, key, true))
     local plates = Suite.CopyValue(P.S.Config("nameplates"))
     assert(M.SyncExternalHistoryState())
     local steps = #M.historyUndo
@@ -316,11 +320,13 @@ do
             "re-picking Clean Modern after Micro Bar alignment rewrote the factory look")
         for field, value in pairs(plates) do assert(P.Get("nameplates", field) == value, field) end
     end
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState(), "failed to restore the initial setup")
 end
 assert(skin.Theme.SetGeometry("radius", 8))
 Check(M.SelectPage(mod.page), "the Skinning page did not open")
 mw:RunTimers(500)
 assert(loadfile(root .. "/tools/tests/skin_page_cases.lua"))(P, mod, skin, M, mw, flavor)
+assert(loadfile(root .. "/tools/tests/skin_color_focus_cases.lua"))(P, mod, skin, M, mw, MenuWorld)
 local revealed = 0
 EachKey(function(_, key)
     local record = Registry.Setting(key)

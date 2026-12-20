@@ -338,7 +338,7 @@ local function ColorRole(kind, stateName)
     if stateName == "disabled" then return "disabled" end
     return "blizzardExpand"
 end
-
+WindowActionSkin.ColorRole = ColorRole
 local function ConfigureGlyph(glyph, atlas, cell, size, role, alphaScale)
     glyph:SetTexture(atlas.file)
     glyph:SetTexCoord(cell / atlas.slots, (cell + 1) / atlas.slots, 0, 1)

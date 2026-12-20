@@ -161,7 +161,10 @@ end
 -- Each home color uses the same profile-aware target as the global Colors page.
 local function HostColor(key)
     local skin, row = Store.Loaded(), Store.Row(key)
-    return skin and row and row.kind == "color" and P.SkinColorTarget(skin, row, row.id) or nil
+    if not skin or not row or row.kind ~= "color" then return end
+    local target = P.SkinColorTarget(skin, row, row.id)
+    target.openPicker = P.SkinColorFocus.Open
+    return target
 end
 
 -- The switch beside a skin color: the player's class color, read once per login (skin Theme.ApplyClassColors). A plain
@@ -177,6 +180,12 @@ local function ClassColorSwitch(env, row, color)
                 function() return skin.Theme.SetClassColor(role, on == true) end)
         end)
     P.StyleMenuControl(switch)
+    if row.frame.SetMouseMotionEnabled then
+        row.frame:SetMouseMotionEnabled(true)
+        P.SkinColorFocus.Bind(row.frame, skin, role, color.label)
+    end
+    P.SkinColorFocus.Bind(row.widgets[1], skin, role, color.label)
+    P.SkinColorFocus.Bind(switch, skin, role, color.label)
     P.M.AddTooltip(switch, Tr("Class color"), Tr("Uses your character's class color, checked once when you log in."))
     row.widgets[#row.widgets + 1] = switch
 end

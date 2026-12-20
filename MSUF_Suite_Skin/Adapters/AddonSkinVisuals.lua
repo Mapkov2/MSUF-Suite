@@ -96,7 +96,8 @@ function Visuals.Text(label, owner, token, font)
     if previous[1] and not Safety.SameColor(r, g, b, a, unpack(previous)) then
         record.original = { r, g, b, a }
     end
-    local red, green, blue = NS.Theme.GetColor(token or "text")
+    record.role = token or "text"
+    local red, green, blue = NS.Theme.GetColor(record.role)
     previous[1], previous[2], previous[3], previous[4] = red, green, blue, a
     textBindings[label] = record
     if not textHooks[label] then
@@ -171,6 +172,7 @@ function Visuals.Tint(region, owner, token)
         tints[region] = state
     end
     local r, g, b = NS.Theme.GetColor(token)
+    state.role = token
     local color = state.applied
     color[1], color[2], color[3], color[4] = r, g, b, state.original[4]
     region:SetVertexColor(r, g, b, color[4])

@@ -101,6 +101,19 @@ local function Paint(state, force)
     end
 end
 
+function W.VisitColor(key, visit)
+    for root, state in pairs(active) do
+        local plan = state.plan
+        if plan and plan.root == root then
+            for region, spec in pairs(plan.colors) do
+                if spec.lastRole == key and state.colors[region] then visit(region) end
+            end
+            if state.filterArrow and key == DropdownRole(state.visual, "blizzardArrow") then visit(state.filterArrow) end
+            if state.track and key == (state.visual == "disabled" and "disabled" or "borderSoft") then visit(state.track) end
+        end
+    end
+end
+
 local function Changed(target, flag, value)
     local state = active[target]
     if not state then return end

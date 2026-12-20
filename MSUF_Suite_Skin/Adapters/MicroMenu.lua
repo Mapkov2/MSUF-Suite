@@ -88,6 +88,7 @@ local DEFER_KEY = "micro-menu:state"
 local visualSuspended = false
 local transitionInProgress = false
 local nativeButtonArt = false
+
 local resetRoot
 local resetExpiryPending = false
 
@@ -120,6 +121,12 @@ local function ResolveButton(name, root)
 end
 
 local ApplyButton, TintRequested, UsesCleanStyle = NS.BindMicroButtonAppearance(gatedButtons, paintedEnabled)
+
+function MicroMenuSkin.VisitTintedButtons(visit)
+    if MicroMenuSkin.active and not visualSuspended and (Settings().tint or "native") ~= "native" then
+        for button in pairs(activeButtons) do visit(button) end
+    end
+end
 local function RestoreButton(button)
     local success = RestoreButtonTextures(button)
     success = RestoreButtonAlphas(button) and success
