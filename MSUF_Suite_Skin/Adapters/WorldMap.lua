@@ -102,11 +102,14 @@ local function NavButtonSpec(active)
         pillHeight = 24,
         inset = 1,
         regions = { "selected" },
-    })
+    }, true)
 end
 local NAV_BUTTON_SPEC, ACTIVE_NAV_BUTTON_SPEC = NavButtonSpec(false), NavButtonSpec(true)
-local MENU_ARROW_SPEC = { role = "button", radius = 4, pillHeight = 20, inset = 4 }
+-- Keep the material on identical breadcrumb slots. The control owner still
+-- checks each current button, state texture, native label and selected slice.
+local MENU_ARROW_SPEC = NS.ControlSkin.MarkFixedButtonSpec({ role = "button", radius = 4, pillHeight = 20, inset = 4 }, true)
 local OVERFLOW_SPEC = { role = "button", radius = 4, inset = 3 }
+local NAV_OVERFLOW_SPEC = NS.ControlSkin.MarkFixedButtonSpec({ role = "button", radius = 4, inset = 3 }, true)
 local OVERLAY_SPEC = {
     role = "button",
     radius = 6,
@@ -269,17 +272,26 @@ local REWARDS_ART = { "Background", "Bottom", "Top" }
 local CAMPAIGN_SCROLL_ART = { "TopShadow", "BottomShadow" }
 local EVENTS_SCROLL_ART = { "Background" }
 
+-- NavigationBar.xml uses dedicated breadcrumb templates, never action
+-- buttons. Reconcile bindings and native slices on each reuse. A different
+-- button, selection, owner, generation or failed repair takes the full pass.
+local function NavControl(state, button, spec)
+    if not Safety.Public(button) or not button then return end
+    if NS.ControlSkin.IsWarm(button, state.owner, spec) and NS.ControlSkin.RepairBindings(button) then return end
+    SkinControl(state, button, spec)
+end
+
 local function SkinNavButton(state, button, active)
-    SkinControl(state, button, active and ACTIVE_NAV_BUTTON_SPEC or NAV_BUTTON_SPEC)
+    NavControl(state, button, active and ACTIVE_NAV_BUTTON_SPEC or NAV_BUTTON_SPEC)
     -- NavButtonTemplate's tiled normal texture is anonymous and otherwise
     -- remains above the replacement material. Arrow and menu glyph textures
     -- are separate and remain semantic.
     Fade(state, Safety.Call(button, "GetNormalTexture"))
-    SkinControl(state, Field(button, "MenuArrowButton"), MENU_ARROW_SPEC)
+    NavControl(state, Field(button, "MenuArrowButton"), MENU_ARROW_SPEC)
 end
 
 local function SkinNavBar(state, navBar)
-    if not navBar then return end
+    if not Safety.Public(navBar) or not navBar or Safety.IsForbidden(navBar) then return end
 
     Attach(state, navBar, NAV_BAR_SPEC)
     Kit.FadeNativeTextures(state, navBar)
@@ -287,16 +299,17 @@ local function SkinNavBar(state, navBar)
     FadeFields(state, navBar, NAV_BAR_INSET_BORDERS)
 
     local list = Field(navBar, "navList")
-    if type(list) == "table" then
+    if Safety.Public(list) and type(list) == "table" then
         for index = 1, math.min(#list, WorldMapSkin.navButtonLimit) do
             local button = list[index]
-            if button then SkinNavButton(state, button, index == #list) end
+            if Safety.Public(button) and button then SkinNavButton(state, button, index == #list) end
         end
     end
 
-    local overflow = Field(navBar, "overflow") or Field(navBar, "overflowButton")
-    if overflow then
-        SkinControl(state, overflow, OVERFLOW_SPEC)
+    local overflow = Field(navBar, "overflow")
+    if Safety.Public(overflow) and not overflow then overflow = Field(navBar, "overflowButton") end
+    if Safety.Public(overflow) and overflow then
+        NavControl(state, overflow, NAV_OVERFLOW_SPEC)
         Fade(state, Safety.Call(overflow, "GetNormalTexture"))
     end
 end
@@ -489,7 +502,26 @@ local function PaintQuestLogMode()
     end
 end
 
+-- QuestLogMixin fires after switching ContentFrames on both clients. The
+-- legend has no native OnShow. Only a live observer may defer its first walk.
+function WorldMapSkin.WatchesLegend(root)
+    if not callbacksRegistered then return false end
+    for frame, state in pairs(activeFrames) do
+        local target = frame
+        if NS.Client.isForever then target = Field(frame, "QuestLog") end
+        if state.active and Safety.Public(target) and target == root then return true end
+    end
+    return false
+end
+
 function WorldMapSkin:OnQuestLogModeChanged()
+    for frame, state in pairs(activeFrames) do
+        local log = Field(frame, "QuestLog")
+        local legend = Safety.Public(log) and not Safety.IsForbidden(log) and Field(log, "MapLegend")
+        if state.active and Safety.Public(legend) and legend and Safety.Read(legend, "IsVisible") == true then
+            NS.MenuMotion.ActivateDeferredPane(NS.Client.isForever and log or frame, legend)
+        end
+    end
     if NS.Client.isForever then NS.Registry.QueueJob(PaintQuestLogMode)
     else PaintQuestLogMode() end
 end

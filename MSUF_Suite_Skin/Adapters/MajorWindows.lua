@@ -119,10 +119,7 @@ local CARD_ROW = SurfaceSpec("card", 6, 1, true)
 local POPUP = SurfaceSpec("popup", 8, 0)
 local STATUS = SurfaceSpec("status", 4, 1)
 
-local PVP_CATEGORY_BUTTON = {
-    role = "navigation", radius = 8, inset = 2, pillHeight = 60,
-    regions = { "Background", "Ring" },
-}
+local PVP_CATEGORY_BUTTON = Kit.NavigationSpec(60, { "Background", "Ring" })
 local function PVPActivitySpec(regions)
     return {
         role = "card", activeRole = "navigationActive", radius = 6,
@@ -404,8 +401,9 @@ local pvpPanels = {}
 local function SkinPVPCategories(state, queue)
     for index = 1, PVP_CATEGORY_COUNT do
         local button = Field(queue, "CategoryButton" .. index)
-        SkinControl(state, button, PVP_CATEGORY_BUTTON)
-        Kit.SelectionIndicator(state, MajorWindows.indicators, button, pvpPanels[index])
+        if SkinControl(state, button, PVP_CATEGORY_BUTTON) then
+            Kit.SelectionIndicator(state, MajorWindows.indicators, button, pvpPanels[index])
+        end
         pvpPanels[index] = nil
     end
 end

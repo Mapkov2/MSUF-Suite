@@ -130,9 +130,8 @@ end
 local navigationButtons = { "groupButton1", "groupButton2", "groupButton3", "groupButton4" }
 
 -- Blizzard switches exactly one of these content panels with Show/Hide when a
--- left navigation button is selected. Parenting our active decoration to the
--- matching content panel gives us native selection synchronization without a
--- script hook, polling, timer, or recurring event listener.
+-- left navigation button is selected. An owned child observes the selected
+-- panel without hooking Blizzard scripts or polling.
 local navigationPanels = {
     standard = {
         "LFDParentFrame",
@@ -207,14 +206,7 @@ local ACTIVITY_BUTTONS = { "SelectButton", "CancelButton" }
 local APPLICANT_BUTTONS = { "InviteButton", "InviteButtonSmall", "DeclineButton" }
 local READY_ART = { "background", "bottomArt" }
 
-local NAVIGATION_SPEC = {
-    role = "navigation",
-    useControlShape = true,
-    pillHeight = 48,
-    radius = 8,
-    inset = 2,
-    regions = { "bg", "ring" },
-}
+local NAVIGATION_SPEC = Kit.NavigationSpec(48, { "bg", "ring" })
 
 -- CategorySelection cards are created dynamically by
 -- LFGListCategorySelection_AddButton. Blizzard refreshes their category/filter
@@ -356,10 +348,9 @@ local function SkinNavigationFamily(state)
     local navigation = _G.GroupFinderFrame
     for index = 1, #navigationButtons do
         local button = Field(navigation, navigationButtons[index])
-        Kit.SkinControl(state, button, NAVIGATION_SPEC)
+        local skinned = Kit.SkinControl(state, button, NAVIGATION_SPEC)
         local panel = panelNames[index] and _G[panelNames[index]] or nil
-        if button and panel
-            and Kit.SelectionIndicator(state, CommonArt.navigationIndicators, button, panel, true) then
+        if skinned and panel and Kit.SelectionIndicator(state, CommonArt.navigationIndicators, button, panel) then
             usedIndicators[button] = true
         end
     end

@@ -694,10 +694,8 @@ end
 -- no list-item transparency, no forced edge, a visible fill and no active role.
 function AdapterKit.SurfaceSpec(role, radius, inset, listItem, forceEdge, fillVisible, activeRole)
     return {
-        role = role,
-        activeRole = activeRole,
-        radius = radius,
-        inset = inset or 0,
+        role = role, activeRole = activeRole,
+        radius = radius, inset = inset or 0,
         listItem = listItem == true,
         forceEdge = forceEdge == true,
         fillVisible = fillVisible ~= false,
@@ -705,36 +703,38 @@ function AdapterKit.SurfaceSpec(role, radius, inset, listItem, forceEdge, fillVi
     }
 end
 
-local SELECTION_INDICATOR_SPEC = AdapterKit.SurfaceSpec("navigationActive", 8, 2, true, true)
+function AdapterKit.NavigationSpec(height, regions)
+    return {
+        role = "navigation", activeRole = "navigationActive", activeEdge = true,
+        useControlShape = true, radius = 8, inset = 2, pillHeight = height, regions = regions,
+    }
+end
 
--- The owned, mouse-transparent indicator follows native panel visibility.
--- Only change parent or anchors out of combat.
-function AdapterKit.SelectionIndicator(context, indicators, button, panel, matchLevel)
+-- Honor and Conquest have different frame levels. Only observe the panel's
+-- visibility here. The button paints its own selection under the icon.
+local function SyncSelection(observer)
+    NS.Surface.SetActive(observer.button, Read(observer, "IsVisible") == true)
+end
+
+function AdapterKit.SelectionIndicator(context, indicators, button, panel)
     if NS.IsCombatLocked() or not Public(button) or not Public(panel) or not button or not panel or not Safety.CanDecorate(panel, true) then
         return false
     end
     WatchContent(panel, context.owner)
-    local indicator = indicators[button]
-    if not indicator then
-        indicator = Safety.CreateChildFrame("Frame", panel)
-        indicators[button] = indicator
+    local observer = indicators[button]
+    if not observer then
+        observer = Safety.CreateChildFrame("Frame", panel)
+        indicators[button] = observer
+        observer.button = button
+        observer:EnableMouse(false)
+        observer:SetScript("OnShow", SyncSelection)
+        observer:SetScript("OnHide", SyncSelection)
+    elseif Read(observer, "GetParent") ~= panel then
+        observer:SetParent(panel)
     end
-    if Read(indicator, "GetParent") ~= panel or Read(indicator, "GetNumPoints") ~= 2 then
-        indicator:SetParent(panel)
-        indicator:ClearAllPoints()
-        indicator:SetAllPoints(button)
-    end
-    if matchLevel then
-        local strata = Read(button, "GetFrameStrata")
-        if type(strata) == "string" then indicator:SetFrameStrata(strata) end
-        local level = Read(button, "GetFrameLevel")
-        if type(level) == "number" then indicator:SetFrameLevel(level) end
-    end
-    indicator:EnableMouse(false)
-    indicator:Show()
-    if AdapterKit.Ensure(context, indicator, SELECTION_INDICATOR_SPEC) then return true end
-    indicator:Hide()
-    return false
+    observer:Show()
+    SyncSelection(observer)
+    return true
 end
 
 function AdapterKit.HideIndicators(indicators)

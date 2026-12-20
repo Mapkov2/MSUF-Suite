@@ -48,6 +48,23 @@ ControlSkin.ApplyButton(button, "warm-owner", selected)
 assert(count.paints == 0 and button:GetHighlightTexture() == surface.highlight and button.Left:GetAlpha() == 0,
     "a warm apply skipped the native slot or slice repair")
 
+-- Map breadcrumb templates still change state slots and their selected
+-- texture while the skin's active material stays untouched.
+do
+    local nav = NativeButton()
+    local spec = ControlSkin.MarkFixedButtonSpec({ active = true, regions = { "selected" } }, true)
+    nav.selected = Texture()
+    assert(ControlSkin.ApplyButton(nav, "map", spec))
+    local material, paints = CountPaints(nav)
+    nav:SetHighlightTexture(Texture())
+    nav.Left:SetAlpha(1)
+    nav.selected = Texture()
+    nav.selected:SetAlpha(1)
+    assert(ControlSkin.IsWarm(nav, "map", spec) and ControlSkin.RepairBindings(nav))
+    assert(nav.selected:GetAlpha() == 0 and nav.Left:GetAlpha() == 0 and nav:GetHighlightTexture() == material.highlight
+        and paints.paints == 0, "breadcrumb repair lost a selected slice, a replaced slot, or its warm paint")
+end
+
 -- IsWarm: owner, spec identity and the reusePaint mark.
 assert(not ControlSkin.IsWarm(button, "other-owner", selected), "IsWarm ignored the owner")
 assert(not ControlSkin.IsWarm(button, "warm-owner", { active = true }), "IsWarm accepted another spec table")
