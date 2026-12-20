@@ -165,6 +165,29 @@ local scope = P.EditorRegistry.Scope(mod) or "all"
 Check(Adapter.page and Adapter.page.ui == ui, "the adapter does not know the page")
 Check(mod.adapter.HomesTab(ui) == "reminders", "the page does not open on the tab Reminders")
 Check(not ui.elementPanel:IsShown(), "the parts list shows on the tab Reminders")
+local function CheckLayout(count)
+    if not (M.EditorShell and M.EditorShell.PairPosition) then return end
+    local button, open, rows, choose = ui.layoutButton, M.Widgets.OpenDropdown
+    M.Widgets.OpenDropdown = function(_, items, _, callback) rows, choose = items, callback end
+    button:GetScript("OnClick")(button)
+    M.Widgets.OpenDropdown = open
+    Check(#rows == count, "layout choices do not match the visible panels")
+    if count == 2 then
+        for _, order in ipairs({ "center", "right" }) do
+            choose(order)
+            if ui.orderMotion then M.Widgets.PlayLayoutMotion(ui.orderMotion, true) end
+            local x = select(4, ui.previewColumn:GetPoint(1))
+            Check((x == 0) == (order == "center"), "Reminders preview side")
+            Check(select(4, ui.inspector:GetPoint(1)) ~= x, "Reminders panels overlap")
+            if order == "center" then
+                M.Widgets.OpenDropdown = function(_, _, _, callback) choose = callback end
+                button:GetScript("OnClick")(button)
+                M.Widgets.OpenDropdown = open
+            end
+        end
+    end
+end
+CheckLayout(2)
 Check(ui.inspectedKey == "classBuff", "the first tile is not picked: " .. tostring(ui.inspectedKey))
 local columns = ui.columns
 Check(columns and math.abs(ui.inspector:GetWidth() - (columns.list + (columns.gap or columns.previewX - columns.list) + columns.inspector)) < 1,
@@ -293,6 +316,7 @@ end
 ------------------------------------------------------------------ other tabs
 Check(ui.enableSwitch and ui.enableSwitch:IsShown(), "the module switch is missing on Reminders")
 Adapter.page.showTab("icons")
+CheckLayout(6)
 mw:RunTimers(100)
 Check(not ui.enableSwitch:IsShown(), "the module switch stays on Icons and place: it stands on Reminders only")
 Check(Nav.Reveal("enabled") and ui.enableSwitch:IsShown(), "a hit from Icons and place missed the module switch")

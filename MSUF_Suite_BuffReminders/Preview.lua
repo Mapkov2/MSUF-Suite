@@ -101,7 +101,7 @@ function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample, fit
         R.RefreshBorderScale(state, fitWidth and math.min(1, fitWidth / width))
     end
     stage:SetSize(width, height)
-    local shape, look = R.IconLook(config)
+    local shape, look = R.IconLook(config, config.uiShape)
     for index = 1, math.max(#entries, #view.buttons) do
         local button = view.buttons[index]
         local entry = entries[index]

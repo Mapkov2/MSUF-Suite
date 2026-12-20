@@ -22,9 +22,9 @@ end
 
 -- Look resolution belongs to settings/compile, never aura or bag evaluation.
 -- Icon shape's default Square takes STYLE > Shapes' shape.
-function R.IconLook(config)
+function R.IconLook(config, trial)
     local choice = config.iconShape or 1
-    local shape = choice == 1 and NS.ShapeArt.Follow("buffReminders") or NS.IconShapeIds[choice] or SQUARE
+    local shape = choice == 1 and NS.ShapeArt.Follow("buffReminders", trial) or NS.IconShapeIds[choice] or SQUARE
     if not config.iconSkin or config.iconSkin == "CUSTOM" then return shape end
     return shape, NS.HostBridge.IconSkinLook(config.iconSkin, shape)
 end

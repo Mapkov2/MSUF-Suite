@@ -106,6 +106,25 @@ state.view.buttons[1].OnClick()
 assert(opened == 1 and secureWrites == writes and sounds == 0, "preview changed runtime actions or played sound")
 local compile, builds = R.BuildEntries, 0
 R.BuildEntries = function(...) builds = builds + 1; return compile(...) end
+do
+    local draft, follow = {}, NS.ShapeArt.Follow
+    for key, value in pairs(config) do draft[key] = value end
+    local shape
+    NS.ShapeArt.Follow = function(id, trial)
+        if id == "buffReminders" then shape = trial end
+        return follow(id)
+    end
+    local button = state.view.buttons[3]
+    local old = button.count.point
+    for _, choice in ipairs({ 2, 3 }) do
+        draft.iconShape, draft.uiShape, draft.countPosition = 1, choice, choice
+        S.BuffRemindersDrawPreview(stage, draft, false, Open)
+        assert(shape == choice and button.count.point == NS.AnchorPoints[choice], "shape or count position ignored trial")
+    end
+    S.BuffRemindersDrawPreview(stage, config, false, Open)
+    assert(button.count.point == old and secureWrites == writes and sounds == 0, "cancel leaked draft into runtime")
+    NS.ShapeArt.Follow = follow
+end
 config.size, config.spacing, config.columns, config.countSize = 48, 3, 3, 21
 S.BuffRemindersDrawPreview(stage, config, false, Open)
 assert(builds == 0, "appearance refresh rebuilt the bag selection")

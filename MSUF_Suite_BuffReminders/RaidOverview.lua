@@ -156,7 +156,7 @@ function R.LayoutRaidOverview(self, open)
     local raid, c = self.raid, self.config
     local buttons, rows = raid.buttons or {}, raid.rows or {}
     raid.buttons = buttons
-    local shape, look = R.IconLook(c)
+    local shape, look = R.IconLook(c, open and c.uiShape)
     for index = 1, math.max(#buttons, #rows) do
         local button, row = buttons[index], rows[index]
         if row then

@@ -64,34 +64,10 @@ local function Takeover(ui)
     if not P.EditorHomes.Of(ui.mod) then return end -- the tiles that need the room come with the homes
     local columns = ui.columns
     ui.elementPanel:SetShown(CurrentTab() ~= "reminders")
-    if CurrentTab() ~= "reminders" or not columns then return end
-    if columns.stacked then
-        local inspector = ui.inspector
-        inspector:ClearAllPoints()
-        inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT")
-        inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", 0, columns.visible + columns.gap)
-        inspector:SetWidth(columns.preview)
-        return
-    end
-    -- The Suite's fallback columns (older hosts) carry no gap or listX: parts list first, then the preview.
+    if CurrentTab() ~= "reminders" or not columns then return P.EditorTopBar.BindPair(ui) end
     local gap = columns.gap or (columns.previewX - columns.list)
-    local width = columns.list + gap + columns.inspector
-    local previewFirst = (columns.preview or 0) > 0
-        and columns.previewX < math.min(columns.listX or 0, columns.inspectorX)
-    local x = previewFirst and columns.preview + gap or 0
-    local inspector = ui.inspector
-    inspector:ClearAllPoints()
-    inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT", x, 0)
-    inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", x, 0)
-    inspector:SetWidth(width)
-    local column = ui.previewColumn
-    if column and (columns.preview or 0) > 0 then
-        local previewX = previewFirst and 0 or width + gap
-        column:ClearAllPoints()
-        column:SetPoint("TOPLEFT", ui.body, "TOPLEFT", previewX, 0)
-        column:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", previewX, 0)
-        column:SetWidth(columns.preview)
-    end
+    ui.inspector:SetWidth(columns.list + gap + columns.inspector)
+    P.EditorTopBar.BindPair(ui, ui.inspector)
 end
 
 -- keep: the jump that asked brings its own part.
