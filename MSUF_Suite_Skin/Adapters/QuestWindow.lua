@@ -16,7 +16,7 @@ local pages = {
 local material = { "TopTileStreaks", "PortraitOverlay", "MaterialTopLeft", "MaterialTopRight", "MaterialBotLeft", "MaterialBotRight", "SealMaterialBG" }
 local pieces = { "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "TopLeftCorner", "TopRightCorner",
     "BottomLeftCorner", "BottomRightCorner", "Center" }
-local owners, bands = {}, {}
+local owners, bands, backings = {}, {}, {}
 local colors = Kit.WeakSet()
 local function Tint(texture, r, g, b, a)
     local last = colors[texture]
@@ -126,19 +126,21 @@ local function PaintPage(page, controls)
     Dress(page)
     -- The native page is wider than the visible NPC window, so constrain its
     -- backing to the shell. Its scroll frame and footer buttons render above it.
-    local backing = bands[page]
-    if not backing and Safety.CanCreateRegions(page, true) then
-        backing = page:CreateTexture(nil, "ARTWORK", nil, -5)
-        backing:SetPoint("TOPLEFT", QuestFrame, "TOPLEFT", 3, -24)
-        backing:SetPoint("BOTTOMRIGHT", QuestFrame, "BOTTOMRIGHT", -3, 33)
-        bands[page] = backing
+    local state = backings[page]
+    if not state then
+        state = { fill = page:CreateTexture(nil, "ARTWORK", nil, -5) }
+        state.fill:SetPoint("TOPLEFT", QuestFrame, "TOPLEFT", 3, -24)
+        state.fill:SetPoint("BOTTOMRIGHT", QuestFrame, "BOTTOMRIGHT", -3, 33)
+        backings[page] = state
     end
-    if backing then
-        local r, g, b, a = NS.Theme.GetColor("background")
-        -- As a surface fill: the color's own opacity too, unless backgrounds are solid.
-        if NS.Theme.IsSolidScope("mapQuests") then a = 1 end
-        Tint(backing, r, g, b, a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel"), "mapQuests"))
-        if Safety.Read(backing, "IsShown") ~= true then backing:Show() end
+    local r, g, b, a = NS.Theme.GetColor("background")
+    local solid = NS.Theme.IsSolidScope("mapQuests")
+    local opacity = solid and 1 or a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel"), "mapQuests")
+    Tint(state.fill, r, g, b, opacity)
+    if Safety.Read(state.fill, "IsShown") ~= true then state.fill:Show() end
+    if state.pattern or (solid and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
+        NS.Geometry.PaintBand(state, page, solid, "ARTWORK", -4, r, g, b)
+        if state.pattern then state.pattern:SetShown(state.patternActive) end
     end
     local scroll = Safety.Field(_G, controls[1])
     local bar = scroll and Safety.Field(scroll, "ScrollBar")
@@ -224,6 +226,10 @@ Release = function()
         art[region] = nil
     end
     for _, band in pairs(bands) do band:Hide() end
+    for _, state in pairs(backings) do
+        state.fill:Hide()
+        if state.pattern then state.pattern:Hide() end
+    end
     local surface = NS.Registry.GetSurface(QuestFrame)
     if surface and surface.spec == ROOT_SPEC then NS.Surface.SetVisible(QuestFrame, false) end
     NS.ControlSkin.DisableOwner(OWNER)

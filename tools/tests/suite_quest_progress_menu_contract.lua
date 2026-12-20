@@ -10,6 +10,9 @@ F.SetCurrent(ctx)
 local Shell, Page = F.optionsNS.EditorShell, F.optionsNS.HUDMenu
 Shell.Attach = function(_, spec)
     local shell = { body = spec.body, module = spec.module, Layout = Shell.Layout }
+    if spec.module == "afkScreen" then
+        shell.elementPanel, shell.inspector = F.Widget("Frame"), F.Widget("Frame")
+    end
     if spec.preview then shell.preview = spec.preview(shell, spec.body) end
     return shell
 end

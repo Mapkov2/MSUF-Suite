@@ -106,6 +106,8 @@ function Object:GetFontString() return self.Text end
 function Object:GetTextColor() return unpack(self.vertex) end
 function Object:SetTextColor(...) self:SetVertexColor(...) end
 function Object:GetRegions() return unpack(self.regions) end
+function Object:CreateMaskTexture() return New("MaskTexture", self) end
+function Object:AddMaskTexture(mask) self.mask = mask end
 function Object:CreateTexture(_, layer, _, level)
     local texture = New("Texture", self)
     texture:SetDrawLayer(layer, level or 0)
@@ -213,6 +215,37 @@ local originalAcceptHighlight, originalDeclineHighlight = accept.Highlight, decl
 local owner = "blizzardWindows:deep-windows"
 NS.QuestWindow.Activate(q, owner)
 Check(NS.QuestWindow.GetStatus() == "painted", "visible detail page was not painted")
+-- Each native page has a separate opaque backing above the shell.
+NS.SharedMedia = { SolidTexture = function()
+    if NS.DB.theme.solidTexture == "statusbar:MSUF Frosted Quartz" then return "quartz.tga" end
+end }
+local theme = NS.DB.theme
+theme.solidSurfaces, theme.solidTexture = true, "statusbar:MSUF Frosted Quartz"
+for _, page in ipairs({detail, greetingPage, progressPage, rewardPage}) do
+    page:Show()
+    NS.QuestWindow.Refresh()
+    local pattern
+    for _, region in ipairs(page.regions) do
+        if region.asset == "quartz.tga" then pattern = region end
+    end
+    Check(pattern and pattern:IsShown() and pattern.all and pattern.all.colorTexture[4] == 1,
+        page.name .. " opaque backing covered the texture")
+    local count = #page.regions
+    theme.solidSurfaceScopes.mapQuests = false
+    NS.QuestWindow.Refresh()
+    Check(pattern and not pattern:IsShown() and pattern.all:IsShown(), page.name .. " leaked across scope")
+    theme.solidSurfaceScopes.mapQuests = true
+    for i = 1, 10 do NS.QuestWindow.Refresh() end
+    Check(pattern and pattern:IsShown() and #page.regions == count, page.name .. " missed reuse")
+    theme.solidTexture = ""
+    NS.QuestWindow.Refresh()
+    Check(pattern and not pattern:IsShown() and pattern.all:IsShown(), page.name .. " missed reset")
+    theme.solidTexture = "statusbar:MSUF Frosted Quartz"
+    page:Hide()
+end
+theme.solidSurfaces, theme.solidTexture = false, ""
+detail:Show()
+NS.QuestWindow.Refresh()
 Check(accepts + declines + grants + auto + popups == 0, "painting triggered a quest action")
 local function VisibleTexture(region)
     return region and region:IsVisible() and region:GetAlpha() > 0 and (region:GetTexture() or region:GetAtlas())
