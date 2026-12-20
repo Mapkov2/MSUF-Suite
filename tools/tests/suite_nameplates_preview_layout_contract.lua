@@ -632,6 +632,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             local protocol = root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_HostProtocol.lua"
             assert(loadfile(protocol))("MSUF", { MSUF2 = M })
         end
+        assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeChoice.lua"))("MSUF_Suite", bridge)
+        M.Widgets = M.Widgets or W
+        M.Widgets.PlayMenuClickSound = Noop
         P.HM = bridge.HostBridge.Menu2(M)
         assert(P.HM.mode == (host == "MidnightSimpleUnitFrames-7.0" and "host" or "legacy"))
         M.frame = Frame()

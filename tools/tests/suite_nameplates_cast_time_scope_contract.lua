@@ -13,7 +13,8 @@ for scope, prefix in pairs(side) do
     styles[scope .. "Cast"] = { time = { size = 10 } }
 end
 local private = {
-    NS = { NameplateKinds = { OfUnit = ofUnit, Side = side, Views = views }, Public = public, Client = {},
+    NS = { IsSecret = function(value) return not public(value) end,
+        NameplateKinds = { OfUnit = ofUnit, Side = side, Views = views }, Public = public, Client = {},
         Safety = { IsForbidden = function(frame) return frame.forbidden end }, IsCombatLocked = function() return false end,
         Dispatch = function(fn, ...) return fn(...) end },
     Suite = { Public = public }, Text = { styles = styles }, FriendlyNames = { plain = {} },
@@ -43,6 +44,27 @@ for _, kind in ipairs({ "enemyNpc", "neutralNpc", "friendlyPlayer", "friendlyNpc
     private.CastTime.Paint(cast, prefix, unit, uf)
     assert(state.timeStyle == styles[scope .. "Cast"].time, "wrong direct paint style on " .. scope)
 end
+local reads, duration, bound = 0, {}, nil
+local timer = {
+    active = false, label = { Show = noop, Hide = noop },
+    binding = {
+        SetDuration = function(_, value)
+            assert(public(value), "restricted cast duration reached the timer")
+            bound = value
+        end,
+        Enable = noop, Disable = function() bound = nil end,
+    },
+}
+UnitCastingDuration = function()
+    reads = reads + 1
+    return duration
+end
+private.CastTime.Refresh(timer, unit, "UNIT_SPELLCAST_START")
+assert(reads == 1 and timer.active and bound == duration, "public cast did not start its timer")
+duration = "secret"
+private.CastTime.Refresh(timer, unit, "UNIT_SPELLCAST_DELAYED")
+assert(reads == 2 and not timer.active and bound == nil, "restricted update kept the public timer")
+UnitCastingDuration = noop
 private.UnitKinds[uf] = nil
 uf.isFriend = "secret"
 private.CastTime.Paint(cast, nil, unit, uf)

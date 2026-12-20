@@ -28,6 +28,7 @@ end
 
 function Text.Shared(config)
     if config.look == 1 then return end
+    if config.previewHostText then return config.previewHostText end
     if NS.NameplatePortableText.Stored() then return NS.NameplatePortableText.Resolve() end
     local resolve = FontProvider(config)
     if resolve then return resolve({}) end
@@ -81,7 +82,7 @@ function Text.Compile(config, prefix, scope)
     return { enabled = formatting and (mode == MODE_CUT or mode == "ABBREV_CUT"),
         displayName = nativeScope and shared and shared.characterNameParts and provider.DisplayName,
         max = maxChars,
-        customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and provider,
+        customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and (shared.portable and NS.NameplatePortableText or provider),
         -- NPC names as the MSUF unit frames color them (enemyUnitFrameColors). MSUF's
         -- own nameplate text (shared) already does, and keeps its Fonts > Nameplates choices.
         npcNames = prefix == "enemy" and config.look ~= 2 and config.enemyRoleColors == true

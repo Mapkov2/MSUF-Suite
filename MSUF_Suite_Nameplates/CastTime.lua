@@ -1,5 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
+local IsSecret = NS.IsSecret
 local LOOK_BLIZZARD, HIDE = private.Mode.LOOK_BLIZZARD, private.Mode.HIDE
 local Key, Text = private.Key, private.Text
 local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
@@ -106,7 +107,7 @@ PaintTimeFont = function(state, shown)
     if not shown then
         if not Safe(cast) then return end
         local visible = cast:IsShown()
-        if S.Public(visible) and visible == false then
+        if not IsSecret(visible) and visible == false then
             if not state.fontHook then
                 cast:HookScript("OnShow", OnCastShown)
                 state.fontHook = true
@@ -119,7 +120,7 @@ end
 
 local function ApplyDuration(state, unit, getter)
     local duration = getter(unit)
-    if not S.Public(duration) or duration == nil then return false end
+    if IsSecret(duration) or duration == nil then return false end
     PaintTimeFont(state)
     state.binding:SetDuration(duration)
     state.binding:Enable()
@@ -218,7 +219,7 @@ function CastTime.Paint(cast, prefix, unit, uf, config, scope)
 end
 
 function CastTime.OnChanged(module, event, unit, ...)
-    if not module.active or not S.Public(unit) or type(unit) ~= "string" then return end
+    if not module.active or IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = module.activeUnits[unit]
     if plain[uf] then return end -- a names-only player's castbar stays Blizzard's (FriendlyNames.PaintPlain)
     if module.castTimeEvents or module.kickEvents then

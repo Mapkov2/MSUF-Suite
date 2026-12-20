@@ -212,6 +212,16 @@ do
     end
     Check(not Available("nameplatePersonalTexture") and not Available("nameplatePersonalAuraSize"),
         "unused personal texture and aura size should explain the prerequisite")
+    if P.supportsDropdownPreview then
+        local row = personal.rowByKey.nameplatePersonalAuras
+        local hover = assert(row.widgets[1]._msuf2DropdownPaint, "personal aura choice has no preview")
+        hover(2)
+        Check(personal.buffs[1] and personal.buffs[1]:IsVisible(), "personal aura sample ignored buffs")
+        hover(3)
+        Check(not personal.buffs[1]:IsVisible() and personal.debuffs[1]:IsVisible(), "personal aura sample did not switch rows")
+        hover(nil)
+        Check(not personal.debuffs[1]:IsVisible() and P.Get("nameplates", "nameplatePersonalAuras") == 1, "personal aura cancel failed")
+    end
     local function Change(values)
         assert(P.SetMany("nameplates", values))
         mw:RunTimers(1000)
@@ -731,17 +741,19 @@ end
 local view = M.EditorShell and M.EditorShell.Mount and M.GetPersistentMenuStateTable("editorView")
 if view and ui.layoutButton then
     local initial = view.order
-    for _, order in ipairs({ "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }) do
+    for _, order in ipairs({ "right", "center", "right" }) do
         local choose, open = nil, M.Widgets.OpenDropdown
-        M.Widgets.OpenDropdown = function(_, _, _, callback) choose = callback end
+        M.Widgets.OpenDropdown = function(_, items, _, callback)
+            Check(#items == 2 and items[2].value == "center", "all nameplates must offer two panel orders")
+            choose = callback
+        end
         Click(ui.layoutButton)
         M.Widgets.OpenDropdown = open
         choose(order)
         -- The 8.0 host slides the columns without a layout: no preview:Layout() here.
-        local step = preview.orderMotion and preview.orderMotion:GetScript("OnUpdate")
-        if step then step(preview.orderMotion, 1) end
+        if preview.orderMotion then M.Widgets.PlayLayoutMotion(preview.orderMotion, true) end
         local lx, cx = NoOverlap(order)
-        local left = order == "previewPartsSettings" or order == "previewSettingsParts"
+        local left = order == "center"
         Check((cx < lx) == left, order .. ": the preview is not where the order puts it")
     end
     view.order = initial
@@ -767,4 +779,4 @@ for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
 end
 Check(ownerOf.friendlyNPCs ~= "friendly", "Reset Friendly resets the Friendly NPC display")
 print(("ok Nameplates looks page (%s, %s): %d checks"):format(flavor,
-    view and ui.layoutButton and "six Layout orders" or "host without Layout orders", checks))
+    view and ui.layoutButton and "two Layout orders" or "host without Layout orders", checks))

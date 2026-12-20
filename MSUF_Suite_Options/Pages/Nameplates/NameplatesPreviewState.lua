@@ -151,6 +151,7 @@ end
 -- What the runtime reads through the plate type's view (NameplateKinds.lua), with the catalog default for a
 -- setting the profile does not hold yet.
 local paintConfig, catalogRules
+function State.Config() return paintConfig or P.S.Config(ID) end
 function State.Setting(scope, name)
     local key
     if scope and name then
@@ -161,7 +162,7 @@ function State.Setting(scope, name)
         key = State.SettingKey(scope, name)
     end
     key = key or name
-    local cfg = paintConfig or P.S.Config(ID)
+    local cfg = State.Config()
     local value = cfg[key]
     if value == nil then
         local rules = catalogRules
@@ -200,6 +201,7 @@ function State.View(scope)
     if not bit then return nil end
     local keys = {}
     view = setmetatable({}, { __index = function(_, name)
+        if name == "previewShape" then return paintConfig and paintConfig ~= P.S.Config(ID) and paintConfig.uiShape or nil end
         local key = keys[name]
         if not key then
             local bits = Kinds.BitsOf[name]

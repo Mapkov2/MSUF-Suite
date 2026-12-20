@@ -503,7 +503,7 @@ do
     UnitCastingDuration = function() return { GetStartTime = function() return SECRET_NUM end, GetEndTime = function() return SECRET_NUM end } end
     UnitCastingInfo = function() return "Cast", nil, nil, nil, nil, nil, nil, SECRET_BOOL end
     local NS = {
-        Public = Public, Finite = Finite,
+        IsSecret = IsSecret, Public = Public, Finite = Finite,
         Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
         Client = { requiresQuantityTag = true },
         NameplateStyle = { PaintBorder = function() end },

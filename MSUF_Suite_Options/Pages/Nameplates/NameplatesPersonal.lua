@@ -49,12 +49,13 @@ local function Icons(page, row, art, count, size, offset)
 end
 
 local function Draw(page)
-    local enabled = P.Get(ID, "nameplatePersonalEnabled") ~= false
-    local style = enabled and P.Get(ID, "nameplatePersonalStyle") or 1
-    local mode = enabled and P.Get(ID, "nameplatePersonalAuras") or 1
-    local count = P.Get(ID, "nameplatePersonalAuraCount") or 6
-    local size = P.Get(ID, "nameplatePersonalAuraSize") or 20
-    local texture = style == 3 and FLAT or style == 2 and P.Suite.ResolveTexture(P.Get(ID, "nameplatePersonalTexture"))
+    local c = P.PreviewConfig(ID, page.preview, Draw, page)
+    local enabled = c.nameplatePersonalEnabled ~= false
+    local style = enabled and c.nameplatePersonalStyle or 1
+    local mode = enabled and c.nameplatePersonalAuras or 1
+    local count = c.nameplatePersonalAuraCount or 6
+    local size = c.nameplatePersonalAuraSize or 20
+    local texture = style == 3 and FLAT or style == 2 and P.Suite.ResolveTexture(c.nameplatePersonalTexture)
     local buffs, debuffs = mode == 2 or mode == 4, mode == 3 or mode == 4
     local hp, power = style == 3 and 10 or 17, style == 3 and 5 or 12
     PaintBar(page.health, texture, hp, .82)
@@ -154,6 +155,7 @@ function Personal.Enter(ui)
     P.EditorShell.ResetLayoutMotion(ui)
     local page = ui.personalPage or Build(ui)
     ui.personalPreviewEnabled = true
+    P.EditorTopBar.BindPair(ui)
     ui.shiftPreview = nil
     for _, key in ipairs({ "canvas", "inspector", "elementPanel", "previewToolbar", "tools", "selectedTools", "sizeBar" }) do
         if ui[key] then ui[key]:Hide() end

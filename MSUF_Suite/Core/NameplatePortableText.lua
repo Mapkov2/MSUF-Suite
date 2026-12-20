@@ -29,8 +29,8 @@ local function EffectiveTypography(value)
     return merged
 end
 
-function Portable.Resolve()
-    local value = Portable.Stored()
+function Portable.Resolve(trial)
+    local value = trial or Portable.Stored()
     if not value then return nil end
     value = EffectiveTypography(value)
     local flags = value.noOutline and "" or value.boldText and "THICKOUTLINE" or "OUTLINE"

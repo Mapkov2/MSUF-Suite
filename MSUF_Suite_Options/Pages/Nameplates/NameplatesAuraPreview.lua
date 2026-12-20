@@ -193,7 +193,7 @@ function UI.Preview(sample, config, facts)
     local on = (Model.Active(config, kind) or editing) and config.look ~= 2 and config[sample.prefix]
     if not on and not state then return end
     local plan = Model.Plan(on and config or {}, facts)
-    plan.iconShape = P.Suite.ShapeArt.Follow("nameplates") or "RECTANGLE"
+    plan.iconShape = P.Suite.ShapeArt.Follow("nameplates", config.uiShape) or "RECTANGLE"
     if plan.iconSkin then plan.iconLook = P.Suite.HostBridge.IconSkinLook(nil, plan.iconShape, nil, true) end
     plan.font = P.Suite.ResolveFont(plan.looks[kind].auraFont) or P.Suite.GlobalFontPath()
     if not state then

@@ -16,7 +16,7 @@ local State = P.NameplatesPreviewState
 local function Extras() return P.NameplatesPreviewExtras end
 -- A setting of the plate type a sample draws as (m: the sample's metrics); Global: one of the settings no plate type owns.
 local Get = State.Value
-local function Global(key) return P.Get(ID, key) end
+local function Global(key) return State.Setting(nil, key) end
 
 local function NativeCastDetail(m, key, index, fallback)
     if Get(m, "look") ~= 2 and Global("enemyCastDisplay") == 2 then return Global(key) end
@@ -323,7 +323,7 @@ local function Metrics(editor, s, m)
     local prefix, X = s.prefix, P.Suite.NameplateExtensions
     local scope = State.SampleScope(editor, prefix)
     m.scope, m.view = scope, State.View(scope)
-    m.skinDisabled = Get(m, "enabled") == false or not X.SkinEnabled(P.S.Config(ID), scope)
+    m.skinDisabled = Get(m, "enabled") == false or not X.SkinEnabled(State.Config(), scope)
     local selectedStyle = Get(m, "nativeStyle")
     m.style = Style.NativeStyleValue(selectedStyle)
     m.classic = Style.ClassicNativePlate(selectedStyle)
@@ -333,7 +333,7 @@ local function Metrics(editor, s, m)
     local friendlyDisplay = Get(m, "friendlyNamesOnly")
     m.groupOnly = not m.skinDisabled and prefix == "friendly" and not m.friendlyNPC
         and not editor.editFullPlate and friendlyDisplay == 3
-    m.nameOnlyScope = not (m.skinDisabled or editor.editFullPlate) and X.CustomNameOnly(P.S.Config(ID), scope, true) and scope or nil
+    m.nameOnlyScope = not (m.skinDisabled or editor.editFullPlate) and X.CustomNameOnly(State.Config(), scope, true) and scope or nil
     m.namesOnly = m.npcWorldName or m.nameOnlyScope ~= nil or prefix == "friendly" and not m.friendlyNPC and not editor.editFullPlate
         and (friendlyDisplay == 2 or friendlyDisplay == 3 or friendlyDisplay == 1
             and Style.NativeToggle("nameplateShowOnlyNameForFriendlyPlayerUnits", false))

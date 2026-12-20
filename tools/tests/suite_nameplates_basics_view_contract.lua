@@ -392,6 +392,32 @@ if Fonts.HostTypography() then
     local other
     for _, value in ipairs(face.values()) do if value.value ~= current then other = value.value break end end
     assert(other, "the font list offers no other face")
+    if P.supportsDropdownPreview then
+        local sample = assert(preview.samplesByPrefix.enemy)
+        local function Hover(row)
+            assert(row.previewModule == ID, "host nameplate choice is missing a preview mapping")
+            local owner = env.CreateFrame("Button", nil, preview.stage)
+            P.BindDropdownPreview(owner, row)
+            return owner._msuf2DropdownPaint
+        end
+        local before, undo = sample.nameText:GetFont(), #M.historyUndo
+        local hover = Hover(face)
+        for _, path in ipairs({ "Fonts/First.ttf", "Fonts/Second.ttf" }) do
+            hover(path)
+            assert(sample.nameText:GetFont() == path, "host face not visible in nameplate sample")
+            assert(face.get() == current and #M.historyUndo == undo, "host font hover wrote profile or history")
+        end
+        hover(nil)
+        assert(sample.nameText:GetFont() == before, "host face not restored")
+        local outline, saved = Hover(hostRows[2]), hostRows[2].get()
+        for _, choice in ipairs({ 3, 1 }) do
+            outline(choice)
+            local flags = select(3, sample.nameText:GetFont())
+            assert((flags:find("OUTLINE", 1, true) ~= nil) == (choice == 1), "host outline not previewed")
+            assert(hostRows[2].get() == saved and #M.historyUndo == undo, "host outline hover wrote profile or history")
+        end
+        outline(nil)
+    end
     face.set(other)
     local payload, _, stored = settings.Capture()
     assert(stored.nameplates and stored.nameplates.fontOverride == true and payload.nameplates.fontKey == other,

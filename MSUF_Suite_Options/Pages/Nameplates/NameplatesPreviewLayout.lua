@@ -376,6 +376,15 @@ local function ShiftPreview(self, left)
     else self.canvas:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", left, 4) end
 end
 
+local function ShiftLooksCanvas(self, left, top)
+    local body, canvas = self.body, self.canvas
+    self.previewToolbar:ClearAllPoints()
+    self.previewToolbar:SetPoint("TOPLEFT", body, "TOPLEFT", left, -top)
+    canvas:ClearAllPoints()
+    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, self.previewTop - self.canvasTop - top)
+    canvas:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, self.previewTop - top + 4)
+end
+
 function Layout.Apply(self, geometryOnly)
     if self.personalPreviewEnabled then return P.NameplatesPersonal.Layout(self) end
     local body, canvas, tools = self.body, self.canvas, self.tools
@@ -395,6 +404,7 @@ function Layout.Apply(self, geometryOnly)
         return
     end
     P.EditorShell.ResetLayoutMotion(self)
+    P.EditorTopBar.BindPair(self)
     self.shiftPreview, self.layoutBottom = editing and ShiftPreview or nil, 4
     self._lastGeomWidth, self._lastGeomEditing = width, editing
     self._lastGeomOverlay, self._lastGeomCompact = overlayOpen, compact
@@ -432,6 +442,7 @@ function Layout.Apply(self, geometryOnly)
         if looks then
             canvas:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
             canvas:SetWidth(previewWidth)
+            P.EditorTopBar.BindPair(self, looks.frame, ShiftLooksCanvas)
             Layout.Tools(self)
         else
             canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 8)

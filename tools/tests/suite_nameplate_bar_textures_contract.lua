@@ -793,6 +793,7 @@ end
 scopedKinds.Each(function(legacy, _, key) P.catalog.nameplates.rules[key] = { key = key, default = "" } end)
 for key in pairs(config) do P.catalog.nameplates.rules[key] = { key = key, default = "" } end
 P.catalog.nameplates.rules.nativeFocusHealthFillTexture = { key = "nativeFocusHealthFillTexture", default = "" }
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarsHostScope.lua"))("Options", P)
 local Bars = P.NameplateBarTextures

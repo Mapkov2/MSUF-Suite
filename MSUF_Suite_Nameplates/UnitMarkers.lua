@@ -35,7 +35,8 @@ end
 local formatCache = {}
 function Markers.Context(plan)
     local _, kind = IsInInstance()
-    local arena, battle = NS.Public(kind) and kind == "arena", NS.Public(kind) and kind == "pvp"
+    local known = not NS.IsSecret(kind)
+    local arena, battle = known and kind == "arena", known and kind == "pvp"
     local changed = arena ~= plan.inArena or battle ~= plan.inBattle
     plan.inArena, plan.inBattle = arena, battle
     if not plan.arena or not arena then return changed end
@@ -44,7 +45,7 @@ function Markers.Context(plan)
         local text = plan.arenaNumber and tostring(i) or nil
         if plan.arenaSpec and specAPI then
             local id = specAPI(i)
-            if NS.Public(id) and S.Finite(id) and id > 0 then
+            if S.Finite(id) and id > 0 then
                 local _, name = GetSpecializationInfoByID(id)
                 name = Text(name)
                 if name then

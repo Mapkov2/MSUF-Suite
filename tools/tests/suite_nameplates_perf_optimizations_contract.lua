@@ -613,7 +613,7 @@ do
         Cooldown = function() return { GetEndTime = function() return projectionEnd end } end,
     }
     local NS = {
-        Public = Public, Finite = Finite,
+        IsSecret = issecretvalue, Public = Public, Finite = Finite,
         Safety = { IsForbidden = function(f) return f.forbidden == true end },
         Client = { requiresQuantityTag = false },
         NameplateStyle = { PaintBorder = function() end },

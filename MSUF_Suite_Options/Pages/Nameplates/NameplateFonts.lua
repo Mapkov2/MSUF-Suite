@@ -184,16 +184,22 @@ local function HostText()
     return payload and payload.nameplates or {}, snapshot and snapshot.nameplates
 end
 
-local function WriteHostText(changes)
-    local settings = HostSettings()
-    if not settings or P.Combat() then return false end
+local function HostValues(changes, trial)
     local current, stored = HostText()
     local values = { fontOverride = true }
     if not (stored and stored.fontOverride == true) then
         for key, value in pairs(current) do values[key] = value end
         values.fontOverride = true
+    elseif trial then
+        for key, value in pairs(stored) do values[key] = value end
     end
     for key, value in pairs(changes) do values[key] = value end
+    return values
+end
+
+local function WriteHostText(values)
+    local settings = HostSettings()
+    if not values or not settings or P.Combat() then return false end
     local ok
     P.WithHistory(P.Tr("Nameplate font"), "suite:nameplates.hostFont", function()
         ok = settings.Apply({ version = 1, nameplates = values })
@@ -201,6 +207,21 @@ local function WriteHostText(changes)
     end)
     P.Refresh()
     return ok
+end
+
+-- Host rows have no Suite catalog rule. The preview owns only a resolved
+-- text style; writing portable settings and history stays on the click path.
+local function HostDropdown(row, changes)
+    row.previewModule, row.previewKey = ID, function() return row.id end
+    row.previewValues = function(value)
+        local fields = changes(value)
+        if fields then return { previewHostText = P.Suite.NameplatePortableText.Resolve(HostValues(fields, true)) } end
+    end
+    row.set = function(value)
+        local fields = changes(value)
+        if fields then return WriteHostText(HostValues(fields)) end
+    end
+    return row
 end
 
 local OUTLINE_CHOICES = { "Outline", "Thick outline", "None" }
@@ -218,20 +239,18 @@ function Fonts.HostRows()
         return faces
     end
     return {
-        { id = "hostNameplateFont", kind = "dropdown", label = P.Tr("Font"), values = Faces,
-          get = function() return HostText().fontKey end,
-          set = function(value)
-              if type(value) == "string" and value ~= "" then return WriteHostText({ fontKey = value }) end
-          end },
-        { id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), values = outlines,
-          get = function()
-              local text = HostText()
-              return text.noOutline and 3 or text.boldText and 2 or 1
-          end,
-          set = function(value)
-              value = tonumber(value)
-              return WriteHostText({ noOutline = value == 3, boldText = value == 2 })
-          end },
+        HostDropdown({ id = "hostNameplateFont", kind = "dropdown", label = P.Tr("Font"), values = Faces,
+            get = function() return HostText().fontKey end }, function(value)
+                if type(value) == "string" and value ~= "" then return { fontKey = value } end
+            end),
+        HostDropdown({ id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), values = outlines,
+            get = function()
+                local text = HostText()
+                return text.noOutline and 3 or text.boldText and 2 or 1
+            end }, function(value)
+                value = tonumber(value)
+                return { noOutline = value == 3, boldText = value == 2 }
+            end),
     }
 end
 
@@ -254,20 +273,20 @@ local function NameMode(kind)
     return text.npcNameRed and "NPC" or "DEFAULT"
 end
 
-local function WriteNameMode(kind, value)
+local function NameModeChanges(kind, value)
     if kind == "player" then
         if value ~= "CLASS" and value ~= "CUSTOM" then value = "DEFAULT" end
-        return WriteHostText({ nameColorMode = value, nameClassColor = value == "CLASS" })
+        return { nameColorMode = value, nameClassColor = value == "CLASS" }
     end
     if value ~= "CLASS" and value ~= "NPC" then value = "DEFAULT" end
-    return WriteHostText({ nameNpcClassColor = value == "CLASS", npcNameRed = value == "NPC" })
+    return { nameNpcClassColor = value == "CLASS", npcNameRed = value == "NPC" }
 end
 
 local function NameModeRow(id, label, kind)
     local choices = {}
     for index, choice in ipairs(NAME_MODES[kind]) do choices[index] = { value = choice[1], text = P.Tr(choice[2]) } end
-    return { id = id, kind = "dropdown", label = P.Tr(label), values = choices,
-        get = function() return NameMode(kind) end, set = function(value) return WriteNameMode(kind, value) end }
+    return HostDropdown({ id = id, kind = "dropdown", label = P.Tr(label), values = choices,
+        get = function() return NameMode(kind) end }, function(value) return NameModeChanges(kind, value) end)
 end
 
 -- The two name color rows (registry editors hostPlayerNameColor and hostNpcNameColor); nil without a host nameplate
@@ -292,7 +311,7 @@ function Fonts.NameColorTarget()
             return text.nameColorR or 1, text.nameColorG or 1, text.nameColorB or 1
         end,
         set = function(r, g, b)
-            return WriteHostText({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b })
+            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }))
         end,
         captureState = function()
             local _, _, exact = Bridge.CaptureNameplateSettings()

@@ -32,7 +32,7 @@ end
 -- STYLE > Shapes' bar material for a plate type with neither of its own shapes; nil: square.
 function Style.FollowedMaterial(config)
     if config.look == 2 or config.roundedHealth == true or config.enemySlantedHealth == true then return nil end
-    local _, material = Art.Follow("nameplates")
+    local _, material = Art.Follow("nameplates", config.previewShape)
     return material
 end
 

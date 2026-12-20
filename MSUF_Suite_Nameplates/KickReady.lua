@@ -2,7 +2,7 @@ local _, private = ...
 local NS, S = private.NS, private.Suite
 local Style = NS.NameplateStyle
 local LOOK_BLIZZARD, HIDE = private.Mode.LOOK_BLIZZARD, private.Mode.HIDE
-local Public, Finite = S.Public, S.Finite
+local IsSecret, Finite = NS.IsSecret, S.Finite
 -- MSUF's interrupt-ready indicator on enemy nameplate castbars, drawn the way
 -- MSUF's own castbars draw it. MSUF owns all of it: the switch (Castbars >
 -- Interrupt Ready Indicator > Show on enemy nameplates), the style (castbar
@@ -53,14 +53,18 @@ local Safe = private.CanAccess
 -- restricted, or nil). A duration getter returns nothing without that kind
 -- of cast and may return a restricted object (UnitDocumentation).
 local function ReadCast(state, unit, event)
-    local duration
-    if not (event and CHANNEL_START_EVENTS[event]) then duration = UnitCastingDuration(unit) end
-    if not Public(duration) or duration ~= nil then
+    local duration, restricted
+    if not (event and CHANNEL_START_EVENTS[event]) then
+        duration = UnitCastingDuration(unit)
+        restricted = IsSecret(duration)
+    end
+    if restricted or duration ~= nil then
         state.kind = "cast"
         state.raw = select(8, UnitCastingInfo(unit))
     else
         duration = UnitChannelDuration(unit)
-        if Public(duration) and duration == nil then
+        restricted = IsSecret(duration)
+        if not restricted and duration == nil then
             state.kind, state.duration, state.raw = nil, nil, nil
             return
         end
@@ -68,12 +72,13 @@ local function ReadCast(state, unit, event)
         state.kind, state.raw = "channel", notInterruptible
         -- isEmpowered is NeverSecret; an empowered cast fills like a cast and
         -- its own duration includes the hold at the top stage.
-        if Public(isEmpowered) and isEmpowered == true then
+        if not IsSecret(isEmpowered) and isEmpowered == true then
             state.kind = "empower"
             duration = UnitEmpoweredChannelDuration(unit)
+            restricted = IsSecret(duration)
         end
     end
-    if not Public(duration) then duration = nil end
+    if restricted then duration = nil end
     state.duration = duration
 end
 
@@ -286,7 +291,7 @@ local function PaintProjections(cast, state, engine, look, showing, notInterrupt
         local startTime, endTime = duration:GetStartTime(), duration:GetEndTime()
         local reverse = state.kind == "channel"
         local visualReverse = cast.GetReverseFill and cast:GetReverseFill()
-        if Public(visualReverse) and visualReverse == true then reverse = not reverse end
+        if not IsSecret(visualReverse) and visualReverse == true then reverse = not reverse end
         for index = 1, count do
             local cooldown = engine.Cooldown(index)
             if cooldown then
@@ -309,7 +314,7 @@ end
 -- every cast like MSUF's castbars, an uninterruptible one included.
 local function Apply(cast, state, engine, look)
     local raw = state.raw
-    local rawSecret = not Public(raw)
+    local rawSecret = IsSecret(raw)
     local casting = state.kind ~= nil
     local showing = casting and engine.SlotCount() > 0 and (rawSecret or raw ~= true)
     SetShowing(cast, state, showing)
@@ -342,7 +347,7 @@ local function Apply(cast, state, engine, look)
 end
 
 function Kick.Restore(cast)
-    if not Public(cast) or not cast then return end
+    if IsSecret(cast) or not cast then return end
     local state = M.kicks[cast]
     if not state then return end
     state.unit, state.kind, state.duration, state.raw = nil, nil, nil, nil
@@ -408,7 +413,7 @@ local function OnEngineChange(reason)
         if not (look.marker or look.segment) then return end
         for cast, state in pairs(showingCasts) do
             local raw = state.raw
-            local rawSecret = not Public(raw)
+            local rawSecret = IsSecret(raw)
             local notInterruptible = false
             if rawSecret then
                 notInterruptible = raw

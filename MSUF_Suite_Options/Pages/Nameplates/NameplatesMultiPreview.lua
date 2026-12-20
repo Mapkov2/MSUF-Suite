@@ -37,7 +37,7 @@ function Multi.FriendlyNames(editor, s)
         end
     end
     if not s.peers then return end
-    local classes = shown and P.Get("nameplates", "friendlyNameClassColor") == 2 and not P.Get("nameplates", "friendlyNameColorEnabled")
+    local classes = shown and m.view.friendlyNameClassColor == 2 and not m.view.friendlyNameColorEnabled
     local font, size, flags = s.nameText:GetFont()
     if classes then s.nameText:SetTextColor(0.25, 0.78, 0.92, 1) end
     for i, label in ipairs(s.peers) do
