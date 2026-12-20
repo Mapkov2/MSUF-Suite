@@ -301,6 +301,7 @@ for _, forever in ipairs({ false, true }) do
             end
             return object
         end
+        runtime.PrepareIconTexture = Suite.PrepareIconTexture
         runtime.CreateFrame = CreateFrame
         runtime.CreateTexture = function(parent) return parent:CreateTexture() end
         assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/HUDVisibility.lua"))("MSUF_Suite_QualityOfLife", { NS = Suite, Suite = runtime })
@@ -383,7 +384,7 @@ for _, forever in ipairs({ false, true }) do
     do
         local c = modules.hudVisibility
         local ui = { stage = CreateFrame("Frame"), width = 300, sample = "mounted", Target = function() end }
-        local api = { HUDFeaturePreview = { scenes = {} }, Tr = function(key) return key end }
+        local api = { Suite = Suite, HUDFeaturePreview = { scenes = {} }, Tr = function(key) return key end }
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUDFeaturePreviewVisibility.lua"))("MSUF_Suite_Options", api)
         local scene = api.HUDFeaturePreview.scenes.hudVisibility
         scene.build(ui)

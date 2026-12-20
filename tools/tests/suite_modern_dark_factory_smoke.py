@@ -61,6 +61,10 @@ for _, forever in ipairs({ false, true }) do
             return Suite.CopyValue(envelope)
         end
         H.skin = H.FakeSkin()
+        local skin = { path = "", Client = Suite.Client }
+        Enum.UITextureSliceMode = { Stretched = 0 }
+        assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/Geometry.lua"))("MSUF_Suite_Skin", skin)
+        H.skin.Geometry = skin.Geometry
         H.skin.ProfileIO.PrepareProfile = function(text)
             if text == "MSKIN1:x" then return { enabled = true, icons = {} } end
             assert(text == Suite.ModernDarkSkinCompact)
