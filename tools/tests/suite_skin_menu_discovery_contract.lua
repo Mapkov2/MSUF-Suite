@@ -453,6 +453,19 @@ Check(not native.GetChildren, "forbidden root refreshed descendants")
 panel.forbidden = false
 local tooltip = Frame("GameTooltip")
 Check(not Menus.Track(tooltip, owner), "tooltip adopted")
+-- Ordinary frames may expose both region attachment methods. They do
+-- not need both method lookups to disprove full compositor support.
+do
+    local reads = 0
+    local ordinary = setmetatable(Frame(), { __index = function(_, key)
+        if key == "AttachTexture" or key == "AttachFontString" then
+            reads = reads + 1
+            return Noop
+        end
+    end })
+    for i = 1, 100 do Check(NS.Safety.CanCreateRegions(ordinary), "ordinary frame treated as a compositor") end
+    Check(reads == 0, "ordinary frames repeatedly probed both texture methods")
+end
 local compositor = Frame()
 compositor.AttachTexture, compositor.AttachFontString = Noop, Noop
 compositor.AttachFrame, compositor.AttachTemplate = Noop, Noop

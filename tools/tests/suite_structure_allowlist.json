@@ -83,8 +83,8 @@
   {
    "file": "MSUF_Suite/Appearance/Safety.lua",
    "kind": "addon",
-   "reason": "The shared safety guard uses the compositor attachment API to distinguish a managed Blizzard_Menu target from a standard region.",
-   "symbol": "target.AttachTexture"
+   "reason": "A Blizzard_Menu compositor target advertises frame attachment, while ordinary native widgets do not.",
+   "symbol": "target.AttachFrame"
   },
   {
    "file": "MSUF_Suite/Core/API.lua",

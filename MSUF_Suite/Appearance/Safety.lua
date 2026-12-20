@@ -179,11 +179,11 @@ end
 -- The compositor's permitted Attach* redirects identify its frames without
 -- touching a disallowed member.
 local function IsCompositorTable(target)
-    -- Ordinary widgets have no AttachTexture. Only candidates need
-    -- the remaining three capability lookups.
-    return type(target.AttachTexture) == "function"
+    -- Ordinary widgets can already attach textures and font strings.
+    -- Reject those without the frame redirect before checking the others.
+    return type(target.AttachFrame) == "function"
+        and ReadableMethod(target, "AttachTexture") ~= nil
         and ReadableMethod(target, "AttachFontString") ~= nil
-        and ReadableMethod(target, "AttachFrame") ~= nil
         and ReadableMethod(target, "AttachTemplate") ~= nil
 end
 
