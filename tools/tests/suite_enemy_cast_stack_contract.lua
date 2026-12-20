@@ -290,6 +290,24 @@ assert(module.candidates[1] == 2139 and module.context.events.SPELL_UPDATE_COOLD
 local rowA, rowB = module.ordered[1].row, module.ordered[2].row
 assert(module.ready and rowA.stripe.shown and Same(rowA.stripe.alphaBool, module.ordered[1].locked)
     and rowA.stripe.alphaYes == 0 and rowA.stripe.alphaNo == 1, "the ready mark ignored the interrupt state")
+local stripeWrites = 0
+local stripeAlpha = rowA.stripe.SetAlphaFromBoolean
+rowA.stripe.SetAlphaFromBoolean = function(self, ...)
+    stripeWrites = stripeWrites + 1
+    return stripeAlpha(self, ...)
+end
+Fire("SPELL_UPDATE_COOLDOWN", 2139)
+assert(stripeWrites == 0, "unchanged ready state repainted a stripe")
+rowA.stripe.SetAlphaFromBoolean = stripeAlpha
+local showStripe = rowB.stripe.SetShown
+rowB.stripe.SetShown = function() error("interrupted repaint") end
+cooldowns[2139] = true
+assert(not pcall(Fire, "SPELL_UPDATE_COOLDOWN", 2139))
+rowB.stripe.SetShown = showStripe
+Fire("SPELL_UPDATE_COOLDOWN", 2139)
+assert(not rowA.stripe.shown and not rowB.stripe.shown, "failed repaint was treated as complete")
+cooldowns[2139] = false
+Fire("SPELL_UPDATE_COOLDOWN", 2139)
 local beforeReads = reads
 Fire("SPELL_UPDATE_COOLDOWN", 133, nil)
 assert(reads == beforeReads, "another spell's cooldown re-read the interrupt")
@@ -489,6 +507,7 @@ assert(not module.ordered[1].row.marker.shown and not module.context.events.RAID
 ------------------------------------------------------------------ range dimming
 class, known, petKnown = "MAGE", { [2139] = true }, {}
 module.config.dimOutOfRange = true
+local rangeOnlyReads = reads
 ranges[unitA], ranges[unitB] = { [2139] = false }, { [2139] = true }
 module:Refresh()
 rowA, rowB = module.ordered[1].row, module.ordered[2].row
@@ -497,6 +516,8 @@ assert(ticker and not ticker.cancelled and ticker.interval == .25 and module.ran
     "dimming without a range ticker for the listed casts")
 assert(rowA.alpha == .45 and rowB.alpha == 1, "an enemy beyond the interrupt was not dimmed")
 assert(not module.context.events.SPELL_UPDATE_COOLDOWN, "dimming alone listened to cooldowns")
+Fire("SPELLS_CHANGED")
+assert(reads == rangeOnlyReads and rangeReads > 0, "range-only stack sampled interrupt cooldowns")
 ranges[unitA] = { [2139] = true }
 local writes = rangeReads
 ticker.callback()

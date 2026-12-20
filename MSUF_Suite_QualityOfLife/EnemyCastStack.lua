@@ -104,9 +104,7 @@ end
 -- The client sends no event when a cooldown ends (CooldownViewer.lua,
 -- TriggerAvailableAlert), so an invisible cooldown reports that moment.
 local function Wake(self, index)
-    local wake = self.wakes[index]
-    if wake then return wake end
-    wake = S.CreateFrame("Cooldown", nil, self.host)
+    local wake = S.CreateFrame("Cooldown", nil, self.host)
     wake:SetPoint("TOPLEFT", self.host, "TOPLEFT")
     wake:SetSize(1, 1)
     wake:SetAlpha(0)
@@ -137,7 +135,7 @@ local function SampleReady(self, cooldownEvent)
         local spell = list[index]
         local info = C_Spell.GetSpellCooldown(spell)
         local active, gcd = info and info.isActive, cooldownEvent and info and info.isOnGCD
-        local wake = Wake(self, index)
+        local wake = self.wakes[index] or Wake(self, index)
         if Public(active) and active == false or Public(gcd) and gcd == true then
             ready = true
             wake:Clear()
@@ -154,7 +152,9 @@ local function SampleReady(self, cooldownEvent)
         end
     end
     for index = #list + 1, #self.wakes do self.wakes[index]:Clear() end
+    if self.ready == ready and not self.readyPending then return false end
     self.ready = ready
+    return true
 end
 
 local function SetStripe(row, on)
@@ -175,14 +175,12 @@ end
 local PaintColor
 
 -- The ready mark is either the edge stripe or the bar color itself.
-local function PaintReady(self, entry)
-    PaintStripe(self, entry)
-    local c = self.config
-    if c.readyStripe and c.readyStyle == READY_WHOLE_BAR then PaintColor(self, entry) end
-end
-
 local function PaintStripes(self)
-    for i = 1, self.visible do PaintReady(self, self.ordered[i]) end
+    local paint = self.config.readyStyle == READY_WHOLE_BAR and PaintColor or PaintStripe
+    -- Keep a failed repaint eligible even when the next sample is equal.
+    self.readyPending = true
+    for i = 1, self.visible do paint(self, self.ordered[i]) end
+    self.readyPending = nil
 end
 
 ------------------------------------------------------------------ rows
@@ -415,11 +413,9 @@ local function SyncRangeTicker(self)
     end
 end
 
--- Rows follow their casts: a stop re-anchors the rows after it and paints
--- only the cast that moves into the freed slot. In Edit Mode the samples
--- stand in and casts are listed without rows; in combat Edit Mode closes
--- before the module's Refresh may run, so the first Sync after it gives
--- every listed cast its row (self.rowless).
+-- A stop repositions later rows and paints only the newly visible cast.
+-- Edit Mode lists casts without rows. The next sync must restore them all
+-- even when combat delays the settings refresh.
 local function Sync(self, from)
     if S.editMode then
         self.rowless = true
@@ -428,7 +424,7 @@ local function Sync(self, from)
     if self.rowless then from, self.rowless = 1, nil end
     local ordered = self.ordered
     local count = math.min(#ordered, self.config.listSize)
-    if self.visible == 0 and count > 0 then SampleReady(self) end
+    if self.visible == 0 and count > 0 and self.config.readyStripe then SampleReady(self) end
     for i = from, count do
         local entry = ordered[i]
         if not entry.row then
@@ -562,13 +558,11 @@ end
 
 local function OnCooldown(self, _, spellID, baseSpellID)
     if self.visible == 0 or not Relevant(self, spellID, baseSpellID) then return end
-    SampleReady(self, true)
-    PaintStripes(self)
+    if SampleReady(self, true) then PaintStripes(self) end
 end
 
 OnWake = function()
-    if M.active and M.listening and M.visible > 0 then
-        SampleReady(M)
+    if M.active and M.listening and M.visible > 0 and M.config.readyStripe and SampleReady(M) then
         PaintStripes(M)
     end
 end
@@ -584,10 +578,7 @@ end
 local function OnSpells(self)
     Candidates(self)
     ListenCooldowns(self)
-    if self.visible > 0 then
-        SampleReady(self)
-        PaintStripes(self)
-    end
+    if self.visible > 0 and self.config.readyStripe and SampleReady(self) then PaintStripes(self) end
     SyncRangeTicker(self)
 end
 
@@ -732,6 +723,10 @@ function M:Refresh()
     host:SetScale(c.scale / 100)
     for _, row in ipairs(self.rows) do Style(self, row) end
     for _, row in ipairs(self.previews) do Style(self, row) end
+    if not c.readyStripe then
+        self.ready = false
+        for i = 1, #self.wakes do self.wakes[i]:Clear() end
+    end
     Candidates(self)
     Gate(self)
     PrepareRows(self)
