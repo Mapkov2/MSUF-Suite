@@ -393,6 +393,44 @@ local function CheckInspectItems(ns)
     ns.Gear.Read(reader, gear, "target", "A", 22)
     assert(not gear.missingLinks and gear.rows[1].name == "Recovered" and gear.rows[1].icon == 333 and gear.visibleAverage == 27,
         "public item data did not fill the hidden slot")
+    local player, reads, summaries, clears = EmptyGear(), 0, 0, 0
+    local clear = reader.ClearPending
+    reader.ClearPending = function(...) clears = clears + 1 return clear(...) end
+    local rawRead, rawSummary = reader.Read, reader.Summarize
+    reader.Read = function(...) reads = reads + 1 return rawRead(...) end
+    reader.Summarize = function(...) summaries = summaries + 1 return rawSummary(...) end
+    local link, texture = "item:123:0:", 333
+    GetInventoryItemLink = function(_, slot) if slot == 1 then return link end end
+    GetInventoryItemTexture = function(_, slot) if slot == 1 then return texture end end
+    local function Reopen(id, level)
+        ns.Gear.Close(reader, player)
+        ns.Gear.Read(reader, player, "player", id or "B", level or 22)
+    end
+    Reopen()
+    Reopen()
+    assert(clears == 0 and reads == 2 and summaries == 2 and player.visibleAverage == 27, "stable player gear repeated its audit on reopen")
+    texture = 444
+    Reopen()
+    assert(player.rows[1].icon == 444, "changed slot texture was missed")
+    link = "item:123:4321:99:"
+    Reopen()
+    assert(player.rows[1].audit.enchantID == 4321, "a changed item link reused the previous audit")
+    reader.Invalidate(player.rows[1].audit)
+    local before = reads
+    Reopen()
+    assert(reads > before and player.rows[1].audit.settled, "unresolved audit was reused")
+    before = reads
+    Reopen("B", 23)
+    assert(reads > before, "level-dependent player checks were skipped")
+    Reopen("C", 23)
+    assert(player.rows[1].audit.identity == "C", "gear was reused for a different identity")
+    link, texture = secret, secret
+    Reopen("C", 23)
+    assert(player.missingLinks and not player.rows[1].link, "private equipment leaked its old link")
+    player.rows[1].pendingItemID = 123
+    player.pending[123] = nil -- previously failed load
+    ns.Gear.Close(reader, player)
+    assert(not player.rows[1].pendingItemID and clears == 1, "an unresolved slot retained an old item request")
     MSUFSuite.Skin.EquipmentReader = previousReader
     GetInventoryItemTexture, GetInventoryItemID, GetInventoryItemLink = oldTexture, oldID, oldLink
     C_Item, C_TooltipInfo, Enum.TooltipDataLineType = oldItems, oldTooltips, oldTypes

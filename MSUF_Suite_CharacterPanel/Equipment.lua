@@ -47,7 +47,14 @@ local function ReadRow(reader, model, row, unit, identity, level)
     local icon = GetInventoryItemTexture(unit, slot)
     local publicIcon = NS.Public(icon)
     if not publicIcon then icon = nil end
-    local audit = reader.Read(link, unit, slot, row.audit, identity)
+    -- Closed panels have no inventory listeners. Validate each public link
+    -- and texture, including newly occupied slots whose link has yet to load.
+    local audit = row.audit
+    if audit.settled and unit == "player" and identity and audit.identity == identity
+        and row.checkedLevel == level and not row.missingLink and publicIcon and (link or NS.Public(rawLink))
+        and row.link == link and row.nativeIcon == icon then return false end
+    audit = reader.Read(link, unit, slot, audit, identity)
+    row.checkedLevel, row.nativeIcon = level, icon
     if not NS.Host.Client.isForever then reader.Check(audit, level) end
     if not link and (icon or unit ~= "player") then reader.RequestMissingLink(unit, slot, row, model.pending)
     else row.pendingItemID = nil end
@@ -55,6 +62,7 @@ local function ReadRow(reader, model, row, unit, identity, level)
     row.missingLink = not link and (icon ~= nil or row.pendingItemID ~= nil or not publicIcon or not NS.Public(rawLink))
     row.name = audit.name or Text((link or row.missingLink) and "Loading item…" or "Empty slot")
     row.level = audit.itemLevel
+    return true
 end
 
 local function Summarize(reader, model)
@@ -72,18 +80,27 @@ local function Summarize(reader, model)
     model.missingLinks = missingLinks
 end
 
+-- Summarize records every pending id in the set and marks any missing
+-- link separately, even if a failed item event later drained that set.
+local function ReleaseRequests(reader, model)
+    if model.missingLinks or next(model.pending) then reader.ClearPending(model.rows, model.pending) end
+end
+
 function Gear.Read(reader, model, unit, identity, level, slot)
     local affected = model.bySlot[slot]
     if model.identity ~= identity then
-        reader.ClearPending(model.rows, model.pending)
+        ReleaseRequests(reader, model)
         model.identity, affected = identity, nil
     end
+    local changed = model.missingLinks
     if affected then
-        ReadRow(reader, model, affected, unit, identity, level)
+        changed = ReadRow(reader, model, affected, unit, identity, level) or changed
     else
-        for i = 1, #model.rows do ReadRow(reader, model, model.rows[i], unit, identity, level) end
+        for i = 1, #model.rows do
+            if ReadRow(reader, model, model.rows[i], unit, identity, level) then changed = true end
+        end
     end
-    Summarize(reader, model)
+    if changed then Summarize(reader, model) end
 end
 
 local function Loaded(audit, ids)
@@ -111,7 +128,7 @@ function Gear.UpdateSnapshot(reader, model, ids, level)
 end
 
 function Gear.Close(reader, model)
-    reader.ClearPending(model.rows, model.pending)
+    ReleaseRequests(reader, model)
     model.identity = nil
     if model.auditFocus then Gear.Mark(model, nil) end
 end

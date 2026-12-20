@@ -252,7 +252,7 @@ local function BuildPanelEnv(isForever, look)
         CharacterStats = { Apply = function() end, Disable = function() end, StylesRows = function() return false end },
         CharacterDetails = { Apply = function() end, Disable = function() end, views = {} },
         GearAnnotations = { IsWide = function() return false end },
-        GearGeometry = { Owns = function() return false end },
+        GearGeometry = { Owns = function() return false end, DeferStats = function() return false end },
         EQoLCharacter = { Apply = function() end, Disable = function() end },
         ControlSkin = {
             MarkFixedButtonSpec = function(spec) return spec end,

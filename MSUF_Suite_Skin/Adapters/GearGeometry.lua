@@ -472,9 +472,37 @@ local function SetGlassAlpha(record, frame, ignore)
     record.applied = ignore
 end
 
+-- The stats host's OnShow and UpdateSize can run before the root OnShow.
+-- Arm only after a real Glass close. If no cover follows, the queued pass
+-- reconciles the live pool once, even when the opening animation is disabled.
+local function ResumeStats(v)
+    local resume, target = v.resumeStats, v.statsTarget
+    v.resumeStats, v.statsTarget = nil, nil
+    if resume and Read(v.root, "IsVisible") == true then Safety.Dispatch(resume, target) end
+end
+
+local function CheckOpening()
+    if layout and not layout.glass and layout.resumeStats then
+        layout.expectCover = nil
+        ResumeStats(layout)
+    end
+end
+
+function Geometry.DeferStats(callback, target, rowsOnly)
+    local v = layout
+    if not v or v.releasing then return false end
+    if not v.glass and (not v.expectCover or NS.IsCombatLocked() or NS.Client.IsGamepadUI()
+        or not NS.Surface.UsesGlassCompositing("windows")) then return false end
+    -- A full pane pass includes its rows. Keep it over a host-only refresh.
+    if not rowsOnly or not v.resumeStats then v.resumeStats, v.statsTarget = callback, target end
+    if not v.glass then NS.Registry.QueueJob(CheckOpening) end
+    return true
+end
+
 local function ClearGlass(v)
     local glass = v.glass
-    if not glass then return end
+    v.expectCover = nil
+    if not glass then return ResumeStats(v) end
     v.glass = nil
     for frame, record in pairs(glass.alpha) do
         if Safety.HasMethod(frame, "SetIgnoreParentAlpha")
@@ -484,6 +512,12 @@ local function ClearGlass(v)
     end
     if not Safety.IsForbidden(v.root) then NS.Cosmetics.Restore(v.root, glass) end
     if glass.controls and not Safety.IsForbidden(glass.controls) then NS.Cosmetics.Restore(glass.controls, glass) end
+    if v.coverSurface and not v.releasing and Read(v.root, "IsVisible") == false then
+        v.resumeStats, v.statsTarget = nil, nil
+        v.expectCover = true
+    else
+        ResumeStats(v)
+    end
 end
 
 local function CaptureGlassAlpha(glass, frame)
@@ -531,7 +565,7 @@ local function StartGlass(v, surface, refresh)
     if CanLayout(v.controls) and NS.Cosmetics.Fade(v.controls, glass) then glass.controls = v.controls end
     SetGlassAlpha(glass.alpha[surface], surface, true)
     if flyout then SetGlassAlpha(glass.alpha[flyout], flyout, true) end
-    v.glass = glass
+    v.glass, v.expectCover = glass, nil
     HookGlassAlpha(v, refresh)
 end
 
@@ -590,9 +624,14 @@ function CharacterGeometry.SetGlass(root, surface, enabled, modelVisible, gearVi
     local v = layout
     if not v or v.root ~= root then return false end
     local glass = v.glass
-    -- A deliberate disable (look, Gamepad UI, classic view, unthemed) with the
-    -- view open ends the opening cover; a close (view hidden) keeps it.
-    if not enabled and Read(surface, "IsVisible") == true then v.coverSurface = nil end
+    if not enabled then
+        local visible = Read(surface, "IsVisible")
+        -- RefreshAppearance runs between the native OnShow and our surface's
+        -- OnShow. Keep the early cover and its original deadline across that gap.
+        if visible == false and glass and glass.early and glass.surface == surface
+            and Read(root, "IsVisible") == true and not NS.IsCombatLocked() then return false end
+        if visible == true then v.coverSurface = nil end
+    end
     -- A cold open may use the normal preflight in combat. CanLayout then
     -- requires every target to be unprotected, and Fade needs public alpha.
     if NS.IsCombatLocked() and (glass or not enabled) then

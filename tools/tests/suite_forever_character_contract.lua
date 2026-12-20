@@ -263,7 +263,7 @@ local ns = {
     },
     CharacterStats = { Apply = function() end, Disable = function() end },
     GearAnnotations = { IsWide = function() return false end },
-    GearGeometry = { Owns = function() return false end },
+    GearGeometry = { Owns = function() return false end, DeferStats = function() return false end },
     -- Square windows: no Round all windows, no Suite shapes.
     Geometry = { ShapedWindows = function() return false end },
     CharacterDetails = { Apply = function() end, Disable = function() end, views = {} },

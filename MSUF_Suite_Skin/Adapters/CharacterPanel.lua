@@ -449,17 +449,14 @@ local function FormatItemLevel(state, frame)
 end
 
 local function SkinStats(state)
+    if state.active and NS.GearGeometry.DeferStats(SkinStats, state) then return true end
     local pane = CharacterStatsPane
     if not state.active or not Safety.CanDecorate(pane, not NS.IsCombatLocked()) then return false end
-
     Fade(state, Field(pane, "ClassBackground"))
-    -- Runs after every native stats update (the player's auras queue one):
-    -- surfaces that are current are left alone.
     Attach(state, pane, NS.GearAnnotations.IsWide() and STATS_CARD_SPEC or STATS_PANEL_SPEC, true)
     local pool = Field(pane, "statsFramePool")
     local enumerable = HasMethod(pool, "EnumerateActive")
     local modern = enumerable and NS.CharacterStats.StylesRows(pane)
-
     for index = 1, #statCategoryFields do
         local category = Field(pane, statCategoryFields[index])
         if category then SkinStatHeader(state, category, modern) end
@@ -698,6 +695,7 @@ local function RefreshShownOwners(suffix, callback, target, keyOf)
 end
 
 local function OnUpdateSize()
+    if Safety.Read(CharacterRoot(), "IsVisible") == false then return end
     if NS.IsCombatLocked() then
         Safety.Dispatch(NS.GearAnnotations.FollowNativeSize, CharacterView())
         RefreshShownOwners("stats", SkinStats, StatsPane())

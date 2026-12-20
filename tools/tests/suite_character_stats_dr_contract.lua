@@ -57,6 +57,7 @@ end
 local suiteCore = RatingCore(false)
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suiteCore)
 local NS = {
+    GearGeometry = { DeferStats = function() return false end },
     Safety = assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {}),
     SuiteCore = function() return suiteCore end,
     Registry = { AddListener = function() end },

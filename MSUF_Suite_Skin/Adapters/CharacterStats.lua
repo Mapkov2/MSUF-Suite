@@ -574,6 +574,7 @@ local function StyleRow(v, record, detailed, wide, base, detailHeight)
 end
 
 function Stats.Refresh(v)
+    if NS.GearGeometry.DeferStats(Stats.Refresh, v, true) then return end
     if not Enabled(v) or not Visible(v.pane) then return end
     if not CanStyle(v.pane) then
         if NS.IsCombatLocked() then NS.CombatGate.RunOrDefer(v.deferKey, v.refresh) end

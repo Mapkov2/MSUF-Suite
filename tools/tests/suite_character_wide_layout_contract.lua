@@ -597,12 +597,32 @@ do
     C_Timer.After = function(delay, callback) assert(delay == 0) hops[#hops + 1] = callback end
     local function Hop() table.remove(hops, 1)() end
     locked = false
+    local queue, job, resumed = NS.Registry.QueueJob, nil, 0
+    NS.Registry.QueueJob = function(fn) job = fn end
+    local function Resume(target) resumed = resumed + target end
+    CharacterFrame.shown = false
     geometry.SetGlass(CharacterFrame, surface, false, false) -- a close: the view hid with its root
+    CharacterFrame.shown = true
+    Check(NS.GearGeometry.DeferStats(Resume, 1) and job, "the native child OnShow raced the cover")
+    job()
+    Check(resumed == 1, "failed opening suppressed visible native rows")
+    geometry.SetGlass(CharacterFrame, surface, true, false, false, refreshReport)
+    CharacterFrame.shown = false
+    geometry.SetGlass(CharacterFrame, surface, false, false)
+    CharacterFrame.shown = true
+    Check(NS.GearGeometry.DeferStats(Resume, 1), "a second native child OnShow was not deferred")
     Check(CharacterFrame.alpha == .9 and not model.ignoreAlpha, "closing Glass did not give the native window back")
     Check(cover(CharacterFrame) == true and CharacterFrame.alpha == 0 and not model.ignoreAlpha and #hops == 1,
         "a Glass opening was not covered, or the model drew through the cover")
     local rootWrites, writeRootAlpha = 0, CharacterFrame.SetAlpha
     function CharacterFrame:SetAlpha(value) rootWrites = rootWrites + 1 return writeRootAlpha(self, value) end
+    job()
+    NS.Registry.QueueJob = queue
+    Check(resumed == 1, "child callback repainted the now covered rows")
+    surface.IsVisible = function() return false end
+    geometry.SetGlass(CharacterFrame, surface, false, false) -- RefreshAppearance before the hosted OnShow
+    surface.IsVisible = nil
+    Check(rootWrites == 0 and CharacterFrame.alpha == 0, "preparing the hidden Suite surface released the opening cover")
     Check(geometry.SetGlass(CharacterFrame, surface, true, false, false, refreshReport) and rootWrites == 0
         and CharacterFrame.alpha == 0, "the Suite view restored and faded the covered root again")
     Hop()
@@ -611,11 +631,14 @@ do
     -- An open the Suite does not take over: the window returns on frame N+2.
     geometry.SetGlass(CharacterFrame, surface, false, false)
     Check(cover(CharacterFrame) and CharacterFrame.alpha == 0, "the second opening was not covered")
+    resumed = 0
+    Check(NS.GearGeometry.DeferStats(Resume, 1) and NS.GearGeometry.DeferStats(Resume, 2, true), "covered rows were not deferred")
     Hop()
-    Check(#hops == 1 and CharacterFrame.alpha == 0, "the cover ended before the Suite's open tick")
+    Check(#hops == 1 and resumed == 0 and CharacterFrame.alpha == 0, "the cover ended before the Suite's open tick")
     Hop()
     Check(#hops == 0 and CharacterFrame.alpha == .9 and not surface.ignoreAlpha,
         "an opening the Suite did not take over stayed hidden")
+    Check(not NS.GearGeometry.DeferStats(Resume, 1) and resumed == 1, "an abandoned cover did not replay the native stats pass exactly once")
     -- In combat the release waits for the combat end, as SetGlass does.
     Check(cover(CharacterFrame), "the third opening was not covered")
     Hop()

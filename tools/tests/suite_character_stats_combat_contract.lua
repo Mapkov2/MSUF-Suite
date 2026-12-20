@@ -50,6 +50,18 @@ local pane=Object({height=400, ItemLevelCategory=Object({Title=Object()}),
 local function Check(value,message) assert(value,message); checks=checks+1 end
 NS.CharacterStats.Apply(pane,"combat")
 local view=assert(NS.CharacterStats.views[pane])
+do
+    local before = count
+    local pending, target
+    local defer = NS.GearGeometry.DeferStats
+    NS.GearGeometry.DeferStats = function(fn, value) pending, target = fn, value return true end
+    NS.CharacterStats.Refresh(view)
+    NS.CharacterStats.Refresh(view)
+    Check(count == before, "the covered stats pane enumerated invisible rows")
+    NS.GearGeometry.DeferStats = defer
+    pending(target)
+    Check(count == before + 1, "returning the pane to Blizzard did not repaint its rows")
+end
 local height,path,size,color=row.height,row.Label.path,row.Label.size,row.Label.color[1]
 H.SetCombat(true)
 row.height,row.Label.path,row.Label.size,row.Label.color[1]=20,"native",12,1
