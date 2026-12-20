@@ -316,7 +316,10 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
     local scope, styled = PlateStyling(uf)
     local visual = health and M.visuals[health]
     if not Safe(health) or not styled then return end
-    if not visual then Paint(uf) return end
+    if not visual then
+        Paint(uf)
+        return
+    end
     PaintTarget(uf, health, visual, scope)
     if Decor.inUse then
         Decor.Paint(uf, health, uf.CastBarsContainer and uf.CastBarsContainer.castBar, scope, M.units[health])
@@ -453,7 +456,11 @@ local function OnScopedUnitChanged(module, event, unit)
     if not Safe(uf) then return end
     if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
         local kind = UnitKind(uf, unit)
-        if kind ~= UnitKinds[uf] then SetRole(uf, unit, kind) Paint(uf) return uf end
+        if kind ~= UnitKinds[uf] then
+            SetRole(uf, unit, kind)
+            Paint(uf)
+            return uf
+        end
     end
     local kind = UnitKinds[uf]
     if suppressed[uf] then

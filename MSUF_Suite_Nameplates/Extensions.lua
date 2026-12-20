@@ -182,7 +182,6 @@ local function ArmInterrupts()
         M.context:Cancel(ExpireInterrupts)
     end
 end
-
 ExpireInterrupts = function()
     local now = GetTime()
     for _, state in pairs(states) do
@@ -194,7 +193,10 @@ ExpireInterrupts = function()
 end
 
 local function Retire(state, releasing)
-    if not L.Restore(state, releasing) then T.Unwatch(state) return false end
+    if not L.Restore(state, releasing) then
+        T.Unwatch(state)
+        return false
+    end
     T.Hide(state)
     T.Invalidate(state)
     E.Hide(state)
@@ -219,7 +221,6 @@ local function ArmRestores()
     restoreFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     Extensions.inUse = true
 end
-
 function Extensions.Restore(uf, releasing)
     local state = states[uf]
     if not state or not state.unit then return end

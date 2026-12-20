@@ -53,14 +53,10 @@ end
 
 G.Accessible, G.Offset, G.Link = Accessible, Offset, Link
 
--- Whether the native level badge (PlayerLevelDiffFrame) holds its space on
--- this plate; nil while that is unknown. On Retail that is its shown state.
--- Forever reserves the space whenever Camelot's
--- NameplateLevelFrameMixin:ShouldDisplay (upstream/forever
--- Blizzard_NamePlates/Camelot) allows the badge, also while it is hidden for
--- a moment. The same rule is evaluated here from the public unit predicates,
--- so no Blizzard method runs in addon code and a restricted answer reads as
--- unknown.
+-- Retail reserves space while PlayerLevelDiffFrame is shown. Forever keeps
+-- the space even when temporarily hidden if NameplateLevelFrameMixin:ShouldDisplay
+-- allows the badge (upstream/forever Blizzard_NamePlates/Camelot). Evaluate the
+-- public predicates locally. A restricted result leaves the answer unknown.
 function G.LevelBadgeShown(uf, unit)
     local badge = uf.PlayerLevelDiffFrame
     if not badge then return false end
@@ -782,7 +778,10 @@ function G.Apply(state, uf, setup, config, force, prefix, width, nameOnly)
         end
     end
     local reserve = 0
-    if inset and not noReserve then reserve = G.LevelReserve(uf, setup) if not reserve then return end end
+    if inset and not noReserve then
+        reserve = G.LevelReserve(uf, setup)
+        if not reserve then return end
+    end
     castHeight, iconWidth, iconHeight = style.CastDimensions(height, icon, castHeight, iconWidth, iconHeight)
     local borderWidth = (classicBorder or borderDelta or borderHDelta) and (width + (borderDelta or 0)) or nil
     if force or not old or old.inset ~= inset or old.reserve ~= reserve or old.healthHeight ~= healthHeight
