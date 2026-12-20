@@ -374,7 +374,9 @@ Check(fields.visibleFields[1].id == "bar1Size" and fields.visibleFields[3].id ==
 Check(fields.barLabel and fields.resetBar, "whole bar needs a label and reset")
 Check(fields:IsShown(), "the whole bar's exact fields do not show on Bar 1")
 Click(tab)
-mod.adapter.SetScope("bar2")
+Check(P.Suite.Menu.FocusActionBar(2) and Adapter.Bar() == 2 and fields:BoxFor("bar2Size")
+    and not fields:BoxFor("bar1Size") and fields.barLabel:GetText() == P.ActionBarsScopeLabel("bar2"),
+    "Edit Mode did not open the selected bar's size and position")
 Finding(fields:IsShown(), "the exact fields are gone on Bar 2 after All bars")
 Click(tab)
 Click(page.wide)

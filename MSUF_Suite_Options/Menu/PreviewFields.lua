@@ -46,10 +46,9 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local Fields = {}
 P.PreviewFields = Fields
 -- NumberField draws its label LABEL_X px into the field's frame; its value cluster (-, box, +, reset:
--- EditorSettingRows.FIELD_ROOM) stands at the right edge. If the caption would wrap beside it or have less
--- than LABEL_MIN of room, the cluster stands STACK_GAP below the caption.
+-- EditorSettingRows.FIELD_ROOM) stands at the right edge. Stack only when the actual label does not fit.
 local ROW_H, GAP, FIELD_W, LABEL_X = 26, 6, 196, T.indent
-local LABEL_GAP, LABEL_MIN, LINE_PAD, STACK_GAP, BOX_MIN = T.spacing.xs, 60, 10, T.spacing.sm, 28
+local LABEL_GAP, LINE_PAD, STACK_GAP, BOX_MIN = T.spacing.xs, 10, T.spacing.sm, 28
 local WIDE_WIDTH, TWO_WIDTH = 640, 420
 Fields.ROW_HEIGHT = ROW_H
 Fields.PERCENT = "%"
@@ -81,7 +80,7 @@ local function Decorate(field)
     local frame, data = field.frame, field.source
     field.dot = PixelLayoutRegion(frame:CreateTexture(nil, "ARTWORK"))
     field.dot:SetSize(5, 5)
-    field.dot:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -9)
+    field.dot:SetPoint("RIGHT", field.label, "LEFT", -5, 0)
     field.dot:SetColorTexture(Accent())
     local reset = P.EditorSettingRows.ResetButton(frame, function()
         if not P.Combat() and data.reset then data.reset(field) end
@@ -169,8 +168,16 @@ local function Place(bar, field, x, y, width)
         local rows = P.EditorSettingRows
         local room = width - LABEL_X - LABEL_GAP - rows.FIELD_ROOM
         local measure = label.GetUnboundedStringWidth or label.GetStringWidth
-        local stacked = room < LABEL_MIN or math.ceil(measure(label)) > room
-        label:SetWidth(math.max(1, stacked and width - LABEL_X - rows.RESET_SLOT or room))
+        local natural = math.ceil(measure(label))
+        local stacked = natural > room
+        label:ClearAllPoints()
+        label:SetJustifyH(stacked and "LEFT" or "RIGHT")
+        if stacked then
+            label:SetPoint("TOPLEFT", frame, "TOPLEFT", LABEL_X, -6)
+        else
+            label:SetPoint("RIGHT", field.box, "LEFT", -rows.STEPPER_ROOM / 2 - LABEL_GAP, 0)
+        end
+        label:SetWidth(math.max(1, stacked and width - LABEL_X - rows.RESET_SLOT or math.min(room, natural + 2)))
         local text = math.ceil(label:GetStringHeight() or 0)
         local drop = stacked and text + STACK_GAP or 0
         field.box:ClearAllPoints()

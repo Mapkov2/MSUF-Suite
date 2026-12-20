@@ -58,10 +58,12 @@ function Fields.Build(ctx, ui, column)
     local bar = P.PreviewFields.New(ctx, column, { columns = function(width)
         return width >= 450 and 3 or P.PreviewFields.Columns(width)
     end })
-    bar.barLabel = P.T.Font(bar, "GameFontNormal", "", P.T.colors.title)
-    bar.barLabel:SetPoint("RIGHT", bar, "LEFT", -8, 0)
-    bar.resetBar = P.T.Button(bar, "Reset", 76, 26)
-    bar.resetBar:SetPoint("LEFT", bar, "RIGHT", 8, 0)
+    bar.barLabel = P.T.Font(column, "GameFontNormal", "", P.T.colors.accent, "editorLabel")
+    bar.barLabel:SetJustifyH("LEFT")
+    bar.barLabel:SetWordWrap(false)
+    bar.resetBar = P.T.Button(column, "Reset size and position", 200, 22)
+    bar.barLabel:Hide()
+    bar.resetBar:Hide()
     P.HM.SkipHistoryCheckpoint(bar.resetBar)
     bar.resetBar:SetScript("OnClick", function()
         if P.Combat() then return end
@@ -90,16 +92,28 @@ function Fields.Show(ui, handle, bar, focus, resizing)
         local key = "bar" .. bar .. "Size"
         table.insert(entries, 1, { id = key, kind = "size", key = key })
     end
-    local wide = handle == "canvas" and width >= 620
-    fields.barLabel:SetShown(wide)
-    fields.resetBar:SetShown(wide)
-    if wide then
-        fields.barLabel:SetText(P.ActionBarsScopeLabel("bar" .. bar))
-        width = width - 168
-    end
-    fields:ClearAllPoints()
-    fields:SetPoint("BOTTOMLEFT", ui.column, "BOTTOMLEFT", PAD + (wide and 84 or 0), PAD)
     local height = fields:Show(entries, function(entry) return Data(handle, entry) end, width)
+    local adapter = P.ActionBarsAdapter
+    local name = P.ActionBarsScopeLabel("bar" .. bar)
+    local info = P.ActionBarsPreviewMeta.handles[handle]
+    local registry = P.EditorRegistry.Module(ID).registry
+    local part = info and registry.Part(info.part)
+    if adapter.AllBars() then
+        name = Tr("All bars") .. "  ·  " .. Tr("Preview") .. " " .. name
+    end
+    if handle ~= "canvas" and part and #entries > 0 then name = name .. "  ·  " .. Tr(part.label) end
+    local reset = handle == "canvas" and #entries > 0
+    local stacked = reset and width < 330
+    fields.barLabel:ClearAllPoints()
+    fields.barLabel:SetPoint("BOTTOMLEFT", ui.column, "BOTTOMLEFT", PAD, PAD + height + (stacked and 32 or 6))
+    fields.barLabel:SetWidth(math.max(1, width - (reset and not stacked and 212 or 0)))
+    P.SetTranslatedText(fields.barLabel, name)
+    fields.barLabel:Show()
+    fields.resetBar:ClearAllPoints()
+    fields.resetBar:SetPoint("BOTTOMRIGHT", ui.column, "BOTTOMRIGHT", -PAD, PAD + height + 3)
+    fields.resetBar:SetWidth(math.min(200, width))
+    fields.resetBar:SetShown(reset)
+    height = height + (stacked and 54 or 28)
     if ui.fieldsHeight ~= height then
         ui.fieldsHeight = height
         if not resizing and ui.onFields then ui.onFields() end
