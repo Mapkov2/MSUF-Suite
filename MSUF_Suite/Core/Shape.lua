@@ -282,7 +282,9 @@ local OfferFollowSource
 -- A pass over every module (S.ApplyAll: login, profile switch, undo, import) reads the profile it applies.
 function Shape.Pass()
     generation = generation + 1
-    PushSkin()
+    -- Publish the skin and remember the profile together. A long login
+    -- can stop before the settings-only Shapes entry at the catalog's end.
+    Shape.Applying(ID, true)
     OfferFollowSource()
 end
 

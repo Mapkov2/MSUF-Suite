@@ -96,6 +96,22 @@ local function Record(fn)
 end
 local function Set(id, key, value) assert(S.Set(id, key, value), id .. "." .. key) end
 
+-- A cut-short login can paint a window before the settings-only Shapes
+-- module at the end of the catalog is visited. Its first edit still routes.
+do
+    local panel = S.Config("characterPanel")
+    local saved = panel.uiShape
+    panel.uiShape = 3
+    S.states.characterPanel.active = true
+    Shape.Pass()
+    local routed = Record(function() Set("shapes", "roundness", 1) end)
+    assert(routed == "characterPanel shapes", "first strength edit missed an open panel: " .. routed)
+    assert(Shape.Size("character") == 1, "wrong first strength")
+    panel.uiShape = saved
+    S.states.characterPanel.active = false
+    S.Config("shapes").roundness = 3
+end
+
 ------------------------------------------------------------------ resolver
 S.ApplyAll()
 assert(select("#", Shape.Global()) == 3, "Global returns family, size and lean")
