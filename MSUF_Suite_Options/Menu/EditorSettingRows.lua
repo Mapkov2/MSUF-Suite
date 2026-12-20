@@ -128,30 +128,30 @@ local function PresenceOn(mod, key, record, scope)
     return P.Get(mod.id, key) ~= OffValue(record)
 end
 
--- The part's switch on one scope: the presence settings that decide now (two
--- for a part with two switches), whether it is on, and whether those two
--- differ. The returned list is reused by the next call.
+-- Cache registry records only. Re-evaluate the gates and switch states on every call.
 function Impl.Presence(mod, part, scope)
-    mod.presenceCache = mod.presenceCache or { candidates = {}, active = {} }
     local cache = mod.presenceCache
+    if not cache or cache.index ~= mod.index then
+        cache = { index = mod.index, records = {} }
+        mod.presenceCache = cache
+    end
     local id = part.key .. ":" .. tostring(scope)
-    local list = cache.candidates[id]
-    if not list then
-        list = mod.registry.PresenceFor(part, scope)
-        cache.candidates[id] = list
+    local entry = cache[id]
+    if not entry then
+        entry = { list = mod.registry.PresenceFor(part, scope), active = {} }
+        for _, key in ipairs(entry.list) do cache.records[key] = mod.registry.Setting(key) end
+        cache[id] = entry
     end
-    local keys, on, differ = cache.active[id] or {}, nil, false
-    cache.active[id] = keys
-    for index = #keys, 1, -1 do keys[index] = nil end
-    for _, key in ipairs(list) do
-        local record = mod.registry.Setting(key)
-        if record and Rule(mod, key) and GateHolds(mod, record.gate, scope) then keys[#keys + 1] = key end
+    local keys, on, differ, count = entry.active, nil, false, 0
+    for _, key in ipairs(entry.list) do
+        local record = cache.records[key]
+        if record and Rule(mod, key) and GateHolds(mod, record.gate, scope) then count = count + 1 keys[count] = key end
     end
+    for index = #keys, count + 1, -1 do keys[index] = nil end
     for index, key in ipairs(keys) do
-        local state = PresenceOn(mod, key, mod.registry.Setting(key), scope)
+        local state = PresenceOn(mod, key, cache.records[key], scope)
         if index == 1 then on = state elseif state ~= on then differ, on = true, on or state end
     end
-    -- The module's own answer for the whole part (REGISTRY_FORMAT's Presence).
     local hook = mod.adapter.Presence
     local own = hook and hook(part, scope)
     if own ~= nil then on, differ = own == true, false end

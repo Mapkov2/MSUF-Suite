@@ -50,8 +50,7 @@ end
 -- A folding group the player, a reveal or a Shift-click opened or closed; never set, every group of a one-page part
 -- (`single`) and a big part's first group are open.
 local Links, OpenFocus
-local function IsOpen(mod, part, group, index, single)
-    local open = Impl.State(mod).open[part.key]
+local function IsOpen(open, group, index, single)
     local value = open and open[group.id]
     if value == nil and group.closed ~= nil then return not group.closed end
     if value == nil then return single or index == 1 end
@@ -442,7 +441,7 @@ function Impl.Layout(mod, ui, panel)
     StopFold(holder)
     local suiteFont = mod.rows.SuiteFont()
     panel.suiteFont = suiteFont
-    local top, shown, index, any, folds = 0, {}, 0, false, false
+    local top, shown, index, any, folds, openByPart = 0, {}, 0, false, false
     panel.order = {}
     local planKey = tostring(panel.kind) .. (suiteFont and ":suite" or "")
     local plans = panel.plans[planKey] or {}
@@ -466,7 +465,8 @@ function Impl.Layout(mod, ui, panel)
             panel.order[#panel.order + 1] = group
             Place(group.frame, panel, top)
             local style = rows >= 1 and (registryGroup.style or STYLE_FOLD) or titled and STYLE_TITLE or STYLE_NONE
-            local open = style ~= STYLE_FOLD or IsOpen(mod, panel.part, registryGroup, index, single)
+            if style == STYLE_FOLD and not openByPart then openByPart = Impl.State(mod).open end
+            local open = style ~= STYLE_FOLD or IsOpen(openByPart[panel.part.key], registryGroup, index, single)
             if style == STYLE_FOLD then any, folds = any or open, true end
             top = top + LayoutGroup(mod, ui, panel, group, open, style) + GROUP_GAP
             LockGroup(ui, panel, group)
