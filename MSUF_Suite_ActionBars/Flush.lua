@@ -202,9 +202,8 @@ end
 local function UnreportedWalk() Walk(UsableIfUnreported) end
 
 -- Leading edge next frame, then at most one walk per CAP seconds. True
--- when the walk ran.
+-- when the walk ran. WalkDirty calls this only for a pending kind.
 local function Capped(kind, now, fn)
-    if not dirty[kind] then return false end
     local due = last[kind] + CAP
     local wait = due - now
     if wait > 0 then
@@ -314,31 +313,29 @@ local function NativeFullWalk()
     if AB.flyoutMarkers then AB.Flyouts.RefreshMarkers() end
 end
 
--- The uncapped paint kinds, in this order.
-local WALK_KINDS = { "state", "count", "icon", "tint", "keys" }
-local WALKS = { state = StateWalk, count = CountWalk, icon = IconWalk, tint = TintWalk, keys = AllKeyTexts }
-
 local function WalkDirty(now)
     -- The full cooldown walk (loss of control, a global cooldown, an unnamed
     -- spell, a setting) also covers both targeted cooldown kinds.
-    if dirty.cooldown then dirty.actionbarCooldown = false end
-    if Capped("cooldown", now, CooldownWalk) then
+    local full = dirty.cooldown
+    if full then dirty.actionbarCooldown = false end
+    if full and Capped("cooldown", now, CooldownWalk) then
         for rec in pairs(spellCooldowns) do spellCooldowns[rec] = nil end
     else
-        Capped("actionbarCooldown", now, ActionbarCooldownWalk)
+        if dirty.actionbarCooldown then Capped("actionbarCooldown", now, ActionbarCooldownWalk) end
         if next(spellCooldowns) then SpellCooldownWalk() end
     end
     -- The full usability walk covers the unreported slots.
-    if dirty.usable then dirty.unreported = false end
-    Capped("usable", now, UsableWalk)
-    Capped("unreported", now, UnreportedWalk)
-    for i = 1, #WALK_KINDS do
-        local kind = WALK_KINDS[i]
-        if dirty[kind] then
-            dirty[kind] = false
-            Run(dirty, kind, true, WALKS[kind])
-        end
+    if dirty.usable then
+        dirty.unreported = false
+        Capped("usable", now, UsableWalk)
     end
+    if dirty.unreported then Capped("unreported", now, UnreportedWalk) end
+    -- Keep independent reads in order. A previous callback can mark the next one.
+    if dirty.state then dirty.state = false Run(dirty, "state", true, StateWalk) end
+    if dirty.count then dirty.count = false Run(dirty, "count", true, CountWalk) end
+    if dirty.icon then dirty.icon = false Run(dirty, "icon", true, IconWalk) end
+    if dirty.tint then dirty.tint = false Run(dirty, "tint", true, TintWalk) end
+    if dirty.keys then dirty.keys = false Run(dirty, "keys", true, AllKeyTexts) end
 end
 
 -- Shown/empty state and key routing are protected: out of combat only. A

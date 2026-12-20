@@ -3168,11 +3168,11 @@ do
     AB.Painter.api.Charges=saved;c.hideEmptyCharges=setting
     AB.Painter.Paint(rec)
 end
--- Flush: one capped cooldown walk over every filled button. The dormant
--- guard adds 82 VM instructions to this fully visible case (2444 -> 2526),
--- with unchanged native calls; zero-fade bars avoid all duration reads.
+-- Flush: one capped cooldown walk over every filled button. Checking only
+-- pending kinds and setting the normal swipe directly cut this visible
+-- case from 2572 to 2412 instructions. Zero-fade bars still skip the reads.
 now=now+1
-Budget("action bars flush: a cooldown walk",Cost(function() AllCooldowns();RunTimers() end),2526)
+Budget("action bars flush: a cooldown walk",Cost(function() AllCooldowns();RunTimers() end),2412)
 cooldownCalls=calls.duration
 local start=now
 AllCooldowns();RunTimers()
@@ -3203,8 +3203,8 @@ do
     -- item, the macro): before, this event ran the full walk, 2654
     -- instructions and 22 duration reads; now 1309 and 2 (1313 since the
     -- walk consumes the spell marks of the buttons it paints, 2026-10-03).
-    -- Zero-fade visibility gate: visible-case VM 1313 -> 1359; native work unchanged.
-Budget("action bars flush: an ACTIONBAR_UPDATE_COOLDOWN walk",used,1359)
+    -- Pending-kind checks and direct swipes reduce the current walk to 1242.
+    Budget("action bars flush: an ACTIONBAR_UPDATE_COOLDOWN walk",used,1242)
     -- A named spell: its own button only (one native duration read), by
     -- the spell or by the base an override names.
     reads=calls.duration
@@ -3213,7 +3213,8 @@ Budget("action bars flush: an ACTIONBAR_UPDATE_COOLDOWN walk",used,1359)
     assert(calls.duration-reads==1,"a named spell cooldown read "..(calls.duration-reads).." buttons, not its own one")
     -- 552 instructions, 1 duration read (measured 2026-10-02); 564 since the
     -- secret base and category tests and the category fallback (2026-10-03).
-    Budget("action bars flush: a named SPELL_UPDATE_COOLDOWN",used,564)
+    -- A named spell bypasses empty full walks, keeping its single read.
+    Budget("action bars flush: a named SPELL_UPDATE_COOLDOWN",used,441)
     reads=calls.duration
     SpellCooldown(91001,1001);RunTimers()
     assert(calls.duration-reads==1,"an override's cooldown did not reach its base spell's button")

@@ -328,8 +328,13 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
         if slotPaint and duration and not duration:HasSecretValues() and duration:IsZero() then
             if rec.cooldownShown then cooldown:Clear() end
             rec.cooldownShown = nil
+        elseif duration then
+            -- Keep the normal swipe inline. Publish the flag only after the setter succeeds.
+            cooldown:SetCooldownFromDurationObject(duration)
+            rec.cooldownShown = true
         else
-            rec.cooldownShown = Swipe(cooldown, duration)
+            cooldown:Clear()
+            rec.cooldownShown = nil
         end
     elseif rec.cooldownShown then
         cooldown:Clear()
