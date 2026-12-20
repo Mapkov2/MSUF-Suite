@@ -129,6 +129,20 @@ if os.getenv("SUITE_A7_RECEIPT") then
 end
 print("VISUAL RECEIPT " .. #rows .. " fields")
 
+-- Selection can change after the first paint, while the options window is hidden.
+-- Keep the existing art intact until OnShow, then apply only the requested state.
+do
+    local button = targets[1]
+    local surface = assert(NS.Registry.GetSurface(button))
+    pageRoot:Hide()
+    assert(pageClient:Refresh(button))
+    assert(pageClient:SetActive(button, false))
+    Check(surface.active == true, "deferred selection repainted an already skinned hidden button")
+    ShowPage()
+    Check(NS.Registry.GetSurface(button) == surface and surface.active == false,
+        "reopening discarded the pending selection or replaced the owned art")
+end
+
 Prepare(2, true)
 Requests()
 local first, second = targets[1], targets[2]

@@ -64,6 +64,19 @@ registry.CancelJob(C)
 Flush()
 assert(ticks == before + 1 and paints == 1, "last canceled job lost an unrelated token")
 
+local both, single, later = {}, {}, {}
+local updates = { both = 0, single = 0, later = 0 }
+registry.RegisterSurface(both, { refresh = function()
+    updates.both = updates.both + 1
+    registry.QueueRefresh("later")
+end }, { "fill", "edge" })
+registry.RegisterSurface(single, { refresh = function() updates.single = updates.single + 1 end }, { "edge" })
+registry.RegisterSurface(later, { refresh = function() updates.later = updates.later + 1 end }, { "later" })
+registry.QueueRefresh("edge")
+registry.QueueRefresh("fill")
+Flush()
+assert(updates.both == 1 and updates.single == 1 and updates.later == 1, "overlap repainted or lost a queued update")
+
 combat = true
 registry.QueueJob(C)
 Flush()

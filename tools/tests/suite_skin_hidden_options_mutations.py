@@ -32,7 +32,7 @@ cases = [
     ("shared-spec", api, "    return CopyTable(spec)", "    return spec", "cached spec shared between controls"),
     ("no-window-walk", "MSUF_Suite/Core/HostBridgeMenu.lua", "        if frame == root then return true end", "",
      "hidden internal target painted at registration"),
-    ("pass-repaints-hidden", registry, "        if state and WaitsForShow(target, known) then", "        if false then",
+    ("pass-repaints-hidden", registry, "            if WaitsForShow(target, known) then", "            if false then",
      "a settings pass repainted a hidden options surface"),
     ("foreign-skipped", api, ' or entry.scope.client.name ~= "MidnightSimpleUnitFrames" then return false end',
      " then return false end", "a settings pass skipped a foreign surface"),

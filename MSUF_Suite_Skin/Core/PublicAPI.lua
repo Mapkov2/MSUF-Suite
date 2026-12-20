@@ -547,6 +547,16 @@ local function ApplyWindow(scope, entry)
     return NS.AddonWindowControls.Apply(entry, options, scope.client.name)
 end
 
+local function PrepareVisibleRequest(scope, entry)
+    -- The internal client's option copy waits for the paint (RequestSpec).
+    local request = entry.surface or entry.control
+    if request and request.make then entry[request.aspect] = request.make(scope.facade, request.options) end
+    if entry.pendingVisible and entry.active ~= nil and entry.control and entry.control.kind == "button" then
+        entry.control.spec.active = entry.active
+    end
+    entry.pendingVisible = nil
+end
+
 local function ReconcileNow(scope, target, entry, checked)
     if scope.released or scope.client.released or scope.client.unregisterPending
         or entry.release then
@@ -554,8 +564,11 @@ local function ReconcileNow(scope, target, entry, checked)
     end
     -- A hidden host surface already has its OnShow hook. Later setters only
     -- change the requested state. Recheck all parts when painting is possible.
-    if entry.pendingVisible and not scope.suspended and RuntimeEnabled(scope)
-        and NS.Safety.ReadUnprotected(target, "IsVisible") == false then return true, "applied" end
+    local visible
+    if entry.pendingVisible and not scope.suspended and RuntimeEnabled(scope) then
+        visible = NS.Safety.ReadUnprotected(target, "IsVisible")
+        if visible == false then return true, "applied" end
+    end
     local safe, reason = ValidateEntry(entry, checked)
     if not safe then return FailEntry(scope, target, entry, reason) end
     if scope.suspended or not RuntimeEnabled(scope) then
@@ -565,14 +578,11 @@ local function ReconcileNow(scope, target, entry, checked)
 
     -- The host suppresses its fallback only for an accepted "applied" result.
     -- This entry owns that presentation now; its one paint waits for visibility.
-    if DeferHidden(scope, target, entry) then return true, "applied" end
-    -- The internal client's option copy waits for the paint (RequestSpec).
-    local request = entry.surface or entry.control
-    if request and request.make then entry[request.aspect] = request.make(scope.facade, request.options) end
-    if entry.pendingVisible and entry.active ~= nil and entry.control and entry.control.kind == "button" then
-        entry.control.spec.active = entry.active
+    -- Only reuse a public answer from this reconciliation, before any paint.
+    if visible ~= true then
+        if DeferHidden(scope, target, entry) then return true, "applied" end
     end
-    entry.pendingVisible = nil
+    PrepareVisibleRequest(scope, entry)
     local needsRegions = EntryNeedsRegions(entry)
     if checked then
         local safePaint, paintReason = SafeTarget(target, needsRegions)
@@ -681,6 +691,8 @@ end
 -- or role, a settings notification, suspend, release, another owner, an
 -- icon, cosmetic or visibility aspect) takes the full reconcile.
 local function SelectEntry(scope, target, entry)
+    -- A pending show owns the next paint, even if a previous one left art behind.
+    if entry.pendingVisible then return QueueEntry(scope, target, entry) end
     if OwnedCharacterNavigation(scope, entry) and claims[target] == entry
         and entry.applied and entry.appliedFor == settingsGeneration then
         local surface = Registry.GetSurface(target)
@@ -716,7 +728,11 @@ local checkedSpecs = setmetatable({}, { __mode = "k" })
 
 local function VisualSpec(facade, options, scope)
     scope = scope or GetScope(facade)
-    if not scope or scope.client.name ~= "MidnightSimpleUnitFrames" then return SanitizeSpec(options) end
+    if not scope or scope.client.name ~= "MidnightSimpleUnitFrames" then
+        local spec = SanitizeSpec(options)
+        if scope and not scope.client.internal then spec.solidScope = "addons" end
+        return spec
+    end
     local key = type(options) == "table" and Public(options) and options
     local spec = key and checkedSpecs[key]
     if not spec then

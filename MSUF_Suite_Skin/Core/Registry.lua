@@ -18,6 +18,28 @@ end
 
 local sharedTokenSets = setmetatable({}, { __mode = "k" })
 
+-- A generation belongs to a material signature. Each signature is shared by
+-- every row using it, so a picker change only walks the distinct signatures.
+local generation = 0
+local independent = { chatColor = true, tooltipStyle = true, readability = true }
+function Registry.InvalidateMaterials(_, domain, key)
+    if independent[domain] then return end
+    generation = generation + 1
+    -- Shell opacity controls inherited glass, including panels with no direct
+    -- ink or background subscription. Unknown domains stay conservative.
+    local token = domain == "color" and key ~= "background" and key ~= "ink" and key
+    if domain == "appearance" and (key == "hoverStyle" or key == "hoverIntensity") then token = "hover" end
+    for tokens in pairs(sharedTokenSets) do
+        if not token or tokens.customFill then
+            tokens.paint = generation
+        else
+            for i = 1, #tokens do
+                if tokens[i] == token then tokens.paint = generation break end
+            end
+        end
+    end
+end
+
 local function UnsubscribeTokens(target, previous)
     local consumersByToken = Registry.tokenConsumers
     if sharedTokenSets[previous] then
@@ -50,7 +72,10 @@ function Registry.RegisterSurface(target, state, tokens, shared)
     Registry.surfaces[target] = state
     -- Every caller paints the surface right after this.
     state.stale = nil
-    if shared and tokens then sharedTokenSets[tokens] = true end
+    if shared and tokens and not sharedTokenSets[tokens] then
+        sharedTokenSets[tokens] = true
+        tokens.paint = generation
+    end
 
     local previous = Registry.surfaceTokens[target]
     if tokens and sharedTokenSets[tokens] then
@@ -107,20 +132,34 @@ function Registry.SetShowDeferral(callback) WaitsForShow = callback end
 
 -- Every deferral is decided before the first paint. Those reads reparent no
 -- frame, so known, the answers they share within this pass, stays true.
-local function RefreshPass(targets)
+local function RefreshPass(targets, include)
     local known, eager, count = {}, {}, 0
     for target in pairs(targets) do
         local state = Registry.surfaces[target]
-        if state and WaitsForShow(target, known) then
-            state.stale = true
-        else
-            count = count + 1
-            eager[count] = target
+        if state and (not include or include(state)) then
+            if WaitsForShow(target, known) then
+                state.stale = true
+            else
+                count = count + 1
+                eager[count] = target
+            end
         end
     end
     for index = 1, count do
         RefreshTarget(eager[index])
     end
+end
+
+-- Suite Shapes can change without another Attach or Ensure on an open menu.
+-- Compare the interned geometry only on a settings flush, never on a frame update.
+local function ShapeChanged(state)
+    local spec = state.spec
+    return spec and (spec.useControlShape or spec.hideWhenRounded or spec.role == "shell" or spec.role == "popup")
+        and state.geometry ~= NS.Geometry.Resolve(spec)
+end
+
+local function RefreshSuiteShapes()
+    RefreshPass(Registry.surfaces, ShapeChanged)
 end
 
 function Registry.RefreshToken(token)
@@ -164,10 +203,24 @@ local function RefreshQueuedSurfaces()
         dispatch(Registry.RefreshAll)
         return
     end
+    local first = next(queuedTokens)
+    if not first then return end
+    if not next(queuedTokens, first) then
+        queuedTokens[first] = nil
+        dispatch(Registry.RefreshToken, first)
+        return
+    end
+    -- Snapshot the union before calling any painter. A callback may queue
+    -- another token or change its own subscriptions during this pass.
+    local targets = {}
     for token in pairs(queuedTokens) do
         queuedTokens[token] = nil
-        dispatch(Registry.RefreshToken, token)
+        local consumers = Registry.tokenConsumers[token]
+        if consumers then
+            for target in pairs(consumers) do targets[target] = true end
+        end
     end
+    dispatch(RefreshPass, targets)
 end
 
 -- Each job is its own boundary; jobs queued while these run join the loop.
@@ -283,6 +336,7 @@ function Registry.NotifyListeners(domain, key)
     if NS.IsCombatLocked() then
         return false
     end
+    if domain == "geometry" and key == "suiteShapes" then Registry.QueueJob(RefreshSuiteShapes) end
     -- Other addons can listen through the public API; one failing listener
     -- is reported and does not stop the rest (see Safety.Dispatch). A
     -- listener can add one (WatchSettings), which pairs() must not see, so
