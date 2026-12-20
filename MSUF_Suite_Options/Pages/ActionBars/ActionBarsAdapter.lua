@@ -88,8 +88,8 @@ end
 local function Available(index)
     return not S.ActionBarAvailable or S.ActionBarAvailable(index) and true or false
 end
-local function BarOff(index)
-    return Suite.ActionBarVisibilityMode(S.Config(ID), index) == Suite.ActionBarEnum.VISIBILITY.NEVER
+local function BarOff(index, config)
+    return Suite.ActionBarVisibilityMode(config or S.Config(ID), index) == Suite.ActionBarEnum.VISIBILITY.NEVER
 end
 Adapter.Available, Adapter.BarOff = Available, BarOff
 

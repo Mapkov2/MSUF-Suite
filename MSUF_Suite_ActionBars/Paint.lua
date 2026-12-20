@@ -10,9 +10,6 @@ local INDEPENDENT = ENUM.BAR.INDEPENDENT
 local PROC_BLIZZARD, PROC_PIXEL, PROC_NONE = ENUM.PROC_GLOW.BLIZZARD, ENUM.PROC_GLOW.PIXEL, ENUM.PROC_GLOW.NONE
 local USABLE = S.USABLE
 local USABLE_OK, NO_POWER, UNUSABLE, OUT_OF_RANGE = USABLE.USABLE, USABLE.NO_POWER, USABLE.UNUSABLE, USABLE.OUT_OF_RANGE
-local Public = S.Public
--- The client's secret test (Platform.lua), called directly on the paint
--- paths every cooldown, usability and state event runs.
 local IsSecret = NS.IsSecret
 local requiresQuantityTag = NS.Client.requiresQuantityTag
 local UpdateAssist = AB.UpdateAssist
@@ -28,8 +25,7 @@ local NO_COUNT = {}
 -- Blizzard keeps the vehicle/override page (133-144) alive separately.
 local SPECIAL_FIRST, SPECIAL_LAST = 133, 144
 
--- Retail and Forever share C_ActionBar with duration objects, so cooldowns
--- never pass through plain numbers. Resolved on enable.
+-- Both clients use C_ActionBar duration objects. Resolve them on enable.
 function AB.ResolveAPI()
     local bar = C_ActionBar
     api.HasAction = bar.HasAction
@@ -69,9 +65,7 @@ function AB.UpdateCurves()
     local config = M.config
     -- Mode changes also apply when the opacity curve can stay unchanged.
     feedbackDesaturate, feedbackAlpha = config.desaturateCooldown, config.cooldownAlpha < 100
-    -- With no cooldown feedback, the duration object paints and clears the
-    -- swipe alone: no GetActionCooldown info table per visible button on
-    -- each global cooldown event.
+    -- With no feedback, the duration object alone paints and clears the swipe on each GCD.
     AB.directDuration = not feedbackDesaturate and config.cooldownAlpha >= 100
     local curve = AB.alphaCurve
     local alpha = config.cooldownAlpha / 100
@@ -106,14 +100,13 @@ local function ReleaseRange(rec)
     if slot < SPECIAL_FIRST or slot > SPECIAL_LAST then api.EnableRange(slot, false) end
 end
 
--- One reference per suite button. There is no initial range event, so an
--- acquire reads the current state once.
+-- One reference per button. Read the initial range because there is no event.
 local function AcquireRange(rec)
     local slot = rec.slot
     if rec.native then
         rec.rangeSlot = M.config.rangeColoring and slot or nil
         local inRange = rec.rangeSlot and api.InRange(slot)
-        rec.outOfRange = Public(inRange) and inRange == false or nil
+        rec.outOfRange = not IsSecret(inRange) and inRange == false or nil
         return
     end
     if not M.config.rangeColoring or not rec.filled or not slot then
@@ -128,13 +121,12 @@ local function AcquireRange(rec)
         if count == 0 and (slot < SPECIAL_FIRST or slot > SPECIAL_LAST) then api.EnableRange(slot, true) end
     end
     local inRange = api.InRange(slot)
-    rec.outOfRange = Public(inRange) and inRange == false or nil
+    rec.outOfRange = not IsSecret(inRange) and inRange == false or nil
 end
 
 ------------------------------------------------------------------ paint parts
 local function Usable(rec, usable, noMana)
-    -- The range color masks usability. A payload can still update the local
-    -- state without a native read; an unknown state is read on the range edge.
+    -- Range masks usability. Consume payloads now and resolve unknown state at the range edge.
     if usable == nil and rec.outOfRange then
         Tint(rec)
         return
@@ -166,28 +158,46 @@ local function State(rec, slotPaint)
     AB.UpdateDecorState(rec)
 end
 
-local function Count(rec, charges, queried)
+-- Cooldown forwards the checked maximum (0 if unavailable). A raw sample
+-- marked true still needs validation. An unqueried slot is read here.
+local function Count(rec, charges, limit)
     local slot, count = rec.slot, rec.button.Count
     if not count then return end
     local text = api.DisplayCount(slot)
-    local seen = not IsSecret(text) and (text == nil and NO_COUNT or text) or nil
-    if seen == nil or rec.displayCount ~= seen then
+    -- Only public counts can be compared on the next paint.
+    if IsSecret(text) or text == false then
         count:SetText(text)
-        rec.displayCount = seen
+        rec.displayCount = nil
+    else
+        local seen = text == nil and NO_COUNT or text
+        if rec.displayCount ~= seen then
+            count:SetText(text)
+            rec.displayCount = seen
+        end
     end
-    local alpha = 1
     if M.config.hideEmptyCharges and rec.noChargeEpoch ~= chargeEpoch then
-        if not queried then charges, queried = api.Charges(slot), true end
-        local readable = not IsSecret(charges) and type(charges) == "table"
-        local maximum, current = readable and charges.maxCharges, readable and charges.currentCharges
-        -- Secret while cooldowns are restricted: the count then stays shown.
-        if not IsSecret(maximum) and type(maximum) == "number" and maximum > 1
-            and not IsSecret(current) and current == 0 then alpha = 0 end
+        if not limit or limit == true then
+            if not limit then charges = api.Charges(slot) end
+            limit = 0
+            if not IsSecret(charges) and type(charges) == "table" then
+                local maximum = charges.maxCharges
+                if not IsSecret(maximum) and type(maximum) == "number" then limit = maximum end
+            end
+        end
+        if limit > 1 then
+            local current = charges.currentCharges
+            if not IsSecret(current) and current == 0 then
+                count:SetAlpha(0) -- Style can show a hidden count again.
+                rec.countShown = false
+                return charges, true
+            end
+        end
     end
-    -- Style.lua can show the count again. Hiding must still write each time.
-    if alpha == 0 or not rec.countShown then count:SetAlpha(alpha) end
-    rec.countShown = alpha == 1
-    return charges, queried
+    if not rec.countShown then
+        count:SetAlpha(1)
+        rec.countShown = true
+    end
+    return charges, limit and true
 end
 
 local function Text(rec)
@@ -206,7 +216,7 @@ local function Equipped(rec)
     local border = rec.button.Border
     if not border then return end
     local equipped = api.Equipped(rec.slot)
-    if Public(equipped) and equipped then
+    if not IsSecret(equipped) and equipped then
         rec.borderHidden = nil
         border:SetVertexColor(0, 1, 0, .5)
         border:Show()
@@ -216,8 +226,7 @@ local function Equipped(rec)
     end
 end
 
--- Cooldown feedback (desaturation, alpha) excludes the global cooldown: the
--- step curves evaluate the GCD-free remaining time straight into the sinks.
+-- Feed the GCD-free curves directly into desaturation and alpha.
 local function CooldownFeedback(rec, active)
     local button = rec.button
     local desaturate, alpha = feedbackDesaturate, feedbackAlpha
@@ -270,11 +279,9 @@ local function Swipe(frame, duration)
     return nil
 end
 
--- Duration objects also drive optional feedback and keep remaining times opaque.
 local function Cooldown(rec, charges, chargesQueried, slotPaint)
     local slot, button = rec.slot, rec.button
-    local cooldown, charge, loc = button.cooldown, button.chargeCooldown, button.lossOfControlCooldown
-    local replace = false
+    local cooldown, charge, loc, replace, limit = button.cooldown, button.chargeCooldown, button.lossOfControlCooldown
     if loc and AB.locActive then
         local lossInfo = api.LoC(slot)
         local shown = lossInfo and lossInfo.isActive
@@ -299,25 +306,26 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
                 rec.chargeCooldownShown = nil
             end
         else
-            -- Reuse the count query, including nil, only during this paint.
-            if not chargesQueried then charges, chargesQueried = api.Charges(slot), true end
-            local readable = not IsSecret(charges) and type(charges) == "table"
-            local recharging = readable and charges.isActive
-            local stateKnown = not IsSecret(recharging)
-            if stateKnown and recharging and not replace then
-                rec.chargeCooldownShown = Swipe(charge, api.ChargeDuration(slot))
-            elseif readable and stateKnown and rec.chargeCooldownShown then
-                charge:Clear()
-                rec.chargeCooldownShown = nil
-            end
-            -- Public zero with an inactive swipe rules out charges for this epoch.
-            local maximum = readable and charges.maxCharges
-            if not IsSecret(maximum) then
-                if type(maximum) == "number" and maximum > 0 then
-                    rec.chargeTypeEpoch = chargeEpoch
-                elseif maximum == 0 and stateKnown and recharging == false then
-                    rec.noChargeEpoch = chargeEpoch
-                    rec.chargeTypeEpoch = nil
+            if not chargesQueried then charges = api.Charges(slot) end
+            limit = 0
+            if not IsSecret(charges) and type(charges) == "table" then
+                local recharging = charges.isActive
+                local hidden = IsSecret(recharging)
+                if not hidden and recharging and not replace then
+                    rec.chargeCooldownShown = Swipe(charge, api.ChargeDuration(slot))
+                elseif not hidden and rec.chargeCooldownShown then
+                    charge:Clear()
+                    rec.chargeCooldownShown = nil
+                end
+                -- Public zero with an inactive swipe rules out charges for this epoch.
+                local maximum = charges.maxCharges
+                if not IsSecret(maximum) and type(maximum) == "number" then
+                    limit = maximum
+                    if maximum > 0 then
+                        rec.chargeTypeEpoch = chargeEpoch
+                    elseif maximum == 0 and not hidden and recharging == false then
+                        rec.noChargeEpoch, rec.chargeTypeEpoch = chargeEpoch, nil
+                    end
                 end
             end
         end
@@ -329,7 +337,6 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
             if rec.cooldownShown then cooldown:Clear() end
             rec.cooldownShown = nil
         elseif duration then
-            -- Keep the normal swipe inline. Publish the flag only after the setter succeeds.
             cooldown:SetCooldownFromDurationObject(duration)
             rec.cooldownShown = true
         else
@@ -341,20 +348,18 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
         rec.cooldownShown = nil
     end
     if not AB.directDuration or rec.feedback then CooldownFeedback(rec, not replace) end
-    return charges, chargesQueried
+    return charges, limit
 end
 
 ------------------------------------------------------------------ glows
--- What a proc glow event is matched against, per button: a spell action
--- keeps its spell ID until the button is repainted; a macro (modifiers can
--- change its spell without a slot event) or an unreadable action is read
--- per event; a flyout rescans its slots; anything else never glows.
+-- Cache spell IDs until repaint. Reread macros and opaque actions on each
+-- proc event because modifiers can change spells. Flyouts rescan their slots.
 local GLOW_NONE, GLOW_SPELL, GLOW_DYNAMIC, GLOW_FLYOUT = 0, 1, 2, 3
 
 -- The action's kind, ID and subtype; nothing while any of them is secret.
 local function ReadAction(slot)
     local kind, id, sub = GetActionInfo(slot)
-    if not Public(kind) or not Public(id) or not Public(sub) then return end
+    if IsSecret(kind) or IsSecret(id) or IsSecret(sub) then return end
     return kind, id, sub
 end
 
@@ -388,7 +393,7 @@ local function CacheAction(rec)
         kind, id, sub = ReadAction(rec.slot)
     end
     rec.procPending, rec.glowOverride = nil, nil
-    if kind == "spell" and Public(id) and type(id) == "number" then
+    if kind == "spell" and not IsSecret(id) and type(id) == "number" then
         local override = OverrideOf(id)
         rec.glowKind, rec.glowID, rec.glowOverride = GLOW_SPELL, id, override
         AB.RouteProc(rec, id, override)
@@ -409,8 +414,7 @@ end
 
 local AlertAvailable, ShowAlert, HideAlert = AB.AlertAvailable, AB.ShowAlert, AB.HideAlert
 
--- The pixel border glow in the current interaction color; a shaped button
--- glows with the ring of its shape.
+-- Shaped buttons use their ring for the interaction glow.
 local function PixelGlow(rec)
     if rec.roundLook or AB.style.round then
         AB.ShowEdges(rec.glowEdges, false)
@@ -422,8 +426,7 @@ local function PixelGlow(rec)
     AB.PlaceEdges(AB.Edges(rec, "glowEdges", "OVERLAY", 7), rec.button, 2, style.ir, style.ig, style.ib, 1)
 end
 
--- SetGlow skips unchanged glows, so the style pass redraws a showing pixel
--- glow when the interaction color changes.
+-- Repaint visible pixel glows on style changes because SetGlow skips unchanged glows.
 function AB.RecolorGlow(rec)
     -- A switch away from the pixel glow repaints that glow right after
     -- (SetGlow); its ring was parked in this style pass (Decorations.lua).
@@ -458,17 +461,17 @@ local function GlowCheck(rec)
     local show = false
     if spell then
         local overlayed = api.Overlayed(spell)
-        show = Public(overlayed) and overlayed or false
+        show = not IsSecret(overlayed) and overlayed or false
         if not show and rec.glowOverride then
             overlayed = api.Overlayed(rec.glowOverride)
-            show = Public(overlayed) and overlayed or false
+            show = not IsSecret(overlayed) and overlayed or false
         end
     elseif flyout then
         local _, _, slots = GetFlyoutInfo(flyout)
-        for i = 1, Public(slots) and type(slots) == "number" and slots or 0 do
+        for i = 1, not IsSecret(slots) and type(slots) == "number" and slots or 0 do
             local id = GetFlyoutSlotInfo(flyout, i)
-            local overlayed = Public(id) and id and api.Overlayed(id)
-            if Public(overlayed) and overlayed then
+            local overlayed = not IsSecret(id) and id and api.Overlayed(id)
+            if not IsSecret(overlayed) and overlayed then
                 show = true
                 break
             end
@@ -566,8 +569,7 @@ local function ActionCooldowns(filled, pending, skipPass, withCount)
             pending[rec] = nil
         elseif rec.cdSpell == nil or rec.button.chargeCooldown and rec.noChargeEpoch ~= chargeEpoch then
             pending[rec] = nil
-            local charges, queried = Cooldown(rec)
-            if withCount then Count(rec, charges, queried) end
+            if withCount then Count(rec, Cooldown(rec)) else Cooldown(rec) end
         elseif withCount then
             Count(rec)
         end
@@ -615,19 +617,18 @@ end
 local function ProfessionQuality(rec)
     if rec.native then return end
     local item = api.IsItem(rec.slot)
-    AB.SetQuality(rec, Public(item) and item and api.Quality(rec.slot))
+    AB.SetQuality(rec, not IsSecret(item) and item and api.Quality(rec.slot))
 end
 
 local function Paint(rec, slotPaint)
     local slot = rec.slot
     local has = slot and api.HasAction(slot)
-    if not (Public(has) and has) then
+    if IsSecret(has) or not has then
         Clear(rec)
         UpdateAssist(rec)
         return
     end
-    rec.noChargeEpoch = nil
-    rec.chargeTypeEpoch = nil
+    rec.noChargeEpoch, rec.chargeTypeEpoch = nil, nil
     rec.filled = true
     local icon = rec.button.icon
     local texture = api.Texture(slot)
@@ -655,7 +656,7 @@ end
 -- The cooldown route can change even when the icon does not.
 local function Icon(rec)
     local texture = api.Texture(rec.slot)
-    if rec.tex ~= nil and Public(texture) and texture == rec.tex then
+    if rec.tex ~= nil and not IsSecret(texture) and texture == rec.tex then
         local spell = rec.cdSpell
         if not spell then
             if AB.procRoutesStale and rec.glowKind == GLOW_SPELL then GlowCheck(rec) end
@@ -716,8 +717,7 @@ local function Remap()
     end
     for i = 1, #AB.owned do
         local rec = AB.owned[i]
-        rec.noChargeEpoch = nil
-        rec.chargeTypeEpoch = nil
+        rec.noChargeEpoch, rec.chargeTypeEpoch = nil, nil
         MapButton(rec)
     end
 end

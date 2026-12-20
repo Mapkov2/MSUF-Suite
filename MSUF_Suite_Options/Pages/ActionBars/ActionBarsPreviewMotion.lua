@@ -121,7 +121,7 @@ end
 -- The bar's opacity after a paint, a selection or a gesture; `animate`: the pointer moved.
 function Motion.Fade(ui, animate)
     if not ui.fade then return end
-    local c, bar = P.S.Config(ID), ui.selected()
+    local c, bar = P.PreviewConfig(ID), ui.selected()
     local p = "bar" .. bar
     local alpha, text = Preview.BarAlpha(c, p), nil
     if Suite.ActionBarHoverFade(c, bar) then

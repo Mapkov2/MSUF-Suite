@@ -198,7 +198,7 @@ end
 -- The button shape as the bars resolve it (AB.ResolveShape, Decorations.lua):
 -- MSUF's shape with its ring art, or on an older host the Suite's own circle.
 local function TileShape(c, roundButtons)
-    local shape = roundButtons and "CIRCLE" or Suite.ActionBarButtonShape(c.buttonShape)
+    local shape = roundButtons and "CIRCLE" or Suite.ActionBarButtonShape(c.buttonShape, c.uiShape)
     if shape == "RECTANGLE" then return shape, nil, false end
     local ring, fill = Suite.HostBridge.IconShapeArt(shape)
     local legacy = not ring and shape == "CIRCLE"
@@ -381,7 +381,7 @@ local function Background(ui, c, p, width, height, color)
     back:SetPoint("CENTER", ui.canvas, "CENTER", c[p .. "BackgroundX"], c[p .. "BackgroundY"])
     back:SetSize(width + px * 2, height + py * 2)
     local r, g, b = P.RGB(c[p .. "BackgroundColor"])
-    local shape = Suite.ActionBarBackgroundShape(c[p .. "BackgroundBorder"], c[p .. "BackgroundShape"])
+    local shape = Suite.ActionBarBackgroundShape(c[p .. "BackgroundBorder"], c[p .. "BackgroundShape"], c.uiShape)
     local alpha = c[p .. "BackgroundAlpha"] / 100
     if shape ~= 1 or ui.roundedPanel then
         ui.roundedPanel = Suite.Skin.PaintBarFill(back.fill, shape, ui.roundedPanel, r, g, b, alpha)
@@ -694,13 +694,13 @@ function Preview.BarAlpha(c, p) return math.max(.1, c[p .. "Alpha"] / 100) end
 
 local function Paint(ui)
     if not ui.host:IsVisible() then return end
-    local bar, c = ui.selected(), P.PreviewConfig(ID, ui.host, Paint, ui)
+    local bar, c = ui.selected(), P.PreviewConfig(ID, ui.host, ui.Paint, ui)
     local p = "bar" .. bar
     local count = c[p .. "Buttons"]
     local shown = ReadTiles(ui, bar, count, c)
     local gridCount = bar == Suite.ActionBarEnum.BAR.STANCE and shown or count
     local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
-        and Suite.ActionBarButtonShape(c.buttonShape) == "RECTANGLE"
+        and Suite.ActionBarButtonShape(c.buttonShape, c.uiShape) == "RECTANGLE"
         and c[p .. "HeightPercent"] or 100
     local metrics = Preview.ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
     local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height

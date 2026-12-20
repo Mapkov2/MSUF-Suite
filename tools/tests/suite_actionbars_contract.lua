@@ -3168,6 +3168,27 @@ do
     -- Each opaque field needs its own check. The same sample must never
     -- establish an action type or clear a swipe from an unknown active flag.
     local charges = { isActive = Secret(), maxCharges = Secret() }
+    result = charges
+    local reads = 0
+    debug.sethook(function()
+        if debug.getinfo(2, "f").func == IsSecret then
+            local _, value = debug.getlocal(2, 1)
+            if rawequal(value, charges) or rawequal(value, charges.maxCharges) then reads = reads + 1 end
+        end
+    end, "c")
+    AB.Painter.Count(rec, AB.Painter.Cooldown(rec))
+    debug.sethook()
+    assert(reads == 2 and rec.button.Count.alpha == 1, "combined paint rechecked the charge sample or its limit")
+    c.hideEmptyCharges = false
+    local _, queried = AB.Painter.Count(rec, nil, false)
+    assert(queried == false, "an unread sample became a cache hit")
+    c.hideEmptyCharges = true
+    AB.Painter.Count(rec, Secret(), true)
+    assert(rec.button.Count.alpha == 1, "opaque raw sample was treated as a checked multi-charge action")
+    AB.Painter.Count(rec, { maxCharges = 2, currentCharges = 0 }, true)
+    assert(rec.button.Count.alpha == 0, "raw multi-charge count did not hide zero")
+    AB.Painter.Count(rec, { maxCharges = 1, currentCharges = 0 }, true)
+    assert(rec.button.Count.alpha == 1, "single-charge count stayed hidden")
     rec.chargeCooldownShown = true
     for _, field in ipairs({ "isActive", "maxCharges" }) do
         local reads = 0
@@ -4085,7 +4106,9 @@ do
         "click placement failed to exchange actions and suppress its cast")
     rec.button:GetScript("PostClick")(rec.button)
     assert(not rec.button.attrs.independentdrop,"click placement disabled later casts")
+    local priorBindings=triggered[BINDINGS_EVENT] or 0
     assert(AB.Virtual.SetSnapshotSpell(2,4004,4001))
+    assert((triggered[BINDINGS_EVENT] or 0)>priorBindings,"independent reassignment left stale CDM keys")
     C_Spell.PickupSpell=oldPickup
     GetCursorInfo,ClearCursor=oldCursor,oldClear
     assert(rec.button.attrs.type=="spell" and rec.button.attrs.spell==4001 and not rec.button.attrs.action,

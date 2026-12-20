@@ -201,7 +201,7 @@ Data[#Data + 1] = function(BITS, ALL)
     local SH = BITS.all
     local B10, B12 = Bars(BITS, 10), Bars(BITS, 12)
     return {
-        { "buttons", "Buttons", "buttons", ALL, previewLink = "*Size", handles = "button", locked = true },
+        { "buttons", "Buttons", "buttons", ALL, handles = "button", locked = true },
         { "size",
             { "*HeightPercent", B10, "bar_layout", geometry = "height" },
         },

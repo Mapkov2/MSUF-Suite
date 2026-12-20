@@ -46,8 +46,8 @@ local function Values(key)
 end
 
 -- The colors a picture draws: the card's values over the saved settings.
-local function Resolve(values)
-    local c = S.Config(ID)
+local function Resolve(values, c)
+    c = c or S.Config(ID)
     local function V(key)
         local value = values and values[key]
         if value == nil then value = c[key] end
@@ -245,7 +245,7 @@ local function Measure(bar, c, s)
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
     local percent = index <= ENUM.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
-        and Suite.ActionBarButtonShape(c.buttonShape) == "RECTANGLE" and c[p .. "HeightPercent"] or 100
+        and Suite.ActionBarButtonShape(c.buttonShape, c.uiShape) == "RECTANGLE" and c[p .. "HeightPercent"] or 100
     local size, gap = math.max(4, c[p .. "Size"] * s), c[p .. "Spacing"] * s
     local height = math.max(2, size * percent / 100)
     local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)
@@ -335,12 +335,13 @@ end
 -- screen. The screen frame keeps the bars' screen places, its part around them in view.
 local function PaintOverview(o)
     if not o:IsVisible() or P.Combat() then return end
-    local c, look = S.Config(ID), Resolve(nil)
+    local c = P.PreviewConfig(ID, o, PaintOverview, o)
+    local look = Resolve(nil, c)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
     local width, height = o:GetWidth(), o:GetHeight()
     local tagW, tagH, any = 0, 0, false
     for index = 1, COUNT do
-        local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index)
+        local shown = c.enabled == true and Adapter.Available(index) and not Adapter.BarOff(index, c)
         local bar = (shown or o.bars[index]) and OverviewBar(o, index)
         if bar then bar:SetShown(shown) end
         if shown then
@@ -445,7 +446,7 @@ local function NewOverview(column)
     o.status:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", 12, 8)
     o.hint = T.Font(o, "GameFontNormal", "", T.colors.title, T.EditorRole("editorSection"))
     P.SetTranslatedText(o.hint, Tr("Click a bar to edit it or change when it appears."))
-    local hint = T.Font(o, "GameFontHighlightSmall", Tr(P.PreviewGroup.HINT), T.colors.muted)
+    local hint = T.Font(o, "GameFontHighlightSmall", P.PreviewGroup.HINT, T.colors.muted)
     hint:SetPoint("TOPLEFT", o.hint, "BOTTOMLEFT", 0, -4)
     o.zoom = P.PreviewToolbar.NewZoom(function() PaintOverview(o) end)
     BindOverview(o)

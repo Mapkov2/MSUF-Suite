@@ -163,6 +163,17 @@ do
     MenuWorld.FireScript(overview, "OnSizeChanged")
     local one, two, three = overview.bars[1], overview.bars[2], overview.bars[3]
     assert(one and two and three and two.icons, "missing independent visibility sample")
+    if P.supportsDropdownPreview then
+        local owner = F.env.CreateFrame("Button", nil, overview)
+        P.BindDropdownPreview(owner, P.RuleRow("suite_actionbars", ID, P.catalog[ID].rules.bar2Visibility))
+        local hover = owner._msuf2DropdownPaint
+        hover(V.NEVER)
+        Check(not two:IsShown(), "overview ignored a hidden bar draft")
+        hover(V.ALWAYS)
+        Check(two:IsShown() and two.icons:GetAlpha() > 0, "overview retained the previous draft")
+        hover(nil)
+        Check(two:IsShown() and two.icons:GetAlpha() == 0 and config.bar2Visibility == V.MOUSEOVER, "overview did not cancel")
+    end
     local function Tick()
         MenuWorld.FireScript(overview.motion.frame, "OnUpdate", 2.1)
     end

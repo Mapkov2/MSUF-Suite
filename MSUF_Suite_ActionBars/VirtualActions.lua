@@ -111,6 +111,8 @@ local function Repaint(bar, deferMarkers)
     AB.MarkBar(bar)
     AB.VirtualPaint.SyncEvents(AB.M.context)
     if AB.flyoutMarkers and not deferMarkers then AB.Flyouts.BarMarkers(bar) end
+    -- Independent assignments change a spell's key even on a stable page.
+    EventRegistry:TriggerEvent("MSUFSuite.ActionBars.BindingsChanged")
     EventRegistry:TriggerEvent("MSUFSuite.ActionBars.ActionsChanged")
 end
 

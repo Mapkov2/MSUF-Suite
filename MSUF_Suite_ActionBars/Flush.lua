@@ -108,8 +108,7 @@ local function Throttle(wait, due)
 end
 
 local function CooldownAndCount(rec)
-    local charges, queried = Cooldown(rec)
-    Count(rec, charges, queried)
+    Count(rec, Cooldown(rec))
 end
 local function CooldownWalk()
     if dirty.count then
