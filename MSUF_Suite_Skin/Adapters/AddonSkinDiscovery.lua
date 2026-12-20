@@ -16,17 +16,27 @@ local function Options()
     return opts and opts.discovered
 end
 
+-- Templates share source locations. Keep only the public path breakdown,
+-- never a frame, ownership decision or a permission from a previous scan.
+local sourcePaths, pathCount = {}, 0
 local function Folder(frame)
     local source = Safety.Read(frame, "GetSourceLocation")
     if type(source) ~= "string" then return end
+    local cached = sourcePaths[source]
+    if cached then return cached[1], cached[2], cached[3] end
+    if cached == false then return end
     local name, path = source:match("[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\]+)[/\\](.*)")
-    return name, path
+    if pathCount >= 1024 then sourcePaths, pathCount = {}, 0 end
+    local key = name and name:lower()
+    sourcePaths[source] = name and { name, path, key } or false
+    pathCount = pathCount + 1
+    return name, path, key
 end
 
 local function Origin(frame)
     if not Safety.Public(frame) or Safety.IsForbidden(frame) or Safety.IsCompositorManaged(frame) then return nil end
-    local name = Folder(frame)
-    return name and Skins.byAddon[name:lower()] or nil
+    local _, _, key = Folder(frame)
+    return key and Skins.byAddon[key] or nil
 end
 Skins.Origin = Origin
 
@@ -116,8 +126,8 @@ end
 
 local function Visit(frame, depth)
     if not Safety.Public(frame) or Safety.IsForbidden(frame) or Safety.IsCompositorManaged(frame) then return end
-    local name, path = Folder(frame)
-    local id = name and Skins.byAddon[name:lower()]
+    local name, path, key = Folder(frame)
+    local id = key and Skins.byAddon[key]
     if not id and depth == 0 and name and (scan.requested.find or (scan.preferences and scan.preferences[name])) then
         DiscoverUnknown(frame, name, path)
     end

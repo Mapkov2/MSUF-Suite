@@ -295,6 +295,13 @@ do
     for _ = 1, 100 do controls.Refresh(row) end
     Flush()
     Check(rowPaints == 1, "unchanged Questie settings repeated a skin pass")
+    local lookReads = sourceReads
+    local nativePairs, rootScans = pairs, 0
+    pairs = function(collection)
+        if collection == NS.AddonSkins.roots then rootScans = rootScans + 1 end
+        return nativePairs(collection)
+    end
+    NS.AddonSkins.GetStatus("questie")
     Check(NS.AddonSkins.SetLook("questie", "nativeFont", true), "Questie font override was refused")
     Flush()
     controls.Refresh(row) Flush()
@@ -305,6 +312,9 @@ do
     Check(NS.AddonSkins.SetLook("questie", "reset"), "Questie skin appearance could not follow the profile again")
     Flush()
     Check(paintModes[frame].fillAlphaScale == nil, "profile reset retained Questie's softer window")
+    Check(sourceReads == lookReads, "editing a known look rescanned unrelated addon windows")
+    pairs = nativePairs
+    Check(rootScans == 0, "targeted Questie status or appearance traversed every addon window")
     NS.GenericWindows.ApplyDescendant = oldApply
     QuestieLoader = nil
     frame:Hide()

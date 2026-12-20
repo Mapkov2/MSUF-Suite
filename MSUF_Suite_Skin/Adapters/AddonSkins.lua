@@ -4,10 +4,10 @@ local Skins = { definitions = NS.AddonSkinDefinitions, byID = {}, byAddon = {}, 
     roots = setmetatable({}, { __mode = "k" }), byHost = {}, failures = {} }
 NS.AddonSkins = Skins
 local Safety, Visuals = NS.Safety, NS.AddonSkinVisuals
-local mode = { role = "shell", allowImplicitProtected = false, maxDepth = 6, maxNodes = 480 }
-local restedMode = { role = "shell", allowImplicitProtected = true, maxDepth = 6, maxNodes = 480 }
+local mode = { role = "shell", allowImplicitProtected = false, maxDepth = 6, maxNodes = 480, solidScope = "addons" }
+local restedMode = { role = "shell", allowImplicitProtected = true, maxDepth = 6, maxNodes = 480, solidScope = "addons" }
 local profilerMode = { role = "shell", allowImplicitProtected = false, maxDepth = 6, maxNodes = 480,
-    registerDynamicRows = false }
+    registerDynamicRows = false, solidScope = "addons" }
 -- Pinned rows in the telemetry HUD contain text. PinAddon and CreateFontString
 -- already style new pool rows/columns; its one-second resize is not a menu change.
 local profilerPinsMode
@@ -15,6 +15,9 @@ local embeddedMode = { rootSurface = false, preserveRootArt = true, maxDepth = 4
 local softerModes = setmetatable({}, { __mode = "k" })
 local events = CreateFrame("Frame")
 local active
+-- The frame map owns the state. Per-addon queries only visit states for that id.
+local targets, empty = {}, {}
+local weakStates = { __mode = "k" }
 
 for index = 1, #Skins.definitions do
     local entry = Skins.definitions[index]
@@ -154,9 +157,7 @@ function Skins.RunTask(id, phase, callback, ...)
     -- The client reports the original Lua error. Stop this adapter from
     -- retrying on every show or repaint; release all its owned visuals.
     Skins.failures[id] = phase
-    for _, owned in pairs(Skins.roots) do
-        if owned.id == id then Safety.Dispatch(Release, owned) end
-    end
+    for owned in pairs(targets[id] or empty) do Safety.Dispatch(Release, owned) end
     Safety.Dispatch(NS.AddonMenus.ReleaseAddon, id)
     Safety.Dispatch(NS.AddonSettings.ReleaseAddon, id)
     return false
@@ -197,6 +198,9 @@ function Skins.Watch(frame, id, embedded, chrome)
             owner = id == "restedXP" and "addon-skin:restedXP" or "addon-skin:" .. id .. ":" .. tostring(frame) }
         state.paint = function() RunPaint(state) end
         Skins.roots[frame] = state
+        local group = targets[id]
+        if not group then group = setmetatable({}, weakStates) targets[id] = group end
+        group[state] = true
         Safety.HookScript(frame, "OnShow", Shown)
     end
     if embedded then state.embedded = true end
@@ -222,10 +226,8 @@ NS.PublicAPI.OnRegistrationChanged = function(name, registered)
     if not id then return end
     Skins.cooperative[id] = registered == true or nil
     local function Transfer()
-        for _, state in pairs(Skins.roots) do
-            if state.id == id then
-                if Skins.cooperative[id] then Release(state) else Queue(state) end
-            end
+        for state in pairs(targets[id] or empty) do
+            if Skins.cooperative[id] then Release(state) else Queue(state) end
         end
         NS.AddonMenus.ReleaseAddon(id)
         NS.AddonSettings.ReleaseAddon(id)
@@ -255,11 +257,10 @@ function Skins.GetStatus(id)
     if not loaded then return "waiting", version end
     local applied = NS.AddonSettings.IsApplied(id) or NS.AddonMenus.IsApplied(id)
     local pending = false
-    for _, state in pairs(Skins.roots) do
-        if state.id == id then
-            applied = applied or state.applied
-            pending = pending or state.blocked or not state.applied
-        end
+    for state in pairs(targets[id] or empty) do
+        applied = applied or state.applied
+        pending = pending or state.blocked or not state.applied
+        if applied and pending then break end
     end
     if applied then return pending and "partial" or "applied", version end
     return pending and "pending" or "ready", version
@@ -269,16 +270,18 @@ local function NamedRoots(entry)
     for index = 1, #entry.roots do
         local name = entry.roots[index]
         local frame = rawget(_G, name)
-        if frame then Skins.Watch(frame, entry.id, nil, entry.chrome and entry.chrome[name]) end
+        if Safety.Public(frame) and frame then Skins.Watch(frame, entry.id, nil, entry.chrome and entry.chrome[name]) end
     end
-    for _, name in ipairs(entry.embedded or {}) do
+    for i = 1, entry.embedded and #entry.embedded or 0 do
+        local name = entry.embedded[i]
         local frame = rawget(_G, name)
-        if frame then Skins.Watch(frame, entry.id, true) end
+        if Safety.Public(frame) and frame then Skins.Watch(frame, entry.id, true) end
     end
-    for _, path in ipairs(entry.paths or {}) do
+    for i = 1, entry.paths and #entry.paths or 0 do
+        local path = entry.paths[i]
         local value = rawget(_G, path[1])
         for index = 2, #path do value = Safety.Field(value, path[index]) end
-        if value then Skins.Watch(value, entry.id) end
+        if Safety.Public(value) and value then Skins.Watch(value, entry.id) end
     end
 end
 
@@ -297,7 +300,7 @@ function Skins.RefreshAddon(id)
         if not entry.refreshJob then entry.refreshJob = function()
             if id == "restedXP" then NS.RestedXPSkin.Invalidate() end
             NamedRoots(entry)
-            for _, state in pairs(Skins.roots) do if state.id == id then Queue(state, true) end end
+            for state in pairs(targets[id] or empty) do Queue(state, true) end
         end end
         NS.Registry.QueueJob(entry.refreshJob)
     end
@@ -315,9 +318,7 @@ local function RefreshTarget(entry)
         NS.AddonMenus.ReleaseAddon(id)
     end
     if id == "restedXP" then NS.RestedXPSkin.Invalidate() end
-    for _, state in pairs(Skins.roots) do
-        if state.id == id then Queue(state, true) end
-    end
+    for state in pairs(targets[id] or empty) do Queue(state, true) end
 end
 
 local function QueueTarget(entry)
@@ -338,10 +339,15 @@ function Skins.SetLook(id, key, enabled)
         look[key] = enabled == true or nil
         looks[id] = next(look) and look or nil
     end
-    for _, state in pairs(Skins.roots) do
-        if state.id == id then Safety.Dispatch(Release, state) end
+    local known
+    for state in pairs(targets[id] or empty) do
+        known = true
+        Safety.Dispatch(Release, state)
     end
-    QueueTarget(Skins.byID[id])
+    -- An appearance edit has no new launcher. Rebind the named roots and
+    -- repaint every known anonymous root. Launch, retry and enable still scan.
+    if known and Skins.IsEnabled(id) and not Skins.cooperative[id] then Skins.RefreshAddon(id)
+    else QueueTarget(Skins.byID[id]) end
     return true
 end
 
