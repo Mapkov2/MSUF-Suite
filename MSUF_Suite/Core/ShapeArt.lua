@@ -56,16 +56,18 @@ function Art.RoundedMaterial(mask, edge)
 end
 
 -- Shapes page Roundness (1-5) -> the core's rounded corner strength, one to one.
-local ROUNDED_BARS = {}
+local ROUNDED_BARS, ROUNDED_FILLS = {}, {}
 for strength = 1, 5 do
     ROUNDED_BARS[strength] = Art.RoundedMaterial(CORE_MASKS .. "rounded_clean_mask_s" .. strength .. ".png",
         CORE_MASKS .. "rounded_clean_edge_s" .. strength .. ".png")
+    local bar = ROUNDED_BARS[strength]
+    ROUNDED_FILLS[strength] = { mask = bar.mask, edge = bar.edge, followFill = true }
 end
 
 -- A Shapes page family at its strength `size` (1-5) as a bar material; nil
 -- draws square. Without the core's masks rounded bars and the second lean
 -- stay square; a core before frame shapes version 2 has only today's slant.
-function Art.BarMaterial(family, size, lean)
+function Art.BarMaterial(family, size, lean, followFill)
     if family ~= "slanted" and family ~= "rounded" then return nil end
     local bridge = NS.HostBridge
     local core = bridge and bridge.HasBarShapeMedia()
@@ -75,7 +77,7 @@ function Art.BarMaterial(family, size, lean)
         local steps = frames and (tonumber(frames.version) or 1) >= 2 and SLANT_BARS[size] or SLANT_BARS[3]
         return steps[lean == 2 and 2 or 1]
     end
-    return core and ROUNDED_BARS[size] or nil
+    return core and (followFill and ROUNDED_FILLS or ROUNDED_BARS)[size] or nil
 end
 
 local function Listed(shapes, id)
@@ -104,8 +106,12 @@ end
 -- What the target `id` draws, resolved again only after a shape setting changed (Shape.Revision): a warm read costs
 -- one compare.
 local follows = {}
-local function Followed(id)
+local function Followed(id, trial)
     local Shape = NS.Shape
+    if trial then
+        local family = Shape.Family(id, trial)
+        return { family = family, size = Shape.Strength(family), lean = Shape.Lean(id), explicit = trial ~= 1, revision = false }
+    end
     local follow = follows[id]
     if not follow then
         follow = {}
@@ -121,8 +127,8 @@ end
 
 -- The icon shape (IconShape) and bar material (BarMaterial) the target `id` follows. nil, nil: square. Resolved
 -- apart from the window getters, which ask MSUF's media nothing.
-function Art.Follow(id)
-    local follow = Followed(id)
+function Art.Follow(id, trial)
+    local follow = Followed(id, trial)
     if follow.art ~= follow.revision then
         follow.art, follow.icon = follow.revision, Art.IconShape(follow.family, follow.lean, follow.size)
         follow.bar = Art.BarMaterial(follow.family, follow.size, follow.lean)
@@ -135,8 +141,8 @@ end
 -- everything keeps the Skin's Round all windows (Skin.GetRoundedWindowGeometry, as before Shapes) unless Windows
 -- and menus has an own shape (Shape.RoundsAllWindows), else the global family (Skin.GetWindowShape, nil without the
 -- Skin or with Skin Suite windows off).
-function Art.WindowFor(id)
-    local follow, skin = Followed(id), NS.Skin
+function Art.WindowFor(id, trial)
+    local follow, skin = Followed(id, trial), NS.Skin
     if not follow.explicit and NS.Shape.RoundsAllWindows() then return skin.GetRoundedWindowGeometry() end
     return skin.GetWindowShape(follow.family, follow.size, follow.lean)
 end
@@ -144,8 +150,8 @@ end
 -- Its controls `height` px tall (Skin.GetOwnedControlGeometry): a Square it follows keeps the Skin's own control
 -- shape (today's look), an own Square is nil (plain square art), Rounded follows Roundness, Slanted takes the lean.
 -- Round all windows never shaped controls.
-function Art.ControlFor(id, height)
-    local follow = Followed(id)
+function Art.ControlFor(id, height, trial)
+    local follow = Followed(id, trial)
     if follow.explicit and follow.family == "square" then return nil end
     return NS.Skin.GetOwnedControlGeometry(height, follow.family, follow.lean, follow.size)
 end
@@ -187,15 +193,16 @@ function Art.CreateRim(owner, layer, sublevel, material)
     return rim
 end
 
--- Rounded corners stay on the outer bar. One-sided slants keep their
+-- Rounded fills can follow the native texture while the track stays full width. One-sided slants keep their
 -- full-width taper and track the corresponding edge of the filled region.
 function Art.FitFillMask(state, owner, fill)
     local direction = state.direction
     if type(direction) == "table" then
-        if state.fillAnchor ~= owner then
+        local anchor = direction.followFill and fill or owner
+        if state.fillAnchor ~= anchor or state.fillEdge then
             state.fillMask:ClearAllPoints()
-            state.fillMask:SetAllPoints(owner)
-            state.fillAnchor, state.fillEdge, state.fillWidth = owner, nil, nil
+            state.fillMask:SetAllPoints(anchor)
+            state.fillAnchor, state.fillEdge, state.fillWidth = anchor, nil, nil
         end
         return
     end
@@ -272,7 +279,7 @@ end
 -- texture (a StatusBar's texture or a plain one) and `...` the textures that
 -- span the bar; both stay the same for a bar. The same material again costs
 -- one compare, and the fill mask of a one-sided slant refits when the bar's
--- size changes (rounded and both-sided masks span the bar: no observer). A
+-- size changes (rounded masks follow their anchors directly). A
 -- bar combat refused takes the latest request after combat by itself.
 function Art.ShapeBar(bar, material, fill, ...)
     local job = pendingBars[bar]

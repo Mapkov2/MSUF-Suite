@@ -9,7 +9,7 @@ local OWN = { "Like everything", "Square", "Rounded", "Slanted" }
 
 -- Settings only: no runtime, never enabled, kept out of the module count and list (Menu.lua, InstallerModules.lua).
 local spec = B.Module(ID, {
-    title = "Shapes",
+    title = "Shapes", page = "suite_shapes",
     description = "One shape for windows, buttons, bars and icons of every module.",
     settingsOnly = true, optIn = true, defaultEnabled = false,
 })

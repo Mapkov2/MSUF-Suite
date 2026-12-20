@@ -75,33 +75,61 @@ local function PaintBox(box, geometry, fill, edge)
 end
 
 local PAINT = {}
-function PAINT.window(piece, family, size, lean, target)
+function PAINT.window(piece, family, size, lean, target, trial)
     local geometry
-    if target == "windows" then
+    if target == "windows" and not trial then
         geometry = Skin.GetOwnedWindowGeometry()
-    elseif target and Shape.RoundedBySkin(target) then
+    elseif trial and not trial.shape and target == "bags" and Shape.RoundsAllWindows()
+        or not trial and target and Shape.RoundedBySkin(target) then
         geometry = Skin.GetRoundedWindowGeometry()
     else
         geometry = Skin.GetWindowShape(family, size, lean)
     end
     PaintBox(piece, geometry, piece.color)
 end
-PAINT.panel = PAINT.window
+local function MapShape(piece, trial)
+    local shape = P.Get("minimap", "shape")
+    if trial then shape = trial.own and trial.value or Suite.MinimapShape.SQUARE end
+    if piece.mapShape ~= shape then
+        piece.mapShape = shape
+        local width = piece:GetWidth()
+        piece:SetHeight(shape == Suite.MinimapShape.WIDE and width * 2 / 3 or width)
+        piece.circle = shape == Suite.MinimapShape.CIRCLE
+        if piece.circle then
+            local path = Suite.MinimapStyle.MapArt({ shape = shape })
+            PaintBox(piece, nil, piece.color)
+            piece.fill:SetTexture(path)
+            piece.edge:SetTexture(path)
+            piece.fill.geometry, piece.edge.geometry = 0, 0
+        end
+    end
+    if piece.circle then return true end
+    if shape == Suite.MinimapShape.WIDE then PaintBox(piece, nil, piece.color) return true end
+end
+
+function PAINT.panel(piece, family, size, lean, target, trial)
+    if target == "minimap" and MapShape(piece, trial) then return end
+    PAINT.window(piece, family, size, lean, target, trial)
+end
 
 -- Family tiles show their own step. The full scene also respects a manual Skin control shape.
-local function Control(height, family, size, lean, target)
+local function Control(height, family, size, lean, target, trial)
+    if trial then
+        if trial.shape == "square" then return nil end
+        return Skin.GetOwnedControlGeometry(height, family, lean, size)
+    end
     if target and family == "square" and Shape.IsExplicit(target) then return nil end
     if target and Skin.WindowsEnabled() then return Skin.GetOwnedControlGeometry(height) end
     return Skin.GetOwnedControlGeometry(height, family, lean, size)
 end
 
-function PAINT.button(piece, family, size, lean, target)
-    PaintBox(piece, Control(piece.size, family, size, lean, target), Color(piece.color) or T.colors.header)
+function PAINT.button(piece, family, size, lean, target, trial)
+    PaintBox(piece, Control(piece.size, family, size, lean, target, trial), Color(piece.color) or T.colors.header)
 end
 
-function PAINT.toggle(piece, family, size, lean, target)
-    PaintBox(piece, Control(piece.size, family, size, lean, target), T.colors.accent)
-    PaintBox(piece.knob, Control(piece.size - 4, family, size, lean, target), T.colors.title)
+function PAINT.toggle(piece, family, size, lean, target, trial)
+    PaintBox(piece, Control(piece.size, family, size, lean, target, trial), T.colors.accent)
+    PaintBox(piece.knob, Control(piece.size - 4, family, size, lean, target, trial), T.colors.title)
 end
 
 function PAINT.bar(piece, family, size, lean)
@@ -264,8 +292,8 @@ function Scene.Paint(scene, family, size, lean, sample)
     local drawn, frames = scene.drawn, Bridge.FrameShapes()
     for id, dot in pairs(scene.dots) do
         local own
-        if sample and sample.target == id and not sample.own then
-            drawn[id], own = sample.shape or Shape.Global(), sample.shape ~= nil
+        if sample and sample.target == id then
+            drawn[id], own = sample.shape or Shape.Global(), sample.own ~= nil or sample.shape ~= nil
         else
             drawn[id], own = Drawn(id)
         end
@@ -277,6 +305,7 @@ function Scene.Paint(scene, family, size, lean, sample)
             local part, _, partLean, strength = frames.Get(piece.part)
             if part ~= "mixed" then f, l, s = part, partLean or lean, strength end
         end
-        PAINT[piece.kind](piece, f, s or Shape.Strength(f), l, piece.target)
+        local trial = sample and sample.target == piece.target and sample
+        PAINT[piece.kind](piece, f, s or Shape.Strength(f), l, piece.target, trial)
     end
 end

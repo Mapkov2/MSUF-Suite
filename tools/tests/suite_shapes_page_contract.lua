@@ -149,6 +149,35 @@ local function PieceOf(target)
     end
 end
 
+-- A hidden group leads to its visible family tile without writing a setting.
+-- When that family is in use, the same saved result finds the actual field.
+local function CheckSearch()
+    local family, steps = P.Get(ID, "family"), #M.historyUndo
+    local found = 0
+    for _, row in ipairs(P.SearchRows()) do
+        if row.pageKey == "suite_shapes" and row.settingKey then
+            local key = row.settingKey:match("^msufsuite%.shapes%.(.+)$")
+            local wanted = key == "roundness" and 2 or (key == "slant" or key == "lean") and 3
+            local _, focus = P.ResolveShapeTarget(row.pageKey, row)
+            local widget
+            if wanted and not groups[wanted == 2 and "rounded" or "slanted"]:IsShown() then
+                Check(focus and focus.settingKey == "msufsuite.shapes.family", "hidden field has no tile: " .. key)
+                if focus then _, widget = M.RuntimeControlCatalog.ResolveExactTarget(row.pageKey, focus) end
+                Check(widget == tiles[wanted], "wrong family tile for " .. key)
+            else
+                Check(not focus, "visible field redirected: " .. key)
+                _, widget = M.RuntimeControlCatalog.FindBySettingKey(row.settingKey, row.pageKey, row)
+            end
+            Check(widget and widget:IsVisible(), "invisible Shapes destination: " .. key)
+            found = found + 1
+        end
+    end
+    local auraIcons = frames and frames.Label and frames.Label("auras") ~= nil
+    Check(found == (auraIcons and 7 or 6) and family == P.Get(ID, "family") and #M.historyUndo == steps,
+        "Shapes search changed settings or lost a row")
+end
+CheckSearch()
+
 -- 2. A family tile: one undo step over the Suite and MSUF's frames.
 local steps = #M.historyUndo
 Click(tiles[2])
@@ -157,8 +186,17 @@ Check(P.Get(ID, "family") == 2 and #M.historyUndo == steps + 1, "Rounded did not
 Check(M.historyUndo[#M.historyUndo].label == Tr("%s: %s"):format(Tr("Shapes, Whole UI"), Tr("Rounded")),
     "the step is not named Shapes, Whole UI: Rounded: " .. tostring(M.historyUndo[#M.historyUndo].label))
 Check(tiles[2].selected and not tiles[1].selected, "Rounded is not marked")
+do
+    local rail = env.CreateFrame("Frame", nil, env.UIParent)
+    rail:SetSize(240, 800)
+    M.BuildNavRail(rail)
+    M.RefreshNavAvailability()
+    Check(not P.Get(ID, "enabled") and M.navButtons.suite_shapes._msuf2NavOff == false,
+        "the rail marked Shapes Off even though its settings need no runtime")
+end
 Check(ui.preview.text:GetText() == Tr("Your UI with %s"):format(Tr("Rounded")), "the preview kept its old name")
 Check(Groups() == "rounded", "Rounded does not show the Roundness group alone: " .. Groups())
+CheckSearch()
 if frames then
     for _, part in ipairs(frames.Parts()) do
         Check(frames.Get(part) == "rounded", "MSUF's " .. part .. " did not follow the new shape")
@@ -167,6 +205,7 @@ end
 Click(tiles[3])
 Settle()
 Check(Groups() == "slanted", "Slanted does not show the Slant strength group alone: " .. Groups())
+CheckSearch()
 Check(M.Undo() and M.Undo() and P.Get(ID, "family") == 1, "the tiles did not undo")
 Shape.Pass()
 Shape.Applying(ID, true)
@@ -240,6 +279,29 @@ Settle()
 Check(PieceOf("bags").fill.geometry.radius == 12 and PieceOf("windows").fill.geometry.radius == 12
     and PieceOf("controls").fill.geometry.shape == "continuous" and mini.pieces[1].fill.geometry.radius == 24,
     "the full scene ignored Skin overrides or the family tile adopted them")
+do
+    local _, _, lean = Shape.Global()
+    local function Trial(row, index)
+        P.ShapesScene.Paint(scene, nil, nil, lean, index and row.choices[index])
+    end
+    for _, id in ipairs({ "windows", "controls", "bags" }) do
+        local piece = PieceOf(id)
+        local saved = piece.fill.geometry
+        Trial(rows[id], 2)
+        Check(not piece.fill.geometry, id .. " Square trial kept the saved Skin geometry")
+        Trial(rows[id], 4)
+        Check(piece.fill.geometry and piece.fill.geometry ~= saved, id .. " Slanted trial missed")
+        Trial(rows[id])
+        Check(piece.fill.geometry == saved, id .. " trial survived close")
+    end
+    local map = PieceOf("minimap")
+    Trial(rows.minimap, 5)
+    Check(scene.dots.minimap:IsShown() and map.circle, "Circle trial missed the map")
+    Trial(rows.minimap, 6)
+    Check(not map.circle and map:GetHeight() < map:GetWidth(), "Wide trial missed the map")
+    Trial(rows.minimap)
+    Check(not map.circle and map:GetHeight() == map:GetWidth() and not scene.dots.minimap:IsShown(), "map trial survived close")
+end
 env.MapkoSkin, Suite.Skin.enabled = previousSkin, enabled
 Check(M.Undo() and P.Get(ID, "roundness") == 3 and (not v2 or CoreStrength() == 3),
     "the drag's undo did not restore the Roundness and MSUF's corner strength")

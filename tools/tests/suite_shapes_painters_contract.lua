@@ -262,6 +262,10 @@ Art.ShapeBar(bar, rounded, fill, back)
 Check(fill.masks[fillMask] and fillMask.anchor == bar and sliced[fillMask] == rounded.mask
     and observer.scripts.OnSizeChanged == nil,
     "a rounded bar did not anchor its fill mask to the bar or kept its size observer active")
+local moving = Art.BarMaterial("rounded", 3, 1, true)
+Art.ShapeBar(bar, moving, fill, back)
+Check(fillMask.anchor == fill and next(back.masks).anchor == bar and sliced[fillMask] == rounded.mask,
+    "partial meter fills must round at the moving end without shortening the track")
 Art.ShapeBar(bar, nil, fill, back)
 Check(next(fill.masks) == nil and next(back.masks) == nil and not rim.shown
     and observer.scripts.OnSizeChanged == nil, "square left a mask or size observer on the bar")

@@ -55,7 +55,8 @@ Skin.PaintRoundedWindowOutline = function(frame, art, ...)
     art:Show()
     return art
 end
-Art.BarMaterial = function(family, size)
+Art.BarMaterial = function(family, size, lean, followFill)
+    if family == "rounded" then assert(followFill, "meter did not request moving corners") end
     if family == "rounded" or family == "slanted" then return Geometry("bar " .. family .. size) end
 end
 Art.IconShape = function(family) return family ~= "square" and "ICON " .. family or nil end
@@ -142,6 +143,20 @@ assert(not timer.shape and timer.background.shapeGeometry == nil and not timer.r
     and timer.edges[1]:IsShown(), "square left the timer shaped")
 Quiet("an unchanged square redraw")
 
+local trial = {}
+for key, value in pairs(c) do trial[key] = value end
+for choice, family in ipairs({ "square", "square", "rounded", "slanted" }) do
+    trial.uiShape = choice
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, trial, "uiShape")
+    assert(win.menuStyle.shapeFamily == family and Shape.Family("damageMeter") == "square")
+    if choice > 2 then
+        assert(win.shape == Geometry("window " .. family .. "31") and materials[row.bar] == Geometry("bar " .. family .. "3"))
+        assert(timer.shape == Geometry("control " .. (c.timerSize + 8) .. family .. "1"))
+    end
+end
+Draw()
+assert(not timer.shape and not win.shape and not materials[row.bar], "cancel kept a sample shape")
+
 -- The bar gloss (GlossMaterial.Bar) lies over the fill: a shaped row clips it with the fill's mask.
 NS.HostBridge.GlossTexture = function() return "Interface\\Gloss" end
 assert(load(root .. "/MSUF_Suite/Core/GlossMaterial.lua"))("MSUF_Suite", NS)
@@ -164,6 +179,15 @@ Family(1)
 Draw()
 assert(not next(upper.masks) and not next(lower.masks), "a square bar left its gloss clipped")
 c.glossEnabled = false
+c.hoverTooltip = true
+Family(2)
+S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+local tip = assert(win.sampleTip)
+assert(tip.bodyMask and tip.bodyMask.geometry == window and tip.bodyMask.regions[1] == tip.bg,
+    "rounded hover background missing")
+Family(1)
+S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+assert(not tip.bodyMask.active, "square hover retained rounding")
 
 -- Data bars: the strip's corners fit its thickness; a repeat paints nothing.
 Family(2)

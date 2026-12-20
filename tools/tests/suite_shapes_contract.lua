@@ -112,6 +112,25 @@ do
     S.Config("shapes").roundness = 3
 end
 
+-- Only the active painter of Blizzard's two rows receives global rounding.
+do
+    local config = S.Config("shapes")
+    local family, strength = config.family, config.roundness
+    S.states.playerAuraSkins.active = true
+    Set("shapes", "family", 1)
+    assert(Record(function() Set("shapes", "family", 2) end) == "playerAuraSkins shapes")
+    S.states.playerAuras.active = true
+    assert(Record(function() Set("shapes", "roundness", 4) end) == "playerAuras shapes")
+    assert(Record(function() Set("shapes", "family", 3) end) == "playerAuras shapes")
+    local lean = config.lean
+    assert(Record(function() Set("shapes", "lean", 3 - lean) end) == "playerAuras shapes")
+    Set("shapes", "lean", lean)
+    assert(Record(function() Set("shapes", "family", 1) end) == "playerAuras shapes")
+    S.states.playerAuraSkins.active, S.states.playerAuras.active = false, false
+    Set("shapes", "roundness", strength)
+    if family ~= 1 then Set("shapes", "family", family) end
+end
+
 ------------------------------------------------------------------ resolver
 S.ApplyAll()
 assert(select("#", Shape.Global()) == 3, "Global returns family, size and lean")

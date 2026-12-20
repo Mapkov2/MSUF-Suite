@@ -223,12 +223,13 @@ def square_assets():
 def minimap_assets():
     """(name, image) of each minimap mask: Rounded<radius>, Slant1_<radius>, Slant2_<radius>."""
     scale = MINIMAP_SIZE / MINIMAP_DEFAULT_MAP
-    for radius in MINIMAP_RADII["rounded"]:
-        yield "Rounded%d.tga" % radius, render(MINIMAP_SIZE, radius * scale, FAMILIES["continuous"], 0)
-    for radius in MINIMAP_RADII["slanted"]:
-        for family in SLANTED:
-            image = render_slanted(family, MINIMAP_SIZE, MINIMAP_SIZE, radius * scale, 0)
-            yield "%s_%d.tga" % (family.capitalize(), radius), image
+    for suffix, border in (("", 0), ("Rim", 1)):
+        for radius in MINIMAP_RADII["rounded"]:
+            yield "Rounded%d%s.tga" % (radius, suffix), render(MINIMAP_SIZE, radius * scale, FAMILIES["continuous"], border)
+        for radius in MINIMAP_RADII["slanted"]:
+            for family in SLANTED:
+                image = render_slanted(family, MINIMAP_SIZE, MINIMAP_SIZE, radius * scale, border)
+                yield "%s_%d%s.tga" % (family.capitalize(), radius, suffix), image
 
 
 def write_tga(path, image):

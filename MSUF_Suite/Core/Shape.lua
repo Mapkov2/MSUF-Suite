@@ -62,12 +62,18 @@ end
 function Shape.Target(id) return assert(byId[id], "unknown shape target") end
 local Target = Shape.Target
 
+local function FamilyFor(own)
+    return FAMILIES[own - 1] or (Shape.Global())
+end
+
 -- The target's own choice, or the global family while it is Like everything.
-function Shape.Family(id)
+function Shape.Family(id, trial)
     local target = Target(id)
+    -- An editor trial must not populate the shared target cache.
+    if trial then return FamilyFor(trial) end
     if target.gen ~= generation then
         local own = Own(target)
-        target.family, target.own = own ~= LIKE and FAMILIES[own - 1] or (Shape.Global()), own
+        target.family, target.own = FamilyFor(own), own
         target.size = Shape.Strength(target.family)
         target.gen = generation
     end
@@ -168,6 +174,11 @@ end
 -- The core offers MSUF's aura icons as a part outside Parts() (Label("auras") is not nil).
 local function Offered(frames) return frames ~= nil and frames.Label ~= nil and frames.Label("auras") ~= nil end
 
+-- Search and the page must offer the same controls on hosts without Aura icons.
+function NS.SuiteCatalog.shapes.controlAvailable(rule)
+    return rule.key ~= "aurasShape" or Offered(NS.HostBridge.FrameShapes())
+end
+
 -- After a page change: MSUF's parts that drew the previous page shape draw the new one (all of them in one core Set,
 -- part nil, else each), and the aura icons what their choice gives now: always after a new choice, else while they
 -- still show the previous one (a shape set in MSUF's own menu stays). Every reading comes before the first write: a
@@ -239,6 +250,12 @@ local function Route(id, config, before)
             or target.key and target.owner == id and own ~= before[target.key] then
             Refresh(target)
         end
+    end
+    -- Native aura rows follow global shapes independently of MSUF unit frames.
+    if family or rounded and config.family == 2 or slanted and config.family == 3 then
+        local suite = NS.Suite
+        if suite.states.playerAuras.active then suite.Apply("playerAuras", true)
+        elseif suite.states.playerAuraSkins.active then suite.Apply("playerAuraSkins", true) end
     end
     if global then FollowCore(config, before) end
 end

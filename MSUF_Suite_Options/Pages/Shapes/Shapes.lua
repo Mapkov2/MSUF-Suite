@@ -48,7 +48,7 @@ function familyRow.make(page, parent, item)
     tile.note = Caption(tile, "")
     tile.note:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -12, 11)
     tile:SetScript("OnClick", function() Page.ApplyTile(page, familyRow, item) end)
-    Register(tile, "family", item.name)
+    M.RegisterControlMetadata(tile, P.ShapeFamilyMeta(FAMILIES[item.values.family]), item.name, "button")
     return tile
 end
 
