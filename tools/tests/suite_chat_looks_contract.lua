@@ -1,5 +1,5 @@
 -- The Chat page's Looks tab (Pages/Chat/ChatLooks.lua on Menu/LookPage.lua) on the real Suite controller:
---   1. the cards: Current look, then the nine looks of the approved picture (MSUF Forever last), every one painted
+--   1. the cards: Current look, then the ten presets (the last two under More), every one painted
 --      as a small chat window by the runtime's own preview painter;
 --   2. a card writes exactly what choosing it in the old "Style preset" list wrote (the look choice and its
 --      preset's look settings, nothing outside the look's visualKeys), as one undo step "Chat, Look: <name>",
@@ -83,8 +83,8 @@ F.mw:RunTimers(100)
 
 -- 1. cards and pictures.
 local NAMES = { "Midnight Dark", "Midnight Blue", "Clean Modern", "Class Style", "Immersive", "Compact", "Modern RPG",
-    "Blizzard Classic", "MSUF Forever" }
-Check(#page.cards == 10 and page.cards[1].card.key == Page.CURRENT, "the cards are not Current look and nine looks")
+    "Blizzard Classic", "MSUF Forever", "ModernUI2010" }
+Check(#page.cards == #NAMES + 1 and page.cards[1].card.key == Page.CURRENT, "the cards are not Current look and all Chat looks")
 for index, name in ipairs(NAMES) do
     Check(page.cards[index + 1].card.name == name, "card " .. index + 1 .. " is not " .. name)
 end
@@ -101,7 +101,7 @@ local bottom = -select(5, lastChip:GetPoint(1)) + lastChip:GetHeight()
 Check(bottom <= 730 and -select(5, page.cards[10]:GetPoint(1)) > bottom, "Handy extras fell below the default page")
 Check(page.cards[1].note:GetText() == Tr("Before"), "missing Before caption")
 Check(spec.boldCards, "missing strong titles")
-Check(not page.cards[10]:IsShown(), "extra look cut below chips")
+Check(not page.cards[10]:IsShown() and not page.cards[11]:IsShown(), "extra look cut below chips")
 Check(lastChip:GetHeight() >= 32, "small extras chip")
 local blue = page.cards[3].picture.chatMini.parts
 local card = page.cards[3].picture
@@ -172,7 +172,7 @@ for choice, preset in pairs(look.presets) do
     Check(After("tabIndividualPanels") == true and After("tabPanel") == true,
         "Tabs > Boxes after the look " .. choice .. " draws no boxes")
 end
-Check(checked == 9, "Boxes was not checked after the nine looks")
+Check(checked == #NAMES, "Boxes was not checked after all looks")
 
 -- 3. the chips.
 local chips = page.rows[1].items

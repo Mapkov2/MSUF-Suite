@@ -230,15 +230,15 @@ end
 local Looks = NS.SuiteLooks
 local ApplyLookToConfig = Looks.ApplyToConfig
 
--- Enabling a module adopts the global look only while the module's record
--- (db.moduleLooks, see SuiteCatalog.lua) differs from it: the first enable,
--- or one after the global look changed while the module was off. A module
--- the player styled keeps its look through off and on.
+-- A module adopts a new global look on enable. Older profiles have no
+-- record for HUD sources, so preserve their custom colors on first enable.
 local function AdoptLook(db, id, config)
     if not Looks.Supports(id) then return false end
     local records = Looks.Records(db)
-    if records[id] == db.globalLook then return false end
+    local prior = records[id]
+    if prior == db.globalLook then return false end
     records[id] = db.globalLook
+    if not prior and S.catalog[id].look.skinSource then return false end
     return ApplyLookToConfig(id, config, db.globalLook)
 end
 
@@ -555,9 +555,7 @@ function S.RetryStartup(only)
     end
 end
 
--- Public setters refuse from PLAYER_REGEN_DISABLED, before lockdown. S.Apply
--- guards protected writes separately. S.CommitEditPosition accepts combat start.
--- Reset keeps settled styles. Explicit choices also cover disabled modules.
+-- Refuse at combat start. Explicit choices cover disabled modules, reset keeps settled styles.
 function S.ApplyGlobalLook(lookName, preserveModules)
     local db = ActiveSuite()
     if NS.InCombat() or not Looks.indexes[lookName] or not db then return false end
@@ -568,7 +566,9 @@ function S.ApplyGlobalLook(lookName, preserveModules)
     for i = 1, #S.order do
         local id = S.order[i]
         local config, keep = S.Config(id), choices[id]
-        if config.enabled or keep ~= nil or prior and db.moduleLooks[id] == prior then
+        local source = S.catalog[id].look and S.catalog[id].look.skinSource
+        if config.enabled or keep ~= nil or prior and db.moduleLooks[id] == prior
+            or source and preserveModules ~= true then
             if Looks.Supports(id) then Looks.Records(db)[id] = lookName end
             if preserveModules ~= true and not keep and ApplyLookToConfig(id, config, lookName) and config.enabled then
                 S.states[id].error = nil

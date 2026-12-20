@@ -596,7 +596,8 @@ for english in ("Whole tracker", "Second Wind", "Aura countdown", "Guild details
     check(english in extracted, "the part label %r is not extracted for translation" % english)
 for english in ("skin:color.accent", "WINDOW", "alchemy", "BugSack"):
     check(english not in extracted, "the key %r is extracted for translation" % english)
-check(tool.proper_noun_like("Questie") and tool.proper_noun_like("Pre-Midnight"), "addon or profile names count as prose")
+for name in ("Questie", "Pre-Midnight", "ModernUI2010"):
+    check(tool.proper_noun_like(name), "%s counts as prose" % name)
 
 # A squircle is a rounded square; prior packs called it a squirrel or a circle.
 shape_labels = {"deDE": "Abgerundetes Quadrat", "esES": "Cuadrado redondeado",

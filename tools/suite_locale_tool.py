@@ -2136,7 +2136,7 @@ def english_problems(english):
 
 def proper_noun_like(english):
     # Exact profile names stay stable across locales, including the legacy name.
-    if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight",
+    if english in {"MSUF Forever Glass", "ModernUI2010", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight",
                    "Modern Raid UI", "Centered UI", "Steam Deck", "Portrait Focused Glow", "Cinematic", "Yulu Style", "Sha Season 1"} \
             or english in ADDON_NAMES:
         return True

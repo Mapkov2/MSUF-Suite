@@ -118,8 +118,22 @@ Check(S.Config("bags")[presetKey] == presetValue, "the core preset replaced a ru
 S.Normalize(Suite.DB)
 Check(S.Config("chat")[StyledKey("chat")] == select(2, StyledKey("chat")), "a normalization replaced a look")
 
--- A module enabled for the first time adopts the global look.
 local db = Suite.DB.suite
+-- Older profiles have no global style record for HUD color sources. Enabling
+-- alone must leave custom colors alone until the user actually chooses a look.
+for _, id in ipairs({ "objectives", "announcements" }) do
+    db.moduleLooks[id], S.Config(id).colorStyle = nil, 2
+    Check(S.Set(id, "enabled", false) and S.Set(id, "enabled", true) and S.Config(id).colorStyle == 2,
+        id .. " lost custom colors on first enable of an existing profile")
+    Check(S.ApplyGlobalLook("cleanModern", { [id] = false }) and S.Config(id).colorStyle == 1,
+        id .. " did not return to Suite colors")
+    Check(S.Set(id, "enabled", false))
+    db.moduleLooks[id], S.Config(id).colorStyle = nil, 2
+    Check(S.ApplyGlobalLook("foreverGlass") and S.Set(id, "enabled", true) and S.Config(id).colorStyle == 1,
+        id .. " ignored the direct Forever preset on an old profile")
+    Check(S.ApplyGlobalLook("cleanModern"))
+end
+-- A module enabled for the first time adopts the global look.
 local fresh = "xpBar"
 Check(db.moduleLooks[fresh] == "cleanModern", "the factory styling did not record its look")
 db.moduleLooks[fresh] = nil

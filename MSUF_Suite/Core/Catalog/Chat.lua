@@ -163,6 +163,15 @@ local function Adventure(classic)
     return style
 end
 NS.ChatLookPresets[9], NS.ChatLookPresets[10] = Adventure(false), Adventure(true)
+-- Match the flat charcoal, black edges and blue focus of the Skinning card.
+-- Append the choice so previously saved local Chat presets keep their IDs.
+local modernUI2010 = {}
+for key, value in pairs(cleanModern) do modernUI2010[key] = value end
+modernUI2010.panelColor, modernUI2010.inputColor, modernUI2010.inputAlpha = "0f0f0f", "0d0d0d", 96
+modernUI2010.borderColor, modernUI2010.borderAlpha = "000000", 100
+modernUI2010.accentColor, modernUI2010.accentAlpha = "1785d1", 100
+modernUI2010.tabActiveColor, modernUI2010.tabInactiveColor = "ffffff", "adadad"
+NS.ChatLookPresets[11] = modernUI2010
 NS.ChatLookVisualKeys = {}
 for key in pairs(midnight) do NS.ChatLookVisualKeys[key] = true end
 NS.ChatLookVisualKeys.panelGradient = true
@@ -170,14 +179,14 @@ for key in pairs(immersive) do NS.ChatLookVisualKeys[key] = true end
 for key in pairs(NS.ChatLookPresets[9]) do NS.ChatLookVisualKeys[key] = true end
 NS.SuiteCatalog[id].look = {
     key = "look", presets = NS.ChatLookPresets, visualKeys = NS.ChatLookVisualKeys,
-    custom = 4, global = true,
+    custom = 4, global = true, byName = { modernUI2010 = 11 },
 }
 local initial = NS.Client.isForever and forever or midnightDark
 
 B.Section(id, "look", "Choose a look", {
     B.Choice("look", "Style preset", NS.Client.isForever and 3 or 2,
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style", "Immersive", "Compact",
-            "Modern RPG", "Blizzard Classic" }),
+            "Modern RPG", "Blizzard Classic", "ModernUI2010" }),
 })
 B.Section(id, "window", "Chat window", {
     B.Texture("panelTexture", "Background texture"),

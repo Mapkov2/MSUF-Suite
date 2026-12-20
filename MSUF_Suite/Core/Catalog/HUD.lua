@@ -323,7 +323,8 @@ for _, hud in ipairs({ "objectives", "announcements" }) do
     for key, rule in pairs(NS.SuiteCatalog[hud].rules) do
         if rule.color then colors[key] = true end
     end
-    NS.SuiteCatalog[hud].look = { key = "colorStyle", visualKeys = colors, custom = 2 }
+    -- These modules read the active skin directly when the Suite source is selected.
+    NS.SuiteCatalog[hud].look = { key = "colorStyle", visualKeys = colors, custom = 2, skinSource = 1 }
 end
 -- The frame color has its own source: editing it chooses Custom color for
 -- the frame alone (MSUF_Suite_Options/Menu/Bridge.lua, P.Set).

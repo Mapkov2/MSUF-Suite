@@ -395,7 +395,9 @@ do
     assert(M.Redo() and P.S.Config("damageMeter").look == 2 and P.S.Config("chat").look == 4)
     prompt = nil
     dropdown.set("classColor")
-    assert(not prompt and skin.DB.theme.look == "classColor", "asked again about unchanged exceptions after Redo")
+    assert(prompt and Choices().checks["Chat (Custom)"], "dropdown silently excluded Chat after Redo")
+    Choices().actions["Apply and keep mine"]()
+    assert(skin.DB.theme.look == "classColor", "confirmed exceptions prevented the dropdown change")
     assert(P.S.Config("chat").panelColor == "abcdef" and P.S.Config("bags").backgroundColor == "345678")
     assert(M.Undo() and skin.DB.theme.look == "midnightDark")
     assert(M.Undo())
@@ -410,7 +412,8 @@ do
     Choices().actions.Cancel()
     prompt = nil
     Click(page.cards[1])
-    assert(not prompt, "Current asked again about the same kept settings")
+    assert(prompt and Choices().checks["Chat (Custom)"], "Current hid a retained Chat that would change")
+    Choices().actions["Apply and keep mine"]()
     assert(page.spec.get() == "current" and P.S.Config("chat").look == 4 and P.S.Config("damageMeter").look == 1)
     assert(M.Undo() and skin.DB.theme.look == "midnightDark")
     page:Refresh(true)
@@ -464,23 +467,64 @@ do
     menu.checks["Action Bars (Midnight Blue)"].toggle()
     Choices().actions["Apply and replace (1)"]()
     assert(bars.look == 2 and chat.look == 1)
-    for _, index in ipairs({ 5, 6, 3, 4 }) do
+    for _, index in ipairs({ 5, 6, 7, 3, 4 }) do
         prompt = nil
         Click(page.cards[index])
-        assert(not prompt, "repeated a confirmed choice for " .. order[index])
+        assert(prompt and Choices().checks["Chat (Midnight Blue)"], "hidden exception on " .. order[index])
+        assert(not Choices().checks["Chat (Midnight Blue)"].read(), "previous exception was not offered")
+        Choices().actions["Apply and keep mine"]()
         assert(bars.look == P.Suite.SuiteLooks.indexes[order[index]] and chat.look == 1, "kept choice lost on " .. order[index])
-        if index == 3 then
+        if index == 7 then
+            assert(bars.look == 5, "ModernUI2010 missed its flat module palette")
+            db.moduleLooks.bags = "midnight"
+            prompt = nil
             Click(page.cards[index])
-            assert(prompt and Choices().checks["Chat (Midnight Blue)"], "matching palette hid the existing exception on review")
+            Choices().actions["Apply and keep mine"]()
+            assert(chat.look == 1 and db.moduleLooks.bags == "modernUI2010", "keeping Chat skipped another module on reselect")
+        end
+        if index == 3 or index == 7 then
+            assert(page.cards[index].note:GetText() == P.Tr("Review"), "no visible way to review the retained Chat")
+            Click(page.cards[index])
+            assert(prompt and Choices().checks["Chat (Midnight Blue)"], "existing exception missing on review")
+            local replace = assert(Choices().checks["Replace all"], "Replace all missing for the only retained module")
+            replace.toggle()
+            assert(Choices().checks["Chat (Midnight Blue)"].read())
             Choices().actions.Cancel()
+            assert(chat.look == 1 and db.keptLooks.chat, "Cancel discarded the saved Chat exception")
         end
     end
     assert(P.Set("actionbars", "slotColor", "123456"))
     dropdown.set("midnightDark")
     menu = Choices()
-    assert(menu.checks["Action Bars (Custom)"] and not menu.checks["Chat (Midnight Blue)"], "did not isolate the new edit")
-    ReplaceAll(menu)
-    assert(bars.look == 2 and chat.look == 1, "Replace all affected a previously kept module")
+    local keptChat = assert(menu.checks["Chat (Midnight Blue)"], "Replace all excluded a previously kept Chat")
+    assert(menu.checks["Action Bars (Custom)"] and not keptChat.read(), "kept Chat opted in automatically")
+    menu.checks["Replace all"].toggle()
+    assert(keptChat.read() and menu.checks["Action Bars (Custom)"].read() and chat.look == 1)
+    menu.checks["Replace all"].toggle()
+    assert(not keptChat.read() and not menu.checks["Action Bars (Custom)"].read())
+    menu.checks["Replace all"].toggle()
+    Choices().actions["Apply and replace (2)"]()
+    assert(bars.look == 2 and chat.look == 2 and chat.panelColor == P.Suite.ChatLookPresets[2].panelColor,
+        "Replace all left Chat on the previously kept palette")
+    assert(not db.keptLooks or not db.keptLooks.chat)
+    prompt = nil
+    Click(page.cards[6])
+    assert(not prompt and chat.look == 3, "Chat did not follow the next pick after Replace all")
+    assert(M.Undo() and M.Undo())
+    chat = P.S.Config("chat")
+    assert(chat.look == 1 and P.Suite.DB.suite.keptLooks.chat, "undo lost the previous Chat exception")
+    prompt = nil
+    Click(page.cards[2])
+    menu = Choices()
+    assert(menu.checks["Chat (Midnight Blue)"] and menu.checks["Action Bars (Custom)"])
+    menu.checks["Action Bars (Custom)"].toggle()
+    Choices().actions["Apply and replace (1)"]()
+    assert(chat.look == 1 and P.Suite.DB.suite.keptLooks.chat, "a partial replacement discarded Chat")
+    prompt = nil
+    -- After a reload, Current may be marked even though the saved named look is active.
+    P.SkinningLooks.Pick(skin, "midnightDark", page.frame, function() error("skipped review on first click") end, false)
+    assert(Choices().checks["Chat (Midnight Blue)"], "active look did not offer to replace Chat after reload")
+    Choices().actions.Cancel()
     prompt = nil
     assert(P.Set("chat", "panelColor", "123456"))
     Click(page.cards[6])
@@ -488,6 +532,124 @@ do
     Choices().actions.Cancel()
     assert(P.RestoreHistoryState(original))
     assert(M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
+-- Every visible global card must reach the Chat module, including a switch
+-- from Clean Modern to ModernUI2010. The latter has a distinct blue accent.
+do
+    local saved = assert(P.CaptureHistoryState())
+    local chat = P.S.Config("chat")
+    chat.enabled, chat.windowWidth, chat.windowX = true, 517, 123
+    assert(P.S.ApplyGlobalLook("midnightDark") and M.SyncExternalHistoryState())
+    autoAccept = true
+    for _, pair in ipairs({ { 3, 1 }, { 5, 6 }, { 6, 3 }, { 4, 5 }, { 7, 11 }, { 2, 2 } }) do
+        local index, choice = pair[1], pair[2]
+        Click(page.cards[index])
+        local name = order[index]
+        assert(P.Suite.DB.suite.globalLook == name and P.Suite.DB.suite.moduleLooks.chat == name and chat.look == choice,
+            name .. " did not reach Chat")
+        local preset = P.Suite.ChatLookPresets[choice]
+        for _, field in ipairs({ "panelColor", "borderColor", "accentColor", "tabActiveColor", "inputColor" }) do
+            assert(chat[field] == preset[field], name .. " left the old Chat " .. field)
+        end
+        assert(chat.windowWidth == 517 and chat.windowX == 123 and chat.enabled, name .. " changed Chat layout")
+    end
+    autoAccept = false
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
+-- A stored record can name the requested palette while the module's actual
+-- colors are still different. Check the real settings of every supported
+-- module on every card, both enabled and disabled, without enabling it.
+do
+    local saved = assert(P.CaptureHistoryState())
+    local looks, db = P.Suite.SuiteLooks, P.Suite.DB.suite
+    local ids = {}
+    for _, id in ipairs(P.Suite.SuiteOrder) do
+        if looks.Supports(id) then ids[#ids + 1] = id end
+    end
+    -- HUD modules choose a source, not a numbered palette. Rejoin the skin
+    -- without erasing the colors users can switch back to in the HUD page.
+    local tracker, banner = P.S.Config("objectives"), P.S.Config("announcements")
+    tracker.colorStyle, banner.colorStyle = 2, 2
+    tracker.textColor, banner.subtitleColor = "776655", "224466"
+    db.keptLooks = nil
+    assert(M.SyncExternalHistoryState())
+    local pageDefaults, authored = P.Suite.Presets.PageDefaults, P.Suite.CopyValue(db.modules)
+    authored.announcements.subtitleColor = "112233"
+    P.Suite.Presets.PageDefaults = function() return authored, "modernDark", nil, db.globalLook end
+    prompt = nil
+    Click(page.cards[2])
+    P.Suite.Presets.PageDefaults = pageDefaults
+    assert(prompt, "HUD custom sources bypassed the exceptions dialog")
+    local hud = Choices()
+    assert(hud.checks["Objective Tracker (Custom colors)"] and hud.checks["Announcements (Custom colors)"],
+        "custom HUD source missing from replacement list")
+    hud.checks["Objective Tracker (Custom colors)"].toggle()
+    Choices().actions["Apply and replace (1)"]()
+    assert(tracker.colorStyle == 1 and banner.colorStyle == 2 and db.keptLooks.announcements)
+    Click(page.cards[2])
+    ReplaceAll(Choices())
+    assert(banner.colorStyle == 1 and not db.keptLooks and tracker.textColor == "776655" and banner.subtitleColor == "224466")
+    assert(#ids >= 31, "incomplete global style coverage")
+    local chat = P.S.Config("chat")
+    chat.enabled, chat.look, chat.panelColor = false, 1, "ffcc00"
+    looks.Records(db).chat = "midnightDark"
+    assert(M.SyncExternalHistoryState())
+    prompt = nil
+    Click(page.cards[2])
+    if prompt then ReplaceAll(Choices()) end
+    assert(not chat.enabled and chat.look == 2 and chat.panelColor == "151719", "disabled Chat kept its old colors")
+    assert(P.Set("chat", "enabled", true) and chat.look == 2, "stale record skipped Chat on enable")
+
+    -- Toggling meter ownership rebuilds this page. The two client fixtures
+    -- already exercise opposite owners, so preserve each one's meter switch.
+    local meterOn = P.S.Config("damageMeter").enabled
+    -- Same active palette with different setup defaults: a real pick still
+    -- applies it even when the changed field is not a personal exception.
+    local defaults = P.Suite.Presets.PageDefaults
+    local setup = P.Suite.CopyValue(db.modules)
+    setup.chat.panelColor, chat.panelColor = "234567", "234567"
+    P.Suite.Presets.PageDefaults = function() return setup, "modernDark", nil, db.globalLook end
+    prompt = nil
+    dropdown.set("midnightDark")
+    P.Suite.Presets.PageDefaults = defaults
+    assert(not prompt and chat.panelColor == "151719", "same palette name hid setup color differences")
+
+    for index = 2, #order do
+        local key = order[index]
+        for _, enabled in ipairs({ false, true }) do
+            local prior = key == "midnight" and "foreverGlass" or "midnight"
+            assert(looks.StyleProfile(P.Suite.DB, prior, true))
+            for _, id in ipairs(ids) do
+                if id ~= "damageMeter" then P.S.Config(id).enabled = enabled end
+                db.moduleLooks[id] = key
+            end
+            tracker.colorStyle, banner.colorStyle = 2, 2
+            db.keptLooks = looks.KeptStyles(db, { chat = true, bags = true })
+            assert(M.SyncExternalHistoryState())
+            prompt = nil
+            Click(page.cards[index])
+            assert(prompt, "silently skipped saved exceptions on " .. key)
+            local menu = Choices()
+            assert(menu.checks["Replace all"] and not menu.checks["Replace all"].read())
+            menu.checks["Replace all"].toggle()
+            assert(menu.checks["Replace all"].read())
+            ReplaceAll(Choices())
+            assert(db.globalLook == key and not db.keptLooks, "Replace all left an exception on " .. key)
+            assert(tracker.colorStyle == 1 and banner.colorStyle == 1, "Replace all skipped a HUD source on " .. key)
+            for _, id in ipairs(ids) do
+                local c = P.S.Config(id)
+                local expected = enabled
+                if id == "damageMeter" then expected = meterOn end
+                assert(c.enabled == expected and db.moduleLooks[id] == key, key .. " changed enable or missed record for " .. id)
+                local actual = setmetatable({}, { __index = c })
+                assert(not looks.ApplyToConfig(id, actual, key), key .. " skipped " .. id .. "." .. tostring(next(actual)))
+            end
+        end
+    end
+    print("All supported modules across six cards, on and off", #ids * 2 * (#order - 1))
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
     page:Refresh(true)
 end
 P.AnchoredContextMenu = anchored

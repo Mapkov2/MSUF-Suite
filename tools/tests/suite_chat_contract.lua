@@ -2038,6 +2038,23 @@ assert(minimal.tabLine.points[1][1] == "BOTTOMLEFT" and minimal.tabLine.height =
 assert(module.dockStrip.gradient[2].a == module.dockStrip.gradient[3].a
     and module.dockStrip.gradient[3].a == math.min(100, module.config.panelAlpha + 12) / 100,
     "normal look retained the transparent dock gradient")
+-- Exercise an already visible window, without rebuilding it or reloading the UI.
+do
+    for _, name in ipairs({ "midnight", "foreverGlass", "cleanModern", "modernUI2010", "midnightDark" }) do
+        assert(catalogNS.SuiteLooks.ApplyToConfig("chat", module.config, name), "Chat did not adopt " .. name)
+        module:Refresh()
+        local function CheckPaint(texture, color, alpha)
+            local r, g, b = S.RGB(color)
+            local paint = texture.color
+            assert(paint[1] == r and paint[2] == g and paint[3] == b and paint[4] == alpha / 100, "stale Chat paint for " .. name)
+        end
+        CheckPaint(minimal.panel, module.config.panelColor, module.config.panelAlpha)
+        CheckPaint(minimal.headerRule, module.config.accentColor, module.config.accentAlpha)
+        if name == "modernUI2010" then
+            assert(module.config.accentColor == "1785d1" and module.config.borderColor == "000000")
+        end
+    end
+end
 do
     local saved = {}
     for key, value in pairs(module.config) do saved[key] = value end

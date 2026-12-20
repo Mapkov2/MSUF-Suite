@@ -246,6 +246,7 @@ end
 --   global      part of the suite-wide Skinning look: true when the choice
 --               equals the look index (1 Midnight Blue, 2 Midnight Dark,
 --               3 MSUF Forever), or { choice per look index }
+--   byName      module choices for named looks that share a base palette
 --   extra(values, lookIndex, config) adds settings derived from a global look
 function Build.Module(id, spec)
     assert(not catalog[id], "duplicate suite module " .. tostring(id))
@@ -413,13 +414,17 @@ end
 
 -- Resolve the shared look to a module's ordinary catalog settings. This is
 -- pure, so factory profiles can be styled before activation.
-local lookIndexes = { midnight = 1, midnightDark = 2, foreverGlass = 3, cleanModern = 5, classColor = 6 }
-local function LookValues(id, lookIndex, config)
+-- ModernUI2010 uses the flat Clean Modern base unless the module has its own preset.
+local lookIndexes = { midnight = 1, midnightDark = 2, foreverGlass = 3, cleanModern = 5, classColor = 6, modernUI2010 = 5 }
+local function LookValues(id, lookName, config)
+    local lookIndex = lookIndexes[lookName]
+    if not lookIndex then return end
     local look = catalog[id].look
+    if look and look.skinSource then return { [look.key] = look.skinSource } end
     if not look or not (look.global or look.extra) then return nil end
     local values = {}
     if look.global then
-        local choice = look.global == true and lookIndex or look.global[lookIndex]
+        local choice = look.byName and look.byName[lookName] or (look.global == true and lookIndex or look.global[lookIndex])
         values[look.key] = choice
         local preset = look.presets and look.presets[choice]
         if preset then
@@ -434,8 +439,7 @@ end
 Looks.indexes = lookIndexes
 function NS.SuiteLooks.ApplyToConfig(id, config, lookName)
     if lookName == "classColor" then Looks.RefreshClassColor() end
-    local index = lookIndexes[lookName]
-    local values = index and LookValues(id, index, config)
+    local values = LookValues(id, lookName, config)
     if not values then return false end
     local rules = catalog[id].rules
     local changed = false
@@ -474,10 +478,10 @@ end
 -- module adopts the global look only while its record differs (Suite.lua),
 -- so a module the player styled keeps its look through off and on, and one
 -- that was off when the global look changed adopts the new one.
-local LOOK_ORDER = { "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor" }
+local LOOK_ORDER = { "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor", "modernUI2010" }
 function Looks.Supports(id)
     local look = catalog[id] and catalog[id].look
-    return look ~= nil and (look.global or look.extra) ~= nil
+    return look ~= nil and (look.global or look.extra or look.skinSource) ~= nil
 end
 
 -- A keep decision covers the module's actual style, including per-bar
@@ -486,7 +490,7 @@ end
 local function Appearance(id, config)
     local fields, rules = {}, catalog[id].rules
     for _, name in ipairs(LOOK_ORDER) do
-        for key, value in pairs(LookValues(id, lookIndexes[name], config)) do
+        for key, value in pairs(LookValues(id, name, config)) do
             local rule = rules[key]
             if rule and type(value) == type(rule.default) then fields[key] = config[key] end
         end
@@ -549,7 +553,7 @@ end
 
 local function Follows(id, config, lookName)
     if lookName == "classColor" then Looks.RefreshClassColor() end
-    local values = lookIndexes[lookName] and LookValues(id, lookIndexes[lookName], config)
+    local values = LookValues(id, lookName, config)
     if not values then return false end
     local rules = catalog[id].rules
     for key, value in pairs(values) do
@@ -575,7 +579,7 @@ function Looks.RecordFor(id, config, globalLook)
     end
     local rules = catalog[id].rules
     for _, lookName in ipairs(LOOK_ORDER) do
-        for key in pairs(LookValues(id, lookIndexes[lookName], config) or {}) do
+        for key in pairs(LookValues(id, lookName, config) or {}) do
             local rule = rules[key]
             if rule and Effective(rule, config, key) ~= rule.default then return globalLook end
         end

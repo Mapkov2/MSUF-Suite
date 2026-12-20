@@ -49,12 +49,14 @@ end
 
 -- Ask the same catalog painter which module settings will change, without applying a module.
 -- Remember their first values across successive choices, including hand-tuned module colors.
--- Modules that are off count too: switched on later, they adopt the picked look (Suite.lua AdoptLook).
-local function RememberModules(state, key)
+-- A named pick settles every supported module now, including ones that are
+-- off. Suite.ApplyGlobalLook distinguishes false (replace) from nil (defer).
+local function RememberModules(state, key, keep)
     local db, looks = Suite.DB.suite, Suite.SuiteLooks
     for _, id in ipairs(Suite.SuiteOrder) do
         local config = P.S.Config(id)
         if config and looks.Supports(id) then
+            if keep ~= true and keep[id] == nil then keep[id] = false end
             local changes = setmetatable({}, { __index = config })
             looks.ApplyToConfig(id, changes, key)
             local saved = state.modules[id]
@@ -102,10 +104,17 @@ end
 -- can style just the buttons while the global look also tints bar backgrounds.
 -- Setup can supply its own colours even when it names a global palette.
 local function Individual(id, config, db, incoming)
-    local looks, active = Suite.SuiteLooks, db.globalLook
+    -- An inactive module may still wear the last palette it adopted. That
+    -- alone is not a custom style, and it should follow this pick normally.
+    local looks = Suite.SuiteLooks
+    local active = not config.enabled and db.moduleLooks and db.moduleLooks[id] or db.globalLook
     local inherited = setmetatable({}, { __index = config })
     local shared = looks.indexes[active]
     if shared and not looks.ApplyToConfig(id, inherited, active) then return false end
+    -- HUD setups can start in Custom. The same source can hide edits
+    -- to individual colors, so always offer that source before replacing it.
+    local look = P.catalog[id].look
+    if look.skinSource and config[look.key] == look.custom then return true end
     local defaults, _, _, installed = Suite.Presets.PageDefaults()
     local baseline = (not shared or active == installed) and defaults[id]
     for field, value in pairs(incoming or inherited) do
@@ -131,7 +140,10 @@ local function AlreadyApplied(skin, key)
     if not shared then return true end
     for _, id in ipairs(Suite.SuiteOrder) do
         local config = db.modules[id]
-        if config and config.enabled and looks.Supports(id) and Individual(id, config, db) then return false end
+        if looks.Supports(id) then
+            if not config or not db.moduleLooks or db.moduleLooks[id] ~= key then return false end
+            if looks.ApplyToConfig(id, setmetatable({}, { __index = config }), key) then return false end
+        end
     end
     return true
 end
@@ -181,31 +193,29 @@ local function ModuleWear(state)
     return result
 end
 
--- Carry a confirmed exception across ordinary picks, even through a palette
--- that happens to match it. Re-picking the active look lets the player review
--- those decisions. New conflicts alone go into the ordinary checklist.
-local function Conflicts(skin, key, review)
+-- Show saved exceptions on every named pick, even if they are the only
+-- choices or the new palette temporarily matches one of them.
+local function Conflicts(skin, key)
     local db, looks = Suite.DB.suite, Suite.SuiteLooks
     local restoring = key == CURRENT
     if not restoring and not looks.indexes[key] then return end
     local saved = restoring and Memory(skin).modules
     local known = looks.KeptStyles(db, db.keptLooks)
-    local rows, keep, fresh = {}, {}, false
+    local rows, keep = {}, {}
     for _, id in ipairs(Suite.SuiteOrder) do
         local config = db.modules[id]
         if config and looks.Supports(id) then
             local incoming
             if restoring then
                 if saved[id] and not Matches(config, saved[id].values) then incoming = saved[id].values end
-            elseif config.enabled or db.moduleLooks and db.moduleLooks[id] and db.moduleLooks[id] == db.globalLook then
+            else
                 local probe = setmetatable({}, { __index = config })
                 if looks.ApplyToConfig(id, probe, key) then incoming = probe end
             end
             local retained = known and known[id]
             if retained then keep[id] = true end
             local ask = not retained and incoming and Individual(id, config, db, incoming)
-            if ask or retained and review and (not restoring or incoming) then
-                if ask then fresh = true end
+            if ask or retained and (not restoring or incoming) then
                 local spec = P.catalog[id]
                 local field = spec.look.key
                 local choices = field and spec.rules[field] and spec.rules[field].choices
@@ -214,17 +224,16 @@ local function Conflicts(skin, key, review)
             end
         end
     end
-    return rows, keep, fresh
+    return rows, keep
 end
 
 -- A checkbox updates only this draft. Closing the list discards it. Keep the
 -- decision outside history so Cancel and a stale choice have no side effects.
 function Looks.Pick(skin, key, owner, commit, selected)
     if P.Combat() then return false end
-    local review = selected or selected == nil and key == skin.DB.theme.look and key == Suite.DB.suite.globalLook
-    local rows, keep, fresh = Conflicts(skin, key, review)
+    local rows, keep = Conflicts(skin, key)
     if not rows or #rows == 0 then
-        if selected then return true end
+        if selected and (key == CURRENT or AlreadyApplied(skin, key)) then return true end
         return commit(keep and next(keep) and keep or nil)
     end
     local guard, profile, revision = P.ProfileGuard(), skin.DB, P.dataRevision
@@ -233,17 +242,15 @@ function Looks.Pick(skin, key, owner, commit, selected)
     local function Apply()
         if not guard or not guard() or profile ~= skin.DB or revision ~= P.dataRevision then return end
         guard = nil
-        if fresh or count > 0 then commit(keep) end
+        commit(keep)
     end
     P.AnchoredContextMenu(owner or Looks.frame, function(_, menu)
         menu:CreateTitle(Tr(key == CURRENT and "Current look" or skin.LookPresets[key].label))
         menu:CreateTitle(Tr("Choose looks to replace"))
-        if #rows > 1 then
-            menu:CreateCheckbox(Tr("Replace all"), function() return count == #rows end, function()
-                count = count == #rows and 0 or #rows
-                for _, row in ipairs(rows) do keep[row.id] = count == 0 end
-            end)
-        end
+        menu:CreateCheckbox(Tr("Replace all"), function() return count == #rows end, function()
+            count = count == #rows and 0 or #rows
+            for _, row in ipairs(rows) do keep[row.id] = count == 0 end
+        end)
         for _, row in ipairs(rows) do
             local id = row.id
             menu:CreateCheckbox(row.label, function() return not keep[id] end, function()
@@ -270,7 +277,10 @@ function Looks.Apply(skin, key, keep)
         return true
     end
     local state = Memory(skin)
-    if shared then RememberModules(state, key) end
+    if shared then
+        keep = keep or {}
+        RememberModules(state, key, keep)
+    end
     local ok = skin.Theme.ApplyLook(key, keep)
     if ok then
         local wear = Capture(skin)
@@ -307,6 +317,8 @@ local function BindCards(page)
         local skin = Store.Loaded()
         local state = Memory(skin)
         local selected, colors = Selected(skin, state), P.T.colors
+        local db = Suite.DB.suite
+        local review = db.keptLooks and db.globalLook == skin.DB.theme.look and db.globalLook
         for _, button in ipairs(self.cards) do
             local card = button.card
             if not button.skinBound then
@@ -321,6 +333,7 @@ local function BindCards(page)
             button.selected = active
             P.T.ApplyBackdrop(button, active and colors.header or colors.panel, (active or button.hover) and colors.accent or colors.borderSoft)
             local note = active and "Selected" or card.key == CURRENT and "As it was before" or card.note or ""
+            if card.key == review then note = "Review" end
             P.SetTranslatedText(button.note, Tr(note))
             local color = active and colors.accent or colors.muted
             button.note:SetTextColor(color[1], color[2], color[3], 1)

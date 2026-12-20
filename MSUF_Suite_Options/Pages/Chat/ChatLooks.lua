@@ -10,8 +10,8 @@ local ID = "chat"
 local Looks = {}
 P.ChatLooks = Looks
 
--- Card order of the approved picture; the extra Forever look is available in More.
-local CARDS = { 2, 1, 5, 6, 7, 8, 9, 10, 3 }
+-- Card order of the approved picture; additional looks are available in More.
+local CARDS = { 2, 1, 5, 6, 7, 8, 9, 10, 3, 11 }
 local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 222, 130, 196, 70, 13, -31
 
 local function Look() return P.catalog[ID].look end

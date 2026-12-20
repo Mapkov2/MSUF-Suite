@@ -28,5 +28,11 @@ for client in ("retail", "forever"):
             assert encoded in current, "a pre-existing look choice changed index or label"
     old = next(json.loads(row) for row in baseline["rule_metadata"] if json.loads(row)[0] == client + ":chat.look")
     actual = next(row[1:] for row in rows if row[0] == "rule_metadata" and row[1] == client + ":chat.look")
-    assert old[4] == 6 and actual[4] == 10 and old[:4] + old[5:] == actual[:4] + actual[5:], "look limits changed beyond appending choices"
+    appended = ["Immersive", "Compact", "Modern RPG", "Blizzard Classic", "ModernUI2010"]
+    choices = sorted((row[2], row[3]) for row in rows if row[:2] == ["choices", client + ":chat.look"])
+    assert old[4] == 6 and old[:4] + old[5:] == actual[:4] + actual[5:], "look metadata changed"
+    assert choices[old[4]:] == list(enumerate(appended, old[4] + 1)), f"{client}: appended chat looks moved"
+    assert actual[4] == len(choices) == old[4] + len(appended), f"{client}: look limits disagree with the catalog"
+    for index, name in choices[old[4]:]:
+        assert traits.get(f"look.presets.{index}"), f"{client}: missing chat preset for {name}"
 print("Both clients retain frozen chat palette values, conflict IDs, visual keys and choice indices")
