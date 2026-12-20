@@ -179,6 +179,7 @@ local Suite = {
     LootRollElements = catalog.LootRollElements,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/PreviewKit.lua"))("MSUF_Suite", Suite)
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, Suite)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(Suite)
 local qol = { NS = { AnchorPoints = { "CENTER" }, AnchorLabels = {} }, Suite = Suite, LootRollData = {} }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollList.lua"))("MSUF_Suite_QualityOfLife", qol)

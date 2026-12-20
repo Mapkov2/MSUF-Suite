@@ -7,6 +7,8 @@ local PixelLayoutRegion = _G.MSUF_PixelLayoutRegion or function(region, policy, 
     return region
 end
 
+S.PrepareIconTexture = Suite.PrepareIconTexture
+
 -- All constructors are configuration-time helpers. They mark only surfaces
 -- created by this addon; native frames passed to modules remain native-owned.
 function S.CreateFrame(...)

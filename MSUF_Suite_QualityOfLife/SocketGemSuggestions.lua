@@ -144,7 +144,7 @@ local function CreatePanel(owner)
         hover:SetColorTexture(0.8, 0.63, 0.21, 0.14)
         hover:Hide()
         row.hover = hover
-        local icon = row:CreateTexture(nil, "ARTWORK")
+        local icon = S.PrepareIconTexture(row:CreateTexture(nil, "ARTWORK"), true)
         icon:SetSize(20, 20)
         icon:SetPoint("LEFT", 1, 0)
         row.icon = icon

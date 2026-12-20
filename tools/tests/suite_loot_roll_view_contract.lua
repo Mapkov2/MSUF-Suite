@@ -136,6 +136,7 @@ local Suite = {
         end
     end,
 }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, Suite)
 local namespace = { NS = { AnchorPoints = { "CENTER", "TOPLEFT" } }, Suite = Suite }
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(Suite)
 local links, shares = {}, {}

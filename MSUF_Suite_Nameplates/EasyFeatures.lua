@@ -189,9 +189,9 @@ local function Icon(state)
     end
     if not state.icon then
         state.icon = cast:CreateTexture(nil, "ARTWORK", nil, 4)
+        NS.PrepareIconTexture(state.icon, true)
         state.icon:SetPoint("TOPRIGHT", state.health, "TOPLEFT", -2, 0)
         state.icon:SetPoint("BOTTOMRIGHT", cast, "BOTTOMLEFT", -2, 0)
-        state.icon:SetTexCoord(.07, .93, .07, .93)
     end
     local healthHeight, castHeight = state.health:GetHeight(), cast:GetHeight()
     if not NS.Finite(healthHeight) or not NS.Finite(castHeight) then

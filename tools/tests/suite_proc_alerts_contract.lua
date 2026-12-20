@@ -47,6 +47,7 @@ local S = {
     QoLWarningSound = function(choice) sounds, soundChoice = sounds + 1, choice end,
 }
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ProcAlerts.lua"))("QoL", { Suite = S, NS = {} })
 local handlers = {}
 module.context = {

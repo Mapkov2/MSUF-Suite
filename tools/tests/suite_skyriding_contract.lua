@@ -69,6 +69,7 @@ local suite = { ChatLookPresets = {}, MSUFMedia = MEDIA,
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" } }
 suite.Suite = { instances = {}, editMode = false }
 local S = suite.Suite
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 S.GlobalFontPath = function() return MEDIA.font end
 S.Public = function(value) return value ~= "secret" end
 -- Readable-number helpers as defined by MSUF_Suite_Modules/Runtime.lua.

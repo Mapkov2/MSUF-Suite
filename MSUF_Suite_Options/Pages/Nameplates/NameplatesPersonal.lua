@@ -34,9 +34,8 @@ local function Icons(page, row, art, count, size, offset)
         local icon = row[i]
         if i <= count then
             if not icon then
-                icon = page.sample:CreateTexture(nil, "OVERLAY")
+                icon = P.Suite.PrepareIconTexture(page.sample:CreateTexture(nil, "OVERLAY"), true)
                 icon:SetTexture(art[i])
-                icon:SetTexCoord(.07, .93, .07, .93)
                 row[i] = icon
             end
             icon:ClearAllPoints()

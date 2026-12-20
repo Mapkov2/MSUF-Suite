@@ -10,10 +10,9 @@ local function PlaceIconArt(button, width)
 end
 
 function R.CreateIcon(button, width)
-    button.icon = S.CreateTexture(button, nil, "ARTWORK")
+    button.icon = S.PrepareIconTexture(S.CreateTexture(button, nil, "ARTWORK"), true)
     button.reminderEdgeWidth = width or 1
     PlaceIconArt(button, button.reminderEdgeWidth)
-    button.icon:SetTexCoord(.08, .92, .08, .92)
     button.border = S.CreateTexture(button, nil, "BACKGROUND")
     button.border:SetAllPoints(button)
     button.border:SetColorTexture(1, .72, .34, 1)

@@ -202,8 +202,7 @@ function Preview.Icon(ui, texture, x, y, size)
     ui.iconsUsed = ui.iconsUsed + 1
     local icon = ui.icons[ui.iconsUsed]
     if not icon then
-        icon = ui.canvas:CreateTexture(nil, "ARTWORK")
-        icon:SetTexCoord(.08, .92, .08, .92)
+        icon = P.Suite.PrepareIconTexture(ui.canvas:CreateTexture(nil, "ARTWORK"), true)
         ui.icons[ui.iconsUsed] = icon
     end
     icon:ClearAllPoints()

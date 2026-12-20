@@ -64,8 +64,8 @@ end
 
 local function AuraButton(button)
     local icon = button:CreateTexture(nil, "ARTWORK")
+    S.PrepareIconTexture(icon, true)
     icon:SetAllPoints(button)
-    icon:SetTexCoord(.07, .93, .07, .93)
     local clock = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     clock:SetAllPoints(button)
     clock:SetDrawBling(false)

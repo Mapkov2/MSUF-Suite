@@ -39,6 +39,7 @@ local function Widget(kind)
     end
     function w:SetMinMaxValues(a, b) self.minimum, self.maximum = a, b end
     function w:SetValue(value) self.value = value end
+    function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture(value) Count("SetTexture"); self.texture = value end
     function w:SetText(value) Count("SetText"); self.text = value end
     function w:SetShown(value) self.shown = value == true end
@@ -166,6 +167,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
         tonumber(hex:sub(5, 6), 16) / 255 end }
 -- The Suite's one nameplate token list (MSUF_Suite_Modules/Runtime.lua).
 S.NameplateUnits, S.NameplateUnit = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateUnits(root)
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local NS = { Client = { requiresQuantityTag = requiresQuantityTag }, Dispatch = function(callback, ...) return callback(...) end,
     InCombat = function() return false end }

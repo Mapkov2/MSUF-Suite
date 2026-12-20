@@ -127,6 +127,8 @@ C_SpellBook = {
     end,
 }
 C_Spell = { GetSpellName = function(id) return spellNames[id] or "Spell " .. id end, GetSpellTexture = function() return 1 end }
+local suite = { InCombat = function() return combat or combatEdge end }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 local ns = {
     Client = { isForever = true, IsGamepadUI = function() return false end },
     DB = { skins = { playerSpells = true } },
@@ -143,7 +145,7 @@ local ns = {
         Field = function(obj, key) return obj[key] end,
     },
     IsCombatLocked = function() return combat end,
-    SuiteCore = function() return { InCombat = function() return combat or combatEdge end } end,
+    SuiteCore = function() return suite end,
     Print = function(message) notices[#notices + 1] = message end,
     Surface = { Ensure = function(frame, spec) frame.skinRole = spec.role end },
     ControlSkin = {

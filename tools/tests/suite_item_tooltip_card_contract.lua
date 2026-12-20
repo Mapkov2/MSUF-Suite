@@ -139,6 +139,7 @@ local textAPI = { Text = function(text) return text end, Skin = { GetWindowShape
     end,
 } }
 local vitals = { Refresh = function() return false end }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, textAPI)
 local NS = {
     TooltipVitals = vitals,
     TooltipComparisonLayout = { Update = function(manager, owner, primary, secondary, _, firstShown, secondShown)

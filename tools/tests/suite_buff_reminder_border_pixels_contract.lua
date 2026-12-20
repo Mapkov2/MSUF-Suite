@@ -46,6 +46,7 @@ local function Widget()
     return w
 end
 UIParent = { SetScale = function() end }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 CreateFrame, S.CreateTexture, S.CreateFontString = Widget, Widget, Widget
 assert(loadfile(root .. "/MSUF_Suite_BuffReminders/Visuals.lua"))("MSUF_Suite_BuffReminders",
     { NS = NS, Suite = S, BuffReminders = R })

@@ -109,6 +109,7 @@ local p = { NS = ns, UnitKinds = {}, CanAccess = CanAccessContext, CanAccessCont
 local owner = { active = true, config = config, barSettings = {}, pendingPlates = {} }
 local function Load(name) assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. name .. ".lua"))("Nameplates",p) end
 local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.IconSampling(root, ns)
 plateSupport.NameplateKinds(root, ns)
 local function Views(config) return plateSupport.NameplateViews(ns, config) end
 Load("TargetResource")

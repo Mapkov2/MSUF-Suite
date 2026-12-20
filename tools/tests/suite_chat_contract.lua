@@ -38,6 +38,11 @@ S.RGB = function(hex)
 end
 S.CreateFrame = function(...) return CreateFrame(...) end
 S.CreateTexture = function(parent, ...) return parent:CreateTexture(...) end
+S.PrepareIconTexture = function(texture, crop)
+    if not texture then return end
+    if crop then texture:SetTexCoord(.08, .92, .08, .92) end
+    return texture
+end
 S.CreateFontString = function(parent, ...) return parent:CreateFontString(...) end
 S.ResolveFont = function(key) return key == "TestFont" and "Test.ttf" or nil end
 local globalFont = "MSUF.ttf"
@@ -63,6 +68,8 @@ local function Texture()
     function texture:SetWidth(width) self.width = width end
     function texture:SetSize(width, height) self.width, self.height = width, height end
     function texture:SetTexCoord(...) self.coords = { ... } end
+    function texture:SetSnapToPixelGrid(snap) self.snapToPixelGrid = snap end
+    function texture:SetTexelSnappingBias(bias) self.texelSnappingBias = bias end
     function texture:SetAllPoints(owner) self.allPoints = owner end
     function texture:SetShown(shown) self.shown = shown end
     function texture:IsShown() return self.shown end

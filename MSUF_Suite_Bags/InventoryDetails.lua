@@ -305,7 +305,7 @@ function Details.PaintReagentOrigin(button, row)
     if not item.reagentBag or not item.itemID or row.stacks > 1 and row.bags[item.bag] ~= row.stacks then return end
     local marker = reagentMarkers[button]
     if not marker then
-        marker = S.CreateTexture(button, nil, "OVERLAY", nil, 5)
+        marker = S.PrepareIconTexture(S.CreateTexture(button, nil, "OVERLAY", nil, 5), true)
         marker:SetSize(12, 12)
         marker:SetPoint("TOPRIGHT", -1, -1)
         marker:SetTexture("Interface\\Icons\\INV_Misc_Herb_19")

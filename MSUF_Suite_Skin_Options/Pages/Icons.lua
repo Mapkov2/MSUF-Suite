@@ -378,11 +378,10 @@ end
 local function CreateItemBorderSample(parent)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(48, 48)
-    local icon = holder:CreateTexture(nil, "ARTWORK")
+    local icon = NS.SuiteCore().PrepareIconTexture(holder:CreateTexture(nil, "ARTWORK"), true)
     icon:SetPoint("CENTER")
     icon:SetSize(38, 38)
     icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     local lines = {}
     for index = 1, 4 do
         lines[index] = holder:CreateTexture(nil, "OVERLAY", nil, 1)

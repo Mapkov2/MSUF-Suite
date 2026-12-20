@@ -29,6 +29,9 @@ local function Region()
     function region:Hide() self.shown = false end
     function region:SetShown(value) self.shown = value end
     function region:IsShown() return self.shown end
+    function region:SetTexCoord(l, r, t, b)
+        assert(l == .08 and t == .08 and r == .92 and b == .92, "item and spell icons should crop the stock rim")
+    end
     function region:CreateTexture() return Region() end
     function region:CreateFontString() return Region() end
     return region

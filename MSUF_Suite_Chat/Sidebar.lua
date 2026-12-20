@@ -341,7 +341,7 @@ function C.CreateSidebarArt(button, index)
     local glyph = S.CreateTexture(button, nil, "ARTWORK")
     glyph:SetTexture(definition.icon or GLYPHS)
     if definition.icon then
-        glyph:SetTexCoord(.08, .92, .08, .92)
+        S.PrepareIconTexture(glyph, true)
     else
         glyph:SetTexCoord(definition.glyph / 8, (definition.glyph + 1) / 8, 0, 1)
     end

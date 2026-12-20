@@ -2,6 +2,20 @@
 -- order, so the tests follow load-order changes without their own file lists.
 local Support = {}
 
+-- Small isolated module fixtures use the same sampling code as both clients.
+function Support.IconSampling(root, suite)
+    local platform = {}
+    local path = root .. "/MSUF_Suite/Core/Platform.lua"
+    local file = assert(io.open(path, "rb"))
+    local source = file:read("*a")
+    file:close()
+    local loadPlatform = assert(loadstring(source, "@" .. path))
+    setfenv(loadPlatform, setmetatable({ _G = { MSUF_NS = {} } }, { __index = _G }))
+    loadPlatform("MSUF_Suite", platform)
+    suite.PrepareIconTexture = platform.PrepareIconTexture
+    return suite
+end
+
 -- Blizzard and the Suite dialog runtime both return a hoverable radio
 -- descriptor. Keep each picker separate so stale choices can be replayed.
 function Support.ReadOverlapMenu(owner, build)
@@ -128,6 +142,7 @@ end
 -- windows and copy dialog (MSUF_Suite_Modules/Dialogs.lua). palettes
 -- (optional) replaces the single default palette.
 function Support.QoLStyleFixture(root, suite, palettes)
+    Support.IconSampling(root, suite)
     assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = suite })
     suite.RGB = suite.RGB or function() return 1, 1, 1 end
     local previous = _G.MSUFSuite
@@ -698,6 +713,7 @@ end
 -- returns it.
 function Support.SuiteSkinBoundary(root, suite)
     suite = suite or _G.MSUFSuite or {}
+    Support.IconSampling(root, suite)
     suite.RootDB = suite.RootDB or {}
     suite.PublicText = suite.PublicText or function(value)
         return type(value) == "string" and value ~= "" and value or nil

@@ -35,6 +35,7 @@ local function MakeToast(host, index)
     accent:SetPoint("LEFT", 0, 0)
     accent:SetColorTexture(0.9, 0.71, 0.24, 1)
     local icon = frame:CreateTexture(nil, "ARTWORK")
+    S.PrepareIconTexture(icon, true)
     icon:SetSize(36, 36)
     icon:SetPoint("LEFT", 8, 0)
     frame.icon, frame.bg, frame.accent = icon, bg, accent

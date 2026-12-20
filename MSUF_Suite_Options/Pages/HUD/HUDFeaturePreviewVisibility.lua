@@ -38,9 +38,8 @@ local function BuildSamples(ui)
     alerts:SetSize(114, 32)
     ui.hudAlerts, ui.hudMarks, ui.hudIcons = alerts, {}, {}
     for i, id in ipairs({ 136183, 136118, 136182 }) do
-        local icon = alerts:CreateTexture(nil, "ARTWORK")
+        local icon = P.Suite.PrepareIconTexture(alerts:CreateTexture(nil, "ARTWORK"), true)
         icon:SetTexture(id)
-        icon:SetTexCoord(.07, .93, .07, .93)
         icon:SetPoint("CENTER", (i - 2) * 31, 0)
         icon:SetSize(26, 26)
         ui.hudIcons[i] = icon
@@ -73,11 +72,10 @@ function Scene.build(ui)
         back:SetAllPoints()
         back:SetColorTexture(.10, .14, .18, .95)
         for n, icon in ipairs(item.icons or {}) do
-            local region = surface:CreateTexture(nil, "ARTWORK")
+            local region = P.Suite.PrepareIconTexture(surface:CreateTexture(nil, "ARTWORK"), true)
             region:SetPoint("LEFT", 5 + (n - 1) * 30, 0)
             region:SetSize(22, 22)
             region:SetTexture("Interface\\Icons\\" .. icon)
-            region:SetTexCoord(.07, .93, .07, .93)
         end
         if item.meter then
             for n = 1, 2 do

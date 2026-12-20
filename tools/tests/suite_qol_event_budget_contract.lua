@@ -112,6 +112,7 @@ NS.ReadText = function(fn, ...) return NS.PublicText(fn(...)) end
 NS.InCombat = function(event)
     return event == "PLAYER_REGEN_DISABLED" or (event ~= "PLAYER_REGEN_ENABLED" and InCombatLockdown())
 end
+Support.IconSampling(root, NS)
 _G.MSUFSuite = NS
 Support.SquareShape(root, NS)
 -- Surfaces reads the "Font rendering" values (NS.FontRendering) from the core catalog.

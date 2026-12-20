@@ -24,7 +24,7 @@ local CARD = { width = 172, height = 42, fill = { .06, .07, .09, .92 }, edge = 1
 local function Create(self)
     if self.host then return end
     local host, background, edges = S.QoLCard(CARD)
-    local icon = S.CreateTexture(host, nil, "ARTWORK")
+    local icon = S.PrepareIconTexture(S.CreateTexture(host, nil, "ARTWORK"), true)
     icon:SetPoint("LEFT", host, "LEFT", 4, 0)
     icon:SetSize(34, 34)
     icon:SetTexture(C_Spell.GetSpellTexture(57724))

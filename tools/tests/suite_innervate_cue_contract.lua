@@ -17,6 +17,7 @@ local function Widget()
     function w:EnableMouse(x) self.mouse = x end
     function w:SetAllPoints() end
     function w:SetColorTexture() end
+    function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture() end
     function w:SetPoint(...) self.point = { ... } end
     function w:ClearAllPoints() end

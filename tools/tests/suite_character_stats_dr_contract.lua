@@ -55,6 +55,7 @@ local function RatingCore(forever)
     return core
 end
 local suiteCore = RatingCore(false)
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suiteCore)
 local NS = {
     Safety = assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {}),
     SuiteCore = function() return suiteCore end,

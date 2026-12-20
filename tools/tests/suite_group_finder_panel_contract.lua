@@ -37,6 +37,7 @@ C_ClassColor = nil
 local F = dofile(root .. "/tools/tests/comfort_fixture.lua")
 local e = F.New(root, false)
 local S, NS, P = e.S, e.NS, e.P
+Support.IconSampling(root, S)
 local checks = 0
 local function Check(value, message)
     assert(value, message)
@@ -119,6 +120,9 @@ local function Widget(...)
     function f:SetAttribute(key, value) writes = writes + 1; setAttribute(self, key, value) end
     -- The Skin's sliced shape assets and masks.
     function f:SetTexture(asset) self.asset = asset end
+    function f:SetTexCoord(l, r, t, b) self.crop = l == .08 and r == .92 and t == .08 and b == .92 end
+    function f:SetSnapToPixelGrid(snap) self.snap = snap end
+    function f:SetTexelSnappingBias(bias) self.bias = bias end
     function f:ClearTextureSlice() self.margins = nil end
     function f:SetTextureSliceMargins(...) self.margins = { ... } end
     function f:SetTextureSliceMode() end
@@ -500,6 +504,11 @@ Searches(Panel.chips[1], true, "a dungeon chip does not search")
 Check(m.config.activities == "" and #saved.activities == 0, "a picked dungeon toggles off")
 Searches(Chip("needsMyClass"), true, "the class filter does not search")
 Check(saved.needsMyClass == true and saved.futureField == 77 and saved.generalPlaystyle2, "no other of my class is sent")
+for _, key in ipairs({ "battleRes", "bloodlust" }) do
+    local mark, filter = one[key], Chip(key).icon
+    Check(mark.crop and filter.crop and mark.snap == nil and filter.snap == nil
+        and mark.bias == nil and filter.bias == nil, "inconsistent spell artwork for "..key)
+end
 Searches(Chip("battleRes"), false, "a local rule searched")
 Searches(Chip("battleRes"), false, "a local rule searched")
 roles = { true, false, true }; e:Emit(m, "LFG_ROLE_UPDATE")

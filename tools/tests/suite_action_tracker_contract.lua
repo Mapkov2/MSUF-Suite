@@ -107,6 +107,7 @@ S.Set = function(_, key, value)
     return true
 end
 
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 local NS = { Dispatch = function(callback, ...) return callback(...) end, AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER" },
     IsCombatLocked = function() return combat end }
 NS.InCombat = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().InCombat(root,

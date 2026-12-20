@@ -193,6 +193,7 @@ local NS = {
         text = "f4f7fb", muted = "aab5c2" } },
 }
 NS.InCombat = Support.InCombat(root, function() return combat end, function() return combat end)
+Support.IconSampling(root, NS)
 _G.MSUFSuite = NS
 Support.SquareShape(root, NS)
 do

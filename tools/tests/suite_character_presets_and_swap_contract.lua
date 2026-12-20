@@ -484,6 +484,7 @@ local function TestPresetsAndBasicPreview(isForever)
         WithHistory = function(_, _, fn) return fn() end,
         Refresh = function() refreshes = refreshes + 1 end,
     }
+    dofile("tools/tests/suite_test_support.lua").IconSampling(".", P.Suite)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterBasicPreview.lua", "MSUF_Suite_Options", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelLooks.lua", "MSUF_Suite_Options", P)
 

@@ -18,6 +18,9 @@ local function Widget(parent)
     function widget:SetShown(value) self.shown = value end
     function widget:IsShown() return self.shown end
     function widget:SetScript(name, fn) self[name] = fn end
+    function widget:SetTexCoord(l, r, t, b)
+        assert(l == .08 and t == .08 and r == .92 and b == .92, "item and spell icons should crop the stock rim")
+    end
     function widget:CreateTexture() return Widget(self) end
     function widget:CreateFontString()
         local fs = Widget(self)

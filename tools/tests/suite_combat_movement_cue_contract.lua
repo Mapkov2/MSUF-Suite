@@ -25,6 +25,7 @@ local function Region()
     function region:SetFrameLevel() end
     function region:GetFrameStrata() return "DIALOG" end
     function region:GetFrameLevel() return 1 end
+    function region:SetTexCoord(...) self.texCoord = { ... } end
     function region:SetTexture(value) self.texture = value end
     function region:SetText(value)
         assert(self.font, "SetText before the font was set (the client refuses it)")

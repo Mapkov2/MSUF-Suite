@@ -37,6 +37,13 @@ function Suite.PixelLayoutLeaf(region, policy)
     return Suite.PixelLayoutRegion(region, policy)
 end
 
+-- Keep the client's sampling on spell and item art. A fixed tile gets the
+-- usual trim. Bars own their zoom and align the whole row in screen pixels.
+function Suite.PrepareIconTexture(texture, crop)
+    if texture and crop then texture:SetTexCoord(.08, .92, .08, .92) end
+    return texture
+end
+
 -- Optional when an older Core hosts the Suite. The texture owner alone
 -- touches motion regions, including layers created after an idle transition.
 function Suite.SetHealthMotionFactor(factor)

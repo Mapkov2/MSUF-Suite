@@ -328,6 +328,7 @@ local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     -- The HUD text style reader (catalog HUD.lua); this contract draws no real fonts.
     HUDTextArgs = function() end }
 local S = suite.Suite
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 suite.InCombat = suite.IsCombatLocked
 S.KeyText = function(key) return key or '' end
 S.GlobalFontPath = function() return SUITE_FONT end

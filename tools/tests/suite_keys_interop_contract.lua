@@ -65,6 +65,7 @@ local function Widget(kind, parent, template)
     function w:GetFrameLevel() return self.level end
     function w:SetScript(name, fn) self.scripts[name] = fn end
     function w:SetText(text) self.text = text end
+    function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture(value) self.texture = value end
     function w:IsShown() return self.shown end
     function w:Show()
@@ -122,6 +123,7 @@ local S = {
     UnregisterSlash = function() slashHandler = nil end,
     Dispatch = support.Dispatcher(reported),
 }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 local NS = { IsCombatLocked = function() return combat end, ChatLocked = function() return false end,
     Finish = function(callback, ...) return true, callback(...) end }
 

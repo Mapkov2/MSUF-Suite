@@ -210,6 +210,7 @@ local suite = {
         return .2, .8, .4
     end,
 }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 MSUFSuite = { Suite = suite }
 local function Number(value)
     if not Strict.IsSecret(value) then return tonumber(value) end
@@ -1739,6 +1740,17 @@ for _, forever in ipairs({ false, true }) do
     panel:SetTabs(currencyTabs, "skills")
     panel:ShowGroups(groups)
     assert(not list.scroll:IsShown() and not toolbar:IsShown() and panel.report.scroll:IsShown())
+    -- UTF-8 em-dash placeholder & readableValues substitution in View.lua (regression guard against mojibake).
+    local prevReadable = suite.ReadableValues
+    suite.ReadableValues = function() return true end
+    panel.readableValues = true
+    panel:ShowGear({ { slot = 1, label = "Head", link = "item:1" } }, empty, empty,
+        { { title = "Stats", rows = { { label = "Crit", value = "—" } } } }, nil, empty, false)
+    assert(panel.left[1].name:GetText() == "—" and panel.left[1].level:GetText() == "?",
+        "empty slot em-dash or readableValues '?' fallback broke")
+    assert(panel.rail.cards[1].rows[1].right:GetText() == "?",
+        "readableValues must replace UTF-8 em-dash '—' with '?'")
+    suite.ReadableValues = prevReadable
 end
 
 print("Character Panel appearance: native, hosted fallback, Inspect, Currency, preview and warm paint passed")

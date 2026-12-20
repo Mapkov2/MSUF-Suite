@@ -293,7 +293,7 @@ local function Row(frame, index, width)
     row:SetScript("PostClick", RowPostClick)
     if width then row:SetWidth(width) end
     row:SetHeight(24)
-    row.icon = S.CreateTexture(row, nil, "ARTWORK")
+    row.icon = S.PrepareIconTexture(S.CreateTexture(row, nil, "ARTWORK"), true)
     row.icon:SetPoint("LEFT", row, "LEFT", 2, 0)
     row.icon:SetSize(22, 22)
     row.label = S.CreateFontString(row, nil, "OVERLAY", "GameFontHighlightSmall")

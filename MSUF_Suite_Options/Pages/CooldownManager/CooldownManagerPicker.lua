@@ -11,7 +11,6 @@ local CDM = P.Suite.CDM
 local FAMILY = CDM.FAMILY
 local EMPTY = {}
 local QUESTION = Page.QUESTION
-local CROP_MIN, CROP_MAX = Page.CROP_MIN, Page.CROP_MAX
 local floor, max, min, format = math.floor, math.max, math.min, string.format
 local Public, Plain, EntryKey, SetIcon = Page.Public, Page.Plain, Page.EntryKey, Page.SetIcon
 local Accent, TextColor, MutedColor, SetRaw = Page.Accent, Page.TextColor, Page.MutedColor, Page.SetRaw
@@ -171,10 +170,9 @@ local function PickerRow(index)
     row.hover:SetAllPoints(row)
     row.hover:SetColorTexture(1, 1, 1, 0.06)
     row.hover:Hide()
-    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon = P.Suite.PrepareIconTexture(row:CreateTexture(nil, "ARTWORK"), true)
     row.icon:SetSize(20, 20)
     row.icon:SetPoint("LEFT", row, "LEFT", 2, 0)
-    row.icon:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
     row.text = Label(row, "GameFontHighlightSmall", "")
     row.text:SetPoint("LEFT", row, "LEFT", 28, 0)
     row.status = Label(row, "GameFontDisableSmall", "", "muted")
@@ -766,10 +764,9 @@ local function EnsurePicker()
     picker.addA:SetPoint("LEFT", picker.idBox, "RIGHT", 8, 0)
     picker.addB = Button(picker, "", 100, 22, function() AddCustom(picker.family == FAMILY.COOLDOWN and "i" or "d") end)
     picker.addB:SetPoint("LEFT", picker.addA, "RIGHT", 6, 0)
-    picker.echoIcon = picker:CreateTexture(nil, "ARTWORK")
+    picker.echoIcon = P.Suite.PrepareIconTexture(picker:CreateTexture(nil, "ARTWORK"), true)
     picker.echoIcon:SetSize(16, 16)
     picker.echoIcon:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 14, 56)
-    picker.echoIcon:SetTexCoord(CROP_MIN, CROP_MAX, CROP_MIN, CROP_MAX)
     picker.echo = Label(picker, "GameFontHighlightSmall", "")
     picker.echo:SetPoint("LEFT", picker.echoIcon, "RIGHT", 6, 0)
     picker.echo:SetWidth(PICK_W - 50)

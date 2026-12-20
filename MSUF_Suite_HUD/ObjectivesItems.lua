@@ -82,9 +82,8 @@ local function ShowItem(button)
 end
 
 local function Setup(button)
-    local icon = S.CreateTexture(button, nil, "ARTWORK")
+    local icon = S.PrepareIconTexture(S.CreateTexture(button, nil, "ARTWORK"), true)
     icon:SetAllPoints(button)
-    icon:SetTexCoord(.08, .92, .08, .92)
     button.icon = icon
     Decorate(button, true)
     button:SetScript("OnEnter", ShowItem)

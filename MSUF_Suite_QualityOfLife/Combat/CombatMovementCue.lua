@@ -33,7 +33,7 @@ local LAYOUTS = {
 -- The card of `view`: the module itself, or the menu sample on `parent`.
 local function Build(view, parent)
     local host, bg, stripe = S.QoLCard(CARD, parent)
-    local icon = S.CreateTexture(host, nil, "ARTWORK")
+    local icon = S.PrepareIconTexture(S.CreateTexture(host, nil, "ARTWORK"), true)
     icon:SetSize(27, 27)
     local label = S.CreateFontString(host, nil, "OVERLAY")
     S.SetFont(label, nil, 13, "OUTLINE") -- before any SetText: the menu sample writes its text right away

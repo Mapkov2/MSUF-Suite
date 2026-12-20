@@ -78,8 +78,7 @@ local function Build(holder, key, sample)
         if index <= 2 then edge:SetHeight(1) else edge:SetWidth(1) end
         tip.edges[index] = edge
     end
-    tip.icon = tip:CreateTexture(nil, "ARTWORK")
-    tip.icon:SetTexCoord(.07, .93, .07, .93)
+    tip.icon = P.Suite.PrepareIconTexture(tip:CreateTexture(nil, "ARTWORK"), true)
     tip.title, tip.meta = Text(tip, "GameTooltipHeaderText"), Text(tip, "GameFontHighlightSmall")
     tip.rule = tip:CreateTexture(nil, "ARTWORK")
     tip.rule:SetHeight(1)

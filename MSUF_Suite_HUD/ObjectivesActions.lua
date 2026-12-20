@@ -498,7 +498,7 @@ function O.EnsureItemButton(row, onLeave)
     button:SetScript("OnEnter", OnItemEnter)
     button:SetScript("OnLeave", onLeave)
     button.icon:SetAllPoints(button)
-    button.icon:SetTexCoord(.08, .92, .08, .92)
+    S.PrepareIconTexture(button.icon, true)
     button.ownerRow, row.itemButton = row, button
     return button
 end

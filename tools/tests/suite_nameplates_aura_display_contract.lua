@@ -385,6 +385,7 @@ do
     load(out .. "/MSUF_Suite_Nameplates/Auras.lua", "MSUF_Suite_Nameplates", private)
     load(out .. "/MSUF_Suite_Nameplates/AuraFilter.lua", "MSUF_Suite_Nameplates", private)
     dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, NS)
+    dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
     load(out .. "/MSUF_Suite_Nameplates/AuraDisplay.lua", "MSUF_Suite_Nameplates", private)
     local D = private.AuraDisplay
     local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")

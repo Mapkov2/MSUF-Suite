@@ -28,9 +28,8 @@ end
 local function SlotIcon(afk, index)
     local icon = afk.icons[index]
     if not icon then
-        icon = afk.host:CreateTexture(nil, "ARTWORK")
+        icon = P.Suite.PrepareIconTexture(afk.host:CreateTexture(nil, "ARTWORK"), true)
         icon:SetSize(ICON_SIZE, ICON_SIZE)
-        icon:SetTexCoord(.07, .93, .07, .93)
         afk.icons[index] = icon
     end
     return icon

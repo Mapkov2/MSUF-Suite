@@ -42,7 +42,7 @@ local function CreateCue(host)
     line:SetPoint("BOTTOMRIGHT", 0, 0)
     line:SetHeight(2)
     local icon = frame:CreateTexture(nil, "ARTWORK", nil, 1)
-    icon:SetTexCoord(.08, .92, .08, .92)
+    S.PrepareIconTexture(icon, true)
     local text = frame:CreateFontString(nil, "OVERLAY")
     S.SetFont(text, nil, 12, "OUTLINE") -- the Icon style hides the name but still writes it
     text:SetWordWrap(false)

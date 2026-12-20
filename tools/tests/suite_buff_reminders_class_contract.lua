@@ -189,6 +189,7 @@ NS.Defaults, NS.IconShapeIds = catalogNS.Defaults, catalogNS.IconShapeIds
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 NS.Dispatch = function(callback, ...) return callback(...) end
+Support.IconSampling(root, S)
 local private = { NS = NS, Suite = S }
 Support.SquareShape(root, NS)
 Support.Load(root, "MSUF_Suite_BuffReminders", private, nil, { ["Bootstrap.lua"] = true })

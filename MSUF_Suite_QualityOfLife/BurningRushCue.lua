@@ -21,6 +21,7 @@ local function Decorate(frame, preview)
     stripe:SetColorTexture(1, .36, .29, 1)
 
     local icon = frame:CreateTexture(nil, "ARTWORK")
+    S.PrepareIconTexture(icon, true)
     icon:SetSize(36, 36)
     icon:SetPoint("LEFT", 7, 0)
     if preview then icon:SetTexture(QUESTION) end

@@ -263,10 +263,9 @@ local function HeadingArt(row, group)
         band:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
         band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -4, 1)
         band:SetColorTexture(art.backdrop[1], art.backdrop[2], art.backdrop[3], art.opacity)
-        icon = S.CreateTexture(row, nil, "ARTWORK")
+        icon = S.PrepareIconTexture(S.CreateTexture(row, nil, "ARTWORK"), true)
         icon:SetSize(18, 18)
         icon:SetPoint("LEFT", row, "LEFT", 8, 0)
-        icon:SetTexCoord(.08, .92, .08, .92)
         row.headingIcon, row.headingBand = icon, band
     end
     icon:SetTexture(art[group] or art.quests)

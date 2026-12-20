@@ -32,7 +32,7 @@ local function Overlay(row)
     score:SetPoint("TOPRIGHT", -8, -3)
     overlay.score = score
     for kind, texture in pairs(ICONS) do
-        local icon = S.CreateTexture(overlay, nil, "OVERLAY")
+        local icon = S.PrepareIconTexture(S.CreateTexture(overlay, nil, "OVERLAY"), true)
         icon:SetTexture(texture)
         icon:SetSize(12, 12)
         icon:SetPoint("TOPRIGHT", ICON_X[kind], -3)

@@ -287,7 +287,7 @@ local function Icon(chip, spec, class)
     if atlas then chip.icon:SetAtlas(atlas)
     else
         chip.icon:SetTexture(file)
-        chip.icon:SetTexCoord(.08, .92, .08, .92)
+        S.PrepareIconTexture(chip.icon, true)
     end
     chip.label:SetPoint("LEFT", 24, 0)
 end

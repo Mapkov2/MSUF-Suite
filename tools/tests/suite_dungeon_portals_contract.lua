@@ -22,6 +22,7 @@ local function Widget(_, _, parent)
     function w:SetFrameRef(key, value) self[key] = value end
     function w:SetScript(key, value) self.scripts[key] = value end
     function w:SetScale(value) self.scale = value end
+    function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture(value) self.texture = value end
     function w:SetText(value) self.text = value end
     function w:SetShown(value) if value then self:Show() else self:Hide() end end
@@ -71,6 +72,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
     CreateFontString = function(parent) return Widget(nil, nil, parent) end,
     SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
     Config = function() return module.config end }
+dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local NS = { Client = {}, InCombat = function() return combat end,
     DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 },

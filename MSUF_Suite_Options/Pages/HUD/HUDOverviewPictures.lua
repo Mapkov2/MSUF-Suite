@@ -88,8 +88,7 @@ end
 local function Icon(holder, key, texture, x, y, size)
     local icon = holder[key]
     if not icon then
-        icon = holder:CreateTexture(nil, "OVERLAY")
-        icon:SetTexCoord(.07, .93, .07, .93)
+        icon = P.Suite.PrepareIconTexture(holder:CreateTexture(nil, "OVERLAY"), true)
         holder[key] = icon
     end
     icon:ClearAllPoints()

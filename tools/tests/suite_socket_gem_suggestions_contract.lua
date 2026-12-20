@@ -21,6 +21,9 @@ local function Widget(parent)
     function w:EnableMouse() end
     function w:EnableMouseWheel() end
     function w:SetScript(event, fn) self[event] = fn end
+    function w:SetTexCoord(l, r, t, b)
+        assert(l == .08 and t == .08 and r == .92 and b == .92, "item and spell icons should crop the stock rim")
+    end
     function w:CreateTexture() return Widget(self) end
     function w:CreateFontString()
         local fs = Widget(self)
@@ -72,6 +75,7 @@ local NS = {
     Dispatch = function(callback, ...) return callback(...) end,
 }
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+Support.IconSampling(root, S)
 Support.QoLSquareShapes(S)
 local context = Support.ModuleTimers(root, S, NS)(
     "socketGemSuggestions", nil, { events = {} })

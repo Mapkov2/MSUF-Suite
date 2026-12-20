@@ -78,9 +78,8 @@ local function AddSlot(container, index, filter)
             else
                 border:SetColorTexture(.38, .82, 1, 1)
             end
-            local icon = S.CreateTexture(button, nil, "ARTWORK")
+            local icon = S.PrepareIconTexture(S.CreateTexture(button, nil, "ARTWORK"), true)
             icon:SetAllPoints()
-            icon:SetTexCoord(.07, .93, .07, .93)
             local clock = S.CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
             clock:SetAllPoints()
             clock:SetDrawBling(false)
