@@ -9,7 +9,7 @@ local Layout = {
 }
 NS.OwnedMicroBarLayout = Layout
 
-local Call = NS.Safety.Call
+local Call, Invoke = NS.Safety.Call, NS.Safety.Invoke
 local Public = NS.Safety.Public
 local HasMethod = NS.Safety.HasMethod
 local IsSecretValue = issecretvalue
@@ -235,8 +235,8 @@ end
 local function AnchorQueue(root, position, horizontal)
     -- Retail's MicroMenu anchors the queue eye itself; Forever has no such method.
     if position == nil or type(root.UpdateQueueStatusAnchors) ~= "function" then return end
-    Call(_G.QueueStatusButton, "UpdatePosition", position, horizontal)
-    Call(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
+    Invoke(_G.QueueStatusButton, "UpdatePosition", position, horizontal)
+    Invoke(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
 end
 
 local function ContainerAndPosition()
@@ -257,12 +257,12 @@ end
 -- FPS stay with that container by native contract; the help button follows
 -- the owned bar (earlier Retail) or the container quadrant, as the
 -- native Layout used to place it.
-function Layout.AnchorCompanions(root, settings, horizontal, bar)
+function Layout.AnchorCompanions(root, settings, horizontal, bar, queueHandled)
     local container, position = ContainerAndPosition()
     if position ~= nil then
-        AnchorQueue(root, position, horizontal)
+        if not queueHandled then AnchorQueue(root, position, horizontal) end
         local defaultPosition = EditModeSystemMixin.IsInDefaultPosition(container)
-        Call(_G.FramerateFrame, "UpdatePosition", position, horizontal, defaultPosition)
+        Invoke(_G.FramerateFrame, "UpdatePosition", position, horizontal, defaultPosition)
     end
     local left, bottom = HelpQuadrant(position, container, bar, settings)
     AnchorHelpButton(root, horizontal, left, bottom)

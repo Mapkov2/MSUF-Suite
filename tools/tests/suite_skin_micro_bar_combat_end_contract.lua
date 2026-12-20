@@ -413,11 +413,32 @@ do
     menu:Layout()
     Check(counts.grid == 1, "a genuinely recomputed native grid did not restore the owned layout")
     settings.orientation = "vertical"
+    if not forever then
+        -- A partially available menu can decline just the queue hook.
+        -- Its help pass remains responsible until a relayout can hook it.
+        local hook = NS.AdapterKit.HookFunction
+        NS.AdapterKit.HookFunction = function(target, method, callback)
+            if method == "UpdateQueueStatusAnchors" then return false end
+            return hook(target, method, callback)
+        end
+        Owned.Relayout(menu)
+        NS.AdapterKit.HookFunction = hook
+        gridUnchanged, queueUpdates, queueHorizontal = true, 0, nil
+        menu:Layout()
+        Check(queueUpdates == 1 and queueHorizontal == false, "missing queue hook lost the help pass fallback")
+    end
     Owned.Relayout(menu)
     gridUnchanged = true
     Reset()
     local previous = HelpOpenWebTicketButton.points
+    queueUpdates = 0
     menu:Layout()
+    Check(queueUpdates == (forever and 0 or 1), "one native queue reset must trigger exactly one correction")
+    if not forever then
+        Check(queueHorizontal == false, "native layout lost the owned vertical queue orientation")
+        menu:UpdateHelpTicketButtonAnchor()
+        Check(queueUpdates == 1, "the native help hook placed the queue again")
+    end
     Check(not counts.grid and menu.points == 0 and HelpOpenWebTicketButton.points > previous,
         "a cached native layout lost the different owned companion orientation or placed the grid")
     if not forever then

@@ -462,7 +462,11 @@ local function CorrectNativeCompanions(root)
         or not ParentIs(root, bar) then return end
     if NS.IsCombatLocked() then ScheduleReapply() return end
     local settings = Settings()
-    if IsOwnedMode(settings) then AnchorCompanions(root, settings, settings.orientation ~= "vertical", bar) end
+    if not IsOwnedMode(settings) then return end
+    -- Retail already corrected its queue on the native queue hook. Keep
+    -- the fallback for a root where that hook could not be installed.
+    local hooks = hookedRoots[root]
+    AnchorCompanions(root, settings, settings.orientation ~= "vertical", bar, hooks and hooks.UpdateQueueStatusAnchors)
 end
 
 local function OnNativeCompanionsHook(root)
