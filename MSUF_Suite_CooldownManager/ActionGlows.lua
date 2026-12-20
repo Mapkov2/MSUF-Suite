@@ -118,13 +118,18 @@ local CROP = .08
 -- the display covers it and takes its crop and shape. Plain reads, out of
 -- combat.
 local function IconOf(button) return button.icon end
-local function Crop(target)
+local function Crop(target, inset, iw, ih)
+    local l, r, t, b = CROP, 1 - CROP, CROP, 1 - CROP
     if target.GetTexCoord then
-        local l, t, _, _, _, _, r, b = target:GetTexCoord()
-        if Public(l) and Public(t) and Public(r) and Public(b) and type(l) == "number" and type(t) == "number"
-            and type(r) == "number" and type(b) == "number" then return l, r, t, b end
+        local tl, tt, _, _, _, _, tr, tb = target:GetTexCoord()
+        if Public(tl) and Public(tt) and Public(tr) and Public(tb) and type(tl) == "number" and type(tt) == "number"
+            and type(tr) == "number" and type(tb) == "number" then l, r, t, b = tl, tr, tt, tb end
     end
-    return CROP, 1 - CROP, CROP, 1 - CROP
+    if inset and inset > 0 and iw and iw > 2 * inset and ih and ih > 2 * inset then
+        local dx, dy = (r - l) * inset / iw, (b - t) * inset / ih
+        l, r, t, b = l + dx, r - dx, t + dy, b - dy
+    end
+    return l, r, t, b
 end
 
 -- The action icon's shape is the masks its owner put on it (MSUF's shape,
@@ -159,7 +164,9 @@ local function ReadMasks(button, target, lk)
     end
     for i = #masks, n + 1, -1 do masks[i], changed = nil, true end
     if changed then lk.mgen = (lk.mgen or 0) + 1 end
-    lk.masks, lk.swipe = masks, S.ActionBarButtonSwipe(button) or swipe
+    local ownerSwipe, inset, iw, ih = S.ActionBarButtonSwipe(button)
+    lk.masks, lk.swipe = masks, ownerSwipe or swipe
+    return inset, iw, ih
 end
 
 -- The action bars' looks as this bridge knows them: a new generation with
@@ -177,16 +184,20 @@ local function DisplayLook(rec, view, ov)
     rec.textOpts = shows.time and K.DurationText(ov.threshold, ov.tenthsSeconds, ov.thresholdColor) or nil
     if lk.looks == looks then return end
     lk.looks = looks
-    local target = IconOf(rec.button)
-    if shows.icon then lk.l, lk.r, lk.t, lk.b = Crop(target) end
-    if shows.icon or shows.swipe then ReadMasks(rec.button, target, lk) end
+    local target = rec.button.icon
+    if shows.icon or shows.swipe then
+        local inset, iw, ih = ReadMasks(rec.button, target, lk)
+        if shows.icon then lk.l, lk.r, lk.t, lk.b = Crop(target, rec.button.cooldown and inset, iw, ih) end
+    end
 end
 
 -- The display's regions in a new aura button (initializeFrame); BindDisplay
 -- binds them last. Returns the glow's level: above the swipe.
 local function NewDisplay(rec, part, level)
     local shows, button = rec.shows, part.button
-    local target = IconOf(rec.button)
+    -- The owner's swipe follows the usable inside of a flat stroke, a mask
+    -- or Masque. The action icon still supplies the crop and masks above.
+    local target = rec.button.cooldown or IconOf(rec.button)
     local d = { target = target }
     part.display = d
     if shows.icon then

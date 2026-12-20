@@ -149,6 +149,7 @@ local function OwnMask(owner, file, atlas)
 end
 local first, firstIcon = ActionButton(5)
 local second = ActionButton(6)
+second.cooldown = W.New("Cooldown", second)
 local slots = { [5] = { "spell", 123, "spell" }, [6] = { "macro", 123, "spell" }, [77] = { "spell", 999, "spell" } }
 rawset(_G, "GetActionInfo", function(slot) local a = slots[slot]; if a then return a[1], a[2], a[3] end end)
 local onBar, visits = { [123] = { first, second } }, 0
@@ -287,6 +288,9 @@ end
 assert(Subscribed() and registrations == 1, "a display listens to the action bars' style event, subscribed once")
 local fullA, fullB = byDisplay[DISPLAY.FULL][1], byDisplay[DISPLAY.FULL][2]
 local full, fullSecond = Bound(fullA), Bound(fullB)
+assert(R[fullSecond.icon].allPoints == second.cooldown and R[fullSecond.cooldown].allPoints == second.cooldown,
+    "the aura overlay and swipe must respect the action bar's inner stroke")
+assert(Args(fullSecond.icon, "SetTexCoord")[1] == .1, "read the artwork crop from the icon, not the swipe")
 
 -- Back to the glow only: the glow-only records come back, nothing is built,
 -- and the style event is let go.
@@ -405,6 +409,30 @@ do
     assert(Args(full.cooldown, "SetSwipeTexture")[1] == ownerSwipes[first]
         and MasksOf(full.icon)[1] == portrait, "owner metadata must supply the exact atlas swipe")
     ownerSwipes[first] = nil
+    -- Flat-bordered square action button: d.icon sits on cooldown (inset by border),
+    -- so its UVs inset proportionally from button.icon's full-button UVs.
+    do
+        local prevSwipe = S.ActionBarButtonSwipe
+        local secondIcon = second.icon
+        local prevCoords = R[secondIcon].coords
+        R[secondIcon].coords = { .04, .04, .04, .96, .96, .04, .96, .96 }
+        S.ActionBarButtonSwipe = function(btn)
+            if btn == second then return nil, 2, 36, 36 end
+            return ownerSwipes[btn]
+        end
+        Restyled()
+        W.RunTimers()
+        local expectedL = .04 + .92 * 2 / 36
+        local expectedR = .96 - .92 * 2 / 36
+        local sc = Args(fullSecond.icon, "SetTexCoord")
+        assert(math.abs(sc[1] - expectedL) < 1e-6 and math.abs(sc[2] - expectedR) < 1e-6
+            and math.abs(sc[3] - expectedL) < 1e-6 and math.abs(sc[4] - expectedR) < 1e-6,
+            "flat-bordered action overlay icon UVs must match the inset cooldown rect")
+        S.ActionBarButtonSwipe = prevSwipe
+        R[secondIcon].coords = prevCoords
+        Restyled()
+        W.RunTimers()
+    end
     -- Only the action button's own masks: a foreign one is never borrowed.
     local foreign = OwnMask(second, "Interface\\AddOns\\Other\\star.tga")
     R[firstIcon].masks = { foreign, circle }
