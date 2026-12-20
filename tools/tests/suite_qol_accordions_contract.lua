@@ -443,6 +443,72 @@ for _, case in ipairs({
         end
     end
 end
+-- Travel details stay visible for search, but only their own Enable switch can unlock them.
+do
+    local retail = flavor ~= "Forever"
+    local id = retail and "dungeonPortals" or "foreverWorldMap"
+    local key = retail and "showMinimap" or "zoneLevels"
+    Select("suite_qualityOfLife")
+    local travel = M.cache.suite_qualityOfLife.qualityOfLifeView
+    local priorCategory, priorFilter = travel.selected, travel.filter
+    travel:SetFilter("all")
+    travel:SelectCategory("travel")
+    local entry = Native(id)
+    if not entry.open then ClickHeader(entry) end
+    local function Detail(name) return assert(Widget("msufsuite." .. id .. "." .. name), name) end
+    local check, toggle = Detail(key), entry.featureSwitch
+    Check(check:IsVisible() and check:GetChecked() and not check:IsEnabled(), "off Travel option is still interactive")
+    Check(toggle:IsEnabled() and not toggle:GetChecked(), "Travel switch should stay available")
+    local function FindCover()
+        for _, child in ipairs({ entry.body:GetChildren() }) do
+            if child.allPoints == entry.body and child:GetScript("OnMouseDown") then return child end
+        end
+    end
+    local cover, picker = FindCover()
+    Check(cover and cover:IsVisible() and cover:GetFrameLevel() > check:GetFrameLevel(), "Travel click cover missing")
+    local flash, target, wheel, delta = P.T.PlayNeonFlash, nil, M.ForwardMenuScrollWheel
+    P.T.PlayNeonFlash = function(frame) target = frame end
+    M.ForwardMenuScrollWheel = function(value) delta = value end
+    MenuWorld.FireScript(cover, "OnMouseDown", "LeftButton")
+    MenuWorld.FireScript(cover, "OnMouseWheel", -1)
+    P.T.PlayNeonFlash, M.ForwardMenuScrollWheel = flash, wheel
+    Check(target == toggle and S.Config(id)[key] and not S.Config(id).enabled and entry.open, "blocked click must only flash Enable")
+    Check(delta == -1, "off Travel settings swallowed page scrolling")
+    if retail then
+        for _, child in ipairs({ entry.body:GetChildren() }) do
+            if child.GetText and child:GetText() == P.Tr("Choose dungeon portals") then picker = child end
+        end
+        Check(picker and not picker:IsEnabled(), "Choose dungeon portals is active while off")
+        Check(not Detail("portalSet"):IsEnabled() and not Detail("flyoutScale"):IsEnabled(), "portal dropdown or scale active")
+    end
+    local function Switch(on)
+        toggle:SetChecked(on)
+        MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
+        Settle()
+    end
+    Switch(true)
+    Check(S.Config(id).enabled and entry.open and not cover:IsShown() and check:IsEnabled(), "Travel did not unlock")
+    if retail then
+        Check(picker:IsEnabled() and Detail("portalSet"):IsEnabled() and Detail("flyoutScale"):IsEnabled()
+            and not Detail("favoriteHearths"):IsEnabled(), "portal subsetting dependencies changed")
+    end
+    Switch(false)
+    Check(cover:IsVisible() and check:GetChecked() and not check:IsEnabled(), "turning Travel off did not lock details")
+    Switch(true)
+    Check(M.Undo(), "Travel Enable has no undo")
+    Settle()
+    -- Undo may rebuild the page, so check the new widgets.
+    entry = Native(id)
+    check, cover = Detail(key), FindCover()
+    Check(not S.Config(id).enabled and cover:IsVisible() and not check:IsEnabled(), "undo did not relock Travel")
+    ClickHeader(entry)
+    ClickHeader(entry)
+    Check(cover:IsVisible() and check:GetChecked() and not check:IsEnabled(), "Travel lock lost on reopen")
+    ClickHeader(entry)
+    travel = M.cache.suite_qualityOfLife.qualityOfLifeView
+    travel:SelectCategory(priorCategory)
+    travel:SetFilter(priorFilter)
+end
 -- Signposts: every feature another page owns now keeps exactly one link row in its QoL category, made from the
 -- ownership data. The link and a page-search hit take the sidebar search's route to the owning page and section;
 -- the page search finds the signpost and no setting row of a moved feature. The Gameplay category moves whole and

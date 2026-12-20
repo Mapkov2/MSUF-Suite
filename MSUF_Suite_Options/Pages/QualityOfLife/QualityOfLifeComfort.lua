@@ -39,7 +39,7 @@ function P.BuildQoLComfortActions(ctx, body, id, section, y, width)
         if NS.Client.isForever then return y end
         local button
         button = P.Button(ctx, body, "Choose dungeon portals", 16, y, width,
-            function() P.DungeonPortalMenu(button) end, function() return not P.Combat() end,
+            function() P.DungeonPortalMenu(button) end, function() return P.Get(id, "enabled") end,
             P.Meta("suite_qualityOfLife", id, "action.portals", "action", section))
         return y - 38
     end

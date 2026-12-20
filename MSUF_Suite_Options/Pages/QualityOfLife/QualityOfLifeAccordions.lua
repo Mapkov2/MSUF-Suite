@@ -80,6 +80,35 @@ local function BuildSimple(ui, panel, record)
     RefreshTitle(ui.ctx, record.group, label)
 end
 
+-- Travel has custom actions and interactive previews alongside the standard rows.
+-- Gate the rows as well as intercepting clicks. The disclosure animation owns body alpha.
+local function BindTravelDetails(ctx, body, record)
+    local cover = CreateFrame("Frame", nil, body)
+    cover:SetAllPoints(body)
+    cover:EnableMouse(true)
+    cover:SetScript("OnMouseDown", function()
+        if P.T.PlayNeonFlash then P.T.PlayNeonFlash(record.toggle, "warning", { beacon = true, pulses = 2 }) end
+    end)
+    if P.M.ForwardMenuScrollWheel then
+        cover:EnableMouseWheel(true)
+        cover:SetScript("OnMouseWheel", function(_, delta) P.M.ForwardMenuScrollWheel(delta) end)
+    end
+    local shade = cover:CreateTexture(nil, "BACKGROUND")
+    shade:SetAllPoints(cover)
+    -- The section already dims and gated labels use the disabled text color.
+    shade:SetColorTexture(0, 0, 0, 0.14)
+    local locked
+    P.M.TrackRefresh(ctx, function()
+        local off = not V.GroupEnabled(record.group)
+        if locked == off then return end
+        local gates = P.M.ControlGates
+        if gates and gates.Apply and (off or locked) then gates.Apply(body, "suiteTravel", not off) end
+        locked = off
+        if off then cover:SetFrameLevel(body:GetFrameLevel() + 40) end
+        cover:SetShown(off)
+    end)
+end
+
 local function BuildAccordion(ui, panel, record)
     local group = record.group
     local function Content(body)
@@ -92,6 +121,7 @@ local function BuildAccordion(ui, panel, record)
         local y, height, colors = V.BuildFeatureDetails(ui.ctx, body, group, record.sectionId,
             width, record.sections, record.allRules, record.keywords, Resize)
         record.detailHeight, record.colorShortcut = height, colors
+        if record.category == "travel" then BindTravelDetails(ui.ctx, body, record) end
         return y
     end
     local function Shell(body)
