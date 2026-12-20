@@ -11,14 +11,22 @@ local function Check(value, message)
 end
 
 local function ShippedCanAnchor(isForbidden)
-    local handle = assert(io.open(root .. "/MSUF_Suite/Core/Platform.lua", "rb"))
-    local text = handle:read("*a"):gsub("\r\n", "\n")
-    handle:close()
-    local body = assert(text:match("\n(function Suite%.Safety%.CanAnchor%(.-\nend)\n"),
-        "Suite.Safety.CanAnchor must live in MSUF_Suite/Core/Platform.lua (the Safety of _G.MSUFSuite)")
-    local chunk = assert(loadstring("local Suite, IsSecret = ...\n" .. body .. "\nreturn Suite.Safety.CanAnchor"))
-    return chunk({ Safety = { IsForbidden = isForbidden } },
-        function(value) return type(value) == "table" and value.secret == true end)
+    -- Load the complete guard and its private helpers without replacing the harness's platform.
+    local platform, env = {}, setmetatable({ MSUF_NS = {} }, { __index = _G })
+    env._G = env
+    env.issecretvalue = function(value) return type(value) == "table" and value.secret == true end
+    local chunk = assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))
+    setfenv(chunk, env)("MSUF_Suite", platform)
+    platform.Safety.IsForbidden = isForbidden
+    return platform.Safety.CanAnchor
+end
+
+do
+    local canAnchor = ShippedCanAnchor(function() return false end)
+    local secret = { secret = true }
+    Check(canAnchor({}), "region without a restriction method rejected")
+    Check(not canAnchor({ IsAnchoringRestricted = secret }), "secret restriction method accepted")
+    Check(not canAnchor({ IsAnchoringRestricted = function() return secret end }), "secret restriction result accepted")
 end
 
 local function Run(scenario)

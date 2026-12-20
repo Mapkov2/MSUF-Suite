@@ -60,7 +60,7 @@ for _, name in ipairs({ "SetTexCoord", "SetTexture", "SetAtlas", "SetColorTextur
     "SetAlpha", "SetDesaturated", "SetDesaturation", "SetScript", "EnableMouse", "EnableMouseMotion", "SetAttribute",
     "SetSwipeColor", "SetSwipeTexture", "SetDrawEdge", "SetDrawSwipe", "SetDrawBling", "SetReverse",
     "SetHideCountdownNumbers", "SetCountdownFormatter", "Clear", "SetTextColor", "SetText", "SetJustifyH", "SetJustifyV",
-    "SetWordWrap", "SetShadowColor", "SetShadowOffset", "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues",
+    "SetOrientation", "SetReverseFill", "SetWordWrap", "SetShadowColor", "SetShadowOffset", "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues",
     "SetValue", "SetFontObject", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetIgnoreParentScale", "SetDesaturated" }) do
     Record(name)
 end
@@ -133,7 +133,8 @@ RAID_CLASS_COLORS = { MAGE = { r = .25, g = .78, b = .92 } }
 UnitClass = function() return "Mage", "MAGE" end
 local inCombat = false
 InCombatLockdown = function() return inCombat end
-Enum = { StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 } }
+Enum = { StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
+    StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 } }
 Constants = { SpellCooldownConsts = { GLOBAL_RECOVERY_CATEGORY = 133 } }
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
 local NS = {}
@@ -475,7 +476,15 @@ C.Const.Decor(barView)
 local bar = Styled(barView)
 paint = host.paints[#host.paints]
 Check(paint.owner == bar and paint.anchor == bar.tex and paint.w == bar.h and paint.h == bar.h, "a timer bar skins its square icon")
-barView.barIcon, barView.styleGen = false, 2
+barView.fillAxis, barView.barSmooth, barView.styleGen = 4, true, 2
+C.Const.Decor(barView)
+local upright = Styled(barView)
+paint = host.paints[#host.paints]
+Check(upright.w == 20 and upright.h == 160 and paint.owner == upright and paint.w == 20 and paint.h == 20,
+    "vertical timer bars skin only their square icon")
+Check(upright.timerBar.ease == Enum.StatusBarInterpolation.ExponentialEaseOut, "timer bars use native interpolation")
+barView.fillAxis, barView.barSmooth = 1, false
+barView.barIcon, barView.styleGen = false, 3
 C.Const.Decor(barView)
 Icons.StyleIcon(bar, barView)
 paint = host.paints[#host.paints]
@@ -662,6 +671,35 @@ if hostRoot then
         if id ~= "CUSTOM" then
             Check((square ~= nil) == (shape == "RECTANGLE"), id .. ": only square skins reach square icons")
         end
+        if arg[3] == "rounded" and id ~= "CUSTOM" and A3.IconSkins.Get(id) then
+            local owner, anchor = New("Frame"), New("Texture")
+            local steps = {}
+            for strength = 1, 5 do
+                steps[#steps + 1] = A3.IconShape.STEP_IDS.ROUNDED[strength][1]
+                for _, step in ipairs(A3.IconShape.STEP_IDS.SLANTED[strength]) do steps[#steps + 1] = step end
+            end
+            for _, step in ipairs(steps) do
+                local look = real.IconSkinLook(id, step)
+                Check(look and skins.Paint(owner, look, 36, 34, anchor), id .. ": missing " .. step)
+                local before = writes
+                skins.Paint(owner, look, 36, 34, anchor)
+                Check(writes == before, id .. ": repeated writes " .. step)
+                if id == "PIXEL" or id == "PIXEL_THICK" or id == "PIXEL_EDGE" then
+                    local layers = look.skin.def.layers
+                    Check(#layers == (id == "PIXEL" and 1 or 2) and layers[1].path == A3.IconShape.MEDIA[step].border
+                        and (#layers == 1 or layers[2].inset == 1), id .. ": outline clipped outside " .. step)
+                end
+                if shape ~= step then
+                    A3.IconSkins.EachLayer(owner, function(layer)
+                        Check(maskOf[layer], id .. ": unmasked layer " .. step)
+                    end)
+                end
+            end
+            if square then
+                skins.Paint(owner, square, 36, 34, anchor)
+                A3.IconSkins.EachLayer(owner, function(layer) Check(not maskOf[layer], "stale clip") end)
+            end
+        end
         if square then
             local owner = setmetatable({ kind = "Frame", calls = {}, children = {}, shown = true, level = 1 }, Guarded)
             local anchor = New("Texture", owner)
@@ -705,6 +743,29 @@ if hostRoot then
     local fx, fy = real.IconSkinOutset(C.views.ess.skin, 36, 36)
     local ex, ey = A3.IconSkins.Outset(C.views.ess.skin.skin, 36, 36)
     Check(fx == ex and fy == ey, "the footprint uses MSUF's own outset")
+    if arg[3] == "rounded" then
+        config.ess_iconShape = 3
+        Settings.ReadViews(config, false, false)
+        Icons.StyleIcon(realIcon, C.views.ess)
+        Check(realIcon.shape == "ROUNDED" and realIcon.skinned and maskOf[realIcon.tex], "CDM lost rounded skin")
+        Check(not real.IconSkinLook("CUSTOM", "ROUNDED"), "No skin gained a frame")
+        local follow = NS.ShapeArt.Follow
+        config.ess_iconShape = 1
+        for _, name in ipairs({ "SLANTED_S2", "SLANTED_MIRROR_S5", "ROUNDED_S4" }) do
+            local reads = 0
+            NS.ShapeArt.Follow = function() reads = reads + 1 return name, "LEFT_UP" end
+            Settings.ReadViews(config, false, false)
+            Icons.StyleIcon(realIcon, C.views.ess)
+            Check(realIcon.shape == name and realIcon.skinned and maskOf[realIcon.tex], "lost CDM mask " .. name)
+            local before = SkinWrites()
+            Icons.StyleIcon(realIcon, C.views.ess)
+            Check(SkinWrites() == before, "CDM repainted a stable skin")
+            reads = 0
+            local trial = Settings.PreviewChoice(C.views.ess, "ess", "uiShape", 4)
+            Check(reads == 1 and trial.barMaterial == "LEFT_UP", "trial must resolve both materials once")
+        end
+        NS.ShapeArt.Follow = follow
+    end
     -- MSUF's real shapes: one mask over the icon art and the swipe's regions,
     -- the countdown text (a FontString, no AddMaskTexture) left alone.
     config.ess_iconShape = 2
@@ -749,4 +810,4 @@ if hostRoot then
     Check(#owner.children > before and not withoutDefault.PlayerAuraSkin("CUSTOM"), "the fallback must draw and leave No skin available")
 end
 
-print("suite icon skins contract passed" .. (hostRoot and " (MSUF 7.0 host)" or " (recording host)"))
+print("suite icon skins contract passed" .. (arg[3] == "rounded" and " (MSUF 8.0 host)" or hostRoot and " (MSUF 7.0 host)" or " (recording host)"))

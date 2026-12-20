@@ -371,6 +371,21 @@ module:Refresh()
 Check(LastPaint(buff).look == LOOKS.FRAME_BEVEL and LastPaint(buff).w == config.iconWidth,
     "an inherited skin missing its global default must draw the square fallback in the custom layout")
 Check(LastPaint(debuff).look == LOOKS.DARK2, "the inherited fallback must preserve a specific Debuffs skin")
+local family, shapes = "rounded", {}
+NS.Shape = { Global = function() return family, 2, 1 end }
+NS.ShapeArt = { IconShape = function() return "ROUNDED_S2" end }
+NS.HostBridge.ApplyIconShape = function(button, shape, anchor)
+    Check(not combat and not button.isAuraAnchor and anchor == button.Icon, "unsafe layout mask")
+    shapes[button] = shape
+    return shape
+end
+config.buffSkin, config.debuffSkin = "CUSTOM", "CUSTOM"
+module:Refresh()
+Check(shapes[buff] == "ROUNDED_S2" and shapes[debuff] == "ROUNDED_S2" and not outline[buff].shown,
+    "No skin must leave rounded artwork without a square outline")
+family, config.buffSkin, config.debuffSkin = "square", "DEFAULT", "DARK2"
+module:Refresh()
+Check(shapes[buff] == "RECTANGLE" and shapes[debuff] == "RECTANGLE", "layout retained rounded artwork")
 module:Disable()
 Check(LastPaint(pooled).look == nil and pooled.Duration.layer == "BACKGROUND",
     "disabling must release a skin on a button prepainted during fallback")

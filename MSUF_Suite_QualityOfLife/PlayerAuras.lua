@@ -237,7 +237,7 @@ local function StyleSkinned(button, icon, geometry)
     local painted = icon.SetTexCoord
         and P.PlayerAuraSkins.PaintLook(skinned, button, icon, looks[button:GetParent()], geometry.width, geometry.height)
     Style(button, icon, geometry, painted and DISPEL_ATLAS_SCALE)
-    if painted then borders[button]:Hide() end
+    if painted or P.PlayerAuraSkins.shaped[button] then borders[button]:Hide() end
 end
 local function Place(button, icon, slot, container, geometry, auraAnchor)
     local original = saved[button]
@@ -583,18 +583,19 @@ local function Hook(frame, debuff)
     if frame.UpdateSystem then hooksecurefunc(frame, "UpdateSystem", RefreshScale) end
     if frame.UpdateSystemSettingIconSize then hooksecurefunc(frame, "UpdateSystemSettingIconSize", RefreshScale) end
 end
-local function SetLook(name, choice)
+local function SetLook(name, choice, shape)
     local frame = _G[name]
     if not frame then return end
-    local look = NS.HostBridge.PlayerAuraSkin(choice)
+    local look = NS.HostBridge.PlayerAuraSkin(choice, shape)
     looks[frame] = look
     local container = frame.AuraContainer
     if container then looks[container] = look end
 end
 local function ResolveLooks()
     local c = M.config
-    SetLook("BuffFrame", c.buffSkin)
-    SetLook("DebuffFrame", c.debuffSkin)
+    local shape = P.PlayerAuraSkins.ShapeRows(true)
+    SetLook("BuffFrame", c.buffSkin, shape)
+    SetLook("DebuffFrame", c.debuffSkin, shape)
     -- Release even hidden skins as soon as their row selects No skin.
     for button in pairs(skinned) do
         if not looks[button:GetParent()] then
@@ -603,7 +604,7 @@ local function ResolveLooks()
             P.PlayerAuraSkins.SetLayers(button, false)
         end
     end
-    style = next(looks) and StyleSkinned or Style
+    style = (shape or next(looks)) and StyleSkinned or Style
 end
 local function UpdateGeometry(geometry, width, height, c)
     geometry.width, geometry.height, geometry.perRow = width, height, c.perRow

@@ -66,6 +66,44 @@ local function NativeIcon(button)
     if not (IsSecret(private) or private or IsSecret(icon) or not icon or IsForbidden(icon)) then return icon end
 end
 
+-- Both layout owners share the fixed Blizzard button pool. Only change
+-- masks on settings/load transitions, never in the native refill hooks.
+local shaped = {}
+local function Drawable(region)
+    if not IsSecret(region) and region and not IsForbidden(region) then return region end
+end
+
+local function ShapeButton(button, shape)
+    if not Drawable(button) or shaped[button] == shape then return end
+    local icon = NativeIcon(button)
+    if not icon then return end
+    -- A temporary restriction must not cache an incomplete set of masks.
+    local dispel, enchant = button.DebuffBorder, button.TempEnchantBorder
+    if IsSecret(dispel) or IsSecret(enchant) or (dispel and IsForbidden(dispel))
+        or (enchant and IsForbidden(enchant)) then return end
+    NS.HostBridge.ApplyIconShape(button, shape or "RECTANGLE", icon, nil, icon, dispel, enchant)
+    shaped[button] = shape
+end
+
+local function ShapeFrame(frame, shape)
+    if not Drawable(frame) then return end
+    for _, button in ipairs(frame.auraFrames or {}) do ShapeButton(button, shape) end
+    ShapeButton(frame.ConsolidatedBuffs, shape)
+end
+
+local function ShapeRows(on)
+    local shape
+    if on and NS.Shape and NS.ShapeArt then
+        local family, size, lean = NS.Shape.Global()
+        if family == "rounded" or family == "slanted" then shape = NS.ShapeArt.IconShape(family, lean, size) end
+    end
+    if (shape or next(shaped)) and not NS.IsCombatLocked() then
+        ShapeFrame(BuffFrame, shape)
+        ShapeFrame(DebuffFrame, shape)
+    end
+    return shape
+end
+
 local function NativeGrid(container)
     if IsSecret(container) or not container or IsForbidden(container) then return end
     local cache = container.currentGridLayoutInfo
@@ -173,8 +211,10 @@ local function Apply()
     end
     local on, c = M.active and not yielded, S.Config("playerAuras")
     local bridge = NS.HostBridge
-    PaintFrame("BuffFrame", on and bridge.PlayerAuraSkin(c.buffSkin) or nil)
-    PaintFrame("DebuffFrame", on and bridge.PlayerAuraSkin(c.debuffSkin) or nil)
+    local shape
+    if not yielded then shape = ShapeRows(on) end
+    PaintFrame("BuffFrame", on and bridge.PlayerAuraSkin(c.buffSkin, shape) or nil)
+    PaintFrame("DebuffFrame", on and bridge.PlayerAuraSkin(c.debuffSkin, shape) or nil)
 end
 
 local function NativeLoaded(self, _, addon)
@@ -207,6 +247,8 @@ end
 -- Player aura layout starts (on) or has let go of the buttons (off): the
 -- skins it would paint over go first, and come back after it.
 P.PlayerAuraSkins = {
+    ShapeRows = ShapeRows,
+    shaped = shaped,
     PaintNativeRow = PaintNativeRow,
     PaintLook = PaintLook,
     SetLayers = SetLayers,

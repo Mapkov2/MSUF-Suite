@@ -300,6 +300,33 @@ for _, width in ipairs({ secretSize, 0 }) do
     Check(Last(buff).look == LOOKS[config.buffSkin] and Last(buff).w == 30 and Last(buff).h == 30,
         "an unreadable or unresolved icon size must not leave the aura without a visible skin")
 end
+local family, shapes = "rounded", {}
+NS.Shape = { Global = function() return family, 4, 1 end }
+NS.ShapeArt = { IconShape = function(kind, _, strength) return kind:upper() .. "_S" .. strength end }
+NS.HostBridge.ApplyIconShape = function(owner, shape, anchor, _, icon, dispel, enchant)
+    Check(not combat and not owner.isAuraAnchor and anchor == owner.Icon and icon == anchor, "unsafe native mask")
+    Check(dispel == owner.DebuffBorder and enchant == owner.TempEnchantBorder, "missing native borders")
+    shapes[owner] = shape
+    return shape
+end
+config.buffSkin = "CUSTOM"
+module:Refresh()
+Check(shapes[buff] == "ROUNDED_S4" and shapes[debuff] == "ROUNDED_S4", "missing buff/debuff masks")
+family = "slanted"
+debuff.DebuffBorder.forbidden = true
+module:Refresh()
+Check(shapes[buff] == "SLANTED_S4" and shapes[debuff] == "ROUNDED_S4", "unsafe slanted transition")
+debuff.DebuffBorder.forbidden = nil
+module:Refresh()
+Check(shapes[debuff] == "SLANTED_S4", "a temporarily forbidden debuff border never recovered")
+family, combat = "square", true
+module:Refresh()
+Check(shapes[buff] == "SLANTED_S4", "changed a native mask in combat")
+combat = false
+CombatEnd()
+Check(shapes[buff] == "RECTANGLE" and shapes[debuff] == "RECTANGLE", "stale native masks")
+config.buffSkin = "DEFAULT"
+module:Refresh()
 local untouched = BuffFrame.auraFrames[5]
 buff.Icon.h = secretSize
 untouched.TempEnchantBorder.forbidden = true
