@@ -44,6 +44,10 @@ local function ClientTexture()
         "SetTexCoord", "ClearAllPoints", "SetPoint", "SetAllPoints", "SetSize", "SetWidth", "SetHeight" }) do
         region[method] = Noop
     end
+    function region:SetDrawLayer(layer, level) self.layer, self.level = layer, level end
+    function region:SetTexture(asset) self.asset = asset end
+    function region:AddMaskTexture(mask) self.mask = mask end
+    function region:SetTextureSliceMargins(left) self.margin = left end
     function region:SetDesaturated(on) self.desaturated = on end
     function region:SetVertexColor(r, g, b, a)
         self.color[1], self.color[2], self.color[3], self.color[4] = r, g, b, a or 1
@@ -105,8 +109,13 @@ local function Frame(kind, parent, name)
     end
     function frame:RegisterEvent(ev) self.events[ev] = true end
     function frame:UnregisterEvent(ev) self.events[ev] = nil end
-    function frame:CreateTexture()
+    function frame:CreateMaskTexture()
+        self.maskCount = (self.maskCount or 0) + 1
+        return ClientTexture()
+    end
+    function frame:CreateTexture(_, layer, _, level)
         local tex = ClientTexture()
+        tex.layer, tex.level = layer, level
         self.textures[#self.textures + 1] = tex
         return tex
     end
@@ -131,6 +140,7 @@ local NS = {
     path = "",
     Client = { isForever = arg[2] == "Forever", isMainline = arg[2] ~= "Forever" },
     IsCombatLocked = InCombatLockdown,
+    CombatGate = { RunOrDefer = function(_, callback) callback() end },
     BlizzardYellow = { TrackFrame = Noop },
     ContentMotion = { InstantOpening = function() return false end, IsWindow = function() return false end,
         HasOpeningFade = function() return false end },
@@ -143,6 +153,15 @@ Load("Core/Defaults.lua")
 Load("Core/DefaultsLooks.lua")
 NS.DB = NS.CopyValue(NS.Defaults)
 Load("../tools/fixtures/appearance_safety.lua")
+local media = { background = { Wood = "wood.blp" }, statusbar = { Wood = "linen.tga" } }
+local lib = { Register = Noop, RegisterCallback = Noop }
+function lib:Fetch(kind, name, strict)
+    Check(strict, "texture lookup silently substituted a different asset")
+    return media[kind] and media[kind][name]
+end
+function lib:List(kind) return { "Wood" } end
+LibStub = function() return lib end
+Load("Core/SharedMedia.lua")
 Load("Core/Registry.lua")
 Load("Core/Theme.lua")
 Load("Rendering/Geometry.lua")
@@ -336,10 +355,136 @@ Near(sAch.fill:EffectiveAlpha(), 1, "select all scopes must make achievement sol
 Check(not NS.Theme.SetSolidSurfaceScope("unknown", true), "invalid scope must be rejected")
 Check(not NS.Theme.SetSolidSurfaceScope("windows", "yes"), "non-boolean scope value must be rejected")
 
+-- One texture selection follows scope changes, native shape changes and delayed media.
+Check(not sAch.pattern and not sMap.pattern, "default skin allocated a pattern")
+Check(not NS.Theme.SetAppearance("solidTexture", secret), "secret texture accepted")
+Check(not NS.Theme.SetAppearance("solidTexture", "sound:Wood"), "invalid texture type accepted")
+Check(NS.Theme.SetAppearance("solidTexture", "background:Wood"), "could not choose a solid texture")
+FlushRegistry()
+Tick()
+for _, state in ipairs({ sAch, sSet, sEdit, sMap, sQuestLog, sPopup, sSoft }) do
+    Check(state.pattern and state.pattern.asset == "wood.blp" and state.pattern:IsShown(), "missing scoped texture")
+    Near(state.fill:EffectiveAlpha(), 1, "selected texture lost its opaque backing")
+    Check(state.pattern.mask.asset == state.geometry.fill, "custom texture ignores window geometry")
+    Check(state.pattern.level > state.fill.level and (not state.depth or state.depth.level > state.pattern.level),
+        "pattern hidden behind another layer")
+end
+Check(not owned.pattern, "background texture repainted a button")
+-- A second fill runs across both PaperDoll windows, above their shells.
+NS.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end }
+NS.AdapterKit = { SurfaceSpec = function(role) return { role = role } end, Ensure = function() return true end }
+local clipped = {}
+NS.SuiteCore = function() return { Skin = {
+    GetRoundedWindowGeometry = function() return {} end,
+    MaskOwnedWindow = function(_, _, geometry, fill, pattern)
+        if geometry and pattern then clipped[pattern] = fill end
+        return { active = geometry ~= nil }
+    end,
+} } end
+Load("Adapters/PaperDollChrome.lua")
+local doll = Frame("Frame", UIParent, "InspectFrame")
+doll.GetFrameLevel = function() return 1 end
+local owner = {}
+NS.PaperDollChrome.Window(owner, doll, true)
+local band = doll.textures[3]
+Check(band and not band:IsShown(), "prepared header exposed or missing texture")
+NS.PaperDollChrome.Window(owner, doll)
+Check(band:IsShown() and band.asset == "wood.blp" and band.level > doll.textures[1].level,
+    "inspect header texture behind its backing")
+-- Headers and strips share their materials with interactive tabs and buttons.
+local strips = {}
+for _, role in ipairs({ "microBar", "microBarForever", "microBarModern", "microBarDark", "navigation" }) do
+    local strip = NS.Surface.Attach(Frame("Frame", UIParent), { role = role, backgroundSurface = role == "navigation" })
+    Check(strip.pattern and strip.pattern:IsShown() and strip.pattern.asset == "wood.blp", "plain strip: " .. role)
+    strips[#strips + 1] = strip
+end
+for _, role in ipairs({ "shell", "panel", "card", "microBarForever" }) do
+    local preview = NS.Surface.Attach(Frame("Button", UIParent), { role = role, ownedArt = true })
+    Check(preview.pattern and preview.pattern:IsShown(), "clickable sample lost background: " .. role)
+end
+local heading = NS.Surface.Attach(Frame("Frame", settings), { role = "navigationActive", backgroundSurface = true })
+Check(heading.pattern and heading.pattern:IsShown(), "game menu header ignored texture")
+for _, role in ipairs({ "navigation", "navigationActive", "microButton", "button", "input", "status" }) do
+    local control = NS.Surface.Attach(Frame("Frame", settings), { role = role })
+    Check(not control.pattern, "texture on a control: " .. role)
+end
+for _, spec in ipairs({ { role = "card", listItem = true }, { role = "panel", fillVisible = false },
+    { role = "panel", interactive = true }, { role = "card", activeRole = "navigationActive" } }) do
+    Check(not NS.Surface.Attach(Frame("Frame", settings), spec).pattern, "selection or hidden fill got a texture")
+end
+Check(not NS.Surface.Attach(Frame("Button", settings), { role = "card" }).pattern, "clickable card got texture")
+local originalPattern = sAch.pattern
+local oldShape = sAch.pattern.mask.asset
+local nextShape = sAch.geometry.shape == "square" and "round" or "square"
+NS.Surface.Attach(achievement, { role = "shell", shape = nextShape, radius = 8, inset = 2 })
+Check(sAch.pattern.mask.asset == sAch.geometry.fill and sAch.pattern.mask.asset ~= oldShape, "mask missed a shape change")
+achievement:Hide()
+achievement:Show()
+for i = 1, 16 do
+    Tick(1)
+    Near(sAch.pattern:GetAlpha(), sAch.fill:GetAlpha(), "pattern did not follow window motion")
+end
+local cold = Frame("Frame", UIParent, "ColdShell")
+local coldSpec = { role = "shell" }
+local staged = NS.Surface.Ensure(cold, coldSpec, true)
+Check(staged.pattern and not staged.pattern:IsShown(), "prepared shell exposed texture early")
+NS.Surface.Ensure(cold, coldSpec)
+Check(staged.pattern:IsShown(), "prepared shell failed to adopt pattern")
+Check(NS.Theme.SetSolidSurfaceScope("windows", false), "scope toggle failed")
+FlushRegistry()
+Check(not sAch.pattern:IsShown() and sSet.pattern:IsShown(), "scope leaked to other windows")
+Check(not band:IsShown() and doll.textures[1]:IsShown(), "header ignored windows scope")
+Check(not strips[1].pattern:IsShown() and heading.pattern:IsShown(), "strip ignored its own scope")
+local container = Frame("Frame", settings)
+local moving = NS.Surface.Attach(Frame("Frame", container), { role = "panel" })
+Check(moving.pattern and moving.pattern:IsShown(), "missing options texture before reparent")
+container.parent = achievement
+NS.Surface.Refresh(moving.target)
+Check(not moving.pattern:IsShown() and moving.fill:EffectiveAlpha() < 1, "pooled panel retained options scope")
+container.parent = settings
+NS.Registry.RefreshAll()
+Check(moving.pattern:IsShown() and moving.fill:EffectiveAlpha() == 1, "settings pass kept old scope")
+Check(NS.Theme.SetSolidSurfaceScope("windows", true), "restore scope failed")
+Check(NS.Theme.SetAppearance("solidTexture", "statusbar:Wood"), "statusbar selection failed")
+FlushRegistry()
+for _, strip in ipairs(strips) do
+    Check(strip.pattern:IsShown() and strip.pattern.asset == "linen.tga" and strip.target.maskCount == 1,
+        "strip texture stale or mask recreated")
+end
+Check(band:IsShown() and band.asset == "linen.tga" and #doll.textures == 3, "stale or stacked header texture")
+if NS.Geometry.ShapedWindows() then Check(clipped[band] == doll.textures[1], "unclipped header texture") end
+NS.PaperDollChrome.Release({ ForgetPasses = Noop, registry = { Release = Noop } }, owner)
+Check(not band:IsShown(), "released header retained its texture")
+Check(sAch.pattern == originalPattern and sAch.pattern.asset == "linen.tga" and achievement.maskCount == 1, "texture change recreated layers")
+NS.Surface.SetVisible(achievement, false)
+Check(not sAch.pattern:IsShown(), "texture outlived its window")
+NS.Surface.SetVisible(achievement, true)
+Check(sAch.pattern:IsShown(), "texture missed reopen")
+local texturedMenu = Frame("Frame", UIParent)
+NS.Safety.IsCompositorManaged = function(t) return t == texturedMenu end
+mixin.Generate(texturedMenu)
+Check(texturedMenu.textures[2].asset == "linen.tga" and texturedMenu.textures[1].solid[4] == 1, "menu texture or backing missing")
+Check(NS.Theme.SetAppearance("solidTexture", "background:Late"), "late media key rejected")
+FlushRegistry()
+Check(not sAch.pattern:IsShown() and sAch.fill:IsShown(), "missing selection must retain solid fill")
+media.background.Late = "late.blp"
+NS.SharedMedia:OnRegistered(nil, "background", "Late")
+FlushRegistry()
+Check(sAch.pattern:IsShown() and sAch.pattern.asset == "late.blp", "late texture did not repaint")
+Check(NS.Theme.SetAppearance("solidSurfaces", false), "could not return to glass")
+FlushRegistry()
+Check(not sAch.pattern:IsShown() and NS.DB.theme.solidTexture == "background:Late", "glass lost selection or kept texture")
+Check(NS.Theme.SetAppearance("solidSurfaces", true) and NS.Theme.SetAppearance("solidTexture", ""), "reset failed")
+FlushRegistry()
+Check(not sAch.pattern:IsShown() and sAch.fill:IsShown(), "reset lost the plain fill")
+Check(not heading.pattern:IsShown() and not strips[1].pattern:IsShown(), "reset missed header or bar")
+Check(not sAch.depth or sAch.depth.level == -6, "plain depth layer changed")
+
 -- 7) Combat lockdown refuses SetSolidSurfaceScope without mutating state.
 local inCombat = false
 NS.IsCombatLocked = function() return inCombat end
 inCombat = true
+Check(not NS.Theme.SetAppearance("solidTexture", "background:Wood") and NS.DB.theme.solidTexture == "", "combat texture write")
 Check(not NS.Theme.SetSolidSurfaceScope("windows", false), "combat must refuse SetSolidSurfaceScope")
 Check(NS.DB.theme.solidSurfaceScopes.windows == true, "combat refusal must preserve scope state")
 Check(not NS.Theme.SetSolidSurfaceScope("all", false), "combat must refuse clear all")

@@ -21,6 +21,10 @@ local function Paint(record)
     local state = record.state
     state.fill:SetVertexColor(1, 1, 1, 1)
     state.fill:SetGradient(record.direction, record.colorFrom, record.colorTo)
+    if state.patternActive then
+        state.pattern:SetVertexColor(1, 1, 1, 1)
+        state.pattern:SetGradient(record.direction, record.colorFrom, record.colorTo)
+    end
     -- Record the installed gradient so non-shaded repaints (e.g. solidSurfaces)
     -- replace the per-corner alpha instead of leaving this gradient behind.
     state.gradientFrom = record.colorFrom

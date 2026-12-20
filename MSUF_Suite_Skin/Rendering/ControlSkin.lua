@@ -206,6 +206,7 @@ local function ApplyCosmetics(target, state, kind, spec)
 end
 
 local function RestoreCosmetics(target, state)
+    if state.tabArt then state.tabArt.Restore(target, state) end
     local faded = state.faded
     if not faded then return end
     for region, alpha in pairs(faded) do

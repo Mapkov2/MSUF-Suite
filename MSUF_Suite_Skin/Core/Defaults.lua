@@ -167,6 +167,12 @@ NS.Clamp = Clamp
 NS.BaseColors = midnightColors
 
 NS.SolidSurfaceScopes = { "windows", "options", "mapQuests", "popups", "addons" }
+-- Persist the media type with the name. Background and bar packs can
+-- register identical names, and a profile may arrive before the pack.
+function NS.IsSolidTextureKey(value)
+    return type(value) == "string" and (value == "" or value:match("^background:.+") ~= nil or value:match("^statusbar:.+") ~= nil)
+end
+
 NS.SolidSurfaceOptionsRoots = {
     SettingsPanel = true, AddonList = true, GameMenuFrame = true,
     EditModeManagerFrame = true, EditModeLayoutDialog = true,
@@ -221,6 +227,7 @@ NS.Defaults = {
         materialDepth = 0.14,
         gradientDirection = "VERTICAL",
         solidSurfaces = false,
+        solidTexture = "",
         solidSurfaceScopes = { windows = true, options = true, mapQuests = true, popups = true, addons = true },
         shellOpacity = 1,
         panelOpacity = 1,

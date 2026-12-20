@@ -60,43 +60,74 @@ end
 local function Selected(tab) Update(tab, true) end
 local function Deselected(tab) Update(tab, false) end
 
--- The Contacts window has two fixed tab strips. A late texture tint can
--- restore the native bevel after the first layout. Keep the shown flags:
--- the legacy buttons expose their selection through MiddleActive:IsShown().
-local friendSlices = setmetatable({}, { __mode = "k" })
+-- Both Contacts strips and the Macro tabs use the same nine atlas slices.
+-- Leave visibility alone: legacy tabs expose selection via MiddleActive:IsShown().
+local tabSlices = setmetatable({}, { __mode = "k" })
+local stockAtlas = {
+    ["uiframe-tab-left"] = true, ["_uiframe-tab-center"] = true, ["uiframe-tab-right"] = true,
+    ["uiframe-activetab-left"] = true, ["_uiframe-activetab-center"] = true, ["uiframe-activetab-right"] = true,
+}
 
-local function IsFriendsTab(tab)
+local function IsWindowTab(tab)
     local parent = Safety.Read(tab, "GetParent")
     if not parent then return false end
     local frame = Safety.Field(_G, "FriendsFrame")
     if Safety.Public(frame) and parent == frame then return true end
+    local macro = Safety.Field(_G, "MacroFrame")
+    if Safety.Public(macro) and parent == macro then return true end
     local header = Safety.Field(_G, "FriendsTabHeader")
     if not Safety.Public(header) or not header or Safety.IsForbidden(header) then return false end
     local system = Safety.Field(header, "TabSystem")
     return Safety.Public(system) and parent == system
 end
 
-local FriendsArt = {}
+local TabArt = {}
 
 local function CanFadeSlice(tab, region)
     return Safety.CanDecorate(region, true) and Safety.ReadableScalar(region, "GetParent") == tab
 end
 
-function FriendsArt.Owns(tab, region)
-    local key = friendSlices[region]
-    if not key or not CanFadeSlice(tab, region) or not IsFriendsTab(tab) then return false end
+function TabArt.Owns(tab, region)
+    local key = tabSlices[region]
+    if not key or not CanFadeSlice(tab, region) or not IsWindowTab(tab) then return false end
     local current = tab[key]
     if Safety.Public(current) and current == region then return true end
     -- A replacement can keep the same parent or move to another slot.
-    for i = 1, #FriendsArt.fields do
-        key = FriendsArt.fields[i]
+    for i = 1, #TabArt.fields do
+        key = TabArt.fields[i]
         current = tab[key]
         if Safety.Public(current) and current == region then
-            friendSlices[region] = key
+            tabSlices[region] = key
             return true
         end
     end
     return false
+end
+
+-- A native alpha change need not pass through a Lua setter. Detach the
+-- actual bevel, keeping size, anchors and the top tabs' flipped coordinates.
+local function DetachAtlas(state, region)
+    local atlas = Safety.Read(region, "GetAtlas")
+    if not stockAtlas[atlas] or not Safety.HasMethod(region, "SetAtlas")
+        or not Safety.HasMethod(region, "GetTexture") or not Safety.HasMethod(region, "SetTexture") then return end
+    state.tabAtlases = state.tabAtlases or setmetatable({}, { __mode = "k" })
+    state.tabAtlases[region] = atlas
+    region:SetTexture(nil)
+end
+
+function TabArt.Restore(tab, state)
+    local atlases = state.tabAtlases
+    if not atlases then return end
+    for region, atlas in pairs(atlases) do
+        if TabArt.Owns(tab, region) then
+            local current = Safety.Call(region, "GetTexture")
+            local replacement = Safety.Call(region, "GetAtlas")
+            if Safety.Public(current) and Safety.Public(replacement) and current == nil and replacement == nil then
+                region:SetAtlas(atlas, false, nil, false)
+            end
+        end
+        atlases[region] = nil
+    end
 end
 
 local function Suppress(faded, region, alpha)
@@ -113,9 +144,9 @@ local function NativeOpacity(region, value)
     if not Safety.Public(region) or not Safety.Public(value) then return end
     local tab = Safety.Read(region, "GetParent")
     local state = tab and NS.ControlSkin.states[tab]
-    if not state or not state.enabled or state.tabArt ~= FriendsArt or not state.faded
+    if not state or not state.enabled or state.tabArt ~= TabArt or not state.faded
         or state.faded[region] == nil or not Safety.CanDecorate(tab, state.spec.allowImplicitProtected)
-        or not FriendsArt.Owns(tab, region) then return end
+        or not TabArt.Owns(tab, region) then return end
     local alpha = Safety.Read(region, "GetAlpha")
     if type(alpha) == "number" then Suppress(state.faded, region, alpha) end
 end
@@ -124,17 +155,18 @@ local function NativeTint(region, _, _, _, alpha)
     NativeOpacity(region, alpha)
 end
 
-function FriendsArt.Fade(tab, region, names, index, state, alpha)
+function TabArt.Fade(tab, region, names, index, state, alpha)
     -- Track verified this tab on initial adoption. Later repairs may see
     -- a new parent and must recheck it before touching any replacement.
-    if (state.enabled and not IsFriendsTab(tab)) or not CanFadeSlice(tab, region) then return false end
-    local first = not friendSlices[region]
+    if (state.enabled and not IsWindowTab(tab)) or not CanFadeSlice(tab, region) then return false end
+    local first = not tabSlices[region]
     if first and Safety.ReadableScalar(region, "GetObjectType") ~= "Texture" then return false end
+    if state.faded[region] == nil then DetachAtlas(state, region) end
     -- Do the initial write before installing hooks on the native texture.
     Suppress(state.faded, region, alpha)
-    friendSlices[region] = names[index]
+    tabSlices[region] = names[index]
     if first then
-        FriendsArt.fields = names
+        TabArt.fields = names
         hooksecurefunc(region, "SetAlpha", NativeOpacity)
         hooksecurefunc(region, "SetVertexColor", NativeTint)
     end
@@ -187,7 +219,7 @@ function Tabs.Track(tab, state)
         end
     end
     if state and state.spec.panelTab and state.owner then
-        state.tabArt = IsFriendsTab(tab) and FriendsArt or nil
+        state.tabArt = IsWindowTab(tab) and TabArt or nil
         state.panelSettled = nil
         if Safety.Read(tab, "IsVisible") == true then
             pending[tab] = state.owner

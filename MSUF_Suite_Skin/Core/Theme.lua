@@ -7,19 +7,15 @@ local unpack = unpack
 local Clamp = NS.Clamp
 local IsListed = NS.IsListed
 local microColorSources = NS.MicroColorSources
-local materials = NS.Materials
-local defaultPanelMaterial = materials.panel
-local defaultTheme = NS.Defaults.theme
-local defaultColors = defaultTheme.colors
+local materials, defaultPanelMaterial = NS.Materials, NS.Materials.panel
+local defaultTheme, defaultColors = NS.Defaults.theme, NS.Defaults.theme.colors
 local defaultText = defaultColors.text
-local presetOverrides = NS.PresetOverrides
-local baseColors = NS.BaseColors
+local presetOverrides, baseColors = NS.PresetOverrides, NS.BaseColors
 
 local WHITE = { 1, 1, 1 }
 
-local cachedClassToken
-local cachedClassName
-local cachedClassColor
+local cachedClassToken, cachedClassName, cachedClassColor
+local microBeforePreset, microBeforeProfile
 
 local function Mix(first, second, amount)
     return Clamp(first + (second - first) * amount, 0, 1)
@@ -221,10 +217,7 @@ local function ApplyClassColors(profile, capture)
 end
 Theme.ApplyClassColors = ApplyClassColors
 
--- Replaces a profile's palette with the base colors plus these overrides.
--- Micro Bar colors are first-class editable tokens, but a complete palette
--- or look change should still produce a coherent result: tokens the palette
--- does not author are re-seeded from their base roles.
+-- Full palettes seed missing Micro Bar colors from their base roles.
 local function InstallPalette(profile, overrides)
     local colors = NS.CopyValue(NS.BaseColors)
     for key, value in pairs(overrides) do
@@ -264,7 +257,6 @@ local function InstallLook(profile, look, lookName)
     profile.theme.preset = look.palette
     profile.theme.look = lookName
 end
-
 -- Prepare an installer profile without repainting or mutating the active one.
 function Theme.StyleProfile(profile, lookName)
     local look = NS.LookPresets[lookName]
@@ -276,6 +268,10 @@ function Theme.StyleProfile(profile, lookName)
 end
 
 function Theme.GetColorTable(key)
+    local pending = NS.Registry.beforeColorFlush
+    if pending and pending[key] and NS.DB and pending.palette == NS.DB.theme.colors and NS.IsCombatLocked() then
+        return pending[key]
+    end
     local source = microColorSources[key]
     if source then
         local db = NS.DB
@@ -381,18 +377,13 @@ function Theme.GetMaterialOpacity(material, scope)
 end
 
 function Theme.GetBorderOpacity()
-    local db = NS.DB
-    local theme = db and db.theme or defaultTheme
-    return theme.borderOpacity
+    return (NS.DB and NS.DB.theme or defaultTheme).borderOpacity
 end
 
--- Looks whose own palette colours the Micro Bar's modern style (instead of
--- the named Midnight palette, see GetColorTable).
+-- These looks use their own palette on the modern Micro Bar.
 local lookMicroColors = { cleanModern = true, classColor = true, modernUI2010 = true }
 
--- A hand edit (a colour, palette, opacity or geometry) turns the look into a
--- custom one. A modern Micro Bar that showed the look's own colours keeps
--- showing them: it follows the installed tokens from now on.
+-- Hand edits preserve the look's modern Micro Bar colors through the installed tokens.
 local function DetachLook()
     local theme = NS.DB.theme
     local micro = NS.DB.icons and NS.DB.icons.microMenu
@@ -404,7 +395,20 @@ local function DetachLook()
     theme.look = "custom"
 end
 
+-- A native row can be recycled while the picker repaint waits for combat
+-- to end. Preserve the first RGBA for that batch. The outline is synchronous.
+local function BeforeColorWrite(key)
+    if key == "windowOutline" then return end
+    local pending, palette = NS.Registry.beforeColorFlush, NS.DB.theme.colors
+    if not pending or pending.palette ~= palette then
+        pending = { palette = palette }
+        NS.Registry.beforeColorFlush = pending
+    end
+    if not pending[key] then pending[key] = { Theme.GetColor(key) } end
+end
+
 local function WriteColor(key, r, g, b, a)
+    BeforeColorWrite(key)
     local color = NS.DB.theme.colors[key]
     color[1] = math.max(0, math.min(1, tonumber(r) or color[1]))
     color[2] = math.max(0, math.min(1, tonumber(g) or color[2]))
@@ -412,12 +416,9 @@ local function WriteColor(key, r, g, b, a)
     color[4] = math.max(0, math.min(1, tonumber(a) or color[4]))
 end
 
--- The setters below run on every slider tick and color-picker move: the
--- surfaces they affect repaint once on the next frame (Registry.QueueRefresh).
+-- Slider and picker edits repaint once on the next frame (Registry.QueueRefresh).
 function Theme.SetColor(key, r, g, b, a)
-    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then
-        return false
-    end
+    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
     -- A picked color replaces the class color.
     local flags = NS.DB.theme.classColors
@@ -439,11 +440,8 @@ function Theme.IsClassColor(key)
     return flags and flags[key] == true or false
 end
 
--- A plain on/off over the color: on keeps the color underneath (classColorBase) and paints the class color, off
--- brings that color back. Neither is a hand edit: the look stays (a picked color, SetColor, ends the class color).
-local microBeforePreset, microBeforeProfile
+-- SetClassColor always initializes the flags before checking them.
 local function AnyMicroClassColor(flags)
-    if type(flags) ~= "table" then return false end
     for key, on in pairs(flags) do
         if on == true and microColorSources[key] then return true end
     end
@@ -456,6 +454,7 @@ function Theme.SetClassColor(key, on)
     theme.classColors, theme.classColorBase = theme.classColors or {}, theme.classColorBase or {}
     local color, base = theme.colors[key], theme.classColorBase[key] or {}
     if (theme.classColors[key] == true) == (on == true) then return true end
+    BeforeColorWrite(key)
     if on == true then
         CopyChannels(color, base)
         theme.classColorBase[key], theme.classColors[key] = base, true
@@ -477,12 +476,13 @@ function Theme.SetClassColor(key, on)
     return true
 end
 
--- Undoes a cancelled color edit: the color and the palette and look names
--- that SetColor replaced return together, announced once.
-function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor)
-    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then
-        return false
-    end
+function Theme.MicroPresetBeforeClassColor()
+    return microBeforeProfile == NS.DB and microBeforePreset or false
+end
+
+-- Undo a picker edit including the preset underneath any class override.
+function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor, priorBar)
+    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
     if classColor ~= nil then
         NS.DB.theme.classColors = NS.DB.theme.classColors or {}
@@ -491,6 +491,7 @@ function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classCol
     NS.DB.theme.preset = preset or NS.DB.theme.preset
     NS.DB.theme.look = look or NS.DB.theme.look
     if microPreset and NS.DB.icons and NS.DB.icons.microMenu then NS.DB.icons.microMenu.preset = microPreset end
+    if priorBar ~= nil then microBeforePreset, microBeforeProfile = priorBar or nil, priorBar and NS.DB or nil end
     NS.Registry.QueueRefresh(key)
     NS.Registry.NotifyListeners("color", key)
     return true
@@ -656,8 +657,11 @@ function Theme.SetAppearance(key, value)
         NS.DB.theme[key] = value
         return NS.Registry.NotifyListeners("tooltipStyle", key)
     end
-    if key == "solidSurfaces" or key == "flatBlizzardButtons" then
-        if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end
+    if key == "solidSurfaces" or key == "flatBlizzardButtons" or key == "solidTexture" then
+        if not NS.Safety.Public(value) then return false end
+        if key == "solidTexture" then
+            if not NS.IsSolidTextureKey(value) then return false end
+        elseif type(value) ~= "boolean" then return false end
         if NS.DB.theme[key] == value then return true end
         NS.DB.theme[key] = value
         NS.Registry.QueueRefresh()
@@ -677,8 +681,7 @@ function Theme.SetAppearance(key, value)
     if key == "readableValues" then
         if type(value) ~= "boolean" then return false end
         NS.DB.theme[key] = value
-        -- Value fonts and symbols are painted by the Suite modules and the
-        -- preview. This setting has no native surface or scroll-motion work.
+        -- Value fonts and symbols need only module and preview repaints.
         return NS.Registry.NotifyListeners("readability", key)
     end
     if key == "menuAnimations" or key == "reduceMotion" or key == "dropdownDimming"
@@ -739,13 +742,14 @@ function Theme.SetWindowRounding(key, value)
     return true
 end
 
+function Theme.PaletteProfile(profile, name)
+    InstallPalette(profile, ResolvePaletteOverrides(name, name == "classColor"))
+    profile.theme.preset = name
+end
 function Theme.ApplyPreset(presetName)
-    if NS.IsCombatLocked() or not NS.PresetOverrides[presetName] then
-        return false
-    end
+    if NS.IsCombatLocked() or not NS.PresetOverrides[presetName] then return false end
     DetachLook()
-    InstallPalette(NS.DB, ResolvePaletteOverrides(presetName, presetName == "classColor"))
-    NS.DB.theme.preset = presetName
+    Theme.PaletteProfile(NS.DB, presetName)
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("theme", "preset")
     return true
@@ -792,9 +796,7 @@ function Theme.RefreshDynamicLook()
 end
 
 function Theme.ResetColors()
-    if NS.IsCombatLocked() then
-        return false
-    end
+    if NS.IsCombatLocked() then return false end
     DetachLook()
     microBeforePreset, microBeforeProfile = nil, nil
     NS.Database.ResetColors()

@@ -21,6 +21,9 @@ SUITE_OPTIONS_FIXTURE = true
 SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local M, W, T, S, Suite, optionsNS = F.M, F.W, F.T, F.S, F.Suite, F.optionsNS
+-- Stand in for Blizzard's menu click sound when this fixture opens the inspector.
+SOUNDKIT = SOUNDKIT or { IG_MAINMENU_OPTION_CHECKBOX_ON = 1 }
+PlaySound = PlaySound or function() end
 C_AddOns.GetNumAddOns = function() return 0 end
 -- Menu2's W.SettingsRows also returns its widgets in row order (grid.list); the editor's
 -- plain rows (Menu/EditorSettingRows.lua PlainRows) read that list.
@@ -648,6 +651,31 @@ do
     Check(reset:IsShown(), "the changed window buttons offer no reset")
     ClickReset(reset)
     Check(skin.DB.icons.windowActions.closeStyle == "bare", "window-button reset did not restore the Suite X")
+end
+
+do
+    skin.SharedMedia.library = {
+        List = function() return { "Linen" } end,
+        Fetch = function(_, kind) return kind .. ".blp" end,
+    }
+    skin.Theme.IsAllSolidSurfaces = function() return skin.DB.theme.solidSurfaces end
+    BuildSkinPage()
+    local key = "skin:theme.solidTexture"
+    local texture = Control(Skinning, key)
+    local solid = Control(Skinning, "skin:theme.solidSurfaces")
+    Repaint()
+    Check(texture and texture.rowKind == "dropdown" and texture.get() == "" and not texture.enabled, "glass texture gate")
+    solid.set(true)
+    Repaint()
+    local choices = optionsNS.SkinningStore.Row(key).values()
+    Check(texture.enabled and choices[1].value == "" and choices[2].value == "background:Linen"
+        and choices[3].value == "statusbar:Linen" and choices[3].texturePreview == "statusbar.blp", "texture choices")
+    texture.set(choices[2].value)
+    Check(skin.DB.theme.solidTexture == "background:Linen" and optionsNS.SkinningStore.Changed(key), "texture setter")
+    Check(Skinning.nav.SelectPart("material"), "material part missing")
+    Repaint()
+    ClickReset(Skinning.nav.ui.inspector.statusReset)
+    Check(texture.get() == "" and not solid.get(), "material reset kept its texture")
 end
 
 ------------------------------------------------------------------ Scroll behavior and its independent bounce toggle

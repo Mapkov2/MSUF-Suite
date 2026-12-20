@@ -106,14 +106,22 @@ local edges = {
 }
 
 local function PaintSurface(menu)
-    -- Generate runs once per popup lease. Blizzard detaches these five regions on close.
+    -- Blizzard detaches every leased region when the popup closes.
     local fill = menu:AttachTexture()
     fill:SetDrawLayer("BACKGROUND")
     fill:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -1, 1)
     local pr, pg, pb, pa = NS.Theme.GetColor("popup")
-    if NS.Theme.IsSolidScope("popups") then pa = 1 end
-    fill:SetColorTexture(pr, pg, pb, pa)
+    local solid = NS.Theme.IsSolidScope("popups")
+    fill:SetColorTexture(pr, pg, pb, solid and 1 or pa)
+    local asset = solid and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "" and NS.SharedMedia.SolidTexture()
+    if asset then
+        local pattern = menu:AttachTexture()
+        pattern:SetDrawLayer("BACKGROUND", 1)
+        pattern:SetAllPoints(fill)
+        pattern:SetTexture(asset)
+        pattern:SetVertexColor(pr, pg, pb, 1)
+    end
     local r, g, b, a = NS.Theme.GetColor("border")
     for _, edge in ipairs(edges) do
         local line = menu:AttachTexture()

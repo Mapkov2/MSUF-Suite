@@ -63,7 +63,10 @@ local function Paint(record)
         record.inset = state.spec.inset
     end
     local fillAlpha, edgeAlpha, depthAlpha = record.fillAlpha * reveal, record.edgeAlpha * reveal, record.depthAlpha * reveal
-    if record.paintedFillAlpha ~= fillAlpha then state.fill:SetAlpha(fillAlpha) end
+    if record.paintedFillAlpha ~= fillAlpha then
+        state.fill:SetAlpha(fillAlpha)
+        if state.patternActive then state.pattern:SetAlpha(fillAlpha) end
+    end
     if record.paintedEdgeAlpha ~= edgeAlpha then state.edge:SetAlpha(edgeAlpha) end
     if state.depth and record.paintedDepthAlpha ~= depthAlpha then state.depth:SetAlpha(depthAlpha) end
     record.paintedFillAlpha, record.paintedEdgeAlpha, record.paintedDepthAlpha = fillAlpha, edgeAlpha, depthAlpha

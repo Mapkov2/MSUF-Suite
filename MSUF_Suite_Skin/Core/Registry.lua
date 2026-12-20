@@ -197,6 +197,9 @@ local function HasQueuedWork()
 end
 
 local function RefreshQueuedSurfaces()
+    -- Flush only gets here after combat. Release the pre-edit palette
+    -- before any queued surface or listener reads the new colors.
+    Registry.beforeColorFlush = nil
     local dispatch = NS.Safety.Dispatch
     if queuedAll then
         queuedAll = false

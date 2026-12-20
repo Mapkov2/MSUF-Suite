@@ -328,3 +328,112 @@ function Geometry.ConfigureShape(texture, asset, geometry, alwaysApply)
     -- Only nil denotes a fresh texture. False never satisfies a token cache hit.
     appliedShapes[texture] = token or false
 end
+
+-- Keep the opaque shape under the selected texture, including transparent
+-- media. Anchor both regions to the fill so they follow insets and motion.
+local function NewPattern(state)
+    local pattern = state.target:CreateTexture(nil, "BACKGROUND", nil, -6)
+    pattern:SetAllPoints(state.fill)
+    local mask = state.target:CreateMaskTexture(nil, "BACKGROUND")
+    mask:SetAllPoints(state.fill)
+    pattern:AddMaskTexture(mask)
+    state.pattern, state.patternMask = pattern, mask
+    state.patternSlices = NS.Safety.HasMethod(mask, "SetTextureSliceMargins")
+        and NS.Safety.HasMethod(mask, "ClearTextureSlice") and NS.Safety.HasMethod(mask, "SetTextureSliceMode")
+    return pattern
+end
+
+local function PatternMask(state, geometry)
+    if state.patternShape == geometry then return end
+    state.patternShape = geometry
+    local mask = state.patternMask
+    if state.patternSlices then
+        Geometry.ConfigureShape(mask, geometry.fill, geometry)
+    else
+        mask:SetTexture(geometry.fill, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    end
+end
+
+-- Keep the optional relief above the texture. Plain surfaces retain their
+-- usual sublevel so existing adapters paint in the same order.
+local function PatternDepth(state, active)
+    if state.depth and state.patternDepth ~= active then
+        state.depth:SetDrawLayer("BACKGROUND", active and -5 or -6)
+        state.patternDepth = active
+    end
+end
+
+local function SetPatternAsset(state, asset)
+    if state.patternAsset == asset then return true end
+    if state.pattern:SetTexture(asset) == false then
+        state.patternAsset = nil
+        state.pattern:Hide()
+        return false
+    end
+    state.patternAsset = asset
+    return true
+end
+
+-- Some adapters paint an opaque band over the shell. Its owner supplies the
+-- clipping and visibility of the fill and its optional texture together.
+function Geometry.PaintBand(state, target, solid, layer, level, r, g, b)
+    local asset = solid and NS.SharedMedia.SolidTexture()
+    state.patternActive = false
+    if not asset then return end
+    if not state.pattern then
+        if not NS.Safety.CanCreateRegions(target, not NS.IsCombatLocked()) then return end
+        state.pattern = target:CreateTexture(nil, layer, nil, level)
+        state.pattern:SetAllPoints(state.fill)
+    end
+    if SetPatternAsset(state, asset) then
+        state.pattern:SetVertexColor(r, g, b, 1)
+        state.patternActive = true
+    end
+end
+
+local barBackground = { microBar = true, microBarForever = true, microBarModern = true, microBarDark = true }
+
+-- A navigation material may be a window header or a tab. Only the adapter
+-- knows which non-structural surfaces form part of the window background.
+local function IsBackground(state, structural)
+    local spec = state.spec
+    if state.kind == "button" or spec.listItem or spec.interactive or spec.activeRole
+        or spec.resolveFill or spec.fillVisible == false then return false end
+    if not (structural or spec.backgroundSurface or barBackground[spec.role]) then return false end
+    -- The preview uses clickable handles even for its sample window and panels.
+    if spec.ownedArt then return true end
+    local kind = NS.Safety.Read(state.target, "GetObjectType")
+    return kind ~= "Button" and kind ~= "CheckButton" and kind ~= "EditBox"
+end
+
+function Geometry.PaintPattern(state, material, structural)
+    local asset = NS.Theme.IsSolidScope(state.solidScope) and IsBackground(state, structural)
+        and NS.SharedMedia.SolidTexture()
+    state.patternActive = false
+    if not asset then
+        if state.pattern then
+            state.pattern:Hide()
+            PatternDepth(state, false)
+        end
+        return
+    end
+    local pattern = state.pattern or NewPattern(state)
+    PatternMask(state, state.geometry)
+    if not SetPatternAsset(state, asset) then
+        PatternDepth(state, false)
+        return
+    end
+    if state.gradientFrom then
+        local theme = NS.DB.theme
+        local finish = theme.gradient and state.gradientTo or state.gradientFrom
+        pattern:SetVertexColor(1, 1, 1, 1)
+        pattern:SetGradient(theme.gradientDirection or "VERTICAL", state.gradientFrom, finish)
+    else
+        local color = NS.Theme.GetColorTable(material.from)
+        pattern:SetVertexColor(color[1], color[2], color[3], 1)
+    end
+    state.patternActive = true
+    PatternDepth(state, true)
+    pattern:SetAlpha(state.fill:GetAlpha())
+    pattern:SetShown(state.fill:IsShown())
+end

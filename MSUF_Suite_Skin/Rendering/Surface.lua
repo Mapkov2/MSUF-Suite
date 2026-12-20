@@ -125,7 +125,7 @@ local function RoleForState(state)
     return state.spec.role or "panel"
 end
 
-local function SupportsDepth(state)
+local function IsStructural(state)
     if state.kind == "button" or state.spec.listItem == true then return false end
     return structuralRoles[RoleForState(state)] == true
 end
@@ -133,7 +133,7 @@ end
 local function RefreshDepth(state, geometry, material, suppressFill)
     if state.preparedShell then state.preparedDepth = nil end
     if state.kind == "button" or state.spec.listItem == true or state.spec.fillVisible == false
-        or state.spec.depth == false or suppressFill or not SupportsDepth(state) or not geometry.hoverEdge then
+        or state.spec.depth == false or suppressFill or not IsStructural(state) or not geometry.hoverEdge then
         if state.depth then state.depth:Hide() end
         return
     end
@@ -208,7 +208,7 @@ local function HasFilledStructuralSurfaceAncestor(state)
         local ancestor = Registry.GetSurface(current)
         -- A flattened ancestor already has another filled ancestor. Thus the
         -- first visible structural fill establishes the same composited base.
-        if ancestor and not ancestor.preparedShell and ancestor.visible ~= false and ancestor.spec.fillVisible ~= false and SupportsDepth(ancestor) then
+        if ancestor and not ancestor.preparedShell and ancestor.visible ~= false and ancestor.spec.fillVisible ~= false and IsStructural(ancestor) then
             return true
         end
     end
@@ -247,7 +247,7 @@ local function SurfaceTokens(state)
     local appearanceKey = spec.appearanceToken or false
     local isButton = state.kind == "button"
     local hasHover = not isButton and state.hoverOverlay ~= nil
-    local hasDepth = SupportsDepth(state)
+    local hasDepth = IsStructural(state)
     local flags = (spec.selectionEdge and 1 or 0) + (isButton and 2 or 0)
         + (hasHover and 4 or 0) + (hasDepth and 8 or 0) + (spec.resolveFill and 16 or 0)
     local byActive = sharedTokensByRole[role]
@@ -425,12 +425,8 @@ local function ShowLayers(state, edgeAsset, hideFill)
 end
 
 local function RefreshState(state, checked)
-    -- Only SetActive/SetVisible pass their immediately preceding guard.
-    -- Between that read and this call they change owned scalar state only;
-    -- Attach and explicit refreshes always obtain a fresh protection answer.
-    if not checked and not CanRefreshState(state) then
-        return false
-    end
+    -- Only SetActive/SetVisible can reuse their immediately preceding guard.
+    if not checked and not CanRefreshState(state) then return false end
     if state.syncNativeSelected then
         local selected = ReadNativeSelected(state.target)
         if selected ~= nil then
@@ -438,9 +434,11 @@ local function RefreshState(state, checked)
         end
     end
     local spec = state.spec
-    -- Buttons and pooled rows need ancestry only when a solid fill can use it.
+    -- A panel can change ancestors between paints. Only mixed scopes need a fresh walk.
     if state.kind == "button" or spec.listItem then
         state.solidScope = NS.DB.theme.solidSurfaces and NS.ResolveSolidScope(state.target, spec) or spec.solidScope
+    elseif not state.solidScope or (NS.DB.theme.solidSurfaces and not Theme.IsAllSolidSurfaces()) then
+        state.solidScope = NS.ResolveSolidScope(state.target, spec)
     end
     local geometry = Geometry.Resolve(spec)
     state.geometry = geometry
@@ -481,6 +479,9 @@ local function RefreshState(state, checked)
     if state.kind == "button" then RefreshButtonState(state, geometry) end
     if state.hoverOverlay then RefreshInteractiveHover(state, geometry) end
     ShowLayers(state, edgeAsset, hideIdleListFill or suppressNestedGlassFill or hideSquareChrome)
+    if state.pattern or (NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
+        Geometry.PaintPattern(state, material, IsStructural(state))
+    end
     state.filledGlassAncestor = filledGlassAncestor -- nil is independent, false must notice a later parent.
     state.paintGeneration = state.tokens.paint
     OnPainted(state)
@@ -503,8 +504,7 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
         if state.preparedShell then
             state.preparedShell, state.preparedFill, state.preparedEdge, state.preparedDepth = nil, nil, nil, nil
         end
-        state.spec = spec or state.spec
-        if not deferRefresh then state.solidScope = NS.ResolveSolidScope(target, state.spec) end
+        state.spec, state.solidScope = spec or state.spec, nil
         if state.pendingVisible then
             NS.CombatGate.Cancel(state.pendingVisible)
             state.pendingVisible = nil
@@ -531,8 +531,7 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
 
     state = {
         target = target, spec = spec or {}, inset = spec and spec.inset,
-        solidScope = not deferRefresh and NS.ResolveSolidScope(target, spec) or nil, preparedShell = prepareShell,
-        fill = fill, edge = edge, visible = true, refresh = RefreshState,
+        fill = fill, edge = edge, visible = true, refresh = RefreshState, preparedShell = prepareShell,
     }
     if not deferRefresh then
         EnsureInteractiveHover(target, state)
@@ -581,6 +580,7 @@ function Surface.Ensure(target, spec, prepareShell, refreshText)
             if not CanPaint(target, spec) then return end
             state.preparedShell = nil
             if state.preparedFill then state.fill:Show() end
+            if state.preparedFill and state.patternActive then state.pattern:Show() end
             if state.preparedEdge then state.edge:Show() end
             if state.preparedDepth then state.depth:Show() end
             state.preparedFill, state.preparedEdge, state.preparedDepth = nil, nil, nil

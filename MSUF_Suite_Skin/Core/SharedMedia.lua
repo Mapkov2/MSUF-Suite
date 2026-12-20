@@ -39,10 +39,38 @@ for index = 1, #bars do
     LSM:Register("statusbar", "MapkoSkin - " .. label, NS.path .. "Media\\Bars\\" .. file)
 end
 
+local solidKey, solidPath
+function SharedMedia.SolidTexture()
+    local key = NS.DB.theme.solidTexture
+    if not key or key == "" then return nil end
+    if key ~= solidKey then
+        local kind, name = key:match("^(%a+):(.+)$")
+        local path = kind and LSM:Fetch(kind, name, true)
+        solidKey = key
+        solidPath = (type(path) == "string" and path ~= "" or type(path) == "number") and path or nil
+    end
+    return solidPath
+end
+
+local function RefreshSolidTexture()
+    if not NS.DB or not NS.DB.theme or not NS.DB.theme.solidSurfaces then return end
+    NS.Registry.QueueRefresh()
+    NS.Registry.NotifyListeners("appearance", "solidTexture")
+end
+
 -- If a selected font is registered after MapkoSkin initializes, reapply it
 -- through the normal OOC typography path. The catalog itself is already shared
 -- by LibSharedMedia, so unrelated registrations need no runtime work.
 function SharedMedia:OnRegistered(_, mediaType, key)
+    if solidKey and (mediaType == "background" or mediaType == "statusbar") and type(key) == "string" then
+        local selected = mediaType .. ":" .. key
+        if solidKey == selected then
+            solidKey, solidPath = nil, nil
+            if NS.DB and NS.DB.theme and NS.DB.theme.solidTexture == selected and NS.DB.theme.solidSurfaces then
+                NS.CombatGate.RunOrDefer("skin:solid-texture", RefreshSolidTexture)
+            end
+        end
+    end
     if mediaType == "statusbar" and NS.TooltipVitals then
         NS.TooltipVitals.MediaRegistered(key)
         return

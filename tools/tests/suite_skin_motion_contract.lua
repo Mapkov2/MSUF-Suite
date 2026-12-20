@@ -1306,9 +1306,30 @@ do
         local pendingTabs, settle = HoldNextFrame()
         local friends, recent = Tab(header, true), Tab(header, false)
         local contacts, raid = Tab(FriendsFrame, true), Tab(FriendsFrame, false)
+        local oldMacro = MacroFrame
+        MacroFrame = Target("Frame", UIParent)
+        local macros = Tab(MacroFrame, true)
+        local atlas = "_uiframe-activetab-center"
+        for _, tab in ipairs({ friends, contacts, macros }) do
+            local part = Slice(tab)
+            part.atlas = atlas
+            function part:GetAtlas() return self.atlas end
+            function part:GetTexture() return self.atlas and 1000 end
+            function part:SetTexture(value) self.atlas = value end
+            function part:SetAtlas(value, resize) assert(not resize) self.atlas = value end
+            tab.MiddleActive = part
+            Check(NS.ControlSkin.ApplyTab(tab, owner, spec), "tab template adoption failed")
+        end
         local peer = Tab(UIParent, false)
         settle()
         Check(#pendingTabs == 1, "initial tabs used separate jobs")
+        for _, tab in ipairs({ friends, contacts, macros }) do
+            local part = tab.MiddleActive
+            -- A client-side alpha change does not run Lua SetAlpha post-hooks.
+            part.alpha = 1
+            Check(part:IsShown() and not part:GetTexture(), "native tab bevel still drawable before first click")
+        end
+        macros.MiddleActive:SetAtlas("foreign-art")
         local later, done = HoldNextFrame()
         for _, tab in ipairs({ friends, recent, contacts, raid }) do
             local surface = assert(NS.Registry.GetSurface(tab))
@@ -1370,6 +1391,9 @@ do
         NS.ControlSkin.DisableOwner(owner)
         Check(friends.Left:GetAlpha() == 0.6 and friends.Middle:GetAlpha() == 0.7 and raid.MiddleActive:GetAlpha() == 0.8
             and contacts.Left:GetAlpha() == 0.5, "tab release failed to preserve the latest native opacity")
+        Check(friends.MiddleActive:GetAtlas() == atlas and contacts.MiddleActive:GetAtlas() == atlas
+            and macros.MiddleActive:GetAtlas() == "foreign-art", "tab release lost original or foreign artwork")
+        MacroFrame = oldMacro
         Check(raid.Right:GetAlpha() == 0 and raid.Left:GetAlpha() == 0, "release changed a foreign or native zero")
         friends.Left:SetAlpha(0.85)
         Check(friends.Left:GetAlpha() == 0.85, "disabled Friends owner still suppressed art")
