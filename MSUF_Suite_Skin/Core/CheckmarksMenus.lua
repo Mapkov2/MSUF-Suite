@@ -98,9 +98,26 @@ function Checkmarks.UntrackDropdown(button)
 end
 
 -- Native dropdowns restore their normal gold on hover, press and menu edges.
+-- Keep the hook installation separate from its current Settings owner.
+local settingsOwners = setmetatable({}, { __mode = "kv" })
+local function ActiveSettings(control)
+    local state = settingsOwners[control]
+    if state and state.active and NS.DB and NS.DB.enabled and CanTrack(control) then return state end
+end
+
+local function PaintSettingButton(state, button)
+    local label = Field(button, "Text") or Getter(button, "GetFontString")
+    if label then
+        local role = Safety.Read(button, "IsEnabled") == false and "disabled" or "text"
+        BlizzardYellow.SetSettingsText(state.labels, label, role)
+    end
+end
+
 -- Keep one post-hook per adopted control; released owners leave it inert.
 local dropdownStateHooks = setmetatable({}, { __mode = "k" })
 local function OnDropdownStateChanged(button)
+    local settings = ActiveSettings(button)
+    if settings then PaintSettingButton(settings, button) end
     local state = Checkmarks.dropdowns[button]
     if not state or not CanTrack(button) or not NS.DB or not NS.DB.enabled then return end
     BlizzardYellow.TrackDropdown(button)
@@ -162,10 +179,84 @@ local function CategorySelected(row)
     return shown == nil or shown == true
 end
 
+-- Only watch the Settings templates. Pooled menu entries and global font
+-- objects have no Settings owner and never receive any of these hooks.
+local settingsTextHooks = setmetatable({}, { __mode = "k" })
+local sliderLabels = { "LeftText", "RightText", "TopText", "MinText", "MaxText" }
+
+local function WatchSetting(state, control, method, handler)
+    if not CanTrack(control) or NS.IsCombatLocked() then return end
+    if not settingsTextHooks[control] then
+        if not Safety.HasMethod(control, method) then return end
+        hooksecurefunc(control, method, Safety.Isolated(handler))
+        settingsTextHooks[control] = true
+    end
+    settingsOwners[control] = state
+end
+
+local function OnSettingButtonChanged(button)
+    local state = ActiveSettings(button)
+    if state then PaintSettingButton(state, button) end
+end
+
+local function TrackSettingButton(state, button)
+    if not CanTrack(button) then return end
+    PaintSettingButton(state, button)
+    if NS.IsCombatLocked() then return end
+    settingsOwners[button] = state
+    if not settingsTextHooks[button] and Safety.HasMethod(button, "HookScript") then
+        local handler = Safety.Isolated(OnSettingButtonChanged)
+        button:HookScript("OnEnter", handler)
+        button:HookScript("OnLeave", handler)
+        button:HookScript("OnEnable", handler)
+        button:HookScript("OnDisable", handler)
+        settingsTextHooks[button] = true
+    end
+end
+
+local function PaintSlider(state, slider, enabled)
+    local role = enabled == false and "disabled" or "text"
+    for i = 1, #sliderLabels do
+        BlizzardYellow.SetSettingsText(state.labels, Field(slider, sliderLabels[i]), role, true)
+    end
+end
+
+local function PaintSettingsControl(state, root, enabled)
+    local role = enabled == false and "disabled" or "text"
+    BlizzardYellow.SetSettingsText(state.labels, Field(root, "Text"), role)
+    BlizzardYellow.SetSettingsText(state.labels, Field(root, "Title"), "title")
+    TrackSettingButton(state, Field(root, "Button"))
+    if Field(root, "Button1") then
+        BlizzardYellow.SetSettingsText(state.labels, Field(root, "Label"), role)
+        TrackSettingButton(state, Field(root, "Button1"))
+        TrackSettingButton(state, Field(root, "Button2"))
+    end
+    local control = Field(root, "Control")
+    BlizzardYellow.SetSettingsText(state.labels, Field(control, "Label"), role)
+    local dropdown = Field(control, "Dropdown") or Field(root, "Dropdown")
+    if CanTrack(dropdown) then
+        PaintSettingButton(state, dropdown)
+        if not NS.IsCombatLocked() then
+            settingsOwners[dropdown] = state
+            TrackDropdownState(dropdown)
+        end
+    end
+end
+
+local function OnCategoryStateChanged(row)
+    local state = ActiveSettings(row)
+    if state then BlizzardYellow.SetSettingsText(state.labels, Field(row, "Label"), "text") end
+end
+
 local function SkinSettingsCategoryRow(state, row)
     if not state.active or not NS.DB or not NS.DB.enabled
         or not row or not CanTrack(row) then
         return false
+    end
+    local label = Field(row, "Label")
+    if label then
+        WatchSetting(state, row, "UpdateStateInternal", OnCategoryStateChanged)
+        BlizzardYellow.SetSettingsText(state.labels, label, "text")
     end
     -- The Settings ScrollBox dispatches its header and spacer Frame templates
     -- through the same initializer callback as actual category Buttons. Only
@@ -183,32 +274,32 @@ local function TrackSettingsButton(button, owner)
     return Checkmarks.TrackButton(button, owner)
 end
 
--- Changing a parent setting (for example Master Volume) can re-evaluate
--- dependent rows without reinitializing the ScrollBox. Both DisplayEnabled
--- and the native slider's SetEnabled write their text colors again.
-local settingsTextHooks = setmetatable({}, { __mode = "k" })
-
 local function OnSettingsTextStateChanged(control, enabled)
-    if not Safety.Public(enabled) or not enabled then return end
-    local state = settingsTextHooks[control]
-    if state and state.active and CanTrack(control) then
-        BlizzardYellow.TrackFrame(control)
-    end
+    if not Safety.Public(enabled) then return end
+    local state = ActiveSettings(control)
+    if state then PaintSettingsControl(state, control, enabled) end
 end
 
-local function TrackSettingsTextState(state, control, method)
-    if not CanTrack(control) then return end
-    if not settingsTextHooks[control] then
-        if not Safety.HasMethod(control, method) then return end
-        hooksecurefunc(control, method, Safety.Isolated(OnSettingsTextStateChanged))
-    end
-    settingsTextHooks[control] = state
+local function OnSliderStateChanged(slider, enabled)
+    if not Safety.Public(enabled) then return end
+    local state = ActiveSettings(slider)
+    if state then PaintSlider(state, slider, enabled) end
 end
 
 local function TrackSettingsControlTree(state, root)
-    if not state or not state.active or not root then return false end
-    TrackSettingsTextState(state, root, "DisplayEnabled")
-    TrackSettingsTextState(state, Field(root, "SliderWithSteppers"), "SetEnabled")
+    if not state or not state.active or not CanTrack(root) then return false end
+    WatchSetting(state, root, "DisplayEnabled", OnSettingsTextStateChanged)
+    local slider = Field(root, "SliderWithSteppers")
+    WatchSetting(state, slider, "SetEnabled", OnSliderStateChanged)
+    local control = Field(root, "Control")
+    local dropdown = Field(control, "Dropdown") or Field(root, "Dropdown")
+    local enabled = Safety.Read(Field(root, "Checkbox") or dropdown or Field(root, "Button"), "IsEnabled")
+    if slider then
+        local active = Safety.Read(slider, "IsSliderEnabled")
+        PaintSlider(state, slider, active)
+        if enabled == nil then enabled = active end
+    end
+    PaintSettingsControl(state, root, enabled)
     return (WalkControlTree(root, state.owner, 4, 96, false, TrackSettingsButton))
 end
 
@@ -255,8 +346,18 @@ local function RefreshSettingsTabs(state)
     local panel = state.settingsPanel
     if not panel then return false end
     local changed = false
+    local header = state.settingsHeader
+    local title = Field(Field(panel, "NineSlice"), "Text")
+    if title then BlizzardYellow.SetSettingsText(state.labels, title, "title") end
+    if header then
+        BlizzardYellow.SetSettingsText(state.labels, Field(header, "Title"), "title")
+        TrackSettingButton(state, Field(header, "DefaultsButton"))
+    end
+    TrackSettingButton(state, Field(panel, "CloseButton"))
+    TrackSettingButton(state, Field(panel, "ApplyButton"))
     for index = 1, #SETTINGS_TAB_KEYS do
         local tab = Field(panel, SETTINGS_TAB_KEYS[index])
+        TrackSettingButton(state, tab)
         if tab and NS.ControlSkin.IsApplied(tab) then
             changed = NS.ControlSkin.Refresh(tab) == true or changed
         end
@@ -306,6 +407,7 @@ function Checkmarks.UntrackSettingsCategories(categoryList)
     if not state then return false end
     ReleaseSettingsMotion(state)
     state.active = false
+    if next(state.labels) then BlizzardYellow.ReleaseSettings(state.labels) end
     EventRegistry:UnregisterCallback(SETTINGS_CATEGORY_EVENT, state)
     if state.scrollRegistered and CanUnregister(state.scrollBox) then
         state.scrollBox:UnregisterCallback(state.scrollEvent, state)
@@ -346,8 +448,7 @@ local function RegisterSettingsCallbacks(state)
 end
 
 function Checkmarks.TrackSettingsCategories(categoryList, owner, settingsPanel)
-    if not NS.DB or not NS.DB.enabled or not CanTrack(categoryList)
-        or not CanTrack(categoryList) then
+    if not NS.DB or not NS.DB.enabled or not CanTrack(categoryList) then
         return false
     end
     local scrollBox = Field(categoryList, "ScrollBox")
@@ -372,7 +473,10 @@ function Checkmarks.TrackSettingsCategories(categoryList, owner, settingsPanel)
         settingsPanel = settingsPanel,
         active = true,
     }
-    state.settingsScrollBox = Field(ResolveSettingsList(settingsPanel), "ScrollBox")
+    local list = ResolveSettingsList(settingsPanel)
+    state.labels = setmetatable({}, { __mode = "k" })
+    state.settingsHeader = Field(list, "Header")
+    state.settingsScrollBox = Field(list, "ScrollBox")
     state.tabGroup = Field(settingsPanel, "tabsGroup")
     state.tabEvent = ButtonGroupBaseMixin.Event.Selected
     RegisterSettingsCallbacks(state)

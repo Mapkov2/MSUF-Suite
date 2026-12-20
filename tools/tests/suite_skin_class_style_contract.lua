@@ -257,6 +257,13 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(theme.IsClassColor("accent"), "RestoreColor dropped Class color on color picker Cancel")
     assert(theme.SetClassColor("accent", false))
 
+    -- A manual edit supersedes the class-color switch's saved preset.
+    assert(theme.ApplyLook("midnight"))
+    assert(theme.SetClassColor("microBarFill", true))
+    assert(theme.SetColor("microIcon", .24, .33, .77, 1))
+    assert(theme.SetClassColor("microBarFill", false))
+    assert(ns.DB.icons.microMenu.preset == "custom", "old class toggle overwrote a newer manual color")
+
     -- Two Micro Bar class colors toggled off FIFO keep micro.preset custom until the last one turns off.
     assert(theme.ApplyLook("midnight") and ns.DB.icons.microMenu.preset == "modern")
     assert(theme.SetClassColor("microBarFill", true) and ns.DB.icons.microMenu.preset == "custom")

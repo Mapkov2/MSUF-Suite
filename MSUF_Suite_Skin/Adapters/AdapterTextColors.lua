@@ -5,6 +5,8 @@ local CanPaint, Field, ColorMatches, COLOR_OWN = AdapterKit.CanPaint, Safety.Fie
 -- The editor can inspect the roles already held by active adapters without
 -- enumerating Blizzard frames or retaining a released adapter.
 AdapterKit.textColorSets = AdapterKit.WeakSet()
+local owners = setmetatable({}, { __mode = "kv" })
+AdapterKit.textOwners = owners
 function AdapterKit.NewTextColors()
     local colors = {
         originals = AdapterKit.WeakSet(),
@@ -48,6 +50,14 @@ function AdapterKit.SetTextColor(colors, fontObject, role, recapture)
         return false
     end
     local r, g, b, a = Safety.ReadColor(fontObject, "GetTextColor")
+    -- A specialized adapter can claim a label after the window pass.
+    -- Transfer the real native color so disable never restores a theme tint.
+    local prior = owners[fontObject]
+    if prior and prior.role == "text" then
+        if r and ColorMatches(prior.applied, r, g, b, a, COLOR_OWN) then r, g, b, a = unpack(prior.original) end
+        NS.BlizzardYellow.directStates[fontObject] = nil
+    end
+    owners[fontObject] = colors
     if not colors.roles[fontObject] or not HasOriginal(colors, fontObject) then
         CaptureOriginal(colors, fontObject, r, g, b, a)
     elseif recapture and r and not ColorMatches(colors.installed[fontObject], r, g, b, a, COLOR_OWN) then
@@ -67,6 +77,7 @@ end
 -- Forgets fontObject without touching it: Blizzard has since painted a color
 -- of its own, which stays and is not restored on disable.
 function AdapterKit.ForgetTextColor(colors, fontObject)
+    if owners[fontObject] == colors then owners[fontObject] = nil end
     colors.roles[fontObject] = nil
 end
 
@@ -78,6 +89,7 @@ end
 
 function AdapterKit.RestoreTextColors(colors)
     for fontObject in pairs(colors.roles) do
+        if owners[fontObject] == colors then owners[fontObject] = nil end
         local original = colors.originals[fontObject]
         local r, g, b, a = Safety.ReadColor(fontObject, "GetTextColor")
         if HasOriginal(colors, fontObject)

@@ -1,6 +1,6 @@
 local _, NS = ...
 
--- Recolors Blizzard's normal gold text without global frame enumeration. The
+-- Native gold and ordinary Blizzard labels share one bounded region pass. The
 -- generated BlizzardFontNames whitelist covers existing FontObjects, while
 -- bounded adapters recolor later FontStrings when Blizzard exposes them.
 -- Global color constants are never read or written: BuffFrame and other 12.1
@@ -101,7 +101,7 @@ local function CatalogFont(name)
     local object = fontObjects[name]
     if object == nil then
         local candidate = _G[name]
-        if type(candidate) == "table" and Safety.Read(candidate, "GetObjectType") == "Font" then
+        if Safety.Public(candidate) and type(candidate) == "table" and Safety.Read(candidate, "GetObjectType") == "Font" then
             object = candidate
             fontObjects[name] = object
         end
@@ -114,14 +114,155 @@ local function RestoreObject(object, state)
     if not r or not ColorMatches(state.applied, r, g, b, a, COLOR_OWN) then
         return false
     end
+    if state.vertex and Safety.CanDecorate(object, not NS.IsCombatLocked()) then
+        local vr, vg, vb, va = ReadColor(object, "GetVertexColor")
+        if vr == 1 and vg == 1 and vb == 1 and va == 1 then
+            object:SetVertexColor(unpack(state.vertex))
+        end
+    end
     return SetTextColor(object, state.original)
 end
 
--- Recolors native gold, or text still showing our previous color.
+-- Only use the white Highlight family on ordinary labels in the windows
+-- already being skinned. Global Highlight fonts are also used by other
+-- addons, item names and unit frames. Never recolor the font itself.
+local bodyFonts = setmetatable({}, { __mode = "k" })
+local function IsBodyFont(font)
+    if not font then return false end
+    if bodyFonts[font] then return true end
+    if font == GameFontHighlight or font == GameFontHighlightSmall then return true end
+    local name = Safety.Read(font, "GetName")
+    if type(name) == "string" and (name:match("^GameFontHighlight") or name:match("^UserScaledFontGameHighlight")) then
+        for _, entry in ipairs(NS.BlizzardFontNames) do
+            if name == entry and CatalogFont(entry) == font then
+                bodyFonts[font] = true
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function FieldIs(parent, key, label)
+    local value = parent[key]
+    return Safety.Public(value) and value == label
+end
+
+local function IsBodyLabel(label, state)
+    if not IsBodyFont(Safety.Read(label, "GetFontObject")) then return false end
+    local parent = Safety.Read(label, "GetParent")
+    if not Safety.CanAccessFrame(parent) or Safety.Read(parent, "IsEnabled") == false then return false end
+    if FieldIs(parent, "Title", label) or FieldIs(parent, "TitleText", label) then return false end
+    local owner = NS.AdapterKit.textOwners[label]
+    if owner and owner ~= state or NS.QuestText.colors[label] then return false end
+    return FieldIs(parent, "Label", label) or FieldIs(parent, "Text", label)
+        or FieldIs(parent, "Description", label) or FieldIs(parent, "Body", label)
+end
+
+local function ApplyBody(label, states, state, r, g, b, a)
+    local own = state and ColorMatches(state.applied, r, g, b, a, COLOR_OWN)
+    if not own and (r ~= 1 or g ~= 1 or b ~= 1) or not IsBodyLabel(label, state) then
+        if state then
+            -- A disabled or rebound control can keep its RGB. Give it back
+            -- before forgetting the original, or retain it during lockdown.
+            if own and not SetTextColor(label, state.original) then return false end
+            if NS.AdapterKit.textOwners[label] == state then NS.AdapterKit.textOwners[label] = nil end
+            states[label] = nil
+        end
+        return false
+    end
+    local red, green, blue, alpha = NS.Theme.GetColor("text")
+    -- Only a readback is quantized. Never discard a deliberate 1/255 edit.
+    if own and ColorMatches(state.applied, red, green, blue, alpha, 0) then return true end
+    if not Safety.CanDecorate(label, not NS.IsCombatLocked()) then return false end
+    if not state then
+        state = { role = "text", original = { r, g, b, a }, applied = {} }
+        states[label] = state
+        NS.AdapterKit.textOwners[label] = state
+    end
+    label:SetTextColor(red, green, blue, alpha)
+    local applied = state.applied
+    applied[1], applied[2], applied[3], applied[4] = red, green, blue, alpha
+    return true
+end
+
+-- Settings uses GameFontNormal for ordinary text and rebinds the same
+-- FontString to different fonts as controls are selected or disabled. Keep
+-- one original across the generic window pass and the explicit binding.
+-- MinimalSliderWithSteppers also multiplies its FontStrings by native
+-- gold or gray. Leave unrelated tint values and restricted regions alone.
+local function ClearSliderTint(label, state)
+    local r, g, b, a = ReadColor(label, "GetVertexColor")
+    if not r or not Safety.HasMethod(label, "SetVertexColor") then return end
+    if not IsNativeYellow(r, g, b)
+        and not (abs(r - .5) <= COLOR_NATIVE and abs(g - .5) <= COLOR_NATIVE and abs(b - .5) <= COLOR_NATIVE) then return end
+    local vertex = state.vertex or {}
+    vertex[1], vertex[2], vertex[3], vertex[4] = r, g, b, a
+    state.vertex = vertex
+    label:SetVertexColor(1, 1, 1, 1)
+    return true
+end
+
+local function PaintSetting(label, state, r, g, b, a, force)
+    local red, green, blue, alpha = NS.Theme.GetColor(state.role)
+    if force or not ColorMatches(state.applied, red, green, blue, alpha, 0)
+        or not ColorMatches(state.applied, r, g, b, a, COLOR_OWN) then
+        if not Safety.CanDecorate(label, not NS.IsCombatLocked()) then return false end
+        label:SetTextColor(red, green, blue, alpha)
+        local applied = state.applied
+        applied[1], applied[2], applied[3], applied[4] = red, green, blue, alpha
+    end
+    return true
+end
+
+function BlizzardYellow.SetSettingsText(labels, label, role, slider)
+    if not IsFontString(label) or not NS.DB or not NS.DB.enabled or NS.DB.blizzardWindowsEnabled == false then return end
+    local state = BlizzardYellow.directStates[label]
+    local owner = NS.AdapterKit.textOwners[label]
+    if owner and owner ~= state or NS.QuestText.colors[label] then return end
+    local r, g, b, a = ReadTextColor(label)
+    if not r or not Safety.CanDecorate(label, not NS.IsCombatLocked()) then return end
+    if not state then
+        state = { original = { r, g, b, a }, applied = { r, g, b, a } }
+        BlizzardYellow.directStates[label] = state
+    elseif not ColorMatches(state.applied, r, g, b, a, COLOR_OWN) then
+        local original = state.original
+        original[1], original[2], original[3], original[4] = r, g, b, a
+    end
+    if owner == state then NS.AdapterKit.textOwners[label] = nil end
+    labels[label] = state
+    state.settings, state.role = true, role
+    PaintSetting(label, state, r, g, b, a, slider and ClearSliderTint(label, state))
+end
+
+function BlizzardYellow.ReleaseSettings(labels)
+    for label, state in pairs(labels) do
+        if BlizzardYellow.directStates[label] == state then
+            RestoreObject(label, state)
+            BlizzardYellow.directStates[label] = nil
+        end
+    end
+end
+
+-- Keep gold and primary independent even when both palettes are white.
 local function ApplyObject(object, states)
     local r, g, b, a = ReadTextColor(object)
     if not r then return false end
     local state = states[object]
+    if state and state.settings then
+        return ColorMatches(state.applied, r, g, b, a, COLOR_OWN) and PaintSetting(object, state, r, g, b, a)
+    end
+    -- A recycled category can replace its gold font with Highlight while
+    -- both display white. A verified font change starts a new binding.
+    if state and state.font and nativeWindows and r == 1 and g == 1 and b == 1
+        and state.font ~= Safety.Read(object, "GetFontObject") and IsBodyLabel(object) then
+        state, states[object] = nil, nil
+    end
+    if state and state.role == "text" then
+        if ApplyBody(object, states, state, r, g, b, a) then return true end
+        state = states[object]
+        if state then return false end
+    end
     if state then
         local applied = state.applied
         local aa = applied[4] or 1
@@ -133,11 +274,16 @@ local function ApplyObject(object, states)
             return false
         end
     elseif not IsNativeYellow(r, g, b) then
+        if nativeWindows and object.GetFontObject and r == 1 and g == 1 and b == 1
+            and states == BlizzardYellow.directStates then
+            return ApplyBody(object, states, nil, r, g, b, a)
+        end
         return false
     end
     if not SetTextColor(object, desired) then return false end
     if not state then
         state = { original = { r, g, b, a }, applied = {} }
+        if states == BlizzardYellow.directStates then state.font = Safety.Read(object, "GetFontObject") end
         states[object] = state
     end
     CopyColor(state.applied, desired)
@@ -180,6 +326,7 @@ function BlizzardYellow.Restore()
     end
     for object, state in pairs(BlizzardYellow.directStates) do
         RestoreObject(object, state)
+        if state.role == "text" and not state.settings then NS.AdapterKit.textOwners[object] = nil end
         BlizzardYellow.directStates[object] = nil
     end
     BlizzardYellow.appliedCount = 0
@@ -431,7 +578,62 @@ end
 -- full font pass they need runs once on the next frame (Registry.QueueJob).
 local function ApplyQueued() BlizzardYellow.Apply() end
 
+-- A picker can report dozens of changes before the next frame. Touch
+-- only the roles edited in that frame, even when Reset batches several.
+local pendingRoles = {}
+local function RefreshBody()
+    if NS.IsCombatLocked() then
+        NS.CombatGate.RunOrDefer("blizzard-text:apply", RefreshBody)
+        return
+    end
+    if NS.DB and NS.DB.enabled and NS.DB.blizzardWindowsEnabled ~= false then
+        for label, state in pairs(BlizzardYellow.directStates) do
+            if pendingRoles[state.role] then ApplyObject(label, BlizzardYellow.directStates) end
+        end
+    end
+    pendingRoles.text, pendingRoles.title, pendingRoles.disabled = nil, nil, nil
+end
+
+-- A label created after its GameFontNormal was painted already inherits
+-- the chosen gold color. It needs no write, but the editor should still
+-- mark it. Only inspect the cached labels of visible skinned nodes.
+local function VisitInherited(visit)
+    for frame, record in pairs(nodeFontStrings) do
+        if #record > 0 and Safety.CanAccessFrame(frame) and Safety.Read(frame, "IsVisible") then
+            for i = 1, #record do
+                local label = record[i]
+                if not BlizzardYellow.directStates[label] and not NS.AdapterKit.textOwners[label]
+                    and not NS.QuestText.colors[label] and Safety.CanAccessFrame(label) then
+                    local font = Safety.Read(label, "GetFontObject")
+                    local state = font and BlizzardYellow.states[font]
+                    if state then
+                        local r, g, b, a = ReadTextColor(label)
+                        if r and ColorMatches(state.applied, r, g, b, a, COLOR_OWN) then visit(label, "text") end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function BlizzardYellow.VisitColor(key, visit)
+    if key == "blizzardYellow" and nativeWindows then VisitInherited(visit) end
+    for label, state in pairs(BlizzardYellow.directStates) do
+        local owner = NS.AdapterKit.textOwners[label]
+        if (state.role or "blizzardYellow") == key and (not owner or owner == state) and not NS.QuestText.colors[label]
+            and Safety.CanAccessFrame(label) and Safety.Read(label, "IsVisible") then
+            local r, g, b, a = ReadTextColor(label)
+            if r and ColorMatches(state.applied, r, g, b, a, COLOR_OWN)
+                and (state.settings or key ~= "text" or IsBodyLabel(label, state)) then visit(label, "text") end
+        end
+    end
+end
+
 function BlizzardYellow:OnThemeChanged(domain, key)
+    if domain == "color" and (key == "text" or key == "title" or key == "disabled") then
+        pendingRoles[key] = true
+        return NS.Registry.QueueJob(RefreshBody)
+    end
     if domain == "color" and key ~= "blizzardYellow" then return end
     if domain ~= "color" and domain ~= "theme" and domain ~= "profile" then return end
     NS.Registry.QueueJob(ApplyQueued)

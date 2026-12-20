@@ -113,17 +113,6 @@ skin:QueueRefresh(spells)
 assert(NS.ControlSkin.states[first].enabled and NS.Registry.GetSurface(first).visible,
     "re-enable failed after ownership release")
 assert(NS.ControlSkin.Disable(first) and first:GetHighlightTexture() == foreign, "new ownership lost foreign highlight")
--- A Blizzard action may replace a previously skinned tab while its old button
--- surface is still present. Keep the full refresh on that ownership path.
-second.isSelected, second.nativeSelection = true, true
-local oldAction, oldApply = NS.Checkmarks.GetWindowAction, NS.WindowActionSkin.Apply
-NS.Checkmarks.GetWindowAction = function(button) if button == second then return "close" end end
-NS.WindowActionSkin.Apply = function() return true end
-local beforeAction = repairs
-skin:QueueRefresh(spells)
-assert(NS.ControlSkin.states[second].windowAction and repairs > beforeAction,
-    "a stale button surface masked the native action refresh")
-NS.Checkmarks.GetWindowAction, NS.WindowActionSkin.Apply = oldAction, oldApply
 local book, category = Target("Frame", spells), Target("Button", spells)
 local rowReads = 0
 book.CategoryTabSystem = { tabs = { category } }
@@ -205,6 +194,27 @@ peer:SetTabSelected(false)
 assert(peerPaints == 2, "unmarked tabs in other windows must keep their complete selection refresh per frame")
 peer:SetTabSelected(false)
 assert(peerPaints == 2, "an unmarked tab repainted a selection already painted in the same frame")
+-- A Blizzard action may replace a previously skinned tab while its old button
+-- surface is still present. Keep the full refresh on that ownership path.
+-- Install the real classifier for this transition after the tab-only timings.
+-- ControlSkin captured the motion fixture's Checkmarks table at load time.
+local marks = NS.Checkmarks
+Load("Core/Checkmarks.lua")
+Load("Core/CheckmarksMenus.lua")
+marks.TrackButton, marks.TrackDropdown = NS.Checkmarks.TrackButton, NS.Checkmarks.TrackDropdown
+skin:QueueRefresh(spells)
+assert(not NS.ControlSkin.states[second].windowAction, "an ordinary tab became a window action")
+second.isSelected, second.nativeSelection = true, true
+for slot, suffix in pairs({ Normal = "", Pushed = "-pressed", Disabled = "-disabled" }) do
+    local texture = Texture()
+    function texture:GetAtlas() return "redbutton-exit" .. suffix end
+    second["Set" .. slot .. "Texture"](second, texture)
+end
+local beforeAction = repairs
+skin:QueueRefresh(spells)
+assert(NS.ControlSkin.states[second].windowAction and repairs > beforeAction,
+    "a stale button surface masked the native action refresh")
+assert(NS.ControlSkin.states[second].actionKind == "close", "window action kind was lost")
 spells:Hide()
 local before = paints
 skin:QueueRefresh(spells)

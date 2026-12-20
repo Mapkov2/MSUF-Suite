@@ -514,14 +514,14 @@ function AdapterKit.SuppressVertexAlpha(context, region)
     return CanPaint(region) and NS.Cosmetics.SuppressVertexAlpha(region, context.owner) == true
 end
 
-local function IsSurfaceTexture(surface, region)
-    return surface ~= nil and (region == surface.fill or region == surface.edge
-        or region == surface.depth or region == surface.highlight
+function AdapterKit.IsSurfaceTexture(surface, region)
+    return surface ~= nil and (region == surface.fill or region == surface.pattern or region == surface.edge
+        or region == surface.depth or region == surface.hoverOverlay or region == surface.highlight
         or region == surface.pushed or region == surface.disabled)
 end
 
 local function FadeTextureRegion(region, context, exception, surface)
-    if region ~= exception and not IsSurfaceTexture(surface, region)
+    if region ~= exception and not AdapterKit.IsSurfaceTexture(surface, region)
         and AdapterKit.ObjectType(region) == "Texture" then
         AdapterKit.Fade(context, region)
     end
