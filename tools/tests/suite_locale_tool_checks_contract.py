@@ -251,6 +251,20 @@ P.Tr({ "Unrelated translation caption" })
         else:
             check(False, "projection exhaustion returned an incomplete result as successful")
 
+# Only the nested row can supply the requested field. Large mixed lists
+# must not consume one projection per scalar for every requested field.
+with tempfile.TemporaryDirectory() as directory:
+    tree = Path(directory)
+    bridge = tree / "MSUF_Suite_Options/Menu/Bridge.lua"
+    bridge.parent.mkdir(parents=True)
+    bridge.write_text('local _, P = ...\nlocal rows = { ' + ('17, false, "metadata", ' * 60)
+                      + '{ "Nested row caption" } }\n'
+                      + 'P.Tr(rows[selected][1])\n', encoding="utf-8")
+    with patch.object(tool, "MAX_PROJECTIONS", 32):
+        extractor = tool.Extractor(tree).run()
+    check(set(extractor.found) == {"Nested row caption"}, "mixed list lost its only caption")
+
+
 # Numeric summary ranks share their field name with authored help prose.
 with tempfile.TemporaryDirectory() as directory:
     tree = Path(directory)

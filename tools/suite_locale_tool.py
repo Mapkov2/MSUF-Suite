@@ -1376,14 +1376,20 @@ class Extractor:
 
     # applying a shape to an expression
     def apply(self, shape, f, rng, owner, sink, direct=True):
-        if not self.remember_projection((f.rel, rng, shape)):
-            return
         if len(rng) == 3:
-            # The n-th result of a call (local ok, reason = S.Set(...)).
+            # apply_result memoizes the indexed result at the call site.
             self.apply_result(shape, f, (rng[0], rng[1]), rng[2], sink)
             return
         start, end = rng
         tokens = f.tokens
+        # A scalar cannot supply a field, element or callback result. Reject
+        # impossible paths before charging the projection budget. Keep names
+        # and visible literals in the memo for cycles and source attribution.
+        if end == start + 1 and tokens[start].kind != "name":
+            if tokens[start].kind != "str" or shape not in (STR, LIT):
+                return
+        if not self.remember_projection((f.rel, rng, shape)):
+            return
         while end - start >= 2 and tokens[start].op("(") and f.pair.get(start) == end - 1:
             start, end = start + 1, end - 1
         if end <= start:
