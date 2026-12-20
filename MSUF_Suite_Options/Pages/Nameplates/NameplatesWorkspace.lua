@@ -209,15 +209,16 @@ local function Refuse(text)
     return false
 end
 
-local function ApplyCopy(source, target, selected)
+local function ApplyCopy(source, target, selected, owner)
     if P.Combat() then return Refuse("Not available in combat.") end
-    if source ~= current then return false end
+    if (owner or source) ~= current then return false end
     local values = Workspace.CopyValues(source, target, selected)
     for key, value in pairs(values) do
         if P.Get(ID, key) == value then values[key] = nil end
     end
     if not next(values) then return Refuse("Nothing was copied.") end
-    return P.SetMany(ID, values)
+    local label = P.M.HistoryStepLabel and P.CopyStepLabel(ID, values, Tr(LABELS[target]))
+    return P.SetMany(ID, values, label)
 end
 
 local function AttachCopy(ctx, head, button)
@@ -250,15 +251,19 @@ local function AttachCopy(ctx, head, button)
     local popup = shared.MakeScopeCopyPopup(button, {
         controlDomain = "suite", controlPageKey = ctx.key, controlPath = "nameplates.copy", width = 460,
         targetWidth = 132, categoryWidth = 184, categoryColumnWidth = 215,
+        copyTitle = Tr("Nameplates"),
+        onPair = function(from, to) available = select(2, Workspace.CopyValues(from, to, all)) end,
         categories = COPY_CATEGORIES, scopes = selected, targets = ORDER,
         sourceKey = function() return source end, sourceLabel = function(key) return Tr(LABELS[key]) end,
         targetLabelText = function(key) return LABELS[key] end, selectedTarget = function() return target end,
         isTargetVisible = function(key, from) return key ~= from end, onTargetClick = SetTarget,
         isCategoryAvailable = function(key) return available[key] == true end,
         runLabel = "Copy selected", runWidth = 128,
-        onRun = function(_, panel)
-            if ApplyCopy(source, target, selected) then
-                if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(Tr("Copied to %s"):format(Tr(LABELS[target])), "ok", 1.8) end
+        onRun = function(api, panel)
+            local from, to = source, target
+            if api and api.from then from, to = api.source, api.target end
+            if ApplyCopy(from, to, selected, source) then
+                if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(Tr("Copied to %s"):format(Tr(LABELS[to])), "ok", 1.8) end
                 panel:Hide()
             end
         end,

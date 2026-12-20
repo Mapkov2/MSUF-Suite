@@ -62,6 +62,8 @@ local function WindowCount() return P.Get(ID, "windowCount") end
 -- A window above the count keeps its settings but is not one of the windows now.
 local function InCount(index) return index >= 1 and index <= WindowCount() end
 
+local function WindowLabel(index) return Tr("Window %d"):format(index) end
+
 -- Applies the copy in one undo step; says so when nothing differs or a window is
 -- above the count.
 function Windows.Copy(source, target, selected)
@@ -74,10 +76,9 @@ function Windows.Copy(source, target, selected)
         if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Nothing was copied."), "warning", 2) end
         return false
     end
-    return P.SetMany(ID, values) ~= false
+    local label = M.HistoryStepLabel and P.CopyStepLabel(ID, values, WindowLabel(target))
+    return P.SetMany(ID, values, label) ~= false
 end
-
-local function WindowLabel(index) return Tr("Window %d"):format(index) end
 
 -- Wires the button to the shared Copy popup and returns the popup (nil on a
 -- host without one: the button then offers a menu of windows).
@@ -115,14 +116,17 @@ local function CopyPopup(ctx, head, button, access)
     local popup = shared.MakeScopeCopyPopup(button, {
         controlDomain = "suite", controlPageKey = ctx.key, controlPath = "damageMeter.copy", width = 430,
         targetWidth = 84, categoryWidth = 170, categoryColumnWidth = 205,
+        copyTitle = Tr("Damage Meter"), note = "Positions stay unchanged.",
+        onPair = function(from, to) state.available = select(2, Windows.CopyValues(from, to, all)) end,
         categories = Windows.CATEGORIES, scopes = selected, targets = targets,
         sourceKey = access.selected, sourceLabel = WindowLabel, targetLabelText = WindowLabel,
         selectedTarget = function() return state.target end, onTargetClick = Aim,
         isTargetVisible = function(key, from) return key ~= from and key <= WindowCount() end,
         isCategoryAvailable = function(key) return state.available and state.available[key] == true end,
         runLabel = "Copy selected", runWidth = 128,
-        onRun = function(_, panel)
+        onRun = function(api, panel)
             local from, to = access.selected(), state.target
+            if api and api.from then from, to = api.source, api.target end
             if to and Windows.Copy(from, to, selected) then
                 if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Copied to %s"):format(WindowLabel(to)), "ok", 1.8) end
                 panel:Hide()

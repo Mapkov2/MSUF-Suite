@@ -18,6 +18,7 @@ P.ActionBarsAdapter = { Bar = function() return 1 end, Available = function() re
 P.ActionBarsScopeLabel = function(scope) return "Bar " .. scope:match("%d+") end
 P.catalog.actionbars.rules = setmetatable(rules, { __index = function() return {} end })
 P.Help = function(a) return a end
+P.ActionBarsAdapter.AllBars = function() return false end
 P.Get = function(_, key) return config[key] end
 P.Combat = function() return combat end
 P.WithHistory = function(_, _, callback) history = history + 1; return callback() end
@@ -42,5 +43,17 @@ api.click(3);api.click(4);api.run(popup)
 assert(history==1 and hidden==1, "empty selection copied")
 api.click("all");api.run(popup)
 assert(config.bar2Size==31 and confirmed==1 and history==2, "All lost confirmation or target")
-combat=true;api.run(popup);assert(history==2, "copy ran in combat")
+config.bar1Size, config.bar1Spacing, config.bar3Spacing = 47, 10, 4
+api.click(2)
+popup.singleField = "Size"
+api.run(popup)
+assert(config.bar2Size==31 and config.bar3Size==47 and config.bar4Size==47
+    and config.bar3Spacing==4 and config.bar3X==30 and history==3 and writes==3, "single size leaked other settings")
+api.run(popup)
+assert(history==3, "identical sizes produced an undo entry")
+config.bar2Size=37
+api.run(popup,{from=true, source=2, target=1})
+assert(config.bar1Size==37 and config.bar1Spacing==10 and config.bar1X==10 and history==4 and writes==4,
+    "reverse copy must write just the selected field to the current bar")
+combat=true;api.run(popup);assert(history==4, "copy ran in combat")
 print("Action bar copy: arbitrary subset, groups, positions, single history write, empty target, all confirmation and combat gate passed")

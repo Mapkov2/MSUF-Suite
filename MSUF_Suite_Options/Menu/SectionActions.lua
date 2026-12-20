@@ -94,6 +94,22 @@ end
 -- "Copy section": the destination dropdown and its button.
 local function BuildCopyRow(state, spec)
     local popup = state.popup
+    if spec.open then
+        local copy = W.TopButton(popup, "Copy section", 250, 24)
+        copy:SetPoint("TOPLEFT", popup, "TOPLEFT", 14, -76)
+        copy:SetScript("OnClick", function()
+            local current = state.body._msufSuiteSectionCopy
+            if not current or P.Combat() or current.source() ~= state.source then return end
+            ClosePopup(state)
+            current.open(state.more, state.source)
+        end)
+        popup.RefreshTargets = function()
+            local current = state.body._msufSuiteSectionCopy
+            W.SetControlEnabled(copy, #current.targets(state.source) > 1)
+        end
+        popup:SetHeight(114)
+        return
+    end
     local select = W.Dropdown(popup, Tr(spec.label or "Copy to"), {}, 250)
     W.MoveWidget(select, popup, 14, -76, 250)
     select:SetOnValueChanged(function(value) popup.destination = value end)

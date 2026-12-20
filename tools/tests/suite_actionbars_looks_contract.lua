@@ -395,6 +395,126 @@ if ui.layoutButton and ui.fitHeader then
     Check(y ~= top or x < left - ui.reset:GetWidth(), "Layout overlaps bar actions after leaving All bars")
 end
 Finding(ui.reset:IsShown() and ui.copy:IsShown(), "Reset and Copy stay hidden on a bar tab")
+-- Direction and field are transient. Selecting another bar must not edit that bar,
+-- and changing direction must retain the outgoing set.
+if M.CopyDialog then
+    local rules = P.catalog[ID].rules
+    Check(P.StepValue(ID, rules.bar1CooldownAutoSize, true) == P.Tr("On")
+        and P.StepValue(ID, rules.bar1LeftEndcapSize, 20) == "20 px"
+        and P.StepValue(ID, rules.bar1HeightPercent, 75) == "75", "pixel units applied to the wrong field")
+    local old, x = P.Get(ID, "bar1Size"), P.Get(ID, "bar1X")
+    local nextSize = old == 41 and 42 or 41
+    P.Set(ID, "bar2Size", nextSize)
+    local before = #M.historyUndo
+    Click(ui.copy)
+    local box = assert(ui.copyPopup.GetPopup())
+    Click(box.none)
+    Check(not box.run._msuf2DesiredEnabled, "empty bar copy became active")
+    Click(box._targetBtns[2])
+    Click(box._targetBtns[3])
+    Click(box.modes.single)
+    Check(box.singleField == "Size" and box.picker:IsShown() and not box._checks[1]:IsShown(), "mixed field and categories")
+    Click(box.from)
+    Click(box._targetBtns[2])
+    Check(ui.copyPopup.source == 2 and ui.copyPopup.target == 1 and #M.historyUndo == before, "source changed the profile")
+    Click(box.to)
+    local picked = ui.copyPopup.target
+    Check(picked[2] and picked[3], "Copy from lost outgoing targets")
+    Click(box.from)
+    Click(box.run)
+    Check(P.Get(ID, "bar1Size") == nextSize and P.Get(ID, "bar1X") == x and #M.historyUndo == before + 1,
+        "the single value did not copy from Bar 2 in one step")
+    local state = M.GetHistoryState()
+    Check(state.undoLabel:find("Bar 1", 1, true) and state.undoLabel:find("Button size", 1, true)
+        and not state.undoLabel:find("Bar 2", 1, true), "Copy from history names the wrong target or field")
+    if state.undoChange then
+        Check(state.undoChange:find(old .. " px -> " .. nextSize .. " px", 1, true), "missing copy change")
+    end
+    M.Undo()
+    Check(P.Get(ID, "bar1Size") == old, "Copy from undo failed")
+    if state.undoChange then Check(M.GetHistoryState().redoChange == state.undoChange, "redo lost the copy label") end
+    M.Undo()
+end
+if M.CopyDialog then
+    local config = P.S.Config(ID)
+    local old = { config.bar1Size, config.bar2Size, config.bar3Size, config.bar4Size }
+    for _, size in ipairs({ 40, 38 }) do
+        config = P.S.Config(ID) -- Undo restored the Suite config table
+        config.bar1Size, config.bar2Size, config.bar3Size, config.bar4Size = 42, 42, 40, size
+        M.SyncExternalHistoryState()
+        Click(ui.copy)
+        local box = ui.copyPopup.GetPopup()
+        Click(box.none)
+        Click(box.modes.single)
+        for i = 2, 4 do Click(box._targetBtns[i]) end
+        Click(box.run)
+        local state = M.GetHistoryState()
+        Check(state.undoLabel:find("Bar 3, Bar 4", 1, true) == 1 and not state.undoLabel:find("Bar 2", 1, true),
+            "unchanged destination or unsorted bars in history: " .. state.undoLabel)
+        if state.undoChange and size == 40 then
+            Check(state.undoChange:find("40 px -> 42 px", 1, true), "uniform copy lost the common change")
+        elseif state.undoChange then
+            Check(state.undoDetails:find("Bar 3 · 42 px -> 40 px", 1, true)
+                and state.undoDetails:find("Bar 4 · 42 px -> 38 px", 1, true), "mixed Undo detail")
+        end
+        Check(M.Undo() and P.Get(ID, "bar3Size") == 40 and P.Get(ID, "bar4Size") == size, "multi-bar Undo")
+        if state.undoChange and size ~= 40 then
+            local redo = M.GetHistoryState().redoDetails
+            Check(redo:find("Bar 3 · 40 px -> 42 px", 1, true) and redo:find("Bar 4 · 38 px -> 42 px", 1, true), "mixed Redo detail")
+        end
+        Check(M.Redo() and P.Get(ID, "bar3Size") == 42 and P.Get(ID, "bar4Size") == 42 and M.Undo(), "multi-bar Redo")
+    end
+    config = P.S.Config(ID)
+    config.bar1Size, config.bar2Size, config.bar3Size, config.bar4Size = unpack(old, 1, 4)
+    M.SyncExternalHistoryState()
+end
+-- Switching direction or selecting a bar without macro names must never
+-- change the chosen field to the first one (button size).
+if M.CopyDialog then
+    local config = P.S.Config(ID)
+    local old = { config.bar1MacroSize, config.bar2MacroSize, config.bar11Size }
+    config.bar1MacroSize, config.bar2MacroSize, config.bar11Size = 15, 12, 25
+    local size, before = P.Get(ID, "bar1Size"), #M.historyUndo
+    M.SyncExternalHistoryState()
+    Click(ui.copy)
+    local box = ui.copyPopup.GetPopup()
+    Click(box.none)
+    Click(box._targetBtns[11])
+    Click(box.modes.single)
+    box.picker._msuf2OnValueChanged("MacroSize")
+    Check(not box._targetBtns[11]:IsEnabled() and not ui.copyPopup.ready, "Stance accepted a macro name size")
+    Click(box._targetBtns[2])
+    Check(box.run:GetText() == "Copy to Bar 2", "incompatible destination was counted")
+    Click(box.run)
+    Check(P.Get(ID, "bar2MacroSize") == 15 and P.Get(ID, "bar11Size") == 25 and M.Undo(), "mixed destinations")
+    Click(ui.copy)
+    Click(box.from)
+    Click(box._targetBtns[11])
+    Click(box.modes.single)
+    Check(box.singleField == "MacroSize" and not ui.copyPopup.ready, "source change silently chose Size")
+    Click(box.run)
+    Check(P.Get(ID, "bar1Size") == size and #M.historyUndo == before, "invalid source changed the bar")
+    Click(box._targetBtns[2])
+    Click(box.run)
+    Check(P.Get(ID, "bar1MacroSize") == 12 and P.Get(ID, "bar1Size") == size and M.Undo(), "macro size reverse copy")
+    local confirm, hide, accept = P.S.Confirm, P.S.HideQuestion
+    P.S.Confirm = function(_, question) accept = question.callback end
+    P.S.HideQuestion = function() end
+    Click(ui.copy)
+    Click(box.all)
+    Click(box.modes.single)
+    box.picker._msuf2OnValueChanged("Size")
+    Click(box.run)
+    Check(accept and #M.historyUndo == before, "All bypassed the question")
+    mod.adapter.SetScope("bar3")
+    mod.adapter.SetScope("bar1")
+    accept()
+    P.S.Confirm, P.S.HideQuestion = confirm, hide
+    Check(not box:IsShown() and #M.historyUndo == before, "delayed All overwrote bars after a tab change")
+    config = P.S.Config(ID)
+    config.bar1MacroSize, config.bar2MacroSize, config.bar11Size = unpack(old, 1, 3)
+    M.SyncExternalHistoryState()
+end
 -- The exact fields of the whole bar come back on the next bar tab after All bars.
 Click(tab)
 mod.adapter.SetScope("bar1")

@@ -64,7 +64,12 @@ function Copy.Apply(preview, source, target, selected)
         if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Nothing was copied."), "warning", 2) end
         return false
     end
-    return P.WithHistory(Tr("Tooltip settings"), "suite:tooltips.copy", function()
+    local caption = Tr("Tooltip settings")
+    if M.HistoryStepLabel then
+        local what = Tr(style and "Tooltip styles by type" or "Tooltip content order")
+        caption = P.TranslatedStepLabel(Tr("Copied to %s"):format(Tr(Copy.LABELS[target])) .. " · " .. what)
+    end
+    return P.WithHistory(caption, "suite:tooltips.copy", function()
         if style then
             local field = target == "creature" and "unitStyle" or target .. "Style"
             local label = Tr(Copy.LABELS[target])
@@ -133,15 +138,19 @@ local function BuildPopup(ctx, head, button, preview)
     local popup = shared.MakeScopeCopyPopup(button, {
         controlDomain = "suite", controlPageKey = ctx.key, controlPath = "tooltips.copy", width = width,
         targetWidth = 112, targetWidths = widths, categoryWidth = 184, categoryColumnWidth = 215,
+        copyTitle = Tr("Tooltips"),
+        onPair = function(from, to) categories = select(2, Copy.Plan(preview(), from, to, all)) end,
         categories = Copy.CATEGORIES, scopes = choice, targets = targets,
         sourceKey = function() return Copy.Current(preview()) end, sourceLabel = KindLabel, targetLabelText = KindLabel,
         selectedTarget = function() return aim.kind end, onTargetClick = Aim,
         isTargetVisible = function(kind, from) return kind ~= from end,
         isCategoryAvailable = function(key) return categories[key] == true end,
         runLabel = "Copy selected", runWidth = 128,
-        onRun = function(_, panel)
-            if aim.kind and Copy.Apply(preview(), Copy.Current(preview()), aim.kind, choice) then
-                if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Copied to %s"):format(KindLabel(aim.kind)), "ok", 1.8) end
+        onRun = function(api, panel)
+            local from, to = Copy.Current(preview()), aim.kind
+            if api and api.from then from, to = api.source, api.target end
+            if to and Copy.Apply(preview(), from, to, choice) then
+                if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Copied to %s"):format(KindLabel(to)), "ok", 1.8) end
                 panel:Hide()
             end
         end,

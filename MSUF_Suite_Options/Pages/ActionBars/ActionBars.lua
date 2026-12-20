@@ -46,15 +46,33 @@ local copyScopes = {}
 for _, category in ipairs(COPY_CATEGORIES) do copyScopes[category.key] = category.default end
 -- The Copy To choices last for the session, like the Unit and Group pages.
 local copyDestinations
+-- Single settings use the very same targets and write batch. Only offer independent values.
+local SINGLES = { "Size", "Spacing", "HeightPercent", "Rows", "Vertical", "Start", "ShowEmpty", "FlyoutDirection",
+    "Alpha", "FadeAlpha", "FadeDuration", "ClickThrough", "Tooltip", "KeybindSize", "MacroSize", "CountSize",
+    "CooldownSize", "LeftEndcapSize", "RightEndcapSize", "BackgroundAlpha", "BackgroundPadding" }
 
 local function Rule(key) return P.catalog[ID].rules[key] end
 -- The bar's name as its tab says it (Bar 1, Stance, Pet): one name per bar on the page.
 local function BarTitle(index) return P.ActionBarsScopeLabel("bar" .. index) end
 
+local function Supports(index, field)
+    if not field then return true end
+    local rule = Rule("bar" .. index .. field)
+    return rule and not rule.hidden and not POSITION[field] or false
+end
+
 -- Adds what bar `to` needs to match bar `from` in the chosen groups. A
 -- setting either bar does not have (hidden, such as macro names on the
 -- Stance and Pet bars) is not copied.
 local function CopyValues(values, from, to, groups)
+    if groups.field then
+        local key, target = "bar" .. from .. groups.field, "bar" .. to .. groups.field
+        if Supports(from, groups.field) and Supports(to, groups.field) then
+            local value = P.Get(ID, key)
+            if value ~= P.Get(ID, target) then values[target] = value end
+        end
+        return
+    end
     for _, id in ipairs(COPY_ORDER) do
         if groups[id] then
             for _, suffix in ipairs(COPY_GROUPS[id]) do
@@ -71,6 +89,59 @@ local function CopyValues(values, from, to, groups)
         end
     end
 end
+-- Preserve each destination's own value for Undo, including different starting sizes and clamped rows.
+local function CopyPairs(keys, names)
+    local firstOld, firstNew, mixedOld, mixedNew
+    local forward, reverse = {}, {}
+    for i, item in ipairs(keys) do
+        local rule = Rule(item.key)
+        local old, new = P.StepValue(ID, rule, item.before), P.StepValue(ID, rule, P.Get(ID, item.key))
+        if i == 1 then firstOld, firstNew = old, new end
+        if firstOld ~= old then mixedOld = true end
+        if firstNew ~= new then mixedNew = true end
+        if i <= 6 and old and new then
+            forward[#forward + 1] = names[i] .. " · " .. old .. " -> " .. new
+            reverse[#reverse + 1] = names[i] .. " · " .. new .. " -> " .. old
+        end
+    end
+    if not mixedOld and not mixedNew then
+        local all = #names > 3 and table.concat(names, ", ") or nil
+        return firstNew, firstOld, all
+    end
+    if #keys > 6 then
+        local rest = Tr("%d more"):format(#keys - 6)
+        forward[#forward + 1], reverse[#reverse + 1] = rest, rest
+    end
+    return not mixedNew and firstNew or nil, nil, table.concat(forward, "\n"), table.concat(reverse, "\n")
+end
+
+-- A selection can include bars already equal to the source. Name only the bars the store changes,
+-- in tab order. Checking the destination's range does not modify the write batch.
+local function CopyHistory(values, targets, field)
+    local changed, bars = {}, {}
+    for key, value in pairs(values) do
+        if S.CheckProfileValue(Rule(key), value) ~= P.Get(ID, key) then
+            changed[key] = value
+            bars[tonumber(key:match("^bar(%d+)"))] = true
+        end
+    end
+    if not next(changed) then return Tr("Copy Bar Settings") end
+    local names, keys = {}, {}
+    for _, index in ipairs(targets) do
+        if bars[index] then
+            names[#names + 1] = BarTitle(index)
+            if field then
+                local key = "bar" .. index .. field
+                keys[#keys + 1] = { key = key, before = P.Get(ID, key) }
+            end
+        end
+    end
+    local target = P.StepTargets(names)
+    if #keys < 2 then return P.CopyStepLabel(ID, changed, target) end
+    return M.HistoryStepLabel(function() return target end, Tr(Rule(keys[1].key).label),
+        nil, function() return CopyPairs(keys, names) end)
+end
+
 -- One undo step, named like the Unit and Group copies, for any number of bars.
 local function CopyBars(label, from, targets, groups)
     if P.Combat() then return false end
@@ -78,7 +149,11 @@ local function CopyBars(label, from, targets, groups)
     for _, to in ipairs(targets) do
         if to ~= from then CopyValues(values, from, to, groups) end
     end
+    for key, value in pairs(values) do
+        if P.Get(ID, key) == value then values[key] = nil end
+    end
     if not next(values) then return false end
+    if M.HistoryStepLabel then label = CopyHistory(values, targets, groups.field) end
     return P.WithHistory(label, "suite:" .. ID .. ".copy", function()
         return P.SetMany(ID, values) == true
     end) == true
@@ -130,7 +205,7 @@ local function ConfirmCopyAll(run)
         Tr("Copy these settings to ALL action bars?\n\nThis overwrites the chosen settings on every other bar. Positions stay as they are."),
         run)
 end
-local function RunCopyTo(popup)
+local function RunCopyTo(popup, api)
     if P.Combat() then return false end
     local function Feedback(text, kind) if M.ShowStatusFeedback then M.ShowStatusFeedback(text, kind, 1.8) end end
     local groups, any = {}, false
@@ -138,17 +213,27 @@ local function RunCopyTo(popup)
         groups[key] = on == true
         any = any or on == true
     end
+    if popup.singleField then groups, any = { field = popup.singleField }, true end
     if not any then return Feedback(Tr("No copy categories selected."), "warning") end
     local source, choices = Adapter.Bar(), CopyDestination(Adapter.Bar())
+    if api and api.from then
+        if api.target ~= source or not api.source or not Available(api.source) then return false end
+        source, choices = api.source, { [api.target] = true }
+    end
+    if not Supports(source, groups.field) then return false end
     local targets, labels = {}, {}
     for _, index in ipairs(CopyTargets(source)) do
-        if choices[index] then
+        if choices[index] and Supports(index, groups.field) then
             targets[#targets + 1], labels[#labels + 1] = index, BarTitle(index)
         end
     end
     if #targets == 0 then return Feedback(Tr("Select at least one destination bar."), "warning") end
-    local all = choices.all
+    local all = choices.all and #targets == #CopyTargets(source)
+    -- P.Confirm binds the profile. Clicking its modal closes the picker
+    -- before the answer, so validate the bar independently of popup visibility.
+    local owner = Adapter.Bar()
     local function Run()
+        if owner ~= Adapter.Bar() or Adapter.AllBars() then return false end
         if CopyBars("Copy Bar Settings", source, targets, groups) then
             Feedback(string.format(Tr("Copied to %s"), all and Tr("All") or table.concat(labels, ", ")), "ok")
             popup:Hide()
@@ -160,29 +245,85 @@ local function RunCopyTo(popup)
     if all then return ConfirmCopyAll(Run) end
     return Run()
 end
+local function CopyChoices(source, target, from)
+    local choices = {}
+    -- Keep the fixed bar's field list stable while direction or peer changes.
+    local fixed = from and target or source
+    for _, suffix in ipairs(SINGLES) do
+        if Supports(fixed, suffix) then
+            local rule = Rule("bar" .. fixed .. suffix)
+            local label = "-"
+            if Supports(source, suffix) then
+                local value = P.Get(ID, "bar" .. source .. suffix)
+                label = rule.choices and Tr(rule.choices[value]) or type(value) == "boolean" and Tr(value and "On" or "Off") or tostring(value)
+                if suffix == "Size" or suffix == "Spacing" or suffix:match("Size$") then label = label .. " px" end
+            end
+            choices[#choices + 1] = { value = suffix, text = Tr(rule.label), translate = false, display = label }
+        end
+    end
+    return choices
+end
+-- Compatibility with the 7.0 host, which provides the earlier scope popup.
 local function RefreshCopySummary(popup)
     local targets, categories, source = {}, {}, Adapter.Bar()
     for _, index in ipairs(CopyTargets(source)) do
-        if CopyDestination(source)[index] then targets[#targets + 1] = BarTitle(index) end
+        if CopyDestination(source)[index] and Supports(index, popup.singleField) then targets[#targets + 1] = BarTitle(index) end
     end
     for _, category in ipairs(COPY_CATEGORIES) do
         if copyScopes[category.key] then categories[#categories + 1] = Tr(category.label) end
     end
+    if popup.singleField then
+        local key = "bar" .. source .. popup.singleField
+        local rule = Rule(key)
+        local value = P.Get(ID, key)
+        local label = rule.choices and Tr(rule.choices[value]) or type(value) == "boolean" and Tr(value and "On" or "Off") or tostring(value)
+        categories = { Tr(rule.label) .. "  " .. label }
+    end
     P.SetTranslatedText(popup.suiteCopySummary, Tr("Copy %s to %s.\nSettings: %s.\nPositions stay as they are."):format(
         BarTitle(source), #targets > 0 and table.concat(targets, ", ") or Tr("None"),
         #categories > 0 and table.concat(categories, ", ") or Tr("None")))
-    popup:SetHeight(math.max(340, 264 + (popup.suiteCopySummary:GetStringHeight() or 42)))
+    local top = popup.compactCopy and 150 or 246
+    popup:SetHeight(top + math.max(128, 58 + (popup.suiteCopySummary:GetStringHeight() or 42)))
 end
 
-local function BuildCopySummary(popup)
-    popup.suiteCopySummary = P.Text(popup, "", 16, -210, 448, T.colors.text)
-    popup:HookScript("OnShow", function() RefreshCopySummary(popup) end)
+local function BuildCopySummary(popup, api)
+    local picker = P.W.Dropdown(popup, "", {}, 284)
+    P.W.MoveWidget(picker, popup, 180, -90, 284)
+    HM.SkipHistoryCheckpoint(picker)
+    popup.suiteCopySummary = P.Text(popup, "", 16, -246, 448, T.colors.text)
+    local function Mode(field)
+        if field == "categories" then field = nil end
+        popup.singleField = field
+        if api.SetCategoriesShown then
+            popup.compactCopy = field ~= nil
+            api.SetCategoriesShown(not field)
+            popup.suiteCopySummary:ClearAllPoints()
+            popup.suiteCopySummary:SetPoint("TOPLEFT", popup, "TOPLEFT", 16, field and -150 or -246)
+        end
+        picker:SetValue(field or "categories")
+        api.Refresh()
+        RefreshCopySummary(popup)
+    end
+    picker:SetOnValueChanged(function(value)
+        if not P.Combat() then Mode(value) end
+    end)
+    local function Fill()
+        local prefix = "bar" .. Adapter.Bar()
+        local values = { { value = "categories", text = Tr("Categories") } }
+        for _, suffix in ipairs(SINGLES) do
+            local rule = Rule(prefix .. suffix)
+            if rule and not rule.hidden then values[#values + 1] = { value = suffix, text = Tr(rule.label) } end
+        end
+        picker:SetValues(values)
+        Mode(nil)
+    end
+    popup:HookScript("OnShow", Fill)
+    Fill()
     for _, child in ipairs({ popup:GetChildren() }) do
         if child:IsObjectType("Button") then
             child:HookScript("OnClick", function() RefreshCopySummary(popup) end)
         end
     end
-    RefreshCopySummary(popup)
 end
 
 -- Uses MSUF's own Copy To popup, so the chrome is the same on every page.
@@ -194,24 +335,34 @@ local function AttachCopyTo(head, copy)
     local targets = {}
     for index = 1, COUNT do targets[index] = { value = index, text = ShortBarLabel(index) } end
     targets[#targets + 1] = { value = "all", text = "All" }
-    local api = Shared.MakeScopeCopyPopup(copy, {
+    local api
+    api = Shared.MakeScopeCopyPopup(copy, {
         controlDomain = "suite", controlPageKey = PAGE, controlPath = "actionbars.copy",
-        width = 480, height = 340, categoryRowsPerColumn = 3,
-        onPopupCreated = BuildCopySummary,
+        copyTitle = Tr("Action Bars"), multiple = "Copy to %d bars", singleChoices = CopyChoices,
+        note = "Positions stay unchanged.",
+        width = 480, height = 374, categoryRowsPerColumn = 3, categoryY = -144,
+        categoryLabel = Tr("Settings"), categoryLabelY = -100,
+        isCategoryAvailable = function() return not api.GetPopup().singleField end,
+        onPopupCreated = function(popup) BuildCopySummary(popup, api) end,
         categories = COPY_CATEGORIES, scopes = copyScopes,
         targets = targets, targetWidths = TARGET_WIDTHS, targetWidth = 26,
         sourceKey = function() return Adapter.Bar() end,
         sourceLabel = BarTitle,
-        selectedTarget = CopyDestination,
+        selectedTarget = CopyDestination, isTargetAvailable = Supports,
         isTargetVisible = function(key, source) return key == "all" or (key ~= source and Available(key)) end,
         onTargetClick = SelectCopyDestination,
         targetLabel = Tr("Destination bars (select one or more)"),
         runLabel = "Copy selected", runWidth = 128,
-        onRun = function(_, popup) return RunCopyTo(popup) end,
+        onRun = function(dialog, popup) return RunCopyTo(popup, dialog) end,
     })
     copy:SetScript("OnClick", function(self) api.Show(self) end)
     head:HookScript("OnHide", function() api.Hide() end)
     return api
+end
+
+function Suite.Menu.FocusActionBar(index)
+    if P.Combat() or type(index) ~= "number" or index < 1 or index > COUNT or not Available(index) then return false end
+    return P.EditorRegistry.Module(ID).nav.SelectPart("actionBar", { kind = "bar" .. index, tab = "all", view = true })
 end
 
 ------------------------------------------------------------------ top bar
