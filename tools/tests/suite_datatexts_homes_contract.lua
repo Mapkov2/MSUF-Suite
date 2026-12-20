@@ -64,7 +64,7 @@ mw:RunTimers(1000)
 local function Layouts(looks)
     local ui = UI()
     if not (M.EditorShell and M.EditorShell.LayoutButton) then return end
-    local expected = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    local expected = looks and { "right", "center" } or { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
     local open, choices, choose = M.Widgets.OpenDropdown
     for _, width in ipairs({ 1500, 612, 1220 }) do
         ui.body:SetSize(width, 700)
@@ -73,15 +73,16 @@ local function Layouts(looks)
             M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
             Click(ui.layoutButton)
             M.Widgets.OpenDropdown = open
-            assert(choices[i].value == order)
+            assert(#choices == #expected and choices[i].value == order)
             choose(order)
+            if ui.orderMotion then M.Widgets.PlayLayoutMotion(ui.orderMotion, true) end
             local columns = ui.columns
             assert(columns.order == order and M.GetPersistentMenuStateTable("editorView").order == order)
             assert(ui.dataTextLooks.active == looks and ui.inspector:IsShown() ~= looks)
             if not columns.stacked and columns.preview > 0 then
                 local x = select(4, ui.previewColumn:GetPoint(1))
                 if looks then
-                    assert((x == 0) == (i >= 5), "wrong preview side " .. order)
+                    assert((x == 0) == (order == "center"), "wrong preview side " .. order)
                 else
                     assert(x == columns.previewX and select(4, ui.elementPanel:GetPoint(1)) == columns.listX)
                 end

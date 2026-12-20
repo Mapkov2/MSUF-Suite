@@ -547,6 +547,7 @@ local function Paint(ui)
     local config, prefix = ui.config, "bar" .. bar
     if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui) end
     local style = Suite.DataTextEffectiveStyle(config, bar)
+    style.uiShape = config.uiShape
     local vertical = config[prefix .. "Vertical"] == true
     ui.vertical = vertical
     if vertical then style.bagBadge = false end

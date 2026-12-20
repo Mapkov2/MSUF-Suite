@@ -254,7 +254,9 @@ end
 -- caller hides its straight border edges.
 function NS.ShapeDataTextStrip(holder, owner, thickness, style, ...)
     local Shape = NS.Shape
-    local shape = NS.Skin.GetWindowShape(Shape.Family("dataTexts"), Shape.Size("dataTexts"), Shape.Lean("dataTexts"),
+    local family = Shape.Family("dataTexts", style.uiShape)
+    local size = style.uiShape and Shape.Strength(family) or Shape.Size("dataTexts")
+    local shape = NS.Skin.GetWindowShape(family, size, Shape.Lean("dataTexts"),
         thickness / 2)
     holder.barShape = shape
     local shaped = Clip(holder, owner, shape, ...)

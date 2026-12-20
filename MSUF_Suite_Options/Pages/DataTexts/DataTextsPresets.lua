@@ -46,6 +46,7 @@ local function RefreshCards(cards, look, target)
         for key, value in pairs(current) do config[key] = value end
         for key, value in pairs(Values(card.preset.id, bar, look, target)) do config[key] = value end
         card.config, card.bar = config, bar
+        card.baseLook = config["bar" .. bar .. "Look"]
     end
 end
 
@@ -132,11 +133,23 @@ function Presets.BuildInto(ctx, body, y, width, target, getState)
     for _, index in ipairs(LOOKS) do
         choices[#choices + 1] = { value = index, text = Tr(P.catalog[ID].rules.look.choices[index]) }
     end
-    M.BindDropdownAt(ctx, body, "MSUF style", 16, y, choices, width, SelectedLook, function(value)
+    local field = M.BindDropdownAt(ctx, body, "MSUF style", 16, y, choices, width, SelectedLook, function(value)
         if target then look = value else getState().look = value end
         RefreshCards(cards, value, target)
         for _, card in ipairs(cards) do card.preview:Refresh() end
     end, P.Meta(PAGE, ID, (target and "bar" .. target or "presets") .. ".look", "ephemeral", section))
+    -- Each card owns its config copy. Leave the gallery choice and the apply
+    -- action alone until click, including when a bar has no explicit look.
+    if P.supportsDropdownPreview then
+        M.Widgets.BindDropdownPreview(field, function(value)
+            for _, card in ipairs(cards) do
+                if card.preset.id ~= "antique" then
+                    card.config["bar" .. card.bar .. "Look"] = value or card.baseLook
+                    card.preview:Refresh()
+                end
+            end
+        end)
+    end
     M.TrackRefresh(ctx, function() if body:IsVisible() then RefreshCards(cards, GetLook(), target) end end)
     local cardWidth = CardWidth(width, Columns(width))
     for _, preset in ipairs(P.Suite.DataTextPresets) do

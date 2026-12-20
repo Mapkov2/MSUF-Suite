@@ -157,7 +157,26 @@ CheckCards(content.width - 16 < 570, cards)
 for _, width in ipairs({ 440, 720 }) do
     local holder = F.env.CreateFrame("Frame", nil, F.env.UIParent)
     holder:SetSize(width, 900)
+    local widget, bind = nil, M.BindDropdownAt
+    M.BindDropdownAt = function(...)
+        widget = bind(...)
+        return widget
+    end
     local _, sized = P.DataTextPresetPage.BuildInto(Ctx(), holder, 0, width, nil, P.DataTextPage.WorkspaceState)
+    M.BindDropdownAt = bind
+    if P.supportsDropdownPreview then
+        local state = P.DataTextPage.WorkspaceState()
+        local card = sized[1].preset.id ~= "antique" and sized[1] or sized[2]
+        local key = "bar" .. card.bar .. "Look"
+        local before, stored = card.config[key], state.look
+        for _, look in ipairs({ 3, 5 }) do
+            assert(widget._msuf2DropdownPaint, "preset look selector offers no hover preview")
+            widget._msuf2DropdownPaint(look)
+            assert(card.config[key] == look and state.look == stored, "hover did not paint the preset card independently")
+        end
+        widget._msuf2DropdownPaint(nil)
+        assert(card.config[key] == before and state.look == stored, "cancel left a trial look on the preset card")
+    end
     CheckCards(width == 440, sized)
 end
 assert(not mod.overlay.frame.done:IsShown(), "two buttons close the same gallery")
