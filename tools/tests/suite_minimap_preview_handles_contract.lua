@@ -42,6 +42,7 @@ loadfile = function(path)
 end
 SUITE_OPTIONS_FIXTURE = true
 SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
+SOUNDKIT = SOUNDKIT or {}
 local fixture = assert(original(root .. "/tools/tests/suite_options_menu_contract.lua"))()
 SUITE_OPTIONS_FIXTURE = nil
 local ctx = { key = "suite_minimap", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }

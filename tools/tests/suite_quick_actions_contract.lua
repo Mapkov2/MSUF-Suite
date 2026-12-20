@@ -67,7 +67,7 @@ local function NewWorld(forever)
     E:Load("MSUF_Suite/Core/CharacterBindings.lua", true)
     E:Load("MSUF_Suite/Core/Catalog/CharacterPanel.lua", true)
     S.CharacterHeader = NS.CharacterHeader
-    local characterConfig = {}
+    local characterConfig = { showEquipmentTab = true }
     S.Config = function(id) Check("characterPanel", id, "character route config") return characterConfig end
     C_AddOns = { LoadAddOn = function(addon)
         Check("MSUF_Suite_Modules", addon, "lazy runtime")
@@ -209,13 +209,13 @@ local function VerifyLaunch(forever)
     slash("Equipment")
     Check("gear", window:Selected().key, "available equipment shortcut is searchable")
     window.actions[2]:Click()
-    characterConfig.hiddenTabs = "gear"
+    characterConfig.showEquipmentTab = false
     slash("Equipment")
     Check("itemSearch", window:Selected().key, "hidden equipment does not appear in search")
     window.tabs[2]:Click()
     Check(nil, window:Selected(), "hidden equipment does not appear in favorites")
     Check(true, owner.state.favorites.gear, "hiding equipment did not erase its favorite")
-    characterConfig.hiddenTabs = ""
+    characterConfig.showEquipmentTab = true
     slash("Equipment")
     window.tabs[2]:Click()
     Check("gear", window:Selected().key, "restoring equipment restores the favorite")
@@ -257,13 +257,24 @@ local function VerifyCharacterRoute(forever)
     Check("reputation", nativeTab, "native tab remains unchanged")
     Check("gear", requested, "coalesced consumer receives exact Suite destination")
     Check(nil, select(3, panel.Routing.TakeTabRequest()), "request is consumed once")
-    S.Config("characterPanel").hiddenTabs = "gear"
+    local config = S.Config("characterPanel")
+    config.showEquipmentTab = false
+    config.hiddenTabs = "gear"
     Check(false, S.OpenCharacterPanelTab("gear"), "hidden equipment refused before opening native")
     Check(1, calls.panels, "hidden route attempted no native writes")
     Check(nil, select(3, panel.Routing.TakeTabRequest()), "hidden route did not queue a stale destination")
     E.combat = true
     Check(false, S.OpenCharacterPanelTab("reputation"), "combat blocks native route")
     Check(1, calls.panels, "combat attempted no native writes")
+    -- Unlike an explicit hide in a legacy profile, the optional tab being off
+    -- still allows a saved shortcut to the equipment rail on Overview.
+    E.combat = false
+    config.hiddenTabs = ""
+    Check(true, S.OpenCharacterPanelTab("gear"), "equipment rail fallback did not open")
+    local _, _, destination, rail = panel.Routing.TakeTabRequest()
+    Check("overview", destination, "wrong fallback tab")
+    Check("equipment", rail, "wrong fallback rail")
+    Check(1, calls.panels, "the equipment rail reopened an already visible panel")
 end
 
 VerifyLaunch(false)

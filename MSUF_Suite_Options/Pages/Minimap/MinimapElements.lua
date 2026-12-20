@@ -86,12 +86,15 @@ end
 
 -- The setting that puts the element on the minimap and whether it is on. Nil
 -- key: the element has no switch of its own. A shadow of size 0 reads as off.
-function Elements.Presence(_, def)
+function Elements.Presence(_, def, config)
     local spec = def.presence
     local rule = spec and P.catalog[ID].rules[spec.key]
     if not rule then return nil end
-    local on = P.Get(ID, spec.key) ~= spec.off
-    if def.key == "shadow" then on = on and (P.Get(ID, "shadowSize") or 0) > 0 end
+    local c = config or S.Config(ID)
+    local value = c[spec.key]
+    if value == nil then value = rule.default end
+    local on = value ~= spec.off
+    if def.key == "shadow" then on = on and (c.shadowSize or 0) > 0 end
     return spec.key, on, rule
 end
 
@@ -112,7 +115,7 @@ end
 -- What keeps an element off besides the layer's own setting: a setting key, a
 -- table for a reason that is no setting (Elements.ReasonText) or nil.
 local function Extra(key, c)
-    if key == "player" then return Layers.Blocked("map") end
+    if key == "player" then return Layers.Blocked("map", c) end
     if key == "shadow" and c.iconSkin and c.iconSkin ~= "CUSTOM" then return "iconSkin" end
     if key == "ornament" and c.styleTexture == Suite.MinimapStyleTexture.CUSTOM and (c.styleTexturePath or "") == "" then
         return "styleTexturePath"
@@ -151,11 +154,12 @@ function Elements.Blocker(_, def)
 end
 
 -- Whether the minimap shows the element, and the setting that hides it.
-function Elements.On(owner, def)
+function Elements.On(owner, def, config)
     if def.key == "portals" then return P.MinimapAdapter.PortalsOn() end
-    local key, on = Elements.Presence(owner, def)
+    local key, on = Elements.Presence(owner, def, config)
     if key and not on then return false, key end
-    local blocker = Elements.Blocker(owner, def)
+    local c = config or S.Config(ID)
+    local blocker = Layers.Blocked(def.key, c) or Extra(def.key, c)
     if blocker then return false, blocker end
     return true
 end
@@ -167,11 +171,11 @@ local NO_SAMPLE = { externalEvent = true }
 -- Whether the settings put the element on the minimap and the preview draws it
 -- even where the live minimap hides it for now. The drawer has nothing to show
 -- while the runtime collected no button.
-function Elements.Active(owner, key)
+function Elements.Active(owner, key, config)
     local def = Elements.BY_KEY[key]
     if not def or NO_SAMPLE[key] or not Elements.Applies(owner, def) then return false end
     if key == "addons" and S.MinimapDrawerPreviewSource and S.MinimapDrawerPreviewSource() == false then return false end
-    return (Elements.On(owner, def))
+    return (Elements.On(owner, def, config))
 end
 
 local MOVED_TO = { addons = "Addon drawer", dungeon = "Group finder" }

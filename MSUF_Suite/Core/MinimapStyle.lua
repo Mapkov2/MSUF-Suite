@@ -401,15 +401,27 @@ for step, radius in ipairs({ 8, 12, 16, 20, 24 }) do
     for lean = 1, 2 do MAP_ART.slanted[lean][step] = MEDIA .. "Slant" .. lean .. "_" .. radius .. ".tga" end
 end
 
+-- Map corners are shallower than spell icons. Reuse the terrain mask for
+-- the trim and keep one stable material per cut for the host look cache.
+local mapSurfaces = {}
+local function MapSurface(mask)
+    local surface = mapSurfaces[mask]
+    if not surface then
+        surface = { mask = mask, border = mask:gsub("%.tga$", "Rim.tga") }
+        mapSurfaces[mask] = surface
+    end
+    return surface
+end
+
 -- The map's art: Circle's disc, the family's shaped square, or nil for a plain rectangle.
 function Style.MapArt(c)
     local shape = tonumber(c.shape) or SHAPE.SQUARE
     if shape == SHAPE.CIRCLE then return CIRCLE end
     if shape ~= SHAPE.SQUARE then return nil end
     local Shape = NS.Shape
-    local family = Shape.Family(TARGET)
+    local family = Shape.Family(TARGET, c.uiShape)
     local art = family == "slanted" and MAP_ART.slanted[Shape.Lean(TARGET)] or MAP_ART[family]
-    return art and art[Shape.Size(TARGET)]
+    return art and art[Shape.Strength(family)]
 end
 
 -- A plate's geometry: a control `height` tall (a pill or slanted caps), else a panel; nil while square.
@@ -542,10 +554,10 @@ Renderer.__index = Renderer
 -- art for that icon shape, or no look when the skin has none: then the map's own border draws a ring of the shape.
 local function IconLook(c, width, height)
     if not c.iconSkin or c.iconSkin == "CUSTOM" then return nil end
-    local family = (tonumber(c.shape) or SHAPE.SQUARE) == SHAPE.SQUARE and width == height and NS.Shape.Family(TARGET)
+    local family = (tonumber(c.shape) or SHAPE.SQUARE) == SHAPE.SQUARE and width == height and NS.Shape.Family(TARGET, c.uiShape)
     if family and family ~= "square" then
-        local shape = NS.ShapeArt.IconShape(family, NS.Shape.Lean(TARGET), NS.Shape.Size(TARGET))
-        return shape and NS.HostBridge.IconSkinLook(c.iconSkin, shape, nil, true) or nil
+        local shape = NS.ShapeArt.IconShape(family, NS.Shape.Lean(TARGET), NS.Shape.Strength(family))
+        return shape and NS.HostBridge.IconSkinLook(c.iconSkin, shape, nil, true, MapSurface(Style.MapArt(c))) or nil
     end
     local round = c.shape == SHAPE.CIRCLE
     return NS.HostBridge.IconSkinLook(c.iconSkin, round and "CIRCLE" or "RECTANGLE", nil, round)

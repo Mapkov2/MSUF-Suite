@@ -150,6 +150,12 @@ if arg[2] then
             function R:SetSnapToPixelGrid(value) self.snap = value end
             function R:SetTexelSnappingBias(value) self.bias = value end
             function R:SetDesaturated(value) self.desaturated = value end
+            function R:RemoveMaskTexture(mask)
+                for i, current in ipairs(self.masks) do
+                    if current == mask then table.remove(self.masks, i) return end
+                end
+                error("removing an unknown map mask")
+            end
         end
         return host
     end
@@ -200,6 +206,31 @@ if arg[2] then
         skins.NotifyChanged("apply")
         assert(refreshes == 0, "actual global callback refreshed a CUSTOM map")
         assert(W.S.Set("minimap", "shape", 1) and W.S.Set("minimap", "iconSkin", "SHADOW1"))
+        if arg[3] == "shaped" then
+            assert(W.S.Set("minimap", "iconSkin", "PIXEL"))
+            for _, family in ipairs({ 3, 4 }) do
+                W.S.Set("minimap", "uiShape", family)
+                for lean = 1, family == 3 and 1 or 2 do
+                    W.S.Set("shapes", "lean", lean)
+                    for step = 1, 5 do
+                        W.S.Set("shapes", family == 3 and "roundness" or "slant", step)
+                        W.Step()
+                        local look = assert(renderer.iconPaintLook, "no shaped map paint")
+                        assert(look.skin.def.layers[1].path == W.map.mask:gsub("%.tga$", "Rim.tga"), "wrong map rim")
+                        skins.EachLayer(surface, function(region)
+                            assert(#region.masks == 1 and region.masks[1].texture == W.map.mask, "map clip mismatch")
+                        end)
+                        writes = 0
+                        renderer:PaintIconSkin(W.config, renderer.iconWidth, renderer.iconHeight, W.MM.host, true)
+                        assert(writes == 0, "shaped map repainted unchanged skin")
+                    end
+                end
+            end
+            W.S.Set("minimap", "uiShape", 2)
+            W.S.Set("minimap", "iconSkin", "SHADOW1")
+            W.Step()
+            skins.EachLayer(surface, function(region) assert(not region.masks or #region.masks == 0) end)
+        end
         local prior, fixed = refreshes, renderer.iconPaintLook.signature
         shared.iconSkinDefault.styleSkinColorOverride = true
         shared.iconSkinDefault.styleSkinColor = { .4, .6, .8, 1 }

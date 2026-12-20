@@ -65,23 +65,22 @@ local function Sample(name, config)
     if name == "Weather" then
         return Suite.MinimapStyle.WeatherContent(config, 0)
     end
-    if name == "Clock" then
-        local hour, minute = GetGameTime()
-        local time = PublicNumber(hour) and PublicNumber(minute) and string.format("%02d:%02d", hour, minute) or "12:34"
-        -- The preview's motion driver repaints the clock every second (MinimapPreviewTools).
-        if config.infoClockSeconds then time = time .. date(":%S") end
-        return MinimapStyle.ClockContent(config, time)
-    end
+    if name == "Clock" then return P.MinimapPreviewExtras.ClockSample(config) end
     if name == "Location" then
         local text = Suite.MinimapStyle.LocationContent(config, GetZoneText(), GetSubZoneText(), GetMinimapZoneText())
         return text ~= "--" and text or Suite.Text("Current zone")
     end
     if name == "Durability" then
-        return (config.infoDurabilityIcon and "|TInterface\\Durability\\UI-Durability-Icons:12:10|t " or "") .. "100%"
+        return (config.infoDurabilityIcon and "|TInterface\\Durability\\UI-Durability-Icons:12:10|t " or "")
+            .. (config.infoDurabilityMode == Suite.MinimapDurabilityMode.COMBINED and "94%" or "82%")
     end
     -- The live texts' formats (Minimap/Info.lua), in the reader's language.
     if name == "FPS" then return Tr("%d FPS"):format(60) end
-    if name == "Latency" then return Tr("%d ms"):format(23) end
+    if name == "Latency" then
+        local mode = Suite.MinimapLatencySource
+        local text = Tr("%d ms"):format(config.infoLatencySource == mode.HOME and 14 or 23)
+        return config.infoLatencySource == mode.BOTH and "14 / " .. text or text
+    end
     for _, spec in ipairs(TEXTS) do
         if spec[1] == name then return spec[2] end
     end
@@ -239,7 +238,7 @@ end
 
 local function TextContent(config, name, prefix)
     local wanted = config[prefix] == true
-    if wanted and S.MinimapInfoPreviewSource then
+    if wanted and S.MinimapInfoPreviewSource and not P.MinimapPreviewExtras.TrialText(config, name) then
         local shown, text, color, texture, invite = S.MinimapInfoPreviewSource(name)
         if shown == true and text then return shown, text, color, texture, invite end
         if shown == false then wanted = false end
@@ -763,7 +762,7 @@ local function PaintMapControls(ui, config, measure)
     local mode = config.zoomButtons or RULES.zoomButtons.default
     local zoomIn, zoomOut = Native.ZoomButtons()
     local zoom
-    if S.MinimapZoomPreviewShown then zoom = S.MinimapZoomPreviewShown() end
+    if mode ~= ZOOM.HIDE and S.MinimapZoomPreviewShown then zoom = S.MinimapZoomPreviewShown() end
     if zoom == nil then zoom = mode == ZOOM.ALWAYS and (zoomIn and zoomOut or not Native.Ready()) and true or false end
     local shown = ui.ShowLayer("zoom", zoom)
     local grip = ui.zoomGroup

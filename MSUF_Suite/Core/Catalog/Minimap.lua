@@ -410,7 +410,7 @@ AddButtonScales()
 local drawerVisibility = Bool("drawerMouseover", "Drawer button visibility", false)
 drawerVisibility.choices = { "Always", "Mouseover" }
 B.Section(id, "addons", "Addon buttons", {
-    B.Tooltip(Bool("quickStrip", "Quick actions bar", false), "Drag icons to reorder them. In Edit Mode, drop one detached button on another to swap them."),
+    B.Tooltip(Bool("quickStrip", "Quick actions bar", false), "Drag icons to reorder them or drop detached buttons on each other in Edit Mode to swap them."),
     Number("quickX", "Horizontal position", 0, -600, 600),
     Number("quickY", "Vertical position", -36, -600, 600),
     Bool("collectButtons", "Collect addon buttons into a drawer", true),

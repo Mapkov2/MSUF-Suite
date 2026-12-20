@@ -36,6 +36,10 @@ for name in ('Rounded6', 'Rounded8', 'Rounded16', 'Rounded20', 'Rounded24',
         return data[18 + (y * width + x) * 4 + 3]
     assert alpha(64, 64) == 255, name
     assert alpha(0, 0) < 128 or alpha(127, 0) < 128, name
+    rim = (root / (name + 'Rim.tga')).read_bytes()
+    assert rim[:18] == data[:18] and len(rim) == len(data), name
+    assert rim[21 + 4 * (64 * width + 64)] == 0 and rim[21 + 4 * 64] > 127, name
+    assert all(r <= m + 20 for r, m in zip(rim[21::4], data[21::4])), name
 print('Minimap rounded/slanted step masks TGA format passed')
 
 for name in ('ArcaneRing', 'EmberRing', 'AstralRing', 'SteelFrame', 'Halo'):

@@ -723,6 +723,35 @@ ran[#ran + 1] = selectedParts .. " elements clicked"
 Refresh()
 local clockMover = assert(tools.motion.movers.clock, "the clock does not tick in the preview")
 assert(clockMover(1.1) == true, "the clock mover stopped while the clock shows")
+do
+    local paint, tick, seen = P.PreviewConfig, P.MinimapPreviewData.PaintText
+    local draft = {}
+    for key, value in pairs(config) do draft[key] = value end
+    P.PreviewConfig = function(id) return id == ID and draft or paint(id) end
+    P.MinimapPreviewData.PaintText = function(ui, c, item)
+        seen = c.infoClockOutline
+        return tick(ui, c, item)
+    end
+    local original = config.infoClockOutline
+    for _, value in ipairs({ 1, 3 }) do
+        draft.infoClockOutline = value
+        preview.Paint()
+        clockMover(1.1)
+        assert(seen == value and config.infoClockOutline == original, "the clock tick discarded the hovered outline")
+    end
+    draft.zoomButtons = Suite.MinimapZoomButtons.HIDE
+    preview.Paint()
+    assert(not preview.zoomGroup:IsShown(), "the active zoom layer ignored its hovered Off choice")
+    draft.shape, draft.uiShape = Suite.MinimapShape.SQUARE, 3
+    assert(Suite.MinimapStyle.MapArt(draft):find("Rounded", 1, true), "the map ignored the rounded trial")
+    draft.uiShape = 4
+    assert(Suite.MinimapStyle.MapArt(draft):find("Slant", 1, true), "the map ignored the slanted trial")
+    P.PreviewConfig = paint
+    preview.Paint()
+    clockMover(1.1)
+    assert(seen == original, "the clock kept a cancelled trial")
+    P.MinimapPreviewData.PaintText = tick
+end
 config.dungeonButton, config.dungeonIcon = true, Suite.MinimapGroupFinderSymbol.BLIZZARD
 Extras.SetSample(preview, "queued")
 Refresh()

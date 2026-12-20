@@ -290,7 +290,7 @@ local function ClockMover(ui)
         -- A drag or a grip gesture draws the clock itself: the repaint waits.
         if elapsed < 1 or ui.resizing or ui.kit.drag then return true end
         elapsed = 0
-        P.MinimapPreviewData.PaintText(ui, P.S.Config(ID), item)
+        P.MinimapPreviewData.PaintText(ui, P.PreviewConfig(ID), item)
         return true
     end
 end
@@ -319,7 +319,7 @@ local function Eyes(ui)
     local queue, finder = Item(ui.iconItems, "queueStatus"), Item(ui.iconItems, "dungeon")
     if queue and queue.button:IsShown() then list[#list + 1] = queue.button.previewIcon end
     local blizzard = P.Suite.MinimapGroupFinderSymbol.BLIZZARD
-    if finder and finder.button:IsShown() and P.Get(ID, "dungeonIcon") == blizzard then
+    if finder and finder.button:IsShown() and P.PreviewConfig(ID).dungeonIcon == blizzard then
         list[#list + 1] = finder.button.previewIcon
     end
     return list
@@ -341,7 +341,7 @@ end
 
 local function RefreshMotion(self, ui)
     local motion = self.motion
-    local turning = (tonumber(P.Get(ID, "styleRotation")) or 0) ~= 0
+    local turning = (tonumber(P.PreviewConfig(ID).styleRotation) or 0) ~= 0
     for _, name in ipairs({ "artUnder", "artOver" }) do
         local texture = ui.art.style[name]
         local group = texture and rawget(texture, "_msufStyleRotation")

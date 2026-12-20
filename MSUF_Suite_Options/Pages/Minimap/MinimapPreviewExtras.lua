@@ -27,6 +27,42 @@ local Sky = Suite.MinimapSky
 local Extras = {}
 P.MinimapPreviewExtras = Extras
 
+-- A live information label is already formatted with the saved source and
+-- layout. Only replace that label when a dropdown tries another format.
+function Extras.TrialText(config, name)
+    local current = P.S.Config("minimap")
+    if current == config then return false end
+    if name == "Clock" then
+        return current.infoClockSource ~= config.infoClockSource or current.infoClockDatePosition ~= config.infoClockDatePosition
+    elseif name == "Weather" then
+        return current.infoWeatherDisplay ~= config.infoWeatherDisplay or current.infoWeatherIconStyle ~= config.infoWeatherIconStyle
+    elseif name == "Location" then return current.infoLocationSource ~= config.infoLocationSource
+    elseif name == "Latency" then return current.infoLatencySource ~= config.infoLatencySource
+    elseif name == "Durability" then return current.infoDurabilityMode ~= config.infoDurabilityMode end
+end
+
+local function ClockDigits(c, hour, minute, seconds)
+    local shown = c.infoClock24Hour and hour or (hour - 1) % 12 + 1
+    local text = string.format("%02d:%02d", shown, minute) .. seconds
+    if c.infoClock24Hour then return text end
+    local meridiem = hour < 12 and TIMEMANAGER_AM or TIMEMANAGER_PM
+    return meridiem and text .. " " .. meridiem or text
+end
+
+function Extras.ClockSample(c)
+    local hour, minute = GetGameTime()
+    local seconds = c.infoClockSeconds and date(":%S") or ""
+    local realm = Suite.Number(hour) and Suite.Number(minute) and ClockDigits(c, hour, minute, seconds) or "12:34"
+    local source = Suite.MinimapClockSource
+    local text, now = realm
+    if c.infoClockSource == source.LOCAL or c.infoClockSource == source.BOTH then
+        now = date("*t")
+        local localTime = ClockDigits(c, now.hour, now.min, seconds)
+        text = c.infoClockSource == source.LOCAL and localTime or realm .. " / " .. localTime
+    end
+    return Suite.MinimapStyle.ClockContent(c, text, now)
+end
+
 local function HoverFill(button)
     local fill = button:CreateTexture(nil, "OVERLAY", nil, -1)
     fill:SetAllPoints(button)

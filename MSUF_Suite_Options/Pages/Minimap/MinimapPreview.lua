@@ -635,8 +635,8 @@ local function Paint(ui)
     local selected = ui.body._selectedHandle
     if selected then P.PreviewInteraction.Outline(selected, selected:IsShown()) end
     -- A sample whose element went away gives way to the default one.
-    if not P.MinimapPreviewExtras.SampleShown(ui, ui.sample) then ui.sample = "default" end
     local config = P.PreviewConfig(ID, ui.body, Paint, ui)
+    if config == S.Config(ID) and not P.MinimapPreviewExtras.SampleShown(ui, ui.sample) then ui.sample = "default" end
     if ui.state.autoFit then ui.state.zoom = FitZoom(ui, config) end
     PaintSample(ui, config)
     ui.kit:CheckGroup()
@@ -683,7 +683,7 @@ local function WatchRuntime(ui)
         if key then
             for _, item in ipairs(ui.textItems) do
                 if item.spec[1] == key then
-                    Data.PaintText(ui, S.Config(ID), item)
+                    Data.PaintText(ui, P.PreviewConfig(ID), item)
                     break
                 end
             end
@@ -728,7 +728,7 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     -- An element the settings put on the minimap is drawn in full, also where the
     -- live minimap hides it for now (a mouseover button, mail without mail), so it
     -- stays visible and movable; an element that is off is never drawn.
-    ui.ActiveLayer = function(key) return Elements.Active(nil, key) end
+    ui.ActiveLayer = function(key) return Elements.Active(nil, key, P.PreviewConfig(ID)) end
     ui.ShowLayer = function(key, wanted)
         ui.layerWanted[key] = wanted == true
         local shown = wanted == true or ui.ActiveLayer(key) == true

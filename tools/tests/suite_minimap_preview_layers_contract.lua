@@ -464,6 +464,23 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     assert(clock.label.text == "09:33  22.11.2026" and clock.label.text == label.text,
         client .. " preview lost the date shown by the live clock")
     assert(clock.label.width == 120 * ui.art.scale, "clock width diverged from its live truncation constraint")
+    do
+        local draft, paint, time, oldDate, short = {}, P.PreviewConfig, GetGameTime, date, FormatShortDate
+        for key, value in pairs(runtime.config) do draft[key] = value end
+        GetGameTime = runtime.G.GetGameTime
+        date = function() return { day = 22, month = 11, year = 2026, hour = 11, min = 33 } end
+        FormatShortDate = runtime.G.FormatShortDate
+        P.PreviewConfig = function(id) return id == "minimap" and draft or paint(id) end
+        draft.infoClockSource, draft.infoClockDatePosition = 3, 2
+        ui.Paint()
+        assert(clock.label.text == "22.11.2026" and clock.clockSecond.text == "09:33 / 11:33", "cached live text masked clock preview")
+        draft.infoClockDatePosition, draft.infoClockSource = 3, 2
+        ui.Paint()
+        assert(clock.label.text == "11:33" and clock.clockSecond.text == "22.11.2026", "clock kept the previous choice")
+        P.PreviewConfig, GetGameTime, date, FormatShortDate = paint, time, oldDate, short
+        ui.Paint()
+        assert(clock.label.text == label.text and not clock.clockSecond:IsShown(), "clock did not restore live text")
+    end
     assert(P.SetMany("minimap", { infoClockDatePosition = 2, infoClockWidth = 96, size = 260 }))
     assert(clock.label.text == label.text and clock.label.text == "22.11.2026"
         and ui.art.scale == math.max(0.2, math.min(1.5, ui.state.zoom))
