@@ -83,24 +83,6 @@
   {
    "file": "MSUF_Suite/Appearance/Safety.lua",
    "kind": "addon",
-   "reason": "The Blizzard menu compositor exposes attachment methods as part of its specialized widget protocol. The shared safety check distinguishes it from plain regions.",
-   "symbol": "target.AttachFontString"
-  },
-  {
-   "file": "MSUF_Suite/Appearance/Safety.lua",
-   "kind": "addon",
-   "reason": "A Blizzard_Menu compositor target advertises frame attachment, while ordinary native widgets do not.",
-   "symbol": "target.AttachFrame"
-  },
-  {
-   "file": "MSUF_Suite/Appearance/Safety.lua",
-   "kind": "addon",
-   "reason": "Template attachment belongs to the Blizzard_Menu compositor protocol and is absent on normal frames.",
-   "symbol": "target.AttachTemplate"
-  },
-  {
-   "file": "MSUF_Suite/Appearance/Safety.lua",
-   "kind": "addon",
    "reason": "The shared safety guard uses the compositor attachment API to distinguish a managed Blizzard_Menu target from a standard region.",
    "symbol": "target.AttachTexture"
   },

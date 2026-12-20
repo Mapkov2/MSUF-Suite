@@ -220,8 +220,8 @@ end
 -- when the window's place, size, scale, native buttons, mode, level and title stayed.
 function Policy.Placement(state, key, level, title, region)
     local frame = state.frame
-    local left, top = Safety.Read(frame, "GetLeft"), Safety.Read(frame, "GetTop")
-    local width, scale = Safety.Read(frame, "GetWidth"), Safety.Read(frame, "GetEffectiveScale")
+    local left, top = Safety.ReadPair(frame, "GetLeft", "GetTop")
+    local width, scale = Safety.ReadPair(frame, "GetWidth", "GetEffectiveScale")
     local close, toggle = Safety.Read(state.close, "IsShown"), Safety.Read(state.sizeToggle, "IsShown")
     local gamepad = NS.Client.IsGamepadUI() == true
     local same = key.left == left and key.top == top and key.width == width and key.scale == scale and key.close == close

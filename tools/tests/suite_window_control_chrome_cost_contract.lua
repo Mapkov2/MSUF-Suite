@@ -64,7 +64,11 @@ fade(state, target)
 forbiddenReads = 0
 for i = 1, 100 do fade(state, target) end
 print(("100 fade passes: %d native access checks"):format(forbiddenReads))
-assert(forbiddenReads <= 1300, "native art rechecked the same object before any intervening write")
+assert(forbiddenReads <= 1000, "native art rechecked the same object before any intervening write")
+-- Native artwork can be reset directly, bypassing all Lua setter hooks.
+art.alpha, maxArt.alpha = .56, .42
+fade(state, target)
+assert(art.alpha == 0 and maxArt.alpha == 0, "settle failed to refade a native texture reset")
 sockets(state)
 chrome.PaintActionCell(button)
 reads, hiddenReads, alphaReads, fills = 0, 0, 0, 0

@@ -55,10 +55,20 @@ local function ReadableMethod(target, name)
 end
 Safety.ReadableMethod = ReadableMethod
 
+-- A fresh access check and one lookup. Use the result immediately,
+-- never across callbacks or on a later pass.
+local function GetMethod(target, name)
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
+    local method = target[name]
+    if type(method) == "function" then return method end
+    return nil
+end
+Safety.GetMethod = GetMethod
+
 -- True when target is a readable (not forbidden) table with a method of that
 -- name. Works for widgets and plain mixin tables alike.
 local function HasMethod(target, name)
-    return type(target) == "table" and not IsForbiddenTable(target) and ReadableMethod(target, name) ~= nil
+    return GetMethod(target, name) ~= nil
 end
 Safety.HasMethod = HasMethod
 
@@ -71,8 +81,7 @@ end
 -- and returns its results. nil otherwise. Results may be secret: check them
 -- with Safety.Public before comparing.
 local function Call(target, name, ...)
-    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
-    local method = ReadableMethod(target, name)
+    local method = GetMethod(target, name)
     if not method then return nil end
     return AtLeastOne(method(target, ...))
 end
@@ -80,8 +89,7 @@ Safety.Call = Call
 
 -- Calls target:name(...) for its side effect. True when the call happened.
 function Safety.Invoke(target, name, ...)
-    if type(target) ~= "table" or IsForbiddenTable(target) then return false end
-    local method = ReadableMethod(target, name)
+    local method = GetMethod(target, name)
     if not method then return false end
     method(target, ...)
     return true
@@ -102,8 +110,8 @@ end
 -- A zero-argument getter immediately after a readability check on this
 -- object. Recheck via Read after any write, hook or transfer of control.
 function Safety.ReadableScalar(target, name)
-    local method = ReadableMethod(target, name)
-    if not method then return nil end
+    local method = target[name]
+    if type(method) ~= "function" then return nil end
     local value = method(target)
     if IsSecretValue == nil or not IsSecretValue(value) then return value end
     return nil
@@ -112,8 +120,8 @@ end
 -- Two scalar getters on a single readable region. Both values must be public.
 function Safety.ReadPair(target, first, second)
     if type(target) ~= "table" or IsForbiddenTable(target) then return nil, nil end
-    local readFirst, readSecond = ReadableMethod(target, first), ReadableMethod(target, second)
-    if not readFirst or not readSecond then return nil, nil end
+    local readFirst, readSecond = target[first], target[second]
+    if type(readFirst) ~= "function" or type(readSecond) ~= "function" then return nil, nil end
     local a, b = readFirst(target), readSecond(target)
     if IsSecretValue == nil or (not IsSecretValue(a) and not IsSecretValue(b)) then return a, b end
     return nil, nil
@@ -171,10 +179,12 @@ end
 -- The compositor's permitted Attach* redirects identify its frames without
 -- touching a disallowed member.
 local function IsCompositorTable(target)
+    -- Ordinary widgets have no AttachTexture. Only candidates need
+    -- the remaining three capability lookups.
     return type(target.AttachTexture) == "function"
-        and type(target.AttachFontString) == "function"
-        and type(target.AttachFrame) == "function"
-        and type(target.AttachTemplate) == "function"
+        and ReadableMethod(target, "AttachFontString") ~= nil
+        and ReadableMethod(target, "AttachFrame") ~= nil
+        and ReadableMethod(target, "AttachTemplate") ~= nil
 end
 
 local function IsCompositorManaged(target)
@@ -230,9 +240,8 @@ end
 -- Nothing survives this call: reparenting, combat and secret answers are
 -- checked afresh on the next pass. Never cache across native writes/hooks.
 function Safety.ReadUnprotected(target, name)
-    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
-    local method = target[name]
-    if type(method) ~= "function" then return nil end
+    local method = GetMethod(target, name)
+    if not method then return nil end
     local protected, explicit = ReadProtection(target)
     if protected or explicit then return nil end
     local value = method(target)

@@ -90,9 +90,9 @@ function Art.CaptionPartsMatch(state, key, region)
     if not Safety.Public(nine) then key.valid = false return false end
     local corner = Safety.Field(nine, "TopRightCorner")
     if not Safety.Public(corner) then key.valid = false return false end
-    local left, top = Safety.Read(close, "GetLeft"), Safety.Read(close, "GetTop")
-    local width, height = Safety.Read(close, "GetWidth"), Safety.Read(close, "GetHeight")
-    local scale, level = Safety.Read(close, "GetEffectiveScale"), Safety.Read(close, "GetFrameLevel")
+    local left, top = Safety.ReadPair(close, "GetLeft", "GetTop")
+    local width, height = Safety.ReadPair(close, "GetWidth", "GetHeight")
+    local scale, level = Safety.ReadPair(close, "GetEffectiveScale", "GetFrameLevel")
     local parent = Safety.Read(close, "GetParent")
     local toggleLevel = Safety.Read(toggle, "GetFrameLevel")
     local maximize = Safety.Read(Safety.Field(toggle, "MaximizeButton"), "IsShown")
@@ -142,23 +142,27 @@ local function ReleasePart(parts, region)
     if alpha ~= nil and Safety.Read(region, "GetAlpha") == 0 then region:SetAlpha(alpha) end
 end
 
-local function FadePart(parts, region)
-    if not Safety.Public(region) or region == nil or Safety.IsForbidden(region) then
+local function FadePart(parts, region, readable)
+    if not readable and (not Safety.Public(region) or region == nil or Safety.IsForbidden(region)) then
         parts.complete = false
         return
     end
     if type(region) == "table" and Safety.ReadableMethod(region, "SetAlpha") then
-        local newHook = fadeOwners[region] == nil
-        if newHook then hooksecurefunc(region, "SetAlpha", KeepFaded) end
-        if fadeOwners[region] and fadeOwners[region] ~= parts then
-            Dirty(fadeOwners[region])
-            Dirty(parts)
+        local previous = fadeOwners[region]
+        if previous ~= parts then
+            if previous == nil then hooksecurefunc(region, "SetAlpha", KeepFaded) end
+            if previous then
+                Dirty(previous)
+                Dirty(parts)
+            end
+            fadeOwners[region] = parts
         end
-        fadeOwners[region] = parts
         parts.regions[region] = parts.pass
-        -- No native writes on reuse. A first hook needs a fresh guard.
-        local read = newHook and Safety.Read or Safety.ReadableScalar
-        FadePublicAlpha(region, read(region, "GetAlpha"))
+        -- Never assume a native texture stayed faded. A hook installation
+        -- also invalidates the access check made above.
+        local read = previous == nil and Safety.Read or Safety.ReadableScalar
+        local alpha = read(region, "GetAlpha")
+        if alpha ~= 0 or nativeAlphas[region] == nil then FadePublicAlpha(region, alpha) end
     end
     return true
 end
@@ -169,11 +173,12 @@ local function FadeRegions(parts, ...)
     end
 end
 
-local function FadeButton(parts, button)
-    if not FadePart(parts, button) then return end
-    if Safety.HasMethod(button, "GetRegions") then
+local function FadeButton(parts, button, readable)
+    if not FadePart(parts, button, readable) then return end
+    local getRegions = Safety.GetMethod(button, "GetRegions")
+    if getRegions then
         parts.sources[button] = true
-        FadeRegions(parts, button:GetRegions())
+        FadeRegions(parts, getRegions(button))
     elseif parts.sources[button] then
         parts.complete = false
     end
@@ -182,8 +187,9 @@ end
 -- Read current native art every time: templates and pooled buttons can replace it.
 -- The per-root ownership set also releases any removed region before it is reused.
 local function FadeNative(state, target)
-    if not Safety.Public(target) or type(target) ~= "table" or Safety.IsForbidden(target) then return false end
+    if not Safety.Public(target) or type(target) ~= "table" then return false end
     local canYield = Safety.CanDecorate(target, not NS.IsCombatLocked())
+    if not canYield and Safety.IsForbidden(target) then return false end
     state.nativeRoots = state.nativeRoots or setmetatable({}, { __mode = "k" })
     local parts = state.nativeRoots[target]
     if not parts then
@@ -203,13 +209,16 @@ local function FadeNative(state, target)
         if not Safety.Public(child) or Safety.IsForbidden(child) then
             parts.complete = false
         else
-            if canYield then
-                local previous = parts[key]
+            -- The child was checked immediately above. Recheck if the
+            -- action owner had to hand a button back or yield a new one.
+            local previous = parts[key]
+            local change = canYield and (previous ~= child or child and yieldOwners[child] ~= parts)
+            if change then
                 if previous and previous ~= child then SetYield(parts, previous, false) end
                 if child then SetYield(parts, child, true) end
                 parts[key] = child
             end
-            if child then FadeButton(parts, child) end
+            if child then FadeButton(parts, child, not change) end
         end
     end
     -- A forbidden child or secret region slot hides its identity. Retain its
@@ -249,7 +258,8 @@ local function FadeSocket(state, owner, right, top)
         state.socketsComplete = false
         return
     end
-    local nine = Safety.Field(owner, "NineSlice")
+    if type(owner) ~= "table" then return end
+    local nine = owner.NineSlice
     if not Safety.Public(nine) or (nine and Safety.IsForbidden(nine)) then
         state.socketsComplete = false
         return

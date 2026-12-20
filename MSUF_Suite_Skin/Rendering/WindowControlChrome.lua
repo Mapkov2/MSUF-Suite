@@ -319,15 +319,15 @@ local function TitleRight(frame, scale)
     return right * titleScale / scale
 end
 
--- Widget type is fixed for a created frame. Remember only public non-buttons;
--- every candidate obstacle still supplies live visibility, bounds and scale.
-local nonButtons = setmetatable({}, { __mode = "k" })
+-- Only the public widget type is immutable. A candidate still supplies
+-- its own current access, visibility, bounds and scale on every pass.
+local obstacleButtons = setmetatable({}, { __mode = "k" })
 local function IsObstacleButton(child)
-    if nonButtons[child] then return false end
+    local button = obstacleButtons[child]
+    if button ~= nil then return button end
     local kind = Safety.Read(child, "GetObjectType")
-    if kind == "Button" or kind == "CheckButton" then return true end
-    if kind then nonButtons[child] = true end
-    return false
+    if kind then obstacleButtons[child] = kind == "Button" or kind == "CheckButton" end
+    return obstacleButtons[child]
 end
 
 local function CaptionObstacle(state, scale, right, low, high, ...)
@@ -361,10 +361,11 @@ function Chrome.CaptionSize(state, collected, ...)
     local frame, close = state.frame, state.close
     if not close or not Safety.Read(close, "IsShown") then return nil, nil, 0 end
     if not collected then return Chrome.CaptionSize(state, true, Safety.Call(frame, "GetChildren")) end
-    local left, top, frameWidth = Safety.Read(frame, "GetLeft"), Safety.Read(frame, "GetTop"), Safety.Read(frame, "GetWidth")
-    local scale, closeScale = Safety.Read(frame, "GetEffectiveScale"), Safety.Read(close, "GetEffectiveScale")
-    local closeLeft, closeTop = Safety.Read(close, "GetLeft"), Safety.Read(close, "GetTop")
-    local closeWidth, closeHeight = Safety.Read(close, "GetWidth"), Safety.Read(close, "GetHeight")
+    local left, top = Safety.ReadPair(frame, "GetLeft", "GetTop")
+    local frameWidth, scale = Safety.ReadPair(frame, "GetWidth", "GetEffectiveScale")
+    local closeScale = Safety.Read(close, "GetEffectiveScale")
+    local closeLeft, closeTop = Safety.ReadPair(close, "GetLeft", "GetTop")
+    local closeWidth, closeHeight = Safety.ReadPair(close, "GetWidth", "GetHeight")
     if not left or not top or not frameWidth or not scale or scale <= 0 or not closeScale or not closeLeft
         or not closeTop or not closeWidth or not closeHeight then return end
     local ratio = closeScale / scale
@@ -418,9 +419,8 @@ end
 local function DriveLeave(button) if drivers[button] then CaptionLeave(drivers[button]) end end
 local function DriveDown(button) if drivers[button] then CaptionDown(drivers[button]) end end
 local function DriveUp(button) if drivers[button] then CaptionUp(drivers[button]) end end
-
 local function Drive(button, cell)
-    if not Safety.HasMethod(button, "HookScript") or drivers[button] == cell then return end
+    if not Safety.Public(button) or drivers[button] == cell or not Safety.HasMethod(button, "HookScript") then return end
     if drivers[button] == nil then
         button:HookScript("OnEnter", DriveEnter)
         button:HookScript("OnLeave", DriveLeave)
