@@ -203,7 +203,44 @@ def extended_visibility_links(removed, current):
 
 # Reviewed catalog replacements use the exact old and new row suffixes and
 # enumerate their owners. A repeated title on another setting is not evidence.
-REPLACEMENT_SIZES = {"labels": 2, "sections": 3, "defaults": 3, "rule_metadata": 7}
+REPLACEMENT_SIZES = {"labels": 2, "sections": 3, "defaults": 3, "rule_metadata": 7,
+                     "choices": 3, "rule_traits": 3}
+
+
+def check_indexed_replacement(category, old, new, owners, after, removed, indexes):
+    # A renamed choice retains its numeric ID. Moving a color's edit switch
+    # retains both settings, even if the color can now be edited directly.
+    choice = category == "choices"
+    if choice:
+        if (type(old[0]) is not int or type(new[0]) is not int or old[0] != new[0]
+                or not isinstance(new[1], str) or not new[1].strip()):
+            raise ValueError("choice ID changed or label missing")
+    elif (old[0] != "enableKey" or new[0] != "enableKey" or not isinstance(old[1], str)
+          or new[1] is not None and not isinstance(new[1], str)):
+        raise ValueError("expected a color enableKey change")
+    if category not in indexes:
+        rows = {}
+        for _, row in structured_rows(after[category], 3):
+            if (choice and type(row[1]) is int) or (not choice and row[1] == "enableKey"):
+                rows.setdefault((row[0], row[1]), []).append(row[2])
+        indexes[category] = rows
+    if not choice and "color_kinds" not in indexes:
+        indexes["color_kinds"] = {row[0]: row[1] for _, row in structured_rows(after["rule_metadata"], 7)}
+    matches = set()
+    for owner in owners:
+        key = item(owner, *old)
+        actual = indexes[category].get((owner, old[0]), [])
+        expected = [] if new[1] is None else [new[1]]
+        if key not in removed or item(owner) not in after["rules"] or actual != expected:
+            raise ValueError("stale or incorrect indexed replacement for " + owner)
+        if not choice:
+            kinds = indexes["color_kinds"]
+            module = owner.rpartition(".")[0]
+            if kinds.get(owner) != "color" or any(kinds.get(module + "." + switch) != "boolean"
+                                                  for switch in (old[1], new[1]) if switch is not None):
+                raise ValueError("missing color or switch for " + owner)
+        matches.add(key)
+    return matches
 
 
 def replacement_items(entry, removed, after, indexes):
@@ -228,6 +265,8 @@ def replacement_items(entry, removed, after, indexes):
     old, new = json.loads(previous), json.loads(replacement)
     if not all(isinstance(row, list) and len(row) == size - 1 for row in (old, new)):
         raise ValueError("invalid catalog replacement shape")
+    if category in ("choices", "rule_traits"):
+        return check_indexed_replacement(category, old, new, owners, after, removed, indexes)
     if category in ("labels", "sections"):
         if old[:-1] != new[:-1] or not isinstance(new[-1], str) or not new[-1].strip():
             raise ValueError("renaming text cannot change its section or erase the title")

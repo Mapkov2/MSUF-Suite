@@ -121,6 +121,36 @@ class InventoryContract(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertTrue(self.result([dict(entry, **bad)])[3])
 
+    def test_choice_and_color_changes_match_only_the_declared_setting(self):
+        row = inventory.item
+        owner = "retail:meter.tint"
+        self.after["rules"].add(row(owner))
+        self.before["choices"].add(row(owner, 1, "Left"))
+        self.after["choices"].add(row(owner, 1, "Left / top"))
+        entry = dict(self.entry, category="choices", item=row(1, "Left"),
+                     replacement=row(1, "Left / top"), owners=[owner])
+        self.assertEqual(self.result([entry])[3], [])
+        for bad in (row(2, "Left / top"), row(1, "Other"), row(True, "Left / top")):
+            self.assertTrue(self.result([dict(entry, replacement=bad)])[3])
+        self.after["choices"].add(row(owner, 1, "Duplicate"))
+        self.assertTrue(self.result([entry])[3])
+        self.before["choices"].clear()
+        self.before["rule_traits"].add(row(owner, "enableKey", "chosen"))
+        self.after["rule_metadata"].add(row(owner, "color", False, "", "", "", 6))
+        entry = dict(entry, category="rule_traits", item=row("enableKey", "chosen"),
+                     replacement=row("enableKey", None))
+        self.assertTrue(self.result([entry])[3])
+        self.after["rule_metadata"].add(row("retail:meter.chosen", "boolean", False, "", "", "", ""))
+        self.assertEqual(self.result([entry])[3], [])
+        self.after["rule_traits"].add(row(owner, "enableKey", "own"))
+        self.assertTrue(self.result([entry])[3])
+        entry["replacement"] = row("enableKey", "own")
+        self.assertTrue(self.result([entry])[3])
+        self.after["rule_metadata"].add(row("retail:meter.own", "boolean", False, "", "", "", ""))
+        self.assertEqual(self.result([entry])[3], [])
+        self.after["rules"].remove(row(owner))
+        self.assertTrue(self.result([entry])[3])
+
     def test_section_and_default_replacements_keep_the_contract(self):
         row = inventory.item
         owner = "retail:test.flag"
