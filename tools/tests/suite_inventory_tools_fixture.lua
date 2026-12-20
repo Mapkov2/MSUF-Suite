@@ -19,6 +19,7 @@ function F.New(root, forever)
     NS.InCombat = function() return E.combat end
     NS.IsCombatLocked = NS.InCombat
     NS.Print = function(text) E.message = text end
+    dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
     E.NS, E.S = NS, S
     local methods = {}
     local function Frame(kind, _, parent, template)
