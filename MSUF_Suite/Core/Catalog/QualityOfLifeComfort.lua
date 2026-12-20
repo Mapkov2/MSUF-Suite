@@ -98,16 +98,19 @@ B.Module("macroBuilder", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
 })
 B.Section("macroBuilder", "consumable_health", "Health", {
-    Bool("healthStopCasting", "Stop casting first"),
+    B.Tooltip(Bool("healthStopCasting", "Stop casting first"),
+        "Uses a Healthstone first, then your best healing potion."),
     Bool("healthResetCombat", "Reset when combat ends", true),
 })
 B.Section("macroBuilder", "consumable_drink", "Food and drink", {
     Bool("drinkIncludeFood", "Include food", true),
-    Bool("drinkCombatMana", "Mana potion in combat"),
+    B.Tooltip(Bool("drinkCombatMana", "Mana potion in combat"),
+        "Drinks and eats out of combat; a mana potion can fill the combat line."),
     Bool("preferConjured", "Prefer conjured food", true),
 })
 B.Section("macroBuilder", "consumable_flask", "Flask", {
-    Choice("flaskStat", "Preferred stat", 1, { "Automatic", "Haste", "Critical strike", "Mastery", "Versatility" }),
+    B.Tooltip(Choice("flaskStat", "Preferred stat", 1, { "Automatic", "Haste", "Critical strike", "Mastery", "Versatility" }),
+        "Picks the flask or phial with the chosen stat, or the best one on Automatic."),
 })
 -- The character macros the menu's Create macro buttons make. The runtime finds
 -- them again by name, so the names stay English in every client language.

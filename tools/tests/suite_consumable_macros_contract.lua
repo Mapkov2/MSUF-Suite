@@ -172,6 +172,17 @@ local function Run(flavor)
         Check(Build("health", defaults) == "#showtooltip\n/castsequence reset=combat item:5512,item:13446",
             "the conjured preference reached healing potions")
     end
+    if flavor == "Mainline" then
+        for _, id in ipairs({ 271884, 288945, 288946 }) do
+            items[id] = { name = "Health potion", level = 1 }
+        end
+        bag = { 5512, 271884, 288945, 288946 }
+        for _, id in ipairs({ 288946, 288945, 271884 }) do
+            Check(Build("health", defaults) == "#showtooltip\n/castsequence reset=combat item:5512,item:" .. id,
+                "health macro should select potion " .. id)
+            table.remove(bag)
+        end
+    end
     local buffFoodID = flavor == "Forever" and 6290 or 888888
     items[buffFoodID] = { name = "Verified buff food", level = 80, subclass = 5 }
     items[1113] = { name = "Conjured bread", level = 1, subclass = 5 }
