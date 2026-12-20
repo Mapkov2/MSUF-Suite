@@ -184,3 +184,109 @@ function Preview.EditorBar(slot, out)
     out.kind = cooldown and view.cooldownDuration and KIND.AURA_BAR or view.kind
     return true
 end
+
+-- In the normal editor every icon stays clickable. The combat example and
+-- animation can collapse a slot without changing the saved order.
+local function HasFilter(ov)
+    return ov.hideCooling or ov.hideReady or ov.formRule or ov.procOnly or ov.usableOnly
+        or ov.requireSpell1 or ov.requireSpell2 or ov.requireSpell3 or ov.excludeSpell1 or ov.excludeSpell2 or ov.excludeSpell3
+end
+function Preview.NeedsLayout(view, slot, holder)
+    if view.hideReady or view.itemCountRest or (view.maxIcons or 0) > 0 then return true end
+    local choices = holder.editor and holder.editor.choices or C.Choices()
+    for i, key in ipairs(holder.keys) do
+        if key and (holder.dim[i] or key:sub(1,1) == "x" or choices[key] and HasFilter(choices[key])) then return true end
+    end
+    return false
+end
+
+local function Position(fake, view, editor, unknown)
+    local real, ov, icon = fake.real, fake.ov, fake.icon
+    if not editor and (unknown or real and real.known == false or not C.Resolve.ConditionsAllow(ov)) then return false, false end
+    if fake.blank then return true, false end
+    local cool = icon.simCooling
+    local hide = cool and ov.hideCooling or not cool and not ov.hideCooling and K.Pick(ov, view, "hideReady")
+    if real then hide = hide or real.formHidden or real.empty or ov.usableOnly and real.unusable end
+    if not real and not editor and ov.formRule then hide = hide or C.DisplayRules.FormHidden(ov) end
+    if hide or ov.procOnly and not icon.simProc then return C.Layout.KeepGap(fake, view), false end
+    return true, true
+end
+
+function Preview.GridOffset(holder, view, width, height)
+    local point = C.Layout.Point(view)
+    local vertical = point == "LEFT" or point == "RIGHT"
+    local align = view.align == K.ALIGN.START and 0 or view.align == K.ALIGN.END and 1 or .5
+    if view.cooldownDuration then align = .5 end
+    local x = (holder.pvW - width) * (vertical and (point == "RIGHT" and 1 or 0) or align)
+    local y = (holder.pvH - height) * (vertical and align or (point == "BOTTOM" and 1 or 0))
+    return C.Layout.Snap(x), C.Layout.Snap(-y)
+end
+
+function Preview.CombatLayout(holder, place)
+    local view, slots, count = holder.layoutView, 0, holder.count
+    for i = 1, count do
+        local fake = holder.fakes[i]
+        local keep, shown = Position(fake, view, holder.editor, holder.keys[i] and holder.dim[i])
+        if keep then slots = slots + 1 end
+        fake.pvIndex = shown and slots or nil
+        if fake.sampleView.itemCountRest or fake.icon.hideStock then C.DisplayRules.StockSample(fake) end
+    end
+    holder.reflowOut = holder.reflowOut or {}
+    local out = holder.reflowOut
+    local actual = holder.fakes[1] and holder.fakes[1].sampleView or view
+    local width, height, limit = C.Layout.Offsets(actual, slots, out)
+    local x, y = Preview.GridOffset(holder, view, width, height)
+    local seen = 0
+    for i = 1, count do
+        local fake, icon = holder.fakes[i], holder.icons[i]
+        local index = fake.pvIndex
+        local show = index and index <= limit or false
+        if show then
+            seen = seen + 1
+            if C.Layout.MixedRows(actual) then
+                local w, h = C.Layout.Footprint(actual, index)
+                if icon.w ~= w or icon.h ~= h then C.Icons.StyleIcon(icon, actual, w, h) end
+            end
+            place(icon, holder, x + out[2 * index - 1], y + out[2 * index])
+        end
+        C.Layout.Shown(icon, show)
+    end
+    holder.compacted, holder.allHidden = seen ~= count, seen == 0
+end
+
+local function Hold(fake, state, n, claim, cast)
+    local icon, view = fake.icon, fake.sampleView
+    local aura = state == "active"
+    claim(fake, aura)
+    icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = state, fake.ov, view.behaviorGen
+    if (state == "cooldown" or state == "combat" or aura) and not fake.blank then
+        cast(fake, aura, (n * 7) % 24)
+    elseif state == "alert" then
+        icon.simProc = true
+        Preview.Glows(fake)
+    end
+    if state == "ready" and view.numbers and not icon.simMax and not fake.blank then C.Time.SimulateCount(fake, fake.id % 3 + 1) end
+    fake.outOfRange = state == "range" and view.range == true or nil
+    C.Effects.Tint(fake)
+end
+
+function Preview.PaintHold(holder, state, touched, claim, cast, unsim, place)
+    if holder.kind ~= KIND.COOLDOWN and state ~= "active" then state = nil end
+    for i = 1, holder.count do
+        local fake = holder.fakes[i]
+        local icon, view = fake.icon, fake.sampleView
+        if not state then
+            if touched[fake] then
+                touched[fake] = nil
+                unsim(fake)
+            end
+        elseif icon.pvHold ~= state or icon.simReal ~= fake.real or icon.simSlot ~= fake.slot or icon.pvHoldOv ~= fake.ov
+            or icon.pvHoldGen ~= view.behaviorGen then
+            unsim(fake)
+            Hold(fake, state, i, claim, cast)
+        else
+            Preview.Glows(fake)
+        end
+    end
+    if state == "combat" then Preview.CombatLayout(holder, place) end
+end

@@ -687,7 +687,7 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/DropdownPreview.lua", "Menu/Med
     "Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua", "Pages/CooldownManager/CooldownManagerTarget.lua",
     "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerFrames.lua", "Pages/CooldownManager/CooldownManagerSections.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",
     "Pages/CooldownManager/CooldownManagerPickerStock.lua", "Pages/CooldownManager/CooldownManagerPicker.lua",
-    "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+    "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerTools.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
     "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
     "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
     "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateBarsHostScope.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/ModuleSwitch.lua", "Menu/Register.lua" }) do
@@ -742,9 +742,9 @@ for _, child in ipairs(ctx.sections[1].children or {}) do
         assert(child._msuf2SkipHistoryCheckpoint, "module card action takes a history snapshot: " .. tostring(child.text))
     end
 end
-assert(cardButtons == 3 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
+assert(cardButtons == 4 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
     and registered["menu2." .. PAGE .. ".cooldownManager.editor.actions"].parent == ctx.sections[1],
-    "Basics must hold Blizzard's settings, + Add bar and Bar actions")
+    "Basics must hold Blizzard's settings, the pulse mover, + Add bar and Bar actions")
 -- Edit Mode is the host toolbar's button (UX12 D2): the card has no move action.
 assert(registered["menu2." .. PAGE .. ".cooldownManager.action.move"] == nil
     and registered["menu2." .. PAGE .. ".cooldownManager.action.blizzard"], "the card still offers its own Edit Mode button")
@@ -919,6 +919,8 @@ do
         "Assisted icon X and Y are set in Edit Mode: drag the icon or type them in its popup.",
         "Set in Edit Mode: drag the icon or type X and Y in its popup." }
     local NOTES = { [CDM.KEYS.c1.x] = BAR_NOTE, [CDM.KEYS.c1.y] = BAR_NOTE, assistIconX = ICON_NOTE, assistIconY = ICON_NOTE }
+    local PULSE_LINK = { ICON_NOTE[1], "Move in Edit Mode", ICON_NOTE[3] }
+    NOTES.pulseX, NOTES.pulseY = PULSE_LINK, PULSE_LINK
     local checked = 0
     for key, rule in pairs(catalog.rules) do
         if not rule.hidden and not rule.previewOnly then
@@ -1287,6 +1289,7 @@ S.CooldownManagerBarEntries = barEntries
 M.RequestRefresh()
 assert(grid.count == 3, "tile grid lost its entries")
 assert(grid.tiles[2].ruleMark.shown and not grid.tiles[1].ruleMark.shown, "hidden-by-rule entries are not marked")
+assert(grid.tiles[2].ruleMark.texture == "Interface\\AddOns\\MSUF_Suite\\Media\\HiddenEye", "compact tiles need the crossed eye")
 assert(grid.tiles[3].icon.desaturated and grid.tiles[3].alpha == 0.55, "unlearned entries must be dimmed")
 do
     local tex = grid.tiles[3].icon
@@ -3150,17 +3153,18 @@ do
     Click(ui.plus, "LeftButton")
     assert(not pick.shown, "the + tile closes the picker again")
 
-    -- A spell a bar rule hides in play carries the amber strip, and its
+    -- A spell a bar rule hides in play carries the crossed eye, and its
     -- tooltip names the rule.
     picker.set("ext")
     M.RequestRefresh()
     assert(Keys("ext") == "b30,b2" and hits[2].key == "b2" and hits[2].ruleMark.shown and not hits[1].ruleMark.shown,
         "the preview must mark spells a bar rule hides")
+    assert(hits[2].ruleMark.texture == grid.tiles[2].ruleMark.texture, "preview and spell tile need the same eye")
     Fire(hits[2], "OnEnter")
     assert(tooltip.line == "Hidden while ready (Hide icons that are ready).", "the hidden reason: " .. tostring(tooltip.line))
     Fire(hits[2], "OnLeave")
     -- An entry that Send excess cooldowns to moves shows on the other bar:
-    -- no rule strip, and its tile says where.
+    -- no hidden eye, and its tile says where.
     runtime.moved.b30 = "uti"
     Config().ext_overflow = CDM.SLOT_INDEX.uti + 1
     M.RequestRefresh()
@@ -3611,6 +3615,15 @@ for _, frame in ipairs(frames) do if frame.events.PLAYER_REGEN_DISABLED then wat
 assert(watcher and watcher.events.GLOBAL_MOUSE_DOWN, "popups do not listen for combat and outside clicks")
 combat = true
 focused = nil
+-- Even an invalidated editor must leave the spell list and its visibility marks alone in combat.
+do
+    local paint, valid, source = grid.PaintTiles, grid.valid, S.CooldownManagerBarEntries
+    local function Unexpected() error("combat refresh queried the spell list or painted visibility marks") end
+    grid.valid, grid.PaintTiles, S.CooldownManagerBarEntries = false, Unexpected, Unexpected
+    M.RequestRefresh()
+    ui.PaintPreview()
+    grid.valid, grid.PaintTiles, S.CooldownManagerBarEntries = valid, paint, source
+end
 Click(handle, "LeftButton")
 assert(focused == nil and handle.scripts.OnUpdate == nil, "preview handle accepted combat input")
 Fire(watcher, "OnEvent", "PLAYER_REGEN_DISABLED")

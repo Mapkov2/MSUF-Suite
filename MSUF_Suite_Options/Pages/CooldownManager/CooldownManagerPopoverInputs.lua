@@ -5,7 +5,7 @@ local _, P = ...
 -- stored value. Invalid input keeps its text and shows why, except a number,
 -- which goes back to its stored value. The popover stores what is left when
 -- it closes, scope or entry change.
-local Page = P.CDMPage
+local Page, CDM = P.CDMPage, P.Suite.CDM
 if not Page then return end
 local floor, max, min = math.floor, math.max, math.min
 
@@ -16,7 +16,8 @@ end
 
 local function StoredText(edit)
     local value = Page.SpellField(Page.popover.key, edit.row.field.key)
-    if value == nil then return "" end
+    if value == nil or (value == 0 and edit.row.field.anySpell) then return "" end
+    if edit.inputKind == "spell" then value = CDM.TalentParts(value) or value end
     local name = edit.inputKind == "spell" and C_Spell.GetSpellName(value)
     return Page.Public(name) and name or tostring(value)
 end
@@ -39,13 +40,22 @@ local function InputValue(edit, text)
         if field.off and value == 0 and not Page.StoresOff(Page.popover.key, field.key) then return true, nil end
         return true, value
     end
-    if text == "" then return true, nil end
+    if text == "" then
+        if field.anySpell and Page.StoresOff(Page.popover.key, field.key) then return true, 0 end
+        return true, nil
+    end
     -- A bar name: plain text, no escape sequences.
     if kind == "text" then
         if text:find("[|%c]") then return false, "A name cannot contain the | character." end
         return true, text:sub(1, 40)
     end
     if kind == "spell" then
+        -- Replacements can share a name with their base spell. Keep an exact ID.
+        if field.anySpell and text:match("^%d+$") then
+            local exact = tonumber(text)
+            if exact > 0 and exact < 2147483648 then return true, exact end
+            return false, "Enter a valid talent or spell name or ID."
+        end
         local id = C_Spell.GetSpellIDForSpellIdentifier(text)
         if Page.Public(id) and type(id) == "number" and id > 0 and id < 2147483648 then return true, id end
         return false, "Enter a valid talent or spell name or ID."
@@ -204,6 +214,7 @@ function Page.PrepareTalentInput(row)
     row.tip:ClearAllPoints()
     row.tip:SetPoint("LEFT", row, "LEFT", 0, 0)
     row.tip:SetWidth(26)
+    Page.TalentButton(row)
     row.edit:HookScript("OnEnter", function(self)
         Page.ShowTip(self, P.Tr("Talent or spell name or ID"), P.Tr(self.row.field.help))
     end)
@@ -211,6 +222,7 @@ function Page.PrepareTalentInput(row)
 end
 
 function Page.PaintTalentInput(row, value, custom)
+    if row.talents then row.talents:SetEnabled(not Page.ForeignSpec()) end
     local inherited = value and not custom
     Page.SetRaw(row.label, inherited and P.Tr("Shared") or "")
     Page.ButtonText(row.reset, Page.spellSpecScope and custom and P.Tr("Reset") or "x")

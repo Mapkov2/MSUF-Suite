@@ -1,7 +1,6 @@
 local _, P = ...
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, pooled editor: the per-spell popover. Its sound rows
--- open the sound picker of CooldownManagerSounds.lua.
 local Page = P.CDMPage
 if not Page then return end
 local W, T, Tr = P.W, P.T, P.Tr
@@ -16,7 +15,6 @@ local Accent, TextColor = Page.Accent, Page.TextColor
 local Button, Label, ButtonText = Page.Button, Page.Label, Page.ButtonText
 local ShowTip, HideTip, Light = Page.ShowTip, Page.HideTip, Page.Light
 
------------------------------------------------------------------- per-spell popover
 -- Options of one entry, limited to its family and to what the runtime reads
 -- for it. A missing value means "follow the bar": customised rows get the
 -- accent label and a reset button, which sits in its own column right of
@@ -50,6 +48,8 @@ end
 -- aura: the entry is a buff, or a cooldown that shows the buff it tracks.
 -- bars: the bar draws bars (buff bars, cooldowns shown as timer bars).
 local function Applies(field, family, kind, aura, barKind, bars, key)
+    if kind == "x" then return field.section and field.section.add ~= nil or false end
+    if field.dynamic and not Page.DynamicChoices(field) then return false end
     if field.key == "totemPulse" then
         if kind ~= "t" or not Suite.Client.isForever or CDM.EntryID(key) ~= WATER_TOTEM_SLOT then return false end
         local _, class = UnitClass("player")
@@ -108,7 +108,7 @@ function Page.CustomLine(key)
             for i = 1, #FIELDS do
                 local field = FIELDS[i]
                 if fields[field.key] ~= nil or (field.color and fields[field.color] ~= nil) then
-                    names[#names + 1] = Tr(Page.SpellRowLabel(field, resources))
+                    names[#names + 1] = Page.SampleLabel(field, fields[field.key], Tr(Page.SpellRowLabel(field, resources)), fields)
                 end
             end
             if #names > 0 then line = Tr("Own options") .. ": " .. table.concat(names, ", ") end
@@ -117,8 +117,7 @@ function Page.CustomLine(key)
     end
     return line or nil
 end
--- A cooldown shows its buff, and so its stacks, only while "Show active
--- buff duration" applies to it; its stack rows are dimmed otherwise.
+-- Stacks need a visible buff duration on cooldowns.
 local function StacksShown(fields)
     if pop.family == FAMILY.AURA or fields and fields.itemAura then return true end
     local value = fields and fields.showAura
@@ -170,6 +169,7 @@ local function ChoiceClick(self)
     if W.OpenDropdown then
         Page.dropdownOpen = true
         if field.key == "glowStyle" then return Page.OpenGlowStyles(self, field.menu, current, Pick) end
+        Page.BindSpellChoice(self, field.key, field.zero)
         W.OpenDropdown(self, field.menu, current, Pick)
         return
     end
@@ -218,6 +218,7 @@ local function ColorClick(self)
     end
     if W.OpenDropdown then
         Page.dropdownOpen = true
+        Page.BindSpellChoice(self, name, "")
         W.OpenDropdown(self, menu, current, Pick)
         return
     end
@@ -409,9 +410,11 @@ local function Row(field)
     if kind == "bool" then
         local width = field.section.tab == "quick" and 81 or 73
         row.on = Button(row, "On", width, 20, BoolClick)
+        Page.FitSpellCaption(row.on)
         row.on.row, row.on.value = row, true
         row.on:SetPoint("LEFT", row, "LEFT", x, 0)
         row.off = Button(row, "Off", width, 20, BoolClick)
+        Page.FitSpellCaption(row.off)
         row.off.row, row.off.value = row, false
         row.off:SetPoint("LEFT", row.on, "RIGHT", 4, 0)
     elseif kind == "choice" or kind == "sound" then
@@ -482,8 +485,8 @@ local function PaintRow(row, fields)
         elseif value == nil and not field.switch then
             value = BarValue(field)
         end
-        Page.MarkSpellButton(row.on, value == true)
-        Page.MarkSpellButton(row.off, value ~= true)
+        row.on:SetActive(value == true)
+        row.off:SetActive(value ~= true)
     elseif kind == "choice" then
         -- A specialization's stored first choice reads as the first choice.
         local menu, choice = field.menu, value
@@ -512,6 +515,8 @@ local function PaintRow(row, fields)
     elseif kind == "text" then
         Page.PaintPopoverInput(row.edit, value or "")
     elseif kind == "icon" or kind == "spell" then
+        if field.anySpell and value == 0 then value = nil end
+        if field.section.add then value = CDM.TalentParts(value) or value end
         local name = value and kind == "spell" and C_Spell.GetSpellName(value)
         Page.PaintPopoverInput(row.edit, value and (Public(name) and name or tostring(value)) or "")
         if value and kind == "spell" then
@@ -587,32 +592,29 @@ local function CoverageReportSlot(key)
     local fields = Page.SpellFields(key, true)
     if fields and fields.totemCoverage == true then return slot end
 end
-
 local function MoreClick(self)
     if P.Combat() or not W.OpenDropdown or not Page.FlushPopoverInputs() then return end
-    local items = { { value = 4, text = "Copy to all specs" } }
+    local items = {}
+    if CDM.EntryKind(pop.key) ~= "b" then items[1] = { value = 4, text = "Copy to all specs" } end
+    if Page.SpellLook(pop.key) then items[#items + 1] = { value = 6, text = "Apply look to this bar…" } end
     local slot = CoverageReportSlot(pop.key)
     if slot then items[#items + 1] = { value = 5, text = "Report totem coverage" } end
     local key = pop.key
     Page.dropdownOpen = true
     W.OpenDropdown(self, items, nil, function(value)
         if not pop:IsShown() or pop.key ~= key or P.Combat() then return end
-        if value == 4 then CopyClick()
+        if value == 6 then Page.ApplyLook(pop.slot, key)
+        elseif value == 4 then CopyClick()
         elseif value == 5 and slot and CoverageReportSlot(key) == slot then Suite.ReportTotemCoverage(slot) end
     end)
 end
-
 local function EnsurePopover()
     if pop then return pop end
     Page.PreparePopoverFields()
     SWATCHES, COLOR_MENU = Page.POPOVER_SWATCHES, Page.COLOR_MENU
-    pop = Page.NewPopup(POP_W, 300)
+    pop = Page.NewPopup(POP_W, 300, { solid = true })
     Page.popover = pop
     pop.rows, pop.moveValues, pop.headers = {}, {}, {}
-    local fill = pop:CreateTexture(nil, "BORDER")
-    fill:SetPoint("TOPLEFT", pop, "TOPLEFT", 2, -2)
-    fill:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -2, 2)
-    fill:SetColorTexture(0.055, 0.055, 0.06, 1)
     pop.icon = P.Suite.PrepareIconTexture(pop:CreateTexture(nil, "ARTWORK"), true)
     pop.icon:SetSize(36, 36)
     pop.icon:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -10)
@@ -655,7 +657,6 @@ local function EnsurePopover()
     end
     return pop
 end
-
 -- Section headers: the section's name in the accent color and a thin rule,
 -- one pooled frame per section, shown above the first row it holds.
 local SECTION_H = 20
@@ -684,7 +685,7 @@ end
 -- A label may wrap to two lines; its row grows to fit and keeps the
 -- controls centered on it. Single-line rows keep their 26 px step.
 local function RowHeight(row)
-    local height = max(24, min(40, row.label:GetStringHeight() or 14) + 4)
+    local height = max(24, math.ceil(row.label:GetStringHeight() or 14) + 4)
     row:SetHeight(height)
     row.tip:SetHeight(height)
     return height + 2
@@ -706,6 +707,7 @@ local function PaintSection(section, fields, kind, barKind, hasAura, search)
             shown = pop.draft == field.key
             if not shown then nextKey = nextKey or field.key end
         end
+        if field.key == "actionGlowSpell" then y = Page.ActionSample(pop, page, y, shown and fields) end
         if shown then
             if not started then
                 Header(section, y)
@@ -727,13 +729,11 @@ local function PaintSection(section, fields, kind, barKind, hasAura, search)
     if section.add then y = Page.TalentControls(pop, section, y, nextKey) end
     page.rowsHeight = y
 end
-
 local function Subtitle(kind)
     if kind == "t" or pop.item then return Page.Identity(pop.key) end
     if pop.family ~= FAMILY.AURA then return Tr("Cooldown") end
     return Tr(pop.unit == "target" and "Debuff" or "Buff")
 end
-
 function Page.PaintPopover()
     if not pop then return end
     local fields = Page.SpellFields(pop.key)
@@ -748,7 +748,7 @@ function Page.PaintPopover()
     local custom = Page.OwnSpellFields(pop.key) ~= nil
     pop.reset:SetEnabled(custom)
     pop.reset.icon:SetAlpha(custom and 1 or 0.4)
-    pop.actions[4] = kind ~= "b" and pop.more or nil
+    pop.actions[4] = (kind ~= "b" or custom and Page.SpellLook(pop.key)) and pop.more or nil
     pop.more:SetShown(pop.actions[4] ~= nil)
     local titleWidth = POP_W - 130 - (pop.actions[4] and 30 or 0)
     pop.title:SetWidth(titleWidth)
@@ -764,7 +764,6 @@ function Page.PaintPopover()
     Page.LayoutSpellTabs(pop, POP_W, POP_MAX)
     Page.PaintSpellOptionFeedback(pop)
 end
-
 -- Opens the entry of a spell tile, anchored under the tile or under anchor
 -- (its icon in the preview). The same spell clicked there again closes it.
 function Page.TogglePopover(tile, anchor)
@@ -782,11 +781,13 @@ function Page.TogglePopover(tile, anchor)
     Page.ClosePopups(pop)
     if pop:IsShown() and pop.anchor ~= anchor then Light(pop.anchor, false) end
     pop.key, pop.slot, pop.family, pop.hasAura = tile.key, Page.selected, tile.family, tile.aura == true
+    if tile.key:sub(1, 1) == "x" then pop.tab = "talents" end
     pop.entryName, pop.texture, pop.unit = tile.name, tile.texture, tile.unit
     Page.PlacePopup(pop, anchor)
     pop.scroll:SetVerticalScroll(0)
     Page.PaintPopover()
     pop:Show()
+    if Page.ui and pop.family == FAMILY.COOLDOWN then Page.MatchSample(Page.ui) end
     Page.SpellPointer(pop)
     -- The host already smooths this ScrollFrame: the skin adopts the authored
     -- content only, or it adds a second translation to every scroll update.

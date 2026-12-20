@@ -1,7 +1,8 @@
 -- Run against the loaded editor and its real catalog on each client.
 local root, mode = assert(arg[1]), arg[4]
 arg[4] = "fixture"
-local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+-- Undo refreshes the player's resources as well, using APIs bound at core load.
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))({ nativeUnitInputs = true })
 arg[4] = mode
 local P, M = F.P, F.M
 F.world.widgets.Methods.SetMotionScriptsWhileDisabled = function() end
@@ -14,10 +15,11 @@ local rules = P.catalog[Page.ID].rules
 local registry = mod.registry
 local expected = {
     spells = "listsData spellsData shareContents",
-    rows = "perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap name kind on size x y",
+    rows = "perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
     visibility = "vis oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hiddenAlpha fadeTime",
-    icons = "iconShape zoom showIconBorder border borderColor borderClass masque strata layer alpha",
-    cooldown = "desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha hideReady bling readyPulse",
+    icons = "digitsOnly iconShape zoom showIconBorder border borderColor borderClass masque strata layer alpha",
+    cooldown = "blackCooldown itemQuality itemCountRest desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha hideReady bling readyPulse"
+        .. " readyTrigger flashStyle flashTime flashColor",
     glow = "procGlow readyGlow readyResources fullChargeGlow auraGlow glowStyle glowTint glowColor glowLines glowThickness glowSpeed",
     range = "range usable rangeColor",
     aura = "showAura auraSwipeColor",
@@ -29,8 +31,8 @@ local expected = {
     next = "assist kickMark",
     buffs = "showMissing keepSlots",
     pandemic = "pandemic pandemicStyle pandemicColor pandemicSize",
-    timer = "barWidth barHeight barTexture barColor barClass barBgAlpha barFill barSpark"
-        .. " barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor",
+    timer = "barWidth barHeight barTexture barColor barClass barBgAlpha barFill barSmooth fillAxis barSpark"
+        .. " barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor barStackColorAt2 barStackColor2 barStackColorAt3 barStackColor3",
     name = "barName",
     time = "barTime",
     icon = "barIcon barIconSide",
@@ -40,7 +42,7 @@ local expected = {
     iconZoom = "globalScale globalZoom uiShape",
     font = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance cdColor stackColor keybindColor"
         .. " thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor",
-    animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseY pulseHold",
+    animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseX pulseY pulseHold pulseMotion pulseName pulseCount",
     assisted = "assistIcon assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder"
         .. " assistIconBorderColor assistIconZoom assistIconKeybind assistIconKeySize assistIconKeyPos assistIconX assistIconY",
 }
@@ -335,6 +337,61 @@ assert(M.SelectPage(Page.PAGE))
 local ui = assert(mod.nav.ui)
 local looks = assert(ui.looks)
 assert(ui.live and ui.scope == "buf" and Page.selected == "buf" and not looks.active)
+if M.CopyDialog then
+    local make, api = M.UnitSectionsShared.MakeScopeCopyPopup
+    M.UnitSectionsShared.MakeScopeCopyPopup = function(...)
+        api = make(...)
+        return api
+    end
+    Click(ui.copy)
+    M.UnitSectionsShared.MakeScopeCopyPopup = make
+    local box = assert(api and api.GetPopup(), "bar header did not open the scope picker")
+    assert(box:IsShown() and api.from and api.target == "buf" and api.source ~= "all")
+    Click(box.to)
+    Click(box._targetBtns.ess)
+    assert(api.source == "buf" and api.target == "ess" and Page.selected == "buf")
+    Click(box.from)
+    Click(box._targetBtns.uti)
+    assert(api.source == "uti" and api.target == "buf" and not box._targetBtns.all:IsShown())
+    Page.Select("ess")
+    assert(not box:IsShown(), "new bar still showed the previous copy")
+    local ess, uti = CDM.KEYS.ess, CDM.KEYS.uti
+    local off = CDM.OVERFLOW.OFF
+    local oldConfirm, answer = P.Confirm
+    P.Confirm = function(_, _, callback) answer = callback end
+    local function Value(key) return P.Get(Page.ID, key) end
+    assert(P.SetMany(Page.ID, {
+        [ess.cooldownDuration] = true, [ess.barWidth] = 213, [ess.barHeight] = 19, [ess.size] = 47,
+        [ess.overflow] = CDM.SLOT_INDEX.uti + off, [ess.maxIcons] = 3, [ess.side] = 2, [ess.gap] = 5,
+        [uti.cooldownDuration] = false, [uti.barWidth] = 88, [uti.barHeight] = 13, [uti.size] = 22,
+        [uti.overflow] = off, [uti.gap] = 22, [uti.side] = 1,
+    }))
+    local steps = #M.historyUndo
+    Click(ui.copy)
+    Click(box.to)
+    Click(box._targetBtns.uti)
+    Click(box.run)
+    assert(answer and #M.historyUndo == steps)
+    answer()
+    P.Confirm = oldConfirm
+    assert(Value(uti.cooldownDuration) and Value(uti.barWidth) == 213 and Value(uti.barHeight) == 19)
+    assert(Value(uti.overflow) == off and Value(uti.gap) == 22 and Value(uti.side) == 1, "whole copy moved the bar or created a loop")
+    assert(#M.historyUndo == steps + 1 and M.Undo() and not Value(uti.cooldownDuration))
+    assert(Value(uti.barWidth) == 88 and Value(uti.barHeight) == 13)
+    assert(P.Set(Page.ID, ess.cooldownDuration, false))
+    Page.OpenSettingsCopy(ui.copy, "ess", data.byKey.rows)
+    Click(box._targetBtns.uti)
+    Click(box.run)
+    assert(Value(uti.size) == 47 and Value(uti.gap) == 22 and Value(uti.side) == 1 and Value(uti.overflow) == off)
+    assert(M.Undo() and Value(uti.size) == 22)
+    Page.OpenSettingsCopy(ui.copy, "ess", data.byKey.rows)
+    Click(box.from)
+    Click(box._targetBtns.uti)
+    Click(box.run)
+    assert(Value(ess.size) == 22 and Value(ess.gap) == 5 and Value(ess.side) == 2 and M.Undo() and Value(ess.size) == 47)
+    assert(M.Undo() and M.Undo(), "restore the two fixture setup steps")
+    Page.Select("buf")
+end
 ui.elementPanel.clip:SetSize(0, 0)
 ui.inspector.allHolder.clip:SetSize(0, 0)
 ui.previewBody:SetSize(0, 0)
@@ -616,8 +673,8 @@ do
     ui.PaintPreview()
     assert(bar:IsShown() and held == "ready", "Ready by default")
     local labels = {}
-    for i, chip in ipairs(bar.chips) do labels[i] = P.HM.GetControlLabel(chip):GetText() end
-    assert(table.concat(labels, "|") == "Ready|On cooldown|Spell alert|Out of range", table.concat(labels, "|"))
+    for i = 1, bar.count do labels[i] = P.HM.GetControlLabel(bar.chips[i]):GetText() end
+    assert(table.concat(labels, "|") == "Ready|On cooldown|Spell alert|Out of range|Combat test", table.concat(labels, "|"))
     local canvasWidth, canvasHeight = ui.canvas.GetWidth, ui.canvas.GetHeight
     ui.canvas.GetHeight = function() return 360 end
     for _, width in ipairs({ 380, 260, 640, 320 }) do
@@ -630,7 +687,8 @@ do
         local bottom = 180 + (dy * ui.stage.sample:GetScale() - ui.stage.fitHeight / 2) * scale
         assert(bottom >= y + bar:GetHeight() and bottom + ui.stage.fitHeight * scale <= 360,
             "the fitted spells overlap the sample toolbar at " .. width)
-        for _, chip in ipairs(bar.chips) do
+        for i = 1, bar.count do
+            local chip=bar.chips[i]
             local _, _, _, dx, dy = chip:GetPoint(1)
             local right = x + dx + chip:GetWidth()
             assert(right <= width - 8, chip.state .. " leaves the canvas at " .. width)
@@ -652,7 +710,7 @@ do
     sample:SetScale(scale)
     ui.canvas.GetWidth, ui.canvas.GetHeight = canvasWidth, canvasHeight
     ui.PaintPreview()
-    for _, index in ipairs({ 2, 3, 4, 1 }) do
+    for _, index in ipairs({ 2, 3, 4, 5, 1 }) do
         local chip = bar.chips[index]
         Click(chip)
         assert(held == chip.state and chip.lit, chip.state)
@@ -669,8 +727,84 @@ do
     assert(#M.historyUndo == steps, "Show it as made an undo step")
     Click(ui.allTab)
     assert(not bar:IsShown(), "no Show it as on All bars")
+    Click(ui.chips.bar)
+    ui.PaintPreview()
+    assert(bar:IsShown() and bar.count>=2 and type(bar.chips[1].state)=="number","timer percentages or stack thresholds")
+    Click(bar.chips[2])
+    assert(held==bar.chips[2].state and bar.chips[2].lit,"hold a buff bar sample")
+    do
+        local k, original = CDM.KEYS.bar, P.Get
+        local settings={[k.on]=true,[k.barStacks]=true,[k.barStackMax]=10,[k.barStackColorAt]=2,[k.barStackColorAt2]=4,[k.barStackColorAt3]=6}
+        P.Get=function(id,key,...)
+            if id==ID and settings[key]~=nil then return settings[key] end
+            return original(id,key,...)
+        end
+        local function Allowed(key) return P.Gates[ID](rules[key]) end
+        ui.PaintPreview()
+        assert(Allowed(k.barStackColor3) and bar.count==5 and bar.chips[4].state==6,"all three color steps previewed")
+        settings[k.barStackColorAt2]=0
+        ui.PaintPreview()
+        assert(not Allowed(k.barStackColor3) and bar.count==3,"second stop gates the last color and sample")
+        settings[k.barStackColorAt2],settings[k.barStackColorAt]=4,0
+        ui.PaintPreview()
+        assert(not Allowed(k.barStackColor2) and not Allowed(k.barStackColorAt3) and not Allowed(k.barStackColor3)
+            and bar.count==3 and bar.chips[2].state==5,"first stop gates later colors and resets samples")
+        P.Get=original
+    end
+    Click(ui.chips.buf)
+    ui.PaintPreview()
+    Click(bar.chips[2])
+    assert(held=="active" and bar.count==2,"buff icon duration example")
     Click(ui.chips.ess)
     assert(bar:IsShown(), "Show it as back on the bar tab")
+    local keys, get = CDM.KEYS.ess, P.Get
+    local config = { [keys.anchor]=CDM.ANCHOR.FREE+2, [keys.emptyX]=60, [keys.emptyY]=20, [keys.followCursor]=false,
+        [keys.cooldownDuration]=false, [keys.digitsOnly]=false, [keys.blackCooldown]=false }
+    P.Get = function(id, key, ...)
+        if id==ID and config[key]~=nil then return config[key] end
+        return get(id,key,...)
+    end
+    ui.PaintPreview()
+    assert(bar.count==6 and bar.chips[6].state=="empty","show the empty parent example only with an attached offset")
+    local function Position()
+        local _,_,_,x,y=ui.stage.sample:GetPoint(1)
+        return x,y
+    end
+    local x,y=Position()
+    Click(bar.chips[6])
+    local movedX,movedY=Position()
+    assert(math.abs(movedX-x-60)<.01 and math.abs(movedY-y-20)<.01,"empty parent applies exactly one offset")
+    assert(held=="ready" and ui.emptyExample and bar.chips[6].lit,"offset can be seen with Ready")
+    config[keys.blackCooldown]=true
+    ui.PaintPreview()
+    assert(held=="cooldown" and bar.chips[2].lit and bar.chips[6].lit,"switch to the affected state when black is enabled")
+    Click(bar.chips[1])
+    ui.PaintPreview()
+    assert(held=="ready","respect the next manual choice")
+    Click(ui.simulate)
+    ui.PaintPreview()
+    Click(bar.chips[6])
+    assert(playing and held==nil and not ui.emptyExample,"compare the anchor while animating")
+    Click(bar.chips[1])
+    ui.PaintPreview()
+    config[keys.digitsOnly],config[keys.followCursor]=true,true
+    ui.PaintPreview()
+    assert(held=="cooldown" and bar.count==4 and bar.chips[4].state=="combat","omit range tint and empty anchor for cursor numbers")
+    local zoom = ui.stage:GetScale()
+    local x0,y0=Position()
+    sample.cursorPadX,sample.cursorPadY=410,-486
+    ui.PaintPreview()
+    local x1,y1=Position()
+    assert(x1>x0 and y1<y0 and ui.stage:GetScale()<zoom,"cursor and bar fit together at 500 units")
+    sample.cursorPadX,sample.cursorPadY=nil,nil
+    for _,suffix in ipairs({"hoverShow","tooltips","range","blackCooldown","keybind","itemQuality"}) do
+        local enabled,why,key,off=P.Gates[ID](rules[keys[suffix]])
+        local cursor=suffix=="hoverShow" or suffix=="tooltips"
+        assert(not enabled and why and key==(cursor and keys.followCursor or keys.digitsOnly) and off,"explain unavailable "..suffix)
+    end
+    P.Get=get
+    Click(bar.chips[1])
+    ui.PaintPreview()
 end
 assert(ui.elementPanel.title:GetText() == Page.ShortName("ess") and Page.ShortName("ess") == P.Tr("Essential"))
 assert(Page.BarName("ess") == P.Tr("Essential cooldowns"))
@@ -745,6 +879,31 @@ do
 end
 local tile = assert(ui.grid:Tile("s133"))
 assert(tile.title:GetText() == "Fireball" and ui.grid.plus:IsShown())
+-- Reuse the same row for every hidden reason and for a visible spell again.
+do
+    local entry, grid = entries[1], ui.grid
+    local normal, width = tile.detail:GetText(), tile.detail:GetWidth()
+    local function Refresh(hidden, reason)
+        entry.hidden, entry.hiddenBy, grid.valid = hidden, reason, false
+        grid:Refresh()
+        assert(grid:Tile("s133") == tile)
+    end
+    for reason, text in pairs({
+        empty = "Hidden · Not in bags", cap = "Hidden · Icon limit reached",
+        ready = "Hidden · Ready", totem = "Hidden · Empty totem slot", other = "Hidden",
+    }) do
+        Refresh(true, reason)
+        assert(tile.detail:GetText() == P.Tr(text), "missing short hidden status for " .. reason)
+        assert(tile.ruleMark:IsShown() and tile.ruleMark:GetWidth() == 14 and tile.ruleMark:GetHeight() == 14)
+        local _, _, _, eyeX = tile.ruleMark:GetPoint(1)
+        local _, _, _, textX = tile.detail:GetPoint(1)
+        assert(textX >= eyeX + 17 and tile.detail:GetWidth() + textX == width + eyeX, "eye overlaps the status or checkbox")
+    end
+    Refresh(nil, nil)
+    assert(not tile.ruleMark:IsShown() and tile.detail:GetText() == normal and tile.detail:GetWidth() == width,
+        "visible row retained its hidden marker, label or indent")
+    assert(tile:GetHeight() >= 40 and grid.height == tile:GetHeight() + 6 + grid.plus:GetHeight(), "list row height and scroll range disagree")
+end
 Click(tile)
 assert(Page.popover and Page.popover:IsShown() and Page.popover.key == "s133")
 Click(Page.popover.tabs.glow)
@@ -801,6 +960,152 @@ assert(ui.zoom.current > 1)
 Click(ui.zoomBar.actions.zoomFit)
 assert(ui.zoom.current == 1)
 assert(mod.nav.SelectPart("rows") and mod.nav.Reveal(CDM.KEYS.ess.anchor))
+do
+    local keys = CDM.KEYS.ess
+    assert(mod.nav.SelectPart("cooldown") and mod.nav.Reveal(keys.readyPulse))
+    local editor = assert(ui.readyEditor, "ready editor not attached")
+    assert(editor.slot == "ess" and editor.mode == 0 and not editor.tabs, "off builds no detail controls")
+    local compact = editor.row.height
+    local running, move, cursor, timer = Page.Running, P.MoveOnScreen, Page.Cursor, F.env.C_Timer.NewTimer
+    local x, y, call, sample, delayed = P.Get(ID, "pulseX"), P.Get(ID, "pulseY")
+    local active, on = P.Get(ID, "enabled"), P.Get(ID, keys.on)
+    if not (active and on) then P.SetMany(ID, { enabled = true, [keys.on] = true }) end
+    Page.Running = function() return true end
+    P.MoveOnScreen = function(id, key, popup) call = id == ID and key == "readyPulse" and popup end
+    S.CooldownManagerPreviewReady = function(host, slot, data) sample = data end
+    F.env.C_Timer.NewTimer = function(_, fn)
+        delayed = fn
+        return { Cancel = function() delayed = nil end }
+    end
+    local holder = ui.readyHolder
+    holder.items, holder.fakes, holder.names, holder.textures = { holder }, {}, { "Test" }, { 101 }
+    Click(editor.buttons[3])
+    assert(editor.screen and editor.tabs:IsShown() and editor.position:IsShown())
+    assert(editor.row.height > compact and P.Get(ID, keys.bling) and P.Get(ID, keys.readyPulse))
+    local tools = assert(ui.readyTools)
+    assert(sample and sample.still and sample.texture == 101)
+    do
+        local choice, options = nil, {}
+        for _, widget in ipairs(editor.row.widgets) do
+            if widget:GetParent() == editor.motion then choice = widget end
+        end
+        local saved = P.Get(ID, "pulseMotion")
+        fire(assert(choice), "OnClick", "LeftButton")
+        assert(sample.still and not tools.timer, "opening Animation must not play the automatic focus")
+        for _, item in ipairs({ F.env.MSUF2NativeDropdownScroll:GetScrollChild():GetChildren() }) do
+            if item._msuf2Owner == choice then options[item._msuf2Value] = item end
+        end
+        for _, value in ipairs({ saved, 2, 3 }) do
+            fire(assert(options[value]), "OnEnter")
+            assert(sample and not sample.still and sample.motion == value and tools.timer, "hover must play animation " .. value)
+            assert(P.Get(ID, "pulseMotion") == saved and choice.value == saved, "hover committed a setting")
+            fire(options[value], "OnLeave")
+            assert(sample.still and not sample.motion and not tools.timer, "leave must restore the movable icon")
+        end
+        fire(options[3], "OnEnter")
+        delayed()
+        assert(sample.still and not sample.motion and not tools.timer, "resting on one option must not loop the animation")
+        fire(options[3], "OnLeave")
+        fire(options[2], "OnEnter")
+        fire(options[3], "OnEnter")
+        assert(sample.motion == 3 and tools.timer, "switching rows must replace the sample")
+        M.Widgets.CloseDropdown({ immediate = true })
+        assert(sample.still and not sample.motion and not tools.timer, "closing without leave kept a trial")
+        fire(choice, "OnClick", "LeftButton")
+        fire(options[2], "OnEnter")
+        fire(options[2], "OnClick", "LeftButton")
+        assert(P.Get(ID, "pulseMotion") == 2 and not tools.timer, "click must commit the animation and end the trial")
+        P.Set(ID, "pulseMotion", saved)
+    end
+    Click(editor.move)
+    assert(call, "strict edit mode link")
+    tools:SetSize(400, 440)
+    editor:Preview()
+    local host, dx = tools.host, 0
+    Page.Cursor = function() return dx, 0 end
+    fire(host, "OnDragStart")
+    dx = host.unit * 32
+    fire(host, "OnUpdate")
+    assert(P.Get(ID, "pulseX") == x and host.x == x + 32, "drag must not write")
+    fire(host, "OnDragStop")
+    assert(P.Get(ID, "pulseX") == x + 32 and not host:GetScript("OnUpdate"))
+    Click(tools.charges)
+    assert(sample.count == 1 and not sample.still)
+    delayed()
+    assert(sample.count == 2 and not sample.still)
+    F.env.C_Timer.NewTimer = timer
+    Click(editor.bar)
+    assert(editor.style:IsShown() and not editor.position:IsShown())
+    do
+        local choice, options = nil, {}
+        for _, widget in ipairs(editor.row.widgets) do
+            if widget:GetParent() == editor.style then choice = widget end
+        end
+        local saved = P.Get(ID, keys.flashStyle)
+        fire(assert(choice), "OnClick", "LeftButton")
+        assert(not sample and not tools.timer, "opening Flash style must be quiet")
+        for _, item in ipairs({ F.env.MSUF2NativeDropdownScroll:GetScrollChild():GetChildren() }) do
+            if item._msuf2Owner == choice then options[item._msuf2Value] = item end
+        end
+        for style = 1, 4 do
+            fire(assert(options[style]), "OnEnter")
+            assert(sample and sample.target == holder and sample.flashStyle == style and not sample.motion,
+                "hover must flash the preview icon with style " .. style)
+            assert(P.Get(ID, keys.flashStyle) == saved and choice.value == saved and not tools.timer,
+                "flash hover must neither commit a setting nor start a pulse timer")
+            fire(options[style], "OnLeave")
+            assert(not sample, "leaving a flash row must clear the sample")
+        end
+        fire(options[2], "OnEnter")
+        fire(options[4], "OnEnter")
+        assert(sample.flashStyle == 4, "moving between flash styles must replace the sample")
+        M.Widgets.CloseDropdown({ immediate = true })
+        assert(not sample and not tools.flashStyle, "closing without leave kept a flash")
+        Click(editor.buttons[1])
+        fire(choice, "OnClick", "LeftButton")
+        fire(options[3], "OnEnter")
+        assert(sample and sample.flashStyle == 3, "Flash alone must also preview")
+        fire(options[3], "OnClick", "LeftButton")
+        assert(P.Get(ID, keys.flashStyle) == 3 and not sample, "only the click commits the flash style")
+        P.Set(ID, keys.flashStyle, saved)
+        mod.allSettings.Refresh(ui)
+    end
+    do
+        local panel = mod.allSettings.Current(ui)
+        local header = assert(panel.groups["When ready"]).header
+        local dots = assert(header.colorDots, "When ready needs its own colors shortcut")
+        assert(not panel.rowByKey[keys.flashColor] and not editor.color, "flash color must not occupy a second row")
+        assert(dots:IsVisible() and dots.greyed, "the native Blizzard flash has a fixed color")
+        for style = 2, 4 do
+            P.Set(ID, keys.flashStyle, style)
+            mod.allSettings.Refresh(ui)
+            assert(not dots.greyed, "a custom flash style needs the color shortcut")
+        end
+        assert(mod.nav.Reveal(keys.flashColor), "search must reach the flash color shortcut")
+        local open, targets = P.W.OpenContextColors
+        P.W.OpenContextColors = function(_, _, list) targets = list end
+        Click(dots)
+        P.W.OpenContextColors = open
+        assert(targets and #targets == 1 and targets[1].settingKey == "msufsuite." .. ID .. "." .. keys.flashColor
+            and targets[1].isEnabled() and targets[1].set, "When ready must open only this bar's flash color")
+        local saved, other = P.Get(ID, keys.flashColor), P.Get(ID, CDM.KEYS.uti.flashColor)
+        targets[1].set(1, 0, 0)
+        mod.allSettings.Refresh(ui)
+        assert(P.Get(ID, keys.flashColor) ~= saved and P.Get(ID, CDM.KEYS.uti.flashColor) == other)
+        assert(header.colorReset:IsShown(), "a changed flash color needs the standard color reset")
+        Click(header.colorReset)
+        assert(P.Get(ID, keys.flashColor) == saved and P.Get(ID, keys.flashStyle) == 4, "reset only the color")
+        Click(editor.buttons[2])
+        assert(dots.greyed, "pulse alone does not use a flash color")
+        P.Set(ID, keys.flashStyle, 1)
+    end
+    Click(editor.buttons[0])
+    assert(editor.row.height == compact and not P.Get(ID, keys.bling) and not P.Get(ID, keys.readyPulse))
+    assert(not tools:IsShown() and not delayed and not sample and not tools.timer)
+    Page.Running, P.MoveOnScreen, Page.Cursor, F.env.C_Timer.NewTimer = running, move, cursor, timer
+    S.CooldownManagerPreviewReady = nil
+    P.SetMany(ID, { pulseX = x, pulseY = y, enabled = active, [keys.on] = on })
+end
 assert(mod.nav.SelectPart("spells"))
 Click(ui.allTab)
 assert(looks.active and ui.scope == "all")
@@ -834,10 +1139,11 @@ local function Layouts()
     local view = M.GetPersistentMenuStateTable("editorView")
     local orders = { right = "lip", center = "lpi", first = "ilp", settingsPreviewParts = "ipl",
         previewPartsSettings = "pli", previewSettingsParts = "pil" }
+    if looks.active then orders = { right = "lip", center = "lpi" } end
     local original = M.Widgets.OpenDropdown
     local selectOrder
     M.Widgets.OpenDropdown = function(owner, choices, current, picked)
-        assert(owner == ui.layoutButton and #choices == 6)
+        assert(owner == ui.layoutButton and #choices == (looks.active and 2 or 6))
         selectOrder = picked
     end
     for order, expectedOrder in pairs(orders) do
@@ -851,7 +1157,7 @@ local function Layouts()
         assert(c.order == order and x[a] < x[b] and x[b] < x[last], order)
         if looks.active then
             local _, _, _, cardX = looks.frame:GetPoint(1)
-            assert((cardX > 0) == (a == "p"), "looks layout " .. order)
+            assert((cardX > 0) == (order == "center"), "looks layout " .. order)
         end
     end
     M.Widgets.OpenDropdown = original

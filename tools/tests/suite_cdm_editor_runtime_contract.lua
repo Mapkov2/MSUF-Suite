@@ -29,6 +29,17 @@ assert(canvas.keys[1] == "s133" and canvas.textures[1] == 12345 and canvas.fakes
     "foreign canvas is a readonly class example or paints the wrong override")
 assert(C.state.specID == player and C.lists == liveLists and C.spells == liveSpells and C.plans == plans,
     "foreign preview mutated live CDM state")
+do
+    local tile, saved = canvas.icons[1], context.choices.s133
+    local before = tile.lastSwipe
+    for _, mode in ipairs({ 3, 2 }) do
+        local trial = { slot = "ess", key = "s133", fields = { swipe = mode } }
+        S.CooldownManagerRenderPreview(stage, "ess", 600, 200, context, "spellPreview", trial)
+        assert(tile.lastSwipe == mode and context.choices.s133 == saved and saved.swipe == nil, "spell swipe trial failed")
+    end
+    S.CooldownManagerRenderPreview(stage, "ess", 600, 200, context)
+    assert(tile.lastSwipe == before and canvas.fakes[1].ov == saved, "spell preview was not restored")
+end
 local warm = S.CooldownManagerEditorContext(266,9)
 assert(warm == context and warm.bars.ess == context.bars.ess, "unchanged foreign context allocated new rows")
 S.CooldownManagerRenderPreview(stage,"ess",600,200)

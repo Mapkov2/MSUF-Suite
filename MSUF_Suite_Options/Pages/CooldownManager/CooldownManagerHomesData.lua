@@ -36,7 +36,7 @@ Home("spells", "Spells", "Add, remove, order", nil, {
 Home("rows", "Rows and size", "Icons per row, spacing, place", nil, {
     { "+Rows", "perRow laterPerRow maxIcons spacing height laterSize" },
     { "Direction", "vertical grow align centerFirst overflow" },
-    { "Attachment", "anchor anchorFrame side gap" },
+    { "Attachment", "anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY" },
     { "Bar settings", "name kind on" },
     { "Preview", "size x y" },
 })
@@ -46,14 +46,14 @@ Home("visibility", "When shown", "Target, mount, mouseover", nil, {
     { "Fade", "hiddenAlpha fadeTime" },
 })
 Home("icons", "Icons", "Shape, border, zoom", nil, {
-    { "+Shape", "iconShape zoom showIconBorder" },
+    { "+Shape", "iconShape zoom showIconBorder digitsOnly" },
     { "Border", "border borderColor borderClass masque" },
     { "Layer and opacity", "strata layer alpha" },
 })
 Home("cooldown", "Cooldown", "Swipe, gray, fading", nil, {
-    { "+Cooldown", "desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge" },
+    { "+Cooldown", "desat blackCooldown itemQuality itemCountRest cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge" },
     { "Opacity", "cdAlpha readyAlpha hideReady" },
-    { "When ready", "bling readyPulse" },
+    { "When ready", "bling readyPulse readyTrigger flashStyle flashTime flashColor" },
 })
 Home("glow", "Glow", "When ready, spell alert", nil, {
     { "+Glow", "procGlow readyGlow readyResources fullChargeGlow auraGlow" },
@@ -88,8 +88,9 @@ Home("pandemic", "Refresh highlight", "Pandemic window", "pandemic", {
     { "+Pandemic window", "pandemicStyle pandemicColor pandemicSize" },
 })
 Home("timer", "Bar", "Texture, color, direction", nil, {
-    { "+Bar", "barWidth barHeight barTexture barColor barClass barBgAlpha barFill barSpark" },
-    { "Stacks on the bar", "barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor" },
+    { "+Bar", "barWidth barHeight barTexture barColor barClass barBgAlpha barFill fillAxis barSmooth barSpark" },
+    { "Stacks on the bar", "barStacks barStackMax barStackEach barStackMarks barStackColorAt barStackColor "
+        .. "barStackColorAt2 barStackColor2 barStackColorAt3 barStackColor3" },
 })
 Home("name", "Name", nil, "barName", {})
 Home("time", "Time", nil, "barTime", {})
@@ -118,7 +119,7 @@ Home("font", "Text and font", "Font, shadow, colors", nil, {
 }, true)
 Home("animation", "Animation", "Glows and pulses", nil, {
     { "+Glow", "animateNewIcons readyGlowCombat allGlowsCombat" },
-    { "Ready pulse", "pulseCombat pulseSize pulseY pulseHold" },
+    { "Ready pulse", "pulseCombat pulseSize pulseX pulseY pulseHold pulseMotion pulseName pulseCount" },
 }, true)
 Home("assisted", "Assisted icon", "Next spell, keybind", "assistIcon", {
     { "+Icon", "assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderColor assistIconZoom" },
@@ -147,6 +148,9 @@ end
 
 local geometry = { size = "size", x = "x", y = "y", stackX = "x", stackY = "y", cdX = "x", cdY = "y" }
 local editors = {
+    bling = "ready", readyPulse = "ready", readyTrigger = "ready",
+    flashStyle = "ready", flashTime = "ready",
+    pulseX = "pulsePosition", pulseY = "pulsePosition",
     listsData = "spells", ["nativeCooldownVisibility:enabled"] = "native", assistIconX = "position", assistIconY = "position",
     on = "toggle", name = "special", kind = "special", anchor = "special", anchorFrame = "special", grow = "special",
     vertical = "special", showIconBorder = "special", masque = "special", overflow = "special", barStackMarks = "special",
@@ -157,6 +161,8 @@ local function Record(home, key, bits, bars, families)
     local name = suffix or key
     local scope = suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
     local item = { key, scope, home.key, editor = editors[name], geometry = geometry[name] }
+    if item.editor == "ready" then item.control = "readyEffects" end
+    if item.editor == "pulsePosition" then item.control = "pulsePosition" end
     if name == home.toggle then item.presence = true end
     if key == "enabled" then item.noControl, item.control = true, "topBarSwitch"
     elseif name == "spellsData" then item.noControl = true end

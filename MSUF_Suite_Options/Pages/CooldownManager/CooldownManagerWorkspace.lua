@@ -306,7 +306,8 @@ local function TargetKey(target)
 end
 local adapter = {
     Scope = Scope, SetScope = SetScope, Expand = Expand, CurrentPart = Selected, WritePresence = WritePresence,
-    Editors = { special = Special, spells = Spells, toggle = Toggle, native = Native, position = Position },
+    Editors = { special = Special, spells = Spells, toggle = Toggle, native = Native, position = Position,
+        ready = Page.ReadyEditor, pulsePosition = Page.PulsePosition },
     HostLabels = { ["nativeCooldownVisibility:enabled"] = P.catalog.nativeCooldownVisibility.title },
     Listed = Listed, RowShown = RowShown, SelectInPreview = SelectInPreview, Searchable = Searchable,
     SidebarSearchable = SidebarSearchable,

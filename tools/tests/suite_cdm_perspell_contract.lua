@@ -431,8 +431,9 @@ BH3("index", function()
     -- The gate list swaps in its own event handler and sweep; without it the
     -- plain ones run as before. Settings marks when a choice needs the pass.
     local events = Source("Events.lua")
-    assert(events:find("    Flush.Gated(gated)\n    Want(\"SPELL_UPDATE_USABLE\", #Index.usable > 0 or gated, OnUsable)",
-        1, true), "the usable event serves the gate list")
+    assert(events:find("    Flush.Gated(gated)\n    C.ActionUsableGlows.Watch(Want, (#Index.usable > 0 or gated) and OnUsable or nil)",
+        1, true) and Source("ActionUsableGlows.lua"):find('want("SPELL_UPDATE_USABLE", usable or U.independent,',1,true),
+        "the usable event serves the gate list with or without independent buttons")
     local flush = Source("Flush.lua")
     assert(flush:find("function Flush.Gated(on) usableUnit = on and GatedUsableUnit or UsableUnit end", 1, true)
         and flush:find('Run(dirty, "usable", true, usableUnit)', 1, true)

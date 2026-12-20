@@ -118,7 +118,7 @@ local function MaxCharges(entry)
     local spell = real.charges and real.spell
     if not spell then return nil end
     local info = C_Spell.GetSpellCharges(spell)
-    local maximum = info and info.maxCharges
+    local maximum = not NS.IsSecret(info) and info and info.maxCharges
     if NS.IsSecret(maximum) or type(maximum) ~= "number" or maximum < 2 then return nil end
     return maximum
 end
@@ -142,15 +142,20 @@ end
 -- The glows of a simulated icon: its sample state through its choices.
 function Preview.Glows(entry)
     local icon = entry.icon
-    local view = icon and C.views[entry.slot]
-    if not view or icon.pvGlow then return end
+    local view = icon and (entry.sampleView or C.views[entry.slot])
+    if not view or icon.pvGlow or entry.blank then return end
     local ov, fx = entry.ov or EMPTY, C.Effects
     if K.AURA_KINDS[view.kind] then
         fx.SetGlow(icon, "aura", icon.simActive == true and (K.Pick(ov, view, "auraGlow") or StackGoal(ov.stackGlow, ov.stackGlowOp) ~= nil))
         return
     end
     fx.SetGlow(icon, "proc", icon.simProc == true and K.Pick(ov, view, "procGlow"))
-    fx.SetGlow(icon, "ready", fx.ReadyRule(ov, view, icon.simCooling, icon.simFull))
+    if icon.blackMode or icon.black then
+        icon.black = icon.blackMode and icon.simCooling
+        fx.Tint(entry)
+    end
+    if ov.hideCooling and icon.simCooling then icon:SetAlpha(.18) icon.fbAlpha = nil end
+    fx.SetGlow(icon, "ready", ov.coolingGlow and icon.simCooling or fx.ReadyRule(ov, view, icon.simCooling, icon.simFull))
 end
 
 -- An icon joins ready: every charge back, no alert, its live state held off.
@@ -190,13 +195,15 @@ local function Cast(entry, aura, ago)
     else
         local maximum = MaxCharges(entry)
         icon.simMax = maximum
-        if maximum then
+        if maximum and not (icon.blackMode or entry.ov.coolingGlow or entry.ov.hideCooling) then
             icon.simFull = false
             C.Time.SimulateCharges(entry, maximum - 1, maximum, d)
         else
             icon.simCooling, icon.simFull = true, nil
             C.Time.Simulate(entry, d)
+            if maximum then C.Time.SimulateCharges(entry, 0, maximum, d) end
         end
+        if entry.canvas and (entry.ov.activeSeconds or 0) > 0 then C.DisplayRules.AfterCast(entry) end
     end
     Preview.Glows(entry)
 end
@@ -210,7 +217,7 @@ local function Ready(entry, aura)
         C.Time.SimulateCount(entry, nil)
         Swap(icon, EMPTY, nil)
     elseif icon.simMax then
-        icon.simFull = true
+        icon.simCooling, icon.simFull = false, true
         C.Time.SimulateCharges(entry, icon.simMax, icon.simMax, nil)
     else
         icon.simCooling = false
@@ -224,11 +231,17 @@ local function Unsim(entry)
     local icon = entry.icon
     if not icon or not icon.simFx then return end
     icon.simFx, icon.simReal, icon.simSlot, icon.simMax = nil, nil, nil, nil
+    if entry.canvas then
+        if icon.afterCast then C.DisplayRules.Clear(icon) end
+        if icon.hideStock then C.DisplayRules.StockSample(entry, true) end
+    end
+    if icon.gActive then C.Effects.SetGlow(icon, "active", false) end
     icon.simCooling, icon.simProc, icon.simActive, icon.simFull = nil, nil, nil, nil
     icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = nil, nil, nil
     local fx = C.Effects
-    if entry.canvas and entry.outOfRange then
-        entry.outOfRange = nil
+    if icon.black or entry.canvas and entry.outOfRange then
+        icon.black = nil
+        if entry.canvas then entry.outOfRange = nil end
         fx.Tint(entry)
     end
     fx.SetGlow(icon, "proc", false)
@@ -263,7 +276,7 @@ end
 local Reflow, RestoreReflow
 local function Canvas(holder, step)
     local kind = holder.kind
-    if kind == KIND.AURA_BAR then return end
+    if kind == KIND.AURA_BAR then return C.AuraButtons.SampleRows(holder, nil, tick) end
     local aura = kind == KIND.AURA_ICON
     local fakes = holder.fakes
     for i = 1, holder.count do
@@ -275,7 +288,7 @@ local function Canvas(holder, step)
         elseif not step then
             Preview.Glows(fake)
         end
-        if step then Visit(fake, i, aura) end
+        if step and not fake.blank then Visit(fake, i, aura) end
     end
     if holder.reflowing then Reflow(holder, step) end
 end
@@ -285,7 +298,10 @@ local function StopAll()
         touched[entry] = nil
         Unsim(entry)
     end
-    for _, holder in pairs(canvases) do RestoreReflow(holder) end
+    for _, holder in pairs(canvases) do
+        if holder.shown and holder.kind == KIND.AURA_BAR then C.AuraButtons.SampleRows(holder) end
+        RestoreReflow(holder)
+    end
 end
 
 -- One step of the loop over the live cooldown bars and the shown canvases.
@@ -296,7 +312,7 @@ local function Step()
             for i = 1, #entries do
                 local entry = entries[i]
                 local icon = entry.icon
-                if icon then
+                if icon and not entry.blank then
                     n = n + 1
                     if not icon.simFx then Claim(entry, false) end
                     Visit(entry, n, false)
@@ -521,8 +537,8 @@ local function LeaveSample(icon, animate, reducedMotion)
     exit:Play()
 end
 RestoreReflow = function(holder)
-    if not holder.reflowing then return end
-    holder.reflowing = false
+    if not holder.reflowing and not holder.compacted then return end
+    holder.reflowing, holder.compacted, holder.allHidden = false, nil, nil
     for i = 1, holder.count do
         local icon = holder.icons[i]
         StopSlide(icon)
@@ -534,6 +550,7 @@ end
 
 -- Only the synthetic canvas moves. Its full footprint keeps the editor steady.
 Reflow = function(holder, animate)
+    if holder.kind == KIND.COOLDOWN then return Preview.CombatLayout(holder, Place) end
     local icons, view, count = holder.icons, holder.layoutView, 0
     for i = 1, holder.count do
         if icons[i].simActive or icons[i].pvGlow then count = count + 1 end
@@ -541,10 +558,7 @@ Reflow = function(holder, animate)
     holder.reflowOut = holder.reflowOut or {}
     local out = holder.reflowOut
     local width, height = C.Layout.Offsets(view, count, out)
-    local align = view.align == K.ALIGN.START and 0 or view.align == K.ALIGN.END and 1 or .5
-    local point = C.Layout.Point(view)
-    local x = C.Layout.Snap((holder.pvW - width) * (view.vertical and (point == "RIGHT" and 1 or 0) or align))
-    local y = C.Layout.Snap(-(holder.pvH - height) * (view.vertical and align or (point == "BOTTOM" and 1 or 0)))
+    local x, y = Preview.GridOffset(holder, view, width, height)
     local reduced = NS.HostBridge and NS.HostBridge.MenuReducedMotion
     local reduceMotion = reduced and reduced()
     animate = animate and not reduceMotion
@@ -580,21 +594,33 @@ local function Icons(holder, view, count, slot)
         end
         local fake = fakes[i]
         local key = holder.keys[i]
-        local entry = not holder.editor and key and C.entries[key]
+        if fake.sampleKey ~= key then
+            if icon.simFx then Unsim(fake) end
+            fake.sampleKey, icon.esEntry = key, nil
+            fake.itemID = key and key:sub(1, 1) == "i" and select(2, C.EntryFill.Parse(key)) or nil
+        end
+        local row = holder.editorRows and holder.editorRows[i]
+        fake.spellCategory = row and row.spellCategory or nil
+        -- Consecutive trials can have the same generation and different settings.
+        if fake.sampleView ~= view then icon.esEntry = nil end
+        fake.sampleView, fake.blank = view, key and key:sub(1, 1) == "x"
+        local entry = not holder.editor and key and C.entries[key] or false
         local ov = key and (holder.editor and holder.editor.choices or C.Choices())[key] or EMPTY
+        if holder.spellPreview and holder.spellPreview.key == key then ov = holder.spellPreview.fields end
         if type(ov) ~= "table" then ov = EMPTY end
         local name = holder.names[i]
-        if fake.ov ~= ov or fake.name ~= name or fake.slot ~= slot then icon.esEntry = nil end
+        if fake.ov ~= ov or fake.name ~= name or fake.slot ~= slot or fake.real ~= entry then icon.esEntry = nil end
         -- The entry it draws (false for a sample icon): the simulation reads its charges.
         fake.slot, fake.ov, fake.name, fake.real = slot, ov, name, entry or false
+        local style = (view.decor or icon.decorated) and C.Icons.StyleSampleDecoration or C.Icons.StyleIcon
         if C.Layout.MixedRows(view) then
             local iw, ih = C.Layout.Footprint(view, i)
-            if icon.styleGen ~= view.styleGen or icon.styleView ~= view or icon.w ~= iw or icon.h ~= ih then C.Icons.StyleIcon(icon, view, iw, ih) end
+            if icon.styleGen ~= view.styleGen or icon.styleView ~= view or icon.w ~= iw or icon.h ~= ih then style(icon, view, iw, ih) end
         elseif icon.styleGen ~= view.styleGen or icon.styleView ~= view then
-            C.Icons.StyleIcon(icon, view)
+            style(icon, view)
         end
-        C.Icons.Apply(fake)
-        if icon.countOff ~= false then C.Time.SimulateCount(fake, nil) end
+        C.Icons.Apply(fake, view)
+        if not icon.simFx and icon.countOff ~= false then C.Time.SimulateCount(fake, nil) end
         local keyText = entry and entry.keyText
         C.Icons.SetKeybind(fake, keyText and keyText ~= "" and keyText or tostring(i))
         if icon.pvChargeView ~= view or icon.pvChargeStyle ~= view.styleGen then
@@ -603,6 +629,7 @@ local function Icons(holder, view, count, slot)
             if not icon.simFx then C.TrackingBars.Charges(icon, SAMPLE_CHARGES) end
         end
         if icon.simSwap then icon.simBase = textures[i] else C.Icons.SetTexture(icon, textures[i]) end
+        if view.numbers or icon.space or fake.blank then C.DisplayRules.Sample(fake, key, view) end
         if not holder.reflowing then
             Place(icon, holder, out[2 * i - 1], out[2 * i])
             Shown(icon, true)
@@ -617,6 +644,7 @@ local function Rows(holder, view, count)
     local choices = holder.editor and holder.editor.choices or C.Choices()
     for i = 1, count do
         local ov = choices[holder.keys[i]]
+        if holder.spellPreview and holder.spellPreview.key == holder.keys[i] then ov = holder.spellPreview.fields end
         if type(ov) ~= "table" then ov = EMPTY end
         local row = C.AuraButtons.Sample(holder, holder.rows[i], view, ov, holder.textures[i], holder.names[i])
         holder.rows[i] = row
@@ -664,8 +692,10 @@ local function EditorLayout(holder, view)
     return holder.layoutView
 end
 
-local function ReflowEnabled(view, slot, count, kind)
-    if not Preview.sim or kind ~= KIND.AURA_ICON or count < 1 then return false end
+local function ReflowEnabled(view, slot, count, kind, holder)
+    if not Preview.sim or count < 1 then return false end
+    if kind == KIND.COOLDOWN then return Preview.NeedsLayout(view, slot, holder) end
+    if kind ~= KIND.AURA_ICON then return false end
     local plan = C.plans[slot]
     local fixed, _, split = C.Layout.FixedAuras(view, plan and plan.entries or EMPTY)
     return not fixed and not split
@@ -675,16 +705,17 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
     local view = parent and C.views[slot]
     if not view then return nil end
     local holder = Holder(parent)
-    local kind = view.kind or KIND.COOLDOWN
     local n = holder.n
     local editor = classSample and classSample.bars and classSample or nil
     if editor and editor.classToken then view = C.Editor.View(editor, slot, view) end
+    holder.spellPreview = choiceKey == "spellPreview" and choiceValue and choiceValue.slot == slot and choiceValue or nil
     if choiceKey then view = C.Settings.PreviewChoice(view, slot, choiceKey, choiceValue) end
+    local kind = view.kind or KIND.COOLDOWN
     if holder.editor ~= editor then holder.editor, holder.editorRows, holder.cSlot = editor, nil, nil end
     if editor then
-        if holder.editorRows ~= editor.bars[slot] then
-            holder.editorRows = editor.bars[slot]
-            local rows = holder.editorRows or EMPTY
+        local rows = editor.bars[slot] or EMPTY
+        if holder.editorRows ~= rows then
+            holder.editorRows = rows
             n = #rows
             for i = 1, n do
                 local row, ov = rows[i], editor.choices[rows[i].key]
@@ -707,7 +738,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
         end
     end
     if holder.glowTarget then Preview.CheckGlowFocus(holder, slot, kind, n) end
-    local reflow = ReflowEnabled(view, slot, n, kind)
+    local reflow = ReflowEnabled(view, slot, n, kind, holder)
     if not reflow or holder.slot ~= slot or holder.count > n then RestoreReflow(holder) end
     holder.reflowing = reflow
     local width, height, count = C.Layout.Offsets(EditorLayout(holder, view), n, holder.out)
@@ -719,6 +750,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
     end
     holder.kind, holder.count, holder.slot = kind, count, slot
     holder.items = kind == KIND.AURA_BAR and holder.rows or holder.icons
+    if view.followCursor or holder.cursor then C.DisplayRules.AnchorSample(holder, view, width, height) end
     if holder.pvW ~= width or holder.pvH ~= height then
         holder.pvW, holder.pvH = width, height
         holder:SetSize(width, height)
@@ -740,53 +772,19 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
 end
 
 ------------------------------------------------------------------ held sample states
--- The options page's "Show it as": while the animation is off, the canvas
--- icons of a cooldown bar hold one state through the same paths the
--- simulation plays: "ready", "cooldown", "alert" (spell alert) or "range"
--- (out of range: the bar's range color while its range check is on); nil
--- lets go. Only the menu's canvas changes, never a live bar or a setting.
-local function Hold(fake, state, n)
-    local icon, view = fake.icon, C.views[fake.slot]
-    Claim(fake, false)
-    icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = state, fake.ov, view and view.behaviorGen
-    if state == "cooldown" then
-        Cast(fake, false, (n * 7) % 24)
-    elseif state == "alert" then
-        icon.simProc = true
-        Preview.Glows(fake)
-    end
-    fake.outOfRange = state == "range" and view and view.range == true or nil
-    C.Effects.Tint(fake)
-end
-
+-- Hold a simulated state on the settings canvas only.
 function Preview.Hold(parent, state)
     local holder = canvases[parent]
-    -- Timer rows have no sample icons (Render already let go of the icons).
-    if not holder or not holder.shown or Preview.sim or holder.kind == KIND.AURA_BAR then return end
-    -- A custom bar that became a buff icon bar lets go of the icons it held.
-    if holder.kind ~= KIND.COOLDOWN then state = nil end
-    local fakes = holder.fakes
-    for i = 1, holder.count do
-        local fake = fakes[i]
-        local icon, view = fake.icon, C.views[fake.slot]
-        if not state then
-            if touched[fake] then
-                touched[fake] = nil
-                Unsim(fake)
-            end
-        elseif icon.pvHold ~= state or icon.simReal ~= fake.real or icon.simSlot ~= fake.slot or icon.pvHoldOv ~= fake.ov
-            or icon.pvHoldGen ~= (view and view.behaviorGen) then
-            Unsim(fake)
-            Hold(fake, state, i)
-        else
-            Preview.Glows(fake)
-        end
-    end
+    if not holder or not holder.shown or Preview.sim then return end
+    if holder.kind == KIND.AURA_BAR then return C.AuraButtons.SampleRows(holder, state) end
+    if holder.compacted and state ~= "combat" then RestoreReflow(holder) end
+    Preview.PaintHold(holder, state, touched, Claim, Cast, Unsim, Place)
 end
 
 -- A held cooldown ran out (Time.Done): it starts again, so the sample stays on cooldown.
 function Preview.Rearm(entry)
-    if entry.icon.pvHold == "cooldown" and not Preview.sim then Cast(entry, false, 0) end
+    local held = entry.icon.pvHold
+    if not Preview.sim and (held == "cooldown" or held == "combat" or held == "active") then Cast(entry, held == "active", 0) end
 end
 
 function Preview.Release(parent)
@@ -795,7 +793,7 @@ function Preview.Release(parent)
     if holder.glowTarget then Preview.ClearGlowFocus(holder) end
     RestoreReflow(holder)
     Rest(holder, 0)
-    holder.shown, holder.cSlot = false, nil
+    holder.shown, holder.cSlot, holder.spellPreview = false, nil, nil
     holder:Hide()
 end
 
@@ -803,4 +801,3 @@ function Preview.ReleaseAll()
     Preview.HideLabels()
     for parent in pairs(canvases) do Preview.Release(parent) end
 end
-

@@ -9,7 +9,7 @@ local CDM = P.Suite.CDM
 local FAMILY, OVERFLOW_OFF = CDM.FAMILY, CDM.OVERFLOW.OFF
 local ID = Page.ID
 local SLOTS, KEYS = CDM.SLOTS, CDM.KEYS
-local TILE, GAP = 36, 6
+local TILE, LIST_HEIGHT, GAP = 36, 42, 6
 local floor, max, min, format = math.floor, math.max, math.min, string.format
 local Public, Plain, EntryKey, SetIcon = Page.Public, Page.Plain, Page.EntryKey, Page.SetIcon
 local Accent, SetRaw = Page.Accent, Page.SetRaw
@@ -148,15 +148,16 @@ local function PopupHidden(self)
     HideTip(self)
     Watch()
 end
-function Page.NewPopup(width, height)
+function Page.NewPopup(width, height, opts)
     local parent = M.frame or _G.UIParent
-    local panel = M.CreateMenuPopupPanel and M.CreateMenuPopupPanel(parent, {}) or nil
+    local panel = M.CreateMenuPopupPanel and M.CreateMenuPopupPanel(parent, opts or {}) or nil
     if not panel then
         panel = CreateFrame("Frame", nil, parent)
         panel:SetFrameStrata("FULLSCREEN_DIALOG")
         local fill = panel:CreateTexture(nil, "BACKGROUND")
         fill:SetAllPoints(panel)
-        fill:SetColorTexture(0.02, 0.03, 0.06, 0.97)
+        local r, g, b = Page.Color("glassPopup", 0.02, 0.03, 0.06)
+        fill:SetColorTexture(r, g, b, opts and opts.solid and 1 or 0.97)
         panel:EnableMouse(true)
     end
     panel:SetSize(width, height)
@@ -168,6 +169,8 @@ function Page.NewPopup(width, height)
     return panel
 end
 function Page.ClosePopups(keep)
+    -- The shared copy dialog handles its own outside clicks and combat events.
+    if Page.settingsCopy and Page.settingsCopy ~= keep then Page.settingsCopy:Hide() end
     for i = 1, #Page.popups do
         local popup = Page.popups[i]
         if popup ~= keep and popup:IsShown() then popup:Hide() end
@@ -261,7 +264,14 @@ local Grid = {}
 Grid.__index = Grid
 
 local function PaintEdge(tile, lit)
-    if lit then
+    -- List labels stay light. Use the hover surface behind them because
+    -- pillActive may be nearly white and assumes a matching text change.
+    if tile.stripe then
+        local color = T.colors[lit and "pillHover" or "pillBase"] or T.colors.panel
+        tile.edge:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
+        if lit then tile.stripe:SetColorTexture(Accent()) end
+        tile.stripe:SetShown(lit)
+    elseif lit then
         local r, g, b = Accent()
         tile.edge:SetColorTexture(r, g, b, 1)
     else
@@ -293,6 +303,24 @@ function Page.HiddenText(hiddenBy)
     if hiddenBy == "totem" then return Tr("Shows while this totem slot is in use.") end
     return Tr("Hidden right now by a bar rule.")
 end
+-- Keep the full explanation in both tooltips. The list has room for one line.
+local function HiddenStatus(reason)
+    if reason == "empty" then return Tr("Hidden · Not in bags") end
+    if reason == "cap" then return Tr("Hidden · Icon limit reached") end
+    if reason == "ready" then return Tr("Hidden · Ready") end
+    if reason == "totem" then return Tr("Hidden · Empty totem slot") end
+    return Tr("Hidden")
+end
+
+function Page.NewHiddenEye(parent, list)
+    local eye = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+    eye:SetTexture("Interface\\AddOns\\MSUF_Suite\\Media\\HiddenEye")
+    eye:SetSize(14, 14)
+    eye:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", list and 46 or 1, list and 5 or 1)
+    eye:Hide()
+    return eye
+end
+
 -- An entry past Maximum icons that Send excess cooldowns to moves to
 -- another bar (runtime rows: movedTo); already translated.
 function Page.MovedText(slot)
@@ -356,8 +384,12 @@ end
 -- The same tile and drag handlers in the tall, single-column spell list.
 local function ListTile(tile, width)
     tile:SetWidth(width)
+    tile.stripe = tile:CreateTexture(nil, "BORDER")
+    tile.stripe:SetPoint("TOPLEFT")
+    tile.stripe:SetPoint("BOTTOMLEFT")
+    tile.stripe:SetWidth(3)
     tile.icon:ClearAllPoints()
-    tile.icon:SetPoint("TOPLEFT", tile, "TOPLEFT", 5, -2)
+    tile.icon:SetPoint("LEFT", tile, "LEFT", 5, 0)
     tile.icon:SetSize(TILE - 4, TILE - 4)
     if tile.plus then
         local text = Label(tile, "GameFontHighlight", "+ Add a spell, item or trinket", "accent")
@@ -368,11 +400,9 @@ local function ListTile(tile, width)
         return
     end
     tile.title = Label(tile, "GameFontHighlight")
-    tile.title:SetPoint("TOPLEFT", tile, "TOPLEFT", 46, -3)
+    tile.title:SetPoint("TOPLEFT", tile, "TOPLEFT", 46, -4)
     tile.title:SetWidth(width - 85)
     tile.detail = Label(tile, "GameFontHighlightSmall", "", "muted")
-    tile.detail:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 46, 3)
-    tile.detail:SetWidth(width - 85)
     -- The ticked box: on this bar. A click takes the spell off (with its Undo
     -- line); "+ Add" lists it as removed and brings it back.
     local remove = CreateFrame("Button", nil, tile)
@@ -390,7 +420,7 @@ end
 
 local function NewTile(grid, index, plus)
     local tile = PixelLayoutRegion(CreateFrame("Button", nil, grid.host))
-    tile:SetSize(TILE, TILE)
+    tile:SetSize(TILE, grid.rowHeight)
     tile:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     tile.grid, tile.index, tile.plus = grid, index, plus
     tile.edge = tile:CreateTexture(nil, "BACKGROUND")
@@ -408,16 +438,12 @@ local function NewTile(grid, index, plus)
             line:SetColorTexture(r, g, b, 1)
         end
     else
-        -- Marks: accent dot = own spell options; amber strip = hidden by a bar rule.
+        -- The options dot and the hidden eye can both be present.
         tile.mark = tile:CreateTexture(nil, "OVERLAY")
         tile.mark:SetSize(7, 7)
         tile.mark:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -2, -2)
         tile.mark:SetColorTexture(r, g, b, 1)
-        tile.ruleMark = tile:CreateTexture(nil, "OVERLAY")
-        tile.ruleMark:SetHeight(3)
-        tile.ruleMark:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 1, 1)
-        tile.ruleMark:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -1, 1)
-        tile.ruleMark:SetColorTexture(1, 0.62, 0.18, 0.95)
+        tile.ruleMark = Page.NewHiddenEye(tile, grid.list)
     end
     if grid.list then
         ListTile(tile, grid.width)
@@ -440,9 +466,10 @@ end
 
 function Page.CreateTileGrid(_, parent, x, y, width, list)
     local grid = setmetatable({ tiles = {}, byKey = {}, count = 0, width = width, list = list }, Grid)
+    grid.rowHeight = list and LIST_HEIGHT or TILE
     local host = CreateFrame("Frame", nil, parent)
     host:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    host:SetSize(width, TILE)
+    host:SetSize(width, grid.rowHeight)
     grid.host = host
     grid.plus = NewTile(grid, 0, true)
     grid.message = Label(host, "GameFontHighlightSmall", "", "muted")
@@ -521,6 +548,7 @@ end
 -- Fills one pooled tile from a runtime entry. Returns true while the
 -- client has not loaded the entry's icon yet (asked again next refresh).
 local function PaintTile(tile, entry, key, slot, spells, lit)
+    local wasHidden = tile.hidden
     tile.key, tile.name, tile.texture = key, entry.name, entry.texture
     tile.known, tile.hidden, tile.family = Plain(entry.known) ~= false, Plain(entry.hidden) == true, EntryFamily(entry, slot)
     -- Optional runtime fields: the rule that hides it, and the unit
@@ -529,13 +557,24 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     -- A cooldown that tracks a buff shows it on the icon (stack options).
     tile.aura = tile.family == FAMILY.AURA or Plain(entry.hasAura) == true
     SetIcon(tile.icon, tile.texture)
+    tile.icon:SetAlpha(key:sub(1, 1) == "x" and .18 or 1)
     tile.icon:SetDesaturated(not tile.known)
     tile:SetAlpha(tile.known and 1 or 0.55)
     tile.mark:SetShown(spells[key] ~= nil)
-    tile.ruleMark:SetShown(tile.hidden)
+    if wasHidden ~= tile.hidden then
+        tile.ruleMark:SetShown(tile.hidden)
+        if tile.detail then
+            local indent = tile.hidden and 18 or 0
+            tile.detail:ClearAllPoints()
+            tile.detail:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 46 + indent, 5)
+            tile.detail:SetWidth(tile.grid.width - 85 - indent)
+            if tile.hidden then tile.detail:SetTextColor(1, .75, .40)
+            else tile.detail:SetTextColor(Page.MutedColor()) end
+        end
+    end
     if tile.title then
         SetRaw(tile.title, Plain(tile.name) or key)
-        local state = tile.hidden and Page.HiddenText(tile.hiddenBy) or tile.movedTo and Page.MovedText(tile.movedTo)
+        local state = tile.hidden and HiddenStatus(tile.hiddenBy) or tile.movedTo and Page.MovedText(tile.movedTo)
         SetRaw(tile.detail, state or Page.CustomLine(key) or Page.ShortName(slot))
     end
     PaintEdge(tile, lit)
@@ -582,7 +621,7 @@ function Grid:Layout(count)
     for i = 1, count + 1 do
         local tile = i <= count and self.tiles[i] or self.plus
         tile:ClearAllPoints()
-        tile:SetPoint("TOPLEFT", self.host, "TOPLEFT", ((i - 1) % perRow) * (TILE + GAP), -floor((i - 1) / perRow) * (TILE + GAP))
+        tile:SetPoint("TOPLEFT", self.host, "TOPLEFT", ((i - 1) % perRow) * (TILE + GAP), -floor((i - 1) / perRow) * (self.rowHeight + GAP))
     end
     return perRow
 end
@@ -628,7 +667,7 @@ function Grid:Refresh()
         end
     end
     local rows = floor(count / perRow) + 1
-    local height = rows * (TILE + GAP) - GAP + (self.list and count == 0 and 80 or 0)
+    local height = rows * (self.rowHeight + GAP) - GAP + (self.list and count == 0 and 80 or 0)
     self.host:SetHeight(height)
     -- The scrolled spell list: its scroll child follows any refresh, also one while its home is hidden.
     if self.scroll then self.host:GetParent():SetHeight(height) end
@@ -720,7 +759,7 @@ function Grid:Target(cursorX, cursorY)
             local left, width = tile:GetLeft(), tile:GetWidth()
             local after = type(left) == "number" and type(width) == "number"
                 and cursorX / Scale(tile) > left + width / 2 or false
-            if self.list then after = cursorY / Scale(tile) < tile:GetTop() - TILE / 2 end
+            if self.list then after = cursorY / Scale(tile) < tile:GetTop() - self.rowHeight / 2 end
             self.dropTile, self.dropAfter = tile, after
             self.marker:ClearAllPoints()
             if self.list then

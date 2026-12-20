@@ -245,7 +245,7 @@ local rules = S.catalog[ID].rules
 Check(rules[KEYS.ess.readyPulse].default == false and rules[KEYS.c1.readyPulse].default == false, "the pulse is off by default")
 Check(rules.pulseCombat.default == true and rules.pulseSize.default == 96 and rules.pulseHold.default == 0.5
     and rules.pulseY.default == 120, "the pulse's General settings and their defaults")
-Check(KEYS.buf.readyPulse == nil and KEYS.bar.readyPulse == nil, "buff bars have no ready pulse")
+Check(KEYS.buf.readyPulse and KEYS.bar.readyPulse and not KEYS.buf.readyTrigger, "buff gains have effects without a charge selector")
 -- The client's scale animation and its order, origin and hold.
 local Widget = getmetatable(UIParent)
 for _, name in ipairs({ "SetOrder", "SetScaleFrom", "SetScaleTo", "SetOrigin" }) do
@@ -280,6 +280,43 @@ Check(not C.views.ess.readyPulse and not C.views.c1.readyPulse, "no bar pulses b
 Combat(true)
 for i = 1, 50 do Ready(100 + i) end
 Check(not Pulse(), "a bar without the pulse makes no frame")
+-- The common ready edge must be no more expensive than before the effects
+-- editor. Count the real event path, including resource and sound gating.
+do
+    local entry = assert(C.entries.b12)
+    local mode, available = entry.resourceMode, entry.resourcesAvailable
+    local function End()
+        steady.info.isActive = false
+        Fire("SPELL_UPDATE_COOLDOWN", 102)
+    end
+    local function Cost(fn)
+        local n = 0
+        collectgarbage("stop")
+        debug.sethook(function() n = n + 1 end, "", 1)
+        fn()
+        debug.sethook()
+        collectgarbage("restart")
+        return n
+    end
+    steady = { info = { isActive = true, isOnGCD = false, isEnabled = true, startTime = now, duration = 12 },
+        duration = NewDuration(false, now, 12) }
+    local function FinishCost(resources, enough)
+        entry.resourceMode, entry.resourcesAvailable = resources, enough
+        steady.info.isActive = true
+        Fire("SPELL_UPDATE_COOLDOWN", 102)
+        now = now + 4
+        assert(entry.cooling)
+        local used = Cost(End)
+        assert(not entry.cooling)
+        return used
+    end
+    FinishCost(false, true)
+    -- Counts from the pre-feature Lua 5.1 fixture. No percentage allowance.
+    Check(FinishCost(false, true) <= 593, "off added work at cooldown completion")
+    Check(FinishCost(true, false) <= 566, "off called the ready handler while resource-starved")
+    Check(FinishCost(true, true) <= 595, "off added work at completion with enough energy")
+    entry.resourceMode, entry.resourcesAvailable, steady = mode, available, nil
+end
 -- On, out of combat: "Pulse only in combat" holds it back, still no frame.
 config[KEYS.ess.readyPulse] = true
 config.pulseSize, config.pulseY, config.pulseHold = 80, 150, 1.5
@@ -369,6 +406,262 @@ Ready(313)
 Check(frame.shown and frame.icon.tex == 313 and select(2, Pulse()) == 1, "the queue was cleared with it")
 Finish()
 Check(not frame.shown, "nothing waited behind it")
+-- Drive the live time layer too. Resource recovery is a sound/glow edge,
+-- even on auto-detected spenders, but never a cooldown completion.
+do
+    local oldBling = Widget.SetDrawBling
+    Widget.SetDrawBling = function(self, on) self.bling = on end
+    config[KEYS.ess.bling] = true
+    module:Refresh()
+    Run()
+    local normal, charged = C.entries.b12, C.entries.b11
+    local time = C.Time
+    local function ExpectPulse(expected, message)
+        Check(frame.shown == expected, message)
+        if frame.shown then Finish() end
+        Check(not frame.shown, message .. " (duplicate in queue)")
+        C.Pulse.Release()
+    end
+    normal.resourceMode = true
+    for i = 1, 3 do
+        time.Resources(normal, true, true)
+        time.Resources(normal, false, true)
+    end
+    ExpectPulse(false, "energy cycles alone never pulse")
+    cdState[102] = { start = now, length = 1.5, gcd = true }
+    time.Refresh(normal, "cooldown")
+    Check(not normal.icon.cd.bling, "a GCD cannot flash the main timer")
+    now = now + 3
+    cdState[102] = nil
+    time.Refresh(normal, "cooldown")
+    ExpectPulse(false, "a GCD never pulses")
+    cdState[102] = { start = now, length = 8 }
+    time.Refresh(normal, "cooldown")
+    now = now + 8
+    normal.resourcesAvailable = false
+    cdState[102] = nil
+    time.Refresh(normal, "cooldown")
+    time.Done(normal.icon, normal.icon.cd)
+    ExpectPulse(true, "the cooldown itself pulses once even without energy")
+    time.Resources(normal, true, true)
+    time.Resources(normal, false, true)
+    ExpectPulse(false, "later energy recovery does not repeat the pulse")
+
+    local icon = charged.icon
+    Check(icon.chargeCd.bling and not icon.cd.bling and normal.icon.cd.bling,
+        "only the recharge timer flashes for spells with charges")
+    local charge = { maxCharges = 2, isActive = false, currentCharges = 2 }
+    local reads = setmetatable({ charges = function() return charge end }, { __index = time.LiveReads })
+    local function Update(count, running, empty)
+        charge.currentCharges, charge.isActive = count, running
+        cdState[101] = empty and { start = now, length = 10 } or nil
+        time.Refresh(charged, "cooldown", nil, reads)
+        time.Refresh(charged, "recharge", nil, reads)
+    end
+    Update(2, false)
+    Update(1, true)
+    Update(0, true, true)
+    ExpectPulse(false, "binding and spending charges stay quiet")
+    now = now + 10
+    Update(1, true)
+    ExpectPulse(true, "0 to 1 pulses before the second charge")
+    now = now + 10
+    Update(2, false)
+    ExpectPulse(true, "1 to 2 pulses once, without the aggregate ready edge")
+    Update(1, true)
+    now = now + 10
+    Update(2, false)
+    ExpectPulse(true, "a single spent charge returns with the main cooldown clear")
+    for mode = 2, 3 do
+        C.views.ess.readyTrigger = mode
+        Update(0, true, true)
+        now = now + 10
+        Update(1, true)
+        ExpectPulse(mode == 2, "first available trigger " .. mode)
+        now = now + 10
+        Update(2, false)
+        ExpectPulse(mode == 3, "fully charged trigger " .. mode)
+    end
+    C.views.ess.readyTrigger = 1
+    charge.maxCharges = 10
+    Update(5, true)
+    Update(6, true)
+    ExpectPulse(true, "a middle charge pulses without waiting for all ten")
+    local oldRead = time.LiveReads.charges
+    time.LiveReads.charges = reads.charges
+    Update(SECRET_NUM, true)
+    now = now + 10
+    time.Done(icon, icon.chargeCd)
+    time.Done(icon, icon.chargeCd)
+    Update(SECRET_NUM, true)
+    ExpectPulse(true, "the native timer signals a middle charge with a hidden count")
+    now = now + 10
+    charge.maxCharges = 3
+    Update(SECRET_NUM, true, true)
+    now = now + 10
+    cdState[101], combat = nil, true
+    time.Done(icon, icon.cd)
+    now = now + .01
+    time.Done(icon, icon.chargeCd)
+    now = now + .19
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "a delayed recharge callback must not repeat the first of three charges")
+    now = now + 10
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "the later middle charge still pulses")
+    charge.maxCharges, charge.cooldownStartTime = 4, SECRET_NUM
+    Update(SECRET_NUM, true)
+    now = now + 10
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "a hidden intermediate charge pulses")
+    now = now + .04
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "two fast intermediate gains do not share the first-charge grace period")
+    Update(SECRET_NUM, true, true)
+    now = now + 10
+    charge.cooldownStartTime, cdState[101] = now, nil
+    time.Done(icon, icon.cd)
+    now = now + 1
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "the same public recharge start identifies even a late duplicate")
+    charge.cooldownStartTime = now
+    time.Done(icon, icon.chargeCd)
+    ExpectPulse(true, "a new public recharge start identifies the next gain")
+    charge.cooldownStartTime = nil
+    combat = false
+    time.LiveReads.charges = oldRead
+    charge.maxCharges = 2
+    Update(SECRET_NUM, true, true)
+    now = now + 10
+    chargeState[101].isActive, combat = true, true
+    cdState[101] = nil
+    time.Done(icon, icon.cd)
+    time.Done(icon, icon.chargeCd)
+    Update(SECRET_NUM, true)
+    ExpectPulse(true, "two swipes finishing the same secret charge pulse only once")
+    now = now + 10
+    chargeState[101].isActive = false
+    time.Done(icon, icon.chargeCd)
+    Update(SECRET_NUM, false)
+    ExpectPulse(true, "the public recharge end settles the last secret charge once")
+    chargeState[101].isActive = true
+    Update(SECRET_NUM, true, true)
+    now = now + 10
+    cdState[101] = { start = now, length = .01 }
+    time.Done(icon, icon.chargeCd)
+    Update(SECRET_NUM, true, true) -- the main timer still reports the old cooldown
+    now = now + .01
+    cdState[101] = nil
+    time.Done(icon, icon.cd)
+    Update(SECRET_NUM, true)
+    ExpectPulse(true, "a recharge callback preceding the main cooldown end also pulses once")
+    charged.spell = 104
+    charge.maxCharges = 1
+    cdState[104] = { start = now, length = 10 }
+    time.Refresh(charged, "cooldown", nil, reads)
+    Check(icon.cd.bling and not icon.chargeCd.bling, "a normal override restores the main flash")
+    now = now + 10
+    cdState[104] = nil
+    time.Refresh(charged, "cooldown", nil, reads)
+    ExpectPulse(true, "a normal override restores the main pulse")
+    C.Alerts.Ready(normal)
+    C.Alerts.Ready({ slot = "ess", family = 1, spell = normal.spell, texture = normal.texture, ov = C.EMPTY })
+    ExpectPulse(true, "two copies of the same spell produce one screen pulse")
+    charged.spell = 101
+    combat, Widget.SetDrawBling = false, oldBling
+end
+do
+    local old, spec = S.RegisterOwnedMover
+    S.RegisterOwnedMover = function(_, element, value)
+        if element == "readyPulse" then spec = value end
+    end
+    module:RegisterMovers()
+    S.RegisterOwnedMover = old
+    Check(spec and spec.isEnabled() and spec.xKey == "pulseX" and spec.yKey == "pulseY", "shared pulse mover")
+    S.editMode = true
+    C.Pulse.Edit()
+    Check(spec.getFrame().shown and spec.place(120, -20), "drag a steady edit sample")
+    S.editMode = false
+    C.Pulse.Edit()
+    Check(not spec.getFrame().shown, "leaving Edit Mode hides the sample")
+    config.pulseName, config.pulseCount, config.pulseMotion = true, true, 3
+    config[KEYS.ess.flashStyle] = 2
+    module:Refresh()
+    Run()
+    local host = CreateFrame("Frame", nil, UIParent)
+    Widget.SetBlendMode = Widget.SetBlendMode or function() end
+    local example = { texture = 198, name = "Shadow Dance", count = 1, size = 51, target = host }
+    S.CooldownManagerPreviewReady(host, "ess", example)
+    Check(host.readyPulse.group.playing and host.readyPulse.quantity.text == 1 and host.readyPulse.motion == 3
+        and host.readyPulse.spellName.text == "Shadow Dance" and not frame.shown, "one isolated preview")
+    Check(host.readyFlash and host.readyFlash.group.playing, "bar flash in preview")
+    local original = host.readyPulse
+    for motion = 1, 3 do
+        example.motion = motion
+        S.CooldownManagerPreviewReady(host, "ess", example)
+        Check(host.readyPulse == original and original.group.playing and original.motion == motion,
+            "hover plays animation " .. motion .. " on the same preview frame")
+        Check(not host.readyFlash.shown, "hovering over a screen animation must not replay the bar flash")
+        Check(config.pulseMotion == 3 and C.state.pulseMotion == 3 and not frame.shown,
+            "hover has no effect on saved or live animation")
+    end
+    example.motion = 1
+    S.CooldownManagerPreviewReady(host, "ess", example)
+    example.motion = nil
+    S.CooldownManagerPreviewReady(host, "ess", example)
+    Check(original.motion == 3, "the next regular test uses the saved animation")
+    local flash, oldCooldown, bling = host.readyFlash, Widget.SetCooldown
+    Widget.SetCooldown = function(self, start, duration)
+        if start < now and start + duration > now then bling = self end
+    end
+    for _, style in ipairs({ 1, 3, 4, 2 }) do
+        example.flashStyle = style
+        S.CooldownManagerPreviewReady(host, "ess", example)
+        Check(not original.shown and not frame.shown, "flash hover never starts a screen pulse")
+        Check(config[KEYS.ess.flashStyle] == 2 and C.views.ess.flashStyle == 2, "flash hover keeps the live style")
+        if style == 1 then
+            Check(bling and bling == host.readyBling and bling.shown and not flash.shown, "hover plays native bling")
+        else
+            Check(not host.readyBling.shown and host.readyFlash == flash and flash.group.playing,
+                "hover reuses the custom flash on the preview icon")
+            Check(flash.art.shown == (style ~= 3), "only the border hides the flash texture")
+        end
+    end
+    Widget.SetCooldown, example.flashStyle = oldCooldown, nil
+    S.CooldownManagerPreviewReady(host, "ess")
+    Check(not host.readyPulse.shown and not host.readyFlash.shown, "sample cancellation")
+    Ready(314)
+    Ready(315)
+    config[KEYS.ess.readyPulse], config[KEYS.ess.bling] = false, false
+    module:Refresh()
+    Run()
+    Check(not frame.shown and not spec.isEnabled() and not spec.getFrame(), "off stops the queue and mover")
+    Check(not C.entries.b11.icon.watchCharges and not C.entries.b11.icon.customFlash, "off disarms charge tracking")
+    local key = "aReadyTest"
+    local gate = {}
+    C.entries[key] = { key = key, family = CDM.FAMILY.AURA, slot = "buf", texture = 633 }
+    config[KEYS.buf.on], config[KEYS.buf.readyPulse], config.muteSounds = true, true, true
+    module:Refresh()
+    Run()
+    now = now + 5
+    Check(C.Alerts.PlayAura(key, "gain", gate), "aura gain uses the existing sensor while sounds are muted")
+    Run()
+    Check(frame.shown and frame.icon.tex == 633, "buff gain pulses")
+    Finish()
+    C.Alerts.PlayAura(key, "loss", gate)
+    C.Alerts.PlayAura(key, "gain", gate)
+    Run()
+    Check(not frame.shown, "rebinding an aura does not pulse")
+    C.Alerts.PlayAura(key, "gain", gate)
+    C.Alerts.Hush(gate)
+    Run()
+    Check(not frame.shown, "a visibility change does not pulse")
+    config[KEYS.buf.readyPulse] = false
+    module:Refresh()
+    Run()
+    Check(not C.Alerts.PlayAura(key, "gain", gate) and not C.state.hasPulse, "no visual listener while off")
+    C.entries[key] = nil
+end
 Widget.SetDuration = setDuration
 module.active = false; module:Disable(); module.context:Release(); Run(5)
 if #failures > 0 then error("suite_cdm_content_runtime_contract failed:\n  " .. table.concat(failures, "\n  ")) end

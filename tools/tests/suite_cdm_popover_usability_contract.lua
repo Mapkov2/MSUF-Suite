@@ -76,6 +76,30 @@ local function SpecField(field, shared)
 end
 local tests = {}
 function tests.F01_bool()
+    local bar=CDM.KEYS.bar
+    config[bar.barStackMax],config[bar.barStackColorAt],config[bar.barStackColorAt2],config[bar.barStackColorAt3]=9,7,3,7
+    local states=Page.StackSamples("bar")
+    assert(#states==4 and states[2][1]==3 and states[3][1]==7 and states[4][1]==9,"show actual thresholds once in order")
+    local spell=Fresh()
+    assert(Page.SetSpellField(key,"actionGlowSpell",133))
+    assert(Page.SetSpellField(key,"glowHealth",35))
+    Page.PaintPopover()
+    local demo=assert(spell.actionSample,"action example is present")
+    assert(demo.shown and demo.icon and demo.text.text:find("35",1,true),"action preview gives the actual threshold")
+    Fire(demo,"OnClick")
+    assert(demo.blocked,"toggle the condition without changing the saved spell")
+    assert(Page.SpellField(key,"glowHealth")==35)
+    local sample = { sampleState = "ready" }
+    Fresh()
+    Page.MatchSample(sample)
+    assert(Page.SetSpellField(key, "blackCooldown", true))
+    Page.MatchSample(sample)
+    assert(sample.sampleState == "cooldown", "preview switches when black is enabled")
+    sample.sampleState = "ready"
+    Page.MatchSample(sample)
+    assert(sample.sampleState == "ready", "respect a manual preview change")
+    assert(Page.SetSpellField(key, "reserve", 2))
+    assert(Page.CustomLine(key):find("Keep space", 1, true))
     local pop, row = SpecField("tts", true)
     Fire(row.off, "OnClick")
     assert(Page.SpellField(key, "tts") == false, "F01: TTS Off inherited shared On")
@@ -86,7 +110,7 @@ function tests.F01_bool()
     assert(Page.SpellField(key, "tts") == true, "Reset must inherit shared On")
 end
 -- What the runtime reads for each choice's first entry (the menu's 0).
-local FIRST = { readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
+local FIRST = { reserve = 1, formRule = 0, glowHero = 0, castUnit = 1, readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
     stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, actionGlowUnit = 1,
     actionGlowMode = CDM.ACTION_GLOW.PRESENT, actionAuraDisplay = CDM.ACTION_AURA.GLOW, actionAuraGlow = CDM.ACTION_AURA_GLOW.SHOW,
     stackGlowOp = CDM.STACK_OP.AT_LEAST, stackIconOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0 }
@@ -98,6 +122,13 @@ function tests.F01_choice()
     Fire(row.reset, "OnClick")
     assert(Page.SpellField(key, "swipe") == 2)
     local K = Runtime()
+    local env = getfenv(Page.DynamicChoices)
+    rawset(env, "GetNumShapeshiftForms", function() return 1 end)
+    rawset(env, "GetShapeshiftFormInfo", function() return 1, true, true, 133 end)
+    rawset(env, "C_ClassTalents", { GetActiveConfigID = function() return 7 end,
+        GetHeroTalentSpecsForClassSpec = function() return { 99 } end })
+    rawset(env, "C_Traits", { GetSubTreeInfo = function() return { name = "Fire" } end })
+    Fresh()
     for _, field in ipairs(Page.FIELDS) do
         if field.kind == "choice" then
             assert(FIRST[field.key], "F01: say what the runtime reads for the first choice of " .. field.key)
@@ -554,7 +585,55 @@ function tests.TABS()
     Fire(pop.rows.timeText.reset, "OnClick")
     assert(pop.rows.timeText.off.active and Page.SpellField("b2", "timeText") == 3)
 end
-local order = { "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+-- Exercise the tall editor list rather than the compact icon grid. A white
+-- accent must not turn the entire row behind the two light captions white.
+function tests.SKIN()
+    local T, M = world.P.T, world.P.M
+    local oldColors, makePanel, check, paint = T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck
+    local colors = { accent = { 1, 1, 1 }, pillActive = { 1, 1, 1, .96 },
+        pillBase = { .10, .12, .14, .5 }, pillHover = { .18, .19, .20, .8 } }
+    T.colors = setmetatable(colors, { __index = oldColors })
+    T.MenuCheck = function(parent) return world.Widget("Frame", parent) end
+    T.PaintMenuCheck = function() end
+    local options
+    M.CreateMenuPopupPanel = function(parent, opts)
+        options = opts
+        return makePanel(parent, opts)
+    end
+    Page.selected, Page.spellSpecScope = "ess", false
+    local list = Page.CreateTileGrid(nil, world.Grid.host, 0, 0, 360, true)
+    local shortName = Page.ShortName
+    Page.ShortName = Page.BarName
+    list:PaintTiles({ tile }, "ess")
+    Page.ShortName = shortName
+    local row = assert(list.tiles[1])
+    Fire(row, "OnEnter")
+    assert(row.edge.color[1] == colors.pillHover[1], "the list keeps light labels even when active buttons use dark ink")
+    Fire(row, "OnClick", "LeftButton")
+    Fire(row, "OnLeave")
+    local pop = assert(Page.popover)
+    assert(pop:IsShown() and pop.anchor == row and pop.key == key)
+    assert(options and options.solid, "the host must own the opaque popup surface")
+    local function NoOverlay(frame)
+        for _, child in ipairs(frame.children or {}) do
+            assert(child.kind ~= "Texture" or not child.color, "a flat color obscures the menu skin")
+        end
+    end
+    NoOverlay(pop)
+    NoOverlay(pop.all)
+    NoOverlay(pop.spec)
+    local toggle = pop.rows.timeText
+    NoOverlay(toggle.on)
+    NoOverlay(toggle.off)
+    assert(pop.all.active and not pop.spec.active and toggle.on.active ~= toggle.off.active)
+    assert(row.edge.color[1] == colors.pillHover[1] and row.edge.color[4] == colors.pillHover[4])
+    assert(row.stripe:IsShown() and row.stripe:GetWidth() < 5 and row.stripe.color[1] == 1)
+    pop:Hide()
+    assert(row.edge.color[1] == colors.pillBase[1] and not row.stripe:IsShown())
+    list.host:Hide()
+    T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
+end
+local order = { "SKIN", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

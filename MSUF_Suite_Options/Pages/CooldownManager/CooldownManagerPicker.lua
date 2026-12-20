@@ -340,6 +340,7 @@ local function AddReceivedBuffs(n)
         item.search = item.search .. names
         item.tip = Tr("Shows any active haste buff: Bloodlust, Heroism, Time Warp, Primal Rage and similar.")
     end
+    n = Page.SpiralPick(n, Item)
     for i = 1, #RECEIVED_BUFFS do
         local id = RECEIVED_BUFFS[i]
         local name = C_Spell.GetSpellName(id)
@@ -635,6 +636,7 @@ function Page.RebuildPicker()
     end
     if family == FAMILY.AURA then n = AddPotions(AddReceivedBuffs(AddExternalDefensives(n))) end
     if family == FAMILY.COOLDOWN then n = AddEquipment(AddTotems(AddKnownSpells(n, groups, bySpell), slot), equip) end
+    if family == FAMILY.COOLDOWN then n = Page.SpacePick(n, Item) end
     picker.count = n
     picker.family = family
     Stock.PlaceControls(picker, family == FAMILY.COOLDOWN and P.S.CooldownManagerConsumableCatalog ~= nil)
@@ -666,7 +668,7 @@ function Page.PickItem(item)
         SetRaw(picker.note, Tr(reason or "That did not work."))
     end
     -- A group changes what the other groups still add.
-    if group and ok then Page.RebuildPicker() else Page.FilterPicker() end
+    if (group or item.key and item.key:sub(1, 1) == "x") and ok then Page.RebuildPicker() else Page.FilterPicker() end
     return ok
 end
 

@@ -51,6 +51,10 @@ local function Catalog()
         end
     end
 end
+function Page.SpecTitle(id)
+    Catalog()
+    return specs[id] and specs[id].name
+end
 function Page.Spec()
     Catalog()
     local row = specs[Page.targetSpec]

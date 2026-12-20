@@ -20,15 +20,16 @@ local MODULE_SECTION = PAGE .. "_" .. ID .. "_module"
 local function SectionDefinitions()
     return {
         { id = "basics", title = "Basics", open = true, suffixes = { "on", "size", "laterSize", "perRow", "laterPerRow", "maxIcons", "spacing",
-            "anchor", "anchorFrame", "side", "gap", "align", "alpha", "shareContents" } },
+            "anchor", "anchorFrame", "followCursor", "mouseX", "mouseY", "emptyX", "emptyY", "side", "gap", "align", "alpha", "shareContents" } },
         { id = "layout", title = "Layout", suffixes = { "height", "cooldownDuration", "cooldownFixed", "centerFirst", "overflow",
             "vertical", "grow", "x", "y" } },
-        { id = "look", title = "Look", suffixes = { "iconShape", "zoom", "showIconBorder", "border", "borderColor", "borderClass",
+        { id = "look", title = "Look", suffixes = { "iconShape", "zoom", "showIconBorder", "digitsOnly", "border", "borderColor", "borderClass",
             "masque", "swipeAlpha", "swipeColor", "swipeClass", "edge", "strata", "layer" } },
         { id = "text", title = "Text", module = "text", suffixes = { "cdText", "cdSize", "cdX", "cdY", "cdLayer", "stackText",
             "stackSize", "textTop", "stackPos", "stackX", "stackY", "stackLayer", "keybind", "keybindSize", "keybindPos",
             "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding" } },
-        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "cdAlpha", "readyAlpha", "hideReady", "procGlow",
+        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown", "itemQuality", "itemCountRest",
+            "cdAlpha", "readyAlpha", "hideReady", "procGlow",
             "readyGlow", "readyResources", "fullChargeGlow", "glowStyle", "glowTint", "glowColor", "glowLines", "glowThickness", "glowSpeed", "usable", "range",
             "rangeColor", "showAura", "auraSwipeColor", "charges", "chargeSwipe", "chargeEdge",
             "assist", "kickMark", "bling", "readyPulse" } },
@@ -36,8 +37,9 @@ local function SectionDefinitions()
         { id = "buffs", title = "Buffs", suffixes = { "showMissing", "keepSlots", "auraGlow", "pandemic", "pandemicStyle",
             "pandemicColor", "pandemicSize" } },
         { id = "barstyle", title = "Timer bar style", suffixes = { "barWidth", "barHeight", "barTexture", "barColor",
-            "barClass", "barBgAlpha", "barIcon", "barIconSide", "barName", "barTime", "barFill", "barSpark",
-            "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor", "barChargeSegments", "barChargeDim" } },
+            "barClass", "barBgAlpha", "barIcon", "barIconSide", "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark",
+            "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
+            "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments", "barChargeDim" } },
         { id = "visibility", title = "Visibility", suffixes = { "vis", "oocAlpha", "hideMounted", "hideVehicle", "hideResting",
             "hideSolo", "hideWorld", "hideFlying", "hideDead", "hiddenAlpha", "hoverShow", "fadeTime", "tooltips" } },
     }
@@ -191,7 +193,9 @@ local function SetIconBorder(value)
         return Page.ConfirmIconBorder(key, false, function() P.Set(ID, key, false) end)
     end
     if value == true then
-        local wanted = Suite.HostBridge.IconSkinShape(P.Get(ID, keys.iconSkin))
+        local choice = P.Get(ID, keys.iconSkin)
+        if P.KeepCDMShape(keys.iconShape, choice) then return P.Set(ID, key, true) end
+        local wanted = Suite.HostBridge.IconSkinShape(choice)
         for index, shape in ipairs(Suite.IconShapeIds) do
             if shape == wanted and P.Get(ID, keys.iconShape) ~= index then
                 return P.SetMany(ID, { [key] = true, [keys.iconShape] = index })
@@ -384,7 +388,7 @@ local BAR_POSITION = { text = "X and Y are set in Edit Mode: drag the bar or typ
     page = PAGE, id = ID, section = PAGE .. "_layout", keys = { KEYS.c1.x, KEYS.c1.y } }
 local ASSIST_POSITION = { text = "Assisted icon X and Y are set in Edit Mode: drag the icon or type them in its popup.",
     page = PAGE, id = ID, section = MODULE_SECTION, keys = { "assistIconX", "assistIconY" } }
-local ASSIST_KEYS = { assistIconX = true, assistIconY = true }
+local EDIT_KEYS = { assistIconX = true, assistIconY = true, pulseX = true, pulseY = true }
 local function BuildSection(ctx, b, ui, spec)
     local sectionId = "suite_cooldownManager_" .. spec.id
     local own, rules = {}, {}
@@ -486,11 +490,23 @@ local function BuildGeneral(ctx, card, y, width)
         if rule and rule.section == "general" then rules[#rules + 1], seen[key] = rule, true end
     end
     for _, rule in ipairs(P.SectionRules(ID, "general")) do
-        if not seen[rule.key] and not ASSIST_KEYS[rule.key] then rules[#rules + 1] = rule end
+        if not seen[rule.key] and not EDIT_KEYS[rule.key] then rules[#rules + 1] = rule end
     end
     -- STYLE > Shapes gives the module its Shape (uiShape) without a section (Catalog/Shapes.lua): an All bars setting.
     rules[#rules + 1] = RULES.uiShape
     y = Page.PositionNote(card, RuleGrid(ctx, card, rules, y, width, MODULE_SECTION), width, ASSIST_POSITION)
+    local move = P.Button(ctx, card, "Move in Edit Mode", 16, y, width, function()
+        if P.RuleEnabled(ID, RULES.pulseX) then P.MoveOnScreen(ID, "readyPulse", true) end
+    end, function() return P.RuleEnabled(ID, RULES.pulseX) end, P.Meta(PAGE, ID, "action.movePulse", "action", MODULE_SECTION))
+    HM.SkipHistoryCheckpoint(move)
+    if M.RegisterControlMetadata then
+        for _, key in ipairs({ "pulseX", "pulseY" }) do
+            local link = CreateFrame("Frame", nil, card)
+            link:SetAllPoints(move)
+            M.RegisterControlMetadata(link, P.Meta(PAGE, ID, key, "setting", MODULE_SECTION), RULES[key].label)
+        end
+    end
+    y = y - 32
     local native = "nativeCooldownVisibility"
     local rule = P.catalog[native].rules.enabled
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)

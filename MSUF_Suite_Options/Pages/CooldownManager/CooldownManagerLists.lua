@@ -688,6 +688,7 @@ function Page.StoresOff(key, field)
     local suite = CDM.SPEC_SPELLS[CDM.BaseSpec(Page.Spec())]
     return suite ~= nil and suite[key] ~= nil and suite[key][field] ~= nil
 end
+Page.SpellEditMap, Page.CopyEntry = SpellEditMap, CopyEntry
 function Page.SetSpellField(key, field, value)
     if P.Combat() then return false, COMBAT end
     local valid = CDM.SPELL_FIELDS[field]

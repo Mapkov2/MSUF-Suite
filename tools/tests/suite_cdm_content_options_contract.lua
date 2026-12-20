@@ -181,10 +181,10 @@ local function Section(id)
     return ""
 end
 Check(Section("effects"):find("assist,kickMark,bling,readyPulse,", 1, true), "the pulse switch follows the flash among the cooldown effects")
-Check(Page.Relevant("ess", "readyPulse") and Page.Relevant("c1", "readyPulse") and not Page.Relevant("buf", "readyPulse")
-    and not Page.Relevant("bar", "readyPulse"), "cooldown bars have the pulse, buff bars do not")
+Check(Page.Relevant("ess", "readyPulse") and Page.Relevant("c1", "readyPulse") and Page.Relevant("buf", "readyPulse")
+    and Page.Relevant("bar", "readyPulse"), "all bar families can pulse")
 Config().c1_kind = 2
-Check(not Page.Relevant("c1", "readyPulse"), "a custom bar loses it as a buff bar")
+Check(Page.Relevant("c1", "readyPulse") and not Page.Relevant("c1", "readyTrigger"), "a buff bar keeps effects without charge settings")
 Config().c1_kind = 1
 local rule = Suite.SuiteCatalog[ID].rules
 Check(rule[CDM.KEYS.c1.readyPulse].tooltip and rule[CDM.KEYS.c1.readyPulse].tooltip:find("hidden", 1, true),
@@ -202,7 +202,7 @@ local oldOn, oldKind = Config().c3_on, Config().c3_kind
 Config().c3_readyPulse, Config().c3_on = true, false
 Check(not Why("pulseSize"), "a saved pulse on a disabled bar stays inactive")
 Config().c3_on, Config().c3_kind = true, 2
-Check(not Why("pulseSize"), "a buff bar cannot pulse a ready cooldown")
+Check(Why("pulseSize"), "a buff bar can pulse on gain")
 Config().c3_kind = 1
 for _, key in ipairs({ "pulseCombat", "pulseSize", "pulseY", "pulseHold" }) do
     Check(Why(key) == true, key .. " is editable once a bar pulses")

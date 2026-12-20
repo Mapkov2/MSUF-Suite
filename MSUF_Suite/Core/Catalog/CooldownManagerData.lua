@@ -9,7 +9,7 @@ local rules = NS.SuiteCatalog.cooldownManager.rules
 -- e<slot> equipment slot, t<slot> totem slot, a<spellID> helpful aura on the
 -- player, d<spellID> harmful aura on the target, g<spellID> own external
 -- defensive.
-local ENTRY_KINDS = { b = true, s = true, i = true, e = true, t = true, a = true, d = true, g = true }
+local ENTRY_KINDS = { x = true, b = true, s = true, i = true, e = true, t = true, a = true, d = true, g = true }
 -- Totem slots a key may name (Blizzard's MAX_TOTEMS is 4; room for more).
 CDM.TOTEM_SLOTS = 8
 -- The picker and compact player aura filters use the same lasting buffs.
@@ -29,6 +29,8 @@ CDM.POTION_BUFFS = {
 -- Sated lockouts, which the Bloodlust lockout card reports).
 CDM.HASTE_KEY = "a2000002825"
 CDM.AURA_GROUPS = {
+    [2000374968] = { spell = 374968, name = "Time Spiral",
+        ids = { 375226, 375229, 375230, 375234, 375238, 375240, 375252, 375253, 375254, 375255, 375256, 375257, 375258 } },
     [2000002825] = { spell = 2825, name = "Bloodlust (any source)",
         ids = { 2825, 32182, 80353, 90355, 160452, 264667, 309658, 390386 } },
 }
@@ -55,6 +57,16 @@ local function Range(min, max)
             and math.floor(value) == value
     end
 end
+-- The typed spell and the chosen talent entry share the same six slots.
+-- The spell ID supplies a localized label even when editing another loadout.
+local Positive = Range(1, 2147483647)
+function CDM.TalentParts(value)
+    if type(value) ~= "string" or #value > 32 then return end
+    local node, entry, spell = value:match("^(%d+):(%d+):(%d+)$")
+    node, entry, spell = tonumber(node), tonumber(entry), tonumber(spell)
+    if Positive(node) and Positive(entry) and Positive(spell) then return spell, node, entry end
+end
+local function Condition(value) return Positive(value) or CDM.TalentParts(value) ~= nil end
 local COUNTDOWN_UNITS = 1 / CDM.COUNTDOWN_STEP
 local function CountdownSeconds(value)
     return type(value) == "number" and value >= 0 and value <= CDM.COUNTDOWN_MAX
@@ -122,8 +134,8 @@ CDM.SPELL_FIELDS = {
     showGCD = Bool01, actionGlowSpell = Range(1, 2147483647), actionGlowMode = Range(1, 2),
     actionGlowRequireSpell = Range(1, 2147483647), actionGlowUnit = Range(1, 2), actionUsableGlow = Bool01,
     actionAuraDisplay = Range(1, 6), actionAuraGlow = Range(1, 2),
-    requireSpell1 = Range(1, 2147483647), requireSpell2 = Range(1, 2147483647), requireSpell3 = Range(1, 2147483647),
-    excludeSpell1 = Range(1, 2147483647), excludeSpell2 = Range(1, 2147483647), excludeSpell3 = Range(1, 2147483647),
+    requireSpell1 = Condition, requireSpell2 = Condition, requireSpell3 = Condition,
+    excludeSpell1 = Condition, excludeSpell2 = Condition, excludeSpell3 = Condition,
     -- Cooldown icons that show only while usable or during the spell alert;
     -- the border while the buff is active ("": the bar's border); a glow on
     -- a missing buff's stand-in; an item's use buff on its icon; the bar
@@ -131,6 +143,12 @@ CDM.SPELL_FIELDS = {
     -- spell's name); sounds when the cooldown starts and a charge returns.
     usableOnly = Bool01, procOnly = Bool01, activeBorder = OwnHex, missingGlow = Bool01, itemAura = Bool01,
     barColor = OwnHex, barText = Label, usedSound = Sound, chargeSound = Sound,
+    -- Zero lets a specialization accept any replacement over a shared filter.
+    hideCooling = Bool01, coolingGlow = Bool01, blackCooldown = Bool01, reserve = Range(1, 3),
+    formRule = Range(0, 2147483647), formOutside = Bool01, activeSeconds = Range(0, 600),
+    glowHealth = Range(0, 99), glowAbove = Bool01, glowHero = Range(0, 2147483647), glowWithout = Bool01,
+    castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,
+    procSound = Sound, overrideSound = Sound, overrideSoundSpell = Range(0, 2147483647),
 }
 -- What an absent per-spell field means where no bar setting stands behind it.
 CDM.SPELL_DEFAULTS = { stackColor = "ff5a3c", replaceAura = 0 }
@@ -232,6 +250,17 @@ function CDM.CleanLists(data)
     CleanSpecs(data, out)
     CleanHidden(data, out)
     CleanReplace(data, out)
+    if type(data.autoBars) == "table" then
+        local n = 0
+        for spec, slot in pairs(data.autoBars) do
+            if ValidSpec(spec) and type(slot) == "string" and CDM.SLOT_INDEX[slot] then
+                out.autoBars = out.autoBars or {}
+                out.autoBars[spec] = slot
+                n = n + 1
+                if n >= CDM.LIMITS.specs then break end
+            end
+        end
+    end
     return out
 end
 
@@ -446,9 +475,44 @@ local function Encode(clean, check)
     if #text > 60000 then return nil, "Too many entries" end
     return text
 end
+-- A preset captures bar styling only. Never copy contents, anchors or logic.
+CDM.BAR_STYLE_KEYS = { "barWidth", "barHeight", "barColor", "barTexture", "barClass", "barBgAlpha", "barIcon",
+    "barIconSide", "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStackColor",
+    "barStackColorAt", "barStackColor2", "barStackColorAt2", "barStackColor3", "barStackColorAt3", "barStackMarks",
+    "barStackEach", "barChargeDim", "barChargeSegments", "spacing", "border", "borderColor", "borderClass",
+    "showIconBorder", "cdText", "cdSize", "cdX", "cdY", "stackText", "stackSize", "stackPos", "stackX", "stackY" }
+local function StyleValue(rule, value)
+    if not rule or type(value) ~= type(rule.default) then return false end
+    if type(value) == "string" then
+        if rule.default:match("^%x%x%x%x%x%x$") then return Hex(value) end
+        return #value <= (rule.maxLength or 100) and not value:find("[|%c]")
+    end
+    return type(value) == "boolean" or Valid(rule, value)
+end
+local function Styles(data)
+    local result, count = {}, 0
+    if type(data) ~= "table" then return result end
+    for name, style in pairs(data) do
+        if Label(name) and name:find("%S") and type(style) == "table" then
+            local clean = {}
+            for _, key in ipairs(CDM.BAR_STYLE_KEYS) do
+                local rule = rules[CDM.KEYS.c1[key]]
+                if StyleValue(rule, style[key]) then clean[key] = style[key] end
+            end
+            if next(clean) then result[name], count = clean, count + 1 end
+            if count == 20 then break end
+        end
+    end
+    return result
+end
+function Codec.DecodeStyles(text) return Decode(text, Styles) end
+function Codec.EncodeStyles(data)
+    local clean = Styles(data)
+    return Encode(clean, not next(clean))
+end
 function Codec.EncodeLists(data)
     local clean = CDM.CleanLists(data)
-    return Encode(clean, Empty(clean.specs) and Empty(clean.hidden) and Empty(clean.replace) and Empty(clean.shared))
+    return Encode(clean, Empty(clean.specs) and Empty(clean.hidden) and Empty(clean.replace) and Empty(clean.shared) and not clean.autoBars)
 end
 function Codec.EncodeSpells(data)
     local clean = CDM.CleanSpells(data)

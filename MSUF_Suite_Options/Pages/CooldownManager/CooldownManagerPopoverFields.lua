@@ -19,7 +19,7 @@ local function BuildFields()
     return {
         { key = "readyMode", label = "Ready when", kind = "choice", cd = true, spellOnly = true,
           values = { { 0, "Automatic" }, { CDM.READY_MODE.RESOURCES, "Resources" }, { CDM.READY_MODE.COOLDOWN, "Cooldown" } },
-          help = "Automatic checks every spell with a resource cost. The cooldown must also be over." },
+          help = "Automatic waits for both the cooldown and enough resources to cast." },
         { key = "powerAlpha", label = "Opacity with too few resources (%)", kind = "number", cd = true,
           spellOnly = true, resources = true, bar = "cdAlpha", step = 1, max = 100, help = "Shift steps by 5, Ctrl by 10." },
         { key = "powerDesat", label = "Desaturate with too few resources", kind = "bool", cd = true,
@@ -171,8 +171,34 @@ local function MoreFields()
         { key = "usedSound", label = "Sound when used", kind = "sound", cd = true,
           help = "A charge spell plays it when its last charge is used." },
         { key = "chargeSound", label = "Sound when a charge returns", kind = "sound", cd = true, spellOnly = true },
+        { key = "blackCooldown", label = "Black icon on cooldown", kind = "bool", cd = true, bar = "blackCooldown" },
+        { key = "coolingGlow", label = "Glow on cooldown", kind = "bool", cd = true, switch = true },
+        { key = "hideCooling", label = "Hide on cooldown", kind = "bool", cd = true, switch = true },
+        { key = "reserve", label = "When hidden", kind = "choice", cd = true,
+          values = { { 0, "Bar default" }, { 2, "Keep space" }, { 3, "Close gap" } } },
+        { key = "formRule", label = "Form or stance", kind = "choice", cd = true, dynamic = true, values = { { 0, "Any" } } },
+        { key = "formOutside", label = "Hide in this form", kind = "bool", cd = true, switch = true,
+          help = "Off shows the spell only in the selected form." },
+        { key = "activeSeconds", label = "Highlight after use (seconds)", kind = "number", cd = true, spellOnly = true,
+          off = true, max = 600, step = 1, help = "Shows a timed highlight after a successful cast." },
+        { key = "glowWithout", label = "Require this buff to be missing", kind = "bool", stack = true, switch = true,
+          help = "If WoW hides the buff, the glow stays off." },
+        { key = "glowHealth", label = "Glow below health (%)", kind = "number", stack = true, off = true, max = 99, step = 5 },
+        { key = "glowAbove", label = "Above instead of below", kind = "bool", stack = true, switch = true },
+        { key = "glowHero", label = "Hero talents", kind = "choice", stack = true, dynamic = true, values = { { 0, "Any" } } },
+        { key = "castSound", label = "Sound when an enemy starts casting", kind = "sound", cd = true, spellOnly = true,
+          help = "Plays for any enemy cast while this spell is ready, including uninterruptible casts." },
+        { key = "castUnit", label = "Watch casts from", kind = "choice", cd = true, spellOnly = true,
+          values = { { 0, "Focus" }, { 2, "Target" } } },
+        { key = "castAny", label = "Also play while on cooldown", kind = "bool", cd = true, spellOnly = true, switch = true },
+        { key = "procSound", label = "Sound on proc", kind = "sound", cd = true, spellOnly = true,
+          help = "Plays once when the game highlights this spell, even if the glow is hidden." },
+        { key = "overrideSound", label = "Sound on spell replacement", kind = "sound", cd = true, spellOnly = true,
+          help = "Plays once when another spell replaces this one." },
+        { key = "overrideSoundSpell", label = "Only for this replacement", kind = "spell", cd = true, spellOnly = true,
+          anySpell = true, help = "Enter the new spell's name or ID, or leave blank for any replacement." },
         { key = "stackIcon", label = "Change icon at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
-          op = "stackIconOp", offRule = "The icon change is off.", help = "0 = off. Shows the icon file ID below instead." },
+          op = "stackIconOp", offRule = "The icon change is off.", help = "Enter the stack count for the icon below, or 0 to keep the original." },
         { key = "stackIconFile", label = "Icon file ID at stacks (Enter)", kind = "icon", stack = true,
           help = "A texture file ID; it replaces the buff's icon while the stack rule holds." },
         { key = "stackIconOp", label = "Stack comparison", kind = "choice", stack = true, inline = true,
@@ -210,7 +236,12 @@ local function Effective(fields, key, barSetting)
 end
 function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     local key, enabled = row.field.key
-    if key == "textTop" then
+    if key == "castUnit" or key == "castAny" then
+        enabled = fields and fields.castSound and fields.castSound ~= "" or false
+    elseif key == "formOutside" or key == "glowWithout" or key == "glowAbove" then
+        local parent = key == "formOutside" and "formRule" or key == "glowWithout" and "actionGlowRequireSpell" or "glowHealth"
+        enabled = fields and (fields[parent] or 0) > 0 or false
+    elseif key == "textTop" then
         enabled = Shown(fields, timeField, barValue) and Shown(fields, stacksField, barValue)
     elseif key == "threshold" or key == "tenthsSeconds" then
         enabled = Shown(fields, timeField, barValue)
@@ -345,7 +376,8 @@ function Page.PreparePopoverFields()
     local sections = {
         { tab = "quick", label = "Quick settings", keys = "timeText readyGlow auraGlow" },
         { tab = "display", label = "Appearance",
-          keys = "showGCD chargeSwipe chargeEdge swipe desat hideReady hideAvailableCharges usableOnly procOnly readyAlpha cdAlpha "
+          keys = "showGCD chargeSwipe chargeEdge swipe desat blackCooldown hideReady hideCooling "
+              .. "hideAvailableCharges usableOnly procOnly reserve formRule formOutside readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
         { tab = "display", label = "Buff and stacks",
           keys = "showAura replaceAura itemAura auraUnit stackIcon stackIconOp stackIconFile stackColorAt pandemic "
@@ -354,10 +386,12 @@ function Page.PreparePopoverFields()
         { tab = "display", label = "Readiness", keys = "readyMode powerAlpha powerDesat" },
         { tab = "display", label = "Custom timer", keys = "timerDuration timerSpell" },
         { tab = "glow", label = "Glow",
-          keys = "glowStyle glowColor procGlow missingGlow readyResources fullChargeGlow stackGlow stackGlowOp" },
-        { tab = "glow", label = "Sound", keys = "sound lossSound usedSound chargeSound tts" },
+          keys = "glowStyle glowColor procGlow coolingGlow activeSeconds missingGlow readyResources fullChargeGlow stackGlow stackGlowOp" },
+        { tab = "glow", label = "Sound",
+          keys = "sound lossSound usedSound chargeSound castSound castUnit castAny procSound overrideSound overrideSoundSpell tts" },
         { tab = "glow", label = "Action bars",
-          keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell actionAuraDisplay "
+          keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell "
+              .. "glowWithout glowHealth glowAbove glowHero actionAuraDisplay "
               .. "actionAuraGlow" },
         { tab = "talents", label = "Show only if I know all of these", add = "+ Add requirement",
           keys = "requireSpell1 requireSpell2 requireSpell3" },
@@ -386,18 +420,7 @@ local function FitCaption(button)
     label:SetWordWrap(false)
 end
 
-function Page.MarkSpellButton(button, selected)
-    button:SetActive(selected)
-    if not button.spellFill then
-        FitCaption(button)
-        local fill = button:CreateTexture(nil, "BORDER")
-        fill:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
-        fill:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
-        button.spellFill = fill
-    end
-    button.spellFill:SetColorTexture(0.03, 0.48, 0.86, 0.65)
-    button.spellFill:SetShown(selected)
-end
+Page.FitSpellCaption = FitCaption
 
 local function SwitchTab(self)
     local pop = Page.popover
@@ -487,9 +510,9 @@ end
 
 local function ScopeTip(self)
     if self == Page.popover.spec then
-        Page.ShowTip(self, self.caption, Tr("Only this specialization uses these changes. Reset a setting to use the shared value."))
+        Page.ShowTip(self, self.caption, Tr("Reset a setting for this specialization to use the shared value again."))
     else
-        Page.ShowTip(self, Tr("All specs"), Tr("Changes apply to this spell on every bar. Specialization overrides stay in place."))
+        Page.ShowTip(self, Tr("All specs"), Tr("Changes apply on every bar unless a specialization has its own setting."))
     end
 end
 
@@ -501,6 +524,7 @@ function Page.BuildSpellScope(pop, width)
     pop.all = Page.Button(pop, "All specs", 105, 22, ScopeClick)
     pop.spec = Page.Button(pop, "", width - 233, 22, ScopeClick)
     for _, button in ipairs({ pop.all, pop.spec }) do
+        FitCaption(button)
         button:HookScript("OnEnter", ScopeTip)
         button:HookScript("OnLeave", Page.HideTip)
     end
@@ -513,8 +537,8 @@ function Page.PaintSpellScope(pop)
     pop.spec.caption = name and string.format(Tr("%s only"), name) or Tr("This spec")
     Page.ButtonText(pop.spec, pop.spec.caption)
     pop.spec:SetEnabled(id ~= nil)
-    Page.MarkSpellButton(pop.all, not personal)
-    Page.MarkSpellButton(pop.spec, personal)
+    pop.all:SetActive(not personal)
+    pop.spec:SetActive(personal)
     local height = math.max(22, pop.scope:GetStringHeight() or 14)
     pop.scope:ClearAllPoints()
     pop.scope:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -82)

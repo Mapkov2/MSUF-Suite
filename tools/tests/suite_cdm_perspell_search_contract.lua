@@ -9,6 +9,7 @@ arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
 local wanted = { "Show only when usable", "Show only during a spell alert", "Glow while missing", "Border color while active",
     "Bar name (Enter)", "Sound when used", "Sound when a charge returns",
+    "Sound on proc", "Sound on spell replacement", "Only for this replacement",
     "Required talent or spell", "Excluded talent or spell" }
 local rows = {}
 for _, row in ipairs(P.SearchRows()) do
@@ -21,6 +22,7 @@ for _, english in ipairs(wanted) do
 end
 for query, english in pairs({ ["only when usable"] = "Show only when usable", ["spell alert"] = "Show only during a spell alert",
     ["glow while missing"] = "Glow while missing", ["charge returns"] = "Sound when a charge returns",
+    ["sound on proc"] = "Sound on proc", ["spell replacement"] = "Sound on spell replacement",
     ["bar name"] = "Bar name (Enter)", ["excluded talent"] = "Excluded talent or spell",
     ["required talent"] = "Required talent or spell" }) do
     local label = P.Tr(english)
@@ -29,6 +31,16 @@ for query, english in pairs({ ["only when usable"] = "Show only when usable", ["
 end
 -- Legacy hosts rank only names. The newer search also reads the phrase
 -- index, where a single group must still carry all three slots' aliases.
+local replacements = P.SearchWordsFor(rows["Sound on spell replacement"])
+for _, query in ipairs({ "spell override", "heroic strike" }) do
+    Check(replacements and replacements:find(query, 1, true), "missing replacement alias: " .. query)
+    if M.Search.Rank then
+        local rank = Rank(query, function(rec)
+            return rec.key == "suite_cooldownManager" and rec.label == "Sound on spell replacement"
+        end)
+        Check(rank ~= nil, "missing replacement sound result: " .. query)
+    end
+end
 local extra = P.SearchWordsFor(rows["Required talent or spell"])
 local exclusion = P.SearchWordsFor(rows["Excluded talent or spell"])
 Check(extra and extra:find("extra requirement", 1, true) and extra:find("prerequisite two", 1, true), "lost requirement aliases")

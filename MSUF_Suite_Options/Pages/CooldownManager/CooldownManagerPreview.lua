@@ -53,6 +53,35 @@ function Page.OpenGlowStyles(button, menu, current, pick)
     if opened and not notified then HM.FollowDropdownRows(button) end
 end
 
+-- Resolve only this spell on a private copy. Shared edits still respect
+-- spec overrides, including the explicit "follow bar" choices.
+function Page.BindSpellChoice(owner, field, zero)
+    if not P.supportsDropdownPreview then return end
+    local pop = Page.popover
+    local slot, key, scope, spec = pop.slot, pop.key, Page.spellSpecScope, Page.Spec()
+    local function Trial(value)
+        if not pop:IsShown() or pop.key ~= key or pop.slot ~= slot or Page.selected ~= slot
+            or scope ~= Page.spellSpecScope or Page.Spec() ~= spec then return end
+        if zero == "" then
+            if value == "" and not scope then value = nil end
+        else
+            value = tonumber(value) or 0
+            if value == 0 then value = scope and zero or nil end
+        end
+        local data = Page.SpellOverrides()
+        local choices = { e = { [key] = data.e[key] } }
+        if spec and data.s and data.s[spec] then choices.s = { [spec] = { [key] = data.s[spec][key] } } end
+        local map = Page.SpellEditMap(choices, true)
+        if not map then return end
+        local fields = {}
+        for k, v in pairs(map[key] or {}) do fields[k] = v end
+        fields[field], map[key] = value, fields
+        local resolved = spec and P.Suite.CDM.EffectiveSpells(choices, spec) or choices.e
+        return { spellPreview = { slot = slot, key = key, fields = resolved[key] or {} } }
+    end
+    P.BindDropdownPreview(owner, { previewModule = ID, previewKey = function() return "spellPreview" end, previewValues = Trial })
+end
+
 ------------------------------------------------------------------ activation
 -- The runtime keeps every bar visible while the page is open (rules
 -- suspended) and stops its sample animation when the page closes. Idempotent:
@@ -73,6 +102,7 @@ end
 -- cached layout hiding late never stops the one on screen.
 function Page.Deactivate(ui)
     ui = ui or Page.ui
+    if ui and ui.readyTools then ui.readyTools:Hide() end
     local stage = ui and ui.stage
     if ui and ui.overview then Page.ReleaseOverview(ui) end
     if stage and S.CooldownManagerReleasePreview then S.CooldownManagerReleasePreview(stage) end
@@ -339,7 +369,13 @@ local function BuildCanvas(ui, body)
     local chrome = M.PreviewHelpers
     if chrome and chrome.ApplyPreviewChrome then chrome.ApplyPreviewChrome(canvas, "canvas", T) end
     local stage = CreateFrame("Frame", nil, canvas)
-    stage:SetAllPoints(canvas)
+    if ui.zoom then
+        P.PreviewCanvas.BindView(ui.zoom, canvas, { busy = function() return ui.drag and ui.drag.hit end })
+        stage:SetSize(1, 1)
+        stage:SetPoint("CENTER", canvas, "CENTER")
+    else
+        stage:SetAllPoints(canvas)
+    end
     local message = T.Font(canvas, "GameFontHighlightSmall", "", T.colors.muted)
     message:SetPoint("CENTER", canvas, "CENTER", 0, 0)
     message:SetWidth(ui.width - 40)
@@ -367,6 +403,7 @@ local function BuildHandle(ui)
     handle:SetScript("OnLeave", function(self) HandleTip(self, false) end)
     handle:SetScript("OnHide", function(self) HandleTip(self, false) end)
     handle:SetScript("OnClick", function() if not P.Combat() then Page.FocusSection("basics") end end)
+    if ui.zoom then ui.zoom.input:Button(handle) end
 end
 
 -- One line under the canvas: the hint, or the last note with its Undo.
@@ -424,27 +461,34 @@ local function Render(ui)
     local h = ((ch > 0 and ch or 80) - inset) / scale
     -- Room for the + tile right of the drawing; both stay centered.
     local room = (PLUS + PLUS_GAP) / scale
-    local availW, availH = max(40, w - 12 - room), max(20, h - 8)
+    local dx, dy = 0, 0
+    if ui.canShift then
+        local direction = ui.emptyExample and 1 or -1
+        dx, dy = direction * (P.Get(ID, Page.Key("emptyX")) or 0), direction * (P.Get(ID, Page.Key("emptyY")) or 0)
+    end
+    local availW, availH = max(40, w - 12 - room), max(20, h - 12)
     -- Redraw only the canvas. A hover must never activate the HUD editor or sync screen anchors.
     local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui)
     local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext(),
         draft and draft.key, draft and draft.config[draft.key])
     if frame then
-        local own = frame:GetScale()
+        if frame.cursorPadX then dx, dy = frame.cursorPadX, frame.cursorPadY end
+        local own = tonumber((frame:GetScale())) or 1
         if ui.zoom then
             -- Fit can be smaller than the renderer's minimum scale.
-            local fit = min(own, availW / max(1, frame:GetWidth()), availH / max(1, frame:GetHeight()))
+            local fit = min(own, availW / max(1, frame:GetWidth() + math.abs(dx)), availH / max(1, frame:GetHeight() + math.abs(dy)))
             local factor = scale * ui.zoom:Scale(fit) / own
             if factor ~= ui.stageScale then
                 ui.stageScale = factor
                 ui.stage:SetScale(factor)
             end
+            P.PreviewCanvas.Anchor(ui.zoom, ui.stage, "CENTER", ui.canvas, "CENTER", 0, 0, factor)
             ui.zoomBar:Refresh()
         end
         local y = inset / (2 * ui.stageScale)
-        if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own or handle.y ~= y then
-            handle.room, handle.scale, handle.y = room, own, y
-            PlacePreview(frame, ui.stage, -room / 2, y)
+        if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own or handle.y ~= y or handle.dx ~= dx or handle.dy ~= dy then
+            handle.room, handle.scale, handle.y, handle.dx, handle.dy = room, own, y, dx, dy
+            PlacePreview(frame, ui.stage, -room / 2 + dx * own / 2, y + dy * own / 2)
         end
         if handle.frame ~= frame then
             handle.frame = frame
@@ -493,7 +537,11 @@ local function Paint(ui)
         ui.previewReflow = reflow
         ui.PaintPreviewNote()
     end
-    PaintHits(ui, frame, frame ~= nil and not ui.previewReflow and not Page.EditorBlocked())
+    PaintHits(ui, frame, frame ~= nil and not frame.compacted and not ui.previewReflow and not Page.EditorBlocked())
+    if ui.workspace then
+        ui.readyHolder = frame
+        if ui.readyEditor then ui.readyEditor:Preview() end
+    end
     ui.handle:EnableMouse(true)
     FollowPopover(ui)
     ui.simulate:SetEnabled(not Page.ForeignSpec() and S.CooldownManagerSimulate ~= nil and Page.Running())

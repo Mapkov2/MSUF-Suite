@@ -163,20 +163,25 @@ Page.KIND3_EXTRA = KIND3_EXTRA
 local AURA_EXTRA = { glowStyle = true, glowTint = true, glowColor = true }
 Page.AURA_EXTRA = AURA_EXTRA
 local TIMER_FIELDS = { barWidth=true, barHeight=true, barTexture=true, barColor=true, barClass=true,
-    barBgAlpha=true, barIcon=true, barIconSide=true, barName=true, barTime=true, barFill=true, barSpark=true }
+    barBgAlpha=true, barIcon=true, barIconSide=true, barName=true, barTime=true, barFill=true, barSmooth=true, fillAxis=true, barSpark=true }
 -- any: whether the bar's kind uses the suffix with either timer display (the static answer the search index needs).
 function Page.Relevant(slot, suffix, any)
     local key = KEYS[slot] and KEYS[slot][suffix]
     if not key or RULES[key].hidden then return false end
     local kind = Page.Kind(slot)
     local function Timer(on) return any or (P.Get(ID, KEYS[slot].cooldownDuration) == true) == on end
+    if suffix == "emptyX" or suffix == "emptyY" then
+        local target = P.Get(ID, KEYS[slot].anchor)
+        return any or (target and SLOTS[target - CDM.ANCHOR.FREE] ~= nil and not P.Get(ID, KEYS[slot].followCursor))
+    end
+    if suffix == "digitsOnly" then return kind == KIND.AURA_ICON or kind == KIND.COOLDOWN and Timer(false) end
     if suffix == "maxIcons" then return kind == KIND.COOLDOWN end
     if suffix == "laterPerRow" or suffix == "laterSize" then
         return kind == KIND.COOLDOWN and Timer(false)
     end
     if suffix == "centerFirst" then return kind == KIND.AURA_ICON or kind == KIND.COOLDOWN and Timer(false) end
     if suffix == "barStacks" or suffix == "barStackMax" or suffix == "barStackEach" or suffix == "barStackMarks"
-        or suffix == "barStackColorAt" or suffix == "barStackColor" then return kind == KIND.AURA_BAR end
+        or suffix:sub(1, 13) == "barStackColor" then return kind == KIND.AURA_BAR end
     if suffix == "barChargeSegments" or suffix == "barChargeDim" then return kind == KIND.COOLDOWN and Timer(true) end
     if kind == KIND.COOLDOWN and TIMER_FIELDS[suffix] then return Timer(true) end
     if not Page.SlotInfo(slot).custom or suffix == "name" or suffix == "kind" or suffix == "shareContents" then return true end
@@ -235,9 +240,21 @@ end
 local COUNTDOWN = { cdSize = true, cdX = true, cdY = true, cdLayer = true, textTop = true }
 local STACKS = { stackSize = true, stackPos = true, stackX = true, stackY = true, stackLayer = true, textTop = true }
 local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }
+local function NeedsOff(key)
+    return false, Tr("Turn off \"%s\" to change this."):format(Tr(RULES[key].label)), key, true
+end
+local ART = { blackCooldown=true, itemQuality=true, keybind=true, range=true, usable=true, showAura=true,
+    bling=true, flashColor=true, edge=true, chargeSwipe=true, chargeEdge=true, masque=true }
+local STACK_STEP = { barStackColor=1, barStackColorAt2=1, barStackColor2=2, barStackColorAt3=2, barStackColor3=3 }
 local function BarDependency(slot, suffix)
     local keys = KEYS[slot]
     if suffix ~= "on" and not Page.IsOn(slot) then return NeedsSwitch(keys.on) end
+    if (suffix == "hoverShow" or suffix == "tooltips") and keys.followCursor and P.Get(ID, keys.followCursor) then
+        return NeedsOff(keys.followCursor)
+    end
+    if ART[suffix] and keys.digitsOnly and P.Get(ID, keys.digitsOnly) and Page.Relevant(slot, "digitsOnly") then
+        return NeedsOff(keys.digitsOnly)
+    end
     if COUNTDOWN[suffix] then
         if not P.Get(ID, keys.cdText) then return NeedsSwitch(keys.cdText) end
         if Page.Relevant(slot, "barTime") and not P.Get(ID, keys.barTime) then return NeedsSwitch(keys.barTime) end
@@ -248,7 +265,11 @@ local function BarDependency(slot, suffix)
     if suffix == "readyResources" and not P.Get(ID, keys.readyGlow) and not P.Get(ID, keys.fullChargeGlow) then
         return NeedsSwitch(keys.readyGlow)
     end
-    if suffix == "barStackColor" and P.Get(ID, keys.barStackColorAt) == 0 then return false end
+    local step = STACK_STEP[suffix]
+    if step then
+        return P.Get(ID, keys.barStackColorAt) > 0 and (step < 2 or P.Get(ID, keys.barStackColorAt2) > 0)
+            and (step < 3 or P.Get(ID, keys.barStackColorAt3) > 0)
+    end
     if LINES[suffix] then
         if Page.Relevant(slot, "glowStyle") and CDM.LINE_STYLES[P.Get(ID, keys.glowStyle)] then return true end
         if not P.Get(ID, keys.pandemic) then return NeedsSwitch(keys.pandemic) end
@@ -260,7 +281,7 @@ local thresholds = { thresholdColor = "thresholdSeconds", urgentColor = "urgentS
 local function ActiveCooldownUses(suffix)
     for _, info in ipairs(SLOTS) do
         local key = KEYS[info.key][suffix]
-        if key and P.Get(ID, key) and Page.IsOn(info.key) and Page.Kind(info.key) == KIND.COOLDOWN then return true end
+        if key and P.Get(ID, key) and Page.IsOn(info.key) and (suffix == "readyPulse" or Page.Kind(info.key) == KIND.COOLDOWN) then return true end
     end
     return false
 end
@@ -275,7 +296,7 @@ P.Gates[ID] = function(rule)
     end
     if rule.key == "soundChannel" then
         if P.Get(ID, "muteSounds") == true then
-            return false, Tr("Turn off \"%s\" to change this."):format(Tr(RULES.muteSounds.label)), "muteSounds", true
+            return NeedsOff("muteSounds")
         end
         return true
     end

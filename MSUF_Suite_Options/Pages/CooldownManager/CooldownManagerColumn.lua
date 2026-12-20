@@ -38,7 +38,7 @@ function Page.BuildTabs(head, ui, width)
     ui.choose = Page.Button(ui.strip, "", 146, 26, Choose)
     Page.Chevron(ui.choose)
     ui.choose:SetPoint("TOPLEFT")
-    ui.copy = Page.Button(head, "Copy...", 88, 26, function(button) Page.OpenBarMenu(button, Page.selected) end)
+    ui.copy = Page.Button(head, "Copy...", 88, 26, function(button) Page.OpenSettingsCopy(button, Page.selected) end)
     ui.more = Page.Button(head, "More", 72, 26, function(button)
         P.ContextMenu(button, function(_, menu)
             menu:CreateButton(Tr("Specialization"), ui.openSpecialization)
@@ -147,16 +147,18 @@ local function OverviewBar(ui, slot)
     button.label:SetJustifyH("CENTER")
     button:SetScript("OnClick", function() if not P.Combat() then P.HM.Navigate(Page.Select, slot) end end)
     P.HM.SkipHistoryCheckpoint(button)
+    ui.zoom.input:Button(button)
     ui.overview[slot] = button
     return button
 end
 local function Overview(ui, width, height)
     if not ui.overviewGroup then
         ui.overviewGroup = CreateFrame("Frame", nil, ui.canvas)
-        ui.overviewGroup:SetPoint("CENTER")
     end
     ui.overviewGroup:SetSize(width, height)
-    ui.overviewGroup:SetScale(ui.zoom:Scale(1))
+    local scale = ui.zoom:Scale(1)
+    ui.overviewGroup:SetScale(scale)
+    P.PreviewCanvas.Anchor(ui.zoom, ui.overviewGroup, "CENTER", ui.canvas, "CENTER", 0, 0, scale)
     ui.zoomBar:Refresh()
     local count, large = 0, 0
     for i, slot in ipairs(order) do
@@ -272,6 +274,14 @@ function Page.ColumnTools(ui, body)
     ui.hint:SetJustifyH("LEFT")
     ui.hint:SetWordWrap(false)
     ui.hint:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -12)
+    local details = CreateFrame("Frame", nil, body)
+    ui.hintHit = details
+    details:SetAllPoints(ui.hint)
+    details:EnableMouse(true)
+    details:SetScript("OnEnter", function(self)
+        if not P.Combat() then Page.ShowTip(self, Page.BarName(Page.selected), ui.summary) end
+    end)
+    details:SetScript("OnLeave", Page.HideTip)
     ui.simulate:ClearAllPoints()
     Page.ButtonText(ui.simulate, Tr("Animate"))
     ui.targets = CreateFrame("Frame", nil, body, "BackdropTemplate")
@@ -297,11 +307,63 @@ end
 -- runtime's own paths (S.CooldownManagerPreviewState). Menu state only:
 -- nothing is saved and the live bars keep their real state. Animate sits
 -- on the canvas beside them; turning it on lets the samples play.
-local SHOW_AS = { { "ready", "Ready" }, { "cooldown", "On cooldown" }, { "alert", "Spell alert" }, { "range", "Out of range" } }
+local SHOW_AS = {
+    { "ready", "Ready" }, { "cooldown", "On cooldown" }, { "alert", "Spell alert" }, { "range", "Out of range" },
+    { "combat", "Combat test" },
+}
+local AURA_STATES = { { "rest", "Default" }, { "active", "Active" } }
+local TIME_STATES = { { 25, "25%" }, { 50, "50%" }, { 75, "75%" }, { 100, "100%" } }
+local function Samples(ui)
+    local slot = Page.selected
+    local kind, bar = Page.Kind(slot), ui.showAs
+    local keys = CDM.KEYS[slot]
+    local stacks = kind == CDM.KIND.AURA_BAR and P.Get(ID, keys.barStacks)
+    local states = kind == CDM.KIND.COOLDOWN and SHOW_AS or kind == CDM.KIND.AURA_ICON and AURA_STATES or TIME_STATES
+    if stacks then states = Page.StackSamples(slot) end
+    local mode = stacks and "stacks" or kind
+    local reset = ui.stateSlot ~= slot or ui.stateKind ~= mode
+    ui.stateSlot, ui.stateKind = slot, mode
+    local canShift = Page.Relevant(slot, "emptyX") and (P.Get(ID, keys.emptyX) ~= 0 or P.Get(ID, keys.emptyY) ~= 0)
+    ui.canShift = canShift
+    if reset or not canShift then ui.emptyExample = nil end
+    local count, found = 0, false
+    for _, pair in ipairs(states) do
+        if pair[1] ~= "range" or not (Page.Relevant(slot, "digitsOnly") and P.Get(ID, keys.digitsOnly)) then
+            count = count + 1
+            local chip = bar.chips[count]
+            local label = type(pair[1]) == "number" and pair[2] or Tr(pair[2])
+            if ui.sampleState == pair[1] then found = true end
+            if chip.state ~= pair[1] or chip.title ~= label then
+                chip.state, chip.title = pair[1], label
+                Page.ButtonText(chip, label)
+                bar.room, bar.state = nil, nil
+            end
+        end
+    end
+    if reset or not found then
+        local first = stacks and math.ceil(#states / 2) or 1
+        ui.sampleState = states[first][1]
+    end
+    if canShift then
+        count = count + 1
+        local chip = bar.chips[count]
+        if chip.state ~= "empty" then
+            chip.state, chip.title = "empty", Tr("Empty anchor")
+            Page.ButtonText(chip, chip.title)
+            bar.room, bar.state = nil, nil
+        end
+    end
+    if bar.count ~= count or bar.mode ~= mode then
+        bar.count, bar.mode, bar.room, bar.state = count, mode, nil, nil
+        Page.SetRaw(bar.caption, Tr(stacks and "Stacks" or "Show it as"))
+        for i, chip in ipairs(bar.chips) do chip:SetShown(i <= count) end
+    end
+end
 local function LayShowAs(ui, room)
     local bar = ui.showAs
     local x, y = math.ceil(bar.caption:GetStringWidth() or 0) + 8, 0
-    for _, chip in ipairs(bar.chips) do
+    for i = 1, bar.count or 0 do
+        local chip = bar.chips[i]
         local width = P.MenuWorkspace.TabWidth(chip, 48)
         if x > 0 and x + width > room then x, y = 0, y + 26 end
         chip:SetWidth(width)
@@ -319,6 +381,10 @@ local function LayShowAs(ui, room)
 end
 local function ShowAs(ui, state)
     if P.Combat() then return end
+    if state == "empty" then
+        ui.emptyExample = not ui.emptyExample
+        return ui.PaintPreview()
+    end
     ui.sampleState = state
     if Page.simulating then Page.SetSimulate(false) else ui.PaintPreview() end
 end
@@ -330,10 +396,19 @@ function Page.BuildShowAs(ui)
     bar.caption = Page.Label(bar, "GameFontDisableSmall", "Show it as", "muted")
     bar.caption:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -5)
     bar.chips = {}
-    for i, info in ipairs(SHOW_AS) do
-        local chip = Page.Button(bar, info[2], 64, 22, function() ShowAs(ui, info[1]) end)
+    local function ChooseSample(self) ShowAs(ui, self.state) end
+    local function Hint(self)
+        if self.state == "combat" then
+            Page.ShowTip(self, self.title, Tr("Shows a cooldown in combat, including hidden items, gaps and your current form and talents."))
+        elseif self.state == "empty" then
+            Page.ShowTip(self, self.title, Tr("Moves the sample by the extra offset for an empty parent bar."))
+        end
+    end
+    for i = 1, 6 do
+        local chip = Page.Button(bar, "", 64, 22, ChooseSample)
         P.HM.MarkSegmentChoice(chip)
-        chip.state = info[1]
+        chip:HookScript("OnEnter", Hint)
+        chip:HookScript("OnLeave", Page.HideTip)
         bar.chips[i] = chip
     end
     ui.showAs, ui.sampleState = bar, "ready"
@@ -354,14 +429,22 @@ end
 -- After each render: the held state (none while Animate plays) and the lit chip.
 function Page.PaintShowAs(ui, frame)
     local bar = ui.showAs
+    if frame and ui.scope ~= "all" and Page.Kind(Page.selected) == CDM.KIND.COOLDOWN then Page.MatchSample(ui) end
     local state = not Page.simulating and ui.sampleState or nil
     if S.CooldownManagerPreviewState then S.CooldownManagerPreviewState(ui.stage, state) end
-    local shown = frame ~= nil and ui.scope ~= "all" and Page.Kind(Page.selected) == CDM.KIND.COOLDOWN
+    local shown = frame ~= nil and ui.scope ~= "all"
     bar:SetShown(shown)
     if not shown then return end
-    if bar.state == state then return end
-    bar.state = state
-    for _, chip in ipairs(bar.chips) do chip:SetActive(chip.state == state) end
+    if frame.allHidden and state == "combat" then
+        Page.SetRaw(ui.message, Tr("Select Ready to edit the icons hidden in this example."))
+        ui.message:Show()
+    end
+    if bar.state == state and bar.empty == ui.emptyExample then return end
+    bar.state, bar.empty = state, ui.emptyExample
+    for i = 1, bar.count do
+        local chip = bar.chips[i]
+        chip:SetActive(chip.state == state or chip.state == "empty" and ui.emptyExample == true)
+    end
 end
 
 function Page.PaintColumn(ui)
@@ -376,7 +459,13 @@ function Page.PaintColumn(ui)
     local narrow = w < 580
     ui.hint:SetWidth(narrow and w or w - 300)
     ui.zoomBar:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, narrow and -36 or -6)
-    Page.SetRaw(ui.hint, Tr(all and "Click a bar to change only that one" or "Click a part to change it"))
+    ui.summary = not all and Page.SampleHint(ui) or nil
+    ui.hintHit:SetShown(ui.summary ~= nil)
+    Page.SetRaw(ui.hint, ui.summary or Tr(all and "Click a bar to change only that one" or "Click a part to change it"))
+    if ui.summary and ui.hint.IsTruncated and ui.hint:IsTruncated() then
+        local first = ui.summary:match("^(.-)  ·  ")
+        Page.SetRaw(ui.hint, first and first .. "  ···" or Tr("Details") .. "  ···")
+    end
     ui.geometry:SetShown(not all)
     local label = FieldSuffixes(ui).label
     if not all then Page.SetRaw(ui.fieldLabel, label and Tr(label) or Page.ShortName(Page.selected)) end
@@ -408,7 +497,8 @@ function Page.PaintColumn(ui)
     end
     -- Measure wrapped rows before the runtime fits the spells.
     ui.bottomInset = 8 + ui.simulate:GetHeight()
-    if Page.Kind(Page.selected) == CDM.KIND.COOLDOWN then
+    do
+        Samples(ui)
         local canvasW = ui.canvas:GetWidth() or 0
         local room = max(1, floor((canvasW > 0 and canvasW or w) - 16))
         if ui.showAs.room ~= room then LayShowAs(ui, room) end

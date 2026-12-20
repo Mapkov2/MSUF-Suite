@@ -15,7 +15,8 @@ return { Page = Page, P = P, CDM = CDM, Config = Config, Fire = Fire, Grid = gri
 local world = assert(loadstring(source, "@perspell-world"))()
 local Page, CDM, Fire = world.Page, world.CDM, world.Fire
 local config = world.Config()
-local NEW = { "usableOnly", "procOnly", "missingGlow", "activeBorder", "itemAura", "barColor", "barText", "usedSound", "chargeSound" }
+local NEW = { "usableOnly", "procOnly", "missingGlow", "activeBorder", "itemAura", "barColor", "barText", "usedSound", "chargeSound",
+    "procSound", "overrideSound", "overrideSoundSpell" }
 
 -- The rows of the popover file: the new ones only inside the function that
 -- makes them on the first open or search.
@@ -51,6 +52,7 @@ config.spellsData = ""
 -- A Blizzard cooldown with a buff on cooldown icons.
 local pop = Open("b1", "ess", CDM.FAMILY.COOLDOWN, true)
 Expect(pop, "cooldown icon", { usableOnly = true, procOnly = true, usedSound = true, chargeSound = true, activeBorder = true,
+    procSound = true, overrideSound = true, overrideSoundSpell = true,
     missingGlow = false, itemAura = false, barColor = false, barText = false })
 assert(not pop.rows.activeBorder.dimmed, "the bar shows the buff: the active border applies")
 config.ess_showAura = false
@@ -68,11 +70,12 @@ config.ess_cooldownDuration = false
 -- An item: its use buff and its cooldown sound, no spell rules.
 pop = Open("i5512", "ess", CDM.FAMILY.COOLDOWN, false)
 Expect(pop, "item", { itemAura = true, usedSound = true, usableOnly = false, procOnly = false, chargeSound = false })
+Expect(pop, "item sounds", { procSound = false, overrideSound = false, overrideSoundSpell = false })
 assert(pop.rows.itemAura.field.section.label == "Buff and stacks", "the item's buff row")
 -- A buff on a buff bar.
 pop = Open("a1126", "bar", CDM.FAMILY.AURA, true)
 Expect(pop, "buff bar", { missingGlow = true, activeBorder = true, barColor = true, barText = true, usableOnly = false,
-    usedSound = false, itemAura = false })
+    usedSound = false, itemAura = false, procSound = false, overrideSound = false, overrideSoundSpell = false })
 assert(not pop.rows.activeBorder.dimmed and pop.rows.missingGlow.field.section.label == "Glow", "buff rows")
 
 -- Switches store On or nothing; a specialization stores Off over a shared On.
@@ -80,6 +83,41 @@ local function Effective(key) return CDM.EffectiveSpells(CDM.Codec.DecodeSpells(
 config.spellsData = ""
 Page.spellSpecScope = false
 pop = Open("b1", "ess", CDM.FAMILY.COOLDOWN, true)
+do
+    local original = Page.OpenSoundPicker
+    local pick
+    Page.OpenSoundPicker = function(_, _, callback) callback(pick) end
+    for _, key in ipairs({ "procSound", "overrideSound" }) do
+        local sound = pop.rows[key]
+        assert(sound.field.section.label == "Sound" and sound.field.section.tab == "glow")
+        pick = "kit:353421"
+        Fire(sound.choice, "OnClick")
+        assert(Effective("b1")[key] == pick and sound.play:IsEnabled(), key)
+        Fire(pop.spec, "OnClick")
+        pick = ""
+        Fire(sound.choice, "OnClick")
+        assert(Effective("b1")[key] == "" and not sound.play:IsEnabled())
+        Fire(sound.reset, "OnClick")
+        assert(Effective("b1")[key] == "kit:353421")
+        Fire(pop.all, "OnClick")
+    end
+    Page.OpenSoundPicker = original
+    local filter = pop.rows.overrideSoundSpell
+    local function Enter(text)
+        filter.edit.focus = true
+        filter.edit:SetText(text)
+        Fire(filter.edit, "OnTextChanged", true)
+        Fire(filter.edit, "OnEnterPressed")
+    end
+    Enter("1269383")
+    assert(Effective("b1").overrideSoundSpell == 1269383, "exact replacement ID")
+    Fire(pop.spec, "OnClick")
+    Enter("")
+    assert(Effective("b1").overrideSoundSpell == 0 and filter.edit:GetText() == "", "any replacement in this spec")
+    Fire(filter.reset, "OnClick")
+    assert(Effective("b1").overrideSoundSpell == 1269383, "reset inherits shared replacement")
+    Fire(pop.all, "OnClick")
+end
 local row = pop.rows.usableOnly
 Fire(row.on, "OnClick")
 assert(Page.SpellField("b1", "usableOnly") == true and row.reset:IsShown(), "On")

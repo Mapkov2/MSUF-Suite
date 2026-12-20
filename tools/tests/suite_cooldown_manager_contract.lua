@@ -53,7 +53,7 @@ AuraContainerSortMethod={ExpirationOnly=5}
 local ORDER={"Bootstrap.lua","Const.lua","RankData.lua","ForeverPresets.lua","Presets.lua","GuideProfiles.lua","Catalog.lua","CatalogImport.lua","CatalogSlices.lua","EntryFill.lua","Resolve.lua","ResolveStages.lua","Index.lua",
     "TotemCoverageDisplay.lua","TotemCoverage.lua","IconFrames.lua","Icons.lua","Masque.lua",
     "TrackingBars.lua","TotemPulse.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua", "KickMark.lua","AuraGlows.lua","AuraLooks.lua","StackColors.lua","AuraButtons.lua","AuraPlaceholders.lua","AuraTimers.lua","AuraContainers.lua","Auras.lua","AuraRecipients.lua","ActionGlows.lua",
-    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
+    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","DisplayRules.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
 local tocFiles=Support.TocFiles(root,ADDON)
 assert(#tocFiles==#ORDER,"runtime TOC must list all cooldown manager files")
 for i=1,#ORDER do assert(tocFiles[i]==ORDER[i],"TOC order: expected "..ORDER[i].." at "..i) end
@@ -976,6 +976,16 @@ do
         "trying a stack position changed the live slot")
     S.CooldownManagerRenderPreview(barStage,"ess",600,200)
     assert(sample.icons[1].styleView == view, "leaving a stack position kept the draft")
+    local previewStage = New("Frame", UIParent)
+    local slot, kindKey = C.views.c1, Suite.CDM.KEYS.c1.kind
+    local oldKind = slot.kind
+    for _, kind in ipairs({ Suite.CDM.KIND.AURA_BAR, Suite.CDM.KIND.AURA_ICON }) do
+        local draft = S.CooldownManagerRenderPreview(previewStage, "c1", 600, 200, nil, kindKey, kind)
+        assert(draft.kind == kind and slot.kind == oldKind, "bar type trial ignored or committed")
+        assert(draft.items == (kind == Suite.CDM.KIND.AURA_BAR and draft.rows or draft.icons), "bar type trial painted wrong sample")
+    end
+    assert(S.CooldownManagerRenderPreview(previewStage, "c1", 600, 200).kind == oldKind, "cancel did not restore bar type")
+    S.CooldownManagerReleasePreview(previewStage)
     local keys={"keybind","keybindBadge","cooldownDuration","barChargeSegments"}
     local previous={}
     for _,key in ipairs(keys) do previous[key]=view[key];view[key]=true end
@@ -1516,13 +1526,19 @@ do
         usable[201]=false
         local before=usable.calls[201] or 0
         local refresh, boundInRefresh = C.Time.Refresh, false
-        C.Time.Refresh = function(entry, reason, queries)
-            local result = refresh(entry, reason, queries)
+        local update, updates = C.Effects.Update, 0
+        C.Effects.Update = function(entry, ...)
+            if entry == e21 then updates = updates + 1 end
+            return update(entry, ...)
+        end
+        C.Time.Refresh = function(entry, ...)
+            local changed, painted = refresh(entry, ...)
             if entry == e21 then boundInRefresh = e21.icon.fxEntry == e21 and e21.icon.fxOv == e21.ov end
-            return result
+            return changed, painted
         end
         C.Flush.Mark(e21,"full");C.Flush.dirty.usable=true;Run()
-        C.Time.Refresh = refresh
+        C.Time.Refresh, C.Effects.Update = refresh, update
+        assert(updates == 1, "full refresh must update all effects once on " .. tostring(edge))
         assert(boundInRefresh == (edge ~= false), "expected timing/visibility bind path was not exercised")
         assert(usable.calls[201]==before+1 and e21.usableCode==3,
             "rebind plus broadcast repeated the same native usability read")
@@ -1902,6 +1918,14 @@ do
     local tile = Refresh()
     local icon = e11.icon
     assert(icon.border > 0 and icon.edges[1]:IsShown() and tile.edges[1]:IsShown(), "baseline border is missing")
+    local function TrySkin(pick)
+        local holder = S.CooldownManagerRenderPreview(stage, "ess", 400, 200, nil, Suite.CDM.KEYS.ess.iconSkin, pick)
+        assert(holder.icons[1] == tile and not icon.skinned and config.ess_iconSkin == "CUSTOM", "draft altered live icons")
+        return tile.skinned
+    end
+    assert(TrySkin("BORDER_TEST") and not TrySkin("CUSTOM") and TrySkin("BORDER_TEST"), "icon skin dropdown art is stale")
+    S.CooldownManagerRenderPreview(stage, "ess", 400, 200)
+    assert(not tile.skinned and tile.edges[1]:IsShown(), "cancel left the sample skin applied")
     config.ess_showIconBorder = false
     assert(Refresh() == tile and not icon.edges[1]:IsShown() and not tile.edges[1]:IsShown() and icon.border == 0,
         "the border switch must clear both live and preview edges without replacing the tile")

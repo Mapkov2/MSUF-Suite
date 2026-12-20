@@ -434,19 +434,13 @@ local function NewHit(ui, index)
         line:Hide()
         hit.lines[i] = line
     end
-    -- Marks, as on the spell tiles: accent dot = own spell options, amber
-    -- strip = hidden in play by a bar rule.
+    -- Same marks as the spell tiles, with the full reason in the tooltip.
     hit.mark = hit:CreateTexture(nil, "OVERLAY", nil, 2)
     hit.mark:SetSize(6, 6)
     hit.mark:SetPoint("TOPRIGHT", hit, "TOPRIGHT", -2, -2)
     hit.mark:SetColorTexture(r, g, b, 1)
     hit.mark:Hide()
-    hit.ruleMark = hit:CreateTexture(nil, "OVERLAY", nil, 2)
-    hit.ruleMark:SetHeight(2)
-    hit.ruleMark:SetPoint("BOTTOMLEFT", hit, "BOTTOMLEFT", 1, 1)
-    hit.ruleMark:SetPoint("BOTTOMRIGHT", hit, "BOTTOMRIGHT", -1, 1)
-    hit.ruleMark:SetColorTexture(1, 0.62, 0.18, 0.95)
-    hit.ruleMark:Hide()
+    hit.ruleMark = Page.NewHiddenEye(hit)
     hit.ringOn, hit.markOn, hit.ruleOn = false, false, false
     hit:SetScript("OnEnter", HitEnter)
     hit:SetScript("OnLeave", HitLeave)
@@ -454,6 +448,7 @@ local function NewHit(ui, index)
     hit:SetScript("OnMouseUp", HitUp)
     hit:SetScript("OnClick", HitClick)
     hit:SetScript("OnHide", HitHide)
+    if ui.zoom then ui.zoom.input:Button(hit) end
     return hit
 end
 
@@ -487,6 +482,7 @@ local function NewPlus(ui)
     plus:SetScript("OnEnter", PlusEnter)
     plus:SetScript("OnLeave", PlusLeave)
     plus:SetScript("OnClick", HitClick)
+    if ui.zoom then ui.zoom.input:Button(plus) end
     plus:Hide()
     plus.pvShown = false
     if not ui.slot and M.RegisterControlMetadata then

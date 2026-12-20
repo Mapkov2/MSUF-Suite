@@ -245,6 +245,9 @@ local function ResetSlot(slot, values)
     end
     local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
     local changed = false
+    for spec, destination in pairs(lists.autoBars or {}) do
+        if destination == slot then lists.autoBars[spec], changed = nil, true end
+    end
     if lists.shared and lists.shared[slot] then
         lists.shared[slot] = nil
         changed = true
@@ -347,23 +350,46 @@ end
 -- Settings that make a bar what it is and where it sits never copy: name,
 -- type, attachment, position and how it grows.
 local COPY_SKIP = { on = true, name = true, kind = true, anchor = true, anchorFrame = true, side = true, gap = true, x = true, y = true,
-    vertical = true, grow = true, align = true, centerFirst = true, shareContents = true }
+    vertical = true, grow = true, align = true, centerFirst = true, shareContents = true,
+    followCursor = true, mouseX = true, mouseY = true, emptyX = true, emptyY = true }
+-- Overflow is a link to another bar. A receiving bar cannot forward its
+-- icons, and copying a link onto its own destination would create a loop.
+function Page.CanCopyOverflow(to, value)
+    if value == CDM.OVERFLOW.OFF then return true end
+    local incoming = CDM.SLOT_INDEX[to] + CDM.OVERFLOW.OFF
+    if value == incoming then return false end
+    local target = SLOTS[value - CDM.OVERFLOW.OFF]
+    if not target or Page.Kind(target.key) ~= KIND.COOLDOWN
+        or P.Get(ID, KEYS[target.key].overflow) ~= CDM.OVERFLOW.OFF then return false end
+    for _, slot in ipairs(SLOTS) do
+        local key = KEYS[slot.key].overflow
+        if slot.key ~= to and key and Page.Kind(slot.key) == KIND.COOLDOWN and P.Get(ID, key) == incoming then return false end
+    end
+    return true
+end
 function Page.CopyBarSettings(from, to)
     if P.Combat() or from == to or not (KEYS[from] and KEYS[to]) then return false end
     local values, keys = {}, {}
+    -- The batch also replaces the cooldown display mode. Filter against the
+    -- source mode so an icon-to-timer copy includes the new timer's dimensions.
+    local takesMode = Page.Kind(from) == KIND.COOLDOWN and Page.Kind(to) == KIND.COOLDOWN
+        and Page.Relevant(from, "cooldownDuration") and Page.Relevant(to, "cooldownDuration")
     for suffix, key in pairs(KEYS[to]) do
         local source = KEYS[from][suffix]
-        if source and not COPY_SKIP[suffix] and Page.Relevant(to, suffix) and Page.Relevant(from, suffix) then
+        if source and not COPY_SKIP[suffix] and Page.Relevant(to, suffix, takesMode) and Page.Relevant(from, suffix) then
             local value = P.Get(ID, source)
-            if P.Get(ID, key) ~= value then values[key], keys[#keys + 1] = value, key end
+            if P.Get(ID, key) ~= value and (suffix ~= "overflow" or Page.CanCopyOverflow(to, value)) then
+                values[key], keys[#keys + 1] = value, key
+            end
         end
     end
     if #keys == 0 then
         Page.Note(format(Tr("%s already looks like %s."), Page.BarName(to), Page.BarName(from)))
         return true
     end
+    local label = M.HistoryStepLabel and P.CopyStepLabel(ID, values, Page.BarName(to))
     local ok, reason = Page.WithUndo(format(Tr("%s now uses the settings of %s."), Page.BarName(to), Page.BarName(from)),
-        keys, function() return P.SetMany(ID, values) end)
+        keys, function() return P.SetMany(ID, values, label) end)
     if not ok then Page.Fail(reason) end
     return ok
 end
@@ -489,6 +515,81 @@ local function MenuItem(n, value, text)
     item.destructive = nil
     return item
 end
+-- The same compact picker is used by the bar header and by a single section.
+-- The bar that opened the menu can be different from the one selected for editing.
+local function ConfirmBar(from, to)
+    local owner = Page.selected
+    P.Confirm("suite.cdm.copyBar", format(Tr("Replace the settings of %s with those of %s? Name, type and position stay."),
+        Page.BarName(to), Page.BarName(from)), function()
+            if Page.selected == owner and Page.Listed(from) and Page.Listed(to) then
+                Page.CopyBarSettings(from, to)
+            end
+        end, Tr("Replace"), Tr("Cancel"))
+end
+local copyState = {}
+local function Caption(key)
+    if key == "all" then return Tr("All compatible bars") end
+    return Page.ShortName(key)
+end
+local function MakeCopy()
+    local targets = {}
+    for _, slot in ipairs(SLOTS) do targets[#targets + 1] = slot.key end
+    targets[#targets + 1] = "all"
+    return M.UnitSectionsShared.MakeScopeCopyPopup(nil, {
+        controlDomain = "suite", controlPageKey = Page.PAGE, controlPath = "cooldownManager.copy",
+        copyTitle = Tr("Cooldown manager"), targets = targets, categories = {}, scopes = {},
+        dynamicLabels = true, sourceLabel = Caption, targetLabelText = Caption,
+        sourceKey = function() return copyState.slot end,
+        fixedSetting = function()
+            local spec = copyState.spec
+            return Tr(spec and (spec.title or spec.label) or "Settings")
+        end,
+        isTargetVisible = function(key) return copyState.targets[key] == true end,
+        selectedTarget = function() return copyState.target end,
+        onTargetClick = function(key) copyState.target = key end,
+        runLabel = "Copy selected", note = "Positions stay unchanged.",
+        onRun = function(api, panel)
+            local from, to = api.source, api.target
+            if P.Combat() or not (from and to and from ~= to and Page.Listed(from)) then return end
+            if copyState.spec then
+                if not Page.CopySection(copyState.spec, from, to) then return end
+            elseif to ~= "all" and Page.Listed(to) then
+                ConfirmBar(from, to)
+            end
+            panel:Hide()
+        end,
+    })
+end
+function Page.OpenSettingsCopy(anchor, slot, spec)
+    if not M.CopyDialog then return Page.OpenBarMenu(anchor, slot) end
+    if P.Combat() or not (anchor and slot and Page.Listed(slot)) then return end
+    local targets, first = {}, nil
+    if spec then
+        for _, item in ipairs(Page.SectionTargets(slot)) do
+            targets[item.value] = true
+            if item.value ~= "all" then first = first or item.value end
+        end
+    else
+        for _, item in ipairs(SLOTS) do
+            if item.key ~= slot and Page.Listed(item.key) then
+                targets[item.key], first = true, first or item.key
+            end
+        end
+    end
+    if not first then return end
+    copyState.slot, copyState.spec, copyState.targets, copyState.target = slot, spec, targets, first
+    copyState.popup = copyState.popup or MakeCopy()
+    if not anchor._msufSuiteCopyClose then
+        anchor._msufSuiteCopyClose = true
+        anchor:HookScript("OnHide", function(self)
+            if copyState.anchor == self then copyState.popup.Hide() end
+        end)
+    end
+    copyState.anchor = anchor
+    copyState.popup.Show(anchor, not spec)
+    Page.settingsCopy = copyState.popup.GetPopup()
+end
+
 local function HomeActions(n, slot)
     local ui = Page.ui
     Page.menuHome = nil
@@ -501,6 +602,10 @@ local function HomeActions(n, slot)
     local targets = Page.SectionTargets(slot)
     if #targets > 1 then
         n = n + 1
+        if M.CopyDialog then
+            MenuItem(n, "sectionCopy", format(Tr("Copy %s to"), Tr(home.label)) .. "…").translate = false
+            return n
+        end
         local header = MenuItem(n, "section", format(Tr("Copy %s to"), Tr(home.label)))
         header.header, header.translate = true, false
         for _, target in ipairs(targets) do
@@ -525,14 +630,16 @@ local function BarPicked(value)
     if P.Combat() or not (slot and KEYS[slot]) then return end
     local from, home = COPY_FROM[value], Page.menuHome
     local target = home and type(value) == "string" and value:match("^section:(.+)$")
-    if target then
+    if Page.BarTool(value, slot, Page.menuOwner) then return end
+    if value == "openCopy" or value == "sectionCopy" then
+        Page.OpenSettingsCopy(Page.menuOwner, slot, value == "sectionCopy" and home or nil)
+    elseif target then
         Page.CopySection(home, slot, target)
     elseif home and value == "sectionReset" then
         P.Confirm("suite.cdm.resetHome", format(Tr("Reset %s for %s?"), Tr(home.label), Page.BarName(slot)),
             function() ResetHome(home, slot) end, Tr("Reset"), Tr("Cancel"))
     elseif from then
-        P.Confirm("suite.cdm.copyBar", format(Tr("Replace the settings of %s with those of %s? Name, type and position stay."),
-            Page.BarName(slot), Page.BarName(from)), function() Page.CopyBarSettings(from, slot) end, Tr("Replace"), Tr("Cancel"))
+        ConfirmBar(from, slot)
     elseif value == "show" then
         if Page.SlotInfo(slot).custom then Page.EnableBar(slot) else Page.SetBarEnabled(slot, true) end
     elseif value == "hide" then
@@ -569,16 +676,24 @@ function Page.OpenBarMenu(owner, slot)
         delete.destructive = true
         delete.tooltip = Tr("Frees this custom bar: its settings and spells in every specialization; you can undo it.")
     end
+    Page.menuOwner = owner
+    n = Page.BarTools(slot, n, MenuItem)
     n = HomeActions(n, slot) + 1
-    local header = MenuItem(n, "copy", "Copy settings from")
-    header.header = true
-    header.tooltip = Tr("Copies look, size, text, effects and visibility; name, type and position stay.")
-    for i = 1, #SLOTS do
-        local other = SLOTS[i].key
-        if other ~= slot and Page.Listed(other) then
-            n = n + 1
-            local item = MenuItem(n, COPY_VALUE[other], Page.BarName(other))
-            item.translate = false
+    if M.CopyDialog then
+        Page.menuOwner = owner
+        MenuItem(n, "openCopy", "Copy…").tooltip =
+            Tr("Copies look, size, text, effects and visibility; name, type and position stay.")
+    else
+        local header = MenuItem(n, "copy", "Copy settings from")
+        header.header = true
+        header.tooltip = Tr("Copies look, size, text, effects and visibility; name, type and position stay.")
+        for i = 1, #SLOTS do
+            local other = SLOTS[i].key
+            if other ~= slot and Page.Listed(other) then
+                n = n + 1
+                local item = MenuItem(n, COPY_VALUE[other], Page.BarName(other))
+                item.translate = false
+            end
         end
     end
     for i = n + 1, #barMenu do barMenu[i] = nil end
