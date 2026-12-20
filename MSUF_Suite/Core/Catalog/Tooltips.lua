@@ -56,13 +56,18 @@ end
 
 local function CopyLayout(source)
     local layout = {}
+    local IsSecret = Suite.IsSecret
+    if IsSecret(source) then return layout end
     for field, default in pairs(defaults) do
         local value = source[field]
-        if type(default) == "table" then
-            if type(value) == "table" then layout[field] = ReadColor(value) end
-        elseif type(value) == type(default) then
-            if type(value) == "number" and Suite.Finite(value) or type(value) == "boolean"
-                or type(value) == "string" and #value <= 260 then layout[field] = value end
+        local kind = type(value)
+        if kind == type(default) and not IsSecret(value) then
+            if kind == "table" then
+                layout[field] = ReadColor(value)
+            elseif kind == "boolean" or kind == "string" and #value <= 260
+                or kind == "number" and value - value == 0 then
+                layout[field] = value
+            end
         end
     end
     return layout

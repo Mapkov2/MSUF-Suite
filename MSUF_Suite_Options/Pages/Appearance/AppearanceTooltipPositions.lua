@@ -175,6 +175,7 @@ local function HostAnchor(preview)
     if preview.positionSource ~= "unitFrame" or P.TooltipDetailsEnabled() or not P.TooltipPreview.AnchorEditing(preview) then
         return nil
     end
+    if preview.sampleField == "unitTooltipAnchor" then return preview.sampleValue end
     local host = P.Suite.HostBridge.UnitFrameTooltipAPI()
     return host and host.GetUnitFrameTooltipSetting("unitTooltipAnchor") or nil
 end

@@ -73,6 +73,7 @@ local function Bar(parent)
 end
 
 local function Place(view, shape)
+    local config = view.trial or config
     local bar = shape.bar
     if not shape.shown then return end
     local fit = config.fit
@@ -102,6 +103,7 @@ local function Place(view, shape)
 end
 
 local function Resize(view, width, left, right, fitAnchor)
+    local config = view.trial or config
     local resized = Safety.Public(width) and type(width) == "number" and width > 0 and width ~= view.width
     local shifted = left ~= nil and (view.cardLeft ~= left or view.cardRight ~= right or view.fitAnchor ~= fitAnchor)
     if not resized and not shifted then return end
@@ -126,7 +128,7 @@ local function Create(parent, native)
     return view
 end
 
-local function ApplyMaterial(shape, style)
+local function ApplyMaterial(shape, style, config)
     if shape.style == style and shape.material == config.barShape then return end
     shape.style, shape.material = style, config.barShape
     if shape.fill ~= style.fill then
@@ -159,13 +161,14 @@ local function PaintBar(view, shape, style, offset, shown, showText, draft)
     shape.y = draft and draft.y or style.y
     shape.width = draft and draft.width or style.width
     shape.height = draft and draft.height or style.height
-    ApplyMaterial(shape, style)
+    ApplyMaterial(shape, style, view.trial or config)
     Place(view, shape)
     shape.text:SetShown(showText)
     return offset - shape.y + shape.height
 end
 
 local function StyleHealthText(view, draft)
+    local config = view.trial or config
     local style, text = config.healthText, view.healthText
     if view.textStyle ~= style then
         if not view.nativeTextFont then view.nativeTextFont = { text:GetFont() } end
@@ -189,6 +192,7 @@ local function StyleHealthText(view, draft)
 end
 
 local function Paint(view, health, power, native, nativeHeight, draft, hideHealthText)
+    local config = view.trial or config
     local style = native and nativeStyle or config.health
     local showHealthText = not native and not hideHealthText and config.healthText.mode ~= "off"
     local hpDepth = PaintBar(view, view.healthShape, style, 1, health, showHealthText,
@@ -218,6 +222,7 @@ local function SetValues(bar, text, value, maximum, showText)
 end
 
 local function HealthValues(view, value, maximum)
+    local config = view.trial or config
     SetValues(view.health, view.healthText, value, maximum, config.healthText.mode == "value")
     if config.healthText.mode ~= "percent" then return end
     if Safety.Public(value) and Safety.Public(maximum) and type(value) == "number"
@@ -309,14 +314,14 @@ end
 
 -- The native health bar uses a public 0-1 range. Show percentages when its
 -- fill value is also public. Its secret values go straight to the status bar.
-local function MirrorPercent(text, value)
+local function MirrorPercent(text, value, config)
     if config.healthText.mode ~= "percent" or not Safety.Public(value) or type(value) ~= "number" then return false end
     text:SetFormattedText("%.0f%%", value * 100)
     return true
 end
 
 local function PaintMirrorText(view, value, restyle)
-    local show = view.mirrorPercent and MirrorPercent(view.healthText, value)
+    local show = view.mirrorPercent and MirrorPercent(view.healthText, value, config)
     if restyle or view.mirrorText ~= show then
         view.mirrorText = show
         Paint(view, true, false, false, nil, nil, not show)
@@ -554,7 +559,7 @@ end
 
 local function DefaultTexture(_, fallback) return fallback end
 
-local function ReadConfig(suite)
+local function ReadConfig(suite, config, trial)
     local resolve = suite and suite.ResolveTexture or DefaultTexture
     local mode, power = Card.Setting("unitHealth"), Card.Setting("unitPower")
     config.mode, config.power, config.text = mode, power, Card.Setting("unitValueText")
@@ -564,8 +569,9 @@ local function ReadConfig(suite)
     config.healthText = ReadHealthText(suite, config.text)
     -- The bars' Shapes material (STYLE > Shapes, Tooltips), read once per refresh.
     local Shape = suite and suite.Shape
-    config.barShape = Shape and suite.ShapeArt.BarMaterial(Shape.Family("tooltips"), Shape.Size("tooltips"),
-        Shape.Lean("tooltips"))
+    local family = Shape and Shape.Family("tooltips", trial)
+    config.barShape = Shape and suite.ShapeArt.BarMaterial(family,
+        trial and Shape.Strength(family) or Shape.Size("tooltips"), Shape.Lean("tooltips"))
     return mode, power
 end
 
@@ -587,7 +593,7 @@ end
 
 function Vitals.Refresh()
     local suite = NS.SuiteCore()
-    local mode, power = ReadConfig(suite)
+    local mode, power = ReadConfig(suite, config)
     local wanted = NS.DB.enabled and (mode ~= "native" or power)
     local host = suite and suite.HostBridge
     if wanted then
@@ -647,11 +653,14 @@ function Vitals.FontRegistered(key)
 end
 
 function Vitals.CreatePreview(parent)
-    if not config.healthText then ReadConfig(NS.SuiteCore()) end
+    if not config.healthText then ReadConfig(NS.SuiteCore(), config) end
     return Create(parent)
 end
 
-function Vitals.PaintPreview(view, visible, panel, legacyHidden, healthLayer, powerLayer, previewSize, restricted)
+function Vitals.PaintPreview(view, visible, panel, legacyHidden, healthLayer, powerLayer, previewSize, restricted, trial)
+    view.trial = (NS.previewLayout or trial) and {} or nil
+    if view.trial then ReadConfig(NS.SuiteCore(), view.trial, trial) end
+    local config = view.trial or config
     local native = not panel and config.mode == "native" and not legacyHidden
     local hiddenUnit = not panel and restricted
     local mirrored = hiddenUnit and config.mode == "show"
@@ -661,7 +670,7 @@ function Vitals.PaintPreview(view, visible, panel, legacyHidden, healthLayer, po
     if health then
         if native or mirrored then
             SetValues(view.health, view.healthText, .7601, 1, false)
-            hideHealthText = mirrored and not MirrorPercent(view.healthText, .7601)
+            hideHealthText = mirrored and not MirrorPercent(view.healthText, .7601, config)
         else HealthValues(view, 7601, 10000) end
     end
     if power then SetValues(view.power, view.powerText, 63, 100, config.text) end

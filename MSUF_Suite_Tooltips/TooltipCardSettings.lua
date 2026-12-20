@@ -38,7 +38,7 @@ local surfaceModes = {
     unitHealthTextFormat = { [""] = true, off = true, value = true, percent = true },
 }
 local function Setting(field)
-    local settings = NS.DB.theme.tooltipLayout
+    local settings = NS.previewLayout or NS.DB.theme.tooltipLayout
     local value
     if type(settings) == "table" then value = settings[field] end
     if type(value) == type(defaults[field]) and (not surfaceModes[field] or surfaceModes[field][value]) then
@@ -55,7 +55,7 @@ local function PresetTypeStyle(preset)
 end
 
 function Card.TypeStyleChoice(kind)
-    local settings = NS.DB.theme.tooltipLayout
+    local settings = NS.previewLayout or NS.DB.theme.tooltipLayout
     local saved = type(settings) == "table" and settings[types[kind]]
     if saved == "custom" or saved == "suite" then return saved end
     return "inherit"
@@ -188,8 +188,7 @@ function Card.SetPaletteColor(key, ...)
     return false
 end
 
-function Card.SetPreset(key, resetSurface, usePresetStyles)
-    if NS.IsCombatLocked() or not Safety.Public(key) or type(key) ~= "string" then return false end
+local function PresetLayout(key, resetSurface, usePresetStyles)
     local style = presets[key] or Palette.BuildPreset(key)
     if key ~= "custom" and not style then return false end
     local theme, item, spell, unit = NS.DB.theme, Card.TypeStyle("item"), Card.TypeStyle("spell"), Card.TypeStyle("unit")
@@ -200,22 +199,16 @@ function Card.SetPreset(key, resetSurface, usePresetStyles)
     local vitals = {}
     for _, field in ipairs(unitFields) do vitals[field] = NS.CopyValue(Setting(field)) end
     local base = Setting("presetBase")
-    if key == "custom" then
-        LayoutSettings().preset = "custom"
-    else
-        theme.tooltipLayout = NS.CopyValue(style)
-        local nextLayout = theme.tooltipLayout
-        nextLayout.preset = key
-        if not usePresetStyles and key ~= "compact" and presets[key] and type(previous) == "table" and previous.palette then
-            nextLayout.palette, nextLayout.paletteGradient, nextLayout.paletteDirection =
-                previous.palette, previous.paletteGradient, previous.paletteDirection
-            for field in pairs(Palette.fields) do nextLayout[field] = NS.CopyValue(previous[field]) end
-            nextLayout.headerColor = NS.CopyValue(previous.headerColor)
-            nextLayout.borderColor = NS.CopyValue(previous.borderColor)
-            nextLayout.borderMode = previous.borderMode
-        end
+    local settings = NS.CopyValue(style or type(previous) == "table" and previous or {})
+    settings.preset = key
+    if not usePresetStyles and key ~= "compact" and presets[key] and type(previous) == "table" and previous.palette then
+        settings.palette, settings.paletteGradient, settings.paletteDirection =
+            previous.palette, previous.paletteGradient, previous.paletteDirection
+        for field in pairs(Palette.fields) do settings[field] = NS.CopyValue(previous[field]) end
+        settings.headerColor = NS.CopyValue(previous.headerColor)
+        settings.borderColor = NS.CopyValue(previous.borderColor)
+        settings.borderMode = previous.borderMode
     end
-    local settings = theme.tooltipLayout
     for field, value in pairs(vitals) do settings[field] = value end
     if usePresetStyles and key ~= "custom" then
         settings.presetBase = key
@@ -226,8 +219,31 @@ function Card.SetPreset(key, resetSurface, usePresetStyles)
     if resetSurface then cardSurface, lootSurface = defaults.cardSurface, defaults.lootSurface end
     settings.cardSurface, settings.lootSurface = cardSurface, lootSurface
     if not resetSurface then settings.backgroundTexture, settings.headerTexture = backgroundTexture, headerTexture end
+    return settings
+end
+
+function Card.SetPreset(key, resetSurface, usePresetStyles)
+    if NS.IsCombatLocked() or not Safety.Public(key) or type(key) ~= "string" then return false end
+    local settings = PresetLayout(key, resetSurface, usePresetStyles)
+    if not settings then return false end
+    NS.DB.theme.tooltipLayout = settings
     NS.Registry.NotifyListeners("tooltipStyle", "preset")
     return true
+end
+
+-- A synchronous options paint reads a private layout. Keep the saved profile,
+-- live media cache and change listeners out of the hover path.
+function Card.PaintSample(field, value, paint, preview)
+    local layout
+    if field == "preset" then
+        layout = PresetLayout(value, value ~= "custom", true)
+    elseif field then
+        layout = setmetatable({ [field] = value }, { __index = NS.DB.theme.tooltipLayout or {} })
+    end
+    local previous = NS.previewLayout
+    NS.previewLayout = layout
+    NS.SuiteCore().Dispatch(paint, preview, true)
+    NS.previewLayout = previous
 end
 
 function Card.Preset()

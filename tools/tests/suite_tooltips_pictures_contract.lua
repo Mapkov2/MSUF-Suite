@@ -49,7 +49,7 @@ Has("TooltipsPreviewTools", "Show me")
 Has("TooltipsPreviewTools", "PreviewSnap.SetEnabled")
 Has("AppearanceTooltipPreview", "snapper:Apply")
 Has("AppearanceTooltipPreview", "snapper:End()")
-Has("TooltipsLooks", "PreviewToolbar.NewZoom")
+Has("TooltipsLooks", "P.PreviewCanvas.ZoomStage(overlay, overlay, overlay.origin)")
 Has("TooltipsLooks", "Animate")
 Has("TooltipsLooks", "PreviewSnap.SetEnabled")
 Has("TooltipsLookPictures", "Versatility")
@@ -133,6 +133,24 @@ details.target = true
 local on = Count()
 details.target = false
 Check(Count() == on - 1, "line count did not follow Target")
+-- The shared zoom controller must move only the layer that holds all four samples.
+do
+    local overlay, origin = fixture.Widget("Frame"), fixture.Widget("Frame")
+    local actions = options.PreviewCanvas.ZoomStage(overlay, overlay, origin)
+    local function Run(id)
+        for _, action in ipairs(actions) do
+            if action.id == id then return action.run() end
+        end
+        error("missing tooltip zoom action " .. id)
+    end
+    Run("zoomIn")
+    Check(origin:GetScale() > 1, "tooltip overview did not zoom in")
+    Run("zoomOut")
+    Check(origin:GetScale() == 1, "tooltip overview did not zoom out")
+    Run("zoomIn")
+    Run("zoomFit")
+    Check(origin:GetScale() == 1, "tooltip overview did not fit")
+end
 local parent = fixture.Widget("Frame")
 local sample = { stage = parent, root = parent, selected = 3, kit = { list = {}, Selected = function() end } }
 options.TooltipPreviewTools.Build(sample)

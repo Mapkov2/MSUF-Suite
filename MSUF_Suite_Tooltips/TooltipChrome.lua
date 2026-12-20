@@ -46,7 +46,7 @@ function Palette.BuildPreset(key)
 end
 
 local function Layout()
-    local layout = NS.DB and NS.DB.theme and NS.DB.theme.tooltipLayout
+    local layout = NS.previewLayout or NS.DB and NS.DB.theme and NS.DB.theme.tooltipLayout
     if type(layout) == "table" then return layout end
 end
 

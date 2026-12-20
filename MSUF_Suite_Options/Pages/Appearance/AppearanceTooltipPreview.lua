@@ -599,7 +599,7 @@ local function PaintVitals(preview, sample, sampling)
     local legacyHidden = P.TooltipDetailsEnabled() and P.Get("tooltipDetails", "hideHealth")
     -- True preview: the bars draw exactly as their settings say (no preview-only hide flags).
     local height = preview.skin.TooltipVitals.PaintPreview(preview.vitals, unit, panel, legacyHidden,
-        true, true, preview.dragSize, preview.restricted)
+        true, true, preview.dragSize, preview.restricted, preview.shapeTrial)
     Preview.FitVitals(preview.frame, preview.vitals, height)
     if sample.dead then
         preview.vitals.health:SetValue(0)
@@ -631,7 +631,7 @@ local function PaintBorderHandle(preview, loot, outlined)
     handle:SetShown(outline.frame:IsShown() or loot and lootEdge:IsShown() or kept)
 end
 
-Paint = function(preview, sampling)
+local function PaintCard(preview, sampling)
     if not preview.root:IsVisible() then return end
     sampling = sampling or P.PreviewChoice("tooltipDetails") ~= nil
     RefreshAnchorMode(preview, sampling)
@@ -641,6 +641,8 @@ Paint = function(preview, sampling)
     preview.scaleButton:SetShown(not preview.usesPanel
         and P.Available("tooltipVisibility") == true and P.Get("tooltipVisibility", "enabled") == true)
     if preview.scaleLink then preview.scaleLink:SetShown(preview.scaleButton:IsShown()) end
+    local draft = P.PreviewChoice("tooltipAppearance")
+    preview.shapeTrial = draft and draft.config.uiShape
     local loot, rich = sample.id == "loot", IsDetailed(preview, sample)
     local matching = loot and card.MatchesLootSurface(Preview.Setting(preview, "lootSurface"), rich and "custom" or "suite")
     local extra = P.PaintTooltipPreviewSample(preview, sample, rich, matching, sampling)
@@ -693,7 +695,10 @@ Paint = function(preview, sampling)
     local refresh = preview.ui.Refresh
     if refresh then refresh(preview) end
 end
-
+Paint = function(preview, sampling)
+    if preview.sampleField then return preview.card.PaintSample(preview.sampleField, preview.sampleValue, PaintCard, preview) end
+    PaintCard(preview, sampling)
+end
 SelectTitle = function(preview)
     if P.Combat() or not preview.root:IsVisible() then return false end
     if not preview.frame:IsShown() then SetScenario(preview, "normal") end
@@ -717,6 +722,7 @@ end
 function Preview.Try(field, value)
     local preview = P.TooltipsPage.preview
     if not preview then return end
+    if field == "paletteDirection" and value then value = value:upper() end
     preview.sampleField, preview.sampleValue = value ~= nil and field or nil, value
     if not P.Combat() then Paint(preview, true) end
 end
@@ -730,6 +736,7 @@ local function Build(ui, skin)
         selected = ITEM, scenario = "normal", positionSource = "default", handles = {}, rowSettings = {}, rowAlias = {},
         palette = skin.TooltipPalette, samples = SAMPLES, center = CreateFrame("Frame", nil, root), movable = Movable }
     P.PreviewChoice("tooltipDetails", root, Paint, preview, true)
+    P.PreviewChoice("tooltipAppearance", root, Paint, preview, true)
     P.PreviewChoice("tooltipVisibility", root, Paint, preview, true)
     preview.positionReference = stage:CreateTexture(nil, "ARTWORK")
     preview.positionReference:SetSize(24, 16)
@@ -768,7 +775,7 @@ local function Build(ui, skin)
         root:UnregisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Deactivate()
         skin.Registry.RemoveListener(preview)
-        preview.stale = true
+        preview.sampleField, preview.sampleValue, preview.stale = nil, nil, true
     end)
     root:SetScript("OnEvent", function() preview.kit:Release() end)
     M.TrackRefresh(ui.ctx, function() if root:IsVisible() then Paint(preview) end end)

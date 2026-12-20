@@ -101,6 +101,9 @@ function Surface.MediaPath(role) return media[role] end
 
 function Surface.SetMediaTexture(texture, state, role)
     local path = media[role]
+    if NS.previewLayout and role then
+        path = ResolveMedia(NS.ItemTooltipCard.Setting(role .. "Texture"), Suite.SharedMedia())
+    end
     if state.mediaTexture == path then return end
     state.mediaTexture = path
     if path then texture:SetTexture(path)
@@ -146,7 +149,7 @@ function Surface.PaintFill(texture, _, state, _, prepared)
 end
 
 local function UpdateVisibility(state)
-    local shown = state.visible or state.spec.media == "header" and media.header ~= nil
+    local shown = state.visible or state.spec.media == "header" and state.mediaTexture ~= nil
     if shown ~= state.shown then
         state.shown = shown
         state.texture:SetShown(shown)
@@ -158,6 +161,10 @@ local function Paint(state)
     Surface.SetMediaTexture(state.texture, state, state.spec.media)
     UpdateVisibility(state)
     Surface.PaintFill(state.texture, nil, state, nil, Surface.PrepareFill(nil, state.spec))
+end
+
+function Surface.RefreshSample(frame)
+    if fills[frame] then Paint(fills[frame]) end
 end
 
 function Surface.Attach(frame, spec)

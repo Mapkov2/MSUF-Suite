@@ -4,7 +4,9 @@ local _, P = ...
 local Tr = P.Tr
 
 function P.TooltipPreviewUsesPanel(preview)
-    if preview and preview.nativeUnit then return false end
+    if preview and preview.nativeUnit and not (preview.positionSource == "unitFrame"
+        and P.TooltipPreview.AnchorEditing(preview)) then return false end
+    if preview and preview.sampleField == "unitTooltipProvider" then return preview.sampleValue == "MSUF" end
     local host = P.Suite.HostBridge.UnitFrameTooltipAPI()
     return host and host.GetUnitFrameTooltipSetting("unitTooltipProvider") == "MSUF"
 end
@@ -75,7 +77,7 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
             Add("unitMountOwned", "Mount collection", Tr("Collected"))
         end
     end
-    local scope = P.Get("tooltipDetails", "unitTargeters")
+    local scope = P.PreviewValue("tooltipDetails", "unitTargeters")
     if not preview.restricted and scope and scope > 1 then
         Append("unitTargeters", "Targeted by", Tr("3 players"), true)
     end
@@ -290,9 +292,13 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching, sampling)
         preview.skin.Surface.Attach(preview.frame, spec)
         preview.surfaceSpec = spec
     end
+    if sampling then
+        preview.skin.Surface.RefreshSample(preview.frame)
+        preview.skin.Surface.RefreshSample(header.frame)
+    end
     preview.skin.Surface.SetVisible(preview.frame, not loot or matching)
     -- The card the game shapes (ItemTooltipCard.lua cardShape): a unified card with the Suite's own edge.
-    local shape = rich and not loot and customOutline and unified and card.Shape() or nil
+    local shape = rich and not loot and customOutline and unified and card.Shape(preview.shapeTrial) or nil
     preview.skin.Surface.Shape(preview.frame, shape)
     preview.skin.Surface.Shape(header.frame, shape, header.background)
     preview.cardShape = shape

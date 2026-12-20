@@ -35,6 +35,7 @@ function Rows.Preset(skin)
                 return card.SetPreset(value, value ~= "custom", true)
             end)
         end, choices)
+    row.previewSample = function(value) P.TooltipPreview.Try("preset", value) end
     row.sectionId = Rows.basicsSection
     return row
 end
@@ -91,7 +92,7 @@ function Rows.Host(host, section, spec)
     local field, label = spec[1], spec[2]
     local values = {}
     for _, choice in ipairs(spec[3]) do values[#values + 1] = { value = choice.value, text = Tr(choice.text) } end
-    return Kit.Row("dropdown", label, field, section,
+    local row = Kit.Row("dropdown", label, field, section,
         function() return host.GetUnitFrameTooltipSetting(field) or spec[3][1].value end,
         function(value)
             if P.Combat() then return end
@@ -101,6 +102,10 @@ function Rows.Host(host, section, spec)
             P.Refresh()
             return result
         end, values)
+    if field == "unitTooltipProvider" or field == "unitTooltipAnchor" then
+        row.previewSample = function(value) P.TooltipPreview.Try(field, value) end
+    end
+    return row
 end
 
 -- The row of one card field (`field` of theme.tooltipLayout) for the editor's All settings
@@ -191,7 +196,7 @@ function Rows.Card(skin, field, sectionId)
     local row = CardRow(skin, field)
     if row then
         row.sectionId = sectionId or row.sectionId
-        if field == "cardSurface" or field == "lootSurface" or field == "borderMode" then
+        if row.kind == "dropdown" and not row.previewSample then
             row.previewSample = function(value) P.TooltipPreview.Try(field, value) end
         end
     end

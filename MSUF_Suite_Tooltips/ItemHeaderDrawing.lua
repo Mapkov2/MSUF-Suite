@@ -45,10 +45,11 @@ function Card.CreateBacking(parent, level)
 end
 
 -- The unified card's Shapes panel (STYLE > Shapes, Tooltips); nil while square or without the Skin addon.
-function Card.Shape()
+function Card.Shape(trial)
     local suite = NS.SuiteCore()
     local Shape = suite.Shape
-    return suite.Skin.GetWindowShape(Shape.Family("tooltips"), Shape.Size("tooltips"), Shape.Lean("tooltips"))
+    local family = Shape.Family("tooltips", trial)
+    return suite.Skin.GetWindowShape(family, trial and Shape.Strength(family) or Shape.Size("tooltips"), Shape.Lean("tooltips"))
 end
 
 function Card.SetUnifiedHeader(target, unified)
