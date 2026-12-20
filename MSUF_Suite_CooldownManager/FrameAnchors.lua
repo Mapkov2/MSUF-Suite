@@ -10,7 +10,7 @@ local C = P.CDM
 -- through OnSizeChanged: no polling, no hooks. Between two reports the
 -- rectangle is read once and kept, so relayouts of bars on these frames make
 -- no geometry reads. Layout.lua asks; it is the only caller.
-local Public = S.Public
+local Public, CanAccess = S.Public, NS.Safety.CanAccessFrame
 local UnitFrameOutlineBounds = NS.HostBridge and NS.HostBridge.UnitFrameOutlineBounds
 local Frames = { gen = 0 }
 C.Frames = Frames
@@ -39,6 +39,19 @@ local watched, rects = setmetatable({}, { __mode = "kv" }), setmetatable({}, WEA
 -- Something waits for the combat end: a frame that appeared (it is probed and
 -- judged then) or an add-on loaded in the fight.
 local pending = false
+local denied, AccessListener
+local function Denied()
+    -- Only previously public geometry may be reused until the restriction ends.
+    if not denied then
+        denied = true
+        AccessListener(true)
+    end
+    return true
+end
+local function Blocked(kept)
+    Denied()
+    if kept then return kept[1], kept[2], kept[3], kept[4] end
+end
 local deferredRounding, deferredGrid = {}, {}
 local follow
 
@@ -143,19 +156,31 @@ local function Num(v) return Public(v) and type(v) == "number" and v == v end
 -- until its probes (or a scale change) bump the generation; a frame without
 -- probes yet (it appeared in combat) is read on every call.
 function Frames.Rect(frame)
+    if not Public(frame) then return Blocked() end
+    if type(frame) ~= "table" then return nil end
     local kept = rects[frame]
     if kept and kept.gen == Frames.gen then return kept[1], kept[2], kept[3], kept[4] end
-    if type(frame) ~= "table" or NS.Safety.IsForbidden(frame) then return nil end
+    if not CanAccess(frame) then
+        if NS.Safety.IsForbidden(frame) then return nil end
+        return Blocked(kept)
+    end
     local source = watched[frame]
     if not source then
         if NS.IsCombatLocked() then
             pending, source = true, frame
         else
-            source = UnitFrameOutlineBounds and UnitFrameOutlineBounds(frame) or frame
+            if UnitFrameOutlineBounds then
+                source = UnitFrameOutlineBounds(frame)
+                if not Public(source) then return Blocked(kept) end
+            end
+            source = source or frame
+            if source ~= frame and not CanAccess(source) then return Blocked(kept) end
             watched[frame] = source
             Probe(source, "BOTTOMLEFT")
             Probe(source, "TOPRIGHT")
         end
+    elseif source ~= frame and not CanAccess(source) then
+        return Blocked(kept)
     end
     local left, bottom, width, height = source:GetRect()
     local scale, ui = source:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -189,9 +214,11 @@ local function SkinOutsets(view, skin)
         h = math.max(0, K.Snap(view.barHeight or 18) - 2 * inset)
         if view.barIcon == false then skin = nil end
     end
+    local tall = timer and (view.fillAxis or 1) > 2
+    if tall and not auraTimer then h = w end
     local x, y = NS.HostBridge.IconSkinOutset(skin, timer and h or w, h)
     x, y = math.max(0, x - inset), math.max(0, y - inset)
-    if timer then
+    if timer and not tall then
         if view.barIconSide == K.BAR_ICON_SIDE.RIGHT then return 0, x, y end
         return x, 0, y
     end
@@ -246,22 +273,27 @@ end
 local function Hangs(frame, depth)
     local cursor = frame
     for _ = 1, 16 do
-        if IsBar(cursor) then return true end
+        if not CanAccess(cursor) then return Denied() end
+        if IsBar(cursor) or not NS.PublicFunction(cursor.GetParent) then return true end
         cursor = cursor:GetParent()
-        if not Public(cursor) or type(cursor) ~= "table" then break end
+        if not Public(cursor) then return Denied() end
+        if type(cursor) ~= "table" then break end
     end
     if depth <= 0 then return false end
+    if not NS.PublicFunction(frame.GetNumPoints) then return true end
     local count = frame:GetNumPoints()
-    if not (Public(count) and type(count) == "number") then return false end
+    if not (Public(count) and type(count) == "number") then return Denied() end
+    if count > 0 and not NS.PublicFunction(frame.GetPoint) then return true end
     for i = 1, count do
         local _, relative = frame:GetPoint(i)
-        if Public(relative) and type(relative) == "table" and Hangs(relative, depth - 1) then return true end
+        if not Public(relative) then return Denied() end
+        if type(relative) == "table" and Hangs(relative, depth - 1) then return true end
     end
     return false
 end
 local function Judge(frame)
-    if type(frame) ~= "table" or type(frame.GetRect) ~= "function" or NS.Safety.IsForbidden(frame) then return false end
-    return not Hangs(frame, 3)
+    if type(frame) ~= "table" or Hangs(frame, 3) then return false end
+    return NS.PublicFunction(frame.GetRect) ~= nil and NS.PublicFunction(frame.GetEffectiveScale) ~= nil
 end
 
 -- The global frame a "Frame name" names, or nil: a frame object that is not
@@ -271,8 +303,9 @@ end
 -- bar that waits while the frame does not exist (Wait, below).
 local named = {}
 function Frames.Named(name, slot)
-    if type(name) ~= "string" then return nil end
+    if not Public(name) or type(name) ~= "string" then return nil end
     local frame = rawget(_G, name)
+    if not Public(frame) then return Blocked() end
     if slot then Frames.Wait(slot, frame == nil and name ~= "" and name or nil) end
     if frame == nil then return nil end
     local entry = named[name]
@@ -305,14 +338,20 @@ local function Listen(on)
         listener:UnregisterEvent("PLAYER_ENTERING_WORLD")
     end
 end
-local function OnAddon()
+local function OnAddon(_, event)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" and denied then
+        AccessListener(false)
+        Frames.Moved()
+        return
+    end
     if NS.IsCombatLocked() then
         pending = true
         return
     end
     local found = false
     for slot, name in pairs(missing) do
-        if rawget(_G, name) ~= nil then
+        local frame = rawget(_G, name)
+        if Public(frame) and frame ~= nil then
             missing[slot], found = nil, true
         end
     end
@@ -320,20 +359,33 @@ local function OnAddon()
     if next(missing) == nil then Listen(false) end
     Frames.Moved()
 end
+local function Listener()
+    if not listener then
+        listener = S.CreateFrame("Frame")
+        listener:SetScript("OnEvent", OnAddon)
+    end
+end
+AccessListener = function(on)
+    Listener()
+    denied = on
+    if on then
+        listener:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    else
+        listener:UnregisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    end
+end
 function Frames.Wait(slot, name)
     if missing[slot] == name then return end
     local was = next(missing) ~= nil
     missing[slot] = name
     local now = next(missing) ~= nil
     if now == was then return end
-    if not listener then
-        listener = S.CreateFrame("Frame")
-        listener:SetScript("OnEvent", OnAddon)
-    end
+    Listener()
     Listen(now)
 end
 -- The module goes: nothing waits any more.
 function Frames.Clear()
+    if denied then AccessListener(false) end
     if next(missing) == nil then return end
     for slot in pairs(missing) do missing[slot] = nil end
     Listen(false)
@@ -341,7 +393,8 @@ end
 
 -- Combat end: watch the frames that appeared during combat.
 function Frames.CombatEnded()
-    if pending then
+    if pending or denied then
+        if denied then AccessListener(false) end
         pending = false
         Frames.Moved()
     end

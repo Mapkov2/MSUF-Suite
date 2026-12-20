@@ -34,6 +34,10 @@ end
 -- Cell size and spacing in whole pixels, stride, flow and alignment.
 local function Cells(view, unit)
     if view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration then
+        if (view.fillAxis or 1) > 2 then
+            return max(1, Round((view.barHeight or 18) / unit)), max(1, Round((view.barW or view.barWidth or 200) / unit)),
+                Round((view.spacing or 2) / unit), 1, true, Grow(view), CENTER
+        end
         return max(1, Round((view.barW or view.barWidth or 200) / unit)), max(1, Round((view.barHeight or 18) / unit)),
             Round((view.spacing or 2) / unit), 1, false, Grow(view), CENTER
     end
@@ -233,7 +237,8 @@ end
 
 -- Growth-edge point of a bar; free bars anchor it to UIParent's center.
 local function Point(view)
-    if view.kind ~= AURA_BAR and view.vertical then return Grow(view) == UP and "RIGHT" or "LEFT" end
+    local timer = view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration
+    if timer and (view.fillAxis or 1) > 2 or not timer and view.vertical then return Grow(view) == UP and "RIGHT" or "LEFT" end
     return Grow(view) == UP and "BOTTOM" or "TOP"
 end
 

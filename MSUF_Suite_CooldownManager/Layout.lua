@@ -297,7 +297,7 @@ end
 -- Draggable in Edit Mode: free bars move, attached bars and
 -- the Essential bar riding Blizzard's bar shift by an offset from it.
 function Layout.Movable(slot)
-    if C.views[slot] == nil then return false end
+    if C.views[slot] == nil or C.views[slot].followCursor then return false end
     local parent, off = Direct(slot)
     return not (parent == nil and off ~= nil)
 end
@@ -330,6 +330,10 @@ local function Anchor(slot)
     local bar, view = C.bars[slot], C.views[slot]
     if not bar or not view or not view.on then return end
     local unit = px or Layout.PixelScale()
+    if view.followCursor and not C.state.preview then
+        bar.parent = nil
+        return SetAnchor(bar, "CENTER", C.DisplayRules.Cursor(), "CENTER", view.mouseX, view.mouseY)
+    end
     local parent, standIn = Layout.Parent(slot), nil
     if not parent then
         local _, off = Direct(slot)
@@ -339,6 +343,9 @@ local function Anchor(slot)
     local pv = standIn and C.views[standIn] or view
     local vx, vy = pv.x or 0, pv.y or 0
     if dragSlot == slot and not standIn then vx, vy = dragX, dragY end
+    if parent and C.bars[parent] and C.bars[parent].empty and not C.state.preview then
+        vx, vy = vx + (view.emptyX or 0), vy + (view.emptyY or 0)
+    end
     local side, align = pv.side, pv.align
     if not VALID_SIDE[side] then side = BELOW end
     if not VALID_ALIGN[align] then align = CENTER end
@@ -432,10 +439,13 @@ end
 local function Overlay(entry, on)
     C.Auras.OverlayShown(entry, on)
 end
-
 -- Cooldown icons: visible entries (hideReady hides; preview shows all) up
 -- to maxIcons. Icons that left the bar since the last pass lose their memo,
 -- so a pooled icon coming back is always written again.
+function Layout.KeepGap(entry, view)
+    local mode = entry.ov and entry.ov.reserve
+    return mode == 2 or view.cooldownFixed and mode ~= 3
+end
 local function PlaceIcons(bar, view, plan)
     local entries = plan.entries
     local showAll = C.state.preview == true
@@ -444,7 +454,7 @@ local function PlaceIcons(bar, view, plan)
     local n = 0
     for i = 1, #entries do
         local entry = entries[i]
-        if entry.icon and (showAll or not entry.hidden or view.cooldownFixed) then n = n + 1 end
+        if entry.icon and (showAll or not entry.hidden or Layout.KeepGap(entry, view)) then n = n + 1 end
     end
     local width, height
     width, height, n = Offsets(view, n, bar.out, px or Layout.PixelScale())
@@ -465,9 +475,9 @@ local function PlaceIcons(bar, view, plan)
                 icon.layEntry = entry
             end
             local was = icon.layShown
-            local reserved = index < n and (showAll or not entry.hidden or view.cooldownFixed)
+            local reserved = index < n and (showAll or not entry.hidden or Layout.KeepGap(entry, view))
             if reserved then index = index + 1 end
-            if reserved and (showAll or not entry.hidden) then
+            if reserved and (showAll or not entry.hidden and not entry.blank) then
                 -- The icon's place: Icons styles it at that row's size.
                 icon.layIndex = index
                 if MixedRows(view) then
@@ -495,21 +505,19 @@ local function PlaceIcons(bar, view, plan)
         if icon.layPass ~= pass then Forget(icon) end
     end
     bar.laid, bar.spare = current, last
+    if bar.empty ~= (n == 0) then bar.empty, seenPx = n == 0, nil end
     return width, height
 end
-
 local function HideCells(bar)
     local cells = bar.cells
     for i = 1, #cells do Shown(cells[i], false) end
 end
-
 -- The part an aura entry takes: the aura layer's rule (e.unit=="target"
 -- entries the target part, a per-spell "both" the player part), so
 -- containers and cells agree.
 local function TargetRow(entry)
     return C.Auras.TargetRow(entry)
 end
-
 -- Count the full plan so fixed cells, compact containers and movers agree.
 -- A "both" entry has two bindings but only one place on the player side.
 function Layout.AuraParts(entries)
@@ -519,7 +527,6 @@ function Layout.AuraParts(entries)
     end
     return #entries - targets, targets
 end
-
 -- Aura bars in fixed places: keepSlots or showMissing on the bar or a
 -- spell, or a column (a vertical one-line bar, or one icon per line) that
 -- mixes player and target entries. Player and target auras sit in two
@@ -562,7 +569,6 @@ function Layout.FixedAuras(view, entries, players)
     end
     return fixed, fixed, split
 end
-
 -- Diagnostics: the player and target lines an aura bar reserves.
 function C.Diagnostics.BarLines(slot)
     local view, plan = C.views[slot], C.plans[slot]
@@ -571,13 +577,13 @@ function C.Diagnostics.BarLines(slot)
     local _, _, _, per = Cells(view, px or Layout.PixelScale())
     return ceil(n1 / per), ceil(n2 / per)
 end
-
 -- Aura bars: footprint of every entry (the container shows the active ones);
 -- player-row entries first, target-row entries from a new line in growth
 -- order. Fixed cells follow entry positions in the plan.
 local function PlaceAuras(bar, view, plan)
     local entries = plan.entries
     local n1, n2 = Layout.AuraParts(entries)
+    if bar.empty ~= (n1 + n2 == 0) then bar.empty, seenPx = n1 + n2 == 0, nil end
     local unit = px or Layout.PixelScale()
     local w, h, sp, per, vertical, grow, align = Cells(view, unit)
     local out = bar.out
@@ -621,7 +627,6 @@ local function PlaceAuras(bar, view, plan)
     end
     return width, height
 end
-
 -- Fixed-place frame for entry i of an aura bar (AuraSlot anchor target).
 -- An existing cell costs one lookup: the layout passes keep it placed.
 -- Missing cells are made for every entry the bar can lay out at once and
@@ -644,7 +649,6 @@ function Layout.Cell(slot, i)
     if view and plan and AURA_KINDS[view.kind] then PlaceAuras(bar, view, plan) end
     return cells[i]
 end
-
 -- A bar's width changed: the bars that match it follow.
 local function WidthChanged(slot)
     for i = 1, #SLOTS do
@@ -653,7 +657,6 @@ local function WidthChanged(slot)
         if view and view.barW and other ~= slot and Layout.Parent(other) == slot then Layout.Request(other) end
     end
 end
-
 -- The settings, scale change and first creation settle each visible skin
 -- footprint. FrameAnchors also updates the three anchors exported to MSUF.
 local fitLater = false
@@ -686,7 +689,6 @@ function Layout.SettleAnchors()
     fitLater = false
     Layout.FitAnchors()
 end
-
 ------------------------------------------------------------------ passes
 -- MSUF resolves and follows the anchored bars (ess, uti, buf: its Width
 -- modes and what it attaches to them): tell it when one appears or goes, a
@@ -706,7 +708,6 @@ function Layout.HideAll()
     for i = 1, #SLOTS do Layout.Hide(SLOTS[i].key) end
     Frames.Clear()
 end
-
 -- "Bar width 0" matches what the bar is attached to: its parent bar, or the
 -- frame it sits on (the width follows when that resizes, through the frame's
 -- probes). Attached to nothing readable it keeps its usual width. The view
@@ -767,8 +768,12 @@ function Layout.Apply(slot)
         end
     end
     Reanchor()
+    local bar = C.bars[slot]
+    if bar and (bar.following or view and view.followCursor) then
+        bar.following = view and view.followCursor
+        C.DisplayRules.Follow()
+    end
 end
-
 -- Roots before attached children, so parents exist and carry their size.
 local depths = {}
 function Layout.ApplyAll()
@@ -788,7 +793,6 @@ function Layout.ApplyAll()
         end
     end
 end
-
 -- Relayout request from runtime paths (hideReady edges); the controller's
 -- flush calls Flush once per frame with its runner, which isolates each
 -- pass and gives a raising pass its request back.

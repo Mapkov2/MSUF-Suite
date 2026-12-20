@@ -34,7 +34,7 @@ local function Conditions(catalog, keys, config, reasons)
     if type(faded) == "number" and faded > 0 then
         reasons[#reasons + 1] = NS.Text("Hidden, this bar fades to %d%% opacity instead of disappearing."):format(faded)
     end
-    if config[keys.hoverShow] == true then
+    if config[keys.hoverShow] == true and not config[keys.followCursor] then
         reasons[#reasons + 1] = NS.Text("Pointing at this bar shows it while it is hidden or faded.")
     end
 end
@@ -64,7 +64,7 @@ local function BuildRow(slot, config)
     end
     return { label = NS.Text(slot.title), reason = table.concat(reasons, "\n"), page = "suite_cooldownManager", slot = slot.key,
         target = { pageKey = "suite_cooldownManager", sectionId = "suite_cooldownManager_visibility",
-            settingKey = "msufsuite.cooldownManager.c1_vis", prepareKind = "suiteCDMBar", prepareValue = slot.key } }
+            settingKey = "msufsuite.cooldownManager." .. keys.vis, prepareKind = "suiteCDMBar", prepareValue = slot.key } }
 end
 function S.CDMInspectionRow(slotKey)
     for _, slot in ipairs(NS.CDM.SLOTS) do

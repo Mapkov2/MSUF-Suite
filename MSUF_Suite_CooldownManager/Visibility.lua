@@ -107,6 +107,7 @@ local TotemPulse = C.TotemPulse
 local function Flip(slot, bar, hidden)
     local wasHidden = bar.hidden
     bar.hidden = hidden
+    if C.views[slot] and C.views[slot].followCursor then C.DisplayRules.Follow() end
     if TotemPulse and wasHidden ~= hidden then TotemPulse.BarVisibility(slot, hidden) end
     Mouse(slot, not hidden)
     if C.M.active and wasHidden == true and not hidden then
@@ -312,7 +313,7 @@ PaintFx = function(slot, bar, view)
     local alpha = full
     if not state.inCombat then alpha = Percent(view.oocAlpha, 1) end
     if hidden then alpha = min(alpha, Percent(view.hiddenAlpha, 0)) end
-    local concealed = view.hoverShow == true and alpha < full
+    local concealed = view.hoverShow == true and not view.followCursor and alpha < full
     Probe(slot, bar, concealed)
     if concealed and bar.hover then alpha = full end
     if HUD then alpha = alpha * HUD.Factor("cooldownManager", bar.hover) end
@@ -339,7 +340,7 @@ local function Configure(slot)
     local on = C.M.active and view and view.on or false
     local far = on and view.hideWorld == true or nil
     local effect = far or on and (type(view.hiddenAlpha) == "number" and view.hiddenAlpha > 0
-        or view.hoverShow == true or type(view.fadeTime) == "number" and view.fadeTime > 0) or nil
+        or view.hoverShow == true and not view.followCursor or type(view.fadeTime) == "number" and view.fadeTime > 0) or nil
     world[slot] = far
     if fx[slot] and not effect then Calm(slot) end
     fx[slot] = effect

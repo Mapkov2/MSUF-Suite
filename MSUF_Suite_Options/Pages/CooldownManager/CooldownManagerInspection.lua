@@ -124,6 +124,8 @@ function P.ResolveCDMInspectionTarget(pageKey, target)
     if not Page.Select(target.prepareValue) then return false end
     local prepared = {}
     for key, value in pairs(target) do prepared[key] = value end
+    -- Older saved links point at the first custom bar even after selecting another.
+    prepared.settingKey = "msufsuite.cooldownManager." .. CDM.KEYS[target.prepareValue].vis
     prepared.prepareKind, prepared.prepareValue = nil, nil
     return pageKey, prepared
 end

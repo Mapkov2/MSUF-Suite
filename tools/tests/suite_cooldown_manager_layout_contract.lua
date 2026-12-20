@@ -99,6 +99,7 @@ function Frame:GetChildren() return unpack(self.children or {}) end
 ------------------------------------------------------------------ client
 local combat=false
 InCombatLockdown=function() return combat end
+UnitAffectingCombat=function() return combat end
 local physicalHeight=768
 GetPhysicalScreenSize=function() return 1024,physicalHeight end
 UIParent=CreateFrame("Frame")
@@ -534,7 +535,7 @@ do
     -- host, a fixed-places container to its own parent (bar frame or host),
     -- never to another container (Blizzard forbids it). The scans cover the
     -- whole aura layer: containers (Auras.lua) and buttons (AuraButtons.lua).
-    local layer=text.."\n"..Source("AuraButtons.lua")
+    local layer=text.."\n"..Source("AuraButtons.lua").."\n"..Source("TrackingBars.lua")
     local anchors={}
     for call in layer:gmatch("[%w_]+:SetPoint%b()") do
         if call:sub(1,10)=="container:" then anchors[#anchors+1]=call end
@@ -2177,6 +2178,7 @@ function ctx:RestoreProperty(frame,setter)
 end
 function ctx:CVar(key,value) ctxLog[#ctxLog+1]="cvar:"..key.."="..value; self.cvars[key]=value; return true end
 M.context=ctx
+function S.NewContext() return setmetatable({properties={}}, {__index=ctx}) end
 
 local function Viewer(name,cx,cy,width,height,scale)
     local viewer=CreateFrame("Frame",nil,UIParent)

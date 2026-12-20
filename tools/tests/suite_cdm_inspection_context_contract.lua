@@ -19,7 +19,7 @@ local rows = S.CDMInspectionRows()
 assert(rows[2].target and rows[2].target.prepareKind == "suiteCDMBar"
     and rows[2].target.prepareValue == "c2", "inspection lost exact CDM bar identity")
 assert(rows[2].target.sectionId == "suite_cooldownManager_visibility"
-    and rows[2].target.settingKey == "msufsuite.cooldownManager.c1_vis", "inspection does not target actual visibility control")
+    and rows[2].target.settingKey == "msufsuite.cooldownManager.c2_vis", "inspection does not target actual visibility control")
 assert(S.CDMInspectionRow("missing") == nil, "unknown bars must not select a fallback")
 assert(rows[1].reason:find("Blizzard", 1, true) and rows[2].reason:find("Hidden", 1, true), "per-bar causes mixed")
 local combat = false
@@ -31,6 +31,9 @@ local saved = rows[2].target
 local page, exact = P.ResolveCDMInspectionTarget("suite_cooldownManager", saved)
 assert(page == Page.PAGE and exact ~= saved and exact.prepareKind == nil and exact.prepareValue == nil and Page.selected == "c2", "saved target did not restore its bar")
 assert(saved.prepareValue == "c2" and exact.settingKey == saved.settingKey, "saved target identity mutated")
+local legacy = {prepareKind="suiteCDMBar", prepareValue="c2", settingKey=rows[1].target.settingKey}
+local _, corrected = P.ResolveCDMInspectionTarget(Page.PAGE, legacy)
+assert(corrected.settingKey == saved.settingKey and legacy.settingKey == rows[1].target.settingKey, "legacy target reset the bar")
 config.c2_vis = 2
 assert(S.CDMInspectionRow("c2").reason:find("only in combat", 1, true), "visibility edit kept stale causes")
 combat = true
