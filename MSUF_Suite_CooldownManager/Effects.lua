@@ -47,7 +47,7 @@ function Effects.PreparePulse(icon)
         return
     end
     local overlay = S.CreateTexture(icon.over, nil, "OVERLAY")
-    overlay:SetAllPoints(icon.tex)
+    overlay:SetAllPoints(icon.cd)
     overlay:SetColorTexture(1, 1, 1, 1)
     overlay:SetAlpha(0)
     local flash = overlay:CreateAnimationGroup()
@@ -67,7 +67,7 @@ function Effects.Press(entry)
     local pulse = icon.pressPulse
     if not pulse then
         local tex = S.CreateTexture(icon.over, nil, "OVERLAY")
-        tex:SetAllPoints(icon.tex)
+        tex:SetAllPoints(icon.cd)
         tex:SetColorTexture(1, 1, 1, 1)
         tex:SetAlpha(0)
         pulse = tex:CreateAnimationGroup()
@@ -233,6 +233,13 @@ local function HideGlow(icon)
         anim:Stop()
     end
     glow:Hide()
+end
+
+-- Menu samples only. The simulation derives its reasons afresh on leave.
+function Effects.SampleGlow(icon, style, r, g, b)
+    if icon.gStyle then HideGlow(icon) end
+    icon.gProc, icon.gReady, icon.gAura = nil, nil, nil
+    if style then ShowGlow(icon, style, r, g, b) end
 end
 
 -- Reasons are a union: the animation starts on the first reason and stops

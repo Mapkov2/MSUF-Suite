@@ -248,10 +248,10 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
 end
 
 ------------------------------------------------------------------ previews, status, sounds
-function S.CooldownManagerRenderPreview(parent, slot, maxWidth, maxHeight, classSample)
+function S.CooldownManagerRenderPreview(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue)
     if not CDM.SLOT_INDEX[slot] or type(parent) ~= "table" then return nil end
     Cold()
-    return C.Preview.Render(parent, slot, maxWidth, maxHeight, classSample)
+    return C.Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue)
 end
 function S.CooldownManagerEditorBar(slot, out)
     return C.Preview.EditorBar(slot, out)
@@ -266,6 +266,10 @@ end
 -- The options page's "Show it as": holds a drawn canvas in one sample state.
 function S.CooldownManagerPreviewState(parent, state)
     C.Preview.Hold(parent, state)
+end
+function S.CooldownManagerPreviewGlow(parent, slot, key, style)
+    if NS.IsSecret(parent) or NS.IsSecret(slot) or NS.IsSecret(key) or NS.IsSecret(style) then return end
+    C.Preview.FocusGlow(parent, slot, key, style)
 end
 
 -- Moves with every Blizzard catalog rebuild; the page's tile memo keys on it.

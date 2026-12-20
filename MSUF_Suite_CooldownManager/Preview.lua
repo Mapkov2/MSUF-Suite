@@ -143,7 +143,7 @@ end
 function Preview.Glows(entry)
     local icon = entry.icon
     local view = icon and C.views[entry.slot]
-    if not view then return end
+    if not view or icon.pvGlow then return end
     local ov, fx = entry.ov or EMPTY, C.Effects
     if K.AURA_KINDS[view.kind] then
         fx.SetGlow(icon, "aura", icon.simActive == true and (K.Pick(ov, view, "auraGlow") or StackGoal(ov.stackGlow, ov.stackGlowOp) ~= nil))
@@ -536,7 +536,7 @@ end
 Reflow = function(holder, animate)
     local icons, view, count = holder.icons, holder.layoutView, 0
     for i = 1, holder.count do
-        if icons[i].simActive then count = count + 1 end
+        if icons[i].simActive or icons[i].pvGlow then count = count + 1 end
     end
     holder.reflowOut = holder.reflowOut or {}
     local out = holder.reflowOut
@@ -551,7 +551,7 @@ Reflow = function(holder, animate)
     local index = 0
     for i = 1, holder.count do
         local icon = icons[i]
-        if icon.simActive then
+        if icon.simActive or icon.pvGlow then
             StopExit(icon)
             index = index + 2
             MoveSample(icon, holder, x + out[index - 1], y + out[index], animate)
@@ -561,6 +561,10 @@ Reflow = function(holder, animate)
             LeaveSample(icon, animate, reduceMotion)
         end
     end
+end
+
+function Preview.FocusGlow(parent, slot, key, style)
+    Preview.SetGlowFocus(canvases[parent], slot, key, style, Reflow)
 end
 
 local function Icons(holder, view, count, slot)
@@ -667,7 +671,7 @@ local function ReflowEnabled(view, slot, count, kind)
     return not fixed and not split
 end
 
-function Preview.Render(parent, slot, maxWidth, maxHeight, classSample)
+function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue)
     local view = parent and C.views[slot]
     if not view then return nil end
     local holder = Holder(parent)
@@ -675,6 +679,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample)
     local n = holder.n
     local editor = classSample and classSample.bars and classSample or nil
     if editor and editor.classToken then view = C.Editor.View(editor, slot, view) end
+    if choiceKey then view = C.Settings.PreviewChoice(view, slot, choiceKey, choiceValue) end
     if holder.editor ~= editor then holder.editor, holder.editorRows, holder.cSlot = editor, nil, nil end
     if editor then
         if holder.editorRows ~= editor.bars[slot] then
@@ -701,6 +706,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample)
             holder.n = n
         end
     end
+    if holder.glowTarget then Preview.CheckGlowFocus(holder, slot, kind, n) end
     local reflow = ReflowEnabled(view, slot, n, kind)
     if not reflow or holder.slot ~= slot or holder.count > n then RestoreReflow(holder) end
     holder.reflowing = reflow
@@ -786,6 +792,7 @@ end
 function Preview.Release(parent)
     local holder = canvases[parent]
     if not holder then return end
+    if holder.glowTarget then Preview.ClearGlowFocus(holder) end
     RestoreReflow(holder)
     Rest(holder, 0)
     holder.shown, holder.cSlot = false, nil

@@ -4,6 +4,58 @@ local C = P.CDM
 -- Bind editor labels and expose the selected layout cells to the preview.
 local Preview, K, KIND, min = C.Preview, C.Const, C.Const.KIND, math.min
 
+------------------------------------------------------------------ menu glow sample
+-- The dropdown borrows one painted menu region. Never follow a live entry:
+-- the editor can be showing a different spec or an unlearned spell.
+local focused
+function Preview.ClearGlowFocus(holder)
+    if not holder or holder ~= focused then return end
+    local target = holder.glowTarget
+    holder.glowTarget, holder.glowIndex, holder.glowKey, focused = nil, nil, nil, nil
+    target.pvGlow = nil
+    C.Effects.SampleGlow(target)
+    if target.simFx then Preview.Glows(target.entry) end
+    if holder.reflowing then holder.glowReflow(holder, false) end
+end
+
+-- A pooled icon must never take the previous spell's sample with it.
+function Preview.CheckGlowFocus(holder, slot, kind, count)
+    local i = holder.glowIndex
+    if slot ~= holder.slot or kind ~= holder.kind or i > count or holder.keys[i] ~= holder.glowKey then
+        Preview.ClearGlowFocus(holder)
+    end
+end
+
+local function PaintGlowFocus(holder, i, style, reflow)
+    local target, view = holder.items[i], C.views[holder.slot]
+    local ov = holder.kind == KIND.AURA_BAR and target.sampleOv or holder.fakes[i].ov
+    if focused == holder and holder.glowTarget == target and target.pvGlow == style then return end
+    if focused and focused.glowTarget ~= target then Preview.ClearGlowFocus(focused) end
+    -- Timer rows have no fake entry. The line painter reads the slot for
+    -- speed and thickness, just as on a standalone icon.
+    if holder.kind == KIND.AURA_BAR then
+        target.entry = target.entry or {}
+        target.entry.slot = holder.slot
+    end
+    focused, holder.glowTarget, holder.glowIndex, holder.glowKey = holder, target, i, holder.keys[i]
+    local first = not target.pvGlow
+    target.pvGlow, holder.glowReflow = style, reflow
+    if first and holder.reflowing then reflow(holder, false) end
+    local choice = { glowStyle = style, glowColor = ov.glowColor }
+    C.Effects.SampleGlow(target, K.GlowSpec(choice, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
+end
+
+function Preview.SetGlowFocus(holder, slot, key, style, reflow)
+    if not holder then return end
+    if holder.shown and holder.slot == slot and key and (style == 0 or K.GLOW[style])
+        and not C.state.inCombat and not NS.InCombat() then
+        for i = 1, holder.count do
+            if holder.keys[i] == key then return PaintGlowFocus(holder, i, style, reflow) end
+        end
+    end
+    Preview.ClearGlowFocus(holder)
+end
+
 ------------------------------------------------------------------ live bar labels
 -- Options outline each bar; Edit Mode explains empty bars without catching
 -- mover drags. Only options labels select a bar; combat removes the overlays.
@@ -41,6 +93,7 @@ local function NewLabel(bar)
 end
 -- Combat entry and preview teardown share this path.
 function Preview.HideLabels()
+    if focused then Preview.ClearGlowFocus(focused) end
     if Preview.editor then S.Dispatch(Preview.editor, false) end
     for _, frame in pairs(labels) do
         if frame.labelShown then

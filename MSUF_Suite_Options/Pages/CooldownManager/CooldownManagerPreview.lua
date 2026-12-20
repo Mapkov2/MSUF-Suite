@@ -23,6 +23,36 @@ local LIVE_HINT = "Click HUD or preview icons to edit; + adds spells."
 local SIM_HINT = "Plays sample cooldowns, glows and buffs on your bars while this page is open."
 local TIP = "Left-click: settings \194\183 Drag: reorder \194\183 Middle-click: remove"
 
+-- One list, one menu canvas. Do not use the popup anchor: it can be a
+-- list row or even a live HUD icon rather than the canvas being edited.
+local glowStage
+function Page.EndGlowPreview()
+    if glowStage then
+        S.CooldownManagerPreviewGlow(glowStage)
+        glowStage = nil
+    end
+end
+function Page.OpenGlowStyles(button, menu, current, pick)
+    if not S.CooldownManagerPreviewGlow then return W.OpenDropdown(button, menu, current, pick) end
+    local pop = Page.popover
+    local key, slot, notified = pop.key, pop.slot, false
+    local function Focus(item)
+        notified = true
+        local ui = Page.ui
+        if not item or not ui or not ui.live or not ui.stage or P.Combat() or not pop:IsShown()
+            or pop.key ~= key or pop.slot ~= slot or Page.selected ~= slot then return Page.EndGlowPreview() end
+        if glowStage ~= ui.stage then Page.EndGlowPreview() end
+        glowStage = ui.stage
+        S.CooldownManagerPreviewGlow(glowStage, slot, key, item.value)
+    end
+    HM.SetDropdownFocus(button, Focus)
+    local opened = W.OpenDropdown(button, menu, current, function(value)
+        Page.EndGlowPreview()
+        pick(value)
+    end)
+    if opened and not notified then HM.FollowDropdownRows(button) end
+end
+
 ------------------------------------------------------------------ activation
 -- The runtime keeps every bar visible while the page is open (rules
 -- suspended) and stops its sample animation when the page closes. Idempotent:
@@ -395,7 +425,10 @@ local function Render(ui)
     -- Room for the + tile right of the drawing; both stay centered.
     local room = (PLUS + PLUS_GAP) / scale
     local availW, availH = max(40, w - 12 - room), max(20, h - 8)
-    local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext())
+    -- Redraw only the canvas. A hover must never activate the HUD editor or sync screen anchors.
+    local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui)
+    local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext(),
+        draft and draft.key, draft and draft.config[draft.key])
     if frame then
         local own = frame:GetScale()
         if ui.zoom then

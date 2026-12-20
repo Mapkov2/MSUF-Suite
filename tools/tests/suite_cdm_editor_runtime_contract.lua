@@ -89,5 +89,70 @@ do
     HB.IconSkinLook, HB.PaintIconSkin, S.ClassRGB = look, paint, color
     C.Cold()
 end
-S.CooldownManagerReleasePreview(stage)
+-- Hover borrows the exact canvas sample, even in a different spec or with
+-- normal glows off. It must not replace its choices or its held timer.
+do
+    local focus = assert(S.CooldownManagerPreviewGlow, "missing glow preview")
+    local saved, spells = config.spellsData, C.spells
+    local widget = getmetatable(stage)
+    function widget:SetClipsChildren(on) self.clip = on end
+    function widget:SetBlendMode(mode) self.blend = mode end
+    local ctx = S.CooldownManagerEditorContext(266, 9)
+    ctx.choices.s133 = { glowStyle = 4, glowColor = "00ff00", procGlow = true, readyGlow = false }
+    local function Draw(slot)
+        return S.CooldownManagerRenderPreview(stage, slot or "ess", 600, 200, ctx)
+    end
+    local holder = Draw()
+    local icon, other, ov = holder.icons[1], holder.icons[2], holder.fakes[1].ov
+    S.CooldownManagerPreviewState(stage, "cooldown")
+    assert(icon.simCooling and not icon.gStyle, "sample setup")
+    local before = other.gStyle
+    for i = 1, 6 do
+        focus(stage, "ess", "s133", i)
+        assert(icon.gStyle == i and icon.glow.shown and icon.gG == 1 and icon.gR == 0, "wrong style or tint " .. i)
+        assert(other.gStyle == before and holder.fakes[1].ov == ov and ov.glowStyle == 4, "hover escaped the icon")
+        Draw()
+        S.CooldownManagerPreviewState(stage, "cooldown")
+        assert(icon.simCooling and icon.cd.running and icon.gStyle == i, "hover lost on repaint")
+    end
+    focus(stage, "ess", "s133", 0)
+    assert(icon.gStyle == C.views.ess.glowStyle, "the inherited row must preview the actual fallback")
+    focus(stage)
+    assert(not icon.gStyle and not icon.glow.shown and icon.simCooling and icon.cd.running, "hover changed the held state")
+    S.CooldownManagerPreviewState(stage, "alert")
+    assert(icon.gProc and icon.gStyle == 4)
+    focus(stage, "ess", "s133", 3)
+    assert(icon.gStyle == 3 and icon.glow.pulse.playing)
+    focus(stage)
+    assert(icon.gProc and icon.gStyle == 4 and not icon.glow.pulse.playing, "the previous glow must resume")
+    focus(stage, "ess", "s133", 2)
+    local rows = Draw("bar")
+    assert(not icon.gStyle, "a recycled sample kept the hover")
+    focus(stage, "bar", "a1459", 5)
+    assert(rows.rows[1].gStyle == 5, "a timer row must show the sample too")
+    -- Animated buff layouts normally omit inactive icons. Preview the
+    -- focused one only, and restore the compact layout on leave or combat.
+    local view = C.views.buf
+    view.keepSlots, view.showMissing, view.centerFirst = false, false, false
+    ctx.bars.buf = { { key = "a1459", texture = 1002, name = "Arcane Intellect" } }
+    C.Preview.sim = true
+    local buffs = Draw("buf")
+    local buff = buffs.icons[1]
+    assert(not rows.rows[1].gStyle and buffs.reflowing and not buff.layShown)
+    focus(stage, "buf", "a1459", 6)
+    assert(buff.gStyle == 6 and buff.layShown and not buff.simActive)
+    Draw("buf")
+    assert(buff.gStyle == 6 and buff.layShown, "a repaint hid the inactive sample")
+    focus(stage)
+    assert(not buff.gStyle and not buff.layShown and not buff.glow.lines[1].group.playing)
+    focus(stage, "buf", "a1459", 2)
+    C.state.inCombat = true
+    C.Preview.HideLabels()
+    focus(stage, "buf", "a1459", 1)
+    assert(not buff.gStyle and not buff.layShown, "combat must clear and refuse new samples")
+    C.state.inCombat, C.Preview.sim = false, false
+    focus(stage, "buf", "a1459", 4)
+    S.CooldownManagerReleasePreview(stage)
+    assert(not buff.gStyle and config.spellsData == saved and C.spells == spells, "release failed")
+end
 print("CDM foreign runtime preview: saved order, aura family, selected overrides, isolation and warm cache passed")
