@@ -80,16 +80,16 @@ local function NewValueColumn(parent)
     return text
 end
 
-local function PlaceValueColumn(text, reference, point, x, y, width, size)
+local function PlaceValueColumn(text, reference, point, x, y, width, size, style)
     text:ClearAllPoints()
     text:SetWidth(width)
     text:SetPoint("RIGHT", reference, point, x, y)
-    D.FontStyle(text, size, "values")
+    D.FontStyle(text, size, "values", style)
     text:Show()
 end
 
 local function StyleValueColumns(row, vx, vy, size)
-    local style, c, win = M.style, M.config, row.win
+    local style, c, win = row.menuStyle or M.style, M.config, row.win
     local meterType = win and win.meterType
     local enabled = row.kind == "list" and win and COLUMNS and style.numberFormat == COLUMNS
         and meterType ~= THREAT and meterType ~= DEATHS
@@ -117,13 +117,13 @@ local function StyleValueColumns(row, vx, vy, size)
     total:SetWidth(totalWidth * scale)
     local edge, point, x, y = row.bar, "RIGHT", -3 + vx, style.baseline + vy
     if percentWidth > 0 then
-        PlaceValueColumn(percent, edge, point, x, y, percentWidth * scale, size)
+        PlaceValueColumn(percent, edge, point, x, y, percentWidth * scale, size, style)
         edge, point, x, y = percent, "LEFT", -4, 0
     else
         percent:Hide()
     end
     if rateWidth > 0 then
-        PlaceValueColumn(rate, edge, point, x, y, rateWidth * scale, size)
+        PlaceValueColumn(rate, edge, point, x, y, rateWidth * scale, size, style)
         edge, point, x, y = rate, "LEFT", -4, 0
     else
         rate:Hide()
@@ -140,8 +140,9 @@ function D.Atlas(texture, atlas)
     return false
 end
 
-function D.FontStyle(fontString, size, role)
-    local style = role and M.style.fonts[role] or M.style
+function D.FontStyle(fontString, size, role, palette)
+    palette = palette or M.style
+    local style = role and palette.fonts[role] or palette
     S.SetStyledFont(fontString, style.font, size, style.outline, style.rendering,
         style.shadow, style.shadowOpacity, style.shadowDistance)
     fontString:SetAlpha(style.textAlpha)
@@ -245,9 +246,9 @@ local function RowEdges(row, key, parent)
     return holder
 end
 local function StyleRowBorder(row, hasIcon)
-    local c, bar = M.config, row.bar
+    local c, bar = row.menuConfig or M.config, row.bar
     local mode = c.rowBorderMode
-    local spec = M.style.rowBorder
+    local spec = (row.menuStyle or M.style).rowBorder
     if mode ~= ROW_BORDER.NONE and not row.rimBorder then
         local holder = RowEdges(row, "fillBorder", bar)
         local level = bar:GetFrameLevel() + 2
@@ -265,7 +266,7 @@ local function StyleRowBorder(row, hasIcon)
         local holder = RowEdges(row, "iconBorder", row.iconHost or bar)
         if row.iconHost then holder:SetFrameLevel(row.iconHost:GetFrameLevel() + 1) end
         holder:ClearAllPoints()
-        local iconSpec = M.style.iconBorder
+        local iconSpec = (row.menuStyle or M.style).iconBorder
         if iconSpec.gap == 0 then holder:SetAllPoints(row.icon) else
             holder:SetPoint("TOPLEFT", row.icon, "TOPLEFT", -iconSpec.gap, iconSpec.gap)
             holder:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", iconSpec.gap, -iconSpec.gap)
@@ -276,16 +277,16 @@ local function StyleRowBorder(row, hasIcon)
 end
 
 local function StyleRowText(row, list, left, right)
-    local style, c = M.style, M.config
+    local style, c = row.menuStyle or M.style, M.config
     local nx, ny = list and c.nameOffsetX or 0, list and c.nameOffsetY or 0
     local vx, vy = list and c.valueOffsetX or 0, list and c.valueOffsetY or 0
     local rank, name, value, bar = row.rankText, row.nameText, row.valueText, row.bar
     local showValues = not list or style.showValues
     name:SetShown(not list or style.showNames)
     if list then row.valueHost:SetShown(showValues) end
-    D.FontStyle(rank, left, list and "names" or "details")
-    D.FontStyle(name, left, list and "names" or "details")
-    D.FontStyle(value, right, list and "values" or "details")
+    D.FontStyle(rank, left, list and "names" or "details", style)
+    D.FontStyle(name, left, list and "names" or "details", style)
+    D.FontStyle(value, right, list and "values" or "details", style)
     rank:ClearAllPoints()
     name:ClearAllPoints()
     value:ClearAllPoints()
@@ -307,13 +308,14 @@ local function StyleRowText(row, list, left, right)
 end
 
 function D.StyleRow(row)
-    local style = M.style
+    row.menuStyle, row.menuConfig = row.win and row.win.menuStyle, row.win and row.win.menuConfig
+    local style = row.menuStyle or M.style
     row.styleGen = M.styleGen
     local tip, list = row.kind == "tip", row.kind == "list"
     local height = tip and 16 or style.barHeight
     local left, right = tip and 11 or style.leftSize, tip and 11 or style.rightSize
     local hasIcon = not list or style.iconStyle ~= ICON.NONE
-    local c = M.config
+    local c = row.menuConfig or M.config
     row:SetHeight(height)
     local icon, bar = row.icon, row.bar
     icon:ClearAllPoints()
@@ -560,8 +562,8 @@ end
 -- Value formats: per second only, primary only, "a (b)", "a | b", or the
 -- custom layout. The primary value is the rate for Dps/Hps; interrupts and
 -- dispels show counts.
-function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent, secretTotal)
-    local style = M.style
+function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent, secretTotal, palette)
+    local style = palette or M.style
     local fmt = style.numberFormat
     if secretTotal == nil then secretTotal = IsSecret(total) end
     if not secretTotal and not (type(total) == "number" and total > NEGATIVE_INFINITY and total < HUGE) then
@@ -640,10 +642,10 @@ end
 
 -- Keep the hot list painter's fixed lookups local. Threat.lua owns its ranks.
 local SetValueText = D.SetValueText
-function D.PaintSource(row, source, index, session, win, secretMax)
+function D.PaintSource(row, source, index, session, win, secretMax, palette)
     local meter = M
     if row.styleGen ~= meter.styleGen then D.StyleRow(row) end
-    local style, meterType = meter.style, win.meterType
+    local style, meterType = palette or meter.style, win.meterType
     if style.showNames then
         local name = source.name
         if IsSecret(name) then
@@ -708,7 +710,7 @@ function D.PaintSource(row, source, index, session, win, secretMax)
     row.mDeath = nil
     local total, secretTotal = source.totalAmount, IsSecret(source.totalAmount)
     D.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
-    if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal) end
+    if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal, style) end
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.

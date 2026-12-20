@@ -287,12 +287,12 @@ end
 -- icon shape. A shaped bar draws a plain row border with its rim; row.rimBorder tells StyleRowBorder to skip the
 -- strips.
 function D.ShapeRow(row)
-    local style, bar = M.style, row.bar
+    local style, bar = row.menuStyle or M.style, row.bar
     NS.ShapeArt.ShapeBar(bar, style.barShape, bar:GetStatusBarTexture(), row.track)
     MaskGloss(row)
     local rim = style.barShape and NS.ShapeArt.BarRim(bar)
     local spec = style.rowBorder
-    local rimmed = rim and M.config.rowBorderMode ~= ROW_BORDER.NONE and spec.size > 0 and not FILES[spec.style] or nil
+    local rimmed = rim and (row.menuConfig or M.config).rowBorderMode ~= ROW_BORDER.NONE and spec.size > 0 and not FILES[spec.style] or nil
     if rim and row.rimBorder ~= rimmed then rim:SetShown(rimmed == true) end
     if rimmed and (row.rimR ~= spec.r or row.rimG ~= spec.g or row.rimB ~= spec.b or row.rimA ~= spec.alpha) then
         rim:SetVertexColor(spec.r, spec.g, spec.b, spec.alpha)

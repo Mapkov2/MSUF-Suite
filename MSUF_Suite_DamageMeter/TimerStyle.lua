@@ -33,8 +33,8 @@ local function ShapeTimer(frame, height)
     return shape
 end
 
-function D.PaintTimerStyle(frame)
-    local c = M.config
+function D.PaintTimerStyle(frame, config, style)
+    local c = config or M.config
     local width = c.timerDecimals and 5.5 or 4
     if c.timerFormat and c.timerFormat ~= D.TIMER_FORMAT.PLAIN then width = width + 1 end
     frame:SetSize(c.timerSize * width, c.timerSize + 8)
@@ -54,7 +54,7 @@ function D.PaintTimerStyle(frame)
     r, g, b = S.RGB(c.timerTextColor)
     frame.liveR, frame.liveG, frame.liveB = r, g, b
     frame.dim = c.timerDesaturate and r * .299 + g * .587 + b * .114 or nil
-    D.FontStyle(frame.text, c.timerSize, "timer")
+    D.FontStyle(frame.text, c.timerSize, "timer", style)
     frame.text:ClearAllPoints()
     frame.text:SetPoint("LEFT", frame, "LEFT", 4, M.style.baseline)
     frame.text:SetPoint("RIGHT", frame, "RIGHT", -4, M.style.baseline)
@@ -84,10 +84,10 @@ end
 -- The menu sample uses the real painter and docking anchors. Free screen
 -- coordinates belong to Edit Mode; here a free timer is shown above the sample.
 function D.LayoutMenuTimer(win, parent)
-    local c = M.config
+    local c = win.menuConfig or M.config
     local width, height = c[D.KEYS[win.index].Width], (D.WindowHeight(win))
     local outside = c.headerVisible ~= false and c.headerOutside and c.headerHeight or 0
-    local border = M.style.windowBorder
+    local border = (win.menuStyle or M.style).windowBorder
     local pad = border.size > 0 and math.max(0, border.size + border.gap) or 0
     local left, right, top, bottom = -pad, width + pad, -outside - pad, height + pad
     local enabled = c.combatTime and c.timer and (c.timerAnchor == 1
@@ -96,7 +96,7 @@ function D.LayoutMenuTimer(win, parent)
     if enabled then
         frame = frame or D.NewTimer(parent)
         win.sampleTimer = frame
-        D.PaintTimerStyle(frame)
+        D.PaintTimerStyle(frame, c, win.menuStyle)
         local tw, th = frame:GetWidth(), frame:GetHeight()
         local x, y = (width - tw) / 2, -outside - th - 8
         local anchor = c.timerAnchor

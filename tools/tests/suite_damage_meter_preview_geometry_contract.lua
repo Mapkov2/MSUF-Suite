@@ -146,8 +146,9 @@ for id, part in pairs({ value = "value", name = "name", barHit = "bars", timer =
 end
 E.Select(preview, targets.body)
 assert(Part() == "meter", "the shared tab links a window to the whole meter")
-mod.adapter.SetScope("w1")
+assert(Suite.Menu.FocusMeterWindow(1) and P.DamageMeterWindow.Selected() == 1, "wrong window from Edit Mode")
 mw:RunTimers()
+assert(Part() == "window", "the Edit Mode popup did not inspect the selected window")
 E.Select(preview, targets.body)
 assert(Part() == "window", "selecting the window did not inspect the Window part")
 E.Select(preview, nil)

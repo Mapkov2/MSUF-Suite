@@ -90,7 +90,7 @@ local function PaintRows(win, elapsed)
     local top = M.style.totalRow and D.PaintTotal(win, session, #players) or 0
     for i, row in ipairs(win.rows) do
         local player = i > top and players[i - top]
-        if player then D.PaintSource(row, player, i - top, session, win) end
+        if player then D.PaintSource(row, player, i - top, session, win, nil, win.menuStyle) end
     end
 end
 local settings = {}
@@ -251,7 +251,7 @@ local function TipRows(tip, win, player, count)
 end
 
 local function HoverTip(win, parent, shown)
-    local c, tip = M.config, win.sampleTip
+    local c, tip = win.menuConfig or M.config, win.sampleTip
     win.tipShown = shown == true and c.hoverTooltip == true and win.meterType ~= D.THREAT and win.rows[1] ~= nil
     if not win.tipShown then
         if tip then tip:Hide() end
@@ -259,7 +259,7 @@ local function HoverTip(win, parent, shown)
     end
     tip = TipFrame(win, parent)
     tip:SetFrameLevel(win.frame:GetFrameLevel() + 30)
-    D.FontStyle(tip.title, 12, "details")
+    D.FontStyle(tip.title, 12, "details", win.menuStyle)
     tip.title:ClearAllPoints()
     tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, -TIP_PAD + M.style.baseline)
     tip.title:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, -TIP_PAD + M.style.baseline)
@@ -299,14 +299,17 @@ local function HoldTip(win, parent)
 end
 
 -- kind: the page's sample ("details", "hover", "raid" or nil); details stays the breakdown flag.
-function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
+function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft)
     Style()
     local win = parent.damageMeterMenuPreview or Create(parent, index)
     details = details == true
     kind = details and "details" or kind
-    if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details or win.previewSample ~= kind then
+    if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details or win.previewSample ~= kind
+        or win.menuConfig ~= draft then
+        win.menuConfig = draft
+        win.menuStyle = draft and D.BuildStyle(draft) or nil
         win.detailsSample, win.previewSample, win.previewRaid = details, kind, kind == "raid"
-        local c, keys = M.config, D.KEYS[index]
+        local c, keys = draft or M.config, D.KEYS[index]
         local savedSession = c[keys.Session]
         if win.index ~= index or win.savedPreviewSession ~= savedSession then
             win.savedPreviewSession, win.cfgSession = savedSession, savedSession
@@ -417,7 +420,7 @@ function S.DamageMeterTickMenuPreview(win, seconds, elapsed, due)
     local painted = due and not win.bd.open
     if painted then PaintRows(win, elapsed) end
     if M.style.headerClock and not win.hideHeaderTimer and not win.overall then D.SetTimerText(win, seconds) end
-    local frame, c = win.sampleTimer, M.config
+    local frame, c = win.sampleTimer, win.menuConfig or M.config
     if frame and win.previewTimerShown and frame.text then
         -- One write per shown change (D.LayoutMenuTimer clears the memo when it writes).
         local second, tenths = math.floor(seconds), c.timerDecimals and math.floor((seconds % 1) * 10) or false

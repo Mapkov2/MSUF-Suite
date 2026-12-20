@@ -281,14 +281,14 @@ local function StyleSessionToggle(win, occupied, r, g, b)
     button:SetSize(width - 1, min(c.headerIconSize, c.headerHeight))
     button:ClearAllPoints()
     button:SetPoint("RIGHT", win.header, "RIGHT", -3 - occupied + c.buttonsOffsetX, c.buttonsOffsetY)
-    D.FontStyle(button.label, max(8, c.headerFontSize - 1), "header")
+    D.FontStyle(button.label, max(8, c.headerFontSize - 1), "header", win.menuStyle)
     button.label:SetTextColor(r, g, b)
     button.label:ClearAllPoints()
     button.label:SetPoint("CENTER", button, "CENTER", 0, M.style.baseline)
 end
 
 function D.StyleHeader(win)
-    local c = M.config
+    local c = win.menuConfig or M.config
     local size = min(c.headerIconSize, c.headerHeight)
     local r, g, b = S.RGB(c.titleColor)
     local dark = c.headerButtonStyle == DARK_HEADER
@@ -315,7 +315,7 @@ function D.StyleHeader(win)
             PaintHeaderAtlas(button, dark)
         end
         if button.label then
-            D.FontStyle(button.label, c[kind .. "Size"] > 0 and max(8, floor(elementSize * .6)) or max(8, c.headerFontSize - 1), "header")
+            D.FontStyle(button.label, c[kind .. "Size"] > 0 and max(8, floor(elementSize * .6)) or max(8, c.headerFontSize - 1), "header", win.menuStyle)
             button.label:SetTextColor(glyphR, glyphG, glyphB)
             button.label:ClearAllPoints()
             button.label:SetPoint("CENTER", button, "CENTER", 0, M.style.baseline)
@@ -331,10 +331,10 @@ function D.StyleHeader(win)
         end
     end
     StyleSessionToggle(win, slots * (size + 2), glyphR, glyphG, glyphB)
-    D.FontStyle(win.title, c.titleSize > 0 and c.titleSize or c.headerFontSize, "header")
+    D.FontStyle(win.title, c.titleSize > 0 and c.titleSize or c.headerFontSize, "header", win.menuStyle)
     win.title:SetTextColor(r, g, b)
     win.title:SetShown(c.showTitle ~= false)
-    D.FontStyle(win.timer, c.headerTimerSize > 0 and c.headerTimerSize or c.headerFontSize, "header")
+    D.FontStyle(win.timer, c.headerTimerSize > 0 and c.headerTimerSize or c.headerFontSize, "header", win.menuStyle)
     win.timer:SetTextColor(r, g, b)
     ApplyHeaderControls(win, true)
 end
@@ -343,7 +343,7 @@ end
 -- reaches size pixels past each side, so the strips cover the same pixels
 -- as an outline drawn around the window itself.
 function D.StyleBorder(win)
-    local c, box, spec = M.config, win.borderBox, M.style.windowBorder
+    local c, box, spec = win.menuConfig or M.config, win.borderBox, (win.menuStyle or M.style).windowBorder
     local top = win.border
     if c.borderArea == 2 and c.headerVisible ~= false then top = win.header end
     if c.borderArea == 3 then top = win.body end
@@ -356,7 +356,7 @@ end
 
 -- Layout pass: runs when the style generation changed (after Refresh).
 function D.StyleWindowLayout(win)
-    local c = M.config
+    local c, style = win.menuConfig or M.config, win.menuStyle or M.style
     local frame, header, body = win.frame, win.header, win.body
     win.styleGen = M.styleGen
     local height, rows = D.WindowHeight(win)
@@ -366,11 +366,11 @@ function D.StyleWindowLayout(win)
     header:SetPoint(headerPoint .. "RIGHT", frame, "TOPRIGHT", 0, 0)
     header:SetHeight(c.headerVisible ~= false and c.headerHeight or 0)
     header:SetShown(c.headerVisible ~= false)
-    D.PaintSurface(win.headerBg, M.style.headerTexture, c.headerColor, c.headerAlpha)
+    D.PaintSurface(win.headerBg, style.headerTexture, c.headerColor, c.headerAlpha)
     win.bg:ClearAllPoints()
     win.bg:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, 0)
     win.bg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    D.PaintSurface(win.bg, M.style.bgTexture, c.bgColor, c.bgAlpha)
+    D.PaintSurface(win.bg, style.bgTexture, c.bgColor, c.bgAlpha)
     D.ShapeWindow(win)
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 1, -1)
@@ -378,7 +378,7 @@ function D.StyleWindowLayout(win)
     D.StyleHeader(win)
     D.StyleHeaderSeparator(win)
     D.StyleBorder(win)
-    D.FontStyle(win.status, M.style.leftSize)
+    D.FontStyle(win.status, style.leftSize, nil, style)
     win.status:SetTextColor(.8, .8, .8)
     win.status:ClearAllPoints()
     win.status:SetPoint("LEFT", body, "LEFT", 8, M.style.baseline)
@@ -438,7 +438,7 @@ function D.SetTimerText(win, seconds)
     if seconds then seconds = floor(seconds) end
     if seconds == win.timerSecond then return end
     win.timerSecond = seconds
-    local timerFormat = M.config.headerTimerFormat or D.TIMER_FORMAT.PARENTHESES
+    local timerFormat = (win.menuConfig or M.config).headerTimerFormat or D.TIMER_FORMAT.PARENTHESES
     if seconds and seconds > 0 then
         D.SetCombatClock(win.timer, seconds, timerFormat)
     else

@@ -28,6 +28,24 @@ local preview = assert(S.DamageMeterDrawMenuPreview(stage, 1))
 assert(preview.frame:GetWidth() == 420 and preview.frame:GetHeight() == 240, "menu did not draw the whole runtime window")
 assert(preview.title.text:find("Overall", 1, true), "preview lost the Overall heading")
 assert(not preview.rows[1].icon:IsShown(), "preview ignored Icons=None")
+do
+    local draft, style, generation = {}, M.style, M.styleGen
+    for key, value in pairs(config) do draft[key] = value end
+    draft.iconStyle, draft.barTexture = D.ICON.CLASS, "Sample"
+    local resolve = S.ResolveTexture
+    S.ResolveTexture = function(key, fallback)
+        if key == "Sample" then return "SamplePath" end
+        return resolve(key, fallback)
+    end
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft)
+    assert(preview.menuStyle.texture == "SamplePath" and preview.rows[1].icon:IsShown(), "hover did not style the sample")
+    assert(M.style == style and M.styleGen == generation and M.style.texture ~= "SamplePath"
+        and config.iconStyle == D.ICON.NONE and M.config == config, "hover modified the active meter")
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(not preview.menuStyle and not preview.rows[1].icon:IsShown() and not preview.rows[1].menuStyle,
+        "leaving the dropdown did not restore the sample")
+    S.ResolveTexture = resolve
+end
 assert(preview.rows[1].valueText.text and preview.rows[1].nameText.text, "runtime row formatter did not paint samples")
 do
     local available, contextMenu = C_DamageMeter.GetAvailableCombatSessions, S.ContextMenu

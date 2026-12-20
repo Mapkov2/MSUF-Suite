@@ -29,7 +29,7 @@ end
 function D.StyleRowSurfaces(row)
     D.ShapeRow(row)
     if row.kind ~= "list" then return end
-    local c = M.config
+    local c = row.menuConfig or M.config
     Level(row, row.bar, c.barsLayer, row:GetFrameLevel() + 1, 0)
     Level(row, row.nameHost, c.nameLayer, row.bar:GetFrameLevel() + 4, 8)
     Level(row, row.valueHost, c.valueLayer, row.bar:GetFrameLevel() + 4, 8)
@@ -45,7 +45,7 @@ end
 -- Material changes run with row style, never with a meter data update.
 -- size comes from StyleRow: a secret spec texture makes icon:GetWidth() secret.
 function D.StyleIconSkin(row, hasIcon, size)
-    local look, host = M.style.iconSkin, row.iconSkinHost
+    local look, host = (row.menuStyle or M.style).iconSkin, row.iconSkinHost
     if not look and not host then return end
     if not host then
         host = S.CreateFrame("Frame", nil, row.iconHost or row)

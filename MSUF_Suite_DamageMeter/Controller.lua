@@ -1,12 +1,8 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
--- Damage meter lifecycle, paints, clocks, visibility and Edit Mode movers.
--- Refresh model: DAMAGE_METER_* events only mark windows dirty (Blizzard's
--- dedupe: Current/Overall windows react to sessionID 0, a pinned window to
--- its own ID). One cancellable timer coalesces dirty data at refreshRate in
--- combat, or after 0.1 s out of combat. A separate one-shot timer advances
--- only visible live clock text. Combat end paints once and again after 0.5 s
--- because declassification can lag the regen edge.
+-- Current and Overall listen to sessionID 0, pinned windows to their own ID.
+-- Coalesce dirty data at refreshRate in combat or 0.1 s outside it. A separate timer advances visible clocks.
+-- Combat end paints once and again after 0.5 s because declassification can lag the regen edge.
 local D = P.DamageMeter
 local M = D.M
 -- Window.lua D.SyncWatch keeps this table for the lifetime of the meter.
@@ -34,11 +30,10 @@ local SHADOWED = { [TEXT_STYLE.SHADOW] = true, [TEXT_STYLE.OUTLINE_SHADOW] = tru
 -- The fontRendering choice "Slug" draws no shadow (S.SetStyledFont).
 local SLUG = NS.FontRendering.SLUG
 
-function D.BuildStyle()
-    D.ConfigureAbbreviation()
-    local c = M.config
-    local style = M.style or {}
-    M.style = style
+-- A dropdown draft belongs to one sample window. Never replace the live cache or its fill and number handlers.
+function D.BuildStyle(draft)
+    local c, style = draft or M.config, draft and {} or M.style or {}
+    if not draft then D.ConfigureAbbreviation() end
     style.font = S.ResolveFont(c.font)
     style.outline = OUTLINED[c.outline] or ""
     style.rendering = c.rendering
@@ -77,7 +72,11 @@ function D.BuildStyle()
     style.markSelf, style.valueHeat, style.totalRow = c.markSelf, c.valueHeat, c.totalRow
     D.BuildValuePlan(style)
     style.smoothFill = c.smoothFill == NS.DamageMeterSmoothFill.ON
-    D.UseBarFill(style.smoothFill)
+    if not draft then
+        M.style = style
+        D.UseBarFill(style.smoothFill)
+    end
+    return style
 end
 
 function D.MarkAll()
@@ -735,9 +734,9 @@ local function Movers()
     movers = {}
     local label = S.BlizzardText("DAMAGE_METER_LABEL", "Damage meter")
     for i = 1, D.MAX do
-        local index = i
-        local keys = D.KEYS[i]
+        local index, keys = i, D.KEYS[i]
         movers[i] = {
+            openSettings = function() return NS.Menu.OpenMeterWindow(index) end,
             elementID = "window" .. i, label = format("%s %d", label, i), point = "BOTTOMRIGHT", order = 900 + i,
             xKey = keys.X, yKey = keys.Y,
             getFrame = function()
@@ -777,6 +776,7 @@ local function Movers()
         }
     end
     movers.timer = {
+        openSettings = function() return NS.Menu.OpenMeterWindow("timer") end,
         label = "Combat timer", point = "CENTER", order = 906, xKey = "timerX", yKey = "timerY",
         getFrame = function() return M.timerFrame end,
         isEnabled = function() return M.config.combatTime and M.config.timer == true and M.config.timerAnchor == 1 end,
