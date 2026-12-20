@@ -72,6 +72,30 @@ Load("../tools/fixtures/appearance_safety.lua")
 Load("Adapters/ForeverGroupFinder.lua")
 Load("Rendering/ScrollMotion.lua")
 local Motion = NS.ScrollMotion
+-- The map's recycled list can acquire a different scrollbar without a
+-- new controller. Resolve the current identities during each lease check.
+do
+    local old, slot = QuestMapDetailsScrollFrame, QuestScrollFrame
+    local first, replacement = Frame(), Frame()
+    QuestMapDetailsScrollFrame = { ScrollBar = first }
+    local instructions = 0
+    debug.sethook(function() instructions = instructions + 100 end, "", 100)
+    for i = 1, 100 do Motion.IsQuestScroll(first) end
+    debug.sethook()
+    print(("100 map scroll classifications: %d instructions"):format(instructions))
+    Check(instructions < 24500, ("map scroll classification repeated field dispatch (%d instructions)"):format(instructions))
+    Check(Motion.IsQuestScroll(first), "quest details scrollbar was not recognized")
+    QuestMapDetailsScrollFrame.ScrollBar = replacement
+    Check(not Motion.IsQuestScroll(first) and Motion.IsQuestScroll(replacement), "stale quest scrollbar identity")
+    QuestMapDetailsScrollFrame.ScrollBar = secret
+    Check(not Motion.IsQuestScroll(replacement), "restricted scrollbar was reused")
+    QuestMapDetailsScrollFrame = secret
+    Check(not Motion.IsQuestScroll(replacement), "restricted quest frame was reused")
+    QuestScrollFrame = { ScrollBar = first }
+    local named, nativeOnly = Motion.IsQuestScroll(first)
+    Check((named and nativeOnly or false) == NS.Client.isForever, "Forever quest list ownership changed")
+    QuestMapDetailsScrollFrame, QuestScrollFrame = old, slot
+end
 local function Changed(key)
     listeners[Motion](Motion, "motion", key or "smoothScrolling")
 end
@@ -377,8 +401,8 @@ reacquired:Fire("OnShow")
 Check(reacquired.canInterpolateScroll, "reacquired controller lost smooth scrolling")
 Motion.ReleaseOwner("new-owner")
 Check(reacquired.canInterpolateScroll == false, "reacquired controller lost its original native baseline")
--- Visible combat work reads the configuration once and asks
--- each controller IsForbidden twice (Safe), not again for its flag.
+-- GetProtection handles the single forbidden check per visible controller.
+-- The combat edge shares the configuration and leaves native flags intact.
 do
     local edge, reads = {}, 0
     for i = 1, 8 do
@@ -397,7 +421,7 @@ do
     end
     setmetatable(NS.DB.theme, nil)
     Check(configurationReads == 1, "a combat edge read the configuration once per controller")
-    Check(reads == 2 * #edge, "a combat edge asked IsForbidden more than twice per controller")
+    Check(reads == #edge, ("expected one access check per controller, got %d checks for %d"):format(reads, #edge))
     for i = 1, #edge do Check(edge[i].canInterpolateScroll == true, "a combat edge changed a controller's flag") end
     Motion.ReleaseOwner("edge")
 end

@@ -216,30 +216,24 @@ local Partner
 -- These ScrollFrameTemplate pages reset their native bar synchronously after
 -- replacing quest content. The map detail reset also precedes SetMapID, so
 -- keep that native interpolation flag under Blizzard ownership.
-local questScrollNames = {
-    "QuestDetailScrollFrame", "QuestProgressScrollFrame", "QuestRewardScrollFrame",
-    "QuestGreetingScrollFrame", "QuestLogPopupDetailFrameScrollFrame", "QuestMapDetailsScrollFrame",
-}
-local function IsScrollFrame(target, name)
-    local frame = Safety.Field(_G, name)
-    if not Safety.Public(frame) or type(frame) ~= "table" then return false end
-    local bar = Safety.Field(frame, "ScrollBar")
-    return target == frame or Safety.Public(bar) and target == bar
-end
-
-local function IsNativeQuestList(target)
-    return NS.Client.isForever and IsScrollFrame(target, "QuestScrollFrame")
+-- A named frame and its partner can both change on a warm reopen.
+-- Read the live fields directly. Do not retain frame or scrollbar identities.
+local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
+local function IsScrollFrame(target, frame)
+    if IsSecret(frame) or type(frame) ~= "table" then return false end
+    if target == frame then return true end
+    local bar = frame.ScrollBar
+    return not IsSecret(bar) and target == bar
 end
 
 -- The second result also excludes Forever's map-side list from legacy
 -- render easing. Its native scrollbar already owns the wheel and offsets.
 local function IsNamedQuestScroll(target)
     if not Safety.Public(target) or target == nil then return false end
-    if IsNativeQuestList(target) then return true, true end
-    for index = 1, #questScrollNames do
-        if IsScrollFrame(target, questScrollNames[index]) then return true end
-    end
-    return false
+    if NS.Client.isForever and IsScrollFrame(target, QuestScrollFrame) then return true, true end
+    return IsScrollFrame(target, QuestDetailScrollFrame) or IsScrollFrame(target, QuestProgressScrollFrame)
+        or IsScrollFrame(target, QuestRewardScrollFrame) or IsScrollFrame(target, QuestGreetingScrollFrame)
+        or IsScrollFrame(target, QuestLogPopupDetailFrameScrollFrame) or IsScrollFrame(target, QuestMapDetailsScrollFrame)
 end
 
 -- The legacy renderer also discovers the campaign and map legend scroll frames.
@@ -255,7 +249,7 @@ end
 -- mailbox easing must therefore use the render-only ScrollFrame observer.
 function ScrollMotion.IsMailScroll(target)
     if not NS.Client.isForever or not Safety.Public(target) or target == nil then return false end
-    return IsScrollFrame(target, "SendMailScrollFrame") or IsScrollFrame(target, "OpenMailScrollFrame")
+    return IsScrollFrame(target, SendMailScrollFrame) or IsScrollFrame(target, OpenMailScrollFrame)
 end
 local visible, pendingRestore, pendingPause = {}, {}, {}
 
@@ -266,7 +260,8 @@ local function SyncVisible(state)
 end
 
 local function Safe(target)
-    return Safety.Public(target) and not Safety.IsForbidden(target) and not Safety.GetProtection(target)
+    -- GetProtection already treats forbidden or secret answers as protected.
+    return Safety.Public(target) and type(target) == "table" and not Safety.GetProtection(target)
         and not Safety.IsCompositorManaged(target)
 end
 
@@ -688,14 +683,14 @@ end
 -- A controller can move between ordinary and native-render lists without
 -- changing partners. Re-evaluate its route before trusting either lease.
 function ScrollMotion.IsTracked(target, owner)
-    if owner == nil or not Safety.Public(target) or type(target) ~= "table" or not Safe(target) then return false end
+    if owner == nil or not Safe(target) then return false end
     local partner = Partner(target)
     return not Refused(target, partner) and (not partner or Safe(partner))
         and WarmLease(target, owner, partner, NativeRoute(target, partner))
 end
 
 function ScrollMotion.Track(target, owner, ownedPreview)
-    if owner == nil or not Safety.Public(target) or type(target) ~= "table" or not Safe(target) then return false end
+    if owner == nil or not Safe(target) then return false end
     local partner = Partner(target)
     if Refused(target, partner) then return false end
     local native = NativeRoute(target, partner)
