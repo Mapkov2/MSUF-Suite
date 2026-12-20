@@ -191,6 +191,22 @@ Check(not registerSearch or control and control.kind == "slider" and control.set
 Click(tiles[2])
 Settle()
 -- A drag over every step: one write per step it reaches, one undo step over every addon.
+-- Use the real Skin painters with a square base look. The same mini and full scenes must change in place.
+local previousSkin, enabled = env.MapkoSkin, Suite.Skin.enabled
+local engine = { addonName = "MSUF_Suite_Skin", path = "", Client = { isForever = arg[2] == "Forever" },
+    Registry = { NotifyListeners = function() end } }
+env.Enum.UITextureSliceMode = env.Enum.UITextureSliceMode or { Stretched = 1 }
+function F.mw.world.widgets.Methods:SetTextureSliceMargins(...) self.textureSliceMargins = { ... } end
+function F.mw.world.widgets.Methods:SetTextureSliceMode(mode) self.textureSliceMode = mode end
+for _, file in ipairs({ "Core/Defaults", "Core/DefaultsLooks", "Rendering/Geometry" }) do
+    assert(F.mw.world:LoadFile(root .. "/MSUF_Suite_Skin/" .. file .. ".lua", engine.addonName, engine))
+end
+engine.DB = engine.CopyValue(engine.Defaults)
+engine.DB.theme.look = "modernUI2010"
+engine.DB.geometry.family, engine.DB.geometry.controlShape = "square", "square"
+env.MapkoSkin, Suite.Skin.enabled = engine, true
+local mini = tiles[2].picture.scene
+local seenButtons, expectedRadii = {}, { 6, 8, 16, 20, 24 }
 steps = #M.historyUndo
 local writes, set = 0, P.Set
 P.Set = function(...) writes = writes + 1 return set(...) end
@@ -200,6 +216,15 @@ for index, value in ipairs({ 1.4, 2.3, 2.6, 4.4, 4.6, 5 }) do
     local step = math.min(index, 5)
     Check(P.Get(ID, "roundness") == step and slider:GetValue() == step and round.text:GetText() == Tr(names[step]),
         "the Roundness slider did not snap " .. value .. " to " .. names[step])
+    Settle()
+    local window, button = PieceOf("bags").fill.geometry, PieceOf("controls").fill.geometry
+    Check(window and window.shape == "round" and window.radius == expectedRadii[step] and mini.pieces[1].fill.geometry == window,
+        "Rounded retained a square or stale window in the tile or preview at step " .. step)
+    local menu = PieceOf("windows").fill.geometry
+    Check(menu and menu.shape == "round" and menu.radius == window.radius, "the menu preview missed Roundness step " .. step)
+    Check(button and button == mini.pieces[4].fill.geometry and (not seenButtons[button] or seenButtons[button] == step),
+        "the tile and preview did not follow control strength " .. step)
+    seenButtons[button] = step
 end
 local after, commit = M.MenuTimer.After
 M.MenuTimer.After = function(delay, fn) assert(delay == 0 and not commit) commit = fn end
@@ -209,6 +234,13 @@ Check(commit, "the drag's release commits no undo step")()
 Check(writes == 5 and #M.historyUndo == steps + 1, ("the drag is not one undo step of five writes (%d writes, %d steps)")
     :format(writes, #M.historyUndo - steps))
 Check(not v2 or CoreStrength() == 5, "MSUF's corner strength did not follow the drag")
+engine.DB.geometry.roundWindows, engine.DB.geometry.windowRadius, engine.DB.geometry.controlShape = true, 12, "continuous"
+P.Refresh()
+Settle()
+Check(PieceOf("bags").fill.geometry.radius == 12 and PieceOf("windows").fill.geometry.radius == 12
+    and PieceOf("controls").fill.geometry.shape == "continuous" and mini.pieces[1].fill.geometry.radius == 24,
+    "the full scene ignored Skin overrides or the family tile adopted them")
+env.MapkoSkin, Suite.Skin.enabled = previousSkin, enabled
 Check(M.Undo() and P.Get(ID, "roundness") == 3 and (not v2 or CoreStrength() == 3),
     "the drag's undo did not restore the Roundness and MSUF's corner strength")
 Shape.Pass()

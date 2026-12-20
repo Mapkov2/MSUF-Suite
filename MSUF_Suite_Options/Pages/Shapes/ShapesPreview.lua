@@ -47,6 +47,9 @@ Scene.FULL = { width = 560, height = 540,
     { "bar", 280, 342, 260, 18, target = "damageMeter", color = METER[4], value = .72, text = "4. Thrynn" },
     { "panel", 0, 316, 250, 120, target = "chat",
         lines = { "[Thrynn]: tank for Ara-Kara +12", "[Guild] Sylvia: gz on the trinket!", "Mapko says: on my way" } },
+    { "window", 270, 390, 280, 112, target = "windows", title = P.Tr("Settings"), close = true },
+    { "button", 294, 416, 232, 32, target = "controls", text = P.Tr("Bags"), fill = "accent" },
+    { "button", 294, 454, 232, 32, target = "controls", text = P.Tr("Action bars") },
     { "bar", 0, 522, 550, 10, target = "hud", color = XP, value = .64 },
 }
 
@@ -72,24 +75,33 @@ local function PaintBox(box, geometry, fill, edge)
 end
 
 local PAINT = {}
-function PAINT.window(piece, family, size, lean)
-    PaintBox(piece, Skin.GetWindowShape(family, size, lean), piece.color)
+function PAINT.window(piece, family, size, lean, target)
+    local geometry
+    if target == "windows" then
+        geometry = Skin.GetOwnedWindowGeometry()
+    elseif target and Shape.RoundedBySkin(target) then
+        geometry = Skin.GetRoundedWindowGeometry()
+    else
+        geometry = Skin.GetWindowShape(family, size, lean)
+    end
+    PaintBox(piece, geometry, piece.color)
 end
 PAINT.panel = PAINT.window
 
--- target: the preview's (nil in a family tile). Its own Square draws plain, as in the game (ShapeArt.ControlFor).
-local function Control(height, family, lean, target)
+-- Family tiles show their own step. The full scene also respects a manual Skin control shape.
+local function Control(height, family, size, lean, target)
     if target and family == "square" and Shape.IsExplicit(target) then return nil end
-    return Skin.GetOwnedControlGeometry(height, family, lean)
+    if target and Skin.WindowsEnabled() then return Skin.GetOwnedControlGeometry(height) end
+    return Skin.GetOwnedControlGeometry(height, family, lean, size)
 end
 
-function PAINT.button(piece, family, _, lean, target)
-    PaintBox(piece, Control(piece.size, family, lean, target), T.colors.header)
+function PAINT.button(piece, family, size, lean, target)
+    PaintBox(piece, Control(piece.size, family, size, lean, target), Color(piece.color) or T.colors.header)
 end
 
-function PAINT.toggle(piece, family, _, lean, target)
-    PaintBox(piece, Control(piece.size, family, lean, target), T.colors.accent)
-    PaintBox(piece.knob, Control(piece.size - 4, family, lean, target), T.colors.title)
+function PAINT.toggle(piece, family, size, lean, target)
+    PaintBox(piece, Control(piece.size, family, size, lean, target), T.colors.accent)
+    PaintBox(piece.knob, Control(piece.size - 4, family, size, lean, target), T.colors.title)
 end
 
 function PAINT.bar(piece, family, size, lean)
@@ -146,15 +158,15 @@ local BUILD = {}
 function BUILD.window(scene, spec)
     local box = Add(scene, Place(Box(scene.frame), scene.frame, spec[2], spec[3], spec[4], spec[5]), spec[1], spec)
     box.color = spec.fill
-    if spec.title then Text(box, spec.title, "GameFontNormalSmall") end
-    if spec.close then Text(box, "×", "GameFontHighlight", "TOPRIGHT", -8, -4) end
+    if spec.title then Text(box, spec.title, "GameFontNormalSmall", "TOPLEFT", 16, -6) end
+    if spec.close then Text(box, "×", "GameFontHighlight", "TOPRIGHT", -16, -4) end
     for index, line in ipairs(spec.lines or {}) do Text(box, line, nil, "TOPLEFT", 8, -6 - (index - 1) * 16) end
 end
 BUILD.panel = BUILD.window
 
 function BUILD.button(scene, spec)
     local box = Add(scene, Place(Box(scene.frame), scene.frame, spec[2], spec[3], spec[4], spec[5]), "button", spec)
-    box.size = spec[5]
+    box.size, box.color = spec[5], spec.fill
     Text(box, spec.text, nil, "CENTER", 0, 0)
 end
 
@@ -184,10 +196,9 @@ function BUILD.icons(scene, spec)
     local size = spec[4]
     for index = 1, spec.count do
         local icon = Place(CreateFrame("Frame", nil, scene.frame), scene.frame, spec[2] + (index - 1) * (size + 6), spec[3], size, size)
-        icon.art = icon:CreateTexture(nil, "ARTWORK")
+        icon.art = P.Suite.PrepareIconTexture(icon:CreateTexture(nil, "ARTWORK"), true)
         icon.art:SetAllPoints()
         icon.art:SetTexture(ICONS[index])
-        icon.art:SetTexCoord(.08, .92, .08, .92)
         Add(scene, icon, "icon", spec)
     end
 end

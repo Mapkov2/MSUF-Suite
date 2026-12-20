@@ -113,12 +113,8 @@ function Skin.LoadLegacyDatabase()
     return type(_G.MapkoSkinDB) == "table"
 end
 
--- The Shapes page's families for the Skin's own windows and menus and for its buttons, switches and inputs (nil
--- keeps today's look, "square" drops the corner) and whether each is the target's own choice, which wins over the
--- Skin's Round all windows and its control shape; the windows' strength step 1-5 and slant lean 1-2. One settings
--- signal: each surface repaints at its next show (Surface.Ensure), none all at once. Values set before the engine
--- loads wait for it (PrepareSkinDatabase).
-local suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls, suiteUnpushed
+-- Own choices override the Skin's defaults. Separate window and control strengths survive a late engine load.
+local suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls, suiteRoundness, suiteUnpushed
 local function NotifySuiteShapes() LoadedEngine().Registry.NotifyListeners("geometry", "suiteShapes") end
 
 -- The shapes are plain data and land at once, so a module that applies next
@@ -128,18 +124,18 @@ local function QueueSuiteShapes()
     local engine = suiteUnpushed and LoadedEngine()
     if not engine then return end
     suiteUnpushed = nil
-    if engine.Geometry.SetSuiteShapes(suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls) then
+    if engine.Geometry.SetSuiteShapes(suiteWindow, suiteControl, suiteSize, suiteLean, suiteOwnWindows, suiteOwnControls, suiteRoundness) then
         Suite.AppearancePrimitives.CombatGate.RunOrDefer("suiteShapes", NotifySuiteShapes)
     end
 end
 
-function Skin.ApplySuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls)
+function Skin.ApplySuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls, roundness)
     if suiteWindow == windowFamily and suiteControl == controlFamily and suiteSize == size and suiteLean == lean
-        and suiteOwnWindows == ownWindows and suiteOwnControls == ownControls then
+        and suiteOwnWindows == ownWindows and suiteOwnControls == ownControls and suiteRoundness == roundness then
         return false
     end
     suiteWindow, suiteControl, suiteSize, suiteLean, suiteUnpushed = windowFamily, controlFamily, size, lean, true
-    suiteOwnWindows, suiteOwnControls = ownWindows, ownControls
+    suiteOwnWindows, suiteOwnControls, suiteRoundness = ownWindows, ownControls, roundness
     QueueSuiteShapes()
     return true
 end
@@ -241,24 +237,20 @@ function Skin.GetWindowShape(family, size, lean, most)
     local key = (slanted and lean * 32 or 0) + radius
     local spec = windowSpecs[key]
     if not spec then
-        spec = { role = "panel", shape = slanted and SLANT_SHAPES[lean] or nil, radius = radius, border = 0, outside = true }
+        spec = { role = "panel", shape = slanted and SLANT_SHAPES[lean] or nil, roundedWindow = not slanted,
+            radius = radius, border = 0, outside = true }
         windowSpecs[key] = spec
     end
     return OwnedShape(spec, true)
 end
 
--- Controls take the shape of the Skin's buttons in Blizzard windows
--- (CommonArt.lua BUTTON_SPEC: the control shape with 4 px corners, or the
--- Shapes page's), with a pill as tall as the control and a 1 px edge for a
--- selection. family "square" keeps the Skin's own control shape (today's
--- look), "rounded" a pill, "slanted" slanted caps of that lean (these two
--- also while Blizzard windows are unskinned).
-local CONTROL_SHAPES = { rounded = { "pill", "pill" }, slanted = { "slantcap1", "slantcap2" } }
+-- Each rounded step has its own cached spec, even when the global controls follow another family.
+local CONTROL_SHAPES = { "slantcap1", "slantcap2" }
 local ownedControls = {}
-function Skin.GetOwnedControlGeometry(height, family, lean)
-    local shapes = CONTROL_SHAPES[family]
-    local shape = shapes and shapes[lean == 2 and 2 or 1]
-    local key = shape or family == "square" and "square" or "follow"
+function Skin.GetOwnedControlGeometry(height, family, lean, size)
+    local roundness = family == "rounded" and (size or Suite.Shape.Strength(family)) or nil
+    local shape = roundness and "round" or family == "slanted" and CONTROL_SHAPES[lean == 2 and 2 or 1] or nil
+    local key = roundness or shape or family == "square" and "square" or "follow"
     local byHeight = ownedControls[key]
     if not byHeight then
         byHeight = {}
@@ -267,7 +259,7 @@ function Skin.GetOwnedControlGeometry(height, family, lean)
     local spec = byHeight[height]
     if not spec then
         spec = { role = "button", shape = shape, useControlShape = shape == nil, skinControlShape = key == "square",
-            radius = 4, border = 1, pillHeight = height }
+            radius = 4, border = 1, pillHeight = height, roundness = roundness }
         byHeight[height] = spec
     end
     return OwnedShape(spec, shape ~= nil)

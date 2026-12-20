@@ -147,6 +147,20 @@ skin.DB.geometry.controlShape, suiteCore.Skin.enabled = "pill", true
 Check(suiteCore.Skin.GetOwnedControlGeometry(24).shape == "slantcap2", "an owned control under a pill look missed the slant")
 skin.DB.theme.look = "custom"
 Check(suiteCore.Skin.GetOwnedControlGeometry(24).shape == "pill", "the owned control cache kept the old look reference")
+-- Module controls can be Rounded under a Slanted page. Neither the global shape cache nor a square
+-- skin may collapse their steps. Repeated reads must return the same geometry.
+skin.DB.geometry.family = "square"
+local seenButtons = {}
+for step, radius in ipairs({ 6, 8, 16, 20, 24 }) do
+    local g = suiteCore.Skin.GetWindowShape("rounded", step, 1)
+    Check(g.shape == "round" and g.radius == radius and g.outside and Exists(g.outside),
+        "square look lost the rounded window or focus cutout at " .. step)
+    local control = suiteCore.Skin.GetOwnedControlGeometry(20, "rounded", 1, step)
+    Check(not seenButtons[control] and Exists(control.fill) and Exists(control.edge)
+        and control == suiteCore.Skin.GetOwnedControlGeometry(20, "rounded", 2, step),
+        "compact rounded button has no distinct, stable geometry at step " .. step)
+    seenButtons[control] = true
+end
 MapkoSkin, suiteCore.Skin.enabled = nil, false
 skin.DB = nil
 Geometry.SetSuiteShapes(nil, nil, 2, 1)

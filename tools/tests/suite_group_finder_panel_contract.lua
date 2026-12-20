@@ -795,9 +795,9 @@ panel.scripts.OnHide(panel); panel.scripts.OnShow(panel); e:Flush(); m:Refresh()
 Check(used.ShapeOwnedTexture + used.MaskOwnedWindow == work and Framed("continuous_r8", 9.5, looks[1]),
     "an unchanged shape was applied again")
 -- The group finder's own Shape (target "groupFinder"): Square draws the frame and its controls square, with no
--- Skin corner, Rounded takes the Shapes window shape and pills, Like everything the shell again.
+-- Skin corner, Rounded takes the window and control strengths, Like everything the shell again.
 local shapes, own, revision = NS.Shape, nil, 0
-local follows = { shapes.Family, shapes.IsExplicit, shapes.Revision }
+local follows = { shapes.Family, shapes.IsExplicit, shapes.Revision, shapes.Size }
 shapes.Family = function() return own or "square" end
 shapes.IsExplicit = function() return own ~= nil end
 shapes.Revision = function() return revision end
@@ -809,7 +809,16 @@ Own("square")
 Check(m.edges[1].shown and not m.mask.active and not m.outline.shown and Square(looks[1]),
     "its own Square kept the shell or a Skin control corner")
 Own("rounded")
-Check(Framed("continuous_r16", 19.5, looks[1]) and Controls("pill_h20", PILL), "its own Rounded did not shape the panel")
+Check(Framed("continuous_r8", 9.5, looks[1]) and Controls("round_r4", R4), "rounded step 2 should use 8 px")
+-- The shared square fixture supplies step 2. SuiteWindowRadius uses step 3 for 16 px.
+shapes.Size = function() return 3 end
+Own("rounded")
+Check(Framed("continuous_r16", 19.5, looks[1]) and Controls("round_r6", R4), "its own Rounded did not shape the panel")
+shapes.Size = function() return 5 end
+Own("rounded")
+Check(Framed("continuous_r24", 27.5, looks[1]) and Controls("pill_h20", PILL), "Strong did not fully round the controls")
+shapes.Size = function() return 3 end
+Own("rounded")
 -- A Suite ring for a thicker border takes the Skin's 2 px edge of the same shape.
 Skin.ShapeOwnedTexture(m.outline, m.shape, 2)
 Check(Shaped(m.outline, "continuous_r16_edge2.png", { 19.5, 19.5, 19.5, 19.5 }) and OnDisk("continuous_r16_edge2.png"),
@@ -817,7 +826,7 @@ Check(Shaped(m.outline, "continuous_r16_edge2.png", { 19.5, 19.5, 19.5, 19.5 }) 
 Skin.ShapeOwnedTexture(m.outline, m.shape, true)
 Own(nil)
 Check(Framed("continuous_r8", 9.5, looks[1]) and Controls("round_r4", R4), "Like everything did not bring the shell back")
-shapes.Family, shapes.IsExplicit, shapes.Revision = follows[1], follows[2], follows[3]
+shapes.Family, shapes.IsExplicit, shapes.Revision, shapes.Size = unpack(follows)
 -- A setting reaches the open panel only through the bridge's appearance hook
 -- (it applies the module, so Refresh runs): never by polling or a redraw.
 local applied, geometry = 0, engine.DB.geometry

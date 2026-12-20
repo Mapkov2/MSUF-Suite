@@ -73,6 +73,7 @@ MSUF_EditModeAPI = {
 UIParent = {}
 Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridge.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridgeScale.lua")
+Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridgeShapes.lua")
 Suite.Suite.RGB = Suite.RGB
 _G.MSUFSuite = Suite
 assert(Suite.Database.Initialize(nil))

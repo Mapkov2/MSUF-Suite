@@ -993,7 +993,7 @@ SecureHandlerExecute, SecureHandlerSetFrameRef, RegisterStateDriver =
 C_Secrets = { ShouldAurasBeSecret = function() return false end }
 C_UnitAuras = C_UnitAuras or {}
 C_DamageMeter = { GetCombatSessionFromType = function() end }
-Enum = { DamageMeterType = { DamageDone = 0 }, SpellBookSpellBank = { Player = 0 },
+Enum = { DamageMeterType = { DamageDone = 0 }, SpellBookSpellBank = { Player = 0 }, UITextureSliceMode = { Stretched = 0 },
     StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
     GameRule = { PersonalResourceDisplayDisabled = 5 } }
 PowerBarColor = { MANA = { r = 0.1, g = 0.4, b = 1 } }
@@ -2407,6 +2407,18 @@ end
 -- The suite ships English pages and never writes into MSUF's locale table.
 assert(rawget(L, "Interface") == nil, "suite wrote a translation into MSUF's locale table")
 assert(rawget(L, "Enable module") == "MSUF-eigene Übersetzung", "suite changed an MSUF translation")
+
+-- The Shapes inventory includes the Aura icons dropdown only when the host offers that part.
+do
+    local frames = {
+        version = 2,
+        Parts = function() return { "unitFrames" } end,
+        Label = function(part) return part == "auras" and "Aura icons" or part == "unitFrames" and "Unit frames" or nil end,
+        Get = function() return "square" end,
+        Revision = function() return 0 end,
+    }
+    Suite.HostBridge.FrameShapes = function() return frames end
+end
 
 -- Build every page and collect the keys its controls read.
 local contexts = {}
@@ -4807,11 +4819,10 @@ assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin"
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", skin)
 assert(skin.Defaults.theme.look == "cleanModern" and skin.Defaults.theme.preset == "cleanModern")
 skin.DB = skin.CopyValue(skin.Defaults)
--- The Shapes page reads the look's control shape (Shape.lua Legacy) and pushes its shapes to the engine; the
--- look cards draw their plates through Resolve and ConfigureShape.
-skin.Geometry = { SetSuiteShapes = function() return false end,
-    LookControlShape = function() return skin.Defaults.geometry.controlShape end,
-    Resolve = function(spec) return spec end, ConfigureShape = function() end }
+-- Use the skin's real window radii and shape revisions for the menu and its previews.
+skin.path = "Interface\\AddOns\\MSUF_Suite_Skin\\"
+assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/Geometry.lua"))("MSUF_Suite_Skin", skin)
+skin.Geometry.ConfigureShape = function() end
 local previewSurfaces = {}
 skin.Surface = { Attach = function(frame, spec) previewSurfaces[#previewSurfaces + 1] = spec.role; return frame end }
 skin.Surface.SkinOwnedButton = skin.Surface.Attach

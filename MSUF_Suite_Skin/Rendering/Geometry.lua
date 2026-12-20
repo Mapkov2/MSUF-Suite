@@ -25,7 +25,7 @@ local radiusSetSource, radiusSet = nil, nil
 -- Corner px per strength step (Roundness, Slant strength): 16 px is step 3.
 local SUITE_WINDOW_RADII = { rounded = { 6, 8, 16, 20, 24 }, slanted = { 8, 12, 16, 20, 24 } }
 local SLANT_SHAPES, CAP_SHAPES = { "slant1", "slant2" }, { "slantcap1", "slantcap2" }
-local suiteWindowRadius, suiteWindowShape, suiteControlShape
+local suiteWindowRadius, suiteWindowShape, suiteControlShape, suiteControlRoundness
 local suiteWindowOwn, suiteControlOwn = false, false
 local suiteRevision = 0
 
@@ -150,18 +150,30 @@ function Geometry.LookControlShape()
     return lookControlShape
 end
 
+-- The 12 px asset needs 31 px for its two slice margins. Shorter controls start
+-- with a tighter squircle and stop at 8 px before the full-height pill.
+local ROUND_RADII, COMPACT_RADII = { 4, 6, 8, 12 }, { 4, 4, 6, 8 }
+local function RoundedControl(step, height)
+    if step == 5 then return "pill" end
+    if (height or 24) >= 31 then return "round", ROUND_RADII[step] end
+    return step == 1 and "squircle" or "round", COMPACT_RADII[step]
+end
+
 -- skinControlShape: the Skin's own control shape, never the Suite's. A
 -- control shape the Skin user changed from the look's wins over a Suite
 -- family the controls only follow; their own choice wins over it.
 local function ShapeFor(spec, geometry)
     local shape = spec.shape
+    if spec.roundness then return RoundedControl(spec.roundness, spec.pillHeight) end
     if spec.useControlShape then
         shape = geometry.controlShape
         if suiteControlShape and not spec.skinControlShape and (suiteControlOwn or shape == Geometry.LookControlShape()) then
+            if suiteControlRoundness then return RoundedControl(suiteControlRoundness, spec.pillHeight) end
             shape = suiteControlShape
         end
     end
     shape = shape or geometry.family
+    if shape == "square" and spec.roundedWindow then return "round" end
     if not validShapes[shape] then shape = "continuous" end
     return shape
 end
@@ -206,7 +218,8 @@ function Geometry.Resolve(spec)
     end
     border = borderSet[border] or ClosestValue(borderSource, border)
 
-    local shape, windowRadius = WindowCorner(spec, geometry, ShapeFor(spec, geometry))
+    local family, controlRadius = ShapeFor(spec, geometry)
+    local shape, windowRadius = WindowCorner(spec, geometry, family)
     local cap = capShapes[shape]
     local extent
     if cap then
@@ -220,7 +233,7 @@ function Geometry.Resolve(spec)
             radiusSetSource = radiusSource
             radiusSet = BuildExactSet(radiusSource)
         end
-        local radius = windowRadius or spec.radius or geometry.radius
+        local radius = windowRadius or controlRadius or spec.radius or geometry.radius
         extent = radiusSet[radius] or ClosestValue(radiusSource, radius)
     end
     local slice = spec.slice ~= false
@@ -248,19 +261,21 @@ end
 
 -- Returns whether the shapes changed; size: the windows' strength step (SuiteWindowRadius), lean 1-2;
 -- ownWindows, ownControls: the family is the target's own choice.
-function Geometry.SetSuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls)
+function Geometry.SetSuiteShapes(windowFamily, controlFamily, size, lean, ownWindows, ownControls, roundness)
     local slant = lean == 2 and 2 or 1
     local radius = Geometry.SuiteWindowRadius(windowFamily, size)
     local windowShape = windowFamily == "slanted" and SLANT_SHAPES[slant] or windowFamily == "square" and "square" or nil
-    local controlShape = controlFamily == "rounded" and "pill" or controlFamily == "slanted" and CAP_SHAPES[slant]
+    roundness = controlFamily == "rounded" and (roundness or size or 3) or nil
+    local controlShape = roundness and "round" or controlFamily == "slanted" and CAP_SHAPES[slant]
         or controlFamily == "square" and "square" or nil
     local windowOwn = (radius or windowShape) ~= nil and ownWindows == true
     local controlOwn = controlShape ~= nil and ownControls == true
     if radius == suiteWindowRadius and windowShape == suiteWindowShape and controlShape == suiteControlShape
-        and windowOwn == suiteWindowOwn and controlOwn == suiteControlOwn then
+        and windowOwn == suiteWindowOwn and controlOwn == suiteControlOwn and roundness == suiteControlRoundness then
         return false
     end
     suiteWindowRadius, suiteWindowShape, suiteControlShape = radius, windowShape, controlShape
+    suiteControlRoundness = roundness
     suiteWindowOwn, suiteControlOwn = windowOwn, controlOwn
     suiteRevision = suiteRevision + 1
     return true

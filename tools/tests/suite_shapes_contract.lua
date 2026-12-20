@@ -36,7 +36,9 @@ NS.Skin = { LoadedEngine = function() return loaded end, WindowsEnabled = functi
         return family ~= "square" and table.concat({ family, size, lean }, " ") or nil
     end,
     GetOwnedControlGeometry = function(height, family, lean) return table.concat({ height, family, lean }, " ") end }
-function NS.Skin.ApplySuiteShapes(windows, controls, size, lean, ownWindows, ownControls)
+local controlRoundness
+function NS.Skin.ApplySuiteShapes(windows, controls, size, lean, ownWindows, ownControls, roundness)
+    controlRoundness = roundness
     local shapes = table.concat({ tostring(windows) .. (ownWindows and "!" or ""),
         tostring(controls) .. (ownControls and "!" or ""), size, lean }, " ")
     if shapes == skinHas then return end
@@ -261,6 +263,9 @@ assert(not Shape.RoundsAllWindows() and not Shape.RoundedBySkin("bags") and Art.
 Set("shapes", "windowsShape", 4)
 assert(not Shape.RoundsAllWindows() and Art.WindowFor("bags") == "rounded 3 1", "Round all windows won over the "
     .. "windows' own Slanted")
+Set("shapes", "roundness", 5)
+assert(controlRoundness == 5 and Shape.Size("windows") == 3, "slanted windows swallowed the controls' Roundness")
+Set("shapes", "roundness", 3)
 Set("shapes", "windowsShape", 1)
 assert(Shape.RoundsAllWindows() and Art.WindowFor("bags") == "round all windows", "Like everything lost Round all windows")
 engine.DB.geometry.roundWindows = false

@@ -246,7 +246,7 @@ end
 -- The skin draws the windows and controls (Skin.ApplySuiteShapes, MapkoSkin.lua, ignores a repeat). It takes their
 -- shapes before any module that paints with them applies, and whether each is the target's own: that wins over the
 -- Skin's own shape settings. A Square they only follow is nil, today's look; an own Square draws no corner. The
--- strength is the windows' (they may keep another family than the page).
+-- window strength and control roundness can belong to different families.
 local function SkinFamily(id)
     local family = Shape.Family(id)
     local own = Target(id).own ~= LIKE
@@ -256,7 +256,8 @@ end
 local function PushSkin()
     local windows, ownWindows = SkinFamily("windows")
     local controls, ownControls = SkinFamily("controls")
-    NS.Skin.ApplySuiteShapes(windows, controls, Shape.Size("windows"), Shape.Lean("windows"), ownWindows, ownControls)
+    NS.Skin.ApplySuiteShapes(windows, controls, Shape.Size("windows"), Shape.Lean("windows"), ownWindows, ownControls,
+        controls == "rounded" and Shape.Size("controls") or nil)
 end
 
 -- Whether a Suite target draws `family` or the aura icons' choice gives it: the Shapes page shows that family's

@@ -142,12 +142,12 @@ function Art.WindowFor(id)
 end
 
 -- Its controls `height` px tall (Skin.GetOwnedControlGeometry): a Square it follows keeps the Skin's own control
--- shape (today's look), an own Square is nil (plain square art), Rounded a pill, Slanted slanted caps of the lean.
+-- shape (today's look), an own Square is nil (plain square art), Rounded follows Roundness, Slanted takes the lean.
 -- Round all windows never shaped controls.
 function Art.ControlFor(id, height)
     local follow = Followed(id)
     if follow.explicit and follow.family == "square" then return nil end
-    return NS.Skin.GetOwnedControlGeometry(height, follow.family, follow.lean)
+    return NS.Skin.GetOwnedControlGeometry(height, follow.family, follow.lean, follow.size)
 end
 
 local sliced = setmetatable({}, { __mode = "k" })
