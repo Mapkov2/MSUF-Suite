@@ -127,7 +127,7 @@ function S.BagsPaintPreviewSlot(slot, c, item)
     end
     local function Texture(frame, layer, sublevel) return frame:CreateTexture(nil, layer, nil, sublevel) end
     Slots.Paint(slot, slot, c, not item.itemID, item.quality, Texture)
-    local shape = P.BagAppearance.shapes.slot
+    local shape = P.BagAppearance.previewShapes.slot
     if slot.iconShape ~= shape then Slots.Shape(slot, slot, shape) end
     slot.icon:SetAllPoints(slot)
     slot.icon:SetShown(item.itemID ~= nil)

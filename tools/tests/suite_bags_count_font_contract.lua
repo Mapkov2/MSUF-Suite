@@ -31,6 +31,7 @@ P.Text=function(parent,text,x,y,width)
 end
 P.M={AddTooltip=function(owner, title, description) owner.tooltip = { title, description } end, TrackRefresh=function(ctx,fn) ctx.refreshers[#ctx.refreshers+1]=fn end}
 P.MenuWorkspace={FitHeader=function(ui,height) ui.header:SetHeight(height) end}
+assert(loadfile(root.."/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("Options",P)
 assert(loadfile(root.."/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("Options",P)
 local ui={width=720,selected="bags",ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function() return true end}

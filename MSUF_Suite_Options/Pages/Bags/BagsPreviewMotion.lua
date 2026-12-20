@@ -19,7 +19,7 @@ local EDGES = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "T
 
 -- The animation mode the samples play now, nil while they snap.
 local function Mode()
-    local c = P.S.Config(ID)
+    local c = P.PreviewConfig(ID)
     local bridge = P.Suite.HostBridge
     local reduced = bridge.MenuReducedMotion()
     if reduced or P.Combat() or c.animationMode == P.Suite.BagsAnimation.OFF then return nil end
@@ -29,13 +29,13 @@ end
 local function Full(mode) return mode == P.Suite.BagsAnimation.FULL end
 
 local function Accent()
-    return P.S.RGB(P.S.Config(ID).accentColor)
+    return P.S.RGB(P.PreviewConfig(ID).accentColor)
 end
 
 ------------------------------------------------------------------ open reveal
 -- MSUF_Suite_Bags/Motion.lua:73-83: .12 s Simple, .18 s Full.
 local function Reveal(view, replay)
-    local c = P.S.Config(ID)
+    local c = P.PreviewConfig(ID)
     local stamp = tostring(view.selected) .. ":" .. tostring(c.inventoryView) .. ":" .. tostring(c.animationMode)
     if not replay and view.revealStamp == stamp then return end
     local first = view.revealStamp == nil
@@ -107,7 +107,7 @@ end
 
 local function TabTravel(view)
     local preview = view.preview
-    local index = P.S.Config(ID).inventoryView
+    local index = P.PreviewConfig(ID).inventoryView
     local target = preview.viewButtons and preview.viewButtons[index]
     if not (target and target:IsShown()) then
         if view.tabSelection then view.tabSelection.frame:Hide() end
@@ -138,7 +138,7 @@ end
 local function ResizeEase(view)
     local content = view.preview.content
     local width, height = content:GetWidth(), content:GetHeight()
-    local stamp = tostring(view.selected) .. ":" .. tostring(P.S.Config(ID).inventoryView)
+    local stamp = tostring(view.selected) .. ":" .. tostring(P.PreviewConfig(ID).inventoryView)
     local from = view.easeSize
     local same = view.easeStamp == stamp and view.easeExample == view.showcase
     view.easeExample = view.showcase

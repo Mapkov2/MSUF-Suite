@@ -40,16 +40,22 @@ end
 -- epoch goes up when the controls' shape changed, so a painted control compares it before it resolves its own.
 local shapes = { epoch = 0 }
 Appearance.shapes = shapes
+-- The menu paints its own window, slots and controls together. Its trial must
+-- never replace geometry used by live bag events while the dropdown is open.
+local sample = { epoch = 0 }
+Appearance.previewShapes = sample
 
-function Appearance.WindowShape()
+function Appearance.WindowShape(state, trial)
+    state = state or shapes
     local skin, shape, art = P.NS.Skin, P.NS.Shape, P.NS.ShapeArt
-    local family, lean = shape.Family(ID), shape.Lean(ID)
-    local panel, window = skin.GetWindowShape(family, shape.Size(ID), lean), art.WindowFor(ID)
+    local family, lean = shape.Family(ID, trial), shape.Lean(ID)
+    local size = trial and shape.Strength(family) or shape.Size(ID)
+    local panel, window = skin.GetWindowShape(family, size, lean), art.WindowFor(ID, trial)
     -- The Skin's geometries are new tables after any of its shape settings changed, so panel stands for them all.
-    if shapes.family ~= family or shapes.lean ~= lean or shapes.panel ~= panel then shapes.epoch = shapes.epoch + 1 end
-    shapes.window, shapes.panel, shapes.family, shapes.lean = window, panel, family, lean
-    shapes.contour = window and window ~= skin.GetRoundedWindowGeometry() and window or nil
-    shapes.slot = (art.Follow(ID))
+    if state.family ~= family or state.lean ~= lean or state.panel ~= panel then state.epoch = state.epoch + 1 end
+    state.window, state.panel, state.family, state.lean = window, panel, family, lean
+    state.contour = window and window ~= skin.GetRoundedWindowGeometry() and window or nil
+    state.slot, state.trial = art.Follow(ID, trial), trial
     return window
 end
 
@@ -66,14 +72,14 @@ local function PaintShadow(t, geometry, opacity)
     end
 end
 
-local function RoundChrome(t, shadowOpacity)
-    local geometry = Appearance.WindowShape()
+local function RoundChrome(t, shadowOpacity, state, trial)
+    local geometry = Appearance.WindowShape(state, trial)
     if geometry or t.roundedMask then
         t.roundedMask = P.NS.Skin.MaskOwnedWindow(t.shell, t.roundedMask, geometry,
             t[2], t[3], t[4], t[5], t.feather, t.closeFill, not t.combined and t[6] or nil)
     end
     local rounded = t.roundedMask and t.roundedMask.active == true or nil
-    t.contour = rounded and shapes.contour or nil
+    t.contour = rounded and state.contour or nil
     PaintShadow(t, rounded and geometry, shadowOpacity)
     if t.rounded ~= rounded then
         t.rounded = rounded
@@ -135,7 +141,7 @@ end
 
 -- Shared painters for the live bags, bank and menu sample. All regions passed
 -- here belong to the Suite; Blizzard retains the item buttons and their actions.
-function Appearance.Window(t, c)
+function Appearance.Window(t, c, state)
     local panel = t.combined and P.BagPresentation.IsPanel(c) and not t.combat or false
     P.BagPanelAppearance.Geometry(t, panel, t.goldBoth, panel and P.BagPresentation.Rail(c) or 0)
     local r, g, b = S.RGB(c.backgroundColor)
@@ -147,7 +153,7 @@ function Appearance.Window(t, c)
     t[3]:SetColorTexture(r + .025, g + .025, b + .025, (glass or panel) and .28 * opacity or opacity)
     t[4]:SetColorTexture(ar, ag, ab, panel and .12 or .24)
     if t[5] then t[5]:SetColorTexture(r * .7, g * .7, b * .7, (glass or panel) and .46 * opacity or opacity) end
-    local deferred = RoundChrome(t, shadowOpacity)
+    local deferred = RoundChrome(t, shadowOpacity, state or shapes, state and c.uiShape)
     PaintBorder(t, c, ar, ag, ab)
     if t.goldLabel then
         local font = S.ResolveFont(c.font)
@@ -160,10 +166,11 @@ end
 
 -- The bags' control shape at this height (ShapeArt.ControlFor: a pill or slanted caps), nil while square: the bags'
 -- square controls are today's flat colour, not the Skin's control shape.
-function Appearance.ControlShape(height)
-    local family = shapes.family
+function Appearance.ControlShape(height, state)
+    state = state or shapes
+    local family = state.family
     if not family or family == "square" then return nil end
-    return P.NS.ShapeArt.ControlFor(ID, height)
+    return P.NS.ShapeArt.ControlFor(ID, height, state.trial)
 end
 
 -- The height `frame`'s control shape is drawn for: its own while the bags are shaped, 0 (no client call) while
@@ -176,8 +183,8 @@ end
 -- A Suite control texture tinted in the control shape for its height, or today's flat colour while square; the
 -- shape is set again only when it changed. edge: the shape's 1 px edge. Returns the shape.
 local controlShapes = setmetatable({}, { __mode = "k" })
-function Appearance.PaintControl(texture, height, r, g, b, a, edge)
-    local shape = Appearance.ControlShape(height)
+function Appearance.PaintControl(texture, height, r, g, b, a, edge, state)
+    local shape = Appearance.ControlShape(height, state)
     if controlShapes[texture] ~= shape then
         P.NS.Skin.ShapeOwnedTexture(texture, shape, edge)
         controlShapes[texture] = shape
@@ -188,8 +195,8 @@ end
 
 -- A selection box (fill and four 1 px edges) in the control shape: a shaped ring replaces the square edges. The
 -- live view tabs and lists (TabSelection.lua) and the menu sample share it.
-function Appearance.PaintSelection(record, height, r, g, b)
-    local shape = Appearance.PaintControl(record.fill, height, r, g, b, .154)
+function Appearance.PaintSelection(record, height, r, g, b, state)
+    local shape = Appearance.PaintControl(record.fill, height, r, g, b, .154, nil, state)
     for i = 1, 4 do
         record.edges[i]:SetColorTexture(r, g, b, .7)
         record.edges[i]:SetShown(not shape)
@@ -200,7 +207,7 @@ function Appearance.PaintSelection(record, height, r, g, b)
     end
     if record.ring then
         record.ring:SetShown(shape ~= nil)
-        if shape then Appearance.PaintControl(record.ring, height, r, g, b, .7, true) end
+        if shape then Appearance.PaintControl(record.ring, height, r, g, b, .7, true, state) end
     end
 end
 
@@ -332,7 +339,7 @@ function Appearance.PaintSection(plate, anchor, x, y, width, height, config, lab
         end
     end
     -- A shaped plate drops its square top rule; the side panel's heading rule stays.
-    local color, shape = c.accentColor, not panel and shapes.panel or nil
+    local color, shape = c.accentColor, not panel and (config and sample or shapes).panel or nil
     if plate.color ~= color or plate.shape ~= shape then
         local r, g, b = S.RGB(color)
         if shape or plate.shaped then
@@ -357,8 +364,12 @@ function Appearance.PaintSection(plate, anchor, x, y, width, height, config, lab
 end
 
 S.BagsPaintPreviewTool = Appearance.Tool
-S.BagsPaintPreviewWindow = Appearance.Window
+function S.BagsPaintPreviewWindow(t, c) return Appearance.Window(t, c, sample) end
 S.BagsDefaultBorder = Appearance.DefaultBorder
 S.BagsPaintPreviewSection = Appearance.PaintSection
-S.BagsPaintPreviewControl = Appearance.PaintControl
-S.BagsPaintPreviewSelection = Appearance.PaintSelection
+function S.BagsPaintPreviewControl(texture, height, r, g, b, a, edge)
+    return Appearance.PaintControl(texture, height, r, g, b, a, edge, sample)
+end
+function S.BagsPaintPreviewSelection(record, height, r, g, b)
+    return Appearance.PaintSelection(record, height, r, g, b, sample)
+end

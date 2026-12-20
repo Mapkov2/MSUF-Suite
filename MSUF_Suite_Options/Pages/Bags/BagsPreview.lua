@@ -162,7 +162,7 @@ end
 
 local function BankLook(look, c)
     look.backgroundColor, look.backgroundOpacity = P.Suite.BagsBankColor(c), 100
-    look.accentColor, look.font = c.accentColor, c.font
+    look.accentColor, look.font, look.uiShape = c.accentColor, c.font, c.uiShape
     return look
 end
 

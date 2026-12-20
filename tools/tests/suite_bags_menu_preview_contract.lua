@@ -66,6 +66,27 @@ preview.window:Hide();preview.window:Show()
 assert(next(preview.slots), "switching from the cold Blizzard grid never paints Suite slots")
 assert(not W.M.active and not W.CF:IsShown(),"preview activated bag replacement")
 local before=paints;ui.refreshPreview();assert(paints==before,"unchanged preview repainted")
+do
+    local window, trial, applied = W.NS.ShapeArt.WindowFor
+    -- The focused harness loads the Bags catalog without the shared Shape row.
+    local rules = W.NS.SuiteCatalog.bags.rules
+    local original, rule = W.config.uiShape, rules.uiShape
+    rules.uiShape = rule or { default = 1 }
+    W.NS.ShapeArt.WindowFor = function(id, value)
+        applied = value
+        return window(id, value)
+    end
+    P.PreviewConfig = function() return trial or W.config end
+    for _, choice in ipairs({ 3, 4 }) do
+        trial = setmetatable({ uiShape = choice }, { __index = W.config })
+        ui.refreshPreview()
+        assert(applied == choice and W.config.uiShape == original, "bag shape did not follow hover")
+    end
+    trial = nil
+    ui.refreshPreview()
+    assert(applied == original, "bag shape did not reset after hover")
+    W.NS.ShapeArt.WindowFor, P.PreviewConfig, rules.uiShape = window, W.S.Config, rule
+end
 local borderStyle = W.NS.BagsBorderStyle
 W.config.backpackBorderStyle = borderStyle.CUSTOM
 W.config.backpackBorderWidth = 3

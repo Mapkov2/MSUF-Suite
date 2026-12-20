@@ -269,11 +269,12 @@ do
         SetTranslatedText = Noop,
         M = { AddTooltip = function(owner, title, description) owner.tooltip = { title, description } end },
         StylePreviewFont = Noop, MenuWorkspace = { FitHeader = Noop },
-        PreviewCanvas = { Button = function() return Region() end, Text = function() return Region() end, Jump = function() return Region() end,
-            Runtime = function() return true end, Changed = function() return true end,
-            Watch = function(_, fn) paint = fn end },
+        Text = Region, T = { colors = { text = { 1, 1, 1 } } }, HM = { SkipHistoryCheckpoint = Noop },
         catalog = { bags = { rules = rules } } }
     C_Item = { GetItemQualityColor = function() return 1, 1, 1 end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("MSUF_Suite_Options", P)
+    P.PreviewCanvas.Watch = function(_, fn) paint = fn end
     for _, file in ipairs({ "BagsPreview", "BagsPreviewList", "BagsPreviewReagent" }) do
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Bags/" .. file .. ".lua"))("MSUF_Suite_Options", P)
     end
