@@ -388,10 +388,11 @@ Check(controllers[1].released and hidden[1] == stage and ui.grips.hidden, "relea
 -- drawing only when the listed entries change; combat and a hidden stage stop it.
 local now = 0
 GetTime = function() return now end
-local feedDraws = {}
+local feedDraws, trial = {}, nil
+P.PreviewConfig = function(id) return trial or P.S.Config(id) end
 P.S.LootFeedPreviewSamples = function() return { { name = "a" }, { name = "b" }, { name = "c" } } end
-P.S.DrawLootFeedPreview = function(feedStage, _, entries, mode)
-    feedDraws[#feedDraws + 1] = { count = #entries, mode = mode }
+P.S.DrawLootFeedPreview = function(feedStage, config, entries, mode)
+    feedDraws[#feedDraws + 1] = { count = #entries, mode = mode, config = config }
     feedStage.feedHost = feedStage.feedHost or New(feedStage)
     return feedStage.feedHost
 end
@@ -419,6 +420,16 @@ Tick(8)
 Check(feedDraws[#feedDraws].count == 0, "the feed did not empty")
 Tick(9.4)
 Check(feedDraws[#feedDraws].count == 1, "the feed loop did not start again")
+for _, growth in ipairs({ 1, 2 }) do
+    trial = setmetatable({ feedGrowth = growth }, { __index = profile.lootWindow })
+    P.LootWindowFeedPreview.Paint(feedUI, { host = New(feedUI.stage) })
+    Check(feedDraws[#feedDraws].config == trial and feedDraws[#feedDraws].count == 1, "loot feed ignored hover or lost the loop")
+end
+Tick(10.3)
+Check(feedDraws[#feedDraws].config == trial and feedDraws[#feedDraws].count == 2, "feed step reset the hover")
+trial = nil
+P.LootWindowFeedPreview.Paint(feedUI, { host = New(feedUI.stage) })
+Check(feedDraws[#feedDraws].config == profile.lootWindow, "feed did not restore on cancel")
 combat = true
 motion.frame.scripts.OnEvent(motion.frame, "PLAYER_REGEN_DISABLED")
 Check(not motion.armed and motion.frame.scripts.OnUpdate == nil, "the feed animated in combat")

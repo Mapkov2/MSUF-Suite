@@ -119,7 +119,9 @@ suite.TogglePanel = function(panel)
     assert(panel == "worldMap")
     if not combat then mapOpens = mapOpens + 1 end
 end
-local ns = { Finish = function(callback, ...) return true, callback(...) end, Dispatch = suite.Dispatch,
+local ns = {
+    IsSecret = function(v) return not suite.Public(v) end,
+    Finish = function(callback, ...) return true, callback(...) end, Dispatch = suite.Dispatch,
     IsCombatLocked = function() return combat end,
     AnchorPoints = { [5] = "CENTER" }, Safety = { IsForbidden = function() return false end } }
 ns.InCombat = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().InCombat(root,

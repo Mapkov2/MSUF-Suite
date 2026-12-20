@@ -38,9 +38,11 @@ for _, forever in ipairs({ true, false }) do
     end
     -- Retail's old default (every hit on the target) moves to Your hits once;
     -- a choice the player made in the menu, and any Forever choice, stays.
+    local ownHitsRevision = 47
+    assert(S.MigrationRevision >= ownHitsRevision)
     for _, chosen in ipairs({ false, true }) do
         local text = { hitSource = 3 }
-        local profile = { suite = { revision = S.MigrationRevision - 1, modules = { floatingCombatText = text },
+        local profile = { suite = { revision = ownHitsRevision - 1, modules = { floatingCombatText = text },
             moduleState = chosen and { floatingCombatText = { edited = { hitSource = true } } } or nil } }
         S.Normalize(profile)
         local expected = (forever or chosen) and 3 or 1
@@ -49,6 +51,10 @@ for _, forever in ipairs({ true, false }) do
         S.Normalize(profile)
         assert(text.hitSource == 3, "the hit scope upgrade ran twice")
     end
+
+    local migrated = { hitSource = 3 }
+    S.Normalize({ suite = { revision = ownHitsRevision, modules = { floatingCombatText = migrated } } })
+    assert(migrated.hitSource == 3, "a later migration changed a post-upgrade hit scope")
 
     local old = Suite.DB.suite.modules.floatingCombatText
     old.enabled, old.font = false, "EXPLICIT_FONT"

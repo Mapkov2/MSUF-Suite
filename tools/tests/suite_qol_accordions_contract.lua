@@ -83,6 +83,9 @@ if flavor ~= "Forever" then
     end
 end
 local NS = {}
+local secretSpell = setmetatable({}, { __concat = function() error("secret icon in movement label") end })
+local isSecret = env.issecretvalue
+env.issecretvalue = function(value) return rawequal(value, secretSpell) or isSecret(value) end
 Load("MSUF_Suite", NS)
 assert(NS.Database.Initialize(nil))
 local S, W = NS.Suite, core.ProfileWorkbench
@@ -211,6 +214,28 @@ S.Config("quietPopups").enabled=true
 Select("suite_qualityOfLife")
 local view=M.cache.suite_qualityOfLife.qualityOfLifeView
 Check(view and view.selector,"existing category navigation missing")
+if flavor == "Forever" then
+    -- A category opened after the page refresh builds its simple switches on demand.
+    local hints, reward = S.Config("professionHints"), S.Config("questRewardValue")
+    local savedHints, savedReward = hints.enabled, reward.enabled
+    hints.enabled, reward.enabled = false, true
+    for i, item in ipairs(view.selector.values) do
+        if item.value == "questsProfessions" then MenuWorld.FireScript(view.selector.buttons[i], "OnClick", "LeftButton") end
+    end
+    Settle()
+    local profession = assert(Widget("msufsuite.professionHints.enabled"))
+    local quest = assert(Widget("msufsuite.questRewardValue.enabled"))
+    Check(quest:GetChecked() and not profession:GetChecked(), "simple switches ignored saved values on first category visit")
+    MenuWorld.FireScript(profession, "OnClick", "LeftButton")
+    Settle()
+    Check(profession:GetChecked() and hints.enabled and quest:GetChecked() and reward.enabled, "profession hints moved quest reward value")
+    MenuWorld.FireScript(quest, "OnClick", "LeftButton")
+    Settle()
+    Check(profession:GetChecked() and hints.enabled and not quest:GetChecked() and not reward.enabled, "quest reward value moved profession hints")
+    hints.enabled, reward.enabled = savedHints, savedReward
+    M.Refresh()
+    Settle()
+end
 -- A themed backdrop can be translucent. The page must not show through the search results.
 do
     local header = M.cache.suite_qualityOfLife.pageHeader
@@ -584,6 +609,18 @@ do
             and frame.find.box:IsVisible() then popup = frame break end
     end
     local search = assert(popup, "QoL page search is missing").model.SEARCH
+    -- Preserve spellings understood by Menu2, without expanding an ordinary plus sign.
+    local fold = P.EditorSearch.Fold
+    Check(fold("Mythic+") == "mythic plus" and fold("M+20") == "mythic plus 20"
+        and fold("Item +20") == "item 20" and fold("System + UI") == "system ui", "dungeon shorthand drifted")
+    local scoreSection = V.FeatureSectionId(Row("tooltipMPlusScore.enabled").group)
+    for _, query in ipairs({ "M+", "Mythic+", "Mythic plus", "Mythic score in tooltips" }) do
+        local found = false
+        for _, unit in ipairs(search.Units(query)) do
+            if unit.partKey == scoreSection and unit.partHit then found = true end
+        end
+        Check(found, "missing tooltip score signpost for " .. query)
+    end
     for _, key in ipairs(keys) do
         local row = Row(key)
         local section, signpost = V.FeatureSectionId(row.group), nil
@@ -918,6 +955,28 @@ do
     Check(S.Config("actionTracker").enabled == before, "search toggled the Suite module")
     Check(#search.Units("hide tutorial prompts") == 0, "another page leaked into Gameplay search")
 end
+-- Movement choices are built before any optional module runtime is needed.
+if P.Available("combatMovementCue") then
+    local spells = env.C_Spell
+    env.C_Spell = setmetatable({}, { __index = spells })
+    local names, icons = 0, 0
+    env.C_Spell.GetSpellName = function(spell)
+        names = names + 1
+        return names == 1 and secretSpell or "Movement " .. spell
+    end
+    env.C_Spell.GetSpellTexture = function()
+        icons = icons + 1
+        return icons == 2 and secretSpell or 123
+    end
+    local group = Feature("combatMovementCue")
+    local page = P.QoLView.GetFeaturePage(group)
+    Select(page)
+    P.QoLView.RevealFeature(group, M.cache[page], true)
+    Settle()
+    env.C_Spell = spells
+    Check(not loaded.MSUF_Suite_Modules and names > 1 and icons == names, "movement choices not built cold")
+    Select("gameplay")
+end
 -- Warm native headers must not displace the feature master aliases.
 for _,feature in ipairs(P.QoLView.GameplayCategory.features) do
     if P.Available(feature.id) then
@@ -1059,6 +1118,11 @@ for _, case in ipairs(previewCases) do
         else
             ui = assert(contexts[page].qolIndicatorPreviews[id], "indicator preview missing " .. id)
             if M.EditorShell and M.EditorShell.PreviewFirst then
+                -- The host now animates the pair. This fixture has no animation
+                -- clock. Use the actual reduced-motion path to check the final anchors.
+                local general = env.MSUF_DB.general
+                local motion = general.reduceMotion
+                general.reduceMotion = true
                 local open, choose = M.Widgets.OpenDropdown
                 M.Widgets.OpenDropdown = function(_, items, _, callback) assert(#items == 2) choose = callback end
                 for _, order in ipairs({ "right", "center" }) do
@@ -1068,6 +1132,7 @@ for _, case in ipairs(previewCases) do
                     Check((edge == "TOPLEFT") == (order == "center"), "stale preview position " .. id)
                 end
                 M.Widgets.OpenDropdown = open
+                general.reduceMotion = motion
             end
         end
         if id == "cursorEffects" then
@@ -1203,10 +1268,10 @@ for _, case in ipairs(previewCases) do
             Check(ui.xpEditor.selected == level and ui.geo.selected == "level"
                 and mod.inspector.Part(mod.nav.ui).key == "level" and lastPreviewTarget == nil,
                 "text selection did not select its own part")
-            ui.stage.suiteXPPreview.sessionText:Hide()
+            ui.layer.suiteXPPreview.sessionText:Hide()
             ui.Paint()
             Check(not ui.targets.session:IsShown(), "hidden session text retained its hit area")
-            ui.stage.suiteXPPreview.sessionText:Show()
+            ui.layer.suiteXPPreview.sessionText:Show()
             ui.Paint()
             -- The sample values live in the toolbar's Sample menu (owner rule 7), view only.
             Check(not ui.sliders and ui.sampleButton, "the XP tab preview kept sample sliders or lost its Sample menu")

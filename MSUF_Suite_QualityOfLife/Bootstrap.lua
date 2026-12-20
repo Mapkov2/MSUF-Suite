@@ -169,9 +169,13 @@ end
 -- geometry; nil for square, without the Skin addon, or while combat refuses
 -- the mask (the next refresh tries again).
 function S.QoLShapePanel(id, host, ...)
+    return S.QoLShapePanelTrial(id, nil, host, ...)
+end
+
+function S.QoLShapePanelTrial(id, trial, host, ...)
     local Shape, state = suite.Shape, panelMasks[host]
-    local family = id and Shape.Family(id) or "square"
-    local geometry = family ~= "square" and suite.Skin.GetWindowShape(family, Shape.Size(id), Shape.Lean(id)) or nil
+    local family = id and Shape.Family(id, trial) or "square"
+    local geometry = family ~= "square" and suite.Skin.GetWindowShape(family, trial and Shape.Strength(family) or Shape.Size(id), Shape.Lean(id)) or nil
     if not (geometry or state) then return end
     state = suite.Skin.MaskOwnedWindow(host, state, geometry, ...)
     panelMasks[host] = state
@@ -232,8 +236,8 @@ end
 -- `cooldowns`. The icon's square frame `lines`, when given, give way to the
 -- shape's ring in r, g, b. Returns that ring for the module's own recolours.
 local iconShapes, iconRings = setmetatable({}, WEAK), setmetatable({}, WEAK)
-function S.QoLShapeIcon(id, owner, icon, cooldowns, lines, r, g, b)
-    local bridge, shape = suite.HostBridge, suite.ShapeArt.Follow(id)
+function S.QoLShapeIcon(id, owner, icon, cooldowns, lines, r, g, b, trial)
+    local bridge, shape = suite.HostBridge, suite.ShapeArt.Follow(id, trial)
     if shape ~= iconShapes[owner] then
         iconShapes[owner] = shape
         bridge.ApplyIconShape(owner, shape or "RECTANGLE", icon, cooldowns, icon)

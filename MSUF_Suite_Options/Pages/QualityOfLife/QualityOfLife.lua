@@ -304,9 +304,9 @@ local function AddMovementChoices(ctx, details, y, width)
     y = y - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 8
     local half, column = math.floor((width - 8) / 2), 0
     for _, spell in ipairs(spells) do
-        local name, icon = S.PublicText(C_Spell.GetSpellName(spell)), C_Spell.GetSpellTexture(spell)
+        local name, icon = P.Suite.PublicText(C_Spell.GetSpellName(spell)), C_Spell.GetSpellTexture(spell)
         if name then
-            local label = S.Public(icon) and icon and ("|T" .. icon .. ":16:16|t " .. name) or name
+            local label = P.Suite.Public(icon) and icon and ("|T" .. icon .. ":16:16|t " .. name) or name
             local button = P.Button(ctx, details, label, 16 + column * (half + 8), y, half,
                 function() ToggleMovementSpell(spell) end)
             P.M.TrackRefresh(ctx, function() button:SetActive(HasMovementSpell(spell)) end)
@@ -469,6 +469,7 @@ local function BindFeatureSwitch(ctx, group, sectionId, onChanged, toggle, body)
         })
     else
         P.M.BindBoolWidget(ctx, toggle, GetEnabled, SetEnabled, meta)
+        toggle:SetChecked(GetEnabled())
     end
     local searchMeta = FeatureSwitchMeta(group, sectionId)
     searchMeta.pageKey, searchMeta.kind = V.GetFeaturePage(group), "toggle"

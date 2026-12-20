@@ -57,7 +57,7 @@ local scene = {
 }
 local config = { fontSize = 28, critScale = 140, screenY = 0, sideOffset = 124, offset = 5, duration = .9 }
 local S = {
-    Config = function() return config end, ResolveFont = function() return "font" end, Finite = function() return true end,
+    Config = function() return config end, ResolveFont = function(value) return value or "font" end, Finite = function() return true end,
     SetFont = noop, CreateFontString = New, FloatingTextSamples = samples,
     FloatingTextDisplay = { New = function() return scene end },
 }
@@ -69,7 +69,13 @@ local function Changed(settings)
     end
     return changed
 end
+local draft, paint, target
 local menu = {
+    PreviewConfig = function(id, frame, callback, ui)
+        assert(id == "floatingCombatText" and frame == ui.stage)
+        paint, target = callback, ui
+        return draft or config
+    end,
     Combat = function() return true end, -- exercises the sample scene without loading the player model
     Text = function(parent) return New(parent) end, HM = { SkipHistoryCheckpoint = noop },
     catalog = { floatingCombatText = { rules = {} } }, PreviewCanvas = { Changed = Changed },
@@ -84,6 +90,13 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingCombatText
 local parent = New()
 local _, preview = S.BuildFloatingCombatTextPreview(menu, {}, parent, 640, 0, true)
 preview.BuildSamples(parent, "hits", -500)
+assert(paint and target == preview, "the preview must register for dropdown changes")
+draft = setmetatable({ font = "trial-font" }, { __index = config })
+paint(target)
+assert(preview.font == "trial-font" and not config.font)
+draft = nil
+paint(target)
+assert(preview.font == "font")
 local function Click(label) buttons[label].scripts.OnClick() end
 
 Click("crit")

@@ -31,7 +31,7 @@ local GROUPS = {
         aliases = { "cast history", "spell history", "last casts", "zauberverlauf" } },
     { id = "dungeonPortals", title = "Dungeon portals (Retail)", switch = "enabled", sections = { "dungeon_portals" } },
     { id = "enemyCastStack", title = "Dungeon cast stack (Retail)", switch = "enabled",
-        sections = { "dungeon_casts" }, aliases = { "enemy casts", "cast list" } },
+        sections = { "dungeon_casts" }, exactAliases = true, aliases = { "enemy casts", "cast list" } },
     { id = "groupFinderExitReminder", title = "Active application reminder (Retail)", switch = "enabled",
         sections = { "group_finder_exit" } },
     { id = "trustedPartyInvites", title = "Trusted party invites (Retail)", switch = "enabled",

@@ -144,7 +144,7 @@ end
 
 local function Paint(ui)
     if not ui.stage:IsVisible() then return end
-    local config = S.Config(ID)
+    local config = ui.menu.PreviewConfig(ID, ui.stage, Paint, ui)
     local font = S.ResolveFont(config.font) or S.GlobalFontPath()
     if not ui.display then
         ui.display = S.FloatingTextDisplay.New(ui.content, PREVIEW_SLOTS)

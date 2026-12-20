@@ -77,7 +77,7 @@ local forever = NS.Client.isForever
 B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
     B.Font("font", "Font"),
     B.Tooltip(Bool("blizzardDamageFont", "Blizzard's damage numbers use this font", true),
-        "Your hits in a group are Blizzard's numbers. The font changes at your next login: log out to character select and back in."),
+        "Log out to character selection and back in to change the font of Blizzard's damage numbers."),
     Number("fontSize", "Font size", 28, 10, 48),
     Number("critScale", "Critical text size (%)", 140, 100, 200, 5),
     Number("duration", "Text duration (seconds)", 0.9, 0.4, 2, 0.1),
@@ -89,7 +89,7 @@ B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
 B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
     B.Tooltip(Choice("hitSource", "Hits to display", 1,
         { "Your hits", "All hits on enemies", "All hits on current target" }),
-        "In a group, Blizzard's damage numbers show your hits: the game does not say who hit an enemy. All hits include other players' damage."),
+        "In groups, Blizzard shows your hits while All hits includes damage from other players."),
     Bool("showHits", "Show enemy damage", true),
     Choice("hitSide", "Enemy damage placement", forever and 1 or 3, SIDES),
     B.Color("hitColor", "Enemy damage color", "ffd100"),

@@ -208,6 +208,10 @@ local function Paint(ui)
     end
     local native = UIParent:GetEffectiveScale() / ui.stage:GetEffectiveScale()
     ui.viewport.scale = native * (config.scale or 100) / 100
+    if ui.id == "cursorEffects" then
+        local draft = P.PreviewChoice(ui.id)
+        ui.sample.trialTrail = draft and draft.key == "trailStyle"
+    end
     if ui.restore then ui.restore() end
     local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.stage, config, ui.sample, ui.viewport)
     host:ClearAllPoints()
