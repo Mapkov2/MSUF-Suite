@@ -216,7 +216,7 @@ end
 
 local function Paint(ui)
     if not ui.id or not ui.host:IsVisible() then return end
-    ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = S.Config(ui.id), 0, 0, 0, nil
+    ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = P.PreviewConfig(ui.id, ui.host, Paint, ui), 0, 0, 0, nil
     for id in pairs(ui.bounds) do ui.bounds[id] = nil end
     if ui.afk and ui.id ~= "afkScreen" then ui.afk.host:Hide() end
     local art = ui.bannerArt

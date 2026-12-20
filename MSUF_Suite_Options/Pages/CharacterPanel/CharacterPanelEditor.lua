@@ -565,7 +565,7 @@ Refresh = function(ui, openingWidth)
     local width = math.floor(openingWidth or ui.host:GetWidth())
     if width < 24 then return end
     ui.width = width
-    local config, sample = S.Config(ID), ui.sample[ui.mode]
+    local config, sample = P.PreviewConfig(ID, ui.host, Refresh, ui), ui.sample[ui.mode]
     local kind = TabKind(ui)
     ui.order, ui.hiddenTabs = Header.Order(config, kind), Header.HiddenTabs(config, kind)
     local selected = ui.selectedTabs[ui.mode]

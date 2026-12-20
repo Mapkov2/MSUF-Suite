@@ -694,7 +694,7 @@ function Preview.BarAlpha(c, p) return math.max(.1, c[p .. "Alpha"] / 100) end
 
 local function Paint(ui)
     if not ui.host:IsVisible() then return end
-    local bar, c = ui.selected(), S.Config(ID)
+    local bar, c = ui.selected(), P.PreviewConfig(ID, ui.host, Paint, ui)
     local p = "bar" .. bar
     local count = c[p .. "Buttons"]
     local shown = ReadTiles(ui, bar, count, c)

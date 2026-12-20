@@ -482,7 +482,17 @@ do
 end
 -- The plates fill the picture of a card of the usual size (309 x 118).
 page.cards[2].picture:SetSize(309, 118)
-page:Refresh(true)
+do
+    local kinds, config = P.Suite.NameplateKinds, P.S.Config(ID)
+    local resolve, calls, borrowed = kinds.Resolve, 0, false
+    kinds.Resolve = function(source)
+        calls, borrowed = calls + 1, borrowed or source ~= config
+        return resolve(source)
+    end
+    page:Refresh(true)
+    kinds.Resolve = resolve
+    Check(calls == 1 and not borrowed, "look cards rebuilt live plate views or published temporary settings")
+end
 Check(page.cards[2].picture.scene:GetScale() > 1.05, "the plates of a card are smaller than its picture")
 -- The plate type views are the runtime's too: a card picture leaves them on the saved settings.
 for key, value in pairs(P.S.Config(ID)) do

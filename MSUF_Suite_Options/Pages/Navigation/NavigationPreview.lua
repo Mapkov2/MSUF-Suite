@@ -54,7 +54,7 @@ end
 local function Paint(ui)
     if not ui.stage:IsVisible() or ui.resizing or P.Combat() then return end
     if not P.PreviewCanvas.Runtime("MSUF_Suite_QualityOfLife", "DrawNavigationPreview") then return end
-    local config = Suite.Config(ID)
+    local config = P.PreviewConfig(ID, ui.stage, Paint, ui)
     Suite.Navigation.Sample(ui.sample, config, ui.scene, SCENES[ui.scene][2])
     ui.view = Suite.DrawNavigationPreview(ui.stage, config, ui.sample)
     local ratio = math.min(1, ui.width / 800)

@@ -154,7 +154,7 @@ end
 function Paint.Refresh(ui)
     local parts = ui.parts
     if not parts.sample:IsVisible() then return end
-    local config = P.S.Config(ID)
+    local config = P.PreviewConfig(ID, ui.viewport, Paint.Refresh, ui)
     local changed = P.PreviewCanvas.Changed(parts.settings, config, P.catalog[ID].rules)
     local font, shapes = P.Suite.GlobalFontPath(), P.Suite.Shape.Revision()
     local ready = P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatStylePreviewFonts")

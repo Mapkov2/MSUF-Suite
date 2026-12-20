@@ -635,6 +635,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(P.HM.mode == (host == "MidnightSimpleUnitFrames-7.0" and "host" or "legacy"))
         M.frame = Frame()
         P.Suite.HostBridge = bridge.HostBridge
+        P.PreviewConfig = function(id) return P.S.Config(id) end
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewState.lua"))("Options", P)
         assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("Options", P)
         CheckCastClock(P.NameplatesPreviewLayout)

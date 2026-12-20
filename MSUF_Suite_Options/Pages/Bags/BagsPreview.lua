@@ -643,7 +643,7 @@ local function Paint(ui, preview)
         P.SetTranslatedText(preview.footer, Tr("Preview is available outside combat."))
         return
     end
-    local c = S.Config("bags")
+    local c = P.PreviewConfig("bags", preview.stage, Paint, ui, preview)
     local changed = K.Changed(preview.settings, c, P.catalog.bags.rules) or preview.currencyDirty or preview.shapes ~= P.Suite.Shape.Revision()
     preview.currencyDirty = nil
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()

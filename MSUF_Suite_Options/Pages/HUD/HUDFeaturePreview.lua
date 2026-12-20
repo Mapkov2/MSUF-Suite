@@ -16,7 +16,7 @@ end
 
 function Methods:Paint()
     if not self.stage:IsVisible() or self.geometry.resizing or self.handles.drag then return end
-    self.scene.paint(self, P.S.Config(self.id))
+    self.scene.paint(self, P.PreviewConfig(self.id, self.stage, Methods.Paint, self))
     local target = self.targets[self.part]
     if target and target:IsVisible() and self.handles:Selected() ~= target and not self.handles:Typing() then
         self.handles:Select(target)

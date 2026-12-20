@@ -212,7 +212,7 @@ local SelectionBar = {
     end,
 }
 local P = {
-    S = Suite, Suite = Suite, Gates = {}, Tr = function(text) return text end,
+    S = Suite, PreviewConfig = Suite.Config, Suite = Suite, Gates = {}, Tr = function(text) return text end,
     Combat = function() return combat end,
     T = { colors = { accent = { 1, .8, .2 }, border = { .1, .1, .1 }, text = { 1, 1, 1 }, muted = { .6, .6, .6 } },
         -- Menu/Bridge.lua's scale and indent step (PreviewFields reads them).

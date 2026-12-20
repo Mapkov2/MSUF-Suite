@@ -196,7 +196,7 @@ local function Paint(ui)
         ui.toolbar:Refresh()
     end
     ui.viewsShown = views
-    local config = S.Config(ui.id)
+    local config = P.PreviewConfig(ui.id, ui.stage, Paint, ui)
     local native = UIParent:GetEffectiveScale() / ui.stage:GetEffectiveScale()
     ui.viewport.scale = native * (config.scale or 100) / 100
     local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.stage, config, ui.sample, ui.viewport)

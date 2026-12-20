@@ -6,7 +6,7 @@
 local root = assert(arg[1])
 local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
 local W = H.New(root, { client = arg[2] or "Mainline" })
-local P = { S = W.S, Suite = W.NS, Tr = function(s) return s end, catalog = { bags = W.NS.SuiteCatalog.bags },
+local P = { S = W.S, PreviewConfig = W.S.Config, Suite = W.NS, Tr = function(s) return s end, catalog = { bags = W.NS.SuiteCatalog.bags },
     T = { colors = { text = { 1, 1, 1 }, accent = { .2, .8, .7 } } }, HM = { SkipHistoryCheckpoint = function() end },
     Combat = function() return false end, StylePreviewFont = function() end,
     SetTranslatedText = function(label, text) label:SetText(text) end }

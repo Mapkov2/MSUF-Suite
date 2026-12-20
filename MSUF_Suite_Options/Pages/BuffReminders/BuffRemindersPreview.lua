@@ -176,7 +176,7 @@ local function Refresh(view)
     local width = Width(view)
     viewport:SetWidth(width)
     stage:SetWidth(width)
-    local config = S.Config(ID)
+    local config = P.PreviewConfig(ID, viewport, Refresh, view)
     local changed = P.PreviewCanvas.Changed(view.settings, config, P.catalog[ID].rules)
     local nativeScale = UIParent:GetEffectiveScale() / viewport:GetEffectiveScale()
     if not view.dirty and not changed and view.scale == nativeScale and view.laidWidth == width then

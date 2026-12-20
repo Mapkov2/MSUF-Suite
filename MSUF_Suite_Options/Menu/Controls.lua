@@ -217,7 +217,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     if rule.color then
         PopulateColorRow(row, id, rule, Key)
     elseif rule.font or rule.texture or rule.border then
-        row.kind = "dropdown"
+        row.kind, row.previewModule, row.previewKey = "dropdown", id, Key
         local list = rule.font and P.FontValues or rule.border and P.BorderValues or P.TextureValues
         row.values = function()
             local selected = P.Get(id, Key())
@@ -232,7 +232,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     elseif rule.soundPicker and P.SoundPickerRow then -- CooldownManagerSounds.lua
         P.SoundPickerRow(row, id, Key)
     elseif rule.choices then
-        row.kind, row.values = "dropdown", ChoiceValues(rule)
+        row.kind, row.values, row.previewModule, row.previewKey = "dropdown", ChoiceValues(rule), id, Key
         local gates = P.ChoiceGates[id]
         local gate = gates and gates[rule.key]
         if gate then row.values = GatedChoiceValues(row.values, gate) end

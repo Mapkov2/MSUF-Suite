@@ -178,17 +178,40 @@ end
 -- A setting of the plate type a sample paints (m: the sample's metrics, m.scope set by NameplatesPreview).
 function State.Value(m, name) return State.Setting(m.scope, name) end
 
--- The views are filled once per repaint (NameplatesEditor Paint); outside a repaint they hold the last one.
-local resolved
+-- Samples only read individual fields. Keep their views separate from live
+-- plates and cache the split key, never a setting value or a card override.
+local views, snapshot, resolved, revision = {}, {}
 function State.Invalidate() resolved = nil end
 function State.Resolve()
-    Kinds.Resolve(paintConfig or P.S.Config(ID))
-    resolved = true
+    -- Input between paints still refers to the picture on screen. Freeze one
+    -- shallow copy for all types, including false and newly removed fields.
+    local config = P.S.Config(ID)
+    -- Dropdown choices already own a private table, valid for this paint only.
+    if paintConfig and paintConfig ~= config then resolved = paintConfig return end
+    for key in pairs(snapshot) do snapshot[key] = nil end
+    for key, value in pairs(config) do snapshot[key] = value end
+    resolved, revision = snapshot, P.dataRevision
 end
 
 function State.View(scope)
-    if not resolved then State.Resolve() end
-    return Kinds.Views[scope]
+    local view = views[scope]
+    if view then return view end
+    local bit = Kinds.Bit[scope]
+    if not bit then return nil end
+    local keys = {}
+    view = setmetatable({}, { __index = function(_, name)
+        local key = keys[name]
+        if not key then
+            local bits = Kinds.BitsOf[name]
+            key = bits and bits % (bit + bit) >= bit and Kinds.Key(scope, name) or name
+            keys[name] = key
+        end
+        -- A write or undo can refresh inspector gates before the next paint.
+        if not resolved or not paintConfig and revision ~= P.dataRevision then State.Resolve() end
+        return resolved[key]
+    end })
+    views[scope] = view
+    return view
 end
 
 -- The bar look of a plate type: its own settings over MSUF's shared bar look, unless it keeps its own.
@@ -204,24 +227,20 @@ function State.Bars(ui, scope)
 end
 
 function State.BeginPaint(ui)
-    paintConfig = P.S.Config(ID)
+    paintConfig = P.PreviewConfig(ID, ui.stage, ui.Paint, ui)
     State.Resolve()
     for scope in pairs(ui.sceneBars) do ui.sceneBars[scope] = nil end
 end
 
 function State.EndPaint()
+    if resolved ~= snapshot then resolved = nil end
     paintConfig = nil
 end
 
--- Paints with another full config (a look card's picture, NameplatesLooks.lua): the views follow it while fn runs,
--- then the saved settings again. The views are shared with the runtime, so fn runs as a secure call and the views
--- are restored whatever it does.
+-- A look card may temporarily override even a paint already in progress.
 function State.PaintWith(config, fn, ...)
-    local saved = paintConfig
-    paintConfig = config
-    Kinds.Resolve(config)
-    resolved = true
+    local saved, previous = paintConfig, resolved
+    paintConfig, resolved = config, config
     P.Suite.Dispatch(fn, ...)
-    paintConfig = saved
-    Kinds.Resolve(saved or P.S.Config(ID))
+    paintConfig, resolved = saved, previous
 end

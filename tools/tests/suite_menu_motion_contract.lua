@@ -341,4 +341,37 @@ do
     T.StyleScrollFrame = style
 end
 
+-- Try a choice through the actual host grid. The display changes, the value and the
+-- live module do not. Older hosts retain the ordinary click path.
+if W.BindDropdownPreview then
+    local parent = env.CreateFrame("Frame", nil, env.UIParent)
+    parent:SetSize(400, 400)
+    local id, key = "actionbars", "bar2Start"
+    local saved = P.S.Config(id)
+    local previous = saved[key]
+    local row = P.RuleRow("suite_actionbars", id, P.catalog[id].rules[key])
+    local ctx = { key = "suite_actionbars", refreshers = {} }
+    local grid = P.W.SettingsRows(ctx, parent, { x = 0, y = 0, width = 300, columns = 1, rows = { row } })
+    local field = assert(grid.controls[key])
+    local shown
+    local function Draw()
+        shown = P.PreviewConfig(id, parent, Draw)[key]
+    end
+    Draw()
+    field:SetValue(previous)
+    field:Click("LeftButton")
+    local over
+    for _, entry in ipairs(world.widgets.frames) do
+        if entry._msuf2Owner == field and entry._msuf2Value ~= previous and entry:IsVisible() then over = entry break end
+    end
+    assert(over, "missing bar corner choice")
+    MenuWorld.FireScript(over, "OnEnter")
+    mw:RunTimers()
+    Check(shown == over._msuf2Value and field:GetValue() == previous, "preview did not follow the focused corner")
+    Check(P.S.Config(id) == saved and saved[key] == previous and row.get() == previous, "hover wrote the corner")
+    W.CloseDropdown(true)
+    mw:RunTimers()
+    Check(shown == previous and P.PreviewConfig(id) == saved, "closed list kept the sample corner")
+end
+
 print(("menu motion contract passed (%s, %d checks)"):format(flavor, checks))

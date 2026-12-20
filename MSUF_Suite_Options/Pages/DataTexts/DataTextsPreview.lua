@@ -538,7 +538,7 @@ local function Paint(ui)
     end
     ui.note:Hide()
     ui.bar = bar
-    ui.rawConfig = ReadConfig(ui)
+    ui.rawConfig = ui.options.config ~= nil and ReadConfig(ui) or P.PreviewConfig(ID, ui.host, Paint, ui)
     local config, prefix = ui.config, "bar" .. bar
     if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui) end
     local style = Suite.DataTextEffectiveStyle(config, bar)

@@ -174,7 +174,7 @@ local function AddPlate(ui, group)
     hit:SetFrameLevel(sample.cell:GetFrameLevel() + 20)
     hit:SetScript("OnClick", function() Open(info.scope) end)
     group.samples[index] = { editor = editor, sample = sample, button = label, hit = hit }
-    P.NameplatesPreviewState.PaintWith(P.S.Config("nameplates"), PaintPlate, ui, group.samples[index])
+    P.NameplatesPreviewState.PaintWith(P.PreviewConfig("nameplates"), PaintPlate, ui, group.samples[index])
     if index == 1 and ui.groupAnimating then P.NameplatesPreviewMotion.Refresh(ui) end
 end
 

@@ -149,7 +149,7 @@ local function Test(initialPreview)
         EditorRegistry = { Modules = function() return {} end },
         CharacterPanelBindings = { Build = function(owner) assert(owner == ctx) end,
             Open = function(owner, tab) assert(owner == ctx) bindingTab = tab end },
-        Suite = Suite, S = Suite.Suite, Tr = Suite.Text, catalog = Suite.SuiteCatalog,
+        Suite = Suite, S = Suite.Suite, PreviewConfig = Suite.Suite.Config, Tr = Suite.Text, catalog = Suite.SuiteCatalog,
         Combat = function() return combat end,
         ProfileGuard = function() local owner = profile return function() return owner == profile end end,
         ContextMenu = function(anchor, generate)

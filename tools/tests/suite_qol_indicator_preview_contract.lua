@@ -51,7 +51,7 @@ local configs = { lootRolls = { enabled = false, width = 380, height = 182, scal
 local combat, loads, draws, skips, glimmerHides = true, 0, 0, 0, 0
 local available = true
 local S = { Config = function(id) return configs[id] end }
-local P = { S = S, Suite = { Client = { isForever = false }, GlossMaterial = { Available = function() return available end } },
+local P = { S = S, PreviewConfig = S.Config, Suite = { Client = { isForever = false }, GlossMaterial = { Available = function() return available end } },
     Gates = {}, T = { colors = { accent = { 1, 1, 1 }, border = { .1, .1, .1 } },
         Button = function(parent)
             local button = Widget(parent)

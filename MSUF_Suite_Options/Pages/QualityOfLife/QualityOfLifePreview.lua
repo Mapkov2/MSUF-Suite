@@ -195,7 +195,7 @@ local function Paint(ui)
         return
     end
     P.SetTranslatedText(ui.status, "")
-    local config = S.Config(ui.id)
+    local config = P.PreviewConfig(ui.id, ui.stage, Paint, ui)
     if ui.editor and ui.editor.PreviewConfig then config = ui.editor.PreviewConfig(ui, config) end
     if ui.testButton then
         ui.testButton:SetEnabled(not P.Combat() and S.DrawLootRollListTest ~= nil)

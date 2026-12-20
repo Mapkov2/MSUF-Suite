@@ -4,6 +4,7 @@ local Suite = assert(_G.MSUFSuite, "MSUF_Suite is required")
 local M = assert(_G.MSUF2, "MSUF options are required")
 P.Suite, P.S, P.M = Suite, Suite.Suite, M
 local widgets, theme = M.Widgets, M.Theme
+P.supportsDropdownPreview = widgets.BindDropdownPreview ~= nil
 P.W, P.T = setmetatable({}, { __index = widgets }), setmetatable({}, { __index = theme })
 -- Menu2's widget protocol (MSUF_Suite/Core/HostBridgeMenu.lua): the pages set
 -- and read Menu2's per-widget state only through these functions.
@@ -51,6 +52,12 @@ function P.W.SettingsRows(ctx, parent, spec)
     spec.colGap = spec.colGap or T.spacing.lg -- the host's own default is 18
     for _, row in ipairs(spec.rows or {}) do if (row.kind or row.type) == "slider" then row.height = row.height or T.sliderRow end end
     local grid = widgets.SettingsRows(ctx, parent, spec)
+    if grid and grid.controls and P.supportsDropdownPreview then
+        for _, row in ipairs(spec.rows or {}) do
+            local widget = row.previewModule and grid.controls[row.id]
+            if widget and row.kind == "dropdown" then P.BindDropdownPreview(widget, row) end
+        end
+    end
     if grid then for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end end
     return grid
 end

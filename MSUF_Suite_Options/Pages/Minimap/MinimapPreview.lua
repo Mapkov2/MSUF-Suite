@@ -642,7 +642,7 @@ local function Paint(ui)
     if selected then P.PreviewInteraction.Outline(selected, selected:IsShown()) end
     -- A sample whose element went away gives way to the default one.
     if not P.MinimapPreviewExtras.SampleShown(ui, ui.sample) then ui.sample = "default" end
-    local config = S.Config(ID)
+    local config = P.PreviewConfig(ID, ui.body, Paint, ui)
     if ui.state.autoFit then ui.state.zoom = FitZoom(ui, config) end
     PaintSample(ui, config)
     ui.kit:CheckGroup()

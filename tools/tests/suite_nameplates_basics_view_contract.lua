@@ -94,8 +94,56 @@ inspector.clip:SetSize(Inspector.WIDTH - 2, 580)
 inspector:Show()
 Inspector.Refresh(preview, true)
 
--- The part's page (owner rule 4): the Basics tab only on a big part (more
--- than 12 rows and some basics), else its All settings is the one page.
+-- Every legacy name and stored key must agree with the runtime while the
+-- preview and look cards leave the live plates completely alone.
+do
+    local state, kinds, config = P.NameplatesPreviewState, P.Suite.NameplateKinds, P.S.Config(ID)
+    kinds.Resolve(config)
+    local resolve, calls = kinds.Resolve, 0
+    kinds.Resolve = function(...) calls = calls + 1 return resolve(...) end
+    state.BeginPaint(preview)
+    for scope, reference in pairs(kinds.Views) do
+        local view = state.View(scope)
+        for key, value in pairs(reference) do assert(view[key] == value, scope .. " preview differs at " .. key) end
+    end
+    local enemy = state.View("enemy")
+    local saved, card, nested
+    saved = enemy.look
+    config.enemyLook = 2
+    assert(enemy.look == saved, "an unpainted edit changed the visible sample")
+    config.enemyLook = saved
+    state.PaintWith({ enemyLook = 2, enemy = false }, function()
+        card = enemy.look == 2 and enemy.enemy == false and enemy.neutralLook == nil and kinds.Views.enemy.look == saved
+        state.PaintWith({ enemyLook = 1 }, function() nested = enemy.look == 1 and enemy.enemy == nil end)
+        card = card and enemy.look == 2
+    end)
+    state.EndPaint()
+    kinds.Resolve = resolve
+    assert(calls == 0, "a preview repaint rebuilt the live plate views")
+    assert(card and nested and enemy.look == saved, "look card leaked settings or lost a sparse override")
+    local previewConfig = P.PreviewConfig
+    P.PreviewConfig = function(id, stage)
+        assert(id == ID and stage == preview.stage)
+        return { enemyLook = 2, enemy = false }
+    end
+    state.BeginPaint(preview)
+    assert(enemy.look == 2 and enemy.enemy == false and kinds.Views.enemy.look == saved, "dropdown preview reached live plates")
+    state.EndPaint()
+    P.PreviewConfig = previewConfig
+    assert(enemy.look == saved and config.enemyLook == saved, "dropdown preview escaped its paint")
+
+    -- The inspector refreshes its gates before the preview paints again.
+    local previous, override = config.enemyHighlightAggro, config.enemyHighlightAggroOverride
+    for _, on in ipairs({ true, false }) do
+        assert(P.SetMany(ID, { enemyHighlightAggro = on, enemyHighlightAggroOverride = true }))
+        assert(P.Suite.NameplateStyle.AggroHighlightEnabled(enemy) == on, "Aggro color gate used the previous edit")
+    end
+    assert(P.SetMany(ID, { enemyHighlightAggro = previous, enemyHighlightAggroOverride = override }))
+    mw:RunTimers(1000)
+end
+
+-- 8.0 supplies the split threshold. Older hosts use the 12-row default.
+local basicLimit = P.HM.EditorShell and P.HM.EditorShell.BasicLimit or 12
 local AllSettings, mod = P.NameplatesAllSettings, P.EditorShell.Module(ID)
 local function Page(partKey, kind)
     Nav.SelectPart(partKey, { kind = kind, tab = "basics" })
@@ -149,7 +197,7 @@ for _, kind in ipairs(Registry.KINDS) do
         if basics then
             split = split + 1
             local panel = assert(frame, "no Basics for " .. part.key .. " " .. kind)
-            assert(Registry.Count(owner, kind, P.NameplatesSettingRows.SuiteFont()) > 12, kind .. " " .. part.key .. ": tabs on a small part")
+            assert(Registry.Count(owner, kind, P.NameplatesSettingRows.SuiteFont()) > basicLimit, kind .. " " .. part.key .. ": tabs on a small part")
             assert((panel.rowCount or 0) <= 8, ("%s %s: %d basics rows"):format(kind, part.key, panel.rowCount or 0))
             for _, rule in ipairs(inspector.rules or {}) do
                 local record = Registry.Setting(rule.key)

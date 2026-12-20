@@ -168,12 +168,11 @@ function Looks.Values(key)
 end
 
 ------------------------------------------------------------------ pictures
--- The saved settings with a card's values over them (Kinds.Resolve reads every key of a full table).
+-- Read unchanged settings from the live config without copying it for every picture.
 local function CardConfig(values)
     local live = P.S.Config(ID)
     if not values then return live end
-    local config = {}
-    for key, value in pairs(live) do config[key] = value end
+    local config = setmetatable({}, { __index = live })
     for key, value in pairs(values) do config[key] = value end
     return config
 end
@@ -300,6 +299,9 @@ local function Spec(ui)
         get = P.Suite.Client.isForever and function(key) return P.Get(ID, key) end or nil,
         write = write,
         paint = function(card, picture, values)
+            -- Current is always first. Publish the saved settings once for the
+            -- gallery, even when the runtime skin has not yet been loaded.
+            if card.key == P.LookPage.CURRENT then P.Suite.NameplateKinds.Resolve(P.S.Config(ID)) end
             PaintCard(ui, picture, leaving and leaving(values, card.key) or values)
         end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",

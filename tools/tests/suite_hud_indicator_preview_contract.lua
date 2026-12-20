@@ -119,6 +119,7 @@ local writes, selected, menus, layerOpens, refreshers = {}, {}, {}, {}, {}
 local combat = false
 local P = { catalog = catalog, Tr = function(text) return text end, Combat = function() return combat end }
 P.S = { Config = function(id) return configs[id] end }
+P.PreviewConfig = P.S.Config
 P.ProfileGuard = function()
     local profile = configs
     return function() return profile == configs end

@@ -34,6 +34,46 @@ local function SetDropdownFocus(widget, focus)
     return widget
 end
 
+-- Older Menu2 lists don't report focus when opened. Observe just the
+-- owning button's pooled rows on those hosts. Other lists reuse the same
+-- buttons, so a row may no longer belong to us on enter or leave.
+local watched, legacyOwner, hovered = {}, nil, nil
+local function EnterRow(row)
+    local owner = legacyOwner
+    if not owner or row._msuf2Owner ~= owner or not owner._msuf2DropdownListSelect or row._msuf2DropdownDisabled then return end
+    hovered = row
+    owner._msuf2DropdownFocus(row._msuf2Item)
+end
+local function LeaveRow(row)
+    if hovered ~= row then return end
+    hovered = nil
+    legacyOwner._msuf2DropdownFocus(nil, true)
+end
+local function CloseList()
+    local owner = legacyOwner
+    legacyOwner, hovered = nil, nil
+    if owner then owner._msuf2DropdownFocus(nil) end
+end
+local function FollowDropdownRows(widget)
+    if not widget._msuf2DropdownListSelect then return end
+    -- W.OpenDropdown returned true: EnsureDropdownFrame has created the
+    -- named scroll frame under the list that owns these pooled rows.
+    local scroll = MSUF2NativeDropdownScroll
+    local list, child = scroll:GetParent(), scroll:GetScrollChild()
+    if not watched[list] then
+        Suite.Safety.HookScript(list, "OnHide", CloseList)
+        watched[list] = true
+    end
+    legacyOwner, hovered = widget, nil
+    for _, row in ipairs({ child:GetChildren() }) do
+        if row._msuf2Owner == widget and not watched[row] then
+            row:HookScript("OnEnter", EnterRow)
+            row:HookScript("OnLeave", LeaveRow)
+            watched[row] = true
+        end
+    end
+end
+
 -- The click Menu2 plays when one of its folds opens or closes
 -- (MSUF_Menu2_Widgets.lua W.PlayMenuClickSound, which honours the host's
 -- "mute menu sounds" option), for the folds the Suite draws itself. A host
@@ -57,6 +97,7 @@ function HostBridge.Menu2(M)
     if adapter.AdoptChoiceControl == nil then
         adapter.AdoptChoiceControl, adapter.SetChoiceHandler = AdoptChoiceControl, SetChoiceHandler
         adapter.SetDropdownFocus = SetDropdownFocus
+        adapter.FollowDropdownRows = FollowDropdownRows
         adapter.PlayMenuClickSound = MenuClickSound(M)
     end
     return adapter

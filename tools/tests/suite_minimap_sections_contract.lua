@@ -248,6 +248,8 @@ for _, width in ipairs({ 720, 1100 }) do
         pageItems = {}, entry = { sections = {} } }
     F.SetCurrent(ctx)
     contexts[#contexts + 1] = ctx
+    -- Build the editor at each width before testing its controls with the module disabled.
+    S.Config("minimap").enabled = true
     M.pages.suite_minimap.build(ctx)
     Check(ctx.minimapSections == nil and ctx.suiteWorkspace == nil, "the accordion page is still built")
     Check(ctx.minimapPreview and Nav.ui and Nav.ui.elementPanel and Nav.ui.inspector, "the page is not on the editor shell")
