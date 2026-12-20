@@ -99,6 +99,16 @@ function Safety.Read(target, name, ...)
     return nil
 end
 
+-- A zero-argument getter immediately after a readability check on this
+-- object. Recheck via Read after any write, hook or transfer of control.
+function Safety.ReadableScalar(target, name)
+    local method = ReadableMethod(target, name)
+    if not method then return nil end
+    local value = method(target)
+    if IsSecretValue == nil or not IsSecretValue(value) then return value end
+    return nil
+end
+
 -- Two scalar getters on a single readable region. Both values must be public.
 function Safety.ReadPair(target, first, second)
     if type(target) ~= "table" or IsForbiddenTable(target) then return nil, nil end

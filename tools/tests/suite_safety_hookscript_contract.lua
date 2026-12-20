@@ -100,6 +100,37 @@ local HookScript = Suite.Safety.HookScript
 Check(ReadFile("MSUF_Suite/Appearance/Safety.lua"):find("Safety.HookScript = owner.Safety.HookScript", 1, true),
     "the skin's Safety module hands out the core helper")
 
+-- A cached window commonly has many descendants observing only OnShow.
+-- Hidden ancestors still update visibility, without dispatching empty lists.
+do
+    local old, token = issecretvalue, {}
+    issecretvalue = function(value) return rawequal(token, value) end
+    local core = assert(loadfile(root .. "/tools/fixtures/core_public_values.lua"))()
+    issecretvalue = old
+    local parent = NewFrame(nil, { OnShow = function() end, OnHide = function() end })
+    local callbacks, reads, publicCalls = 0, 0, 0
+    local child
+    for i = 1, 50 do
+        child = NewFrame(parent)
+        function child:IsVisible()
+            reads = reads + 1
+            if self.restricted then return token end
+            return self.parent.shown
+        end
+        core.Safety.HookScript(child, "OnShow", function() callbacks = callbacks + 1 end)
+    end
+    reads = 0
+    child.restricted = true
+    local public = core.Public
+    core.Public = function(...) publicCalls = publicCalls + 1 return public(...) end
+    for i = 1, 10 do parent:Hide() parent:Show() end
+    child.restricted = false
+    parent:Hide()
+    parent:Show()
+    Check(reads == 1100 and callbacks == 540, "visibility relay lost an edge or consumed a secret")
+    Check(publicCalls == 0, "visibility watchers entered the Lua public wrapper on every signal")
+end
+
 -- A Blizzard window with native OnShow and OnHide (BankFrameTemplate,
 -- ContainerFrameTemplate), a plain container and an item button without them.
 local nativeShows = 0

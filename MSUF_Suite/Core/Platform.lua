@@ -673,12 +673,14 @@ end
 -- below that handler on ordinary widgets and the caption controls above.
 local function FollowVisibility(frame, watcher)
     local visible = frame:IsVisible()
-    if Suite.Public(visible) then watcher.visible = visible end
+    if not IsSecret(visible) then watcher.visible = visible end
     local function relay()
         local now = frame:IsVisible()
-        if not Suite.Public(now) or now == watcher.visible then return end
+        if IsSecret(now) or now == watcher.visible then return end
         watcher.visible = now
-        Notify(frame, now and watcher.OnShow or watcher.OnHide)
+        -- One-sided observers still need the opposite edge for the next show.
+        local callbacks = now and watcher.OnShow or watcher.OnHide
+        if #callbacks > 0 then Notify(frame, callbacks) end
     end
     local needShow, needHide = true, true
     local passive = PreserveMethods(frame)
