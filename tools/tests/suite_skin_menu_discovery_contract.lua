@@ -954,6 +954,8 @@ do
         list.RegisterCallback, list.GetDataProvider = Noop, Noop
         host.children[1], tab.children[1], tab.visible = tab, list, false
         _G[rootName], _G[hostName], _G[tabName] = top, host, tab
+        if rootName == "WorldMapFrame" then top.QuestLog = host end
+        if hostName == "QuestMapFrame" then host[tabName] = tab end
         local oldBrowse, results = LFGBrowseFrame
         if rootName == "LFGParentFrame" then
             local browse = Frame()
@@ -994,6 +996,88 @@ do
         end
         Menus.Release(lease) Drain()
         _G[rootName], _G[hostName], _G[tabName] = oldRoot, oldHost, oldTab
+    end
+    if NS.Client.isForever then
+        local oldRoot, oldBrowse = LFGParentFrame, LFGBrowseFrame
+        local top, tab, list, lease = Frame(), Frame(), Frame(), {}
+        function top:GetName() return "LFGParentFrame" end
+        function tab:GetParent() return top end
+        function tab:IsShown() return self.visible end
+        function tab:GetScript() return Noop end
+        list.RegisterCallback, list.GetDataProvider = Noop, Noop
+        top.children[1], tab.children[1], tab.visible = tab, list, false
+        LFGParentFrame, LFGBrowseFrame = top, tab
+        local finder, names = NS.ForeverGroupFinder, { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" }
+        local tabs = finder.ObservedTabs
+        lease = finder.owner
+        finder.ObservedTabs = function(root) return root == top and names or nil end
+        Menus.Track(top, lease)
+        Drain()
+        Check(not tracked[list], "hidden Browse scanned despite an observed native selector")
+        Menus.ActivateDeferredPane(top, tab)
+        Check(not tracked[list], "an invisible tab activated before native selection")
+        Reset()
+        tab.visible = true
+        Check(adapterTrack(tab, lease, false, false), "observed panel lost its content fade")
+        Check(not Menus.states[tab] and watches[tab].owners[lease] and not tracked[list],
+            "parent and tab both discovered the same list")
+        -- A native filter failure prevents the pane's OnShow hook.
+        Menus.ActivateDeferredPane(top, tab)
+        Menus.ActivateDeferredPane(top, tab)
+        Check(tracked[list] and native.GetChildren == 1, "selector missed the visible tab or repeated the scan")
+        tab.visible = false
+        local replacement = Frame()
+        replacement.GetDataProvider, replacement.RegisterCallback = Noop, Noop
+        tab.children[1] = replacement
+        finder.ObservedTabs = tabs
+        Resize(top)
+        Check(tracked[replacement], "removing the selector kept the hidden Browse deferral")
+        tab.visible = true
+        adapterTrack(tab, lease, false, false)
+        Check(Menus.states[tab] and Menus.states[tab].owners[lease], "unobserved panel lost its own scan")
+        Menus.Release(lease)
+        Drain()
+        LFGParentFrame, LFGBrowseFrame = oldRoot, oldBrowse
+    end
+    NS.WorldMapSkin = { WatchesLegend = function() return false end }
+    ExerciseTabs("WorldMapFrame", "QuestMapFrame", "MapLegend")
+    ExerciseTabs("QuestMapFrame", "QuestMapFrame", "EventsFrame")
+    do
+        local old, log, quests, detail, legend, lease = QuestMapFrame, Frame(), Frame(), Frame(), Frame(), {}
+        local detailList, legendList = Frame(), Frame()
+        detailList.GetDataProvider, detailList.RegisterCallback = Noop, Noop
+        legendList.GetDataProvider, legendList.RegisterCallback = Noop, Noop
+        QuestMapFrame = log
+        function log:GetName() return "QuestMapFrame" end
+        function quests:GetParent() return log end
+        function detail:GetParent() return quests end
+        function detail:GetScript() return Noop end
+        function legend:GetParent() return log end
+        function detail:IsShown() return self.visible end
+        legend.IsShown = detail.IsShown
+        log.children[1], log.QuestsFrame, log.children[2], log.MapLegend = quests, quests, legend, legend
+        quests.children[1], quests.DetailsFrame = detail, detail
+        detail.children[1], detail.visible, legend.children[1], legend.visible = detailList, false, legendList, false
+        NS.WorldMapSkin.WatchesLegend = function(frame) return frame == log end
+        Menus.Track(log, lease)
+        Drain()
+        Resize(log)
+        Check(not tracked[detailList] and not tracked[legendList], "hidden quest detail or observed legend was walked")
+        Check(not legend.hooks.OnShow, "the observed legend installed a second show path inside native layout")
+        legend.visible = true
+        Menus.ActivateDeferredPane(log, legend)
+        Check(tracked[legendList] and not tracked[detailList], "quest mode did not reveal only its legend")
+        detail.visible = true
+        Signal(detail, "OnShow")
+        Check(tracked[detailList], "nested quest details missed first show")
+        local newer = Frame()
+        newer.GetDataProvider, newer.RegisterCallback = Noop, Noop
+        legend.children[1] = newer
+        Menus.ActivateDeferredPane(log, legend)
+        Drain()
+        Check(tracked[newer], "reopened legend missed its replaced provider")
+        Menus.Release(lease) Drain()
+        QuestMapFrame = old
     end
     ExerciseTabs("FriendsFrame", "FriendsFrame", "RecruitAFriendFrame")
     if NS.Client.isForever then ExerciseTabs("LFGParentFrame", "LFGParentFrame", "LFGWhoListFrame")

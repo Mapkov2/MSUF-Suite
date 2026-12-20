@@ -174,10 +174,11 @@ local function SameChildren(record, ...)
     return true
 end
 
--- Blizzard exposes these tabs by global name, except IgnoreListWindow
--- which is a parentKey. Only defer a known child with a real show handler.
--- Retail nests the finder panels one level below PVEFrame.
+-- Map details live under QuestsFrame. The legend uses QuestLog.SetDisplayMode.
+-- Social and finder tabs use native show handlers.
+local questTabs = { "EventsFrame", "MapLegend", "DetailsFrame", "CampaignOverview" } -- last two under QuestsFrame
 local nativeTabs = {
+    WorldMapFrame = questTabs, QuestMapFrame = questTabs,
     FriendsFrame = { "IgnoreListWindow", "WhoFrame", "QuickJoinFrame", "RecruitAFriendFrame" },
     PVEFrame = { "LFGListPVEStub", "RaidFinderFrame", "ScenarioFinderFrame", "LFDParentFrame" },
     -- Browse can stop in native activity filtering before its show hook.
@@ -189,6 +190,14 @@ local function NativeTabs(state)
     if not name then return end
     local root = Safety.Field(_G, name)
     if not Safety.Public(root) or root ~= state.root then return end
+    if name == "LFGParentFrame" and NS.Client.isForever then
+        return NS.ForeverGroupFinder.ObservedTabs(root) or nativeTabs[name], root
+    end
+    if name == "WorldMapFrame" then
+        local log = Safety.Field(root, "QuestLog")
+        if not Safety.Public(log) or Safety.Read(log, "GetParent") ~= root or not Safe(log) then return end
+        return questTabs, log
+    end
     if name == "PVEFrame" then
         local group = Safety.Field(_G, "GroupFinderFrame")
         if not Safety.Public(group) or Safety.Read(group, "GetParent") ~= root or not Safe(group) then return end
@@ -197,21 +206,38 @@ local function NativeTabs(state)
     return nativeTabs[name], root
 end
 
+local function PaneDepth(state, pane)
+    local depth = state.paneDepth or 1
+    if state.questPages and (pane == state.paneKeys[3] or pane == state.paneKeys[4]) then return depth + 1 end
+    return depth
+end
+
 local function PaneAttached(state, pane)
     local parent = state.paneParent or state.root
-    return Safety.Read(pane, "GetParent") == parent and (parent == state.root
+    local host = parent
+    if PaneDepth(state, pane) > (state.paneDepth or 1) then
+        host = state.questPages
+        if Safety.Read(host, "GetParent") ~= parent or not Safe(host) then return false end
+    end
+    return Safety.Read(pane, "GetParent") == host and (parent == state.root
         or Safety.Read(parent, "GetParent") == state.root and Safe(parent) ~= nil)
 end
 
 -- A named pane can be replaced without changing the native child count.
 local function SyncDeferredPanes(state)
-    local adapter = NS.CommunitiesSkin
-    local active = adapter.activeState
+    local adapter, active = NS.CommunitiesSkin, NS.CommunitiesSkin.activeState
     local pages = state.pageOwner == state.owner and state.pages
     local tabs, parent
     if not pages and state.tabRoot then tabs, parent = NativeTabs(state) end
-    if parent ~= state.paneParent then
-        state.paneParent, state.panes, state.paneKeys, state.discover = parent, nil, nil, true
+    local quests
+    if tabs == questTabs then
+        quests = Safety.Field(parent, "QuestsFrame")
+        if not Safety.Public(quests) or Safety.Read(quests, "GetParent") ~= parent or not Safe(quests) then quests = nil end
+    end
+    if parent ~= state.paneParent or tabs ~= state.nativeTabs or quests ~= state.questPages then
+        state.questPages = quests
+        state.paneParent, state.nativeTabs = parent, tabs
+        state.panes, state.paneKeys, state.discover = nil, nil, true
         state.paneDepth = parent and parent ~= state.root and 2 or nil
     end
     if not pages and not tabs and (not active or not active.active or active.frame ~= state.root
@@ -224,11 +250,17 @@ local function SyncDeferredPanes(state)
     state.paneKeys = previous
     for index = 1, #keys do
         local key = keys[index]
-        local pane = Safety.Field(tabs and key ~= "IgnoreListWindow" and _G or state.root, key)
+        local host = parent or state.root
+        local source = tabs and key ~= "IgnoreListWindow" and _G or state.root
+        if tabs == questTabs then
+            if index > 2 then host = quests end
+            source = host
+        end
+        local pane = Safety.Field(source, key)
         if not Safety.Public(pane) or type(pane) ~= "table" then pane = nil
         elseif pages or tabs then
-            if Safety.Read(pane, "GetParent") ~= (parent or state.root)
-                or not NS.AdapterKit.HasShowHandler(pane) then pane = nil end
+            if Safety.Read(pane, "GetParent") ~= host or not NS.AdapterKit.HasShowHandler(pane)
+                and not (tabs == questTabs and key == "MapLegend" and NS.WorldMapSkin.WatchesLegend(state.root)) then pane = nil end
         elseif not adapter.CanDeferMotionPane(active, key, pane) then pane = nil end
         if previous[index] ~= pane then
             previous[index], state.discover = pane, true
@@ -343,9 +375,7 @@ local function ScanNow(state)
     state.completed = true
 end
 
--- The root already counted each unopened pane once. Extend its
--- existing snapshot with just that subtree and charge against its remaining
--- budget. A later native root/size notification can verify the same records.
+-- Append only this subtree, crediting its already charged root.
 local function AppendPane(state, pane)
     if not state.panes or state.panes[pane] ~= "hidden" then return end
     if not state.reusable or state.cacheOwner ~= state.owner then Schedule(state, true) return end
@@ -354,7 +384,7 @@ local function AppendPane(state, pane)
     state.reusable = false
     local remaining = state.budget
     state.budget = remaining + 1
-    walk(state, pane, state.paneDepth or 1)
+    walk(state, pane, PaneDepth(state, pane))
     state.budget = math.min(remaining, state.budget)
     state.reusable = state.buildValid == true
 end
@@ -547,10 +577,19 @@ local function PaneShown(pane)
     end
 end
 
+-- A selector can commit without a native OnShow. Recheck a reused legend.
+function Menus.ActivateDeferredPane(root, pane)
+    local state = Menus.states[root]
+    if not state or not state.panes then return end
+    if state.panes[pane] == "hidden" then Scan(state, pane)
+    elseif state.nativeTabs == questTabs and state.panes[pane] == "active" and not state.rootHidden then Schedule(state) end
+end
+
 local function HiddenPane(state, frame)
     if state.panes[frame] == "active" or Safety.Read(frame, "HasScript", "OnShow") ~= true then return end
     local hidden = Safety.Read(frame, "IsShown") == false
     state.panes[frame] = hidden and "hidden" or "active"
+    if state.nativeTabs == questTabs and frame == state.paneKeys[2] and not NS.AdapterKit.HasShowHandler(frame) then return hidden end
     if not paneHooks[frame] then Safety.HookScript(frame, "OnShow", PaneShown) end
     paneHooks[frame] = state
     return hidden
@@ -559,19 +598,17 @@ end
 walk = function(state, frame, depth)
     if state.budget <= 0 or not next(state.owners) then state.buildValid = false return end
     if depth > 8 then return end
-    -- Parent membership still includes these identities. The owned branches
-    -- never host native lists and have independent layout and input owners.
+    -- Private branches stay in the parent's identity list but host no native lists.
     if depth > 0 and PrivateBranch(frame) then return end
     local kind = Safe(frame)
     if kind then
         state.budget = state.budget - 1
-        if state.panes and state.panes[frame] and depth == (state.paneDepth or 1) and HiddenPane(state, frame) then return end
+        if state.panes and state.panes[frame] and depth == PaneDepth(state, frame) and HiddenPane(state, frame) then return end
     end
     local record = Record(state, frame, kind)
     if record then record.terminal = depth == 8 end
     if not kind then return end
-    -- Observe/Track can call native hooks. Keep the provider's own guards and
-    -- read permissions fresh after those calls, rather than caching a lease.
+    -- Observe/Track can call native hooks. Recheck access after those calls.
     local leaf, target = TrackChecked(frame, state, kind)
     if record then
         record.leaf = leaf
@@ -706,7 +743,8 @@ function Menus.Release(owner, root)
                     wipe(state.records)
                     state.targets, state.length = nil, 0
                 end
-                state.paneKeys, state.panes, state.pendingPanes, state.paneParent, state.paneDepth = nil, nil, nil, nil, nil
+                state.paneKeys, state.panes, state.pendingPanes = nil, nil, nil
+                state.paneParent, state.paneDepth, state.nativeTabs, state.questPages = nil, nil, nil, nil
                 state.buildValid = false
                 state.reusable = false
             else Schedule(state, true) end
@@ -742,6 +780,16 @@ end
 
 local function TrackAdapterRoot(root, owner, contentOnly, candidate, pages)
     local window = candidate and NS.WindowControlPolicy.IsAnimationWindow(root)
+    -- The observed group selector appends each native tab to its parent.
+    -- Keep its own opening fade without a second walk of the same rows.
+    if not window and not contentOnly and NS.Client.isForever and owner == NS.ForeverGroupFinder.owner then
+        local parent = Safety.Read(root, "GetParent")
+        local state = parent and Menus.states[parent]
+        if state and state.owners[owner] and state.tabRoot == "LFGParentFrame"
+            and NS.ForeverGroupFinder.ObservedTabs(parent) and NS.AdapterKit.HasShowHandler(root) then
+            contentOnly = true
+        end
+    end
     return Track(root, owner, contentOnly, window, pages)
 end
 
