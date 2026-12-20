@@ -156,6 +156,36 @@ release(state, target)
 assert(art.alpha == .98, "releasing the skin clobbered foreign native alpha")
 print("WindowControlChrome scoped work, theme, replacement and restoration passed")
 
+-- Most child buttons lie in the content, well below the title. Horizontal
+-- measurements only matter after the current scaled height intersects it.
+do
+    local obstacles = Up(chrome.CaptionSize, "CaptionObstacle")
+    local host = { captionLeft = 100 }
+    local reads, types = 0, 0
+    local button = { scale = 1 }
+    function button:GetObjectType() types = types + 1; return "Button" end
+    function button:IsShown() return true end
+    function button:GetTop() return 50 end
+    function button:GetBottom() return 42 end
+    function button:GetEffectiveScale() return self.scale end
+    function button:GetLeft() reads = reads + 1; return 60 end
+    function button:GetRight() reads = reads + 1; return 72 end
+    for _ = 1, 100 do
+        local x, limit = obstacles(host, 1, 220, 90, 110, button)
+        assert(x == 0 and limit == 220)
+    end
+    assert(reads == 0, "button outside the caption band repeated horizontal reads")
+    button.scale = 2
+    local x, limit = obstacles(host, 1, 220, 90, 110, button)
+    assert(types == 1 and reads == 2 and x == 146 and limit == 120, "scale change did not move the obstacle")
+    x, limit = obstacles(host, 2, 220, 90, 110, button)
+    assert(x == 0 and limit == 220 and reads == 2, "caption scale was cached")
+    secrets[button] = true
+    x, limit = obstacles(host, 1, 220, 90, 110, button)
+    secrets[button] = nil
+    assert(x == 220 and limit == nil and reads == 2, "secret obstacle touched a cached entry")
+end
+
 -- Run the real caption entry point repeatedly on one stationary open window.
 local function TestStableCaption()
     local host = Frame("CharacterFrame", UIParent)

@@ -161,7 +161,10 @@ local function MakeWidget(kind, name, parent, implicit, explicit)
     function obj:SetPushedTexture(tex) internal.pushedTexture = tex end
     function obj:GetDisabledTexture() return internal.disabledTexture end
     function obj:SetDisabledTexture(tex) internal.disabledTexture = tex end
-    function obj:GetNormalTexture() return internal.normalTexture end
+    function obj:GetNormalTexture()
+        internal.normalReads = (internal.normalReads or 0) + 1
+        return internal.normalTexture
+    end
     function obj:CreateTexture(_, layer, _, sublevel)
         assert(not internal.explicit, "created texture on explicitly protected Blizzard button")
         internal.createdTextures = internal.createdTextures + 1
@@ -360,6 +363,18 @@ Load("Adapters/MajorWindowsProfessions.lua")
 Load("Adapters/MajorWindowsItems.lua")
 
 Check(NS.MajorWindowsShared == nil, "NS.MajorWindowsShared was not cleared after TOC load order")
+
+-- Native action inference and texture tracking share one current observation.
+do
+    local button = MakeWidget("Button", "ProfessionArtProbe")
+    local state = frameState[button]
+    Check(NS.ControlSkin.ApplyButton(button, "art-probe", {}), "native button was refused")
+    Check(state.normalReads == 1, "control re-read the normal texture to resolve an action")
+    state.normalReads = 0
+    Check(NS.ControlSkin.ApplyButton(button, "art-probe", {}), "recycled native button was refused")
+    Check(state.normalReads == 1, "recycled control lost its single live observation")
+    NS.ControlSkin.DisableOwner("art-probe")
+end
 
 -- Build a faithful Retail Blizzard_ProfessionsBook hierarchy (parentKey-only,
 -- matching Mainline/Blizzard_ProfessionsBookTemplates.xml).

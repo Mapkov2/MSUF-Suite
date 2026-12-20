@@ -589,6 +589,32 @@ do
     Check(not Checkmarks.TrackButton(pooled, "talents") and check.vertexWrites == 2, "forbidden pooled art painted")
 end
 
+-- ControlSkin needs the action that belonged to the native art before
+-- the tracker painted anything. Reusing the same button must not pin it.
+do
+    local normal, pushed = ArtTexture("redbutton-exit"), ArtTexture("redbutton-exit-pressed")
+    local button = ArtButton({ GetNormalTexture = normal, GetPushedTexture = pushed })
+    local _, kind = Checkmarks.TrackButton(button, "native", true)
+    Check(kind == "close" and actionTracks[button] == kind, "control action was not shared")
+    pushed.atlas = "other-pressed"
+    _, kind = Checkmarks.TrackButton(button, "native", true)
+    Check(not kind, "a partial pair retained a recycled action")
+    normal.atlas, pushed.atlas = "other", "other-pressed"
+    for i = 1, 3 do
+        _, kind = Checkmarks.TrackButton(button, "native", true)
+        Check(not kind, "ordinary button acquired an action")
+    end
+    normal.atlas, pushed.atlas = "redbutton-expand", "redbutton-expand-pressed"
+    _, kind = Checkmarks.TrackButton(button, "native", true)
+    Check(kind == "maximize", "new action was missed after a cached negative")
+    local enabled = NS.DB.enabled
+    NS.DB.enabled = false
+    local changed, bypass = Checkmarks.TrackButton(button, "native", true)
+    NS.DB.enabled = enabled
+    Check(not changed and bypass == kind, "disabled recoloring lost native action lookup")
+    Check(select("#", Checkmarks.TrackButton(button, "native")) == 1, "changed public result arity")
+end
+
 ------------------------------------------------------------------ button art of a recycled row
 do
     local normal, pushed = ArtTexture("questlog-unknown"), ArtTexture("questlog-unknown-pressed")

@@ -319,32 +319,35 @@ local function TitleRight(frame, scale)
     return right * titleScale / scale
 end
 
--- Only the public widget type is immutable. A candidate still supplies
--- its own current access, visibility, bounds and scale on every pass.
+-- Only the public widget type survives a layout pass.
 local obstacleButtons = setmetatable({}, { __mode = "k" })
-local function IsObstacleButton(child)
-    local button = obstacleButtons[child]
-    if button ~= nil then return button end
-    local kind = Safety.Read(child, "GetObjectType")
-    if kind then obstacleButtons[child] = kind == "Button" or kind == "CheckButton" end
-    return obstacleButtons[child]
-end
-
+local AnySecret = hasanysecretvalues
+local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
 local function CaptionObstacle(state, scale, right, low, high, ...)
+    if AnySecret and AnySecret(...) then return right, nil end
     local obstacle, titleLimit = 0, right
     for index = 1, select("#", ...) do
         local child = select(index, ...)
-        if not Safety.Public(child) then return right, nil end
-        if child ~= state.close and child ~= state.minimize and child ~= state.maximize
-            and IsObstacleButton(child) and Safety.Read(child, "IsShown") then
-            local top, bottom = Safety.ReadPair(child, "GetTop", "GetBottom")
-            local x, left = Safety.ReadPair(child, "GetRight", "GetLeft")
-            local childScale = Safety.Read(child, "GetEffectiveScale")
-            if top and bottom and x and left and childScale then
-                local ratio = childScale / scale
-                if bottom * ratio < high and top * ratio > low and left * ratio < right then
-                    obstacle = math.max(obstacle, x * ratio + 2)
-                    if x * ratio >= (state.captionLeft or 0) then titleLimit = math.min(titleLimit, left * ratio) end
+        if not AnySecret and IsSecret(child) then return right, nil end
+        if child ~= state.close and child ~= state.minimize and child ~= state.maximize then
+            local button = obstacleButtons[child]
+            if button == nil then
+                local kind = Safety.Read(child, "GetObjectType")
+                if kind then
+                    button = kind == "Button" or kind == "CheckButton"
+                    obstacleButtons[child] = button
+                end
+            end
+            if button and Safety.Read(child, "IsShown") then
+                local top, bottom = Safety.ReadPair(child, "GetTop", "GetBottom")
+                local childScale = Safety.Read(child, "GetEffectiveScale")
+                local ratio = childScale and childScale / scale
+                if top and bottom and ratio and bottom * ratio < high and top * ratio > low then
+                    local x, left = Safety.ReadPair(child, "GetRight", "GetLeft")
+                    if x and left and left * ratio < right then
+                        obstacle = math.max(obstacle, x * ratio + 2)
+                        if x * ratio >= (state.captionLeft or 0) then titleLimit = math.min(titleLimit, left * ratio) end
+                    end
                 end
             end
         end
@@ -352,11 +355,8 @@ local function CaptionObstacle(state, scale, right, low, high, ...)
     return obstacle, titleLimit
 end
 
--- Windows caption, right to left: close, maximize/restore, minimize. One
--- cell size for all three, in the panel's own units: the cells scale with the
--- window. The close cell is the part of Blizzard's X inside the panel, so an
--- X that overhangs the corner is drawn inside. Blizzard's X and a native size
--- toggle keep their clicks; their art fades while our cells show.
+-- Uniform cells scale with the panel and clamp the X inside its right edge.
+-- Blizzard keeps the close and size clicks while our cells cover their art.
 function Chrome.CaptionSize(state, collected, ...)
     local frame, close = state.frame, state.close
     if not close or not Safety.Read(close, "IsShown") then return nil, nil, 0 end

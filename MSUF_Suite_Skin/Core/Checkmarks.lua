@@ -515,8 +515,10 @@ local function HasButtonArt(button)
     return false
 end
 
-function Checkmarks.TrackButton(button, owner)
+-- A control can consume this pass's action before any native art is replaced.
+function Checkmarks.TrackButton(button, owner, resolveAction)
     if not NS.DB or not NS.DB.enabled or not CanTrack(button) then
+        if resolveAction then return false, Checkmarks.GetWindowAction(button) end
         return false
     end
     local art = buttonArt[button]
@@ -563,6 +565,7 @@ function Checkmarks.TrackButton(button, owner)
         Checkmarks.buttons[button] = true
         Checkmarks.buttonOwners[button] = owner
     end
+    if resolveAction then return changed, actionKind end
     return changed
 end
 
