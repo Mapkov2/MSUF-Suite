@@ -183,7 +183,6 @@ local function Layout(self)
     Colors(self)
     local active = {}
     self.activeFields = active
-    self.wantRating = c.valueFormat == RATINGS or c.valueFormat == BOTH
     self.valueMode = c.valueFormat == RATINGS and RATINGS or c.valueFormat == BOTH and BOTH or 1
     for i = 1, #FIELDS do
         local definition, field = FIELDS[i], self.fields[i]
@@ -232,16 +231,29 @@ local function Update(self, event)
         end
         return
     end
-    local wantRating = self.wantRating
-    for _, field in ipairs(self.activeFields) do
-        local value, dynamicRating = field.read()
-        local rating
-        if wantRating then
+    local fields = self.activeFields
+    if mode == RATINGS then
+        for i = 1, #fields do
+            local field = fields[i]
             local constant = field.rating
-            if constant == nil then constant = dynamicRating end
-            rating = ReadRating(constant)
+            -- Crit selects its rating from the winning percentage.
+            if constant == nil then
+                local _, dynamicRating = field.read()
+                constant = dynamicRating
+            end
+            PaintValue(field, mode, nil, ReadRating(constant))
         end
-        PaintValue(field, mode, value, rating)
+    elseif mode == BOTH then
+        for i = 1, #fields do
+            local field = fields[i]
+            local value, dynamicRating = field.read()
+            PaintValue(field, mode, value, ReadRating(field.rating or dynamicRating))
+        end
+    else
+        for i = 1, #fields do
+            local field = fields[i]
+            PaintValue(field, mode, field.read())
+        end
     end
 end
 

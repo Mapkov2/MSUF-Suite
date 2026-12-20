@@ -412,7 +412,11 @@ assert(math.abs(hud.fields[5].value.textColor[1] - 0x9c / 255) < 1e-6
     and math.abs(hud.fields[6].value.textColor[1] - 0xc9 / 255) < 1e-6
     and math.abs(hud.fields[7].value.textColor[1] - 0x8c / 255) < 1e-6, "an extra stat ignored its own color")
 hud.config.valueFormat = 2
+local oldHaste, oldSpeed = GetHaste, GetSpeed
+GetHaste = function() error("rating-only HUD read the haste percentage") end
+GetSpeed = function() error("rating-only HUD read the speed percentage") end
 hud:Refresh()
+GetHaste, GetSpeed = oldHaste, oldSpeed
 assert(hud.fields[2].value.text == "1800" and hud.host.height == 42, "rating-only layout failed")
 hud.config.valueFormat, hud.config.labelStyle = 1, 2
 hud:Refresh()
