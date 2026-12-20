@@ -29,7 +29,7 @@ local function Rule(key) return P.catalog[ID].rules[key] end
 -- An element is a target only while the painter shows it in this sample.
 local function TargetShown(ui, item, region)
     if not (region and region.IsShown and region:IsShown() and ui.view.root:IsShown()) then return false end
-    if item[1] == "symbol" then return ui.scene ~= DIRECTION end
+    if item[1] == "symbol" then return ui.drawnScene ~= DIRECTION end
     if item[1] == "text" or item[1] == "name" then return (region:GetText() or "") ~= "" end
     return true
 end
@@ -39,11 +39,11 @@ local function Animate(ui, config)
     if not ui.motion then ui.motion = P.PreviewMotion.New(ui.stage, { fps = 15 }) end
     local pulse = config.beam == true and config.beamPulse == true and view.pulseGroup or nil
     ui.motion:Group("beam", pulse)
-    if ui.scene == DIRECTION and view.root:IsShown() and Suite.Navigation.Turn then
+    if ui.drawnScene == DIRECTION and view.root:IsShown() and Suite.Navigation.Turn then
         ui.motion:Track("turn", function()
             local t = (GetTime() or 0) - ui.motionStart
             Suite.Navigation.Turn(ui.view, -.65 + math.sin(t * TURN) * SWING)
-            return ui.scene == DIRECTION
+            return ui.drawnScene == DIRECTION
         end)
     else
         ui.motion:Untrack("turn")
@@ -54,12 +54,16 @@ end
 local function Paint(ui)
     if not ui.stage:IsVisible() or ui.resizing or P.Combat() then return end
     if not P.PreviewCanvas.Runtime("MSUF_Suite_QualityOfLife", "DrawNavigationPreview") then return end
-    local config = P.PreviewConfig(ID, ui.stage, Paint, ui)
-    Suite.Navigation.Sample(ui.sample, config, ui.scene, SCENES[ui.scene][2])
+    local draft = P.PreviewChoice(ID, ui.stage, Paint, ui)
+    local config, scene = draft and draft.config or Suite.Config(ID), ui.scene
+    -- Direction controls have no visible effect on a destination inside the screen.
+    if draft and draft.key == "navigatorStyle" then scene = DIRECTION end
+    ui.drawnScene = scene
+    Suite.Navigation.Sample(ui.sample, config, scene, SCENES[scene][2])
     ui.view = Suite.DrawNavigationPreview(ui.stage, config, ui.sample)
     local ratio = math.min(1, ui.width / 800)
-    local x = ui.scene == DIRECTION and (110 + config.navigatorX * ratio) or 0
-    local y = ui.scene == DIRECTION and (config.navigatorY * ratio) or -28
+    local x = scene == DIRECTION and (110 + config.navigatorX * ratio) or 0
+    local y = scene == DIRECTION and (config.navigatorY * ratio) or -28
     ui.anchor:ClearAllPoints()
     ui.anchor:SetPoint("CENTER", ui.stage, "CENTER", x, y)
     ui.view.root:ClearAllPoints()
@@ -67,7 +71,7 @@ local function Paint(ui)
     ui.view.root:SetScale((ui.view.scale or 1) * math.min(.85, ratio * 1.25))
     ui.direction:ClearAllPoints()
     ui.direction:SetAllPoints(ui.view.root)
-    ui.direction:SetShown(ui.view.root:IsShown() and ui.scene == DIRECTION)
+    ui.direction:SetShown(ui.view.root:IsShown() and scene == DIRECTION)
     for index, item in ipairs(TARGETS) do
         local region, button = ui.view[item[2]], ui.targets[index]
         button:SetShown(TargetShown(ui, item, region))
@@ -79,7 +83,7 @@ local function Paint(ui)
     end
     ui.toolbar:Refresh()
     local selected = ui.handles:Selected()
-    if selected and not selected:IsShown() then ui.handles:Select(nil) end
+    if selected and not draft and not selected:IsShown() then ui.handles:Select(nil) end
 
     if ui.grips and not ui.grips.active then ui.grips:Attach(ui.handles:Selected()) end
     Animate(ui, config)

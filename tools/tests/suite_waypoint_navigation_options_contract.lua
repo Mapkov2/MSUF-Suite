@@ -5,6 +5,8 @@ local fixture = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 SUITE_OPTIONS_FIXTURE = nil
 local P, M = fixture.optionsNS, fixture.M
 local lastView
+P.supportsDropdownPreview = true
+M.Widgets.BindDropdownPreview = function(widget, paint) widget.trial = paint end
 fixture.S.Navigation = { Sample = function(model, _, scene, distance)
     model.scene, model.distance = scene, distance
 end, Turn = function(view, angle) view.angle = angle end }
@@ -77,6 +79,20 @@ ChooseView(1)
 assert(lastView.root:IsShown() and config.enabled == false, "preview recovery enabled live navigation")
 -- A click selects an element (no navigation): its fields show and its grips size it.
 local ui = assert(ctx.navigationPreview, "the navigation preview is not reachable")
+do
+    local picker
+    for _, widget in ipairs(ctx.widgets) do
+        if widget.meta and widget.meta.settingKey == "msufsuite.navigation.navigator" then picker = widget end
+    end
+    local initial = config.navigatorStyle
+    for _, value in ipairs({ 2, 3 }) do
+        picker.trial(value)
+        assert(ui.sample.scene == 3 and ui.direction:IsShown(), "direction style did not show an off-screen sample")
+        assert(ui.scene == 1 and config.navigatorStyle == initial, "direction hover changed the selected scene or setting")
+    end
+    picker.trial(nil)
+    assert(ui.sample.scene == 1 and not ui.direction:IsShown() and not ui.motion.movers.turn, "direction style did not restore the far sample")
+end
 local card
 ChooseView(2)
 local cardSpec
