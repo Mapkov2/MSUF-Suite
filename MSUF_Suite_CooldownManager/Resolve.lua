@@ -40,7 +40,6 @@ for i = 1, #CONSUMABLES do
     consumableKeys[i], itemCategory[key] = key, category
     consumable[key] = true
 end
-
 local KIND = CDM.KIND
 local FAMILY, NO_OVERFLOW = C.Const.FAMILY, C.Const.OVERFLOW.OFF
 local KIND_FAMILY = { [KIND.COOLDOWN] = FAMILY.COOLDOWN, [KIND.AURA_ICON] = FAMILY.AURA, [KIND.AURA_BAR] = FAMILY.AURA }
@@ -51,22 +50,21 @@ for i = 1, #SLOTS do
     for n = 1, PLACEHOLDER_COUNT do keys[n] = "p" .. slot .. "_" .. n end
     placeholderKeys[slot] = keys
 end
-
 -- One entry key's fields (EntryFill.lua loads first).
 local EntryFill = C.EntryFill
 local Parse, FamilyOf, Known, BaseSpell = EntryFill.Parse, EntryFill.FamilyOf, EntryFill.Known, EntryFill.BaseSpell
 local OverrideOf, Charged, KeySpell, RankClaim = EntryFill.OverrideOf, EntryFill.Charged, EntryFill.KeySpell, C.Ranks.Claim
 local Fill, Clear, SetOverride, ChosenUnit = EntryFill.Fill, EntryFill.Clear, EntryFill.SetOverride, EntryFill.ChosenUnit
 
--- Talent and spell conditions (requireSpell1..3, excludeSpell1..3): known in
--- the player's or the pet's spell book (Known). The spell book is readable
--- in combat too. A value holds once read: SpellsChanged in combat defers the
--- wipe to the end of the fight, so entries never come and go mid-fight, and
--- a value first read in combat (a reload mid-fight) is read again after it.
+-- Defer changes to known spells and talent choices until combat ends.
+local function Selected(id)
+    if type(id) == "string" then return EntryFill.HasTalent(id) end
+    return Known(id)
+end
 local function ConditionKnown(id)
     local value = conditionKnown[id]
     if value ~= nil then return value end
-    value = Known(id)
+    value = Selected(id)
     conditionKnown[id] = value
     if NS.IsCombatLocked() then conditionsPending = true end
     return value
@@ -247,7 +245,7 @@ function Resolve.ResumeConditions()
     conditionsPending = false
     local moved = false
     for id, known in pairs(conditionKnown) do
-        if Known(id) ~= known then
+        if Selected(id) ~= known then
             moved = true
             break
         end
@@ -257,7 +255,6 @@ function Resolve.ResumeConditions()
     learnedStale = false
     return false
 end
-
 -- Healthstone item/native keys share the learned record or its stand-in,
 -- retaining one list place. Needs PresetLists.
 local function Canon(key)
@@ -274,13 +271,13 @@ local function Canon(key)
     end
     return key
 end
-
 ------------------------------------------------------------------ claims and collection
 local claimed, used, keys, tmp, placed, planCache, shownNow = {}, {}, {}, {}, {}, {}, {}
 -- usedSlot: equipment slots the bar being collected lists (e13). slotHome:
 -- the bar that claimed each listed equipment slot, across all bars.
 local usedSlot, slotHome = {}, {}
 
+local route
 local function SpecData()
     local specID, lists = C.state.specID, C.lists
     local specLists, hidden, replaced = nil, EMPTY, EMPTY
@@ -293,6 +290,7 @@ local function SpecData()
         local r = type(lists.replace) == "table" and lists.replace[specID]
         if type(r) == "table" then replaced = r end
     end
+    route = lists and lists.autoBars and EntryFill.AutoBar(lists.autoBars[specID]) or nil
     return specLists, hidden, replaced
 end
 local function KindOf(i)
@@ -474,6 +472,8 @@ local function FillEssential(slot, family, hidden, out, n)
     end
     return n
 end
+-- Only unassigned Blizzard buff bars move. A hand-placed or removed
+-- entry keeps its existing owner, including a shared list's claim.
 local function Collect(i, kind, specLists, hidden, replaced, preview, out, presets)
     local def = SLOTS[i]
     local slot, family = def.key, KIND_FAMILY[kind]
@@ -490,7 +490,15 @@ local function Collect(i, kind, specLists, hidden, replaced, preview, out, prese
     local strict = inherited ~= nil or (list ~= nil and not explicit and
         (slot == "ess" or Catalog.defaultByBar[slot] ~= nil))
         or replaced[slot] == true
-    if def.builtin and family and not strict then
+    if slot == route then
+        local source = preview and Catalog.order or Catalog.byBar.bar or EMPTY
+        for j = 1, #source do
+            local rec = Catalog.records[source[j]]
+            if rec and rec.bar == "bar" and rec.family == family and not claimed[rec.key] then
+                n = Offer(rec, slot, hidden, out, n)
+            end
+        end
+    elseif def.builtin and family and not strict and not (route and slot == "bar") then
         n = CollectBlizzard(slot, family, preview, hidden, out, n)
     elseif slot == "ess" and (not explicit or inherited) then
         n = FillEssential(slot, family, hidden, out, n)
@@ -513,7 +521,6 @@ local function Collect(i, kind, specLists, hidden, replaced, preview, out, prese
     for j = #out, n + 1, -1 do out[j] = nil end
     return n
 end
-
 ------------------------------------------------------------------ refill changes
 -- An entry that stays on its bar can still change on refill (a talent swaps
 -- the override or the texture, a trinket swap changes the item). Those are
@@ -561,7 +568,6 @@ local function Compare(entry, live)
     if diff or aura then touched[#touched + 1] = live end
     if aura then auraTouched[live] = true end
 end
-
 ------------------------------------------------------------------ build
 -- Only what can show is filled: an unlearned Blizzard record (outside the
 -- previews) and an unlearned preset-only spell are dropped before any entry
@@ -569,7 +575,8 @@ end
 -- shadow and returns the live entry, which takes it on landing.
 local function Materialize(key, slot, index, preview, spells, stage)
     if placed[key] then return nil end
-    if not preview and not Resolve.ConditionsAllow(spells[key]) then return nil end
+    local ov = spells[key]
+    if ov and not preview and not Resolve.ConditionsAllow(ov) then return nil end
     local src, id = Parse(key)
     if src == "b" then
         local rec = Catalog.records[id]
@@ -591,7 +598,6 @@ local function Materialize(key, slot, index, preview, spells, stage)
         if filled then r.item[id], r.name[id] = entry.spell or false, entry.name or false end
     end
     if not filled or not (entry.known or preview and not presetSpell[key]) then return nil end
-    local ov = spells[key]
     ov = type(ov) == "table" and ov or EMPTY
     if ov.replaceAura then C.EntryFill.ApplyReplacement(entry, ov) end
     local chosen = entry.unit and ChosenUnit(ov.auraUnit, entry.auraHelpful)
@@ -636,7 +642,6 @@ local function Fold(plan, kind, n)
     if diff then plan.gen = plan.gen + 1 end
     return diff
 end
-
 -- "Send excess cooldowns to": the bar that takes a shown cooldown bar's
 -- entries past Maximum icons. One hop only: the destination must be another
 -- shown cooldown bar without its own overflow (no cycles, no
@@ -669,7 +674,6 @@ local function RouteOverflow(plans)
         end
     end
 end
-
 -- The end of a build: every staged list (after the overflow routing) becomes
 -- its plan's entry list, and entries that left every bar lose their place;
 -- Icons releases their frames. Returns whether any entry list changed.
@@ -696,7 +700,6 @@ local function Commit(plans, entries)
     end
     return any
 end
-
 -- The inputs of a build: conditions, presets and claims. A staged one
 -- keeps its refill inputs apart until it lands (Publish).
 local function Prepare(stage)

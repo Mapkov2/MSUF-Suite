@@ -29,13 +29,17 @@ local APEX_PROMOTED = "Rogue Apex Now needs Blizzard's cooldown bars, so they ke
 local hooked = {}
 local active, guard, applied = false, false, nil
 local hookedApex, apexRequired, sourceCVar = nil, false, false
-local sourceGeneration
+local sourceGeneration, pendingApply
+-- The module's context releases all properties at disable. Keep alpha ownership
+-- separate so a denied viewer can be restored safely after that release.
+local alphaOwner
 
 local function ID() return M.id or "cooldownManager" end
 
 local function Viewer(name)
     local frame = _G[name]
-    if type(frame) == "table" and not NS.Safety.IsForbidden(frame) then return frame end
+    if CanAccessFrame(frame) then return frame end
+    return nil, not Public(frame) or type(frame) == "table" and not NS.Safety.IsForbidden(frame)
 end
 
 -- Apex Now 0.3.2 observes Blizzard's buff/cooldown item frames. Keeping
@@ -92,9 +96,28 @@ function Native.WatchApex(ctx)
 end
 
 ------------------------------------------------------------------ hooks (invisible)
+local pendingAlpha = setmetatable({}, { __mode = "k" })
+local Listen
+local function CanFade(viewer)
+    if not CanAccessFrame(viewer) then return false end
+    if not NS.InCombat() then return true end
+    local check = NS.PublicFunction(viewer.IsProtected)
+    if not check then return false end
+    local protected = check(viewer)
+    return Public(protected) and protected == false
+end
 local function AlphaHook(viewer, alpha)
     if not active or guard then return end
     if Public(alpha) and alpha == 0 then return end
+    if not Public(viewer) or type(viewer) ~= "table" then return end
+    if not CanFade(viewer) then
+        if not pendingAlpha[viewer] then
+            pendingAlpha[viewer] = true
+            Listen()
+        end
+        return
+    end
+    pendingAlpha[viewer] = nil
     guard = true
     viewer:SetAlpha(0)
     guard = false
@@ -144,12 +167,20 @@ local function RestoreMouse(viewer, item)
 end
 
 local pendingAccess = setmetatable({}, { __mode = "k" })
-local accessDriver
+local accessDriver, listening
 
 local function ResumeAccess()
-    if NS.IsCombatLocked() then return end
+    if NS.InCombat() then return end
+    for viewer, fade in pairs(pendingAlpha) do
+        if fade ~= active then pendingAlpha[viewer] = nil
+        elseif CanAccessFrame(viewer) then
+            pendingAlpha[viewer] = nil
+            if fade then AlphaHook(viewer, 1) else alphaOwner:RestoreProperty(viewer, "SetAlpha") end
+        end
+    end
+    if pendingApply then Native.Apply() end
     for item, viewer in pairs(pendingAccess) do
-        if CanAccessFrame(item) then
+        if CanAccessFrame(item) and CanAccessFrame(viewer) then
             pendingAccess[item] = nil
             if active then
                 local index = item.layoutIndex
@@ -162,26 +193,33 @@ local function ResumeAccess()
             end
         end
     end
-    if not next(pendingAccess) then
+    if not pendingApply and not next(pendingAccess) and not next(pendingAlpha) then
+        listening = false
         accessDriver:UnregisterEvent("PLAYER_REGEN_ENABLED")
         accessDriver:UnregisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     end
 end
 
-local function DeferAccess(viewer, item)
-    if not Public(item) or type(item) ~= "table" then return end
-    pendingAccess[item] = viewer
+Listen = function()
+    if listening then return end
     if not accessDriver then
         accessDriver = CreateFrame("Frame")
         accessDriver:SetScript("OnEvent", ResumeAccess)
     end
     accessDriver:RegisterEvent("PLAYER_REGEN_ENABLED")
     accessDriver:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    listening = true
+end
+local function DeferAccess(viewer, item)
+    if not Public(item) or type(item) ~= "table" or not Public(viewer) or type(viewer) ~= "table" then return end
+    if pendingAccess[item] == viewer then return end
+    pendingAccess[item] = viewer
+    Listen()
 end
 
 local function AcquireHook(viewer, item)
     if not active then return end
-    if NS.IsCombatLocked() or not CanAccessFrame(item) then
+    if NS.InCombat() or not CanAccessFrame(item) or not CanAccessFrame(viewer) then
         DeferAccess(viewer, item)
     else
         Mute(viewer, item)
@@ -210,8 +248,9 @@ end
 -- Back to the state Blizzard gives its items (clicks off, motion for the
 -- viewer's tooltip setting), so its tooltips work without a re-acquire.
 local function Unmute()
+    local locked = NS.InCombat()
     for item, viewer in pairs(silenced) do
-        if CanAccessFrame(item) then RestoreMouse(viewer, item) else DeferAccess(viewer, item) end
+        if not locked and CanAccessFrame(item) and CanAccessFrame(viewer) then RestoreMouse(viewer, item) else DeferAccess(viewer, item) end
     end
 end
 
@@ -233,35 +272,57 @@ local function SeedTimerSources(viewer, ...)
     end
 end
 
-local function RestoreAlpha(ctx)
+local function RestoreAlpha()
     active = false
-    for i = 1, #VIEWERS do
-        local viewer = Viewer(VIEWERS[i])
-        if viewer then ctx:RestoreProperty(viewer, "SetAlpha") end
+    for viewer in pairs(hooked) do
+        if not NS.InCombat() and CanAccessFrame(viewer) then
+            pendingAlpha[viewer] = nil
+            alphaOwner:RestoreProperty(viewer, "SetAlpha")
+        else
+            pendingAlpha[viewer] = false
+            Listen()
+        end
     end
     Unmute()
+end
+
+-- Don't commit a generation until all temporarily restricted parents can
+-- supply their children. Absent and permanently forbidden viewers are skipped.
+local function ParentsReady()
+    for i = 1, #VIEWERS do
+        local _, blocked = Viewer(VIEWERS[i])
+        if blocked then return false end
+    end
+    return true
 end
 
 ------------------------------------------------------------------ takeover
 -- Out of combat (Enable/Refresh). Only mode transitions do work.
 function Native.Apply()
-    if NS.IsCombatLocked() then
+    if NS.InCombat() then
         S.Queue(ID())
         return
     end
     local ctx = M.context
     if not ctx then return end
-    -- On takeover, restore the player's native setting before saving our
-    -- own override. The layout module then follows this Apply.
-    if applied == nil then S.RestoreCVar("nativeCooldownVisibility", CVAR) end
     local mode = Native.Mode()
+    local seed = mode == INVISIBLE and Timers.NeedsSources() and sourceGeneration ~= Timers.generation
+    if (seed or mode ~= applied and mode == INVISIBLE) and not ParentsReady() then
+        pendingApply = true
+        Listen()
+        return
+    end
+    pendingApply = nil
+    if applied == nil then S.RestoreCVar("nativeCooldownVisibility", CVAR) end
     if mode ~= applied and mode == INVISIBLE then
+        alphaOwner = alphaOwner or S.NewContext(ID())
         active = true
         for i = 1, #VIEWERS do
             local viewer = Viewer(VIEWERS[i])
             if viewer then
                 Hook(viewer)
-                ctx:Alpha(viewer, 0)
+                pendingAlpha[viewer] = nil
+                alphaOwner:Alpha(viewer, 0)
             end
         end
         -- Back from off: the viewers return and re-acquire under the hook.
@@ -271,7 +332,7 @@ function Native.Apply()
             if viewer then Silence(viewer, viewer:GetChildren()) end
         end
     elseif mode ~= applied then
-        if applied == INVISIBLE then RestoreAlpha(ctx) end
+        if applied == INVISIBLE then RestoreAlpha() end
         ctx:CVar(CVAR, "0")
     end
     applied = mode
@@ -284,7 +345,7 @@ function Native.Apply()
         if required then ctx:CVar(CVAR, "1") else S.RestoreCVar(ID(), CVAR) end
         sourceCVar = required
     end
-    if required and Timers.NeedsSources() and sourceGeneration ~= Timers.generation then
+    if seed then
         sourceGeneration = Timers.generation
         for i = 1, #VIEWERS do
             local viewer = Viewer(VIEWERS[i])
@@ -294,9 +355,10 @@ function Native.Apply()
 end
 
 function Native.Release()
+    pendingApply = nil
     local ctx = M.context
     if ctx then ctx:RemoveEvent("ADDON_LOADED") end
-    if applied == INVISIBLE and ctx then RestoreAlpha(ctx) end
+    if applied == INVISIBLE and ctx then RestoreAlpha() end
     active = false
     if applied == OFF or sourceCVar then S.RestoreCVar(ID(), CVAR) end
     sourceCVar, sourceGeneration = false, nil
@@ -347,7 +409,7 @@ end
 -- below the screen center (under MSUF's default unit frames and castbar).
 -- Sizes stay ours. Returns settings plus captured=true for S.SetMany.
 function Native.Capture()
-    if NS.IsCombatLocked() then return nil end
+    if NS.InCombat() then return nil end
     local ui = UIParent:GetEffectiveScale()
     local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
     if not (Number(ui) and Number(uiW) and Number(uiH)) or ui <= 0 then return nil end

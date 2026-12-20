@@ -52,6 +52,7 @@ end
 -- touching the live entries. Nil when the key resolves to nothing.
 function Resolve.Describe(key, out)
     out = out or {}
+    out.blank = nil
     if not EntryFill.Fill(out, key) then return nil end
     out.key = key
     return out

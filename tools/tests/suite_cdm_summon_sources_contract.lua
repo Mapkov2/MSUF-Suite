@@ -12,6 +12,7 @@ function S.RestoreCVar()
 end
 local ctx={}
 M.context=ctx
+function S.NewContext() return setmetatable({}, {__index=ctx}) end
 function ctx:CVar(_,v)
     if saved==nil then saved=cvar end
     cvar=v;writes=writes+1
@@ -81,12 +82,18 @@ local P={CDM=C,Suite=S,NS={CDM={KEYS={}},
 MSUF_NS = { Client = { Flavor = "Mainline" } }
 assert(loadfile(root.."/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", P.NS)
 P.NS.IsCombatLocked=function() return locked end
+local entering=false
+P.NS.InCombat=function() return entering or locked end
 assert(loadfile(arg[2] or root.."/MSUF_Suite_CooldownManager/Native.lua"))("MSUF_Suite_CooldownManager",P)
 local N=C.Native
 N.Apply()
 assert(cvar=="0" and hookCount==0,"ordinary bars leave native viewers off")
 wanted,T.generation=true,1
+state[viewers[1]].denied=true
 N.Apply()
+assert(N.Applied()==1 and cvar=="0" and pending and hookCount==0,"a denied parent must postpone takeover")
+state[viewers[1]].denied=false
+pending()
 assert(N.Mode()==2 and cvar=="1" and sourceCalls==1,"summon sources must be enabled and seeded after route creation")
 assert(M.config.blizzard==1,"native source requirement cannot mutate saved mode")
 assert(callbacks[existing].RefreshCooldownInfo and callbacks[existing].OnActiveStateChanged
@@ -160,5 +167,48 @@ assert(state[later].mouse==true,"early regen must not perform deferred writes du
 locked=false
 pending()
 assert(state[later].mouse==false,"a combat-acquired item should be muted after regen")
+entering=true
+state[later].mouse=true
+Call(viewers[1],"OnAcquireItemFrame",later)
+assert(state[later].mouse==true,"the pre-lockdown combat edge must defer a native mouse change")
+pending()
+assert(state[later].mouse==true,"must wait through the whole combat edge")
+entering=false
+pending()
+assert(state[later].mouse==false,"a deferred mouse change resumes outside combat")
+state[viewers[1]].denied=true
+state[viewers[1]].alpha=1
+callbacks[viewers[1]].SetAlpha(viewers[1],1)
+assert(state[viewers[1]].alpha==1,"do not write a denied viewer")
+state[viewers[1]].denied=false
+pending()
+assert(state[viewers[1]].alpha==0,"restore the invisible viewer when access returns")
+locked=true
+state[viewers[1]].IsProtected=function() return true end
+Call(viewers[1],"SetAlpha",1)
+assert(state[viewers[1]].alpha==1,"do not write a protected viewer in combat")
+locked=false
+pending()
+assert(state[viewers[1]].alpha==0,"resume viewer after lockdown")
+callbacks[viewers[1]].SetAlpha({secret=true},1)
+state[viewers[1]].denied=true
+T.generation=T.generation+1
+calls=sourceCalls
+N.Apply()
+assert(sourceCalls==calls,"a restricted viewer must not consume the generation")
+state[viewers[1]].denied=false
+pending()
+assert(sourceCalls==calls+1,"the pending generation must seed when allowed")
+state[viewers[1]].denied=true
 N.Release()
+assert(state[viewers[1]].alpha==0,"do not restore alpha before native access returns")
+state[viewers[1]].denied=false
+pending()
+assert(state[viewers[1]].alpha==1,"restore alpha even after the module context released")
+state[viewers[1]].denied=true
+N.Apply()
+N.Release()
+state[viewers[1]].denied=false
+pending()
+assert(N.Applied()==nil and state[viewers[1]].alpha==1,"release cancels a pending takeover")
 print("suite_cdm_summon_sources_contract: OK")

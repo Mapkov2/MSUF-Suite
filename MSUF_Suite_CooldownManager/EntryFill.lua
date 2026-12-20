@@ -32,7 +32,7 @@ for i = 1, #CONSUMABLES do
 end
 local FAMILY = C.Const.FAMILY
 local COOLDOWN_FAMILY, AURA_FAMILY = FAMILY.COOLDOWN, FAMILY.AURA
-local SOURCE_FAMILY = { s = COOLDOWN_FAMILY, i = COOLDOWN_FAMILY, e = COOLDOWN_FAMILY, t = COOLDOWN_FAMILY,
+local SOURCE_FAMILY = { x = COOLDOWN_FAMILY, s = COOLDOWN_FAMILY, i = COOLDOWN_FAMILY, e = COOLDOWN_FAMILY, t = COOLDOWN_FAMILY,
     a = AURA_FAMILY, d = AURA_FAMILY, g = AURA_FAMILY }
 
 -- Keys are parsed once per distinct string.
@@ -458,6 +458,11 @@ local function Fill(entry, key)
         return FillTotem(entry, id)
     elseif src == "a" or src == "d" or src == "g" then
         return FillAura(entry, src, id)
+    elseif src == "x" then
+        Clear(entry, "p", id, COOLDOWN_FAMILY)
+        entry.blank = true
+        entry.texture, entry.name, entry.known = C.Const.QUESTION_ICON, S.Text("Empty space"), true
+        return true
     end
     return false
 end
@@ -485,3 +490,19 @@ EntryFill.Parse, EntryFill.FamilyOf, EntryFill.Known, EntryFill.BaseSpell = Pars
 EntryFill.Fill, EntryFill.Clear, EntryFill.SetOverride, EntryFill.AURA_UNIT = Fill, Clear, SetOverride, AURA_UNIT
 EntryFill.RefreshAuraUnit, EntryFill.ItemAura = RefreshAuraUnit, ItemAura
 EntryFill.OverrideOf, EntryFill.Charged, EntryFill.KeySpell = OverrideOf, Charged, KeySpell
+
+function C.EntryFill.HasTalent(value)
+    if NS.Client.isForever then return false end
+    local _, node, wanted = NS.CDM.TalentParts(value)
+    local config = C_ClassTalents.GetActiveConfigID()
+    if not node or not S.Public(config) or not config then return false end
+    local info = C_Traits.GetNodeInfo(config, node)
+    if not S.Public(info) or not info then return false end
+    local rank, active = info.currentRank, info.activeEntry
+    return S.Public(rank) and rank and rank > 0 and S.Public(active) and active
+        and S.Public(active.entryID) and active.entryID == wanted or false
+end
+function C.EntryFill.AutoBar(slot)
+    local view = slot and C.views[slot]
+    if view and view.on and not view.shareContents and view.kind == NS.CDM.KIND.AURA_BAR then return slot end
+end

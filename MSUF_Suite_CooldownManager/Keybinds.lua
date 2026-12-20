@@ -69,19 +69,19 @@ end
 
 -- The first candidate whose slot is in `wanted` and has a key; "" for none.
 -- Following the page, the main bar keys answer only for their current page.
-local function FirstKey(wanted)
+local function FirstKey(wanted, match)
     local follow = C.state.keybindStable == false
     if follow then
         local first = (MainPage() - 1) * 12
         for n = 1, 12 do
-            if wanted[first + n] then
+            if wanted[first + n] == match then
                 local key = BoundKey(MAIN_COMMANDS[n])
                 if key then return S.KeyText(key) end
             end
         end
     end
     for i = 1, #SLOTS do
-        if wanted[SLOTS[i]] and not (follow and MAIN[i]) then
+        if wanted[SLOTS[i]] == match and not (follow and MAIN[i]) then
             local key = BoundKey(COMMANDS[i])
             if key then return S.KeyText(key) end
         end
@@ -103,11 +103,11 @@ local function Lookup(spell)
         local slot = slots[i]
         if Public(slot) and type(slot) == "number" then spellSlots[slot] = true end
     end
-    return FirstKey(spellSlots)
+    return FirstKey(spellSlots, true)
 end
 
 function Keybinds.Text(spell)
-    if not spell then return "" end
+    if not Public(spell) or not spell then return "" end
     local text = Keybinds.map[spell]
     if text == nil then
         text = Lookup(spell)
@@ -118,19 +118,20 @@ end
 
 -- Trinkets and other items sit on the bars as item actions, which
 -- FindSpellActionButtons never matches (there is no item counterpart): one
--- scan of the candidate slots per item, in the same key preference, cached
--- like spells.
+-- scan per binding change, shared by every item. The original slot order
+-- still decides between an active form, the main bar and secondary keys.
 local itemMap, itemSlots = {}, {}
 local function ItemLookup(item)
-    wipe(itemSlots)
-    for i = 1, #SLOTS do
-        local slot = SLOTS[i]
-        if itemSlots[slot] == nil then
-            local kind, id = GetActionInfo(slot)
-            itemSlots[slot] = Public(kind) and kind == "item" and Public(id) and id == item or false
+    if itemSlots[1] == nil then
+        for i = 1, #SLOTS do
+            local slot = SLOTS[i]
+            if itemSlots[slot] == nil then
+                local kind, id = GetActionInfo(slot)
+                itemSlots[slot] = Public(kind) and kind == "item" and Public(id) and id or false
+            end
         end
     end
-    return FirstKey(itemSlots)
+    return FirstKey(itemSlots, item)
 end
 
 -- An item entry (Blizzard's trinket records, the equipment-slot rows and
@@ -155,7 +156,7 @@ end
 function Keybinds.Refresh()
     for slot, plan in pairs(C.plans) do
         local view = C.views[slot]
-        if plan.kind == KIND.COOLDOWN and view and view.keybind then
+        if plan.kind == KIND.COOLDOWN and view and view.keybind and not view.numbers then
             local entries = plan.entries
             for i = 1, #entries do
                 local entry = entries[i]
@@ -173,6 +174,7 @@ end
 function Keybinds.Rebuild()
     wipe(Keybinds.map)
     wipe(itemMap)
+    wipe(itemSlots)
     Keybinds.Refresh()
 end
 
@@ -202,5 +204,6 @@ end
 function Keybinds.Clear()
     wipe(Keybinds.map)
     wipe(itemMap)
+    wipe(itemSlots)
     stale = false
 end

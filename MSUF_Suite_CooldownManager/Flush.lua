@@ -27,7 +27,7 @@ C.Flush = Flush
 -- a combat pass (CatalogUnit). Pending names every key; the contract checks
 -- that.
 local dirty = { catalog = false, resolve = false, index = false, events = false, cooldowns = false, usable = false, effects = false,
-    keybinds = false, keysLater = false, alerts = false, layout = false, visibility = false, bags = false }
+    keybinds = false, keysLater = false, alerts = false, layout = false, visibility = false, bags = false, virtual = false }
 -- Per slot: sync (structure), style, behavior (entry refresh), visible
 -- (driver and alpha), laid (layout of that bar only).
 local sync, style, behavior, visible, laid, marked = {}, {}, {}, {}, {}, {}
@@ -72,9 +72,26 @@ local RANK = { item = 1, count = 2, recharge = 3, charges = 4, full = 5 }
 local function Mark(entry, reason)
     local pending = marked[entry]
     if pending == nil or RANK[reason] > RANK[pending] then marked[entry] = reason end
-    Schedule()
+    if not scheduled then Schedule() end
 end
 Flush.Mark = Mark
+
+-- SPELL_UPDATE_CHARGES has no spell ID. Only a running recharge needs
+-- its swipe and count refreshed. Preserve stronger marks in the same frame.
+local charged = C.Index.charged
+function Flush.OnCharges()
+    for i = 1, #charged do
+        local entry = charged[i]
+        local icon = entry.icon
+        if icon and icon.chargeSet then
+            local pending = marked[entry]
+            if not pending or pending ~= "recharge" and RANK[pending] < RANK.recharge then
+                marked[entry] = "recharge"
+            end
+            if not scheduled then Schedule() end
+        end
+    end
+end
 
 local function ResetDirty()
     for key in pairs(dirty) do dirty[key] = false end
@@ -89,9 +106,10 @@ end
 -- Every flush asks this at its end (2026-10-11 raid trace: 1,097 flushes,
 -- 2.1 us each as a pairs() walk of the mask): the flags are named, no walk.
 local function Pending()
-    return dirty.catalog or dirty.resolve or dirty.index or dirty.events or dirty.cooldowns or dirty.usable
-        or dirty.effects or dirty.keybinds or dirty.keysLater or dirty.alerts or dirty.layout or dirty.visibility
-        or dirty.bags or next(sync) ~= nil or next(style) ~= nil or next(behavior) ~= nil or next(visible) ~= nil
+    local flags = dirty
+    return flags.catalog or flags.resolve or flags.index or flags.events or flags.cooldowns or flags.usable
+        or flags.effects or flags.keybinds or flags.keysLater or flags.alerts or flags.layout or flags.visibility
+        or flags.bags or flags.virtual or next(sync) ~= nil or next(style) ~= nil or next(behavior) ~= nil or next(visible) ~= nil
         or next(laid) ~= nil or next(marked) ~= nil
 end
 Flush.Reset, Flush.Pending = ResetDirty, Pending
@@ -180,8 +198,9 @@ local function EntryUnit(entry, reason)
         return
     end
     C.Icons.Texture(entry)
-    if C.Time.Refresh(entry, reason, usableQueries) then C.Layout.Request(entry.slot) end
-    C.Effects.Update(entry, usableQueries)
+    local changed, painted = C.Time.Refresh(entry, reason, usableQueries)
+    if changed then C.Layout.Request(entry.slot) end
+    if not painted then C.Effects.Update(entry, usableQueries) end
 end
 local function UsableUnit(batch)
     usableQueries.used = true
@@ -211,7 +230,7 @@ local function EffectsUnit()
     C.Effects.CombatChanged()
     C.ActionGlows.Refresh()
 end
-local function KeybindsUnit() C.Keybinds.Refresh() end
+local function KeybindsUnit() C.Keybinds.Rebuild() end
 local function LayoutAllUnit()
     C.Layout.ApplyAll()
     -- A child can move even if its own pixel size rounded to the same value.
@@ -309,12 +328,14 @@ local function FlushEntries()
             if marked[entry] == nil then marked[entry] = "item" end
         end
     end
-    local timeQueries = next(marked) and C.Index.hasSharedTimeSpells and C.Time.BeginQueries()
-    for entry, reason in pairs(marked) do
-        marked[entry] = nil
-        if entry.icon and entry.slot then Run(marked, entry, reason, EntryUnit, entry, reason) end
+    if next(marked) then
+        local timeQueries = C.Index.hasSharedTimeSpells and C.Time.BeginQueries()
+        for entry, reason in pairs(marked) do
+            marked[entry] = nil
+            if entry.icon and entry.slot then Run(marked, entry, reason, EntryUnit, entry, reason) end
+        end
+        if timeQueries then C.Time.EndQueries() end
     end
-    if timeQueries then C.Time.EndQueries() end
     local batch = dirty.usable
     if batch then
         dirty.usable = false
@@ -323,6 +344,10 @@ local function FlushEntries()
         else
             Run(dirty, "usable", true, usableUnit, batch)
         end
+    end
+    if dirty.virtual then
+        dirty.virtual = false
+        Run(dirty, "virtual", true, C.ActionUsableGlows.Virtual, usableSpells)
     end
     if usableQueries.used then
         usableQueries.used = false
@@ -345,7 +370,7 @@ local function FlushEntries()
     end
 end
 
--- Keybind setting changes push cached texts now; resolves wait for the
+-- Keybind setting changes invalidate the mapping. Resolves wait for the
 -- coalesced request. Aura sounds follow their entries.
 local function FlushTextsAndSounds()
     if dirty.keybinds then

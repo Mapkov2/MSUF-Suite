@@ -26,11 +26,11 @@ C.Events = Events
 local Index, Effects = C.Index, C.Effects
 local resolveStage = C.Resolve.stage
 local Refresh, BagsChanged, Request = C.Time.Refresh, C.Time.BagsChanged, C.Layout.Request
-local ForSpell, ForBase, ForCategory, ForItem, AddSpell =
-    Index.ForSpell, Index.ForBase, Index.ForCategory, Index.ForItem, Index.AddSpell
+local ForSpell, ForBase, AddSpell = Index.ForSpell, Index.ForBase, Index.AddSpell
 local Proc, Range, ReadRange, Assist = Effects.Proc, Effects.Range, Effects.ReadRange, Effects.Assist
+local Alerts = C.Alerts
 local UsableShown = Effects.UsableShown
-local cooldownEntries, chargedEntries, usableEntries = Index.cooldown, Index.charged, Index.usable
+local cooldownEntries, usableEntries = Index.cooldown, Index.usable
 local bagEntries, itemEntries, rangedEntries = Index.bags, Index.items, Index.ranged
 local AuraTimers = C.AuraTimers
 
@@ -103,87 +103,111 @@ local curRangeSpell, curRange
 local function EachCooldown(fn)
     for i = 1, #cooldownEntries do fn(cooldownEntries[i]) end
 end
+local Scrub = scrubsecretvalues
+local bySpell, state = Index.bySpell, C.state
+local liveReads, sharedReads = C.Time.LiveReads, C.Time.NewReads()
+local sharing, stamp = false, 0
 
-local function CanShareCooldown(spellID, baseSpellID, category, recovery, itemID)
-    if issecret(spellID) or spellID == nil then return #cooldownEntries > 1 end
-    local a = Index.bySpell[spellID]
-    local b = not issecret(baseSpellID) and Index.bySpell[baseSpellID]
-    if a and #a > 1 or b and #b > 1 or a and b and a[1] ~= b[1] then return true end
-    if not issecret(recovery) and recovery == GCD and Index.hasSharedGCDSpells then return true end
-    if not issecret(itemID) and itemID and not issecret(category) and category and category ~= 0 then
-        local list = Index.byCategory[category]
-        if list and (#list > 1 or (a or b) and list[1] ~= (a or b)[1]) then return true end
+-- A global notification already has a unique list. A named update can
+-- also arrive inside another update, so stamp even its single recipient.
+local function RefreshAll(reads)
+    local list = cooldownEntries
+    for i = 1, #list do
+        local entry = list[i]
+        if Refresh(entry, "cooldown", nil, reads) then Request(entry.slot) end
     end
 end
-
-local OnCooldown, OnCooldownWithSharing = (function()
-    -- Prebuilt callbacks; per-event values travel through these upvalues.
-    local stamp, curSpell, curItem = 0, nil, nil
-    local liveCooldownReads = C.Time.LiveReads
-    local cooldownReads, sharingCooldown = C.Time.NewReads(), false
-    local Dispatch = S.Dispatch
-
-    local function CooldownRefresher(reads)
-        return function(entry)
-            if entry.cdStamp == stamp or not entry.icon then return end
-            entry.cdStamp = stamp
+local function RefreshMerged(reads, list, mark)
+    for i = 1, #list do
+        local entry = list[i]
+        -- A nested route may already have painted a newer event.
+        if (entry.cdStamp or 0) < mark and entry.icon then
+            entry.cdStamp = mark
             if Refresh(entry, "cooldown", nil, reads) then Request(entry.slot) end
         end
     end
+end
+local function RefreshRoutes(reads, spells, bases, categories, gcd, items)
+    stamp = stamp + 1
+    local mark = stamp
+    if categories then RefreshMerged(reads, categories, mark) end
+    if gcd then RefreshMerged(reads, gcd, mark) end
+    if spells then RefreshMerged(reads, spells, mark) end
+    if bases then RefreshMerged(reads, bases, mark) end
+    if items then RefreshMerged(reads, items, mark) end
+end
+local function Shared(spells, bases, categories, gcd)
+    if spells and #spells > 1 or bases and #bases > 1 or spells and bases and spells[1] ~= bases[1] then return true end
+    if gcd and Index.hasSharedGCDSpells then return true end
+    local first = spells or bases
+    return categories and (#categories > 1 or first and categories[1] ~= first[1])
+end
 
-    local RefreshCooldown = CooldownRefresher(liveCooldownReads)
-    local RefreshSharedCooldown = CooldownRefresher(cooldownReads)
+-- A nested event invalidates only this snapshot. Always release it after dispatch.
+local function WithSharing(refresh, ...)
+    sharing = true
+    S.Dispatch(refresh, sharedReads, ...)
+    sharedReads.clear()
+    sharing = false
+end
 
-    local function SetCategorySpell(entry) entry.catSpell, entry.catItem = curSpell, curItem end
-
-    -- SPELL_UPDATE_COOLDOWN: nil or unreadable spell = all; category payloads
-    -- (potions, healthstones) name the spell that started the category; a GCD
-    -- start touches every icon only while icons show the GCD. A payload value
-    -- that is secret counts as absent.
-    local function CooldownHandler(refresh)
-        return function(_, _, spellID, baseSpellID, category, recovery, itemID)
-            stamp = stamp + 1
-            if AuraTimers.hasManual then AuraTimers.Cooldown(spellID, baseSpellID) end
-            if C.state.assistIcon and (issecret(spellID) or spellID == nil or spellID == GCD_SPELL
-                or not issecret(recovery) and recovery == GCD) then Effects.RecommendationGCD() end
-            local item = not issecret(itemID) and itemID
-            local categoryItem = item and not issecret(category) and category and category ~= 0
-            if categoryItem then
-                curSpell = not issecret(baseSpellID) and baseSpellID or (not issecret(spellID) and spellID or nil)
-                curItem = item
-                ForCategory(category, SetCategorySpell)
+local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID)
+    if sharing then sharedReads.invalidated = true end
+    if AuraTimers.hasManual then
+        AuraTimers.Cooldown(spellID, baseSpellID)
+        if not cooldownEntries[1] and not state.assistIcon then return end
+    end
+    -- A hidden spell means all cooldowns. Keep public category and item IDs.
+    if Scrub then
+        spellID, baseSpellID, category, recovery, itemID = Scrub(spellID, baseSpellID, category, recovery, itemID)
+    else
+        if issecret(spellID) then spellID = nil end
+        if issecret(itemID) then itemID = nil end
+        if spellID then
+            if issecret(baseSpellID) then baseSpellID = nil end
+            if issecret(recovery) then recovery = nil end
+        elseif itemID and issecret(baseSpellID) then baseSpellID = nil end
+    end
+    if state.assistIcon then
+        if spellID == nil or spellID == GCD_SPELL or recovery == GCD then Effects.RecommendationGCD() end
+        if not cooldownEntries[1] then return end
+    end
+    local categories, items, bases, gcd
+    if itemID then
+        items = Index.byItem[itemID]
+        if (Scrub or not issecret(category)) and category and category ~= 0 then categories = Index.byCategory[category] end
+        if categories then
+            for i = 1, #categories do
+                local entry = categories[i]
+                entry.catSpell, entry.catItem = baseSpellID or spellID, itemID
             end
-            if issecret(spellID) or spellID == nil then return EachCooldown(refresh) end
-            if categoryItem then ForCategory(category, refresh) end
-            if not issecret(recovery) and recovery == GCD then
-                local list = Index.gcd
-                for i = 1, #list do refresh(list[i]) end
-            end
-            ForSpell(spellID, baseSpellID, refresh)
-            if item then ForItem(item, refresh) end
         end
     end
-
-    local OnCooldown = CooldownHandler(RefreshCooldown)
-    local RunSharedCooldown = CooldownHandler(RefreshSharedCooldown)
-
-    -- Existing deferred flush reads are separate. Invalidating a direct snapshot
-    -- makes the rest of that pass use live reads after a nested cooldown event.
-    local function OnCooldownWithSharing(module, event, spellID, baseSpellID, category, recovery, itemID)
-        if sharingCooldown then
-            cooldownReads.invalidated = true
-            return OnCooldown(module, event, spellID, baseSpellID, category, recovery, itemID)
-        end
-        if not CanShareCooldown(spellID, baseSpellID, category, recovery, itemID) then
-            return OnCooldown(module, event, spellID, baseSpellID, category, recovery, itemID)
-        end
-        sharingCooldown = true
-        Dispatch(RunSharedCooldown, module, event, spellID, baseSpellID, category, recovery, itemID)
-        cooldownReads.clear()
-        sharingCooldown = false
+    if spellID == nil then
+        if not Index.hasSharedTimeSpells or sharing then return RefreshAll(liveReads) end
+        return WithSharing(RefreshAll)
     end
-    return OnCooldown, OnCooldownWithSharing
-end)()
+    local spells = bySpell[spellID]
+    if baseSpellID and baseSpellID ~= spellID then bases = bySpell[baseSpellID] end
+    if recovery == GCD and Index.gcd[1] then gcd = Index.gcd end
+    if bases or categories or gcd or items then
+        if not Index.hasSharedTimeSpells or sharing or not Shared(spells, bases, categories, gcd) then
+            return RefreshRoutes(liveReads, spells, bases, categories, gcd, items)
+        end
+        return WithSharing(RefreshRoutes, spells, bases, categories, gcd, items)
+    end
+    if not spells then return end
+    stamp = stamp + 1
+    if not spells[2] then
+        local entry = spells[1]
+        entry.cdStamp = stamp
+        if Refresh(entry, "cooldown", nil, liveReads) then Request(entry.slot) end
+    elseif not Index.hasSharedTimeSpells or sharing then
+        RefreshMerged(liveReads, spells, stamp)
+    else
+        WithSharing(RefreshMerged, spells, stamp)
+    end
+end
 
 local countedSet = Index.countedSet
 local function MarkCount(entry)
@@ -192,18 +216,6 @@ local function MarkCount(entry)
     end
 end
 local function MarkItem(entry) Mark(entry, "item") end
--- SPELL_UPDATE_CHARGES names no spell. Spending a charge arrives with the
--- spell's SPELL_UPDATE_COOLDOWN and a charge coming back with the recharge
--- swipe's OnCooldownDone (Blizzard's viewer never registers this event), so
--- only entries whose recharge swipe runs refresh it and their count (Time
--- "recharge"); entries with every charge cost one read each.
-local function OnCharges()
-    for i = 1, #chargedEntries do
-        local entry = chargedEntries[i]
-        local icon = entry.icon
-        if icon and icon.chargeSet then Mark(entry, "recharge") end
-    end
-end
 -- SPELL_UPDATE_USES: the count alone (Time "count"), for entries that show
 -- counts; the cooldown stays with SPELL_UPDATE_COOLDOWN.
 local function OnUses(_, _, spellID, baseSpellID) ForSpell(spellID, baseSpellID, MarkCount) end
@@ -329,13 +341,22 @@ local function OnIcon(_, _, spellID)
     -- A staged combat resolve may hold keys new to it with the old texture:
     -- any icon update fills it again (ResolveStages.lua).
     resolveStage.stale = resolveStage.on
-    if issecret(spellID) or spellID == nil then return EachCooldown(Retexture) end
-    ForSpell(spellID, nil, Retexture)
+    if issecret(spellID) or spellID == nil then EachCooldown(Retexture)
+    else ForSpell(spellID, nil, Retexture) end
+    if next(Index.overrideSounds) then Alerts.OverrideIcon(spellID) end
 end
 
-local function ProcOn(entry) Proc(entry, true) end
+local procPlayed
+local function ProcOn(entry)
+    local was = entry.procOn
+    Proc(entry, true)
+    if not was and not procPlayed and entry.ov.procSound then procPlayed = Alerts.Proc(entry) end
+end
 local function ProcOff(entry) Proc(entry, false) end
-local function OnGlowShow(_, _, spellID) ForSpell(spellID, nil, ProcOn) end
+local function OnGlowShow(_, _, spellID)
+    procPlayed = false
+    ForSpell(spellID, nil, ProcOn)
+end
 local function OnGlowHide(_, _, spellID) ForSpell(spellID, nil, ProcOff) end
 
 -- Only the entry holding the check for this spell follows its update.
@@ -370,6 +391,7 @@ end
 -- Registered only while aura containers or overlays exist.
 local RESTRICTION_OFF = Enum.AddOnRestrictionState.Inactive
 local function OnRestriction(_, _, _, state)
+    C.DisplayRules.Restrictions()
     if Public(state) and state == RESTRICTION_OFF then
         if next(C.Auras.pending) or C.Alerts.pending or C.AuraGlows.HasParkedGates() then
             C_Timer.After(0, C.Auras.FlushPending)
@@ -397,10 +419,11 @@ local function Overridden(entry)
     AddSpell(entry, entry.override)
 end
 local function OnOverride(_, _, base, override)
-    if not C.Catalog.OnOverride(base, override) then return end
-    local shared = Index.hasSharedTimeSpells
+    if issecret(override) then return end -- an unreadable ID is not a removal
+    local changed = C.Catalog.OnOverride(base, override)
+    if next(Index.overrideSounds) then Alerts.Override(base, override) end
+    if not changed then return end
     if ForBase(base, Overridden) == 0 then return end
-    if not shared and Index.hasSharedTimeSpells then dirty.events = true end
     if C.state.inCombat then
         staleRoutes = true
     else
@@ -455,6 +478,7 @@ function Events.OnActionBars()
     C.ActionGlows.RouteChanged(true)
 end
 local function OnActionPage()
+    if C.DisplayRules.hasForms then C.DisplayRules.Forms() end
     if C.state.keybindStable == false then C.Keybinds.Request(true) end
     C.ActionGlows.RouteChanged()
 end
@@ -496,7 +520,6 @@ local function OnScale()
     dirty.layout = true
     Schedule()
 end
-
 ------------------------------------------------------------------ assisted combat
 -- With Blizzard's highlight on, its own change callback feeds us; otherwise
 -- a 0.2 s poll runs in combat only.
@@ -551,7 +574,6 @@ local function UpdateAssist()
 end
 Events.OnAssistPolicyChanged = UpdateAssist
 
------------------------------------------------------------------- category seeds
 -- Category entries retain the last item and spell that started their category.
 -- The source is read out of combat only; seeded icons refresh.
 local function SeedCategories()
@@ -569,7 +591,6 @@ local function SeedCategories()
         end
     end
 end
-
 ------------------------------------------------------------------ combat edges
 local function OnCombatStart()
     local state = C.state
@@ -580,6 +601,7 @@ local function OnCombatStart()
     C.Preview.Simulate(false)
     C.Effects.CombatChanged(true)
     C.Visibility.CombatChanged()
+    C.DisplayRules.Stock()
     UpdateAssist()
 end
 -- Protected work parked during combat (aura structure, state drivers,
@@ -596,6 +618,7 @@ local function OnCombatEnd()
     end
     C.Effects.CombatChanged(true)
     C.Visibility.CombatChanged()
+    C.DisplayRules.Stock()
     C.Visibility.FlushPending()
     C.Auras.FlushPending()
     C.ActionGlows.Refresh()
@@ -619,8 +642,6 @@ local function OnCombatEnd()
         SeedCategories()
     end
 end
-
------------------------------------------------------------------- event map
 -- Context:Event's named option: the handler also runs in combat.
 local IN_COMBAT = { inCombat = true }
 -- The payload storms of the 2026-10-07 raid trace (60 s) reach their
@@ -630,7 +651,6 @@ local IN_COMBAT = { inCombat = true }
 -- BAG_UPDATE_COOLDOWN 686 (the item refresh's trigger) events.
 local DIRECT = { inCombat = true, direct = true }
 local EVENT_OPTIONS = { SPELL_UPDATE_COOLDOWN = DIRECT, SPELL_UPDATE_USABLE = DIRECT, BAG_UPDATE_COOLDOWN = DIRECT }
--- events[event]: the handler registered now; another handler re-registers.
 local function Want(event, on, handler, unit)
     local want = on and handler or nil
     local have = events[event]
@@ -658,7 +678,7 @@ local function KeybindWatch()
     if C.state.assistIcon and C.state.assistIconKeybind then return true end
     for slot, plan in pairs(C.plans) do
         local view = C.views[slot]
-        if plan.kind == KIND.COOLDOWN and view and view.keybind and #plan.entries > 0 then return true end
+        if plan.kind == KIND.COOLDOWN and view and view.keybind and not view.numbers and #plan.entries > 0 then return true end
     end
     return false
 end
@@ -675,23 +695,19 @@ local function EquipWatch()
 end
 local function UpdateEvents()
     local cooldown = #cooldownEntries > 0
-    local onCooldown = Index.hasSharedTimeSpells and OnCooldownWithSharing or OnCooldown
-    Want("SPELL_UPDATE_COOLDOWN", cooldown or AuraTimers.Wanted() or C.state.assistIcon and C.state.assistIconGCD, onCooldown)
+    Want("SPELL_UPDATE_COOLDOWN", cooldown or AuraTimers.Wanted() or C.state.assistIcon and C.state.assistIconGCD, OnCooldown)
     Want("SPELL_UPDATE_USES", #Index.counted > 0, OnUses)
     Want("SPELL_UPDATE_ICON", cooldown, OnIcon)
     local timers = C.AuraTimers.Wanted()
     totemTimers = timers and not NS.Client.restrictsCooldownViewerItems
     Want("PLAYER_TOTEM_UPDATE", totemTimers or #Index.totems > 0, OnTotem)
-    Want("UNIT_SPELLCAST_SUCCEEDED", timers, C.AuraTimers.Cast, "player")
-    Want("SPELL_UPDATE_CHARGES", #Index.charged > 0, OnCharges)
+    C.DisplayRules.Watch(Want, timers)
+    Want("SPELL_UPDATE_CHARGES", #Index.charged > 0, Flush.OnCharges)
     Want("BAG_UPDATE_COOLDOWN", #Index.bags > 0, OnBag)
     Want("BAG_UPDATE_DELAYED", #Index.items > 0, OnBagContents)
     local gated = #Index.gated > 0
     Flush.Gated(gated)
-    Want("SPELL_UPDATE_USABLE", #Index.usable > 0 or gated, OnUsable)
-    Want("ACTION_USABLE_CHANGED", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Changed)
-    Want("ACTIONBAR_UPDATE_USABLE", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Queue)
-    Want("PLAYER_MOUNT_DISPLAY_CHANGED", C.ActionUsableGlows.wanted, C.ActionUsableGlows.Queue)
+    C.ActionUsableGlows.Watch(Want, (#Index.usable > 0 or gated) and OnUsable or nil)
     Want("SPELL_RANGE_CHECK_UPDATE", #Index.ranged > 0, OnRange)
     local proc = #Index.proc > 0
     Want("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", proc, OnGlowShow)
@@ -718,7 +734,7 @@ local function UpdateEvents()
     Want("UPDATE_BINDINGS", keys, OnBindings)
     Want("ACTIONBAR_SLOT_CHANGED", keys or actionGlows, OnBindings)
     Want("ACTIONBAR_PAGE_CHANGED", keys and C.state.keybindStable == false or actionGlows, OnActionPage)
-    Want("UPDATE_SHAPESHIFT_FORM", keys and C.state.keybindStable == false or actionGlows, OnActionPage)
+    Want("UPDATE_SHAPESHIFT_FORM", C.DisplayRules.hasForms or keys and C.state.keybindStable == false or actionGlows, OnActionPage)
 end
 -- Catalog, combat, scale and loading-screen events while the module runs.
 local CATALOG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
@@ -731,11 +747,11 @@ function Events.CoreEvents()
     Want("UI_SCALE_CHANGED", true, OnScale)
     Want("DISPLAY_SIZE_CHANGED", true, OnScale)
 end
-
 -- Disable: the poll stops, every event goes and routing work parked for the
 -- end of combat is dropped; parked driver work keeps its combat end.
 function Events.Release(context)
     C.KickMark.Release()
+    C.DisplayRules.Release()
     primary.deadline, tint.deadline, bagNext = 0, 0, 0
     StopPoll()
     assistMode = nil
@@ -746,7 +762,6 @@ function Events.Release(context)
     staleRoutes, seedLater, learnedProbe = false, false, false
     if C.Visibility.HasPending() or C.AuraGlows.HasParkedGates() then Events.WatchParked() end
 end
-
 ------------------------------------------------------------------ data units of the flush
 -- Spec and catalog (a waiting first-run capture runs once Blizzard's data
 -- is in, bar positions follow the specialization), the routing index with

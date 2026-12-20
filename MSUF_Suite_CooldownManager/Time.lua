@@ -1,21 +1,15 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local C = P.CDM
--- Secret times reach native swipes and curves, secret counts reach SetText.
--- Lua branches only on NeverSecret fields (isActive, isOnGCD, maxCharges,
--- charge isActive), HasSecretValues and values that passed issecretvalue.
--- Only native queries allocate cooldown/charge info and duration objects;
--- these paths create no Lua tables, closures or strings per event.
+-- Only verified fields drive Lua decisions. Opaque timings and counts go
+-- directly to native sinks. Keep event handlers allocation-free.
 local K = C.Const
 local COMBAT_POTION, HEALTH_POTION = K.SPELL_CATEGORY.COMBAT_POTION, K.SPELL_CATEGORY.HEALTH_POTION
 local STOCK = C.Presets.STOCK
 local DESAT = K.DESAT
--- The timer-bar presentation of cooldown icons (TrackingBars.lua loads first).
-local TrackingBars = C.TrackingBars
+local TrackingBars, views = C.TrackingBars, C.views
 local Time = {}
 C.Time = Time
--- The client's secret test (Platform.lua; its fallback where the host has
--- none), called directly: no Lua wrapper on the cooldown paths.
 local issecret = NS.IsSecret
 local requiresQuantityTag = NS.Client.requiresQuantityTag
 local Dispatch = S.Dispatch
@@ -29,7 +23,8 @@ local GetTotemInfo, GetTotemDuration = GetTotemInfo, GetTotemDuration
 local CreateDuration = C_DurationUtil.CreateDuration
 local GetTime = GetTime
 local LiveReads = C.QueryReads.LiveReads
-Time.LiveReads, Time.NewReads = LiveReads, C.QueryReads.NewReads
+Time.LiveReads = LiveReads
+Time.NewReads = C.QueryReads.NewReads
 
 local flushReads = Time.NewReads()
 local activeReads = LiveReads
@@ -38,7 +33,6 @@ function Time.BeginQueries()
     activeReads = flushReads
     return true
 end
-
 function Time.EndQueries()
     activeReads = LiveReads
     flushReads.clear()
@@ -51,38 +45,40 @@ local READY_MIN, GCD_MAX = 2, 1.5
 -- Resolved on bind and on behavior/choice changes only, never per event.
 local function Curves(icon, entry, view, queries)
     local ov = entry.ov or EMPTY
+    icon.watchCharges = view.readyPulse or view.bling and not view.numbers and ((view.flashStyle or 1) > 1 or (view.readyTrigger or 1) > 1)
+    if icon.curveEntry ~= entry or not icon.watchCharges then icon.pulseSpell = nil end
     icon.curveEntry, icon.curveOv, icon.curveGen = entry, ov, view.behaviorGen
     local desat = ov.desat
-    local on
-    if desat == DESAT.NEVER then
-        on = false
-    elseif desat == DESAT.ALWAYS then
-        on = true
-    else
-        on = view.desat == true
-    end
-    icon.desatCurve = on and K.DesatCurve() or nil
+    local on = desat == DESAT.ALWAYS or (desat ~= DESAT.NEVER and view.desat == true)
+    icon.desatCurve = not view.numbers and on and K.DesatCurve() or nil
     local ready = ov.readyAlpha or view.readyAlpha or 100
     local cooling = ov.cdAlpha or view.cdAlpha or 100
     icon.readyAlpha, icon.coolAlpha = ready / 100, cooling / 100
     icon.lowAlpha = (ov.powerAlpha or view.cdAlpha or 100) / 100
     local gray = ov.powerDesat
     if gray == nil then gray = view.desat end
-    icon.lowDesat = gray and 1 or 0
+    icon.lowDesat = not view.numbers and gray and 1 or 0
     icon.alphaCurve = (ready ~= 100 or cooling ~= 100) and K.StepCurve(ready, cooling) or nil
     icon.chargeAlphaCurve = ov.hideAvailableCharges and K.StepCurve(0, 100) or nil
     local hide = ov.hideReady
     if hide == nil then hide = view.hideReady == true end
-    icon.hideReady = hide
+    icon.hideCooling = ov.hideCooling == true
+    icon.hideReady = hide and not icon.hideCooling
+    icon.blackMode = not view.numbers and K.Pick(ov, view, "blackCooldown") == true
+    icon.primary = nil
+    icon.mainRule = icon.blackMode or icon.hideCooling or ov.coolingGlow or ov.castSound
+    if not icon.mainRule then entry.mainCooling = nil end
+    if not icon.blackMode and icon.black then C.DisplayRules.Black(entry, icon, false) end
     -- "Show only when usable" or "during a spell alert": the effect layer's
     -- answer (entry.gated, Effects.Regate) hides the icon too.
-    local gate = (ov.usableOnly == true or ov.procOnly == true) or nil
+    local form = (ov.formRule or 0) > 0
+    entry.formHidden = form and C.DisplayRules.FormHidden(ov) or nil
+    local gate = (ov.usableOnly == true or ov.procOnly == true or form) or nil
     icon.gate = gate
     if gate or entry.gated then C.Effects.SeedGate(entry, queries) end
     -- The item memo holds curve results: new curves repaint on the next refresh.
     icon.itemStart = nil
 end
-
 -- Plain feedback changes neither the cooldown swipe nor the recharge timer.
 local function Plain(icon, gray, alpha)
     if icon.fbDesat ~= gray then
@@ -96,24 +92,24 @@ local function Plain(icon, gray, alpha)
 end
 local function Held(icon) Plain(icon, 1, icon.coolAlpha or 1) end
 
-local function Feedback(icon, duration, low)
+local function Feedback(icon, duration, low, deferBar)
     icon.mainDuration = duration
-    TrackingBars.Duration(icon, duration)
+    if icon.durationBar and not deferBar then TrackingBars.Duration(icon, duration) end
     if low then return Plain(icon, icon.lowDesat, icon.lowAlpha) end
-    local desat, alpha = icon.desatCurve, icon.alphaCurve
-    local tex = icon.tex
-    if desat and duration then
+    local desat = duration and icon.desatCurve
+    local alpha = icon.alphaCurve
+    if desat then
         if requiresQuantityTag then
             local value = duration:EvaluateRemainingDuration(desat)
             if issecret(value) then value = 0 end
-            tex:SetDesaturation(value)
+            icon.tex:SetDesaturation(value)
         else
-            tex:SetDesaturation(duration:EvaluateRemainingDuration(desat))
+            icon.tex:SetDesaturation(duration:EvaluateRemainingDuration(desat))
         end
         icon.fbDesat = nil
     elseif icon.fbDesat ~= 0 then
         icon.fbDesat = 0
-        tex:SetDesaturation(0)
+        icon.tex:SetDesaturation(0)
     end
     if alpha and duration then
         icon:SetAlpha(duration:EvaluateRemainingDuration(alpha))
@@ -156,44 +152,40 @@ local function ShowCount(icon, count)
         icon.count:SetText(count)
     end
 end
-
 ------------------------------------------------------------------ spells
--- Is an active spell cooldown a real one (not only the GCD)? isOnGCD is
--- trusted inside SPELL_UPDATE_COOLDOWN handling; otherwise a plain
--- GCD-free duration answers exactly, else the last known state holds.
--- The second result is true when the answer is exact.
+-- Trust isOnGCD during SPELL_UPDATE_COOLDOWN, otherwise prefer a plain GCD-free duration or the last known state.
 local function Real(info, duration, reason, previous)
-    if reason == "cooldown" then
-        local gcd = info.isOnGCD
-        return issecret(gcd) or not gcd, true
+    if reason ~= "cooldown" then
+        if duration and not duration:HasSecretValues() then
+            local active = duration:IsActive()
+            if not issecret(active) then return active == true, true end
+        end
+        if previous ~= nil then return previous, false end
     end
-    if duration and not duration:HasSecretValues() then
-        local active = duration:IsActive()
-        if not issecret(active) then return active == true, true end
-    end
-    if previous ~= nil then return previous, false end
     local gcd = info.isOnGCD
-    return issecret(gcd) or not gcd, false
+    return issecret(gcd) or not gcd, reason == "cooldown"
 end
-
 -- Keep a running recharge independent of the main cooldown. If a GCD hid
 -- the last known cooldown state, a public "not recharging" settles it.
-local function ChargeState(entry, icon, spell, cooling, exact, reads)
+local function ChargeState(entry, icon, spell, cooling, exact, reads, reason)
     local charges = reads.charges(spell)
-    local rechargeDuration
+    if issecret(charges) then charges = nil end
+    local rechargeDuration, maximum = nil, 0
     entry.fullyCharged = nil
-    local maximum = charges and charges.maxCharges
-    if not issecret(maximum) and type(maximum) == "number" and maximum > 1 then
+    if charges then
+        maximum = charges.maxCharges
+        if issecret(maximum) or type(maximum) ~= "number" then maximum = 0 end
+    end
+    if maximum > 1 then
         local state = charges.isActive
-        local recharging = not issecret(state) and state == true
-        entry.fullyCharged = not issecret(state) and state == false or nil
-        if recharging then
-            local duration = reads.chargeDuration(spell)
-            rechargeDuration = duration
-            if duration then
+        if issecret(state) then state = nil end
+        if icon.watchCharges then C.Pulse.Charges(entry, icon, charges, maximum, state, cooling, exact, reason) end
+        if state == true then
+            rechargeDuration = reads.chargeDuration(spell)
+            if issecret(rechargeDuration) then rechargeDuration = nil end
+            if rechargeDuration then
                 local cooldown = icon.chargeCd or C.Icons.ChargeCooldown(icon)
-                cooldown:SetCooldownFromDurationObject(duration, true)
-                TrackingBars.Duration(icon, duration)
+                cooldown:SetCooldownFromDurationObject(rechargeDuration, true)
                 if not icon.chargeSet then
                     icon.chargeSet = true
                     if not icon.cdSet then TrackingBars.UpdateChargeText(icon) end
@@ -204,14 +196,21 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads)
             if not cooling and entry.cooling then cooling = true end
         else
             ClearCharge(icon)
-            if not exact and not issecret(state) and state == false then cooling = false end
+            if state == false then
+                entry.fullyCharged = true
+                if not exact then cooling, icon.primary = false, false end
+            end
         end
     else
+        if charges or issecret(spell) or icon.pulseSpell ~= spell then icon.pulseSpell = nil end
         ClearCharge(icon)
     end
-    TrackingBars.Charges(icon, charges, rechargeDuration)
+    if icon.durationBar then
+        TrackingBars.Duration(icon, rechargeDuration or icon.mainDuration)
+        TrackingBars.Charges(icon, charges, rechargeDuration, maximum)
+    end
     local chargeCurve = icon.chargeAlphaCurve
-    if chargeCurve and not issecret(maximum) and type(maximum) == "number" and maximum > 1 and not C.state.preview then
+    if chargeCurve and maximum > 1 and not C.state.preview then
         local duration = icon.mainDuration
         if duration then
             icon:SetAlpha(duration:EvaluateRemainingDuration(chargeCurve))
@@ -220,23 +219,49 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads)
         end
         icon.fbAlpha = nil
     end
+    if icon.bling then C.Icons.Bling(icon, maximum > 1, icon.cdSet and not cooling) end
     return cooling
 end
-
--- "expired" ends the real swipe. "recharge" updates only the recharge
--- and count while the main swipe is clear and a charge is available.
-local function SpellState(entry, icon, spell, reason, reads)
-    local cooling, exact = false, true
+local function GCDFeedback(entry, icon, spell, reason, reads, info, duration, charged)
+    local cooling, exact
+    if reason == "cooldown" then
+        local gcd = info.isOnGCD
+        if issecret(gcd) then cooling = true
+        elseif gcd == true then
+            Feedback(icon, nil, entry.resourceLow, charged)
+            return false, true
+        else cooling = not gcd end
+        exact = true
+    end
+    if reason ~= "cooldown" or icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve then
+        duration = reads.duration(spell, true)
+        if issecret(duration) then duration = nil end
+    end
+    if not exact then cooling, exact = Real(info, duration, reason, entry.cooling) end
+    Feedback(icon, duration, entry.resourceLow and not cooling, charged)
+    return cooling, exact
+end
+-- "recharge" needs only the charge and count when the main swipe is clear.
+local function SpellState(entry, icon, spell, reason, reads, bagCount)
+    local cooling, exact
+    local charged = entry.charges
+    if charged == nil then charged = true end -- An unknown spell still needs a charge query.
     if reason == "expired" then
+        cooling, exact = false, true
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, false) end
         ClearMain(icon)
-        Feedback(icon, nil, entry.resourceLow)
+        Feedback(icon, nil, entry.resourceLow, charged)
     elseif reason == "recharge" and icon.cdSet ~= true then
         cooling, exact = entry.cooling == true, false
     else
         local info = reads.cooldown(spell)
-        local active = info and info.isActive
-        if not issecret(active) and active then
+        local hidden = issecret(info)
+        local active = not hidden and info and info.isActive
+        if hidden or info and issecret(active) then
+            if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, true) end
+            return nil
+        end
+        if active then
             local showGCD = entry.indexedShowGCD
             if showGCD == nil or entry.indexedGCDChoices ~= entry.ov then
                 showGCD = entry.ov and entry.ov.showGCD
@@ -244,52 +269,51 @@ local function SpellState(entry, icon, spell, reason, reads)
             end
             local ignoreGCD = showGCD ~= true
             local duration = reads.duration(spell, ignoreGCD)
+            if issecret(duration) then duration = nil end
             if duration then
                 icon.cd:SetCooldownFromDurationObject(duration, true)
-                icon.cdSet, icon.cdReal = true, ignoreGCD
+                icon.cdSet = true
+                icon.cdReal = ignoreGCD
                 if icon.chargeTime then TrackingBars.UpdateChargeText(icon) end
             else
                 ClearMain(icon)
             end
-            -- Desaturation, opacity and the ready check ignore the GCD.
-            if ignoreGCD then
+            if ignoreGCD then -- Desaturation, opacity and the ready check ignore the GCD.
                 cooling, exact = Real(info, duration, reason, entry.cooling)
-                Feedback(icon, duration, entry.resourceLow and not cooling)
-            elseif reason == "cooldown" and not issecret(info.isOnGCD) and info.isOnGCD == true then
-                Feedback(icon, nil, entry.resourceLow)
-                cooling, exact = false, true
+                Feedback(icon, duration, entry.resourceLow and not cooling, charged)
             else
-                local base = (icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve or reason ~= "cooldown")
-                    and reads.duration(spell, true) or duration
-                cooling, exact = Real(info, base, reason, entry.cooling)
-                Feedback(icon, base, entry.resourceLow and not cooling)
+                cooling, exact = GCDFeedback(entry, icon, spell, reason, reads, info, duration, charged)
             end
         else
+            cooling, exact = false, true
             ClearMain(icon)
-            Feedback(icon, nil, entry.resourceLow)
+            Feedback(icon, nil, entry.resourceLow, charged)
         end
-        -- Share the main answer before recharge presentation can hold it.
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Timing(entry, info, active, cooling, exact) end
     end
-    if entry.charges == false then
-        entry.fullyCharged = nil
-        ClearCharge(icon)
-        if icon.durationBar then TrackingBars.Charges(icon, false, nil) end
-    else
-        cooling = ChargeState(entry, icon, spell, cooling, exact, reads)
+    if icon.mainRule then -- Preserve the main answer before a recharge can hold it.
+        icon.primary = cooling
+        if not exact and entry.mainCooling ~= nil then icon.primary = entry.mainCooling end
     end
-    -- Potion and healthstone entries show their bag count (CategoryCount).
-    local category = entry.spellCategory
-    if category and category ~= 0 then return cooling end
+    if not charged then
+        entry.fullyCharged = nil
+        icon.pulseSpell = nil
+        if icon.chargeCd then ClearCharge(icon) end
+        if icon.durationBar then TrackingBars.Charges(icon, false, nil) end
+        if icon.bling then C.Icons.Bling(icon, false, icon.cdSet and not cooling) end
+    else
+        cooling = ChargeState(entry, icon, spell, cooling, exact, reads, reason)
+    end
+    if bagCount then return cooling end -- CategoryCount owns potion and healthstone stacks.
     if icon.stackOn then
         icon.count:SetText(reads.displayCount(spell))
-        icon.countOff, icon.lastCount = false, nil
-    else
+        icon.countOff = false
+        icon.lastCount = nil
+    elseif not icon.countOff then
         CountOff(icon)
     end
     return cooling
 end
-
 ------------------------------------------------------------------ bag counts
 -- Bag contents invalidate these caches; healthstone uses also change while
 -- their combat cooldown is held, so those counts refresh with their timing.
@@ -389,6 +413,7 @@ local function CategoryCount(icon, category, entry)
         local texture = item and C_Item.GetItemIconByID(item)
         entry.categoryTexture = not issecret(texture) and texture or nil
         C.Icons.Texture(entry)
+        if C.views[entry.slot].itemQuality and not C.views[entry.slot].numbers then C.DisplayRules.Quality(icon, item) end
     end
     if item then total = selectedCounts[category] end
     if total > 0 and icon.stackOn then
@@ -399,13 +424,12 @@ local function CategoryCount(icon, category, entry)
     end
     return total == 0
 end
-
 ------------------------------------------------------------------ items
 -- Item and equipment cooldowns have no duration API: plain numbers feed a
 -- per-icon duration object that is reused, never recreated. The applied
 -- start and length are memoized, so a repeated BAG_UPDATE_COOLDOWN with the
 -- same cooldown writes nothing; the swipe's own OnCooldownDone ("expired")
--- or the plain end time retires it. Secret values clear the icon.
+-- or the plain end time retires it. A secret clears the swipe without a ready edge.
 -- A cooldown on hold (enable 0 or false: Blizzard starts it when combat
 -- ends, e.g. a Healthstone used in combat) shows no swipe, looks held and
 -- counts as cooling, so no ready alert fires; the BAG_UPDATE_COOLDOWN that
@@ -435,12 +459,11 @@ local function NewItemCooldown(icon, start, length, gcd, rate)
     Feedback(icon, nil)
     return cooling
 end
-
-
 local function ItemTiming(entry, icon, reason, start, length, enable, item, rate)
     local cooling = false
     rate = rate or 1
-    local plain = not issecret(start) and not issecret(length) and not issecret(enable) and type(start) == "number" and type(length) == "number"
+    local hidden = issecret(start) or issecret(length) or issecret(enable)
+    local plain = not hidden and type(start) == "number" and type(length) == "number"
     if plain and length > 0 and (enable == false or enable == 0) then
         if not icon.itemLock then
             -- The item was used: its own count is read again.
@@ -470,10 +493,10 @@ local function ItemTiming(entry, icon, reason, start, length, enable, item, rate
         icon.itemStart, icon.itemLock = nil, nil
         ClearMain(icon)
         Feedback(icon, nil)
+        if hidden then return nil end
     end
     return cooling
 end
-
 local function ItemState(entry, icon, reason)
     local slot = entry.equipSlot or (entry.src == "e" and entry.id)
     local item = entry.itemID or entry.id
@@ -485,6 +508,7 @@ local function ItemState(entry, icon, reason)
         stock = STOCK[item]
         if stock then
             item = StockItem(entry, stock)
+            if C.views[entry.slot].itemQuality and not C.views[entry.slot].numbers then C.DisplayRules.Quality(icon, item) end
             if stock == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION then stock = nil end
         elseif entry.hideEmpty and counts[item] ~= 0 then
             counts[item] = nil -- Healthstone uses can change during the cooldown.
@@ -502,7 +526,6 @@ local function ItemState(entry, icon, reason)
     end
     return cooling, count == 0
 end
-
 -- Forever 70170 CooldownViewerItemData.lua prefers the last category item:
 -- its cover spell may have no cooldown. Older builds keep the spell fallback.
 local function CategoryState(entry, icon, reason, spell, reads)
@@ -511,9 +534,10 @@ local function CategoryState(entry, icon, reason, spell, reads)
     local item = entry.hideEmpty and HeldItem(entry.spellCategory) or entry.catItem
         or (entry.hideEmpty and C.Presets.CATEGORY_ITEMS[entry.spellCategory][1])
     local info = item and GetCategoryCooldown and GetCategoryCooldown(item)
+    if issecret(info) then return nil end
     if not info then
         icon.itemStart, icon.itemLock = nil, nil
-        if spell then return SpellState(entry, icon, spell, reason, reads) end
+        if spell then return SpellState(entry, icon, spell, reason, reads, true) end
         ClearMain(icon)
         ClearCharge(icon)
         Feedback(icon, nil)
@@ -529,11 +553,11 @@ local function CategoryState(entry, icon, reason, spell, reads)
     -- state without timing; isActive/isEnabled/isOnGCD are NeverSecret.
     icon.itemStart, icon.itemLock = nil, nil
     ClearMain(icon)
-    local cooling = info.isEnabled == false or info.isActive == true and info.isOnGCD ~= true
+    if issecret(enable) or issecret(info.isActive) or issecret(info.isOnGCD) then return nil end
+    local cooling = enable == false or info.isActive == true and info.isOnGCD ~= true
     if cooling then Held(icon) else Feedback(icon, nil) end
     return cooling
 end
-
 ------------------------------------------------------------------ totem slots
 -- A totem slot (EntryFill's src "t") counts as cooling while it holds a
 -- totem: its duration object drives the swipe and a timer bar, never
@@ -595,7 +619,6 @@ local function TotemState(entry, icon)
     C.Icons.TotemTexture(entry, have, texture)
     return active, not active
 end
-
 -- No spell and no category: a totem slot reads its slot (after every
 -- spell and item test, so they pay nothing for it); anything else has no
 -- timing and shows ready.
@@ -607,12 +630,9 @@ local function Untimed(entry, icon)
     CountOff(icon)
     return false
 end
-
 ------------------------------------------------------------------ edges
--- Only real cooldown edges play "Sound when used". Measure elapsed time
--- from the observed edge, never from a potentially secret cooldown value.
-local function Edge(entry, cooling, usableQueries)
-    local was = entry.cooling
+-- Measure alert timing from the observed edge, never from a secret value.
+local function Edge(entry, cooling, was, view)
     entry.cooling = cooling
     if cooling then
         if not was then
@@ -622,13 +642,14 @@ local function Edge(entry, cooling, usableQueries)
     elseif was then
         local start = entry.coolStart
         entry.coolStart = nil
-        if start and GetTime() - start >= READY_MIN and (not entry.resourceMode or entry.resourcesAvailable) then C.Alerts.Ready(entry) end
+        -- Pulse and custom flashes still fire at low resources, even on single-use spells.
+        if start and GetTime() - start >= READY_MIN
+            and (not entry.resourceMode or entry.resourcesAvailable or view.readyVisual) then
+            C.Alerts.Ready(entry)
+        end
     end
-    if was ~= cooling then C.Effects.Update(entry, usableQueries) end
 end
-
--- The existing usability sweep supplies a public shortage flag. Only a
--- known low -> enough transition during play fires the normal ready alert.
+-- A known shortage ending can play the ready sound, never the screen pulse.
 function Time.Resources(entry, low, notify)
     local previous, icon = entry.resourceLow, entry.icon
     entry.resourceLow = low
@@ -638,27 +659,23 @@ function Time.Resources(entry, low, notify)
     end
     if icon.hideReady then C.Effects.Regate(entry, true) end
     if notify and previous == true and low == false and not entry.cooling and not C.state.preview then
-        C.Alerts.Ready(entry)
+        C.Alerts.Ready(entry, true)
     end
 end
-
--- reason: "cooldown" (SPELL_UPDATE_COOLDOWN, isOnGCD trustworthy),
--- "count" (SPELL_UPDATE_USES: the count only, see below), "recharge"
--- (SPELL_UPDATE_CHARGES: the charge part only, see SpellState), "charges"
--- (state and count), "item" (bag events), "done", "expired" (the main swipe
--- ran out, from Done), "full". Returns true when entry.hidden changed.
+-- Only "cooldown" has a reliable isOnGCD. Returns whether visibility
+-- changed, then true if the refresh also updated the full effects.
 function Time.Refresh(entry, reason, usableQueries, timeReads)
-    local icon = entry.icon
-    if not icon or icon.sim or entry.src == "p" then return false end
-    local view = C.views[entry.slot]
+    local icon, src = entry.icon, entry.src
+    if not icon or icon.sim or src == "p" then return false end
+    local view = views[entry.slot]
     if not view then return false end
     if reason == "count" then
-        -- A use count moved: the count alone, as Blizzard's viewer does;
-        -- swipes and state hold. Routed to spell entries that show counts.
+        -- Count-only events leave swipes and cooldown state alone.
         local spell = entry.spell
         if icon.stackOn and spell then
             icon.count:SetText((timeReads or activeReads).displayCount(spell))
-            icon.countOff, icon.lastCount = false, nil
+            icon.countOff = false
+            icon.lastCount = nil
         end
         return false
     end
@@ -668,56 +685,56 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     if reason == "full" then C.Icons.Apply(entry) end
     local full = entry.fullyCharged
     local cooling, empty
-    if entry.equipSlot or entry.src == "i" or entry.src == "e" then
+    if entry.equipSlot or src == "i" or src == "e" then
         cooling, empty = ItemState(entry, icon, reason)
     else
-        -- Category entries (potions, healthstones) follow the item that last
-        -- started the category, with its cover spell as the legacy fallback.
-        -- Healthstones also follow bag cooldowns while held in combat;
-        -- potion timing follows SPELL_UPDATE_COOLDOWN.
-        local reads = timeReads or activeReads
-        local spell, category = entry.spell, entry.spellCategory
-        if category == 0 then category = nil end
-        if category then spell = entry.catSpell end
-        if category and reason == "item" and not entry.hideEmpty then
-            cooling = entry.cooling == true
-        elseif category then
-            cooling = CategoryState(entry, icon, reason, spell, reads)
+        local category, spell = entry.spellCategory, entry.spell
+        if category and category ~= 0 then
+            -- Potions follow SPELL_UPDATE_COOLDOWN. Healthstones also follow bag events.
+            if reason == "item" and not entry.hideEmpty then
+                cooling = entry.cooling == true
+            else
+                cooling = CategoryState(entry, icon, reason, entry.catSpell, timeReads or activeReads)
+            end
+            empty = CategoryCount(icon, category, entry)
         elseif spell then
-            cooling = SpellState(entry, icon, spell, reason, reads)
+            cooling = SpellState(entry, icon, spell, reason, timeReads or activeReads)
         else
             cooling, empty = Untimed(entry, icon)
         end
-        if category then empty = CategoryCount(icon, category, entry) end
     end
-    -- Healthstones (hideEmpty) leave their bar while the bags hold none;
-    -- entry.empty keeps that answer for the options page.
-    empty = entry.hideEmpty == true and empty == true
+    if cooling == nil then
+        if empty == nil then return false end
+        cooling = entry.cooling -- A public bag count can change independently of the timer.
+    end
+    empty = empty == true and entry.hideEmpty == true
     entry.empty = empty
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
-    local hidden = (not C.state.preview and (hide or empty or (icon.gate and entry.gated))) and true or false
-    local changed = (entry.hidden == true) ~= hidden
+    local was, primaryChanged = entry.cooling
+    if icon.mainRule then
+        local main = icon.primary
+        icon.primary = nil
+        if main == nil then main = cooling == true end
+        primaryChanged = entry.mainCooling ~= main
+        entry.mainCooling = main
+        if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
+        if icon.hideCooling then hide = main end
+    end
+    local hidden = (hide or empty or icon.gate and entry.gated) and not C.state.preview or false
+    -- An uninitialized entry starts visible.
+    local changed = entry.hidden ~= hidden and (entry.hidden ~= nil or hidden)
     entry.hidden = hidden
-    local was = entry.cooling
-    Edge(entry, cooling, usableQueries)
-    -- A flip without a cooling edge (a Healthstone leaving or joining the
-    -- bags) re-evaluates the glows as well; Edge covers the others. A charge
-    -- spell stays "not cooling" while one charge is left: spending one from
-    -- full, or the last one coming back, moves only fullyCharged, which the
-    -- ready glow ("Glow when all charges are ready") follows.
-    if was == cooling then
-        if changed then
-            C.Effects.Update(entry, usableQueries)
-        elseif entry.fullyCharged ~= full then
-            C.Effects.RefreshReady(entry)
-        end
+    if was ~= cooling or changed or primaryChanged then
+        if was ~= cooling then Edge(entry, cooling, was, view) end
+        C.Effects.Update(entry, usableQueries)
+        return changed, true
+    elseif entry.fullyCharged ~= full then
+        -- Spending one of several charges can change only the ready glow.
+        C.Effects.RefreshReady(entry)
     end
     return changed
 end
-
--- OnCooldownDone of an icon's swipe (cooldown = icon.cd) or recharge edge
--- (icon.chargeCd): re-evaluate only that entry; a hideReady flip relayouts
--- its bar. A main swipe that held the real cooldown means "expired".
+-- OnCooldownDone refreshes this icon only. Only a real main swipe means "expired".
 function Time.Done(icon, cooldown)
     local entry = icon.entry
     if not entry or entry.icon ~= icon or icon.inDone then return end
@@ -729,25 +746,22 @@ function Time.Done(icon, cooldown)
     local reason = "done"
     if cooldown ~= nil and cooldown == icon.cd and icon.cdReal then
         reason = "expired"
-    elseif cooldown ~= nil and cooldown == icon.chargeCd and icon.chargeSet and entry.ov.chargeSound then
-        -- A running recharge ran out: a charge came back.
-        C.Alerts.Charge(entry)
+    elseif cooldown ~= nil and cooldown == icon.chargeCd and icon.chargeSet then
+        reason = "chargeDone"
+        if entry.ov.chargeSound then C.Alerts.Charge(entry) end
     end
-    -- Guard: a swipe re-armed during the refresh must not re-enter. A
-    -- raising refresh is reported (Dispatch) and the guard still clears.
+    -- Prevent re-entry from re-arming a swipe. Dispatch clears the guard even on errors.
     icon.inDone = true
     local changed = Dispatch(Time.Refresh, entry, reason)
     icon.inDone = nil
     if changed then C.Layout.Request(entry.slot) end
 end
-
--- Preview: a synthetic duration owns the icon until cleared (false: owned
--- and ready); placeholders never read live state, and a cleared one drops
--- its sample charges and count.
+-- Preview owns the icon until cleared (false means owned and ready).
 function Time.Simulate(entry, duration)
     local icon = entry.icon
     if not icon then return end
-    local view = C.views[entry.slot]
+    icon.pulseSpell = nil
+    local view = entry.sampleView or C.views[entry.slot]
     if view and (icon.curveEntry ~= entry or icon.curveOv ~= entry.ov or icon.curveGen ~= view.behaviorGen) then Curves(icon, entry, view) end
     -- The live swipe is replaced either way: the item memo starts over.
     icon.itemStart, icon.itemLock = nil, nil
@@ -769,10 +783,7 @@ function Time.Simulate(entry, duration)
         Time.SimulateCount(entry, nil)
     end
 end
-
--- Preview: sample charges of a simulated icon: the count (where the entry
--- shows counts), the recharge swipe or edge as the entry draws it, and the
--- timer bar's segments. duration nil: every charge is back.
+-- The preview uses the same charge swipe, count and segments. Nil means full.
 local simCharges = { maxCharges = 0, currentCharges = 0, isActive = false }
 function Time.SimulateCharges(entry, current, maximum, duration)
     local icon = entry.icon
