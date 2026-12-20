@@ -216,7 +216,7 @@ local function Tracker(ui, mode)
     local height = math.min(c.height, math.max(70, -y + 10))
     Tag(ui, "tracker")
     local color, alpha = { Color(c, "backgroundColor", { .035, .039, .047 }, "surface") }, c.backgroundOpacity / 100
-    local background = V.ShapePanel(Fill(ui, 0, 0, width, height, color, alpha), color[1], color[2], color[3], alpha)
+    local background = V.ShapePanel(Fill(ui, 0, 0, width, height, color, alpha), color[1], color[2], color[3], alpha, ui.config.uiShape)
     background:SetDrawLayer("BACKGROUND", -1)
     if showGroup and c.floatingQuestItem and c.showQuestItems and ITEM_GROUPS[id] then
         local size = c.questItemSize

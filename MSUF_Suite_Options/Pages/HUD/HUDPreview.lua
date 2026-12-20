@@ -189,10 +189,10 @@ function Preview.Fill(ui, x, y, width, height, color, alpha)
 end
 
 -- A panel fill in the runtime's Shapes panel (STYLE > Shapes, HUD), as ObjectivesTracker.lua and AFKScreen.lua cut it.
-function Preview.ShapePanel(fill, r, g, b, alpha)
+function Preview.ShapePanel(fill, r, g, b, alpha, trial)
     local Shape = Suite.Shape
-    local family = Shape.Family("hud")
-    local shape = family ~= "square" and Suite.Skin.GetWindowShape(family, Shape.Size("hud"), Shape.Lean("hud"))
+    local family = Shape.Family("hud", trial)
+    local shape = family ~= "square" and Suite.Skin.GetWindowShape(family, Shape.Strength(family), Shape.Lean("hud"))
     if shape then fill.shaped = Suite.Skin.PaintPanelFill(fill, shape, nil, r, g, b, alpha) end
     return fill
 end
@@ -214,11 +214,11 @@ function Preview.Icon(ui, texture, x, y, size)
     return icon
 end
 
-local function Paint(ui)
-    if not ui.id or not ui.host:IsVisible() then return end
-    ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = P.PreviewConfig(ui.id, ui.host, Paint, ui), 0, 0, 0, nil
+local function Render(ui)
+    ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = 0, 0, 0, nil
     for id in pairs(ui.bounds) do ui.bounds[id] = nil end
     if ui.afk and ui.id ~= "afkScreen" then ui.afk.host:Hide() end
+    if ui.afkView and ui.id ~= "afkScreen" then Suite.AFKView.Hide(ui.afkView) end
     local art = ui.bannerArt
     local previousArt = art and art.revision
     local previousOpacity = art and art.backgroundOpacity
@@ -235,6 +235,24 @@ local function Paint(ui)
     for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
     for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
     ui.canvas:SetSize(width, height)
+    return width, height
+end
+
+local function Paint(ui, refresh)
+    if not ui.id or not ui.host:IsVisible() then return end
+    local afk = ui.id == "afkScreen"
+    if afk and P.Combat() then return end
+    ui.config = P.PreviewConfig(ui.id, ui.host, Paint, ui)
+    local width, height
+    local reused = afk and Preview.SyncAFK(ui)
+    if afk and (not reused or not ui.afkWatch) then Preview.WatchAFK(ui, ui.config) end
+    if reused then
+        if refresh == true then return end
+        -- Zoom and resizing still fit the existing canvas to the viewport.
+        width, height = ui.canvas:GetWidth(), ui.canvas:GetHeight()
+    else
+        width, height = Render(ui)
+    end
     -- A single notice is small inside the preview, particularly at Menu2's
     -- lower zoom levels. Keep its hit targets readable while fitting stacks.
     local zoom = ui.id == "questProgress" and 1.35 or 1
@@ -257,7 +275,7 @@ local function Paint(ui)
     ui.canvas:ClearAllPoints()
     ui.canvas:SetPoint("CENTER", ui.host, "CENTER", ui.view.x / scale, (ui.view.y + room / 2) / scale)
     if not ui.playing then ui.canvas:SetAlpha(ui.finished and 0 or 1) end
-    if art then SyncBanner(ui) end
+    if ui.bannerArt then SyncBanner(ui) end
     Preview.Tools.Sync(ui)
     if resized then ui.toolbar:Refresh() end
 end
@@ -280,6 +298,7 @@ local BannerEditor
 local function Select(ui, id)
     local same = ui.id == id
     if not same then
+        if ui.id == "afkScreen" then Preview.ReleaseAFK(ui) end
         Preview.Stop(ui)
         if ui.geo then
             ui.geo:Select(nil, true)
@@ -308,9 +327,12 @@ local function Select(ui, id)
     if not same then geo:Select(nil, true) end
     -- Only the AFK example reads character events, and only while visible.
     ui.host:UnregisterAllEvents()
+    ui.afkWatch = nil
     if id == "afkScreen" and ui.host:IsVisible() then
-        for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "UNIT_MODEL_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
-            ui.host:RegisterEvent(event)
+        if P.Combat() then
+            ui.canvas:Hide()
+            ui.host:RegisterEvent("PLAYER_REGEN_ENABLED")
+            return
         end
     end
     Paint(ui)
@@ -536,6 +558,29 @@ function Preview.PaintStill(ui, id, mode)
     return width, height
 end
 
+local function SampleEvent(ui, host, event, unit)
+    if event == "PLAYER_REGEN_DISABLED" then
+        ui.kit:Deactivate()
+        if ui.motion then ui.motion:Stop() end
+        ui.canvas:Hide()
+        host:UnregisterAllEvents()
+        host:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
+        host:UnregisterAllEvents()
+        if host:IsVisible() then
+            ui.canvas:Show()
+            ui.kit:Activate()
+        end
+        return
+    end
+    if event == "UNIT_MODEL_CHANGED" and (Suite.IsSecret(unit) or unit ~= "player") then return end
+    ui.afkSample = nil
+    if event == "UNIT_MODEL_CHANGED" then Preview.ReleaseAFK(ui) end
+    ui.kit:Request("event")
+end
+
 -- id: the HUD tab the sample is for.
 function Preview.Build(ctx, parent, width, id, onHeight)
     local canvasHeight = CANVAS_HEIGHT
@@ -556,6 +601,7 @@ function Preview.Build(ctx, parent, width, id, onHeight)
         activate = function() if ui.id then Select(ui, ui.id) end end,
         deactivate = function()
             host:UnregisterAllEvents()
+            if ui.id == "afkScreen" then Preview.ReleaseAFK(ui) end
             if ui.handles then ui.handles:Release() end
             Preview.Stop(ui)
         end })
@@ -569,16 +615,24 @@ function Preview.Build(ctx, parent, width, id, onHeight)
     parent:HookScript("OnSizeChanged", function(_, room)
         if room and room > 0 then ui:Layout(room - 2 * INSET) end
     end)
-    host:SetScript("OnShow", function() ui.kit:Activate() end)
-    host:SetScript("OnHide", function() ui.kit:Deactivate() end)
-    host:SetScript("OnEvent", function(_, event, unit)
-        if event == "UNIT_MODEL_CHANGED" and (Suite.IsSecret(unit) or unit ~= "player") then return end
-        ui.kit:Request("event")
+    host:SetScript("OnShow", function()
+        if ui.id == "afkScreen" and P.Combat() then
+            ui.canvas:Hide()
+            host:RegisterEvent("PLAYER_REGEN_ENABLED")
+            return
+        end
+        ui.canvas:Show()
+        ui.kit:Activate()
     end)
+    host:SetScript("OnHide", function()
+        host:UnregisterAllEvents()
+        ui.kit:Deactivate()
+    end)
+    host:SetScript("OnEvent", function(...) SampleEvent(ui, ...) end)
     if host:IsVisible() then ui.kit:Activate() end
     M.TrackRefresh(ctx, function()
-        if not ui.id or not host:IsVisible() then return end
-        Paint(ui)
+        if not ui.id or not host:IsVisible() or (ui.id == "afkScreen" and P.Combat()) then return end
+        Paint(ui, true)
         ui.toolbar:Refresh()
         Preview.Tools.Animate(ui)
     end)

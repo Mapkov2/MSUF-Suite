@@ -121,6 +121,9 @@ local combat = false
 local P = { catalog = catalog, Tr = function(text) return text end, Combat = function() return combat end }
 P.S = { Config = function(id) return configs[id] end }
 P.PreviewConfig = P.S.Config
+P.PreviewChoice = function(id)
+    if id == "xpBar" and P.PreviewConfig(id) ~= configs[id] then return { key = "track" } end
+end
 P.ProfileGuard = function()
     local profile = configs
     return function() return profile == configs end
@@ -201,7 +204,7 @@ P.Edited = function() return false end
 
 -- Fake runtime painters: the regions the real ones make (MSUF_Suite_QualityOfLife ExperienceBar / Skyriding).
 local draws = 0
-P.S.DrawExperienceBarPreview = function(stage, config)
+P.S.DrawExperienceBarPreview = function(stage, config, sample)
     draws = draws + 1
     local view = stage.suiteXPPreview or { host = Widget("Frame", stage) }
     if not view.panel then
@@ -210,6 +213,7 @@ P.S.DrawExperienceBarPreview = function(stage, config)
         end
         view.segments, view.edges = { Widget("Texture", view.host) }, { Widget("Texture", view.host) }
     end
+    view.track = sample.track or config.track
     stage.suiteXPPreview = view
     view.host:SetSize(config.width, config.height)
     return view.host, config.width, config.height, 0, 0
@@ -224,6 +228,7 @@ P.S.DrawSkyridingPreview = function(stage, config)
             wind = Widget("Frame", host), surge = Widget("Frame", host) }
         stage.suiteFlightPreview = view
     end
+    view.painted = config.vigorDisplay
     view.host:SetSize(config.width, 120)
     view.surge:SetShown(true)
     return view.host, config.width, 120
@@ -311,6 +316,17 @@ end
 do
     local before, written = draws, #writes
     Check(xp.toolbar:ChooseView("reputation") and xp.sample.track == 2, "missing Reputation chip")
+    local old = P.PreviewConfig
+    local draft = setmetatable({ track = 1 }, { __index = configs.xpBar })
+    P.PreviewConfig = function(id) return id == "xpBar" and draft or old(id) end
+    for _, track in ipairs({ 1, 3 }) do
+        draft.track = track
+        xp.Paint()
+        Check(xp.layer.suiteXPPreview.track == track and xp.sample.track == 2, "reputation sample masked a track trial")
+    end
+    P.PreviewConfig = old
+    xp.Paint()
+    Check(xp.layer.suiteXPPreview.track == 2, "XP trial lost the reputation sample")
     xp.sampleButton:Click()
     for _, entry in ipairs(menus[#menus].entries) do
         if entry.text == "50%" then entry.set() end
@@ -488,6 +504,23 @@ local first = sky.sample.vigor
 Check(mover and mover(1) == true and sky.sample.vigor ~= first and draws > before and #writes == writesBefore,
     "the live sample did not animate Vigor without writing")
 Check(drivers[1] and drivers[1].opts.fps == 10, "the live sample is not throttled")
+
+do
+    local draft, paint = {}, P.PreviewConfig
+    for key, value in pairs(configs.skyriding) do draft[key] = value end
+    P.PreviewConfig = function(id) return id == "skyriding" and draft or paint(id) end
+    for _, value in ipairs({ 1, 2 }) do
+        draft.vigorDisplay = value
+        sky.Paint()
+        mover(.2)
+        Check(sky.layer.suiteFlightPreview.painted == value and configs.skyriding.vigorDisplay == 2,
+            "a live sample tick overwrote the hovered vigor display")
+    end
+    P.PreviewConfig = paint
+    sky.Paint()
+    mover(.2)
+    Check(sky.layer.suiteFlightPreview.painted == 2, "cancelling the vigor display left a trial in the animation")
+end
 
 ------------------------------------------------------------------ Character Panel header field
 local cp = { host = Widget("Frame", UIParent), readout = Widget("FontString", UIParent) }

@@ -414,7 +414,8 @@ end
 local function ReadPercent(unit)
     local percent = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
     if IsSecret(percent) then return nil, true, percent end
-    return Finite(percent) and percent >= 0 and percent <= 100 and percent or nil, false, nil
+    if type(percent) == "number" and percent >= 0 and percent <= 100 then return percent, false end
+    return nil, false
 end
 
 -- Reads one boss unit into view.live. True when its row changed.
@@ -757,12 +758,13 @@ function H.End(owner, encounterID, _, difficultyID, _, success, status)
     local key = view.encounterID .. ":" .. view.difficultyID
     local record = view.records[key] or {}
     view.records[key] = record
-    if not Public(success) or not Finite(success) then
+    local decided = not IsSecret(success) and (success == 0 or success == 1)
+    if not decided then
         view.lastResult = L.unavailable
     elseif success == 1 then
         view.lastResult = L.kill
         RaidRecords.Kill(view.records, key, not pull.estimated and view.lastTime or nil)
-    elseif success == 0 then
+    else
         local progress = WipeProgress(status, view.live)
         view.lastResult = L.wipe:format(progress and ProgressText(progress) or L.hpUnavailable)
         if view.stage and view.stageStep and view.stageSource then
@@ -780,10 +782,8 @@ function H.End(owner, encounterID, _, difficultyID, _, success, status)
             end
         end
         if BetterProgress(progress, record.best) then record.best = progress end
-    else
-        view.lastResult = L.unavailable
     end
-    if Finite(success) and (success == 0 or success == 1) then RememberEncounter(view, data) end
+    if decided then RememberEncounter(view, data) end
     Paint(owner)
 end
 

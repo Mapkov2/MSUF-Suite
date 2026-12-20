@@ -361,6 +361,8 @@ local MOVERS = { objectives = Clock, questProgress = Replay, announcements = Rep
 function Tools.Animate(ui)
     if not ui.config or not ui.host:IsVisible() then return end
     local motion, mover = ui.motion, MOVERS[ui.id]
+    if mover == Turn and ((ui.config.layout or 1) > 1 or P.Combat() or not (ui.afk and ui.afk.loaded)
+        or ui.config.classicCamera == false) then mover = nil end
     if mover == Clock and not (ui.bounds.countdown or ui.config[TICKING[V.Mode(ui.id)]]) then mover = nil end
     if mover and P.Suite.HostBridge.MenuReducedMotion() then mover = nil end
     if not mover then

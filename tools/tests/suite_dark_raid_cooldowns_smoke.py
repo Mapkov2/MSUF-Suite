@@ -59,6 +59,14 @@ do (function()
     module:Refresh()
     Run()
     assert(not C.views.buf.on, "native buff block duplicates the authored rows")
+    -- The centered row snaps its left edge to a whole screen pixel. A
+    -- narrower even row on an odd parent moves half a pixel to the left.
+    local function CenterOffset(frame)
+        local pixel = S.PixelUnit()
+        local parent = C.bars.ess.frame
+        local x = (parent.w - frame.w) / 2
+        return math.floor(parent.w / (2 * pixel)) * pixel - math.floor(frame.w / (2 * pixel)) * pixel - x
+    end
     for _, row in ipairs({ {"c2", 6, 34}, {"c3", 2, 69} }) do
         local slot, count, gap = row[1], row[2], row[3]
         local view = C.views[slot]
@@ -72,11 +80,11 @@ do (function()
         end
         local point = C.bars[slot].frame.point
         assert(point[1] == "BOTTOM" and point[2] == C.bars.ess.frame and point[3] == "TOP"
-            and point[4] == 0 and point[5] == gap, "aura row is not independently centered")
+            and point[4] == CenterOffset(C.bars[slot].frame) and point[5] == gap, "aura row is not independently centered")
     end
     local utilityPoint = C.bars.uti.frame.point
     assert(utilityPoint[1] == "TOP" and utilityPoint[2] == C.bars.ess.frame and utilityPoint[3] == "BOTTOM"
-        and utilityPoint[4] == 0 and utilityPoint[5] == -1, "utility row is not centered below essential cooldowns")
+        and utilityPoint[4] == CenterOffset(C.bars.uti.frame) and utilityPoint[5] == -1, "utility row is not centered below essential cooldowns")
     print("PASS: separate aura row hosts; player row compacts, mixed upper row retains native unit anchors")
     local c1 = assert(C.plans.c1)
     assert(#c1.entries == 2, "the custom row does not materialize two learned spells")

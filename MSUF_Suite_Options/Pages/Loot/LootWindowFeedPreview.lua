@@ -16,15 +16,16 @@ local ARRIVE, PAUSE = .8, 1.5
 
 local function Now() return GetTime() or 0 end
 
--- The entries listed at t seconds into the loop, and the loop's length.
+-- Use the same loop phase on a hover repaint and on a motion tick.
 local function Listed(samples, config, t)
-    local shown, last = {}, 0
+    local loop = math.max(0, #samples - 1) * ARRIVE + config.feedSeconds + (config.feedFadeOut or 0) + PAUSE
+    t = t % loop
+    local shown = {}
     for index, entry in ipairs(samples) do
         local start = (index - 1) * ARRIVE
         if t >= start and t < start + config.feedSeconds then shown[#shown + 1] = entry end
-        last = start + config.feedSeconds
     end
-    return shown, last + (config.feedFadeOut or 0) + PAUSE
+    return shown
 end
 
 local function Viewport(ui)
@@ -56,11 +57,10 @@ local function Place(ui, host, config)
 end
 
 local function Step(ui)
-    local config = S.Config(ID)
+    local config = P.PreviewConfig(ID)
     if config.feed ~= true or not ui.feedSamples then return false end
     if ui.resizing then return true end
-    local t = (Now() - ui.feedStart) % ui.feedLoop
-    local shown = Listed(ui.feedSamples, config, t)
+    local shown = Listed(ui.feedSamples, config, Now() - ui.feedStart)
     local key = #shown > 0 and (shown[1].name .. #shown) or ""
     if key ~= ui.feedKey then
         ui.feedKey = key
@@ -74,7 +74,7 @@ end
 -- moves to the left half while the feed is on, the feed redraws its settings.
 function Feed.Paint(ui, view)
     if not S.DrawLootFeedPreview then return end
-    local config = S.Config(ID)
+    local config = P.PreviewConfig(ID)
     if config.feed ~= true then
         Feed.Release(ui.stage)
         if ui.feedTarget then ui.feedTarget:Hide() end
@@ -86,9 +86,8 @@ function Feed.Paint(ui, view)
     host:ClearAllPoints()
     host:SetPoint("CENTER", ui.stage, "CENTER", -ui.width / 4, 0)
     ui.feedSamples = S.LootFeedPreviewSamples(config)
-    local shown
-    shown, ui.feedLoop = Listed(ui.feedSamples, config, ui.feedStart and (Now() - ui.feedStart) or 0)
     ui.feedStart = ui.feedStart or Now()
+    local shown = Listed(ui.feedSamples, config, Now() - ui.feedStart)
     ui.feedKey = #shown > 0 and (shown[1].name .. #shown) or ""
     local feed = S.DrawLootFeedPreview(ui.stage, config, shown, "layout", Viewport(ui))
     Place(ui, feed, config)

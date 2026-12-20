@@ -177,13 +177,14 @@ local function Style(owner)
     owner.textColor, owner.mutedColor = text, muted
     local red, green, blue = S.RGB(palette.background)
     owner.panel:SetColorTexture(red, green, blue, (config.backgroundOpacity or 0) / 100)
-    S.QoLShapePanel("loot", owner.host, owner.panel)
+    local trial = owner.previewParent and config.uiShape
+    S.QoLShapePanelTrial("loot", trial, owner.host, owner.panel)
     for _, row in ipairs(owner.rows) do
         S.QoLStyleText(row.name, config, font, config.nameSize)
         S.QoLStyleText(row.subtitle, config, font, config.subtitleSize)
         S.QoLStyleText(row.count, config, font, config.countSize)
         row.icon:SetSize(config.iconSize, config.iconSize)
-        row.iconRing = S.QoLShapeIcon("loot", row, row.icon, nil, row.edges, 1, 1, 1)
+        row.iconRing = S.QoLShapeIcon("loot", row, row.icon, nil, row.edges, 1, 1, 1, trial)
         row.subtitle:SetWidth(owner.metrics.textWidth)
     end
     S.QoLStyleText(owner.more, config, font, config.subtitleSize)

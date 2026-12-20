@@ -50,7 +50,7 @@ local function Meta(ui)
         if copy.resize and not copy.font and not copy.resize.size then copy.unit = unit end
         meta[id] = copy
     end
-    if meta.vigor then meta.vigor.enabled = function() return S.Config("skyriding").vigorDisplay ~= 2 end end
+    if meta.vigor then meta.vigor.enabled = function() return P.PreviewConfig("skyriding").vigorDisplay ~= 2 end end
     if meta.surge then meta.surge.enabled = function() return S.Config("skyriding").surgeAutoSize == false end end
     if ui.id == "xpBar" then
         meta.restedMarker = meta.rested
@@ -163,7 +163,7 @@ local function Live(ui, dt)
     ui.clock = (ui.clock or 0) + dt
     sample.vigor = base.vigor >= 6 and 6 or math.min(6, math.floor(base.vigor) + (ui.clock % RECHARGE) / RECHARGE)
     sample.speed = base.speed > 0 and math.floor(base.speed * (1 + SWAY * math.sin(ui.clock * 1.5)) + .5) or 0
-    S.DrawSkyridingPreview(ui.layer, S.Config(ui.id), sample, ui.viewport)
+    S.DrawSkyridingPreview(ui.layer, P.PreviewConfig(ui.id), sample, ui.viewport)
     return true
 end
 
@@ -201,7 +201,10 @@ local function Paint(ui)
     local config = P.PreviewConfig(ui.id, ui.stage, Paint, ui)
     local native = UIParent:GetEffectiveScale() / ui.stage:GetEffectiveScale()
     ui.viewport.scale = native * (config.scale or 100) / 100
-    local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.layer, config, ui.sample, ui.viewport)
+    -- Reputation and Max level override the saved track. Keep that sample for cancellation.
+    local trial = ui.id == "xpBar" and P.PreviewChoice(ui.id)
+    local sample = trial and trial.key == "track" and ui.base or ui.sample
+    local host, _, _, dx, dy = S[EXPORTS[ui.id]](ui.layer, config, sample, ui.viewport)
     host:ClearAllPoints()
     host:SetPoint("CENTER", ui.layer, "CENTER", dx or 0, dy or 0)
     host:Show()

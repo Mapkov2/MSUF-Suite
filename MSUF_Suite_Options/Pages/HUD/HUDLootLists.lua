@@ -416,6 +416,7 @@ function Lists.QualityRow(key, section)
     local rule = P.catalog[ID].rules[key]
     local data = P.RuleRow(PAGE, ID, rule, nil, section)
     data.kind, data.values = "dropdown", function() return Lists.QualityChoices(rule) end
+    data.previewModule, data.previewKey = ID, function() return key end
     return data, rule
 end
 
