@@ -25,7 +25,9 @@ if M.ShowHistoryFeedback and M.RefreshHistoryControls and M.GetHistoryState and 
         local field = feedback and row.feedback or row.label
         local text = field and field:GetText()
         if not text or text:sub(-3) ~= "..." then return end
-        local label = M.GetHistoryState().undoLabel
+        local state = M.GetHistoryState()
+        if state.undoChange then return end -- the host measures the full change itself
+        local label = state.undoLabel
         if not label then return end
         if feedback then
             if M.ShortenUtf8(label, 30) == text then P.SetTranslatedText(field, label) end

@@ -33,11 +33,51 @@ function P.RuleValueText(id, rule, value)
     return tostring(value)
 end
 
--- A setting's undo step (P.Set, on a host with M.HistoryStepLabel) reads as core names its steps,
--- "<page>, <setting>: <new value>": the host builds the text once, when the step is recorded.
-function P.RuleStepLabel(id, key, value)
+-- Keep units on both ends of a change, including the individual lines of a multi-bar copy.
+local PIXEL_FIELDS = {
+    Size = true, Spacing = true, KeybindSize = true, MacroSize = true, CountSize = true, CooldownSize = true,
+    LeftEndcapSize = true, RightEndcapSize = true,
+}
+function P.StepValue(id, rule, value)
+    if P.Suite.IsSecret(value) then return nil end
+    local text = P.RuleValueText(id, rule, value)
+    if text and id == "actionbars" and type(value) == "number" and PIXEL_FIELDS[rule.key:match("^bar%d+(.+)$")] then
+        return text .. " px"
+    end
+    return text
+end
+
+-- Only a standalone write owns a step. Never capture or format intermediate values of a drag.
+-- Read the committed value, since a destination can have a narrower range than its source.
+function P.RuleStepLabel(id, key, place)
     local page = P.catalog[id]
     local rule = page.rules[key]
-    return M.HistoryStepLabel(function() return Tr(page.title) end, Tr(rule.label), nil,
-        function() return P.RuleValueText(id, rule, value) end)
+    if M.IsHistoryCapturing() then return rule.label end
+    local before = P.Get(id, key)
+    return M.HistoryStepLabel(function()
+        if place then return place end
+        -- Use the catalog title without loading the editor when an external control edits a bar.
+        local bar = id == "actionbars" and key:match("^bar(%d+)")
+        if bar then return Tr(P.Suite.ActionBarTitles[tonumber(bar)]) end
+        return Tr(page.title)
+    end, Tr(rule.label), nil, function()
+        return P.StepValue(id, rule, P.Get(id, key)), P.StepValue(id, rule, before)
+    end)
+end
+
+-- Callers pass only fields that differ. A single changed field gets its own before/after pair.
+function P.CopyStepLabel(id, values, target, section)
+    local key = next(values)
+    if key and not next(values, key) and P.catalog[id].rules[key].label then
+        return P.RuleStepLabel(id, key, target)
+    end
+    local place = Tr("Copied to %s"):format(target)
+    local count = 0
+    for _ in pairs(values) do count = count + 1 end
+    return P.TranslatedStepLabel(place .. " · " .. (section or Tr(P.catalog[id].title)) .. " (" .. count .. ")")
+end
+
+function P.StepTargets(names)
+    if #names <= 3 then return table.concat(names, ", ") end
+    return table.concat(names, ", ", 1, 2) .. ", " .. Tr("%d more"):format(#names - 2)
 end

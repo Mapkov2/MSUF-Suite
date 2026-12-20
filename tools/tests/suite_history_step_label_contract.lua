@@ -33,12 +33,18 @@ P.S.Config(ID).enabled = true
 local builder = M.HistoryStepLabel ~= nil
 local page = P.Tr(catalog.title)
 local function Step(rule, value, shown)
+    local previous = P.RuleValueText(ID, rule, P.Get(ID, rule.key))
     local before = #M.historyUndo
     assert(P.Set(ID, rule.key, value), "the write of " .. rule.key .. " was refused")
     assert(#M.historyUndo == before + 1, rule.key .. " made no undo step")
     local label = M.historyUndo[#M.historyUndo].label
     assert(type(label) == "string", rule.key .. ": the step holds no text label")
     local want = not builder and rule.label or page .. ", " .. P.Tr(rule.label) .. (shown and ": " .. shown or "")
+    if builder and shown and previous and M.GetHistoryState().undoChange then
+        local state = M.GetHistoryState()
+        local pair = previous .. " -> " .. shown
+        assert(state.undoChange:find(pair, 1, true), state.undoChange .. " missing " .. pair)
+    end
     assert(label == want, ("%s: the step reads \"%s\", not \"%s\""):format(rule.key, label, want))
 end
 local on = P.Get(ID, switch.key) ~= true
