@@ -465,9 +465,9 @@ BannerEditor = function(ui)
             if phase == "cancel" or phase == "stop" then ui.bannerArt.placed = nil end
             if phase == "done" and moved then PickBanner(ui, region) end
         end,
-        press = function(_, button) if button == "RightButton" then P.PreviewToolbar.StartPan(ui.view) end end,
         escape = function() ui.handles:Release() end,
     })
+    ui.view.input:Handles(ui.handles)
     Preview.Tools.SnapDrag(ui.handles, ui.canvas)
     TextHandle(ui, "title")
     TextHandle(ui, "subtitle")
@@ -550,12 +550,6 @@ function Preview.Build(ctx, parent, width, id, onHeight)
     local ui = { ctx = ctx, host = host, canvas = canvas, width = width, canvasHeight = canvasHeight, labels = {}, fills = {},
         icons = {}, bounds = {}, rectangles = {}, geometries = {}, parent = parent, onHeight = onHeight }
     canvas:SetScript("OnClick", function() ClickCanvas(ui) end)
-    local function PanPress(_, button)
-        if button == "RightButton" then P.PreviewToolbar.StartPan(ui.view) end
-    end
-    host:EnableMouse(true)
-    host:SetScript("OnMouseDown", PanPress)
-    canvas:SetScript("OnMouseDown", PanPress)
     ui.Select, ui.Paint = Select, Paint
     -- The kit host opens with the preview; the AFK events repaint once a frame.
     ui.kit = Suite.PreviewKit.NewHost(nil, { frame = host, paint = function() Paint(ui) end,
@@ -566,6 +560,8 @@ function Preview.Build(ctx, parent, width, id, onHeight)
             Preview.Stop(ui)
         end })
     Preview.Tools.Toolbar(ui, parent, width + TOOLBAR_WIDER)
+    host:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then ClickCanvas(ui) end end)
+    P.PreviewCanvas.BindView(ui.view, host):Button(canvas, true)
     ui.selection = P.PreviewInteraction.Bar(ctx, parent, width)
     ui.selection:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -BAR_GAP)
     ui.Layout = Layout

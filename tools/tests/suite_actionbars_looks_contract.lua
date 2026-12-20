@@ -89,6 +89,64 @@ for index = 1, P.Suite.ActionBarCount do
 end
 Check(drawn == on and on > 0, "the overview draws " .. drawn .. " of " .. on .. " bars that are on")
 
+-- Ctrl-wheel, drag on empty space, and pan on a clickable bar all move just the preview.
+do
+    local env, fire = F.mw.env, MenuWorld.FireScript
+    local ctrl, cursor, down = env.IsControlKeyDown, env.GetCursorPosition, env.IsMouseButtonDown
+    local held, x, y = nil, 100, 100
+    env.IsControlKeyDown = function() return true end
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function(key) return key == held end
+    local zoom, undo = overview.zoom, #M.historyUndo
+    local first = overview.bars[1]
+    Check(overview:GetScript("OnMouseWheel"), "All bars has no Ctrl-wheel handler")
+    Click(overview.zoomBar.actions.zoomOne)
+    for _, surface in ipairs({ overview, first, overview, first }) do
+        fire(surface, "OnMouseWheel", 1)
+    end
+    Check(zoom.current == 3, "wheel on the background and bars did not reach 300%")
+    local function Pan(surface, key, dx, dy)
+        local _, _, _, a, b = overview.screen:GetPoint(1)
+        held = key
+        fire(surface, "OnMouseDown", key)
+        x, y = x + dx * overview:GetEffectiveScale(), y + dy * overview:GetEffectiveScale()
+        fire(surface, "OnMouseUp", key)
+        held = nil
+        local _, _, _, u, v = overview.screen:GetPoint(1)
+        assert(math.abs(u - a - dx) < .001 and math.abs(v - b - dy) < .001, "All bars lost a pan on " .. key .. " got " .. (u-a) .. "," .. (v-b))
+    end
+    env.IsControlKeyDown = function() return false end
+    Pan(overview, "LeftButton", -61, 43)
+    Pan(first, "RightButton", 20, -32)
+    Check(math.abs(zoom.x + 41) < .001 and math.abs(zoom.y - 11) < .001, "pan lost its camera origin")
+    Check(#M.historyUndo == undo and page.active, "pan changed the bar or the profile")
+    local shift = env.IsShiftKeyDown
+    local second = assert(overview.bars[2])
+    env.IsShiftKeyDown = function() return true end
+    Click(first)
+    Click(second)
+    env.IsShiftKeyDown = function() return false end
+    local kit = overview.kit
+    Check(kit and kit:Grouped(first) and kit:Grouped(second) and page.active, "Shift-click did not group the bars")
+    Pan(first, "RightButton", 8, 10)
+    Check(kit:Grouped(first) and kit:Grouped(second) and #M.historyUndo == undo, "camera drag changed multi-selection")
+    local a, b = P.Get(ID, "bar1X"), P.Get(ID, "bar2X")
+    held = "LeftButton"
+    fire(second, "OnMouseDown", held)
+    x = x + 12 * zoom.current * overview:GetEffectiveScale()
+    fire(second, "OnMouseUp", held)
+    fire(second, "OnClick", held)
+    held = nil
+    Check(P.Get(ID, "bar1X") == a + 12 and P.Get(ID, "bar2X") == b + 12 and page.active, "group drag used wrong scale")
+    Check(#M.historyUndo == undo + 1 and M.Undo() and P.Get(ID, "bar1X") == a and P.Get(ID, "bar2X") == b, "group undo")
+    fire(overview, "OnEvent", "PLAYER_REGEN_DISABLED")
+    Check(not kit:Selected() and not kit.group, "bar selection survived combat start")
+    env.IsShiftKeyDown = shift
+    Click(overview.zoomBar.actions.zoomFit)
+    Check(zoom.x == 0 and zoom.y == 0 and not zoom.hand, "Fit left the screen displaced")
+    env.IsControlKeyDown, env.GetCursorPosition, env.IsMouseButtonDown = ctrl, cursor, down
+end
+
 -- The overview plays a sample. Its labels and hit areas stay put while only the icons disappear.
 do
     local config, V = P.S.Config(ID), P.Suite.ActionBarEnum.VISIBILITY

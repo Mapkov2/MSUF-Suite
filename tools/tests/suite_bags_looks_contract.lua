@@ -195,6 +195,19 @@ do
     Tab("bags")
     Click(view.toolbar.actions.zoomIn)
     Check(view.zoom.hand, "manual zoom is unavailable")
+    local env, fire = F.mw.env, F.MenuWorld.FireScript
+    local ctrl, cursor = env.IsControlKeyDown, env.GetCursorPosition
+    local x, part, last = 60, Inspected(), view.preview.lastSlot
+    local slot = view.preview.slots[1] or view.preview.kit.Slot(view.preview.content)
+    env.IsControlKeyDown = function() return true end
+    env.GetCursorPosition = function() return x, 50 end
+    fire(slot, "OnMouseDown", "LeftButton")
+    x = x + 20 * view.zoom.canvas:GetEffectiveScale()
+    fire(slot, "OnMouseUp", "LeftButton")
+    fire(slot, "OnClick", "LeftButton")
+    env.IsControlKeyDown, env.GetCursorPosition = ctrl, cursor
+    Check(math.abs(view.zoom.x - 20) < .001 and Inspected() == part and view.preview.lastSlot == last,
+        "moving the camera clicked a bag slot")
     Check(nav.SelectPart("itemLevel", { view = true }) and not view.zoom.hand and not view.zoom.partScale,
         "Marks on items did not fit the whole bag")
     Click(view.toolbar.actions.zoomIn)

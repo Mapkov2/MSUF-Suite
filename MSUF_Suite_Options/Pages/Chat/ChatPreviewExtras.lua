@@ -232,19 +232,14 @@ local function Fit(ui, view, width, height)
     local scale = ui.zoom:Scale(fit)
     local viewHeight = math.max(40, math.min(available, height * scale))
     ui.viewport:SetHeight(viewHeight)
-    local maxX = math.max(0, (width * scale - ui.width) / 2 + 24)
-    local maxY = math.max(0, height * scale - viewHeight + 24)
-    -- These stages are top-anchored. A focused part can reach the centre from either edge.
-    local minY = 0
-    if ui.zoom.partScale then
-        maxX, minY, maxY = width * scale / 2, -viewHeight / 2, height * scale - viewHeight / 2
+    if ui.zoom.input then
+        -- Top anchor. Keep a strip of the sample reachable while allowing free pans on both axes.
+        ui.zoom.input:Bounds(math.max(0, (width * scale + ui.width) / 2 - 24), 24 - viewHeight, math.max(0, height * scale - 24))
     end
-    ui.zoom.x = math.max(-maxX, math.min(maxX, ui.zoom.x or 0))
-    ui.zoom.y = math.max(minY, math.min(maxY, ui.zoom.y or 0))
     view.stage:SetScale(scale)
     view.stage:SetSize(width, height)
     view.stage:ClearAllPoints()
-    view.stage:SetPoint("TOP", ui.viewport, "TOP", ui.zoom.x / scale, ui.zoom.y / scale)
+    P.PreviewCanvas.Anchor(ui.zoom, view.stage, "TOP", ui.viewport, "TOP", 0, 0, scale)
 end
 
 -- The canvas sits under the toolbar while it shows.
@@ -264,7 +259,6 @@ function Extras.Build(ui)
     ui.view, ui.views = "chat", { bubbles = Stage(ui), messenger = Stage(ui) }
     ui.zoom = P.PreviewToolbar.NewZoom(function() if ui.runtimeRefresh then ui.runtimeRefresh() end end)
     -- The view onto a picked part (ChatEditorPreview A.Focus) pans inside the clipping canvas; Escape ends it first.
-    ui.zoom.canvas = ui.canvas
     P.PreviewToolbar.EscapeFits(ui.kit.opts, ui.zoom)
     local bar = P.PreviewToolbar.New(ui.header, {
         quietViews = true, actions = ui.zoom.actions, views = VIEWS, view = function() return ui.view end, viewShown = Extras.Available,

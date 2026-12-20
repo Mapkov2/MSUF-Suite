@@ -303,6 +303,12 @@ function Pane.New(shell, parent, tabs)
     local view = { shell = shell, ctx = shell.ctx, frame = frame, header = frame, width = 560, top = TOP_PAD,
         selected = "bags", tabs = tabs }
     function view:Focus(partKey) Focus(self, partKey) end
+    function view:BindCanvas(stage)
+        stage:SetScript("OnMouseUp", function(_, key)
+            if key == "LeftButton" and not P.Combat() then self:Focus("window") end
+        end)
+        P.PreviewCanvas.BindView(self.zoom, stage):Button(self.backdrop, true)
+    end
     function view:Select(partKey, key) return Select(self, partKey, key) end
     function view:Hover(partKey, entering) Hover(self, partKey, entering) end
     -- A home highlights its handle within the whole sample, even for a single item mark.
@@ -342,7 +348,6 @@ function Pane.New(shell, parent, tabs)
         view.hintBox = box
     end
     view.preview = P.BuildBagsMenuPreview(view)
-    view.zoom.canvas = view.preview.stage
     P.BagsPreviewFields.Grips(view)
     view.motion = P.PreviewMotion.New(frame)
     local function Resize()

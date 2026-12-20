@@ -196,6 +196,7 @@ local function Slot(overview, tab)
     HM.SkipHistoryCheckpoint(slot.cover)
     HM.AllowCombatClick(slot.cover)
     slot.cover:SetScript("OnClick", function() overview:Open(tab.id) end)
+    overview.zoom.input:Button(slot.cover)
     slot.cover:SetScript("OnEnter", Outline)
     slot.cover:SetScript("OnLeave", Unoutline)
     -- The name tag: a button over the theme's panel, which holds the text.
@@ -211,6 +212,7 @@ local function Slot(overview, tab)
     HM.SkipHistoryCheckpoint(tag)
     HM.AllowCombatClick(tag)
     tag:SetScript("OnClick", function() overview:Open(tab.id) end)
+    overview.zoom.input:Button(tag)
     slot.tag = tag
     return slot
 end
@@ -274,7 +276,7 @@ LayoutScreen = function(overview)
         local half = math.max(slot:GetWidth(), slot.tag:GetWidth()) / 2
         if ratio <= 1 then x = math.max(half, math.min(width - half, x)) end
         slot:ClearAllPoints()
-        slot:SetPoint("TOP", stage, "TOPLEFT", x, -y - offset)
+        slot:SetPoint("TOP", overview.origin, "TOPLEFT", x, -y - offset)
     end
     for i = 1, count do
         local row = overview.rows[i]
@@ -317,6 +319,7 @@ local function BuildScreen(overview, parent)
     hint:SetFrameLevel(stage:GetFrameLevel() + 40)
     -- The editors' zoom tools (Fit, -, the percent, +, 1:1) on the hint's row, at the right.
     overview.zoom = P.PreviewToolbar.NewZoom(function() PaintScreen(overview) end)
+    overview.origin = P.PreviewCanvas.BindView(overview.zoom, stage):Origin("TOPLEFT")
     overview.zoomBar = P.PreviewToolbar.New(stage, { actions = overview.zoom.actions, hint = hint,
         onHeight = function()
             if overview.screenScale and stage:IsVisible() and not P.Combat() then LayoutScreen(overview) end

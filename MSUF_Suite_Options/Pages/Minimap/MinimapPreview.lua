@@ -170,9 +170,10 @@ local function SetZoom(ui, zoom, byHand)
     ui.Paint()
 end
 
--- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart and StartPan: the stage pans (MinimapPreviewArt Art:Pan).
+-- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart and BindView: the stage pans (MinimapPreviewArt Art:Pan).
 local function NewState(ui)
     local state = { selected = nil, zoom = 1, autoFit = true, canvas = ui.canvas, x = 0, y = 0 }
+    function state.Step(direction) SetZoom(ui, state.zoom + direction * 0.1, true) end
     function state.Fit() return FitZoom(ui, S.Config(ID)) end
     function state.Current() return state.zoom end
     function state.Set(zoom) SetZoom(ui, zoom) end
@@ -214,10 +215,6 @@ local function BuildCanvas(ui, parent)
     canvas:EnableMouse(true)
     canvas:SetScript("OnMouseUp", function(_, mouse)
         if mouse == "LeftButton" and not P.Combat() then ClearSelection(ui) end
-    end)
-    -- The right button held pans the view, on the empty canvas as on an element (the kit's press).
-    canvas:SetScript("OnMouseDown", function(_, mouse)
-        if mouse == "RightButton" then P.PreviewToolbar.StartPan(ui.state) end
     end)
     ui.canvas = canvas
     ui.art = P.CreateMinimapPreviewArt(canvas)
@@ -292,9 +289,6 @@ local function BuildKeyboard(ui)
         owner = body, threshold = 2, keep = true, rekey = true, bindings = ui.arrowBindings,
         escape = function() ClearSelection(ui) end,
         group = Tools.Group(ui),
-        press = function(_, mouse)
-            if mouse == "RightButton" then P.PreviewToolbar.StartPan(ui.state) end
-        end,
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = OverlapGroup,
@@ -579,7 +573,7 @@ local function BuildToolbar(ui)
         layer = function() return P.MinimapPreviewTools.LayerOptions(ui) end } }
     for _, action in ipairs(P.PreviewToolbar.ZoomActions({
         fit = ui.Fit,
-        step = function(direction) SetZoom(ui, ui.state.zoom + direction * 0.1, true) end,
+        step = ui.state.Step,
         one = function() SetZoom(ui, 1, true) end,
         percent = function() return ("%d%%"):format(math.floor(ui.state.zoom * 100 + 0.5)) end,
     })) do
@@ -755,6 +749,7 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     ui.sample = "default"
 
     BuildKeyboard(ui)
+    P.PreviewCanvas.BindView(ui.state, ui.canvas):Handles(ui.kit)
     BuildMapTargets(ui)
     BuildTextTargets(ui)
     BuildIconTargets(ui)

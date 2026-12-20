@@ -167,7 +167,10 @@ local function PaintScreen(preview, win)
     local screen, c = preview.screen, P.S.Config("damageMeter")
     local width, height = math.max(1, UIParent:GetWidth()), math.max(1, UIParent:GetHeight())
     local scale = math.min(preview.availableWidth / width, 220 / height)
+    local fit = scale
+    if preview.viewZoom then scale = preview.viewZoom:Scale(fit) end
     screen:SetSize(width * scale, height * scale)
+    K.Anchor(preview.viewZoom, screen, "TOP", preview.viewport, "TOP", 0, 0)
     local marker, timer = screen.window, screen.timer
     local x, y = E.PlacedKeys(preview, marker)
     marker:SetShown(x ~= nil)
@@ -186,7 +189,7 @@ local function PaintScreen(preview, win)
             math.max(24, (box and box:GetWidth() or 122) * scale), math.max(12, (box and box:GetHeight() or 22) * scale))
         PaintSilhouette(timer, c.timerBackground, c.timerBackgroundAlpha / 100)
     end
-    return screen:GetHeight()
+    return height * fit
 end
 
 -- The Screen view: the placed window and the free timer as silhouettes on a screen map. The
@@ -206,7 +209,7 @@ local function PlacementControls(preview)
             E.Select(preview, nil)
             preview.screenMode = enabled
             if preview.onScreenMode then preview.onScreenMode(enabled) end
-            preview.paint()
+            if preview.viewZoom then preview.viewZoom.Reset() else preview.paint() end
         end
         if handle and handle:IsVisible() then E.Select(preview, handle) end
     end
@@ -227,6 +230,7 @@ local function Fit(preview, win)
         preview.stage:SetScale(scale)
         preview.stage:SetSize(w, h)
     end
+    K.Anchor(preview.viewZoom, preview.stage, "CENTER", preview.viewport, "CENTER", 0, 0, scale)
     preview.zoom = fit * zoom
 end
 
@@ -260,7 +264,9 @@ local function Paint(preview)
     end
     preview.painting = (preview.painting or 0) + 1
     if preview.layout then preview.layout(preview) end
-    local win = P.S.DamageMeterDrawMenuPreview(preview.stage, preview.selected(), preview.sample == "details", preview.sample)
+    local draft = P.PreviewChoice("damageMeter", preview.viewport, Paint, preview)
+    local win = P.S.DamageMeterDrawMenuPreview(preview.stage, preview.selected(), preview.sample == "details", preview.sample,
+        draft and draft.config)
     preview.win = win
     if not preview.targets then preview.targets = Hits(ui, win) end
     ExtraTargets(preview, win)

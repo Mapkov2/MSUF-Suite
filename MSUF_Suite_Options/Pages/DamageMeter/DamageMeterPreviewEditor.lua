@@ -238,11 +238,13 @@ local function SelectionBar(preview)
         UpdateHint = function() end,
     })
     P.PreviewInteraction.DropOpenSettings(preview.selection, nil, "Reset position")
+    preview.selection:SetParent(owner:GetParent())
     preview.selection:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -8)
 end
 
 local function MeterMember(preview, handle)
-    local xKey, yKey = handle and handle.canMove and handle:IsVisible() and Keys(preview, handle)
+    if not (handle and handle.canMove and handle:IsVisible()) then return end
+    local xKey, yKey = Keys(preview, handle)
     if not xKey then return nil end
     for _, each in ipairs(preview.handles or {}) do
         if each.canMove and each:IsVisible() then

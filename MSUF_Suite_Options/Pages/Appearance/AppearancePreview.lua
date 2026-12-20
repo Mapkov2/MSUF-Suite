@@ -10,8 +10,7 @@ local K, Tr, Interaction = P.PreviewCanvas, P.Tr, P.PreviewInteraction
 -- while Blizzard window controls are on; the three window action cells only on
 -- the Style tab; no window while Skinning is off. The toolbar above the stage
 -- (Sample menu) and the exact fields under it are SkinningPreviewGrips.lua's.
--- Each target links to its inspector part. SkinningPreviewGrips resolves
--- stacked targets and owns the glyph drags. SkinningPreviewSamples paints the extra stages.
+-- SkinningPreviewGrips resolves stacked targets and owns glyph drags.
 local STAGE_PAD, STAGE_MAX = 8, 580
 local DEFAULT_TITLE = "Character and equipment"
 local OFF_NOTES = { window = "Skinning is off", micro = "The Micro Bar skin is off",
@@ -57,6 +56,7 @@ local function Handle(preview, frame, id, section, key, action, actionOnLeft)
         if mouseButton == "LeftButton" then return P.SkinningPreviewGrips.Pick(preview, frame) end
         return Open(mouseButton)
     end)
+    if preview.viewZoom then preview.viewZoom.input:Button(frame) end
 end
 
 local function Place(frame, parent, x, y, width, height)
@@ -616,7 +616,7 @@ local function Layout(preview, fallbackWidth)
         left = math.max(16, (room + 32 - stageWidth * scale) / 2)
     end
     preview.canvas:SetScale(scale)
-    preview.canvas:SetPoint("TOPLEFT", section, "TOPLEFT", left / scale, -top / scale)
+    K.Anchor(preview.viewZoom, preview.canvas, "TOPLEFT", section, "TOPLEFT", left / scale, -top / scale, scale)
     preview.canvas:SetSize(stageWidth, 1)
     if preview.laidOutWidth and preview.laidOutWidth ~= stageWidth then
         preview.testGripWidth, preview.testGripHeight = nil, nil
@@ -646,9 +646,9 @@ local function Layout(preview, fallbackWidth)
     end
     preview.offNote:ClearAllPoints()
     preview.offNote:SetPoint("TOPLEFT", section, "TOPLEFT", 16, -top)
+    if preview.colorSample then bottom = P.SkinColorFocus.Position(preview, bottom) end
     if preview.PlaceFields then bottom = bottom + preview.PlaceFields(bottom) end
-    local height = bottom + 8
-    local ui = preview.ctx.suiteWorkspace
+    local height, ui = bottom + 8, preview.ctx.suiteWorkspace
     -- The editor's preview column (SkinningEditor.lua) scrolls a sample taller than itself.
     if preview.onHeight then preview.onHeight(height)
     elseif ui then P.MenuWorkspace.FitHeader(ui, height)

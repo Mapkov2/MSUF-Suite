@@ -134,7 +134,7 @@ local on = Count()
 details.target = false
 Check(Count() == on - 1, "line count did not follow Target")
 local parent = fixture.Widget("Frame")
-local sample = { stage = parent, root = parent, selected = 3, kit = { Selected = function() end } }
+local sample = { stage = parent, root = parent, selected = 3, kit = { list = {}, Selected = function() end } }
 options.TooltipPreviewTools.Build(sample)
 Check(#sample.chips == 6 and sample.hint:GetText() == "Click a part to change it", "unit controls")
 local snap = options.PreviewSnap.Enabled()

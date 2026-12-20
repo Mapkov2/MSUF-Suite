@@ -108,6 +108,7 @@ local function PaintNames(view)
     for _, button in ipairs(view.buttons()) do
         local label = button.msufName
         if not label then
+            view.zoom.input:Button(button)
             label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             label:SetPoint("TOP", button, "BOTTOM", 0, -2)
             label:SetWidth(96)
@@ -151,7 +152,7 @@ local function Reflow(view)
     view.hint:ClearAllPoints()
     view.hint:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -view.top)
     view.viewport:ClearAllPoints()
-    view.viewport:SetPoint("CENTER", view.frame, "CENTER")
+    P.PreviewCanvas.Anchor(view.zoom, view.viewport, "CENTER", view.frame, "CENTER", 0, 0)
     view.ready:ClearAllPoints()
     view.ready:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -(view.top + 22))
     view.status:ClearAllPoints()
@@ -196,9 +197,10 @@ local function Refresh(view)
         -- scale stays explicit.
         local fit = view.zoom:Scale(math.min(1, width / (w * nativeScale)))
         stage:SetScale(nativeScale * fit)
-        height = math.min(MAX_H, math.max(38, h * nativeScale * fit))
+        height = math.max(38, h * nativeScale * fit)
+        if not view.zoom.selected then height = math.min(MAX_H, height) end
         viewport:SetClipsChildren(false)
-        viewport:SetWidth(math.max(1, math.min(width, w * nativeScale * fit)))
+        viewport:SetWidth(math.max(1, w * nativeScale * fit))
         view.status:SetText(count == 0 and "No reminder icons to preview for this character." or "")
         view.caption:SetText(view.class and "Class samples keep your saved reminders unchanged."
             or "Click the icon to use it while something is missing.")
@@ -287,6 +289,12 @@ function Pane.New(shell, parent)
     view.fields = P.BuffRemindersFields.New(shell.ctx, frame, view.caption)
     function view:ShowFields() P.BuffRemindersFields.Show(self, Width(self)) end
     BuildBar(view)
+    local scroll = viewport:GetScript("OnMouseWheel")
+    local input = P.PreviewCanvas.BindView(view.zoom, frame, {
+        busy = function() return view.mode == "ready" end,
+        scroll = scroll and function(delta) scroll(viewport, delta) end,
+    })
+    input:Surface(viewport, true)
     Reflow(view)
     local function Activate()
         view.dirty = true

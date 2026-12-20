@@ -179,14 +179,14 @@ end
 ------------------------------------------------------------------ the preview of the kinds
 local function KindTip(overlay, index, kind, label)
     local T = P.T
-    local holder = PixelLayoutRegion(CreateFrame("Button", nil, overlay))
+    local holder = PixelLayoutRegion(CreateFrame("Button", nil, overlay.origin))
     holder:SetClipsChildren(true)
-    holder.zoom = overlay.zoom
     holder:RegisterForClicks("LeftButtonUp")
     holder.label = T.Font(holder, "GameFontHighlightSmall", label, T.colors.text)
     holder:SetScript("OnClick", function()
         if not P.Combat() then P.HM.Navigate(P.EditorRegistry.Module(ID).adapter.SetScope, kind) end
     end)
+    overlay.zoom.input:Button(holder)
     holder.kind, overlay.tips[index] = kind, holder
     return holder
 end
@@ -198,7 +198,7 @@ local function PlaceKinds(overlay, width, height)
     for index, holder in ipairs(overlay.tips) do
         local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
         holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", overlay, "TOPLEFT", 12 + column * (cellWidth + 12), -(top + line * (cellHeight + 12)))
+        holder:SetPoint("TOPLEFT", overlay.origin, "TOPLEFT", 12 + column * (cellWidth + 12), -(top + line * (cellHeight + 12)))
         holder:SetSize(cellWidth, cellHeight)
     end
 end
@@ -207,12 +207,19 @@ local function PaintKinds(overlay)
     if P.Combat() or not overlay:IsVisible() then return end
     local width, height = overlay:GetWidth() or 0, overlay:GetHeight() or 0
     if overlay.paintRevision == P.dataRevision and overlay.paintWidth == width and overlay.paintHeight == height then return end
+    overlay.origin:SetSize(math.max(1, width), math.max(1, height))
     PlaceKinds(overlay, width, height)
     for _, holder in ipairs(overlay.tips) do Pictures.Paint(holder, nil, holder.kind) end
     overlay.paintRevision, overlay.paintWidth, overlay.paintHeight = P.dataRevision, width, height
 end
 
 -- Covers the shell's preview column while the look tab shows (every Layout order keeps it in that column).
+local function BindOverlay(overlay)
+    overlay:SetClipsChildren(true)
+    overlay.origin = CreateFrame("Frame", nil, overlay)
+    P.PreviewCanvas.ZoomStage(overlay, overlay, overlay.origin)
+end
+
 local function Overlay(ui)
     local T = P.T
     local overlay = PixelLayoutRegion(CreateFrame("Frame", nil, ui.previewColumn))
@@ -231,10 +238,7 @@ local function Overlay(ui)
         end)
         return button
     end
-    overlay.zoom = P.PreviewToolbar.NewZoom(function()
-        overlay.paintRevision = nil
-        PaintKinds(overlay)
-    end)
+    BindOverlay(overlay)
     overlay.help = Button("?", 26, function(button)
         P.ContextMenu(button, function(_, menu) menu:CreateTitle(P.Tr("Click a tooltip to change only that kind")) end)
     end)

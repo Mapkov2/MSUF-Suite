@@ -1,6 +1,7 @@
 -- Exercise the actual editor on both hosts with resolved anchors.
 -- The menu contract's fixed-size widgets cannot detect children escaping the
 -- fixed preview into the settings viewport.
+function wipe(t) for key in pairs(t) do t[key] = nil end return t end
 local root = assert(arg[1], "Suite root required")
 C_GameRules = { IsGameRuleActive = function() return false end }
 Enum = { GameRule = { PlayerNameplateDifficultyIcon = 1 } }
@@ -1440,12 +1441,13 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(ui.zoom == 1.50 and forwarded == 1, "Ctrl+wheel did not zoom")
         cursorX, cursorY, pointerHeld = 100, 60, true
         hp.scripts.OnMouseDown(hp, "LeftButton")
-        assert(ui.panning and not ui.kit.drag, "Ctrl+drag hit the element rather than the canvas")
+        local input = ui.view.input
+        assert(input.button and not ui.kit.drag, "Ctrl+drag hit the element rather than the canvas")
         cursorX, cursorY = 120, 50
-        ui.canvas.scripts.OnUpdate(ui.canvas)
+        input.driver.scripts.OnUpdate(input.driver)
         hp.scripts.OnMouseUp(hp, "LeftButton")
         hp.scripts.OnClick(hp, "LeftButton")
-        assert(not ui.panning and not ui.canvas.scripts.OnUpdate, "canvas pan was not released")
+        assert(not input.button and not input.driver.scripts.OnUpdate, "canvas pan was not released")
         CheckStage(78, -37)
         controlDown = false
 

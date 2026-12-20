@@ -227,6 +227,7 @@ do
 end
 -- The right button held pans the view, on the empty canvas or on an element; its release ends the pan, Fit centres.
 do
+    local driver = ui.state.input.driver
     local held, saved = true, IsMouseButtonDown
     IsMouseButtonDown = function(button) return held and button == "RightButton" end
     local function Offset()
@@ -237,25 +238,29 @@ do
     cx, cy = 100, 100
     Script(ui.canvas, "OnMouseDown", "RightButton")
     cx = 101
-    Script(ui.canvas, "OnUpdate", .016)
+    Script(driver, "OnUpdate", .016)
     assert(Offset() == sx, "a right click without travel moves nothing")
     cx, cy = 140, 70
-    Script(ui.canvas, "OnUpdate", .016)
+    Script(driver, "OnUpdate", .016)
     local px, py = Offset()
     assert(math.abs(px - sx - 40 / scale) < .001 and math.abs(py - sy + 30 / scale) < .001, "a right drag pans the view")
     held = false
-    Script(ui.canvas, "OnUpdate", .016)
-    assert(not ui.canvas:GetScript("OnUpdate"), "the release ends the pan")
+    Script(driver, "OnUpdate", .016)
+    assert(not driver:GetScript("OnUpdate"), "the release ends the pan")
     held, cx, cy = true, 100, 100
     Script(location, "OnMouseDown", "RightButton")
     cx = 120
-    Script(ui.canvas, "OnUpdate", .016)
+    Script(driver, "OnUpdate", .016)
     assert(math.abs(Offset() - px - 20 / scale) < .001 and not ui.kit.drag, "a right drag on an element pans the view")
     held = false
-    Script(ui.canvas, "OnUpdate", .016)
+    Script(driver, "OnUpdate", .016)
+    local prior = ui.kit:Selected()
+    Script(location, "OnMouseUp", "RightButton")
+    Script(location, "OnClick", "RightButton")
+    assert(ui.kit:Selected() == prior and not ui.kit.drag, "right-drag released as a selection")
     combat, held = true, true
     Script(ui.canvas, "OnMouseDown", "RightButton")
-    assert(not ui.canvas:GetScript("OnUpdate"), "combat refuses the pan")
+    assert(not driver:GetScript("OnUpdate"), "combat refuses the pan")
     combat, held = false, false
     ui.Fit()
     assert(Offset() == 0 and ui.state.x == 0, "Fit centres the view again")
@@ -292,6 +297,7 @@ assert(config.infoLocationX == x1 and not location.moving, "combat must refuse a
 cx, cy = 100, 100
 Script(location, "OnMouseDown", "RightButton")
 assert(not location.moving, "the right button must not drag")
+Script(location, "OnMouseUp", "RightButton")
 
 ------------------------------------------------------------------ keyboard
 Script(location, "OnClick", "LeftButton")

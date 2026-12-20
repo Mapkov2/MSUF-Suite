@@ -190,6 +190,29 @@ local function PlaceOutline(rest, width, tall)
     end
 end
 
+-- Ordinary clicks still open a tab. Only an explicit Shift selection can edit screen positions.
+local function Selected(bar)
+    local kit = bar.overview.kit
+    return kit:Selected() == bar or kit:Grouped(bar)
+end
+
+local function PlaceBar(bar, dx, dy)
+    local o, box = bar.overview, bar.screenBox
+    local s = o.zoom.current
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", o.screen, "TOPLEFT", box.left + dx * s, box.bottom + box.h - o.screen:GetHeight() + dy * s)
+end
+
+local function BindBar(o, bar, prefix)
+    local xKey, yKey = prefix .. "X", prefix .. "Y"
+    bar.xKey, bar.yKey = xKey, yKey
+    o.kit:Add(prefix, bar, function() return P.Get(ID, xKey), P.Get(ID, yKey) end,
+        function(x, y) return P.SetMany(ID, { [xKey] = x, [yKey] = y }) end, {
+            select = false, can = Selected, follow = PlaceBar, clicks = { "LeftButtonUp" },
+            scale = function() return o:GetEffectiveScale() * o.zoom.current end,
+        })
+end
+
 local function OverviewBar(o, index)
     local bar = o.bars[index]
     if bar then return bar end
@@ -203,9 +226,9 @@ local function OverviewBar(o, index)
     bar.name = P.ActionBarsScopeLabel("bar" .. index)
     bar.tag:SetWordWrap(false)
     HM.SkipHistoryCheckpoint(bar)
-    bar:SetScript("OnClick", function() P.HM.Navigate(Module().adapter.SetScope, "bar" .. index) end)
+    BindBar(o, bar, "bar" .. index)
     local function Hover(self, on)
-        P.PreviewInteraction.Outline(self, on)
+        P.PreviewInteraction.Outline(self, on or Selected(self))
         if self.motion then Motion.OverviewPointer(self, on) end
     end
     bar:SetScript("OnEnter", function(self) Hover(self, true) end)
@@ -358,7 +381,7 @@ local function PaintOverview(o)
     if screenWidth * s > width - 32 then x = math.max(width - 16 - screenWidth * s, math.min(16, x)) end
     if screenHeight * s > height - 72 then y = math.max(height - 48 - screenHeight * s, math.min(24, y)) end
     o.screen:ClearAllPoints()
-    o.screen:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", x, y)
+    P.PreviewCanvas.Anchor(o.zoom, o.screen, "BOTTOMLEFT", o, "BOTTOMLEFT", x, y)
     for index = 1, COUNT do
         local bar = o.bars[index]
         if bar and bar.screenBox and bar.screenBox.on then PaintBar(bar, c, look, s) end
@@ -367,13 +390,47 @@ local function PaintOverview(o)
     for index = 1, COUNT do
         local bar = o.bars[index]
         local box = bar and bar.screenBox
-        if box and box.on then
-            bar:ClearAllPoints()
-            bar:SetPoint("TOPLEFT", o.screen, "TOPLEFT", box.left, box.bottom + box.h - screenHeight * s)
-        end
+        if box and box.on then PlaceBar(bar, 0, 0) end
     end
+    o.kit:CheckGroup()
     PlaceTags(o, 12 - x, 24 - y, width - 12 - x, height - 48 - y)
     Motion.Overview(o, c)
+end
+
+local function MoveBars(move, dx, dy)
+    local values = {}
+    for _, item in ipairs(move) do
+        values[item.region.xKey], values[item.region.yKey] = item.x + dx, item.y + dy
+    end
+    return P.SetMany(ID, values)
+end
+
+local function BindOverview(o)
+    local host = Suite.PreviewKit.NewHost(nil, { frame = o, paint = function() PaintOverview(o) end })
+    o.kit = P.PreviewInteraction.Handles(host, {
+        pixels = true, manualDrag = true, overlap = false, rekey = true, ownsCommitPaint = true,
+        bindings = { ownerName = "MSUF_SuiteBarsOverview_NudgeOwner", activeName = "MSUF_SuiteBarsOverview_ActiveNudgeBox",
+            buttonPrefix = "MSUF_SuiteBarsOverview_Nudge", onClick = function(_, dx, dy) return o.kit:Arrow(dx, dy) end },
+        group = P.PreviewGroup.Options(ID, {
+            member = function(bar) return bar:IsVisible() and bar end,
+            limits = function(bar) return P.catalog[ID].rules[bar.xKey], P.catalog[ID].rules[bar.yKey] end,
+            write = MoveBars,
+            select = function(bar) o.kit:Select(bar) end,
+        }),
+        mark = P.PreviewInteraction.Outline,
+        select = function(bar)
+            if bar then o:RegisterEvent("PLAYER_REGEN_DISABLED") else o:UnregisterEvent("PLAYER_REGEN_DISABLED") end
+        end,
+        click = function(bar, button, moved)
+            if button ~= "LeftButton" or P.Combat() or moved and Selected(bar) then return end
+            if IsShiftKeyDown() then o.kit:Select(bar)
+            else HM.Navigate(Module().adapter.SetScope, "bar" .. bar.index) end
+        end,
+    })
+    o:SetScript("OnEvent", function() o.kit:Release() end)
+    o:SetScript("OnHide", function() o.pointer = nil o.kit:Release() end)
+    o:SetScript("OnMouseUp", function(_, key) if key == "LeftButton" and not IsShiftKeyDown() then o.kit:Release() end end)
+    P.PreviewCanvas.BindView(o.zoom, o):Handles(o.kit)
 end
 
 local function NewOverview(column)
@@ -386,10 +443,12 @@ local function NewOverview(column)
     o.bars, o.rects = {}, {}
     o.status = T.Font(o, "GameFontHighlightSmall", "", T.colors.muted)
     o.status:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", 12, 8)
-    o:SetScript("OnHide", function(self) self.pointer = nil end)
     o.hint = T.Font(o, "GameFontNormal", "", T.colors.title, T.EditorRole("editorSection"))
     P.SetTranslatedText(o.hint, Tr("Click a bar to edit it or change when it appears."))
+    local hint = T.Font(o, "GameFontHighlightSmall", Tr(P.PreviewGroup.HINT), T.colors.muted)
+    hint:SetPoint("TOPLEFT", o.hint, "BOTTOMLEFT", 0, -4)
     o.zoom = P.PreviewToolbar.NewZoom(function() PaintOverview(o) end)
+    BindOverview(o)
     o.zoomBar = P.PreviewToolbar.New(o, { actions = o.zoom.actions })
     o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
     o.screen = CreateFrame("Frame", nil, o)

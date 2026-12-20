@@ -752,6 +752,7 @@ function Handles:Add(key, region, read, write, info)
     elseif write and opts.moveHint then
         opts.moveHint(region, entry)
     end
+    if self.viewInput then self.viewInput:Button(region) end
     return region
 end
 
@@ -759,6 +760,11 @@ function Handles:Clear()
     self:Release()
     for _, region in ipairs(self.list) do
         if region._suitePreviewController == self then region._suitePreviewController = nil end
+        if self.viewInput then
+            region._suiteViewTarget = nil
+            region:SetScript("OnMouseWheel", nil)
+            region:EnableMouseWheel(false)
+        end
         for _, script in ipairs(SCRIPTS) do region:SetScript(script, nil) end
     end
     self.list, self.entries = {}, {}

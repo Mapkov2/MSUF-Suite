@@ -114,17 +114,14 @@ function Paint.Fit(ui, width, height)
     ui.viewport:SetHeight(ui.canvasHeight)
     ui.stageWidth, ui.stageHeight, ui.stageScale = width, height, scale
     local zoom = ui.zoom
-    if zoom then
-        local maxX = math.max(0, (width * scale - ui.width) / 2 + 24)
-        local maxY = math.max(0, (height * scale - ui.canvasHeight) / 2 + 24)
-        -- A part at the edge (e.g. the input line) must be able to reach the canvas centre.
-        if zoom.partScale then maxX, maxY = width * scale / 2, height * scale / 2 end
-        zoom.x = math.max(-maxX, math.min(maxX, zoom.x or 0))
-        zoom.y = math.max(-maxY, math.min(maxY, zoom.y or 0))
+    if zoom and zoom.input then
+        local limitX = math.max(0, (width * scale + ui.width) / 2 - 24)
+        local limitY = math.max(0, (height * scale + ui.canvasHeight) / 2 - 24)
+        zoom.input:Bounds(limitX, -limitY, limitY)
     end
     ui.stage:SetScale(scale)
     ui.stage:ClearAllPoints()
-    ui.stage:SetPoint("CENTER", ui.viewport, "CENTER", (zoom and zoom.x or 0) / scale, (zoom and zoom.y or 0) / scale)
+    P.PreviewCanvas.Anchor(zoom, ui.stage, "CENTER", ui.viewport, "CENTER", 0, 0, scale)
 end
 
 -- The window alone on the stage: its size with the tab, input and sidebar room, the window at its place in it.
@@ -164,7 +161,8 @@ function Paint.Refresh(ui)
     local z = ui.zoom
     local zs = z and (z.selected or z.partScale) or false
     local zx, zy = z and z.x or 0, z and z.y or 0
-    if not changed and not nativeChanged and parts.fontPath == font and parts.fontReady == ready and parts.viewWidth == ui.width
+    if not changed and not nativeChanged and (not z or not z.input or z.input.stage == ui.stage)
+        and parts.fontPath == font and parts.fontReady == ready and parts.viewWidth == ui.width
         and parts.painter == painter and parts.fitHeight == ui.fitHeight and parts.shapes == shapes
         and parts.zoomScale == zs and parts.zoomX == zx and parts.zoomY == zy then
         return

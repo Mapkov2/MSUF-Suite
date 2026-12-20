@@ -29,7 +29,7 @@ P.Text = function(parent, text, x, y, width)
     return region
 end
 P.M = { AddTooltip = function(owner, title, description) owner.tooltip = { title, description } end, TrackRefresh = function(ctx, fn) ctx.refreshers[#ctx.refreshers + 1] = fn end }
-for _, file in ipairs({ "Menu/Workspace", "Menu/PreviewInteraction", "Menu/PreviewCanvas", "Pages/Bags/BagsPreview",
+for _, file in ipairs({ "Menu/DropdownPreview", "Menu/Workspace", "Menu/PreviewInteraction", "Menu/PreviewCanvas", "Pages/Bags/BagsPreview",
     "Pages/Bags/BagsPreviewList", "Pages/Bags/BagsPreviewReagent", "Pages/Bags/BagsPreviewMeta" }) do
     assert(loadfile(root .. "/MSUF_Suite_Options/" .. file .. ".lua"))("Options", P)
 end

@@ -307,7 +307,6 @@ function Editor:Bind(handle, id, label, keyX, keyY, section, opts)
     handle.outline = function(size, color) P.Suite.NameplateStyle.PaintBorder(border, handle, size, color) end
     self.kit:Add(id, handle, function() return Read(handle) end, function(x, y, dragged) return Write(self, handle, x, y, dragged) end,
         { can = CanEdit, follow = opts and opts.follow or FollowHandle, scale = opts and opts.scale })
-    Layout.BindHandleInput(self, handle)
     if not handle._scopeLabel then Register(handle, id, label) end
 end
 
@@ -352,7 +351,7 @@ function Editor:Paint()
     self._painted = true
     local pendingLayout = self.pendingDockLayout
     self.pendingDockLayout = nil
-    if self.dragging or self.panning then
+    if self.dragging or self.view and self.view.input and self.view.input.button then
         if pendingLayout then self:Layout() end
         return
     end

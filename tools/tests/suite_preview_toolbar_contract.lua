@@ -305,4 +305,103 @@ do
     Run("zoomFit")
     assert(paints == 4 and not zoom.hand and zoom.x == 0 and zoom.y == 0, "Fit did not end the zoom set by hand")
 end
+-- The camera owns the press through release, including a release between frames.
+-- A moving camera must never repaint the sample, commit an edit or swallow the next click.
+do
+    local canvas = env.CreateFrame("Frame", nil, parent)
+    local stage = env.CreateFrame("Frame", nil, canvas)
+    local handle = env.CreateFrame("Button", nil, stage)
+    local clicks, pans, presses, clears, wheel, paints = 0, 0, 0, 0, 0, 0
+    local x, y, ctrl, held = 100, 100, false, nil
+    env.IsControlKeyDown = function() return ctrl end
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function(button) return button == held end
+    local zoom
+    local function Paint()
+        paints = paints + 1
+        local scale = zoom:Scale(.75)
+        stage:SetScale(scale)
+        stage:ClearAllPoints()
+        P.PreviewCanvas.Anchor(zoom, stage, "CENTER", canvas, "CENTER", 4, -2, scale)
+    end
+    local function Fire(frame, key, button) return assert(frame:GetScript(key), key)(frame, button) end
+    handle:SetScript("OnMouseDown", function() presses = presses + 1 end)
+    handle:SetScript("OnClick", function() clicks = clicks + 1 end)
+    handle:SetScript("OnDragStart", function() presses = presses + 1 end)
+    local group = { list = { handle }, group = {}, Ungroup = function(self) clears = clears + 1 self.group = nil end }
+    zoom = Toolbar.NewZoom(Paint)
+    local input = P.PreviewCanvas.BindView(zoom, canvas, { scroll = function(delta) wheel = wheel + delta end })
+    input:Handles(group)
+    local driver = input.driver
+    local setPoint = stage.SetPoint
+    stage.SetPoint = function(self, ...) pans = pans + 1 setPoint(self, ...) end
+    Paint()
+    Fire(handle, "OnMouseWheel", -2)
+    assert(wheel == -2 and paints == 1, "plain wheel left the scroll owner")
+    ctrl = true
+    Fire(handle, "OnMouseWheel", 2)
+    Fire(canvas, "OnMouseWheel", 1)
+    assert(zoom.current == 1.25 and paints == 3 and wheel == -2, "Ctrl-wheel skipped a toolbar step or scrolled")
+    ctrl, held = false, "RightButton"
+    Fire(handle, "OnMouseDown", held)
+    Fire(driver, "OnUpdate")
+    x = x + 1
+    Fire(driver, "OnUpdate")
+    Fire(handle, "OnMouseUp", held)
+    Fire(handle, "OnClick", held)
+    assert(clicks == 1 and not driver:GetScript("OnUpdate"), "stationary context click lost")
+    local before = pans
+    Fire(handle, "OnMouseDown", held)
+    local scale = canvas:GetEffectiveScale()
+    x, y = x + 20 * scale, y - 10 * scale
+    Fire(driver, "OnUpdate")
+    for i = 1, 200 do Fire(driver, "OnUpdate") end
+    Fire(handle, "OnMouseUp", held)
+    Fire(handle, "OnClick", held)
+    local _, _, _, dx, dy = stage:GetPoint(1)
+    assert(math.abs(dx - 20) < .001 and math.abs(dy + 10) < .001, "scaled stage did not follow the cursor")
+    assert(clicks == 1 and pans == before + 1 and paints == 3 and clears == 0, "drag clicked, cleared, polled or repainted")
+    ctrl, held = true, "LeftButton"
+    Fire(handle, "OnMouseDown", held)
+    Fire(handle, "OnDragStart", held)
+    x = x - 12 * scale
+    Fire(handle, "OnMouseUp", held)
+    Fire(handle, "OnClick", held)
+    assert(presses == 0 and clicks == 1 and math.abs(zoom.x - 8) < .001, "Ctrl-drag wrote an element or lost the final delta")
+    ctrl = false
+    Fire(handle, "OnMouseDown", held)
+    Fire(handle, "OnClick", held)
+    assert(presses == 1 and clicks == 2, "camera swallowed the next ordinary click")
+    Fire(canvas, "OnMouseDown", held)
+    y = y + 6 * scale
+    Fire(canvas, "OnMouseUp", held)
+    assert(clears == 0 and group.group, "pan lost the group")
+    local shift = env.IsShiftKeyDown
+    env.IsShiftKeyDown = function() return true end
+    Fire(canvas, "OnMouseDown", held)
+    Fire(canvas, "OnMouseUp", held)
+    env.IsShiftKeyDown = shift
+    assert(clears == 0 and group.group, "missed Shift-click cleared the group")
+    ctrl = true
+    Fire(canvas, "OnMouseWheel", -1)
+    assert(zoom.current == 1 and math.abs(zoom.x - 6.4) < .001, "wheel through 100% reset pan")
+    ctrl = false
+    Fire(canvas, "OnMouseDown", held)
+    Fire(canvas, "OnMouseUp", held)
+    assert(clears == 1, "empty click did not clear the group")
+    for _, stop in ipairs({ "hide", "combat", "outside" }) do
+        held = "RightButton"
+        Fire(canvas, "OnMouseDown", held)
+        assert(driver:GetScript("OnUpdate"))
+        if stop == "hide" then Fire(driver, "OnHide")
+        elseif stop == "combat" then combat = true Fire(driver, "OnUpdate") combat = false
+        else held = nil Fire(driver, "OnUpdate") end
+        assert(not input.button and not driver:GetScript("OnUpdate"), "pan survived " .. stop)
+    end
+    input:Bounds(12, -6, 8)
+    zoom.Pan(100, -100)
+    assert(zoom.x == 12 and zoom.y == -6, "drag and layout disagree about camera limits")
+    zoom.Reset()
+    assert(zoom.x == 0 and zoom.y == 0 and not zoom.hand and zoom.current == .75, "Fit left a camera offset")
+end
 print("preview toolbar contract passed (" .. flavor .. ")")

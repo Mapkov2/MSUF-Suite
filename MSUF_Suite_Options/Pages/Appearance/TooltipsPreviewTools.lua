@@ -88,6 +88,8 @@ function Tools.Build(preview)
         P.TooltipPreviewLayout.Place(preview)
         preview.toolbar:Refresh()
     end)
+    preview.stage:SetClipsChildren(true)
+    P.PreviewCanvas.BindView(preview.viewZoom, preview.stage):Handles(preview.kit)
     local actions = {
         -- Tooltip parts have no layer setting (Blizzard orders them), so MSUF's layer overview has nothing to
         -- list: only an older host gets this stack picker.

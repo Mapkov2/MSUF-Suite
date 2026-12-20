@@ -519,33 +519,8 @@ local function BuildShowMe(chat)
 end
 
 local function BindCanvasPan(ui, chat)
-    chat.canvas:EnableMouse(true)
-    local panDrag
-    local function StopPan()
-        chat.canvas:SetScript("OnUpdate", nil)
-        panDrag = nil
-    end
-    local function UpdatePan()
-        if not panDrag or P.Combat() or not IsMouseButtonDown(panDrag.button) then return StopPan() end
-        local cx, cy = GetCursorPosition()
-        local scale = chat.canvas:GetEffectiveScale()
-        if not (cx and cy and scale and scale > 0) then return end
-        local dx, dy = (cx - panDrag.cx) / scale, (cy - panDrag.cy) / scale
-        if not panDrag.moved and math.max(math.abs(dx), math.abs(dy)) < 4 then return end
-        panDrag.moved = true
-        chat.zoom.Pan(panDrag.ox + dx, panDrag.oy + dy)
-    end
-    chat.canvas:SetScript("OnMouseDown", function(_, button)
-        if (button ~= "LeftButton" and button ~= "RightButton") or P.Combat() then return end
-        local cx, cy = GetCursorPosition()
-        if not (cx and cy) then return end
-        panDrag = { button = button, cx = cx, cy = cy, ox = chat.zoom.x or 0, oy = chat.zoom.y or 0, moved = false }
-        chat.canvas:SetScript("OnUpdate", UpdatePan)
-    end)
     chat.canvas:SetScript("OnMouseUp", function(_, button)
-        local wasDrag = panDrag and panDrag.moved
-        StopPan()
-        if wasDrag or button ~= "LeftButton" or P.Combat() then return end
+        if button ~= "LeftButton" or P.Combat() then return end
         local part = P.ChatPreviewExtras.ViewPart(chat)
         P.ChatPreview.Select(chat, nil, true)
         ui.inspectedKey = part ~= (Mod().spec.global or "chat") and part or nil
@@ -554,7 +529,7 @@ local function BindCanvasPan(ui, chat)
         P.ChatPreviewProperties.Refresh(chat)
         RefreshShell()
     end)
-    chat.canvas:HookScript("OnHide", StopPan)
+    P.PreviewCanvas.BindView(chat.zoom, chat.canvas):Handles(chat.kit)
 end
 
 -- The shell's preview column (EditorShell.Attach spec.preview).
@@ -567,6 +542,7 @@ function Preview.Build(ui, parent)
     chat.viewport:HookScript("OnShow", function() current, shell = chat, ui end)
     BuildGrips(chat)
     P.ChatPreviewExtras.Build(chat)
+    BindCanvasPan(ui, chat)
     local clip = ui.previewColumn or parent
     if clip then
         local function SizeSample()
@@ -599,7 +575,6 @@ function Preview.Build(ui, parent)
     end
     -- The toolbar's view buttons select the view's own part.
     chat.onView = function(partKey) if not P.Combat() then Mod().nav.SelectPart(partKey) end end
-    BindCanvasPan(ui, chat)
     BuildTools(chat)
     BuildShowMe(chat)
     AfterPaint(chat)

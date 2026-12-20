@@ -89,10 +89,11 @@ end
 -- of its own in ui.zoom, the sample moved by x, y in the clipping host (HUDPreview Paint).
 local function NewView(ui)
     local view = { canvas = ui.host, x = 0, y = 0 }
+    function view.Step(direction) Zoom(ui, (ui.scale or 1) + direction * ZOOM_STEP) end
     function view.Fit() return ui.fit or ui.scale or 1 end
     function view.Current() return ui.scale or 1 end
     function view.Set(zoom)
-        ui.zoom, view.x, view.y = zoom, 0, 0
+        ui.zoom, view.x, view.y, view.hand = zoom, 0, 0, nil
         ui.Paint(ui)
     end
     function view.Pan(x, y)
@@ -123,7 +124,7 @@ function Tools.Toolbar(ui, parent, width)
             menu = function(menu) SampleMenu(ui, menu) end },
         actions = P.PreviewToolbar.ZoomActions({
             fit = function() Zoom(ui) end,
-            step = function(direction) Zoom(ui, (ui.scale or 1) + direction * ZOOM_STEP) end,
+            step = ui.view.Step,
             one = function() Zoom(ui, 1) end,
             percent = function() return ("%d%%"):format(math.floor((ui.scale or 1) * 100 + .5)) end,
         }),
@@ -151,6 +152,7 @@ function Tools.Geometry(ui)
     local meta = P.HUDPreviewMeta.Handles(ui.id) or {}
     local whole = meta.tracker or meta.banner
     ui.geo = P.HUDPreviewGeometry.New({ module = ui.id, defaultEntry = whole, meta = meta, layer = ui.canvas, gripLayer = ui.host,
+        input = ui.view.input,
         paint = function() ui.Paint(ui) end,
         picked = function(_, button)
             local entry = button and button.entry

@@ -236,7 +236,6 @@ local function PaintBackdrop(ui, style, inset, thickness)
     ui.badge:SetPoint("LEFT", ui.sample, "LEFT", Data.Snap(4, ui.pixel), 0)
 end
 
-local BindWheel
 -- Keep the dense place array used by hit testing and dragging. Grow only to the last occupied place.
 local function EnsureSlots(ui, config, prefix)
     for last = ui.maxSlots, #ui.slots + 1, -1 do
@@ -244,7 +243,7 @@ local function EnsureSlots(ui, config, prefix)
             for slot = #ui.slots + 1, last do
                 local button = NewSlot(ui, slot)
                 ui.slots[slot] = button
-                if ui.viewport then BindWheel(ui, button) end
+                if ui.viewport then ui.view.input:Button(button) end
             end
             return
         end
@@ -399,16 +398,20 @@ local function BindElementClicks(ui)
     end
     sample:SetScript("OnMouseUp", Up)
     viewport:SetScript("OnMouseUp", Up)
-    sample:EnableMouseWheel(true)
-    sample:SetScript("OnMouseWheel", ui.wheel)
 end
 
 local function PlaceCamera(ui, x, y)
     local maxX = math.max(0, (ui.sampleWidth * ui.fit - ui.viewWidth) / 2)
     local maxY = math.max(0, (ui.sampleHeight * ui.fit - ui.viewHeight) / 2)
+    -- A magnified horizontal bar can also move vertically and vice versa.
+    if ui.zoom and ui.zoom > ui.fitZoom then
+        if maxX == 0 then maxX = (ui.viewWidth - ui.sampleWidth * ui.fit) / 2 end
+        if maxY == 0 then maxY = (ui.viewHeight - ui.sampleHeight * ui.fit) / 2 end
+    end
     x = math.max(-maxX, math.min(maxX, x))
     y = math.max(-maxY, math.min(maxY, y))
     ui.canPan = maxX > 0 or maxY > 0
+    ui.view.x, ui.view.y = x, y
     local offset = ui.overviewActive and ui.layoutOverview and ui.layoutOverview(ui) or 0
     if not ui.stageMoved and ui.panX == x and ui.panY == y and ui.stageOffset == offset then return end
     ui.panX, ui.panY, ui.stageMoved, ui.stageOffset = x, y, false, offset
@@ -463,6 +466,7 @@ local function StopPan(ui, commit)
     ui.stage:SetUserPlaced(false)
     local x, y = ui.panX, ui.panY
     if commit then
+        ui.view.hand = true
         local cursorX, cursorY = GetCursorPosition()
         local scale = ui.viewport:GetEffectiveScale()
         x, y = x + (cursorX - startX) / scale, y + (cursorY - startY) / scale
@@ -471,7 +475,8 @@ local function StopPan(ui, commit)
 end
 
 local function SetZoom(ui, zoom)
-    if not ui.viewZoom or ui.zoom == zoom then return end
+    if not zoom then ui.view.hand, ui.view.part = nil, nil end
+    if not ui.viewZoom or ui.zoom == zoom and (zoom or ui.panX == 0 and ui.panY == 0) then return end
     CancelDrag(ui)
     StopPan(ui, false)
     local previous = ui.fit
@@ -576,11 +581,6 @@ local function Paint(ui)
     RefreshSelection(ui)
 end
 
-BindWheel = function(ui, frame)
-    frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseWheel", ui.wheel)
-end
-
 -- The viewport sits under the toolbar and above the selection bar row and the fields.
 local function PlaceViewport(ui)
     ui.viewport:ClearAllPoints()
@@ -627,18 +627,6 @@ local function BuildViewport(ui, chrome)
         end
     end)
     viewport:SetScript("OnDragStop", function() StopPan(ui, true) end)
-    ui.wheel = function(_, delta)
-        if IsControlKeyDown() then
-            StepZoom(ui, delta)
-        elseif M.ForwardMenuScrollWheel then
-            M.ForwardMenuScrollWheel(delta)
-        else
-            local scroll = M.scrollFrame
-            local handler = scroll and scroll:GetScript("OnMouseWheel")
-            if handler then handler(scroll, delta) end
-        end
-    end
-    BindWheel(ui, viewport)
 end
 
 -- Keep the real-size action in Help on the overview.
@@ -669,7 +657,8 @@ local function BuildToolbar(ui)
     ui.toolbar:SetPoint("TOPLEFT", ui.host, "TOPLEFT", TOOL_TOP, -TOOL_TOP)
     -- The view onto a place picked in the list or found by the search (P.PreviewToolbar.FocusPart, DataTextsShell
     -- Adapter.Focus); the zoom tools and the wheel end it (SetZoom).
-    local view = { canvas = ui.viewport }
+    local view = { canvas = ui.viewport, x = 0, y = 0 }
+    function view.Step(direction) StepZoom(ui, direction) end
     function view.Fit() return ui.fitZoom end
     function view.Current() return ui.viewZoom end
     function view.Set(zoom)
@@ -799,6 +788,13 @@ function Preview.Build(ctx, parent, barId, options)
     ui.selection:SetShown(not options.compact and options.interactive ~= false)
     MakeCanvas(ui)
     BindElementClicks(ui)
+    if ui.view then
+        local input = P.PreviewCanvas.BindView(ui.view, ui.viewport, {
+            nativeLeft = true, busy = function() return ui.drag or ui.panStartX end,
+            scroll = P.PreviewCanvas.MenuScroll,
+        })
+        input:Surface(ui.sample)
+    end
     Lifecycle(ui)
     ui:Refresh()
     return ui

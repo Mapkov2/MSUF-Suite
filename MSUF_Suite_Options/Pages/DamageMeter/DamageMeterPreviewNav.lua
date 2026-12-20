@@ -243,11 +243,12 @@ end
 
 local function BuildMeterToolbar(preview, holder)
     preview.viewZoom = P.PreviewToolbar.NewZoom(function() preview.paint() end)
+    preview.viewport:SetClipsChildren(true)
+    P.PreviewCanvas.BindView(preview.viewZoom, preview.viewport):Handles(preview.kit)
     local actions = { { id = "layer", icon = "layer", tip = "Front-to-back order of the selected element.",
         layer = function() return P.DamageMeterPreviewGeometry.LayerOptions(preview) end,
         state = function() return LayerIconState(preview) end } }
     for _, action in ipairs(preview.viewZoom.actions) do
-        action.shown = function() return not preview.screenMode end
         actions[#actions + 1] = action
     end
     local bar = P.PreviewToolbar.New(holder, {

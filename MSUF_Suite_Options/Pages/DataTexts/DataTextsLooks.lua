@@ -379,6 +379,8 @@ local function NewStrip(view)
     button:SetScript("OnLeave", function(self) P.PreviewInteraction.Outline(self, false) end)
     P.HM.SkipHistoryCheckpoint(button)
     button.title = NewCaption(button)
+    view.view.input:Button(button)
+    view.view.input:Button(button.title)
     return button
 end
 
@@ -512,6 +514,7 @@ local function OverviewTools(ui, active)
         shade:SetColorTexture(.025, .055, .095, .65)
         view.overviewShade = shade
         view.mainName = NewCaption(view.viewport)
+        view.view.input:Button(view.mainName)
     end
     view.snap:SetShown(active or Registry.Bar() ~= nil)
     view.animate:SetShown(active)

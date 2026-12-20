@@ -56,8 +56,9 @@ function Methods:Resize(width)
     if room == self.width then return end
     self.width = room
     self.toolbarHeight = self.toolbar:Layout(self.width)
-    self.stage:ClearAllPoints()
-    self.stage:SetPoint("TOPLEFT", self.frame, "TOPLEFT", INSET, -INSET - self.toolbarHeight - GAP)
+    self.clip:ClearAllPoints()
+    self.clip:SetPoint("TOPLEFT", self.frame, "TOPLEFT", INSET, -INSET - self.toolbarHeight - GAP)
+    self.clip:SetSize(self.width, STAGE_HEIGHT)
     self.stage:SetSize(self.width, STAGE_HEIGHT)
     ShowFields(self)
     self:Paint()
@@ -130,7 +131,7 @@ end
 local function BuildFields(ui)
     if not ui.scene.fields then return end
     ui.fields = P.PreviewFields.New(ui.ctx, ui.frame, { indent = 8, columns = P.PreviewFields.Columns })
-    ui.fields:SetPoint("TOPLEFT", ui.stage, "BOTTOMLEFT", 0, -GAP)
+    ui.fields:SetPoint("TOPLEFT", ui.clip, "BOTTOMLEFT", 0, -GAP)
     for part, keys in pairs(ui.scene.fields) do
         for _, key in ipairs(keys) do
             ui.fieldParts[key] = part
@@ -162,19 +163,22 @@ function Feature.Build(ctx, holder, id, width, selectPart, onHeight)
     if not scene then return nil end
     local ui = setmetatable({ ctx = ctx, id = id, scene = scene, frame = holder, selectPart = selectPart, onHeight = onHeight,
         targets = {}, fieldParts = {}, part = scene.global, sample = scene.initial, toolbarHeight = 0, fieldHeight = 0 }, Methods)
-    ui.stage = CreateFrame("Button", nil, holder)
-    ui.stage:SetClipsChildren(true)
-    local back = ui.stage:CreateTexture(nil, "BACKGROUND")
+    ui.clip = CreateFrame("Button", nil, holder)
+    ui.clip:SetClipsChildren(true)
+    ui.stage = CreateFrame("Frame", nil, ui.clip)
+    local back = ui.clip:CreateTexture(nil, "BACKGROUND")
     back:SetAllPoints()
     back:SetColorTexture(.035, .05, .07, .88)
-    ui.stage:SetScript("OnClick", function()
+    ui.clip:SetScript("OnClick", function()
         if not P.Combat() then ui:SelectPart(scene.global) if selectPart then selectPart(scene.global) end end
     end)
     BuildHandles(ui)
     BuildFields(ui)
     local samples = scene.samples and { items = scene.samples, get = function() return ui.sample end,
         set = function(key) ui.sample = key or scene.initial ui:Paint() end }
-    ui.toolbar = P.PreviewToolbar.New(holder, { sample = samples, actions = P.HUDIndicatorPreview.ActivityActions(ui) })
+    local actions = P.PreviewCanvas.ZoomStage(ui, ui.clip, ui.stage, P.HUDIndicatorPreview.ActivityActions(ui))
+    ui.zoom.input:Handles(ui.handles)
+    ui.toolbar = P.PreviewToolbar.New(holder, { sample = samples, actions = actions })
     ui.toolbar:SetPoint("TOPLEFT", holder, "TOPLEFT", INSET, -INSET)
     if scene.build then scene.build(ui) end
     ui.stage:SetScript("OnShow", function()

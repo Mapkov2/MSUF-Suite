@@ -291,6 +291,13 @@ local function Toolbar(ui, holder, preview)
         preview.Layout()
         preview.toolbar:Refresh()
     end)
+    local input = P.PreviewCanvas.BindView(preview.viewZoom, preview.section, {
+        busy = function() return preview.gripDrag or preview.offNote:IsShown() end,
+    })
+    if ui.glyphKit then input:Handles(ui.glyphKit) end
+    for _, target in ipairs(preview.pickTargets) do
+        if target == preview.grip then input:Surface(target) else input:Button(target) end
+    end
     for _, action in ipairs(preview.viewZoom.actions) do
         action.shown = function() return not preview.offNote:IsShown() end
     end

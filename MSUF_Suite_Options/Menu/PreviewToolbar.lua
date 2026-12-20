@@ -615,16 +615,17 @@ function Toolbar.NewZoom(refresh)
     end
     -- A zoom set by hand (a step, 1:1) stays until Fit; Fit, 1:1 or leaving a part zoom
     -- (Toolbar.FocusPart) clears pan, while manual steps scale any active pan proportionally.
-    local function Select(value)
-        if value ~= nil and zoom.selected == value then return end
+    local function Select(value, center)
+        if value ~= nil and zoom.selected == value and zoom.x == 0 and zoom.y == 0 then return end
         local previous, hadPart = zoom.current, zoom.part ~= nil
         zoom.selected, zoom.hand, zoom.part, zoom.partScale = value, value ~= nil, nil, nil
-        if value == nil or value == 1 or hadPart or not previous or previous <= 0 then
+        if value == nil or center or hadPart or not previous or previous <= 0 then
             zoom.x, zoom.y = 0, 0
         else
             local ratio = value / previous
             zoom.x, zoom.y = (zoom.x or 0) * ratio, (zoom.y or 0) * ratio
         end
+        if zoom.input then zoom.input:Reposition() end
         refresh()
     end
     local function Step(direction)
@@ -635,14 +636,23 @@ function Toolbar.NewZoom(refresh)
             if (value - zoom.current) * direction > .001 then return Select(value) end
         end
     end
+    zoom.Step = Step
     function zoom.Reset() Select(nil) end
-    zoom.actions = Toolbar.ZoomActions({ fit = zoom.Reset, step = Step, one = function() Select(1) end,
+    zoom.actions = Toolbar.ZoomActions({ fit = zoom.Reset, step = Step, one = function() Select(1, true) end,
         percent = function() return Tr("%d%%"):format(math.floor(zoom.current * 100 + .5)) end })
     -- Toolbar.FocusPart's view: the page sets zoom.canvas and moves its content by zoom.x, zoom.y as it paints.
     function zoom.Fit() return zoom.fit or zoom.current end
     function zoom.Current() return zoom.current end
-    function zoom.Set(value) zoom.partScale, zoom.x, zoom.y = value, 0, 0 refresh() end
-    function zoom.Pan(x, y) zoom.x, zoom.y = x, y refresh() end
+    function zoom.Set(value)
+        zoom.partScale, zoom.x, zoom.y, zoom.hand = value, 0, 0, nil
+        if zoom.input then zoom.input:Reposition() end
+        refresh()
+    end
+    function zoom.Pan(x, y)
+        if zoom.input and zoom.input:Move(x, y) then return end
+        zoom.x, zoom.y = x, y
+        refresh()
+    end
     return zoom
 end
 
@@ -713,24 +723,6 @@ function Toolbar.FocusPart(view, key, handles)
     local x, y = PartBounds(view.canvas, handles)
     if x then view.Pan(-x, -y) end
     view.part = key
-end
-
--- The right mouse button held on the canvas or an element and moved pans the view (view.x, view.y; view.Pan) until
--- it is released, also outside the canvas; a pan is a view set by hand (a picked part then leaves it), Fit centres
--- again. The canvas' OnUpdate runs only while the button is held, never in combat.
-local PAN_TRAVEL = 3
-function Toolbar.StartPan(view)
-    local canvas = view.canvas
-    if P.Combat() then return end
-    local cx, cy = GetCursorPosition()
-    local x0, y0, moved = view.x or 0, view.y or 0, false
-    canvas:SetScript("OnUpdate", function()
-        if P.Combat() or not IsMouseButtonDown("RightButton") then return canvas:SetScript("OnUpdate", nil) end
-        local scale, x, y = canvas:GetEffectiveScale(), GetCursorPosition()
-        if not moved and math.abs(x - cx) + math.abs(y - cy) < PAN_TRAVEL * scale then return end
-        moved, view.hand = true, true
-        view.Pan(x0 + (x - cx) / scale, y0 + (y - cy) / scale)
-    end)
 end
 
 function Toolbar.New(parent, spec)

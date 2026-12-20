@@ -458,6 +458,7 @@ local function PositionStage(ui, x, y)
     stage:ClearAllPoints()
     stage:SetPoint("CENTER", ui.canvas, "CENTER", x / zoom, y / zoom)
     ui.viewX, ui.viewY = x, y
+    if ui.view then ui.view.x, ui.view.y = x, y end
 end
 
 local function FitBounds(ui)
@@ -509,7 +510,7 @@ function Layout.UpdateViewport(ui)
 end
 
 function Layout.Fit(ui)
-    if ui.kit.drag or ui.panning then return end
+    if ui.kit.drag or ui.view and ui.view.input and ui.view.input.button then return end
     ui.fitMode, ui.panX, ui.panY = true, 0, 0
     if ui.view then ui.view.part, ui.view.hand = nil, nil end
     Layout.UpdateViewport(ui)
@@ -519,7 +520,8 @@ end
 -- A.Focus): Fit is the fit mode's zoom; a part's zoom leaves fit mode; Fit and a zoom set by hand end it.
 function Layout.View(ui)
     if ui.view then return ui.view end
-    local view = { canvas = ui.canvas }
+    local view = { canvas = ui.canvas, x = ui.viewX, y = ui.viewY }
+    function view.Step(delta) Layout.StepZoom(ui, delta) end
     function view.Fit() return ui.fitZoom or ui.zoom end
     function view.Current() return ui.zoom end
     function view.Set(zoom)
@@ -528,8 +530,8 @@ function Layout.View(ui)
         Layout.UpdateViewport(ui)
     end
     function view.Pan(x, y)
-        ui.panX, ui.panY = x, y
-        Layout.UpdateViewport(ui)
+        ui.fitMode, ui.panX, ui.panY = nil, x, y
+        PositionStage(ui, x, y)
     end
     ui.view = view
     return view
@@ -542,7 +544,7 @@ function Layout.KeepViewport(ui)
 end
 
 function Layout.SetZoom(ui, zoom)
-    if ui.kit.drag or ui.panning then return end
+    if ui.kit.drag or ui.view and ui.view.input and ui.view.input.button then return end
     ui.fitMode, ui.zoom = nil, zoom
     if ui.view then ui.view.part, ui.view.hand = nil, true end
     Layout.UpdateViewport(ui)
@@ -558,45 +560,8 @@ function Layout.StepZoom(ui, direction)
     end
 end
 
--- A press on the empty canvas pans while it moves; without travel it is a
--- click (Layout.ClickCanvas).
-local CLICK_TRAVEL = 3
-local function UpdatePan(ui)
-    local pan = ui.panning
-    local scale = ui.canvas:GetEffectiveScale()
-    local x, y = GetCursorPosition()
-    if not pan.moved and math.abs(x - pan.cursorX) + math.abs(y - pan.cursorY) > CLICK_TRAVEL * scale then pan.moved = true end
-    x, y = pan.x + (x - pan.cursorX) / scale, pan.y + (y - pan.cursorY) / scale
-    if ui.viewX == x and ui.viewY == y then return end
-    ui.fitMode, ui.panX, ui.panY = nil, x, y
-    PositionStage(ui, x, y)
-end
-
-function Layout.StopPan(ui, finish)
-    if not ui.panning then return end
-    if finish then UpdatePan(ui) end
-    ui.panning = nil
-    ui.canvas:SetScript("OnUpdate", nil)
-end
-
-local function StartPan(ui, button)
-    if ui.panning or ui.kit.drag or P.Combat() then return end
-    local x, y = GetCursorPosition()
-    ui.panning = { button = button, cursorX = x, cursorY = y, x = ui.viewX, y = ui.viewY }
-    ui.canvas:SetScript("OnUpdate", function()
-        if not IsMouseButtonDown(button) then
-            Layout.StopPan(ui, true)
-        else
-            UpdatePan(ui)
-        end
-    end)
-end
-
-local function EndPan(ui, button)
-    local pan = ui.panning
-    if not pan or pan.button ~= button then return false end
-    Layout.StopPan(ui, true)
-    return true, pan.moved == true
+function Layout.StopPan(ui)
+    if ui.view and ui.view.input then ui.view.input:Stop(false) end
 end
 
 -- A click on the empty canvas selects the whole nameplate (plan D6) and
@@ -607,63 +572,26 @@ function Layout.ClickCanvas(ui)
     P.NameplatesElements.SelectGlobal(ui)
 end
 
-local function BindWheel(frame, wheel)
-    frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseWheel", wheel)
-end
-
 function Layout.BindViewportInput(ui)
     local canvas = ui.canvas
-    ui.wheel = function(_, delta)
-        if IsControlKeyDown() then
-            Layout.StepZoom(ui, delta)
-        elseif M.ForwardMenuScrollWheel then
-            M.ForwardMenuScrollWheel(delta)
-        else
-            local scroll = M.scrollFrame
-            local handler = scroll and scroll:GetScript("OnMouseWheel")
-            if handler then handler(scroll, delta) end
-        end
-    end
-    BindWheel(canvas, ui.wheel)
+    canvas:SetScript("OnMouseUp", function(_, key)
+        if key == "LeftButton" then Layout.ClickCanvas(ui) end
+    end)
+    local input = P.PreviewCanvas.BindView(Layout.View(ui), canvas, {
+        scroll = P.PreviewCanvas.MenuScroll,
+        press = function() P.ElementList.Blur(ui.elementPanel) end,
+    })
+    input:Handles(ui.kit)
     for _, entry in ipairs(ui.zoomControls) do
-        if entry[1] ~= ui.zoomLabel then BindWheel(entry[1], ui.wheel) end
+        if entry[1] ~= ui.zoomLabel then input:Wheel(entry[1]) end
     end
-    if ui.backgroundButton then BindWheel(ui.backgroundButton, ui.wheel) end
+    if ui.backgroundButton then input:Wheel(ui.backgroundButton) end
     -- The dock can finish sizing the canvas after the sample has painted.
     -- Keep the host's scene crop in sync as the dock grows from its initial strip.
     canvas:HookScript("OnSizeChanged", function()
         if ui.compact or ui.painting or not canvas:IsVisible() or P.Combat() then return end
         if ui.groupPreviewEnabled then P.NameplatesMultiPreview.Fit(ui)
         elseif ui.fitMode then Layout.UpdateViewport(ui) end
-    end)
-    canvas:SetScript("OnMouseDown", function(_, button)
-        if button == "LeftButton" or button == "RightButton" or button == "MiddleButton" then StartPan(ui, button) end
-    end)
-    canvas:SetScript("OnMouseUp", function(_, button)
-        local ended, moved = EndPan(ui, button)
-        if ended and not moved and button == "LeftButton" then Layout.ClickCanvas(ui) end
-    end)
-end
-
-function Layout.BindHandleInput(ui, handle)
-    BindWheel(handle, ui.wheel)
-    local down, up, click = handle:GetScript("OnMouseDown"), handle:GetScript("OnMouseUp"), handle:GetScript("OnClick")
-    handle:SetScript("OnMouseDown", function(self, button)
-        P.ElementList.Blur(ui.elementPanel)
-        self.previewPanClick = button == "MiddleButton" or button == "LeftButton" and IsControlKeyDown()
-        if self.previewPanClick then
-            StartPan(ui, button)
-        elseif not ui.panning then
-            down(self, button)
-        end
-    end)
-    handle:SetScript("OnMouseUp", function(self, button)
-        if not EndPan(ui, button) then up(self, button) end
-    end)
-    handle:SetScript("OnClick", function(self, button)
-        if not self.previewPanClick and not ui.panning then click(self, button) end
-        self.previewPanClick = nil
     end)
 end
 

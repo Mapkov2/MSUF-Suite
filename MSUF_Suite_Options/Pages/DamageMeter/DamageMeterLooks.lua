@@ -272,6 +272,7 @@ local function Slot(board, index)
     slot.hit = CreateFrame("Button", nil, slot)
     slot.hit:SetAllPoints(slot)
     slot.hit:SetScript("OnClick", function() OpenWindow(index) end)
+    board.zoom.input:Button(slot.hit)
     P.HM.SkipHistoryCheckpoint(slot.hit)
     slot.label = T.Panel(slot, nil, T.colors.panel2, T.colors.borderSoft)
     slot.label:SetPoint("BOTTOMLEFT", slot, "TOPLEFT", 0, 6)
@@ -360,24 +361,20 @@ local function PaintBoard(board, shell)
         for _, entry in ipairs(wins) do tallest = math.max(tallest, entry.h * factor) end
         y = math.min(y, -((shell.previewColumn:GetHeight() or 0) - tallest) / 2)
     end
-    local applied = 0
     for _, entry in ipairs(wins) do
         if stacked then
             local fitted = stackFit and math.min(native, (width - 2 * gap) / entry.w) or rowFit
-            factor = math.min(fitted * zoom, width / entry.w)
-            applied = math.max(applied, factor / fitted)
+            factor = fitted * zoom
             x = (width - entry.w * factor) / 2
         end
         entry.slot.stage:SetScale(factor * (entry.win.previewZoom or 1))
         entry.slot.stage:SetSize(Bounds(entry.win))
         entry.slot:ClearAllPoints()
-        entry.slot:SetPoint("TOPLEFT", board, "TOPLEFT", x, y)
+        entry.slot:SetPoint("TOPLEFT", board.origin, "TOPLEFT", x, y)
         entry.slot:SetSize(entry.w * factor, entry.h * factor)
         bottom = math.max(bottom, -y + entry.h * factor)
         if stacked then y = -(bottom + 42) else x = x + entry.w * factor + gap end
     end
-    -- Once every window is capped, step back from the largest zoom actually shown.
-    if stacked then board.zoom.current = applied end
     -- A board taller than the column scrolls like the preview it stands in for.
     board.contentHeight = math.ceil(bottom + 52)
     P.EditorShell.PreviewHeight(shell, board.contentHeight)
@@ -399,6 +396,7 @@ local function Tools(board, shell)
         board.paintedWidth = nil
         PaintBoard(board, shell)
     end)
+    board.origin = P.PreviewCanvas.BindView(board.zoom, board):Origin("TOPLEFT")
     local help = Button("help", "?", 26, function(button)
         P.ContextMenu(button, function(_, menu) menu:CreateTitle(Tr("Click a window to change only that one")) end)
     end)

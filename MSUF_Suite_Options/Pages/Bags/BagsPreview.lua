@@ -31,10 +31,16 @@ local function SetGuide(preview, field, value)
     RefreshGuide(preview)
 end
 
-local function GuideTarget(preview, button)
+local function GuideTarget(preview, button, picked)
     button:SetScript("OnEnter", function() SetGuide(preview, "hovered", button) end)
     button:SetScript("OnLeave", function() if preview.hovered == button then SetGuide(preview, "hovered", nil) end end)
-    button:HookScript("OnClick", function() SetGuide(preview, "clicked", button) end)
+    local open = button:GetScript("OnClick")
+    button:SetScript("OnClick", function(...)
+        if open then open(...) end
+        SetGuide(preview, "clicked", button)
+        if picked and not P.Combat() then picked() end
+    end)
+    if preview.zoom then preview.zoom.input:Button(button) end
     return button
 end
 
@@ -133,16 +139,11 @@ end
 
 local function Slot(preview, ui, parent)
     local slot = K.Button(parent or preview.content, 0, 0, 36, 36)
-    GuideTarget(preview, slot)
+    GuideTarget(preview, slot, function() PickSlot(preview, ui, slot) end)
     P.M.AddTooltip(slot, Tr("Transmog status"), Tr("! = missing appearance. + = missing source."), { hook = true, enabled = function()
         local badge = DETAILS[slot] and DETAILS[slot].transmogBadge
         return badge and badge:IsShown()
     end })
-    -- After the guide's own click hook: the selection then outlines the part's handle
-    -- (the text clicked: BagsPreviewPane PartFrame).
-    slot:HookScript("OnClick", function()
-        if not P.Combat() then PickSlot(preview, ui, slot) end
-    end)
     slot.border = Texture(slot)
     slot.border:SetAllPoints(slot)
     slot.icon = Texture(slot, "ARTWORK")
@@ -329,14 +330,12 @@ local function Geometry(preview, c, bank, native)
     if preview.zoom then scale = preview.zoom:Scale(scale) end
     preview.content:SetScale(scale)
     preview.content:ClearAllPoints()
-    -- The sample sits at the pane's left, under the selection bar, moved by the view onto a part (BagsPreviewPane
-    -- View); the window (its click target, outline and grip handle) is exactly the sample.
+    -- The window, click target and resize grips move together, with room for a separate reagent bag.
     preview.content:SetPoint("TOPLEFT", preview.window, "TOPLEFT")
     preview.window:SetSize(math.ceil(outerWidth * scale), math.ceil(outerHeight * scale))
     preview.window:ClearAllPoints()
-    local zoom = preview.zoom or EMPTY
-    preview.window:SetPoint("TOPLEFT", preview.stage, "TOPLEFT", 12 + reagentWidth * scale + (zoom.x or 0),
-        (zoom.y or 0) - 8 - math.max(0, reagentHeight - outerHeight) * scale)
+    K.Anchor(preview.zoom, preview.window, "TOPLEFT", preview.stage, "TOPLEFT",
+        12 + reagentWidth * scale, -8 - math.max(0, reagentHeight - outerHeight) * scale)
     preview.reagentScale = reagentWidth > 0 and scale or nil
     preview.footer:ClearAllPoints()
     preview.footer:SetPoint("TOPLEFT", preview.window, "BOTTOMLEFT", -4, -10)
@@ -776,6 +775,7 @@ function P.BuildBagsMenuPreview(ui)
     if not ui then return end
     local preview = CreatePreview(ui)
     preview.zoom = ui.zoom
+    if ui.zoom then ui:BindCanvas(preview.stage) end
     local window, content = preview.window, preview.content
     local guide = CreateFrame("Frame", nil, content)
     guide:SetFrameLevel(content:GetFrameLevel() + 7)

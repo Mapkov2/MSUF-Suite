@@ -98,11 +98,14 @@ do
     local overlay, pictures = state.overlay, P.TooltipsLookPictures
     local paint, calls = pictures.Paint, 0
     pictures.Paint = function(holder, ...)
-        if holder:GetParent() == overlay then calls = calls + 1 end
+        if holder:GetParent() == overlay.origin then calls = calls + 1 end
         return paint(holder, ...)
     end
     state.Refresh()
     Check(calls == 0, "unchanged overview repainted its samples")
+    overlay.zoom.Step(1)
+    Check(calls == 0 and overlay.origin:GetScale() > 1, "zoom should scale all four cells without repainting them")
+    overlay.zoom.Reset()
     overlay:SetSize(610, 520)
     MenuWorld.FireScript(overlay, "OnSizeChanged")
     state.Refresh()
