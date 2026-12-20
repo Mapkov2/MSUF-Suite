@@ -218,7 +218,7 @@ end
 
 -- What a panel pass can change about a laid out caption, recorded in key: true
 -- when the window's place, size, scale, native buttons, mode, level and title stayed.
-function Policy.Placement(state, key, level, title)
+function Policy.Placement(state, key, level, title, region)
     local frame = state.frame
     local left, top = Safety.Read(frame, "GetLeft"), Safety.Read(frame, "GetTop")
     local width, scale = Safety.Read(frame, "GetWidth"), Safety.Read(frame, "GetEffectiveScale")
@@ -229,7 +229,7 @@ function Policy.Placement(state, key, level, title)
     key.left, key.top, key.width, key.scale, key.close = left, top, width, scale, close
     key.toggle, key.gamepad, key.level, key.title = toggle, gamepad, level, title
     key.valid = type(left) == "number" and type(top) == "number" and type(width) == "number" and type(scale) == "number" and title ~= nil
-    return NS.WindowControlNativeArt.CaptionPartsMatch(state, key) and same and key.valid
+    return NS.WindowControlNativeArt.CaptionPartsMatch(state, key, region) and same and key.valid
 end
 
 function Policy.PlaceWindow(state, point, onlyIfOutside)
@@ -618,8 +618,11 @@ function Policy.ShiftFollowers(root, delta)
     end
 end
 
--- Forever's native show and size transitions can rebuild pins and run the
--- protected reading emote. Replay saved geometry after native layout settles.
+local function CancelMapTimer(state)
+    if state.mapTimer then state.mapTimer:Cancel() state.mapTimer = nil end
+end
+
+-- Replay after Forever's protected reading emote and native pin layout.
 function Policy.DeferMapLayout(state, afterNative)
     if state.name ~= "WorldMapFrame" or not NS.Client.isForever then return false end
     if Safety.Read(state.frame, "IsShown") ~= true then return true end
@@ -628,6 +631,8 @@ function Policy.DeferMapLayout(state, afterNative)
         return true
     end
     if afterNative then return false end
+    state.mapOpening = true
+    CancelMapTimer(state)
     NS.Registry.QueueJob(state.replayShow)
     return true
 end
@@ -636,28 +641,21 @@ end
 -- Settle the caption after that stack, also under forced combat restrictions.
 function Policy.MapCaptionCallback(state, repaint)
     if state.name ~= "WorldMapFrame" or not NS.Client.isForever then return repaint end
-    local timer
     local function Settle()
-        timer = nil
+        state.mapTimer = nil
         if Safety.Read(state.frame, "IsVisible") == true then repaint() end
     end
-    Safety.HookScript(state.frame, "OnHide", function()
-        if timer then
-            timer:Cancel()
-            timer = nil
-        end
-    end)
+    Safety.HookScript(state.frame, "OnHide", function() CancelMapTimer(state) end)
     return function()
         -- A native child can inherit OnHide after its root stopped the timer.
-        if not timer and Safety.Read(state.frame, "IsVisible") == true then
-            timer = C_Timer.NewTimer(0, Settle)
+        if not state.mapTimer and Safety.Read(state.frame, "IsVisible") == true then
+            state.mapTimer = C_Timer.NewTimer(0, Settle)
         end
     end
 end
 
--- An effectively hidden native child remains locally shown when its parent
--- closes. On reopening both receive OnShow. If its own hook is still pending,
--- the direct child paints once after the parent finishes its native layout.
+-- A locally shown child inherits its parent's OnShow. Let its pending
+-- hook paint once after the parent finishes its native layout.
 function Policy.ObserveCaptionToggle(state, toggle, repaint)
     local hidden, queued = {}, false
     local afterNative = Policy.MapCaptionCallback(state, repaint)
@@ -670,10 +668,11 @@ function Policy.ObserveCaptionToggle(state, toggle, repaint)
             queued = false
             NS.Registry.CancelJob(CatchUp)
         end
-        afterNative()
+        -- The pending root layout already reads both native map buttons.
+        if not state.mapOpening or NS.IsCombatLocked() then afterNative() end
     end
     local function ParentShown()
-        -- Forever's map already coalesces these hooks after the protected stack.
+        if state.mapOpening and not NS.IsCombatLocked() then return end
         if afterNative == repaint and not NS.IsCombatLocked() and Safety.Read(state.frame, "IsVisible") == true
             and not Safety.IsForbidden(toggle) then
             for button, key in pairs(hidden) do

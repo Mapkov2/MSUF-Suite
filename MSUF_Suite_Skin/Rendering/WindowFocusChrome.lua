@@ -309,8 +309,9 @@ local function InteriorAtReopen(state, cache, uiScale)
     return Geometry.Read(state.frame, state.boundsScratch, uiScale, "GetBoundsRect") and Inside(state.rect, state.boundsScratch, 0)
 end
 
-local function SameReopenNodes(state, cache, uiScale)
+local function SameReopenNodes(state, cache, uiScale, transformed)
     local interior = InteriorAtReopen(state, cache, uiScale)
+    if transformed and not interior then return false end
     local graph, cursor = state.topology, 1
     while cursor <= state.topologyCount do
         local count = graph[cursor + 1]
@@ -375,9 +376,11 @@ end
 
 local function SameReopen(state, footprintOnly, uiScale)
     local cache, root = state.reopenCache, state.rect
-    if not cache or cache.presentation ~= state.presentation or cache.uiScale ~= uiScale or cache.scale ~= root.unitScale
-        or cache.left ~= root.left or cache.bottom ~= root.bottom or cache.width ~= root.width or cache.height ~= root.height
-        or not SameTopology(state, true) or not SameReopenNodes(state, cache, uiScale) then return false end
+    if not cache or cache.presentation ~= state.presentation or cache.uiScale ~= uiScale then return false end
+    local transformed = cache.scale ~= root.unitScale or cache.left ~= root.left or cache.bottom ~= root.bottom
+        or cache.width ~= root.width or cache.height ~= root.height
+    if transformed and (state.extentCount ~= 0 or cache.hasArt or #cache.rects < 8 * 7) then return false end
+    if not SameTopology(state, true) or not SameReopenNodes(state, cache, uiScale, transformed) then return false end
     for parent, mode in pairs(cache.bounds) do
         if Safety.Read(parent, "IsIgnoringChildrenForBounds") ~= false then return false end
         if mode == "measured" and (not Geometry.Read(parent, state.boundsScratch, uiScale, "GetBoundsRect")
@@ -441,7 +444,7 @@ function Chrome.Reset(state)
         if owner == state then observed[frame], locallyShown[frame] = nil, nil end
     end
     state.extents, state.reopenCache, state.topologyCount, state.extentCount = nil, nil, nil, 0
-    state.checkAfterShow, state.verifyTopology, state.checkReopenLayers = false, false, false
+    state.checkAfterShow, state.verifyTopology, state.checkReopenLayers, state.checkScale = false, false, false, nil
     state.chromeDirty = true
 end
 
@@ -460,9 +463,12 @@ function Chrome.Update(state, footprintOnly, uiScale, rounding)
         state.checkAfterShow, state.checkReopenLayers = false, false
         PlainRoot(state)
     else
-        if state.checkAfterShow then
+        local checkScale = state.checkScale and not state.chromeDirty
+        state.checkScale = nil
+        if state.checkAfterShow or checkScale then
             state.checkAfterShow, state.chromeDirty, state.verifyTopology = false, false, false
-            if not SameReopen(state, footprintOnly, uiScale) then state.chromeDirty = true end
+            if not SameReopen(state, footprintOnly, uiScale) then state.chromeDirty = true
+            else state.scaleAtDiscovery = Safety.Read(state.frame, "GetScale") end
         end
         if state.checkReopenLayers and not footprintOnly then
             state.checkReopenLayers = false

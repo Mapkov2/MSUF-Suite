@@ -262,7 +262,7 @@ local NS = {
     L = setmetatable({}, { __index = function(_, key) return key end }),
     DB = { enabled = true, skins = { blizzardWindows = true },
         windowControls = { enabled = true, scales = {}, positions = {} } },
-    Theme = { GetColor = function() return 0.2, 0.3, 0.4, 1 end },
+    Theme = { GetColor = function() return 0.2, 0.3, 0.4, 1 end, IsSolidScope = function() return false end },
     Surface = { SkinOwnedButton = function(button, spec) button.surfaceSpec = spec; return true end },
     Registry = { AddListener = function() end, QueueJob = QueueJob, CancelJob = CancelJob, NotifyListeners = function() end },
     SuiteOwnership = { OwnsWindowGeometry = function() return false end },
@@ -768,6 +768,23 @@ do
     text = "AddOns (3)"
     Pass(1, "a changed title kept the caption")
     Pass(0, "an unchanged title was laid out again")
+    local title = Frame(nil, list, "FontString")
+    function title:GetStringWidth() return self.textWidth end
+    function title:GetText() return text end
+    function list:GetTitleText() return title end
+    title.textWidth = 100
+    Pass(1, "a measurable title kept the text-only placement")
+    Pass(0, "a measured title did not settle")
+    title.textWidth = 145
+    Pass(1, "different font width with unchanged text kept the old placement")
+    Pass(0, "a resized title did not settle")
+    list.height = list.height + 5
+    Pass(1, "a height-only reflow kept the old placement")
+    Pass(0, "a height-only reflow did not settle")
+    local reads = 0
+    function list:GetChildren() reads = reads + 1 return close end
+    show(listState, listState.captionLevel)
+    Check(reads == 1, "a layout read children separately for obstacles and native socket repair")
     list.frameLevel = 40
     Pass(1, "a raised window kept the caption level")
     Pass(0, "a raised window was laid out again on the next pass")
@@ -1376,6 +1393,39 @@ do
         and state.minimize.parent == border and state.maximize and not state.maximize.shown,
         "the map lacks the Windows caption on its border")
     Check(toggle.alpha == 0 and close.alpha == 0, "the map shows Blizzard's caption art under the cells")
+    -- Child OnShows can arrive before the panel's own OnShow. Its layout
+    -- will include both size buttons and must still follow last-frame changes.
+    do
+        local chrome, original, saved = NS.WindowControlChrome, NS.WindowControlChrome.ShowCaption, NS.Client.isForever
+        for _, forever in ipairs({ false, true }) do
+            NS.Client.isForever = forever
+            local buttons = Frame(nil, border)
+            buttons.MaximizeButton, buttons.MinimizeButton = Frame(nil, buttons, "Button"), Frame(nil, buttons, "Button")
+            buttons.MinimizeButton.shown = false
+            chrome.FollowSizeToggle(state, buttons)
+            local passes = 0
+            chrome.ShowCaption = function(s, ...)
+                if s == state then passes = passes + 1 end
+                return original(s, ...)
+            end
+            map:Hide()
+            map.shown = true
+            buttons:Show()
+            buttons.MaximizeButton:Show()
+            map:Show()
+            NextFrame()
+            close.top = 793
+            NextFrame()
+            print(("Map reopen (%s): %d caption layouts"):format(forever and "Forever" or "Retail", passes))
+            Check(passes == 2, "map size buttons duplicated the root's opening caption layout")
+            if forever then Check(state.closeCell.point[5] == -7, "map lost the late caption repair") end
+            close.top = 800
+            chrome.ShowCaption = original
+        end
+        state.sizeToggle = toggle
+        NS.Client.isForever = saved
+        original(state, state.captionLevel)
+    end
     -- A later alpha write (another skin pass) must not bring the old X back.
     close:SetAlpha(1)
     Check(close.alpha == 0, "Blizzard's X came back under the drawn cells")

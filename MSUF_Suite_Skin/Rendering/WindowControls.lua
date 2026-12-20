@@ -1,7 +1,6 @@
 local _, NS = ...
 
--- Window geometry, separate from cosmetic skinning: only reviewed top-level Blizzard
--- panels, native controls win, no global frame scans or permanent OnUpdate.
+-- Window geometry for reviewed panels. Native controls win.
 local WindowControls = { states = setmetatable({}, { __mode = "k" }) }
 NS.WindowControls = WindowControls
 local TrackFocus, ReleaseFocus = function() end, function() end
@@ -25,9 +24,13 @@ local function PublicNumber(value) return Safety.Public(value) and type(value) =
 local activeStates = setmetatable({}, { __mode = "k" })
 local activeInventory = setmetatable({}, { __mode = "k" })
 local controlStates = setmetatable({}, { __mode = "k" })
+function WindowControls.IsPrivateControl(frame)
+    local state = controlStates[frame]
+    return state and (frame == state.grip or frame == state.titleDrag or frame == state.minimize
+        or frame == state.maximize or frame == state.restore)
+end
 
 local FOREVER_CHARACTER_DOCK = { x = 0, y = 0 }
--- Our controls sit this many levels above their panel.
 local CONTROL_LEVEL_OFFSET = 15
 local GRIP_LEVEL_OFFSET = 20
 local function IsCombat() return NS.IsCombatLocked() end
@@ -235,7 +238,7 @@ local function ToggleFit(state)
         or not Controlled(state) or not SafeControls(state) then return end
     if Chrome.ToggleFit(state, Policy.CaptureNativePoints) then
         if state.fit then InstallPanelPositionHook() end
-        WindowControls.Refresh()
+        WindowControls.RefreshFrame(state.frame)
         GeometryChanged(state.frame)
         if state.fit then state.fit.initialScale, state.fit.initialX, state.fit.initialY = nil, nil, nil end
     end
@@ -283,8 +286,7 @@ local function OnMaximizeClick(button)
     ToggleFit(controlStates[button])
 end
 
--- Scale grip. The drag follows the cursor from a transient OnUpdate that clears
--- itself on release/hide, or if its panel becomes protected in combat.
+-- The grip follows the cursor only during a drag. Stop on release, hide or protection.
 
 local function EndDrag(state)
     local grip, drag = state.dragGrip or state.grip, state.drag
@@ -295,8 +297,7 @@ local function EndDrag(state)
     if not CanChangeFrameGeometry(state.frame) or not Safety.CanDecorate(grip, not IsCombat()) then return end
     if grip:IsMouseOver() then grip:SetButtonState("NORMAL") end
     local scale = state.frame:GetScale()
-    -- A press that changed nothing (a click, or A on the grip under Forever's
-    -- Gamepad UI) stores nothing and leaves no history entry.
+    -- Clicks or gamepad presses without movement leave no history.
     if not PublicNumber(scale) or scale == drag.scale then return end
     if NS.DB and NS.DB.windowControls and NS.DB.windowControls.scales then
         local value = math.floor(scale * 100 + 0.5) / 100
@@ -467,8 +468,7 @@ local function OnTitleRelease(strip)
 end
 
 local function CreateTitleDrag(state)
-    -- The title area of standard Blizzard panels is clear (and below it on
-    -- Forever): the drag target stays there, away from portraits and buttons.
+    -- Keep the title drag clear of portraits and buttons on both clients.
     local strip = Safety.CreateChildFrame("Frame", Chrome.Parent(state))
     controlStates[strip] = state
     Chrome.PlaceTitleDrag(strip, state)
@@ -477,11 +477,8 @@ local function CreateTitleDrag(state)
     strip:RegisterForDrag("LeftButton")
     strip:SetScript("OnDragStart", OnTitleDragStart)
     strip:SetScript("OnDragStop", OnTitleRelease)
-    -- No OnMouseUp/OnMouseDown on this Frame: Forever's SmartNavigation reads both
-    -- with GetScript on every non-Button of a panel it scans (Blizzard_GamepadSmart-
-    -- Navigation/Utility.lua:196-206); the skin's handler tainted that secure scan and
-    -- the gamepad bindings after it (B on the Game Menu: SetPreferredGamepadInteract-
-    -- Target blocked). Release net: GLOBAL_MOUSE_UP, registered only while moving.
+    -- No OnMouseUp/OnMouseDown here. Forever SmartNavigation (Utility.lua:196-206)
+    -- scans both on non-buttons, tainting gamepad bindings. Use GLOBAL_MOUSE_UP while moving.
     strip:SetScript("OnEvent", OnTitleRelease)
     strip:SetScript("OnHide", OnTitleRelease)
     return strip
@@ -520,8 +517,7 @@ local function ShowControls(state)
     end
 end
 
--- Controls off: a panel the grip scaled gets Blizzard's scale back (the
--- stored scale stays and returns with the controls).
+-- Restore native scale while controls are off. Keep the saved scale.
 local function RestoreNativeScale(state, releasing)
     local mayChange = releasing and Policy.CanChangeGeometry or CanChangeFrameGeometry
     if not state.customScale or not mayChange(state.frame) then return end
@@ -599,8 +595,8 @@ local function OnPanelShow(frame, afterNative)
         if IsCombat() and HasCaption(state) and SafeControls(state) then Chrome.ShowCaption(state, Chrome.Level(state) + CONTROL_LEVEL_OFFSET) end
         return
     end
+    if state.mapOpening then state.mapOpening = nil end
     if Controlled(state) then
-        -- Restore scale first because the saved position depends on it.
         if not state.drag then ApplyStoredScale(state) end
         ApplyStoredPosition(state)
         if IsCombat() and not SafeControls(state) then
@@ -648,8 +644,8 @@ end
 local function OnPanelHide(frame)
     local state = WindowControls.states[frame]
     if not state then return end
-    -- A parked window restores its native anchors after close. Minimized and
-    -- clamped windows can also owe a release when their controls were disabled.
+    if state.name == "WorldMapFrame" then state.mapOpening = true end
+    -- Park, minimize and clamp can still owe a restore after close.
     if not state.park and not state.minimized and not state.positionClamp then
         NS.Registry.CancelJob(state.replayShow)
     end
@@ -744,11 +740,15 @@ function WindowControls.SetEnabled(enabled)
     return true
 end
 
+function WindowControls.RefreshFrame(frame)
+    local state = Safety.Public(frame) and activeStates[frame]
+    if not state then return end
+    if Safety.Read(frame, "IsShown") then OnPanelShow(frame)
+    elseif not Controlled(state) then HideControls(state) end
+end
+
 function WindowControls.Refresh()
-    for frame in pairs(activeStates) do
-        if Safety.Read(frame, "IsShown") then OnPanelShow(frame)
-        elseif not Controlled(activeStates[frame]) then HideControls(activeStates[frame]) end
-    end
+    for frame in pairs(activeStates) do WindowControls.RefreshFrame(frame) end
     return true
 end
 

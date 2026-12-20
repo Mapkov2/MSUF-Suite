@@ -452,11 +452,16 @@ local function Moved(frame)
     GeometryChanged(frame)
 end
 
--- A rescaled root walks again: children can keep their own scale. A call
--- that keeps the scale of the last walk only moves the window.
+-- A large interior can prove containment after a transform. The geometry
+-- worker verifies live bounds and membership before reusing its contour.
 local function ScaleChanged(frame, scale)
     local state = visible[frame]
     if state and Safety.Public(scale) and scale == state.scaleAtDiscovery then GeometryChanged(frame)
+    elseif state and not state.chromeDirty and state.reopenCache and state.extentCount == 0
+        and #state.reopenCache.rects >= 56 and Safety.Public(scale) and type(scale) == "number" then
+        state.checkScale = true
+        if not mailOutlines[state] then UpdateOutline(state) end
+        GeometryChanged(frame)
     else LayoutChanged(frame) end
 end
 

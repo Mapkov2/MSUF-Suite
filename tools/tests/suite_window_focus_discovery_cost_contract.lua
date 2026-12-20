@@ -377,6 +377,13 @@ local body = [======[
     rowRects = 0
     leftWindow:Hide(); leftWindow:Show(); Tick()
     Check(boundReads > 0 and rowRects == 0, "an interior native window remeasured its 40 buttons on reopen")
+    local originalScale = leftWindow:GetScale()
+    boundReads, rowRects = 0, 0
+    for _, factor in ipairs({ 1.25, 0.75, 1 }) do
+        leftWindow:SetScale(originalScale * factor)
+        Tick()
+    end
+    Check(boundReads >= 3 and rowRects == 0, "scale rebuilt a verified interior instead of checking its bounds")
     leftWindow.GetBoundsRect, leftWindow.IsIgnoringChildrenForBounds, lchildren[1].IsIgnoringChildrenForBounds = nil, nil, nil
     FocusClick(rightWindow)
     local fresh = Child(leftWindow, "Button", 82, 200, 25, 30)

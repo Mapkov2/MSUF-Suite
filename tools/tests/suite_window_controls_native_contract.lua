@@ -66,7 +66,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         end
         local first, second = Frame(nil, UIParent), Frame(nil, UIParent)
         local paints, others = 0, 0
-        local repaint = NS.WindowControlPolicy.MapCaptionCallback({ name = "WorldMapFrame", frame = first },
+        local firstState = { name = "WorldMapFrame", frame = first, replayShow = function() end }
+        local repaint = NS.WindowControlPolicy.MapCaptionCallback(firstState,
             function() paints = paints + 1 end)
         local other = NS.WindowControlPolicy.MapCaptionCallback({ name = "WorldMapFrame", frame = second },
             function() others = others + 1 end)
@@ -81,7 +82,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         repaint(); repaint()
         Tick()
         Check(fired == 2 and paints == 1, "visible map did not repaint exactly once during combat")
-        _G.combatEdge, C_Timer = false, savedTimer
+        _G.combatEdge = false
+        -- A child can request a repaint before the root queued its own replay.
+        repaint()
+        Check(NS.WindowControlPolicy.DeferMapLayout(firstState) and H.isQueued(firstState.replayShow),
+            "Forever did not queue the root layout")
+        Tick()
+        Check(paints == 1, "pending map replay duplicated the child timer")
+        NS.Registry.CancelJob(firstState.replayShow)
+        C_Timer = savedTimer
     end
     do
         local panel = Frame("AddonList", UIParent)

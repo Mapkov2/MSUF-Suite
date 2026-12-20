@@ -16,9 +16,8 @@ local function Up(fn, name)
     end
     error("missing caption operation " .. name)
 end
-local fade = Up(chrome.ShowCaption, "FadeNative")
-local sockets = Up(Up(chrome.ShowCaption, "PlaceCloseCell"), "FadeSockets")
-local release = Up(chrome.HideCaption, "RestoreNative")
+local native = ns.WindowControlNativeArt
+local fade, release, sockets = native.Fade, native.Restore, native.FadeSockets
 local reads, hiddenReads, alphaReads, fills = 0, 0, 0, 0
 local function Region(alpha)
     local region = { alpha = alpha }
@@ -65,7 +64,7 @@ fade(state, target)
 forbiddenReads = 0
 for i = 1, 100 do fade(state, target) end
 print(("100 fade passes: %d native access checks"):format(forbiddenReads))
-assert(forbiddenReads <= 1900, "native art rechecked the same object before any intervening write")
+assert(forbiddenReads <= 1300, "native art rechecked the same object before any intervening write")
 sockets(state)
 chrome.PaintActionCell(button)
 reads, hiddenReads, alphaReads, fills = 0, 0, 0, 0

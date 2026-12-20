@@ -8,16 +8,18 @@ NS.WindowControlNativeArt = Art
 local nativeAlphas = setmetatable({}, { __mode = "k" })
 local fadeOwners = setmetatable({}, { __mode = "k" }) -- false after release while the hook remains
 function Art.IsFaded(region) return nativeAlphas[region] ~= nil end
--- Focus discovery skips faded regions (IsFaded). Count the changes of that set.
-local fadeRevision = 0
+-- Membership belongs to the window holding the native parts. Releasing
+-- or transferring one caption must not invalidate unrelated windows.
+local function Dirty(parts)
+    if parts and parts.window then parts.window.fadeDirty = true end
+end
 local function SetNativeAlpha(region, alpha)
-    if (nativeAlphas[region] == nil) ~= (alpha == nil) then fadeRevision = fadeRevision + 1 end
+    if (nativeAlphas[region] == nil) ~= (alpha == nil) then Dirty(fadeOwners[region]) end
     nativeAlphas[region] = alpha
 end
--- True once for each window after the faded set changed since it last asked.
 function Art.FadeChanged(state)
-    if state.fadeRevision == fadeRevision then return false end
-    state.fadeRevision = fadeRevision
+    if state.fadeDirty == false then return false end
+    state.fadeDirty = false
     return true
 end
 
@@ -54,12 +56,40 @@ function Art.WatchToggleEnabled(toggle, callback)
     end
 end
 
+local function Above(button, level)
+    local native = Safety.Read(button, "GetFrameLevel")
+    if type(native) == "number" and native + 2 > level then return native + 2 end
+    return level
+end
+
+function Art.CaptionLevel(state, level)
+    level = Above(state.close, level)
+    if state.sizeToggle then level = Above(state.sizeToggle, level) end
+    return level
+end
+
+-- A font, title widget or parent scale can change with identical title text.
+local function TitleMatches(state, key, region)
+    local scale = Safety.Read(UIParent, "GetEffectiveScale")
+    local height = Safety.Read(state.frame, "GetHeight")
+    -- A text-only title has no bounds to fit, so its text is the complete key.
+    if region and not Safety.HasMethod(region, "GetStringWidth") then region = nil end
+    local width = Safety.Read(region, "GetStringWidth")
+    local factor = Safety.Read(region, "GetEffectiveScale")
+    local same = key.parentScale == scale and key.height == height and key.titleRegion == region
+        and key.textWidth == width and key.textScale == factor
+    key.parentScale, key.height, key.titleRegion = scale, height, region
+    key.textWidth, key.textScale = width, factor
+    return same and scale ~= nil and height ~= nil and (not region or width ~= nil and factor ~= nil)
+end
+
 -- Native panel layout can move just its X or change the caption controls' layer.
-function Art.CaptionPartsMatch(state, key)
+function Art.CaptionPartsMatch(state, key, region)
     local close, toggle = state.close, state.sizeToggle
     local nine = Safety.Field(state.frame, "NineSlice")
+    if not Safety.Public(nine) then key.valid = false return false end
     local corner = Safety.Field(nine, "TopRightCorner")
-    if not Safety.Public(nine) or not Safety.Public(corner) then return false end
+    if not Safety.Public(corner) then key.valid = false return false end
     local left, top = Safety.Read(close, "GetLeft"), Safety.Read(close, "GetTop")
     local width, height = Safety.Read(close, "GetWidth"), Safety.Read(close, "GetHeight")
     local scale, level = Safety.Read(close, "GetEffectiveScale"), Safety.Read(close, "GetFrameLevel")
@@ -70,15 +100,15 @@ function Art.CaptionPartsMatch(state, key)
     local same = key.closeLeft == left and key.closeTop == top and key.closeWidth == width and key.closeHeight == height
         and key.closeScale == scale and key.closeLevel == level and key.closeParent == parent
         and key.toggleLevel == toggleLevel and key.maximize == maximize and key.toggleDisabled == toggleDisabled
-        and key.rootCorner == corner
+        and key.rootCorner == corner and key.closeButton == close and key.toggleButton == toggle
+    key.closeButton, key.toggleButton = close, toggle
     key.closeLeft, key.closeTop, key.closeWidth, key.closeHeight = left, top, width, height
     key.closeScale, key.closeLevel, key.closeParent, key.toggleLevel, key.maximize = scale, level, parent, toggleLevel, maximize
     key.toggleDisabled, key.rootCorner = toggleDisabled, corner
-    return same and left ~= nil and top ~= nil and width ~= nil and height ~= nil and scale ~= nil and level ~= nil
+    return TitleMatches(state, key, region) and same and left ~= nil and top ~= nil and width ~= nil and height ~= nil and scale ~= nil and level ~= nil
 end
 
-local function FadePublicAlpha(region)
-    local alpha = Safety.Read(region, "GetAlpha")
+local function FadePublicAlpha(region, alpha)
     if alpha == nil then SetNativeAlpha(region, nil) return end
     if nativeAlphas[region] == nil then SetNativeAlpha(region, alpha) end
     if alpha ~= 0 then region:SetAlpha(0) end
@@ -86,7 +116,7 @@ end
 local function KeepFaded(region, alpha)
     if not fadeOwners[region] then return end
     if not Safety.Public(alpha) then SetNativeAlpha(region, nil)
-    elseif alpha ~= 0 or nativeAlphas[region] == nil then FadePublicAlpha(region) end
+    elseif alpha ~= 0 or nativeAlphas[region] == nil then FadePublicAlpha(region, Safety.Read(region, "GetAlpha")) end
 end
 
 local released = setmetatable({}, { __mode = "k" })
@@ -107,8 +137,8 @@ end
 local function ReleasePart(parts, region)
     if fadeOwners[region] ~= parts then return end
     local alpha = nativeAlphas[region]
-    fadeOwners[region] = false
     SetNativeAlpha(region, nil)
+    fadeOwners[region] = false
     if alpha ~= nil and Safety.Read(region, "GetAlpha") == 0 then region:SetAlpha(alpha) end
 end
 
@@ -118,10 +148,17 @@ local function FadePart(parts, region)
         return
     end
     if type(region) == "table" and Safety.ReadableMethod(region, "SetAlpha") then
-        if fadeOwners[region] == nil then hooksecurefunc(region, "SetAlpha", KeepFaded) end
+        local newHook = fadeOwners[region] == nil
+        if newHook then hooksecurefunc(region, "SetAlpha", KeepFaded) end
+        if fadeOwners[region] and fadeOwners[region] ~= parts then
+            Dirty(fadeOwners[region])
+            Dirty(parts)
+        end
         fadeOwners[region] = parts
         parts.regions[region] = parts.pass
-        FadePublicAlpha(region)
+        -- No native writes on reuse. A first hook needs a fresh guard.
+        local read = newHook and Safety.Read or Safety.ReadableScalar
+        FadePublicAlpha(region, read(region, "GetAlpha"))
     end
     return true
 end
@@ -158,7 +195,7 @@ local function FadeNative(state, target)
         released[target] = nil
         state.nativeRoots[target] = parts
     end
-    parts.pass, parts.complete = parts.pass + 1, true
+    parts.window, parts.pass, parts.complete = state, parts.pass + 1, true
     if canYield then SetYield(parts, target, true) end
     FadeButton(parts, target)
     for _, key in ipairs(SIZE_BUTTONS) do
@@ -202,6 +239,7 @@ local function RestoreNative(state, target)
         ReleasePart(parts, region)
         parts.regions[region] = nil
     end
+    parts.window = nil
     released[target] = parts
     return true
 end
@@ -230,7 +268,7 @@ local function FadeSocket(state, owner, right, top)
     end
     if not shown then return end
     if owner ~= state.frame then
-        local x, y = Safety.Read(owner, "GetRight"), Safety.Read(owner, "GetTop")
+        local x, y = Safety.ReadPair(owner, "GetRight", "GetTop")
         if not x or not y then
             state.socketsComplete = false
             return
@@ -247,14 +285,22 @@ local function FadeChildSockets(state, right, top, ...)
     for index = 1, select("#", ...) do FadeSocket(state, (select(index, ...)), right, top) end
 end
 
-local function FadeSockets(state)
+local function FadeSockets(state, ...)
     local frame = state.frame
-    local right, top = Safety.Read(frame, "GetRight"), Safety.Read(frame, "GetTop")
+    local right, top = Safety.ReadPair(frame, "GetRight", "GetTop")
     if not right or not top then return end
     state.socketPass, state.socketsComplete = (state.socketPass or 0) + 1, true
     FadeSocket(state, frame, right, top)
     if Safety.HasMethod(frame, "GetChildren") then
-        FadeChildSockets(state, right, top, frame:GetChildren())
+        -- Same synchronous caption pass as the obstacle test. GetChildren
+        -- without results is returned as one nil by Safety.Call.
+        local first = ...
+        local count = select("#", ...)
+        if count == 0 or count == 1 and Safety.Public(first) and first == nil then
+            FadeChildSockets(state, right, top, frame:GetChildren())
+        else
+            FadeChildSockets(state, right, top, ...)
+        end
     elseif state.sockets then
         state.socketsComplete = false
     end

@@ -145,7 +145,9 @@ end
 function Chrome.RecolorControl(control)
     local fill = fills[control]
     if not fill then return end
-    fill.background:SetColorTexture(NS.Theme.GetColor(fill.role))
+    local r, g, b, a = NS.Theme.GetColor(fill.role)
+    if NS.Theme.IsSolidScope("windows") then a = 1 end
+    fill.background:SetColorTexture(r, g, b, a)
     if fill.label then fill.label:SetTextColor(NS.Theme.GetColor("text")) end
 end
 
@@ -212,7 +214,7 @@ local function CaptionTitle(frame)
     local region = TitleRegion(frame)
     if not Safety.Public(region) then return nil end
     if region == nil then return true end
-    return Safety.Read(region, "GetText")
+    return Safety.Read(region, "GetText"), region
 end
 
 function Chrome.Title(state)
@@ -335,8 +337,8 @@ local function CaptionObstacle(state, scale, right, low, high, ...)
         if not Safety.Public(child) then return right, nil end
         if child ~= state.close and child ~= state.minimize and child ~= state.maximize
             and IsObstacleButton(child) and Safety.Read(child, "IsShown") then
-            local top, bottom = Safety.Read(child, "GetTop"), Safety.Read(child, "GetBottom")
-            local x, left = Safety.Read(child, "GetRight"), Safety.Read(child, "GetLeft")
+            local top, bottom = Safety.ReadPair(child, "GetTop", "GetBottom")
+            local x, left = Safety.ReadPair(child, "GetRight", "GetLeft")
             local childScale = Safety.Read(child, "GetEffectiveScale")
             if top and bottom and x and left and childScale then
                 local ratio = childScale / scale
@@ -355,9 +357,10 @@ end
 -- window. The close cell is the part of Blizzard's X inside the panel, so an
 -- X that overhangs the corner is drawn inside. Blizzard's X and a native size
 -- toggle keep their clicks; their art fades while our cells show.
-function Chrome.CaptionSize(state)
+function Chrome.CaptionSize(state, collected, ...)
     local frame, close = state.frame, state.close
     if not close or not Safety.Read(close, "IsShown") then return nil, nil, 0 end
+    if not collected then return Chrome.CaptionSize(state, true, Safety.Call(frame, "GetChildren")) end
     local left, top, frameWidth = Safety.Read(frame, "GetLeft"), Safety.Read(frame, "GetTop"), Safety.Read(frame, "GetWidth")
     local scale, closeScale = Safety.Read(frame, "GetEffectiveScale"), Safety.Read(close, "GetEffectiveScale")
     local closeLeft, closeTop = Safety.Read(close, "GetLeft"), Safety.Read(close, "GetTop")
@@ -376,7 +379,7 @@ function Chrome.CaptionSize(state)
     if width < 14 or height < 14 then return nil, nil, 0 end
     local cellLeft, low = closeRight - width, closeTop - height
     state.captionLeft = left + frameWidth / 2
-    local obstacle, limit = CaptionObstacle(state, scale, cellLeft, low, closeTop, Safety.Call(frame, "GetChildren"))
+    local obstacle, limit = CaptionObstacle(state, scale, cellLeft, low, closeTop, ...)
     local closeParent = Safety.Read(close, "GetParent")
     if closeParent and closeParent ~= frame then
         local edge, start = CaptionObstacle(state, scale, cellLeft, low, closeTop, Safety.Call(closeParent, "GetChildren"))
@@ -474,7 +477,7 @@ local function PlaceCell(cell, anchor, width, height, level, kind)
     if not Safety.Public(actualLevel) or actualLevel ~= level then cell:SetFrameLevel(level) end
     if anchor then Policy.Anchor(cell, "RIGHT", anchor, "LEFT", 0, 0) end
     LayoutCaption(cell, kind)
-    cell:Show()
+    if Safety.Read(cell, "IsShown") ~= true then cell:Show() end
     if kind == "minimize" then NS.WindowControlDelegate.Refresh(cell) end
     return cell
 end
@@ -515,23 +518,21 @@ local function ShowStandaloneMinimize(state, level, besideClose)
     return PlaceCell(button, nil, 22, 22, level, "minimize")
 end
 
-local function PlaceCloseCell(state, width, height, level)
+local function PlaceCloseCell(state, width, height, level, ...)
     local close = DrawnCell(state, "closeCell")
     Policy.Anchor(close, "TOPRIGHT", state.frame, "TOPRIGHT", state.captionX, state.captionY)
     PlaceCell(close, nil, width, height, level, "close")
     Drive(state.close, close)
-    FadeSockets(state)
+    FadeSockets(state, ...)
     return close
 end
 
-function Chrome.ShowCaption(state, level)
-    if state.captionKey then state.captionKey.valid = false end
-    Chrome.SyncMinimize(state)
-    local width, height, room, inset, limit, right, scale = Chrome.CaptionSize(state)
+local function Layout(state, level, mayLeaveFit, ...)
+    local width, height, room, inset, limit, right, scale = Chrome.CaptionSize(state, true, ...)
     local gamepad = NS.Client.IsGamepadUI()
-    if state.fit and (not width or gamepad) then
+    if mayLeaveFit and state.fit and (not width or gamepad) then
         Chrome.LeaveFit(state)
-        width, height, room, inset, limit, right, scale = Chrome.CaptionSize(state)
+        return Layout(state, level, false, Safety.Call(state.frame, "GetChildren"))
     end
     local nativeClose = state.name == "CatalogShopFrame"
     local cells = width and not gamepad and not state.nativeCaption and (nativeClose or FadeNative(state, state.close))
@@ -560,15 +561,12 @@ function Chrome.ShowCaption(state, level)
     end
     NS.CaptionTitles.Fit(state, limit, right, scale)
     state.captionInset, state.captionPath = inset, "cells"
-    for _, native in ipairs({ state.close, state.sizeToggle }) do
-        local nativeLevel = Safety.Read(native, "GetFrameLevel")
-        if type(nativeLevel) == "number" and nativeLevel + 2 > level then level = nativeLevel + 2 end
-    end
+    level = NativeArt.CaptionLevel(state, level)
     local toggle = state.sizeToggle and Safety.Read(state.sizeToggle, "IsShown")
     -- A tight title shrinks all cells alike before one of them gives way.
     local cells = ((state.maximize or toggle) and 1 or 0) + (minimize and 1 or 0)
     if cells > 0 and room < width * cells then width = math.max(18, math.floor(room / cells)) end
-    local close = nativeClose and state.close or PlaceCloseCell(state, width, height, level)
+    local close = nativeClose and state.close or PlaceCloseCell(state, width, height, level, ...)
     local middle = state.sizeToggle and ToggleCell(state, close, width, height, level)
     local maximize = state.maximize
     if maximize and not middle and room >= width * 2 then
@@ -592,8 +590,12 @@ function Chrome.ShowCaption(state, level)
     state.captionKey = state.captionKey or {}
     Policy.Placement(state, state.captionKey, state.captionLevel, CaptionTitle(state.frame))
 end
-
--- Ordinary windows need only their native hooks, next-frame layout and one late settle.
+function Chrome.ShowCaption(state, level)
+    if state.captionKey then state.captionKey.valid = false end
+    Chrome.SyncMinimize(state)
+    if not state.close or not Safety.Read(state.close, "IsShown") then return Layout(state, level, true) end
+    return Layout(state, level, true, Safety.Call(state.frame, "GetChildren"))
+end
 local OPENING_SECONDS = 3
 local opening, finalTimers = {}, {}
 local watcher = CreateFrame("Frame")
@@ -746,7 +748,7 @@ function Chrome.EndFit(state)
         NS.CombatGate.RunOrDefer(fit, function()
             if state.fit == fit then
                 Chrome.LeaveFit(state)
-                if state.frame:IsShown() then NS.WindowControls.Refresh() end
+                if state.frame:IsShown() then NS.WindowControls.RefreshFrame(state.frame) end
             end
         end)
     end
