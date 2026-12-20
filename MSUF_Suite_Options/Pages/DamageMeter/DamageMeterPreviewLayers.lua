@@ -60,7 +60,7 @@ local function Bars(row, c)
     Show(row.track, true)
     Show(row.rowSeparator, c.rowSeparators)
     Show(row.iconSeparator, c.iconSeparator and c.iconStyle ~= 1)
-    Show(row.fillBorder, c.rowBorderMode ~= 1)
+    Show(row.fillBorder, c.rowBorderMode ~= 1 and not row.rimBorder)
     if row.bar.gradientOverlays then
         for key, texture in pairs(row.bar.gradientOverlays) do
             local direction = key:gsub("^gradient", "gradientDir")
@@ -79,7 +79,7 @@ end
 
 local function PaintButtons(preview, win, c)
     local targets, header = preview.targets, c.headerVisible ~= false
-    local shown, any = header and ButtonsShown(preview, c), false
+    local shown, any = header and (win.menuKey == "headerButtonStyle" or ButtonsShown(preview, c)), false
     for key, button in pairs(win.buttons) do
         local visible = shown and button.configuredShown ~= false
         Show(button, visible)
@@ -94,13 +94,14 @@ function Layers.Hover(preview, over)
     over = over == true
     if preview.hovered == over then return end
     preview.hovered = over
-    local win, c = preview.win, P.S.Config("damageMeter")
+    local win = preview.win
+    local c = win and win.menuConfig or P.S.Config("damageMeter")
     if win and preview.targets and c.headerMouseover then PaintButtons(preview, win, c) end
 end
 
 function Layers.Paint(preview, win)
-    local targets, c = preview.targets, P.S.Config("damageMeter")
-    local details = win.detailsSample == true
+    local targets, c = preview.targets, win.menuConfig or P.S.Config("damageMeter")
+    local details = win.detailsSample == true or win.bd and win.bd.open == true
     Show(win.frame, true)
     Show(win.panel, details)
     Show(targets.details, details)
@@ -120,20 +121,21 @@ function Layers.Paint(preview, win)
     Show(targets.tooltip, win.tipShown == true)
     -- Rank numbers have their own switch: they stay with the names switched off.
     local names, values, ranks, icons = c.showNames ~= false, c.showValues ~= false, c.rank, c.iconStyle ~= 1
-    local count = win.sampleCount or #win.rows
+    local count = win.sampleRows or win.sampleCount or #win.rows
     for i, row in ipairs(win.rows) do
         Show(row, (not win.capacity or i <= win.capacity) and i <= count and not details)
         Bars(row, c)
         Show(targets.rows[i].barHit, true)
-        Show(row.iconBorder, icons and c.iconBorder and not row.iconSkinApplied)
+        local showIcon = icons and row.class ~= false
+        Show(row.iconBorder, showIcon and c.iconBorder and not row.iconSkinApplied)
         Show(row.nameText, names)
         Show(row.rankText, ranks)
         Show(row.valueHost or row.valueText, values)
-        Show(row.icon, icons)
+        Show(row.icon, showIcon)
         Show(targets.rows[i].name, names)
         Show(targets.rows[i].rank, ranks)
         Show(targets.rows[i].value, values)
-        Show(targets.rows[i].icon, icons)
+        Show(targets.rows[i].icon, showIcon)
         Layers.Columns(targets.rows[i], row, values)
     end
 end

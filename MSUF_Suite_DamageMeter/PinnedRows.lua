@@ -39,7 +39,7 @@ end
 -- 1 when the window's list starts with the total row, else 0.
 function D.TotalSlot(win, count)
     local kind = win.meterType
-    if not M.style.totalRow or count == 0 or win.capacity < 2 or kind == D.THREAT or NO_TOTAL[kind] then return 0 end
+    if not (win.menuStyle or M.style).totalRow or count == 0 or win.capacity < 2 or kind == D.THREAT or NO_TOTAL[kind] then return 0 end
     return 1
 end
 
@@ -82,12 +82,13 @@ function D.PaintTotal(win, session, count)
     if row.styleGen ~= M.styleGen then D.StyleRow(row) end
     row.index = nil
     if row.class ~= false then StartTotal(row) end
-    D.SetBar(row, 1, 1, false, 1)
+    local handlers = win.menuStyle or D
+    handlers.SetBar(row, 1, 1, false, 1)
     local total = D.Num(session.totalAmount)
     local secret = IsSecret(total)
     if secret or total ~= row.totalText then
         row.totalText = not secret and total or nil
-        row.valueText:SetText(D.AbbreviateInteger(total, secret))
+        row.valueText:SetText(handlers.AbbreviateInteger(total, secret))
     end
     if win.paintedRows < 1 then row:Show() end
     return 1

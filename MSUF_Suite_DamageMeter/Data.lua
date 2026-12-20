@@ -100,16 +100,40 @@ end
 local useFormatter = NS.Client.requiresQuantityTag
 local localizedAbbreviation
 local englishConfigs = {}
-local function AbbreviationOptions(points, locale)
+-- Each precision owns a single formatter function. Both menu samples and
+-- live windows can keep using their own choice without a mutable shared mode.
+local quantity = Enum.SecretTag and Enum.SecretTag.Quantity
+local hasTag = quantity and hassecrettag
+local englishLocale = { locale = "enUS" }
+local function DefaultNumber(value)
+    return AbbreviateNumbers(value)
+end
+local function EnglishNumber(value)
+    return AbbreviateNumbers(value, englishLocale)
+end
+local function NumberFormatter(points, locale)
     points[#points + 1] = { breakpoint = useFormatter and 1 or 0, abbreviation = "",
         significandDivisor = 1, fractionDivisor = 1, abbreviationIsGlobal = false }
-    if not useFormatter then return { locale = locale, breakpointData = points } end
+    if not useFormatter then
+        local options = { locale = locale, breakpointData = points }
+        return function(value) return AbbreviateNumbers(value, options) end
+    end
     local create = C_StringUtil and C_StringUtil.CreateAbbreviatedNumberFormatter
-    if not create then return nil end
-    local formatter = create()
+    local formatter = create and create()
     if not (formatter and formatter.SetBreakpoints and formatter.FormatNumber) then return nil end
     formatter:SetBreakpoints(points)
-    return formatter
+    local fallback = locale and englishLocale or nil
+    -- Rows already classified each amount. Standalone callers such as recap
+    -- and threat supply just the number, which still needs its own check.
+    return function(value, secret)
+        if secret == nil then secret = IsSecret(value) end
+        if secret then
+            if not hasTag or not hasTag(value, quantity) then return AbbreviateNumbers(value, fallback) end
+        elseif value > 0 and value < 1 then
+            value = 0
+        end
+        return formatter:FormatNumber(value)
+    end
 end
 local function LocalizedAbbreviation()
     if localizedAbbreviation then return localizedAbbreviation end
@@ -121,12 +145,12 @@ local function LocalizedAbbreviation()
                 points[#points + 1] = point
             end
         end
-        if #points > 0 or not useFormatter then localizedAbbreviation = AbbreviationOptions(points) end
+        if #points > 0 or not useFormatter then localizedAbbreviation = NumberFormatter(points) end
     end
     return localizedAbbreviation
 end
-local function EnglishAbbreviation()
-    local decimals, kDecimals = M.config.englishDecimals or -1, M.config.englishKDecimals or -1
+local function EnglishAbbreviation(c)
+    local decimals, kDecimals = c.englishDecimals or -1, c.englishKDecimals or -1
     local key = decimals * 10 + kDecimals
     if englishConfigs[key] then return englishConfigs[key] end
     local points = {}
@@ -143,48 +167,20 @@ local function EnglishAbbreviation()
                 significandDivisor = unit[1] / fraction, fractionDivisor = fraction, abbreviationIsGlobal = false }
         end
     end
-    englishConfigs[key] = AbbreviationOptions(points, "enUS")
+    englishConfigs[key] = NumberFormatter(points, "enUS")
     return englishConfigs[key]
 end
 
--- Pick the two row formatters on a style change. A localized integer
--- never needs a custom breakpoint. Older clients take cached raw options.
-local quantity = Enum.SecretTag and Enum.SecretTag.Quantity
-local hasTag = quantity and hassecrettag
-local englishLocale = { locale = "enUS" }
-local formatter, options
-local function DefaultNumber(value)
-    return AbbreviateNumbers(value)
-end
-local function WithOptions(value)
-    return AbbreviateNumbers(value, options)
-end
--- Rows already classified each amount. Standalone callers such as recap
--- and threat supply just the number, which still needs its own check.
-local function QuantityNumber(value, secret)
-    if secret == nil then secret = IsSecret(value) end
-    if secret then
-        if not hasTag or not hasTag(value, quantity) then return AbbreviateNumbers(value, options) end
-    elseif value > 0 and value < 1 then
-        value = 0
-    end
-    return formatter:FormatNumber(value)
-end
-
+-- A localized integer never needs a custom breakpoint.
 D.AbbreviateRate, D.AbbreviateInteger = DefaultNumber, DefaultNumber
-function D.ConfigureAbbreviation()
-    local english = M.config.englishNumbers
-    local config
-    if english then config = EnglishAbbreviation() else config = LocalizedAbbreviation() end
-    if useFormatter then
-        formatter = config
-        options = english and englishLocale or nil
+function D.ConfigureAbbreviation(target, c)
+    target, c = target or D, c or M.config
+    if c.englishNumbers then
+        local rate = EnglishAbbreviation(c) or EnglishNumber
+        target.AbbreviateRate, target.AbbreviateInteger = rate, rate
     else
-        options = config
+        target.AbbreviateRate, target.AbbreviateInteger = LocalizedAbbreviation() or DefaultNumber, DefaultNumber
     end
-    local rate = formatter and QuantityNumber or options and WithOptions or DefaultNumber
-    D.AbbreviateRate = rate
-    D.AbbreviateInteger = english and rate or DefaultNumber
 end
 
 -- Other files capture this function at load time, before the first style.
@@ -596,7 +592,7 @@ local function BuildTargets(win)
                     -- The enemy entry's spell total is the amount represented
                     -- by this attacker row in the native meter.
                     local amount = spell.totalAmount
-                    if not Public(amount) or not Finite(amount) then return nil end
+                    if IsSecret(amount) or type(amount) ~= "number" or amount - amount ~= 0 then return nil end
                     if amount > 0 then
                         local player = players[playerName]
                         if not player then

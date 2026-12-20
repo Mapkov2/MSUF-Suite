@@ -33,7 +33,7 @@ local SLUG = NS.FontRendering.SLUG
 -- A dropdown draft belongs to one sample window. Never replace the live cache or its fill and number handlers.
 function D.BuildStyle(draft)
     local c, style = draft or M.config, draft and {} or M.style or {}
-    if not draft then D.ConfigureAbbreviation() end
+    D.ConfigureAbbreviation(draft and style, c)
     style.font = S.ResolveFont(c.font)
     style.outline = OUTLINED[c.outline] or ""
     style.rendering = c.rendering
@@ -70,12 +70,10 @@ function D.BuildStyle(draft)
         c.rank, c.numberFormat, c.valueOrder, c.valueSeparator, c.percent, c.showPlayer
     style.emphasis = c.markSelf or c.valueHeat
     style.markSelf, style.valueHeat, style.totalRow = c.markSelf, c.valueHeat, c.totalRow
-    D.BuildValuePlan(style)
+    D.BuildValuePlan(style, c)
     style.smoothFill = c.smoothFill == NS.DamageMeterSmoothFill.ON
-    if not draft then
-        M.style = style
-        D.UseBarFill(style.smoothFill)
-    end
+    if not draft then M.style = style end
+    D.UseBarFill(style.smoothFill, draft and style)
     return style
 end
 

@@ -166,6 +166,34 @@ do
 end
 S.DamageMeterDrawMenuPreview(stage, 1, false)
 assert(not win.panel:IsShown(), "detail sample remained over main rows")
+-- Reuse the same panel and tip across hovers, without advancing the live style generation.
+do
+    c.hoverTooltip = true
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+    local draft, gen, savedFont = {}, M.styleGen, win.panel.title.font[1]
+    for key, value in pairs(c) do draft[key] = value end
+    draft.detailsFont, draft.detailsOutline = "Fonts\\MORPHEUS.TTF", 3
+    S.DamageMeterDrawMenuPreview(stage, 1, true, nil, draft)
+    for _, label in ipairs({ win.panel.title, win.panel.spellsTab.text, win.panel.targetsTab.text, win.panel.message }) do
+        assert(label.font[1] == draft.detailsFont and label.font[3] == "THICKOUTLINE", "breakdown ignored hovered details font")
+    end
+    assert(win.bdRows[1].nameText.font[1] == draft.detailsFont, "spell rows ignored hovered details font")
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    assert(win.bdRows[1].nameText.font[1] == savedFont, "spell rows retained a hovered font")
+    assert(win.panel.title.font[1] == savedFont and win.panel.spellsTab.text.font[3] == "", "breakdown retained a hovered font")
+    for anchor = 3, 4 do
+        draft.tooltipAnchor = anchor
+        S.DamageMeterDrawMenuPreview(stage, 1, false, "hover", draft)
+        assert(win.sampleTip.title.font[1] == draft.detailsFont and win.sampleTip.rows[1].nameText.font[1] == draft.detailsFont,
+            "tooltip ignored hovered details font")
+        local point = win.sampleTip.points[1]
+        assert(point[2] == win.frame and point[1] == (anchor == 3 and "TOPRIGHT" or "TOPLEFT"), "hover ignored tooltip position")
+    end
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+    assert(win.sampleTip.rows[1].nameText.font[1] == savedFont, "tooltip retained a hovered font")
+    assert(win.sampleTip.points[1][2] == row and M.styleGen == gen and c.tooltipAnchor == 1 and c.detailsFont == "",
+        "tooltip position or saved settings changed after preview")
+end
 -- Sample players carry the player's realm: Show server names shows it in the rows, the hover
 -- tooltip and the breakdown title, the name length acts on the longer name; off, D.Short drops it.
 -- WoW Forever's sample players keep the bare name (owner 2026-12-11).

@@ -42,12 +42,13 @@ function E.Open(preview, handle)
 end
 
 -- The keys of the X and Y a handle's element stands at (nil: not placed now).
-function E.PlacedKeys(preview, handle)
+function E.PlacedKeys(preview, handle, config)
     local prefix = handle and handle.offsetPrefix
     if not prefix then return end
     if prefix == "screenWindow" then
         prefix = "w" .. preview.selected()
-        if P.Get(ID, prefix .. "AnchorWindow") ~= 1 or preview.selected() > P.Get(ID, "windowCount") then return end
+        local c = config or P.S.Config(ID)
+        if c[prefix .. "AnchorWindow"] ~= 1 or preview.selected() > c.windowCount then return end
     elseif prefix == "screenTimer" then
         if P.Get(ID, "timerAnchor") ~= 1 then return end
         prefix = "timer"
@@ -197,7 +198,7 @@ end
 function E.PlaceButtonGroup(preview, win)
     local group = preview.buttonGroup
     if not group then return end
-    local c = P.S.Config(ID)
+    local c = win.menuConfig or P.S.Config(ID)
     local size, count = math.min(c.headerIconSize, c.headerHeight), 0
     for key, button in pairs(win.buttons) do
         if key ~= "sessionToggle" and button.configuredShown ~= false then count = count + 1 end
@@ -363,5 +364,6 @@ function E.Refresh(preview)
         if handle ~= active then Anchor(handle) end
     end
     local selected = preview.viewport._selectedHandle
+    if selected and preview.win and preview.win.menuConfig and not selected:IsVisible() then return end
     E.Select(preview, selected and selected:IsVisible() and selected or nil)
 end

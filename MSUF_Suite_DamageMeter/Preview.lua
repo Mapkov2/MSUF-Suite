@@ -87,7 +87,7 @@ D.previewSample, D.previewCounts = screen, screenCounts
 local function PaintRows(win, elapsed)
     local session = win.sampleFight
     local players = Players(session, win.sampleCount or #CLASS, elapsed or 0, D.countOnly[win.meterType])
-    local top = M.style.totalRow and D.PaintTotal(win, session, #players) or 0
+    local top = (win.menuStyle or M.style).totalRow and D.PaintTotal(win, session, #players) or 0
     for i, row in ipairs(win.rows) do
         local player = i > top and players[i - top]
         if player then D.PaintSource(row, player, i - top, session, win, nil, win.menuStyle) end
@@ -195,7 +195,8 @@ local function PreviewFight(win)
     else
         D.UpdateTitle(win)
     end
-    D.SetTimerText(win, M.style.headerClock and not win.hideHeaderTimer and not win.overall and (win.previewDuration or SAMPLE_SECONDS) or nil)
+    local shown = (win.menuStyle or M.style).headerClock and not win.hideHeaderTimer and not win.overall
+    D.SetTimerText(win, shown and (win.previewDuration or win.sampleSeconds or SAMPLE_SECONDS) or nil)
 end
 
 function D.SelectPreviewSession(win, value, sessionID, duration)
@@ -219,6 +220,7 @@ local function TipFrame(win, parent)
     tip = S.CreateFrame("Frame", nil, parent)
     tip:SetWidth(TIP_WIDTH)
     local background = S.CreateTexture(tip, nil, "BACKGROUND")
+    tip.bg = background
     background:SetAllPoints(tip)
     background:SetColorTexture(.05, .05, .05, .92)
     tip.title = S.CreateFontString(tip, nil, "OVERLAY")
@@ -235,7 +237,7 @@ local function TipRows(tip, win, player, count)
         local row = tip.rows[i]
         if i <= count then
             if not row then
-                row = D.CreateRow(tip, nil, "tip")
+                row = D.CreateRow(tip, win, "tip")
                 tip.rows[i] = row
             end
             local y = -(TIP_PAD + 18 + (i - 1) * TIP_ROW)
@@ -258,11 +260,12 @@ local function HoverTip(win, parent, shown)
         return
     end
     tip = TipFrame(win, parent)
+    D.ShapeTip(tip, win.menuStyle or M.style)
     tip:SetFrameLevel(win.frame:GetFrameLevel() + 30)
     D.FontStyle(tip.title, 12, "details", win.menuStyle)
     tip.title:ClearAllPoints()
-    tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, -TIP_PAD + M.style.baseline)
-    tip.title:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, -TIP_PAD + M.style.baseline)
+    tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, -TIP_PAD + (win.menuStyle or M.style).baseline)
+    tip.title:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, -TIP_PAD + (win.menuStyle or M.style).baseline)
     local players = win.sampleFight.combatSources
     local player = players and players[1] or Source(1)
     tip.title:SetFormattedText("%s - %s", D.Short(player.name), D.TypeName(win.meterType))
@@ -298,39 +301,64 @@ local function HoldTip(win, parent)
     frame:SetPoint("TOPLEFT", parent, "TOPLEFT", -left, top)
 end
 
+-- Role, combat and keystone menus put "Keep selected meter" before the meter list.
+local function SampleMeter(c, keys, key)
+    if key and (key == keys.RoleTank or key == keys.RoleHealer or key == keys.RoleDamager
+        or key == keys.MythicType or key == keys.CombatType or key == keys.WipeType) and c[key] > 1 then
+        return c[key] - 2
+    end
+    return c[keys.Type] - 1
+end
+
+-- Keep the sample fight chosen from the header across a temporary Fight dropdown trial.
+local function SampleSession(win, index, key, value)
+    local stored = M.config[key]
+    if win.index ~= index or win.savedPreviewSession ~= stored then
+        win.savedPreviewSession, win.cfgSession = stored, stored
+        win.sessionID, win.previewDuration, win.beforeSession = nil, nil, nil
+    end
+    if value ~= stored then
+        win.beforeSession = win.beforeSession or { win.cfgSession, win.sessionID, win.previewDuration }
+        win.cfgSession, win.sessionID, win.previewDuration = value, nil, nil
+    elseif win.beforeSession then
+        local before = win.beforeSession
+        win.cfgSession, win.sessionID, win.previewDuration = before[1], before[2], before[3]
+        win.beforeSession = nil
+    end
+    win.overall = win.cfgSession == D.SESSION.OVERALL
+end
+
 -- kind: the page's sample ("details", "hover", "raid" or nil); details stays the breakdown flag.
-function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft)
+function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
     Style()
     local win = parent.damageMeterMenuPreview or Create(parent, index)
     details = details == true
     kind = details and "details" or kind
+    -- Menu/DropdownPreview reuses the draft table as focus moves between choices.
     if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details or win.previewSample ~= kind
-        or win.menuConfig ~= draft then
-        win.menuConfig = draft
+        or draft or win.menuConfig then
+        win.menuConfig, win.menuKey = draft, key
         win.menuStyle = draft and D.BuildStyle(draft) or nil
         win.detailsSample, win.previewSample, win.previewRaid = details, kind, kind == "raid"
         local c, keys = draft or M.config, D.KEYS[index]
-        local savedSession = c[keys.Session]
-        if win.index ~= index or win.savedPreviewSession ~= savedSession then
-            win.savedPreviewSession, win.cfgSession = savedSession, savedSession
-            win.sessionID, win.previewDuration = nil, nil
-            win.overall = savedSession == D.SESSION.OVERALL
-        end
-        win.index, win.meterType, win.ownSpells = index, c[keys.Type] - 1, c[keys.OwnSpells] == true
+        SampleSession(win, index, keys.Session, c[keys.Session])
+        win.index, win.meterType, win.ownSpells = index, SampleMeter(c, keys, key), c[keys.OwnSpells] == true
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
         win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS
         local rows = win.sampleCount + D.TotalSlot(win, win.sampleCount)
+        win.sampleRows = rows
         EnsureRows(win, rows)
         D.LayoutMenuTimer(win, parent)
         PreviewFight(win)
         -- Turning smooth fill on shows it: the bars ease in from empty.
-        if M.style.smoothFill and not win.smoothShown then
+        local smooth = (win.menuStyle or M.style).smoothFill
+        if smooth and not win.smoothShown then
             for _, row in ipairs(win.rows) do row.bar:SetValue(0) end
         end
-        win.smoothShown = M.style.smoothFill
+        win.smoothShown = smooth
         for i, row in ipairs(win.rows) do
             D.AnchorRow(row, win.body, i)
             D.StyleRow(row)
@@ -410,6 +438,7 @@ end
 -- the menu sample's rows repainted. Pass the second result to the remaining windows of this tick.
 function S.DamageMeterTickMenuPreview(win, seconds, elapsed, due)
     if not (win and win.menuPreview and seconds) then return end
+    win.sampleSeconds = seconds
     if due == nil then
         screen.durationSeconds = seconds
         due = elapsed ~= nil and Due(elapsed)
@@ -419,7 +448,7 @@ function S.DamageMeterTickMenuPreview(win, seconds, elapsed, due)
     end
     local painted = due and not win.bd.open
     if painted then PaintRows(win, elapsed) end
-    if M.style.headerClock and not win.hideHeaderTimer and not win.overall then D.SetTimerText(win, seconds) end
+    if (win.menuStyle or M.style).headerClock and not win.hideHeaderTimer and not win.overall then D.SetTimerText(win, win.previewDuration or seconds) end
     local frame, c = win.sampleTimer, win.menuConfig or M.config
     if frame and win.previewTimerShown and frame.text then
         -- One write per shown change (D.LayoutMenuTimer clears the memo when it writes).

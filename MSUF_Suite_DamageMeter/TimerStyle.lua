@@ -18,8 +18,8 @@ end
 
 -- STYLE > Shapes: the timer box takes the control shape of its height (a pill or slanted caps; nil while square),
 -- its border the shape's edge. Reshapes only when the geometry changed; returns it.
-local function ShapeTimer(frame, height)
-    local style, skin = M.style, P.NS.Skin
+local function ShapeTimer(frame, height, style)
+    local skin = P.NS.Skin
     local shape = style.windowShape and skin.GetOwnedControlGeometry(height, style.shapeFamily, style.shapeLean) or nil
     if frame.shape ~= shape then
         skin.ShapeOwnedTexture(frame.background, shape)
@@ -35,11 +35,12 @@ end
 
 function D.PaintTimerStyle(frame, config, style)
     local c = config or M.config
+    style = style or M.style
     local width = c.timerDecimals and 5.5 or 4
     if c.timerFormat and c.timerFormat ~= D.TIMER_FORMAT.PLAIN then width = width + 1 end
     frame:SetSize(c.timerSize * width, c.timerSize + 8)
     local r, g, b = S.RGB(c.timerBackground)
-    local shaped = ShapeTimer(frame, c.timerSize + 8) ~= nil
+    local shaped = ShapeTimer(frame, c.timerSize + 8, style) ~= nil
     if shaped then
         frame.background:SetVertexColor(r, g, b, c.timerBackgroundAlpha / 100)
     else
@@ -56,14 +57,15 @@ function D.PaintTimerStyle(frame, config, style)
     frame.dim = c.timerDesaturate and r * .299 + g * .587 + b * .114 or nil
     D.FontStyle(frame.text, c.timerSize, "timer", style)
     frame.text:ClearAllPoints()
-    frame.text:SetPoint("LEFT", frame, "LEFT", 4, M.style.baseline)
-    frame.text:SetPoint("RIGHT", frame, "RIGHT", -4, M.style.baseline)
+    frame.text:SetPoint("LEFT", frame, "LEFT", 4, style.baseline)
+    frame.text:SetPoint("RIGHT", frame, "RIGHT", -4, style.baseline)
     frame.text:SetJustifyH(ALIGN[c.timerAlign] or "CENTER")
     frame.textR, frame.textG, frame.textB = nil, nil, nil
 end
 
 function D.AnchorTimer(frame, win)
-    local c, anchor = M.config, M.config.timerAnchor
+    local c = win and win.menuConfig or M.config
+    local anchor = c.timerAnchor
     frame:ClearAllPoints()
     if CORNERS[anchor] and win then
         local target = anchor <= 3 and c.headerVisible ~= false and win.header or win.frame
@@ -107,7 +109,8 @@ function D.LayoutMenuTimer(win, parent)
         left, right = math.min(left, x), math.max(right, x + tw)
         top, bottom = math.min(top, y), math.max(bottom, y + th)
         frame.previewX, frame.previewY = x, y
-        frame.text:SetText(D.CombatClock(95, c.timerFormat, c.timerDecimals and 0 or nil))
+        local seconds = win.sampleSeconds or 95
+        D.SetCombatClock(frame.text, seconds, c.timerFormat, c.timerDecimals and math.floor(seconds % 1 * 10) or nil)
         frame.clockSecond = nil
         frame.text:SetTextColor(frame.liveR, frame.liveG, frame.liveB)
         frame:Show()

@@ -212,15 +212,15 @@ function D.ApplyScale(win)
     end
 end
 
-function D.Capacity(height)
-    local style = M.style
-    local capacity = floor((height - M.style.headerSpace - 2 + style.spacing) / (style.barHeight + style.spacing))
+function D.Capacity(height, style)
+    style = style or M.style
+    local capacity = floor((height - style.headerSpace - 2 + style.spacing) / (style.barHeight + style.spacing))
     return capacity < 0 and 0 or capacity > 40 and 40 or capacity
 end
 
 -- The options preview's "In a raid" sample (win.previewRaid, Preview.lua) counts as a raid.
 function D.RaidRows(win)
-    local rows = (M.inRaid or win.previewRaid) and M.config[D.KEYS[win.index].RaidRows]
+    local rows = (M.inRaid or win.previewRaid) and (win.menuConfig or M.config)[D.KEYS[win.index].RaidRows]
     return Finite(rows) and rows > 0 and rows or nil
 end
 
@@ -233,26 +233,26 @@ local function HeaderSlots(c, meterType)
 end
 
 local function SessionToggleWidth(win)
-    return M.config.headerSessionShortcuts and win.meterType ~= D.THREAT and 12 or 0
+    return (win.menuConfig or M.config).headerSessionShortcuts and win.meterType ~= D.THREAT and 12 or 0
 end
 
 local function PositionHeaderText(win, buttonsShown)
-    local c = M.config
+    local c, style = win.menuConfig or M.config, win.menuStyle or M.style
     local size = min(c.headerIconSize, c.headerHeight)
     local occupied = buttonsShown and (HeaderSlots(c, win.meterType) * (size + 2) + SessionToggleWidth(win)) or 0
     local timerRight = -5 - occupied
     local timerSize = c.headerTimerSize > 0 and c.headerTimerSize or c.headerFontSize
     win.hideHeaderTimer = c[D.KEYS[win.index].HideHeaderTimer]
-    local titleSpace = M.style.headerClock and not win.hideHeaderTimer and (timerSize * 3 + 4) or 0
+    local titleSpace = style.headerClock and not win.hideHeaderTimer and (timerSize * 3 + 4) or 0
     win.title:ClearAllPoints()
     win.timer:ClearAllPoints()
-    win.timer:SetPoint("RIGHT", win.header, "RIGHT", timerRight + c.headerTimerOffsetX, M.style.baseline + c.headerTimerOffsetY)
-    win.title:SetPoint("LEFT", win.header, "LEFT", 6 + c.titleOffsetX, M.style.baseline + c.titleOffsetY)
-    win.title:SetPoint("RIGHT", win.header, "RIGHT", timerRight - titleSpace + c.titleOffsetX, M.style.baseline + c.titleOffsetY)
+    win.timer:SetPoint("RIGHT", win.header, "RIGHT", timerRight + c.headerTimerOffsetX, style.baseline + c.headerTimerOffsetY)
+    win.title:SetPoint("LEFT", win.header, "LEFT", 6 + c.titleOffsetX, style.baseline + c.titleOffsetY)
+    win.title:SetPoint("RIGHT", win.header, "RIGHT", timerRight - titleSpace + c.titleOffsetX, style.baseline + c.titleOffsetY)
 end
 
 local function ApplyHeaderControls(win, layoutChanged)
-    local c = M.config
+    local c = win.menuConfig or M.config
     local shown = not c.headerMouseover or win.hover or M.forced or win.menuPreview
     local alpha = shown and 1 or 0
     if alpha ~= win.buttonAlpha then
@@ -273,7 +273,7 @@ local function PaintHeaderAtlas(button, dark)
 end
 
 local function StyleSessionToggle(win, occupied, r, g, b)
-    local c, width = M.config, SessionToggleWidth(win)
+    local c, width = win.menuConfig or M.config, SessionToggleWidth(win)
     local button = win.buttons.sessionToggle
     button.configuredShown = c.headerVisible ~= false and width > 0
     button:SetShown(button.configuredShown)
@@ -284,7 +284,7 @@ local function StyleSessionToggle(win, occupied, r, g, b)
     D.FontStyle(button.label, max(8, c.headerFontSize - 1), "header", win.menuStyle)
     button.label:SetTextColor(r, g, b)
     button.label:ClearAllPoints()
-    button.label:SetPoint("CENTER", button, "CENTER", 0, M.style.baseline)
+    button.label:SetPoint("CENTER", button, "CENTER", 0, (win.menuStyle or M.style).baseline)
 end
 
 function D.StyleHeader(win)
@@ -318,7 +318,7 @@ function D.StyleHeader(win)
             D.FontStyle(button.label, c[kind .. "Size"] > 0 and max(8, floor(elementSize * .6)) or max(8, c.headerFontSize - 1), "header", win.menuStyle)
             button.label:SetTextColor(glyphR, glyphG, glyphB)
             button.label:ClearAllPoints()
-            button.label:SetPoint("CENTER", button, "CENTER", 0, M.style.baseline)
+            button.label:SetPoint("CENTER", button, "CENTER", 0, (win.menuStyle or M.style).baseline)
         end
         if button.bars then
             local width, thick = elementSize * .7, max(1, floor(elementSize / 9 + .5))
@@ -381,9 +381,9 @@ function D.StyleWindowLayout(win)
     D.FontStyle(win.status, style.leftSize, nil, style)
     win.status:SetTextColor(.8, .8, .8)
     win.status:ClearAllPoints()
-    win.status:SetPoint("LEFT", body, "LEFT", 8, M.style.baseline)
-    win.status:SetPoint("RIGHT", body, "RIGHT", -8, M.style.baseline)
-    win.capacity = rows or D.Capacity(height)
+    win.status:SetPoint("LEFT", body, "LEFT", 8, style.baseline)
+    win.status:SetPoint("RIGHT", body, "RIGHT", -8, style.baseline)
+    win.capacity = rows or D.Capacity(height, style)
     for slot, row in pairs(win.rows) do D.AnchorRow(row, body, slot) end
     -- Keep the current fade state through a style refresh. Resetting it would
     -- make ApplyHover fetch and paint once before Refresh's batched paint.
@@ -409,7 +409,7 @@ function D.UpdateTitle(win)
         if enemy then text = format("%s - %s", text, enemy) end
     elseif win.overall then
         local overall = S.BlizzardText("DAMAGE_METER_OVERALL_SESSION", "Overall")
-        text = M.config.overallTitlePrefix and format("%s %s", overall, text) or format("%s (%s)", text, overall)
+        text = (win.menuConfig or M.config).overallTitlePrefix and format("%s %s", overall, text) or format("%s (%s)", text, overall)
     end
     if text ~= win.titleText then
         win.titleText = text

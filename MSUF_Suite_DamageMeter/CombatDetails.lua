@@ -340,7 +340,7 @@ end
 
 function D.PositionTip(frame, win, row)
     frame:ClearAllPoints()
-    local anchor = M.config.tooltipAnchor
+    local anchor = (win.menuConfig or M.config).tooltipAnchor
     if anchor == 2 then frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     elseif anchor == 3 then frame:SetPoint("TOPRIGHT", win.frame, "TOPLEFT", -4, 0)
     elseif anchor == 4 then frame:SetPoint("TOPLEFT", win.frame, "TOPRIGHT", 4, 0)

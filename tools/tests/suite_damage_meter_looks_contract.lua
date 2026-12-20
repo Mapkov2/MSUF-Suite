@@ -186,7 +186,20 @@ local function CheckBoard(width, count)
         local _, _, _, x, y = slot:GetPoint()
         Check(y ~= row or x >= right, "window labels overlap")
         right, row = x + math.max(slot:GetWidth(), slot.label:GetWidth()), y
-        Check(right <= width + 0.01 and -y + slot:GetHeight() <= board.contentHeight, "window " .. i .. " is clipped")
+        local fits = x >= -0.01 and right <= width + 0.01
+        -- Manual zoom may exceed the clip. Both edges must be reachable by
+        -- panning the actual stage, while Fit must show the entire window.
+        if not fits and board.zoom.hand and board.zoom.current > 1 then
+            local pan = board.zoom.input
+            local offset = (slot:GetWidth() - width) / 2
+            assert(pan:Move(offset, 0))
+            local left = x + select(4, board.origin:GetPoint())
+            assert(pan:Move(-offset, 0))
+            local edge = right + select(4, board.origin:GetPoint())
+            assert(pan:Move(0, 0))
+            fits = math.abs(left) < .01 and math.abs(edge - width) < .01
+        end
+        Check(fits and -y + slot:GetHeight() <= board.contentHeight, "window " .. i .. " is clipped")
     end
 end
 if flavor == "Forever" then
@@ -568,6 +581,80 @@ for index = #chips, 1, -1 do
     Check(preview.sample == chips[index].sample, "a Show me chip did not pick its sample")
 end
 Check(preview.sample == nil, "Normal did not clear the sample")
+-- Exercise real popup events through the window editor, including two choices in one open list.
+if P.supportsDropdownPreview then
+    local config = P.S.Config(ID)
+    local function Open(key)
+        assert(mod.nav.Reveal(key, { quiet = true }), key)
+        mw:RunTimers(200)
+        for _, field in ipairs(world.widgets.frames) do
+            local row = field._msufSuiteEditorRow
+            if row and row.id == key and field:IsVisible() and field._msuf2DropdownField then
+                assert(field._msuf2DropdownPaint, key)
+                field:Click("LeftButton")
+                local entries = {}
+                for _, item in ipairs(world.widgets.frames) do
+                    if item._msuf2Owner == field and item:IsVisible() then
+                        entries[item._msuf2Value] = item
+                    end
+                end
+                return entries, field
+            end
+        end
+        error(key)
+    end
+    local win = preview.win
+    local function Hover(items, value)
+        local entry = assert(items[value], "missing choice " .. tostring(value))
+        MenuWorld.FireScript(entry, "OnEnter")
+        mw:RunTimers(100)
+        MenuWorld.FireScript(entry, "OnLeave")
+    end
+    local original = win.rows[1].nameText:GetFont()
+    local items, field = Open("font")
+    local saved = config.font
+    for _, value in ipairs({ "Fonts\\ARIALN.TTF", "Fonts\\2002B.TTF" }) do
+        Hover(items, value)
+        assert(win.rows[1].nameText:GetFont() == value and win.title:GetFont() == value, "font trial " .. value)
+        assert(field:GetValue() == saved and config.font == saved)
+    end
+    P.W.CloseDropdown()
+    assert(win.rows[1].nameText:GetFont() == original and not win.menuStyle)
+    items = Open("namesFont")
+    local title = win.title:GetFont()
+    Hover(items, "Fonts\\ARIALN.TTF")
+    assert(win.rows[1].nameText:GetFont() == "Fonts\\ARIALN.TTF", "name font did not override the meter")
+    assert(win.title:GetFont() == title and not config.namesFontCustom)
+    P.W.CloseDropdown()
+    items = Open("iconStyle")
+    local selected = preview.viewport._selectedHandle
+    Hover(items, 1)
+    assert(not win.rows[1].icon:IsShown() and not preview.targets.rows[1].icon:IsShown())
+    Hover(items, 3)
+    assert(win.rows[1].icon:IsShown() and win.rows[1].iconKey == win.rows[1].class)
+    P.W.CloseDropdown()
+    assert(preview.viewport._selectedHandle == selected and type(win.rows[1].iconKey) == "number")
+    items = Open("headerButtonStyle")
+    P.MeterPreviewLayers.Reveal(preview, nil)
+    P.MeterPreviewEditor.Select(preview, nil)
+    Hover(items, 2)
+    assert(win.buttons.settings:IsShown() and win.buttons.settings.darkGlyph)
+    P.W.CloseDropdown()
+    assert(not win.buttons.settings.darkGlyph and win.buttons.settings:IsShown() == (not config.headerMouseover))
+    items = Open("w1Type")
+    local stored = config.w1Type
+    Hover(items, 1)
+    assert(win.meterType == 0)
+    Hover(items, 2)
+    assert(win.meterType == 1 and config.w1Type == stored)
+    MenuWorld.FireScript(items[2], "OnClick")
+    mw:RunTimers(200)
+    assert(config.w1Type == 2 and win.meterType == 1 and not win.menuStyle)
+    assert(M.Undo())
+    mw:RunTimers(200)
+    assert(P.Get(ID, "w1Type") == stored and win.meterType == stored - 1)
+end
+
 -- A narrow editor: the chips wrap inside the column and the sample's height counts every line.
 ui.body:SetSize(800, 700)
 ui:Layout()

@@ -89,7 +89,7 @@ local function PlaceValueColumn(text, reference, point, x, y, width, size, style
 end
 
 local function StyleValueColumns(row, vx, vy, size)
-    local style, c, win = row.menuStyle or M.style, M.config, row.win
+    local style, c, win = row.menuStyle or M.style, row.menuConfig or M.config, row.win
     local meterType = win and win.meterType
     local enabled = row.kind == "list" and win and COLUMNS and style.numberFormat == COLUMNS
         and meterType ~= THREAT and meterType ~= DEATHS
@@ -181,9 +181,10 @@ function D.CreateRow(parent, win, kind)
 end
 
 function D.AnchorRow(row, parent, slot)
-    local offset = -(slot - 1) * (M.style.barHeight + M.style.spacing)
+    local style, c = row.win and row.win.menuStyle or M.style, row.win and row.win.menuConfig or M.config
+    local offset = -(slot - 1) * (style.barHeight + style.spacing)
     local x, y = 0, 0
-    if row.kind == "list" then x, y = M.config.barsOffsetX, M.config.barsOffsetY end
+    if row.kind == "list" then x, y = c.barsOffsetX, c.barsOffsetY end
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, offset + y)
     row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", x, offset + y)
@@ -192,7 +193,7 @@ end
 function D.ClearMemo(row)
     row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.iconShown, row.spellID = nil, nil, nil, nil, nil, nil, nil
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
-    row.percentPainted = nil
+    row.percentPainted, row.heatGen = nil, nil
     row.mMax, row.mVal, row.full, row.mDeath = nil, nil, nil, nil
 end
 
@@ -277,7 +278,7 @@ local function StyleRowBorder(row, hasIcon)
 end
 
 local function StyleRowText(row, list, left, right)
-    local style, c = row.menuStyle or M.style, M.config
+    local style, c = row.menuStyle or M.style, row.menuConfig or M.config
     local nx, ny = list and c.nameOffsetX or 0, list and c.nameOffsetY or 0
     local vx, vy = list and c.valueOffsetX or 0, list and c.valueOffsetY or 0
     local rank, name, value, bar = row.rankText, row.nameText, row.valueText, row.bar
@@ -359,7 +360,7 @@ end
 
 D.ValueColor = ValueColor
 function D.RowColors(row, class)
-    local style = M.style
+    local style = row.menuStyle or M.style
     local r, g, b
     if class ~= "" then r, g, b = S.ClassRGB(class) end
     if style.classColors and r then
@@ -387,7 +388,7 @@ function D.UnitIcon(row, spec, class, iconStyle)
     local key = bySpec and spec or class
     if key == row.iconKey then return end
     row.iconKey = key
-    local icon, zoom = row.icon, M.style.zoom
+    local icon, zoom = row.icon, (row.menuStyle or M.style).zoom
     if bySpec then
         icon:SetTexture(spec)
         icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
@@ -484,11 +485,11 @@ local function SetSmoothBar(row, maxValue, value, tagged, rank)
     bar:SetValue(Num(value), fillInterpolation)
 end
 
--- D.SetBar is picked when the style is built (Controller.lua BuildStyle), so
--- the paint path takes no per-row branch.
-function D.UseBarFill(smooth)
-    fillInterpolation = smooth and Enum.StatusBarInterpolation.ExponentialEaseOut or nil
-    D.SetBar = smooth and SetSmoothBar or SetPlainBar
+-- A preview owns its fill handler. The interpolation enum is constant.
+function D.UseBarFill(smooth, target)
+    if smooth then fillInterpolation = Enum.StatusBarInterpolation.ExponentialEaseOut end
+    target = target or D
+    target.SetBar = smooth and SetSmoothBar or SetPlainBar
 end
 D.SetBar = SetPlainBar
 
@@ -505,11 +506,11 @@ local function PaintValueColumns(row, meterType, total, rate, denominator, secre
     local percent
     if showPercent then percent = Percent(total, denominator, secretTotal) end
     if secretTotal or row.mA ~= total then
-        row.valueText:SetText(D.AbbreviateInteger(total, secretTotal))
+        row.valueText:SetText((row.menuStyle or D).AbbreviateInteger(total, secretTotal))
         row.mA = not secretTotal and total or nil
     end
     if not countOnly[meterType] and (secretRate or row.mB ~= rate) then
-        row.rateText:SetText(D.AbbreviateRate(rate, secretRate))
+        row.rateText:SetText((row.menuStyle or D).AbbreviateRate(rate, secretRate))
         row.mB = not secretRate and rate or nil
     end
     if not row.percentPainted or row.mP ~= percent then
@@ -520,8 +521,9 @@ end
 
 -- Compile the main list's text visibility and the four custom layouts.
 -- Missing switches in legacy profiles mean visible. Details use their own text.
-function D.BuildValuePlan(style)
-    style.showNames, style.showValues = M.config.showNames ~= false, M.config.showValues ~= false
+function D.BuildValuePlan(style, c)
+    c = c or M.config
+    style.showNames, style.showValues = c.showNames ~= false, c.showValues ~= false
     style.customValues = nil
     if style.numberFormat ~= CUSTOM then return end
     local order = customOrders[style.valueOrder] or customOrders[1]
@@ -552,9 +554,9 @@ local function SetCustomValueText(row, meterType, total, rate, denominator, styl
     else
         row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     end
-    local totalText = D.AbbreviateInteger(total, secretTotal)
+    local totalText = (row.menuStyle or D).AbbreviateInteger(total, secretTotal)
     local rateText
-    if not counts then rateText = D.AbbreviateRate(rate, secretRate) end
+    if not counts then rateText = (row.menuStyle or D).AbbreviateRate(rate, secretRate) end
     local percentText = percent and percents[percent]
     row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
 end
@@ -582,20 +584,17 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
         return SetCustomValueText(row, meterType, total, perSecond, denominator, style, alwaysPercent, secretTotal, secretRate)
     end
     -- Keep each value with its own secret flag and formatter when swapping DPS/HPS.
-    local a, secretA, fmtA = total, secretTotal, D.AbbreviateInteger
+    local numbers = row.menuStyle or D
+    local a, secretA, fmtA = total, secretTotal, numbers.AbbreviateInteger
     local b, secretB, fmtB
     if not countOnly[meterType] then
         if fmt == RATE_ONLY or perSecondType[meterType] then
             if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then
                 b, secretB, fmtB = a, secretA, fmtA
             end
-            a = perSecond
-            secretA = secretRate
-            fmtA = D.AbbreviateRate
+            a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
         elseif fmt ~= PRIMARY_ONLY then
-            b = perSecond
-            secretB = secretRate
-            fmtB = D.AbbreviateRate
+            b, secretB, fmtB = perSecond, secretRate, numbers.AbbreviateRate
         end
     end
     local percent
@@ -709,13 +708,14 @@ function D.PaintSource(row, source, index, session, win, secretMax, palette)
     end
     row.mDeath = nil
     local total, secretTotal = source.totalAmount, IsSecret(source.totalAmount)
-    D.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
+    local handlers = palette or D
+    handlers.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
     if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal, style) end
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.
 function D.PaintSpell(row, spell, source, meterType, class, rank)
-    if row.styleGen ~= M.styleGen then D.StyleRow(row) end
+    if row.styleGen ~= M.styleGen or row.menuStyle ~= (row.win and row.win.menuStyle) then D.StyleRow(row) end
     if class ~= row.class then
         row.class = class
         D.RowColors(row, class)
@@ -736,7 +736,7 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
         local changed = id ~= row.spellID
         if changed then
             row.spellID = id
-            local texture, zoom = C_Spell.GetSpellTexture(id), M.style.zoom
+            local texture, zoom = C_Spell.GetSpellTexture(id), (row.menuStyle or M.style).zoom
             if texture then
                 row.icon:SetTexture(texture)
                 row.icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
@@ -774,8 +774,8 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
     if unitLabel and (not Public(id) or id ~= nil) then
         row.nameText:SetFormattedText("%s - %s", row.spellName, D.Short(unitName))
     end
-    D.SetBar(row, source.maxAmount, spell.totalAmount, false, rank)
-    D.SetValueText(row, meterType, spell.totalAmount, spell.amountPerSecond, source.totalAmount, true)
+    (row.menuStyle or D).SetBar(row, source.maxAmount, spell.totalAmount, false, rank)
+    D.SetValueText(row, meterType, spell.totalAmount, spell.amountPerSecond, source.totalAmount, true, nil, row.menuStyle)
 end
 
 -- EnemyDamageTaken breakdown row: one attacking unit (plain data only).

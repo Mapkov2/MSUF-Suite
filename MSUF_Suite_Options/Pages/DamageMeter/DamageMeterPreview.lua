@@ -164,7 +164,7 @@ local function PositionMarker(marker, map, point, x, y, scale, widthHint, height
 end
 
 local function PaintScreen(preview, win)
-    local screen, c = preview.screen, P.S.Config("damageMeter")
+    local screen, c = preview.screen, win.menuConfig or P.S.Config("damageMeter")
     local width, height = math.max(1, UIParent:GetWidth()), math.max(1, UIParent:GetHeight())
     local scale = math.min(preview.availableWidth / width, 220 / height)
     local fit = scale
@@ -172,7 +172,7 @@ local function PaintScreen(preview, win)
     screen:SetSize(width * scale, height * scale)
     K.Anchor(preview.viewZoom, screen, "TOP", preview.viewport, "TOP", 0, 0)
     local marker, timer = screen.window, screen.timer
-    local x, y = E.PlacedKeys(preview, marker)
+    local x, y = E.PlacedKeys(preview, marker, c)
     marker:SetShown(x ~= nil)
     if x then
         local zoom = win.previewZoom or 1
@@ -266,7 +266,7 @@ local function Paint(preview)
     if preview.layout then preview.layout(preview) end
     local draft = P.PreviewChoice("damageMeter", preview.viewport, Paint, preview)
     local win = P.S.DamageMeterDrawMenuPreview(preview.stage, preview.selected(), preview.sample == "details", preview.sample,
-        draft and draft.config)
+        draft and draft.config, draft and draft.key)
     preview.win = win
     if not preview.targets then preview.targets = Hits(ui, win) end
     ExtraTargets(preview, win)

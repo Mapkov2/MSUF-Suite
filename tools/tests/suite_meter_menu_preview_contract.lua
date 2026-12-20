@@ -41,7 +41,29 @@ do
     assert(preview.menuStyle.texture == "SamplePath" and preview.rows[1].icon:IsShown(), "hover did not style the sample")
     assert(M.style == style and M.styleGen == generation and M.style.texture ~= "SamplePath"
         and config.iconStyle == D.ICON.NONE and M.config == config, "hover modified the active meter")
+    -- The shared popup edits the same draft for every consecutive hover.
+    local resolveFont = S.ResolveFont
+    S.ResolveFont = function(key) return key == "Second" and "Fonts\\Second.ttf" or resolveFont(key) end
+    draft.font, draft.namesFontCustom, draft.headerFontCustom = "Second", false, false
+    draft.iconStyle, draft.w1Session = D.ICON.NONE, D.SESSION.CURRENT
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft)
+    assert(preview.title.font[1] == "Fonts\\Second.ttf" and preview.rows[1].nameText.font[1] == "Fonts\\Second.ttf",
+        "the second hover did not reach the title and name fonts")
+    assert(not preview.rows[1].icon:IsShown() and not preview.overall, "the second hover kept the first row's state")
+    draft.combatTime, draft.timer, draft.timerWindow, draft.timerAnchor = true, true, 1, 5
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft, "timerAnchor")
+    assert(preview.sampleTimer.points[1][3] == "BOTTOMRIGHT", "timer used the saved dock")
+    draft.valueHeat, draft.headerTimer = true, true
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft, "font")
+    S.DamageMeterTickMenuPreview(preview, 125.5)
+    local header, timer = preview.timer.text, preview.sampleTimer.text.text
+    local green = preview.rows[1].valueText.textColor[2]
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft, "font")
+    assert(preview.rows[1].valueText.textColor[2] == green, "repainting removed heat tint")
+    assert(preview.timer.text == header and preview.sampleTimer.text.text == timer, "font trial reset the sample clocks")
+    S.ResolveFont = resolveFont
     S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(preview.overall and preview.title.font[1] ~= "Fonts\\Second.ttf", "sample did not restore after font hover")
     assert(not preview.menuStyle and not preview.rows[1].icon:IsShown() and not preview.rows[1].menuStyle,
         "leaving the dropdown did not restore the sample")
     S.ResolveTexture = resolve
@@ -68,6 +90,18 @@ do
     assert(preview.sessionID == 1 and preview.buttons.session.label.text == "#" and refreshes == 1,
         "sample fight did not update the preview")
     assert(config.w1Session == D.SESSION.OVERALL, "sample selection saved over the real fight")
+    local draft = {}
+    for key, value in pairs(config) do draft[key] = value end
+    draft.w1Session = D.SESSION.CURRENT
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft, "w1Session")
+    assert(not preview.sessionID and not preview.overall)
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(preview.sessionID == 1 and preview.previewDuration == 43, "cancel lost the manually selected sample fight")
+    draft.w1Session, draft.w1RoleHealer = config.w1Session, D.TYPE.HealingDone + 2
+    S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft, "w1RoleHealer")
+    assert(preview.meterType == D.TYPE.HealingDone and config.w1Type == D.TYPE.DamageDone + 1)
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(preview.meterType == D.TYPE.DamageDone and preview.sessionID == 1)
     choices.Overall.choose(choices.Overall.data)
     S.DamageMeterTogglePreviewSession(preview, function() refreshes = refreshes + 1 end)
     assert(preview.cfgSession == D.SESSION.CURRENT and not preview.sessionID and refreshes == 3

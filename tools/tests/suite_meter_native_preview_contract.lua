@@ -35,7 +35,22 @@ env.C_AddOns = {
     GetNumAddOns = function() return 0 end,
 }
 -- Public samples need native string sinks, not the generic API sentinel tables.
-env.AbbreviateNumbers = function(value) return tostring(value) end
+-- Label the chosen precision in both supported formatter interfaces.
+local function SampleValue(value, points)
+    for _, point in ipairs(points or {}) do
+        if point.abbreviation == "K" and point.breakpoint == 1000 then return point.fractionDivisor .. "K" .. value end
+    end
+    return tostring(value)
+end
+env.AbbreviateNumbers = function(value, options) return SampleValue(value, options and options.breakpointData) end
+env.C_StringUtil = { GetDefaultAbbreviationBreakpoints = function() return {} end }
+env.C_StringUtil.CreateAbbreviatedNumberFormatter = function()
+    return {
+        SetBreakpoints = function(self, points) self.points = points end,
+        FormatNumber = function(self, value) return SampleValue(value, self.points) end,
+    }
+end
+env.Enum.StatusBarInterpolation = { ExponentialEaseOut = 1 }
 env.Ambiguate = function(value) return value end
 env.Enum.DamageMeterType = {
     DamageDone = 0, Dps = 1, HealingDone = 2, Hps = 3, Absorbs = 4, Interrupts = 5,
@@ -285,4 +300,63 @@ assert(ui.meterPreview == preview and preview.stage.damageMeterMenuPreview == wi
 Visible()
 assert(win.timer:IsVisible() and sampleTimer:IsVisible(), "reopen lost the enabled timer samples")
 assert(not preview.stage:GetScript("OnUpdate"), "preview introduced persistent polling")
-print("Meter native preview " .. flavor .. ": live window choices, real timer controls, all anchors, hidden suspension and reopen passed")
+-- The meter renderer gets a provisional config, with no change to the live
+-- style generation. Reuse each sample's pooled spell rows through cancellation.
+do
+    local liveFill, liveNumber, liveRate = D.SetBar, D.AbbreviateInteger, D.AbbreviateRate
+    local draft = {}
+    for key, value in pairs(config) do draft[key] = value end
+    draft.w1Type, draft.hoverTooltip, draft.detailsFontCustom = 1, true, true
+    draft.englishNumbers, draft.englishDecimals, draft.englishKDecimals = true, 0, 2
+    draft.smoothFill, draft.percent = Suite.DamageMeterSmoothFill.ON, false
+    draft.detailsFont, draft.valuesFont = "Fonts/Details.ttf", "Fonts/Values.ttf"
+    draft.valuesFontCustom = true
+    local stage = env.CreateFrame("Frame", nil, preview.stage)
+    local sample = draw(stage, 1, false, "hover", draft)
+    local row, tip = sample.rows[1], sample.sampleTip.rows[1]
+    local interpolation
+    local write = row.bar.SetValue
+    row.bar.SetValue = function(bar, value, mode)
+        interpolation = mode
+        return write(bar, value, mode)
+    end
+    for _, fmt in ipairs({ D.VALUE_FORMAT.PARENTHESES, D.VALUE_FORMAT.CUSTOM, D.VALUE_FORMAT.COLUMNS }) do
+        draft.numberFormat = fmt
+        draw(stage, 1, false, "hover", draft)
+        assert(row.valueText:GetText():find("100K", 1, true), "meter values ignored the draft's Thousands choice")
+        assert(tip.valueText:GetText():find("100K", 1, true), "tooltip ignored English number formatting")
+        assert(tip.nameText:GetFont() == draft.detailsFont, "spell tooltip ignored its provisional font")
+        assert(interpolation == env.Enum.StatusBarInterpolation.ExponentialEaseOut, "preview ignored smooth fill")
+        assert(row.valueText:GetFont() == draft.valuesFont, "preview ignored its values font")
+        if fmt == D.VALUE_FORMAT.COLUMNS then
+            assert(row.rateText:GetText():find("100K", 1, true) and row.rateText:GetFont() == draft.valuesFont,
+                "columns did not inherit number and font choices")
+        end
+    end
+    draft.totalRow, draft.numberFormat = true, D.VALUE_FORMAT.PARENTHESES
+    draw(stage, 1, false, "hover", draft)
+    assert(row.class == false and row.valueText:GetText():find("100K", 1, true), "pinned total ignored number format")
+    if D.THREAT then
+        draft.w1Type = D.THREAT + 1
+        draw(stage, 1, false, "hover", draft)
+        assert(sample.meterType == D.THREAT and row.valueText:GetText():find("100K", 1, true), "threat ignored number format")
+    end
+    assert(liveFill == D.SetBar and liveNumber == D.AbbreviateInteger and liveRate == D.AbbreviateRate,
+        "an active sample replaced live row handlers")
+    draft.w1Type, draft.totalRow = 1, false
+    draw(stage, 1, false, "hover")
+    assert(interpolation == nil and tip.nameText:GetFont() ~= draft.detailsFont, "cancel left provisional styles")
+    sample = draw(stage, 1, true, "details", draft)
+    local spell = sample.bdRows[1]
+    assert(spell.valueText:GetText():find("100K", 1, true), "breakdown ignored English number formatting")
+    draft.englishKDecimals, draft.detailsFont, draft.numberFormat = 1, "Fonts/Next.ttf", D.VALUE_FORMAT.PRIMARY
+    draw(stage, 1, true, "details", draft)
+    assert(spell.valueText:GetText():match("^10K%d+ %d+%%$") and spell.nameText:GetFont() == draft.detailsFont,
+        "breakdown reused a previous choice")
+    draw(stage, 1, true, "details")
+    assert(not spell.menuStyle and spell.nameText:GetFont() ~= draft.detailsFont, "breakdown retained a provisional style")
+    assert(liveFill == D.SetBar and liveNumber == D.AbbreviateInteger and liveRate == D.AbbreviateRate,
+        "a sample replaced live row handlers")
+    stage:Hide()
+end
+print("Meter native preview " .. flavor .. ": live window choices, row drafts, timers, anchors, suspension and reopen passed")

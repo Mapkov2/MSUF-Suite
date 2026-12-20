@@ -32,6 +32,7 @@ P.MeterPreviewProperties = { Build = function() end, Refresh = function() end }
 P.PreviewInteraction = { Outline = function() end, Handles = function(host, opts) return Suite.PreviewKit.Handles(host, opts) end }
 GetCursorPosition = function() return cursorX, cursorY end
 P.DamageMeterWindow = { OwnTab = function() return true end }
+assert(loadfile(root .. '/MSUF_Suite_Options/Menu/PreviewGroup.lua'))('MSUF_Suite_Options', P)
 assert(loadfile(root .. '/MSUF_Suite_Options/Menu/PreviewSnap.lua'))('MSUF_Suite_Options', P)
 assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewMeta.lua'))('MSUF_Suite_Options', P)
 assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewEditor.lua'))('MSUF_Suite_Options', P)
@@ -53,6 +54,7 @@ local function Frame()
             or key:match('^Unregister') then return function() end end
     end })
 end
+P.T.Font, P.T.colors = Frame, { text = { 1, 1, 1 } }
 local viewport, handle = Frame(), Frame()
 local preview = { selected = function() return 1 end, viewport = viewport, stage = Frame() }
 E.Build(preview)

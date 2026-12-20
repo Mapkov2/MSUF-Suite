@@ -183,12 +183,13 @@ function D.ThreatSession()
     local enemy = T.enemy
     for i = 1, enemy and T.count or 0 do
         local tanking, _, scaled, raw, threat = UnitDetailedThreatSituation(T.units[i], enemy)
-        local tank = Public(tanking) and tanking == true
+        local tank = not IsSecret(tanking) and tanking == true
         -- After a taunt the client can still report the previous raw share.
         -- Only a public tank flag establishes that this unit is the reference.
         if tank and Finite(raw) then raw = 100 end
         local secret = IsSecret(threat) or IsSecret(raw)
-        if secret or (Finite(threat) and Finite(raw)) then
+        if secret or (type(threat) == "number" and threat - threat == 0
+            and type(raw) == "number" and raw - raw == 0) then
             n = n + 1
             local entry = Entry(n, i)
             entry.totalAmount, entry.points, entry.percent, entry.rank = threat, threat, raw, nil
@@ -235,9 +236,9 @@ end
 -- memoize under keys of their own (rank -n or 0, format -fmt), so a row that
 -- showed a meter (Rows.lua, positive keys) never skips its first threat text.
 function D.PaintThreatValue(row, source, maxAmount)
-    local style = M.style
+    local style, paint = row.menuStyle or M.style, row.menuStyle or D
     -- UnitDetailedThreatSituation's percentages are Quantity-tagged.
-    D.SetBar(row, maxAmount, source.totalAmount, true)
+    paint.SetBar(row, maxAmount, source.totalAmount, true)
     if source.pull then
         row.bar:SetStatusBarColor(PULL_R, PULL_G, PULL_B, style.barAlpha)
         row.nameText:SetTextColor(PULL_TEXT_R, PULL_TEXT_G, PULL_TEXT_B)
@@ -260,7 +261,7 @@ function D.PaintThreatValue(row, source, maxAmount)
     if share == row.mP and points == row.mA and -fmt == row.mF then return end
     row.mP, row.mA, row.mF = share, points, -fmt
     if second then
-        row.valueText:SetFormattedText(SECOND_VALUE_PCT[fmt], share, Abbreviate(points))
+        row.valueText:SetFormattedText(SECOND_VALUE_PCT[fmt], share, paint.AbbreviateRate(points))
     else
         row.valueText:SetText(D.percents[share])
     end

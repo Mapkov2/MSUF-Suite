@@ -11,9 +11,9 @@ local max, min, floor, format = math.max, math.min, math.floor, string.format
 local TIP_WIDTH, TIP_PAD, TIP_ROW = 260, 6, 17
 
 local function StyleTabs(panel, view)
-    if panel.tabView == view and panel.tabStyle == M.styleGen then return end
-    panel.tabView, panel.tabStyle = view, M.styleGen
-    local selected = M.style
+    if panel.tabView == view then return end
+    panel.tabView = view
+    local selected = panel.palette
     panel.targetsTab.text:SetTextColor(view == "targets" and selected.leftR or .6,
         view == "targets" and selected.leftG or .6, view == "targets" and selected.leftB or .6)
     panel.spellsTab.text:SetTextColor(view == "spells" and selected.leftR or .6,
@@ -34,20 +34,20 @@ end
 -- edge: a hidden tab keeps its place, so a title anchored to it gets only the room the tabs leave.
 -- Without the back arrow (My spells) the title starts at the panel's edge.
 local function PlaceTitle(panel)
-    local baseline, tabs, back = M.style.baseline, panel.targetsTab:IsShown(), panel.back:IsShown()
+    local baseline, tabs, back = panel.palette.baseline, panel.targetsTab:IsShown(), panel.back:IsShown()
     panel.title:ClearAllPoints()
     panel.title:SetPoint("LEFT", back and panel.back or panel, back and "RIGHT" or "LEFT", 3, baseline)
     panel.title:SetPoint("RIGHT", tabs and panel.targetsTab or panel, tabs and "LEFT" or "RIGHT", -3, baseline)
 end
 
 local function StylePanel(win)
-    local panel, style = win.panel, M.style
-    panel.styleGen = M.styleGen
+    local panel, style = win.panel, win.menuStyle or M.style
+    panel.styleGen, panel.palette, panel.tabView = M.styleGen, style, nil
     local height = style.barHeight
     panel.back:ClearAllPoints()
     panel.back:SetSize(height, height)
     panel.back:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    D.FontStyle(panel.title, style.leftSize, "details")
+    D.FontStyle(panel.title, style.leftSize, "details", style)
     panel.title:SetTextColor(style.leftR, style.leftG, style.leftB)
     panel.spellsTab:ClearAllPoints()
     panel.spellsTab:SetSize(58, height)
@@ -55,10 +55,10 @@ local function StylePanel(win)
     panel.targetsTab:ClearAllPoints()
     panel.targetsTab:SetSize(58, height)
     panel.targetsTab:SetPoint("RIGHT", panel.spellsTab, "LEFT", -2, 0)
-    D.FontStyle(panel.targetsTab.text, 10, "details")
-    D.FontStyle(panel.spellsTab.text, 10, "details")
+    D.FontStyle(panel.targetsTab.text, 10, "details", style)
+    D.FontStyle(panel.spellsTab.text, 10, "details", style)
     PlaceTitle(panel)
-    D.FontStyle(panel.message, style.leftSize, "details")
+    D.FontStyle(panel.message, style.leftSize, "details", style)
     panel.message:SetTextColor(.8, .8, .8)
     local top = -(height + style.spacing + 6)
     panel.message:ClearAllPoints()
@@ -91,7 +91,7 @@ function D.EnsurePanel(win)
         button.text = S.CreateFontString(button, nil, "OVERLAY")
         button.text:SetAllPoints(button)
         button.text:SetJustifyH("CENTER")
-        D.FontStyle(button.text, 10, "details")
+        D.FontStyle(button.text, 10, "details", win.menuStyle)
         button.text:SetText(S.Text(text))
         button:SetScript("OnClick", function() D.SetBreakdownView(win, view) end)
         return button
@@ -118,7 +118,12 @@ function D.ShowPanel(win, blocked)
     panel.spellsTab:SetShown(tabs)
     -- My spells has nothing to go back to.
     panel.back:SetShown(panel.hasBack and not bd.own)
-    if panel.styleGen ~= M.styleGen then StylePanel(win) else PlaceTitle(panel) end
+    -- Hovering a dropdown swaps the sample's palette without advancing the live generation.
+    if panel.styleGen ~= M.styleGen or panel.palette ~= (win.menuStyle or M.style) then
+        StylePanel(win)
+    else
+        PlaceTitle(panel)
+    end
     bd.open, bd.blocked, bd.offset = true, blocked, 0
     local name = bd.name
     panel.title:SetText(D.Short(name))
@@ -435,6 +440,7 @@ local function EnsureTip()
     tip:SetWidth(TIP_WIDTH)
     tip:Hide()
     local background = S.CreateTexture(tip, nil, "BACKGROUND")
+    tip.bg = background
     background:SetAllPoints(tip)
     background:SetColorTexture(.05, .05, .05, .92)
     tip.title = S.CreateFontString(tip, nil, "OVERLAY")
@@ -534,6 +540,7 @@ function D.ShowTip(win, row)
     local source = session.combatSources[row.index]
     if not source then return end
     local frame = EnsureTip()
+    D.ShapeTip(frame, M.style)
     if frame.styleGen ~= M.styleGen then
         frame.styleGen = M.styleGen
         D.FontStyle(frame.title, 12, "details")

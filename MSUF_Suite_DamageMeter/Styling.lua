@@ -6,7 +6,7 @@ local SHAPE_ID, ROW_BORDER = "damageMeter", NS.DamageMeterRowBorder
 -- Optional row accents use only public source fields. Clear recycled rows
 -- when the source changes, or when the meter enters restricted combat.
 function D.Emphasize(row, source, session, kind)
-    local style = M.style
+    local style = row.menuStyle or M.style
     local mine = style.markSelf and S.Public(source.isLocalPlayer) and source.isLocalPlayer == true or false
     if mine and not row.marker then
         local stripe = S.CreateTexture(row.bar, nil, "OVERLAY")
@@ -56,9 +56,9 @@ local anchors = {
 }
 
 function D.WindowHeight(win)
-    local rows, style = D.RaidRows(win), M.style
+    local rows, style = D.RaidRows(win), win.menuStyle or M.style
     local height = rows and (style.headerSpace + 2 + rows * style.barHeight + (rows - 1) * style.spacing)
-        or M.config[D.KEYS[win.index].Height]
+        or (win.menuConfig or M.config)[D.KEYS[win.index].Height]
     return height, rows
 end
 
@@ -128,17 +128,18 @@ end
 -- bars and tracks bars, the row icons icons; square (nil materials) keeps today's art. Materials are shared and
 -- immutable: each window, row and timer repaints only when its material changed, so a refresh with the same shape
 -- makes no shape client call and the rows' value updates never come here.
-local function BuildShapeStyle(style)
+local function BuildShapeStyle(style, c)
     local Shape, ShapeArt = NS.Shape, NS.ShapeArt
-    local family, size, lean = Shape.Family(SHAPE_ID), Shape.Size(SHAPE_ID), Shape.Lean(SHAPE_ID)
+    local family = Shape.Family(SHAPE_ID, c ~= M.config and c.uiShape)
+    local size, lean = Shape.Strength(family), Shape.Lean(SHAPE_ID)
     style.shapeRevision, style.shapeFamily, style.shapeLean = Shape.Revision(), family, lean
     style.windowShape = NS.Skin.GetWindowShape(family, size, lean)
-    style.barShape = ShapeArt.BarMaterial(family, size, lean)
+    style.barShape = ShapeArt.BarMaterial(family, size, lean, true)
     style.iconShape = ShapeArt.IconShape(family, lean, size)
 end
 
 function D.BuildDecorationStyle(style, c)
-    BuildShapeStyle(style)
+    BuildShapeStyle(style, c)
     style.headerClock = c.combatTime and c.headerTimer and c.headerVisible ~= false
     style.headerSpace = c.headerVisible ~= false and not c.headerOutside and c.headerHeight or 0
     style.windowBorder = BorderSpec(c, "border", "borderSize", "borderColor")
@@ -226,10 +227,17 @@ function D.PaintBorder(owner, edges, box, spec)
     end
 end
 
+function D.ShapeTip(tip, style)
+    local shape = style.windowShape
+    if tip.shape == shape then return end
+    tip.bodyMask = NS.Skin.MaskOwnedWindow(tip, tip.bodyMask, shape, tip.bg)
+    if not shape or tip.bodyMask and tip.bodyMask.active then tip.shape = shape end
+end
+
 -- The window's shape: one mask over the body and, with the header inside, the header too; a header above the
 -- window is a strip with the control shape of its height. A refused mask keeps the square look until the next pass.
 function D.ShapeWindow(win)
-    local c, style, skin = M.config, M.style, NS.Skin
+    local c, style, skin = win.menuConfig or M.config, win.menuStyle or M.style, NS.Skin
     local shape = style.windowShape
     local strip = shape and c.headerVisible ~= false and c.headerOutside
         and skin.GetOwnedControlGeometry(c.headerHeight, style.shapeFamily, style.shapeLean) or nil
@@ -248,7 +256,7 @@ end
 -- A shaped window draws a plain border as an outline of its shape (true) instead of D.PaintBorder's straight
 -- strips; the Blizzard border looks keep their art.
 function D.ShapeBorder(win, spec)
-    local shape = M.style.windowShape
+    local shape = (win.menuStyle or M.style).windowShape
     if not shape or spec.size <= 0 or FILES[spec.style] then
         if win.outlined then win.outline:Hide() end
         win.outlined = nil
@@ -316,25 +324,24 @@ local function Separator(owner, key, enabled, parent)
     return texture
 end
 
-local function LineColor(texture)
-    local c = M.config
+local function LineColor(texture, c)
     local r, g, b = S.RGB(c.separatorColor)
     texture:SetColorTexture(r, g, b, c.separatorAlpha / 100)
     texture:ClearAllPoints()
 end
 
 function D.StyleRowSeparators(row, hasIcon)
-    local c = M.config
+    local c = row.menuConfig or M.config
     local texture = Separator(row, "rowSeparator", c.rowSeparators == true, row.bar)
     if texture then
-        LineColor(texture)
+        LineColor(texture, c)
         texture:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", c.separatorInset, -c.barSpacing / 2)
         texture:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -c.separatorInset, -c.barSpacing / 2)
         texture:SetHeight(c.separatorSize)
     end
     texture = Separator(row, "iconSeparator", c.iconSeparator == true and hasIcon, row.bar)
     if texture then
-        LineColor(texture)
+        LineColor(texture, c)
         local inset = math.min(c.separatorInset, (row:GetHeight() - 1) / 2)
         texture:SetPoint("TOPLEFT", row.bar, "TOPLEFT", -1, -inset)
         texture:SetPoint("BOTTOMLEFT", row.bar, "BOTTOMLEFT", -1, inset)
@@ -343,10 +350,10 @@ function D.StyleRowSeparators(row, hasIcon)
 end
 
 function D.StyleHeaderSeparator(win)
-    local c = M.config
+    local c = win.menuConfig or M.config
     local texture = Separator(win.header, "separator", c.headerSeparator == true and c.headerVisible ~= false)
     if not texture then return end
-    LineColor(texture)
+    LineColor(texture, c)
     texture:SetPoint("BOTTOMLEFT", win.header, "BOTTOMLEFT", c.separatorInset, 0)
     texture:SetPoint("BOTTOMRIGHT", win.header, "BOTTOMRIGHT", -c.separatorInset, 0)
     texture:SetHeight(c.separatorSize)
