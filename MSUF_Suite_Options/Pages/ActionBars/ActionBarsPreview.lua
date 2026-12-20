@@ -713,6 +713,7 @@ local function Paint(ui)
         if not Preview.SampleSupported(bar, ui.sampleState) then ui.sampleState = nil end
         ui.showAs:Refresh()
     end
+    if ui.sampleNote then ui.UpdateSampleNote(bar, c) end
     Preview.Sample(ui.displayed, shown, bar, c, ui.sampleState)
     local flyoutTile, direction, entrySize = FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
     ui.flyoutTile, ui.flyoutBar = flyoutTile, bar
@@ -727,8 +728,7 @@ local function Paint(ui)
     ui.canvas:SetScale(fit)
     ui.canvas:ClearAllPoints()
     -- Native anchors scale these local offsets together with the canvas; the pan (host units) is the view onto a part.
-    local panX, panY = ui.zoom and ui.zoom.x or 0, ui.zoom and ui.zoom.y or 0
-    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", panX / fit - (left + right) / 2, (2 + panY) / fit - (top + bottom) / 2)
+    P.PreviewCanvas.Anchor(ui.zoom, ui.canvas, "CENTER", ui.host, "CENTER", -(left + right) / 2, 2 / fit - (top + bottom) / 2, fit)
     ui.canvas:SetAlpha(Preview.BarAlpha(c, p))
     PageArrows(ui, arrowSide)
     local color = Preview.ClassColor(c.borderClassColor, c.borderColor)
@@ -754,7 +754,8 @@ local function Paint(ui)
     ui.canvas:SetShown(BarDrawn(bar, c))
     if ui.zoomBar then ui.zoomBar:Refresh() end
     -- All bars draws the bar shown last: the selection bar says which one.
-    ui.selection.hint = P.ActionBarsAdapter.AllBars() and P.Tr("Shows %s"):format(P.Tr(Suite.ActionBarTitles[bar])) or nil
+    local all = P.ActionBarsAdapter.AllBars() and not (ui.sampleNote and ui.sampleNote.key)
+    ui.selection.hint = all and P.Tr("Shows %s"):format(P.Tr(Suite.ActionBarTitles[bar])) or nil
     P.PreviewInteraction.Refresh(ui.selection)
 end
 

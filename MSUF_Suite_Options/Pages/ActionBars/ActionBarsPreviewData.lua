@@ -198,6 +198,26 @@ function Preview.SampleSupported(bar, state)
     return bar <= LAST_ACTION or state ~= "range" and state ~= "alert"
 end
 
+-- Only explicit previews need an explanation. The default scene deliberately mixes several effects.
+function Preview.SampleBlocker(bar, config, state)
+    if not state or not Preview.SampleSupported(bar, state) then return end
+    local prefix = "bar" .. bar
+    if Suite.ActionBarVisibilityMode(config, bar) == ENUM.VISIBILITY.NEVER then
+        return Suite.ActionBarVisibilityPrefix(config, bar) .. "Visibility", "Hidden right now by a bar rule."
+    elseif state == "range" then
+        if not config.rangeColoring then return "rangeColoring", "Out-of-range warning", true end
+        if config.rangeIndicator == 2 and not config[prefix .. "Keybind"] then
+            return prefix .. "Keybind", "The warning uses hidden keybind text."
+        end
+    elseif state == "alert" and config.procGlow == ENUM.PROC_GLOW.NONE then
+        return "procGlow", "Spell alert glow", true
+    elseif state == "pressed" and config.pushedStyle == ENUM.HIGHLIGHT.NONE then
+        return "pushedStyle", "Pressed highlight", true
+    elseif state == "cooldown" and not config.cooldownNumbers and config.swipeAlpha == 0 then
+        return "swipeAlpha", "Cooldown swipe and numbers are hidden."
+    end
+end
+
 function Preview.Sample(displayed, shown, bar, config, state)
     if shown == 0 then return end
     if state and Preview.SampleSupported(bar, state) then

@@ -133,6 +133,10 @@ function Adapter.OnScope(scope)
     -- A part the new tab does not hold (a shared part on a bar tab) gives way to the whole bar
     -- (the shell drops the inspected part itself after this hook).
     local shell, registry = Module().nav and Module().nav.ui, Module().registry
+    if shell and shell.copyPopup then
+        shell.copyPopup.Hide()
+        P.HideQuestion("copy-bars")
+    end
     local part = shell and shell.inspectedKey and registry.Part(shell.inspectedKey)
     local dropped = part and scope and not registry.HasScope(part.applies, scope)
     local ui = PreviewUi()
@@ -186,6 +190,39 @@ local function Freeze(ui)
     end
 end
 
+-- Use the reserved hint line above the scene picker. A jump reveals the owning row without changing its value.
+local function SampleNote(ui)
+    local note = CreateFrame("Frame", nil, ui.host)
+    ui.sampleNote = note
+    note:SetPoint("BOTTOMLEFT", ui.host, "BOTTOMLEFT", 4, 0)
+    note:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", -4, 0)
+    note:SetHeight(38)
+    local label = P.T.Font(note, "GameFontHighlightSmall", "", P.T.colors.text)
+    local button = P.T.Button(note, "Show setting", 140, 22, { history = false })
+    button:SetPoint("RIGHT", note, "RIGHT", -2, 0)
+    note.label, note.button = label, button
+    label:SetPoint("LEFT", note, "LEFT", 2, 0)
+    label:SetPoint("RIGHT", button, "LEFT", -8, 0)
+    label:SetJustifyH("RIGHT")
+    label:SetWordWrap(true)
+    label:SetMaxLines(2)
+    button:SetScript("OnClick", function()
+        if note.key and note:IsVisible() and not P.Combat() then Module().nav.Reveal(note.key) end
+    end)
+    note:Hide()
+    function ui.UpdateSampleNote(bar, config)
+        local key, reason, off = Preview.SampleBlocker(bar, config, ui.sampleState)
+        if key == note.key then return end
+        note.key = key
+        note:SetShown(key ~= nil)
+        if key then
+            local message = off and P.Tr("%s is off"):format(P.Tr(reason)) or P.Tr(reason)
+            if not key:match("^bar%d") then message = P.Tr("All bars") .. "  ·  " .. message end
+            P.SetTranslatedText(label, message)
+        end
+    end
+end
+
 ------------------------------------------------------------------ the column
 local function Fit(ui, column)
     local width, height = math.floor(column:GetWidth() or 0), math.floor(column:GetHeight() or 0)
@@ -230,6 +267,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     ui.zoomBar = P.PreviewToolbar.New(column, { actions = ui.zoom.actions })
     ui.zoomBar:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
     ui.snap = P.PreviewSnap.Button(column)
+    SampleNote(ui)
     ui.sampleBar = Adapter.Bar()
     ui.showAs = P.PreviewToolbar.New(column, {
         views = { { id = "default", label = "Default" }, { id = "normal", label = "Normal" },
@@ -252,7 +290,11 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     clip:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", 0, 40)
     clip:SetClipsChildren(true)
     ui.canvas:SetParent(clip)
-    ui.zoom.canvas = clip
+    clip:SetScript("OnMouseUp", function(_, key)
+        if key == "LeftButton" and not P.Combat() then Preview.Select(ui, "canvas", nil, true) end
+    end)
+    local input = P.PreviewCanvas.BindView(ui.zoom, clip)
+    input:Button(ui.backdrop, true)
     -- A click selects the element's part, on the tab that holds its settings.
     ui.onSelect = function(handle)
         local info = Meta.handles[handle]
@@ -261,6 +303,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
         Module().nav.SelectPart(part, { show = true, kind = Adapter.ScopeFor(part) })
     end
     Drag.Attach(ui)
+    input:Handles(ui.handleKit)
     ui.groupHint = P.PreviewGroup.Hint(ui.host, true)
     P.PreviewToolbar.EscapeFits(ui.handleKit.opts, ui.zoom)
     Motion.Attach(ui)

@@ -530,13 +530,54 @@ end
 SizeColumn(812)
 Adapter.SelectInPreview("actionBar", "bar1X")
 local wideHeight = view.fieldsHeight
-local wide = fields.resetBar:IsShown() and fields:GetWidth() == 628
+local wide = fields.resetBar:IsShown() and fields:GetWidth() == 796 and fields.barLabel:IsShown()
 SizeColumn(464)
-local narrow = fields:GetWidth() == 448 and not fields.resetBar:IsShown() and not fields.barLabel:IsShown()
+local narrow = fields:GetWidth() == 448 and fields.resetBar:IsShown() and fields.barLabel:IsShown()
     and view.fieldsHeight > wideHeight and select(5, view.showAs:GetPoint()) == view.fieldsHeight + 16
 SizeColumn(812)
 Finding(wide and narrow and fields.resetBar:IsShown() and view.fieldsHeight == wideHeight,
     "resizing the column left the whole bar fields or Reset outside the preview")
+-- A missing sample explains its prerequisite, then reveals that row without enabling it.
+do
+    local config, enum = P.S.Config(ID), P.Suite.ActionBarEnum
+    local note = assert(view.sampleNote)
+    local cases = {
+        { "range", "rangeColoring", false, "usable" },
+        { "alert", "procGlow", enum.PROC_GLOW.NONE, "procGlow" },
+        { "pressed", "pushedStyle", enum.HIGHLIGHT.NONE, "highlights" },
+        { "range", "bar1Keybind", false, "keybind", rangeColoring = true, rangeIndicator = 2 },
+        { "cooldown", "swipeAlpha", 0, "cooldowns", cooldownNumbers = false },
+        { "normal", "bar1Visibility", enum.VISIBILITY.NEVER, "actionBar" },
+    }
+    for _, case in ipairs(cases) do
+        mod.adapter.SetScope("bar1")
+        local key, old, steps = case[2], {}, #M.historyUndo
+        for field, value in pairs(case) do
+            if type(field) == "string" then old[field], config[field] = config[field], value end
+        end
+        old[key], config[key] = config[key], case[3]
+        M.SyncExternalHistoryState()
+        Click(view.showAs.views[case[1]])
+        Check(note:IsVisible() and note.key == key and note.label:GetText() ~= "", "no explanation for " .. key)
+        local before, inCombat = ui.inspectedKey, P.Combat
+        P.Combat = function() return true end
+        Click(note.button)
+        P.Combat = inCombat
+        Check(ui.inspectedKey == before and not Adapter.AllBars(), "combat opened " .. key)
+        Click(note.button)
+        local scope, part = mod.nav.Current()
+        Check(part == case[4] and not page.active, "wrong destination for " .. key .. ": " .. tostring(part))
+        Check(scope == (key:match("^bar1") and "bar1" or "all"), "wrong scope for " .. key)
+        Check(config[key] == case[3] and #M.historyUndo == steps, "opening " .. key .. " edited settings")
+        for field, value in pairs(old) do config[field] = value end
+        view.Paint()
+        Check(not note:IsShown(), "restoring the setting kept the hint for " .. key)
+        view.showAs:ChooseView("default")
+    end
+    M.SyncExternalHistoryState()
+    mod.adapter.SetScope("bar1")
+    Adapter.SelectInPreview("actionBar", "bar1X")
+end
 local initial = view.showAs.spec.view()
 local sampleSteps = #M.historyUndo
 for _, id in ipairs({ "normal", "cooldown", "range", "alert", "pressed" }) do

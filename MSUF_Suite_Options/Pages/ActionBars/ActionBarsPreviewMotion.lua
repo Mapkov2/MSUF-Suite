@@ -131,6 +131,7 @@ function Motion.Fade(ui, animate)
         text = editing and Tr(EDITING) or Tr(RESTING):format(rest)
         if not (editing or ui.hover) then alpha = math.max(GHOST, rest / 100) end
     end
+    if ui.sampleNote and ui.sampleNote.key then text = nil end
     Hint(ui, text)
     Apply(ui, bar, alpha, c[p .. "FadeDuration"], animate)
 end
