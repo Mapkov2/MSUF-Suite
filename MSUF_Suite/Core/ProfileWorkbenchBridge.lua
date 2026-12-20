@@ -56,21 +56,17 @@ local function SameValue(left, right)
     return true
 end
 
--- PrepareTable's refusals without its copy and repair pass (ProfileIO.lua
--- TableRefusal). They read the suite table and the catalog alone (complete
--- before this file loads) and never write their argument: a table deep-equal
--- to the last one that passed gets the same answer without the walk. A
--- restore runs the whole PrepareTable again.
-local passedSuite
+-- The catalog is complete at load. Keep a detached copy of each validated
+-- module so an in-place edit invalidates just that module. Schema and legacy
+-- settings are always checked. A restore runs the whole PrepareTable again.
+local checked = { modules = {}, same = SameValue }
 local function OwnsSnapshot(snapshot)
     if type(snapshot) == "table" and snapshot.root ~= nil then snapshot = Canonical(snapshot) end
     if type(snapshot) ~= "table" then return nil end
     local suite = snapshot.suite
     if suite == nil then return false end
-    if SameValue(suite, passedSuite) then return true end
-    local why = IO.TableRefusal({ suite = suite })
+    local why = IO.TableRefusal({ suite = suite }, nil, checked)
     if why then return nil, why end
-    passedSuite = Suite.CopyValue(suite)
     return true
 end
 local function MergeRoots(snapshot, roots)
@@ -112,10 +108,10 @@ end
 -- variant provider keeps its narrower rules and does not restore these twice.
 -- Without its store (the Suite profiles failed to load, Startup.lua) the Suite
 -- holds nothing here: MSUF's own restore points, resets and imports go ahead.
-function P.CaptureWorkbenchSkin()
+local function CaptureWorkbenchSkin(view)
     if not Suite.RootDB then return { present = false } end
     Suite.ProfileVariants.Register()
-    local settings, reason = Suite.ProfileVariants.BaseSettings(Suite.Database.GetActiveProfileName())
+    local settings, reason = Suite.ProfileVariants.BaseSettings(Suite.Database.GetActiveProfileName(), view)
     if not settings then return false, reason end
     local shared, exact = IO.CaptureNameplateShared()
     local result = { suite = settings, activeProfile = Suite.Database.GetActiveProfileName(),
@@ -151,6 +147,9 @@ function P.CaptureWorkbenchSkin()
     result.skinEpoch, result.skinSession = SkinEpoch(skin)
     return result
 end
+
+-- Public callers, stored checkpoints and older hosts always get their own copy.
+function P.CaptureWorkbenchSkin() return CaptureWorkbenchSkin(false) end
 
 -- MSUF passes a reason from its history and its guided tour. As in the
 -- Suite's own history provider (MSUF_Suite_Options/Menu/Bridge.lua), a skin
@@ -314,6 +313,9 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
             nameplateShared = snapshot.nameplateShared }, false)
         if not clean then return false, why end
         clean.suite.resetPreset = Suite.Presets.ResetSelection(snapshot.suite.resetPreset)
+        if snapshot.suite.keptLooks then
+            clean.suite.keptLooks = Suite.SuiteLooks.KeptStyles(clean.suite, snapshot.suite.keptLooks)
+        end
         snapshot.suite, snapshot.nameplateCVars = clean.suite, clean.nameplateCVars
         snapshot.nameplateShared = clean.nameplateShared
     end
@@ -394,6 +396,7 @@ Bridge.Register({
     end,
     PrepareImport = PrepareWorkbenchImport,
     Capture = P.CaptureWorkbenchSkin,
+    CaptureHistoryView = function() return CaptureWorkbenchSkin(true) end,
     Restore = P.RestoreWorkbenchSkin,
     Inspect = function() return Suite.Suite.CDMInspectionRows() end,
 })

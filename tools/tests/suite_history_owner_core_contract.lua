@@ -54,9 +54,15 @@ F.RegisterExternal = function(key, provider)
     provider.Restore = function(...) counts.rootRestore = counts.rootRestore + 1; return restore(...) end
     return registerExternal(key, provider)
 end
+local workbenchOwner
 local registerWorkbench = W.RegisterProvider
 W.RegisterProvider = function(key, provider)
     local capture, restore = provider.Capture, provider.Restore
+    workbenchOwner = provider
+    local view = provider.CaptureHistoryView
+    if view then
+        provider.CaptureHistoryView = function(...) counts.workbenchCapture = counts.workbenchCapture + 1 return view(...) end
+    end
     provider.Capture = function(...) counts.workbenchCapture = counts.workbenchCapture + 1; return capture(...) end
     provider.Restore = function(...) counts.workbenchRestore = counts.workbenchRestore + 1; return restore(...) end
     return registerWorkbench(key, provider)
@@ -149,6 +155,32 @@ end
 Reset()
 local point = assert(H.CaptureGuidedTourRestorePoint())
 Print("CAPTURE " .. flavor)
+if mode == "contract" or mode == "overlay-contract" then
+    local owner = assert(workbenchOwner)
+    local view = assert(owner.CaptureHistoryView, "missing immediate history view")()
+    local detached = assert(owner.Capture())
+    assert(F.Equal(view, detached) and F.Equal(view.suite, point.externalProviders["workbench:suiteSkin"].suite), "history view lost data")
+    local modules = Suite.DB.suite.modules
+    assert(detached.suite.modules ~= modules and point.externalProviders["workbench:suiteSkin"].suite.modules ~= modules)
+    assert((view.suite.modules ~= modules) == (overlayBase ~= nil), "history copied normal modules or borrowed a variant")
+    local valid = assert(owner.OwnsSnapshot(detached))
+    local width = detached.suite.modules.objectives.width
+    detached.suite.modules.objectives.width = math.huge
+    assert(owner.OwnsSnapshot(detached) == nil, "in-place corruption bypassed history validation")
+    detached.suite.modules.objectives.width = width
+    assert(owner.OwnsSnapshot(detached) == valid)
+    local copy, count = Suite.CopyValue, 0
+    Suite.CopyValue = function(value, ...)
+        if value == detached.suite or value == detached.suite.modules or value == detached.suite.modules.nameplates then count = count + 1 end
+        return copy(value, ...)
+    end
+    detached.suite.modules.objectives.width = width + 1
+    assert(owner.OwnsSnapshot(detached))
+    Suite.CopyValue = copy
+    assert(count == 0, "a single edit copied unrelated modules during ownership validation")
+    detached.suite.schema = 2
+    assert(owner.OwnsSnapshot(detached) == nil, "matching modules bypassed schema validation")
+end
 local width = Suite.DB.suite.modules.objectives.width
 if overlayBase then
     local captured = point.externalProviders["workbench:suiteSkin"]

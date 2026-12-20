@@ -126,13 +126,19 @@ end
 
 -- Only the settings of a stored Suite profile (Database.PROFILE_SETTINGS of
 -- its suite table) without the variant overlay, for undo history.
-function P.BaseSettings(name)
+function P.BaseSettings(name, view)
     local source = Suite.Database.ReadProfile(name)
     local db = source and source.suite
     if type(db) ~= "table" then return nil, "Missing suite profile" end
     local out = {}
-    for _, key in ipairs(Suite.Database.PROFILE_SETTINGS) do out[key] = Suite.CopyValue(db[key]) end
-    if Overlaid(name) and type(out.modules) == "table" then
+    -- The immediate history reader consumes the modules synchronously.
+    -- A variant projection mutates its copy and must never use live modules.
+    local overlay = Overlaid(name)
+    for _, key in ipairs(Suite.Database.PROFILE_SETTINGS) do
+        if key == "modules" and view and not overlay then out.modules = db.modules
+        else out[key] = Suite.CopyValue(db[key]) end
+    end
+    if overlay and type(out.modules) == "table" then
         local ok, why = UseBase(out.modules, name)
         if not ok then return nil, why end
     end

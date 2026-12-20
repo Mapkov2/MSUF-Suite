@@ -474,9 +474,10 @@ local function CopySettings(spec, source, target)
     for key, value in pairs(source) do
         local rule = spec.rules[key]
         if rule then
-            if type(value) ~= type(rule.default) then return "Invalid module setting" end
-            if type(value) == "number" and not Suite.Finite(value) then return "Invalid module number" end
-            if type(value) == "string" and #value > rule.maxLength then return "Module setting is too long" end
+            local kind = type(value)
+            if kind ~= type(rule.default) then return "Invalid module setting" end
+            if kind == "number" and not Suite.Finite(value) then return "Invalid module number" end
+            if kind == "string" and #value > rule.maxLength then return "Module setting is too long" end
             if target then target[key] = rule.copy and rule.copy(value) or value end
         elseif target and type(key) == "string" and PlainValue(spec, key, value) then
             target[key] = value
@@ -485,17 +486,12 @@ local function CopySettings(spec, source, target)
 end
 
 local function DropRetired(spec, settings)
-    for key in pairs(settings) do
-        if not spec.rules[key] then settings[key] = nil end
-    end
+    for key in pairs(settings) do if not spec.rules[key] then settings[key] = nil end end
 end
 
--- Why PrepareTable refuses a profile, or nil and the shared nameplate
--- settings normalized: every refusal it has, in its order. modules (nil:
--- check only) receives the module settings it keeps. The rest of
--- PrepareTable never refuses: its migrations, repairs and prepareConfig take
--- settings of their rule's type, and Suite.Normalize reports a raising step.
-function IO.TableRefusal(profile, modules)
+-- Validate in import order. Only history's check-only pass can reuse a
+-- module that passed the same rules. Imports always validate and copy.
+function IO.TableRefusal(profile, modules, history)
     local data = type(profile) == "table" and profile.suite
     if type(data) ~= "table" or data.schema ~= 1 or type(data.modules) ~= "table" then
         return "Unsupported suite profile"
@@ -524,9 +520,11 @@ function IO.TableRefusal(profile, modules)
         local source = data.modules[id]
         if source ~= nil and type(source) ~= "table" then return "Invalid module settings" end
         local target = modules and {}
-        local why = source and CopySettings(Suite.SuiteCatalog[id], source, target)
+        local cached = not modules and history and history.same(source, history.modules[id])
+        local why = source and not cached and CopySettings(Suite.SuiteCatalog[id], source, target)
         if why then return why end
-        if modules then modules[id] = target end
+        if modules then modules[id] = target
+        elseif history and not cached then history.modules[id] = Suite.CopyValue(source) end
     end
     return nil, hostSettings
 end
