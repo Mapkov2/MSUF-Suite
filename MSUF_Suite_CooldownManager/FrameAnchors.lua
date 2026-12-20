@@ -15,7 +15,14 @@ local UnitFrameOutlineBounds = NS.HostBridge and NS.HostBridge.UnitFrameOutlineB
 local Frames = { gen = 0 }
 C.Frames = Frames
 local scalePending
+local screenX, screenY = 0, 0
 function Frames.PixelUnit()
+    local w, h = GetPhysicalScreenSize()
+    screenX = Public(w) and type(w) == "number" and w % 2 * .5 or 0
+    screenY = Public(h) and type(h) == "number" and h % 2 * .5 or 0
+    if C.bars then
+        for _, bar in pairs(C.bars) do bar.aX = nil end
+    end
     local read = NS.HostBridge and NS.HostBridge.ScreenPixelUnit
     if read then
         if NS.IsCombatLocked() then
@@ -32,7 +39,7 @@ local watched, rects = setmetatable({}, { __mode = "kv" }), setmetatable({}, WEA
 -- Something waits for the combat end: a frame that appeared (it is probed and
 -- judged then) or an add-on loaded in the fight.
 local pending = false
-local deferredRounding = {}
+local deferredRounding, deferredGrid = {}, {}
 local follow
 
 -- Remember only flags this owner changed, including through pooled reuse.
@@ -51,33 +58,65 @@ local function RoundRegion(region, exact)
     end
 end
 
--- Icons and aura cells have a manually solved width and pitch. Their pools
--- already retain every region; only newly created members need enrolling.
-function Frames.GridRegion(bar, region, pool)
-    if pool then bar.gridPool = pool end
-    if bar.exactCorner then
-        if NS.IsCombatLocked() then deferredRounding[bar] = true else RoundRegion(region, true) end
+-- Grid.lua solves icon and cell sizes and pitch in physical pixels.
+function Frames.GridRegion(region)
+    if region.GetRoundLayoutToNearestPixel then
+        if NS.IsCombatLocked() then deferredGrid[region] = true else RoundRegion(region, true) end
     end
     return region
 end
 
--- Only absolute corners already solved on both axes opt out. A free bar
--- or a centered/relative anchor keeps its original client rounding policy.
-function Frames.MatchAnchorRounding(bar, absoluteCorner)
+-- An odd-sized row must have a half-pixel center for its edges to be whole.
+-- Cache that offset on a resize. Attached rows use the difference between
+-- their centers so an odd parent never passes a half pixel down the chain.
+function Frames.GridSize(bar, width, height, unit)
+    bar.gridUnit = unit
+    local x = math.floor(width / unit + .5) % 2 * .5
+    local y = math.floor(height / unit + .5) % 2 * .5
+    if bar.halfX == x and bar.halfY == y then return end
+    bar.halfX, bar.halfY, bar.aX = x, y, nil
+    local follow
+    for _, child in pairs(C.bars) do
+        if child.parent == bar.key then child.aX, follow = nil, true end
+    end
+    return follow
+end
+
+-- A solved corner or half-pixel center must not have its offset rounded again.
+local function MatchAnchorRounding(bar, exact)
     if not bar.frame.GetRoundLayoutToNearestPixel then return end
-    if absoluteCorner == (bar.exactCorner == true) and not bar.roundingDirty then return end
+    if exact == (bar.exactOrigin == true) and not bar.roundingDirty then return end
     if NS.IsCombatLocked() then
         deferredRounding[bar] = true
         return
     end
-    bar.exactCorner, bar.roundingDirty = absoluteCorner, nil
-    RoundRegion(bar.frame, absoluteCorner)
-    for i = 1, #bar.cells do RoundRegion(bar.cells[i], absoluteCorner) end
-    local pool = bar.gridPool
-    if pool then
-        for _, icon in pairs(pool.byKey) do RoundRegion(icon, absoluteCorner) end
-        for i = 1, #pool.free do RoundRegion(pool.free[i], absoluteCorner) end
+    bar.exactOrigin, bar.roundingDirty = exact, nil
+    RoundRegion(bar.frame, exact)
+end
+
+function Frames.SnapOrigin(bar, rel, relPoint, centerX, centerY, x, y, unit)
+    local dx, dy = 0, 0
+    local screen = relPoint == "CENTER"
+    local parent = bar.parent and C.bars[bar.parent]
+    -- Expanded attachment surfaces can have fractional outsets. A free row
+    -- still centers its content, regardless of the decorative skin.
+    local exact = screen or bar.attachSurface == bar.frame and (not parent or parent.attachSurface == parent.frame)
+    if screen then
+        dx = ((centerX and bar.halfX or 0) - screenX) * unit
+        dy = ((centerY and bar.halfY or 0) - screenY) * unit
+    elseif exact then
+        if centerX then dx = ((bar.halfX or 0) - (parent and parent.halfX or 0)) * unit end
+        if centerY then dy = ((bar.halfY or 0) - (parent and parent.halfY or 0)) * unit end
     end
+    if rel == UIParent and relPoint == "BOTTOMLEFT" then
+        -- Frame-to-UI scale conversion can put an exact half a few ulps below the tie.
+        x = math.floor((x - dx) / unit + .5000001) * unit
+        y = math.floor((y - dy) / unit + .5000001) * unit
+    end
+    -- A row may gain an icon in combat. Settle the policy even when the
+    -- current count needs no correction, while it is still safe to do so.
+    MatchAnchorRounding(bar, exact)
+    return x + dx, y + dy
 end
 
 -- Layout's walk over the bars that sit on frames (bars on any frame wake).
@@ -305,6 +344,12 @@ function Frames.CombatEnded()
     if pending then
         pending = false
         Frames.Moved()
+    end
+    if next(deferredGrid) and not NS.IsCombatLocked() then
+        for region in pairs(deferredGrid) do
+            deferredGrid[region] = nil
+            RoundRegion(region, true)
+        end
     end
     if next(deferredRounding) and not NS.IsCombatLocked() then
         for bar in pairs(deferredRounding) do

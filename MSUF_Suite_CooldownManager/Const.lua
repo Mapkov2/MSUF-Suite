@@ -435,8 +435,10 @@ function K.IconSize(view)
 end
 
 function K.IconCrop(view)
-    return CDM.IconCrop(view.zoom, view.showIconBorder and view.border ~= 0,
-        view.cooldownDuration and view.kind == COOLDOWN)
+    local timer = view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration == true
+    local overlay = not timer and not view.skin and (not view.shape or view.shape == K.SQUARE)
+        and K.BorderWidth(view) > 0
+    return CDM.IconCrop(view.zoom, overlay, timer)
 end
 
 -- Crop the shorter axis further to preserve the art's aspect ratio.

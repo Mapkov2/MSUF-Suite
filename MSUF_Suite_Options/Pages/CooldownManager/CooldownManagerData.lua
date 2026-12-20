@@ -15,13 +15,11 @@ local RULES, SLOTS, KEYS = P.catalog[ID].rules, CDM.SLOTS, CDM.KEYS
 local REF_KEYS = { KEYS.ess, KEYS.buf, KEYS.bar }
 local QUESTION = 134400
 local RUNTIME = "MSUF_Suite_CooldownManager"
--- Icon crop of every spell texture the page draws.
-local CROP_MIN, CROP_MAX = 0.08, 0.92
 local floor, min, format = math.floor, math.min, string.format
 
 local Page = { popups = {}, inputs = {}, selected = "ess" }
 P.CDMPage = Page
-Page.ID, Page.PAGE, Page.CROP_MIN, Page.CROP_MAX = ID, PAGE, CROP_MIN, CROP_MAX
+Page.ID, Page.PAGE = ID, PAGE
 Page.QUESTION = QUESTION
 
 function Page.ConfirmIconBorder(key, enable, apply)

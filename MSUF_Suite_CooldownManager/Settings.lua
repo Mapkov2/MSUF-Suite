@@ -191,11 +191,6 @@ end
 function Settings.ReadGlobals(config, all)
     local state = C.state
     local text = all
-    local readable = S.ReadableValues and S.ReadableValues() or nil
-    if state.readableValues ~= readable then
-        state.readableValues, dirty.cooldowns, text = readable, true, true
-        C.Time.SetReadability(readable)
-    end
     local raid = config.raidEssentials ~= false
     if all or state.raidEssentials ~= raid then state.raidEssentials, dirty.resolve = raid, true end
     local font, flags = S.ResolveFont(config.font) or S.GlobalFontPath(), OUTLINE[config.fontOutline] or "OUTLINE"
@@ -256,23 +251,42 @@ end
 -- look follows the bar's choice, its shape and MSUF's default skin
 -- (HostBridge.IconSkinLook keeps one table per look), so a new look restyles
 -- the bar like any style setting. nil: no skin.
-local function ReadSkin(view)
+local function ReadSkin(view, preview)
     local shape, material = K.ShapeOf(view), select(2, NS.ShapeArt.Follow(ID))
     -- A new icon shape or timer bar shape with no new bar setting (STYLE > Shapes) does Icon shape's work.
-    if view.shape ~= nil and (view.shape ~= shape or view.barMaterial ~= material) then
+    if not preview and view.shape ~= nil and (view.shape ~= shape or view.barMaterial ~= material) then
         for key in pairs(WORK.iconShape) do hit[key] = true end
     end
     view.shape, view.barMaterial = shape, material
     -- The material's key in the bars' region-set signature (AuraContainers.lua), read on every aura sync.
     view.barMaterialKey = type(material) == "table" and material.mask or material or ""
-    -- Masque draws the icons it skins instead of MSUF's skin.
+    -- Masque draws the icons it skins instead of MSUF's skin; Border 0 turns borders off.
     local skin
-    if view.showIconBorder ~= false and not (view.masque and C.Masque.Active(view)) then
+    if K.BorderWidth(view) > 0 and not (view.masque and C.Masque.Active(view)) then
         skin = NS.HostBridge.IconSkinLook(view.iconSkin, view.shape)
     end
     local changed = skin ~= view.skin and (skin and skin.signature) ~= (view.skin and view.skin.signature)
     view.skin = skin
     return changed
+end
+
+-- The focused list entry affects one preview slot. Leave the live view,
+-- its decoration, the settings work flags and the layout generations alone.
+function Settings.PreviewChoice(source, slot, key, value)
+    for suffix, stored in pairs(KEYS[slot]) do
+        if stored == key and suffix ~= "kind" then
+            local view = {}
+            for field, current in pairs(source) do view[field] = current end
+            view[suffix], view.decor = value, nil
+            view.styleGen = source.styleGen + 1
+            ReadSkin(view, true)
+            K.Decor(view)
+            view.iconCrop = K.IconCrop(view)
+            if view.decor then view.decor.gen = view.styleGen end
+            return view
+        end
+    end
+    return source
 end
 
 -- "Bar width 0" matches what the bar is attached to (Layout.lua): view.barW is
@@ -353,7 +367,7 @@ function Settings.ReadViews(config, all, text)
             end
         end
         ReadWidth(view)
-        if ReadSkin(view) then hit.style = true end
+        if ReadSkin(view) then hit.style, hit.overlay = true, true end
         if text then hit.style = true end
         if not def.builtin then
             local kind = view.kind

@@ -71,10 +71,23 @@ local function PingInfo(icon)
     return {}
 end
 
-local function NewCooldown(icon)
-    local cooldown = S.CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+-- An opaque square edge overlays the artwork. Keep swipes inside it, and
+-- follow the texture directly when it is a masked icon or part of a timer row.
+local function PlaceSwipe(cooldown, owner, texture, inset)
+    if cooldown.cdInset == inset then return end
+    cooldown.cdInset = inset
     cooldown:ClearAllPoints()
-    cooldown:SetAllPoints(icon.tex)
+    if inset > 0 then
+        cooldown:SetPoint("TOPLEFT", owner, "TOPLEFT", inset, -inset)
+        cooldown:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -inset, inset)
+    else
+        cooldown:SetAllPoints(texture)
+    end
+end
+
+local function NewCooldown(icon, inset)
+    local cooldown = S.CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+    PlaceSwipe(cooldown, icon, icon.tex, inset or 0)
     cooldown:SetScript("OnCooldownDone", CooldownDone)
     owner[cooldown] = icon
     return cooldown
@@ -129,5 +142,5 @@ local function PlaceCountLevel(icon, view)
     host:SetFrameLevel(level or icon.over:GetFrameLevel())
 end
 
-C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PingTarget = PingTarget,
+C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PlaceSwipe = PlaceSwipe, PingTarget = PingTarget,
     TextLevel = TextLevel, PlaceCountLevel = PlaceCountLevel, TEXT_DETAIL = DETAIL }

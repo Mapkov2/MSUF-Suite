@@ -1815,12 +1815,6 @@
    "symbol": "TotemCoverage.WantsHover"
   },
   {
-   "file": "MSUF_Suite_CooldownManager/Settings.lua",
-   "kind": "lod",
-   "reason": "The optional Suite appearance accessor supplies the preset. Standalone renderer hosts keep normal values and fonts without this accessor.",
-   "symbol": "S.ReadableValues"
-  },
-  {
    "file": "MSUF_Suite_CooldownManager/Time.lua",
    "kind": "client",
    "reason": "Retail 12.1.0, 12.1.5 lacks C_Spell.GetItemCooldown. The cooldown reader uses its native item-source fallback.",

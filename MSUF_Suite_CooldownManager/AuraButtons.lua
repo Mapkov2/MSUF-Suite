@@ -49,12 +49,7 @@ local BAR_OPTS = { [K.BAR_FILL.DRAIN] = { direction = TIMER.RemainingTime, inter
     [K.BAR_FILL.FILL] = { direction = TIMER.ElapsedTime, interpolation = IMMEDIATE } }
 local BAR_LEVEL, ICON_LEVEL = K.AURA_LEVEL, K.AURA_ICON_LEVEL
 local STACK_COLOR = NS.CDM.SPELL_DEFAULTS.stackColor
--- Every field Look writes: the signature changes exactly when a button needs restyling.
-local LOOK = { "w", "h", "px", "bw", "er", "eg", "eb", "l", "r", "t", "b", "font", "flags", "rendering", "shadow", "shadowOpacity",
-    "shadowDistance", "cs", "ss", "sp", "cr", "cg", "cb", "sr", "sg", "sb", "swipe", "edge", "tip", "tex", "fr", "fg", "fb", "bgA", "icon", "side",
-    "smax", "marks", "borders", "relook", "skinSig", "shape" }
 local NO_MARKS = {}
-
 local sig = {}
 local countOpts = K.NewCache() -- stack text options per (N, color)
 local Recall, Remember = K.Recall, K.Remember
@@ -104,6 +99,26 @@ local function CountOpts(ov)
 end
 
 ------------------------------------------------------------------ look
+-- An icon never uses the nine timer-bar fields. Reuse the same buffer and
+-- convert only the flags, keeping the signature local to the container.
+local function Signature(lk, bar)
+    sig[1], sig[2], sig[3], sig[4] = lk.w, lk.h, lk.px, lk.bw
+    sig[5], sig[6], sig[7] = lk.er, lk.eg, lk.eb
+    sig[8], sig[9], sig[10], sig[11] = lk.l, lk.r, lk.t, lk.b
+    sig[12], sig[13], sig[14] = lk.font or 0, lk.flags or 0, lk.rendering or 0
+    sig[15], sig[16], sig[17] = lk.shadow and 1 or 0, lk.shadowOpacity or 0, lk.shadowDistance or 0
+    sig[18], sig[19], sig[20] = lk.cs, lk.ss, lk.sp
+    sig[21], sig[22], sig[23] = lk.cr, lk.cg, lk.cb
+    sig[24], sig[25], sig[26] = lk.sr, lk.sg, lk.sb
+    sig[27], sig[28], sig[29] = lk.swipe, lk.edge and 1 or 0, lk.tip and 1 or 0
+    sig[30], sig[31], sig[32], sig[33] = lk.borders and 1 or 0, lk.relook, lk.skinSig or 0, lk.shape
+    if not bar then return tconcat(sig, "\031", 1, 33) end
+    sig[34], sig[35], sig[36], sig[37] = lk.tex or 0, lk.fr, lk.fg, lk.fb
+    sig[38], sig[39], sig[40] = lk.bgA, lk.icon and 1 or 0, lk.side
+    sig[41], sig[42] = lk.smax, lk.marks
+    return tconcat(sig, "\031", 1, 42)
+end
+
 -- Every visual value of a container's buttons in rec.lk; the returned
 -- string changes exactly when a button needs restyling. The looks the style
 -- pass reads from the view itself (the swipe colors, the spark, the Pixel
@@ -132,9 +147,9 @@ local function Look(rec, view)
     if view.borderClass then r, g, b = ClassRGB() end
     if not r then r, g, b = view.borderR or 0, view.borderG or 0, view.borderB or 0 end
     lk.er, lk.eg, lk.eb = r, g, b
-    -- Same crop as the cooldown icons (a bar's icon is square).
-    local iw, ih = w - 2 * bw, h - 2 * bw
-    if bar then iw = ih end
+    -- Timer icons are square. Only a shaped icon needs the inner aspect.
+    local iw, ih = w, h
+    if bar then iw = h elseif lk.shape ~= K.SQUARE then iw, ih = w - 2 * bw, h - 2 * bw end
     lk.l, lk.r, lk.t, lk.b = K.Crop(view, iw, ih)
     lk.font, lk.flags = state.font, state.fontFlags
     lk.rendering, lk.shadow, lk.shadowOpacity, lk.shadowDistance =
@@ -166,20 +181,7 @@ local function Look(rec, view)
         lk.smax = max(1, min(99, floor(view.barStackMax or 10)))
         lk.marks = view.barStackEach ~= false and "each" or (view.barStackMarks or "")
     end
-    local count = #LOOK
-    for i = 1, count - 2 do
-        local v = lk[LOOK[i]]
-        if v == true then
-            v = 1
-        elseif not v then
-            v = 0
-        end
-        sig[i] = v
-    end
-    -- These final owned fields are a signature string (or false) and a
-    -- normalized shape id; they need none of the generic boolean conversion.
-    sig[count - 1], sig[count] = lk.skinSig or 0, lk.shape
-    return tconcat(sig, "\031", 1, count)
+    return Signature(lk, bar)
 end
 
 -- Unknown kit sounds of aura entries (AddAuraSound takes files only): a
@@ -364,12 +366,13 @@ local function StyleBar(rec, part, lk, b, icon)
     end
 end
 
--- The regions of an icon or overlay button: the swipe and the countdown.
 local function StyleIcon(rec, part, lk, b, icon)
-    local bw = lk.bw
-    icon:SetPoint("TOPLEFT", b, "TOPLEFT", bw, -bw)
-    icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -bw, bw)
+    local shaped, bw = lk.shape ~= K.SQUARE, lk.bw
+    local inset = shaped and bw or 0
+    icon:SetPoint("TOPLEFT", b, "TOPLEFT", inset, -inset)
+    icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -inset, inset)
     local cd, view = part.cd, rec.view or EMPTY
+    C.IconFrames.PlaceSwipe(cd, b, icon, shaped and 0 or bw)
     -- The active buff's swipe over a cooldown icon, else the bar's swipe.
     if rec.role == "over" then
         local r, g, sb = K.AuraSwipeRGB(view)
@@ -583,7 +586,6 @@ local function NewPart(rec, button, k)
         end
     else
         lower = Child("Cooldown", button, "CooldownFrameTemplate")
-        lower:SetAllPoints(part.icon)
         lower:SetDrawBling(false)
         lower:SetHideCountdownNumbers(true)
         lower:SetReverse(true)

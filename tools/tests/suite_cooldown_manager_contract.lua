@@ -967,6 +967,15 @@ local iconCanvas=assert(S.CooldownManagerRenderPreview(barStage,"buf",400,200))
 assert(iconCanvas==rowsCanvas and iconCanvas.icons[1].shown and not iconCanvas.rows[1].shown,"one reused canvas per parent")
 do
     local view=C.views.ess
+    local saved, generation, decor = view.stackPos, view.styleGen, view.decor
+    local choice = saved == 1 and 2 or 1
+    local sample = assert(S.CooldownManagerRenderPreview(barStage,"ess",600,200,nil,Suite.CDM.KEYS.ess.stackPos,choice))
+    assert(sample.icons[1].styleView.stackPos == choice and sample.icons[1].styleView ~= view,
+        "focused stack position must reach the preview icon")
+    assert(view.stackPos == saved and view.styleGen == generation and view.decor == decor,
+        "trying a stack position changed the live slot")
+    S.CooldownManagerRenderPreview(barStage,"ess",600,200)
+    assert(sample.icons[1].styleView == view, "leaving a stack position kept the draft")
     local keys={"keybind","keybindBadge","cooldownDuration","barChargeSegments"}
     local previous={}
     for _,key in ipairs(keys) do previous[key]=view[key];view[key]=true end
@@ -1845,6 +1854,11 @@ do
     local used=collectgarbage("count")-kb
     collectgarbage("restart")
     assert(used==0,"an unchanged settings read allocated "..used.." KB")
+    local savedSkin=MapkoSkin
+    MapkoSkin={addonName="MSUF_Suite_Skin",DB={theme={readableValues=true}}}
+    C.Settings.ReadGlobals(config,false)
+    assert(C.state.readableValues==nil,"Settings.ReadGlobals adopted skin readableValues")
+    MapkoSkin=savedSkin
 end
 local ess=C.views.ess
 local styleGen,layoutGen,behaviorGen=ess.styleGen,ess.layoutGen,ess.behaviorGen

@@ -1012,8 +1012,8 @@ assert(#containers==2,"restyle keeps containers")
 assert(Calls(icon1,"SetTexCoord")==coordCalls+1,"sealed button restyled while accessible")
 local coords=Args(icon1,"SetTexCoord")
 assert(math.abs(coords[1]-.1)<1e-9 and math.abs(coords[2]-.9)<1e-9,"zoom crop")
--- 10:9 icons (28x25 inside the 1 px border): the shorter axis is cropped further
-local v=.8*25/28
+-- The full 30x27 artwork keeps its aspect behind the one-pixel overlay.
+local v=.8*27/30
 assert(math.abs(coords[3]-(.5-v/2))<1e-9 and math.abs(coords[4]-(.5+v/2))<1e-9,"flat icons keep the art's aspect")
 -- per-spell choices on a live button: swipe mode and warning threshold
 e1.ov={swipe=3,threshold=4}
@@ -1068,15 +1068,17 @@ do
     assert(borderless[4] == 0 and borderless[5] == 0 and #containers == count,
         "the buff should fill its button without rebuilding its native container")
     local crop = Args(icon1,"SetTexCoord")
-    assert(math.abs(crop[1] - .07) < 1e-9 and math.abs(crop[2] - .93) < 1e-9,
+    assert(math.abs(crop[1] - .08) < 1e-9 and math.abs(crop[2] - .92) < 1e-9,
         "default borderless buffs should crop off the artwork rim")
     buf.zoom = 6
     A.Restyle("buf")
-    assert(Args(icon1,"SetTexCoord")[1] < .07 and #containers == count, "lower zoom must reveal more buff art in place")
+    assert(Args(icon1,"SetTexCoord")[1] < .08 and #containers == count, "lower zoom must reveal more buff art in place")
     buf.showIconBorder, buf.zoom = true, 20
     A.Restyle("buf")
     local bordered = R[icon1].points[#R[icon1].points]
-    assert(bordered[4] ~= 0 and bordered[5] ~= 0, "restoring borders did not restore the buff's inset")
+    assert(bordered[4] == 0 and bordered[5] == 0, "an overlay border shrank the buff art")
+    local swipe = R[cd].points
+    assert(#swipe == 2 and swipe[1][4] == 1 and swipe[2][4] == -1, "the swipe covered the buff border")
     HB.PaintIconSkin=paint
     -- MSUF's icon shape: a mask is part of a button's regions, so a shape
     -- builds its own containers and their buttons take it at creation, over
@@ -1156,7 +1158,7 @@ AURAS_SECRET=false
 A.FlushPending()
 assert(A.pending.buf==nil and #containers==count+2,"auras open: restyled in place")
 ncoords=Args(nb.bind.icon,"SetTexCoord")
-assert(math.abs(ncoords[1]-.05)<1e-9,"the waiting look applied to the live buttons")
+assert(math.abs(ncoords[1]-(.08+.02/6))<1e-9,"the waiting look applied to the live buttons")
 
 ------------------------------------------------------------------ fixed places, missing buffs, pool reuse
 count=#containers
@@ -1178,7 +1180,7 @@ assert(R[ft].slots.s1.filter=="HARMFUL|PLAYER")
 -- no placeholders without showMissing
 local function Holder(cell)
     local found
-    for obj,s in pairs(R) do if s.parent==cell and s.kind=="Texture" and s.shown then found=obj end end
+    for obj,s in pairs(R) do if s.parent==cell and s.kind=="Texture" and s.shown and s.args.SetTexture then found=obj end end
     return found
 end
 assert(not Holder(C.bars.buf.cells[1]),"no placeholder unless missing buffs are shown")
@@ -1186,6 +1188,49 @@ buf.showMissing=true
 A.Sync("buf")
 local ph=Holder(C.bars.buf.cells[2])
 assert(ph and Args(ph,"SetDesaturated")[1]==true and Args(ph,"SetTexture")[1]==e2c.texture,"dimmed placeholder")
+-- Square bordered missing-buff placeholders draw their 4 matching edges directly on cell
+-- ("BACKGROUND", 2) above h.icon and hide them when borderless, unheld, or when no hostile target is eligible.
+do
+    local function ShownEdges(cell)
+        local n = 0
+        for _, s in pairs(R) do
+            if s.parent == cell and s.kind == "Texture" and s.shown and s.args.SetColorTexture then n = n + 1 end
+        end
+        return n
+    end
+    local cell2, cell4 = C.bars.buf.cells[2], C.bars.buf.cells[4]
+    local prevBorder, prevShow = buf.border, buf.showIconBorder
+    buf.showIconBorder, buf.border = true, 2
+    buf.styleGen = buf.styleGen + 1
+    A.Sync("buf")
+    assert(ShownEdges(cell2) == 4, "square bordered missing buff placeholder must show 4 matching edges")
+    -- Target missingGlow placeholder must hide its border edges without an eligible hostile target
+    -- and show/hide them live as TargetMissingChanged transitions.
+    local e4 = C.plans.buf.entries[4]
+    local prevOv, prevAttack, prevDead = e4.ov, _G.UnitCanAttack, _G.UnitIsDeadOrGhost
+    local canAttack, targetDead = false, false
+    rawset(_G, "UnitCanAttack", function() return canAttack end)
+    rawset(_G, "UnitIsDeadOrGhost", function() return targetDead end)
+    e4.ov = { missingGlow = true }
+    A.Sync("buf")
+    assert(ShownEdges(cell4) == 0, "target missingGlow placeholder must hide border edges without an eligible hostile target")
+    canAttack, targetDead = true, false
+    C.AuraButtons.TargetMissingChanged()
+    assert(ShownEdges(cell4) == 4, "target missingGlow placeholder must show 4 border edges for a live hostile target")
+    targetDead = true
+    C.AuraButtons.TargetMissingChanged()
+    assert(ShownEdges(cell4) == 0, "target missingGlow placeholder must hide border edges when the target dies")
+    e4.ov = prevOv
+    rawset(_G, "UnitCanAttack", prevAttack)
+    rawset(_G, "UnitIsDeadOrGhost", prevDead)
+    buf.showIconBorder = false
+    buf.styleGen = buf.styleGen + 1
+    A.Sync("buf")
+    assert(ShownEdges(cell2) == 0, "borderless placeholder must hide its border edges")
+    buf.showIconBorder, buf.border = prevBorder ~= nil and prevShow or false, prevBorder
+    buf.styleGen = buf.styleGen + 1
+    A.Sync("buf")
+end
 -- The stand-in rule (static, settings only): a fixed slot clips its skin to
 -- its icon exactly while its stand-in is held (showMissing), and the held
 -- stand-in draws the bar's skin around its own icon (the shadow and frame
@@ -3685,23 +3730,33 @@ local function TextChoices()
     A.Release("c5")
 end
 TextChoices()
--- Every lk field Look writes is part of the look signature (LOOK).
+-- Every field Look writes must independently invalidate the right display.
 do
     local file=assert(io.open(root.."/MSUF_Suite_CooldownManager/AuraButtons.lua","rb"))
     local text=file:read("*a"):gsub("\r","")
     file:close()
-    local look=assert(text:match("\nlocal LOOK = (%b{})"),"LOOK list")
-    local listed={}
-    for name in look:gmatch('"(%w+)"') do listed[name]=true end
-    local body=assert(text:match("\nlocal function Look%(rec, view%)\n(.-)\n    return tconcat"),"Look body")
-    local seen=0
+    local code=assert(text:match("\n(local function Signature%(lk, bar%)\n.-\nend)\n"),"look signature")
+    local signature=assert(loadstring("local sig,tconcat={},table.concat\n"..code.."\nreturn Signature"))()
+    local body=assert(text:match("\nlocal function Look%(rec, view%)\n(.-)\n    return Signature"),"Look body")
+    local values,seen={},0
     for names in body:gmatch("\n%s*(lk%.[%w_.,%s]-)%s*=") do
-        for name in names:gmatch("lk%.(%w+)") do
-            seen=seen+1
-            assert(listed[name],"Look writes lk."..name.." but LOOK does not list it")
-        end
+        for name in names:gmatch("lk%.(%w+)") do values[name]=1 end
     end
-    assert(seen>=30,"Look scan found "..seen.." fields")
+    local barOnly={tex=true,fr=true,fg=true,fb=true,bgA=true,icon=true,side=true,smax=true,marks=true}
+    local flags={shadow=true,edge=true,tip=true,borders=true,icon=true}
+    for key in pairs(flags) do
+        assert(values[key], "Look missed "..key)
+        values[key]=true
+    end
+    local icon,timer=signature(values,false),signature(values,true)
+    for name,value in pairs(values) do
+        seen=seen+1
+        if flags[name] then values[name]=false else values[name]=2 end
+        assert(signature(values,true)~=timer,"bar missed "..name)
+        assert((signature(values,false)==icon)==(barOnly[name]==true),"icon signature mishandled "..name)
+        values[name]=value
+    end
+    assert(seen==42,"Look scan found "..seen.." fields")
 end
 OwnAnchors("every container")
 

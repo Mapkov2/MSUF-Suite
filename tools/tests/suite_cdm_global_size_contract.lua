@@ -79,7 +79,8 @@ for _, mode in ipairs({ "plain", "border", "timer" }) do
         assert(crop and crop > prior, mode .. " unchanged texture at " .. n)
         if n == 0 then assert(crop == (mode == "border" and 0 or .0625)) end
         assert(icon.border == (mode == "border" and cfg.ess_border or 0))
-        if n == 8 then assert(Near(crop, mode == "plain" and .07 or mode == "timer" and .08 or .04)) end
+        if n == 6 and mode == "border" then assert(Near(crop,.07),"square icons should trim the painted rim at zoom 6") end
+        if n == 8 then assert(Near(crop,.08),"standard crop must remain stable when toggling borders") end
         if n == 30 then assert(Near(crop, .15)) end
         assert(views.uti.zoom == 0 and views.c2.zoom == 8 and views.bar.zoom == n and C.state.assistIconZoom == n)
         prior = crop
@@ -152,6 +153,29 @@ for _, n in ipairs({ 150, 50, 100 }) do
     assert(C.state.assistIconSize == cfg.assistIconSize * factor and C.state.pulseSize == cfg.pulseSize * factor)
     Edit({})
     assert(AnchorEvents() == events + 1, "unchanged refresh notified anchors")
+end
+-- Only square unskinned non-timer icons with an active border overlay take the flat-stroke crop.
+do
+    local K, KIND = C.Const, C.Const.KIND
+    local cases = {
+        { { kind = KIND.COOLDOWN, shape = K.SQUARE, showIconBorder = true, border = 1, zoom = 6 }, .07 },
+        { { kind = KIND.AURA_ICON, shape = K.SQUARE, showIconBorder = true, border = 1, zoom = 6 }, .07 },
+        { { kind = KIND.COOLDOWN, shape = K.SQUARE, showIconBorder = true, border = 2, zoom = 8 }, .08 },
+        { { kind = KIND.COOLDOWN, shape = K.SQUARE, showIconBorder = true, border = 2, zoom = 0 }, 0 },
+        { { kind = KIND.AURA_BAR, shape = K.SQUARE, showIconBorder = true, border = 2, zoom = 8 }, .08 },
+        { { kind = KIND.AURA_BAR, shape = K.SQUARE, showIconBorder = true, border = 2, zoom = 0 }, .0625 },
+        { { kind = KIND.COOLDOWN, cooldownDuration = true, showIconBorder = true, border = 2, zoom = 8 }, .08 },
+        { { kind = KIND.COOLDOWN, cooldownDuration = true, showIconBorder = true, border = 2, zoom = 0 }, .0625 },
+        { { kind = KIND.COOLDOWN, shape = "ROUNDED", showIconBorder = true, border = 2, zoom = 8 }, .08 },
+        { { kind = KIND.COOLDOWN, shape = "ROUNDED", showIconBorder = true, border = 2, zoom = 0 }, .0625 },
+        { { kind = KIND.COOLDOWN, shape = K.SQUARE, skin = { signature = "s" }, showIconBorder = true, border = 2, zoom = 8 }, .08 },
+        { { kind = KIND.COOLDOWN, shape = K.SQUARE, skin = { signature = "s" }, showIconBorder = true, border = 2, zoom = 0 }, .0625 },
+        { { kind = KIND.COOLDOWN, zoom = 8 }, .08 },
+        { { kind = KIND.COOLDOWN, zoom = 0 }, .0625 },
+    }
+    for i, item in ipairs(cases) do
+        assert(Near(K.IconCrop(item[1]), item[2]), "IconCrop case " .. i .. " got " .. tostring(K.IconCrop(item[1])))
+    end
 end
 Edit({ ess_anchor = 14, globalScale = 125 })
 assert(C.Layout.FrameTarget("ess") == nil, "the host following Essential must not pull it into a cycle")

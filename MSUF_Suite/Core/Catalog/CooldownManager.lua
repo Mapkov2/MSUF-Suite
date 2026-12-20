@@ -17,16 +17,20 @@ function CDM.IconZoom(value, global)
     return value
 end
 
--- At zero extra zoom, exclude the painted rim of a borderless spell
--- texture. Keep the original framing at 8% and a distinct crop at each step.
+-- Flat squares at zoom 6 use a 7% trim per side.
+-- The standard zoom 8 keeps 8% with or without a stroke. Interpolate down
+-- to the explicit full-art setting, preserving the borderless rim guard.
 function CDM.IconCrop(zoom, border, timer)
     if not zoom or zoom == CDM.INHERIT_ZOOM then zoom = CDM.DEFAULT_ZOOM end
-    if not timer and (border ~= false or zoom >= 20) then return zoom / 200 end
-    local normal = timer and .08 or .07
+    local normal = .08
     if zoom == CDM.DEFAULT_ZOOM then return normal end
+    if not timer and zoom >= 20 then return zoom / 200 end
     if zoom < CDM.DEFAULT_ZOOM then
-        local base = border == false and .0625 or 0
-        return base + (normal - base) * zoom / CDM.DEFAULT_ZOOM
+        if border and not timer then
+            if zoom <= 6 then return .07 * (zoom / 6) end
+            return .07 + (normal - .07) * (zoom - 6) / (CDM.DEFAULT_ZOOM - 6)
+        end
+        return .0625 + (normal - .0625) * zoom / CDM.DEFAULT_ZOOM
     end
     local limit = timer and 30 or 20
     return normal + (limit / 200 - normal) * (zoom - CDM.DEFAULT_ZOOM) / (limit - CDM.DEFAULT_ZOOM)

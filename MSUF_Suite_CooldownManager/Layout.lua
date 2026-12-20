@@ -121,13 +121,13 @@ function Layout.EnsureBar(slot)
     return bar
 end
 
--- True when the width changed.
+-- Width changed, either dimension changed.
 local function Size(region, w, h)
     if region.layW ~= w or region.layH ~= h then
         local widened = region.layW ~= w
         region.layW, region.layH = w, h
         region:SetSize(w, h)
-        return widened
+        return widened, true
     end
 end
 
@@ -212,11 +212,11 @@ local function SetAnchor(bar, point, rel, relPoint, x, y)
     if bar.aPoint == point and bar.aRel == rel and bar.aRelPoint == relPoint then
         if bar.aX == x and bar.aY == y then return end
     else
-        Frames.MatchAnchorRounding(bar, rel == UIParent and relPoint == "BOTTOMLEFT" and POINT_X[point] ~= 0 and POINT_Y[point] ~= 0)
         frame:ClearAllPoints()
         bar.aPoint, bar.aRel, bar.aRelPoint = point, rel, relPoint
     end
     bar.aX, bar.aY = x, y
+    x, y = Frames.SnapOrigin(bar, rel, relPoint, POINT_X[point] == 0, POINT_Y[point] == 0, x, y, px)
     if bar.attachSurface ~= frame and relPoint ~= "CENTER" then
         local side = POINT_X[point]
         x = x + (side < 0 and bar.outsetL or side > 0 and -bar.outsetR or (bar.outsetL - bar.outsetR) * 0.5)
@@ -359,7 +359,7 @@ local function Anchor(slot)
     if not left and FollowsViewer(standIn or slot) then
         local x, y = ViewerPoint(pv)
         if x then
-            SetAnchor(bar, Point(pv), UIParent, "BOTTOMLEFT", Round(x / unit) * unit + ox, Round(y / unit) * unit + oy)
+            SetAnchor(bar, Point(pv), UIParent, "BOTTOMLEFT", x + ox, y + oy)
             return
         end
     end
@@ -368,8 +368,7 @@ local function Anchor(slot)
         local rx, ry = POINT_X[rel], POINT_Y[rel]
         local x = rx < 0 and left or rx > 0 and right or (left + right) / 2
         local y = ry < 0 and bottom or ry > 0 and top or (bottom + top) / 2
-        SetAnchor(bar, attach[1], UIParent, "BOTTOMLEFT", Round(x / unit) * unit + SIDE_X[side] * gap + ox,
-            Round(y / unit) * unit + SIDE_Y[side] * gap + oy)
+        SetAnchor(bar, attach[1], UIParent, "BOTTOMLEFT", x + SIDE_X[side] * gap + ox, y + SIDE_Y[side] * gap + oy)
     else
         local point = Point(pv)
         SetAnchor(bar, point, UIParent, "CENTER", ox, oy)
@@ -637,7 +636,7 @@ function Layout.Cell(slot, i)
     local want = plan and #plan.entries or 0
     if want < i then want = i end
     for index = #cells + 1, want do
-        cell = Frames.GridRegion(bar, S.CreateFrame("Frame", nil, host))
+        cell = Frames.GridRegion(S.CreateFrame("Frame", nil, host))
         cell:Hide()
         cell.layShown = false
         cells[index] = cell
@@ -755,7 +754,11 @@ function Layout.Apply(slot)
             width, height = PlaceIcons(bar, view, plan)
             HideCells(bar)
         end
-        if Size(bar.frame, width, height) then WidthChanged(slot) end
+        local widened, resized = Size(bar.frame, width, height)
+        if resized or bar.gridUnit ~= px then
+            if Frames.GridSize(bar, width, height, px or Layout.PixelScale()) then seenPx = nil end
+        end
+        if widened then WidthChanged(slot) end
         Anchor(slot)
         if not bar.shown then
             bar.shown = true

@@ -14,8 +14,6 @@ local DESAT = K.DESAT
 local TrackingBars = C.TrackingBars
 local Time = {}
 C.Time = Time
-local readable
-function Time.SetReadability(enabled) readable = enabled end
 -- The client's secret test (Platform.lua; its fallback where the host has
 -- none), called directly: no Lua wrapper on the cooldown paths.
 local issecret = NS.IsSecret
@@ -230,7 +228,6 @@ end
 local function SpellState(entry, icon, spell, reason, reads)
     local cooling, exact = false, true
     if reason == "expired" then
-        if readable then icon.readinessKnown = true end
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, false) end
         ClearMain(icon)
         Feedback(icon, nil, entry.resourceLow)
@@ -270,9 +267,6 @@ local function SpellState(entry, icon, spell, reason, reads)
         else
             ClearMain(icon)
             Feedback(icon, nil, entry.resourceLow)
-        end
-        if readable then
-            icon.readinessKnown = exact and info ~= nil and not issecret(active) and type(active) == "boolean"
         end
         -- Share the main answer before recharge presentation can hold it.
         if entry.ov.actionUsableGlow then C.ActionUsableGlows.Timing(entry, info, active, cooling, exact) end
@@ -473,7 +467,6 @@ local function ItemTiming(entry, icon, reason, start, length, enable, item, rate
             cooling = NewItemCooldown(icon, start, length, gcd, rate)
         end
     else
-        if readable then icon.readinessKnown = plain end
         icon.itemStart, icon.itemLock = nil, nil
         ClearMain(icon)
         Feedback(icon, nil)
@@ -521,7 +514,6 @@ local function CategoryState(entry, icon, reason, spell, reads)
     if not info then
         icon.itemStart, icon.itemLock = nil, nil
         if spell then return SpellState(entry, icon, spell, reason, reads) end
-        if readable then icon.readinessKnown = false end
         ClearMain(icon)
         ClearCharge(icon)
         Feedback(icon, nil)
@@ -538,7 +530,6 @@ local function CategoryState(entry, icon, reason, spell, reads)
     icon.itemStart, icon.itemLock = nil, nil
     ClearMain(icon)
     local cooling = info.isEnabled == false or info.isActive == true and info.isOnGCD ~= true
-    if readable then icon.readinessKnown = true end
     if cooling then Held(icon) else Feedback(icon, nil) end
     return cooling
 end
@@ -584,7 +575,7 @@ local function TotemState(entry, icon)
         icon.fbDesat = 0
         icon.tex:SetDesaturation(0)
     end
-    icon.readinessKnown = not secret
+    icon.totemKnown = not secret
     if duration then
         icon.cd:SetCooldownFromDurationObject(duration, true)
         icon.cdSet, icon.cdReal = true, true
@@ -610,7 +601,6 @@ end
 -- timing and shows ready.
 local function Untimed(entry, icon)
     if entry.src == "t" then return TotemState(entry, icon) end
-    if readable then icon.readinessKnown = false end
     ClearMain(icon)
     ClearCharge(icon)
     Feedback(icon, nil)
@@ -627,7 +617,7 @@ local function Edge(entry, cooling, usableQueries)
     if cooling then
         if not was then
             entry.coolStart = GetTime()
-            if was == false and entry.ov.usedSound and (entry.src ~= "t" or entry.icon.readinessKnown) then C.Alerts.Used(entry) end
+            if was == false and entry.ov.usedSound and (entry.src ~= "t" or entry.icon.totemKnown) then C.Alerts.Used(entry) end
         end
     elseif was then
         local start = entry.coolStart
@@ -646,7 +636,6 @@ function Time.Resources(entry, low, notify)
     if not entry.cooling and not (icon.chargeAlphaCurve and entry.charges and not C.state.preview) then
         Plain(icon, low and icon.lowDesat or 0, low and icon.lowAlpha or icon.readyAlpha)
     end
-    if readable then C.Icons.UpdateReadiness(entry, icon, C.views[entry.slot], entry.empty, entry.cooling) end
     if icon.hideReady then C.Effects.Regate(entry, true) end
     if notify and previous == true and low == false and not entry.cooling and not C.state.preview then
         C.Alerts.Ready(entry)
@@ -703,7 +692,6 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     end
     -- Healthstones (hideEmpty) leave their bar while the bags hold none;
     -- entry.empty keeps that answer for the options page.
-    if readable then C.Icons.UpdateReadiness(entry, icon, view, empty, cooling) end
     empty = entry.hideEmpty == true and empty == true
     entry.empty = empty
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)

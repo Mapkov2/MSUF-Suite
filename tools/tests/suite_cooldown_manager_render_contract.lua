@@ -405,7 +405,7 @@ for _,entry in ipairs(C.plans.ess.entries) do
     assert(icon.w==40 and icon.h==36 and Calls(icon,"SetSize")==1)
     -- Wider than tall: the art is cropped top and bottom to keep its aspect.
     local tex=icon.tex
-    assert(math.abs(tex.tcL-.07)<1e-9 and math.abs(tex.tcR-.93)<1e-9 and tex.tcT>.07 and tex.tcB<.93,
+    assert(math.abs(tex.tcL-.08)<1e-9 and math.abs(tex.tcR-.92)<1e-9 and tex.tcT>.08 and tex.tcB<.92,
         "borderless 10:9 crop must hide the artwork rim")
     assert(math.abs((tex.tcB-tex.tcT)/(tex.tcR-tex.tcL)-36/40)<1e-9,"texture aspect must match the full icon")
     local countdown=icon.cd.countdown
@@ -2045,27 +2045,41 @@ do
     style,r=K.GlowSpec({glowStyle=4,glowColor="ff0000"},1,true,0,0,0)
     assert(style==4 and r==1,"a per-spell color wins over the bar's tint")
 end
--- The optional symbols distinguish unreadable timing and uncounted stock.
+-- Skinning's "Readable values and status symbols" never applies to the cooldown manager:
+-- no +/-/!/? badges, no +2 font bump, and RefreshReadableValues skips cooldownManager.
 do
-    C.state.readableValues, C.state.potionStockIcon = true, false
-    T.SetReadability(true)
-    ess.stackText = false
+    local savedSkin = MapkoSkin
+    local savedStarted, savedStates, savedApply = S.started, S.states, S.Apply
+    local applied = {}
+    MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = { readableValues = true } } }
+    S.started, S.states = true, { bags = { active = true }, characterPanel = { active = true }, cooldownManager = { active = true } }
+    S.Apply = function(id) applied[id] = true end
+    assert(S.ReadableValues() == true, "skin readableValues test fixture did not enable")
+    S.RefreshReadableValues()
+    assert(applied.bags and applied.characterPanel and not applied.cooldownManager,
+        "RefreshReadableValues still targeted cooldownManager")
+    assert(T.SetReadability == nil and I.UpdateReadiness == nil and I.PaintReadiness == nil,
+        "cooldown manager kept readiness badge hooks")
+    C.state.readableValues = true
+    ess.stackText = true
     ess.styleGen = ess.styleGen + 1
     I.Sync("ess")
     Info(100, false, false)
     T.Refresh(b1, "full")
-    assert(b1.icon.readinessValue == "+", "readable idle spell does not show ready")
-    info[100] = nil
-    T.Refresh(b1, "full")
-    assert(b1.icon.readinessValue == "?", "unavailable timing was treated as known")
-    b4.catSpell = 400
-    Info(400, false, false)
-    T.Refresh(b4, "full")
-    assert(b4.icon.readinessValue ~= "!", "category without a stock read was treated as empty")
     local icon = b1.icon
+    assert(icon.readinessText == nil and icon.readinessValue == nil, "cooldown icon painted a readiness badge")
+    local h = icon.h
+    assert(icon.cd:GetCountdownFontString().size == K.TextSize(ess.cdSize, K.FONT.countdown, h),
+        "cooldown countdown text gained a readableValues size bump")
+    assert(icon.count.size == K.TextSize(ess.stackSize, K.FONT.stacks, h),
+        "cooldown stack text gained a readableValues size bump")
+    assert(b2.icon and b2.icon.chargeCd, "charge entry lost its recharge cooldown widget")
+    C.TrackingBars.StyleChargeText(b2.icon, ess)
+    assert(b2.icon.chargeCd:GetCountdownFontString().size == K.TextSize(ess.cdSize, K.FONT.countdown, b2.icon.h),
+        "cooldown charge countdown text gained a readableValues size bump")
     I.Release("ess")
-    assert(not icon.readinessValue and not icon.readinessText.shown, "pooled icon retained its status symbol")
-    T.SetReadability(nil)
+    C.state.readableValues = nil
+    MapkoSkin, S.started, S.states, S.Apply = savedSkin, savedStarted, savedStates, savedApply
 end
 -- Totem slots (Time's TotemState, Icons' TotemTexture): a placed totem
 -- counts as cooling, swipes its duration object reversed and shows its own
@@ -2184,6 +2198,36 @@ do
     local setPoint=Widget.SetPoint
     Record("SetPoint",function(self,a,b,c,d,e) self.pt={a,b,c,d,e} end)
     S.OwnedElementLevel=function(layer,detail) return 100+layer*32+detail end
+    local sample=C.IconFrames.Create(CreateFrame("Frame"))
+    local flat=setmetatable({border=2,showIconBorder=true,zoom=8,shape="RECTANGLE",decor=false},{__index=ess})
+    I.StyleIcon(sample,flat)
+    I.ChargeCooldown(sample)
+    assert(sample.tex.pt[4]==0 and sample.tex.pt[5]==0 and sample.tex.tcL==.08,"square crop must fill its overlay")
+    assert(sample.cd.pt[4]==-2 and sample.chargeCd.pt[4]==-2, "swipes must stay inside the overlay")
+    flat.zoom=6
+    for _,width in ipairs({51,32,27}) do
+        I.StyleIcon(sample,flat,width,width)
+        assert(sample.tex.pt[4]==0 and sample.tex.pt[5]==0 and math.abs(sample.tex.tcL-.07)<1e-9
+            and math.abs(sample.tex.tcB-.93)<1e-9,"square artwork at "..width.." pixels")
+    end
+    flat.zoom=8
+    local moves=Calls(sample.cd,"SetPoint")+Calls(sample.chargeCd,"SetPoint")
+    I.StyleIcon(sample,flat)
+    assert(moves==Calls(sample.cd,"SetPoint")+Calls(sample.chargeCd,"SetPoint"),"static swipes anchored twice")
+    sample.masqued=true
+    I.StyleIcon(sample,flat)
+    assert(sample.chargeCd.last.SetAllPoints==sample.tex, "Masque must not inherit the previous charge inset")
+    sample.masqued=nil
+    I.StyleIcon(sample,flat)
+    assert(Calls(sample.cd,"SetPoint")+Calls(sample.chargeCd,"SetPoint")==moves+4,"return from Masque")
+    moves=moves+4
+    flat.cooldownDuration=true
+    I.StyleIcon(sample,flat)
+    assert(sample.cd.last.SetAllPoints==sample.tex and sample.chargeCd.last.SetAllPoints==sample.tex,
+        "duration bar swipes must follow the small icon, never the whole row")
+    flat.cooldownDuration=false
+    I.StyleIcon(sample,flat)
+    assert(Calls(sample.cd,"SetPoint")+Calls(sample.chargeCd,"SetPoint")==moves+4,"return to a bordered icon")
     local view=setmetatable({cdX=5,cdY=-3,cdLayer=4,stackLayer=6,stackX=2},{__index=ess})
     local icon=C.IconFrames.Create(CreateFrame("Frame"))
     I.ChargeCooldown(icon)

@@ -43,7 +43,7 @@ function TrackingBars.StyleChargeText(icon, view)
     local cd, state = icon.chargeCd, C.state
     local text = cd:GetCountdownFontString()
     local h = icon.h or select(2, K.IconSize(view))
-    local size = K.TextSize(view.cdSize, K.FONT.countdown, h) + (state.readableValues and 2 or 0)
+    local size = K.TextSize(view.cdSize, K.FONT.countdown, h)
     if text then
         S.SetStyledFont(text, state.font, size, state.fontFlags, state.fontRendering,
             state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)

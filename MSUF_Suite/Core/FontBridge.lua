@@ -11,7 +11,7 @@ function S.ReadableValues()
     return theme and theme.readableValues == true or false
 end
 
-local readabilityModules = { "bags", "characterPanel", "cooldownManager" }
+local readabilityModules = { "bags", "characterPanel" }
 function S.RefreshReadableValues()
     if not S.started then return end
     for _, id in ipairs(readabilityModules) do

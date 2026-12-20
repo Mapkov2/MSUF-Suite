@@ -1684,16 +1684,24 @@ do
     assert(not extFrame:GetRoundLayoutToNearestPixel(),"the solved absolute corner is drawn once")
     local grid=C.bars.ext
     local icon,cell=CreateFrame("Frame"),CreateFrame("Frame")
-    local pool={byKey={entry=icon},free={}}
-    grid.cells[#grid.cells+1]=C.Frames.GridRegion(grid,cell)
-    C.Frames.GridRegion(grid,icon,pool)
+    grid.cells[#grid.cells+1]=C.Frames.GridRegion(cell)
+    C.Frames.GridRegion(icon)
     assert(not icon:GetRoundLayoutToNearestPixel() and not cell:GetRoundLayoutToNearestPixel(),"new grid regions keep their solved size")
     local anchored=C.views.ext.anchor
     C.views.ext.anchor=C.Const.ANCHOR.FREE
     Touch("ext")
     L.Apply("ext")
-    assert(extFrame:GetRoundLayoutToNearestPixel(),"free placement restores native rounding")
-    assert(icon:GetRoundLayoutToNearestPixel() and cell:GetRoundLayoutToNearestPixel(),"free placement restores pooled regions")
+    assert(not extFrame:GetRoundLayoutToNearestPixel(),"free placement must preserve its solved origin")
+    assert(not icon:GetRoundLayoutToNearestPixel() and not cell:GetRoundLayoutToNearestPixel(),
+        "a free bar keeps the solved geometry of its children")
+    local freeIcon=C.Frames.GridRegion(CreateFrame("Frame"))
+    assert(not freeIcon:GetRoundLayoutToNearestPixel(), "a centered row must not re-round its new icons")
+    combat=true
+    local waiting=C.Frames.GridRegion(CreateFrame("Frame"))
+    assert(waiting:GetRoundLayoutToNearestPixel(),"no rounding change in combat")
+    combat=false
+    L.CombatEnded()
+    assert(not waiting:GetRoundLayoutToNearestPixel(),"a pooled icon created during combat is prepared on exit")
     C.views.ext.anchor=anchored
     Touch("ext")
     L.Apply("ext")
@@ -1747,7 +1755,7 @@ do
     assert(calibrated==1,"a screen change in combat deferred host calibration")
     combat=false
     assert(L.CombatEnded() and L.PixelScale()==.75,"restore the calibrated layout at combat end")
-    grid.cells[#grid.cells],grid.gridPool=nil,nil
+    grid.cells[#grid.cells]=nil
     _G.MSUF_NS,canaccesstable=oldNamespace,oldAccessible
     L.InvalidateScale()
     _G.MSUF_player=player
@@ -1761,7 +1769,8 @@ UIParent.scale=.8
 px=L.InvalidateScale()
 assert(Near(px,1.25),"px at UI scale .8")
 local target=UnitFrame("MSUF_target",400,100,120,60,1.2)
-local edge={left=600,right=780,cx=690,bottom=150,top=240,cy=195}
+-- The 29px row straddles the target center by half a pixel. Corners stay exact.
+local edge={left=600,right=780,cx=690+px/2,bottom=150,top=240,cy=195+px/2}
 c1.on,c1.kind,c1.anchor,c1.gap,c1.x,c1.y=true,1,TARGET,5,30,-50
 Plan("c1",IconEntries("c1",1))
 for side=1,4 do
@@ -1779,7 +1788,7 @@ c1.x,c1.y=0,0
 -- off-grid rectangles snap to whole pixels before the gap is added
 target.rect[1]=401; Moved(target)
 c1.side,c1.align=1,1; Touch("c1"); L.Apply("c1")
-CheckPoint(C.bars.c1.frame,"TOP",UIParent,"BOTTOMLEFT",691.25,145,"center 691.5 snaps to 553 px")
+CheckPoint(C.bars.c1.frame,"TOP",UIParent,"BOTTOMLEFT",691.875,145,"center 691.5 puts the 29px row on whole edges")
 c1.side,c1.align=4,2; Touch("c1"); L.Apply("c1")
 CheckPoint(C.bars.c1.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",786.25,240,"right edge 781.5 snaps to 625 px")
 target.rect[1]=400; Moved(target)
@@ -2500,6 +2509,107 @@ do
     Pv.ReleaseAll()
     assert(not canvas.shown,"release all")
     ess.centerFirst=savedCenterFirst
+end
+
+-- A centered 207px Essential row on an even screen starts on a half pixel
+-- unless the origin (not just the pitch) is snapped. A 164px Utility row
+-- must compensate the parent's half pixel without changing the saved offset.
+do
+    local oldScreen=GetPhysicalScreenSize
+    local screenW,screenH=2560,1440
+    GetPhysicalScreenSize=function() return screenW,screenH end
+    UIParent.scale=.6000000238418579 -- client float for 0.6 (28 units = 31.500001 pixels)
+    C.Native.FollowViewer=function() return false end
+    local function Row(key,size,count,anchor)
+        local v=BuildView(CDM.SLOT_INDEX[key])
+        v.on,v.size,v.height,v.spacing,v.perRow,v.anchor=true,size,100,1,12,anchor
+        v.align,v.side,v.gap,v.x,v.y,v.centerFirst=1,C.Const.SIDE.BELOW,1,0,0,false
+        C.views[key]=v
+        Plan(key,IconEntries(key,count))
+        return v,C.bars[key].frame
+    end
+    local parent,top=Row("ess",45,4,1)
+    local child,bottom=Row("uti",28,5,AnchorOf("ess"))
+    local function Integer(x,label)
+        assert(Near(x,floor(x+.5)),label.." landed on pixel "..x)
+    end
+    local function CheckRows(step,vertical)
+        local dim,offset,screen="w",4,screenW
+        if vertical then dim,offset,screen="h",5,screenH end
+        local center=screen*.5+Point(top)[offset]/step
+        local other=center+Point(bottom)[offset]/step
+        local start=center-top[dim]/step*.5
+        local below=other-bottom[dim]/step*.5
+        Integer(start,"Essential outer edge")
+        Integer(below,"Utility outer edge")
+        assert(math.abs(center-screen*.5)<=.500001 and math.abs(other-center)<=.500001,"centering drift")
+        for _,k in ipairs({"ess","uti"}) do
+            local extent=k=="ess" and start or below
+            local stride=floor(C.views[k].size/step+.5)+floor(C.views[k].spacing/step+.5)
+            for i,entry in ipairs(C.plans[k].entries) do
+                local delta=Point(entry.icon)[offset]/step
+                Integer(extent+delta,k.." icon "..i)
+                assert(Near(math.abs(delta),(i-1)*stride),"uneven spacing at "..k.." icon "..i)
+            end
+        end
+        assert(parent.x==0 and parent.y==0 and child.x==0 and child.y==0,"profile offsets changed")
+    end
+    local step=L.InvalidateScale()
+    L.Apply("ess"); L.Apply("uti")
+    assert(Near(top.w/step,207) and Near(bottom.w/step,164),"screenshot geometry")
+    CheckRows(step)
+    -- The second row keeps an odd width across the scale switch. A pass of
+    -- the first row can reattach it before its own size is refreshed.
+    child.anchor,child.size=1,26
+    Touch("uti")
+    L.Apply("uti")
+    Integer(screenW/2+(Point(bottom)[4]-bottom.w/2)/step,"second free row")
+    UIParent.scale=.8
+    step=L.InvalidateScale()
+    L.Apply("ess"); L.Apply("uti")
+    Integer(screenW/2+(Point(bottom)[4]-bottom.w/2)/step,"rescaled free row")
+    child.anchor,child.size=AnchorOf("ess"),28
+    Touch("uti")
+    UIParent.scale=.6000000238418579
+    step=L.InvalidateScale()
+    parent.size=44.5
+    L.Apply("ess"); L.Apply("uti")
+    -- Three 50px icons with two gaps can become four with three gaps
+    -- during combat. Rounding must already be settled before this change.
+    local last=table.remove(C.plans.ess.entries)
+    L.Apply("ess")
+    CheckRows(step)
+    assert(not top:GetRoundLayoutToNearestPixel() and not bottom:GetRoundLayoutToNearestPixel(),"rounding was re-enabled")
+    combat=true
+    table.insert(C.plans.ess.entries,last)
+    L.Apply("ess")
+    CheckRows(step)
+    combat=false
+    L.CombatEnded()
+    local row=C.bars.ess
+    local old=row.attachSurface
+    row.attachSurface=CreateFrame("Frame",nil,top)
+    row.aPoint=nil
+    L.Apply("ess")
+    Integer(screenW/2+(Point(top)[4]-top.w/2)/step,"free row with skin outsets")
+    row.attachSurface,row.aPoint=old,nil
+    for _,vertical in ipairs({false,true}) do
+        parent.vertical,child.vertical=vertical,vertical
+        child.side=vertical and C.Const.SIDE.RIGHT or C.Const.SIDE.BELOW
+        for _,w in ipairs({2560,2559}) do
+            screenW,screenH=w,w==2560 and 1440 or 1439
+            for _,scale in ipairs({.6,.8,1}) do
+                UIParent.scale=scale
+                step=L.InvalidateScale()
+                L.Apply("ess"); L.Apply("uti")
+                CheckRows(step,vertical)
+                ResetCalls()
+                L.Apply("ess"); L.Apply("uti")
+                assert(Writes()==0 and not calls.GetRect,"unchanged grid must stay idle")
+            end
+        end
+    end
+    GetPhysicalScreenSize=oldScreen
 end
 
 print("suite cooldown manager layout contract: ok")

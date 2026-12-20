@@ -140,6 +140,26 @@ local function Settle(cell, h)
     if h.shown then return Draw(cell, h, h.ownLook, h.ownW, h.ownH) end
     HideSkin(h)
 end
+local function ShowEdges(edges, show)
+    for i = 1, 4 do edges[i]:SetShown(show) end
+end
+
+local function PlaceEdges(cell, h, lk, dim, show)
+    local bw = show and lk.shape == K.SQUARE and lk.bw or 0
+    h.edgesWanted = bw > 0
+    if bw <= 0 then
+        if h.edges then ShowEdges(h.edges, false) end
+        return
+    end
+    local edges = h.edges
+    if not edges then
+        edges = {}
+        for i = 1, 4 do edges[i] = S.CreateTexture(cell, nil, "BACKGROUND", nil, 2) end
+        h.edges = edges
+    end
+    K.PlaceEdges(edges, cell, bw, lk.er, lk.eg, lk.eb, dim and .5 or 1)
+end
+
 local Missing
 local function UnholdPlain(cell)
     local h = cell and holders[cell]
@@ -147,9 +167,11 @@ local function UnholdPlain(cell)
     if h and h.glow then Missing(cell, h, nil, nil, false) end
     if h and h.shown then
         h.shown = false
+        h.edgesWanted = false
         h.icon:Hide()
         h.bg:Hide()
         h.name:Hide()
+        if h.edges then ShowEdges(h.edges, false) end
         if h.sample then h.sample:Hide() end
     end
 end
@@ -163,7 +185,8 @@ end
 -- that changed (a style pass); a stand-in shown again only shows the skin's
 -- frame.
 local function SkinHeld(cell, h, lk, bar, look)
-    local skin, w, height = look, lk.w - 2 * lk.bw, lk.h - 2 * lk.bw
+    local inset = (bar or lk.shape ~= K.SQUARE) and lk.bw or 0
+    local skin, w, height = look, lk.w - 2 * inset, lk.h - 2 * inset
     if bar then
         if not lk.icon then skin = nil end
         w = height
@@ -191,6 +214,8 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         h.icon:Hide()
         h.bg:Hide()
         h.name:Hide()
+        h.edgesWanted = false
+        if h.edges then ShowEdges(h.edges, false) end
         h.sample = AuraButtons.Sample(cell, h.sample, view, entry.ov, tex, C.Const.EntryLabel(entry))
         h.sample:SetAllPoints(cell)
         h.sample:Show()
@@ -226,12 +251,15 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         name:SetPoint("RIGHT", cell, "RIGHT", -(left and 0 or lead) - 4 * lk.px, 0)
         name:SetText(C.Const.EntryLabel(entry))
         name:SetShown(view.barName ~= false)
+        PlaceEdges(cell, h, lk, dim, false)
     else
-        icon:SetPoint("TOPLEFT", cell, "TOPLEFT", bw, -bw)
-        icon:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -bw, bw)
+        local inset = lk.shape ~= K.SQUARE and bw or 0
+        icon:SetPoint("TOPLEFT", cell, "TOPLEFT", inset, -inset)
+        icon:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -inset, inset)
         icon:Show()
         h.bg:Hide()
         h.name:Hide()
+        PlaceEdges(cell, h, lk, dim, true)
     end
 end
 -- Suite main's Hold, then the skin: none under a bar's sample row (its own
@@ -302,6 +330,7 @@ function AuraButtons.WantsTargetMissing(entry)
 end
 local function SetTargetContent(h, show)
     h.icon:SetShown(show and h.targetIcon)
+    if h.edges then ShowEdges(h.edges, show and h.edgesWanted == true) end
     if h.targetBar then
         h.bg:SetShown(show)
         h.name:SetShown(show and h.targetName)

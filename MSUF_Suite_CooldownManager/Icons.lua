@@ -58,10 +58,12 @@ function Icons.StyleCharge(icon)
     cooldown:SetSwipeColor(r, g, b, (view.swipeAlpha or SWIPE_ALPHA) / 100)
 end
 
+local PlaceSwipe = C.IconFrames.PlaceSwipe
+
 function Icons.ChargeCooldown(icon)
     local cooldown = icon.chargeCd
     if cooldown then return cooldown end
-    cooldown = NewCooldown(icon)
+    cooldown = NewCooldown(icon, not icon.masqued and icon.cd.cdInset)
     cooldown:SetDrawSwipe(false)
     cooldown:SetDrawEdge(true)
     cooldown:SetDrawBling(false)
@@ -82,44 +84,6 @@ local function Font(fontString, size, r, g, b)
     S.SetStyledFont(fontString, state.font, size, state.fontFlags, state.fontRendering,
         state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
     fontString:SetTextColor(r or 1, g or 1, b or 1)
-end
-
-local function PlaceReadiness(icon, view)
-    local key = view.keybind == true and K.POINTS[view.keybindPos or 3]
-    local stack = icon.stackOn and K.POINTS[view.stackPos or 9]
-    local point = (key == "TOPLEFT" or stack == "TOPLEFT") and "TOP" or "TOPLEFT"
-    if point == "TOP" and (key == point or stack == point) then point = "TOPRIGHT" end
-    if icon.readinessPoint == point then return end
-    icon.readinessPoint = point
-    local text = icon.readinessText
-    text:ClearAllPoints()
-    local x = point == "TOPLEFT" and 2 or point == "TOPRIGHT" and -2 or 0
-    text:SetPoint(point, icon, point, x, -2)
-end
-
-function Icons.PaintReadiness(icon, value, view)
-    if icon.readinessValue == value then return end
-    icon.readinessValue = value
-    local text = icon.readinessText
-    if not text then
-        text = S.CreateFontString(icon.over, nil, "OVERLAY")
-        local state = C.state
-        Font(text, 12, state.stackR, state.stackG, state.stackB)
-        icon.readinessText = text
-    end
-    if view then PlaceReadiness(icon, view) end
-    text:SetText(value)
-    text:SetShown(value ~= nil)
-end
-
-function Icons.UpdateReadiness(entry, icon, view, empty, cooling)
-    local known = icon.readinessKnown or icon.itemStart ~= nil or icon.itemLock == true
-    if entry.resourceMode and entry.resourceLow == nil then known = false end
-    local bagItem = entry.src == "i" and not entry.equipSlot
-    local counted = entry.hideEmpty or icon.stackOn or (entry.spellCategory and C.state.potionStockIcon)
-    local badge = empty == true and counted and "!" or (not known or bagItem and not counted) and "?"
-        or (cooling or entry.resourceLow) and "-" or "+"
-    Icons.PaintReadiness(icon, badge, view)
 end
 
 local function PlaceText(fontString, icon, pos, inset, x, y)
@@ -197,7 +161,7 @@ local function Texts(icon, view, ov)
 end
 
 -- Full style pass; callers gate it on view.styleGen (the preview calls it directly).
-local function StylePlain(icon, view, width, height)
+local function StylePlain(icon, view, width, height, framed)
     local state = C.state
     local w, h = K.IconSize(view)
     if width and height then w, h = width, height end
@@ -224,10 +188,18 @@ local function StylePlain(icon, view, width, height)
     local tex = icon.tex
     tex:Show()
     if not masqued then
+        local inset = framed and border or 0
         tex:ClearAllPoints()
-        tex:SetPoint("TOPLEFT", icon, "TOPLEFT", border, -border)
-        tex:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -border, border)
-        tex:SetTexCoord(K.Crop(view, w - 2 * border, h - 2 * border))
+        tex:SetPoint("TOPLEFT", icon, "TOPLEFT", inset, -inset)
+        tex:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -inset, inset)
+        tex:SetTexCoord(K.Crop(view, w - 2 * inset, h - 2 * inset))
+        local swipeInset = (framed or view.kind == KIND.COOLDOWN and view.cooldownDuration) and 0 or border
+        PlaceSwipe(icon.cd, icon, tex, swipeInset)
+        if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, swipeInset) end
+    else
+        icon.cd.cdInset = nil
+        -- Masque owns only the primary cooldown. The charge follows its texture.
+        if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, 0) end
     end
     local cooldown = icon.cd
     r, g, b = K.SwipeRGB(view)
@@ -236,23 +208,14 @@ local function StylePlain(icon, view, width, height)
     -- Fonts before Texts: it clears a hidden count, and a new icon's count
     -- may take no text before its first font.
     local text = cooldown:GetCountdownFontString()
-    local extra = state.readableValues and 2 or 0
-    if text then Font(text, TextSize(view.cdSize, FONT.countdown, h) + extra, state.cdR, state.cdG, state.cdB) end
-    Font(icon.count, TextSize(view.stackSize, FONT.stacks, h) + extra, state.stackR, state.stackG, state.stackB)
+    if text then Font(text, TextSize(view.cdSize, FONT.countdown, h), state.cdR, state.cdG, state.cdB) end
+    Font(icon.count, TextSize(view.stackSize, FONT.stacks, h), state.stackR, state.stackG, state.stackB)
     local entry = icon.entry
     icon.textBaseLevel = nil -- a new countdown layer places the swipe again
     Texts(icon, view, entry and entry.ov or EMPTY)
-    if icon.readinessText then
-        if state.readableValues then
-            Font(icon.readinessText, 12, state.stackR, state.stackG, state.stackB)
-            PlaceReadiness(icon, view)
-        else
-            Icons.PaintReadiness(icon)
-        end
-    end
     -- Live buff icons (AuraButtons Style) place the count from the art inside the border; buff-bar
     -- views reach this path only as menu samples, which must show the live position.
-    local countInset = K.Pixels(1) + (K.AURA_KINDS[view.kind] and 2 or 1) * border
+    local countInset = K.Pixels(1) + ((K.AURA_KINDS[view.kind] and framed) and 2 or 1) * border
     PlaceText(icon.count, icon, view.stackPos or 9, countInset, view.stackX, view.stackY)
     PlaceCountLevel(icon, view)
     StyleKey(icon, view)
@@ -369,7 +332,7 @@ local function StyleDecorated(icon, view, width, height)
         fresh, deferred[icon] = false, true
     end
     local lost = fresh and Decorate(icon, view, decor)
-    StylePlain(icon, decor and decor.view or view, width, height)
+    StylePlain(icon, decor and decor.view or view, width, height, icon.shape)
     icon.styleGen, icon.styleView = view.styleGen, view
     -- The glow follows a new decoration at the icon's new size (a shape, the
     -- pixel grid) or a shape that went: a shaped icon's glow is made and
@@ -556,7 +519,7 @@ local function Acquire(pool, bar)
     if icon then
         free[#free] = nil
     else
-        icon = C.Frames.GridRegion(bar, CreateIcon(bar.frame, true), pool)
+        icon = C.Frames.GridRegion(CreateIcon(bar.frame, true))
     end
     icon:Show()
     return icon
@@ -566,10 +529,6 @@ end
 local function Recycle(pool, icon)
     if icon.totemPulseClock then C.TotemPulse.Release(icon) end
     if icon.entry and icon.entry.src == "t" and TotemCoverage.Retire then TotemCoverage.Retire(icon) end
-    if icon.readinessText then
-        Icons.PaintReadiness(icon)
-        icon.readinessKnown = nil
-    end
     local entry = icon.entry
     if icon.masqued then C.Masque.Remove(pool, icon) end
     -- Its aura overlay goes off with it at once (combat too), so a rebound
@@ -586,8 +545,8 @@ local function Recycle(pool, icon)
         fx.Detach(entry)
     end
     icon.entry, icon.sim = nil, nil
-    -- Time memos (item cooldown, real-swipe flag) belong to the old entry.
-    icon.itemStart, icon.itemLock, icon.cdReal = nil, nil, nil
+    -- Time memos (item cooldown, real-swipe flag, totem state) belong to the old entry.
+    icon.itemStart, icon.itemLock, icon.cdReal, icon.totemKnown = nil, nil, nil, nil
     if icon.cdSet ~= false then
         icon.cdSet = false
         icon.cd:Clear()

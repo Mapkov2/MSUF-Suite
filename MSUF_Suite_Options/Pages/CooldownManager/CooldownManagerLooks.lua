@@ -86,7 +86,8 @@ local samples = {
 local function Cell(frame, index)
     local cell = frame.cells[index]
     if not cell then
-        cell = { edge = frame.group:CreateTexture(nil, "BORDER"), icon = frame.group:CreateTexture(nil, "ARTWORK") }
+        cell = { edge = frame.group:CreateTexture(nil, "BORDER"),
+            icon = frame.group:CreateTexture(nil, "ARTWORK") }
         frame.cells[index] = cell
     end
     return cell
