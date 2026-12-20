@@ -29,9 +29,7 @@ local events = {
 }
 local ranged = { 18, "RangedSlot" }
 
-function Details.IsAvailable()
-    return NS.Client.modernEquipment or NS.Client.isForever
-end
+function Details.IsAvailable() return NS.Client.modernEquipment or NS.Client.isForever end
 
 local OPTION_KEYS = {
     enabled = true, expanded = true, styleEQoL = true, inlineGear = true, wideLayout = true,
@@ -39,9 +37,7 @@ local OPTION_KEYS = {
 }
 local VIEWS = { modern = true, list = true, classic = true }
 
-function Details.IsHost(frame)
-    return hosts[frame] == true
-end
+function Details.IsHost(frame) return hosts[frame] == true end
 
 local function Text(value)
     return type(value) == "string" and value or nil
@@ -100,8 +96,16 @@ end
 
 local function VisibleHost(v) return NS.Safety.Read(v.host, "IsVisible") == true end
 
-local function Color(region, token)
-    region:SetTextColor(NS.Theme.GetColor(token))
+-- Only the private dossier owns these labels and its accent texture.
+local function Tint(region, set, r, g, b, a)
+    if region.dossierR == r and region.dossierG == g and region.dossierB == b and region.dossierA == a then return end
+    set(region, r, g, b, a)
+    region.dossierR, region.dossierG, region.dossierB, region.dossierA = r, g, b, a
+end
+local function Color(region, token) Tint(region, region.SetTextColor, NS.Theme.GetColor(token)) end
+
+local function SetLabel(font, text)
+    if (Accessible(font:GetText()) or "") ~= text then font:SetText(text) end
 end
 
 local FontPath = NS.AdapterKit.FontPath
@@ -145,15 +149,14 @@ local function Unit(v)
     return v.kind == "character" and "player" or Text(Accessible(v.root.unit))
 end
 
-local function GUID(unit)
-    return unit and Text(Read(UnitGUID, unit))
-end
+local function GUID(unit) return unit and Text(Read(UnitGUID, unit)) end
 
 local function Clear(v)
     v.unit, v.guid = nil, nil
     NS.EquipmentInfo.ClearPending(v.rows, v.pending)
     for _, row in ipairs(v.rows) do
         row.link, row.baseMeta, row.eqolMeta, row.eqolTrack = nil, nil, nil, nil
+        row.inventoryTexture = nil
         row.icon:SetTexture(nil)
         row.name:SetText("")
         row.meta:SetText("")
@@ -229,7 +232,7 @@ local function EQoLMetadata(v, row, element)
     if row.name:GetWidth() ~= nameWidth then row.name:SetWidth(nameWidth) end
     if track ~= "" and element and element.trackLabel then
         local r, g, b = Read(element.trackLabel.GetTextColor, element.trackLabel)
-        if r and g and b then row.track:SetTextColor(r, g, b, 1) end
+        if r and g and b then Tint(row.track, row.track.SetTextColor, r, g, b, 1) end
     else
         Color(row.track, "muted")
     end
@@ -258,7 +261,7 @@ local function Durability(v, row)
     local itemLevel = row.audit and row.audit.itemLevel
     local text = itemLevel and string.format("%d", itemLevel) or "--"
     if durability then text = text .. "\n" .. string.format("%d%%", durability * 100) end
-    if row.level:GetText() ~= text then row.level:SetText(text) end
+    SetLabel(row.level, text)
     Color(row.level, durability and (durability < .25 and "danger" or durability < .6 and "warning") or "text")
     return durability
 end
@@ -285,18 +288,17 @@ local function ReadRow(v, row, slot, dirtySlots)
     if not v.forever then NS.EquipmentInfo.Check(info, v.level) end
     local texture = info.texture or Read(GetInventoryItemTexture, v.unit, id)
     local quality = info.quality or Number(Read(GetInventoryItemQuality, v.unit, id))
+    if row.inventoryTexture ~= texture then row.icon:SetTexture(texture) end
     row.inventoryTexture, row.quality = texture, quality
     if not link and texture ~= nil then
         NS.EquipmentInfo.RequestMissingLink(v.unit, id, row, v.pending)
     else row.pendingItemID = nil end
     row.link = link
-    row.icon:SetTexture(texture)
     local itemName, itemLevel, pending = info.name, info.itemLevel, info.pending
-    row.name:SetText(itemName or ((link or texture) and NS.L.DOSSIER_LOADING or NS.L.DOSSIER_EMPTY))
-    row.level:SetText(itemLevel and string.format("%d", itemLevel) or "--")
+    SetLabel(row.name, itemName or ((link or texture) and NS.L.DOSSIER_LOADING or NS.L.DOSSIER_EMPTY))
     local qualityColor = quality and ITEM_QUALITY_COLORS[quality]
-    if qualityColor then
-        row.name:SetTextColor(qualityColor.r, qualityColor.g, qualityColor.b, 1)
+    if Accessible(qualityColor) and Accessible(qualityColor.r) and Accessible(qualityColor.g) and Accessible(qualityColor.b) then
+        Tint(row.name, row.name.SetTextColor, qualityColor.r, qualityColor.g, qualityColor.b, 1)
     else
         Color(row.name, "muted")
     end
@@ -329,7 +331,7 @@ local function Paint(v)
         Color(row.meta, row.audit and row.audit.enchantToken or "muted")
         NS.GearAnnotations.Paint(v, row)
     end
-    v.accent:SetColorTexture(NS.Theme.GetColor("accent"))
+    Tint(v.accent, v.accent.SetColorTexture, NS.Theme.GetColor("accent"))
     Color(v.toggleText, "text")
 end
 
@@ -347,7 +349,7 @@ local function RefreshDurability(v)
         waiting = waiting or (row.audit and row.audit.pending)
         NS.GearAnnotations.UpdateDurability(v, row)
     end
-    v.footer:SetText(FooterText(waiting, lowest, v.forever))
+    SetLabel(v.footer, FooterText(waiting, lowest, v.forever))
     NS.GearAnnotations.UpdateSummary(v)
 end
 
@@ -357,7 +359,7 @@ local function UpdateCheckSummary(v)
         local m, l, e, u = NS.EquipmentInfo.Summarize(row.audit, v.pending, row.pendingItemID)
         missing, low, empty, unknown = missing + m, low + l, empty + e, unknown + u
     end
-    v.checkText:SetText(string.format(NS.L.GEAR_CHECK_SUMMARY, missing, low, empty, unknown))
+    SetLabel(v.checkText, string.format(NS.L.GEAR_CHECK_SUMMARY, missing, low, empty, unknown))
     Color(v.checkText, (missing + empty) > 0 and "danger" or low > 0 and "warning"
         or unknown > 0 and "muted" or "success")
 end
@@ -368,8 +370,8 @@ local function PaintIdentity(v, unit)
     local class = Text(Read(UnitClass, unit)) or ""
     local level = Number(Read(UnitLevel, unit))
     v.level = level
-    v.identity:SetText(name)
-    v.subtitle:SetText((level and string.format(NS.L.DOSSIER_LEVEL, level) .. " " or "") .. class)
+    SetLabel(v.identity, name)
+    SetLabel(v.subtitle, (level and string.format(NS.L.DOSSIER_LEVEL, level) .. " " or "") .. class)
 end
 
 -- Reads the slot rows (only the changed ones when dirtySlots is given) and
@@ -386,11 +388,11 @@ local function PaintRows(v, dirtySlots)
         waiting = waiting or pending
     end
     if v.forever then
-        v.summary:SetText(string.format(NS.L.DOSSIER_SIMPLE_SUMMARY, loaded, enchantCount))
+        SetLabel(v.summary, string.format(NS.L.DOSSIER_SIMPLE_SUMMARY, loaded, enchantCount))
     else
-        v.summary:SetText(string.format(NS.L.DOSSIER_SUMMARY, loaded, enchantCount, gemCount))
+        SetLabel(v.summary, string.format(NS.L.DOSSIER_SUMMARY, loaded, enchantCount, gemCount))
     end
-    v.footer:SetText(FooterText(waiting, lowest, v.forever))
+    SetLabel(v.footer, FooterText(waiting, lowest, v.forever))
 end
 
 -- dirtySlots: nil for a full read, or the set of slot ids that changed.
@@ -456,9 +458,9 @@ function Details.Refresh(v, dirtySlots, durabilityOnly, contentOnly)
     -- A target swap while an inspect window stays visible is not permission
     -- to reuse the prior inspect cache. Wait for Blizzard's matching ready GUID.
     if v.kind == "inspect" and v.readyGUID ~= guid then return end
-    v.specialization:SetText(NS.EquipmentInfo.SpecializationName(v.kind, unit) or "")
+    SetLabel(v.specialization, NS.EquipmentInfo.SpecializationName(v.kind, unit) or "")
     local average = NS.EquipmentInfo.AverageItemLevel(v.kind, unit)
-    v.average:SetText(average and average > 0 and string.format("%.1f", average) or "--")
+    SetLabel(v.average, average and average > 0 and string.format("%.1f", average) or "--")
     PaintRows(v, dirtySlots)
     if not v.forever then UpdateCheckSummary(v) end
     NS.GearAnnotations.UpdateSummary(v)
@@ -483,17 +485,16 @@ local function OnHide(v)
     if not CanPaintView(v) then return end
     v.panel:Hide()
     v.toggle:Hide()
-    Clear(v)
+    -- Private player rows survive a close. Every reveal still reads the
+    -- current GUID and all slots. Never retain another player's inspection.
+    if v.active and v.kind == "character" then v.unit = nil else Clear(v) end
 end
 
 local function WipeSlots(slots)
     for slot in pairs(slots) do slots[slot] = nil end
 end
 
--- The one refresh for everything requested since the last frame. The
--- requests are taken before the refresh reads them: the slot set is swapped
--- with a spare one, so a request raised while the refresh runs lands in a
--- fresh set and schedules the next frame's refresh.
+-- Swap the slot sets first so reentrant requests land in the next frame.
 local function FlushRequests(v)
     v.refreshScheduled = false
     local all, durability = v.refreshAll, v.refreshDurability
@@ -598,10 +599,9 @@ local function CreateRow(v, panel, index, slot)
     NS.Surface.SkinOwnedButton(frame, {
         role = index % 2 == 1 and "card" or "panel", radius = 3, inset = 1, allowImplicitProtected = true,
     })
-    row.icon = frame:CreateTexture(nil, "ARTWORK")
+    row.icon = NS.SuiteCore().PrepareIconTexture(frame:CreateTexture(nil, "ARTWORK"), true)
     row.icon:SetSize(24, 24)
     row.icon:SetPoint("LEFT", 2, 0)
-    row.icon:SetTexCoord(.08, .92, .08, .92)
     row.name = Label(frame, 12, "text")
     row.name:SetPoint("TOPLEFT", 32, -1)
     row.name:SetWidth(236)
@@ -740,8 +740,7 @@ function Details.Apply(root, kind, owner)
     v.owner, v.active = owner, true
     if not CanPaintView(v) then return end
     if not Enabled(v) then return Details.Disable(root, owner, true) end
-    v.host:Show()
-    OnShow(v)
+    if v.host:IsShown() then OnShow(v) else v.host:Show() end
 end
 
 function Details.Disable(root, owner, keepChrome)

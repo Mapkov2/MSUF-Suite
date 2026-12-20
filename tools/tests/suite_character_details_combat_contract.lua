@@ -21,6 +21,50 @@ H.SetCombat(true)
 H.Details.Apply(H.root,"character","details")
 local view=H.Details.views[H.root]
 Check(view and view.panel:IsShown() and H.Reads()==16,"cold combat open lost dossier or item data")
+-- Verify live slot identities after a hidden interval without clearing and
+-- refilling the same private text and textures, even on a direct Apply.
+do
+    local writes, before = 0, H.Reads()
+    local function Observe(object, method)
+        local old = object[method]
+        object[method] = function(...) writes = writes + 1; return old(...) end
+    end
+    for _, row in ipairs(view.rows) do
+        Observe(row.icon, "SetTexture")
+        for _, name in ipairs({ "name", "level", "meta", "track" }) do
+            Observe(row[name], "SetText")
+            Observe(row[name], "SetTextColor")
+        end
+    end
+    for _, name in ipairs({ "identity", "subtitle", "specialization", "average", "summary", "checkText", "footer" }) do
+        Observe(view[name], "SetText")
+        Observe(view[name], "SetTextColor")
+    end
+    Observe(view.accent, "SetColorTexture")
+    view.host:Hide()
+    Check(not view.registered and writes == 0, "hide cleared owned dossier values")
+    H.Details.Apply(H.root, "character", "details")
+    Check(H.Reads() == before + 16 and writes == 0, "warm apply repeated slot reads or stable labels")
+    local saved = GetInventoryItemDurability
+    view.host:Hide()
+    GetInventoryItemDurability = function(id) return id == 3 and 10 or 50, 100 end
+    view.host:Show()
+    Check(view.bySlot[3].level:GetText():find("10%%") and writes > 0 and writes < 6,
+        "reopening missed or repainted unrelated durability")
+    GetInventoryItemDurability = saved
+    local get = H.NS.Theme.GetColor
+    H.NS.Theme.GetColor = function(token)
+        if token == "title" then return .19, .39, .87, .93 end
+        return get(token)
+    end
+    writes = 0
+    H.Details.Refresh(view)
+    Check(writes > 0, "palette change did not update owned colors")
+    writes = 0
+    H.Details.Refresh(view)
+    Check(writes == 0, "unchanged palette repainted owned labels")
+    H.NS.Theme.GetColor = get
+end
 view.host:Hide()
 local reads=H.Reads()
 H.Details.Refresh(view)
