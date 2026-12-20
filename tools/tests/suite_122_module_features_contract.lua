@@ -111,6 +111,10 @@ S.CreateFrame = function(kind)
     if kind=="Button" then buttons[#buttons+1]=f end
     return f
 end
+local platform = {}
+MSUF_NS = { Client = { Flavor = "Mainline" } }
+assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", platform)
+S.PrepareIconTexture = platform.PrepareIconTexture
 S.CreateTexture, S.SetFont = Widget, Noop
 S.CreateFontString = function()
     local label=Widget()

@@ -1035,6 +1035,8 @@ local Suite={Suite=S,SuiteCatalog={actionbars={title='Action bars',rules=rules}}
     ActionBarCount=3,ActionBarEnum={VISIBILITY={NEVER=8}},ActionBarTitles={'Action bar 1','Action bar 2','Action bar 3'},
     HostBridge={Menu2=function() return {} end},DB=a}
 assert(loadfile(root..'/MSUF_Suite/Core/Platform.lua'))('MSUF_Suite',Suite)
+SlashCmdList = {}
+assert(loadfile(root..'/MSUF_Suite/Core/Menu.lua'))('MSUF_Suite',Suite)
 Suite.InCombat=function() return false end
 local states={}
 S.ModuleState=function(id) states[id]=states[id] or {};return states[id] end
@@ -1064,7 +1066,8 @@ if scenario:match('^save_') then
 end
 -- The page attaches the shared editor shell (pattern v2); the copy path needs only the selected bar.
 P.ActionBarsScopeLabel=function(scope) return assert(Suite.ActionBarTitles[tonumber(scope:match("^bar(%d+)$"))]) end
-P.ActionBarsAdapter={Bar=function() return 1 end,Available=function() return true end,BarOff=function() return false end,Editors={}}
+P.ActionBarsAdapter={Bar=function() return 1 end,AllBars=function() return false end,
+    Available=function() return true end,BarOff=function() return false end,Editors={}}
 P.EditorRegistry={Module=function() return {adapter={}} end}
 P.EditorShell={Ensure=function(mod) mod.rows={EDITORS={},OVERLAY_TITLES={}};return mod end}
 assert(loadfile(root..'/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua'))('MSUF_Suite_Options',P)

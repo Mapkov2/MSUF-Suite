@@ -15,6 +15,7 @@ function S.RestoreCVar()
 end
 local ctx = { callbacks = {} }
 M.context = ctx
+function S.NewContext() return setmetatable({}, { __index = ctx }) end
 function ctx:CVar(_, value)
     if saved == nil then saved = cvar end
     cvar = value
@@ -51,6 +52,7 @@ local P = { CDM = C, Suite = S, NS = {
 MSUF_NS = { Client = { Flavor = "Mainline" } }
 assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", P.NS)
 P.NS.IsCombatLocked = function() return locked end
+P.NS.InCombat = P.NS.IsCombatLocked
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_CooldownManager/Native.lua"))("MSUF_Suite_CooldownManager", P)
 local N = C.Native
 function S.Apply()

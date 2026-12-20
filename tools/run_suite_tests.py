@@ -231,6 +231,7 @@ EXTRA = {
     "suite_preview_interaction_contract.lua": [[], ["Forever"]],
     "suite_options_pages_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_quest_progress_menu_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_afk_layouts_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_search_provider_contract.lua": [[], ["Forever"], ["Mainline", str(MSUF_LEGACY)]],
     # Every reachable Suite setting has a menu search result (8.0 host, both clients).
     "suite_search_complete_contract.lua": [[flavor, "enUS", str(MSUF_80)] for flavor in FLAVORS],
@@ -272,10 +273,10 @@ EXTRA = {
     "suite_actionbars_looks_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
     "suite_actionbar_snapshots_contract.lua": [["Mainline"], ["Forever"]],
     # Icon skins: a recording host, then MSUF 7.0's real skin engine.
-    "suite_icon_skins_contract.lua": [[], [str(MSUF_70)]],
+    "suite_icon_skins_contract.lua": [[], [str(MSUF_70)], [str(MSUF_80), "rounded"]],
     "suite_gloss_material_contract.lua": [[], [str(MSUF_70)]],
     "suite_meter_gloss_contract.lua": [[flavor] for flavor in FLAVORS],
-    "suite_minimap_icon_skin_contract.lua": [[], [str(MSUF_70)]],
+    "suite_minimap_icon_skin_contract.lua": [[], [str(MSUF_70)], [str(MSUF_80), "shaped"]],
     "suite_buff_reminder_skins_contract.lua": [["-", flavor] for flavor in FLAVORS]
         + [[str(MSUF_70), flavor] for flavor in FLAVORS],
     "suite_meter_icon_skin_contract.lua": [[flavor] for flavor in FLAVORS]

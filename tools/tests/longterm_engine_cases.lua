@@ -325,7 +325,8 @@ local S = { Config=function() return config end, BagsPaintPreviewWindow=function
     BagsPreviewLayout=function() return {
         {line=1,column=0,row={item={itemID=1,icon=135274,itemLevel=450,count=5,quality=3}}}
     } end }
-MSUFSuite = { Suite=S, Client={isForever=false, SupportsEvent=function() return false end}, Database={}, SuiteCatalog={bags={rules={}}},
+MSUFSuite = { Suite=S, Client={isForever=false, SupportsEvent=function() return false end}, Database={}, SuiteCatalog={bags={rules={font={}}}},
+    Shape={Revision=function() return 0 end},
     Registry={AddListener=function() end}, -- profile dialog behavior is outside this font probe
     BagsView={BLIZZARD_GRID=4}, FontRendering={SLUG=3,SHARP=2}, HostBridge={Menu2=function() return {} end},
     BagsGoldPeriod={SESSION=1,TODAY=2,BOTH=3},
@@ -355,9 +356,10 @@ function methods:SetFont(path,size,flags)
     self.path,self.size,self.flags=path,size,flags;return true
 end
 local paint
-P.PreviewCanvas = { Button=function() return Region() end, Text=function() return Region() end,
-    Jump=function() return Region() end, Runtime=function() return true end, Changed=function() return true end,
-    Watch=function(_,fn) paint=fn end }
+assert(loadfile(root.."/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("MSUF_Suite_Options",P)
+assert(loadfile(root.."/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("MSUF_Suite_Options",P)
+P.HM, P.Text, P.T = {SkipHistoryCheckpoint=Noop}, Region, {colors={text={1,1,1}}}
+P.PreviewCanvas.Watch = function(_,fn) paint=fn end
 P.SetTranslatedText=Noop
 P.M.AddTooltip = Noop
 P.MenuWorkspace={FitHeader=Noop}

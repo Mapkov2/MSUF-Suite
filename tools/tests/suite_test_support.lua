@@ -117,7 +117,7 @@ end
 -- existing ns.Shape keeps its other fields) beside the real ShapeArt.lua.
 -- The one square stub of the tests; returns the resolver.
 local SQUARE = {
-    Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end,
+    Family = function() return "square" end, Size = function() return 2 end, Strength = function() return 2 end, Lean = function() return 1 end,
     Revision = function() return 0 end, Global = function() return "square", 2, 1 end,
     IsExplicit = function() return false end, RoundsAllWindows = function() return false end,
 }
@@ -136,7 +136,7 @@ end
 function Support.QoLSquareShapes(S)
     local function None() return nil end
     S.QoLShapeBar, S.QoLShapePanel, S.QoLRing, S.QoLSwapLines = None, None, None, None
-    S.QoLShapeCard, S.QoLShapeIcon = None, None
+    S.QoLShapeCard, S.QoLShapeIcon, S.QoLShapePanelTrial = None, None, None
     return S
 end
 
