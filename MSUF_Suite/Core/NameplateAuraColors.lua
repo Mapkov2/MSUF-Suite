@@ -56,15 +56,20 @@ function A.Decode(text)
 end
 
 function A.DecodeSpec(text, wantedSpec)
-    if not wantedSpec or type(text) ~= "string" or #text > 60000 or text:sub(1, 2) ~= "1|" then return nil end
-    local count = 0
-    for part in text:sub(3):gmatch("[^|]+") do
-        count = count + 1
-        if count > 40 then break end
-        local key, body = part:match("^(%d+)=(.*)$")
-        if A.ID(tonumber(key)) == wantedSpec then return DecodeBody(body) end
+    if not A.ID(wantedSpec) or type(text) ~= "string" or #text > 60000 or text:sub(1, 2) ~= "1|" then return nil end
+    -- Encode writes distinct, unpadded keys. Let Decode resolve ambiguous imports with its usual last-entry rule.
+    local needle = "|" .. wantedSpec .. "="
+    local entry, keyEnd = text:find(needle, 2, true)
+    if text:find("|0", 2, true) or (entry and text:find(needle, keyEnd + 1, true)) then
+        return A.Decode(text)[wantedSpec]
     end
-    return nil
+    if not entry then return nil end
+    local count = 0
+    for start in text:gmatch("|+()") do
+        count = count + 1
+        if count > 40 then return nil end
+        if start == entry + 1 then return DecodeBody(text:match("([^|]*)", keyEnd + 1)) end
+    end
 end
 
 function A.SelectUnchanged(decoded, previous)

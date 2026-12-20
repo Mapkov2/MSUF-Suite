@@ -417,6 +417,8 @@ local function Compile(config, values, scope, container, preview, activeOnly)
         local ids = {}
         for id in pairs(row.ids) do ids[#ids + 1] = id end
         table.sort(ids)
+        -- Fixed slots use the primary spell for missing art and emphasis even when the alias set stays the same.
+        if #ids > 1 and values[prefix .. "Display"] == 1 then parts[#parts + 1] = row.id end
         parts[#parts + 1] = table.concat(ids, ",") .. (row.any and "*" or "")
     end
     c.filtersOnly = container.kind == "custom" and values[prefix .. "Display"] == 2 and values[listKey] == ""

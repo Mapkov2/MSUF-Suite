@@ -271,12 +271,17 @@ do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/AuraDisplay.lua"))("Plates", P)
 
     local AC, AD, AF = P.AuraColors, P.AuraDisplay, P.AuraFilter
+    local viewer, talent = C_CooldownViewer, { spellID = 589, isKnown = true }
+    C_CooldownViewer = { GetCooldownViewerCooldownInfo = function(id) if id == 27 then return talent end end }
     local encoded = NS.NameplateAuraColors.Encode({
         [258] = {
             { id = 589, ids = { 589 }, enabled = true, color = "ff0000" },
             { id = 34914, ids = { 34914 }, enabled = true, color = "00ff00" },
         },
-        [257] = { { id = 139, ids = { 139 }, enabled = true, color = "0000ff" } },
+        [257] = {
+            { id = 589, ids = { 589 }, enabled = true, color = "ff0000", cooldown = 27 },
+            { id = 34914, ids = { 34914 }, enabled = true, color = "00ff00" },
+        },
     })
     local cfg = support.NameplateConfig(NS, {
         look = 1, enemy = true,
@@ -306,9 +311,32 @@ do
         "unchanged combat SPELLS_CHANGED triggered full decode/plan rebuild")
 
     -- Spell icon override changes still refresh missing-aura textures via SeedArt without full Plan rebuild.
+    local repaintArt, artCalls = AF.RepaintArt, 0
+    AF.RepaintArt = function(...) artCalls = artCalls + 1 return repaintArt(...) end
     textureVal = 999999
-    assert(AD.Configure(cfg, true) == false and planCalls == 0,
-        "spell texture refresh needlessly rebuilt full AuraDisplay plan")
+    assert(AD.Configure(cfg, true) == false and planCalls == 0 and artCalls == 1,
+        "spell texture refresh should repaint only the changed art")
+
+    -- Both specs show identical DoTs, but only 257 follows the talent's known state.
+    -- The listener repaints if either Configure call reports a visual change.
+    local function CheckEvents(spec, builds, firstChanged)
+        specID = spec
+        for i = 1, 10 do
+            local changed = firstChanged and i == 1
+            assert(AC.Configure(cfg, true) == changed, "unexpected DoT color change on event " .. i)
+            assert(AD.Configure(cfg, true) == changed, "unexpected DoT display change on event " .. i)
+        end
+        assert(planCalls == builds and decodeCalls == 0,
+            ("spec %d built %d plans, expected %d and no full decode"):format(spec, planCalls, builds))
+    end
+    CheckEvents(257, 1, false)
+    CheckEvents(258, 2, false)
+    CheckEvents(257, 3, false)
+    talent.isKnown = false
+    CheckEvents(257, 4, true)
+    CheckEvents(258, 5, true)
+    assert(artCalls == 1, "unchanged textures caused extra art repaints")
+    C_CooldownViewer, AF.RepaintArt = viewer, repaintArt
     NS.NameplateAuraColors.Decode, NS.NameplateAuraDisplay.Plan = origDecode, origPlan
 
     -- AuraColors object budget: 1 shared none layer, 0 individual layers when individual=false.
@@ -330,6 +358,35 @@ do
     AD.Resume()
     assert(type(repaintArg) == "table" and repaintArg[blockedUF] == true,
         "AuraDisplay.Resume did not pass pending plate subset to repaint")
+
+    -- Swapping the primary spell and its alias preserves the filter but changes the missing icon.
+    local aliasData = NS.NameplateAuraColors.Encode({
+        [258] = { { id = 589, ids = { 589, 139 } } },
+        [257] = { { id = 139, ids = { 139, 589 } } },
+    })
+    local function AliasConfig(display)
+        return support.NameplateConfig(NS, {
+            look = 1, enemy = true, auraDisplayEnabled = true, auraColorsData = aliasData,
+            auraEnemyDotsVisible = true, auraEnemyDotsSource = 1, auraEnemyDotsMissing = true, auraEnemyDotsDisplay = display,
+        })
+    end
+    cfg = AliasConfig(1)
+    local getTexture, artID = C_Spell.GetSpellTexture
+    C_Spell.GetSpellTexture = function(id) artID = id return id end
+    assert(AD.Configure(cfg) and artID == 589, "edited DoT did not resolve the primary spell icon")
+    local function CheckIcon(spec, expected)
+        specID, artID = spec, nil
+        local changed = AD.Configure(cfg, true)
+        assert(changed and artID == expected, "spec switch kept alias art from spell " .. tostring(artID))
+        assert(not AD.Configure(cfg, true), "unchanged alias set rebuilt the display")
+    end
+    CheckIcon(257, 139)
+    CheckIcon(258, 589)
+    cfg = AliasConfig(2)
+    assert(AD.Configure(cfg))
+    specID, artID = 257, nil
+    assert(not AD.Configure(cfg, true) and not artID, "packed rows should reuse the same filter without icon lookups")
+    C_Spell.GetSpellTexture = getTexture
 end
 
 ------------------------------------------------------------------

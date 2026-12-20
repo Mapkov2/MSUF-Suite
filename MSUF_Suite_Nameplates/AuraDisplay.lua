@@ -748,6 +748,8 @@ function Display.Configure(config, spellDataChanged)
     end
     if plan and nextPlan.signature == plan.signature and nextPlan.iconLook == plan.iconLook
         and nextPlan.iconShape == plan.iconShape then
+        -- Identical rows can belong to a different spec or depend on different talents.
+        plan.liveSpec, plan.liveDots = nextPlan.liveSpec, nextPlan.liveDots
         if spellDataChanged and next(plan.artIDs) and Filter.SeedArt(plan) then
             Filter.RepaintArt(plan, states)
         end

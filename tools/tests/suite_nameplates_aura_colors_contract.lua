@@ -67,6 +67,15 @@ local encoded = A.Encode(saved)
 local decoded = A.Decode(encoded)
 assert(A.Encode(decoded) == encoded and decoded[101][3].enabled == false and decoded[102][1].id == 777)
 assert(next(A.Decode("broken")) == nil and next(A.Decode(string.rep("x", 60001))) == nil)
+do
+    -- Imported text can contain repeated spec keys. The live reader must select the same last entry as the editor.
+    local replacement = "139,1,0000ff,0,,M"
+    local duplicate = encoded .. "|101=" .. replacement
+    assert(A.DecodeSpec(duplicate, 101)[1].id == A.Decode(duplicate)[101][1].id, "live DoTs used an older spec entry")
+    assert(A.DecodeSpec(encoded .. "|0101=" .. replacement, 101)[1].id == 139, "numeric spec keys lost leading-zero parity")
+    local capped = encoded .. string.rep("|bad", 38) .. "|101=" .. replacement
+    assert(A.DecodeSpec(capped, 101)[1].id == 589, "live DoTs read a spec beyond the 40-entry limit")
+end
 info[12].isKnown = false
 assert(A.Paused(decoded[101][2]) and #A.Selected(decoded[101]) == 1)
 info[12].spellID = 123
