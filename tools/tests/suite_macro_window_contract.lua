@@ -53,7 +53,22 @@ hooksecurefunc = function(target, method, callback)
     end
 end
 local windowMode, geometryOwners = "extended", {}
+local palette = { text = { .8, .9, 1, 1 }, muted = { .5, .6, .7, 1 }, title = { .9, .8, .7, 1 }, disabled = { .3, .3, .3, 1 } }
+local refreshColors
+local function Label()
+    local label = { color = { 1, 1, 1, 1 } }
+    function label:GetObjectType() return "FontString" end
+    function label:GetTextColor() return unpack(self.color) end
+    function label:SetTextColor(...) self.color = { ... } end
+    return label
+end
 local NS = {
+    DB = { enabled = true },
+    QuestText = { colors = {} },
+    ControlSkin = {
+        ApplySearchBox = function(input, owner, spec) specs[input] = spec return true end,
+        ApplyButton = function(button, owner, spec) specs[button] = spec return true end,
+    },
     IsCombatLocked = function() return false end,
     Cosmetics = {
         Fade = function(region) if region then faded[region] = true; region:SetAlpha(0) end end,
@@ -82,9 +97,10 @@ local NS = {
         end,
     },
     Client = { HasAddOn = function() return true end },
-    Registry = { GetSurface = function(target) return surfaces[target] end, AddListener = function() end },
+    Registry = { GetSurface = function(target) return surfaces[target] end, AddListener = function() end,
+        WatchSettings = function(job) refreshColors = job end },
     PublicAPI = {},
-    Theme = { GetWindowAnimationMode = function() return windowMode end },
+    Theme = { GetWindowAnimationMode = function() return windowMode end, GetColor = function(key) return unpack(palette[key]) end },
     Motion = { WindowEnabled = function() return windowMode ~= "off" end, Enabled = function() return true end },
     WindowMotion = {
         Watch = function(target, owner) geometryOwners[target] = owner return true end,
@@ -95,7 +111,10 @@ local NS = {
 }
 -- The real guards and ScrollBox row helpers.
 assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterTextColors.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Core/BlizzardYellow.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/SharedChrome.lua"))("MSUF_Suite_Skin", NS)
 local MacroWindow = assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/MacroWindow.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/ContentMotion.lua"))("MSUF_Suite_Skin", NS)
@@ -104,7 +123,7 @@ local function Button(selected)
     local button = {
         Icon = Region(), SelectedTexture = Region(), Highlight = Region(),
         backdrop = Region("Interface\\Buttons\\UI-EmptySlot-Disabled"),
-        ownFill = Region(), hooks = {},
+        ownFill = Region(), hooks = {}, Name = Label(),
     }
     button.SelectedTexture.shown = selected
     function button:GetRegions() return self.backdrop, self.ownFill end
@@ -112,10 +131,11 @@ local function Button(selected)
     return button
 end
 
-local one, two = Button(true), Button(false)
-two.backdrop.path = nil
+local one, two = Button(false), Button(false)
+two.backdrop.path = 136509
 function two.backdrop:GetTexCoord()
-    return 0.140625, 0.84375, 0.140625, 0.84375
+    local low, high = 0.140625, 0.84375
+    return low, low, low, high, high, low, high, high
 end
 local rows = { one, two }
 local scrollBox = {}
@@ -137,6 +157,22 @@ MacroFramePortrait = Region()
 MacroFrameSelectedMacroBackground = Region()
 MacroHorizontalBarLeft = Region()
 MacroFrameTextBackground = { NineSlice = Region() }
+MacroFrameText, MacroFrameEnterMacroText, MacroFrameCharLimitText, MacroFrameSelectedMacroName = Label(), Label(), Label(), Label()
+MacroFrameSelectedMacroName:SetTextColor(.2, .4, .6, 1)
+NS.BlizzardYellow.directStates[MacroFrameSelectedMacroName] = { original = { 1, .82, 0, 1 }, applied = { .2, .4, .6, 1 } }
+MacroSaveButton = {}
+CREATE_MACROS = "Create Macros"
+local heading = Label()
+function heading:GetText() return CREATE_MACROS end
+local input = Label()
+input.IconSelectorPopupNameLeft = Region()
+MacroPopupFrame = { BorderBox = { IconSelectorEditBox = input, IconSelectionText = Label(), EditBoxHeaderText = Label() } }
+local picker, icon, hint = { RegisterCallback = scrollBox.RegisterCallback, UnregisterCallback = scrollBox.UnregisterCallback }, Button(true), Label()
+GameFontDisableSmall, GameFontHighlightSmall = {}, {}
+function hint:SetFontObject(font) self:SetTextColor(1, 1, 1, 1) end
+MacroPopupFrame.IconSelector = { ScrollBox = picker }
+MacroPopupFrame.BorderBox.TopEdge = Region()
+MacroPopupFrame.BorderBox.SelectedIconArea = { SelectedIconText = { SelectedIconDescription = hint }, SelectedIconButton = Button(false) }
 local frame = {
     Bg = Region(), NineSlice = Region(),
     MacroSelector = nil,
@@ -156,7 +192,8 @@ function frame:IsShown() return self.shown end
 function frame:IsVisible() return self.shown end
 function frame:GetAlpha() return 1 end
 function frame:Update() self.nativeUpdated = true end
-function frame:GetRegions() return self.divider, self.dividerRight end
+function frame:SelectMacro(index) self.MacroSelector:UpdateAllSelectedTextures(index) end
+function frame:GetRegions() return self.divider, self.dividerRight, heading end
 function frame:HookScript(script, callback)
     local previous = self.hooks[script]
     self.hooks[script] = function(...)
@@ -192,6 +229,9 @@ assert(not faded[MacroFramePortrait] and frame.hooks.OnShow and not eventFrame.e
 assert(NS.ContentMotion.IsWindow(frame) and geometryOwners[frame],
     "MacroFrame did not register its window motion before the first Blizzard show")
 frame.MacroSelector = { ScrollBox = scrollBox }
+function frame.MacroSelector:UpdateAllSelectedTextures(index)
+    for i, button in ipairs(rows) do button.SelectedTexture.shown = index == i end
+end
 frame.shown = true
 frame.hooks.OnShow(frame)
 local opening = NS.ContentMotion.records[frame]
@@ -209,6 +249,9 @@ assert(faded[MacroFramePortrait] and scrollBox.callback and not faded[one.backdr
 scrollBox.viewReady = true
 local frameAttaches = attaches[frame]
 frame:Update()
+-- SetAccountMacros and SetCharacterMacros both call SelectMacro *after* Update.
+frame:SelectMacro(1)
+assert(active[one] and not active[two], "opening the macro tab required a click to paint the selection")
 assert(frame.nativeUpdated and faded[one.backdrop] and faded[two.backdrop],
     "Macro skin did not follow Blizzard's native Update")
 -- Opening runs OnShow and Update twice: the window chrome takes one pass.
@@ -255,8 +298,7 @@ assert(specs[frame] and specs[frame].role == "popup"
 assert(active[one] == true and active[two] == false and scrollBox.callback,
     "Macro selection or pooled-row styling was not initialized")
 
-one.SelectedTexture.shown, two.SelectedTexture.shown = false, true
-two.hooks.OnClick(two)
+frame:SelectMacro(2)
 assert(active[one] == false and active[two] == true,
     "Macro selection did not follow Blizzard's click result")
 local three = Button(false)
@@ -264,6 +306,28 @@ rows[#rows + 1] = three
 scrollBox.callback(scrollBox.owner, three)
 assert(faded[three.backdrop] and visible[three] and active[three] == false,
     "a newly recycled Macro button kept Blizzard slot art")
+assert(MacroFrameText.color[1] == .8 and MacroFrameEnterMacroText.color[1] == .8
+    and MacroFrameCharLimitText.color[1] == .5 and MacroFrameSelectedMacroName.color[1] == .9
+    and heading.color[1] == .9 and one.Name.color[1] == .8 and three.Name.color[1] == .8, "macro labels did not take their theme roles")
+assert(specs[frame.MacroSelector].role == "card" and specs[MacroFrameTextBackground].role == "input"
+    and specs[one].inset < 0, "macro grid and editor are not distinct from slot edges")
+assert(specs[MacroSaveButton] and specs[MacroSaveButton].role == "buttonPrimary" and specs[input] and specs[input].role == "input"
+    and input.IconSelectorPopupNameLeft.alpha == 0 and input.color[1] == .8
+    and MacroPopupFrame.BorderBox.IconSelectionText.color[1] == .8, "macro dialog kept its legacy input or text")
+picker.callback(picker.owner, icon)
+local iconReads = textureReads
+picker.callback(picker.owner, icon)
+assert(icon.backdrop.alpha == 0 and icon.SelectedTexture.alpha == 1 and icon.Icon.alpha == 1
+    and textureReads == iconReads and MacroPopupFrame.BorderBox.TopEdge.alpha == 0, "picker lost icon feedback or rescanned the row")
+hint:SetFontObject(GameFontDisableSmall)
+assert(hint.color[1] == .3, "missing icon lost its disabled color")
+hint:SetFontObject(GameFontHighlightSmall)
+assert(hint.color[1] == .8, "available icon lost the active hint color")
+palette.text[1] = .42
+refreshColors()
+assert(MacroFrameText.color[1] == .42 and three.Name.color[1] == .42, "theme change missed macro text")
+three.Name:SetTextColor(.12, .23, .34, 1)
+NS.BlizzardYellow.Restore()
 assert(MacroWindow.Disable("blizzardWindows") and not scrollBox.callback
     and visible[one] == false and visible[three] == false
     and visible[frame] == false
@@ -275,5 +339,10 @@ assert(MacroFramePortrait.alpha == 1 and frame.Bg.alpha == 1
     and frame.NineSlice.alpha == 1 and one.backdrop.alpha == 1
     and frame.Inset.NineSlice.alpha == 1,
     "Macro window did not restore exact native alpha values")
+assert(MacroFrameText.color[1] == 1 and one.Name.color[1] == 1 and three.Name.color[1] == .12
+    and visible[frame.MacroSelector] == false, "macro disable lost native colors or kept the grid")
+assert(MacroFrameSelectedMacroName.color[2] == .82 and input.color[1] == 1
+    and input.IconSelectorPopupNameLeft.alpha == 1, "disable retained an intermediate tint or popup skin")
+assert(not picker.callback and icon.backdrop.alpha == 1 and MacroPopupFrame.BorderBox.TopEdge.alpha == 1, "picker art was not released")
 
 print("Macro window: native actions preserved, pooled slots, selection and disable passed")
