@@ -28,7 +28,9 @@ local PROFESSIONS_ADDON = "Blizzard_Professions"
 local CUSTOMER_ORDERS_ADDON = "Blizzard_ProfessionsCustomerOrders"
 local GENERIC_TRAITS_ADDON = "Blizzard_GenericTraitUI"
 
+local PROFESSION_PAGES = { "CraftingPage", "SpecPage", "OrdersPage" }
 local PROFESSION_MODE = {
+    pages = PROFESSION_PAGES,
     role = "shell",
     maxDepth = 10,
     maxNodes = 1200,
@@ -357,7 +359,6 @@ local function FadeCustomerOrdersChrome(state, root)
     SkinVisibleCustomerRows(state, root)
 end
 
-local PROFESSION_PAGES = { "CraftingPage", "SpecPage", "OrdersPage" }
 
 local function WatchProfessionMotion(state, root)
     local watch, owner = NS.ContentMotion.Watch, state.parentOwner

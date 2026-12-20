@@ -15,7 +15,7 @@ MUTANTS = (
     ("native normal", "panels", 'Fade(state, Safety.Read(button, "GetNormalTexture"))', '-- native art left visible'),
     ("lore path", "panels", '"FontStringContainer", "FontString"', '"FontStringContainer", "WrongText"'),
     ("loot parchment", "panels", 'Fade(state, Field(row, "bossTexture"))', '-- loot parchment left visible'),
-    ("row reuse", "adapter", 'Kit.Ensure(state, row, ROW_SPEC)', 'Attach(state, row, ROW_SPEC)'),
+    ("row reuse", "adapter", 'Kit.Ensure(state, row, ROW_SPEC)', 'Kit.Attach(state, row, ROW_SPEC)'),
     ("control reuse", "panels", 'state.journalControls[button] ~= spec', 'true'),
     ("hidden navigation", "panels", 'if Kit.DeferHidden(state.frame, state, Panels.Controls, state) then return end\n    local nav',
      '-- hidden work\n    local nav'),

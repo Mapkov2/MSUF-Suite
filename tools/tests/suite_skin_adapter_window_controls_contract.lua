@@ -64,6 +64,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     NS.Cosmetics = { Fade = Noop, FadeNineSlice = Noop, FadeDialogHeader = Noop,
         Restore = Noop, RestoreOwner = Noop, SuppressVertexAlpha = Noop, GetOwner = Noop }
     NS.ControlSkin = { DisableOwner = Noop, RefreshOwner = Noop, Refresh = Noop,
+        MarkFixedButtonSpec = function(spec) return spec end, GetOwner = Noop,
         IsApplied = function() return false end, ApplyButton = function() return true end }
     NS.IconSkin = { DisableOwner = Noop, GetOwner = Noop }
     NS.ScrollBarSkin = { DisableOwner = Noop }

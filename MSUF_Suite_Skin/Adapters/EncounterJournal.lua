@@ -16,7 +16,7 @@ local SameColor = Safety.SameColor
 local Kit = NS.AdapterKit
 local Path = Kit.Path
 local Fade = Kit.Fade
-local Attach = Kit.Attach
+local Attach = Kit.Reconcile
 local SetTextColor = Kit.SetTextColor
 
 local CALLBACK_TAB_SET = "EncounterJournal.TabSet"
@@ -340,6 +340,25 @@ local function SkinLootJournals(state)
     end
 end
 
+-- Only defer a direct native page whose first skin succeeded. A page
+-- without a usable show signal, or a replacement, is painted immediately.
+local function ShowPage(state, key, paint)
+    if not state.active or EncounterJournalSkin.activeState ~= state then return end
+    local page = Safety.Field(state.frame, key)
+    if not Safety.Public(page) or not Kit.ParentIs(page, state.frame) or Kit.IsHidden(page) then return end
+    if NS.IsCombatLocked() then EncounterJournalSkin:OnTabSet(state.frame)
+    else paint(state) end
+end
+
+local function StaticPage(state, key, paint)
+    local page = Safety.Field(state.frame, key)
+    if not Safety.Public(page) or not page then return end
+    if state.surfaces[page] and Safety.Read(page, "IsShown") == false and Kit.ParentIs(page, state.frame)
+        and Kit.HasShowHandler(page)
+        and Kit.DeferHidden(page, state, ShowPage, state, key, paint) then return end
+    paint(state)
+end
+
 local function SkinRootStatic(state)
     local frame = state.frame
     if not frame or not CanCreateRegions(frame) then
@@ -362,11 +381,11 @@ local function SkinRootStatic(state)
         SkinTab(state, Field(frame, rootTabs[index]))
     end
 
-    SkinInstanceSelect(state)
+    StaticPage(state, "instanceSelect", SkinInstanceSelect)
     SkinEncounterDetail(state)
-    SkinMonthlyActivities(state)
-    SkinJourneys(state)
-    SkinSuggestions(state)
+    StaticPage(state, "MonthlyActivitiesFrame", SkinMonthlyActivities)
+    StaticPage(state, "JourneysFrame", SkinJourneys)
+    StaticPage(state, "suggestFrame", SkinSuggestions)
     SkinTutorial(state)
     SkinLootJournals(state)
     return true

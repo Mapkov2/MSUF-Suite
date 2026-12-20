@@ -40,18 +40,6 @@ local GROUP_FINDER_ADDON = "Blizzard_GroupFinder"
 -- These are XML regions with a global $parent-derived name and no parentKey.
 -- A bounded child walk cannot resolve them through PVEFrame fields.
 local exactGlobalRegions = {
-    "PVEFrameBlueBg",
-    "PVEFrameTLCorner",
-    "PVEFrameTRCorner",
-    "PVEFrameBRCorner",
-    "PVEFrameBLCorner",
-    "PVEFrameLLVert",
-    "PVEFrameRLVert",
-    "PVEFrameBottomLine",
-    "PVEFrameTopLine",
-    "PVEFrameTopFiligree",
-    "PVEFrameBottomFiligree",
-
     "LFDParentFrameRoleBackground",
     "LFDParentFrameTopTileStreaks",
     "LFDQueueFrameBackground",
@@ -581,8 +569,8 @@ local function ApplyNow(state)
     if not state.active or state.painted then return end
 
     if Kit.DeferHidden(Resolve("PVEFrame"), state, ApplyDeferred, state, nil, nil, 20) then return true, "waiting" end
-    Kit.Attach(state, _G.PVEFrame, SHELL_SPEC)
-    Fade(state, Field(PVEFrame, "shadows"))
+    Kit.Reconcile(state, _G.PVEFrame, SHELL_SPEC)
+    Kit.FadeFinderChrome(state, PVEFrame)
     for index = 1, #exactGlobalRegions do
         Fade(state, _G[exactGlobalRegions[index]])
     end

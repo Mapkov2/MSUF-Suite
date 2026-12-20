@@ -173,7 +173,16 @@ local originalSurface = NS.Registry.GetSurface(first)
 menu:InitButtons()
 Check(Skinned(first, 0) and NS.Registry.GetSurface(first) == originalSurface,
     "combat pool rebuild failed to restore existing cosmetic state")
-for _ = 1, 12 do menu:InitButtons() end
+do
+    local redraws, full = 0, NS.Surface.SkinOwnedButton
+    NS.Surface.SkinOwnedButton = function(button, ...)
+        if button == first then redraws = redraws + 1 end
+        return full(button, ...)
+    end
+    for _ = 1, 12 do menu:InitButtons() end
+    NS.Surface.SkinOwnedButton = full
+    Check(redraws == 0 and Skinned(first, 0), "warm pool rebuild repainted or missed native slot repair")
+end
 Check(#pending == 1, "combat pool rebuilds did not coalesce the late direct-button pass")
 local late = Button(menu)
 local msuf = Button(menu, false)
@@ -448,6 +457,70 @@ first:Fire("OnLeave")
 fixture.Tick(30)
 Check(NS.Motion.count == 0 and fixture.clock:GetScript("OnUpdate") == nil,
     "post-combat hover retained an idle animation driver")
+-- Leave the menu open. Changing Shapes must reach the same shell and pooled buttons without another InitButtons.
+do
+    local suite = { AppearancePrimitives = { CombatGate = NS.CombatGate } }
+    assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", suite)
+    MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = NS.DB, Geometry = NS.Geometry, Registry = NS.Registry }
+    local shell, button = NS.Registry.GetSurface(menu), NS.Registry.GetSurface(first)
+    -- Menu2 registers its art once. Retained surfaces must update even without a new SkinButton call.
+    local host = assert(NS.PublicAPI.API:RegisterAddon("MidnightSimpleUnitFrames"))
+    local options = NewTarget("Frame")
+    local visible, hidden = Button(options, false), Button(options, false)
+    MSUFSuite = { HostBridge = { IsOptionsSurface = function(frame) return frame == options end } }
+    Check(host:SkinFrame(options, { role = "shell" }) and host:SkinButton(visible, { ownedArt = true })
+        and host:SkinButton(hidden, { ownedArt = true }), "Menu2 skin registration failed")
+    local popup = NS.Surface.Attach(NewTarget("Frame"), { role = "popup" })
+    local plain = NS.Surface.Attach(NewTarget("Frame"), { role = "panel" })
+    local panelPaints, shellPaints, refresh = 0, 0, shell.refresh
+    plain.refresh = function() panelPaints = panelPaints + 1 end
+    shell.refresh = function(state) shellPaints = shellPaints + 1 return refresh(state) end
+    local sleeping = NS.Registry.GetSurface(hidden)
+    local before = sleeping.geometry
+    hidden:Hide()
+    local originalReads = enumerations
+    local seen = {}
+    for step, radius in ipairs({ 6, 8, 16, 20, 24 }) do
+        suite.Skin.ApplySuiteShapes("rounded", "rounded", step, 1, true, true, step)
+        Flush()
+        Check(shell.geometry.radius == radius, "open Game Menu kept the old corner at step " .. step)
+        Check(NS.Registry.GetSurface(options).geometry.radius == radius and popup.geometry.radius == radius,
+            "open Menu2 window or popup missed step " .. step)
+        local art = NS.Registry.GetSurface(visible)
+        Check(art.geometry == art.btnPaintGeo and art.geometry == NS.Geometry.Resolve(art.spec),
+            "visible Menu2 control retained stale art")
+        Check(sleeping.geometry == before and sleeping.stale, "a hidden options button was painted during the drag")
+        Check(not seen[button.geometry.fill] and button.geometry == button.btnPaintGeo,
+            "open Game Menu kept old button or hover geometry at step " .. step)
+        seen[button.geometry.fill] = true
+    end
+    Check(button.geometry.shape == "pill", "Strong lost the original pill")
+    hidden:Show()
+    Check(not sleeping.stale and sleeping.geometry.shape == "pill", "hidden Menu2 button missed the final step on show")
+    savedWrites = writes
+    suite.Skin.ApplySuiteShapes("rounded", "rounded", 5, 1, true, true, 5)
+    Check(#pending == 0 and writes == savedWrites and enumerations == originalReads, "same strength repainted or re-read the pool")
+    shellPaints = 0
+    suite.Skin.ApplySuiteShapes("rounded", "rounded", 4, 1, true, true, 4)
+    suite.Skin.ApplySuiteShapes("rounded", "rounded", 2, 1, true, true, 2)
+    suite.Skin.ApplySuiteShapes("slanted", "rounded", 3, 2, true, true, 1)
+    Flush()
+    Check(shellPaints == 1, "slider steps in the same frame were not coalesced")
+    local slanted, subtle = shell.geometry, button.geometry
+    Check(slanted.shape == "slant2" and subtle.shape ~= "pill", "independent window and control strengths were lost")
+    suite.Skin.ApplySuiteShapes("slanted", "rounded", 3, 2, true, true, 5)
+    Combat(true)
+    Flush()
+    Check(button.geometry == subtle, "a queued shape repainted after combat started")
+    Combat(false)
+    Flush()
+    Check(shell.geometry == slanted and button.geometry.shape == "pill", "control-only change did not resume after combat")
+    Check(shellPaints == 1 and panelPaints == 0, "control-only change repainted the window or an unrelated panel")
+    suite.Skin.ApplySuiteShapes("square", "square", 5, 1, true, true)
+    Flush()
+    Check(shell.geometry.shape == "square" and button.geometry.shape == "square", "Square left the menu shaped")
+    MapkoSkin, MSUFSuite = nil, nil
+end
 menu:InitButtons()
 Check(NS.GameMenuSkin.Disable(menu, "combat-menu"), "Game Menu disable failed")
 pool.active = {}

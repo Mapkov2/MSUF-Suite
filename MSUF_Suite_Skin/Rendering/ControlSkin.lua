@@ -137,29 +137,22 @@ local function GetState(target, kind, owner)
     elseif state.kind ~= kind then
         return nil, "control already uses a different skin kind"
     end
-    BindOwner(target, state, owner)
+    local set = ControlSkin.owners[owner]
+    if state.owner ~= owner or not set or not set[target] then BindOwner(target, state, owner) end
     return state
 end
 
 local function FadeRegion(state, region)
-    if type(region) ~= "table" or type(region.SetAlpha) ~= "function" then
-        return false
-    end
+    if not Safety.Public(region) or type(region) ~= "table" then return false end
     local faded = state.faded
     if not faded then
         faded = setmetatable({}, weakKeys)
         state.faded = faded
     end
-    if faded[region] == nil then
-        local alpha = AccessibleNumber(region, "GetAlpha")
-        if alpha == nil then
-            return false
-        end
-        faded[region] = alpha
-    elseif state.spec.nativeTabSystem and AccessibleNumber(region, "GetAlpha") == 0 then
-        return true
-    end
-    region:SetAlpha(0)
+    local alpha = Safety.Read(region, "GetAlpha")
+    if type(alpha) ~= "number" or type(region.SetAlpha) ~= "function" then return false end
+    if faded[region] == nil then faded[region] = alpha end
+    if alpha ~= 0 then region:SetAlpha(0) end
     return true
 end
 
@@ -182,9 +175,20 @@ local function FadeNineSlice(state, nineSlice)
     end
 end
 
+local function FadeTemplateRegions(target, state, names)
+    local faded, public, read = state.faded, Safety.Public, Safety.Read
+    for i = 1, #names do
+        local region = target[names[i]]
+        if type(region) == "table" and public(region) and not (faded and faded[region] and read(region, "GetAlpha") == 0) then
+            FadeRegion(state, region)
+        end
+    end
+end
+
 local function ApplyCosmetics(target, state, kind, spec)
-    FadeNamedRegions(target, state, regionSets[kind])
-    FadeNamedRegions(target, state, spec and spec.regions)
+    local names = regionSets[kind]
+    if names then FadeTemplateRegions(target, state, names) end
+    if spec and spec.regions then FadeNamedRegions(target, state, spec.regions) end
 
     if kind == "searchBox" then
         FadeNineSlice(state, target.NineSlice)
@@ -213,9 +217,8 @@ local function RestoreCosmetics(state)
     end
 end
 
-local function ReadSpecialTexture(button, getter)
-    return (Safety.Call(button, getter))
-end
+-- A native slot can be unreadable. Never store or compare a secret texture.
+local ReadSpecialTexture = Safety.Read
 
 local function SnapshotButtonState(button, state)
     if state.nativeCaptured then
@@ -257,12 +260,12 @@ local function SetOwnedStateAlpha(surface, alpha)
     end
 end
 
-local function AssignOwnedButtonStates(button, reuseTab)
-    local surface = NS.Registry.GetSurface(button)
+local function AssignOwnedButtonStates(button, reuseTab, surface)
+    surface = surface or NS.Registry.GetSurface(button)
     if not surface or surface.kind ~= "button" then
         return false
     end
-    -- A stable native spellbook tab keeps its bindings across selection updates.
+    -- Native tabs keep their bindings across selection updates.
     -- A changed texture, highlight blend or layer still takes the native repair.
     if reuseTab then
         if Safety.Read(button, "GetHighlightTexture") ~= surface.highlight or Safety.Read(surface.highlight, "GetBlendMode") ~= "BLEND" then
@@ -277,10 +280,11 @@ local function AssignOwnedButtonStates(button, reuseTab)
     -- SetAlpha(1) here also replaces SetVertexColor's alpha in the client,
     -- turning even softFill/off highlights and disabled fills fully opaque.
     -- Re-enabling is handled by that paint; binding must preserve its result.
-    SetSpecialTexture(button, "SetHighlightTexture", surface.highlight, "BLEND")
+    local invoke = Safety.Invoke
+    if surface.highlight then invoke(button, "SetHighlightTexture", surface.highlight, "BLEND") end
     NS.Surface.EnsureOwnedButtonHighlightLayer(button)
-    SetSpecialTexture(button, "SetPushedTexture", surface.pushed)
-    SetSpecialTexture(button, "SetDisabledTexture", surface.disabled)
+    if surface.pushed then invoke(button, "SetPushedTexture", surface.pushed) end
+    if surface.disabled then invoke(button, "SetDisabledTexture", surface.disabled) end
     return true
 end
 
@@ -314,6 +318,13 @@ local function RestoreButtonStates(button, state)
     ForgetNativeStates(state)
 end
 
+local function PublicSlice(slice)
+    if type(slice) == "table" and Safety.Public(slice) then return slice end
+end
+local function ActiveSlice(tab)
+    return PublicSlice(tab.MiddleActive) or PublicSlice(tab.LeftActive) or PublicSlice(tab.RightActive)
+end
+
 -- IsSelected when it answers; otherwise (no method, forbidden or a secret
 -- answer) whether the tab shows its active art.
 local function DetectSelected(tab)
@@ -321,13 +332,13 @@ local function DetectSelected(tab)
     if type(selected) == "boolean" then
         return selected
     end
-    local active = tab.MiddleActive or tab.LeftActive or tab.RightActive
-    return Safety.Read(active, "IsShown") == true
+    return Safety.Read(ActiveSlice(tab), "IsShown")
 end
 
 local function DefaultButtonSpec(kind, spec, target)
     local copy = CopySpec(spec, target)
     local isTab = kind == "minimalTab" or kind == "panelTab"
+    copy.panelTab = kind == "panelTab" and not spec.ownedArt or nil
     copy.motionGroup = copy.motionGroup or (isTab and "tabs" or nil)
     copy.role = copy.role or (isTab and "navigation" or "button")
     copy.activeRole = copy.activeRole or (isTab and "navigationActive" or "buttonPrimary")
@@ -350,8 +361,8 @@ local function DefaultSearchSpec(spec, target)
     return copy
 end
 
-local function SkinButtonSurface(button, state, active, reuseBagPaint, nativeSelection)
-    if reuseBagPaint then
+local function SkinButtonSurface(button, state, active, reusePaint, nativeSelection)
+    if reusePaint then
         local surface = NS.Registry.GetSurface(button)
         -- The painted selection must be the requested one (nil counts as false).
         if surface and surface.kind == "button" and surface.spec == state.spec and surface.visible
@@ -367,6 +378,10 @@ local function SkinButtonSurface(button, state, active, reuseBagPaint, nativeSel
     if isTab then TrackTabMotion(button, state) end
     if active == nil then active = state.requestedActive end
     if active == nil and isTab then active = DetectSelected(button) end
+    if nativeSelection and state.spec.panelTab and NS.Surface.IsWarm(button, state.spec, active == true, true) then
+        NS.BlizzardYellow.TrackFrame(button)
+        return NS.Registry.GetSurface(button)
+    end
     return NS.Surface.SkinOwnedButton(button, state.spec, active == true,
         isTab and state.requestedActive == nil, nativeSelection and state.spec.nativeTabSystem, true)
 end
@@ -397,7 +412,7 @@ local fixedButtonSpecs = setmetatable({}, { __mode = "k" })
 -- same spec (also an active one) keeps the current material paint. Native art,
 -- slot bindings and faded slices are still repaired on every apply.
 function ControlSkin.MarkFixedButtonSpec(spec, reusePaint)
-    fixedButtonSpecs[spec] = reusePaint and "bagAction" or true
+    fixedButtonSpecs[spec] = reusePaint and "stablePaint" or true
     return spec
 end
 
@@ -409,23 +424,38 @@ end
 function ControlSkin.IsWarm(button, owner, spec)
     local state = ControlSkin.states[button]
     if not state or not state.enabled or state.windowAction or state.owner ~= owner
-        or spec == nil or state.fixedSpec ~= spec or fixedButtonSpecs[spec] ~= "bagAction" then return false end
+        or spec == nil or state.fixedSpec ~= spec or fixedButtonSpecs[spec] ~= "stablePaint" then return false end
     return NS.Surface.IsWarm(button, state.spec, state.requestedActive == true)
 end
 
 local function ApplyButtonNow(button, owner, kind, spec)
+    if kind == "tab" then kind = ActiveSlice(button) and "panelTab" or "minimalTab" end
     -- An ownedArt control has no native asset to track (PublicAPI.lua).
     local actionKind = not spec.ownedArt and TrackNativeAssets(button, owner) or nil
-    local tab = spec.nativeTabSystem and ControlSkin.states[button]
-    -- Deferred PlayerSpells refreshes see the same native tab after its
-    -- selection callback. The initial paint and changes of owner still rebuild.
+    local prior = states[button]
+    -- For immutable controls keep the generation and owner checks. Repair
+    -- native slots, text and slices even when their material is current.
+    local bound = prior and fixedButtonSpecs[spec] == "stablePaint" and ControlSkin.owners[owner]
+    if bound and bound[button] and prior.owner == owner and prior.enabled and prior.fixedSpec == spec and prior.kind == kind
+        and not actionKind and not prior.windowAction and prior.nativeCaptured
+        and not NS.IsCombatLocked()
+        and NS.Surface.IsWarm(button, prior.spec, prior.requestedActive == true) then
+        NS.BlizzardYellow.TrackFrame(button)
+        if AssignOwnedButtonStates(button, prior.spec.panelTab) then
+            if prior.cosmeticSpec then ApplyCosmetics(button, prior, kind, spec)
+            else FadeTemplateRegions(button, prior, regionSets[kind]) end
+            MarkApplied(prior)
+            return prior
+        end
+    end
+    local tab = (spec.nativeTabSystem or kind == "panelTab") and prior
+    -- An immutable tab may just have received its selection callback.
+    -- The initial paint and changes of owner still rebuild.
     local reuseTabPaint = tab and tab.enabled and tab.owner == owner and tab.fixedSpec == spec and not tab.windowAction
     local state, reason = GetState(button, kind, owner)
-    if not state then
-        return nil, reason
-    end
+    if not state then return nil, reason end
 
-    local reuseBagPaint = state.enabled and state.fixedSpec == spec and fixedButtonSpecs[spec] == "bagAction"
+    local reusePaint = state.enabled and state.fixedSpec == spec and fixedButtonSpecs[spec] == "stablePaint"
     if state.fixedSpec ~= spec then
         state.spec = DefaultButtonSpec(kind, spec, state.spec)
         state.cosmeticSpec = CopyCosmeticSpec(spec, state.cosmeticSpec)
@@ -452,12 +482,12 @@ local function ApplyButtonNow(button, owner, kind, spec)
         state.ownedStateHidden = nil
     end
     if not ownedArt then SnapshotButtonState(button, state) end
-    local surface, surfaceReason = SkinButtonSurface(button, state, nil, reuseBagPaint, reuseTabPaint)
+    local surface, surfaceReason = SkinButtonSurface(button, state, nil, reusePaint, reuseTabPaint)
     if not surface then
         ForgetNativeStates(state)
         return nil, surfaceReason or "surface unavailable"
     end
-    if not ownedArt and not AssignOwnedButtonStates(button, reuseTabPaint) then
+    if not ownedArt and not AssignOwnedButtonStates(button, reuseTabPaint or state.spec.panelTab, surface) then
         ForgetNativeStates(state)
         return nil, surfaceReason or "surface unavailable"
     end
@@ -471,9 +501,7 @@ end
 
 local function ApplySearchNow(searchBox, owner, spec)
     local state, reason = GetState(searchBox, "searchBox", owner)
-    if not state then
-        return nil, reason
-    end
+    if not state then return nil, reason end
     state.spec = DefaultSearchSpec(spec, state.spec)
     state.cosmeticSpec = CopyCosmeticSpec(spec, state.cosmeticSpec)
     local surface, surfaceReason = NS.Surface.Attach(searchBox, state.spec)
@@ -522,10 +550,8 @@ function ControlSkin.ApplyPanelTab(tab, owner, spec)
 end
 
 function ControlSkin.ApplyTab(tab, owner, spec)
-    if type(tab) == "table" and (tab.LeftActive or tab.MiddleActive or tab.RightActive) then
-        return ControlSkin.ApplyPanelTab(tab, owner, spec)
-    end
-    return ControlSkin.ApplyMinimalTab(tab, owner, spec)
+    if not Safety.Public(tab) then return nil, "invalid tab" end
+    return ApplyButtonKind(tab, owner, spec, "tab")
 end
 
 function ControlSkin.ApplySearchBox(searchBox, owner, spec)
@@ -564,7 +590,7 @@ local function RepaintButton(target, state, active, dropStaleAction, nativeSelec
     if not surface then
         return false, reason or "surface unavailable"
     end
-    if not ownedArt and not AssignOwnedButtonStates(target) then
+    if not ownedArt and not AssignOwnedButtonStates(target, state.spec.panelTab, surface) then
         return false, reason or "surface unavailable"
     end
     return true
@@ -601,15 +627,27 @@ local function AllowsImplicit(state)
     return state.spec and state.spec.allowImplicitProtected
 end
 
--- A selection repeated in the frame that painted it (TabMotion): repair only
--- what native code rewrites per selection call, the gold text and the slot
--- bindings with their blend and layers. False leaves the full refresh to the caller.
-function ControlSkin.RepairBindings(target)
+-- A repeated selection can reset native text, slices, or button state textures.
+-- A failed repair leaves the full refresh to the caller.
+function ControlSkin.RepairBindings(target, settlePanel)
     local state = ControlSkin.states[target]
     if not state or not state.enabled or state.windowAction or IsProtected(target, AllowsImplicit(state)) then
         return false
     end
+    if settlePanel and state.spec.panelTab and state.requestedActive == nil then
+        local selected = DetectSelected(target)
+        local surface = NS.Registry.GetSurface(target)
+        if selected ~= nil and surface and (selected == true) ~= (surface.active == true) then
+            return ControlSkin.Refresh(target, selected == true, true)
+        end
+    end
     if not state.spec.ownedArt then NS.BlizzardYellow.TrackFrame(target) end
+    -- PanelTemplates can show or replace an entire slice independently of
+    -- the three state slots, even twice during a single native opening.
+    if state.kind == "panelTab" then
+        FadeTemplateRegions(target, state, regionSets.panelTab)
+        if state.cosmeticSpec then ApplyCosmetics(target, state, nil, state.cosmeticSpec) end
+    end
     return AssignOwnedButtonStates(target, true)
 end
 

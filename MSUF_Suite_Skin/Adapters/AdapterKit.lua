@@ -8,13 +8,8 @@ local Dispatch = Safety.Dispatch
 local ColorMatches = Safety.ColorMatches
 local COLOR_OWN = Safety.COLOR_OWN
 
--- Shared helpers for the Blizzard window adapters. This file loads before
--- every adapter that uses them (see the TOC). Visual helpers take the
--- adapter's skin context: { owner = cosmetic/control owner key, surfaces =
--- optional weak set of surfaces to hide on disable }. Visual helpers paint
--- unprotected cosmetics in combat and skip forbidden or protected targets.
--- Implicitly protected Blizzard trees can be decorated only outside combat;
--- their specs remain marked allowImplicitProtected. Blizzard code stays native.
+-- Blizzard adapters supply { owner, surfaces } to the visual helpers.
+-- Implicitly protected trees only accept decoration outside combat.
 local AdapterKit = {}
 NS.AdapterKit = AdapterKit
 local TrackMotionTarget, WatchContent = function() end, function() end
@@ -50,6 +45,7 @@ local function Hidden(frame)
 end
 
 AdapterKit.IsHidden = Hidden
+function AdapterKit.HasShowHandler(frame) return type(Read(frame, "GetScript", "OnShow")) == "function" end
 
 local function EarlierHidden(left, right)
     local first, second = left.job, right.job
@@ -60,6 +56,12 @@ end
 local function OnDeferredShow(frame)
     local requests = hiddenRequests[frame]
     if not requests or not next(requests) or Hidden(frame) then return end
+    local owner, only = next(requests)
+    if only and next(requests, owner) == nil then
+        requests[owner] = nil
+        Dispatch(only.callback, only.a, only.b, only.c)
+        return
+    end
     local ready = {}
     for owner, job in pairs(requests) do
         ready[#ready + 1] = { owner = owner, job = job, revision = job.revision }
@@ -315,7 +317,7 @@ function AdapterKit.HookFunction(target, method, callback)
 end
 
 function AdapterKit.HookGlobal(name, callback)
-    if type(_G[name]) ~= "function" then return false end
+    if not Safety.ReadableMethod(_G, name) then return false end
     hooksecurefunc(name, callback)
     return true
 end
@@ -440,7 +442,25 @@ local function CanCreateRegions(target)
 end
 
 function AdapterKit.Fade(context, region)
-    return CanPaint(region) and NS.Cosmetics.Fade(region, context.owner) == true
+    if not Public(region) or not CanPaint(region) then return false end
+    local entry = NS.Cosmetics.states and NS.Cosmetics.states[region]
+    if entry and entry.owner == context.owner and entry.kind == "alpha" and not entry.decoration
+        and Read(region, "GetAlpha") == 0 then return true end
+    return NS.Cosmetics.Fade(region, context.owner) == true
+end
+
+local GROUP_FINDER_CHROME = {
+    "PVEFrameBlueBg", "PVEFrameTLCorner", "PVEFrameTRCorner",
+    "PVEFrameBRCorner", "PVEFrameBLCorner", "PVEFrameLLVert",
+    "PVEFrameRLVert", "PVEFrameBottomLine", "PVEFrameTopLine",
+    "PVEFrameTopFiligree", "PVEFrameBottomFiligree",
+}
+
+-- Both Retail finder passes can run independently. Recheck live alpha
+-- and let Fade reuse the first pass when Blizzard kept the same chrome.
+function AdapterKit.FadeFinderChrome(context, frame)
+    AdapterKit.Fade(context, Field(frame, "shadows"))
+    for i = 1, #GROUP_FINDER_CHROME do AdapterKit.Fade(context, _G[GROUP_FINDER_CHROME[i]]) end
 end
 
 function AdapterKit.FadeFields(context, target, fields)
@@ -533,10 +553,10 @@ local function Track(context, target)
 end
 AdapterKit.Track = Track
 
-local function AttachWith(attach, context, target, spec, prepare)
+local function AttachWith(attach, context, target, spec, prepare, refreshText)
     if not CanCreateRegions(target) then return false end
     spec.allowImplicitProtected = true
-    local surface = attach(target, spec, prepare)
+    local surface = attach(target, spec, prepare, refreshText)
     if not surface then return false end
     Track(context, target)
     return true, surface
@@ -553,14 +573,16 @@ function AdapterKit.Ensure(context, target, spec, prepare)
     return AttachWith(NS.Surface.Ensure, context, target, spec, prepare)
 end
 
--- Camelot LargeSideTabButtonTemplate (Legacy, Group Finder, Professions).
--- The tab frame keeps the side-tab art's transparent right padding and its
--- 50 px icon sits four pixels left of centre, so a surface on the frame boxes
--- the icon unevenly. The surface follows the native icon instead, pressed
--- offset included, with its edge drawn above the icon.
+-- Stable specs keep their material, while native labels may have been reset.
+function AdapterKit.Reconcile(context, target, spec)
+    return AttachWith(NS.Surface.Ensure, context, target, spec, nil, true)
+end
+
+-- Camelot LargeSideTabButtonTemplate pads the right edge. Follow the
+-- native icon and pressed offset instead of the off-centre tab bounds.
 local fittedSideTabs = AdapterKit.WeakSet()
 
-local function FitSideTabRegion(region, icon, outset)
+local function AnchorAround(region, icon, outset)
     region:ClearAllPoints()
     region:SetPoint("TOPLEFT", icon, "TOPLEFT", -outset, outset)
     region:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", outset, -outset)
@@ -570,18 +592,13 @@ function AdapterKit.FitSideTab(tab, surface)
     if type(surface) ~= "table" or fittedSideTabs[tab] == surface then return end
     local icon = Field(tab, "Icon")
     if not icon or not surface.fill or not surface.edge then return end
-    FitSideTabRegion(surface.fill, icon, 2)
-    FitSideTabRegion(surface.edge, icon, 1)
+    AnchorAround(surface.fill, icon, 2)
+    AnchorAround(surface.edge, icon, 1)
     surface.edge:SetDrawLayer("OVERLAY", 2)
     fittedSideTabs[tab] = surface
 end
 
--- Portrait bezels. Blizzard portraits bake their own frame into the art (the
--- Group Finder eye's stone ring, the class circles' gold ring), so fading
--- chrome cannot reach it. An owned ring above the portrait covers that outer
--- band in the look's border colour: the skin's portrait-ring asset,
--- desaturated and tinted, so no new file is needed. Nothing is written to
--- Blizzard's portrait: the ring lives on an owned frame parented to it.
+-- An owned tinted ring covers the stone/gold border baked into native portraits.
 local BEZEL_TEXTURE = "Interface\\AddOns\\MSUF_Suite_Skin\\Media\\MicroMenu\\ForeverPortraitRing.tga"
 local BEZEL_LEVEL_OFFSET = 8
 local bezels = AdapterKit.WeakSet()
@@ -615,7 +632,7 @@ end
 -- holder: the frame that shows the portrait (it carries the ring frame);
 -- anchor: the portrait region the ring follows; outset in UI units.
 function AdapterKit.PortraitBezel(holder, anchor, owner, outset)
-    if not holder or not anchor or not CanCreateRegions(holder) then return false end
+    if not Public(holder) or not Public(anchor) or not holder or not anchor or not CanCreateRegions(holder) then return false end
     local record = bezels[holder]
     if not record then
         record = NewBezel(holder)
@@ -623,12 +640,13 @@ function AdapterKit.PortraitBezel(holder, anchor, owner, outset)
         bezels[holder] = record
     end
     outset = outset or 3
-    record.ring:ClearAllPoints()
-    record.ring:SetPoint("TOPLEFT", anchor, "TOPLEFT", -outset, outset)
-    record.ring:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", outset, -outset)
+    if record.anchor ~= anchor or record.outset ~= outset then
+        AnchorAround(record.ring, anchor, outset)
+        record.anchor, record.outset = anchor, outset
+    end
     record.owner, record.visible = owner, true
     PaintBezel(record)
-    record.frame:Show()
+    if Read(record.frame, "IsShown") ~= true then record.frame:Show() end
     return true
 end
 
@@ -651,10 +669,8 @@ function AdapterKit.SkinControl(context, control, spec, method)
     return true
 end
 
--- IconSkin reads its spec only during the call, so one scratch spec serves
--- every item button without a table per button. nativeQuality false: the
--- native border is decorative art, so the "quality" style draws the theme's
--- icon border colour instead of reading it.
+-- IconSkin reads the scratch spec synchronously. A decorative native
+-- border uses the theme colour in quality mode.
 local itemIconSpec = {}
 
 function AdapterKit.SkinItemIcon(button, owner, icon, nativeBorder, allowImplicitProtected, nativeQuality)
@@ -691,14 +707,10 @@ end
 
 local SELECTION_INDICATOR_SPEC = AdapterKit.SurfaceSpec("navigationActive", 8, 2, true, true)
 
--- An owned, mouse-transparent frame over a navigation button, parented to
--- the content panel Blizzard shows while that button is selected. Panel
--- visibility then mirrors the selection without a hook, timer or polling;
--- the transparent center keeps the native icon and label readable.
--- matchLevel also copies the button's strata and level. The indicator is
--- created, reparented and anchored here, so this runs outside combat only.
+-- The owned, mouse-transparent indicator follows native panel visibility.
+-- Only change parent or anchors out of combat.
 function AdapterKit.SelectionIndicator(context, indicators, button, panel, matchLevel)
-    if NS.IsCombatLocked() or not button or not panel or not Safety.CanDecorate(panel, true) then
+    if NS.IsCombatLocked() or not Public(button) or not Public(panel) or not button or not panel or not Safety.CanDecorate(panel, true) then
         return false
     end
     WatchContent(panel, context.owner)
@@ -707,9 +719,11 @@ function AdapterKit.SelectionIndicator(context, indicators, button, panel, match
         indicator = Safety.CreateChildFrame("Frame", panel)
         indicators[button] = indicator
     end
-    indicator:SetParent(panel)
-    indicator:ClearAllPoints()
-    indicator:SetAllPoints(button)
+    if Read(indicator, "GetParent") ~= panel or Read(indicator, "GetNumPoints") ~= 2 then
+        indicator:SetParent(panel)
+        indicator:ClearAllPoints()
+        indicator:SetAllPoints(button)
+    end
     if matchLevel then
         local strata = Read(button, "GetFrameStrata")
         if type(strata) == "string" then indicator:SetFrameStrata(strata) end
@@ -718,7 +732,7 @@ function AdapterKit.SelectionIndicator(context, indicators, button, panel, match
     end
     indicator:EnableMouse(false)
     indicator:Show()
-    if AdapterKit.Attach(context, indicator, SELECTION_INDICATOR_SPEC) then return true end
+    if AdapterKit.Ensure(context, indicator, SELECTION_INDICATOR_SPEC) then return true end
     indicator:Hide()
     return false
 end
@@ -729,18 +743,9 @@ function AdapterKit.HideIndicators(indicators)
     end
 end
 
--- Reversible theme text colors. roles holds the font objects this set
--- currently themes. The native color is captured when a font object is
--- claimed, or again with recapture when Blizzard repainted the text since our
--- last paint, and is restored only while our color is still installed. A
--- forgotten font object keeps its two color tables for its next claim, so
--- rows that alternate between meaningful and plain colors allocate nothing.
-
 local SEARCH_BOX_SPEC = { role = "input", useControlShape = true, pillHeight = 28, inset = 1 }
 
--- The search box look of the purpose-built windows (EncounterJournal,
--- PlayerSpells): the input control, its text and its placeholder text, in
--- the reversible colors of context.textColors.
+-- Search controls and reversible placeholder colours.
 function AdapterKit.SkinSearchBox(context, searchBox)
     if not searchBox or not Safety.CanCreateRegions(searchBox, true) then return end
     AdapterKit.SkinControl(context, searchBox, SEARCH_BOX_SPEC, "ApplySearchBox")

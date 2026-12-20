@@ -126,10 +126,15 @@ do
     shared.CanSkin = function() return true end
     shared.CountControl, shared.Fade = Noop, Noop
     NS.Checkmarks = { GetWindowAction = Noop, IsDropdown = Noop }
-    NS.ControlSkin = { ApplyButton = function() return true end }
+    local applied, count = {}, 0
+    NS.ControlSkin = {
+        ApplyButton = function(button, owner) applied[button], count = owner, count + 1 return true end,
+        GetOwner = function(button) return applied[button] end,
+        MarkFixedButtonSpec = function(spec) return spec end,
+    }
     local module = os.getenv("SUITE_NODE_SCAN_SOURCE") or root .. "/MSUF_Suite_Skin/Adapters/GenericWindowsNodes.lua"
     assert(loadfile(module))("MSUF_Suite_Skin", NS)
-    local metrics = { allowImplicitProtected = false }
+    local metrics = { allowImplicitProtected = false, controlTargets = {} }
     local reads, nameReads = 0, 0
     local function Slot(path)
         return { GetTextureFilePath = function() return path end }
@@ -161,8 +166,10 @@ do
     Check(not shared.SkinButton(changed, "test", metrics), "partial texture family matched")
     changed.highlight = good
     Check(shared.SkinButton(changed, "test", metrics), "corrected native highlight was ignored")
+    local previous = count
     changed.normal = nil
     Check(shared.SkinButton(changed, "test", metrics), "owned native button lost its identity")
+    Check(count == previous, "field and tree duplicated a control in one pass")
     local wrong = Button("Panel", true)
     wrong.disabled = Slot("Other")
     Check(not shared.SkinButton(wrong, "test", metrics), "unrelated disabled art matched")

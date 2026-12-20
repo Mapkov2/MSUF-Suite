@@ -77,7 +77,7 @@ local function ButtonSpec(role, height)
             role = role, activeRole = "buttonPrimary", useControlShape = true,
             pillHeight = height, inset = 1, allowImplicitProtected = true,
         }
-        byHeight[height] = spec
+        byHeight[height] = NS.ControlSkin.MarkFixedButtonSpec(spec)
     end
     return spec
 end
@@ -115,7 +115,7 @@ EditModeSkin.owners = Owners.owners
 
 local function Attach(state, target, spec)
     if not target or not NS.Safety.CanDecorate(target, true)
-        or not NS.Surface.Attach(target, spec) then
+        or not NS.Surface.Ensure(target, spec, nil, true) then
         return false
     end
     state.surfaces[target] = true
@@ -370,6 +370,20 @@ local function SkinDialogExplicit(state, dialog)
     Fade(state, Field(buttons, "Divider"))
 end
 
+local function ApplyDialog(state, key, expected)
+    if not state.active then return end
+    local dialog = _G[key]
+    if not NS.Safety.Public(dialog) or not dialog or expected and dialog ~= expected then return end
+    if not expected and state.surfaces[dialog] and Kit.IsHidden(dialog) and Kit.HasShowHandler(dialog)
+        and Kit.DeferHidden(dialog, state, ApplyDialog, state, key, dialog) then return end
+    if NS.IsCombatLocked() then
+        Owners.RunOrDefer(state, key, ApplyDialog, key)
+        return
+    end
+    if NS.GenericWindows.ApplyFrame(dialog, state.owner, DIALOG_MODE) then state.surfaces[dialog] = true end
+    SkinDialogExplicit(state, dialog)
+end
+
 local function ApplyRoots(state, frame)
     if not state.active or NS.IsCombatLocked() then return false, "combat" end
     frame = frame or _G.EditModeManagerFrame
@@ -380,14 +394,7 @@ local function ApplyRoots(state, frame)
     state.surfaces[frame] = true
     SkinManagerExplicit(state, frame)
 
-    for index = 1, #dialogRoots do
-        local dialog = _G[dialogRoots[index]]
-        if dialog then
-            NS.GenericWindows.ApplyFrame(dialog, state.owner, DIALOG_MODE)
-            state.surfaces[dialog] = true
-            SkinDialogExplicit(state, dialog)
-        end
-    end
+    for index = 1, #dialogRoots do ApplyDialog(state, dialogRoots[index]) end
 
     SkinSettingsDialog(state, _G.EditModeSystemSettingsDialog)
     return true
@@ -428,6 +435,7 @@ function EditModeSkin.Disable(_, owner)
     local state = EditModeSkin.owners[owner]
     if not state then return true end
     state.active = false
+    Kit.CancelDeferred(state)
     state.frame = nil
     state.skinned = setmetatable({}, { __mode = "k" })
     if state.callbackRegistered then

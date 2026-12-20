@@ -24,13 +24,18 @@ local listenerRegistered = false
 
 -- Core gives MSUF the same bounds as its native neighbor. Use those full
 -- bounds for every menu button, including the generic panel-skin first pass.
-local BUTTON_SPEC = NS.ControlSkin.MarkFixedButtonSpec({
-    role = "button",
-    activeRole = "buttonPrimary",
-    useControlShape = true,
-    pillHeight = 32,
-    inset = 0,
-})
+local function ButtonSpec(reusePaint)
+    return NS.ControlSkin.MarkFixedButtonSpec({
+        role = "button",
+        activeRole = "buttonPrimary",
+        useControlShape = true,
+        pillHeight = 32,
+        inset = 0,
+    }, reusePaint)
+end
+-- InitButtons recycles the native three-slice template. Keep its owned
+-- paint, still checking slices and bindings. Direct addon children vary.
+local POOLED_SPEC, BUTTON_SPEC = ButtonSpec(true), ButtonSpec(false)
 local SHELL_SPEC = { role = "shell", inset = 0 }
 local HEADER_SPEC = {
     role = "navigationActive",
@@ -39,15 +44,15 @@ local HEADER_SPEC = {
     inset = 4,
 }
 
-local function SkinButton(button, owner)
+local function SkinButton(button, owner, spec)
     return Safety.CanControl(button, false)
-        and NS.ControlSkin.ApplyThreeSliceButton(button, owner, BUTTON_SPEC) ~= nil
+        and NS.ControlSkin.ApplyThreeSliceButton(button, owner, spec or BUTTON_SPEC) ~= nil
 end
 
 local function SkinActiveButtons(pool, owner)
     if type(Field(pool, "EnumerateActive")) ~= "function" then return end
     for button in pool:EnumerateActive() do
-        SkinButton(button, owner)
+        SkinButton(button, owner, POOLED_SPEC)
     end
 end
 
@@ -151,11 +156,11 @@ function GameMenuSkin.Apply(frame, owner)
         frameStates[frame] = frameState
     end
 
-    if not NS.Surface.Attach(frame, SHELL_SPEC) then
+    if not NS.Surface.Ensure(frame, SHELL_SPEC, nil, true) then
         return false, "shell-failed"
     end
     if frame.Header then
-        NS.Surface.Attach(frame.Header, HEADER_SPEC)
+        NS.Surface.Ensure(frame.Header, HEADER_SPEC, nil, true)
     end
 
     FadeShell(frame, owner)

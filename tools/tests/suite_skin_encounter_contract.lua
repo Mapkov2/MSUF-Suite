@@ -241,6 +241,20 @@ Check(lore.r == .72 and fresh.text.r == .72 and item.slot.r == .72, "theme chang
 Check(item.name.r == .64, "theme change overwrote item rarity")
 Check(surfaces[nextButton].active and not surfaces[home].active, "theme refresh lost breadcrumb selection")
 Check(surfaces[info.overviewTab].active, "theme refresh lost side tab selection")
+do
+    local page = Frame()
+    function page:GetParent() return journal end
+    function page:GetScript() return Noop end
+    journal.instanceSelect, page.bg, page.shown = page, Texture(), false
+    NS.EncounterJournalSkin:OnTabSet(journal)
+    Check(page.bg.alpha == 0, "a new journal page missed its first paint")
+    page.bg = Texture()
+    NS.EncounterJournalSkin:OnTabSet(journal)
+    Check(page.bg.alpha ~= 0 and page.hooks.OnShow, "a hidden journal page was scanned again")
+    page.shown = true
+    page.hooks.OnShow(page)
+    Check(page.bg.alpha == 0, "a recycled journal page missed its reveal repair")
+end
 NS.EncounterJournalSkin.Disable(journal, "journal")
 Check(parchment.alpha == 1 and lore.r == .13 and item.bossTexture.alpha == 1, "disable did not restore native art/text")
 Check(info.lootTab.normal.alpha == 1, "disable did not restore side tab art")

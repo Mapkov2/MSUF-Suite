@@ -114,6 +114,7 @@ NS = {
         GetOwner = function() return nil end,
     },
     ControlSkin = {
+        MarkFixedButtonSpec = function(spec) return spec end,
         DisableOwner = function() end,
         RefreshOwner = function() end,
         Refresh = function() return true end,
