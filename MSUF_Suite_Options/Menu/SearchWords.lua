@@ -4687,6 +4687,9 @@ colour, colours, palette, hue, shade, tint, tinted, theme
 colour, colours, palette, hue, shade, tint, glow colour, sparkle colour
 priest, prayer, group boost, party boost, stat boost, holy boost, raid boost, prayer boost
 priest, prayer, group boost, party boost, dark resist, dark resistance, resist, prayer boost
+proc sound, spell alert sound, glow sound, spell activation, proc audio
+spell override, override sound, spell swap, heroic strike, slam
+override spell id, replacement spell id, spell override filter
 ]==], [==[
 msufsuite.actionbars.look	1
 msufsuite.actionbars.font	2
@@ -11567,6 +11570,7 @@ msufsuite.skin.color.border	4114
 msufsuite.skin.color.borderSoft	4115
 msufsuite.skin.color.card	4116
 msufsuite.skin.theme.solidSurfaces	4117
+msufsuite.skin.theme.solidTexture	774
 msufsuite.skin.theme.shellOpacity	4118
 msufsuite.skin.theme.panelOpacity	4119
 msufsuite.skin.theme.controlOpacity	4120
@@ -12236,6 +12240,9 @@ suite_hud|suite_qualityOfLife_flightTimer_flight_route|Flight route timer (Forev
 suite_qualityOfLife|suite_qualityOfLife_glimmer_glimmer_objects|Glimmer (Forever) Colors	4681
 suite_buffReminders|suite_buffReminders_tracking|Divine Spirit	4682
 suite_buffReminders|suite_buffReminders_tracking|Shadow Protection	4683
+suite_cooldownManager|suite_cooldownManager_spells|Sound on proc	4684
+suite_cooldownManager|suite_cooldownManager_spells|Sound on spell replacement	4685
+suite_cooldownManager|suite_cooldownManager_spells|Only for this replacement	4686
 ]==] } }
 
 local keys

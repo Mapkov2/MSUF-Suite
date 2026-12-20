@@ -6878,6 +6878,7 @@ msufsuite.skin.color.border	edge colour, outline colour, rim colour, stroke colo
 msufsuite.skin.color.borderSoft	faint, light outline, subtle edge, thin edge, dim edge, quiet line, low contrast, faded
 msufsuite.skin.color.card	panel, box colour, tile, tile colour, box fill, list card, row fill, plate
 msufsuite.skin.theme.solidSurfaces	opaque, flat, no transparency, no see-through, plain fill, no blur, matte
+msufsuite.skin.theme.solidTexture	backdrop, wallpaper, pattern, backdrop image, fill image, bitmap, grain, skin image
 msufsuite.skin.theme.shellOpacity	transparency, see-through, alpha, fade, translucent, clear, ghost, background alpha
 msufsuite.skin.theme.panelOpacity	inner transparency, see-through, body alpha, contents fade, faded text, inside fade, alpha, translucent
 msufsuite.skin.theme.controlOpacity	button transparency, button alpha, widget alpha, faded buttons, see-through buttons, fade, alpha, translucent
@@ -7547,3 +7548,6 @@ suite_hud|suite_qualityOfLife_flightTimer_flight_route|Flight route timer (Forev
 suite_qualityOfLife|suite_qualityOfLife_glimmer_glimmer_objects|Glimmer (Forever) Colors	colour, colours, palette, hue, shade, tint, glow colour, sparkle colour
 suite_buffReminders|suite_buffReminders_tracking|Divine Spirit	priest, prayer, group boost, party boost, stat boost, holy boost, raid boost, prayer boost
 suite_buffReminders|suite_buffReminders_tracking|Shadow Protection	priest, prayer, group boost, party boost, dark resist, dark resistance, resist, prayer boost
+suite_cooldownManager|suite_cooldownManager_spells|Sound on proc	proc sound, spell alert sound, glow sound, spell activation, proc audio
+suite_cooldownManager|suite_cooldownManager_spells|Sound on spell replacement	spell override, override sound, spell swap, heroic strike, slam
+suite_cooldownManager|suite_cooldownManager_spells|Only for this replacement	override spell id, replacement spell id, spell override filter

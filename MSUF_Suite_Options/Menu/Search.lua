@@ -214,6 +214,8 @@ end
 -- Shared editors use their first instance's stable widget identity. Other
 -- numbered controls (DataTexts bars and slots) have their own real widgets.
 local function RuleTarget(page, spec, rule)
+    -- Shapes registers its tiles and sliders directly on one plain page.
+    if spec.id == "shapes" then return nil end
     if spec.id == "nativeCooldownVisibility" then return page.key .. "_cooldownManager_module" end
     local section = rule.section
     if page.key == "suite_tooltips" and P.TooltipLayoutOwnsRule(spec.id, rule.key) then
@@ -257,6 +259,10 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
     local kind = RuleKind(rule)
     if not kind then return nil end
     if spec.id == "damageMeter" and rule.previewOnly then kind = "textinput" end
+    if spec.id == "shapes" then
+        if rule.key == "roundness" or rule.key == "slant" then kind = "slider"
+        elseif rule.key == "family" or rule.key == "lean" then kind = "button" end
+    end
     local keywords = {}
     AddWords(keywords, spec.title)
     AddWords(keywords, rule.label)
@@ -446,7 +452,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 pageKey = featurePage.key, kind = "toggle",
                 label = feature.id == "glimmer" and (Tr("Sparkles") .. " - " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
-                qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
+                qolFeatureId = feature.id, queryPhrases = queries or feature.exactAliases and feature.aliases, queryConcepts = concepts,
                 searchSwitch = P.SearchFeatureSwitch, suiteQoLFeature = feature,
                 -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
                 queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "sammelobjekte", Tr("Sparkles") } or nil,

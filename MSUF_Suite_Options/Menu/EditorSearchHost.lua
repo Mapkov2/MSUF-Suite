@@ -308,7 +308,9 @@ end
 function EditorSearchHost.Fed(page, spec)
     for _, mod in pairs(P.EditorRegistry.Modules()) do
         for _, id in ipairs(mod.registry and mod.spec.feeds or {}) do
-            if id == spec.id and page and mod.page == page.key then return true end
+            -- A separately installed helper still owns its catalog controls
+            -- when its editor addon cannot contribute any rows on this client.
+            if id == spec.id and page and mod.page == page.key and P.Available(mod.id) then return true end
         end
     end
     return false

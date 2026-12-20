@@ -775,7 +775,7 @@ for _, rec in ipairs(Search("button size")) do
         local index = key and tonumber(key:match("^msufsuite%.actionbars%.bar(%d+)Size$"))
         Check(index and index >= 1 and index <= Suite.ActionBarCount and not buttonSizes[index],
             "ambiguous or duplicate action-bar Button size: " .. tostring(key))
-        Check(target.sectionId == "suite_actionbars_buttons_size", "Button size lost its editor group: " .. key)
+        Check(target.sectionId == "suite_actionbars_actionBar_size", "Button size lost its editor group: " .. key)
         buttonSizes[index] = true
     end
 end
@@ -966,7 +966,23 @@ do
     local checked = 0
     for _, id in ipairs(Suite.SuiteOrder) do
         local details = byModule[id]
-        if details then
+        if P.catalog[id].settingsOnly then
+            Check(not FindSetting("msufsuite." .. id .. ".enabled"), "settings-only module gained a switch: " .. id)
+            if id == "shapes" then
+                for _, key in ipairs({ "family", "roundness", "slant", "lean", "windowsShape", "controlsShape", "aurasShape" }) do
+                    local name = "msufsuite.shapes." .. key
+                    local result = FindSetting(name)
+                    local frames = Suite.HostBridge.FrameShapes()
+                    if key == "aurasShape" and not (frames and frames.Label and frames.Label("auras")) then
+                        Check(not result, "Aura shape without a host control")
+                    else
+                        local found, inactive = P.SearchRowAvailable("suite_shapes", name, result)
+                        Check(result and result.key == "suite_shapes" and found and not inactive,
+                            "missing or inactive Shapes control: " .. name)
+                    end
+                end
+            end
+        elseif details then
             local hadMaster = FindSetting("msufsuite." .. id .. ".enabled")
             Check(Suite.Suite.Set(id, "enabled", false), "could not disable " .. id)
             local indexed = {}

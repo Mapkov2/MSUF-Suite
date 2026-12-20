@@ -382,6 +382,28 @@ local function ResolveMovedAction(page, target)
 end
 P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.MovedActions", ResolveMovedAction)
 
+-- Each tile edits one setting. Its own control ID lets a search for a
+-- currently hidden slider land on the tile that makes the slider available.
+function P.ShapeFamilyMeta(family)
+    local meta = P.Meta("suite_shapes", "shapes", family == "square" and "family" or "family." .. family)
+    meta.settingKey = "msufsuite.shapes.family"
+    return meta
+end
+
+local shapeGroups = {
+    ["msufsuite.shapes.roundness"] = "rounded",
+    ["msufsuite.shapes.slant"] = "slanted",
+    ["msufsuite.shapes.lean"] = "slanted",
+}
+function P.ResolveShapeTarget(page, target)
+    if page ~= "suite_shapes" or not target then return end
+    local family = shapeGroups[target.settingKey]
+    if family and P.Suite.Shape.Global() ~= family and not P.Suite.Shape.Draws(family) then
+        return page, P.ShapeFamilyMeta(family), {}
+    end
+end
+P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.Shapes", P.ResolveShapeTarget)
+
 function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     if not MODULE_ACTIONS then
         MODULE_ACTIONS, EDITOR_ACTIONS = PrepareModuleActions(), PrepareEditorActions()

@@ -45,11 +45,10 @@ function Impl.Nav(mod)
 end
 
 ------------------------------------------------------------------ text
--- Lower case (accented capitals too, like the element list), Latin letters
--- without their accents (sharp s as "ss"), punctuation as spaces, so a query
--- typed without accents or brackets still meets the name.
+-- Expand dungeon shorthand before losing punctuation, matching Menu2's scoped queries.
+local DUNGEON = { m = "mythic plus ", mythic = "mythic plus ", myhtic = "mythic plus " }
 local ACCENTS = "aaaaaaaceeeeiiiidnooooo ouuuuyty"
-local accentMap
+local foldCase, accentMap = P.ElementList.Fold
 local function Fold(text)
     if not accentMap then
         accentMap = {}
@@ -59,8 +58,9 @@ local function Fold(text)
         end
         accentMap["\195\159"] = "ss"
     end
-    text = P.ElementList.Fold(tostring(text or "")):gsub("\195[\159-\191]", accentMap)
-    return (text:gsub("%p", " "):gsub("%s+", " "):match("^%s*(.-)%s*$"))
+    text = foldCase(tostring(text or "")):gsub("\195[\159-\191]", accentMap)
+    text = text:gsub("%f[%w](m%a*)%s*%+", DUNGEON)
+    return (text:gsub("[%p%s]+", " "):match("^%s*(.-)%s*$"))
 end
 EditorSearch.Fold = Fold
 function Impl.Fold(_, text) return Fold(text) end
