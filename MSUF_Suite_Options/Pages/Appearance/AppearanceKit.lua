@@ -55,11 +55,11 @@ local function TrackSetting(row, path)
 end
 
 -- Every skin write is one MSUF history entry; the page repaints afterwards.
-local function Change(skin, label, key, fn)
+local function Change(skin, label, key, fn, tracked)
     if P.Combat() or not skin then return false end
     local reason
     local result = P.WithHistory(label, "suite:skin." .. key, function()
-        local entry = writing
+        local entry = tracked or writing
         local a, b, c, d
         if entry then a, b, c, d = entry.get() end
         local ok, message = fn()
@@ -76,6 +76,14 @@ local function Change(skin, label, key, fn)
     -- A batch (the editor's Reset) repaints once when it ends.
     if not Kit.batch then P.Refresh() end
     return result, reason
+end
+
+-- A choice made in a follow-up menu still belongs to the original dropdown.
+function Kit.PendingChange(skin, label, key, fn)
+    local entry = writing
+    return function(keep)
+        return Change(skin, label, key, function() return fn(keep) end, entry)
+    end
 end
 
 local tooltipSections = { tooltips = true, tooltip_builder = true, tooltip_layout = true, unit_tooltips = true }
@@ -225,7 +233,7 @@ local function ResetSkinSection(skin, id, rows, contextRows)
     if #changes == 0 then return false end
     return Change(skin, "Reset section", "section." .. id, function()
         if id == "basic" then
-            if not skin.Theme.ApplyLook(defaults.theme.look) then return false end
+            if not skin.Theme.ApplyLook(defaults.theme.look, true) then return false end
         elseif id == "micro" then
             if not skin.MicroMenuSkin.ApplyPreset(defaults.icons.microMenu.preset) then return false end
         elseif id == "fonts" then

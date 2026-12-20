@@ -292,7 +292,7 @@ local function Restore(skin)
     local question = string.format(Tr("Reset the style to %s? Your color, shape and surface changes are replaced."),
         Tr(skin.LookPresets[look].label))
     return label, AskReset("style", question, function()
-        Kit.Change(skin, label, "look.default", function() return P.SkinningLooks.Apply(skin, look) end)
+        Kit.Change(skin, label, "look.default", function() return P.SkinningLooks.Apply(skin, look, true) end)
     end)
 end
 

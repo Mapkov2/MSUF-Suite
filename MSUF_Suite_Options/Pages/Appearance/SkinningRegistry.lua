@@ -95,7 +95,7 @@ end
 local function DroppedTable() return {} end
 -- Condition texts (setting field hint; when-codes reuse them).
 local function HintTable() return {
-    lookAll = { kind = "warning", text = "Choosing a style also restyles every enabled Suite module." },
+    lookAll = { kind = "warning", text = "When you change styles, you choose which individual looks to replace." },
     roundWindows = { kind = "override", text = "Windows and menus use Window corner radius instead of Corner radius." },
     windowOutline = { kind = "warning", text = "Extra outline around Blizzard windows, in Outline color; 0 = off." },
     matchTooltip = { kind = "override", text = "Blizzard windows use the tooltip border instead of Window outline." },

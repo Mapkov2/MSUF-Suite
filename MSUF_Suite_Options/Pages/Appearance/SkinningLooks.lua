@@ -27,7 +27,7 @@ end
 local function Memory(skin)
     local profile, name = Suite.Database.GetActiveProfileName(), skin.Database.GetActiveProfileName()
     if not memory or profile ~= memory.profile or name ~= memory.name then
-        memory = { profile = profile, name = name, original = Capture(skin), modules = {},
+        memory = { profile = profile, name = name, original = Capture(skin), modules = {}, originalKept = Suite.DB.suite.keptLooks,
             named = {}, globalLook = Suite.DB.suite.globalLook, hadRecords = Suite.DB.suite.moduleLooks ~= nil }
     end
     return memory
@@ -69,18 +69,25 @@ local function RememberModules(state, key)
     end
 end
 
-local function Restore(skin, state)
+local function Restore(skin, state, keep)
     local db, saved = Suite.DB.suite, state.original
-    state.preferred = nil
+    local decisions = Suite.CopyValue(state.originalKept or {})
+    for id, choice in pairs(keep or {}) do decisions[id] = choice end
+    state.preferred, state.kept = nil, {}
     db.globalLook = state.globalLook
     for id, entry in pairs(state.modules) do
         local config = db.modules[id]
-        if db.moduleLooks then db.moduleLooks[id] = entry.look end
-        if config and not Matches(config, entry.values) then
+        local kept = keep and keep[id]
+        if kept then
+            state.kept[id] = { look = state.globalLook, values = Fields(config, entry.values) }
+        end
+        if db.moduleLooks then db.moduleLooks[id] = (state.kept[id] or entry).look end
+        if not kept and config and not Matches(config, entry.values) then
             for field, value in pairs(entry.values) do config[field] = value end
             if config.enabled then P.S.Apply(id) end
         end
     end
+    db.keptLooks = Suite.SuiteLooks.KeptStyles(db, decisions)
     if not state.hadRecords and db.moduleLooks and not next(db.moduleLooks) then db.moduleLooks = nil end
     for field, value in pairs(saved.theme) do skin.DB.theme[field] = Suite.CopyValue(value) end
     for field, value in pairs(saved.geometry) do skin.DB.geometry[field] = value end
@@ -91,8 +98,25 @@ local function Restore(skin, state)
     return true
 end
 
--- Factory plates and the experience bar keep their own art under the starting look.
--- Only a difference from both the palette and those defaults calls for a fresh application.
+-- The same field must be personal AND about to change. A module picker
+-- can style just the buttons while the global look also tints bar backgrounds.
+-- Setup can supply its own colours even when it names a global palette.
+local function Individual(id, config, db, incoming)
+    local looks, active = Suite.SuiteLooks, db.globalLook
+    local inherited = setmetatable({}, { __index = config })
+    local shared = looks.indexes[active]
+    if shared and not looks.ApplyToConfig(id, inherited, active) then return false end
+    local defaults, _, _, installed = Suite.Presets.PageDefaults()
+    local baseline = (not shared or active == installed) and defaults[id]
+    for field, value in pairs(incoming or inherited) do
+        local current = config[field]
+        if current ~= value and (not shared or current ~= inherited[field]) and (not baseline or current ~= baseline[field]) then
+            return true
+        end
+    end
+    return false
+end
+
 local function AlreadyApplied(skin, key)
     local db, looks = Suite.DB.suite, Suite.SuiteLooks
     local shared = looks.indexes[key]
@@ -105,19 +129,9 @@ local function AlreadyApplied(skin, key)
         if not skin.AlignRetailPanelMicroBar(micro) or not Matches(skin.DB, probe) then return false end
     end
     if not shared then return true end
-    local defaults
     for _, id in ipairs(Suite.SuiteOrder) do
         local config = db.modules[id]
-        if config and config.enabled and looks.Supports(id) then
-            local changes = setmetatable({}, { __index = config })
-            if looks.ApplyToConfig(id, changes, key) then
-                if key ~= "cleanModern" or db.resetPreset then return false end
-                defaults = defaults or Suite.Presets.PageDefaults()
-                for field in pairs(changes) do
-                    if not defaults[id] or defaults[id][field] ~= config[field] then return false end
-                end
-            end
-        end
+        if config and config.enabled and looks.Supports(id) and Individual(id, config, db) then return false end
     end
     return true
 end
@@ -127,6 +141,7 @@ local function Selected(skin, state)
         local db = Suite.DB.suite
         local same = true
         for id, entry in pairs(state.modules) do
+            entry = state.kept and state.kept[id] or entry
             if (db.moduleLooks and db.moduleLooks[id]) ~= entry.look or not Matches(db.modules[id], entry.values) then same = false break end
         end
         if same then
@@ -166,11 +181,88 @@ local function ModuleWear(state)
     return result
 end
 
+-- Carry a confirmed exception across ordinary picks, even through a palette
+-- that happens to match it. Re-picking the active look lets the player review
+-- those decisions. New conflicts alone go into the ordinary checklist.
+local function Conflicts(skin, key, review)
+    local db, looks = Suite.DB.suite, Suite.SuiteLooks
+    local restoring = key == CURRENT
+    if not restoring and not looks.indexes[key] then return end
+    local saved = restoring and Memory(skin).modules
+    local known = looks.KeptStyles(db, db.keptLooks)
+    local rows, keep, fresh = {}, {}, false
+    for _, id in ipairs(Suite.SuiteOrder) do
+        local config = db.modules[id]
+        if config and looks.Supports(id) then
+            local incoming
+            if restoring then
+                if saved[id] and not Matches(config, saved[id].values) then incoming = saved[id].values end
+            elseif config.enabled or db.moduleLooks and db.moduleLooks[id] and db.moduleLooks[id] == db.globalLook then
+                local probe = setmetatable({}, { __index = config })
+                if looks.ApplyToConfig(id, probe, key) then incoming = probe end
+            end
+            local retained = known and known[id]
+            if retained then keep[id] = true end
+            local ask = not retained and incoming and Individual(id, config, db, incoming)
+            if ask or retained and review and (not restoring or incoming) then
+                if ask then fresh = true end
+                local spec = P.catalog[id]
+                local field = spec.look.key
+                local choices = field and spec.rules[field] and spec.rules[field].choices
+                local name = choices and choices[config[field]] or "Custom"
+                rows[#rows + 1] = { id = id, label = Tr(spec.title) .. " (" .. Tr(name) .. ")" }
+            end
+        end
+    end
+    return rows, keep, fresh
+end
+
+-- A checkbox updates only this draft. Closing the list discards it. Keep the
+-- decision outside history so Cancel and a stale choice have no side effects.
+function Looks.Pick(skin, key, owner, commit, selected)
+    if P.Combat() then return false end
+    local review = selected or selected == nil and key == skin.DB.theme.look and key == Suite.DB.suite.globalLook
+    local rows, keep, fresh = Conflicts(skin, key, review)
+    if not rows or #rows == 0 then
+        if selected then return true end
+        return commit(keep and next(keep) and keep or nil)
+    end
+    local guard, profile, revision = P.ProfileGuard(), skin.DB, P.dataRevision
+    local count = 0
+    for _, row in ipairs(rows) do keep[row.id] = true end
+    local function Apply()
+        if not guard or not guard() or profile ~= skin.DB or revision ~= P.dataRevision then return end
+        guard = nil
+        if fresh or count > 0 then commit(keep) end
+    end
+    P.AnchoredContextMenu(owner or Looks.frame, function(_, menu)
+        menu:CreateTitle(Tr(key == CURRENT and "Current look" or skin.LookPresets[key].label))
+        menu:CreateTitle(Tr("Choose looks to replace"))
+        if #rows > 1 then
+            menu:CreateCheckbox(Tr("Replace all"), function() return count == #rows end, function()
+                count = count == #rows and 0 or #rows
+                for _, row in ipairs(rows) do keep[row.id] = count == 0 end
+            end)
+        end
+        for _, row in ipairs(rows) do
+            local id = row.id
+            menu:CreateCheckbox(row.label, function() return not keep[id] end, function()
+                count = count + (keep[id] and 1 or -1)
+                keep[id] = not keep[id]
+            end)
+        end
+        menu:CreateDivider()
+        menu:CreateButton(count == 0 and Tr("Apply and keep mine") or Tr("Apply and replace (%d)"):format(count), Apply)
+        menu:CreateButton(Tr("Cancel"), function() guard = nil end)
+    end, true)
+    return false
+end
+
 -- The Style dropdown and the cards both delegate to the same engine. The dropdown
 -- keeps its normal history label, including when a legacy style has no Suite look.
-function Looks.Apply(skin, key)
+function Looks.Apply(skin, key, keep)
     local shared = Suite.SuiteLooks.indexes[key]
-    if AlreadyApplied(skin, key) then
+    if not keep and AlreadyApplied(skin, key) then
         if memory then
             local state = Memory(skin)
             state.preferred, state.checked = key, P.dataRevision
@@ -179,7 +271,7 @@ function Looks.Apply(skin, key)
     end
     local state = Memory(skin)
     if shared then RememberModules(state, key) end
-    local ok = skin.Theme.ApplyLook(key)
+    local ok = skin.Theme.ApplyLook(key, keep)
     if ok then
         local wear = Capture(skin)
         wear.modules = shared and ModuleWear(state) or {}
@@ -188,16 +280,21 @@ function Looks.Apply(skin, key)
     return ok
 end
 
-local function Write(label, _, key)
+local function Write(page, label, _, key)
     local skin = Store.Loaded()
     if not skin or P.Combat() then return false end
     local state = Memory(skin)
-    if Selected(skin, state) == key then return true end
-    local ok = P.SkinPageKit.Change(skin, label, "look", function()
-        if key == CURRENT then return Restore(skin, state) end
-        return Looks.Apply(skin, key)
-    end)
-    return ok ~= false
+    local selected = Selected(skin, state) == key
+    local owner
+    for _, button in ipairs(page.cards or {}) do if button.card.key == key then owner = button break end end
+    return Looks.Pick(skin, key, owner, function(keep)
+        local ok = P.SkinPageKit.Change(skin, label, "look", function()
+            if key == CURRENT then return Restore(skin, state, keep) end
+            return Looks.Apply(skin, key, keep)
+        end)
+        if keep and ok ~= false then page:Refresh(true) end
+        return ok ~= false
+    end, selected)
 end
 
 -- The engine snapshot starts on opening the page, even before the first card click.
@@ -212,10 +309,11 @@ local function BindCards(page)
         local selected, colors = Selected(skin, state), P.T.colors
         for _, button in ipairs(self.cards) do
             local card = button.card
-            if card.key == CURRENT and not button.skinBound then
+            if not button.skinBound then
                 button:SetScript("OnClick", function()
+                    if card.key ~= CURRENT and not button.selected then return P.LookPage.Apply(self, card.key) end
                     local label = Tr("%s, Look: %s"):format(Tr("Skinning"), Tr(card.name))
-                    if Write(label, nil, CURRENT) then self:Refresh(true) end
+                    if Write(self, label, nil, card.key) then self:Refresh(true) end
                 end)
                 button.skinBound = true
             end
@@ -463,7 +561,7 @@ local function Spec(skin, ui)
         keys = function() return { "look" } end,
         values = function(key) return { look = key } end,
         get = function() return Selected(skin, Memory(skin)) end,
-        write = Write,
+        write = function(...) return Write(ui.skinLooks, ...) end,
         rows = {
             { kind = "chips", title = "What gets this look?", items = {
                 Chip("Blizzard's windows", "enabled.windows"), Chip("My addons", "addonSkins.enabled"), TOOLTIPS,
@@ -558,6 +656,7 @@ function Looks.Attach(ctx, ui, skin)
     end
     local page = P.LookPage.AttachShell(ui, Spec(skin, ui))
     ui.skinLooks = page
+    Looks.frame = ui.previewColumn
     BindCards(page)
     P.M.TrackRefresh(ctx, function() if page.active then page:Refresh() end end)
     Looks.Show(ui, tab)

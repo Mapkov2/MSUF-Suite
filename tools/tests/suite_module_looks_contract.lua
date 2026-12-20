@@ -126,8 +126,13 @@ db.moduleLooks[fresh] = nil
 S.Config(fresh).look = 1
 Check(S.Set(fresh, "enabled", false) and S.Set(fresh, "enabled", true) and S.Config(fresh).look == 5
     and db.moduleLooks[fresh] == "cleanModern", "a first enable did not adopt the global look")
--- The global look changes while a module is off: it adopts the new look
--- when it is enabled again, and keeps it through the next off/on.
+-- An explicit exception or a skin reset keeps the style through off/on.
+Check(S.Set("chat", "look", 1) and S.Set("chat", "enabled", false), "personal style setup failed")
+Check(S.ApplyGlobalLook("midnightDark", { chat = true }) and S.Set("chat", "enabled", true)
+    and S.Config("chat").look == 1, "keeping an inactive module lost its style on enable")
+Check(S.Set("chat", "enabled", false) and S.ApplyGlobalLook("cleanModern", true)
+    and S.Set("chat", "enabled", true) and S.Config("chat").look == 1, "skin reset lost a disabled module's style")
+-- An ordinary global change is still adopted when switching back on.
 Check(S.Set("chat", "enabled", false), "chat did not turn off")
 Check(S.ApplyGlobalLook("midnightDark") and db.moduleLooks.chat ~= "midnightDark",
     "the global look restyled a module that is off")

@@ -480,6 +480,44 @@ function Looks.Supports(id)
     return look ~= nil and (look.global or look.extra) ~= nil
 end
 
+-- A keep decision covers the module's actual style, including per-bar
+-- colours. Some palettes write different subsets. Ignore unrelated settings
+-- (visibility, position, etc.) and never copy an incoming value to a config.
+local function Appearance(id, config)
+    local fields, rules = {}, catalog[id].rules
+    for _, name in ipairs(LOOK_ORDER) do
+        for key, value in pairs(LookValues(id, lookIndexes[name], config)) do
+            local rule = rules[key]
+            if rule and type(value) == type(rule.default) then fields[key] = config[key] end
+        end
+    end
+    return fields
+end
+
+-- Only an unchanged exception follows the profile through another pick or
+-- Undo. A new personal edit needs its own decision, even for the same module.
+function Looks.KeptStyles(db, decisions)
+    if type(decisions) ~= "table" then return end
+    local kept
+    for id, choice in pairs(decisions) do
+        local config = db.modules[id]
+        if config and Looks.Supports(id) and (choice == true or type(choice) == "table") then
+            local fields = Appearance(id, config)
+            local same = true
+            if choice ~= true then
+                for key, value in pairs(fields) do
+                    if choice[key] ~= value then same = false break end
+                end
+            end
+            if same then
+                kept = kept or {}
+                kept[id] = fields
+            end
+        end
+    end
+    return kept
+end
+
 function Looks.Records(db)
     local records = db.moduleLooks
     if type(records) ~= "table" then

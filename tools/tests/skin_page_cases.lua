@@ -143,15 +143,40 @@ assert(not page.cards[1].selected, "Current hid a custom style edit")
 Click(page.cards[1])
 assert(skin.DB.geometry.radius == initialRadius, "Current missed a custom edit before the first card")
 local dropdown = P.SkinningStore.Row("skin:theme.look")
+-- Exercise the real popup generator. A checkbox refreshes its rows without committing.
+local anchored, prompt = P.AnchoredContextMenu
+local function Choices()
+    local menu = { checks = {}, actions = {}, titles = {} }
+    function menu:CreateCheckbox(label, read, toggle) self.checks[label] = { read = read, toggle = toggle } end
+    function menu:CreateTitle(label) table.insert(self.titles, label) end
+    function menu:CreateDivider() end
+    function menu:CreateButton(label, run) self.actions[label] = run end
+    prompt(menu)
+    return menu
+end
+local function ReplaceAll(menu)
+    for label, item in pairs(menu.checks) do
+        if label ~= "Replace all" and not item.read() then item.toggle() end
+    end
+    for label, run in pairs(Choices().actions) do if label ~= "Cancel" then run() return end end
+    error("missing apply")
+end
+local autoAccept = false
+P.AnchoredContextMenu = function(owner, generator)
+    assert(owner)
+    prompt = function(menu) generator(owner, menu) end
+    if autoAccept then ReplaceAll(Choices()) end
+end
 dropdown.set("cleanStudio")
-assert(skin.DB.theme.look == "cleanStudio", "legacy dropdown did not apply")
+assert(skin.DB.theme.look == "cleanStudio" and not prompt, "legacy dropdown did not apply directly")
 Click(page.cards[1])
 assert(skin.DB.geometry.radius == initialRadius, "Current missed a legacy preset")
+autoAccept = true
 dropdown.set("midnightDark")
 Click(page.cards[1])
 assert(P.S.Config("bags").backgroundColor == "345678", "Current missed a module changed by the Style dropdown")
 local original, apply, calls = skin.DB.theme.look, skin.Theme.ApplyLook, 0
-skin.Theme.ApplyLook = function(key) calls = calls + 1 return apply(key) end
+skin.Theme.ApplyLook = function(...) calls = calls + 1 return apply(...) end
 for index = 2, #order do
     local button, steps = page.cards[index], #M.historyUndo
     assert(button.card.key == order[index] and button.picture.window, "missing card " .. order[index])
@@ -320,6 +345,152 @@ end
 assert(offNow.enabled == true and (P.Suite.DB.suite.moduleLooks and P.Suite.DB.suite.moduleLooks[offId]) == offRecord,
     "Current switched " .. offId .. " off or kept its look record")
 offNow.enabled = offEnabled
+P.S.Config("bags").backgroundColor = prevColor
+autoAccept, prompt = false, nil
+do
+    local steps, original = #M.historyUndo, skin.DB.theme.look
+    local db, bags = P.Suite.DB.suite, P.S.Config("bags")
+    local old = P.Suite.CopyValue(db)
+    bags.enabled, bags.backgroundColor = true, "345678"
+    local meter, chat = P.S.Config("damageMeter"), P.S.Config("chat")
+    chat.enabled = true
+    P.Suite.SuiteLooks.Records(db).damageMeter = "cleanModern"
+    db.globalLook = "cleanModern"
+    P.Suite.SuiteLooks.ApplyToConfig("damageMeter", meter, "midnight")
+    chat.look, chat.panelColor = 4, "abcdef"
+    assert(M.SyncExternalHistoryState())
+    Click(page.cards[2])
+    assert(prompt and skin.DB.theme.look == original and #M.historyUndo == steps, "look changed before override approval")
+    local menu = Choices()
+    local meterRow, chatRow
+    for label, item in pairs(menu.checks) do
+        assert(not item.read(), "opted in to replace without a choice")
+        if label:find("Midnight Blue", 1, true) and label:find("Damage", 1, true) then meterRow = item end
+        if label:find("Chat", 1, true) and label:find("Custom", 1, true) then chatRow = item end
+    end
+    assert(menu.titles[1] == "Midnight Dark" and meterRow and chatRow, "missing individual looks")
+    menu.checks["Replace all"].toggle()
+    assert(chatRow.read() and meterRow.read())
+    menu.actions.Cancel()
+    ReplaceAll(Choices()) -- A stale callback after dismissal is inert.
+    assert(db.globalLook == "cleanModern" and meter.look == 1 and chat.look == 4 and #M.historyUndo == steps)
+    Click(page.cards[2])
+    local combat = P.Combat
+    P.Combat = function() return true end
+    Choices().actions["Apply and keep mine"]()
+    P.Combat = combat
+    assert(skin.DB.theme.look == original and #M.historyUndo == steps, "committed during combat")
+    dropdown.set("midnightDark")
+    menu = Choices()
+    for label, item in pairs(menu.checks) do if label:find("Damage", 1, true) then item.toggle() end end
+    assert(meter.look == 1 and chat.look == 4 and skin.DB.theme.look == original)
+    Choices().actions["Apply and replace (1)"]()
+    page:Refresh(true)
+    assert(meter.look == 2 and chat.look == 4 and chat.panelColor == "abcdef" and bags.backgroundColor == "345678")
+    assert(db.moduleLooks.chat == "midnightDark", "lost Chat's record")
+    assert(meter.enabled == old.modules.damageMeter.enabled, "changed the enabled switch")
+    assert(#M.historyUndo == steps + 1, "wrong undo count " .. #M.historyUndo .. " vs " .. steps)
+    assert(page.spec.get() == "midnightDark", "missing card selection")
+    assert(M.Undo() and P.S.Config("damageMeter").look == 1 and P.S.Config("chat").look == 4)
+    assert(M.Redo() and P.S.Config("damageMeter").look == 2 and P.S.Config("chat").look == 4)
+    prompt = nil
+    dropdown.set("classColor")
+    assert(not prompt and skin.DB.theme.look == "classColor", "asked again about unchanged exceptions after Redo")
+    assert(P.S.Config("chat").panelColor == "abcdef" and P.S.Config("bags").backgroundColor == "345678")
+    assert(M.Undo() and skin.DB.theme.look == "midnightDark")
+    assert(M.Undo())
+    page:Refresh(true)
+    Click(page.cards[2])
+    Choices().actions["Apply and keep mine"]()
+    assert(P.S.Config("damageMeter").look == 1 and P.S.Config("chat").look == 4 and skin.DB.theme.look == "midnightDark")
+    assert(P.Suite.DB.suite.moduleLooks.damageMeter == "midnightDark", "kept style would be lost on enable")
+    prompt = nil
+    Click(page.cards[2])
+    assert(prompt, "cannot change the override decision for the selected look")
+    Choices().actions.Cancel()
+    prompt = nil
+    Click(page.cards[1])
+    assert(not prompt, "Current asked again about the same kept settings")
+    assert(page.spec.get() == "current" and P.S.Config("chat").look == 4 and P.S.Config("damageMeter").look == 1)
+    assert(M.Undo() and skin.DB.theme.look == "midnightDark")
+    page:Refresh(true)
+    Click(page.cards[2])
+    ReplaceAll(Choices())
+    assert(P.S.Config("chat").look == 2 and P.S.Config("damageMeter").look == 2)
+    prompt = nil
+    Click(page.cards[3])
+    assert(not prompt and skin.DB.theme.look == "midnight", "ordinary global change asked for confirmation")
+    assert(M.Undo() and M.Undo())
+    assert(M.Undo())
+    P.Suite.DB.suite = old
+    assert(M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
+-- Replace only Action Bars. The kept Chat must stay independent even across a
+-- temporary match with the global palette. A fresh edit warrants a new choice.
+do
+    local db = P.Suite.DB.suite
+    local original = assert(P.CaptureHistoryState())
+    local bars, chat = P.S.Config("actionbars"), P.S.Config("chat")
+    bars.enabled, chat.enabled = true, true
+    assert(P.S.ApplyGlobalLook("cleanModern"))
+    -- Setup can supply art and bar colours that differ from its global palette.
+    local defaults = P.Suite.Presets.PageDefaults
+    local reset = db.resetPreset
+    db.resetPreset = { layout = "modernDark", look = "cleanModern" }
+    bars.bar1BackgroundColor = "456789"
+    local installed = P.Suite.CopyValue(db.modules)
+    P.Suite.Presets.PageDefaults = function() return installed, "modernDark", nil, "cleanModern" end
+    prompt = nil
+    local applied
+    P.SkinningLooks.Pick(skin, "midnightDark", page.frame, function() applied = true end)
+    assert(applied and not prompt, "untouched setup styled as personal overrides")
+    assert(P.Set("actionbars", "look", 1))
+    -- The Action Bars card sets its buttons. A global pick also colours the
+    -- bar backgrounds. Inherited backgrounds alone must not trigger a question.
+    applied = false
+    P.SkinningLooks.Pick(skin, "midnight", page.frame, function() applied = true end)
+    assert(applied and not prompt, "asked to replace matching Action Bars because of an inherited background")
+    bars.bar1BackgroundColor = "123456"
+    P.SkinningLooks.Pick(skin, "midnight", page.frame, function() error("lost a personal background") end)
+    assert(Choices().checks["Action Bars (Midnight Blue)"])
+    Choices().actions.Cancel()
+    P.Suite.Presets.PageDefaults, db.resetPreset = defaults, reset
+    assert(P.Set("chat", "look", 1))
+    prompt = nil
+    Click(page.cards[2])
+    local menu = Choices()
+    assert(menu.checks["Chat (Midnight Blue)"])
+    menu.checks["Action Bars (Midnight Blue)"].toggle()
+    Choices().actions["Apply and replace (1)"]()
+    assert(bars.look == 2 and chat.look == 1)
+    for _, index in ipairs({ 5, 6, 3, 4 }) do
+        prompt = nil
+        Click(page.cards[index])
+        assert(not prompt, "repeated a confirmed choice for " .. order[index])
+        assert(bars.look == P.Suite.SuiteLooks.indexes[order[index]] and chat.look == 1, "kept choice lost on " .. order[index])
+        if index == 3 then
+            Click(page.cards[index])
+            assert(prompt and Choices().checks["Chat (Midnight Blue)"], "matching palette hid the existing exception on review")
+            Choices().actions.Cancel()
+        end
+    end
+    assert(P.Set("actionbars", "slotColor", "123456"))
+    dropdown.set("midnightDark")
+    menu = Choices()
+    assert(menu.checks["Action Bars (Custom)"] and not menu.checks["Chat (Midnight Blue)"], "did not isolate the new edit")
+    ReplaceAll(menu)
+    assert(bars.look == 2 and chat.look == 1, "Replace all affected a previously kept module")
+    prompt = nil
+    assert(P.Set("chat", "panelColor", "123456"))
+    Click(page.cards[6])
+    assert(prompt and Choices().checks["Chat (Custom)"], "silenced a genuine edit to a kept look")
+    Choices().actions.Cancel()
+    assert(P.RestoreHistoryState(original))
+    assert(M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
+P.AnchoredContextMenu = anchored
 local combat = P.Combat
 P.Combat = function() return true end
 Click(page.cards[2])

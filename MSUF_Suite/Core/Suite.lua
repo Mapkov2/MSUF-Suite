@@ -555,21 +555,22 @@ function S.RetryStartup(only)
     end
 end
 
--- The public setters refuse from the start of combat: the client sends
--- PLAYER_REGEN_DISABLED while InCombatLockdown() is still false, and
--- NS.InCombat counts that dispatch as combat. S.Apply keeps its own
--- protected-write guard (lockdown), and S.CommitEditPosition is the one write
--- the combat start still accepts.
+-- Public setters refuse from PLAYER_REGEN_DISABLED, before lockdown. S.Apply
+-- guards protected writes separately. S.CommitEditPosition accepts combat start.
+-- Reset keeps settled styles. Explicit choices also cover disabled modules.
 function S.ApplyGlobalLook(lookName, preserveModules)
     local db = ActiveSuite()
     if NS.InCombat() or not Looks.indexes[lookName] or not db then return false end
+    local choices = type(preserveModules) == "table" and preserveModules or NONE
+    local prior = preserveModules == true and db.moduleLooks and db.globalLook
+    if preserveModules ~= true then db.keptLooks = Looks.KeptStyles(db, preserveModules) end
     db.globalLook = lookName
     for i = 1, #S.order do
         local id = S.order[i]
-        local config = S.Config(id)
-        if config.enabled then
+        local config, keep = S.Config(id), choices[id]
+        if config.enabled or keep ~= nil or prior and db.moduleLooks[id] == prior then
             if Looks.Supports(id) then Looks.Records(db)[id] = lookName end
-            if not preserveModules and ApplyLookToConfig(id, config, lookName) then
+            if preserveModules ~= true and not keep and ApplyLookToConfig(id, config, lookName) and config.enabled then
                 S.states[id].error = nil
                 S.Apply(id)
             end
@@ -579,7 +580,6 @@ function S.ApplyGlobalLook(lookName, preserveModules)
     Changed()
     return true
 end
-
 ------------------------------------------------------------------ settings
 function S.Set(id, key, value)
     if NS.InCombat() then return false, "Not available in combat." end

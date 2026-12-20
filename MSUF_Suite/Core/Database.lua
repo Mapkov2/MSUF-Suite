@@ -13,7 +13,7 @@ local historyKeys = { "suiteChat", "suiteRuns", "suiteRecovery" }
 -- CVars, the per-profile moduleState), which undo history never copies or
 -- restores (MSUF_Suite_Options/Menu/Bridge.lua).
 Database.ROOT_SETTINGS = { "activeProfile", "skinEnabled" }
-Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "modules", "resetPreset", "pagesOff" }
+Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "keptLooks", "modules", "resetPreset", "pagesOff" }
 -- The module switch's off lists (Options Menu/ModuleSwitch.lua: page -> the
 -- module ids its switch turned off) as saved data: known module ids only.
 function Database.CleanPagesOff(source)

@@ -290,7 +290,7 @@ do
     end
     Suite.Client.modernEquipment = true
     local controls = BuildEquipment()
-    Check(#controls == 8, "the character section changed: " .. #controls .. " controls")
+    Check(#controls == 13, "the character section changed: " .. #controls .. " controls")
     for _, widget in ipairs(controls) do
         local reason = rawget(widget, "disabledReason")
         Check(widget.enabled and (not reason or reason() == nil),
@@ -298,11 +298,12 @@ do
     end
     Suite.Client.modernEquipment, Suite.Client.isForever = false, true
     controls = BuildEquipment()
-    Check(#controls == 8, "Forever lost a character control")
+    Check(#controls == 13, "Forever lost a character control")
     for _, widget in ipairs(controls) do
         local reason = rawget(widget, "disabledReason")
         local key = widget.meta.settingKey
         local retailOnly = key:find("characterStats", 1, true) or key:find("wideLayout", 1, true)
+            or key:find("showUpgradeTrack", 1, true)
         Check(widget.enabled == not retailOnly, "incorrect Forever availability for " .. key)
         Check(not retailOnly or reason and reason():find("only in Retail", 1, true), "missing availability reason for " .. key)
         if key == "msufsuite.skin.character.view" then

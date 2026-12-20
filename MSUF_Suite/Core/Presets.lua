@@ -800,5 +800,6 @@ function Presets.PageDefaults()
         if not cached then cached = Suite.Database.CreateFactoryProfile() end
         selection, client = preset, Suite.Client.isForever
     end
-    return cached.suite.modules, layout, palette
+    -- Authored layouts can have a global look without an explicit palette choice.
+    return cached.suite.modules, layout, palette, cached.suite.globalLook
 end

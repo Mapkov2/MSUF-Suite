@@ -751,7 +751,7 @@ function Theme.ApplyPreset(presetName)
     return true
 end
 
-function Theme.ApplyLook(lookName)
+function Theme.ApplyLook(lookName, preserveModules)
     local look = NS.LookPresets[lookName]
     if NS.IsCombatLocked() or not Theme.ValidateLook(lookName) then return false end
     InstallLook(NS.DB, look, lookName)
@@ -760,7 +760,7 @@ function Theme.ApplyLook(lookName)
     local suite = _G.MSUFSuite
     if type(suite) == "table" and suite.Suite
         and type(suite.Suite.ApplyGlobalLook) == "function" then
-        NS.Safety.Dispatch(suite.Suite.ApplyGlobalLook, lookName)
+        NS.Safety.Dispatch(suite.Suite.ApplyGlobalLook, lookName, preserveModules)
     end
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("theme", "look")

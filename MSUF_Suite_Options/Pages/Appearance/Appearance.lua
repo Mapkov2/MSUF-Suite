@@ -267,11 +267,14 @@ local function BuildLook(ctx, b, skin)
         paletteRows[#paletteRows + 1] = SkinColorRow(skin, entry[1], skin.SourceText(entry[2]) or entry[1])
     end
     Section(ctx, b, "basic", "Choose a style",
-        "Choosing a style also restyles every enabled Suite module.", {
+        "When you change styles, you choose which individual looks to replace.", {
             Row("dropdown", "Style", "theme.look", "basic",
                 function() return skin.DB.theme.look end,
                 function(value)
-                    Change(skin, "Style", "look", function() return P.SkinningLooks.Apply(skin, value) end)
+                    local picker = P.SkinningLooks
+                    return picker.Pick(skin, value, picker.dropdown, Kit.PendingChange(skin, "Style", "look", function(keep)
+                        return picker.Apply(skin, value, keep)
+                    end))
                 end, looks),
             Row("dropdown", "Color palette", "theme.preset", "basic",
                 function()
@@ -359,7 +362,7 @@ local function BuildMaterial(ctx, b, skin)
             row.tooltip = Tr("Removes window and panel translucency for a solid, opaque look.")
         elseif spec[2] == "shellOpacity" or spec[2] == "panelOpacity" or spec[2] == "controlOpacity" then
             row.unavailable = function()
-                if skin.DB.theme.solidSurfaces == true then return Tr("Disabled while Solid backgrounds is on.") end
+                if skin.Theme.IsAllSolidSurfaces() then return Tr("Disabled while Solid backgrounds is on.") end
             end
         elseif spec[2] == "gradientDirection" or spec[2] == "gradientStrength" then
             row.unavailable = function()
