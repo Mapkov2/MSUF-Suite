@@ -6,7 +6,12 @@ local theme = { 0.94, 0.95, 0.97, 1 }
 local faded, surfaced = {}, {}
 local secretBody = {}
 issecretvalue = function(value) return value == secretBody end
+local refresh
 local NS = {
+    Registry = { WatchSettings = function(callback, keys)
+        assert(keys.color.text and keys.color.muted)
+        refresh = callback
+    end },
     DB = { skinCategories = { social = true, economy = false } },
     IsCombatLocked = function() return false end,
     L = { ["No message text."] = "Localized empty message." },
@@ -155,6 +160,8 @@ assert(surfaced[SendMailScrollFrame].opaqueFill and surfaced[OpenMailScrollFrame
     "mail text panes do not request an opaque reading background")
 
 theme = { 0.90, 0.92, 0.86, 1 }
+assert(refresh, "open mail ignored Primary text changes")()
+CheckMailColors(theme)
 NS.Commerce.Apply()
 CheckMailColors(theme)
 

@@ -133,11 +133,13 @@ NS.GenericWindows = {
 }
 local gui = { RegisterAsWidget = Noop, RegisterAsContainer = Noop, Release = Noop }
 local dialog = { OpenFrames = {}, Open = function(self, name, widget) self.OpenFrames[name] = widget end }
+local auctionTabs = { CreateTab = Noop }
 local brokerObjects = {}
 local broker = { GetDataObjectByName = function(_, name) return brokerObjects[name] end,
     DataObjectIterator = function() return pairs(brokerObjects) end,
     NewDataObject = function(_, name, object) brokerObjects[name] = object return object end }
 LibStub = { GetLibrary = function(_, name)
+    if name == "LibAHTab-1-0" then return auctionTabs end
     if name == "AceGUI-3.0" then return gui end
     if name == "AceConfigDialog-3.0" then return dialog end
     if name == "LibDataBroker-1.1" then return broker end
@@ -356,6 +358,50 @@ do
     Check(paints[embedded] == "embedded" and paintCounts[windows.openMap] == paintsBefore,
         "late auction house load missed Auctionator or refreshed an unrelated addon")
     NS.GenericWindows.ApplyDescendant = oldApply
+end
+do
+    local previous = NS.GenericWindows.ApplyDescendant
+    local shell, hits = Frame("Frame", UIParent), {}
+    local function Tab(name, key)
+        local panel = Frame("Frame", shell)
+        panel:Hide()
+        _G[key] = panel
+        auctionTabs:CreateTab("AuctionatorTabs_" .. name, panel)
+        _G["AuctionatorTabs_" .. name] = Frame("Button", shell)
+        return panel
+    end
+    NS.GenericWindows.ApplyDescendant = function(frame, _, mode)
+        Check(frame ~= shell and mode.rootSurface == false, "Auctionator replaced the auction house")
+        hits[frame] = (hits[frame] or 0) + 1
+        return true
+    end
+    local reads = sourceReads
+    auctionTabs:CreateTab("AnotherAddon", shell)
+    Check(not next(queue), "unrelated auction tab queued a skin pass")
+    combat = true
+    local shopping = Tab("Shopping", "AuctionatorShoppingFrame")
+    local selling = Tab("Selling", "AuctionatorSellingFrame")
+    local cancelling = Tab("Cancelling", "AuctionatorCancellingFrame")
+    local config = Tab("Auctionator", "AuctionatorConfigFrame")
+    shopping:Show()
+    Check(not next(hits), "Auctionator painted during construction in combat")
+    combat = false
+    Flush()
+    Check(hits[shopping] == 1 and not hits[selling], "late Auctionator shopping tab was missed or hidden selling tab painted")
+    for _, button in ipairs({ AuctionatorTabs_Shopping, AuctionatorTabs_Selling, AuctionatorTabs_Cancelling, AuctionatorTabs_Auctionator }) do
+        Check(hits[button] == 1, "Auctionator tab button was missed")
+    end
+    for _, panel in ipairs({ selling, cancelling, config }) do
+        panel:Show() Flush()
+        Check(hits[panel] == 1, "Auctionator tab did not skin on first show")
+    end
+    for _ = 1, 50 do shopping:Hide() shopping:Show() Flush() end
+    Check(hits[shopping] == 1 and reads == sourceReads, "Auctionator repeated discovery or repainted a clean tab")
+    assert(NS.AddonSkins.SetOption("auctionator", false)) Flush()
+    auctionTabs:CreateTab("AuctionatorTabs_Shopping", shopping)
+    Check(not next(queue), "disabled Auctionator queued a skin pass")
+    NS.GenericWindows.ApplyDescendant = previous
+    assert(NS.AddonSkins.SetOption("auctionator", true)) Flush()
 end
 local openMapPaints = paintCounts[windows.openMap]
 Event("ADDON_LOADED", "Questie") Flush()

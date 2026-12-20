@@ -260,6 +260,14 @@ local function SkinMailHint(group)
     mailHint.label:SetTextColor(NS.Theme.GetColor("muted"))
 end
 
+local function RefreshMailColors()
+    for _, group in pairs(Commerce.groups) do
+        if group.active and group.textColors then Kit.RefreshTextColors(group.textColors) end
+    end
+    if mailHint.group and mailHint.label then mailHint.label:SetTextColor(NS.Theme.GetColor("muted")) end
+end
+local mailColors = { color = { text = true, muted = true } }
+
 local function SkinMail(owner, parentOwner)
     if NS.IsCombatLocked() then return false, "combat" end
     local group = Group(owner)
@@ -283,6 +291,7 @@ local function SkinMail(owner, parentOwner)
     SkinPanel(group, _G.OpenMailScrollFrame, MAIL_BODY_SPEC)
     SkinMailText(group)
     SkinMailHint(group)
+    NS.Registry.WatchSettings(RefreshMailColors, mailColors)
     Kit.SkinControl(group, _G.SendMailNameEditBox, MAIL_INPUT_SPEC, "ApplySearchBox")
     Kit.SkinControl(group, _G.SendMailSubjectEditBox, MAIL_INPUT_SPEC, "ApplySearchBox")
     Kit.SkinControl(group, _G.MailFrameTab1, TAB_SPEC, "ApplyTab")

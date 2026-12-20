@@ -152,8 +152,19 @@ local function ObserveProfiler()
     Hook(Safety.Field(addon, "PinContainer"), "PinAddon", ProfilerPinned)
 end
 
+-- LibAHTab constructs the buttons on first use, sometimes after the house
+-- is already visible. Auctionator publishes their globals after CreateTab.
+local function AuctionTabCreated(_, tabID)
+    if not Safety.Public(tabID) or type(tabID) ~= "string" then return end
+    if tabID:match("^AuctionatorTabs_") then Skins.CheckNamedRoots("auctionator") end
+end
+
 local function InstallEntry(entry)
     if not Skins.IsEnabled(entry.id) or Skins.cooperative[entry.id] then return end
+    if entry.id == "auctionator" and NS.Client.IsAddOnLoaded("Auctionator") then
+        local tabs = Safety.Call(rawget(_G, "LibStub"), "GetLibrary", "LibAHTab-1-0", true)
+        Hook(tabs, "CreateTab", AuctionTabCreated)
+    end
     if entry.id == "questie" then NS.AddonSkinQuestie.Install() end
     if entry.id == "dungeonJournal" then NS.AddonSkinDungeonJournal.Install() end
     local callback = callbacks[entry.id]
