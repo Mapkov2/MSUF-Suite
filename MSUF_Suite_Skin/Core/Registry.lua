@@ -154,7 +154,8 @@ end
 -- Compare the interned geometry only on a settings flush, never on a frame update.
 local function ShapeChanged(state)
     local spec = state.spec
-    return spec and (spec.useControlShape or spec.hideWhenRounded or spec.role == "shell" or spec.role == "popup")
+    return spec and (spec.useControlShape or spec.hideWhenRounded or spec.role == "shell" or spec.role == "popup"
+        or spec.windowCorners)
         and state.geometry ~= NS.Geometry.Resolve(spec)
 end
 

@@ -42,19 +42,38 @@ local function IsVisible(frame)
     return Safety.Read(frame, "IsVisible") == true
 end
 
-local function HideOutline(state)
-    if state.outline then state.outline:Hide() end
-    if state.roundOutline then state.roundOutline:Hide() end
-    if state.tooltipOutline then state.tooltipOutline:Hide() end
+-- Focus can arrive before the first surface, and a visible adapter can
+-- replace its shell. Only windows with a live outline watch their own paint.
+local observers = {}
+local UpdateOutline
+
+local function SurfacePainted(surface, frame)
+    local state = visible[frame or surface.target]
+    if not state or state.static or mailOutlines[state] then return end
+    local geometry = surface.visible ~= false and surface.geometry or nil
+    if state.outlineShape ~= geometry or geometry and state.outlineInset ~= (surface.spec.inset or 0) then
+        UpdateOutline(state)
+    end
 end
 
-local function UpdateOutline(state)
+local function HideOutline(state, keepTooltip)
+    if state.outlineArt then
+        observers[state.frame] = nil
+        if not next(observers) then NS.Registry.surfaceObservers = nil end
+        state.outlineArt:Hide()
+    end
+    if state.tooltipOutline and not keepTooltip then state.tooltipOutline:Hide() end
+end
+
+local fallbackShell = { role = "shell" }
+
+UpdateOutline = function(state, knownVisible)
     local db, frame = NS.DB, state.frame
     local theme = db and db.theme
     local pixels = theme and theme.windowOutline or 0
     local matchTooltip = theme and theme.windowOutlineMatchTooltip == true
     if (not matchTooltip and pixels == 0) or db.enabled == false or db.blizzardWindowsEnabled == false
-        or db.skins and db.skins.blizzardWindows == false or presentations[frame] or not IsVisible(frame) then
+        or db.skins and db.skins.blizzardWindows == false or presentations[frame] or not knownVisible and not IsVisible(frame) then
         HideOutline(state)
         return
     end
@@ -66,21 +85,51 @@ local function UpdateOutline(state)
         HideOutline(state)
         return
     end
-    local round = not matchTooltip and NS.Geometry.ShapedWindows()
-    if state.outline and (matchTooltip or round) then state.outline:Hide() end
-    if state.roundOutline and not round then state.roundOutline:Hide() end
     if matchTooltip then
+        HideOutline(state, true)
         state.tooltipOutline = Visual.PaintTooltipOutline(frame, state.tooltipOutline, state.strata, state.level)
         return
     end
     if state.tooltipOutline then state.tooltipOutline:Hide() end
+    observers[frame] = SurfacePainted
+    NS.Registry.surfaceObservers = observers
+    local shape, inset, childShell = NS.WindowFocusContour.RootShape(frame)
+    -- A real shell always wins over global defaults. Bags can explicitly
+    -- supply a square window by withdrawing their own contour.
+    state.outlineShape, state.outlineInset, state.childShell = shape, inset, childShell
+    if not shape and not state.static and NS.Geometry.ShapedWindows() then
+        shape = NS.Geometry.Resolve(fallbackShell)
+    end
+    local round = shape and shape.shape ~= "square" and shape.extent > 0
     local r, g, b, a = NS.Theme.GetColor("windowOutline")
-    if round then
-        state.roundOutline = Visual.PaintRoundOutline(frame, state.roundOutline, pixels, r, g, b, a, state.strata, state.level)
+    local core, art = NS.SuiteCore(), state.outlineArt
+    local factor = core.WindowCaption.PixelFactor()
+    local windowScale = round and Safety.Read(frame, "GetEffectiveScale")
+    -- Only the host is hidden. Its anchors follow moves and resizes, but
+    -- the window and UIParent can change scale independently while hidden.
+    if art and state.paintedShape == shape and state.paintedInset == inset
+        and state.outlinePixels == pixels and state.outlineFactor == factor
+        and state.outlineR == r and state.outlineG == g and state.outlineB == b and state.outlineA == a
+        and art:GetFrameLevel() == state.level and art:GetFrameStrata() == state.strata
+        and art:GetEffectiveScale() == state.outlineScale
+        and state.outlineWindowScale == windowScale then
+        art:Show()
         return
     end
-    local outline = NS.SuiteCore().WindowOutline
-    state.outline = outline.Paint(frame, state.outline, pixels, r, g, b, a, state.strata, state.level, true)
+    if round then
+        if state.outline then state.outline:Hide() end
+        art = Visual.PaintRoundOutline(frame, state.roundOutline, pixels, r, g, b, a,
+            state.strata, state.level, false, false, shape, inset, windowScale)
+        state.roundOutline = art
+    else
+        if state.roundOutline then state.roundOutline:Hide() end
+        art = core.WindowOutline.Paint(frame, state.outline, pixels, r, g, b, a, state.strata, state.level, true)
+        state.outline = art
+    end
+    state.outlineArt, state.paintedShape, state.paintedInset = art, shape, inset
+    state.outlinePixels, state.outlineFactor = pixels, factor
+    state.outlineScale, state.outlineWindowScale = art:GetEffectiveScale(), windowScale
+    state.outlineR, state.outlineG, state.outlineB, state.outlineA = r, g, b, a
 end
 
 local function Hide(state, immediate)
@@ -178,9 +227,18 @@ end
 Reconcile = function()
     if batchDepth > 0 then batchPending = true return end
     if mailFocusQueued then return end
+    -- A single window can have retained veils from a previous overlap.
+    -- There is no ordering or clipping to calculate until a second opens.
+    if count < 2 then
+        local _, only = next(visible)
+        Focus.active = only
+        if only and #only.veils > 0 then Hide(only, true) end
+        UpdateListeners()
+        return
+    end
     local active = ChooseActive()
     -- All bounds in this synchronous layout share UIParent's coordinate space.
-    local uiScale = count >= 2 and active and Enabled() and Safety.Read(UIParent, "GetEffectiveScale")
+    local uiScale = active and Enabled() and Safety.Read(UIParent, "GetEffectiveScale")
     if type(uiScale) ~= "number" or uiScale <= 0 then
         for _, state in pairs(visible) do Hide(state, true) end
         UpdateListeners()
@@ -235,7 +293,7 @@ local function SettleMailFocus()
     mailFocusQueued = false
     for state in pairs(mailOutlines) do
         mailOutlines[state] = nil
-        if state.focusVisible and IsVisible(state.frame) then UpdateOutline(state) end
+        if state.focusVisible and IsVisible(state.frame) then UpdateOutline(state, true) end
     end
     Reconcile()
 end
@@ -252,7 +310,7 @@ local function UpdateOpeningOutline(state)
         end
         return
     end
-    UpdateOutline(state)
+    UpdateOutline(state, true)
 end
 
 local function Step()
@@ -281,7 +339,7 @@ QueueGeometry = function()
 end
 
 UpdateListeners = function()
-    local listen = Enabled() and count >= 2
+    local listen = count >= 2 and Enabled()
     if listen ~= mouseListening then
         mouseListening = listen
         NS.WindowFocusPopups.SetActive(listen)
@@ -316,7 +374,7 @@ UpdateListeners = function()
         gamepadRegistry:UnregisterCallback(GAMEPAD_FOCUS_EVENT, Focus)
         gamepadRegistry = nil
     end
-    if not listen then StopDriver() end
+    if not listen and (geometryArmed or inputWindow or movingCount > 0) then StopDriver() end
 end
 
 local function Promote(state)
@@ -452,17 +510,51 @@ local function Moved(frame)
     GeometryChanged(frame)
 end
 
+-- SetScale only changes the units of visible rings. Surface, layer and
+-- settings callbacks still perform a full update on their own changes.
+local function RescaleOutline(state, same)
+    if mailOutlines[state] then return end
+    -- A replacement NineSlice may not notify the previous owner.
+    if state.childShell then return UpdateOutline(state) end
+    local frame, art = state.frame, state.roundOutline
+    if not art or art ~= state.outlineArt or not observers[frame] then
+        if not same then UpdateOutline(state) end
+        return
+    end
+    if NS.IsCombatLocked() then
+        driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if not Safety.CanCreateRegions(frame) or Safety.ReadableScalar(frame, "IsVisible") ~= true then
+        HideOutline(state)
+        return
+    end
+    -- Discovery can predate a solo scale change. Compare against the last
+    -- paint even when the window returned to its discovery scale.
+    local target = Safety.ReadableScalar(frame, "GetEffectiveScale")
+    if target == state.outlineWindowScale and art:GetEffectiveScale() == state.outlineScale then return end
+    Visual.PaintRoundOutline(frame, art, state.outlinePixels, state.outlineR, state.outlineG,
+        state.outlineB, state.outlineA, nil, nil, false, false, state.paintedShape, state.paintedInset, target)
+    state.outlineScale, state.outlineWindowScale = art:GetEffectiveScale(), target
+end
+
 -- A large interior can prove containment after a transform. The geometry
 -- worker verifies live bounds and membership before reusing its contour.
 local function ScaleChanged(frame, scale)
     local state = visible[frame]
-    if state and Safety.Public(scale) and scale == state.scaleAtDiscovery then GeometryChanged(frame)
-    elseif state and not state.chromeDirty and state.reopenCache and state.extentCount == 0
-        and #state.reopenCache.rects >= 56 and Safety.Public(scale) and type(scale) == "number" then
-        state.checkScale = true
-        if not mailOutlines[state] then UpdateOutline(state) end
-        GeometryChanged(frame)
-    else LayoutChanged(frame) end
+    if not state then return end
+    local public = Safety.Public(scale)
+    local same = public and scale == state.scaleAtDiscovery
+    if not same then
+        if not state.chromeDirty and state.reopenCache and state.extentCount == 0
+            and #state.reopenCache.rects >= 56 and public and type(scale) == "number" then
+            state.checkScale = true
+        else
+            state.chromeDirty = true
+        end
+    end
+    RescaleOutline(state, same)
+    GeometryChanged(frame)
 end
 
 -- A root raised or moved to another strata walks again: its descendants'
@@ -505,7 +597,10 @@ function Focus.Present(frame, surface)
 end
 
 function Focus.OwnedContourChanged(frame)
-    if visible[frame] then QueueGeometry() end
+    local state = visible[frame]
+    if not state then return end
+    if observers[frame] and not mailOutlines[state] then UpdateOutline(state) end
+    QueueGeometry()
 end
 
 function Focus.Track(frame, owner)

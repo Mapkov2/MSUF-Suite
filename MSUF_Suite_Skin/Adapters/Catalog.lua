@@ -422,7 +422,8 @@ local entries = {
         category = "group",
         addon = "Blizzard_PVPMatch",
         frames = { "PVPMatchResults", "PVPMatchScoreboard" },
-        mode = "panel",
+        -- Both are standalone windows with the lighter panel material.
+        mode = { role = "panel", windowCorners = true },
     },
     {
         id = "islands-queue",
@@ -1067,7 +1068,8 @@ local entries = {
         addon = "Blizzard_SharedXML",
         frames = { "DropDownList1", "DropDownList2", "DropDownList3" },
         mode = {
-            role = "popup", allowImplicitProtected = false,
+            -- Same corners as CheckmarksMenus on subsequent UIDropDownMenu.Show events.
+            role = "popup", radius = 6, allowImplicitProtected = false,
             menuPopup = true, legacyDropdown = true,
         },
     },

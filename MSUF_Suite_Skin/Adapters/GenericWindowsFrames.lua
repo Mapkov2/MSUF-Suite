@@ -335,6 +335,7 @@ local function RootSpec(mode, allowImplicitProtected)
     if not spec then
         spec = {
             role = RootRole(mode),
+            windowCorners = ModeValue(mode, "windowCorners", nil),
             motion = ModeValue(mode, "motion", nil),
             fadeOnly = ModeValue(mode, "fadeOnly", nil),
             radius = ModeValue(mode, "radius", 8),
@@ -405,8 +406,8 @@ local function StylePrimaryButton(frame, owner, mode)
     end
 end
 
-local windowBorderSpec = { role = "shell", fillVisible = false, motion = false, radius = 4 }
-local browserChromeSpec = { role = "shell", opaqueFill = true, motion = false, radius = 4 }
+local windowBorderSpec = { role = "shell", parentShell = true, fillVisible = false, motion = false, radius = 4 }
+local browserChromeSpec = { role = "shell", parentShell = true, opaqueFill = true, motion = false, radius = 4 }
 local windowTitleSpec = { role = "shell", border = 0, motion = false, radius = 0, hideWhenRounded = true }
 local windowTitleBands = Kit.WeakSet()
 local shopLogos = Kit.WeakSet()
@@ -520,7 +521,8 @@ local function ApplyFrameNow(frame, owner, mode)
     mode = OwnedMode(frame, mode)
     local allowImplicitProtected = ModeValue(mode, "allowImplicitProtected", false) == true
     if not CanSkin(frame, allowImplicitProtected) then
-        return false, Safety.IsCompositorManaged(frame) and "compositor" or "protected", nil
+        local compositor = Safety.CanAccessFrame(frame) and Safety.IsCompositorManaged(frame)
+        return false, compositor and "compositor" or "protected", nil
     end
     if type((Field(frame, "CreateTexture"))) ~= "function" then return false, "invalid", nil end
 

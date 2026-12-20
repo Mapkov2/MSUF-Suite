@@ -308,7 +308,6 @@ end
 Surface.HoverStyle = HoverStyle
 
 local function RefreshButtonState(state, geometry)
-    if state.kind ~= "button" then return end
     local forceShape = state.spec.ownedArt ~= true
     local visible = state.visible ~= false
     if not forceShape and state.btnPaintGen == state.tokens.paint
@@ -394,9 +393,7 @@ end
 local function ReadNativeSelected(target)
     local selected = target.isSelected
     if not NS.Safety.Public(selected) then return end
-    if selected == nil then
-        selected = NS.Safety.Read(target, "IsSelected") or nil
-    end
+    if selected == nil then selected = NS.Safety.Read(target, "IsSelected") or nil end
     return selected
 end
 
@@ -481,15 +478,18 @@ local function RefreshState(state, checked)
     end
 
     RefreshDepth(state, geometry, material, suppressNestedGlassFill or tintLayer or hideSquareChrome)
-    RefreshButtonState(state, geometry)
-    RefreshInteractiveHover(state, geometry)
+    if state.kind == "button" then RefreshButtonState(state, geometry) end
+    if state.hoverOverlay then RefreshInteractiveHover(state, geometry) end
     ShowLayers(state, edgeAsset, hideIdleListFill or suppressNestedGlassFill or hideSquareChrome)
-    -- nil marks an independent surface; false must notice a structural parent
-    -- added later. Publish this alongside the other successful paint stamp.
-    state.filledGlassAncestor = filledGlassAncestor
+    state.filledGlassAncestor = filledGlassAncestor -- nil is independent, false must notice a later parent.
     state.paintGeneration = state.tokens.paint
     OnPainted(state)
     OnPalettePainted(state, material)
+    local observers = Registry.surfaceObservers
+    if observers then
+        local root = spec.parentShell and Safety.Read(state.target, "GetParent") or state.target
+        if observers[root] then observers[root](state, root) end
+    end
     return true
 end
 

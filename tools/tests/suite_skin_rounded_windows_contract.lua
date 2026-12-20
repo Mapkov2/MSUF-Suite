@@ -128,6 +128,28 @@ Check(Radius(window) == (forever and 12 or 8), "rounded windows off changed a wi
 Check(Radius(popup) == (forever and 12 or 4), "rounded windows off changed a menu radius")
 Check(Radius(card) == 6, "a card followed the window radius")
 
+-- PvP results and scoreboard are top-level even though their material is
+-- panel. Ordinary nested panels retain their local radius.
+do
+    local match = { role = "panel", windowCorners = true, radius = 8 }
+    local nested = { role = "panel", radius = 8 }
+    local surface = NS.Surface.Attach(Target(), match)
+    Check(surface.geometry.radius == 8, "default match panel material lost its own radius")
+    for step = 1, 5 do
+        Geometry.SetSuiteShapes("rounded", "square", step, 1, true, true)
+        NS.Registry.NotifyListeners("geometry", "suiteShapes")
+        NS.Registry.FlushStartupLayout()
+        Check(surface.geometry.radius == Geometry.SuiteWindowRadius("rounded", step) and Radius(nested) == 8,
+            "changing roundness missed the open match window or changed a nested panel")
+    end
+    Geometry.SetSuiteShapes("square", "square", 3, 1, true, true)
+    Check(Radius(match) == 0, "match window ignored square override")
+    Geometry.SetSuiteShapes(nil, nil)
+    geometry.roundWindows = true
+    Check(Radius(match) == 24, "match window ignored the global window radius")
+    geometry.roundWindows = false
+end
+
 -- On: every window and menu takes the window radius; square chrome and
 -- panels inside windows keep theirs.
 geometry.roundWindows = true
@@ -207,7 +229,37 @@ geometry.roundWindows = false
 state.refresh(state)
 Check(state.fill.shown, "square window chrome did not return with rounded windows off")
 geometry.roundWindows = true
-local plain = NS.Surface.Attach(Target(), { role = "shell", radius = 8 })
+local observed, target = 0, Target()
+NS.Registry.surfaceObservers = { [target] = function(surface)
+    Check(surface.target == target and surface.geometry == Geometry.Resolve(surface.spec)
+        and surface.fill.asset == surface.geometry.fill, "outline notified before the shell was painted")
+    observed = observed + 1
+end }
+local plain = NS.Surface.Attach(target, { role = "shell", radius = 8 })
+Check(observed == 1, "late shell attachment did not notify its outline")
+geometry.windowRadius = 24
+plain.refresh(plain)
+Check(observed == 2, "repainted shell did not notify its outline")
+NS.Registry.surfaceObservers = nil
+geometry.windowRadius = 16
+plain.refresh(plain)
+Check(observed == 2, "released observer was still called")
+do
+    local child, other, last = Target(), Target()
+    local parent = target
+    function child:GetParent() return parent end
+    local function Observe(surface, frame)
+        Check(surface.target == child and frame == parent, "child paint notified the wrong parent")
+        last = frame
+    end
+    NS.Registry.surfaceObservers = { [target] = Observe, [other] = Observe }
+    local chrome = NS.Surface.Attach(child, { role = "shell", radius = 4, parentShell = true })
+    Check(last == target, "missed the initial child shell")
+    parent = other
+    chrome.refresh(chrome)
+    Check(last == other, "reparented shell kept the previous observer")
+    NS.Registry.surfaceObservers = nil
+end
 Check(plain.fill.shown and plain.fill.asset:find("_r16_fill.png", 1, true), "a rounded window lost its fill")
 
 -- The window outline: one 1 px ring, or 2 px rings one unit apart, all on
@@ -218,6 +270,11 @@ CreateFrame = function()
     frames[#frames + 1] = frame
     function frame:EnableMouse() end
     function frame:SetAllPoints(target) self.anchor = target end
+    function frame:ClearAllPoints() self.anchor, self.TOPLEFT, self.BOTTOMRIGHT = nil, nil, nil end
+    function frame:SetPoint(point, target, relative, x, y)
+        Check(target == self.owner and point == relative and x == -y, "outline uses the wrong inset anchor")
+        self[point] = x
+    end
     function frame:SetParent(target) self.parent = target end
     function frame:CreateTexture() return Texture() end
     function frame:GetEffectiveScale() return (self.scale or 1) * UIParent:GetEffectiveScale() end
@@ -260,6 +317,61 @@ Check(math.abs(art:GetEffectiveScale() - .64) < .000001, "detached outline used 
 owner.scale = .8
 Visual.PaintRoundOutline(owner, art, 1, 1, 0, 0, 1, "HIGH", 40)
 Check(art.scale == 1, "the reused detached outline did not reset after restoring the window scale")
+
+-- A detached outline reuses its frame across real shape, scale, width and inset changes.
+art.owner = owner
+for _, family in ipairs({ "round", "continuous", "squircle", "slant1", "slant2" }) do
+    for _, radius in ipairs(NS.ShapeRadii) do
+        local shell = Geometry.Resolve({ role = "panel", shape = family, radius = radius, border = 0 })
+        for _, scale in ipairs({ .64, .8, 1.08 }) do
+            owner.scale = scale
+            for width = 1, 10 do
+                local inset = width % 2 == 1 and 3 or 0
+                Visual.PaintRoundOutline(owner, art, width, 1, 0, 0, 1, "HIGH", 40, false, false, shell, inset)
+                Check(math.abs(art:GetEffectiveScale() - scale) < .000001, "outline scale drifted")
+                Check(inset == 0 and art.anchor == owner and not art.TOPLEFT and not art.BOTTOMRIGHT
+                    or inset ~= 0 and not art.anchor and art.TOPLEFT == inset and art.BOTTOMRIGHT == -inset,
+                    "stale anchors after a window inset change")
+                local units = width * .8 / art:GetEffectiveScale()
+                local edge = Geometry.WithBorder(shell, units < 1.5 and 1 or 2)
+                Check(art.geometry == edge and Shown(art) == math.max(1, math.min(9, math.floor(units + .5) - 1)),
+                    "wrong scaled outline geometry")
+                for index, ring in ipairs(art.rings) do
+                    Check(not ring.shown or ring.asset == edge.edge and ring.points.TOPLEFT == index - 1
+                        and ring.points.BOTTOMRIGHT == 1 - index, "wrong offset or asset on a reused outline ring")
+                end
+            end
+        end
+    end
+end
+
+local repeated = Geometry.Resolve({ role = "panel", shape = "round", radius = 8 })
+Visual.PaintRoundOutline(owner, art, 2, 1, 0, 0, 1, "HIGH", 40, false, false, repeated, 0)
+art:Hide()
+local builds, withBorder = 0, Geometry.WithBorder
+Geometry.WithBorder = function(...) builds = builds + 1; return withBorder(...) end
+Visual.PaintRoundOutline(owner, art, 2, 0, 1, 0, .8, "DIALOG", 50, false, false, repeated, 2)
+Geometry.WithBorder = withBorder
+Check(builds == 0 and art.shown and art.TOPLEFT == 2 and art.level == 50 and art.strata == "DIALOG"
+    and art.rings[1].color[2] == 1 and art.rings[1].color[4] == .8, "reopened ring lost tint, anchors or layer")
+-- Scale and width can change the number of rings without changing the
+-- active edge asset. Exposed rings must catch up with the current tint.
+do
+    owner.scale = .8
+    Visual.PaintRoundOutline(owner, art, 2, 0, 1, 0, .8, "DIALOG", 50, false, false, repeated, 2)
+    local ring = art.rings[1]
+    local firstColor = ring.color
+    owner.scale = .64
+    Visual.PaintRoundOutline(owner, art, 4, 0, 1, 0, .8, "DIALOG", 50, false, false, repeated, 2)
+    Check(Shown(art) == 4 and ring.color == firstColor, "scale repainted a retained ring")
+    Visual.PaintRoundOutline(owner, art, 2, .5, .2, .1, 1, "DIALOG", 50, false, false, repeated, 2)
+    Check(Shown(art) == 2 and not art.rings[4].shown, "a thinner outline retained an outer ring")
+    Visual.PaintRoundOutline(owner, art, 4, .5, .2, .1, 1, "DIALOG", 50, false, false, repeated, 2)
+    Check(art.rings[4].shown and art.rings[4].color[1] == .5 and art.rings[4].color[4] == 1,
+        "an exposed ring retained its old tint")
+end
+Visual.PaintRoundOutline(owner, art, 2, 0, 1, 0, .8, "DIALOG", 50)
+Check(art.geometry.radius == geometry.windowRadius, "the previous shell leaked into a global outline")
 
 -- The Skinning page: a toggle and a radius that waits for it, in the shape section.
 local P = setmetatable({

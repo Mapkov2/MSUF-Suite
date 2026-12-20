@@ -66,13 +66,32 @@ function Contour.Describe(frame, contour)
     return contour
 end
 
-function Contour.DescribeRoot(frame, contour)
+-- The outline only needs these two values. Keep the same source of truth
+-- for the dimming cutout, which also needs a mutable contour descriptor.
+function Contour.RootShape(frame)
     local skin = NS.SuiteCore().Skin
     local geometry, inset
     if skin and skin.GetOwnedWindowContour then geometry, inset = skin.GetOwnedWindowContour(frame) end
-    if not geometry then return Contour.Describe(frame, contour) end
+    if geometry then return geometry, inset or 0 end
+    local surface = Contour.Skin(frame)
+    if not surface then
+        -- Shop and Help paint their shell on the current NineSlice. Read
+        -- its ownership afresh so replacement or reparenting cannot leak it.
+        if Safety.IsForbidden(frame) then return end
+        local slice = Safety.Field(frame, "NineSlice")
+        if not Safety.Public(slice) or not slice then return end
+        surface = NS.Registry.GetSurface(slice)
+        if not surface or not surface.spec.parentShell or surface.visible == false
+            or Safety.Read(slice, "GetParent") ~= frame then return end
+    end
+    if surface.geometry then return surface.geometry, tonumber(surface.spec.inset) or 0, surface.spec.parentShell end
+end
+
+function Contour.DescribeRoot(frame, contour)
+    local geometry, inset = Contour.RootShape(frame)
+    if not geometry then return nil end
     contour = contour or {}
-    contour.geometry, contour.inset = geometry, inset or 0
+    contour.geometry, contour.inset = geometry, inset
     contour.art, contour.circle = nil, nil
     return contour
 end

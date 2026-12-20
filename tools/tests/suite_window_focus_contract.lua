@@ -49,6 +49,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         target[method] = function(...) local result = native(...); callback(...); return result end
     end
     local function Load(path) assert(loadfile(root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS) end
+    -- Geometry captures the flavor at load time. The shared controls fixture
+    -- initialized it before this loop selected its client.
+    Load("Rendering/Geometry.lua")
     Load("Adapters/Catalog.lua")
     Load("Rendering/WindowControlUpdates.lua")
     Load("Rendering/WindowControls.lua")
@@ -156,6 +159,165 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     listeners[F](F, "appearance", "windowOutline")
     Check(F.records[a].outline == outline and outline[1].height == 2 and outline[4].width == 2,
         "changing thickness did not resize the existing outline")
+    -- The base look can already paint rounded corners with Round all windows
+    -- off. Focus is registered before the adapter supplies its first shell.
+    do
+        local record = F.records[a]
+        local shape, inset, paints
+        local shell = { target = a, visible = true, spec = { role = "shell", radius = 8, inset = 0 } }
+        local original = NS.Registry.GetSurface
+        NS.Registry.GetSurface = function(target) if target == a then return shell end end
+        NS.WindowFocusVisual.PaintRoundOutline = function(target, art, _, _, _, _, _, _, _, _, _, geometry, offset)
+            Check(target == a, "rounded another window")
+            shape, inset, paints = geometry, offset, (paints or 0) + 1
+            art = art or Frame(nil, UIParent)
+            art:SetFrameStrata(record.strata)
+            art:SetFrameLevel(record.level)
+            art:SetScale(target:GetEffectiveScale())
+            art:Show()
+            return art
+        end
+        local g = NS.DB.geometry
+        g.family, g.radius, g.border = "round", 12, 1
+        local function Paint()
+            shell.geometry = NS.Geometry.Resolve(shell.spec)
+            local observe = NS.Registry.surfaceObservers and NS.Registry.surfaceObservers[a]
+            if observe then observe(shell) end
+        end
+        Paint()
+        Check(not outline:IsShown() and shape == shell.geometry,
+            "a late rounded shell kept the rectangular window outline")
+        NS.WindowFocusVisual.PaintTooltipOutline = function(target)
+            Check(target == a, "tooltip border attached to another window")
+            return Frame(nil, UIParent)
+        end
+        NS.DB.theme.windowOutlineMatchTooltip = true
+        listeners[F](F, "appearance", "windowOutlineMatchTooltip")
+        Check(not NS.Registry.surfaceObservers and record.tooltipOutline:IsShown()
+            and not outline:IsShown() and not record.roundOutline:IsShown(), "tooltip left the old outline active")
+        NS.DB.theme.windowOutlineMatchTooltip = false
+        listeners[F](F, "appearance", "windowOutlineMatchTooltip")
+        Check(NS.Registry.surfaceObservers[a] and not record.tooltipOutline:IsShown()
+            and record.roundOutline:IsShown(), "window outline did not resume after tooltip mode")
+        local first = paints
+        Paint()
+        Check(first == paints, "a stable window repaint rebuilt its outline")
+        local function Reopen(change)
+            local before, art = paints, record.roundOutline
+            a:Hide()
+            Check(not art:IsShown() and not NS.Registry.surfaceObservers, "hidden outline still watched its shell")
+            if change then change() end
+            a:Show()
+            Check(record.roundOutline == art and art:IsShown() and NS.Registry.surfaceObservers[a],
+                "reopening lost the outline or its paint observer")
+            Check(paints == before + (change and 1 or 0), "wrong paint count on reopen")
+        end
+        Reopen()
+        Reopen(function() a.scale = .75 end)
+        Reopen()
+        Reopen(function() a.scale = 1 end)
+        Reopen(function() PixelUtil.GetPixelToUIUnitFactor = function() return .8 end end)
+        Reopen(function() PixelUtil.GetPixelToUIUnitFactor = function() return 1 end end)
+        Reopen(function() NS.DB.theme.windowOutline = 4 end)
+        Reopen(function() NS.DB.theme.windowOutline = 2 end)
+        local tint = NS.Theme.GetColor
+        Reopen(function() NS.Theme.GetColor = function() return .1, .2, .3, .7 end end)
+        Reopen(function() NS.Theme.GetColor = tint end)
+        Reopen(function() shell.spec.inset = 2 end)
+        Check(inset == 2, "hidden inset change ignored")
+        Reopen(function() shell.spec.inset = 0 end)
+        Reopen(function()
+            a.BorderFrame = Frame(nil, a)
+            a.BorderFrame:SetFrameStrata("DIALOG")
+            a.BorderFrame.NineSlice = Frame(nil, a.BorderFrame)
+            a.BorderFrame.NineSlice:SetFrameLevel(850)
+        end)
+        Check(record.roundOutline:GetFrameLevel() == 880 and record.roundOutline:GetFrameStrata() == "DIALOG",
+            "retained outline was below a late native border")
+        Reopen(function() a.BorderFrame = nil end)
+        Check(record.roundOutline:GetFrameLevel() == 530, "removed border kept its old level")
+        for _, family in ipairs({ "round", "continuous", "squircle" }) do
+            g.family = family
+            for _, role in ipairs({ "shell", "popup" }) do
+                shell.spec.role = role
+                for _, radius in ipairs(NS.WindowRadii) do
+                    g.roundWindows, g.windowRadius = true, radius
+                    Paint()
+                    Check(shape == shell.geometry and not outline:IsShown(), "wrong outline after a radius change")
+                    Reopen()
+                end
+                g.roundWindows = false
+                for step = 1, 5 do
+                    NS.Geometry.SetSuiteShapes("rounded", "square", step, 1, true, true)
+                    Paint()
+                    Check(shape == shell.geometry and shape.radius == NS.Geometry.SuiteWindowRadius("rounded", step),
+                        "a shape step reused the previous outline")
+                    Reopen()
+                end
+                NS.Geometry.SetSuiteShapes(nil, nil)
+            end
+        end
+        local discovery = record.scaleAtDiscovery
+        record.scaleAtDiscovery = 1
+        a:SetScale(1.3)
+        Check(record.roundOutline:GetScale() == 1.3, "solo scale change missed the ring")
+        a:SetScale(1)
+        Check(record.roundOutline:GetScale() == 1, "return to the discovered scale retained a stretched ring")
+        record.scaleAtDiscovery = discovery
+        -- Shop and Help paint on a child. A stale child must never own
+        -- the root's observer or override a replacement surface.
+        local slice = a.NineSlice
+        shell.target, shell.spec.parentShell = slice, true
+        NS.Registry.GetSurface = function(node) if node == shell.target then return shell end end
+        shell.spec.role, shell.spec.radius = "shell", 4
+        shell.geometry = NS.Geometry.Resolve(shell.spec)
+        NS.Registry.surfaceObservers[a](shell, a)
+        Check(shape == shell.geometry and not NS.Registry.surfaceObservers[slice], "late child paint missed its window")
+        Reopen()
+        a:Hide()
+        slice.parent = b
+        a:Show()
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "retained a reparented shell")
+        a:Hide()
+        slice.parent, a.NineSlice = a, Frame(nil, a)
+        a:Show()
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "retained a replaced shell")
+        a.NineSlice = slice
+        NS.Registry.surfaceObservers[a](shell, a)
+        Check(record.roundOutline:IsShown(), "restored child shell was ignored")
+        slice.parent = b
+        a:SetScale(.9)
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "rescaled an abandoned child shell")
+        slice.parent = a
+        NS.Registry.surfaceObservers[a](shell, a)
+        a:SetScale(1)
+        Check(record.roundOutline:IsShown() and record.roundOutline:GetScale() == 1, "restored child lost its scale")
+        shell.target, shell.spec.parentShell = a, nil
+        shell.spec.radius = 12
+        Paint()
+        Check(shape == shell.geometry, "returning to a direct root left the previous child shape")
+        shell.spec.inset = 3
+        Paint()
+        Check(inset == 3, "the ring ignored the shell inset")
+        shell.spec.shape = "square"
+        g.roundWindows = true
+        Paint()
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "explicit square shell retained a curved outline")
+        local owned = NS.Geometry.Resolve({ role = "panel", shape = "slant2", radius = 16 })
+        core.Skin = { GetOwnedWindowContour = function(target) if target == a then return owned, 1 end end }
+        F.OwnedContourChanged(a)
+        Check(shape == owned and inset == 1 and not outline:IsShown(), "owned contour was ignored by the outline")
+        core.Skin, NS.Registry.GetSurface = nil, original
+        record.static = true -- Bags owns the root and has switched to Square.
+        F.OwnedContourChanged(a)
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "a square bag inherited rounded window art")
+        record.static = false
+        F.OwnedContourChanged(a)
+        Check(not outline:IsShown() and record.roundOutline:IsShown(), "a window without a shell lost the global shape")
+        g.roundWindows = false
+        F.OwnedContourChanged(a)
+        Check(outline:IsShown() and not record.roundOutline:IsShown(), "a released contour retained a ring")
+    end
     W.Attach(b, "windows")
     Check(F.active.frame == b and Dimmed(a) and not Dimmed(b), "newly opened window did not become active")
     Check(driver.events.GLOBAL_MOUSE_DOWN and not driver.scripts.OnUpdate, "focus needs an idle updater or misses input")
@@ -171,7 +333,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     withFocusBatch(function()
         b:Hide()
         Check(not F.records[b].focusVisible, "batch retained hidden window in focus inventory")
+        Check(not NS.Registry.surfaceObservers[b] and NS.Registry.surfaceObservers[a], "hidden root retained its observer")
         withFocusBatch(function() b:Show() end)
+        Check(NS.Registry.surfaceObservers[b], "reopened root did not watch its shell")
         Check(relayouts == 0, "nested native close sequence repainted before it finished")
     end)
     Check(relayouts == 1 and F.active.frame == b and Dimmed(a), "focus failed to settle synchronously once")
@@ -233,6 +397,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Check(F.active.frame == a, "native Raise or repeat skinning changed last-used focus")
     listeners[F](F, "profile")
     W.DisableOwner("windows")
+    Check(not NS.Registry.surfaceObservers, "released roots still watch surface paints")
     Check(not F.active and not Dimmed(a) and not Dimmed(b) and not driver.events.GLOBAL_MOUSE_DOWN,
         "owner disable left focused windows, veils or global input alive")
     W.Attach(a, "windows"); W.Attach(b, "windows")
@@ -386,7 +551,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Check(hook[1] ~= slot and hook[1] ~= bag and hook[1] ~= c, "focus replaced a native action or window method " .. hook[2])
     end
     Check(F.active.frame == bag, "Suite bag geometry ownership suppressed focus tracking")
-    Check(not a.geometryWrites and not b.geometryWrites and not c.geometryWrites and not bag.geometryWrites,
+    -- Only the four explicit SetScale calls above wrote to the native root.
+    Check(a.geometryWrites == 4 and not b.geometryWrites and not c.geometryWrites and not bag.geometryWrites,
         "focus changed native geometry")
     _G.combatEdge = false
 

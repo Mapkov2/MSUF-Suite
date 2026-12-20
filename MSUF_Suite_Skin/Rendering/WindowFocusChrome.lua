@@ -485,7 +485,7 @@ function Chrome.Update(state, footprintOnly, uiScale, rounding)
     local root = state.rect
     if not rounding then
         root.roundedCut = nil
-        root.contour = Contour.Describe(state.frame, root.contour)
+        root.contour = Contour.DescribeRoot(state.frame, root.contour)
     end
     state.footprints, state.materialRect = state.footprints or {}, state.materialRect or {}
     state.footprints[1] = root

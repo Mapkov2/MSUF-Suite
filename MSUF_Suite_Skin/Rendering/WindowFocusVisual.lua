@@ -204,8 +204,8 @@ local function OutlineUnits(art, pixels)
     return pixels * factor / scale
 end
 
-local function MatchWindowScale(art, frame)
-    local target = Safety.Read(frame, "GetEffectiveScale")
+local function MatchWindowScale(art, frame, target)
+    target = target or Safety.Read(frame, "GetEffectiveScale")
     local parent = Safety.Read(UIParent, "GetEffectiveScale")
     local scale = type(target) == "number" and target > 0 and type(parent) == "number" and parent > 0 and target / parent or 1
     if (art.roundScale or 1) ~= scale then
@@ -214,36 +214,58 @@ local function MatchWindowScale(art, frame)
     end
 end
 
-function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth, shape)
+function Visual.PaintRoundOutline(frame, art, pixels, r, g, b, a, strata, level, attachToWindow, logicalWidth, shape, inset, windowScale)
     if not art then
         art = attachToWindow and Safety.CreateChildFrame("Frame", frame) or CreateFrame("Frame", nil, UIParent)
         art:EnableMouse(false)
-        art:SetAllPoints(frame)
         art.rings = {}
     end
-    if not attachToWindow then MatchWindowScale(art, frame) end
+    if not attachToWindow then MatchWindowScale(art, frame, windowScale) end
+    inset = inset or 0
+    if art.inset ~= inset then
+        if art.inset then art:ClearAllPoints() end
+        if inset == 0 then art:SetAllPoints(frame)
+        else
+            art:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
+            art:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+        end
+        art.inset = inset
+    end
+    if strata and art:GetFrameStrata() ~= strata then art:SetFrameStrata(strata) end
+    if level and art:GetFrameLevel() ~= level then art:SetFrameLevel(level) end
     local units = logicalWidth and pixels or OutlineUnits(art, pixels)
     local thin = units < 1.5
     local count = thin and 1 or math.min(MAX_ROUND_RINGS, math.floor(units + 0.5) - 1)
-    local geometry = shape and NS.Geometry.WithBorder(shape, thin and 1 or 2)
-        or NS.Geometry.Resolve(ROUND_RING_SPECS[thin and 1 or 2])
-    art.geometry = geometry
-    for index = 1, count do
+    local geometry, first = art.geometry, 1
+    -- A scale change can keep the same 1 or 2 px edge asset. Only newly
+    -- exposed rings need configuring. Hidden rings may still have an older
+    -- geometry or tint, so always paint them when they become visible.
+    if shape and art.ringShape == shape and (art.ringUnits < 1.5) == thin then
+        first = art.ringCount + 1
+        if art.ringR ~= r or art.ringG ~= g or art.ringB ~= b or art.ringA ~= a then
+            for index = 1, math.min(count, art.ringCount) do art.rings[index]:SetVertexColor(r, g, b, a) end
+        end
+    else
+        geometry = shape and NS.Geometry.WithBorder(shape, thin and 1 or 2)
+            or NS.Geometry.Resolve(ROUND_RING_SPECS[thin and 1 or 2])
+        art.geometry = geometry
+    end
+    for index = first, count do
         local ring = art.rings[index]
         if not ring then
             ring = art:CreateTexture(nil, "OVERLAY")
-            local inset = index - 1
-            ring:SetPoint("TOPLEFT", art, "TOPLEFT", inset, -inset)
-            ring:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -inset, inset)
+            local offset = index - 1
+            ring:SetPoint("TOPLEFT", art, "TOPLEFT", offset, -offset)
+            ring:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -offset, offset)
             art.rings[index] = ring
         end
         NS.Geometry.ConfigureShape(ring, geometry.edge, geometry)
         ring:SetVertexColor(r, g, b, a)
         ring:Show()
     end
-    for index = count + 1, #art.rings do art.rings[index]:Hide() end
-    if strata and art:GetFrameStrata() ~= strata then art:SetFrameStrata(strata) end
-    if level and art:GetFrameLevel() ~= level then art:SetFrameLevel(level) end
+    for index = count + 1, art.ringCount or 0 do art.rings[index]:Hide() end
+    art.ringR, art.ringG, art.ringB, art.ringA = r, g, b, a
+    art.ringShape, art.ringUnits, art.ringCount = shape, units, count
     art:Show()
     return art
 end

@@ -200,7 +200,8 @@ local function NewFrame()
     function frame:SetAllPoints() end
     function frame:SetFrameStrata() end
     function frame:SetFrameLevel() end
-    function frame:EnableMouse() end
+    function frame:EnableMouse(enabled) self.mouse = enabled end
+    function frame:IsVisible() return self.shown and (not self.parent or self.parent.shown ~= false) end
     function frame:Show() self.shown = true end
     function frame:Hide() self.shown = false end
     createdFrames[#createdFrames + 1] = frame
@@ -907,7 +908,7 @@ Section("selection indicator combat gate", function()
     local created = #createdFrames
     locked = true
     local shown = Kit.SelectionIndicator({ owner = "indicator", surfaces = Kit.WeakSet() }, {},
-        Frame("ContractTab"), Frame("ContractPanel"), true)
+        Frame("ContractTab"), Frame("ContractPanel"))
     locked = false
     Expect(shown == false and #createdFrames == created,
         "a selection indicator was created or moved in combat")
@@ -3504,6 +3505,18 @@ Section("damage meter windows opened later", function()
     NS.DB = nil
 end)
 
+-- A separate panel-level edge can be square or covered by the button.
+-- Only the button should draw the active outline, using its own hover asset.
+local function CheckNavigationSelection(button, panel, observer)
+    local spec = button.lastSpec
+    Expect(observer.parent == panel and observer.mouse == false and not observer.surfaceSpec,
+        button.name .. " painted a second selection surface or intercepted input")
+    Expect(spec.useControlShape and spec.activeEdge and spec.activeRole == "navigationActive",
+        button.name .. " selection did not use the control's hover edge")
+    Expect(button.surfaceActive == (panel.shown ~= false), button.name .. " missed initial selection")
+    Expect(observer.scripts.OnShow and observer.scripts.OnHide, button.name .. " lost panel visibility changes")
+end
+
 Section("major windows pvp categories", function()
     Load("MajorWindows.lua")
     Load("MajorWindowsItems.lua")
@@ -3540,7 +3553,10 @@ Section("major windows pvp categories", function()
     local controls = setmetatable({
         Registry = { GetSurface = function() return surface end },
         Surface = {
-            SkinOwnedButton = function() return surface end,
+            SkinOwnedButton = function(button, spec)
+                button.lastSpec = spec
+                return surface
+            end,
             EnsureOwnedButtonHighlightLayer = function() end,
             SetVisible = function() end,
         },
@@ -3548,7 +3564,9 @@ Section("major windows pvp categories", function()
     assert(loadfile(skin .. "Rendering/ControlSkin.lua"))("MSUF_Suite_Skin", controls)
     NS.ControlSkin.ApplyButton = function(button, owner, spec)
         paintedPvP[button] = true
-        if button.NormalTexture then return controls.ControlSkin.ApplyButton(button, owner, spec) end
+        if button.NormalTexture or button.name:match("^CategoryButton") then
+            return controls.ControlSkin.ApplyButton(button, owner, spec)
+        end
         return {}
     end
     NS.ControlSkin.IsApplied = controls.ControlSkin.IsApplied
@@ -3558,6 +3576,29 @@ Section("major windows pvp categories", function()
     local prevDBNative = NS.DB
     NS.DB = { theme = { flatBlizzardButtons = false } }
     NS.MajorWindows.Apply("major")
+    local indicators = NS.MajorWindows.indicators
+    Expect(indicators[queue.CategoryButton1] ~= nil and indicators[queue.CategoryButton3] ~= nil
+        and indicators[queue.CategoryButton4] ~= nil,
+        "PvP categories after a missing panel lost their selection indicator")
+    local quick, rated = queue.CategoryButton1, queue.CategoryButton2
+    local first = indicators[quick]
+    _G.ConquestFrame = Frame("ConquestFrame")
+    _G.ConquestFrame.shown = false
+    NS.MajorWindows.Apply("major")
+    Expect(indicators[quick] == first, "reapplying PvP replaced the selection observer")
+    CheckNavigationSelection(quick, _G.HonorFrame, first)
+    CheckNavigationSelection(rated, _G.ConquestFrame, indicators[rated])
+    local function Select(from, to)
+        local old, current = indicators[from], indicators[to]
+        old.parent.shown, current.parent.shown = false, true
+        if old.scripts.OnHide then old.scripts.OnHide(old) end
+        if current.scripts.OnShow then current.scripts.OnShow(current) end
+        Expect(from.surfaceActive == false and to.surfaceActive == true,
+            "PvP selection did not follow the click on " .. to.name)
+    end
+    Select(quick, rated)
+    Select(rated, quick)
+    _G.ConquestFrame = nil
     for _, key in ipairs(bonusKeys) do
         local button = bonus[key]
         Expect(not controls.ControlSkin.IsApplied(button),
@@ -3575,11 +3616,8 @@ Section("major windows pvp categories", function()
     NS.ControlSkin.IsApplied = pvpIsApplied
     NS.ControlSkin.Disable = pvpDisable
     NS.DB = prevDBNative
-    local indicators = NS.MajorWindows.indicators
-    Expect(indicators[queue.CategoryButton1] ~= nil and indicators[queue.CategoryButton3] ~= nil
-        and indicators[queue.CategoryButton4] ~= nil,
-        "PvP categories after a missing panel lost their selection indicator")
     NS.MajorWindows.Disable("major")
+    Expect(not first.shown and not indicators[rated].shown, "PvP observers stayed active after disable")
     _G.PVPUIFrame, _G.PVPQueueFrame, _G.HonorFrame = nil, nil, nil
     _G.LFGListPVPStub, _G.TrainingGroundsFrame = nil, nil
 
@@ -3824,6 +3862,37 @@ Section("friends and who footer buttons and chrome", function()
     _G.WhoFrameListInset, _G.WhoFrameEditBox = nil, nil
 end)
 
+Section("legacy menu first opening", function()
+    -- The catalog can paint after UIDropDownMenu.Show on the first opening.
+    -- The same pooled list must keep CheckmarksMenus' 6 px popup corners.
+    local entry = NS.BlizzardCatalog.FindByFrame("DropDownList1")
+    local saved = {}
+    for _, name in ipairs(entry.frames) do
+        saved[name], _G[name] = _G[name], Frame(name)
+        _G[name].IsShown = function() return true end
+    end
+    GenericWindows.ApplyEntry(entry, "contract:legacy-menu")
+    for _, name in ipairs(entry.frames) do
+        local spec = _G[name].surfaceSpec
+        Expect(spec and spec.role == "popup" and spec.radius == 6, "first opening changed the radius of " .. name)
+        _G[name] = saved[name]
+    end
+    GenericWindows.Disable("contract:legacy-menu")
+end)
+
+Section("standalone match windows", function()
+    for _, name in ipairs({ "PVPMatchResults", "PVPMatchScoreboard" }) do
+        local entry, old, target = NS.BlizzardCatalog.FindByFrame(name), _G[name], Frame(name)
+        function target:IsShown() return true end
+        _G[name] = target
+        GenericWindows.ApplyEntry(entry, "contract:match")
+        local spec = target.surfaceSpec
+        Expect(spec and spec.role == "panel" and spec.windowCorners, "match window lost its panel material or window corners")
+        GenericWindows.Disable("contract:match")
+        _G[name] = old
+    end
+end)
+
 Section("catalog shop and customer support chrome", function()
     local previousCosmetics, previousCreate, previousShop, previousUI =
         NS.Cosmetics, CreateFrame, _G.CatalogShopFrame, _G.UIParent
@@ -3913,6 +3982,7 @@ Section("catalog shop and customer support chrome", function()
                 "hidden window was painted before it opened")
             frame.shown = true
             frame.hooks.OnShow(frame)
+            Expect(nineSlice.surfaceSpec and nineSlice.surfaceSpec.parentShell, "focus did not follow the painted window chrome")
             if help then
                 Expect(bands == 0 and nineSlice.surfaceSpec and nineSlice.surfaceSpec.opaqueFill == true
                     and nineSlice.surfaceSpec.fillVisible ~= false,
@@ -3976,6 +4046,23 @@ Section("catalog shop and customer support chrome", function()
     NS.Client.isForever, NS.Cosmetics, CreateFrame = previousForever, previousCosmetics, previousCreate
     NS.Surface.Attach = previousAttach
     _G.CatalogShopFrame, _G.HelpFrame, _G.UIParent = previousShop, previousHelp, previousUI
+end)
+
+Section("unreadable window", function()
+    local reads = 0
+    local forbidden = Frame("UnavailableWindow")
+    function forbidden:IsForbidden() return true end
+    setmetatable(forbidden, { __index = function(_, key)
+        if type(key) == "string" and key:find("^Attach") then reads = reads + 1 end
+    end })
+    local ok, reason = GenericWindows.ApplyFrame(forbidden, "unavailable")
+    Expect(not ok and reason == "protected" and reads == 0, "rejected frame probed for compositor methods")
+
+    local menu = Frame("CompositorWindow")
+    local function Attach() error("attempted to modify the compositor") end
+    menu.AttachTexture, menu.AttachFontString, menu.AttachFrame, menu.AttachTemplate = Attach, Attach, Attach, Attach
+    ok, reason = GenericWindows.ApplyFrame(menu, "compositor")
+    Expect(not ok and reason == "compositor", "readable compositor lost its refusal reason")
 end)
 
 Section("taxi map semantic artwork", function()
@@ -4723,12 +4810,23 @@ Section("owned micro bar", function()
 end)
 
 Section("world map", function()
+    local stable, mark = {}, NS.ControlSkin.MarkFixedButtonSpec
+    NS.ControlSkin.MarkFixedButtonSpec = function(spec, reuse)
+        if reuse then stable[spec] = true end
+        return spec
+    end
     Load("WorldMapQuests.lua")
     Load("WorldMap.lua")
+    NS.ControlSkin.MarkFixedButtonSpec = mark
     local calls, restore = CountingApplyFrame()
     local navSkins = 0
     local applyButton = NS.ControlSkin.ApplyButton
-    NS.ControlSkin.ApplyButton = function()
+    local navSpecs, repairs = {}, 0
+    local wasWarm, repair = NS.ControlSkin.IsWarm, NS.ControlSkin.RepairBindings
+    NS.ControlSkin.IsWarm = function(button, owner, spec) return navSpecs[button] == spec and stable[spec] end
+    NS.ControlSkin.RepairBindings = function() repairs = repairs + 1 return true end
+    NS.ControlSkin.ApplyButton = function(button, owner, spec)
+        navSpecs[button] = spec
         navSkins = navSkins + 1
         return {}
     end
@@ -4781,9 +4879,24 @@ Section("world map", function()
     -- navigation bar, which the new map can rebuild, is refreshed.
     navSkins = 0
     NS.WorldMapSkin:OnWorldMapShown()
-    Expect(calls[questLog] == 1 and navSkins == 1,
+    Expect(calls[questLog] == 1 and navSkins == 0 and repairs == 1,
         "reopening the world map repeated its full pass or skipped the navigation bar")
 
+    local nav = map.NavBar.navList
+    local first = nav[1]
+    Expect(stable[navSpecs[first]] and navSpecs[first].active, "unchanged navigation used a cold paint spec")
+    nav[2] = Frame("Second")
+    NS.WorldMapSkin:OnWorldMapShown()
+    Expect(stable[navSpecs[first]] and not navSpecs[first].active and navSpecs[nav[2]].active,
+        "extending the breadcrumb retained the previous selection")
+    nav[2] = Frame("Replacement")
+    NS.WorldMapSkin:OnWorldMapShown()
+    Expect(navSpecs[nav[2]].active, "a same-length replacement did not receive the selected style")
+    NS.ControlSkin.RepairBindings = function() return false end
+    navSkins = 0
+    NS.WorldMapSkin:OnWorldMapShown()
+    Expect(navSkins == 2, "a failed breadcrumb repair did not fall back to the full control owner")
+    NS.ControlSkin.RepairBindings = function() return true end
     -- QuestLogQuests_Update repaints reused titles in Blizzard's gold; the
     -- skin's yellow follows on every update, not only on the first pass.
     yellowFrames = {}
@@ -4893,6 +5006,7 @@ Section("world map", function()
     NS.WorldMapSkin.Disable(deepMap, "deep-map")
     NS.WorldMapSkin.Disable(wideMap, "wide-map")
     NS.WorldMapSkin.Disable(map, "map")
+    NS.ControlSkin.IsWarm, NS.ControlSkin.RepairBindings = wasWarm, repair
     NS.ControlSkin.ApplyButton = applyButton
     _G.QuestLogQuests_Update = nil
 end)
@@ -5983,6 +6097,8 @@ Section("hidden windows defer cosmetic work until visible", function()
     local function Finder(shown, owner)
         local finder, navigation = Window("PVEFrame"), Frame("GroupFinderFrame")
         navigation.groupButton1 = Frame("GroupFinderFrameGroupButton1")
+        local oldPanel = _G.LFDParentFrame
+        _G.LFDParentFrame = Frame("LFDParentFrame")
         finder.children = { navigation }
         finder.shown = shown
         _G.PVEFrame, _G.GroupFinderFrame = finder, navigation
@@ -5997,7 +6113,9 @@ Section("hidden windows defer cosmetic work until visible", function()
         Expect(#finderJobs == 1, "Group Finder painted before Blizzard's opening returned")
         RunFinderJobs()
         local spec = navigation.groupButton1.lastSpec
-        Expect(spec and spec.radius == 8 and spec.pillHeight == 48 and spec.activeRole == nil,
+        CheckNavigationSelection(navigation.groupButton1, _G.LFDParentFrame, NS.CommonArt.navigationIndicators[navigation.groupButton1])
+        _G.LFDParentFrame = oldPanel
+        Expect(spec and spec.radius == 8 and spec.pillHeight == 48 and spec.activeRole == "navigationActive",
             "hidden Group Finder reversed the final CommonArt navigation style")
         finder:Display(false)
         GenericWindows.ApplyEntry(entry, owner)

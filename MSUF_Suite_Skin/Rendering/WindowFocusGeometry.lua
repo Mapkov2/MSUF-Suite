@@ -33,20 +33,23 @@ function Geometry.Read(frame, rect, uiScale, boundsMethod, nativeSample)
     return true
 end
 
+local function ChromeLevel(frame)
+    local slice = frame.NineSlice
+    if Safety.Public(slice) and slice then return Safety.Read(slice, "GetFrameLevel") end
+end
+
 function Geometry.Layer(state)
     local frame = state.frame
-    local layer = Safety.Read(frame, "GetFrameStrata")
-    local level = Safety.Read(frame, "GetFrameLevel")
+    local layer, level = Safety.ReadPair(frame, "GetFrameStrata", "GetFrameLevel")
     if not ranks[layer] or type(level) ~= "number" then return false end
-    local border = Safety.Field(frame, "BorderFrame")
-    if Safety.IsForbidden(border) then border = nil end
-    local borderLayer = Safety.Read(border, "GetFrameStrata")
-    if ranks[borderLayer] and ranks[borderLayer] > ranks[layer] then layer = borderLayer end
-    local chrome = Safety.Read(Safety.Field(frame, "NineSlice"), "GetFrameLevel")
-    local borderLevel = Safety.Read(border, "GetFrameLevel")
-    local borderChrome = Safety.Read(Safety.Field(border, "NineSlice"), "GetFrameLevel")
-    state.strata, state.rank = layer, ranks[layer]
-    state.level = math.max(level, chrome or 0, borderLevel or 0, borderChrome or 0) + 30
+    level = math.max(level, ChromeLevel(frame) or 0)
+    local border = frame.BorderFrame
+    if Safety.Public(border) and type(border) == "table" and not Safety.IsForbidden(border) then
+        local borderLayer = Safety.ReadableScalar(border, "GetFrameStrata")
+        if ranks[borderLayer] and ranks[borderLayer] > ranks[layer] then layer = borderLayer end
+        level = math.max(level, Safety.ReadableScalar(border, "GetFrameLevel") or 0, ChromeLevel(border) or 0)
+    end
+    state.strata, state.rank, state.level = layer, ranks[layer], level + 30
     return true
 end
 

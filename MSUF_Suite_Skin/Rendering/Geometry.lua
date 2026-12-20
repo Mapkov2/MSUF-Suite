@@ -190,8 +190,7 @@ end
 -- Forever's global radius. Square chrome (radius 0) keeps its corners; a
 -- window that asks for square (a Suite window's own Square) keeps that.
 local function WindowCorner(spec, geometry, shape)
-    local role = spec.role
-    if role ~= "shell" and role ~= "popup" or spec.shape == "square" then return shape, nil end
+    if spec.shape == "square" then return shape, nil end
     if suiteWindowShape == "square" and not capShapes[shape] then return "square", nil end
     if geometry.roundWindows == true and spec.radius ~= 0 and not suiteWindowOwn then
         return shape == "square" and "round" or shape, geometry.windowRadius
@@ -199,7 +198,7 @@ local function WindowCorner(spec, geometry, shape)
     if suiteWindowRadius and spec.radius ~= 0 then
         return not capShapes[shape] and (suiteWindowShape or shape == "square" and "round") or shape, suiteWindowRadius
     end
-    if forever then return shape, geometry.radius end
+    if forever and not spec.windowCorners then return shape, geometry.radius end
     return shape, nil
 end
 
@@ -219,7 +218,10 @@ function Geometry.Resolve(spec)
     border = borderSet[border] or ClosestValue(borderSource, border)
 
     local family, controlRadius = ShapeFor(spec, geometry)
-    local shape, windowRadius = WindowCorner(spec, geometry, family)
+    local shape, windowRadius = family
+    if spec.role == "shell" or spec.role == "popup" or spec.windowCorners then
+        shape, windowRadius = WindowCorner(spec, geometry, family)
+    end
     local cap = capShapes[shape]
     local extent
     if cap then
