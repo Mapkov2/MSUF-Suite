@@ -186,7 +186,8 @@ local function IsNativeArtButton(button)
     return true
 end
 
-local function IsDropdown(button)
+local function IsDropdown(button, _, known)
+    if known ~= nil then return known end
     return NS.Checkmarks.IsDropdown(button) == true
 end
 
@@ -285,13 +286,13 @@ local buttonFamilies = {
     },
 }
 
-local function SkinButton(button, owner, metrics, name)
+local function SkinButton(button, owner, metrics, name, dropdown)
     local allowImplicitProtected = metrics.allowImplicitProtected
     if not CanSkin(button, allowImplicitProtected) then return false end
     name = name or ObjectName(button)
     for index = 1, #buttonFamilies do
         local family = buttonFamilies[index]
-        if family.matches(button, name) then
+        if family.matches(button, name, dropdown) then
             -- The two private specs never change. Native art and selection
             -- are still reconciled each pass, even for marked templates.
             if not family.fixed then
@@ -558,7 +559,8 @@ local function TrackNode(frame, owner, metrics, buttonTracked, skipText)
     if not skipText then NS.BlizzardYellow.TrackFrame(frame) end
     if metrics.menuPopup then NS.BlizzardYellow.TrackMenuSelection(frame) end
     NS.Checkmarks.TrackFrame(frame, owner, buttonTracked, metrics.append and metrics)
-    NS.Checkmarks.TrackDropdown(frame, owner)
+    local _, dropdown = NS.Checkmarks.TrackDropdown(frame, owner)
+    return dropdown
 end
 
 local function SkinRootChrome(frame, owner, metrics)
@@ -589,7 +591,7 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
     -- EnsureRoot and successful button surfaces already repair native gold.
     -- Popup selection and accent-only routes retain their original ordering.
     local deferText = objectType == "Button" and not isRoot and not metrics.menuPopup and not metrics.accentOnly
-    TrackNode(frame, owner, metrics, buttonTracked, deferText or isRoot and metrics.rootTextTracked)
+    local dropdown = TrackNode(frame, owner, metrics, buttonTracked, deferText or isRoot and metrics.rootTextTracked)
     if LooksLikeScrollBox(frame, name) then
         metrics.dynamicScrollBoxes[frame] = true
     end
@@ -618,8 +620,8 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
             return
         end
     end
-    if objectType == "Button" or IsDropdown(frame) then
-        local applied = SkinButton(frame, owner, metrics, name)
+    if objectType == "Button" or IsDropdown(frame, nil, dropdown) then
+        local applied = SkinButton(frame, owner, metrics, name, dropdown)
         if deferText then
             local states = NS.ControlSkin.states
             local state = applied and states and states[frame]

@@ -172,7 +172,9 @@ end
 -- With an art record, an unrecognized slot supplies the same public values
 -- used for classification. A texture with a known role needs no signature.
 local function ReadMethodString(texture, name)
-    local v = CheckedCall(texture, name)
+    local method = texture[name]
+    if type(method) ~= "function" then return end
+    local v = method(texture)
     if type(v) == "string" and Public(v) then return v end
 end
 
@@ -232,7 +234,7 @@ local function ApplyTexture(texture, owner, forcedRole)
     if not NS.DB or not NS.DB.enabled or not Safety.Public(texture) or type(texture) ~= "table"
         or not Safety.CanDecorate(texture, not NS.IsCombatLocked()) then return false end
     local colorRole = forcedRole or AssetRole(texture)
-    if not colorRole or type(texture.SetVertexColor) ~= "function" then return false end
+    if not colorRole or not Safety.ReadableMethod(texture, "SetVertexColor") then return false end
     local r, g, b, a = ReadVertex(texture)
     if not r then return false end
     local state = Checkmarks.states[texture]
@@ -254,15 +256,15 @@ local function ApplyTexture(texture, owner, forcedRole)
 
     -- Blizzard's selected atlases are yellow. Desaturating first turns their
     -- alpha/luminance into a neutral mask, allowing the full RGB token range.
-    local desaturates = type(texture.SetDesaturated) == "function"
-    if desaturates then texture:SetDesaturated(true) end
+    local desaturate = Safety.ReadableMethod(texture, "SetDesaturated")
+    if desaturate then desaturate(texture, true) end
     local applied = state.applied or {}
     local tokenR, tokenG, tokenB, tokenA = NS.Theme.GetColor(state.colorRole)
     applied[1], applied[2], applied[3] = tokenR, tokenG, tokenB
     applied[4] = tokenA * (state.original[4] or 1)
     texture:SetVertexColor(applied[1], applied[2], applied[3], applied[4])
     state.applied = applied
-    state.appliedDesaturated = desaturates or nil
+    state.appliedDesaturated = desaturate and true or nil
     return true
 end
 
@@ -273,7 +275,7 @@ local function RestoreTexture(texture, state)
     local r, g, b, a = ReadVertex(texture)
     -- Color and desaturation are separate properties. A foreign color edit
     -- does not transfer the desaturation this owner applied.
-    if r and state.appliedDesaturated ~= nil and type(texture.SetDesaturated) == "function"
+    if r and state.appliedDesaturated ~= nil and Safety.ReadableMethod(texture, "SetDesaturated")
         and ReadDesaturated(texture) == state.appliedDesaturated then
         texture:SetDesaturated(state.originalDesaturated == true)
     end
@@ -432,8 +434,9 @@ local function ReadArt(button, art)
     local Public, IsForbidden = Safety.Public, Safety.IsForbidden
     for slot = 1, ART_SLOTS do
         local value
-        if slot <= GETTER_SLOTS then value = CheckedCall(button, buttonArtSlots[slot])
-        else value = button[buttonArtSlots[slot]] end
+        local member = button[buttonArtSlots[slot]]
+        if slot > GETTER_SLOTS then value = member
+        elseif type(member) == "function" then value = member(button) end
         local base = slot * 4
         if type(value) ~= "table" then
             -- Absent slots never supply asset strings.
@@ -466,7 +469,9 @@ local function ApplyArtRoles(button, owner, normal, art)
     for index = 1, GETTER_SLOTS do
         local texture, role = normal, normalRole
         if index ~= NORMAL_GETTER_INDEX then
-            texture = ButtonGetter(button, buttonArtSlots[index])
+            local getter = button[buttonArtSlots[index]]
+            texture = nil
+            if type(getter) == "function" then texture = getter(button) end
             role = index == HIGHLIGHT_GETTER_INDEX and highlightRole
             if not role and (type(texture) == "table" or art and art[index * 4]) then role = AssetRole(texture, art, index) end
         end

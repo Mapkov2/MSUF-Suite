@@ -637,8 +637,16 @@ Section("graphics options pooled row", function()
     local apply, isDropdown = NS.ControlSkin.ApplyButton, NS.Checkmarks.IsDropdown
     local applyScrollBar = NS.ScrollBarSkin.Apply
     NS.ScrollBarSkin.Apply = function() return false end
-    local paints = 0
-    NS.Checkmarks.IsDropdown = function(frame) return frame:GetObjectType() == "DropdownButton" end
+    local paints, trackDropdown, classified, repeated = 0, NS.Checkmarks.TrackDropdown, {}, 0
+    NS.Checkmarks.TrackDropdown = function(frame)
+        local dropdown = frame:GetObjectType() == "DropdownButton"
+        classified[frame] = true
+        return dropdown, dropdown
+    end
+    NS.Checkmarks.IsDropdown = function(frame)
+        if classified[frame] then repeated = repeated + 1 end
+        return frame:GetObjectType() == "DropdownButton"
+    end
     NS.ControlSkin.ApplyButton = function()
         paints = paints + 1
         return true
@@ -654,6 +662,8 @@ Section("graphics options pooled row", function()
     raid.IsShown = function() return false end
     scrollBox:Initialize(graphics)
     local coldPaints = paints
+    NS.Checkmarks.TrackDropdown = trackDropdown
+    Expect(next(classified) and repeated == 0, "button dispatch repeated a known dropdown classification")
     Expect(coldPaints == #buttons, ("graphics row styled %d/%d buttons across Base and Raid"):format(paints, #buttons))
 
     local warmup = graphics.childReads

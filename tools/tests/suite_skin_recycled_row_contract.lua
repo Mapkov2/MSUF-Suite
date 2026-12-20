@@ -478,7 +478,7 @@ do
     for i = 1, #buttons do Checkmarks.TrackButton(buttons[i], "opening") end
     debug.sethook()
     print(("Opening 100 buttons: %d instructions"):format(instructions))
-    Check(instructions <= 88000, "opening repeated button texture dispatch")
+    Check(instructions <= 85600, "opening repeated button texture dispatch")
 end
 
 ------------------------------------------------------------------ capture the classified art once

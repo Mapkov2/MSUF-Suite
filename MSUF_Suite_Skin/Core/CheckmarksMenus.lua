@@ -114,9 +114,10 @@ local function TrackDropdownState(button)
 end
 
 function Checkmarks.TrackDropdown(button, owner)
-    if not CanTrack(button) or not LooksLikeDropdown(button) then
-        return false
-    end
+    -- The second result is the shape for this visit. A refused access
+    -- supplies no classification. Do not retain it across visits.
+    if not CanTrack(button) then return false end
+    if not LooksLikeDropdown(button) then return false, false end
     -- Blizzard_Menu (DropdownButton.lua) loads first on Retail and Forever.
     local event = DropdownButtonMixin.Event.OnMenuOpen
     local closeEvent = DropdownButtonMixin.Event.OnMenuClose
@@ -125,7 +126,7 @@ function Checkmarks.TrackDropdown(button, owner)
     TrackDropdownState(button)
     local existing = Checkmarks.dropdowns[button]
     if existing and existing.owner == owner and existing.event == event then
-        return true
+        return true, true
     end
     if existing then Checkmarks.UntrackDropdown(button) end
 
@@ -135,7 +136,7 @@ function Checkmarks.TrackDropdown(button, owner)
     Checkmarks.dropdowns[button] = state
     local ownerSet = OwnerSet(owner)
     if ownerSet then ownerSet[button] = true end
-    return true
+    return true, true
 end
 
 ------------------------------------------------------------------ Settings panel
