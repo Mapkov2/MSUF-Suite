@@ -1,5 +1,28 @@
 # MSUF Suite Changelog
 
+## 0.93 Beta - 2026-12-21
+
+Changes since 0.92 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Cooldown Manager on Retail
+
+- Set display rules, glow effects, sounds and talent conditions per spell and specialization. Use the eye marker to spot hidden entries.
+- Preview ready pulses and combat examples in the editor. Adjust tracking bar layers, stack colors and icon borders.
+- Improved charge timing, cursor tracking and editor layout when reopening a page.
+
+### More control over your layout
+
+- Choose an AFK screen layout and see it fullscreen before applying it.
+- Hover over dropdown choices to preview them. Zoom and pan supported previews, then select an action bar or meter window to edit its settings.
+- Copy one setting at a time and see the previous and new values in the undo history.
+- Keep individual module looks when changing styles. Choose solid backgrounds by window group and highlight the colors you are editing.
+
+### Everyday fixes
+
+- Hide the docked Combat Log tab and restore it later with your filters intact.
+- Improved icon cropping and shaped borders across action bars, player auras, bags and previews.
+- Updated quest rewards, mail, the Forever group finder and Retail window skins. Reduced repeated updates for character stats, nameplates and action bars.
+
 ## 0.92 Beta - 2026-12-19
 
 Changes since 0.91 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
