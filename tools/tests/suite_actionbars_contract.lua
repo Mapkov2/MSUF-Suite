@@ -3165,6 +3165,25 @@ do
     result=Secret();AB.Painter.Paint(rec)
     assert(queries==2 and rec.button.Count.alpha==1,
         "a full paint repeated or inspected a secret charge result")
+    -- Each opaque field needs its own check. The same sample must never
+    -- establish an action type or clear a swipe from an unknown active flag.
+    local charges = { isActive = Secret(), maxCharges = Secret() }
+    rec.chargeCooldownShown = true
+    for _, field in ipairs({ "isActive", "maxCharges" }) do
+        local reads = 0
+        debug.sethook(function()
+            if debug.getinfo(2, "f").func == IsSecret then
+                local _, value = debug.getlocal(2, 1)
+                if rawequal(value, charges[field]) then reads = reads + 1 end
+            end
+        end, "c")
+        AB.Painter.Cooldown(rec, charges, true)
+        debug.sethook()
+        assert(reads == 1, "charge field must be classified once per sample: " .. field)
+        assert(rec.chargeCooldownShown, "secret active flag cleared the charge swipe")
+    end
+    AB.Painter.Cooldown(rec, { isActive = false, maxCharges = 0 }, true)
+    assert(not rec.chargeCooldownShown, "readable charge state did not clear the old swipe")
     AB.Painter.api.Charges=saved;c.hideEmptyCharges=setting
     AB.Painter.Paint(rec)
 end
@@ -3203,8 +3222,8 @@ do
     -- item, the macro): before, this event ran the full walk, 2654
     -- instructions and 22 duration reads; now 1309 and 2 (1313 since the
     -- walk consumes the spell marks of the buttons it paints, 2026-10-03).
-    -- Pending-kind checks and direct swipes reduce the current walk to 1242.
-    Budget("action bars flush: an ACTIONBAR_UPDATE_COOLDOWN walk",used,1242)
+    -- Route the filled list directly, retaining pending and charge checks.
+    Budget("action bars flush: an ACTIONBAR_UPDATE_COOLDOWN walk",used,1095)
     -- A named spell: its own button only (one native duration read), by
     -- the spell or by the base an override names.
     reads=calls.duration

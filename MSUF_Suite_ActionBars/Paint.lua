@@ -299,26 +299,26 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
                 rec.chargeCooldownShown = nil
             end
         else
-            -- A full paint already read the same native table for the count.
-            -- Share it only within this synchronous paint, including a nil result.
+            -- Reuse the count query, including nil, only during this paint.
             if not chargesQueried then charges, chargesQueried = api.Charges(slot), true end
             local readable = not IsSecret(charges) and type(charges) == "table"
             local recharging = readable and charges.isActive
-            if not IsSecret(recharging) and recharging and not replace then
+            local stateKnown = not IsSecret(recharging)
+            if stateKnown and recharging and not replace then
                 rec.chargeCooldownShown = Swipe(charge, api.ChargeDuration(slot))
-            elseif readable and not IsSecret(recharging) and rec.chargeCooldownShown then
+            elseif readable and stateKnown and rec.chargeCooldownShown then
                 charge:Clear()
                 rec.chargeCooldownShown = nil
             end
-            -- Blizzard returns a public maxCharges=0 for actions without charges.
-            -- Recheck on a charge event or when the action itself is repainted.
+            -- Public zero with an inactive swipe rules out charges for this epoch.
             local maximum = readable and charges.maxCharges
-            if not IsSecret(maximum) and type(maximum) == "number" and maximum > 0 then
-                rec.chargeTypeEpoch = chargeEpoch
-            end
-            if not IsSecret(maximum) and maximum == 0 and not IsSecret(recharging) and recharging == false then
-                rec.noChargeEpoch = chargeEpoch
-                rec.chargeTypeEpoch = nil
+            if not IsSecret(maximum) then
+                if type(maximum) == "number" and maximum > 0 then
+                    rec.chargeTypeEpoch = chargeEpoch
+                elseif maximum == 0 and stateKnown and recharging == false then
+                    rec.noChargeEpoch = chargeEpoch
+                    rec.chargeTypeEpoch = nil
+                end
             end
         end
     end
@@ -478,17 +478,10 @@ local function GlowCheck(rec)
 end
 
 ------------------------------------------------------------------ spell cooldown routes
--- spell ID -> the suite buttons on a spell action of that ID: what
--- SPELL_UPDATE_COOLDOWN repaints (Events.lua). A button is listed under the
--- action's spell (rec.cdSpell), the spell's current override
--- (rec.cdOverride, C_Spell.GetOverrideSpell) and, for one change, the IDs
--- it held before on the same slot (rec.cdPrevious, rec.cdPreviousOverride):
--- a spell can drop its override before its last cooldown event, which then
--- names the old override without a base (Blizzard_CooldownViewer:
--- CooldownViewerItemDataMixin:SetOverrideSpell, previousOverrideSpellID).
--- A button joins when it is painted (GlowCheck has just cached its action)
--- and leaves when it is cleared or painted onto another action. Lists are
--- kept and reused, like the slot map's.
+-- SPELL_UPDATE_COOLDOWN routes by current spell and override, plus the
+-- previous pair on the same slot. A dropped override can still report a
+-- final cooldown without a base (CooldownViewerItemDataMixin:SetOverrideSpell).
+-- RouteSpell populates and reuses these lists after GlowCheck.
 local spellButtons = {}
 
 local function Join(rec, id)
@@ -563,12 +556,22 @@ local function RouteSpell(rec)
     rec.cdSlot = action
 end
 
--- Whether SPELL_UPDATE_COOLDOWN alone keeps the button's swipes current: a
--- spell action without charges in this charge epoch (Cooldown proves it).
--- Charge actions, items, macros, flyouts and unreadable actions follow
--- ACTIONBAR_UPDATE_COOLDOWN, which also brings a recharge back.
-local function SpellRouted(rec)
-    return rec.cdSpell ~= nil and (not rec.button.chargeCooldown or rec.noChargeEpoch == chargeEpoch)
+-- Route the payload-less event directly in the filled list. A spell with
+-- no charges in this epoch only needs the named spell event. The epoch can
+-- change in a setter, so check the live route as each button is reached.
+local function ActionCooldowns(filled, pending, skipPass, withCount)
+    for i = 1, #filled do
+        local rec = filled[i]
+        if rec.paintedPass == skipPass then
+            pending[rec] = nil
+        elseif rec.cdSpell == nil or rec.button.chargeCooldown and rec.noChargeEpoch ~= chargeEpoch then
+            pending[rec] = nil
+            local charges, queried = Cooldown(rec)
+            if withCount then Count(rec, charges, queried) end
+        elseif withCount then
+            Count(rec)
+        end
+    end
 end
 
 ------------------------------------------------------------------ buttons
@@ -793,7 +796,7 @@ end
 
 AB.Painter = {
     api = api, slotMap = slotMap, Visible = Visible, NewChargeEpoch = NewChargeEpoch,
-    spellButtons = spellButtons, SpellRouted = SpellRouted,
+    spellButtons = spellButtons, ActionCooldowns = ActionCooldowns,
     Tint = Tint, SetTint = AB.SetTint, ReleaseRange = ReleaseRange, AcquireRange = AcquireRange,
     Usable = Usable, State = State, Count = Count, Cooldown = Cooldown, CooldownFeedback = CooldownFeedback,
     CacheAction = CacheAction, ActionSpell = ActionSpell, ButtonSpell = ButtonSpell, SetGlow = SetGlow, GlowCheck = GlowCheck,
