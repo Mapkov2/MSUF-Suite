@@ -4,7 +4,7 @@ local _, NS = ...
 -- is a different window from Retail's PVEFrame. Keep Blizzard's role icons,
 -- category IDs, result rows, scripts, and secure listing controls intact.
 -- Mainline templates and native selection lifecycle checked against
--- Gethe/wow-ui-source forever 733304dd (1.60.1.71346).
+-- Gethe/wow-ui-source forever d3c9f5a2, Blizzard_LFGVanilla_ParentFrame.lua.
 local OWNER = "blizzardWindows:forever-group-finder"
 local ForeverGroupFinder = { active = false, owner = OWNER }
 NS.ForeverGroupFinder = ForeverGroupFinder
@@ -196,9 +196,19 @@ local function SkinCategoryEdge(view, button)
     NS.BlizzardYellow.TrackFrame(button)
 end
 
+-- Resolve the native objects on each load or selection. No pane identity
+-- is retained across the load-on-demand boundary.
+local function CurrentPanes()
+    local listing = _G.LFGListingFrame
+    local browse = _G.LFGBrowseFrame
+    local who = _G.LFGWhoListFrame
+    return listing, browse, who
+end
+
 local function SkinCategoryCards()
     if not Enabled() then return end
-    local listing = _G.LFGListingFrame
+    local listing = CurrentPanes()
+    if not Safety.Public(listing) then return end
     local view = listing and listing.CategoryView
     local buttons = view and view.CategoryButtons
     if not buttons or not CanPaintTarget(view) then return end
@@ -332,33 +342,6 @@ local function SkinBand(frame, anchor, rightButton)
     Kit.Ensure(ForeverGroupFinder, band, BAND_SPEC)
 end
 
-local function SkinPanels(listing, browse, who)
-    SkinPortraitPanel(listing)
-    SkinPortraitPanel(browse)
-    SkinPortraitPanel(who)
-
-    local roles = Kit.Path(listing, "RolesSection")
-    if roles and CanPaintTarget(roles) then Kit.Ensure(ForeverGroupFinder, roles, BAND_SPEC) end
-    FadeRoleBackground(roles)
-    FadeInset(listing.Inset)
-    Fade(listing.DividerFrame and listing.DividerFrame.Divider)
-    FadeListChrome(listing.ActivityView)
-    Fade(browse.BackgroundArt)
-    local browseHeader = Kit.Path(browse, "Bg")
-    if browseHeader then SkinBand(browse, browseHeader) end
-    FadeListChrome(browse)
-    FadeInset(browse.Inset)
-    if who then
-        local whoHeader = Kit.Path(who, "headerBackground")
-        if whoHeader then SkinBand(who, whoHeader) end
-        Fade(who.BackgroundArt)
-        Fade(whoHeader)
-        Fade(who.insideFrame)
-        FadeListChrome(who)
-        SkinButton(who.FilterDropdown, FILTER_SPEC)
-    end
-end
-
 -- Role buttons. Forever's UI-LFG-RoleIcon-* atlases bake a bronze ring and
 -- a coloured glow into the icon itself, so fading the halo (Background)
 -- alone changes little. The native icon is faded and an owned texture shows
@@ -429,23 +412,19 @@ local function SkinFooter(pane, left, right)
     SkinButton(right, PRIMARY_SPEC)
 end
 
-local function SkinControls(listing, browse, who)
+local function SkinListing(listing)
+    SkinPortraitPanel(listing)
+    local roles = Kit.Path(listing, "RolesSection")
+    if roles and CanPaintTarget(roles) then Kit.Ensure(ForeverGroupFinder, roles, BAND_SPEC) end
+    FadeRoleBackground(roles)
+    FadeInset(listing.Inset)
+    Fade(listing.DividerFrame and listing.DividerFrame.Divider)
+    FadeListChrome(listing.ActivityView)
     SkinRoleButtons(listing)
-    for _, key in ipairs(BROWSE_FILTERS) do
-        local control = browse[key]
-        if control and CanPaintTarget(control) and Kit.Ensure(ForeverGroupFinder, control, BROWSE_FILTER_SPEC) then
-            Fade(control.Background)
-            Fade(Safety.Call(control, "GetNormalTexture"))
-        end
-    end
-    SkinButton(browse.RefreshButton)
-    SkinFooter(browse, browse.SendMessageButton, browse.GroupInviteButton)
     SkinFooter(listing, listing.BackButton, listing.PostButton)
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RolePollButton"))
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RoleDropdown"), FILTER_SPEC)
-    SkinButton(who and who.WhoSearch)
-    local search = Kit.Path(who, "EditBox")
-    if search and CanPaintTarget(search) then NS.ControlSkin.ApplySearchBox(search, OWNER, SEARCH_SPEC) end
+    SkinCategoryCards()
     local activity = listing.ActivityView
     if not activity then return end
     SkinFrame(activity, CONTENT_MODE)
@@ -457,6 +436,86 @@ local function SkinControls(listing, browse, who)
     SkinFrame(activity.Comment, INPUT_MODE)
     -- This is Blizzard's pooled tree. Its checks and disclosure buttons are
     -- rebound on each initialization, including on collapse and expansion.
+end
+
+local function SkinBrowse(browse)
+    SkinPortraitPanel(browse)
+    Fade(browse.BackgroundArt)
+    local browseHeader = Kit.Path(browse, "Bg")
+    if browseHeader then SkinBand(browse, browseHeader) end
+    FadeListChrome(browse)
+    FadeInset(browse.Inset)
+    for _, key in ipairs(BROWSE_FILTERS) do
+        local control = browse[key]
+        if control and CanPaintTarget(control) and Kit.Ensure(ForeverGroupFinder, control, BROWSE_FILTER_SPEC) then
+            Fade(control.Background)
+            Fade(Safety.Call(control, "GetNormalTexture"))
+        end
+    end
+    SkinButton(browse.RefreshButton)
+    SkinFooter(browse, browse.SendMessageButton, browse.GroupInviteButton)
+    Browse.Apply(browse, OWNER)
+    RegisterRows(browse.ScrollBox, "browse", browse.selectionBehavior)
+end
+
+local function SkinWho(who)
+    SkinPortraitPanel(who)
+    local whoHeader = Kit.Path(who, "headerBackground")
+    if whoHeader then SkinBand(who, whoHeader) end
+    Fade(who.BackgroundArt)
+    Fade(whoHeader)
+    Fade(who.insideFrame)
+    FadeListChrome(who)
+    SkinButton(who.FilterDropdown, FILTER_SPEC)
+    SkinButton(who.WhoSearch)
+    local search = Kit.Path(who, "EditBox")
+    if search and CanPaintTarget(search) then NS.ControlSkin.ApplySearchBox(search, OWNER, SEARCH_SPEC) end
+    RegisterRows(who.ScrollBox, "who", who.selectionBehavior)
+end
+
+-- LFGParentFrame_SetActiveTab calls UpdateTabs after changing all three
+-- panes. Observe the selector itself. Either native activity filter can
+-- stop its pane's OnShow before a post-hook would be reached.
+local observed, pending = setmetatable({}, { __mode = "k" }), {}
+local paneNames = { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" }
+local painters = { SkinListing, SkinBrowse, SkinWho }
+
+function ForeverGroupFinder.ObservedTabs(parent)
+    if ForeverGroupFinder.active and observed[parent] then return paneNames end
+end
+
+local function SelectedPane(parent)
+    if not ForeverGroupFinder.active or not Safety.Public(parent) or parent ~= Kit.PublicValue(_G.LFGParentFrame)
+        or Safety.IsForbidden(parent) then return end
+    local id = parent.selectedTab
+    if not Safety.Public(id) then return end
+    id = id or 1
+    if not painters[id] then return end
+    local pane = select(id, CurrentPanes())
+    if not Safety.Public(pane) or not pane then return end
+    if pending[id] then
+        if not Enabled() or not CanPaintTarget(parent) or not CanPaintTarget(pane) or Kit.IsHidden(pane) then return end
+        pending[id] = nil
+        painters[id](pane)
+    end
+    NS.MenuMotion.ActivateDeferredPane(parent, pane)
+end
+
+local function ApplyPanes(parent, ...)
+    if not observed[parent] and CanPaintTarget(parent) then
+        observed[parent] = Kit.HookFunction(parent, "UpdateTabs", Safety.Isolated(SelectedPane))
+    end
+    for id = 1, #paneNames do
+        local pane = select(id, ...)
+        pending[id] = nil
+        if Safety.Public(pane) and pane and CanPaintTarget(pane) then
+            if observed[parent] and Kit.IsHidden(pane) then
+                -- Arm the native first-show fade before its selector runs.
+                NS.GenericWindows.TrackMenuMotion(pane, OWNER, false, true)
+                pending[id] = true
+            else painters[id](pane) end
+        end
+    end
 end
 
 local function SkinTabs(parent)
@@ -494,26 +553,19 @@ end
 SkinLoadedWindow = function()
     if not Enabled() then return false, "disabled" end
     local parent = _G.LFGParentFrame
-    local listing = _G.LFGListingFrame
-    local browse = _G.LFGBrowseFrame
-    if not parent or not listing or not browse then return false, "missing" end
+    local listing, browse, who = CurrentPanes()
+    if not Safety.Public(parent) or not Safety.Public(listing) or not Safety.Public(browse)
+        or not parent or not listing or not browse then return false, "missing" end
     if NS.IsCombatLocked() and not (Safety.CanCreateRegions(parent) and Safety.CanCreateRegions(listing)
         and Safety.CanCreateRegions(browse)) then return false, "combat" end
-    local who = _G.LFGWhoListFrame
     SkinFrame(parent, ROOT_MODE)
     SkinBand(parent)
-    SkinPanels(listing, browse, who)
-    SkinControls(listing, browse, who)
-    Browse.Apply(browse, OWNER)
     SkinTabs(parent)
     -- The eye's stone ring is part of its animated art: an owned bezel covers it.
     local eye = _G.LFGParentFramePortrait
-    if eye and CanPaintTarget(eye) then Kit.PortraitBezel(eye, eye, OWNER, 0) end
-    SkinCategoryCards()
-    RegisterRows(browse.ScrollBox, "browse", browse.selectionBehavior)
-    RegisterRows(who and who.ScrollBox, "who", who and who.selectionBehavior)
-
+    if Safety.Public(eye) and eye and CanPaintTarget(eye) then Kit.PortraitBezel(eye, eye, OWNER, 0) end
     InstallHooks()
+    ApplyPanes(parent, listing, browse, who)
     return true, "applied"
 end
 
@@ -544,7 +596,7 @@ function ForeverGroupFinder.Apply()
     ForeverGroupFinder.active = true
     -- Waiting for Blizzard's native load needs no paint or protected writes.
     -- Register even in combat, so a load after combat ends is still observed.
-    if not _G.LFGParentFrame then
+    if not Kit.PublicValue(_G.LFGParentFrame) then
         if NS.Client.HasAddOn(ADDON) == false then return true, "unavailable" end
         eventFrame:RegisterEvent("ADDON_LOADED")
         return true, "waiting"
@@ -556,6 +608,7 @@ function ForeverGroupFinder.Disable()
     ForeverGroupFinder.active = false
     eventFrame:UnregisterEvent("ADDON_LOADED")
     NS.CombatGate.Cancel(OWNER .. ":refresh")
+    pending[1], pending[2], pending[3] = nil, nil, nil
     Browse.Disable()
     for scrollBox, registration in pairs(ForeverGroupFinder.scrollBoxes) do
         Kit.UnregisterRowCallback(scrollBox, registration.event, registration)

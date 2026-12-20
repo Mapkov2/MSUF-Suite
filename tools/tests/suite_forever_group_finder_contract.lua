@@ -516,6 +516,68 @@ assert(next(deferred) == nil and not adapter.active, "disable retained queued gr
 LFGParentFrame.IsProtected = nil
 inCombat = false
 
+-- SetActiveTab updates the parent after setting the three visibility flags.
+-- The activity filters in a native pane can stop before its OnShow post-hook.
+do
+    local visible, counters = {}, {}
+    local original = namespace.GenericWindows.ApplyFrame
+    namespace.GenericWindows.ApplyFrame = function(frame, ...)
+        counters[frame] = (counters[frame] or 0) + 1
+        return original(frame, ...)
+    end
+    local panes = { LFGListingFrame, LFGBrowseFrame, LFGWhoListFrame }
+    function LFGParentFrame:UpdateTabs() end
+    local motion = namespace.MenuMotion
+    local activated, fades, previousTrack = nil, {}, namespace.GenericWindows.TrackMenuMotion
+    namespace.GenericWindows.TrackMenuMotion = function(pane, owner, window, contentOnly)
+        assert(owner == adapter.owner and not window and contentOnly, "early tab fade requested a subtree scan")
+        fades[pane] = true
+    end
+    namespace.MenuMotion = { ActivateDeferredPane = function(_, pane) activated = pane end }
+    for _, pane in ipairs(panes) do
+        function pane:IsVisible() return visible[self] == true end
+    end
+    local function Show(pane)
+        for id, child in ipairs(panes) do
+            visible[child] = child == pane
+            if child == pane then LFGParentFrame.selectedTab = id end
+        end
+        LFGParentFrame:UpdateTabs()
+    end
+    assert(adapter.Apply() and frames[LFGParentFrame])
+    assert(not frames[LFGListingFrame] and not frames[LFGBrowseFrame] and not frames[LFGWhoListFrame],
+        "hidden group finder panes were painted at load")
+    for _, pane in ipairs(panes) do assert(fades[pane], "first opening lost its fade") end
+    assert(adapter.Apply())
+    Show(LFGBrowseFrame)
+    assert(frames[LFGBrowseFrame] and not frames[LFGListingFrame] and not frames[LFGWhoListFrame],
+        "opening Browse painted a sibling or missed its panel")
+    for _ = 1, 25 do Show(LFGBrowseFrame) end
+    assert(counters[LFGBrowseFrame] == 1, "clean pane reopened through a full paint")
+    Show(LFGListingFrame)
+    assert(frames[LFGListingFrame] and not frames[LFGWhoListFrame] and activated == LFGListingFrame)
+    function LFGWhoListFrame:IsProtected() return true, false end
+    inCombat = true
+    Show(LFGWhoListFrame)
+    assert(not frames[LFGWhoListFrame] and next(deferred), "combat protected pane painted or lost its request")
+    inCombat = false
+    local key, replay = next(deferred)
+    deferred[key] = nil
+    replay()
+    assert(frames[LFGWhoListFrame], "protected pane did not resume")
+    LFGWhoListFrame.IsProtected = nil
+    adapter.Disable()
+    visible = {}
+    assert(adapter.Apply())
+    adapter.Disable()
+    Show(LFGListingFrame)
+    assert(not frames[LFGListingFrame], "disabled pane retained deferred paint")
+    for _, pane in ipairs(panes) do pane.IsVisible = nil end
+    namespace.MenuMotion = motion
+    namespace.GenericWindows.TrackMenuMotion = previousTrack
+    namespace.GenericWindows.ApplyFrame = original
+end
+
 categoryEnabled = false
 assert(adapter.Apply() and not mockEventFrame.events.ADDON_LOADED)
 

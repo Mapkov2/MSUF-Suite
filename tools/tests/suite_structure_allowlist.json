@@ -4938,12 +4938,6 @@
    "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua",
    "kind": "client",
    "reason": "WoW Forever's own group finder frames; 12.1.0 and 12.1.5 do not have them",
-   "symbol": "browse (= LFGBrowseFrame)"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua",
-   "kind": "client",
-   "reason": "WoW Forever's own group finder frames; 12.1.0 and 12.1.5 do not have them",
    "symbol": "eye (= LFGParentFramePortrait)"
   },
   {
@@ -4951,12 +4945,6 @@
    "kind": "client",
    "reason": "WoW Forever's own group finder frames; 12.1.0 and 12.1.5 do not have them",
    "symbol": "parent (= LFGParentFrame)"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua",
-   "kind": "client",
-   "reason": "WoW Forever's own group finder frames; 12.1.0 and 12.1.5 do not have them",
-   "symbol": "who (= LFGWhoListFrame)"
   },
   {
    "file": "MSUF_Suite_Skin/Adapters/GearAnnotations.lua",
