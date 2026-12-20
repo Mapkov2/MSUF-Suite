@@ -159,7 +159,8 @@ do
         RGB = function(hex) return Rgb(hex) end, SetStyledFont = function() end, MythicPlus = nil }
     local O = { M = {}, SOURCES = {}, Read = function() end, FlatSlot = function() end, EntryBase = function() end,
         AddFlat = function() end, SameItem = function() end, ApplyHeading = function() end }
-    local trackerPrivate = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = widgetS, Objectives = O }
+    local trackerPrivate = { NS = { Client = RETAIL, HUDTextArgs = function() end,
+        Shape = { Family = function() return "square" end } }, Suite = widgetS, Objectives = O }
     assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", trackerPrivate.NS)
     local chunk = assert(loadstring(Read("MSUF_Suite_HUD/ObjectivesTracker.lua") .. "\nO.TestTheme = Theme"))
     chunk("MSUF_Suite_Modules", trackerPrivate)
@@ -217,6 +218,7 @@ do
             return unpack(fallback)
         end
         -- The hit-target tags of the HUD preview (HUDPreview.lua V.Tag / V.Area) and its icons draw nothing.
+        function V.ShapePanel(panel) return panel end
         function V.Tag() end
         function V.Area() end
         function V.Icon(_, path) calls.icons[#calls.icons + 1] = path end
@@ -432,9 +434,11 @@ do
     end
     local function Shown(client)
         local ns = Catalog(client)
-        local V = { Render = {}, Label = function() return Widget() end, Fill = function() end, Tag = function() end }
+        local V = { Render = {}, Label = function() return Widget() end, Fill = function() end, Tag = function() end,
+            ShapePanel = function(panel) return panel end }
         local P = { HUDPreview = V, Tr = function(text) return text end,
-            Suite = { AFKSlots = ns.AFKSlots, AFKSlotCount = ns.AFKSlotCount, AFK_RANGED_ROW = ns.AFK_RANGED_ROW,
+            Suite = { PrepareIconTexture = function(icon) return icon end,
+                AFKSlots = ns.AFKSlots, AFKSlotCount = ns.AFKSlotCount, AFK_RANGED_ROW = ns.AFK_RANGED_ROW,
                 AFK_AMMO_ROW = ns.AFK_AMMO_ROW, IsSecret = function() return false end } }
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUDAFKPreview.lua"))("MSUF_Suite_Options", P)
         local ui = { canvas = Widget() }
