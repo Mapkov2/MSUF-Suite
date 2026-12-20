@@ -219,7 +219,6 @@ local function Add(self, spell, silent)
 end
 
 local function Aura(self, spell)
-    if not self.config.auraDetails then return end
     local id = self.auraIDs[spell] or spell
     if not (C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
         and C_UnitAuras.GetPlayerAuraBySpellID and canaccesstable) then return end
@@ -255,14 +254,15 @@ end
 
 local function RefreshCues(self, silent)
     if self.preview then return end
-    local moved = false
-    local threshold = self.config.auraDetails and self.config.minimumStacks or 0
-    for index = 1, #self.glowOrder do
-        local spell = self.glowOrder[index]
+    local moved
+    local needsAura, details, threshold = self.needsAura, self.showAura, self.stackThreshold
+    local all, order = self.config.mode == SHOW_ALL, self.glowOrder
+    for index = 1, #order do
+        local spell = order[index]
         local position = self.activeBySpell[spell]
-        local matched = self.config.mode == SHOW_ALL or self.spellFilter[spell]
-        if matched and (position or self.shown < MAX_CUES) then
-            local count, start, duration = Aura(self, spell)
+        if (all or self.spellFilter[spell]) and (position or self.shown < MAX_CUES) then
+            local count, start, duration
+            if needsAura then count, start, duration = Aura(self, spell) end
             if count and threshold > count then
                 if position then moved = Remove(self, spell) or moved end
             else
@@ -270,7 +270,10 @@ local function RefreshCues(self, silent)
                 if cue then
                     if not position then moved = true end
                     -- The timer and stacks sit on the icon: the Text style has none.
-                    if self.config.auraDetails and STYLES[self.style].icon then DisplayAura(cue, count, start, duration) end
+                    if details then DisplayAura(cue, count, start, duration) end
+                elseif self.config.auraDetails then
+                    -- A restricted name or icon may become readable later.
+                    self.retryCue = true
                 end
             end
         end
@@ -278,10 +281,10 @@ local function RefreshCues(self, silent)
     if moved then Arrange(self) end
 end
 
-local function OnAura(self) RefreshCues(self, false) end
+local OnAura
 
 local function WatchAuras(self)
-    local watch = self.config.auraDetails and #self.glowOrder > 0
+    local watch = #self.glowOrder > 0 and (self.needsAura or self.retryCue == true)
     if watch == self.watching then return end
     self.watching = watch
     if watch then
@@ -291,6 +294,13 @@ local function WatchAuras(self)
         self.context:RemoveEvent("UNIT_AURA")
         self.context:RemoveEvent("ADDON_RESTRICTION_STATE_CHANGED")
     end
+end
+
+OnAura = function(self)
+    if not self.retryCue then return RefreshCues(self, false) end
+    self.retryCue = nil
+    RefreshCues(self, false)
+    WatchAuras(self)
 end
 
 local function OnGlow(self, event, spell)
@@ -308,11 +318,13 @@ local function OnGlow(self, event, spell)
     else
         return
     end
+    self.retryCue = nil
+    if self.glowOrder[1] then RefreshCues(self, false) end
     WatchAuras(self)
-    RefreshCues(self, false)
 end
 
 local function ResetGlows(self)
+    self.retryCue = nil
     wipe(self.glows)
     wipe(self.glowOrder)
     WatchAuras(self)
@@ -334,22 +346,34 @@ end
 
 function Module:Refresh()
     Prepare(self)
-    self.style = StyleOf(self.config)
+    local config = self.config
+    local style = StyleOf(config)
+    self.style = style
+    -- Text has no timer or stack label. A minimum still needs aura changes
+    -- while a native glow is below its threshold.
+    local details = config.auraDetails
+    self.showAura = details and STYLES[style].icon ~= nil
+    self.stackThreshold = details and config.minimumStacks or 0
+    self.needsAura = self.showAura or self.stackThreshold > 0
+    self.retryCue = nil
     -- STYLE > Shapes: each cue card clipped to the combat helpers' shape, once per refresh.
-    for _, cue in ipairs(self.cues) do
-        ApplyStyle(cue, self.style)
-        S.QoLShapePanel("combat", cue.frame, cue.background, cue.line)
-        S.QoLShapeIcon("combat", cue.frame, cue.icon, cue.cooldowns)
+    local cues = self.cues
+    local panel, icon = S.QoLShapePanel, S.QoLShapeIcon
+    for i = 1, #cues do
+        local cue = cues[i]
+        ApplyStyle(cue, style)
+        panel("combat", cue.frame, cue.background, cue.line)
+        icon("combat", cue.frame, cue.icon, cue.cooldowns)
     end
     Clear(self)
     RefreshFilter(self)
-    S.PlaceHost(self.host, self.config)
+    S.PlaceHost(self.host, config)
     self.preview = S.editMode == true
     if self.preview then
         self.shown = 1
         Paint(self.cues[1], self.config, "Interface\\Icons\\Spell_Nature_Lightning", S.Text("Proc alert"))
         Arrange(self)
-    else
+    elseif self.glowOrder[1] then
         RefreshCues(self, true)
     end
     WatchAuras(self)

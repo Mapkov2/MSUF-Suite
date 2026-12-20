@@ -99,6 +99,27 @@ module.config.style = 6
 module:Refresh()
 assert(module.cues[1].text.visible and not module.cues[1].icon.visible and not module.cues[1].background.visible,
     "Text style shows only the name")
+-- Text has no timer or stack label. Only a stack filter can need aura events.
+restricted, stacks, module.config.minimumStacks = false, 1, 0
+module:Refresh()
+Fire(show, 11)
+assert(module.shown == 1 and not handlers.UNIT_AURA and not handlers.ADDON_RESTRICTION_STATE_CHANGED,
+    "text without a stack filter retained unused aura work")
+Fire(hide, 11)
+local name = C_Spell.GetSpellName
+C_Spell.GetSpellName = function() return secret end
+Fire(show, 11)
+assert(handlers.UNIT_AURA and module.shown == 0, "missing spell name cannot recover")
+C_Spell.GetSpellName = name
+Fire("ADDON_RESTRICTION_STATE_CHANGED")
+assert(module.shown == 1 and not handlers.UNIT_AURA, "resolved text metadata kept the retry listener")
+module.config.minimumStacks = 2
+module:Refresh()
+assert(handlers.UNIT_AURA and module.shown == 0, "text stack filter lost its hidden proc")
+stacks = 2
+Fire("UNIT_AURA", "player")
+assert(module.shown == 1, "stack threshold did not restore the text")
+Fire(hide, 11)
 module.config.style = 99
 module:Refresh()
 assert(module.style == 1, "an unknown style falls back to Card")
