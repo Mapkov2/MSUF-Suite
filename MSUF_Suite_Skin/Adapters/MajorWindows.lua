@@ -22,10 +22,11 @@ local _, NS = ...
 -- changed. Blizzard scripts, anchors, data providers, secure profession
 -- buttons, semantic icons, rewards and progress fills stay untouched.
 --
--- Two files, in TOC order: MajorWindows.lua (the group list, owner state,
--- the profession book, housing, PvP and Group Finder skins and the adapter
--- lifecycle) and MajorWindowsItems.lua (the Great Vault and the item-service
--- skins, added to groupSkinners).
+-- Three files, in TOC order: MajorWindows.lua (the group list, owner state,
+-- housing, PvP, Group Finder and Scouting Map skins and the adapter
+-- lifecycle), MajorWindowsProfessions.lua (the Retail Professions Book skin)
+-- and MajorWindowsItems.lua (the Great Vault, item-service skins and PvP
+-- button states, which clears NS.MajorWindowsShared as the last reader).
 local MajorWindows = {
     waiting = {},
     indicators = setmetatable({}, { __mode = "k" }),
@@ -43,7 +44,7 @@ local Kit = NS.AdapterKit
 local Path = Kit.Path
 local Fade = Kit.Fade
 local FadeFields = Kit.FadeFields
-local Attach = Kit.Attach
+local Attach = Kit.Reconcile
 local SkinControl = Kit.SkinControl
 local SurfaceSpec = Kit.SurfaceSpec
 
@@ -114,7 +115,6 @@ local PANEL = SurfaceSpec("panel", 6, 0)
 -- fill there makes Glass nearly opaque, so it keeps only its edge.
 local PANEL_EDGE = SurfaceSpec("panel", 6, 0, false, false, false)
 local CARD = SurfaceSpec("card", 6, 0)
-local CARD_INSET = SurfaceSpec("card", 6, 1)
 local CARD_ROW = SurfaceSpec("card", 6, 1, true)
 local POPUP = SurfaceSpec("popup", 8, 0)
 local STATUS = SurfaceSpec("status", 4, 1)
@@ -162,7 +162,6 @@ local PROFESSION_CARDS = {
     "PrimaryProfession1", "PrimaryProfession2", "SecondaryProfession1",
     "SecondaryProfession2", "SecondaryProfession3",
 }
-local PROFESSION_SPELL_BUTTONS = { "SpellButton1", "SpellButton2" }
 local PVP_POPUP_FIELDS = {
     "Background", "BottomLeftCorner", "BottomRightCorner",
     "TopLeftCorner", "TopRightCorner", "BottomBorder", "TopBorder",
@@ -182,12 +181,6 @@ local PVP_RATED_BUTTONS = {
 -- old key. A client has one of the two.
 local PVP_TRAINING_BUTTONS = {
     "RandomTrainingGroundBGButton", "RandomTrainingGroundButton", "RandomTrainingGroundArenaButton",
-}
-local GROUP_FINDER_CHROME = {
-    "PVEFrameBlueBg", "PVEFrameTLCorner", "PVEFrameTRCorner",
-    "PVEFrameBRCorner", "PVEFrameBLCorner", "PVEFrameLLVert",
-    "PVEFrameRLVert", "PVEFrameBottomLine", "PVEFrameTopLine",
-    "PVEFrameTopFiligree", "PVEFrameBottomFiligree",
 }
 local GROUP_FINDER_PANELS = { "LFDParentFrame", "RaidFinderFrame", "LFGListFrame", "ChallengesFrame" }
 local LFG_LIST_PANELS = { "CategorySelection", "SearchPanel", "ApplicationViewer", "EntryCreation" }
@@ -223,41 +216,21 @@ local function ApplyGeneric(root, owner, mode)
     return NS.GenericWindows.ApplyFrame(root, owner, mode, true)
 end
 
--- The profession name plates are unnamed $parentNameFrame globals whose
--- parent must be the exact spell button.
-local function FadeSpellNameFrame(state, button)
-    local name = NS.Safety.Read(button, "GetName")
-    if type(name) ~= "string" or name == "" then return end
-    local nameFrame = _G[name .. "NameFrame"]
-    if Kit.ParentIs(nameFrame, button) then Fade(state, nameFrame) end
-end
-
-local function SkinProfessionCard(state, card)
-    if not card then return end
-    Attach(state, card, CARD_INSET)
-    for index = 1, #PROFESSION_SPELL_BUTTONS do
-        FadeSpellNameFrame(state, Field(card, PROFESSION_SPELL_BUTTONS[index]))
-    end
-    local colors = state.textColors
-    Kit.SetTextColor(colors, Field(card, "professionName"), "title")
-    Kit.SetTextColor(colors, Field(card, "specialization"), "accentAlt")
-    Kit.SetTextColor(colors, Field(card, "missingHeader"), "title")
-    Kit.SetTextColor(colors, Field(card, "missingText"), "text")
-    Kit.SetTextColor(colors, Field(card, "rank"), "muted")
-end
-
+-- Fallback when MajorWindows.lua runs without MajorWindowsProfessions.lua;
+-- the dedicated module replaces groupSkinners["profession-book"] next in TOC.
 local function SkinProfessionBook(root, state)
     local applied, reason = ApplyGeneric(root, state.owner, PROFESSION_BOOK_MODE)
     if not applied then return false, reason end
 
-    Fade(state, _G.ProfessionsBookPage1)
-    Fade(state, _G.ProfessionsBookPage2)
-    Attach(state, _G.ProfessionsContentFrame, PANEL_EDGE)
+    local content = Field(root, "ProfessionsContentFrame") or Field(_G, "ProfessionsContentFrame")
+    Attach(state, content, PANEL_EDGE)
     local bookFades = NS.ContentMotion.Watch(root, state.owner)
     for index = 1, #PROFESSION_CARDS do
-        local card = _G[PROFESSION_CARDS[index]]
-        SkinProfessionCard(state, card)
-        if not bookFades then NS.ContentMotion.Watch(Field(card, "statusBar"), state.owner) end
+        local key = PROFESSION_CARDS[index]
+        local card = Field(content, key) or Field(_G, key)
+        if card and not bookFades then
+            NS.ContentMotion.Watch(Field(card, "StatusBar") or Field(card, "statusBar"), state.owner)
+        end
     end
     return true, "applied"
 end
@@ -524,17 +497,7 @@ local function SkinGroupFinder(root, state)
     local applied, reason = ApplyGeneric(root, state.owner, GROUP_FINDER_MODE)
     if not applied then return false, reason end
 
-    -- PVEFrame.xml keeps the blue rail and most gold dividers as named global
-    -- textures rather than parentKey fields. They are exact window chrome;
-    -- the category icons and labels remain untouched.
-    for index = 1, #GROUP_FINDER_CHROME do
-        Fade(state, _G[GROUP_FINDER_CHROME[index]])
-    end
-
-    -- Blizzard raises this exact chrome-only frame above the navigation rail.
-    -- Fading its parent removes the anonymous gold divider regardless of rect
-    -- state or region order; PVEFrame_ShowLeftInset only toggles Show/Hide.
-    Fade(state, Field(root, "shadows"))
+    Kit.FadeFinderChrome(state, root)
 
     -- PVEFrame.xml defines GroupFinderFrame with the root, so it exists
     -- whenever this runs (Forever has neither: Blizzard_GroupFinder
@@ -611,16 +574,18 @@ local groupSkinners = {
     ["scouting-map"] = SkinScoutingMap,
 }
 
--- Private to MajorWindowsItems.lua, which loads next (TOC order), adds the
--- Great Vault and item-service skinners and takes it off NS again.
+-- Private to MajorWindowsProfessions.lua and MajorWindowsItems.lua (loaded
+-- next in TOC order). MajorWindowsItems.lua clears it as the last reader.
 NS.MajorWindowsShared = {
     groupSkinners = groupSkinners,
     ApplyGeneric = ApplyGeneric,
     FadeNineSlice = FadeNineSlice,
     PANEL = PANEL,
+    PANEL_EDGE = PANEL_EDGE,
     CARD = CARD,
     CARD_ROW = CARD_ROW,
     POPUP = POPUP,
+    PROFESSION_BOOK_MODE = PROFESSION_BOOK_MODE,
     BACKGROUND_AND_BORDER = BACKGROUND_AND_BORDER,
     PVP_QUICK_MATCH = PVP_QUICK_MATCH,
     PVP_ACTIVITY = PVP_ACTIVITY,
@@ -720,13 +685,20 @@ end
 
 -- Once per frame of settings writes.
 function MajorWindows.OnThemeChanged(_, domain, key)
-    if domain == "appearance" and key == "flatBlizzardButtons" then
-        if MajorWindows.RefreshPVPButtons then NS.Registry.QueueJob(MajorWindows.RefreshPVPButtons) end
+    if domain == "appearance" then
+        if key == "flatBlizzardButtons" and MajorWindows.RefreshPVPButtons then
+            NS.Registry.QueueJob(MajorWindows.RefreshPVPButtons)
+        elseif MajorWindows.RefreshProfessionBook then
+            NS.Registry.QueueJob(MajorWindows.RefreshProfessionBook)
+        end
         return
     end
     if domain ~= "theme" and domain ~= "profile" and domain ~= "color" then return end
     if (domain == "profile" or (domain == "theme" and key == "look")) and MajorWindows.RefreshPVPButtons then
         NS.Registry.QueueJob(MajorWindows.RefreshPVPButtons)
+    end
+    if MajorWindows.RefreshProfessionBook then
+        NS.Registry.QueueJob(MajorWindows.RefreshProfessionBook)
     end
     NS.Registry.QueueJob(RefreshOwnerTextColors)
 end
@@ -770,6 +742,7 @@ function MajorWindows.Disable(owner)
     if not state then return true end
     if NS.IsCombatLocked() then return false, "combat" end
     if MajorWindows.DisablePVPButtons then MajorWindows.DisablePVPButtons(state) end
+    if state.profBook then MajorWindows.DisableProfessionBook(state) end
     Owners.Release(state)
     Kit.HideIndicators(MajorWindows.indicators)
     Kit.RestoreTextColors(state.textColors)
@@ -780,6 +753,7 @@ function MajorWindows.Disable(owner)
         NS.CombatGate.Cancel("major-windows:housing-rewards")
         NS.CombatGate.Cancel("major-windows:scouting-map")
         NS.CombatGate.Cancel("major-windows:pvp-buttons")
+        NS.CombatGate.Cancel("major-windows:professions-book")
         for index = 1, #groups do
             Kit.CancelHidden(groups[index])
             NS.CombatGate.Cancel("major-windows:load:" .. groups[index].id)

@@ -5074,12 +5074,6 @@
   },
   {
    "file": "MSUF_Suite_Skin/Adapters/MajorWindows.lua",
-   "kind": "client",
-   "reason": "WoW Forever lacks ProfessionsContentFrame",
-   "symbol": "ProfessionsContentFrame"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/MajorWindows.lua",
    "kind": "addon",
    "reason": "Blizzard load-on-demand UI (Blizzard_PVPUI); the frame exists only after that addon loads",
    "symbol": "TrainingGroundsFrame"

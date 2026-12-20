@@ -85,7 +85,7 @@ local NS = { TutorialPointers = { Enable = function() end, Disable = function() 
     IsCombatLocked = InCombatLockdown,
     Registry = { GetSurface = function(target) return target.surface end },
     Surface = {
-        Attach = Paint,
+        Attach = Paint, Ensure = Paint,
         SkinOwnedButton = function(target, spec, active)
             local surface = Paint(target, spec)
             surface.kind, surface.active = "button", active
