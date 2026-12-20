@@ -1,12 +1,14 @@
 """Run causal coordinate regressions in isolated Lua processes."""
-import os
 from pathlib import Path
 import subprocess
 import sys
 
 root = Path(sys.argv[1]).resolve()
-lua = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
-host = root.parent / "MidnightSimpleUnitFrames-7.0"
+sys.path.insert(0, str(root / "tools"))
+import run_suite_tests as runner
+
+lua = runner.LUA
+host = runner.MSUF_80
 expected = {
     "rawFields": "Chat still replaces shared screen coordinates",
     "scale": "typed coordinate did not land on the requested visible pixel",

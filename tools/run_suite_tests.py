@@ -1,6 +1,6 @@
 """Run every Suite contract test with its required arguments.
 
-Usage: python tools/run_suite_tests.py [name-filter]
+Usage: python tools/run_suite_tests.py [name-filter | @integration | @changed | @tooling | @<module>]
 Exit code 0 only when every selected test passes. After the contracts it runs the
 quality ratchet (tools/quality_ratchet.py --check) and prints its one summary line;
 a filter selects it with "ratchet". The search words check (tools/search_words/build_search_words.py
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = ROOT.parent
 MSUF_LEGACY = BRANCH / "_repo_backups" / "6.22"
-# MSUF 7.0: the host with icon skins (MSUF_HostAPI.GetIconSkins).
+# Development targets 8.0. The full compatibility suite still exercises release fixtures.
 MSUF_70 = BRANCH / "MidnightSimpleUnitFrames-7.0"
 MSUF_80 = BRANCH / "MidnightSimpleUnitFrames-8.0"
 def lua_executable():
@@ -250,13 +250,13 @@ EXTRA = {
                                            [str(BRANCH / "MapkoSkin"), "Forever"]],
     "suite_skin_msuf_bridge_contract.lua": [[str(MSUF_LEGACY), str(MSUF_70)]],
     # MSUF's real profile store renames with the Suite and skin stores.
-    "suite_profile_rename_contract.lua": [[str(MSUF_70)]],
+    "suite_profile_rename_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     # MSUF's real profile workbench reviews and commits Suite profile strings.
-    "suite_profile_workbench_host_contract.lua": [[str(MSUF_70)]],
+    "suite_profile_workbench_host_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     # Profile variants through MSUF's real Retail and WoW Forever worlds.
-    "suite_profile_variants_host_contract.lua": [[str(MSUF_70)]],
+    "suite_profile_variants_host_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     # Host API v2: the current multi-client Menu2 protocol and Suite link files.
-    "suite_host_api_v2_contract.lua": [[str(MSUF_70)]],
+    "suite_host_api_v2_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     "suite_load_graph_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_native_bar_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_contract.lua": [[flavor] for flavor in FLAVORS],
@@ -334,11 +334,14 @@ def run_ratchet(failed):
         return
     failed.append("quality_ratchet.py --check")
     print("FAIL quality_ratchet.py --check")
-    print("\n".join(lines[-12:]))
+    print("\n".join(lines))
 
 
 def main():
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+    if wanted.startswith("@"):
+        import suite_dev
+        return suite_dev.run_group(sys.modules[__name__], wanted[1:])
     tests = sorted(p for p in (ROOT / "tools" / "tests").glob("suite_*")
                    if p.suffix in (".lua", ".py") and p.name not in HELPERS and wanted in p.name)
     ratchet = ratchet_path().is_file() and wanted in "quality_ratchet"
@@ -352,7 +355,8 @@ def main():
             else:
                 failed.append(label)
                 print("FAIL " + label)
-                print("\n".join((run.stdout + run.stderr).strip().splitlines()[-6:]))
+                # Preserve all findings in the caller's log. The local wrapper prints a short summary.
+                print((run.stdout + run.stderr).strip())
     if ratchet:
         total += 1
         run_ratchet(failed)

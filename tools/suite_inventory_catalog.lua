@@ -20,8 +20,14 @@ handle:close()
 -- stub that returns nil instead of the helper's result.
 local PREREQUISITES = { ["Core\\Database.lua"] = false }
 local started, finished = false, false
+local owners = {}
 local function run(file)
     assert(loadfile(root .. "/MSUF_Suite/" .. file:gsub("\\", "/")))("MSUF_Suite", ns)
+    if arg[3] == "--dev-index" then
+        for _, id in ipairs(rawget(ns, "SuiteOrder") or {}) do
+            owners[id] = owners[id] or file:gsub("\\", "/")
+        end
+    end
 end
 for line in toc:gmatch("[^\r\n]+") do
     local file = line:match("^(Core\\[%w_\\]+%.lua)$")
@@ -120,6 +126,17 @@ local function emitLook(owner, look)
 end
 local catalog, order = rawget(ns, "SuiteCatalog"), rawget(ns, "SuiteOrder")
 assert(type(catalog) == "table" and #order > 0, "empty catalog")
+-- Optional tooling view. Keep the release inventory format independent.
+if arg[3] == "--dev-index" then
+    for _, id in ipairs(order) do
+        local spec, keys = catalog[id], {}
+        for _, rule in ipairs(spec.controls) do
+            keys[#keys + 1] = { rule.key, rule.section or "", rule.label or "" }
+        end
+        emit(id, spec.addon, spec.page or "", spec.follows or "", owners[id] or "", keys)
+    end
+    return
+end
 local function emitRule(id, rule)
     local key = client .. ":" .. id .. "." .. rule.key
     emit("rules", key)

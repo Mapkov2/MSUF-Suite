@@ -156,7 +156,8 @@ The integration contracts currently require these sibling source fixtures:
 
 | Fixture | Purpose |
 | --- | --- |
-| `MidnightSimpleUnitFrames-7.0` | Active MSUF 7.0 host, renderer and integration |
+| `MidnightSimpleUnitFrames-8.0` | Active development host for Retail and Forever |
+| `MidnightSimpleUnitFrames-7.0` | 7.x release fixture for existing compatibility checks |
 | `_repo_backups/6.22` | Frozen legacy host compatibility |
 | `MapkoSkin` | Legacy skin migration and compatibility |
 
@@ -164,6 +165,59 @@ Record exact host revisions and any working-tree differences with a result.
 Those fixtures are test dependencies and are not included in a Suite release.
 The current runner depends on this local layout; the repository does not yet
 provide a self-contained CI job for the complete host matrix.
+
+### Core 8 development checks
+
+Run these commands from the Suite checkout with the Core 8 sibling above.
+
+```powershell
+python tools/suite_dev.py list
+python tools/suite_dev.py inspect chat
+python tools/suite_dev.py inspect setting chat.hideCombatLogTab
+python tools/suite_dev.py --client forever dependencies chat
+python tools/suite_dev.py quality
+python tools/suite_dev.py test changed --plan
+python tools/suite_dev.py test chat
+python tools/suite_dev.py verify integration
+```
+
+The inspector runs the client catalog and reads the Mainline manifests. It lists
+direct HostBridge references, required and optional addons, followers and matching
+tests. Literal references are hints. Dynamic keys and aliased methods can be
+absent. Use `--json` before an inspection, quality, routes or test plan command.
+
+`quality` reports required dependency and follower cycles, missing links,
+repeated catalog keys, missing catalog pages, shared changes and functions with
+over ten parameters. Use `quality --all` to scan signatures outside the diff.
+Review these warnings alongside the existing quality ratchet and inventory.
+Warnings alone do not reject a change. Failed scans return a nonzero exit code.
+
+`test changed` includes staged, unstaged, deleted and untracked files against
+HEAD in both checkouts. It uses catalog owners, page and test names and follows
+links to suggest coverage, and always adds integration for relevant changes.
+A Core change or an unmapped shared file requires wider validation. The plan
+lists excluded historical fixtures. An empty selection fails. Keep full release
+checks for every change that requires them.
+
+Integration boots Core alone on Mainline and Forever, then checks the Suite's
+host API, profile changes, editor placement, live search updates, coverage and
+saved navigation. Each case runs in a separate process. These are offline tests.
+To run the developer tools' own tests use `python tools/suite_dev.py test tooling`.
+
+Before moving controls, save a new snapshot **outside the checkout**. Compare
+again after editing. Use a fresh filename for each baseline.
+
+```powershell
+python tools/suite_dev.py routes --save "$env:TEMP/suite-before.json"
+python tools/suite_dev.py routes --compare "$env:TEMP/suite-before.json"
+```
+
+The comparison lists removed and added enUS search destinations for both
+clients and Chat home, section and row placements. It preserves duplicates.
+A move appears as a removal and an addition. Check intentional changes with a
+saved target and confirm visual layout separately. The comparison is advisory.
+
+### Release checks
 
 The full runner includes contract tests, the quality ratchet and feature
 inventory. Preserve frozen performance limits and compare native calls as well

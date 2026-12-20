@@ -145,7 +145,7 @@ local function Problems(data, parts, order)
             end
         end
     end
-    return problems, placed
+    return problems, placed, where
 end
 
 local function Copy(value)
@@ -159,9 +159,22 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local client = flavor == "Forever" and "forever" or "retail"
     local spec, data = Spec(flavor)
     local parts, order = Parts(spec, client)
-    local problems, placed = Problems(data, parts, order)
+    local problems, placed, where = Problems(data, parts, order)
     checks = checks + 1
     assert(#problems == 0, flavor .. ":\n" .. table.concat(problems, "\n"))
+    -- Existence alone does not detect a silent move between two valid sections.
+    local function CheckTabLocation(locations)
+        assert(locations.hideCombatLogTab == "Style" and locations.hideTabArt == "Style"
+            and locations.tabPanelGap == "More", flavor .. ": chat tab settings changed section")
+    end
+    CheckTabLocation(where)
+    local moved = Copy(data)
+    local tabs = moved.rules.tabs
+    tabs.Style = tabs.Style:gsub("%f[%w]hideCombatLogTab%f[%W]", "")
+    tabs.More = tabs.More .. " hideCombatLogTab"
+    local issues, _, shifted = Problems(moved, parts, order)
+    assert(#issues == 0 and not pcall(CheckTabLocation, shifted), "a valid but misplaced setting stayed green")
+    checks = checks + 2
     -- Red when one rule is removed (the setting has no home) and when an unknown setting is added.
     local removed = Copy(data)
     removed.rules.history["How much"] = "saveHistory maxLines"

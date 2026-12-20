@@ -1,18 +1,20 @@
 """Causal regressions run in Lua's isolated loader; never replace live source."""
-import os
 from pathlib import Path
 import subprocess
 import sys
 
 root = Path(sys.argv[1]).resolve()
-lua = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
+sys.path.insert(0, str(root / "tools"))
+import run_suite_tests as runner
+
+lua = runner.LUA
 expected = {
     "messagePriority": "visible demo messages do not take priority over the window",
     "messageHover": "hover did not highlight only its demo message",
     "nativeDrag": "input click rebuilt its hit target before OnClick",
     "clickThreshold": "small-scale click changed the input position",
     "sidebarHandle": "sidebar body is not selectable",
-    "follow": "drag has no visible follow",
+    "follow": "drag does not move visible art: messageText",
     "previewCombat": "combat repaint lost the saved sample tab position",
     "static": "prefix",
     "clipping": "selection toolbar is clipped below its own viewport",
@@ -30,7 +32,7 @@ expected = {
 }
 for case, message in expected.items():
     command = [lua, str(root / "tools/tests/suite_chat_preview_contract.lua"), str(root), "Mainline",
-               str(root.parent / "MidnightSimpleUnitFrames-7.0"), case]
+               str(runner.MSUF_80), case]
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, errors="replace")
     assert result.returncode and message in result.stderr, f"{case}: unexpected result\n{result.stdout}\n{result.stderr}"
 print("Chat interactive preview: 20 causal regressions rejected")
@@ -44,7 +46,7 @@ for case, message in {
     "inputOverhang": "default input overhangs the chat panel",
 }.items():
     command = [lua, str(root / "tools/tests/suite_chat_positions_contract.lua"), str(root), "Mainline",
-               str(root.parent / "MidnightSimpleUnitFrames-7.0"), case]
+               str(runner.MSUF_80), case]
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, errors="replace")
     assert result.returncode and message in result.stdout, f"{case}: unexpected result\n{result.stdout}\n{result.stderr}"
 print("Chat native positions: six causal regressions rejected")

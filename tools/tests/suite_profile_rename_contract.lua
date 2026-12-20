@@ -1,9 +1,9 @@
 -- MSUF profile rename across the three profile stores: MSUF's own, the Suite's
 -- and the skin's (each keeps one profile per MSUF profile name).
 --
---   lua tools/tests/suite_profile_rename_contract.lua <Suite root> <Classic MSUF root>
+--   lua tools/tests/suite_profile_rename_contract.lua <Suite root> <MSUF root>
 --
--- Loads the real MSUF State/MSUF_Profiles.lua of the Classic sibling, the real
+-- Loads the real MSUF State/MSUF_Profiles.lua of the host, the real
 -- MSUF_Suite Core/Database.lua and Core/Profiles.lua and the real skin
 -- Core/DatabaseProfiles.lua. MSUF asks the Suite before it renames its own
 -- profile; a Suite or skin profile that already has the new name is refused
@@ -13,7 +13,7 @@
 -- the answer keeps the previous best-effort move.
 
 local root = assert(arg[1], "Suite root required"):gsub("\\", "/")
-local hostRoot = assert(arg[2], "Classic MSUF root required"):gsub("\\", "/")
+local hostRoot = assert(arg[2], "MSUF root required"):gsub("\\", "/")
 local function noop() end
 local write = io.write
 
@@ -71,6 +71,10 @@ if probe then
     probe:close()
     assert(loadfile(link))("MidnightSimpleUnitFrames", host)
 end
+-- Load the actual host's localized chat formatter and combat refusal before State.
+assert(loadfile(hostRoot .. "/MidnightSimpleUnitFrames/Locales/MSUF_Localization.lua"))("MidnightSimpleUnitFrames", host)
+local combatText = host.ChatLine and assert(host.COMBAT_REFUSAL) or "Cannot change profiles while in combat."
+assert(combatText ~= "", "empty combat refusal")
 -- Older hosts persist their guided tour against the active profile.
 local legacyTour = loadfile(hostRoot .. "/MidnightSimpleUnitFrames/State/MSUF_GuidedTour.lua")
 if legacyTour then legacyTour("MidnightSimpleUnitFrames", host) end
@@ -166,7 +170,7 @@ Fixture()
 combat = true
 renamed = RenameProfile("A", "C")
 combat = false
-assert(renamed == false and not MSUF_GlobalDB.profiles.C and Said("Cannot change profiles while in combat."),
+assert(renamed == false and not MSUF_GlobalDB.profiles.C and Said(combatText),
     "a rename in combat was not refused with the combat message")
 Unchanged("combat")
 

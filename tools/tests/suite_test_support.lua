@@ -2,6 +2,10 @@
 -- order, so the tests follow load-order changes without their own file lists.
 local Support = {}
 
+local function HostRoot(root)
+    return os.getenv("MSUF_SUITE_TEST_HOST") or root .. "/../MidnightSimpleUnitFrames-7.0"
+end
+
 -- Small isolated module fixtures use the same sampling code as both clients.
 function Support.IconSampling(root, suite)
     local platform = {}
@@ -429,7 +433,7 @@ end
 -- Loads the Suite's real catalog, editor and host in an isolated client for page contracts.
 function Support.MenuOptions(root, flavor)
     flavor = flavor or "Mainline"
-    local host = root .. "/../MidnightSimpleUnitFrames-7.0"
+    local host = HostRoot(root)
     local menuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
     local mw = menuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true })
     local env, world = mw.env, mw.world
@@ -825,7 +829,7 @@ function Support.SuitePack(root, locale)
     local pack = {}
     local host = MSUF_NS
     MSUF_NS = { LOCALE = locale, RegisterLocale = function(requested) return requested == locale and pack or {} end }
-    assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/Locales/" .. locale .. ".lua"))(
+    assert(loadfile(HostRoot(root) .. "/MidnightSimpleUnitFrames/Locales/" .. locale .. ".lua"))(
         "MidnightSimpleUnitFrames", {})
     assert(loadfile(root .. "/MSUF_Suite/Locales/" .. locale .. ".lua"))("MSUF_Suite", {})
     MSUF_NS = host
@@ -913,7 +917,7 @@ function Support.BagsWidgetsFixture(P)
 end
 
 function Support.LoadBossTargetIndicator(root, host)
-    local core = root .. "/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/"
+    local core = HostRoot(root) .. "/MidnightSimpleUnitFrames/"
     local env = setmetatable({}, { __index = _G })
     env._G = env
     local setup = {}
