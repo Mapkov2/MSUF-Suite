@@ -4515,8 +4515,36 @@ Section("encounter journal journey cards", function()
     NS.EncounterJournalSkin.Disable(journal, "journeys")
 end)
 
+Section("housing catalog and blueprint category rails", function()
+    Load("MajorWindows.lua")
+    Load("MajorWindowsHousing.lua")
+    Load("MajorWindowsItems.lua")
+    local previousFade = NS.Cosmetics.Fade
+    NS.Cosmetics.Fade = function(region) region.faded = true return true end
+    local dashboard = Frame("HousingDashboardFrame")
+    for _, key in ipairs({ "CatalogContent", "CollectionContent" }) do
+        local categories = Frame(nil)
+        categories.Background, categories.TopBorder, categories.SubcategoriesDivider = {}, {}, {}
+        categories.CategoryPlaceholder = { Icon = {}, SelectedBackground = {} }
+        dashboard[key] = { Categories = categories }
+    end
+    _G.HousingDashboardFrame = dashboard
+    NS.MajorWindows.Apply("housing-rail")
+    for _, key in ipairs({ "CatalogContent", "CollectionContent" }) do
+        local rail = dashboard[key].Categories
+        Expect(rail.surfaceSpec and rail.Background.faded and rail.TopBorder.faded and rail.SubcategoriesDivider.faded,
+            key .. " retained the wooden navigation strip or gold trim")
+        Expect(not rail.CategoryPlaceholder.Icon.faded and not rail.CategoryPlaceholder.SelectedBackground.faded,
+            key .. " lost its category icon or selection")
+    end
+    NS.MajorWindows.Disable("housing-rail")
+    NS.GenericWindows.Disable("housing-rail")
+    NS.Cosmetics.Fade, _G.HousingDashboardFrame = previousFade, nil
+end)
+
 Section("housing reward cards", function()
     Load("MajorWindows.lua")
+    Load("MajorWindowsHousing.lua")
     Load("MajorWindowsItems.lua")
     local upgrade = Frame(nil)
     upgrade.rewardPoolLarge, upgrade.rewardPoolSmall = CardPool(), CardPool()
@@ -4536,6 +4564,138 @@ Section("housing reward cards", function()
         "housing reward cards Blizzard acquired were not skinned")
     NS.MajorWindows.Disable("housing")
     _G.HousingDashboardFrame = nil
+end)
+
+Section("12.2 housing overview and showcase", function()
+    Load("MajorWindows.lua")
+    Load("MajorWindowsHousing.lua")
+    Load("MajorWindowsItems.lua")
+    local fade, apply, gate = NS.Cosmetics.Fade, NS.ControlSkin.ApplyButton, NS.CombatGate.RunOrDefer
+    local pending = {}
+    NS.CombatGate.RunOrDefer = function(key, callback) pending[key] = callback end
+    NS.Cosmetics.Fade = function(region) region.faded = true return true end
+    NS.ControlSkin.ApplyButton = function(button, _, spec)
+        button.skin = spec
+        for _, name in ipairs(spec.regions or {}) do
+            if button[name] then NS.Cosmetics.Fade(button[name]) end
+        end
+        return true
+    end
+    local function Panel()
+        local panel = Frame(nil)
+        panel.Background, panel.ButtonBackground = {}, {}
+        return panel
+    end
+    local function List()
+        local list = Panel()
+        local box = Frame(nil)
+        list.ScrollBox = box
+        box.rows, box.listeners, box.registrations = {}, {}, 0
+        function box:RegisterCallback(event, callback, owner)
+            Check(event == "OnInitializedFrame", "housing watched rows before initialization")
+            self.listeners[owner] = callback
+            self.registrations = self.registrations + 1
+        end
+        function box:UnregisterCallback(_, owner) self.listeners[owner] = nil end
+        function box:ForEachFrame(visit) for _, row in ipairs(self.rows) do visit(row) end end
+        function box:Populate(row)
+            self.rows = { row }
+            for owner, callback in pairs(self.listeners) do callback(owner, row) end
+        end
+        return list
+    end
+    local dashboard, showcase, houses, entries = Frame("HousingDashboardFrame"), Panel(), List(), List()
+    local overview = { ShowcaseOverview = showcase, HousesOverview = houses, OverlayFrame = { Divider = {}, FiligreeBL = {} } }
+    dashboard.HouseInfoContent = { ContentFrame = { OverviewFrame = overview } }
+    local detail = { OverviewFrame = Panel(), ShowcaseListFrame = entries, OverlayFrame = { DividerBL = {}, FiligreeTL = {} } }
+    dashboard.ShowcaseContent = detail
+    dashboard.CatalogContent, dashboard.CollectionContent = Panel(), Panel()
+    for _, key in ipairs({ "HouseInfo", "Catalog", "Collection", "Showcase" }) do
+        local tab = Panel()
+        tab.Icon, tab.SelectedTexture, tab.HighlightTexture = {}, {}, {}
+        dashboard[key .. "TabButton"] = tab
+        dashboard[key .. "Content"].shown = key == "HouseInfo"
+    end
+    _G.HousingDashboardFrame = dashboard
+    _G.HousingVisitCodeFrame, _G.HousingSubmitShowcaseFrame, _G.HousingViewShowcaseSubmissionFrame = Panel(), Panel(), Panel()
+    HousingVisitCodeFrame.Header, HousingSubmitShowcaseFrame.DecorativeFoliage, HousingViewShowcaseSubmissionFrame.LikesIcon = {}, {}, {}
+    local pool, hooks = CardPool(), 0
+    showcase.showcaseButtonPool = pool
+    function showcase:GetScript(script) if script == "OnEvent" then return BlizzardFill end end
+    function showcase:HookScript(script, hook)
+        Check(script == "OnEvent", "unexpected showcase hook")
+        hooks, self.afterEvent = hooks + 1, hook
+    end
+    local house, bar = Panel(), Panel()
+    bar.BarFill, bar.Frame = {}, {}
+    house.InitiativeInfoFrame = { ProgressBar = bar, ActiveFlag = Panel(), RewardsChest = { Chest = {} } }
+    house.TeleportToHouseButton = { Icon = {} }
+    houses.ScrollBox.rows = { house }
+    addonAcquires = 0
+    BlizzardFill(pool, 1)
+    pool.active[1].Texture = {}
+    NS.MajorWindows.Apply("housing122")
+    NS.MajorWindows.Apply("housing122")
+    Expect(houses.surfaceSpec and showcase.surfaceSpec and houses.Background.faded and showcase.Background.faded
+        and overview.OverlayFrame.Divider.faded and overview.OverlayFrame.FiligreeBL.faded, "12.2 overview chrome remains")
+    Expect(detail.OverviewFrame.ButtonBackground.faded and entries.Background.faded and detail.OverlayFrame.DividerBL.faded
+        and detail.OverlayFrame.FiligreeTL.faded, "showcase tab chrome remains")
+    Expect(house.surfaceSpec and house.Background.faded and bar.surfaceSpec and bar.Frame.faded and not bar.BarFill.faded
+        and not house.InitiativeInfoFrame.ActiveFlag.Background.faded and not house.InitiativeInfoFrame.RewardsChest.Chest.faded
+        and not house.TeleportToHouseButton.Icon.faded, "house card must preserve progress, rewards, status and teleport")
+    Expect(HousingVisitCodeFrame.Header.faded and HousingSubmitShowcaseFrame.DecorativeFoliage.faded
+        and HousingViewShowcaseSubmissionFrame.Background.faded and not HousingViewShowcaseSubmissionFrame.LikesIcon.faded,
+        "visit or submission dialog missed, or likes removed")
+    local tabs = NS.MajorWindows.indicators
+    local home, show = dashboard.HouseInfoTabButton, dashboard.ShowcaseTabButton
+    Expect(tabs[home] and tabs[dashboard.CatalogTabButton] and tabs[dashboard.CollectionTabButton] and tabs[show]
+        and home.surfaceActive and show.Background.faded and show.SelectedTexture.faded and not show.Icon.faded
+        and not show.HighlightTexture.faded, "housing side tabs missing or icons and hover lost")
+    if tabs[home] and tabs[show] then
+        dashboard.HouseInfoContent.shown, detail.shown = false, true
+        tabs[home].scripts.OnHide(tabs[home])
+        tabs[show].scripts.OnShow(tabs[show])
+        Expect(not home.surfaceActive and show.surfaceActive, "housing selection did not follow showcase")
+    end
+    Expect(hooks == 1 and houses.ScrollBox.registrations == 1 and entries.ScrollBox.registrations == 1,
+        "missing or duplicated housing callbacks")
+    Expect(pool.active[1].skin and pool.active[1].Texture.faded, "already active showcase missed")
+    local empty, entry = Panel(), Panel()
+    entry.Divider, entry.HoverHighlight, entry.LikesFrame = {}, {}, { Icon = {} }
+    houses.ScrollBox:Populate(empty)
+    entries.ScrollBox:Populate(entry)
+    Expect(empty.surfaceSpec and empty.ButtonBackground.faded and entry.surfaceSpec and entry.Divider.faded
+        and not entry.HoverHighlight.faded and not entry.LikesFrame.Icon.faded, "new housing rows or hover/likes incorrect")
+    entry.Background.faded = false
+    entries.ScrollBox:Populate(entry)
+    Expect(entry.Background.faded, "recycled listing retained native art")
+    local function Receive(count)
+        BlizzardFill(pool, count)
+        local card = pool.active[count]
+        card.Texture, card.TimeRemainingFrame = {}, { TimerIcon = {} }
+        if showcase.afterEvent then showcase:afterEvent("ON_SHOWCASE_EVENTS_RECIEVED") end
+        return card
+    end
+    local card = Receive(2)
+    Expect(card.skin and card.Texture.faded and card.Divider.faded and not card.TimeRemainingFrame.TimerIcon.faded
+        and addonAcquires == 0, "late showcase was not skinned from the native pool")
+    locked = true
+    local stale, current = Panel(), Panel()
+    houses.ScrollBox:Populate(stale)
+    houses.ScrollBox:Populate(current)
+    local late = Receive(3)
+    locked = false
+    Expect(not late.skin and not current.surfaceSpec, "housing painted in combat")
+    for _, job in pairs(pending) do job() end
+    Expect(late.skin and current.surfaceSpec and not stale.surfaceSpec, "housing missed current rows after combat")
+    NS.MajorWindows.Disable("housing122")
+    Expect(tabs[home] and tabs[show] and not tabs[home].shown and not tabs[show].shown,
+        "disabled housing retained selection observers")
+    Expect(not next(entries.ScrollBox.listeners) and not next(houses.ScrollBox.listeners)
+        and current.surfaceVisible == false and not Receive(4).skin, "disabled housing retained callbacks or surfaces")
+    NS.GenericWindows.Disable("housing122")
+    NS.Cosmetics.Fade, NS.ControlSkin.ApplyButton, NS.CombatGate.RunOrDefer = fade, apply, gate
+    _G.HousingDashboardFrame, _G.HousingVisitCodeFrame, _G.HousingSubmitShowcaseFrame, _G.HousingViewShowcaseSubmissionFrame = nil, nil, nil, nil
 end)
 
 Section("micro menu tint read-back", function()
@@ -5266,6 +5426,7 @@ Section("adapter file structure", function()
     for _, chain in ipairs({
         { "Catalog", "CatalogGlass", "AdapterKit", "SharedChrome" },
         { "DeepWindows", "DeepWindowsProfessions" },
+        { "MajorWindows", "MajorWindowsHousing", "MajorWindowsProfessions", "MajorWindowsItems" },
         { "OwnedMicroBarLayout", "OwnedMicroBarVisibility", "OwnedMicroBarEditMode", "OwnedMicroBar",
             "MicroMenuStates", "MicroMenu", "MicroMenuSettings" },
     }) do
@@ -5592,6 +5753,50 @@ Section("hidden windows defer cosmetic work until visible", function()
         Expect(mailbox.surfaceSpec, "the mailbox did not receive its deferred skin")
         GenericWindows.Disable("mail-opening")
         MailFrame, NS.Client.isForever, C_Timer = previousMail, previousForever, timers
+    end
+    do
+        local oldHouse, timers, fade = AuctionHouseFrame, C_Timer, NS.Cosmetics.Fade
+        local queued, faded = nil, {}
+        C_Timer = { After = function(_, job) queued = job end }
+        NS.Cosmetics.Fade = function(region) faded[region] = true return true end
+        local house = Window("AuctionHouseFrame")
+        AuctionHouseFrame = house
+        GenericWindows.ApplyEntry(NS.BlizzardCatalog.FindByFrame("AuctionHouseFrame"), "auction-opening")
+        house:Display(true)
+        local function Child(parent)
+            local child = Frame(nil)
+            function child:GetParent() return parent end
+            parent.children[#parent.children + 1] = child
+            return child
+        end
+        local function Inset(parent, atlas)
+            local inset = Child(parent)
+            inset.layoutType = "InsetFrameTemplate"
+            inset.Bg = { GetParent = function() return inset end, GetAtlas = function() return atlas end,
+                GetObjectType = function() return "Texture" end }
+            inset.NineSlice = Child(inset)
+            inset.NineSlice.TopEdge, inset.Icon, inset.LoadingSpinner = {}, {}, {}
+            return inset
+        end
+        -- Auctionator constructs these anonymous frames after the host's OnShow.
+        local shopping = Child(house)
+        local list = Inset(Child(shopping), "auctionhouse-background-index")
+        local results = Inset(shopping, "auctionhouse-background-index")
+        local prices = Inset(Child(house), "auctionhouse-background-sell-right")
+        local other = Inset(shopping, "other-art")
+        local wrongParent = Inset(shopping, "auctionhouse-background-index")
+        wrongParent.NineSlice = other.NineSlice
+        if queued then queued() end
+        for _, pane in ipairs({ list, results, prices }) do
+            Expect(pane.surfaceSpec and pane.surfaceSpec.role == "panel" and faded[pane.Bg] and faded[pane.NineSlice.TopEdge],
+                "late Auctionator list retained its native inset")
+            Expect(not faded[pane.Icon] and not faded[pane.LoadingSpinner], "Auctionator lost semantic art")
+        end
+        Expect(not other.surfaceSpec and not wrongParent.surfaceSpec and not faded[other.NineSlice.TopEdge],
+            "auction inset recognition escaped its template")
+        GenericWindows.Disable("auction-opening")
+        Expect(list.surfaceVisible == false, "disabled auction skin left a panel behind")
+        AuctionHouseFrame, C_Timer, NS.Cosmetics.Fade = oldHouse, timers, fade
     end
     Load("SocialUI.lua")
     local social = Window("SocialUIFrame")

@@ -91,6 +91,8 @@ Data[#Data + 1] = function(B)
         { "look",
             { "skin:theme.solidSurfaces", S, "material", basics = true,
                 searchWords = "opaque solid transparent glass lui elvui non-transparent" },
+            { "skin:theme.solidTexture", S, "material", basics = true, requires = "skin:theme.solidSurfaces=true",
+                searchWords = "solid background texture pattern sharedmedia lsm wallpaper" },
             { "skin:theme.shellOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",
                 searchWords = "transparent alpha glass opacity" },
             { "skin:theme.panelOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",

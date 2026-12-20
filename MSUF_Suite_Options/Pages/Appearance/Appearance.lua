@@ -342,6 +342,7 @@ end
 
 local MATERIAL_SPECS = {
     { "Solid backgrounds", "solidSurfaces", "toggle" },
+    { "Background texture", "solidTexture", "dropdown" },
     { "Window opacity", "shellOpacity", "slider", nil, 0.35, 1, 0.05 },
     { "Content opacity", "panelOpacity", "slider", nil, 0.35, 1, 0.05 },
     { "Controls opacity", "controlOpacity", "slider", nil, 0.35, 1, 0.05 },
@@ -360,6 +361,11 @@ local function BuildMaterial(ctx, b, skin)
         local row = material[#material]
         if spec[2] == "solidSurfaces" then
             row.tooltip = Tr("Removes window and panel translucency for a solid, opaque look.")
+        elseif spec[2] == "solidTexture" then
+            row.values = function() return Kit.SolidTextureValues(skin) end
+            row.unavailable = function()
+                if not skin.DB.theme.solidSurfaces then return Tr("Solid backgrounds") .. "  ·  " .. Tr("Off") end
+            end
         elseif spec[2] == "shellOpacity" or spec[2] == "panelOpacity" or spec[2] == "controlOpacity" then
             row.unavailable = function()
                 if skin.Theme.IsAllSolidSurfaces() then return Tr("Disabled while Solid backgrounds is on.") end
@@ -462,7 +468,8 @@ local function BuildFonts(ctx, b, skin)
     local function FontValues()
         local values = {}
         for _, key in ipairs(skin.Typography.GetSelectionValues()) do
-            values[#values + 1] = { value = key, text = skin.Typography.GetSelectionLabel(key) }
+            values[#values + 1] = { value = key, text = skin.Typography.GetSelectionLabel(key),
+                fontPath = skin.Typography.GetSelectionPath(key) }
         end
         return values
     end

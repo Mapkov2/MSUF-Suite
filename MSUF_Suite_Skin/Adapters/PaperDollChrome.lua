@@ -36,12 +36,15 @@ end
 local headers = setmetatable({}, { __mode = "k" })
 local watchingTheme
 
-local function PaintHeader(header)
+local function PaintHeader(root, header)
     local r, g, b, alpha = NS.Theme.GetColor("accent")
     header.rule:SetColorTexture(r, g, b, alpha * .36)
     local pr, pg, pb, pa = NS.Theme.GetColor("microBarFill")
     local solid = NS.Theme.IsSolidScope("windows")
     header.fill:SetColorTexture(pr, pg, pb, solid and 1 or pa * .85)
+    if header.pattern or (solid and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
+        NS.Geometry.PaintBand(header, root, solid, "BACKGROUND", -2, pr, pg, pb)
+    end
 end
 
 local function ShowHeader(root, header)
@@ -51,13 +54,14 @@ local function ShowHeader(root, header)
     local skin = suite and suite.Skin
     if skin and skin.MaskOwnedWindow then
         local rounded = shown and round and skin.GetRoundedWindowGeometry() or nil
-        header.roundedMask = skin.MaskOwnedWindow(root, header.roundedMask, rounded, header.fill)
+        header.roundedMask = skin.MaskOwnedWindow(root, header.roundedMask, rounded, header.fill, header.pattern)
     end
     local showFill = shown and (not round or header.roundedMask and header.roundedMask.active == true) or false
     if header.fillShown ~= showFill then
         header.fillShown = showFill
         if showFill then header.fill:Show() else header.fill:Hide() end
     end
+    if header.pattern then header.pattern:SetShown(showFill and header.patternActive) end
     if header.ruleShown ~= shown then
         header.ruleShown = shown
         if shown then header.rule:Show() else header.rule:Hide() end
@@ -67,7 +71,7 @@ end
 local function RefreshHeaders()
     for root, header in pairs(headers) do
         if header.owner and Safety.CanDecorate(root, not NS.IsCombatLocked()) then
-            PaintHeader(header)
+            PaintHeader(root, header)
             ShowHeader(root, header)
         end
     end
@@ -107,7 +111,7 @@ function Chrome.Window(state, root, prepare)
         headers[root] = header
     end
     header.owner, state.headerRoot = state, root
-    PaintHeader(header)
+    PaintHeader(root, header)
     header.prepared = prepare
     ShowHeader(root, header)
     if not watchingTheme then
@@ -490,6 +494,7 @@ function Chrome:Release(state)
     local header = state.headerRoot and headers[state.headerRoot]
     if header and header.owner == state then
         header.fill:Hide()
+        if header.pattern then header.pattern:Hide() end
         header.rule:Hide()
         header.fillShown, header.ruleShown = false, false
         header.owner = nil

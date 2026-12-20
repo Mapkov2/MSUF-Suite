@@ -85,20 +85,29 @@ function P.SkinColorTarget(skin, row, colorKey)
         end,
         settingKey = row.settingKey, hasOpacity = true,
         getOpacity = function() return select(4, Get()) end }
+    if not colorKey and row.id and row.settingKey == "msufsuite.skin.color." .. row.id then colorKey = row.id end
     if colorKey then
         target.skinEngine, target.skinRole = skin, colorKey
         local path = "color." .. colorKey
         target.captureState = function()
             local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
-            return { color = { Get() }, preset = theme.preset, look = theme.look, micro = micro and micro.preset,
+            -- A named Micro Menu preset displays its own palette over the
+            -- profile's Custom colors. Cancel must preserve both layers.
+            local original, priorBar
+            if skin.MicroColorSources and skin.MicroColorSources[colorKey] then
+                original = { unpack(theme.colors[colorKey]) }
+                priorBar = skin.Theme.MicroPresetBeforeClassColor()
+            end
+            return { color = { Get() }, original = original, priorBar = priorBar,
+                preset = theme.preset, look = theme.look, micro = micro and micro.preset,
                 classColor = theme.classColors and theme.classColors[colorKey] == true or false,
                 hadEdits = profile.menuEdits ~= nil, edited = profile.menuEdits and profile.menuEdits[path] }
         end
         target.restoreState = function(saved)
             if not Current() then return end
-            local c = saved.color
+            local c = saved.original or saved.color
             if not skin.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4], saved.preset, saved.look, saved.micro,
-                saved.classColor) then return end
+                saved.classColor, saved.priorBar) then return end
             if profile.menuEdits then
                 profile.menuEdits[path] = saved.edited
                 if not saved.hadEdits and not next(profile.menuEdits) then profile.menuEdits = nil end

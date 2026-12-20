@@ -112,7 +112,7 @@ local RAID_MODE = {
 
 local POPUP_SPEC = { role = "popup", radius = 8, inset = 0 }
 local TOAST_SPEC = { role = "popup", radius = 6, inset = 0 }
-local HEADER_SPEC = { role = "navigation", radius = 6, inset = 0 }
+local HEADER_SPEC = { role = "navigation", backgroundSurface = true, radius = 6, inset = 0 }
 local DRESSING_PANEL_SPEC = { role = "panel", radius = 6, inset = 0 }
 local DRESSING_PANEL_ART = { "BlackBackground", "ClassBackground" }
 local DRESSING_BUTTON_SPEC = { role = "button", useControlShape = true, pillHeight = 28, inset = 1 }
@@ -134,7 +134,7 @@ local KEYBIND_BUTTON_SPEC = {
     useControlShape = true, pillHeight = 22,
     radius = 5, inset = 1,
 }
-local COMBAT_LOG_BAR_SPEC = { role = "navigation", radius = 4, inset = 0, forceEdge = true }
+local COMBAT_LOG_BAR_SPEC = { role = "navigation", backgroundSurface = true, radius = 4, inset = 0, forceEdge = true }
 local COMBAT_LOG_FILTER_SPEC = {
     role = "navigation", activeRole = "navigationActive",
     useControlShape = true, pillHeight = 24,

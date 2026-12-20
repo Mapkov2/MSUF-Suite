@@ -22,9 +22,10 @@ local _, NS = ...
 -- changed. Blizzard scripts, anchors, data providers, secure profession
 -- buttons, semantic icons, rewards and progress fills stay untouched.
 --
--- Three files, in TOC order: MajorWindows.lua (the group list, owner state,
+-- In TOC order: MajorWindows.lua (the group list, owner state,
 -- housing, PvP, Group Finder and Scouting Map skins and the adapter
--- lifecycle), MajorWindowsProfessions.lua (the Retail Professions Book skin)
+-- lifecycle), MajorWindowsHousing.lua (12.2 overview and showcase),
+-- MajorWindowsProfessions.lua (the Retail Professions Book skin)
 -- and MajorWindowsItems.lua (the Great Vault, item-service skins and PvP
 -- button states, which clears NS.MajorWindowsShared as the last reader).
 local MajorWindows = {
@@ -190,6 +191,9 @@ local INSET_ART = { "Background", "Bg" }
 local PVP_CATEGORY_COUNT = 5
 local INITIATIVE_TASKS_ART = { "BG", "BorderTop", "BorderRight", "TitleCornerTR" }
 local INITIATIVE_ACTIVITY_ART = { "BG", "BGTexture", "BorderTop", "TitleCornerTR" }
+-- HousingCatalogCategoriesVisualsTemplate is shared by the catalog and
+-- blueprints. Keep its divider in the layout when Blizzard expands a group.
+local HOUSING_RAIL_ART = { "Background", "TopBorder", "SubcategoriesDivider" }
 local HOUSING_CATALOG_CARDS = { "Filters", "Categories", "OptionsContainer", "PreviewFrame" }
 local HOUSING_COLLECTION_CARDS = { "Categories", "BlueprintCollection", "BlueprintDetails" }
 local BACKGROUND_AND_BORDER = { "Background", "Border" }
@@ -199,6 +203,7 @@ local function CategoryEnabled(category)
 end
 
 local Owners = Kit.NewOwners({
+    prefix = "major-windows",
     default = DEFAULT_OWNER,
     surfaces = true,
     init = function(state) state.textColors = Kit.NewTextColors() end,
@@ -334,6 +339,7 @@ local function SkinHousingCollection(state, collection, cardKeys)
     for index = 1, #cardKeys do
         Attach(state, Field(collection, cardKeys[index]), CARD)
     end
+    FadeFields(state, Field(collection, "Categories"), HOUSING_RAIL_ART)
     Fade(state, Field(collection, "Divider"))
 end
 
@@ -368,6 +374,7 @@ local function SkinHousingDashboard(root, state)
     local applied, reason = ApplyGeneric(root, state.owner, HOUSING_MODE)
     if not applied then return false, reason end
     SkinHousingContent(root, state)
+    if MajorWindows.ApplyHousingOverview then MajorWindows.ApplyHousingOverview(root, state) end
     return true, "applied"
 end
 
@@ -572,10 +579,12 @@ local groupSkinners = {
     ["scouting-map"] = SkinScoutingMap,
 }
 
--- Private to MajorWindowsProfessions.lua and MajorWindowsItems.lua (loaded
--- next in TOC order). MajorWindowsItems.lua clears it as the last reader.
+-- Shared by the housing, profession and item adapters in TOC order.
+-- MajorWindowsItems.lua clears it as the last reader.
 NS.MajorWindowsShared = {
     groupSkinners = groupSkinners,
+    RunOrDefer = Owners.RunOrDefer,
+    STATUS = STATUS,
     ApplyGeneric = ApplyGeneric,
     FadeNineSlice = FadeNineSlice,
     PANEL = PANEL,
@@ -740,6 +749,7 @@ function MajorWindows.Disable(owner)
     if not state then return true end
     if NS.IsCombatLocked() then return false, "combat" end
     if MajorWindows.DisablePVPButtons then MajorWindows.DisablePVPButtons(state) end
+    if state.housingLists then MajorWindows.DisableHousingOverview(state) end
     if state.profBook then MajorWindows.DisableProfessionBook(state) end
     Owners.Release(state)
     Kit.HideIndicators(MajorWindows.indicators)

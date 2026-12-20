@@ -127,7 +127,7 @@ local data = { homes = {
         ["Opening and focus"] = "skin:theme.windowAnimations skin:theme.windowFocusDimming",
     },
     material = {
-        ["Opacity"] = "skin:theme.solidSurfaces skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity"
+        ["Opacity"] = "skin:theme.solidSurfaces skin:theme.solidTexture skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity"
             .. " skin:theme.borderOpacity",
         ["Shading"] = "skin:theme.materialDepth skin:theme.gradient skin:theme.gradientDirection skin:theme.gradientStrength",
         ["colors/Glass and surfaces"] = "skin:color.background skin:color.ink skin:color.surface skin:color.raised"

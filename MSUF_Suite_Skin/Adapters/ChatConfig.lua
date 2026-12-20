@@ -85,7 +85,7 @@ local combatTabArt = { "Left", "Middle", "Right" }
 
 local shellSpec = { role = "shell", radius = 8, inset = 0, allowImplicitProtected = true }
 local headerSpec = {
-    role = "navigationActive", shape = "continuous",
+    role = "navigationActive", backgroundSurface = true, shape = "continuous",
     radius = 6, inset = 4, allowImplicitProtected = true,
 }
 local paneSpec = { role = "panel", radius = 4, inset = 0, allowImplicitProtected = true }

@@ -83,15 +83,51 @@ local function StyleProbe(skin, name)
     return skin.Theme.StyleProfile(probe, name) and probe or nil
 end
 
+-- Only copy the branch read by this sample. Nested icon settings are a
+-- separate branch so a hover cannot edit a live action or Micro Bar.
+local function OptionProbe(skin, key, value)
+    if not key or key == "theme.look" then return StyleProbe(skin, value) end
+    local branch, field = key:match("^(.+)%.([^%.]+)$")
+    local db = skin.DB
+    local probe = setmetatable({}, { __index = db })
+    local child = branch and branch:match("^icons%.(.+)$")
+    if child then
+        probe.icons = setmetatable({ [child] = P.Suite.CopyValue(db.icons[child]) }, { __index = db.icons })
+        probe.icons[child][field] = value
+    elseif branch == "theme" or branch == "geometry" or branch == "windowControls" then
+        probe[branch] = P.Suite.CopyValue(db[branch])
+        if key == "theme.preset" then
+            local look = skin.LookPresets[db.theme.look] or skin.LookPresets[skin.Defaults.theme.look]
+            skin.Theme.PaletteProfile(probe, value == "style" and look.palette or value)
+        else
+            probe[branch][field] = value
+        end
+    else return nil end
+    return probe
+end
+
 -- The preview painted in a style without saving it: the engine reads the probe for this one paint, every surface
 -- repaints past its cached paint before and after, and an error in the paint still brings the live profile back.
-function Editors.PaintStyle(skin, preview, name)
-    local probe = name and StyleProbe(skin, name)
+function Editors.PaintStyle(skin, preview, name, key)
+    if key == "font.face" then
+        preview.sampleFont = name
+        P.Suite.Dispatch(preview.Paint)
+        preview.sampleFont = nil
+        return
+    end
+    local motion = key == "theme.windowAnimations" and skin.ContentMotion
+    if motion then motion.StopOwner(preview, preview.shell) end
+    if key == "theme.hoverStyle" then
+        if name or preview.hoverLocked then preview.hoverSample:LockHighlight()
+        else preview.hoverSample:UnlockHighlight() end
+    end
+    local probe = name ~= nil and OptionProbe(skin, key, name)
     if not probe then return preview.Paint() end
     local live = skin.DB
     skin.DB = probe
     skin.Surface.Invalidate()
     P.Suite.Dispatch(preview.Paint)
+    if motion then P.Suite.Dispatch(motion.Play, preview.shell, preview, {}, true) end
     skin.DB = live
     skin.Surface.Invalidate()
 end
@@ -218,12 +254,19 @@ function Editors.SkinRow(mod, env, row, spec)
         return mod.rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = data.min,
             max = data.max, step = data.step or 1, enabled = Enabled(data) })
     end
-    local y = mod.rows.PlainRows(env, row, { Store.Placed(data, env.sectionId) }, spec.keys)
+    local placed = Store.Placed(data, env.sectionId)
+    if placed.kind == "dropdown" and env.ui and P.supportsDropdownPreview then
+        placed.previewSample = function(value)
+            local preview = env.ui.skinPreview
+            if preview and not P.Combat() then Editors.PaintStyle(Store.Loaded(), preview, value, data.id) end
+        end
+    end
+    local y = mod.rows.PlainRows(env, row, { placed }, spec.keys)
     local widget = row.widgets[#row.widgets]
     Decorate(env.ctx, widget, data)
     if widget and env.ui and spec.keys[1] == "skin:theme.look" then
         P.SkinningLooks.dropdown = row.frame
-        Editors.PreviewStyles(widget, Store.Loaded(), env.ui)
+        if not P.supportsDropdownPreview then Editors.PreviewStyles(widget, Store.Loaded(), env.ui) end
     end
     if spec.keys[1] == "skin:theme.solidSurfaces" then AttachSolidScopesGear(env, row) end
     -- A checklist row (a window, a category, an addon) names the window the sample shows.

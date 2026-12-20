@@ -131,7 +131,8 @@ local function FactoryValue(skin, path)
         local own = factory.icons and factory.icons.microMenu and factory.icons.microMenu[name]
         if own ~= nil then return own end
     end
-    if path:sub(1, 6) == "color." and skin.MicroColorSources[path:sub(7)] then return nil end
+    -- Color rows, including Micro Menu, use the factory palette. Only
+    -- icons.microMenu settings below take their defaults from the bar preset.
     local micro = path:match("^icons%.microMenu%.(.+)$")
     local preset = micro and skin.MicroMenuPresetValues[factory.icons.microMenu.preset]
     if preset and preset[micro] ~= nil then return preset[micro] end

@@ -138,6 +138,81 @@ menu.buttonPool = pool
 function menu:InitButtons()
     for button in pairs(self.buttonPool.active) do NativeReset(button) end
 end
+-- Blizzard_SharedXML/Mainline/Frame/MainMenuFrameTemplates.xml:
+-- the same white font for normal and hover, a separate disabled font.
+do
+    local native, disabled = {}, {}
+    GameFontHighlightLarge = native
+    function CreateFont()
+        return {
+            CopyFontObject = function(self, base) self.base = base end,
+            SetTextColor = function(self, ...) self.color = {...} end,
+        }
+    end
+    local sample = Button(menu)
+    NativeReset(sample)
+    sample.normal, sample.highlightFont, sample.disabledFont = native, native, disabled
+    function sample:GetNormalFontObject() return self.normal end
+    function sample:GetHighlightFontObject() return self.highlightFont end
+    function sample:SetNormalFontObject(font)
+        self.normal, self.visibleColor = font, font.color and font.color[1]
+    end
+    function sample:SetHighlightFontObject(font) self.highlightFont = font end
+    local function Direct(slices, normal, hover)
+        local button = Button(menu, slices)
+        NativeReset(button)
+        button.normal, button.highlightFont, button.disabledFont = normal, hover, disabled
+        button.GetNormalFontObject, button.GetHighlightFontObject = sample.GetNormalFontObject, sample.GetHighlightFontObject
+        button.SetNormalFontObject, button.SetHighlightFontObject = sample.SetNormalFontObject, sample.SetHighlightFontObject
+        return button
+    end
+    local launcher, other = Direct(true, native, native), Direct(true, native, native)
+    MSUF_GameMenuButton = launcher
+    pool.active[sample] = true
+    Check(NS.GameMenuSkin.Apply(menu, "sample-menu"), "game menu failed")
+    Check(sample.normal ~= native and sample.normal.base == native and sample.highlightFont == sample.normal
+        and sample.disabledFont == disabled, "Esc buttons do not follow Primary text in both enabled states")
+    Check(launcher.normal == sample.normal and launcher.highlightFont == sample.normal and other.normal == native,
+        "Open MSUF is outside the native pool and lost its primary font")
+    local r, g, b = NS.Theme.GetColor("text")
+    Check(sample.normal.color[1] == r and sample.normal.color[2] == g and sample.normal.color[3] == b, "wrong button color")
+    local get = NS.Theme.GetColor
+    NS.Theme.GetColor = function(key)
+        if key == "text" then return .39, .76, .25, 1 end
+        return get(key)
+    end
+    NS.Registry.NotifyListeners("color", "text")
+    Flush()
+    Check(sample.visibleColor == .39, "open Esc buttons kept a snapshot of the previous font color")
+    Check(launcher.visibleColor == .39 and launcher.disabledFont == disabled, "Open MSUF did not follow live edits")
+    local marked = {}
+    NS.GameMenuSkin.VisitLabels(function(f) marked[f] = true end)
+    Check(marked[launcher] and not marked[other], "hover missed the launcher or captured a foreign button")
+    NS.Theme.GetColor = get
+    NS.Registry.NotifyListeners("color", "text")
+    Flush()
+    local external = {}
+    sample.highlightFont = external
+    NS.GameMenuSkin.Disable(menu, "sample-menu")
+    Check(sample.normal == native and sample.highlightFont == external, "button restore replaced a foreign font")
+    Check(launcher.normal == native and launcher.highlightFont == native, "launcher restore failed")
+    table.remove(menu.children)
+    table.remove(menu.children)
+    local normal, hover = {}, {}
+    GameFontNormal, GameFontHighlight = normal, hover
+    local fallback = Direct(false, normal, hover)
+    MSUF_GameMenuButton = fallback
+    Check(NS.GameMenuSkin.Apply(menu, "sample-menu") and Skinned(fallback, 0), "named panel template launcher missed skin")
+    Check(fallback.normal ~= normal and fallback.highlightFont ~= hover and fallback.normal.color[1] == r,
+        "UIPanelButtonTemplate launcher did not inherit primary text")
+    NS.GameMenuSkin.Disable(menu, "sample-menu")
+    Check(fallback.normal == normal and fallback.highlightFont == hover, "launcher lost original panel-template fonts")
+    table.remove(menu.children)
+    MSUF_GameMenuButton, GameFontNormal, GameFontHighlight = nil, nil, nil
+    pool.active[sample] = nil
+    table.remove(menu.children)
+    GameFontHighlightLarge, CreateFont = nil, nil
+end
 Check(NS.GameMenuSkin.Apply(menu, "combat-menu"), "initial hidden Game Menu skin setup failed")
 Flush()
 local ownerGroups = {}

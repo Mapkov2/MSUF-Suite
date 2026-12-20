@@ -140,6 +140,32 @@ local function Values(list, labels)
     return result
 end
 
+-- Rebuild on dropdown open so late SharedMedia registrations are available.
+function Kit.SolidTextureValues(skin)
+    local selected = skin.DB.theme.solidTexture or ""
+    local media = skin.SharedMedia and skin.SharedMedia.library
+    local items, found = { { value = "", text = Tr("None") } }, selected == ""
+    for _, kind in ipairs({ "background", "statusbar" }) do
+        local suffix = kind == "background" and Tr("Background") or Tr("Bar")
+        for _, name in ipairs(media and media:List(kind) or {}) do
+            local asset = media:Fetch(kind, name, true)
+            if asset and asset ~= "" then
+                local key = kind .. ":" .. name
+                items[#items + 1] = {
+                    value = key, text = name .. "  ·  " .. suffix, translate = false,
+                    texture = asset, texturePreview = asset, previewKind = "statusbar",
+                }
+                if selected == key then found = true end
+            end
+        end
+    end
+    if not found then
+        local name = selected:match("^[^:]+:(.+)$") or selected
+        items[#items + 1] = { value = selected, text = Tr("Unavailable texture: %s"):format(name) }
+    end
+    return items
+end
+
 -- The Skinning values a collapsed section shows, most important first.
 P.RegisterSummary("skin", "theme.look theme.gradient geometry.family geometry.controlShape"
     .. " icons.windowActions.style theme.iconBorderStyle font.enabled font.face icons.microMenu.preset"
@@ -477,6 +503,11 @@ local function CharacterRows()
         and "Extra details also appear in the inspect window."
         or CHARACTER_HELP
     character[1].unavailable = Available
+    -- CharacterBasicPreview paints a trial without touching the skin database
+    -- or entering the change handler's reload confirmation.
+    character[1].previewModule = "characterPanel"
+    character[1].previewKey = function() return "character.view" end
+    character[1].previewValues = function(value) return { previewCharacterView = value } end
     for _, spec in ipairs(CHARACTER_TOGGLES) do
         local label, group, key, api = spec[1], spec[2], spec[3], spec[4]
         local row = Row("toggle", label, group .. "." .. key, "character",

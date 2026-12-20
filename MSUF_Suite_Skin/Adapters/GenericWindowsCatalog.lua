@@ -335,9 +335,9 @@ local function PaintEntryFrame(request, index, prepareHidden)
     -- (EncounterTimeline, encounter warnings, ExtraActionBar, TargetFrame ...) show
     -- mostly in combat, where they cannot be painted: a deferral woke in combat and
     -- re-armed after every combat. They are decided now, as before deferral.
+    local afterShow = entry.id == "mail" or (frameValue == "AuctionHouseFrame" and IsAddonLoaded("Auctionator"))
     if entry.category ~= "hud" and CanSkin(frame)
-        and Kit.DeferHidden(frame, request, entry.id == "mail"
-            and QueueEntryFrame or DeferredEntryFrame, request, index) then
+        and Kit.DeferHidden(frame, request, afterShow and QueueEntryFrame or DeferredEntryFrame, request, index) then
         if prepareHidden then PrepareHiddenShell(frame, owner, mode) end
         StoreFrameResult(request, index, false, "waiting")
         return
@@ -409,6 +409,7 @@ local function FrameJob(request, index)
 end
 
 -- MailFrame_Show still has its protected reading emote to run after OnShow.
+-- Auctionator adds its embedded pages later in the same auctioneer interaction.
 QueueEntryFrame = function(request, index)
     local job = FrameJob(request, index)
     if job.scheduled then return end

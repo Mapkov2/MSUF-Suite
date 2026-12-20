@@ -86,7 +86,7 @@ end
 
 local childPanelSpecs = {
     popup = SpecPair({ role = "popup", radius = 6, inset = 0 }),
-    navigation = SpecPair({ role = "navigation", radius = 6, inset = 0 }),
+    navigation = SpecPair({ role = "navigation", radius = 6, inset = 0, backgroundSurface = true }),
     panel = SpecPair({ role = "panel", radius = 6, inset = 0 }),
     card = SpecPair({ role = "card", radius = 6, inset = 0 }),
 }
@@ -492,6 +492,7 @@ local function AttachChildSurface(owner, target, specs, metrics)
     if metrics.childSurfaces
         and Attach(owner, target, specs[metrics.allowImplicitProtected], metrics, NS.Surface.Ensure) then
         metrics.childSurfaceTargets[target] = true
+        return true
     end
 end
 
@@ -507,12 +508,26 @@ local function SkinDialogBorder(frame, owner, metrics)
     end
 end
 
+-- Auctionator 360 uses anonymous InsetFrameTemplate panels inside the
+-- auction house. Check the actual background and border before fading either.
+local function IsAuctionInset(frame, bg)
+    local slice, house = frame.NineSlice, _G.AuctionHouseFrame
+    if not Safety.Public(slice) or not Safety.Public(house) or not house
+        or Kit.ObjectType(bg) ~= "Texture" or not Kit.ParentIs(bg, frame) or not Kit.ParentIs(slice, frame) then return false end
+    local atlas = Safety.Read(bg, "GetAtlas")
+    return (atlas == "auctionhouse-background-index" or atlas == "auctionhouse-background-sell-right")
+        and Kit.IsDescendantOf(frame, house, 6)
+end
+
 local function SkinPanel(frame, owner, metrics, name)
-    -- Only two templates can classify an anonymous panel. Check both
-    -- fields live before paying for the complete texture contracts.
     if name == "" then
         local layout, bg = frame.layoutType, frame.Bg
-        if Safety.Public(layout) and Safety.Public(bg) and layout ~= "Dialog" and bg == nil then return false end
+        if not Safety.Public(layout) or not Safety.Public(bg) then return false end
+        if layout ~= "Dialog" and bg == nil then return false end
+        if layout == "InsetFrameTemplate" and IsAuctionInset(frame, bg) then
+            if AttachChildSurface(owner, frame, childPanelSpecs.panel, metrics) then FadeChrome(frame, owner) end
+            return true
+        end
     end
     if HasDialogBorderChrome(frame) then
         SkinDialogBorder(frame, owner, metrics)

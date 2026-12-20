@@ -80,8 +80,8 @@ end
 EventRegistry:RegisterCallback(SHOW_CALLBACK, function() MarkMapReady(Field(_G, "WorldMapFrame")) end, readinessOwner)
 
 local SHELL_SPEC = { role = "shell", radius = 8, inset = 0 }
-local TITLE_SPEC = { role = "navigation", radius = 6, inset = 0 }
-local NAV_BAR_SPEC = { role = "navigation", radius = 6, inset = 0 }
+local TITLE_SPEC = { role = "navigation", backgroundSurface = true, radius = 6, inset = 0 }
+local NAV_BAR_SPEC = { role = "navigation", backgroundSurface = true, radius = 6, inset = 0 }
 local TAB_SPEC = { role = "navigation", radius = 6, inset = 2 }
 local ACTIVE_TAB_SPEC = { role = "navigationActive", radius = 6, inset = 2 }
 -- QuestMapFrame sits at HIGH strata over the WorldMap shell. Suppress its

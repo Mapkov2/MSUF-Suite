@@ -625,6 +625,15 @@ function Quests.PaintRow(row, state, implicit)
     ShowColumns(record, true)
 end
 
+function Quests.VisitText(visit)
+    for _, record in pairs(rows) do
+        if record.visible then
+            visit(record.level, "text")
+            visit(record.progress, "text")
+        end
+    end
+end
+
 local function RefreshRows()
     for row, record in pairs(rows) do Quests.PaintRow(row, record.state) end
 end

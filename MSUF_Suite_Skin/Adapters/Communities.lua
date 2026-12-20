@@ -51,7 +51,7 @@ local COLUMN_HEADER_LIMIT = 16
 local SHELL_SPEC = { role = "shell", radius = 8, inset = 0 }
 local POPUP_SPEC = { role = "popup", radius = 8, inset = 0 }
 local PANEL_SPEC = { role = "panel", radius = 6, inset = 0 }
-local NAVIGATION_SPEC = { role = "navigation", radius = 6, inset = 0, keepGlassFill = false }
+local NAVIGATION_SPEC = { role = "navigation", radius = 6, inset = 0, backgroundSurface = true, keepGlassFill = false }
 local CARD_SPEC = { role = "card", radius = 6, inset = 0, keepGlassFill = false }
 local STATUS_SPEC = { role = "status", radius = 4, inset = 1 }
 local NOTE_SPEC = { role = "input", radius = 5, inset = 0 }

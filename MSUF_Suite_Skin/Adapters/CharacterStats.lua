@@ -184,6 +184,7 @@ local function Font(v, font, size, token)
         font:SetFont(v.path, size, saved.flags)
     end
     if readable then saved.appliedPath, saved.appliedSize = v.path, size end
+    saved.token = saved.color and token
     if token and saved.color then
         local r, g, b, a = NS.Theme.GetColor(token)
         local cr, cg, cb, ca = NS.Safety.ReadColor(font, "GetTextColor")
@@ -239,6 +240,7 @@ local function Paint(v)
         end
         local token = record.result and Config().diminishingReturns and Token(record.result)
             or "muted"
+        record.token = token
         if CanStyle(record.meta) then record.meta:SetTextColor(NS.Theme.GetColor("muted")) end
         if CanStyle(record.dr) then record.dr:SetTextColor(NS.Theme.GetColor(token)) end
         if CanStyle(record.accent) then record.accent:SetColorTexture(NS.Theme.GetColor(token)) end
@@ -657,6 +659,21 @@ function Stats.Disable(pane, owner)
     v.host:UnregisterEvent("PLAYER_REGEN_DISABLED")
     v.host:UnregisterEvent("PLAYER_REGEN_ENABLED")
     RestoreNativeStyle(v)
+end
+
+function Stats.VisitColor(key, visit)
+    for _, v in pairs(Stats.views) do
+        if v.active and Visible(v.pane) then
+            for font, saved in pairs(v.fonts) do
+                if saved.token == key then visit(font, "text") end
+            end
+            if key == "muted" then visit(v.helpText, "text") end
+            for _, record in pairs(v.rows) do
+                if key == "muted" then visit(record.meta, "text") end
+                if record.token == key then visit(record.dr, "text") end
+            end
+        end
+    end
 end
 
 function Stats.RefreshFonts()

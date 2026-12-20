@@ -197,7 +197,6 @@ local function SafeNav(nav)
     for _, tab in ipairs(nav.tabs) do if not CanMoveForever(tab) then return false end end
     return true
 end
-
 local function RestoreForeverTabs(state, root)
     local nav = root and foreverNavs[root]
     if not nav or not nav.active or not SafeNav(nav) then return end
@@ -261,7 +260,8 @@ local function PlaceForeverTab(state, root, container, tab, index, visualIndex, 
     parts.label:Show()
     local selectedTab = Field(root, "selectedTab")
     local selected = Public(selectedTab) and selectedTab == index
-    parts.label:SetTextColor(NS.Theme.GetColor(selected and "accent" or "text"))
+    parts.token = selected and "accent" or "text"
+    parts.label:SetTextColor(NS.Theme.GetColor(parts.token))
     parts.rule:SetColorTexture(NS.Theme.GetColor("accent"))
     parts.rule:SetShown(selected)
 end
@@ -788,19 +788,23 @@ function CharacterPanel.Disable(owner)
     -- ControlSkin and Cosmetics owner exactly once through GenericWindows.
     return true
 end
-
 local function RefreshForeverLooks() panel:ForActiveOwners("mode-tabs-theme", RefreshForeverLook) end
 local previousLook
-
+local function RefreshTabColors()
+    for _, parts in pairs(tabParts) do
+        parts.label:SetTextColor(NS.Theme.GetColor(parts.token))
+        parts.rule:SetColorTexture(NS.Theme.GetColor("accent"))
+    end
+end
 NS.Registry.AddListener(CharacterPanel, function(_, domain, key)
     local look = NS.DB and NS.DB.theme and NS.DB.theme.look
     local changed = previousLook ~= look
     previousLook = look
-    if not NS.Client.isForever or (domain ~= "profile" and not changed
-        and not (domain == "theme" and key == "look")) then
-        return
+    if not NS.Client.isForever then return end
+    if domain == "profile" or changed or domain == "theme" and key == "look" then
+        NS.Registry.QueueJob(RefreshForeverLooks)
+    elseif domain == "color" and (key == "text" or key == "accent") then
+        NS.Registry.QueueJob(RefreshTabColors)
     end
-    NS.Registry.QueueJob(RefreshForeverLooks)
 end)
-
 return CharacterPanel

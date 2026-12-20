@@ -165,6 +165,7 @@ local function Labels1() return {
     ["skin:color.card"] = "Card",
     ["skin:theme.windowFocusDimming"] = "Dim inactive windows",
     ["skin:theme.solidSurfaces"] = "Solid backgrounds",
+    ["skin:theme.solidTexture"] = "Background texture",
     ["skin:theme.shellOpacity"] = "Window opacity",
     ["skin:theme.panelOpacity"] = "Content opacity",
     ["skin:theme.controlOpacity"] = "Controls opacity",

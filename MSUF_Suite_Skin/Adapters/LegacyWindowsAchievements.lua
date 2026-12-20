@@ -446,14 +446,8 @@ local function SkinProgressiveMini(group, objectives)
 end
 
 ------------------------------------------------------------------ stats & comparison
-local function IsSurfaceRegion(surface, region)
-    return surface ~= nil and (region == surface.fill or region == surface.edge
-        or region == surface.depth or region == surface.hoverOverlay
-        or region == surface.highlight or region == surface.pushed or region == surface.disabled)
-end
-
 local function ConcealStatTexture(region, group, surface)
-    if not IsSurfaceRegion(surface, region) and Kit.ObjectType(region) == "Texture" then
+    if not Kit.IsSurfaceTexture(surface, region) and Kit.ObjectType(region) == "Texture" then
         Kit.ConcealDecoration(group, region)
     end
 end

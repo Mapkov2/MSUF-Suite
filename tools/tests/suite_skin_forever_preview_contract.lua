@@ -87,7 +87,7 @@ for _, path in ipairs({ "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Ico
     assert(loadfile(install .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", skin)
 end
 skin.Typography = { GetSelection = function() return "font" end,
-    GetSelectionPath = function() return "Alternate.ttf" end }
+    GetSelectionPath = function(key) return key == "trial" and "Trial.ttf" or "Alternate.ttf" end }
 local core = { Suite = {}, Skin = {
     GetWindowCaptionMode = function() return skin.DB.icons.windowActions.glyphMode end,
     GetWindowGripStyle = function() return skin.DB.windowControls.gripStyle end,
@@ -477,4 +477,17 @@ styles.focus({ value = hovered })
 Due()
 styles.focus(nil)
 assert(not due and Painted() == live and skin.DB == liveDB, "closing the list kept the hovered style")
+skin.DB.typography.enabled = true
+P.SkinningEditors.PaintStyle(skin, preview, "trial", "font.face")
+assert(value:GetFont() == "Trial.ttf" and skin.DB == liveDB, "font hover did not paint the preview")
+P.SkinningEditors.PaintStyle(skin, preview, nil, "font.face")
+assert(value:GetFont() == "Alternate.ttf", "font hover did not restore")
+local saved = skin.DB.geometry.radius
+local observed, paint = nil, preview.Paint
+preview.Paint = function() observed = skin.DB.geometry.radius paint() end
+P.SkinningEditors.PaintStyle(skin, preview, 17, "geometry.radius")
+assert(observed == 17 and skin.DB.geometry.radius == saved, "corner radius hover missed the isolated geometry")
+P.SkinningEditors.PaintStyle(skin, preview, nil, "geometry.radius")
+assert(observed == saved)
+preview.Paint = paint
 print("Forever skin preview: true preview, handles, samples, grip drag, artwork, materials, exact settings, dimming and captions passed")

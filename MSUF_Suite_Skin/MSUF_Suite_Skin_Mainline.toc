@@ -122,6 +122,7 @@ Adapters\DamageMeter.lua
 Adapters\EditMode.lua
 Adapters\Communities.lua
 Adapters\MajorWindows.lua
+Adapters\MajorWindowsHousing.lua
 Adapters\MajorWindowsProfessions.lua
 Adapters\MajorWindowsItems.lua
 Adapters\OwnedMicroBarLayout.lua

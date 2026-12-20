@@ -40,7 +40,7 @@ local CONTENT_KEYS = {
 
 local SHELL_SPEC = { role = "shell", radius = 8, inset = 0 }
 local DIALOG_SPEC = { role = "popup", radius = 8, inset = 0 }
-local BATTLE_NET_BAR_SPEC = { role = "navigation", radius = 6, inset = 0, keepGlassFill = false }
+local BATTLE_NET_BAR_SPEC = { role = "navigation", radius = 6, inset = 0, backgroundSurface = true, keepGlassFill = false }
 local CARD_SPEC = {
     role = "card", activeRole = "navigationActive",
     radius = 5, inset = 0, listItem = true,

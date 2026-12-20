@@ -32,9 +32,9 @@ local function NewMark()
     frame:EnableMouse(false)
     frame.tint = frame:CreateTexture(nil, "BACKGROUND")
     frame.tint:SetAllPoints()
-    frame.tint:SetColorTexture(.25, 1, .87, .12)
-    Stroke(frame, 4, 2, .02, .06, .09)
-    Stroke(frame, 2, 1, .30, 1, .85)
+    frame.tint:SetColorTexture(.20, 1, .86, .18)
+    Stroke(frame, 4, 3, .01, .04, .06)
+    Stroke(frame, 2, 2, .30, 1, .85)
     marks[#marks + 1] = frame
     return frame
 end
@@ -48,26 +48,42 @@ end
 
 -- GetRect may return nothing or secret coordinates. Clip to scroll parents
 -- before copying the screen rectangle onto an independent, mouse-free frame.
-local function Rect(safe, region)
+local function Rect(safe, region, text)
     local x, y, w, h = safe.Call(region, "GetRect")
     if not Suite.Finite(x) or not Suite.Finite(y) or not Suite.Finite(w) or not Suite.Finite(h) then return end
     local scale = safe.Read(region, "GetEffectiveScale")
     if not Suite.Finite(scale) or scale <= 0 or w <= 0 or h <= 0 then return end
+    if text then
+        local width = safe.Read(region, "GetStringWidth")
+        if width == 0 then return end
+        local align = safe.Read(region, "GetJustifyH")
+        if Suite.Finite(width) and width > 0 and width < w and align then
+            if align == "RIGHT" then x = x + w - width
+            elseif align == "CENTER" then x = x + (w - width) / 2 end
+            w = width
+        end
+    end
     scale = scale / UIParent:GetEffectiveScale()
     return x * scale, y * scale, (x + w) * scale, (y + h) * scale
 end
 
 local function Mark(region, kind)
     local safe = active.skin.Safety
-    if not safe.CanAccessFrame(region) or not safe.Read(region, "IsVisible") then return end
-    local left, bottom, right, top = Rect(safe, region)
+    if not safe.CanAccessFrame(region) or not safe.Read(region, "IsVisible") or safe.Read(region, "GetAlpha") == 0 then return end
+    local objectType = safe.Read(region, "GetObjectType")
+    local left, bottom, right, top = Rect(safe, region, objectType == "FontString")
     if not left then return end
+    -- Layered regions render with their parent. A default MEDIUM/0 on
+    -- the region itself would put the marker behind a DIALOG window.
     local owner = region
-    if not safe.Read(region, "GetFrameStrata") then owner = safe.Read(region, "GetParent") end
+    if objectType == "FontString" or objectType == "Texture" or objectType == "MaskTexture"
+        or objectType == "Line" or not safe.Read(region, "GetFrameStrata") then
+        owner = safe.Read(region, "GetParent")
+    end
     if not safe.CanAccessFrame(owner) then return end
     local strata, level = safe.Read(owner, "GetFrameStrata"), safe.Read(owner, "GetFrameLevel")
     if not strata or not Suite.Finite(level) or safe.Read(owner, "GetEffectiveAlpha") == 0 then return end
-    local parent = safe.Read(owner, "GetParent")
+    local parent = owner ~= region and owner or safe.Read(owner, "GetParent")
     for _ = 1, 16 do
         if not parent or parent == UIParent then break end
         if not safe.CanAccessFrame(parent) then return end
@@ -98,7 +114,7 @@ local function Mark(region, kind)
         frame:SetSize(w, h)
         frame.x, frame.y, frame.w, frame.h = x, y, w, h
     end
-    frame.tint:SetShown(kind == "fill")
+    frame.tint:SetShown(kind == "fill" or kind == "text")
     frame:Show()
 end
 
@@ -128,15 +144,32 @@ local function GlyphUses(skin, kind, key)
 end
 
 local function TextAndIcons(skin, key)
+    if key == "text" or key == "blizzardYellow" or key == "title" or key == "disabled" then
+        skin.BlizzardYellow.VisitColor(key, Mark)
+    end
+    if key == "text" then
+        skin.GameMenuSkin.VisitLabels(Mark)
+        skin.WorldMapQuests.VisitText(Mark)
+    end
+    skin.CharacterStats.VisitColor(key, Mark)
+    for _, parts in pairs(skin.CharacterPanel.tabParts) do
+        if parts.token == key then Mark(parts.label, "text") end
+        if key == "accent" then Mark(parts.rule) end
+    end
+    for _, owner in pairs(skin.ChatFramesSkin.owners) do
+        for region, state in pairs(owner.textStates) do
+            if state.role == key then Mark(region, "text") end
+        end
+    end
     for region, token in pairs(skin.CharacterDetails.textRoles) do
-        if key == token then Mark(region) end
+        if key == token then Mark(region, "text") end
     end
     for region, record in pairs(skin.QuestText.colors) do
-        if record.role == key then Mark(region) end
+        if record.role == key then Mark(region, "text") end
     end
     for _, owner in pairs(skin.AddonSkinVisuals.owners) do
         for region, record in pairs(owner.textColors) do
-            if record.role == key then Mark(region) end
+            if record.role == key then Mark(region, "text") end
         end
         for region, record in pairs(owner.tints) do
             if record.role == key then Mark(region) end
@@ -154,7 +187,12 @@ local function Widgets(skin, key)
     end
     for set in pairs(skin.AdapterKit.textColorSets) do
         for region, token in pairs(set.roles) do
-            if token == key then Mark(region) end
+            if token == key and skin.AdapterKit.textOwners[region] == set and skin.Safety.CanAccessFrame(region) then
+                -- SimpleHTML paragraph and vertex adapters supply a proxy.
+                local target = region
+                if not skin.Safety.HasMethod(region, "GetRect") then target = Suite.Safety.Field(region, "target") end
+                Mark(target, "text")
+            end
         end
     end
     for region, state in pairs(skin.Checkmarks.states) do
@@ -172,8 +210,6 @@ local function Widgets(skin, key)
         for _, state in pairs(skin.IconSkin.states) do
             if state.linesShown and state.usesThemeBorder then Mark(state.icon) end
         end
-    elseif key == "blizzardYellow" then
-        for region in pairs(skin.BlizzardYellow.directStates) do Mark(region) end
     elseif key == "windowOutline" then
         for _, state in pairs(skin.WindowFocus.records) do
             if state.outline and state.outline:IsShown() or state.roundOutline and state.roundOutline:IsShown() then
@@ -189,7 +225,7 @@ end
 -- the preview already participate in the same index as Blizzard windows.
 local function PreviewTargets(preview, skin, key)
     for _, row in ipairs(preview.labels) do
-        if row.token == key then Mark(row.region) end
+        if row.token == key then Mark(row.region, "text") end
     end
     for _, icon in ipairs(preview.controlIcons) do
         if icon.token == key or icon.token == "blizzardExpand" and key:match("^blizzardExpand") then Mark(icon.texture) end

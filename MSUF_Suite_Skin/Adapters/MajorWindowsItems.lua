@@ -27,6 +27,7 @@ local SOCKET = SurfaceSpec("card", 5, 0, true)
 local SLOT = SurfaceSpec("card", 5, 1, true)
 local PREVIEW_POPUP = SurfaceSpec("popup", 6, 0)
 local FOOTER = SurfaceSpec("navigation", 5, 0)
+FOOTER.backgroundSurface = true
 
 local PRIMARY_BUTTON = {
     role = "button", activeRole = "buttonPrimary",

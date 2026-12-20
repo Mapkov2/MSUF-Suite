@@ -80,9 +80,12 @@ local function LayoutMicro(micro, settings, width)
     local spacing = math.floor(Clamp(settings.spacing, -8, 16, -2) + 0.5)
     local padding = math.floor(Clamp(settings.padding, 0, 16, 6) + 0.5)
     local columns, rows = horizontal and perLine or lines, horizontal and lines or perLine
+    local growth = settings.growth
     for index, button in ipairs(micro.buttons) do
         local line, slot = math.floor((index - 1) / perLine), (index - 1) % perLine
         local column, row = horizontal and slot or line, horizontal and line or slot
+        if growth == "LEFT_DOWN" or growth == "LEFT_UP" then column = columns - 1 - column end
+        if growth == "LEFT_UP" or growth == "RIGHT_UP" then row = rows - 1 - row end
         button.frame:ClearAllPoints()
         button.frame:SetPoint("TOPLEFT", micro.root, "TOPLEFT", column * (size + spacing), -row * (size + spacing))
         button.frame:SetSize(size, size)
@@ -194,8 +197,8 @@ local function PaintToastText(toast, config)
     end
 end
 
-local function PaintToast(toast)
-    local config = P.S.Config(TOAST)
+local function PaintToast(toast, preview)
+    local config = P.PreviewConfig(TOAST, toast.frame, preview.Paint)
     if not config then return end
     local looks = P.Suite.QoLVisualStyles
     local palette = (tonumber(config.look) or 1) > 1 and looks and (looks[config.look - 1] or looks[1])
@@ -451,7 +454,7 @@ function Samples.Layout(preview, top, width)
 end
 
 -- What the samples' layout depends on: a change lays the stage out again.
-local LAYOUT_KEYS = { "orientation", "buttonsPerLine", "buttonSize", "spacing", "padding", "scale", "layoutWidth" }
+local LAYOUT_KEYS = { "orientation", "growth", "buttonsPerLine", "buttonSize", "spacing", "padding", "scale", "layoutWidth" }
 local function LayoutSignature(preview, skin)
     local parts = { preview.stage, tostring(Samples.Shown(preview, skin)), tostring(P.Get(TOAST, "scale")) }
     local settings = skin.DB.icons and skin.DB.icons.microMenu or {}
@@ -462,7 +465,7 @@ end
 -- Repaints the stage's sample (after its layout, when it changed).
 function Samples.Paint(preview, skin)
     local micro, toast, meter, stage = preview.micro, preview.toast, preview.meter, preview.stage
-    if toast and stage == "toast" and ToastShown() then PaintToast(toast) end
+    if toast and stage == "toast" and ToastShown() then PaintToast(toast, preview) end
     local signature = LayoutSignature(preview, skin)
     if preview.samplesLaid ~= signature then
         preview.samplesLaid = signature

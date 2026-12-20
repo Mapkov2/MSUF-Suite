@@ -186,10 +186,10 @@ local function SampleValue(preview, card)
     preview.labels[#preview.labels].value = true
 end
 
-local function PreviewFont(skin)
+local function PreviewFont(skin, selection)
     local config, typography = skin.DB.typography, skin.Typography
     if config and config.enabled and typography then
-        return typography.GetSelectionPath(typography.GetSelection())
+        return typography.GetSelectionPath(selection or typography.GetSelection())
     end
 end
 
@@ -383,12 +383,12 @@ local function Refresh(preview, skin)
     PaintControls(preview, skin)
     preview.samples.Paint(preview, skin)
     if preview.toolbar then preview.toolbar:Refresh() end
-    local font = PreviewFont(skin)
+    if preview.grip then P.S.WindowGrip.PaintSample(preview.grip) end
+    local font = PreviewFont(skin, preview.sampleFont)
     for _, row in ipairs(preview.labels) do
         if row.addonFont and preview.nativeAddonFont then PaintLabel(row, skin, nil) else PaintLabel(row, skin, font) end
     end
 end
-
 -- The sample's state: minimized collapses it to its title bar, maximized
 -- widens it (the grip hides then).
 local function ApplyState(preview)
@@ -657,19 +657,20 @@ local function Layout(preview, fallbackWidth)
         preview.header:SetHeight(height)
     end
 end
-
 -- What a change shows: the window comes back, and the state its part needs.
 local function OnThemeChanged(owner, skin, domain, key)
     if domain == "windowAction" then
         RevealSample(owner)
     elseif key == "hoverStyle" or key == "hoverIntensity" or key == "hover" then
         RevealSample(owner, "controls")
+        owner.hoverLocked = true
         owner.hoverSample:LockHighlight()
     elseif ITEM_BORDER_SETTINGS[key] then
         RevealSample(owner, "item")
     elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
         or domain == "typography" or domain == "profile" then
         RevealSample(owner, key == "controlShape" and "controls" or "content")
+        owner.hoverLocked = nil
         owner.hoverSample:UnlockHighlight()
     elseif domain == "motion" and key == "windowAnimations" then
         skin.Registry.QueueJob(owner.ReplayWindow)
@@ -683,7 +684,6 @@ local function OnThemeChanged(owner, skin, domain, key)
         end
     end
 end
-
 local function TrackPreview(preview, skin)
     local section, ctx = preview.section, preview.ctx
     local function Paint() Refresh(preview, skin) end
