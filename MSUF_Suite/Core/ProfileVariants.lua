@@ -206,7 +206,8 @@ Snapshot = function(source)
                             schema = mt.__proto
                         end
                     end
-                    if not (rget(rule, "automation") or schema.automation) then
+                    -- Only a wrapper can override automation on a separate schema.
+                    if not (rule ~= schema and rget(rule, "automation") or schema.automation) then
                         local checked = CheckValue(rule, value, schema)
                         if checked == nil then return nil, false end
                         values[key] = checked

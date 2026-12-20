@@ -536,12 +536,12 @@ end
 
 -- Some native frames deny addon reads for the current restriction state.
 function Suite.Safety.CanAccessFrame(frame)
-    if not Public(frame) or type(frame) ~= "table" or Suite.Safety.IsForbidden(frame) then return false end
+    if IsSecret(frame) or type(frame) ~= "table" or Suite.Safety.IsForbidden(frame) then return false end
     local check = frame.CanBeAccessedInContext
-    if not Public(check) then return false end
+    if IsSecret(check) then return false end
     if not PublicFunction(check) then return true end
     local allowed = check(frame)
-    return Public(allowed) and allowed == true
+    return not IsSecret(allowed) and allowed == true
 end
 
 -- Reads a public member from a native frame or a plain data table.

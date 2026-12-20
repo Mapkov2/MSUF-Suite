@@ -82,7 +82,10 @@ do
     S.Normalize(profile)
     local modules = profile.suite.modules
     local panel = modules.characterPanel
-    Check(panel.hiddenTabs == "gear,pvp" and panel.hiddenInspectTabs == "compare" and panel.homeTab == "reputation",
+    -- Equipment now has its own switch. Normalize old visibility lists without dropping regular tabs.
+    Check(not panel.showEquipmentTab and not Suite.CharacterHeader.TabVisible(panel, "tab", "gear"),
+        "an old hidden equipment tab became visible")
+    Check(panel.hiddenTabs == "pvp" and panel.hiddenInspectTabs == "compare" and panel.homeTab == "reputation",
         "character tab settings did not survive real profile normalization")
     local bindingModel = Suite.CharacterBindings
     local command = bindingModel.CommandForTab(panel, "custom1")

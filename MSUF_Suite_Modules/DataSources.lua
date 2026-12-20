@@ -4,7 +4,10 @@ local Dispatch, Finite, PublicText = S.Dispatch, S.Finite, S.PublicText
 local IsSecret = NS and NS.IsSecret or function(value) return not S.Public(value) end
 local type, max, abs, floor = type, math.max, math.abs, math.floor
 local MIN_TICK_DELAY = 0.05
-local HasSecret = hasanysecretvalues or function(x, y, z, instance)
+local AnySecret = hasanysecretvalues
+local CheckOne = AnySecret or IsSecret
+local huge = math.huge
+local HasSecret = AnySecret or function(x, y, z, instance)
     return IsSecret(x) or IsSecret(y) or IsSecret(z) or IsSecret(instance)
 end
 
@@ -144,13 +147,29 @@ local worldX, worldY, worldZ, worldInstance
 -- read never poisons the cached snapshot.
 local function StoreValues(saved, ...)
     local count = select("#", ...)
-    for i = 1, count do
-        if not S.Public((select(i, ...))) then return nil end
+    -- Validate the complete tuple before writing into the reusable snapshot.
+    if count == 1 then
+        if CheckOne(...) then return nil end
+    elseif count > 0 then
+        if AnySecret then
+            if AnySecret(...) then return nil end
+        else
+            for i = 1, count do
+                if IsSecret((select(i, ...))) then return nil end
+            end
+        end
     end
     local values = saved and saved.values or { n = 0 }
     local previous = values.n
     values.n = count
-    for i = 1, count do values[i] = (select(i, ...)) end
+    if count == 1 then
+        values[1] = ...
+    elseif count == 3 then
+        -- Durability and location both return three values, including nil holes.
+        values[1], values[2], values[3] = ...
+    else
+        for i = 1, count do values[i] = (select(i, ...)) end
+    end
     for i = count + 1, previous do values[i] = nil end
     return values
 end
@@ -277,11 +296,17 @@ local readers = {
     end,
     durability = function()
         local low, total, maximumTotal = nil, 0, 0
+        local any = AnySecret
         for slot = 1, 19 do
             local current, maximum = GetInventoryItemDurability(slot)
-            if not S.Public(current) or not S.Public(maximum) then return nil end
-            if Finite(current) and Finite(maximum) and current >= 0 and maximum > 0 then
-                current = math.min(current, maximum)
+            if any then
+                if any(current, maximum) then return nil end
+            elseif IsSecret(current) or IsSecret(maximum) then
+                return nil
+            end
+            if type(current) == "number" and current >= 0 and current < huge
+                and type(maximum) == "number" and maximum > 0 and maximum < huge then
+                if current > maximum then current = maximum end
                 local ratio = current / maximum
                 if not low or ratio < low then low = ratio end
                 total, maximumTotal = total + current, maximumTotal + maximum

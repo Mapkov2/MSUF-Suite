@@ -21,21 +21,20 @@ local function ValidText(rule, value)
         and not (rule.color and not (rule.inheritColor and value == "") and (#value ~= 6 or value:find("[^%x]")))
 end
 
-local Finite = NS.Finite
-
--- Every stored number of a history snapshot passes here: keep the math
--- functions as upvalues instead of two table reads per call.
+local Finite, IsSecret = NS.Finite, NS.IsSecret
 local max, min, floor = math.max, math.min, math.floor
-
 local RuleSchema, rawget = NS.RuleSchema, rawget
 local function CheckedValue(rule, value, schema)
     if not rule then return nil, "Invalid setting" end
     schema = schema or RuleSchema(rule)
     local kind = type(value)
     if kind ~= type(schema.default) then return nil, "Invalid setting" end
+    -- Guard all payloads before text checks, arithmetic or custom copies.
+    if IsSecret(value) then return nil, kind == "number" and "Invalid number" or "Invalid setting" end
     if kind == "number" then
-        if not Finite(value) then return nil, "Invalid number" end
-        value = max(schema.min, min(rawget(rule, "max") or schema.max, value))
+        if value - value ~= 0 then return nil, "Invalid number" end
+        local upper = rule ~= schema and rawget(rule, "max") or schema.max
+        value = max(schema.min, min(upper, value))
         return (schema.choices or schema.step == 1) and floor(value) or value
     end
     if kind == "string" and not ValidText(schema, value) then return nil, "Invalid setting text" end
