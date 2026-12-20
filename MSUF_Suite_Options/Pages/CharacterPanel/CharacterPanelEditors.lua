@@ -24,6 +24,7 @@ end
 
 local function StartTab(mod, env, row, spec)
     local data = { kind = "dropdown", id = "homeTab", label = Tr("Main tab"), values = {},
+        previewModule = ID, previewKey = function() return "homeTab" end,
         get = function() return Header().HomeTab(S.Config(ID), PLAYER) end,
         set = function(id) return Write(Header().SetHomeTab(S.Config(ID), id)) end }
     for _, tab in ipairs(Header().Order(S.Config(ID), PLAYER)) do

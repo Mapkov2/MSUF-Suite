@@ -314,6 +314,17 @@ local function Test(initialPreview)
     host:Show()
     if initialPreview then
         assert(paintedMode == "own" and paintedTab == "overview" and height >= 390, "cold full preview did not open")
+        local saved, trial = config.homeTab, setmetatable({}, { __index = config })
+        P.PreviewConfig = function() return trial end
+        P.PreviewChoice = function() return { key = "homeTab" } end
+        for _, tab in ipairs({ "reputation", "pvp" }) do
+            trial.homeTab = tab
+            refresh()
+            assert(paintedTab == tab and config.homeTab == saved, "main tab hover did not preview the tab")
+        end
+        P.PreviewConfig, P.PreviewChoice = P.S.Config, nil
+        refresh()
+        assert(paintedTab == "overview", "main tab hover changed the editor's selected tab")
         assert(toggles["+"]:IsShown() and not toggles["Add content"]:IsShown() and directOrder[1].id == "overview",
             "cold full preview did not offer creation from the main canvas")
         toggles["+"]:Fire("OnClick")

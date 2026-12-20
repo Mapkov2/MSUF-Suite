@@ -534,6 +534,9 @@ local function PaintFullPreview(ui, config, width, resize)
     ShowEditor(ui, not preview, width)
     if not preview then return false end
     local tab, own = ui.selectedTabs[ui.mode], ui.mode == OWN
+    -- A temporary main tab must leave the inspector's selected tab intact.
+    local draft = own and config ~= S.Config(ID) and P.PreviewChoice(ID)
+    if draft and draft.key == "homeTab" then tab = Header.HomeTab(config, TabKind(ui)) end
     local custom = own and Model.Find(config, tab)
     local customID = custom and tab or nil
     if ui.attachedCustom ~= customID or ui.attachedOwn ~= own then ui.custom:DetachPreview() end

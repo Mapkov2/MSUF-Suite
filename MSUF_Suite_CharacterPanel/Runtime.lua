@@ -565,6 +565,7 @@ local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     local reader = PrimeEquipmentReader()
     if kind == INSPECT then Module.nativeJob:Clear() end
     if Module.kind ~= kind or Module.guid ~= guid then Close(true) end
+    if kind == INSPECT and Module.layoutRoot and Module.layoutRoot:IsVisible() then ReleaseNativeLayout() end
     if not Module.ownGear then Module.ownGear = Gear.New() end
     local model = kind == PLAYER and Module.ownGear or Module.inspectGear
     if not reader then model.missingLinks = true end
@@ -611,10 +612,9 @@ local function NativeVisibilityChanged(root, requestedTab)
     Module.nativeJob:Clear()
     Module.nativeFitJob:Clear()
     if Module.kind == PLAYER then Close() end
-    if not Host.InCombat() then
-        local native = Routing.Root()
-        if native and native:IsVisible() then ReleaseNativeLayout() else PrepareNativeLayout(native) end
-    end
+    if Host.InCombat() then return Inspect.Retry() end
+    local native = Routing.Root()
+    if native and native:IsVisible() then ReleaseNativeLayout() else PrepareNativeLayout(native) end
 end
 
 local function FitNative()

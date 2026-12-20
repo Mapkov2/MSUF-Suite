@@ -119,7 +119,9 @@ end
 function View:RefreshAppearance(skin, headerConfig)
     if skin and not skin:IsEnabled() then skin = nil end
     local Shape, shell = NS.Host.Shape, self.surfaces[self.frame]
-    local style = Shape.IsExplicit("character") and Shape.Family("character") == "square" and SQUARE_SHELL or SHELL
+    local trial = self.embedded and headerConfig and headerConfig.uiShape
+    local explicit = trial and trial ~= 1 or not trial and Shape.IsExplicit("character")
+    local style = explicit and Shape.Family("character", trial) == "square" and SQUARE_SHELL or SHELL
     -- A changed shell style is themed again below, like a surface the skin has not themed yet.
     if shell.style ~= style then shell.style, shell.themed = style, false end
     Window.RefreshGlass(self, skin)
@@ -143,7 +145,7 @@ function View:RefreshAppearance(skin, headerConfig)
         end
     end
     Window.SyncGlass(self, true)
-    Window.RefreshRoundedChrome(self)
+    Window.RefreshRoundedChrome(self, trial)
     Window.RefreshOutline(self, headerConfig)
     local reflow, barHeight = RefreshFonts(self), self.reputationHeight
     if reflow and self.tabs then self:SetTabs(self.tabs, self.tab, true) end

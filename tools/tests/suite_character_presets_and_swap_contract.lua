@@ -477,6 +477,7 @@ local function TestPresetsAndBasicPreview(isForever)
             GlobalFontPath = function() return "font" end,
             SetFont = function() end,
         },
+        S = { SetFont = function() end },
         SkinPageKit = { Engine = function() return engine end, LoadedEngine = function() return engine end },
         Combat = function() return false end,
         Get = function(_, k) return suiteCfg[k] end,
@@ -514,6 +515,15 @@ local function TestPresetsAndBasicPreview(isForever)
     ui.host:SetSize(700, 460)
     local h1 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)
     local glassAlpha = ui.basicWindow.bg.color[4]
+    if not isForever then
+        local saved = skinDB.characterDetails.view
+        local trial = { enabled = true, mode = 1, previewCharacterView = "list" }
+        P.CharacterBasicPreview.Paint(ui, trial, 680)
+        assert(not ui.basicWindow.model:IsShown() and skinDB.characterDetails.view == saved, "list hover missed Basic")
+        trial.previewCharacterView = "classic"
+        P.CharacterBasicPreview.Paint(ui, trial, 680)
+        assert(ui.basicWindow.model:IsShown() and skinDB.characterDetails.view == saved, "classic hover missed Basic")
+    end
     skinDB.theme.solidSurfaces = true
     local h2 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)
     local solidAlpha = ui.basicWindow.bg.color[4]

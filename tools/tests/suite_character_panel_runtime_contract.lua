@@ -1959,6 +1959,8 @@ local function Run(forever)
     Event(runtime, "INSPECT_READY", "A")
     Flush()
     assert(not hostedView.frame:IsShown() and runtime.view == runtime.inspectView, "Inspect did not claim its own view")
+    assert(not runtime.layoutRoot and geometryReleased == 1 and not presented,
+        "Inspect exposed the Suite model and equipment anchors on the visible stock CharacterFrame")
     runtime.config.hiddenInspectTabs = "overview"
     runtime:Refresh()
     Flush()
@@ -1971,7 +1973,42 @@ local function Run(forever)
     assert(lastTab == "overview", "restoring Inspect Overview did not reopen its page")
     actions.close()
     Flush()
-    assert(hostedView.frame:IsShown() and CharacterFrame:IsVisible(), "closing Inspect did not resume the already visible character dock")
+    assert(hostedView.frame:IsShown() and CharacterFrame:IsVisible() and runtime.layoutRoot == CharacterFrame
+        and presented == hostedView.frame, "closing Inspect did not resume the already visible character dock")
+    Event(runtime, "PLAYER_REGEN_DISABLED")
+    locked = true
+    RequestInspect("target")
+    InspectFrame:Show()
+    Event(runtime, "INSPECT_READY", "A")
+    Flush()
+    assert(hostedView.frame:IsShown() and presented == hostedView.frame and InspectFrame:IsShown()
+        and geometryReleased == 1, "lockdown exposed the detached player layout")
+    locked = false
+    Event(runtime, "PLAYER_REGEN_ENABLED")
+    Flush()
+    Flush()
+    assert(runtime.kind == "inspect" and not InspectFrame:IsShown() and not runtime.layoutRoot
+        and geometryReleased == 2, "combat exit did not complete the pending handoff")
+    actions.close()
+    Flush()
+    assert(hostedView.frame:IsShown() and presented == hostedView.frame, "lost the player after combat Inspect")
+    Event(runtime, "PLAYER_REGEN_DISABLED")
+    locked = true
+    RequestInspect("target")
+    InspectFrame:Show()
+    Event(runtime, "INSPECT_READY", "A")
+    Flush()
+    Press("C")
+    assert(runtime.kind == "inspect" and not CharacterFrame:IsVisible() and geometryReleased == 2,
+        "closing the player in combat did not resume the confirmed inspection")
+    context.CheckCustom(runtime)
+    locked = false
+    Event(runtime, "PLAYER_REGEN_ENABLED")
+    Flush()
+    actions.close()
+    Flush()
+    assert(not CharacterFrame:IsVisible() and not runtime.kind, "Inspect reopened a player window closed in combat")
+    Press("C")
     if forever then
         if not CharacterFrame:IsShown() then Press("C") end
         actions.tab("overview")
@@ -1988,7 +2025,7 @@ local function Run(forever)
     runtime.config.mode = 1
     runtime:Refresh()
     assert(CharacterFrame:IsVisible() and not hostedView.frame:IsShown() and not callbacks.INSPECT_READY
-        and geometryReleased == 1 and lastWindowAction == "release",
+        and geometryReleased == 3 and lastWindowAction == "release",
         "Basic stopped the native Character window or kept the custom geometry")
     Press("C")
     assert(not CharacterFrame:IsVisible() and not hostedView.frame:IsShown(), "Basic retained the Suite view")
@@ -2378,5 +2415,5 @@ end
 
 Run(false)
 Run(true)
-assert(context.nativeHides == 20) -- nine completed handoffs and one deferred close per client
+assert(context.nativeHides == 24) -- eleven completed handoffs and one deferred close per client
 print("Character Panel: both clients, audit navigation, native equipment sets, Inspect comparison and native-hosted combat model and equipment passed")

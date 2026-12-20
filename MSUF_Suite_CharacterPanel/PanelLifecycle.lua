@@ -247,7 +247,12 @@ function Inspect.Current()
         return
     end
     Module.context:RemoveEvent("INSPECT_READY")
-    if NS.Host.InCombat() then Module.context:Cancel(Inspect.Cancel) end
+    if NS.Host.InCombat() then
+        Module.context:Cancel(Inspect.Cancel)
+        -- The hosted player view owns protected model and equipment anchors.
+        -- Keep both windows intact until Character closes or lockdown ends.
+        if not pending.presented and Module.layoutRoot and Module.layoutRoot:IsVisible() then return end
+    end
     return unit, identity, pending.presented
 end
 

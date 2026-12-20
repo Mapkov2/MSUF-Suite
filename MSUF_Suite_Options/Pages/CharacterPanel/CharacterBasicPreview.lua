@@ -126,7 +126,7 @@ end
 
 local function Text(parent, size, align)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    P.Suite.SetFont(fs, P.Suite.GlobalFontPath(), size, "")
+    P.S.SetFont(fs, P.Suite.GlobalFontPath(), size, "")
     fs:SetJustifyH(align or "LEFT")
     fs:SetWordWrap(false)
     return fs
@@ -255,7 +255,7 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         widget.ench:ClearAllPoints()
         local isMissing = entry[5] == "No ench."
         SetTextColor(widget.ench, isMissing and pal.danger or pal.success)
-        widget.ench:SetText(wide and (isMissing and "! Missing enchant" or "✓ Enchanted") or entry[5])
+        widget.ench:SetText(wide and (isMissing and "! " .. Tr("Missing enchant") or Tr("Enchanted")) or entry[5])
         local rightSide = side == "right"
         widget.ench:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + 5), wide and -14 or -2)
         widget.ench:SetJustifyH(rightSide and "RIGHT" or "LEFT")
@@ -492,6 +492,7 @@ function Basic.Paint(ui, config, width, onPart)
         ui.basicWindow:SetPoint("TOP")
     end
     local state = SkinState()
+    state.view = config.previewCharacterView or state.view
     state.enabled = config.enabled ~= false
     local isInspect = ui.mode == "inspect"
     local sample = ui.sample and ui.sample[ui.mode]

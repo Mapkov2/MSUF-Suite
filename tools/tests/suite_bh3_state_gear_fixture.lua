@@ -32,12 +32,14 @@ local NS = {
         GetProtection = function() return nil end,
     },
     Surface = { SkinOwnedButton = function() return {} end, SetVisible = function() end },
-    Theme = { GetColor = function() return 1, 1, 1, 1 end, GetMaterialOpacity = function() return 1 end },
-    Materials = { input = {} },
+    path = "", Client = { isForever = false },
     L = setmetatable({}, { __index = function(_, k) return k end }),
     EquipmentInfo = { AddTooltip = function() end },
     CharacterDetails = { views = {} },
 }
+for _, file in ipairs({ "Defaults", "DefaultsLooks", "Registry", "Theme" }) do
+    assert(loadfile(root .. "MSUF_Suite_Skin/Core/" .. file .. ".lua"))("MSUF_Suite_Skin", NS)
+end
 ITEM_QUALITY_COLORS = { [4] = { r = 1, g = 0, b = 1 } }
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 GameTooltip = Mock("GameTooltip")
@@ -48,8 +50,9 @@ assert(loadfile(root .. "MSUF_Suite_Skin/Adapters/GearGeometry.lua"))("MSUF_Suit
 local Gear = assert(loadfile(root .. "MSUF_Suite_Skin/Adapters/GearAnnotations.lua"))("MSUF_Suite_Skin", NS)
 
 local function Run(kind, inlineGear)
-    NS.DB = { characterDetails = { view = "modern", enabled = true, expanded = true,
-        styleEQoL = true, inlineGear = inlineGear, wideLayout = true } }
+    NS.DB = NS.CopyValue(NS.Defaults)
+    NS.DB.characterDetails = { view = "modern", enabled = true, expanded = true,
+        styleEQoL = true, inlineGear = inlineGear, wideLayout = true }
     local v = { kind = kind, host = Mock("host"), rows = {}, unit = kind == "inspect" and "target" or "player" }
     local row = { slot = 1, slotName = "HeadSlot",
         audit = { link = "item:1::", name = "Helm", itemLevel = 700, quality = 4, enchantApplicable = true } }

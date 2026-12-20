@@ -147,12 +147,12 @@ local function RoundedChromeRegions(view)
     return regions
 end
 
-function Window.RefreshRoundedChrome(view)
+function Window.RefreshRoundedChrome(view, trial)
     local skin = NS.Host.Skin
     if not skin or not skin.GetRoundedWindowGeometry then return end
     -- STYLE > Shapes (Character panel): its own shape, else the Skin's Round all windows, else the global family.
     -- The Suite draws this chrome, themed or plain, so it follows Shapes even with Blizzard-window skinning off.
-    local geometry = NS.Host.ShapeArt.WindowFor("character")
+    local geometry = NS.Host.ShapeArt.WindowFor("character", trial)
     if geometry == view.roundedGeometry then
         view.roundedPending = nil
         return

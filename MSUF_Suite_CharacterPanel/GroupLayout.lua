@@ -577,7 +577,8 @@ function Layout.SetReputationStyle(view, config, accent)
     end
     local changed = NS.Suite.CharacterHeader.UpdateReputationColors(palette, config, unpack(accent))
     -- STYLE > Shapes (Character panel): the bars as controls of the family; nil while square.
-    local shape = NS.Host.Shape.Family("character") ~= "square" and NS.Host.ShapeArt.ControlFor("character", height)
+    local trial = view.embedded and config.uiShape
+    local shape = NS.Host.Shape.Family("character", trial) ~= "square" and NS.Host.ShapeArt.ControlFor("character", height, trial)
         or nil
     if view.reputationHeight == height and view.reputationShape == shape and not changed then return end
     view.reputationHeight, view.reputationShape = height, shape
