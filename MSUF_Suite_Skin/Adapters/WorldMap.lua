@@ -24,7 +24,7 @@ local Field = Safety.Field
 local Kit = NS.AdapterKit
 local Fade = Kit.Fade
 local FadeFields = Kit.FadeFields
-local Attach = Kit.Attach
+local Attach = Kit.Reconcile
 local SkinControl = Kit.SkinControl
 
 local SHOW_CALLBACK = "WorldMapOnShow"
@@ -84,23 +84,27 @@ local TITLE_SPEC = { role = "navigation", radius = 6, inset = 0 }
 local NAV_BAR_SPEC = { role = "navigation", radius = 6, inset = 0 }
 local TAB_SPEC = { role = "navigation", radius = 6, inset = 2 }
 local ACTIVE_TAB_SPEC = { role = "navigationActive", radius = 6, inset = 2 }
--- QuestMapFrame and its display-mode children are full-area wrappers over
--- the WorldMap shell. Their native parchment is faded, but another material
--- fill at every level would compound Glass back to near-opaque.
-local QUEST_LOG_SPEC = { role = "panel", radius = 8, inset = 0, fillVisible = false }
+-- QuestMapFrame sits at HIGH strata over the WorldMap shell. Suppress its
+-- fill under Glass compositing to avoid compounding, while keeping a solid
+-- panel backing behind Quests, Details, Events and MapLegend when solid.
+local QUEST_LOG_SPEC = { role = "panel", radius = 8, inset = 0, keepGlassFill = false }
 local QUEST_PANEL_SPEC = { role = "panel", radius = 6, inset = 0, fillVisible = false }
 local STORY_SPEC = { role = "card", radius = 4, inset = 1, listItem = true }
 local REWARDS_SPEC = { role = "card", radius = 4, inset = 0 }
 
 local WINDOW_BUTTON_SPEC = { role = "button", radius = 4, inset = 2 }
-local NAV_BUTTON_SPEC = {
-    role = "navigation",
-    activeRole = "navigationActive",
-    radius = 6,
-    pillHeight = 24,
-    inset = 1,
-    regions = { "selected" },
-}
+local function NavButtonSpec(active)
+    return NS.ControlSkin.MarkFixedButtonSpec({
+        active = active,
+        role = "navigation",
+        activeRole = "navigationActive",
+        radius = 6,
+        pillHeight = 24,
+        inset = 1,
+        regions = { "selected" },
+    })
+end
+local NAV_BUTTON_SPEC, ACTIVE_NAV_BUTTON_SPEC = NavButtonSpec(false), NavButtonSpec(true)
 local MENU_ARROW_SPEC = { role = "button", radius = 4, pillHeight = 20, inset = 4 }
 local OVERFLOW_SPEC = { role = "button", radius = 4, inset = 3 }
 local OVERLAY_SPEC = {
@@ -164,6 +168,15 @@ local function OnQuestRowVisibilityChanged(row)
     if record and record.enabled then NS.Registry.QueueJob(record.repaint) end
 end
 
+-- Closing the map hides every pooled row. Only a plate that was actually
+-- shown needs to follow the hide, including Blizzard's map-pin highlight.
+local function OnQuestRowHidden(row)
+    local record = questHovers[row]
+    if not record or not record.enabled or not record.visible then return end
+    if NS.Client.isForever then NS.Registry.QueueJob(record.repaint)
+    else PaintQuestHover(row) end
+end
+
 local function OnQuestHoverTheme(_, domain)
     if domain == "color" or domain == "theme" or domain == "profile" or domain == "appearance" then
         RefreshQuestHovers()
@@ -189,7 +202,7 @@ local function EnsureQuestHover(row, state)
         row:HookScript("OnLeave", PaintQuestHover)
         -- Native pool resets can show or hide rows during the map open stack.
         local onVisibility = NS.Client.isForever and OnQuestRowVisibilityChanged or PaintQuestHover
-        Safety.HookScript(row, "OnHide", onVisibility)
+        Safety.HookScript(row, "OnHide", OnQuestRowHidden)
         Safety.HookScript(row, "OnShow", onVisibility)
     end
     record.state = state
@@ -257,10 +270,7 @@ local CAMPAIGN_SCROLL_ART = { "TopShadow", "BottomShadow" }
 local EVENTS_SCROLL_ART = { "Background" }
 
 local function SkinNavButton(state, button, active)
-    -- The active flag is copied by ControlSkin before this shared spec changes.
-    NAV_BUTTON_SPEC.active = active
-    SkinControl(state, button, NAV_BUTTON_SPEC)
-    NAV_BUTTON_SPEC.active = nil
+    SkinControl(state, button, active and ACTIVE_NAV_BUTTON_SPEC or NAV_BUTTON_SPEC)
     -- NavButtonTemplate's tiled normal texture is anonymous and otherwise
     -- remains above the replacement material. Arrow and menu glyph textures
     -- are separate and remain semantic.
@@ -344,8 +354,8 @@ local function SkinQuestRow(row, state, generation)
         NS.GenericWindows.RefreshDescendant(row, state.owner, QUEST_ROW_MODE)
         return
     end
-    state.questRows[row] = generation
-    NS.GenericWindows.ApplyDescendant(row, state.owner, QUEST_ROW_MODE)
+    local applied, complete = NS.GenericWindows.ApplyDescendant(row, state.owner, QUEST_ROW_MODE)
+    if applied and complete then state.questRows[row] = generation end
 end
 
 -- Bounded and allocation-free: Blizzard's pools enumerate their active rows.
@@ -484,11 +494,17 @@ function WorldMapSkin:OnQuestLogModeChanged()
     else PaintQuestLogMode() end
 end
 
+local function RefreshMapControls()
+    for frame, state in pairs(activeFrames) do
+        if state.active then NS.WindowControls.RefreshFrame(frame) end
+    end
+end
+
 local function MapDisplayChanged()
     -- The initial display state can change inside WorldMapMixin:OnShow,
     -- before the protected emote and before Blizzard finishes its layout.
-    if NS.Client.isForever then NS.Registry.QueueJob(NS.WindowControls.Refresh)
-    else NS.WindowControls.Refresh() end
+    if NS.Client.isForever then NS.Registry.QueueJob(RefreshMapControls)
+    else RefreshMapControls() end
 end
 
 local function RegisterCallbacks()

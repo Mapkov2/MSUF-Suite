@@ -59,7 +59,9 @@ local function PaintRow(row, turnIn)
     card.active, card.generation = true, generation
     NS.Cosmetics.FadeDecoration(namePlate, card)
     if Kit.ParentIs(border, row) then Kit.SkinItemIcon(row, card, icon, border, true, true) end
-    card.fill:SetColorTexture(NS.Theme.GetColor("card"))
+    local r, g, b, a = NS.Theme.GetColor("card")
+    if NS.Theme.IsSolidScope("mapQuests") then a = 1 end
+    card.fill:SetColorTexture(r, g, b, a)
     card.line:SetColorTexture(NS.Theme.GetColor("accent"))
     card.fill:Show()
     MarkSelection(row, card, turnIn)
@@ -102,6 +104,13 @@ function Cards.Paint()
 end
 
 local queued = false
+
+-- The shell and native rewards can both refresh in one frame. A pending
+-- native pass will read the final selection, including late pool changes.
+function Cards.Refresh()
+    if not queued then Cards.Paint() end
+end
+
 local function PaintAfterNative()
     queued = false
     Safety.Dispatch(Cards.Paint)

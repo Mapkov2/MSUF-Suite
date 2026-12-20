@@ -15,7 +15,7 @@ local function Run(flavor)
     NS.DB.skins = {}
     NS.Registry.QueueJob = function(callback) jobs[callback] = true end
     NS.Registry.NotifyListeners = Noop
-    NS.WindowControls = { TrackFocus = Noop, Attach = Noop, DisableOwner = Noop, Refresh = Noop }
+    NS.WindowControls = { TrackFocus = Noop, Attach = Noop, DisableOwner = Noop, RefreshFrame = Noop }
     NS.WindowControlPolicy = { IsAnimationWindow = function(frame)
         return not forever and frame == WorldMapFrame
     end }
@@ -37,7 +37,8 @@ local function Run(flavor)
         painted[target] = spec
         return { spec = spec }
     end, SetVisible = Noop }
-    NS.ControlSkin = { ApplyButton = function() return {} end }
+    NS.Surface.Ensure = NS.Surface.Attach
+    NS.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end, ApplyButton = function() return {} end }
     EventRegistry = Frame()
     QuestLogQuests_Update = nil
     Load("Adapters/AdapterKit.lua")
@@ -47,6 +48,7 @@ local function Run(flavor)
     Load("Rendering/CollapseCollections.lua")
     NS.CommunitiesSkin = {}
     NS.ForeverGroupFinder = { IsActivityList = function() return false end }
+    NS.GenericWindows.IsPrivateMenuBranch = Noop
     Load("Rendering/MenuMotion.lua")
     Load("Adapters/WorldMapQuests.lua")
     Load("Adapters/WorldMap.lua")

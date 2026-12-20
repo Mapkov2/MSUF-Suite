@@ -17,6 +17,19 @@ local material = { "TopTileStreaks", "PortraitOverlay", "MaterialTopLeft", "Mate
 local pieces = { "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "TopLeftCorner", "TopRightCorner",
     "BottomLeftCorner", "BottomRightCorner", "Center" }
 local owners, bands = {}, {}
+local colors = Kit.WeakSet()
+local function Tint(texture, r, g, b, a)
+    local last = colors[texture]
+    if Safety.Public(r) and Safety.Public(g) and Safety.Public(b) and Safety.Public(a) then
+        if not last then last = {} colors[texture] = last end
+        if last[1] == r and last[2] == g and last[3] == b and last[4] == a then return end
+        texture:SetColorTexture(r, g, b, a)
+        last[1], last[2], last[3], last[4] = r, g, b, a
+    else
+        colors[texture] = nil
+        texture:SetColorTexture(r, g, b, a)
+    end
+end
 local art = Kit.WeakSet()
 local enabled, hooked, status, paints = false, false, "inactive", 0
 local paintQueued = false
@@ -68,14 +81,16 @@ local function Band(key, point, offset, height, token)
         bands[key] = texture
     end
     local r, g, b = NS.Theme.GetColor(token)
-    texture:SetColorTexture(r, g, b, 1)
-    texture:Show()
+    Tint(texture, r, g, b, 1)
+    if Safety.Read(texture, "IsShown") ~= true then texture:Show() end
 end
 
 local function PaintShell()
     local surface = NS.Registry.GetSurface(QuestFrame)
     local spec = surface and surface.spec or ROOT_SPEC
-    if not NS.Surface.Attach(QuestFrame, spec) then return false end
+    if spec == ROOT_SPEC then
+        if not NS.Surface.Ensure(QuestFrame, spec, nil, true) then return false end
+    elseif not NS.Surface.Attach(QuestFrame, spec) then return false end
     Dress(QuestFrame)
     local inset = Safety.Field(QuestFrame, "Inset")
     if Kit.ParentIs(inset, QuestFrame) and Safety.CanDecorate(inset, not NS.IsCombatLocked()) then Dress(inset) end
@@ -121,9 +136,9 @@ local function PaintPage(page, controls)
     if backing then
         local r, g, b, a = NS.Theme.GetColor("background")
         -- As a surface fill: the color's own opacity too, unless backgrounds are solid.
-        if NS.DB.theme.solidSurfaces == true then a = 1 end
-        backing:SetColorTexture(r, g, b, a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel")))
-        backing:Show()
+        if NS.Theme.IsSolidScope("mapQuests") then a = 1 end
+        Tint(backing, r, g, b, a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel"), "mapQuests"))
+        if Safety.Read(backing, "IsShown") ~= true then backing:Show() end
     end
     local scroll = Safety.Field(_G, controls[1])
     local bar = scroll and Safety.Field(scroll, "ScrollBar")
@@ -150,7 +165,7 @@ local function Paint()
         end
     end
     if not locked then NS.QuestText.Refresh() end
-    NS.QuestRewardCards.Paint()
+    NS.QuestRewardCards.Refresh()
     status, paints = "painted", paints + 1
 end
 
@@ -176,7 +191,9 @@ local function HookWindow()
     end
     hooksecurefunc("QuestFrame_SetMaterial", Window.Refresh)
     NS.Registry.AddListener(Window, function(_, domain)
-        if domain == "theme" or domain == "color" or domain == "profile" then Window.Refresh() end
+        if domain == "theme" or domain == "color" or domain == "profile" or domain == "appearance" then
+            Window.Refresh()
+        end
     end)
     hooked = true
 end

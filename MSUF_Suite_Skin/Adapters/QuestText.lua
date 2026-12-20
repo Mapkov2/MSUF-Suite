@@ -776,7 +776,8 @@ function QuestText.Deactivate(root, owner)
 end
 
 function QuestText.Refresh()
-    PaintCurrent()
+    -- A page builder already queued the final owner and colour check.
+    if not settleQueued then PaintCurrent() end
 end
 
 NS.Registry.AddListener(QuestText, function(_, domain)

@@ -423,9 +423,10 @@ local function Run(flavor)
     NS.Theme = { GetColor = function() return color, 0.6, 0.8, 1 end,
         GetMaterialOpacity = function() return opacity end }
     NS.L = setmetatable({}, { __index = function(_, key) return key end })
-    local captionRefreshes = 0
+    local captionRefreshes, refreshedMap = 0, nil
     NS.WindowControls = { TrackFocus = Noop, Attach = Noop, DisableOwner = Noop,
-        Refresh = function() captionRefreshes = captionRefreshes + 1 end }
+        Refresh = function() error("map-only change refreshed all windows") end,
+        RefreshFrame = function(frame) captionRefreshes, refreshedMap = captionRefreshes + 1, frame end }
     NS.Checkmarks.TrackControlTree = Noop
     NS.QuestText = { Activate = Noop, Deactivate = Noop }
     NS.Registry.NotifyListeners = function(domain)
@@ -445,7 +446,8 @@ local function Run(flavor)
     end
     NS.Surface = { Attach = function(_, spec) return { spec = spec } end, SetVisible = Noop }
     local searchSkins, buttonSkins = {}, {}
-    NS.ControlSkin = {
+    NS.Surface.Ensure = NS.Surface.Attach
+    NS.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end,
         ApplySearchBox = function(box, _, spec) searchSkins[box] = spec return {} end,
         ApplyButton = function(button) buttonSkins[button] = true return {} end,
     }
@@ -600,6 +602,22 @@ local function Run(flavor)
     NS.Registry.NotifyListeners("theme")
     Check(not row.plate.shown, "theme repaint revived a departed row's highlight")
     row.mouseOver = false
+    do
+        local reads, forbidden = 0, row.IsForbidden
+        row.IsForbidden = function(self) reads = reads + 1 return forbidden(self) end
+        HoldSkinJobs()
+        row:Hide()
+        Check(not next(skinJobs) and reads == 0, "inactive quest hovers repainted on hide")
+        FlushSkinJobs()
+        row.IsForbidden = forbidden
+        row.HighlightTexture:Show()
+        row:Show()
+        row:Fire("OnShow")
+        Check(row.plate.shown, "row show missed the map highlight")
+        row:Hide()
+        Check(not row.plate.shown, "closing a highlighted row left the plate visible")
+        row:Show()
+    end
     row.HighlightTexture:Show()
     QuestLogQuests_Update()
     Check(row.plate.shown, "map-pin hover lost native quest-row callout")
@@ -650,7 +668,8 @@ local function Run(flavor)
         row:Fire("OnShow")
         Check(not row.plate.shown, "pooled quest row repainted inline during native OnShow")
         FlushSkinJobs()
-        Check(captionRefreshes == beforeSizeChange + 1, "map size changes did not settle window controls once")
+        Check(captionRefreshes == beforeSizeChange + 1 and refreshedMap == map,
+            "map size changes did not settle just the map controls once")
         Check(searchSkins[search] and not row.plate.shown, "deferred mode paint revived a departed row's highlight")
         row:Fire("OnEnter")
         Check(row.plate.shown, "native hover did not highlight the shown row")

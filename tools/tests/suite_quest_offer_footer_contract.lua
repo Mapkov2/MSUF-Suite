@@ -371,8 +371,13 @@ NS.QuestWindow.Activate(q, owner)
 locked = true
 q:Show()
 QuestFrame_SetMaterial()
+local passes, paint = 0, NS.QuestRewardCards.Paint
+NS.QuestRewardCards.Paint = function(...) passes = passes + 1 return paint(...) end
+QuestInfo_ShowRewards()
 NextFrame()
 NextFrame()
+NS.QuestRewardCards.Paint = paint
+Check(passes == 1, "shell and pending native rewards repeated their row pass")
 Check(NativeCovered(goodbye) and NS.Registry.GetSurface(goodbye).visible ~= false,
     "first combat greeting exposed its native Goodbye button")
 for _, piece in ipairs({goodbye.Left, goodbye.Middle, goodbye.Right}) do
