@@ -3,8 +3,10 @@ local root = assert(arg[1]):gsub("\\", "/")
 local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
 local flavor = arg[2] or "Mainline"
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local options = ...
 local mw = MenuWorld.Open(host, flavor, { locale = "deDE", clientScriptBindings = true,
     beforeCore = function(world)
+        if type(options) == "table" and options.nativeUnitInputs then MenuWorld.InstallNativeUnitInputs(world) end
         world.widgets.Methods.SetParent = function(self, parent)
             if self.parent == parent then return end
             if self.parent then

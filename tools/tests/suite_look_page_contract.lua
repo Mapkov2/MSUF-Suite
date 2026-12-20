@@ -298,17 +298,36 @@ Check(shellPaints == 1, "the paint after a tab change did not paint the parts li
 local view = M.GetPersistentMenuStateTable and M.GetPersistentMenuStateTable("editorView")
 local function Choose(order)
     local choose, open = nil, M.Widgets.OpenDropdown
-    M.Widgets.OpenDropdown = function(_, _, _, callback) choose = callback end
+    M.Widgets.OpenDropdown = function(_, items, _, callback)
+        Check(#items == 2 and items[2].value == "center", "looks must offer two visible panels")
+        choose = callback
+    end
     Click(ui.layoutButton)
     M.Widgets.OpenDropdown = open
     choose(order)
-    local step = ui.orderMotion and ui.orderMotion:GetScript("OnUpdate")
-    if step then step(ui.orderMotion, 1) end
+    if ui.orderMotion then M.Widgets.PlayLayoutMotion(ui.orderMotion, true) end
 end
 if ui.layoutButton and view then
     local initial = view.order
     shell:SetActive(true)
-    Choose("previewPartsSettings")
+    local button, widgets = ui.layoutButton, M.Widgets
+    local isOpen = widgets.IsDropdownOpen
+    widgets.IsDropdownOpen = function(owner) return owner == button end
+    local after, preview = M.MenuTimer.After
+    M.MenuTimer.After = function(_, callback) preview = callback return { Cancel = function() preview = nil end } end
+    button._msuf2DropdownFocus({ value = "center" })
+    M.MenuTimer.After = after
+    assert(preview, "missing hover callback")()
+    local motion = assert(ui.orderMotion, "hover did not start a motion")
+    widgets.PlayLayoutMotion(motion, true)
+    ui:Paint()
+    Check(view.order == initial and Edge(ui.previewColumn) == 0 and Edge(shell.frame) > 0,
+        "repaint lost the temporary preview or hover changed the saved order")
+    button._msuf2DropdownFocus(nil)
+    widgets.PlayLayoutMotion(motion, true)
+    widgets.IsDropdownOpen = isOpen
+    Check(view.order == initial and Edge(shell.frame) == 0 and Edge(ui.previewColumn) > 0, "cancel lost the original layout")
+    Choose("center")
     Check(Edge(ui.previewColumn) == 0 and Edge(shell.frame) == ui.columns.preview + cols.gap,
         "a Layout order change left the looks under the preview")
     Choose("right")

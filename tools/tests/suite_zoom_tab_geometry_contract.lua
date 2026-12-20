@@ -67,6 +67,45 @@ local function CheckButton(button, page)
     checks = checks + 1
 end
 
+-- At narrow widths the CDM substitutes one selector for the whole bar strip.
+-- Capture only the menu presentation. Exercise its button, choices and navigation.
+local function CheckBarChoices(button)
+    local page, ui = P.CDMPage, P.CDMPage.ui
+    local open, choices, choose = P.W.OpenDropdown
+    P.W.OpenDropdown = function(owner, items, selected, pick)
+        assert(owner == button and selected == ui.scope, "stale compact bar selection")
+        choices, choose = items, pick
+    end
+    F.MenuWorld.FireScript(button, "OnClick", "LeftButton")
+    P.W.OpenDropdown = open
+    assert(choices and choices[1].value == "all" and choices[1].text == P.Tr("All bars"), "missing All bars")
+    local expected = 1
+    for _, slot in ipairs(P.Suite.CDM.SLOTS) do
+        if page.Listed(slot.key) then
+            expected = expected + 1
+            local item = choices[expected]
+            assert(item and item.value == slot.key and item.text == page.BarName(slot.key), "missing CDM bar " .. slot.key)
+        end
+    end
+    assert(#choices == expected and expected >= 3, "unexpected CDM choices")
+    local custom = false
+    for index = #choices, 1, -1 do
+        local slot = choices[index].value
+        if slot == "c1" then custom = true end
+        choose(slot)
+        assert(ui.scope == slot, "dropdown did not open CDM bar " .. slot)
+        if button:IsVisible() then
+            local label = slot == "all" and P.Tr("All bars") or page.ShortName(slot)
+            assert(P.HM.GetControlLabel(button):GetText() == label, "wrong compact CDM label " .. slot)
+            CheckButton(button, page.PAGE)
+        else
+            CheckButton(slot == "all" and ui.allTab or ui.chips[slot], page.PAGE)
+        end
+    end
+    assert(custom, "compact CDM lost the custom bar")
+    return #choices
+end
+
 -- The Minimap page has no tabs (one accordion list), so it has no segment choices to audit here.
 -- The Chat page runs on the editor shell (Basics|All, All|On only); suite_editor_shell_contract audits the shell.
 -- Buff Reminders is audited with its three homes tabs and the view switch of its preview toolbar.
@@ -111,7 +150,9 @@ local function Audit(page, width)
         if extra and extra:IsVisible() then
             CheckButton(extra, page)
             count, compact = count + 1, compact + 1
-            if overflow then
+            if page == "suite_cooldownManager" then
+                count = count + CheckBarChoices(extra)
+            elseif overflow then
                 -- Selecting an overflow item replaces the caption. Check each hidden choice at this zoom.
                 local bar = P.EditorRegistry.Module("actionbars").nav.ui.selector
                 local width, seen = extra:GetWidth(), 0
@@ -137,7 +178,7 @@ local function Audit(page, width)
         assert(count > before, "no visible selectors at this zoom on " .. page)
     end
     assert(count >= 9, "fixture did not visit the selectors on " .. page)
-    if page == "suite_cooldownManager" then
+    if page == "suite_cooldownManager" and width == 1400 then
         assert(P.CDMPage.ui.chips.c1:IsVisible() and P.CDMPage.ui.chips.c1.chevron, "custom chip was not audited")
     end
     if width == 720 or width == 1100 then assert(compact > 0, "compact selector was not audited on " .. page) end

@@ -735,55 +735,38 @@ end
 
 ------------------------------------------------------------------ editor shell pages
 -- Look column for shared editor shell pages: replaces the parts list and settings while active.
--- The columns a Layout order change is heading to (8.0 host: ui.orderMotion slides the columns without a layout;
--- its channels' targets are the parts list, settings and preview left edges), else the laid out ones.
-function Page.OrderTarget(ui)
-    local columns, driver = ui.columns, ui.orderMotion
-    if not (columns and driver and driver.order) then return columns end
-    local channels, target = driver.channels, ui.looksTarget or {}
-    ui.looksTarget = target
-    for key, value in pairs(columns) do target[key] = value end
-    target.listX, target.inspectorX, target.previewX = channels[1].target, channels[2].target, channels[3].target
-    return target
-end
-
-local function FollowShell(page, columns)
+local function FollowShell(page)
     local ui = page.shell
-    columns = columns or ui.columns
+    local columns = ui.columns
     if not page.active or not columns then return end
     ui.elementPanel:Hide()
     ui.inspector:Hide()
-    local _, _, previewX = page:Place(columns, 0, columns.stacked and columns.visible + columns.gap or 0)
-    local column = ui.previewColumn
-    if column and not columns.stacked then
-        column:ClearAllPoints()
-        column:SetPoint("TOPLEFT", ui.body, "TOPLEFT", previewX, 0)
-        column:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", previewX, 0)
-        column:SetWidth(columns.preview)
-    end
+    page:Place(columns, 0, columns.stacked and columns.visible + columns.gap or 0)
+    P.EditorTopBar.BindPair(ui, page.frame)
 end
 
 function Page.AttachShell(ui, spec)
     local page = Page.New(ui.body, spec)
     page.shell, ui.lookPage = ui, page
+    -- Earlier three-column hosts only call shiftPreview during a slide.
+    local shell = HM.EditorShell
+    if shell and shell.DynamicLayoutButton and not shell.PairPosition then
+        local shift = ui.shiftPreview
+        function ui:shiftPreview(x)
+            if page.active then return self:shiftPair(shell.PreviewFirst() and 1 or 0) end
+            if shift then return shift(self, x) end
+            local column = self.previewColumn
+            column:ClearAllPoints()
+            column:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, 0)
+            column:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", x, 0)
+        end
+    end
     -- Every shell layout (size, Layout button order, host or fallback) ends in ui:Paint().
     local paint = ui.Paint
     function ui:Paint(...)
         -- The parts list and the settings are hidden under the looks: they paint when they come back.
         if not page.active and not page.quiet then paint(self, ...) end
         FollowShell(page)
-    end
-    -- A Layout order change slides the preview column without a layout (8.0 host): the looks go to the order's
-    -- places at once; otherwise the preview column slides as the host does it.
-    local shift = ui.shiftPreview
-    ui.shiftPreview = function(self, x)
-        if page.active then return FollowShell(page, Page.OrderTarget(self)) end
-        if shift then return shift(self, x) end
-        local column = self.previewColumn
-        if not column then return end
-        column:ClearAllPoints()
-        column:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, 0)
-        column:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", x, 0)
     end
     return page
 end
@@ -798,6 +781,8 @@ function Page.SetActive(page, active, paintFollows)
     local ui = page.shell
     if ui then
         -- Hidden at once (also before the shell has a size): a hidden list is not laid out by the page's refresh.
+        P.EditorShell.ResetLayoutMotion(ui)
+        if not active then P.EditorTopBar.BindPair(ui) end
         ui.elementPanel:SetShown(not active)
         ui.inspector:SetShown(not active)
         page.quiet = not active and paintFollows == true or nil

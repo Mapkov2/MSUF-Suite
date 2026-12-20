@@ -620,8 +620,9 @@ function Impl.Refresh(mod, ui)
     for _, group in ipairs(panel.order) do
         if group.open then
             for _, row in ipairs(group.shown) do
+                local previousHeight = row.height
                 mod.rows.Refresh(row)
-                if row.linkHeight ~= row.placedLinkHeight then resize = true end
+                if row.height ~= previousHeight or row.linkHeight ~= row.placedLinkHeight then resize = true end
             end
         end
         PaintHeader(mod, group)

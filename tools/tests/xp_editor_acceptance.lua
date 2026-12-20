@@ -91,10 +91,10 @@ return function(mw, P, uiFor, settle)
             "Forever optimizer toggle did not resolve on the XP bar")
         Config().foreverOptimizer = true
         ui.Paint()
-        assert(ui.stage.suiteXPPreview.questXPStrip:IsShown(), "Forever toggle did not update the editor preview")
+        assert(ui.layer.suiteXPPreview.questXPStrip:IsShown(), "Forever toggle did not update the editor preview")
         Config().foreverOptimizer = false
         ui.Paint()
-        assert(not ui.stage.suiteXPPreview.questXPStrip:IsShown(), "disabling the Forever toggle left a preview strip")
+        assert(not ui.layer.suiteXPPreview.questXPStrip:IsShown(), "disabling the Forever toggle left a preview strip")
     end
     local function Script(handle, name, ...)
         if name == "OnEditFocusGained" then
@@ -126,7 +126,7 @@ return function(mw, P, uiFor, settle)
         assert(ui.xpEditor.kit.drag, "drag did not start")
     end
     local function Travel(handle, dx, dy)
-        local scale = ui.stage.suiteXPPreview.host:GetEffectiveScale()
+        local scale = ui.layer.suiteXPPreview.host:GetEffectiveScale()
         cursorX, cursorY = 400 + dx * scale, 300 + dy * scale
         Script(handle, "OnUpdate", .016)
     end
@@ -205,13 +205,13 @@ return function(mw, P, uiFor, settle)
         "the HUD tab still builds an X slider for a text")
     local percent = ui.targets.percent
     assert(P.SetMany("xpBar", { width = 800, scale = 200, percentTextX = 500, percentTextY = 90 })); settle()
-    assert(ui.stage.suiteXPPreview.host:GetScale() < 2, "text layout did not fit viewport")
-    local _, _, _, centerX = ui.stage.suiteXPPreview.host:GetPoint(1)
+    assert(ui.layer.suiteXPPreview.host:GetScale() < 2, "text layout did not fit viewport")
+    local _, _, _, centerX = ui.layer.suiteXPPreview.host:GetPoint(1)
     -- Independent native-coordinate oracle: the bar spans0..800 and the
     -- right-anchored percentage ends at800-6+500=1294. Its group center647
     -- must align to the stage; the host's own center is400, at every fit scale.
     assert(math.abs(centerX + 247) < .001, "fitted group was not centered in receiver coordinates")
-    assert(1294 * ui.stage.suiteXPPreview.host:GetScale() <= ui.width - 16 + .001, "fit omitted outline padding")
+    assert(1294 * ui.layer.suiteXPPreview.host:GetScale() <= ui.width - 16 + .001, "fit omitted outline padding")
     local before = Config().percentTextX
     M.ClearHistory()
     Press(percent); Travel(percent, -23, 11); Script(percent, "OnMouseUp", "LeftButton"); settle()
@@ -241,7 +241,7 @@ return function(mw, P, uiFor, settle)
     assert(NS.Menu.FocusQualityOfLifeModule("xpBar")); settle()
     ui.stage:Show(); FireScript(ui.stage, "OnShow"); ui.Paint()
     assert(P.SetMany("xpBar", { displayStyle = 2, percentTextFormat = 4, percentTextSize = 16, levelTextVisibility = 2 })); settle()
-    local view = ui.stage.suiteXPPreview
+    local view = ui.layer.suiteXPPreview
     assert(view.levelText:IsShown() and view.percentText:GetText() == "62.00%", "visibility/decimal format did not reach preview")
     local _, size = view.percentText:GetFont()
     assert(size == 16, "per-text size did not override Minimal inheritance")

@@ -40,7 +40,7 @@ end
 local watched, legacyOwner, hovered = {}, nil, nil
 local function EnterRow(row)
     local owner = legacyOwner
-    if not owner or row._msuf2Owner ~= owner or not owner._msuf2DropdownListSelect or row._msuf2DropdownDisabled then return end
+    if not owner or row._msuf2Owner ~= owner or row._msuf2DropdownDisabled then return end
     hovered = row
     owner._msuf2DropdownFocus(row._msuf2Item)
 end
@@ -55,21 +55,25 @@ local function CloseList()
     if owner then owner._msuf2DropdownFocus(nil) end
 end
 local function FollowDropdownRows(widget)
-    if not widget._msuf2DropdownListSelect then return end
-    -- W.OpenDropdown returned true: EnsureDropdownFrame has created the
-    -- named scroll frame under the list that owns these pooled rows.
+    -- Native settings fields open the same list without a custom select handler.
+    -- A blocked click or a second click on the field may not open it at all.
     local scroll = MSUF2NativeDropdownScroll
+    if not scroll or not widget._msuf2DropdownFocus then return end
     local list, child = scroll:GetParent(), scroll:GetScrollChild()
+    if not list:IsShown() then return end
     if not watched[list] then
         Suite.Safety.HookScript(list, "OnHide", CloseList)
         watched[list] = true
     end
-    legacyOwner, hovered = widget, nil
     for _, row in ipairs({ child:GetChildren() }) do
-        if row._msuf2Owner == widget and not watched[row] then
-            row:HookScript("OnEnter", EnterRow)
-            row:HookScript("OnLeave", LeaveRow)
-            watched[row] = true
+        if row._msuf2Owner == widget then
+            legacyOwner, hovered = widget, nil
+            if not watched[row] then
+                row:HookScript("OnEnter", EnterRow)
+                row:HookScript("OnLeave", LeaveRow)
+                row:HookScript("OnClick", LeaveRow)
+                watched[row] = true
+            end
         end
     end
 end

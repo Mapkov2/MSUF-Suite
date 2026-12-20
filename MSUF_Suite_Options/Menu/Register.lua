@@ -101,8 +101,10 @@ local function PageEnabled(key)
     if not modules and key ~= "suite_skin" then return true end
     local needsRuntime = key == "suite_cooldownManager" or key == "suite_buffReminders"
     for _, id in ipairs(modules or {}) do
-        local addon = P.catalog[id].addon
-        if S.Config(id).enabled and Suite.Client.AddOnEnabled(addon) and (not needsRuntime or Suite.Client.IsAddOnLoaded(addon)) then
+        local spec = P.catalog[id]
+        -- Settings-only pages such as Shapes have no runtime switch.
+        if (spec.settingsOnly or S.Config(id).enabled) and Suite.Client.AddOnEnabled(spec.addon)
+            and (not needsRuntime or Suite.Client.IsAddOnLoaded(spec.addon)) then
             return true
         end
     end
@@ -432,6 +434,14 @@ local function WriteAll(id, keys, value)
     for i = 1, #keys do values[keys[i]] = value end
     return P.SetMany(id, values)
 end
+-- Keep the user's explicit or inherited shaped slot when the host can
+-- paint this particular skin on it. Other shapes still use MatchShape.
+function P.KeepCDMShape(shapeKey, value)
+    local choice = P.Get("cooldownManager", shapeKey)
+    local shape = choice == 1 and Suite.ShapeArt.Follow("cooldownManager") or Suite.IconShapeIds[choice]
+    return Suite.HostBridge.FitsIconSkin(shape) and Suite.HostBridge.IconSkinLook(value, shape) ~= nil
+end
+
 -- A skin made for another shape is written with that shape in one step, as
 -- the page's MatchShape would set it right after: the page then finds the
 -- shape matching, and the module restyles once. No skin (also a Like default
@@ -442,7 +452,11 @@ local function WriteSkin(id, skinKeys, shapeKeys, ids, value, borderKeys)
     if not index and not borderKeys then return WriteAll(id, skinKeys, value) end
     local values = {}
     for i = 1, #skinKeys do values[skinKeys[i]] = value end
-    if index then for i = 1, #shapeKeys do values[shapeKeys[i]] = index end end
+    if index then
+        for _, key in ipairs(shapeKeys) do
+            if id ~= "cooldownManager" or not P.KeepCDMShape(key, value) then values[key] = index end
+        end
+    end
     if borderKeys then for i = 1, #borderKeys do values[borderKeys[i]] = true end end
     return P.SetMany(id, values)
 end
@@ -479,7 +493,8 @@ local function FlushShapes(refreshed)
                 local hasBorder = not a.borderKeys or P.Get(a.id, a.borderKeys[i])
                 local wanted = hasBorder and P.Get(a.id, skinKey) == "DEFAULT" and Suite.HostBridge.IconSkinShape("DEFAULT")
                 local index = wanted and IndexOf(a.ids, wanted)
-                if index and wanted ~= a.ids[P.Get(a.id, shapeKey)] then
+                if index and wanted ~= a.ids[P.Get(a.id, shapeKey)]
+                    and (a.id ~= "cooldownManager" or not P.KeepCDMShape(shapeKey, "DEFAULT")) then
                     local values = batches[a.id] or {}
                     batches[a.id] = values
                     values[shapeKey] = index

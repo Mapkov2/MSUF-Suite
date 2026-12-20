@@ -1247,6 +1247,19 @@ end
 -- Action bars: Keybind Mode lives in the top bar's "..." menu; MSUF's search finds it and lands on that
 -- button (Menu/SearchActions.lua view.more) through MSUF's own exact-target route.
 if ID == "actionbars" then
+    -- Favorites from before Button size moved out of the preview still name a bar.
+    for index = 1, Suite.ActionBarCount do
+        local scope = "bar" .. index
+        local key = scope .. "Size"
+        local page, focus = mod.searchHost.ResolveTarget(mod.page, {
+            settingKey = "msufsuite.actionbars." .. key, sectionId = "suite_actionbars_buttons_size",
+        })
+        Check(page == mod.page and focus and focus.sectionId == "suite_actionbars_actionBar_size"
+            and mod.hostState.pending == key, "stale Button size target lost " .. key)
+        mod.hostState.pending, mod.hostState.pendingScope = nil, nil
+        Check(not Registry.PreviewEdited(Registry.Setting(key)) and HomeReveal(scope, key, false),
+            "Button size did not reveal its layout row for " .. scope)
+    end
     -- Two ways to get to the one setting. Reusing the chip must follow the current bar.
     for _, scope in ipairs({ "bar1", "bar2" }) do
         for _, source in ipairs({ "actionBar", "visibility" }) do
@@ -1265,6 +1278,9 @@ if ID == "actionbars" then
                 MenuWorld.FireScript(ui.topActions.more, "OnClick", "LeftButton")
                 P.AnchoredContextMenu = anchored
                 if Check(links[P.Tr("Empty slots")] and links[P.Tr("Button size")], "missing bar links in More") then
+                    links[P.Tr("Button size")]()
+                    local sizeKind, sizePart = Nav.Current()
+                    Check(sizeKind == scope and sizePart == "actionBar", "wrong More size link for " .. scope)
                     links[P.Tr("Empty slots")]()
                     local kind, part = Nav.Current()
                     Check(kind == scope and part == "buttons", "wrong More link for " .. scope)

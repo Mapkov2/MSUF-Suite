@@ -368,6 +368,41 @@ local function AttachScopeRename(selector, values, opts)
     end
 end
 
+-- A two-panel page borrows the list's width for settings. Only move anchors during
+-- a hover. The editor keeps its three-column measurements for the next detail tab.
+local function ShiftPair(ui, blend)
+    local c, body, settings = ui.columns, ui.body, ui.pairSettings
+    local gap = c.gap or (c.previewX - c.list)
+    local band = c.stacked and c.visible + gap or 0
+    local sx = c.stacked and 0 or (c.preview + gap) * blend
+    local px = c.stacked and 0 or (settings:GetWidth() + gap) * (1 - blend)
+    local top = c.stacked and (body:GetHeight() - c.visible) * (1 - blend) or 0
+    settings:ClearAllPoints()
+    settings:SetPoint("TOPLEFT", body, "TOPLEFT", sx, -band * blend)
+    settings:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", sx, band * (1 - blend))
+    if ui.pairCanvas then return ui:pairCanvas(px, top) end
+    local column = ui.previewColumn
+    column:ClearAllPoints()
+    column:SetPoint("TOPLEFT", body, "TOPLEFT", px, -top)
+    if not c.stacked then column:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", px, 0) end
+end
+
+function TopBar.BindPair(ui, settings, canvas)
+    ui.shiftPair, ui.pairSettings, ui.pairCanvas = nil, nil, nil
+    if not settings or not (canvas or ui.previewColumn) then return end
+    local c = ui.columns
+    if not c or not c.preview or c.preview <= 0 then return end
+    ui.shiftPair, ui.pairSettings, ui.pairCanvas = ShiftPair, settings, canvas
+    local driver = ui.orderMotion
+    local blend = 0
+    if shared and shared.PairPosition then
+        blend = driver and driver.order and driver.channels[1].value or shared.PairPosition(c.order)
+    elseif shared and shared.PreviewFirst then
+        blend = shared.PreviewFirst() and 1 or 0
+    end
+    ShiftPair(ui, blend)
+end
+
 local function LayoutButton(head, ui, opts)
     local function Resolve(commit)
         local editor = opts.currentEditor and opts.currentEditor() or ui

@@ -25,7 +25,7 @@ end
 -- one line in a ROW over that frame, the canvas (the page leaves the room).
 Group.ROW = 18
 function Group.Hint(frame, above)
-    local hint = P.T.Font(frame, "GameFontHighlightSmall", Tr(Group.HINT), P.T.colors.text)
+    local hint = P.T.Font(frame, "GameFontHighlightSmall", Group.HINT, P.T.colors.text)
     if above then
         hint:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 5, 3)
         hint:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -5, 3)

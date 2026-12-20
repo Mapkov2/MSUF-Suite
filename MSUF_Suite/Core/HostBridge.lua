@@ -238,20 +238,26 @@ function HostBridge.GlossTexture()
     return skins and skins.GlossTexture and skins.GlossTexture() or nil
 end
 
-function HostBridge.IconSkinLook(choice, shape, strength, allowVariant)
+function HostBridge.FitsIconSkin(shape)
+    local family = shape and shape:sub(1, 7)
+    return family == "ROUNDED" or family == "SLANTED"
+end
+
+function HostBridge.IconSkinLook(choice, shape, strength, allowVariant, surface)
     local skins = HostBridge.IconSkins()
     if not skins then return nil end
     if choice == nil then choice = skins.DEFAULT end
     shape = shape or SQUARE
     local cache = allowVariant and variantSkinLooks or skinLooks
-    local looks = cache[shape]
+    local key = surface or shape
+    local looks = cache[key]
     if not looks then
         looks = {}
-        cache[shape] = looks
+        cache[key] = looks
     end
     local look = looks[choice]
     if look == nil then
-        look = skins.Compile(choice, shape, allowVariant) or false
+        look = skins.Compile(choice, shape, allowVariant or HostBridge.FitsIconSkin(shape), surface) or false
         looks[choice] = look
     end
     if strength ~= nil then return StrengthLook(skins, look, strength) end
@@ -260,14 +266,14 @@ end
 
 local PLAYER_AURA_FALLBACK = "FRAME_BEVEL"
 
--- An enabled native aura renderer needs a square look even when the profile
+-- An enabled native aura renderer needs a compatible look even when the profile
 -- has no usable global default. Explicit choices, including CUSTOM, stay
 -- separate from the inheritance fallback. The second value describes the
 -- choice in the host's Icon Skins menu.
-function HostBridge.PlayerAuraSkin(choice)
-    local look = HostBridge.IconSkinLook(choice)
+function HostBridge.PlayerAuraSkin(choice, shape)
+    local look = HostBridge.IconSkinLook(choice, shape)
     if look or choice ~= nil and choice ~= "DEFAULT" then return look, choice end
-    local fallback = HostBridge.IconSkinLook(PLAYER_AURA_FALLBACK)
+    local fallback = HostBridge.IconSkinLook(PLAYER_AURA_FALLBACK, shape)
     if fallback then return fallback, PLAYER_AURA_FALLBACK end
     return nil, choice
 end

@@ -2,6 +2,8 @@
 -- listens to character events only while shown, hiding drops them, a burst of events repaints, and
 -- a shown action bar preview listens before it paints.
 local root = assert(arg[1], "repository root required")
+-- The options fixture also exercises the host's optional menu click sound.
+SOUNDKIT = SOUNDKIT or {}
 local originalLoad, P = loadfile
 loadfile = function(path)
     local chunk = assert(originalLoad(path))
@@ -59,6 +61,11 @@ host.scripts.OnHide(host)
 assert(next(host.events) == nil and not ui.playing, "hiding left subscriptions or a playing preview")
 host.scripts.OnShow(host)
 assert(host.events.UNIT_MODEL_CHANGED, "showing the preview again did not listen again")
+host.scripts.OnEvent(host, "PLAYER_REGEN_DISABLED")
+assert(not ui.canvas:IsShown() and host.events.PLAYER_REGEN_ENABLED)
+for event in pairs(host.events) do assert(event == "PLAYER_REGEN_ENABLED") end
+host.scripts.OnEvent(host, "PLAYER_REGEN_ENABLED")
+assert(ui.canvas:IsShown() and host.events.UNIT_MODEL_CHANGED)
 
 -- ActionBars: every event is registered before the paint that a show makes, so none slips between
 -- them; hiding drops them all, and an event that is still queued then paints nothing.

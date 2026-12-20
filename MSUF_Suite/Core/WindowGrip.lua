@@ -158,6 +158,11 @@ function Grip.Bind(button, original, anchor)
     Bind(button, { original = original, anchor = anchor })
 end
 
+function Grip.PaintSample(button)
+    local art = records[button]
+    if art and art.sample then Update(button, art, NS.Skin.GetWindowGripStyle()) end
+end
+
 function Grip.Sample(button, style, anchor)
     Bind(button, { sample = true, fixed = style, anchor = anchor })
 end

@@ -5,6 +5,25 @@ local LoadedMenu, AppearanceAction = HostBridge.LoadedMenu, HostBridge.MenuActio
 local moveTargets = setmetatable({}, { __mode = "k" })
 local hookedToolbar
 
+-- A fullscreen Suite preview borrows the same window and saved geometry
+-- as a manual minimize. Never resurrect a closed window or open in combat.
+function HostBridge.ParkAFKMenu()
+    local menu = LoadedMenu()
+    local frame = menu and menu.frame
+    if not frame or not frame:IsShown() or Suite.InCombat() then return end
+    local park = AppearanceAction(menu, "MinimizeSlashMenuWindow")
+    local restore = AppearanceAction(menu, "RestoreMinimizedSlashMenu")
+    if park and restore and menu.minimizedBar and park(frame, true) then
+        return function()
+            if not Suite.InCombat() and menu.frame == frame and menu.minimizedBar:IsShown() then restore(frame, true) end
+        end
+    end
+    frame:Hide()
+    return function()
+        if not Suite.InCombat() and menu.frame == frame and not frame:IsShown() then frame:Show() end
+    end
+end
+
 function HostBridge.MoveToolbar(menu, label)
     if label and label ~= "Move in Edit Mode" and label ~= "Edit Mode" and label ~= "Move / resize in Edit Mode" then return end
     if menu.IsMSUFEditModeActive and menu.IsEditModeCombatLocked and menu.ParkMenuForEditMode then

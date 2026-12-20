@@ -14,7 +14,7 @@ local mutations = {
     filteredSearch = { "Pages/QualityOfLife/QualityOfLifeNavigation.lua", "if ui.retained == group then return true end",
         "if ui.retained == group and ui.rows[V.FeatureSectionId(group)].hasDetails then return true end" },
     filterTitle = { "Pages/QualityOfLife/QualityOfLifeNavigation.lua", "P.HideControlTitle(ui.filterControl)", "-- visible title" },
-    copyWrap = { "Pages/ActionBars/ActionBars.lua", "popup:SetHeight(math.max(340, 264 + (popup.suiteCopySummary:GetStringHeight() or 42)))", "-- missing wrapped height" },
+    copyWrap = { "Pages/ActionBars/ActionBars.lua", "(popup.suiteCopySummary:GetStringHeight() or 42)", "42" },
     meterDefault = { "Pages/DamageMeter/DamageMeter.lua", "choice:SetShown(index <= count + 1)",
         "choice:SetShown(index > 1 and index - 1 <= count)" },
     reminderRelease = { "Pages/BuffReminders/BuffRemindersPreview.lua", "S.BuffRemindersReleasePreview(stage)", "do end" },

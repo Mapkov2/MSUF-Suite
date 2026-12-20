@@ -7,6 +7,7 @@ C_CooldownViewer = { GetCooldownViewerCategorySet = function() return {} end }
 AbbreviateLargeNumbers = function(value) return tostring(value) end
 C_CreatureInfo = { GetClassInfo = function(id) return { className = "Class " .. id } end }
 LOCALIZED_CLASS_NAMES_MALE = {}
+SOUNDKIT = {}
 GetProfessions = function() return nil end
 local root = assert(arg[1], "repository root required")
 -- The client's securecallfunction reports an error and returns nothing;
@@ -182,6 +183,7 @@ GetInventoryItemTexture = function() return 134400 end
 C_PaperDollInfo = { IsRangedSlotShown = function() return false end }
 GetInventoryItemLink = function() return "|Hitem:1|h[Preview item]|h" end
 UnitClass = function() return nil end
+UnitLevel = function() return 53 end
 UnitIsPlayer = function() return false end
 GetZoneText = function() return "" end
 GetSubZoneText = function() return "" end
@@ -2296,6 +2298,21 @@ do
     end
     assert(optionsNS.SetMany("cooldownManager", { ess_showIconBorder = false, uti_showIconBorder = false, def_showIconBorder = true }))
     local essential = byKey.suite_cdm_ess
+    do
+        local art, look = Suite.ShapeArt, HB.IconSkinLook
+        Suite.ShapeArt = { Follow = function() return "ROUNDED_S4" end }
+        HB.IconSkinLook = function(_, shape) return shape == "ROUNDED_S4" and {} or nil end
+        assert(byKey.suite_cdm_def.write("ROUND1") and cdm.def_iconShape == 1, "skin replaced global rounding")
+        Suite.ShapeArt.Follow = function() return "SLANTED_MIRROR_S2" end
+        HB.IconSkinLook = function(_, shape) return shape == "SLANTED_MIRROR_S2" and {} or nil end
+        assert(byKey.suite_cdm_def.write("DEFAULT"))
+        defaultShape, defaultSkin = "CIRCLE", "ROUND1"
+        byKey.suite_cdm_def.setShape("CIRCLE")
+        byKey.suite_cdm_def.refresh()
+        assert(cdm.def_iconShape == 1, "default skin replaced global rounding")
+        Suite.ShapeArt, HB.IconSkinLook = art, look
+        defaultShape, defaultSkin = nil, nil
+    end
     sets = 0
     assert(not essential.write("ROUND1") and confirmSkin and sets == 0 and cdm.ess_iconSkin == "DEFAULT"
         and not essential.setShape("CIRCLE"), "a skin must wait for the border confirmation, including its shape")

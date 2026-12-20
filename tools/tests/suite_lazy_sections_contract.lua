@@ -176,8 +176,10 @@ function P.HideControlTitle(widget)
     if title then title:Hide() end
 end
 local function Load(file) assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))("MSUF_Suite_Options", P) end
+Load("Menu/DropdownPreview.lua")
 Load("Menu/MediaValues.lua")
 Load("Menu/Controls.lua")
+Load("Pages/Appearance/SkinningColorFocus.lua")
 Load("Menu/Colors.lua")
 local function Ctx(saved)
     return { refreshers = {}, wrapper = Frame(), key = "suite_demo", saved = saved }

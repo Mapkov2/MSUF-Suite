@@ -54,8 +54,6 @@ end
 -- reset only the last pick's fields before applying the next one.
 local function Draft(widget, row, value)
     local id, key = row.previewModule, row.previewKey()
-    local rule = P.catalog[id].rules[key]
-    if not rule then return end
     local values
     if row.previewValues then
         local single
@@ -64,6 +62,8 @@ local function Draft(widget, row, value)
         if single then values = P.ChoiceEdits(id, single, values[single]) or values end
         values = P.WithCustomLooks(id, values)
     else
+        local rule = P.catalog[id].rules[key]
+        if not rule then return end
         if type(rule.default) == "boolean" then value = tonumber(value) == 2
         elseif rule.choices then value = tonumber(value) or rule.default end
         values = P.ChoiceEdits(id, key, value)

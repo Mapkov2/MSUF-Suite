@@ -217,10 +217,12 @@ local function Row(panel, def)
     row:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
             if not P.Combat() and RightClickDiffers(panel, def) then
+                HM.PlayMenuClickSound()
                 model.OpenLayer(ui, def.key)
             end
             return
         end
+        HM.PlayMenuClickSound()
         if panel.query then return List.PickPart(panel, row) end
         if model.ToggleSelection and IsShiftKeyDown() and model.ToggleSelection(ui, def) then
             List.Blur(panel) -- Give the arrow keys to the selection in the preview.

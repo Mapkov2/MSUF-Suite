@@ -262,7 +262,10 @@ local function LayerChip(mod, ui, inspector)
     if not focus then
         local button = Chip(inspector, "layer")
         LayerSquares(button)
-        button:SetScript("OnClick", function() OpenLayer(mod, ui, inspector) end)
+        button:SetScript("OnClick", function()
+            HM.PlayMenuClickSound()
+            OpenLayer(mod, ui, inspector)
+        end)
         return button
     end
     local button = HM.LayerShortcut(inspector, focus, { width = SIZE + 2, height = SIZE, tooltip = OVERVIEW_TIP })
@@ -306,6 +309,7 @@ local function ActionChip(inspector, action)
         function() local tip = button.action.tooltip return tip and tip[2] and Tr(tip[2]) or "" end, { hook = true })
     button:SetScript("OnClick", function(self)
         if P.Combat() or not Enabled(self.action) then return end
+        HM.PlayMenuClickSound()
         self.action.click(self)
     end)
     button:Hide()

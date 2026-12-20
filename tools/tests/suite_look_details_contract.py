@@ -1,11 +1,13 @@
 """Source contracts for the page layouts that the headless menu cannot paint."""
+import os
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 pages = root / "MSUF_Suite_Options" / "Pages"
 checks = {
     "../Menu/ElementList": ["PlaceSubtitle(row, space, width)", "or row.sub and -3"],
-    "../Menu/EditorHomesList": ["local wrap = rowWidth >= 190", "font:SetWordWrap(wrap)", "kind = def.home.sharedScope", 'return Tr("Shared")'],
+    "../Menu/EditorHomesList": ["local wrap = rowWidth >= 190", "font:SetWordWrap(wrap)", "kind = def.home.sharedScope"],
     "ActionBars/ActionBarsHomesData": ['"highlights", sharedScope = "all"', '"usable", sharedScope = "all"'],
     "ActionBars/ActionBarsAdapter": ['cooldownText = "cooldownNumbers", flyouts = "flyoutArrow"',
                                     'return -2 * (TILE_H + TILE_GAP)', 'scope == "all" or part.key ~= "actionBar"'],
@@ -45,3 +47,18 @@ for name, fragments in checks.items():
     source = (pages / (name + ".lua")).read_text(encoding="utf-8")
     missing.extend((name, fragment) for fragment in fragments if fragment not in source)
 assert not missing, missing
+
+# A shared link can override the standard translated "Shared" label per home.
+lua = os.environ.get("MSUF_LUA51", "lua")
+subprocess.run([lua, "-", str(pages.parent / "Menu" / "EditorHomesList.lua")], check=True, text=True, input=r"""
+local P = { M = {}, ElementList = {}, EditorRegistry = { Scope = function() return "bar1" end },
+    Tr = function(text) return "localized " .. text end }
+assert(loadfile(arg[1]))("MSUF_Suite_Options", P)
+local home = { key = "colors", sharedScope = "all", parts = { "colors" }, def = {} }
+local homes = { Data = function() return {} end, List = function() return { home } end,
+    PartsOn = function() return {} end }
+local model = P.EditorHomesList.Model({ adapter = {}, homes = homes }, {})
+assert(model.PresenceLabel({}, model.LIST[1]) == "localized Shared")
+home.def.sharedLabel = "All bars"
+assert(model.PresenceLabel({}, model.LIST[1]) == "localized All bars")
+""")

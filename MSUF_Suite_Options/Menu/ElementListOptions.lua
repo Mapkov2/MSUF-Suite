@@ -132,7 +132,9 @@ function List.Switch(panel, row, def, tick)
     HM.SkipHistoryCheckpoint(switch)
     -- The setting's search hit is its row in All settings, not this copy.
     HM.ExcludeFromSearch(switch, panel)
-    switch:SetScript("OnClick", function() List.TogglePresence(panel, def) end)
+    switch:SetScript("OnClick", function()
+        if List.TogglePresence(panel, def) then HM.PlayMenuClickSound() end
+    end)
     switch:HookScript("OnEnter", OnSwitchEnter)
     switch:HookScript("OnLeave", OnSwitchLeave)
     HM.SetCommandAction(switch, { kind = "toggle", historyMode = "none",
@@ -215,6 +217,7 @@ function List.GlobalRow(panel)
     row.text:SetMaxLines(2)
     row:SetScript("OnClick", function()
         if P.Combat() then return end
+        HM.PlayMenuClickSound()
         if panel.query then return List.PickPart(panel, row) end
         model.SelectGlobal(ui)
         List.FocusKeys(panel)
@@ -314,6 +317,7 @@ local function FilterPart(panel, holder, spec)
     button.text:SetPoint("CENTER", button, "CENTER", 0, 0)
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function()
+        HM.PlayMenuClickSound()
         panel.onlyOn = spec[2] or nil
         panel.offset = 0
         PaintFilter(panel)
