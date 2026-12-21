@@ -13,6 +13,8 @@ end
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
 env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
+-- Forever also exposes GetSpecialization. Model a player without an active specialization.
+env.C_SpecializationInfo.GetSpecialization = env.C_SpecializationInfo.GetSpecialization or function() return 0 end
 env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
 env.C_AddOns = {
     GetAddOnMetadata = function() end, IsAddOnLoaded = function(name) local loaded = name ~= "EllesmereUIDamageMeters" return loaded, loaded end,

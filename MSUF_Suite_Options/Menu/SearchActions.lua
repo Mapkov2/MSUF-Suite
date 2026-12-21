@@ -164,6 +164,7 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
         end
         rows[#rows + 1] = {
             pageKey = spec.page, kind = kind, label = text, sectionId = spec.page .. "_spells",
+            searchSourceLabel = label,
             suiteModuleId = "cooldownManager", section = Tr("All spells"), keywords = keywords,
             prepareKind = "suiteCDMSpell", prepareValue = key,
         }

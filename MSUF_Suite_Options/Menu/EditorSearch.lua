@@ -1,23 +1,14 @@
 local _, P = ...
--- The search of an editor page: one index over every setting the module's
--- registry places in a part and group, built on the first query and kept
--- until the menu language changes. The parts list's search field asks Query
--- through List() (one unit per part, its matching settings under it); MSUF's
--- menu search takes its rows from Entries (EditorSearchHost), so every
--- setting is found before its part's All settings panel was ever built. A hit
--- opens through the module's navigation (EditorNav). Basics copies are views
--- of these settings, so they never become results of their own.
--- P.EditorSearch.New(mod) returns mod.search (P.NameplatesSearch). Module
--- hooks (mod.adapter, optional): HostLabels[key] (names of host settings
--- without a catalog rule), HostAvailable(key), Searchable(rule, key) -> false
--- to leave a rule out, SearchHidden(rule, key) -> true to find a catalog-hidden
--- rule that has a home in the editor (a preview handle, an editor row), Words
--- (table or function: extra words per part key), PartLabel(part, scope) (a
--- part's name that follows the data: results and paths show it, the index
--- finds the part by it). Results: one row per setting (a family of per-bar or per-window
--- settings is one row, the one on the current scope first), exact name first, then settings
--- of parts that are on, then the rest; a checklist item's switch is found in its parent's
--- checklist group.
+-- P.EditorSearch.New(mod) builds mod.search. The first query indexes the registry until the menu language changes.
+-- List() groups hits by part for the editor. EditorSearchHost reads Entries before any panels exist.
+-- EditorNav opens hits. Basics copies share their original result. A checklist switch stays in its parent group.
+-- Repeated bar or window settings share one row, preferring the current scope.
+-- Exact names rank first, followed by settings of enabled parts, then other matches.
+-- Optional mod.adapter hooks
+--   HostLabels[key] names a host setting without a catalog rule. HostAvailable(key) checks availability.
+--   Searchable(rule, key) can exclude a rule. SearchHidden(rule, key) includes hidden rules with an editor home.
+--   Words supplies extra terms per part as a table or function.
+--   PartLabel(part, scope) supplies the current name for matching, results and paths.
 local Tr = P.Tr
 local EditorSearch = {}
 P.EditorSearch = EditorSearch
@@ -262,6 +253,10 @@ local function Finish(mod, state)
     state.pageEntries = pageEntries
     for _, entry in ipairs(pageEntries) do
         entry.fold, entry.foldEnglish, entry.foldVisible = Term(entry.label), Term(entry.english), Term(entry.visible)
+        -- A previous caption still names this exact setting. Host query expansion
+        -- can turn a percent sign into an extra word absent from the folded text.
+        local first = entry.record and entry.record.first
+        if first then entry.foldFirst, entry.foldFirstEnglish = Term(Tr(first)), Term(first) end
         entry.words = " " .. entry.fold .. " " .. Term(Both(entry.english)) .. " "
         local words = { entry.words, entry.info.hay, entry.groupInfo.fold, pageWords }
         for _, kind in ipairs(entry.kindList) do words[#words + 1] = kindWords[kind] end
@@ -452,6 +447,7 @@ local function WordTier(hay, term)
 end
 
 local function CaptionTier(record, query, terms)
+    if record.foldFirst == query or record.foldFirstEnglish == query then return 1 end
     if record.fold == query or record.foldEnglish == query or record.foldVisible == query then return 1 end
     if #terms == 0 then return end
     query = terms.subject or query

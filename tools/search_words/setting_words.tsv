@@ -3134,6 +3134,7 @@ msufsuite.playerAuras.debuffX	sideways, left right, nudge debuffs, debuff x, har
 msufsuite.playerAuras.showDuration	timer, countdown, time left, seconds, remaining time, cooldown numbers, duration text, expiry
 msufsuite.playerAuras.timerAnchor	countdown position, timer placement, text corner, corner, timer spot, where timer sits, anchor point, timer alignment
 msufsuite.playerAuras.borderSize	border width, stroke, edge width, thicker, thinner, outline size, text stroke, border thickness
+msufsuite.playerAuras.borderTexture	edge pattern, frame art, border art, border graphic, edge image, border style, frame style, glow, shadow, bevel
 suite_qualityOfLife|suite_qualityOfLife_playerAuras_player_auras|Outline color	border colour, stroke colour, edge colour, tint, hue, shade, frame colour, line colour
 msufsuite.playerAuras.font	typeface, lettering, text style, font face, writing, letters, font family, font style
 msufsuite.playerAuras.fontSize	font size, bigger text, lettering, readability, text scale, large font, small text, bigger numbers
@@ -6561,6 +6562,7 @@ msufsuite.cooldownManager.blizzard	default viewer, native cdm, built-in cooldown
 msufsuite.nativeCooldownVisibility.enabled	hide default, disable stock, turn off native, hide original, remove default bars, conflict
 msufsuite.cooldownManager.globalScale	overall size, master scale, scale all, everything bigger, whole bar size, zoom everything
 msufsuite.cooldownManager.globalZoom	crop, zoom in, trim edges, magnify, icon scale, larger icons
+msufsuite.cooldownManager.globalBorderTexture	edge pattern, frame art, border art, border graphic, edge image, border style, frame style, glow, shadow, bevel
 msufsuite.cooldownManager.font	typeface, text style, font family, lettering, font face, letters
 msufsuite.cooldownManager.fontOutline	stroke, edge, border text, glow text, text border
 msufsuite.cooldownManager.fontRendering	anti-aliasing, smoothing, crisp text, pixel font, sharpness, aa
@@ -6589,6 +6591,7 @@ msufsuite.cooldownManager.assistIconAnchor	attach to, dock, snap, glue, fasten, 
 msufsuite.cooldownManager.assistIconVis	show when, hide, show always, appear, when shown, display
 msufsuite.cooldownManager.assistIconAlpha	transparency, see-through, fade, alpha, dim, translucent
 msufsuite.cooldownManager.assistIconBorder	outline, edge thickness, frame width, stroke, border thickness, pixels
+msufsuite.cooldownManager.assistIconBorderTexture	edge pattern, frame art, border art, border graphic, edge image, border style, frame style, glow, shadow, bevel
 msufsuite.cooldownManager.assistIconBorderColor	outline colour, frame tint, edge colour, stroke colour, border tint, frame colour
 msufsuite.cooldownManager.assistIconZoom	crop, magnify, trim edges, zoom in, icon scale, larger icon
 msufsuite.cooldownManager.assistIconKeybind	hotkey badge, key label, bind label, hotkey tag, keybind tag, key box
@@ -6633,6 +6636,7 @@ msufsuite.cooldownManager.ess_iconShape	square, round, circle, rounded, corners,
 msufsuite.cooldownManager.ess_zoom	crop, magnify, trim edges, zoom in, icon scale, larger icon
 msufsuite.cooldownManager.ess_showIconBorder	outline, frame, edge, stroke, border on, outline on
 msufsuite.cooldownManager.ess_border	outline thickness, edge width, frame width, stroke, border size, thickness
+msufsuite.cooldownManager.ess_borderTexture	edge pattern, frame art, border art, border graphic, edge image, border style, frame style, glow, shadow, bevel
 msufsuite.cooldownManager.ess_borderColor	outline colour, frame tint, edge colour, stroke colour, border tint, frame colour
 msufsuite.cooldownManager.ess_borderClass	class colour, class tint, class outline, spec colour, by class, class edge
 msufsuite.cooldownManager.ess_masque	skinning, icon theme, masque theme, skin pack
@@ -7324,6 +7328,7 @@ suite_cooldownManager|suite_cooldownManager_spells|Also require this buff	extra 
 suite_cooldownManager|suite_cooldownManager_spells|Action-bar aura display	aura style, aura mode, buff overlay, show aura, aura view, buff mode
 suite_cooldownManager|suite_cooldownManager_spells|Action-bar aura glow	buff glow, aura highlight, glow style, glow type, glow effect, buff highlight
 suite_cooldownManager|suite_cooldownManager_spells|Color stacks from	colour gradient, gradient, colour ramp, charges colour, stack tint, count colour
+suite_cooldownManager|suite_cooldownManager_spells|Potion or item	potion rank, rank, potion quality, which potion, healthstone, best potion, stocked potion
 suite_cooldownManager|suite_cooldownManager_spells|Swipe	spinner, sweep, clock, radial, cooldown animation, pie
 suite_cooldownManager|suite_cooldownManager_spells|Custom duration (seconds)	timer length, length, time, override time, buff length, timer seconds
 suite_cooldownManager|suite_cooldownManager_spells|Timer trigger spell	start spell, start timer, starts on, start cast, begin spell, begin timer

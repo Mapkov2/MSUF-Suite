@@ -341,6 +341,8 @@ local function Capture(state)
     local view = { area = state.getArea and state.getArea() }
     if not (mod and ui and ui.inspector) then return view end
     view.module, view.scope = mod.id, Scope(mod)
+    local caption = view.scope and mod.search and mod.search.KindLabel(view.scope)
+    if caption then view.scopeCaption = P.Tr(caption) end
     local looks = ui.lookPage
     local holder = ui.inspector.allHolder
     if looks and looks.OpenLooks and looks.active then

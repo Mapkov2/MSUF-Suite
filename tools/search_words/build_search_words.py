@@ -44,7 +44,7 @@ end
 --- The extra words of a search row, or nil. Read on the first search build.
 function P.SearchWordsFor(row)
     if not keys then Load() end
-    return keys[row.settingKey or (tostring(row.pageKey) .. "|" .. tostring(row.sectionId or "") .. "|" .. tostring(row.label))]
+    return keys[row.settingKey or (tostring(row.pageKey) .. "|" .. tostring(row.sectionId or "") .. "|" .. tostring(row.searchSourceLabel or row.label))]
 end
 """
 

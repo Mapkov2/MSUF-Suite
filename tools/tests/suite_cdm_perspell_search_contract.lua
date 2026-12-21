@@ -2,8 +2,7 @@ local root = assert(arg[1], "repository root required")
 -- MSUF's menu search finds the cooldown manager's new per-spell rules
 -- (package cdm11-C): they lead to the spell list, where a spell's own
 -- options open. Runs the client of suite_search_findability_contract.lua up
--- to its own checks, in English (the new strings are translated after the
--- merge).
+-- to its own checks. Verify English search terms against localized rows.
 --   lua suite_cdm_perspell_search_contract.lua <suiteRoot> [Mainline|Forever] [locale]
 arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
@@ -31,18 +30,18 @@ for query, english in pairs({ ["only when usable"] = "Show only when usable", ["
 end
 -- Legacy hosts rank only names. The newer search also reads the phrase
 -- index, where a single group must still carry all three slots' aliases.
-local replacements = P.SearchWordsFor(rows["Sound on spell replacement"])
+local replacements = P.SearchWordsFor(rows[P.Tr("Sound on spell replacement")])
 for _, query in ipairs({ "spell override", "heroic strike" }) do
     Check(replacements and replacements:find(query, 1, true), "missing replacement alias: " .. query)
     if M.Search.Rank then
         local rank = Rank(query, function(rec)
-            return rec.key == "suite_cooldownManager" and rec.label == "Sound on spell replacement"
+            return rec.key == "suite_cooldownManager" and rec.label == P.Tr("Sound on spell replacement")
         end)
         Check(rank ~= nil, "missing replacement sound result: " .. query)
     end
 end
-local extra = P.SearchWordsFor(rows["Required talent or spell"])
-local exclusion = P.SearchWordsFor(rows["Excluded talent or spell"])
+local extra = P.SearchWordsFor(rows[P.Tr("Required talent or spell")])
+local exclusion = P.SearchWordsFor(rows[P.Tr("Excluded talent or spell")])
 Check(extra and extra:find("extra requirement", 1, true) and extra:find("prerequisite two", 1, true), "lost requirement aliases")
 Check(exclusion and exclusion:find("third exclusion", 1, true) and exclusion:find("hide if talent", 1, true), "lost exclusion aliases")
 if #failures > 0 then error("suite_cdm_perspell_search_contract failed:\n  " .. table.concat(failures, "\n  ")) end
