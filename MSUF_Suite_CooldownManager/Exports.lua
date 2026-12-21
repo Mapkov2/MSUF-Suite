@@ -274,10 +274,11 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
 end
 
 ------------------------------------------------------------------ previews, status, sounds
-function S.CooldownManagerRenderPreview(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue)
+-- rows: a one-row bar breaks in two (the "More rows" sample).
+function S.CooldownManagerRenderPreview(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue, rows)
     if not CDM.SLOT_INDEX[slot] or type(parent) ~= "table" then return nil end
     Cold()
-    return C.Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue)
+    return C.Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKey, choiceValue, rows)
 end
 function S.CooldownManagerEditorBar(slot, out)
     return C.Preview.EditorBar(slot, out)
@@ -296,9 +297,13 @@ function S.CooldownManagerPreviewReady(host, slot, sample)
     C.Pulse.Sample(host, view, C.state, sample)
 end
 
-function S.CooldownManagerPreviewState(parent, state)
-    C.Preview.Hold(parent, state)
+-- Holds the drawn bar in one situation (PreviewStates.lua). focus: the spell being
+-- edited; stamp: a new value plays short effects again; setting: what changed.
+function S.CooldownManagerPreviewState(parent, state, focus, stamp, setting)
+    C.Preview.Hold(parent, state, focus, stamp, setting)
 end
+-- The assisted icon as a sample on parent; nil while it is off. draft: the settings with a hovered choice.
+function S.CooldownManagerPreviewAssist(parent, draft) return C.Effects.RecommendationSample(parent, draft) end
 -- Only the editor's example icon is painted. No live action button is touched.
 function S.CooldownManagerPreviewAction(icon, slot, fields)
     if NS.IsSecret(icon) or not icon or NS.IsSecret(slot) or NS.IsSecret(fields) then return end

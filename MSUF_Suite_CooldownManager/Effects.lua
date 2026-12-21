@@ -61,7 +61,7 @@ end
 function Effects.Press(entry)
     local icon = entry.icon
     local bar = bars[entry.slot]
-    if not icon or not icon:IsShown() or entry.hidden or not bar or bar.hidden then return end
+    if not icon or not icon:IsShown() or entry.hidden or not entry.canvas and (not bar or bar.hidden) then return end
     local pulse = icon.pressPulse
     if not pulse then
         local tex = S.CreateTexture(icon.over, nil, "OVERLAY")

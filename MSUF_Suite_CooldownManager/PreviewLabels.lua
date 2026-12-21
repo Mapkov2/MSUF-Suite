@@ -210,6 +210,8 @@ end
 
 local function Position(fake, view, editor, unknown)
     local real, ov, icon = fake.real, fake.ov, fake.icon
+    -- The held samples of hidden icons choose them (PreviewStates.lua).
+    if fake.pvHide ~= nil then return not fake.pvHide or fake.pvKeep, not fake.pvHide end
     if not editor and (unknown or real and real.known == false or not C.Resolve.ConditionsAllow(ov)) then return false, false end
     if fake.blank then return true, false end
     local cool = icon.simCooling
@@ -261,41 +263,4 @@ function Preview.CombatLayout(holder, place)
         C.Layout.Shown(icon, show)
     end
     holder.compacted, holder.allHidden = seen ~= count, seen == 0
-end
-
-local function Hold(fake, state, n, claim, cast)
-    local icon, view = fake.icon, fake.sampleView
-    local aura = state == "active"
-    claim(fake, aura)
-    icon.pvHold, icon.pvHoldOv, icon.pvHoldGen = state, fake.ov, view.behaviorGen
-    if (state == "cooldown" or state == "combat" or aura) and not fake.blank then
-        cast(fake, aura, (n * 7) % 24)
-    elseif state == "alert" then
-        icon.simProc = true
-        Preview.Glows(fake)
-    end
-    if state == "ready" and view.numbers and not icon.simMax and not fake.blank then C.Time.SimulateCount(fake, fake.id % 3 + 1) end
-    fake.outOfRange = state == "range" and view.range == true or nil
-    C.Effects.Tint(fake)
-end
-
-function Preview.PaintHold(holder, state, touched, claim, cast, unsim, place)
-    if holder.kind ~= KIND.COOLDOWN and state ~= "active" then state = nil end
-    for i = 1, holder.count do
-        local fake = holder.fakes[i]
-        local icon, view = fake.icon, fake.sampleView
-        if not state then
-            if touched[fake] then
-                touched[fake] = nil
-                unsim(fake)
-            end
-        elseif icon.pvHold ~= state or icon.simReal ~= fake.real or icon.simSlot ~= fake.slot or icon.pvHoldOv ~= fake.ov
-            or icon.pvHoldGen ~= view.behaviorGen then
-            unsim(fake)
-            Hold(fake, state, i, claim, cast)
-        else
-            Preview.Glows(fake)
-        end
-    end
-    if state == "combat" then Preview.CombatLayout(holder, place) end
 end

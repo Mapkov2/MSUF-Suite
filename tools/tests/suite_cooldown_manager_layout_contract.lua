@@ -223,7 +223,7 @@ local function LinesAre(bar,first,second)
 end
 
 C.AuraTimers={Wants=function() return false end,NeedsSources=function() return false end}
-local FILES={"Const","Grid","FrameAnchors","Layout","Visibility","Native","Preview","PreviewLabels"}
+local FILES={"Const","Grid","FrameAnchors","Layout","Visibility","Native","Preview","PreviewLabels","PreviewStates"}
 local createdBefore=created
 for _,name in ipairs(FILES) do
     local path=root.."/MSUF_Suite_CooldownManager/"..name..".lua"
@@ -2457,6 +2457,7 @@ do
         end,
         Describe=function(key,d) d.texture,d.name=key=="a2" and 502 or 501,key;return d end,
     }
+    C.Resolve.PlaceKeys=C.Resolve.Keys -- no buff shares a place here
     -- Row painting is exercised with the real renderer in the CDM contract;
     -- this fixture isolates the common canvas layout and lifetime.
     C.AuraButtons={Sample=function(parent,row,view,ov,texture,name)

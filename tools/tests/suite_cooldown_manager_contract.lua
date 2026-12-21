@@ -53,7 +53,7 @@ AuraContainerSortMethod={ExpirationOnly=5}
 local ORDER={"Bootstrap.lua","Const.lua","RankData.lua","ForeverPresets.lua","Presets.lua","GuideProfiles.lua","Catalog.lua","CatalogImport.lua","CatalogSlices.lua","EntryFill.lua","Resolve.lua","ResolveStages.lua","Index.lua",
     "TotemCoverageDisplay.lua","TotemCoverage.lua","IconFrames.lua","Icons.lua","Masque.lua",
     "TrackingBars.lua","TotemPulse.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua", "KickMark.lua","AuraGlows.lua","AuraLooks.lua","StackColors.lua","AuraButtons.lua","AuraPlaceholders.lua","AuraTimers.lua","AuraContainers.lua","Auras.lua","AuraRecipients.lua","ActionGlows.lua",
-    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","DisplayRules.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
+    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","PreviewStates.lua","DisplayRules.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
 local tocFiles=Support.TocFiles(root,ADDON)
 assert(#tocFiles==#ORDER,"runtime TOC must list all cooldown manager files")
 for i=1,#ORDER do assert(tocFiles[i]==ORDER[i],"TOC order: expected "..ORDER[i].." at "..i) end
@@ -253,6 +253,7 @@ Setter("SetPoint",function(self,a,b,c,d,e) self.points=self.points+1;self.point=
 Setter("ClearAllPoints",function(self) self.points=0 end)
 Setter("SetAllPoints",function(self,rel) self.points=2;self.point={"ALL",rel} end)
 Setter("SetSize",function(self,w,h) self.w,self.h=w,h end,true)
+Setter("SetClipsChildren")
 Setter("SetWidth",function(self,w) self.w=w end,true)
 Setter("SetHeight",function(self,h) self.h=h end,true)
 Setter("Show",function(self) self.shown=true end)
