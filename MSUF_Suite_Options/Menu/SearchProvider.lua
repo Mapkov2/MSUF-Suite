@@ -38,6 +38,175 @@ local BARS_PER_GROUP = 16
 local TRIM_CHECKPOINT_ROWS = 64
 local GROUP_COUNT = math.ceil(Suite.DataTextBarLimit / BARS_PER_GROUP)
 local barGroups, baseOverflow = {}, {}
+-- Only real, available settings contribute these subjects. Both languages
+-- work regardless of the active menu language. Keep each list within the
+-- host's twelve-phrase limit and let the host reject ambiguous matches.
+local subjects = {
+    ["msufsuite.quests.enabled"] = not Suite.Client.isForever and { "questhelper", "quest helper", "quest helpers" } or nil,
+    ["msufsuite.cursorEffects.enabled"] = { "gcd ring", "cursor ring", "mauszeiger ring" },
+    ["msufsuite.groupDeathAlert.enabled"] = { "death alert", "death announcer", "death announcements", "todesmelder" },
+    ["msufsuite.xpBar.enabled"] = { "exp bar", "experience bar", "erfahrungsleiste" },
+    ["msufsuite.actionTracker.enabled"] = { "last casts", "recent casts", "last spells", "letzte zauber" },
+    ["msufsuite.chatProfileLinks.enabled"] = { "raidprogress", "progressstand", "raidfortschritt" },
+    ["msufsuite.minimap.shape"] = {
+        "minimap square", "square minimap", "round minimap", "minimap round", "minimap circle", "minimap rectangle",
+        "minimap eckig", "minimap rund", "minikarte eckig", "minikarte quadratisch", "minikarte rund", "minimap shape",
+    },
+    ["msufsuite.minimap.rotate"] = {
+        "rotate minimap", "minimap rotate", "minimap rotation", "minimap spinning", "minimap north up",
+        "minikarte drehen", "minimap drehen", "minikarte rotation", "minikarte norden oben",
+    },
+    ["msufsuite.chat.messageTimeVisible"] = {
+        "chat fade delay", "chat messages disappear too soon", "chat messages disappear soon", "chat fade later",
+        "chat messages stay longer", "keep chat messages longer", "chat messages visible longer", "chat visibility time",
+        "chat später ausblenden", "chat länger sichtbar", "chat nachrichten länger anzeigen", "chat nachrichten verschwinden schnell",
+    },
+    ["msufsuite.chat.messageFadeDuration"] = {
+        "chat fade slower", "chat fade faster", "chat fade speed", "chat fade duration", "chat message fade duration",
+        "chat messages fade slower", "chat langsamer ausblenden", "chat schneller ausblenden", "chat ausblenddauer",
+    },
+    ["msufsuite.minimap.mapOpacity"] = {
+        "transparent map", "map transparency", "transparent minimap", "minimap transparent", "minimap transparency",
+        "minimap opacity", "minikarte durchsichtig", "minimap durchsichtig", "minikarte transparenz", "minimap transparenz",
+    },
+    ["msufsuite.bags.windowX"] = {
+        "move bags", "bags move", "move bag window", "bag position", "bags position", "move inventory",
+        "taschen verschieben", "taschenposition", "inventar verschieben", "taschen position",
+    },
+    ["msufsuite.minimap.drawerKeep"] = {
+        "minimap buttons hiding", "minimap buttons missing", "minimap buttons", "show minimap buttons",
+        "minimap icons missing", "minimap buttons weg", "minikarte symbole fehlen",
+    },
+    ["msufsuite.minimap.drawerHide"] = {
+        "hide minimap buttons", "hide addon buttons", "hide minimap icons",
+        "minimap clutter", "minikarte knöpfe ausblenden", "minimap buttons verstecken", "minikartensymbole ausblenden",
+    },
+    ["msufsuite.bags.inventoryView"] = {
+        "one bag", "one big bag", "single bag", "combine bags", "combined bags", "merge bags", "all bags together",
+        "taschen zusammenfassen", "taschen zusammenlegen", "eine tasche", "taschen kombinieren", "taschen verbinden",
+    },
+    ["msufsuite.bags.sortMode"] = {
+        "sort bags", "sort items", "bag sorting", "auto sort bags", "sort inventory", "taschen sortieren",
+        "taschen automatisch sortieren", "taschen automatisch sortiern", "inventar sortieren", "taschen sortierung",
+    },
+    ["msufsuite.bags.hideSearchBar"] = {
+        "bag search bar", "bags search bar", "hide bag search bar", "show bag search bar", "bag search missing",
+        "bag search", "taschensuche", "suchleiste taschen", "taschen suchleiste", "taschen suche",
+    },
+    ["msufsuite.nameplates.plateMaxDistanceMode"] = {
+        "nameplate distance", "nameplates distance", "nameplate range", "maximum nameplate distance", "nameplate draw distance",
+        "namensplaketten reichweite", "sichtweite namensplaketten", "namensplaketten entfernung",
+    },
+    ["msufsuite.chat.timestampFormat"] = {
+        "chat timestamps", "chat timestamp format", "timestamps chat", "chat time format", "message timestamps",
+        "chat zeitstempel", "zeitstempel chat", "uhrzeit chat", "chat uhrzeit",
+    },
+    -- The warning threshold enables the color control. A question about when
+    -- numbers turn red should still reach an editable field with warnings off.
+    ["msufsuite.cooldownManager.thresholdSeconds"] = {
+        "cooldown text red when nearly ready", "cooldown text turns red", "red cooldown text", "countdown warning time",
+        "cooldown warning threshold", "cooldown numbers turn red", "rote cooldown zahlen", "cooldown warnschwelle",
+        "cooldown text red", "cooldown numbers red", "cooldown zahlen rot", "cooldown zahlen werden rot",
+    },
+    ["msufsuite.cooldownManager.thresholdColor"] = {
+        "cooldown warning color", "countdown warning color", "expiring cooldown color", "low cooldown color", "cdm warning color",
+        "cooldown warnfarbe", "ablaufende cooldowns farbe",
+    },
+    ["msufsuite.nameplates.plateSimpleFriendlyPlayer"] = {
+        "friendly nameplates clutter", "friendly nameplates much clutter", "simplify friendly nameplates",
+        "friendly plates clutter", "simplify friendly plates", "freundliche namensplaketten vereinfachen",
+    },
+    ["msufsuite.nameplates.playerGuildNames"] = {
+        "guild tags", "hide guild tags", "guild tags over heads", "hide guild tags over peoples heads",
+        "hide guild names", "nameplate guild names", "gildennamen ausblenden", "gildennamen namensplaketten",
+    },
+    ["msufsuite.actionbars.procGlow"] = {
+        "actionbar glow", "actionbar glows", "action bar glow", "action bar glows", "proc glow", "glowing action buttons",
+        "actionbar procs", "aktionsleisten leuchten", "aktionsleiste leuchteffekt", "spell alert glow", "extra actionbar glows",
+    },
+    ["msufsuite.cooldownManager.ess_cdText"] = {
+        "cd numbers icons", "cooldown numbers icons", "cooldown numbers", "cd numbers", "cdm countdown",
+        "cooldown text icons", "countdown icons", "cooldown zahlen", "zahlen cooldowns", "abklingzeit zahlen",
+    },
+    ["msufsuite.cooldownManager.ess_swipeAlpha"] = {
+        "cooldown spiral", "cd spiral", "hide cooldown swipe", "cooldown swipe opacity", "cdm swipe opacity",
+        "cooldown spirale", "cooldown spiral wegmachen", "cooldown spirale ausblenden", "abklinganimation ausblenden",
+    },
+    ["msufsuite.chat.toolbarLocked"] = {
+        "lock chat", "unlock chat", "lock chat position", "chat locked", "chat keeps moving", "chat position lock",
+        "chat fixieren", "chat sperren", "chat entsperren", "chatfenster fixieren",
+    },
+    ["msufsuite.chat.fontSize"] = {
+        "chat font size", "chat text tiny", "chat text small", "chat text bigger", "chat text size", "chat letters bigger",
+        "chat schrift klein", "chat schrift größer", "chatschrift vergrößern", "chat schriftgröße",
+    },
+}
+-- Show the actual choices beside a conversational hit. They are hints,
+-- never writes, and use the same translations and client choices as the editor.
+local optionKeys = {
+    ["msufsuite.bags.inventoryView"] = { 5, 2 },
+    ["msufsuite.minimap.shape"] = { 1, 2 },
+    ["msufsuite.minimap.rotate"] = { 2, 3 },
+    ["msufsuite.actionbars.procGlow"] = { 3, 2 },
+    ["msufsuite.nameplates.playerGuildNames"] = { 3, 2 },
+    ["msufsuite.nameplates.plateSimpleFriendlyPlayer"] = { 2, 3 },
+    ["msufsuite.nameplates.plateMaxDistanceMode"] = { 2 },
+}
+local function AddSubjects(row)
+    if not row.settingKey or row.kind == "section" or row.queryAliases then return end
+    local phrases = subjects[row.settingKey]
+    if not phrases then return end
+    row.queryAliases = phrases
+    if row.settingKey == "msufsuite.chat.messageTimeVisible" or row.settingKey == "msufsuite.chat.messageFadeDuration" then
+        row.searchOptions = Tr("Fade individual messages")
+    elseif row.settingKey == "msufsuite.cooldownManager.thresholdSeconds" then
+        row.searchOptions = Tr("Warning countdown color")
+    elseif row.settingKey == "msufsuite.cooldownManager.thresholdColor" then
+        row.searchOptions = Tr("Warning countdown below (seconds)")
+    end
+    local options = optionKeys[row.settingKey]
+    local spec = options and P.catalog[row.suiteModuleId]
+    local rule = spec and spec.rules[row.suiteRuleKey]
+    if not rule or not rule.choices then return end
+    local labels = {}
+    for _, index in ipairs(options) do
+        if rule.choices[index] then labels[#labels + 1] = Tr(rule.choices[index]) end
+    end
+    if #labels > 0 then row.searchOptions = table.concat(labels, " / ") end
+end
+-- A native or unavailable control has no Suite route. Show its answer
+-- in search without opening a different setting.
+local function AddAnswer(rows, page, label, help, phrases)
+    rows[#rows + 1] = { pageKey = page, kind = "faq", label = label, help = help,
+        noOpen = true, queryPhrases = phrases, keywords = phrases }
+end
+
+local function AddPageHelp(rows, page)
+    local label, help, phrases
+    if page == "suite_nameplates" then
+        label = Tr("Name above my character")
+        help = Tr("In WoW settings, open Nameplates and turn off your own name under Names.")
+        phrases = { "hide my name above my character", "hide my overhead name", "hide own name above character",
+            "hide name above my head", "my name above my head", "own overhead name", "hide my name over my head",
+            "eigenen namen über spielerfigur wegmachen", "eigenen namen ausblenden", "namen über meinem kopf ausblenden",
+            "eigenen namen über dem charakter ausblenden", "name über meinem charakter" }
+    elseif page == "suite_qualityOfLife" and Suite.Client.isForever then
+        AddAnswer(rows, page, Tr("Cursor highlight"), Tr("Cursor highlight is available only in Retail"),
+            subjects["msufsuite.cursorEffects.enabled"])
+        label = Tr("Character profile links")
+        help = Tr("Character profile links are available only in Retail")
+        phrases = { "raidprogress", "progressstand", "raid progress", "raidfortschritt", "raid fortschritt", "bewerber fortschritt" }
+    elseif page == "suite_chat" then
+        label = Tr("Chat channel colors")
+        help = Tr("In WoW chat settings, open Channels and click the color next to a channel.")
+        phrases = { "channel colors", "chat channel colors", "chat channel colours", "channel colours", "color chat channels",
+            "chatkanäle farbig", "kanalfarben", "chat kanalfarben", "chat kanal farben", "chatkanäle farbig einstellen" }
+    else
+        return
+    end
+    AddAnswer(rows, page, label, help, phrases)
+end
+
 local function Partition(checkpoint, appendEditorRows)
     local ordinal = {}
     for index, bar in ipairs(Suite.DataTextBarIDs(P.S.Config("dataTexts"))) do
@@ -50,6 +219,12 @@ local function Partition(checkpoint, appendEditorRows)
     local groups, overflow = {}, {}
     for read, row in ipairs(rows) do
         if checkpoint then checkpoint() end
+        if row.kind == "page" and M.Search and M.Search.Rank then
+            -- Appended answers pass through the same checkpoint and partition.
+            AddPageHelp(rows, row.pageKey)
+        else
+            AddSubjects(row)
+        end
         local bar = row.pageKey == "suite_dataTexts" and
             ((row.suiteRuleKey or ""):match("^bar(%d+)") or (row.sectionId or ""):match("^suite_dataTexts_bar(%d+)"))
         local group = bar and ordinal[bar]

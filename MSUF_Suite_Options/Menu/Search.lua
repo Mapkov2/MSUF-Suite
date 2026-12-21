@@ -455,7 +455,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 qolFeatureId = feature.id, queryPhrases = queries or feature.exactAliases and feature.aliases, queryConcepts = concepts,
                 searchSwitch = P.SearchFeatureSwitch, suiteQoLFeature = feature,
                 -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
-                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "sammelobjekte", Tr("Sparkles") } or nil,
+                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "questhelper", "sammelobjekte", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,
                 settingKey = "msufsuite." .. feature.id .. "." .. feature.switch,
                 sectionId = sectionId,

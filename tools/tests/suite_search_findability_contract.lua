@@ -161,6 +161,69 @@ if arg[5] == "conversation" then
         local border = mod.search.Query("wie ändere ich die Rahmenfarbe", scope).settings[1]
         assert(border and border.key == "borderColor", "general border color lost to the outer border")
     end
+    if locale == "enUS" or locale == "deDE" then
+        local _, cursor = Rank("gcd ring", function() return true end)
+        if Suite.Client.isForever then
+            assert(cursor[1].noOpen and cursor[1].answer == P.Tr("Cursor highlight is available only in Retail"))
+        else
+            assert(cursor[1].exactTarget.settingKey == "msufsuite.cursorEffects.enabled")
+        end
+        for _, query in ipairs({ "raidprogress", "progressstand" }) do
+            local _, hits = Rank(query, function() return true end)
+            local hit = assert(hits[1], query)
+            if Suite.Client.isForever then
+                assert(hit.noOpen and not hit.exactTarget and hit.answer == P.Tr("Character profile links are available only in Retail"), query)
+            else
+                assert(hit.exactTarget and hit.exactTarget.settingKey == "msufsuite.chatProfileLinks.enabled", query)
+            end
+        end
+        -- Opening a search hit refreshes the preview while the search box loses focus.
+        -- Hosts without the optional keyboard-focus API can still inspect the pointer.
+        local preview, inspector, leave = {}, {}
+        function preview:HookScript(event, fn) if event == "OnLeave" then leave = fn end end
+        function preview:IsVisible() return true end
+        function preview:IsMouseOver() return false end
+        function inspector:EnableMouse() end
+        inspector.IsVisible, inspector.IsMouseOver = preview.IsVisible, preview.IsMouseOver
+        P.PreviewInteraction.AttachHighlightAutoHide(nil, preview, inspector)
+        local focus = env.GetCurrentKeyBoardFocus
+        env.GetCurrentKeyBoardFocus = false -- shadow the fixture fallback
+        leave()
+        env.GetCurrentKeyBoardFocus = focus
+
+        for _, pair in ipairs({
+            { "How do I make my minimap square?", "minimap.shape" },
+            { "Minikarte eckig machen", "minimap.shape" },
+            { "Taschen zusammenfassen?", "bags.inventoryView" },
+            { "last casts", "actionTracker.enabled" },
+            { "questhelper", Suite.Client.isForever and "glimmer.enabled" or "quests.enabled" },
+            { "cooldown text is red when nearly ready", "cooldownManager.thresholdSeconds" },
+            { "cooldown warning color", "cooldownManager.thresholdColor" },
+            { "Why does the cooldown text turn red?", "cooldownManager.thresholdSeconds" },
+            { "Why do my cooldown numbers turn red?", "cooldownManager.thresholdSeconds" },
+            { "is there a way to make chat fade slower?", "chat.messageFadeDuration" },
+            { "can my chat messages stay longer?", "chat.messageTimeVisible" },
+            { "Chat später ausblenden", "chat.messageTimeVisible" },
+            { "chat ausblenddauer", "chat.messageFadeDuration" },
+            { "where can I change how transparent the map is?", "minimap.mapOpacity" },
+            { "Minikarte durchsichtig machen", "minimap.mapOpacity" },
+            { "my bags open at the left edge can i move them", "bags.windowX" },
+            { "Taschen verschieben", "bags.windowX" },
+            { "chat timestamps wo einstellen", "chat.timestampFormat" },
+            { "cd numbers on icons", "cooldownManager.ess_cdText" },
+            { "Minikarte drehen lassen?", "minimap.rotate" },
+            { "How can I hide the bag search bar?", "bags.hideSearchBar" },
+        }) do
+            local _, hits = Rank(pair[1], function() return true end)
+            local first = hits[1]
+            assert(first and first.exactTarget and first.exactTarget.settingKey == "msufsuite." .. pair[2],
+                "wrong destination for " .. pair[1])
+        end
+    end
+    for _, request in ipairs({ "Chatkanäle farbig einstellen", "hide my name above my character" }) do
+        local position = Rank(request, function(row) return row.faq and row.noOpen and row.answer and not row.exactTarget end)
+        assert(position == 1, flavor .. ": native help navigates to unrelated settings for " .. request)
+    end
     local label = assert(mod.search.EntryFor("borderColor")).label
     local typo = label:gsub("^.[\128-\191]*", "", 1)
     local found = false
