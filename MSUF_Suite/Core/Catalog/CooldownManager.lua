@@ -373,6 +373,7 @@ local function InitCommonProtos()
     Reg("x", Number("", "Horizontal position", 0, -4000, 4000))
     Reg("y", Number("", "Vertical position", 0, -3000, 3000))
     PROTOS.x.help, PROTOS.y.help = POSITION_HELP, POSITION_HELP
+    PROTOS.name.editWhileOff = true
     Reg("anchor", Choice("", "Attach to", FREE, ANCHOR_LABELS))
     Reg("followCursor", Bool("", "Follow the cursor", false))
     Reg("mouseX", Number("", "Cursor offset X", 0, -500, 500))

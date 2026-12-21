@@ -41,6 +41,13 @@ function Page.BuildTabs(head, ui, width)
     ui.copy = Page.Button(head, "Copy...", 88, 26, function(button) Page.OpenSettingsCopy(button, Page.selected) end)
     ui.more = Page.Button(head, "More", 72, 26, function(button)
         P.ContextMenu(button, function(_, menu)
+            if ui.foldBarActions then
+                local slot = Page.selected
+                menu:CreateButton(Tr("Copy..."), function() Page.OpenSettingsCopy(button, slot) end)
+                menu:CreateButton(Tr("Reset %s"):format(Page.ShortName(slot)), function()
+                    if not P.Combat() then Page.AskResetBar(slot) end
+                end)
+            end
             menu:CreateButton(Tr("Specialization"), ui.openSpecialization)
         end)
     end)
@@ -51,7 +58,14 @@ function Page.BuildTabs(head, ui, width)
             P.Meta(Page.PAGE, ID, "enabled", "setting", Page.PREVIEW_SECTION))
         ui.enableSwitch:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -13)
     end
-    ui.copy:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
+    ui.deleteBar = Page.Button(head, "Delete", 72, 26, function() Page.AskDeleteBar(Page.selected) end)
+    ui.deleteBar:SetPoint("RIGHT", ui.more, "LEFT", -6, 0)
+    P.T.SkinDangerButton(ui.deleteBar)
+    ui.renameBar = Page.Button(head, "Rename", 80, 26, Page.FocusName)
+    for _, button in ipairs({ ui.renameBar, ui.deleteBar }) do
+        P.PreviewCanvas.FitToolbarButton(button)
+        button:Hide()
+    end
     ui.resetBar = Page.Button(head, "", 130, 26, function()
         if not P.Combat() then Page.AskResetBar(Page.selected) end
     end)
@@ -60,28 +74,53 @@ function Page.BuildTabs(head, ui, width)
     P.PreviewCanvas.FitToolbarButton(ui.resetBar)
     M.RegisterControlMetadata(ui.choose, P.Meta(Page.PAGE, ID, "editor.selected", "ephemeral", Page.PREVIEW_SECTION), "Bar to edit", "dropdown")
     M.RegisterControlMetadata(ui.copy, P.Meta(Page.PAGE, ID, "editor.actions", "action", Page.PREVIEW_SECTION), "Bar actions", "button")
+    M.RegisterControlMetadata(ui.renameBar, P.Meta(Page.PAGE, ID, "editor.rename", "action", Page.PREVIEW_SECTION), "Rename this bar", "button")
+    M.RegisterControlMetadata(ui.deleteBar, P.Meta(Page.PAGE, ID, "editor.delete", "action", Page.PREVIEW_SECTION), "Delete this bar", "button")
     M.RegisterControlMetadata(ui.resetBar, P.Meta(Page.PAGE, ID, "editor.reset", "action", Page.PREVIEW_SECTION), "Reset this bar", "button")
     head:HookScript("OnSizeChanged", function() if ui.looks and head:IsVisible() then Page.PaintTabs(ui) end end)
     -- A menu zoom changes the captions' widths: the tabs measure again.
     P.MenuWorkspace.TrackZoomLayout(head, function() if ui.looks and head:IsVisible() then Page.PaintTabs(ui, true) end end)
 end
 
+-- Keep bar management visible even when the tabs collapse into the picker.
+local function BarActions(ui, custom, headW, remeasure)
+    if remeasure then
+        ui.renameBar:SetWidth(max(80, P.EditorTopBar.TextWidth(Tr("Rename")) + 16))
+        ui.deleteBar:SetWidth(max(72, P.EditorTopBar.TextWidth(Tr("Delete")) + 16))
+    end
+    local room = 24 + ui.more:GetWidth() + 6
+    if ui.layoutButton then room = room + ui.layoutButton:GetWidth() + 6 end
+    if custom then room = room + ui.renameBar:GetWidth() + ui.deleteBar:GetWidth() + 12 end
+    local copy = ui.copy:GetWidth() + 6
+    local fold = custom and headW < room + copy + RESET_MIN + 6 + 120
+    if ui.customActions ~= custom or ui.foldBarActions ~= fold then
+        ui.customActions, ui.foldBarActions = custom, fold
+        ui.renameBar:SetShown(custom)
+        ui.deleteBar:SetShown(custom)
+        ui.copy:ClearAllPoints()
+        ui.copy:SetPoint("RIGHT", custom and ui.deleteBar or ui.more, "LEFT", -6, 0)
+        ui.renameBar:ClearAllPoints()
+        ui.renameBar:SetPoint("RIGHT", fold and ui.deleteBar or ui.resetBar, "LEFT", -6, 0)
+    end
+    if fold or ui.scope == "all" then return room end
+    local caption = Tr("Reset %s"):format(Page.ShortName(Page.selected))
+    Page.ButtonText(ui.resetBar, caption)
+    room = room + copy + 6
+    local resetWidth = min(RESET_MAX, max(RESET_MIN, P.EditorTopBar.TextWidth(caption) + 24))
+    ui.resetBar:SetWidth(min(resetWidth, max(RESET_MIN, headW - room - 120)))
+    return room + ui.resetBar:GetWidth()
+end
+
 function Page.PaintTabs(ui, remeasure)
     local all = ui.scope == "all"
+    local custom = not all and Page.SlotInfo(Page.selected).custom == true
+    local headW = ui.head:GetWidth() or 0
     local title = all and Tr("All bars") or Page.ShortName(Page.selected)
     if ui.listTitle ~= title then
         local panel = ui.elementPanel
         ui.listTitle = title
         Page.SetRaw(panel.title, title)
         if panel.find then Page.SetRaw(panel.find.hint, Tr("Find in %s"):format(all and title or Page.ShortName(Page.selected))) end
-    end
-    -- "Reset <bar>" fits its caption (a long name truncates at RESET_MAX); the tabs' room shrinks by what it grew.
-    local resetWidth = RESET_MIN
-    if not all then
-        local caption = Tr("Reset %s"):format(Page.ShortName(Page.selected))
-        Page.ButtonText(ui.resetBar, caption)
-        resetWidth = min(RESET_MAX, max(RESET_MIN, P.EditorTopBar.TextWidth(caption) + 24))
-        ui.resetBar:SetWidth(resetWidth)
     end
     local switch = ui.enableSwitch
     if switch then
@@ -90,9 +129,9 @@ function Page.PaintTabs(ui, remeasure)
         if all then ui.more:SetPoint("RIGHT", switch.text, "LEFT", -6, 0)
         else ui.more:SetPoint("TOPRIGHT", ui.head, "TOPRIGHT", -12, -14) end
     end
-    local headW = ui.head:GetWidth() or 0
     ui.tabsHeadWidth = headW
-    local room = all and 208 + (switch and P.ModuleSwitch.Width(Page.PAGE) + 6 or 0) or 304 + resetWidth
+    local room = BarActions(ui, custom, headW, remeasure)
+    if all then room = 208 + (switch and P.ModuleSwitch.Width(Page.PAGE) + 6 or 0) end
     local width = max(120, headW - room)
     local x = Page.PlaceTab(ui, ui.allTab, Tr("All bars"), 0, 0, 9999, remeasure)
     ui.allTab:SetActive(all)
@@ -122,9 +161,9 @@ function Page.PaintTabs(ui, remeasure)
         ui.addChip:SetPoint("TOPLEFT", ui.strip, "TOPLEFT", x, 0)
     end
     -- The sticky header repositions Menu layout again after a resize.
-    ui.copyAnchor = all and ui.more or ui.resetBar
-    ui.copy:SetShown(not all)
-    ui.resetBar:SetShown(not all)
+    ui.copyAnchor = all and ui.more or custom and ui.renameBar or ui.resetBar
+    ui.copy:SetShown(not all and not ui.foldBarActions)
+    ui.resetBar:SetShown(not all and not ui.foldBarActions)
     if ui.layoutButton then
         ui.layoutButton:ClearAllPoints()
         ui.layoutButton:SetPoint("RIGHT", ui.copyAnchor, "LEFT", -6, 0)

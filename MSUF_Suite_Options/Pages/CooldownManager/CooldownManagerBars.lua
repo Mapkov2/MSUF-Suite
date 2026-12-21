@@ -139,9 +139,9 @@ function Page.ClearWithUndo(slot)
     if not ok then Page.Fail(reason) end
     return ok
 end
-function Page.ImportBlizzardWithUndo()
+function Page.ImportBlizzardWithUndo(pasted)
     local ok, reason = Page.WithUndo(Tr("Imported Blizzard's cooldown layout for this specialization."), LIST_KEYS,
-        Page.ImportBlizzard)
+        function() return Page.ImportBlizzard(pasted) end)
     if not ok then Page.Fail(reason) end
     return ok
 end
@@ -236,9 +236,37 @@ local function DropPositions(slot, values)
     end
     if changed then values.positionsData = CDM.Codec.EncodePositions(positions) end
 end
+-- Bars attached to the slot stay where they are on screen; bars that send
+-- their excess cooldowns to it keep them. The next bar in the slot is another bar.
+local function ReleaseLinks(slot, values)
+    local index = CDM.SLOT_INDEX[slot]
+    for i = 1, #SLOTS do
+        local other = SLOTS[i].key
+        local k = KEYS[other]
+        if other ~= slot and P.Get(ID, k.anchor) == FREE + index then
+            local moved = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(other, FREE)
+            if type(moved) == "table" then for key, value in pairs(moved) do values[key] = value end end
+            values[k.anchor] = FREE
+        end
+        if other ~= slot and k.overflow and P.Get(ID, k.overflow) == CDM.OVERFLOW.OFF + index then
+            values[k.overflow] = CDM.OVERFLOW.OFF
+        end
+    end
+end
+-- Undo also puts those links back.
+local function SlotAndLinkKeys(slot)
+    local keys = Page.SlotKeys(slot, true)
+    for i = 1, #SLOTS do
+        local k = KEYS[SLOTS[i].key]
+        for _, key in ipairs({ k.anchor, k.x, k.y, k.overflow }) do keys[#keys + 1] = key end
+    end
+    if RULES.essOnViewer then keys[#keys + 1] = "essOnViewer" end
+    return keys
+end
 -- A custom slot used before starts over as a new bar: settings back to
 -- their defaults and its spells dropped from every specialization.
 local function ResetSlot(slot, values)
+    ReleaseLinks(slot, values)
     for _, key in pairs(KEYS[slot]) do
         local default = RULES[key].default
         if P.Get(ID, key) ~= default then values[key] = default end
@@ -262,14 +290,23 @@ local function ResetSlot(slot, values)
     if changed then values.listsData = CDM.Codec.EncodeLists(lists) end
     DropPositions(slot, values)
 end
+local function DefaultName(slot, kind)
+    local number = tonumber(slot:sub(2))
+    local name = Tr(DEFAULT_NAMES[kind]):format(number)
+    return #name > RULES[KEYS[slot].name].maxLength and Tr("Bar %d"):format(number) or name
+end
+-- An empty name marks a free slot, so a bar whose name is cleared gets its first name back.
+function Page.SetText(key, value)
+    local slot = RULES[key].slot
+    if value == "" and RULES[key].suffix == "name" and (P.Get(ID, key) ~= "" or Page.IsOn(slot)) then value = DefaultName(slot, Page.Kind(slot)) end
+    return P.Set(ID, key, value)
+end
 local function NewBarValues(slot, kind, reused)
     local keys = KEYS[slot]
     local values = {}
     if reused then ResetSlot(slot, values) else DropPositions(slot, values) end
     values[keys.on], values[keys.kind] = true, kind
-    local name = Tr(DEFAULT_NAMES[kind]):format(tonumber(slot:sub(2)))
-    if #name > RULES[keys.name].maxLength then name = Tr("Bar %d"):format(tonumber(slot:sub(2))) end
-    values[keys.name] = name
+    values[keys.name] = DefaultName(slot, kind)
     local anchor = values[keys.anchor] or P.Get(ID, keys.anchor)
     if anchor == FREE then
         local x, y = values[keys.x] or P.Get(ID, keys.x), values[keys.y] or P.Get(ID, keys.y)
@@ -292,7 +329,7 @@ function Page.AddBar(kind)
     local values = NewBarValues(slot, kind, reused)
     -- Layouts an older build left on a fresh slot are dropped with an Undo too.
     if reused or values.positionsData then
-        ok = Page.WithUndo(format(Tr("%s was reset for the new bar."), Page.BarName(slot)), Page.SlotKeys(slot, true),
+        ok = Page.WithUndo(format(Tr("%s was reset for the new bar."), Page.BarName(slot)), SlotAndLinkKeys(slot),
             function() return P.SetMany(ID, values) end)
     else
         ok = P.SetMany(ID, values)
@@ -320,12 +357,18 @@ function Page.FocusName()
     if input.HighlightText then input:HighlightText() end
     return true
 end
+function Page.AskDeleteBar(slot)
+    if P.Combat() or not Page.SlotInfo(slot).custom then return end
+    Page.CommitFocus()
+    P.Confirm("suite.cdm.deleteBar", format(Tr("Delete %s with its settings and its spells in every specialization?"),
+        Page.BarName(slot)), function() Page.DeleteBar(slot) end, Tr("Delete"), Tr("Cancel"))
+end
 -- A custom bar goes back to a free slot: default settings, no name, off, and
 -- its spells gone from every specialization. One history entry, with Undo.
 function Page.DeleteBar(slot)
     if P.Combat() or not Page.SlotInfo(slot).custom then return false end
     Page.CommitFocus()
-    local ok, reason = Page.WithUndo(format(Tr("Deleted %s."), Page.BarName(slot)), Page.SlotKeys(slot, true), function()
+    local ok, reason = Page.WithUndo(format(Tr("Deleted %s."), Page.BarName(slot)), SlotAndLinkKeys(slot), function()
         local values = {}
         ResetSlot(slot, values)
         if next(values) == nil then return true end
@@ -394,7 +437,7 @@ function Page.CopyBarSettings(from, to)
     return ok
 end
 -- Reset keeps identity and free x/y; attachment conversion may move the bar.
-local RESET_KEEP = { on = true, name = true, kind = true, x = true, y = true }
+local RESET_KEEP = { on = true, name = true, kind = true, x = true, y = true, shareContents = true }
 function Page.ResetBar(slot)
     if P.Combat() then return false end
     local k = KEYS[slot]
@@ -650,8 +693,7 @@ local function BarPicked(value)
     elseif value == "reset" then
         Page.AskResetBar(slot)
     elseif value == "delete" then
-        P.Confirm("suite.cdm.deleteBar", format(Tr("Delete %s with its settings and its spells in every specialization?"),
-            Page.BarName(slot)), function() Page.DeleteBar(slot) end, Tr("Delete"), Tr("Cancel"))
+        Page.AskDeleteBar(slot)
     end
 end
 local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap and growth so attached bars sit flush."

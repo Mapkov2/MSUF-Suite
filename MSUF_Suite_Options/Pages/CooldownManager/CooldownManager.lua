@@ -273,7 +273,7 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
         local input
         input = M.BindTextInputAt(ctx, body, Tr(rule.label), 16, y, width,
             function() return P.Get(ID, Page.InputKey(input, rule.key)) end,
-            function(value) P.Set(ID, Page.InputKey(input, rule.key), value or "") end, true,
+            function(value) Page.SetText(Page.InputKey(input, rule.key), value or "") end, true,
             P.Meta(PAGE, ID, rule.key, "setting", sectionId))
         Page.TrackInput(input)
         input:SetHeight(T.controlHeights.input)
@@ -436,7 +436,7 @@ local function BuildSection(ctx, b, ui, spec)
             Header(body, spec.title, state == STATE.NONE_USED, Page.KindName(Page.Kind(Page.selected)))
         end)
     end
-    -- The attach list (Basics) and the grow and overflow lists (Layout) are
+    -- The attach list (Basics) and the overflow list (Layout) are
     -- repainted before the dropdowns that show them read their captions
     -- (refreshers run in order), also while Basics is closed on a lazy host.
     if spec.id == "basics" then M.TrackRefresh(ctx, function() if not P.Combat() then PaintChoices() end end) end
@@ -524,7 +524,7 @@ local function BuildIdentity(ctx, ui, body, y, half)
         local input
         input = M.BindTextInputAt(ctx, body, Tr(nameRule.label), 16, y, half,
             function() return P.Get(ID, Page.InputKey(input, nameRule.key)) end,
-            function(value) P.Set(ID, Page.InputKey(input, nameRule.key), value or "") end, true,
+            function(value) Page.SetText(Page.InputKey(input, nameRule.key), value or "") end, true,
             P.Meta(PAGE, ID, nameRule.key, "setting", MODULE_SECTION))
         Page.TrackInput(input)
         if input.SetMaxBytes and nameRule.maxLength then input:SetMaxBytes(nameRule.maxLength + 1) end
@@ -618,8 +618,7 @@ local function PasteBlizzardLayout()
                 S.Print(Tr("The specialization or profile changed. Paste the layout again."))
                 return
             end
-            local ok, why = Page.ImportBlizzard(bars)
-            if not ok and why then S.Print(Tr(why)) end
+            Page.ImportBlizzardWithUndo(bars)
         end, Tr("Import"), Tr("Cancel"))
     end, 16384, 16384)
 end
