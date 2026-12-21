@@ -27,10 +27,11 @@ local function StackColor(view, amount)
 end
 
 -- The editor owns these ordinary sample values. No live aura frame is read.
-function AuraButtons.SampleProgress(row, value, phase)
+-- count: the stacks to show on a bar that time fills (a stack rule's sample).
+function AuraButtons.SampleProgress(row, value, phase, count)
     local view, ov, part, lk = row.sampleView, row.sampleOv, row.part, row.rec.lk
     local stacks = row.rec.stackFill
-    local amount = stacks and value or max(1, floor(lk.smax * .6))
+    local amount = stacks and value or not stacks and count or max(1, floor(lk.smax * .6))
     local remaining = phase and 10 - phase or 8
     local fill = view.barFill == K.BAR_FILL.FILL
     local fraction = fill and .4 or .6
@@ -195,20 +196,30 @@ local function ShowEdges(edges, show)
     for i = 1, 4 do edges[i]:SetShown(show) end
 end
 
-local function PlaceEdges(cell, h, lk, dim, show)
-    local bw = show and lk.shape == K.SQUARE and lk.bw or 0
-    h.edgesWanted = bw > 0
-    if bw <= 0 then
-        if h.edges then ShowEdges(h.edges, false) end
-        return
+-- A stand-in's border: its edges, or the bar's border texture (h.art) under the slot button like its icon.
+local function ShowBorder(cell, h, show)
+    if h.edges then ShowEdges(h.edges, show and h.edgesWanted == true) end
+    local art, surface, lk = show and h.art or nil, h.border, h.lk
+    if not (art or surface) then return end
+    if not surface then
+        surface = { owner = cell, anchor = h.icon, layer = "BACKGROUND" }
+        h.border = surface
     end
-    local edges = h.edges
-    if not edges then
-        edges = {}
-        for i = 1, 4 do edges[i] = S.CreateTexture(cell, nil, "BACKGROUND", nil, 2) end
-        h.edges = edges
+    NS.ShapeArt.PaintBorder(surface, art, lk.w, lk.h, lk.px, lk.er, lk.eg, lk.eb, h.dim and .5 or 1)
+end
+
+local function PlaceEdges(cell, h, lk, dim, art, show)
+    local bw, edges = show and not art and lk.shape == K.SQUARE and lk.bw or 0, h.edges
+    if bw > 0 then
+        if not edges then
+            edges = {}
+            for i = 1, 4 do edges[i] = S.CreateTexture(cell, nil, "BACKGROUND", nil, 2) end
+            h.edges = edges
+        end
+        K.PlaceEdges(edges, cell, bw, lk.er, lk.eg, lk.eb, dim and .5 or 1)
     end
-    K.PlaceEdges(edges, cell, bw, lk.er, lk.eg, lk.eb, dim and .5 or 1)
+    h.edgesWanted, h.art, h.lk = bw > 0, show and art or nil, lk
+    ShowBorder(cell, h, true)
 end
 
 local Missing
@@ -222,7 +233,7 @@ local function UnholdPlain(cell)
         h.icon:Hide()
         h.bg:Hide()
         h.name:Hide()
-        if h.edges then ShowEdges(h.edges, false) end
+        ShowBorder(cell, h, false)
         if h.sample then h.sample:Hide() end
     end
 end
@@ -265,8 +276,8 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         h.icon:Hide()
         h.bg:Hide()
         h.name:Hide()
-        h.edgesWanted = false
-        if h.edges then ShowEdges(h.edges, false) end
+        h.edgesWanted, h.art = false, nil
+        ShowBorder(cell, h, false)
         h.sample = AuraButtons.Sample(cell, h.sample, view, entry.ov, tex, C.Const.EntryLabel(entry))
         h.sample:SetAllPoints(cell)
         h.sample:Show()
@@ -303,15 +314,15 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         name:SetPoint("RIGHT", cell, "RIGHT", -(left and 0 or lead) - 4 * lk.px, 0)
         name:SetText(C.Const.EntryLabel(entry))
         name:SetShown(view.barName ~= false and not lk.tall)
-        PlaceEdges(cell, h, lk, dim, false)
+        PlaceEdges(cell, h, lk, dim, view.borderArt, view.borderArt ~= nil)
     else
-        local inset = lk.shape ~= K.SQUARE and bw or 0
+        local inset = (view.borderArt or lk.shape ~= K.SQUARE) and bw or 0
         icon:SetPoint("TOPLEFT", cell, "TOPLEFT", inset, -inset)
         icon:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -inset, inset)
         icon:Show()
         h.bg:Hide()
         h.name:Hide()
-        PlaceEdges(cell, h, lk, dim, true)
+        PlaceEdges(cell, h, lk, dim, view.borderArt, true)
     end
 end
 -- Suite main's Hold, then the skin: none under a bar's sample row (its own
@@ -381,9 +392,9 @@ function AuraButtons.WantsTargetMissing(entry)
     return entry.unit == "target" and not entry.auraHelpful and entry.src ~= "p"
         and (entry.ov or EMPTY).missingGlow == true
 end
-local function SetTargetContent(h, show)
+local function SetTargetContent(cell, h, show)
     h.icon:SetShown(show and h.targetIcon)
-    if h.edges then ShowEdges(h.edges, show and h.edgesWanted == true) end
+    ShowBorder(cell, h, show)
     if h.targetBar then
         h.bg:SetShown(show)
         h.name:SetShown(show and h.targetName)
@@ -403,7 +414,7 @@ function AuraButtons.TargetMissingChanged()
     targetEligible = eligible
     local glow = eligible and Allowed()
     for cell, h in pairs(targetHolds) do
-        SetTargetContent(h, eligible)
+        SetTargetContent(cell, h, eligible)
         local g = lit[cell]
         if g then g:SetShown(glow) end
     end
@@ -496,7 +507,7 @@ local function Placeholders(slot, view, plan, barMeta, preview)
                 h.targetBar = barMeta.role == "bar"
                 h.targetIcon = not h.targetBar or barMeta.lk.icon == true
                 h.targetName = view.barName ~= false and not barMeta.lk.tall
-                SetTargetContent(h, targetEligible)
+                SetTargetContent(cell, h, targetEligible)
             end
             if glow or h.glow then Missing(cell, h, entry, view, glow) end
         else

@@ -437,7 +437,7 @@ end
 
 function K.IconCrop(view)
     local timer = view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration == true
-    local overlay = not timer and not view.skin and (not view.shape or view.shape == K.SQUARE)
+    local overlay = not timer and not view.skin and not view.borderArt and (not view.shape or view.shape == K.SQUARE)
         and K.BorderWidth(view) > 0
     return CDM.IconCrop(view.zoom, overlay, timer)
 end
@@ -502,7 +502,7 @@ K.PlaceEdges = S.PlaceEdges
 
 function K.BorderWidth(view)
     if view.numbers or view.showIconBorder == false then return 0 end
-    return view.border or 0
+    return view.borderArt and view.borderArt.inset or view.border or 0 -- a border texture: how far the art moves in
 end
 
 -- MSUF's ring art per shape ({ ring, desaturate } or false), read once out

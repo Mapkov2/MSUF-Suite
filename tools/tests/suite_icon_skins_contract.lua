@@ -26,7 +26,11 @@ local root = assert(arg[1], "repository root required")
 --      it; the icon art, its swipes and its press flash take MSUF's shape over
 --      the icon texture; rings of the shape replace the square edges (a skin
 --      draws its own border instead); a host without shapes keeps every icon
---      square with its edges; with the real host the masks write no field.
+--      square with its edges; with the real host the masks write no field;
+--   8. border textures: All bars' choice, a bar's own one and Solid reach
+--      view.borderArt; the band stays inside the icon, on square and rounded
+--      icons and timer rows; other shapes, older hosts and missing media keep
+--      the solid border (with the real host MSUF's own painter draws them).
 local hostRoot = arg[2]
 securecallfunction = function(fn, ...) return fn(...) end
 
@@ -808,6 +812,166 @@ if hostRoot then
     Check(fallback and name == "FRAME_BEVEL" and withoutDefault.PaintIconSkin(owner, fallback, 30, 30, icon),
         "native auras must paint Beveled Trim through the real host when the profile has no global skin")
     Check(#owner.children > before and not withoutDefault.PlayerAuraSkin("CUSTOM"), "the fallback must draw and leave No skin available")
+end
+
+-- 8. Border textures -------------------------------------------------------------
+do
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeShapes.lua"))("MSUF_Suite", NS)
+    local config = Config()
+    config.ess_showIconBorder, config.uti_showIconBorder = true, true
+    local ess, uti = C.views.ess, C.views.uti
+    local function Read()
+        Settings.ReadGlobals(config, true)
+        Settings.ReadViews(config, false, false)
+    end
+    local painter = MSUF_BorderStyles
+    MSUF_BorderStyles = nil
+    config.globalBorderTexture = "GLOW"
+    config.ess_iconSkin, config.uti_iconSkin = "SHADOW1", "SHADOW1"
+    Read()
+    Check(ess.borderArt == nil and uti.borderArt == nil, "a host without border styles must keep solid borders")
+    MSUF_BorderStyles = painter or {
+        Resolve = function(key) return key ~= "LSM:Missing" and "art\\" .. key end,
+        Placement = function(key) return key == "SHADOW" and "inner" or "outer" end,
+        EdgeSize = function(_, thickness) return thickness * 4 end,
+        Create = function(owner, layer, sublevel, texture)
+            local pieces = {}
+            for i = 1, 8 do
+                pieces[i] = owner:CreateTexture(nil, layer, nil, sublevel)
+                pieces[i]:SetTexture(texture)
+            end
+            return pieces
+        end,
+        SetTexture = function(pieces, texture) for i = 1, 8 do pieces[i]:SetTexture(texture) end end,
+        Apply = function(pieces, target, edge, _, _, _, _, _, _, inset)
+            pieces[1]:ClearAllPoints()
+            pieces[1]:SetPoint("TOPLEFT", target, "TOPLEFT", inset - edge / 2, edge / 2 - inset)
+            for i = 1, 8 do pieces[i]:Show() end
+        end,
+        Hide = function(pieces) for i = 1, 8 do pieces[i]:Hide() end end,
+    }
+    local FRAME = painter and "TOOLTIP" or "LSM:Frame"
+    if painter then
+        for _, item in ipairs(painter.List()) do
+            if item.value ~= "SOLID" and item.value ~= "GLOW" and painter.Resolve(item.value)
+                and painter.Placement(item.value) ~= "inner" then FRAME = item.value break end
+        end
+    end
+    local function Shown(pieces)
+        for i = 1, 8 do if not (pieces and pieces[i].shown) then return false end end
+        return true
+    end
+    config.globalBorderTexture = "SOLID"
+    Read()
+    local gen, skin = ess.styleGen, ess.skin
+    Check(ess.borderArt == nil and skin ~= nil, "Solid keeps a bar's skin")
+    config.globalBorderTexture = FRAME
+    Read()
+    Check(ess.borderArt and uti.borderArt == ess.borderArt and ess.styleGen > gen and not ess.skin,
+        "All bars' texture must reach every bar without its own and beat MSUF's skin")
+    gen = ess.styleGen
+    Read()
+    Check(ess.styleGen == gen, "an unchanged texture must not restyle")
+    config.uti_borderTexture = "SOLID"
+    Read()
+    Check(uti.borderArt == nil and uti.skin ~= nil and ess.borderArt ~= nil and ess.styleGen == gen,
+        "a bar's own Solid must beat All bars and leave the other bars alone")
+
+    -- The band starts at the icon's own edge and the art moves in by its line.
+    local icon = Styled(ess)
+    local front, inset = icon.borderSurface and icon.borderSurface.front, ess.borderArt.inset
+    Check(Shown(front) and not EdgesShown(icon) and inset > 0, "the texture replaces the solid edges")
+    Check(front[1].points[1].x == 0 and front[1].points[1].y == 0, "the band must stay inside the icon")
+    Check(icon.tex.points[1].x == inset and icon.tex.points[1].y == -inset, "the art moves in by the band's line")
+    config.ess_borderTexture = "GLOW"
+    Read()
+    Icons.StyleIcon(icon, ess)
+    Check(not front[1].shown and Shown(icon.borderSurface.behind), "a glow sits behind the art and releases the frame")
+
+    -- Rounded icons take it without their rings; a circle keeps its rings.
+    config.ess_borderTexture, config.ess_iconShape = "", 3
+    Read()
+    local round = Styled(ess)
+    Check(round.shape and ess.borderArt and Shown(round.borderSurface.front), "a rounded icon must take the texture")
+    for _, ring in ipairs(round.rings or {}) do Check(not ring.shown, "a ring stayed under the border texture") end
+    config.ess_borderTexture = "SHADOW"
+    Read()
+    Icons.StyleIcon(round, ess)
+    Check(ess.borderArt.shape == ess.shape and Shown(round.borderSurface.masked) and icon.tex.points[1].x ~= 0
+        and round.tex.points[1].x == 0, "a shade must cover a rounded icon to its edge, cut to its shape")
+    config.ess_borderTexture, config.ess_iconShape = "", 2
+    Read()
+    Check(ess.shape == "CIRCLE" and ess.borderArt == nil, "a circle must keep its rings")
+    config.ess_iconShape, config.ess_border = 1, 0
+    Read()
+    Check(ess.borderArt == nil, "no thickness, no texture")
+    config.ess_border = rules.ess_border.default
+
+    -- A timer row draws it above its fill, whatever the bar's icon shape.
+    config.ess_cooldownDuration = true
+    Read()
+    Check(ess.cooldownDuration and ess.borderArt and ess.borderArt.place == "row", "a timer row must take the texture")
+    local row = Styled(ess)
+    Check(Shown(row.borderSurface.row) and row.borderSurface.row[1].parent == row.over, "a row's border must sit above its fill")
+    -- The thickest frame leaves the art and the fill on the lowest row.
+    config.ess_barHeight, config.ess_border = 8, 4
+    Read()
+    local low = Styled(ess)
+    Check(low.tex.w > 0 and low.timerBar.innerHeight > 0 and low.tex.w == low.h - 2 * low.border,
+        "a thick border must not push the art off a low row")
+    -- A row hardly longer than its icon keeps some fill, across and upright.
+    config.ess_barWidth, config.ess_barHeight, config.ess_borderTexture = 44, 30, "GLOW"
+    for _, axis in ipairs({ 1, 3 }) do
+        config.ess_fillAxis = axis
+        Read()
+        local short = Styled(ess)
+        Check(short.timerBar.innerWidth > 0 and short.timerBar.innerHeight > 0 and short.border > 0,
+            "a thick glow must leave a short row its fill")
+    end
+    config.ess_fillAxis, config.ess_barWidth, config.ess_borderTexture = 1, rules.ess_barWidth.default, ""
+    config.ess_barHeight, config.ess_border = rules.ess_barHeight.default, rules.ess_border.default
+    config.ess_cooldownDuration = false
+    -- The smallest icon keeps its art too.
+    config.ess_size, config.ess_height, config.globalScale, config.ess_borderTexture = 12, 40, 50, "GLOW"
+    Read()
+    local tiny = Styled(ess)
+    Check(tiny.h == 2 and tiny.h - 2 * tiny.border > 0, "a glow must not swallow the smallest icon")
+    config.ess_size, config.ess_height, config.ess_borderTexture = rules.ess_size.default, rules.ess_height.default, ""
+    -- The Buff bars' line was one pixel at every scale before it had settings.
+    config.globalScale = 150
+    Read()
+    Check(C.views.bar.border == 1 and ess.border == 2, "Global Scaling must not thicken the Buff bars' line")
+    config.globalScale = 100
+
+    -- Missing media falls back to the bar's look; Solid takes the pieces off again.
+    config.ess_borderTexture = "LSM:Missing"
+    Read()
+    Check(ess.borderArt == nil and ess.skin ~= nil, "missing media must keep the bar's usual border")
+    config.ess_borderTexture, config.ess_iconSkin = "SOLID", "CUSTOM"
+    Read()
+    Icons.StyleIcon(icon, ess)
+    Check(EdgesShown(icon) and not icon.borderSurface.behind[1].shown and icon.tex.points[1].x == 0,
+        "Solid must bring the edges back")
+
+    -- The hovered choice of the menu, for All bars only on a bar without its own.
+    S.Config = function() return config end
+    Check(Settings.PreviewChoice(ess, "ess", "ess_borderTexture", FRAME).borderArt and ess.borderArt == nil,
+        "a hovered texture must reach the preview only")
+    Check(Settings.PreviewChoice(ess, "ess", "globalBorderTexture", FRAME) == ess, "a bar's own texture hides All bars'")
+    config.ess_borderTexture = ""
+    Read()
+    Check(not Settings.PreviewChoice(ess, "ess", "globalBorderTexture", "SOLID").borderArt and ess.borderArt,
+        "All bars' hovered texture must show on a bar that follows it")
+
+    -- The assisted icon: its own texture, else All bars'.
+    config.assistIconBorder = 2
+    Read()
+    Check(C.state.assistIconArt == ess.borderArt or C.state.assistIconArt.texture == ess.borderArt.texture,
+        "the assisted icon must follow All bars")
+    config.assistIconBorderTexture = "SOLID"
+    Read()
+    Check(C.state.assistIconArt == nil, "the assisted icon's own Solid must win")
+    MSUF_BorderStyles = painter
 end
 
 print("suite icon skins contract passed" .. (arg[3] == "rounded" and " (MSUF 8.0 host)" or hostRoot and " (MSUF 7.0 host)" or " (recording host)"))

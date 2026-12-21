@@ -95,7 +95,7 @@ Work({ "vis", "hideMounted", "hideVehicle", "alpha", "oocAlpha", "hideResting", 
     "hideDead", "hiddenAlpha", "hoverShow", "fadeTime" }, { visible = true })
 Work({ "tooltips" }, { restyle = true })
 Work({ "iconSkin" }, { style = true })
-Work({ "showIconBorder" }, { style = true, overlay = true })
+Work({ "showIconBorder", "borderTexture" }, { style = true, overlay = true })
 -- Masque skins the icons: restyle and sync them (Masque.lua adds or removes the buttons).
 Work({ "masque" }, { style = true, overlay = true })
 -- A shape restyles icons and builds the aura containers again (a mask is part
@@ -107,7 +107,7 @@ Work({ "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSi
     "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
     "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments",
     "barChargeDim", "barSpark" }, { bar = true, style = true, behavior = true })
-Work({ "barStacks" }, { index = true })
+Work({ "barStacks" }, { index = true, resolve = true })
 Work({ "name" }, { named = true })
 -- A fresh view (first read, activation) does everything once.
 local FRESH = { layout = true, style = true, behavior = true, index = true, visible = true, resolve = true, named = true }
@@ -187,6 +187,10 @@ local function ReadTextColors(config, state, text)
     return text
 end
 
+-- A border texture setting's key: "" takes the one from All bars.
+local function BorderTexture(value)
+    return value ~= nil and value ~= "" and value or C.state.globalBorderTexture or "SOLID"
+end
 local function ReadSizes(config, state)
     local scale = (config.globalScale or 100) / 100
     state.pulseSize = config.pulseSize * scale
@@ -195,6 +199,8 @@ local function ReadSizes(config, state)
     state.assistIconSize = config.assistIconSize * scale
     state.assistIconKeySize = config.assistIconKeySize * scale
     state.assistIconBorder = config.assistIconBorder * scale
+    state.globalBorderTexture = config.globalBorderTexture
+    state.assistIconArt = NS.ShapeArt.BorderLook(BorderTexture(config.assistIconBorderTexture), state.assistIconBorder, K.SQUARE)
 end
 
 function Settings.ReadGlobals(config, all)
@@ -272,14 +278,18 @@ local function ReadSkin(view, preview)
     view.shape, view.barMaterial = shape, material
     -- The material's key in the bars' region-set signature (AuraContainers.lua), read on every aura sync.
     view.barMaterialKey = type(material) == "table" and material.mask or material or ""
-    -- Masque draws the icons it skins instead of MSUF's skin; Border 0 turns borders off.
-    local skin
+    -- Masque draws the icons it skins, a border texture the others, else MSUF's skin (never the built-in Buff bars'
+    -- icons); Border 0 turns borders off.
+    local skin, art = nil, view.borderArt
+    view.borderArt = nil
     if K.BorderWidth(view) > 0 and not (view.masque and C.Masque.Active(view)) then
-        skin = NS.HostBridge.IconSkinLook(view.iconSkin, view.shape)
+        local row = view.kind == KIND.AURA_BAR or view.kind == KIND.COOLDOWN and view.cooldownDuration
+        view.borderArt = NS.ShapeArt.BorderLook(view.borderTexture, view.border, not row and view.shape or nil)
+        if not view.borderArt and view.key ~= "bar" then skin = NS.HostBridge.IconSkinLook(view.iconSkin, view.shape) end
     end
-    local changed = skin ~= view.skin and (skin and skin.signature) ~= (view.skin and view.skin.signature)
+    local old = view.skin
     view.skin = skin
-    return changed
+    return view.borderArt ~= art or skin ~= old and (skin and skin.signature) ~= (old and old.signature)
 end
 
 -- The focused list entry affects one preview slot. Leave the live view,
@@ -291,7 +301,10 @@ function Settings.PreviewChoice(source, slot, key, value)
             if stored == key and (suffix ~= "kind" or not source.builtin) then field = suffix break end
         end
     end
+    -- The texture of All bars shows on a bar without its own.
+    if key == "globalBorderTexture" and S.Config(ID)[KEYS[slot].borderTexture] == "" then field = "borderTexture" end
     if not field then return source end
+    if field == "borderTexture" then value = BorderTexture(value) end
     local view = {}
     for name, current in pairs(source) do view[name] = current end
     view[field], view.decor = value, nil
@@ -344,7 +357,9 @@ local function ReadSlot(config, view, i, scale)
         local suffix, value = suffixes[j], config[keys[j]]
         if suffix == "zoom" then
             value = CDM.IconZoom(value, config.globalZoom)
-        elseif scale ~= 1 and SCALED[suffix] then
+        elseif suffix == "borderTexture" then
+            value = BorderTexture(value)
+        elseif scale ~= 1 and SCALED[suffix] and (suffix ~= "border" or view.key ~= "bar") then -- the Buff bars' line never scaled
             value = value * scale
             if suffix == "border" and value > 0 then value = math.max(1, math.floor(value + .5)) end
         end
@@ -397,7 +412,7 @@ function Settings.ReadViews(config, all, text)
             end
         end
         ReadWidth(view)
-        if ReadSkin(view) then hit.style, hit.overlay = true, true end
+        if ReadSkin(view) then hit.style, hit.overlay, hit.relook = true, true, true end
         if text then hit.style = true end
         if not def.builtin then
             local kind = view.kind

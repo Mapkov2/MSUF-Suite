@@ -40,8 +40,8 @@ function Effects.RecommendationVisibility()
     end
 end
 
-local function NewRecommendation()
-    local frame = S.CreateFrame("Frame", nil, UIParent)
+local function NewRecommendation(parent)
+    local frame = S.CreateFrame("Frame", nil, parent)
     frame:EnableMouse(false)
     frame.tex = S.CreateTexture(frame, nil, "ARTWORK")
     frame.tex:SetAllPoints(frame)
@@ -103,18 +103,34 @@ function Effects.RecommendationWatchAnchor()
     end
 end
 
-local function Look(frame, state)
-    local border = state.assistIconBorder or 0
+-- The border texture (state.assistIconArt) in place of the solid border.
+local function PaintArt(frame, art, size, color)
+    local surface = frame.borderSurface
+    if not (art or surface) then return end
+    if not surface then
+        surface = { owner = frame, anchor = frame.tex }
+        frame.borderSurface = surface
+    end
+    local r, g, b = K.HexRGB(color)
+    NS.ShapeArt.PaintBorder(surface, art, size, size, K.Px(), r, g, b, 1)
+end
+
+local function Look(frame, state, art)
+    local size, px = frame.laySize, K.Px()
+    local border = art and px * select(2, NS.ShapeArt.FitBorder(art, size, size, px)) or state.assistIconBorder or 0
     local color = state.assistIconBorderColor or "000000"
-    if frame.layBorder ~= border or frame.layBorderColor ~= color then
+    if frame.layBorder ~= border or frame.layBorderColor ~= color or frame.layArt ~= art or art and frame.layArtSize ~= size then
         frame.layBorder, frame.layBorderColor, frame.layZoom = border, color, nil
-        if border > 0 and not frame.border then
+        frame.layArt, frame.layArtSize = art, size
+        PaintArt(frame, art, size, color)
+        local solid = border > 0 and not art
+        if solid and not frame.border then
             frame.border = S.CreateTexture(frame, nil, "BACKGROUND")
             frame.border:SetAllPoints(frame)
         end
         if frame.border then
             frame.border:SetColorTexture(K.HexRGB(color))
-            frame.border:SetShown(border > 0)
+            frame.border:SetShown(solid)
         end
         frame.tex:ClearAllPoints()
         frame.tex:SetPoint("TOPLEFT", frame, "TOPLEFT", border, -border)
@@ -140,33 +156,14 @@ local function Look(frame, state)
     end
 end
 
-function Effects.Recommendation()
-    local state = C.state
-    local spell = Effects.AssistSpell()
-    local show = state.assistIcon == true and (spell ~= nil or state.preview == true)
-        and (state.preview == true or state.assistIconVisible ~= false)
-    local frame = recommendation
-    if not frame and not show then return end
-    if not frame then
-        frame = NewRecommendation()
-        recommendation = frame
-    end
-    local edge = frame.layShown ~= show
-    if edge then
-        frame.layShown = show
-        frame:SetShown(show)
-    end
-    if not show then
-        if edge then frame.cd:Clear() end
-        return
-    end
+-- Size, border, picture and key of the live icon and of the settings page's sample.
+local function Paint(frame, state, spell, art, sample)
     local size = state.assistIconSize or 48
     if frame.laySize ~= size then
         frame.laySize = size
         frame:SetSize(size, size)
     end
-    Effects.RecommendationPlace()
-    Look(frame, state)
+    Look(frame, state, art)
     local texture = spell and C_Spell.GetSpellTexture(spell)
     if not S.Public(texture) or not texture then texture = K.QUESTION_ICON end
     if frame.layTexture ~= texture then
@@ -181,11 +178,66 @@ function Effects.Recommendation()
             state.fontRendering, state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
     end
     local key = state.assistIconKeybind and spell and C.Keybinds.Text(spell) or ""
+    if sample and state.assistIconKeybind and key == "" then key = "1" end
     if frame.layKey ~= key then
         frame.layKey = key
         frame.key:SetText(key)
         frame.badge:SetShown(key ~= "")
     end
+end
+
+-- The settings page's sample of the icon on parent; nil while the icon is off.
+-- Its global cooldown stands still, so its look can be judged. draft: the settings with a hovered choice of the menu.
+local samples = {}
+function Effects.RecommendationSample(parent, draft)
+    local state, frame = C.state, samples[parent]
+    if not state.assistIcon then
+        if frame then frame:Hide() end
+        return nil
+    end
+    if not frame then
+        frame = NewRecommendation(parent)
+        samples[parent] = frame
+    end
+    local first = C.plans.ess and C.plans.ess.entries[1]
+    local art = state.assistIconArt
+    if draft then
+        local own = draft.assistIconBorderTexture
+        art = NS.ShapeArt.BorderLook(own ~= "" and own or draft.globalBorderTexture, state.assistIconBorder, K.SQUARE)
+    end
+    Paint(frame, state, Effects.AssistSpell() or first and first.base, art, true)
+    if frame.layGCD ~= state.assistIconGCD then
+        frame.layGCD = state.assistIconGCD
+        local duration = C.Preview.Duration(frame)
+        duration:SetTimeFromStart(GetTime() - 400, 1000)
+        if state.assistIconGCD then frame.cd:SetCooldownFromDurationObject(duration, true) else frame.cd:Clear() end
+    end
+    frame:Show()
+    return frame
+end
+
+function Effects.Recommendation()
+    local state = C.state
+    local spell = Effects.AssistSpell()
+    local show = state.assistIcon == true and (spell ~= nil or state.preview == true)
+        and (state.preview == true or state.assistIconVisible ~= false)
+    local frame = recommendation
+    if not frame and not show then return end
+    if not frame then
+        frame = NewRecommendation(UIParent)
+        recommendation = frame
+    end
+    local edge = frame.layShown ~= show
+    if edge then
+        frame.layShown = show
+        frame:SetShown(show)
+    end
+    if not show then
+        if edge then frame.cd:Clear() end
+        return
+    end
+    Effects.RecommendationPlace()
+    Paint(frame, state, spell, state.assistIconArt)
     if edge or frame.layGCD ~= state.assistIconGCD then
         frame.layGCD = state.assistIconGCD
         Effects.RecommendationGCD()

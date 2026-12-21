@@ -161,6 +161,18 @@ local function Texts(icon, view, ov)
     end
 end
 
+-- The border texture of an icon or timer row (view.borderArt), else solid edges `border` wide.
+local function StyleBorder(icon, art, border, w, h, r, g, b)
+    K.PlaceEdges(icon.edges, icon, art and 0 or border, r, g, b, 1)
+    local surface = icon.borderSurface
+    if not (art or surface) then return end
+    if not surface then
+        surface = { owner = icon, anchor = icon.tex, over = icon.over }
+        icon.borderSurface = surface
+    end
+    NS.ShapeArt.PaintBorder(surface, art, w, h, K.Px(), r, g, b, 1)
+end
+
 -- Full style pass; callers gate it on view.styleGen (the preview calls it directly).
 local function StylePlain(icon, view, width, height, framed)
     local state = C.state
@@ -178,14 +190,15 @@ local function StylePlain(icon, view, width, height, framed)
     icon.over:SetFrameLevel(level + K.LEVEL.text)
     -- Masque places the art and draws the border of the icons it takes over.
     local masqued = icon.masqued
-    local border = masqued and 0 or K.Pixels(K.BorderWidth(view))
-    icon.border = border
+    local art = not masqued and view.borderArt or nil
+    local border = masqued and 0 or K.Pixels(art and select(2, NS.ShapeArt.FitBorder(art, w, h, K.Px())) or K.BorderWidth(view))
+    icon.border, framed = border, framed or art
     local r, g, b = view.borderR or 0, view.borderG or 0, view.borderB or 0
     if view.borderClass then
         local cr, cg, cb = K.ClassRGB()
         if cr then r, g, b = cr, cg, cb end
     end
-    K.PlaceEdges(icon.edges, icon, border, r, g, b, 1)
+    StyleBorder(icon, art, border, w, h, r, g, b)
     local tex = icon.tex
     tex:SetShown(not view.numbers)
     if not masqued then
@@ -306,7 +319,7 @@ local function Decorate(icon, view, decor)
             if cr then r, g, b = cr, cg, cb end
         end
         icon.rings = icon.rings or {}
-        K.PlaceRings(icon.rings, icon, tex, not skin and icon.shape, math.floor(K.BorderWidth(view)), r, g, b)
+        K.PlaceRings(icon.rings, icon, tex, not (skin or view.borderArt) and icon.shape, math.floor(K.BorderWidth(view)), r, g, b)
     end
     icon.decorated = (icon.skinned or icon.shape) and true or nil
     icon.decorRef, icon.decorGen = decor, view.styleGen

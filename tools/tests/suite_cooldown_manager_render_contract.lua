@@ -1898,6 +1898,32 @@ do
     C.state.preview=false
     E.Recommendation()
     assert(not frame.shown,"disabled recommendation icon remained shown")
+    -- Its border texture, live and as the menu's sample with a hovered choice (the icon's own, else All bars').
+    local bridge,preview,assistant=NS.HostBridge,C.Preview,C.state.assistIconKeybind
+    local shown={}
+    local function Create(owner) local pieces={owner=owner} for i=1,8 do pieces[i]=owner:CreateTexture() end return pieces end
+    local styles={Resolve=function(key) return "art:"..key end,Placement=function() return "outer" end,EdgeSize=function(_,n) return n*8 end,
+        Create=function(owner,_,_,texture) local pieces=Create(owner) pieces.texture=texture return pieces end,
+        SetTexture=function(pieces,texture) pieces.texture=texture end,
+        Apply=function(pieces) shown[pieces.owner]=pieces.texture end,Hide=function(pieces) shown[pieces.owner]=nil end}
+    NS.HostBridge=setmetatable({BorderStyles=function() return styles end},{__index=bridge})
+    C.Preview={Duration=function() return {SetTimeFromStart=function() end} end}
+    C.state.assistIcon,C.state.assistIconKeybind,C.state.assistIconBorder=true,false,1
+    C.state.assistIconArt=NS.ShapeArt.BorderLook("FRAME",1,"RECTANGLE")
+    E.Assist(100)
+    assert(shown[frame]=="art:FRAME","the assisted icon must draw its border texture")
+    local host=CreateFrame("Frame")
+    local sample=E.RecommendationSample(host)
+    assert(shown[sample]=="art:FRAME","the sample must show the icon's border texture")
+    E.RecommendationSample(host,{assistIconBorderTexture="",globalBorderTexture="GLOW"})
+    assert(shown[sample]=="art:GLOW" and shown[frame]=="art:FRAME","a hovered texture of All bars must reach the sample only")
+    E.RecommendationSample(host,{assistIconBorderTexture="SOLID",globalBorderTexture="GLOW"})
+    assert(not shown[sample],"the icon's own hovered Solid must beat All bars")
+    E.RecommendationSample(host)
+    assert(shown[sample]=="art:FRAME","the sample kept a hovered choice")
+    C.state.assistIconArt,C.state.assistIconBorder,C.state.assistIcon=nil,nil,false
+    E.Assist(nil)
+    NS.HostBridge,C.Preview,C.state.assistIconKeybind=bridge,preview,assistant
 end
 -- Countdown, charges/stacks and Text on top per entry: the spell's choice
 -- (timeText, stackText, textTop: 2 yes, 3 no), else the bar's switches

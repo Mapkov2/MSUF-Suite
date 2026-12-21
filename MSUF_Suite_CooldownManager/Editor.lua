@@ -449,7 +449,7 @@ function Editor.View(context, slot, source)
         end
         -- MSUF's skin (also one the source dropped) and the decoration made
         -- from this view, so the skinned icon style reads its own colors.
-        view.skin = source.skin
+        view.skin, view.borderArt = source.skin, source.borderArt
         C.Const.Decor(view)
         view.editorStyle, view.editorLayout, view.editorBehavior = source.styleGen, source.layoutGen, source.behaviorGen
         view.editorR, view.editorG, view.editorB = r, g, b

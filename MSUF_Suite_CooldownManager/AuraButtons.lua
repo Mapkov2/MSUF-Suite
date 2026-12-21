@@ -64,7 +64,7 @@ local function Snap(value, px) return floor(value / px + .5) * px end
 local ClassRGB = K.ClassRGB
 -- Glows and edges (AuraGlows.lua), per-spell border, fill and name
 -- (AuraLooks.lua): both load first.
-local Glows, Looks = C.AuraGlows, C.AuraLooks
+local Glows, Looks, SQUARE = C.AuraGlows, C.AuraLooks, K.SQUARE
 local Edges, NewGlow, NewStack, BindStack = Glows.Edges, Glows.NewGlow, Glows.NewStack, Glows.BindStack
 local ApplyGlow, ApplyStack, ApplyCombatGate = Glows.ApplyGlow, Glows.ApplyStack, Glows.ApplyCombatGate
 local NewPandemic, ApplyPandemic = Glows.NewPandemic, Glows.ApplyPandemic
@@ -140,27 +140,29 @@ local function Look(rec, view)
     -- (rec.skinLook); its signature is part of the look.
     lk.numbers = view.numbers == true
     lk.axis, lk.smooth = view.fillAxis or 1, view.barSmooth == true
-    lk.tall = bar and lk.axis > 2
-    if lk.tall then w, h = h, w end
-    local skin = view.skin
+    local tall = bar and lk.axis > 2
+    lk.tall = tall
+    if tall then w, h = h, w end
+    -- A border texture (never with a skin; a relook) draws it too: bw is then how far the icon moves in for it.
+    local skin, art, shape = view.skin, view.borderArt, view.shape or SQUARE
     rec.skinLook = skin
-    lk.skinSig, lk.shape = skin and skin.signature or false, view.shape or K.SQUARE
+    lk.skinSig, lk.shape = skin and skin.signature or false, shape
     lk.borders = not view.numbers and view.showIconBorder ~= false
-    local bw = lk.borders and (not skin or bar) and floor(view.border or (bar and 1 or 0)) * px or 0
+    local bw = lk.borders and (not skin or bar) and floor(art and select(2, NS.ShapeArt.FitBorder(art, w, h, px)) or view.border or (bar and 1 or 0)) * px or 0
     lk.w, lk.h, lk.px, lk.bw = w, h, px, bw
     local r, g, b
     if view.borderClass then r, g, b = ClassRGB() end
     if not r then r, g, b = view.borderR or 0, view.borderG or 0, view.borderB or 0 end
     lk.er, lk.eg, lk.eb = r, g, b
-    -- Timer icons are square. Only a shaped icon needs the inner aspect.
+    -- Timer icons are square. Only an icon inside its border needs the inner aspect.
     local iw, ih = w, h
-    if lk.tall then ih = w elseif bar then iw = h elseif lk.shape ~= K.SQUARE then iw, ih = w - 2 * bw, h - 2 * bw end
+    if tall then ih = w elseif bar then iw = h elseif art or shape ~= SQUARE then iw, ih = w - 2 * bw, h - 2 * bw end
     lk.l, lk.r, lk.t, lk.b = K.Crop(view, iw, ih)
     lk.font, lk.flags = state.font, state.fontFlags
     lk.rendering, lk.shadow, lk.shadowOpacity, lk.shadowDistance =
         state.fontRendering, state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance
     local font = K.FONT
-    if lk.tall then h = w end
+    if tall then h = w end
     lk.cs = K.TextSize(view.cdSize, bar and font.barText or font.countdown, h)
     lk.ss = K.TextSize(view.stackSize, bar and font.barStacks or font.stacks, h)
     local pos = view.stackPos
@@ -354,12 +356,12 @@ local function StyleBar(rec, part, lk, b, icon)
 end
 
 local function StyleIcon(rec, part, lk, b, icon)
-    local shaped, bw = lk.shape ~= K.SQUARE, lk.bw
-    local inset = shaped and bw or 0
+    local framed, bw = lk.shape ~= SQUARE or (rec.view or EMPTY).borderArt, lk.bw
+    local inset = framed and bw or 0
     icon:SetPoint("TOPLEFT", b, "TOPLEFT", inset, -inset)
     icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -inset, inset)
     local cd, view = part.cd, rec.view or EMPTY
-    C.IconFrames.PlaceSwipe(cd, b, icon, shaped and 0 or bw)
+    C.IconFrames.PlaceSwipe(cd, b, icon, framed and 0 or bw)
     -- The active buff's swipe over a cooldown icon, else the bar's swipe.
     if rec.role == "over" then
         local r, g, sb = K.AuraSwipeRGB(view)
@@ -413,7 +415,7 @@ local function PaintShape(rec, part, lk, b, icon)
     part.shaped = drawn ~= K.SQUARE or nil
     if rec.role ~= "bar" and (part.shaped or part.rings) then
         part.rings = part.rings or {}
-        local ring = not rec.skinLook and part.shaped and lk.shape
+        local ring = not (rec.skinLook or (rec.view or EMPTY).borderArt) and part.shaped and lk.shape
         K.PlaceRings(part.rings, b, icon, ring, math.floor(lk.bw / lk.px + .5), lk.er, lk.eg, lk.eb)
     end
 end
@@ -435,8 +437,7 @@ local function Style(rec, part)
     if not rec.fixed then b:SetSize(lk.w, lk.h) end
     -- A shaped icon keeps its inset; rings of the shape replace its square
     -- edges (PaintShape). A buff bar keeps the edges of its row.
-    local edge = (rec.role ~= "bar" and lk.shape ~= K.SQUARE) and 0 or bw
-    K.PlaceEdges(part.edges, b, edge, lk.er, lk.eg, lk.eb, 1)
+    Looks.Edges(rec, part, nil)
     local icon = part.icon
     icon:ClearAllPoints()
     if rec.role == "bar" then
@@ -788,4 +789,4 @@ end
 AuraButtons.TextOpts, AuraButtons.Look, AuraButtons.Hush, AuraButtons.Quiet, AuraButtons.Mutable = TextOpts, Look, Hush, Quiet, Mutable
 
 AuraButtons.Blocked = Blocked
-AuraButtons.Style, AuraButtons.ApplyEntry, AuraButtons.Init = Style, ApplyEntry, Init
+AuraButtons.Style, AuraButtons.ApplyEntry, AuraButtons.Init, AuraButtons.NewPart = Style, ApplyEntry, Init, NewPart

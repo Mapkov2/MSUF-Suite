@@ -1103,6 +1103,70 @@ do
     buf.shape=nil;buf.styleGen=buf.styleGen+1
     A.Sync("buf")
     RunTimers()
+    -- The bar's border texture (view.borderArt; Core/ShapeArt.lua on a recording MSUF painter): restyled in place,
+    -- the icon moves in by the band's line and the edges go; the active color tints it; an unchanged restyle asks
+    -- MSUF nothing. The later sections read the painter too.
+    local painter={made={},applied=0}
+    HB.Painter,HB.BorderStyles=painter,function() return painter end
+    function painter.Resolve(key) return "art:"..key end
+    function painter.Placement(key) return key=="SHADOW" and "inner" or "outer" end
+    function painter.EdgeSize(_,thickness) return thickness*8 end
+    function painter.Create(owner,layer,sublevel,texture)
+        local pieces={owner=owner,sublevel=sublevel}
+        for i=1,8 do pieces[i]=owner:CreateTexture(nil,layer,nil,sublevel);pieces[i]:SetTexture(texture) end
+        painter.made[#painter.made+1]=pieces
+        return pieces
+    end
+    function painter.SetTexture(pieces,texture) for i=1,8 do pieces[i]:SetTexture(texture) end end
+    function painter.Apply(pieces,target,_,_,_,r,g,b,a)
+        assert(target==pieces.owner or target==R[pieces.owner].parent,"a border belongs to its owner or a frame on it")
+        pieces.target=target
+        painter.applied=painter.applied+1
+        for i=1,8 do pieces[i]:Show() end
+        pieces.shown,pieces.color=true,("%d %d %d %.1f"):format(r*255,g*255,b*255,a)
+    end
+    function painter.Hide(pieces) for i=1,8 do pieces[i]:Hide() end pieces.shown=false end
+    -- The color of the border a frame shows, or nil.
+    function painter.On(owner)
+        for _,pieces in ipairs(painter.made) do if pieces.target==owner and pieces.shown then return pieces.color end end
+    end
+    local open=#containers
+    local button=Acquired(Live("buf","player"),"g1")
+    buf.borderArt=NS.ShapeArt.BorderLook("LSM:Frame",1,"RECTANGLE");buf.styleGen=buf.styleGen+1
+    A.Restyle("buf")
+    local art=R[R[button].bind.icon].points[1]
+    assert(#containers==open and painter.On(button)=="0 0 0 1.0","a border texture must restyle the open buttons in place")
+    assert(art[4]==3 and art[5]==-3,"the icon must move in by the band's line")
+    for _,kid in ipairs(R[button].kids) do
+        assert(not (R[kid].kind=="Texture" and R[kid].shown and R[kid].args.SetColorTexture),"a solid edge stayed under the texture")
+    end
+    local applied=painter.applied
+    A.Restyle("buf")
+    assert(painter.applied==applied,"an unchanged restyle painted the border again")
+    local ov=e1.ov
+    C.lookChoices=true -- the settings read: an entry chose a look
+    e1.ov={activeBorder="ff0000"}
+    A.Sync("buf")
+    assert(painter.On(button)=="255 0 0 1.0","the active color must tint the border texture")
+    e1.ov=ov
+    A.Sync("buf")
+    assert(painter.On(button)=="0 0 0 1.0","without a choice the bar's color must come back")
+    C.lookChoices=nil
+    -- A shade on a shaped icon is cut to it, so its pieces are made with the button.
+    buf.borderArt,buf.shape=nil,"ROUNDED";buf.styleGen=buf.styleGen+1
+    A.Sync("buf")
+    RunTimers()
+    open,shapes=#containers,{}
+    buf.borderArt=NS.ShapeArt.BorderLook("SHADOW",1,"ROUNDED");buf.styleGen=buf.styleGen+1
+    A.Sync("buf")
+    RunTimers()
+    button=Acquired(Live("buf","player"),"g1")
+    local cut
+    for _,call in ipairs(shapes) do cut=cut or call.owner==button and call.shape=="ROUNDED" and R[call.first].args.SetTexture[1]=="art:SHADOW" end
+    assert(#containers>open and painter.On(button) and cut,"a shade must come with new buttons, cut to their shape")
+    buf.borderArt,buf.shape=nil,nil;buf.styleGen=buf.styleGen+1
+    A.Sync("buf")
+    RunTimers()
     HB.ApplyIconShape=apply
 end
 -- sealed buttons (auras secret): no touch, replaced after the debounce
@@ -1205,6 +1269,11 @@ do
     buf.styleGen = buf.styleGen + 1
     A.Sync("buf")
     assert(ShownEdges(cell2) == 4, "square bordered missing buff placeholder must show 4 matching edges")
+    local painter = NS.HostBridge.Painter
+    buf.borderArt = NS.ShapeArt.BorderLook("LSM:Frame", 1, "RECTANGLE")
+    buf.styleGen = buf.styleGen + 1
+    A.Sync("buf")
+    assert(ShownEdges(cell2) == 0 and painter.On(cell2), "a placeholder must show the bar's border texture instead of its edges")
     -- Target missingGlow placeholder must hide its border edges without an eligible hostile target
     -- and show/hide them live as TargetMissingChanged transitions.
     local e4 = C.plans.buf.entries[4]
@@ -1215,8 +1284,14 @@ do
     e4.ov = { missingGlow = true }
     A.Sync("buf")
     assert(ShownEdges(cell4) == 0, "target missingGlow placeholder must hide border edges without an eligible hostile target")
+    assert(not painter.On(cell4), "target missingGlow placeholder must hide its border texture without a hostile target")
     canAttack, targetDead = true, false
     C.AuraButtons.TargetMissingChanged()
+    assert(painter.On(cell4), "target missingGlow placeholder must show its border texture for a live hostile target")
+    buf.borderArt = nil
+    buf.styleGen = buf.styleGen + 1
+    A.Sync("buf")
+    assert(not painter.On(cell2) and not painter.On(cell4), "Solid must take the border texture off the placeholders")
     assert(ShownEdges(cell4) == 4, "target missingGlow placeholder must show 4 border edges for a live hostile target")
     targetDead = true
     C.AuraButtons.TargetMissingChanged()
@@ -1797,6 +1872,21 @@ do
     ess.skin=nil;ess.styleGen=ess.styleGen+1
     A.Sync("ess")
     HB.PaintIconSkin=paint
+    -- The icon below draws a glow in the bar's color already; an active color draws the overlay's own.
+    local button,border=Acquired(oc,"s1"),ess.showIconBorder
+    ess.showIconBorder,ess.borderArt=true,NS.ShapeArt.BorderLook("GLOW",1,"RECTANGLE");ess.styleGen=ess.styleGen+1
+    A.Sync("ess")
+    assert(not HB.Painter.On(button),"an overlay doubled the glow of the icon below")
+    C.lookChoices,o1.ov=true,{activeBorder="00ff00"}
+    A.Sync("ess")
+    assert(HB.Painter.On(button)=="0 255 0 1.0","an overlay must draw the glow in the active color")
+    C.lookChoices,o1.ov=nil,C.EMPTY
+    ess.borderArt=NS.ShapeArt.BorderLook("LSM:Frame",1,"RECTANGLE");ess.styleGen=ess.styleGen+1
+    A.Sync("ess")
+    assert(HB.Painter.On(button)=="0 0 0 1.0","an overlay must cover the frame of the icon below with its own")
+    ess.showIconBorder,ess.borderArt=border,nil;ess.styleGen=ess.styleGen+1
+    A.Sync("ess")
+    assert(not HB.Painter.On(button),"Solid must take the border texture off an overlay")
 end
 -- icon frame changed: new slot on the new icon, old slot off
 o1.icon=Icon()
@@ -3251,6 +3341,7 @@ assert(Live("c4","player")==sc and R[sc2].enabled==false,"no stack glow: the gat
 C.views.c5=View("c5",2)
 local gv=C.views.c5
 gv.glowStyle,gv.glowTint,gv.glowR,gv.glowG,gv.glowB=3,false,.1,.2,.3
+gv.height=60 -- the art follows each side of a flat icon
 local g1=Aura("c5","a5101","a","player",Set(5101),{ov={auraGlow=true,glowStyle=1}})
 local g2=Aura("c5","a5102","a","player",Set(5102),{ov={auraGlow=true,glowStyle=2,glowColor="ff0000"}})
 local g3=Aura("c5","a5103","a","player",Set(5103),{ov={auraGlow=true,glowStyle=3}})
@@ -3270,8 +3361,8 @@ assert(R[gw1.frame].shown and R[gw1.flip].shown and not R[gw1.ring].shown,"style
 assert(Args(gw1.flip,"SetAtlas")[1]=="UI-HUD-ActionBar-Proc-Loop-Flipbook" and Args(gw1.flip,"SetDesaturated")[1]==false
     and Args(gw1.flip,"SetVertexColor")[1]==1,"Blizzard alert art in its own gold")
 local gbw,gbh=Args(Acquired(gc,"g1"),"SetSize")[1],Args(Acquired(gc,"g1"),"SetSize")[2]
-local grow=.4*math.min(gbw,gbh)
-assert(Near(Args(gw1.flip,"SetSize")[1],gbw+grow) and Near(Args(gw1.flip,"SetSize")[2],gbh+grow),"same margin on every side")
+assert(gbw>gbh and Near(Args(gw1.flip,"SetSize")[1],gbw*1.4) and Near(Args(gw1.flip,"SetSize")[2],gbh*1.4),
+    "the alert surrounds the icon, as in the preview (Effects.lua)")
 assert(Args(gw1.flip,"SetAlpha")[1]==0,"the sheet rests hidden; only the loop lifts it")
 local loop=gw1.loop
 local book=Child(loop,"FlipBook")
@@ -3285,6 +3376,7 @@ assert(R[Acquired(gc,"g1")].bind.shownAnims==2,"both loops play with the button"
 local gw2=GlowOf("g2")
 assert(Args(gw2.flip,"SetAtlas")[1]=="rotationhelper_ants_flipbook" and Args(gw2.flip,"SetDesaturated")[1]==true
     and Args(gw2.flip,"SetVertexColor")[1]==1 and Args(gw2.flip,"SetVertexColor")[2]==0,"style 2 tinted by the spell's color")
+assert(Near(Args(gw2.flip,"SetSize")[1]*65/101,gbw) and Near(Args(gw2.flip,"SetSize")[2]*65/101,gbh),"the ants' line runs on the icon's edge")
 local gw3=GlowOf("g3")
 assert(R[gw3.ring].shown and not R[gw3.flip].shown and #gw3.edges==4,"style 3: four edges")
 local edge=Args(gw3.edges[1],"SetColorTexture")
@@ -3398,7 +3490,7 @@ do
     gv.size=size0+4;gv.styleGen=gv.styleGen+1
     A.Sync("c5")
     local bw6,bh6=Args(Acquired(gc,"g6"),"SetSize")[1],Args(Acquired(gc,"g6"),"SetSize")[2]
-    assert(bw6==size0+4 and Near(Args(p6.flip,"SetSize")[1],bw6+.4*math.min(bw6,bh6)),"a new button size repaints the pandemic glow")
+    assert(bw6==size0+4 and Near(Args(p6.flip,"SetSize")[1],bw6*1.4) and Near(Args(p6.flip,"SetSize")[2],bh6*1.4),"a new button size repaints the pandemic glow")
     gv.size=size0;gv.styleGen=gv.styleGen+1
     gv.pandemicStyle=2
     A.Sync("c5")
@@ -4891,6 +4983,18 @@ do
     A.SetPreview(false)
     COMBAT=false
     assert(calls==asked,"closing the preview in combat must show a bar stand-in's skin again without MSUF")
+    -- A missing buff's row shows the bar's border texture over its background, and no outline without one, as before.
+    local painter,cell=HB.Painter,L.Cell("c4",1)
+    assert(not painter.On(cell),"a missing buff's row without a texture must stay without an outline")
+    v.skin,v.border,v.borderArt=nil,4,NS.ShapeArt.BorderLook("LSM:Frame",4,nil);v.styleGen=v.styleGen+1
+    A.Sync("c4")
+    assert(painter.On(cell)=="0 0 0 0.5","a missing buff's row must show the bar's border texture")
+    for _,pieces in ipairs(painter.made) do
+        if pieces.owner==cell then assert(R[pieces[1]].parent==cell and pieces.sublevel>1,"the border must sit above the row's background") end
+    end
+    v.borderArt=nil;v.styleGen,v.relook=v.styleGen+1,(v.relook or 0)+1 -- as Settings.lua counts a changed texture
+    A.Sync("c4")
+    assert(not painter.On(cell),"Solid must take the texture off a missing buff's row")
     v.on=false
     A.Sync("c4")
     C.views.c4,C.plans.c4=nil,nil

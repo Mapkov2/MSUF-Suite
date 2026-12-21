@@ -14,9 +14,25 @@ local max = math.max
 local AuraLooks = {}
 C.AuraLooks = AuraLooks
 
--- "Border color while active" (activeBorder; "" the bar's border): square
--- buttons draw it as their edges, at least one pixel wide; shaped ones
--- tint their rings.
+-- A button's border texture or square edges in the color `hex` (nil: the bar's; at least one pixel wide else). An
+-- overlay in the bar's color leaves a glow to its cooldown icon below, which would double it.
+function AuraLooks.Edges(rec, part, hex)
+    local lk, b = rec.lk, part.button
+    local r, g, bl, art, surface = lk.er, lk.eg, lk.eb, (rec.view or C.EMPTY).borderArt, part.border
+    if hex then r, g, bl = K.HexRGB(hex) end
+    local width = (art or rec.role ~= "bar" and lk.shape ~= K.SQUARE) and 0 or hex and max(lk.bw, lk.px) or lk.bw
+    K.PlaceEdges(part.edges, b, width, r, g, bl, 1)
+    if art and not hex and rec.role == "over" and art.place == "behind" then art = nil end
+    if not (art or surface) then return end
+    if not surface then
+        surface = { owner = b, anchor = part.icon, over = part.stackFrame }
+        part.border = surface
+    end
+    NS.ShapeArt.PaintBorder(surface, art, lk.w, lk.h, lk.px, r, g, bl, 1)
+end
+
+-- "Border color while active" (activeBorder; "" the bar's border): buttons
+-- draw it as their border texture or edges; shaped ones tint their rings.
 local function Border(rec, part, ov, dry)
     local lk = rec.lk
     local hex = lk.borders ~= false and ov.activeBorder or nil
@@ -24,13 +40,13 @@ local function Border(rec, part, ov, dry)
     if part.borderHex == hex then return false end
     if dry then return true end
     part.borderHex = hex
-    local r, g, b = lk.er, lk.eg, lk.eb
-    if hex then r, g, b = K.HexRGB(hex) end
-    if rec.role ~= "bar" and lk.shape ~= K.SQUARE then
+    if rec.role ~= "bar" and lk.shape ~= K.SQUARE and not (rec.view or C.EMPTY).borderArt then
+        local r, g, b = lk.er, lk.eg, lk.eb
+        if hex then r, g, b = K.HexRGB(hex) end
         local rings = part.rings or C.EMPTY
         for i = 1, #rings do rings[i]:SetVertexColor(r, g, b, 1) end
     else
-        K.PlaceEdges(part.edges, part.button, hex and max(lk.bw, lk.px) or lk.bw, r, g, b, 1)
+        AuraLooks.Edges(rec, part, hex)
     end
     return false
 end

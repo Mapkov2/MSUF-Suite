@@ -419,6 +419,8 @@ end
 -- a slider drag never builds another container. The parts are left in `want`.
 local want = {}
 local LINE_STYLES = K.LINE_STYLES
+-- A shade over a shaped icon takes the icon's mask, so its pieces are made with the button too.
+local function Shade(art) return art and art.shape and "B" or "" end
 local function RegionSet(fam, role, fixed, view)
     local DRAIN, FILL = K.BAR_FILL.DRAIN, K.BAR_FILL.FILL
     local text, name, fill = need.text == true, false, DRAIN
@@ -444,7 +446,8 @@ local function RegionSet(fam, role, fixed, view)
     -- A buff bar's shape masks its regions when its buttons are made, so it is part of the region set too.
     return (fixed and "s" or "g") .. role .. (text and 1 or 0) .. (name and 1 or 0) .. (pan and 1 or 0) .. (glow and 1 or 0)
         .. (stack and 1 or 0) .. (kit and 1 or 0) .. fill .. (stackFill and 1 or 0) .. want.colorCount .. (stackExtra and 1 or 0)
-        .. (swap and 1 or 0) .. (need.timers or "") .. (view.shape and view.shape ~= K.SQUARE and view.shape or "") .. glowLines .. panLines
+        .. (swap and 1 or 0) .. (need.timers or "")
+        .. (view.shape and view.shape ~= K.SQUARE and view.shape .. Shade(view.borderArt) or "") .. glowLines .. panLines
         .. (role == "bar" and view.barMaterialKey or "") .. (role == "bar" and view.barSmooth and "S" or "")
 end
 
@@ -588,5 +591,5 @@ end
 
 AuraContainers.Ids, AuraContainers.UnitOf, AuraContainers.OnUnit, AuraContainers.TargetRow = Ids, UnitOf, OnUnit, TargetRow
 AuraContainers.FriendlyTarget, AuraContainers.TargetIsPlayer = FriendlyTarget, TargetIsPlayer
-AuraContainers.Apply, AuraContainers.Build, AuraContainers.Show, AuraContainers.Bar = Apply, Build, Show, Bar
+AuraContainers.Apply, AuraContainers.Build, AuraContainers.Show, AuraContainers.Bar, AuraContainers.BarChoices = Apply, Build, Show, Bar, BarChoices
 AuraContainers.Retire, AuraContainers.Ensure, AuraContainers.Place = Retire, Ensure, Place

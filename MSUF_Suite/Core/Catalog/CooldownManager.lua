@@ -207,9 +207,16 @@ local function ZoomOverride(key, label)
     return B.Tooltip(Number(key, label, CDM.INHERIT_ZOOM, CDM.INHERIT_ZOOM, 30),
         "Move the slider all the way left to use the zoom from All bars.")
 end
+-- A key of MSUF's border styles (HostBridge.BorderStyles); "" takes the texture from All bars.
+local function BorderTexture(key, label, default)
+    local rule = String(key, label, default, 64)
+    rule.border, rule.defaultLabel = "style", default == "" and "Same as All bars" or nil
+    return rule
+end
 B.Section(id, "general", "General", {
     Number("globalScale", "Global Scaling", 100, 50, 150),
     Number("globalZoom", "Icon Zoom", CDM.DEFAULT_ZOOM, 0, 30),
+    BorderTexture("globalBorderTexture", "Border texture", "SOLID"),
     Choice("blizzard", "Blizzard's Cooldown Manager", CDM.BLIZZARD.OFF, { "Turn off (fastest)", "Keep running invisibly" }),
     B.Tooltip(Bool("raidEssentials", "Use MSUF cooldown profiles by specialization", true),
         "Uses MSUF's spell lists per specialization; keeps your changes and does not switch Suite profiles."),
@@ -238,6 +245,7 @@ B.Section(id, "general", "General", {
     Choice("assistIconVis", "Assisted icon visibility", CDM.VIS.ALWAYS, { "Always", "In combat", "In combat or with a target" }),
     Number("assistIconAlpha", "Assisted icon opacity (%)", 100, 0, 100),
     Number("assistIconBorder", "Assisted icon border size", 0, 0, 6),
+    BorderTexture("assistIconBorderTexture", "Assisted icon border texture", ""),
     Color("assistIconBorderColor", "Assisted icon border color", "000000"),
     ZoomOverride("assistIconZoom", "Assisted icon zoom (%)"),
     B.Tooltip(Number("assistIconKeySize", "Assisted icon keybind text size", 0, 0, 40), AUTO_TIP),
@@ -412,6 +420,7 @@ local function InitIconProtos()
     Reg("grow", Choice("", "New rows", DOWN, GROW_LABELS))
     Reg("zoom", ZoomOverride("", "Icon zoom (%)"))
     Reg("border", Number("", "Border", 1, 0, 4))
+    Reg("borderTexture", BorderTexture("", "Border texture", ""))
     Reg("borderColor", Color("", "Border color", "000000"))
     Reg("borderClass", Bool("", "Class-colored border", false))
     Reg("cdText", Bool("", "Show countdown", true))
@@ -536,7 +545,7 @@ local COMMON_ORDER = {
 }
 local ICON_ORDER = {
     "size", "height", "spacing", "perRow", "maxIcons", "vertical", "align", "centerFirst", "grow", "zoom",
-    "border", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "cdX", "cdY", "cdLayer",
+    "border", "borderTexture", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "cdX", "cdY", "cdLayer",
     "stackSize", "stackPos", "stackX", "stackY", "stackLayer",
     "swipeAlpha", "swipeColor", "swipeClass", "edge",
 }
@@ -551,7 +560,7 @@ local COOLDOWN_ORDER = {
 local READY_ORDER = { "bling", "readyPulse", "flashStyle", "flashTime", "flashColor" }
 local AURA_ONLY_ORDER = { "showMissing", "keepSlots", "auraGlow" }
 local AURA_SHARED_ORDER = { "pandemic", "pandemicStyle", "pandemicColor", "pandemicSize", "glowLines", "glowThickness", "glowSpeed" }
-local BAR_TEXT_ORDER = { "grow", "zoom", "cdText", "stackText", "textTop" }
+local BAR_TEXT_ORDER = { "grow", "zoom", "border", "borderTexture", "borderColor", "borderClass", "cdText", "stackText", "textTop" }
 local BAR_ORDER = {
     "barWidth", "barHeight", "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide",
     "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStacks", "barChargeSegments", "barChargeDim",
@@ -595,7 +604,7 @@ local ENABLE_SUFFIX = {
     barStackMax = "barStacks", barStackEach = "barStacks", barStackMarks = "barStacks",
     barStackColorAt = "barStacks", barStackColor = "barStacks",
     barStackColorAt2 = "barStacks", barStackColor2 = "barStacks", barStackColorAt3 = "barStacks", barStackColor3 = "barStacks",
-    glowColor = "glowTint", border = "showIconBorder", borderColor = "showIconBorder",
+    glowColor = "glowTint", border = "showIconBorder", borderTexture = "showIconBorder", borderColor = "showIconBorder",
     borderClass = "showIconBorder", masque = "showIconBorder",
 }
 local DISABLED_SUFFIX = {
@@ -691,7 +700,7 @@ end
 rules.clientParked.otherClient = true
 
 -- Assisted-icon dependents keep the switch visible when the feature is off.
-for _, key in ipairs({ "assistIconVis", "assistIconAlpha", "assistIconBorder", "assistIconBorderColor", "assistIconZoom",
+for _, key in ipairs({ "assistIconVis", "assistIconAlpha", "assistIconBorder", "assistIconBorderTexture", "assistIconBorderColor", "assistIconZoom",
     "assistIconKeySize", "assistIconKeyPos", "assistIconAnchor", "assistIconSize", "assistIconX", "assistIconY",
     "assistIconKeybind", "assistIconGCD" }) do rules[key].enableKey = "assistIcon" end
 rules.assistIconKeySize.enableKey = "assistIconKeybind"

@@ -496,7 +496,7 @@ end
 CDM.BAR_STYLE_KEYS = { "barWidth", "barHeight", "barColor", "barTexture", "barClass", "barBgAlpha", "barIcon",
     "barIconSide", "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStackColor",
     "barStackColorAt", "barStackColor2", "barStackColorAt2", "barStackColor3", "barStackColorAt3", "barStackMarks",
-    "barStackEach", "barChargeDim", "barChargeSegments", "spacing", "border", "borderColor", "borderClass",
+    "barStackEach", "barChargeDim", "barChargeSegments", "spacing", "border", "borderTexture", "borderColor", "borderClass",
     "showIconBorder", "cdText", "cdSize", "cdX", "cdY", "stackText", "stackSize", "stackPos", "stackX", "stackY" }
 local function StyleValue(rule, value)
     if not rule or type(value) ~= type(rule.default) then return false end
