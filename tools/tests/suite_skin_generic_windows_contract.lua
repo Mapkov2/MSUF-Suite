@@ -806,6 +806,17 @@ do
     end
 end
 
+Section("Loss of Control has one visual owner", function()
+    local prior, priorBanner = LossOfControlFrame, BossBanner
+    LossOfControlFrame, BossBanner = Frame("LossOfControlFrame"), Frame("BossBanner")
+    local entry = assert(NS.BlizzardCatalog.FindByFrame("LossOfControlFrame"))
+    local applied = GenericWindows.ApplyEntry(entry, "alerts")
+    Expect(applied and LossOfControlFrame.childReads == 0 and BossBanner.childReads > 0,
+        "the generic HUD pass must leave only the Loss of Control alert to SemanticHUD")
+    GenericWindows.Disable("alerts")
+    LossOfControlFrame, BossBanner = prior, priorBanner
+end)
+
 -- Cooldown viewers: Loss of Control keeps its skin, the viewers wait for
 -- Blizzard only while the Suite cooldown manager is off.
 local waits = 0

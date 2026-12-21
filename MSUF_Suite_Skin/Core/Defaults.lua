@@ -219,6 +219,11 @@ NS.Defaults = {
     characterStats = { enabled = true, diminishingReturns = true },
     windowControls = { enabled = true, gripStyle = "automatic", scales = {}, positions = {} },
     questLog = { layout = "blizzard" },
+    controlAlert = {
+        look = "theme", opacity = 100, border = "default", shape = "global",
+        iconBorder = true, glow = false, label = "default", countdown = "text",
+        iconSize = 48, fontSize = 22, countdownSize = 20,
+    },
     theme = {
         colors = darkColors,
         nativeSystemChatColor = false,
@@ -320,6 +325,7 @@ NS.Defaults = {
         tutorial = true,
     },
     hud = {
+        lossOfControl = true,
         damageMeterWindows = true,
         damageMeterRows = true,
         damageMeterDetails = true,
@@ -450,6 +456,39 @@ NS.ColorOrder = {
     { "danger", "COLOR_DANGER" },
     { "accentAlt", "COLOR_ACCENT_ALT" },
 }
+
+-- The same choices drive the inspector, profile import and live changes.
+NS.AlertChoices = {
+    look = { "theme", "minimal", "shadow", "accent", "danger", "warning", "success" },
+    border = { "default", "none", "thin", "bold" },
+    shape = { "global", "square" },
+    label = { "default", "text", "title", "accent", "accentBright", "accentAlt", "danger", "warning", "success" },
+    countdown = { "text", "title", "accent", "accentBright", "accentAlt", "danger", "warning", "success" },
+}
+
+-- Keep both lines and the icon inside Blizzard's 256 x 58 Edit Mode frame.
+NS.AlertRanges = {
+    opacity = { 0, 100 }, iconSize = { 20, 52 }, fontSize = { 12, 26 }, countdownSize = { 10, 24 },
+}
+
+function NS.AlertOptionValue(key, value)
+    local fallback = NS.Defaults.controlAlert[key]
+    if type(fallback) == "boolean" then
+        if type(value) == "boolean" then return value end
+    elseif NS.AlertRanges[key] then
+        local bounds = NS.AlertRanges[key]
+        if type(value) == "number" and value == value then
+            return math.max(bounds[1], math.min(bounds[2], math.floor(value + .5)))
+        end
+    elseif NS.AlertChoices[key] then
+        for _, name in ipairs(NS.AlertChoices[key]) do if value == name then return name end end
+    end
+    return fallback
+end
+
+function NS.NormalizeAlertOptions(settings)
+    for key in pairs(NS.Defaults.controlAlert) do settings[key] = NS.AlertOptionValue(key, settings[key]) end
+end
 
 NS.GeometryFamilies = { "round", "continuous", "squircle", "square" }
 NS.GeometryRadii = { 4, 6, 8, 12 }

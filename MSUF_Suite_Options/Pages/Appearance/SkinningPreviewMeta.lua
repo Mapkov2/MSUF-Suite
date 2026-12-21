@@ -55,6 +55,7 @@ P.SkinningPreviewMeta = {
         toastText = { part = "bnetToast",
             resizes = { { key = "bnetToast:fontSize", axis = "size", tag = "font", min = 9, max = 16, step = 1 } } },
         -- The Blizzard damage meter sample (SkinningPreviewSamples.lua BuildMeter).
+        lossOfControl = { part = "lossOfControl" },
         questList = { part = "worldMap" },
         spells = { part = "spellLearning" },
         addonLook = { part = "addons" }, -- The selected addon's window (SkinningEditor).

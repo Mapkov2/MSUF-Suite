@@ -93,6 +93,8 @@ local data = { homes = {
         parts = { "windows" }, sections = {
             "+Windows",
         } },
+    { key = "lossOfControl", label = "Loss of control alerts", sub = "Move in Edit Mode",
+        parts = { "lossOfControl" }, sections = { "+Blizzard HUD and alerts", "+Size", "+Background", "+Colors" } },
     { key = "worldMap", label = "World Map and Quest Log", sub = "Quest list layout",
         parts = { "worldMap" }, switch = "worldMap", sections = {
             "+Quest list",
@@ -213,6 +215,12 @@ local data = { homes = {
         ["Windows"] = "skin:skins.colorPicker skin:skins.settings skin:skins.addonList skin:skins.gameMenu"
             .. " skin:skins.playerSpells skin:skins.encounterJournal skin:skins.chatFrames skin:skins.editMode"
             .. " skin:skins.communities",
+    },
+    lossOfControl = {
+        ["Blizzard HUD and alerts"] = "skin:hud.lossOfControl skin:controlAlert.look skin:controlAlert.iconBorder skin:controlAlert.glow",
+        ["Size"] = "skin:controlAlert.iconSize skin:controlAlert.fontSize skin:controlAlert.countdownSize",
+        ["Background"] = "skin:controlAlert.opacity skin:controlAlert.border skin:controlAlert.shape",
+        ["Colors"] = "skin:controlAlert.label skin:controlAlert.countdown",
     },
     worldMap = {
         ["Quest list"] = "skin:questLog.layout",

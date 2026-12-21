@@ -42,6 +42,7 @@ env.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
     GetSpecializationInfo = function() return flavor == "Forever" and 1482 or 71, "Fixture specialization" end }
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
+env.LOSS_OF_CONTROL_DISPLAY_STUN, env.LOSS_OF_CONTROL_SECONDS = "Stunned", "seconds"
 env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
 env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
 env.C_AddOns = {
@@ -279,7 +280,7 @@ for _, row in ipairs(rows) do if row.suiteModuleId == "skin" or row.suiteModuleI
 Check(own >= #mod.search.Entries(), ("MSUF's search has %d Skinning rows for %d settings"):format(own, #mod.search.Entries()))
 local found = {}
 for _, row in ipairs(rows) do found[row.label or ""] = true end
-for _, label in ipairs({ "Style", "Window outline", "Micro Bar", "Save setup as…", "Restore chat colors" }) do
+for _, label in ipairs({ "Style", "Window outline", "Micro Bar", "Loss of control alerts", "Save setup as…", "Restore chat colors" }) do
     Check(found[P.Tr(label)], "MSUF's search misses " .. label)
 end
 -- SO-10: a hit on the Micro Bar position (no row in the list) says where it is set.
@@ -654,6 +655,168 @@ do
     micro.visibility = "always"
     Check(Store.Row("skin:icons.microMenu.layoutX").unavailable() == nil, "layoutX stays locked after Never")
     micro.visibility = saved
+end
+-- The hidden Edit Mode alert has to be ready before the first CC in combat.
+do
+    local hud, key = skin.SemanticHUD, "skin:hud.lossOfControl"
+    local frame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.LossOfControlFrame = frame
+    frame:SetSize(256, 58)
+    frame:Hide()
+    for _, name in ipairs({ "blackBg", "RedLineTop", "RedLineBottom", "Icon" }) do
+        frame[name] = frame:CreateTexture()
+    end
+    frame.blackBg:SetAlpha(.6)
+    frame.Icon:SetSize(48, 48)
+    frame.Icon:SetTexture(135860)
+    frame.AbilityName = frame:CreateFontString()
+    frame.TimeLeft = env.CreateFrame("Frame", nil, frame)
+    frame.TimeLeft.NumberText, frame.TimeLeft.SecondsText = frame.TimeLeft:CreateFontString(), frame.TimeLeft:CreateFontString()
+    for _, label in ipairs({ frame.AbilityName, frame.TimeLeft.NumberText, frame.TimeLeft.SecondsText }) do
+        label:SetTextColor(.8, .7, .6, 1)
+    end
+    frame.AbilityName:SetText("Stunned")
+    frame.TimeLeft.NumberText:SetText("4.2")
+    local function Untouched() error("alert skin accessed Blizzard timing or animation") end
+    frame.Cooldown, frame.Anim = setmetatable({}, { __index = Untouched }), setmetatable({}, { __index = Untouched })
+    skin.DB.skinCategories.hud = true
+    local owns = skin.SuiteOwnership.Owns
+    skin.SuiteOwnership.Owns = function(surface) return surface == "cooldownViewers" or owns(surface) end
+    assert(skin.Cosmetics.Fade(frame.RedLineTop, "other"))
+    hud.Apply()
+    assert(not skin.Registry.GetSurface(frame) and frame.blackBg:GetAlpha() == .6 and frame.RedLineBottom:GetAlpha() == 1,
+        "a foreign decoration owner left a partial alert skin")
+    skin.Cosmetics.RestoreOwner("other")
+    assert(hud.Apply())
+    local surface, border = skin.Registry.GetSurface(frame), skin.IconSkin.GetState(frame)
+    assert(surface and surface.visible and not surface.motion and border and border.enabled and border.icon == frame.Icon
+        and frame.blackBg:GetAlpha() == 0 and frame.RedLineTop:GetAlpha() == 0 and frame.RedLineBottom:GetAlpha() == 0,
+        "Loss of Control did not replace the alert art and style its icon")
+    local row = assert(Store.Row(key))
+    assert(row.get() and Registry.PartOf(key).key == "lossOfControl" and row.settingKey == "msufsuite.skin.hud.lossOfControl")
+    local hit
+    for _, result in ipairs(rows) do if result.settingKey == row.settingKey then hit = result end end
+    assert(hit and hit.sectionId == "suite_skin_lossOfControl_skin")
+    local saved = {}
+    for k, v in pairs(hit) do saved[k] = v end
+    saved.sectionId = "suite_skin_windows_skin"
+    for _, target in ipairs({ hit, saved }) do
+        local opened, _, focused = M.SearchBridge.OpenSearchTarget(mod.page, "", nil, nil, {}, target)
+        assert(opened and focused and ui.skinPreview.stage == "lossOfControl")
+    end
+    local preview, edit = ui.skinPreview.lossOfControl, assert(Suite.API.GetLossOfControlPreview())
+    assert(preview:IsShown() and preview:GetWidth() == 256 and preview:GetHeight() == 58
+        and preview ~= edit and edit ~= frame and not edit:IsShown() and not frame:IsShown())
+    for _, sample in ipairs({ preview, edit }) do
+        assert(skin.Registry.GetSurface(sample).visible and skin.IconSkin.GetState(sample).icon:GetTexture() == 135860)
+    end
+    local paths = {}
+    local function Set(option, value)
+        local path = "skin:controlAlert." .. option
+        local control = assert(Store.Row(path), path)
+        assert(Registry.PartOf(path).key == "lossOfControl")
+        control.set(value)
+        assert(control.get() == value, option)
+    end
+    for option in pairs(skin.Defaults.controlAlert) do
+        local path = "skin:controlAlert." .. option
+        paths[#paths + 1] = path
+        assert(mod.nav.Reveal(path, { quiet = true }) and ui.skinPreview.stage == "lossOfControl", path)
+    end
+    for _, look in ipairs(skin.AlertChoices.look) do
+        Set("look", look)
+        for _, target in ipairs({ frame, preview, edit }) do
+            local spec = skin.Registry.GetSurface(target).spec
+            assert(spec.fillVisible == (look ~= "minimal") and spec.motion == false, look)
+            if look == "minimal" then assert(spec.border == 0) end
+            if look == "success" then assert(target.AbilityName:GetTextColor() == skin.Theme.GetColor("success")) end
+        end
+    end
+    local function Sizes(target, icon, label, clock)
+        local texture = target.Icon
+        assert(math.abs(texture:GetWidth() * texture:GetScale() - icon) < .01 and texture:GetHeight() == texture:GetWidth())
+        assert(math.abs(target.AbilityName:GetScale() * 22 - label) < .01)
+        assert(math.abs(target.TimeLeft:GetScale() * 20 - clock) < .01)
+    end
+    for _, values in ipairs({ { 20, 12, 10 }, { 52, 26, 24 }, { 34, 24, 14 } }) do
+        Set("iconSize", values[1])
+        Set("fontSize", values[2])
+        Set("countdownSize", values[3])
+        for _, target in ipairs({ frame, preview, edit }) do Sizes(target, unpack(values)) end
+    end
+    assert(hud.SetLossOfControlEnabled(false))
+    Sizes(frame, 48, 22, 20)
+    assert(hud.SetLossOfControlEnabled(true))
+    Sizes(frame, 34, 24, 14)
+    Set("look", "accent")
+    Set("border", "bold")
+    Set("shape", "square")
+    Set("opacity", 45)
+    Set("glow", true)
+    Set("iconBorder", false)
+    Set("label", "warning")
+    Set("countdown", "accentBright")
+    for _, target in ipairs({ frame, preview, edit }) do
+        local spec = skin.Registry.GetSurface(target).spec
+        assert(spec.border == 2 and spec.shape == "square" and select(4, spec.resolveFill(spec)) == .45)
+        assert(target.RedLineTop:GetAlpha() == 1 and target.RedLineBottom:GetAlpha() == 1 and target.blackBg:GetAlpha() == 0)
+        assert(not skin.IconSkin.GetState(target).enabled)
+        assert(target.AbilityName:GetTextColor() == skin.Theme.GetColor("warning"))
+        assert(target.TimeLeft.NumberText:GetTextColor() == skin.Theme.GetColor("accentBright"))
+    end
+    assert(mod.rows.Reset(paths))
+    for _, target in ipairs({ frame, preview, edit }) do Sizes(target, 48, 22, 20) end
+    assert(surface.spec.resolveFill == nil and surface.spec.border == nil and surface.spec.shape == nil)
+    assert(frame.RedLineTop:GetAlpha() == 0 and border.enabled and skin.IconSkin.GetState(preview).enabled)
+    local normalized = skin.Database.Normalize({ controlAlert = { opacity = 113, label = "bad", iconBorder = false,
+        iconSize = 100, fontSize = -3, countdownSize = 15.8 } })
+    assert(normalized.controlAlert.iconSize == 52 and normalized.controlAlert.fontSize == 12
+        and normalized.controlAlert.countdownSize == 16)
+    assert(normalized.controlAlert.opacity == 100 and normalized.controlAlert.label == "default"
+        and normalized.controlAlert.iconBorder == false and normalized.controlAlert.look == "theme")
+    local combat, api = Suite.InCombat, env.MSUF_EditModeAPI
+    local entered
+    env.MSUF_EditModeAPI = { EnterEditMode = function(owner, id) entered = owner .. "." .. id return true end }
+    assert(hud.EnterAlertEditMode() and entered == "MSUF.Blizzard.lossOfControl")
+    env.MSUF_EditModeAPI = api
+    Suite.InCombat = function() return true end
+    assert(not hud.SetAlertOption("iconSize", 28) and skin.DB.controlAlert.iconSize == 48)
+    assert(not hud.SetAlertOption("look", "minimal") and skin.DB.controlAlert.look == "theme")
+    assert(not hud.EnterAlertEditMode() and not hud.SetLossOfControlEnabled(false) and row.get() and surface.visible and border.enabled)
+    Suite.InCombat = combat
+    assert(skin.Theme.SetColor("danger", .23, .42, .61, 1))
+    skin.Registry.FlushStartupLayout()
+    assert(math.abs(frame.AbilityName:GetTextColor() - .23) < .01, "the alert did not follow the danger color")
+    assert(frame.TimeLeft.NumberText:GetTextColor() == skin.Theme.GetColor("text")
+        and frame.TimeLeft.SecondsText:GetTextColor() == skin.Theme.GetColor("text"))
+    edit:Show()
+    row.set(false)
+    ui.skinPreview.Paint()
+    assert(not edit:IsShown() and not preview:IsShown() and not Suite.API.GetLossOfControlPreview() and not hud.EnterAlertEditMode())
+    assert(not row.get() and not surface.visible and not border.enabled and frame.blackBg:GetAlpha() == .6
+        and frame.RedLineTop:GetAlpha() == 1 and frame.RedLineBottom:GetAlpha() == 1
+        and frame.AbilityName:GetTextColor() == .8 and frame.TimeLeft.NumberText:GetTextColor() == .8,
+        "the individual switch did not restore Blizzard's alert")
+    assert(mod.rows.Reset({ key }) and row.get() and surface.visible and border.enabled
+        and skin.IconSkin.GetState(frame) == border and skin.Registry.GetSurface(frame) == surface)
+    ui.skinPreview.Paint()
+    assert(preview:IsShown() and Suite.API.GetLossOfControlPreview() == edit and not edit:IsShown())
+    skin.DB.skinCategories.hud = false
+    hud.Apply()
+    assert(not surface.visible and not border.enabled and frame.RedLineTop:GetAlpha() == 1 and not Suite.API.GetLossOfControlPreview())
+    skin.DB.skinCategories.hud = true
+    hud.Apply()
+    assert(surface.visible and border.enabled)
+    Set("fontSize", 16)
+    frame.AbilityName:SetScale(.9)
+    frame.AbilityName:SetTextColor(.5, .4, .3, 1)
+    hud.Disable()
+    assert(math.abs(frame.AbilityName:GetScale() - .9) < .001, "disable overwrote a newer label scale")
+    assert(not surface.visible and not border.enabled and frame.RedLineBottom:GetAlpha() == 1
+        and frame.AbilityName:GetTextColor() == .5, "disable overwrote a newer text color")
+    assert(not frame:IsShown() and frame.AbilityName:GetText() == "Stunned"
+        and frame.TimeLeft.NumberText:GetText() == "4.2" and frame.Icon:GetTexture() == 135860)
+    skin.SuiteOwnership.Owns = owns
 end
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

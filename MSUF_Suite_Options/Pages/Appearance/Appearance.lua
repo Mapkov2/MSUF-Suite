@@ -599,6 +599,7 @@ local function BuildWindows(ctx, b, skin)
             end
         end
     end
+    Kit.AddAlertRows(windows, skin)
     Section(ctx, b, "windows", "Blizzard windows",
         "", windows, false)
 end

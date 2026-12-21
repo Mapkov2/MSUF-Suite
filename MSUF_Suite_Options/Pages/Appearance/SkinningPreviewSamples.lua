@@ -317,6 +317,13 @@ function Samples.Build(preview, skin)
     if stage == "micro" and not preview.micro and skin.Surface and skin.DB.icons and skin.DB.icons.microMenu then BuildMicro(preview, skin) end
     if stage == "toast" and not preview.toast and P.catalog[TOAST] then BuildToast(preview) end
     if stage == "meter" and not preview.meter then BuildMeter(preview) end
+    if stage == "lossOfControl" and not preview.lossOfControl then
+        local sample = skin.SemanticHUD.CreateAlertPreview(preview.canvas)
+        preview.lossOfControl = sample
+        preview.AddHandle(sample, stage)
+        P.Suite.HostBridge.BindMoveToolbar(P.M, "suite_skin", sample, "Move in Edit Mode",
+            skin.SemanticHUD.EnterAlertEditMode, skin.SemanticHUD.AlertActive)
+    end
 end
 
 -- The quest list, trainer list and selected addon's window use a sample-owned card.
@@ -392,6 +399,7 @@ end
 function Samples.NaturalWidth(preview)
     local stage = preview.stage
     if stage == "meter" then return METER_WIDTH end
+    if stage == "lossOfControl" then return preview.lossOfControl:GetWidth() end
     if stage == "toast" then return TOAST_WIDTH * (P.Get(TOAST, "scale") or 100) / 100 end
     if LIST_STAGES[stage] then return 420 end
     if stage == "micro" and preview.micro then
@@ -404,6 +412,7 @@ end
 function Samples.Shown(preview, skin)
     local stage = preview.stage
     if stage == "window" then return false end
+    if stage == "lossOfControl" then return skin.SemanticHUD.AlertEnabled() end
     if stage == "addonLook" then return skin.DB.enabled ~= false and skin.AddonSkins.IsEnabled(preview.addonId) end
     if stage == "questList" then
         return skin.DB.enabled ~= false and skin.DB.blizzardWindowsEnabled ~= false and skin.DB.skins.worldMap ~= false
@@ -424,10 +433,18 @@ function Samples.Layout(preview, top, width)
     if micro then micro.bar:SetShown(shown and preview.stage == "micro") end
     if toast then toast.frame:SetShown(shown and preview.stage == "toast") end
     if meter then meter.frame:SetShown(shown and preview.stage == "meter") end
+    if preview.lossOfControl then preview.lossOfControl:SetShown(shown and preview.stage == "lossOfControl") end
     for id in pairs(LIST_STAGES) do
         if preview[id] then preview[id].frame:SetShown(shown and preview.stage == id) end
     end
     if not shown then return top + NOTE_HEIGHT end
+    if preview.stage == "lossOfControl" then
+        local sample = preview.lossOfControl
+        sample:ClearAllPoints()
+        local padding = skin.DB.controlAlert.glow and 27 or 0
+        sample:SetPoint("TOPLEFT", preview.canvas, "TOPLEFT", 0, -top - padding)
+        return top + sample:GetHeight() + padding * 2
+    end
     if LIST_STAGES[preview.stage] then
         local list = preview[preview.stage] or BuildList(preview, preview.stage)
         preview[preview.stage] = list
@@ -457,6 +474,7 @@ end
 local LAYOUT_KEYS = { "orientation", "growth", "buttonsPerLine", "buttonSize", "spacing", "padding", "scale", "layoutWidth" }
 local function LayoutSignature(preview, skin)
     local parts = { preview.stage, tostring(Samples.Shown(preview, skin)), tostring(P.Get(TOAST, "scale")) }
+    if preview.stage == "lossOfControl" then parts[#parts + 1] = tostring(skin.DB.controlAlert.glow) end
     local settings = skin.DB.icons and skin.DB.icons.microMenu or {}
     for _, key in ipairs(LAYOUT_KEYS) do parts[#parts + 1] = tostring(settings[key]) end
     return table.concat(parts, " ")

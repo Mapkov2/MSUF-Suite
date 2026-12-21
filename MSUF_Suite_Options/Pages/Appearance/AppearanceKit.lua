@@ -433,6 +433,28 @@ local function ConfigRow(skin, rows, section, label, path, key, kind, values, mi
         kind == "dropdown" and Values(values) or nil, min, max, step)
 end
 
+function Kit.AddAlertRows(rows, skin)
+    ConfigRow(skin, rows, "windows", "Loss of control alerts", "hud", "lossOfControl", "toggle",
+        nil, nil, nil, nil, function(_, value) return skin.SemanticHUD.SetLossOfControlEnabled(value) end)
+    local labels = { theme = "Theme", accentBright = "Bright accent", accentAlt = "Secondary accent" }
+    for _, spec in ipairs({
+        { "Look", "look" }, { "Background opacity (%)", "opacity" },
+        { "Icon size", "iconSize" }, { "Font size", "fontSize" }, { "Countdown size", "countdownSize" },
+        { "Border thickness", "border" }, { "Corners", "shape" },
+        { "Show icon border", "iconBorder", "toggle" }, { "Glow", "glow", "toggle" },
+        { "Label color", "label" }, { "Countdown color", "countdown" },
+    }) do
+        local label, key = spec[1], spec[2]
+        local choices, bounds = skin.AlertChoices[key], skin.AlertRanges[key]
+        local id = "controlAlert." .. key
+        rows[#rows + 1] = Row(bounds and "slider" or spec[3] or "dropdown", label, id, "windows",
+            function() return skin.DB.controlAlert[key] end,
+            function(value)
+                Change(skin, label, id, function() return skin.SemanticHUD.SetAlertOption(key, value) end)
+            end, choices and Values(choices, labels), bounds and bounds[1], bounds and bounds[2], 1)
+    end
+end
+
 -- One rounded shape for every skinned window and menu; the radius applies
 -- while the toggle is on.
 function Kit.AddWindowRoundingRows(shape, skin)

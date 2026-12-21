@@ -702,6 +702,7 @@ function Database.Normalize(db)
     NormalizeGeometry(db.geometry)
     NormalizeTypography(db.typography)
     NormalizeToggles(db)
+    NS.NormalizeAlertOptions(db.controlAlert)
     NormalizeWindowActions(db.icons.windowActions, revision)
     NormalizeWindowControls(db.windowControls)
     if db.questLog.layout ~= "compact" then db.questLog.layout = "blizzard" end

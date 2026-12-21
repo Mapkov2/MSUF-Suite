@@ -13,7 +13,7 @@ local K, Tr, Interaction = P.PreviewCanvas, P.Tr, P.PreviewInteraction
 -- SkinningPreviewGrips resolves stacked targets and owns glyph drags.
 local STAGE_PAD, STAGE_MAX = 8, 580
 local DEFAULT_TITLE = "Character and equipment"
-local OFF_NOTES = { window = "Skinning is off", micro = "The Micro Bar skin is off",
+local OFF_NOTES = { window = "Skinning is off", micro = "The Micro Bar skin is off", lossOfControl = "Disabled",
     toast = "The Battle.net toast is off", meter = "The Blizzard damage meter skin is off",
     questList = "The world map skin is off", spells = "Spells to Learn is off", addonLook = "This addon skin is off" }
 

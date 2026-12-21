@@ -302,8 +302,9 @@ local function SkipEntryFrame(request, index, entry, frame, frameValue)
         DeferEntryFrame(request, index)
         return true
     end
-    if frameValue == "ItemRefTooltip" and entry.id == "item-reference-tooltips" then
-        -- The pinned tooltip still participates in window focus.
+    if frameValue == "ItemRefTooltip" and entry.id == "item-reference-tooltips"
+        or frameValue == "LossOfControlFrame" and entry.id == "hud-core-alerts" then
+        -- Keep catalog tracking, but leave the alert's text and art to SemanticHUD.
         StoreFrameResult(request, index, true)
         return true
     end

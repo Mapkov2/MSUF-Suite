@@ -36,6 +36,7 @@ local _, Suite = ...
 --                ImportModuleIntoNew }        MSUF's profile import/export
 --   GetProfileModules() -> { { id, title }, ... }   in Suite order (new table)
 --   IsSkinAddOnEnabled() -> bool
+--   GetLossOfControlPreview() -> frame | nil   skinned sample for the host's Blizzard Edit Mode adapter
 --   BindWindowGrip(button)                   track the host resize artwork
 --   HasNameplateKickReady() -> bool          the nameplates draw MSUF's interrupt
 --                                             indicator (added 2026-10-07, version 1)
@@ -221,6 +222,11 @@ end
 function API.BindWindowGrip(button) Suite.WindowGrip.Bind(button) end
 
 function API.IsSkinAddOnEnabled() return Suite.Client.AddOnEnabled("MSUF_Suite_Skin") == true end
+
+function API.GetLossOfControlPreview()
+    local skin = Suite.Skin.LoadedEngine()
+    if skin then return skin.SemanticHUD.GetAlertEditPreview() end
+end
 
 function API.HasUnitFrameTooltipSettings()
     return Suite.Client.AddOnEnabled("MSUF_Suite_Options") and Suite.HostBridge.UnitFrameTooltipAPI() ~= nil
