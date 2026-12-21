@@ -168,6 +168,68 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     W.DisableOwner("reload-caption")
     NS.BlizzardCatalog.FindByFrame, UIPanelWindows.CollectionsJournal = findByFrame, collectionsPanel
 
+    -- FriendsFrame's ButtonFrameBaseTemplate has a 24x24 native X at (+1, 0).
+    -- A protected descendant can retire the movable caption on the next show.
+    do
+        local actions, checksBefore = NS.WindowActionSkin, NS.Checkmarks
+        local folder = root .. "/MSUF_Suite_Skin/"
+        NS.DB.icons = NS.Defaults.icons
+        NS.Registry.GetSurface = function() end
+        assert(loadfile(folder .. "Core/Checkmarks.lua"))("MSUF_Suite_Skin", NS)
+        assert(loadfile(folder .. "Rendering/WindowActionSkin.lua"))("MSUF_Suite_Skin", NS)
+        assert(loadfile(folder .. "Rendering/WindowActionSettings.lua"))("MSUF_Suite_Skin", NS)
+        local friends = Frame("FriendsFrame", UIParent)
+        friends.width, friends.height = 385, 424
+        friends.scripts.OnShow, friends.scripts.OnHide = function() end, function() end
+        local x = Frame("FriendsFrameCloseButton", friends, "Button")
+        friends.CloseButton = x
+        x.left, x.top, x.width, x.height, x.frameLevel = 462, 800, 24, 24, 510
+        local click = function() friends:Hide() end
+        x.scripts.OnClick = click
+        local function Ignore() end
+        function x:CreateTexture()
+            local texture = Frame(nil, self, "Texture")
+            texture.SetTexture, texture.SetTexCoord, texture.SetVertexColor = Ignore, Ignore, Ignore
+            texture.SetSnapToPixelGrid, texture.SetTexelSnappingBias = Ignore, Ignore
+            function texture:GetAtlas() return self.atlas end
+            return texture
+        end
+        for key, atlas in pairs({ Normal = "RedButton-Exit", Pushed = "RedButton-exit-pressed",
+            Disabled = "RedButton-Exit-Disabled", Highlight = "RedButton-Highlight" }) do
+            local texture = x:CreateTexture()
+            texture.atlas = atlas
+            x["Get" .. key .. "Texture"] = function() return texture end
+            x["Set" .. key .. "Texture"] = function(_, value) texture = value end
+        end
+        local native = x:GetNormalTexture()
+        local owner, skin = "contacts", NS.WindowActionSkin
+        NS.Checkmarks.TrackButton(x, owner)
+        local glyph = x:GetNormalTexture()
+        Check(glyph ~= native and skin.HasOwnedStates(x), "Contacts did not start with the Suite X")
+        function x:GetRegions() return native, glyph end
+        Check(W.Attach(friends, owner) and x.alpha == 0 and not skin.IsApplied(x), "caption did not take the X")
+        _G.combat = true
+        friends.protected = true
+        friends:Hide()
+        friends:Show()
+        friends:Hide()
+        _G.combat = false
+        for key, callback in pairs(H.jobs) do H.jobs[key] = nil; callback() end
+        Check(x.alpha == 0 and not friends.shown, "closed Contacts repainted during combat recovery")
+        friends:Show()
+        Check(x.alpha == 1 and x:GetNormalTexture() == glyph and glyph:GetAlpha() > 0 and native:GetAlpha() == 0
+            and skin.HasOwnedStates(x), "Contacts exposed the native X after combat instead of its close style")
+        Check(x.scripts.OnClick == click, "Contacts replaced the native close handler")
+        friends.protected = false
+        friends:Hide()
+        friends:Show()
+        Check(x.alpha == 0 and not skin.IsApplied(x), "recovered caption retained two close skins")
+        W.DisableOwner(owner)
+        Check(x.alpha == 1 and x:GetNormalTexture() == native and native:GetAlpha() == 1, "disabled Contacts reclaimed the X")
+        friends:Hide()
+        NS.WindowActionSkin, NS.Checkmarks = actions, checksBefore
+    end
+
     local standalone = Frame("SettingsPanel", UIParent)
     UIPanelWindows.SettingsPanel = nil
     standalone.ClosePanelButton = Frame(nil, standalone, "Button")

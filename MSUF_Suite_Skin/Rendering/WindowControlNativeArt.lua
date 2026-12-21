@@ -129,8 +129,9 @@ local function SetYield(parts, button, claim)
             yieldOwners[button] = parts
         end
     elseif yieldOwners[button] == parts then
-        NS.WindowActionSkin.Yield(button, false)
         yieldOwners[button] = nil
+        local window = parts.window
+        NS.WindowActionSkin.Yield(button, false, button == window.close and window.owners or nil)
     end
 end
 
@@ -239,7 +240,6 @@ local function RestoreNative(state, target)
     state.nativeRoots[target] = nil
     if state.sockets then state.sockets[target] = nil end
     state.restores = (state.restores or 0) + 1
-    SetYield(parts, target, false)
     for _, key in ipairs(SIZE_BUTTONS) do
         if parts[key] then SetYield(parts, parts[key], false) end
         parts[key] = nil
@@ -248,6 +248,8 @@ local function RestoreNative(state, target)
         ReleasePart(parts, region)
         parts.regions[region] = nil
     end
+    -- Return the X only after releasing the alpha hooks on its native and owned textures.
+    SetYield(parts, target, false)
     parts.window = nil
     released[target] = parts
     return true

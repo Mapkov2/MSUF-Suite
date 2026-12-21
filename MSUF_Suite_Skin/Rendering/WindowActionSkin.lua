@@ -35,14 +35,8 @@ local captionAtlases = {
 }
 
 local validKinds = {
-    page = true,
-    close = true,
-    maximize = true, restore = true,
-    minimize = true,
-    add = true,
-    remove = true,
-    expand = true,
-    collapse = true,
+    page = true, close = true, maximize = true, restore = true, minimize = true,
+    add = true, remove = true, expand = true, collapse = true,
 }
 
 local glyphCells = {
@@ -694,10 +688,15 @@ function WindowActionSkin.SyncButtonArtKit(button, owner, artKit, kind)
     return SyncButtonArtKitNow(button, owner, artKit, kind)
 end
 
-function WindowActionSkin.Yield(button, yield)
+function WindowActionSkin.Yield(button, yield, closeOwners)
     yielded[button] = yield and true or nil
     local state = WindowActionSkin.states[button]
     if yield and state and state.visible then DisableNow(button, state) end
+    -- A panel can lose geometry permission while its tracked X still permits decoration.
+    local owner = closeOwners and Checkmarks.buttonOwners[button]
+    if owner and closeOwners[owner] and NS.DB.enabled and Checkmarks.DetectWindowAction(button) == "close" then
+        ApplyNow(button, owner, "close")
+    end
 end
 
 function WindowActionSkin.Disable(button, owner)
