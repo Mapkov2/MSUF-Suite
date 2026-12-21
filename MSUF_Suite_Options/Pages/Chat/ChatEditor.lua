@@ -385,6 +385,11 @@ function Editor.Install(mod)
         if on == nil then on = P.Get(module, name) end
         return list, on == true, false
     end
+    function rows.ResetValues(key)
+        local rule, module, name = ForeignRule(key)
+        if rule then return P.Get(module, name), rule.default, rule end
+        return P.Get(ID, key), rows.LookValue(key)
+    end
     local baseChanged, baseReset = rows.Changed, rows.Reset
     -- The other modules' settings: changed against their default, reset in their module.
     function rows.Changed(key)

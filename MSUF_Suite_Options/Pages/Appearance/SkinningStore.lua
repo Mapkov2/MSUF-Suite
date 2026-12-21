@@ -157,6 +157,21 @@ local function Default(skin, key)
     return default, row
 end
 
+local function ColorSnapshot(r, g, b, a)
+    if P.Suite.IsSecret(r) or P.Suite.IsSecret(g) or P.Suite.IsSecret(b) or P.Suite.IsSecret(a) then return nil end
+    return table.concat({ r, g, b, a or 1 }, ",")
+end
+
+function Store.ResetValues(key)
+    local rule = Store.ToastRule(key)
+    if rule then return Store.Value(key), rule.default, rule end
+    local skin = Store.Loaded()
+    if not skin then return end
+    local default, row = Default(skin, key)
+    if row and row.kind == "color" then return ColorSnapshot(row.get()) end
+    return Store.Value(key), default
+end
+
 -- Changed: a skin toggle, choice, value or color that differs from the factory profile.
 function Store.Changed(key)
     local skin = Store.Loaded()

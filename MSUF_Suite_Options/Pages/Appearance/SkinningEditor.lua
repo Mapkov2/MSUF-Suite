@@ -397,6 +397,7 @@ local function Install(mod)
     rows.Presence = function(part, scope) return Presence(mod, part, scope) end
     rows.Changed = function(key) return Changed(mod, key) end
     rows.Reset = Reset
+    rows.ResetValues = Store.ResetValues
     rows.Format = Format
     -- The generic color proxy writes RGB. Keep the engine's full RGBA setter, picker and search identity.
     local plain = rows.PlainRows

@@ -106,7 +106,7 @@ Section("status", function()
 end)
 
 -- E36 / E35 and L20 on a built editor (Minimap): a part that is off says "Turn on <part> ›" and the line turns it
--- on; the part's Reset asks "Reset <part> to defaults?" with up to five names, then "and N more", Reset / Cancel.
+-- on; the part's Reset asks "Reset <part> to defaults?" with up to three settings and their values, then "and N more", Reset / Cancel.
 Section("inspector", function()
     local mod, config = P.EditorRegistry.Module("minimap"), S.Config("minimap")
     local restore = Saved(config)
@@ -137,6 +137,10 @@ Section("inspector", function()
         end
     end
     assert(#keys == 7, "probe: the weather part has fewer than seven named settings")
+    local first = keys[1]
+    local target = mod.rows.LookValue(first)
+    assert(type(target) == "number", "weather text width must have a numeric target")
+    config[first] = target + 1
     local changed, confirm, asked = mod.inspector.ChangedKeys, P.Confirm, nil
     mod.inspector.ChangedKeys = function() return keys end
     P.Confirm = function(key, text, _, yes, no) asked = { key = key, text = text, yes = yes, no = no } end
@@ -144,12 +148,13 @@ Section("inspector", function()
     mod.inspector.ChangedKeys, P.Confirm = changed, confirm
     restore()
     local names = {}
-    for index = 1, 5 do
+    for index = 1, 3 do
         local key = keys[index]
         names[index] = Tr(registry.Setting(key).label or mod.rows.Rule(key).label)
     end
+    names[1] = names[1] .. "   " .. mod.rows.Format(first, target + 1) .. " > " .. mod.rows.Format(first, target)
     local question = Tr("Reset %s to defaults?"):format(label) .. "\n\n" .. table.concat(names, "\n") .. "\n"
-        .. Tr("and %d more"):format(2)
+        .. Tr("and %d more"):format(4)
     assert(asked and asked.text == question, "the part reset asks: " .. tostring(asked and asked.text))
     assert(asked.yes == Tr("Reset") and asked.no == Tr("Cancel"), "the part reset's buttons are not Reset / Cancel")
 end)

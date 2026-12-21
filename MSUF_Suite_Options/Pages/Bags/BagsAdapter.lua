@@ -185,6 +185,11 @@ function A.ForeignValues(rows)
         if not rule then return changed(key) end
         return name ~= "enabled" and not rule.hidden and not Off(module) and not Same(P.Get(module, name), rule.default)
     end
+    function rows.ResetValues(key)
+        local module, name, rule = Foreign(key)
+        if rule then return P.Get(module, name), rule.default end
+        return P.Get(ID, key), lookValue(key)
+    end
     function rows.LookValue(key)
         local _, _, rule = Foreign(key)
         if rule then return rule.default end

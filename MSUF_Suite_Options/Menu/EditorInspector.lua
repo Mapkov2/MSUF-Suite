@@ -19,7 +19,6 @@ local LEFT = BORDER + T.indent
 -- A part shows "Basics | All settings" only when it has more rows than this
 -- and some basics; every other part is one settings page (owner, 2026-12-01).
 local SPLIT_ROWS = HM.EditorShell and HM.EditorShell.BasicLimit or 12
-local ResetQuestion
 -- Header layout: row 1 at HEADER_TOP holds the breadcrumb (left) and Reset + shortcut chips (right);
 -- optional sub-row at SUB_TOP holds "Applies to" / reason / status (collapses to 0 when empty),
 -- followed by the optional Basics | Full list tabs and the settings holders.
@@ -117,7 +116,12 @@ local function BuildReason(mod, inspector)
     inspector.reason = button
 end
 
-local SettingLabel
+local SettingLabel, resetOwner
+local function CancelReset(inspector)
+    if resetOwner ~= inspector then return end
+    resetOwner = nil
+    P.HideQuestion("editor-reset-part")
+end
 local function ResetTooltipBody(mod, inspector)
     local keys = mod.inspector.ChangedKeys(inspector.part, inspector.kind, inspector.ui)
     if #keys == 0 then return Tr("Resets every changed setting of this part.") end
@@ -166,14 +170,21 @@ local function BuildHeader(mod, ui, inspector)
         local part, kind = inspector.part, inspector.kind
         local keys = mod.inspector.ChangedKeys(part, kind, ui)
         if #keys == 0 then return end
-        -- One undo step, also when the keys belong to two modules (Chat's Messages: chat and chatComfort).
-        P.Confirm("editor-reset-part", ResetQuestion(mod, part, kind, keys, ui), function()
+        local home = inspector.home
+        local question, fresh = P.EditorTopBar.ResetQuestion(mod, part, kind, keys, ui, SettingLabel)
+        resetOwner = inspector
+        P.Confirm("editor-reset-part", question, function()
+            if resetOwner ~= inspector then return end
+            resetOwner = nil
+            if P.Combat() or inspector.part ~= part or inspector.kind ~= kind
+                or inspector.home ~= home or not fresh(mod.inspector.ChangedKeys(part, kind, ui)) then return end
             P.WithHistory("Reset settings", "suite:" .. mod.id .. ".part-reset", function() return mod.rows.Reset(keys) end)
         end, Tr("Reset"), Tr("Cancel"))
     end)
     reset:HookScript("OnEnter", function() HighlightReset(mod, ui, inspector, true) end)
     reset:HookScript("OnLeave", function() HighlightReset(mod, ui, inspector, false) end)
     reset:HookScript("OnHide", function() HighlightReset(mod, ui, inspector, false) end)
+    inspector:HookScript("OnHide", CancelReset)
     M.AddTooltip(reset, function() return Tr(hasLook and "Reset to Look" or "Reset to default") end,
         function() return ResetTooltipBody(mod, inspector) end, { hook = true })
     inspector.statusReset = reset
@@ -301,20 +312,6 @@ function SettingLabel(mod, key)
     local labels = mod.adapter.HostLabels
     local host = labels and labels[key]
     return host and Tr(host) or nil
-end
-
--- The part reset's question, MSUF 8.0's sentence: the home (a picker home resets the picked part: that part), then up to five changed settings by name.
-function ResetQuestion(mod, part, kind, keys, ui)
-    local names = {}
-    for _, key in ipairs(keys) do
-        local name = #names < 5 and SettingLabel(mod, key)
-        if name then names[#names + 1] = name end
-    end
-    local more = #keys - #names
-    if more > 0 then names[#names + 1] = Tr("and %d more"):format(more) end
-    local home = P.EditorHomes.Of(mod) and P.EditorHomes.Of(mod).Shown(ui, part)
-    local name = home and not home.picker and Tr(home.label) or Tr(mod.registry.Label(part, kind) or part.label)
-    return Tr("Reset %s to defaults?"):format(name) .. "\n\n" .. table.concat(names, "\n")
 end
 
 -- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
@@ -787,6 +784,7 @@ function Impl.Refresh(mod, ui, force)
     local home = homes and homes.Shown(ui, part)
     if not (force or marked) and inspector.part == part and inspector.kind == kind and inspector.tab == tab
         and inspector.paintWidth == width and inspector.suiteFont == suiteFont and inspector.home == home then return end
+    if resetOwner == inspector and (inspector.part ~= part or inspector.kind ~= kind or inspector.home ~= home) then CancelReset(inspector) end
     inspector.part, inspector.kind, inspector.tab, inspector.home = part, kind, tab, home
     inspector.paintWidth, inspector.suiteFont = width, suiteFont
     local split = Split(mod, inspector, part, kind)

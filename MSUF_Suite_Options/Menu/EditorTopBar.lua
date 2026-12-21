@@ -24,6 +24,58 @@ local M, T, Tr, HM, W = P.M, P.T, P.Tr, P.HM, P.W
 local TopBar = {}
 local shared = HM.EditorShell
 P.EditorTopBar = TopBar
+
+-- Owners with composite keys use the same lookup as their reset writer.
+local function ResetValues(mod, key)
+    if not mod.registry.Setting(key) then return end
+    if mod.rows.ResetValues then return mod.rows.ResetValues(key) end
+    return P.Get(mod.id, key), mod.rows.LookValue(key)
+end
+
+-- Never apply an old answer to a changed selection, value or preset.
+local function ResetGuard(mod, keys)
+    local values, defaults = {}, {}
+    for _, key in ipairs(keys) do
+        values[key], defaults[key] = ResetValues(mod, key)
+    end
+    return function(current)
+        if #keys ~= #current then return false end
+        for i, key in ipairs(current) do
+            local value, default = ResetValues(mod, key)
+            if P.Suite.IsSecret(value) or P.Suite.IsSecret(default)
+                or P.Suite.IsSecret(values[key]) or P.Suite.IsSecret(defaults[key])
+                or key ~= keys[i] or value ~= values[key] or default ~= defaults[key] then return false end
+        end
+        return true
+    end
+end
+
+local function ResetLine(mod, key, label)
+    local value, default, rule = ResetValues(mod, key)
+    if P.Suite.IsSecret(value) or P.Suite.IsSecret(default) or default == nil then return label end
+    local from, to
+    if rule then from, to = P.EditorSettingRows.FormatValue(rule, value), P.EditorSettingRows.FormatValue(rule, default)
+    else from, to = mod.rows.Format(key, value), mod.rows.Format(key, default) end
+    if from and to and from ~= to and #from + #to <= 36 and not (from .. to):find("|", 1, true) then
+        return label .. "   " .. from .. " > " .. to
+    end
+    return label
+end
+
+function TopBar.ResetQuestion(mod, part, kind, keys, ui, settingLabel)
+    local names = {}
+    for _, key in ipairs(keys) do
+        local name = #names < 3 and settingLabel(mod, key)
+        if name then names[#names + 1] = ResetLine(mod, key, name) end
+    end
+    local more = #keys - #names
+    if more > 0 then names[#names + 1] = Tr("and %d more"):format(more) end
+    local home = P.EditorHomes.Of(mod) and P.EditorHomes.Of(mod).Shown(ui, part)
+    local name = home and not home.picker and Tr(home.label) or Tr(mod.registry.Label(part, kind) or part.label)
+    local scope = kind and mod.search.KindLabel(kind)
+    if scope and Tr(scope) ~= name then name = Tr(scope) .. " · " .. name end
+    return Tr("Reset %s to defaults?"):format(name) .. "\n\n" .. table.concat(names, "\n"), ResetGuard(mod, keys)
+end
 -- The action row: the head's edge, the gap between controls, a button's height and its text room, and the
 -- module switch's top (its 26 px track centred on the buttons).
 local EDGE, ACTION_GAP, ACTION_H, ACTION_TOP, BUTTON_PAD, BUTTON_MIN = 12, 6, 24, -14, 22, 60
