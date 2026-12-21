@@ -39,7 +39,8 @@ local function OverInspector(state) return OverFrame(state and state.inspector) 
 local function FocusInInspector(state)
     local inspector = state and state.inspector
     if not (inspector and inspector:IsVisible()) then return false end
-    local focus = GetCurrentKeyBoardFocus()
+    local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    if suite.IsSecret(focus) then return false end
     for _ = 1, 12 do
         if not focus then return false end
         if focus == inspector then return true end

@@ -2836,6 +2836,12 @@
   },
   {
    "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
+   "kind": "client",
+   "reason": "The Forever UI simulator (1.60.1.70707) lacks GetCurrentKeyBoardFocus. Search navigation refreshes the inspector before a click completes. Pointer checks still work without focus information. Covered by suite_search_findability_contract.",
+   "symbol": "GetCurrentKeyBoardFocus"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/PreviewInteraction.lua",
    "kind": "addon",
    "reason": "Older Menu2 adapters may not expose label metadata for a preview control.",
    "symbol": "HM.GetControlLabel"
