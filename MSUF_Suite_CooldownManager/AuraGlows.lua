@@ -20,7 +20,7 @@ local Child = K.Child
 -- Pixel and Autocast's lines (GlowLines.lua loads first).
 local Lines = C.GlowLines
 local IsCombatLocked = NS.IsCombatLocked
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 local type, pairs, ipairs, next = type, pairs, ipairs, next
 local GOLD = K.GLOW_GOLD
 -- Glow styles (Const): 1 Blizzard alert and 2 marching ants share one
@@ -102,7 +102,7 @@ local function NewGlow(button, parent, level, anchor, pandemic, lines)
     fade:SetFromAlpha(1)
     fade:SetToAlpha(1)
     fade:SetDuration(PULSE)
-    local g = { frame = frame, flip = flip, ring = ring, edges = Edges(ring), fade = fade,
+    local g = { frame = frame, flip = flip, ring = ring, edges = Edges(ring), fade = fade, loop = loop, pulse = pulse,
         combatGate = combatGate, combatOnly = false, button = button, anchor = anchor }
     if lines then
         g.lines = Lines.New(frame, false, level)
@@ -236,11 +236,10 @@ local function PaintGlow(g, style, r, gg, b, lk, edge)
     if spec.lines and lines and not g.shape then return Lines.PaintAura(g, spec, r, gg, b, lk) end
     if lines then lines.frame:Hide() end
     if spec.atlas then
-        -- Same margin on every side: bars get a band, not a stretched art.
-        local grow = (spec.scale - 1) * min(w, h)
+        -- The art's margin is a share of its size: scaled per side, its ring meets every edge (as in Effects.lua).
         local flip = g.flip
         flip:SetAtlas(spec.atlas)
-        flip:SetSize(w + grow, h + grow)
+        flip:SetSize(w * spec.scale, h * spec.scale)
         -- Tinting a golden atlas needs it gray first.
         flip:SetDesaturated(r ~= nil)
         if r then
@@ -341,8 +340,7 @@ local function PlaceStack(s, want, lk)
     if Placed(s, want, lk) then return end
     local cap, lo, ilo, w, h, px = want.cap, want.lo, want.ilo, lk.w, lk.h, lk.px
     s.cap, s.lo, s.hi, s.ilo, s.ihi, s.w, s.h, s.px = cap, lo, want.hi, ilo, want.ihi, w, h, px
-    local grow = (REACH - 1) * min(w, h) + 2 * px
-    local gw, gh = w + grow, h + grow
+    local gw, gh = w * REACH + 2 * px, h * REACH + 2 * px
     local travel = max(gw, gh) + 2 * px
     s.host:SetSize(w, h)
     s.bar:SetSize(travel * cap, px)

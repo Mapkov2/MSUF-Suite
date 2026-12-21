@@ -50,7 +50,7 @@ local function Record(name,apply)
 end
 -- The message is built only on failure so the stubs stay allocation-free.
 local function Plain(value,what) if IsSecret(value) then error("secret value reached "..what,2) end end
-for _,name in ipairs({"SetAllPoints","ClearAllPoints","SetPoint","SetColorTexture","SetHeight","SetWidth",
+for _,name in ipairs({"SetAllPoints","ClearAllPoints","SetPoint","SetColorTexture","SetHeight","SetWidth","SetClipsChildren",
     "SetJustifyH","SetWordWrap","SetSwipeColor","SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames",
     "SetFlipBookFrameWidth","SetFlipBookFrameHeight","SetDuration","SetFromAlpha","SetToAlpha","SetLooping","SetOwner",
     "SetItemByID","SetInventoryItem","SetSpellByID","SetDesaturation","SetAlpha","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetValue"}) do Record(name) end
@@ -335,7 +335,7 @@ do
     assert(group.last.SetLooping=="REPEAT" and flip.last.SetFlipBookRows==6 and flip.last.SetFlipBookColumns==5
         and flip.last.SetFlipBookFrames==30 and flip.last.SetDuration==1,"flipbook parameters")
     assert(K.GLOW[1].atlas=="UI-HUD-ActionBar-Proc-Loop-Flipbook" and K.GLOW[1].scale==1.4)
-    assert(K.GLOW[2].atlas=="rotationhelper_ants_flipbook" and K.GLOW[2].scale==1.2 and K.GLOW[3].pulse==.6)
+    assert(K.GLOW[2].atlas=="rotationhelper_ants_flipbook" and K.GLOW[2].scale==101/65 and K.GLOW[3].pulse==.6)
     C.state.px=768/1440
     local snapped=K.Snap(10)
     assert(math.abs(snapped/C.state.px-math.floor(snapped/C.state.px+.5))<1e-9,"snap must land on whole pixels")
@@ -1837,6 +1837,7 @@ do
     E.Assist(100)
     local ants=b1.icon.ants
     assert(ants and ants.shown and Calls(ants.anim,"Play")==1 and b1.assistOn and not b2.assistOn)
+    assert(math.abs(ants.tex.w*65/101-40)<1e-6 and math.abs(ants.tex.h*65/101-36)<1e-6,"the ants' line runs on the icon's edge")
     local before=writes
     E.Assist(100)
     assert(writes==before,"same suggestion paints nothing")

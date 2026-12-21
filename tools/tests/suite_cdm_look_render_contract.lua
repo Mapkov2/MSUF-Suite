@@ -22,7 +22,7 @@ local function Near(a, b) return math.abs(a - b) < 1e-9 end
 local GLOW = K.GLOW
 assert(#GLOW == 6, "six glow styles")
 assert(GLOW[1].atlas == "UI-HUD-ActionBar-Proc-Loop-Flipbook" and GLOW[1].scale == 1.4 and not GLOW[1].lines, "style 1")
-assert(GLOW[2].atlas == "rotationhelper_ants_flipbook" and GLOW[2].scale == 1.2 and not GLOW[2].lines, "style 2")
+assert(GLOW[2].atlas == "rotationhelper_ants_flipbook" and GLOW[2].scale == 101 / 65 and not GLOW[2].lines, "style 2")
 assert(GLOW[3].edge == 2 and GLOW[3].pulse == .6 and not GLOW[3].lines, "style 3")
 assert(GLOW[4].edge == 2 and not GLOW[4].pulse and not GLOW[4].atlas and not GLOW[4].lines, "style 4")
 assert(GLOW[5].lines == "pixel" and GLOW[6].lines == "spark" and GLOW[5].lap and GLOW[6].lap, "styles 5 and 6")

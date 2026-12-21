@@ -367,10 +367,11 @@ AuraButtons.Held = Held
 -- "Glow while missing" (missingGlow): a missing buff's stand-in glows in its
 -- spell's glow style and color (else the bar's). Textures of a frame at its
 -- cell's level, so the slot button above covers it while the buff is
--- active: nothing runs per aura event. The flipbook styles play inside the
--- icon, the edge styles draw its border (Pulse pulses; Pixel and Autocast
--- hold a still border). Made on first use, kept per cell. "All glows only
--- in combat" shows it in combat only (MissingCombat, the combat edges).
+-- active: nothing runs per aura event. The flipbook styles have their usual
+-- size, clipped at the icon (their halo would show around the active buff);
+-- the edge styles draw its border (Pulse pulses; Pixel and Autocast hold a
+-- still border). Made on first use, kept per cell. "All glows only in
+-- combat" shows it in combat only (MissingCombat, the combat edges).
 local lit = {} -- cell -> its glow frame while one is wanted
 local function Allowed() return not C.state.allGlowsCombat or C.state.inCombat or C.state.preview end
 local function TargetAllows(cell)
@@ -407,15 +408,16 @@ function AuraButtons.TargetMissingChanged()
         if g then g:SetShown(glow) end
     end
 end
-local function Paint(g, style, r, gg, b)
+local function Paint(g, lk, style, r, gg, b)
     local spec = K.GLOW[style]
-    local px = Px()
-    if g.st == style and g.r == r and g.g == gg and g.b == b and g.px == px then return end
-    g.st, g.r, g.g, g.b, g.px = style, r, gg, b, px
+    local w, h, px = lk.w, lk.h, Px()
+    if g.st == style and g.r == r and g.g == gg and g.b == b and g.w == w and g.h == h and g.px == px then return end
+    g.st, g.r, g.g, g.b, g.w, g.h, g.px = style, r, gg, b, w, h, px
     g.book:Stop()
     g.pulse:Stop()
     if spec.atlas then
         g.flip:SetAtlas(spec.atlas)
+        g.flip:SetSize(w * spec.scale, h * spec.scale)
         g.flip:SetDesaturated(r ~= nil)
         g.flip:SetVertexColor(r or 1, gg or 1, b or 1)
         K.SetFlipBook(g.book, spec)
@@ -440,14 +442,19 @@ function Missing(cell, h, entry, view, on)
     if not g then
         g = S.CreateFrame("Frame", nil, cell)
         g:SetAllPoints(cell)
-        g.flip = S.CreateTexture(g, nil, "OVERLAY")
-        g.flip:SetAllPoints(g)
+        g:SetClipsChildren(true)
+        g.art = S.CreateFrame("Frame", nil, g)
+        g.art:SetAllPoints(g)
+        g.flip = S.CreateTexture(g.art, nil, "OVERLAY")
+        g.flip:SetPoint("CENTER", g, "CENTER")
         g.book, g.edges, g.pulse = K.FlipBook(g.flip, K.GLOW[1]), K.NewEdges(g), K.Pulse(g, K.GLOW[3].pulse)
         h.glow = g
     end
     -- Under the slot button: the cell's own level.
-    g:SetFrameLevel(cell:GetFrameLevel())
-    Paint(g, K.GlowSpec(entry.ov or EMPTY, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
+    local level = cell:GetFrameLevel()
+    g:SetFrameLevel(level)
+    g.art:SetFrameLevel(level)
+    Paint(g, h.lk, K.GlowSpec(entry.ov or EMPTY, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
     lit[cell] = g
     g:SetShown(Allowed() and TargetAllows(cell))
     if g.anim then g.anim:Play() end

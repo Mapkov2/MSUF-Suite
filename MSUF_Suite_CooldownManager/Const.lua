@@ -324,15 +324,15 @@ function K.Spark(holder, on, owner, own, fill, height, px)
 end
 
 ------------------------------------------------------------------ glows
--- 1 Blizzard alert and 2 marching ants are 6x5 flipbooks (30 frames, 1 s
--- loop) scaled around the icon; 3 pulses a border, 4 is a static border.
+-- 1 Blizzard alert and 2 marching ants are 6x5 flipbooks (30 frames, 1 s loop) scaled around the icon: the ants'
+-- line measures 65 of a frame's 101 px and runs on the icon's edge; 3 pulses a border, 4 is a static border.
 -- 5 Pixel and 6 Autocast: lines or sparks travelling around the border
 -- (GlowLines.lua; lap: seconds per round at 100 percent speed), a still
 -- border (edge) where they cannot run: a shaped icon, a glow built without
 -- them.
 K.GLOW = {
     { atlas = "UI-HUD-ActionBar-Proc-Loop-Flipbook", rows = 6, cols = 5, frames = 30, duration = 1, scale = 1.4 },
-    { atlas = "rotationhelper_ants_flipbook", rows = 6, cols = 5, frames = 30, duration = 1, scale = 1.2 },
+    { atlas = "rotationhelper_ants_flipbook", rows = 6, cols = 5, frames = 30, duration = 1, scale = 101 / 65 },
     { edge = 2, pulse = .6 },
     { edge = 2 },
     { edge = 2, lines = "pixel", lap = 4 },
