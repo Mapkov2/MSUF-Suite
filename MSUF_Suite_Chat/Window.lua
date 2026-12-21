@@ -777,7 +777,6 @@ function C.DockGeometry()
     end
     if gap <= 0 then
         C.PositionTabs(M)
-        C.UpdateWhisperArrows(GENERAL_CHAT_DOCK)
         return
     end
     local docked = GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES
@@ -797,7 +796,6 @@ function C.DockGeometry()
         end
     end
     C.PositionTabs(M)
-    C.UpdateWhisperArrows(GENERAL_CHAT_DOCK)
     if M.config.separateHeader and M.config.headerToolbar then
         C.PlaceHeaderPlus(M.toolbar, ChatFrame1, lastDynamic or lastStatic, M.config)
     end

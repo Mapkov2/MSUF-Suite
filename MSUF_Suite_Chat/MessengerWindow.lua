@@ -147,7 +147,7 @@ local function StatusText()
     local tab = D.selected
     if tab and tab.kind == "bnet" then return S.Text("Battle.net conversations last for this session.") end
     if config and config.showArchive ~= false and not ArchiveRecording() then
-        return S.Text("Turn on Archive whispers by character name in Chat tools to keep conversations.")
+        return S.Text("Turn on Archive whispers by character name under Chat > History to keep conversations.")
     end
     return ""
 end

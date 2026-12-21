@@ -3,7 +3,7 @@ local NS, S = P.NS, P.Suite
 local C = P.Chat
 local M = C.M
 local SIZE = 20
-local ARROW_WIDTH, ARROW_HEIGHT, ARROW_GAP = 36, 18, 2
+local CONTROL_GAP = 2
 -- No input tool: opening or closing Blizzard's edit box from a Suite click
 -- runs ChatFrameUtil.OpenChat/DeactivateChat in the Suite's taint, which
 -- writes the box's chatType attribute that every later send reads.
@@ -267,7 +267,7 @@ local function BeforeControl(limit, left, bottom, top, control, scale)
     local x, right, low, high = control:GetLeft(), control:GetRight(), control:GetBottom(), control:GetTop()
     if S.Finite(x) and S.Finite(right) and S.Finite(low) and S.Finite(high)
         and x * scale < limit and right * scale > left and high * scale > bottom and low * scale < top then
-        return x * scale - ARROW_GAP
+        return x * scale - CONTROL_GAP
     end
     return limit
 end
@@ -310,12 +310,7 @@ local function WhisperDockWidth(dock, inset, previousX, previousY)
     end
     local width = limit - left
     if width < minimum then return end
-    local slot = ARROW_WIDTH + ARROW_GAP
-    -- Reserving the slot while a whisper is docked keeps overflow independent
-    -- of whether the arrows happen to be shown.
-    if width >= minimum + slot and rowHeight >= ARROW_HEIGHT then
-        return width - slot, rowBottom + rowHeight / 2 - (bottom + top) / 2
-    end
+    -- Blizzard's overflow menu lists all docked tabs, including whispers.
     return width
 end
 
@@ -324,7 +319,7 @@ local function ReleaseDockWidth(dock)
     M.toolbarLayingOut = true
     M.context:RestoreProperty(dock, "SetWidth")
     M.context:RestorePoints(dock)
-    M.toolbarDockAnchor, M.toolbarDockOwned, M.whisperArrowY = nil, nil, nil
+    M.toolbarDockAnchor, M.toolbarDockOwned = nil, nil
     M.toolbarDockX, M.toolbarDockY = nil, nil
     M.toolbarLayingOut = nil
 end
@@ -338,7 +333,6 @@ end
 local function LayoutNativeDock(dock, xOffset, yOffset)
     ReleaseDockWidth(dock)
     C.OffsetNative(M, dock, xOffset, yOffset)
-    M.whisperArrowY = nil
     if xOffset == 0 and yOffset == 0 then
         M.toolbarDockAnchor = nil
     else
@@ -372,11 +366,10 @@ function C.LayoutToolbarDock()
         and S.Finite(x) and S.Finite(y) and point == before[1] and relative == before[2]
         and edge == before[3] and x == before[4] and y == before[5]
     local inset = toolbar and (c.separateHeader and 24 or WIDTH + 8 + (c.headerClock and 80 or 0)) or 0
-    local width, arrowY
+    local width
     if whisper then
-        width, arrowY = WhisperDockWidth(dock, inset, sameAnchor and M.toolbarDockX or 0, sameAnchor and M.toolbarDockY or 0)
+        width = WhisperDockWidth(dock, inset, sameAnchor and M.toolbarDockX or 0, sameAnchor and M.toolbarDockY or 0)
     end
-    M.whisperArrowY = arrowY
     if not width and not toolbar then
         LayoutNativeDock(dock, xOffset, yOffset)
         return
@@ -394,8 +387,6 @@ function C.LayoutToolbarDock()
         M.context:Property(dock, "GetWidth", "SetWidth", width)
         RememberDockAnchor(point, relative, edge, x, y, xOffset, yOffset)
         M.toolbarDockOwned = true
-    else
-        M.whisperArrowY = nil
     end
     M.toolbarLayingOut = nil
 end
@@ -413,204 +404,4 @@ function C.ReleaseToolbar()
     if M.toolbarDrag then M.toolbarDrag:Hide() end
     if M.toolbarResize then M.toolbarResize:Hide() end
     ReleaseDockWidth(GENERAL_CHAT_DOCK)
-end
-
--- The tab an arrow selects next: the neighbor of the selected whisper tab,
--- else the last (previous) or first (next) docked whisper tab.
-local function WhisperTarget(button)
-    if not M.active or not button then return end
-    local visible, over = button:IsVisible(), button:IsMouseOver()
-    if not (S.Public(visible) and visible and S.Public(over) and over) then return end
-    local alpha = button:GetEffectiveAlpha()
-    if not S.Finite(alpha) or alpha <= 0 then return end
-    local selected = C.DockSelection()
-    local first, last, selectedTab, neighbor
-    for _, frame in ipairs(GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES) do
-        local tab = not NS.Safety.IsForbidden(frame) and IsWhisper(frame) and _G[frame:GetName() .. "Tab"]
-        local shown = tab and not NS.Safety.IsForbidden(tab) and tab:IsShown()
-        if S.Public(shown) and shown then
-            if selected == frame then
-                selectedTab = tab
-                if button.previous then neighbor = last end
-            elseif not button.previous and selectedTab and last == selectedTab then
-                neighbor = tab
-            end
-            first, last = first or tab, tab
-        end
-    end
-    local tab = neighbor or (button.previous and last or first)
-    if tab ~= selectedTab then return tab end
-end
-
--- An arrow selects its tab through a secure "click" delegate laid over it
--- out of combat: FCF_Tab_OnClick run from Suite code would write
--- SELECTED_CHAT_FRAME and LAST_ACTIVE_CHAT_EDIT_BOX in the Suite's taint,
--- and the next Enter would open chat from them. The delegate clicks
--- Blizzard's own tab in a secure execution (left button only: a right
--- click would open the tab menu) and aims again after each click.
-local arrowDelegate, pendingArrow
-local function ReleaseArrow(delegate)
-    if not delegate or not delegate.owner or NS.InCombat() then return end
-    delegate.owner = nil
-    delegate:SetAttribute("clickbutton", nil)
-    delegate:Hide()
-end
-
-function C.HideWhisperArrows()
-    pendingArrow = nil
-    ReleaseArrow(arrowDelegate)
-    local arrows = M.whisperArrows
-    if arrows and arrows:IsShown() then arrows:Hide() end
-end
-
-local function AimArrow(button)
-    local delegate = arrowDelegate
-    if not delegate or NS.InCombat() then return end
-    local tab = WhisperTarget(button)
-    if not tab then return ReleaseArrow(delegate) end
-    local left, bottom, width, height = button:GetRect()
-    local scale, uiScale = button:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if not (S.Finite(left) and S.Finite(bottom) and S.Finite(width) and S.Finite(height)
-        and width > 0 and height > 0 and S.Finite(scale) and scale > 0 and S.Finite(uiScale) and uiScale > 0) then
-        return ReleaseArrow(delegate)
-    end
-    -- Keep the secure hit box in UIParent space so it does not anchor into chat.
-    local ratio = scale / uiScale
-    delegate:ClearAllPoints()
-    delegate:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * ratio, bottom * ratio)
-    delegate:SetSize(width * ratio, height * ratio)
-    delegate:SetFrameStrata(button:GetFrameStrata())
-    delegate:SetFrameLevel(button:GetFrameLevel() + 5)
-    delegate.owner = button
-    delegate:SetAttribute("clickbutton", tab)
-    delegate:Show()
-end
-
-local function BeforeArrowClick(delegate)
-    if NS.InCombat() then return end
-    -- A moved arrow or a tab closed between hover and click can invalidate the target.
-    local tab = WhisperTarget(delegate.owner)
-    delegate:SetAttribute("clickbutton", tab)
-end
-
-local function ArrowClicked(delegate)
-    local button = delegate.owner
-    -- Blizzard hid the previous chat frame. The deferred dock layout will
-    -- move the arrows to the new selection and rearm the one under the pointer.
-    if M.active and button and M.whisperArrows:GetParent() ~= Selected() then
-        pendingArrow = button
-        return ReleaseArrow(delegate)
-    end
-    AimArrow(button)
-end
-
-local function ArrowDelegate()
-    if arrowDelegate then return arrowDelegate end
-    local delegate = S.CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    delegate:SetAttribute("type", "click")
-    delegate:SetAttribute("useOnKeyDown", false)
-    delegate:RegisterForClicks("LeftButtonUp")
-    delegate:SetScript("PreClick", BeforeArrowClick)
-    delegate:SetScript("PostClick", ArrowClicked)
-    delegate:SetScript("OnLeave", ReleaseArrow)
-    delegate:Hide()
-    RegisterStateDriver(delegate, "visibility", "[combat] hide")
-    arrowDelegate = delegate
-    return delegate
-end
-
-local function WakeWhisperArrows(button)
-    if not M.active then return end
-    C.ChatActivity(C.DockSelection() or ChatFrame1)
-    -- A secure frame is created and aimed out of combat only.
-    if NS.InCombat() then return end
-    ArrowDelegate()
-    AimArrow(button)
-end
-
-local function WhisperArrows(frame)
-    local arrows = S.CreateFrame("Frame", nil, frame)
-    arrows:SetSize(ARROW_WIDTH, ARROW_HEIGHT)
-    arrows:SetFrameStrata("MEDIUM")
-    arrows:SetClampedToScreen(true)
-    arrows.buttons = {}
-    for index, glyph in ipairs({ "<", ">" }) do
-        local button = S.CreateFrame("Button", nil, arrows)
-        button:SetSize(ARROW_WIDTH / 2, ARROW_HEIGHT)
-        button:SetPoint("LEFT", arrows, "LEFT", (index - 1) * ARROW_WIDTH / 2, 0)
-        local fill = C.Fill(button, "BACKGROUND")
-        fill:SetAllPoints(button)
-        local label = S.CreateFontString(button, nil, "ARTWORK", "GameFontHighlightSmall")
-        label:SetPoint("CENTER", button, "CENTER")
-        label:SetText(glyph)
-        button.fill, button.previous = fill, index == 1
-        button:SetScript("OnEnter", WakeWhisperArrows)
-        arrows.buttons[index] = button
-    end
-    return arrows
-end
-
--- Compare the whole row with the remaining viewport, independent of
--- Blizzard's horizontal scroll position.
-local function WhisperOverflow(dock)
-    if dock.overflowButton:IsShown() then return true end
-    local first, last
-    for _, frame in ipairs(dock.DOCKED_CHAT_FRAMES) do
-        if not NS.Safety.IsForbidden(frame) and not frame.isStaticDocked then
-            local tab = _G[frame:GetName() .. "Tab"]
-            if tab and not NS.Safety.IsForbidden(tab) and tab:IsShown() then first, last = first or tab, tab end
-        end
-    end
-    if not first then return false end
-    local left, right = dock.scrollFrame:GetLeft(), dock.scrollFrame:GetRight()
-    local firstLeft, lastRight = first:GetLeft(), last:GetRight()
-    if not (S.Finite(left) and S.Finite(right) and S.Finite(firstLeft) and S.Finite(lastRight)) then return false end
-    return lastRight - firstLeft > right - left + 0.5
-end
-
-local function WhisperArrowFits(dock)
-    -- Suite tab padding and gaps are applied after Blizzard's layout. Recheck
-    -- the static span so those tabs cannot paint into the reserved arrow slot.
-    local left, width = dock:GetLeft(), dock:GetWidth()
-    if not (S.Finite(left) and S.Finite(width)) then return false end
-    local minimum = NativeDockMinimum(dock, left)
-    return minimum ~= nil and width >= minimum
-end
-
-function C.UpdateWhisperArrows(dock)
-    local frame = C.DockSelection() or ChatFrame1
-    local arrows = M.whisperArrows
-    if NS.Safety.IsForbidden(frame) or M.whisperArrowY == nil or not WhisperArrowFits(dock) or not WhisperOverflow(dock) then
-        C.HideWhisperArrows()
-        return
-    end
-    local c = M.config
-    if not arrows then
-        arrows = WhisperArrows(frame)
-        M.whisperArrows = arrows
-    elseif arrows:GetParent() ~= frame then
-        -- Follow the selected chat window's visibility and inactivity alpha.
-        arrows:SetParent(frame)
-    end
-    local dockScale, frameScale = dock:GetEffectiveScale(), frame:GetEffectiveScale()
-    if S.Finite(dockScale) and dockScale > 0 and S.Finite(frameScale) and frameScale > 0 then
-        local scale = dockScale / frameScale
-        if arrows.dockScale ~= scale then
-            arrows:SetScale(scale)
-            arrows.dockScale = scale
-        end
-    end
-    if arrows.anchor ~= dock or arrows.y ~= M.whisperArrowY then
-        arrows:ClearAllPoints()
-        arrows:SetPoint("LEFT", dock, "RIGHT", ARROW_GAP, M.whisperArrowY)
-        arrows.anchor, arrows.y = dock, M.whisperArrowY
-    end
-    if arrows.color ~= c.panelColor or arrows.minimal ~= c.minimalChrome then
-        for _, button in ipairs(arrows.buttons) do C.Tint(button.fill, c.panelColor, c.minimalChrome and 0 or 95) end
-        arrows.color, arrows.minimal = c.panelColor, c.minimalChrome
-    end
-    if not arrows:IsShown() then arrows:Show() end
-    local button = arrowDelegate and arrowDelegate.owner or pendingArrow
-    pendingArrow = nil
-    if button then AimArrow(button) end
 end

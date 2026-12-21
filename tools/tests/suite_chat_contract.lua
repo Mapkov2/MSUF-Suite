@@ -143,8 +143,6 @@ local function Frame(name)
     function frame:GetRect() return unpack(self.fixtureRect or {}) end
     function frame:GetSize() return self:GetWidth(), self:GetHeight() end
     function frame:SetAllPoints(owner)
-        assert(self.template ~= "SecureActionButtonTemplate" or not owner.rejectsProtectedAnchor,
-            "Cannot anchor protected frames to regions")
         self.points = { { "TOPLEFT", owner, "TOPLEFT" }, { "BOTTOMRIGHT", owner, "BOTTOMRIGHT" } }
     end
     function frame:SetWidth(width) self.width = width end
@@ -1768,10 +1766,8 @@ do
     local oldFrames, oldSelected = dock.DOCKED_CHAT_FRAMES, dock.selected
     local oldScroll, oldOverflow = dock.scrollFrame, dock.overflowButton
     local oldLeft, oldRight, oldBottom, oldTop = dock.GetLeft, dock.GetRight, dock.GetBottom, dock.GetTop
-    local oldChat, oldClick = SELECTED_CHAT_FRAME, FCF_Tab_OnClick
     local primary = module.visuals[ChatFrame1]
     local oldCopy, oldClock = primary.copyButton, primary.headerClock
-    local generalWasShown = ChatFrame1:IsShown()
     local oldFrameRight, oldFrameTop = ChatFrame1.GetRight, ChatFrame1.GetTop
     local oldDockPoint, oldDockWidth = dock.points, dock.width
     local first, second, third, other = Frame("TestWhisper1"), Frame("TestWhisper2"), Frame("TestWhisper3"), Frame("TestPetLog")
@@ -1785,8 +1781,6 @@ do
         frame.isTemporary, frame.isDocked = true, true
         frame.chatType = ({ "WHISPER", "PET_BATTLE_COMBAT_LOG", "BN_WHISPER", "WHISPER" })[index]
         local tab = Frame(frame.name .. "Tab")
-        tab.chatFrame = frame
-        tab:SetScript("OnClick", function(self, mouseButton) FCF_Tab_OnClick(self, mouseButton) end)
         _G[tab.name] = tab
         Bounds(tab, (index - 1) * 60, index * 60, 0, 22)
     end
@@ -1800,163 +1794,62 @@ do
     function ChatFrame1:GetRight() return 300 end
     function ChatFrame1:GetTop() return 0 end
     dock.overflowButton:SetWidth(18)
-    local viewport = 245
-    Bounds(dock.scrollFrame, 0, viewport, 0, 22)
-    function dock.scrollFrame:GetRight() return math.min(viewport, dock:GetWidth()) end
-    FCF_Tab_OnClick = function(tab, mouseButton)
-        assert(secureClick and mouseButton == "LeftButton", "arrows did not use secure native tab selection")
-        -- Selection is immediate. ChatState reports the dock layout on a later frame.
-        dock.selected:Hide()
-        tab.chatFrame:Show()
-        dock.selected, SELECTED_CHAT_FRAME = tab.chatFrame, tab.chatFrame
+    Bounds(dock.scrollFrame, 0, 245, 0, 22)
+    local secureCount = #secureButtons
+    local function CheckDock(right, overflow)
+        dockTabsHook(dock)
+        assert(not module.whisperArrows and #secureButtons == secureCount,
+            "whisper layout created a second navigation control")
+        assert(dock:GetLeft() + dock:GetWidth() == right,
+            "whisper dock must use all space up to the next header control")
+        assert(dock.overflowButton:IsShown() == overflow, "Suite changed native overflow visibility")
     end
-    dockTabsHook(dock)
-    assert(not module.whisperArrows, "a fitting tab row allocated overflow controls")
+    CheckDock(300, false)
     local copy = Frame()
     Bounds(copy, 215, 261, 1, 20)
     primary.copyButton = copy
-    dockTabsHook(dock)
-    local arrows = assert(module.whisperArrows, "Copy covered a whisper tab without showing arrows")
-    local function AssertArrowRight(limit, label)
-        local point = arrows.points[1]
-        assert(arrows:IsShown() and point[1] == "LEFT" and point[2] == dock and point[3] == "RIGHT",
-            "whisper arrows must stay in the dock row")
-        local center = (dock:GetBottom() + dock:GetTop()) / 2 + point[5]
-        local bottom, half = module.config.tabY or 0, arrows:GetHeight() / 2
-        assert(center - half >= bottom and center + half <= bottom + module.config.tabHeight,
-            "arrows exceeded the configured tab height")
-        assert(dock:GetLeft() + dock:GetWidth() + point[4] + arrows:GetWidth() <= limit, label)
-    end
-    AssertArrowRight(215, "whisper arrows crossed Copy's left edge")
+    CheckDock(213, false)
     dock.overflowButton:Show()
+    CheckDock(213, true)
     local clock = Frame()
     Bounds(clock, 160, 212, 1, 20)
     primary.headerClock = clock
-    dockTabsHook(dock)
-    AssertArrowRight(160, "whisper arrows or tabs crossed the clock")
+    CheckDock(158, true)
     Bounds(copy, 265, 311, 29, 48)
     clock:Hide()
-    dockTabsHook(dock)
-    AssertArrowRight(300, "moving Copy off the row pushed arrows outside the chat header")
-    assert(dock:GetWidth() > 240, "off-row Copy still consumed tab space")
+    CheckDock(300, true)
     local tabX, tabHeight = module.config.tabX, module.config.tabHeight
     module.config.tabX, module.config.tabHeight = -40, 18
     local function DockLeft() return select(4, dock:GetPoint(1)) or 0 end
     dock.GetLeft = DockLeft
     dock.scrollFrame.GetLeft = DockLeft
-    dockTabsHook(dock)
-    AssertArrowRight(300 + module.config.padding - 40, "arrows overhung the offset tab strip")
+    CheckDock(300 + module.config.padding - 40, true)
     module.config.tabX, module.config.tabHeight = tabX, tabHeight
     local savedHint, savedGamepad = dock.RightTabHint, S.GamepadUI
     dock.RightTabHint, S.GamepadUI = Frame(), function() return true end
     dock.RightTabHint:SetWidth(32)
     Bounds(copy, 95, 141, 1, 20)
-    dockTabsHook(dock)
-    assert(not arrows:IsShown() and dock.overflowButton:IsShown(),
-        "narrow gamepad header replaced native overflow with Suite arrows")
+    CheckDock(93, true)
     dock.RightTabHint, S.GamepadUI = savedHint, savedGamepad
+    -- Battle.net alone must still leave the native selector clear of Copy.
+    dock.DOCKED_CHAT_FRAMES = { ChatFrame1, other, second }
+    CheckDock(93, true)
     dock.overflowButton:Hide()
     primary.copyButton = oldCopy
-    viewport = 150
-    dockTabsHook(dock)
-    local previous, nextTab = unpack(arrows.buttons)
-    local rootScale, arrowLeft = UIParent.scale, 100
-    ChatFrame1:Show()
-    UIParent:SetScale(0.75)
-    for _, button in ipairs(arrows.buttons) do
-        button.rejectsProtectedAnchor = true
-        button:SetScale(1.125)
-        function button:GetRect() return arrowLeft, 30, self:GetWidth(), self:GetHeight() end
-        function button:IsVisible() return self:IsShown() and arrows:IsShown() and arrows:GetParent():IsShown() end
-    end
-    -- The pointer aims the arrows' secure delegate over the arrow (out of
-    -- combat; its state driver hides it in combat); the click selects
-    -- Blizzard's tab from secure code and the delegate aims again.
-    local function ArmArrow(button)
-        assert(not button.scripts.OnClick, "an arrow selects a native tab from Suite code")
-        previous.mouseOver, nextTab.mouseOver = button == previous, button == nextTab
-        button.scripts.OnEnter(button)
-        for _, delegate in ipairs(secureButtons) do
-            if delegate.owner == button and delegate.shown then return delegate end
-        end
-    end
-    local function ClickDelegate(delegate)
-        if not delegate or not delegate.shown or inCombat then return end
-        local selected = dock.selected
-        assert(stateDrivers[delegate] and stateDrivers[delegate].values == "[combat] hide",
-            "the arrow delegate stays clickable in combat")
-        if delegate.scripts.PreClick then delegate.scripts.PreClick(delegate, "LeftButton") end
-        if delegate:GetAttribute("clickbutton") then SecureClick(delegate, "LeftButton") end
-        delegate.scripts.PostClick(delegate, "LeftButton")
-        if dock.selected ~= selected then
-            assert(not delegate:IsShown(), "an invisible arrow kept its hit rectangle before deferred layout")
-            dockTabsHook(dock)
-            selectHook()
-        end
-    end
-    local function ArrowClick(button) ClickDelegate(ArmArrow(button)) end
-    local delegate = assert(ArmArrow(nextTab), "the next arrow did not arm")
-    local point, relative, edge, left, bottom = delegate:GetPoint()
-    assert(delegate:GetNumPoints() == 1 and point == "BOTTOMLEFT" and relative == UIParent and edge == "BOTTOMLEFT",
-        "the protected arrow delegate depended on chat frame geometry")
-    assert(left == 150 and bottom == 45 and delegate:GetWidth() == 27 and delegate:GetHeight() == 27,
-        "the arrow delegate did not copy the hit rectangle in UIParent units")
-    arrowLeft = 120
-    dockTabsHook(dock)
-    assert(select(4, delegate:GetPoint()) == 180, "the hit rectangle did not follow the dock layout")
-    ClickDelegate(delegate)
-    assert(dock.selected == first, "right arrow did not select the first whisper from General")
-    ClickDelegate(delegate)
-    assert(dock.selected == second, "right arrow skipped Battle.net whispers or selected another chat type")
-    assert(arrows:GetParent() == second, "arrows did not follow the selected window's visibility and fade")
-    nextTab.mouseOver = false
-    ClickDelegate(delegate)
-    assert(dock.selected == second and not delegate:IsShown(), "a stale hit rectangle still selected a tab")
-    arrowLeft = "secret"
-    assert(not ArmArrow(nextTab), "an unreadable rectangle armed the arrow")
-    arrowLeft = 120
-    ArrowClick(previous)
-    assert(dock.selected == first, "left arrow did not select the previous whisper")
-    ArrowClick(previous)
-    assert(dock.selected == third, "left arrow did not wrap to the last whisper")
-    third:SetAlpha(0)
-    ArrowClick(nextTab)
-    assert(dock.selected == third, "an invisible arrow intercepted a click")
-    third:SetAlpha(1)
-    inCombat = true
-    assert(not ArmArrow(nextTab), "the arrow armed at the combat edge")
-    inCombat = false
-    assert(dock.selected == third, "arrow selected a native tab at the combat edge")
-    ArrowClick(previous)
-    assert(dock.selected == second, "left arrow stopped working after combat")
-    assert(ArmArrow(nextTab):GetAttribute("clickbutton") == _G[third:GetName() .. "Tab"], "the next whisper was not armed")
-    table.remove(dock.DOCKED_CHAT_FRAMES, 5)
-    ClickDelegate(delegate)
-    assert(dock.selected == first, "arrow retained a closed whisper or did not wrap")
-    viewport = 245
-    dockTabsHook(dock)
-    assert(not arrows:IsShown(), "widening the dock left the arrows visible")
-    assert(not delegate:IsShown() and not delegate:GetAttribute("clickbutton"), "hidden arrows kept an active delegate")
-    UIParent:SetScale(rootScale)
-    ChatFrame1:SetShown(generalWasShown)
-    dock.overflowButton:Show()
-    dockTabsHook(dock)
-    assert(arrows:IsShown() and dock.overflowButton:IsShown(), "native overflow did not retain both navigation paths")
+    CheckDock(300, false)
     dock.DOCKED_CHAT_FRAMES, dock.selected = oldFrames, oldSelected
     primary.headerClock = oldClock
     dockTabsHook(dock)
-    assert(not arrows:IsShown() and dock:GetWidth() == 300, "closing whispers did not release the reserved dock width")
+    assert(not module.toolbarDockOwned and dock:GetWidth() == 300, "closing whispers did not release the reserved dock width")
     ChatFrame1.GetRight, ChatFrame1.GetTop = oldFrameRight, oldFrameTop
     dock.points, dock.width = oldDockPoint, oldDockWidth
     dock.scrollFrame, dock.overflowButton = oldScroll, oldOverflow
     dock.GetLeft, dock.GetRight, dock.GetBottom, dock.GetTop = oldLeft, oldRight, oldBottom, oldTop
-    SELECTED_CHAT_FRAME, FCF_Tab_OnClick = oldChat, oldClick
     for _, frame in ipairs({ first, second, third, other }) do _G[frame.name .. "Tab"] = nil end
 end
 -- The controller (Suite.lua Stop) clears active before Disable.
 module.active = false
 module:Disable()
-assert(not module.whisperArrows:IsShown(), "disabling Chat left the whisper arrows visible")
 assert(#closedTools == 1 and type(closedTools[1]) == "table", "disabling Chat left the saved chat search open")
 assert(not module.panelDelegate.shown and not module.panelDelegate.owner and not ctx.callbacks.PLAYER_REGEN_DISABLED,
     "disabling Chat left the secure delegate on the sidebar")
