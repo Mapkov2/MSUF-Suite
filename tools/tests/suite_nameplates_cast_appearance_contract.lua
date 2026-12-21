@@ -495,6 +495,23 @@ assert(appearance.Apply(modern, { outlineSize = 0 }) and modern.Border.alphaWrit
 assert(modern.Border.alphaReads == beforeRetry + 2, "the failed write prevented recapturing the current public alpha")
 assert(appearance.Restore(modern) and modern.Border.alphaWrites == 4 and modern.Border.alpha == .41)
 
+do
+    local ready = Cast()
+    SetVisible(ready, false)
+    local group = ready.HoldFadeOutAnim
+    local fade, hold = group:GetAnimations()
+    group.animations[1], group.animations[2] = hold, fade
+    local reads = 0
+    function hold:GetOrder()
+        reads = reads + 1
+        return self.order
+    end
+    assert(appearance.Apply(ready, { interruptDuration = .5 }))
+    SetVisible(ready, true)
+    assert(reads == 1 and hold.duration == .5 and fade.duration == .3, "hold-first duration read its order twice")
+    assert(appearance.Restore(ready) and reads == 2 and hold.duration == 1)
+end
+
 local interrupted = Cast()
 local holdGroup = interrupted.HoldFadeOutAnim
 local fade, hold = holdGroup:GetAnimations()

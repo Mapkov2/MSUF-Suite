@@ -400,7 +400,7 @@ function Extensions.NeutralHandler()
 end
 
 local function DataEvent(_, event, unit, powerToken)
-    if not M.active or not plan.enabled or not PublicUnit(unit) then return end
+    if not M.active or not plan.enabled or NS.IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = M.activeUnits[unit]
     local state = uf and states[uf]
     if not state or restores[state] or state.unit ~= unit or not Safe(uf) then return end

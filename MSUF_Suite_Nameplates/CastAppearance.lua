@@ -568,7 +568,7 @@ local function SetInterruptHold(cast, state)
     local setting = state.settings and state.settings.interruptDuration
     if not setting and not state.originalHold then return true end
     local empowered = cast.reverseChanneling
-    if not NS.Public(empowered) then return false end
+    if not Public(empowered) then return false end
     -- An early empower release uses the same HoldFadeOutAnim. Keep its native timing.
     local holdDuration = empowered ~= true and setting or nil
     if not holdDuration and not state.originalHold then return true end
@@ -576,15 +576,20 @@ local function SetInterruptHold(cast, state)
     local group = cast.HoldFadeOutAnim
     if not Writable(group) then return false end
     local playing = group:IsPlaying()
-    if not NS.Public(playing) then return false end
+    if not Public(playing) then return false end
     if playing then return true end
     local hold, fade = group:GetAnimations()
     if not Writable(hold) or not Writable(fade) then return false end
     local order = hold:GetOrder()
-    if NS.Public(order) and order == 2 then hold = fade end
-    order = hold:GetOrder()
+    if not Public(order) then return false end
+    if order == 2 then
+        hold = fade
+        order = hold:GetOrder()
+        if not Public(order) then return false end
+    end
+    if order ~= 1 then return false end
     local current = hold:GetDuration()
-    if not NS.Public(order) or order ~= 1 or not NS.Finite(current) then return false end
+    if not Finite(current) then return false end
     if holdDuration then
         if not state.originalHold then state.originalHold = current end
         state.appliedHold = holdDuration
