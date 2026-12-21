@@ -131,12 +131,33 @@ print(("CDM combat resolve: immediate build vm=%d; staged %d calls, max vm %d pe
 Check(plans == C.plans and any == false and calls > 2, "an unchanged staged build did not land unchanged over frames")
 Check(Natives() == immediateNatives, "a staged build read other client data than an immediate one: " .. Natives()
     .. " / " .. immediateNatives)
--- 2026-10-29, 76 records and 66 entries: one frame of 67085 VM before;
--- staged 8988 (inputs), 7508 (keys), fills of 4444-11084, landing 14244
--- (93177 in all). Budget: the measured peak +1 %, under a quarter.
-Check(peak * 4 < immediateVM and peak <= 14386, "a staged resolve frame exceeded its VM budget")
+-- Include every staged fill and the final copy back into the live entries.
+Check(peak * 4 < immediateVM and peak <= 9650, "a staged resolve frame exceeded its VM budget")
+
+Check(immediateVM <= 58500 and total <= 66500, "resolve exceeded its immediate or cumulative VM budget")
 
 ------------------------------------------------------------------ equivalence
+-- A refill can correct fields without asking for a refresh. A skip based
+-- only on touched would leave the live value in place. Empty and absent
+-- aura sets have the same members but a different published shape.
+do
+    local entry, buff = C.entries.b1001, C.entries.b1201
+    local ids = buff.auraIDs
+    local function Correct(live, field, wrong)
+        local expected = live[field]
+        assert(expected ~= wrong)
+        live[field] = wrong
+        local landed = Staged(true)
+        Check(landed and live[field] == expected, "staged publish lost a change to " .. field)
+        Check(#Resolve.touched == 0 and not next(Resolve.auraTouched), "extra refresh for " .. field)
+    end
+    Correct(entry, "hideEmpty", not entry.hideEmpty)
+    Correct(entry, "timer", not entry.timer)
+    Correct(buff, "auraHelpful", not buff.auraHelpful)
+    Correct(entry, "auraIDs", {})
+    Check(buff.auraIDs == ids, "an unchanged aura set lost its identity")
+end
+
 -- A change on a shown entry: the landing applies it to the live table,
 -- touched names it, and an immediate build afterwards finds nothing to do.
 do
@@ -162,6 +183,17 @@ end
 do
     local FILL = {}
     for _, field in ipairs(Resolve.FILL) do FILL[field] = true end
+    -- Each field gets its own sentinel so crossed assignments fail too.
+    local live = { key = "test-staged-fields", unrelated = true }
+    for field in pairs(FILL) do live[field] = {} end
+    local shadow = Resolve.stage.Shadow(live)
+    Check(not shadow.unrelated and not shadow.auraIDs, "staged copy included non-fill state")
+    for field in pairs(FILL) do
+        Check(shadow[field] == live[field], "staged copy missed or swapped " .. field)
+        live[field] = nil
+    end
+    Check(Resolve.stage.Shadow(live) == shadow, "staging replaced the reusable shadow")
+    for field in pairs(FILL) do Check(shadow[field] == nil, "staged copy retained " .. field) end
     FILL.auraIDs, FILL.key = true, true
     for key in pairs(C.entries) do
         local probe = setmetatable({}, { __newindex = function(t, field, value)

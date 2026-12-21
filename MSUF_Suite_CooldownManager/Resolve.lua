@@ -527,46 +527,45 @@ end
 -- collected so the controller refreshes just them instead of every bar:
 -- touched = entries whose filled fields changed, auraTouched = the subset
 -- whose aura IDs or watched unit changed (their containers need a sync).
-local WATCH = { "spell", "base", "override", "tooltip", "texture", "name", "charges", "hasRange", "known", "hasAura", "selfAura",
-    "unit", "equipSlot", "itemID", "spellCategory", "linked", "family", "category" }
--- Where the aura-relevant fields sit in the snapshot.
-local UNIT_AT, HASAURA_AT
-for i = 1, #WATCH do
-    if WATCH[i] == "unit" then
-        UNIT_AT = i
-    elseif WATCH[i] == "hasAura" then
-        HASAURA_AT = i
-    end
-end
-local touched, auraTouched, was, wasIDs = {}, {}, {}, {}
+local touched, auraTouched, snapshot, savedIDs = {}, {}, {}, {}
 local SameSet, CopySet = C.Const.SameSet, C.Const.CopySet
-local wasChoices
 Resolve.touched, Resolve.auraTouched = touched, auraTouched
--- A combat build in stages (ResolveStages.lua fills in the rest).
 Resolve.stage = { on = false, stale = false }
-local function Snapshot(entry)
-    wasChoices = entry.ov
-    for i = 1, #WATCH do was[i] = entry[WATCH[i]] end
-    CopySet(wasIDs, entry.auraIDs or EMPTY)
+
+-- Only in-place fills overwrite the comparison source. A staged fill
+-- writes a shadow and can compare it against the live entry directly.
+local function Snapshot(e)
+    local s = snapshot
+    s.slot, s.ov, s.spell, s.base, s.override, s.tooltip = e.slot, e.ov, e.spell, e.base, e.override, e.tooltip
+    s.texture, s.name, s.charges, s.hasRange, s.known = e.texture, e.name, e.charges, e.hasRange, e.known
+    s.hasAura, s.selfAura, s.unit, s.equipSlot = e.hasAura, e.selfAura, e.unit, e.equipSlot
+    s.itemID, s.spellCategory, s.linked, s.family, s.category = e.itemID, e.spellCategory, e.linked, e.family, e.category
+    s.auraIDs = e.auraIDs and CopySet(savedIDs, e.auraIDs)
 end
--- live: the entry Snapshot read (a staged fill compares its shadow).
-local function Compare(entry, live)
-    -- Settings changes already refresh all affected behavior/auras. A spec
-    -- change can keep the same entry list, so explicitly refresh its choices.
-    local choicesChanged = overrideScopeChanged and wasChoices ~= entry.ov
-    -- Even an icon without an aura can free a place for a later overlay on a spec switch.
-    local view = choicesChanged and C.views[live.slot]
-    local diff = choicesChanged
-    for i = 1, #WATCH do
-        if was[i] ~= entry[WATCH[i]] then
-            diff = true
-            break
-        end
-    end
-    local aura = was[UNIT_AT] ~= entry.unit or was[HASAURA_AT] ~= entry.hasAura or not SameSet(entry.auraIDs or EMPTY, wasIDs)
+local function Compare(entry, live, stage)
+    local old = stage and live or snapshot
+    -- A spec switch can change choices without changing the entry list.
+    -- Use the old bar when an icon could free a place for a later overlay.
+    local choicesChanged = overrideScopeChanged and old.ov ~= entry.ov
+    local view = choicesChanged and C.views[old.slot]
+    local ids, previous = entry.auraIDs, old.auraIDs
+    local aura = old.unit ~= entry.unit or old.hasAura ~= entry.hasAura
+        or (ids ~= previous and not SameSet(ids or EMPTY, previous or EMPTY))
         or (choicesChanged and entry.hasAura) or (view and not view.cooldownFixed and (view.maxIcons or 0) > 0)
-    if diff or aura then touched[#touched + 1] = live end
     if aura then auraTouched[live] = true end
+    if aura or choicesChanged or old.spell ~= entry.spell or old.base ~= entry.base or old.override ~= entry.override
+        or old.tooltip ~= entry.tooltip or old.texture ~= entry.texture or old.name ~= entry.name
+        or old.charges ~= entry.charges or old.hasRange ~= entry.hasRange or old.known ~= entry.known
+        or old.selfAura ~= entry.selfAura or old.equipSlot ~= entry.equipSlot or old.itemID ~= entry.itemID
+        or old.spellCategory ~= entry.spellCategory or old.linked ~= entry.linked or old.family ~= entry.family
+        or old.category ~= entry.category then
+        touched[#touched + 1] = live
+    -- A field outside the refresh set can still require publication.
+    elseif stage and old.ov == entry.ov and old.timer == entry.timer and old.slot == entry.slot and old.index == entry.index
+        and old.src == entry.src and old.id == entry.id and old.hideEmpty == entry.hideEmpty
+        and old.prevOverride == entry.prevOverride and old.auraHelpful == entry.auraHelpful and (ids == nil) == (previous == nil) then
+        stage.Keep(live)
+    end
 end
 ------------------------------------------------------------------ build
 -- Only what can show is filled: an unlearned Blizzard record (outside the
@@ -587,7 +586,7 @@ local function Materialize(key, slot, index, preview, spells, stage)
     local entries = C.entries
     local old = entries[key]
     local entry = stage and old and stage.Shadow(old) or old or { key = key }
-    if old then Snapshot(old) end
+    if old and not stage then Snapshot(old) end
     local filled = Fill(entry, key)
     local r = stage and stage.refill or refill
     if filled and src == "s" then
@@ -605,8 +604,8 @@ local function Materialize(key, slot, index, preview, spells, stage)
     if entry.ov ~= ov or entry.slot ~= slot then entry.cooldownRules, entry.indexedShowGCD = nil, nil end
     entry.ov = ov
     C.AuraTimers.Classify(entry)
-    if old then Compare(entry, old) end
-    entry.slot, entry.index, entry.ov = slot, index, ov
+    entry.slot, entry.index = slot, index
+    if old then Compare(entry, old, stage) end
     placed[key] = true
     if stage then return old or entry end
     entries[key] = entry

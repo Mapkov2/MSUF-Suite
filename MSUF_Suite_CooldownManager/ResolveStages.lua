@@ -73,6 +73,18 @@ Resolve.STEP, Resolve.FILL = STEP, FILL
 -- entries this build placed, live or new.
 local shadows, sets, shadowOf, order = {}, {}, {}, {}
 
+-- Both directions publish exactly FILL, including nils. Keep auraIDs
+-- separate so the live set keeps its identity across a staged rebuild.
+local function CopyFill(dst, src)
+    dst.src, dst.id, dst.family, dst.category = src.src, src.id, src.family, src.category
+    dst.selfAura, dst.hasAura, dst.charges, dst.hasRange = src.selfAura, src.hasAura, src.charges, src.hasRange
+    dst.equipSlot, dst.itemID, dst.spellCategory = src.equipSlot, src.itemID, src.spellCategory
+    dst.tooltip, dst.linked, dst.unit, dst.hideEmpty = src.tooltip, src.linked, src.unit, src.hideEmpty
+    dst.override, dst.prevOverride, dst.base, dst.spell = src.override, src.prevOverride, src.base, src.spell
+    dst.known, dst.texture, dst.name, dst.auraHelpful = src.known, src.texture, src.name, src.auraHelpful
+    dst.ov, dst.timer, dst.slot, dst.index = src.ov, src.timer, src.slot, src.index
+end
+
 function stage.Shadow(live)
     local key = live.key
     local shadow = shadows[key]
@@ -80,10 +92,7 @@ function stage.Shadow(live)
         shadow = { key = key }
         shadows[key] = shadow
     end
-    for f = 1, #FILL do
-        local field = FILL[f]
-        shadow[field] = live[field]
-    end
+    CopyFill(shadow, live)
     local set
     if live.auraIDs then
         set = sets[key] or {}
@@ -93,6 +102,9 @@ function stage.Shadow(live)
     shadowOf[live] = shadow
     return shadow
 end
+-- The live entry already has every staged field and the same aura set.
+function stage.Keep(live) shadowOf[live] = nil end
+
 -- The landing (Publish): shadows into their live entries, new entries into
 -- the map. A live entry keeps its aura set's identity.
 function stage.Apply()
@@ -101,10 +113,7 @@ function stage.Apply()
         local entry = order[i]
         local shadow = shadowOf[entry]
         if shadow then
-            for f = 1, #FILL do
-                local field = FILL[f]
-                entry[field] = shadow[field]
-            end
+            CopyFill(entry, shadow)
             local ids, live = shadow.auraIDs, entry.auraIDs
             if ids and live then
                 CopySet(live, ids)
