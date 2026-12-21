@@ -321,18 +321,6 @@ end
 -- Both swipes can end for the first gain. Prefer the public start of the
 -- next recharge. If that too is hidden, allow a short grace period only
 -- for a trailing charge callback after the main swipe became ready.
-local function RechargeStart(charges)
-    local start = charges.cooldownStartTime
-    if not issecret(start) and type(start) == "number" and start > 0 then return start end
-end
-
-local function MiddleGain(icon, charges)
-    if icon.pulseAwaitMain then return false end
-    local start = RechargeStart(charges)
-    if start and icon.pulseStart then return start ~= icon.pulseStart end
-    return not icon.pulseUntil or GetTime() > icon.pulseUntil
-end
-
 -- Observe the main cooldown before Time holds its presentation until full.
 -- With hidden counts the first available charge ends the real main timer,
 -- the last ends recharging and middle charges finish the recharge swipe.
@@ -352,13 +340,14 @@ function Pulse.Charges(entry, icon, charges, maximum, active, cooling, exact, re
         settling = true
     end
     if settling or not active or reason == "chargeDone" then empty = false end
+    -- Confirm an ambiguous middle gain below, using the same sample we store for the next callback.
     local gained = false
     if same and icon.pulseActive then
         if current and icon.pulseCount then
             gained = current > icon.pulseCount
         else
             gained = not active or icon.pulseEmpty and not empty
-                or maximum > 2 and reason == "chargeDone" and MiddleGain(icon, charges)
+                or maximum > 2 and reason == "chargeDone" and not icon.pulseAwaitMain and "middle"
         end
     end
     if not same then icon.pulseStart, icon.pulseUntil = nil, nil end
@@ -367,8 +356,21 @@ function Pulse.Charges(entry, icon, charges, maximum, active, cooling, exact, re
     icon.pulseActive, icon.pulseEmpty, icon.pulseAwaitMain = active, empty, settling
     if gained then
         if maximum > 2 then
-            icon.pulseStart = RechargeStart(charges)
-            icon.pulseUntil = GetTime() + (first and reason ~= "chargeDone" and .25 or 0)
+            local start = charges.cooldownStartTime
+            if issecret(start) or type(start) ~= "number" or not (start > 0) then start = nil end
+            local now
+            if gained == "middle" then
+                if start and icon.pulseStart then
+                    if start == icon.pulseStart then return end
+                elseif icon.pulseUntil then
+                    now = GetTime()
+                    if now <= icon.pulseUntil then return end
+                end
+            end
+            icon.pulseStart = start
+            now = now or GetTime()
+            if first and reason ~= "chargeDone" then now = now + .25 end
+            icon.pulseUntil = now
         end
         local view = C.views[entry.slot]
         if view.readyTrigger == 2 and not first or view.readyTrigger == 3 and active then return end
