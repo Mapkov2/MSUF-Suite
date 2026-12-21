@@ -279,6 +279,7 @@ local function Swipe(frame, duration)
     return nil
 end
 
+-- Reuse public charge-type proof until a charge, spell or action change.
 local function Cooldown(rec, charges, chargesQueried, slotPaint)
     local slot, button = rec.slot, rec.button
     local cooldown, charge, loc, replace, limit = button.cooldown, button.chargeCooldown, button.lossOfControlCooldown
@@ -297,10 +298,11 @@ local function Cooldown(rec, charges, chargesQueried, slotPaint)
         rec.locCooldownShown = nil
     end
     if charge and rec.noChargeEpoch ~= chargeEpoch then
-        -- Reuse public charge-type proof until a charge, spell or action change.
         if not chargesQueried and rec.chargeTypeEpoch == chargeEpoch then
             if not replace then
-                rec.chargeCooldownShown = Swipe(charge, api.ChargeDuration(slot))
+                local span = api.ChargeDuration(slot)
+                if span then charge:SetCooldownFromDurationObject(span) else charge:Clear() end
+                rec.chargeCooldownShown = span and true
             elseif rec.chargeCooldownShown then
                 charge:Clear()
                 rec.chargeCooldownShown = nil
@@ -748,8 +750,9 @@ local function PaintBar(bar)
 end
 
 local function Walk(fn)
+    local bars = AB.bars
     for index = 1, 10 do
-        local bar = AB.bars[index]
+        local bar = bars[index]
         if bar and not bar.native and Visible(bar) then
             local filled = bar.filled
             local paint = fn

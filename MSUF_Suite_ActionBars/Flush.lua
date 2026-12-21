@@ -175,10 +175,25 @@ local function UsableWalk() Walk(Usable) end
 -- ACTION_USABLE_CHANGED names the slots it tracks; a suite button on a slot
 -- it never named (bars 9/10 have no Blizzard button) follows
 -- ACTIONBAR_UPDATE_USABLE instead.
-local function UsableIfUnreported(rec)
-    if not reported[rec.slot] then Usable(rec) end
+local function UnreportedWalk()
+    -- Check membership where the slot is consumed. A paint may update reported.
+    local bars = AB.bars
+    for index = 1, 10 do
+        local bar = bars[index]
+        if bar and not bar.native and Visible(bar) then
+            local filled = bar.filled
+            if index == INDEPENDENT and filled[1] and filled[1].virtual then
+                local paint = Virtual.Usable
+                for i = 1, #filled do paint(filled[i]) end
+            else
+                for i = 1, #filled do
+                    local rec = filled[i]
+                    if not reported[rec.slot] then Usable(rec) end
+                end
+            end
+        end
+    end
 end
-local function UnreportedWalk() Walk(UsableIfUnreported) end
 
 -- Leading edge next frame, then at most one walk per CAP seconds. True
 -- when the walk ran. WalkDirty calls this only for a pending kind.
@@ -426,7 +441,7 @@ end
 if Virtual then
     Virtual.walk = {
         [Cooldown] = Virtual.Cooldown, [CooldownAndCount] = Virtual.CooldownAndCount,
-        [Usable] = Virtual.Usable, [UsableIfUnreported] = Virtual.Usable,
+        [Usable] = Virtual.Usable,
         [Count] = Virtual.Count, [State] = Virtual.State, [Icon] = Virtual.Paint,
     }
 end
