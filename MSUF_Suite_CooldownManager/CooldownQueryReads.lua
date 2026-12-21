@@ -25,12 +25,11 @@ local function SharedReader(reader, reads, argument)
             if argument ~= nil then return reader(spell, argument) end
             return reader(spell)
         end
-        if not seen[spell] then
-            local value
-            if argument ~= nil then value = reader(spell, argument) else value = reader(spell) end
-            seen[spell], values[spell], dirty = true, value, true
-        end
-        return values[spell]
+        if seen[spell] then return values[spell] end
+        local value
+        if argument ~= nil then value = reader(spell, argument) else value = reader(spell) end
+        seen[spell], values[spell], dirty = true, value, true
+        return value
     end
     local function Clear()
         if not dirty then return end

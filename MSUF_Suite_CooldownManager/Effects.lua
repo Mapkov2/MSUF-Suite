@@ -355,8 +355,7 @@ function Effects.Usable(entry, queries, shownOnly)
         if not bar or bar.hidden == true then return end
     end
     -- Range tint wins, but resource feedback still needs a fresh answer.
-    local view = views[slot]
-    local rules = entry.cooldownRules
+    local view, rules = views[slot], entry.cooldownRules
     local needResources = view and (rules or entry.ov or view).readyResources
     if not rules and view then
         if needResources == nil then needResources = view.readyResources end
@@ -376,14 +375,14 @@ function Effects.Usable(entry, queries, shownOnly)
             id, reader = spell, IsUsable
         end
         if id and reader then
-            -- The flush owns separate spell/item maps and clears them before
-            -- returning. Resolve overrides by their current ID on every pass.
+            -- Per-flush spell and item maps use current override IDs.
             if queries and not issecret(id) then
-                if queries.seen[id] then
+                local seen = queries.seen
+                if seen[id] then
                     usable, noPower = queries.usable[id], queries.noPower[id]
                 else
                     usable, noPower = reader(id)
-                    queries.seen[id] = true
+                    seen[id] = true
                     queries.usable[id], queries.noPower[id] = usable, noPower
                 end
             else
