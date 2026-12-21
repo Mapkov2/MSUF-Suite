@@ -2,10 +2,13 @@ local _, P = ...
 local Page, CDM, M, Tr = P.CDMPage, P.Suite.CDM, P.M, P.Tr
 local ID, PAGE = Page.ID, Page.PAGE
 local rules, data = P.catalog[ID].rules, P.CooldownManagerHomesData
-local scopes, labels = { "all" }, { all = "All bars" }
+-- A custom bar answers with the name the player gave it.
+local scopes, labels = { "all" }, setmetatable({ all = "All bars" }, {
+    __index = function(_, slot) if CDM.KEYS[slot] then return Page.BarName(slot) end end })
 local short = { ess = "Essential", uti = "Utility", ext = "Potions" }
 for _, info in ipairs(CDM.SLOTS) do
-    scopes[#scopes + 1], labels[info.key] = info.key, info.title
+    scopes[#scopes + 1] = info.key
+    if not info.custom then labels[info.key] = info.title end
 end
 function Page.ShortName(slot)
     if short[slot] then return Tr(short[slot]) end
@@ -333,10 +336,62 @@ local function ZoomOverride(env, row, rule, bottom)
     return grid.bottomY
 end
 
+-- Keep the mode and its slider on one setting. Zero hides the bar, positive
+-- values are the user's fade target. Opening the editor never writes a default.
+local function HideBehavior(env, row, rule)
+    local key, ctx = rule.key, env.ctx
+    local mode = P.Meta(PAGE, ID, key, "setting", env.sectionId)
+    mode.id, mode.kind, mode.label = key, "dropdown", Tr("When a hide rule applies")
+    mode.values = {
+        { value = 1, text = Tr("Hide completely") },
+        { value = 2, text = Tr("Fade to opacity") },
+    }
+    local last = 20
+    mode.get = function() return P.Get(ID, key) > 0 and 2 or 1 end
+    mode.set = function(value)
+        if not P.RuleEnabled(ID, rule) or value == mode.get() then return end
+        if value == 1 then
+            last = P.Get(ID, key)
+            return P.Set(ID, key, 0)
+        elseif value == 2 then
+            return P.Set(ID, key, last)
+        end
+    end
+    local grid = P.W.SettingsRows(ctx, row.frame, { x = 16, y = 0, width = env.controlWidth, columns = 1, rows = { mode } })
+    local band = CreateFrame("Frame", nil, row.frame)
+    band:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, grid.bottomY)
+    -- Only the always-visible dropdown owns the exact favorite/search identity.
+    local slider = P.Meta(PAGE, ID, key .. ".target", "setting", env.sectionId)
+    slider.settingKey = nil
+    slider.id, slider.kind, slider.label = key .. ".target", "slider", Tr("Target opacity (%)")
+    slider.min, slider.max, slider.step, slider.default = 1, rule.max, 1, last
+    slider.get = function() return math.max(1, P.Get(ID, key)) end
+    slider.set = function(value) return P.Set(ID, key, math.max(1, tonumber(value) or last)) end
+    local target = P.W.SettingsRows(ctx, band, { x = 16, y = 0, width = env.controlWidth, columns = 1, rows = { slider } })
+    band:SetSize(env.width, -target.bottomY)
+    row.widgets[1], row.widgets[2] = grid.controls[key], target.controls[slider.id]
+    P.GateControls(ctx, ID, { { rule = rule, widget = row.widgets[1] }, { rule = rule, widget = row.widgets[2] } })
+    local extra = 0
+    local function Refresh()
+        local fading = mode.get() == 2
+        band:SetShown(fading)
+        local height = fading and -target.bottomY or 0
+        if row.height and height ~= extra then
+            row.height = row.height + height - extra
+            row.frame:SetHeight(row.height)
+        end
+        extra = height
+        return grid.bottomY - extra
+    end
+    M.TrackRefresh(ctx, Refresh)
+    return Refresh()
+end
+
 local catalogRow = mod.rows.CatalogRow
 function mod.rows.CatalogRow(env, row, spec)
-    local bottom = catalogRow(env, row, spec)
     local rule = rules[spec.keys[1]]
+    if rule and rule.suffix == "hiddenAlpha" then return HideBehavior(env, row, rule) end
+    local bottom = catalogRow(env, row, spec)
     if not rule then return bottom end
     if rule.suffix == "zoom" or rule.key == "assistIconZoom" then return ZoomOverride(env, row, rule, bottom) end
     if rule.key == "globalZoom" then

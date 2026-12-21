@@ -152,7 +152,7 @@ end
 -- A template suffix applies to a bar when that bar's kind declares it.
 -- Custom timer bars keep extra icon rules. Built-in Buff bars also expose zoom.
 local KIND3_EXTRA = {}
-for _, suffix in ipairs({ "spacing", "zoom", "border", "borderColor", "borderClass", "cdText", "cdSize", "cdX", "cdY", "cdLayer",
+for _, suffix in ipairs({ "spacing", "zoom", "border", "borderTexture", "borderColor", "borderClass", "cdText", "cdSize", "cdX", "cdY", "cdLayer",
     "stackText", "stackSize", "stackPos", "stackX", "stackY", "stackLayer", "textTop" }) do
     if KEYS.c1[suffix] then KIND3_EXTRA[suffix] = true end
 end
@@ -164,6 +164,7 @@ local AURA_EXTRA = { glowStyle = true, glowTint = true, glowColor = true }
 Page.AURA_EXTRA = AURA_EXTRA
 local TIMER_FIELDS = { barWidth=true, barHeight=true, barTexture=true, barColor=true, barClass=true,
     barBgAlpha=true, barIcon=true, barIconSide=true, barName=true, barTime=true, barFill=true, barSmooth=true, fillAxis=true, barSpark=true }
+local ICON_GRID = { perRow = true, vertical = true, align = true, size = true, height = true }
 -- any: whether the bar's kind uses the suffix with either timer display (the static answer the search index needs).
 function Page.Relevant(slot, suffix, any)
     local key = KEYS[slot] and KEYS[slot][suffix]
@@ -179,6 +180,8 @@ function Page.Relevant(slot, suffix, any)
     if suffix == "laterPerRow" or suffix == "laterSize" then
         return kind == KIND.COOLDOWN and Timer(false)
     end
+    -- Timer rows take their size from the bar width and height and stand one per line (Grid.lua Cells).
+    if kind == KIND.COOLDOWN and ICON_GRID[suffix] then return Timer(false) end
     if suffix == "centerFirst" then return kind == KIND.AURA_ICON or kind == KIND.COOLDOWN and Timer(false) end
     if suffix == "barStacks" or suffix == "barStackMax" or suffix == "barStackEach" or suffix == "barStackMarks"
         or suffix:sub(1, 13) == "barStackColor" then return kind == KIND.AURA_BAR end
@@ -209,17 +212,18 @@ function Page.ResetKeyFn(key)
     if not suffix then return key end
     return KEYS[Page.selected][suffix]
 end
--- Opacity while hidden needs a rule that can hide the bar; mouseover and fade
+-- Fading instead of hiding needs a rule that can hide the bar; mouseover and fade
 -- time also act on its out-of-combat fade.
 local HIDE_RULES = { "hideMounted", "hideVehicle", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead" }
-local CONCEALS = { hiddenAlpha = "hide", hoverShow = "fade", fadeTime = "fade" }
+local CONCEALS = { hiddenAlpha = "hide", hoverShow = "fade", fadeTime = "transition" }
 function Page.Conceals(slot, how)
     local keys = KEYS[slot]
     if P.Get(ID, keys.vis) ~= CDM.VIS.ALWAYS then return true end
     for i = 1, #HIDE_RULES do
         if P.Get(ID, keys[HIDE_RULES[i]]) == true then return true end
     end
-    if how == "fade" and (P.Get(ID, keys.oocAlpha) or 100) < (P.Get(ID, keys.alpha) or 100) then return true end
+    local outside, normal = P.Get(ID, keys.oocAlpha) or 100, P.Get(ID, keys.alpha) or 100
+    if how == "fade" and outside < normal or how == "transition" and outside ~= normal then return true end
     return false, "Nothing hides or fades this bar."
 end
 -- A total cap at or below the first-row count leaves no later row.
@@ -248,7 +252,7 @@ local ART = { blackCooldown=true, itemQuality=true, keybind=true, range=true, us
 local STACK_STEP = { barStackColor=1, barStackColorAt2=1, barStackColor2=2, barStackColorAt3=2, barStackColor3=3 }
 local function BarDependency(slot, suffix)
     local keys = KEYS[slot]
-    if suffix ~= "on" and not Page.IsOn(slot) then return NeedsSwitch(keys.on) end
+    if suffix ~= "on" and suffix ~= "name" and not Page.IsOn(slot) then return NeedsSwitch(keys.on) end
     if (suffix == "hoverShow" or suffix == "tooltips") and keys.followCursor and P.Get(ID, keys.followCursor) then
         return NeedsOff(keys.followCursor)
     end
@@ -265,6 +269,11 @@ local function BarDependency(slot, suffix)
     if suffix == "readyResources" and not P.Get(ID, keys.readyGlow) and not P.Get(ID, keys.fullChargeGlow) then
         return NeedsSwitch(keys.readyGlow)
     end
+    if suffix == "borderTexture" and Page.Relevant(slot, "digitsOnly") then -- icons, not timer rows
+        local choice, Art = P.Get(ID, keys.iconShape), Suite.ShapeArt
+        local shape = choice == 1 and Art.Follow(ID) or Suite.IconShapeIds[choice] or Suite.IconShapeIds[1]
+        if not Art.FitsBorder(shape) then return false, "Border textures fit square and rounded icons.", keys.iconShape, "choice" end
+    end
     local step = STACK_STEP[suffix]
     if step then
         return P.Get(ID, keys.barStackColorAt) > 0 and (step < 2 or P.Get(ID, keys.barStackColorAt2) > 0)
@@ -277,7 +286,8 @@ local function BarDependency(slot, suffix)
     end
     return true
 end
-local thresholds = { thresholdColor = "thresholdSeconds", urgentColor = "urgentSeconds", assistIconBorderColor = "assistIconBorder" }
+local thresholds = { thresholdColor = "thresholdSeconds", urgentColor = "urgentSeconds", assistIconBorderColor = "assistIconBorder",
+    assistIconBorderTexture = "assistIconBorder" }
 local function ActiveCooldownUses(suffix)
     for _, info in ipairs(SLOTS) do
         local key = KEYS[info.key][suffix]

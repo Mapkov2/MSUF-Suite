@@ -20,16 +20,16 @@ local MODULE_SECTION = PAGE .. "_" .. ID .. "_module"
 local function SectionDefinitions()
     return {
         { id = "basics", title = "Basics", open = true, suffixes = { "on", "size", "laterSize", "perRow", "laterPerRow", "maxIcons", "spacing",
-            "anchor", "anchorFrame", "followCursor", "mouseX", "mouseY", "emptyX", "emptyY", "side", "gap", "align", "alpha", "shareContents" } },
-        { id = "layout", title = "Layout", suffixes = { "height", "cooldownDuration", "cooldownFixed", "centerFirst", "overflow",
+            "anchor", "anchorFrame", "followCursor", "mouseX", "mouseY", "emptyX", "emptyY", "side", "gap", "align", "shareContents" } },
+        { id = "layout", title = "Layout", suffixes = { "height", "cooldownDuration", "centerFirst", "overflow",
             "vertical", "grow", "x", "y" } },
-        { id = "look", title = "Look", suffixes = { "iconShape", "zoom", "showIconBorder", "digitsOnly", "border", "borderColor", "borderClass",
-            "masque", "swipeAlpha", "swipeColor", "swipeClass", "edge", "strata", "layer" } },
+        { id = "look", title = "Look", suffixes = { "iconShape", "zoom", "showIconBorder", "digitsOnly", "border", "borderTexture", "borderColor",
+            "borderClass", "masque", "itemQuality", "itemCountRest", "swipeAlpha", "swipeColor", "swipeClass", "edge", "strata", "layer" } },
         { id = "text", title = "Text", module = "text", suffixes = { "cdText", "cdSize", "cdX", "cdY", "cdLayer", "stackText",
             "stackSize", "textTop", "stackPos", "stackX", "stackY", "stackLayer", "keybind", "keybindSize", "keybindPos",
             "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding" } },
-        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown", "itemQuality", "itemCountRest",
-            "cdAlpha", "readyAlpha", "hideReady", "procGlow",
+        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown",
+            "cdAlpha", "readyAlpha", "procGlow",
             "readyGlow", "readyResources", "fullChargeGlow", "glowStyle", "glowTint", "glowColor", "glowLines", "glowThickness", "glowSpeed", "usable", "range",
             "rangeColor", "showAura", "auraSwipeColor", "charges", "chargeSwipe", "chargeEdge",
             "assist", "kickMark", "bling", "readyPulse" } },
@@ -40,8 +40,9 @@ local function SectionDefinitions()
             "barClass", "barBgAlpha", "barIcon", "barIconSide", "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark",
             "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
             "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments", "barChargeDim" } },
-        { id = "visibility", title = "Visibility", suffixes = { "vis", "oocAlpha", "hideMounted", "hideVehicle", "hideResting",
-            "hideSolo", "hideWorld", "hideFlying", "hideDead", "hiddenAlpha", "hoverShow", "fadeTime", "tooltips" } },
+        { id = "visibility", title = "Visibility", suffixes = { "vis", "alpha", "oocAlpha", "hideReady", "cooldownFixed",
+            "hideMounted", "hideVehicle", "hideResting",
+            "hideSolo", "hideWorld", "hideFlying", "hideDead", "hideOutOfStock", "hideNoCharges", "hiddenAlpha", "fadeTime", "hoverShow", "tooltips" } },
     }
 end
 local CARD_SUFFIXES = { "name", "kind" }
@@ -78,7 +79,6 @@ local GENERAL_ORDER = { "blizzard", "raidEssentials", "soundChannel", "showGCD",
 ------------------------------------------------------------------ selected-bar rows
 -- Choice lists that follow the selected bar are edited in place: SettingsRows
 -- resolves a row's list once, the dropdown reads the same table on open.
-local growValues = { { value = 1, text = "Down" }, { value = 2, text = "Up" } }
 local anchorValues = {}
 -- Why an attach target is greyed; built on hover only.
 local function AnchorTip(item)
@@ -143,9 +143,6 @@ local function PrepareChoices()
 end
 
 local function PaintChoices()
-    local vertical = Page.Relevant(Page.selected, "vertical") and P.Get(ID, Page.Key("vertical")) == true
-    growValues[1].text = vertical and "Right" or "Down"
-    growValues[2].text = vertical and "Left" or "Up"
     -- Bar targets carry the bars' own names; MSUF frame targets keep theirs.
     -- A bar that already follows this one would close a loop.
     for i = 2, #SLOTS + 1 do
@@ -224,15 +221,30 @@ local function OverflowStatus(ctx, body, widget, width)
         Page.SetRaw(note, reason and Tr(reason) or "")
     end)
 end
+-- Grid.Cells uses the fill axis for timers. Icons wrap across their orientation.
+local function PaintGrowth(row, title)
+    local keys, kind = KEYS[Page.selected], Page.Kind(Page.selected)
+    local timer = kind == KIND.AURA_BAR or kind == KIND.COOLDOWN and P.Get(ID, keys.cooldownDuration)
+    local vertical
+    if timer then vertical = (P.Get(ID, keys.fillAxis) or 1) > 2
+    else vertical = P.Get(ID, keys.vertical) == true end
+    if row.vertical == vertical then return end
+    row.vertical, row.label = vertical, vertical and Tr("New columns") or Tr("New rows")
+    row.values[1].text, row.values[2].text = vertical and "Right" or "Down", vertical and "Left" or "Up"
+    if title then Page.SetRaw(title, row.label) end
+end
 local function RuleGrid(ctx, body, rules, y, width, sectionId)
-    local rows, bound, strings = {}, {}, {}
+    local rows, bound, strings, growTitle = {}, {}, {}
     for _, rule in ipairs(rules) do
         local row = not rule.color and P.RuleRow(PAGE, ID, rule, Page.KeyFn, sectionId)
         if row then
             if rule.suffix == "kind" then
                 row.values = kindValues
             elseif rule.suffix == "grow" then
-                row.values = growValues
+                row.values = { { value = 1 }, { value = 2 } }
+                PaintGrowth(row)
+                -- The inspector refreshes individual rows. Update choices before the host reads the selected text.
+                M.TrackRefresh(ctx, function() if not P.Combat() then PaintGrowth(row, growTitle) end end)
                 row.set = function(value) ConvertSet("grow", tonumber(value) or rule.default) end
             elseif rule.suffix == "vertical" then
                 row.set = function(value) ConvertSet("vertical", value == true) end
@@ -262,6 +274,7 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
         local grid = W.SettingsRows(ctx, body, { x = 16, y = y, width = width, columns = columns, rows = rows })
         for _, rule in ipairs(bound) do
             local widget = grid.controls[rule.key]
+            if rule.suffix == "grow" and widget then growTitle = HM.GetControlTitle(widget) end
             entries[#entries + 1] = { rule = rule, widget = widget }
             if rule.tooltip and widget then M.AddTooltip(widget, Tr(rule.label), Tr(rule.tooltip), { hook = true }) end
             if rule.suffix == "overflow" and widget then OverflowStatus(ctx, body, widget, (width - (columns - 1) * 18) / columns) end

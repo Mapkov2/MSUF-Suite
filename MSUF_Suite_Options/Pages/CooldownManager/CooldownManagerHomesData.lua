@@ -18,10 +18,11 @@ local function Home(key, label, sub, switch, groups, shared)
     home.suffixes = {}
     data.rules[key] = rules
     for _, group in ipairs(groups) do
-        local section = group[1]
+        local section = group.title and "+" .. group.title or group[1]
         home.sections[#home.sections + 1] = section
         local keys = {}
-        for name in group[2]:gmatch("%S+") do
+        local fields = group.fields or group[2]
+        for name in fields:gmatch("%S+") do
             if not shared and not stores[name] then home.suffixes[#home.suffixes + 1] = name end
             keys[#keys + 1] = (shared or stores[name]) and name or "*_" .. name
         end
@@ -34,25 +35,29 @@ Home("spells", "Spells", "Add, remove, order", nil, {
     { "Bar contents", "shareContents" },
 })
 Home("rows", "Rows and size", "Icons per row, spacing, place", nil, {
-    { "+Rows", "perRow laterPerRow maxIcons spacing height laterSize" },
+    { "+Rows", "cooldownDuration perRow laterPerRow maxIcons spacing height laterSize" },
     { "Direction", "vertical grow align centerFirst overflow" },
     { "Attachment", "anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY" },
     { "Bar settings", "name kind on" },
     { "Preview", "size x y" },
 })
-Home("visibility", "When shown", "Target, mount, mouseover", nil, {
-    { "+Show", "vis oocAlpha hoverShow tooltips" },
+Home("visibility", "Visibility", "Target, mount, mouseover", nil, {
+    { title = "Bar visibility", fields = "vis alpha oocAlpha" },
+    { title = "Icon visibility", fields = "hideReady cooldownFixed hideOutOfStock hideNoCharges" },
     { "Hide when", "hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead" },
     { "Fade", "hiddenAlpha fadeTime" },
+    { "Mouse", "hoverShow tooltips" },
 })
 Home("icons", "Icons", "Shape, border, zoom", nil, {
     { "+Shape", "iconShape zoom showIconBorder digitsOnly" },
-    { "Border", "border borderColor borderClass masque" },
-    { "Layer and opacity", "strata layer alpha" },
+    { "Border", "border borderTexture borderColor borderClass masque" },
+    { "Items", "itemQuality itemCountRest" },
+    { "Layer", "strata layer" },
 })
 Home("cooldown", "Cooldown", "Swipe, gray, fading", nil, {
-    { "+Cooldown", "desat blackCooldown itemQuality itemCountRest cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge" },
-    { "Opacity", "cdAlpha readyAlpha hideReady" },
+    { title = "Appearance", fields = "desat blackCooldown" },
+    { title = "Swipe", fields = "swipeAlpha swipeClass swipeColor edge" },
+    { title = "Icon opacity", fields = "cdAlpha readyAlpha" },
     { "When ready", "bling readyPulse readyTrigger flashStyle flashTime flashColor" },
 })
 Home("glow", "Glow", "When ready, spell alert", nil, {
@@ -109,6 +114,7 @@ Home("gameBars", "Blizzard's bars", "Their settings, hidden while off", nil, {
 }, true)
 Home("iconZoom", "Icon Zoom", "Global Scaling", nil, {
     { "+Icon Zoom", "globalScale globalZoom" },
+    { "Border", "globalBorderTexture" },
     { "Shape", "uiShape" },
 }, true)
 Home("font", "Text and font", "Font, shadow, colors", nil, {
@@ -122,7 +128,8 @@ Home("animation", "Animation", "Glows and pulses", nil, {
     { "Ready pulse", "pulseCombat pulseSize pulseX pulseY pulseHold pulseMotion pulseName pulseCount" },
 }, true)
 Home("assisted", "Assisted icon", "Next spell, keybind", "assistIcon", {
-    { "+Icon", "assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderColor assistIconZoom" },
+    { "+Icon", "assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderTexture"
+        .. " assistIconBorderColor assistIconZoom" },
     { "Keybind", "assistIconKeybind assistIconKeySize assistIconKeyPos" },
     { "Edit Mode", "assistIconX assistIconY" },
 }, true)
@@ -156,11 +163,23 @@ local editors = {
     vertical = "special", showIconBorder = "special", masque = "special", overflow = "special", barStackMarks = "special",
     blizzard = "special", thresholdSeconds = "special", tenthsSeconds = "special", iconShape = "special",
 }
+-- Keep old localized search terms while saved setting keys follow their new homes.
+local oldLabels = {
+    hiddenAlpha = "Opacity while hidden (%)", fadeTime = "Fade time (seconds)",
+    alpha = "Layer and opacity", vis = "When shown",
+}
 local function Record(home, key, bits, bars, families)
     local suffix = key:match("^%*_(.+)")
     local name = suffix or key
     local scope = suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
     local item = { key, scope, home.key, editor = editors[name], geometry = geometry[name] }
+    -- Each bar has its own local search entry. The sidebar indexes just one
+    -- representative, so attach the former caption to the shared control.
+    item.first = oldLabels[name]
+    if name == "grow" then item.choices = { "New columns", "Right", "Left" } end
+    if name == "hiddenAlpha" then
+        item.choices = { "When a hide rule applies", "Hide completely", "Fade to opacity", "Target opacity (%)" }
+    end
     if item.editor == "ready" then item.control = "readyEffects" end
     if item.editor == "pulsePosition" then item.control = "pulsePosition" end
     if name == home.toggle then item.presence = true end

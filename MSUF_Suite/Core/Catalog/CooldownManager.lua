@@ -383,7 +383,7 @@ local function InitCommonProtos()
     Reg("anchorFrame", B.Tooltip(String("", "Frame name", "", 64), FRAME_NAME_TIP))
     Reg("side", Choice("", "Attach side", BELOW, SIDE_LABELS))
     Reg("gap", Number("", "Attach gap", 4, 0, 60))
-    Reg("alpha", Number("", "Opacity (%)", 100, 0, 100, 5))
+    Reg("alpha", Number("", "Opacity in combat (%)", 100, 0, 100, 5))
     Reg("oocAlpha", Number("", "Opacity out of combat (%)", 100, 0, 100, 5))
     Reg("vis", B.Tooltip(Choice("", "Show", CDM.VIS.ALWAYS, VIS_LABELS),
         "This page and MSUF Edit Mode always show every bar."))
@@ -394,9 +394,9 @@ local function InitCommonProtos()
     Reg("hideWorld", B.Tooltip(Bool("", "Hide outside instances", false), INSTANCE_TIP))
     Reg("hideFlying", Bool("", "Hide while flying", false))
     Reg("hideDead", Bool("", "Hide while dead", false))
-    Reg("hiddenAlpha", B.Tooltip(Number("", "Opacity while hidden (%)", 0, 0, 100, 5), HIDDEN_ALPHA_TIP))
+    Reg("hiddenAlpha", B.Tooltip(Number("", "Fade to opacity (%)", 0, 0, 100, 5), HIDDEN_ALPHA_TIP))
     Reg("hoverShow", B.Tooltip(Bool("", "Show on mouseover", false), HOVER_TIP))
-    Reg("fadeTime", B.Tooltip(Number("", "Fade time (seconds)", 0, 0, 2, 0.1), FADE_TIP))
+    Reg("fadeTime", B.Tooltip(Number("", "Bar fade duration (seconds)", 0, 0, 2, 0.1), FADE_TIP))
     Reg("tooltips", Bool("", "Show tooltips", false))
     Reg("strata", Choice("", "Frame layer", 3, STRATA_LABELS))
     Reg("layer", Number("", "MSUF layer (-1 = Auto)", -1, -1, 30))
@@ -443,7 +443,7 @@ local function InitIconProtos()
 end
 local FIRST_ROW_TIP = "0 = same as the first row"
 -- The pulse follows the bar's cooldowns, not its visibility.
-local PULSE_TIP = "Works even while this bar is hidden; size, place and time are under General."
+local PULSE_TIP = "Works even while this bar is hidden; size, place and time are under All bars > Animation."
 local function InitCooldownProtos()
     Reg("cooldownDuration", Bool("", "Display cooldowns as timer bars", false))
     Reg("desat", Bool("", "Desaturate on cooldown", true))

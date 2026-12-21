@@ -8,7 +8,7 @@ local root = assert(arg[1], "repository root required")
 arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
 local LABELS = { "Hide while resting", "Hide when not in a group", "Hide outside instances", "Hide while flying",
-    "Hide while dead", "Opacity while hidden (%)", "Show on mouseover", "Fade time (seconds)" }
+    "Hide while dead", "Opacity in combat (%)", "Hide icons that are ready", "Fade to opacity (%)", "Show on mouseover", "Bar fade duration (seconds)" }
 for _, english in ipairs(LABELS) do
     local label = P.Tr(english)
     local row
@@ -18,6 +18,12 @@ for _, english in ipairs(LABELS) do
     if Check(row, flavor .. ": no search row for \"" .. english .. "\"") then
         Check(row.sectionId == "suite_cooldownManager_visibility_look",
             flavor .. ": \"" .. english .. "\" does not lead to the Visibility section (" .. tostring(row.sectionId) .. ")")
+        if english == "Fade to opacity (%)" then
+            local terms = table.concat(row.keywords, " ")
+            for _, term in ipairs({ "Hide completely", "When a hide rule applies", "Target opacity (%)", "Opacity while hidden (%)" }) do
+                Check(terms:find(P.Tr(term), 1, true), "missing visibility keyword " .. term)
+            end
+        end
         local rank, results = Rank(label, function(rec) return rec.key == "suite_cooldownManager" and rec.label == label end)
         Check(rank and rank <= PALETTE, string.format("%s: \"%s\" ranks the cooldown manager's row at %s (got %s)",
             flavor, label, tostring(rank), Got(results)))

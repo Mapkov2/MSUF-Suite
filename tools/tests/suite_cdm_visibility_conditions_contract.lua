@@ -187,8 +187,8 @@ local VIS = CDM.VIS
 local NEW = {
     { "hideResting", "Hide while resting", false }, { "hideSolo", "Hide when not in a group", false },
     { "hideWorld", "Hide outside instances", false }, { "hideFlying", "Hide while flying", false },
-    { "hideDead", "Hide while dead", false }, { "hiddenAlpha", "Opacity while hidden (%)", 0 },
-    { "hoverShow", "Show on mouseover", false }, { "fadeTime", "Fade time (seconds)", 0 },
+    { "hideDead", "Hide while dead", false }, { "hiddenAlpha", "Fade to opacity (%)", 0 },
+    { "hoverShow", "Show on mouseover", false }, { "fadeTime", "Bar fade duration (seconds)", 0 },
 }
 for _, slot in ipairs(CDM.SLOTS) do
     local keys = CDM.KEYS[slot.key]
@@ -604,8 +604,8 @@ do
     local list = text:match('{ id = "visibility", title = "Visibility", suffixes = (%b{}) }')
     local order = {}
     for suffix in (list or ""):gmatch('"(%w+)"') do order[#order + 1] = suffix end
-    Check(table.concat(order, ",") == "vis,oocAlpha,hideMounted,hideVehicle,hideResting,hideSolo,hideWorld,hideFlying,"
-        .. "hideDead,hiddenAlpha,hoverShow,fadeTime,tooltips", "visibility section order: " .. table.concat(order, ","))
+    Check(table.concat(order, ",") == "vis,alpha,oocAlpha,hideReady,cooldownFixed,hideMounted,hideVehicle,hideResting,"
+        .. "hideSolo,hideWorld,hideFlying,hideDead,hideOutOfStock,hideNoCharges,hiddenAlpha,fadeTime,hoverShow,tooltips", "visibility section order: " .. table.concat(order, ","))
     Check(not text:find("Check visibility settings", 1, true) and not text:find("BuildInspection", 1, true),
         "visibility options still show the duplicate inspection UI")
     -- The gate: opacity while hidden needs a hide rule, mouseover and fade
@@ -626,7 +626,10 @@ do
         "nothing hides: the dependent controls grey out with a reason")
     config.ess_oocAlpha = 50
     Check(not Allowed("hiddenAlpha") and Allowed("hoverShow") and Allowed("fadeTime"), "a fade out of combat enables mouseover and fades")
-    config.ess_oocAlpha = 100
+    config.ess_oocAlpha, config.ess_alpha = 100, 50
+    Check(Allowed("fadeTime") and not Allowed("hoverShow") and not Allowed("hiddenAlpha"),
+        "combat can also be the dimmer state, without a hide rule")
+    config.ess_alpha = 100
     for _, suffix in ipairs({ "hideMounted", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead" }) do
         config["ess_" .. suffix] = true
         Check(Allowed("hiddenAlpha") and Allowed("hoverShow"), suffix .. " does not count as a hide rule")
