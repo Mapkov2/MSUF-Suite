@@ -321,6 +321,8 @@ local function Labels3() return {
     ["skin:skins.chatFrames"] = "Chat windows, tabs and system text",
     ["skin:skins.editMode"] = "HUD Edit Mode",
     ["skin:skins.communities"] = "Guild and Communities",
+} end
+local function Labels4() return {
     ["skin:hud.lossOfControl"] = "Loss of control alerts",
     ["skin:controlAlert.look"] = "Look",
     ["skin:controlAlert.opacity"] = "Background opacity (%)",
@@ -336,8 +338,6 @@ local function Labels3() return {
     ["skin:windowControls.scales"] = "Blizzard window sizes",
     ["skin:windowControls.positions"] = "Blizzard window positions",
     ["skin:windowControls.enabled"] = "Move, resize and minimize Blizzard windows",
-} end
-local function Labels4() return {
     ["skin:hud.damageMeterWindows"] = "Damage Meter windows",
     ["skin:hud.damageMeterRows"] = "Damage Meter rows",
     ["skin:hud.damageMeterDetails"] = "Damage Meter details",
