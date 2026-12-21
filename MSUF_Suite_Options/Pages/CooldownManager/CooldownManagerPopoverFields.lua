@@ -30,7 +30,7 @@ local function BuildFields()
         { key = "actionUsableGlow", label = "Action-bar glow when usable", kind = "bool", cd = true, spellOnly = true, switch = true,
           help = "Glows on this spell's MSUF action-bar buttons." },
         { key = "showGCD", label = "Show global cooldown", kind = "bool", cd = true, spellOnly = true,
-          help = "Reset follows the global cooldown setting in Basics." },
+          help = "Reset follows the global cooldown setting under All bars > General." },
         { key = "readyResources", label = "Ready glow requires enough resources", kind = "bool", cd = true, bar = "readyResources" },
         { key = "fullChargeGlow", label = "Glow when all charges are ready", kind = "bool", cd = true, spellOnly = true, bar = "fullChargeGlow" },
         { key = "chargeSwipe", label = "Show recharge swipe", kind = "bool", cd = true, spellOnly = true, bar = "chargeSwipe" },
@@ -164,6 +164,9 @@ local function MoreFields()
           help = "Click the chosen color again to follow the bar." },
         { key = "itemAura", label = "Show active buff duration", kind = "bool", cd = true, itemOnly = true, switch = true,
           help = "While the item's buff lasts, the icon shows its duration and stacks." },
+        { key = "potionItem", label = "Potion or item", kind = "choice", cd = true, dynamic = true,
+          values = { { 0, "Default" }, { CDM.POTION_BEST, "Best in bags" } },
+          help = "Icon, count and tooltip show this one. If it runs out, another rank of it shows." },
         { key = "barColor", label = "Bar color", kind = "color", cd = true, aura = true, bars = true,
           help = "Click the chosen color again to follow the bar." },
         { key = "barText", label = "Bar name (Enter)", kind = "text", cd = true, aura = true, bars = true,
@@ -197,6 +200,9 @@ local function MoreFields()
           help = "Plays once when another spell replaces this one." },
         { key = "overrideSoundSpell", label = "Only for this replacement", kind = "spell", cd = true, spellOnly = true,
           anySpell = true, help = "Enter the new spell's name or ID, or leave blank for any replacement." },
+        -- dynamic: only where another buff of the bar fits (CooldownManagerPlaces.lua).
+        { key = "share", label = "Share this place", kind = "share", aura = true, dynamic = true,
+          help = "Buffs that take turns here. If several are active, the one ending first shows." },
         { key = "stackIcon", label = "Change icon at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
           op = "stackIconOp", offRule = "The icon change is off.", help = "Enter the stack count for the icon below, or 0 to keep the original." },
         { key = "stackIconFile", label = "Icon file ID at stacks (Enter)", kind = "icon", stack = true,
@@ -374,9 +380,9 @@ function Page.PreparePopoverFields()
         end
     end
     local sections = {
-        { tab = "quick", label = "Quick settings", keys = "timeText readyGlow auraGlow" },
+        { tab = "quick", label = "Quick settings", keys = "share timeText readyGlow auraGlow" },
         { tab = "display", label = "Appearance",
-          keys = "showGCD chargeSwipe chargeEdge swipe desat blackCooldown hideReady hideCooling "
+          keys = "potionItem showGCD chargeSwipe chargeEdge swipe desat blackCooldown hideReady hideCooling "
               .. "hideAvailableCharges usableOnly procOnly reserve formRule formOutside readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
         { tab = "display", label = "Buff and stacks",

@@ -1,6 +1,7 @@
 local _, P = ...
 local Page, Tr = P.CDMPage, P.Tr
-local COOLDOWN, AURA = P.Suite.CDM.FAMILY.COOLDOWN, P.Suite.CDM.FAMILY.AURA
+local CDM = P.Suite.CDM
+local COOLDOWN, AURA = CDM.FAMILY.COOLDOWN, CDM.FAMILY.AURA
 local Stock = {}
 Page.PickerStock = Stock
 
@@ -46,6 +47,50 @@ function Stock.EachBookSpell(visit)
     end
 end
 
+-- The ranks of a potion share their name and icon: Blizzard's mark of the
+-- rank tells them apart ("" without one).
+local function Mark(id)
+    local quality = P.S.CooldownManagerItemQuality
+    local info = quality and quality(id)
+    local atlas = info and Plain(info.iconChat)
+    return type(atlas) == "string" and atlas ~= "" and ("|A:%s:16:16|a "):format(atlas) or ""
+end
+local function ItemName(id, request)
+    local name = Plain(C_Item.GetItemNameByID(id))
+    if type(name) == "string" then return name end
+    request(id)
+    return Tr("Item %d"):format(id)
+end
+function Page.ItemLabel(id) return Mark(id) .. ItemName(id, C_Item.RequestLoadItemDataByID) end
+-- An entry's name in the lists; only added items have a rank of their own.
+function Page.MarkedName(key, name)
+    if key:sub(1, 1) ~= "i" or type(Plain(name)) ~= "string" then return name end
+    return Mark(CDM.EntryID(key)) .. name
+end
+
+-- The menu of "Potion or item" (potionItem): the entry's own way, then every
+-- item it can stand for, with the number in the bags. False: no such entry.
+function Page.PotionChoices(menu, key)
+    local choices = P.S.CooldownManagerPotionChoices
+    local items, best
+    if choices then items, best = choices(key) end
+    if not items then return false end
+    local n, seen = 1, {}
+    menu[1].text = best and "Best in bags" or "Default"
+    if not best then n, menu[2] = 2, { value = CDM.POTION_BEST, text = "Best in bags" } end
+    for _, id in ipairs(items) do
+        local label, count = Page.ItemLabel(id), Plain(C_Item.GetItemCount(id, false, false))
+        -- WoW Forever's improved healthstones have no mark and the plain one's name.
+        seen[label] = (seen[label] or -1) + 1
+        if seen[label] > 0 then label = label .. " +" .. seen[label] end
+        n = n + 1
+        menu[n] = { value = id, short = label, translate = false, icon = Plain(C_Item.GetItemIconByID(id)),
+            text = type(count) == "number" and count > 0 and label .. " (" .. count .. ")" or label }
+    end
+    for i = #menu, n + 1, -1 do menu[i] = nil end
+    return true
+end
+
 local function KnownRacial(id)
     local known = C_SpellBook.IsSpellKnownOrInSpellBook or IsPlayerSpell
     return known and Plain(known(id)) == true
@@ -74,16 +119,11 @@ function Stock.Add(n, picker, row, request, native)
             if class ~= Enum.ItemClass.Consumable or subclass ~= Enum.ItemConsumableSubclass.Potion then return end
         end
         seen[id] = true
-        local name = Plain(C_Item.GetItemNameByID(id))
-        if type(name) ~= "string" then
-            request(id)
-            name = Tr("Item %d"):format(id)
-        end
         local key = "i" .. id
         index = index + 1
-        local item = row(index, "entry", name, key,
+        local item = row(index, "entry", ItemName(id, request), key,
             Plain(C_Item.GetItemIconByID(id)), true, Page.WhereIs(key), COOLDOWN)
-        item.stock = type(count) == "number" and count or nil
+        item.stock, item.mark = type(count) == "number" and count or nil, Mark(id)
         entries[key] = item
     end
     EachCatalogItem(potions, function(id) AddPotion(id, true) end)

@@ -113,7 +113,12 @@ end
 local FIRST = { reserve = 1, formRule = 0, glowHero = 0, castUnit = 1, readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
     stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, actionGlowUnit = 1,
     actionGlowMode = CDM.ACTION_GLOW.PRESENT, actionAuraDisplay = CDM.ACTION_AURA.GLOW, actionAuraGlow = CDM.ACTION_AURA_GLOW.SHOW,
-    stackGlowOp = CDM.STACK_OP.AT_LEAST, stackIconOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0 }
+    stackGlowOp = CDM.STACK_OP.AT_LEAST, stackIconOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0, potionItem = 0 }
+-- Two ranks of one potion (same name) and another one, with Blizzard's marks.
+local family = false
+C_Item.GetItemCount = function(id) return id == 7002 and 4 or 0 end
+world.P.S.CooldownManagerPotionChoices = function(id) if id == key then return { 7001, 7002, 7003 }, family end end
+world.P.S.CooldownManagerItemQuality = function(id) return id < 7003 and { iconChat = "Rank" .. id } or nil end
 function tests.F01_choice()
     local pop, row = SpecField("swipe", 2)
     Pick(row, 0)
@@ -157,6 +162,44 @@ function tests.F01_choice()
     Fire(pop.rows.glowStyle.choice, "OnClick")
     assert(world.Dropdown().current == 1 and pop.rows.glowStyle.choice.text == "Blizzard alert",
         "F01: a shared Blizzard alert must not read as the bar setting")
+end
+-- "Potion or item": the entry's own way, the best held, then every item with
+-- the mark of its rank and its bag count; no row for other entries.
+function tests.POTION()
+    local getName = C_Item.GetItemNameByID
+    C_Item.GetItemNameByID = function(id) return id < 7003 and "Light's Potential" or "Draught" end
+    local row = Fresh().rows.potionItem
+    assert(row:IsShown() and row.choice.text == "Default", "potion row: " .. tostring(row.choice.text))
+    Fire(row.choice, "OnClick")
+    local menu = world.Dropdown().values or row.field.menu
+    assert(#menu == 5 and menu[1].text == "Default" and menu[2].text == "Best in bags" and menu[2].value == CDM.POTION_BEST)
+    assert(menu[3].text == "|A:Rank7001:16:16|a Light's Potential" and menu[4].text == "|A:Rank7002:16:16|a Light's Potential (4)"
+        and menu[5].text == "Draught", "ranks are told apart by their mark")
+    Pick(row, 7002)
+    assert(Page.SpellField(key, "potionItem") == 7002 and row.choice.text == "|A:Rank7002:16:16|a Light's Potential",
+        "the button names the rank without its count: " .. tostring(row.choice.text))
+    assert(Page.CustomLine(key):find("Potion or item (|A:Rank7002", 1, true), Page.CustomLine(key))
+    Fire(row.reset, "OnClick")
+    assert(Page.SpellField(key, "potionItem") == nil and row.choice.text == "Default")
+    -- The picker's rows and the bar's tiles carry the mark next to the plain name.
+    assert(Page.MarkedName("i7001", "Potion") == "|A:Rank7001:16:16|a Potion" and Page.MarkedName(key, "Potion") == "Potion")
+    local rows = {}
+    world.P.S.CooldownManagerConsumableCatalog = function() return { { 7002 } }, {} end
+    Page.PickerStock.Add(0, {}, function(index, _, text) rows[index] = { text = text } return rows[index] end, error, {})
+    world.P.S.CooldownManagerConsumableCatalog = nil
+    assert(rows[2].text == "Light's Potential" and rows[2].mark == "|A:Rank7002:16:16|a " and rows[2].stock == 4, "picker row")
+    -- WoW Forever's families show the best one on their own; same names count up.
+    family = true
+    world.P.S.CooldownManagerItemQuality = function() end
+    Page.PaintPopover()
+    Fire(row.choice, "OnClick")
+    menu = row.field.menu
+    assert(#menu == 4 and menu[1].text == "Best in bags" and menu[1].value == 0 and menu[2].value == 7001
+        and menu[3].text == "Light's Potential +1 (4)" and row.choice.text == "Best in bags", "an item family's choices")
+    tile.key = "b2"
+    assert(not Fresh().rows.potionItem:IsShown(), "only potions and healthstones have the row")
+    tile.key, family = key, false
+    C_Item.GetItemNameByID = getName
 end
 function tests.F01_step()
     local pop, row = SpecField("stackGlow", 5)
@@ -633,7 +676,7 @@ function tests.SKIN()
     list.host:Hide()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
-local order = { "SKIN", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SKIN", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

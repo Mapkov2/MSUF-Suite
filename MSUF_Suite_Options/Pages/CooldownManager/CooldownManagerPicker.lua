@@ -69,7 +69,7 @@ local function Item(n, kind, text, key, texture, known, slot, family, spell, ove
     end
     item.kind, item.text, item.key, item.texture = kind, text, key, texture
     item.known, item.slot, item.family = known ~= false, slot, family
-    item.potion, item.tip, item.count, item.keys, item.stock = nil, nil, nil, nil, nil
+    item.potion, item.tip, item.count, item.keys, item.stock, item.mark = nil, nil, nil, nil, nil, nil
     item.search = kind == "entry" and Page.SearchText(text, key, spell, override, tooltip) or nil
     return item
 end
@@ -137,7 +137,7 @@ local function PickerRowEnter(self)
         if item.potion then first = Tr("Shows the active buff; instant healing and mana potions do not leave a buff.") end
         if item.tip then first = item.tip end
         local second = item.slot and item.slot ~= Page.selected and format(Tr("Picking it moves it from %s."), Page.BarName(item.slot)) or nil
-        ShowTip(self, Public(item.text) and item.text or item.key, first, second)
+        ShowTip(self, Public(item.text) and (item.mark or "") .. item.text or item.key, first, second)
     end
 end
 local function PickerRowLeave(self)
@@ -208,7 +208,7 @@ local function PaintPickerRow(row, item)
         row.text:ClearAllPoints()
         row.text:SetPoint("LEFT", row, "LEFT", 28, 0)
         row.text:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
-        SetRaw(row.text, Public(item.text) and item.text or item.key)
+        SetRaw(row.text, Public(item.text) and (item.mark or "") .. item.text or item.key)
         local status, alpha = "", 1
         if item.slot == Page.selected then
             status, alpha = Tr("On this bar"), 0.45

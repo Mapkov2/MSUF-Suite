@@ -15,14 +15,12 @@ local Accent, TextColor = Page.Accent, Page.TextColor
 local Button, Label, ButtonText = Page.Button, Page.Label, Page.ButtonText
 local ShowTip, HideTip, Light = Page.ShowTip, Page.HideTip, Page.Light
 
--- Options of one entry, limited to its family and to what the runtime reads
--- for it. A missing value means "follow the bar": customised rows get the
--- accent label and a reset button, which sits in its own column right of
--- every control. Glow style and color style every glow of the entry (spell
--- alert, ready, buff while active and stack glows). Stack rows (0 = off)
--- serve buffs and cooldowns that show their buff; "Color stacks from" also
--- holds the stack color (its swatch opens a color list, reset clears both).
--- Every row explains itself on its label (help), without allocating.
+-- Options of one entry, limited to its family and to what the runtime reads for it. A missing
+-- value means "follow the bar": customised rows get the accent label and a reset button, which
+-- sits in its own column right of every control. Glow style and color style every glow of the
+-- entry (spell alert, ready, buff while active and stack glows). Stack rows (0 = off) serve buffs
+-- and cooldowns that show their buff; "Color stacks from" also holds the stack color (its swatch
+-- opens a color list, reset clears both). Every row explains itself on its label (help).
 local POP_W, POP_MAX = 396, 534
 -- Label column and the x where every row's control starts.
 local LABEL_W, POP_X = 150, 154
@@ -49,7 +47,7 @@ end
 -- bars: the bar draws bars (buff bars, cooldowns shown as timer bars).
 local function Applies(field, family, kind, aura, barKind, bars, key)
     if kind == "x" then return field.section and field.section.add ~= nil or false end
-    if field.dynamic and not Page.DynamicChoices(field) then return false end
+    if field.dynamic and not Page.DynamicChoices(field, key) then return false end
     if field.key == "totemPulse" then
         if kind ~= "t" or not Suite.Client.isForever or CDM.EntryID(key) ~= WATER_TOTEM_SLOT then return false end
         local _, class = UnitClass("player")
@@ -169,9 +167,9 @@ local function ChoiceClick(self)
     if W.OpenDropdown then
         Page.dropdownOpen = true
         if field.key == "glowStyle" then return Page.OpenGlowStyles(self, field.menu, current, Pick) end
+        if field.dynamic then Page.DynamicChoices(field, pop.key) end
         Page.BindSpellChoice(self, field.key, field.zero)
-        W.OpenDropdown(self, field.menu, current, Pick)
-        return
+        return W.OpenDropdown(self, field.menu, current, Pick)
     end
     -- Without Menu2's list, step through the choices.
     local menu, index = field.menu, 1
@@ -272,7 +270,8 @@ end
 local function OpEnter(self)
     ShowTip(self, Tr(self.field.label), Tr(self.field.help), StackRule(self.row))
 end
-local function NumberControls(row, field, x)
+local function NumberControls(row, x)
+    local field = row.field
     if field.op then
         row.op = Button(row, "", OP_W, 20, ChoiceClick)
         row.op.row, row.op.field = row, field.opField
@@ -384,6 +383,7 @@ local function InputControls(row, kind, x)
     row.preview:SetSize(20, 20)
     row.preview:SetPoint("LEFT", edit, "RIGHT", 8, 0)
 end
+local CONTROLS = { number = NumberControls, color = ColorControls, share = Page.ShareControls }
 local function Row(field)
     local row = pop.rows[field.key]
     if row then return row end
@@ -427,10 +427,8 @@ local function Row(field)
             row.play.row = row
             row.play:SetPoint("LEFT", row.choice, "RIGHT", 2, 0)
         end
-    elseif kind == "number" then
-        NumberControls(row, field, x)
-    elseif kind == "color" then
-        ColorControls(row, x)
+    elseif CONTROLS[kind] then
+        CONTROLS[kind](row, x)
     elseif kind == "icon" or kind == "spell" or kind == "text" then
         InputControls(row, kind, x)
         if field.section.add then Page.PrepareTalentInput(row) end
@@ -497,7 +495,7 @@ local function PaintRow(row, fields)
         if shown == nil and field.key == "glowStyle" then shown = BarSetting("glowStyle") or 1 end
         if shown == nil and field.key == "desat" then shown = BarSetting("desat") and 3 or 2 end
         local text = menu[1].text
-        for i = 1, #menu do if menu[i].value == (shown or 0) then text = menu[i].text end end
+        for i = 1, #menu do if menu[i].value == (shown or 0) then text = menu[i].short or menu[i].text end end
         if choice == nil and field.key == "auraUnit" and (pop.unit == "player" or pop.unit == "target") then
             -- What Automatic picked, when the runtime says so.
             ButtonText(row.choice, Tr(pop.unit == "target" and "Automatic: target" or "Automatic: you"))
@@ -509,6 +507,8 @@ local function PaintRow(row, fields)
         if row.op then ButtonText(row.op, OpMenuItem(row.op.field, fields and fields[field.op]).mark) end
     elseif kind == "color" then
         PaintColors(row, value)
+    elseif kind == "share" then
+        Page.PaintShare(row)
     elseif kind == "sound" then
         ButtonText(row.choice, value and Page.SoundLabel(value) or Tr("None"))
         row.play:SetEnabled(value ~= nil and value ~= "")
@@ -688,7 +688,7 @@ local function RowHeight(row)
     local height = max(24, math.ceil(row.label:GetStringHeight() or 14) + 4)
     row:SetHeight(height)
     row.tip:SetHeight(height)
-    return height + 2
+    return height + 2 + (row.noteHeight or 0)
 end
 local function PaintSection(section, fields, kind, barKind, hasAura, search)
     local page = pop.pages[section.tab]

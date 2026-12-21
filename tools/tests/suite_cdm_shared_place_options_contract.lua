@@ -1,0 +1,184 @@
+-- "Share this place" in the menu: the popover's row adds, removes and joins
+-- buffs that take turns on one place, stores them per scope with one Undo
+-- step, and the Spells list and the live icons name them. Reuses the options
+-- contract's Menu2 world up to its popover checks. The runtime's rule itself:
+-- suite_cdm_shared_place_contract.lua.
+local root = assert(arg[1]):gsub("\\", "/")
+local file = assert(io.open(root .. "/tools/tests/suite_cooldown_manager_options_contract.lua", "rb"))
+local source = file:read("*a"):gsub("\r\n", "\n")
+file:close()
+local stop = assert(source:find("------------------------------------------------------------------ per-spell popover", 1, true))
+source = source:sub(1, stop - 1) .. [[
+return { Page = Page, P = P, CDM = CDM, S = S, M = M, Config = Config, Fire = Fire, Grid = grid,
+    Dropdown = function() return lastDropdown end, Combat = function(on) combat = on end, Writes = function() return historyWrites end }
+]]
+local world = assert(loadstring(source, "@shared-place-world"))()
+local Page, P, CDM, S, Fire = world.Page, world.P, world.CDM, world.S, world.Fire
+local config = world.Config()
+
+-- The runtime's rule in short: the first owner in bar order wins.
+local reads, generation = 0, 0
+S.CooldownManagerGeneration = function() return generation end
+S.CooldownManagerPlaces = function(slot, choices)
+    reads = reads + 1
+    local hosts, kinds, on = {}, {}, {}
+    for _, entry in ipairs(S.CooldownManagerBarEntries(slot)) do on[entry.key] = entry.family == CDM.FAMILY.AURA end
+    for _, entry in ipairs(S.CooldownManagerBarEntries(slot)) do
+        local key = entry.key
+        if on[key] then kinds[key] = key == "d589" and "target-" or "player+" end
+        for mate in (on[key] and not hosts[key] and (choices[key] or {}).share or ""):gmatch("%S+") do
+            if on[mate] and not hosts[mate] then hosts[key], hosts[mate] = key, key end
+        end
+    end
+    return hosts, kinds
+end
+local spec = Page.Spec()
+config.listsData = CDM.Codec.EncodeLists({ shared = {}, hidden = {}, specs = { [spec] = { buf = { "b10", "b11", "b20", "a1126", "a77", "a78", "d589" } } } })
+config.spellsData = ""
+Page.spellSpecScope = false
+Page.selected = "buf"
+
+local function Stored(key) return (CDM.EffectiveSpells(CDM.Codec.DecodeSpells(config.spellsData), spec)[key] or {}).share end
+local anchor = assert(world.Grid:Tile("b1"))
+local function Open(key, slot)
+    if Page.popover and Page.popover:IsShown() then Page.popover:Hide() end
+    Page.selected = slot or "buf"
+    generation = generation + 1
+    assert(Page.TogglePopover({ key = key, family = key == "b1" and 1 or 2, name = key, texture = 1 }, anchor))
+    return Page.popover.rows.share
+end
+local function Place(row)
+    local keys = {}
+    for _, tile in ipairs(row.tiles) do if tile:IsShown() then keys[#keys + 1] = tile.key end end
+    return table.concat(keys, " ")
+end
+local function Items(row)
+    Fire(row.add, "OnClick")
+    local menu, keys = world.Dropdown(), {}
+    for _, item in ipairs(menu.values) do keys[#keys + 1] = item.value end
+    return menu, table.concat(keys, " ")
+end
+
+-- The row belongs to buffs, first under Quick settings.
+local row = Open("b1", "ess")
+assert(not (row and row:IsShown()), "a cooldown cannot share its place")
+row = Open("b10")
+assert(row and row:IsShown() and Place(row) == "b10" and row.add:IsShown(), "a buff alone on its place")
+assert(row.field.section.label == "Quick settings" and row.field.section.fields[1] == row.field, "the row comes first")
+assert(row.note:GetText():find("the one ending first shows", 1, true) and row.noteHeight > 0, "the row explains itself")
+local lone = Open("d589")
+assert(not (lone and lone:IsShown()), "a debuff alone on its bar has nobody to share with")
+
+-- + lists the other buffs of the bar that fit; picking adds one Undo step.
+row = Open("b10")
+local menu, offered = Items(row)
+assert(offered == "b11 b20 a1126 a77 a78", "the menu offers the bar's other buffs: " .. offered)
+local writes = world.Writes()
+menu.onSelect("b11")
+assert(Stored("b10") == "b11" and world.Writes() == writes + 1, "one pick, one Undo step")
+assert(Place(row) == "b10 b11", "the row shows both buffs")
+-- A slider tick repaints the popover without asking the runtime again.
+reads = 0
+Page.PaintPopover()
+Page.PaintPopover()
+assert(reads == 0, "an unchanged popover read the bar again")
+-- The follower's popover shows the same place; its + adds to the owner.
+row = Open("b11")
+assert(Place(row) == "b10 b11", "the follower shows the place it is on")
+menu = Items(row)
+menu.onSelect("b20")
+assert(Stored("b10") == "b11 b20" and not Stored("b11"), "a follower's + adds to the place's owner")
+-- A buff that owns a place joins with everyone on it.
+row = Open("a1126")
+menu = Items(row)
+menu.onSelect("a77")
+row = Open("b10")
+menu, offered = Items(row)
+writes = world.Writes()
+menu.onSelect("a1126")
+assert(Stored("b10") == "b11 b20 a1126 a77" and not Stored("a1126") and world.Writes() == writes + 1, "two places become one")
+-- A buff from another place changes over alone: one Undo step for both places.
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 b20" } }, specs = {} })
+row = Open("a1126")
+menu = Items(row)
+writes = world.Writes()
+menu.onSelect("b11")
+assert(Stored("a1126") == "b11" and Stored("b10") == "b20" and world.Writes() == writes + 1, "a buff sits on two places")
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 b20 a1126 a77" } }, specs = {} })
+row = Open("b10")
+-- What the menu shows after a change is what was asked for: no older choice takes a buff back.
+local function Scoped(shared, own) config.spellsData = CDM.Codec.EncodeSpells({ e = shared, s = { [spec] = own } }) end
+Scoped({ b10 = { share = "b11" } }, { b20 = { share = "b11" } })
+Page.spellSpecScope = true
+row = Open("a1126")
+menu = Items(row)
+writes = world.Writes()
+menu.onSelect("b10")
+assert(Place(row) == "a1126 b10 b11" and world.Writes() == writes + 1, "a merged place lost a buff: " .. Place(row))
+Page.spellSpecScope = false
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { share = "b20 a999" } } })
+row = Open("a1126")
+menu = Items(row)
+menu.onSelect("b10")
+assert(Place(row) == "a1126 b10 b11" and Stored("a1126") == "b10 b11 a999", "an old choice woke up in a merge: " .. Place(row))
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { share = "b20 a999" } } })
+row = Open("b10")
+Fire(row.tiles[2], "OnClick")
+row = Open("b11")
+assert(Place(row) == "b11" and Stored("b11") == "a999", "a buff with its own place took another one along: " .. Place(row))
+-- The popover of a follower says whose look the place has.
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" } } })
+row = Open("b11")
+assert(row.note:GetText():find("Look and text come from Arcane Intellect.", 1, true), row.note:GetText())
+row = Open("b10")
+assert(not row.note:GetText():find("Look and text", 1, true))
+-- Followers that are not on this bar now (another specialization's) stay stored, and they count.
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 a999" }, a77 = { share = "a998" } }, specs = {} })
+row = Open("b10")
+menu = Items(row)
+menu.onSelect("a77")
+assert(Stored("b10") == "b11 a999 a77 a998" and not Stored("a77"), "an edit dropped buffs that are not on this bar: " .. tostring(Stored("b10")))
+menu = Items(row)
+menu.onSelect("b20")
+assert(Stored("b10") == "b11 a999 a77 a998", "a full place took another buff")
+Fire(row.tiles[2], "OnClick")
+assert(Stored("b10") == "a999 a77 a998", "a removal dropped buffs that are not on this bar")
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 b20 a1126 a77" } }, specs = {} })
+row = Open("b10")
+-- Five buffs per place are the limit.
+assert(not row.add:IsShown(), "a full place still offers +")
+-- A click on a small icon gives that buff its own place back; the owner's does nothing.
+writes = world.Writes()
+Fire(row.tiles[1], "OnClick")
+assert(world.Writes() == writes, "a click on the owner changed the place")
+Fire(row.tiles[4], "OnClick")
+assert(Stored("b10") == "b11 b20 a77" and Place(row) == "b10 b11 b20 a77", "the buff did not get its place back")
+
+-- One specialization: nobody shares there while the shared choice stays.
+Fire(Page.popover.spec, "OnClick")
+for _ = 1, 3 do Fire(row.tiles[2], "OnClick") end
+assert(Stored("b10") == "" and Place(row) == "b10", "a specialization cannot turn a shared place off")
+assert(CDM.Codec.DecodeSpells(config.spellsData).e.b10.share == "b11 b20 a77", "a specialization's choice changed every specialization")
+Fire(row.reset, "OnClick")
+assert(Stored("b10") == "b11 b20 a77", "Reset did not bring the shared choice back")
+Fire(Page.popover.all, "OnClick")
+for _ = 1, 3 do Fire(row.tiles[2], "OnClick") end
+assert(Stored("b10") == nil, "an emptied place left a choice behind")
+
+-- Combat refuses the change.
+menu = Items(row)
+world.Combat(true)
+menu.onSelect("b11")
+assert(Stored("b10") == nil, "combat did not refuse the change")
+world.Combat(false)
+
+-- The words of the Spells list and the live icons, and the small icon.
+assert(Page.PlaceText({ guests = "Ice Barrier" }) == "Shares its place with Ice Barrier"
+    and Page.PlaceText({ placeOf = "Arcane Intellect" }) == "On the place of Arcane Intellect" and not Page.PlaceText({}), "place words")
+local tile = anchor
+Page.PaintPlaceBadge(tile, 111, tile.icon)
+assert(tile.placeBadge.icon:IsShown() and tile.placeBadge.texture == 111, "the shared place has no small icon")
+Page.PaintPlaceBadge(tile, nil, tile.icon)
+assert(not tile.placeBadge.icon:IsShown() and not tile.placeBadge.edge:IsShown(), "the small icon stayed on a place of its own")
+Page.popover:Hide()
+print("suite_cdm_shared_place_options_contract: ok")

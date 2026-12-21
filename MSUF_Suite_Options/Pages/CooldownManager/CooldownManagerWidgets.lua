@@ -299,12 +299,13 @@ end
 function Page.HiddenText(hiddenBy)
     if hiddenBy == "cap" then return Tr("Beyond this bar's Maximum icons.") end
     if hiddenBy == "ready" then return Tr("Hidden while ready (Hide icons that are ready).") end
+    if hiddenBy == "charges" then return Tr("Hide when no charges are ready") end
     if hiddenBy == "empty" then return Tr("None in your bags right now.") end
     if hiddenBy == "totem" then return Tr("Shows while this totem slot is in use.") end
     return Tr("Hidden right now by a bar rule.")
 end
--- Keep the full explanation in both tooltips. The list has room for one line.
 local function HiddenStatus(reason)
+    if reason == "charges" then return Tr("Hidden · On cooldown") end
     if reason == "empty" then return Tr("Hidden · Not in bags") end
     if reason == "cap" then return Tr("Hidden · Icon limit reached") end
     if reason == "ready" then return Tr("Hidden · Ready") end
@@ -321,11 +322,6 @@ function Page.NewHiddenEye(parent, list)
     return eye
 end
 
--- An entry past Maximum icons that Send excess cooldowns to moves to
--- another bar (runtime rows: movedTo); already translated.
-function Page.MovedText(slot)
-    return format(Tr("Past Maximum icons: shown on %s."), Page.BarName(slot))
-end
 local function TileEnter(self)
     if self.grid.dragTile then return end
     PaintEdge(self, true)
@@ -334,7 +330,7 @@ local function TileEnter(self)
         return
     end
     local state = not self.known and Tr("Not learned right now.") or self.hidden and Page.HiddenText(self.hiddenBy)
-        or self.movedTo and Page.MovedText(self.movedTo) or nil
+        or Page.PlaceText(self)
     ShowTip(self, Public(self.name) and self.name or self.key, Page.Identity(self.key) .. (state and ("\n" .. state) or ""),
         Tr("Left-click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true),
         Page.CustomLine(self.key))
@@ -549,11 +545,13 @@ end
 -- client has not loaded the entry's icon yet (asked again next refresh).
 local function PaintTile(tile, entry, key, slot, spells, lit)
     local wasHidden = tile.hidden
-    tile.key, tile.name, tile.texture = key, entry.name, entry.texture
+    tile.key, tile.name, tile.texture = key, Page.MarkedName(key, entry.name), entry.texture
     tile.known, tile.hidden, tile.family = Plain(entry.known) ~= false, Plain(entry.hidden) == true, EntryFamily(entry, slot)
     -- Optional runtime fields: the rule that hides it, and the unit
     -- "Automatic" tracks its buff on.
     tile.hiddenBy, tile.unit, tile.movedTo = Plain(entry.hiddenBy), Plain(entry.unit), Plain(entry.movedTo)
+    tile.placeOf, tile.guests, tile.guestTexture = Plain(entry.placeOf), Plain(entry.guests), entry.guestTexture
+    Page.PaintPlaceBadge(tile, tile.guestTexture, tile.icon)
     -- A cooldown that tracks a buff shows it on the icon (stack options).
     tile.aura = tile.family == FAMILY.AURA or Plain(entry.hasAura) == true
     SetIcon(tile.icon, tile.texture)
@@ -574,7 +572,7 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     end
     if tile.title then
         SetRaw(tile.title, Plain(tile.name) or key)
-        local state = tile.hidden and HiddenStatus(tile.hiddenBy) or tile.movedTo and Page.MovedText(tile.movedTo)
+        local state = tile.hidden and HiddenStatus(tile.hiddenBy) or Page.PlaceText(tile)
         SetRaw(tile.detail, state or Page.CustomLine(key) or Page.ShortName(slot))
     end
     PaintEdge(tile, lit)

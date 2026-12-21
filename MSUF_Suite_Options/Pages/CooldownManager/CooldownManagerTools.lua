@@ -4,10 +4,11 @@ if not Page then return end
 
 -- Extra choices are built only in the editor. Store the form spell, not the
 -- transient position it occupies on the player's stance bar.
-function Page.DynamicChoices(field)
-    if Page.ForeignSpec() then return false end
+function Page.DynamicChoices(field, key)
+    if field.key == "share" then return Page.CanShare(key) end
     local menu = field.menu
-    if not menu then return false end
+    if menu and field.key == "potionItem" then return Page.PotionChoices(menu, key) end
+    if not menu or Page.ForeignSpec() then return false end
     local hero = field.key == "glowHero"
     if hero and P.Suite.Client.isForever then return false end
     local n = 1
@@ -389,6 +390,10 @@ function Page.SampleLabel(field, value, label, fields)
         return Tr("Health") .. (fields and fields.glowAbove and " >= " or " < ") .. value .. "%"
     elseif key == "activeSeconds" then
         if value and value > 0 then return label .. " " .. value end
+    elseif key == "potionItem" then
+        if value and value > 0 then
+            return label .. " (" .. (value == CDM.POTION_BEST and Tr("Best in bags") or Page.ItemLabel(value)) .. ")"
+        end
     elseif key == "castUnit" or key == "reserve" or key == "glowHero" or key == "formRule" then
         if not field.menu then
             for _, item in ipairs(field.values) do if item[1] == value then return Tr(item[2]) end end

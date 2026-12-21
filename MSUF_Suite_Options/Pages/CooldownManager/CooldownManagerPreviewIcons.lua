@@ -55,7 +55,7 @@ local function HitEnter(self)
         return
     end
     local tile = HitTile(self)
-    local state = self.dimmed and tips.unlearned or tile and tile.hidden and Page.HiddenText(tile.hiddenBy) or nil
+    local state = self.dimmed and tips.unlearned or tile and (tile.hidden and Page.HiddenText(tile.hiddenBy) or Page.PlaceText(tile)) or nil
     Page.ShowTip(self, HitName(self, tile), tips.hint, state, Page.CustomLine(self.key))
 end
 local function HitLeave(self)
@@ -511,6 +511,8 @@ local function PaintMarks(ui)
             hit.ruleOn = hidden
             hit.ruleMark:SetShown(hidden)
         end
+        local drawn = tile or hit.liveTile
+        Page.PaintPlaceBadge(hit, drawn and drawn.guestTexture, hit)
     end
 end
 local function AddOnLeft(ui, anchor, size)
