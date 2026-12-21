@@ -455,7 +455,7 @@ local LOOKS = { "activeBorder", "barColor", "barText" }
 local function Uses(map, names)
     for _, fields in pairs(map) do
         for i = 1, #names do
-            if fields[names[i]] then return true end
+            if (fields[names[i]] or "") ~= "" then return true end
         end
     end
     return false
@@ -484,6 +484,7 @@ function Settings.DecodeData(config)
         lastSpells = spells
         C.spells = CDM.Codec.DecodeSpells(spells)
         C.routedChoices, C.lookChoices = Chosen(C.spells, ROUTED), Chosen(C.spells, LOOKS)
+        C.sharedPlaces = Chosen(C.spells, { "share" }) or C.sharedPlaces and "last" or nil -- Resolve.Share
         dirty.resolve, dirty.alerts, dirty.index = true, true, true
         for i = 1, #SLOTS do
             local slot = SLOTS[i].key

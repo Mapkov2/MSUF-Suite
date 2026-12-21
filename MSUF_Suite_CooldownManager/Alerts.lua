@@ -350,6 +350,16 @@ local function Want(entry, trigger, value, channel)
     Wanted(set, "player", trigger, channel, value)
     if not entry.selfAura then Wanted(set, "target", trigger, channel, value) end
 end
+local function WantAll(entries, channel)
+    for i = 1, #entries do
+        local entry = entries[i]
+        local ov = entry.ov
+        if ov and ov ~= EMPTY and entry.src ~= "p" and entry.family ~= FAMILY.COOLDOWN then
+            Want(entry, ADDED, ov.sound, channel)
+            Want(entry, REMOVED, ov.lossSound, channel)
+        end
+    end
+end
 
 -- Returns the native id, or nil plus whether the value cannot resolve to a
 -- file at all (a SharedMedia name nobody registered). Only a refusal by the
@@ -407,15 +417,9 @@ function Alerts.SyncAuraSounds(keepFailed)
         local channel = Channel()
         for _, plan in pairs(C.plans) do
             if plan.kind ~= KIND.COOLDOWN then
-                local entries = plan.entries
-                for i = 1, #entries do
-                    local entry = entries[i]
-                    local ov = entry.ov
-                    if ov and ov ~= EMPTY and entry.src ~= "p" and entry.family ~= FAMILY.COOLDOWN then
-                        Want(entry, ADDED, ov.sound, channel)
-                        Want(entry, REMOVED, ov.lossSound, channel)
-                    end
-                end
+                WantAll(plan.entries, channel)
+                -- A buff on another one's place (Resolve.Share) keeps its own sounds.
+                WantAll(plan.guests or EMPTY, channel)
             end
         end
     end

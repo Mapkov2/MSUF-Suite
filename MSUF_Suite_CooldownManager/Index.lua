@@ -300,6 +300,13 @@ function Index.Rebuild()
                     end
                 end
             end
+            -- Buffs on another one's place (Resolve.Share) keep their events.
+            if plan.guests then
+                for _, entry in ipairs(plan.guests) do
+                    Add(byBase, entry.base, entry)
+                    Push(Index.aura, entry)
+                end
+            end
         end
     end
     Index.mixedUsable = Index.usableInterval == .1 and #Index.tintUsable > 0

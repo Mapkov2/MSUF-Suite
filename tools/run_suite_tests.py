@@ -110,6 +110,7 @@ EXTRA = {
     "suite_mover_popup_summary_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_chat_screen_coordinates_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_cdm_group_buffs_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_cdm_shared_place_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_self_target_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_native_data_refresh_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_usability_runtime_contract.lua": [[flavor] for flavor in FLAVORS],

@@ -626,7 +626,8 @@ end
 local function Fold(plan, kind, n)
     local list = plan.entries
     plan.hasTimers, plan.hasRecipients = false, false
-    local diff = plan.kind ~= kind or #list ~= n
+    local diff = plan.kind ~= kind or #list ~= n or plan.regrouped == true
+    plan.regrouped = nil
     for j = 1, n do
         local entry = tmp[j]
         if entry.timer then plan.hasTimers = true end
@@ -641,11 +642,10 @@ local function Fold(plan, kind, n)
     if diff then plan.gen = plan.gen + 1 end
     return diff
 end
--- "Send excess cooldowns to": the bar that takes a shown cooldown bar's
--- entries past Maximum icons. One hop only: the destination must be another
--- shown cooldown bar without its own overflow (no cycles, no
--- order-dependent chains); anything else routes nothing. The build and
--- the options rows (Exports) share this rule.
+-- "Send excess cooldowns to": the bar that takes a shown cooldown bar's entries
+-- past Maximum icons. One hop only: the destination must be another shown cooldown
+-- bar without its own overflow (no cycles, no order-dependent chains); anything
+-- else routes nothing. The build and the options rows (Exports) share this rule.
 function Resolve.OverflowTarget(slot)
     local i = CDM.SLOT_INDEX[slot]
     local view = i and C.views[slot]
@@ -757,6 +757,7 @@ local function Publish(shown, stage)
         end
     end
     RouteOverflow(plans)
+    if C.sharedPlaces then Resolve.Share(plans) end
     if Commit(plans, C.entries) then any = true end
     return plans, any
 end

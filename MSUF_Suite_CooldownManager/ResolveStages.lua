@@ -2,7 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local C = P.CDM
 -- Builds in parts (Resolve.parts). The options rows run a build's claims and
--- collection only (Keys, Describe). In combat a resolve runs in stages over
+-- collection only (Keys, Describe). Share groups the buffs on one place. In combat a resolve runs in stages over
 -- frames (2026-10-28 M+ trace: 56 resolves after combat catalog changes,
 -- 1.78 ms each, all in one frame): the inputs and every shown bar's keys
 -- first, then at most STEP keys per frame filled into shadows of the live
@@ -18,6 +18,7 @@ local CDM = NS.CDM
 local SLOTS = CDM.SLOTS
 local Catalog, EntryFill = C.Catalog, C.EntryFill
 local CopySet = C.Const.CopySet
+local EMPTY = C.EMPTY
 
 ------------------------------------------------------------------ options helpers
 -- Keys a bar would hold for the current spec, shown or not, unlearned
@@ -56,6 +57,128 @@ function Resolve.Describe(key, out)
     if not EntryFill.Fill(out, key) then return nil end
     out.key = key
     return out
+end
+
+------------------------------------------------------------------ shared places
+-- "Share this place": buffs that take turns on one place of a buff row or
+-- buff bar. The leader keeps the place and its look; its choice `share`
+-- names the others. They leave the bar's entries, and the leader's group or
+-- slot asks Blizzard for the auras of all of them (AuraContainers.lua): it
+-- shows the one ending first and picks the next by itself, also in combat.
+local KIND, FAMILY = CDM.KIND, CDM.FAMILY
+local at, host = {}, {}
+-- Whether one container can pick the entry for a place: one unit (no group
+-- buff, no "Player and target"), no own timer row (AuraTimers.lua) and no
+-- sound that listens to the entry's own button (Alerts.lua).
+local function OnPlace(entry, view)
+    local ids = entry.auraIDs
+    return entry.family == FAMILY.AURA and entry.src ~= "p" and (entry.unit == "player" or entry.unit == "target")
+        and ids ~= nil and next(ids) ~= nil and not C.AuraTimers.Wants(entry, view) and not C.Alerts.AuraSensor(entry)
+end
+-- host[entry]: whose place it takes, itself for a leader. The first leader
+-- of the bar wins, and a buff on another one's place leads none.
+local function Assign(list, view)
+    wipe(at)
+    wipe(host)
+    for i = 1, #list do at[list[i].key] = list[i] end
+    for i = 1, #list do
+        local entry = list[i]
+        local keys = entry.ov and entry.ov.share
+        if keys and not host[entry] and OnPlace(entry, view) then
+            for key in keys:gmatch("%S+") do
+                local mate = at[key]
+                if mate and mate ~= entry and not host[mate] and OnPlace(mate, view)
+                    and mate.unit == entry.unit and mate.auraHelpful == entry.auraHelpful then
+                    host[entry], host[mate] = entry, entry
+                end
+            end
+        end
+    end
+end
+-- Moves the followers of one staged bar to plan.guests and their leaders'
+-- mates. They keep their entry: sounds, action-bar glows and overrides
+-- still find them. regrouped: Fold counts a new grouping as a changed list.
+local function Split(plan, view)
+    local staging, guests, sign, n = plan.staging, plan.guests or {}, "", 0
+    wipe(guests)
+    wipe(host)
+    for i = 1, #staging do staging[i].mates = nil end
+    if plan.stagingKind ~= KIND.COOLDOWN then Assign(staging, view) end
+    for i = 1, #staging do
+        local entry = staging[i]
+        local leader = host[entry]
+        if leader and leader ~= entry then
+            local mates = leader.mates or {}
+            leader.mates, mates[#mates + 1], guests[#guests + 1] = mates, entry, entry
+            sign = sign .. leader.key .. ">" .. entry.key .. " "
+        else
+            n = n + 1
+            staging[n] = entry
+        end
+    end
+    for i = #staging, n + 1, -1 do staging[i] = nil end
+    plan.guests, plan.regrouped, plan.grouping = guests, (plan.grouping or "") ~= sign, sign
+end
+-- "last": no choice is left. This build gives the places back, hidden bars
+-- forget theirs, and later builds skip all of it.
+function Resolve.Share(plans)
+    local last = C.sharedPlaces == "last"
+    for i = 1, #SLOTS do
+        local slot = SLOTS[i].key
+        local plan = plans[slot]
+        if plan then
+            Split(plan, C.views[slot])
+            if last then plan.guests = nil end
+        elseif last then
+            plan = parts.PlanOf(slot)
+            plan.guests, plan.grouping, plan.regrouped = nil, nil, nil
+        end
+    end
+    if last then C.sharedPlaces = nil end
+end
+-- The same rule on a bar's keys under `choices` for the options and
+-- previews. hosts[key]: the key whose place it takes; kinds[key]: equal for
+-- buffs that can share one, nil for one that cannot.
+function Resolve.Places(keys, view, choices)
+    local list, hosts, kinds = {}, {}, {}
+    for i = 1, view.kind ~= KIND.COOLDOWN and #keys or 0 do
+        local key = keys[i]
+        local entry = Resolve.Describe(key)
+        if entry then
+            local ov = choices[key]
+            entry.ov = type(ov) == "table" and ov or EMPTY
+            entry.unit = entry.unit and EntryFill.ChosenUnit(entry.ov.auraUnit, entry.auraHelpful) or entry.unit
+            C.AuraTimers.Classify(entry)
+            list[#list + 1] = entry
+            if OnPlace(entry, view) then kinds[key] = entry.unit .. (entry.auraHelpful and "+" or "-") end
+        end
+    end
+    Assign(list, view)
+    for entry, leader in pairs(host) do hosts[entry.key] = leader.key end
+    return hosts, kinds
+end
+-- hosts of a bar as it is now; nil while no buff of it shares a place.
+function Resolve.Hosts(keys, view, choices)
+    for i = 1, #keys do
+        local ov = choices[keys[i]]
+        if type(ov) == "table" and ov.share and ov.share ~= "" then return (Resolve.Places(keys, view, choices)) end
+    end
+end
+-- A bar's keys without the buffs on another one's place: what it draws. Also
+-- their hosts, nil while no place is shared.
+function Resolve.PlaceKeys(slot, out)
+    local keys = Resolve.Keys(slot, out)
+    local hosts, n = Resolve.Hosts(keys, C.views[slot] or EMPTY, C.Choices()), 0
+    if not hosts then return keys end
+    for i = 1, #keys do
+        local key = keys[i]
+        if not hosts[key] or hosts[key] == key then
+            n = n + 1
+            keys[n] = key
+        end
+    end
+    for i = #keys, n + 1, -1 do keys[i] = nil end
+    return keys, hosts
 end
 
 ------------------------------------------------------------------ combat stages

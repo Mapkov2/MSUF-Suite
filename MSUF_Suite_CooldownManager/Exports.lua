@@ -73,6 +73,23 @@ local function StarterAuraKeys(entry)
     return keys
 end
 
+-- "Share this place" in rows: a follower names the buff whose place it takes
+-- (placeOf), that one its followers (guests) and the first one's icon.
+local function ShareRows(rows, hosts)
+    local byKey = {}
+    for i = 1, #rows do byKey[rows[i].key] = rows[i] end
+    for i = 1, #rows do
+        local row = rows[i]
+        local leader = hosts[row.key] ~= row.key and byKey[hosts[row.key]]
+        if leader then
+            local name = S.PublicText(row.name) or row.key
+            row.placeOf = S.PublicText(leader.name) or leader.key
+            leader.guests = leader.guests and leader.guests .. ", " .. name or name
+            leader.guestTexture = leader.guestTexture or row.texture or K.QUESTION_ICON
+        end
+    end
+end
+
 function S.CooldownManagerBarEntries(slot, starterAliases)
     local rows = {}
     if not CDM.SLOT_INDEX[slot] then return rows end
@@ -104,7 +121,15 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             if starterAliases then rows[#rows].starterAuraKeys = StarterAuraKeys(desc) end
         end
     end
+    local hosts = C.Resolve.Hosts(keys, view, spells)
+    if hosts then ShareRows(rows, hosts) end
     return rows
+end
+-- What the popover's "Share this place" row edits: Resolve.Places under the
+-- choices of the scope it shows.
+function S.CooldownManagerPlaces(slot, choices)
+    Cold()
+    return C.Resolve.Places(C.Resolve.Keys(slot), C.views[slot] or EMPTY, choices)
 end
 
 -- Read the active Blizzard CooldownViewer layout for this specialization.

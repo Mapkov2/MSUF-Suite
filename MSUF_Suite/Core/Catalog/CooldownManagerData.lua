@@ -83,6 +83,18 @@ end
 -- A bar's own name for the entry: up to 40 characters, no escape sequences
 -- ("|") or control characters; "" is a specialization's explicit spell name.
 local function Label(value) return type(value) == "string" and #value <= 40 and not value:find("[|%c]") end
+-- The other buffs on this buff's place, as entry keys ("b12 a345"); "" is a
+-- specialization's explicit nobody.
+CDM.SHARE_MAX = 4
+local function Mates(value)
+    if type(value) ~= "string" or #value > 17 * CDM.SHARE_MAX then return false end
+    local count = 0
+    for key in value:gmatch("%S+") do
+        count = count + 1
+        if count > CDM.SHARE_MAX or not CDM.ValidEntryKey(key) then return false end
+    end
+    return true
+end
 -- Per-spell choice values; absent (the menu's 0) is the bar's setting.
 -- timeText and stackText: 2 show, 3 hide; textTop: 2 stacks on top,
 -- 3 countdown on top (K.Choice reads 2 as yes and 3 as no).
@@ -149,6 +161,7 @@ CDM.SPELL_FIELDS = {
     glowHealth = Range(0, 99), glowAbove = Bool01, glowHero = Range(0, 2147483647), glowWithout = Bool01,
     castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,
     procSound = Sound, overrideSound = Sound, overrideSoundSpell = Range(0, 2147483647),
+    share = Mates,
 }
 -- What an absent per-spell field means where no bar setting stands behind it.
 CDM.SPELL_DEFAULTS = { stackColor = "ff5a3c", replaceAura = 0 }

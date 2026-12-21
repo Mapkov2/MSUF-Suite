@@ -161,6 +161,13 @@ local function EditorEntry(out, index, region, entry)
     tile.key, tile.family = out.keys[index], entry.family
     tile.name, tile.texture, tile.unit = K.EntryLabel(entry), entry.ov and entry.ov.icon or entry.texture, entry.unit
     tile.aura = entry.family == K.FAMILY.AURA or entry.hasAura == true
+    -- Buffs that share this place (Resolve.Share), as in the Spells list.
+    local mates, names = entry.mates or C.EMPTY, nil
+    for i = 1, #mates do
+        local name = S.PublicText(mates[i].name) or mates[i].key
+        names = names and names .. ", " .. name or name
+    end
+    tile.guests, tile.guestTexture = names, mates[1] and (Texture(mates[1]) or K.QUESTION_ICON)
 end
 
 function Preview.EditorBar(slot, out)

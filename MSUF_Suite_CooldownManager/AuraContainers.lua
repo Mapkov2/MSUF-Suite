@@ -99,6 +99,18 @@ local function FilterOf(entry, unit)
     return entry.src == "a" and entry.unit ~= "group"
         and not (entry.auraIDs and entry.auraIDs[33763]) and HELP_ANY or HELP_MINE
 end
+-- A shared place (Resolve.Share): its group or slot asks for the auras of
+-- every buff on it, from any caster once one of them does (never Lifebloom).
+local together = {}
+local function Together(entry, set, filter, unit)
+    CopySet(together, set)
+    for _, mate in ipairs(entry.mates) do
+        for id in pairs(Ids(mate) or C.EMPTY) do together[id] = true end
+        if FilterOf(mate, unit) == HELP_ANY then filter = HELP_ANY end
+    end
+    if filter == HELP_ANY and together[33763] then filter = HELP_MINE end
+    return together, filter
+end
 -- The part of an aura bar an entry takes: e.unit=="target" entries the
 -- target part; a per-spell "both" counts in the player part. Player and
 -- target auras live in two containers that cannot interleave (and Blizzard
@@ -274,7 +286,7 @@ end
 local function AddEntry(rec, k, entry, filter, set)
     local container, keys = rec.frame, rec.keys
     rec.entry[k], rec.filter[k], rec.ids[k], rec.on[k], rec.act[k] = entry, filter, CopySet({}, set), true, true
-    cand.includeSpellIDs = set
+    cand.includeSpellIDs = rec.ids[k]
     local function init(button) Init(rec, button, k) end
     if rec.fixed then
         slotOpts.candidateFilters, slotOpts.initializeFrame = cand, init
@@ -303,16 +315,17 @@ local function Build(rec, view, n)
     if parts[1] == nil then rec.look = look end
     BarChoices(rec, view)
     rec.looks = need.looks
-    local keys = rec.keys
+    local keys, unit, mark, ids = rec.keys, rec.unit, rec.mark, rec.ids
     stamp = stamp + 1
     rec.helpfulTarget = false
     for i = 1, n do
         local entry = list[i]
-        local set, filter = Ids(entry), FilterOf(entry, rec.unit)
-        if rec.unit == "target" and entry.auraHelpful then rec.helpfulTarget = true end
+        local set, filter = Ids(entry), FilterOf(entry, unit)
+        if entry.mates then set, filter = Together(entry, set, filter, unit) end
+        if unit == "target" and entry.auraHelpful then rec.helpfulTarget = true end
         local k = KeyOf(rec, entry, i)
-        rec.mark[k] = stamp
-        if rec.ids[k] then
+        mark[k] = stamp
+        if ids[k] then
             Update(rec, k, entry, filter, set)
             if not fixed and (rec.li[k] ~= entry.index or rec.lg[k] ~= rec.geo) then
                 rec.li[k], rec.lg[k] = entry.index, rec.geo
@@ -323,7 +336,7 @@ local function Build(rec, view, n)
         end
     end
     for k = 1, #keys do
-        if rec.on[k] and rec.mark[k] ~= stamp then
+        if rec.on[k] and mark[k] ~= stamp then
             rec.on[k] = false
             Apply(rec, k)
         end

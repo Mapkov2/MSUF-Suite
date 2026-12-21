@@ -251,7 +251,8 @@ function Pulse.StopBar(slot)
     if bar and bar.frame then Pulse.StopFlash(bar.frame) end
 end
 function Pulse.Aura(entry, view)
-    if view.readyPulse then Pulse.Ready(entry) end
+    -- A shared place cannot tell which of its buffs came up: no icon to show.
+    if view.readyPulse and not entry.mates then Pulse.Ready(entry) end
     local bar = view.auraFlash and C.bars[entry.slot]
     if bar and bar.frame then Pulse.Flash(bar.frame, view) end
 end
