@@ -59,7 +59,7 @@ local CLASSIC_PLACEMENT = { enemyCenterName = true, neutralCenterName = true,
     enemyLevelOffsetX = true, neutralLevelOffsetX = true, enemyLevelOffsetY = true, neutralLevelOffsetY = true }
 for _, kind in ipairs(KINDS) do CLASSIC_PLACEMENT[kind .. "LevelElite"] = true end
 local function ClassicExtra(key)
-    return CLASSIC_PLACEMENT[key] or key:match("LevelAppearance$") or key:match("BaseFillEnabled$") or key:match("BaseFillColor$")
+    return CLASSIC_PLACEMENT[key] or key:match("LevelAppearance$") or key:match("BaseFillColor$")
 end
 function Looks.Appearance(key, rule)
     if CLASSIC_PLACEMENT[key] then return P.Suite.Client.isForever == true end
@@ -109,6 +109,8 @@ function Looks.Keys()
     return keys
 end
 
+-- Each named look owns the single-color switch so a saved Classic fill cannot mask its palette.
+-- Keep the custom swatch available when the switch is off.
 -- A look choice: what choosing it on every plate type writes today (its preset's settings of that type).
 local function PresetValues(choice)
     local look = P.catalog[ID].look
@@ -117,6 +119,7 @@ local function PresetValues(choice)
     local values = {}
     for _, key in ipairs(Looks.Keys()) do
         if lookKeys[key] then values[key] = choice
+        elseif key:match("BaseFillEnabled$") then values[key] = preset[key] == true
         elseif not ClassicExtra(key) and preset[key] ~= nil then values[key] = preset[key] end
     end
     return values

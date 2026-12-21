@@ -434,7 +434,7 @@ if screenshotLook then
     end
     Check(screenshotLook.nativeStyle == nil and screenshotLook.enemyHealthWidthDelta == nil
         and screenshotLook.enemyRaidIcon == nil, "Classic changes layout or visibility")
-    Check(Looks.Values(4).enemyBaseFillEnabled == nil, "an older look must not overwrite a custom base fill")
+
 end
 -- Card pictures: the enemy with its cast and the neutral, drawn by the preview painters with the card's values.
 -- (The world's securecallfunction calls straight through: a painter error fails this contract.)
@@ -593,6 +593,29 @@ end
 local before = {}
 for _, key in ipairs(KEYS) do before[key] = P.Get(ID, key) end
 
+if classic then
+    -- A saved Classic fill can outlive the page's temporary restoration state.
+    local palettes = {}
+    for i = 2, 6 do
+        palettes[i] = {}
+        for j, plate in ipairs(page.cards[i].picture.scene.plates) do
+            palettes[i][j] = plate.sample.healthFillColor
+        end
+    end
+    Check(P.SetMany(ID, screenshotLook), "could not load saved Classic")
+    page:Refresh(true)
+    for i = 2, 6 do
+        local card = page.cards[i]
+        for j, plate in ipairs(card.picture.scene.plates) do
+            Check(plate.sample.healthFillColor == palettes[i][j], card.card.name .. " inherited Classic blue on " .. plate.editor.scope)
+        end
+        Click(card)
+        Check(not P.Get(ID, "enemyBaseFillEnabled") and not P.Get(ID, "neutralBaseFillEnabled"),
+            card.card.name .. " left the single-color override active")
+        Check(M.Undo() and Same(screenshotLook), "undo lost Classic")
+    end
+    Click(page.cards[1])
+end
 -- 3. every card.
 for index = 2, #page.cards do
     local frame = page.cards[index]
@@ -618,7 +641,8 @@ if classic then
         enemyLevelEnabled = true }
     Check(P.SetMany(ID, kept), "custom base fill not accepted")
     Click(page.cards[2])
-    Check(Same(kept), "an existing named look reset unrelated custom base fill")
+    kept.enemyBaseFillEnabled = false
+    Check(Same(kept), "a named look must disable the override but preserve the custom color")
     Click(page.cards[#page.cards])
     Check(P.Get(ID, "enemyBaseFillColor") == "3f9be2" and P.Get(ID, "enemyLevelElite") and P.Get(ID, "enemyLevelOffsetX") == 13,
         "Classic did not paint its base color and ringed level")
