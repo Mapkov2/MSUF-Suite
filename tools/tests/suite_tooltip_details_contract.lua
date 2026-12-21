@@ -22,6 +22,7 @@ local function Widget()
     function w:Hide() self.shown = false end
     function w:SetShown(value) self.shown = value == true end
     function w:IsShown() return self.shown end
+    function w:SetScript(name, handler) self[name] = handler end
     return w
 end
 
@@ -211,9 +212,9 @@ private.TooltipComparisonLayout = { OwnerMoved = function(frame)
 end }
 -- The card owns the corner hold (it knows the header and bar reach); here it adds none.
 local heldCorners = 0
-private.ItemTooltipCard = { HoldCorner = function(frame, point, x, y, nativeAnchor, place)
+private.ItemTooltipCard = { HoldCorner = function(frame, point, x, y, nativeAnchor, place, relative)
     heldCorners = heldCorners + 1
-    place(frame, point, point, x, y, nativeAnchor)
+    place(frame, point, point, x, y, nativeAnchor, relative)
 end }
 NS.Suite = S
 NS.AppearancePrimitives = { CombatGate = { Initialize = function() return {} end } }
@@ -721,8 +722,13 @@ m.config.anchor = 2
 m:Refresh()
 Check(not m.preview:IsShown() and not spec.isEnabled(), "the cursor anchor kept the fixed corner mover")
 panelPositioner(panel)
-Check(panel.points[1][1] == "LEFT" and panel.points[1][4] == 238 and panel.points[1][5] == 406,
-    "the unit tooltip used different cursor offsets or missed UI scale")
+Check(panel.points[1][1] == "BOTTOMLEFT" and panel.points[1][4] == 238 and panel.points[1][5] == 406,
+    "the unit tooltip used a different cursor corner or offsets, or missed UI scale")
+m.config.cursorPoint = 3
+panelPositioner(panel)
+Check(panel.points[1][1] == "TOPRIGHT" and panel.points[1][4] == 162 and panel.points[1][5] == 314,
+    "the unit tooltip ignored the anchor point at the cursor")
+m.config.cursorPoint = nil
 m.config.anchor = 1
 m:Refresh()
 local defaultContainer = Widget()
@@ -799,6 +805,49 @@ do
         Place(owner, item)
         Check(tooltip.anchorX == 37 and tooltip.anchorY == 31, "UI item did not use its own offsets")
     end
+    -- The anchor point at the cursor: the chosen corner follows the cursor, its offsets lead away from it.
+    local readCursor, follower = GetCursorPosition, nil
+    for _, restricted in ipairs({ false, true }) do
+        combat = restricted
+        for choice, corner in pairs({ { "BOTTOMRIGHT", -37, 31 }, [3] = { "TOPRIGHT", -37, -31 }, [4] = { "TOPLEFT", 37, -31 } }) do
+            config.uiElementCursorPoint = choice
+            Place(owner, item)
+            local placed = tooltip.points[1]
+            follower = placed[2]
+            Check(tooltip.anchor == "ANCHOR_NONE" and #tooltip.points == 1 and placed[1] == corner[1] and placed[4] == corner[2]
+                and placed[5] == corner[3], "a UI item at the cursor ignored its anchor point " .. corner[1])
+            local at = follower.points[#follower.points]
+            Check(follower ~= UIParent and follower:IsShown() and at[2] == UIParent and at[4] == 100 and at[5] == 180,
+                "the anchor point does not sit at the cursor")
+        end
+    end
+    tooltip:Show()
+    GetCursorPosition = function() return 240, 300 end
+    follower:OnUpdate()
+    local moved = follower.points[#follower.points]
+    Check(moved[4] == 120 and moved[5] == 150 and tooltip.points[1][2] == follower, "the tooltip did not follow the cursor")
+    local writes = #follower.points
+    follower:OnUpdate()
+    Check(#follower.points == writes, "a resting cursor moved the tooltip again")
+    config.uiElementCursorPoint = 2
+    tooltips.Run(item.type, tooltip, item)
+    Check(tooltip.anchor == "ANCHOR_CURSOR_RIGHT" and tooltip.anchorX == 37 and not tooltip.points[1] and not follower:IsShown(),
+        "the bottom left corner lost the client's own cursor anchor")
+    config.uiElementCursorPoint = 4
+    Place(owner, item)
+    tooltip:Hide()
+    follower:OnUpdate()
+    Check(not follower:IsShown(), "the cursor was still followed after the tooltip closed")
+    GetCursorPosition, config.uiElementCursorPoint = readCursor, nil
+    config.uiElementAnchor = 4
+    for direction, corner in ipairs({ "BOTTOMRIGHT", "BOTTOMLEFT", "TOPRIGHT", "TOPLEFT" }) do
+        config.uiElementDirection = direction
+        Place(owner, item)
+        local placed = tooltip.points[1]
+        Check(placed[1] == corner and placed[2] == UIParent and math.abs(placed[4]) == 37 and math.abs(placed[5]) == 31,
+            "a UI item ignored its anchor point " .. corner)
+    end
+    config.uiElementAnchor, config.uiElementDirection = 3, nil
     tooltip.primaryInfo = { getterName = "GetWorldCursor" }
     Place(UIParent, item)
     Check(tooltip.points[1][1] == "TOP" and tooltip.anchor == "ANCHOR_NONE", "native world-cursor data was mistaken for an unknown owner")

@@ -857,6 +857,58 @@ do
     assert(Nav.SelectPart("anchor"), "Default position cannot be selected")
     Refresh()
     assert(preview.cursorMarker and preview.cursorMarker:IsShown(), "the cursor mode draws no cursor")
+    -- The anchor point at the cursor: one row for the cursor's and the fixed corner, and the preview hangs the
+    -- tooltip from that corner. An arrow press moves the tooltip that way, whichever corner it hangs from.
+    local function PointRow(rule)
+        return P.RuleRow(mod.page, "tooltipDetails", Rows.Rule("tooltipDetails:" .. rule), nil, "point")
+    end
+    assert(mod.adapter.HostLabels["tooltipDetails:growth"] == mod.adapter.HostLabels["tooltipDetails:cursorPoint"],
+        "search lists the Anchor point row twice")
+    for _, case in ipairs({ { "all", "default", "anchor", 2, "growth", "cursorPoint", "cursorX", "cursorY" },
+        { "item", "uiElement", "uiElementAnchor", 3, "uiElementDirection", "uiElementCursorPoint", "uiElementX", "uiElementY" } }) do
+        local kind, source, mode, cursor, fixed, point, xKey, yKey = unpack(case)
+        local saved = Suite.CopyValue(details)
+        Kind(kind)
+        assert(Nav.SelectPart("position"), "the Anchor part cannot be selected")
+        Refresh()
+        -- A reset or an undo writes the position without its row.
+        for _, value in ipairs({ cursor + 1, 1, cursor }) do
+            details[mode] = value
+            P.Refresh()
+            Refresh()
+            assert(Current() == "position", "a position " .. value .. " set elsewhere closed the Anchor part")
+        end
+        -- Every position choice keeps the Anchor part open, also one that takes the preview's handle away.
+        local places = PointRow(mode)
+        for _, value in ipairs({ cursor, cursor + 1, 1, cursor }) do
+            places.set(value)
+            Refresh()
+            assert(Current() == "position" and preview.positionSource == source, "position " .. value .. " closed the Anchor part")
+        end
+        local row = PointRow(fixed)
+        assert(row.label == P.Tr("Anchor point") and row.get() == 2, "the row does not show the cursor's bottom left corner")
+        for choice, corner in ipairs({ { "BOTTOMRIGHT", -1, 1 }, { "BOTTOMLEFT", 1, 1 }, { "TOPRIGHT", -1, -1 }, { "TOPLEFT", 1, -1 } }) do
+            row.set(choice)
+            Refresh()
+            assert(details[point] == choice and details[fixed] == 1, "the cursor's corner overwrote the fixed corner")
+            local own, relative, at = preview.cursorMarker:GetPoint(1)
+            assert(own == "TOPLEFT" and relative == preview.frame and at == corner[1], "the preview's cursor is not at " .. corner[1])
+            local x, y = details[xKey], details[yKey]
+            assert(preview.kit:Selected() == preview.anchorSurface and preview.kit:Nudge(3, 2) and details[xKey] == x + 3 * corner[2]
+                and details[yKey] == y + 2 * corner[3], "an arrow press moved the tooltip the wrong way at " .. corner[1])
+        end
+        local fixedKey, pointKey = "tooltipDetails:" .. fixed, "tooltipDetails:" .. point
+        assert(Registry.RowId(Registry.Setting(fixedKey), fixedKey) == Registry.RowId(Registry.Setting(pointKey), pointKey),
+            "the two corners do not share one row")
+        local current, default = Rows.ResetValues(pointKey)
+        assert(Rows.Changed(pointKey) and current == 4 and default == 2, "the changed corner has no way back to bottom left")
+        assert(Rows.Reset({ fixedKey, pointKey }) and details[point] == 2, "the reset left the cursor's corner")
+        details[mode] = cursor + 1
+        row.set(4)
+        assert(details[fixed] == 4 and details[point] == 2, "the fixed corner overwrote the cursor's corner")
+        for key, value in pairs(saved) do details[key] = value end
+        P.Refresh()
+    end
     -- UX12 E40: the fixed corner moves in MSUF Edit Mode (host toolbar); the preview toolbar has no own mover.
     Kind("all")
     assert(preview.toolbar.actions.move == nil, "All tooltips still has its own Move in Edit Mode")
@@ -1112,6 +1164,27 @@ do
             end
         end
     end
+    -- A placement choice that only one Position uses ("tooltipDetails:uiElementAnchor=4") greys under every other one.
+    local saved, checked = Suite.CopyValue(details), 0
+    details.enabled = true
+    for _, part in ipairs(Registry.Parts()) do
+        for _, kind in ipairs(Registry.KINDS) do
+            for _, group in ipairs(Registry.GroupsFor(part, kind)) do
+                for _, key in ipairs(Registry.SettingsFor(part, group, kind)) do
+                    local requires = Registry.Setting(key).requires
+                    local mode, wanted = (requires or ""):match("^tooltipDetails:(%a+)=([%d|]+)$")
+                    for value in ipairs(mode and P.catalog.tooltipDetails.rules[mode].choices or {}) do
+                        details[mode] = value
+                        assert(P.RuleEnabled("tooltipDetails", Rows.Rule(key)) == (("|" .. wanted .. "|"):find("|" .. value .. "|", 1, true) ~= nil),
+                            "E6: " .. key .. " does not follow " .. requires .. " at " .. value)
+                        checked = checked + 1
+                    end
+                end
+            end
+        end
+    end
+    assert(checked > 0, "E6: no placement choice was checked")
+    for key, value in pairs(saved) do details[key] = value end
     assert(P.catalog.tooltipIDs.rules.idModifier.label == "Key for tooltip IDs",
         "E6: the ID key does not say what it reveals")
     -- E13: the Resource bar's switch is the parts list's switch only (no second "Resource bar" row in Basics).

@@ -104,6 +104,16 @@ local corners = {
     { "TOPRIGHT", -1, -1 }, { "TOPLEFT", 1, -1 },
 }
 
+-- The key an "Anchor point" row edits now: the cursor's corner while its position is Cursor, else its own key.
+local cursorKeys = { growth = { mode = "anchor", cursor = 2, key = "cursorPoint" } }
+for _, source in ipairs(Positions.sources) do
+    cursorKeys[source.direction] = { mode = source.mode, cursor = 3, key = source.point }
+end
+function View.PointKey(key)
+    local point = cursorKeys[key]
+    return point and P.Get(ID, point.mode) == point.cursor and point.key or key
+end
+
 function View.Mode(preview, read)
     read = read or P.Get
     local global = P.TooltipAnchorMode(read)
@@ -165,6 +175,12 @@ local function Projection(preview)
     return roomX / (rules[x].max * divisor), roomY / (rules[y].max * divisor), corner
 end
 
+-- The tooltip corner at the cursor and the signs its offsets carry (positive = away from the cursor).
+local function CursorCorner(preview)
+    local source = preview.anchorSource
+    return corners[P.PreviewValue(ID, source and source.point or "cursorPoint")] or corners[2]
+end
+
 local function ParentSide(preview)
     return Positions.sides[P.PreviewValue(ID, preview.anchorSource.side)] or Positions.sides[1]
 end
@@ -180,9 +196,9 @@ local function HostAnchor(preview)
     return host and host.GetUnitFrameTooltipSetting("unitTooltipAnchor") or nil
 end
 
--- The cursor of the cursor modes: the tooltip's bottom-left corner sits at the cursor plus the
--- offsets (ANCHOR_CURSOR_RIGHT), so the marker stays put while the offsets move the frame.
-local function PlaceCursor(preview, shown, dx, dy)
+-- The cursor of the cursor modes: the tooltip's `point` sits at the cursor plus the offsets, so the marker
+-- stays put while the offsets move the frame.
+local function PlaceCursor(preview, shown, point, dx, dy)
     local cursor = preview.cursorMarker
     if not cursor and not shown then return end
     if not cursor then
@@ -194,12 +210,12 @@ local function PlaceCursor(preview, shown, dx, dy)
     cursor:SetShown(shown)
     if not shown then return end
     cursor:ClearAllPoints()
-    cursor:SetPoint("TOPLEFT", preview.frame, "BOTTOMLEFT", -dx, -dy)
+    cursor:SetPoint("TOPLEFT", preview.frame, point, -dx, -dy)
 end
 
 local function PlaceUnanchored(preview, frame, scale, footer)
     local host = HostAnchor(preview)
-    PlaceCursor(preview, host == "CURSOR", 0, 0)
+    PlaceCursor(preview, host == "CURSOR", "BOTTOMLEFT", 0, 0)
     if host and host ~= "CURSOR" then
         -- MSUF's fixed position and Blizzard's default both sit in a screen corner.
         P.PreviewCanvas.Anchor(preview.viewZoom, frame, "BOTTOMRIGHT", preview.stage, "BOTTOMRIGHT", -12 / scale, (12 + footer) / scale, scale)
@@ -217,7 +233,9 @@ function View.Place(preview, x, y)
     if not preview.anchorMode then return PlaceUnanchored(preview, frame, scale, footer) end
     local sx, sy, corner = Projection(preview)
     if x == nil then x, y = View.Read(preview) end
-    PlaceCursor(preview, preview.anchorMode == 2, x * sx, y * sy)
+    local cursor = preview.anchorMode == 2 and CursorCorner(preview)
+    if cursor then x, y = x * cursor[2], y * cursor[3] end
+    PlaceCursor(preview, cursor ~= false, cursor and cursor[1], x * sx, y * sy)
     if corner then
         P.PreviewCanvas.Anchor(preview.viewZoom, frame, corner[1], preview.stage, corner[1],
             corner[2] * (12 + math.abs(x) * sx) / scale,
@@ -252,9 +270,11 @@ function View.WriteScale(preview, value)
     return P.Set("tooltipVisibility", "scale", View.ClampScale(value))
 end
 
-function View.Drag(preview, dx, dy)
+-- The offsets after a move of (dx, dy) on the canvas, or of that many units (`units`).
+function View.Drag(preview, dx, dy, units)
     local x, y = View.Read(preview)
     local sx, sy, corner = Projection(preview)
+    if units then sx, sy = 1, 1 end
     local xKey, yKey = View.Keys(preview)
     local rules = P.catalog[ID].rules
     if corner then
@@ -266,6 +286,9 @@ function View.Drag(preview, dx, dy)
             local side = ParentSide(preview)
             if side[1] == "RIGHT" then dx = -dx end
             if side[1] == "TOP" then dy = -dy end
+        elseif preview.anchorMode == 2 then
+            local cursor = CursorCorner(preview)
+            dx, dy = dx * cursor[2], dy * cursor[3]
         end
         x = Clamp(x + dx / sx, rules[xKey].min, rules[xKey].max)
         y = Clamp(y + dy / sy, rules[yKey].min, rules[yKey].max)

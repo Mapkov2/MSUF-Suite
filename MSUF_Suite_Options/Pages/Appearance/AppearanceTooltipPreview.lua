@@ -344,14 +344,12 @@ local function BindAnchorHandle(preview, key, button)
     button.open = function() return Open(preview, button.spec) end
     button:Hide()
     preview.kit:Add(key, button, function() return ReadAnchor(preview) end, function(x, y, dragged)
-        if dragged then
-            if not (preview.dragProfile and preview.dragProfile() and preview.dragMode == Position.Mode(preview)) then
-                return false
-            end
-            local startX, startY = ReadAnchor(preview)
-            x, y = DragAnchor(preview, x - startX, y - startY)
+        if dragged and not (preview.dragProfile and preview.dragProfile() and preview.dragMode == Position.Mode(preview)) then
+            return false
         end
-        return WriteAnchor(preview, x, y)
+        -- An arrow press moves the tooltip on screen as a drag does, by one unit a step.
+        local startX, startY = ReadAnchor(preview)
+        return WriteAnchor(preview, DragAnchor(preview, x - startX, y - startY, not dragged))
     end, {
         can = function() return Movable(preview, button) end,
         scale = function() return preview.stage:GetEffectiveScale() end,
@@ -574,8 +572,9 @@ local function RefreshAnchorMode(preview, sampling)
         and (sampling or preview.anchorSurface:IsShown() == Position.CanMove(preview)) then return end
     preview.anchorMode, preview.anchorSource, preview.lastSource, preview.anchorEditor = mode, source, preview.positionSource, layout
     if not sampling then
-        preview.anchorSurface:SetShown(Position.CanMove(preview))
-        if Position.IsAnchor(preview, preview.kit:Selected()) then preview.kit:Release() end
+        local movable = Position.CanMove(preview)
+        preview.anchorSurface:SetShown(movable)
+        if not movable and Position.IsAnchor(preview, preview.kit:Selected()) then preview.kit:Release() end
     end
     Layout.Place(preview)
 end

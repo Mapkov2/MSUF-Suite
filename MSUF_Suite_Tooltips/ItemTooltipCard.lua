@@ -270,21 +270,21 @@ end
 local function PlaceCorner(tip, corner, nativeAnchor)
     local top, bottom = Reach(tip)
     corner.placedY = corner.y + (corner.top and -top or bottom)
-    corner.place(tip, corner.point, corner.point, corner.x, corner.placedY, nativeAnchor)
+    corner.place(tip, corner.point, corner.point, corner.x, corner.placedY, nativeAnchor, corner.relative)
 end
 
--- place(tip, point, relativePoint, x, y, nativeAnchor) anchors to UIParent.
-function Card.HoldCorner(tip, point, x, y, nativeAnchor, place)
+-- place(tip, point, relativePoint, x, y, nativeAnchor, relative) anchors to `relative` (default UIParent).
+function Card.HoldCorner(tip, point, x, y, nativeAnchor, place, relative)
     local corner = corners[tip] or {}
     corners[tip] = corner
-    corner.point, corner.x, corner.y, corner.place = point, x, y, place
+    corner.point, corner.x, corner.y, corner.place, corner.relative = point, x, y, place, relative or UIParent
     corner.top = point == "TOPLEFT" or point == "TOPRIGHT"
     PlaceCorner(tip, corner, nativeAnchor)
 end
 
 local function Holds(tip, corner)
     local point, relative, _, x, y = Safety.Call(tip, "GetPoint", 1)
-    return Safety.Public(point) and point == corner.point and Safety.Public(relative) and relative == UIParent
+    return Safety.Public(point) and point == corner.point and Safety.Public(relative) and relative == corner.relative
         and Safety.Public(x) and Safety.Public(y) and type(x) == "number" and type(y) == "number"
         and math.abs(x - corner.x) < .01 and math.abs(y - corner.placedY) < .01
 end

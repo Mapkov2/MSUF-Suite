@@ -229,7 +229,9 @@ Data[#Data + 1] = function(B, ALL)
             { prefix .. "Anchor", bits, SOURCES, basics = true, requires = "tooltipDetails:enabled=true", hint = "T2" },
             { prefix .. "X", bits, PREVIEW, geometry = "x" },
             { prefix .. "Y", bits, PREVIEW, geometry = "y" },
-            { prefix .. "Direction", bits, PREVIEW, basics = true, anchor = "corner", requires = prefix .. "Anchor=4" } }
+            { prefix .. "Direction", bits, PREVIEW, basics = true, anchor = "corner", control = id .. "Point",
+                requires = prefix .. "Anchor=3|4" },
+            { prefix .. "CursorPoint", bits, PREVIEW, control = id .. "Point" } }
         for index = 1, select("#", ...) do group[#group + 1] = (select(index, ...)) end
         return group
     end
@@ -259,7 +261,9 @@ Data[#Data + 1] = function(B, ALL)
             { "tooltipDetails:anchor", SH, LAYOUT, basics = true, requires = "tooltipDetails:enabled=true", hint = "T2" },
             { "tooltipDetails:cursorX", SH, PREVIEW, geometry = "x" },
             { "tooltipDetails:cursorY", SH, PREVIEW, geometry = "y" },
-            { "tooltipDetails:growth", SH, LAYOUT, basics = true, anchor = "corner", requires = "tooltipDetails:anchor=3" },
+            { "tooltipDetails:growth", SH, LAYOUT, basics = true, anchor = "corner", label = "Anchor point", control = "defaultPoint",
+                searchWords = "Fixed corner / growth direction", requires = "tooltipDetails:anchor=2|3" },
+            { "tooltipDetails:cursorPoint", SH, LAYOUT, control = "defaultPoint" },
             { "tooltipDetails:fixedX", SH, PREVIEW, geometry = "x", editMode = true },
             { "tooltipDetails:fixedY", SH, PREVIEW, geometry = "y", editMode = true },
         },

@@ -188,11 +188,16 @@ Tooltips.Module("tooltipDetails", {
 Tooltips.Add("tooltipDetails", { key = "unitContentOrder", default = "", maxLength = 80, hidden = true })
 Tooltips.Add("tooltipDetails", { key = "creatureContentOrder", default = "", maxLength = 48, hidden = true })
 Tooltips.Add("tooltipDetails", { key = "itemContentOrder", default = "", maxLength = 32, hidden = true })
+-- The tooltip's corner at the cursor. Bottom left is where the client's own cursor anchor puts it.
+local function CursorPoint(key)
+    return Choice(key, "Anchor point", 2, { "Bottom right", "Bottom left", "Top right", "Top left" })
+end
 local HIDDEN_LINE = "Blanks the text; text the game keeps private is never changed."
 B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
     Choice("anchor", "General tooltip anchor", 1, { "Blizzard", "Cursor", "Fixed screen corner" }),
     Number("cursorX", "Cursor X offset", 16, -500, 500),
     Number("cursorY", "Cursor Y offset", 16, -500, 500),
+    CursorPoint("cursorPoint"),
     Choice("growth", "Fixed corner / growth direction", 1,
         { "Bottom right / up left", "Bottom left / up right", "Top right / down left", "Top left / down right" }),
     Number("fixedX", "Fixed X offset", -24, -4000, 4000),
@@ -234,6 +239,8 @@ do
     -- MSUF Edit Mode places the fixed-corner tooltip; the offsets stay for its
     -- mover, profile import and undo.
     rules.fixedX.hidden, rules.fixedY.hidden = true, true
+    -- One "Anchor point" row edits growth (fixed corner) or cursorPoint (cursor), whichever the position uses.
+    rules.cursorPoint.hidden = true
     rules.inspectHovered.enableKey = "itemLevel"
     -- Menu switches ask this before turning it on (Controls.lua P.RuleRow); imports and presets never ask.
     rules.inspectHovered.costly = "Inspect hovered players?\n\nEach time you hover another player, the Suite asks the server"
@@ -244,7 +251,7 @@ do
     rules.selfTarget.enableKey = "target"
     rules.cursorX.requiresChoice = { key = "anchor", values = { [2] = true } }
     rules.cursorY.requiresChoice = { key = "anchor", values = { [2] = true } }
-    rules.growth.requiresChoice = { key = "anchor", values = { [3] = true } }
+    rules.growth.requiresChoice = { key = "anchor", values = { [2] = true, [3] = true } }
     -- WoW Forever loads no Mythic+ (Blizzard_ChallengesUI: standard, mists); every other detail
     -- uses APIs and tooltip data Forever shares with Retail (Gethe forever d3c9f5a2).
     if NS.Client.isForever then rules.mythicForces.hidden = true end
@@ -259,11 +266,22 @@ for _, source in ipairs(NS.TooltipPositions.sources) do
     sourceRows[#sourceRows + 1] = Number(source.y, "Vertical offset", 12, -500, 500)
     sourceRows[#sourceRows + 1] = Choice(source.direction, "Anchor point", 1,
         { "Bottom right", "Bottom left", "Top right", "Top left" })
+    sourceRows[#sourceRows + 1] = CursorPoint(source.point)
     sourceRows[#sourceRows + 1] = Choice(source.side, "Side of UI element", 1,
         { "Right", "Left", "Above", "Below" })
 end
 B.Section("tooltipDetails", "tooltip_details", "Tooltip details", sourceRows)
-for _, row in ipairs(sourceRows) do NS.SuiteCatalog.tooltipDetails.rules[row.key].hidden = true end
+do
+    local rules = NS.SuiteCatalog.tooltipDetails.rules
+    for _, row in ipairs(sourceRows) do rules[row.key].hidden = true end
+    -- Like growth above: the corner counts at the cursor and in a fixed screen corner, the side at a UI element.
+    for _, source in ipairs(NS.TooltipPositions.sources) do
+        rules[source.direction].requiresChoice = { key = source.mode, values = { [3] = true, [4] = true } }
+        if rules[source.mode].choices[5] then
+            rules[source.side].requiresChoice = { key = source.mode, values = { [5] = true } }
+        end
+    end
+end
 B.Module("popupAttention", {
     title = "Dialogs and loot toasts",
     description = "A Suite look, font and position for Blizzard dialogs, resurrection offers and loot toasts.",

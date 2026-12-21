@@ -14,7 +14,7 @@ Suite.TooltipPositions = Positions
 for _, source in ipairs(Positions.sources) do
     local id = source.id
     source.mode, source.x, source.y = id .. "Anchor", id .. "X", id .. "Y"
-    source.direction, source.side = id .. "Direction", id .. "Side"
+    source.direction, source.side, source.point = id .. "Direction", id .. "Side", id .. "CursorPoint"
     Positions.byID[id] = source
 end
 

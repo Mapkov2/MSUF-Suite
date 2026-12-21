@@ -30,7 +30,7 @@ local function FollowSource(row, source)
         write(value)
         local preview = P.TooltipsPage.preview
         if preview and preview.root:IsVisible() and not P.Combat() and P.TooltipPreview.AnchorEditing(preview) then
-            P.TooltipPositionPreview.SelectSource(preview, source)
+            P.TooltipsPage.EditSource(source)
         end
     end
 end
@@ -39,11 +39,13 @@ local BaseRuleRow = P.RuleRow
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     local module, field, host = rule._tooltipModule, rule._tooltipCard, rule._tooltipHost
     if module then
-        local row = BaseRuleRow(pageKey, module, rule, keyFn, sectionId)
+        local row = BaseRuleRow(pageKey, module, rule, keyFn or P.TooltipPositionPreview.PointKey, sectionId)
         local source = row and P.TooltipPositionPreview.SourceOfKey(rule._tooltipKey)
         if source then FollowSource(row, source) end
         if row and rule._tooltipKey == "tooltipDetails:inspectHovered" then
             row.label = Tr("Inspect hovered players for item level")
+        elseif row and rule._tooltipKey == "tooltipDetails:growth" then
+            row.label = Tr("Anchor point")
         end
         return row
     end
@@ -112,6 +114,11 @@ function rows.Changed(key)
     local look, module, name = ModuleLook(key)
     if not module or P.Available(module) ~= true or not P.Edited(module, name) then return false end
     return not SameValue(P.Get(module, name), look)
+end
+function rows.ResetValues(key)
+    if Own(key) then return P.Get(ID, key), baseLook(key) end
+    local default, module, name = ModuleLook(key)
+    if module then return P.Get(module, name), default end
 end
 function rows.LookValue(key)
     if Own(key) then return baseLook(key) end
@@ -366,7 +373,8 @@ function adapter.ReasonText(reason)
 end
 
 ------------------------------------------------------------------ search
-adapter.HostLabels = setmetatable({}, { __index = function(_, key) return Keys.Label(key) end })
+-- growth has its row's name, so its one search entry also holds cursorPoint.
+adapter.HostLabels = setmetatable({ ["tooltipDetails:growth"] = "Anchor point" }, { __index = function(_, key) return Keys.Label(key) end })
 adapter.LinkLabels = adapter.HostLabels
 function adapter.HostAvailable(key) return not Own(key) and Keys.Available(key) end
 -- The Look preset is a hidden catalog rule with a row here.

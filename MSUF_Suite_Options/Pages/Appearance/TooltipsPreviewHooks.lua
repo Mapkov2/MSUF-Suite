@@ -102,6 +102,12 @@ end
 
 function adapter.Select(ui, part) return SelectPart(ui, part) end
 
+-- The Anchor part stays open and shows `source`, whose position just changed.
+function Page.EditSource(source)
+    Page.preview.positionSource = source
+    SelectPart(mod.nav.ui, registry.Part(POSITION))
+end
+
 function adapter.GroupHandle(_, partKey)
     local preview = Page.preview
     local part = partKey and registry.Part(partKey)
@@ -244,8 +250,11 @@ local function Hooks(shell, host)
     function host.Refresh(preview)
         local selected = preview.kit:Selected()
         if not Page.selecting and selected ~= Page.lastSelected then
+            -- A position without offsets takes the frame's handle away; its part stays open.
+            local anchor = preview.anchorSurface
+            local lost = not selected and Page.lastSelected == anchor and not anchor:IsShown()
             Page.lastSelected = selected
-            shell.inspectedKey = nil
+            shell.inspectedKey = lost and POSITION or nil
             FollowScope(preview, selected)
             shell:Paint()
             if not P.Combat() and preview.root:IsVisible() and LinesChanged(preview, host.LinesInspected()) then

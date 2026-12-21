@@ -899,6 +899,14 @@ do
     local headerReach = card.height - 28
     API.HoldCorner(GameTooltip, "TOPRIGHT", -24, -24, nil, Place)
     assert(headerReach > 0 and GameTooltip.anchor[5] == -24 - headerReach, "the card header reached above a top corner")
+    -- A card at the cursor hangs from the frame that follows it and keeps that frame when its bars settle.
+    local cursor = {}
+    API.HoldCorner(GameTooltip, "BOTTOMRIGHT", -16, 16, nil, function(tip, point, relativePoint, x, y, _, relative)
+        tip:SetPoint(point, relative, relativePoint, x, y)
+    end, cursor)
+    depth = 20
+    API.ReachChanged(GameTooltip)
+    assert(GameTooltip.anchor[2] == cursor and GameTooltip.anchor[5] == 36, "the bars at the cursor did not lift the card")
     GameTooltip:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 5, 5)
     depth = 40
     API.ReachChanged(GameTooltip)

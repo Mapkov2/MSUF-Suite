@@ -12,7 +12,7 @@ local CARD = "skin:theme.tooltipLayout."
 local function Card(fields) return (fields:gsub("(%S+)", CARD .. "%1")) end
 
 local function Source(id, extra)
-    return ("tooltipDetails:%sAnchor tooltipDetails:%sDirection%s"):format(id, id, extra or "")
+    return ("tooltipDetails:%sAnchor tooltipDetails:%sDirection tooltipDetails:%sCursorPoint%s"):format(id, id, id, extra or "")
 end
 
 local LINES = "tooltipDetails:titles tooltipDetails:hideRealm tooltipDetails:hideFaction tooltipDetails:hideGuild "
@@ -70,7 +70,7 @@ P.TooltipsHomesData = {
         background = { ["Color"] = Card("fillColor"), ["Texture"] = Card("backgroundTexture"),
             ["Gradient"] = Card("paletteGradient endColor paletteDirection") },
         position = {
-            ["Where they appear"] = "tooltipDetails:anchor tooltipDetails:growth",
+            ["Where they appear"] = "tooltipDetails:anchor tooltipDetails:growth tooltipDetails:cursorPoint",
             ["Units in the world"] = Source("worldUnit"),
             ["Objects in the world"] = Source("worldObject"),
             ["Unit frames"] = Source("unitFrame", " tooltipDetails:unitFrameSide general.unitTooltipAnchor general.unitTooltipProvider"),

@@ -437,6 +437,43 @@ local function AnchorCorner(frame, nativeAnchor, source)
     Card.HoldCorner(frame, point, x * ratio, y * ratio, nativeAnchor, FixedPoint)
 end
 
+-- The client's cursor anchor puts only the bottom left corner at the cursor (with offsets). Any other corner
+-- hangs from this frame, which follows the cursor while its tooltip is open.
+local NATIVE_CURSOR = CORNERS[2]
+local follower
+
+local function CursorCorner(source)
+    return CORNERS[M.config[source and source.point or "cursorPoint"]] or NATIVE_CURSOR
+end
+
+local function Follow(self)
+    local x, y = GetCursorPosition()
+    if x == self.x and y == self.y or not S.Finite(x) or not S.Finite(y) then return end
+    local scale = UIParent:GetEffectiveScale()
+    self.x, self.y = x, y
+    self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+end
+
+local function FollowWhileShown(self)
+    local shown = self.tip:IsShown()
+    if S.Public(shown) and shown then Follow(self) else self:Hide() end
+end
+
+local function AnchorCursor(t, corner, x, y, nativeAnchor)
+    local root, scale = AnchorScales(t)
+    if not root then return end
+    if not follower then
+        follower = S.CreateFrame("Frame", nil, UIParent)
+        follower:SetSize(1, 1)
+        follower:SetScript("OnUpdate", FollowWhileShown)
+    end
+    follower.tip = t
+    Follow(follower)
+    follower:Show()
+    local ratio = root / scale
+    Card.HoldCorner(t, corner.point, corner.x * x * ratio, corner.y * y * ratio, nativeAnchor, FixedPoint, follower)
+end
+
 local function SharedAnchor()
     return M.active and (M.config.anchor == 2 or M.config.anchor == 3)
 end
@@ -471,6 +508,7 @@ local function RestoreDefaultAfterRelativeAnchor(t, anchor)
 end
 
 local function ApplyAnchor(t, source, owner, hostUnit)
+    if follower and follower.tip == t then follower:Hide() end
     local config = M.config
     local override = source and config[source.mode]
     if not override or override <= 1 then source = nil end
@@ -488,6 +526,8 @@ local function ApplyAnchor(t, source, owner, hostUnit)
     if mode == 2 then
         relativeOwners[t] = nil
         local x, y = config[source and source.x or "cursorX"], config[source and source.y or "cursorY"]
+        local corner = CursorCorner(source)
+        if corner ~= NATIVE_CURSOR then return AnchorCursor(t, corner, x, y, anchor) end
         if anchor == "ANCHOR_CURSOR_RIGHT" and S.Public(anchorX) and S.Public(anchorY)
             and anchorX == x and anchorY == y then return end
         if anchor ~= "ANCHOR_CURSOR_RIGHT" then t:ClearAllPoints() end
@@ -583,7 +623,8 @@ local function AnchorUnitPanel(panel, owner)
         local root, scale = AnchorScales(panel)
         local ox, oy = M.config[source and source.x or "cursorX"], M.config[source and source.y or "cursorY"]
         if root and S.Finite(x) and S.Finite(y) then
-            FixedPoint(panel, "LEFT", "BOTTOMLEFT", (x + ox * root) / scale, (y + oy * root) / scale)
+            local corner = CursorCorner(source)
+            FixedPoint(panel, corner.point, "BOTTOMLEFT", (x + corner.x * ox * root) / scale, (y + corner.y * oy * root) / scale)
         end
         return
     end
