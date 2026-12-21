@@ -17,8 +17,6 @@ local fetched, eff, defaultOrder, issecret = parts.fetched, parts.eff, parts.def
 local Flag = Catalog.Flag
 local type, wipe = type, C.wipe
 local SLICE, RESTARTS = 20, 2
-local FIELDS = { "spell", "override", "tooltip", "equipSlot", "spellCategory", "selfAura", "hasAura", "charges", "known",
-    "defaultCategory", "groupAura" }
 local pass = Catalog.pass
 pass.ids, pass.cats, pass.order, pass.seen = {}, {}, {}, {}
 pass.total, pass.at, pass.kept, pass.restarts = 0, 0, 0, 0
@@ -77,7 +75,7 @@ end
 local function Land()
     local reusable, tag, guide, layout = Start()
     local records, order, n = Catalog.records, pass.order, pass.kept
-    local moved, reordered = false, false
+    local moved, reordered, details = false, false, false
     for i = 1, n do
         local id = order[i]
         local shadow, rec = shadows[id], records[id]
@@ -86,15 +84,22 @@ local function Land()
             records[id] = rec
             moved = true
         end
-        for f = 1, #FIELDS do
-            local field = FIELDS[f]
-            local value = shadow[field]
-            if rec[field] ~= value then
-                rec[field] = value
-                moved = true
-            end
+        -- Only these fields feed the base index, equipment watch or bar lists.
+        -- Compare the live record here, since an override can restart a pass.
+        if rec.spell ~= shadow.spell or rec.equipSlot ~= shadow.equipSlot
+            or rec.defaultCategory ~= shadow.defaultCategory or rec.known ~= shadow.known then
+            rec.spell, rec.equipSlot = shadow.spell, shadow.equipSlot
+            rec.defaultCategory, rec.known = shadow.defaultCategory, shadow.known
+            moved = true
         end
-        if rec.linked ~= shadow.linked and CopyLinked(rec, shadow.linked) then moved = true end
+        if rec.override ~= shadow.override or rec.tooltip ~= shadow.tooltip
+            or rec.spellCategory ~= shadow.spellCategory or rec.selfAura ~= shadow.selfAura
+            or rec.hasAura ~= shadow.hasAura or rec.charges ~= shadow.charges or rec.groupAura ~= shadow.groupAura then
+            rec.override, rec.tooltip, rec.spellCategory = shadow.override, shadow.tooltip, shadow.spellCategory
+            rec.selfAura, rec.hasAura, rec.charges, rec.groupAura = shadow.selfAura, shadow.hasAura, shadow.charges, shadow.groupAura
+            details = true
+        end
+        if rec.linked ~= shadow.linked and CopyLinked(rec, shadow.linked) then details = true end
         fetched[id], eff[id] = true, shadow.defaultCategory
         if defaultOrder[i] ~= id then reordered = true end
         defaultOrder[i] = id
@@ -102,7 +107,7 @@ local function Land()
     if #defaultOrder ~= n then reordered = true end
     for i = #defaultOrder, n + 1, -1 do defaultOrder[i] = nil end
     pass.on = false
-    return parts.Finish(moved, reordered, reusable, tag, guide, layout)
+    return parts.Finish(moved, reordered, reusable, tag, guide, layout, details)
 end
 
 -- One slice per call: nil while the pass reads, true and whether the

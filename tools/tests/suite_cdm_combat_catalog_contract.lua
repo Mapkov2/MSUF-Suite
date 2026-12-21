@@ -168,10 +168,40 @@ do
         and W.natives.GetLayoutData == 1, "a combat pass read more or less than an immediate rebuild")
     print(("CDM combat catalog: combat pass %d frames, max vm %d per frame (%d infos), total vm %d"):format(count, peak, reads,
         total))
-    -- 2026-10-29: four frames, the landing one 10324 (16 infos and the
-    -- compare of all 76 shadows) of the immediate 16540. Budget +1 %.
-    Check(count == 4 and peak <= 10990, "combat slices exceeded their per-frame VM budget")
+    -- The fourth slice includes publication of all 76 records.
+    Check(count == 4 and peak <= 7900, "combat slices exceeded their per-frame VM budget")
     print(("CDM combat catalog: changed pass %d frames, max vm %d"):format(frames, maxVM))
+end
+
+do
+    -- A change to record details wakes consumers but leaves bar membership
+    -- and the base-spell index alone, even for a hidden group buff.
+    local info = W.infos[1201]
+    local rec = Catalog.records[1201]
+    local function DetailPass(label)
+        local generation, content = Catalog.generation, Catalog.content
+        local index = Catalog.byBase[rec.spell]
+        local changed, frames, peak = Pass(true)
+        Check(changed and frames == 4 and Catalog.generation == generation + 1 and Catalog.content == content + 1,
+            label .. " did not publish once")
+        Check(peak <= 8200 and Catalog.records[1201] == rec and Catalog.byBase[rec.spell] == index,
+            label .. " rebuilt the catalog indexes")
+        local snapshot = Snapshot()
+        Check(Pass(true) == false and Catalog.content == content + 1 and Snapshot() == snapshot,
+            label .. " was reported twice")
+        Check(Catalog.Rebuild() == false and Snapshot() == snapshot, label .. " differs from immediate rebuild")
+        print(("CDM detail: %s max vm %d"):format(label, peak))
+    end
+    info.linkedSpellIDs = { 62001, 62002 }
+    DetailPass("linked")
+    Check(rec.linked[2] == 62002, "linked change not visible")
+    info.flags = 2
+    Check(Pass(true) and rec.defaultCategory == -2, "hidden buff lost its category")
+    info.category = Enum.CooldownViewerCategory.GroupBuff
+    DetailPass("group aura")
+    Check(rec.groupAura and rec.defaultCategory == -2, "hidden group buff lost its source")
+    info.category, info.flags, info.linkedSpellIDs = 2, 0, {}
+    Check(Pass(true) and not rec.groupAura and rec.defaultCategory == 2, "restoring visible buff failed")
 end
 
 -- A catalog event while a pass reads starts it again; past two restarts
@@ -274,14 +304,10 @@ F.dirty.catalog = true
 F.Schedule()
 local count, peak, peakCatalog = Frames("combat change")
 Check(count > 5 and resolves == 1, "the combat pass and its staged resolve did not take frames of their own")
--- 2026-10-29: 5601, 4003, 4003, then 19421 (landing with the derived
--- lists); before, one frame of 25508 catalog and the resolve. Budget +1 %.
-Check(peakCatalog <= 20197, "a combat catalog frame exceeded its VM budget")
+-- The fourth frame publishes the catalog. Resolve publishes separately.
+Check(peakCatalog <= 17150, "a combat catalog frame exceeded its VM budget")
 print(("CDM combat catalog: combat frames max vm %d (catalog frames %d)"):format(peak, peakCatalog))
--- 2026-10-29: the resolve was one frame of 78427 (with its routing index);
--- staged its frames are 3877-13458 and the landing 24502 (with the index).
--- Budget +1 %.
-Check(peak <= 24747, "a combat frame of the catalog and resolve chain exceeded its VM budget")
+Check(peak <= 17150, "a combat frame of the catalog and resolve chain exceeded its VM budget")
 W.combat = false
 W.infos[1003].isKnown = true
 F.dirty.catalog = true

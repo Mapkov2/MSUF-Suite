@@ -17,9 +17,8 @@ MUTANTS = (
     ("guide defaults", "and built.guide == guide", ""),
     ("interrupted pass", "    built.valid = false", "    -- cache not invalidated"),
     ("pending changes", "if reusable then changed, orderChanged = false, false end", "changed, orderChanged = false, false"),
-    ("generation", "        Catalog.generation = Catalog.generation + 1\n        return false", "        return false"),
-    ("settled result", "        return false\n    end\n    local order = ApplyLayout(layout)",
-     "        return true\n    end\n    local order = ApplyLayout(layout)"),
+    ("generation", "        Catalog.generation = Catalog.generation + 1", "        -- missing reuse generation"),
+    ("settled result", "        return details == true", "        return true"),
 )
 
 

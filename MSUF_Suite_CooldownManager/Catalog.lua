@@ -316,6 +316,8 @@ local built = {}
 
 -- True when the record's linked IDs were replaced (lists are never edited).
 local function CopyLinked(rec, list)
+    -- Scratch holds only public numbers. Its valid prefix is 1..n for this
+    -- call, so a shorter list never needs to scan or clear the previous tail.
     local n = 0
     if type(list) == "table" then
         for i = 1, #list do
@@ -326,8 +328,12 @@ local function CopyLinked(rec, list)
             end
         end
     end
-    for i = #linkedTmp, n + 1, -1 do linkedTmp[i] = nil end
     local old = rec.linked
+    if n == 0 then
+        if old and #old == 0 then return false end
+        rec.linked = EMPTY
+        return true
+    end
     if old and #old == n then
         local same = true
         for i = 1, n do
@@ -338,13 +344,9 @@ local function CopyLinked(rec, list)
         end
         if same then return false end
     end
-    if n == 0 then
-        rec.linked = EMPTY
-    else
-        local copy = {}
-        for i = 1, n do copy[i] = linkedTmp[i] end
-        rec.linked = copy
-    end
+    local copy = {}
+    for i = 1, n do copy[i] = linkedTmp[i] end
+    rec.linked = copy
     return true
 end
 
@@ -524,8 +526,7 @@ local function AddDefault(records, moves, id)
     local list = defaultBars[slot]
     if list then list[#list + 1] = rec.key end
 end
-local function FillDefaults(records)
-    local guide = C.GuideProfiles[NS.CDM.BaseSpec(C.state.specID)]
+local function FillDefaults(records, guide)
     local guideOrder = guide and guide.order
     local guideMoves = guide and guide.moves
     wipe(defaultSeen)
@@ -617,7 +618,7 @@ local pass = { on = false, stale = false }
 Catalog.pass = pass
 
 ------------------------------------------------------------------ commit
-local function Finish(reusable, tag, guide, layout)
+local function Finish(reusable, tag, guide, layout, details)
     local records = Catalog.records
     for id, rec in pairs(records) do
         if not fetched[id] then
@@ -632,13 +633,17 @@ local function Finish(reusable, tag, guide, layout)
         and Catalog.specTag == tag and built.guide == guide then
         built.valid = true
         Catalog.generation = Catalog.generation + 1
-        return false
+        -- Sliced detail changes must still wake consumers, even when list
+        -- membership, order and lookup keys have all stayed the same.
+        if details then Catalog.content = Catalog.content + 1 end
+        return details == true
     end
+    if details then changed = true end
     local order = ApplyLayout(layout)
     for _, list in pairs(bars) do wipe(list) end
     for _, list in pairs(defaultBars) do wipe(list) end
     wipe(equipTmp)
-    FillDefaults(records)
+    FillDefaults(records, guide)
     FillBars(records, order)
     Commit(Catalog.order, order)
     for key, list in pairs(bars) do Commit(Catalog.byBar[key], list) end
@@ -684,16 +689,18 @@ Catalog.parts = { Copy = Copy, CopyLinked = CopyLinked, Start = Start, CAT_ORDER
 ------------------------------------------------------------------ overrides
 -- COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED(base, override|nil). Runs in
 -- combat: records come from byBase, live entries from the routing index
--- (every entry on a shown bar by base spell), so a base nothing tracks
--- costs two lookups. No allocation beyond the client's own strings.
+-- (every entry on a shown bar by base spell), so a base nothing tracks costs two lookups. No allocation
+-- beyond the client's own strings. A buff that may no longer fit its shared place (Resolve.Share) asks for a build.
 local function Override(entry, base, override)
     entry.prevOverride = entry.override
     entry.override = override
     entry.spell = override or base
     if entry.auraIDs then
+        local unit, helpful, timer = entry.unit, entry.auraHelpful, entry.timer
         C.EntryFill.RefreshAuraUnit(entry, true)
         C.AuraTimers.Reclassify(entry)
         C.EntryFill.RefreshRecipients(entry)
+        if C.sharedPlaces and (unit ~= entry.unit or helpful ~= entry.auraHelpful or timer ~= entry.timer) then C.Flush.dirty.resolve = true end
     end
     local rec = entry.src == "b" and Catalog.records[entry.id]
     if rec then
