@@ -168,6 +168,32 @@ local function Preview(self)
     tools.charges:SetShown(not self.aura)
     tools:Show()
     if positioning and not tools.playing and not tools.host.dragX then Sample(tools, not self.aura and 1 or nil, true) end
+    -- A changed flash or pulse plays once (CooldownManagerSamples.lua).
+    local setting = ui.samplePlay
+    if setting then
+        ui.samplePlay = nil
+        Play(tools, setting == "readyTrigger" and not self.aura)
+    end
+end
+-- All bars: a changed pulse setting plays on the first bar that pulses.
+function Page.PlayOverviewPulse(ui)
+    ui.samplePlay = nil
+    local render = P.S.CooldownManagerPreviewReady
+    for _, info in ipairs(CDM.SLOTS) do
+        local slot = info.key
+        local button = ui.overview[slot]
+        local frame = button and button.rendered and Get(CDM.KEYS[slot].readyPulse) and Available(slot) and button.holder
+        if frame and render then
+            local host = ui.pulseHost or CreateFrame("Frame", nil, ui.overviewGroup)
+            ui.pulseHost = host
+            host:SetFrameLevel(ui.canvas:GetFrameLevel() + 46)
+            host:SetPoint("CENTER", ui.overviewGroup, "CENTER", 0, 0)
+            local size = min(Get("pulseSize") * Get("globalScale") / 100, max(40, ui.overviewGroup:GetHeight() - 56))
+            host:SetSize(size, size)
+            return render(host, slot, { texture = frame.textures[1] or Page.QUESTION, name = frame.names[1] or Tr("Ready pulse"),
+                size = size, count = 1 })
+        end
+    end
 end
 
 -- Each band uses the existing controls and history. Only the active

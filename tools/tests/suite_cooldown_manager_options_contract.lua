@@ -681,13 +681,13 @@ for key in pairs(_G) do globalsBefore[key] = true end
 -- This focused world loads its complete editor list below.
 local P = { LoadEditors = function() return true end }
 local strict = setmetatable({}, { __index = _G, __newindex = function(_, key) error("options page wrote global " .. tostring(key), 2) end })
-for _, file in ipairs({ "Menu/Bridge.lua", "Menu/DropdownPreview.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
+for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/DropdownPreview.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
     "Menu/Workspace.lua",
     "Pages/DataTexts/DataTextsWorkspace.lua",
     "Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua", "Pages/CooldownManager/CooldownManagerTarget.lua",
     "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerFrames.lua", "Pages/CooldownManager/CooldownManagerSections.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",
-    "Pages/CooldownManager/CooldownManagerPickerStock.lua", "Pages/CooldownManager/CooldownManagerPicker.lua",
-    "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerTools.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+    "Pages/CooldownManager/CooldownManagerPlaces.lua", "Pages/CooldownManager/CooldownManagerPickerStock.lua", "Pages/CooldownManager/CooldownManagerPicker.lua",
+    "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerTools.lua", "Pages/CooldownManager/CooldownManagerSamples.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
     "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
     "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
     "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateBarsHostScope.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/ModuleSwitch.lua", "Menu/Register.lua" }) do
@@ -1058,15 +1058,17 @@ assert(ctx.sections[2]._msuf2CollapsibleEntry.label.text == "Basics: Utility coo
     and ui.sections.layout._msuf2CollapsibleEntry.label.text:find("Utility cooldowns", 1, true),
     "section headers do not name the selected bar")
 -- Basics holds the most used settings of the bar, the attachment complete.
-for _, suffix in ipairs({ "on", "size", "perRow", "laterPerRow", "laterSize", "maxIcons", "anchor", "side", "gap", "align", "alpha" }) do
+for _, suffix in ipairs({ "on", "size", "perRow", "laterPerRow", "laterSize", "maxIcons", "anchor", "side", "gap", "align" }) do
     assert(Control(suffix).parent == ctx.sections[2], "Basics lacks " .. suffix)
 end
 assert(Control("grow").parent == ui.sections.layout and Control("zoom").parent == ui.sections.look,
     "Layout and Look keep the rest")
--- Opacity out of combat sits with the other visibility rules; the text
--- switches and Text on top in Text.
-assert(Control("oocAlpha").parent == ui.sections.visibility and Control("vis").parent == ui.sections.visibility,
-    "Visibility holds the fade out of combat")
+-- The docked editor keeps the same bar and icon visibility settings together.
+for _, suffix in ipairs({ "vis", "alpha", "oocAlpha", "hideReady", "cooldownFixed", "hiddenAlpha", "fadeTime" }) do
+    assert(Control(suffix).parent == ui.sections.visibility, "Visibility lacks " .. suffix)
+end
+assert(Control("itemQuality").parent == ui.sections.look and Control("itemCountRest").parent == ui.sections.look)
+assert(Control("readyAlpha").parent == ui.sections.effects and Control("cdAlpha").parent == ui.sections.effects)
 for _, suffix in ipairs({ "cdText", "stackText", "textTop", "stackPos" }) do
     assert(Control(suffix).parent == ui.sections.text, "Text lacks " .. suffix)
 end
@@ -3953,6 +3955,7 @@ do
         end,
         Describe = function(key, d) d.texture, d.name, d.known = 500, key, key ~= "s2"; return d end,
     }
+    C.Resolve.PlaceKeys = C.Resolve.Keys -- no buff shares a place here
     C.Icons = {
         CreateStandalone = function(parent) return Widget("Icon", parent) end,
         StyleIcon = function(icon, view) icon.styleGen, icon.styleView = view.styleGen, view end,

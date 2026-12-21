@@ -707,7 +707,7 @@ local function PaintSection(section, fields, kind, barKind, hasAura, search)
             shown = pop.draft == field.key
             if not shown then nextKey = nextKey or field.key end
         end
-        if field.key == "actionGlowSpell" then y = Page.ActionSample(pop, page, y, shown and fields) end
+        if field.sample then y = Page.ActionSample(pop, page, y, shown and fields, field.key) end
         if shown then
             if not started then
                 Header(section, y)
@@ -787,7 +787,7 @@ function Page.TogglePopover(tile, anchor)
     pop.scroll:SetVerticalScroll(0)
     Page.PaintPopover()
     pop:Show()
-    if Page.ui and pop.family == FAMILY.COOLDOWN then Page.MatchSample(Page.ui) end
+    if Page.ui then Page.MatchSample(Page.ui) end
     Page.SpellPointer(pop)
     -- The host already smooths this ScrollFrame: the skin adopts the authored
     -- content only, or it adds a second translation to every scroll update.

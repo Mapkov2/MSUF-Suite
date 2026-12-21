@@ -608,6 +608,11 @@ local function FollowPopover(ui)
             return
         end
     end
+    -- A sample that hides this spell's icon keeps its options open.
+    local frame = ui.readyHolder
+    if frame and frame.compacted then
+        for i = 1, frame.count do if frame.keys[i] == pop.key then return end end
+    end
     pop:Hide()
 end
 

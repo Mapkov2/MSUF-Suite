@@ -10,15 +10,26 @@ F.env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0
 assert(P.LoadEditors())
 local Page, CDM = P.CDMPage, P.Suite.CDM
 local mod = P.EditorRegistry.Module(Page.ID)
+local grids, settingsRows = {}, P.W.SettingsRows
+function P.W.SettingsRows(ctx, parent, spec)
+    local grid = settingsRows(ctx, parent, spec)
+    for _, field in ipairs(spec.rows) do
+        local key = tostring(field.id)
+        if key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$") then
+            grids[field.id] = { field = field, parent = parent, widget = grid.controls[field.id] }
+        end
+    end
+    return grid
+end
 local data = assert(P.CooldownManagerHomesData, "no cooldown homes")
 local rules = P.catalog[Page.ID].rules
 local registry = mod.registry
 local expected = {
     spells = "listsData spellsData shareContents",
-    rows = "perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
-    visibility = "vis oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hiddenAlpha fadeTime",
-    icons = "digitsOnly iconShape zoom showIconBorder border borderColor borderClass masque strata layer alpha",
-    cooldown = "blackCooldown itemQuality itemCountRest desat cooldownDuration cooldownFixed swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha hideReady bling readyPulse"
+    rows = "cooldownDuration perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
+    visibility = "vis alpha hideReady cooldownFixed oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideOutOfStock hideNoCharges hiddenAlpha fadeTime",
+    icons = "digitsOnly iconShape zoom showIconBorder border borderTexture borderColor borderClass masque strata layer itemQuality itemCountRest",
+    cooldown = "blackCooldown desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
         .. " readyTrigger flashStyle flashTime flashColor",
     glow = "procGlow readyGlow readyResources fullChargeGlow auraGlow glowStyle glowTint glowColor glowLines glowThickness glowSpeed",
     range = "range usable rangeColor",
@@ -39,11 +50,11 @@ local expected = {
     general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
     -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
     gameBars = "blizzard nativeCooldownVisibility:enabled",
-    iconZoom = "globalScale globalZoom uiShape",
+    iconZoom = "globalScale globalZoom globalBorderTexture uiShape",
     font = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance cdColor stackColor keybindColor"
         .. " thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor",
     animation = "animateNewIcons readyGlowCombat allGlowsCombat pulseCombat pulseSize pulseX pulseY pulseHold pulseMotion pulseName pulseCount",
-    assisted = "assistIcon assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder"
+    assisted = "assistIcon assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderTexture"
         .. " assistIconBorderColor assistIconZoom assistIconKeybind assistIconKeySize assistIconKeyPos assistIconX assistIconY",
 }
 local function Check()
@@ -128,6 +139,47 @@ for _, info in ipairs(CDM.SLOTS) do
         config[keys.kind] = kind
     end
 end
+assert(data.byKey.visibility.label == "Visibility")
+-- Border textures: MSUF's list on All bars, "Same as All bars" first on a bar, and one shape rule for icons only.
+do
+    local ID, bridge = Page.ID, P.Suite.HostBridge
+    local config, keys, styles = P.S.Config(ID), CDM.KEYS.ess, bridge.BorderStyles
+    local selected, shape, duration = Page.selected, config[keys.iconShape], config[keys.cooldownDuration]
+    bridge.BorderStyles = function()
+        return { List = function() return { { value = "SOLID", text = "Solid" }, { value = "LSM:Frame", text = "Frame" } } end }
+    end
+    local function Values(key)
+        local out = {}
+        for i, item in ipairs(P.RuleRow(Page.PAGE, ID, rules[key]).values()) do out[i] = item.value .. "=" .. item.text end
+        return table.concat(out, " ")
+    end
+    assert(Values("globalBorderTexture") == "SOLID=Solid LSM:Frame=Frame", Values("globalBorderTexture"))
+    for _, key in ipairs({ keys.borderTexture, CDM.KEYS.bar.borderTexture, "assistIconBorderTexture" }) do
+        assert(Values(key) == "=" .. P.Tr("Same as All bars") .. " SOLID=Solid LSM:Frame=Frame", key .. ": " .. Values(key))
+        assert(P.RuleValueText(ID, rules[key], "") == P.Tr("Same as All bars"))
+    end
+    config[keys.borderTexture] = "LSM:Gone"
+    assert(Values(keys.borderTexture):find("LSM:Gone=" .. P.Tr("Unavailable texture: %s"):format("LSM:Gone"), 1, true),
+        "missing media must stay visible as the bar's choice")
+    config[keys.borderTexture] = ""
+    bridge.BorderStyles = styles
+    assert(P.catalog.playerAuras.rules.borderTexture.border == "style", "player auras offer the same list")
+
+    Page.selected = "ess"
+    local rule = rules[keys.borderTexture]
+    for index, id in ipairs(P.Suite.IconShapeIds) do
+        config[keys.iconShape] = index
+        assert((P.Gates[ID](rule)) == (index == 1 or id == "ROUNDED"), "border texture gate for " .. id)
+    end
+    config[keys.iconShape], config[keys.cooldownDuration] = 2, true
+    assert((P.Gates[ID](rule)), "a timer row takes a border texture under every icon shape")
+    config[keys.iconShape], config[keys.cooldownDuration] = shape, duration
+    Page.selected = selected
+end
+-- Per icon, so "Fade to opacity" under the bar's hide rules does not act on them.
+assert(data.rules.visibility["Icon visibility"] == "*_hideReady *_cooldownFixed *_hideOutOfStock *_hideNoCharges")
+assert(data.rules.visibility["Bar visibility"] == "*_vis *_alpha *_oocAlpha")
+assert(data.rules.cooldown["Icon opacity"] == "*_cdAlpha *_readyAlpha")
 local rows = data.rules.visibility
 local saved = rows.Fade
 rows.Fade = nil
@@ -456,6 +508,25 @@ assert(looks.cardWidth and looks.cardWidth > 0 and not looks.paintPending,
     "maximized All bars looks stayed un-laid-out after body settled")
 assert(ui.previewW == ui.columns.preview and ui.previewH == 852,
     "maximized All bars overview never repainted at its settled size")
+-- A choice under the pointer shows on every bar and the assisted icon, redraws only them and leaves with the pointer.
+if P.supportsDropdownPreview then
+    local render, assist, sync = S.CooldownManagerRenderPreview, S.CooldownManagerPreviewAssist, Page.SyncScreenEditor
+    local bars, sample, synced = {}, nil, 0
+    S.CooldownManagerRenderPreview = function(parent, slot, w, h, context, key, value)
+        bars[slot] = key and key .. "=" .. value or "none"
+        return render(parent, slot, w, h)
+    end
+    S.CooldownManagerPreviewAssist = function(_, draft) sample = draft and draft.globalBorderTexture or "none" end
+    Page.SyncScreenEditor = function(...) synced = synced + 1 return sync(...) end
+    local owner = F.env.CreateFrame("Button", nil, ui.previewBody)
+    P.BindDropdownPreview(owner, P.RuleRow(Page.PAGE, ID, rules.globalBorderTexture))
+    owner._msuf2DropdownPaint("GLOW")
+    assert(bars.ess == "globalBorderTexture=GLOW" and bars.buf == bars.ess and sample == "GLOW", "All bars ignored a hovered choice")
+    owner._msuf2DropdownPaint(nil)
+    assert(bars.ess == "none" and bars.buf == "none" and sample == "none" and synced == 0, "All bars kept a hovered choice")
+    assert(P.Get(ID, "globalBorderTexture") == "SOLID", "a hover must not write")
+    S.CooldownManagerRenderPreview, S.CooldownManagerPreviewAssist, Page.SyncScreenEditor = render, assist, sync
+end
 ui.body:SetSize(1500, 720)
 fire(ui.body, "OnSizeChanged", 1500, 720)
 if not looks.built then F.MenuWorld.FireScript(looks.frame, "OnShow") end
@@ -803,6 +874,36 @@ do
         assert(not enabled and why and key==(cursor and keys.followCursor or keys.digitsOnly) and off,"explain unavailable "..suffix)
     end
     P.Get=get
+    Click(bar.chips[1])
+    ui.PaintPreview()
+end
+-- A changed setting puts the canvas into the situation that shows it (CooldownManagerSamples.lua).
+do
+    local bar, keys, old, held = ui.showAs, CDM.KEYS.ess, {}, nil
+    S.CooldownManagerPreviewState = function(_, state) held = state end
+    local function Set(key, value)
+        old[key] = P.Get(ID, key)
+        assert(P.Set(ID, key, value))
+        ui.PaintPreview()
+    end
+    local function Last() return bar.chips[bar.count] end
+    local plain = bar.count
+    Set(keys.hideOutOfStock, true)
+    assert(held == "stock" and bar.count == plain + 1 and Last().lit, "a situation without a chip gets one")
+    assert(P.HM.GetControlLabel(Last()):GetText() == P.Tr("Item count") .. " 0", "and says which one")
+    Click(bar.chips[1])
+    assert(held == "ready" and bar.count == plain + 1, "a hand-picked chip wins, the extra one stays to compare")
+    Set(keys.strata, P.Get(ID, keys.strata) % #rules[keys.strata].choices + 1)
+    assert(held == "ready" and ui.hint:GetText():find(P.Tr(rules[keys.strata].label), 1, true), "no picture: the value in words")
+    Click(ui.chips.uti)
+    ui.PaintPreview()
+    assert(held == "ready" and bar.count == plain and not ui.sampleNote, "another bar starts with its own samples")
+    Click(ui.allTab)
+    Set("animateNewIcons", not P.Get(ID, "animateNewIcons"))
+    assert(held == "new" and not bar:IsShown(), "All bars holds every bar in the changed setting's situation")
+    Click(ui.chips.ess)
+    for key, value in pairs(old) do assert(P.Set(ID, key, value)) end
+    Page.MatchSample(ui)
     Click(bar.chips[1])
     ui.PaintPreview()
 end
@@ -1206,6 +1307,36 @@ for _, home in ipairs(data.homes) do
 end
 assert(Page.AddBar(1))
 assert(Page.selected == "c1" and ui.scope == "c1" and Page.IsOn("c1"))
+do
+    assert(ui.renameBar and ui.deleteBar, "missing visible custom bar actions")
+    assert(ui.renameBar:IsShown() and ui.deleteBar:IsShown())
+    Click(ui.chips.ess)
+    assert(not ui.renameBar:IsShown() and not ui.deleteBar:IsShown())
+    Click(ui.chips.c1)
+    assert(ui.renameBar:IsShown() and ui.deleteBar:IsShown())
+    local getWidth = ui.head.GetWidth
+    ui.head.GetWidth = function() return 610 end
+    Page.PaintTabs(ui, true)
+    assert(ui.choose:IsShown() and ui.renameBar:IsShown() and ui.deleteBar:IsShown())
+    assert(ui.foldBarActions and not ui.copy:IsShown() and not ui.resetBar:IsShown())
+    assert(select(2, ui.renameBar:GetPoint(1)) == ui.deleteBar)
+    ui.head.GetWidth = function() return 1500 end
+    Page.PaintTabs(ui)
+    assert(ui.copy:IsShown() and ui.resetBar:IsShown() and ui.copyAnchor == ui.renameBar)
+    ui.head.GetWidth = getWidth
+    Page.PaintTabs(ui)
+    local input = assert(ui.nameInputs.c1)
+    local focused, setFocus = false, input.SetFocus
+    input.SetFocus = function(self) focused = true return setFocus(self) end
+    Click(ui.renameBar)
+    input.SetFocus = setFocus
+    assert(focused and mod.inspector.Part(ui).key == "rows", "rename must focus the selected bar name")
+    local initial = P.Get(ID, CDM.KEYS.c1.name)
+    input:SetText("Raid CDs")
+    fire(input, "OnEnterPressed")
+    assert(Page.BarName("c1") == "Raid CDs", "rename did not commit")
+    assert(P.Set(ID, CDM.KEYS.c1.name, initial))
+end
 assert(Page.FocusName(), "name field")
 assert(Page.ShortName("c1") == P.Tr("Custom %d"):format(1))
 assert(mod.nav.Reveal(CDM.KEYS.c1.size))
@@ -1225,7 +1356,64 @@ for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR, CDM.KIND.COOLDOWN
     VisibleHomes("c1")
 end
 mod.inspector.RefreshCurrent = refreshCurrent
-assert(Page.DeleteBar("c1"))
+-- Refresh just the inspector, as when returning to the Direction controls.
+-- A full page repaint must not be needed to change either dropdown caption.
+do
+    local function CheckGrowth(slot, columns)
+        local d = assert(grids[CDM.KEYS[slot].grow])
+        local a, b = d.field.values[1], d.field.values[2]
+        local title = P.HM.GetControlTitle(d.widget):GetText()
+        assert(a.value == 1 and a.text == (columns and "Right" or "Down"), slot .. " first direction: " .. a.text)
+        assert(b.value == 2 and b.text == (columns and "Left" or "Up"), slot .. " second direction: " .. b.text)
+        assert(title == P.Tr(columns and "New columns" or "New rows"), slot .. " growth title: " .. title)
+        local chosen = d.field.get() == 1 and a or b
+        assert(P.HM.GetControlLabel(d.widget):GetText() == P.Tr(chosen.text), slot .. " stale direction")
+    end
+    for _, slot in ipairs({ "ess", "ext", "buf", "c1" }) do
+        local k = CDM.KEYS[slot]
+        local saved = { [k.on] = P.Get(ID, k.on), [k.vertical] = P.Get(ID, k.vertical), [k.grow] = P.Get(ID, k.grow) }
+        if slot == "c1" then P.Set(ID, k.kind, CDM.KIND.AURA_ICON) end
+        P.SetMany(ID, { [k.on] = true, [k.vertical] = false, [k.grow] = 2 })
+        assert(mod.nav.Reveal(k.grow, { kind = slot, quiet = true }))
+        CheckGrowth(slot, false)
+        local toggle = assert(grids[k.vertical]).field
+        for _, vertical in ipairs({ true, false }) do
+            toggle.set(vertical)
+            mod.inspector.RefreshCurrent(ui)
+            assert(toggle.get() == vertical and P.Get(ID, k.grow) == 2, slot .. " changed saved growth")
+            CheckGrowth(slot, vertical)
+        end
+        P.SetMany(ID, saved)
+    end
+    for _, slot in ipairs({ "bar", "ext" }) do
+        local k = CDM.KEYS[slot]
+        local saved = { [k.fillAxis] = P.Get(ID, k.fillAxis) }
+        if k.cooldownDuration then
+            saved[k.cooldownDuration] = P.Get(ID, k.cooldownDuration)
+            P.Set(ID, k.cooldownDuration, true)
+        end
+        assert(mod.nav.Reveal(k.grow, { kind = slot, quiet = true }))
+        for _, axis in ipairs({ 3, 4, 1, 2 }) do
+            P.Set(ID, k.fillAxis, axis)
+            mod.inspector.RefreshCurrent(ui)
+            CheckGrowth(slot, axis > 2)
+        end
+        P.SetMany(ID, saved)
+    end
+    assert(mod.nav.Reveal(CDM.KEYS.c1.name))
+end
+do
+    local confirm, accept = P.Confirm
+    P.Confirm = function(key, prompt, yes)
+        assert(key == "suite.cdm.deleteBar" and prompt:find(Page.BarName("c1"), 1, true))
+        accept = yes
+    end
+    Click(ui.deleteBar)
+    P.Confirm = confirm
+    assert(accept and Page.IsOn("c1"), "deletion must wait for confirmation")
+    accept()
+    assert(Page.undo and not ui.renameBar:IsShown() and not ui.deleteBar:IsShown())
+end
 assert(not Page.IsOn("c1") and ui.scope ~= "c1")
 -- Exercise real navigation through all sections of each built-in catalog
 -- shape. The other cooldown slots use the same family. spellsData belongs to
@@ -1248,6 +1436,55 @@ local function CheckReveals(slot)
         end
     end
     return hits
+end
+-- Favorites saved with the previous section still open the exact bar and field.
+do
+    local moved = { alpha = "visibility", hideReady = "visibility", cooldownFixed = "visibility",
+        itemQuality = "icons", itemCountRest = "icons", cooldownDuration = "rows" }
+    for _, slot in ipairs({ "ess", "uti", "def", "ext", "c1" }) do
+        for suffix, destination in pairs(moved) do
+            local key = assert(CDM.KEYS[slot][suffix])
+            local old = suffix == "alpha" and "icons" or "cooldown"
+            local page, focus = mod.searchHost.ResolveTarget(Page.PAGE, {
+                settingKey = "msufsuite.cooldownManager." .. key, sectionId = Page.PAGE .. "_" .. old .. "_look" })
+            assert(page == Page.PAGE and focus.sectionId == Page.PAGE .. "_" .. destination .. "_look", key)
+            assert(mod.searchHost.ResolveSection(focus.sectionId) and ui.scope == slot and ui.inspectedKey == destination, key)
+        end
+    end
+    for _, slot in ipairs({ "ess", "uti", "c1", "buf", "bar" }) do
+        for suffix, term in pairs({ grow = "New columns", vis = "When shown", alpha = "Layer and opacity",
+            hiddenAlpha = "Opacity while hidden (%)", fadeTime = "Fade time (seconds)" }) do
+            local found
+            for _, item in ipairs(mod.search.Query(term, slot).settings) do
+                if item.key == CDM.KEYS[slot][suffix] then found = true end
+            end
+            assert(found, slot .. " missing old search caption " .. term)
+        end
+    end
+    local cfg = S.Config(ID)
+    for _, slot in ipairs({ "ess", "uti", "buf", "bar" }) do
+        local keys = CDM.KEYS[slot]
+        local key = keys.hiddenAlpha
+        local saved = { [key] = cfg[key], [keys.on] = cfg[keys.on], [keys.hideVehicle] = cfg[keys.hideVehicle], enabled = cfg.enabled }
+        P.SetMany(ID, { enabled = true, [keys.on] = true, [keys.hideVehicle] = true, [key] = 35 })
+        assert(mod.nav.Reveal(key, { kind = slot, quiet = true }))
+        local mode, target = assert(grids[key]), assert(grids[key .. ".target"])
+        assert(mode.field.settingKey == "msufsuite.cooldownManager." .. key and not target.field.settingKey)
+        assert(mode.field.controlId ~= target.field.controlId and mode.field.identityKey ~= target.field.identityKey)
+        local row = assert(mode.widget._msufSuiteEditorRow)
+        local tall = row.height
+        assert(mode.field.get() == 2 and target.parent:IsShown() and P.Get(ID, key) == 35, key)
+        mode.field.set(1)
+        mod.rows.Refresh(row)
+        assert(P.Get(ID, key) == 0 and not target.parent:IsShown() and row.height < tall, key)
+        mode.field.set(2)
+        mod.rows.Refresh(row)
+        assert(P.Get(ID, key) == 35 and target.parent:IsShown() and row.height == tall, key)
+        target.field.set(55)
+        assert(P.Get(ID, key) == 55)
+        P.SetMany(ID, saved)
+    end
+    P.W.SettingsRows = settingsRows
 end
 local hits = 0
 for _, slot in ipairs({ "ess", "buf", "bar", "all" }) do hits = hits + CheckReveals(slot) end

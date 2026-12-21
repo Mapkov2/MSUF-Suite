@@ -77,7 +77,7 @@ function Page.BindSpellChoice(owner, field, zero)
         for k, v in pairs(map[key] or {}) do fields[k] = v end
         fields[field], map[key] = value, fields
         local resolved = spec and P.Suite.CDM.EffectiveSpells(choices, spec) or choices.e
-        return { spellPreview = { slot = slot, key = key, fields = resolved[key] or {} } }
+        return { spellPreview = { slot = slot, key = key, field = field, fields = resolved[key] or {} } }
     end
     P.BindDropdownPreview(owner, { previewModule = ID, previewKey = function() return "spellPreview" end, previewValues = Trial })
 end
@@ -469,9 +469,11 @@ local function Render(ui)
     local availW, availH = max(40, w - 12 - room), max(20, h - 12)
     -- Redraw only the canvas. A hover must never activate the HUD editor or sync screen anchors.
     local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui)
+    local state, focus, setting = Page.SampleState(ui, draft)
     local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext(),
-        draft and draft.key, draft and draft.config[draft.key])
+        draft and draft.key, draft and draft.config[draft.key], state == "rows")
     if frame then
+        if ui.showAs and S.CooldownManagerPreviewState then S.CooldownManagerPreviewState(ui.stage, state, focus, ui.sampleStamp, setting) end
         if frame.cursorPadX then dx, dy = frame.cursorPadX, frame.cursorPadY end
         local own = tonumber((frame:GetScale())) or 1
         if ui.zoom then

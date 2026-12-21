@@ -359,29 +359,6 @@ function Page.StackSamples(slot)
     return steps
 end
 
--- Show the effect immediately after enabling a cooldown-only setting.
--- A manual selection stays put until another setting actually changes.
-function Page.MatchSample(ui)
-    local slot, pop = Page.selected, Page.popover
-    local keys = KEYS[slot]
-    if not keys then return end
-    local black = P.Get(ID, keys.blackCooldown)
-    local numbers = Page.Relevant(slot, "digitsOnly") and P.Get(ID, keys.digitsOnly)
-    local key = pop and pop:IsShown() and pop.slot == slot and pop.key or nil
-    local fields = key and Page.SpellFields(key, true)
-    local last = ui.sampleFields
-    local changed = ui.sampleSlot == slot and ((black and not ui.sampleBlack) or (numbers and not ui.sampleNumbers))
-    if fields and ui.sampleKey == key then
-        changed = changed or (fields.blackCooldown and not (last and last.blackCooldown))
-            or (fields.hideCooling and not (last and last.hideCooling))
-            or (fields.coolingGlow and not (last and last.coolingGlow))
-            or ((fields.activeSeconds or 0) > 0 and fields.activeSeconds ~= (last and last.activeSeconds))
-    end
-    if changed and not Page.simulating then ui.sampleState = "cooldown" end
-    ui.sampleSlot, ui.sampleBlack, ui.sampleNumbers = slot, black, numbers
-    ui.sampleKey, ui.sampleFields = key, fields
-end
-
 -- Keep concrete choices visible when hovering an icon on the canvas.
 function Page.SampleLabel(field, value, label, fields)
     local key = field.key
@@ -418,9 +395,9 @@ function Page.SampleHint(ui)
     local keys = KEYS[slot]
     if not keys then return end
     local function Value(name) return keys[name] and P.Get(ID, keys[name]) end
-    local hints = {}
+    local hints = { ui.sampleNote }
     if Value("followCursor") then
-        hints[1] = Tr("Follow the cursor") .. " (" .. Value("mouseX") .. ", " .. Value("mouseY") .. ")"
+        hints[#hints + 1] = Tr("Follow the cursor") .. " (" .. Value("mouseX") .. ", " .. Value("mouseY") .. ")"
     end
     local dx, dy = Value("emptyX") or 0, Value("emptyY") or 0
     if (dx ~= 0 or dy ~= 0) and Page.Relevant(slot, "emptyX") then
@@ -457,8 +434,8 @@ end
 -- outcomes without altering their health, buffs, action page or talent tree.
 local function ActionCaption(button)
     local f = button.fields
-    local name = C_Spell.GetSpellName(f.actionGlowSpell)
-    if not Page.Public(name) or not name then name = tostring(f.actionGlowSpell) end
+    local name = button.usable and Page.popover.entryName or C_Spell.GetSpellName(f.actionGlowSpell)
+    if not Page.Public(name) or not name then name = tostring(f.actionGlowSpell or button.key) end
     local label = Tr(button.blocked and "Conditions not met" or "Conditions met")
     local details = { name }
     if (f.glowHealth or 0) > 0 then
@@ -481,10 +458,36 @@ local function ActionCaption(button)
     button.detail = table.concat(details, "  ·  ")
     Page.SetRaw(button.text, Tr("Preview") .. "  ·  " .. label .. "\n" .. button.detail)
 end
+-- What the button shows of the aura (Action-bar aura display) over its own icon.
+local SHOWN = {
+    [CDM.ACTION_AURA.ICON] = { icon = true }, [CDM.ACTION_AURA.FULL] = { icon = true, swipe = true, time = true, count = true },
+    [CDM.ACTION_AURA.SWIPE] = { swipe = true }, [CDM.ACTION_AURA.TIME] = { time = true }, [CDM.ACTION_AURA.STACKS] = { count = true },
+}
+local NOTHING = {}
+local function PaintAura(button, show)
+    local icon = button.icon
+    if show ~= NOTHING and not icon.cd then
+        icon.cd = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+        icon.cd:SetAllPoints(icon)
+        icon.cd:SetReverse(true)
+        icon.count = Page.Label(icon.cd, "NumberFontNormalSmall", "3")
+        icon.count:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+    end
+    Page.SetIcon(button.art, show.icon and Page.popover.texture or button.texture)
+    if not icon.cd then return end
+    icon.cd:SetDrawSwipe(show.swipe == true)
+    icon.cd:SetHideCountdownNumbers(not show.time)
+    if show.swipe or show.time then icon.cd:SetCooldown(GetTime() - 6, 18) else icon.cd:Clear() end
+    icon.count:SetShown(show.count == true)
+end
 local function PaintAction(button)
-    local show = P.S.CooldownManagerPreviewAction
-    button.icon:SetAlpha(button.blocked and .4 or 1)
-    if show then show(button.icon, button.slot, not button.blocked and button.fields or nil) end
+    local show, on = P.S.CooldownManagerPreviewAction, not button.blocked
+    local f = button.fields
+    local display = on and not button.usable and SHOWN[f.actionAuraDisplay] or NOTHING
+    button.icon:SetAlpha(on and 1 or .4)
+    PaintAura(button, display)
+    if not button.usable and f.actionAuraGlow == CDM.ACTION_AURA_GLOW.HIDE then on = false end
+    if show then show(button.icon, button.slot, on and f or nil) end
 end
 local function NewAction(page)
     local button = CreateFrame("Button", nil, page)
@@ -518,10 +521,12 @@ local function NewAction(page)
     button:SetScript("OnShow", function(self) if self.fields then PaintAction(self) end end)
     return button
 end
-function Page.ActionSample(pop, page, y, fields)
+-- key: the row it belongs to, "Glow on action-bar spell" of a buff or
+-- "Action-bar glow when usable" of a cooldown (on the spell's own button).
+function Page.ActionSample(pop, page, y, fields, key)
     local button = pop.actionSample
-    if not (fields and fields.actionGlowSpell) then
-        if button then button:Hide() end
+    if not (fields and fields[key]) then
+        if button and button.source == key then button:Hide() end
         return y
     end
     if not button then
@@ -530,8 +535,10 @@ function Page.ActionSample(pop, page, y, fields)
     end
     if button.key ~= pop.key or button.fields ~= fields then button.blocked = false end
     button.key, button.fields, button.slot = pop.key, fields, pop.slot
-    local art = C_Spell.GetSpellTexture(fields.actionGlowSpell)
-    Page.SetIcon(button.art, Page.Public(art) and art or nil)
+    button.source, button.usable = key, key == "actionUsableGlow"
+    local art = button.usable and pop.texture or not button.usable and C_Spell.GetSpellTexture(fields.actionGlowSpell)
+    button.texture = Page.Public(art) and art or nil
+    Page.SetIcon(button.art, button.texture)
     ActionCaption(button)
     local height = math.max(50, math.ceil(button.text:GetStringHeight() or 28) + 18)
     button:SetHeight(height)

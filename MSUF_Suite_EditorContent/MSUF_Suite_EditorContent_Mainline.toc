@@ -294,6 +294,7 @@ NameplateEditorBindings.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerPicker.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerSounds.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerTools.lua
+..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerSamples.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerPopoverFields.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerPopoverInputs.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerPopover.lua

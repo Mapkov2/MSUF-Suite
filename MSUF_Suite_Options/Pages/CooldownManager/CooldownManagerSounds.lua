@@ -45,9 +45,10 @@ end
 local function SoundRowClick(self)
     local item = self.item
     if not item or item.header or P.Combat() then return end
-    local pick = sounds.onPick
+    local pick, play = sounds.onPick, not sounds.fixedChoices and sounds.onPlay
     sounds:Hide()
     if pick then pick(item.value) end
+    if play then play(item.value) end -- a new choice is heard at once
 end
 local function SoundPlayClick(self)
     local item = self.row and self.row.item

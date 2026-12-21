@@ -177,6 +177,7 @@ local function Release(button)
 end
 function Page.ReleaseOverview(ui)
     for _, button in pairs(ui.overview) do Release(button) end
+    if ui.overviewGroup then ui.overviewGroup:Hide() end
 end
 local order = { "buf", "bar", "ess", "uti", "def", "ext", "c1", "c2", "c3", "c4", "c5", "c6" }
 local function OverviewBar(ui, slot)
@@ -190,11 +191,17 @@ local function OverviewBar(ui, slot)
     ui.overview[slot] = button
     return button
 end
+-- No size: a hovered list choice redraws only the bars, in the size drawn last.
 local function Overview(ui, width, height)
+    width, height = width or ui.overviewW, height or ui.overviewH
+    ui.overviewW, ui.overviewH = width, height
     if not ui.overviewGroup then
         ui.overviewGroup = CreateFrame("Frame", nil, ui.canvas)
     end
+    ui.overviewGroup:Show()
     ui.overviewGroup:SetSize(width, height)
+    local draft = P.PreviewChoice(ID, ui.previewBody, Overview, ui)
+    width = width - Page.OverviewAssist(ui, draft and draft.config)
     local scale = ui.zoom:Scale(1)
     ui.overviewGroup:SetScale(scale)
     P.PreviewCanvas.Anchor(ui.zoom, ui.overviewGroup, "CENTER", ui.canvas, "CENTER", 0, 0, scale)
@@ -228,7 +235,8 @@ local function Overview(ui, width, height)
             Page.SetRaw(button.label, Page.ShortName(slot))
             button:Show()
             local beside = i <= 4 and w >= 490
-            local bar = render and render(button, slot, w - (beside and 188 or 12), max(8, h - (beside and 8 or 22)), Page.TargetContext())
+            local bar = render and render(button, slot, w - (beside and 188 or 12), max(8, h - (beside and 8 or 22)), Page.TargetContext(),
+                draft and draft.key, draft and draft.config[draft.key])
             if bar then
                 bar:ClearAllPoints()
                 bar:SetPoint("CENTER", button, "CENTER", 0, beside and 0 or -8 / max(.1, bar:GetScale()))
@@ -237,11 +245,13 @@ local function Overview(ui, width, height)
                     button.label:SetWidth(84)
                     button.label:SetPoint("RIGHT", bar, "LEFT", -8, 0)
                 end
-                button.rendered = true
+                button.rendered, button.holder = true, bar
+                Page.HoldOverview(ui, button, slot)
             end
             index = index + 1
         elseif button then Release(button) end
     end
+    if ui.samplePlay then Page.PlayOverviewPulse(ui) end
 end
 
 -- The fields follow the selected part: the Stacks and Cooldown number parts edit their text's X and Y (label: the
@@ -318,7 +328,7 @@ function Page.ColumnTools(ui, body)
     details:SetAllPoints(ui.hint)
     details:EnableMouse(true)
     details:SetScript("OnEnter", function(self)
-        if not P.Combat() then Page.ShowTip(self, Page.BarName(Page.selected), ui.summary) end
+        if not P.Combat() then Page.ShowTip(self, ui.scope == "all" and Tr("All bars") or Page.BarName(Page.selected), ui.summary) end
     end)
     details:SetScript("OnLeave", Page.HideTip)
     ui.simulate:ClearAllPoints()
@@ -352,6 +362,13 @@ local SHOW_AS = {
 }
 local AURA_STATES = { { "rest", "Default" }, { "active", "Active" } }
 local TIME_STATES = { { 25, "25%" }, { 50, "50%" }, { 75, "75%" }, { 100, "100%" } }
+local function SetChip(bar, index, state, label)
+    local chip = bar.chips[index]
+    if chip.state == state and chip.title == label then return end
+    chip.state, chip.title = state, label
+    Page.ButtonText(chip, label)
+    bar.room, bar.state = nil, nil
+end
 local function Samples(ui)
     local slot = Page.selected
     local kind, bar = Page.Kind(slot), ui.showAs
@@ -365,32 +382,30 @@ local function Samples(ui)
     local canShift = Page.Relevant(slot, "emptyX") and (P.Get(ID, keys.emptyX) ~= 0 or P.Get(ID, keys.emptyY) ~= 0)
     ui.canShift = canShift
     if reset or not canShift then ui.emptyExample = nil end
+    if reset then ui.extraState = nil end
     local count, found = 0, false
     for _, pair in ipairs(states) do
         if pair[1] ~= "range" or not (Page.Relevant(slot, "digitsOnly") and P.Get(ID, keys.digitsOnly)) then
             count = count + 1
-            local chip = bar.chips[count]
-            local label = type(pair[1]) == "number" and pair[2] or Tr(pair[2])
             if ui.sampleState == pair[1] then found = true end
-            if chip.state ~= pair[1] or chip.title ~= label then
-                chip.state, chip.title = pair[1], label
-                Page.ButtonText(chip, label)
-                bar.room, bar.state = nil, nil
-            end
+            SetChip(bar, count, pair[1], type(pair[1]) == "number" and pair[2] or Tr(pair[2]))
         end
+    end
+    -- The situation the last setting asked for gets one more chip (CooldownManagerSamples.lua).
+    if not reset and not found and Page.SampleTitle(ui.sampleState) then ui.extraState, found = ui.sampleState, true end
+    if ui.extraState then
+        count = count + 1
+        SetChip(bar, count, ui.extraState, Page.SampleTitle(ui.extraState))
     end
     if reset or not found then
         local first = stacks and math.ceil(#states / 2) or 1
+        -- Icons that hide while ready are edited on cooldown.
+        if kind == CDM.KIND.COOLDOWN and P.Get(ID, keys.hideReady) then first = 2 end
         ui.sampleState = states[first][1]
     end
     if canShift then
         count = count + 1
-        local chip = bar.chips[count]
-        if chip.state ~= "empty" then
-            chip.state, chip.title = "empty", Tr("Empty anchor")
-            Page.ButtonText(chip, chip.title)
-            bar.room, bar.state = nil, nil
-        end
+        SetChip(bar, count, "empty", Tr("Empty anchor"))
     end
     if bar.count ~= count or bar.mode ~= mode then
         bar.count, bar.mode, bar.room, bar.state = count, mode, nil, nil
@@ -424,7 +439,7 @@ local function ShowAs(ui, state)
         ui.emptyExample = not ui.emptyExample
         return ui.PaintPreview()
     end
-    ui.sampleState = state
+    ui.sampleState, ui.sampleStamp, ui.sampleSetting = state, (ui.sampleStamp or 0) + 1, nil
     if Page.simulating then Page.SetSimulate(false) else ui.PaintPreview() end
 end
 function Page.BuildShowAs(ui)
@@ -443,7 +458,7 @@ function Page.BuildShowAs(ui)
             Page.ShowTip(self, self.title, Tr("Moves the sample by the extra offset for an empty parent bar."))
         end
     end
-    for i = 1, 6 do
+    for i = 1, 7 do
         local chip = Page.Button(bar, "", 64, 22, ChooseSample)
         P.HM.MarkSegmentChoice(chip)
         chip:HookScript("OnEnter", Hint)
@@ -465,12 +480,10 @@ function Page.BuildShowAs(ui)
     end)
 end
 
--- After each render: the held state (none while Animate plays) and the lit chip.
+-- After each render: the lit chip of the held state (none while Animate plays).
 function Page.PaintShowAs(ui, frame)
     local bar = ui.showAs
-    if frame and ui.scope ~= "all" and Page.Kind(Page.selected) == CDM.KIND.COOLDOWN then Page.MatchSample(ui) end
     local state = not Page.simulating and ui.sampleState or nil
-    if S.CooldownManagerPreviewState then S.CooldownManagerPreviewState(ui.stage, state) end
     local shown = frame ~= nil and ui.scope ~= "all"
     bar:SetShown(shown)
     if not shown then return end
@@ -488,6 +501,7 @@ end
 
 function Page.PaintColumn(ui)
     local all = ui.scope == "all"
+    Page.MatchSample(ui)
     local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
     local frame = ui.preview and ui.preview.frame
     local fw, fh = frame and frame:GetWidth() or 0, frame and frame:GetHeight() or 0
@@ -498,7 +512,7 @@ function Page.PaintColumn(ui)
     local narrow = w < 580
     ui.hint:SetWidth(narrow and w or w - 300)
     ui.zoomBar:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, narrow and -36 or -6)
-    ui.summary = not all and Page.SampleHint(ui) or nil
+    ui.summary = all and ui.sampleNote or not all and Page.SampleHint(ui) or nil
     ui.hintHit:SetShown(ui.summary ~= nil)
     Page.SetRaw(ui.hint, ui.summary or Tr(all and "Click a bar to change only that one" or "Click a part to change it"))
     if ui.summary and ui.hint.IsTruncated and ui.hint:IsTruncated() then

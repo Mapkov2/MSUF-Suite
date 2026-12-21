@@ -289,7 +289,7 @@ BH3("missing", function()
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/AuraPlaceholders.lua"))("MSUF_Suite_CooldownManager", P)
     local B = C.AuraButtons
     local view = { showMissing = false, glowStyle = 1, glowTint = false, maxIcons = 0 }
-    local meta = { fixed = true, role = "icon", look = "L", lk = { l = 0, r = 1, t = 0, b = 1, bw = 0, px = 1, w = 30, h = 30, shape = K.SQUARE } }
+    local meta = { fixed = true, role = "icon", look = "L", lk = { l = 0, r = 1, t = 0, b = 1, bw = 0, px = 1, w = 30, h = 20, shape = K.SQUARE } }
     local missing = { key = "a1", src = "a", ov = { missingGlow = true }, texture = 5, name = "Buff" }
     local other = { key = "a2", src = "a", ov = C.EMPTY, texture = 6, name = "Other" }
     local plan = { entries = { missing, other } }
@@ -299,6 +299,19 @@ BH3("missing", function()
     assert(not C.Diagnostics.MissingGlow(cellB), "another missing buff without it does not")
     assert(g.shown and g.parent == cellA and g.level == cellA.level, "a frame at its cell's level, under the slot button")
     assert(g.flip.shown and g.book.playing and g.flip.last.SetAtlas == K.GLOW[1].atlas, "the bar's alert style plays")
+    -- Sized as every other glow; what reaches past the icon is cut off, or it
+    -- would show around the active buff that covers this one.
+    assert(g.flip.w == 30 * 1.4 and g.flip.h == 20 * 1.4, "the alert art surrounds the icon")
+    local art = g.flip.parent
+    assert(g.last.SetClipsChildren == true and art.parent == g and art.level == g.level, "clipped at the icon, still under the slot button")
+    missing.ov = { missingGlow = true, glowStyle = 2 }
+    B.Placeholders("buf", view, plan, meta, false)
+    assert(math.abs(g.flip.w * 65 / 101 - 30) < 1e-6 and math.abs(g.flip.h * 65 / 101 - 20) < 1e-6, "the ants' line runs on the icon's edge")
+    local resized = {}
+    for key, value in pairs(meta.lk) do resized[key] = value end
+    resized.w, meta.lk, meta.look = 40, resized, "L2"
+    B.Placeholders("buf", view, plan, meta, false)
+    assert(math.abs(g.flip.w * 65 / 101 - 40) < 1e-6, "a new icon size sizes the art again")
     missing.ov = { missingGlow = true, glowStyle = 4, glowColor = "00ff00" }
     B.Placeholders("buf", view, plan, meta, false)
     assert(not g.flip.shown and not g.book.playing and g.edges[1].shown and g.edges[1].color[2] == 1, "the spell's border style")
