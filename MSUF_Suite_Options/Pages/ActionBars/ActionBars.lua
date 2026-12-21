@@ -71,6 +71,8 @@ local function CopyValues(values, from, to, groups)
             local value = P.Get(ID, key)
             if value ~= P.Get(ID, target) then values[target] = value end
         end
+        -- "Fit cooldown text to button" caps the size, so it travels with it.
+        if groups.field == "CooldownSize" then CopyValues(values, from, to, { field = "CooldownAutoSize" }) end
         return
     end
     for _, id in ipairs(COPY_ORDER) do
@@ -245,6 +247,11 @@ local function RunCopyTo(popup, api)
     if all then return ConfirmCopyAll(Run) end
     return Run()
 end
+local function SingleValue(index, suffix)
+    if not Supports(index, suffix) then return end
+    local key = "bar" .. index .. suffix
+    return P.StepValue(ID, Rule(key), P.Get(ID, key))
+end
 local function CopyChoices(source, target, from)
     local choices = {}
     -- Keep the fixed bar's field list stable while direction or peer changes.
@@ -252,12 +259,7 @@ local function CopyChoices(source, target, from)
     for _, suffix in ipairs(SINGLES) do
         if Supports(fixed, suffix) then
             local rule = Rule("bar" .. fixed .. suffix)
-            local label = "-"
-            if Supports(source, suffix) then
-                local value = P.Get(ID, "bar" .. source .. suffix)
-                label = rule.choices and Tr(rule.choices[value]) or type(value) == "boolean" and Tr(value and "On" or "Off") or tostring(value)
-                if suffix == "Size" or suffix == "Spacing" or suffix:match("Size$") then label = label .. " px" end
-            end
+            local label = SingleValue(source, suffix) or "-"
             choices[#choices + 1] = { value = suffix, text = Tr(rule.label), translate = false, display = label }
         end
     end
@@ -338,7 +340,7 @@ local function AttachCopyTo(head, copy)
     local api
     api = Shared.MakeScopeCopyPopup(copy, {
         controlDomain = "suite", controlPageKey = PAGE, controlPath = "actionbars.copy",
-        copyTitle = Tr("Action Bars"), multiple = "Copy to %d bars", singleChoices = CopyChoices,
+        copyTitle = Tr("Action Bars"), multiple = "Copy to %d bars", singleChoices = CopyChoices, singleValue = SingleValue,
         note = "Positions stay unchanged.",
         width = 480, height = 374, categoryRowsPerColumn = 3, categoryY = -144,
         categoryLabel = Tr("Settings"), categoryLabelY = -100,

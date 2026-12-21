@@ -425,8 +425,17 @@ if M.CopyDialog then
     Click(box._targetBtns[3])
     Click(box.modes.single)
     Check(box.singleField == "Size" and box.picker:IsShown() and not box._checks[1]:IsShown(), "mixed field and categories")
+    if M.CopyDialog.Comparison then
+        Check(box.comparison:GetText():find("Bar 2  " .. nextSize .. " px -> " .. old .. " px", 1, true), "wrong bar preview")
+        Click(box._targetBtns[2])
+        Check(not box.comparison:GetText():find("Bar 2", 1, true), "removed bar stayed in the preview")
+        Click(box._targetBtns[2])
+    end
     Click(box.from)
     Click(box._targetBtns[2])
+    if M.CopyDialog.Comparison then
+        Check(box.comparison:GetText():find("Bar 1  " .. old .. " px -> " .. nextSize .. " px", 1, true), "wrong reverse bar preview")
+    end
     Check(ui.copyPopup.source == 2 and ui.copyPopup.target == 1 and #M.historyUndo == before, "source changed the profile")
     Click(box.to)
     local picked = ui.copyPopup.target
@@ -588,6 +597,22 @@ do
     M.SyncExternalHistoryState()
     mod.adapter.SetScope("bar1")
     Adapter.SelectInPreview("actionBar", "bar1X")
+end
+-- Two pages of the same part must not collapse into one when visiting another bar.
+do
+    local steps = #M.historyUndo
+    assert(mod.nav.Reveal("bar1Visibility"))
+    local shown = assert(ui.inspector.home)
+    Check(shown.key == "shown", "visibility reveal opened the wrong home")
+    mod.adapter.SetScope("bar2")
+    assert(mod.nav.SelectPart("macro"))
+    mod.adapter.SetScope("bar1")
+    Check(ui.inspector.home == shown and ui.inspectedKey == "actionBar", "lost Bar 1 visibility")
+    mod.adapter.SetScope("bar2")
+    Check(ui.inspectedKey == "macro" and view.selectedHandle == "name", "Bar 2 lost its macro name")
+    mod.adapter.SetScope("bar1")
+    assert(mod.nav.SelectPart("actionBar"))
+    Check(#M.historyUndo == steps, "bar navigation wrote an undo step")
 end
 local initial = view.showAs.spec.view()
 local sampleSteps = #M.historyUndo

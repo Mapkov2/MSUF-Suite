@@ -510,6 +510,7 @@ end
 
 local function SetScope(mod, ui, scope)
     if mod.scope == scope then return end
+    local restore = ui and mod.adapter.FramePlace and mod.adapter.FramePlace(ui, mod.scope, scope)
     mod.scope = scope
     if ui then ui.scope = scope end
     local onScope = mod.adapter.OnScope
@@ -521,6 +522,7 @@ local function SetScope(mod, ui, scope)
     if focus then focus(ui, nil) end
     if ui and ui.selector then ui.selector:Refresh() end
     if ui and ui.elementPanel then ui:Paint() end
+    if restore and ui.inspector and ui.inspector.allHolder then P.BasicsPanel.Scroll(ui.inspector.allHolder, restore) end
 end
 
 local function Header(ctx, builder, mod, spec, ui)

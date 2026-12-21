@@ -125,6 +125,35 @@ function Adapter.GroupHandle(_, partKey)
     return ui.handleKit, Preview.Region(ui, handle == "canvas" and "button" or handle)
 end
 
+-- Only sibling bar tabs borrow a selection. The shared page has its own
+-- location. A preview click already aimed at another scope always wins.
+function Adapter.FramePlace(shell, from, to)
+    local mod, preview = Module(), PreviewUi()
+    local holder = shell.inspector and shell.inspector.allHolder
+    local places = shell.barPlaces or {}
+    shell.barPlaces = places
+    if from and from ~= "all" and shell.inspector then
+        local part = mod.inspector.Part(shell)
+        local offset = holder and holder.offset
+        if P.Suite.IsSecret(offset) then offset = nil end
+        local home = shell.homeShownFor == part and shell.homeShown or nil
+        places[from] = { key = part.key, handle = preview and preview.selectedHandle, offset = offset, home = home }
+    end
+    if from == "all" or to == "all" then
+        shell.homeShown, shell.homeShownFor, shell.homePick = nil, nil, nil
+    end
+    if to == "all" then return end
+    local place = places[to]
+    local part = place and mod.registry.Part(place.key)
+    if preview and preview.clicked then return end
+    if part and mod.registry.HasScope(part.applies, to) then
+        shell.inspectedKey = part.key
+        shell.homeShown, shell.homeShownFor, shell.homePick = place.home, place.home and part, part
+        if preview then preview.clicked = place.handle end
+        return place.offset
+    end
+end
+
 -- A tab switch (EditorShell SetScope): the preview draws the new bar (All
 -- bars keeps the last one), and the grips, drags and exact fields bind the
 -- keys of the new tab; the top bar's buttons follow.

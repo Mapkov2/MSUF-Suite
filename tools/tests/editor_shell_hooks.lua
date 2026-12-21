@@ -518,8 +518,12 @@ function Hooks.Run(t)
             Nav.SelectPart(both.key, { kind = scopes[1] })
             if ui.inspectedKey == both.key then
                 calls = {}
+                -- Action bars remember the actual bar selection across a visit to All bars.
+                local saved = ui.barPlaces and ui.barPlaces[other]
+                local expected = saved and saved.key or both.key
                 SetScope(other)
-                Picked("a scope switch", both.key)
+                Check(ui.inspectedKey == expected, "(m) lost the selection of " .. other)
+                Picked("a scope switch", expected)
                 SetScope(scopes[1])
             end
         end
