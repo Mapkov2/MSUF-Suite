@@ -200,13 +200,6 @@ local function ReadScale(self)
     return self.cursorScale
 end
 
-local function ReadCursor(self)
-    local x, y = GetCursorPosition()
-    local scale = self.cursorScale or ReadScale(self)
-    if not scale or not S.Finite(x) or not S.Finite(y) then return nil end
-    return x * scale, y * scale
-end
-
 local function MoveTrail(self, x, y)
     local oldX, oldY = x, y
     for i = 1, TRAIL_COUNT do
@@ -247,8 +240,10 @@ local function Position(self, x, y, relative, elapsed)
 end
 
 local function Follow(self, elapsed)
-    local x, y = ReadCursor(self)
-    if x then Position(self, x, y, UIParent, elapsed) end
+    local x, y = GetCursorPosition()
+    local scale = self.cursorScale or ReadScale(self)
+    if not scale or not S.Finite(x) or not S.Finite(y) then return end
+    Position(self, x * scale, y * scale, UIParent, elapsed)
 end
 
 local function FollowUpdate(_, elapsed)
@@ -629,8 +624,11 @@ function S.DrawCursorPreview(stage, config, sample, viewport)
     view.dot:SetShown(config.showDot == true)
     SetTrailShown(view, config.showTrail == true)
     Rest(view)
-    if M.previewPad == view.pad then PreviewEnter(view.pad)
-    elseif sample and sample.trialTrail and config.showTrail then TrailSample(view) end
+    if M.previewPad == view.pad then
+        PreviewEnter(view.pad)
+    elseif sample and sample.trialTrail and config.showTrail then
+        TrailSample(view)
+    end
     return view.pad
 end
 

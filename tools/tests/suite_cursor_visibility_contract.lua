@@ -104,6 +104,27 @@ cursor:Enable()
 cursor:RegisterMovers() -- the controller registers movers after Enable
 assert(cursor.host.shown and cursor.host.scripts.OnUpdate, "ring did not follow")
 assert(cursor.host.point[4] == 50 and cursor.host.point[5] == 70, "UI scale was not applied")
+do
+    local host = cursor.host
+    local point, reads = host.point, cursorReads
+    local tick = host.scripts.OnUpdate
+    local source = debug.getinfo(tick, "S").source
+    local cost = 0
+    debug.sethook(function()
+        if debug.getinfo(2, "S").source == source then cost = cost + 1 end
+    end, "", 1)
+    tick(host, 1 / 60)
+    debug.sethook()
+    assert(cursorReads == reads + 1 and host.point == point, "stationary cursor moved or was sampled twice")
+    assert(cost > 0 and cost <= 35, "stationary cursor cost " .. cost)
+    local sample = GetCursorPosition
+    GetCursorPosition = function() return "secret", 160 end
+    tick(host, 1 / 60)
+    GetCursorPosition = function() return 120, 0 / 0 end
+    tick(host, 1 / 60)
+    assert(host.point == point, "invalid cursor coordinates reached SetPoint")
+    GetCursorPosition = sample
+end
 assert(Shown() == 1 and not cursor.gcd.shown, "inactive GCD must stay hidden despite a duration object")
 
 gcdActive = true
