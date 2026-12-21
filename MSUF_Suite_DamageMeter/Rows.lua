@@ -15,7 +15,6 @@ local HUGE = math.huge
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
 local RATE_ONLY, PRIMARY_ONLY = VALUE_FORMAT.RATE, VALUE_FORMAT.PRIMARY
 local COLUMNS, CUSTOM = VALUE_FORMAT.COLUMNS, VALUE_FORMAT.CUSTOM
-local NEGATIVE_INFINITY = -HUGE
 local THREAT, DEATHS, Short, ShortSecret = D.THREAT, TYPE.Deaths, D.Short, D.ShortSecret
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
@@ -568,11 +567,12 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     local style = palette or M.style
     local fmt = style.numberFormat
     if secretTotal == nil then secretTotal = IsSecret(total) end
-    if not secretTotal and not (type(total) == "number" and total > NEGATIVE_INFINITY and total < HUGE) then
+    -- Same finite check as Suite.Finite, after the caller or this row classified the value.
+    if not secretTotal and (type(total) ~= "number" or total - total ~= 0) then
         total = 0
     end
     local secretRate = IsSecret(perSecond)
-    if not secretRate and not (type(perSecond) == "number" and perSecond > NEGATIVE_INFINITY and perSecond < HUGE) then
+    if not secretRate and (type(perSecond) ~= "number" or perSecond - perSecond ~= 0) then
         perSecond = 0
     end
     if fmt == COLUMNS then
@@ -588,10 +588,10 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     local a, secretA, fmtA = total, secretTotal, numbers.AbbreviateInteger
     local b, secretB, fmtB
     if not countOnly[meterType] then
-        if fmt == RATE_ONLY or perSecondType[meterType] then
-            if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then
-                b, secretB, fmtB = a, secretA, fmtA
-            end
+        if fmt == RATE_ONLY then
+            a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
+        elseif perSecondType[meterType] then
+            if fmt ~= PRIMARY_ONLY then b, secretB, fmtB = a, secretA, fmtA end
             a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
         elseif fmt ~= PRIMARY_ONLY then
             b, secretB, fmtB = perSecond, secretRate, numbers.AbbreviateRate

@@ -396,6 +396,24 @@ local function CheckRowBudget()
     NS.IsSecret = IsSecret
     local captured = dm.Abbreviate
     local total, rate = Secret(12345), Secret(1250)
+    do
+        dm.M.config = { englishNumbers = true }
+        dm.M.style = { numberFormat = FORMAT.PARENTHESES, percent = true }
+        dm.ConfigureAbbreviation()
+        local plain = Row()
+        for _, invalid in ipairs({ math.huge, -math.huge, 0 / 0, "invalid" }) do
+            dm.SetValueText(plain, TYPE.DamageDone, invalid, invalid, SHARE, false)
+            assert(plain.mA == 0 and plain.mB == 0, "invalid amount or rate reached the row")
+        end
+        dm.SetValueText(plain, TYPE.DamageDone, TOTAL, RATE, SHARE, false)
+        local before = formats + defaults
+        checks, instructions = 0, 0
+        debug.sethook(Trace, "", 1)
+        dm.SetValueText(plain, TYPE.DamageDone, TOTAL, RATE, SHARE, false)
+        debug.sethook()
+        assert(formats + defaults == before and checks == 3, "public paint repeated work or missed a guard")
+        assert(instructions > 0 and instructions <= 91, "unchanged public row cost " .. instructions)
+    end
     for _, english in ipairs({ false, true, false }) do
         dm.M.config = { englishNumbers=english }
         dm.ConfigureAbbreviation()

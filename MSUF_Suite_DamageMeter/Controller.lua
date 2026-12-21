@@ -12,7 +12,7 @@ local IN_COMBAT = { inCombat = true }
 -- The session event storm (22,487 in 60 s of the 2026-10-07 raid trace, 375
 -- per second) reaches SessionUpdated straight from its own frame, without
 -- the Dispatch per event (options.direct, MSUF_Suite_Modules/Runtime.lua).
-local DIRECT = { inCombat = true, direct = true }
+local DIRECT = { inCombat = true, direct = true, single = true }
 local Public = S.Public
 -- The client's secret test (Platform.lua) for the session event storm.
 local IsSecret = NS.IsSecret
@@ -285,22 +285,20 @@ function D.ZoneKey()
     return ZONES[kind] or "HideWorld"
 end
 
--- The storm path (see DIRECT). The hover target cache (D.TargetGroups) is
--- invalidated only out of combat: it is never read or built in combat, and
--- CombatEnd invalidates it. Out of combat every update still invalidates it
--- (the targets read the Enemy Damage Taken meter, which no window needs to
--- show). Then an update no shown window hears (M.watchTypes, D.SyncWatch)
--- returns: 34,494 of the 38,586 events of the 2026-10-11 raid trace dirtied
--- no window. It also skips the mute test below, which the next heard update
--- runs; the mute only drops updates the pending paint covers anyway.
--- Every heard update visits each shown window once.
-SessionUpdated = function(self, _, meterType, sessionID)
-    if IsSecret(meterType) or IsSecret(sessionID) then return end
-    if not M.inCombat and not M.inEncounter then D.InvalidateTargets() end
+-- Only out of combat do all public events invalidate hover targets.
+-- Combat drops unwatched types before reading the session ID and checks
+-- registration only when a matching update could change a window.
+-- A pending paint can mute events only once every visible meter is dirty.
+SessionUpdated = function(frame, event, meterType, sessionID)
+    if not M.active or IsSecret(meterType) then return end
     local heard = watchTypes[meterType]
-    if not heard or not heard[sessionID] then return end
+    if not M.inCombat and not M.inEncounter then
+        if not frame.callbacks[event] or IsSecret(sessionID) then return end
+        D.InvalidateTargets()
+        if not heard or not heard[sessionID] then return end
+    elseif not heard or IsSecret(sessionID) or not heard[sessionID] or not frame.callbacks[event] then return end
     local windows, dirty, clean = D.windows, false, false
-    for i = 1, self.config.windowCount do
+    for i = 1, M.config.windowCount do
         local win = windows[i]
         if win and win.shown then
             local kind = win.meterType

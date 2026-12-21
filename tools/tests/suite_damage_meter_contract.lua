@@ -597,6 +597,37 @@ Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0);RunPaint()
 assert(Row(win,1).valueText.writes==writes and Row(win,1).nameText.writes==nameWrites,"plain memo rewrote unchanged text")
 
 ------------------------------------------------------------------ dedupe and coalescing
+-- A plain Lua table accepts an opaque token as a key. Catch even a
+-- failed lookup that would otherwise leave the visible state unchanged.
+local function SecretEvents(event)
+    local kinds, sessions = M.watchTypes, assert(M.watchTypes[0])
+    local km, sm = getmetatable(kinds), getmetatable(sessions)
+    local trap = { __index = function(_, k) assert(not IsSecret(k), "secret used as a watch key") end }
+    setmetatable(kinds, trap)
+    setmetatable(sessions, trap)
+    Event(event,Secret("meter"),0)
+    Event(event,0,Secret("session"))
+    Event(event,999,Secret("session"))
+    setmetatable(kinds, km)
+    setmetatable(sessions, sm)
+end
+do
+    local event = "DAMAGE_METER_COMBAT_SESSION_UPDATED"
+    local frame, revision = Holder(event), M.targetRevision
+    assert(not PaintRequest() and not win.dirty)
+    SecretEvents(event)
+    local ctx = M.context
+    local bound = ctx.callbacks[event]
+    local single = { inCombat=true, direct=true, single=true }
+    assert(frame.scripts.OnEvent==bound and frame~=Frame(), "session event lost its dedicated script")
+    ctx:Event(event,bound,single)
+    assert(ctx.callbacks[event]==bound and frame.scripts.OnEvent==bound and Registered(event),
+        "re-registering a session changed its binding")
+    M.active = false
+    frame.scripts.OnEvent(frame,event,0,0)
+    M.active = true
+    assert(not PaintRequest() and not win.dirty and M.targetRevision==revision,"secret or inactive event changed the view")
+end
 local fetches=api.fetch
 Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,7)
 Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)
@@ -606,6 +637,11 @@ Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0)
 -- cannot change what that paint draws, so the event is muted until it runs.
 assert(not Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"),
     "session updates kept firing behind a pending paint that already covers them")
+do
+    local frame,revision=M.context.directFrame,M.targetRevision
+    frame.scripts.OnEvent(frame,"DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0)
+    assert(M.targetRevision==revision,"a late session event reached the muted handler")
+end
 Event("DAMAGE_METER_CURRENT_SESSION_UPDATED")
 assert(PaintRequest() and PaintRequest().delay==.1 and LiveTimers()==1,
     "event burst was not coalesced into one deferred paint")
@@ -1599,12 +1635,8 @@ end
 -- ran: one shown window's meter never changed, so it stayed clean and the
 -- mute behind a pending paint (all shown windows dirty) never engaged. That
 -- window must keep hearing its own update, so every event is still
--- delivered; the session event now arrives on the context's direct frame
--- (Runtime.lua DirectEvent): no Dispatch per event, and SessionUpdated
--- visits each shown window once and leaves the out-of-combat hover target
--- cache alone in combat. Measured per delivered event before this change: 79
--- VM instructions and 1 Dispatch (a native securecallfunction in game);
--- with the direct path and the slimmer handler: 61 and 0.
+-- delivered. The session script owns its direct frame, rejects unwatched
+-- combat updates before looking up the registration, and never dispatches.
 do
     assert(S.SetMany("damageMeter",{windowCount=2,w1Type=1,w2Type=10,w1Session=1,w2Session=1,
         visibility=Suite.DamageMeterVisibility.ALWAYS}))
@@ -1613,6 +1645,19 @@ do
     RunPaint();RunClock()
     local damage,deaths=assert(D.windows[1]),assert(D.windows[2])
     assert(damage.shown and deaths.shown and damage.meterType==0 and deaths.meterType==9,"busy and quiet window expected")
+    do
+        local event,revision="DAMAGE_METER_COMBAT_SESSION_UPDATED",M.targetRevision
+        assert(not PaintRequest() and not damage.dirty and not deaths.dirty)
+        SecretEvents(event)
+        Event(event,9,Secret("session"))
+        local ctx,frame=M.context,M.context.directFrame
+        local handler=ctx.callbacks[event]
+        ctx:RemoveEvent(event)
+        frame.scripts.OnEvent(frame,event,0,0)
+        ctx:Event(event,handler,{inCombat=true,direct=true,single=true})
+        assert(not PaintRequest() and not damage.dirty and not deaths.dirty and M.targetRevision==revision,
+            "secret or muted combat event changed the view")
+    end
     local delivered,sent=0,0
     local function Storm()
         for _=1,50 do
@@ -1642,9 +1687,8 @@ do
     assert(dispatches==dispatchBefore,"a session event ran "..(dispatches-dispatchBefore).." Dispatch calls for "..delivered)
     -- The hover target cache is out-of-combat only; combat end invalidates it.
     assert(M.targetRevision==revision,"combat session events invalidated the out-of-combat target cache")
-    -- 2026-10-11: 30.6 with the watched-meter return (950 of the 1000
-    -- events carry a meter or fight no shown window shows).
-    assert(perEvent<=31,"a delivered session event cost "..perEvent.." instructions")
+    -- Skip session-ID checks only for meter types with no watch table in combat.
+    assert(perEvent<=21,"a delivered session event cost "..perEvent.." instructions")
     -- The quiet window still repaints within one interval of its own update.
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",9,0)
     assert(deaths.dirty,"the quiet window missed its update")

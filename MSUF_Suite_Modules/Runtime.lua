@@ -608,15 +608,9 @@ local function RouteEvent(frame, event, ...)
     if callback then callback(module, event, ...) end
 end
 
--- OnEvent of a context's direct frame (options.direct, Context:Event): the
--- hot events a module asked to get at the lowest cost. The 2026-10-07 raid
--- trace delivered 22,487 DAMAGE_METER_COMBAT_SESSION_UPDATED in 60 s, and
--- RouteEvent cost 1.7 us of Lua per event before the meter's own handler
--- ran. Here the callback runs without RouteEvent's filters (and, like
--- RouteEvent, without Dispatch): this OnEvent is its own boundary, so an
--- error still reaches the error handler, and no other callback shares the
--- call. Context:Event refuses the cases RouteEvent filters (ADDON_LOADED,
--- unit filters, geometry deferral).
+-- A direct frame skips RouteEvent's filters. Its single callback is the
+-- error boundary. A fixed script owns the whole frame and checks activity
+-- itself. Keep dynamic callbacks on DirectEvent (including diagnostics).
 local function DirectEvent(frame, event, ...)
     local module = frame.module
     if not module.active then return end
@@ -660,32 +654,42 @@ local function RegisterUnitList(ctx, event, units)
     end
 end
 
--- callback(module, event, ...). options (optional) are named:
--- options.inCombat lets a geometry module (module.geometry) also get the
--- event in combat instead of re-applying after it; every other module always
--- gets its events. Callers keep one options table per file, made once and
--- never changed (IN_COMBAT = { inCombat = true }). unit (for example
--- "player", or a list such as the boss tokens) limits a unit event to those
--- units. The older positional boolean allowCombat in place of options still
--- works for the callers not moved yet. options.direct (with inCombat, no
--- unit, never ADDON_LOADED) registers a hot event on the context's direct
--- frame (DirectEvent): no Dispatch per event. The first registration of an
--- event decides its frame until RemoveEvent.
+-- callback(module, event, ...). options.inCombat (or true) bypasses
+-- geometry deferral. unit accepts one token or a list. options.direct
+-- reserves the direct frame for unfiltered combat events. With single,
+-- callback(frame, event, ...) is its only script for the context lifetime.
 function Context:Event(event, callback, options, unit)
     if not NS.Client.SupportsEvent(event) then return end
-    -- A job (Timers.lua) registers its event function: Dispatch only runs functions.
     if type(callback) == "table" then callback = callback:EventFunction() end
     local inCombat, direct = options, false
     if options and options ~= true then inCombat, direct = options.inCombat, options.direct == true end
-    assert(not direct or (inCombat and unit == nil and event ~= "ADDON_LOADED"), "a direct event needs inCombat, no unit")
-    local alreadyRegistered = self.callbacks[event] ~= nil
-    if not self.frame then
-        self.frame = RoutingFrame(self)
-    elseif self.frame.onEvent ~= RouteEvent then
-        local module = self.frame.module
+    local registered = self.callbacks[event]
+    if direct and (not inCombat or unit ~= nil or event == "ADDON_LOADED") then error("a direct event needs inCombat, no unit") end
+    if direct and options.single then
+        local fast = self.directFrame
+        if not fast then
+            assert(not registered, "event already routed")
+            fast = RoutingFrame(self, callback)
+            self.directFrame, self.directEvents, self.singleEvent = fast, {}, event
+        elseif self.singleEvent ~= event or fast.onEvent ~= callback then
+            error("fixed event binding changed")
+        end
+        if not registered then
+            self.directEvents[event], self.combatEvents[event], self.callbacks[event] = true, true, callback
+            fast:RegisterEvent(event)
+        end
+        return
+    end
+    if self.singleEvent and (direct or self.singleEvent == event) then error("fixed event binding changed") end
+    local frame = self.frame
+    if not frame then
+        frame = RoutingFrame(self)
+        self.frame = frame
+    elseif frame.onEvent ~= RouteEvent then
+        local module = frame.module
         if module and (module.geometry or module.addons) then
-            self.frame.onEvent = RouteEvent
-            self.frame:SetScript("OnEvent", RouteEvent)
+            frame.onEvent = RouteEvent
+            frame:SetScript("OnEvent", RouteEvent)
             if self.unitFrames then
                 for _, unitFrame in ipairs(self.unitFrames) do
                     if unitFrame.onEvent ~= RouteEvent then
@@ -698,17 +702,17 @@ function Context:Event(event, callback, options, unit)
     end
     self.combatEvents[event] = inCombat or nil
     self.callbacks[event] = callback
-    if alreadyRegistered then return end
+    if registered then return end
     if direct then
         if not self.directFrame then self.directFrame, self.directEvents = RoutingFrame(self, DirectEvent), {} end
         self.directEvents[event] = true
         self.directFrame:RegisterEvent(event)
     elseif type(unit) == "table" then
         RegisterUnitList(self, event, unit)
-    elseif unit and self.frame.RegisterUnitEvent then
-        self.frame:RegisterUnitEvent(event, unit)
+    elseif unit and frame.RegisterUnitEvent then
+        frame:RegisterUnitEvent(event, unit)
     else
-        self.frame:RegisterEvent(event)
+        frame:RegisterEvent(event)
     end
 end
 
