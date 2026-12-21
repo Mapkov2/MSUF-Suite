@@ -38,7 +38,19 @@ function P.TextureValues(selected)
     return values
 end
 
-function P.BorderValues(selected)
+-- MSUF's border styles; inherit: the label of "" for a setting that can follow another one.
+local function BorderStyleValues(selected, inherit)
+    local styles = P.Suite.HostBridge.BorderStyles()
+    local values = { inherit and { value = "", text = Tr(inherit) } or nil }
+    for _, item in ipairs(styles and styles.List() or { { value = "SOLID", text = Tr("Solid") } }) do values[#values + 1] = item end
+    for _, item in ipairs(values) do
+        if item.value == selected then return values end
+    end
+    values[#values + 1] = { value = selected, text = Tr("Unavailable texture: %s"):format(selected) }
+    return values
+end
+
+local function BorderValues(selected)
     local values = { { value = "", text = Tr("Module default") } }
     local media = P.Suite.SharedMedia()
     local names = media and media:List("border") or {}
@@ -51,3 +63,9 @@ function P.BorderValues(selected)
     return values
 end
 
+-- The list of a font, texture or border rule: fn(selected, rule.defaultLabel).
+function P.MediaList(rule)
+    if rule.font then return P.FontValues end
+    if rule.border then return rule.border == "style" and BorderStyleValues or BorderValues end
+    return P.TextureValues
+end

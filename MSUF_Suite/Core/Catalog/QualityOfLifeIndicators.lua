@@ -117,6 +117,7 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     Bool("showDuration", "Show aura duration", true),
     Choice("timerAnchor", "Timer anchor", 1, { "Bottom left", "Center" }),
     Number("borderSize", "Outline thickness", 2, 0, 4),
+    String("borderTexture", "Border texture", "SOLID", 64),
     B.Color("borderColor", "Outline color", "000000"),
     B.Font("font", "Font"),
     Number("fontSize", "Text size", 16, 8, 30),
@@ -126,6 +127,7 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     String("debuffSkin", "Icon skin", "DEFAULT", 64),
 })
 NS.SuiteCatalog.playerAuras.rules.timerAnchor.enableKey = "showDuration"
+NS.SuiteCatalog.playerAuras.rules.borderTexture.border = "style" -- MSUF's border styles, not a SharedMedia name
 NS.SuiteCatalog.playerAuras.rules.buffSkin.hidden = true
 NS.SuiteCatalog.playerAuras.rules.debuffSkin.hidden = true
 

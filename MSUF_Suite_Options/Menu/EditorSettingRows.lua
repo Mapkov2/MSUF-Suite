@@ -88,10 +88,10 @@ function EditorRows.FormatValue(rule, value)
     end
     if type(value) == "boolean" then return Tr(value and "On" or "Off") end
     if type(value) == "number" then return tostring(math.floor(value * 100 + 0.5) / 100) end
-    if value == "" or value == nil then return Tr("None") end
+    if value == "" or value == nil then return Tr(rule.border and rule.defaultLabel or "None") end
     if rule.color then return "#" .. tostring(value) end
     if rule.font or rule.texture then return FileName(value) end
-    return tostring(value)
+    return rule.border == "style" and P.RuleValueText(nil, rule, value) or tostring(value)
 end
 
 function Impl.Format(mod, key, value)

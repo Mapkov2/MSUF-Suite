@@ -218,7 +218,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         PopulateColorRow(row, id, rule, Key)
     elseif rule.font or rule.texture or rule.border then
         row.kind, row.previewModule, row.previewKey = "dropdown", id, Key
-        local list = rule.font and P.FontValues or rule.border and P.BorderValues or P.TextureValues
+        local list = P.MediaList(rule)
         row.values = function()
             local selected = P.Get(id, Key())
             local values = list(selected == "__BLIZZARD_CHAT_FONT__" and "" or selected, rule.defaultLabel)

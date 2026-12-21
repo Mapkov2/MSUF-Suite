@@ -332,3 +332,98 @@ function Art.BarFillMask(bar)
     local state = bars[bar]
     return state and state.slanted and state.fillMask or nil
 end
+
+-- Border textures of Suite icons and timer rows, drawn by MSUF's border styles. The band stays inside the owner's
+-- rectangle, so neighbours never overlap; the art moves in by the look's inset. Where its eight pieces go:
+local BORDER_PLACES = {
+    behind = { layer = "BORDER", sublevel = -1 },               -- a glow: its inner half hides under the art
+    front = { layer = "ARTWORK", sublevel = 7 },                -- over the art's edges
+    masked = { layer = "ARTWORK", sublevel = 7 },               -- a shade, cut to a rounded icon
+    row = { layer = "BACKGROUND", sublevel = -8, over = true }, -- over a timer row's fill
+}
+-- Border art draws its line in the outer 3/8 of its edge.
+local LINE, HALF = .375, .5
+local borderLooks = {}
+
+-- Shared media borders asked for before their addon registered them: the modules that draw them refresh when they
+-- arrive (S.Apply waits for the end of a fight). One no longer chosen costs one needless refresh.
+local missing, listening = {}, false
+local function BorderRegistered(_, kind, name)
+    local key = kind == "border" and "LSM:" .. name
+    if not key or not missing[key] then return end
+    missing[key] = nil
+    NS.Suite.Apply("cooldownManager")
+    NS.Suite.Apply("playerAuras")
+end
+local function Await(key)
+    missing[key] = true
+    local media = not listening and NS.SharedMedia()
+    if not media then return end
+    listening = true
+    media.RegisterCallback(Art, "LibSharedMedia_Registered", BorderRegistered)
+end
+
+-- The look of a border style key (MSUF's: SOLID, GLOW, LSM:<name>, ...) at a thickness in pixels for icons of
+-- `shape`, or for a timer row (nil). One table per look, so readers compare looks by identity. nil draws the solid
+-- border: SOLID, no thickness, an older host, missing media, or a shape square corners do not fit (its rings stay).
+function Art.BorderLook(key, thickness, shape)
+    if key == "" or key == "SOLID" or thickness <= 0 or not (shape == nil or Art.FitsBorder(shape)) then return nil end
+    local styles = NS.HostBridge.BorderStyles()
+    local texture = styles and styles.Resolve(key)
+    if not texture then
+        if styles and key:sub(1, 4) == "LSM:" then Await(key) end
+        return nil
+    end
+    local glow, shade = key == "GLOW", styles.Placement(key) == "inner"
+    local place = glow and "behind" or not shape and "row" or shade and shape ~= "RECTANGLE" and "masked" or "front"
+    local edge, mask = styles.EdgeSize(key, thickness), place == "masked" and shape or nil
+    local inset = shade and 0 or math.floor(edge * (glow and HALF or LINE) + .5)
+    local row = shape == nil
+    local signature = table.concat({ texture, edge, inset, place, mask or "", row and "row" or "" }, "\031")
+    local look = borderLooks[signature]
+    if not look then
+        look = { texture = texture, edge = edge, inset = inset, place = place, shape = mask, row = row, signature = signature }
+        borderLooks[signature] = look
+    end
+    return look
+end
+
+-- Whether icons of `shape` take a border texture.
+function Art.FitsBorder(shape)
+    return shape == "RECTANGLE" or shape:sub(1, 7) == "ROUNDED"
+end
+
+-- The edge of a look on an owner this big, and how far the art moves in for it, both in pixels: the corners of a
+-- thick border never cross, and the art stays on a low row. A timer row's fill starts after its square icon and the
+-- gap (2): the band leaves it a third of that length.
+function Art.FitBorder(look, width, height, px)
+    local short = math.min(width, height)
+    local room = short / 2
+    if look.row then room = math.min(room, (math.max(width, height) - short - 2) * 2 / 3) end
+    local edge = math.min(look.edge, math.max(1, math.floor(room / px)))
+    return edge, edge == look.edge and look.inset or math.floor(look.inset * edge / look.edge)
+end
+
+-- Draws `look` on a surface { owner, anchor (the icon texture), over (a frame above a row's fill), layer (one layer
+-- for every place) }, which keeps the pieces of each place; nil hides them. width, height: the owner's size, px: one
+-- pixel, all in UI units.
+function Art.PaintBorder(surface, look, width, height, px, r, g, b, a)
+    local shown, place = surface.shown, look and look.place
+    if shown and shown ~= place then
+        NS.HostBridge.BorderStyles().Hide(surface[shown])
+        surface.shown = nil
+    end
+    if not look then return end
+    local styles, spec, pieces = NS.HostBridge.BorderStyles(), BORDER_PLACES[place], surface[place]
+    if spec.over and not surface.over then spec = BORDER_PLACES.front end
+    if pieces then
+        styles.SetTexture(pieces, look.texture)
+    else
+        pieces = styles.Create(spec.over and surface.over or surface.owner, surface.layer or spec.layer, spec.sublevel, look.texture)
+        surface[place] = pieces
+    end
+    local edge = px * (Art.FitBorder(look, width, height, px))
+    styles.Apply(pieces, surface.owner, edge, width, height, r, g, b, a, edge / 2)
+    if look.shape then NS.HostBridge.ApplyIconShape(surface.owner, look.shape, surface.anchor, nil, unpack(pieces, 1, 8)) end
+    surface.shown = place
+end

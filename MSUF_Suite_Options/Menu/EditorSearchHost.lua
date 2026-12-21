@@ -54,7 +54,7 @@ end
 ------------------------------------------------------------------ rows
 local function RowKind(rule)
     if rule.color then return "color" end
-    if rule.font or rule.texture or rule.choices then return "dropdown" end
+    if rule.font or rule.texture or rule.border or rule.choices then return "dropdown" end
     local default = type(rule.default)
     return default == "boolean" and "toggle" or default == "number" and "slider" or default == "string" and "textinput" or nil
 end

@@ -104,6 +104,33 @@ local function ShapeRows(on)
     return shape
 end
 
+-- Player aura layout's border around Blizzard's untouched icon: four solid edges on it, or the border texture with
+-- its band outside. A shaped icon only shows a texture that fits it.
+function P.PlayerAuraBorder(borders, button, icon, c, geometry, r, g, b)
+    local border = borders[button]
+    if not border then
+        border = S.CreateFrame("Frame", nil, button)
+        border:EnableMouse(false)
+        border.edges = {}
+        for index = 1, 4 do border.edges[index] = S.CreateTexture(border, nil, "OVERLAY") end
+        border.surface = { owner = border, anchor = icon }
+        borders[button] = border
+    end
+    local art, shape = NS.ShapeArt, shaped[button]
+    local look = art and art.BorderLook(c.borderTexture, c.borderSize, shape or "RECTANGLE")
+    local out = look and select(2, art.FitBorder(look, geometry.width + 2 * look.inset, geometry.height + 2 * look.inset, 1)) or 0
+    border:ClearAllPoints()
+    border:SetPoint("TOPLEFT", icon, "TOPLEFT", -out, out)
+    border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", out, -out)
+    local level = button:GetFrameLevel()
+    if S.Finite(level) then
+        border:SetFrameLevel(look and look.place == "behind" and math.max(0, level - 1) or level + 1)
+    end
+    S.PlaceEdges(border.edges, border, look and 0 or c.borderSize, r, g, b, 1)
+    if art then art.PaintBorder(border.surface, look, geometry.width + 2 * out, geometry.height + 2 * out, 1, r, g, b, 1) end
+    border:SetShown(c.borderSize > 0 and (look ~= nil or not shape))
+end
+
 local function NativeGrid(container)
     if IsSecret(container) or not container or IsForbidden(container) then return end
     local cache = container.currentGridLayoutInfo
@@ -248,7 +275,6 @@ end
 -- skins it would paint over go first, and come back after it.
 P.PlayerAuraSkins = {
     ShapeRows = ShapeRows,
-    shaped = shaped,
     PaintNativeRow = PaintNativeRow,
     PaintLook = PaintLook,
     SetLayers = SetLayers,

@@ -20,8 +20,7 @@ function P.RuleValueText(id, rule, value)
         return text and (rule.choicePrefix and rule.choicePrefix[value] or "") .. Tr(text) or nil
     end
     if rule.font or rule.texture or rule.border then
-        local list = rule.font and P.FontValues or rule.border and P.BorderValues or P.TextureValues
-        for _, item in ipairs(list(value, rule.defaultLabel)) do
+        for _, item in ipairs(P.MediaList(rule)(value, rule.defaultLabel)) do
             if item.value == value then return item.text end
         end
         return nil

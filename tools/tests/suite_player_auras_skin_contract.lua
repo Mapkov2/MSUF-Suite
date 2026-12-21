@@ -130,7 +130,7 @@ local S = {
     end,
     CreateTexture = function() return Region() end,
     RGB = function() return 0, 0, 0 end,
-    PlaceEdges = function() end,
+    PlaceEdges = function(set, _, width) set.width = width end,
     ResolveFont = function() return "modern.ttf" end,
     Queue = function() end,
     Install = function(_, instance) module = instance end,
@@ -373,7 +373,35 @@ Check(LastPaint(buff).look == LOOKS.FRAME_BEVEL and LastPaint(buff).w == config.
 Check(LastPaint(debuff).look == LOOKS.DARK2, "the inherited fallback must preserve a specific Debuffs skin")
 local family, shapes = "rounded", {}
 NS.Shape = { Global = function() return family, 2, 1 end }
-NS.ShapeArt = { IconShape = function() return "ROUNDED_S2" end }
+-- Border textures: the real look and piece drawing (Core/ShapeArt.lua) on a recording MSUF border host.
+local drawn = {}
+NS.HostBridge.BorderStyles = function()
+    return {
+        Resolve = function(key) return key ~= "LSM:Missing" and "art\\" .. key end,
+        Placement = function(key) return key == "SHADOW" and "inner" or "outer" end,
+        EdgeSize = function(_, thickness) return thickness * 4 end,
+        Create = function(owner, layer, sublevel, texture)
+            return { owner = owner, layer = layer, sublevel = sublevel, texture = texture }
+        end,
+        SetTexture = function(pieces, texture) pieces.texture = texture end,
+        Apply = function(pieces, owner, edge, width, height, r, g, b, a)
+            pieces.shown, pieces.edge, pieces.width, pieces.height = true, edge, width, height
+            pieces.color = { r, g, b, a }
+            drawn[owner] = pieces
+        end,
+        Hide = function(pieces) pieces.shown = false end,
+    }
+end
+local registered, refreshes = nil, {}
+NS.SharedMedia = function()
+    return { RegisterCallback = function(_, event, fn)
+        Check(event == "LibSharedMedia_Registered" and not registered, "one listener for late borders")
+        registered = fn
+    end }
+end
+NS.Suite = { Apply = function(id) refreshes[#refreshes + 1] = id end }
+assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", NS)
+NS.ShapeArt.IconShape = function() return "ROUNDED_S2" end
 NS.HostBridge.ApplyIconShape = function(button, shape, anchor)
     Check(not combat and not button.isAuraAnchor and anchor == button.Icon, "unsafe layout mask")
     shapes[button] = shape
@@ -383,9 +411,43 @@ config.buffSkin, config.debuffSkin = "CUSTOM", "CUSTOM"
 module:Refresh()
 Check(shapes[buff] == "ROUNDED_S2" and shapes[debuff] == "ROUNDED_S2" and not outline[buff].shown,
     "No skin must leave rounded artwork without a square outline")
-family, config.buffSkin, config.debuffSkin = "square", "DEFAULT", "DARK2"
+-- A border texture follows the rounded icon; its band sits outside Blizzard's untouched icon.
+config.borderSize, config.borderTexture = 2, "LSM:Band"
+module:Refresh()
+local border = outline[buff]
+local band = drawn[border]
+Check(border.shown and band.shown and band.texture == "art\\LSM:Band" and border.edges.width == 0,
+    "a fitting border texture must replace the outline on a rounded icon")
+Check(border.points[1][4] == -3 and border.points[1][5] == 3 and band.width == config.iconWidth + 6
+    and border.level == buff:GetFrameLevel() + 1, "the band must sit outside the icon and above it")
+config.borderTexture = "GLOW"
+module:Refresh()
+Check(not band.shown and drawn[border].shown and border.level == buff:GetFrameLevel() - 1,
+    "a glow must sit behind the icon and release the band")
+config.borderTexture = "LSM:Missing"
+module:Refresh()
+Check(not drawn[border].shown and not border.shown, "missing media must fall back to the rounded icon's look")
+registered("event", "statusbar", "Missing")
+registered("event", "border", "Other")
+Check(#refreshes == 0, "a border nobody asked for must refresh nothing")
+registered("event", "border", "Missing")
+registered("event", "border", "Missing")
+Check(table.concat(refreshes, " ") == "cooldownManager playerAuras", "a late border must refresh its modules once")
+family, config.buffSkin, config.debuffSkin, config.borderTexture = "square", "DEFAULT", "DARK2", "SOLID"
 module:Refresh()
 Check(shapes[buff] == "RECTANGLE" and shapes[debuff] == "RECTANGLE", "layout retained rounded artwork")
+Check(LastPaint(buff).look and LastPaint(debuff).look == LOOKS.DARK2 and not border.shown and not outline[debuff].shown,
+    "Solid must leave the border to a painted skin")
+config.borderTexture = "LSM:Band"
+module:Refresh()
+Check(border.shown and band.shown and outline[debuff].shown and LastPaint(buff).look == nil and LastPaint(debuff).look == nil,
+    "a border texture must take the place of the skins")
+config.borderTexture, config.buffSkin = "SOLID", "CUSTOM"
+module:Refresh()
+Check(border.shown and not band.shown and border.edges.width == 2 and border.points[1][4] == 0
+    and LastPaint(debuff).look == LOOKS.DARK2, "Solid must draw the outline as before and bring the skin back")
+config.buffSkin = "DEFAULT"
+module:Refresh()
 module:Disable()
 Check(LastPaint(pooled).look == nil and pooled.Duration.layer == "BACKGROUND",
     "disabling must release a skin on a button prepainted during fallback")
@@ -394,14 +456,20 @@ Check(LastPaint(pooled).look == nil and pooled.Duration.layer == "BACKGROUND",
 -- Place, Style, Border and the adoption never look at a skin; StyleSkinned
 -- runs in Style's stead only while a skin is set or still drawn.
 do
-    local handle = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/PlayerAuras.lua", "rb"))
-    local text = handle:read("*a"):gsub("\r\n", "\n")
-    handle:close()
+    local text
+    local function Load(name)
+        local handle = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. name, "rb"))
+        text = handle:read("*a"):gsub("\r\n", "\n")
+        handle:close()
+    end
     local function Body(head)
         local start = assert(text:find(head, 1, true), head)
         return text:sub(start, assert(text:find("\nend\n", start, true), head))
     end
-    for _, head in ipairs({ "local function Style(", "local function Border(", "local function Place(", "local function Sync(",
+    Load("PlayerAuraSkins.lua")
+    Check(not Body("function P.PlayerAuraBorder("):lower():find("skin", 1, true), "Border must run Suite main's code")
+    Load("PlayerAuras.lua")
+    for _, head in ipairs({ "local function Style(", "local function Place(", "local function Sync(",
         "local function Adopt(" }) do
         local body = Body(head):lower()
         Check(not body:find("skin", 1, true) and not body:find("look", 1, true), head .. " must run Suite main's code")

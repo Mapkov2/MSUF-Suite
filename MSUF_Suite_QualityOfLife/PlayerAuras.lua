@@ -163,21 +163,6 @@ local function Refused(region, list)
     list.n = -1
     return true
 end
-local function Border(button, icon, c)
-    local border = borders[button]
-    if not border then
-        border = S.CreateFrame("Frame", nil, button)
-        border:EnableMouse(false)
-        border.edges = {}
-        for index = 1, 4 do border.edges[index] = S.CreateTexture(border, nil, "OVERLAY") end
-        borders[button] = border
-    end
-    border:SetAllPoints(icon)
-    local level = button:GetFrameLevel()
-    if Finite(level) then border:SetFrameLevel(level + 1) end
-    S.PlaceEdges(border.edges, border, c.borderSize, borderRed, borderGreen, borderBlue, 1)
-    border:SetShown(c.borderSize > 0)
-end
 local function Font(region, size)
     if not saved[region] then return end
     region:SetFont(fontPath, size, "OUTLINE")
@@ -221,7 +206,7 @@ local function Style(button, icon, geometry, dispelAtlasScale)
                 combatDirty = true
             end
         end
-        Border(button, icon, c)
+        P.PlayerAuraBorder(borders, button, icon, c, geometry, borderRed, borderGreen, borderBlue)
     end
     NativeBorder(button.DebuffBorder, geometry, dispelAtlasScale)
     NativeBorder(button.TempEnchantBorder, geometry)
@@ -237,7 +222,7 @@ local function StyleSkinned(button, icon, geometry)
     local painted = icon.SetTexCoord
         and P.PlayerAuraSkins.PaintLook(skinned, button, icon, looks[button:GetParent()], geometry.width, geometry.height)
     Style(button, icon, geometry, painted and DISPEL_ATLAS_SCALE)
-    if painted or P.PlayerAuraSkins.shaped[button] then borders[button]:Hide() end
+    if painted then borders[button]:Hide() end
 end
 local function Place(button, icon, slot, container, geometry, auraAnchor)
     local original = saved[button]
@@ -593,9 +578,11 @@ local function SetLook(name, choice, shape)
 end
 local function ResolveLooks()
     local c = M.config
-    local shape = P.PlayerAuraSkins.ShapeRows(true)
-    SetLook("BuffFrame", c.buffSkin, shape)
-    SetLook("DebuffFrame", c.debuffSkin, shape)
+    local shape, art = P.PlayerAuraSkins.ShapeRows(true), NS.ShapeArt
+    -- A border texture draws the border in place of a skin, as on the cooldown icons.
+    local textured = art and art.BorderLook(c.borderTexture, c.borderSize, shape or "RECTANGLE")
+    SetLook("BuffFrame", textured and "CUSTOM" or c.buffSkin, shape)
+    SetLook("DebuffFrame", textured and "CUSTOM" or c.debuffSkin, shape)
     -- Release even hidden skins as soon as their row selects No skin.
     for button in pairs(skinned) do
         if not looks[button:GetParent()] then

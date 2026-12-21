@@ -14,3 +14,10 @@ function HostBridge.FrameShapes()
     end
     return frameShapes
 end
+
+-- MSUF's border styles (Runtime/MSUF_BorderStyles.lua): the list its auras offer (its own art, Blizzard's and shared
+-- media borders) and the painter of their eight pieces. nil on hosts without them: icon borders stay solid.
+function HostBridge.BorderStyles()
+    local styles = _G.MSUF_BorderStyles
+    return type(styles) == "table" and styles or nil
+end
