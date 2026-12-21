@@ -61,7 +61,7 @@ local function SecretSlots(view)
     local slots = view.secretSlots
     if not view.secretSlotsDirty then return slots end
     local count = 0
-    for i = 1, 10 do
+    for i = 1, #BOSS_UNITS do
         local boss = view.live[i]
         if boss and boss.secret then
             count = count + 1
@@ -75,7 +75,7 @@ end
 
 local function BuildLiveText(view, secret)
     local parts = {}
-    for i = 1, 10 do
+    for i = 1, #BOSS_UNITS do
         local boss = view.live[i]
         if boss then
             local label = secret and boss.escapedLabel or boss.label
@@ -102,8 +102,13 @@ local function PaintCurrent(view)
         SetText(view.current, view.liveText)
         return
     end
-    for i = 1, count do secretArgs[i] = view.live[slots[i]].secretPercent end
     view.current.cachedText = nil
+    local live = view.live
+    if count == 1 then
+        view.current:SetFormattedText(view.liveText, live[slots[1]].secretPercent)
+        return
+    end
+    for i = 1, count do secretArgs[i] = live[slots[i]].secretPercent end
     view.current:SetFormattedText(view.liveText, unpack(secretArgs, 1, count))
     for i = 1, count do secretArgs[i] = nil end
 end
