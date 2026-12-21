@@ -64,6 +64,11 @@ for _, toggle in ipairs(ed.fields) do
 end
 local resolve = assert(P.HM.GetMissingSectionResolver(ctx.entry))
 assert(resolve("suite_hud_afkScreen_afk_shown") == ed.list)
+local resultPage, layoutHit = P.EditorTargets.HUDOverflowAction("suite_hud", { settingKey = "msufsuite.afkScreen.layout" })
+assert(resultPage == "suite_hud" and not layoutHit.settingKey and not layoutHit.controlId
+    and resolve(layoutHit.sectionId) == ed.list, "layout search must land on the preset tiles")
+assert(not P.EditorTargets.HUDOverflowAction("suite_hud", { settingKey = "msufsuite.afkScreen.enabled" }),
+    "the enable switch retains its own search target")
 assert(resolve("suite_hud_afkScreen_module") == ed.contents)
 local preview = ui.hudPreviews.afkScreen.preview
 local function Refresh()

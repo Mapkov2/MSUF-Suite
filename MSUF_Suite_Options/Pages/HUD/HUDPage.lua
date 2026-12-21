@@ -302,7 +302,13 @@ end
 
 -- A secondary action's saved search or favourite focuses the actual More button on its own tab.
 local function ResolveAction(page, target)
-    if page ~= PAGE or type(target) ~= "table" or target.settingKey or not target.controlId then return end
+    if page ~= PAGE or type(target) ~= "table" then return end
+    -- Layout is edited through the preset tiles. The generic dropdown remains
+    -- registered under the same key but lives in the hidden inspector.
+    if target.settingKey == "msufsuite.afkScreen.layout" then
+        return PAGE, { sectionId = "suite_hud_afkScreen_afk_shown" }
+    end
+    if target.settingKey or not target.controlId then return end
     local id = target.suiteModuleId or (target.sectionId or ""):match("^suite_hud_([%w]+)_module$")
     local tab = id and TabById(id)
     if not tab or not Available(tab) then return end
