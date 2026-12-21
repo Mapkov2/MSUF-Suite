@@ -81,8 +81,9 @@ local function PreviewNote()
     if Registry.Bar() then return nil end
     local bar = PreviewBar()
     if bar then
-        if P.Get(ID, "enabled") ~= false and P.Get(ID, "bar" .. bar .. "Enabled") == true then return nil end
-        return Tr("Nothing to draw: %s is off."):format(Page.BarName(bar))
+        local on = P.Get(ID, "enabled") ~= false
+        if on and P.Get(ID, "bar" .. bar .. "Enabled") == true then return nil end
+        return Tr("Nothing to draw: %s is off."):format(on and Page.BarName(bar) or Tr(P.catalog[ID].title))
     end
     local names = {}
     for _, id in ipairs(Registry.Bars()) do names[#names + 1] = Page.BarName(id) end
@@ -555,6 +556,8 @@ local function ResetBar()
         local prefix = "bar" .. bar
         P.ResetRules(ID, P.Suite.DataTextBarControls(config, bar), nil, nil, function(values)
             values[prefix .. "Enabled"], values[prefix .. "Name"] = nil, nil
+            -- Only bars 1 to 3 have standard contents (Catalog PhysicalDefault); an added bar keeps its own.
+            for key in pairs(values) do if bar > 3 and key:find("^" .. prefix .. "Slot%d+$") then values[key] = nil end end
         end)
     end, Tr("Reset"))
 end

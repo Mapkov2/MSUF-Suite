@@ -47,6 +47,7 @@ HUD_EDITOR_MODULES = {flavor: ("objectives", "announcements", "questProgress", "
                                "skyriding" if flavor == "Mainline" else "flightTimer") for flavor in ("Mainline", "Forever")}
 EXTRA = {
     "suite_cdm_homes_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
+    "suite_menu_setting_rules_contract.lua": [[flavor, str(MSUF_80)] for flavor in FLAVORS],
     "suite_qol_additions_contract.lua": [[], ["Forever"]],
     "suite_tooltip_enchant_contract.lua": [[], ["Forever"]],
     "suite_tooltip_health_text_menu_contract.lua": [[], ["Forever"]],

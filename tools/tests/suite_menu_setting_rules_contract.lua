@@ -1,0 +1,92 @@
+-- What a menu action does to the settings beside the one it names, on the real options pages and catalogs.
+-- Args: root flavor host.
+local root = assert(arg[1])
+arg[4] = "fixture"
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))({ nativeUnitInputs = true })
+arg[4] = nil
+F.world.widgets.Methods.SetMotionScriptsWhileDisabled = function() end
+F.env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0 end
+local P, M = F.P, F.M
+assert(P.LoadEditors())
+assert(M.SyncExternalHistoryState())
+local function Gate(id, key) return (P.RuleEnabled(id, P.catalog[id].rules[key], nil, true)) end
+local function Needs(id, key, want, text) assert((Gate(id, key) == true) == want, text) end
+
+-- Cooldown Manager: custom bars.
+do
+    local Page, CDM = P.CDMPage, P.Suite.CDM
+    local ID, K, rules = Page.ID, CDM.KEYS, P.catalog[Page.ID].rules
+    local c1, index = K.c1, CDM.SLOT_INDEX.c1
+    P.Set(ID, "enabled", true)
+    assert(Page.AddBar(CDM.KIND.COOLDOWN) and Page.selected == "c1")
+    -- Reset keeps the spells, so it keeps which specializations share them.
+    P.Set(ID, c1.shareContents, true)
+    P.Set(ID, c1.size, rules[c1.size].default + 4)
+    assert(Page.ResetBar("c1") and P.Get(ID, c1.size) == rules[c1.size].default)
+    assert(P.Get(ID, c1.shareContents) == true, "resetting a bar stopped sharing its spells")
+    -- Timer rows ignore the icon grid.
+    for _, suffix in ipairs({ "perRow", "vertical", "align", "size", "height" }) do
+        P.Set(ID, c1.cooldownDuration, true)
+        assert(not Page.Relevant("c1", suffix) and Page.Relevant("c1", suffix, true), suffix .. " offered for timer bars")
+        P.Set(ID, c1.cooldownDuration, false)
+        assert(Page.Relevant("c1", suffix), suffix .. " missing for icons")
+    end
+    -- The bar's own name everywhere, editable while the bar or the module is off, never empty for a bar in use.
+    P.Set(ID, c1.name, "Raid CDs")
+    assert(P.EditorRegistry.Module(ID).spec.scopeLabels.c1 == "Raid CDs", "a renamed bar kept its slot name")
+    P.Set(ID, c1.on, false)
+    Needs(ID, c1.name, true, "a bar that is off cannot be renamed")
+    P.Set(ID, "enabled", false)
+    Needs(ID, c1.name, true, "a bar cannot be renamed while the module is off")
+    P.Set(ID, "enabled", true)
+    Page.SetText(c1.name, "")
+    assert(P.Get(ID, c1.name) ~= "" and Page.Listed("c1"), "a cleared name lost the bar")
+    Page.SetText(K.c3.name, "")
+    assert(P.Get(ID, K.c3.name) == "", "a free slot was named")
+    -- Deleting a bar releases the bars linked to it; one undo brings the links back.
+    P.SetMany(ID, { [c1.on] = true, [K.ext.anchor] = CDM.ANCHOR.FREE + index, [K.uti.overflow] = CDM.OVERFLOW.OFF + index })
+    assert(Page.DeleteBar("c1"))
+    assert(P.Get(ID, K.ext.anchor) == CDM.ANCHOR.FREE and P.Get(ID, K.uti.overflow) == CDM.OVERFLOW.OFF,
+        "bars stay linked to a deleted bar's slot")
+    assert(Page.undo, "no undo for the deleted bar")
+    Page.undo()
+    assert(P.Get(ID, K.ext.anchor) == CDM.ANCHOR.FREE + index and P.Get(ID, K.uti.overflow) == CDM.OVERFLOW.OFF + index,
+        "undo lost the links to the deleted bar")
+end
+
+-- Nameplates: text sizes set in the preview belong to a copy.
+do
+    P.Set("nameplates", "enemyNameSizeOverride", 28)
+    local values = P.NameplatesWorkspace.CopyValues("enemy", "neutral", { text = true })
+    assert(values.neutralNameSizeOverride == 28, "copying the text left out its size")
+end
+
+-- Minimap: a text that takes its color from a state or the class does not offer its own color.
+do
+    local ID = "minimap"
+    P.SetMany(ID, { enabled = true, infoFPS = true, infoClock = true, infoStatusColors = true, infoClockClassColor = true })
+    Needs(ID, "infoFPSColor", false, "FPS color offered under status colors")
+    Needs(ID, "infoClockColor", false, "clock color offered under the class color")
+    P.SetMany(ID, { infoStatusColors = false, infoClockClassColor = false })
+    Needs(ID, "infoFPSColor", true, "FPS color locked")
+    Needs(ID, "infoClockColor", true, "clock color locked")
+end
+
+-- Bags and bank share the item level's size.
+do
+    local ID = "bags"
+    P.SetMany(ID, { enabled = true, showItemLevel = false, showBankItemLevel = true })
+    Needs(ID, "itemLevelSize", true, "the bank's item level size is locked")
+    P.Set(ID, "showBankItemLevel", false)
+    Needs(ID, "itemLevelSize", false, "item level size offered without item levels")
+end
+
+-- Chat: messages cannot move above an input line that is already at the top.
+do
+    local ID = "chat"
+    P.SetMany(ID, { enabled = true, inputTop = true })
+    Needs(ID, "inputPushMessages", false, "message lift offered with the input at the top")
+    P.Set(ID, "inputTop", false)
+    Needs(ID, "inputPushMessages", true, "message lift locked")
+end
+print("PASS menu setting rules " .. tostring(arg[2]))

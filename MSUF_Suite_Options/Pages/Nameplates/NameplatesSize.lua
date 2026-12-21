@@ -260,7 +260,7 @@ function Size.Build(ui, selection, body)
     ui.sizeBar = bar
     if ui.mod.spec.homes then
         local reset = P.T.Button(selection, "Reset size", 92, 22)
-        reset:SetPoint("TOPRIGHT", selection, "TOPRIGHT", -8, -1)
+        reset:SetPoint("RIGHT", selection.resetButton, "LEFT", -6, 0)
         reset:SetScript("OnClick", function()
             local handle = body._selectedHandle
             local width, height = Size.Keys(handle)

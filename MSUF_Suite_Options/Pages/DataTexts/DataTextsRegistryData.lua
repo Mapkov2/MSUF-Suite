@@ -148,7 +148,7 @@ Data[#Data + 1] = function(BITS) local SHARED, STYLE = BITS.allBars, BITS.style 
     },
     { "text", "Text", "text", STYLE, locked = true, previewLink = "fontSize", handles = "label" },
     { "colors",
-        { "valueColor", SHARED, "textStyle", basics = true, style = true },
+        { "valueColor", SHARED, "textStyle", basics = true, style = true, showWhen = "valueClassColor=false" },
         { "valueClassColor", SHARED, "textStyle", basics = true, style = true },
         { "warningColor", SHARED, "textStyle", style = true },
         { "memoryUnitColor", SHARED, "textStyle", requires = "colorMemoryUnit=true", style = true },

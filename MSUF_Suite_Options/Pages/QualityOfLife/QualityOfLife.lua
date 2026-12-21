@@ -508,7 +508,7 @@ function V.SearchSections(ctx, categories)
             local switch = P.catalog[group.id].rules[group.switch]
             table.insert(rules, 1, switch)
             sections[#sections + 1] = {
-                id = FeatureSectionId(group), title = group.title, group = category.id, module = group.id,
+                id = FeatureSectionId(group), title = V.FeatureTitle(group), group = category.id, module = group.id,
                 rules = rules, switch = switch, words = SectionWords(group),
                 read = function(rule)
                     if rule == switch then return GroupEnabled(group) end

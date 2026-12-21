@@ -481,6 +481,7 @@ for _, key in ipairs({ "whisperBody", "whisperSeconds", "whisperX", "whisperY" }
 end
 textRules.rollDrops.enableKey = "rollResults"
 textRules.sidebarTravel.enableKey = "sidebarPanel"
+textRules.sidebarTravel.hidden = NS.Client.isForever -- no dungeon portals there (Chat Sidebar.lua)
 textRules.sidebarGear.enableKey = "sidebarPanel"
 textRules.historyConversations.enableKey = "historyWhispers"
 for _, key in ipairs({ "spamPhrases", "spamRepeatSeconds", "spamChannels" }) do

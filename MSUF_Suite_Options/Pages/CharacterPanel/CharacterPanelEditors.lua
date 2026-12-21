@@ -23,20 +23,39 @@ local function Write(patch)
 end
 
 local function StartTab(mod, env, row, spec)
-    local data = { kind = "dropdown", id = "homeTab", label = Tr("Main tab"), values = {},
+    local function Shown()
+        local values = {}
+        for _, tab in ipairs(Header().Order(S.Config(ID), PLAYER)) do values[#values + 1] = { value = tab.id, text = Tr(tab.label) } end
+        return values
+    end
+    local data = { kind = "dropdown", id = "homeTab", label = Tr("Main tab"), values = Shown,
         previewModule = ID, previewKey = function() return "homeTab" end,
         get = function() return Header().HomeTab(S.Config(ID), PLAYER) end,
         set = function(id) return Write(Header().SetHomeTab(S.Config(ID), id)) end }
-    for _, tab in ipairs(Header().Order(S.Config(ID), PLAYER)) do
-        data.values[#data.values + 1] = { value = tab.id, text = Tr(tab.label) }
-    end
     return mod.rows.PlainRows(env, row, { data }, spec.keys)
 end
 
+local function CustomNames()
+    local names = {}
+    for _, tab in ipairs(Header().Order(S.Config(ID), PLAYER)) do
+        if tab.custom then names[#names + 1] = tab.id .. "=" .. tab.label end
+    end
+    return table.concat(names, ",")
+end
 -- Reputation has its own search and Currency its own setting (currencySearch); every other own tab opts in.
 local function TabSearch(mod, env, row, spec)
+    -- Hidden stock tabs keep their row; a custom tab that is made, renamed or deleted builds the rows again.
+    local config, tabs, custom = S.Config(ID), {}, CustomNames()
+    for _, tab in ipairs(Header().Order(config, PLAYER)) do tabs[#tabs + 1] = tab end
+    for _, tab in ipairs(Header().HiddenTabs(config, PLAYER)) do tabs[#tabs + 1] = tab end
+    P.M.TrackRefresh(env.ctx, function()
+        if not custom or custom == CustomNames() or P.Combat() then return end
+        custom = nil
+        mod.allSettings.Discard(env.ui)
+        mod.inspector.Refresh(env.ui, true)
+    end)
     local rows = {}
-    for _, tab in ipairs(Header().Order(S.Config(ID), PLAYER)) do
+    for _, tab in ipairs(tabs) do
         local id = tab.id
         if id ~= "reputation" and id ~= "currency" then
             rows[#rows + 1] = { kind = "toggle", id = "searchTabs." .. id, label = Tr(tab.label),

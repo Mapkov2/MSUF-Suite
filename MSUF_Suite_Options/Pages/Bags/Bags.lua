@@ -46,6 +46,11 @@ P.BagsReagentBlocker = ReagentPositionBlocker
 local function Choose(choice, setting) return string.format(Tr("Choose %s for \"%s\"."), Tr(choice), Tr(setting)) end
 
 P.Gates[ID] = function(rule)
+    -- Bags and bank share the item level's size and colors.
+    if (rule.key == "itemLevelSize" or rule.key == "qualityColor") and not P.Get(ID, "showItemLevel")
+        and not P.Get(ID, "showBankItemLevel") then
+        return false, Tr("Turn on \"%s\" to change this."):format(Tr(P.catalog[ID].rules.showItemLevel.label)), "showItemLevel", false
+    end
     local sidePanel = P.Get(ID, "windowPresentation") == P.Suite.BagsPresentation.PANEL
     local panel = sidePanel and P.Get(ID, "inventoryView") ~= P.Suite.BagsView.BLIZZARD_GRID
     if rule.key == "panelFullHeight" and not panel then

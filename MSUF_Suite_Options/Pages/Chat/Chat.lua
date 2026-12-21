@@ -25,6 +25,9 @@ P.Gates[ID] = function(rule)
         end
         return true
     end
+    if rule.key == "inputPushMessages" and P.Get(ID, "inputTop") then
+        return false, Tr("Turn off \"%s\" to change this."):format(Tr(P.catalog[ID].rules.inputTop.label)), "inputTop", true
+    end
     return true
 end
 local Rows = {}

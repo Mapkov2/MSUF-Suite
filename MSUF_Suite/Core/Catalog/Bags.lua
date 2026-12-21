@@ -339,5 +339,3 @@ rules.customCategories.hidden = true
 rules.recentHours.enableKey = "showRecent"
 rules.showTransmogBadges.enableKey = "showTransmogStatus"
 rules.showBindBadge.hidden = NS.Client.isForever
-rules.itemLevelSize.enableKey = "showItemLevel"
-rules.qualityColor.enableKey = "showItemLevel"

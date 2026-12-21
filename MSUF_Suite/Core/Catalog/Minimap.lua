@@ -468,7 +468,7 @@ for _, field in ipairs(infoFields) do
     Info(Bool(prefix .. "Shadow", "Text shadow"))
     Info(Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5))
     Info(Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1", "2" }))
-    Info(Color(prefix .. "Color", "Text color", "ffffff"))
+    Info(Color(prefix .. "Color", "Text color", "ffffff")).disabledBy = prefix .. "ClassColor"
     Info(Bool(prefix .. "ClassColor", "Use class color"))
     Info(Number(prefix .. "Width", "Text width", field[5], 40, 400))
     Info(Choice(prefix .. "Anchor", "Text anchor", field[2], NS.MinimapTextAnchorLabels))

@@ -154,6 +154,6 @@ end
 function Supplies.Tooltip(tooltip)
     Read()
     for i = 1, #rows do tooltip:AddDoubleLine(rows[i].name, tostring(rows[i].count), 1, 1, 1, 1, 1, 1) end
-    if #rows == 0 then tooltip:AddLine(S.Text("Carry reagents or add supply item IDs in DataTexts settings."), 1, 1, 1, true) end
+    if #rows == 0 then tooltip:AddLine(S.Text("Carry reagents or add supply item IDs under Data Bars."), 1, 1, 1, true) end
 end
 Sources.Register("supplies", Supplies, {})

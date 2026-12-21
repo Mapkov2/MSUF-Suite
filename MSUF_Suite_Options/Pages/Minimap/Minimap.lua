@@ -14,6 +14,9 @@ local ELEMENTS = { showTracking = "Tracking", showCalendar = "Calendar", showMai
     showDifficulty = "Difficulty", showLanding = "Landing", landingIcon = "Landing", showCompartment = "Compartment" }
 local WEATHER_TEXT_CONTROLS = { Font = true, Size = true, Outline = true, Rendering = true,
     Shadow = true, ShadowOpacity = true, ShadowDistance = true, Color = true, ClassColor = true, Width = true }
+-- Texts that take their color from a state show their own color only without it.
+local STATE_COLORS = { infoFPSColor = "infoStatusColors", infoLatencyColor = "infoStatusColors",
+    infoDurabilityColor = "infoDurabilityStatusColors", infoLocationColor = "infoLocationZoneColor" }
 -- Client capabilities come from the runtime once it is loaded; before that
 -- every control stays editable and the runtime ignores what it cannot do.
 P.Gates[ID] = function(rule, key)
@@ -27,6 +30,10 @@ P.Gates[ID] = function(rule, key)
     if WEATHER_TEXT_CONTROLS[key:match("^infoWeather(.+)$")] and P.Get(ID, "infoWeatherDisplay") == WEATHER.ICON then
         return false, Tr("Choose %s for \"%s\"."):format(
             Tr("Text only") .. " / " .. Tr("Icon and text"), Tr("Weather display")), "infoWeatherDisplay", "choice"
+    end
+    local state = STATE_COLORS[key]
+    if state and P.Get(ID, state) then
+        return false, Tr("Turn off \"%s\" to change this."):format(Tr(P.catalog[ID].rules[state].label)), state, true
     end
     if rule.section == "specialization" and not Suite.CanShowMinimapSpecialization() then return false end
     local prefix = key:match("^(info%a+)Shadow")
