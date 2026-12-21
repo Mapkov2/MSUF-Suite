@@ -19,6 +19,8 @@ Changes since 0.92 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
 
 ### Everyday fixes
 
+- Search for settings in English or German, including phrases like "square minimap" and "chat fade slower". AFK layout results open the preset tiles.
+- Switching away from Classic nameplates now applies the selected preset fill colors.
 - Hide the docked Combat Log tab and restore it later with your filters intact.
 - Improved icon cropping and shaped borders across action bars, player auras, bags and previews.
 - Updated quest rewards, mail, the Forever group finder and Retail window skins. Reduced repeated updates for character stats, nameplates and action bars.
