@@ -5,6 +5,16 @@ local C = P.CDM
 local Rules = {}
 C.DisplayRules = Rules
 
+-- Recharging alone does not mean empty. During restrictions use the main
+-- cooldown (without the GCD), never the longer recharge swipe.
+function Rules.NoCharges(charges, maximum, primary)
+    if maximum == 0 then return primary == true end
+    if maximum == 1 then return false end
+    local current = charges.currentCharges
+    if S.Public(current) and type(current) == "number" then return current == 0 end
+    return primary == true
+end
+
 function Rules.FormHidden(ov)
     local key = ov.formRule
     if not key or key == 0 then return false end
@@ -146,6 +156,7 @@ end
 local function HasStock(entry)
     return entry.src == "i" or entry.itemID or entry.categoryItem or (entry.spellCategory or 0) > 0
 end
+Rules.HasStock = HasStock
 function Rules.StockSample(fake, reset)
     Count(fake.icon, not reset and fake.sampleView.itemCountRest and HasStock(fake.real or fake) and true or false)
 end
@@ -156,11 +167,18 @@ function Rules.Stock()
     end
 end
 
+-- As Blizzard's item buttons read it: potions and other stackable goods
+-- carry a reagent quality, crafted gear a crafted one.
+function Rules.QualityInfo(item)
+    local info = C_TradeSkillUI.GetItemReagentQualityInfo(item)
+    if S.Public(info) and not info then info = C_TradeSkillUI.GetItemCraftedQualityInfo(item) end
+    return S.Public(info) and info or nil
+end
 function Rules.Quality(icon, item)
     if icon.qualityItem == item then return end
     icon.qualityItem = item
-    local info = item and C_TradeSkillUI.GetItemCraftedQualityInfo(item)
-    local atlas = S.Public(info) and info and info.iconInventory
+    local info = item and Rules.QualityInfo(item)
+    local atlas = info and info.iconInventory
     if not S.Public(atlas) or type(atlas) ~= "string" or atlas == "" then
         if icon.quality then icon.quality:Hide() end
         return
@@ -176,9 +194,18 @@ function Rules.Quality(icon, item)
     texture:SetAtlas(atlas)
     texture:Show()
 end
+-- The icon of the item the player chose for an entry (ov.potionItem), for
+-- samples and lists; the best one in the bags is known on a live entry only.
+function Rules.PotionTexture(ov, live)
+    local item = ov.potionItem or 0
+    if ov.icon or item == 0 then return nil end
+    if item == NS.CDM.POTION_BEST then return live and live.categoryTexture or nil end
+    local texture = C_Item.GetItemIconByID(item)
+    return S.Public(texture) and texture or nil
+end
 function Rules.Item(icon, entry, view)
     local source = entry.real or entry
-    local item = source.categoryItem or source.itemID or source.src == "i" and source.id
+    local item = entry.categoryItem or source.categoryItem or source.itemID or source.src == "i" and source.id
     if icon.hideStock or view.itemCountRest then
         Count(icon, view.itemCountRest and not entry.canvas and HasStock(source) and C.state.inCombat == true or false)
     end

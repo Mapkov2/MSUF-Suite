@@ -19,6 +19,63 @@ do (function()
     Run(3)
     local icon = e11.icon
     assert(not icon.black, "default appearance")
+    do
+        local pot = C.entries.b52
+        local bar = Suite.CDM.KEYS[pot.slot]
+        local ids = C.Presets.CATEGORY_ITEMS[4]
+        local function Bags(value)
+            for i=1,#ids do bagCounts[ids[i]]=value end
+            Fire("BAG_UPDATE_DELAYED")
+            Run()
+        end
+        local last = pot.catItem
+        pot.catItem = ids[1]
+        Bags(0)
+        assert(not pot.hidden, "empty potions are visible by default")
+        Step(bar.stackText, false)
+        Step(assert(bar.hideOutOfStock), true)
+        assert(pot.hidden and not e11.hidden, "only the empty potion hides")
+        local reads = C_Item.countReads[ids[1]]
+        Fire("BAG_UPDATE_COOLDOWN")
+        Run()
+        assert(C_Item.countReads[ids[1]]==reads, "cooldown event rescanned bags")
+        pot.catItem = 999998
+        Bags(0)
+        assert(not pot.hidden, "unlisted last potion is still stocked")
+        pot.catItem = last
+        bagCounts[ids[#ids]]=1
+        Fire("BAG_UPDATE_DELAYED")
+        Run()
+        assert(not pot.hidden and not pot.icon.stackOn, "a single rank restores the icon with count text off")
+        Bags(SECRET_NUM)
+        assert(not pot.hidden, "unknown stock is not zero")
+        Bags(nil)
+        Step(bar.hideOutOfStock, false)
+        Step(bar.stackText, true)
+    end
+    Step(assert(keys.hideNoCharges), true)
+    do
+        local current = 0
+        local reads = setmetatable({charges=function()
+            return {currentCharges=current,maxCharges=2,isActive=true}
+        end},{__index=C.Time.LiveReads})
+        C.Time.Refresh(e11,"full",nil,reads)
+        assert(e11.hidden, "public zero charges must hide")
+        current = 1
+        C.Time.Refresh(e11,"recharge",nil,reads)
+        assert(not e11.hidden, "public partial recharge restores the icon")
+    end
+    chargeState[101].isActive=true
+    combat=true
+    Cooldown(true)
+    assert(not e11.hidden, "GCD or partial recharge hid an available charge")
+    Cooldown(false)
+    assert(e11.hidden, "last charge spent with restricted count")
+    Cooldown(nil)
+    assert(not e11.hidden, "first charge back while still recharging")
+    combat=false
+    chargeState[101].isActive=false
+    Step(keys.hideNoCharges, false)
     Step(keys.blackCooldown, true)
     Cooldown(true)
     assert(not icon.black, "GCD is not a real cooldown")

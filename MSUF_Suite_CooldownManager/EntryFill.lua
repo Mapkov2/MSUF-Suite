@@ -20,7 +20,7 @@ C.EntryFill = EntryFill
 
 -- Healthstones (Presets.CONSUMABLES): their item entries and Blizzard's
 -- records of their categories hide while the bags hold none (hideEmpty,
--- read by Time). Potion categories never hide: their item lists may miss a
+-- read by Time). Potion categories stay visible by default: their item lists may miss a
 -- rank. WoW Forever's health potion item entry (potion) hides like a
 -- healthstone; Blizzard's record of its category stays a potion category.
 local CONSUMABLES = C.Presets.CONSUMABLES

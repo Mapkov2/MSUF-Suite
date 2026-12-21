@@ -64,6 +64,16 @@ do
         "Retail healthstones are one item each")
     Check(next(Presets.STOCK) == nil, "Retail has no item family")
     Check(W.C.Catalog.ItemName(5512) == "Item 5512", "a plain item goes by its own name")
+    -- Both ranks in the bags: the higher one (CraftingDataItemQuality.db2) leads.
+    for _, pair in ipairs({ { 241308, 241309 }, { 241288, 241289 }, { 245902, 245903 }, { 241296, 241297 }, { 241292, 241293 },
+        { 245898, 245897 }, { 271887, 271886 }, { 241304, 241305 }, { 241306, 241307 }, { 241298, 241299 }, { 288946, 288945 } }) do
+        local high, low = pair[1], pair[2]
+        local category = Presets.LISTED[high]
+        Check(category and Presets.LISTED[low] == category and Presets.OTHER_RANK[high] == low and Presets.OTHER_RANK[low] == high,
+            "ranks of one potion: " .. high)
+        Check(Presets.Best(category, function(id) return (id == high or id == low) and 1 or 0 end) == high, "the higher rank leads: " .. high)
+    end
+    Check(Presets.LISTED[258138] == CATEGORY.HEALTH_POTION and not Presets.OTHER_RANK[258138], "a potion without ranks")
 end
 
 ------------------------------------------------------------------ Forever: the lists
@@ -101,6 +111,16 @@ do
     local members = 0
     for _ in pairs(Presets.STOCK) do members = members + 1 end
     Check(members == 2, "only the family's first item is its key")
+end
+
+-- What an icon may be set to show (ov.potionItem), and who leads on its own.
+do
+    Check(Presets.CATEGORY_ITEMS[CATEGORY.COMBAT_POTION] == nil and next(Presets.OTHER_RANK) == nil, "no Retail potion on Forever")
+    for _, category in ipairs({ CATEGORY.HEALTHSTONE, CATEGORY.HEALTH_POTION }) do
+        local items = Presets.CATEGORY_ITEMS[category]
+        Check(Presets.RANKED[category] and Presets.LISTED[items[2]] == category, "a rank can be chosen")
+        Check(Presets.Best(category, function() return 1 end) == items[#items], "the strongest rank leads")
+    end
 end
 
 ------------------------------------------------------------------ Forever: the bar

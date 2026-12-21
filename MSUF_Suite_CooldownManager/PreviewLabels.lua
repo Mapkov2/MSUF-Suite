@@ -154,12 +154,13 @@ end
 
 -- The editor borrows only the current layout's own icon and fixed cell anchors.
 -- Cells exist for buff previews even if their current auras are unavailable.
+local function Texture(entry) return entry.ov and entry.ov.icon or entry.categoryTexture or entry.texture end
 local function EditorEntry(out, index, region, entry)
     out.items[index], out.keys[index] = region, entry.src ~= "p" and entry.key or false
     local tile = out.tiles[index] or {}
     out.tiles[index] = tile
     tile.key, tile.family = out.keys[index], entry.family
-    tile.name, tile.texture, tile.unit = K.EntryLabel(entry), entry.ov and entry.ov.icon or entry.texture, entry.unit
+    tile.name, tile.texture, tile.unit = K.EntryLabel(entry), Texture(entry), entry.unit
     tile.aura = entry.family == K.FAMILY.AURA or entry.hasAura == true
     -- Buffs that share this place (Resolve.Share), as in the Spells list.
     local mates, names = entry.mates or C.EMPTY, nil
@@ -199,7 +200,7 @@ local function HasFilter(ov)
         or ov.requireSpell1 or ov.requireSpell2 or ov.requireSpell3 or ov.excludeSpell1 or ov.excludeSpell2 or ov.excludeSpell3
 end
 function Preview.NeedsLayout(view, slot, holder)
-    if view.hideReady or view.itemCountRest or (view.maxIcons or 0) > 0 then return true end
+    if view.hideReady or view.hideOutOfStock or view.hideNoCharges or view.itemCountRest or (view.maxIcons or 0) > 0 then return true end
     local choices = holder.editor and holder.editor.choices or C.Choices()
     for i, key in ipairs(holder.keys) do
         if key and (holder.dim[i] or key:sub(1,1) == "x" or choices[key] and HasFilter(choices[key])) then return true end
@@ -213,6 +214,7 @@ local function Position(fake, view, editor, unknown)
     if fake.blank then return true, false end
     local cool = icon.simCooling
     local hide = cool and ov.hideCooling or not cool and not ov.hideCooling and K.Pick(ov, view, "hideReady")
+    if cool and view.hideNoCharges and icon.simMax then hide = true end
     if real then hide = hide or real.formHidden or real.empty or ov.usableOnly and real.unusable end
     if not real and not editor and ov.formRule then hide = hide or C.DisplayRules.FormHidden(ov) end
     if hide or ov.procOnly and not icon.simProc then return C.Layout.KeepGap(fake, view), false end

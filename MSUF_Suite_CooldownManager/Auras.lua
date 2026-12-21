@@ -97,6 +97,7 @@ local function ReservesIcon(entry, view)
     if ov.reserve == 2 or entry.src == "p" then return true end
     if ov.reserve == 3 then return false end
     if view.cooldownFixed then return true end
+    if view.hideOutOfStock and (entry.src == "i" or entry.spellCategory) or view.hideNoCharges and entry.charges then return false end
     if entry.hideEmpty or ov.usableOnly or ov.procOnly or ov.hideCooling or (ov.formRule or 0) > 0 then return false end
     local hide = ov.hideReady
     if hide == nil then hide = view.hideReady end

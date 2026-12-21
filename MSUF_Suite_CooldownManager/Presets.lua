@@ -369,10 +369,14 @@ local CONSUMABLES = {
 -- Bag items behind Blizzard's potion and healthstone entries (spellCategory).
 -- The generic icon shows a category total; a stocked potion shows its own count.
 -- Prefer current-season potions and the higher quality when first picking one.
+-- PAIRS: Retail crafts a potion in two ranks, listed side by side, the higher
+-- one first; a potion without ranks comes last. The higher rank's ID is not
+-- always the higher number (CraftingDataItemQuality.db2, item levels).
+local PAIRS = { [SPELL_CATEGORY.COMBAT_POTION] = true, [SPELL_CATEGORY.HEALTH_POTION] = true }
 local CATEGORY_ITEMS = {
     [SPELL_CATEGORY.COMBAT_POTION] = { 271887, 271886, 274764, 274763, 271890, 271889,
-        241309, 241308, 245898, 245897, 241289, 241288, 245903, 245902, 241297, 241296, 241293, 241292 },
-    [SPELL_CATEGORY.HEALTH_POTION] = { 288946, 288945, 271884, 271883, 241305, 241304, 241307, 241306, 241299, 241298, 258138 },
+        241308, 241309, 245898, 245897, 241288, 241289, 245902, 245903, 241296, 241297, 241292, 241293 },
+    [SPELL_CATEGORY.HEALTH_POTION] = { 288946, 288945, 271884, 271883, 241304, 241305, 241306, 241307, 241298, 241299, 258138 },
     [SPELL_CATEGORY.HEALTHSTONE] = { 5512 },
     [SPELL_CATEGORY.DEMONIC_HEALTHSTONE] = { 224464 },
 }
@@ -394,13 +398,19 @@ Presets.PICKER_RACIALS = { RETAIL_RACIALS, picker.racials or C.EMPTY, { 69041 } 
 -- the Healthstone); the icon follows the strongest rank the bags hold and
 -- counts every rank (Time.lua). Rejuvenation potions heal as well and share
 -- the potion cooldown. There is no Demonic Healthstone. The potion list may
--- miss a potion, so Blizzard's own record of that category never hides
+-- miss a potion, so Blizzard's own record stays visible by default
 -- (potion: EntryFill.lua); the item entry needs a listed potion in the bags.
 -- Mana potions, the other potions (Free Action, Mighty Rage, protection
 -- potions, ...) and bandages follow as families of their own: Enhance QoL's
 -- Forever lists (ForeverPresets.lua). Their categories are the Suite's own
 -- (Const.SPELL_CATEGORY, negative), so no Blizzard record stands in for them.
+-- RANKED: families that are one thing in many ranks, unlike the combat
+-- potions. Retail's combat potions do not exist there.
+local RANKED = {}
 if P.NS.Client.isForever then
+    PAIRS, CATEGORY_ITEMS[SPELL_CATEGORY.COMBAT_POTION] = {}, nil
+    RANKED = { [SPELL_CATEGORY.HEALTHSTONE] = true, [SPELL_CATEGORY.HEALTH_POTION] = true,
+        [SPELL_CATEGORY.MANA_POTION] = true, [SPELL_CATEGORY.BANDAGE] = true }
     CONSUMABLES = {
         { item = 5512, category = SPELL_CATEGORY.HEALTHSTONE },
         { item = 118, category = SPELL_CATEGORY.HEALTH_POTION, potion = true },
@@ -421,7 +431,28 @@ if P.NS.Client.isForever then
         19010, 5510, 19011, 19012, 9421, 19013 }
     CATEGORY_ITEMS[SPELL_CATEGORY.HEALTH_POTION] = foreverHealing
 end
-Presets.CONSUMABLES, Presets.CATEGORY_ITEMS = CONSUMABLES, CATEGORY_ITEMS
+Presets.CONSUMABLES, Presets.CATEGORY_ITEMS, Presets.PAIRS, Presets.RANKED = CONSUMABLES, CATEGORY_ITEMS, PAIRS, RANKED
+
+-- The strongest item of a category in the bags, or the first of the build's
+-- preferred ones (count: Time's cached count).
+function Presets.Best(category, count, preferred)
+    if preferred then return Presets.StockedPotion(preferred, count) end
+    local items = CATEGORY_ITEMS[category]
+    for i = 1, #items do
+        local item = items[PAIRS[category] and i or #items + 1 - i]
+        if (count(item) or 0) > 0 then return item end
+    end
+end
+-- A choice per icon (ov.potionItem) names an item of the icon's own category;
+-- OTHER_RANK steps in while a Retail potion is used up.
+local LISTED, OTHER_RANK = {}, {}
+for category, items in pairs(CATEGORY_ITEMS) do
+    for i = 1, #items do
+        LISTED[items[i]] = category
+        if PAIRS[category] then OTHER_RANK[items[i]] = items[i % 2 == 1 and i + 1 or i - 1] end
+    end
+end
+Presets.LISTED, Presets.OTHER_RANK = LISTED, OTHER_RANK
 
 -- Families of more than one item (WoW Forever): the family's first item ->
 -- its category. Empty on Retail, where one item is one consumable.

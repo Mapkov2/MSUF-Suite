@@ -443,6 +443,8 @@ local function InitCooldownProtos()
         "The timer stays visible and the global cooldown alone never turns the icon black."))
     Reg("itemQuality", Bool("", "Show crafting quality", false))
     Reg("itemCountRest", Bool("", "Hide item counts in combat", false))
+    Reg("hideOutOfStock", Bool("", "Hide when out of stock", false))
+    Reg("hideNoCharges", Bool("", "Hide when no charges are ready", false))
     Reg("hideReady", Bool("", "Hide icons that are ready", false))
     Reg("cooldownFixed", Bool("", "Keep hidden cooldown icons in fixed places", false))
     Reg("overflow", Choice("", "Send excess cooldowns to", CDM.OVERFLOW.OFF, OVERFLOW_LABELS))
@@ -539,7 +541,8 @@ local ICON_ORDER = {
     "swipeAlpha", "swipeColor", "swipeClass", "edge",
 }
 local COOLDOWN_ORDER = {
-    "blackCooldown", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady", "cooldownFixed", "overflow",
+    "blackCooldown", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
+    "hideOutOfStock", "hideNoCharges", "cooldownFixed", "overflow",
     "laterPerRow", "laterSize", "procGlow", "readyGlow", "readyResources", "fullChargeGlow", "glowStyle",
     "glowTint", "glowColor", "usable", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
     "chargeSwipe", "chargeEdge", "keybind", "keybindSize", "keybindPos", "keybindBadge", "keybindBackground",

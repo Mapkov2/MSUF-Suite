@@ -915,6 +915,30 @@ do
     assert(healing==288946 and otherHealing==288945 and Presets.CATEGORY_ITEMS[30][3]==271884,
         "12.2 health potion ranks must precede the previous season")
     local oldHealing,oldOtherHealing=bag[healing],bag[otherHealing]
+    -- The player's choice per icon (ov.potionItem): that rank with its own
+    -- count, its other rank while it is used up, 0 of it without either.
+    local BEST=NS.CDM.POTION_BEST
+    local function Shows(entry,item,count,message)
+        T.BagsChanged();T.Refresh(entry,"item")
+        assert(entry.categoryItem==item and entry.icon.count.last.SetText==count
+            and entry.icon.tex.last.SetTexture==(item and item+100000 or K.CATEGORY_ICONS[4]),message)
+    end
+    bag[first],bag[second]=5,2
+    p1.ov={potionItem=second}
+    Shows(p1,second,2,"the chosen rank must win over the better one")
+    bag[second]=0
+    Shows(p1,first,5,"the other rank steps in")
+    bag[first],bag[Presets.CATEGORY_ITEMS[4][3]]=0,4
+    Shows(p1,second,0,"a different potion must not stand in for the chosen one")
+    p1.ov={potionItem=BEST}
+    Shows(p1,Presets.CATEGORY_ITEMS[4][3],4,"best in bags takes the next potion")
+    bag[first],bag[second]=1,9
+    Shows(p1,first,1,"best in bags takes the higher rank, not the bigger stack")
+    p1.ov={potionItem=Presets.CATEGORY_ITEMS[30][1]}
+    Shows(p1,first,1,"an item of another category is no choice")
+    p1.ov=C.EMPTY
+    Shows(p1,nil,14,"without a choice the generic icon totals every potion")
+    bag[first],bag[second],bag[Presets.CATEGORY_ITEMS[4][3]]=oldFirst,oldSecond,nil
     p2.spellCategory=30
     C.state.potionStockIcon=true
     bag[healing],bag[otherHealing]=8,12
@@ -1155,6 +1179,24 @@ do
     assert(T.Refresh(family,"item")==true and family.hidden==true and family.categoryItem==nil
         and icon.tex.last.SetTexture==538745,"an emptied family hides")
     assert(T.Refresh(native,"item")==true and native.hidden==true)
+    -- A chosen rank shows its own count; without it the strongest held one.
+    local ranked=Presets.RANKED
+    ranked[1711]=true
+    Presets.LISTED[5511],Presets.LISTED[9421]=1711,1711
+    bag[5511],bag[9421]=1,2
+    for _,entry in ipairs({family,native}) do
+        entry.ov={potionItem=5511}
+        T.BagsChanged();T.Refresh(entry,"item")
+        assert(entry.categoryItem==5511 and entry.icon.count.last.SetText==1 and entry.hidden==false,"the chosen family rank")
+    end
+    bag[5511]=nil
+    T.BagsChanged();T.Refresh(family,"item");T.Refresh(native,"item")
+    assert(family.categoryItem==9421 and family.icon.count.last.SetText==2 and native.categoryItem==9421
+        and native.icon.count.last.SetText==2,"another rank steps in")
+    bag[9421],family.ov,native.ov=nil,C.EMPTY,C.EMPTY
+    ranked[1711],Presets.LISTED[5511],Presets.LISTED[9421]=nil,nil,nil
+    T.BagsChanged();T.Refresh(family,"item");T.Refresh(native,"item")
+    assert(family.hidden and native.hidden and not family.categoryItem and not native.categoryItem)
     itemCd[5511],itemCd[9421]=nil,nil
     items[1711],Presets.STOCK[5512]=one,nil
     uti.tooltips=false

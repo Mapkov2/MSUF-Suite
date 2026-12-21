@@ -37,14 +37,14 @@ end
 
 -- Why a listed entry does not show on its bar now: "cap" (past Maximum
 -- icons), "totem" (an empty totem slot), "ready" (Hide icons that are
--- ready) or "empty" (no Healthstone in the bags, Time: entry.empty); nil
+-- ready), "charges" or "empty" (no bag stock, Time: entry.empty); nil
 -- while it shows.
 local function HiddenBy(placed, cap, hide, live, desc)
     if cap ~= nil and placed >= cap then return "cap" end
     if live ~= nil and live.src == "t" and live.empty == true then return "totem" end
     if hide and live ~= nil and desc.family == K.FAMILY.COOLDOWN and not live.cooling
         and (not live.resourceMode or live.resourcesAvailable) then return "ready" end
-    if live ~= nil and live.empty == true then return "empty" end
+    if live ~= nil and live.empty == true then return live.charges and "charges" or "empty" end
 end
 
 -- The editor may be showing shared choices while the active specialization
@@ -116,7 +116,8 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             if desc.known ~= false then placed = placed + 1 end
             local movedTo = hiddenBy == "cap" and moved or nil
             if movedTo then hiddenBy = nil end
-            rows[#rows + 1] = { key = key, name = desc.name, texture = ov.icon or desc.texture, known = desc.known ~= false, family = desc.family,
+            local texture = ov.icon or C.DisplayRules.PotionTexture(ov, live) or desc.texture
+            rows[#rows + 1] = { key = key, name = desc.name, texture = texture, known = desc.known ~= false, family = desc.family,
                 hasAura = desc.hasAura == true, hidden = hiddenBy ~= nil, hiddenBy = hiddenBy, movedTo = movedTo }
             if starterAliases then rows[#rows].starterAuraKeys = StarterAuraKeys(desc) end
         end
@@ -328,6 +329,16 @@ function S.CooldownManagerSpellRanks(id) return C.Ranks.Canon(id), C.Ranks.Famil
 function S.CooldownManagerConsumableCatalog()
     return C.Presets.PICKER_POTIONS, C.Presets.PICKER_RACIALS
 end
+-- The items an entry can stand for (ov.potionItem), and whether it shows the
+-- best one in the bags without a choice (item families); nil: no such choice.
+function S.CooldownManagerPotionChoices(key)
+    local src, id = C.EntryFill.Parse(key)
+    local rec = src == "b" and C.Catalog.records[id]
+    local category = src == "i" and C.Presets.STOCK[id] or rec and rec.spellCategory
+    local items = category and C.Presets.CATEGORY_ITEMS[category]
+    if items and #items > 1 then return items, src == "i" end
+end
+function S.CooldownManagerItemQuality(item) return C.DisplayRules.QualityInfo(item) end
 -- The name of a totem slot (t<slot>; WoW Forever's Shaman: its element) or
 -- equipment slot (e<slot>) key for the picker; nil for other keys.
 function S.CooldownManagerSlotLabel(key)

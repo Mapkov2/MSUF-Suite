@@ -49,6 +49,7 @@ Work({ "mouseX", "mouseY", "emptyX", "emptyY" }, { layout = true })
 Work({ "digitsOnly" }, { relook = true, style = true, overlay = true, behavior = true, bar = true, index = true, keybind = true })
 Work({ "blackCooldown", "itemCountRest", "itemQuality" }, { style = true, behavior = true, index = true })
 Work({ "barSmooth", "fillAxis" }, { layout = true, flow = true, relook = true, bar = true, style = true, behavior = true, overlay = true })
+Work({ "hideOutOfStock", "hideNoCharges" }, { behavior = true, overlay = true })
 Work({ "cooldownFixed" }, { layout = true })
 -- These settings can expose a previously covered cooldown without changing the plan.
 Work({ "cooldownFixed", "maxIcons", "hideReady" }, { overlay = true })

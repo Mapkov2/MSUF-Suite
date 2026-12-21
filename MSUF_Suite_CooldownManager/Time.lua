@@ -63,14 +63,16 @@ local function Curves(icon, entry, view, queries)
     local hide = ov.hideReady
     if hide == nil then hide = view.hideReady == true end
     icon.hideCooling = ov.hideCooling == true
+    local bag = entry.src == "i" or entry.spellCategory ~= nil and entry.spellCategory ~= 0
+    icon.checkStock = entry.hideEmpty or view.hideOutOfStock == true and bag
+    icon.checkCharges = view.hideNoCharges and entry.charges and not bag and not entry.equipSlot and entry.src ~= "e"
     icon.hideReady = hide and not icon.hideCooling
     icon.blackMode = not view.numbers and K.Pick(ov, view, "blackCooldown") == true
     icon.primary = nil
-    icon.mainRule = icon.blackMode or icon.hideCooling or ov.coolingGlow or ov.castSound
+    icon.mainRule = icon.blackMode or icon.hideCooling or icon.checkCharges or ov.coolingGlow or ov.castSound
     if not icon.mainRule then entry.mainCooling = nil end
     if not icon.blackMode and icon.black then C.DisplayRules.Black(entry, icon, false) end
-    -- "Show only when usable" or "during a spell alert": the effect layer's
-    -- answer (entry.gated, Effects.Regate) hides the icon too.
+    -- Effects.Regate also hides unusable or inactive icons.
     local form = (ov.formRule or 0) > 0
     entry.formHidden = form and C.DisplayRules.FormHidden(ov) or nil
     local gate = (ov.usableOnly == true or ov.procOnly == true or form) or nil
@@ -205,6 +207,7 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads, reason)
         if charges or issecret(spell) or icon.pulseSpell ~= spell then icon.pulseSpell = nil end
         ClearCharge(icon)
     end
+    if icon.checkCharges then icon.noCharges = C.DisplayRules.NoCharges(charges, maximum, icon.primary) end
     if icon.durationBar then
         TrackingBars.Duration(icon, rechargeDuration or icon.mainDuration)
         TrackingBars.Charges(icon, charges, rechargeDuration, maximum)
@@ -315,16 +318,15 @@ local function SpellState(entry, icon, spell, reason, reads, bagCount)
     return cooling
 end
 ------------------------------------------------------------------ bag counts
--- Bag contents invalidate these caches; healthstone uses also change while
--- their combat cooldown is held, so those counts refresh with their timing.
--- Category entries sum the item ranks in Presets.CATEGORY_ITEMS.
-local totals, counts, countsStale = {}, {}, true
-local selectedItems, selectedCounts, heldItems = {}, {}, {}
+-- Bag changes invalidate rank totals. Healthstones also refresh uses with their timing.
+local totals, counts, uncertain, countsStale = {}, {}, {}, true
+local selectedItems, heldItems = {}, {}
 function Time.BagsChanged() countsStale = true end
 local function Fresh()
     if countsStale then
         countsStale = false
         wipe(totals)
+        wipe(uncertain)
         wipe(counts)
         wipe(heldItems)
     end
@@ -334,20 +336,22 @@ local function Total(category)
     local total = totals[category]
     if total then return total end
     total = 0
-    local selected, selectedCount, previous = nil, nil, selectedItems[category]
-    local items = C.Presets.CATEGORY_ITEMS[category]
+    uncertain[category] = nil
+    local selected, previous = nil, selectedItems[category]
+    local items, weakestFirst = C.Presets.CATEGORY_ITEMS[category], not C.Presets.PAIRS[category]
     local includeUses = category ~= COMBAT_POTION and category ~= HEALTH_POTION
     if items then
         for i = 1, #items do
             local count = GetItemCount(items[i], false, includeUses)
-            if not issecret(count) and type(count) == "number" and count > 0 then
+            if issecret(count) or type(count) ~= "number" then uncertain[category] = true
+            elseif count > 0 then
                 total = total + count
-                if not selected or items[i] == previous then selected, selectedCount = items[i], count end
+                if not selected or items[i] == previous or weakestFirst and selected ~= previous then selected = items[i] end
             end
         end
     end
     totals[category] = total
-    selectedItems[category], selectedCounts[category] = selected, selectedCount
+    selectedItems[category] = selected
     return total
 end
 -- false when unreadable (never documented as secret, but guarded).
@@ -374,55 +378,52 @@ local function HeldItem(category)
     end
     local item = heldItems[category]
     if item == nil then
-        if preferred then
-            item = C.Presets.StockedPotion(preferred, ItemCount)
-        else
-            for i = #items, 1, -1 do
-                if (ItemCount(items[i]) or 0) > 0 then item = items[i] break end
-            end
-        end
+        item = C.Presets.Best(category, ItemCount, preferred)
         heldItems[category] = item or false
     end
     return item or nil
 end
--- An item family's entry (Presets.STOCK) reads the rank the bags hold; its
--- icon and tooltip follow that item (categoryItem, as a stocked potion).
--- With none in the bags it keeps the family's first item.
-local function StockItem(entry, category)
-    local item = HeldItem(category)
-    if entry.categoryItem ~= item then
-        entry.categoryItem = item
-        local texture = item and C_Item.GetItemIconByID(item)
-        entry.categoryTexture = not issecret(texture) and texture or nil
-        C.Icons.Texture(entry)
-    end
-    return item or entry.itemID
+-- The item an entry stands for: the player's choice (ov.potionItem; true),
+-- while that is used up another rank of it in the bags, else the best held.
+local function Stands(category, pick)
+    local presets = C.Presets
+    if presets.LISTED[pick] ~= category then return HeldItem(category) end
+    if (ItemCount(pick) or 0) > 0 then return pick, true end
+    if presets.RANKED[category] then return HeldItem(category) or pick, true end
+    local other = presets.OTHER_RANK[pick]
+    return other and (ItemCount(other) or 0) > 0 and other or pick, true
 end
--- Returns true when the bags hold none; a hideEmpty entry reads its total
--- even while counts are off.
+-- Icon, tooltip and quality mark follow that item (categoryItem).
+local function ShowItem(entry, icon, item)
+    if entry.categoryItem == item then return end
+    entry.categoryItem = item
+    local texture, view = item and C_Item.GetItemIconByID(item), views[entry.slot]
+    entry.categoryTexture = not issecret(texture) and texture or nil
+    C.Icons.Texture(entry)
+    if view.itemQuality and not view.numbers then C.DisplayRules.Quality(icon, item) end
+end
+-- Visibility also needs totals when count text is off.
 local function CategoryCount(icon, category, entry)
+    local pick, items = entry.ov.potionItem or 0, C.Presets.CATEGORY_ITEMS[category]
     local choose = C.state.potionStockIcon and (category == COMBAT_POTION or category == HEALTH_POTION)
-    -- A healthstone's total is read again on every refresh, as its uses can
-    -- drop while the cooldown is held; a total of 0 has no uses to lose and
-    -- waits for bag contents (Fresh), like the item count in ItemState.
-    if entry.hideEmpty and totals[category] ~= 0 and #C.Presets.CATEGORY_ITEMS[category] == 1 then totals[category] = nil end
-    local total = (icon.stackOn or entry.hideEmpty or choose) and Total(category) or 0
+    -- Healthstone uses can drop during cooldown. Zero waits for a bag change.
+    if entry.hideEmpty and totals[category] ~= 0 and #items == 1 then totals[category] = nil end
+    local total = (icon.stackOn or icon.checkStock or choose) and Total(category) or 0
     local item = choose and selectedItems[category] or nil
-    if entry.categoryItem ~= item then
-        entry.categoryItem = item
-        local texture = item and C_Item.GetItemIconByID(item)
-        entry.categoryTexture = not issecret(texture) and texture or nil
-        C.Icons.Texture(entry)
-        if C.views[entry.slot].itemQuality and not C.views[entry.slot].numbers then C.DisplayRules.Quality(icon, item) end
-    end
-    if item then total = selectedCounts[category] end
-    if total > 0 and icon.stackOn then
+    if pick > 0 and items then item = Stands(category, pick) end
+    ShowItem(entry, icon, item)
+    local own = item and ItemCount(item)
+    if item then total = own or 0 end
+    if (own or total > 0) and icon.stackOn then
         ShowCount(icon, total)
     else
         icon.lastCount = nil
         CountOff(icon)
     end
-    return total == 0
+    if total ~= 0 or uncertain[category] or not items then return false end
+    -- A newly released rank may only be known from the last category use.
+    local last = not item and icon.checkStock and not entry.hideEmpty and entry.catItem
+    return not last or ItemCount(last) == 0
 end
 ------------------------------------------------------------------ items
 -- Item and equipment cooldowns have no duration API: plain numbers feed a
@@ -430,13 +431,8 @@ end
 -- start and length are memoized, so a repeated BAG_UPDATE_COOLDOWN with the
 -- same cooldown writes nothing; the swipe's own OnCooldownDone ("expired")
 -- or the plain end time retires it. A secret clears the swipe without a ready edge.
--- A cooldown on hold (enable 0 or false: Blizzard starts it when combat
--- ends, e.g. a Healthstone used in combat) shows no swipe, looks held and
--- counts as cooling, so no ready alert fires; the BAG_UPDATE_COOLDOWN that
--- starts it arms the swipe as a new cooldown. Returns the cooling state and
--- whether the bags hold none of the item.
--- A cooldown the icon has not drawn yet: the swipe runs from the icon's
--- reused duration object. Returns whether the item is cooling.
+-- A held cooldown (e.g. Healthstone in combat) counts as cooling without
+-- a swipe or ready alert until BAG_UPDATE_COOLDOWN starts its timer.
 local function NewItemCooldown(icon, start, length, gcd, rate)
     local over = start + length / rate <= GetTime()
     icon.itemStart, icon.itemLen, icon.itemGCD, icon.itemOver, icon.itemRate = start, length, gcd, over, rate
@@ -507,9 +503,10 @@ local function ItemState(entry, icon, reason)
         -- Healing and mana ranks add up. Different combat potions only share a cooldown.
         stock = STOCK[item]
         if stock then
-            item = StockItem(entry, stock)
-            if C.views[entry.slot].itemQuality and not C.views[entry.slot].numbers then C.DisplayRules.Quality(icon, item) end
-            if stock == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION then stock = nil end
+            local held, own = Stands(stock, entry.ov.potionItem or 0)
+            ShowItem(entry, icon, held)
+            item = held or item -- None in the bags: the family's first item.
+            if own or stock == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION then stock = nil end
         elseif entry.hideEmpty and counts[item] ~= 0 then
             counts[item] = nil -- Healthstone uses can change during the cooldown.
         end
@@ -517,14 +514,14 @@ local function ItemState(entry, icon, reason)
     end
     local cooling = ItemTiming(entry, icon, reason, start, length, enable, not slot and item or nil)
     ClearCharge(icon)
-    local count = not slot and (icon.stackOn or entry.hideEmpty) and (stock and Total(stock) or ItemCount(item))
+    local count = not slot and (icon.stackOn or icon.checkStock) and (stock and Total(stock) or ItemCount(item))
     if count and (count ~= 1 or entry.hideEmpty) and icon.stackOn and not (count == 0 and entry.hideEmpty) then
         ShowCount(icon, count)
     else
         icon.lastCount = nil
         CountOff(icon)
     end
-    return cooling, count == 0
+    return cooling, count == 0 and not uncertain[stock]
 end
 -- Forever 70170 CooldownViewerItemData.lua prefers the last category item:
 -- its cover spell may have no cooldown. Older builds keep the spell fallback.
@@ -707,8 +704,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         if empty == nil then return false end
         cooling = entry.cooling -- A public bag count can change independently of the timer.
     end
-    empty = empty == true and entry.hideEmpty == true
-    entry.empty = empty
+    empty = empty and icon.checkStock or false
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
     local was, primaryChanged = entry.cooling
     if icon.mainRule then
@@ -719,7 +715,9 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         entry.mainCooling = main
         if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
         if icon.hideCooling then hide = main end
+        if icon.checkCharges then empty = icon.noCharges end
     end
+    entry.empty = empty
     local hidden = (hide or empty or icon.gate and entry.gated) and not C.state.preview or false
     -- An uninitialized entry starts visible.
     local changed = entry.hidden ~= hidden and (entry.hidden ~= nil or hidden)

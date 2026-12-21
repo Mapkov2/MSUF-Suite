@@ -125,6 +125,9 @@ CDM.ACTION_AURA_GLOW = { SHOW = 1, HIDE = 2 }
 -- stackGlow: glow while the aura has at least N applications (0 = off).
 -- stackIcon: the aura shows the texture stackIconFile from N applications (0 = off).
 -- stackColorAt: stack text in stackColor from N applications (0 = off).
+-- potionItem: the item a potion, healthstone or bandage icon stands for: an
+-- item ID, POTION_BEST the best one in the bags (0 = the icon's own way).
+CDM.POTION_BEST = 1
 CDM.SPELL_FIELDS = {
     readyMode = Range(1, 3), powerAlpha = Range(0, 100), powerDesat = Bool01,
     procGlow = Bool01, readyGlow = Bool01, readyResources = Bool01, fullChargeGlow = Bool01,
@@ -161,6 +164,7 @@ CDM.SPELL_FIELDS = {
     glowHealth = Range(0, 99), glowAbove = Bool01, glowHero = Range(0, 2147483647), glowWithout = Bool01,
     castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,
     procSound = Sound, overrideSound = Sound, overrideSoundSpell = Range(0, 2147483647),
+    potionItem = Range(0, 2147483647),
     share = Mates,
 }
 -- What an absent per-spell field means where no bar setting stands behind it.
