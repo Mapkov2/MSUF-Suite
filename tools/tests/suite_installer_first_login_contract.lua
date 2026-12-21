@@ -121,4 +121,80 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         Check(#H.reported == 0, "real installer raised: " .. tostring(H.reported[1]))
     end
 end
+local function QuickLogin(forever, saved)
+    MSUF2, MSUF_UI, MSUF, MSUFSuiteInstallFrame = nil, nil, nil, nil
+    local ns = { Client = { Flavor = "Mainline", IsRetail = true, IsForever = forever, SupportsOnboardingScenes = not forever } }
+    local suite = H.Setup({ root = root, forever = forever, msuf = ns })
+    MSUF_GlobalDB, MSUF_DB, MSUF_ActiveProfile = saved, nil, "Default"
+    local hostRoot = root .. "/../MidnightSimpleUnitFrames-8.0/MidnightSimpleUnitFrames/"
+    assert(loadfile(hostRoot .. "Kernel/MSUF_SuiteLink.lua"))("MidnightSimpleUnitFrames", ns)
+    assert(loadfile(hostRoot .. "State/MSUF_FirstLoad.lua"))("MidnightSimpleUnitFrames", ns)
+    ns.FirstLoad6:GetState()
+    ns.Util = { InCombat = function() return H.combat end, IsSecret = function() return false end }
+    ns.Translate = function(text) return text end
+    ns.EventBus = { Register = function(_, event, _, callback) ns[event] = callback end }
+    ns.Scheduler = { ScheduleAfter = function(_, _, callback) ns.delayed = callback end }
+    ns.ExportPublic = function() end
+    ns.Require = function(key)
+        assert(key == "MSUF_GetDefaultProfileForNewCharacters", key)
+        return function() end
+    end
+    assert(loadfile(hostRoot .. "Runtime/MSUF_HostAPI.lua"))("MidnightSimpleUnitFrames", ns)
+    return suite, ns.FirstLoad6, ns
+end
+
+for _, forever in ipairs({ false, true }) do
+    local existing = QuickLogin(forever, { profiles = { Default = { _msufProfileSchema = 600 } } })
+    Check(not existing.Installer.MaybeShow("login"), "8.0 upgrade or alt prompted")
+    local suite, first, ns = QuickLogin(forever)
+    Check(first.ArmFirstOpen(), "fresh account did not arm")
+    if forever then ns.FIRST_FRAME_RENDERED() else ns.PLAYER_ENTERING_WORLD() end
+    Check(not ns.delayed, "first open scheduled before both login events")
+    if forever then ns.PLAYER_ENTERING_WORLD() else ns.FIRST_FRAME_RENDERED() end
+    H.loaded.Bartender4 = true
+    Check(suite.Installer.MaybeShow("login") and not suite.Installer.IsOpen(), "installer opened during startup")
+    H.combat = true
+    Check(suite.Installer.MaybeShow("login"), "duplicate login dropped a queued setup")
+    Check(not ns.delayed() and not first:GetState().firstOpenAt, "combat consumed first open")
+    H.combat = false
+    Check(ns.PLAYER_REGEN_ENABLED(), "fresh setup missing")
+    local w = MSUFSuiteInstallFrame
+    Check(w.quick and w.step:GetText() == "1 / 2" and first:GetState().firstOpenAt, "missing two-step handoff")
+    Check(not suite.Installer.MaybeShow("login"), "opened twice")
+    local name = suite.Database.GetActiveProfileName()
+    w.hoverPreset("modernDark")
+    w.hoverPreset()
+    Check(suite.Database.GetActiveProfileName() == name and first:GetState().status == "pending", "hover changed profile")
+    w.modernDark.scripts.OnClick()
+    w.next.scripts.OnClick()
+    Check(w.step:GetText() == "2 / 2" and w.quickButtons[1]:IsShown(), "missing quick choices")
+    Check(w.quickBlocked.actionbars == "Bartender4" and w.body:GetText():find("Bartender4"), "conflict hidden")
+    local sample = { general = { castbarPlayerBackend = "MSUF", enablePlayerCastbar = true } }
+    local copy = suite.InstallerFrameColors.Apply(sample, { playerCastbar = false })
+    Check(copy.general.castbarPlayerBackend == "BLIZZARD" and copy.general.enablePlayerCastbar == false,
+        "reload would undo the disabled player castbar")
+    Check(sample.general.castbarPlayerBackend == "MSUF" and sample.general.enablePlayerCastbar, "preset changed")
+    w.back.scripts.OnClick()
+    Check(w.step:GetText() == "1 / 2", "back lost preset page")
+    local destination
+    ns.OpenOptionsFromLauncher = function(page) destination = page end
+    w.close.scripts.OnClick()
+    Check(destination == "home", "Later did not go to Dashboard")
+    Check(not suite.Installer.MaybeShow("login") and not first:ShouldShowDashboard(), "later reopened")
+    Check(suite.Database.GetActiveProfileName() == name and not first:GetState().moveHint, "cancel wrote settings")
+    Check(#H.reported == 0, "quick setup raised: " .. tostring(H.reported[1]))
+
+    local _, lifecycle, host = QuickLogin(forever)
+    local session
+    lifecycle.ArmFirstOpen()
+    Check(lifecycle.QuickSetup(function(request) session = request return true end), "missing quick session")
+    host.PLAYER_ENTERING_WORLD()
+    host.FIRST_FRAME_RENDERED()
+    host.delayed()
+    lifecycle:CompleteProfileImport("import")
+    Check(not lifecycle:GetState().moveHint, "import alone queued a setup hint")
+    session.onInstall()
+    Check(lifecycle.TakeMoveHint(), "preset import swallowed hint")
+    Check(not lifecycle.TakeMoveHint() and not lifecycle.ArmFirstOpen(), "repeated move hint")
+end
 print("Suite first login: " .. checks .. " checks passed across both hosts and clients")

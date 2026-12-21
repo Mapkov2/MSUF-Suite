@@ -163,3 +163,93 @@ function List.Build(window, panel, label, navButton, style, toggle, onReset)
     end
     BuildFilterBar(window, panel, label, navButton, scroll, onReset)
 end
+
+-- A first install stages only the requested exceptions to the preset. The
+-- advanced installer still exposes the full catalog, scaling and review.
+local function BlockedModules(window)
+    local blocked, notices = {}, {}
+    for _, row in ipairs(window.moduleRows) do
+        local spec = Suite.SuiteCatalog[row.id]
+        for _, name in ipairs(spec and spec.conflicts or {}) do
+            if Suite.Client.IsAddOnLoaded(name) then
+                blocked[row.id] = name
+                notices[#notices + 1] = Text(spec.title) .. " - " .. Text("Managed by %s"):format(name)
+                break
+            end
+        end
+    end
+    window.quickBlocked = blocked
+    window.quickNotice = table.concat(notices, "  /  ")
+end
+
+function List.PrepareQuick(window, layout, overrides, factory)
+    if not window.quick then return end
+    if not window.quickLayout then BlockedModules(window) end
+    window.quickLayout = layout
+    window.quickProfile = factory()
+    if not window.quickProfile then return end
+    local modules = window.quickProfile.suite.modules
+    for id in pairs(window.quickBlocked) do
+        if modules[id] then overrides[id] = false end
+    end
+end
+
+local function QuickButtons(window, toggle)
+    local buttons = {}
+    local function Add(id, name, click)
+        local button = Suite.InstallerAppearance.Button(window, 36 + #buttons * 129, 136, 121, "", click)
+        button.caption:SetFontObject("GameFontHighlightSmall")
+        button.caption:SetSize(117, 30)
+        button.key, button.title = id, name
+        button:SetScript("OnEnter", function(self)
+            if not self.reason then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.reason)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        buttons[#buttons + 1] = button
+    end
+    Add("cast", Text("Player Castbar"), function()
+        local frames = window.layoutPreview.frameColorFrames
+        if type(frames) == "table" and frames.general then
+            Suite.InstallerFrameColors.SetPlayerCastbar(frames.general.enablePlayerCastbar == false)
+            Suite.Installer.Refresh()
+        end
+    end)
+    for _, id in ipairs({ "actionbars", "cooldownManager", "buffReminders" }) do
+        local spec = Suite.SuiteCatalog[id]
+        if spec and not (spec.available and not spec.available()) then
+            Add(id, Text(spec.title), function() toggle(id) end)
+        end
+    end
+    return buttons
+end
+
+function List.PaintQuick(window, second, toggle, enabled)
+    local visible = window.quick and second
+    if visible then
+        window.quickButtons = window.quickButtons or QuickButtons(window, toggle)
+        if window.quickNotice ~= "" then window.body:SetText(window.quickNotice) end
+    end
+    for _, button in ipairs(window.quickButtons or {}) do
+        button:SetShown(visible)
+        if visible then
+            local id, on, available = button.key
+            if id == "cast" then
+                local frames = window.layoutPreview.frameColorFrames
+                available = type(frames) == "table" and frames.general ~= nil
+                on = available and frames.general.enablePlayerCastbar ~= false
+            else
+                local ok, reason = Suite.Suite.Availability(id)
+                button.reason = not ok and reason and Suite.StatusText(reason, Text) or nil
+                local value = window.quickProfile and enabled(window.quickProfile, id)
+                available, on = ok and value ~= nil and not window.quickBlocked[id], ok and value
+            end
+            button:SetEnabled(available == true)
+            button:SetAlpha(available and 1 or .55)
+            Suite.InstallerAppearance.Style(button, on == true)
+            button.caption:SetText(button.title .. "|n" .. Text(on and "On" or "Off"))
+        end
+    end
+end

@@ -386,12 +386,13 @@ function HostBridge.CloseHostMenu()
     if menu and menu.HideSlashMenuAndMinibar then menu.HideSlashMenuAndMinibar(menu.frame) end
 end
 
--- A pending welcome lives in Options; until its menu opens it owns no screen.
--- nil denotes a host without the shared setup entry.
-function HostBridge.OpenUnitFrameSetup(freshOnly)
+-- A nil offer denotes an older host. False means this account already has settings.
+function HostBridge.OpenUnitFrameSetup(freshOnly, offer)
     local host = HostBridge.Namespace()
     local api = host and host.HostAPI
-    if api and api.OpenUnitFrameSetup then return api.OpenUnitFrameSetup(freshOnly) end
+    if offer then
+        if api and api.QuickSetup then return api.QuickSetup(offer) end
+    elseif api and api.OpenUnitFrameSetup then return api.OpenUnitFrameSetup(freshOnly) end
 end
 
 function HostBridge.FirstRunVisible()

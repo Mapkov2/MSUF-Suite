@@ -35,6 +35,7 @@ for _, entry in ipairs(Picker.Layouts) do moduleOverrides[entry[1]] = {} end
 local COLORS_STEP, MODULES_STEP, SCALE_STEP, REVIEW_STEP, COMPLETE = 3, 4, 5, 6, 7
 
 function Installer.IsFirstRunPending()
+    if Installer.deferred then return false end
     local status, guid = DB.GetCharacterInstallationStatus()
     return Suite.RootDB ~= nil and status ~= "complete" and status ~= "skipped"
         and not (guid and Suite.SuiteProfiles.NewCharacterDefault())
@@ -118,17 +119,7 @@ local function PreparedProfile()
     if not factory then return false, reason end
     local profile = Suite.CopyValue(factory)
     local modules = profile.suite.modules
-    local cooldowns = modules.cooldownManager
-    if cooldowns and not Suite.Client.isForever then
-        cooldowns.raidEssentials = useRaidEssentials
-        if keepFrames or Suite.InstallerLayout.IsCompact(selected) or selected == "wayfarer" or selected == "modernDark"
-            or selected == "nexus" or selected == "sha" or selected == "yulu" or selected == "glow" or selected == "cinematic" then
-            local active = DB.GetProfile(DB.GetActiveProfileName())
-            local old = active and active.suite and active.suite.modules and active.suite.modules.cooldownManager
-            if old and type(old.listsData) == "string" then cooldowns.listsData = old.listsData end
-            if old and type(old.spellsData) == "string" then cooldowns.spellsData = old.spellsData end
-        end
-    end
+    Picker.PrepareCooldowns(modules.cooldownManager, selected, keepFrames, useRaidEssentials)
     local preset = { layout = selected, look = AppliedLook(), overrides = moduleOverrides[selected] }
     local view = Suite.InstallerPreviewModel.Viewport({ useScale = useScale, scale = scale })
     preset.width, preset.height = view.width, view.height
@@ -137,22 +128,11 @@ local function PreparedProfile()
     return profile
 end
 
--- preview (page text): an unloaded Skin addon is not loaded just to read its profile names.
-local function NextFactoryName(base, preview)
-    local name, index = base, 2
-    local skin = not preview or Suite.Client.IsAddOnLoaded("MSUF_Suite_Skin")
-    while DB.HasProfile(name) or Suite.HostBridge.FrameProfile(name) or skin and Suite.SuiteProfiles.SkinProfileExists(name) do
-        name = base .. " " .. index
-        index = index + 1
-    end
-    return name
-end
-
 -- The profile Install writes and whether it is a new one (Profiles.lua: keeping the frames without colors
 -- replaces the Suite settings of the active MSUF profile; every other choice creates a profile).
 local function InstallTarget(preview)
-    if not keepFrames then return NextFactoryName(Picker.LayoutName(selected), preview), true end
-    if Suite.InstallerFrameColors.Choices() then return NextFactoryName("MSUF Suite Setup", preview), true end
+    if not keepFrames then return Picker.NextFactoryName(Picker.LayoutName(selected), preview), true end
+    if Suite.InstallerFrameColors.Choices() then return Picker.NextFactoryName("MSUF Suite Setup", preview), true end
     return FrameProfileName(), false
 end
 
@@ -217,7 +197,7 @@ function Installer.Apply()
     -- The Dashboard may be previewing from a Core profile that has no
     -- Suite settings yet. Keep the two owners separate for undo and receipts.
     local previousProfile, previousFrames = DB.GetActiveProfileName(), FrameProfileName()
-    local spec = (not backToUnitFrames or useScale) and ScaleSpec() or nil
+    local spec = not (previewSession and previewSession.quick) and (not backToUnitFrames or useScale) and ScaleSpec() or nil
     if spec then
         local ready, why = Suite.HostBridge.ScaleReady(spec)
         if not ready then return false, why end
@@ -296,6 +276,7 @@ end
 local Style, Panel, Label, NavButton = Appearance.Style, Appearance.Panel, Appearance.Label, Appearance.Button
 
 local function ToggleModule(id)
+    if frame.quick and frame.quickBlocked[id] then return end
     local profile = FactoryProfile()
     local enabled = profile and ModuleEnabled(profile, id)
     if enabled == nil then return end
@@ -308,6 +289,7 @@ end
 ------------------------------------------------------------------ window
 local function CreateWindow()
     local window = Appearance.CreateWindow()
+    window.quickButtons = false
     window:SetScript("OnHide", function()
         if previewSession then Suite.InstallerFrameColors.Reset()
         else Suite.InstallerFrameColors.ClosePicker() end
@@ -316,7 +298,9 @@ local function CreateWindow()
         local session = previewSession
         previewSession, defaultFrames, factoryFrames = nil, false, nil
         if session then
-            if session.onBack and not Suite.InCombat() then session.onBack() end
+            if session.quick then Installer.deferred = true end
+            if session.onBack and (session.quick or not Suite.InCombat()) then session.onBack() end
+            if session.quick then NotifyInstallerFinished() end
             return
         end
         if not Installer.IsFirstRunPending() then NotifyInstallerFinished() end
@@ -436,7 +420,10 @@ local function ReloadInstallation(window, openDashboard)
 end
 
 local function OnContinue(window)
-    if page < REVIEW_STEP then
+    if window.quick and page == MODULES_STEP then
+        page, previewOrigin = COLORS_STEP, nil
+        Installer.Refresh()
+    elseif page < REVIEW_STEP and not (window.quick and page == COLORS_STEP) then
         if page == 2 then
             local profile, reason = FactoryProfile()
             if not profile then
@@ -449,13 +436,19 @@ local function OnContinue(window)
         if backToUnitFrames and page == COLORS_STEP then page = MODULES_STEP end
         Installer.Refresh()
         Suite.HostBridge.PlaySetupSuccess()
-    elseif page == REVIEW_STEP then
+    elseif page == REVIEW_STEP or window.quick then
         local ok, reason = Installer.Apply()
         if not ok then
             window.status:SetText("|cffff6666" .. (reason and ReasonText(reason) or Text("Installation failed")) .. "|r")
             return
         end
         page = COMPLETE
+        if window.quick then
+            window.quick = false
+            window:Hide()
+            ReloadInstallation(window)
+            return
+        end
         Installer.Refresh()
         Suite.HostBridge.PlaySetupSuccess()
     else
@@ -466,6 +459,13 @@ end
 local function BuildNavigation(window)
     window.status = Label(window, "GameFontHighlightSmall", 36, -403, 508, 17)
     window.back = NavButton(window, 36, 15, 104, Text("Back"), function()
+        if window.quick and page == 2 then
+            if Suite.InCombat() then return end
+            local import = previewSession.onImport
+            window:Hide()
+            import()
+            return
+        end
         if page == 2 and previewSession then window:Hide() return end
         if page == 1 and backToUnitFrames then
             window:Hide()
@@ -481,7 +481,12 @@ local function BuildNavigation(window)
             ReloadInstallation(window, true)
             return
         end
-        if previewSession then window:Hide() return end
+        if previewSession then
+            local later = previewSession.onLater
+            window:Hide()
+            if later and not Suite.InCombat() then later() end
+            return
+        end
         if Suite.RootDB and Installer.IsFirstRunPending()
             and DB.SetCharacterInstallationStatus("skipped") then
             local installation = Suite.RootDB.installation
@@ -499,9 +504,13 @@ local function Build()
     local window = CreateWindow()
     Appearance.BuildHeader(window, REVIEW_STEP, #STEPS)
     BuildProfileSteps(window)
-    Suite.InstallerPreview.Build(window, function()
-        return FactoryProfile(), moduleOverrides[selected], { keepFrames = keepFrames, useScale = useScale,
-            scale = scale, defaultFrames = defaultFrames, frameSourceLabel = FrameSourceLabel(),
+    window.hoverPreset = function(layout)
+        if page == 2 and window:IsShown() then Suite.InstallerPreview.Show(window, true, layout or selected) end
+    end
+    Suite.InstallerPreview.Build(window, function(layout)
+        layout = layout or selected
+        return FactoryProfile(layout), moduleOverrides[layout], { keepFrames = keepFrames, useScale = useScale,
+            scale = scale, defaultFrames = defaultFrames, frameSourceLabel = layout ~= selected and Text(Picker.LayoutName(layout)) or FrameSourceLabel(),
             frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP, reviewStep = page == REVIEW_STEP,
             plan = page == COLORS_STEP and InstallPlan() or nil }
     end, FramePreview, function(id)
@@ -541,6 +550,7 @@ local function ShowPage(f)
     f.status:SetHeight(page == 2 and not showCooldowns and 40 or 17)
     f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, showCooldowns and -141 or scaling and -376 or -403)
     local total, shownStep = StepNumber(REVIEW_STEP), StepNumber(page)
+    if f.quick then total, shownStep = 2, page == 2 and 1 or 2 end
     f.step:SetText(complete and Text("Done") or shownStep and ("%d / %d"):format(shownStep, total) or "")
     Appearance.Progress(f, complete and total or shownStep or 0, total)
     Suite.InstallerProfiles.ShowExisting(f, page == 1 and not backToUnitFrames)
@@ -551,7 +561,7 @@ local function ShowPage(f)
     f.cooldowns:SetShown(showCooldowns)
     Suite.InstallerModules.Show(f, page == MODULES_STEP)
     f.keepFrames:SetShown(page == 2 and not backToUnitFrames and not previewSession)
-    local staged = page == 2 and previewSession ~= nil
+    local staged = page == 2 and previewSession ~= nil and not f.quick
     f.presetFrames:SetShown(staged)
     f.currentFrames:SetShown(staged)
     f.defaultFrames:SetShown(staged)
@@ -572,6 +582,11 @@ local function ShowPage(f)
     f.close.caption:SetText(Text(complete and "Reload and open Dashboard" or page == 1 and "Skip Suite Setup"
         or "Close without installing"))
     f.next.caption:SetText(complete and Text("Reload UI") or page == REVIEW_STEP and Text("Install") or Text("Continue"))
+    f.back.caption:SetText(Text(f.quick and page == 2 and "Profile import" or "Back"))
+    if f.quick then
+        f.close.caption:SetText(Text("Later"))
+        if page == COLORS_STEP then f.next.caption:SetText(Text("Apply and reload")) end
+    end
     f.status:SetText("")
 end
 
@@ -617,6 +632,7 @@ local function PaintProfiles(f)
         Style(f.currentFrames, keepFrames)
         Style(f.defaultFrames, defaultFrames)
     end
+    if f.frameNotice then f.body:SetText(f.frameNotice) end
     f.cooldowns.title:SetText(Text("MSUF spec cooldown profiles"))
     f.cooldowns.detail:SetText(Text("Raid essentials, utility and buffs for your spec; off uses Blizzard's Cooldown Manager."))
     f.cooldowns.mark:SetText(OnOff(useRaidEssentials))
@@ -624,8 +640,9 @@ local function PaintProfiles(f)
 end
 
 local function PaintFrameColors(f)
-    SetPageText(f, "Health bar colors",
-        "Choose health bar colors for unit frames and group frames, or keep Blizzard's own frames.")
+    local title = Text("Health bar colors")
+    f.title:SetText(f.quick and title .. " & " .. Text("Modules") or title)
+    f.body:SetText(Text("Choose health bar colors for unit frames and group frames, or keep Blizzard's own frames."))
 end
 
 local function PaintModules(f)
@@ -635,6 +652,9 @@ local function PaintModules(f)
     local overrides = moduleOverrides[selected]
     for _, row in ipairs(f.moduleRows) do
         local enabled = profile ~= nil and ModuleEnabled(profile, row.id) == true
+        local blocked = f.quick and f.quickBlocked[row.id]
+        row:SetEnabled(not blocked)
+        row:SetAlpha(blocked and .55 or 1)
         Style(row, enabled)
         local tag = OnOff(enabled)
         row.state:SetText(overrides[row.id] ~= nil and ("* " .. tag) or tag)
@@ -711,9 +731,11 @@ local PAGE_PAINTERS = { PaintWelcome, PaintProfiles, PaintFrameColors, PaintModu
 function Installer.Refresh()
     local f = Build()
     Appearance.Refresh()
+    Suite.InstallerModules.PrepareQuick(f, selected, moduleOverrides[selected], FactoryProfile)
     ShowPage(f)
     local paint = PAGE_PAINTERS[page] or PaintComplete
     paint(f)
+    Suite.InstallerModules.PaintQuick(f, page == COLORS_STEP, ToggleModule, ModuleEnabled)
 end
 
 -- presetKey: the preset picked in MSUF's first-run card (Picker.Find); nil or unknown keeps the default.
@@ -736,6 +758,9 @@ function Installer.Open(onBack, preserveFrames, presetKey, preview)
     useRaidEssentials = not (current and current.raidEssentials == false)
     for _, entry in ipairs(Picker.Layouts) do moduleOverrides[entry[1]] = {} end
     Build().moduleTab = "modules"
+    frame.quick = preview and preview.quick == true or false
+    frame.quickLayout = false
+    frame.frameNotice = frame.quick and preview.frameNotice or false
     -- Dashboard previews show the actual choices. The reference image
     -- remains accessible through the existing Screenshot toggle.
     frame.layoutPreview.showLayout = preview ~= nil
@@ -760,37 +785,8 @@ function Installer.OpenKeepingFramesInUse(presetKey)
     return Installer.Open(nil, not Suite.HostBridge.HasFreshFrameSetup(), presetKey)
 end
 
--- At login, give a visible MSUF welcome/Quick Setup/import priority.
--- Unopened Options must not hold setup; the host still hands off with MaybeShow().
-local function HostFirstRunPending()
-    if Suite.Host.build ~= "Classic" then return false end
-    return Suite.HostBridge.FirstRunVisible()
-end
-
 function Installer.MaybeShow(reason)
-    if not IsLoggedIn() then return false end
-    if frame and frame:IsShown() then return false end
-    local pending = Suite.RootDB and Suite.RootDB.installerEditor
-    if reason == "login" and type(pending) == "table" then
-        if Suite.InCombat() then return false end
-        local _, guid = DB.GetCharacterInstallationStatus()
-        if guid and pending.guid == guid then
-            Suite.RootDB.installerEditor = nil
-            if pending.profile == DB.GetActiveProfileName() then return Suite.Menu.Open() end
-        end
-    end
-    if Suite.SuiteProfiles.NewCharacterDefault() then
-        DB.SetCharacterInstallationStatus("complete")
-        return false
-    end
-    if not Installer.IsFirstRunPending() or (reason == "login" and HostFirstRunPending()) then return false end
-    if reason == "login" then
-        if Suite.Client.isForever and Suite.HostBridge.HasFreshFrameSetup() then return Installer.Open() end
-        local opened = Suite.HostBridge.OpenUnitFrameSetup(true)
-        if opened == true then return true end
-        if opened == false then return Installer.Open(nil, true) end
-    end
-    return Installer.OpenKeepingFramesInUse()
+    return Picker.MaybeShow(reason)
 end
 
 _G.SLASH_MSUFSUITEINSTALL1 = "/msufsuite"

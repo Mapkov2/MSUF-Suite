@@ -298,8 +298,12 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
             GameTooltip:SetText(Text(name))
             GameTooltip:AddLine(Text(description), .82, .87, .92, true)
             GameTooltip:Show()
+            if window.quick and window.hoverPreset then window.hoverPreset(layout) end
         end)
-        control:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        control:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+            if window.quick and window.hoverPreset then window.hoverPreset() end
+        end)
         control.preview = Sample(control)
         cards[index], window[layout] = control, control
     end
@@ -342,4 +346,72 @@ function Picker.Show(window, shown, layout, look)
         control:SetShown(palettes)
         window.colorStyle(control, control.look == look)
     end
+end
+
+-- preview (page text): an unloaded Skin addon is not loaded just to read its profile names.
+function Picker.NextFactoryName(base, preview)
+    local name, index = base, 2
+    local skin = not preview or Suite.Client.IsAddOnLoaded("MSUF_Suite_Skin")
+    while Suite.Database.HasProfile(name) or Suite.HostBridge.FrameProfile(name) or skin and Suite.SuiteProfiles.SkinProfileExists(name) do
+        name = base .. " " .. index
+        index = index + 1
+    end
+    return name
+end
+
+function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssentials)
+    if cooldowns and not Suite.Client.isForever then
+        cooldowns.raidEssentials = useRaidEssentials
+        if keepFrames or Suite.InstallerLayout.IsCompact(selected) or selected == "wayfarer" or selected == "modernDark"
+            or selected == "nexus" or selected == "sha" or selected == "yulu" or selected == "glow" or selected == "cinematic" then
+            local active = Suite.Database.GetProfile(Suite.Database.GetActiveProfileName())
+            local old = active and active.suite and active.suite.modules and active.suite.modules.cooldownManager
+            if old and type(old.listsData) == "string" then cooldowns.listsData = old.listsData end
+            if old and type(old.spellsData) == "string" then cooldowns.spellsData = old.spellsData end
+        end
+    end
+end
+
+-- At login, give a visible MSUF welcome/Quick Setup/import priority.
+-- Unopened Options must not hold setup; the host still hands off with MaybeShow().
+local function HostFirstRunPending()
+    if Suite.Host.build ~= "Classic" then return false end
+    return Suite.HostBridge.FirstRunVisible()
+end
+
+function Picker.MaybeShow(reason)
+    local Installer, DB = Suite.Installer, Suite.Database
+    if not IsLoggedIn() then return false end
+    if Installer.IsOpen() then return false end
+    local pending = Suite.RootDB and Suite.RootDB.installerEditor
+    if reason == "login" and type(pending) == "table" then
+        if Suite.InCombat() then return false end
+        local _, guid = DB.GetCharacterInstallationStatus()
+        if guid and pending.guid == guid then
+            Suite.RootDB.installerEditor = nil
+            if pending.profile == DB.GetActiveProfileName() then return Suite.Menu.Open() end
+        end
+    end
+    if Suite.SuiteProfiles.NewCharacterDefault() then
+        DB.SetCharacterInstallationStatus("complete")
+        return false
+    end
+    if not Installer.IsFirstRunPending() or (reason == "login" and HostFirstRunPending()) then return false end
+    if reason == "login" then
+        -- Only 8.0 can distinguish an unconfigured account from a twink or an upgrade.
+        local offer = Suite.HostBridge.OpenUnitFrameSetup(true, function(session)
+            if Installer.IsOpen() then return true end
+            if not Installer.IsFirstRunPending() then return false end
+            return Installer.Open(nil, false, Picker.DefaultLayout, session)
+        end)
+        if offer ~= nil then
+            if not offer then Installer.deferred = true end
+            return offer
+        end
+        if Suite.Client.isForever and Suite.HostBridge.HasFreshFrameSetup() then return Installer.Open() end
+        local opened = Suite.HostBridge.OpenUnitFrameSetup(true)
+        if opened == true then return true end
+        if opened == false then return Installer.Open(nil, true) end
+    end
+    return Installer.OpenKeepingFramesInUse()
 end

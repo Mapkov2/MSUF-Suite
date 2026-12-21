@@ -134,6 +134,11 @@ function F.Apply(frames, modes)
     if not Choice(modes.unit) or not Choice(modes.group) then return nil end
     if not ValidColor(modes.unitColor) or not ValidColor(modes.groupColor) then return nil end
     local copy = Suite.CopyValue(frames)
+    if type(modes.playerCastbar) == "boolean" then
+        copy.general = copy.general or {}
+        copy.general.castbarPlayerBackend = modes.playerCastbar and "MSUF" or "BLIZZARD"
+        copy.general.enablePlayerCastbar = modes.playerCastbar
+    end
     if modes.unit == "blizzard" then
         UseBlizzardUnits(copy)
     elseif modes.unit then
@@ -168,6 +173,11 @@ function F.Apply(frames, modes)
         end
     end
     return copy
+end
+
+function F.SetPlayerCastbar(value)
+    choices.playerCastbar = value
+    cachedSource, cachedPreview = nil, nil
 end
 
 function F.Preview(frames)
