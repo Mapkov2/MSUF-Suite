@@ -172,6 +172,42 @@ combatNow = false
 finder.context.events.PLAYER_REGEN_ENABLED(finder, "PLAYER_REGEN_ENABLED")
 assert(#noteWrites == 2 and noteWrites[2] == "Kampfnotiz" and not finder.context.events.PLAYER_REGEN_ENABLED,
     "combat note edit was not saved after combat")
+-- Real S.Set synchronously refreshes the module; leaving combat while typing a
+-- newer note must not flush an older pending combat edit over the live text.
+local plainSet = suite.Set
+suite.Set = function(id, key, value)
+    local ok = plainSet(id, key, value)
+    finder:Refresh()
+    return ok
+end
+combatNow = true
+edit.text = "NoteA"
+edit.OnTextChanged(edit, true)
+edit.OnEditFocusLost(edit)
+edit.text = "NoteB"
+edit.OnTextChanged(edit, true)
+combatNow = false
+if finder.context.events.PLAYER_REGEN_ENABLED then
+    finder.context.events.PLAYER_REGEN_ENABLED(finder, "PLAYER_REGEN_ENABLED")
+end
+assert(edit.text == "NoteB" and finder.config.note == "Kampfnotiz" and #noteWrites == 2,
+    "leaving combat overwrote an in-progress note edit with an older pending save")
+edit.OnEditFocusLost(edit)
+assert(#noteWrites == 3 and noteWrites[3] == "NoteB" and finder.config.note == "NoteB",
+    "blurring the newer note after combat did not save it once")
+combatNow = true
+edit.text = "NoteC"
+edit.OnTextChanged(edit, true)
+edit.OnEditFocusLost(edit)
+edit.text = "NoteD"
+edit.OnTextChanged(edit, true)
+edit.OnEditFocusLost(edit)
+combatNow = false
+assert(finder.context.events.PLAYER_REGEN_ENABLED, "second completed combat edit lost regen listener")
+finder.context.events.PLAYER_REGEN_ENABLED(finder, "PLAYER_REGEN_ENABLED")
+assert(#noteWrites == 4 and noteWrites[4] == "NoteD" and edit.text == "NoteD",
+    "two completed combat edits did not save only the last")
+suite.Set = plainSet
 ns.IsCombatLocked = function() return false end
 suite.CreateFrame = keyWidget
 local opensBeforeDisable = opens

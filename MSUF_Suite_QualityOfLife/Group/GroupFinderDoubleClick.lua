@@ -94,7 +94,13 @@ local function NoteBox(self, panel)
         box:ClearFocus()
     end)
     edit:SetScript("OnTextChanged", function(_, userInput)
-        if userInput then self.noteDirty = true end
+        if not userInput then return end
+        self.noteDirty = true
+        -- Cancel any queued combat save so leaving combat cannot overwrite a newer edit.
+        if self.pendingNote ~= nil then
+            self.pendingNote = nil
+            self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+        end
     end)
     edit:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
     edit:SetScript("OnEditFocusGained", function(box) box:HighlightText() end)
