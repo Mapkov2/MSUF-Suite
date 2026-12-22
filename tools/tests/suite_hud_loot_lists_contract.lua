@@ -167,6 +167,18 @@ assert(P.Get(ID, "itemGoals") == "4304:25,19019:5" and amount.text == "25" and g
 goalList.lines[2].remove.scripts.OnClick(goalList.lines[2].remove)
 assert(P.Get(ID, "itemGoals") == "4304:25" and writes == before + 4, "removing a goal is not one undo step")
 
+-- Runtime stops reading at the hundredth distinct goal, even if a duplicate follows.
+do
+    local items = { "4304:10" }
+    for id = 1001, 1099 do items[#items + 1] = id .. ":1" end
+    local text = table.concat(items, ",") .. ",4304:20"
+    assert(S.Set(ID, "itemGoals", text))
+    assert(Lists.Parse(true, text)[1].amount == 10, "duplicate beyond the goal limit changed a visible amount")
+    assert(Lists.Remove(true, 1099))
+    local remaining = Lists.Parse(true, P.Get(ID, "itemGoals"))
+    assert(#remaining == 99 and remaining[1].amount == 10, "removal changed another goal")
+end
+
 mod.allSettings.Current, mod.allSettings.Layout = current, layout
 assert(S.Set(ID, "itemIDs", "") and S.Set(ID, "itemGoals", "") and S.Set(ID, "enabled", false))
 print("HUD loot notice item lists: model, rows, validation, drop, late names, undo steps and search identity passed")

@@ -56,9 +56,10 @@ function Lists.Parse(goals, text)
         end
         if id and byId[id] then
             byId[id].amount = amount
-        elseif id and #entries < MAX_ENTRIES then
+        elseif id then
             byId[id] = { id = id, amount = amount }
             entries[#entries + 1] = byId[id]
+            if #entries == MAX_ENTRIES then break end
         end
     end
     return entries
