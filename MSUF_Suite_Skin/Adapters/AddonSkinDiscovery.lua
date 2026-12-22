@@ -18,24 +18,27 @@ end
 
 -- Templates share source locations. Keep only the public path breakdown,
 -- never a frame, ownership decision or a permission from a previous scan.
+-- A library folder names no owner: all addons share the newest copy of a library.
 local sourcePaths, pathCount = {}, 0
 local function Folder(frame)
     local source = Safety.Read(frame, "GetSourceLocation")
     if type(source) ~= "string" then return end
     local cached = sourcePaths[source]
-    if cached then return cached[1], cached[2], cached[3] end
+    if cached then return cached[1], cached[2] end
     if cached == false then return end
     local name, path = source:match("[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\]+)[/\\](.*)")
     if pathCount >= 1024 then sourcePaths, pathCount = {}, 0 end
+    path = path and "/" .. path:lower():gsub("\\", "/")
+    if path and (path:match("/libs?/") or path:match("/externallibs/")) then name = nil end
     local key = name and name:lower()
-    sourcePaths[source] = name and { name, path, key } or false
+    sourcePaths[source] = name and { name, key } or false
     pathCount = pathCount + 1
-    return name, path, key
+    return name, key
 end
 
 local function Origin(frame)
     if not Safety.Public(frame) or Safety.IsForbidden(frame) or Safety.IsCompositorManaged(frame) then return nil end
-    local _, _, key = Folder(frame)
+    local _, key = Folder(frame)
     return key and Skins.byAddon[key] or nil
 end
 Skins.Origin = Origin
@@ -51,13 +54,11 @@ local function IsWindow(frame, confined)
         and Safety.Read(frame, "IsMouseEnabled") == true
 end
 
-local function CanDiscover(name, path, frame)
-    if not NS.ValidDiscoveredAddon(name) or not path then return false end
+local function CanDiscover(name, frame)
+    if not NS.ValidDiscoveredAddon(name) then return false end
     local key = name:lower()
     if registered[key] or Skins.byAddon[key] or key:match("^blizzard_") or key:match("^msuf")
         or key:match("^midnightsimpleunitframes") or key:match("^mapkoskin") then return false end
-    path = path:lower():gsub("\\", "/")
-    if ("/" .. path):match("/libs?/") or ("/" .. path):match("/externallibs/") then return false end
     if not IsWindow(frame, true) or Safety.Read(frame, "GetParent") ~= UIParent then return false end
     if not NS.Client.HasAddOn(name) or not NS.Client.IsAddOnLoaded(name) then return false end
     if Safety.Read(frame, "GetFrameStrata") == "TOOLTIP" then return false end
@@ -79,8 +80,8 @@ local function Paint(frame, watch)
         return
     end
     if watch.applied or Safety.Read(frame, "IsVisible") ~= true then return end
-    local name, path = Folder(frame)
-    if name ~= watch.name or not CanDiscover(name, path, frame) then return end
+    local name = Folder(frame)
+    if name ~= watch.name or not CanDiscover(name, frame) then return end
     watch.applied = NS.AddonSkinVisuals.ApplyDiscovered(frame, watch.owner) == true
 end
 
@@ -104,8 +105,8 @@ local function Watch(frame, name)
     if watch.name == name then NS.Registry.QueueJob(watch.paint) end
 end
 
-local function DiscoverUnknown(frame, name, path)
-    if not CanDiscover(name, path, frame) then return end
+local function DiscoverUnknown(frame, name)
+    if not CanDiscover(name, frame) then return end
     if scan.preferences and scan.preferences[name] then Watch(frame, name) end
     if not scan.requested.find or Safety.Read(frame, "IsVisible") ~= true then return end
     local group = scan.found[name]
@@ -126,10 +127,10 @@ end
 
 local function Visit(frame, depth)
     if not Safety.Public(frame) or Safety.IsForbidden(frame) or Safety.IsCompositorManaged(frame) then return end
-    local name, path, key = Folder(frame)
+    local name, key = Folder(frame)
     local id = key and Skins.byAddon[key]
     if not id and depth == 0 and name and (scan.requested.find or (scan.preferences and scan.preferences[name])) then
-        DiscoverUnknown(frame, name, path)
+        DiscoverUnknown(frame, name)
     end
     if not id or Skins.byID[id].exact or not (scan.requested.all or scan.requested[id]) or not Skins.IsEnabled(id) then
         return

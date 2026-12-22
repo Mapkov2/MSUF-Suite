@@ -112,7 +112,7 @@ local function Acquired(widget)
     if state then
         -- Some widgets call OnAcquire again while live. A pool release or
         -- adoption by a different root owns the previous membership cleanup.
-        state.released, state.addonID = false, nil
+        state.released, state.addonID = false, state.app
     end
     if not NS.AddonSkins.IsEnabled() then return end
     local kind = Safety.Field(widget, "type")
@@ -166,7 +166,7 @@ end
 local function Released(_, widget)
     local state = Menus.widgets[widget]
     if state then
-        state.released = true
+        state.released, state.app = true, nil
         ReleaseWidget(state)
         if state.rootState and state.rootState ~= state then state.rootState.members[widget] = nil end
         state.rootState = nil
@@ -185,7 +185,8 @@ local function Opened(dialog, name, container)
         Registered(dialog, widget, true)
         local state = Menus.widgets[widget]
         if state then
-            state.addonID = NS.AddonSkins.ResolveApp(name)
+            state.app = NS.AddonSkins.ResolveApp(name)
+            state.addonID = state.app
             Schedule(state)
         end
     end
@@ -195,6 +196,8 @@ function Menus.AssignAddon(frame, id)
     local state = Menus.frames[frame]
     if not state then return false end
     if not state.root then state.externalAddon = id return false end
+    -- The app a window was opened for outranks an owner inferred from its frame.
+    if state.app and state.app ~= id then return true end
     state.addonID = id
     Schedule(state)
     return true

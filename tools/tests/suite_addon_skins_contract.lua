@@ -627,6 +627,32 @@ gui:Release(check)
 Check(check.checkbg.vertex[1] == 1, "pooled Ace checkbox retained old colors")
 gui:Release(config)
 Check(config.frame.Center.alpha == 1 and pullout.frame.Center.alpha == 1, "Ace root release retained child/popup chrome")
+do
+    -- All addons share one AceGUI copy, here the one Polestar brings.
+    local source = "Interface\\AddOns\\Polestar\\Libs\\AceGUI-3.0\\widgets\\AceGUIContainer-Frame.lua:169"
+    local function Open(app)
+        local widget = { type = "Frame", frame = Frame("Frame", UIParent, source), children = {}, OnAcquire = Noop }
+        gui:RegisterAsContainer(widget)
+        dialog:Open(app, widget) Flush()
+        return widget, NS.AddonMenus.widgets[widget]
+    end
+    local _, foreign = Open("AnotherAddon")
+    NS.AddonSkins.SetOption("polestar", false) Flush()
+    Check(foreign.applied and not foreign.addonID, "a switched-off addon took the skin of a window that only shares its library")
+    NS.AddonSkins.SetOption("bugSack", false) Flush()
+    local widget, known = Open("BugSack")
+    NS.AddonSkins.SetOption("polestar", true) Flush()
+    Check(known.addonID == "bugSack" and not known.applied, "a switched-off addon was skinned through another addon's library")
+    Check(NS.AddonSkins.Watch(widget.frame, "polestar") and known.addonID == "bugSack", "an inferred owner replaced the opened app")
+    widget:OnAcquire()
+    Check(known.addonID == "bugSack", "a live window lost its app")
+    gui:Release(widget) widget:OnAcquire()
+    Check(not known.addonID, "a pooled window kept the app it was opened for before")
+    local own = Frame("Frame", UIParent, "Interface/AddOns/Polestar/Guide.lua:20")
+    NS.AddonSkins.Discover("polestar") Flush()
+    Check(paints[own] == "shell", "an addon's own window was no longer discovered")
+    NS.AddonSkins.SetOption("bugSack", true) Flush()
+end
 local fontless, fontlessOwner = Widget("CustomElement"), {}
 fontless.button = Frame("Button")
 NS.AceWidgets.Apply(fontless, fontlessOwner)
