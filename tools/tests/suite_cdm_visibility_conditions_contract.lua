@@ -221,8 +221,9 @@ local C = { M = M, state = { inCombat = false, preview = false }, views = {}, ba
     Auras = { SetBarMouse = function() end }, Layout = { Strata = function() end } }
 local S = { Public = function(value) return not issecretvalue(value) end, CreateFrame = function(...) return CreateFrame(...) end }
 local framesBeforeLoad = #frames
-assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Visibility.lua"))("MSUF_Suite_CooldownManager",
-    { NS = NS, Suite = S, CDM = C })
+local runtime = { NS = NS, Suite = S, CDM = C }
+assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Visibility.lua"))("MSUF_Suite_CooldownManager", runtime)
+assert(loadfile(root .. "/MSUF_Suite_CooldownManager/DisplayRules.lua"))("MSUF_Suite_CooldownManager", runtime)
 local V = C.Visibility
 Check(#frames == framesBeforeLoad, "loading the visibility plane created frames")
 local function View(slot)

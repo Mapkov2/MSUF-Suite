@@ -63,15 +63,26 @@ do (function()
     cdState[101]=nil
     C.Time.Refresh(entry,"cooldown")
     rawset(_G,"GetCursorPosition",function() return 20,40 end)
+    -- Leave Utility as the only child that needs the cursor when Essential is empty.
+    local anchor=Suite.CDM.KEYS.buf.anchor
+    local savedAnchor=config[anchor]
+    config[anchor]=C.Const.ANCHOR.FREE
     Set({followCursor=true,cooldownDuration=false})
     local tracked=C.bars.ess
     local oldEmpty=tracked.empty
     tracked.empty=true
     C.DisplayRules.Follow()
-    Check(LiveTickers()==0,"empty cursor bar still tracking")
+    Check(C.bars.uti.parent=="ess" and not C.bars.uti.empty and LiveTickers()==1,"visible Utility lost its cursor anchor")
+    local visible=C.Visibility.state.uti
+    C.Visibility.state.uti="hide"
+    C.Visibility.Paint("uti")
+    Check(C.bars.uti.hidden and LiveTickers()==0,"empty cursor bar still tracking after Utility hid")
     tracked.empty=oldEmpty
     C.DisplayRules.Follow()
     Check(LiveTickers()==1,"nonempty bar follows again")
+    C.Visibility.state.uti=visible
+    C.Visibility.Paint("uti")
+    config[anchor]=savedAnchor
     Set({followCursor=false})
     local sounds={}
     rawset(_G,"UnitCanAttack",function() return true end)
