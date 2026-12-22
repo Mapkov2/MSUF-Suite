@@ -510,7 +510,9 @@ function R.ItemDataLoaded(self, itemID, success, callback)
     if self.stock.pendingPotion == itemID then
         self.stock.pendingPotion = nil
         R.SyncItemDataEvent(self, callback)
-    elseif not food or not self.config.foreverWellFed then return end
+    elseif not food or not self.config.foreverWellFed then
+        return
+    end
     if not Public(success) or success ~= true then return end
     if food then bagRevision = bagRevision + 1 end
     -- The native loader can report while a bag compile is still running.
