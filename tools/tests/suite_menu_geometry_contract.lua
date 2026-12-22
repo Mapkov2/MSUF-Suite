@@ -261,7 +261,7 @@ do
 end
 -- The HUD page (pattern v2, Pages/HUD/HUDPage.lua): one tab per HUD feature in the editor's sticky
 -- top bar. Wide and narrow, every tab is visible inside the header, a click selects that feature and
--- shows only its panel with an editor shell (Parts | Inspector). At the wide menu its columns fit the
+-- shows only its panel with its own editor controls. At the wide menu its columns fit the
 -- body (the fixture lays out no anchors: the body gets the wide menu's size, as the Minimap check does).
 -- Which tabs go into More depends on their order and the row's width only (E37): at one width the same tabs stand
 -- in the row whichever is selected, and a tab picked from More stays there with the More button carrying its name.
@@ -269,6 +269,36 @@ end
 local function ButtonText(button)
     local label = P.HM.GetControlLabel(button)
     return label and label:GetText() or button:GetText()
+end
+local function CheckHUDPanel(shell, tab, wide)
+    if tab.overview then
+        -- All HUD (HUDOverview.lua): its cards and its screen stand in the editor's columns.
+        Check(shell and shell.cardsFrame:IsVisible() and shell.stage:IsVisible(), "All HUD shows no cards or screen")
+    elseif tab.id == "afkScreen" then
+        local ed = shell and shell.afkEditor
+        Check(ed and ed.list:IsVisible() and ed.contents:IsVisible() and ed.style:IsVisible() and ed.enabled:IsVisible(),
+            "AFK is missing its layout, contents, appearance or enable switch")
+        Check(not shell.elementPanel:IsShown() and not shell.inspector:IsShown(),
+            "the generic editor covers the AFK controls")
+        Check(ed.list:GetParent().allPoints == shell.elementPanel and ed.contents:GetParent().allPoints == shell.inspector,
+            "AFK controls are not docked to their editor columns")
+        Check(#ed.tiles == #P.catalog.afkScreen.rules.layout.choices and #ed.fields == #Suite.AFKFields,
+            "the AFK editor lost layouts or content switches")
+        for _, tile in ipairs(ed.tiles) do Check(tile:IsVisible(), "an AFK preset is hidden") end
+        for _, field in ipairs(ed.fields) do Check(field:IsVisible(), "an AFK content switch is hidden") end
+    else
+        Check(shell and shell.elementPanel:IsVisible() and shell.inspector:IsVisible(),
+            "the HUD tab " .. tab.id .. " has no visible Parts | Inspector editor")
+    end
+    if wide then
+        shell.body:SetSize(1260, 640)
+        shell:Layout()
+        -- One 8 px gap between the columns, two with a preview (Menu/EditorShell.lua Columns).
+        local columns = shell.columns
+        local gaps = columns and columns.preview > 0 and 16 or 8
+        Check(columns and columns.list + columns.inspector + columns.preview + gaps <= shell.body:GetWidth() + 1,
+            "the HUD tab " .. tab.id .. " editor columns do not fit its body")
+    end
 end
 local function CheckHUDTabs(hud, wide)
     local head, selector = hud.head and hud.head.head, hud.head and hud.head.selector
@@ -329,23 +359,7 @@ local function CheckHUDTabs(hud, wide)
         for id, panel in pairs(hud.panels) do
             Check(panel:IsShown() == (id == tab.id), "the HUD tab " .. tab.id .. " showed the panel of " .. id)
         end
-        local shell = hud.shells[tab.id]
-        if tab.overview then
-            -- All HUD (HUDOverview.lua): its cards and its screen stand in the editor's columns.
-            Check(shell and shell.cardsFrame:IsVisible() and shell.stage:IsVisible(), "All HUD shows no cards or screen")
-        else
-            Check(shell and shell.elementPanel:IsVisible() and shell.inspector:IsVisible(),
-                "the HUD tab " .. tab.id .. " has no visible Parts | Inspector editor")
-        end
-        if wide then
-            shell.body:SetSize(1260, 640)
-            shell:Layout()
-            -- One 8 px gap between the columns, two with a preview (Menu/EditorShell.lua Columns).
-            local columns = shell.columns
-            local gaps = columns and columns.preview > 0 and 16 or 8
-            Check(columns and columns.list + columns.inspector + columns.preview + gaps <= shell.body:GetWidth() + 1,
-                "the HUD tab " .. tab.id .. " editor columns do not fit its body")
-        end
+        CheckHUDPanel(hud.shells[tab.id], tab, wide)
     end
     P.HUDMenu.Choose(hud, selected)
 end
