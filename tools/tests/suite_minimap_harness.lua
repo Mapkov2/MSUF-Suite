@@ -632,6 +632,12 @@ function H.New(root, client, options)
             if child.clicks and child.passThrough then return child end
         end
     end
+    -- Press over frame itself (its motion focus), as GLOBAL_MOUSE_DOWN reports it.
+    function W.MouseDown(frame, button)
+        frame.motionFocus = frame:IsVisible()
+        W.Event("GLOBAL_MOUSE_DOWN", button)
+        frame.motionFocus = false
+    end
     -- Release over the map canvas, away from its buttons. The click layer
     -- may target the click while the map still has motion focus.
     function W.MapMouseUp(button)

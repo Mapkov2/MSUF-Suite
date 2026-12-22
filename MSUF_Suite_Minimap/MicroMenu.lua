@@ -12,7 +12,8 @@ local M = MM.M
 -- a choice, a click elsewhere, the combat start (PLAYER_REGEN_DISABLED comes
 -- before the lockdown) and when the minimap stops.
 local ROW, WIDTH, PAD, FONT = 20, 190, 6, 12
-local flyout
+local MICRO_MENU = NS.MinimapMiddleClick.MICRO_MENU
+local flyout, openAction
 local rows, entries = {}, {}
 
 -- The flyout carries secure rows, so it is protected: it moves, shows and
@@ -24,9 +25,12 @@ local function Close()
 end
 MM.CloseMicroMenu = Close
 
-local function ClickAway()
+-- A press that would open the flyout again keeps it: its release closes it (Open).
+local function ClickAway(_, _, button)
     local over = flyout:IsMouseOver()
     if S.Public(over) and over then return end
+    if MM.MapPressRuns(button, openAction) then return end
+    if openAction == MICRO_MENU and button == "LeftButton" and MM.Focused(MM.microCell) then return end
     Close()
 end
 
@@ -98,8 +102,8 @@ local function Fill(count, title)
 end
 
 -- Opens the flyout at the cursor with the entries collect(entries) fills (it
--- returns their count); a second middle click closes it.
-local function Open(collect, title)
+-- returns their count); a second click for the same action closes it.
+local function Open(collect, title, action)
     if not M.active or NS.IsCombatLocked() then return end
     Build()
     if flyout:IsShown() then
@@ -108,6 +112,7 @@ local function Open(collect, title)
     end
     local count = Fill(collect(entries), title)
     if count == 0 then return end
+    openAction = action
     flyout:SetSize(WIDTH, PAD * 2 + ROW * (count + 1))
     MM.PaintPanel(flyout, MM.BorderRGB())
     local x, y = GetCursorPosition()
@@ -121,14 +126,14 @@ end
 
 local function MicroEntries(list) return S.MicroMenuEntries(list, false) end
 function MM.OpenMicroMenu()
-    Open(MicroEntries, S.Text("Micro menu"))
+    Open(MicroEntries, S.Text("Micro menu"), MICRO_MENU)
 end
 
 -- Under WoW Forever's Gamepad UI (S.GamepadUI) the middle-click's calendar
 -- and world map (Input.lua) open through the same flyout: one secure row
 -- that clicks Blizzard's own button (S.PanelButton), because the map's
 -- OnMouseUp runs the Suite's code and cannot click securely.
-function MM.OpenWindowFlyout(panel, label)
+function MM.OpenWindowFlyout(panel, label, action)
     Open(function(list)
         local button = S.PanelButton(panel)
         if not button then return 0 end
@@ -136,5 +141,5 @@ function MM.OpenWindowFlyout(panel, label)
         list[1] = entry
         entry.button, entry.action, entry.label, entry.enabled = button, nil, label, true
         return 1
-    end, label)
+    end, label, action)
 end

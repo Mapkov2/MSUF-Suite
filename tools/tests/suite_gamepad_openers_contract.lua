@@ -861,6 +861,10 @@ Case("minimap", function()
                 end
                 local row = rows[1]
                 assert(flyout.shown and #rows == 1, "the middle-click flyout does not hold one secure row")
+                W.MouseDown(W.map, "MiddleButton")
+                mouseUp(W.map, "MiddleButton")
+                assert(not flyout.shown, "a second middle-click opened the window flyout again")
+                mouseUp(W.map, "MiddleButton")
                 W.Click(row)
                 assert(W.opened[#W.opened].name == case[2] and W.opened[#W.opened].secure and not flyout.shown,
                     "the middle-click flyout did not click " .. case[2] .. " securely")

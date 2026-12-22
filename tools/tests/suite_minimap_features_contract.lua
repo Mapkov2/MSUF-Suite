@@ -234,6 +234,53 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     print(client .. " minimap quick actions bar on a mouseover map passed")
 end
 
+-- A second click on the micro menu's opener closes it: the press reaches the
+-- click-away check before the release reaches the opener.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
+    W.New("Button", "CharacterMicroButton", W.UIParent).layoutIndex = 1
+    H.Enable(W, { captured = true, quickStrip = true, middleClick = 5, rightClick = 5 })
+    W.Step()
+    local S, MM, map = W.S, W.MM, W.map
+    local bar
+    for _, child in ipairs(MM.host.children) do if child.bg and child.height == 28 then bar = child end end
+    local cell, other = bar.children[1], bar.children[2]
+    -- The icon keeps its action wherever it was dragged.
+    S.ModuleState("minimap").quickOrder = "2,3,1"
+    MM.QuickStrip(S.Config("minimap"))
+    local function Click(frame, button)
+        W.MouseDown(frame, button)
+        W.Advance(0.4) -- a slow click
+        if frame == map then W.MapMouseUp(button) else W.Click(frame, button) end
+    end
+    for name, opener in pairs({ middle = { map, "MiddleButton" }, right = { map, "RightButton" }, icon = { cell, "LeftButton" } }) do
+        local where = client .. ", " .. name .. " click: "
+        Click(opener[1], opener[2])
+        local flyout = MM.microMenu
+        check(flyout and flyout.shown, where .. "the micro menu did not open")
+        Click(opener[1], opener[2])
+        check(not flyout.shown, where .. "the second click opened the micro menu again")
+        Click(opener[1], opener[2])
+        flyout.mouseOver = true
+        W.MouseDown(flyout, "LeftButton")
+        check(flyout.shown, where .. "a press on the micro menu closed it")
+        flyout.mouseOver = false
+        W.MouseDown(map, "LeftButton")
+        check(not flyout.shown, where .. "a left click on the map kept the micro menu open")
+        Click(opener[1], opener[2])
+        W.MouseDown(other, "LeftButton")
+        check(not flyout.shown, where .. "another quick action kept the micro menu open")
+        Click(opener[1], opener[2])
+        W.MouseDown(W.UIParent, opener[2])
+        check(not flyout.shown, where .. "a click elsewhere kept the micro menu open")
+    end
+    assert(S.Set("minimap", "rightClick", 1))
+    Click(map, "MiddleButton")
+    W.MouseDown(map, "RightButton")
+    check(not MM.microMenu.shown, client .. ": a right click without an action kept the micro menu open")
+    print(client .. " minimap micro menu second click passed")
+end
+
 -- Drawer: opens on mouseover and closes after the pointer left; the timed
 -- close; the key binding; hidden buttons wait in the park.
 do

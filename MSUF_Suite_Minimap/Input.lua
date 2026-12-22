@@ -78,6 +78,17 @@ local function ClickAction(button)
 end
 MM.ClickAction = ClickAction
 
+-- The pointer rests on frame itself, not on something above it.
+local function Focused(frame)
+    local over = MM.Usable(frame) and frame:IsMouseMotionFocus()
+    return S.Public(over) and over == true
+end
+MM.Focused = Focused
+-- A press of button here runs action on its release.
+function MM.MapPressRuns(button, action)
+    return M.active and M.mapOwned and ClickAction(button) == action and Focused(inputMap)
+end
+
 local function MouseUp(_, button)
     if not M.active or not M.mapOwned or NS.InCombat() then return end
     local action = ClickAction(button)
@@ -97,12 +108,12 @@ local function MouseUp(_, button)
             tracking:OpenMenu()
         end
     elseif action == MIDDLE.CALENDAR then
-        if S.GamepadUI() then MM.OpenWindowFlyout("calendar", S.Text("Calendar")) else ToggleCalendar() end
+        if S.GamepadUI() then MM.OpenWindowFlyout("calendar", S.Text("Calendar"), action) else ToggleCalendar() end
     elseif action == MIDDLE.WORLD_MAP then
         -- No secure click reaches the map's own mouse handler: the world map
         -- opens through Blizzard's panel manager (MicroMenu.lua), under the
         -- Gamepad UI through a one-row secure flyout (MicroMenu.lua here).
-        if S.GamepadUI() then MM.OpenWindowFlyout("worldMap", S.Text("World map")) else S.TogglePanel("worldMap") end
+        if S.GamepadUI() then MM.OpenWindowFlyout("worldMap", S.Text("World map"), action) else S.TogglePanel("worldMap") end
     elseif action == MIDDLE.MICRO_MENU then
         -- A secure flyout clicks Blizzard's own micro buttons (MicroMenu.lua).
         MM.OpenMicroMenu()
@@ -113,10 +124,7 @@ end
 -- uses Blizzard's wheel zoom, whose button clicks arm the reset.
 local padInput, modeWatch
 local function MapMouseUp(_, _, button)
-    local map = inputMap
-    if not M.active or not ClickAction(button) or not padInput or not MM.Usable(map) then return end
-    local over = map:IsMouseMotionFocus()
-    if S.Public(over) and over == true then MouseUp(map, button) end
+    if M.active and padInput and ClickAction(button) and Focused(inputMap) then MouseUp(inputMap, button) end
 end
 
 function MM.UpdateMapClickArea()

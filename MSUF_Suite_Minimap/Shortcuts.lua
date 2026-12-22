@@ -96,6 +96,7 @@ function MM.QuickStrip(c)
         strip.bg = S.CreateTexture(strip, nil, "BACKGROUND")
         strip.bg:SetAllPoints()
         for key, action in ipairs(actions) do Cell(key, action) end
+        MM.microCell = cells[1]
     end
     NS.MinimapStyle.PaintPlate(strip.bg, NS.MinimapStyle.PlateShape(), .04, .05, .07, .94)
     strip:ClearAllPoints()
