@@ -33,10 +33,13 @@ function Extras.TrialText(config, name)
     local current = P.S.Config("minimap")
     if current == config then return false end
     if name == "Clock" then
-        return current.infoClockSource ~= config.infoClockSource or current.infoClockDatePosition ~= config.infoClockDatePosition
+        return current.infoClockSource ~= config.infoClockSource or current.infoClockDate ~= config.infoClockDate
+            or current.infoClockDatePosition ~= config.infoClockDatePosition
     elseif name == "Weather" then
         return current.infoWeatherDisplay ~= config.infoWeatherDisplay or current.infoWeatherIconStyle ~= config.infoWeatherIconStyle
-    elseif name == "Location" then return current.infoLocationSource ~= config.infoLocationSource
+    elseif name == "Location" then
+        return current.infoLocationSource ~= config.infoLocationSource or current.infoLocationZone ~= config.infoLocationZone
+            or current.infoLocationSubzone ~= config.infoLocationSubzone or current.infoLocationBelow ~= config.infoLocationBelow
     elseif name == "Latency" then return current.infoLatencySource ~= config.infoLatencySource
     elseif name == "Durability" then return current.infoDurabilityMode ~= config.infoDurabilityMode end
 end

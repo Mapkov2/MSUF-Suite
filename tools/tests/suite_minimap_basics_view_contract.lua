@@ -751,6 +751,14 @@ do
         seen = c.infoClockOutline
         return tick(ui, c, item)
     end
+    for key, name in pairs({ infoClockDate = "Clock", infoLocationZone = "Location",
+        infoLocationSubzone = "Location", infoLocationBelow = "Location" }) do
+        assert(not Extras.TrialText(draft, name))
+        draft[key] = not config[key]
+        assert(Extras.TrialText(draft, name), "dropdown reused a live label for a changed " .. key)
+        draft[key] = config[key]
+        assert(not Extras.TrialText(draft, name), "cancel kept the trial label")
+    end
     local original = config.infoClockOutline
     for _, value in ipairs({ 1, 3 }) do
         draft.infoClockOutline = value
