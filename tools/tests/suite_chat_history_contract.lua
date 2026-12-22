@@ -22,7 +22,7 @@ local config = { saveHistory = true, historyLines = 20, historyConversations = t
 local suite = { Text = function(s) return s end, IsSecret = IsSecret, Finite = Finite, PublicText = PublicText }
 local module = { config = config }
 local C = { M = module }
-local P = { Chat = C, Suite = suite, NS = {} }
+local P = { Chat = C, Suite = suite, NS = { IsSecret = IsSecret } }
 for _, name in ipairs({ "Copy.lua", "History.lua", "HistoryBrowser.lua" }) do
     assert(loadfile(root .. name))("MSUF_Suite_Chat", P)
 end

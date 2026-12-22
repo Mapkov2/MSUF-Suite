@@ -1,5 +1,29 @@
 # MSUF Suite Changelog
 
+## 0.941 Beta - 2026-12-22
+
+Changes since 0.94 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Cooldowns and reminders
+
+- Reordering custom buffs keeps their timers running. Moving a reminder into an empty slot no longer plays its sound again.
+- Cooldown bars attached to the cursor keep following it when their parent bar is empty.
+- Find Blizzard Cooldown Manager entries by spell ID. Tracked equipment slots resume updates when you equip another item.
+
+### Nameplates and damage meter
+
+- Enemy arena nameplates show specializations again. Selecting a target refreshes faded debuff icons and keeps name-only plates clear of aura rows.
+- Switching targets or focus preserves the focus reminder. Reused nameplates show the right power text for their type.
+- Open a party member's spell details during combat. Click-through meter windows now let clicks pass through the details panel too.
+- Returning to the same instance after a reload outside keeps your meter data.
+
+### Chat, navigation and settings
+
+- Reopening a whisper conversation restores recent messages in order. On WoW Forever, privacy changes clear visible Group Finder whisper history.
+- Saved waypoint edits update both maps. Choosing a saved destination replaces the previous turn-in route.
+- Visiting a linked profile keeps other profiles' defaults intact. The minimap preview shows your location and date choices before you save.
+- Updated translations for settings and previews across all ten languages.
+
 ## 0.94 Beta - 2026-12-22
 
 Changes since 0.93 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.

@@ -66,7 +66,7 @@ end
 
 local function Receive(self, _, message)
     message = S.PublicText(message)
-    if not self.running or not message or #message > 512 or S.ChatLocked() then return end
+    if not self.running or not message or #message > 512 or NS.ChatLocked() then return end
     local a, b, c, d = message:match(self.pattern)
     if not d then return end
     local order = self.order
@@ -104,7 +104,7 @@ local function Begin(self, text)
     if not self.active or NS.InCombat() or self.running or not item then return end
     item = strtrim(item)
     if item == "" or #item > 350 then return end
-    if S.ChatLocked() then
+    if NS.ChatLocked() then
         S.Print(S.Text("A roll round cannot start while system chat is restricted here."))
         return
     end

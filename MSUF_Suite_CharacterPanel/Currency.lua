@@ -287,7 +287,8 @@ end
 
 function Currency.Click(state, action, button, mouse)
     if not state or Host.InCombat() then return end
-    if action.group then
+    -- A currency's action is its list entry, which names its category as well. Only a header has no id.
+    if not action.id then
         if mouse == "RightButton" then return end
         state.closed[action.group] = not state.closed[action.group] or nil
         Currency.Paint(state.module, false)
