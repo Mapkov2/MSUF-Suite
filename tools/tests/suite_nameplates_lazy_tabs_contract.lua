@@ -1091,6 +1091,16 @@ do
             end
             assert(copied[pair[2] .. "SkinEnabled"] == nil, "Copy To turned a plate type on or off")
         end
+        -- A text the target type has no control for stays behind; Neutral shows threat, so that one goes along.
+        config.enemyExtraTextThreat, config.enemyExtraTextThreatUnknown = true, true
+        config.enemyExtraTextForces, config.enemyExtraTextForcesUnknown = true, true
+        for _, target in ipairs({ "neutral", "friendly", "friendlyNpc" }) do
+            local copied = P.NameplatesWorkspace.CopyValues("enemy", target, all)
+            for key in pairs(copied) do assert(not Registry.Dropped(key), "Copy To wrote " .. key .. ", which its tab does not show") end
+            assert(copied[target .. "ExtraTextThreat"] == (target == "neutral" or nil), "Copy To lost Neutral's threat text")
+        end
+        for key in pairs(config) do config[key] = nil end
+        for key, value in pairs(before) do config[key] = value end
         all.auras = nil
         assert(P.NameplatesWorkspace.CopyValues("neutral", "enemy", all).auraEnemyDotsAlpha == nil,
             "Copy To copied aura rows with Auras off")

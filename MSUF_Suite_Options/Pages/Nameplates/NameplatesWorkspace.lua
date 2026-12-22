@@ -138,7 +138,8 @@ end
 local function CopyRule(values, from, to)
     local spec = P.catalog[ID]
     local source, target = spec.rules[from], spec.rules[to]
-    if not (source and target) or source.cvar or target.cvar
+    -- The target's tab shows no control for a dropped setting, so neither the player nor its Reset could clear it.
+    if not (source and target) or source.cvar or target.cvar or P.NameplatesRegistry.Dropped(to)
         or not spec.controlAvailable(source) or not spec.controlAvailable(target) then return end
     local value = P.Get(ID, from)
     if type(value) == "number" and (source.choices or target.choices) then
