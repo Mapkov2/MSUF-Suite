@@ -284,7 +284,13 @@ end
 local OnAura
 
 local function WatchAuras(self)
-    local watch = #self.glowOrder > 0 and (self.needsAura or self.retryCue == true)
+    local watch = false
+    if not self.preview and (self.needsAura or self.retryCue == true) then
+        local all, order = self.config.mode == SHOW_ALL, self.glowOrder
+        for index = 1, #order do
+            if all or self.spellFilter[order[index]] then watch = true break end
+        end
+    end
     if watch == self.watching then return end
     self.watching = watch
     if watch then

@@ -78,6 +78,23 @@ assert(module.shown == 1 and module.cues[1].cooldown.timer == nil,
     "a reliable glow remains, but the restricted aura timer is withdrawn")
 Fire(hide, 11)
 assert(module.shown == 0 and not handlers.UNIT_AURA)
+-- Excluded glows in Selected spell IDs mode leave aura listeners dormant.
+Fire(show, 22)
+assert(module.shown == 0 and not handlers.UNIT_AURA and not handlers.ADDON_RESTRICTION_STATE_CHANGED,
+    "a glow outside the spell list kept the aura listeners")
+Fire(show, 11)
+assert(handlers.UNIT_AURA and handlers.ADDON_RESTRICTION_STATE_CHANGED,
+    "an eligible glow alongside an excluded one lost the aura listeners")
+Fire(hide, 11)
+assert(not handlers.UNIT_AURA and not handlers.ADDON_RESTRICTION_STATE_CHANGED,
+    "hiding the eligible glow kept listeners for an excluded one")
+module.config.mode = 1
+module:Refresh()
+assert(handlers.UNIT_AURA and module.shown == 1, "switching to All spell glows did not activate the aura listener")
+module.config.mode = 2
+module:Refresh()
+assert(not handlers.UNIT_AURA and module.shown == 0, "returning to Selected spell IDs kept listeners for an excluded glow")
+Fire(hide, 22)
 
 Fire(show, 11)
 S.editMode = true
