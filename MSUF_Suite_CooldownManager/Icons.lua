@@ -584,6 +584,8 @@ local function Recycle(pool, icon)
         fx.Detach(entry)
     end
     icon.entry, icon.sim = nil, nil
+    -- The quality mark, the totem coverage and the charge rule go with the entry: the same one coming back sets them anew.
+    icon.esEntry, icon.curveEntry = nil, nil
     if icon.timerBar then C.TrackingBars.Recycle(icon) end
     -- Time memos (item cooldown, real-swipe flag, totem state) belong to the old entry.
     icon.itemStart, icon.itemLock, icon.cdReal, icon.totemKnown = nil, nil, nil, nil

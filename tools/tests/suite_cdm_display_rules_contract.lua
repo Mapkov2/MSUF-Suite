@@ -144,6 +144,44 @@ do (function()
         config[bar.on], config[bar.hideNoCharges], config.spellsData = on, false, spells
         Step("listsData", lists)
     end
+    -- An entry that leaves its bar and comes back gets the same pooled icon.
+    do
+        local first, second = Suite.CDM.KEYS.c1, Suite.CDM.KEYS.c2
+        local coverage, covered, lists, slots = C.TotemCoverage, {}, config.listsData, GetNumTotemSlots
+        GetNumTotemSlots = function() return 4 end
+        coverage.Sync = function(own) covered[own] = true end
+        coverage.Retire = function(own) covered[own] = nil end
+        rawset(_G,"C_TradeSkillUI",{GetItemReagentQualityInfo=function(id)
+            return id==7777 and {iconInventory="Quality-7777"} or nil
+        end,GetItemCraftedQualityInfo=function() end})
+        local function Bar(slot, key)
+            Step("listsData", assert(Codec.EncodeLists({specs={[C.state.specID]={[slot]={key}}}})))
+            return assert(C.entries[key].icon)
+        end
+        for _,bar in ipairs({first,second}) do
+            config[bar.on], config[bar.itemQuality], config[bar.hideNoCharges] = true, true, true
+        end
+        local potion = Bar("c1","i7777")
+        assert(potion.quality:IsShown())
+        assert(Bar("c2","i7777")~=potion and not potion.quality:IsShown() and Bar("c1","i7777")==potion)
+        assert(potion.quality:IsShown(), "the quality mark did not come back")
+        local totem = Bar("c1","t4")
+        assert(covered[totem])
+        assert(Bar("c2","t4")~=totem and not covered[totem] and Bar("c1","t4")==totem)
+        assert(covered[totem], "the totem coverage did not come back")
+        local plain = Bar("c1","s9001")
+        assert(not plain.checkCharges and Bar("c2","s9001")~=plain)
+        chargeState[9001] = {isActive=false}
+        assert(Fire("SPELLS_CHANGED"))
+        Run()
+        assert(Bar("c1","s9001")==plain and plain.checkCharges, "the charges learned on another bar did not reach the icon")
+        chargeState[9001] = nil
+        coverage.Sync, coverage.Retire, GetNumTotemSlots = nil, nil, slots
+        for _,bar in ipairs({first,second}) do
+            config[bar.on], config[bar.itemQuality], config[bar.hideNoCharges] = false, false, false
+        end
+        Step("listsData", lists)
+    end
     Step(keys.blackCooldown, true)
     Cooldown(true)
     assert(not icon.black, "GCD is not a real cooldown")
