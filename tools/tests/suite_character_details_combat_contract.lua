@@ -270,6 +270,7 @@ do
     ns.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end }
     ns.Theme.IsSolidScope = function() return false end
     ns.GearGeometry.CanLayout = function(widget) return widget ~= nil end
+    ns.GearGeometry.Owns = function() return false end
     assert(loadfile(dir .. "PaperDollChrome.lua"))("MSUF_Suite_Skin", ns)
     assert(loadfile(dir .. "GearAnnotations.lua"))("MSUF_Suite_Skin", ns)
     CharacterChestSlot = H.Object()
