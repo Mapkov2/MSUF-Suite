@@ -519,7 +519,7 @@ rules.englishKDecimals.enableKey = "englishNumbers"
 for _, key in ipairs({ "headerTimerFormat", "headerTimerSize", "headerTimerOffsetX", "headerTimerOffsetY" }) do
     rules[key].enableKey = "headerTimer"
 end
-for _, key in ipairs({ "tooltipRows", "tooltipScale", "spellTooltips" }) do rules[key].enableKey = "hoverTooltip" end
+for _, key in ipairs({ "tooltipRows", "tooltipScale" }) do rules[key].enableKey = "hoverTooltip" end
 for _, key in ipairs({ "timerFormat", "timerSize", "timerKeep", "timerX", "timerY", "timerDecimals", "timerDesaturate", "timerTextColor",
     "timerBackground", "timerBackgroundAlpha", "timerBorderSize", "timerBorderColor" }) do
     rules[key].enableKey = "timer"

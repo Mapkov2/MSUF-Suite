@@ -42,4 +42,11 @@ for kind in pairs(Kinds.Bit) do
         Check(id, Kinds.Key(kind, prefix .. "X"), true)
     end
 end
+
+-- The breakdown's spell tooltips come without the list's hover tooltip (Breakdown.lua SpellEnter).
+local meter = S.Config("damageMeter")
+meter.enabled, meter.hoverTooltip = true, false
+Check("damageMeter", "spellTooltips", true)
+Check("damageMeter", "tooltipRows", false)
+Check("damageMeter", "tooltipScale", false)
 print("suite_cooldown_text_gates_contract: ok")
