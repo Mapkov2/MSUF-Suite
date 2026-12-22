@@ -719,6 +719,11 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         CheckCenteredNames(P)
         local ui = P.NameplatesEditor.Create(ctx, builder, {})
         P.NameplatesWorkspace.Kind = function() return ui.scope or ui.sampleKind or "enemy" end
+        -- NameplatesPreview installs the sample bar after Editor.Create, before the first tab selection.
+        P.Help, M.RegisterControlMetadata = Noop, Noop
+        P.NameplatesAuraDraft = { Enabled = function(scope) return scope == "enemy" end }
+        LoadPages({ "NameplatesAuraColors" })
+        P.BuildNameplatesAuraSamples(ui)
         P.NameplatesNav.AttachPage(ctx, ui)
         local sample = { cell = Frame(ui.stage), bar = Frame(ui.stage), cast = Frame(ui.stage), progress = Frame(ui.stage) }
         P.NameplatesPreviewDecor.Build(ui, sample)
@@ -925,7 +930,11 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             and Layer("status"):IsVisible() == panel:IsShown(), "editable parts are hidden behind a context filter")
         assert(panel:IsShown() and not ui.dock, "the parts list is not always docked")
         local beforeSampleTools = writes
+        assert(ui.auraSamplesBar:IsShown(), "initial Enemy preview lost its DoT samples")
+        ui:ShowSample("enemy", "neutral", true)
+        assert(not ui.auraSamplesBar:IsShown(), "deferred Neutral preview kept the Enemy DoT samples")
         ui:ShowSample("enemy", "enemy")
+        assert(ui.auraSamplesBar:IsShown(), "returning to Enemy lost its DoT samples")
         ui:Edit("anchor")
         ui.aggroSample = false
         -- The sample switches moved off the canvas into the Compare all menu.

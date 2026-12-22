@@ -317,8 +317,7 @@ function P.BuildNameplatesAuraSamples(editor)
         end, "action.auraSample." .. spec[1])
     end
     local function Refresh()
-        local scope = editor.scope or (P.NameplatesWorkspace and P.NameplatesWorkspace.Kind()) or editor.sampleKind
-        bar:SetShown(D.Enabled(scope))
+        bar:SetShown(D.Enabled(editor.scope or P.NameplatesWorkspace.Kind()))
     end
     editor.auraSamplesBar, editor.RefreshAuraSamples = bar, Refresh
     M.TrackRefresh(editor.ctx, Refresh)
