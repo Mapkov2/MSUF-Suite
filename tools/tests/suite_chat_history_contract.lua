@@ -19,7 +19,7 @@ ChatTypeInfo = {
     WHISPER = { id = 5 }, WHISPER_INFORM = { id = 6 }, BN_WHISPER = { id = 7 }, DND = { id = 8 },
 }
 local config = { saveHistory = true, historyLines = 20, historyConversations = true }
-local suite = { Text = function(s) return s end, IsSecret = IsSecret, Finite = Finite, PublicText = PublicText }
+local suite = { Text = function(s) return s end, Finite = Finite, PublicText = PublicText }
 local module = { config = config }
 local C = { M = module }
 local P = { Chat = C, Suite = suite, NS = { IsSecret = IsSecret } }

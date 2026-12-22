@@ -70,6 +70,14 @@ function Fixture.New(root, flavor)
             Isolated(hook, ...)
         end
     end
+    -- The world answers a global it does not know with a stand-in. These have no value in the client until a window,
+    -- a drag or a selection gives them one.
+    local names = getmetatable(env)
+    local Unknown = names.__index
+    function names.__index(globals, key)
+        if key == "MOVING_CHATFRAME" or type(key) == "string" and key:find("^ChatFrame%d") then return nil end
+        return Unknown(globals, key)
+    end
     env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
     env.Constants = setmetatable({ ChatFrameConstants = { MaxChatWindows = 10 } }, { __index = env.Constants })
     env.CHAT_FRAMES, env.ChatTypeInfo, env.ChatFrameUtil = {}, {}, setmetatable({}, { __index = World.Stub })
@@ -126,8 +134,11 @@ function Fixture.New(root, flavor)
         tab.Text = tab:CreateFontString()
         env[name], env[name .. "Tab"], env[name .. "EditBox"] = frame, tab, frame.editBox
         self.titles[id], frame.isDocked = title, 1
+        env.CHAT_FRAMES[#env.CHAT_FRAMES + 1] = name
         dock.DOCKED_CHAT_FRAMES[#dock.DOCKED_CHAT_FRAMES + 1] = frame
-        dock.selected = dock.selected or frame
+        if not dock.selected then
+            dock.selected, env.SELECTED_CHAT_FRAME, env.SELECTED_DOCK_FRAME = frame, frame, frame
+        end
         return frame
     end
     -- An event with everything that waits for the next frame.
