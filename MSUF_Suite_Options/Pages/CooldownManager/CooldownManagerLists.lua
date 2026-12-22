@@ -257,16 +257,33 @@ local function WrongFamily(family, slot)
     if family == Page.Family(slot) then return nil end
     return Page.FamilyError(family)
 end
+-- A secondary talent group nobody opened yet (CDM.SeedGroup). A write into it
+-- stores the primary group's copy it starts as, too: a group with data is not
+-- copied later. Fills lists and returns the spell choices to store with them.
+local function Unopened(spec) return CDM.SpecGroup(spec) == 2 and not Page.SpellOverrides().s[spec] end
+local function OpenGroup(lists, spec, spells)
+    if not Unopened(spec) then return spells end
+    local choices = spells or CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    return CDM.SeedGroup(lists, choices, spec) and choices or spells
+end
+Page.OpenGroup = OpenGroup
+-- Only the offline editor shows such a group as that copy, so only its edits
+-- store it; the group active in the game shows its own bars.
+local function OpensOnEdit()
+    local spec = Page.targetSpec
+    return spec and Unopened(spec) and Page.ForeignSpec() and spec or nil
+end
 -- One list gesture: decode, edit, prune, one history entry. `edit` returns
 -- the history label to commit, true when nothing changes, or false and why.
 local function EditLists(edit)
     local spec, err = Ready()
     if not spec then return false, err end
     local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
+    local spells = OpensOnEdit() and OpenGroup(lists, spec) or nil
     local label, reason = edit(lists, spec)
     if type(label) ~= "string" then return label == true, reason end
     Prune(lists, spec)
-    return Page.Commit(label, lists)
+    return Page.Commit(label, lists, spells)
 end
 
 -- A tracked equipment slot and Blizzard's cooldown record name the same
@@ -635,8 +652,9 @@ function Page.RestoreHidden()
     end)
 end
 -- Puts key on bar `slot` of specialization `spec`, its one home there. A
--- full bar takes nothing, and the entry stays on its old bar. True when added.
-local function CopyEntry(lists, spec, slot, key)
+-- full bar takes nothing, and the entry stays on its old bar. True when added;
+-- opened: also when it came with the group's first copy (OpenGroup).
+local function CopyEntry(lists, spec, slot, key, opened)
     local slots = lists.specs[spec] or {}
     lists.specs[spec] = slots
     local list = slots[slot]
@@ -649,7 +667,10 @@ local function CopyEntry(lists, spec, slot, key)
     local present = IndexOf(list, key)
     if not present and #list >= CDM.LIMITS.entries then return false, "full" end
     Unclaim(lists, spec, key, slot, true)
-    if present then return false end
+    if present then
+        local stored = opened and Page.ListsView().specs[spec]
+        return opened ~= nil and not IndexOf(stored and stored[slot], key)
+    end
     list[#list + 1] = key
     return true
 end
@@ -661,11 +682,12 @@ function Page.CopyToSpecs(slot, key)
     -- A shared group's one list already applies to every specialization;
     -- its per-specialization lists are unused and other bars keep theirs.
     if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) then return true, 0 end
-    local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
+    local lists, spells = CDM.Codec.DecodeLists(P.Get(ID, "listsData")), nil
     local changed, refused = 0, nil
     for _, other in ipairs(Page.ClassSpecs({})) do
         if other ~= spec then
-            local added, reason = CopyEntry(lists, other, slot, key)
+            spells = OpenGroup(lists, other, spells)
+            local added, reason = CopyEntry(lists, other, slot, key, spells)
             if added then changed = changed + 1 end
             refused = refused or reason
             Prune(lists, other)
@@ -673,7 +695,7 @@ function Page.CopyToSpecs(slot, key)
     end
     if changed == 0 and refused then return false, refused == "full" and "This bar is full." or refused end
     if changed == 0 then return true, 0 end
-    local ok, reason = Page.Commit("Copy to all specializations", lists)
+    local ok, reason = Page.Commit("Copy to all specializations", lists, spells)
     return ok, ok and changed or reason
 end
 -- Every spell and item the player added to the bar goes to the same bar in
@@ -683,7 +705,7 @@ function Page.CopyListToSpecs(slot)
     local spec, err = Ready()
     if not spec then return false, err end
     if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) then return true, 0, 0 end
-    local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
+    local lists, spells = CDM.Codec.DecodeLists(P.Get(ID, "listsData")), nil
     local own, keys = lists.specs[spec] and lists.specs[spec][slot], {}
     for i = 1, own and #own or 0 do
         if CDM.EntryKind(own[i]) ~= "b" then keys[#keys + 1] = own[i] end
@@ -693,8 +715,9 @@ function Page.CopyListToSpecs(slot)
     for _, other in ipairs(Page.ClassSpecs({})) do
         if other ~= spec then
             local before, full = added, false
+            spells = OpenGroup(lists, other, spells)
             for i = 1, #keys do
-                local copied, reason = CopyEntry(lists, other, slot, keys[i])
+                local copied, reason = CopyEntry(lists, other, slot, keys[i], spells)
                 if copied then added = added + 1 end
                 if reason == "full" then full = true end
             end
@@ -705,7 +728,7 @@ function Page.CopyListToSpecs(slot)
     end
     if added == 0 and skipped > 0 then return false, "This bar is full." end
     if added == 0 then return true, 0, 0 end
-    local ok, reason = Page.Commit("Copy bar to all specializations", lists)
+    local ok, reason = Page.Commit("Copy bar to all specializations", lists, spells)
     if not ok then return false, reason end
     return true, added, specs, skipped
 end
@@ -718,11 +741,20 @@ function Page.StoresOff(key, field)
     return suite ~= nil and suite[key] ~= nil and suite[key][field] ~= nil
 end
 Page.SpellEditMap, Page.CopyEntry = SpellEditMap, CopyEntry
+-- The stored spell choices to edit, and the lists to store with them when the
+-- edit opens a talent group.
+local function EditSpells()
+    local spells = CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    local spec = Page.spellSpecScope and OpensOnEdit()
+    if not spec then return spells end
+    local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
+    return spells, CDM.SeedGroup(lists, spells, spec) and lists or nil
+end
 function Page.SetSpellField(key, field, value)
     if P.Combat() then return false, COMBAT end
     local valid = CDM.SPELL_FIELDS[field]
     if not CDM.ValidEntryKey(key) or not valid or (value ~= nil and not valid(value)) then return false, "Invalid value." end
-    local spells = CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    local spells, lists = EditSpells()
     local map = SpellEditMap(spells, value ~= nil)
     if not map then return value == nil, "Your specialization is not known yet." end
     local fields = map[key]
@@ -731,7 +763,7 @@ function Page.SetSpellField(key, field, value)
         fields[field] = nil
         if next(fields) == nil then map[key] = nil end
     else
-        if fields and fields[field] == value then return true end
+        if fields and fields[field] == value and not lists then return true end
         if not fields then
             local count = 0
             for _ in pairs(map) do count = count + 1 end
@@ -741,20 +773,20 @@ function Page.SetSpellField(key, field, value)
         end
         fields[field] = value
     end
-    return Page.Commit("Spell option", nil, spells)
+    return Page.Commit("Spell option", lists, spells)
 end
 function Page.ResetSpell(key)
     if P.Combat() then return false, COMBAT end
-    local spells = CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    local spells, lists = EditSpells()
     local map = SpellEditMap(spells)
     if not map or not map[key] then return true end
     map[key] = nil
-    return Page.Commit("Reset this spell", nil, spells)
+    return Page.Commit("Reset this spell", lists, spells)
 end
 -- A popover row that edits two fields resets both in one history entry.
 function Page.ClearSpellFields(key, names)
     if P.Combat() then return false, COMBAT end
-    local spells = CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    local spells, lists = EditSpells()
     local map = SpellEditMap(spells)
     local fields = map and map[key]
     if not fields then return true end
@@ -764,5 +796,5 @@ function Page.ClearSpellFields(key, names)
     end
     if not changed then return true end
     if next(fields) == nil then map[key] = nil end
-    return Page.Commit("Spell option", nil, spells)
+    return Page.Commit("Spell option", lists, spells)
 end

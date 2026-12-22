@@ -254,16 +254,20 @@ local function Share(owner, slot)
     P.W.OpenDropdown(owner, items, nil, function(spec)
         if P.Combat() or config ~= P.S.Config(ID) or text ~= P.Get(ID, "listsData") or source ~= Page.Spec() then return end
         local lists, n = Codec.DecodeLists(text), 0
+        local spells = Page.OpenGroup(lists, spec)
         for _, key in ipairs(extras) do
             if not Exists(lists, spec, key) then
                 local added, reason = Page.CopyEntry(lists, spec, slot, key)
                 if reason == "full" then return Page.Fail("This bar is full.") end
                 if added then n = n + 1 end
+            elseif spells and not Exists(Page.ListsView(), spec, key) then
+                -- It came with the group's first copy.
+                n = n + 1
             end
         end
         if n == 0 then return Page.Note(Tr("All entries are already there.")) end
         local ok, why = Page.WithUndo(Tr("Added %d entries to %s."):format(n, Page.SpecTitle(spec)), { "listsData" },
-            function() return Page.Commit("Copy selected entries", lists) end)
+            function() return Page.Commit("Copy selected entries", lists, spells) end)
         if not ok then Page.Fail(why) end
     end)
 end
