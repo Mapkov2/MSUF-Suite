@@ -295,6 +295,7 @@ function Lifecycle.reset(source, _, skin)
         skin.Database.SetProfile(source, factory)
         if skin.Database.GetActiveProfileName() == source then skin.Database.SetActiveProfile(source) end
     end
+    if DB.GetActiveProfileName() == source then Suite.HostBridge.RestartHistory() end
     return true
 end
 
@@ -598,6 +599,7 @@ local function Create(name, frames, profile, skinProfile, screenHeight, finish, 
     end
     if active then
         IO.ReportNameplateImport()
+        Suite.HostBridge.RestartHistory()
         return true, name
     end
     if skin and previousSkin and skin.Database.GetProfile(previousSkin) then

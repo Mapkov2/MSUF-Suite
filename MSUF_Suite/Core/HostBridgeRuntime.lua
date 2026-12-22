@@ -11,6 +11,13 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
+-- MSUF starts its undo history over inside a profile change, before the Suite follows. Called once the Suite has:
+-- otherwise the next step, and its Undo, would hold the whole way back to the Suite's previous profile.
+function HostBridge.RestartHistory()
+    local history = HostBridge.Namespace().History
+    if history then history.ClearHistory() end
+end
+
 -- MSUF's edit mode element API.
 function HostBridge.EditModeAPI()
     return _G.MSUF_EditModeAPI

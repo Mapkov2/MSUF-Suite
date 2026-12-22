@@ -166,6 +166,8 @@ function API.OnMSUFProfileChanged(name, reason)
         local controller = Suite.Suite
         local instance = controller.instances.nameplates
         if instance and instance.active and SharesMSUFBars(instance.config) then controller.Apply("nameplates") end
+    elseif ok then
+        Suite.HostBridge.RestartHistory()
     end
     return ok
 end

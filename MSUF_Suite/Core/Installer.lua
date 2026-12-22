@@ -227,6 +227,7 @@ function Installer.Apply()
     if not ok then return false, reason end
     switchedFrom, restorePointKept = created and previousFrames or nil, not created and Suite.HostBridge.ProfileWorkbench() ~= nil
     if enableSkin then Suite.Skin.SetEnabled(true) end
+    Suite.HostBridge.RestartHistory()
     Suite.SuiteProfiles.EnsureNewCharacterProfile()
     Suite.RootDB.installation = {
         revision = 4, status = "complete", profile = keepFrames and "suite" or selected, resetPresetRecorded = true,
@@ -263,6 +264,7 @@ function Installer.UseExistingProfile(name)
     local previousProfile, previousFrames = DB.GetActiveProfileName(), FrameProfileName()
     local ok, reason = Suite.SuiteProfiles.Activate(name)
     if not ok then return false, reason end
+    Suite.HostBridge.RestartHistory()
     switchedFrom, restorePointKept = previousFrames ~= name and previousFrames or nil, false
     DB.SetCharacterInstallationStatus("complete", previousProfile)
     DB.SetCharacterInstallationStatus("complete")
