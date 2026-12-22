@@ -21,7 +21,9 @@ local function OnEnter(icon)
     local tip = GameTooltip
     GameTooltip_SetDefaultAnchor(tip, icon)
     local slot = entry.equipSlot or (entry.src == "e" and entry.id)
-    if entry.src == "p" then
+    if entry.blank then
+        tip:SetText(entry.name)
+    elseif entry.src == "p" then
         tip:SetText(S.Text("Empty bar - preview"))
         tip:AddLine(S.Text("Add spells to this bar in the Cooldown Manager. Preview slots disappear when you close the editor."), .8, .8, .8, true)
     elseif slot then

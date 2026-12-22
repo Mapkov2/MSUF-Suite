@@ -111,7 +111,8 @@ function Preview.PaintLabels(syncEditor)
     for _, slot in ipairs(NS.CDM.SLOTS) do
         local bar, view = C.bars[slot.key], C.views[slot.key]
         local plan = C.plans[slot.key]
-        local empty = plan and plan.entries[1] and plan.entries[1].src == "p"
+        local first = plan and plan.entries[1]
+        local empty = first and first.src == "p" and not first.blank
         local show = bar and bar.shown and view and view.on and (options or empty)
         local frame = labels[slot.key]
         if show then
@@ -156,7 +157,7 @@ end
 -- Cells exist for buff previews even if their current auras are unavailable.
 local function Texture(entry) return entry.ov and entry.ov.icon or entry.categoryTexture or entry.texture end
 local function EditorEntry(out, index, region, entry)
-    out.items[index], out.keys[index] = region, entry.src ~= "p" and entry.key or false
+    out.items[index], out.keys[index] = region, (entry.src ~= "p" or entry.blank) and entry.key or false
     local tile = out.tiles[index] or {}
     out.tiles[index] = tile
     tile.key, tile.family = out.keys[index], entry.family

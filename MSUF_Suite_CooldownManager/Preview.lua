@@ -59,7 +59,8 @@ function Preview.Decorate()
                     Samples()
                     filled = true
                 end
-                entry.texture = Sample(entry.family, entry.id)
+                -- An Empty space of the player's list is no sample: the neutral slot.
+                entry.texture = Sample(not entry.blank and entry.family, entry.id)
             end
         end
     end
@@ -82,7 +83,8 @@ function Preview.SetMode(mode)
     -- Remove empty live samples at once, even before the deferred rebuild.
     if not on then
         for slot, plan in pairs(C.plans) do
-            if plan.entries[1] and plan.entries[1].src == "p" then C.Layout.Hide(slot) end
+            local first = plan.entries[1]
+            if first and first.src == "p" and not first.blank then C.Layout.Hide(slot) end
         end
     end
     return true

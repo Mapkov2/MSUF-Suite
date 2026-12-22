@@ -62,6 +62,33 @@ assert(not label:IsShown(), "combat retained an interactive sample label")
 S.CooldownManagerSetPreview(false); Run()
 assert(#C.plans.c1.entries == 0, "closing in combat retained an empty sample")
 combat = false; Fire("PLAYER_REGEN_ENABLED")
+-- An Empty space in front of spells is the player's own slot, not a sample.
+config.c1_tooltips = true
+config.listsData = assert(Codec.EncodeLists({v=1, specs={[C.state.specID]={c1={"x1","s101"}}}}))
+S.editMode = true; module:Refresh(); Run()
+local space, spell = C.plans.c1.entries[1], C.plans.c1.entries[2]
+assert(space.key == "x1" and space.blank and spell.key == "s101" and space.icon.layShown, "the space lost its slot in the preview")
+assert(space.icon.lastTex == "Interface\\Buttons\\UI-Quickslot2", "the space shows a class spell's icon: " .. tostring(space.icon.lastTex))
+assert(not label:IsShown(), "Edit Mode calls a bar with spells empty")
+S.editMode = false; module:Refresh(); Run()
+assert(not space.icon.layShown, "the space draws an icon in normal play")
+assert(S.CooldownManagerSetPreview(true, function() end, function() end)); Run()
+assert(label:IsShown() and label.label.text == "Custom bar 1", "options call a bar with spells empty: " .. label.label.text)
+local screen = { items = {}, keys = {}, tiles = {} }
+assert(S.CooldownManagerEditorBar("c1", screen) and screen.keys[1] == "x1" and screen.keys[2] == "s101",
+    "the screen editor cannot reach the space")
+local tip = {}
+local setText, addLine = GameTooltip.SetText, GameTooltip.AddLine
+GameTooltip.SetText = function(_, text) tip[#tip + 1] = text end
+GameTooltip.AddLine = function(_, text) tip[#tip + 1] = text end
+GameTooltip_SetDefaultAnchor = GameTooltip_SetDefaultAnchor or function() end
+space.icon.scripts.OnEnter(space.icon)
+GameTooltip.SetText, GameTooltip.AddLine = setText, addLine
+assert(#tip == 1 and tip[1] == "Empty space", "the space's tooltip: " .. table.concat(tip, " / "))
+S.CooldownManagerSetPreview(false)
+assert(C.bars.c1.shown, "closing the editor hid a bar with spells for a frame")
+Run()
+assert(C.bars.c1.shown and C.plans.c1.entries[2].icon.layShown and not C.plans.c1.entries[1].icon.layShown)
 module.active = false; module:Disable()
 print("empty CDM preview labels, neutral slots, immediate cleanup and unchanged lists passed: " .. tostring(arg[2]))
 end)() end
