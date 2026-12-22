@@ -205,6 +205,15 @@ do
     W.S.Set("bags", "bankWindowMoved", false)
     _, _, _, x, y = Anchor(W)
     assert(x == 20 and y == -100, "Reset position did not hand the bank back to Blizzard")
+    -- Closed after a reset, or never opened: the place it opens at, not its last points.
+    W.S.SetMany("bags", { bankWindowScale = 1.25, bankWindowMoved = true, bankWindowX = 300, bankWindowY = -50 })
+    W.CloseBank()
+    W.S.Set("bags", "bankWindowMoved", false)
+    origin = {}
+    mover.capture(origin)
+    assert(Near(origin.bankWindowX, 16) and Near(origin.bankWindowY, -80), "the closed bank starts from its old points")
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
     -- Turning the module off hands the size back too.
     W.S.SetMany("bags", { bankWindowScale = 1.4, bankWindowMoved = true, bankWindowX = 5, bankWindowY = -5 })
     equal(bank.scale, 1.4, "the bank scale before the module stops")
@@ -215,6 +224,35 @@ do
     equal(bank.scale, 1, "disabling Bags kept the bank scale")
     _, _, _, x, y = Anchor(W)
     assert(Near(x, 20) and Near(y, -100), "disabling Bags kept the bank position")
+end
+
+---------------------------------------------------------------- closed bag windows
+-- A closed bag has stale points or none: its drag and its X/Y fields start where it opens.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    for _, panel in ipairs({ true, false }) do
+        local W = H.New(root, { client = client, catalogPresentation = panel })
+        W.sizes[0], W.sizes[5] = 4, 6
+        W.Apply()
+        W.M:RegisterMovers()
+        assert(W.P.BagPresentation.IsPanel(W.config) == panel, "the fixture's window style")
+        EditModeUtil.GetRightActionBarWidth = function() return 50 end
+        local x, y = panel and -12 or -60, panel and 12 or 85
+        local function Starts(element, prefix, expectedX, expectedY, when)
+            local origin = { [prefix .. "X"] = 0, [prefix .. "Y"] = 0 }
+            W.movers[element].capture(origin)
+            assert(Near(origin[prefix .. "X"], expectedX) and Near(origin[prefix .. "Y"], expectedY),
+                ("%s %s: %s %s starts at %s, %s"):format(client, tostring(panel), when, element, origin[prefix .. "X"], origin[prefix .. "Y"]))
+        end
+        Starts("combined", "window", x, y, "never opened")
+        Starts("reagent", "reagentWindow", -60, 85, "never opened")
+        W.S.SetMany("bags", { windowMoved = true, windowX = -300, windowY = 200 })
+        W.OpenBags()
+        W.Settle()
+        W.CloseBags()
+        W.Settle()
+        W.S.Set("bags", "windowMoved", false)
+        Starts("combined", "window", x, y, "closed")
+    end
 end
 
 ---------------------------------------------------------------- WoW Forever

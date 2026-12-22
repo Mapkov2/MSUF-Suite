@@ -8,6 +8,8 @@ local floor = math.floor
 local IN_COMBAT = { inCombat = true }
 local WindowTexture = M.WindowTexture
 local Layout = Private.BagLayout
+-- The side panel's place, bottom right.
+local PANEL_X, PANEL_Y = -12, 12
 local GOLD_PERIOD = NS.BagsGoldPeriod
 local BLIZZARD_GRID = NS.BagsView.BLIZZARD_GRID
 local TEXT = {
@@ -514,12 +516,26 @@ function M:EndWindowDrag(frame)
     if not S.SetMany("bags", values) then self:RefreshWindowLayout() end
 end
 
+-- Where Blizzard opens the first bag, in the bag's own scale (GetInitialContainerFrameOffsetX, ContainerFrame.lua).
+local function NativeBagOffset()
+    local scale = M.nativeScale or 1
+    return -((S.GamepadUI() and 20 or 10) + EditModeUtil:GetRightActionBarWidth()) / scale, CONTAINER_OFFSET_Y / scale
+end
+
 -- MSUF Edit Mode starts a drag from the captured offsets. While a window
 -- follows Blizzard's anchor, its saved offsets are unused: start from the
 -- live window instead, or the first drag would jump to the saved position.
+-- A closed window's anchors are stale or missing: it starts where it opens.
 local function CaptureLiveOffset(values, frame, movedKey, xKey, yKey)
-    if not frame or M.config[movedKey] then return end
-    local x, y = WindowOffset(frame)
+    if M.config[movedKey] then return end
+    local x, y
+    if frame and frame:IsShown() then
+        x, y = WindowOffset(frame)
+    elseif frame == M.frame and Private.BagPresentation.IsPanel(M.config) then
+        x, y = PANEL_X, PANEL_Y
+    else
+        x, y = NativeBagOffset()
+    end
     if x then values[xKey], values[yKey] = x, y end
 end
 
@@ -577,7 +593,7 @@ function M:ApplyWindowLayout()
             if panel or combat then x, y = PanelOffset(frame, x, y) end
             Layout.Position(self.context, frame, "BOTTOMRIGHT", x, y)
         elseif panel or combat then
-            Layout.Position(self.context, frame, "BOTTOMRIGHT", -12, 12)
+            Layout.Position(self.context, frame, "BOTTOMRIGHT", PANEL_X, PANEL_Y)
         else
             Layout.RestorePoints(self.context, frame)
         end

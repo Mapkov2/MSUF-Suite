@@ -77,10 +77,18 @@ local function Offset(frame)
     return (left - parentLeft) / scale, (bottom + height - parentBottom - parentHeight) / scale
 end
 
--- A drag of the bank that never moved starts where the panel manager put it.
+-- A drag of the bank that never moved starts where the panel manager put it, a closed one where it opens
+-- (its left panel's offsets, UIPanelLayoutFrame.lua).
 local function Capture(values)
-    if M.config.bankWindowMoved then return end
-    local x, y = Offset(BankFrame)
+    local c = M.config
+    if c.bankWindowMoved then return end
+    local x, y
+    if BankFrame:IsShown() then
+        x, y = Offset(BankFrame)
+    else
+        x = UIPanelLayoutFrame:GetAttribute("LEFT_OFFSET") / c.bankWindowScale
+        y = UIPanelLayoutFrame:GetAttribute("TOP_OFFSET") / c.bankWindowScale
+    end
     if x then values.bankWindowX, values.bankWindowY = x, y end
 end
 

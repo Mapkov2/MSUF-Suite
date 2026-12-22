@@ -9,7 +9,8 @@
 --     key's field in the selection bar;
 -- (b) "Select in preview" on a geometry key selects its part's handle, shows
 --     the selection bar with that key focused; a typed X/Y also writes the
---     *Moved flag like an Edit Mode drag; Reset position writes it false;
+--     *Moved flag like an Edit Mode drag; Reset position writes it false; both fields show
+--     where an unmoved window stands, and the first typed axis keeps the other one there;
 -- (c) the grips write as the runtime: items per row / visible rows in 40 px
 --     cells with autoSizeWindow and panelFullHeight off (WindowResize.lua),
 --     Window size on Blizzard's grid, Bank window size on the bank sample;
@@ -72,6 +73,48 @@ if Check(field and field.box and view.focusedKey == "windowX", "the selection ba
         reset:GetScript("OnClick")(reset)
         Check(config.windowMoved == false, "Reset position did not clear the moved flag")
     end
+end
+do
+    local env, S = shared.env, Suite.Suite
+    env.MSUF_EditModeAPI, S.Text = { RegisterElement = function() return true end }, P.Tr
+    assert(shared.mw.world:LoadFile(arg[1] .. "/MSUF_Suite_Modules/EditMode.lua", "MSUF_Suite_Modules", { NS = Suite, Suite = S }))
+    local function Type(input, text)
+        input.box:SetText(text)
+        input.box:GetScript("OnEditFocusLost")(input.box)
+    end
+    local prefixes = { window = "window", reagentWindow = "reagentWindow", bank = shared.client == "retail" and "bankWindow" or nil }
+    for part, prefix in pairs(prefixes) do
+        local x, y, moved = prefix .. "X", prefix .. "Y", prefix .. "Moved"
+        P.SetMany(ID, { [x] = 0, [y] = 0, [moved] = false })
+        config = S.Config(ID)
+        S.RegisterOwnedMover(ID, part, { label = part, getFrame = function() end, xKey = x, yKey = y,
+            capture = function(values)
+                if not S.Config(ID)[moved] then values[x], values[y] = -500.44, 90.26 end
+            end, moveValues = { [moved] = true }, resetKeys = { moved } })
+        Check(P.BagsAdapter.SelectInPreview(part, x) == true, x .. " did not select in the preview")
+        local rows = view.fieldSets[part].rows
+        view.fieldBar:PaintFields()
+        Check(rows[y].box:GetText() == "90", y .. " does not show where the unmoved window stands: " .. rows[y].box:GetText())
+        Type(rows[y], rows[y].box:GetText())
+        Check(config[moved] == false and config[y] == 0, "leaving " .. y .. " unedited moved the window")
+        Type(rows[x], "-490")
+        Check(config[x] == -490 and config[y] == 90 and config[moved] == true,
+            "typing " .. x .. " sent the other axis to " .. tostring(config[y]))
+        Check(shared.M.Undo(), "typing " .. x .. " was not one undo step")
+        config = S.Config(ID)
+        Check(config[x] == 0 and config[y] == 0 and config[moved] == false, "undo did not hand " .. part .. " back")
+        -- A drag, then Reset position: the old coordinates stay saved and must not come back.
+        config[x], config[y], config[moved] = 300, 200, false
+        Type(rows[y], "75")
+        Check(config[x] == -500 and config[y] == 75 and config[moved] == true,
+            "typing " .. y .. " after a reset brought back X " .. tostring(config[x]))
+        Type(rows[x], "-12")
+        Check(config[x] == -12 and config[y] == 75, "a moved window lost its saved place")
+        config[x], config[y], config[moved] = 0, 0, false
+    end
+    env.MSUF_EditModeAPI, S.Text, S.MoverPosition = nil, nil, nil
+    config = S.Config(ID)
+    P.BagsAdapter.SelectInPreview("window", "windowX")
 end
 for _, key in ipairs({ "inventoryColumns", "inventoryRows" }) do
     Check(set and set.rows[key], "the selection bar has no field for " .. key)

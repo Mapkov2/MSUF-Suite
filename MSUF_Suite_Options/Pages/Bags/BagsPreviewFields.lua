@@ -42,18 +42,30 @@ end
 -- The window sizes are stored as a factor (0.65-1.5); their fields show percent like the grip's tag.
 local PERCENT_SCALES = { windowScale = true, bankWindowScale = true }
 
+-- Both axes a typed X/Y starts from, in the whole units the settings keep: an unmoved
+-- window's are where it stands, not the saved pair.
+local function Position(key)
+    local values = P.S.MoverPosition and P.S.MoverPosition(ID, key) or { [key] = P.Get(ID, key) }
+    for axis, offset in pairs(values) do values[axis] = math.floor(offset + 0.5) end
+    return values
+end
+
 -- A field's write: a typed X/Y places the window like a drag in Edit Mode does (its *Moved flag).
 local CAPTIONS = { windowX = "X", windowY = "Y", bankWindowX = "X", bankWindowY = "Y",
     bankWindowScale = "Size", itemCountSize = "Stack count", itemLevelSize = "Item level  Size", upgradeTextSize = "Upgrade rank",
     equipmentSetNameSize = "Equipment set", keystoneLevelSize = "Keystone", keystoneDungeonSize = "Dungeon" }
 local function Data(entry, moved)
     local key = entry.key
-    local position = Module().registry.Setting(key).editMode
-    local data = P.PreviewFields.Rule(ID, key, { unit = P.PreviewFields.UnitOf(key), set = function(value)
-        local values = { [key] = value }
-        if position and moved then values[moved] = true end
-        return P.SetMany(ID, values)
-    end })
+    local opts = { unit = P.PreviewFields.UnitOf(key), set = function(value) return P.SetMany(ID, { [key] = value }) end }
+    if moved and Module().registry.Setting(key).editMode then
+        opts.get = function() return Position(key)[key] end
+        opts.set = function(value)
+            local values = Position(key)
+            values[key], values[moved] = value, true
+            return P.SetMany(ID, values)
+        end
+    end
+    local data = P.PreviewFields.Rule(ID, key, opts)
     if CAPTIONS[key] then data.label = Tr(CAPTIONS[key]) end
     if PERCENT_SCALES[key] then
         local set = data.set

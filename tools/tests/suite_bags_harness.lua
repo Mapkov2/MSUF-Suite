@@ -491,6 +491,8 @@ function H.BuildClient(W, env)
         bank:ClearAllPoints()
         bank:SetPoint("TOPLEFT", W.UIParent, "TOPLEFT", 20 / bank.scale, -100 / bank.scale)
     end
+    -- The left panel's offsets that pass reads (UIPanelLayoutFrame.lua).
+    UIPanelLayoutFrame = { GetAttribute = function(_, name) return ({ LEFT_OFFSET = 20, TOP_OFFSET = -100 })[name] end }
     -- ContainerFrameSettingsManager:GetBagsShown caches the open bags in
     -- bagsShown; ContainerFrame_OnShow and ContainerFrame_OnHide mark it stale
     -- (OnHide also runs the anchor pass). A list rebuilt from addon code is
@@ -540,6 +542,8 @@ function H.BuildClient(W, env)
         end
         W.Fire("INVENTORY_SEARCH_UPDATE")
     end
+    -- No right action bar pushes the bags in (EditModeUtil.lua).
+    EditModeUtil = { GetRightActionBarWidth = function() return 0 end }
     -- UpdateContainerFrameAnchors: the first open bag sits at the bottom right.
     UpdateContainerFrameAnchors = function()
         W.anchorPasses = (W.anchorPasses or 0) + 1

@@ -318,7 +318,7 @@ function S.RegisterOwnedMover(id, elementID, spec)
     end
     local ok = api.RegisterElement(OwnerName(id), element) == true
     if ok then
-        owners[id][elementID] = true
+        owners[id][elementID] = spec
         EnsureSession(api)
     end
     return ok
@@ -326,6 +326,13 @@ end
 
 function S.HasOwnedMover(id, elementID)
     return owners[id] ~= nil and owners[id][elementID] ~= nil
+end
+
+-- Both axes the mover of a position setting starts from, or nil without a registered one.
+function S.MoverPosition(id, key)
+    for _, spec in pairs(owners[id] or EMPTY) do
+        if spec.xKey == key or spec.yKey == key then return PositionValues(id, spec) end
+    end
 end
 
 function S.RefreshOwnedMovers(id)
