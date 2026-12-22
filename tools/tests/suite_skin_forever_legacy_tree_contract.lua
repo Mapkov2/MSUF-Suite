@@ -119,7 +119,7 @@ local NS = {
 for _, path in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Adapters/AdapterKit.lua", "Adapters/AdapterTextColors.lua", "Rendering/Surface.lua" }) do
     assert(loadfile(root .. path))("Suite", NS)
 end
-NS.AdapterKit.SetMotionProvider(function(frame, owner) motions[frame] = owner end, Noop)
+NS.AdapterKit.SetMotionProvider(function(frame, owner) motions[frame] = owner end, Noop, Noop)
 NS.GenericWindows.Disable = function(owner)
     NS.Cosmetics.RestoreOwner(owner)
     for frame, motionOwner in pairs(motions) do

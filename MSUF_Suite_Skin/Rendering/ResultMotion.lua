@@ -83,19 +83,20 @@ function Results.Track(target, owner)
     if Safety.Public(shown) and shown == true then Shown(target) end
 end
 
+function Results.Release(target, owner)
+    local state = Results.states[target]
+    if not state or not state.owners[owner] then return end
+    state.owners[owner] = nil
+    if next(state.owners) then return end
+    visible[target] = nil
+    Cancel(state)
+    NS.AddonListMotion.DisableOwner(state)
+    target:UnregisterCallback(ScrollBoxListMixin.Event.OnLayout, state)
+    state.registered = false
+end
+
 function Results.ReleaseOwner(owner)
-    for _, state in pairs(Results.states) do
-        state.owners[owner] = nil
-        if not next(state.owners) then
-            visible[state.target] = nil
-            Cancel(state)
-            NS.AddonListMotion.DisableOwner(state)
-            if state.registered then
-                state.target:UnregisterCallback(ScrollBoxListMixin.Event.OnLayout, state)
-                state.registered = false
-            end
-        end
-    end
+    for target in pairs(Results.states) do Results.Release(target, owner) end
 end
 
 local function StopAll(_, event)

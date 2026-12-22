@@ -699,9 +699,7 @@ local function Track(root, owner, contentOnly, window, pages)
     return true
 end
 
-function Menus.Track(root, owner, contentOnly, window)
-    return Track(root, owner, contentOnly, window)
-end
+function Menus.Track(root, owner, contentOnly, window) return Track(root, owner, contentOnly, window) end
 
 local function StateFor(frame)
     for _ = 1, 16 do
@@ -803,7 +801,9 @@ end
 NS.Registry.AddListener(Menus, Refresh)
 NS.GenericWindows.SetMenuMotionProvider(TrackAdapterRoot, Menus.Release, PrepareAdapterWindow)
 NS.Adapters.SetMenuMotionProvider(TrackAdapterRoot, Menus.Release)
-NS.AdapterKit.SetMotionProvider(Menus.TrackTarget, Content.Watch)
+NS.AdapterKit.SetMotionProvider(Menus.TrackTarget, Content.Watch, function(list, owner)
+    NS.ResultMotion.Release(list, owner) NS.ScrollMotion.Release(list, owner)
+end)
 NS.Checkmarks.SetSettingsMotionProvider(SettingsChanged, Menus.Release)
 NS.PublicAPI.TrackMenu, NS.PublicAPI.ReleaseMenu = Menus.Track, Menus.Release
 

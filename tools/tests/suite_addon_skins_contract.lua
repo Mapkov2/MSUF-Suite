@@ -639,8 +639,11 @@ function nativeBox:ForEachFrame(callback) callback(nativeRow) end
 local category = { GetName = function() return "One For All" end }
 SettingsPanel = { GetCurrentCategory = function() return category end,
     GetSettingsList = function() return { ScrollBox = nativeBox } end }
-EventRegistry = { RegisterCallback = Noop, UnregisterCallback = Noop }
-NS.AdapterKit = { RegisterRowCallback = function() return "initialized" end, UnregisterRowCallback = Noop }
+local categoryChanged
+EventRegistry = { RegisterCallback = function(_, _, callback) categoryChanged = callback end, UnregisterCallback = Noop }
+local listened, unlistened = 0, 0
+NS.AdapterKit = { RegisterRowCallback = function() listened = listened + 1 return "initialized" end,
+    UnregisterRowCallback = function() unlistened = unlistened + 1 end }
 NS.GenericWindows.ApplyDescendant = function(row) paints[row] = "native-addon-row" return true end
 NS.DB.skins.settings = false
 Load("Adapters/AddonSkinSettings.lua") Flush()
@@ -655,6 +658,18 @@ do
     Check(not labels[rowLabel], "a native addon settings row lost the addon's own font")
     assert(NS.AddonSkins.SetLook("oneForAll", "reset")) Flush()
     Check(labels[rowLabel], "resetting the addon's look left its font on a native settings row")
+    -- Releasing the list ends its page fade, so only a page of another owner lets it go.
+    local name = category.GetName
+    listened, unlistened = 0, 0
+    category.GetName = function() return "OpenMap" end
+    categoryChanged() Flush()
+    Check(NS.AddonSettings.IsApplied("openMap") and listened + unlistened == 0, "moving between two addon pages released their list")
+    category.GetName = function() return "Graphics" end
+    categoryChanged() Flush()
+    Check(not NS.AddonSettings.IsApplied("openMap") and unlistened == 1, "leaving the addon pages kept their list")
+    category.GetName = name
+    categoryChanged() Flush()
+    Check(NS.AddonSettings.IsApplied("oneForAll") and listened == 1, "returning to an addon page missed its list")
 end
 NS.AddonSkins.SetOption("oneForAll", false) Flush()
 Check(not NS.AddonSettings.IsApplied("oneForAll"), "native addon settings ignored their per-addon switch")

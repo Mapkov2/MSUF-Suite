@@ -778,6 +778,33 @@ do
         Check(not sessionContent.group.playing and not sourceContent.group.playing,
             "disabled Damage Meter retained scroll animations")
     end
+
+    -- Every adapter shares these row callbacks. Each switch-on brings a fresh registration.
+    local Kit = NS.AdapterKit
+    local function Moves(list)
+        return next(list.callbacks.layout) ~= nil and next(list.callbacks.scroll) ~= nil
+            and next(NS.ResultMotion.states[list].owners) ~= nil
+    end
+    local function Holds(list)
+        return next(list.callbacks.layout) or next(list.callbacks.scroll) or next(NS.ResultMotion.states[list].owners)
+    end
+    for _ = 1, 5 do
+        local registration = {}
+        local event = Kit.RegisterRowCallback(sessionList, Noop, registration)
+        Kit.RegisterRowCallback(sourceList, Noop, registration)
+        Check(Moves(sessionList) and Moves(sourceList), "a row registration did not adopt its list's motion")
+        Check(Kit.UnregisterRowCallback(sessionList, event, registration) and not Holds(sessionList),
+            "a switched-off window kept the motion of its list")
+        Check(Moves(sourceList), "releasing one list stopped another list of the same window")
+        Check(Kit.UnregisterRowCallback(sourceList, event, registration) and not Holds(sourceList),
+            "the last list of a switched-off window kept its motion")
+    end
+    local kept, left = {}, {}
+    local event = Kit.RegisterRowCallback(sessionList, Noop, kept)
+    Kit.RegisterRowCallback(sessionList, Noop, left)
+    Kit.UnregisterRowCallback(sessionList, event, left)
+    Check(Moves(sessionList), "switching one skin off stopped the list motion of another")
+    Kit.UnregisterRowCallback(sessionList, event, kept)
 end
 Check(scriptWrites == 0, "native wheel/update scripts were replaced")
 for _, frame in ipairs(frames) do Check(frame.scripts.OnUpdate == nil, "Suite installed an idle update loop") end

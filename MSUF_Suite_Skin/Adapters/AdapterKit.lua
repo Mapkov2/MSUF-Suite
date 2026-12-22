@@ -12,8 +12,10 @@ local COLOR_OWN = Safety.COLOR_OWN
 -- Implicitly protected trees only accept decoration outside combat.
 local AdapterKit = {}
 NS.AdapterKit = AdapterKit
-local TrackMotionTarget, WatchContent = function() end, function() end
-function AdapterKit.SetMotionProvider(track, watch) TrackMotionTarget, WatchContent = track, watch end
+local TrackMotionTarget, WatchContent, ReleaseMotionTarget = function() end, function() end, function() end
+function AdapterKit.SetMotionProvider(track, watch, release)
+    TrackMotionTarget, WatchContent, ReleaseMotionTarget = track, watch, release
+end
 
 local WEAK_KEYS = { __mode = "k" }
 
@@ -290,11 +292,9 @@ function AdapterKit.RegisterRowCallback(scrollBox, callback, owner)
 end
 
 function AdapterKit.UnregisterRowCallback(scrollBox, event, owner)
-    if type(event) == "string" and owner ~= nil
-        and Safety.Invoke(scrollBox, "UnregisterCallback", event, owner) then
-        return true
-    end
-    return false
+    if type(event) ~= "string" or owner == nil or not Safety.Invoke(scrollBox, "UnregisterCallback", event, owner) then return false end
+    ReleaseMotionTarget(scrollBox, owner)
+    return true
 end
 
 -- ScrollBox:ForEachFrame indexes its view, which exists only after Blizzard

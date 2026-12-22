@@ -12,10 +12,9 @@ local listening = false
 
 local function Release()
     if not state.id then return end
-    if state.scrollBox then NS.AdapterKit.UnregisterRowCallback(state.scrollBox, state.event, state) end
     NS.GenericWindows.Disable(state.owner)
     NS.AddonSkinVisuals.Release(state.owner)
-    state.scrollBox, state.event, state.id, state.applied = nil, nil, nil, false
+    state.id, state.applied = nil, false
 end
 
 local function Row(_, row)
@@ -24,6 +23,28 @@ local function Row(_, row)
         NS.AddonSkinVisuals.Tree(row, state.owner)
         state.applied = true
     end
+end
+
+-- Pages share one list. Moving between two addons keeps it, or its page fade would stop midway.
+local function Listen(scrollBox)
+    if state.scrollBox == scrollBox then return end
+    if state.scrollBox then NS.AdapterKit.UnregisterRowCallback(state.scrollBox, state.event, state) end
+    state.scrollBox, state.event = scrollBox, scrollBox and NS.AdapterKit.RegisterRowCallback(scrollBox, Row, state)
+end
+
+-- The list of the selected addon page, or nil when this adapter does not paint it.
+local function OwnedList()
+    local panel = rawget(_G, "SettingsPanel")
+    local category = Safety.Read(panel, "GetCurrentCategory")
+    local id = Skins.ResolveApp(Safety.Read(category, "GetName"))
+    if not id or not Skins.IsEnabled(id) or Skins.cooperative[id] then return end
+    state.id = id
+    -- The native Settings adapter already owns these controls when enabled.
+    -- Let its skin win; disabling an addon skin never steals that owner.
+    if NS.DB.blizzardWindowsEnabled ~= false and NS.DB.skins.settings ~= false then state.applied = true return end
+    local list = Safety.Read(panel, "GetSettingsList")
+    local scrollBox = Safety.Field(list, "ScrollBox")
+    if NS.AddonSkinVisuals.Safe(scrollBox) and Safety.HasMethod(scrollBox, "ForEachFrame") then return scrollBox end
 end
 
 local Refresh
@@ -37,27 +58,16 @@ Refresh = function()
         listening = enabled
     end
     Release()
-    if not enabled then return end
-    local panel = rawget(_G, "SettingsPanel")
-    local category = Safety.Read(panel, "GetCurrentCategory")
-    local id = Skins.ResolveApp(Safety.Read(category, "GetName"))
-    if not id or not Skins.IsEnabled(id) or Skins.cooperative[id] then return end
-    state.id = id
-    -- The native Settings adapter already owns these controls when enabled.
-    -- Let its skin win; disabling an addon skin never steals that owner.
-    if NS.DB.blizzardWindowsEnabled ~= false and NS.DB.skins.settings ~= false then state.applied = true return end
-    local list = Safety.Read(panel, "GetSettingsList")
-    local scrollBox = Safety.Field(list, "ScrollBox")
-    if not NS.AddonSkinVisuals.Safe(scrollBox) or not Safety.HasMethod(scrollBox, "ForEachFrame") then return end
-    state.scrollBox = scrollBox
-    NS.AddonSkinVisuals.UseLook(state.owner, Skins.GetLook(id))
-    state.event = NS.AdapterKit.RegisterRowCallback(scrollBox, Row, state)
+    local scrollBox = enabled and OwnedList() or nil
+    Listen(scrollBox)
+    if not scrollBox then return end
+    NS.AddonSkinVisuals.UseLook(state.owner, Skins.GetLook(state.id))
     scrollBox:ForEachFrame(function(row) Row(state, row) end)
 end
 
 function SettingsSkin.IsApplied(id) return state.id == id and state.applied == true end
 function SettingsSkin.ReleaseAddon(id)
-    if state.id == id then Release() end
+    if state.id == id then Release() Listen() end
     if Skins.IsEnabled() and not Skins.cooperative[id] then NS.Registry.QueueJob(Refresh) end
 end
 
