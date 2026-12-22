@@ -371,6 +371,41 @@ do
     end
 end
 
+-- An item lookup that failed is asked again when the bags reopen, not before.
+do
+    local W = World({ inventoryView = 1 })
+    local recorded = GetServerTime()
+    W.Define(20, { name = "Alt helm", cached = false })
+    C_Item.GetItemIconByID = function() return 1 end
+    W.S.InventoryArchive = {
+        active = true,
+        RecordedAt = function() return recorded end,
+        RecordedCharacters = function() return {} end,
+        VisitRecorded = function(_, _, _, visit) visit(20, 1); return recorded end,
+    }
+    local offline = W.P.BagOffline
+    local function Show()
+        assert(offline.Enter("alt", "bank", "Alt"))
+        W.Settle()
+        return offline.Items()[1]
+    end
+    Show()
+    W.Fire("GET_ITEM_INFO_RECEIVED", 20, false)
+    W.Settle()
+    offline.Leave()
+    Show()
+    assert(W.requested[20] == 1, "a failed item lookup was repeated while the bags stayed open")
+    W.CloseBags()
+    W.OpenBags()
+    W.Settle()
+    local item = Show()
+    assert(W.requested[20] == 2 and not item.loaded, "reopening the bags did not ask for the failed item again")
+    W.data[20].cached = true
+    W.Fire("GET_ITEM_INFO_RECEIVED", 20, true)
+    W.Settle()
+    assert(item.loaded and item.name == "Alt helm", "the recorded item kept its number after its data arrived")
+end
+
 do
     local W = World({ inventoryView = 1, showRecent = true })
     local V, index = W.P.InventoryView, W.P.InventoryIndex

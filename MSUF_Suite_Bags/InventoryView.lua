@@ -367,6 +367,7 @@ local function WindowShown()
     InventoryView.animate, InventoryView.measureConfig = true, nil
     Index.Invalidate(InventoryView.index)
     Index.Retry(InventoryView.index)
+    if Offline then Index.Retry(Offline) end
     Request()
 end
 
