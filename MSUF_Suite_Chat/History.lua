@@ -159,7 +159,7 @@ C.HistoryStore = StoreLine
 -- private rows, after the ten native chat arguments. Never inspect another row's text.
 local privateFrames, replayMarker = {}, {}
 local function IsPrivateReplay(_, _, _, _, _, _, _, _, _, _, marker)
-    return not S.IsSecret(marker) and marker == replayMarker
+    return not IsSecret(marker) and marker == replayMarker
 end
 
 function C.ClearPrivateReplays()
@@ -266,6 +266,7 @@ local function MaskWhispers()
     local enabled = C.HasWhisperMasks()
     return enabled and (enabled("whisperMessageMasking") or enabled("realIDNameMasking") or enabled("battleTagNameMasking"))
 end
+C.MaskWhispers = MaskWhispers
 
 -- Older saved lines without a category can contain plain text whispers with no link.
 local function ArchiveText(row, masked)

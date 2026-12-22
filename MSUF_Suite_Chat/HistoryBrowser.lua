@@ -92,7 +92,10 @@ function C.HistoryDisable()
     S.ToolListWindow.Close(owner)
 end
 
+-- Called for every streamer option. While whispers stay readable nothing closes: a restored line taken out of
+-- its chat window only comes back in the next session.
 function C.ClosePrivateViews()
+    if not C.MaskWhispers() then return end
     C.HistoryDisable()
     C.HideCopyDialog(C.M.copyDialog)
     if C.WhisperNotice then C.ChatNotices(C.M.config) end
