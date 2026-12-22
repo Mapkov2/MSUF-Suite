@@ -1,5 +1,5 @@
 local _, P = ...
-local S = P.Suite
+local NS, S = P.NS, P.Suite
 
 -- Blanks the faction, PvP and guild lines of a unit tooltip and the realm of
 -- a name. It changes the text of the tooltip's own lines after Blizzard built
@@ -49,6 +49,8 @@ end
 -- The name line of a player from another realm ends with the realm, after a
 -- hyphen with or without spaces. Titles and the name stay.
 function H.Realm(unit, nameText, row)
+    -- On Forever, UnitName's second return is the surname rather than a realm.
+    if NS and NS.Client and NS.Client.isForever then return end
     local text = nameText and S.PublicText(row.leftText)
     local realm = select(2, UnitName(unit))
     realm = S.PublicText(realm)
@@ -57,4 +59,18 @@ function H.Realm(unit, nameText, row)
     if cut < 2 or text:sub(cut + 1) ~= realm then return end
     local name = text:sub(1, cut):gsub("[%s%-]+$", "")
     if name ~= "" then nameText:SetText(name) end
+end
+
+-- Without titles, Retail appends the realm unless hidden; Forever joins a
+-- public surname with the client's separator.
+function H.PlainName(name, second, hideRealm)
+    if not second then return name end
+    if NS and NS.Client and NS.Client.isForever then
+        local consts = _G.Constants and _G.Constants.CharacterNameSeparatorConsts
+        local separator = consts and S.PublicText(consts.CHARACTERNAME_SURNAME_SEPARATOR) or " "
+        local suffix = separator .. second
+        if name:sub(-#suffix) == suffix then return name end
+        return name .. suffix
+    end
+    return not hideRealm and name .. "-" .. second or name
 end

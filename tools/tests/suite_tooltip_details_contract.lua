@@ -978,6 +978,41 @@ do
     Build("party2")
     Check(nameText.text == "Elemental" and health.alpha == 0, "Forever skipped the plain name or the hidden health bar")
     Leave()
+    local prevUnitName, prevConstants = UnitName, Constants
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    UnitName = function(unit)
+        if unit == "party2" then return "Mira", "Stone" end
+        if unit == "party3" then return "Mira Stone", "Stone" end
+        return "Elemental"
+    end
+    local function BuildNamed(unit, line)
+        tooltip.lines, tooltip.tooltipType = {}, Enum.TooltipDataType.Unit
+        local row = { type = Enum.TooltipDataLineType.UnitName, unitToken = unit, lineIndex = 1, leftText = line }
+        local data = { type = Enum.TooltipDataType.Unit, lines = { setmetatable({}, { __index = row, __newindex = function(_, key)
+            error("tooltip line data was written: " .. tostring(key))
+        end }) } }
+        nameText.text = line
+        tooltip.primary = data
+        tooltips.Run(Enum.TooltipDataType.Unit, tooltip, data)
+        tooltip:Show()
+    end
+    m.config = { anchor = 1, growth = 1, titles = true, hideRealm = true }
+    BuildNamed("party2", "Keeper Mira Stone")
+    Check(nameText.text == "Keeper Mira Stone", "Forever hideRealm stripped the player surname")
+    Leave()
+    m.config = { anchor = 1, growth = 1, titles = false, hideRealm = false }
+    BuildNamed("party2", "Keeper Mira Stone")
+    Check(nameText.text == "Mira Stone", "Forever plain name hyphenated or dropped the surname")
+    Leave()
+    m.config = { anchor = 1, growth = 1, titles = false, hideRealm = true }
+    BuildNamed("party2", "Keeper Mira Stone")
+    Check(nameText.text == "Mira Stone", "Forever plain name with hideRealm dropped the surname")
+    Leave()
+    m.config = { anchor = 1, growth = 1, titles = false, hideRealm = false }
+    BuildNamed("party3", "Keeper Mira Stone")
+    Check(nameText.text == "Mira Stone", "Forever plain name duplicated an already merged surname")
+    Leave()
+    UnitName, Constants = prevUnitName, prevConstants
     m.config = settings
     NS.Client.modernEquipment, NS.Client.isForever = true, false
 end

@@ -242,7 +242,7 @@ local function PlainName(unit, nameText, hideRealm)
     local name, realm = UnitName(unit)
     name, realm = S.PublicText(name), S.PublicText(realm)
     if not name then return end
-    nameText:SetText(realm and not hideRealm and name .. "-" .. realm or name)
+    nameText:SetText(HiddenLines.PlainName(name, realm, hideRealm))
 end
 
 -- Scan for Blizzard's own Mythic+ forces line before adding one.
