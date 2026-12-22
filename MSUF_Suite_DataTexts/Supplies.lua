@@ -7,7 +7,7 @@ local LIMIT = 32
 local module, events, job, active, config, dirty, discover
 local lastItems, lastLearn, lastSaved
 local ids, seen, rows, pieces, requested = {}, {}, {}, {}, {}
-local value, ammoSlot, ammoID
+local value, ammoSlot, ammoID = P.NO_VALUE
 local attempted, known, customIDs, customSeen = {}, {}, {}, {}
 local savedState
 local function Add(id)
@@ -141,6 +141,11 @@ function Supplies.Rebind(owner, wanted)
     events:RegisterEvent("BAG_UPDATE_DELAYED")
     events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
+end
+function Supplies.Prime(owner)
+    Supplies.Rebind(owner, true)
+    Read()
+    Supplies.Disable()
 end
 function Supplies.Format(binding)
     if not NS.Client.isForever then return S.Text("Supplies"), P.NO_VALUE end

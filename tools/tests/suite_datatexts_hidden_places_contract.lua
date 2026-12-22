@@ -128,8 +128,8 @@ do
 end
 
 ------------------------------------------------------------------ first shown in combat
--- One bar per entry of bars: its visibility mode and the source keys of its places.
-local function CombatWorld(flavor, reload, bars, extra)
+-- One bar per entry of bars: its visibility mode and the source keys of its places. settings: further options.
+local function CombatWorld(flavor, reload, bars, extra, settings)
     local errors, reads = {}, {}
     local function Read(name, ...)
         reads[name] = (reads[name] or 0) + 1
@@ -143,6 +143,7 @@ local function CombatWorld(flavor, reload, bars, extra)
     for _, key in ipairs(NS.SuiteOrder) do S.Config(key).enabled = false end
     local config = S.Config("dataTexts")
     config.enabled = true
+    for key, value in pairs(settings or {}) do config[key] = value end
     for index, bar in ipairs(bars) do
         config["bar" .. index .. "Enabled"], config["bar" .. index .. "Visibility"] = true, bar[1]
         for slot = 1, 6 do config["bar" .. index .. "Slot" .. slot] = bar[slot + 1] and Choice(NS, bar[slot + 1]) or 1 end
@@ -206,3 +207,32 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     end
     print("Suite DataTexts places first shown in combat passed: " .. flavor)
 end
+
+-- WoW Forever: a Supplies place first painted by such a bar counts its items, asks for no more than one bag read and
+-- leaves no listener behind. Item 7 has no item data yet.
+for items, shown in pairs({ ["2512"] = "42", [""] = "\226\128\148", ["7"] = "\226\128\148" }) do
+    for _, reload in ipairs({ false, true }) do
+        local W, M, reads, errors, Text = CombatWorld("Forever", reload,
+            { { reload and 1 or IN_COMBAT, "supplies", "supplies" }, { 1, "gold" } }, function(G, Read)
+                G.GetMoney = function() return 170000 end
+                G.NUM_BAG_SLOTS = 4
+                G.C_Container = { GetContainerNumSlots = function(bag) return Read("bag" .. bag, 0) end }
+                G.C_PaperDollInfo = { GetInventorySlotInfo = function() return 0 end }
+                G.GetInventoryItemID = function() end
+                G.C_Item = { GetItemCount = function() return 42 end, RequestLoadItemDataByID = function() end,
+                    GetItemInfo = function(id) return id ~= 7 and "Arrows" or nil end }
+            end, { suppliesItems = items })
+        if not reload then W.SetCombat(true) end
+        assert(#errors == 0 and W.S.states.dataTexts.active and not W.S.states.dataTexts.error,
+            "a Supplies place stopped the data bars: " .. tostring(errors[1] or W.S.states.dataTexts.error))
+        assert(Text(1, 1) == "Supplies: " .. shown and Text(1, 2) == Text(1, 1),
+            ("Supplies of '%s' in combat show %s"):format(items, tostring(Text(1, 1))))
+        assert(M.bars[1].frame:IsVisible() and M.bars[2].frame:IsVisible() and Text(2, 1) == "Gold: 17g")
+        assert(reads.bag0 == 1, "the bags were searched once per place")
+        for _, frame in ipairs(W.frames) do
+            assert(not frame.events.GET_ITEM_INFO_RECEIVED and not frame.events.PLAYER_EQUIPMENT_CHANGED,
+                "a hidden Supplies place kept listening")
+        end
+    end
+end
+print("Suite DataTexts Supplies first shown in combat passed: Forever")
