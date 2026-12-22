@@ -175,7 +175,7 @@ local function Activate(panel, row)
         if api.Open(hit) then Clear(panel) end
     else
         find.box:ClearFocus()
-        api.Open(hit)
+        if api.Open(hit) ~= false and panel.query then P.EditorChips.FlashWidget(row) end
     end
 end
 
@@ -544,12 +544,20 @@ local function Apply(panel)
     local query = List.Fold(raw)
     query = query ~= "" and query or nil
     if query == panel.query then return end
+    local scope = panel.model.SEARCH.Scope
+    if not panel.query and not find.closeOnOpen then
+        find.beforeOffset, find.beforeScope = panel.offset or 0, scope and scope()
+    end
     panel.query, find.raw, find.view, find.cursor, find.open = query, raw, nil, nil, {}
     find.words = {}
     for word in (query or ""):gmatch("[^%s%p]+") do find.words[#find.words + 1] = word end
     List.Scroll(panel, 0)
     if not query then panel.foldFollow = nil end
     Relayout(panel)
+    if not query and find.beforeOffset then
+        if not scope or find.beforeScope == scope() then List.Scroll(panel, find.beforeOffset) end
+        find.beforeOffset, find.beforeScope = nil, nil
+    end
 end
 
 -- Ctrl+F: the field takes the keys.
@@ -650,8 +658,15 @@ local function BuildBox(panel, owner, top, height, inset)
     hint:SetPoint("RIGHT", box, "RIGHT", -INSET_RIGHT, 0)
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
-    local clear = T.Button(box, "×", 18, 16, { noSearch = true })
-    clear:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+    local clear = T.SearchClearButton and T.SearchClearButton(box)
+    if not clear then
+        clear = PixelLayoutRegion(CreateFrame("Button", nil, box))
+        clear:SetSize(INSET_RIGHT - 2, height)
+        clear:SetPoint("RIGHT", box, "RIGHT", -1, 0)
+        T.Font(clear, "GameFontHighlight", "X", T.colors.text, "body"):SetPoint("CENTER")
+    end
+    HM.ExcludeFromSearch(clear, owner)
+    if P.M.AddTooltip then P.M.AddTooltip(clear, Tr("Clear search"), nil, { hook = true }) end
     HM.SkipHistoryCheckpoint(clear)
     clear:SetScript("OnClick", function() Clear(panel) end)
     clear:Hide()

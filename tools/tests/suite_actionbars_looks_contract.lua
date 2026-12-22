@@ -804,6 +804,19 @@ do
     panel.clip:SetHeight(130)
     list.Layout(panel)
     list.Scroll(panel, 64)
+    local box = panel.find.box
+    local function Type(text)
+        box:SetText(text)
+        F.MenuWorld.FireScript(box, "OnTextChanged", true)
+    end
+    for _, action in ipairs({ "clear", "escape" }) do
+        Type("ro")
+        Type("rows")
+        Check(panel.find.clear:IsShown(), "search has no clear button")
+        if action == "clear" then Click(panel.find.clear) else F.MenuWorld.FireScript(box, "OnEscapePressed") end
+        F.MenuWorld.FireScript(box, "OnTextChanged", false)
+        Check(not panel.query and not panel.find.clear:IsShown() and panel.offset == 64, action .. " lost list position")
+    end
     local byHome = {}
     for _, row in ipairs(panel.order) do byHome[row.def.home.key] = row end
     Check(byHome.highlights.shared and byHome.sideArt.label == "Bar decorations", "missing shared link or bar decorations")
