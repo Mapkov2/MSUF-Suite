@@ -1,10 +1,10 @@
 local root = assert(arg[1], "repository root required")
 local secret = {}
-local class, exists, dead, hunter, happiness, health = "HUNTER", true, false, true, 2, 100
-local locked, petReads, petBars, moodReads, updates = false, 0, 0, 0, 0
+local class, exists, dead, hunter, happiness = "HUNTER", true, false, true, 2
+local locked, petReads, petBars, moodReads, updates, deathReads = false, 0, 0, 0, 0, 0
 function UnitExists(unit) assert(unit == "pet"); petReads = petReads + 1; return exists end
-function UnitIsDeadOrGhost(unit) assert(unit == "pet"); return dead end
-function UnitHealth(unit) assert(unit == "pet"); return health end
+function UnitIsDeadOrGhost(unit) assert(unit == "pet"); deathReads = deathReads + 1; return dead end
+function UnitHealth(unit) assert(unit == "pet"); return secret end
 function HasPetUI() return true, hunter end
 function GetPetActionInfo() petBars = petBars + 1 end
 NUM_PET_ACTION_SLOTS = 10
@@ -106,17 +106,20 @@ m.stock = {}
 Event("UNIT_PET", "player")
 assert(m.notices.petUnhappy and moodReads == reads + 1, "new own pet did not refresh happiness")
 reads = moodReads
-health = 75
 Event("UNIT_HEALTH", "pet")
-health = secret
+assert(m.notices.petUnhappy and moodReads == reads, "an ordinary health change reread happiness")
+dead = secret
 Event("UNIT_HEALTH", "pet")
-assert(m.notices.petUnhappy and moodReads == reads, "ordinary or restricted health reread happiness")
-health, dead = 0, true
+assert(m.notices.petUnhappy and moodReads == reads, "an unknown death state cleared the notice")
+dead = true
 Event("UNIT_HEALTH", "pet")
 assert(not m.notices.petUnhappy and moodReads == reads, "death with no other event left the notice")
-health, dead = 60, false
+dead = false
 Event("UNIT_HEALTH", "pet")
 assert(m.notices.petUnhappy and moodReads == reads + 1, "reviving with no other event did not restore the notice")
+petReads, deathReads = 0, 0
+Event("UNIT_HEALTH", "pet")
+assert(petReads == 0 and deathReads == 1, "a health change must cost one death query")
 exists = false
 Event("UNIT_PET", "player")
 assert(not m.notices.petUnhappy, "removed pet left stale notice")

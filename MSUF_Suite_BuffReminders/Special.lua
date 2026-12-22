@@ -192,9 +192,9 @@ end
 local function PetHealthChanged(self, _, unit)
     if not self.active or not self.listen.petHappiness or NS.IsCombatLocked()
         or not Public(unit) or unit ~= "pet" then return end
-    local health = UnitHealth(unit)
-    if not Public(health) or type(health) ~= "number" then return end
-    local alive = health > 0
+    local dead = UnitIsDeadOrGhost(unit) -- UnitHealth is always secret
+    if not Public(dead) or type(dead) ~= "boolean" then return end
+    local alive = not dead
     if alive == self.listen.petAlive then return end
     if alive then return PetHappinessChanged(self, nil, unit) end
     self.listen.petAlive = false
