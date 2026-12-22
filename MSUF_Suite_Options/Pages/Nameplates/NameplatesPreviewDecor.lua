@@ -670,10 +670,14 @@ function Preview.CastTimeSize(sample, inherited)
     return size
 end
 
+-- Whether the name and the health value change sides while the name is not centered.
+function Preview.HeaderMirrored(s, m)
+    return not m.skinDisabled and s.prefix == "enemy" and Get(m, "look") ~= 2 and Style.MirrorHeader(Get(m, "enemyMirrorHeader"),
+        Get(m, "enemyTextMode"), m.nameAnchor, m.namesOnly) and not P.Suite.NameplateText.NameAnchor(m.view, s.prefix)
+end
+
 function Preview.PaintMirroredHeader(s, m)
-    if m.centerName or m.skinDisabled or s.prefix ~= "enemy" or not Style.MirrorHeader(Get(m, "enemyMirrorHeader"),
-        Get(m, "enemyTextMode"), m.nameAnchor, m.namesOnly) or Get(m, "look") == 2 then return end
-    if P.Suite.NameplateText.NameAnchor(m.view, s.prefix) then return end
+    if m.centerName or not Preview.HeaderMirrored(s, m) then return end
     s.healthText:SetWidth(math.max(1, s.value:GetStringWidth()))
     Style.PlaceMirroredHeader(s.name, s.healthText, s.bar, s.bar, m.nameSpacing,
         Get(m, "enemyNameOffsetX"), Get(m, "enemyNameOffsetY"),

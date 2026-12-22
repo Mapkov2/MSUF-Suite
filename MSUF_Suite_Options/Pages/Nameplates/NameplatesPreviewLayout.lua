@@ -63,7 +63,7 @@ function Layout.RenderName(s, m, SetupNumber, Place)
         local baseY = -4 + m.nativeBarHeight / 2 + m.heightDelta + spacing + (shared and shared.fontBaselineOffset or 0)
         name:SetPoint("BOTTOM", s.cell, "CENTER", 0, baseY + Get(m, prefix .. "NameOffsetY"))
         justify = "CENTER"
-        if m.namesOnly and not s.static then
+        if not s.static then
             name.previewCenterNameKey = m.scope .. "CenterName"
             name.previewCenteredNameSample, name.previewCenteredNameMetrics, name.previewCenteredNameBaseY = s, m, baseY
         end
@@ -95,9 +95,16 @@ function Layout.ManualNameOffsets(name, x, y)
     if not (Public(cellX) and Public(cellY) and Public(barX) and Public(barY) and Public(barWidth) and Public(barHeight)
         and Public(nameHeight) and Public(stringWidth) and cellX and cellY and barX and barY and barWidth and barHeight
         and nameHeight and stringWidth) then return end
-    local point, relative, baseX, baseY, width, justify = ManualNamePlacement(m)
+    local anchor = not m.namesOnly and P.Suite.NameplateText.NameAnchor(m.view, s.prefix)
+    local point, relative, baseX, baseY, width, justify = ManualNamePlacement(m, anchor)
+    -- Without auto center a mirrored header fills the room between the health value and the bar's right edge.
+    local mirrored = P.NameplatesPreviewDecor.HeaderMirrored(s, m)
+    if mirrored then
+        point, relative, baseX, justify = "BOTTOMRIGHT", "TOPRIGHT", -4, "RIGHT"
+        width = math.max(1, barWidth - 10 - s.value:GetStringWidth())
+    end
     local textWidth = m.namesOnly and not m.nameOnlyScope and CenteredWidth(m)
-        or m.nameAnchor == 3 and width or m.availableNameWidth
+        or (mirrored or m.nameAnchor == 3) and width or m.availableNameWidth
     local textCenter = (textWidth - math.min(stringWidth, textWidth)) * AxisAnchor(justify, "LEFT", "RIGHT")
         + (textWidth - width) / 2
     local manualX = barX + barWidth * AxisAnchor(relative, "LEFT", "RIGHT") + baseX

@@ -196,7 +196,7 @@ local function CheckCastClock(layout)
         "comparison plate changed its static fill or installed a timer")
 end
 
-local function CheckCenteredNameEdits(P, config, s, m, Render)
+local function CheckCenteredNameEdits(P, config, s, m, Render, namesOnly, nameAnchor)
     local get, setMany, rules = P.Get, P.SetMany, P.catalog.nameplates.rules
     P.Get = function(_, key) return config[key] end
     local writes, written = 0
@@ -212,13 +212,13 @@ local function CheckCenteredNameEdits(P, config, s, m, Render)
     s.bar:SetSize(144, 20)
     s.bar:SetPoint("CENTER", s.cell, "CENTER", -12, -8)
     s.nameText:SetText("Preview name")
-    m.namesOnly, m.nameAnchor, m.barWidth, m.horizontal = true, 2, 144, 1
+    m.namesOnly, m.nameAnchor, m.barWidth, m.horizontal = namesOnly, nameAnchor, 144, 1
     for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
         local prefix = (scope == "enemy" or scope == "neutral") and "enemy" or "friendly"
         local keyX, keyY, center = scope .. "NameOffsetX", scope .. "NameOffsetY", scope .. "CenterName"
         rules[keyX], rules[keyY] = { min = -2048, max = 2048 }, { min = -2048, max = 2048 }
         config[keyX], config[keyY], config[center] = -37, -13, true
-        s.prefix, m.scope, m.nameOnlyScope = prefix, scope, scope ~= "friendly" and scope or nil
+        s.prefix, m.scope, m.nameOnlyScope = prefix, scope, namesOnly and scope ~= "friendly" and scope or nil
         editor.sampleKind, editor.scope = prefix, scope
         editor:Bind(s.name, prefix .. ".Name", "Name", prefix .. "NameOffsetX", prefix .. "NameOffsetY", "text")
         Render()
@@ -296,10 +296,28 @@ local function CheckCenteredNames(P)
     Render()
     assert(not m.centerName, "Blizzard look entered the centered layout")
     config.friendlyNpcLook = 3
-    CheckCenteredNameEdits(P, config, s, m, Render)
+    style.MirrorHeader, style.PlaceMirroredHeader = mirror, place
+    CheckCenteredNameEdits(P, config, s, m, Render, true, 2)
+    -- Full health bars: Blizzard's three name places, a chosen name anchor and a mirrored header.
+    s.healthText = Frame(cell)
+    s.value = Frame(s.healthText)
+    s.value:SetText("53%")
+    local function RenderHeader()
+        Render()
+        P.NameplatesPreviewDecor.PaintMirroredHeader(s, m)
+    end
+    for _, case in ipairs({ { 1 }, { 2 }, { 3 }, { 2, "RIGHT" }, { 1, "TOPLEFT" }, { 2, nil, true } }) do
+        anchor = case[2]
+        for _, scope in ipairs({ "enemy", "neutral" }) do
+            config[scope .. "MirrorHeader"], config[scope .. "TextMode"] = case[3], 2
+            config[scope .. "HealthTextOffsetX"], config[scope .. "HealthTextOffsetY"] = 5, 0
+        end
+        CheckCenteredNameEdits(P, config, s, m, RenderHeader, false, case[1])
+        assert(not case[3] or P.NameplatesPreviewDecor.HeaderMirrored({ prefix = "enemy" }, { scope = "enemy", nameAnchor = 2, namesOnly = false }),
+            "the mirrored header was not part of the check")
+    end
     P.S.Config = previousConfig
     P.Suite.NameplateText = saved
-    style.MirrorHeader, style.PlaceMirroredHeader = mirror, place
 end
 
 local function LoadFixedHeaderAPI(host, M, W, T)
@@ -500,6 +518,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             HighlightColor = styleProvider.NameplateStyle.HighlightColor,
             BarSettings = styleProvider.NameplateStyle.BarSettings,
             SharedBars = styleProvider.NameplateStyle.SharedBars,
+            MirrorHeader = styleProvider.NameplateStyle.MirrorHeader,
+            PlaceMirroredHeader = styleProvider.NameplateStyle.PlaceMirroredHeader,
             CreateBorder = function() return {} end, PaintBorder = Noop,
             NativeBit = function() return false end, NativeToggle = function() return false end,
             ClassicNativePlate = function() return false end,
