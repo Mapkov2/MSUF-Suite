@@ -643,6 +643,25 @@ Extras.SetSample(preview, "default")
 -- The search hit brought the view onto the map (4b): the sizes below are drawn at that zoom.
 scale = preview.art.scale
 config.hoverResize = false
+do
+    local shape, size = config.shape, config.size
+    config.size = 190
+    local function First(kind, key, value, width, height)
+        config.shape, config.hoverResize, config.hoverWidth, config.hoverHeight = kind, false, 300, 300
+        local writes, original = 0, P.SetMany
+        P.SetMany = function(...) writes = writes + 1 return original(...) end
+        assert(Tools.WriteSize(key, value))
+        P.SetMany = original
+        assert(config.hoverResize and config.hoverWidth == width and config.hoverHeight == height,
+            "first mouseover size edit changed the untouched dimension")
+        assert(writes == 1, "mouseover size was not one write")
+    end
+    First(Suite.MinimapShape.SQUARE, "hoverWidth", 191, 191, 190)
+    First(Suite.MinimapShape.WIDE, "hoverHeight", 128, 190, 128)
+    First(Suite.MinimapShape.WIDE, "hoverWidth", 191, 191, 127)
+    First(Suite.MinimapShape.CIRCLE, "hoverWidth", 191, 191, 300)
+    config.shape, config.size, config.hoverResize = shape, size, false
+end
 -- The rings: plate, glow, outer frame and shadow are drawn, selectable and (plate, glow) sized by grips.
 config.styleBackdrop, config.styleBackdropAlpha, config.styleBackdropPadding = true, 80, 6
 config.styleGlow, config.styleGlowAlpha, config.styleGlowScale = true, 60, 130

@@ -47,7 +47,14 @@ local function Write(values)
     if values.hoverWidth or values.hoverHeight then values.hoverResize = true end
     return P.SetMany(ID, values)
 end
-function Tools.WriteSize(key, value) return Write({ [key] = value }) end
+function Tools.WriteSize(key, value)
+    local values = { [key] = value }
+    if HoverSize(key) and not Value("hoverResize") and Value("shape") ~= P.Suite.MinimapShape.CIRCLE then
+        local other = key == "hoverWidth" and "hoverHeight" or "hoverWidth"
+        values[other] = Tools.SizeValue(other)
+    end
+    return Write(values)
+end
 local function Meta(handle) return handle and P.MinimapPreviewMeta.HANDLES[handle.previewKey] end
 
 local function Round(value, rule)
