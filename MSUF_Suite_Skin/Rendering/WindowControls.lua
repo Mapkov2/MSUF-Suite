@@ -34,11 +34,11 @@ local FOREVER_CHARACTER_DOCK = { x = 0, y = 0 }
 local CONTROL_LEVEL_OFFSET = 15
 local GRIP_LEVEL_OFFSET = 20
 local function IsCombat() return NS.IsCombatLocked() end
-local function Enabled()
+local function Enabled(state)
     local db = NS.DB
     return db and db.enabled ~= false and db.blizzardWindowsEnabled ~= false and db.windowControls
         and db.windowControls.enabled ~= false
-        and db.skins and db.skins.blizzardWindows ~= false
+        and db.skins and db.skins.blizzardWindows ~= false and (not state or next(state.owners) ~= nil)
 end
 
 local function CommitWithHistory(label, key, commit)
@@ -53,9 +53,7 @@ local function ClampScale(value)
     return math.max(limits.minScale, math.min(limits.maxScale, value))
 end
 
-local function Controlled(state)
-    return Enabled() and next(state.owners) ~= nil and CanChangeFrameGeometry(state.frame)
-end
+local function Controlled(state) return Enabled(state) and CanChangeFrameGeometry(state.frame) end
 
 local CONTROL_KEYS = { "grip", "titleDrag", "minimize", "maximize", "closeCell", "toggleCell" }
 local function SafeControls(state)
@@ -593,8 +591,9 @@ local function OnPanelShow(frame, afterNative)
         deferred = true
     end
     if deferred then
-        if IsCombat() then QueuePosition(state) end
-        if IsCombat() and HasCaption(state) and SafeControls(state) then Chrome.ShowCaption(state, Chrome.Level(state) + CONTROL_LEVEL_OFFSET) end
+        if not IsCombat() then return end
+        QueuePosition(state)
+        if Enabled(state) and HasCaption(state) and SafeControls(state) then Chrome.ShowCaption(state, Chrome.Level(state) + CONTROL_LEVEL_OFFSET) end
         return
     end
     if state.mapOpening then state.mapOpening = nil end

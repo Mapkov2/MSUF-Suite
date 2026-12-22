@@ -1592,6 +1592,58 @@ do
     NS.WindowControls.DisableOwner("combat-open")
 end
 
+-- With the controls off, or its last skin gone, a window opened in combat
+-- keeps Blizzard's buttons: a protected one, and the map on Forever.
+for _, name in ipairs({ "AddonList", "WorldMapFrame" }) do
+    local previousForever, previousWindow = NS.Client.isForever, _G[name]
+    NS.Client.isForever = name == "WorldMapFrame"
+    local window = Frame(name, UIParent)
+    _G[name] = window
+    local parent, toggle = window
+    local oldPanel, oldCluster = UIPanelWindows.WorldMapFrame, MinimapCluster
+    if NS.Client.isForever then
+        UIPanelWindows.WorldMapFrame = { area = "left" }
+        MinimapCluster = Frame("MinimapCluster", UIParent)
+        MinimapCluster.ZoneTextButton = Frame(nil, MinimapCluster, "Button")
+        function MinimapCluster.ZoneTextButton:IsEnabled() return true end
+        window.width, window.height = 1035, 534
+        window.scripts.OnShow, window.scripts.OnHide = function() end, function() end
+        parent = Frame(nil, window)
+        window.BorderFrame = parent
+        toggle = Frame(nil, parent)
+        toggle.MaximizeButton, toggle.MinimizeButton = Frame(nil, toggle, "Button"), Frame(nil, toggle, "Button")
+        toggle.MinimizeButton.shown = false
+        parent.MaximizeMinimizeFrame = toggle
+    end
+    local close = Frame(nil, parent, "Button")
+    parent.CloseButton = close
+    close.left, close.top, close.width, close.height = 676, 800, 24, 24
+    local state = NS.WindowControls.Attach(window, "combat-off") and NS.WindowControls.states[window]
+    NextFrame()
+    Check(state and state.closeCell and state.closeCell.shown and close.alpha == 0, name .. " got no caption with the controls on")
+    if toggle then Check(state.toggleCell and state.toggleCell.shown and toggle.alpha == 0, "missing map toggle") end
+    for _, way in ipairs({ "setting", "owner" }) do
+        if way == "setting" then NS.WindowControls.SetEnabled(false)
+        else NS.WindowControls.SetEnabled(true); NS.WindowControls.DisableOwner("combat-off") end
+        NextFrame()
+        window:Hide()
+        window.protected, _G.combatEdge = name == "AddonList", true
+        window:Show()
+        NextFrame()
+        Check(not state.closeCell.shown and close.alpha == 1, name .. " drew a switched off caption in combat (" .. way .. ")")
+        if toggle then Check(not state.toggleCell.shown and toggle.alpha == 1, "disabled map toggle covered native art") end
+        window.protected, _G.combatEdge = nil, false
+        local replay = combatJobs[state.replayKey]
+        combatJobs[state.replayKey] = nil
+        if replay then replay() end
+        Check(not state.closeCell.shown and close.alpha == 1, name .. " drew a switched off caption after combat (" .. way .. ")")
+    end
+    window:Hide()
+    if watcher.shown then Watch(3) end
+    UIPanelWindows.WorldMapFrame, MinimapCluster = oldPanel, oldCluster
+    NS.Client.isForever, _G[name] = previousForever, previousWindow
+end
+
 -- A window opening in combat gets its caption, but no look on every frame.
 -- Once shown, combat keeps the caption as it is.
 do
