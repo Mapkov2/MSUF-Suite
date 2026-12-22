@@ -320,4 +320,30 @@ local before = timerCount
 pending.fire()
 A.Paint(view, {layout = 5}, "Example", false)
 assert(pending.cancelled and not view.frame:IsShown() and not view.loaded and timerCount == before)
+combat = false
+-- A font change reaches every label, also those a shorter layout left unused in between.
+do
+    local drawn, writes = {}, 0
+    S.SetFont = function(label) drawn[label], writes = S.FontRevision, writes + 1 end
+    for _, sample in ipairs({ false, true }) do
+        local reused = A.Create(F.Widget("Frame"))
+        local function Lines(layout)
+            A.Paint(reused, { layout = layout }, "Example", sample)
+            return reused.lines
+        end
+        S.FontRevision = 1
+        local long = Lines(2)
+        A.Hide(reused)
+        S.FontRevision = 2
+        assert(Lines(7) < long, "the second layout must leave labels unused")
+        assert(Lines(2) == long)
+        for i = 1, long do
+            assert(drawn[reused.labels[i]] == 2, "label " .. i .. " of a reused AFK layout kept the old font")
+        end
+        local painted = writes
+        Lines(2)
+        assert(writes == painted, "an unchanged AFK layout wrote its fonts again")
+        A.Hide(reused)
+    end
+end
 print("AFK layouts, menu, timers and combat shutdown passed")

@@ -101,7 +101,7 @@ function A.Text(v, text, x, y, width, size, color, align)
     end
     color = color or A.White
     if color == v.previewAccent then v.tint[label] = true end
-    if v.fonts[index] ~= size or v.revision ~= S.FontRevision then
+    if v.fonts[index] ~= size then
         S.SetFont(label, nil, size, "OUTLINE")
         v.fonts[index] = size
     end
@@ -289,6 +289,8 @@ local painters = { "Classic", "Sheet", "Panorama", "Watch", "Armory", "Journal",
 function A.Paint(v, config, name, preview)
     if NS.InCombat() then A.Hide(v) return end
     Stop(v)
+    -- A font change also outdates the labels this layout leaves unused.
+    if v.revision ~= S.FontRevision then v.revision, v.fonts = S.FontRevision, {} end
     v.lines, v.blocks, v.count = 0, 0, 0
     v.portrait, v.hasModel = false, false
     v.frame:Show()
@@ -305,7 +307,6 @@ function A.Paint(v, config, name, preview)
     Trim(v.icons, v.count)
     if v.face and not v.portrait then v.face:Hide() end
     if not v.hasModel then ReleaseModel(v) end
-    v.revision = S.FontRevision
     if not preview and v.timer then
         v.since = GetTime()
         v.handle = C_Timer.NewTicker(1, v.tick)
