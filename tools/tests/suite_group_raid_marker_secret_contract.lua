@@ -17,6 +17,7 @@ local function Secret(value)
     return box
 end
 issecretvalue = function(value) return secrets[value] ~= nil end
+wipe = function(t) for key in pairs(t) do t[key] = nil end return t end
 
 -- The readers of MSUF_Suite/Core/Platform.lua.
 local function Public(value) return not issecretvalue(value) end
@@ -120,5 +121,22 @@ marks, calls = { party1 = 2, party3 = 8 }, {}
 tools:Refresh()
 assert(table.concat(calls, ",") == "party2=5",
     "the marker once set on the former healer blocked the new healer: " .. table.concat(calls, ","))
+
+-- A marker set in a former group blocks nothing in the next one: someone else gave the same tank Skull.
+tools.config.healerMarker = 2
+IsInGroup = function() return false end
+events.GROUP_ROSTER_UPDATE(tools, "GROUP_ROSTER_UPDATE")
+IsInGroup = function() return true end
+marks, calls = { party1 = 8 }, {}
+events.GROUP_ROSTER_UPDATE(tools, "GROUP_ROSTER_UPDATE")
+assert(table.concat(calls, ",") == "party2=2",
+    "a marker of the former group blocked the healer marker: " .. table.concat(calls, ","))
+
+-- The same after the module was off: it did not see what happened to the group meanwhile.
+tools:Disable()
+marks, calls = { party2 = 8 }, {}
+tools:Enable()
+assert(table.concat(calls, ",") == "party1=2",
+    "a marker set before the module was off blocked the tank marker: " .. table.concat(calls, ","))
 
 print("suite_group_raid_marker_secret_contract: ok")

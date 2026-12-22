@@ -49,6 +49,7 @@ assert(#notices == 1, "disabled module still warned")
 finder.active = true
 finder:Enable()
 
+wipe = function(t) for key in pairs(t) do t[key] = nil end return t end
 local grouped, leader, assistant, raid = true, true, false, false
 local combat, combatStarting, gamepad = false, false, false
 -- The real client: a restricted action called by an addon raises
@@ -190,6 +191,19 @@ assert(marked and marked[1] == "party1" and marked[2] == 6
 marked, marks.party1 = nil, nil
 raidTools.context.events.GROUP_ROSTER_UPDATE(raidTools)
 assert(not marked, "automatic marker overrode a manually removed mark")
+-- Only the end of the group ends that: a lost lead or an unreadable group answer does not.
+local function RosterUpdate(inGroup, lead)
+    grouped, leader = inGroup, lead
+    raidTools.context.events.GROUP_ROSTER_UPDATE(raidTools)
+end
+RosterUpdate(true, false)
+RosterUpdate("secret", true)
+RosterUpdate(true, true)
+assert(not marked, "a manually removed mark came back within the same group")
+RosterUpdate(false, false)
+RosterUpdate(true, true)
+assert(marked and marked[1] == "party1" and marked[2] == 6, "the same healer got no automatic marker in the next group")
+marked, marks.party1 = nil, nil
 marks.player = 6
 raidTools:Refresh()
 assert(not marked, "automatic marker reused a marker occupied by another player")

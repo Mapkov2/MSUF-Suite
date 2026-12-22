@@ -10,10 +10,11 @@ local PANEL_BUTTON_WIDTH, PANEL_BUTTON_HEIGHT, PANEL_COLUMN, PANEL_ROW = 106, 25
 local COMPACT_HEIGHT, COMPACT_WIDTH = 18, 106
 local MARKER_SIZE, MARKER_STEP, MARKER_ROW_HEIGHT = 22, 25, 26
 
+-- Also returns the group answer, which may be unreadable (AutoMark).
 local function Permitted()
     local grouped, leader, assistant = IsInGroup(), UnitIsGroupLeader("player"), UnitIsGroupAssistant("player")
     return S.Public(grouped) and grouped == true and S.Public(leader) and S.Public(assistant)
-        and (leader == true or assistant == true)
+        and (leader == true or assistant == true), grouped
 end
 
 -- The chat frame caches slash handlers, so a command typed after the module
@@ -114,6 +115,13 @@ local function Remember(unit, marker, role)
     ownMarks[marker], ownRoles[marker] = guid, role
 end
 
+-- Attempts and set markers count for one group; the next one starts over, also with the same members.
+local function ForgetGroup(self)
+    self.autoAttempts, self.autoAttemptCount = nil, nil
+    wipe(ownMarks)
+    wipe(ownRoles)
+end
+
 local function MarkRole(message)
     if not Available() or not S.Public(message) or type(message) ~= "string" then return end
     local role = message:lower():match("^%s*(%a+)%s*$")
@@ -173,7 +181,10 @@ local function AutoMark(self)
     if not self.active or self.autoBlocked then return end
     -- Raid roster storms stop at the cheap raid and permission checks.
     local raid = IsInRaid()
-    if not S.Public(raid) or raid == true or not Permitted() or NS.GroupActionsRestricted() then return end
+    if not S.Public(raid) or raid == true then return end
+    local permitted, grouped = Permitted()
+    if S.Public(grouped) and grouped == false then ForgetGroup(self) end
+    if not permitted or NS.GroupActionsRestricted() then return end
     self.autoAttempts = self.autoAttempts or {}
     for _, spec in ipairs(AUTO_ROLES) do
         if self.config[spec[1]] then
@@ -492,7 +503,8 @@ function M:Disable()
     self.context:RemoveEvent("PLAYER_ROLES_ASSIGNED")
     self.context:RemoveEvent("ROLE_CHANGED_INFORM")
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
-    self.autoOptions, self.autoAttempts, self.autoAttemptCount, self.autoBlocked = nil, nil, nil, nil
+    self.autoOptions, self.autoBlocked = nil, nil
+    ForgetGroup(self)
     S.UnregisterSlash(COMMANDS.raid, OpenRaidManager)
     S.UnregisterSlash(COMMANDS.pull, StartPull)
     S.UnregisterSlash(COMMANDS.mark, MarkRole)
