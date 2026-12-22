@@ -697,7 +697,7 @@ GetInventoryItemID=function(_,slot) if slot==13 then return 7777 end end
 GetInventoryItemTexture=function(_,slot) if slot==13 then return 4444 end end
 -- The paper-doll art of an empty equipment slot (slot 14 is empty here).
 C_PaperDollInfo={GetInventorySlotInfoForInvSlot=function(slot) return slot,136528,false,"SLOT" end}
-GetInventoryItemCooldown=function(unit,slot) assert(unit=="player" and slot==13);invCalls=invCalls+1;return 0,0,1 end
+GetInventoryItemCooldown=function(unit,slot) assert(unit=="player" and (slot==13 or slot==10));invCalls=invCalls+1;return 0,0,1 end
 local actionSlots={[102]={2},[101]={62}}
 local bindings={ACTIONBUTTON2="SHIFT-2",MULTIACTIONBAR1BUTTON2="NUMPAD4"}
 -- The main bar's page (ActionBarController_UpdateAll): page 1, a bonus bar
@@ -4333,6 +4333,55 @@ ResetCalls()
 assert(Fire("PLAYER_EQUIPMENT_CHANGED",13,true) and PendingTimers()==1,"a trinket change rebuilds")
 Run()
 assert(Calls("catalog")==1 and Calls("resolve")==1)
+-- A tracked non-trinket equipment slot (e10) keeps the gear watch while empty
+-- and restores its entry when re-equipped on PLAYER_EQUIPMENT_CHANGED alone.
+do (function()
+    local prevLists = config.listsData
+    local prevEss, prevUti, prevDef, prevExt, prevBuf, prevBar, prevC1 =
+        config.ess_on, config.uti_on, config.def_on, config.ext_on, config.buf_on, config.bar_on, config.c1_on
+    local prevInvID, prevInvTex = _G.GetInventoryItemID, _G.GetInventoryItemTexture
+    local gloveID = 42010
+    _G.GetInventoryItemID = function(unit, slot)
+        if unit == "player" and slot == 10 then return gloveID end
+        return prevInvID(unit, slot)
+    end
+    _G.GetInventoryItemTexture = function(unit, slot)
+        if unit == "player" and slot == 10 then return gloveID and 91010 or nil end
+        return prevInvTex(unit, slot)
+    end
+    local updated = Codec.DecodeLists(prevLists)
+    local spec = C.state.specID
+    updated.specs[spec] = updated.specs[spec] or {}
+    updated.specs[spec].c1 = { "e10" }
+    config.listsData = assert(Codec.EncodeLists(updated))
+    config.ess_on, config.uti_on, config.def_on, config.ext_on, config.buf_on, config.bar_on, config.c1_on =
+        false, false, false, false, false, false, true
+    module:Refresh()
+    Run()
+    assert(C.entries.e10 and Registered("PLAYER_EQUIPMENT_CHANGED"), "tracked e10 must exist when equipped")
+    gloveID = nil
+    Fire("PLAYER_EQUIPMENT_CHANGED", 10, false)
+    Run()
+    assert(C.entries.e10 == nil, "emptied e10 drops while slot is empty")
+    assert(Registered("PLAYER_EQUIPMENT_CHANGED"), "empty tracked e10 dropped PLAYER_EQUIPMENT_CHANGED")
+    gloveID = 42010
+    Fire("PLAYER_EQUIPMENT_CHANGED", 10, true)
+    Run()
+    assert(C.entries.e10 ~= nil, "re-equipping an emptied tracked slot did not restore e10")
+    config.c1_on, config.ess_on = false, true
+    module:Refresh()
+    Run()
+    assert(not C.entries.e10 and Registered("PLAYER_EQUIPMENT_CHANGED"), "another bar must keep gear events active")
+    ResetCalls()
+    for i = 1, 5 do Fire("PLAYER_EQUIPMENT_CHANGED", 10, true) Run() end
+    assert(Calls("catalog") == 0 and Calls("resolve") == 0, "disabled equipment bar rebuilt the catalog")
+    _G.GetInventoryItemID, _G.GetInventoryItemTexture = prevInvID, prevInvTex
+    config.listsData = prevLists
+    config.ess_on, config.uti_on, config.def_on, config.ext_on, config.buf_on, config.bar_on, config.c1_on =
+        prevEss, prevUti, prevDef, prevExt, prevBuf, prevBar, prevC1
+    module:Refresh()
+    Run()
+end)() end
 -- Target events live while target containers or range checks exist.
 config.buf_on,config.bar_on,config.ess_showAura=false,false,false
 module:Refresh()

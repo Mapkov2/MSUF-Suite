@@ -273,9 +273,9 @@ local function Canon(key)
 end
 ------------------------------------------------------------------ claims and collection
 local claimed, used, keys, tmp, placed, planCache, shownNow = {}, {}, {}, {}, {}, {}, {}
--- usedSlot: equipment slots the bar being collected lists (e13). slotHome:
--- the bar that claimed each listed equipment slot, across all bars.
+-- usedSlot: equipment slots collected on one bar; slotHome: claimed bar per listed slot.
 local usedSlot, slotHome = {}, {}
+Resolve.slotHome = slotHome
 
 local route
 local function SpecData()

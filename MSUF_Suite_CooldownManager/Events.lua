@@ -460,9 +460,12 @@ function Events.OnLayoutChanged()
         Schedule()
     end
 end
--- Trinket slots and slots an entry tracks; other gear changes cost a lookup.
+-- Trinket slots and slots an entry or bar lists; other gear changes cost a lookup.
 local function OnEquipment(_, _, slot)
-    if Public(slot) and slot ~= nil and slot ~= TRINKET1 and slot ~= TRINKET2 and not Index.byEquip[slot] then return end
+    if Public(slot) and slot ~= nil and slot ~= TRINKET1 and slot ~= TRINKET2 and not Index.byEquip[slot] then
+        local home = C.Resolve.slotHome[slot]
+        if not (home and C.views[home] and C.views[home].on) then return end
+    end
     dirty.catalog, dirty.resolve = true, true
     Schedule()
 end
@@ -682,15 +685,12 @@ local function KeybindWatch()
     end
     return false
 end
--- Gear changes matter to every shown bar that holds an equipment slot
--- record, learned or not (the trinkets on Essential, trinket buffs, any bar
--- a Blizzard layout moved one to), and to custom item entries.
+-- Gear changes matter to shown bars holding a Blizzard equipment record or
+-- a tracked custom equipment slot, and to custom item entries.
 local function EquipWatch()
     local views = C.views
-    for bar in pairs(C.Catalog.equipBars) do
-        local view = views[bar]
-        if view and view.on then return true end
-    end
+    for bar in pairs(C.Catalog.equipBars) do if views[bar] and views[bar].on then return true end end
+    for _, bar in pairs(C.Resolve.slotHome) do if views[bar] and views[bar].on then return true end end
     return #itemEntries > 0
 end
 local function UpdateEvents()
