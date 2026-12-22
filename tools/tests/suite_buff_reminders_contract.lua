@@ -1682,14 +1682,36 @@ do
     RunAfter()
     do
         local rangeEvent = "UNIT_IN_RANGE_UPDATE"
-        local ranges, rangeReads, groupReads = { party1 = false, party2 = true, party3 = false }, 0, 0
+        local yards, withheld, targeted = { party1 = 90, party2 = 20, party3 = 10 }, false, true
+        local reads, groupReads, spellReads = 0, 0, 0
         local dead, phases = {}, {}
+        local groupPassAfter = C_Timer.After
+        local secretUnit, secretRange = Secrets.New("string"), Secrets.New("boolean")
+        rawset(secretUnit, "secret", true)
+        rawset(secretRange, "secret", true)
+        C_Timer.After = function(delay, callback)
+            assert(delay == 0.1 or delay == 2, "group pass delay changed")
+            afterQueue[#afterQueue + 1] = { callback = callback, delay = delay }
+        end
         UnitIsDeadOrGhost = function(unit) return dead[unit] == true end
         UnitPhaseReason = function(unit) return phases[unit] end
-        UnitInRange = function(unit)
-            rangeReads = rangeReads + 1
+        -- Both clients keep UnitInRange and the payload of its event secret.
+        UnitInRange = function() return secretRange, secretRange end
+        UnitDistanceSquared = function(unit)
+            reads = reads + 1
             assert(unit ~= "player", "range filter probed the player")
-            return ranges[unit], true
+            if withheld then return 0, false end
+            return yards[unit] ^ 2, true
+        end
+        C_Spell.SpellHasRange = function(id)
+            assert(id == 1459 and withheld, "a readable distance needs no spell")
+            spellReads = spellReads + 1
+            return targeted
+        end
+        C_Spell.IsSpellInRange = function(_, unit) return not targeted or yards[unit] <= 40 end
+        CheckInteractDistance = function(unit, index)
+            assert(index == 4 and withheld, "a readable distance needs no interact check")
+            return yards[unit] <= 28
         end
         C_UnitAuras.GetUnitAuraBySpellID = function(unit)
             groupReads = groupReads + 1
@@ -1697,35 +1719,37 @@ do
         end
         local function Fire(event, ...) eventFrame.OnEvent(eventFrame, event, ...) end
         local function Missing() return module.list.entries[1].missingCount end
-        local function Edge(unit, value)
-            ranges[unit] = value
-            Fire(rangeEvent, unit, value)
+        local function Move(unit, distance)
+            yards[unit] = distance
+            Fire(rangeEvent, secretUnit, secretRange)
+        end
+        local function MissingAfter(unit, distance)
+            Move(unit, distance)
+            RunAfter()
+            return Missing()
         end
         assert(NS.Defaults.suite.modules.buffReminders.onlyInRange == false,
             "group range filtering must be opt-in")
         assert(not eventFrame.events[rangeEvent] and Missing() == 1,
-            "opt-out must keep the missing remote member without watching range")
+            "opt-out must count the missing member without watching range")
+        local stop = Secrets.Watch(root .. "/MSUF_Suite_BuffReminders/Group.lua", { strict = true })
         module.config.onlyInRange = true
         module:Refresh()
-        assert(eventFrame.events[rangeEvent] == eventFrame.events.UNIT_AURA and rangeReads == 3 and Missing() == 0,
-            "range filter did not seed the current roster or exclude the missing remote member")
-        rangeReads, groupReads = 0, 0
-        Edge("party3", true)
-        for _ = 1, 20 do Edge("party3", true) end
-        assert(#afterQueue == 1 and RunAfter() == 1 and Missing() == 1 and rangeReads == 0 and groupReads == 0,
-            "a known range edge must update once from cached aura data without probing range")
-        local stop = Secrets.Watch(root .. "/MSUF_Suite_BuffReminders/Group.lua", { strict = true })
-        local secretUnit, secretRange = Secrets.New("string"), Secrets.New("boolean")
-        rawset(secretUnit, "secret", true)
-        rawset(secretRange, "secret", true)
-        Fire(rangeEvent, secretUnit, true)
-        Edge("party3", secretRange)
-        RunAfter()
-        local violations = stop()
-        assert(#violations == 0, table.concat(violations, "\n"))
-        assert(Missing() == 0, "unknown range was treated as confirmed range")
-        Edge("party3", true)
-        RunAfter()
+        assert(eventFrame.events[rangeEvent] == eventFrame.events.UNIT_AURA, "range filter did not follow the roster")
+        assert(Missing() == 1, "a near member without the buff did not count with the range filter on")
+        assert(MissingAfter("party3", 90) == 0, "a member who left kept counting")
+        reads, groupReads = 0, 0
+        Move("party3", 10)
+        assert(#afterQueue == 1 and afterQueue[1].delay == 2 and reads == 0, "a range event must only ask for its pass")
+        assert(RunAfter() == 1 and Missing() == 1 and reads == 3 and groupReads == 0 and #afterQueue == 0,
+            "a range event must cost one roster look without aura reads")
+        for _ = 1, 20 do Fire(rangeEvent, secretUnit, secretRange) end
+        reads = 0
+        assert(#afterQueue == 1 and RunAfter() == 1 and reads == 3 and #afterQueue == 1,
+            "events during the wait must share one look and ask for one more")
+        yards.party3 = 90
+        assert(RunAfter() == 1 and Missing() == 0 and #afterQueue == 0, "a member who left during the wait still counted")
+        assert(MissingAfter("party3", 10) == 1, "a returning member did not count")
         dead.party3 = true
         Fire("UNIT_FLAGS", "party3")
         RunAfter()
@@ -1737,26 +1761,44 @@ do
         phases.party3 = 1
         Fire("UNIT_PHASE", "party3")
         RunAfter()
-        Edge("party3", true)
-        RunAfter()
-        assert(Missing() == 0, "a stale positive range edge counted a phased member")
+        assert(MissingAfter("party3", 10) == 0, "a range event counted a phased member")
         phases.party3 = nil
         Fire("UNIT_PHASE", "party3")
         RunAfter()
         assert(Missing() == 1, "a member back in phase did not count again")
-        Edge("party2", false)
-        Edge("party3", false)
-        RunAfter()
+        -- Instances withhold the distance: the group spell proves 40 yards, the follow distance the rest.
+        withheld = true
+        assert(MissingAfter("party3", 35) == 1, "the group spell did not prove range in an instance")
+        assert(MissingAfter("party3", 45) == 0, "a member beyond the group spell counted in an instance")
+        assert(spellReads == 1, "the group spell's own range was read again for each member or look")
+        targeted = false
+        Fire("SPELLS_CHANGED")
+        assert(MissingAfter("party3", 35) == 0, "a self-centered buff proved range")
+        assert(MissingAfter("party3", 20) == 1, "follow distance did not prove range for a self-centered buff")
+        withheld, targeted = false, true
+        yards.party2 = 90
+        MissingAfter("party3", 90)
         assert(BR.GroupPresent(module, { ally = {}, allyMissing = true }) == true,
             "a targeted ally buff appeared with no ally in range")
         memberAuras.player = false
         Fire("UNIT_AURA", "player", { isFullUpdate = true })
         assert(Missing() == 1, "the range filter hid a missing self buff")
+        Move("party3", 10)
         Fire("PLAYER_REGEN_DISABLED")
         assert(not eventFrame.events[rangeEvent], "combat kept the range subscription")
-        ranges.party3 = true
+        reads = 0
+        RunAfter()
+        assert(reads == 0 and #afterQueue == 0, "a waiting range pass read the roster in combat")
         Fire("PLAYER_REGEN_ENABLED")
         assert(eventFrame.events[rangeEvent] and Missing() == 2, "combat end did not reseed current range")
+        Move("party3", 10)
+        Fire("PLAYER_REGEN_DISABLED")
+        Fire("PLAYER_REGEN_ENABLED")
+        reads = 0
+        RunAfter()
+        assert(reads == 0, "a look from before a short combat read the roster again")
+        local violations = stop()
+        assert(#violations == 0, table.concat(violations, "\n"))
         roster.party3, members = nil, 2
         Fire("GROUP_ROSTER_UPDATE")
         RunAfter()
@@ -1765,11 +1807,118 @@ do
         module.config.onlyInRange = false
         module:Refresh()
         assert(not eventFrame.events[rangeEvent], "opt-out kept the range subscription")
+        C_Timer.After, C_Spell.SpellHasRange, C_Spell.IsSpellInRange = groupPassAfter, nil, nil
     end
     module.Update, module.Compile = update, compile
     module:Disable()
     assert(not eventFrame.events.UNIT_AURA and not eventFrame.events.GROUP_ROSTER_UPDATE,
         "disable kept member events")
+end
+
+-- Beacon and Soulstone reminders have no button: where the distance is
+-- withheld their own spell proves range. A member who was out of sight has no
+-- aura snapshot, so the first look that finds them reads that member.
+do
+    local secret, group = { secret = true }, module.group
+    local class, known, visible, withheld, yards, probes, lookups
+    local after, byName, update = C_Timer.After, C_UnitAuras.GetAuraDataBySpellName, module.Update
+    C_Timer.After = function(_, callback) afterQueue[#afterQueue + 1] = { callback = callback } end
+    knownSpell = function(id) return id == known end
+    UnitClass = function() return class, class end
+    GetNumSubgroupMembers = function() return 1 end
+    UnitExists = function() return true end
+    UnitIsVisible = function(unit) return unit == "player" or visible end
+    UnitIsDeadOrGhost = function() return false end
+    UnitPhaseReason = function() end
+    UnitDistanceSquared = function() return withheld and 0 or yards ^ 2, not withheld end
+    CheckInteractDistance = function() return yards <= 28 end
+    C_Spell.SpellHasRange = function(id)
+        assert(id == known, "a spell the player lacks was asked for its range")
+        return true
+    end
+    local spellAnswers
+    C_Spell.IsSpellInRange = function()
+        probes = probes + 1
+        if spellAnswers then return yards <= 40 end
+    end
+    local function Aura(unit)
+        lookups = lookups + 1
+        return unit == "player" and class == "MAGE" and {} or nil
+    end
+    C_UnitAuras.GetUnitAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = Aura, Aura
+    local function Start(newClass, spell, forever, config)
+        class, known, NS.Client.isForever, NS.Client.modernEquipment = newClass, spell, forever, not forever
+        probes, lookups = 0, 0
+        config.spellIDs, config.items, config.mainHandItem, config.offHandItem = "", "", "", ""
+        config.size, config.spacing, config.columns, config.borderColor = 38, 5, 6, "e8b855"
+        config.point, config.x, config.y, config.remindBeforeMinutes, config.onlyInRange = 1, 0, 0, 0, true
+        module.active, module.config = true, config
+        module:Enable()
+    end
+    local function Move(distance)
+        yards, probes, lookups = distance, 0, 0
+        eventFrame.OnEvent(eventFrame, "UNIT_IN_RANGE_UPDATE", secret, secret)
+        RunAfter()
+    end
+    visible, withheld = true, true
+    for _, case in ipairs({
+        { "PALADIN", 53563, "beaconOnAlly" }, { "PALADIN", 156910, "beaconOnAlly" },
+        { "WARLOCK", 20707, "soulstoneOnAlly" }, { "WARLOCK", 20757, "soulstoneOnAlly", true },
+    }) do
+        local name = case[3] .. " " .. case[2]
+        local proves = case[4] == nil
+        yards, spellAnswers = 35, true
+        Start(case[1], case[2], case[4] == true, { [case[3]] = true })
+        assert(#module.list.entries == 0 and (module.notices.mask > 0) == proves and probes == (proves and 1 or 0),
+            name .. ": the spell did not decide the range of an ally 35 yards away")
+        Move(45)
+        assert(module.notices.mask == 0, name .. ": an ally beyond the spell's range was reminded")
+        Move(35)
+        assert((module.notices.mask > 0) == proves and probes == (proves and 1 or 0),
+            name .. ": an ally who came back into the spell's range was missed")
+        spellAnswers = false
+        Move(35)
+        assert(module.notices.mask == 0, name .. ": an unanswered range check counted as in range")
+        Move(20)
+        assert(module.notices.mask > 0, name .. ": the follow distance no longer proves range")
+        module:Disable()
+    end
+    withheld = false
+    for _, forever in ipairs({ false, true }) do
+        for _, overview in ipairs({ false, true }) do
+            local name = (forever and "Forever" or "Retail") .. (overview and " with the raid overview" or "")
+            visible, yards = false, 90
+            Start("MAGE", 1459, forever, { groupBuff = true, classBuff = true, raidBuffOverview = overview })
+            local entry = module.list.entries[1]
+            assert(group.presence.party1 == nil and entry.missingCount == 0, name .. ": a member out of sight was judged")
+            visible = true
+            Move(15)
+            assert(group.range.party1 == true and group.presence.party1 == false and entry.missingCount == 1 and lookups > 0,
+                name .. ": a member back in sight stayed unread until their next aura change")
+            for _, row in ipairs(module.raid.rows or {}) do assert(row.unknown == 0, name .. ": the overview kept them unknown") end
+            Move(90)
+            assert(entry.missingCount == 0 and lookups == 0, name .. ": a member who left kept counting or was read again")
+            Move(15)
+            assert(entry.missingCount == 1 and lookups == 0, name .. ": a known member's auras were read again")
+            module:Disable()
+        end
+    end
+    -- The ally carrying our Beacon leaves sight, while another ally is still near.
+    GetNumSubgroupMembers = function() return 2 end
+    UnitIsVisible = function(unit) return unit ~= "party1" or visible end
+    C_UnitAuras.GetAuraDataBySpellName = function(unit) return unit == "party1" and {} or nil end
+    visible, yards, withheld = true, 15, false
+    Start("PALADIN", 53563, false, { beaconOnAlly = true })
+    assert(group.beaconLightPresence.party1 and group.range.party2 and module.notices.mask == 0)
+    visible = false
+    Move(15)
+    local afterMove = module.notices.mask
+    module:Update("all")
+    assert(afterMove ~= 0 and afterMove == module.notices.mask, "a departed holder blocked the Beacon reminder")
+    module:Disable()
+    module.raid, module.Update = {}, update
+    C_Timer.After, C_UnitAuras.GetAuraDataBySpellName = after, byName
+    C_Spell.SpellHasRange, C_Spell.IsSpellInRange = nil, nil
 end
 
 -- With the group option on, the class buff entry counts the members; the

@@ -57,11 +57,15 @@ R.STATE = {
     -- allies: an ally class reminder reads the members' auras (last roster
     -- read); allyStates: the player's own aura per member for each ally class
     -- reminder, by catalog key; dirty, rosterDirty and pass (a context job):
-    -- the coalesced member pass. range: readable range results by ally token,
-    -- present only while the range filter is listening.
+    -- the coalesced member pass. range: proven range by ally token, present
+    -- only while the range filter is listening; rangePass (a context job) and
+    -- rangeMoved: its look at the roster after a range event, and whether
+    -- another event came during the wait; rangeProbes: the reminders' spells
+    -- that prove range where the client withholds the distance.
     group = { "settings", "buffers", "units", "unitList", "classes", "listChanged", "presence", "extraPresence", "extraBuffs", "manaUnits",
         "soulstonePresence", "beaconLightPresence", "beaconFaithPresence", "soulstoneKnown",
-        "beaconLightKnown", "beaconFaithKnown", "allies", "allyStates", "dirty", "rosterDirty", "pass", "range", "buff" },
+        "beaconLightKnown", "beaconFaithKnown", "allies", "allyStates", "dirty", "rosterDirty", "pass", "range",
+        "rangePass", "rangeMoved", "rangeProbes", "buff" },
     -- The notice lines below the buttons (Special, Group): one field per
     -- notice (Special's NOTICES), the shown set (mask), its text and label, the
     -- summon that may teach a demon look (summonDemon, summonAt, summonPet).

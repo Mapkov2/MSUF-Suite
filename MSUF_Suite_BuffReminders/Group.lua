@@ -13,6 +13,10 @@ local GROUP_OPTIONS = { "groupBuff", "classBuff", "otherClassBuffs", "healthston
 -- refreshes the marked units and the display once, without item counts.
 local FLUSH_DELAY = 0.1
 local RANGE_EVENT = "UNIT_IN_RANGE_UPDATE"
+local RANGE_DELAY = 2
+local RANGE_SQUARED = 40 * 40
+-- CheckInteractDistance indexes: about 10 and 28 yards, readable where exact distance is withheld.
+local TRADE_DISTANCE, FOLLOW_DISTANCE = 2, 4
 
 function R.WantsGroup(self)
     local c = self.config
@@ -165,25 +169,97 @@ local function RangeEligible(unit)
     return Public(phase) and phase == nil
 end
 
-local function ReadMemberRange(unit, cached)
-    if unit == "player" or not RangeEligible(unit) then return nil end
-    if cached ~= nil then return cached end
-    local inRange, checked = UnitInRange(unit)
-    if Public(checked) and (checked == true or checked == 1) and Public(inRange) then return inRange end
+-- nil where the client withholds the exact distance (instances).
+local function WithinDistance(unit, squared)
+    local distance, checked = UnitDistanceSquared(unit)
+    if Public(checked) and checked == true and Public(distance) and type(distance) == "number" then
+        return distance <= squared
+    end
 end
 
--- Consume the same native range result as MSUF's group frames. Only a
--- member without a prior readable sample may need its auras read on entry.
-local function RangeChanged(self, _, unit, inRange)
+local function WithinInteract(unit, index)
+    local nearby = CheckInteractDistance(unit, index)
+    return Public(nearby) and nearby == true
+end
+
+local function SpellReaches(spellID, unit)
+    local inRange = C_Spell.IsSpellInRange(spellID, unit)
+    return Public(inRange) and inRange == true
+end
+
+-- A self-centered cast has no range and proves nothing.
+local function AddProbe(probes, spellID)
+    local ranged = C_Spell.SpellHasRange(spellID)
+    if Public(ranged) and ranged == true then probes[#probes + 1] = spellID end
+end
+
+-- The ranged spells of the ally reminders, the same for every member until
+-- the next full refresh. Forever's Soulstone spells only create the stone.
+local function RangeProbes(self)
     local group = self.group
-    local range = group.range
-    if not range or not Public(unit) or unit == "player" or not group.units[unit] then return end
-    if not Public(inRange) then inRange = nil end
-    local before = range[unit]
-    if inRange == before or (before == nil and (inRange ~= true or not RangeEligible(unit))) then return end
-    range[unit] = inRange
-    if (before == true) ~= (inRange == true) then
-        R.QueueMemberWork(self, before == nil and unit or nil)
+    local probes = group.rangeProbes or {}
+    if probes.ready then return probes end
+    group.rangeProbes, probes.ready = probes, true
+    for _, entry in ipairs(self.list.entries) do
+        if entry.group then AddProbe(probes, entry.id) end
+    end
+    if group.beaconLightKnown then AddProbe(probes, R.BEACON_OF_LIGHT) end
+    if group.beaconFaithKnown then AddProbe(probes, R.BEACON_OF_FAITH) end
+    if group.soulstoneKnown and not NS.Client.isForever then AddProbe(probes, R.SOULSTONE_AURA) end
+    return probes
+end
+
+-- UnitInRange is secret, so range is proven by distance, else by a reminder's
+-- spell, else by the follow distance. nil: unavailable, perhaps without an
+-- aura snapshot.
+local function ReadMemberRange(self, unit)
+    if unit == "player" or not RangeEligible(unit) then return nil end
+    local within = WithinDistance(unit, RANGE_SQUARED)
+    if within ~= nil then return within end
+    local probes = RangeProbes(self)
+    for i = 1, #probes do
+        if SpellReaches(probes[i], unit) then return true end
+    end
+    return WithinInteract(unit, FOLLOW_DISTANCE)
+end
+
+-- A member entering or leaving sight changes which aura snapshots can count.
+local function ReadRanges(self, recover)
+    local units, range = self.group.unitList, self.group.range
+    local changed = false
+    for i = 2, #units do
+        local unit = units[i]
+        local before, inRange = range[unit], ReadMemberRange(self, unit)
+        if before ~= inRange then
+            range[unit], changed = inRange, true
+            if recover and (before == nil or inRange == nil) then
+                if self.config.raidBuffOverview then R.MarkRaidOverview(self, unit, RANGE_EVENT) end
+                R.RefreshGroup(self, unit)
+            end
+        end
+    end
+    return changed
+end
+
+-- The event keeps its unit and direction secret and fires on the edge itself.
+-- One look at the roster RANGE_DELAY later finds a moving member clearly on
+-- one side; an event during that wait asks for one more look.
+local function RangePass(self)
+    local group = self.group
+    if not group.range or NS.IsCombatLocked() then return end
+    if group.rangeMoved then
+        group.rangeMoved = false
+        group.rangePass:Request()
+    end
+    if ReadRanges(self, true) then self:Update("visual") end
+end
+
+local function RangeChanged(self)
+    local group = self.group
+    if group.rangePass.pending then
+        group.rangeMoved = true
+    else
+        group.rangePass:Request()
     end
 end
 
@@ -201,9 +277,11 @@ function R.SyncRange(self, allowed)
     if allowed and self.config.onlyInRange and self.listen.aura == "group" and #group.unitList > 1
         and HasRangeReminder(self) then
         if group.range then return end
-        group.range = {}
+        group.range, group.rangeMoved = {}, false
+        group.rangePass = self.context:Coalesce(RANGE_DELAY, RangePass)
         R.Listen(self, RANGE_EVENT, RangeChanged, group.unitList)
     elseif group.range then
+        group.rangePass:Cancel()
         group.range = nil
         self.context:RemoveEvent(RANGE_EVENT)
     end
@@ -293,20 +371,13 @@ local function CastInRange(unit, spellID, radiusSquared)
     local friendly = UnitCanAssist("player", unit)
     if not Public(friendly) or friendly ~= true then return false end
     if radiusSquared then
-        local distance, checked = UnitDistanceSquared(unit)
-        if Public(checked) and checked == true and Public(distance) and type(distance) == "number" then
-            return distance <= radiusSquared
-        end
-        -- Exact group distance can be withheld in instances. Trade distance
-        -- is a conservative check for Forever's 20-yard Battle Shout.
-        if radiusSquared == 400 then
-            local nearby = CheckInteractDistance(unit, 2)
-            return Public(nearby) and nearby == true
-        end
-        return ReadMemberRange(unit) == true
+        local within = WithinDistance(unit, radiusSquared)
+        if within ~= nil then return within end
+        -- Trade distance is a conservative check for Forever's 20-yard
+        -- Battle Shout, follow distance for the 100-yard casts.
+        return WithinInteract(unit, radiusSquared == 400 and TRADE_DISTANCE or FOLLOW_DISTANCE)
     end
-    local inRange = C_Spell.IsSpellInRange(spellID, unit)
-    return Public(inRange) and inRange == true
+    return SpellReaches(spellID, unit)
 end
 
 -- Resolve the current roster and auras at the click. A coalesced reminder
@@ -447,8 +518,9 @@ function R.RefreshGroup(self, changedUnit)
         R.SyncRange(self, true)
         local range = group.range
         if range then
+            if group.rangeProbes then Clear(group.rangeProbes) end
             Clear(range)
-            for unit in pairs(units) do range[unit] = ReadMemberRange(unit) end
+            ReadRanges(self)
         end
     end
     if not config.groupBuff then return end
@@ -577,7 +649,7 @@ local function Flush(self)
     local range = group.range
     for unit, refreshRange in pairs(dirty) do
         dirty[unit] = nil
-        if range and refreshRange and group.units[unit] then range[unit] = ReadMemberRange(unit, range[unit]) end
+        if range and refreshRange and group.units[unit] then range[unit] = ReadMemberRange(self, unit) end
         R.RefreshGroup(self, unit)
     end
     self:Update("visual")

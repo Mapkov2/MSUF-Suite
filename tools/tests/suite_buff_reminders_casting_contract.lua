@@ -53,7 +53,7 @@ UnitPhaseReason = function(unit) return phase[unit] end
 UnitIsDeadOrGhost = function() return false end
 UnitInVehicle = function() return false end
 UnitCanAssist = function() return true end
-UnitInRange = function(unit) return nearby == unit, true end
+UnitInRange = function() return secret, secret end
 IsResting = function() return resting end
 IsMounted = function() return false end
 IsInRaid = function() return raid end
@@ -64,9 +64,9 @@ local distanceUnavailable, distanceSquared = false, 100
 UnitDistanceSquared = function(unit)
     if not distanceUnavailable then return nearby == unit and distanceSquared or 20000, true end
 end
+-- Trade (2) reaches about 10 yards, follow (4) 28.
 CheckInteractDistance = function(unit, index)
-    assert(index == 2)
-    return nearby == unit and distanceSquared <= 100
+    return nearby == unit and distanceSquared <= (index == 2 and 100 or index == 4 and 784 or 0)
 end
 
 local function Click(button, mouse, down)
@@ -211,6 +211,10 @@ member, nearby = { player = true, party1 = true }, "party2"
 Start(true)
 local variant, recipient = Click(module.view.selfBuffButton, "LeftButton", false)
 assert(variant == C_Spell.GetSpellName(cast) and recipient == "player", "the raid-wide group rank must cast around the player")
+distanceUnavailable = true
+variant, recipient = Click(module.view.selfBuffButton, "LeftButton", false)
+assert(variant == C_Spell.GetSpellName(cast) and recipient == "player", "the raid-wide group rank needs a nearby fallback in instances")
+distanceUnavailable = false
 module:Disable()
 
 class, cast, raid, nearby = "WARRIOR", 6673, true, "raid3"
@@ -226,15 +230,17 @@ distanceUnavailable = true
 spell, unit = Click(key, "LeftButton", false)
 assert(spell and unit == "player", "Forever Battle Shout needs a nearby fallback in instances")
 distanceSquared = 900
-assert(not Click(key, "LeftButton", false), "generic group range must not prove 20-yard Battle Shout coverage")
+assert(not Click(key, "LeftButton", false), "only the trade distance may prove 20-yard Battle Shout coverage")
 module:Disable()
 raid, nearby, distanceUnavailable, distanceSquared = false, "party2", false, 6400
 Start(false)
 spell, unit = Click(key, "LeftButton", false)
 assert(spell == 6673 and unit == "player", "Retail Battle Shout missed a member within its radius")
 distanceUnavailable = true
+assert(not Click(key, "LeftButton", false), "an unproven distance counted as Retail Battle Shout coverage")
+distanceSquared = 625
 spell, unit = Click(key, "LeftButton", false)
-assert(spell == 6673 and unit == "player", "Retail Battle Shout needs the instance group range fallback")
+assert(spell == 6673 and unit == "player", "Retail Battle Shout needs the follow distance fallback in instances")
 module:Disable()
 
 -- The self-buff key casts what the reminder shows.
@@ -271,7 +277,6 @@ for _, case in ipairs({
 end
 
 -- Group reminders without group casting keep the key on the player's own missing buff.
-UnitInRange = function() return true, true end
 C_UnitAuras.GetUnitAuraBySpellID = function(unit, id) if unit == "player" then return own[id] end end
 C_UnitAuras.GetAuraDataBySpellName = function(unit, name) if unit == "player" then return own[name] end end
 class = "PRIEST"
