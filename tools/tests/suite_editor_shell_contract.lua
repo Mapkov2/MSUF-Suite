@@ -253,7 +253,8 @@ if ID == "damageMeter" then
 end
 assert(M.SelectPage(mod.page), "the page " .. mod.page .. " did not open")
 mw:RunTimers(1000)
--- A page that hosts several modules (HUD tabs) attaches a module's editor when its navigation asks.
+local Hooks = dofile(root .. "/tools/tests/editor_shell_hooks.lua")
+local attachAFK = ID == "afkScreen" and Hooks.DeferAFK(P, mod, resolvers)
 local ui = assert(Nav.ui or Nav.Ui(true), "the page did not attach the editor navigation")
 if ID == "nameplates" and M.NavigateMenu then
     local workspace = P.NameplatesWorkspace
@@ -1310,7 +1311,7 @@ end
 mod.adapter.SelectInPreview = selectInPreview
 
 ------------------------------------------------------------------ (i)-(p) pass-4 hooks
-local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod = mod, ui = ui, Nav = Nav, Registry = Registry,
+local landed = Hooks.Run({ mod = mod, ui = ui, Nav = Nav, Registry = Registry,
     Rows = Rows, Inspector = Inspector, AllSettings = AllSettings, P = P, mw = mw, Check = Check, Click = Click,
     SetScope = SetScope, RowOf = RowOf, scopes = scopes, global = global, OpenAll = OpenAll, resolvers = resolvers })
 
@@ -1347,11 +1348,10 @@ assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, 
     Check = Check, label = ID })
 
 ------------------------------------------------------------------ (vi) the view onto a picked part
--- On the pages whose preview zooms and pans (editor_view_checks.lua); then All settings' sections (editor_all_settings_checks.lua).
 local ViewOf, viewKey = assert(loadfile(root .. "/tools/tests/editor_view_checks.lua"))({ P = P, ui = ui, mod = mod,
     panel = panel, Check = Check, ID = ID })
 assert(loadfile(root .. "/tools/tests/editor_all_settings_checks.lua"))(env, P, mod, ui, Check, ID, OpenAll, scopes)
-
+if attachAFK then attachAFK() end
 ------------------------------------------------------------------ (vii) maximize, then restore
 -- Maximize builds a second copy of the page; Restore shows the first again. The parts list, the inspector
 -- and the page's fit then drive the copy on screen, not the hidden one.

@@ -315,6 +315,49 @@ local function SyncCheck(t, sync)
 end
 
 local Hooks = { SYNC = SYNC, SyncCheck = SyncCheck }
+-- Exercise the shared inspector, chips and folds before AFK replaces the two
+-- columns. Then attach the real preset editor and repeat navigation on it.
+function Hooks.DeferAFK(P, mod, resolvers)
+    local editor, page, shell, holder = P.AFKEditor
+    local attach, header = editor.Attach, editor.Header
+    editor.Attach = function(owner, ui) page, shell = owner, ui end
+    editor.Header = function(_, bar) holder = bar end
+    local ui = mod.nav.Ui(true)
+    editor.Attach, editor.Header = attach, header
+    assert(ui and ui == shell and page and holder, "AFK did not mount its own editor and header")
+    return function()
+        attach(page, ui)
+        local ed = assert(ui.afkEditor)
+        header(ed, holder)
+        local choose = P.HUDMenu.Choose
+        local resolve = assert(P.HM.GetMissingSectionResolver(page.ctx.entry))
+        local target = assert(resolvers["MSUF_Suite.HUDOverflowAction"])
+        local id, focus = target(mod.page, { settingKey = "msufsuite.afkScreen.layout" })
+        assert(id == mod.page and focus.sectionId == "suite_hud_afkScreen_afk_shown", "AFK layout lost its section")
+        choose(page, "all")
+        assert(resolve(focus.sectionId) == ed.list and ed.list:IsVisible(), "AFK layout did not reach the preset tiles")
+        choose(page, "all")
+        assert(resolve("suite_hud_afkScreen_module") == ed.contents and ed.enabled:IsVisible(), "saved AFK link missed the editor")
+        choose(page, "objectives")
+        local search = P.EditorRegistry.Module("objectives").search.Api()
+        local entry, found = assert(mod.search.EntryFor("layout"))
+        for _, hit in ipairs(search.Query(entry.label).otherKinds) do
+            if hit.hudModule == mod and hit.key == "layout" then found = hit end
+        end
+        assert(found and search.Open(found) and page.selected == mod.id, "HUD page search missed the AFK layout")
+        local width, height = ui.body:GetWidth(), ui.body:GetHeight()
+        for _, w in ipairs({ 1472, 1200, 1072, 996, 916, 900, 760, 612 }) do
+            ui.body:SetSize(w, 624)
+            ui:Layout()
+            assert(not ui.elementPanel:IsShown() and not ui.inspector:IsShown(), "AFK showed a generic editor column")
+            assert(ed.list:IsVisible() and ed.contents:IsVisible() and ed.style:IsVisible(), "AFK lost a column at " .. w)
+            assert(ed.tiles[P.Get(mod.id, "layout")].stripe:IsVisible(), "AFK search did not show the selected preset")
+        end
+        ui.body:SetSize(width, height)
+        ui:Layout()
+    end
+end
+
 function Hooks.Run(t)
     local mod, ui, Nav, Registry, Rows, Inspector = t.mod, t.ui, t.Nav, t.Registry, t.Rows, t.Inspector
     local P, mw, Check, Click, SetScope, RowOf = t.P, t.mw, t.Check, t.Click, t.SetScope, t.RowOf
