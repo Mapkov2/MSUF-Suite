@@ -134,7 +134,10 @@ end
 
 -- RestorePlate of a plain plate: only its name was styled.
 function Names.RestorePlain(uf, keepUnit, recycled)
-    if not keepUnit then private.UnitKinds[uf] = nil end
+    if not keepUnit then
+        private.UnitKinds[uf] = nil
+        if M.extras then private.EasyFeatures.Restore(uf, true) end
+    end
     if private.Status.Restore then private.Status.Restore(uf) end
     private.Layout.Restore(uf, recycled)
     if keepUnit then private.NameText.Suspend(uf) else private.NameText.Release(uf) end

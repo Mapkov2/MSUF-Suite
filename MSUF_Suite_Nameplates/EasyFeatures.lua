@@ -439,9 +439,9 @@ end
 function Features.Restore(uf, removed)
     local state = states[uf]
     private.TargetResource.Restore(uf, removed)
-    if not state then return end
     if removed and selected.target == uf then selected.target = nil end
     if removed and selected.focus == uf then selected.focus = nil end
+    if not state then return end
     if not state.enabled and not restores[uf] then return end
     state.enabled = false
     if not Mutable(state) then

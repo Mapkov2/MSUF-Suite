@@ -127,7 +127,7 @@ local function RGB(hex)
     if hex == "lost" then return .85, .05, .1 end
     return hex, 0, 0
 end
-local NS = { NameplateStyle = Style, Client = {}, Finite = Finite, RGB = RGB, IsSecret = function(value) return not Public(value) end,
+local NS = { NameplateStyle = Style, Client = {}, Finite = Finite, Public = Public, RGB = RGB, IsSecret = function(value) return not Public(value) end,
     InCombat = function() return combat end,
     IsCombatLocked = function() return true end, Safety = {
     IsForbidden = function(frame) return frame.forbidden end,
@@ -551,6 +551,58 @@ do
     module.config[frameKey], module.config[nameKey] = nil, nil
     private.EasyFeatures, Style.PaintBorder, NS.Public = mocked, Nothing, nil
     instance, grouped, tank = oldInstance, true, true
+end
+
+-- Blizzard hands the plate frame of a target that left the screen to another
+-- unit. The target and focus pattern must not go along, also when the plate
+-- showed its name only or its plate type carries no skin.
+do
+    local features, getPlates, resolve = private.EasyFeatures, C_NamePlate.GetNamePlates, NS.ResolveTexture
+    Component("TargetResource", "Configure Attach Restore Selection Disable")
+    private.Mouseover.IsHovered = function() return false end
+    NS.ResolveTexture = function(key) return key ~= "" and key or nil end
+    private.SlantedHealth.AcquireOverlay = function(_, health, _, create)
+        health.pattern = create(health)
+        health.pattern.SetTexture = Nothing
+        return health.pattern
+    end
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/EasyFeatures.lua"))("nameplates", private)
+    C_NamePlate.GetNamePlates = function() return {} end
+    module.config.enemyTargetPatternTexture, module.config.enemyFocusPatternTexture = "stripes", "stripes"
+    module.active = true
+    module:Enable()
+    local function Added(unit, frame, friendly, nameOnly, selection)
+        frame.isFriend, frame.isPlayer, frame.showOnlyName, frame.unit = friendly, friendly, nameOnly, unit
+        units[unit] = { plate = { UnitFrame = frame, unitToken = unit }, level = 90, classification = "normal", friendly = friendly }
+        if selection then units[selection] = units[unit] end
+        Event("NAME_PLATE_UNIT_ADDED", unit)
+    end
+    local function Removed(unit) Event("NAME_PLATE_UNIT_REMOVED", unit) units[unit].plate = nil end
+    local function PatternShown(frame)
+        local pattern = frame.HealthBarsContainer.healthBar.pattern
+        return pattern ~= nil and pattern.shown
+    end
+    for selection, event in pairs({ target = "PLAYER_TARGET_CHANGED", focus = "PLAYER_FOCUS_CHANGED" }) do
+        for case, nameOnly in pairs({ ["names-only"] = true, unstyled = false }) do
+            module.config.friendly = nameOnly
+            module:Refresh()
+            local shared, other = NewUnitFrame(true, false), NewUnitFrame(false, false)
+            Added("nameplate21", shared, true, nameOnly, selection)
+            Event(event)
+            Removed("nameplate21")
+            Added("nameplate22", shared, false)
+            assert(not PatternShown(shared), "the " .. selection .. " pattern of a " .. case .. " plate moved to the next unit")
+            Added("nameplate23", other, false, nil, selection)
+            assert(PatternShown(other) and not PatternShown(shared), "a new " .. selection .. " after a " .. case .. " plate got no pattern")
+            Removed("nameplate22")
+            Removed("nameplate23")
+        end
+        units[selection] = nil
+    end
+    module:Disable()
+    module.config.friendly, module.config.enemyTargetPatternTexture, module.config.enemyFocusPatternTexture = true, nil, nil
+    module.extras, private.EasyFeatures = nil, features
+    C_NamePlate.GetNamePlates, NS.ResolveTexture = getPlates, resolve
 end
 -- The native driver can handle the raw event after the Suite, including at
 -- the upper end of Forever's public token pool. No targeting or retry fires.
