@@ -188,6 +188,36 @@ assert(W.S.Set("bags", "hideSearchBar", false))
 W.Settle()
 assert(box:IsShown() and box:GetText() == "" and view.filterButton:GetText() == "Filters", "bag search did not restore")
 
+-- The search builder: a filter moved to another field keeps what that field can take.
+local editor, showMenu, choices = W.P.QueryEditor, W.P.BagFilterMenu.Show, nil
+W.P.BagFilterMenu.Show = function(_, build)
+    choices = {}
+    build(nil, { CreateTitle = function() end,
+        CreateButton = function(_, label, callback) choices[label] = callback end })
+end
+for _, move in ipairs({
+    { "exp:midnight", "Item level", "level>=300", typed = "300" }, { "!exp:midnight", "Item level", "!level>=300", typed = "300" },
+    { "exp:midnight", "Expansion", "exp:midnight" }, { "exp<10", "Item level", "level<10" },
+    { "!exp=9-11", "Count", "!count=9-11" }, { "level=300", "Expansion", "exp=300" },
+}) do
+    box:SetText(move[1])
+    editor.Open(box)
+    local row = editor.rows[2]
+    W.Insecure(row.field:GetScript("OnClick"), row.field)
+    W.Insecure(assert(choices[move[2]], "the builder offers no field " .. move[2]))
+    if move.typed then
+        assert(row.value:GetText() == "" and not editor.apply:IsEnabled(), "an expansion name stayed in a number field")
+        row.value:SetText(move.typed)
+        W.Insecure(row.value:GetScript("OnTextChanged"), row.value, true)
+    end
+    assert(editor.current == move[3] and editor.apply:IsEnabled(),
+        move[1] .. " moved to " .. move[2] .. ": " .. tostring(editor.current) .. " ~= " .. move[3])
+    editor.Close()
+end
+W.P.BagFilterMenu.Show = showMenu
+box:SetText("")
+W.Settle()
+
 local native = W.NativeSearch
 assert(W.S.Set("bags", "inventoryView", W.NS.BagsView.BLIZZARD_GRID))
 W.Settle()

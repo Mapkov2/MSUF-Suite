@@ -52,8 +52,9 @@ end
 -- Changes a filter's field in place: its parent keeps the same table.
 local function SetField(term, field)
     local fresh = Tree.Term(field, nil, nil, term.negate)
-    local before = Tree.byField[term.field]
-    if before and Tree.byField[field].kind == before.kind and before.kind ~= "flag" then
+    local before, after = Tree.byField[term.field], Tree.byField[field]
+    -- An expansion's name is no value for a field that takes numbers only.
+    if before and after.kind == before.kind and before.kind ~= "flag" and (term.op ~= "name" or after.named) then
         fresh.value = term.value
         if before.kind == "number" then fresh.op = term.op end
     end
