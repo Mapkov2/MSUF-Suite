@@ -38,7 +38,8 @@ local function CollectibleTarget(trackableType, trackableID)
 end
 
 -- An achievement or profession target opens its own window, anything else the
--- map of the trackable.
+-- map: this runs only without Blizzard's header (O.CollectibleMapHeader) and
+-- shows the player's zone.
 local function OpenCollectible(trackableID, trackableType)
     local targetType, targetID = CollectibleTarget(trackableType, trackableID)
     local targets = Enum.ContentTrackingTargetType
@@ -47,7 +48,7 @@ local function OpenCollectible(trackableID, trackableType)
     elseif targetType == targets.Profession then
         OpenProfession(targetID)
     else
-        ContentTrackingUtil.OpenMapToTrackable(trackableType, trackableID)
+        S.ShowPanel("worldMap")
     end
 end
 
@@ -67,6 +68,26 @@ function O.ContentPanelButton(button)
     local targets = Enum.ContentTrackingTargetType
     if targetType == targets.Profession then return S.PanelButton("professions") end
     if targetType ~= targets.Achievement then return S.PanelButton("worldMap") end
+end
+
+-- Blizzard's own header of a collectible whose click opens the map of its
+-- target (O.RowPreClick). ContentTrackingUtil.OpenMapToTrackable called from
+-- here would write the map's id in this addon's call (see OpenQuestWindow).
+function O.CollectibleMapHeader(button)
+    local trackableType, trackableID = button.contentType, button.contentID
+    local targetType = CollectibleTarget(trackableType, trackableID)
+    local targets = Enum.ContentTrackingTargetType
+    if targetType == targets.Achievement or targetType == targets.Profession then return nil end
+    local header, block = O.NativeBlockHeader(AdventureObjectiveTracker,
+        ContentTrackingUtil.MakeCombinedID(trackableType, trackableID))
+    if not header then return end
+    local kind, id = block.trackableType, block.trackableID
+    if not Public(kind) or kind ~= trackableType or not Public(id) or id ~= trackableID then return end
+    if O.Read(header.IsEnabled, header) ~= true then return end
+    local constrained = header:HasAccessConstraints()
+    if not Public(constrained) or constrained ~= false then return end
+    local forbidden = header:HasAnyForbiddenAspects(Enum.ForbiddenAspect.ScriptedInput)
+    if Public(forbidden) and forbidden == false then return header end
 end
 
 local OPEN = { travelersLog = OpenTravelersLog, endeavors = OpenEndeavor, collectibles = OpenCollectible }

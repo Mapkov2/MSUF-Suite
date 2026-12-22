@@ -113,10 +113,10 @@ end
 -- (S.GamepadUI) a click that would open a Blizzard window or menu from the
 -- Suite's code clicks Blizzard's own button from the template's handler
 -- instead (out of combat, as the template acts), with the same mouse button.
--- Without the Gamepad UI a left click on the header or on a quest row goes
--- the same way (the quest log and a quest's details must open from Blizzard's
--- own code, see OpenQuestWindow); right clicks and every other row stay with
--- the Suite. The native tracker
+-- Without the Gamepad UI a left click on the header, on a quest row or on a
+-- collectible that opens the map goes the same way (they must open from
+-- Blizzard's own code, see OpenQuestWindow); right clicks and every other row
+-- stay with the Suite. The native tracker
 -- stays shown at alpha 0 (Objectives.lua), so its blocks exist for the
 -- quests it tracks, and their block headers answer as on Blizzard's tracker
 -- (OnBlockHeaderClick, upstream/forever Blizzard_ObjectiveTracker; Blizzard's
@@ -143,6 +143,16 @@ local function TaskHeaderAnswers(module, questID, mouseButton)
     return not threat and Read(QuestUtils_IsQuestWatched, questID) == true
 end
 
+-- The header of the block a native module shows for id, and that block.
+local function NativeBlockHeader(module, id)
+    local block = module and module:GetExistingBlock(id)
+    if not S.Public(block) or not block then return end
+    local used, header = block.used, block.HeaderButton
+    if not S.Public(used) or not used or not S.Public(header) or not header or NS.Safety.IsForbidden(header) then return end
+    if Read(header.IsShown, header) == true then return header, block end
+end
+O.NativeBlockHeader = NativeBlockHeader
+
 local function NativeQuestHeader(row, mouseButton)
     local questID = row.questID
     if not Finite(questID) then return nil end
@@ -150,9 +160,8 @@ local function NativeQuestHeader(row, mouseButton)
     local modules = task and { WorldQuestObjectiveTracker, BonusObjectiveTracker }
         or { QuestObjectiveTracker, CampaignQuestObjectiveTracker }
     for _, module in ipairs(modules) do
-        local block = module and module:GetExistingBlock(questID)
-        local header = block and block.used and block.HeaderButton
-        if header and header:IsShown() and (not task or TaskHeaderAnswers(module, questID, mouseButton)) then
+        local header = NativeBlockHeader(module, questID)
+        if header and (not task or TaskHeaderAnswers(module, questID, mouseButton)) then
             return header
         end
     end
@@ -220,12 +229,15 @@ function O.RowPreClick(row, mouseButton)
             elseif mouseButton == "RightButton" then
                 target = NativeQuestHeader(row, mouseButton)
             end
-        elseif mouseButton == "LeftButton" and not WatchTogglePressed()
-            and (row.kind == "header" or Finite(row.questID)) then
-            -- Without the Gamepad UI only the quest log and a quest's details
-            -- go to Blizzard's button; every other row keeps the Suite's own
-            -- click and menu.
-            target = WindowButton(row)
+        elseif mouseButton == "LeftButton" and not WatchTogglePressed() then
+            -- Without the Gamepad UI only the quest log, a quest's details and
+            -- a collectible's map go to Blizzard's button; every other row
+            -- keeps the Suite's own click and menu.
+            if row.kind == "header" or Finite(row.questID) then
+                target = WindowButton(row)
+            elseif row.group == "collectibles" and Finite(row.contentID) then
+                target = O.CollectibleMapHeader(row)
+            end
         end
     end
     row:SetAttribute("type", target and "click" or nil)

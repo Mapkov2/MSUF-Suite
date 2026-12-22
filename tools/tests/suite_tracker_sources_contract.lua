@@ -100,7 +100,13 @@ CreateFrame = function(_, _, parent, template)
         -- The client template handles the action before addon post-hooks.
         frame.OnClick = function(button, mouseButton)
             local action = button:GetAttribute("type")
-            if action == "click" then button:GetAttribute("clickbutton"):Click(mouseButton or "LeftButton") end
+            if action == "click" then
+                local delegate = button:GetAttribute("clickbutton")
+                if not delegate.HasAccessConstraints or (not delegate:HasAccessConstraints()
+                    and not delegate:HasAnyForbiddenAspects(Enum.ForbiddenAspect.ScriptedInput)) then
+                    delegate:Click(mouseButton or "LeftButton")
+                end
+            end
         end
     elseif template == "UIWidgetContainerTemplate" then
         function frame:RegisterForWidgetSet(id)
@@ -185,7 +191,7 @@ C_ContentTracking = {
 ContentTrackingUtil = {
     IsContentTrackingEnabled = function() return world.trackingEnabled end,
     MakeCombinedID = function(trackableType, id) return id * 1000 + trackableType end,
-    OpenMapToTrackable = function(trackableType, id) opened.map = { trackableType, id } end,
+    OpenMapToTrackable = function() error("the Suite wrote the world map's id from its own call") end,
 }
 C_SuperTrack = {
     GetSuperTrackedQuestID = function() return 0 end,
@@ -249,7 +255,7 @@ function UIWidgetObjectiveTracker:MarkDirty() end
 ------------------------------------------------------------------ the Suite's side
 local secret = {}
 local suite = { Client = { isMainline = true, isForever = forever }, Suite = { instances = {}, catalog = {}, editMode = false },
-    Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
+    Safety = { IsForbidden = function(frame) return frame.unusable == "forbidden" end }, IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,
     HUDTextArgs = function() end, Shape = { Family = function() return "square" end } }
@@ -293,6 +299,8 @@ S.Install = function(id, module) S.instances[id] = module end
 S.Config = function(id) return S.instances[id].config end
 S.GamepadUI = function() return gamepad end
 S.CanOpenNativeWindow = function() return not combat and not gamepad end
+S.ShowPanel = function(panel) opened.panel = panel return true end
+S.PanelButton = function() return nil end
 S.Print = function(text) opened.notice = text end
 S.ContextMenu = function(owner, build)
     local function Menu()
@@ -506,7 +514,10 @@ assert(helm.questID == nil and helm.achievementID == nil and helm.contentID == 9
 assert(Entry("zone", 0).mouse == false and Entry("zone", 0).contentID == nil, "the zone widgets answer clicks")
 
 ------------------------------------------------------------------ clicks
-local function Click(row, button) row.OnClick(row, button or "LeftButton") end
+local function Click(row, button)
+    if row.PreClick then row.PreClick(row, button or "LeftButton") end
+    row.OnClick(row, button or "LeftButton")
+end
 
 if not forever then
     local log = Entry("travelersLog", 701)
@@ -542,13 +553,66 @@ if not forever then
     lastMenu.buttons["Stop tracking"]()
     assert(removed.task == 55, "the menu did not stop tracking the task")
 end
+-- A map target opens from Blizzard's own block header (AdventureObjectiveTracker).
+Enum.ForbiddenAspect = { ScriptedInput = 64 }
+local blocks, headerClicks = {}, 0
+AdventureObjectiveTracker = { GetExistingBlock = function(_, id) return blocks[id] end }
+local function Block(trackableType, id)
+    local block = { used = true, trackableType = trackableType, trackableID = id, HeaderButton = Widget() }
+    function block.HeaderButton:HasAccessConstraints() return self.unusable == "constrained" end
+    function block.HeaderButton:HasAnyForbiddenAspects(aspect)
+        assert(aspect == Enum.ForbiddenAspect.ScriptedInput)
+        return self.unusable == "scripted"
+    end
+    function block.HeaderButton:IsEnabled() return self.unusable ~= "disabled" end
+    function block.HeaderButton:Click(button)
+        if not self:IsEnabled() then return end
+        assert(button == "LeftButton")
+        headerClicks, opened.map = headerClicks + 1, { block.trackableType, block.trackableID }
+    end
+    blocks[id * 1000 + trackableType] = block
+    return block
+end
+local helmBlock = Block(types.Appearance, 9001)
 Click(helm)
-assert(opened.map and opened.map[1] == types.Appearance and opened.map[2] == 9001, "a vendor collectible did not open its map")
+assert(headerClicks == 1 and opened.map[1] == types.Appearance and opened.map[2] == 9001 and not opened.panel,
+    "a vendor collectible did not open its map from Blizzard's header")
+-- Without a header that shows this collectible the map opens on the player's zone.
+for _, case in ipairs({ { "used", nil, true }, { "trackableID", 9002, 9001 }, { "trackableType", types.Mount, types.Appearance } }) do
+    helmBlock[case[1]], opened.panel = case[2], nil
+    Click(helm)
+    assert(headerClicks == 1 and opened.panel == "worldMap", "a block with a wrong " .. case[1] .. " took the click")
+    helmBlock[case[1]] = case[3]
+end
+helmBlock.HeaderButton:Hide()
+opened.panel = nil
+Click(helm)
+assert(headerClicks == 1 and opened.panel == "worldMap", "a hidden header took the click")
+helmBlock.HeaderButton:Show()
+for _, state in ipairs({ "constrained", "scripted", "disabled", "forbidden" }) do
+    helmBlock.HeaderButton.unusable, opened.panel = state, nil
+    Click(helm)
+    assert(headerClicks == 1 and opened.panel == "worldMap", "lost the fallback for a " .. state .. " header")
+end
+helmBlock.HeaderButton.unusable = nil
+for _, key in ipairs({ "used", "trackableID", "trackableType", "HeaderButton" }) do
+    local previous = helmBlock[key]
+    helmBlock[key], opened.panel = secret, nil
+    Click(helm)
+    assert(headerClicks == 1 and opened.panel == "worldMap", "a restricted " .. key .. " took the click")
+    helmBlock[key] = previous
+end
+combat, opened.panel, opened.notice = true, nil, nil
+Click(helm)
+assert(headerClicks == 1 and not opened.panel and opened.notice == "restricted", "a collectible opened the map in combat")
+combat = false
+Block(types.Mount, 12)
 Click(Entry("collectibles", 12001))
-assert(opened.achievement == 6006, "an achievement target did not open the achievement")
+assert(opened.achievement == 6006 and headerClicks == 1, "an achievement target did not open the achievement")
 world.targets[types.Mount * 1000 + 12].targetType, world.targets[types.Mount * 1000 + 12].targetID = targets.Profession, 321
 Click(Entry("collectibles", 12001))
-assert(opened.profession == 321 and opened.error == "Cannot open the profession", "a failed profession open is not reported")
+assert(opened.profession == 321 and opened.error == "Cannot open the profession" and headerClicks == 1,
+    "a failed profession open is not reported")
 Click(helm, "RightButton")
 assert(lastMenu.buttons[1] == "View in collection" and lastMenu.buttons[2] == "Stop tracking",
     "an appearance menu lacks Blizzard's two entries")
@@ -562,7 +626,8 @@ assert(#lastMenu.buttons == 1 and lastMenu.buttons[1] == "Stop tracking", "a mou
 watchToggle = true
 removed.content = nil
 Click(helm)
-assert(removed.content and removed.content[2] == 9001, "the watch-toggle click did not stop tracking the collectible")
+assert(removed.content and removed.content[2] == 9001 and headerClicks == 1,
+    "the watch-toggle click did not stop tracking the collectible")
 watchToggle = false
 
 ------------------------------------------------------------------ events refresh their own sources
