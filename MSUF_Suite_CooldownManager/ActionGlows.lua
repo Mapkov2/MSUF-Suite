@@ -337,9 +337,10 @@ local function InitPrimary(rec, button)
     if rec.mode == ACTION_GLOW.STACKS then
         BridgeStack(rec, part, rec.ov, level)
     else
-        part.glow = NewGlow(button, button, level)
+        part.gate = Draw.NewGate(button)
+        part.glow = NewGlow(button, part.gate.frame, level)
         ApplyGlow(rec, part, rec.ov, false)
-        ApplyCombatGate(part.glow, part.gOn, false)
+        ApplyCombatGate(part.gate, part.gOn, false)
         part.bound = true
     end
     if rec.shows then BindDisplay(rec, part) end
@@ -376,14 +377,9 @@ local function StyleBridge(rec)
         StyleDisplay(rec, part)
         BindText(rec, part)
     end
-    if part.glow then
-        ApplyGlow(rec, part, rec.ov, false)
-        ApplyCombatGate(part.glow, part.gOn, false)
-    end
-    if part.stack then
-        ApplyStack(rec, part, rec.ov, false)
-        ApplyCombatGate(part.stack.glow, part.stack.on, false)
-    end
+    if part.glow then ApplyGlow(rec, part, rec.ov, false) end
+    if part.stack then ApplyStack(rec, part, rec.ov, false) end
+    ApplyCombatGate(part.gate, part.gOn or part.stack and part.stack.on, false)
     return true
 end
 

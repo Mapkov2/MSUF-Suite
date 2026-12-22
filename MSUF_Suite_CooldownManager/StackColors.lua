@@ -133,7 +133,7 @@ local function ApplyStack(rec, part, entry, dry)
         sensor.frame:Hide()
         sensor.enabled = false
         -- An idle sensor's glow holds no combat state driver.
-        Glows.ApplyCombatGate(sensor.part.stack.glow, false, false)
+        Glows.ApplyCombatGate(sensor.part.gate, false, false)
         return false
     end
     local ids, filter = rec.ids[part.pos], rec.filter[part.pos]
@@ -163,8 +163,7 @@ local function ApplyStack(rec, part, entry, dry)
         sensor.unit, sensor.filter = rec.unit, filter
     end
     if draw.ApplyStack(rec, sensor.part, ov, dry) then return true end
-    local glow = sensor.part.stack
-    if draw.ApplyCombatGate(glow.glow, glow.on, dry) then return true end
+    if draw.ApplyCombatGate(sensor.part.gate, sensor.part.stack.on, dry) then return true end
     if not sensor.enabled then
         if dry then return true end
         sensor.frame:SetEnabled(true)

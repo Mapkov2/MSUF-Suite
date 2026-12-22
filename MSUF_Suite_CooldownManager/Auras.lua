@@ -453,6 +453,7 @@ function Auras.SetBarMouse(slot, on)
     local hidden = on ~= true or nil
     if unseen[slot] == hidden then return end
     unseen[slot] = hidden
+    C.MissingGlowGate()
     local fams = live[slot]
     if not fams then return end
     for _, rec in pairs(fams.aura) do Show(rec) end

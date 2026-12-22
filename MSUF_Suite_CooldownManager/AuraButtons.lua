@@ -492,8 +492,8 @@ local function ApplyEntry(rec, part, entry, dry)
             cd:SetDrawSwipe(mode ~= HIDDEN_SWIPE)
         end
     end
-    if part.glow and (ApplyGlow(rec, part, ov, dry) or ApplyCombatGate(part.glow, part.gOn, dry)) then return true end
-    if part.stack and (ApplyStack(rec, part, ov, dry) or ApplyCombatGate(part.stack.glow, part.stack.on, dry)) then return true end
+    if part.gate and (part.glow and ApplyGlow(rec, part, ov, dry) or part.stack and ApplyStack(rec, part, ov, dry)
+        or ApplyCombatGate(part.gate, part.gOn or part.stack and part.stack.on, dry)) then return true end
     -- The pandemic window: only a new bar look (pGen) or spell choice writes.
     if part.pan and (part.pGen ~= rec.pGen or part.pWant ~= ov.pandemic) and ApplyPandemic(rec, part, ov, dry) then return true end
     -- Border, fill and name where entries choose one (rec.looks) or it still shows (part.looked).
@@ -584,8 +584,9 @@ local function NewPart(rec, button, k)
     -- Glows over the icon, fill, colour and markers; text above the glows.
     local level = base + LEVEL.glow
     if rec.pandemic then part.pan = NewPandemic(button, level, part.icon, rec.panLines) end
-    if rec.glow then part.glow = NewGlow(button, button, level, part.icon, nil, rec.glowLines) end
-    if rec.stack then part.stack = NewStack(button, level, rec.glowLines, rec.swap and part.icon) end
+    if rec.glow or rec.stack then part.gate = Glows.NewGate(button) end
+    if rec.glow then part.glow = NewGlow(button, part.gate.frame, level, part.icon, nil, rec.glowLines) end
+    if rec.stack then part.stack = NewStack(button, part.gate.frame, level, rec.glowLines, rec.swap and part.icon) end
     -- Stacks and countdown (with the name) on two frames above the glows,
     -- stacks on top until the entry's Text on top says otherwise.
     local stacks = Child("Frame", button)
@@ -644,8 +645,10 @@ end
 -- Builds and styles every region of a button as its descendant, binds last
 -- (bound regions are sealed) and keeps our state in our own table, never on
 -- the button. Its part joins rec.parts, the buttons restyles reach.
-local function Adopt(rec, button, k)
+-- late: built after its batch, so Blizzard may have given it its aura.
+local function Adopt(rec, button, k, late)
     local part = NewPart(rec, button, k)
+    part.late = late
     button:SetMouseClickEnabled(false)
     button:SetTooltipAnchorPoint("ANCHOR_BOTTOMRIGHT")
     -- Slots are outside the flow layout: they follow their cell or icon.
@@ -698,7 +701,7 @@ local function AdoptWoken()
             return
         end
         woken[i] = nil
-        Adopt(shell.rec, shell.button, shell.pos)
+        Adopt(shell.rec, shell.button, shell.pos, true)
     end
 end
 AuraButtons.AdoptWoken = AdoptWoken
@@ -765,7 +768,7 @@ function AuraButtons.Finish(rec)
         local shell = waiting[i]
         if not (Quiet() and Open(shell.button)) then return false end
         waiting[i] = nil
-        Adopt(rec, shell.button, shell.pos)
+        Adopt(rec, shell.button, shell.pos, true)
     end
     rec.waiting = nil
     return true

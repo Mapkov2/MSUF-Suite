@@ -51,25 +51,14 @@ end
 ------------------------------------------------------------------ glows
 -- One glow on an aura button, built in initializeFrame: a flipbook texture
 -- for styles 1 and 2 and four edges on their own frame for 3 (pulsing) and
--- 4 (still). Both loops run in C. The flipbook rests at alpha 0 and only
--- its loop lifts it, so a stopped loop never shows the whole sheet. 12.1.5
--- and Forever play the loops each time the button shows and stop them when
--- it hides (AddAuraShownAnimation); 12.1.0 has only the start given here.
+-- 4 (still). Every loop runs in C, and only the painted style's (Animate).
+-- The flipbook rests at alpha 0 and only its loop lifts it, so a stopped
+-- loop never shows the whole sheet.
 -- anchor: the region its shaped rings go around (an aura button's icon).
--- pandemic: the pandemic window's glow (NewPandemic), without a combat
--- gate; 12.1.5 and Forever play its loops while the aura is inside its
--- window (AddPandemicActiveAnimation), 12.1.0 gets the start.
--- lines: the container's region set asks for Pixel or Autocast; their
--- loops bind here with the glow's own (a sealed button takes no new ones).
+-- pandemic: the pandemic window's glow (NewPandemic).
+-- lines: the container's region set asks for Pixel or Autocast.
 local function NewGlow(button, parent, level, anchor, pandemic, lines)
-    -- This independent native visibility gate never reads aura state and
-    -- never requires a Lua mutation of protected descendants in combat.
-    local combatGate
-    if not pandemic then
-        combatGate = Child("Frame", parent)
-        combatGate:SetAllPoints(parent)
-    end
-    local frame = Child("Frame", combatGate or parent)
+    local frame = Child("Frame", parent)
     frame:SetAllPoints(parent)
     frame:SetFrameLevel(level)
     frame:Hide()
@@ -100,28 +89,46 @@ local function NewGlow(button, parent, level, anchor, pandemic, lines)
     pulse:SetLooping("BOUNCE")
     local fade = pulse:CreateAnimation("Alpha")
     fade:SetFromAlpha(1)
-    fade:SetToAlpha(1)
+    fade:SetToAlpha(PULSE_LOW)
     fade:SetDuration(PULSE)
-    local g = { frame = frame, flip = flip, ring = ring, edges = Edges(ring), fade = fade, loop = loop, pulse = pulse,
-        combatGate = combatGate, combatOnly = false, button = button, anchor = anchor }
-    if lines then
-        g.lines = Lines.New(frame, false, level)
-        Lines.Bind(g.lines, button, pandemic)
+    local g = { frame = frame, flip = flip, ring = ring, edges = Edges(ring), loop = loop, pulse = pulse,
+        lines = lines and Lines.New(frame, false, level) or nil, button = button, anchor = anchor, pandemic = pandemic }
+    if pandemic then
+        g.add, g.remove = button.AddPandemicActiveAnimation, button.RemovePandemicActiveAnimation
+    else
+        g.add, g.remove = button.AddAuraShownAnimation, button.RemoveAuraShownAnimation
     end
-    if pandemic and button.AddPandemicActiveAnimation then
-        button:AddPandemicActiveAnimation(loop)
-        button:AddPandemicActiveAnimation(pulse)
-        return g
-    end
-    -- 12.1.0 lacks AddAuraShownAnimation and AddPandemicActiveAnimation:
-    -- the loops play without them.
-    if not pandemic and button.AddAuraShownAnimation then
-        button:AddAuraShownAnimation(loop)
-        button:AddAuraShownAnimation(pulse)
-    end
-    loop:Play()
-    pulse:Play()
     return g
+end
+
+-- The one loop a glow runs: its flipbook's, its pulse, its lines' four or
+-- none (a still border, a glow switched off). 12.1.5 and Forever play every
+-- loop bound to the button each time its aura shows (the pandemic window's:
+-- while the aura is inside it) and stop it afterwards, so only this one is
+-- bound; 12.1.0 binds none and keeps what Lua starts here. A pandemic loop
+-- waits for its window until the button is bound (live: ApplyPandemic);
+-- later, or on a button built after Blizzard showed it (late), the aura may
+-- already be inside it.
+local function Tie(g, call, anim)
+    if anim ~= g.lines then return call(g.button, anim) end
+    for i = 1, 4 do call(g.button, anim[i].group) end
+end
+local function Animate(g, anim)
+    local was = g.anim
+    if was == anim then return end
+    g.anim = anim
+    if was then
+        if g.add then Tie(g, g.remove, was) end
+        was:Stop()
+    end
+    if not anim then return end
+    if g.add then Tie(g, g.add, anim) end
+    if not (g.add and g.pandemic) or g.live then anim:Play() end
+end
+-- A glow switched off keeps nothing running; shown again it paints anew.
+local function Rest(g)
+    g.st = nil
+    Animate(g, nil)
 end
 
 -- The pandemic window, built in initializeFrame: a region Blizzard shows
@@ -138,15 +145,22 @@ local function NewPandemic(button, level, anchor, lines)
     return g
 end
 
--- "All glows only in combat": a secure state driver shows the glow's gate
--- in combat only (a sealed button's descendants refuse Lua in combat). The
--- state driver manager re-reads every driver on each pass, so only a glow
--- that can show (on: its entry uses it) holds one. g.combatOnly is what is
+-- "All glows only in combat": a secure state driver shows a button's gate,
+-- the frame its glow while active and its stack glow share (the pandemic
+-- window has none), in combat only: it never reads aura state, and a sealed
+-- button's descendants refuse Lua in combat. The state driver manager
+-- re-reads every driver on each pass, so only a gate with a glow that can
+-- show (on: its entry uses one) holds one. g.combatOnly is what is
 -- registered now. Registering or unregistering a state driver is protected,
 -- and the gate is a descendant of a sealed aura button, which refuses
 -- tainted Lua while auras are secret, also out of combat (an M+ key, a PvP
 -- match; DenyTaintedAccessWhenAurasAreSecret). Under lockdown or while the
 -- button refuses access the wish waits in parkedGates for FlushGates.
+local function NewGate(button)
+    local frame = Child("Frame", button)
+    frame:SetAllPoints(button)
+    return { frame = frame, button = button, combatOnly = false }
+end
 local parkedGates = {}
 local function Writable(g)
     if IsCombatLocked() then return false end
@@ -168,32 +182,32 @@ local function Gate(g, wanted)
     parkedGates[g] = nil
     g.combatOnly = wanted
     if wanted then
-        RegisterStateDriver(g.combatGate, "visibility", "[combat] show; hide")
+        RegisterStateDriver(g.frame, "visibility", "[combat] show; hide")
     else
-        UnregisterStateDriver(g.combatGate, "visibility")
-        g.combatGate:Show()
+        -- The whole frame: UnregisterStateDriver leaves its empty record in every later pass.
+        UnregisterAttributeDriver(g.frame)
+        g.frame:Show()
     end
 end
 local function ApplyCombatGate(g, on, dry)
     local wanted = on == true and C.state.allGlowsCombat == true and not C.state.preview
-    if dry then return g.combatOnly ~= wanted end
-    Gate(g, wanted)
+    if g.combatOnly == wanted then
+        parkedGates[g] = nil -- an older wish is void
+    elseif dry then
+        return true
+    else
+        Gate(g, wanted)
+    end
     return false
 end
 
--- A retired container's glows hold no state driver (parked under lockdown).
-function AuraGlows.ReleaseGlows(rec)
+-- The glows of a retired container, or only of its entries that left it
+-- (gone), hold no state driver (parked under lockdown).
+function AuraGlows.ReleaseGlows(rec, gone)
     for _, part in ipairs(rec.parts) do
-        for i = 1, 3 do
-            local g
-            if i == 1 then
-                g = part.glow
-            elseif i == 2 then
-                g = part.stack and part.stack.glow
-            else
-                g = part.stackSensor and part.stackSensor.part.stack.glow
-            end
-            if g then Gate(g, false) end
+        if not (gone and rec.on[part.pos]) then
+            if part.gate then Gate(part.gate, false) end
+            if part.stackSensor then Gate(part.stackSensor.part.gate, false) end
         end
     end
 end
@@ -233,7 +247,10 @@ local function PaintGlow(g, style, r, gg, b, lk, edge)
     -- Pixel and Autocast: the lines where the button has them, unless the
     -- icon is shaped (its rings, as a still border, below).
     local lines = g.lines
-    if spec.lines and lines and not g.shape then return Lines.PaintAura(g, spec, r, gg, b, lk) end
+    if spec.lines and lines and not g.shape then
+        Lines.PaintAura(g, spec, r, gg, b, lk)
+        return Animate(g, lines)
+    end
     if lines then lines.frame:Hide() end
     if spec.atlas then
         -- The art's margin is a share of its size: scaled per side, its ring meets every edge (as in Effects.lua).
@@ -249,6 +266,7 @@ local function PaintGlow(g, style, r, gg, b, lk, edge)
         end
         flip:Show()
         g.ring:Hide()
+        Animate(g, g.loop)
     else
         local thick = edge or spec.edge or 2
         if g.shape or g.rings then
@@ -256,9 +274,9 @@ local function PaintGlow(g, style, r, gg, b, lk, edge)
         else
             K.PlaceEdges(g.edges, g.ring, thick * px, r or GOLD[1], gg or GOLD[2], b or GOLD[3], 1)
         end
-        g.fade:SetToAlpha(spec.pulse and PULSE_LOW or 1)
         g.ring:Show()
         g.flip:Hide()
+        Animate(g, spec.pulse and g.pulse or nil)
     end
 end
 
@@ -280,8 +298,10 @@ end
 -- sensor gets its primary's), nil without a swap in the region set. The
 -- swap sits on the button just above its icon (ARTWORK 1): under the swipe,
 -- the edges, the glows and the texts.
-local function NewStack(button, level, lines, icon)
-    local gate = Child("Frame", button)
+-- parent: the button's combat gate (NewGate); the bar and the swap stay
+-- outside it.
+local function NewStack(button, parent, level, lines, icon)
+    local gate = Child("Frame", parent)
     gate:SetFrameLevel(level)
     gate:SetClipsChildren(true)
     gate:Hide()
@@ -358,6 +378,7 @@ local function Lit(part, flag, g, on, style, r, gg, b, lk, edge, dry)
         if dry then return true end
         part[flag] = false
         g.frame:Hide()
+        Rest(g)
         return false
     end
     if shown and Painted(g, style, r, gg, b, lk, edge) then return false end
@@ -374,7 +395,7 @@ end
 local function ApplyGlow(rec, part, ov, dry)
     local on = ov.auraGlow
     if on == nil then on = rec.glowAll end
-    if on ~= true then return Lit(part, "gOn", part.glow, false, nil, nil, nil, nil, nil, nil, dry) end
+    if on ~= true then return part.gOn == true and Lit(part, "gOn", part.glow, false, nil, nil, nil, nil, nil, nil, dry) end
     local style, r, gg, b = GlowSpec(rec, ov)
     return Lit(part, "gOn", part.glow, true, style, r, gg, b, rec.lk, nil, dry)
 end
@@ -388,6 +409,7 @@ local function ApplyPandemic(rec, part, ov, dry)
     local want = ov.pandemic
     local on = want
     if on == nil then on = rec.panAll end
+    part.pan.live = part.bound or part.late
     if Lit(part, "pOn", part.pan, on == true, rec.pStyle, rec.pR, rec.pG, rec.pB, rec.lk, rec.pEdge, dry) then return true end
     part.pGen, part.pWant = rec.pGen, want
     return false
@@ -462,6 +484,7 @@ local function ApplyStack(rec, part, ov, dry)
     if s.on ~= glow then
         s.on = glow
         s.gate:SetShown(glow)
+        if not glow then Rest(s.glow) end
     end
     if s.swapOn ~= swap then
         s.swapOn = swap
@@ -490,16 +513,18 @@ end
 -- gated. icon: a stack-filled bar's primary icon. Its shape is the
 -- container's (a shape builds its own containers), so the swap takes it once.
 local function BridgeStack(rec, part, ov, level, icon)
-    part.stack = NewStack(part.button, level, nil, icon)
+    part.gate = NewGate(part.button)
+    part.stack = NewStack(part.button, part.gate.frame, level, nil, icon)
     local shape = icon and rec.lk.shape
     if shape and shape ~= K.SQUARE then NS.HostBridge.ApplyIconShape(part.button, shape, icon, nil, part.stack.swap) end
     ApplyStack(rec, part, ov, false)
     BindStack(part.button, part.stack)
-    ApplyCombatGate(part.stack.glow, part.stack.on, false)
+    ApplyCombatGate(part.gate, part.stack.on, false)
     part.bound = true
 end
 
 AuraGlows.Edges, AuraGlows.NewGlow, AuraGlows.NewStack, AuraGlows.NewPandemic = Edges, NewGlow, NewStack, NewPandemic
+AuraGlows.NewGate = NewGate
 AuraGlows.ApplyGlow, AuraGlows.ApplyStack, AuraGlows.ApplyCombatGate = ApplyGlow, ApplyStack, ApplyCombatGate
 
 -- A button's icon shape for its glows (lk.shape, from its style pass): the

@@ -341,10 +341,22 @@ BH3("missing", function()
     assert(g.pulse.playing and g.edges[1].shown, "the pulse pulses")
     C.state.allGlowsCombat = true
     E.CombatChanged()
-    assert(not g.shown, "only in combat: hidden outside")
+    assert(not g.shown and not g.pulse.playing, "only in combat: hidden outside, its loop stopped")
     C.state.inCombat = true
     E.CombatChanged()
-    assert(g.shown, "shown in combat")
+    assert(g.shown and g.pulse.playing, "shown in combat")
+    -- A bar of which nothing shows: dark, and lit again with the bar.
+    missing.slot = "buf"
+    B.Placeholders("buf", view, plan, meta, false)
+    C.bars.buf.hidden = true
+    C.MissingGlowGate()
+    assert(not g.shown and not g.pulse.playing, "a hidden bar kept the missing glow's loop")
+    local quiet = writes
+    C.MissingGlowGate()
+    assert(writes == quiet, "an unchanged gate writes nothing")
+    C.bars.buf.hidden = nil
+    C.MissingGlowGate()
+    assert(g.shown and g.pulse.playing, "the bar seen again plays it")
     C.state.inCombat, C.state.allGlowsCombat = false, false
     E.CombatChanged()
     B.Placeholders("buf", view, plan, meta, true)
@@ -364,7 +376,7 @@ BH3("missing-target", function()
     C.bars.buf = { cells = { cellA, cellB } }
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/AuraPlaceholders.lua"))("MSUF_Suite_CooldownManager", P)
     local B = C.AuraButtons
-    local view = { showMissing = false, glowStyle = 4, maxIcons = 0 }
+    local view = { showMissing = false, glowStyle = 3, maxIcons = 0 }
     local meta = { fixed = true, role = "icon", look = "L", lk = { l = 0, r = 1, t = 0, b = 1, bw = 0, px = 1, shape = K.SQUARE } }
     local dot = { key = "d1943", src = "d", unit = "target", ov = { missingGlow = true }, texture = 5, name = "Rupture" }
     local buff = { key = "a2", src = "a", unit = "player", ov = { missingGlow = true }, texture = 6, name = "Buff" }
@@ -387,15 +399,18 @@ BH3("missing-target", function()
     local g, player = C.Diagnostics.MissingGlow(cellA), C.Diagnostics.MissingGlow(cellB)
     local standIn = assert(textures[2])
     assert(not g.shown and not standIn.shown and player.shown, "no target or a friendly target must suppress the DoT ink only")
+    assert(not g.pulse.playing and player.pulse.playing, "a suppressed glow runs no loop")
     attackable = true
     B.TargetMissingChanged()
     assert(g.shown and standIn.shown and player.shown, "a living enemy enables the native DoT stand-in")
+    assert(g.pulse.playing, "and starts its loop")
     local before = writes
     B.TargetMissingChanged()
     assert(writes == before, "an unchanged target health update repainted the stand-in")
     dead = true
     B.TargetMissingChanged()
     assert(not g.shown and not standIn.shown and player.shown, "a dead target retained DoT ink")
+    assert(not g.pulse.playing and player.pulse.playing, "a dead target's glow kept its loop")
     dead = Secret("boolean")
     B.TargetMissingChanged()
     assert(not g.shown and not standIn.shown, "an opaque death state was treated as alive")

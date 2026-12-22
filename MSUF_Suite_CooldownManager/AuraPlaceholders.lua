@@ -382,11 +382,19 @@ AuraButtons.Held = Held
 -- size, clipped at the icon (their halo would show around the active buff);
 -- the edge styles draw its border (Pulse pulses; Pixel and Autocast hold a
 -- still border). Made on first use, kept per cell. "All glows only in
--- combat" shows it in combat only (MissingCombat, the combat edges).
+-- combat" shows it in combat only (MissingCombat, the combat edges); hidden
+-- there, over a target it does not fit or on an unseen bar, it runs nothing.
 local lit = {} -- cell -> its glow frame while one is wanted
-local function Allowed() return not C.state.allGlowsCombat or C.state.inCombat or C.state.preview end
-local function TargetAllows(cell)
-    return not targetHolds[cell] or targetEligible
+local function Light(cell, g)
+    local state, bar = C.state, C.bars[g.slot]
+    local on = (not state.allGlowsCombat or state.inCombat or state.preview) and (not targetHolds[cell] or targetEligible)
+        and not (bar and bar.hidden) and true or false
+    if g.on == on then return end
+    g.on = on
+    g:SetShown(on)
+    local anim = g.anim
+    if not anim then return end
+    if on then anim:Play() else anim:Stop() end
 end
 function AuraButtons.WantsTargetMissing(entry)
     return entry.unit == "target" and not entry.auraHelpful and entry.src ~= "p"
@@ -412,11 +420,9 @@ function AuraButtons.TargetMissingChanged()
     local eligible = EligibleTarget()
     if targetEligible == eligible then return end
     targetEligible = eligible
-    local glow = eligible and Allowed()
     for cell, h in pairs(targetHolds) do
         SetTargetContent(cell, h, eligible)
-        local g = lit[cell]
-        if g then g:SetShown(glow) end
+        if lit[cell] then Light(cell, lit[cell]) end
     end
 end
 local function Paint(g, lk, style, r, gg, b)
@@ -424,8 +430,8 @@ local function Paint(g, lk, style, r, gg, b)
     local w, h, px = lk.w, lk.h, Px()
     if g.st == style and g.r == r and g.g == gg and g.b == b and g.w == w and g.h == h and g.px == px then return end
     g.st, g.r, g.g, g.b, g.w, g.h, g.px = style, r, gg, b, w, h, px
-    g.book:Stop()
-    g.pulse:Stop()
+    if g.anim then g.anim:Stop() end
+    g.on = nil
     if spec.atlas then
         g.flip:SetAtlas(spec.atlas)
         g.flip:SetSize(w * spec.scale, h * spec.scale)
@@ -444,7 +450,7 @@ function Missing(cell, h, entry, view, on)
     local g = h.glow
     if not on then
         if g and lit[cell] then
-            lit[cell] = nil
+            lit[cell], g.on = nil, nil
             if g.anim then g.anim:Stop() end
             g:Hide()
         end
@@ -466,14 +472,12 @@ function Missing(cell, h, entry, view, on)
     g:SetFrameLevel(level)
     g.art:SetFrameLevel(level)
     Paint(g, h.lk, K.GlowSpec(entry.ov or EMPTY, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
-    lit[cell] = g
-    g:SetShown(Allowed() and TargetAllows(cell))
-    if g.anim then g.anim:Play() end
+    lit[cell], g.slot = g, entry.slot
+    Light(cell, g)
 end
--- Combat edges and the "only in combat" switch: lit glows show or hide.
+-- Combat edges, the "only in combat" switch and a bar hidden or seen again.
 function AuraButtons.MissingCombat()
-    local allowed = Allowed()
-    for cell, g in pairs(lit) do g:SetShown(allowed and TargetAllows(cell)) end
+    for cell, g in pairs(lit) do Light(cell, g) end
 end
 C.MissingGlowGate = AuraButtons.MissingCombat
 -- Diagnostics and tests: the glow a cell's stand-in shows (nil: none).

@@ -335,12 +335,14 @@ local function Build(rec, view, n)
             AddEntry(rec, k, entry, filter, set)
         end
     end
+    local gone = false
     for k = 1, #keys do
         if rec.on[k] and mark[k] ~= stamp then
-            rec.on[k] = false
+            rec.on[k], gone = false, true
             Apply(rec, k)
         end
     end
+    if gone then C.AuraGlows.ReleaseGlows(rec, true) end
     local enabled = not rec.friendly or rec.helpfulTarget
     if rec.enabled ~= enabled then
         rec.enabled = enabled

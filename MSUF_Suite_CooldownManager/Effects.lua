@@ -78,25 +78,39 @@ function Effects.Press(entry)
     pulse:Stop()
     pulse:Play()
 end
-local function GlowsAllowed()
-    return not C.state.allGlowsCombat or C.state.inCombat or C.state.preview
+-- An icon's glow and ants share a gate: closed outside a fight ("All glows only in combat") and on a bar of
+-- which nothing shows, it runs no loop. A dark icon's gate may be out of date: it is set as the icon lights.
+local function Seen(icon)
+    local state, entry = C.state, icon.entry
+    if state.preview then return true end
+    if state.allGlowsCombat and not state.inCombat then return false end
+    -- Action buttons carry another icon's entry; a kick mark names its icon.
+    local bar = entry and entry.icon == (icon.owner or icon) and not entry.canvas and bars[entry.slot]
+    return not (bar and bar.hidden)
 end
 local function GlowGate(icon)
-    local gate = icon.effectGate
-    if not gate then
-        gate = S.CreateFrame("Frame", nil, icon)
-        gate:SetAllPoints(icon)
-        gate:SetShown(GlowsAllowed() == true)
-        icon.effectGate = gate
-    end
-    return gate
+    local seen = Seen(icon)
+    if icon.effectsAllowed == seen then return seen end
+    icon.effectsAllowed = seen
+    icon.effectGate:SetShown(seen)
+    local run, anim = seen and "Play" or "Stop", icon.glow and icon.glow.anim
+    if anim then anim[run](anim) end
+    if icon.antsOn then icon.ants.anim[run](icon.ants.anim) end
+    return seen
+end
+Effects.GlowGate = GlowGate
+local function EnsureGate(icon)
+    if icon.effectGate then return icon.effectGate end
+    icon.effectGate = S.CreateFrame("Frame", nil, icon)
+    icon.effectGate:SetAllPoints(icon)
+    return icon.effectGate
 end
 
 ------------------------------------------------------------------ glow frames
 local function EnsureGlow(icon)
     local glow = icon.glow
     if glow then return glow end
-    glow = S.CreateFrame("Frame", nil, GlowGate(icon))
+    glow = S.CreateFrame("Frame", nil, EnsureGate(icon))
     glow:SetAllPoints(icon)
     glow:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.glow)
     glow:Hide()
@@ -214,7 +228,7 @@ local function ShowGlow(icon, style, r, g, b)
     local w, h = icon.w or icon:GetWidth(), icon.h or icon:GetHeight()
     Paint(glow, icon, spec, style, r, g, b, w, h)
     local anim = (spec.atlas and glow.flipAnim) or (glow.linesOn and glow.lines) or (spec.pulse and glow.pulse) or nil
-    if anim then anim:Play() end
+    if GlowGate(icon) and anim then anim:Play() end
     glow.anim = anim
     glow:Show()
     icon.gStyle, icon.gR, icon.gG, icon.gB, icon.gW, icon.gH = style, r, g, b, w, h
@@ -225,11 +239,8 @@ local function HideGlow(icon)
     local glow = icon.glow
     icon.gStyle = nil
     if not glow then return end
-    local anim = glow.anim
-    if anim then
-        glow.anim = nil
-        anim:Stop()
-    end
+    if glow.anim then glow.anim:Stop() end
+    glow.anim = nil
     glow:Hide()
 end
 
@@ -276,7 +287,7 @@ local function EnsureAnts(icon)
     local ants = icon.ants
     if ants then return ants end
     local spec = K.GLOW[K.ASSIST_STYLE]
-    ants = S.CreateFrame("Frame", nil, GlowGate(icon))
+    ants = S.CreateFrame("Frame", nil, EnsureGate(icon))
     ants:SetAllPoints(icon)
     ants:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.assist)
     ants:Hide()
@@ -301,16 +312,16 @@ end
 function Effects.Ants(icon, on)
     on = on and true or false
     if (icon.antsOn or false) == on then return end
-    icon.antsOn = on
     if on then
         local ants = EnsureAnts(icon)
         SizeAnts(icon)
         ants:Show()
-        ants.anim:Play()
+        if GlowGate(icon) then ants.anim:Play() end
     elseif icon.ants then
         icon.ants.anim:Stop()
         icon.ants:Hide()
     end
+    icon.antsOn = on
 end
 
 ------------------------------------------------------------------ tint
@@ -636,7 +647,6 @@ end
 ------------------------------------------------------------------ assisted combat
 local function AssistEntry(entry, spell)
     local on = spell ~= nil and (entry.spell == spell or entry.base == spell or entry.override == spell)
-    on = on and true or false
     if (entry.assistOn or false) == on then return end
     entry.assistOn = on
     local icon = entry.icon
@@ -679,17 +689,10 @@ Effects.RefreshReady = ReadyEntry
 -- Only entries that want a ready glow (Index.ready) are walked; on a combat
 -- edge (edge set) only while those glows wait for combat.
 function Effects.CombatChanged(edge)
-    local allowed = GlowsAllowed() == true
-    for icon in pairs(fxIcons) do
-        local gate = icon.effectGate
-        if gate and icon.effectsAllowed ~= allowed then
-            icon.effectsAllowed = allowed
-            gate:SetShown(allowed)
-        end
+    if not edge or C.state.allGlowsCombat then
+        for icon in pairs(fxIcons) do if icon.gStyle or icon.antsOn then GlowGate(icon) end end
+        C.MissingGlowGate() -- missing buffs' glows (AuraPlaceholders.lua)
     end
-    -- Missing buffs' glows (AuraPlaceholders.lua) follow the same gate.
-    local missing = C.MissingGlowGate
-    if missing then missing() end
     if edge and not C.state.readyGlowCombat then return end
     Walk(C.Index.ready, ReadyEntry)
 end
@@ -720,9 +723,7 @@ local function UnparkGlow(icon)
     if gate then
         glow:SetParent(gate)
     else
-        gate = icon.parkedGate
-        icon.effectGate = gate
-        gate:SetShown(GlowsAllowed() == true)
+        icon.effectGate = icon.parkedGate
     end
     icon.parkedGate = nil
     glow:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.glow)

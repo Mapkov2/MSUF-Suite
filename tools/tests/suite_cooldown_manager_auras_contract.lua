@@ -82,15 +82,19 @@ local tally={made=0,writes=0}
 RegisterStateDriver=function(frame, state, condition)
     assert(not COMBAT and state=="visibility" and condition=="[combat] show; hide",
         "aura combat gates must be registered outside combat")
-    R[frame].combatDriver=condition
+    R[frame].combatDriver,R[frame].driverRecord=condition,true
+    R[frame].drivers=(R[frame].drivers or 0)+1
 end
-UnregisterStateDriver=function(frame, state)
-    assert(not COMBAT and state=="visibility", "aura combat gate teardown in combat")
-    R[frame].combatDriver=nil
+-- SecureStateDriver.lua: without an attribute the frame leaves the manager's
+-- list; UnregisterStateDriver keeps its empty record in every later pass.
+UnregisterAttributeDriver=function(frame, attribute)
+    assert(not COMBAT and attribute==nil, "aura combat gate teardown in combat")
+    R[frame].combatDriver,R[frame].driverRecord=nil,nil
 end
 local Methods,ContainerMethods,ButtonMethods={},{},{}
 local V125_ONLY={SetAuraGroupEnabled=true,SetAuraSlotEnabled=true,SetEditModePreviewEnabled=true,
-    IsEditModePreviewEnabled=true,GetAuraSlotFrame=true,AddAuraShownAnimation=true,AddPandemicActiveAnimation=true}
+    IsEditModePreviewEnabled=true,GetAuraSlotFrame=true,AddAuraShownAnimation=true,AddPandemicActiveAnimation=true,
+    RemoveAuraShownAnimation=true,RemovePandemicActiveAnimation=true}
 local function Sealed(obj)
     local s=R[obj]
     while s do
@@ -427,10 +431,18 @@ function ButtonMethods:SetApplicationBar(bar,opts)
     local b=R[self].bind
     b.appBar,b.appOpts,b.appBinds=bar,SecureCopy(opts),(b.appBinds or 0)+1
 end
+-- A group bound twice is an error (Blizzard_CustomAuraButton.lua AddDisplayElement).
 function ButtonMethods:AddAuraShownAnimation(group)
     Descendant(group,self,"AnimationGroup")
     local b=R[self].bind
-    b.shownAnims=(b.shownAnims or 0)+1
+    assert(not R[group].shownAnim,"display element has already been added")
+    assert(ACCESS==true or not Sealed(self),"a sealed aura button bound a loop")
+    b.shownAnims,R[group].shownAnim=(b.shownAnims or 0)+1,true
+end
+function ButtonMethods:RemoveAuraShownAnimation(group)
+    assert(ACCESS==true or not Sealed(self),"a sealed aura button let go of a loop")
+    local b=R[self].bind
+    if R[group].shownAnim then b.shownAnims,R[group].shownAnim=b.shownAnims-1,nil end
 end
 function ButtonMethods:SetDurationBar(bar,opts) Descendant(bar,self,"StatusBar");R[self].bind.bar,R[self].bind.barOpts=bar,SecureCopy(opts) end
 function ButtonMethods:SetSpellName(fs) Descendant(fs,self,"FontString");R[self].bind.name=fs end
@@ -459,8 +471,14 @@ end
 function ButtonMethods:AddPandemicActiveAnimation(group)
     Descendant(group,self,"AnimationGroup")
     local b=R[self].bind
-    b.panAnims=(b.panAnims or 0)+1
-    R[group].panAnim=true
+    assert(not R[group].panAnim,"display element has already been added")
+    assert(ACCESS==true or not Sealed(self),"a sealed aura button bound a loop")
+    b.panAnims,R[group].panAnim,b.panLoop=(b.panAnims or 0)+1,true,group
+end
+function ButtonMethods:RemovePandemicActiveAnimation(group)
+    assert(ACCESS==true or not Sealed(self),"a sealed aura button let go of a loop")
+    local b=R[self].bind
+    if R[group].panAnim then b.panAnims,R[group].panAnim=b.panAnims-1,nil end
 end
 local ANCHORS={ANCHOR_LEFT=true,ANCHOR_RIGHT=true,ANCHOR_BOTTOMLEFT=true,ANCHOR_BOTTOM=true,ANCHOR_BOTTOMRIGHT=true,
     ANCHOR_TOPLEFT=true,ANCHOR_TOP=true,ANCHOR_TOPRIGHT=true,ANCHOR_CURSOR=true,ANCHOR_NONE=true}
@@ -2525,8 +2543,16 @@ A.SetBarMouse("c2",true)
 assert(bp.shown==true and bt.shown==true and Live("c2","player")==bothP,"shown again with the bar")
 A.SetPreview(true)
 assert(bp.shown==false,"the preview still draws compact entries on their cells")
-A.SetBarMouse("c2",false)
-A.SetBarMouse("c2",true)
+;(function() -- the main chunk has no room for more locals
+    local gate,runs=C.MissingGlowGate,0
+    C.MissingGlowGate=function() runs=runs+1 end
+    A.SetBarMouse("c2",false)
+    A.SetBarMouse("c2",false)
+    assert(runs==1,"a hidden bar's missing glows are told once")
+    A.SetBarMouse("c2",true)
+    assert(runs==2,"the bar seen again lights them")
+    C.MissingGlowGate=gate
+end)()
 assert(bp.shown==false,"showing the bar keeps the preview rule")
 A.SetPreview(false)
 assert(bp.shown==true)
@@ -3068,7 +3094,7 @@ assert(plain.appBar and plain.appOpts.maxApplications==1,"entries without a stac
 local gates=Find(gb,function(_,s) return s.calls.SetClipsChildren~=nil end)
 assert(#gates==1 and Args(gates[1],"SetClipsChildren")[1]==true,"one clipping gate")
 local gate=gates[1]
-assert(R[gate].parent==gb and R[gate].shown==true,"gate shown for N > 0")
+assert(R[R[gate].parent].parent==gb and R[gate].shown==true,"gate shown for N > 0, inside the button's combat gate")
 local plainGate=Find(Acquired(sc2,"g1"),function(_,s) return s.calls.SetClipsChildren~=nil end)[1]
 assert(R[plainGate].shown==false)
 local sbar=bind.appBar
@@ -3112,7 +3138,8 @@ local fw,fh=Args(flip,"SetSize")[1],Args(flip,"SetSize")[2]
 assert(fw<=gw and fh<=gh and fw>w,"the gate holds the whole glow")
 for apps=0,2 do assert(Clears(gate,apps,fw/2),"below N the glow is clipped ("..apps..")") end
 for _,apps in ipairs({3,4,99}) do assert(Holds(gate,apps,fw/2),"from N on the glow is on the icon") end
-assert(bind.shownAnims==2,"12.1.5: the glow loops play with the button")
+assert(bind.shownAnims==1 and R[Child(flip,"AnimationGroup")].shownAnim,"12.1.5: only the ants' loop plays with the button")
+assert((plain.shownAnims or 0)==0,"a button without a glow plays no loop")
 do
     C.state.allGlowsCombat=true
     A.Sync("c4")
@@ -3134,6 +3161,57 @@ do
     COMBAT=false
     A.FlushPending()
     assert(not R[gated[1]].combatDriver,"native gate did not unregister after combat")
+    assert(not R[gated[1]].driverRecord,"an unregistered gate stayed in the state driver manager's list")
+    -- The glow while active and the stack glow of one button share one driver.
+    -- The icon swap, the application bar and the pandemic window stay outside.
+    C.state.allGlowsCombat=true
+    local function Drivers(container,key)
+        local n=0
+        for _,b in ipairs(Buttons(container,key)) do n=n+#Find(b,function(_,s) return s.driverRecord~=nil end) end
+        return n
+    end
+    local before=sg.ov
+    sg.ov={stackGlow=3,glowStyle=2,auraGlow=true}
+    A.Sync("c4")
+    local both=Live("c4","player")
+    assert(Drivers(both,"g6")==1,"a button with both glows holds "..Drivers(both,"g6").." state drivers")
+    local shared=Find(Acquired(both,"g6"),function(_,s) return s.combatDriver~=nil end)[1]
+    local inside=Find(shared,IsFlip)
+    assert(#inside==2 and not Under(R[Acquired(both,"g6")].bind.appBar,shared),"both glows sit in the gate, the application bar does not")
+    -- An entry that leaves the bar gives its driver up, and gets it back.
+    local entries=C.plans.c4.entries
+    Plan("c4",2,{t1,t2,t3,t4,t5})
+    A.Sync("c4")
+    assert(Live("c4","player")~=both or Drivers(both,"g6")==0,"a removed entry kept its state driver")
+    t5.ov={stackGlow=9,auraGlow=true}
+    Plan("c4",2,entries)
+    A.Sync("c4")
+    local kept=Live("c4","player")
+    assert(Drivers(kept,"g6")==1 and Drivers(kept,"g5")==1,"both entries hold one driver each")
+    local other=Find(Acquired(kept,"g5"),function(_,s) return s.combatDriver~=nil end)[1]
+    local registered=R[other].drivers
+    Plan("c4",2,{t1,t2,t3,t4,t5})
+    A.Sync("c4")
+    assert(Live("c4","player")==kept and Drivers(kept,"g6")==0 and Drivers(kept,"g5")==1 and R[other].drivers==registered,
+        "a removed entry kept its state driver, or took another's")
+    Plan("c4",2,entries)
+    A.Sync("c4")
+    assert(Live("c4","player")==kept and Drivers(kept,"g6")==1,"an entry that came back lost its combat gate")
+    -- Away and back while auras are secret: the parked wish of the removal is void.
+    ACCESS,AURAS_SECRET=Secret(),Secret()
+    Plan("c4",2,{t1,t2,t3,t4,t5})
+    A.Sync("c4")
+    assert(C.AuraGlows.HasParkedGates() and Drivers(kept,"g6")==1,"the release waits for the button")
+    Plan("c4",2,entries)
+    A.Sync("c4")
+    ACCESS,AURAS_SECRET=true,false
+    C.AuraGlows.FlushGates()
+    assert(not C.AuraGlows.HasParkedGates() and Drivers(kept,"g6")==1,"an entry that came back lost its gate to an old wish")
+    A.pending.c4=nil
+    t5.ov,sg.ov=C.EMPTY,before
+    C.state.allGlowsCombat=false
+    A.Sync("c4")
+    assert(Live("c4","player")==sc2,"the first binding set is back")
     -- A container released in combat parks its gate. A module disable after
     -- combat that runs before this module hears PLAYER_REGEN_ENABLED (a
     -- profile switch queued in combat) still unregisters it.
@@ -3153,24 +3231,24 @@ do
     -- never a protected call, and applies once combat ends.
     local host=CreateFrame("Frame",nil,UIParent)
     local draw=C.AuraGlows
-    local g=draw.NewGlow(host,host,1)
+    local g=draw.NewGate(host)
     C.state.allGlowsCombat=true
     COMBAT=true
     assert(draw.ApplyCombatGate(g,true,true)==true,"a dry run reports the pending gate")
     draw.ApplyCombatGate(g,true,false)
-    assert(not R[g.combatGate].combatDriver and C.AuraGlows.HasParkedGates(),"a gate change in combat is parked")
+    assert(not R[g.frame].combatDriver and C.AuraGlows.HasParkedGates(),"a gate change in combat is parked")
     C.AuraGlows.FlushGates()
-    assert(not R[g.combatGate].combatDriver,"the parked gate applied in combat")
+    assert(not R[g.frame].combatDriver,"the parked gate applied in combat")
     COMBAT=false
     C.AuraGlows.FlushGates()
-    assert(R[g.combatGate].combatDriver and not C.AuraGlows.HasParkedGates(),"the parked gate applies after combat")
+    assert(R[g.frame].combatDriver and not C.AuraGlows.HasParkedGates(),"the parked gate applies after combat")
     COMBAT=true
     draw.ApplyCombatGate(g,false,false)
     draw.ApplyCombatGate(g,true,false)
     assert(not C.AuraGlows.HasParkedGates(),"a wish back to the registered state parks nothing")
     COMBAT=false
     draw.ApplyCombatGate(g,false,false)
-    assert(not R[g.combatGate].combatDriver,"the gate unregistered")
+    assert(not R[g.frame].combatDriver,"the gate unregistered")
     C.state.allGlowsCombat=false
     -- Auras secret out of combat (an M+ key, a PvP match): the sealed button
     -- refuses every touch of its descendants, so a release parks the gate
@@ -3208,6 +3286,7 @@ t5.ov={stackGlow=9}
 sg.ov={stackGlow=0,glowStyle=2}
 A.Sync("c4")
 assert(Live("c4","player")==sc2 and R[gate].shown==false and bind.appBinds==2,"off: gate hidden, nothing rebound")
+assert(bind.shownAnims==0,"a stack glow switched off still plays with the button")
 assert(R[Acquired(sc2,"g5")].bind.appOpts.maxApplications==9,"the other entry's gate")
 sg.ov={stackGlow=3,glowStyle=4}
 A.Sync("c4")
@@ -3389,8 +3468,17 @@ assert(Args(loop,"SetLooping")[1]=="REPEAT" and R[loop].playing,"looping in C")
 assert(Args(book,"SetFlipBookRows")[1]==6 and Args(book,"SetFlipBookColumns")[1]==5 and Args(book,"SetFlipBookFrames")[1]==30
     and Args(book,"SetDuration")[1]==1,"6x5 flipbook, 30 frames, 1 s")
 assert(Args(lift,"SetFromAlpha")[1]==1 and Args(lift,"SetToAlpha")[1]==1)
-assert(Args(gw1.pulse,"SetLooping")[1]=="BOUNCE" and R[gw1.pulse].playing)
-assert(R[Acquired(gc,"g1")].bind.shownAnims==2,"both loops play with the button")
+-- Only the loop a style draws is bound: Blizzard plays every bound one each time the aura shows.
+local function Runs(key,anim)
+    local g,bind=GlowOf(key),R[Acquired(gc,key)].bind
+    for _,name in ipairs({"loop","pulse"}) do
+        local on=name==anim
+        assert((R[g[name]].shownAnim==true)==on and (R[g[name]].playing==true)==on,key..": the "..name.." runs only for its styles")
+    end
+    assert((bind.shownAnims or 0)==(anim and 1 or 0),key..": "..tostring(bind.shownAnims).." loops play with the button")
+end
+assert(Args(gw1.pulse,"SetLooping")[1]=="BOUNCE")
+Runs("g1","loop") Runs("g2","loop") Runs("g3","pulse") Runs("g4",nil) Runs("g5","pulse") Runs("g6",nil)
 local gw2=GlowOf("g2")
 assert(Args(gw2.flip,"SetAtlas")[1]=="rotationhelper_ants_flipbook" and Args(gw2.flip,"SetDesaturated")[1]==true
     and Args(gw2.flip,"SetVertexColor")[1]==1 and Args(gw2.flip,"SetVertexColor")[2]==0,"style 2 tinted by the spell's color")
@@ -3401,7 +3489,7 @@ local edge=Args(gw3.edges[1],"SetColorTexture")
 assert(edge[1]==1 and Near(edge[2],.82) and edge[3]==0,"untinted edges in the alert's gold")
 assert(Near(Args(gw3.fade,"SetToAlpha")[1],.25),"style 3 pulses")
 local gw4=GlowOf("g4")
-assert(R[gw4.ring].shown and Args(gw4.fade,"SetToAlpha")[1]==1,"style 4 holds still")
+assert(R[gw4.ring].shown,"style 4 holds still")
 local gw5=GlowOf("g5")
 assert(R[gw5.ring].shown and Near(Args(gw5.fade,"SetToAlpha")[1],.25),"no per-spell style: the bar's (3)")
 assert(not R[GlowOf("g6").frame].shown,"no glow while active: hidden")
@@ -3424,11 +3512,19 @@ COMBAT=false
 A.FlushPending()
 assert(R[gw3.flip].shown and not R[gw3.ring].shown and Args(gw3.flip,"SetAtlas")[1]=="UI-HUD-ActionBar-Proc-Loop-Flipbook",
     "restyled after combat")
+Runs("g3","loop")
 -- the bar's "glow while active" lights every entry; a per-spell false wins
 gv.auraGlow=true
 g5.ov={auraGlow=false}
 A.Sync("c5")
 assert(R[GlowOf("g6").frame].shown and not R[gw5.frame].shown,"bar switch and per-spell exception")
+Runs("g5",nil) Runs("g6","pulse")
+g5.ov={}
+A.Sync("c5")
+assert(R[gw5.frame].shown and R[gw5.ring].shown,"a glow switched on again")
+Runs("g5","pulse")
+g5.ov={auraGlow=false}
+A.Sync("c5")
 
 -- A shaped bar (containers built per shape) glows with rings of its shape
 -- around the icon in place of the square edges; the alert keeps its art.
@@ -3487,14 +3583,21 @@ do
     -- Defaults: a still 2 px border in ff4d26 on every entry.
     local p6=Pan("g6")
     local bind=R[Acquired(gc,"g6")].bind
+    -- What runs in it: the style's loop, played by Blizzard inside the window; a restyle of a bound
+    -- button starts it, as the aura may be inside already.
+    local function RunsPan(anim,played)
+        for _,name in ipairs({"loop","pulse"}) do
+            assert((R[p6[name]].panAnim==true)==(name==anim) and (R[p6[name]].playing==true)==(name==anim and played==true),
+                "pandemic: the "..name.." runs only for its styles")
+        end
+        assert((bind.panAnims or 0)==(anim and 1 or 0) and bind.shownAnims==1,"the pandemic loop is a pandemic active animation")
+    end
     assert(bind.pandemic==1 and R[p6.frame].shown and R[p6.ring].shown and not R[p6.flip].shown
-        and Args(p6.fade,"SetToAlpha")[1]==1 and Thickness(p6)==2,"default pandemic window: a still 2 px border")
+        and Thickness(p6)==2,"default pandemic window: a still 2 px border")
     local edge=Edge(p6)
     assert(edge[1]==1 and Near(edge[2],0x4d/255) and Near(edge[3],0x26/255),"default pandemic color ff4d26")
-    -- Blizzard plays the loops while the aura is inside its window, never
-    -- with the button (the aura glow's two loops are the shown ones).
-    assert(bind.panAnims==2 and R[p6.loop].panAnim and R[p6.pulse].panAnim and not R[p6.loop].playing
-        and not R[p6.pulse].playing and bind.shownAnims==2,"the pandemic loops are pandemic active animations")
+    -- A still border runs nothing (the aura glow's pulse plays with the button).
+    RunsPan(nil)
     -- Styles 1 and 2: the flipbook in the pandemic color; 3 and 4: the
     -- edges at the bar's thickness. The aura glow keeps the glow look.
     gv.pandemicStyle=1
@@ -3503,6 +3606,7 @@ do
     assert(R[p6.flip].shown and not R[p6.ring].shown and Args(p6.flip,"SetAtlas")[1]=="UI-HUD-ActionBar-Proc-Loop-Flipbook"
         and Args(p6.flip,"SetDesaturated")[1]==true and Near(Args(p6.flip,"SetVertexColor")[2],0x4d/255),
         "style 1: the alert flipbook in the pandemic color")
+    RunsPan("loop",true)
     -- A new button size restyles the buttons and repaints the glow inside.
     local size0=gv.size
     gv.size=size0+4;gv.styleGen=gv.styleGen+1
@@ -3520,10 +3624,12 @@ do
     edge=Edge(p6)
     assert(R[p6.ring].shown and not R[p6.flip].shown and Near(Args(p6.fade,"SetToAlpha")[1],.25) and Thickness(p6)==5
         and Near(edge[1],0x1a/255) and Near(edge[2],0x33/255) and Near(edge[3],0x4d/255),"style 3: pulsing edges, 5 px, the bar's color")
+    RunsPan("pulse",true)
     gv.pandemicStyle,gv.pandemicSize=4,7
     A.Sync("c5")
     InPlace("a pandemic thickness change restyles in place")
-    assert(Args(p6.fade,"SetToAlpha")[1]==1 and Thickness(p6)==7,"style 4: still edges at the bar's thickness")
+    assert(Thickness(p6)==7,"style 4: still edges at the bar's thickness")
+    RunsPan(nil)
     gv.pandemicSize=3
     A.Sync("c5")
     InPlace("a thickness change alone restyles in place")
@@ -3550,15 +3656,18 @@ do
     local bare=Live("c5","player")
     assert(bare~=gc and C.AuraContainers.live.c5.aura.player.pandemic==false and not R[Acquired(bare,"g1")].bind.panRegion,
         "no pandemic window asked for: buttons without the region")
-    -- 12.1.0 has no AddPandemicActiveAnimation: Lua starts both loops (the
-    -- region stays hidden outside the window).
+    -- 12.1.0 has no AddPandemicActiveAnimation: Lua starts the style's loop
+    -- (the region stays hidden outside the window).
     V125=false
-    gv.pandemic,gv.keepSlots=true,true
+    gv.pandemic,gv.keepSlots,gv.pandemicStyle=true,true,3
     A.Sync("c5")
     local old=R[Acquired(Live("c5","player"),"s1")]
     local p0=PandemicGlow(Acquired(Live("c5","player"),"s1"))
-    assert(old.bind.panRegion and old.bind.panAnims==nil and R[p0.loop].playing and R[p0.pulse].playing,
-        "12.1.0: the pandemic loops are started by Lua")
+    assert(old.bind.panRegion and old.bind.panAnims==nil and not R[p0.loop].playing and R[p0.pulse].playing,
+        "12.1.0: the pandemic loop is started by Lua")
+    gv.pandemicStyle=1
+    A.Sync("c5")
+    assert(R[p0.loop].playing and not R[p0.pulse].playing,"12.1.0: a restyle swaps the running loop")
     V125=true
     g6.ov,gv.keepSlots,gv.pandemicStyle,gv.pandemicSize=C.EMPTY,false,4,2
     Color("ff4d26")
@@ -4153,6 +4262,9 @@ end
 -- button to build (icons 385 -> 449 and 724 -> 876, bars 297 -> 329 and
 -- 644 -> 720); a restyle no longer redraws fixed edges: -20 writes per
 -- button (icons 448 -> 288, bars 356 -> 276).
+-- Accepted trade (2026-12-22): only the painted style's loop runs, so a style
+-- choice stops one loop and starts another: +1 write per choice, once. Built
+-- glows run fewer loops: -16 and -8 writes to build.
 do
     local function Budget(kind,entries,setup,choiceOv)
         C.views.c6=View("c6",kind)
@@ -4179,16 +4291,17 @@ do
     local icons={}
     for i=1,8 do icons[i]=Aura("c6","a"..(6100+i),"a","player",Set(6100+i),{ov={auraGlow=true}}) end
     local b,bw,r,c,n=Budget(2,icons,function(view) view.pandemic=true end,{auraGlow=true,swipe=2,glowStyle=3,timeText=3})
-    assert(b<=449 and bw<=876 and r<=288 and c<=23 and n==1,
+    assert(b<=449 and bw<=756 and r<=184 and c<=24 and n==1,
         ("eight glowing icons: %d objects, %d writes to build, %d to restyle, %d per choice, %d containers"):format(b,bw,r,c,n))
     local bars={}
     for i=1,4 do bars[i]=Aura("c6","a"..(6200+i),"a","player",Set(6200+i),{ov={stackGlow=3}}) end
     b,bw,r,c,n=Budget(3,bars,function(view) view.barStacks,view.barStackColorAt=true,4 end,{stackGlow=5,glowStyle=3,timeText=3})
-    assert(b<=329 and bw<=720 and r<=276 and c<=25 and n==9,
+    assert(b<=329 and bw<=660 and r<=220 and c<=26 and n==9,
         ("four stack bars: %d objects, %d writes to build, %d to restyle, %d per choice, %d containers"):format(b,bw,r,c,n))
     -- Should Blizzard show a bare button after all, it is built a frame
     -- later; in combat or while auras are secret, once they open again.
     C.views.c6=View("c6",2)
+    C.views.c6.pandemic,C.views.c6.pandemicStyle=true,1
     Plan("c6",2,{icons[1]})
     A.Sync("c6")
     local list=Buttons(Live("c6","player"),"g1")
@@ -4202,6 +4315,9 @@ do
     assert(next(R[list[3]].bind)==nil and timerCount==timers+1,"a woken button is built a frame later")
     RunTimers()
     assert(R[list[3]].bind.icon and R[list[3]].bind.cooldown,"a bare button Blizzard showed was not built")
+    -- Its aura may be inside the pandemic window already, and Blizzard plays
+    -- the loop on the way in only.
+    assert(R[R[list[3]].bind.panLoop].playing,"a button built late left its pandemic flipbook dark")
     COMBAT=true
     Wake(4)
     RunTimers()
@@ -4209,6 +4325,17 @@ do
     COMBAT=false
     A.FlushPending()
     assert(R[list[4]].bind.icon,"the woken button was not built after combat")
+    A.Release("c6")
+    -- The shown button refused right after its batch: built late as well (a region set of its own: a new container).
+    Plan("c6",2,{Aura("c6","a6302","a","player",Set(6302),{ov={stackGlow=2}})})
+    ACCESS=Secret()
+    A.Sync("c6")
+    local refused=Acquired(Live("c6","player"),"g1")
+    assert(next(R[refused].bind)==nil,"a button that refuses is not built")
+    ACCESS=true
+    A.FlushPending()
+    A.Sync("c6")
+    assert(R[refused].bind.icon and R[R[refused].bind.panLoop].playing,"a button built after it refused left its pandemic flipbook dark")
     A.Release("c6")
     -- Forever with a gamepad panel open (SmartNavigation, see Display): a new
     -- bar's groups and a woken stack-colour button's sensor slot would be

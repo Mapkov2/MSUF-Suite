@@ -10,8 +10,8 @@ local C = P.CDM
 -- AnimationGroups move anything: no Lua runs per frame. A cooldown icon
 -- (Effects.lua) makes its set with its first glow in these styles; an aura
 -- button gets one in initializeFrame when its container's region set asks
--- for it (AuraGlows.lua: the button binds the loops then). Both make the
--- textures as they are painted and keep them for the next paint.
+-- for it (AuraGlows.lua binds the loops while its glow draws them). Both make
+-- the textures as they are painted and keep them for the next paint.
 local K = C.Const
 local GlowLines = {}
 C.GlowLines = GlowLines
@@ -80,28 +80,10 @@ function GlowLines.Level(set, level)
     end
 end
 
--- An aura button's set loops with its glow (AuraGlows.NewGlow, inside
--- initializeFrame): Blizzard plays it while the button shows, the pandemic
--- window's while the aura is inside it; 12.1.0 has neither, and Lua starts
--- the loops once, as it does the glow's own.
-function GlowLines.Bind(set, button, pandemic)
-    local add
-    if pandemic then
-        add = button.AddPandemicActiveAnimation
-    else
-        add = button.AddAuraShownAnimation
-    end
-    for i = 1, 4 do
-        local group = set[i].group
-        if add then add(button, group) end
-        if not (pandemic and add) then group:Play() end
-    end
-end
-
 -- One band: its clip in the holder's corner, its loop's shift, and its row
 -- from one spacing (plus a texture) behind the band's start, so the shifted
 -- row still covers it, to the band's end. Textures beyond the row hide.
-local function PlaceBand(set, band, side, start, length, t, step, size, r, g, b, spark)
+local function PlaceBand(set, band, side, start, length, t, step, size, r, g, b, spark, px)
     local horizontal = side.y == 0
     local clip, mover = band.clip, band.mover
     clip:ClearAllPoints()
@@ -110,6 +92,8 @@ local function PlaceBand(set, band, side, start, length, t, step, size, r, g, b,
     band.slide:SetOffset(side.x * step, side.y * step)
     local textures, n = band.tex, 0
     local u = (-start) % step - step * ceil((size + step) / step)
+    -- One that ends before the band even after the shift (a pixel spare for rounding) would never show.
+    if u + step + size <= -px then u = u + step end
     while u < length do
         n = n + 1
         local tex = textures[n]
@@ -156,7 +140,7 @@ function GlowLines.Paint(set, spec, count, thick, speed, r, g, b, w, h, px)
         local band, side = set[i], BANDS[i]
         local length = side.y == 0 and width or height
         band.slide:SetDuration(duration)
-        PlaceBand(set, band, side, start, length, t, step, size, r, g, b, spark)
+        PlaceBand(set, band, side, start, length, t, step, size, r, g, b, spark, px)
         start = start + length
     end
 end

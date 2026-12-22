@@ -501,7 +501,10 @@ RegisterAttributeDriver=function(frame,attribute,expression)
     local handler=frame.scripts.OnAttributeChanged
     if handler then handler(frame,attribute,value) end
 end
-UnregisterAttributeDriver=function(frame) drivers[frame]=nil end
+UnregisterAttributeDriver=function(frame)
+    assert(not combat,"a driver unregistered in combat")
+    drivers[frame]=nil
+end
 -- SecureStateDriver.lua bridges "state-<state>"; the manager's attribute
 -- writes are protected, so never in combat.
 RegisterStateDriver=function(frame,state,values)
@@ -4918,12 +4921,12 @@ do
     local function Gated()
         local host=New("Frame",UIParent)
         host.CanBeAccessedInContext=function() return access end
-        local g=C.AuraGlows.NewGlow(host,host,1)
+        local g=C.AuraGlows.NewGate(host)
         C.AuraGlows.ApplyCombatGate(g,true,false)
-        assert(drivers[g.combatGate],"the combat gate is registered before the key")
+        assert(drivers[g.frame],"the combat gate is registered before the key")
         access=false
-        C.AuraGlows.ReleaseGlows({parts={{glow=g}}})
-        assert(drivers[g.combatGate] and C.AuraGlows.HasParkedGates(),"a release while the button refuses access parks the gate")
+        C.AuraGlows.ReleaseGlows({parts={{gate=g}}})
+        assert(drivers[g.frame] and C.AuraGlows.HasParkedGates(),"a release while the button refuses access parks the gate")
         return g
     end
     local function Others(event)
@@ -4956,7 +4959,7 @@ do
     local g=Gated()
     access=true
     Edge("ADDON_RESTRICTION_STATE_CHANGED",1,0)
-    assert(not drivers[g.combatGate] and not C.AuraGlows.HasParkedGates(),
+    assert(not drivers[g.frame] and not C.AuraGlows.HasParkedGates(),
         "the last aura bar off: a gate parked in the key stayed registered after the key")
     assert(Others("ADDON_RESTRICTION_STATE_CHANGED")+Others("PLAYER_REGEN_ENABLED")==0,"the parked-work listener stayed registered")
     -- Module off in the key, a pull ends while it still runs, then the key ends.
@@ -4966,9 +4969,9 @@ do
     g=Gated()
     Deactivate()
     Edge("PLAYER_REGEN_ENABLED")
-    assert(drivers[g.combatGate] and C.AuraGlows.HasParkedGates(),"the button still refuses: the gate stays parked")
+    assert(drivers[g.frame] and C.AuraGlows.HasParkedGates(),"the button still refuses: the gate stays parked")
     access=true
-    assert(Edge("ADDON_RESTRICTION_STATE_CHANGED",1,0)>=1 and not drivers[g.combatGate] and not C.AuraGlows.HasParkedGates(),
+    assert(Edge("ADDON_RESTRICTION_STATE_CHANGED",1,0)>=1 and not drivers[g.frame] and not C.AuraGlows.HasParkedGates(),
         "module off: a gate parked in the key stayed registered after the key")
     assert(Others("ADDON_RESTRICTION_STATE_CHANGED")+Others("PLAYER_REGEN_ENABLED")==0,"the parked-work listener stayed registered")
     config.allGlowsCombat=false

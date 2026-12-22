@@ -127,6 +127,8 @@ end
 -- Called by Time before recharge presentation can extend the cooling state.
 -- One available charge is enough; a missing/secret cooldown answer stays off.
 function U.Cooldown(entry, cooling)
+    -- Dark already: another "still cooling" changes nothing.
+    if cooling and entry.actionGlowCooling == true then return end
     entry.actionGlowCooling = cooling
     local list = byEntry[entry]
     if list then for i = 1, #list do Paint(list[i]) end end
@@ -141,6 +143,7 @@ end
 
 local function SetUsable(list, usable)
     usable = Public(usable) and usable == true
+    if not usable and list.usable == false then return end
     list.usable = usable
     for i = 1, #list do
         local rec = list[i]
@@ -212,12 +215,12 @@ end
 
 function U.Repaint()
     if not U.wanted then return end
-    for _, list in pairs(records) do for i = 1, #list do Paint(list[i]) end end
+    for _, list in pairs(byEntry) do for i = 1, #list do Paint(list[i]) end end
 end
 
 function U.Follow()
     if not U.wanted then return end
-    for _, list in pairs(records) do
+    for _, list in pairs(byEntry) do
         for i = 1, #list do
             list[i].usable, list[i].direct = false, false
             Paint(list[i])

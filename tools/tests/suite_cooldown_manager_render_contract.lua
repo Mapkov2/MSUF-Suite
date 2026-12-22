@@ -299,6 +299,7 @@ local function Noop() end
 C.Layout={Request=function(slot) requests[slot]=(requests[slot] or 0)+1 end,PixelScale=function() return 1 end,
     Forget=Noop}
 C.Alerts={Ready=function(entry) ready[entry.key]=(ready[entry.key] or 0)+1 end}
+C.MissingGlowGate=Noop
 C.Auras={OverlayShown=Noop}
 -- Index.lua's consumer arrays for ready glows and assist ants, filled with
 -- every entry of the icon bars (the index is not loaded here).
@@ -1869,6 +1870,7 @@ do
 end
 
 do
+    E.SetGlow(b1.icon,"active",true)
     C.state.allGlowsCombat=true
     C.state.inCombat=false
     E.CombatChanged(true)
@@ -1878,8 +1880,80 @@ do
     assert(b1.icon.effectGate.shown,"combat did not restore effect visibility")
     C.state.allGlowsCombat=false
     C.state.inCombat=false
-    E.CombatChanged(true)
+    E.CombatChanged() -- a settings change: the full pass (Flush EffectsUnit)
     assert(b1.icon.effectGate.shown,"disabling combat-only did not restore effects")
+    -- A closed gate runs no loop: outside a fight with "All glows only in
+    -- combat", and on a bar of which nothing shows. A glow lit meanwhile waits.
+    local icon=b1.icon
+    ess.glowStyle,ess.behaviorGen=1,ess.behaviorGen+1
+    E.SetGlow(icon,"active",true)
+    E.Ants(icon,true)
+    local loop,ants=icon.glow.anim,icon.ants.anim
+    local function Loops(on,why)
+        assert(icon.effectGate.shown==on and (loop.playing==true)==on and (ants.playing==true)==on,why)
+    end
+    Loops(true,"an open gate plays the glow and the ants")
+    C.bars.ess.hidden=true
+    I.SetBarMouse("ess",false)
+    Loops(false,"a hidden bar kept its loops running")
+    local quiet=writes
+    I.SetBarMouse("ess",false)
+    assert(writes==quiet,"an unchanged gate writes nothing")
+    E.SetGlow(icon,"active",false);E.SetGlow(icon,"active",true)
+    E.Ants(icon,false);E.Ants(icon,true)
+    assert(icon.glow.shown and icon.ants.shown,"lit behind the gate")
+    Loops(false,"a glow lit on a hidden bar played")
+    -- An action button carries the entry, not its icon: another bar's button stays lit.
+    local host=CreateFrame("Frame",nil,UIParent)
+    host.entry,host.w,host.h=b1,36,36
+    E.SetGlow(host,"ready",true)
+    assert(host.effectGate.shown and host.glow.anim.playing,"a hidden bar darkened an action button's glow")
+    E.ResetIcon(host)
+    C.bars.ess.hidden=nil
+    I.SetBarMouse("ess",true)
+    Loops(true,"a bar seen again did not resume its loops")
+    C.state.allGlowsCombat=true
+    E.CombatChanged()
+    Loops(false,"loops ran outside combat")
+    C.state.inCombat=true
+    E.CombatChanged(true)
+    Loops(true,"combat did not start the loops")
+    -- A dark icon costs a combat edge nothing; its gate is set as it lights.
+    E.SetGlow(icon,"active",false);E.Ants(icon,false)
+    quiet=writes
+    C.state.inCombat=false
+    E.CombatChanged(true)
+    assert(writes==quiet and icon.effectGate.shown,"a combat edge visited a dark icon's gate")
+    E.SetGlow(icon,"active",true)
+    assert(not icon.effectGate.shown and not loop.playing,"a glow lit outside combat ignored the gate")
+    E.SetGlow(icon,"active",false)
+    C.state.inCombat=true
+    E.Ants(icon,true)
+    assert(icon.effectGate.shown and ants.playing,"ants lit in combat stayed behind the old gate")
+    -- A new icon's first effect plays once, behind one gate anchored once.
+    for _,first in ipairs({"ants","glow"}) do
+        host=CreateFrame("Frame",nil,UIParent)
+        host.w,host.h=36,36
+        if first=="ants" then E.Ants(host,true) end
+        E.SetGlow(host,"ready",true)
+        E.Ants(host,true)
+        assert(Calls(host.ants.anim,"Play")==1 and Calls(host.glow.anim,"Play")==1 and Calls(host.effectGate,"SetAllPoints")==1,
+            first.." first: a first effect played twice or anchored its gate again")
+        E.ResetIcon(host)
+    end
+    -- Without the option a combat edge visits no gate.
+    C.state.allGlowsCombat=false
+    E.CombatChanged()
+    local walk,seen=C.MissingGlowGate,0
+    C.MissingGlowGate=function() seen=seen+1 end
+    C.state.inCombat=false
+    E.CombatChanged(true)
+    assert(seen==0,"a plain combat edge walked the glow gates")
+    E.CombatChanged()
+    assert(seen==1,"a settings change reaches the missing glows")
+    C.MissingGlowGate=walk
+    E.SetGlow(icon,"active",false)
+    E.Ants(icon,false)
     E.Press(b1)
     assert(b1.icon.pressPulse and b1.icon.pressPulse.playing,"action press did not start native feedback")
     E.ResetIcon(b1.icon)

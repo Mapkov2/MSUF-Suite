@@ -700,6 +700,9 @@ function Icons.SetBarMouse(slotKey, on)
         if coverageHover then TotemCoverage.Update(icon) end
         SetMouse(icon, visible and not view.followCursor and view.tooltips == true, visible)
         SetPing(icon, visible)
+        if icon.effectGate then C.Effects.GlowGate(icon) end
+        local kick = icon.kickGlow and icon.kickGlow.proxy
+        if kick and kick.effectGate then C.Effects.GlowGate(kick) end
     end
 end
 

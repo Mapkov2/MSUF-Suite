@@ -48,7 +48,7 @@ local function Holder(button)
 end
 
 -- Pixel on a buff icon bar: the lines are built with the button and play
--- with it (AddAuraShownAnimation), next to the glow's own two loops.
+-- with it (AddAuraShownAnimation), and nothing else does.
 C.views.c5 = View("c5", 2)
 local v = C.views.c5
 v.glowStyle, v.auraGlow = 5, true
@@ -60,7 +60,7 @@ local c = Live("c5", "player")
 local button = Acquired(c, "g1")
 local groups = LineGroups(button)
 assert(#groups == 4, "four line loops per glow, got " .. #groups)
-assert(R[button].bind.shownAnims == 6, "the glow's two loops and the lines' four play with the button")
+assert(R[button].bind.shownAnims == 4, "only the lines' four loops play with the button")
 for _, group in ipairs(groups) do
     assert(Args(group, "SetLooping")[1] == "REPEAT" and R[group].playing, "a looping line group")
     local slide = Child(group, "Translation")
@@ -94,7 +94,7 @@ A.Sync("c5")
 local plain = Live("c5", "player")
 assert(plain ~= c, "lines are part of the region set")
 local pb = Acquired(plain, "g1")
-assert(#LineGroups(pb) == 0 and R[pb].bind.shownAnims == 2, "style 1: no line parts")
+assert(#LineGroups(pb) == 0 and R[pb].bind.shownAnims == 1, "style 1: no line parts")
 -- A spell's own Pixel style asks for them on a bar that has another one.
 a2.ov = { glowStyle = 5 }
 A.Sync("c5")
@@ -103,6 +103,17 @@ assert(mixed ~= plain and #LineGroups(Acquired(mixed, "g1")) == 4, "a per-spell 
 local g1, g2 = Acquired(mixed, "g1"), Acquired(mixed, "g2")
 assert(R[Holder(g2)].shown and not R[Flip(g2)].shown, "its glow runs lines")
 assert(not R[Holder(g1)].shown and R[Flip(g1)].shown, "the bar's alert elsewhere")
+-- The parts are there for the whole bar, but only the buttons that draw them run them.
+assert(R[g1].bind.shownAnims == 1 and R[g2].bind.shownAnims == 4, "each button plays its own style only")
+for _, group in ipairs(LineGroups(g1)) do assert(not R[group].playing and not R[group].shownAnim, "idle lines") end
+a1.ov = { glowStyle = 6 }
+A.Sync("c5")
+assert(Live("c5", "player") == mixed and R[g1].bind.shownAnims == 4 and R[LineGroups(g1)[1]].playing
+    and not R[Child(Flip(g1), "AnimationGroup")].playing, "a line style chosen later takes over in place")
+a1.ov = { glowStyle = 1 }
+A.Sync("c5")
+assert(R[g1].bind.shownAnims == 1 and not R[LineGroups(g1)[1]].playing, "and gives way again")
+a1.ov = C.EMPTY
 a2.ov = C.EMPTY
 
 -- The swipe of buff icons: the bar's color, written on restyle only.
@@ -131,7 +142,7 @@ local r1 = Aura("c6", "a6201", "a", "player", Set(6201))
 Plan("c6", 3, { r1 })
 A.Sync("c6")
 local row = Acquired(Live("c6", "player"), "g1")
-assert(R[row].bind.panAnims == 6 and #LineGroups(row) == 4, "the pandemic window's two loops and four line loops")
+assert(R[row].bind.panAnims == 4 and #LineGroups(row) == 4, "the pandemic window's four line loops and nothing else")
 for _, group in ipairs(LineGroups(row)) do
     assert(R[group].panAnim and not R[group].playing, "Blizzard plays them inside the window")
 end

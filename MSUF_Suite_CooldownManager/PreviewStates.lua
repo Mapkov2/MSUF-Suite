@@ -112,17 +112,13 @@ local function NewPart(icon, role)
 end
 -- 12.1 stops a hidden region's loops: a glow that appears starts them again.
 -- fresh: its button or canvas was hidden meanwhile.
-local function Replay(glow, on, button, fresh)
-    if on and (fresh or not glow.pvOn) then
-        glow.loop:Play()
-        glow.pulse:Play()
-        if glow.lines then C.GlowLines.Bind(glow.lines, button) end
-    end
+local function Replay(glow, on, fresh)
+    if on and glow.anim and (fresh or not glow.pvOn) then glow.anim:Play() end
     glow.pvOn = on
 end
-local function ShowPandemic(part, button, on, fresh)
+local function ShowPandemic(part, on, fresh)
     part.pan.region:SetShown(on)
-    Replay(part.pan, on, button, fresh)
+    Replay(part.pan, on, fresh)
 end
 local function FillStacks(part, count)
     local stack = part.stack
@@ -154,11 +150,11 @@ local function ShowPart(fake, pandemic, count)
     part.icon:SetTexture(texture)
     C.AuraLooks.Apply(rec, part, ov, false)
     glows.ApplyPandemic(rec, part, ov, false)
-    ShowPandemic(part, button, pandemic, fresh)
+    ShowPandemic(part, pandemic, fresh)
     if part.stack then
         glows.ApplyStack(rec, part, ov, false)
         FillStacks(part, count)
-        Replay(part.stack.glow, part.stack.on == true, button, fresh)
+        Replay(part.stack.glow, part.stack.on == true, fresh)
     end
     local swipe = role == "icon" and ov.swipe or K.SWIPE.NORMAL
     part.cd:SetReverse(swipe ~= K.SWIPE.REVERSED)
@@ -176,7 +172,7 @@ local function HidePart(fake)
     local part = icon.pvPart
     if not part then return end
     icon.pvPart = nil
-    ShowPandemic(part, part.button, false)
+    ShowPandemic(part, false)
     part.button:Hide()
     icon.lastSwipe, icon.esEntry = nil, nil
     C.Icons.Apply(fake, fake.sampleView)
@@ -396,21 +392,21 @@ local function PaintRow(row, pandemic, fresh)
     local level = row:GetFrameLevel() + 1
     C.AuraContainers.BarChoices(rec, view)
     if K.Pick(ov, view, "auraGlow") then part.glow = part.glow or glows.NewGlow(row, row, level, part.icon, nil, true) end
-    if (ov.stackGlow or 0) > 0 then part.stack = part.stack or glows.NewStack(row, level, true) end
+    if (ov.stackGlow or 0) > 0 then part.stack = part.stack or glows.NewStack(row, row, level, true) end
     if pandemic then part.pan = part.pan or glows.NewPandemic(row, level, part.icon, true) end
     glows.Reshape(part, rec.lk.shape, view)
     if part.glow then
         glows.ApplyGlow(rec, part, ov, false)
-        Replay(part.glow, part.gOn == true, row, fresh)
+        Replay(part.glow, part.gOn == true, fresh)
     end
     if part.stack then
         glows.ApplyStack(rec, part, ov, false)
         FillStacks(part, row.sampleAmount)
-        Replay(part.stack.glow, part.stack.on == true, row, fresh)
+        Replay(part.stack.glow, part.stack.on == true, fresh)
     end
     if part.pan then
         glows.ApplyPandemic(rec, part, ov, false)
-        ShowPandemic(part, row, pandemic, fresh)
+        ShowPandemic(part, pandemic, fresh)
     end
 end
 -- A missing buff's bar stands dimmed, or leaves its place to the next one.

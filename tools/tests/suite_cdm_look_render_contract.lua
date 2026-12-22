@@ -84,6 +84,20 @@ for i = 1, 4 do
     end
 end
 assert(textures >= 8 and textures <= 8 + 12, "one row per band covers the lines: " .. textures)
+-- The row covers its band at both ends of the shift, and holds no texture that
+-- could never show (a pixel spare): each one costs a draw.
+for i = 1, 4 do
+    local band, across = set[i], i % 2 == 1
+    local first, last, size = math.huge, -math.huge, step / 2
+    for _, tex in ipairs(band.tex) do
+        if tex.shown then
+            local at = tex.point[across and 4 or 5] * (SHIFT[i][across and 1 or 2] < 0 and -1 or 1)
+            first, last = math.min(first, at), math.max(last, at)
+        end
+    end
+    assert(first + size <= 1e-9 and last + step >= (across and w or h) - t - 1e-9, "band " .. i .. " leaves a gap")
+    assert(first + step + size > -K.Px(), "band " .. i .. " draws a texture that never shows")
+end
 -- Hidden and shown again: the same set, nothing made, nothing painted.
 local colors = Calls(set[1].tex[1], "SetColorTexture")
 overlayed[100] = nil

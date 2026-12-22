@@ -34,7 +34,7 @@ end
 
 local function Hide(icon)
     local layer = icon.kickGlow
-    if not layer then return end
+    if not layer or layer.shown == false then return end
     C.Effects.SetGlow(layer.proxy, "ready", false)
     layer.cast:Hide()
     layer.proxy:SetAlpha(0)
@@ -59,6 +59,7 @@ local function NewLayer(icon)
     local proxy = S.CreateFrame("Frame", nil, gate)
     proxy:SetAllPoints(icon)
     proxy:SetAlpha(0)
+    proxy.owner = icon -- its glow rests with the icon's bar (Effects' gate)
     local layer = { cast = gate, proxy = proxy }
     icon.kickGlow = layer
     return layer
@@ -122,14 +123,13 @@ local function Paint()
         if layer and layer.entry == entry and icon.entry == entry then
             seen[icon] = true
             if showing then
-                layer.cast:SetAlpha(1)
                 layer.proxy:SetAlpha(alphas[entry.kickSlot])
-                C.Effects.SetGlow(layer.proxy, "ready", true)
                 if not layer.shown then
-                    layer.shown = true
+                    C.Effects.SetGlow(layer.proxy, "ready", true)
+                    layer.shown, shown[icon] = true, true
+                    layer.cast:SetAlpha(1)
                     layer.cast:Show()
                 end
-                shown[icon] = true
             else
                 Hide(icon)
             end

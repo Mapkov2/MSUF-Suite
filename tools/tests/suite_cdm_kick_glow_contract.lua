@@ -158,6 +158,13 @@ local stopKick = Strict.Watch(watchPath, { strict = true })
 casting = true
 Event("UNIT_SPELLCAST_START")
 assert(not Visible(first) and Visible(second), "secondary readiness incorrectly lit the recovering primary")
+local function Loops(glow)
+    local anim, n = glow.anim, 0
+    if not anim then return 0 end
+    if anim ~= glow.lines then return anim.playing and 1 or 0 end
+    for i = 1, 4 do if anim[i].group.playing then n = n + 1 end end
+    return n
+end
 for style = 1, 6 do
     config.ess_glowStyle = style
     overlayed[96231] = true
@@ -167,6 +174,16 @@ for style = 1, 6 do
         "kick glow reparented the original icon")
     assert(primary.icon.gProc and primary.icon.glow:IsShown(), "kick glow suppressed the existing proc glow")
     if style >= 5 then assert(first.proxy.glow.linesOn, "line style was replaced with a fixed border") end
+    -- On a bar of which nothing shows the kick glow runs no loop either; the bar seen again resumes it.
+    local expected = Loops(first.proxy.glow)
+    assert(expected == (style == 4 and 0 or style >= 5 and 4 or 1), "style " .. style .. " runs " .. expected .. " loops")
+    C.bars.ess.hidden = true
+    C.Icons.SetBarMouse("ess", false)
+    callback("readiness")
+    assert(Loops(first.proxy.glow) == 0 and Loops(second.proxy.glow) == 0, "style " .. style .. " ran on a hidden bar")
+    C.bars.ess.hidden = nil
+    C.Icons.SetBarMouse("ess", true)
+    assert(Loops(first.proxy.glow) == expected and first.cast:IsShown(), "style " .. style .. " did not resume with its bar")
 end
 ready[1], ready[2] = Restricted("boolean", false), Restricted("boolean", true)
 raw, restrictedDuration = Restricted("boolean", false), true
@@ -176,9 +193,13 @@ callback("projection")
 assert(Visible(first) and not Visible(second), "projection notification retained aggregate/secondary readiness")
 count, before = #all, writes
 local selectedBefore = nativeSelections
+local setGlow, reasons = C.Effects.SetGlow, 0
+C.Effects.SetGlow = function(...) reasons = reasons + 1; return setGlow(...) end
 callback("readiness")
-assert(#all == count and writes - before == 4 and nativeSelections - selectedBefore == 4,
-    "warm two-slot secret repaint exceeded its frozen four alpha writes/four curve selections: frames=" .. tostring(#all-count)
+C.Effects.SetGlow = setGlow
+assert(reasons == 0, "a lit kick glow was lit again")
+assert(#all == count and writes - before == 2 and nativeSelections - selectedBefore == 4,
+    "warm two-slot secret repaint exceeded its frozen two alpha writes/four curve selections: frames=" .. tostring(#all-count)
         .. " writes=" .. tostring(writes-before) .. " selects=" .. tostring(nativeSelections-selectedBefore))
 raw = Restricted("boolean", true)
 Event("UNIT_SPELLCAST_START")
@@ -192,6 +213,10 @@ assert(Visible(first), "channel cast did not retain the readiness gate")
 channeling = false
 Event("UNIT_SPELLCAST_CHANNEL_STOP")
 assert(not Visible(first) and not active, "cast stop retained readiness or a glow")
+before = writes
+callback("readiness")
+Event("PLAYER_TARGET_CHANGED")
+assert(writes == before, "a hidden kick glow was hidden again")
 casting = true
 Event("UNIT_SPELLCAST_START")
 C.Effects.ResetIcon(primary.icon)

@@ -185,8 +185,10 @@ local function GlowFrame(container)
     end
 end
 local function StackGate(container)
-    for _, kid in ipairs(R[Aura(container)].kids or {}) do
-        if R[kid].calls.SetClipsChildren then return kid end
+    for _, gate in ipairs(R[Aura(container)].kids or {}) do
+        for _, kid in ipairs(R[gate].kids or {}) do
+            if R[kid].calls.SetClipsChildren then return kid end
+        end
     end
 end
 local function Lit(container) return R[GlowFrame(container)].shown == true end
@@ -217,7 +219,8 @@ local glowA, glowB = containers[made + 1], containers[made + 2]
 do
     local b = Bound(glowA)
     assert(not (b.icon or b.cooldown or b.text or b.count or b.bar or b.name), "glow only binds no aura display")
-    assert((b.shownAnims or 0) > 0 and R[glowA].enabled and R[glowB].enabled and Lit(glowA), "the presence glow is built as before")
+    assert(R[glowA].enabled and R[glowB].enabled and Lit(glowA), "the presence glow is built as before")
+    assert((b.shownAnims or 0) == 0, "a still border plays no loop")
     assert(not Subscribed() and registrations == 0, "the glow only listens to no style event")
     local writes = W.tally.writes
     bridge.Refresh()
@@ -243,7 +246,7 @@ local function CheckRegions(display, c)
         assert((b[key] ~= nil) == (want[key] == true), "display " .. display .. ": binding " .. key)
     end
     assert(not (b.bar or b.name), "no bar or name on an action button")
-    assert((b.shownAnims or 0) > 0 and Lit(c), "display " .. display .. ": the glow stays")
+    assert(Lit(c), "display " .. display .. ": the glow stays")
     local base = R[aura].level
     if b.icon then
         local crop = Args(b.icon, "SetTexCoord")

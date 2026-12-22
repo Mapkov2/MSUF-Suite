@@ -113,6 +113,11 @@ local function Run(flavor)
     assert(queries == q and writes == w, "unrelated/unchanged payload performed work")
     U.Changed(nil, nil, { { slot = 6, usable = Secret() }, { slot = Secret(), usable = true }, Secret() })
     assert(not seen[second].on, "secret usability was treated as usable")
+    local ov, checks = entry.ov, 0
+    entry.ov = setmetatable({}, { __index = function(_, key) checks = checks + 1; return ov[key] end })
+    U.Changed(nil, nil, { { slot = 6, usable = Secret() }, { slot = 6, usable = false } })
+    assert(checks == 0, "an unusable action's dark glow was checked again")
+    entry.ov = ov
     for i = 1, 100 do U.Queue() end
     assert(#timers == 1 and queries == q, "fallback storm did not coalesce")
     Timers()
@@ -125,6 +130,11 @@ local function Run(flavor)
     assert(not seen[first].on and not seen[second].on,"approximate previous readiness enabled a glow")
     U.Timing(entry, {}, true, true, true)
     assert(not seen[first].on, "active real cooldown enabled a glow")
+    local ov, checks = entry.ov, 0
+    entry.ov = setmetatable({}, { __index = function(_, key) checks = checks + 1; return ov[key] end })
+    U.Cooldown(entry, true)
+    assert(checks == 0, "still cooling: a dark glow was checked again")
+    entry.ov = ov
     U.Cooldown(entry, false)
     assert(seen[first].on and seen[second].on, "cooldown completion did not resume feedback")
     C.state.readyGlowCombat=true
