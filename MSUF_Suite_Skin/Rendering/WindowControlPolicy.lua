@@ -501,10 +501,8 @@ function Policy.PrepareRestoreTab(state)
     return true
 end
 
--- Blizzard's panel manager places the windows of its slots
--- (FramePositionDelegate:UpdateUIPanelPositions, Blizzard_UIParentPanelManager/
--- Shared/UIParentPanelManager.lua, live and forever). The skin only reads that
--- layout: a pass run from its code runs, and writes, under its taint.
+-- Running FramePositionDelegate:UpdateUIPanelPositions here would taint its writes.
+-- Read the native slots instead on both clients.
 local SLOTS = { "left", "doublewide", "center", "right", "fullscreen" }
 local FOLLOWERS = { left = { "center", "right" }, doublewide = { "right" }, center = { "right" } }
 
@@ -514,9 +512,7 @@ local function SlotOf(frame)
     end
 end
 
--- Where Blizzard's pass anchored a window, written into layout with the scale
--- it divided by (TOPLEFT both offsets, a centred TOP window only y): read
--- right after the pass, before the skin rescales the window.
+-- Native TOPLEFT offsets use the panel scale, a centred TOP uses it only for y.
 local function PanelLayout(frame, layout)
     if Safety.Read(frame, "GetNumPoints") ~= 1 then return nil end
     local point, relative, relativePoint, x, y = frame:GetPoint(1)
@@ -530,8 +526,12 @@ local function PanelLayout(frame, layout)
     return layout
 end
 
--- After Blizzard's pass (the UpdateUIPanelPositions post-hook): where it put
--- each controlled window that holds a slot.
+-- The first drag may precede the UpdateUIPanelPositions post-hook.
+function Policy.CaptureFirstPanel(state)
+    if state.panelLayout or state.customPosition or state.park or state.dock then return end
+    if SlotOf(state.frame) then state.panelLayout = PanelLayout(state.frame, {}) end
+end
+
 function Policy.CapturePanels(states)
     for _, slot in ipairs(SLOTS) do
         local frame = GetUIPanel(slot)

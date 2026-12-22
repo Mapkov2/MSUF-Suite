@@ -416,6 +416,57 @@ do
         and NS.DB.windowControls.scales.CharacterFrame == nil, "the grip saved a secret scale or left its transient update")
     character.GetScale, secretValues[secret] = normalScale, nil
 end
+-- The first native pass can precede the hook installed by a custom move.
+do
+    Check(not panelPositionHook, "the native placement fixture already has a position hook")
+    UpdateUIPanelPositions(character)
+    local x, y = character.point[4], character.point[5]
+    for _, left in ipairs({ 430, 480 }) do
+        state.titleDrag.scripts.OnDragStart(state.titleDrag)
+        character.left, character.top = left, 805
+        state.titleDrag.scripts.OnDragStop(state.titleDrag)
+        Check(character.point[4] == left, "the title did not detach from its native slot")
+    end
+    Check(NS.WindowControls.ResetLayout(), "could not reset the first move")
+    NextFrame()
+    Check(not NS.DB.windowControls.positions.CharacterFrame and character.point[4] == x and character.point[5] == y,
+        "reset forgot the first native panel anchor")
+end
+-- A second panel already occupied the slot before its skin was attached.
+for _, mode in ipairs({ "grip", "saved", "positions" }) do
+    local panel = Frame("MerchantFrame", UIParent)
+    panel.GetPoint = character.GetPoint
+    UpdateUIPanelPositions(panel)
+    local x, y = panel.point[4], panel.point[5]
+    if mode == "saved" then NS.DB.windowControls.scales.MerchantFrame = 1.15 end
+    Check(NS.WindowControls.Attach(panel, "first-scale"), "merchant panel did not attach")
+    local controls = NS.WindowControls.states[panel]
+    if mode ~= "saved" then
+        local grip = controls.grip
+        cursorX, cursorY = 500, 500
+        grip.scripts.OnMouseDown(grip, "LeftButton")
+        cursorX, cursorY = 620, 440
+        grip.scripts.OnUpdate(grip)
+        grip.scripts.OnMouseUp(grip)
+    end
+    Check(panel.scale == 1.15, "missing initial scale in " .. mode)
+    for _, left in ipairs({ 430, 480 }) do
+        controls.titleDrag.scripts.OnDragStart(controls.titleDrag)
+        panel.left, panel.top = left, 805
+        controls.titleDrag.scripts.OnDragStop(controls.titleDrag)
+        Check(NS.DB.windowControls.positions.MerchantFrame, "the scaled panel did not move")
+    end
+    local reset = mode == "positions" and NS.WindowControls.ResetPositions or NS.WindowControls.ResetLayout
+    Check(reset(), "could not reset the scaled panel")
+    NextFrame()
+    Check(panel.scale == (mode == "positions" and 1.15 or 1) and not NS.DB.windowControls.positions.MerchantFrame
+        and math.abs(panel.point[4] * panel.scale - x) < .001 and math.abs(panel.point[5] * panel.scale - y) < .001,
+        "reset used the scaled panel anchor after " .. mode)
+    panel:Hide()
+    NS.WindowControls.DisableOwner("first-scale")
+    NS.DB.windowControls.scales.MerchantFrame = nil
+end
+UpdateUIPanelPositions(character)
 -- The title strip's release net without a mouse handler: GLOBAL_MOUSE_UP,
 -- registered only while the panel moves.
 state.titleDrag.scripts.OnDragStart(state.titleDrag)

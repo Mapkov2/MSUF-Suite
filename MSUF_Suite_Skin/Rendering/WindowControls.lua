@@ -80,8 +80,8 @@ local function ApplyStoredScale(state)
         local scales = NS.DB and NS.DB.windowControls and NS.DB.windowControls.scales
         local stored = scales and scales[state.name]
         if type(stored) == "number" and stored >= limits.minScale and stored <= limits.maxScale then
-            scale = stored
-            state.customScale = true
+            if state.panel and not state.customScale then Policy.CaptureFirstPanel(state) end
+            scale, state.customScale = stored, true
             InstallPanelPositionHook()
         elseif state.customScale or state.suiteScaleCapped then
             state.customScale = false
@@ -366,9 +366,9 @@ local function BeginDrag(state, grip)
         and PublicNumber(effective) and PublicNumber(scale)) or effective <= 0 or scale <= 0 then return end
     local pixels = math.max(width, height) * effective / scale
     if pixels <= 0 then return end
+    if state.panel then Policy.CaptureFirstPanel(state) end
     local drag = state.dragStart or {}
-    state.dragStart = drag
-    drag.x, drag.y = x, y
+    state.dragStart, drag.x, drag.y = drag, x, y
     drag.scale, drag.pixels, state.dragScale = scale, pixels, nil
     grip = grip or state.grip
     controlStates[grip] = state
@@ -445,12 +445,12 @@ local function BeginMove(state)
     local movable = Safety.Read(frame, "IsMovable")
     state.nativeMovable = movable
     if movable == false then frame:SetMovable(true) end
-    -- StartMoving raises on a frame that is not movable.
     if Safety.Read(frame, "IsMovable") ~= true then
         if movable == false then frame:SetMovable(false) end
         state.nativeMovable = nil
         return
     end
+    if state.panel then Policy.CaptureFirstPanel(state) end
     Policy.ReleasePositionClamp(state)
     frame:StartMoving()
     state.moving = true
