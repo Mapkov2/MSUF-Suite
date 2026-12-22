@@ -46,6 +46,7 @@ end }
 
 local combat, locked = false, false
 local NS = {
+    Client = { isForever = false },
     InCombat = function(event)
         if event == "PLAYER_REGEN_DISABLED" then return true end
         if event == "PLAYER_REGEN_ENABLED" then return false end

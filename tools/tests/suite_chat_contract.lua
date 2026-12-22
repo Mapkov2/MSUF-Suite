@@ -3,6 +3,7 @@ local root = assert(arg[1])
 -- PLAYER_REGEN_DISABLED marks combat before InCombatLockdown() turns true.
 local inCombat, lockdown = false, false
 local NS = {
+    Client = { isForever = false },
     HostBridge = { WatchMenuAppearance = function() end, MenuInput = function() end, MenuButton = function() end },
     Safety = { IsForbidden = function() return false end, CanAnchor = function() return true end },
     IsCombatLocked = function() return lockdown end,
@@ -1001,7 +1002,7 @@ assert(ChatFrame1.scrolled == 1, "sidebar controls did not retain their actions"
 -- Shift (the icon's drag) and other mouse buttons leave it alone, as on
 -- Blizzard's own button.
 local menuIcon = sidebar.buttons[4].button
-NS.Client = { isForever = true }
+NS.Client.isForever = true
 menuIcon.scripts.OnEnter(menuIcon)
 HardwareClick(menuIcon, "LeftButton")
 assert(ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
@@ -1055,7 +1056,7 @@ lockdown = false
 menuIcon.scripts.OnLeave(menuIcon)
 assert(not ctx.callbacks.MODIFIER_STATE_CHANGED and not ctx.callbacks.INPUT_DEVICE_INTERFACE_TRANSITION
     and not ctx.callbacks.GAME_PAD_ACTIVE_CHANGED)
-NS.Client = nil
+NS.Client.isForever = false
 -- Gamepad UI hides the micro menu, but its character button still accepts secure clicks.
 do
     MSUFSuite = { Suite = S, Safety = NS.Safety, IsCombatLocked = NS.IsCombatLocked }
@@ -2074,7 +2075,7 @@ do
     local thumb = {}
     ChatFrame1.ScrollBar = { Track = { Thumb = thumb } }
     local previousCVar, previousUtil = C_CVar, ChatFrameUtil
-    NS.Client = { isForever = true }
+    NS.Client.isForever = true
     ChatFrameUtil = { AddMessageEventFilter = function() end, RemoveMessageEventFilter = function() end }
     C_CVar = { GetCVar = function() return "none" end }
     module:Refresh()
@@ -2170,7 +2171,7 @@ do
     ChatFrame1.ScrollBar = nil
     module:Refresh()
     C_CVar, ChatFrameUtil = previousCVar, previousUtil
-    NS.Client = nil
+    NS.Client.isForever = false
 end
 module.active = false
 module:Disable()
