@@ -37,8 +37,15 @@ for id = 1, 10 do
     entries[id] = { unit = "group", auraHelpful = true, src = "g", family = 2, key = id, name = "Aura", auraIDs = { [id] = true } }
 end
 local function Bind(_, _, unit, role, _, _, _, _, _, _, key)
-    local rec = { unit = unit, role = role, shown = true, enabled = true, frame = {} }
-    function rec.frame:SetUnit(nextUnit) assert(rec.unit == nextUnit) end
+    local rec = { unit = unit, role = role, shown = true, enabled = true, frame = { unit = unit, updates = 0 } }
+    function rec.frame:UpdateAllAuras() self.updates = self.updates + 1 end
+    function rec.frame:SetUnit(nextUnit)
+        assert(rec.unit == nextUnit)
+        if self.unit ~= nextUnit then
+            self.unit = nextUnit
+            self:UpdateAllAuras()
+        end
+    end
     slots[key], recs[#recs + 1] = rec, rec
     return rec
 end
@@ -87,9 +94,15 @@ Event("GROUP_ROSTER_UPDATE")
 Flush()
 assert(recs[1].unit == "target" and recs[1].recipientText == "Aura on target")
 names.target = "Another target"
+for _, rec in ipairs(recs) do rec.frame.updates = 0 end
+Event("PLAYER_TARGET_CHANGED")
 Event("PLAYER_TARGET_CHANGED")
 Flush()
 assert(recs[1].unit == "target" and recs[1].recipientText == "Aura on Another target")
+for _, rec in ipairs(recs) do assert(rec.frame.updates == 1, "retarget must refresh each recipient once per batch") end
+Event("UNIT_AURA", "target")
+Flush()
+for _, rec in ipairs(recs) do assert(rec.frame.updates == 1, "ordinary aura events must not force a full refresh") end
 secret = true
 Event("ADDON_RESTRICTION_STATE_CHANGED")
 Flush()
