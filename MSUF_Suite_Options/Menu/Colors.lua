@@ -44,9 +44,12 @@ function P.BindColorState(target, id, key, enableKey, current)
         if modeKey then values[modeKey] = P.Get(id, modeKey) end
         -- A first Data Bars color turns on its style's own colors and stores the look's over all of them (P.Set).
         local K = id == "dataTexts" and P.DataTextColorKeys(key)
-        if K then values[K("customColors")] = P.Get(id, K("customColors")) end
-        for color in pairs(K and P.Suite.DataTextPaletteColors or {}) do
-            values[K(color)] = config[K(color)] or spec.rules[K(color)].default
+        if K then
+            values[K("customColors")] = P.Get(id, K("customColors"))
+            for color in pairs(P.Suite.DataTextPaletteColors) do
+                local colorKey = K(color)
+                values[colorKey] = config[colorKey] or spec.rules[colorKey].default
+            end
         end
         local state = P.S.ModuleState(id, false)
         local edited, marks = state and state.edited, {}
