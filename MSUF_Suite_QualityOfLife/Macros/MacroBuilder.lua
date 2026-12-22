@@ -28,10 +28,11 @@ end
 -- Rewrites only the macro text; the name and the icon the player chose stay.
 -- With no matching item in the bags the macro keeps its last item.
 local function Update(macro, index, entries)
-    local body = Consumables.Build(macro.kind, Module.config, entries)
-    if not body then return end
     local _, _, current = GetMacroInfo(index)
-    if NS.IsSecret(current) or type(current) ~= "string" or current:gsub("\r\n", "\n") == body then return end
+    if NS.IsSecret(current) or type(current) ~= "string" then return end
+    current = current:gsub("\r\n", "\n")
+    local body = Consumables.Build(macro.kind, Module.config, entries, current)
+    if not body or current == body then return end
     -- nil name and icon keep both, as Blizzard's macro window saves a macro.
     NS.Dispatch(NS.Finish, EditMacro, index, nil, nil, body)
 end

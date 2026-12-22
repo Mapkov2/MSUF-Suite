@@ -267,6 +267,29 @@ local function Run(flavor)
     module:Refresh()
     Tick()
     Check(macros[index].body:find("/stopcasting", 1, true), "a settings edit did not rewrite the macro")
+
+    -- The combat line of the drink macro follows its option and the mana potion in the bags;
+    -- the food and drink lines keep their last item.
+    macros[index + 1] = nil
+    items[2455], items[3385] = { name = "Mana potion", level = 1 }, { name = "Better mana potion", level = 2 }
+    module.config = { drinkCombatMana = true }
+    local function Drink(...)
+        bag = { ... }
+        module:Refresh()
+        Tick()
+        return macros[GetMacroIndexByName("Suite Drink")].body
+    end
+    local COMBAT, WATER = "\n/use [combat] item:2455", "\n/use [nocombat] item:159"
+    bag = { 2455 }
+    Check(module:Use("drink") and Drink(2455) == "#showtooltip" .. COMBAT, "a mana potion alone made no combat line")
+    Check(Drink(2455, 159) == "#showtooltip" .. COMBAT .. WATER, "water did not join the combat line")
+    Check(Drink(2455) == "#showtooltip" .. COMBAT .. WATER, "the last water left the macro")
+    Check(Drink() == "#showtooltip" .. COMBAT .. WATER, "empty bags cleared the last items")
+    Check(Drink(3385) == "#showtooltip\n/use [combat] item:3385" .. WATER, "the combat line kept a used up potion")
+    module.config = {}
+    Check(Drink(3385) == "#showtooltip" .. WATER, "the combat line stayed after its option went off")
+    macros[GetMacroIndexByName("Suite Drink")].body = "#showtooltip" .. COMBAT
+    Check(Drink(2455) == "#showtooltip", "a combat line alone stayed after its option went off")
     module.active = false
     module:Disable()
     Check(next(frames[1].events) == nil and GetMacroIndexByName("Suite Health") == index, "disable kept work or removed the macro")

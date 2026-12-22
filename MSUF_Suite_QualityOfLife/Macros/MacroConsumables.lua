@@ -154,23 +154,26 @@ local function Health(options, entries, lines)
     return true
 end
 
-local function Recovery(options, entries, lines)
+local function Recovery(options, entries, lines, last)
     local drink = Best(entries, "drink", options)
     local food = options.drinkIncludeFood and Best(entries, "recoveryfood", options) or nil
-    if options.drinkCombatMana then
-        local mana = Best(entries, "mana", options)
-        if mana then lines[#lines + 1] = "/use [combat] " .. Token(mana) end
-    end
+    local mana = options.drinkCombatMana and Best(entries, "mana", options) or nil
+    if mana then lines[#lines + 1] = "/use [combat] " .. Token(mana) end
     if drink and drink.recovery then food = nil end
     if food then lines[#lines + 1] = "/use [nocombat] " .. Token(food) end
     if drink and (not food or drink.id ~= food.id) then lines[#lines + 1] = "/use [nocombat] " .. Token(drink) end
-    return drink ~= nil or food ~= nil
+    if drink or food or not last then return #lines > 1 end
+    -- Out of food and drink: the last items stay, the combat line only while its option is on.
+    for line, state in last:gmatch("(/use %[(%l+)%] item:%d+)") do
+        if state == "nocombat" or options.drinkCombatMana and not mana then lines[#lines + 1] = line end
+    end
+    return #lines > 1 or last:find("[combat]", 1, true) ~= nil
 end
 
 -- kind: health, drink, food (buff food), flask or bandage; options: the module's settings;
--- entries: an earlier Scan() of this pass, if any. Returns the macro text, or nil in combat
--- and when no matching item is in the bags.
-function Consumables.Build(kind, options, entries)
+-- entries: an earlier Scan() of this pass, if any; last: the text of the macro to update.
+-- Returns the macro text, or nil in combat and when no matching item is in the bags.
+function Consumables.Build(kind, options, entries, last)
     if NS.InCombat() then return nil end
     entries = entries or Consumables.Scan()
     local lines = { "#showtooltip" }
@@ -178,7 +181,7 @@ function Consumables.Build(kind, options, entries)
     if kind == "health" then
         available = Health(options, entries, lines)
     elseif kind == "drink" then
-        available = Recovery(options, entries, lines)
+        available = Recovery(options, entries, lines, last)
     else
         local item = Best(entries, kind == "food" and "bufffood" or kind, options)
         if item then
