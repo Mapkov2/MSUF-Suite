@@ -58,11 +58,19 @@ local function Apply(state, payload)
     P.Refresh()
 end
 
+-- MSUF uses these values only while the nameplate override is on: the first edit turns it on with the text the plates
+-- show now.
 local function Set(state, section, key, value)
-    if key == "fontOverride" and value == true then
+    state.shared = nil -- Another row may have written since this one was read.
+    local enable = value == true
+    if key ~= "fontOverride" then
+        enable = value ~= "" and Suite.HostBridge.HasNameplateFontSettings() and not Get(state, section, "fontOverride")
+    end
+    if enable then
         local shared = Capture(state)
         local typography = Suite.CopyValue(shared.nameplates or {})
         typography.fontOverride = true
+        typography[key] = value
         Apply(state, { version = 1, nameplates = typography })
     elseif value == "" then Apply(state, { version = 1, clear = { section .. "." .. key } })
     else Apply(state, { version = 1, [section] = { [key] = value } }) end

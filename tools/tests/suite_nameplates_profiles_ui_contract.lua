@@ -154,6 +154,75 @@ local function CheckCandies(P, Suite, preview)
 end
 
 
+-- The control of an MSUF nameplate text setting in the inspector, opened the way search opens it.
+local function HostControl(mw, P, key)
+    assert(P.OpenNameplateSetting(key), "the editor cannot open " .. key)
+    mw:RunTimers(1000)
+    local function Find(frame)
+        for _, child in ipairs({ frame:GetChildren() }) do
+            local row = child._msufSuiteEditorRow
+            local found = row and row.keys[1] == key and row.widgets[1] or Find(child)
+            if found then return found end
+        end
+    end
+    return assert(Find(P.NameplatesWorkspace.ui.preview.body), "the inspector has no control for " .. key)
+end
+
+-- An inspector row of MSUF's nameplate text works while the nameplates still follow the shared text: the first edit
+-- turns their override on and keeps the rest of the text as the plates showed it.
+local function CheckFirstTextEdit(mw, MenuWorld, P, Suite)
+    local db, HostRow = mw.M.EnsureDB(), P.NameplatesHostOptions.HostRow
+    local bold = db.general.boldText
+    db.general.boldText = true
+    local function Start(stored)
+        db.nameplates = stored
+        P.Refresh()
+        mw:RunTimers(1000)
+    end
+    local function Text()
+        local font = mw.core.UF.Config.ResolveNameplateFont({})
+        return { alpha = font.fontTextAlpha, shadow = font.fontShadow, format = font.nameDisplayFormat,
+            path = font.font, flags = font.fontFlags }
+    end
+    local function Click(widget) widget:GetScript("OnClick")(widget, "LeftButton") end
+    local function Slide(widget) MenuWorld.FireScript(widget, "OnValueChanged", .8) end
+    for _, case in ipairs({ { "nameFormat", Click, "format", "CUT", true }, { "textBackdrop", Click, "shadow", false, false },
+        { "fontTextAlpha", Slide, "alpha", .8, .8 } }) do
+        local key, edit, field, wanted, shown = unpack(case)
+        -- What an override that is off still stores is not what the plates show.
+        Start({ fontOverride = false, boldText = false, fontTextAlpha = .7 })
+        local widget, expected = HostControl(mw, P, "nameplates." .. key), Text()
+        assert(expected[field] ~= wanted, "the fixture already shows the edited " .. key)
+        expected[field] = wanted
+        edit(widget)
+        mw:RunTimers(1000)
+        assert(Equal(Text(), expected), "the first edit of an inherited nameplate text did not show, or changed more: " .. key)
+        assert(HostRow("nameplates." .. key, {}).get() == shown, "the inspector does not show the edited " .. key)
+    end
+    Start()
+    local alpha, baseline = HostRow("nameplates.fontTextAlpha", {}), HostRow("nameplates.fontBaselineOffset", {})
+    assert(alpha.get() == 1 and baseline.get() == 0)
+    alpha.set(.9)
+    baseline.set(2)
+    assert(db.nameplates.fontTextAlpha == .9 and db.nameplates.fontBaselineOffset == 2,
+        "a second row wrote the shared text over the first edit")
+    HostRow("nameplates.fontOverride", {}).set(false)
+    assert(db.nameplates.fontOverride == false and Text().alpha == 1, "the override did not turn off")
+    Start()
+    local dispatch, feedback = Suite.Dispatch, mw.M.ShowStatusFeedback
+    Suite.Dispatch = function(reporter, callback, ...)
+        if callback ~= Suite.ProfileIO.ApplyNameplateShared then return dispatch(reporter, callback, ...) end
+        callback(...)
+        return false
+    end
+    mw.M.ShowStatusFeedback = function() end
+    HostRow("nameplates.fontTextAlpha", {}).set(.8)
+    Suite.Dispatch, mw.M.ShowStatusFeedback = dispatch, feedback
+    assert(db.nameplates == nil, "a failed first edit left the nameplate override on")
+    db.general.boldText = bold
+    Start()
+end
+
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -248,6 +317,7 @@ local function Verify(host, flavor)
         "nameplates kept an interrupt readiness section of their own")
     local config = Suite.Suite.Config("nameplates")
     if P.NameplateFonts.HasLinks() then
+        CheckFirstTextEdit(mw, MenuWorld, P, Suite)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))
