@@ -185,7 +185,7 @@ local BAR_WORK = {
     HeightPercent = { layout = true, style = true },
     RoundButtons = { layout = true, style = true },
     ClickThrough = { layout = true, visible = true },
-    Visibility = { visible = true, paging = true },
+    Visibility = { visible = true },
     -- "Custom conditions" parts: only the bar's driver string changes.
     CondCombine = { visible = true },
     CondCombat = { visible = true },
@@ -306,6 +306,14 @@ local function CollectShapes(shape)
     end
 end
 
+-- A bar off by its own or the shared Never releases the pages it owns.
+local function CollectPages(config)
+    for index = 1, AB.BAR_COUNT do
+        local off = NS.ActionBarVisibilityMode(config, index) == VIS.NEVER
+        if applied[index] ~= off then applied[index], work.paging = off, true end
+    end
+end
+
 local function Collect(config)
     local all = rebuild
     for i = 1, #WATCH_KEYS do
@@ -317,9 +325,6 @@ local function Collect(config)
             Merge(index == 0 and work or barWork[index], flags)
             -- The optional listeners are global work, also for a bar's rule.
             if flags.events or key == AB.KEYS[AB.ENUM.BAR.INDEPENDENT].Visibility then work.events = true end
-            if index ~= 0 and flags.paging and (previous == VIS.NEVER) ~= (value == VIS.NEVER) then
-                work.paging = true
-            end
             if config.pressRipple and index ~= 0 and (key == AB.KEYS[index].Buttons or key == AB.KEYS[index].Visibility) then
                 barWork[index].style = true
             end
@@ -348,6 +353,7 @@ local function Collect(config)
         if (skin and skin.signature) ~= (was and was.signature) then work.style = true end
     end
     CollectShapes(shape)
+    CollectPages(config)
     if AB.roundSkinActive then
         local circle = skinAllowed and NS.HostBridge.IconSkinLook(config.iconSkin, "CIRCLE") or nil
         if (circle and circle.signature) ~= AB.roundSkinSignature then work.style = true end

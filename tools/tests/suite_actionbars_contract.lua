@@ -2971,6 +2971,20 @@ local function ReleaseManualPages()
     assert(S.SetMany("actionbars",disabled))
     return restore
 end
+-- The shared Never releases a bar's page like its own Never, and the page returns with the bar.
+do
+    local V,before=AB.ENUM.VISIBILITY,{globalVisibility=c.globalVisibility,bar9UseGlobalVisibility=c.bar9UseGlobalVisibility}
+    local function Reserved(changes,want)
+        assert(S.SetMany("actionbars",changes))
+        assert(Bar(1).header.attrs["reserved-page-2"]==want,"bar 9's page is "..(want and "free while it shows" or "kept while it is off"))
+    end
+    Reserved({globalVisibility=V.MOUSEOVER,bar9UseGlobalVisibility=true},true)
+    Reserved({globalVisibility=V.NEVER},nil)
+    Reserved({bar9UseGlobalVisibility=false},true)
+    Reserved({bar9UseGlobalVisibility=true},nil)
+    Reserved({globalVisibility=V.MOUSEOVER},true)
+    assert(S.SetMany("actionbars",before))
+end
 Fire(Bar(1).header,"OnEnter",true)
 conditions["bar:2"]=true;barPage=2;MainBar.attrs.actionpage=2;Drivers();RunTimers()
 assert(Bar(1).header.attrs.actionpage==1 and Button(1,1).slot==1 and Button(9,1).slot==13,

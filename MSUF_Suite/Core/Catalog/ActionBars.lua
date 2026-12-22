@@ -741,7 +741,7 @@ NS.ParseActionBarPaging = ParsePaging
 function NS.ActionBarPageOwned(config, page)
     local owner = PAGE_OWNERS[page]
     if not owner or owner == 1 then return false end
-    local mode = config["bar" .. owner .. "Visibility"]
+    local mode = NS.ActionBarVisibilityMode(config, owner)
     return mode ~= nil and mode ~= VISIBILITY.NEVER
 end
 
@@ -782,7 +782,7 @@ end
 function NS.ActionBarPageClaims(config)
     local claims = {}
     for index = 2, #HOME_PAGES do
-        local parsed = config["bar" .. index .. "Visibility"] ~= VISIBILITY.NEVER and Check(config, index, claims)
+        local parsed = NS.ActionBarVisibilityMode(config, index) ~= VISIBILITY.NEVER and Check(config, index, claims)
         if parsed then
             for i = 1, #parsed.pages do
                 local page = parsed.pages[i]
@@ -798,6 +798,6 @@ end
 -- for it; else nil, a message (a format) and up to two values for it.
 -- claims: NS.ActionBarPageClaims(config), computed when omitted.
 function NS.ActionBarPaging(config, index, claims)
-    if config["bar" .. index .. "Visibility"] == VISIBILITY.NEVER then return false end
+    if NS.ActionBarVisibilityMode(config, index) == VISIBILITY.NEVER then return false end
     return Check(config, index, claims or NS.ActionBarPageClaims(config))
 end

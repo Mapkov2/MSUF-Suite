@@ -106,7 +106,17 @@ free.bar2Paging = ""
 assert(NS.ActionBarPaging(free, 3).driver == "[mod] 2" and NS.ActionBarPageClaims(free)[2] == 3, "released page")
 free.bar9Visibility = VIS.MOUSEOVER
 Refused(free, 3, "Page %d belongs to action bar %d.")
-
+-- The shared Never frees a page like the bar's own; a bar with its own Never stays off.
+free.bar9UseGlobalVisibility, free.globalVisibility = true, VIS.NEVER
+assert(not NS.ActionBarPageOwned(free, 2) and NS.ActionBarPaging(free, 3).driver == "[mod] 2",
+    "a bar off by the shared Never still owns its page")
+free.bar2Paging, free.bar2UseGlobalVisibility = "[combat] 2", true
+assert(NS.ActionBarPageClaims(free)[2] == 3 and NS.ActionBarPaging(free, 2) == false,
+    "a bar off by the shared Never still claims a page")
+free.globalVisibility = VIS.MOUSEOVER
+assert(NS.ActionBarPageOwned(free, 2), "a bar the shared rule shows again lost its page")
+free.bar9Visibility = VIS.NEVER
+assert(not NS.ActionBarPageOwned(free, 2) and NS.ActionBarPageClaims(free)[2] == 2, "own Never owns a page")
 ------------------------------------------------------------------ runtime stubs
 local combat, drivers, unregistered, executed = false, {}, {}, {}
 NS.IsCombatLocked = function() return combat end
