@@ -7,6 +7,7 @@ from pathlib import Path
 from build_forever_factory_preview import decode, encode
 from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, read_host_defaults, write
+from build_wayfarer_factory import clear_ui_scale
 
 
 NAME = "Pre-Midnight"
@@ -501,6 +502,7 @@ def forever_profiles(source, nameplates):
     aura_borders(frame_profile[b"payload"][b"auras2"])
     aura_borders(frame_profile[b"msuf6"][b"payload"][b"auras3"])
     for frames_data in (frame_profile[b"payload"], frame_profile[b"msuf6"][b"payload"]):
+        clear_ui_scale(frames_data[b"general"])
         update_settings(frames_data, b"nameplates", nameplates[b"nameplateShared"][b"nameplates"])
         target_power_and_threat(frames_data[b"target"], forever=True)
         boss_placement(frames_data[b"boss"])

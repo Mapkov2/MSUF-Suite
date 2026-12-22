@@ -20,18 +20,22 @@ GROUP_AURA_KEYS = (
 )
 
 
+def clear_ui_scale(general):
+    """An export brings its author's UI scale, which MSUF applies as soon as the profile is active."""
+    general[b"UIScale"] = {b"Scale": 1, b"_migratedFromGlobalPreset_v1": True, b"Enabled": False}
+    general[b"globalUiScalePreset"] = b"auto"
+    general[b"disableScaling"] = False
+    general[b"msufUiScale"] = 1
+    general.pop(b"uiScale", None)
+    general.pop(b"globalUiScaleValue", None)
+
+
 def without_ui_scale(frames):
     payloads = [frames[b"payload"]]
     if b"msuf6" in frames:
         payloads.append(frames[b"msuf6"][b"payload"])
     for payload in payloads:
-        general = payload[b"general"]
-        general[b"UIScale"] = {b"Scale": 1, b"_migratedFromGlobalPreset_v1": True, b"Enabled": False}
-        general[b"globalUiScalePreset"] = b"auto"
-        general[b"disableScaling"] = False
-        general[b"msufUiScale"] = 1
-        general.pop(b"uiScale", None)
-        general.pop(b"globalUiScaleValue", None)
+        clear_ui_scale(payload[b"general"])
         # The exporter stamps its scaled UIParent height. Keep factory offsets
         # in UI units so the MSUF frames still line up with the Suite layout.
         for frame in payload.values():
