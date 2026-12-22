@@ -21,14 +21,14 @@ local methods = {
     SetDuration = NOOP, SetStartDelay = NOOP,
 }
 local function New()
-    return setmetatable({ events = {}, scripts = {} }, { __index = methods })
+    return setmetatable({ events = {}, others = {}, scripts = {} }, { __index = methods })
 end
 function methods:SetScript(event, fn)
     assert(event ~= "OnUpdate", "Combat text must use native animations")
     self.scripts[event] = fn
 end
 function methods:RegisterEvent(event) self.events[event] = true end
-function methods:RegisterUnitEvent(event, unit) self.events[event] = unit end
+function methods:RegisterUnitEvent(event, unit, other) self.events[event], self.others[event] = unit, other end
 function methods:UnregisterEvent(event) self.events[event] = nil end
 function methods:UnregisterAllEvents() wipe(self.events) end
 function methods:Hide() self.shown = false end
@@ -193,7 +193,7 @@ CheckTextGeometry()
 local context = M.context
 local function EmitOn(frame, event, ...)
     local unit = frame.events[event]
-    if unit and (unit == true or unit == (...)) then frame.scripts.OnEvent(frame, event, ...) end
+    if unit and (unit == true or unit == (...) or frame.others[event] == (...)) then frame.scripts.OnEvent(frame, event, ...) end
 end
 local function Emit(event, ...)
     activeEvent = event
@@ -248,6 +248,7 @@ grouped = true
 Emit("GROUP_ROSTER_UPDATE")
 assert(cvar == "1" and not context.frame.events.UNIT_COMBAT and not context.frame.events.PLAYER_TARGET_CHANGED,
     "Your hits kept drawing the group's hits")
+assert(not context.frame.events.UNIT_FACTION, "Your hits kept the faction listener in a group")
 Hit("target")
 assert(paints == 1 and clockReads == 0, "A group hit spent work or appeared")
 Emit("GROUP_ROSTER_UPDATE")
@@ -259,6 +260,32 @@ plates.target = second
 Emit("PLAYER_TARGET_CHANGED")
 Hit("target")
 assert(paints == 2 and clockReads == 0, "A solo hit on the new target was not drawn")
+-- The selected unit changes sides without a new target: a duel, a charm, an NPC that turns.
+local canAttack, turned = UnitCanAttack, {}
+UnitCanAttack = function(player, unit)
+    if turned[unit] ~= nil then return turned[unit] end
+    return canAttack(player, unit)
+end
+turned.target, plates.target = false, friendly
+Emit("PLAYER_TARGET_CHANGED")
+Hit("target")
+assert(paints == 2, "A hit on a friendly target was drawn")
+turned.target, turned.nameplate3 = true, true
+Emit("UNIT_FACTION", "target")
+Hit("target")
+assert(paints == 3 and D.occupied[friendly], "Hits on a target that turned hostile were dropped until a retarget")
+turned.target, turned.nameplate3 = false, false
+Emit("UNIT_FACTION", "player")
+Hit("target")
+assert(paints == 3, "A hit on a target that turned friendly was drawn")
+-- The client reuses the frame of a nameplate that left: a unit that turned under it must let go of it.
+turned.target = true
+Emit("UNIT_FACTION", "target")
+Emit("NAME_PLATE_UNIT_REMOVED", "nameplate3")
+Hit("target")
+assert(paints == 3 and not D.occupied[friendly], "A turned target kept drawing on its old nameplate")
+turned.target, turned.nameplate3, plates.target, paints = nil, nil, second, 2
+Emit("PLAYER_TARGET_CHANGED")
 now = 3
 
 M.config.hitSource = 2
@@ -397,6 +424,17 @@ assert(not next(D.occupied) and not next(D.head) and not next(D.tail),
     "Nameplate removal retained reserved lines")
 Emit("NAME_PLATE_UNIT_ADDED", "nameplate2")
 Emit("PLAYER_TARGET_CHANGED")
+-- All hits: a target that turned friendly draws none under its nameplate token either.
+do
+    local count = paints
+    turned.target, turned.nameplate2 = false, false
+    Emit("UNIT_FACTION", "target")
+    Hit("target")
+    Hit("nameplate2")
+    assert(paints == count, "A friendly target drew a hit through its nameplate token")
+    turned.target, turned.nameplate2 = nil, nil
+    Emit("UNIT_FACTION", "target")
+end
 
 assert(spec.rules.hideBlizzardWorldText and spec.rules.hideBlizzardWorldText.default == false,
     "Missing opt-in Forever world-text setting")

@@ -12,6 +12,7 @@ local DAMAGE_CVAR = "floatingCombatTextCombatDamage_v2"
 local WORLD_TEXT_CVAR, HIDDEN_WORLD_TEXT_SCALE = Feed.WorldTextScale, 1000
 local WORLD_TEXT_EVENT_KEY = WORLD_TEXT_CVAR:lower()
 local DIRECT = { inCombat = true, direct = true }
+local FACTION_UNITS = { "target", "player" }
 local M = {}
 
 -- The type is public only on the paths checked below. The amount is opaque
@@ -59,7 +60,8 @@ end
 
 local function TargetChanged(self)
     self.targetEnemy = self.source and IsEnemy("target")
-    self.targetPlate = self.trackPlates and self.targetEnemy and GetPlate("target") or nil
+    -- Also of a friendly target: EnemyCombat leaves this plate's own token to "target".
+    self.targetPlate = self.trackPlates and GetPlate("target") or nil
 end
 
 local function WorldChanged(self)
@@ -90,7 +92,8 @@ end
 
 local function PlateRemoved(self, _, unit)
     if not S.Public(unit) then return end
-    local plate = self.plates[unit]
+    -- The target may have turned hostile under a plate that was added as a friend's.
+    local plate = self.plates[unit] or GetPlate(unit)
     if not plate then return end
     self.plates[unit] = nil
     if plate == self.targetPlate then self.targetPlate = nil end
@@ -146,7 +149,14 @@ local function Listen(self)
     elseif source then
         context:Event("UNIT_COMBAT", EnemyCombat, nil, "target")
     end
-    if source then context:Event("PLAYER_TARGET_CHANGED", TargetChanged) else context:RemoveEvent("PLAYER_TARGET_CHANGED") end
+    if source then
+        context:Event("PLAYER_TARGET_CHANGED", TargetChanged)
+        -- The selected unit can change sides: a duel, a charm, an NPC that turns.
+        context:Event("UNIT_FACTION", TargetChanged, nil, FACTION_UNITS)
+    else
+        context:RemoveEvent("PLAYER_TARGET_CHANGED")
+        context:RemoveEvent("UNIT_FACTION")
+    end
     if track then
         context:Event("NAME_PLATE_UNIT_ADDED", PlateAdded)
         context:Event("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
