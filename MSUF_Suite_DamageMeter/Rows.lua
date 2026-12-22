@@ -72,10 +72,11 @@ local customPatterns = {
     { "%s", "%s - %s", "%s - %s - %s" },
 }
 
-local function NewValueColumn(parent)
-    local text = S.CreateFontString(parent, nil, "OVERLAY")
+local function NewValueColumn(row, width, size, style)
+    local text = S.CreateFontString(row.valueHost or row.bar, nil, "OVERLAY")
     text:SetJustifyH("RIGHT")
     text:SetWordWrap(false)
+    if width <= 0 then D.FontStyle(text, size, "values", style) end -- A hidden column gets SetText too, which needs a font.
     return text
 end
 
@@ -102,15 +103,14 @@ local function StyleValueColumns(row, vx, vy, size)
         end
         return
     end
-    local parent = row.valueHost or row.bar
-    if not row.rateText then
-        row.rateText = NewValueColumn(parent)
-        row.percentText = NewValueColumn(parent)
-    end
-    local rate, percent = row.rateText, row.percentText
     local totalWidth = c.totalColumnWidth or 48
     local rateWidth = not countOnly[meterType] and (c.rateColumnWidth or 44) or 0
     local percentWidth = style.percent and (c.percentColumnWidth or 34) or 0
+    if not row.rateText then
+        row.rateText = NewValueColumn(row, rateWidth, size, style)
+        row.percentText = NewValueColumn(row, percentWidth, size, style)
+    end
+    local rate, percent = row.rateText, row.percentText
     local width = win.frame:GetWidth()
     local scale = Finite(width) and math.min(1, math.max(1, width - 64) / (totalWidth + rateWidth + percentWidth)) or 1
     total:SetWidth(totalWidth * scale)

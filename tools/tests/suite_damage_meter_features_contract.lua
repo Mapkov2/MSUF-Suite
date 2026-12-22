@@ -19,6 +19,28 @@ Settings({ enabled = true, windowCount = 2, visibility = 1, w1Type = 1, w2Type =
     headerSelectors = true, hoverTooltip = true, tooltipRows = 3, inlineRecap = false })
 local win, other = D.windows[1], D.windows[2]
 
+-- The client refuses even SetText("") on a font string without a font. Columns can start
+-- hidden: no share, and no rate in a count meter, whose total row clears both.
+do
+    local setText, fontless = f.Region.SetText, {}
+    f.Region.SetText = function(self, ...)
+        if self.kind == "FontString" and not self.font then
+            local caller = debug.getinfo(2, "Sl")
+            fontless[#fontless + 1] = caller.short_src:match("[^/\\]+$") .. ":" .. caller.currentline
+        end
+        return setText(self, ...)
+    end
+    Settings({ numberFormat = f.NS.DamageMeterValueFormat.COLUMNS, percent = false, totalRow = true,
+        w2Type = D.TYPE.Interrupts + 1 })
+    f.Region.SetText = setText
+    local damage, counts = win.rows[1], other.rows[1]
+    assert(damage.columns and damage.rateText:IsShown() and not damage.percentText:IsShown()
+        and counts.columns and not counts.rateText:IsShown() and not counts.percentText:IsShown(),
+        "the test needs columns that start hidden")
+    assert(#fontless == 0, "a hidden value column got text before a font: " .. table.concat(fontless, ", "))
+    Settings({ numberFormat = 3, totalRow = false, w2Type = 1 })
+end
+
 do
     local raid, savedIsInRaid = false, IsInRaid
     IsInRaid = function() return raid end
