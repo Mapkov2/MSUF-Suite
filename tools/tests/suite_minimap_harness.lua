@@ -849,6 +849,8 @@ function H.New(root, client, options)
         -- clear weather unless a contract installs its own.
         G.C_Weather = { GetCurrentWeather = function() return { type = 0, intensity = 0 } end }
     end
+    -- Blizzard_FrameXMLUtil/Mainline/MinimapUtil.lua; Forever 1.60.1 has no UpdateInsetForFrame.
+    G.MinimapUtil = {}
     W.map, W.cluster, W.container, W.backdrop = map, cluster, container, backdrop
     -- Blizzard's world map and character window (both load at startup) are
     -- panels of its panel manager: ShowUIPanel and HideUIPanel hand them to

@@ -293,9 +293,35 @@ end
 -- on rectangular maps the same direction meets the nearest edge.
 local DIEL_X, DIEL_Y = 55, 86
 local DIEL_LENGTH = math.sqrt(DIEL_X * DIEL_X + DIEL_Y * DIEL_Y)
+
+-- Forever 1.60.2 draws the rim's markers further in where the ring covers it
+-- (Camelot/Diel.lua). It asks only for the ring's own shown flag, which stays
+-- set while parked, so the inset is told again after every move of the ring.
+local DIEL_INSET, DIEL_INSET_SCALAR = "CamelotDielFrame", .88
+local insetRing
+function MM.SyncDielInset()
+    local ring = Native.DayNight()
+    if not ring or not MinimapUtil.UpdateInsetForFrame then return end
+    local parent = ring:GetParent()
+    local parked = parent == MM.park
+    if not parked and parent ~= MM.host and parent ~= Native.DayNightContainer() then return end
+    if parked or not Finite(ring:GetLeft()) or not Finite((Minimap:GetCenter())) then
+        C_Minimap.ClearMinimapInsetInfo(DIEL_INSET)
+    else
+        MinimapUtil.UpdateInsetForFrame(ring, DIEL_INSET, DIEL_INSET_SCALAR, true)
+    end
+end
+MM.flushers.inset = MM.SyncDielInset
+local function WatchDiel(ring)
+    if insetRing == ring or not MinimapUtil.UpdateInsetForFrame then return end
+    insetRing = ring
+    hooksecurefunc(ring, "SetPoint", function() MM.Queue("inset") end)
+end
+
 local function LayoutDiel(c)
     local ring, width, height = Native.DayNight(), MM.width, MM.height
     if not ring or not width or not height then return end
+    WatchDiel(ring)
     if not c.showDayNight then
         MM.HideDielSky()
         Park(ring)

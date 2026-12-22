@@ -2175,6 +2175,12 @@
    "reason": "Forever-only opener, absent on Retail. Explicit Forever branch and function guard satisfy the cross-client API gate. upstream/forever Blizzard_Game/Shared/Game.lua defines the native function; Retail uses PVEFrame_ToggleFrame. suite_modern_dark_lifecycle_contract checks both openers and combat refusal."
   },
   {
+   "file": "MSUF_Suite_Minimap/Elements.lua",
+   "kind": "client",
+   "reason": "Forever 1.60.1 has no inset helper and its day/night ring insets nothing. Only a client with the helper is told where the ring stands.",
+   "symbol": "MinimapUtil.UpdateInsetForFrame"
+  },
+  {
    "file": "MSUF_Suite_Minimap/Host.lua",
    "kind": "client",
    "reason": "only WoW Forever's Camelot minimap has MinimapCompassTextureUnderlay (and its own mask); 12.1.0 and 12.1.5 lack it",

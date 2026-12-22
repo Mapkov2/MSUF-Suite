@@ -123,7 +123,7 @@ end
 -- what was queued (ReleaseHost).
 local pending, flushers = {}, {}
 MM.flushers = flushers
-local ORDER = { "claim", "mask", "rotate", "stale", "hoverSize", "rows", "drawer", "hover" }
+local ORDER = { "claim", "mask", "rotate", "stale", "hoverSize", "rows", "drawer", "hover", "inset" }
 local flushJob
 local function Flush()
     for i = 1, #ORDER do
@@ -672,7 +672,10 @@ function MM.Claim()
     S.MinimapDock.SetMap(MM.host)
     MM.UpdateMapClickArea()
 end
-flushers.claim = MM.Claim
+flushers.claim = function()
+    MM.Claim()
+    if M.mapOwned then pending.inset = true end
+end
 
 local function RestoreMap(map, record, parent, lost)
     map:SetFixedFrameStrata(false)

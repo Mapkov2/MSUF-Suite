@@ -105,4 +105,69 @@ assert(S.Set("minimap", "enabled", false))
 assert(ring:GetParent() == foreign and ring:GetScale() == 3, "Diel release overwrote a later owner")
 local _, owner, _, fx, fy = ring:GetPoint(1)
 assert(owner == foreign and fx == 17 and fy == 19)
+
+-- 1.60.2: Camelot/Diel.lua publishes an inset for the ring, and MinimapUtil.UpdateInsetForFrame clears it only while
+-- the ring's own shown flag is off. sent holds what the client was told last, by id.
+do
+    local sent, calls = { QueueStatusButton = "native" }, 0
+    local W = H.New(root, "Forever", { beforeModules = function(world)
+        local G, container = world.G, world.container
+        local ring = world.cluster.DielFrame
+        ring:SetParent(container)
+        ring.rect = { 0, 0, 60, 60 }
+        G.C_Minimap = { ClearMinimapInsetInfo = function(id) sent[assert(id)], calls = nil, calls + 1 end }
+        function G.MinimapUtil.UpdateInsetForFrame(frame, id, scalar, circular)
+            if not frame:IsShown() then return G.C_Minimap.ClearMinimapInsetInfo(id) end
+            assert(scalar == .88 and circular == true)
+            local _, _, _, x, y = frame:GetPoint(1)
+            sent[id], calls = { parent = frame:GetParent(), map = world.map:GetParent(), x = x, y = y }, calls + 1
+        end
+        function world.cluster:SetEditModeScale(scale)
+            container:SetScale(scale)
+            ring:SetScale(1 / scale)
+            ring:ClearAllPoints()
+            ring:SetPoint("CENTER", 55 * scale, 86 * scale)
+            G.MinimapUtil.UpdateInsetForFrame(ring, "CamelotDielFrame", .88, true)
+        end
+        world.cluster:SetEditModeScale(1)
+    end })
+    W.editModeReady = true
+    local S, MM, cluster, ring = W.S, W.MM, W.cluster, W.cluster.DielFrame
+    local function Inset() return sent.CamelotDielFrame end
+    assert(Inset(), "the fixture did not publish Blizzard's inset")
+    H.Enable(W, { captured = true, size = 300, shape = 2 })
+    calls = 0
+    W.Step()
+    assert(calls == 1, "the first flush published the ring inset twice")
+    assert(ring:IsShown() and not ring:IsVisible() and not Inset(), "the parked day/night ring still insets the map's rim")
+    W.Blizzard(function() cluster:SetEditModeScale(.75) end)
+    W.Step()
+    assert(not Inset(), "Blizzard's scale change brought the parked ring's inset back")
+    assert(S.Set("minimap", "showDayNight", true)); W.Step()
+    assert(Inset() and Inset().parent == MM.host and Inset().map == MM.clip, "the shown ring has no inset on the Suite map")
+    local x = Inset().x
+    assert(S.Set("minimap", "buttonDayNightX", 20)); W.Step()
+    assert(Inset().x == x + 20, "the inset did not follow the moved ring")
+    W.Blizzard(function() cluster:SetEditModeScale(1) end)
+    W.Step()
+    assert(Inset().parent == MM.host and Inset().x == x + 20, "the inset kept Blizzard's place of the ring")
+    calls = 0
+    MM.LayoutElements(); W.Step()
+    assert(calls == 0, "an unchanged layout told the client its inset again")
+    W.Blizzard(function() W.map:SetParent(W.container) end)
+    W.Step()
+    assert(calls == 1 and Inset().map == MM.clip, "taking the map back left the inset of its old place")
+    ring.rect = nil
+    assert(S.Set("minimap", "buttonDayNightX", 0)); W.Step()
+    assert(not Inset(), "a ring without readable geometry kept an old inset")
+    ring.rect = { 0, 0, 60, 60 }
+    assert(S.Set("minimap", "enabled", false))
+    assert(Inset() and Inset().parent == W.container and Inset().map == W.container and Inset().x == 55,
+        "disabling the minimap did not give Blizzard's ring its inset back")
+    assert(S.Set("minimap", "enabled", true)); W.Step()
+    W.Blizzard(function() ring:SetParent(W.UIParent) end)
+    calls = 0
+    assert(S.Set("minimap", "enabled", false))
+    assert(calls == 0 and sent.QueueStatusButton == "native", "another owner's ring or inset was written")
+end
 print("suite_forever_70425_contract: passed")
