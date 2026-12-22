@@ -322,6 +322,24 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     -- The Look page asks what a style installs with a bare profile (SkinningLooks AlreadyApplied): it gains no class colors.
     local probe = { theme = {}, geometry = {}, icons = { microMenu = {} } }
     assert(theme.StyleProfile(probe, "midnight") and probe.icons.microMenu.preset == "modern" and not probe.theme.classColorBase)
+    -- A style keeps a Micro Bar class color like every other one, and its own bar style waits underneath.
+    assert(theme.ApplyLook("midnight") and theme.SetClassColor("microIcon", true) and theme.SetClassColor("accent", true))
+    assert(theme.ApplyLook("foreverGlass") and theme.IsClassColor("microIcon"))
+    SameColor(theme.GetColorTable("accent"), classes.WARRIOR, "a style dropped the accent's class color")
+    SameColor(theme.GetColorTable("microIcon"), classes.WARRIOR, "a style hid the icon's class color while its switch reads on")
+    assert(theme.SetClassColor("microIcon", false) and ns.DB.icons.microMenu.preset == ns.LookPresets.foreverGlass.microStyle,
+        "class color off did not bring the picked style's Micro Bar")
+    -- A picked bar style paints its own colors, so it ends the bar's class colors (and no other).
+    ns.MicroMenuSkin, ns.MicroMenuShared = {}, { Settings = function() return ns.DB.icons.microMenu end,
+        RefreshAfterSetting = function() return true end }
+    Load("../Adapters/MicroMenuSettings", ns)
+    for name, pick in pairs({ forever = function() return ns.MicroMenuSkin.ApplyPreset("forever") end,
+        [ns.Defaults.icons.microMenu.preset] = ns.MicroMenuSkin.ResetRecommended }) do
+        assert(theme.SetClassColor("microIcon", true) and pick() and ns.DB.icons.microMenu.preset == name)
+        assert(not theme.IsClassColor("microIcon"), name .. ": the class switch reads on under a bar style that hides it")
+        assert(theme.IsClassColor("accent") and theme.MicroPresetBeforeClassColor() == "", name .. ": a bar style ended another color")
+    end
+    assert(theme.SetClassColor("accent", false))
     -- A look's own bar colors do not outlive a hand edit under the class color, as without one.
     assert(theme.ApplyLook("cleanModern"))
     local fill = ns.CopyValue(theme.GetColorTable("microBarFill"))

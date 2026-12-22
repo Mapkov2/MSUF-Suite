@@ -228,6 +228,11 @@ for _, condition in ipairs(NS.MicroMenuLoadConditions) do
     optionValidators[condition[1]] = BooleanOption
 end
 
+-- A picked bar style paints its own colors: like a picked color, it ends the bar's class colors.
+local function EndClassColors()
+    for key in pairs(NS.MicroColorSources) do NS.Theme.SetClassColor(key, false) end
+end
+
 function MicroMenuSkin.ApplyPreset(presetName)
     if NS.IsCombatLocked() then return false, "combat" end
     if presetName == "recommended" or presetName == "default" then
@@ -241,6 +246,7 @@ function MicroMenuSkin.ApplyPreset(presetName)
         if preset[key] ~= nil then settings[key] = preset[key] end
     end
     if panelScale then settings.scale = panelScale end
+    EndClassColors()
     settings.preset = presetName
     NS.AlignRetailPanelMicroBar(settings)
     return RefreshAfterSetting()
@@ -276,6 +282,7 @@ function MicroMenuSkin.ResetRecommended()
     for key in pairs(optionValidators) do
         if defaults[key] ~= nil then settings[key] = defaults[key] end
     end
+    EndClassColors()
     settings.preset = defaults.preset
     return RefreshAfterSetting()
 end

@@ -236,7 +236,14 @@ local function InstallLookValues(profile, look)
     for key, value in pairs(look.geometry or {}) do profile.geometry[key] = value end
 end
 
--- A complete look also brings its Micro Bar artwork.
+local function AnyMicroClassColor(flags)
+    for key, on in pairs(flags or {}) do
+        if on == true and microColorSources[key] then return true end
+    end
+    return false
+end
+
+-- A complete look also brings its Micro Bar artwork. A class color stays on it: the named style waits (SetClassColor).
 local function InstallMicroStyle(profile, look)
     local micro = profile.icons and profile.icons.microMenu
     local preset = NS.MicroMenuPresetValues[look.microStyle]
@@ -244,9 +251,9 @@ local function InstallMicroStyle(profile, look)
     for _, key in ipairs(NS.MicroMenuLookKeys) do
         if preset[key] ~= nil then micro[key] = preset[key] end
     end
-    local base = profile.theme.classColorBase -- a style probe has none
-    micro.preset = look.microStyle
-    if base then base.microPreset = "" end
+    local base, classed = profile.theme.classColorBase, AnyMicroClassColor(profile.theme.classColors)
+    micro.preset = classed and "custom" or look.microStyle
+    if base then base.microPreset = classed and look.microStyle or "" end -- a style probe has none
     NS.AlignRetailPanelMicroBar(micro)
 end
 
@@ -440,14 +447,6 @@ end
 function Theme.IsClassColor(key)
     local flags = NS.DB and NS.DB.theme.classColors
     return flags and flags[key] == true or false
-end
-
--- SetClassColor always initializes the flags before checking them.
-local function AnyMicroClassColor(flags)
-    for key, on in pairs(flags) do
-        if on == true and microColorSources[key] then return true end
-    end
-    return false
 end
 
 function Theme.SetClassColor(key, on)

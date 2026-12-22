@@ -97,6 +97,9 @@ end
 -- A seeded button surface is reused; its late native text is tracked.
 NS.BlizzardYellow = { TrackFrame = function() end }
 NS.MicroMenuPresetValues = { framed = { barBackground = true, barBorder = 1, barMaterial = "modern" } }
+-- Picking a bar style ends the bar's class colors; none is on here.
+NS.MicroColorSources = { microIcon = "text" }
+NS.Theme.SetClassColor = function(key, on) return NS.MicroColorSources[key] ~= nil and on == false end
 NS.IsRetailPanelMicroBar = function() return false end
 NS.AlignRetailPanelMicroBar = function() return false end
 H.Load("Adapters/MicroMenuSettings.lua")
