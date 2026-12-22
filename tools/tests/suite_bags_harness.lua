@@ -1131,6 +1131,7 @@ function H.New(root, options)
     UnitClass = function() return "Mage", "MAGE", 8 end
     C_PlayerInfo = { CanUseItem = function() return true end }
     CanDualWield = function() return false end
+    C_SpellBook = { IsSpellKnown = function(id) return W.knownSpells ~= nil and W.knownSpells[id] == true end }
     C_ToyBox = { GetToyInfo = function(id) return W.data[id] and W.data[id].toy and id or nil end }
     UnitName = function() return W.playerName or "Tester", nil end
     UnitFullName = function() return W.playerName or "Tester", W.realmShort or "TestRealm" end
@@ -1188,6 +1189,9 @@ function H.New(root, options)
         ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 },
         -- ItemConstantsDocumentation.lua (Retail and Forever)
         ItemArmorSubclass = { Generic = 0, Cloth = 1, Leather = 2, Mail = 3, Plate = 4, Cosmetic = 5, Shield = 6 },
+        ItemWeaponSubclass = { Axe1H = 0, Axe2H = 1, Bows = 2, Guns = 3, Mace1H = 4, Mace2H = 5, Polearm = 6, Sword1H = 7,
+            Sword2H = 8, Warglaive = 9, Staff = 10, Bearclaw = 11, Catclaw = 12, Unarmed = 13, Generic = 14, Dagger = 15,
+            Thrown = 16, Obsolete3 = 17, Crossbow = 18, Wand = 19, Fishingpole = 20 },
         ItemMiscellaneousSubclass = { Junk = 0, Reagent = 1, CompanionPet = 2, Holiday = 3, Other = 4, Mount = 5,
             MountEquipment = 6 },
         BagIndex = { Backpack = 0, ReagentBag = 5, CharacterBankTab_1 = 6, AccountBankTab_1 = 12 } }

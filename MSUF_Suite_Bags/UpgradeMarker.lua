@@ -11,10 +11,11 @@ P.UpgradeMarker = Marker
 -- Equip location -> the inventory slots (INVSLOT_*) it can fill. Rings and
 -- trinkets are compared with the lower worn item and an empty slot counts as
 -- level 0 (filled). A one-hand weapon can compete for the off hand only
--- while the player can dual wield. Forever keeps ranged weapons and relics in
+-- while the player can dual wield, and an empty off hand takes nothing beside
+-- a main hand that needs both hands. Forever keeps ranged weapons and relics in
 -- a slot of their own; Retail wears a ranged weapon in the main hand.
 local FOREVER = NS.Client.isForever
-local MAIN_HAND = { 16 }
+local MAIN_HAND, OFF_HAND = { 16 }, { 17 }
 local RANGED = FOREVER and { 18 } or MAIN_HAND
 local SLOTS = {
     INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
@@ -22,8 +23,8 @@ local SLOTS = {
     INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_CLOAK = { 15 },
     INVTYPE_FINGER = { 11, 12, filled = true }, INVTYPE_TRINKET = { 13, 14, filled = true },
     INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = MAIN_HAND, INVTYPE_WEAPONMAINHAND = MAIN_HAND,
-    INVTYPE_RANGED = RANGED, INVTYPE_RANGEDRIGHT = RANGED, INVTYPE_SHIELD = { 17 },
-    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_RANGED = RANGED, INVTYPE_RANGEDRIGHT = RANGED, INVTYPE_SHIELD = OFF_HAND,
+    INVTYPE_WEAPONOFFHAND = OFF_HAND, INVTYPE_HOLDABLE = OFF_HAND,
 }
 local WORN = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
 if FOREVER then
@@ -31,17 +32,35 @@ if FOREVER then
     WORN[#WORN + 1] = 18
 end
 
--- PlayerGear owns shared class armor and tracks proficiency changes.
-local dualWieldRevision, dualWield
-local function SlotsFor(equip, gearRevision)
-    if equip ~= "INVTYPE_WEAPON" and equip ~= "INVTYPE_WEAPONOFFHAND" then return SLOTS[equip] end
-    if dualWieldRevision ~= gearRevision then
-        local allowed = CanDualWield()
-        dualWield = S.Public(allowed) and allowed == true
-        dualWieldRevision = gearRevision
+-- The equip location of a worn main hand that needs both hands; a wand does not.
+local function BothHands(link)
+    local _, _, _, equip, _, _, subclass = C_Item.GetItemInfoInstant(link)
+    if equip == "INVTYPE_2HWEAPON" or equip == "INVTYPE_RANGED"
+        or equip == "INVTYPE_RANGEDRIGHT" and subclass ~= Enum.ItemWeaponSubclass.Wand then
+        return equip
     end
-    if dualWield then return SLOTS[equip] end
-    if equip == "INVTYPE_WEAPON" then return MAIN_HAND end
+end
+
+-- PlayerGear owns shared class armor and tracks proficiency and spell changes.
+local TITANS_GRIP = 46917 -- carries a two-handed melee weapon in one hand
+local skillRevision, dualWield, titansGrip
+local function SlotsFor(equip, gearRevision)
+    local slots = SLOTS[equip]
+    if slots ~= OFF_HAND and equip ~= "INVTYPE_WEAPON" then return slots end
+    if skillRevision ~= gearRevision then
+        local allowed, known = CanDualWield(), C_SpellBook.IsSpellKnown(TITANS_GRIP)
+        dualWield = S.Public(allowed) and allowed == true
+        titansGrip = S.Public(known) and known == true
+        skillRevision = gearRevision
+    end
+    if equip == "INVTYPE_WEAPON" then return dualWield and slots or MAIN_HAND end
+    if equip == "INVTYPE_WEAPONOFFHAND" and not dualWield then return end
+    if Marker.levels[17] == nil then
+        -- A main hand that is not known yet may need both hands.
+        local both = Marker.bothHands
+        if Marker.levels[16] == false or both and not (titansGrip and both == "INVTYPE_2HWEAPON") then return end
+    end
+    return slots
 end
 
 local function ItemEvents()
@@ -81,6 +100,7 @@ local function Rebuild()
         else
             Marker.levels[slot] = MissingLevel(slot, link)
         end
+        if slot == 16 then Marker.bothHands = S.Public(link) and link and BothHands(link) or nil end
     end
     ItemEvents()
     Marker.dirty = false

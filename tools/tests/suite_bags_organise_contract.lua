@@ -726,6 +726,72 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
             assert(ArrowShown(W, 52) and ArrowShown(W, 57), "an empty ranged slot was not filled by a ranged weapon")
         end
     end
+
+    ---------------------------------------------------------------- the off hand beside a two-handed weapon
+    do
+        local W = Bags(client, { config = { inventoryView = 1, mergeStacks = false, showUpgradeMarker = true } })
+        W.Define(60, { name = "Orb", class = 4, subclass = 0, equipLoc = "INVTYPE_HOLDABLE", level = 5 })
+        W.Define(61, { name = "Shield", class = 4, subclass = 6, equipLoc = "INVTYPE_SHIELD", level = 5 })
+        W.Define(62, { name = "Off-hand blade", class = 2, subclass = 7, equipLoc = "INVTYPE_WEAPONOFFHAND", level = 5 })
+        W.Define(63, { name = "One-hand sword", class = 2, subclass = 7, equipLoc = "INVTYPE_WEAPON", level = 310 })
+        W.Define(70, { name = "Staff", class = 2, subclass = 10, equipLoc = "INVTYPE_2HWEAPON", level = 300 })
+        W.Define(71, { name = "Mace", class = 2, subclass = 4, equipLoc = "INVTYPE_WEAPONMAINHAND", level = 300 })
+        W.Define(72, { name = "Wand", class = 2, subclass = 19, equipLoc = "INVTYPE_RANGEDRIGHT", level = 300 })
+        W.Define(73, { name = "Bow", class = 2, subclass = 2, equipLoc = "INVTYPE_RANGED", level = 300 })
+        W.Define(74, { name = "Gun", class = 2, subclass = 3, equipLoc = "INVTYPE_RANGEDRIGHT", level = 300 })
+        W.Define(75, { name = "Cold staff", class = 2, subclass = 10, equipLoc = "INVTYPE_2HWEAPON", level = 0 })
+        W.Define(76, { name = "Worn orb", class = 4, subclass = 0, equipLoc = "INVTYPE_HOLDABLE", level = 4 })
+        for slot = 1, 4 do W.Put(0, slot, 59 + slot, 1) end
+        local savedDualWield, instant = CanDualWield, C_Item.GetItemInfoInstant
+        CanDualWield = function() return true end
+        W.knownSpells = {}
+        W.worn[16] = "item:70"
+        W.Apply()
+        W.OpenBags()
+        W.Settle()
+        local function Expect(shown, label)
+            for id = 60, 62 do equal(ArrowShown(W, id), shown, client .. ": off-hand item " .. id .. " beside " .. label) end
+            assert(ArrowShown(W, 63), client .. ": a better one-hand weapon lost its arrow beside " .. label)
+        end
+        local function Wear(main, off)
+            W.worn[16], W.worn[17] = main and "item:" .. main, off and "item:" .. off
+            W.Fire("PLAYER_EQUIPMENT_CHANGED", 16, main == nil)
+            W.Settle()
+        end
+        Expect(false, "a staff")
+        W.knownSpells[46917] = true
+        W.Fire("SPELLS_CHANGED")
+        W.Settle()
+        Expect(true, "a two-handed weapon in one hand")
+        Wear(73)
+        Expect(false, "a bow and Titan's Grip")
+        W.knownSpells[46917] = nil
+        W.Fire("SPELLS_CHANGED")
+        W.Settle()
+        Wear(74)
+        Expect(false, "a gun")
+        Wear(72)
+        Expect(true, "a wand")
+        Wear(71)
+        Expect(true, "a one-hand weapon")
+        Wear(nil)
+        Expect(true, "an empty main hand")
+        Wear(70, 76)
+        Expect(true, "a staff and a worse worn off hand")
+        Wear(75)
+        for id = 60, 63 do assert(not ArrowShown(W, id), client .. ": item " .. id .. " was judged against an unloaded main hand") end
+        -- The main hand is looked up once per change of equipment, never per item or repaint.
+        local lookups = 0
+        C_Item.GetItemInfoInstant = function(id, ...)
+            if id == "item:70" then lookups = lookups + 1 end
+            return instant(id, ...)
+        end
+        Wear(70)
+        W.Native(function() W.CF:UpdateItems() end)
+        W.Settle()
+        equal(lookups, 1, client .. ": lookups of the worn main hand")
+        C_Item.GetItemInfoInstant, CanDualWield = instant, savedDualWield
+    end
 end
 
 ---------------------------------------------------------------- the category editor
