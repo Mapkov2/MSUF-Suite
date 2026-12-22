@@ -116,9 +116,7 @@ UIPanelButton_OnShow(other)
 local warmApplies = applies
 UIPanelButton_OnShow(other)
 assert(applies == warmApplies, "a returned bags owner did not warm its action again")
--- Refresh re-skins every tracked button with the panel spec. No static
--- popup category is enabled in this fixture.
-NS.GenericWindows = NS.GenericWindows or { IsCategoryEnabled = function() return false end }
+-- Refresh re-skins every tracked button with the panel spec. This fixture has no static popup.
 NS.UIPanelButtons.Refresh()
 local refreshed = applies
 UIPanelButton_OnShow(other)

@@ -184,9 +184,6 @@ local function SkinStaticPopup(popup)
 end
 
 local function PrimeStaticPopups()
-    if not NS.GenericWindows.IsCategoryEnabled("utility") then
-        return false
-    end
     local applied = false
     for index = 1, STATIC_POPUP_COUNT do
         applied = SkinStaticPopup(_G["StaticPopup" .. index]) or applied

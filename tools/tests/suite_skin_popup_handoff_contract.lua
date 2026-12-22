@@ -52,15 +52,15 @@ function popup:SetupCloseButton() end
 StaticPopup1 = popup
 
 local skinned, released, adopted, actionReleased = {}, {}, {}, {}
-local owned = false
+local owned, locked, utility = false, false, true
 MSUFSuite = { Suite = { OwnsBlizzardSurface = function(surface)
     return surface == "staticPopups" and owned
 end } }
 local NS = {
     SuiteCore = function() return MSUFSuite end,
     DB = { enabled = true, skins = {} },
-    IsCombatLocked = function() return false end,
-    GenericWindows = { IsCategoryEnabled = function() return true end },
+    IsCombatLocked = function() return locked end,
+    GenericWindows = { IsCategoryEnabled = function(category) return category ~= "utility" or utility end },
     CombatGate = { RunOrDefer = Noop, Cancel = Noop },
     ControlSkin = {
         MarkFixedButtonSpec = function(spec) return spec end,
@@ -125,5 +125,26 @@ Check(skinned[popupButtons[1]] > 0, "the skin lost the popup buttons after the m
 local adoptions = adopted[popup.CloseButton]
 popup:SetupCloseButton({ closeButton = true })
 Check(adopted[popup.CloseButton] == adoptions + 1, "a popup close button was not adopted again")
+
+-- "Utility windows and dialogs" is the panels' switch. The buttons follow the Blizzard windows switch like every other
+-- button of this adapter, so a popup first opened in combat (death) looks like every later one.
+utility = false
+for _, moduleOwns in ipairs({ false, true }) do
+    owned = moduleOwns
+    Buttons.Disable()
+    local fresh = PopupButton("StaticPopup1Button1")
+    popup.ButtonContainer.Buttons = { fresh }
+    assert(Buttons.Apply())
+    Check(skinned[fresh] and fresh.normal.alpha == 0, "popup buttons waited for a popup outside combat")
+    local primed = skinned[fresh]
+    locked = true
+    popup:SetupCloseButton({ closeButton = true })
+    popup:SetupButtons()
+    Check(skinned[fresh] == primed and fresh.normal.alpha == 0, "a popup opened in combat changed its buttons")
+    locked = false
+    popup:SetupButtons()
+    Check(skinned[fresh] > primed and fresh.normal.alpha == 0, "a popup opened after combat lost its button skin")
+end
+utility, owned = true, false
 
 print("Suite skin popup handoff: " .. checks .. " checks passed")
