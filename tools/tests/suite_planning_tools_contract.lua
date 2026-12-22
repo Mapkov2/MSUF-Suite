@@ -523,6 +523,19 @@ local function LootChecks()
     equal(entry.source, "Raid", "manual source trimmed")
     equal(Plan.Loot.New("|Hspell:4321|h[Spell]|h"), nil, "non-item hyperlinks refused")
     equal(Plan.Loot.New(secret), nil, "secret item link rejected")
+    -- The quality icon of a crafted item stays in the link, not in the name.
+    local icon = " |A:Professions-ChatIcon-Quality-Tier5:17:17::1|a"
+    for _, color in ipairs({ "|cffa335ee", "|cnIQ4:" }) do
+        local crafted = color .. "|Hitem:222442:0|h[Forged Plate" .. icon .. "]|h|r"
+        local goal = Plan.Loot.New("prefix " .. crafted .. " suffix") or {}
+        equal(goal.id, 222442, "a crafted item with its quality icon is accepted")
+        equal(goal.name, "Forged Plate", "the quality icon is no part of the name")
+        equal(goal.link, crafted, "the crafted link keeps its icon and color")
+    end
+    equal(Plan.Loot.New("|Hitem:4321|h[]|h"), nil, "an item without a name is refused")
+    equal(Plan.Loot.New("|Hitem:4321|h[" .. icon .. "]|h"), nil, "an icon alone is no name")
+    equal(Plan.Loot.New("|Hitem:4321|h[A |Hspell:1|h[B]|h]|h"), nil, "a nested hyperlink is refused")
+    equal(Plan.Loot.New("|Hitem:4321|h[A |TInterface\\Icons\\x:0|t]|h"), nil, "other markup in the name is refused")
     _G.C_Item = { IsEquippedItem = function(id) return id == st.equipped end }
     NS.Client.isForever = true
     equal(Plan.Loot.Save(entry), true, "Forever saves manually entered item")
@@ -561,6 +574,14 @@ local function LootChecks()
     equal(Plan.Loot.Rows()[1].detail:find("lockout", 1, true), nil, "expired lockout omitted")
     st.guid = "other"
     equal(#Plan.Loot.Rows(), 0, "loot wishlist is character-specific")
+    local crafted = "|cffa335ee|Hitem:222442:0|h[Forged Plate" .. icon .. "]|h|r"
+    _G.GetCursorInfo = function() return "item", 222442, crafted end
+    st.window.actions[1].run()
+    equal(st.editor.receive("\nBench"), crafted .. "\nBench", "a crafted item can be dropped")
+    equal(st.editor.onSave(nil, crafted .. "\nBench"), true, "a crafted item can be saved")
+    local goal = Plan.Loot.Rows()[1] or {}
+    equal(goal.label, "Forged Plate", "the saved crafted goal is listed")
+    equal(goal.loot and goal.loot.link, crafted, "the saved crafted goal keeps its link")
     st.combat = true
     equal(Plan.Loot.Save(entry), false, "loot save blocked during combat")
     equal(Plan.Loot.JournalRows(), nil, "no journal reads during combat")

@@ -4,16 +4,21 @@ local Loot = {}
 Plan.Loot = Loot
 local LIMIT = 80
 
+-- The client puts the crafting quality icon behind the name inside the link.
+local QUALITY_ICON = "%s*|A:[^|:]*Quality%-[^|]*|a%s*$"
+
+-- Item id, plain name and the link with its color; other markup is refused.
 local function Item(link)
     link = Plan.Text(link, 1024)
     if not link then return end
-    link = link:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]+|h%[[^|]+%]|h|r)")
-        or link:match("(|Hitem:[^|]+|h%[[^|]+%]|h)")
-    if not link then return end
-    local itemID, suffix, name = link:match("|Hitem:(%d+)([^|]*)|h%[([^|]+)%]|h")
-    if suffix and suffix ~= "" and suffix:sub(1, 1) ~= ":" then return end
-    itemID = tonumber(itemID)
-    if itemID and itemID > 0 and itemID < 2 ^ 31 and name and #name <= 180 then return itemID, name, link end
+    local first, last, id, suffix, name = link:find("|Hitem:(%d+)([^|]*)|h%[(.-)%]|h")
+    if not first or suffix ~= "" and suffix:sub(1, 1) ~= ":" then return end
+    id, name = tonumber(id), name:gsub(QUALITY_ICON, "")
+    if id <= 0 or id >= 2 ^ 31 or name == "" or name:find("|", 1, true) or #name > 180 then return end
+    local before = link:sub(1, first - 1)
+    local color = before:match("|c%x%x%x%x%x%x%x%x$") or before:match("|cn[^|:]+:$")
+    if color and link:sub(last + 1, last + 2) == "|r" then first, last = first - #color, last + 2 end
+    return id, name, link:sub(first, last)
 end
 
 function Loot.New(link, source)
