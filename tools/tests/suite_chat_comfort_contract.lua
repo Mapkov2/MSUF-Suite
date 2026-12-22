@@ -195,6 +195,7 @@ end
 local chatLocked = false
 local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return false end,
     ChatSoundChannels = catalogNS.ChatSoundChannels, ChatLineLimits = catalogNS.ChatLineLimits,
+    ChatBubbleSources = catalogNS.ChatBubbleSources,
     ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock(),
     -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: the copy button keeps its square fill.
     Shape = { Family = function() return "square" end } }
@@ -251,7 +252,7 @@ function context:RestoreProperty(frame, setter)
     owned[frame][setter] = nil
 end
 
-local FILES = { "Shared.lua", "Unread.lua", "Copy.lua", "History.lua", "Fade.lua", "Messages.lua" }
+local FILES = { "Shared.lua", "Unread.lua", "Copy.lua", "History.lua", "Fade.lua", "Messages.lua", "Bubbles.lua" }
 -- A new session of the character: the files load again over the saved variable.
 local function LoadChat(saved)
     MSUFSuiteChatHistory = saved
@@ -720,10 +721,32 @@ do
         "a channel without a sound listened")
     Say("CHAT_MSG_WHISPER", "Player-1-BOB")
     eq(plays[#plays].kit, 12867, "whisper kit")
+    -- Speech bubbles follow the party and raid events too; the controller refreshes them after the sounds.
+    IsInInstance = function() return false end
+    Suite.RestoreCVar, Suite.ResolveFont = function() end, function() end
+    Suite.GlobalFontPath = function() return "Fonts\\x.ttf" end
+    for _, channel in ipairs(NS.ChatSoundChannels) do config[channel.kit] = 3081 end
+    for _, bubbles in ipairs({ false, true }) do
+        config.styleBubbles = bubbles
+        C.MessagesRefresh(M)
+        C.BubblesRefresh(M)
+        for _, event in ipairs({ "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_GUILD" }) do
+            now = now + 5
+            local before = #plays
+            if events[event] then Say(event, "Player-1-BOB") end
+            eq(#plays, before + 1, event .. " sound with bubble styling " .. tostring(bubbles))
+            assert(combatEvents[event] == true, event .. " must also arrive in combat")
+        end
+    end
     for key in pairs(config) do
         if key:find("Sound", 1, true) then config[key] = type(config[key]) == "number" and 0 or "" end
     end
     C.MessagesRefresh(M)
+    C.BubblesRefresh(M)
+    assert(events.CHAT_MSG_PARTY and events.CHAT_MSG_RAID, "silencing the channels stopped the bubbles")
+    config.styleBubbles = false
+    C.MessagesRefresh(M)
+    C.BubblesRefresh(M)
     eq(#Keys(events), 0, "silencing every channel left an event registered")
 end
 

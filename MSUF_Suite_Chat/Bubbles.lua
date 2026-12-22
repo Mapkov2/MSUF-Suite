@@ -293,6 +293,12 @@ local function Heard(_, event, text)
     end
 end
 
+-- The context keeps one callback per event, and a channel's sound (Messages.lua, refreshed first) wants the same one.
+local function HeardWithSound(module, event, text, ...)
+    Heard(module, event, text)
+    C.ChannelSound(module, event, text, ...)
+end
+
 -- hideInstanceBubbles turns Blizzard's three bubble settings off inside
 -- instances and hands them back outside.
 local function ZoneChanged()
@@ -316,7 +322,12 @@ end
 function C.BubblesRefresh(self)
     local c, context = self.config, self.context
     for event in pairs(sourceKeys) do
-        if c.styleBubbles then C.ListenInCombat(context, event, Heard) else context:RemoveEvent(event) end
+        local sound = C.HasChannelSound(event)
+        if c.styleBubbles then
+            C.ListenInCombat(context, event, sound and HeardWithSound or Heard)
+        elseif not sound then
+            context:RemoveEvent(event)
+        end
     end
     if c.styleBubbles or c.hideInstanceBubbles then
         C.ListenInCombat(context, "PLAYER_ENTERING_WORLD", ZoneChanged)

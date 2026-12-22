@@ -115,6 +115,10 @@ assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", share
 C.ListenInCombat = shared.Chat.ListenInCombat
 C.Color, C.ShapeFill, C.PanelShape = shared.Chat.Color, shared.Chat.ShapeFill, shared.Chat.PanelShape
 C.ShapeOutline = function(edges) assert(not edges.ring, "square bubbles drew a shaped outline") end
+-- Messages.lua's channel sounds share the party and raid events with the bubbles.
+local sounding, sounds = {}, {}
+C.HasChannelSound = function(event) return sounding[event] == true end
+C.ChannelSound = function(_, event, text, sender) sounds[#sounds + 1] = event .. " " .. text .. " " .. sender end
 assert(loadfile(root .. "/MSUF_Suite_Chat/Bubbles.lua"))("MSUF_Suite_Chat", { NS = NS, Suite = S, Chat = C })
 -- The OnUpdate scanner runs while it is shown; each frame advances time.
 local function Frames(seconds, step)
@@ -166,6 +170,18 @@ Frames(0.2)
 Show(late, "late one")
 Frames(0.2)
 eq(late.String.font, "Custom", "a bubble that showed a moment after its line stayed native")
+-- One listener per event: a channel with a sound gets its cue and its bubble.
+sounding.CHAT_MSG_PARTY = true
+C.BubblesRefresh(M)
+local cued = Bubble()
+Show(cued, "with a sound")
+events.CHAT_MSG_PARTY(M, "CHAT_MSG_PARTY", "with a sound", "Bob")
+Frames(1)
+eq(cued.String.font, "Custom", "a channel sound cost its line the bubble style")
+eq(table.concat(sounds, ","), "CHAT_MSG_PARTY with a sound Bob", "the bubble listener took the channel's sound event")
+sounding.CHAT_MSG_PARTY = nil
+C.BubblesRefresh(M)
+Hide(cued)
 -- Lines that never get a bubble stop discovery once their time ran out.
 Speech("CHAT_MSG_RAID", "far away")
 local passes = Frames(5)

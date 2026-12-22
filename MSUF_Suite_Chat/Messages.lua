@@ -721,7 +721,7 @@ end
 -- The player's own line comes back as the same event, with the player's guid
 -- among its arguments; it is no cue. A restricted guid cannot be compared, and
 -- the line plays.
-local function ChannelSound(_, event, ...)
+function C.ChannelSound(_, event, ...)
     if C.WhisperNotice and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then C.WhisperNotice(event, ...) end
     local sound, now = channelSounds[event], GetTime()
     if not sound or now < sound.nextAt then return end
@@ -730,6 +730,7 @@ local function ChannelSound(_, event, ...)
     sound.nextAt = now + SOUND_GAP
     PlayChannelSound(sound)
 end
+function C.HasChannelSound(event) return channelSounds[event] ~= nil end
 
 -- Cold path: only the channels with a sound listen (and keep their throttle
 -- across a settings change); the others have no event registered.
@@ -742,11 +743,11 @@ local function RefreshSounds(self)
                 local sound = channelSounds[event] or { nextAt = 0 }
                 sound.kit, sound.file = kit, file
                 channelSounds[event] = sound
-                C.ListenInCombat(context, event, ChannelSound)
+                C.ListenInCombat(context, event, C.ChannelSound)
             else
                 channelSounds[event] = nil
                 if config.whisperToast and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then
-                    C.ListenInCombat(context, event, ChannelSound)
+                    C.ListenInCombat(context, event, C.ChannelSound)
                 else
                     context:RemoveEvent(event)
                 end
