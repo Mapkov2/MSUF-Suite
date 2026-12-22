@@ -133,7 +133,8 @@ local function Binding(item)
 end
 
 function Columns.Prepare(item, config)
-    if not item or not item.itemID then return end
+    -- Both reads need the item's data and keep their answer for its link.
+    if not item or not item.itemID or item.loaded == false then return end
     ReadLevel(item)
     if config.listShowTrack and not NS.Client.isForever then ReadTrack(item) end
 end

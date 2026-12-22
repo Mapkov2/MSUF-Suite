@@ -57,7 +57,9 @@ end
 W.Define(30, { name = "Crystal Vial", quality = 1 })
 W.Define(40, { name = "Crystallized Quartz", quality = 4 })
 W.Define(50, { name = "Kristall Öl" })
-W.Define(70, { name = "Crystal Vial", quality = 4, cached = false })
+W.Define(70, { name = "Crystal Vial", quality = 4, cached = false, equipLoc = "INVTYPE_HEAD", level = 450 })
+W.upgrades["item:70"] = { trackString = "Hero", currentLevel = 3, maxLevel = 6 }
+W.S.Set("bags", "listShowTrack", true)
 W.Put(0, 3, 30, 2)
 W.Put(0, 4, 40, 1)
 W.Put(0, 5, 50, 1)
@@ -88,6 +90,15 @@ W.data[70].cached = true
 W.Fire("GET_ITEM_INFO_RECEIVED", 70, true)
 W.Settle()
 Expect(view, "30,70", "arrival of item details updates the current query")
+do
+    local late
+    for _, entry in ipairs(list.entries) do
+        if entry.row and entry.row.item.itemID == 70 then late = entry.row end
+    end
+    local level, track = columns.Text("level", assert(late, "the late item left the list")), columns.Text("track", late)
+    assert(level == "450" and track == (flavor == "Forever" and "" or "Hero 3/6"),
+        "equipment whose details arrive late lacks its level or upgrade track: '" .. level .. "', '" .. track .. "'")
+end
 W.Put(0, 3, 40, 1)
 W.Put(0, 4, 30, 2)
 W.BagChanged(0)
