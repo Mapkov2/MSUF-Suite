@@ -606,5 +606,162 @@ Run("independent-adoption")
 Run("disable-with-unreadable-native-anchors")
 Run("late-duration-style")
 Run("disable-forbidden-saved-icon")
+
+-- Retail 12.2 (Blizzard_BuffFrame/BuffFrame.lua:128-215, Shared/EditModeSystemTemplates.lua:2348-2437): the
+-- container has no layout cache. It keeps the buttons it laid out and anchors only slots whose button changed.
+local function Grid122(self, buttons)
+    local count, first = 0, nil
+    for _, button in ipairs(buttons) do
+        if button.hasValidInfo then
+            count = count + 1
+            if self.layoutAuras[count] ~= button then
+                self.layoutAuras[count], first = button, first or count
+            end
+        end
+    end
+    for index = #self.layoutAuras, count + 1, -1 do self.layoutAuras[index] = nil end
+    if self.isLayoutDirty then first = 1 end
+    self.isLayoutDirty = false
+    if not first then return end
+    local horizontal, right, up = self.isHorizontal, self.addIconsToRight, self.addIconsToTop
+    local width, height = horizontal and 30 or 60, horizontal and 40 or 30
+    local corner = (up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT")
+    local edge = horizontal and (up and "BOTTOM" or "TOP") or right and "LEFT" or "RIGHT"
+    local opposite = ({ TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" })[edge]
+    for index = first, count do
+        local button = self.layoutAuras[index]
+        local column, row = (index - 1) % self.iconStride, math.floor((index - 1) / self.iconStride)
+        if not horizontal then column, row = row, column end
+        button:SetScale(self.iconScale)
+        button:SetSize(width, height)
+        button.Icon:ClearAllPoints()
+        button.Icon:SetPoint(edge, button, edge)
+        button.Duration:ClearAllPoints()
+        button.Duration:SetPoint(edge, button.Icon, opposite)
+        button:ClearAllPoints()
+        button:SetPoint(corner, self, corner, column * (width + self.iconPadding) * (right and 1 or -1),
+            row * (height + self.iconPadding) * (up and 1 or -1))
+    end
+end
+
+-- Debuffs that appear while the layout is on get Blizzard's cells when the row goes back to Blizzard.
+-- A slot the layout cannot read (unreadable) sends the row back at once, without a disable.
+local function RunRetail122(scenario, sides, cells, act, unreadable)
+    local mode = arg[2]
+    arg[2] = "harness"
+    local H = assert(loadfile(root .. "/tools/tests/suite_player_auras_contract.lua"))()
+    arg[2] = mode
+    local NS, module, frame, container = H.private.NS, H.module, H.Region(), H.Region()
+    NS.Safety.CanAnchor = ShippedCanAnchor(NS.Safety.IsForbidden)
+    NS.Dispatch = function(callback, ...) return callback(...) end
+    frame.AuraContainer, frame.auraFrames, frame.auraInfo = container, {}, {}
+    for index = 1, 4 do
+        frame.auraFrames[index] = H.Button(false)
+        frame.auraFrames[index].GetParent = function() return container end
+    end
+    container.layoutAuras, container.isLayoutDirty = {}, true
+    container.isHorizontal, container.addIconsToRight, container.addIconsToTop = unpack(sides)
+    container.iconStride, container.iconPadding, container.iconScale = 2, 5, 1.2
+    container.UpdateGridLayout = Grid122
+    for setter, key in pairs({ SetIsHorizontal = "isHorizontal", SetAddIconsToRight = "addIconsToRight",
+        SetAddIconsToTop = "addIconsToTop" }) do
+        container[setter] = function(self, value) self[key], self.isLayoutDirty = value, true end
+    end
+    function frame:ShouldShowAura() return true end
+    function frame:IsEditing() return false end
+    function frame:UpdateGridLayout()
+        container:ClearAllPoints()
+        local corner = (container.addIconsToTop and "BOTTOM" or "TOP") .. (container.addIconsToRight and "LEFT" or "RIGHT")
+        container:SetPoint(corner, self, corner, 0, 0)
+        container:UpdateGridLayout(self.auraFrames)
+    end
+    function frame:UpdateAuraButtons()
+        for index, button in ipairs(self.auraFrames) do
+            button.hasValidInfo = index <= #self.auraInfo
+            button:SetShown(button.hasValidInfo)
+        end
+        self:UpdateGridLayout()
+    end
+    frame:UpdateAuraButtons()
+    if unreadable then frame.auraFrames[3].GetScale = function() end end
+    DebuffFrame = frame
+    module:Enable()
+    frame.auraInfo = { {}, {}, {} }
+    frame:UpdateAuraButtons()
+    Check((frame.auraFrames[1].width == 52) == not unreadable, scenario .. ": the layout did not take the new debuffs")
+    act(module, frame, container)
+    local corner, edge, opposite, width, height = unpack(cells)
+    local own = container.points[1]
+    Check(#container.points == 1 and own[1] == corner and own[2] == frame,
+        scenario .. ": the row's own native anchor was not restored")
+    for index = 1, 3 do
+        local button, x, y = frame.auraFrames[index], unpack(cells[5 + index])
+        local at, icon, timer = button.points[1] or {}, button.Icon.points[1] or {}, button.Duration.points[1] or {}
+        Check(#button.points == 1 and at[1] == corner and at[2] == container and at[3] == corner and at[4] == x and at[5] == y
+            and button.width == width and button.height == height and button.scale == 1.2,
+            scenario .. ": shown debuff " .. index .. " did not get its native place back")
+        Check(#button.Icon.points == 1 and icon[1] == edge and icon[2] == button and icon[3] == edge,
+            scenario .. ": the icon of shown debuff " .. index .. " did not get its native anchor back")
+        Check(#button.Duration.points == 1 and timer[1] == edge and timer[2] == button.Icon and timer[3] == opposite,
+            scenario .. ": the timer of shown debuff " .. index .. " did not get its native anchor back")
+    end
+    Check(#frame.auraFrames[4].points == 0, scenario .. ": an unused debuff slot was anchored")
+    Check(#container.layoutAuras == 3 and container.isLayoutDirty == false and container.currentGridLayoutInfo == nil,
+        scenario .. ": Suite wrote Blizzard's layout state")
+end
+
+local function Off(module) module:Disable() end
+local LEFT_DOWN = { "TOPRIGHT", "TOP", "BOTTOM", 30, 40, { 0, 0 }, { -35, 0 }, { 0, -45 } }
+RunRetail122("12.2 off, left and down", { true, false, false }, LEFT_DOWN, Off)
+RunRetail122("12.2 off, up then right", { false, true, true },
+    { "BOTTOMLEFT", "LEFT", "RIGHT", 60, 30, { 0, 0 }, { 0, 35 }, { 65, 0 } }, Off)
+RunRetail122("12.2 rollback", { true, false, false }, LEFT_DOWN, function() end, true)
+RunRetail122("12.2 turned in Edit Mode", { true, false, false },
+    { "BOTTOMRIGHT", "BOTTOM", "TOP", 30, 40, { 0, 0 }, { -35, 0 }, { 0, 45 } }, function(module, frame, container)
+        container:SetAddIconsToTop(true)
+        module:Refresh() -- a layout update between the setter and Blizzard's grid
+        frame:UpdateGridLayout()
+        module:Disable()
+    end)
+
+do
+    local mode = arg[2]
+    arg[2] = "harness"
+    local H = assert(loadfile(root .. "/tools/tests/suite_player_auras_contract.lua"))()
+    arg[2] = mode
+    local NS, frame, container = H.private.NS, H.Region(), H.Region()
+    NS.Safety.CanAnchor = ShippedCanAnchor(NS.Safety.IsForbidden)
+    frame.AuraContainer, frame.auraFrames = container, {}
+    for index = 1, 3 do
+        local button = H.Button(false)
+        button.GetParent = function() return container end
+        local clear = button.ClearAllPoints
+        function button:ClearAllPoints()
+            if self._restricted then error("Action[ClearAllPoints] failed: anchoring restricted") end
+            return clear(self)
+        end
+        function button:IsAnchoringRestricted() return self._restricted == true end
+        frame.auraFrames[index] = button
+    end
+    container.layoutAuras = { frame.auraFrames[1], frame.auraFrames[2], frame.auraFrames[3] }
+    container.isHorizontal, container.addIconsToRight, container.addIconsToTop = true, false, false
+    container.iconStride, container.iconPadding, container.iconScale = 2, 5, 1.2
+    frame.auraFrames[1]._restricted = true
+    for index = 1, 3 do frame.auraFrames[index].points = {} end
+    H.private.PlayerAuraSkins.RestoreGrid(frame)
+    Check(#frame.auraFrames[1].points == 0, "12.2 restricted slot: restricted slot 1 was re-anchored")
+    local at2, at3 = frame.auraFrames[2].points[1] or {}, frame.auraFrames[3].points[1] or {}
+    Check(#frame.auraFrames[2].points == 1 and at2[1] == "TOPRIGHT" and at2[2] == container and at2[4] == -35 and at2[5] == 0,
+        "12.2 restricted slot: slot 2 did not get its native place back")
+    Check(#frame.auraFrames[3].points == 1 and at3[1] == "TOPRIGHT" and at3[2] == container and at3[4] == 0 and at3[5] == -45,
+        "12.2 restricted slot: slot 3 did not get its native place back")
+    frame.auraFrames[1]._restricted = false
+    function container:IsAnchoringRestricted() return true end
+    for index = 1, 3 do frame.auraFrames[index].points = {} end
+    H.private.PlayerAuraSkins.RestoreGrid(frame)
+    Check(#frame.auraFrames[1].points == 0 and #frame.auraFrames[2].points == 0 and #frame.auraFrames[3].points == 0,
+        "12.2 restricted container: buttons were re-anchored to an anchoring-restricted container")
+end
+
 assert(#failures == 0, table.concat(failures, "\n"))
 print("player aura native cache ownership and downstream damage meter paths: " .. checks .. " checks passed")

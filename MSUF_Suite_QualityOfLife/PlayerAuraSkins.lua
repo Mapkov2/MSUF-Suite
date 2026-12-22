@@ -131,13 +131,23 @@ function P.PlayerAuraBorder(borders, button, icon, c, geometry, r, g, b)
     border:SetShown(c.borderSize > 0 and (look ~= nil or not shape))
 end
 
+-- Retail 12.2 keeps no layout cache: its container holds the direction and the buttons it laid out.
 local function NativeGrid(container)
     if IsSecret(container) or not container or IsForbidden(container) then return end
-    local cache = container.currentGridLayoutInfo
+    local cache, buttons = container.currentGridLayoutInfo, container.layoutAuras
     if not IsSecret(cache) and type(cache) == "table" then return cache end
+    if not IsSecret(buttons) and type(buttons) == "table" then return container end
 end
 
 local OPPOSITE = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
+
+-- The slot edge that holds the icon, and the corner the grid grows from.
+local function GridSides(grid)
+    local horizontal, up, right = grid.isHorizontal, grid.addIconsToTop, grid.addIconsToRight
+    if IsSecret(horizontal) or IsSecret(up) or IsSecret(right) then return end
+    local row, column = up and "BOTTOM" or "TOP", right and "LEFT" or "RIGHT"
+    return horizontal and row or column, row .. column
+end
 
 -- The loaded BuffFrame grid anchors the icon to its slot and the timer to the
 -- opposite edge of the icon, including Edit Mode's vertical and upward layouts.
@@ -146,17 +156,45 @@ local function NativePoints(button, region, container)
     if not cache or IsForbidden(button) then return end
     local icon = NativeIcon(button)
     if not icon then return end
-    local horizontal, up, right = cache.isHorizontal, cache.addIconsToTop, cache.addIconsToRight
-    if IsSecret(horizontal) or IsSecret(up) or IsSecret(right) then return end
-    local point
-    if horizontal then point = up and "BOTTOM" or "TOP"
-    else
-        point = right and "LEFT" or "RIGHT"
-    end
+    local point = GridSides(cache)
+    if not point then return end
     if region == icon then return { { n = 5, point, button, point, 0, 0 } } end
     local duration = button.Duration
     if not IsSecret(duration) and region == duration then
         return { { n = 5, point, icon, OPPOSITE[point], 0, 0 } }
+    end
+end
+
+local function AnchorNative(button, region, container)
+    region = Drawable(region)
+    local points = region and NS.Safety.CanAnchor(region) and NativePoints(button, region, container)
+    if not points then return end
+    region:ClearAllPoints()
+    region:SetPoint(unpack(points[1], 1, 5))
+end
+
+-- Blizzard's 12.2 grid anchors a slot only when its button changes, so the buttons it laid out while
+-- the Suite owned them get their cells here. The container itself is only read.
+local function RestoreCells(container)
+    local edge, corner = GridSides(container)
+    local perLine, gap, scale = container.iconStride, container.iconPadding, container.iconScale
+    if not edge or not NS.Safety.CanAnchor(container) or IsSecret(perLine) or IsSecret(gap) or IsSecret(scale) then return end
+    local horizontal = container.isHorizontal
+    local width, height = horizontal and 30 or 60, horizontal and 40 or 30
+    perLine, gap = math.max(perLine or 1, 1), gap or 0
+    local x = (width + gap) * (container.addIconsToRight and 1 or -1)
+    local y = (height + gap) * (container.addIconsToTop and 1 or -1)
+    for index, button in ipairs(container.layoutAuras) do
+        if Drawable(button) and NS.Safety.CanAnchor(button) then
+            local column, row = (index - 1) % perLine, math.floor((index - 1) / perLine)
+            if not horizontal then column, row = row, column end
+            button:SetScale(scale or 1)
+            button:SetSize(width, height)
+            button:ClearAllPoints()
+            button:SetPoint(corner, container, corner, column * x, row * y)
+            AnchorNative(button, button.Icon, container)
+            AnchorNative(button, button.Duration, container)
+        end
     end
 end
 
@@ -167,6 +205,7 @@ local function RestoreGrid(frame)
     local container = frame.AuraContainer
     local cache = NativeGrid(container)
     if not cache then return end
+    if cache == container then return RestoreCells(container) end
     local anchor, layout = cache.anchor, cache.layout
     if IsSecret(anchor) or IsSecret(layout) or not anchor or not layout then return end
     -- Reuse the last native layout even while new settings are pending.

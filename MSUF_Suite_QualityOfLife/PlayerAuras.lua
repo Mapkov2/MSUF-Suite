@@ -313,11 +313,13 @@ local function Anchor(frame, list, rows, geometry)
     local container = frame.AuraContainer
     local original = saved[container] or Remember(container, CONTAINER)
     if not original then return end
-    local cache = container.currentGridLayoutInfo
-    if list.captureContainer or cache and (list.nativeLayout ~= cache.layout or list.nativeAnchor ~= cache.anchor) then
+    local cache, turned = container.currentGridLayoutInfo, list.turned and original.reanchored
+    if turned or list.captureContainer
+        or cache and (list.nativeLayout ~= cache.layout or list.nativeAnchor ~= cache.anchor) then
         if not SaveNativePoints(container) then return end
         if cache then list.nativeLayout, list.nativeAnchor = cache.layout, cache.anchor end
         list.captureContainer = nil
+        if turned then list.turned = nil end
     end
     local shift = shifted[frame]
     local x, y = shift and shift[1] or 0, shift and shift[2] or 0
@@ -546,6 +548,11 @@ local function Hook(frame, debuff)
     debuffs[frame] = debuff
     for _, region in ipairs({ frame, frame.AuraContainer, frame.CollapseAndExpandButton }) do
         hooksecurefunc(region, "SetPoint", PointWritten)
+    end
+    -- Without the layout cache (Retail 12.2) only the setters tell that Edit Mode turned the grid.
+    local function Turned() if laid[frame] then laid[frame].turned = true end end
+    for _, setter in ipairs({ "SetIsHorizontal", "SetAddIconsToRight", "SetAddIconsToTop" }) do
+        if frame.AuraContainer[setter] then hooksecurefunc(frame.AuraContainer, setter, Turned) end
     end
     hooksecurefunc(frame, "UpdateGridLayout", Relayout)
     if debuff and frame.UpdateSize then
