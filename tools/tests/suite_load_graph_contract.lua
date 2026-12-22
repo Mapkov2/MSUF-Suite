@@ -237,9 +237,21 @@ assert((owner.Suite.MythicPlus ~= nil) == (flavor == "Mainline"),
     "Mythic+ runtime must be available only on Retail")
 frames[3]:callback("ADDON_LOADED", "SomeOtherAddon")
 assert(optionLoads == 0 and frames[3].events.ADDON_LOADED)
+-- Cold options: a macro's /msuite hands the load to MSUF's own slash queue; combat keeps the Suite's refusal.
+local queued, opened, lockdown, chat = {}, {}, InCombatLockdown, owner.PrintChatMessage
+SlashCmdList.MSUF2OPTIONS = function(message) queued[#queued + 1] = message end
+MSUF2_Open = function(page) opened[#opened + 1] = page end
+SlashCmdList.MSUFSUITE("")
+assert(#opened == 0 and #queued == 1 and queued[1] == "home", "cold /msuite loaded the menu inside the click")
+InCombatLockdown, owner.PrintChatMessage = function() return true end, function() end
+SlashCmdList.MSUFSUITE("")
+InCombatLockdown, owner.PrintChatMessage = lockdown, chat
+assert(#opened == 0 and #queued == 1, "/msuite in combat queued the menu")
 loaded.MidnightSimpleUnitFrames_Options = true
 frames[3]:callback("ADDON_LOADED", "MidnightSimpleUnitFrames_Options")
 assert(optionLoads == 1 and owner.Menu.attached and not next(frames[3].events))
+SlashCmdList.MSUFSUITE("")
+assert(#queued == 1 and opened[1] == "home", "/msuite with loaded options did not open at once")
 assert(owner.Suite.Set("qol", "enabled", true))
 assert(loads == 1 and featureLoads == 1 and owner.Suite.states.qol.active)
 assert(owner.Suite.Set("quests", "enabled", true))

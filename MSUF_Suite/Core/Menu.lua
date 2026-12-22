@@ -128,7 +128,12 @@ end
 -- /msuite opens MSUF, /msuite setup is /msufsuite, any other word lists the Suite commands.
 function Menu.Command(message)
     local command = (Suite.PublicText(message) or ""):match("^%s*(.-)%s*$"):lower()
-    if command == "" then return Suite.Suite.Open() end
+    if command == "" then
+        -- A macro runs in a secure click with a small script budget: MSUF's own queue loads the cold menu a frame later.
+        local queue = SlashCmdList.MSUF2OPTIONS
+        if queue and not Suite.IsCombatLocked() and not Suite.Client.IsAddOnLoaded(HOST_OPTIONS) then return queue("home") end
+        return Suite.Suite.Open()
+    end
     if command == "setup" then return SlashCmdList.MSUFSUITEINSTALL("") end
     Menu.PrintHelp()
 end
