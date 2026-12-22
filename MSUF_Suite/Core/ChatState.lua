@@ -414,6 +414,7 @@ local function MouseNearChat()
 end
 
 local function OnEvent(_, event, unit)
+    if not next(owners) then return end
     if event == "PLAYER_SPECIALIZATION_CHANGED" and (IsSecret(unit) or unit ~= "player") then return end
     if event == "GLOBAL_MOUSE_DOWN" or event == "GLOBAL_MOUSE_UP" then
         if not MouseNearChat() then return end
@@ -462,6 +463,7 @@ end
 
 local function EditModeExited()
     editMode = nil
+    if not next(owners) then return end
     checkDue = true
     QueueWindows()
     Arm()

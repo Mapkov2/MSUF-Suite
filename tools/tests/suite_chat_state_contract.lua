@@ -339,6 +339,23 @@ State.Watch(seen, handlers)
 Check(#tickers == 1, "re-watching without hover started the reads")
 State.Unwatch(seen)
 Check(not follower.shown, "the follower ran without watchers")
+local reads, origShown, origOver = 0, first.IsShown, first.IsMouseOver
+first.IsShown = function(self) reads = reads + 1 return origShown(self) end
+first.IsMouseOver = function(self) reads = reads + 1 return origOver and origOver(self) or false end
+local queuedBefore = #nextFrame
 events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
-Check(not follower.shown, "the follower ran without watchers after a click")
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+events.OnEvent(events, "UPDATE_CHAT_WINDOWS")
+registry.callbacks["EditMode.Enter"]()
+registry.callbacks["EditMode.Exit"]()
+Check(not follower.shown and reads == 0 and #nextFrame == queuedBefore,
+    ("idle ChatState without watchers still scanned chat (%d reads, %d timers)"):format(reads, #nextFrame - queuedBefore))
+first.IsShown, first.IsMouseOver = origShown, origOver
+windows = Count("windows")
+State.Watch(seen, handlers)
+Check(follower.shown, "re-watching did not arm the follower")
+events.OnEvent(events, "UPDATE_CHAT_WINDOWS")
+RunNextFrame()
+Check(Count("windows") == windows + 1, "a returning watcher did not receive window reports")
+State.Unwatch(seen)
 print("Suite ChatState: " .. checks .. " checks passed")
