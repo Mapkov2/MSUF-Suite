@@ -175,7 +175,8 @@ local questDetailsButton = Widget(UIParent)
 function questDetailsButton:Click() QuestMapFrame_OpenToQuestDetails(42) end
 QuestObjectiveTracker = { GetExistingBlock = function(_, id)
     return id == 42 and { used = true, HeaderButton = questDetailsButton } or nil
-end }
+end, AddAutoQuestPopUp = function() end, RemoveAutoQuestPopUp = function() end }
+GetNumAutoQuestPopUps = function() return 0 end
 QuestLogMicroButton = Widget(UIParent)
 function QuestLogMicroButton:Click() OpenQuestLog() end
 function QuestLogMicroButton:IsEnabled() return true end
