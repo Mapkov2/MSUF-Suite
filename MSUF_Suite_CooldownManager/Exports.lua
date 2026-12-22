@@ -488,9 +488,9 @@ local function Convert(slot, grow, vertical, anyAnchor)
 end
 C.Convert = Convert
 
-function S.CooldownManagerConvertGrow(slot, grow)
+function S.CooldownManagerConvertGrow(slot, grow, vertical)
     if grow ~= K.GROW.DOWN and grow ~= K.GROW.UP then return nil end
-    return Convert(slot, grow, nil)
+    return Convert(slot, grow, vertical)
 end
 function S.CooldownManagerConvertVertical(slot, vertical)
     return Convert(slot, nil, vertical == true)

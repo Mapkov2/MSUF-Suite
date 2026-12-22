@@ -968,6 +968,50 @@ do
     S.CooldownManagerConvertAnchor = convert
     P.Set(ID, anchor, old)
 end
+-- Resetting grow or vertical without x/y converts the position in the same step so a free bar stays put.
+do
+    local keys = CDM.KEYS.ess
+    local oldGrow, oldVert, oldX, oldY = P.Get(ID, keys.grow), P.Get(ID, keys.vertical), P.Get(ID, keys.x), P.Get(ID, keys.y)
+    local growConvert, vertConvert = S.CooldownManagerConvertGrow, S.CooldownManagerConvertVertical
+    local calls = {}
+    S.CooldownManagerConvertGrow = function(slot, grow, vert)
+        calls[#calls + 1] = { fn = "grow", slot = slot, grow = grow, vert = vert }
+        return { [keys.grow] = grow, [keys.x] = 12, [keys.y] = 100 }
+    end
+    S.CooldownManagerConvertVertical = function(slot, vert)
+        calls[#calls + 1] = { fn = "vert", slot = slot, vert = vert }
+        return { [keys.vertical] = vert, [keys.x] = 12, [keys.y] = 100 }
+    end
+    -- Single grow reset.
+    assert(P.SetMany(ID, { [keys.grow] = 2, [keys.x] = 12, [keys.y] = 60 }))
+    local steps = #M.historyUndo
+    mod.rows.Reset({ keys.grow })
+    assert(#calls == 1 and calls[1].fn == "grow" and calls[1].grow == rules[keys.grow].default and calls[1].vert == nil
+        and P.Get(ID, keys.grow) == rules[keys.grow].default and P.Get(ID, keys.y) == 100
+        and #M.historyUndo == steps + 1, "resetting grow did not convert position in one undo step")
+    -- Single vertical reset (default false must not be dropped).
+    calls = {}
+    assert(P.SetMany(ID, { [keys.vertical] = true, [keys.x] = -20, [keys.y] = 80 }))
+    steps = #M.historyUndo
+    mod.rows.Reset({ keys.vertical })
+    assert(#calls == 1 and calls[1].fn == "vert" and calls[1].vert == false
+        and P.Get(ID, keys.vertical) == false and P.Get(ID, keys.x) == 12 and P.Get(ID, keys.y) == 100
+        and #M.historyUndo == steps + 1, "resetting vertical did not convert position in one undo step")
+    -- Combined grow + vertical reset uses a single conversion with both targets.
+    calls = {}
+    assert(P.SetMany(ID, { [keys.grow] = 2, [keys.vertical] = true, [keys.x] = -20, [keys.y] = 60 }))
+    mod.rows.Reset({ keys.grow, keys.vertical })
+    assert(#calls == 1 and calls[1].fn == "grow" and calls[1].grow == rules[keys.grow].default and calls[1].vert == false
+        and P.Get(ID, keys.y) == 100, "combined direction reset did not convert grow and vertical together")
+    -- Resetting grow together with explicit x/y keeps coordinate defaults without conversion.
+    calls = {}
+    assert(P.SetMany(ID, { [keys.grow] = 2, [keys.x] = 50, [keys.y] = 60 }))
+    mod.rows.Reset({ keys.grow, keys.x, keys.y })
+    assert(#calls == 0 and P.Get(ID, keys.x) == rules[keys.x].default and P.Get(ID, keys.y) == rules[keys.y].default,
+        "resetting explicit coordinates ran a direction conversion")
+    S.CooldownManagerConvertGrow, S.CooldownManagerConvertVertical = growConvert, vertConvert
+    P.SetMany(ID, { [keys.grow] = oldGrow, [keys.vertical] = oldVert, [keys.x] = oldX, [keys.y] = oldY })
+end
 -- A refresh while Spells is hidden still sizes the scrolled list.
 do
     entries[#entries + 1] = { key = "s134", texture = 124, family = CDM.FAMILY.COOLDOWN, name = "Frostbolt" }

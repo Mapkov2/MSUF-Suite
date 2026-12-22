@@ -415,13 +415,35 @@ function mod.rows.Changed(key)
     local rule = rules[key]
     return key ~= "listsData" and key ~= "spellsData" and not (rule and own[rule.suffix]) and changed(key)
 end
--- Resetting where a bar attaches keeps it where it is on the screen, in the
--- same undo step (Page.ResetAnchor, as the bar menu's reset does).
+-- Resetting where a bar attaches, grows or orients keeps it in place on screen
+-- in the same undo step unless x/y are also reset.
+local function ResetMove(values)
+    local slot = CDM.KEYS[Page.selected]
+    local anchorChanged = slot.anchor and values[slot.anchor] and values[slot.anchor] ~= P.Get(ID, slot.anchor)
+    Page.ResetAnchor(values)
+    if anchorChanged or values[slot.x] ~= nil or values[slot.y] ~= nil then return end
+    local grow = slot.grow and values[slot.grow] ~= nil and values[slot.grow] ~= P.Get(ID, slot.grow)
+        and values[slot.grow] or nil
+    local vert
+    if slot.vertical and values[slot.vertical] ~= nil and values[slot.vertical] ~= P.Get(ID, slot.vertical) then
+        vert = values[slot.vertical]
+    end
+    local moved
+    if grow and P.S.CooldownManagerConvertGrow then
+        moved = P.S.CooldownManagerConvertGrow(Page.selected, grow, vert)
+    elseif vert ~= nil and P.S.CooldownManagerConvertVertical then
+        moved = P.S.CooldownManagerConvertVertical(Page.selected, vert)
+    end
+    for setting, value in pairs(moved or {}) do values[setting] = value end
+end
+
 local reset = mod.rows.Reset
 function mod.rows.Reset(keys)
-    local anchor = CDM.KEYS[Page.selected].anchor
+    local slot = CDM.KEYS[Page.selected]
     for _, key in ipairs(keys) do
-        if key == anchor then return P.ResetRules(ID, nil, nil, keys, Page.ResetAnchor) end
+        if key == slot.anchor or key == slot.grow or key == slot.vertical then
+            return P.ResetRules(ID, nil, nil, keys, ResetMove)
+        end
     end
     return reset(keys)
 end
