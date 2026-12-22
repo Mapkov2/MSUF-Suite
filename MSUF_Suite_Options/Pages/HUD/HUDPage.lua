@@ -384,7 +384,13 @@ function Page.Build(ctx)
     body:SetPoint("BOTTOMRIGHT", section, "BOTTOMRIGHT", -12, 8)
     ui.body = body
     -- Maximize builds its own copy of the page: the copy that shows is the one the tabs' adapters drive.
-    body:HookScript("OnShow", function() Page.ui = ui end)
+    body:HookScript("OnShow", function()
+        Page.ui = ui
+        if selected ~= ui.selected then
+            selected = ui.selected
+            if M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end
+        end
+    end)
     P.EditorShell.FillPage(ctx, ui, builder, section, PAGE)
     function ui:Layout()
         local shell = self.shells[self.selected]

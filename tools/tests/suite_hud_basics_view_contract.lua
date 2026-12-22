@@ -473,4 +473,33 @@ do
     P.Set("objectives", "enabled", on)
 end
 
+-- The normal and maximized layouts retain their own tabs.
+do
+    local normal = Page.ui
+    local function Resize(state)
+        M.frame._msuf2WindowState = state
+        M._msuf2LayoutVersion = (M._msuf2LayoutVersion or 0) + 1
+        M.SetActivePageHeader(nil)
+        M.activeKey = nil
+        assert(M.SelectPage("suite_hud"))
+    end
+    Page.Choose(normal, "objectives")
+    Resize("maximized")
+    assert(Page.ui ~= normal)
+    Page.Choose(Page.ui, "announcements")
+    Resize(nil)
+    assert(normal.ctx.entry == M.cache.suite_hud)
+    if Page.ui ~= normal then
+        MenuWorld.FireVisibilityScripts(normal.body)
+        normal.body:Hide()
+        normal.body:Show()
+    end
+    local provider = assert(M.PageResetProviders.suite_hud)
+    local fixed = provider.resolveConfirmKey("suite_hud")
+    assert(Page.ui == normal and fixed == "suite_hud:objectives", "Reset page targets the hidden maximized tab")
+    Page.Choose(normal, "all")
+    assert(not provider.canReset("suite_hud") and provider.resolveConfirmKey(fixed) == fixed,
+        "All HUD acquired a reset or changed a pending confirmation")
+end
+
 print("ok suite_hud_basics_view_contract " .. flavor)
