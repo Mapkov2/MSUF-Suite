@@ -270,7 +270,7 @@ local function Announcement(ui, mode)
         title = title:format(SAMPLE_LEVEL)
         local gains = Art.LevelGains(38, 24, 1, 0, 1, 2, 3, 2, P.Suite.Client.isForever and 1 or nil)
         subtitle = Art.LevelDetails(ui.config, gains)
-    elseif kind ~= "zone" or not ui.config.hideNewAreaSubtitle then
+    else
         subtitle = Tr(sample.subtitle)
     end
     Art.Theme(art, ui.config, V.Skin(), level)

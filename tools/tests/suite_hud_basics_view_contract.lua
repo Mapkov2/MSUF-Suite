@@ -395,6 +395,18 @@ for _, button in ipairs(chips.buttons) do level = level or button.value == "achi
 level:GetScript("OnClick")(level)
 assert(P.HUDPreview.Mode("announcements") == "achievement" and level:GetAlpha() == 1, "the Achievement chip did not show its sample")
 P.HUDPreview.SetMode(sample, "zone")
+do
+    local saved = {}
+    local choices = { enabled = true, zone = true, hideNewAreaSubtitle = true, quests = false,
+        achievements = false, level = false, scenario = false, eventToasts = false }
+    for key in pairs(choices) do saved[key] = P.Get("announcements", key) end
+    assert(P.SetMany("announcements", choices))
+    sample:Paint()
+    assert(sample.bannerArt.subtitle:GetText() == "Isle of Dorn" and sample.texts.subtitle:IsShown(),
+        "hiding the New Area fallback hid the named zone subtitle")
+    assert(announcements.nav.Reveal("subtitleSize") and sample.geo.selected == "subtitle", "lost named subtitle handles")
+    assert(P.SetMany("announcements", saved))
+end
 
 -- UX12 (HUD page review): E7, E8, E9, E10, E39 as the player meets them.
 do
