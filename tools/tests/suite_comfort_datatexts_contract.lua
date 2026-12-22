@@ -97,6 +97,32 @@ assert(severity == nil, "the threshold warns only below the configured amount")
 supplies.Disable()
 for _, frame in ipairs(e.frames) do assert(not next(frame.events), "disable leaves no supplies listener") end
 print("comfort supplies: explicit priority, zero stock, bounded data, burst coalescing and hidden zero work passed")
+do
+    local level, now, rows = 22, 100, {}
+    UnitLevel = function() return level end
+    GetTime = function() return now end
+    SecondsToTime = tostring
+    RequestTimePlayed = function() error("unsolicited time played request") end
+    local tip = { AddDoubleLine = function(_, label, value) rows[label] = value end }
+    local module = { context = { Ticker = function() end, Cancel = function() end } }
+    e:Load("MSUF_Suite_DataTexts/UtilitySources.lua")
+    local played = providers.timePlayed
+    played.Rebind(module, true)
+    played.Event("TIME_PLAYED_MSG", 90000, 6000)
+    played.Disable()
+    now = now + 5
+    played.Rebind(module, true)
+    played.Lines(tip)
+    assert(rows["This level"] == "6005", "same-level combat pause lost the level time")
+    for _, nextLevel in ipairs({ 23, e.secret }) do
+        played.Event("TIME_PLAYED_MSG", 90000, 6000)
+        played.Rebind(module, false)
+        rows, level, now = {}, nextLevel, now + 10
+        played.Rebind(module, true)
+        played.Lines(tip)
+        assert(not rows["This level"] and rows.Total == "90010", "time played carried over an unverified previous level")
+    end
+end
 -- The shared Vault provider caches native reads for all placements, then
 -- invalidates on native weekly change. Restricted activity fields are omitted.
 e = F.New(root, false)

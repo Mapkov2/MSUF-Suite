@@ -213,7 +213,7 @@ if not NS.Client.isForever then
 end
 
 local Played = {}
-local played, levelPlayed, sampledAt, requestedAt
+local played, levelPlayed, sampledAt, sampledLevel, requestedAt
 local playedModule
 
 local function PlayedTick()
@@ -222,6 +222,10 @@ end
 
 function Played.Rebind(module, active)
     if active then
+        if not playedModule and levelPlayed then
+            local level = UnitLevel("player")
+            if not Finite(level) or level ~= sampledLevel then levelPlayed = nil end
+        end
         playedModule = module
         if played then module.context:Ticker(60, PlayedTick) end
     else
@@ -257,6 +261,8 @@ function Played.Event(event, total, level)
     if event == "TIME_PLAYED_MSG" then
         if not Finite(total) or total < 0 then return false end
         played, levelPlayed, sampledAt = total, Finite(level) and level >= 0 and level or nil, GetTime()
+        local current = UnitLevel("player")
+        sampledLevel = Finite(current) and current > 0 and current or nil
         requestedAt = nil
         if playedModule then playedModule.context:Ticker(60, PlayedTick) end
         return true
