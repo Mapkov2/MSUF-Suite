@@ -2276,6 +2276,98 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
     _G.AchievementFrameProgressBar1BorderLeft, _G.AchievementFrameProgressBar1BG = nil, nil
 end)
 
+Section("the generic row pass leaves Retail achievement cards to their renderer", function()
+    local getSurface, getColor, forever = NS.Registry.GetSurface, NS.Theme.GetColor, NS.Client.isForever
+    NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
+    NS.Theme.GetColor = function() return 0.9, 0.9, 0.9, 1 end
+    local function CompletedRow()
+        local row = Frame("AchievementRow")
+        row.Description, row.selected = Text(0, 0, 0), false
+        row.Description.shadow = 0
+        function row.Description:GetShadowOffset() return self.shadow, -self.shadow end
+        function row.Description:SetShadowOffset(x) self.shadow = x end
+        function row:IsSelected() return self.selected end
+        function row:SetSelected(selected) self.selected = selected end
+        function row:Saturate()
+            self.saturatedStyle = "normal"
+            self.Description:SetTextColor(0, 0, 0)
+            self.Description:SetShadowOffset(0, 0)
+        end
+        function row:Desaturate()
+            self.saturatedStyle = nil
+            self.Description:SetTextColor(1, 1, 1)
+            self.Description:SetShadowOffset(1, -1)
+        end
+        function row:Expand() end
+        function row:Collapse() end
+        row:Saturate()
+        return row
+    end
+    local function List()
+        local list = Frame("List")
+        for key, value in pairs(RowBox()) do list[key] = value end
+        function list:GetView() return {} end
+        return list
+    end
+    AchievementFrame = {}
+    for _, first in ipairs({ "generic", "journal" }) do
+        local box, other = List(), List()
+        AchievementFrameAchievements = Frame("AchievementFrameAchievements", { box, other })
+        AchievementFrameAchievements.ScrollBox = box
+        NS.LegacyWindows.Apply("journal-cards")
+        local journal = next(box.callbacks)
+        Check(journal and GenericWindows.ApplyFrame(AchievementFrameAchievements, "journal-catalog"),
+            "the achievement list missed one of its two passes")
+        local function Initialize(row)
+            for pass = 1, 2 do
+                for owner, callback in pairs(box.callbacks) do
+                    if (owner == journal) == ((pass == 1) == (first == "journal")) then callback(owner, row) end
+                end
+            end
+        end
+        local function CheckCard(row, selected, state)
+            Expect(row.surfaceSpec and row.surfaceSpec.activeRole == "navigationActive" and row.surfaceActive == selected,
+                first .. " first, " .. state .. ": achievement card lost its selection paint")
+            Expect(row.Description:GetTextColor() > 0.8 and row.Description.shadow == 1,
+                first .. " first, " .. state .. ": achievement text stayed black without a shadow")
+        end
+        local row, plain = CompletedRow(), Frame("PlainRow")
+        box.rows[1], other.rows[1] = row, plain
+        Initialize(row)
+        other:Initialize(plain)
+        CheckCard(row, false, "first pass")
+        row:SetSelected(true)
+        CheckCard(row, true, "selected")
+        row:Saturate()
+        CheckCard(row, true, "completed again")
+        row:Desaturate()
+        row:SetSelected(false)
+        Initialize(row)
+        CheckCard(row, false, "reused for an open achievement")
+        row:Saturate()
+        Initialize(row)
+        CheckCard(row, false, "reused for a completed achievement")
+        Expect(plain.surfaceSpec and plain.surfaceSpec.listItem == true,
+            first .. " first: another list of the window lost its generic row card")
+        GenericWindows.Disable("journal-catalog")
+        Expect(row.surfaceVisible ~= false, first .. " first: releasing the catalog hid the achievement card")
+        NS.LegacyWindows.Disable("journal-cards")
+        Expect(row.surfaceVisible == false and row.Description:GetTextColor() == 0,
+            first .. " first: release kept the achievement card or its text color")
+    end
+
+    -- Forever has no achievement renderer, so its rows keep the generic card.
+    NS.Client.isForever = true
+    local box, row = List(), CompletedRow()
+    AchievementFrameAchievements = Frame("AchievementFrameAchievements", { box })
+    AchievementFrameAchievements.ScrollBox, box.rows[1] = box, row
+    GenericWindows.ApplyFrame(AchievementFrameAchievements, "forever-journal")
+    Expect(row.surfaceSpec and row.surfaceSpec.listItem == true, "Forever achievement rows lost their generic card")
+    GenericWindows.Disable("forever-journal")
+    AchievementFrame, AchievementFrameAchievements = nil, nil
+    NS.Registry.GetSurface, NS.Theme.GetColor, NS.Client.isForever = getSurface, getColor, forever
+end)
+
 Section("Retail first open tabs and recycled statistics headers", function()
     Load("LegacyWindows.lua")
     Load("LegacyWindowsAchievements.lua")

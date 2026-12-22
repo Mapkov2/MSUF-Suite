@@ -13,7 +13,7 @@ local Kit = NS.AdapterKit
 
 local DEFAULT_OWNER = Shared.DEFAULT_OWNER
 local frameStates = Shared.frameStates
-local rowModes = Shared.rowModes
+local ScrollRowMode = Shared.ScrollRowMode
 local graphicsRowModes = Shared.graphicsRowModes
 local childPanelSpecs = Shared.childPanelSpecs
 local menuRowSpecs = Shared.menuRowSpecs
@@ -731,7 +731,7 @@ RegisterDynamicScrollBox = function(scrollBox, owner, allowImplicitProtected, me
     local registration = {
         ownerState = ownerState,
         owner = owner,
-        mode = rowModes[allowImplicitProtected == true][menuPopup == true],
+        mode = ScrollRowMode(scrollBox, allowImplicitProtected == true, menuPopup == true),
     }
     registration.box = setmetatable({ scrollBox }, { __mode = "v" })
     registration.catchUp = true

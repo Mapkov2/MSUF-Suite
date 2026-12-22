@@ -100,7 +100,7 @@ local dialogBorderFields = {
 -- Pooled ScrollBox rows share one mode per protection/menu variant.
 local ROW_NODE_LIMIT = 120
 local GRAPHICS_ROW_NODE_LIMIT = 224
-local function RowMode(allowImplicitProtected, menuPopup, maxNodes)
+local function RowMode(allowImplicitProtected, menuPopup, maxNodes, rootSurface)
     return {
         role = "card",
         radius = 4,
@@ -110,6 +110,7 @@ local function RowMode(allowImplicitProtected, menuPopup, maxNodes)
         maxNodes = maxNodes,
         allowImplicitProtected = allowImplicitProtected,
         menuPopup = menuPopup,
+        rootSurface = rootSurface,
     }
 end
 
@@ -121,6 +122,19 @@ local graphicsRowModes = {
     [true] = RowMode(true, false, GRAPHICS_ROW_NODE_LIMIT),
     [false] = RowMode(false, false, GRAPHICS_ROW_NODE_LIMIT),
 }
+-- LegacyWindowsAchievements paints the card of these rows, and a row holds one surface.
+local achievementRowModes = {
+    [true] = RowMode(true, false, ROW_NODE_LIMIT, false),
+    [false] = RowMode(false, false, ROW_NODE_LIMIT, false),
+}
+
+local function ScrollRowMode(scrollBox, allowImplicitProtected, menuPopup)
+    local achievements = not NS.Client.isForever and Safety.Field(_G, "AchievementFrameAchievements")
+    if achievements and Safety.Field(achievements, "ScrollBox") == scrollBox then
+        return achievementRowModes[allowImplicitProtected]
+    end
+    return rowModes[allowImplicitProtected][menuPopup]
+end
 
 local function CanSkin(frame, allowImplicitProtected)
     return Safety.CanCreateRegions(frame, allowImplicitProtected and not NS.IsCombatLocked())
@@ -546,7 +560,7 @@ NS.GenericWindowsShared = {
     RememberPages = RememberPages,
     DEFAULT_OWNER = DEFAULT_OWNER,
     frameStates = frameStates,
-    rowModes = rowModes,
+    ScrollRowMode = ScrollRowMode,
     graphicsRowModes = graphicsRowModes,
     OwnerState = OwnerState,
     OwnerKey = OwnerKey,
