@@ -681,8 +681,8 @@ for key in pairs(_G) do globalsBefore[key] = true end
 -- This focused world loads its complete editor list below.
 local P = { LoadEditors = function() return true end }
 local strict = setmetatable({}, { __index = _G, __newindex = function(_, key) error("options page wrote global " .. tostring(key), 2) end })
-for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/DropdownPreview.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
-    "Menu/Workspace.lua",
+for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/DropdownPreview.lua", "Menu/MediaValues.lua", "Menu/Controls.lua",
+    "Menu/Colors.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua", "Menu/Workspace.lua",
     "Pages/DataTexts/DataTextsWorkspace.lua",
     "Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua", "Pages/CooldownManager/CooldownManagerTarget.lua",
     "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerFrames.lua", "Pages/CooldownManager/CooldownManagerSections.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",

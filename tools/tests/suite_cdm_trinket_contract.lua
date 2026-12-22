@@ -23,7 +23,16 @@ local options = { Suite = Suite, S = S, T = {}, M = {}, catalog = Suite.SuiteCat
     Combat = function() return combat == true end, Refresh = function() end,
     WithHistory = function(_, _, callback) return callback() end,
     Get = function(id, key) return S.Config(id)[key] end, Set = S.Set, SetMany = S.SetMany }
-for _, name in ipairs({ "CooldownManagerData", "CooldownManagerLists", "CooldownManagerBars" }) do
+local className, classFile, classID = UnitClass("player")
+C_CreatureInfo = { GetClassInfo = function(id)
+    if id == classID then return { classID = id, className = className, classFile = classFile } end
+end }
+C_SpecializationInfo.GetNumSpecializationsForClassID = function(id) return id == classID and #SPEC_IDS or 0 end
+GetSpecializationInfoForClassID = function(id, index)
+    assert(id == classID)
+    return C_SpecializationInfo.GetSpecializationInfo(index)
+end
+for _, name in ipairs({ "CooldownManagerData", "CooldownManagerLists", "CooldownManagerTarget", "CooldownManagerBars" }) do
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", name) .. ".lua"))("MSUF_Suite_Options", options)
 end
 local Page = options.CDMPage
