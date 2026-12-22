@@ -155,6 +155,12 @@ local function FeatureSectionId(group)
     return PAGE .. "_" .. group.id .. "_" .. group.sections[1]
 end
 
+-- nil until the host has built the page.
+local function SectionResolver(page)
+    local entry = P.M.cache and P.M.cache[page]
+    return entry and HM.GetMissingSectionResolver(entry)
+end
+
 -- Edit Mode uses the same exact feature route as search. A relocated feature
 -- must build its destination before its lazy row can be resolved.
 function P.Suite.Menu.FocusQualityOfLifeModule(id)
@@ -163,14 +169,13 @@ function P.Suite.Menu.FocusQualityOfLifeModule(id)
     -- Multi-feature modules such as loot/merchant helpers open the overview.
     if not group then return true end
     local page = V.GetFeaturePage(group)
-    if page ~= PAGE and not P.Suite.Menu.Open(page) then return false end
+    if (page ~= PAGE or not SectionResolver(page)) and not P.Suite.Menu.Open(page) then return false end
     local switch = group.switch
     if switch then
         local editor, key = P.QoLOwners.EditorFor(page, id, switch)
         if editor and editor.nav then return editor.nav.Reveal(key) end
     end
-    local entry = P.M.cache and P.M.cache[page]
-    local resolve = entry and HM.GetMissingSectionResolver(entry)
+    local resolve = SectionResolver(page)
     local section = resolve and resolve(FeatureSectionId(group))
     if not section then return false end
     -- Focus the detail panel itself, after selecting its category.

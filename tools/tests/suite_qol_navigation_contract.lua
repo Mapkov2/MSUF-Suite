@@ -159,6 +159,25 @@ M.SearchBridge = { OpenSearchTarget = function(page, _, _, section)
     return true, true, true
 end }
 assert(F.Suite.Menu.FocusQualityOfLifeModule("actionTracker") and opened, "cold module link did not open Gameplay")
+-- MSUF Colors links here before the Quality of Life page exists: the first click opens it once, a later one only focuses.
+local opens, focused = 0, nil
+M.cache = {}
+F.Suite.Menu.Open = function(page)
+    assert(page == "suite_qualityOfLife")
+    opens = opens + 1
+    M.cache[page] = Build(1000).entry
+    return true
+end
+M.SearchBridge = { OpenSearchTarget = function(page, _, _, section, _, exact)
+    focused = section and page .. "/" .. exact.sectionId
+    return true, true, true
+end }
+for click = 1, 2 do
+    focused = nil
+    assert(F.Suite.Menu.FocusQualityOfLifeModule("navigationHUD") and opens == 1
+        and focused == "suite_qualityOfLife/" .. V.FeatureSectionId(V.FindFeature("navigationHUD")),
+        "module link " .. click .. " did not reach its Quality of Life feature")
+end
 F.Suite.Menu.Open, M.SearchBridge, M.cache = oldOpen, oldBridge, oldCache
 
 local _, travel = Build(1000)
