@@ -939,6 +939,17 @@ do
     style.bagsPercent = true
     local text = preview.DataTextsPreviewData.Text("bags", style, {}, "bar1Slot1")
     assert(text:find("60%", 1, true), "bag preview replaced its sample with the missing-value mark")
+    local dynConfig = { bar1Slot1TextColorMode = W.Suite.DataTextPlaceColorMode.DYNAMIC }
+    local dynPreview = preview.DataTextsPreviewData.Text("bags", style, dynConfig, "bar1Slot1")
+    assert(dynPreview:find("|cff4cd964", 1, true) and dynPreview:find("60%", 1, true),
+        "bag preview lost its dynamic color in percent mode: " .. tostring(dynPreview))
+    local dynStyle = W.Suite.DataTextSlotStyle(style, dynConfig, "bar1Slot1")
+    for _, case in ipairs({ { 31, "4cd964" }, { 30, "ffd447" }, { 16, "ffd447" }, { 15, "ff5252" } }) do
+        local raw, pct = case[1] .. "/100", (100 - case[1]) .. "%"
+        local _, colored = W.Suite.FormatDataText("Bags", raw, nil, dynStyle, "bags", pct)
+        assert(colored:find("|cff" .. case[2] .. pct, 1, true),
+            ("bag percent %s lost dynamic color %s: %s"):format(pct, case[2], tostring(colored)))
+    end
     local plain = W.Suite.FormatDataText("Bags", "unknown", nil, style, "bags")
     assert(plain == "\226\128\148", "unknown bag values lost the existing missing-value mark")
     -- Each place decides its own data name, whatever the bar's Labels and the clock's "Time" say.

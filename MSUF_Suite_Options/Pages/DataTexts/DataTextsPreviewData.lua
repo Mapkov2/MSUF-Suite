@@ -87,7 +87,8 @@ function Data.Text(source, style, config, block, shortLabel)
     local name, value = Data.Sample(source, slotStyle, config, block)
     if shortLabel and name ~= "" then name = shortLabel end
     local format = (slotStyle.sourceIcons or slotStyle.fpsAccent) and Suite.DecoratedDataText or Suite.FormatDataText
-    local _, display = format(name, value, nil, slotStyle, source, value)
+    local raw = source == "bags" and slotStyle.bagsPercent and SAMPLES.bags[2] or value
+    local _, display = format(name, raw, nil, slotStyle, source, value)
     return display
 end
 

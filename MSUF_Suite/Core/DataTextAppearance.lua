@@ -197,8 +197,8 @@ function NS.DataTextSlotStyle(baseStyle, config, block, classHex, target)
 end
 
 function NS.FormatDataText(label, value, severity, style, key, alternate)
-    if key == "bags" and style.bagsPercent then value = alternate or "\226\128\148" end
     local dynamic = style.dynamicColor and NS.DataTextDynamicHex(key, value, severity)
+    if key == "bags" and style.bagsPercent then value = alternate or "\226\128\148" end
     local valueColor = dynamic or (severity == "bad" and style.warningColor or style.valueColor)
     if key == "fpsLatency" and style.performanceLabels then
         local fps, latency = value:match("^(%d+) / (%d+)")
