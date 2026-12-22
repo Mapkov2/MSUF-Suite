@@ -408,4 +408,57 @@ quests:Refresh()
 assert(not next(quests.context.events), "disabled quest actions kept their events")
 assert(not next(quests.handled) and not quests.selectedQuestInfo, "a dialog open while the actions went off was kept")
 quests:Disable()
-print("Suite quest helpers: accept, complete, single rewards, manual costs, filters, gossip and events passed")
+
+-- "Hold to automate" writes its key hint on the open dialog. The client hides only the dialog, so
+-- the label would be back with every later one: whatever ends the selection there takes it along.
+GossipFrame, QuestFrame = {}, {}
+owner.Safety = { IsForbidden = function() return false end }
+function suite.CreateFontString(parent)
+    local label = { parent = parent }
+    function label:SetPoint() end
+    function label:SetText(text) self.text = text end
+    function label:Show() self.shown = true end
+    function label:Hide() self.shown = false end
+    return label
+end
+local function Dialog(frame, event, open)
+    if open then frame.shown = true end
+    if registered[event] then registered[event](quests, event) end
+    if not open then frame.shown = false end
+end
+local function Hinted(frame)
+    local label = quests.hints and quests.hints[frame]
+    return label ~= nil and label.parent == frame and label.shown == true and frame.shown == true
+end
+local function Set(values)
+    for key, value in pairs(values) do quests.config[key] = value end
+    quests:Refresh()
+end
+active, available, selected = {}, { { questID = 801 } }, {}
+Set({ accept = true, complete = true, reward = false, gossip = true, questModifierMode = 2, pauseModifier = 1 })
+for index, off in ipairs({ { gossip = false }, { accept = false, complete = false } }) do
+    shift = true
+    Dialog(GossipFrame, "GOSSIP_SHOW", true)
+    assert(Hinted(GossipFrame) and #selected == index, "an open dialog had no key hint or ignored the held key")
+    Set(off)
+    assert(not Hinted(GossipFrame), "the key hint stayed on the open dialog after its option went off")
+    Dialog(GossipFrame, "GOSSIP_CLOSED")
+    Dialog(GossipFrame, "GOSSIP_SHOW", true)
+    assert(not Hinted(GossipFrame) and #selected == index, "a later dialog brought the key hint back")
+    Dialog(GossipFrame, "GOSSIP_CLOSED")
+    Set({ accept = true, complete = true, gossip = true })
+end
+Dialog(GossipFrame, "GOSSIP_SHOW", true)
+assert(Hinted(GossipFrame) and #selected == 3, "a dialog missed the hint or its quest after the option came back")
+Dialog(GossipFrame, "GOSSIP_CLOSED")
+assert(quests.hints[GossipFrame].shown == false, "a closed dialog kept its key hint")
+shift = false
+
+-- The quest window has its own listeners: its hint stays true while accepting or completing is on.
+Dialog(QuestFrame, "QUEST_DETAIL", true)
+Set({ gossip = false })
+assert(Hinted(QuestFrame), "the quest window lost its key hint with the dialog option")
+Set({ accept = false, complete = false })
+assert(not Hinted(QuestFrame), "the key hint stayed on the quest window with nothing left to automate")
+quests:Disable()
+print("Suite quest helpers: accept, complete, single rewards, manual costs, filters, gossip, key hint and events passed")

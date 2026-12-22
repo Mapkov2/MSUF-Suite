@@ -210,13 +210,17 @@ function M:Refresh()
     WantEvent(context, "GOSSIP_SHOW", gossip, Gossip)
     WantEvent(context, "GOSSIP_CLOSED", gossip, Gossip)
     WantEvent(context, "QUEST_GREETING", gossip, Greeting)
-    if not gossip then self.gossipChosen, self.greetingChosen = nil, nil end
+    -- Without the listeners the end of an open dialog would go unnoticed and its key hint would stay.
+    if not gossip then
+        Gossip(self, "GOSSIP_CLOSED")
+        self.greetingChosen = nil
+    end
     WantEvent(context, "QUEST_DETAIL", c.accept, Quest)
     WantEvent(context, "QUEST_PROGRESS", c.complete, Quest)
     -- The reward option belongs to completing: the menu locks it without that.
     WantEvent(context, "QUEST_COMPLETE", c.complete and c.reward, Quest)
     WantEvent(context, "QUEST_FINISHED", acts, Quest)
-    -- Without the listener the end of an open dialog would go unnoticed.
+    -- The same for the quest window.
     if not acts then Quest(self, "QUEST_FINISHED") end
 end
 
