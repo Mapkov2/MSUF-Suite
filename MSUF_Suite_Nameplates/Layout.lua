@@ -15,6 +15,8 @@ local healthRecords = setmetatable({}, { __mode = "k" }) -- a pooled plate keeps
 local plans, generation, module, anyActive = {}, 0, nil, false
 local nameLimits = {}
 local plainPlates = {} -- names-only friendly players (FriendlyNames.plain, bound by Skin): Blizzard hides their auras and castbar
+local movedParts = setmetatable({}, { __mode = "k" }) -- plates whose spell icon or raid marker ExtensionLayout moved: its state
+Layout.movedParts = movedParts
 local elements, X = NS.NameplateStyle.Elements, NS.NameplateExtensions
 local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
 
@@ -40,7 +42,9 @@ local function AuraAnchor(state, uf, region, point, owner, relative, x, y, dx, d
 end
 
 local function RestoreLinks(state, uf, recycled)
-    local links = state.links
+    local links, moved = state.links, movedParts[uf]
+    -- A moved spell icon hangs on the castbar, the links below hang the castbar on the icon: the icon goes back first.
+    if moved and not recycled then private.ExtensionLayout.Release(moved) end
     for i = #links, 1, -1 do
         local link = links[i]
         if recycled and not link.nativeFixed then
@@ -267,8 +271,8 @@ end
 local function OnAnchors(uf)
     local textures = private.Textures
     if textures and textures.inUse then textures.OnAnchors(uf) end
-    local state = states[uf]
-    local forbidden = Safety.IsForbidden(uf)
+    local state, forbidden = states[uf], Safety.IsForbidden(uf)
+    movedParts[uf] = nil -- Blizzard placed every part again.
     local locked = forbidden or NS.IsCombatLocked()
     local spare = not state and spareStates[uf]
     if spare and spare.recycled and not locked and module.active then
@@ -308,16 +312,17 @@ local function OnAnchors(uf)
         end
         Geometry.NativeAnchorsReset(state, uf) -- Blizzard rebuilt the anchors and justification.
         state.nameWidthGeneration = nil
-        state.healthTextApplied, state.generation = nil, nil
-        state.nativeReset, state.combatCastApplied = true, nil
+        state.healthTextApplied = nil
+        state.generation = nil
+        state.nativeReset = true
+        state.combatCastApplied = nil
     end
     local active = not forbidden and module.active
         and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf))
     if locked then
         if not forbidden and (state or anyActive) then Defer(uf) end
     elseif not active then
-        Layout.Restore(uf)
-        return
+        return Layout.Restore(uf)
     end
     if active then
         local prefix = private.PlatePrefix(uf)
@@ -582,7 +587,8 @@ end
 
 -- Restore cast geometry after a cold acquisition or native rebuild in combat.
 local function ApplyCombatCast(state, uf, prefix, plan, config)
-    if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.scope and not state.nativeReset) then return end
+    if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.scope and not state.nativeReset)
+        or movedParts[uf] and movedParts[uf].iconMoved then return end
     local unit, setup = uf.unit, NamePlateSetupOptions
     if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return end
     if not Public(setup.useClassicCastBar) or not Public(setup.useClassicHealthBar)
@@ -599,9 +605,9 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     end
     local width, height, delta = BarDimensions(uf, setup, config, plan)
     if delta == nil then return end
-    state = state or AcquireState(uf)
-    states[uf] = state
-    state.combatCastApplied, state.combatCastWriting = true, true
+    if not state then state = AcquireState(uf) states[uf] = state end
+    state.combatCastApplied = true
+    state.combatCastWriting = true
     Layout.Observe(uf)
     local nameOnly
     if config.plateSize and config.plateSize > 1 then
@@ -673,10 +679,7 @@ local function Lay(uf, prefix, force, scope)
         if force and state then state.nameWidthGeneration = nil end
         return LimitNameOnly(state, uf, plan, config, limit, locked)
     end
-    if forbidden then
-        if state then Defer(uf) end
-        return
-    end
+    if forbidden then return state and Defer(uf) end
     if state and state.generation == generation and LayUnchanged(state, uf, scope, plan, force, locked) then return end
     if locked then
         Defer(uf)
@@ -692,20 +695,17 @@ local function Lay(uf, prefix, force, scope)
     lean = lean and uf.showOnlyName == true or nil
     state = state or AcquireState(uf)
     states[uf], state.nameLimitOnly = state, nil
-    force = force or state.nativeReset
+    force = force or state.nativeReset or movedParts[uf] ~= nil -- a part that was moved has lost its offset
     if state.nameAnchor and not RestoreNameAnchor(state, uf) then return end
     if not RestoreHeader(state, uf) then return end
-    if state.links[1] then RestoreLinks(state, uf) end
+    if state.links[1] or movedParts[uf] then RestoreLinks(state, uf) end
     local prevInset, prevHeight = state.geometry and state.geometry.inset,
         state.geometry and state.geometry.healthHeight or setup.healthBarHeight
     local width, height, delta = BarDimensions(uf, setup, config, plan)
     if delta == nil then return Defer(uf) end
     state.castWidth = delta
     local baseHeight = Geometry.Apply(state, uf, setup, config, force, prefix, delta, nameOnly)
-    if not baseHeight then
-        Defer(uf)
-        return true
-    end
+    if not baseHeight then return Defer(uf) or true end
     HealthSize(state, uf, setup, width, height,
         force or prevHeight ~= baseHeight or prevInset ~= (state.geometry and state.geometry.inset), baseHeight)
     local badgeShown = lean and Geometry.LevelBadgeShown(uf, uf.unit)
@@ -721,10 +721,7 @@ local function Lay(uf, prefix, force, scope)
         DebuffPaddingAnchor(state, uf, plan, setup)
         if plan.auraStyles or state.auraStyles or state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
         if not CastOffsets(state, uf, plan, setup, force, delta, module.castTimes)
-            or (plan.castIconStyle or state.castIconStyle) and not Geometry.CastIconStyle(state, uf, plan) then
-            Defer(uf)
-            return true
-        end
+            or (plan.castIconStyle or state.castIconStyle) and not Geometry.CastIconStyle(state, uf, plan) then return Defer(uf) or true end
     end
     state.generation, state.scope, state.lean, state.nameOnly = not namePending and generation or nil, scope, lean, nameOnly
     state.nativeReset, state.combatCastApplied = nil, nil

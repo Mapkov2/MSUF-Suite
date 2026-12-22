@@ -203,7 +203,7 @@ local P = {
     Text = { styles = { enemy = {}, friendly = {} } },
     Roles = { Quest = function() return true end, Classify = function() return "Caster" end, TakeTooltip = function() end,
         QuestObjectiveIncomplete = function(text) return text == "2/8 enemies defeated" end },
-    Layout = { Reapply = function() end, Restore = function() end, Observe = function() end,
+    Layout = { movedParts = {}, Reapply = function() end, Restore = function() end, Observe = function() end,
         CastWidthDelta = function(_, c, side) return c[side .. "CastWidthDelta"] or 0 end },
     HookPlates = function(method, callback) hooks[method] = callback end,
 }

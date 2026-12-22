@@ -620,7 +620,7 @@ do
     local P = { NS = XNS, Suite = XNS,
         PlateConfig = function(uf) return XNS.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end,
         Geometry = { Point = function(region, ...) region:SetPoint(...) end },
-        Layout = { Reapply = function() reapplied = reapplied + 1 end, CastWidthDelta = function() return 0 end,
+        Layout = { movedParts = {}, Reapply = function() reapplied = reapplied + 1 end, CastWidthDelta = function() return 0 end,
             Restore = function() error("an active module reapplies its layout") end } }
     assert(loadfile(source .. "/ExtensionLayout.lua"))("Nameplates", P)
     local L = P.ExtensionLayout

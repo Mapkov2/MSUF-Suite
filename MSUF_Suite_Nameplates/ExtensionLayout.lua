@@ -319,7 +319,7 @@ local function Raid(state, choice)
     else
         Point(region, "CENTER", state.health, "CENTER", x, y)
     end
-    state.raidMoved = true
+    state.raidMoved, P.Layout.movedParts[uf] = true, state
 end
 
 local function NativeIcon(state)
@@ -388,7 +388,14 @@ local function Icon(state, choice)
         cast.Text:ClearAllPoints()
         Point(cast.Text, "LEFT", cast, "LEFT", 2 + (c[prefix .. "CastTextOffsetX"] or 0), c[prefix .. "CastTextOffsetY"] or 0)
     end
-    state.iconMoved = true
+    state.iconMoved, P.Layout.movedParts[state.uf] = true, state
+end
+
+-- A layout pass (Layout.lua) works on Blizzard's own anchors, where the castbar hangs on its icon. Hand a moved icon
+-- back for it; L.Anchors moves the icon and the raid marker again after the pass.
+function L.Release(state)
+    if state.iconMoved and not (P.CanAccess(state.cast) and NativeIcon(state)) then return end
+    state.iconMoved, state.layoutPlan, P.Layout.movedParts[state.uf] = nil, nil, nil
 end
 
 function L.Anchors(state, force)
@@ -397,8 +404,11 @@ function L.Anchors(state, force)
     local side = state.plan[state.scope]
     if not side then return end
     Foreground(state, side.foreground)
+    -- A marker that returns to Blizzard's place lays the plate out again, which hands a moved icon back: the icon comes last.
+    local iconLast = side.raidAnchor == 1 and side.iconAnchor ~= 1
+    if iconLast then Raid(state, 1) end
     Icon(state, side.iconAnchor)
-    Raid(state, side.raidAnchor)
+    if not iconLast then Raid(state, side.raidAnchor) end
     state.layoutPlan = state.plan
 end
 
