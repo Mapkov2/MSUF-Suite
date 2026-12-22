@@ -238,6 +238,7 @@ end
 for _, id in ipairs(Suite.SuiteOrder) do Suite.Suite.Config(id).enabled = false end
 Suite.Suite.Start()
 assert(loads == 0 and #frames == 0, "disabled modules performed startup work")
+assert(Suite.Suite.combatLogAtLogin == false, "the start did not record whether automatic combat logging was on")
 assert(Suite.Suite.Set("minimap", "enabled", true))
 local module = Suite.Suite.instances.minimap
 assert(loads == 1 and module.starts == 1 and Suite.Suite.Status("minimap") == "Active")

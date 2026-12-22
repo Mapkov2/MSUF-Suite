@@ -11,6 +11,7 @@ local first=Suite.DB
 local firstName=Suite.Database.GetActiveProfileName()
 local a=first.suite.modules.actionbars
 a.enabled=true;a.imported=false;a.bar1X=-101
+first.suite.modules.combatLog={enabled=false} -- Start reads it; its catalog file is not part of this fixture
 if scenario=="keep_center" then
     a.bar1Point,a.bar1X,a.bar1Y=Suite.ActionBarEnum.POINT.CENTER,0,0
 elseif scenario=="keep_off" then

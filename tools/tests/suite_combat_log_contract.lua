@@ -24,7 +24,7 @@ end
 local secret = {}
 issecretvalue = function(value) return value == secret end
 
-local suite = { instances = {} }
+local suite = { instances = {}, combatLogAtLogin = true } -- S.Start records whether the helper was on at login
 suite.Public = function(value) return not issecretvalue(value) end
 suite.Text = function(value) return value end
 function suite.Install(id, module)
@@ -211,4 +211,21 @@ module:Enable()
 assert(logOn and not module.startedBySuite, "a reload took over the player's own log")
 Place("none")
 assert(logOn, "a reload stopped the player's own log")
+module.active = false
+module:Disable()
+-- Switched on (or brought by a profile change) during the player's own recording: no reload, so the log stays theirs.
+module.startedBySuite, suite.combatLogAtLogin, events = nil, false, {}
+instanceType, difficulty = "raid", 14
+local writes = #calls
+module.active = true
+module:Enable()
+assert(logOn and not module.startedBySuite, "switching the helper on took over the player's own log")
+module.active = false
+module:Disable()
+-- The same later in a session that began with the helper on.
+suite.combatLogAtLogin, module.active, events = true, true, {}
+module:Enable()
+module.active = false
+module:Disable()
+assert(logOn and #calls == writes, "switching the helper off stopped the player's own log")
 print("Combat logging: event routing, difficulty choices, ownership, timer and manual override passed")

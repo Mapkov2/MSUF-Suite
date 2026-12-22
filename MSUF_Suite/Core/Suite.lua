@@ -776,7 +776,7 @@ function S.Start()
     if NS.RootDB and type(NS.RootDB.suiteRecovery) == "table" and next(NS.RootDB.suiteRecovery) then
         C_AddOns.LoadAddOn(RUNTIME_ADDON)
     end
-    S.trackerAtLogin = S.Config("objectives").enabled == true
+    S.trackerAtLogin, S.combatLogAtLogin = S.Config("objectives").enabled == true, S.Config("combatLog").enabled == true
     NS.Registry.AddListener(S, ApplyProfile)
     S.ApplyAll()
 end
