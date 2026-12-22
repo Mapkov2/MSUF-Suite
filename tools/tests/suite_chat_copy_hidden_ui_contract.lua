@@ -97,6 +97,7 @@ local function World(flavor)
     end
     local C, M = P.Chat, P.Chat.M
     C.ClearPrivateReplays = function() end
+    C.MaskWhispers = function() return W.maskWhispers == true end
     M.config = { copyMessages = true }
     local chat, reads = Region(UIParent), 0
     function chat.GetNumMessages() return 25 end
@@ -240,8 +241,21 @@ local PAGES = {
 }
 local EXITS = {
     ["clearing the saved chat"] = function(W) W.C.HistoryCleared() end,
-    ["the end of private views"] = function(W) W.C.ClosePrivateViews() end,
+    ["the end of private views"] = function(W)
+        W.maskWhispers = true
+        W.C.ClosePrivateViews()
+        W.maskWhispers = false
+    end,
 }
+Case(function(W)
+    local panel = W.Open()
+    W.HideUI()
+    W.C.ClosePrivateViews()
+    W.ShowUI()
+    W.Check(panel:IsVisible(), "a setting that leaves whispers readable closed the copy window")
+    W.Listed(25, 10, "a setting that leaves whispers readable cleared the lines")
+end)
+
 for page, open in pairs(PAGES) do
     Case(function(W)
         for what, exit in pairs(EXITS) do
