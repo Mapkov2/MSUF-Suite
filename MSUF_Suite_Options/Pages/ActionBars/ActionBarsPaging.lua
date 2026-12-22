@@ -22,10 +22,13 @@ local LINK = "  \226\128\186"
 local Page = {}
 P.ActionBarPagingPage = Page
 
--- The older row that holds `trigger` on bar `index`, or nil.
+-- The older row that holds `trigger` on bar `index`, or nil. The page driver drops a page another bar owns.
 function Page.OlderKey(index, trigger)
     local key = index == 1 and OLDER[trigger]
-    return key and (tonumber(P.Get(ID, key)) or 0) > 0 and key or nil
+    local page = key and tonumber(P.Get(ID, key)) or 0
+    if page <= 0 then return nil end
+    local config = S.Config(ID)
+    return Suite.ActionBarPagingPageAllowed(config, 1, page, Suite.ActionBarPageClaims(config)) and key or nil
 end
 
 local function TriggerChoices()

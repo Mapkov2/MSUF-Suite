@@ -95,6 +95,28 @@ assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.NEVER }))
 assert(Rows.Reset({ "bar3Visibility" }))
 assert(config.bar3Visibility == rules.bar3Visibility.default, "the switch reset lost its mode")
 
+------------------------------------------------------------------ bar 1's page rows
+do -- A page another bar owns never runs: the row greys it with its owner and refuses it; a stored one can be cleared.
+    local row = Adapter.BasicsRows.triggerPage("pageShift")[1]
+    local function Choice(page)
+        for _, choice in ipairs(row.values()) do if choice.value == page then return choice end end
+    end
+    local oldMode = config.bar9Visibility
+    assert(S.SetMany("actionbars", { pageShift = 0, savedPageShift = 0, bar9Visibility = ENUM.VISIBILITY.ALWAYS }))
+    assert(Choice(2).disabled and Choice(2).tooltip == NS.Tr("Page %d belongs to action bar %d."):format(2, 9)
+        and not Choice(1).disabled and not Choice(0).disabled, "the Shift row offers a page of another bar")
+    row.set(2)
+    assert(config.pageShift == 0, "the Shift row stored a page that never runs")
+    assert(S.SetMany("actionbars", { bar9Visibility = ENUM.VISIBILITY.NEVER }))
+    assert(not Choice(2).disabled and not Choice(2).tooltip, "a free page stays greyed")
+    row.set(2)
+    assert(config.pageShift == 2, "the Shift row refused a free page")
+    assert(S.SetMany("actionbars", { bar9Visibility = ENUM.VISIBILITY.ALWAYS }))
+    row.set(0)
+    assert(config.pageShift == 0 and config.savedPageShift == 2, "a stored page that never runs could not be cleared")
+    assert(S.SetMany("actionbars", { savedPageShift = 0, bar9Visibility = oldMode }))
+end
+
 ------------------------------------------------------------------ recharge numbers
 assert(rules.rechargeNumbers.enableKey == "cooldownNumbers", "recharge numbers are not tied to the cooldown numbers")
 assert(config.enabled and S.SetMany("actionbars", { cooldownNumbers = true }), "fixture: the module is off")

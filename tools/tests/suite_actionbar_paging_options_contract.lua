@@ -56,6 +56,14 @@ assert(Option(target, 2).disabled and Option(target, 2).tooltip == "Page 2 belon
 assert(Option(target, 7).text == "Page 7 (form page)", "form pages should be recognizable")
 target.set(2)
 assert(writes == 0, "a stale choice wrote an occupied page")
+-- An older Shift page another bar owns never runs, so it does not hold the guided page back.
+config.pageShift = 2
+Refresh()
+assert(target.enabled and target.reason() == nil, "an older Shift page that never runs greyed the guided page")
+target.set(7)
+assert(config.bar1Paging == "[mod:shift] 7", "an older Shift page that never runs refused a guided rule")
+config.pageShift, config.bar1Paging, writes = 0, "", 0
+Refresh()
 
 config.bar9Visibility, config.bar4Visibility = off, off
 target.set(2)

@@ -199,9 +199,14 @@ local function TriggerPageData(key, section)
     data.values = function()
         local previous = P.Get(ID, key) == 0 and P.Get(ID, saved) or nil
         local values = { { value = 0, text = Tr("No change"), translate = false } }
+        local config = S.Config(ID)
+        local claims = Suite.ActionBarPageClaims(config)
         for page = 1, rule.max do
             local label = page == previous and Tr("%d (saved page)"):format(page) or tostring(page)
-            values[#values + 1] = { value = page, text = label, translate = false }
+            -- A page another bar owns never runs (ActionBars/Paging.lua): greyed, with its owner named.
+            local allowed, reason, a, b = Suite.ActionBarPagingPageAllowed(config, 1, page, claims)
+            values[#values + 1] = { value = page, text = label, translate = false,
+                disabled = not allowed, tooltip = not allowed and Tr(reason):format(a, b) or nil }
         end
         return values
     end
@@ -211,6 +216,8 @@ local function TriggerPageData(key, section)
         if not value or not data.isEnabled() then return end
         local current = P.Get(ID, key)
         if value == 0 and current > 0 then return P.SetMany(ID, { [key] = 0, [saved] = current }) end
+        local config = S.Config(ID)
+        if value > 0 and not Suite.ActionBarPagingPageAllowed(config, 1, value, Suite.ActionBarPageClaims(config)) then return end
         return P.Set(ID, key, value)
     end
     return data, rule
