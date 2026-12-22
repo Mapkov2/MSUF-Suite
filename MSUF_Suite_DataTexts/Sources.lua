@@ -572,8 +572,8 @@ function Sources.Rebind(module, resample)
         Sources.brokerRegistered = nil
     end
     local active = module.activeSources
-    if module.config.showTokenPrice and NS.Client.modernEquipment and (active.gold or active.sessionGold)
-        and not Sources.tokenQueried then
+    if module.config.showTokenPrice and NS.Client.modernEquipment
+        and (active.gold or active.sessionGold or active.todayGold) and not Sources.tokenQueried then
         -- The price arrives with TOKEN_MARKET_PRICE_UPDATED; tooltips read it then.
         if C_WowTokenPublic.GetCommerceSystemStatus() then
             C_WowTokenPublic.UpdateMarketPrice()

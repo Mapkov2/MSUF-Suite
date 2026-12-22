@@ -1186,6 +1186,39 @@ do
     end
 end
 
+-- Gold today alone requests the WoW Token market price once when enabled,
+-- shows it in its tooltip once available, and adding Gold does not re-request.
+if flavor == "Mainline" then
+    local requests, tokenPrice = 0, nil
+    local world = H.New(root, flavor, { beforeModules = function(w)
+        SetupSources(w)
+        w.G.C_WowTokenPublic = {
+            GetCommerceSystemStatus = function() return true end,
+            UpdateMarketPrice = function() requests = requests + 1 end,
+            GetCurrentMarketPrice = function() return tokenPrice end,
+        }
+    end })
+    world.LoadAddon("MSUF_Suite_DataTexts")
+    local controller, NS = world.S, world.Suite
+    local idx = NS.DataTextSourceIndex
+    H.Enable(world, { infoFPS = false, infoClock = false, infoLocation = false })
+    assert(controller.SetMany("dataTexts", {
+        enabled = true, showTokenPrice = true,
+        bar1Slot1 = idx.todayGold, bar1Slot2 = idx.none, bar1Slot3 = idx.none,
+        bar1Slot4 = idx.none, bar1Slot5 = idx.none, bar1Slot6 = idx.none,
+    }))
+    assert(requests == 1, "Gold today alone did not request the WoW Token price: " .. requests)
+    tokenPrice = 2500000000
+    local slot = controller.instances.dataTexts.bars[1].slots[1]
+    world.Fire(slot, "OnEnter")
+    local tooltip = table.concat(world.G.GameTooltip.lines, "\n")
+    assert(tooltip:find("250000G", 1, true), "Gold today tooltip omitted the WoW Token price: " .. tooltip)
+    world.Fire(slot, "OnLeave")
+    assert(controller.Set("dataTexts", "bar1Slot2", idx.gold))
+    assert(requests == 1, "adding Gold requested the WoW Token price a second time: " .. requests)
+    assert(controller.Set("dataTexts", "enabled", false))
+end
+
 -- Retail and WoW Forever always have the APIs DataTexts calls. The one
 -- client-specific hook target (Forever's MainActionBar_InitializeMKB) is a
 -- plain existence check, not a type guard.
