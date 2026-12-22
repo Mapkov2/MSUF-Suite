@@ -170,6 +170,7 @@ end
 -- True when a place shows its data name ("FPS", "Time") in front of the value.
 function NS.DataTextPlaceShowsName(baseStyle, config, block, key)
     local style = NS.DataTextSlotStyle(baseStyle, config, block)
+    if key == "fpsLatency" and style.performanceLabels then return true end
     return style.showLabels == true and key ~= "progressBar" and key ~= "microMenu" and (key ~= "clock" or style.clockLabel == true)
 end
 
@@ -184,6 +185,7 @@ function NS.DataTextSlotStyle(baseStyle, config, block, classHex, target)
     if labelMode ~= NS.DataTextPlaceLabelMode.BAR_DEFAULT then
         local show = labelMode == NS.DataTextPlaceLabelMode.SHOW
         style.showLabels, style.clockLabel = show, show
+        if not show then style.performanceLabels = nil end
     end
     style.textColorMode = not barColors and mode or nil
     style.dynamicColor = mode == NS.DataTextPlaceColorMode.DYNAMIC or nil

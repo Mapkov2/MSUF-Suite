@@ -965,6 +965,24 @@ do
         and not W.Suite.DataTextPlaceShowsName(style, {}, "bar1Slot1", "fps"), "the switch shows the wrong state")
     assert(W.Suite.DataTextSlotStyle(style, { bar1Slot1LabelMode = HIDE }, "bar1Slot1").textColorMode == nil,
         "a name choice switched the place off the bar colors")
+    -- Separate FPS/latency labels follow a place's explicit Hide without affecting sibling places.
+    style.performanceLabels, style.showLabels = true, false
+    local splitConfig = { bar1Slot1LabelMode = HIDE }
+    local hiddenSlot = W.Suite.DataTextSlotStyle(style, splitConfig, "bar1Slot1")
+    local siblingSlot = W.Suite.DataTextSlotStyle(style, splitConfig, "bar1Slot2")
+    local hiddenPlain = W.Suite.FormatDataText("FPS / World", "80 / 50 ms", nil, hiddenSlot, "fpsLatency")
+    local siblingPlain = W.Suite.FormatDataText("FPS / World", "80 / 50 ms", nil, siblingSlot, "fpsLatency")
+    assert(not hiddenPlain:find("FPS", 1, true) and not hiddenPlain:find("MS:", 1, true),
+        "Hide kept separate FPS/latency labels: " .. tostring(hiddenPlain))
+    assert(siblingPlain == "FPS: 80 MS: 50" and style.performanceLabels == true,
+        "Hide on place 1 altered the bar or sibling place: " .. tostring(siblingPlain))
+    assert(not Text("fpsLatency", style, splitConfig, "bar1Slot1"):find("FPS", 1, true)
+        and Text("fpsLatency", style, splitConfig, "bar1Slot2"):find("FPS:", 1, true),
+        "preview did not follow Hide on a separate-labels FPS/latency place")
+    assert(not W.Suite.DataTextPlaceShowsName(style, splitConfig, "bar1Slot1", "fpsLatency")
+        and W.Suite.DataTextPlaceShowsName(style, splitConfig, "bar1Slot2", "fpsLatency")
+        and W.Suite.DataTextPlaceShowsName(style, { bar1Slot1LabelMode = SHOW }, "bar1Slot1", "fpsLatency"),
+        "Show data name switch disagreed with separate FPS/latency labels")
 end
 -- An unlocked Forever reload builds the saved bars and samples once. The
 -- same bars bind their live sources at combat end without a second layout.
