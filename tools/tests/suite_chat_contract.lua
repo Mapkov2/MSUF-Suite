@@ -1990,6 +1990,60 @@ do
     module.config.windowHeight = 80
     module:Refresh()
     assert(minimal.panel.points[1][5] == 30 and tools.buttons[2] == search)
+    -- The three header icons keep hover-only tools awake, on the icon itself (combat) and on its secure delegate.
+    module.config.toolbarHoverOnly = true
+    module:Refresh()
+    local settings = tools.buttons[4]
+    local function Awake(alpha, count, label)
+        assert(tools.alpha == alpha and (module.toolbarHoverCount or 0) == count, label)
+    end
+    Awake(0, 0, "hover-only tools show without a pointer")
+    minimal.buttons[1].button.scripts.OnEnter(minimal.buttons[1].button)
+    Awake(0, 0, "a sidebar button counted as a header tool")
+    minimal.buttons[1].button.scripts.OnLeave(minimal.buttons[1].button)
+    for _, entry in ipairs(tools.social) do
+        local icon = entry.button
+        for _, fighting in ipairs({ false, true }) do
+            inCombat = fighting
+            settings.scripts.OnEnter(settings)
+            icon.scripts.OnLeave(icon)
+            Awake(1, 1, "an icon the pointer never entered ended another tool's hover")
+            settings.scripts.OnLeave(settings)
+            icon.scripts.OnEnter(icon)
+            Awake(1, 1, "a header icon left the hover-only tools invisible")
+            local cover = not fighting and module.panelDelegate
+            if cover then
+                assert(cover.owner == icon)
+                cover.mouseOver = true
+                icon.scripts.OnLeave(icon)
+                Awake(1, 1, "moving onto the icon's own delegate hid the tools")
+                cover.mouseOver = false
+                cover.scripts.OnLeave(cover)
+            else
+                icon.scripts.OnLeave(icon)
+            end
+            Awake(0, 0, "leaving a header icon kept the tools awake")
+        end
+    end
+    local icon = tools.social[1].button
+    icon.scripts.OnEnter(icon)
+    module.config.separateHeader = false
+    inCombat = false
+    module:Refresh()
+    Awake(0, 0, "a header icon that went away with its header kept the tools awake")
+    module.config.separateHeader = true
+    module:Refresh()
+    icon.scripts.OnEnter(icon)
+    module.config.headerToolbar = false
+    module:Refresh()
+    module.config.headerToolbar = true
+    module:Refresh()
+    Awake(0, 0, "switching the header off kept a hover")
+    icon.scripts.OnEnter(icon)
+    Awake(1, 1, "a header icon stayed deaf after the header came back")
+    module.panelDelegate.scripts.OnLeave(module.panelDelegate)
+    module.config.toolbarHoverOnly = false
+    module:Refresh()
     module.config.separateHeader = false
     module:Refresh()
     assert(not minimal.caption.shown and not minimal.thumb.shown and not tools.social[1].button:IsShown())

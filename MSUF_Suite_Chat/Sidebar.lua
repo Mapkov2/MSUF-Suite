@@ -211,6 +211,7 @@ local delegate
 
 local function Unhover(button)
     button.hovered = nil
+    if not button.sidebarIndex then C.ToolbarHover(button, false) end
     RefreshSidebarButton(M, button.entry)
     HideTooltip(button)
 end
@@ -314,8 +315,10 @@ function AttachDelegate(button)
 end
 
 -- Sidebar buttons share these scripts; button.entry holds their definition.
+-- A header icon (no sidebarIndex) keeps the header awake as its other tools do.
 local function SidebarEnter(button)
     button.hovered = true
+    if not button.sidebarIndex then C.ToolbarHover(button, true) end
     RefreshSidebarButton(M, button.entry)
     local title = button.entry.definition.title
     if button.entry.definition.option == "sidebarGear" then

@@ -59,7 +59,7 @@ function C.UpdateToolbarHover()
 end
 
 function C.ToolbarHover(button, hovered)
-    if button.chatToolHovered == hovered then return end
+    if (button.chatToolHovered == true) == hovered then return end
     button.chatToolHovered = hovered
     M.toolbarHoverCount = math.max(0, (M.toolbarHoverCount or 0) + (hovered and 1 or -1))
     C.UpdateToolbarHover()
@@ -194,7 +194,10 @@ function C.PaintToolbar(owner, config, live)
     if config.separateHeader then return HeaderTools(owner, config, live) end
     if owner.separate then
         owner.separate = nil
-        for _, entry in ipairs(owner.social) do entry.button:Hide() end
+        for _, entry in ipairs(owner.social) do
+            C.ToolbarHover(entry.button, false)
+            entry.button:Hide()
+        end
         for index, button in ipairs(owner.buttons) do
             button:ClearAllPoints()
             button:SetPoint("LEFT", owner, "LEFT", (index - 1) * SIZE, 0)
@@ -397,6 +400,7 @@ function C.ReleaseToolbar()
     C.UpdateToolbarHover()
     if M.toolbar then
         for _, button in ipairs(M.toolbar.buttons) do button.chatToolHovered = nil end
+        for _, entry in ipairs(M.toolbar.social or {}) do entry.button.chatToolHovered = nil end
     end
     if M.toolbarDrag then M.toolbarDrag.chatToolHovered = nil end
     if M.toolbarResize then M.toolbarResize.chatToolHovered = nil end
