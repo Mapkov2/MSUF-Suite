@@ -189,6 +189,12 @@ do
     rules.panelX.hidden, rules.panelY.hidden = true, true
 end
 
+if not NS.Client.isForever then
+    B.Section("groupRaidShortcuts", "vantus_check", "Vantus runes", {
+        Bool("vantus", "Vantus rune check (/msufvantus)"),
+    })
+end
+
 B.Module("keystoneReadyCheck", {
     title = "Keystone ready check and countdown",
     description = "Add ready check and countdown buttons below the keystone window.",

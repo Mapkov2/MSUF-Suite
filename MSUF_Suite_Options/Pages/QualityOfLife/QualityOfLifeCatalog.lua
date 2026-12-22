@@ -128,7 +128,7 @@ local GROUPS = {
     { id = "quietPopups", title = "Quiet Blizzard popups", switch = "enabled", sections = { "quiet_popups" } },
     { id = "uiErrorFilter", title = "Quiet repeated errors", switch = "enabled", sections = { "ui_error_filter" } },
     { id = "groupRaidShortcuts", title = "Raid shortcuts", switch = "enabled",
-        sections = { "raid_shortcuts" }, keywords = { "raid manager", "/msufraid", "/msufpull", "/msufmark" } },
+        sections = { "raid_shortcuts", "vantus_check" }, keywords = { "raid manager", "/msufraid", "/msufpull", "/msufmark" } },
     { id = "combatPetStatus", title = "Pet status warning", switch = "enabled", sections = { "pet_status" } },
     { id = "professionAppearance", title = "Profession appearance remover (Retail)", switch = "enabled",
         sections = { "profession_outfits" } },

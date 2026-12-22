@@ -338,6 +338,54 @@ local function CreateMarkerRow(parent, world)
     return row
 end
 
+-- Scan on demand only. Inaccessible units or aura lists are never reported as missing.
+local function RuneState(unit, prefix)
+    local connected, visible = UnitIsConnected(unit), UnitIsVisible(unit)
+    if not S.Public(connected) or not connected or not S.Public(visible) or not visible then return end
+    local unknown
+    for i = 1, 100 do
+        local aura = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
+        if not S.Public(aura) then return end
+        if not aura then
+            if not unknown then return false end
+            return
+        end
+        local name = S.PublicText(S.PublicField(aura, "name"))
+        if not name then unknown = true
+        elseif name:find(prefix, 1, true) == 1 then
+            return true
+        end
+    end
+end
+
+local function CheckRunes()
+    if not M.active or not M.config.vantus or not Allowed() then return end
+    local raid, count = IsInRaid(), GetNumGroupMembers()
+    if not S.Public(raid) or not raid or not S.Finite(count) or count < 1 then
+        S.Print(S.Text("Join a raid to check Vantus runes."))
+        return
+    end
+    local name = S.PublicText(S.PublicField(C_Spell.GetSpellInfo(1276691), "name"))
+    local prefix = name and (name:match("^([^:]+):") or name:match("^(.-)\239\188\154"))
+    if not prefix or prefix == "" then
+        S.Print(S.Text("Vantus rune data unavailable."))
+        return
+    end
+    local missing, unknown, found = {}, 0, 0
+    for i = 1, math.min(40, count) do
+        local member = S.PublicText(GetRaidRosterInfo(i))
+        local state = RuneState("raid" .. i, prefix)
+        if state then found = found + 1
+        elseif state == false and member then
+            missing[#missing + 1] = member
+        else
+            unknown = unknown + 1
+        end
+    end
+    S.Print(S.Text("Vantus runes: %d present, %d missing, %d unknown."):format(found, #missing, unknown))
+    for i = 1, #missing, 8 do S.Print(table.concat(missing, ", ", i, math.min(#missing, i + 7))) end
+end
+
 local function CreatePanel(self)
     if self.panel then return end
     local host = S.CreateFrame("Frame", "MSUFSuiteRaidTools", UIParent, "SecureHandlerBaseTemplate")
@@ -434,7 +482,12 @@ local function RefreshPanel(self)
     local config = self.config
     local columns, compact = config.panelColumns or 3, config.panelCompact == true
     local point = PanelPoint(self)
-    local controlsHeight = math.ceil(#self.panelButtons / columns) * PANEL_ROW
+    if config.vantus and not self.runeButton then
+        self.runeButton = PanelButton(self, "Vantus", false, CheckRunes)
+    end
+    if self.runeButton then self.runeButton:SetShown(config.vantus == true) end
+    local count = #self.panelButtons - (self.runeButton and not config.vantus and 1 or 0)
+    local controlsHeight = math.ceil(count / columns) * PANEL_ROW
     local width = columns * PANEL_COLUMN
     if compact then width = math.max(width, 300) end
     LayoutMarkerRows(self, width, controlsHeight, compact)
@@ -466,6 +519,13 @@ end
 function M:Refresh()
     RefreshPanel(self)
     local c = self.config
+    if c.vantus and not self.vantusSlash then
+        S.RegisterSlash("MSUFSUITEVANTUS", CheckRunes, "/msufvantus")
+        self.vantusSlash = true
+    elseif not c.vantus and self.vantusSlash then
+        S.UnregisterSlash("MSUFSUITEVANTUS", CheckRunes)
+        self.vantusSlash = nil
+    end
     local options = table.concat({ tostring(c.autoMarkTank), tostring(c.autoMarkHealer),
         tostring(c.tankMarker), tostring(c.healerMarker) }, ":")
     if self.autoOptions ~= options then
@@ -495,6 +555,7 @@ end
 
 -- The controller stops a module only outside combat lockdown (S.Apply).
 function M:Disable()
+    if self.vantusSlash then S.UnregisterSlash("MSUFSUITEVANTUS", CheckRunes) self.vantusSlash = nil end
     if self.panel then
         UnregisterStateDriver(self.panel, "visibility")
         self.panel:Hide()

@@ -144,6 +144,27 @@ local function TestPrey()
     assert(not watch and target == 55)
 end
 
+local function TestVantus()
+    IsInRaid = function() return true end
+    GetNumGroupMembers = function() return 3 end
+    UnitIsConnected = function() return true end
+    UnitIsVisible = UnitIsConnected
+    GetRaidRosterInfo = function(i) return "Test" .. i end
+    C_Spell = { GetSpellInfo = function() return { name = "Vantus Rune: Boss" } end }
+    C_UnitAuras = { GetAuraDataByIndex = function(unit, i)
+        if i > 1 then return end
+        if unit == "raid1" then return { name = "Vantus Rune: Other" } end
+        if unit == "raid3" then return { name = secret } end
+    end }
+    loadModule("Group/GroupRaidShortcuts")
+    local m = start("groupRaidShortcuts", { vantus = true })
+    commands["/msufvantus"]()
+    assert(chat[#chat] == "Test2" and chat[#chat - 1]:find("1 unknown"))
+    m:Disable()
+    assert(not commands["/msufvantus"])
+end
+
 TestHistory()
 TestBonus()
 TestPrey()
+TestVantus()
