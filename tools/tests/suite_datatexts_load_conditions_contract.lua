@@ -155,6 +155,38 @@ do
     W.Event("UNIT_HEALTH", "player")
     W.Advance(2)
     assert(reads == 2 and not M.due.fps, "the health gate did not stop FPS")
+
+    -- Combat pauses other readers, yet injured-only visibility still tracks player health both ways,
+    -- starts/stops FPS on transitions, avoids EnableMouse on a state-driven bar during lockdown, and works on combat login.
+    local goldReads, origMoney = 0, G.GetMoney
+    G.GetMoney = function() goldReads = goldReads + 1; return origMoney() end
+    assert(S.Set("dataTexts", "bar1Slot2", W.Suite.DataTextSourceIndex.gold))
+    local mouseSet, origEnableMouse = 0, first.frame.EnableMouse
+    first.frame.EnableMouse = function(self, flag)
+        mouseSet = mouseSet + 1
+        return origEnableMouse(self, flag)
+    end
+    health = 0
+    W.Event("UNIT_HEALTH", "player")
+    assert(first.visual.alpha == 0 and first.visibilityDriver ~= nil)
+    local goldBefore, fpsBefore, mouseBefore = goldReads, reads, mouseSet
+    W.SetCombat(true)
+    health = 1
+    W.Event("UNIT_HEALTH", "player")
+    W.Event("PLAYER_MONEY")
+    assert(first.visual.alpha == 1, "injured-only bar stayed hidden after taking damage in combat")
+    assert(mouseSet == mouseBefore, "state-driven bar frame called EnableMouse during combat lockdown")
+    assert(reads == fpsBefore + 1 and M.due.fps, "combat injury reveal did not start FPS")
+    assert(goldReads == goldBefore, "combat health gate unpaused non-FPS data sources")
+    health = 0
+    W.Event("UNIT_MAXHEALTH", "player")
+    W.Advance(2)
+    assert(first.visual.alpha == 0 and not M.due.fps and reads == fpsBefore + 1,
+        "injured-only bar stayed visible or kept sampling FPS after healing to full in combat")
+    assert(mouseSet == mouseBefore, "healing in combat called EnableMouse on protected bar frame")
+    W.SetCombat(false)
+    assert(first.frame.mouse == false, "leaving combat did not resync deferred bar frame mouse state")
+    first.frame.EnableMouse, G.GetMoney = origEnableMouse, origMoney
 end
 
 local reads, heading = 0, 90
@@ -242,6 +274,84 @@ do
     W.Advance(.3)
     assert(not Actions.popup:IsShown(), "the faded bar kept its popup open")
     Rest(first, 2, false)
+end
+
+-- Combat startup before lockdown must also keep the player health gate active.
+assert(S.Set("dataTexts", "enabled", false))
+health = 0
+W.Suite.startingBeforeLockdown = true
+W.Event("PLAYER_REGEN_DISABLED")
+assert(S.Set("dataTexts", "enabled", true))
+W.Suite.startingBeforeLockdown = nil
+W.combat = true
+assert(first.visual.alpha == 0)
+health = 1
+W.Event("UNIT_HEALTH", "player")
+assert(first.visual.alpha == 1, "combat startup before lockdown dropped the injured-only health gate")
+W.SetCombat(false)
+
+-- One player sample drives all active bars, also through combat and a secret result.
+do
+    local source, read, count = W.Suite.DataTextSourceIndex, G.UnitHealthPercent, 0
+    G.UnitHealthPercent = function(...)
+        count = count + 1
+        return read(...)
+    end
+    assert(S.SetMany("dataTexts", {
+        bar1Slot1 = source.gold, bar2Slot1 = source.gold, bar3Slot1 = source.gold,
+        bar2Slot2 = source.none, bar3Slot2 = source.none, bar3Slot3 = source.none,
+        bar2Enabled = true, bar3Enabled = true, bar2LoadCondHideInCombat = false,
+        bar2LoadCondShowWhenInjured = true, bar3LoadCondShowWhenInjured = true,
+    }))
+    local function CheckEvents(mode)
+        count = 0
+        W.Event("UNIT_HEALTH", "target")
+        assert(count == 0, "another unit read player health")
+        for i = 1, 100 do
+            health = i % 2
+            W.Event("UNIT_HEALTH", "player")
+            for j = 1, 3 do assert(M.bars[j].visual.alpha == health, mode .. " stale alpha on bar " .. j) end
+        end
+        assert(count == 100, mode .. " read player health " .. count .. " times for 100 events")
+        health = W.secret
+        W.Event("UNIT_MAXHEALTH", "player")
+        assert(count == 101, mode .. " resampled secret health")
+        for j = 1, 3 do assert(rawequal(M.bars[j].visual.alpha, health), "lost secret alpha") end
+    end
+    CheckEvents("normal")
+    W.SetCombat(true)
+    CheckEvents("combat")
+    W.SetCombat(false)
+    assert(S.Set("dataTexts", "bar1Slot1", source.fps))
+    CheckEvents("FPS")
+    health = 1
+    assert(S.SetMany("dataTexts", { bar1Slot1 = source.gold, bar2Enabled = false, bar3Enabled = false }))
+    count, health = 0, 0
+    W.Event("UNIT_HEALTH", "player")
+    assert(count == 1 and first.visual.alpha == 0 and second.visual.alpha == 1, "disabled bar followed health")
+    local pending = assert(M.events.UNIT_HEALTH)
+    housing, count = true, 0
+    W.Event("HOUSE_PLOT_ENTERED")
+    W.Event("UNIT_HEALTH", "player")
+    assert(count == 0 and not M.events.UNIT_HEALTH, "a housing-hidden bar still read health")
+    housing = false
+    W.Event("HOUSE_PLOT_EXITED")
+    assert(first.visual.alpha == 0, "housing exit did not seed health")
+    S.SetEditMode(true)
+    count = 0
+    pending(M, "UNIT_HEALTH", "player")
+    W.Event("UNIT_HEALTH", "player")
+    assert(count == 0 and not M.events.UNIT_HEALTH, "Edit Mode kept a health consumer")
+    S.SetEditMode(false)
+    assert(first.visual.alpha == 0, "leaving Edit Mode did not seed health")
+    count = 0
+    assert(S.Set("dataTexts", "bar1LoadCondShowWhenInjured", false))
+    W.Event("UNIT_HEALTH", "player")
+    W.SetCombat(true)
+    W.Event("UNIT_MAXHEALTH", "player")
+    assert(count == 0 and not M.events.UNIT_HEALTH and not M.events.UNIT_MAXHEALTH, "empty list still read health")
+    W.SetCombat(false)
+    G.UnitHealthPercent = read
 end
 
 assert(S.Set("dataTexts", "enabled", false))

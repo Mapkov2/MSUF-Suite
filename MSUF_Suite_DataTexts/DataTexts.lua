@@ -8,7 +8,7 @@ local Extra = P.DataTextSources
 local Actions = P.DataTextActions
 local Compass, CompassSlots = NS.Compass, P.DataTextCompass
 local Visibility = P.DataTextBarVisibility
-local healthBars, GateHealth = Visibility.healthBars, Visibility.GateHealthBar
+local healthBars, ReadHealthAlpha, GateHealth = Visibility.healthBars, Visibility.ReadHealthAlpha, Visibility.GateHealthBar
 local M = P.DataTexts
 local Bars, BarKeys = P.DataTextBars, P.DataTextBarKeys
 local ID = "dataTexts"
@@ -221,26 +221,30 @@ local function EnteredWorld(self)
     end
 end
 
-local function OnGatedBarHealth(self, event, unit, ...)
-    Extra.Changed(self, event, unit, ...)
-    if unit ~= "player" then return end
+-- Only FPS stays live while combat pauses the other sources.
+local function OnBarHealth(self, _, unit)
+    if unit ~= "player" or #healthBars == 0 then return end
+    local alpha, enabled = ReadHealthAlpha()
     local changed
     for i = 1, #healthBars do
         local bar = healthBars[i]
-        if GateHealth(bar) and (bar.hasCompass or bar.hasFPS) then changed = true end
+        if GateHealth(bar, alpha, enabled) and (bar.hasFPS or not self.paused and bar.hasCompass) then
+            changed = true
+        end
     end
     if changed then self:Rebind() end
+end
+
+local function SyncCombatHealth(self)
+    if #healthBars == 0 then return end
+    self.context:Event("UNIT_HEALTH", OnBarHealth, IN_COMBAT, "player")
+    self.context:Event("UNIT_MAXHEALTH", OnBarHealth, IN_COMBAT, "player")
+    self.events.UNIT_HEALTH, self.events.UNIT_MAXHEALTH = OnBarHealth, OnBarHealth
 end
 
 local function OnEvent(self, event, unit, ...)
     if event == "PLAYER_XP_UPDATE" and unit and unit ~= "player" then return end
     Extra.Changed(self, event, unit, ...)
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-        if unit == "player" then
-            for i = 1, #healthBars do GateHealth(healthBars[i]) end
-        end
-        return
-    end
     if event == "PLAYER_ENTERING_WORLD" then
         if self.config.trackAltGold then GoldLedger.Capture() end
         self:UpdateVisibility()
@@ -286,10 +290,6 @@ local function WantBarEvents(self)
     for _, i in ipairs(self.barIDs) do
         local keys = BarKeys(i)
         local enabled, housing = c[keys.enabled], c[keys.housing]
-        if enabled and c[keys.injured] then
-            wantedEvents.UNIT_HEALTH = true
-            wantedEvents.UNIT_MAXHEALTH = true
-        end
         if enabled and (c[keys.instance] or housing) then
             wantedEvents.PLAYER_ENTERING_WORLD = true
             wantedEvents.ZONE_CHANGED_NEW_AREA = true
@@ -317,12 +317,8 @@ local function SyncEvents(self, active)
         wantedEvents.PLAYER_MONEY = true
     end
     WantBarEvents(self)
-    local healthHandler = OnEvent
-    for i = 1, #healthBars do
-        if healthBars[i].hasCompass or healthBars[i].hasFPS then
-            healthHandler = OnGatedBarHealth
-            break
-        end
+    if #healthBars > 0 then
+        wantedEvents.UNIT_HEALTH, wantedEvents.UNIT_MAXHEALTH = true, true
     end
     for event in pairs(self.events) do
         if not wantedEvents[event] then
@@ -331,7 +327,7 @@ local function SyncEvents(self, active)
         end
     end
     for event in pairs(wantedEvents) do
-        local handler = (event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH") and healthHandler or OnEvent
+        local handler = (event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH") and OnBarHealth or OnEvent
         if self.events[event] ~= handler then
             self.context:Event(event, handler, IN_COMBAT, PLAYER_UNIT_EVENTS[event] and "player" or nil)
             self.events[event] = handler
@@ -680,6 +676,7 @@ local function Pause(self)
         self.context:RemoveEvent(event)
         self.events[event] = nil
     end
+    SyncCombatHealth(self)
     self.context:RemoveEvent("UI_SCALE_CHANGED")
     self.context:RemoveEvent("DISPLAY_SIZE_CHANGED")
     Extra.Disable()
@@ -718,6 +715,7 @@ function M:Enable()
         if NS.startingBeforeLockdown and not NS.IsCombatLocked() then
             RefreshLayout(self)
             Visibility.Apply(self)
+            SyncCombatHealth(self)
             self:Rebind()
             PrimeCombatBars(self, true)
             P.DataTextCombatMenu.Sync(self)

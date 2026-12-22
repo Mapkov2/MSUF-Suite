@@ -29,22 +29,33 @@ end
 ------------------------------------------------------------------ health gate
 -- Full health maps to 0 (hidden), anything less to 1 (shown). Retail and
 -- WoW Forever both have UnitHealthPercent with curve support.
-local function HealthCurve()
+local function ReadHealthAlpha()
     if not healthCurve then
         healthCurve = C_CurveUtil.CreateCurve()
         healthCurve:SetType(Enum.LuaCurveType.Step)
         healthCurve:AddPoint(0, 1)
         healthCurve:AddPoint(1, 0)
     end
-    return healthCurve
+    local alpha = UnitHealthPercent("player", false, healthCurve)
+    -- Secret alpha goes to SetAlpha unchanged and keeps the pointer enabled.
+    return alpha, not Finite(alpha) or alpha > 0
 end
 
 -- Whether a bar and its places take the pointer. An invisible bar must not
 -- catch clicks, tooltips or the wheel; only audio places take the wheel.
 local function SetBarMouse(bar, enabled)
-    if bar.mouseEnabled == enabled then return end
+    if bar.mouseEnabled == enabled then
+        if bar.frameMouse ~= enabled and not (bar.visibilityDriver and NS.IsCombatLocked()) then
+            bar.frameMouse = enabled
+            bar.frame:EnableMouse(enabled)
+        end
+        return
+    end
     bar.mouseEnabled = enabled
-    bar.frame:EnableMouse(enabled)
+    if not (bar.visibilityDriver and NS.IsCombatLocked()) then
+        bar.frameMouse = enabled
+        bar.frame:EnableMouse(enabled)
+    end
     bar.badge:EnableMouse(enabled)
     for i = 1, #bar.slots do
         local button = bar.slots[i]
@@ -58,34 +69,27 @@ end
 -- in Edit Mode): player health events repaint these alone.
 local healthBars = {}
 
-local function GateHealth(bar)
-    -- Health can be secret. The curve result goes straight into SetAlpha
-    -- without Lua comparison, arithmetic or string conversion.
-    local alpha = UnitHealthPercent("player", false, HealthCurve())
+local function GateHealth(bar, alpha, enabled)
     bar.visual:SetAlpha(alpha)
-    -- At full health (alpha 0) the bar lets the pointer through. A secret
-    -- reading cannot be compared: the bar keeps taking the pointer then.
-    local enabled = not Finite(alpha) or alpha > 0
     if bar.mouseEnabled ~= enabled then
         SetBarMouse(bar, enabled)
         return true
     end
 end
 
-local function RefreshHealthAlpha(config, bar)
+local function RefreshHealthAlpha(config, bar, active)
     if not bar or not bar.visual then return end
-    if S.editMode or not config[bar.injuredKey] then
+    if not active or S.editMode or not config[bar.injuredKey] then
         bar.visual:SetAlpha(1)
         SetBarMouse(bar, true)
         return
     end
     healthBars[#healthBars + 1] = bar
-    GateHealth(bar)
+    GateHealth(bar, ReadHealthAlpha())
+    if bar.frameMouse ~= bar.mouseEnabled then SetBarMouse(bar, bar.mouseEnabled) end
 end
 
--- The player's health events repaint these bars (DataTexts.lua's event path
--- walks the list itself, so a health event costs no extra call).
-Visibility.healthBars, Visibility.GateHealthBar = healthBars, GateHealth
+Visibility.healthBars, Visibility.ReadHealthAlpha, Visibility.GateHealthBar = healthBars, ReadHealthAlpha, GateHealth
 
 function Visibility.Release()
     Clear(healthBars)
@@ -197,7 +201,7 @@ function Visibility.Apply(module)
             bar.frame:SetShown(enabled and (S.editMode or not blocked))
         end
         Visibility.PaintAlpha(c, bar)
-        RefreshHealthAlpha(c, bar)
+        RefreshHealthAlpha(c, bar, enabled and not blocked)
     end
     module.styling = false
 end
