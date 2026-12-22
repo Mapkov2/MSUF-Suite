@@ -380,6 +380,11 @@ if ui.characterPreview then
     assert(ui.characterPreview.ChooseMode, "the Character Panel preview cannot follow the scope")
 end
 character.adapter.SetScope("own")
+-- The key bindings belong to the own character: the Inspect tab closes them.
+assert(character.nav.Reveal("characterBindingSlot1", { quiet = true }) and character.overlay.IsOpen(), "the key bindings did not open")
+character.adapter.SetScope("inspect")
+assert(not character.overlay.IsOpen(), "the own key bindings stayed open on the Inspect tab")
+character.adapter.SetScope("own")
 -- "Show me": a chip below the sample shows its example (view only) and marks itself.
 Page.Choose(ui, "announcements")
 mw:RunTimers(200)

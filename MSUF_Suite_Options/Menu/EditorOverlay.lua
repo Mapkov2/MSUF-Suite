@@ -278,6 +278,13 @@ end
 function Impl.IsOpen(mod) return mod.overlay.frame ~= nil and mod.overlay.frame:IsShown() end
 function Impl.Current(mod) return mod.overlay.frame and mod.overlay.frame.current end
 
+-- The page moves to another scope: an overlay drawn for the old one would still write there. One drawn once for
+-- every scope (OverlayVariant) stays open.
+function Impl.LeaveScope(mod, scope)
+    local content = mod.overlay.Current()
+    if content and Variant(mod, content.overlay, content.kind) ~= Variant(mod, content.overlay, scope) then mod.overlay.Close() end
+end
+
 -- The open overlay's rows and editor after a write; nothing while closed.
 function Impl.Refresh(mod)
     local frame = mod.overlay.frame

@@ -333,6 +333,33 @@ assert(Shell() and not mod.overlay.IsOpen() and Scope() == "bar1", "a setting's 
 assert(Resolve(PAGE .. "_bar99_presets") == nil and Shell(), "an unlisted bar's presets opened a gallery")
 assert(P.DataTextsRegistry.LegacyTarget(PAGE .. "_bar99_slot3") == nil, "an unlisted bar's old id opened a bar")
 
+-- A bar tab leaves another bar's presets: a card would write to the bar they were opened for. "Add bar" stays.
+do
+    local function Tab(scope)
+        local selector = Shell().selector
+        for i, item in ipairs(selector.values) do if item.value == scope then return selector.buttons[i] end end
+    end
+    local function Places(bar)
+        local places = {}
+        for slot = 1, 8 do places[slot] = tostring(config["bar" .. bar .. "Slot" .. slot]) end
+        return table.concat(places, ",")
+    end
+    assert(Scope() == "bar1" and P.DataTextPage.OpenGallery(1))
+    mw:RunTimers(200)
+    Click(Tab("bar2"))
+    assert(Scope() == "bar2" and not mod.overlay.IsOpen() and Shell().inspector:IsVisible(),
+        "bar 1's presets stayed open over bar 2")
+    local first, second = Places(1), Places(2)
+    assert(P.DataTextPage.OpenGallery(2))
+    mw:RunTimers(200)
+    Click(Gallery("presets")[1].button)
+    assert(Scope() == "bar2" and Places(1) == first and Places(2) ~= second, "bar 2's preset did not land on bar 2 alone")
+    assert(P.DataTextPage.OpenGallery(nil))
+    Click(Tab("bar1"))
+    assert(Scope() == "bar1" and Gallery("addBar"), "a tab closed the Add bar gallery")
+    P.DataTextPage.CloseGallery()
+end
+
 -- 7. Add and Duplicate stop at the bars the editor can list.
 local ids = {}
 for bar = 1, P.DataTextsRegistry.MAX_BARS do ids[#ids + 1] = bar end

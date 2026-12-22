@@ -510,6 +510,7 @@ end
 
 local function SetScope(mod, ui, scope)
     if mod.scope == scope then return end
+    mod.overlay.LeaveScope(scope)
     local restore = ui and mod.adapter.FramePlace and mod.adapter.FramePlace(ui, mod.scope, scope)
     mod.scope = scope
     if ui then ui.scope = scope end
