@@ -1,6 +1,6 @@
 local _, Private = ...
 local NS, Suite, Navigation = Private.NS, Private.Suite, Private.Navigation
-local MAX_POINTS = 100
+local MAX_POINTS, MAX_NAME_BYTES = 100, 120
 local linkHooked
 
 local function FollowLink(link)
@@ -101,8 +101,12 @@ function Navigation.Parse(line, fallbackMap)
     end
     if not Suite.Finite(map) or map <= 0 or map % 1 ~= 0 or not Suite.Finite(x) or not Suite.Finite(y)
         or x < 0 or x > 100 or y < 0 or y > 100 then return nil end
+    if name and #name > MAX_NAME_BYTES then
+        -- Cut where a character starts, never inside one.
+        name = name:sub(1, MAX_NAME_BYTES + 1):match("^(.*)[^\128-\191]")
+    end
     return { map = map, x = x / 100, y = y / 100, unnamed = not name or nil,
-        name = name and name:sub(1, 120) or Suite.Text("Map waypoint"), list = Suite.Text("My places") }
+        name = name or Suite.Text("Map waypoint"), list = Suite.Text("My places") }
 end
 
 function Navigation.Import(text)

@@ -372,6 +372,15 @@ end
 local point = navigation.Parse("/way 84 12.3,45.6 A place", 1)
 assert(point and point.map == 84 and math.abs(point.x - .123) < .00001 and math.abs(point.y - .456) < .00001)
 assert(not navigation.Parse("/way 84 120 5", 1))
+-- The 120 byte limit of a name never cuts a character of two, three or four bytes.
+for _, letter in ipairs({ "a", "\195\169", "\228\184\173", "\240\159\152\128" }) do
+    for room = 0, #letter do
+        local start = ("x"):rep(120 - room)
+        local name = navigation.Parse("/way 84 1 2 " .. start .. letter .. "zz").name
+        local kept = start .. (room == #letter and letter or "")
+        assert(name == kept, "a long place name lost a whole character or ends in a broken one")
+    end
+end
 local ok = navigation.Import("/way 84 20 30 One\n/way bad")
 assert(not ok and #points == 0, "partial import changed the saved list")
 assert(navigation.Import("/way 84 20 30 One\n/way 84 40 50 Two") and #points == 2)
