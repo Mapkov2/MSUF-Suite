@@ -3,6 +3,7 @@ local module, combat, instance = nil, false, false
 local suite = {
     Install = function(_, value) module = value end,
     Public = function(value) return value ~= "secret" end,
+    Finite = function(value) return type(value) == "number" and value == value end,
 }
 -- The client turns InCombatLockdown() on only after PLAYER_REGEN_DISABLED;
 -- Suite.InCombat(event) answers for that event (MSUF_Suite/Core/Platform.lua).
@@ -13,15 +14,16 @@ local ns = {
         if event == "PLAYER_REGEN_ENABLED" then return false end
         return combat
     end,
-    Safety = { IsForbidden = function() return false end },
+    Safety = { IsForbidden = function() return false end,
+        CanAccessFrame = function(frame) return type(frame) == "table" and not frame.denied end },
 }
 IsInInstance = function() return instance, instance and "party" or "none" end
 Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3 } }
 -- GameTooltip as addon code meets it: Hide() would run GameTooltip_OnHide in
 -- the caller's context, so the helper must never call it.
 local built, buildHooks, ownerReads = nil, 0, 0
-suite.TooltipLines = { Add = function(_, kind, callback)
-    assert(kind == "AllTypes")
+suite.TooltipLines = { Add = function(_, kind, callback, comparisons)
+    assert(kind == "AllTypes" and comparisons, "comparison tooltips do not reach the visibility rules")
     built = callback
     buildHooks = buildHooks + 1
 end }
@@ -68,10 +70,30 @@ hooksecurefunc = function(owner, key, callback)
     owner[key] = function(...) original(...); callback(...) end
 end
 GameTooltip = tooltip
+-- The comparison tooltips are UIParent's children (GameTooltip.xml). The manager
+-- owns them to the tooltip it compares, builds them, then shows and anchors them.
+local function ComparisonTip(alpha)
+    return { alpha = alpha, GetAlpha = tooltip.GetAlpha, SetAlpha = tooltip.SetAlpha,
+        GetOwner = function(self) return self.owner end }
+end
+ShoppingTooltip1, ShoppingTooltip2 = ComparisonTip(.8), ComparisonTip(.7)
+TooltipComparisonManager = { AnchorShoppingTooltips = function() end }
+local function Compare(owner)
+    for _, tip in ipairs({ ShoppingTooltip1, ShoppingTooltip2 }) do
+        tip.owner = owner
+        if built then built(tip, {}) end
+    end
+    TooltipComparisonManager:AnchorShoppingTooltips(true, true)
+end
+local function Comparisons(first, second)
+    return ShoppingTooltip1.alpha == first and ShoppingTooltip2.alpha == second
+end
 -- The tooltip's scale belongs to the Suite core's owner (TooltipScale.lua).
 ApproximatelyEqual = function(a, b) return math.abs(a - b) < .000001 end
 ns.Finite = function(value) return type(value) == "number" and value == value end
 assert(loadfile(root .. "/MSUF_Suite/Core/TooltipScale.lua"))("MSUF_Suite", ns)
+local shift = false
+IsShiftKeyDown = function() return shift end
 local context = { events = {} }
 function context:Event(name, callback) self.events[name] = callback end
 function context:RemoveEvent(name) self.events[name] = nil end
@@ -155,7 +177,78 @@ for _, inCombat in ipairs({ false, true }) do
         tooltip:NativeHide()
     end
 end
-module.config.hideSpells, module.config.hideUnits = true, true
+-- The comparison of a hidden item hides with it and comes back at its own alpha.
+combat, instance = false, false
+tooltip.tooltipType = Enum.TooltipDataType.Item
+Compare(tooltip) -- the key was held or the setting is always on: built before the item shows
+tooltip:Show()
+assert(tooltip.alpha == 0 and Comparisons(0, 0), "a hidden item left its comparison on screen")
+tooltip:NativeHide()
+assert(Comparisons(.8, .7), "the comparison kept the hidden item's alpha")
+Compare(tooltip)
+assert(Comparisons(.8, .7), "a comparison without a hidden item lost its alpha")
+tooltip:Show()
+tooltip:Clear()
+assert(Comparisons(.8, .7), "reused tooltip left the old comparison invisible")
+tooltip.tooltipType = Enum.TooltipDataType.Item
+tooltip:Show()
+Compare(tooltip) -- the key was pressed while the item was up
+assert(Comparisons(0, 0), "a comparison opened later showed beside a hidden item")
+module.config.revealModifier = 2
+module:Refresh()
+shift = true
+context.events.MODIFIER_STATE_CHANGED()
+assert(tooltip.alpha == 1 and Comparisons(.8, .7), "the reveal key did not show the comparison")
+shift = false
+context.events.MODIFIER_STATE_CHANGED()
+assert(tooltip.alpha == 0 and Comparisons(0, 0), "the comparison stayed after the reveal key was released")
+module.config.revealModifier = nil
+module:Refresh()
+ShoppingTooltip1.alpha = .8
+TooltipComparisonManager:AnchorShoppingTooltips(true, true)
+assert(Comparisons(0, 0), "a comparison came back when the manager showed it again")
+ShoppingTooltip1.alpha = .8
+built(ShoppingTooltip1, {}) -- the socket window's current gem, without the manager
+assert(Comparisons(0, 0), "a comparison built without the manager showed beside a hidden item")
+Compare({})
+assert(Comparisons(.8, .7) and tooltip.alpha == 0, "another tooltip's comparison was hidden with the item")
+Compare(tooltip)
+ShoppingTooltip1.alpha = .3 -- another addon's own fade
+tooltip:NativeHide()
+assert(Comparisons(.3, .7), "a comparison alpha set by someone else was overwritten")
+ShoppingTooltip1.alpha, ShoppingTooltip2.alpha = 0, .7
+Compare(tooltip)
+tooltip:Show()
+tooltip:NativeHide()
+assert(Comparisons(0, .7), "a comparison hidden by someone else came back")
+ShoppingTooltip1.alpha = .8
+ShoppingTooltip1.denied = true
+tooltip:Show()
+assert(Comparisons(.8, 0), "a comparison the client denies was read or written")
+ShoppingTooltip1.denied = nil
+ShoppingTooltip2.owner = "secret"
+module:Refresh()
+assert(Comparisons(0, .7), "a secret owner was compared")
+ShoppingTooltip2.owner = tooltip
+module:Refresh()
+module.active = false
+module:Disable()
+assert(tooltip.alpha == 1 and Comparisons(.8, .7), "disable left a comparison invisible")
+Compare(tooltip)
+tooltip:NativeHide()
+module.active = true
+module.config.hideItems, module.config.hideSpells, module.config.hideUnits = false, true, true
+module:Refresh()
+tooltip:Show()
+Compare(tooltip)
+assert(tooltip.alpha == 1 and Comparisons(.8, .7), "spell or unit rules hid an item comparison")
+tooltip:NativeHide()
+tooltip.tooltipType = Enum.TooltipDataType.Spell
+tooltip:Show()
+Compare(tooltip)
+assert(tooltip.alpha == 0 and Comparisons(.8, .7), "a hidden spell took a comparison with it")
+tooltip:NativeHide()
+module.config.hideItems = true
 module:Refresh()
 -- The shared GameTooltip also renders MSUF unit/group frame tooltips.
 -- Their own Always/OOC/Modifier/Never setting must win over every QoL rule.

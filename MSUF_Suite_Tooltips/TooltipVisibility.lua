@@ -8,8 +8,9 @@ local IN_COMBAT = { inCombat = true }
 -- tainted for later builds. A concealed tooltip keeps working natively at
 -- alpha 0 and gets its alpha back when it hides, when a later Show() no longer
 -- matches a rule, or when it is cleared for new content (a reused tooltip
--- need not hide in between). A held reveal key
--- shows a tooltip the rules would hide. The same OnShow hook sets the
+-- need not hide in between). The comparison tooltips of a concealed item go
+-- with it: they are UIParent's children and do not inherit its alpha. A held
+-- reveal key shows a tooltip the rules would hide. The same OnShow hook sets the
 -- tooltip's scale percent with NS.TooltipScale, which composes it with
 -- Blizzard's own scale and any Minimap hover scale; OnHide gives it back.
 local M = {}
@@ -22,6 +23,8 @@ local SCALE_SOURCE = "tooltipVisibility"
 -- revealModifier choice -> the key that shows hidden tooltips (false: none).
 local REVEAL_KEYS = { false, IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown }
 local concealedAlpha
+-- Comparison tooltip -> its own alpha while it is concealed with GameTooltip.
+local comparisonAlpha = {}
 local watching, rulesEnabled = false, false
 local buildHooked, itemIconHooked, nativeUnitTooltip
 local Apply
@@ -55,10 +58,33 @@ local function RulesHide(tooltip)
     return false
 end
 
+local function SyncComparison(tip, hidden)
+    if not NS.Safety.CanAccessFrame(tip) then return end
+    local alpha, owner = tip:GetAlpha(), tip:GetOwner()
+    if not S.Finite(alpha) then return end
+    if hidden and S.Public(owner) and owner == GameTooltip then
+        if alpha ~= 0 then
+            comparisonAlpha[tip] = alpha
+            tip:SetAlpha(0)
+        end
+    elseif comparisonAlpha[tip] then
+        if alpha == 0 then tip:SetAlpha(comparisonAlpha[tip]) end
+        comparisonAlpha[tip] = nil
+    end
+end
+
+local function SyncComparisons()
+    if concealedAlpha == nil and next(comparisonAlpha) == nil then return end
+    local hidden = concealedAlpha ~= nil and MatchesType(GameTooltip, "Item")
+    SyncComparison(ShoppingTooltip1, hidden)
+    SyncComparison(ShoppingTooltip2, hidden)
+end
+
 local function Reveal(tooltip)
     if concealedAlpha == nil then return end
     if tooltip:GetAlpha() == 0 then tooltip:SetAlpha(concealedAlpha) end
     concealedAlpha = nil
+    SyncComparisons()
 end
 
 -- The reveal key is watched only while the rules hide a tooltip.
@@ -87,6 +113,7 @@ Apply = function()
     if hidden and not RevealHeld() then
         if concealedAlpha == nil then concealedAlpha = tooltip:GetAlpha() end
         tooltip:SetAlpha(0)
+        SyncComparisons()
     else
         Reveal(tooltip)
     end
@@ -130,7 +157,11 @@ local function Shown()
     Apply()
 end
 local function Built(tooltip)
-    if rulesEnabled and tooltip == GameTooltip then Apply() end
+    if tooltip ~= GameTooltip then
+        SyncComparisons()
+    elseif rulesEnabled then
+        Apply()
+    end
 end
 
 -- Post-calls run after the native item name was written. AppendText adds to
@@ -188,7 +219,9 @@ function M:Refresh()
     rulesEnabled = c.hideItems or c.hideSpells or c.hideUnits
     -- A scale-only profile has no work on each Blizzard tooltip rebuild.
     if rulesEnabled and not buildHooked then
-        S.TooltipLines.Add(self, "AllTypes", Built)
+        -- The manager shows comparisons at any time; the socket window builds its own without it.
+        S.TooltipLines.Add(self, "AllTypes", Built, true)
+        hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", SyncComparisons)
         buildHooked = true
     elseif not rulesEnabled then
         Reveal(GameTooltip)

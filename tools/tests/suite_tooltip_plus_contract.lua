@@ -66,6 +66,7 @@ hooksecurefunc = function(owner, key, callback)
     owner[key] = function(...) original(...); callback(...) end
 end
 UIParent = Widget()
+TooltipComparisonManager = { AnchorShoppingTooltips = function() end }
 canaccesstable = function(value) return not (type(value) == "table" and value.blocked) end
 Enum = {
     TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Mount = 10 },
