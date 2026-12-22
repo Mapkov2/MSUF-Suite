@@ -92,7 +92,8 @@ local function DisplayAccount(info)
     end
     local tag = PublicText(info.battleTag)
     if tag and BNet_GetBattleTagForDisplay then
-        return PublicText(BNet_GetBattleTagForDisplay(tag, Finite(id) and BNIsSelf(id)))
+        local isSelf = C_BattleNet.IsSelf or BNIsSelf
+        return PublicText(BNet_GetBattleTagForDisplay(tag, Finite(id) and isSelf(id)))
     end
     return tag
 end

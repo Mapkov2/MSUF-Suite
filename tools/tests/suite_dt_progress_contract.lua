@@ -391,20 +391,36 @@ do
         end
         return name
     end
-    local oldSelf = BNIsSelf
-    BNIsSelf = function(id) return id == 42 end
+    local oldSelf, oldGlobal = C_BattleNet.IsSelf, BNIsSelf
+    local reads = 0
+    local function IsSelf(id)
+        reads = reads + 1
+        assert(id == 42 or id == 43)
+        return id == 42
+    end
     BNet_GetBattleTagForDisplay = function(tag, isSelf)
-        assert(tag == "Tag2" and isSelf)
-        return "4822"
+        assert(tag == "Tag2")
+        return isSelf and "4822" or "4823"
     end
     local function Account() return Tooltip(friendsButton, "Friends online")[6] end
     assert(Account():find("(4711)", 1, true), "the friends tooltip leaked an account name")
     info.accountName = ""
-    assert(Account():find("(4822)", 1, true), "the friends tooltip leaked a BattleTag")
+    C_BattleNet.IsSelf, BNIsSelf = nil, IsSelf
+    assert(Account():find("(4822)", 1, true), "Forever lost the player's BattleTag mask")
+    C_BattleNet.IsSelf, BNIsSelf = IsSelf, nil
+    assert(Account():find("(4822)", 1, true), "Retail required deprecated Battle.net globals")
+    BNIsSelf = function() error("Retail fell back after a valid false result") end
+    info.bnetAccountID = 43
+    assert(Account():find("(4823)", 1, true), "another account used the player's mask")
+    info.bnetAccountID = nil
+    assert(Account():find("(4823)", 1, true), "a missing account ID lost the friend's mask")
+    eq(reads, 3, "Battle.net identity checks")
+    info.bnetAccountID = 42
+    C_BattleNet.IsSelf, BNIsSelf = oldSelf, oldGlobal
     info.accountName = "Account2"
     BNet_GetNameForDisplayByFriendLevel = function() return nil end
     assert(not Account():find("Account2", 1, true), "an unavailable label fell back to the real name")
-    BNet_GetBattleTagForDisplay, BNet_GetNameForDisplayByFriendLevel, BNIsSelf = nil, nil, oldSelf
+    BNet_GetBattleTagForDisplay, BNet_GetNameForDisplayByFriendLevel = nil, nil
 end
 -- A click opens the Friends panel through the secure panel button, or Blizzard's panel manager.
 friendsButton.source = friends
