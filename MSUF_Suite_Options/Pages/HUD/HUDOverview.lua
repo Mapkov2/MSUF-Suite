@@ -80,8 +80,7 @@ local function Queue(overview, id)
     overview.queued[id] = true
     overview.queue[#overview.queue + 1] = id
     if overview.pumping then return end
-    overview.pumping = true
-    P.MenuTimer.After(0, overview.pump)
+    overview.pumping = P.MenuTimer.NewTimer(0, overview.pump)
 end
 
 local function Pump(overview)
@@ -109,8 +108,7 @@ local function Pump(overview)
     end
     -- A load takes its own frame; the pictures follow, one per frame.
     if not queue[1] then return end
-    overview.pumping = true
-    P.MenuTimer.After(0, overview.pump)
+    overview.pumping = P.MenuTimer.NewTimer(0, overview.pump)
 end
 
 -- The picture fits its card: scaled down to the card, centered, never above its natural size.
@@ -430,7 +428,13 @@ function Overview.Build(page, ui, panel, tabs)
     -- Choose lays out the first visit; a return or a menu reopen shows the panel (OnShow) and Choose's Layout then
     -- finds the show painted. Hidden, the next show paints anew.
     panel:HookScript("OnShow", function() overview:Layout() end)
-    panel:HookScript("OnHide", function() overview.painted = false end)
+    panel:HookScript("OnHide", function()
+        overview.painted = false
+        if overview.pumping then overview.pumping:Cancel() end
+        overview.pumping = nil
+        wipe(overview.queue)
+        wipe(overview.queued)
+    end)
     panel:HookScript("OnSizeChanged", function() overview:Layout() end)
     -- Menu2 runs a page's refreshers once right after building it: that run paints only what the show has not
     -- (a page built hidden); a run before the first Layout skips (Choose paints next).
