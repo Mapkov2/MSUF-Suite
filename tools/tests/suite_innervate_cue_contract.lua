@@ -6,6 +6,7 @@ local now, combat, inInstance, instanceType = 100, true, false, "none"
 local spellKnown, cooldown = true, { startTime = 0, duration = 0, isEnabled = true }
 local rosterName, rosterRealm = "Healer", "Realm"
 local castReads, sounds = 0, 0
+local realCooldown, durationReads = nil, 0
 
 local function Widget()
     local w = { shown = true }
@@ -46,6 +47,11 @@ IsInRaid = function() return false end
 GetNumGroupMembers = function() return 2 end
 C_Spell = {
     GetSpellTexture = function() return 123 end,
+    GetSpellCooldownDuration = function(id, ignoreGCD)
+        assert(id == 29166 and ignoreGCD == true, "whispers must exclude the global cooldown")
+        durationReads = durationReads + 1
+        return realCooldown
+    end,
     GetSpellCooldown = function(id)
         assert(id == 29166)
         castReads = castReads + 1
@@ -152,6 +158,57 @@ cooldown = secret
 clock.Advance(6)
 Event("CHAT_MSG_WHISPER", secret, secret)
 assert(not M.host.shown and not M.pending, "secret cooldown bypassed observed-cast fallback")
+
+-- A reset can end the cooldown early. A reload can also leave no observed cast at all.
+local function WhisperAfterDelay()
+    clock.Advance(6)
+    Event("CHAT_MSG_WHISPER", "message", "Healer-Realm")
+end
+cooldown = { startTime = secret, duration = secret, isEnabled = true, isActive = false }
+WhisperAfterDelay()
+assert(M.host.shown and durationReads == 0, "a cooldown reset did not override the observed cast")
+M.fallbackReady = nil
+cooldown.isActive, cooldown.isOnGCD = true, true
+realCooldown = { HasSecretValues = function() return false end, IsActive = function() return true end }
+WhisperAfterDelay()
+assert(not M.host.shown and not M.pending and durationReads == 1, "a running cooldown without cast history showed a cue")
+realCooldown.IsActive = function() return false end
+cooldown.isOnGCD = false
+WhisperAfterDelay()
+assert(M.host.shown and durationReads == 2, "a global cooldown suppressed the cue")
+realCooldown = nil
+WhisperAfterDelay()
+assert(M.host.shown and durationReads == 3, "no non-global cooldown suppressed the cue")
+cooldown.isActive, cooldown.isEnabled = false, false
+WhisperAfterDelay()
+assert(not M.host.shown and not M.pending and durationReads == 3, "a disabled cooldown counted as ready")
+cooldown.isActive, cooldown.isEnabled = true, true
+realCooldown = { HasSecretValues = function() return false end, IsActive = function() return true end }
+M.fallbackReady = GetTime() + 9
+WhisperAfterDelay()
+assert(M.pending and not M.host.shown, "an observed near-ready whisper was dropped")
+cooldown.isActive = false
+clock.Advance(3.05)
+assert(M.host.shown and not M.pending, "a pending whisper missed the confirmed reset")
+cooldown.isActive = true
+realCooldown = { HasSecretValues = function() return true end, IsActive = function() error("read a restricted duration") end }
+M.fallbackReady = GetTime() + 180
+WhisperAfterDelay()
+assert(not M.host.shown, "a restricted duration ignored cast history")
+M.fallbackReady = nil
+WhisperAfterDelay()
+assert(M.host.shown, "an unknown cooldown without history lost the cue")
+realCooldown = secret
+M.fallbackReady = GetTime() + 180
+WhisperAfterDelay()
+assert(not M.host.shown, "a secret duration object bypassed the fallback")
+realCooldown = { HasSecretValues = function() return false end, IsActive = function() return secret end }
+WhisperAfterDelay()
+assert(not M.host.shown, "a secret active result bypassed the fallback")
+cooldown.isActive, cooldown.isEnabled = secret, secret
+local reads = durationReads
+WhisperAfterDelay()
+assert(not M.host.shown and durationReads == reads, "restricted flags were treated as public")
 
 -- Zone switches (S.InstanceKind): dungeons, scenarios, battlegrounds and
 -- arenas share the group switch; an unreadable instance state shows nothing.

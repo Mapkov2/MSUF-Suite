@@ -69,21 +69,37 @@ local function ZoneAllowed(c)
     return key ~= nil and c[key] == true
 end
 
--- A secret cooldown is unknown. The observed-cast window suppresses only
--- cues that we can establish are too early; it never invents readiness.
+-- A whisper cannot rely on isOnGCD, which is valid only in SPELL_UPDATE_COOLDOWN.
+local function RunningWithoutGCD()
+    local timer = C_Spell.GetSpellCooldownDuration(SPELL_ID, true)
+    if IsSecret(timer) then return end
+    if not timer then return false end
+    local hidden = timer:HasSecretValues()
+    if IsSecret(hidden) or hidden then return end
+    local running = timer:IsActive()
+    if not IsSecret(running) then return running end
+end
+
 local function Ready(self)
     local info = C_Spell.GetSpellCooldown(SPELL_ID)
-    if not IsSecret(info) and type(info) == "table" then
-        local start, duration, enabled = info.startTime, info.duration, info.isEnabled
-        if S.Finite(start) and S.Finite(duration) and not IsSecret(enabled) then
-            if enabled == false then return false, nil end
+    local running
+    if not IsSecret(info) and type(info) == "table" and not IsSecret(info.isEnabled) then
+        if info.isEnabled == false then return false end
+        local active, start, duration = info.isActive, info.startTime, info.duration
+        if IsSecret(active) then active = nil end
+        if info.isEnabled and active == false then return true end
+        if S.Finite(start) and S.Finite(duration) then
             local remaining = start + duration - GetTime()
             if duration <= 1.5 or remaining <= 0 then return true end
             return false, remaining
         end
+        if active then
+            running = RunningWithoutGCD()
+            if running == false then return true end
+        end
     end
     local remaining = (self.fallbackReady or 0) - GetTime()
-    if remaining > 0 then return false, remaining end
+    if running or remaining > 0 then return false, remaining end
     return nil
 end
 
