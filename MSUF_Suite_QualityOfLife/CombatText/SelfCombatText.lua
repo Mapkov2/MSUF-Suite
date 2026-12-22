@@ -171,7 +171,8 @@ local function CombatText(self, _, messageType)
         if kind == ABSORB then
             if S.Public(first) then
                 if type(first) ~= "number" or first <= 0 then return end
-            elseif TruncateWhenZero and WrapString then
+            elseif TruncateWhenZero and WrapString and (not (NS.Client and NS.Client.SecretCaps)
+                or NS.Client.HasSecretCaps(first, NS.Client.SecretCaps.Format)) then
                 first = WrapString(TruncateWhenZero(first), "-", "")
                 format = "%s"
             end
