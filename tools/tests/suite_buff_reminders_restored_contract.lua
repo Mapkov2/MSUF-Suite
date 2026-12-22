@@ -565,6 +565,43 @@ do
     itemData[potion] = { class = 0, subclass = 1, spell = 185394 }
     Fight("item data arrived", nil, 1)
     assert(not module.stock.pending and Entry(potion), "the potion did not show once its data arrived")
+    -- Out of combat the reply itself brings the reminder: gray for an empty stack, clickable after a refill.
+    local bagPotion, refresh, after = bags[1][3], nil, C_Timer.After
+    bags[1][3], inventory[potion] = nil, nil
+    C_Timer.After = function(delay, callback) if delay == 0 then refresh = callback end end
+    local function Reply(success)
+        compiles, refresh = 0, nil
+        if events.ITEM_DATA_LOAD_RESULT then events.ITEM_DATA_LOAD_RESULT(module, "ITEM_DATA_LOAD_RESULT", potion, success) end
+        if refresh then refresh() end
+        return compiles
+    end
+    local late = 124641 -- its data is asked for the first time
+    module.config.mapPotionItem = tostring(late)
+    potion = late
+    module:Refresh()
+    assert(module.stock.pending and not Entry(potion) and events.ITEM_DATA_LOAD_RESULT, "a potion without data is not awaited")
+    itemData[potion] = { class = 0, subclass = 1, spell = 185394 }
+    eq(Reply(true), 1, "compiles for the potion's data")
+    assert(Entry(potion) and Entry(potion).restock and not module.stock.pending and not events.ITEM_DATA_LOAD_RESULT,
+        "the potion's data alone did not bring its restock reminder")
+    bags[1][3] = potion
+    Event("BAG_UPDATE_DELAYED")
+    assert(Entry(potion) and not Entry(potion).restock, "the refilled potion is not a clickable reminder")
+    -- A reply that comes after the player left the potion's maps changes nothing.
+    potion = 124642
+    module.config.mapPotionItem = tostring(potion)
+    module:Refresh()
+    assert(module.stock.pending and events.ITEM_DATA_LOAD_RESULT, "the second potion is not awaited")
+    local heard = events.ITEM_DATA_LOAD_RESULT
+    currentMap = 301
+    Event("ZONE_CHANGED")
+    assert(not events.ITEM_DATA_LOAD_RESULT, "off the maps the module still follows item data")
+    itemData[potion] = itemData[late]
+    events.ITEM_DATA_LOAD_RESULT = heard
+    eq(Reply(true), 0, "compiles for a late reply off the maps")
+    events.ITEM_DATA_LOAD_RESULT = nil
+    itemData[potion], itemData[late], bags[1][3], currentMap = nil, nil, bagPotion, 300
+    potion, C_Timer.After = tonumber(config.mapPotionItem), after
     module.Compile = compile
     module:Disable()
     C_Item.GetItemCount = count

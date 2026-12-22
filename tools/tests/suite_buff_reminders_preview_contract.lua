@@ -24,7 +24,7 @@ loadfile = function(path)
         return chunk(addon, namespace)
     end
 end
-assert(originalLoad(root .. "/tools/tests/suite_buff_reminders_contract.lua"))()
+local runtime = assert(originalLoad(root .. "/tools/tests/suite_buff_reminders_contract.lua"))()
 loadfile = originalLoad
 local NS, S, R = private.NS, private.Suite, private.BuffReminders
 NS.Client.isForever = arg[2] == "Forever"
@@ -196,6 +196,53 @@ do
     loaded[potion] = nil
     module:Refresh()
     assert(#requests == 4, "returning to an abandoned potion did not request its data")
+    local fire, events = runtime.fire, runtime.events
+    map = 301
+    fire("ZONE_CHANGED")
+    assert(not events.ITEM_DATA_LOAD_RESULT and not module.stock.pendingPotion, "the map change kept the request")
+    map = 300
+    fire("ZONE_CHANGED")
+    assert(#requests == 5 and events.ITEM_DATA_LOAD_RESULT, "no retry after missing the reply off the map")
+    fire("PLAYER_REGEN_DISABLED")
+    assert(not events.ITEM_DATA_LOAD_RESULT and not module.stock.pendingPotion, "combat kept the request")
+    fire("PLAYER_REGEN_ENABLED")
+    assert(#requests == 6 and events.ITEM_DATA_LOAD_RESULT, "no retry after missing the reply in combat")
+    module:Disable()
+    assert(not events.ITEM_DATA_LOAD_RESULT and not module.stock.pendingPotion, "disable kept the request")
+    module:Enable()
+    assert(#requests == 7 and events.ITEM_DATA_LOAD_RESULT, "no retry after missing the reply while disabled")
+    local other, compiles, original = 124643, 0, module.Compile
+    config.mapPotionItem = tostring(other)
+    module:Refresh()
+    assert(requests[#requests] == other, "the replacement potion was not requested")
+    module.Compile = function(...)
+        compiles = compiles + 1
+        return original(...)
+    end
+    local after, queued = C_Timer.After, nil
+    C_Timer.After = function(delay, tick)
+        if delay == 0 then queued = tick else after(delay, tick) end
+    end
+    loaded[potion] = true
+    fire("ITEM_DATA_LOAD_RESULT", potion, true)
+    assert(not queued and compiles == 0 and module.stock.pendingPotion == other, "an old reply affected a different potion")
+    -- A full compile may supersede a matching reply before the next frame.
+    loaded[other], loaded[potion] = true, nil
+    fire("ITEM_DATA_LOAD_RESULT", other, true)
+    assert(not module.stock.pendingPotion and not events.ITEM_DATA_LOAD_RESULT, "a loaded potion kept the listener")
+    config.mapPotionItem = tostring(potion)
+    module:Refresh()
+    compiles = 0
+    assert(queued, "a matching item reply did not queue a refresh")()
+    assert(compiles == 0, "a queued reply compiled a different potion")
+    queued = nil
+    fire("ITEM_DATA_LOAD_RESULT", potion, false)
+    assert(not queued and compiles == 0 and not module.stock.pendingPotion and not events.ITEM_DATA_LOAD_RESULT,
+        "a failed load retried immediately or kept its request")
+    local previous = #requests
+    module:Refresh()
+    assert(#requests == previous + 1, "no retry after a load failure")
+    module.Compile, C_Timer.After = original, after
     config.mapPotion = false
     module:Refresh()
     assert(not module.stock.pendingPotion, "turning off the map potion kept the request")

@@ -290,11 +290,6 @@ function R.SyncForeverItemEvents(self, callback, onTalentChanged)
     else
         self.context:RemoveEvent("PLAYER_LEVEL_UP")
     end
-    if c.foreverWellFed and not self.listen.suspended then
-        R.Listen(self, "ITEM_DATA_LOAD_RESULT", callback)
-    else
-        self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
-    end
 end
 
 function R.ForeverStockChanged(self, weaponSubclass)

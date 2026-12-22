@@ -359,6 +359,7 @@ function M:Compile()
     R.ReadPet(self)
     R.ReadHealthstone(self)
     SyncRosterEvent(self)
+    R.SyncItemDataEvent(self, OnEvent)
     SyncUnitEvents(self)
     local list, view = self.list, self.view
     changed.entries = not SameEntries(list.entries, entries)
@@ -618,7 +619,6 @@ local function Suspend(self)
     R.StopReminderAlerts(self)
     self.view.mask = nil
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
-    if NS.Client.isForever then self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT") end
     SyncSubzoneEvents(self)
     SyncUnitEvents(self)
     R.SyncPreparationEvents(self, OnEvent)
@@ -685,7 +685,7 @@ OnEvent = function(self, event, unit, updateInfo)
         return
     end
     if NS.IsCombatLocked() then return end
-    if event == "ITEM_DATA_LOAD_RESULT" then return R.ItemDataLoaded(self, unit, updateInfo) end
+    if event == "ITEM_DATA_LOAD_RESULT" then return R.ItemDataLoaded(self, unit, updateInfo, OnEvent) end
     if event == "PET_BAR_UPDATE" or event == "PET_UI_UPDATE" or event == "UNIT_PET" then
         if event ~= "UNIT_PET" or Public(unit) and unit == "player" then return R.PetChanged(self, event ~= "UNIT_PET") end
         return
@@ -785,7 +785,6 @@ function M:Disable()
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     self.context:RemoveEvent("PLAYER_LEVEL_UP")
     if NS.Client.isForever then R.StopForeverTalentEvents(self) end
-    self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
     self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
     SyncSubzoneEvents(self)
     listen.suspended, listen.dead = false, nil

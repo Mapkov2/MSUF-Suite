@@ -122,7 +122,18 @@ function R.PrepareReadyCheck(self)
     if not config.readyCheckRaidBuffNames then R.CloseReadyRaidBuffNames(self) end
 end
 
+-- A bag update can request Forever food even when no potion is pending.
+function R.SyncItemDataEvent(self, callback)
+    if self.listen.suspended then
+        self.stock.pendingPotion = nil
+    elseif self.stock.pendingPotion or NS.Client.isForever and self.config.foreverWellFed then
+        return R.Listen(self, "ITEM_DATA_LOAD_RESULT", callback)
+    end
+    self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
+end
+
 function R.SyncPreparationEvents(self, callback)
+    R.SyncItemDataEvent(self, callback)
     local listen = not self.listen.suspended
     if listen and self.readyCheck.enabled then
         R.Listen(self, "READY_CHECK", callback)

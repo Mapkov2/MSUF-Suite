@@ -485,14 +485,9 @@ local function IsFood(itemID)
     return food
 end
 
--- The food census (the food in the bags with the highest item ID, the newest
--- recipe) is kept while the bags are unchanged. R.BagsChanged is how the
--- Controller reports a bag update it heard, in combat too (a bag update there
--- only takes note). Until one is reported nothing proves the bags unchanged,
--- so every compile scans them. A bag update's own check (R.StockChanged), a
--- preview build and a first build (no earlier list: nothing was heard while
--- disabled) raise the revision themselves. A scan that met an item whose data
--- has not arrived, or a slot it could not read, is not kept: the next compile
+-- Reuse the highest food ID only after R.BagsChanged has reported a bag
+-- update, including one in combat. R.StockChanged, previews and first builds
+-- also raise the revision. If a slot or item was unreadable the next compile
 -- asks again. 2026-10-26 M+ trace: every combat end compiled (a spell change
 -- in combat) and scanned the bags (152 slots, 0.3 ms) with no bag update.
 local census = { revision = false, best = nil }
@@ -508,12 +503,13 @@ local function RefreshPending(self)
     self:Update("visual")
 end
 
-function R.ItemDataLoaded(self, itemID, success)
+function R.ItemDataLoaded(self, itemID, success, callback)
     if not Public(itemID) or type(itemID) ~= "number" then return end
     local food = pendingFoodItems[itemID]
     if food then pendingFoodItems[itemID] = nil end
     if self.stock.pendingPotion == itemID then
         self.stock.pendingPotion = nil
+        R.SyncItemDataEvent(self, callback)
     elseif not food or not self.config.foreverWellFed then return end
     if not Public(success) or success ~= true then return end
     if food then bagRevision = bagRevision + 1 end
@@ -776,6 +772,8 @@ function R.BuildEntries(self, previewBuffer)
     buildingCategory = "class"
     R.GroupRoster(self)
     local stock = self.stock
+    -- A full build supersedes replies queued for the previous selection.
+    if stock.pending and self.context then self.context:Cancel(RefreshPending) end
     for i = 1, #STOCK do stock[STOCK[i].key] = nil end
     stock.food, stock.potion, stock.sleepingBag = nil, nil, nil
     if c.classBuff or c.groupBuff then
