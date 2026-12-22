@@ -6903,6 +6903,7 @@ Section("native chat configuration", function()
     _G.ChatConfigOtherSettingsAdditionalColors = swatchGroup
     _G.CombatConfigColorsHighlighting = staticBox
     _G.CombatConfigTab1, _G.CombatConfigTab2 = combatTab1, combatTab2
+    _G.CombatConfigTab3 = CombatTab("CombatConfigTab3")
     _G.CombatConfigSettingsNameEditBox = nameEditBox
     _G.ChatConfigCategoryFrameButton1, _G.ChatConfigCategoryFrameButton2 = firstCategory, secondCategory
     _G.ChatConfigCategory_OnClick = function(button)
@@ -7022,6 +7023,9 @@ Section("native chat configuration", function()
     Expect(TintedCheck(lateRow.CheckButton), "programmatic Chat filter update missed replacement disabled art")
 
     locked = true
+    _G.ChatConfig_UpdateCombatTabs(1)
+    _G.ChatConfig_UpdateCombatTabs(3)
+    Expect(Selected(combatTab2, true), "combat tab skin changed during combat")
     tieredChild.checkedArt = CheckTexture(1)
     _G.ChatConfig_UpdateTieredCheckboxes(tiered, 1)
     Expect(not TintedCheck(tieredChild), "Combat Log checkmark changed during combat")
@@ -7038,6 +7042,13 @@ Section("native chat configuration", function()
     Expect(Selected(secondTab, true) and Selected(thirdTab, false) and Selected(firstCategory, true),
         "ChatConfig combat replay did not read the latest native selection")
     Expect(TintedCheck(tieredChild), "deferred Combat Log checkmark did not repaint")
+    Expect(Selected(_G.CombatConfigTab3, true) and Selected(combatTab2, false), "combat replay kept the previous Combat Log tab")
+    locked = true
+    _G.ChatConfig_UpdateCombatTabs(0)
+    locked = false
+    local reset, repaint = next(jobs)
+    if reset then jobs[reset] = nil repaint() end
+    Expect(Selected(_G.CombatConfigTab3, false) and Selected(combatTab2, false), "disabled Combat Log tabs retained selection")
     GenericWindows.Disable(owner)
     Expect(frame.Border.TopLeftCorner.alpha == 1 and frame.Border.TopLeftCorner.shown
         and frame.Header.LeftBG.alpha == 1 and frame.Header.LeftBG.shown and Hidden(frame.Header)
@@ -7059,6 +7070,7 @@ Section("native chat configuration", function()
     _G.ChatConfigFrameOkayButton, _G.ChatConfigChannelSettingsAvailable = nil, nil
     _G.ChatConfigOtherSettingsAdditionalColors, _G.CombatConfigColorsHighlighting = nil, nil
     _G.CombatConfigTab1, _G.CombatConfigTab2, _G.CombatConfigSettingsNameEditBox = nil, nil, nil
+    _G.CombatConfigTab3 = nil
     _G.ChatConfig_CreateColorSwatches, _G.ChatConfig_CreateBoxes, _G.ChatConfig_UpdateCombatTabs = nil, nil, nil
 end)
 

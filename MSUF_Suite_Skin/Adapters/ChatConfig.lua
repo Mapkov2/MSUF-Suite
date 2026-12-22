@@ -438,8 +438,7 @@ local function CombatTabSelected(index, tab, nativeAlpha)
     return nativeAlpha == 1, false
 end
 
-local function PaintCombatTabs(selectedID)
-    if selectedID ~= nil then selectedCombatTab = selectedID end
+local function PaintCombatTabs()
     for index = 1, COMBAT_TAB_COUNT do
         local tab = Global("CombatConfigTab" .. index)
         if Public(tab) and tab and not Safety.IsForbidden(tab) then
@@ -555,9 +554,9 @@ local function OnCategoryRefresh()
 end
 
 local function OnCombatTabsUpdated(selectedID)
-    if Public(selectedID) and type(selectedID) == "number" and CanRefresh() then
-        Safety.Dispatch(PaintCombatTabs, selectedID)
-    end
+    if not activeOwner or not Public(selectedID) or type(selectedID) ~= "number" then return end
+    selectedCombatTab = selectedID
+    if CanRefresh() then Safety.Dispatch(PaintCombatTabs) end
 end
 
 local function OnFilterListButtonInit(button)
