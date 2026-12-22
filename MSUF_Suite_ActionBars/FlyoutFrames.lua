@@ -25,7 +25,7 @@ local COMBAT_WAIT = 4
 local SECURE_ATTRIBUTES = { "spell", "item", "toy", "macro" }
 local TOOLTIP = AB.ENUM.TOOLTIP
 local opener, openCountBox, candidates
-local boxes = {}
+local boxes, spares = {}, {} -- spares: the emptied frames of deleted flyouts
 
 -- `fixed`: the drawn size a combat open keeps. Otherwise the size follows
 -- the anchor (its width within 16..80, times the flyout scale) and becomes
@@ -369,12 +369,18 @@ local function NewBox(id)
     box:SetClampedToScreen(true)
     box:EnableMouse(false)
     box:SetAttribute("perline", Data.PER_LINE)
-    box:SetAttribute("entryScale", EntryScale())
     box:SetAttribute("count", 0)
     box:Hide()
-    box.entries, box.count, box.flyoutID = {}, 0, id
+    box.entries, box.count = {}, 0
     box:HookScript("OnShow", Shown)
     box:HookScript("OnHide", Hidden)
+    return box
+end
+
+local function AddBox(id)
+    local box = table.remove(spares) or NewBox(id)
+    box.flyoutID = id
+    box:SetAttribute("entryScale", EntryScale())
     SecureHandlerSetFrameRef(Opener(), "c" .. id, box)
     boxes[id] = box
     return box
@@ -561,7 +567,7 @@ end
 -- is laid out at its launcher from `holders` (Frames.FirstHolders) and drawn
 -- right away, so even its first open can come in combat.
 function Frames.Apply(id, entries, holders)
-    local box = boxes[id] or NewBox(id)
+    local box = boxes[id] or AddBox(id)
     local oldCount = box.count
     local hasItemCounts = false
     for index, entry in ipairs(entries) do
@@ -584,12 +590,17 @@ function Frames.Apply(id, entries, holders)
     Fit(box)
 end
 
+-- The next new flyout takes over the emptied box. A macro that still names
+-- the old id finds nothing in the opener.
 function Frames.Remove(id)
     local box = boxes[id]
-    if box then
-        box:Hide()
-        Frames.Apply(id, {})
-    end
+    if not box then return end
+    box:Hide()
+    Frames.Apply(id, {})
+    opener:SetAttribute("frameref-c" .. id, nil)
+    box:SetAttribute("drawnSize", nil)
+    box.atLauncher, boxes[id] = nil, nil
+    spares[#spares + 1] = box
 end
 
 -- Runs before the lockdown (PLAYER_REGEN_DISABLED) and on disable.

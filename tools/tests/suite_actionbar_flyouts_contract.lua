@@ -55,8 +55,11 @@ local function Region(parent)
 end
 
 local function NewFrame(kind, name, parent, template)
-    local frame = setmetatable({ kind = kind, name = name, parent = parent, template = template or "", attrs = {},
-        shown = true, points = {}, scripts = {}, hooks = {}, refs = {}, width = 0, height = 0, events = {},
+    -- A frame reference is an attribute, as in Blizzard's SecureHandlers.lua and RestrictedFrames.lua.
+    local attrs = {}
+    local refs = setmetatable({}, { __index = function(_, label) return attrs["frameref-" .. label] end })
+    local frame = setmetatable({ kind = kind, name = name, parent = parent, template = template or "", attrs = attrs,
+        shown = true, points = {}, scripts = {}, hooks = {}, refs = refs, width = 0, height = 0, events = {},
         wraps = {}, mouse = false }, Frame)
     if name then _G[name] = frame end
     World.frames[#World.frames + 1] = frame
@@ -218,7 +221,7 @@ local function NewWorld(forever)
             if callbacks[event] then callbacks[event].fn() end
         end,
     }
-    function SecureHandlerSetFrameRef(frame, name, ref) frame.refs[name] = ref end
+    function SecureHandlerSetFrameRef(frame, name, ref) frame:SetAttribute("frameref-" .. name, ref) end
     function SecureHandlerExecute(frame, body) Snippet(body, { self = frame }) end
     function SecureHandlerWrapScript(frame, script, header, pre, post)
         frame.wraps[script] = { header = header, pre = pre, post = post }
@@ -741,7 +744,7 @@ local function DeleteCases(S, AB, id)
     Check(#World.macros == 0, "deleting kept the macro")
     local opener = rawget(_G, "MSUFSuiteFlyouts")
     Check(opener.attrs.m1 == nil, "deleting kept the macro owner")
-    Check(AB.Diagnostics.Flyouts.Box(id).attrs.count == 0, "a deleted flyout can still open")
+    Check(not AB.Diagnostics.Flyouts.Box(id) and not opener.refs["c" .. id], "a deleted flyout can still open")
     AB.Flyouts.Stop()
     Check(opener.attrs.enabled == false and #Listening() == 0, "disable left the opener on or listeners")
 end
@@ -1248,6 +1251,53 @@ local function DrawnSizeCases(AB, API)
     Click("MSUFSuiteFlyouts", tostring(loose))
 end
 
+-- A deleted flyout hands its frames to the next new one, which looks and opens as if they were made for it.
+local function ReplaceCases(AB, API)
+    local function New()
+        local id = assert(API.Create("Replaced"))
+        assert(API.SetOwned(id, false) and API.AddEntry(id, { kind = "item", id = 4540 }))
+        return id
+    end
+    for _, rec in ipairs(AB.bars[3].buttons) do rec.button.width = 30 end
+    local old = New()
+    assert(API.Place(old, 2))
+    local box, opener = AB.Diagnostics.Flyouts.Box(old), AB.Diagnostics.Flyouts.Opener()
+    Click("MSUFSuiteFlyouts", tostring(old))
+    assert(box:IsShown() and box.attrs.drawnSize == 40)
+    assert(API.Delete(old) and not box:IsShown() and #Listening() == 0, "deleting an open flyout left it open or listening")
+    local execute, layouts = SecureHandlerExecute, 0
+    SecureHandlerExecute = function(...)
+        layouts = layouts + 1
+        return execute(...)
+    end
+    AB.M.config.flyoutButtonScale = 120
+    AB.FlyoutFrames.RefreshAppearance()
+    SecureHandlerExecute = execute
+    assert(layouts == 0, "a deleted flyout was laid out again")
+
+    local id = New()
+    assert(id ~= old and AB.Diagnostics.Flyouts.Box(id) == box, "a new flyout did not take over the deleted one's frames")
+    assert(box.attrs.drawnSize == 48 and box.entries[1].styledWidth == 48, "a reused flyout kept the deleted one's size or scale")
+    assert(API.Place(id, 3) and box.attrs.drawnSize == 36, "a reused flyout was not drawn for its own launcher")
+    Click("MSUFSuiteFlyouts", tostring(old))
+    assert(not box:IsShown() and not opener.attrs.openid, "a macro of a deleted flyout opened another one")
+    Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box:IsShown() and box.points[1][2] == AB.bars[3].buttons[1].button and box.entries[1].attrs.item == "item:4540",
+        "a reused flyout did not open at its own button")
+    local frames = #World.frames
+    for _ = 1, 10 do
+        assert(API.Delete(id))
+        id = New()
+        assert(API.Place(id, 3))
+    end
+    assert(#World.frames == frames, "replacing flyouts kept building frames: " .. #World.frames - frames)
+    assert(API.Delete(id))
+    World.cursor = { kind = "item", id = 4540 }
+    id = assert(API.DropOnButton(AB.bars[3].buttons[2]))
+    assert(AB.Diagnostics.Flyouts.Box(id) == box and box.attrs.drawnSize == 36,
+        "a reused flyout dropped on a button was drawn for another one")
+end
+
 local function MacroIndexCase(Suite, S, AB)
     local API = S.ActionBarFlyouts
     local id = assert(API.Create("Launcher"))
@@ -1331,6 +1381,10 @@ for _, forever in ipairs({ false, true }) do
     AB.Flyouts.Start()
     AB.BuildStyle()
     DrawnSizeCases(AB, S.ActionBarFlyouts)
+    Suite, S, AB = Load(forever)
+    AB.Flyouts.Start()
+    AB.BuildStyle()
+    ReplaceCases(AB, S.ActionBarFlyouts)
     Suite, S, AB = Load(forever)
     AB.Flyouts.Start()
     AB.BuildStyle()
