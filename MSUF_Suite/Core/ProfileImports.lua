@@ -218,7 +218,7 @@ end
 local function MergeModule(profile, id, settings, companion, nameplateCVars, nameplateShared)
     if nameplateCVars then profile.nameplateCVars = nameplateCVars end
     if nameplateShared then profile.nameplateShared = IO.MergeNameplateShared(profile.nameplateShared, nameplateShared) end
-    IO.MergeModuleSettings(profile.suite.modules, id, settings, companion)
+    IO.MergeModuleSettings(profile.suite, id, settings, companion)
 end
 
 local function ExportFrames()

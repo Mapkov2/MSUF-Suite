@@ -386,7 +386,7 @@ local function PrepareWorkbenchImport(text)
     if not id then return false, reason end
     PackOffer(snapshot, offer)
     -- Use the same selected settings as the direct module import.
-    IO.MergeModuleSettings(snapshot.suite.modules, id, settings, companion)
+    IO.MergeModuleSettings(snapshot.suite, id, settings, companion)
     snapshot.nameplateCVars, snapshot.nameplateShared = nameplateCVars, nameplateShared
     return { provider = snapshot }
 end

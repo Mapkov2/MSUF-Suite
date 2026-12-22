@@ -1420,3 +1420,31 @@ do
         "old skin-only strings should preserve the current skin choices")
     print("Player aura profiles: layout and skin module transfers, full bundle, rollback and legacy strings passed")
 end
+
+-- Chat was off while the global look changed, so its next switch-on adopts that look. A Chat string brings its own
+-- colors: they stay in a new profile, imported at once or in steps, as they do in the current one.
+do
+    local S = Suite.Suite
+    assert(S.ApplyGlobalLook("midnight") and S.Set("chat", "enabled", true) and S.Set("chat", "panelColor", "12ab34"))
+    local chat, objectives = assert(P.ExportModule("chat")), assert(P.ExportModule("objectives"))
+    local function LookChangedWhileOff()
+        assert(S.Set("chat", "enabled", false))
+        Suite.DB.suite.globalLook, Suite.DB.suite.moduleLooks.chat = "midnightDark", "midnight"
+    end
+    local function ColorAfterSwitchOn()
+        assert(S.Set("chat", "enabled", false) and S.Set("chat", "enabled", true))
+        return S.Config("chat").panelColor
+    end
+    LookChangedWhileOff()
+    assert(P.ImportModuleIntoNew("Chat Colors", chat) and ColorAfterSwitchOn() == "12ab34",
+        "switching the module on replaced the colors imported into a new profile")
+    LookChangedWhileOff()
+    local job = assert(P.BeginImport(chat, "Chat Colors Stepped"))
+    local done, accepted, why
+    repeat done, accepted, why = job:Step() until done
+    assert(accepted, why)
+    assert(ColorAfterSwitchOn() == "12ab34", "switching the module on replaced the colors of a stepped import")
+    LookChangedWhileOff()
+    assert(P.ImportModuleIntoNew("Objectives Only", objectives) and ColorAfterSwitchOn() ~= "12ab34",
+        "another module's string settled the look chat still has to adopt")
+end

@@ -677,12 +677,11 @@ local function CompanionSettings(id, envelope, modules)
     end
 end
 
-function IO.MergeModuleSettings(modules, id, settings, companion)
-    for key, value in pairs(settings) do modules[id][key] = value end
-    if companion then
-        local target = modules[companion.id]
-        for key, value in pairs(companion.settings) do target[key] = value end
-    end
+-- Into a staged suite table. Imported colors settle there like a direct import: the next switch-on keeps them.
+function IO.MergeModuleSettings(suite, id, settings, companion)
+    for key, value in pairs(settings) do suite.modules[id][key] = value end
+    Suite.Suite.SettleLook(suite, id, settings)
+    if companion then IO.MergeModuleSettings(suite, companion.id, companion.settings) end
 end
 
 -- The text without its outer whitespace. "^%s*(.-)%s*$" backtracks on a long whitespace run (a pasted string holds up

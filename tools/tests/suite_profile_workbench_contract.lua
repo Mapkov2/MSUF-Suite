@@ -245,6 +245,17 @@ Case("E1 module import keeps personal and unrelated settings", function()
         "an old helper string replaced the whole Minimap module")
 end)
 
+Case("E1 module import settles its colors under the global look", function()
+    local db = Suite.DB.suite
+    local text = assert(IO.ExportModule("chat"))
+    local look, records = db.globalLook, db.moduleLooks
+    db.globalLook, db.moduleLooks = "midnightDark", { chat = "midnight", bags = "midnight" }
+    local incoming = assert(provider.PrepareImport(text)).provider.suite.moduleLooks
+    assert(incoming.chat == "midnightDark" and incoming.bags == "midnight" and db.moduleLooks.chat == "midnight",
+        "a workbench import left the imported colors to the pending global look, or touched the live profile")
+    db.globalLook, db.moduleLooks = look, records
+end)
+
 Case("E1 bundle import keeps personal settings", function()
     local text = "MSUFS2:MSUF3:frames\n" .. assert(IO.ExportProfile())
     local incoming = assert(provider.PrepareImport(text))

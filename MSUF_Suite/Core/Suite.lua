@@ -249,14 +249,18 @@ local function AppearanceKey(spec, key)
     local lookKey = look and (look.key or look.keyFor and look.keyFor(key))
     return (rule.color or look and (key == lookKey or look.visualKeys and look.visualKeys[key])) and true or false
 end
-local function ExplicitAppearance(spec, values)
-    for key in pairs(values) do
-        if AppearanceKey(spec, key) then return true end
-    end
-    return false
-end
 local function KeepLook(db, id)
     if Looks.Supports(id) then Looks.Records(db)[id] = db.globalLook end
+end
+-- True when the values hold an explicit appearance, which is then settled. Staged profile copies pass their own db.
+function S.SettleLook(db, id, values)
+    for key in pairs(values) do
+        if AppearanceKey(S.catalog[id], key) then
+            KeepLook(db, id)
+            return true
+        end
+    end
+    return false
 end
 
 S.StyleProfile = Looks.StyleProfile
@@ -661,11 +665,7 @@ local function SetMany(id, values, confirm)
     if not config then return false, clean end
     -- A module import carries its own palette. The global look is only a
     -- default for a newly enabled module without explicit appearance data.
-    if ExplicitAppearance(spec, clean) then
-        KeepLook(db, id)
-    elseif clean.enabled == true then
-        AdoptLook(db, id, config)
-    end
+    if not S.SettleLook(db, id, clean) and clean.enabled == true then AdoptLook(db, id, config) end
     Looks.RefreshClassColor()
     Looks.RefreshConfig(id, config)
     S.states[id].error = nil
