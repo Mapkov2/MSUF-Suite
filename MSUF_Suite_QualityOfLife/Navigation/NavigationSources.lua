@@ -87,8 +87,13 @@ end
 
 function Navigation.ReadSource(model, config)
     local kind = C_SuperTrack.GetHighestPrioritySuperTrackingType()
-    model.incomplete = not Suite.Public(kind)
-    if model.incomplete then return false end
+    if not Suite.Public(kind) then
+        model.incomplete = true
+        return false
+    end
+    model.incomplete = false
+    -- What the client follows, for the arrival there (QueueNext): Blizzard's marker lets go of it in the same event.
+    Navigation.tracking = kind
     local previousSource, previousID = model.source, model.identity
     local supported = false
     if kind == Types.Quest then supported = Quest(model, config)
@@ -153,5 +158,6 @@ function Navigation.Select(point, source)
     if not Suite.PublicText(point.list) then point.list = Suite.Text("My places") end
     Navigation.Remember(point, source or "saved")
     C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+    Navigation.tracking = Types.UserWaypoint
     return true
 end

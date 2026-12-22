@@ -187,7 +187,10 @@ function Navigation.OpenPlaces()
         } })
 end
 
+-- Only a stop the client followed is reached: a rare, a flight master or a
+-- map icon the player follows on the way leaves it open.
 function Navigation.QueueNext(owner)
+    if Navigation.tracking ~= Enum.SuperTrackingType.UserWaypoint then return end
     if Navigation.travel then
         owner.nextTravelGeneration = Navigation.generation
         owner.context:After(0, Navigation.AdvanceTravel)
@@ -216,7 +219,9 @@ function Navigation.AdvanceTravel(owner)
     if not owner.active or owner.nextTravelGeneration ~= Navigation.generation then return end
     local kind = C_SuperTrack.GetHighestPrioritySuperTrackingType()
     if not Suite.Public(kind) or kind ~= nil and kind ~= Enum.SuperTrackingType.UserWaypoint then return end
-    if kind ~= nil and not Navigation.IsSelectedPoint(C_Map.GetUserWaypoint()) then return end
+    -- A different map pin is the player's own choice: he reached that one.
+    local pin = C_Map.GetUserWaypoint()
+    if not Suite.Public(pin) or pin and not Navigation.IsSelectedPoint(pin) then return end
     Navigation.NextStep()
 end
 
