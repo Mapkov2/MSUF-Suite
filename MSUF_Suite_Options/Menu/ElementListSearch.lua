@@ -434,6 +434,13 @@ local function EverywhereButton(panel)
     return find.everywhere
 end
 
+-- Enter and the arrows act on the results in order: none is left behind, nor the button to search everywhere.
+local function DropResults(find)
+    if find.everywhere then find.everywhere:Hide() end
+    for index = #find.order, 1, -1 do find.order[index] = nil end
+    find.first, find.cursorIndex = nil, nil
+end
+
 local function Begin(panel)
     local find = panel.find
     EnterResults(panel)
@@ -442,9 +449,7 @@ local function Begin(panel)
         for _, row in ipairs(pool) do row:Hide() end
         find.used[kind] = 0
     end
-    if find.everywhere then find.everywhere:Hide() end
-    for index = #find.order, 1, -1 do find.order[index] = nil end
-    find.first, find.cursorIndex = nil, nil
+    DropResults(find)
 end
 
 local function PaintCursor(panel)
@@ -501,6 +506,7 @@ function List.LeaveResults(panel)
     if not (find and find.active) then return end
     find.active = false
     find.footer:Hide()
+    DropResults(find)
     panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, List.BOTTOM)
     for _, pool in pairs(find.pool) do
         for _, row in ipairs(pool) do

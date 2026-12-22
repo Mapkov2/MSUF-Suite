@@ -294,5 +294,44 @@ box:SetText("s")
 assert(popup:IsShown() and layoutCalls == 1 and lastLayoutWidth == 900 and popup.laidClipWidth == 900,
     ("reopening popup laid out %d times at %s"):format(layoutCalls, tostring(lastLayoutWidth)))
 
+-- Case 5: A cleared field has no result left for Enter and the arrows; the next query lists its own again.
+local opened = 0
+P.M.SearchBridge = { OpenSearchTarget = function() opened = opened + 1 return true, true, true end }
+local function EmptyField(searchBox)
+    for _ = 1, 2 do
+        Fire(searchBox, "OnEnterPressed")
+        assert(opened == 0, "Enter in an empty field opened a hidden result")
+        Fire(searchBox, "OnArrowPressed", "DOWN")
+    end
+end
+box:SetText("")
+EmptyField(box)
+box:SetText("s")
+Fire(box, "OnEnterPressed")
+assert(opened == 1, "Enter did not open the marked result")
+
+-- The same field over a parts list: a miss offers MSUF's search, and Escape takes that offer away with the text.
+P.T.controlHeights, P.T.EditorRole = { switchList = 16, buttonMini = 18 }, Noop
+P.M.nav.searchBox, P.Suite.HostBridge.Namespace = NewFrame("EditBox"), Noop
+GetTime = function() return 1 end
+assert(loadfile(menu .. "ElementListOptions.lua"))("Options", P)
+local list = P.ElementList.Build(NewFrame("Frame"), {}, { LIST = {}, GROUPS = {}, OPTIONS = { dimOff = true }, SEARCH = {
+    Scope = function() return "one" end, Open = function() opened = opened + 1 return true end,
+    Units = function(text)
+        local hit = { partKey = "status", tier = 1 }
+        return text == "status" and { { partKey = "status", group = "main", tier = 1, seq = 1, label = "Status", hit = hit,
+            partHit = true, settings = {} } } or {}, {}
+    end,
+} }, { title = "Test" })
+list.clip:SetSize(250, 400)
+opened = 0
+list.find.box:SetText("status")
+list.find.box:SetText("")
+EmptyField(list.find.box)
+list.find.box:SetText("nothing here")
+assert(list.find.everywhere:IsVisible(), "a miss does not offer MSUF's search")
+Fire(list.find.box, "OnEscapePressed")
+assert(not list.find.everywhere:IsVisible(), "the offer to search everywhere stands over the parts list")
+
 CreateFrame = origCreateFrame
 print("ok   suite_page_search_contract")
