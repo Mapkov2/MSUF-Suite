@@ -209,7 +209,7 @@ Check(spec.rules.backgroundShown.default == false and not spec.rules.backgroundX
     "the background must start hidden and fixed; the other layers move")
 Check(battle.rules.iconShown.default and battle.rules.iconX.max == 160 and battle.rules.iconY.min == -120
     and battle.layers[1].section == "battle_res_background", "the shared layer builder changed battle resurrection")
-Check(spec.rules.feedRows.enableKey == "feed" and spec.rules.width.enableKey == "window" and spec.rules.x.hidden,
+Check(spec.rules.feedRows.enableKey == "feed" and spec.rules.maxRows.enableKey == "window" and spec.rules.x.hidden,
     "feed and window settings must follow their switches; positions belong to Edit Mode")
 local config = {}
 for key, rule in pairs(spec.rules) do config[key] = rule.default end
@@ -376,6 +376,15 @@ slots[1].kindSecret = nil
 config.window = false
 M:Refresh()
 Check(not IsMuted(), "switching the window off must give Blizzard's window back")
+-- The feed alone still takes its row size from these settings.
+config.width, config.rowHeight = config.width + 20, config.rowHeight + 10
+M:Refresh()
+Check(#Rows(M.feedView) == 1 and M.feedView.host.width == config.width and M.feedView.host.height == config.rowHeight,
+    "the feed ignored the row size")
+for _, key in ipairs({ "width", "rowHeight", "rowGap" }) do
+    Check(not spec.rules[key].enableKey, key .. " is locked while only the feed shows")
+end
+config.width, config.rowHeight = spec.rules.width.default, spec.rules.rowHeight.default
 config.window = true
 M:Refresh()
 

@@ -67,7 +67,8 @@ for _, layer in ipairs(lootWindow.layers) do
         rules[key .. "X"].hidden, rules[key .. "Y"].hidden = true, true
     end
 end
-for _, key in ipairs({ "position", "width", "rowHeight", "rowGap", "maxRows", "growth", "fadeIn", "fadeOut" }) do
+-- Not width, rowHeight and rowGap: the feed's rows use them too.
+for _, key in ipairs({ "position", "maxRows", "growth", "fadeIn", "fadeOut" }) do
     rules[key].enableKey = "window"
 end
 for _, key in ipairs({ "feedRows", "feedSeconds", "feedGrowth", "feedQuality", "feedMoney", "feedFadeIn", "feedFadeOut" }) do
