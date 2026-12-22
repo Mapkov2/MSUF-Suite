@@ -385,6 +385,12 @@ do
     assert(All(win, false))
     Settings({ w1ClickThrough = 1, windowCount = 2 })
     assert(All(win, true), "Never gives the mouse back")
+    -- A details panel made while the window is click-through lets the clicks through too.
+    Settings({ windowCount = 5, w5Type = 1, w5OwnSpells = true, w5ClickThrough = 3 })
+    local fresh = D.windows[5]
+    assert(fresh.bd.own and fresh.panel and All(fresh, false), "a new details panel took the mouse of a click-through window")
+    Settings({ w5OwnSpells = false, w5ClickThrough = 1, windowCount = 2 })
+    assert(All(fresh, true), "the details panel did not get the mouse back")
 end
 
 ------------------------------------------------------------------ window scale keeps the saved position

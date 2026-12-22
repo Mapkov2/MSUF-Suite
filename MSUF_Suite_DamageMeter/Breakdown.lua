@@ -99,6 +99,10 @@ function D.EnsurePanel(win)
     panel.targetsTab, panel.spellsTab = Tab("Targets", "targets"), Tab("Spells", "spells")
     panel.message = S.CreateFontString(panel, nil, "OVERLAY")
     panel.message:SetJustifyH("CENTER")
+    -- A panel made while the window is click-through (Window.lua D.ApplyMouse) is deaf too.
+    if win.passive then
+        for _, frame in ipairs({ panel, panel.targetsTab, panel.spellsTab }) do frame:EnableMouse(false) end
+    end
     panel:Hide()
     return panel
 end
