@@ -41,7 +41,7 @@ end
 local function CaptureColorState(colorKey)
     local profile = NS.DB
     local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
-    local current = NS.MicroColorSources and NS.MicroColorSources[colorKey]
+    local current = NS.MicroColorSources[colorKey]
         and theme.colors and theme.colors[colorKey] or NS.Theme.GetColorTable(colorKey)
     return {
         color = { current[1], current[2], current[3], current[4] },
