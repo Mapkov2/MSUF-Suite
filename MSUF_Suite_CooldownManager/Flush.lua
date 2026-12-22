@@ -76,6 +76,18 @@ local function Mark(entry, reason)
 end
 Flush.Mark = Mark
 
+-- A refill changed the entry in place. Its icon's memos (Time's curves,
+-- Icons.Apply) name the entry, not its fields: both are read again. An override
+-- moves only the spell and its name: the show conditions and a timer row read them.
+local function MarkChanged(entry, override)
+    local icon = entry.icon
+    if not icon then return end
+    if not override or icon.gate then icon.curveGen = nil end
+    if not override or icon.durationBar then icon.esBehavior = nil end
+    Mark(entry, "full")
+end
+Flush.MarkChanged = MarkChanged
+
 -- SPELL_UPDATE_CHARGES has no spell ID. Only a running recharge needs
 -- its swipe and count refreshed. Preserve stronger marks in the same frame.
 local charged = C.Index.charged
@@ -143,7 +155,7 @@ local function Resolved(any)
     local touched, auraTouched = R.touched, R.auraTouched
     for i = 1, #touched do
         local entry = touched[i]
-        if entry.icon then Mark(entry, "full") end
+        MarkChanged(entry)
         local slot = entry.slot
         if slot and (entry.family == AURA_FAMILY or auraTouched[entry]) then sync[slot] = true end
     end

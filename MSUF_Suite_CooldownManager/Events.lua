@@ -410,7 +410,7 @@ end
 -- the end of combat.
 local function Overridden(entry)
     if entry.src ~= "b" and entry.src ~= "s" then return end
-    if entry.icon then Mark(entry, "full") end
+    Flush.MarkChanged(entry, true)
     if entry.auraIDs and entry.slot then
         sync[entry.slot] = true
         dirty.alerts, dirty.events = true, true

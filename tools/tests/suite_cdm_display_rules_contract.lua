@@ -76,6 +76,74 @@ do (function()
     combat=false
     chargeState[101].isActive=false
     Step(keys.hideNoCharges, false)
+    -- A talent or an override changes a spell that keeps its entry and its icon.
+    do
+        local bar = Suite.CDM.KEYS.c1
+        local lists, on = config.listsData, config[bar.on]
+        config[bar.on], config[bar.hideNoCharges] = true, true
+        Step("listsData", assert(Codec.EncodeLists({specs={[C.state.specID]={c1={"s9001"}}}})))
+        local plain = assert(C.entries.s9001)
+        local own = assert(plain.icon)
+        local reads = setmetatable({charges=function(spell)
+            return chargeState[spell] and {currentCharges=0,maxCharges=2,isActive=true} or nil
+        end},{__index=C.Time.LiveReads})
+        local function Talent(charged)
+            chargeState[9001] = charged and {isActive=false} or nil
+            assert(Fire("SPELLS_CHANGED"))
+            Run()
+            assert(C.entries.s9001==plain and plain.icon==own and plain.charges==charged)
+            C.Time.Refresh(plain,"full",nil,reads)
+        end
+        assert(not plain.hidden and not plain.charges, "one charge to start with")
+        Talent(true)
+        assert(plain.hidden, "a talent's second charge brings the rule along")
+        Talent(false)
+        assert(not plain.hidden, "the rule left a ready spell hidden when its second charge went")
+        combat = true
+        Fire("PLAYER_REGEN_DISABLED")
+        Run()
+        Talent(true)
+        assert(plain.hidden, "a build in combat brings the rule along")
+        combat = false
+        Fire("PLAYER_REGEN_ENABLED")
+        Talent(false)
+        assert(not plain.hidden)
+        Step(bar.cooldownDuration, true)
+        local label = assert(own.timerBar).name
+        assert(label.text=="Custom Spell")
+        names[9011] = "Custom Override"
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,9011))
+        Run()
+        assert(plain.icon==own and label.text=="Custom Override", "the timer row kept the name of the replaced spell")
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,nil))
+        Run()
+        assert(label.text=="Custom Spell")
+        -- On a plain icon an override leaves the recharge swipe's style alone and asks the show conditions again.
+        Step(bar.cooldownDuration, false)
+        chargeState[9001] = {isActive=true}
+        assert(Fire("SPELLS_CHANGED"))
+        Run()
+        local styled = assert(own.chargeCd).calls
+        local before = styled.SetDrawSwipe
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,9011))
+        Run()
+        assert(plain.icon==own and plain.spell==9011 and styled.SetDrawSwipe==before, "an override styled the recharge swipe again")
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,nil))
+        Run()
+        local spells = config.spellsData
+        Step("spellsData", assert(Codec.EncodeSpells({e={s9001={procOnly=true}}})))
+        assert(plain.hidden, "no spell alert: hidden")
+        overlayed[9011] = true
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,9011))
+        Run()
+        assert(not plain.hidden, "the replacement's running spell alert did not show the icon")
+        assert(Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",9001,nil))
+        Run()
+        assert(plain.hidden, "the icon kept the spell alert of the replacement")
+        overlayed[9011], chargeState[9001], names[9011] = nil, nil, nil
+        config[bar.on], config[bar.hideNoCharges], config.spellsData = on, false, spells
+        Step("listsData", lists)
+    end
     Step(keys.blackCooldown, true)
     Cooldown(true)
     assert(not icon.black, "GCD is not a real cooldown")
