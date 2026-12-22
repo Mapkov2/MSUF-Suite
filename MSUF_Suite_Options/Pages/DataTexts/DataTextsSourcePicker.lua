@@ -322,5 +322,5 @@ function Picker.BuildDetails(ctx, parent, bar, slot, sectionId, y, width)
         P.SetButtonText(button, Tr(source == "broker" and "Choose loaded broker"
             or Portals(source) and "Choose dungeon portals" or "Choose discovered currency"))
     end)
-    return y - 38, { { meta = meta, label = "Choose data source", widget = button } }
+    return button
 end

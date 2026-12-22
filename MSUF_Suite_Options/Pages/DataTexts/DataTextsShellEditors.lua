@@ -1,8 +1,7 @@
 local _, P = ...
 -- The DataTexts rows the generic editor rows do not draw (registry flag editor = id; the shell's
 -- rows.EDITORS): a bar's own style switch and position, a place's data (the actions of a bar and a
--- place are header chips: DataTextsShellChips.lua),
--- the loaded broker / discovered currency pickers, the crest menus, the supplies picker and the
+-- place are header chips: DataTextsShellChips.lua), the crest menus, the supplies picker and the
 -- "Hide when" conditions, and the rows of several settings in one control (Pages/MergedRows.lua:
 -- choice, ...). Rows build once per stored key when their group first opens; the
 -- refreshers they add run only while the row shows (EditorSettingRows.Capture).
@@ -130,17 +129,6 @@ local function MoveSlot(bar, from, to)
 end
 Editors.MoveSlot = MoveSlot
 
--- The broker name (or currency id) row, then the loaded broker / discovered currency picker.
-local function SourceDetails(env, row, spec)
-    local y = P.EditorShell.Module(ID).rows.CatalogRow(env, row, spec) or 0
-    local _, bar, slot = Registry.TemplateOf(spec.keys[1])
-    if not (bar and slot) or spec.keys[1]:find("Currency$") then return y end
-    local bottom, details = P.DataTextsSourcePicker.BuildDetails(env.ctx, row.frame, bar, slot, env.sectionId, y - 4,
-        Width(env))
-    for _, entry in ipairs(details or {}) do row.widgets[#row.widgets + 1] = entry.widget end
-    return bottom
-end
-
 ------------------------------------------------------------------ module data options
 local function MenuButton(env, row, label, key, open)
     local button
@@ -211,7 +199,7 @@ local function HideWhen(env, row, spec)
 end
 
 Editors.EDITORS = {
-    ownStyle = OwnStyle, position = Position, sourcePicker = P.DataTextsPlaces.Build, brokerPicker = SourceDetails, currencyPicker = SourceDetails,
+    ownStyle = OwnStyle, position = Position, sourcePicker = P.DataTextsPlaces.Build,
     crestCurrencyMenu = CrestCurrencies, seasonStagesMenu = SeasonStages, suppliesPicker = Supplies, hideWhen = HideWhen,
     goldRow = Gold, placeName = PlaceName,
 }

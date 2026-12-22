@@ -380,6 +380,35 @@ assert(list.sourceLink:IsVisible() and not list.clock[1]:IsVisible(), "wrong sou
 Click(list.sourceLink)
 assert(P.DataTextsRegistry.Bar() == nil and not UI().dataTextLooks.active, "bag medallion did not open the shared setting")
 assert(M.Undo())
+-- A place offers the chooser of its own data once; data without one leaves no gap.
+do
+    local sources, saved, bare = P.Suite.DataTextSourceIndex, Get("bar1Slot1"), nil
+    local choosers = { broker = "Choose loaded broker", currency = "Choose discovered currency",
+        travel = "Choose dungeon portals", portals = "Choose dungeon portals" }
+    local function Shown(frame, text)
+        if not frame:IsVisible() then return 0 end
+        local label = frame.GetObjectType and frame:GetObjectType() == "Button" and P.HM.GetControlLabel(frame)
+        local count = label and label:GetText() == text and 1 or 0
+        for _, child in ipairs({ frame:GetChildren() }) do count = count + Shown(child, text) end
+        return count
+    end
+    for _, key in ipairs({ "friends", "currency", "broker", "travel", "portals", "friends", "currency" }) do
+        assert(P.S.Set(ID, "bar1Slot1", sources[key]))
+        SetScope("bar1")
+        Places(1)
+        M.Refresh(UI().ctx)
+        local portals = key == "travel" or key == "portals"
+        local own = not (portals and P.Suite.Client.isForever) and choosers[key]
+        for _, text in pairs(choosers) do
+            assert(Shown(UI().inspector, P.Tr(text)) == (text == own and 1 or 0), key .. " place: wrong button " .. text)
+        end
+        local height = mod.allSettings.Current(UI()).rowByKey.bar1Slot1.height
+        bare = bare or height
+        assert(own and height > bare or height == bare, key .. " place: wrong room for its button")
+    end
+    assert(P.S.Set(ID, "bar1Slot1", saved) and M.SyncExternalHistoryState())
+    M.Refresh(UI().ctx)
+end
 SetScope("bar1")
 list = Places(1)
 local first, second = list.slots[1], list.slots[2]

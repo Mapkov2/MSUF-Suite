@@ -246,6 +246,11 @@ local function SourceOptions(env, row, list, bar, slot, offset)
     list.remove = remove
     offset = offset + 32
     local link = SourceLink(env, row, list, bar, slot, offset)
+    -- The rows below hold only a loaded broker's name and a currency's ID.
+    local choose = Picker.BuildDetails(env.ctx, row.frame, bar, slot, env.sectionId, 0, env.controlWidth)
+    choose:ClearAllPoints()
+    choose:SetPoint("TOPLEFT", list.host, "BOTTOMLEFT", 0, -offset)
+    row.widgets[#row.widgets + 1] = choose
     local clock = {}
     for _, key in ipairs({ "clock24Hour", "clockSeconds", "clockSource" }) do
         local data = P.RuleRow("suite_dataTexts", ID, P.catalog[ID].rules[key], nil, "suite_dataTexts_clock")
@@ -268,6 +273,7 @@ local function SourceOptions(env, row, list, bar, slot, offset)
         holder:SetShown(current == "clock")
         local height = list.host:GetHeight()
         row.height = height + offset + (current == "clock" and extra or 0) + link() + 6
+            + (choose:IsShown() and choose:GetHeight() + 6 or 0)
         row.frame:SetHeight(row.height)
     end)
     return -list.host:GetHeight() - offset

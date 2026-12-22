@@ -79,8 +79,8 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
             { K("bar*Slot#"), BAR, data, basics = true, presence = true, off = 1, editor = "sourcePicker" },
             { K("bar*Slot#Hidden"), BAR, data, noControl = true },
             { K("bar*Slot#LabelMode"), BAR, data, editor = "placeName" },
-            { K("bar*Slot#Broker"), BAR, details, basics = true, editor = "brokerPicker", sources = "broker", hint = "H11" },
-            { K("bar*Slot#Currency"), BAR, details, basics = true, editor = "currencyPicker", sources = "currency", hint = "H12" },
+            { K("bar*Slot#Broker"), BAR, details, basics = true, sources = "broker", hint = "H11" },
+            { K("bar*Slot#Currency"), BAR, details, basics = true, sources = "currency", hint = "H12" },
             { K("bar*Slot#Stat"), BAR, details, basics = true, sources = "secondaryStat", hint = "H15" },
         }
         rows[#rows + 1] = { "menu",
