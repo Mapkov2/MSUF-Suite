@@ -600,7 +600,13 @@ local function Show(state, unit, kind, target)
                         if allowed and allowed < record.want[name] and (record.made[name] or 0) >= allowed then Ramp(record) end
                     end
                 end
-                for index, slot in ipairs(record.slots) do slot.anchor:SetShown(shown and c.fixed and index <= #c.rows) end
+                for index, slot in ipairs(record.slots) do
+                    local on = shown and c.fixed and index <= #c.rows
+                    -- Filter.RepaintArt passes by a hidden row: it takes the current art when it returns.
+                    local texture = on and slot.artID and plan.spellArt[slot.artID]
+                    if texture and slot.art ~= texture and Accessible(slot.texture) then Filter.MissingArt(slot, texture) end
+                    slot.anchor:SetShown(on)
+                end
             end
             record.unit, record.shown = shown and unit or nil, shown
         end

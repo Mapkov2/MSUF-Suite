@@ -1264,6 +1264,36 @@ do
         loaded = 54321
         D.SpellDataLoaded(nil, "SPELL_DATA_LOAD_RESULT", 34914, true)
         assert(Seen(54321) == 2 and reads[34914] == 6, "retained art prevented the override from loading")
+        -- The art changes while the plate is not the target: its hidden row takes it on the next selection.
+        local uf = Plate()
+        first, uf.unit, targetUnit = #frames + 1, "nameplate3", "nameplate3"
+        D.TargetChanged(uf)
+        assert(Seen(54321) == 1, "a selected plate did not take the current art")
+        targetUnit = "nameplate4"
+        D.TargetChanged(nil)
+        loaded = 777
+        Configure(config, true)
+        local made = #frames
+        targetUnit = "nameplate3"
+        D.TargetChanged(uf)
+        assert(Seen(777) == 1 and #frames == made, "a plate selected again kept the outdated art")
+        local access, icon = 0
+        for i = first, #frames do
+            local tex = frames[i]
+            local args = rawget(tex, "SetTextureArgs")
+            if tex.drawLayer == "BACKGROUND" and args and args[1] == 777 then icon = tex end
+        end
+        local can = icon.CanBeAccessedInContext
+        icon.CanBeAccessedInContext = function(self) access = access + 1 return can(self) end
+        for _ = 1, 20 do
+            targetUnit = "nameplate4"
+            D.TargetChanged(nil)
+            targetUnit = "nameplate3"
+            D.TargetChanged(uf)
+        end
+        icon.CanBeAccessedInContext = can
+        assert(access == 0, "unchanged slot checked texture accessibility " .. access .. " times")
+        targetUnit = nil
         C_Spell.GetSpellTexture = original
         Configure({ auraDisplayEnabled = false })
     end
