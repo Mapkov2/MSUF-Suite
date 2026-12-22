@@ -622,6 +622,45 @@ do
     assert(navigation.selected.x == .3 and navigation.selected.y == .4, "RestedXP lost a new step while its arrow stayed visible")
     hooksecurefunc, context.Coalesce = originalHook, originalCoalesce
 end
+-- The saved waypoint lists edit the store the map draws: every edit reaches the pins at once and is announced once.
+do
+    local tools, stored = Suite.ToolListWindow, Suite.WaypointPoints
+    local store, announced, open, edit, confirm = { points = {} }, 0, nil, nil, nil
+    Suite.CharacterData = function() return store end
+    Suite.BlizzardText = function(_, fallback) return fallback end
+    Suite.Confirm = function(_, question) confirm = question.callback end
+    Suite.ToolListWindow = { Refresh = function() end, Open = function(_, spec) open = spec end,
+        Edit = function(_, spec) edit = spec end }
+    EventRegistry.TriggerEvent = function(_, event)
+        assert(event == "MSUF_Suite.SavedWaypointsChanged")
+        announced = announced + 1
+    end
+    C_Map.GetMapInfo = function() return { name = "Zone" } end
+    for _, file in ipairs({ "Waypoints", "WaypointLists" }) do
+        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+    end
+    local lists = modules.waypointLists
+    lists.config, lists.active = { superTrack = true }, true
+    navigation.owner, world.map, config.minimapPins = module, 84, true
+    navigation.RefreshMap(module)
+    local function Check(count, edits, action)
+        assert(#store.points == count and #module.mapPoints == count and announced == edits,
+            action .. " in the saved waypoint lists left the map pins stale")
+    end
+    Check(0, 0, "nothing")
+    lists:Open()
+    open.actions[1].run()
+    assert(edit.onSave(lists, "Here") and edit.onSave(lists, "Route"))
+    Check(1, 1, "a save")
+    open.actions[3].run()
+    assert(edit.onSave(lists, "/way 84 51 52 Near"))
+    open.actions[1].run()
+    Check(2, 2, "an import")
+    open.actions[5].run(lists, open.rows()[1])
+    confirm()
+    Check(1, 3, "a removal")
+    Suite.ToolListWindow, Suite.WaypointPoints = tools, stored
+end
 -- The sleeping bag follows quest progress rather than arrival or mere turn-in.
 do
     local guide = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationSleepingBag.lua"))

@@ -164,10 +164,7 @@ suite.ToolListWindow = {
     Refresh = function() end,
 }
 C_Map.GetMapInfo = function(id) return { name = "Zone " .. id } end
-EventRegistry = { TriggerEvent = function(_, event)
-    assert(event == "MSUF_Suite.SavedWaypointsChanged")
-    changes = changes + 1
-end }
+suite.Navigation = { Parse = function() return nil end, Changed = function() changes = changes + 1 end }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua"))("MSUF_Suite_QualityOfLife",
     { NS = { InCombat = function() return combat end }, Suite = suite })
 module.active = true

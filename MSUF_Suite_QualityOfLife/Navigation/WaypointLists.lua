@@ -28,7 +28,7 @@ end
 
 local function PointsChanged()
     S.ToolListWindow.Refresh(M)
-    EventRegistry:TriggerEvent("MSUF_Suite.SavedWaypointsChanged")
+    S.Navigation.Changed()
 end
 
 local function SavePoint(point)
