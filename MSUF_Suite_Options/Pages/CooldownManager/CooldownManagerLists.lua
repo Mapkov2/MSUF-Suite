@@ -617,8 +617,8 @@ local function CopyEntry(lists, spec, slot, key)
     local slots = lists.specs[spec] or {}
     lists.specs[spec] = slots
     local list = slots[slot]
-    if not list and SpecDefaults(spec)
-        and (slot == "ess" or slot == "uti" or slot == "buf" or slot == "bar") then
+    if not list and (slot == "def" or SpecDefaults(spec)
+        and (slot == "ess" or slot == "uti" or slot == "buf" or slot == "bar")) then
         list = { inherit = true }
     end
     list = list or {}

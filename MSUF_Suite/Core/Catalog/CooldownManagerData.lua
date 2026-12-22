@@ -236,7 +236,7 @@ local function CleanSpecs(data, out)
                         -- Cross-spec additions inherit that spec's live defaults.
                         -- A manual reorder/import materializes an ordinary list.
                         if list.inherit == true and (slotKey == "ess" or slotKey == "uti"
-                            or slotKey == "buf" or slotKey == "bar") then clean.inherit = true end
+                            or slotKey == "def" or slotKey == "buf" or slotKey == "bar") then clean.inherit = true end
                         cleanSlots[slotKey] = clean
                         any = true
                     end

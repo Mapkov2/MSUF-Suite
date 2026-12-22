@@ -325,7 +325,7 @@ local function Claims(context)
         local list, explicit = ListOf(context, def)
         if explicit then Claim(context, list, def.key) end
     end
-    local list, explicit = ListOf(context, CDM.SLOTS[CDM.SLOT_INDEX.def])
+    local list, explicit = ListOf(context, CDM.SLOTS[CDM.SLOT_INDEX.def], true)
     if not explicit and context.config[CDM.KEYS.def.on] then Claim(context, list, "def") end
     for _, def in ipairs(CDM.SLOTS) do
         local list, explicit = ListOf(context, def, true)

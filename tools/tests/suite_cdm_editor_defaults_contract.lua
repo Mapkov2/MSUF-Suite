@@ -57,6 +57,8 @@ local off = Parity(nil, false, false)
 assert(off ~= first and off.bars.ess[1].key == 'b101', 'bar enable state retained stale default claims')
 Parity({specs={[71]={ess={'b101'}}}, hidden={[71]={b101=true}}}, false, true)
 Parity({specs={[71]={ess={'s133',inherit=true}}}}, true, true)
+local copied = Parity({specs={[71]={def={'s133',inherit=true}}}}, false, true)
+assert(copied.bars.def[1].key == 'b101' and copied.bars.def[#copied.bars.def].key == 's133', 'a copied entry replaced the default defensives')
 Parity({specs={[71]={ess={}}}, replace={[71]={ess=true}}}, true, true)
 config[CDM.KEYS.c1.shareContents], config[CDM.KEYS.c1.kind] = true, CDM.KIND.COOLDOWN
 C.views.c1.shareContents, C.views.c1.kind = true, CDM.KIND.COOLDOWN

@@ -83,6 +83,18 @@ rows[spec], rows[others[1]] = true, nil
 Check(not CopyInherits("s133"), "a copy to a spec without a profile row inherited spec defaults")
 rows[others[1]] = true
 Check(CopyInherits("s133"), "a copy to a spec with a profile row no longer inherits its defaults")
+-- Defensives start from the class preset whatever the profile option says.
+for _, option in ipairs({ true, false }) do
+    Reset()
+    assert(S.SetMany(ID, { raidEssentials = option }))
+    assert(Page.AddEntry("def", "s133", CDM.FAMILY.COOLDOWN))
+    assert(Page.CopyToSpecs("def", "s133"))
+    local copy = Lists().specs[others[1]].def
+    Check(#copy == 1 and copy[1] == "s133" and copy.inherit == true, "a copy to an unedited Defensives bar replaced its default spells")
+    assert(S.SetMany(ID, { listsData = CDM.Codec.EncodeLists({ specs = { [spec] = { def = { "s133" } }, [others[1]] = { def = {} } } }) }))
+    assert(Page.CopyToSpecs("def", "s133"))
+    Check(not Lists().specs[others[1]].def.inherit, "a copy brought the default spells back to an emptied Defensives bar")
+end
 Reset()
 
 print("CDM lists profile row: " .. checks .. " checks passed")

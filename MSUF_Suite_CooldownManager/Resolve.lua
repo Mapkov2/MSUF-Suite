@@ -352,7 +352,7 @@ local function Claim(specLists, presets)
         local explicitPass = not defaultsOnly
         if defaultsOnly then
             local i = CDM.SLOT_INDEX.def
-            local list, explicit = ListOf(i, specLists, presets)
+            local list, explicit = ListOf(i, specLists, presets, true)
             local view = C.views.def
             if list and not explicit and view and view.on then
                 ClaimList(list, "def", KIND_FAMILY[KindOf(i)])

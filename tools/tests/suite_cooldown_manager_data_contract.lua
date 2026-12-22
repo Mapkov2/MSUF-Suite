@@ -1310,6 +1310,14 @@ C.state.preview=false
 SetLists({def={}})
 plans=Resolve.Build()
 Bars("empty list",{def="",ess="b101,s9001,b105",uti="b112,b113,b114"})
+-- An entry copied from another specialization joins the preset; removed and
+-- otherwise placed preset spells stay away.
+SetLists({def={"i7001",inherit=true}})
+plans=Resolve.Build()
+Bars("copied list",{def="b113,s342245,b105,b114,i7001",ess="b101,s9001",uti="b112"})
+SetLists({def={"i7001",inherit=true},c1={"b114"}},{b105=true})
+plans=Resolve.Build()
+Bars("copied list, claimed and hidden",{def="b113,s342245,i7001",c1="b114"})
 -- The hidden set removes preset entries (Defensives and the racial); a
 -- hidden Blizzard entry does not fall back to its own bar.
 SetLists(nil,{b113=true,s342245=true,s28730=true})
