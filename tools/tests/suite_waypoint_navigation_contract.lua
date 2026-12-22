@@ -498,6 +498,7 @@ local canvas = Frame(WorldMapFrame)
 function WorldMapFrame:GetCanvas() return canvas end
 function WorldMapFrame:GetMapID() return world.map end
 function WorldMapFrame:GetCanvasScale() return 1 end
+function WorldMapFrame:GetPinFrameLevelsManager() return { GetValidFrameLevel = function() return 2017 end } end
 function WorldMapFrame:OnMapChanged() end
 function WorldMapFrame:OnCanvasScaleChanged() end
 function WorldMapFrame:OnCanvasSizeChanged() end
