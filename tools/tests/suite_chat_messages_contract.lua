@@ -992,6 +992,50 @@ do
     chat.MessagesDisable()
 end
 
+-- "Only roll results": Blizzard asks its filters in the order they were added, and the first one that rewrites a line
+-- hands the rewritten text on. The roll filter must see the raw line, whichever option came first.
+do
+    local prior, ordered = ChatFrameUtil, {}
+    ChatFrameUtil = {
+        AddMessageEventFilter = function(event, filter)
+            ordered[event] = ordered[event] or {}
+            table.insert(ordered[event], filter)
+        end,
+        RemoveMessageEventFilter = function(event, filter)
+            for index, known in ipairs(ordered[event]) do
+                if known == filter then table.remove(ordered[event], index) return end
+            end
+            error("a filter was removed twice from " .. event)
+        end,
+    }
+    LOOT_ROLL_NEED_SELF, LOOT_ROLL_YOU_WON = "You have selected Need for: %s", "You won: %s"
+    IsInInstance = function() return true, "party" end
+    config.saveHistory, config.allTimestamps, config.rollResults = false, false, false
+    local chat, module = LoadChat(nil)
+    assert(loadfile(root .. "/MSUF_Suite_Chat/Notices.lua"))("MSUF_Suite_Chat", { NS = NS, Suite = S, Chat = chat })
+    local window = Frame(1)
+    local function Loot(text)
+        for _, filter in ipairs(ordered.CHAT_MSG_LOOT or {}) do
+            local discard, changed = filter(window, "CHAT_MSG_LOOT", text)
+            if discard then return end
+            if discard == false and changed then text = changed end
+        end
+        return text
+    end
+    for _, step in ipairs({ { "both at login", true, true }, { "results only", true, false }, { "stamps second", true, true },
+        { "stamps only", false, true }, { "results second", true, true } }) do
+        config.rollResults, config.allTimestamps = step[2], step[3]
+        chat.MessagesRefresh(module)
+        chat.ApplyMessages(module, window)
+        local stamp = step[3] and "[12:34] " or ""
+        eq(Loot("You have selected Need for: [Gem]"), not step[2] and stamp .. "You have selected Need for: [Gem]" or nil, step[1])
+        eq(Loot("You won: [Gem]"), stamp .. "You won: [Gem]", step[1] .. ", the result")
+    end
+    chat.MessagesDisable()
+    eq(#ordered.CHAT_MSG_LOOT, 0, "a disabled chat kept a loot filter")
+    config.rollResults, ChatFrameUtil = false, prior
+end
+
 -- Whispers in their own tab (whisperMode popout): Blizzard opens or recycles a window and fires the event into it
 -- at once, a frame before Suite.ChatState reports it (FloatingChatFrame.lua). Real Controller, Floating and timers.
 do

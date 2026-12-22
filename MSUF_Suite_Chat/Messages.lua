@@ -36,7 +36,7 @@ local CLASS_CACHE_LIMIT, ITEM_CACHE_LIMIT = 128, 256
 local classTags, senderIcons, itemIcons = {}, {}, {}
 local classFilter, senderIconCount, itemIconCount = false, 0, 0
 local stampSession, stampSerial, stampLabel = nil, 0, ""
-local stampLinkRegistered, urlFilter, verbatimFilter
+local stampLinkRegistered, urlFilter
 -- Keyword highlight: at most MAX_KEYWORDS words of MAX_KEYWORD_BYTES each.
 local MAX_KEYWORDS, MAX_KEYWORD_BYTES = 20, 64
 local DEFAULT_HIGHLIGHT = "ffd100"
@@ -319,7 +319,7 @@ end
 
 -- These events have already been formatted by the client. Their body is the
 -- final line, but SYSTEM has exact-text routing and must use the late path.
-local function FormatVerbatim(frame, _, text, ...)
+function C.FormatVerbatim(frame, _, text, ...)
     local record = hooks[frame]
     if not record or not record.live or record.wakeOnly or not PublicText(text) then return end
     local rendered = Format(text)
@@ -331,9 +331,9 @@ local function RefreshMessageFilters(urls, verbatim)
         SetMessageFilters(URL_EVENTS, LinkMessageBody, urls)
         urlFilter = urls
     end
-    if verbatim ~= (verbatimFilter == true) then
-        SetMessageFilters(VERBATIM_EVENTS, FormatVerbatim, verbatim)
-        verbatimFilter = verbatim
+    if verbatim ~= (C.verbatimFilter == true) then
+        SetMessageFilters(VERBATIM_EVENTS, C.FormatVerbatim, verbatim)
+        C.verbatimFilter = verbatim
     end
 end
 

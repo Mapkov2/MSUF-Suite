@@ -37,6 +37,11 @@ local function InstallRollFilter()
     for _, key in ipairs({ "ALL_PASSED", "WON", "YOU_WON" }) do AddPattern(patterns.result, key) end
     AddPattern(patterns.drop, "STARTED")
     ChatFrameUtil.AddMessageEventFilter("CHAT_MSG_LOOT", RollFilter)
+    -- Filters run in the order they were added, and the patterns only fit a line that is not formatted yet.
+    if C.verbatimFilter then
+        ChatFrameUtil.RemoveMessageEventFilter("CHAT_MSG_LOOT", C.FormatVerbatim)
+        ChatFrameUtil.AddMessageEventFilter("CHAT_MSG_LOOT", C.FormatVerbatim)
+    end
 end
 
 local function CreateToast()
