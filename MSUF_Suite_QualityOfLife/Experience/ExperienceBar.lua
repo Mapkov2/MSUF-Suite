@@ -635,7 +635,9 @@ end
 
 local function Render(self)
     Layout(self)
-    PaintValues(self)
+    local level, current, maximum = XP()
+    if level and self.trackEvents and not self.trackEvents.PLAYER_XP_UPDATE then Track(self, level, current, maximum) end
+    PaintProgressValues(self, level, current, maximum)
     SyncReputationPlacement()
 end
 
@@ -663,8 +665,7 @@ SessionReady = function(self)
     SyncTrack(self)
 end
 
--- Every event of the bar comes here: only the experience events change the
--- session.
+-- Only experience events change the session here.
 XPChanged = function(self, event, unit)
     if event == "PLAYER_XP_UPDATE" and unit and unit ~= "player" then return end
     if event == "PLAYER_LEVEL_UP" and self.playedActive and Finite(unit) and unit >= self.playedActive

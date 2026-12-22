@@ -1495,4 +1495,55 @@ do
     assert(#violations == 0, table.concat(violations, "\n"))
 end
 
+-- Returning from Reputation or Honor reconciles session XP earned while XP events were unregistered.
+do
+    local prevHonorLabel = HONOR_LEVEL_LABEL
+    HONOR_LEVEL_LABEL = HONOR_LEVEL_LABEL or "Honor %d"
+    level, xp, maximum = 42, 1000, 10000
+    local bar, barEngine, barEvents = Load("login")
+    barEngine.ReputationProgress = function()
+        return { label = "Honored", current = 500, maximum = 1000, kind = "standing", name = "Test", capped = false }
+    end
+    barEngine.HonorProgress = function() return 250, 1000, 10 end
+    bar.config.showSession = true
+    bar.config.track = 2
+    bar:Refresh()
+    assert(not barEvents.PLAYER_XP_UPDATE, "reputation track kept XP events")
+    local previousXP, samples = UnitXP, 0
+    UnitXP = function(unit)
+        samples = samples + 1
+        return previousXP(unit)
+    end
+    for _ = 1, 20 do bar:Refresh() end
+    assert(samples == 20, "unchanged reputation sampled XP more than once per refresh")
+    xp = xp + 150
+    bar.config.track = 1
+    bar:Refresh()
+    assert(samples == 21, "returning from reputation did not reuse the XP sample")
+    assert(bar.session.gained == 150 and bar.sessionText.text == "Session +150",
+        "returning from reputation showed stale session XP: " .. tostring(bar.session.gained))
+    xp = xp + 1
+    barEvents.PLAYER_XP_UPDATE(bar, "PLAYER_XP_UPDATE", "player")
+    assert(bar.session.gained == 151 and bar.sessionText.text == "Session +151",
+        "next XP gain double-counted or missed reconciled session XP")
+    bar.config.track = 3
+    bar:Refresh()
+    assert(not barEvents.PLAYER_XP_UPDATE, "honor track kept XP events")
+    samples = 0
+    for _ = 1, 20 do bar:Refresh() end
+    assert(samples == 20, "unchanged honor sampled XP more than once per refresh")
+    xp = xp + 200
+    bar.config.track = 4
+    bar:Refresh()
+    assert(samples == 21, "returning from honor did not reuse the XP sample")
+    assert(bar.session.gained == 351 and bar.sessionText.text == "Session +351",
+        "returning from honor to automatic showed stale session XP")
+    xp = xp + 1
+    barEvents.PLAYER_XP_UPDATE(bar, "PLAYER_XP_UPDATE", "player")
+    assert(bar.session.gained == 352 and bar.sessionText.text == "Session +352", "automatic counted the wrong XP gain")
+    UnitXP = previousXP
+    bar:Disable()
+    HONOR_LEVEL_LABEL = prevHonorLabel
+end
+
 print("suite_xp_bar_contract: OK")
