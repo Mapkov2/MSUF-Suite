@@ -1,17 +1,6 @@
--- The All nameplates tab (NameplatesLooks.lua, NameplatesWorkspace.lua, NameplatesMultiPreview.lua,
--- NameplatesTopBar.lua) on the real host:
---   1. the first visit opens Enemy, then All nameplates: tabs All, Enemy, Neutral, Friendly, Friendly NPC; the look column and
---      every plate type at once, no parts list or settings; the module switch at the edge with Layout left of it,
---      Reset and Copy only on a plate type;
---   2. the cards: Current look, MSUF Default, Modern Dark, Candies, MSUF Blizzard, Blizzard (setup presets read through
---      the preset reader; a layout the client lacks gives no card); a look writes appearance only;
---   3. every card applies as one undo step "All nameplates, Look: <card>", is marked, and undoes; Current look
---      brings back the first values;
---   4. every friendly tile applies as one undo step, is the only one marked, and undoes; own changes mark none;
---   5. the preview: seven labelled plates, a click opens that plate type's tab; "For all nameplates" opens the
---      Whole nameplate part; a jump leaves the tab;
---   6. the Layout orders (8.0 host): looks and preview never overlap, the preview stands first when the order
---      puts it first; narrow, the cards drop to one column inside the look column.
+-- All nameplates on the real host (NameplatesLooks.lua, NameplatesWorkspace.lua, NameplatesMultiPreview.lua, NameplatesTopBar.lua).
+-- Check tabs and controls, setup presets, card and tile selection, undo, Classic placement and Current look.
+-- Check preview navigation, both Layout orders and card wrapping in a narrow column.
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
 local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
@@ -650,6 +639,7 @@ if classic then
     page:Refresh(true)
     local ring = page.cards[2].picture.scene.plates[1].sample.levelRing
     Check(not (ring and ring.disc:IsShown()), "after Classic the MSUF Default card still shows the elite ring")
+    Check(P.Set(ID, "enemyBorderSize", 2) and P.Get(ID, "enemyBorderSize") == 2, "could not edit the Classic border")
     Click(page.cards[2])
     Check(Same(kept), "leaving Classic did not restore the previous base fill, centering and level")
     -- After a /reload, or on a second copy of the page (a maximized menu), the profile still knows them, Undo included.
@@ -676,6 +666,20 @@ if classic then
     Click(page.cards[2])
     Check(P.Get(ID, "enemyLevelAnchor") == 7 and P.Get(ID, "enemyCenterName") == true,
         "page reset leaked beforeClassic into a later named look")
+    -- Undo bypasses the card writer in both directions.
+    Check(P.Set(ID, "enemyLevelOffsetX", 0), "could not reset enemyLevelOffsetX to 0")
+    Click(page.cards[#page.cards])
+    Check(P.Get(ID, "enemyLevelOffsetX") == 13, "first Classic pick did not set offset 13")
+    Check(M.Undo() and P.Get(ID, "enemyLevelOffsetX") == 0, "undo of first Classic did not restore 0")
+    Check(P.Set(ID, "enemyLevelOffsetX", 23), "could not edit enemyLevelOffsetX to 23")
+    Click(page.cards[#page.cards])
+    Check(P.Get(ID, "enemyLevelOffsetX") == 13, "second Classic pick did not set offset 13")
+    Click(page.cards[2])
+    Check(P.Get(ID, "enemyLevelOffsetX") == 23,
+        "leaving second Classic restored stale pre-undo offset: " .. tostring(P.Get(ID, "enemyLevelOffsetX")))
+    Check(M.Undo() and P.Get(ID, "enemyLevelOffsetX") == 13, "undo of MSUF Default did not return to 13")
+    Click(page.cards[2])
+    Check(P.Get(ID, "enemyLevelOffsetX") == 23, "leaving Classic after Undo lost the player's level offset")
     Click(page.cards[1])
 end
 -- The review's case: Candies kept the cast text X, the health width and a raid marker the player turned off.
