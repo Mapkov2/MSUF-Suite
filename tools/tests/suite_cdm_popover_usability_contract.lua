@@ -628,6 +628,33 @@ function tests.TABS()
     Fire(pop.rows.timeText.reset, "OnClick")
     assert(pop.rows.timeText.off.active and Page.SpellField("b2", "timeText") == 3)
 end
+-- The reset question clears only the choices it asked about.
+function tests.RESET()
+    local P, answer = world.P, nil
+    local confirm = P.Confirm
+    P.Confirm = function(_, _, accept) answer = accept end
+    local pop = Fresh()
+    assert(Page.SetSpellField(key, "readyAlpha", 41))
+    Fire(pop.spec, "OnClick")
+    assert(Page.SetSpellField(key, "readyAlpha", 79))
+    Fire(pop.reset, "OnClick")
+    Fire(pop.all, "OnClick")
+    answer()
+    assert(Page.SpellField(key, "readyAlpha") == 41, "RESET: a question about This spec cleared the choice for All specs")
+    Fire(pop.spec, "OnClick")
+    assert(Page.SpellField(key, "readyAlpha") == 79, "RESET: a refused reset still changed This spec")
+    Fire(pop.reset, "OnClick")
+    local target = Page.targetSpec
+    Page.targetSpec = 63
+    assert(Page.SetSpellField(key, "readyAlpha", 55))
+    answer()
+    assert(Page.SpellField(key, "readyAlpha") == 55, "RESET: the question cleared another specialization's choice")
+    Page.targetSpec = target
+    Fire(pop.reset, "OnClick")
+    answer()
+    assert(Page.SpellField(key, "readyAlpha") == 41, "RESET: accepting must clear This spec only")
+    P.Confirm = confirm
+end
 -- Exercise the tall editor list rather than the compact icon grid. A white
 -- accent must not turn the entire row behind the two light captions white.
 function tests.SKIN()
@@ -676,7 +703,7 @@ function tests.SKIN()
     list.host:Hide()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
-local order = { "SKIN", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

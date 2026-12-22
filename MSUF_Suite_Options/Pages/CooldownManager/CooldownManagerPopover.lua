@@ -564,13 +564,12 @@ local function MoveClick(self)
 end
 local function ResetSpellClick()
     if P.Combat() or not Page.FlushPopoverInputs() or not Page.OwnSpellFields(pop.key) then return end
-    local key = pop.key
+    local key, scope, spec = pop.key, Page.spellSpecScope, Page.Spec()
     local name = Public(pop.entryName) and pop.entryName or key
     P.Confirm("suite.cdm.resetSpell", format(Tr("Reset every option of %s?"), name), function()
+        if Page.spellSpecScope ~= scope or scope and Page.Spec() ~= spec then return end
         if pop.key == key then
-            for _, row in pairs(pop.rows) do
-                if row.edit then row.edit.dirty = nil end
-            end
+            for _, row in pairs(pop.rows) do if row.edit then row.edit.dirty = nil end end
         end
         local ok, reason = Page.ResetSpell(key)
         if not ok then Page.Fail(reason) end
