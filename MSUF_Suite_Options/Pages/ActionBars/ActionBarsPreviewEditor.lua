@@ -171,6 +171,8 @@ function Adapter.OnScope(scope)
     local ui = PreviewUi()
     if not ui then return end
     if dropped or not ui.selectedHandle then ui.selectedHandle = "canvas" end
+    -- A dropped Flyouts part takes its open sample along.
+    if dropped then ui.flyoutSample = false end
     ui.Paint()
     if ui.selectedHandle then Show(ui, ui.selectedHandle) end
     -- Copy and Reset belong to a bar tab (the top bar's shown() runs on refreshes only).

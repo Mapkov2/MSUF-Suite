@@ -673,6 +673,26 @@ do
     config.pushedStyle, config.procGlow = pushed, proc
     view.showAs:ChooseView("default")
 end
+-- Flyouts opens its sample. A bar that holds no flyouts drops the part and the sample, also for the bar after it;
+-- a bar left on Flyouts opens it again.
+do
+    local bars = P.Suite.ActionBarEnum.BAR
+    for _, bar in ipairs({ bars.STANCE, bars.PET }) do
+        ui.barPlaces = nil
+        mod.adapter.SetScope("all")
+        assert(mod.nav.SelectPart("flyouts") and view.flyout:IsShown(), "Flyouts drew no open sample")
+        mod.adapter.SetScope("bar" .. bar)
+        mod.adapter.SetScope("bar1")
+        local _, part = mod.nav.Current()
+        Finding(part == "actionBar" and not view.flyout:IsShown(), "an open flyout stayed drawn on Bar 1 after bar " .. bar)
+    end
+    assert(mod.nav.SelectPart("flyouts"))
+    mod.adapter.SetScope("bar" .. bars.STANCE)
+    mod.adapter.SetScope("bar1")
+    Finding(ui.inspectedKey == "flyouts" and view.flyout:IsShown(), "Bar 1 lost the Flyouts part it was left on")
+    ui.barPlaces = nil
+    mod.adapter.SetScope("bar2")
+end
 -- Bar 10's own actions show their icons.
 local virtualIcon = P.S.ActionBarPreviewVirtualIcon
 P.S.ActionBarPreviewVirtualIcon = function(ordinal) return "icon" .. ordinal, true end
