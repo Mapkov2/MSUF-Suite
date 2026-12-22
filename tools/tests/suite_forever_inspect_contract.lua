@@ -12,7 +12,8 @@ securecallfunction = function(callback, ...)
     end
     return unpack(results, 2, table.maxn(results))
 end
-InCombatLockdown = function() return false end
+local locked, queued = false, {}
+InCombatLockdown = function() return locked end
 local function noop() end
 
 local function Texture(shown)
@@ -36,7 +37,7 @@ local function SideTab(id, checked)
 end
 
 hooksecurefunc = function(target, method, callback)
-    if type(target) == "string" then return end
+    if type(target) == "string" then target, method, callback = _G, target, method end
     local native = target[method]
     target[method] = function(...)
         native(...)
@@ -46,7 +47,7 @@ end
 
 local surfaces, controls = {}, {}
 local ns = {
-    IsCombatLocked = function() return false end,
+    IsCombatLocked = function() return locked end,
     Client = { isForever = true },
     Cosmetics = {
         Fade = function(region) region.alpha = 0; return true end,
@@ -60,10 +61,11 @@ local ns = {
             return surfaces[target]
         end,
         SetActive = function(target, active)
-            if not surfaces[target] then return false end
+            if not surfaces[target] or locked and target.protected then return false end
             surfaces[target].active = active
             return true
         end,
+        SetVisible = function(target, visible) surfaces[target].visible = visible end,
     },
     ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end, ApplyButton = function(button, _, spec)
         if type(button.CreateTexture) ~= "function" or type(button.SetHighlightTexture) ~= "function"
@@ -74,14 +76,18 @@ local ns = {
         return {}
     end },
     IconSkin = { Apply = function() return {} end },
-    Registry = { AddListener = noop, GetSurface = function() return nil end },
+    Registry = { AddListener = noop, GetSurface = function(target) return surfaces[target] end },
     SuiteOwnership = { Owns = function() return false end, Owned = function() return false end },
-    CombatGate = { RunOrDefer = function(_, callback) callback(); return true end, Cancel = noop },
+    CombatGate = { Cancel = noop, RunOrDefer = function(key, callback)
+        if locked then queued[key] = callback; return false, "combat" end
+        callback()
+        return true
+    end },
     GenericWindows = { IsCategoryEnabled = function() return true end },
     CharacterDetails = { Apply = noop, Disable = noop },
     WindowControls = { TrackFocus = function() end, Attach = noop },
     -- InspectPanel tracks its window's opening motion (Rendering/MenuMotion.lua).
-    MenuMotion = { Track = noop },
+    MenuMotion = { Track = noop, Release = noop },
 }
 ns.Safety =assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", ns) or ns.Safety
 for _, file in ipairs({ "AdapterKit", "PaperDollChrome", "InspectPanel" }) do
@@ -116,6 +122,37 @@ assert(pvp.SelectedTexture.shown and not character.SelectedTexture.shown,
 InspectFrame:SetSelectedModeTabByID(3)
 assert(surfaces[guild].active == true and surfaces[pvp].active == false,
     "a native Inspect tab change did not move the selection surface")
+
+-- Tabs can be switched in combat too. The surface is their only selection mark.
+local function CheckSelected(selected, message)
+    for _, tab in ipairs({ character, pvp, guild }) do
+        assert(surfaces[tab].active == (tab == selected), message)
+    end
+end
+local function EndCombat()
+    locked = false
+    for key, callback in pairs(queued) do queued[key] = nil; callback() end
+end
+function InspectSwitchTabs(id) InspectFrame:SetSelectedModeTabByID(id) end
+ns.InspectPanel.Apply()
+locked = true
+InspectSwitchTabs(1)
+CheckSelected(character, "an Inspect tab switched in combat left the mark on the previous tab")
+InspectSwitchTabs(3)
+CheckSelected(guild, "a second Inspect tab switch in combat left the mark on the previous tab")
+EndCombat()
+CheckSelected(guild, "the pass after combat lost the Inspect tab selection")
+-- A protected tab refuses the write in combat; the pass after combat catches up.
+locked, character.protected = true, true
+InspectSwitchTabs(1)
+assert(surfaces[character].active == false, "the Inspect skin wrote to a protected tab in combat")
+EndCombat()
+CheckSelected(character, "a protected Inspect tab kept its old selection after combat")
+character.protected = nil
+ns.InspectPanel.Disable()
+InspectSwitchTabs(3)
+CheckSelected(character, "the released Inspect skin still followed the tabs")
+assert(#reported == 0, "switching Inspect tabs raised: " .. tostring(reported[1]))
 
 -- An older Forever build without PvPTab.
 surfaces = {}

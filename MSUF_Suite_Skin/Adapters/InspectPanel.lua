@@ -18,7 +18,6 @@ local Field = NS.Safety.Field
 local Call = NS.Safety.Call
 local Kit = NS.AdapterKit
 local Fade, Attach = Chrome.Fade, Chrome.Attach
-local Read = NS.Safety.Read
 
 local DEFAULT_OWNER = "blizzardWindows"
 local MODEL_SPEC = Chrome.Spec("card", 6, 0)
@@ -87,26 +86,30 @@ local function SkinModel(state)
     return Attach(state, _G.InspectModelFrame, MODEL_SPEC)
 end
 
-local SkinTabs
-local OnSideTabChecked
-
 -- SidePanelTabButtonMixin:SetChecked shows SelectedTexture for the selected tab
 -- (Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.lua:389-399); the surface
--- follows it, its own art fades.
+-- follows it, its own art fades. A tab can be switched in combat, where the
+-- full pass waits, so the hook moves the selection only.
+local function SyncSideTab(tab)
+    local surface = NS.Registry.GetSurface(tab)
+    if surface and surface.spec == SIDE_TAB_SPEC and surface.visible ~= false then
+        NS.Surface.SetActive(tab, Kit.IsShown(Field(tab, "SelectedTexture")))
+    end
+end
+
 local function SkinSideTab(state, tab)
     if not tab or not Kit.Ensure(state, tab, SIDE_TAB_SPEC) then return false end
-    local selected = Field(tab, "SelectedTexture")
     Fade(state, Field(tab, "Background"))
-    Fade(state, selected)
+    Fade(state, Field(tab, "SelectedTexture"))
     Kit.SuppressVertexAlpha(state, Field(tab, "TabGlow"))
-    NS.Surface.SetActive(tab, Read(selected, "IsShown") == true)
+    SyncSideTab(tab)
     if not checkedHooks[tab] then
-        checkedHooks[tab] = Kit.HookFunction(tab, "SetChecked", OnSideTabChecked)
+        checkedHooks[tab] = Kit.HookFunction(tab, "SetChecked", NS.Safety.Isolated(SyncSideTab))
     end
     return true
 end
 
-SkinTabs = function(state)
+local function SkinTabs(state)
     if not state.active or NS.IsCombatLocked() then return false end
     if NS.Client.isForever then
         local tabs = Field(Field(_G, "InspectFrame"), "ModeTabs")
@@ -188,7 +191,6 @@ NS.InspectPanel = InspectPanel
 
 local function OnSlotUpdated(slot) panel:RefreshSlot(slot) end
 local function OnTabsSwitched() panel:ForActiveOwners("tabs", SkinTabs) end
-OnSideTabChecked = OnTabsSwitched
 
 local function OnPaperDollBackground(model)
     if model == _G.InspectModelFrame then
