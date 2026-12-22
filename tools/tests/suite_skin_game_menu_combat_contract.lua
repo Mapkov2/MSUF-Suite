@@ -141,11 +141,13 @@ end
 -- Blizzard_SharedXML/Mainline/Frame/MainMenuFrameTemplates.xml:
 -- the same white font for normal and hover, a separate disabled font.
 do
-    local native, disabled = {}, {}
+    local native, disabled = { path = "Blizzard.ttf" }, {}
+    function native:GetFont() return self.path, 16, "" end
+    function native:SetFont(path) self.path = path return true end
     GameFontHighlightLarge = native
     function CreateFont()
         return {
-            CopyFontObject = function(self, base) self.base = base end,
+            CopyFontObject = function(self, base) self.base, self.path = base, base and base.path end,
             SetTextColor = function(self, ...) self.color = {...} end,
         }
     end
@@ -155,7 +157,7 @@ do
     function sample:GetNormalFontObject() return self.normal end
     function sample:GetHighlightFontObject() return self.highlightFont end
     function sample:SetNormalFontObject(font)
-        self.normal, self.visibleColor = font, font.color and font.color[1]
+        self.normal, self.visibleColor, self.visiblePath = font, font.color and font.color[1], font.path
     end
     function sample:SetHighlightFontObject(font) self.highlightFont = font end
     local function Direct(slices, normal, hover)
@@ -193,6 +195,29 @@ do
     Flush()
     local external = {}
     sample.highlightFont = external
+    -- The host changes its font without a Skinning setting (FontBridge.lua).
+    do
+        local hostPath, enabled, windows = "First.ttf", NS.DB.enabled, NS.DB.blizzardWindowsEnabled
+        NS.DB.enabled, NS.DB.blizzardWindowsEnabled = true, true
+        NS.DB.typography = { enabled = true, followMSUF = true, applyChat = false }
+        NS.BlizzardFontNames, GetFonts = { "GameFontHighlightLarge" }, function() return { "GameFontHighlightLarge" } end
+        EventUtil = { ContinueOnAddOnLoaded = function() end, ContinueAfterAllEvents = function() end }
+        NS.SuiteCore = function() return { HostBridge = { HostFontPath = function() return hostPath end } } end
+        NS.CharacterDetails, NS.CharacterStats = { RefreshFonts = function() end }, { RefreshFonts = function() end }
+        local client = NS.Client
+        NS.Client = setmetatable({ IsAddOnLoaded = function() return true end }, { __index = client })
+        fixture.Load("Core/Typography.lua")
+        NS.Typography.ApplyConfigured()
+        Flush()
+        hostPath = "Second.ttf"
+        NS.Typography.ApplyConfigured()
+        Flush()
+        Check(native.path == "Second.ttf" and sample.visiblePath == "Second.ttf" and launcher.visiblePath == "Second.ttf",
+            "Esc buttons kept the previous font after the host changed it")
+        Check(sample.highlightFont == external and other.normal == native, "the font change took a foreign button font")
+        NS.Typography.Restore()
+        NS.DB.enabled, NS.DB.blizzardWindowsEnabled, NS.DB.typography, NS.Client = enabled, windows, nil, client
+    end
     NS.GameMenuSkin.Disable(menu, "sample-menu")
     Check(sample.normal == native and sample.highlightFont == external, "button restore replaced a foreign font")
     Check(launcher.normal == native and launcher.highlightFont == native, "launcher restore failed")

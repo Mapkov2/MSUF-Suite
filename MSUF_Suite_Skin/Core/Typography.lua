@@ -16,6 +16,16 @@ local Typography = {
 }
 NS.Typography = Typography
 
+-- Listeners copy font objects (the Escape menu's button font) and must hear of
+-- a new face that no setter announces. nil: Blizzard's own face.
+local appliedFace, toldFace
+local ApplyPass
+
+local function TellFace(key)
+    toldFace = appliedFace
+    NS.Registry.NotifyListeners("typography", key)
+end
+
 -- Deferred jobs resolve the current entry points when they run.
 local function ApplyConfigured()
     Typography.ApplyConfigured()
@@ -159,8 +169,8 @@ function Typography.SetSelection(selection)
     else
         return false
     end
-    Typography.ApplyConfigured()
-    NS.Registry.NotifyListeners("typography", "selection")
+    ApplyPass()
+    TellFace("selection")
     return true
 end
 
@@ -314,7 +324,7 @@ local function ScheduleStartupSettle()
     end, "PLAYER_ENTERING_WORLD")
 end
 
-function Typography.ApplyConfigured()
+ApplyPass = function()
     if not NS.DB or not NS.DB.typography then
         return false, "uninitialized"
     end
@@ -329,6 +339,7 @@ function Typography.ApplyConfigured()
     if not path then
         RestoreTracked(Typography.fontStates)
         RestoreTracked(Typography.directStates)
+        appliedFace = nil
         Typography.appliedCount = 0
         Typography.directCount = 0
         Typography.lastError = "invalid-path"
@@ -340,6 +351,7 @@ function Typography.ApplyConfigured()
     RestoreTracked(Typography.directStates)
     local fonts = ApplyFontObjects(path)
     local direct = ApplyDirect(path)
+    appliedFace = fonts > 0 and NormalizePath(path) or nil
     Typography.appliedCount = fonts
     Typography.directCount = direct
     if fonts > 0 then
@@ -354,6 +366,12 @@ function Typography.ApplyConfigured()
     return fonts > 0, Typography.lastError
 end
 
+function Typography.ApplyConfigured()
+    local applied, reason = ApplyPass()
+    if appliedFace ~= toldFace then TellFace("face") end
+    return applied, reason
+end
+
 function Typography.Restore()
     if NS.IsCombatLocked() then
         NS.CombatGate.RunOrDefer("typography:restore", Restore)
@@ -361,6 +379,7 @@ function Typography.Restore()
     end
     local restored = RestoreTracked(Typography.fontStates)
         + RestoreTracked(Typography.directStates)
+    appliedFace = nil
     Typography.appliedCount = 0
     Typography.directCount = 0
     Typography.lastError = nil
@@ -377,8 +396,8 @@ local function SetValue(key, value)
         return false
     end
     NS.DB.typography[key] = value
-    Typography.ApplyConfigured()
-    NS.Registry.NotifyListeners("typography", key)
+    ApplyPass()
+    TellFace(key)
     return true
 end
 
