@@ -1,7 +1,6 @@
 local _, NS = ...
 
--- Purpose-built clean-room skins for visually unique Blizzard windows
--- which cannot be completed by the conservative catalog traversal alone.
+-- Dedicated skins for Blizzard windows that need more than the standard catalog pass.
 -- Exact fields were verified against Gethe/wow-ui-source upstream/ptr at
 -- a1f5e990cb945b0586a26789fa56bdc6c5331e89:
 --
