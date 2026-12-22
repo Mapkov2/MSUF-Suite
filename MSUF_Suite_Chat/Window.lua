@@ -671,12 +671,14 @@ local function HideVisual(visual)
     if visual.tabFill then
         visual.tabFill:Hide()
         for _, edge in ipairs(visual.tabEdges) do edge:Hide() end
+        if visual.tabEdges.ring then visual.tabEdges.ring:Hide() end
     end
     if visual.sidebar then visual.sidebar:Hide() end
     if visual.sidebarFrame then visual.sidebarFrame:Hide() end
     if visual.copyButton then visual.copyButton:Hide() end
     if visual.input then visual.input:Hide() end
     if visual.inputEdges then for i = 1, 4 do visual.inputEdges[i]:Hide() end end
+    if visual.inputEdges and visual.inputEdges.ring then visual.inputEdges.ring:Hide() end
 end
 
 -- Hides the suite layers of one window and hands its chrome back.

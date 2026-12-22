@@ -80,6 +80,7 @@ local function Texture()
     function texture:IsIgnoringParentAlpha() return self.ignoreParent == true end
     function texture:Show() self.shown = true end
     function texture:Hide() self.shown = false end
+    function texture:GetParent() return self.owner end
     textures[#textures + 1] = texture
     return texture
 end
@@ -2129,6 +2130,51 @@ do
     module.active = false
     module:Disable()
     assert(nativeTimestamps == "[%H:%M]", "disabling chat did not restore native timestamps")
+end
+-- Disabling Chat must hide shaped tab and input outline rings as well as fills.
+do
+    local prevShape, prevSkin = NS.Shape, NS.Skin
+    local geo = { path = "rounded.tga", slice = { 4, 4, 4, 4 }, border = { path = "ring.tga", slice = { 4, 4, 4, 4 } } }
+    NS.Shape = {
+        Family = function() return "rounded" end,
+        Strength = function() return 2 end,
+        Size = function() return 2 end,
+        Lean = function() return 1 end,
+        IsExplicit = function() return true end,
+    }
+    NS.Skin = {
+        GetWindowShape = function() return geo end,
+        GetOwnedControlGeometry = function() return geo end,
+        ShapeOwnedTexture = function(tex, g) tex.shapeGeometry = g end,
+        MaskOwnedWindow = function(_, mask, g) return { active = g ~= nil, geometry = g } end,
+        PaintRoundedWindowOutline = function(frame, art) return art or Frame("RoundedOutline") end,
+    }
+    local prevTabInd, prevTabPanel, prevTabBorder, prevInputPanel, prevInputAlpha, prevBorderSize, prevBorderAlpha =
+        module.config.tabIndividualPanels, module.config.tabPanel, module.config.tabBorderSize,
+        module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha
+    module.config.tabIndividualPanels, module.config.tabPanel, module.config.tabBorderSize = true, true, 2
+    module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha = true, 80, 2, 80
+    module.active = true
+    module:Enable()
+    local vis = module.visuals[ChatFrame1]
+    assert(vis and vis.tabEdges and vis.tabEdges.ring and vis.tabEdges.ring:IsShown(),
+        "rounded tab outline ring must show when Chat is enabled")
+    assert(vis.inputEdges and vis.inputEdges.ring and vis.inputEdges.ring:IsShown(),
+        "rounded input outline ring must show when Chat is enabled")
+    module.active = false
+    module:Disable()
+    assert(not vis.tabEdges.ring:IsShown(), "disabling Chat left the shaped tab outline ring shown")
+    assert(not vis.inputEdges.ring:IsShown(), "disabling Chat left the shaped input outline ring shown")
+    module.active = true
+    module:Enable()
+    assert(vis.tabEdges.ring:IsShown() and vis.inputEdges.ring:IsShown(),
+        "re-enabling Chat did not repaint shaped tab and input outline rings")
+    module.active = false
+    module:Disable()
+    module.config.tabIndividualPanels, module.config.tabPanel, module.config.tabBorderSize = prevTabInd, prevTabPanel, prevTabBorder
+    module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha =
+        prevInputPanel, prevInputAlpha, prevBorderSize, prevBorderAlpha
+    NS.Shape, NS.Skin = prevShape, prevSkin
 end
 -- Every runtime file starts with the shared private-table header, and
 -- Suite-created regions go through the shared S.CreateTexture/S.CreateFontString.
