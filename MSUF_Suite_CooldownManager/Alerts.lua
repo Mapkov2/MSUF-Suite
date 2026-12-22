@@ -394,7 +394,7 @@ end
 -- screens. Out of combat only; in combat it waits for FlushPending. Values
 -- that resolved to no file are tried again on the next cold sync, not on
 -- every pending flush (keepFailed): they would hold `pending` forever.
-function Alerts.SyncAuraSounds(keepFailed)
+function Alerts.SyncAuraSounds(keepFailed, combatStart)
     Alerts.released = false
     if not keepFailed then wipe(failed) end
     local add, remove = C_UnitAuras.AddAuraSound, C_UnitAuras.RemoveAuraSound
@@ -410,9 +410,8 @@ function Alerts.SyncAuraSounds(keepFailed)
     Alerts.pending = false
     wipe(want)
     local state = C.state
-    -- Inside the quiet window every registration is dropped and comes back
-    -- when the window ends, so a loading screen cannot replay gain sounds.
-    local wait = (state.soundQuietUntil or 0) - GetTime()
+    -- Only native registrations can resume early, before combat blocks them.
+    local wait = combatStart and 0 or (state.soundQuietUntil or 0) - GetTime()
     if not state.muteSounds and wait <= 0 then
         local channel = Channel()
         for _, plan in pairs(C.plans) do
@@ -448,6 +447,11 @@ function Alerts.SyncAuraSounds(keepFailed)
         if not want[key] then failed[key] = nil end
     end
     if wait > 0 and not state.muteSounds then Arm(wait) end
+end
+
+function Alerts.CombatStart()
+    if not armed or Alerts.released then return end
+    Alerts.SyncAuraSounds(nil, true)
 end
 
 function Alerts.ReleaseAll()

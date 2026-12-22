@@ -2283,6 +2283,24 @@ assert(SoundCount()==0 and timerCount==1,"quiet window drops registrations and w
 NOW=NOW+2.2
 RunTimers()
 assert(SoundCount()==1,"back after the quiet window")
+-- Entering combat during the loading-screen silence restores aura sounds before lockdown.
+C.state.soundQuietUntil=NOW+2
+Alerts.SyncAuraSounds()
+assert(SoundCount()==0 and timerCount==1,"quiet window dropped registrations before combat")
+NOW=NOW+1
+Alerts.CombatStart()
+do
+    local kits, speech = played.kits, played.speech
+    Alerts.Ready({key="b41",family=1,name="Fireball",ov={sound="kit:1234",tts=true}})
+    assert(played.kits==kits and played.speech==speech,"early aura registration broke Ready and speech silence")
+end
+COMBAT=true
+NOW=NOW+1.2
+RunTimers()
+assert(SoundCount()==1,"entering combat during the quiet window lost aura sounds for the fight")
+COMBAT=false
+A.FlushPending()
+assert(SoundCount()==1 and Alerts.pending==false,"combat end keeps aura sounds clean")
 C.state.muteSounds=true
 Alerts.SyncAuraSounds()
 assert(SoundCount()==0,"mute drops registrations")

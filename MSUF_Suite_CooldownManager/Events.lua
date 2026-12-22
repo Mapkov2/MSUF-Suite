@@ -593,15 +593,15 @@ local function SeedCategories()
 end
 ------------------------------------------------------------------ combat edges
 local function OnCombatStart()
-    local state = C.state
-    state.inCombat = true
-    if state.assistIcon then C.Effects.RecommendationVisibility() end
+    C.state.inCombat = true
+    if C.state.assistIcon then C.Effects.RecommendationVisibility() end
     C.Preview.HideLabels()
     C.ActionUsableGlows.Repaint()
     C.Preview.Simulate(false)
     C.Effects.CombatChanged(true)
     C.Visibility.CombatChanged()
     C.DisplayRules.Stock()
+    C.Alerts.CombatStart()
     UpdateAssist()
 end
 -- Protected work parked during combat (aura structure, state drivers,
