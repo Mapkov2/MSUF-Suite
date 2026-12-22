@@ -365,6 +365,7 @@ function D.FetchSession(win)
 end
 
 function D.FetchSource(win, guid, creature)
+    if win.previewed then return D.PreviewSpells(win) end
     if win.damageTarget and D.damageTypes[win.meterType] then return D.FilterSource(win, guid, creature) end
     if not (guid or creature) then return nil end
     local source

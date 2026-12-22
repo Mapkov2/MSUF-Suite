@@ -159,6 +159,15 @@ local function SpellSource(player)
     return { combatSpells = spells, maxAmount = top, totalAmount = total }
 end
 
+-- The top player's abilities, one table per kind of meter: the menu sample's breakdown and, on the
+-- screen, a window with Show only my spells (D.FetchSource).
+local topSpells = {}
+function D.PreviewSpells(win)
+    local player = D.countOnly[win.meterType] and CountSource(1) or Source(1)
+    topSpells[player] = topSpells[player] or SpellSource(player)
+    return topSpells[player]
+end
+
 -- "Breakdown open": the breakdown a click on the top player's row opens (Breakdown.lua D.ShowPanel,
 -- D.RenderBreakdown): back arrow, name, the tabs where the meter has them, the spell rows. With Show
 -- only my spells the window always shows it, as the player's own (no back arrow). The window's
@@ -181,7 +190,7 @@ local function Details(win, enabled)
     end
     local player = D.countOnly[win.meterType] and CountSource(1) or Source(1)
     local bd, own = win.bd, D.WantsOwnSpells(win)
-    bd.name, bd.class, bd.view, bd.source = player.name, player.classFilename, "spells", SpellSource(player)
+    bd.name, bd.class, bd.view, bd.source = player.name, player.classFilename, "spells", D.PreviewSpells(win)
     bd.own = own
     if own then bd.name, bd.class = UnitName("player"), UnitClassBase("player") or "" end
     D.ShowPanel(win, false)

@@ -112,7 +112,16 @@ assert(Tick(125, 30) == 2 and Amounts(two) == "17 15 11 10 6" and Value(two) == 
     "the counts did not grow with the clock: " .. Amounts(two))
 assert(Amounts(one):find("^540350 500000 "), "the damage window's amounts changed: " .. Amounts(one))
 assert(S.DamageMeterPreview(false) and not two.previewed and not two.shown, "the Interrupts window stayed on the sample")
-Settings({ w2Type = 1 })
+-- Show only my spells: the windows on the screen show the menu sample's spells, not the last fight's.
+Settings({ w1OwnSpells = true, w2OwnSpells = true })
+local function Spell(win) return win.bdRows[1].nameText.text .. " " .. win.bdRows[1].valueText.text end
+local live, reads = Spell(one), api.source
+assert(S.DamageMeterPreview(true) and Tick(140, 45) == 2)
+assert(Spell(one) == Spell(Menu(1)) and Spell(two) == Spell(Menu(2)) and Spell(one) ~= live,
+    "My spells on the screen is not the menu sample: " .. Spell(one) .. ", " .. Spell(two))
+assert(api.source == reads, "the sample read live spells")
+assert(S.DamageMeterPreview(false) and Spell(one) == live and api.source > reads, "My spells did not return to live data")
+Settings({ w1OwnSpells = false, w2OwnSpells = false, w2Type = 1 })
 
 -- Sample players carry the player's realm on the screen too: Show server names shows it, off
 -- D.Short drops it. Edit Mode's sample players carry it the same way (threat: the threat contract).
