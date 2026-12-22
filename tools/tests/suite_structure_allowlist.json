@@ -5742,7 +5742,7 @@
    "file": "MSUF_Suite_Options/Pages/Bags/BagsPreviewFields.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_Options can open before MSUF_Suite_Modules loads EditMode.lua. Use the saved value until its mover exports live coordinates.",
-   "symbol": "P.S.MoverPosition"
+   "symbol": "moverPosition (= P.S.MoverPosition)"
   },
   {
    "file": "MSUF_Suite_Skin/Adapters/MajorWindowsHousing.lua",
