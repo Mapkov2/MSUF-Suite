@@ -568,7 +568,7 @@ function D.UpdateEvents()
     Want("CHALLENGE_MODE_COMPLETED", mythic, D.MythicEnd)
     Want("DAMAGE_METER_COMBAT_SESSION_UPDATED", data, SessionUpdated)
     Want("DAMAGE_METER_CURRENT_SESSION_UPDATED", shown, CurrentUpdated)
-    Want("DAMAGE_METER_RESET", shown or M.compareOpen, Reset)
+    Want("DAMAGE_METER_RESET", true, Reset) -- A hidden window still holds its picked fight.
     Want("ENCOUNTER_START", shown, Encounter)
     Want("ENCOUNTER_END", shown or M.inEncounter or M.overlays, Encounter)
     Want("ADDON_RESTRICTION_STATE_CHANGED", shown, Restriction)

@@ -566,6 +566,19 @@ do
     Settings({ windowCount = 1, w5RaidRows = 0, w5GroupCondition = 1 })
 end
 
+------------------------------------------------------------------ a reset while no window shows
+do
+    f.SetTime(50)
+    D.SelectSession(win, D.SESSION.CURRENT, 7, 65)
+    assert(win.timer.text == "(1:05)", "the picked fight shows no duration")
+    assert(S.ToggleDamageMeterViews() and not win.shown)
+    if f.Registered("DAMAGE_METER_RESET") then f.Event("DAMAGE_METER_RESET") end
+    local fetches = api.fetchID
+    assert(S.ToggleDamageMeterViews() and win.shown)
+    f.RunPaint()
+    assert(not win.sessionID and win.timer.text ~= "(1:05)" and api.fetchID == fetches, "the deleted fight came back with the window")
+end
+
 ------------------------------------------------------------------ instance reset over a reload outside
 do
     Settings({ instanceReset = true })
