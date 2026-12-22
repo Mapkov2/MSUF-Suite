@@ -215,6 +215,7 @@ local function Freeze(ui)
     ui.motion = P.PreviewMotion.New(ui.host, { fps = 10 })
     ui.Paint = function()
         if ui.frozen then return end
+        Motion.Release(ui)
         paint()
         Drag.Sync(ui)
         Animate(ui)

@@ -130,20 +130,24 @@ end
 
 function Motion:Cooldown(key, cooldown, duration, offset)
     local old = self.cooldowns[key]
-    if old and (old.cooldown ~= cooldown or not cooldown) then
-        if old.running then old.cooldown:Clear() end
+    if old and old.cooldown ~= cooldown then
+        if old.running then
+            old.running = false
+            old.cooldown:Clear()
+        end
         self.cooldowns[key] = nil
     end
     if not cooldown then return end
-    local entry = self.cooldowns[key] or { cooldown = cooldown, running = false }
-    entry.duration, entry.offset = duration or 12, offset or 0
-    self.cooldowns[key] = entry
-    if not cooldown.previewMotionLoop then
-        cooldown.previewMotionLoop = true
+    local entry = cooldown.previewMotionLoop
+    if not entry then
+        entry = { cooldown = cooldown, running = false }
+        cooldown.previewMotionLoop = entry
         cooldown:SetScript("OnCooldownDone", function()
-            if entry.running and self:Allowed() then StartCooldown(entry) end
+            if entry.running and entry.owner:Allowed() then StartCooldown(entry) end
         end)
     end
+    entry.owner, entry.duration, entry.offset = self, duration or 12, offset or 0
+    self.cooldowns[key] = entry
 end
 
 -- The driver frame registers combat only while it shows: a closed preview

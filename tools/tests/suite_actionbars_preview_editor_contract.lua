@@ -335,6 +335,29 @@ ui.Paint()
 assert(charge.paused == false and first.cooldown.paused == false and ui.motion.cooldowns.recharge
     and ui.motion.cooldowns.cooldown, "the samples did not run again after reduced motion")
 
+------------------------------------------------------------------ a live cooldown on the sample's button
+-- The paint reads it into the frame the sample loops on: the sample leaves first, and its loop stays ended.
+do
+    local cooldown, actions, slot = first.cooldown, F.actionPreview.actions, first.slot
+    local before = actions[slot]
+    cooldown.GetCooldownTimes = function(self) return 0, rawget(self, "durationObject") and 60000 or 0 end
+    cooldown.cooldown = nil
+    cooldown.scripts.OnCooldownDone(cooldown)
+    assert(cooldown.cooldown and ui.motion.cooldowns.cooldown.cooldown == cooldown, "the running sample does not loop")
+    actions[slot] = { icon = 135810, duration = { 60 } }
+    ui.Paint()
+    assert(rawget(cooldown, "durationObject") == actions[slot].duration and not ui.motion.cooldowns.cooldown,
+        "the paint wiped the live cooldown with the old sample")
+    cooldown.durationObject = nil
+    cooldown.scripts.OnCooldownDone(cooldown)
+    assert(not rawget(cooldown, "cooldown"), "the old sample started again when the live cooldown ended")
+    actions[slot], cooldown.GetCooldownTimes = before, nil
+    ui.Paint()
+    assert(cooldown.cooldown and ui.motion.cooldowns.cooldown.cooldown == cooldown, "the sample did not come back")
+    local loop = ui.motion.cooldowns.cooldown
+    ui.Paint()
+    assert(ui.motion.cooldowns.cooldown == loop, "a repaint allocated another loop for the same swipe")
+end
 ------------------------------------------------------------------ pass 4: mouseover fade
 -- Visibility.lua: a mouseover bar rests at its fade opacity and ramps to its bar opacity while the
 -- pointer is over it. The preview rests as a ghost and names the real opacity in its selection bar;

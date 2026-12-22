@@ -34,10 +34,15 @@ local RESTING, EDITING = "Mouseover bar: %d%% until you point at it", "Mouseover
 local function Reduced() return Suite.HostBridge.MenuReducedMotion() == true end
 
 ------------------------------------------------------------------ cooldown and recharge
+-- The samples leave their buttons before a paint: it reads the live cooldowns into the same frames.
+function Motion.Release(ui)
+    ui.motion:Cooldown("cooldown", nil)
+    ui.motion:Cooldown("recharge", nil)
+end
+
 -- One looping sample swipe, restarted where it was after every paint
--- (Preview.Read clears the swipes), so writes and action events never reset it.
+-- (Release cleared it), so writes and action events never reset it.
 local function Loop(ui, key, cooldown, duration, at)
-    ui.motion:Cooldown(key, nil)
     if not cooldown then
         ui.loops[key] = nil
         return
