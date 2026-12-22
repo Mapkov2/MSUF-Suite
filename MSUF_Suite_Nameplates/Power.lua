@@ -212,7 +212,8 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
         return
     end
     local c = scope and Kinds.Views[scope] or PlateConfig(uf)
-    if state and state.unit == unit and state.plan == plan and state.textRevision == enemyTextRevision and not refreshResource then return end
+    if state and state.unit == unit and state.plan == plan and state.textRevision == enemyTextRevision and state.textScope == scope
+        and not refreshResource then return end
     local bottom = uf.CastBarsContainer
     local bar = state and state.bar
     local previous = bar and bar.enemyPowerPlan
@@ -249,13 +250,13 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
             bar.enemyPowerChunked = plan.chunked
         end
     end
-    local changedText = state.textRevision ~= enemyTextRevision
+    local changedText = state.textRevision ~= enemyTextRevision or state.textScope ~= scope
     if changedText and combat and c.enemyPowerTextVisible and not AnchorAllowed(bar, true) then
         owner.pendingPlates[uf] = true
         changedText = false
     end
     if changedText then
-        state.textRevision = enemyTextRevision
+        state.textRevision, state.textScope = enemyTextRevision, scope
         local font = c.enemyPowerTextVisible and NS.GlobalFontPath()
         local label = Enemy.PaintText(bar, c, font)
         bar.enemyPowerTextMode = label and (c.enemyPowerTextMode or 1) or nil

@@ -3720,6 +3720,40 @@ do
     settings.enemyPowerTextVisible = false
     module:Refresh()
     assert(not powerText.shown, "turning the text off did not clear the owned row")
+    -- One unit frame serves every plate type: a new type brings its own text without a settings change.
+    local oldReaction, oldFighting, reaction = UnitReaction, UnitAffectingCombat, 2
+    UnitReaction, UnitAffectingCombat = function() return reaction end, function() return false end
+    settings.enemyPowerTextVisible, settings.neutralPowerEnabled, settings.neutralPowerTextMode = true, true, 1
+    for _, recycled in ipairs({ false, true }) do
+        for _, neutralText in ipairs({ false, "0" }) do
+            settings.neutralPowerTextVisible = neutralText ~= false
+            module:Refresh()
+            for _, kind in ipairs({ { 4, neutralText }, { 2, "0 / 100" }, { 4, neutralText }, { 2, "0 / 100" } }) do
+                if recycled then NativeEvent("NAME_PLATE_UNIT_REMOVED") end
+                reaction = kind[1]
+                NativeEvent(recycled and "NAME_PLATE_UNIT_ADDED" or "UNIT_FLAGS")
+                local label = private.Power.TextRegion(uf)
+                assert(owned.alpha == 1 and powerText.shown == (kind[2] ~= false) and (label and label.text or false) == kind[2],
+                    "a plate kept the power text of the type its frame showed before")
+            end
+        end
+    end
+    -- A label write that combat held back is made up for, although unit, bar plan and settings are the same by then.
+    local GEOMETRY = { Height = 7, Width = 16, OffsetX = 9, OffsetY = -4 }
+    for key, value in pairs(GEOMETRY) do settings["neutralPower" .. key] = value end
+    module:Refresh()
+    owned.protected, reaction = true, 4
+    NativeEvent("UNIT_FLAGS")
+    assert(powerText.text == "0 / 100" and module.pendingPlates[uf], "the protected power text was written in combat or lost its retry")
+    owned.protected, combat = false, false
+    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+    assert(powerText.shown and powerText.text == "0", "the text held back in combat kept the previous plate type")
+    combat = true
+    UnitReaction, UnitAffectingCombat = oldReaction, oldFighting
+    for key in pairs(GEOMETRY) do settings["neutralPower" .. key] = nil end
+    settings.enemyPowerTextVisible, settings.neutralPowerEnabled = false, nil
+    settings.neutralPowerTextMode, settings.neutralPowerTextVisible = nil, nil
+    module:Refresh()
     NS.GlobalFontPath = oldGlobalFont
 
     settings.enemyPowerSource, settings.enemyPowerEmbed, settings.enemyPowerBorder = 5, true, true
