@@ -652,7 +652,8 @@ local function EnsureNeedsLink(mod, parent, owner, level)
     link:SetHeight(16)
     local accent = T.colors.accent or T.colors.text
     link.text = T.Font(link, "GameFontHighlightSmall", "", accent, "control")
-    link.text:SetPoint("LEFT", link, "LEFT", 0, 0)
+    link.lock = P.ElementList.Lock(link, true)
+    link.text:SetPoint("LEFT", link.lock, "RIGHT", 3, 0)
     link.text:SetPoint("RIGHT", link, "RIGHT", 0, 0)
     link.text:SetJustifyH("RIGHT")
     link.text:SetWordWrap(false)
@@ -736,7 +737,7 @@ local function ApplyNeedsLink(mod, link, text, needKey, widget, row)
         link.cached = text
         P.SetTranslatedText(link.text, text)
     end
-    local textW = math.ceil(MeasureWidth(link.text)) + 4
+    local textW = math.ceil(MeasureWidth(link.text)) + link.lock:GetWidth() + 7
     if PlaceNeedsLink(link, textW, widget, row) then
         link:EnableMouse(needKey ~= nil or textW > link:GetWidth())
         link:Show()

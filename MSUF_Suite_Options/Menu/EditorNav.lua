@@ -102,8 +102,8 @@ function Impl.SelectPart(mod, partKey, opts)
     SwitchKind(mod, PartKind(mod, part, opts.kind))
     -- A homes page: the part's own home (a reveal may show another, EditorAllSettings), on its page tab.
     -- homePick: a pick through here (list, link, search), not a click in the preview (EditorAllSettings Show).
-    ui.homeShown, ui.homePick = nil, part
-    P.EditorHomesList.ShowTab(mod, ui, part)
+    ui.homeShown, ui.homeShownFor, ui.homePick = opts.listHome, opts.listHome and part, part
+    P.EditorHomesList.ShowTab(mod, ui, part, opts.listHome)
     Expand(mod, ui)
     local open = mod.overlay.Current()
     if open and open.part ~= part then mod.overlay.Close() end

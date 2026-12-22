@@ -623,6 +623,15 @@ if homes then
 
         for _, key in ipairs(below) do want[#want + 1] = key end
         Check(table.concat(got, "|") == table.concat(want, "|"), scope .. " homes: " .. table.concat(got, "|"))
+        if ID == "actionbars" and scope == "all" then
+            for _, key in ipairs({ "font", "buttons", "font", "shown" }) do
+                local home = homes.Index().byKey[key]
+                Click(assert(HomeRow(home)))
+                mw:RunTimers(50)
+                Check(model.Current(ui) == HomeRow(home).def and AllSettings.Current(ui).part.home == home,
+                    "Action Bars list click did not open " .. key)
+            end
+        end
     end end
     if pageTabs[1] then mod.adapter.SetHomesTab(ui, pageTabs[1]) end
     SetScope(scopes[1])

@@ -797,6 +797,22 @@ for _, row in ipairs(ui.elementPanel.order) do
     end
     Finding(row.def.home.key == "sideArt" or not tostring(text):find(" on$"), row.def.label .. " shows " .. tostring(text))
 end
+-- A refined query keeps the original offset. Shared rows round-trip to that same local list.
+do
+    local panel, list = ui.elementPanel, P.ElementList
+    local height = panel.clip:GetHeight()
+    panel.clip:SetHeight(130)
+    list.Layout(panel)
+    list.Scroll(panel, 64)
+    local byHome = {}
+    for _, row in ipairs(panel.order) do byHome[row.def.home.key] = row end
+    Check(byHome.highlights.shared and byHome.sideArt.label == "Bar decorations", "missing shared link or bar decorations")
+    Click(byHome.highlights)
+    Check(P.EditorRegistry.Scope(mod) == "all" and panel.sharedBack:IsShown(), "no return from shared highlights")
+    Click(panel.sharedBack)
+    Check(P.EditorRegistry.Scope(mod) == "bar1" and not panel.sharedBack:IsShown() and panel.offset == 64, "return lost bar")
+    panel.clip:SetHeight(height)
+end
 -- Maximize builds a second copy of the page, Restore shows the first again: a tab picked in the maximized copy is
 -- the tab of the restored one too, so its looks give way to its settings (else a search there shows no inspector).
 Click(tab)

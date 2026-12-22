@@ -295,8 +295,9 @@ function List.PaintSelection(panel, row, selected, active)
         row.selected:SetColorTexture(ar, ag, ab, aa)
         List.SelectionStripe(row, ar, ag, ab, selected)
     end
-    local color, hostNS = active and T.colors.text or T.colors.muted, P.Suite.HostBridge.Namespace()
-    local cr, cg, cb, alpha = color[1], color[2], color[3], active and 1 or row.def and row.def.quiet and 0.65 or 0.88
+    local readable = active or row.readable
+    local color, hostNS = readable and T.colors.text or T.colors.muted, P.Suite.HostBridge.Namespace()
+    local cr, cg, cb, alpha = color[1], color[2], color[3], readable and 1 or row.def and row.def.quiet and 0.65 or 0.88
     local menuSkin = hostNS and hostNS.MenuSkin
     local skinGen = menuSkin and menuSkin.GetAppearanceGen and menuSkin.GetAppearanceGen()
     if (menuSkin and skinGen == nil) or row._txtR ~= cr or row._txtG ~= cg or row._txtB ~= cb or row._txtSkinGen ~= skinGen then
@@ -319,6 +320,13 @@ local function PaintControls(panel, row, presenceKey, on, rule, active, other)
             List.PaintSwitch(row.switch, on == true, locked == nil)
             row.switch.reason = type(locked) == "string" and locked or nil
         end
+        local blocked = showSwitch and row.switch.reason ~= nil
+        if blocked and not row.switchLock then
+            row.switchLock = List.Lock(row)
+            row.switchLock:ClearAllPoints()
+            row.switchLock:SetPoint("RIGHT", row.switch, "LEFT", -3, 0)
+        end
+        if row.switchLock and row.switchLock:IsShown() ~= blocked then row.switchLock:SetShown(blocked) end
     elseif row.action then
         -- "+" only where this switch alone keeps it off: a write behind another
         -- setting would change nothing visible and lose its way back.
@@ -340,7 +348,7 @@ local function StatusText(panel, row, presenceKey, active)
     if row.eye and not ui:LayerOn(key) then return Tr("Hidden") end
     if row.eye and active and not ui:LayerActive(key) then return Tr("Not in sample") end
     if presenceKey == nil and (row.switch or row.action and row.def.presence) and panel.model.PresenceLabel then
-        return panel.model.PresenceLabel(ui, row.def) or ""
+        return panel.model.PresenceLabel(ui, row.def)
     end
     return ""
 end
@@ -356,8 +364,16 @@ local function RowState(panel, row)
     if other == presenceKey then other = nil end
     PaintControls(panel, row, presenceKey, on, rule, active, other)
     local blocker = not active and (other or hiddenBy ~= presenceKey and (hiddenBy or true))
-    row.reason = blocker and model.ReasonText(blocker) or nil
-    local nextStatus = StatusText(panel, row, presenceKey, active)
+    row.reason = blocker and model.ReasonText(blocker) or presenceKey and row.switch and row.switch.reason or nil
+    row.readable = not blocker and not def.dim and presenceKey and row.switch and row.switch.enabled
+    local nextStatus, shared = StatusText(panel, row, presenceKey, active)
+    nextStatus = nextStatus or ""
+    if shared then nextStatus = nextStatus .. " ›" end
+    if shared or row.shared then
+        local color = shared and Accent() or T.colors.muted
+        row.status:SetTextColor(color[1], color[2], color[3], 1)
+        row.shared = shared
+    end
     if row._lastStatusText ~= nextStatus then row._lastStatusText = nextStatus P.SetTranslatedText(row.status, nextStatus) end
     local marked = model.IsMarked and model.IsMarked(ui, def)
     List.PaintSelection(panel, row, model.Current(ui) == def or marked, active)
@@ -429,6 +445,7 @@ local function PlaceValue(row, width)
     local label, status, control = row.text, row.status, row.rightControl
     if control and not control:IsShown() then control = nil end
     local controlWidth = control and PAD + control:GetWidth() + (row.lock and 5 or 0) or 0
+    if row.switchLock and row.switchLock:IsShown() then controlWidth = controlWidth + row.switchLock:GetWidth() + 3 end
     local statusText = row._lastStatusText
     if statusText == nil then statusText = status:GetText() or "" end
     local fontKey = label._msuf2AppliedFontKey
@@ -674,6 +691,7 @@ function List.Layout(panel)
     local off, onCount = panel.offRows, 0
     for index = #off, 1, -1 do off[index] = nil end
     List.FollowSelection(panel)
+    if panel.model.BackLink then panel.model.BackLink(panel) end
     if panel.query then
         -- The results show the list's own rows (by def.key): the queued ones build first.
         List.BuildRest(panel)

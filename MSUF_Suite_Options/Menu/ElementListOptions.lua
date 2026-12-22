@@ -179,10 +179,11 @@ function List.PaintSwitch(switch, on, enabled, force)
 end
 
 -- A part that cannot leave the plate (the health bar).
-function List.Lock(row)
+function List.Lock(row, leading)
     local lock = PixelLayoutRegion(CreateFrame("Frame", nil, row))
     lock:SetSize(SWITCH_H, SWITCH_H)
-    lock:SetPoint("RIGHT", row, "RIGHT", -PAD - 7, 0)
+    if leading then lock:SetPoint("LEFT", row, "LEFT", 0, 0)
+    else lock:SetPoint("RIGHT", row, "RIGHT", -PAD - 7, 0) end
     local color = T.colors.muted or T.colors.text
     for _, rect in ipairs(LOCK_RECTS) do
         local part = PixelLayoutRegion(lock:CreateTexture(nil, "ARTWORK"))
@@ -244,6 +245,7 @@ function List.PaintGlobal(panel)
     end
     local active = not key or on == true
     panel.wholeOn = active
+    row.readable = row.switch and key and row.switch.enabled
     List.PaintSelection(panel, row, selected, active)
     return active
 end

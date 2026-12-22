@@ -300,7 +300,7 @@ local function PaintReal(panel, row, unit)
     end
     row.text:Hide()
     local heading = Heading(row, HeadingLimit(row))
-    active = active and panel.wholeOn ~= false
+    active = row.readable or active and panel.wholeOn ~= false
     local label = Tr(row.label)
     P.SetTranslatedText(heading, active and Marked(find, unit, label) or label)
     -- The selected hit as the selected row: the row's fill (RowState), the name in its own tone.

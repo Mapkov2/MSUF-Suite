@@ -201,7 +201,53 @@ local function SharedLink(mod, home)
     return home.sharedScope and #mod.homes.PartsOn(home, Scope(mod)) == 0
 end
 
+-- Only a jump from a local row creates a return destination. Keep it with
+-- that copy of the list and discard it as soon as the user changes scope.
+local function BackLink(mod, panel)
+    local origin, link = panel.sharedOrigin, panel.sharedBack
+    if not origin then return end
+    if Scope(mod) ~= origin.target then
+        panel.sharedOrigin = nil
+        if link then
+            link:Hide()
+            panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
+        end
+        return
+    end
+    if not link then
+        link = P.Suite.PixelLayoutRegion(CreateFrame("Button", nil, panel))
+        panel.sharedBack = link
+        link:SetHeight(26)
+        link.label = T.Font(link, "GameFontHighlightSmall", "", List.Accent(), "control")
+        link.label:SetAllPoints()
+        link.label:SetJustifyH("RIGHT")
+        link.label:SetWordWrap(false)
+        P.HM.SkipHistoryCheckpoint(link)
+        P.HM.ExcludeFromSearch(link, panel)
+        link:SetScript("OnClick", function()
+            local back = panel.sharedOrigin
+            if not back or P.Combat() then return end
+            if mod.nav.SelectPart(back.part, { kind = back.scope, tab = back.tab, listHome = back.home, view = true }) then
+                BackLink(mod, panel)
+                List.Scroll(panel, back.offset)
+                List.FocusKeys(panel)
+            end
+        end)
+        M.AddTooltip(link, function() return panel.sharedOrigin and panel.sharedOrigin.title end)
+    end
+    if link.origin == origin and link.available == panel:GetWidth() then return end
+    link.origin, link.available = origin, panel:GetWidth()
+    P.SetTranslatedText(link.label, "‹ " .. origin.title)
+    local measure = link.label.GetUnboundedStringWidth or link.label.GetStringWidth
+    local width = math.min(math.ceil(measure(link.label)) + 6, math.max(32, panel:GetWidth() * 0.45))
+    link:SetWidth(width)
+    panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -width - 14, -8)
+    link:SetPoint("RIGHT", panel, "TOPRIGHT", -8, -8 - panel.title:GetHeight() / 2)
+    link:Show()
+end
+
 local function Bound(mod, base, model)
+    function model.BackLink(panel) BackLink(mod, panel) end
     function model.Applies(ui, def)
         if SharedLink(mod, def.home) then return not def.dim and OnTab(mod, ui, def.home) end
         if not Applies(mod, ui, def.home) then return false end
@@ -232,7 +278,7 @@ local function Bound(mod, base, model)
     end
     local presenceLabel = base.PresenceLabel or function() end
     function model.PresenceLabel(ui, def)
-        if SharedLink(mod, def.home) then return Tr(def.home.def.sharedLabel or "Shared") end
+        if SharedLink(mod, def.home) then return Tr(def.home.def.sharedLabel or "Shared"), true end
         if def.base then return presenceLabel(ui, def.base) end
         return CountText(mod, def.home)
     end
@@ -362,11 +408,23 @@ function HomesList.Model(mod, base)
     end
     function model.Inspect(ui, def, show)
         if SharedLink(mod, def.home) then
-            return mod.nav.SelectPart(def.home.parts[1], { kind = def.home.sharedScope, show = show, view = show })
+            local panel, target = ui.elementPanel, def.home.sharedScope
+            local scope, part, tab = mod.nav.Current()
+            local origin = { scope = scope, part = part, tab = tab, home = ui.homeShown, target = target,
+                title = model.Title(), offset = panel.offset or 0 }
+            local ok = mod.nav.SelectPart(def.home.parts[1], { kind = target, show = show, view = show })
+            if ok then
+                panel.sharedOrigin = origin
+                BackLink(mod, panel)
+            end
+            return ok
         end
         local part = FocusPart(mod, ui, def.home)
         if not part then return false end
-        return mod.nav.SelectPart(part.key, { show = show, view = show })
+        -- A home made entirely of settings from other parts (Action Bars > Font)
+        -- needs its own list destination even though the preview selects a guest part.
+        local listHome = #def.home.parts == 0 and def.home or nil
+        return mod.nav.SelectPart(part.key, { show = show, view = show, listHome = listHome })
     end
     function model.Label(def) return def.label end
     -- The list's heading: the shown tab (the scope's label), else the module's title.
