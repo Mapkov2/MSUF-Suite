@@ -52,7 +52,7 @@ def validate_addons(root, files, version):
             if "Menu/EditorContent.lua" in entries:
                 raise ValueError("Suite Options declares its native editor loader but MSUF_Suite_EditorContent is missing")
         interfaces = {value.strip() for value in field(content, "Interface").split(",")}
-        missing = {"120105", "120107", "120200", "16001"} - interfaces
+        missing = {"120105", "120107", "120200", "16001", "16002"} - interfaces
         if missing:
             raise ValueError(f"Missing release interfaces in {tocs[0]}: {', '.join(sorted(missing))}")
     if dependencies.get("MSUF_Suite") != ["MidnightSimpleUnitFrames"]:

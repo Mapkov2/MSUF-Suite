@@ -33,6 +33,7 @@ KNOWN_CLIENTS = {
     "120107": ("12.1.7", "80b603e11a77e36327fa890584004bc3eb3a6f6c"),
     "120200": ("12.2.0", "d5933a2b90802685e49fa74054132dffa60c145b"),
     "16001": ("Forever", "733304ddcbc8d5253be566457fd2e95f59985d76"),
+    "16002": ("Forever 1.60.2", "3b81db7609867165b32032d9bc852a4ef6add27d"),
 }
 ROOT = Path(__file__).resolve().parents[2]
 CLIENTS = {}
@@ -43,7 +44,7 @@ OTHER_FLAVORS = ("Classic", "Mists", "Cata", "Wrath", "Vanilla", "TBC", "WoWHack
 
 def framexml_exclusions(client):
     # Unified trees may ship Camelot's sources alongside Standard's.
-    flavors = OTHER_FLAVORS if client == "Forever" else (*OTHER_FLAVORS, "Camelot")
+    flavors = OTHER_FLAVORS if client.startswith("Forever") else (*OTHER_FLAVORS, "Camelot")
     return [path for flavor in flavors for path in (f":!*/{flavor}/*", f":!*_{flavor}.*")]
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 USED = r"(?<![\w.:])(?:C_\w+|[A-Z]\w*)(?:\.\w+){0,2}"

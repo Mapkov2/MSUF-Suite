@@ -1,4 +1,4 @@
-## Interface: 120100, 120105, 120107, 120200, 16001
+## Interface: 120100, 120105, 120107, 120200, 16001, 16002
 ## Title: MSUF Suite - HUD
 ## Notes: Objective tracker, announcements, quest progress and AFK screen for MSUF Suite.
 ## Author: Mapko

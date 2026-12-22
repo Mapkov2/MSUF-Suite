@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="suite-release-contract-") as temporary:
     options = scratch / "MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc"
     for path in (core, options):
         path.parent.mkdir(parents=True)
-    header = "## Version: 0.1-alpha\n## Interface: 120105,120107,120200,16001\n"
+    header = "## Version: 0.1-alpha\n## Interface: 120105,120107,120200,16001,16002\n"
     core.write_text(header + "## Dependencies: MidnightSimpleUnitFrames\n"
                     "## X-Curse-Project-ID: 1743628\n## X-Wago-ID: YK9xrV6L\n", encoding="utf-8")
     options.write_text(header + "## Dependencies: MSUF_Suite, MidnightSimpleUnitFrames_Options\n", encoding="utf-8")
@@ -77,6 +77,7 @@ with tempfile.TemporaryDirectory(prefix="suite-release-contract-") as temporary:
     original = core.read_bytes()
     for old, new in ((b"MidnightSimpleUnitFrames", b"OptionalHost"), (b"120105,120107,120200,16001", b"120105,120200,16001"),
                      (b"120105,120107,120200,16001", b"120105,120107,120200"),
+                     (b"120105,120107,120200,16001,16002", b"120105,120107,120200,16001"),
                      (b"120105,120107,120200,16001", b"120105,120107,16001"),
                      (b"0.1-alpha", b"0.1")):
         core.write_bytes(original.replace(old, new))
