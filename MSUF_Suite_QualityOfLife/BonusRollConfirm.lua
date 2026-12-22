@@ -43,11 +43,6 @@ local function Setup(self, prompt)
     RegisterStateDriver(host, "visibility", "[combat][petbattle][vehicleui] hide; show")
 end
 
-local function Enabled(button)
-    local visible, enabled = button:IsVisible(), button:IsEnabled()
-    return S.Public(visible) and visible == true and S.Public(enabled) and enabled == true
-end
-
 local function Update(self, event)
     if NS.InCombat(event) then return end
     local prompt = NS.Safety.Field(BonusRollFrame, "PromptFrame")
@@ -58,10 +53,8 @@ local function Update(self, event)
     end
     if not (prompt.RollButton and prompt.PassButton) then return end
     if not self.container then Setup(self, prompt) end
-    local roll, pass = Enabled(prompt.RollButton), Enabled(prompt.PassButton)
-    self.rollOverlay:SetShown(roll)
-    self.passOverlay:SetShown(pass)
-    self.container:SetShown(roll or pass)
+    -- Also over a disabled Roll: BONUS_ROLL_ACTIVATE enables it again without a new prompt.
+    self.container:Show()
 end
 
 function Guard:Enable()

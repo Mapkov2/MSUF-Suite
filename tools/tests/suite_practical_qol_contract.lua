@@ -316,6 +316,12 @@ local function BonusRoll()
     assert(not guard.container.shown, "closing the native prompt removes its overlays")
     prompt:Show()
     guard:Refresh()
+    -- BONUS_ROLL_DEACTIVATE and _ACTIVATE switch Roll without showing the prompt again.
+    prompt.RollButton.enabled = false
+    guard:Refresh()
+    prompt.RollButton.enabled = true
+    assert(guard.rollOverlay.shown and guard.passOverlay.shown and guard.container.shown,
+        "Roll came back from a server pause without its Shift guard")
     env.combat, guard.active = true, false
     guard:Disable()
     assert(guard.cleanup and guard.cleanup.events.PLAYER_REGEN_ENABLED, "protected cleanup survives module disable")
