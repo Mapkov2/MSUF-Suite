@@ -113,7 +113,7 @@ P.BagsHomesData = {
 -- ToolGroups builds no group for a tool that is off); added once, when the page first lists its homes.
 local TOOLS = {
     { "inventoryArchive", "Inventory archive", "enabled tooltips characters" },
-    { "restockPlanner", "Stock targets", "enabled merchantPreview" },
+    { "restockPlanner", "Stock targets", "enabled merchantPreview auction" },
     { "craftShopping", "Crafting shopping list", "enabled" },
     { "inventoryProtection", "Never sell items", "enabled sets" },
     { "lootVendorRules", "Sell marked items", "enabled itemIDs maxQuality includeGear" },

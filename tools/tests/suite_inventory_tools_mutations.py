@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix="suite-inventory-mutations-") as directo
              test, "tools/tests/suite_inventory_tools_fixture.lua"]
     # Quality of Life groups its files in domain folders; the fixture resolves them through its TOC.
     paths += [next((root / "MSUF_Suite_QualityOfLife").rglob(name + ".lua")).relative_to(root).as_posix()
-              for name in ["SharedItems", "InventoryToolsUI", "InventoryData", "InventoryArchive", "InventoryProtection",
+              for name in ["SharedItems", "RestockAuction", "InventoryToolsUI", "InventoryData", "InventoryArchive", "InventoryProtection",
                            "RestockPlanner", "CraftShopping", "InventoryTransfers", "MailTemplates", "Merchant"]]
     paths += ["MSUF_Suite_QualityOfLife/MSUF_Suite_QualityOfLife_Mainline.toc", "tools/tests/addon_file.lua"]
     for relative in paths:

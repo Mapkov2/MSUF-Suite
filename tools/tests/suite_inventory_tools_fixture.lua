@@ -188,6 +188,7 @@ function F.New(root, forever)
     E:Load("MSUF_Suite/Core/InventoryRules.lua", true)
     E:Load("MSUF_Suite/Core/InventoryLists.lua", true)
     E:Load("MSUF_Suite_Modules/ToolListWindow.lua")
+    E:Load("MSUF_Suite_QualityOfLife/RestockAuction.lua")
     E:Load("MSUF_Suite_QualityOfLife/SharedItems.lua")
     for _, name in ipairs({ "InventoryData", "InventoryToolsUI", "InventoryProtection", "InventoryArchive", "RestockPlanner",
         "CraftShopping", "InventoryTransfers", "MailTemplates" }) do E:Load(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name .. ".lua"):sub(#root + 2)) end

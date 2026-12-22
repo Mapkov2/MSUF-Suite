@@ -58,6 +58,7 @@ Inventory\InventoryToolsUI.lua
 Inventory\InventoryData.lua
 Inventory\InventoryArchive.lua
 RestockPurchase.lua
+RestockAuction.lua
 RestockPlanner.lua
 CraftShopping.lua
 Inventory\InventoryTransfers.lua

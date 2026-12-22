@@ -306,6 +306,7 @@ Data[#Data + 1] = function(_, ALL) return Join(
         { "stock",
             { "restockPlanner:enabled", ALL, "restockPlanner_module", editor = "tool:restockPlanner" },
             { "restockPlanner:merchantPreview", ALL, "restockPlanner_module", editor = "tool:restockPlanner" },
+            { "restockPlanner:auction", ALL, "restockPlanner_module", client = "retail", editor = "tool:restockPlanner" },
             { "restockPlanner:targets", ALL, "restockPlanner_module",
                 noControl = true, hidden = true, keep = true, editor = "tool:restockPlanner" },
         }),

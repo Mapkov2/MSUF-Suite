@@ -18,7 +18,9 @@ Module("inventoryArchive", "Inventory archive",
 Module("restockPlanner", "Stock targets", "Set item quantities to keep in your bags and see missing amounts and recorded bank supplies.", false, {
     B.String("targets", "Stock target data", "", 12000),
     B.Bool("merchantPreview", "Show missing stock at merchants", true),
+    B.Bool("auction", "Restock commodities at the auction house", false),
 })
+if NS.Client.isForever then NS.SuiteCatalog.restockPlanner.rules.auction.hidden = true end
 Module("craftShopping", "Crafting shopping list",
     "Combine tracked recipe requirements for your chosen craft quantities.", true, {
     B.String("quantities", "Craft quantity data", "", 12000), B.String("choices", "Reagent choice data", "", 12000),

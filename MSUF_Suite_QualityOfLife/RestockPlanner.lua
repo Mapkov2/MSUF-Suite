@@ -175,9 +175,11 @@ function M:Open()
         actions = {
             { label = "Edit targets", run = function(owner) owner:Edit() end, drop = function(owner, id) owner:Edit(id) end },
             { label = "Refresh", run = function() S.ToolListWindow.Refresh(M) end },
+            not NS.Client.isForever and self.config.auction and P.RestockAuction.Action or nil,
         } })
 end
 function M:Refresh()
+    if not NS.Client.isForever and self.active then P.RestockAuction.Refresh(self) end
     if NS.InCombat() then return end
     if self.context and self.active then
         if self.config.merchantPreview == false then
@@ -195,6 +197,7 @@ end
 local function BagsChanged(self, event)
     if NS.InCombat(event) then return end
     if Purchase then Purchase.Delivered(self) end
+    if self.config.auction and not NS.Client.isForever then P.RestockAuction.Bags() end
     S.ToolListWindow.Refresh(self)
     if MerchantOpen(self) then
         PaintMerchant(self)
@@ -208,6 +211,7 @@ function M:Enable()
     self:Refresh()
 end
 function M:Disable()
+    if not NS.Client.isForever then P.RestockAuction.Disable(self) end
     HideMerchant(self)
     S.ToolListWindow.Close(self)
 end
