@@ -256,61 +256,71 @@ local function PrepareLayout()
     return true
 end
 
--- A different named look must not inherit Classic's exclusive colors and placement. Restore only values that
--- Classic changed and the player has not edited since. Other looks keep their previous setting scope.
--- Returns the writer and Leaving(values, key): what a pick of that card writes, so its picture shows the same.
-local function ClassicWriter()
-    local profile, before, previous, recipe
-    local function Sync()
-        local active = P.Suite.Database.GetActiveProfileName()
-        if profile ~= active then profile, before, previous = active, nil, nil end
+-- A different named look must not inherit Classic's exclusive colors and placement. The values Classic replaced stay
+-- with the profile (moduleState.nameplates.beforeClassic), so a second copy of the page, a /reload and Undo know them.
+local recipe
+local function BeforeClassic()
+    recipe = recipe or ClassicValues()
+    local state = P.S.ModuleState(ID, false)
+    local before = state and state.beforeClassic
+    return type(before) == "table" and before or nil
+end
+
+-- Classic still holds a setting it replaced: its own value, neither edited nor reset since.
+local function Held(before, setting)
+    return before and before[setting] ~= nil and P.Get(ID, setting) == recipe[setting] and P.Edited(ID, setting)
+end
+
+-- What a pick of that card writes, so its picture shows the same: other looks keep their previous setting scope.
+local function Leaving(values, key)
+    local before = BeforeClassic()
+    if not (before and values and key ~= CLASSIC and key ~= P.LookPage.CURRENT) then return values end
+    local merged = {}
+    for setting, value in pairs(values) do merged[setting] = value end
+    for setting in pairs(recipe) do
+        if Held(before, setting) then merged[setting] = before[setting] end
     end
-    local function Leaving(values, key)
-        Sync()
-        if not (before and values and key and key ~= CLASSIC and key ~= P.LookPage.CURRENT
-            and (previous == CLASSIC or P.LookPage.Matches(ID, recipe))) then return values end
-        local merged = {}
-        for setting, value in pairs(values) do merged[setting] = value end
-        for setting, value in pairs(before) do
-            if P.Get(ID, setting) == recipe[setting] then merged[setting] = value end
+    return merged
+end
+
+-- What Classic replaces when these values are written, nil when they are not Classic's (Current look can be).
+local function Replaced(values)
+    local before, replaced = BeforeClassic(), {}
+    for setting, value in pairs(recipe) do
+        if ClassicExtra(setting) then
+            if values[setting] ~= value then return nil end
+            if Held(before, setting) then replaced[setting] = before[setting] else replaced[setting] = P.Get(ID, setting) end
         end
-        return merged
     end
-    local function Write(label, values, key)
-        Sync()
-        local captured
-        if key == CLASSIC and previous ~= CLASSIC then
-            recipe = recipe or ClassicValues()
-            captured = {}
-            for setting in pairs(recipe) do
-                if ClassicExtra(setting) then captured[setting] = P.Get(ID, setting) end
-            end
-        end
-        values = Leaving(values, key)
+    return replaced
+end
+
+local function WriteLook(label, values, key)
+    if not key then return P.SetMany(ID, values, label) end
+    values = Leaving(values, key)
+    local replaced = Replaced(values)
+    return P.WithHistory(label, "suite:nameplates.multiple", function()
         local ok = P.SetMany(ID, values, label)
-        if ok and key then previous, before = key, captured or before end
+        if ok then P.S.ModuleState(ID).beforeClassic = replaced end
         return ok
-    end
-    return Write, Leaving
+    end, "provider:MSUF_Suite")
 end
 
 local function Spec(ui)
-    local write, leaving
-    if P.Suite.Client.isForever then write, leaving = ClassicWriter() end
-    local tiles = {}
+    local forever, tiles = P.Suite.Client.isForever, {}
     for index, item in ipairs(FRIENDLY) do
         tiles[index] = { key = item.key, name = item.name, values = item.values, available = Available(item) }
     end
     return { id = ID, page = "suite_nameplates", scope = "All nameplates", columns = 2, stone = true, firstPaintBatch = 1,
         title = "Pick a look for all nameplates", caption = "Enemy and neutral plates match. Friendly ones you choose below.",
         looks = CARDS, keys = Looks.Keys, values = Looks.Values, prepare = PrepareLayout,
-        get = P.Suite.Client.isForever and function(key) return P.Get(ID, key) end or nil,
-        write = write,
+        get = forever and function(key) return P.Get(ID, key) end or nil,
+        write = forever and WriteLook or nil,
         paint = function(card, picture, values)
             -- Current is always first. Publish the saved settings once for the
             -- gallery, even when the runtime skin has not yet been loaded.
             if card.key == P.LookPage.CURRENT then P.Suite.NameplateKinds.Resolve(P.S.Config(ID)) end
-            PaintCard(ui, picture, leaving and leaving(values, card.key) or values)
+            PaintCard(ui, picture, forever and Leaving(values, card.key) or values)
         end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",
             columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile }, P.ShapeRow(ID) },

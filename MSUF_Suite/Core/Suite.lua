@@ -724,7 +724,7 @@ function S.Reset(id)
     local defaults = NS.Presets.PageDefaults()
     db.modules[id] = NS.CopyValue(defaults[id] or NS.Defaults.suite.modules[id])
     local state = S.ModuleState(id)
-    if state then state.edited = nil end
+    if state then state.edited, state.beforeClassic = nil, nil end
     local config = S.Config(id)
     for key, rule in pairs(S.catalog[id].rules) do if rule.otherClient or key == "enabled" and type(old[key]) == "boolean" then config[key] = old[key] end end
     if id == "cooldownManager" then config.defaultsVersion = NS.CDM.DEFAULTS_VERSION end

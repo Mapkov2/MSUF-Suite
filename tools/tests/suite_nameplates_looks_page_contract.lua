@@ -637,8 +637,8 @@ Check(Same(before) and page.cards[1].selected, "Current look did not bring back 
 Check(P.Get(ID, "classStyle") == true, "Current look did not bring back Class Style")
 if classic then
     local kept = { enemyBaseFillEnabled = true, enemyBaseFillColor = "aa4422", neutralCenterName = false,
-        enemyLevelAnchor = 3, enemyLevelOffsetX = -6, enemyLevelElite = false, enemyLevelAppearance = 2,
-        enemyLevelEnabled = true }
+        enemyLevelAnchor = 3, enemyLevelOffsetX = -6, enemyLevelOffsetY = 4, enemyLevelElite = false,
+        enemyLevelAppearance = 2, enemyLevelEnabled = true }
     Check(P.SetMany(ID, kept), "custom base fill not accepted")
     Click(page.cards[2])
     kept.enemyBaseFillEnabled = false
@@ -652,6 +652,30 @@ if classic then
     Check(not (ring and ring.disc:IsShown()), "after Classic the MSUF Default card still shows the elite ring")
     Click(page.cards[2])
     Check(Same(kept), "leaving Classic did not restore the previous base fill, centering and level")
+    -- After a /reload, or on a second copy of the page (a maximized menu), the profile still knows them, Undo included.
+    Click(page.cards[#page.cards])
+    Check(world:LoadFile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesLooks.lua", "MSUF_Suite_Options", P))
+    local fresh = P.NameplatesLooks.Page({ body = preview.body })
+    P.NameplatesLooks = Looks
+    for step = 1, 2 do
+        P.LookPage.Apply(fresh, 4)
+        local same, wrong = Same(kept)
+        Check(same, "a new page kept Classic's " .. tostring(wrong) .. " at pick " .. step)
+        Check(M.Undo() and P.Get(ID, "enemyLevelAnchor") == 7, "undo did not bring Classic back at pick " .. step)
+    end
+    -- What the player edits or resets while Classic is on stays.
+    Check(P.Set(ID, "enemyLevelOffsetX", 20) and P.S.ResetKeys(ID, { enemyLevelOffsetY = rules.enemyLevelOffsetY.default }),
+        "could not edit or reset a Classic setting")
+    P.LookPage.Apply(fresh, 4)
+    kept.enemyLevelOffsetX, kept.enemyLevelOffsetY = 20, rules.enemyLevelOffsetY.default
+    Check(Same(kept), "leaving Classic took back the player's own edit or reset")
+    -- Page reset clears Classic's memory so a later edit to Classic's value is not overwritten on a named look pick.
+    Click(page.cards[#page.cards])
+    Check(P.S.Reset(ID), "page reset failed while Classic was active")
+    Check(P.Set(ID, "enemyLevelAnchor", 7) and P.Set(ID, "enemyCenterName", true), "could not edit ClassicExtra keys after page reset")
+    Click(page.cards[2])
+    Check(P.Get(ID, "enemyLevelAnchor") == 7 and P.Get(ID, "enemyCenterName") == true,
+        "page reset leaked beforeClassic into a later named look")
     Click(page.cards[1])
 end
 -- The review's case: Candies kept the cast text X, the health width and a raid marker the player turned off.

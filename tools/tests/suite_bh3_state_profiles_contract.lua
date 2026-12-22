@@ -16,11 +16,13 @@ BH3("S01-A1", function()
 end)
 BH3("S01-A2", function()
     local state = { detachedButtons = { Test = { x = 42, y = 11 } }, transient = { dirty = true } }
-    Suite.DB.suite.moduleState = { minimap = state }
+    Suite.DB.suite.moduleState = { minimap = state, nameplates = { beforeClassic = { enemyLevelAnchor = 3 }, edited = { enemyLevelAnchor = true } } }
     assert(P.SaveAs("LayoutCopy"))
     local copied = Suite.DB.suite.moduleState and Suite.DB.suite.moduleState.minimap
     assert(copied and copied.detachedButtons.Test.x == 42 and copied.detachedButtons ~= state.detachedButtons
         and copied.transient == nil, "S01-A2: Save as lost or aliased the local button layout")
+    local np = Suite.DB.suite.moduleState and Suite.DB.suite.moduleState.nameplates
+    assert(not (np and (np.beforeClassic ~= nil or np.edited ~= nil)), "S01-A2: Save as copied orphaned beforeClassic or edited state")
 end)
 BH3("L08-A3", function()
     local config = Suite.DB.suite.modules.groupFinderDoubleClick

@@ -136,6 +136,10 @@ local function CaptureWorkbenchSkin(view)
     for id, state in pairs(states or {}) do
         if type(state) == "table" and type(state.edited) == "table" then result.edited[id] = Suite.CopyValue(state.edited) end
     end
+    local np = states and states.nameplates
+    if type(np) == "table" and type(np.beforeClassic) == "table" then
+        result.beforeClassic = Suite.CopyValue(np.beforeClassic)
+    end
     local skin = P.WorkbenchSkinEngine()
     if not skin then result.present = false return result end
     local db = skin.Database
@@ -202,6 +206,12 @@ local function RestoreSuite(snapshot, name, profile)
         for id, marks in pairs(snapshot.edited) do
             states[id] = type(states[id]) == "table" and states[id] or {}
             states[id].edited = Suite.CopyValue(marks)
+        end
+        if type(snapshot.beforeClassic) == "table" then
+            states.nameplates = type(states.nameplates) == "table" and states.nameplates or {}
+            states.nameplates.beforeClassic = Suite.CopyValue(snapshot.beforeClassic)
+        elseif type(states.nameplates) == "table" then
+            states.nameplates.beforeClassic = nil
         end
     end
     if not snapshot.legacyOptions or snapshot.hasSkinEnabled then Suite.RootDB.skinEnabled = snapshot.skinEnabled end
