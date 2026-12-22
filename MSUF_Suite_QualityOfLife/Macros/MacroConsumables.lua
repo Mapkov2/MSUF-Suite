@@ -162,6 +162,11 @@ local function Health(options, entries, lines)
     return true
 end
 
+local function IsFood(line)
+    local definition = Data.Get(tonumber(line:match("%d+")))
+    return definition ~= nil and definition.kind == "food"
+end
+
 local function Recovery(options, entries, lines, last)
     local drink = Best(entries, "drink", options)
     local food = options.drinkIncludeFood and Best(entries, "recoveryfood", options) or nil
@@ -171,11 +176,16 @@ local function Recovery(options, entries, lines, last)
     if food then lines[#lines + 1] = "/use [nocombat] " .. Token(food) end
     if drink and (not food or drink.id ~= food.id) then lines[#lines + 1] = "/use [nocombat] " .. Token(drink) end
     if drink or food or not last then return #lines > 1 end
-    -- Out of food and drink: the last items stay, the combat line only while its option is on.
+    -- Out of food and drink: the last items stay, food and the combat line only while their option is on.
+    local dropped
     for line, state in last:gmatch("(/use %[(%l+)%] item:%d+)") do
-        if state == "nocombat" or options.drinkCombatMana and not mana then lines[#lines + 1] = line end
+        if state == "nocombat" and not options.drinkIncludeFood and IsFood(line) then
+            dropped = true
+        elseif state == "nocombat" or options.drinkCombatMana and not mana then
+            lines[#lines + 1] = line
+        end
     end
-    return #lines > 1 or last:find("[combat]", 1, true) ~= nil
+    return #lines > 1 or dropped or last:find("[combat]", 1, true) ~= nil
 end
 
 -- kind: health, drink, food (buff food), flask or bandage; options: the module's settings;
