@@ -943,6 +943,41 @@ do
         assert(asked == 1, "the header's Reset does nothing after " .. after)
     end
     HeaderReset("a selection")
+    -- - and + step the number in the box, typed or not, and leaving the box keeps the step.
+    do
+        local row, focused = assert(mod.allSettings.Current(ui).rowByKey.drawerButtonSize), false
+        local box = row.box
+        box.HasFocus = function() return focused end
+        box.SetFocus = function() focused = true end
+        box.ClearFocus = function(self)
+            if focused then
+                focused = false
+                MenuWorld.FireScript(self, "OnEditFocusLost")
+            end
+        end
+        local function Field(expected, why)
+            box:ClearFocus()
+            assert(config.drawerButtonSize == expected and box:GetText() == tostring(expected),
+                ("%s: %s, not %s"):format(why, config.drawerButtonSize, expected))
+        end
+        assert(P.Set(ID, "drawerButtonSize", 24))
+        Refresh()
+        box:SetFocus()
+        for _ = 1, 3 do Press(row.plus) end
+        Field(27, "three clicks on +")
+        box:SetFocus()
+        box:SetText("30")
+        Press(row.plus)
+        Field(31, "30 typed, then +")
+        box:SetFocus()
+        box:SetText("29")
+        Press(row.minus)
+        Field(28, "29 typed, then -")
+        box:SetFocus()
+        box:SetText("33")
+        MenuWorld.FireScript(box, "OnEscapePressed")
+        Field(28, "Escape")
+    end
     -- Model wrapped labels in a narrow inspector. This fixture has no text layout.
     local measure = world.widgets.Methods.GetStringHeight
     world.widgets.Methods.GetStringHeight = function(region)

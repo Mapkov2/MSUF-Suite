@@ -390,8 +390,8 @@ local function Step(value, data)
     return value
 end
 
--- A "-" or "+" step button as MSUF draws them beside a slider: the control
--- font, centered (T.Button pads its label, which clips a one-character text). side: -1 left of the box, 1 right.
+-- A "-" or "+" step button (side: -1 left of the box, 1 right) as MSUF draws them beside a slider: the control font,
+-- centered (T.Button's padding clips one character). A click leaves the box first: its text is written, then stepped.
 local function FieldButton(frame, text, side, box, commit)
     local button = T.Button(frame, text, MINI, MINI, { noSearch = true, history = false })
     local label = HM.GetControlLabel(button)
@@ -399,7 +399,7 @@ local function FieldButton(frame, text, side, box, commit)
     if T.CenterButtonLabel then T.CenterButtonLabel(button) end
     button:SetPoint(side < 0 and "RIGHT" or "LEFT", box, side < 0 and "LEFT" or "RIGHT", side * STEP_GAP, 0)
     HM.SkipHistoryCheckpoint(button)
-    button:SetScript("OnClick", commit)
+    button:SetScript("OnClick", function() box:ClearFocus() commit() end)
     return button
 end
 
