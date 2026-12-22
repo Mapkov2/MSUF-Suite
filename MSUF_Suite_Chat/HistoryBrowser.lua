@@ -95,7 +95,7 @@ end
 function C.ClosePrivateViews()
     C.HistoryDisable()
     C.HideCopyDialog(C.M.copyDialog)
-    if C.WhisperNotice then C.ChatNotices(C.M.config) end
+    if C.WhisperNotice then C.HideWhisperNotice() end
 end
 
 function C.HistoryCleared()

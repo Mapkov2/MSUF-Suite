@@ -99,15 +99,22 @@ local function WhisperNotice(event, message, sender)
     if not body then message = "" end
     toast.body:SetText(message)
     toast.alpha:SetStartDelay(config.whisperSeconds)
+    toast.withBody, toast.seconds, toast.x, toast.y = config.whisperBody, config.whisperSeconds, config.whisperX, config.whisperY
     toast:Show()
     toast.fade:Play()
+end
+
+function C.HideWhisperNotice()
+    if toast then toast.fade:Stop() toast:Hide() end
 end
 
 function C.ChatNotices(c)
     C.noticesActive = c and (c.rollResults or c.whisperToast)
     config = c
     C.WhisperNotice = c and c.whisperToast and WhisperNotice or nil
-    if toast then toast.fade:Stop() toast:Hide() end
+    -- A refresh that leaves the alert's settings alone, like one queued in combat, does not cut it short.
+    if toast and not (C.WhisperNotice and toast.withBody == c.whisperBody and toast.seconds == c.whisperSeconds
+        and toast.x == c.whisperX and toast.y == c.whisperY) then C.HideWhisperNotice() end
     if c and c.rollResults then
         if not patterns then InstallRollFilter() end
     elseif patterns then
