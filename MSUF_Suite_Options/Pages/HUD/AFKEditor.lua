@@ -45,7 +45,7 @@ local function Block(parent, x, y, w, h, color, a)
     return t
 end
 local function Title(parent, text, y, small)
-    local fs = T.Font(parent, small and "GameFontHighlightSmall" or "GameFontNormal", Tr(text),
+    local fs = T.Font(parent, small and "GameFontHighlightSmall" or "GameFontNormal", text,
         small and T.colors.muted or T.colors.title)
     fs:SetPoint("TOPLEFT", 12, -y)
     return fs
@@ -107,7 +107,7 @@ local function Tile(parent, index, label)
         Block(art, diagram[i], diagram[i + 1], diagram[i + 2], diagram[i + 3],
             i == 1 and T.colors.accent or T.colors.text, i == 1 and .9 or .55)
     end
-    local name = T.Font(button, "GameFontHighlightSmall", Tr(label), T.colors.text)
+    local name = T.Font(button, "GameFontHighlightSmall", label, T.colors.text)
     name:SetPoint("LEFT", art, "RIGHT", 8, 0)
     name:SetPoint("RIGHT", -30, 0)
     name:SetJustifyH("LEFT")
