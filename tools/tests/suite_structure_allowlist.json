@@ -5845,6 +5845,12 @@
    "kind": "addon",
    "reason": "The host can register or remove the options slash handler after the Suite loads. Use the public opener when this handler is absent.",
    "symbol": "queue (= SlashCmdList.MSUF2OPTIONS)"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua",
+   "kind": "client",
+   "reason": "Blizzard_GroupFinder_VanillaStyle/Classic/Blizzard_LFGVanilla_Browse.xml defines this frame on Forever. It is absent on Retail and before the finder loads.",
+   "symbol": "browse (= LFGBrowseFrame)"
   }
  ]
 }
