@@ -174,13 +174,15 @@ local function Place(ui, frame)
     frame:SetWidth(width)
 end
 
-local function Dismiss(ui, frame)
+local function Dismiss(mod, ui, frame)
     if frame.current then frame.current.frame:Hide() end
     frame.current = nil
     if frame:IsShown() then frame:Hide() end
     if frame.restoreInspector then
         frame.restoreInspector = nil
         ui.inspector:Show()
+        -- Shown again it holds no part: paint it now, or its header buttons answer for none.
+        if ui.inspector:IsVisible() then mod.inspector.Refresh(ui) end
     end
 end
 
@@ -208,7 +210,7 @@ local function Build(mod, ui)
         if not P.Combat() then self:SetPropagateKeyboardInput(not escape) end
         if escape then mod.overlay.Close() end
     end)
-    frame:SetScript("OnHide", function() Dismiss(ui, frame) end)
+    frame:SetScript("OnHide", function() Dismiss(mod, ui, frame) end)
     parent:HookScript("OnSizeChanged", function()
         if frame:IsVisible() and frame.current then
             Place(ui, frame)
@@ -270,7 +272,7 @@ end
 
 function Impl.Close(mod)
     local frame = mod.overlay.frame
-    if frame and frame:IsShown() then Dismiss(mod.overlay.ui, frame) end
+    if frame and frame:IsShown() then Dismiss(mod, mod.overlay.ui, frame) end
 end
 
 function Impl.IsOpen(mod) return mod.overlay.frame ~= nil and mod.overlay.frame:IsShown() end

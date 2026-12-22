@@ -931,7 +931,18 @@ do
     end }
     if not config.collectButtons then assert(model.SetPresence(ui, Row("drawer").def, true)) end
     assert(Nav.SelectPart("drawer", { tab = "all" }))
+    -- The client's OnShow/OnHide on the inspector the overlay covers; one changed setting shows its header's Reset.
+    MenuWorld.FireVisibilityScripts(ui.inspector)
+    assert(P.Set(ID, "drawerButtonSize", config.drawerButtonSize + 2))
     Refresh()
+    local function HeaderReset(after)
+        local confirm, asked = P.Confirm, 0
+        P.Confirm = function() asked = asked + 1 end
+        Press(ui.inspector.statusReset)
+        P.Confirm = confirm
+        assert(asked == 1, "the header's Reset does nothing after " .. after)
+    end
+    HeaderReset("a selection")
     -- Model wrapped labels in a narrow inspector. This fixture has no text layout.
     local measure = world.widgets.Methods.GetStringHeight
     world.widgets.Methods.GetStringHeight = function(region)
@@ -965,6 +976,7 @@ do
     CheckHeight(2)
     Press(overlay.back)
     assert(not mod.overlay.IsOpen() and ui.inspector:IsVisible())
+    HeaderReset("Back")
     Press(Button("Kept and hidden buttons"))
     CheckHeight(2)
     -- Supply the two native ScrollFrame notifications absent in the fixture.
@@ -987,6 +999,7 @@ do
     AtBottom()
     MenuWorld.FireScript(overlay, "OnKeyDown", "ESCAPE")
     assert(not mod.overlay.IsOpen() and ui.inspector:IsVisible())
+    HeaderReset("Escape")
 end
 ran[#ran + 1] = "addon button overlay"
 
