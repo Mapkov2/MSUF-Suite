@@ -23446,7 +23446,7 @@
       "item": "Opacity (percent)",
       "replacement": "Opacity (%)",
       "basis": "moved",
-      "evidence": "Catalog replacement for forever:cooldownManager.bar_alpha. The matching catalog entries verify every affected owner.",
+      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLife.lua registers cursorEffects.opacity with the current shared label. The cooldown bars have a separate combat label.",
       "reason": "The English catalog caption follows the owner-specific rename.",
       "date": "2026-12-15"
     },
