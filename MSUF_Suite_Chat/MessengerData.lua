@@ -254,24 +254,27 @@ local function Matcher(tab)
     end
 end
 
--- Once per session and tab: the archived lines of the conversation go in
--- front of the live ones, oldest first, without the lines this session
--- already holds. Cold path: a tab opening or the window showing it.
+-- A saved whisper can be newer than the live tab. Shared IDs anchor the two ordered lists.
 function D.Seed(tab)
     if not tab or tab.seeded or tab.kind ~= "character" or not D.showArchive then return end
     tab.seeded = true
     local rows = C.WhisperLines(Matcher(tab), maxLines)
     if #rows == 0 then return end
-    local merged = {}
+    local live, first, merged, positions = tab.lines, 1, {}, {}
+    for i, entry in ipairs(live) do positions[entry.id] = i end
     for _, row in ipairs(rows) do
         local id = PublicText(row.id)
-        if not (id and tab.ids[id]) then
+        local anchor = id and positions[id]
+        if anchor and anchor >= first then
+            for i = first, anchor do merged[#merged + 1] = live[i] end
+            first = anchor + 1
+        elseif not (id and tab.ids[id]) then
             local entry = { id = id, text = ARCHIVE_COLOR .. row.text .. "|r", archived = true }
             merged[#merged + 1] = entry
             if id then tab.ids[id] = entry end
         end
     end
-    for _, entry in ipairs(tab.lines) do merged[#merged + 1] = entry end
+    for i = first, #live do merged[#merged + 1] = live[i] end
     tab.lines = merged
     Trim(tab)
 end

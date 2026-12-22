@@ -117,9 +117,9 @@ M.config = { launcher = true, character = true, battleNet = true, openOnWhisper 
     showArchive = false, width = 480, height = 360, fontSize = 12, maxTabs = 3 }
 M:Enable()
 local D, W = P.Messenger, P.Messenger.Window
-local function Incoming(name, line)
+local function Incoming(name, line, body)
     local event = "CHAT_MSG_WHISPER"
-    events[event](M, event, "Hello", name, nil, nil, nil, nil, nil, nil, nil, nil, line)
+    events[event](M, event, body or "Hello", name, nil, nil, nil, nil, nil, nil, nil, nil, line)
 end
 local function Select(index)
     local button = panel.tabs[index]
@@ -267,6 +267,110 @@ M:Refresh()
 Check(spec.getFrame() == launcher, "re-showing the launcher did not restore its Edit Mode mover")
 S.editMode = false
 
+-- Chat can keep saving while the messenger listener is off and its tab stays open.
+do
+    local C, original, masked = P.Chat, ChatFrameUtil, false
+    assert(loadfile(folder .. "Copy.lua"))("MSUF_Suite_Chat", P)
+    ChatTypeInfo = { WHISPER = { id = 5 } }
+    C.M.config = { saveHistory = true, historyConversations = true, historyLines = 40 }
+    C.CompileHistory(C.M.config)
+    ChatFrameUtil = {
+        IsMaskingEnabled = function(key) return masked and key == "whisperMessageMasking" end,
+        GetMaskedMessageDisplayText = function(_, body) return masked and "*****" or body end,
+    }
+    local function Configure(listen, archive)
+        M.config.character, M.config.showArchive, M.config.maxLines = listen, archive, 20
+        M:Refresh()
+    end
+    local function Save(id)
+        C.HistoryWhisper("|Hplayer:Old-Home:" .. id .. ":WHISPER:Old-Home|h[Old]|h: msg" .. id, 5)
+    end
+    local function Live(id)
+        Incoming("Old-Home", id, "msg" .. id)
+    end
+    local function Expect(tab, expected)
+        local rendered, count = {}, 0
+        for id in panel.text:GetText():gmatch("msg(%d+)") do rendered[#rendered + 1] = id end
+        local actual = table.concat(rendered, ",")
+        Check(actual == expected, "whisper order " .. actual .. " expected " .. expected)
+        for _ in pairs(tab.ids) do count = count + 1 end
+        Check(count == #tab.lines and count == #rendered, "stale or duplicate whisper ID")
+        for i, entry in ipairs(tab.lines) do
+            Check(entry.id == rendered[i] and tab.ids[entry.id] == entry, "wrong whisper entry at " .. i)
+        end
+    end
+    local function Gap(id)
+        Configure(false, false)
+        assert(not events.CHAT_MSG_WHISPER)
+        Save(id)
+        Configure(true, true)
+        W.Show()
+    end
+
+    Configure(true, false)
+    for i = 1, 2 do Save(i) Live(i) end
+    local tab = D.selected
+    local first, second = tab.lines[1], tab.lines[2]
+    Gap(3)
+    Expect(tab, "1,2,3")
+    Check(tab.lines[1] == first and tab.lines[2] == second and tab.lines[3].archived, "live rows replaced on seed")
+    if C.HasWhisperMasks then
+        assert(events.CVAR_UPDATE, "missing whisper privacy listener")
+        masked = true
+        events.CVAR_UPDATE(M, "CVAR_UPDATE", "streamerMode")
+        Check(#tab.lines == 2 and not tab.ids["3"] and not panel.text:GetText():find("msg")
+            and panel.text:GetText():find("*****", 1, true), "masking exposed a saved or live whisper")
+        masked = false
+        events.CVAR_UPDATE(M, "CVAR_UPDATE", "whisperMessageMasking")
+        Expect(tab, "1,2,3")
+    end
+    W.Hide()
+    Configure(true, false)
+    Check(#tab.lines == 2 and not tab.ids["3"], "turning off the archive left saved text in the tab")
+    Configure(true, true)
+    Live(3)
+    Live(3)
+    Check(tab.unread == 1 and not tab.ids["3"].archived, "archive-first delivery counted twice or stayed archived")
+    W.Show()
+    Expect(tab, "1,2,3")
+
+    W.Hide()
+    Configure(true, false)
+    D.CloseAll()
+    for i = 1, 20 do
+        if i > 3 then Save(i) end
+        Live(i)
+    end
+    tab = D.selected
+    second = tab.lines[2]
+    Gap(21)
+    Expect(tab, "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21")
+    Check(not tab.ids["1"] and tab.lines[1] == second and MSUFSuiteChatHistory.whispers.count == 21,
+        "overflow evicted the wrong whisper or changed the archive")
+
+    W.Hide()
+    Configure(true, false)
+    D.CloseAll()
+    C.ClearHistory()
+    Save(90)
+    Save(40) Live(40)
+    Live(75) Live(26)
+    Save(50) Live(50)
+    Save(49)
+    Save(41) Live(41)
+    Live(22)
+    Configure(true, true)
+    W.Show()
+    Expect(D.selected, "90,40,75,26,50,49,41,22")
+    local lines = D.selected.lines
+    W.Show()
+    Check(D.selected.lines == lines, "showing a seeded tab merged the archive twice")
+    W.Hide()
+    D.CloseAll()
+    ChatFrameUtil = original
+    Configure(true, false)
+end
+
 -- The pooled tab buttons hold a conversation only while the window shows it.
 local function HeldTabs()
     local count = 0
@@ -288,4 +392,4 @@ Check(HeldTabs() == 2 and panel.tabs[2].tab == D.tabs[2] and input:GetText() == 
 M:Disable()
 Check(HeldTabs() == 0, "a disabled messenger kept conversations in its tab buttons")
 assert(#failures == 0, table.concat(failures, "\n"))
-print("PASS messenger draft recipient, active profile placement, drag ownership, open count, and Edit Mode mover")
+print("PASS messenger draft recipient, profile placement, drag ownership, open count, Edit Mode mover and whisper order")
