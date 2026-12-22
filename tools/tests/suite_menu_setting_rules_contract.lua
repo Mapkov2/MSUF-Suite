@@ -72,13 +72,17 @@ do
     Needs(ID, "infoClockColor", true, "clock color locked")
 end
 
--- Bags and bank share the item level's size.
+-- Both item-level controls are shared by the bags and bank, including bank-only layouts.
 do
     local ID = "bags"
-    P.SetMany(ID, { enabled = true, showItemLevel = false, showBankItemLevel = true })
-    Needs(ID, "itemLevelSize", true, "the bank's item level size is locked")
-    P.Set(ID, "showBankItemLevel", false)
-    Needs(ID, "itemLevelSize", false, "item level size offered without item levels")
+    for _, bags in ipairs({ false, true }) do
+        for _, bank in ipairs({ false, true }) do
+            P.SetMany(ID, { enabled = true, showItemLevel = bags, showBankItemLevel = bank })
+            for _, key in ipairs({ "itemLevelSize", "qualityColor" }) do
+                Needs(ID, key, bags or bank, ("%s with bags %s and bank %s"):format(key, tostring(bags), tostring(bank)))
+            end
+        end
+    end
 end
 
 -- Chat: messages cannot move above an input line that is already at the top.

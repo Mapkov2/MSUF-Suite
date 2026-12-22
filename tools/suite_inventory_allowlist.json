@@ -21055,7 +21055,7 @@
     {
       "category": "labels",
       "item": "[\"Opacity (percent)\"]",
-      "replacement": "[\"Opacity (%)\"]",
+      "replacement": "[\"Opacity in combat (%)\"]",
       "owners": [
         "forever:cooldownManager.bar_alpha",
         "forever:cooldownManager.buf_alpha",
@@ -21083,9 +21083,9 @@
         "retail:cooldownManager.uti_alpha"
       ],
       "basis": "moved",
-      "evidence": "tools/suite_inventory_catalog.lua checks cooldownManager in the finalized MSUF_Suite/Core/Catalog tables.",
-      "reason": "The caption changed on the listed settings. Each client and owner must still supply the exact replacement.",
-      "date": "2026-12-15"
+      "evidence": "42a40ad3693ff3c4291a5cd8ec76ad0ed2656463, MSUF_Suite/Core/Catalog/CooldownManager.lua, Reg(\"alpha\"). Each listed bar retains the same numeric range, step and default.",
+      "reason": "The caption distinguishes combat opacity from the separate out-of-combat slider. Both settings keep their saved keys.",
+      "date": "2026-12-22"
     },
     {
       "category": "labels",
@@ -25401,6 +25401,38 @@
       "basis": "dead",
       "evidence": "MSUF_Suite_DamageMeter/Breakdown.lua and tools/tests/suite_cooldown_text_gates_contract.lua",
       "reason": "The breakdown reads spellTooltips independently. The unrelated hoverTooltip switch controls target damage. Both settings and saved values remain available.",
+      "date": "2026-12-22"
+    },
+    {
+      "category": "rule_traits",
+      "item": "[\"forever:bags.itemLevelSize\",\"enableKey\",\"showItemLevel\"]",
+      "basis": "moved",
+      "evidence": "d271216e25602965cf808ee8ce05077ea059fac1, MSUF_Suite_Options/Pages/Bags/Bags.lua, P.Gates[ID]. See tools/tests/suite_menu_setting_rules_contract.lua.",
+      "reason": "Bags and bank share this setting. The page enables it when showItemLevel or showBankItemLevel is on. A single showItemLevel dependency blocked bank-only use. The setting and both switches retain their saved keys.",
+      "date": "2026-12-22"
+    },
+    {
+      "category": "rule_traits",
+      "item": "[\"forever:bags.qualityColor\",\"enableKey\",\"showItemLevel\"]",
+      "basis": "moved",
+      "evidence": "d271216e25602965cf808ee8ce05077ea059fac1, MSUF_Suite_Options/Pages/Bags/Bags.lua, P.Gates[ID]. See tools/tests/suite_menu_setting_rules_contract.lua.",
+      "reason": "Bags and bank share this setting. The page enables it when showItemLevel or showBankItemLevel is on. A single showItemLevel dependency blocked bank-only use. The setting and both switches retain their saved keys.",
+      "date": "2026-12-22"
+    },
+    {
+      "category": "rule_traits",
+      "item": "[\"retail:bags.itemLevelSize\",\"enableKey\",\"showItemLevel\"]",
+      "basis": "moved",
+      "evidence": "d271216e25602965cf808ee8ce05077ea059fac1, MSUF_Suite_Options/Pages/Bags/Bags.lua, P.Gates[ID]. See tools/tests/suite_menu_setting_rules_contract.lua.",
+      "reason": "Bags and bank share this setting. The page enables it when showItemLevel or showBankItemLevel is on. A single showItemLevel dependency blocked bank-only use. The setting and both switches retain their saved keys.",
+      "date": "2026-12-22"
+    },
+    {
+      "category": "rule_traits",
+      "item": "[\"retail:bags.qualityColor\",\"enableKey\",\"showItemLevel\"]",
+      "basis": "moved",
+      "evidence": "d271216e25602965cf808ee8ce05077ea059fac1, MSUF_Suite_Options/Pages/Bags/Bags.lua, P.Gates[ID]. See tools/tests/suite_menu_setting_rules_contract.lua.",
+      "reason": "Bags and bank share this setting. The page enables it when showItemLevel or showBankItemLevel is on. A single showItemLevel dependency blocked bank-only use. The setting and both switches retain their saved keys.",
       "date": "2026-12-22"
     }
   ]
