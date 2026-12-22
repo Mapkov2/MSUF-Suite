@@ -442,6 +442,10 @@ Case("menus", function()
     W.Fire(panel, "OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
     assert(not panel.shown and not panel.events.GLOBAL_MOUSE_DOWN, "a click elsewhere kept the menu")
     assert(W.padNavigation.Top() == nil, "a closed menu kept the pad")
+    S.ContextMenu(owner, Generator(log))
+    W.UIParent:Hide()
+    W.UIParent:Show()
+    assert(not panel.shown and W.padNavigation.Top() == nil, "the pad's menu came back dead after the UI was hidden")
     -- Below its owner; a menu of UIParent (or of no frame) in the screen's
     -- centre, not at UIParent's bottom-left corner.
     S.ContextMenu(owner, Generator(log))

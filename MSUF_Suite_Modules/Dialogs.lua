@@ -220,8 +220,7 @@ end
 -- the description calls the Suite's generators make (CreateTitle,
 -- CreateButton with submenus, CreateCheckbox, CreateRadio, CreateDivider,
 -- SetEnabled with a boolean, SetResponse); other description calls change
--- nothing. As in
--- Blizzard_Menu (Menu.lua Pick, MenuTemplates.lua), a pick closes the menu
+-- nothing. As in Blizzard_Menu (Menu.lua Pick, MenuTemplates.lua), a pick closes the menu
 -- unless its response is Refresh (a checkbox's default) or Open, which
 -- rebuild it.
 local PAD_WIDTH, PAD_ROW, PAD_INSET, PAD_INDENT = 260, 22, 8, 12
@@ -510,6 +509,7 @@ local function MenuClickAway(panel, event)
 end
 
 local function ClearMenu(panel)
+    panel:Hide() -- one the whole UI hid would come back without its entries
     if panel.keyRow then Private.ContextMenuKeys.Clear(panel) end
     panel:UnregisterAllEvents()
     if panel.hoveredRow then HideRowTooltip(panel.hoveredRow) end
