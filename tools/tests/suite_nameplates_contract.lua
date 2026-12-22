@@ -2545,6 +2545,41 @@ do
     module.config.enemyLevelEnabled = false
     module:Refresh()
     assert(not label:IsShown() and not ring.disc:IsShown() and not ring.dragon:IsShown(), "a hidden level kept its ring")
+    module.config.enemyLevelEnabled, module.config.enemyLevelElite = true, true
+    local origHook = hooksecurefunc
+    hooksecurefunc = function(frame, method, callback)
+        if frame == "CompactUnitFrame_UpdateName" then return end
+        return origHook(frame, method, callback)
+    end
+    for _, field in ipairs({ "HealthBarsContainer", "CastBarsContainer", "AurasFrame", "RaidTargetFrame",
+        "ClassificationFrame", "PlayerLevelDiffFrame", "WidgetContainer" }) do
+        local box = uf[field]
+        if box and not box.GetAlpha then
+            box.alpha = 1
+            function box:GetAlpha() return self.alpha end
+            function box:SetAlpha(a) self.alpha = a end
+            function box:IsProtected() return false end
+        end
+    end
+    local savedJustify = uf.name.GetJustifyH
+    if not savedJustify then uf.name.GetJustifyH = function(self) return self.justify or "CENTER" end end
+    module.config.enemyPlateNameOnly = true
+    module:Refresh()
+    hooksecurefunc = origHook
+    assert(not label:IsShown() and not ring.disc:IsShown(), "a custom Name only plate showed a level initially")
+    unitLevel = 62
+    events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
+    assert(not label:IsShown() and not ring.disc:IsShown(), "UNIT_LEVEL showed the level on a custom Name only plate")
+    classification = "rare"
+    events.UNIT_CLASSIFICATION_CHANGED(module, "UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+    assert(not label:IsShown() and not ring.disc:IsShown(),
+        "UNIT_CLASSIFICATION_CHANGED showed the level on a custom Name only plate")
+    module.config.enemyPlateNameOnly = false
+    uf.name.GetJustifyH = savedJustify
+    module:Refresh()
+    assert(label:IsShown() and label.text == 62 and ring.disc:IsShown(),
+        "turning Name only off did not restore the updated level and ring")
+    unitLevel = 60
     module.config.enemyLevelEnabled, module.config.enemyLevelElite = true, false
     C_Texture, classification = nativeTexture, savedClassification
     module:Refresh()

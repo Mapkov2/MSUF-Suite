@@ -430,7 +430,7 @@ local function OnUnitChanged(module, event, unit)
         SetRole(uf, unit)
         AfterClassify(module)
         if event ~= "UNIT_DISPLAYPOWER" then -- level or classification: the number and its elite ring
-            Level.Paint(uf, Prefix(uf), unit)
+            if Names.IsNameOnly(uf) then Level.Hide(uf) else Level.Paint(uf, Prefix(uf), unit) end
             if event == "UNIT_CLASSIFICATION_CHANGED" and Extensions.inUse then Extensions.RefreshMarkers(module, event, unit) end
             if M.targetUF == uf then RefreshTarget(uf) end -- the target arrows keep clear of a level badge that came or went
         end
