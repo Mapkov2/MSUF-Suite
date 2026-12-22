@@ -66,7 +66,8 @@ local function ReadItems(id, classes, lines, count, getInfo)
         local name, _, amount, _, _, itemID = getInfo(i, id)
         if Positive(itemID) then
             local _, _, _, slot = C_Item.GetItemInfoInstant(itemID)
-            if Text(slot) then classes.gear = true end
+            slot = Text(slot)
+            if slot and slot ~= "INVTYPE_NON_EQUIP_IGNORE" then classes.gear = true end
         end
         name = Text(name)
         if name then

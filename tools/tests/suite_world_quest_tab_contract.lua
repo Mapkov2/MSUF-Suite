@@ -66,7 +66,8 @@ C_QuestLog = {
 C_CurrencyInfo = { GetFactionGrantedByCurrency = function(id) Guard("reward") return id == 13 and 11 or nil end }
 C_MajorFactions = { GetMajorFactionData = function() Guard("reward") return { name = "Haranir" } end }
 C_Reputation = { GetFactionDataByID = function() Guard("reward") return { name = "Wildhammer" } end }
-C_Item = { GetItemInfoInstant = function(id) Guard("reward") return id, nil, nil, id ~= 67 and "INVTYPE_WEAPON" or "" end }
+local herbSlot = ""
+C_Item = { GetItemInfoInstant = function(id) Guard("reward") return id, nil, nil, id ~= 67 and "INVTYPE_WEAPON" or herbSlot end }
 C_SuperTrack = { SetSuperTrackedQuestID = function(id) Guard("focus") calls.focused = id end }
 Enum = { QuestWatchType = { Automatic = 1, Manual = 2 } }
 QuestUtil = { TrackWorldQuest = function(id, kind) Guard("track") assert(id == 2 and kind == Enum.QuestWatchType.Automatic) end }
@@ -180,6 +181,12 @@ assert(window.rows[1].search:find("Crests", 1, true), "reward names are searchab
 window.spec.activate(module, window.rows[1], window)
 assert(calls.track == 1 and calls.focused == 2)
 Filter("gear", { 4, 8 })
+for _, slot in ipairs({ "", "INVTYPE_NON_EQUIP_IGNORE", secret }) do
+    herbSlot = slot
+    local classes, _, search = private.WorldQuestRewards.Read(5)
+    assert(not classes.gear and not search:find("Gear", 1, true), "non-equippable herb classified as gear")
+end
+herbSlot = ""
 window.spec.activate(module, window.rows[2], window)
 assert(calls.track == 1 and calls.focused == 8, "keep a manual native watch")
 Filter("all", { 2, 3, 4, 5, 6, 7, 8, 9, 1 })
