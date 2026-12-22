@@ -161,3 +161,43 @@ function Navigation.Select(point, source)
     Navigation.tracking = Types.UserWaypoint
     return true
 end
+
+-- 12.2 exposes rounded distance changes, but keeps coordinates, rotation and
+-- occlusion private. The native marker remains visible until a usable update.
+local function DistanceChanged(owner, distance)
+    if not owner.active or owner.paused or not owner.distanceHandle then return end
+    owner.publicDistance = Suite.Finite(distance) and distance or nil
+    if owner.awaitingSource then
+        owner.freshDistance = true
+    else
+        owner.repaint:Request()
+    end
+end
+
+function Navigation.ReleaseDistance(owner)
+    if not owner.distanceHandle then return end
+    owner.distanceHandle:Unregister()
+    owner.distanceHandle, owner.publicDistance = nil, nil
+    owner.awaitingSource, owner.freshDistance = nil, nil
+    if not owner.restorePending then owner.publicArt = nil end
+    owner.host:ClearAllPoints()
+    owner.host:SetParent(owner.config.showWithHiddenUI and WorldFrame or UIParent)
+    owner.anchor, owner.projection = nil, nil
+end
+
+function Navigation.BindDistance(owner, frame)
+    if not frame or Private.NS.Safety.IsForbidden(frame) or not frame.AddDistanceUpdatedCallback
+        or not frame.GetIcon or not frame.GetArrow or not frame.GetDistanceText or not frame.GetIconBorder then return false end
+    local protected = frame:IsProtected()
+    if not Suite.Public(protected) or protected then return false end
+    if not owner.distanceHandle then
+        owner.distanceHandle = frame:AddDistanceUpdatedCallback(DistanceChanged, owner)
+        if not owner.distanceHandle then return false end
+        owner.publicArt = { Icon = frame:GetIcon(), Arrow = frame:GetArrow(),
+            DistanceText = frame:GetDistanceText(), IconBorder = frame:GetIconBorder() }
+    end
+    owner.native, owner.projection = frame, frame
+    -- Inherit the client's alpha without reading it or polling screen position.
+    if owner.host:GetParent() ~= frame then owner.host:SetParent(frame) end
+    return true
+end

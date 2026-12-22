@@ -35,7 +35,7 @@ end
 -- places meanwhile, which fires once and is followed when the pause ends.
 local GATE = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_ENTERING_WORLD = true }
 local STAYS = { PLAYER_REGEN_ENABLED = true, PLAYER_ENTERING_WORLD = true, USER_WAYPOINT_UPDATED = true }
-local Tick, EndWake
+local Tick, EndWake, StateChanged
 
 local function RestoreArt(self)
     if not self.native or not self.ownsArt then return end
@@ -45,10 +45,11 @@ local function RestoreArt(self)
         return
     end
     for _, key in ipairs(ART) do
-        local region = self.native[key]
+        local region = (self.publicArt or self.native)[key]
         if region then self.context:RestoreProperty(region, "SetAlpha") end
     end
     self.ownsArt, self.restorePending = false, false
+    if not self.distanceHandle then self.publicArt = nil end
 end
 
 -- Whether the native art can be taken over, without touching it.
@@ -69,7 +70,7 @@ local function OwnArt(self)
     if not Ownable(self) then return false end
     self.ownsArt = true
     for _, key in ipairs(ART) do
-        local region = self.native[key]
+        local region = (self.publicArt or self.native)[key]
         if not region or NS.Safety.IsForbidden(region) then
             RestoreArt(self)
             return false
@@ -106,6 +107,7 @@ end
 local function Stop(self)
     Halt(self)
     RestoreArt(self)
+    Navigation.ReleaseDistance(self)
 end
 
 local function Proximity(self, distance)
@@ -399,6 +401,7 @@ local function CameraStickMoving()
 end
 
 local function Pace(self)
+    if self.distanceHandle then return end
     local mode = self.model.mode
     self.paced = mode
     local active = self.running and self.visible
@@ -468,8 +471,24 @@ Tick = function(self)
     if self.model.mode ~= self.paced then Pace(self) end
 end
 
+-- Callback-driven on the secure navigation client. Never sample its frame.
+local function PaintDistance(self)
+    local model, config, distance = self.model, self.config, self.publicDistance
+    if not distance or distance <= 0 then return Lost(self) end
+    model.valid, model.distance, model.clamped, model.occluded = true, distance, false, false
+    -- A previous sample at rest must never send Show through the legacy GetCenter path.
+    model.speed = nil
+    local speed = config.showETA and GetUnitSpeed("player")
+    Readout(model, config, distance, Finite(speed) and speed or 0)
+    Proximity(self, distance)
+    model.mode = Mode(model, config)
+    if not config.showInCombat and NS.InCombat() then model.mode = nil end
+    Show(self)
+end
+
 local function Repaint(self)
     if not self.running or not self.visible or self.paused then return end
+    if self.distanceHandle then return PaintDistance(self) end
     Paint(self)
     Pace(self)
 end
@@ -484,6 +503,7 @@ EndWake = function(self)
 end
 
 local function Pulse(self)
+    if self.distanceHandle then return end
     if not self.running or not self.visible or self.paused then return end
     self.waking = true
     self.context:After(PROJECTION_SETTLE, EndWake)
@@ -531,15 +551,18 @@ local function Visible(self, visible)
     Pace(self)
     if visible and not self.interval then RequestSample(self) end
 end
-
+local function NativeFrame()
+    local native = _G.SuperTrackedFrame
+    if not native or NS.Safety.IsForbidden(native) then return end
+    return native
+end
 local function Native(self)
-    -- Forever 1.60.2 keeps the projection to Blizzard's secure code, whose own marker then stays.
-    if not C_Navigation.GetFrame then return false end
+    local marker = NativeFrame()
+    if not C_Navigation.GetFrame then return Navigation.BindDistance(self, marker) end
     local frame = C_Navigation.GetFrame()
     if not Suite.Public(frame) or not frame or NS.Safety.IsForbidden(frame) then return false end
-    local native = _G.SuperTrackedFrame
-    if not native or NS.Safety.IsForbidden(native) then return false end
-    if self.native ~= native then RestoreArt(self) self.native = native end
+    if not marker then return false end
+    if self.native ~= marker then RestoreArt(self) self.native = marker end
     self.projection = frame
     return true
 end
@@ -552,12 +575,18 @@ local function RefreshSource(self)
     if Navigation.RefreshSleepingBag then Navigation.RefreshSleepingBag() end
     Navigation.RefreshTaxi(self)
     local identity, projection = self.model.identity, self.projection
+    local source = self.model.source
     self.supported = Navigation.ReadSource(self.model, self.config)
+    if self.distanceHandle and not self.freshDistance and (identity ~= self.model.identity or source ~= self.model.source) then
+        self.publicDistance = nil
+    end
+    self.awaitingSource, self.freshDistance = nil, nil
     if not self.supported or not Native(self) then
         Stop(self)
         return
     end
     self.running = true
+    if self.distanceHandle then return PaintDistance(self) end
     Paint(self)
     Pace(self)
     -- The engine can retain a readable position from the previous target
@@ -579,13 +608,20 @@ local function ScreenChanged(self)
     if not self.interval then RequestSample(self) end
 end
 
-local StateChanged
+local function PublicArrival(self, isWaypoint)
+    if self.active then Arrived(self, nil, isWaypoint) end
+end
 
 local function Listen(self)
     for _, event in ipairs(STATE_EVENTS) do self.context:Event(event, StateChanged, true) end
     self.context:Event("UI_SCALE_CHANGED", ScreenChanged, true)
     self.context:Event("DISPLAY_SIZE_CHANGED", ScreenChanged, true)
-    self.context:Event("NAVIGATION_DESTINATION_REACHED", Arrived, true)
+    if self.arrivalHandle then return end
+    local frame = not C_Navigation.GetFrame and NativeFrame()
+    if frame and frame.AddDestinationReachedCallback then
+        self.arrivalHandle = frame:AddDestinationReachedCallback(PublicArrival, self)
+    end
+    if not self.arrivalHandle then self.context:Event("NAVIGATION_DESTINATION_REACHED", Arrived, true) end
 end
 
 -- Combat inside an instance pauses navigation altogether (owner decision
@@ -610,7 +646,7 @@ local function Pause(self)
     self.context:RemoveEvent("UNIT_FLAGS")
     Navigation.PauseMap(self)
     Navigation.PauseGuides(self)
-    Halt(self)
+    if self.distanceHandle then Stop(self) else Halt(self) end
 end
 
 -- The movement events were not heard: the next sample reads the speed, and
@@ -687,6 +723,9 @@ StateChanged = function(self, event, unit)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then Navigation.RefreshMapInput(self) end
     if event == "ADDON_LOADED" then Navigation.RefreshGuides(self) end
     if event == "USER_WAYPOINT_UPDATED" then self.pendingPin = true end
+    if self.distanceHandle and (event == "SUPER_TRACKING_CHANGED" or event == "USER_WAYPOINT_UPDATED") then
+        self.awaitingSource, self.freshDistance = true, nil
+    end
     self.refresh:Request()
 end
 
@@ -739,7 +778,7 @@ end
 function Module:Refresh()
     if not self.view then return end
     self.model.rounded, self.anchor = nil, nil
-    self.host:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent)
+    if not self.distanceHandle then self.host:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent) end
     self.screenAnchored, self.screen.valid, self.projectionX = false, false, nil
     self.driver:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent)
     self.visible = self.driver:IsVisible() == true
@@ -752,6 +791,10 @@ function Module:Refresh()
 end
 
 function Module:Disable()
+    if self.arrivalHandle then
+        self.arrivalHandle:Unregister()
+        self.arrivalHandle = nil
+    end
     self.paused = false
     for control in pairs(self.camera) do self.camera[control] = nil end
     if self.driver.EnableGamePadStick then self.driver:EnableGamePadStick(false) end

@@ -363,6 +363,64 @@ do
         "a saved place could not be tracked")
     command("20 30 A spot")
     assert(world.x == .2 and world.y == .3, "/msufnav stopped working")
+    -- 71601 exposes the destination art and changes of distance, not its projection.
+    local legacy, frame, callback, releases = SuperTrackedFrame, Frame(UIParent), nil, 0
+    function frame:AddDistanceUpdatedCallback(fn, owner)
+        assert(not callback, "duplicate navigation subscription")
+        callback = function(distance) fn(owner, distance) end
+        return { Unregister = function() callback = nil releases = releases + 1 end }
+    end
+    for _, key in ipairs({ "Icon", "DistanceText", "IconBorder", "Arrow" }) do
+        frame["Get" .. key] = function() return legacy[key] end
+    end
+    function frame:GetCenter() error("public marker coordinates are restricted") end
+    local arrival
+    function frame:AddDestinationReachedCallback(fn, owner)
+        assert(not arrival, "duplicate arrival notification")
+        arrival = function(waypoint) fn(owner, waypoint, true) end
+        return { Unregister = function() arrival = nil end }
+    end
+    module:Disable()
+    SuperTrackedFrame = frame
+    module:Enable()
+    module.moving, module.model.speed = false, 0
+    assert(callback and legacy.Icon:GetAlpha() == 1, "wait for the first distance")
+    callback(70)
+    local queue, auto, count = navigation.QueueNext, module.config.autoNext, 0
+    navigation.QueueNext, module.config.autoNext = function() count = count + 1 end, true
+    assert(arrival, "missing public arrival callback")
+    arrival(true)
+    arrival(false)
+    assert(count == 1, "arrival must advance the route only at its destination")
+    navigation.QueueNext, module.config.autoNext = queue, auto
+    assert(module.model.distance == 70 and module.view.root:IsShown() and legacy.Icon:GetAlpha() == 0)
+    assert(module.host:GetParent() == frame and not Ticking(), "marker must inherit native placement without polling")
+    callback(nil)
+    assert(not module.view.root:IsShown() and legacy.Icon:GetAlpha() == 1, "native arrow lost on clamp")
+    callback(secret)
+    assert(not module.view.root:IsShown(), "opaque distance must never be measured")
+    callback(42)
+    module:Refresh()
+    assert(module.view.root:IsShown() and not Ticking())
+    local refresh, repaint = module.refresh, module.repaint
+    module.refresh, module.repaint = { Request = function() end }, { Request = function() end }
+    world.x = .55
+    events.SUPER_TRACKING_CHANGED(module, "SUPER_TRACKING_CHANGED")
+    callback(105)
+    module.refresh, module.repaint = refresh, repaint
+    refresh:Request()
+    repaint:Request()
+    assert(module.model.distance == 105 and module.view.root:IsShown(), "new distance lost before deferred refresh")
+    local originalProtected = frame.IsProtected
+    frame.IsProtected = function() return true end
+    module:Refresh()
+    frame.IsProtected = originalProtected
+    module:Refresh()
+    assert(legacy.Icon:GetAlpha() == 1, "deferred public marker restoration lost")
+    module:Disable()
+    assert(not callback and not arrival and releases == 2 and legacy.Icon:GetAlpha() == 1, "unreleased public navigation")
+    SuperTrackedFrame = legacy
+    module:Enable()
     C_Navigation, Suite.RegisterSlash = full, slash
     events.SUPER_TRACKING_CHANGED(module, "SUPER_TRACKING_CHANGED")
     assert(module.running and module.view.root:IsShown() and SuperTrackedFrame.Icon:GetAlpha() == 0,
