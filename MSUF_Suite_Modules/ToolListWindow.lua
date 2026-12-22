@@ -95,9 +95,12 @@ end
 local function RunAction(button)
     local window = current
     if not window or not Valid(window) then return end
+    local chosen = window.selected
     window:Refresh()
     if not Valid(window) then return end
     local action, row = window.spec.actions and window.spec.actions[button.index], window:Selected()
+    -- A refresh can select another row when the highlighted one expires.
+    if row and row.key ~= chosen then row = nil end
     if action and (not action.enabled or action.enabled(window.owner, row)) then action.run(window.owner, row, window) end
 end
 

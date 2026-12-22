@@ -160,4 +160,23 @@ C_AddOns.LoadAddOn=function() end
 assert(loadfile(override or root.."/MSUF_Suite_Modules/ToolListWindow.lua"))("Test",{NS=NS,Suite=S})
 local fallback=S.ToolListWindow.Open(owner,spec)
 Check(fallback and not fallback.toolModern and #fallback.buttons==12,"older host fallback is unusable")
+do
+    local items, ran, refreshes = { { key = 11, label = "First" }, { key = 22, label = "Next" } }, nil, 0
+    local list = S.ToolListWindow.Open(owner, {
+        title = "Quests", rows = function() return items end, activate = Noop,
+        actions = {
+            { label = "Track", enabled = function(_, row) return row ~= nil end, run = function(_, row) ran = row.key end },
+            { label = "Refresh", run = function() refreshes = refreshes + 1 end },
+        },
+    })
+    Check(list:Selected().key == 11, "first row not selected")
+    table.remove(items, 1)
+    list.actions[1]:Click()
+    Check(not ran and list:Selected().key == 22, "footer tracked a row selected by its own refresh")
+    list.actions[1]:Click()
+    Check(ran == 22, "repeated click missed the newly highlighted row")
+    items[1] = { key = 33, label = "Third" }
+    list.actions[2]:Click()
+    Check(refreshes == 1, "row-independent refresh was suppressed")
+end
 print("suite_tool_list_style_contract: "..checks.." checks passed")
