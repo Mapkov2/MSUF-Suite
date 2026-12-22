@@ -1,4 +1,5 @@
 local root = assert(arg[1], "Suite root required")
+ChatFrameUtil = {} -- Forever 1.60.1 loads the base table without the masking helpers.
 securecallfunction = function(callback, ...) return callback(...) end
 local events, hooks, frames, buttons, faded = {}, {}, {}, {}, {}
 local surfaces, checked, deferred, textTracked = {}, {}, {}, {}

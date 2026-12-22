@@ -5,6 +5,7 @@
 -- with unread, and the repository rules for the new files.
 local root = arg and arg[1] or "."
 local chatRoot = root .. "/MSUF_Suite_Chat/"
+ChatFrameUtil = {} -- Forever 1.60.1 loads the base table without the masking helpers.
 local function eq(a, b, label) assert(a == b, (label or "value") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 
 ------------------------------------------------------------------ secrets

@@ -245,13 +245,13 @@ function C.MaskSetting(name)
 end
 
 function C.WhisperLabel(name, id)
-    if not ChatFrameUtil or not ChatFrameUtil.GetWhisperDisplayName then return name end
+    if not ChatFrameUtil.GetWhisperDisplayName then return name end
     if not Finite(id) or not name then return end
     return PublicText(ChatFrameUtil.GetWhisperDisplayName("BN_WHISPER", name, id))
 end
 
 function C.WhisperBody(kind, body, guid)
-    if not ChatFrameUtil or not ChatFrameUtil.GetMaskedMessageDisplayText then return body end
+    if not ChatFrameUtil.GetMaskedMessageDisplayText then return body end
     -- Do not let the native Lua helper compare a restricted sender or player GUID.
     local sender = PublicText(guid)
     if sender and not PublicText(UnitGUID("player")) then sender = nil end
@@ -259,7 +259,7 @@ function C.WhisperBody(kind, body, guid)
 end
 
 function C.HasWhisperMasks()
-    return ChatFrameUtil and ChatFrameUtil.GetMaskedMessageDisplayText and ChatFrameUtil.IsMaskingEnabled
+    return ChatFrameUtil.GetMaskedMessageDisplayText and ChatFrameUtil.IsMaskingEnabled
 end
 
 local function MaskWhispers()

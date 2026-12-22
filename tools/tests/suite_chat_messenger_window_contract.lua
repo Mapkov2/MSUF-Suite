@@ -2,6 +2,7 @@
 -- and the chat API are modeled here.
 local root = arg and arg[1] or "."
 local folder = root .. "/MSUF_Suite_Chat/"
+ChatFrameUtil = {} -- Forever 1.60.1 loads the base table without the masking helpers.
 local failures = {}
 local function Check(ok, message)
     if not ok then failures[#failures + 1] = message end

@@ -1,6 +1,7 @@
 -- Per-category tab capture and a distinct opt-in whisper archive.
 local repo = arg[1] or "."
 local root = repo .. "/MSUF_Suite_Chat/"
+ChatFrameUtil = {} -- Forever 1.60.1 loads the base table without the masking helpers.
 local Secrets = dofile(repo .. "/../MidnightSimpleUnitFrames-8.0/tools/tests/classpower_secrets.lua")
 Secrets.Install()
 local IsSecret = Secrets.IsSecret

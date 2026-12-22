@@ -497,7 +497,7 @@ local function ListenForWhispers(state, listen)
     if listen then
         state.listener:RegisterEvent("CHAT_MSG_WHISPER")
         state.listener:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
-        if not state.maskWhisper and ChatFrameUtil and ChatFrameUtil.GetMaskedMessageDisplayText then
+        if not state.maskWhisper and ChatFrameUtil.GetMaskedMessageDisplayText then
             state.maskWhisper = ChatFrameUtil.GetMaskedMessageDisplayText
             if ChatFrameUtil.IsMaskingEnabled then
                 state.maskEnabled = ChatFrameUtil.IsMaskingEnabled

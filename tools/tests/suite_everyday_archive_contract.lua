@@ -1,4 +1,5 @@
 local root = assert(arg[1])
+ChatFrameUtil = {} -- Forever 1.60.1 loads the base table without the masking helpers.
 local F = assert(loadfile(root .. "/tools/tests/comfort_fixture.lua"))()
 local E = F.New(root, false)
 local S, NS = E.S, E.NS
