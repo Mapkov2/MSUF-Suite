@@ -301,6 +301,26 @@ function Card.ReachChanged(tip)
     PlaceCorner(tip, corner)
 end
 
+local function OutlineColor(view)
+    local chrome = NS.TooltipChrome
+    if chrome and chrome.Tint then
+        local r, g, b = chrome.Tint(view.tip)
+        if r then return r, g, b end
+    end
+    return view.header.r, view.header.g, view.header.b
+end
+
+function Card.TintChanged(tip)
+    local view = views[tip]
+    local outline = view and view.outline
+    if not (outline and outline.top and outline.bottom and outline.frame:IsShown()
+        and Setting("borderMode") == "title") then return end
+    local r, g, b = OutlineColor(view)
+    if outline.r == r and outline.g == g and outline.b == b then return end
+    outline.r, outline.g, outline.b = r, g, b
+    Card.PaintOutline(outline, outline.top, outline.bottom, r, g, b, view.nativeTitle and cardShape or nil)
+end
+
 local function Present(view, title, width, offset, changed, ratio)
     local tip, header, outline = view.tip, view.header, view.outline
     local frame = header.frame
@@ -331,9 +351,11 @@ local function Present(view, title, width, offset, changed, ratio)
     local bottom = unified and view.backing or tip
     local top = unified and bottom or offset ~= nil and frame or tip
     if outline.frame:GetFrameLevel() ~= level + 9 then outline.frame:SetFrameLevel(level + 9) end
-    if changed or outline.top ~= top or outline.bottom ~= bottom or not outline.frame:IsShown() then
-        local r, g, b = header.r, header.g, header.b
-        if not width then r, g, b = nil, nil, nil end
+    local r, g, b
+    if width then r, g, b = OutlineColor(view) end
+    if changed or outline.top ~= top or outline.bottom ~= bottom or not outline.frame:IsShown()
+        or outline.r ~= r or outline.g ~= g or outline.b ~= b then
+        outline.r, outline.g, outline.b = r, g, b
         Card.PaintOutline(outline, top, bottom, r, g, b, unified and cardShape or nil)
     end
     header.offset = offset

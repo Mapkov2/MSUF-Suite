@@ -514,6 +514,7 @@ function GameTooltipTextLeft1:GetText() return "Current title" end
 function GameTooltipTextLeft1:GetTop() return 800 end
 function GameTooltipTextLeft1:GetBottom() return 782 end
 local nativeTitleAlpha
+local realChrome = NS.TooltipChrome
 NS.TooltipChrome = {
     IsActive = function(tip) return tip == GameTooltip end,
     SetCardBacking = function(tip, value)
@@ -558,6 +559,132 @@ for _ = 1, 20 do Build(1, data) end
 assert(createCount == 1 and restoreCount == 0 and backing:IsShown(), "an in-place rebuild recreated or dropped the surface")
 Flush()
 GameTooltip:Hide()
+do
+    -- Unified cards hide the native nine-slice, so Tooltip details border tints must reach the card outline in title mode.
+    local savedChrome, savedCosmetics = NS.TooltipChrome, NS.Cosmetics
+    local savedHook, savedPaintFill, savedColorMatches = hooksecurefunc, NS.Surface.PaintFill, NS.Safety.ColorMatches
+    local savedPrepareFill, savedThemeBorder = NS.Surface.PrepareFill, NS.Theme.Border
+    local savedBorderOpacity, savedShellOpacity = NS.DB.theme.borderOpacity, NS.DB.theme.shellOpacity
+    local savedRegistryAdd = NS.Registry.AddListener
+    local slice = Widget()
+    slice.Center = Widget()
+    slice.Center:Show()
+    for _, edgeName in ipairs({ "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
+        "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner" }) do
+        slice[edgeName] = Widget()
+    end
+    GameTooltip.NineSlice = slice
+    local faded = {}
+    NS.Cosmetics = {
+        Fade = function(region)
+            if faded[region] == nil then faded[region] = region:GetAlpha() end
+            region:SetAlpha(0)
+            return true
+        end,
+        Restore = function(region)
+            if faded[region] ~= nil then region:SetAlpha(faded[region]); faded[region] = nil end
+        end,
+        RestoreOwner = Noop,
+    }
+    local styleChanged, themeChanged
+    hooksecurefunc = function(name, fn)
+        if name == "SharedTooltip_SetBackdropStyle" then styleChanged = fn end
+    end
+    NS.Surface.PaintFill = Noop
+    NS.Surface.PrepareFill = function() return {} end
+    NS.Theme.Border = function() return .7, .7, .7, 1 end
+    NS.Safety.ColorMatches = function() return false end
+    NS.Registry.AddListener = function(owner, fn)
+        if owner == realChrome then themeChanged = fn end
+    end
+    NS.DB.theme.borderOpacity, NS.DB.theme.shellOpacity = 1, 1
+    NS.TooltipChrome = realChrome
+    assert(realChrome.Apply(GameTooltip, "test"), "real TooltipChrome did not attach to GameTooltip")
+    assert(API.Set("cardSurface", "unified") and API.Set("borderMode", "title") and API.Set("tint", false))
+    assert(API.SetTypeStyle("item", "custom") and API.SetTypeStyle("spell", "custom"))
+    GameTooltip:Show()
+    -- Order A: border tint arrives before the card post-call.
+    assert(realChrome.TintEdge(GameTooltip, 0, .44, .87))
+    Build(1, { type = 1, hyperlink = "item:rare-a" })
+    local edge = outline.textures[1]
+    assert(edge.color[1] == 0 and edge.color[2] == .44 and edge.color[3] == .87,
+        "unified card outline ignored pre-build border tint")
+    Flush()
+    assert(edge.color[1] == 0 and edge.color[2] == .44 and edge.color[3] == .87,
+        "deferred chrome paint dropped pre-build border tint")
+    -- A native style reset can settle the backdrop between the removal and the queued card update.
+    local changed, notifications = API.TintChanged, 0
+    API.TintChanged = function(tip)
+        notifications = notifications + 1
+        return changed(tip)
+    end
+    assert(API.HasVisibleHeader(GameTooltip) and realChrome.TintEdge(GameTooltip))
+    styleChanged(GameTooltip)
+    assert(notifications == 0, "a style reset delivered a transient clear before the next post-call")
+    local getAlpha = slice.GetAlpha
+    slice.GetAlpha = function() error("a deferred card update repainted the settled backdrop") end
+    Flush()
+    slice.GetAlpha = getAlpha
+    assert(notifications == 1 and edge.color[1] == 1 and edge.color[2] == 1 and edge.color[3] == 1,
+        "style settlement lost the pending card tint removal")
+    themeChanged(nil, "tooltipStyle")
+    Flush()
+    assert(notifications == 1, "an untinted theme update notified the card")
+    assert(realChrome.TintEdge(GameTooltip, .64, .21, .93))
+    realChrome.TintEdge(GameTooltip)
+    styleChanged(GameTooltip)
+    assert(realChrome.TintEdge(GameTooltip, 0, .44, .87))
+    Flush()
+    assert(notifications == 3 and edge.color[1] == 0 and edge.color[2] == .44 and edge.color[3] == .87,
+        "a replacement tint did not cancel the pending removal")
+    API.TintChanged = changed
+    -- Order B: card post-call runs before the border tint arrives.
+    realChrome.TintEdge(GameTooltip)
+    Build(1, { type = 1, hyperlink = "item:rare-b" })
+    assert(edge.color[1] == 1 and edge.color[2] == 1 and edge.color[3] == 1,
+        "cleared tint did not fall back to the title color")
+    assert(realChrome.TintEdge(GameTooltip, .64, .21, .93))
+    assert(edge.color[1] == .64 and edge.color[2] == .21 and edge.color[3] == .93,
+        "post-build border tint did not repaint the visible unified card outline")
+    Flush()
+    assert(edge.color[1] == .64 and edge.color[2] == .21 and edge.color[3] == .93,
+        "deferred chrome paint dropped post-build border tint")
+    -- Clearing the tint while the card stays open restores the title color on settle.
+    realChrome.TintEdge(GameTooltip)
+    Flush()
+    assert(edge.color[1] == 1 and edge.color[2] == 1 and edge.color[3] == 1,
+        "clearing border tint while open did not restore the title color")
+    -- A subsequent spell build without a tint uses the title color.
+    assert(realChrome.TintEdge(GameTooltip, .64, .21, .93))
+    realChrome.TintEdge(GameTooltip)
+    Build(2, { type = 2, id = 99 })
+    assert(edge.color[1] == 1 and edge.color[2] == 1 and edge.color[3] == 1,
+        "following spell kept a previous item border tint")
+    -- Custom border mode keeps precedence over Tooltip details tint.
+    assert(API.Set("borderMode", "custom"))
+    assert(realChrome.TintEdge(GameTooltip, 0, .44, .87))
+    Build(1, { type = 1, hyperlink = "item:rare-c" })
+    assert(not (edge.color[1] == 0 and edge.color[2] == .44 and edge.color[3] == .87),
+        "border tint overrode custom border mode")
+    realChrome.TintEdge(GameTooltip)
+    realChrome.DisableOwner("test")
+    Flush()
+    GameTooltip:Hide()
+    GameTooltip.NineSlice = nil
+    NS.TooltipChrome, NS.Cosmetics = savedChrome, savedCosmetics
+    hooksecurefunc, NS.Surface.PaintFill, NS.Safety.ColorMatches = savedHook, savedPaintFill, savedColorMatches
+    NS.Surface.PrepareFill, NS.Theme.Border = savedPrepareFill, savedThemeBorder
+    NS.DB.theme.borderOpacity, NS.DB.theme.shellOpacity = savedBorderOpacity, savedShellOpacity
+    NS.Registry.AddListener = savedRegistryAdd
+    assert(API.Set("borderMode", "suite") and API.Set("tint", true))
+    assert(API.Set("cardSurface", "unified") and API.SetTypeStyle("item", "custom"))
+    GameTooltipTextLeft1:SetAlpha(.8)
+    GameTooltip:Show()
+    Build(1, data)
+    Flush()
+    GameTooltip:Hide()
+    restoreCount = 0
+end
 GameTooltip.scripts.OnTooltipCleared()
 assert(timer and restoreCount == 0 and backing:IsShown(), "a same-frame owner rebuild released its hidden backing")
 callbacks[1](GameTooltip, data)

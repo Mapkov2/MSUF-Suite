@@ -192,6 +192,7 @@ function Caption.Paint(view, badge, text, changed)
 end
 
 local tooltips = setmetatable({}, { __mode = "k" })
+-- A false entry keeps just the card notification after a synchronous backdrop paint.
 local pending = setmetatable({}, { __mode = "k" })
 local scheduled = false
 local styleHooked = false
@@ -356,10 +357,17 @@ end
 
 local function Flush()
     scheduled = false
-    for frame in pairs(pending) do
+    for frame, repaint in pairs(pending) do
         pending[frame] = nil
         local state = tooltips[frame]
-        if state then Safety.Dispatch(Paint, frame, state) end
+        if state then
+            if repaint then Safety.Dispatch(Paint, frame, state) end
+            if state.tintCleared then
+                state.tintCleared = nil
+                local card = NS.ItemTooltipCard
+                if card and card.TintChanged then card.TintChanged(frame) end
+            end
+        end
     end
 end
 
@@ -372,8 +380,8 @@ end
 
 function TooltipChrome.SettleBackdrop(frame)
     if not pending[frame] then return end
-    pending[frame] = nil
     local state = tooltips[frame]
+    if state and state.tintCleared then pending[frame] = false else pending[frame] = nil end
     if state then Safety.Dispatch(Paint, frame, state) end
 end
 
@@ -431,6 +439,12 @@ function TooltipChrome.Apply(frame, owner)
     return Paint(frame, state)
 end
 
+function TooltipChrome.Tint(frame)
+    local state = tooltips[frame]
+    local tint = state and state.tint
+    if tint then return tint[1], tint[2], tint[3] end
+end
+
 -- QoL supplies its item/class color through Surface.TintEdge. Keep the
 -- request with this tooltip so Blizzard style resets cannot overwrite it.
 function TooltipChrome.TintEdge(frame, r, g, b)
@@ -438,15 +452,19 @@ function TooltipChrome.TintEdge(frame, r, g, b)
     local state = tooltips[frame]
     if not state then return false end
     if Safety.Public(r) and r == nil then
-        state.tint = nil
+        if state.tint then state.tint, state.tintCleared = nil, true end
     elseif Safety.Public(r) and Safety.Public(g) and Safety.Public(b)
         and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+        state.tintCleared = nil
         state.tint = state.tint or {}
         state.tint[1], state.tint[2], state.tint[3] = r, g, b
     else
         return false
     end
     RequestPaint(frame)
+    if state.tint and NS.ItemTooltipCard and NS.ItemTooltipCard.TintChanged then
+        NS.ItemTooltipCard.TintChanged(frame)
+    end
     return true
 end
 
