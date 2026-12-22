@@ -20,10 +20,13 @@ local function Capture(skin)
     theme.look, theme.preset, theme.colors = db.theme.look, db.theme.preset, Suite.CopyValue(db.theme.colors)
     -- An own style keeps the control shape of the look it came from: only another one counts as a hand edit.
     if theme.look == "custom" then theme.lookControlShape = db.theme.lookControlShape end
+    theme.classColors = Suite.CopyValue(db.theme.classColors)
     local live = db.icons.microMenu
     local micro = { preset = live.preset }
     for _, key in ipairs(skin.MicroMenuLookKeys) do micro[key] = live[key] end
-    return { theme = theme, geometry = Fields(db.geometry, preset.geometry), micro = micro }
+    -- The own colors under a Class color switch are no part of what a card shows, but a picked palette overwrites them.
+    return { theme = theme, geometry = Fields(db.geometry, preset.geometry), micro = micro,
+        ownColors = Suite.CopyValue(db.theme.classColorBase) }
 end
 
 -- The epoch tells a profile made anew under an old name from the one the page saw; undo keeps it.
@@ -98,6 +101,7 @@ local function Restore(skin, state, keep)
     if not state.hadRecords and db.moduleLooks and not next(db.moduleLooks) then db.moduleLooks = nil end
     for field, value in pairs(saved.theme) do skin.DB.theme[field] = Suite.CopyValue(value) end
     skin.DB.theme.lookControlShape = saved.theme.lookControlShape
+    skin.DB.theme.classColorBase = Suite.CopyValue(saved.ownColors)
     for field, value in pairs(saved.geometry) do skin.DB.geometry[field] = value end
     for field, value in pairs(saved.micro) do skin.DB.icons.microMenu[field] = value end
     Suite.Registry.NotifyListeners("look", db.globalLook)

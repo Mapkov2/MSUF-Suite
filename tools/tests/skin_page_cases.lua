@@ -711,6 +711,31 @@ do
     page:Refresh(true)
     assert(Repainted(), "going back to a profile built another picture")
 end
+-- The accent wears the class color over an own red. After any card, Current keeps the red under the switch.
+do
+    local saved, profileName = assert(P.CaptureHistoryState()), P.Suite.Database.GetActiveProfileName
+    assert(skin.Theme.SetColor("accent", 1, 0, 0, 1) and skin.Theme.SetClassColor("accent", true))
+    P.Suite.Database.GetActiveProfileName = function() return "own accent" end -- Looks remembers this profile's look afresh
+    assert(M.SyncExternalHistoryState())
+    page:Refresh(true)
+    autoAccept = true
+    for _, index in ipairs({ 2, 4 }) do
+        Click(page.cards[index])
+        Click(page.cards[1])
+        assert(page.cards[1].selected and skin.DB.theme.classColors.accent, "Current lost the Class color switch")
+        assert(skin.Theme.SetClassColor("accent", false))
+        local accent = skin.DB.theme.colors.accent
+        assert(accent[1] == 1 and accent[2] == 0 and accent[3] == 0,
+            "Current lost the own accent under Class color: " .. table.concat(accent, ", "))
+        page:Refresh(true)
+        assert(skin.Theme.SetClassColor("accent", true))
+        page:Refresh(true)
+        assert(page.cards[1].selected, "switching Class color off and on unmarked Current")
+    end
+    autoAccept, P.Suite.Database.GetActiveProfileName = false, profileName
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
 P.AnchoredContextMenu = anchored
 local combat = P.Combat
 P.Combat = function() return true end
