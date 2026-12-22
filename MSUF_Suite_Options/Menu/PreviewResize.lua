@@ -217,7 +217,9 @@ function Controller:Begin(grip, button)
     -- l / bottom: the handle's screen rect; a / b are the spec's two values while dragging.
     local g = { grip = grip, handle = handle, spec = spec, x = x, y = y, l = l, bottom = b, w = w, h = h, es = es,
         pl = pl, pb = pb, points = points, width = handle:GetWidth(), height = handle:GetHeight(),
-        scale = handle:GetScale(), fx = fx, fy = fy, a0 = a0, b0 = b0 }
+        scale = handle:GetScale(), fx = fx, fy = fy, a0 = a0, b0 = b0,
+        -- A side grip leaves the other dimension alone.
+        ux = grip.gx ~= .5 and grip.gx - fx or 0, uy = grip.gy ~= .5 and grip.gy - fy or 0 }
     g.ia, g.ib = spec.clamp(a0, b0, true, 0)
     self.active = g
     if self.opts.begin then self.opts.begin(handle) end
@@ -232,9 +234,8 @@ end
 -- part grows by twice the travel. Corner grips of a uniform part scale by the
 -- mean of both axes.
 local function Compute(g, x, y, free)
-    local spec, grip = g.spec, g.grip
+    local spec, ux, uy = g.spec, g.ux, g.uy
     local dx, dy = (x - g.x) / g.es, (y - g.y) / g.es
-    local ux, uy = grip.gx - g.fx, grip.gy - g.fy
     local gw, gh = ux ~= 0 and dx / ux or 0, uy ~= 0 and dy / uy or 0
     if spec.mode == "uniform" then
         local sum, count = 0, 0

@@ -217,6 +217,31 @@ local spec = assert(Geometry.Spec(preview, targets.body), "the window has no res
 assert(spec.mode == "wh" and spec.axes == "xy", "the window does not resize in width and height")
 assert(spec.write(480, 260) and c.w1Width == 480 and c.w1Height == 260 and c.w1X == -20 and c.w1Y == 40,
     "the window resize did not keep its top-left (w1X += dW, w1Y -= dH)")
+-- A side grip changes only its own size and offset, however the pointer drifts on the way.
+do
+    local pressed = env.IsMouseButtonDown
+    env.IsMouseButtonDown = function() return true end
+    local function Pull(point, width, height, left, top)
+        c.w1Width, c.w1Height, c.w1X, c.w1Y = 300, 160, 0, 0
+        E.Select(preview, targets.body)
+        local grip
+        for _, candidate in ipairs(preview.grips.grips) do if candidate.point == point then grip = candidate end end
+        assert(grip and grip:IsShown(), "the window has no " .. point .. " grip")
+        local scale = targets.body:GetEffectiveScale()
+        x, y = 100, 100
+        grip:GetScript("OnMouseDown")(grip, "LeftButton")
+        x, y = 100 + 10 * scale, 100 - 5 * scale
+        grip:GetScript("OnUpdate")(grip, .1)
+        grip:GetScript("OnMouseUp")(grip, "LeftButton")
+        assert(c.w1Width == width and c.w1Height == height and c.w1X == left and c.w1Y == top, ("the %s grip wrote %sx%s at %s,%s")
+            :format(point, tostring(c.w1Width), tostring(c.w1Height), tostring(c.w1X), tostring(c.w1Y)))
+    end
+    Pull("RIGHT", 310, 160, 10, 0)
+    Pull("BOTTOM", 300, 165, 0, -5)
+    Pull("BOTTOMRIGHT", 310, 165, 10, -5)
+    env.IsMouseButtonDown = pressed
+    c.w1Width, c.w1Height, c.w1X, c.w1Y = 480, 260, -20, 40
+end
 spec = assert(Geometry.Spec(preview, targets.rows[1].barHit), "the bars have no resize spec")
 assert(spec.axes == "y" and spec.write(nil, 24) and c.barHeight == 24, "the bar height grip did not write barHeight")
 c.titleSize, c.headerFontSize = 0, 13
